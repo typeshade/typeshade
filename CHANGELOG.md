@@ -19,6 +19,18 @@ OD-6).
 
 ### Added
 
+- **`createDevice({ device })` takes a WebGL2 context** (change 0174, milestone 2). A `Device` on a
+  host WebGL2 context runs its frames, textures and kernel calls on that context, and `dispose()`
+  never destroys it. A kernel call or an entry call of the device whose owner has a context uses
+  it (`CallOwner.gl`, `glOf` of `src/core/owner.ts`); a call with no such owner keeps the call
+  layer's own context. `device.lost` resolves when the context is lost, and a later call of the
+  device takes the CPU tier, and a lost Device stays lost after the context is restored. A kernel call sets the WebGL2 state it depends on before it draws, and on a host context each stretch of an entry call drains the host's pending GL errors. `limits` or `features` with a WebGL2 context, and a context that is
+  already lost, are a `TypeError`. The refusal "a WebGL2 context is not supported yet" of milestone 1
+  is gone. Before: `createRuntime({ device: gl })`. After: `createDevice({ device: gl })`. Bundle
+  budgets set to the measured size (OD-18): `typeshade/runtime` bytes 196364 to 197286, split
+  initial 63557 to 64448, split total 198627 to 199568; `typeshade/fuse` bytes 127945 to 128398,
+  split total 128205 to 128772; `EAGER_SLACK_BYTES` 6142 to 6192.
+
 - **`reflect()` and the manifest give each varying's interpolation and GLSL name and each vertex attribute's GLSL name** (change 0175, part A of #2158). `EntryIoField.interpolate` is
   the effective interpolation of a user-defined varying, a pair of the type and the sampling with WGSL's defaults filled in: `["perspective", "center"]` for a varying with no option, `["flat", "first"]` for an
   integer varying, `["perspective", "centroid"]` for `{ interpolate: ["perspective", "centroid"] }`. It is present on the outputs of a `@vertex` entry and the inputs of a `@fragment` entry that carry a
@@ -37,8 +49,7 @@ OD-6).
   sampler, a call through a helper's parameters or a `let` alias pairs as the GLSL writer reads it, a pair that two entries make has two rows, and a module with no entry is read whole with rows that have no
   `entry`. `glsl` is the `emittedGlsl` of the texture entry, and it is absent on each row of a texture that has two samplers in one entry, which the GLSL emit refuses. An entry that reaches a `raw` statement
   has no row, and `Reflection.pairsUnknown` is `true`. The manifest keeps `gl.draws[].samplers`. `SamplerPair` is exported from `typeshade`. The schema number stays 4 (the bump of P1 serves both). Bundle:
-  `typeshade/emit` `bytes`, `split.initial` and `split.total` rise from 129443 to 129745 bytes (OD-18), 302 bytes over part A. The budget of `typeshade/runtime` stays, since it
-  measures 63528 bytes against 63557. Each number is under its ceiling (`scripts/bundle-ceiling.json`: 133016 for `typeshade/emit`), and no ceiling changes. `emitGlslEntries` hides a `ValidationError` only for a module that `validate()` rejects as authored, so a `ValidationError` of a lowering pass on a valid module is thrown. `reflect()` throws the plain `Error` of a lowering that refuses (a `matchExpr` in a `for` header), since it reads the GLSL names from the emit path.
+  `typeshade/emit` `bytes`, `split.initial` and `split.total` rise from 129443 to 129745 bytes (OD-18), 302 bytes over part A. `typeshade/runtime` `split.initial` rises from 64448 to 64493 bytes, the measured number. Each number is under its ceiling (`scripts/bundle-ceiling.json`: 133016 for `typeshade/emit`, 65292 for `typeshade/runtime` `split.initial`), and no ceiling changes. `emitGlslEntries` hides a `ValidationError` only for a module that `validate()` rejects as authored, so a `ValidationError` of a lowering pass on a valid module is thrown. `reflect()` throws the plain `Error` of a lowering that refuses (a `matchExpr` in a `for` header). That is unchanged since part A, which reads the GLSL names from the emit path (cost A6 of change 0175), and `src/core/reflect-glsl-refusals.test.ts` pins it.
 
 - **`compile()` gives a module with no stage entry its GLSL as one embeddable text** (change 0176,
   issue #2161). `CompileResult.glsl` gains the optional `library: string`: the declarations and
@@ -189,6 +200,10 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
   | `typeshade/random`     | `split.total`   |          52353 |    52252 |         53819 |
 
 ### Fixed
+
+- **A WebGL2 kernel program is compiled once for each context** (change 0174, milestone 2). The
+  program cache of `src/core/host-kernel-gl.ts` was keyed by the loop alone, so a second context
+  reused a program made on the first and WebGL2 refused it. It is keyed by context and loop.
 
 - **`rt.sampler()` and `rt.texture()` refuse a key they do not take** (bug fix, OD-13; `Change: none`). Before,
   `rt.sampler({ addressMode: 'repeat' })` was taken and the key was dropped with no word: the option is `address`, and

@@ -22,6 +22,7 @@
 // one sampler (`samplerBinding`). The pipeline gives each binding its block binding point or texture unit
 // once, when it is linked; a draw binds the bind groups set on the pass to those units.
 
+import { pixelState } from '../core/gl-default-state.js';
 import { compile } from '../core/gl-compute.js';
 import type {
   RhiBindEntry,
@@ -53,7 +54,7 @@ import { boundDataTexture } from './webgl2/data-texture.js';
 import { GlValidation } from './webgl2/validation.js';
 import { destroyGlBuffer, readGlBuffer, writeGlBuffer } from './webgl2/buffer-ops.js';
 import { readTexels } from './webgl2/texel-readback.js';
-import { texelView } from './webgl2/texel-view.js';
+import { swappedRedBlue, texelView } from './webgl2/texel-view.js';
 import { firstVertexLast } from './webgl2/first-vertex-last.js';
 import { GlPipeline, type Slot } from './webgl2/pipeline.js';
 import {
@@ -251,18 +252,11 @@ class GlDevice implements RhiDevice {
     const fmt = t.fmt;
     if (fmt === undefined || t.native === undefined)
       throw new TypeError('writeTexture on WebGL2 writes a texture the device made.');
-    let bytes = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
-    if (fmt.bgra === true) {
-      bytes = bytes.slice();
-      for (let i = 0; i + 3 < bytes.length; i += 4) {
-        const b = bytes[i]!;
-        bytes[i] = bytes[i + 2]!;
-        bytes[i + 2] = b;
-      }
-    }
+    const raw = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+    const bytes = fmt.bgra === true ? swappedRedBlue(raw) : raw;
     const texel = (bytesPerRow / width) | 0;
     gl.bindTexture(gl.TEXTURE_2D, t.native);
-    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    pixelState(gl, 1);
     if (texel * width !== bytesPerRow) gl.pixelStorei(gl.UNPACK_ROW_LENGTH, bytesPerRow / texel);
     gl.texSubImage2D(
       gl.TEXTURE_2D,

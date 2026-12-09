@@ -52,6 +52,7 @@ import { checkIncoming, type IncomingReads } from './host-failure.js';
 import {
   callDefault,
   defaultOwner,
+  glOf,
   inferOwner,
   ownerOf,
   resourceOwner,
@@ -62,12 +63,7 @@ import { KERNEL_TREE, type TreeOp } from './kernel-tree.js';
 import { entriesOf, finishOf, variantOf } from './host-kernel/entries.js';
 import { RecordedBatch } from './host-entry/recorded-batch.js';
 import type { Fp64Flavor } from './passes/fp64-lower.js';
-import {
-  glContext,
-  onWebgl2,
-  programOf as compileGl,
-  type KernelGlLoop,
-} from './host-kernel-gl.js';
+import { onWebgl2, programOf as compileGl, type KernelGlLoop } from './host-kernel-gl.js';
 import {
   decide,
   handleOf,
@@ -1339,7 +1335,7 @@ export async function tierFit(
   if (tier === 'webgl2') {
     if (k.gl === undefined || k.gpu === undefined || ranges === undefined)
       return { why: `it runs on the CPU, ${k.noWebgl2 ?? k.noGpu ?? 'unknown'}` };
-    const gl = glContext();
+    const gl = glOf(owner);
     if (gl === null) return { why: 'there is no WebGL2 context' };
     // Every program first, so that one WebGL2 refuses leaves no array half written. A program is
     // compiled once for each loop, so a plan that settled the tier compiles nothing again.

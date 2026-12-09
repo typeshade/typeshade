@@ -73,8 +73,8 @@ export type DeviceOptions = {
       readonly runtime?: never;
     }
   | {
-      /** A `GPUDevice` the host already has. The device uses it and never destroys it. A WebGL2
-       * context is not supported yet (change 0174, milestone 2). */
+      /** A `GPUDevice` or a WebGL2 context the host already has. The device uses it and never
+       * destroys it. A WebGL2 context takes no `limits` and no `features` (change 0174). */
       readonly device: object;
       readonly prefer?: never;
       readonly runtime?: never;

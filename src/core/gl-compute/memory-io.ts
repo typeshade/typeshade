@@ -2,6 +2,7 @@ import { readBack } from './read-back.js';
 import type { RunContext, RunState } from './run-state.js';
 
 export async function readMemory(s: RunContext, r: number): Promise<Uint32Array> {
+  s.resume();
   const { gl, W } = s;
   const { tex, h, layers } = s.memory[r]!;
   const m = new Uint32Array(s.words[r]!.length);

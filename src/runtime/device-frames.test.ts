@@ -331,9 +331,6 @@ describe('the options of the frame layer (change 0174)', () => {
     expect(await refused({ prefer: ['cpu'], emit: 'repack' })).toBe(
       'createDevice({ emit }): emit takes the load-time emitter, repack.',
     );
-    expect(await refused({ device: { getParameter() {}, createTransformFeedback() {} } })).toBe(
-      'createDevice({ device }): a WebGL2 context is not supported yet (change 0174, milestone 2); pass a GPUDevice, or omit device.',
-    );
   });
 
   it('console and consoleBytes govern the frames of the Device', async () => {
