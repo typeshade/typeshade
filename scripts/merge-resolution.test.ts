@@ -17,6 +17,7 @@ afterAll(() => {
 const DESIGN = 'docs/language-design.md';
 
 interface Shape {
+  rule11Tail?: string[];
   middle?: string[];
   rule12?: string | null;
   last?: string;
@@ -25,6 +26,7 @@ interface Shape {
 }
 
 const design = ({
+  rule11Tail = ['- See §9.', '- `i32` is refused.'],
   middle = [],
   rule12 = '**Rule 1.2.** two.',
   last = 'three.',
@@ -35,8 +37,7 @@ const design = ({
     '## 1. Intro',
     '',
     '**Rule 1.1.** one.',
-    '- See §9.',
-    '- `i32` is refused.',
+    ...rule11Tail,
     '',
     ...(rule12 === null ? [] : [rule12, '']),
     ...middle,
@@ -58,7 +59,20 @@ function git(root: string, ...args: string[]): string {
   });
 }
 
-type Variant = 'add' | 'reword';
+type Variant = 'add' | 'reword' | 'bullets' | 'two-rules';
+
+const TOPIC: Record<Variant, string> = {
+  add: BRANCH_RULE,
+  reword: '**Rule 1.2.** two, branch.',
+  bullets: '**Rule 1.2.** two, ours.\n- See §8.',
+  'two-rules': '**Rule 1.2.** two, ours.|**Rule 1.3.** three, ours.',
+};
+const MAIN: Record<Variant, string> = {
+  add: MAIN_RULE,
+  reword: '**Rule 1.2.** two, main.',
+  bullets: '**Rule 1.2.** two, theirs.\n- See §9.',
+  'two-rules': '**Rule 1.2.** two, theirs.|**Rule 1.3.** three, theirs.',
+};
 
 function conflictedMerge(style: 'merge' | 'diff3', variant: Variant = 'add', eol = '\n'): string {
   const dir = mkdtempSync(join(tmpdir(), 'typeshade merge resolution '));
@@ -76,16 +90,24 @@ function conflictedMerge(style: 'merge' | 'diff3', variant: Variant = 'add', eol
   ] as const)
     git(root, 'config', key, value);
   const write = (text: string): void => writeFileSync(join(root, DESIGN), text);
-  const side = (rule: string): string =>
-    variant === 'add' ? design({ middle: [rule, ''], eol }) : design({ rule12: rule, eol });
-  write(design({ eol }));
+  const side = (rule: string): string => {
+    if (variant === 'add') return design({ middle: [rule, ''], eol });
+    if (variant === 'reword') return design({ rule12: rule, eol });
+    if (variant === 'bullets') return design({ rule12: rule, eol });
+    return design({ rule12: `${rule.split('|')[0]}\n\n${rule.split('|')[1]}`, eol });
+  };
+  write(
+    variant === 'two-rules'
+      ? design({ rule12: `**Rule 1.2.** two.\n\n${'**Rule 1.3.** three.'}`, eol })
+      : design({ eol }),
+  );
   git(root, 'add', '.');
   git(root, 'commit', '--quiet', '-m', 'base');
   git(root, 'checkout', '--quiet', '-b', 'topic');
-  write(side(variant === 'add' ? BRANCH_RULE : '**Rule 1.2.** two, branch.'));
+  write(side(TOPIC[variant]));
   git(root, 'commit', '--quiet', '-am', 'topic');
   git(root, 'checkout', '--quiet', 'main');
-  write(side(variant === 'add' ? MAIN_RULE : '**Rule 1.2.** two, main.'));
+  write(side(MAIN[variant]));
   git(root, 'commit', '--quiet', '-am', 'main');
   git(root, 'checkout', '--quiet', 'topic');
   try {
@@ -175,6 +197,31 @@ describe.each(['merge', 'diff3'] as const)('a merge resolution, conflict style %
     expect(chargedRules(root, design({ rule12: null }))).toEqual(['1.2']);
   });
 
+  it('is charged with a rule that the resolver deletes when its sides share a line with another rule', () => {
+    const root = conflictedMerge(style, 'bullets');
+    expect(chargedRules(root, design({ rule12: null }))).toEqual(['1.2']);
+  });
+
+  it('is charged with a rule of a region that spans two rules when the resolver drops it', () => {
+    const root = conflictedMerge(style, 'two-rules');
+    expect(chargedRules(root, design({ rule12: '**Rule 1.2.** two, ours.' }))).toEqual(['1.3']);
+  });
+
+  it('is charged with a parent line that the resolver copies right above a region', () => {
+    const root = conflictedMerge(style);
+    const rule12 = '**Rule 1.2.** two.\n\n- See §9.';
+    expect(chargedRules(root, design({ rule12, middle: both(BRANCH_RULE, MAIN_RULE) }))).toEqual([
+      '1.2',
+    ]);
+  });
+
+  it('reads a content line that starts with two plus signs as content', () => {
+    const root = conflictedMerge(style);
+    const middle = both(BRANCH_RULE, MAIN_RULE);
+    const tail = ['- See §9.', '++ not a header'];
+    expect(chargedRules(root, design({ middle, tail }))).toEqual(['2.1']);
+  });
+
   it('is charged nothing when the resolver takes one rewording of a rule both reworded', () => {
     const root = conflictedMerge(style, 'reword');
     expect(chargedRules(root, design({ rule12: '**Rule 1.2.** two, main.' }))).toEqual([]);
@@ -203,7 +250,7 @@ describe('settleConflicts', () => {
     const settle = (resolution: string) => settleConflicts(marked.join('\n'), resolution);
     expect(settle('a\nx\nb').text.split('\n')).toEqual(['a', 'x', 'b']);
     expect(settle('a\nx\ny\nb').text.split('\n')).toEqual(['a', 'x', 'y', 'b']);
-    expect(settle('a\nx\ny\nb').regions).toEqual([[2, 3]]);
+    expect(settle('a\nx\ny\nb').regions.map((r) => [r.from, r.to])).toEqual([[2, 3]]);
   });
 
   it('keeps the first side when the resolution keeps no line of a region with two full sides', () => {
@@ -215,6 +262,6 @@ describe('settleConflicts', () => {
     const marked = ['a', '<<<<<<< HEAD', 'x', '=======', '>>>>>>> main', 'b'].join('\n');
     const settled = settleConflicts(marked, 'a\nb');
     expect(settled.text).toBe('a\nb');
-    expect(settled.regions).toEqual([[2, 1]]);
+    expect(settled.regions.map((r) => [r.from, r.to])).toEqual([[2, 1]]);
   });
 });
