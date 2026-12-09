@@ -347,10 +347,10 @@ for (const id of journeys) {
 
 /** Runs INSIDE the page, on `typeshade/runtime` as the tarball ships it: no WebGPU of its own. */
 async function runOnGpu(job) {
-  const { array, createRuntime } = await import('/typeshade/runtime.js');
+  const { array, createDevice } = await import('/typeshade/runtime.js');
   const events = [];
-  const rt = await createRuntime({
-    ...(job.tier !== undefined ? { prefer: [job.tier] } : {}),
+  const dev = await createDevice({
+    prefer: job.tier !== undefined ? [job.tier] : ['webgpu', 'webgl2'],
     console: (e) => events.push(e),
     ...(job.consoleCapacity !== undefined ? { consoleBytes: 4 * (2 + job.consoleCapacity) } : {}),
   });
@@ -361,11 +361,11 @@ async function runOnGpu(job) {
   // A run that needs a WebGL2 extension does not run on a context that lacks it: it reports so.
   if (
     job.requires !== undefined &&
-    rt.tier === 'webgl2' &&
-    rt.device.getExtension(job.requires) === null
+    dev.tier === 'webgl2' &&
+    dev.native.getExtension(job.requires) === null
   )
     return { notRun: job.requires };
-  const program = rt.load(job.pack);
+  const program = dev.load(job.pack);
   // A runtime given a sink prints nothing, the warning for the calls that did not fit the console
   // buffer included: their count is what `submit()` resolves to. The page's console is watched all
   // the same, so that a runtime that printed the warning would be seen.
@@ -383,15 +383,15 @@ async function runOnGpu(job) {
   let rows = [];
   let error = null;
   try {
-    if (job.tier !== undefined && rt.tier !== job.tier)
-      throw new Error(`the runtime runs on ${rt.tier}, not ${job.tier}`);
+    if (job.tier !== undefined && dev.tier !== job.tier)
+      throw new Error(`the runtime runs on ${dev.tier}, not ${job.tier}`);
     if (job.kind === 'compute') {
       // The binding read back is a Buffer: it stays on the device across the repeats, and
       // `read()` brings it back.
       const out = array(bindings[job.read]);
       bindings[job.read] = out;
       const pipeline = await program.compute(job.entry, { constants: job.constants });
-      const f = rt.frame();
+      const f = dev.frame();
       for (let i = 0; i < job.repeat; i++) f.dispatch(pipeline, bindings, job.workgroups);
       rows = (await f.submit()).console;
       const got = await out.read();
@@ -402,9 +402,9 @@ async function runOnGpu(job) {
       // or declares one of its own. The pipelines are made first, since a pass records synchronously.
       const [w, h] = job.size;
       const format = job.target ?? 'rgba8unorm';
-      const target = rt.texture({ size: [w, h], format });
+      const target = dev.texture({ size: [w, h], format });
       const depth =
-        job.depth === undefined ? undefined : rt.texture({ size: [w, h], format: job.depth });
+        job.depth === undefined ? undefined : dev.texture({ size: [w, h], format: job.depth });
       const made = new Map();
       const built = [];
       for (const item of job.draws) {
@@ -454,7 +454,7 @@ async function runOnGpu(job) {
         const n = item.pass ?? 0;
         (passes[n] ??= []).push(i);
       });
-      const f = rt.frame();
+      const f = dev.frame();
       passes.forEach((indices, n) => {
         // A run states a pass's attachments whole with `passes[n]`; the default is the first pass
         // clears, and a later one loads (proposal 0064, PR-1 and PR-2).
@@ -484,7 +484,7 @@ async function runOnGpu(job) {
       });
       rows = (await f.submit()).console;
       // WebGL2 keeps the first error a call raised until it is read: a run with one fails.
-      if (rt.tier === 'webgl2') glError = rt.device.getError();
+      if (dev.tier === 'webgl2') glError = dev.native.getError();
       values = job.integer
         ? [...(await target.read())]
         : [...(await target.read())].map((v) => v / 255);
@@ -502,10 +502,10 @@ async function runOnGpu(job) {
         constants: job.constants,
         ...(job.depth !== undefined ? { depth: { format: job.depth } } : {}),
       });
-      const target = rt.texture({ size: [w, h], format });
+      const target = dev.texture({ size: [w, h], format });
       const depth =
-        job.depth === undefined ? undefined : rt.texture({ size: [w, h], format: job.depth });
-      const f = rt.frame();
+        job.depth === undefined ? undefined : dev.texture({ size: [w, h], format: job.depth });
+      const f = dev.frame();
       f.pass({ color: [{ target, clear: [0, 0, 0, 0] }], depth }, (p) => {
         // The scissor and the viewport are the pass's own calls (proposal 0064, PR-1).
         if (job.scissor) p.setScissorRect(...job.scissor);
@@ -515,7 +515,7 @@ async function runOnGpu(job) {
       if (job.target === undefined) {
         // The host state leg (O10, WebGL2 only): the host's own GL state is set before the submit,
         // the pass runs, and the state after it is read, with a kernel pass run after the render.
-        const gl = job.hostState && rt.tier === 'webgl2' ? rt.device : undefined;
+        const gl = job.hostState && dev.tier === 'webgl2' ? dev.native : undefined;
         if (gl !== undefined) {
           gl.viewport(1, 2, 3, 4);
           gl.depthRange(0.125, 0.875);
@@ -541,7 +541,7 @@ async function runOnGpu(job) {
           };
           // A kernel pass after the render pass still runs, and writes what it should.
           const out = array(new Float32Array(1));
-          const next = rt.frame();
+          const next = dev.frame();
           next.dispatch(await program.compute('bump'), { out }, 1);
           await next.submit();
           hostState.bump = [...(await out.read())];
@@ -554,7 +554,7 @@ async function runOnGpu(job) {
         // copy was submitted before that frame, must still hold the first one (surface §69).
         const submitted = f.submit();
         const pending = target.readFloats();
-        const later = rt.frame();
+        const later = dev.frame();
         later.pass({ color: [{ target, clear: [-1, -1, -1, -1] }] }, () => {});
         await later.submit();
         rows = (await submitted).console;
@@ -568,7 +568,7 @@ async function runOnGpu(job) {
   } finally {
     console.warn = warn;
   }
-  rt.destroy();
+  await dev.dispose();
   return {
     values,
     depthValues,
@@ -583,7 +583,7 @@ async function runOnGpu(job) {
       args: e.args,
       invocation: e.invocation ? [...e.invocation] : undefined,
     })),
-    tier: rt.tier,
+    tier: dev.tier,
     error,
   };
 }

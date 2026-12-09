@@ -107,8 +107,8 @@ represented by data textures and transform-feedback records. All six MNIST
 entries (`forward`, `objective`, `reduce`, `backward`, `update`, `predict`) have WebGL2
 pass programs in the manifest. That alone does not prove they run correctly.
 
-The opt-in browser backend uses `createRuntime({ prefer: ['webgl2'] })`,
-asserts `rt.tier === 'webgl2'`, executes each lowered entry and reads results.
+The opt-in browser backend uses `createDevice({ prefer: ['webgl2'] })`,
+asserts `device.tier === 'webgl2'`, executes each lowered entry and reads results.
 It does not silently use WebGPU or the CPU reference as a fallback.
 An independent f64 reference checks each stage and the SGD update.
 

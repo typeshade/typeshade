@@ -13,7 +13,7 @@ import { guarded } from './empty-bindings-guard.shade.ts';
 import { observeDrawShaders } from './draw-shader-observer.ts';
 import { pureAliasDraws } from './pure-alias.ts';
 import { fillRamp, plasma, ramped, tiled } from './draw.shade.ts';
-import { buildInfo, configure, createDevice, createRuntime, array } from 'typeshade/runtime';
+import { buildInfo, configure, createDevice, array } from 'typeshade/runtime';
 import 'typeshade/fuse';
 import {
   countMod,
@@ -180,23 +180,24 @@ async function checkRuntimeInfo(): Promise<void> {
   const check = (value: boolean, message: string): void => {
     if (!value) throw new Error(`runtime info: ${message}`);
   };
-  const rt = await createRuntime<{
+  const dev = await createDevice({ prefer: ['webgpu'] });
+  const gpu = dev.native as {
     readonly features: Iterable<string>;
     readonly limits: Readonly<Record<string, number>>;
     readonly adapterInfo?: { readonly vendor: string };
-  }>({ prefer: ['webgpu'] });
-  const owner = await createDevice({ runtime: rt });
-  const info = rt.info;
+  };
+  const owner = await createDevice({ device: gpu });
+  const info = dev.info;
   check(JSON.stringify(info) === JSON.stringify(owner.info), 'wrapping changes device information');
   check(
     info.webgpu !== null && info.webgl === null && info.build === buildInfo,
     'WebGPU attribution',
   );
   check(
-    JSON.stringify(info.webgpu!.features) === JSON.stringify([...rt.device.features].sort()),
+    JSON.stringify(info.webgpu!.features) === JSON.stringify([...gpu.features].sort()),
     'enabled features',
   );
-  check(info.webgpu!.limits.maxBufferSize === rt.device.limits.maxBufferSize, 'enabled limits');
+  check(info.webgpu!.limits.maxBufferSize === gpu.limits.maxBufferSize, 'enabled limits');
   check(
     Object.isFrozen(info) &&
       Object.isFrozen(info.webgpu) &&
@@ -204,25 +205,25 @@ async function checkRuntimeInfo(): Promise<void> {
       Object.isFrozen(info.webgpu!.limits),
     'mutable snapshot',
   );
-  if (rt.device.adapterInfo)
-    check(info.webgpu!.vendor === (rt.device.adapterInfo.vendor || null), 'actual-device identity');
+  if (gpu.adapterInfo)
+    check(info.webgpu!.vendor === (gpu.adapterInfo.vendor || null), 'actual-device identity');
   await owner.dispose();
-  rt.destroy();
+  await dev.dispose();
   check(
-    rt.info === info && owner.info.webgpu!.vendor === info.webgpu!.vendor,
+    dev.info === info && owner.info.webgpu!.vendor === info.webgpu!.vendor,
     'snapshot after destruction',
   );
   const gl = document.createElement('canvas').getContext('webgl2');
   check(gl !== null, 'real WebGL2 context missing');
-  const glRuntime = await createRuntime({ device: gl! });
-  const glInfo = glRuntime.info;
+  const glDevice = await createDevice({ device: gl! });
+  const glInfo = glDevice.info;
   check(
     glInfo.webgpu === null && glInfo.webgl!.renderer === gl!.getParameter(gl!.RENDERER),
     'actual-context identity',
   );
-  glRuntime.destroy();
+  await glDevice.dispose();
   gl!.getExtension('WEBGL_lose_context')?.loseContext();
-  check(glRuntime.info === glInfo, 'WebGL snapshot after context loss');
+  check(glDevice.info === glInfo, 'WebGL snapshot after context loss');
   const cpu = await createDevice({ prefer: ['cpu'] });
   check(cpu.info.webgpu === null && cpu.info.webgl === null, 'CPU identity');
   await cpu.dispose();
