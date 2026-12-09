@@ -1,4 +1,4 @@
-import { createRuntime, createSim, DEFAULTS, N, type OceanSettings } from './sim.ts';
+import { createDevice, createSim, DEFAULTS, N, type OceanSettings } from './sim.ts';
 import { createScene, type CameraState, type SceneState } from './scene.ts';
 import { createTerrain } from './terragen.ts';
 import { validate } from './validate.ts';
@@ -19,9 +19,9 @@ function b64(f32: Float32Array): string {
 }
 
 async function layer1() {
-  const rt = await createRuntime();
-  out.tier = rt.tier;
-  const sim = await createSim(rt);
+  const device = await createDevice({ prefer: ['webgpu', 'webgl2'] });
+  out.tier = device.tier;
+  const sim = await createSim(device);
   await sim.bake(DEFAULTS);
   out.h0 = b64(Float32Array.from(await sim.h0.read()));
   await sim.step(DEFAULTS, 1.7, 1 / 60);
@@ -39,8 +39,8 @@ function settingsFromQuery(): OceanSettings {
 }
 
 async function setup(withCanvas: boolean, W: number, H: number) {
-  const rt = await createRuntime();
-  out.tier = rt.tier;
+  const device = await createDevice({ prefer: ['webgpu', 'webgl2'] });
+  out.tier = device.tier;
   let ctx: unknown = null;
   let fmt = 'rgba8unorm';
   if (withCanvas) {
@@ -49,16 +49,16 @@ async function setup(withCanvas: boolean, W: number, H: number) {
     canvas.height = H;
     const g = canvas.getContext('webgpu')!;
     fmt = navigator.gpu.getPreferredCanvasFormat();
-    g.configure({ device: (rt as any).device, format: fmt });
+    g.configure({ device: device.native, format: fmt });
     ctx = g;
   }
-  const sim = await createSim(rt);
-  const terrain = await createTerrain(rt);
+  const sim = await createSim(device);
+  const terrain = await createTerrain(device);
   const t0 = performance.now();
   await terrain.generate(terrainFromQuery());
   out.terrainMs = performance.now() - t0;
-  const scene = await createScene(rt, ctx, W, H, fmt, terrain.texture);
-  return { rt, sim, scene, terrain };
+  const scene = await createScene(device, ctx, W, H, fmt, terrain.texture);
+  return { device, sim, scene, terrain };
 }
 
 async function warmUp(sim: Awaited<ReturnType<typeof setup>>['sim'], s: OceanSettings, T: number, DT: number) {
@@ -106,7 +106,7 @@ async function render() {
 
 async function bench() {
   const W = num('w', 640), H = num('h', 360);
-  const { rt, sim, scene } = await setup(false, W, H);
+  const { device, sim, scene } = await setup(false, W, H);
   const s = settingsFromQuery();
   const time = await warmUp(sim, s, 1, 0.25);
   const cam: CameraState = { azimuth: 2.5, elevation: 0.08, radius: 20, height: 6 };
@@ -122,8 +122,8 @@ async function bench() {
   for (const [name, f] of Object.entries(passes)) await time1(`pass.${name}`, f);
   await time1('sim.step.all', () => sim.step(s, time, 0.25));
   await time1('draw.frame', () => scene.draw(cam, st, s, time, { disp: sim.disp, slope: sim.slope, foam: sim.foamTexture }));
-  await time1('empty.frame', () => rt.frame().submit());
-  const ai = (rt as any).device.adapterInfo;
+  await time1('empty.frame', () => device.frame().submit());
+  const ai = (device.native as any).adapterInfo;
   out.adapter = ai ? `${ai.vendor} / ${ai.architecture} / ${ai.description}` : 'n/a';
   out.size = [W, H];
   out.grid = [params.get('gx') ?? 320, params.get('gy') ?? 180];
@@ -155,8 +155,8 @@ async function findBeach(terrain: { texture: { readFloats(): Promise<Float32Arra
 }
 
 async function terrainMap() {
-  const rt = await createRuntime();
-  const terrain = await createTerrain(rt);
+  const device = await createDevice({ prefer: ['webgpu', 'webgl2'] });
+  const terrain = await createTerrain(device);
   const s = terrainFromQuery();
   const t0 = performance.now();
   await terrain.generate(s, (m) => console.log(m));
@@ -193,8 +193,8 @@ async function terrainMap() {
 }
 
 async function foamScan() {
-  const rt = await createRuntime();
-  const sim = await createSim(rt);
+  const device = await createDevice({ prefer: ['webgpu', 'webgl2'] });
+  const sim = await createSim(device);
   const rows: unknown[] = [];
   const thresholds = (params.get('th') ?? '0.2,0.35,0.5,0.65').split(',').map(Number);
   for (const foamThreshold of thresholds) {

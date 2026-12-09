@@ -1,5 +1,5 @@
 // Diagnostics of the wave shape: direction, cascades, choppiness. Runs in the page (mode=wavediag).
-import { createRuntime } from 'typeshade/runtime';
+import { createDevice } from 'typeshade/runtime';
 import { createSim } from './sim.ts';
 import { DEFAULTS, K_EDGES, N, PATCH, bandMoments, type OceanSettings } from './settings.ts';
 
@@ -17,8 +17,8 @@ function png(width: number, height: number, paint: (x: number, y: number) => [nu
 }
 
 export async function waveDiag(wind: number, log: (l: string) => void) {
-  const rt = await createRuntime();
-  const sim = await createSim(rt);
+  const device = await createDevice({ prefer: ['webgpu', 'webgl2'] });
+  const sim = await createSim(device);
   const s: OceanSettings = { ...DEFAULTS, wind, windAngle: 0 };
   await sim.bake(s);
   const h0 = Float32Array.from(await sim.h0.read());

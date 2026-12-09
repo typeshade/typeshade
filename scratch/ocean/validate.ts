@@ -1,5 +1,5 @@
 // Validation C1 to C5: GPU read-backs against f64 references. Runs in the page (mode=validate).
-import { array, createRuntime } from 'typeshade/runtime';
+import { array, createDevice } from 'typeshade/runtime';
 import { createSim } from './sim.ts';
 import probeModule from './src/probe.shade.ts';
 import { DEFAULTS, GRAVITY, K_EDGES, N, PATCH, bandMoments, omegaOf, significantHeight, type OceanSettings } from './settings.ts';
@@ -32,8 +32,8 @@ function exactFresnel(cosI: number, n: number) {
 }
 
 export async function validate(log: (line: string) => void) {
-  const rt = await createRuntime();
-  const sim = await createSim(rt);
+  const device = await createDevice({ prefer: ['webgpu', 'webgl2'] });
+  const sim = await createSim(device);
   const result: Record<string, unknown> = {};
 
   for (const wind of [8, 12, 18]) {
@@ -92,14 +92,14 @@ export async function validate(log: (line: string) => void) {
   }
   result.phaseSpeed = phase;
 
-  const program = rt.load(probeModule);
+  const program = device.load(probeModule);
   const probe = await program.compute('opticsProbe');
   const angles = [0, 45, 80], depths = [1, 5, 20];
   const rows = [0, 1, 2].map((i) => [Math.cos((angles[i]! * Math.PI) / 180), depths[i]!, 0, 0]);
   while (rows.length < 8) rows.push([1, 0, 0, 0]);
   const probeIn = array(Float32Array.from(rows.flat())), probeOut = array(64, 'f32');
   const O = opticsFor(0.2, DEFAULTS);
-  const f = rt.frame();
+  const f = device.frame();
   f.dispatch(probe, { O, probeIn, probeOut } as never, [1, 1, 1]);
   await f.submit();
   const got = Float32Array.from(await probeOut.read());

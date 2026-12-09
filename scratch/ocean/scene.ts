@@ -1,4 +1,4 @@
-import { array, type Runtime } from 'typeshade/runtime';
+import { array, type Device } from 'typeshade/runtime';
 import skyModule from './src/sky.shade.ts';
 import { atmosphereFor, cascadesFor, opticsFor, shoalTables } from './physics.ts';
 import sceneModule from './src/scene.shade.ts';
@@ -31,16 +31,16 @@ export const GRID: [number, number] = [Number(q.get('gx') ?? 320), Number(q.get(
 const FAR = 12000;
 const TERRAIN_GRID: [number, number] = [Number(q.get('tg') ?? 384), Number(q.get('tg') ?? 384)];
 
-export async function createScene(rt: Runtime, context: unknown | null, width: number, height: number, format: string, terrainTex: unknown) {
-  const scene = rt.load(sceneModule);
-  const waterProgram = rt.load(waterModule);
-  const shore = rt.load(shoreModule);
-  const skyProgram = rt.load(skyModule);
+export async function createScene(device: Device, context: unknown | null, width: number, height: number, format: string, terrainTex: unknown) {
+  const scene = device.load(sceneModule);
+  const waterProgram = device.load(waterModule);
+  const shore = device.load(shoreModule);
+  const skyProgram = device.load(skyModule);
   const [skyBake, sunProbe] = await Promise.all([skyProgram.compute('skyBake'), skyProgram.compute('sunProbe')]);
   const SKY: [number, number] = [256, 128];
-  const skyTex = rt.texture({ size: SKY, format: 'rgba16float', storage: true });
+  const skyTex = device.texture({ size: SKY, format: 'rgba16float', storage: true });
   const sunOut = array(4, 'f32');
-  const skySmp = rt.sampler({ filter: 'linear', address: 'repeat' });
+  const skySmp = device.sampler({ filter: 'linear', address: 'repeat' });
   let light = { key: '', sun: [0, 0, 0], sky: [0, 0, 0], transmittance: [0, 0, 0] };
   const HDR = 'rgba16float';
   const sceneTargets = [HDR, 'r32float'];
@@ -52,14 +52,14 @@ export async function createScene(rt: Runtime, context: unknown | null, width: n
     shore.compute('wetStep'),
     shore.compute('wetInit'),
   ]);
-  const sceneColor = rt.texture({ size: [width, height], format: HDR });
-  const sceneDepth = rt.texture({ size: [width, height], format: 'r32float' });
-  const sceneDepthBuffer = rt.texture({ size: [width, height], format: 'depth24plus' });
-  const depth = rt.texture({ size: [width, height], format: 'depth24plus' });
-  const colorTex = rt.texture({ size: [width, height], format });
-  const smp = rt.sampler({ filter: 'linear', address: 'repeat' });
-  const clampSmp = rt.sampler({ filter: 'linear', address: 'clamp' });
-  const wets = [0, 1].map(() => rt.texture({ size: [TERRAIN_N, TERRAIN_N], format: 'rgba16float', storage: true }));
+  const sceneColor = device.texture({ size: [width, height], format: HDR });
+  const sceneDepth = device.texture({ size: [width, height], format: 'r32float' });
+  const sceneDepthBuffer = device.texture({ size: [width, height], format: 'depth24plus' });
+  const depth = device.texture({ size: [width, height], format: 'depth24plus' });
+  const colorTex = device.texture({ size: [width, height], format });
+  const smp = device.sampler({ filter: 'linear', address: 'repeat' });
+  const clampSmp = device.sampler({ filter: 'linear', address: 'clamp' });
+  const wets = [0, 1].map(() => device.texture({ size: [TERRAIN_N, TERRAIN_N], format: 'rgba16float', storage: true }));
   let wetFlip = 0;
   const wetGroups = [TERRAIN_N / 8, TERRAIN_N / 8, 1];
   const M = { ...MATERIALS, cell: TERRAIN.cell };
@@ -78,7 +78,7 @@ export async function createScene(rt: Runtime, context: unknown | null, width: n
     const key = `${st.sunElevation},${st.sunAzimuth}`;
     if (light.key === key) return light;
     const A = atmosphereFor(sunOf(st));
-    const f = rt.frame();
+    const f = device.frame();
     f.dispatch(skyBake, { A, skyOut: skyTex } as never, [SKY[0] / 8, SKY[1] / 8, 1]);
     f.dispatch(sunProbe, { A, sunOut } as never, [1, 1, 1]);
     await f.submit();
@@ -140,12 +140,12 @@ export async function createScene(rt: Runtime, context: unknown | null, width: n
     read: () => colorTex.read(),
     readHdr: () => sceneColor.readFloats(),
     wetInit(ocean: OceanSettings) {
-      const f = rt.frame();
+      const f = device.frame();
       f.dispatch(wetInit, { V: view(still, noon, ocean, 0, 0), wetNext: wets[wetFlip]! } as never, wetGroups);
       return f.submit();
     },
     wetStep(ocean: OceanSettings, time: number, dt: number) {
-      const f = rt.frame();
+      const f = device.frame();
       f.dispatch(wetStep, { V: view(still, noon, ocean, time, dt), terrainTex, wetPrev: wets[wetFlip]!, wetNext: wets[1 - wetFlip]! } as never, wetGroups);
       wetFlip = 1 - wetFlip;
       return f.submit();
@@ -158,7 +158,7 @@ export async function createScene(rt: Runtime, context: unknown | null, width: n
       const A = atmosphereFor(sunOf(st));
       const O = opticsFor(st.chlorophyll ?? 0.2, ocean);
       const shared = { V, A, O, skyTex, skySmp, terrainTex, clampSmp, smp };
-      const f = rt.frame();
+      const f = device.frame();
       f.pass(
         { color: [{ target: sceneColor, clear: [0, 0, 0, 1] }, { target: sceneDepth, clear: [1, 0, 0, 0] }], depth: { target: sceneDepthBuffer, clear: 1 } },
         (p) => {
