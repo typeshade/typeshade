@@ -202,10 +202,13 @@ const PASS_CALLS = [
   'invalidateSubFramebuffer',
   'useProgram',
 ];
-const passCalls = (calls: readonly string[]): string[] =>
-  calls.filter(
-    (c) => c !== 'disable(RASTERIZER_DISCARD)' && PASS_CALLS.some((n) => c.startsWith(`${n}(`)),
-  );
+const passCalls = (calls: readonly string[]): string[] => {
+  const all = calls.filter((c) => PASS_CALLS.some((n) => c.startsWith(`${n}(`)));
+  all.forEach((c, i) => {
+    if (c === 'disable(RASTERIZER_DISCARD)') expect(all[i + 1]).toMatch(/^bindFramebuffer\(/);
+  });
+  return all.filter((c) => c !== 'disable(RASTERIZER_DISCARD)');
+};
 
 /** The message a call throws, or 'no refusal'. A refusal is a TypeError; a test asserts the whole. */
 const refusalOf = (run: () => unknown): string => {

@@ -23,7 +23,7 @@ const ZEROED = [
 
 const MOST_PENDING_ERRORS = 16;
 
-export function pixelState(gl: WebGL2RenderingContext): void {
+export function pixelState(gl: WebGL2RenderingContext, unpackAlignment = 4): void {
   gl.disable(gl.RASTERIZER_DISCARD);
   gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, null);
   gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
@@ -31,7 +31,7 @@ export function pixelState(gl: WebGL2RenderingContext): void {
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
   gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.BROWSER_DEFAULT_WEBGL);
-  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, unpackAlignment);
   gl.pixelStorei(gl.PACK_ALIGNMENT, 4);
 }
 

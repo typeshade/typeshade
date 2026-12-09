@@ -348,6 +348,37 @@ describe('every path of a Device on a host context sets the pixel state it depen
   });
 });
 
+describe('a compute entry call on a host context sets the state it depends on (E1)', () => {
+  it('onGl sets the kernel state before it builds a texture or runs a pass', async () => {
+    const { onGl } = await import('../core/host-compute/gl-run.js');
+    const host = context();
+    const checked = { values: {}, images: new Map(), samplers: new Map() };
+    try {
+      await onGl(
+        host.gl,
+        { bindings: [], name: 'main' } as never,
+        {} as never,
+        checked as never,
+        [1, 1, 1],
+      );
+    } catch {
+      expect(host.calls.length).toBeGreaterThan(0);
+    }
+    for (const state of [
+      'getError(',
+      'disable(SCISSOR_TEST)',
+      'colorMask(true,true,true,true)',
+      'bindSampler(7,null)',
+      'bindBuffer(PIXEL_UNPACK_BUFFER,null)',
+      'pixelStorei(UNPACK_FLIP_Y_WEBGL,false)',
+    ])
+      expect(host.calls[host.calls.findIndex((c) => c.startsWith(state))], state).toBeDefined();
+    expect(host.calls.findIndex((c) => c.startsWith('bindSampler(7,null)'))).toBeLessThan(
+      host.calls.findIndex((c) => c.startsWith('createTexture(')) >>> 0,
+    );
+  });
+});
+
 describe('the WebGL2 context of an entry call follows its owner (change 0174, milestone 2)', () => {
   const entry = { gl: {} } as never;
   const owner = (gl?: () => WebGL2RenderingContext | null | undefined) =>

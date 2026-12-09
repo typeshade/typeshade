@@ -1,3 +1,4 @@
+import { kernelState } from '../../core/gl-default-state.js';
 import {
   callCompute as queuedCall,
   entryPrograms,
@@ -252,6 +253,8 @@ async function onGpuProgram(
   }
 }
 
+const ENTRY_SAMPLER_UNITS = 8;
+
 async function onGlProgram(
   gl: WebGL2RenderingContext,
   e: ComputeEntry,
@@ -259,6 +262,7 @@ async function onGlProgram(
   wg: readonly [number, number, number],
 ): Promise<void> {
   const rt: GlRuntimeImpl = await glRuntimeOf(gl);
+  kernelState(gl, ENTRY_SAMPLER_UNITS);
   const m = callManifestOf(e, 'webgl2');
   let byManifest = programs.get(rt);
   if (byManifest === undefined) programs.set(rt, (byManifest = new WeakMap()));

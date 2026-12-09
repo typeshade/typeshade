@@ -22,6 +22,7 @@
 // one sampler (`samplerBinding`). The pipeline gives each binding its block binding point or texture unit
 // once, when it is linked; a draw binds the bind groups set on the pass to those units.
 
+import { pixelState } from '../core/gl-default-state.js';
 import { compile } from '../core/gl-compute.js';
 import type {
   RhiBindEntry,
@@ -262,7 +263,7 @@ class GlDevice implements RhiDevice {
     }
     const texel = (bytesPerRow / width) | 0;
     gl.bindTexture(gl.TEXTURE_2D, t.native);
-    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    pixelState(gl, 1);
     if (texel * width !== bytesPerRow) gl.pixelStorei(gl.UNPACK_ROW_LENGTH, bytesPerRow / texel);
     gl.texSubImage2D(
       gl.TEXTURE_2D,
@@ -275,7 +276,6 @@ class GlDevice implements RhiDevice {
       fmt.type,
       texelView(gl, fmt.type, bytes),
     );
-    if (texel * width !== bytesPerRow) gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0);
     gl.bindTexture(gl.TEXTURE_2D, null);
   }
 

@@ -11540,7 +11540,7 @@ await device.dispose();
   context that is already lost, are a `TypeError`. `device.lost` resolves when the context is lost,
   and a lost device stays lost: a restored context does not revive it, its kernel calls take the CPU
   tier, and its textures, samplers and frames are a `TypeError`; make a new device on the restored
-  context. A kernel call sets the WebGL2 state it depends on (scissor, rasterizer discard, colour
+  context. A kernel call and a compute entry call set the WebGL2 state they depend on (scissor, rasterizer discard, colour
   mask, depth, stencil, blend, cull, the pixel-store state, the pixel buffers, the vertex array and
   the sampler units), and a frame pass, a texture upload and a read-back set the pixel state; none
   restores the host's state afterwards.
