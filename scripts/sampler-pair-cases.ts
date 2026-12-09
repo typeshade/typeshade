@@ -2,6 +2,7 @@
 // nearest=0 and linear=1/4, so collapsing two sampler bindings changes a channel.
 // Verifies: Rule 11.10, Rule 11.11, Rule 13.3.
 import { createDevice, type Device, type Pack } from '../src/runtime.js';
+import { openOwnWebGl2Device, type OwnWebGl2Device } from './own-webgl2-device.js';
 
 const PRE = `"use typeshade";
 declare const tex: texture_2d<f32>;
@@ -241,9 +242,11 @@ async function drawSamplerCase(
 
 export async function runSamplerPairs(runs: readonly SamplerPairRun[]): Promise<SamplerPairReport> {
   const gpu = await createDevice({ prefer: ['webgpu'] });
+  let own: OwnWebGl2Device | undefined;
   let gl: Device | undefined;
   try {
-    gl = await createDevice({ prefer: ['webgl2'] });
+    own = await openOwnWebGl2Device();
+    gl = own.device;
     if (gpu.tier !== 'webgpu' || gl.tier !== 'webgl2')
       throw new Error('sampler cases require both GPU tiers');
     const rows = [];
@@ -262,7 +265,7 @@ export async function runSamplerPairs(runs: readonly SamplerPairRun[]): Promise<
     return { rows, swapped };
   } finally {
     await gpu.dispose();
-    await gl?.dispose();
+    await own?.release();
   }
 }
 
