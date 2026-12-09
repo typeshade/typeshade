@@ -34,7 +34,15 @@ export const webgpuRuntime = (gpu: object, options: FrameOptions) => (): Runtime
 export const cpuRuntime = (options: FrameOptions) => (): Runtime =>
   new RuntimeImpl(cpuDevice(), options, true);
 
-export async function webgl2Runtime(gl: WebGL2RenderingContext): Promise<() => Runtime> {
+export async function webgl2Runtime(
+  gl: WebGL2RenderingContext,
+  options: FrameOptions,
+): Promise<() => Runtime> {
+  for (const name of ['console', 'consoleBytes', 'emit'] as const)
+    if (options[name] !== undefined)
+      throw new TypeError(
+        `createDevice({ ${name} }): recording console calls is not supported yet on the WebGL2 tier of a Device (Rule 11.9); omit ${name}, or prefer a tier that records.`,
+      );
   const { GlRuntimeImpl } = await import('../gl.js');
   return () => new GlRuntimeImpl(gl, false);
 }

@@ -372,9 +372,9 @@ class DeviceImpl implements Device {
   dispose(): Promise<void> {
     if (this.#disposing !== undefined) return this.#disposing;
     this.#disposing = (async () => {
-      const framesDone = this.#frames.dispose();
+      this.#frames.close();
       await kernelQueue.idle();
-      await framesDone;
+      await this.#frames.release();
       await forgetOwner(this.owner);
       for (const slot of this.#live.values()) disposeState(slot.state);
       this.#live.clear();
@@ -705,7 +705,7 @@ export async function createDevice(options: DeviceOptions = {}): Promise<Device>
           poolBytes,
           fp64Flavor,
           timeBudgetMs,
-          await webgl2Runtime(gl),
+          await webgl2Runtime(gl, frames),
         );
       skipped.push({ tier, reason: 'there is no WebGL2 context' });
     } else

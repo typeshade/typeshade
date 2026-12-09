@@ -222,6 +222,33 @@ describe('a Device on the WebGPU tier holds the frame layer (change 0174)', () =
     await dev.dispose();
   });
 
+  it('dispose() waits for a kernel call that uses the textures before it destroys them', async () => {
+    const invert = await loadInvert();
+    const fake = fakeDevice();
+    const createTexture = fake.device.createTexture;
+    Object.assign(fake.device, {
+      lost: new Promise(() => undefined),
+      createTexture: (d: { size: number[]; format: string }) => ({
+        ...createTexture(d),
+        destroy: () => void fake.commands.push('destroyTexture'),
+      }),
+      createShaderModule: () => ({ getCompilationInfo: async () => ({ messages: [] }) }),
+      createComputePipeline: () => ({ getBindGroupLayout: () => ({}) }),
+      createComputePipelineAsync: async () => ({ getBindGroupLayout: () => ({}) }),
+    });
+    const dev = await createDevice({ device: fake.device });
+    const src = dev.texture({ size: [2, 2], format: 'rgba8unorm' });
+    const dst = dev.texture({ size: [2, 2], format: 'rgba8unorm', storage: true });
+    const call = invert(src, dst, 2, 2);
+    const disposed = dev.dispose();
+    await Promise.all([call, disposed]);
+    const at = (name: string): number => fake.commands.findIndex((c) => c.startsWith(name));
+    expect(at('dispatch')).toBeGreaterThanOrEqual(0);
+    expect(at('destroyTexture')).toBeGreaterThan(
+      fake.commands.map((c) => c.startsWith('dispatch')).lastIndexOf(true),
+    );
+  });
+
   it('submit() hands the host encoders to the queue', async () => {
     const fake = fakeDevice();
     Object.assign(fake.device, { lost: new Promise(() => undefined) });
@@ -425,6 +452,29 @@ declare const smp: sampler;
       dev.load(manifest(FILL, true)).render({ targets: [{ format: 'rgba16float' }] }),
     ).rejects.toThrow(
       'The CPU tier does not support a "rgba16float" colour target yet in the render pipeline (Rule 11.7).',
+    );
+    await dev.dispose();
+  });
+
+  it('a kernel call that runs while dispose() starts finishes before the textures go', async () => {
+    const invert = await loadInvert();
+    const dev = await createDevice({ prefer: ['cpu'] });
+    const src = dev.texture({ size: [2, 2], format: 'rgba8unorm' });
+    const dst = dev.texture({ size: [2, 2], format: 'rgba8unorm', storage: true });
+    const call = invert(src, dst, 2, 2);
+    const disposed = dev.dispose();
+    await expect(call).resolves.toBeUndefined();
+    await disposed;
+  });
+
+  it('a kernel call refuses a texture that was destroyed', async () => {
+    const invert = await loadInvert();
+    const dev = await createDevice({ prefer: ['cpu'] });
+    const src = dev.texture({ size: [2, 2], format: 'rgba8unorm' });
+    const dst = dev.texture({ size: [2, 2], format: 'rgba8unorm', storage: true });
+    src.destroy();
+    await expect(invert(src, dst, 2, 2)).rejects.toThrow(
+      'A kernel call took a texture that was destroyed; make a new one with device.texture().',
     );
     await dev.dispose();
   });

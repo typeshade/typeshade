@@ -10211,7 +10211,7 @@ result may not read a texture, or the function runs on the CPU and says so.
 
 **Where it runs.** A texture call runs on WebGPU, and on the CPU tier where there is none. The
 CPU tier holds the texture in memory of its own: `device.texture()` on a device of the CPU tier
-makes one, of the formats that tier holds (every storage format but `rgba16float`), and an
+makes the tier's own texture (change 0174): `rgba8unorm`, `bgra8unorm`, `rgba8uint`, `r32float`, `rg32float`, `rgba32float`, `r32uint`, `rgba32uint`, `r32sint` and `rgba32sint` serve a kernel call and a frame; `rgba8snorm`, `rgba8sint`, `rgba16uint`, `rgba16sint`, `rg32uint` and `rg32sint` stay textures of kernel calls; `r8unorm`, `rg8unorm`, `rgba16float` and the depth formats (`depth16unorm`, `depth24plus`, `depth32float`, `depth24plus-stencil8`, `depth32float-stencil8`) are textures of frames, which a kernel call refuses; and an
 `ImageData` is copied into one. It reads no WebGPU texture, canvas or bitmap, and a call given one
 where WebGPU is missing fails with each tier's reason. A store there converts as WebGPU does for
 the format; a load outside the texture reads the nearest texel inside, and a store outside is
@@ -11527,7 +11527,9 @@ await device.dispose();
   tiers a kernel call reads the texture through the CPU tier's memory and writes a storage
   texture back.
 - `device.texture` takes a size of two numbers or three, `dimension` and `sampleCount`. A format
-  that only the CPU tier's memory holds stays a texture of kernel calls.
+  that only the CPU tier's memory holds stays a texture of kernel calls. On the CPU tier a
+  format that only the frame backend holds (`r8unorm`, `rg8unorm`, `rgba16float` and the depth
+  formats) is now accepted, and a kernel call on it is refused.
 - A frame binds a `Buffer` of the default owner and of the device. On the CPU tier it refuses a
   `Buffer`, a texture or sampler binding and a colour target the backend does not hold with a
   "not supported yet" sentence.

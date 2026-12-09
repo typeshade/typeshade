@@ -101,6 +101,44 @@ describe('a Device on the webgl2 tier holds the frame layer (change 0174)', () =
     await dev.dispose();
   });
 
+  it('a kernel call that runs while dispose() starts finishes before the textures go', async () => {
+    const invert = await loadInvert();
+    const { fake, dev } = await open();
+    const src = dev.texture({ size: [2, 2], format: 'rgba8unorm' });
+    const dst = dev.texture({ size: [2, 2], format: 'rgba8unorm', storage: true });
+    const call = invert(src, dst, 2, 2);
+    const disposed = dev.dispose();
+    await expect(call).resolves.toBeUndefined();
+    await disposed;
+    const at = (prefix: string): number => fake.calls.findIndex((c) => c.startsWith(prefix));
+    expect(at('readPixels(')).toBeGreaterThanOrEqual(0);
+    expect(at('deleteTexture(')).toBeGreaterThan(at('texSubImage2D('));
+  });
+
+  it('a kernel call refuses a texture that was destroyed', async () => {
+    const invert = await loadInvert();
+    const { dev } = await open();
+    const src = dev.texture({ size: [2, 2], format: 'rgba8unorm' });
+    const dst = dev.texture({ size: [2, 2], format: 'rgba8unorm', storage: true });
+    src.destroy();
+    await expect(invert(src, dst, 2, 2)).rejects.toThrow(
+      'A kernel call took a texture that was destroyed; make a new one with device.texture().',
+    );
+    await dev.dispose();
+  });
+
+  it('refuses the console options that a WebGL2 Device cannot record, and takes programs', async () => {
+    gl.context = fakeGl().gl;
+    for (const option of [{ console: 'print' }, { consoleBytes: 64 }, { emit: () => ({}) }]) {
+      const name = Object.keys(option)[0]!;
+      await expect(createDevice({ prefer: ['webgl2'], ...option } as never)).rejects.toThrow(
+        `createDevice({ ${name} }): recording console calls is not supported yet on the WebGL2 tier of a Device (Rule 11.9)`,
+      );
+    }
+    const dev = await createDevice({ prefer: ['webgl2'], programs: [] });
+    await dev.dispose();
+  });
+
   it('dispose() destroys the textures of the Device, and a use after it is a TypeError', async () => {
     const { fake, dev } = await open();
     dev.texture({ size: [2, 2], format: 'rgba8unorm' });

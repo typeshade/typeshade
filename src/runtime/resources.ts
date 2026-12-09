@@ -244,6 +244,9 @@ export class TextureImpl implements Texture {
   get handle(): RhiTexture {
     return this.#gpu;
   }
+  get destroyed(): boolean {
+    return this.#destroyed;
+  }
   get format(): string {
     return this.#gpu.format;
   }

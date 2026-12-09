@@ -98,8 +98,11 @@ export class FrameLayer {
     }
   }
 
-  async dispose(): Promise<void> {
+  close(): void {
     this.#disposed = true;
+  }
+
+  async release(): Promise<void> {
     await Promise.allSettled([...this.#submits]);
     this.#runtime?.destroy();
   }

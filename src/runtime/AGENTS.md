@@ -31,5 +31,5 @@ Program runtime and the WebGL2 tier. Score 18: about 130 files, `program.ts` is 
 
 ## Tests
 
-- `vitest.config.ts` names `gl-compute-host.test.ts` and `gl-compute-textures.test.ts` as mocked-module tests.
+- `vitest.config.ts` names `device-frames-gl.test.ts`, `gl-compute-host.test.ts` and `gl-compute-textures.test.ts` as mocked-module tests.
 - Related gates: `gate:render`, `gate:differential`.
