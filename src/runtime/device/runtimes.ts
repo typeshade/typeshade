@@ -28,8 +28,10 @@ export function derivedLimits(options: FrameOptions): Record<string, number> {
   return deriveLimits(options.programs ?? [], options.emit !== undefined);
 }
 
-export const webgpuRuntime = (gpu: object, options: FrameOptions) => (): Runtime =>
-  new RuntimeImpl(webgpuDevice(gpu), options, false);
+export const webgpuRuntime =
+  (gpu: object, options: FrameOptions, openedByDevice = false) =>
+  (): Runtime =>
+    new RuntimeImpl(webgpuDevice(gpu), options, false, {}, openedByDevice);
 
 export const cpuRuntime = (options: FrameOptions) => (): Runtime =>
   new RuntimeImpl(cpuDevice(), options, true);
