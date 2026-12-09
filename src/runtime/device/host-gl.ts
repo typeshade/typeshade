@@ -3,26 +3,38 @@ import type { Tier } from '../../core/tiers.js';
 import type { Runtime } from '../runtime.js';
 import { webgl2Runtime, type FrameOptions } from './runtimes.js';
 
+export type DeviceLost = Promise<{ readonly reason: string; readonly message: string }>;
+
 export interface HostGl {
   readonly gl: WebGL2RenderingContext;
-  readonly lost: Promise<{ readonly reason: string; readonly message: string }>;
+  readonly lost: DeviceLost;
   isLost(): boolean;
+  refuse(at: string): void;
   stop(): void;
 }
 
 export function hostGl(gl: WebGL2RenderingContext): HostGl {
   const target = (gl as { canvas?: unknown }).canvas as Partial<EventTarget> | null | undefined;
+  let gone = false;
   let stop = (): void => undefined;
-  const lost = new Promise<{ readonly reason: string; readonly message: string }>((resolve) => {
-    const onLost = (): void =>
+  const isLost = (): boolean => (gone ||= gl.isContextLost?.() === true);
+  const lost: DeviceLost = new Promise((resolve) => {
+    const onLost = (): void => {
+      gone = true;
       resolve(Object.freeze({ reason: 'unknown', message: 'the WebGL2 context was lost' }));
+    };
     target?.addEventListener?.('webglcontextlost', onLost);
     stop = () => target?.removeEventListener?.('webglcontextlost', onLost);
+    if (isLost()) onLost();
   });
-  return { gl, lost, isLost: () => gl.isContextLost?.() === true, stop: () => stop() };
+  const refuse = (at: string): void => {
+    if (isLost())
+      throw new TypeError(
+        `${at}: the WebGL2 context of this Device was lost, and a lost Device stays lost. Make a new Device with createDevice({ device }) on the restored context.`,
+      );
+  };
+  return { gl, lost, isLost, refuse, stop: () => stop() };
 }
-
-export type DeviceLost = Promise<{ readonly reason: string; readonly message: string }>;
 
 export function lostOf(gpu: GpuDevice | null, host: HostGl | null): DeviceLost {
   if (host !== null) return host.lost;

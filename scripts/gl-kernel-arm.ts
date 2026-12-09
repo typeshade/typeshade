@@ -313,6 +313,12 @@ export async function glKernelArm(page: Page): Promise<number> {
     uniforms: controlCase.job.uniforms.map(([n, v]) => [n, n === 'k' ? 4 : v] as const),
   };
 
+  const dirtyJob: KernelJob = {
+    ...controlCase.job,
+    id: 'control, state left set by the host',
+    dirty: true,
+  };
+
   const cases: Case[] = [];
   const refused = new Map<string, number>();
   let kernels = 0;
@@ -383,6 +389,7 @@ export async function glKernelArm(page: Page): Promise<number> {
   const { renderer, results } = await runOnPage([
     controlCase.job,
     wrongJob,
+    dirtyJob,
     ...cases.map((k) => k.job),
   ]);
   console.log(`webgl2 kernel differential: WebGL2 renderer ${renderer}`);
@@ -400,6 +407,11 @@ export async function glKernelArm(page: Page): Promise<number> {
     console.log(
       `instrument: the control run with k changed on the page was REPORTED (${wrongDiff.slice(0, 100)})`,
     );
+
+  const dirtyDiff = difference(controlCase, byId.get(dirtyJob.id), { compared: 0 });
+  if (dirtyDiff !== undefined)
+    fail(`the control kernel did not match the oracle with host state left set: ${dirtyDiff}`);
+  else console.log('instrument: the control kernel matched the oracle with host state left set');
 
   for (const k of cases) {
     const diff = difference(k, byId.get(k.job.id), tally);

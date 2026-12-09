@@ -8,13 +8,10 @@
 // The target starts out holding what the array holds, so an iteration that writes nothing (a
 // `continue`, which the program spells `discard`) leaves its element as it was.
 //
-// The context is the runtime's own, made on the first call that needs it (`gl-context.ts`), so no
-// host state is borrowed or restored. Like the rest of `typeshade/runtime` it imports no compiler.
+// Like the rest of `typeshade/runtime` it imports no compiler.
 
 import { packed, type EntryBinding, type Layout } from './host-entry.js';
-import { glContext } from './gl-context.js';
-
-export { glContext };
+import { defaultState } from './host-kernel-gl-state.js';
 
 /** One loop's program and what it reads, as the generated module writes it. */
 export interface KernelGlLoop {
@@ -146,6 +143,7 @@ export function onWebgl2(
   n: number,
 ): void {
   if (n === 0) return;
+  defaultState(gl);
   const program = programOf(gl, loop);
   gl.useProgram(program);
   const textures: WebGLTexture[] = [];

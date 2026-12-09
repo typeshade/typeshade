@@ -25,6 +25,7 @@ export interface FakeGl {
   resize(width: number, height: number): void;
   of(...names: string[]): string[];
   lose(): void;
+  restore(): void;
   listening(): number;
 }
 
@@ -139,9 +140,25 @@ export function fakeGl(options: FakeGlOptions = {}): FakeGl {
   };
   const lose = (): void => {
     lost = true;
-    for (const fn of [...listeners]) (fn as () => void)();
+    queueMicrotask(() => {
+      for (const fn of [...listeners]) (fn as () => void)();
+    });
   };
-  return { gl, calls, uploads, constant, named, resize, of, lose, listening: () => listeners.size };
+  const restore = (): void => {
+    lost = false;
+  };
+  return {
+    gl,
+    calls,
+    uploads,
+    constant,
+    named,
+    resize,
+    of,
+    lose,
+    restore,
+    listening: () => listeners.size,
+  };
 }
 
 export const VERTEX = (declarations = ''): string => `#version 300 es

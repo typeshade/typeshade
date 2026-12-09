@@ -117,7 +117,7 @@ class DeviceImpl implements Device {
     this.#own = own;
     this.#free = new FreePool(poolBytes, (slot) => this.#drop(slot));
     this.label = `Device #${++count}`;
-    this.#frames = new FrameLayer(this.label, makeRuntime);
+    this.#frames = new FrameLayer(this.label, makeRuntime, this.#host?.refuse);
     this.limits = gpu === null ? Object.freeze({}) : reportOf(gpu).limits;
     this.lost = lostOf(gpu, this.#host);
     this.owner = Object.freeze({
@@ -329,6 +329,7 @@ class DeviceImpl implements Device {
   dispose(): Promise<void> {
     if (this.#disposing !== undefined) return this.#disposing;
     this.#disposing = (async () => {
+      this.#host?.stop();
       this.#frames.close();
       await kernelQueue.idle();
       await this.#frames.release();
@@ -337,7 +338,6 @@ class DeviceImpl implements Device {
       this.#live.clear();
       this.#free.drain();
       this.#liveBytes = 0;
-      this.#host?.stop();
       if (this.#own && this.#gpu !== null) {
         const d = this.#gpu as GpuDevice & { destroy?: () => void };
         kernelQueue.whenIdle(() => d.destroy?.());

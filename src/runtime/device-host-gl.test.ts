@@ -9,6 +9,7 @@ import { hostFace } from '../compiler/ts/host-face.js';
 import { configure } from '../runtime.js';
 import { fakeGl, type FakeGl } from '../rhi/webgl2-fake-gl.js';
 import { createDevice, type Device } from './device.js';
+import { hostGl } from './device/host-gl.js';
 
 const own = vi.hoisted(() => ({ context: null as unknown }));
 vi.mock('../core/gl-context.js', async (original) => ({
@@ -197,7 +198,7 @@ describe('createDevice({ device }) takes a WebGL2 context (change 0174, mileston
     await dev.dispose();
   });
 
-  it('resolves lost with the loss of the host context, and later calls take the CPU tier', async () => {
+  it('resolves lost with the loss of the host context, and later kernel calls take the CPU tier', async () => {
     const m = await load();
     const host = context();
     own.context = context().gl;
@@ -211,6 +212,69 @@ describe('createDevice({ device }) takes a WebGL2 context (change 0174, mileston
     await m.ramp(4);
     use.dispose();
     expect(draws(host)).toBe(0);
+    await dev.dispose();
+  });
+
+  it('a lost Device stays lost after the context is restored (B1)', async () => {
+    const m = await load();
+    const host = context();
+    own.context = context().gl;
+    const dev = await createDevice({ device: host.gl });
+    const src = dev.texture({ size: [2, 2], format: 'rgba8unorm' });
+    const dst = dev.texture({ size: [2, 2], format: 'rgba8unorm', storage: true });
+    host.lose();
+    await dev.lost;
+    host.restore();
+    const use = dev.use();
+    await m.ramp(4);
+    use.dispose();
+    expect(draws(host)).toBe(0);
+    const stays = 'the WebGL2 context of this Device was lost, and a lost Device stays lost.';
+    expect(() => dev.texture({ size: [2, 2], format: 'rgba8unorm' })).toThrow(stays);
+    expect(() => dev.sampler()).toThrow(stays);
+    expect(() => dev.frame()).toThrow(stays);
+    await expect(dev.submit()).rejects.toThrow(stays);
+    await expect(m.invert(src, dst, 2, 2)).rejects.toThrow(
+      'invert(): parameter "src" is a texture of a Device whose WebGL2 context was lost; make a new Device with createDevice({ device }) on the restored context.',
+    );
+    await dev.dispose();
+  });
+
+  it('resolves lost at once for a context that is lost before the listener is added (N3)', async () => {
+    const host = context();
+    host.lose();
+    const watch = hostGl(host.gl);
+    await expect(watch.lost).resolves.toEqual({
+      reason: 'unknown',
+      message: 'the WebGL2 context was lost',
+    });
+    watch.stop();
+  });
+
+  it('removes the loss listener first when dispose() starts (N4)', async () => {
+    const host = context();
+    const dev = await createDevice({ device: host.gl });
+    const disposing = dev.dispose();
+    expect(host.listening()).toBe(0);
+    await disposing;
+  });
+
+  it('puts the state a kernel call depends on to its default before it draws (B2)', async () => {
+    const m = await load();
+    const host = context();
+    const dev = await on(host, async () => void (await m.ramp(4)));
+    const at = (prefix: string): number => host.calls.findIndex((c) => c.startsWith(prefix));
+    const draw = at('drawArrays(');
+    for (const state of [
+      'disable(SCISSOR_TEST)',
+      'disable(RASTERIZER_DISCARD)',
+      'colorMask(true,true,true,true)',
+      'bindBuffer(PIXEL_UNPACK_BUFFER,null)',
+      'bindBuffer(PIXEL_PACK_BUFFER,null)',
+    ])
+      expect(at(state), state).toBeGreaterThanOrEqual(0);
+    expect(at('getError(')).toBeLessThan(at('createProgram('));
+    expect(at('disable(SCISSOR_TEST)')).toBeLessThan(draw);
     await dev.dispose();
   });
 

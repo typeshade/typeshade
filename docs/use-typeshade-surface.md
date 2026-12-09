@@ -11537,7 +11537,12 @@ await device.dispose();
   frame layer. A use after it, of the device, a program, a pipeline or a frame, is a `TypeError`.
 - `createDevice({ device })` takes a WebGL2 context (milestone 2). The frames, textures and kernel calls
   of that device run on it, and `dispose()` never destroys it. `limits` or `features` with it, and a
-  context that is already lost, are a `TypeError`. `device.lost` resolves when the context is lost.
+  context that is already lost, are a `TypeError`. `device.lost` resolves when the context is lost,
+  and a lost device stays lost: a restored context does not revive it, its kernel calls take the CPU
+  tier, and its textures, samplers and frames are a `TypeError`; make a new device on the restored
+  context. A kernel call sets the WebGL2 state it depends on (scissor, rasterizer discard, colour
+  mask, depth, stencil, blend, cull and pixel-store state, the pixel buffers and the vertex array)
+  and does not restore the host's state afterwards.
 
 The runtime runs on WebGPU and on WebGL2 (change 0054); the CPU tier stays the call layer's (§67).
 
