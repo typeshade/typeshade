@@ -33,7 +33,7 @@ export const HOST_ORDER: readonly {
   { id: 'host-resident', tiers: ['webgpu', 'cpu'] },
   { id: 'host-helper', tiers: ['webgpu', 'webgl2', 'cpu'] },
   { id: 'string-keys-record', tiers: ['webgpu', 'webgl2', 'cpu'] },
-  // The program runtime runs on WebGPU and WebGL2; the CPU tier is the call layer's (surface §69).
+  // The journeys run the frames of `host-program` on WebGPU and WebGL2 (surface §69).
   { id: 'host-program', tiers: ['webgpu', 'webgl2'] },
   // Fuses on WebGPU alone; on the CPU tier each call runs on its own, with the same result
   // (change 0058). Not WebGL2 yet, for the reason `host-kernel` gives: the third scope ends in

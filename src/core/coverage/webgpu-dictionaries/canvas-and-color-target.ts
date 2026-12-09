@@ -59,7 +59,7 @@ export const CANVAS_AND_COLOR_TARGET_ROWS: readonly Row[] = [
     name: '`GPUCanvasConfiguration.colorSpace`',
     covers: ['GPUCanvasConfiguration.colorSpace'],
     evidence:
-      'src/runtime/runtime.ts#PassTargets.color; src/runtime/host/draw.ts#painterFor~"as GpuCanvasContext"; src/runtime/host/draw-painters.ts#webgpuPainter~"ctx.configure("; src/runtime/runtime.ts#isWebGl2',
+      'src/runtime/runtime.ts#PassTargets.color; src/runtime/host/draw.ts#painterFor~"as GpuCanvasContext"; src/runtime/host/draw-painters.ts#webgpuPainter~"ctx.configure("; src/runtime/runtime/is-webgl2.ts#isWebGl2',
     webgpu: raw(
       'createRuntime({ device })',
       'the host configures its context; the call layer configures an opaque one (Rule 8.24)',
@@ -90,7 +90,7 @@ export const CANVAS_AND_COLOR_TARGET_ROWS: readonly Row[] = [
     name: '`GPUCanvasConfiguration.alphaMode`',
     covers: ['GPUCanvasConfiguration.alphaMode'],
     evidence:
-      'src/runtime/runtime.ts#PassTargets.color; src/runtime/host/draw.ts#painterFor~"as GpuCanvasContext"; src/runtime/host/draw-painters.ts#webgpuPainter~"ctx.configure("; src/runtime/runtime.ts#isWebGl2; src/runtime/host/draw.ts#painterFor~"premultipliedAlpha: false"',
+      'src/runtime/runtime.ts#PassTargets.color; src/runtime/host/draw.ts#painterFor~"as GpuCanvasContext"; src/runtime/host/draw-painters.ts#webgpuPainter~"ctx.configure("; src/runtime/runtime/is-webgl2.ts#isWebGl2; src/runtime/host/draw.ts#painterFor~"premultipliedAlpha: false"',
     webgpu: raw(
       'createRuntime({ device })',
       'the host configures its context; the call layer configures an opaque one (Rule 8.24)',

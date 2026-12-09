@@ -1,6 +1,7 @@
-// Run a module's compiled program on the program runtime, as an engine does (surface §69, Rules
-// 11.10 and 11.11). `typeshade/runtime` loads the module's default export, its manifest, on WebGPU
-// or WebGL2. The host records frames and binds values by name.
+// Run a module's compiled program on a device, as an engine does (surface §69, Rules 11.10 and
+// 11.11). `createDevice()` opens the first of WebGPU, WebGL2 and the CPU tier that the environment
+// has, and `typeshade/runtime` loads the module's default export, its manifest, on it. The host
+// records frames and binds values by name.
 import { createDevice } from 'typeshade/runtime';
 import program from './host-program.shade.ts';
 
@@ -11,7 +12,7 @@ export async function run(
   height = 32,
   times: readonly number[] = [0, 0.5, 1.25],
 ): Promise<{ image: { width: number; height: number; rgba: Uint8Array } }> {
-  const device = await createDevice(); // WebGPU, or WebGL2
+  const device = await createDevice(); // the first tier the environment has
   try {
     const pipeline = await device.load(program).render({ targets: ['rgba8unorm'] });
     const target = device.texture({ size: [width, height], format: 'rgba8unorm' });

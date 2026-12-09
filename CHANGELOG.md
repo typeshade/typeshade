@@ -138,8 +138,14 @@ OD-6).
 ### Changed
 
 - **`createRuntime()` and `runtime()` print a deprecation warning** (change 0174, milestone 3).
-  Each prints one warning for the process, with the form that replaces it: `createDevice()`
-  for both. The texts of `limitRemedy` and of the load refusals now name `createDevice({ programs })`,
+  Each prints one warning for the process, with the form that replaces it. `createRuntime()`:
+  "typeshade: createRuntime() is deprecated (change 0174). Open a device with createDevice() and
+  call load, texture, sampler, frame and submit on it. createDevice({ device }) takes a GPUDevice,
+  and createDevice({ prefer: ['webgpu', 'webgl2'] }) matches the old default." `runtime()`:
+  "typeshade: runtime() is deprecated (change 0174). Open a device with await createDevice() and
+  keep the object." `warnDeprecated` takes the change number as an optional third argument,
+  default "0138", so the warning of `configure()` is unchanged. `configure({ runtime })` is not
+  deprecated. The texts of `limitRemedy` and of the load refusals now name `createDevice({ programs })`,
   `createDevice({ limits })` and `createDevice({ emit })` (deviation D7). The host of `examples/hosts/host-program` opens its device with
   `await createDevice()` and disposes it. Before: `const rt = await runtime();`. After:
   `const device = await createDevice();`. Bundle budgets
