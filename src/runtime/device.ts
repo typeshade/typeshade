@@ -51,7 +51,7 @@ import {
 import { fitChunk, learnRate, type ChunkRate } from './chunk.js';
 import { FreePool } from './free-pool.js';
 import { defaultDevice, endUse, pushUse } from './default-device.js';
-import { isWebGl2 } from './runtime.js';
+import { isWebGl2 } from './runtime/is-webgl2.js';
 
 export type { ChunkRate } from './chunk.js';
 

@@ -127,7 +127,7 @@ export const drive: Drive = async (surface, ids) => {
 
 /**
  * A kernel call right after a program-runtime pass, on one context: where there is no WebGPU,
- * `runtime()` runs on the call layer's WebGL2 context. A pass once left `INVALID_ENUM` there,
+ * `createDevice()` runs on the call layer's WebGL2 context. A pass once left `INVALID_ENUM` there,
  * detaching colour attachments past `MAX_COLOR_ATTACHMENTS`, and this kernel call's `getError()`
  * then failed with `WebGL2 error 0x500` (`src/runtime/gl-draw.test.ts` holds the pass alone).
  * Resolves to what `exposure` wrote over `i / 4`, for `i` below 8.

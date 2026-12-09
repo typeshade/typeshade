@@ -255,7 +255,7 @@ describe('the program runtime (Rule 11.11)', () => {
       /This manifest is schema 5 \(written by typeshade .*\); this runtime \(typeshade .*\) reads schema 4\./,
     );
     expect(() => rt.load({ ...m, features: ['shader-f16'] })).toThrow(
-      'The program needs the "shader-f16" feature, which this device lacks',
+      'The program needs the "shader-f16" feature, which this device lacks; request it, or pass the program in createDevice({ programs }).',
     );
   });
 
@@ -1618,7 +1618,7 @@ describe('the load-time emitter as the runtime plug-in (change 0025 step 6, Rule
     expect(built.console).toBeUndefined();
     const plain = await createRuntime({ device: fakeDevice().device });
     expect(() => plain.load(built, { console: true })).toThrow(
-      'load({ console: true }): this manifest carries no recorded variant; build it with packModule(m, { console: true }) or in vite dev, or pass the load-time emitter, createRuntime({ emit: repack }), with a manifest that carries its IR.',
+      'load({ console: true }): this manifest carries no recorded variant; build it with packModule(m, { console: true }) or in vite dev, or pass the load-time emitter, createDevice({ emit: repack }), with a manifest that carries its IR.',
     );
     const rt = await createRuntime({ device: fakeDevice().device, emit: repack });
     const program = rt.load(built, { console: true });
@@ -4657,7 +4657,7 @@ ${writes}
       const rt = await createRuntime({ programs: [manifest(wideSource(9))] });
       const e = await refusal(rt.load(manifest(wideSource(10))).compute());
       expect(e.message).toBe(
-        'The entry "main" (typeshade-input.ts:12) needs maxStorageBuffersPerShaderStage 10; this device has 9. Pass the program in createRuntime({ programs }), or raise the limit with createRuntime({ limits }).',
+        'The entry "main" (typeshade-input.ts:12) needs maxStorageBuffersPerShaderStage 10; this device has 9. Pass the program in createDevice({ programs }), or raise the limit with createDevice({ limits }).',
       );
     });
   });

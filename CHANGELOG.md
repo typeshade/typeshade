@@ -137,6 +137,20 @@ OD-6).
 
 ### Changed
 
+- **`createRuntime()` and `runtime()` print a deprecation warning** (change 0174, milestone 3).
+  Each prints one warning for the process, with the form that replaces it. `createRuntime()`:
+  "typeshade: createRuntime() is deprecated (change 0174). Open a device with createDevice() and
+  call load, texture, sampler, frame and submit on it. createDevice({ device }) takes a GPUDevice,
+  and createDevice({ prefer: ['webgpu', 'webgl2'] }) matches the old default." `runtime()`:
+  "typeshade: runtime() is deprecated (change 0174). Open a device with await createDevice() and
+  keep the object." `warnDeprecated` takes the change number as an optional third argument,
+  default "0138", so the warning of `configure()` is unchanged. `configure({ runtime })` is not
+  deprecated. The texts of `limitRemedy` and of the load refusals now name `createDevice({ programs })`,
+  `createDevice({ limits })` and `createDevice({ emit })` (deviation D7). The host of `examples/hosts/host-program` opens its device with
+  `await createDevice()` and disposes it. Before: `const rt = await runtime();`. After:
+  `const device = await createDevice();`. Bundle budgets
+  set to the measured size (OD-18, ceilings unchanged): `typeshade/runtime` bytes 197428 to 197613
+  (+185), split initial 64494 to 64667 (+173), split total 199719 to 199870 (+151).
 - **`barrierOutsideDispatch` moved to `src/core/barrier-error.ts`** (`Change: none`, internal cleanup). `src/core/cpu-codegen-runtime.ts` imported it from `src/core/intrinsics.ts`, which builds its tables at module scope, so every host bundle carried the whole module for one function. The name, the type and the import path `typeshade` do not change. Bundle bytes before on `main` at `847792a5`, after: `typeshade/algorithms` 71973, 69160; `typeshade/random` 53395, 50647; `typeshade/emit` 128578, 128579 (budget 128579); `typeshade/runtime` 186798, 186798; `typeshade/fuse` 127495, 127495. No budget or ceiling changes.
 - **Three budgets of `scripts/bundle-budget.json` are set to the measured size of `main`** (`Change: none`). `bun scripts/bundle-boundary.ts` failed on `main` at `aff222b9`. Pull requests #2116, #2114 and #2115 each passed alone and measure more together. Before, after: `typeshade/runtime` `bytes` 187057, 187060; `typeshade/fuse` `split.initial` 17837, 17839 and `split.total` 127823, 127830. Each number is under its ceiling (188665, 18300, 130250). No ceiling changes.
 - **Four budgets of `scripts/bundle-budget.json` are set to the measured size of the pull request that closes five gaps of the two halves** (`Change: none, Rule 12.4`, OD-18). The editor filters, the readonly table of an interface, the check of the default of a local function and the return after a `discard` add code to three bundles. Before on `main` at `77143843`, after (all at or under the ceilings of `scripts/bundle-ceiling.json`): `typeshade/runtime` `bytes` 187102, 187108 and split total 188889, 188893 (ceilings 188665 and 190230); `typeshade/emit` `bytes`, split initial and split total 129042, 129072 (ceiling 130835); `typeshade/fuse` `bytes` 127567, 127568 and split total 127867, 127881 (ceilings 129785 and 130250). `typeshade/runtime` split initial stays 54001, under its budget 54004 and ceiling 54010. No ceiling changes.
