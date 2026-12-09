@@ -8,7 +8,7 @@ const here = new URL('.', import.meta.url).pathname;
 const [, , requested = 'layer1', ...rest0] = process.argv;
 const pixelMode = requested === 'pixels';
 const mode = pixelMode ? 'render' : requested;
-const rest = pixelMode ? ['w=320', 'h=180', 't=2', 'wind=12', 'iterations=10', 'pixels=1', ...rest0] : rest0;
+const rest = pixelMode ? [...rest0, 'w=320', 'h=180', 't=2', 'wind=12', 'iterations=10', 'beach=1', 'off=150', 'az=3.1416', 'el=0.05', 'hgt=3', 'pixels=1'] : rest0;
 const shot = rest.find((a) => a.startsWith('shot='))?.slice(5);
 const dsf = Number(rest.find((a) => a.startsWith('dsf='))?.slice(4) ?? 1);
 const qs = rest.filter((a) => !a.startsWith('shot=') && !a.startsWith('dsf='));

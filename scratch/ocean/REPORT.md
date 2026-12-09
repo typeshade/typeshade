@@ -281,3 +281,26 @@ Published values (all secondary; see `sources/waves-part3.md`):
 - The missing wave-wave interaction also gives no energy transfer, so the kurtosis stays Gaussian.
 - This agrees with the report of the owner on 2026-12-08, that the sea feels odd: crests are not peaked enough. The size of the effect of the lack on a picture was not measured here.
 
+
+### 9.6 Wave shape, open item (c): foam (step 5c)
+
+- **Surf-zone foam history: the runtime allows it, and it is built.** A persistent texture across frames is an ordinary storage texture with a ping-pong pair, as the open-sea foam and the damp-sand field already use. `surfStep` (compute entry in `src/water.shade.ts`) runs once for each simulation step, over the 512 x 512 terrain grid (`scene.ts`: `surfs`, `surfStep`; `main.ts`: `warmUp` calls it after each `sim.step`). It deposits the old instantaneous breaking value (`surf * crest * front`, now in the shared functions `crestOf` and `frontOf`), decays the active part with 0.6 s and the residual part with 3.53 s (Monahan and O'Muircheartaigh 1980, as in the open-sea foam), and drifts the field shoreward at 0.2 of sqrt(g h). The fragment entry reads it as `surfHist` and takes the maximum with the instantaneous value. No new finding: `texture` with `storage: true`, `textureSampleLevel` in a compute entry, and a `texture_storage_2d` write all compiled and ran as for the other fields.
+- **Artistic choices, no source:** the drift fraction 0.2; the 0.6 s decay of the active stage (the time scale of the dense stage, section 2); the field lives on the 4 m terrain grid, so the history has a resolution of 4 m and the lace pattern still comes from `foamCover`.
+- **Measurement.** The beach view (`render t=10 wind=12 beach=1`, 10 s of simulation): of 262144 terrain cells, 3358 break now (breaking > 0.05), 8651 hold active foam and 34963 hold residual foam. The history therefore holds 2.6 times as many active cells and 10.4 times as many residual cells as break at one instant.
+- **Effect on the picture: small, and not a full answer.** Against the same render on `a6c66ae` (before the merge and before `surfStep`), 0.16% of the pixels differ (0.065% by more than 8 of 255). The two renders are otherwise identical, so the merge changed no pixel of this view. In this view the breaking is a short front over a sand bar; the trail is a few metres and sits under the existing residual blanket (`0.3 * patches`). The comparison shows that the history exists, and it does not show that a trailing wake reads as one at a camera that sees a long breaking line. Not measured: a view with a long, steady break. The stills are stored in `shot-beach.png`.
+- **Lace structure: not changed.** `foamCover` still draws the lace as Voronoi walls at five scales; at close range the walls read as lines of one width, which is the same defect as in part 2 (section 7). It needs bubble-scale structure (sub-millimetre films and their drainage), which no source read here gives. Open.
+
+### 9.7 C5: a rendered pixel (step 6)
+
+- `bun scratch/ocean/run.ts pixels` renders 320 x 180 at a fixed camera and a fixed time (`beach=1 off=150 az=3.1416 el=0.05 hgt=3 t=2 wind=12 iterations=10`, a small erosion so that it takes about 40 s), reads 10 pixels (3 columns x 3 rows, and one near the bottom edge: sky, horizon sea, foam-bearing near sea, bed through the water) and compares each channel with `results/pixels.json`. It prints each difference, prints `pixels: worst difference N of 255, tolerance 3: ok` or `FAIL`, and sets the exit code. `bun scratch/ocean/run.ts pixels update=1` writes a new reference. Arguments given on the command line replace the defaults.
+- **Determinism.** Two runs on `78e228a`-plus-changes give worst difference 0 on SwiftShader. The tolerance 3 is a margin for another adapter and is not measured; a hardware GPU may need a larger one.
+- **Sensitivity.** `pixels wind=13` gives worst difference 31 of 255 (`FAIL`). A render with another camera gives 145.
+- **Limit.** Ten pixels see the sky, the sea colour, the foam and the bed. They do not see a change that only moves a wave crest by a few pixels, and the reference is a record of this tree, not a measurement against a physical value. It is not wired into any CI job: `scratch/` is outside the checks, and this work edits none.
+
+### 9.8 Stills (step 7)
+
+Stored in `scratch/ocean/`, 1920 x 1080 (the page viewport is 960 x 540 at the render size of the canvas; `dsf` was not used), rendered on the merged tree with `surfStep`:
+- `shot-beach.png`: `bun scratch/ocean/run.ts render t=10 wind=12 beach=1 w=1920 h=1080 png=1 shot=shot-beach.png` (the camera of `findBeach`, facing the beach).
+- `shot-open-sea-12.png`: `bun scratch/ocean/run.ts render t=10 wind=12 beach=1 off=300 az=3.1416 el=0.05 hgt=3 w=1920 h=1080 png=1 shot=shot-open-sea-12.png` (300 m off the beach, facing the sea). The camera of the part 2 picture was not recorded, so this is a new view, and it is not a like-for-like replacement. Its foreground is the shoaling zone, not deep water: the foam in the lower third is in a depth where the breaking limit acts.
+- `shot-open-sea-5.png` was not rendered again.
+- `shot-beach.png` as rendered in part 2 is overwritten (history: `a6c66ae`).
