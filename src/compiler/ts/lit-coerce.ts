@@ -21,6 +21,7 @@ import {
 } from './abstract-const.js';
 import { foldIntLit, intElemOf, wrapInt } from '../../core/passes/opt/expr-utils.js';
 import { foldFloatLit } from './lit-fold-float.js';
+import { selectArmNodes, stripParens } from './select-arms.js';
 
 export { isIntegerLiteralNode, isIntegerLiteralTree };
 
@@ -588,10 +589,6 @@ function retargetWrittenIntLit(expr: Expr, node: ts.Expression, peer: ShaderType
   return { op: 'lit', type: peer, value: folded.value };
 }
 
-function stripParens(node: ts.Expression): ts.Expression {
-  return ts.isParenthesizedExpression(node) ? stripParens(node.expression) : node;
-}
-
 function retargetF64DeclaredLit(expr: Expr, node: ts.Expression): Expr {
   if (ts.isCallExpression(stripParens(node))) return expr;
   const folded = foldNumericLit(abstractLiteralOf(expr) ?? expr);
@@ -616,10 +613,11 @@ export function retargetIntLitCtx(
   const quotient = integerQuotientAt(expr, target, declared);
   if (quotient !== undefined) return quotient;
   const inner = stripParens(node);
-  if (!ts.isConditionalExpression(inner) && !isIntegerLiteralTree(inner, true)) return expr;
-  if (expr.op === 'select' && ts.isConditionalExpression(inner)) {
-    const ifTrue = retargetIntLitCtx(expr.ifTrue, inner.whenTrue, target);
-    const ifFalse = retargetIntLitCtx(expr.ifFalse, inner.whenFalse, target);
+  const arms = selectArmNodes(expr, inner);
+  if (arms === undefined && !isIntegerLiteralTree(inner, true)) return expr;
+  if (expr.op === 'select' && arms !== undefined) {
+    const ifTrue = retargetIntLitCtx(expr.ifTrue, arms.whenTrue, target);
+    const ifFalse = retargetIntLitCtx(expr.ifFalse, arms.whenFalse, target);
     if (ifTrue === expr.ifTrue && ifFalse === expr.ifFalse) return expr;
     if (typeKey(ifTrue.type) !== typeKey(ifFalse.type)) return expr;
     return { ...expr, type: ifTrue.type, ifTrue, ifFalse };
@@ -648,10 +646,11 @@ export function outOfRangeIntLit(
 ): { readonly value: number; readonly node: ts.Expression } | undefined {
   if (!isIntScalar(target)) return undefined;
   const inner = stripParens(node);
-  if (expr.op === 'select' && ts.isConditionalExpression(inner)) {
+  const arms = selectArmNodes(expr, inner);
+  if (expr.op === 'select' && arms !== undefined) {
     return (
-      outOfRangeIntLit(expr.ifTrue, inner.whenTrue, target) ??
-      outOfRangeIntLit(expr.ifFalse, inner.whenFalse, target)
+      outOfRangeIntLit(expr.ifTrue, arms.whenTrue, target) ??
+      outOfRangeIntLit(expr.ifFalse, arms.whenFalse, target)
     );
   }
   if (isKindlessBitwise(expr)) {
