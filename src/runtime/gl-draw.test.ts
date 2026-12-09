@@ -203,7 +203,9 @@ const PASS_CALLS = [
   'useProgram',
 ];
 const passCalls = (calls: readonly string[]): string[] =>
-  calls.filter((c) => PASS_CALLS.some((n) => c.startsWith(`${n}(`)));
+  calls.filter(
+    (c) => c !== 'disable(RASTERIZER_DISCARD)' && PASS_CALLS.some((n) => c.startsWith(`${n}(`)),
+  );
 
 /** The message a call throws, or 'no refusal'. A refusal is a TypeError; a test asserts the whole. */
 const refusalOf = (run: () => unknown): string => {

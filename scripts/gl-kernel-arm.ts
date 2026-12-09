@@ -318,6 +318,16 @@ export async function glKernelArm(page: Page): Promise<number> {
     id: 'control, state left set by the host',
     dirty: true,
   };
+  const longXs = Array.from({ length: 5000 }, (_, i) => (i % 17) / 4);
+  const longArgs = [longXs, new Array(5000).fill(0), 3] as unknown as CpuValue[];
+  const longCase = caseOf(control, 'scale', longArgs, 'control long');
+  if ('refused' in longCase)
+    throw new Error(`gl-kernel-arm: the long control is refused: ${longCase.refused}`);
+  const longDirtyJob: KernelJob = {
+    ...longCase.job,
+    id: 'control of 5000 elements, state left set by the host',
+    dirty: true,
+  };
 
   const cases: Case[] = [];
   const refused = new Map<string, number>();
@@ -390,6 +400,7 @@ export async function glKernelArm(page: Page): Promise<number> {
     controlCase.job,
     wrongJob,
     dirtyJob,
+    longDirtyJob,
     ...cases.map((k) => k.job),
   ]);
   console.log(`webgl2 kernel differential: WebGL2 renderer ${renderer}`);
@@ -412,6 +423,13 @@ export async function glKernelArm(page: Page): Promise<number> {
   if (dirtyDiff !== undefined)
     fail(`the control kernel did not match the oracle with host state left set: ${dirtyDiff}`);
   else console.log('instrument: the control kernel matched the oracle with host state left set');
+  const longDiff = difference(longCase, byId.get(longDirtyJob.id), { compared: 0 });
+  if (longDiff !== undefined)
+    fail(`the control of 5000 elements did not match with host state left set: ${longDiff}`);
+  else
+    console.log(
+      'instrument: the control of 5000 elements matched the oracle with host state left set',
+    );
 
   for (const k of cases) {
     const diff = difference(k, byId.get(k.job.id), tally);

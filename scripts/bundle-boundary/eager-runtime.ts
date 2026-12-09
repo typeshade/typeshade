@@ -24,7 +24,7 @@ import { gzipSync } from 'node:zlib';
  *  by the owner's word of 2026-12-08 on room: the change touched the compiler-shared modules
  *  `core/cpu-texture.ts` and `core/kernel-texture.ts` and added `core/host-entry/image-source.ts`.
  *  The bytes were not measured for each module. Lower it when a change brings the number down. */
-export const EAGER_SLACK_BYTES = 6142;
+export const EAGER_SLACK_BYTES = 6190;
 
 /** The most bytes of a module that only the eager chunk with the compiler holds. A module a
  *  runtime helper imports and the compiler uses more of brings a few hundred bytes. */

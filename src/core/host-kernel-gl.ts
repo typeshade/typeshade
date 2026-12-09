@@ -11,7 +11,7 @@
 // Like the rest of `typeshade/runtime` it imports no compiler.
 
 import { packed, type EntryBinding, type Layout } from './host-entry.js';
-import { defaultState } from './host-kernel-gl-state.js';
+import { kernelState } from './gl-default-state.js';
 
 /** One loop's program and what it reads, as the generated module writes it. */
 export interface KernelGlLoop {
@@ -143,7 +143,7 @@ export function onWebgl2(
   n: number,
 ): void {
   if (n === 0) return;
-  defaultState(gl);
+  kernelState(gl, loop.reads.length + 1);
   const program = programOf(gl, loop);
   gl.useProgram(program);
   const textures: WebGLTexture[] = [];

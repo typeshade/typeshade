@@ -10,6 +10,8 @@ import { configure } from '../runtime.js';
 import { fakeGl, type FakeGl } from '../rhi/webgl2-fake-gl.js';
 import { createDevice, type Device } from './device.js';
 import { hostGl } from './device/host-gl.js';
+import { dataTexture } from '../rhi/webgl2/data-texture.js';
+import { GlEncoder } from '../rhi/webgl2/encoder.js';
 
 const own = vi.hoisted(() => ({ context: null as unknown }));
 vi.mock('../core/gl-context.js', async (original) => ({
@@ -273,8 +275,15 @@ describe('createDevice({ device }) takes a WebGL2 context (change 0174, mileston
       'bindBuffer(PIXEL_PACK_BUFFER,null)',
     ])
       expect(at(state), state).toBeGreaterThanOrEqual(0);
-    expect(at('getError(')).toBeLessThan(at('createProgram('));
-    expect(at('disable(SCISSOR_TEST)')).toBeLessThan(draw);
+    for (const state of [
+      'getError(',
+      'bindSampler(0,null)',
+      'pixelStorei(UNPACK_FLIP_Y_WEBGL,false)',
+      'pixelStorei(UNPACK_PREMULTIPLY_ALPHA_WEBGL,false)',
+    ])
+      expect(at(state), state).toBeGreaterThanOrEqual(0);
+    for (const state of ['getError(', 'disable(SCISSOR_TEST)', 'bindSampler(0,null)'])
+      expect(at(state), state).toBeLessThan(draw);
     await dev.dispose();
   });
 
@@ -294,6 +303,48 @@ describe('createDevice({ device }) takes a WebGL2 context (change 0174, mileston
       'createDevice({ device }): the WebGL2 context is lost; pass a context that is live.',
     );
     expect(host.listening()).toBe(0);
+  });
+});
+
+describe('every path of a Device on a host context sets the pixel state it depends on (K3)', () => {
+  const PIXEL = [
+    'disable(RASTERIZER_DISCARD)',
+    'bindBuffer(PIXEL_UNPACK_BUFFER,null)',
+    'bindBuffer(PIXEL_PACK_BUFFER,null)',
+    'pixelStorei(PACK_ROW_LENGTH,0)',
+    'pixelStorei(UNPACK_FLIP_Y_WEBGL,false)',
+  ];
+  const before = (f: FakeGl, call: string, state: string): void => {
+    const at = f.calls.findIndex((c) => c.startsWith(call));
+    expect(at, call).toBeGreaterThanOrEqual(0);
+    expect(f.calls.slice(0, at), state).toContain(state);
+  };
+
+  it('texture.read() sets it before the read-back', async () => {
+    const host = context();
+    const dev = await createDevice({ device: host.gl });
+    const texture = dev.texture({ size: [2, 2], format: 'rgba8unorm' });
+    host.calls.length = 0;
+    await texture.read();
+    for (const state of PIXEL) before(host, 'readPixels(', state);
+    await dev.dispose();
+  });
+
+  it('a texture upload sets it before the upload', async () => {
+    const host = context();
+    dataTexture(host.gl as never, 'f32', new Uint8Array(16));
+    for (const state of PIXEL) before(host, 'texSubImage2D(', state);
+  });
+
+  it('a render pass sets it before it begins', async () => {
+    const host = context();
+    const encoder = new GlEncoder({ state: () => ({ gl: host.gl }) } as never);
+    try {
+      encoder.beginRenderPass({ colorAttachments: [] } as never);
+    } catch {
+      expect(host.calls.length).toBeGreaterThan(0);
+    }
+    for (const state of PIXEL) expect(host.calls, state).toContain(state);
   });
 });
 

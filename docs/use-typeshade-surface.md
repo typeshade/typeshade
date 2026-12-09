@@ -11541,8 +11541,9 @@ await device.dispose();
   and a lost device stays lost: a restored context does not revive it, its kernel calls take the CPU
   tier, and its textures, samplers and frames are a `TypeError`; make a new device on the restored
   context. A kernel call sets the WebGL2 state it depends on (scissor, rasterizer discard, colour
-  mask, depth, stencil, blend, cull and pixel-store state, the pixel buffers and the vertex array)
-  and does not restore the host's state afterwards.
+  mask, depth, stencil, blend, cull, the pixel-store state, the pixel buffers, the vertex array and
+  the sampler units), and a frame pass, a texture upload and a read-back set the pixel state; none
+  restores the host's state afterwards.
 
 The runtime runs on WebGPU and on WebGL2 (change 0054); the CPU tier stays the call layer's (§67).
 
