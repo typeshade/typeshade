@@ -8,8 +8,9 @@ import { chromium } from 'playwright';
 const here = fileURLToPath(new URL('.', import.meta.url));
 const [, , requested = 'layer1', ...rest0] = process.argv;
 const pixelMode = requested === 'pixels';
-const mode = pixelMode ? 'render' : requested;
-const rest = pixelMode ? [...rest0, 'w=320', 'h=180', 't=2', 'wind=12', 'iterations=10', 'beach=1', 'off=150', 'az=3.1416', 'el=0.05', 'hgt=3', 'pixels=1'] : rest0;
+const refSub = /^refcheck-([a-e])$/.exec(requested);
+const mode = pixelMode ? 'render' : refSub ? 'refcheck' : requested;
+const rest = refSub ? [...rest0, `sub=${refSub[1]}`] : pixelMode ? [...rest0, 'w=320', 'h=180', 't=2', 'wind=12', 'iterations=10', 'beach=1', 'off=150', 'az=3.1416', 'el=0.05', 'hgt=3', 'pixels=1'] : rest0;
 const shot = rest.find((a) => a.startsWith('shot='))?.slice(5);
 const dsf = Number(rest.find((a) => a.startsWith('dsf='))?.slice(4) ?? 1);
 const qs = rest.filter((a) => !a.startsWith('shot=') && !a.startsWith('dsf='));
@@ -39,6 +40,15 @@ try {
   const out = await page.evaluate(() => (window as any).__out);
   for (const [name, url] of Object.entries(out.pngs ?? {})) writeFileSync(join(here, name), Buffer.from(String(url).split(',')[1]!, 'base64'));
   delete out.pngs;
+  const resultsDir = join(here, 'results-realgpu');
+  mkdirSync(resultsDir, { recursive: true });
+  for (const [name, data] of Object.entries(out.files ?? {})) writeFileSync(join(resultsDir, name), Buffer.from(String(data), 'base64'));
+  delete out.files;
+  if (out.report) {
+    for (const line of out.report) console.log(line);
+    writeFileSync(join(resultsDir, `${requested}.txt`), out.report.join('\n') + '\n');
+    if (out.fail) process.exitCode = 1;
+  }
   if (shot && out.png) { writeFileSync(join(here, shot), Buffer.from(String(out.png).split(',')[1]!, 'base64')); delete out.png; }
   else if (shot) await page.screenshot({ path: join(here, shot) });
   mkdirSync(join(here, 'out'), { recursive: true });

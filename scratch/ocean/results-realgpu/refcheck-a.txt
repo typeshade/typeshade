@@ -1,0 +1,13 @@
+refcheck sub=a sun elevation start 0.5, chlorophyll 0.2, Chrome Chrome/158.0.0.0
+== refcheck-a: scattering off, flat surface, flat Lambertian bed at 3 m depth, sun only
+  sun y 0.47943, F_sun 0.065166, F_view 0.026028, 1/n^2 0.565323, a = Kd 0.4820,0.0719,0.0460, samples 8388608, lost 0.000007748603820800781, stuck 0
+  expected = (1-F_v)/n^2 * rho/pi * E_sun * sin(el) * (1-F_s) * exp(-Kd * D * (1/cos_ts + 1/cos_tv))
+  R: expected 2.252742e-3 got 2.250528e-3 (sem 2.61e-6, z -0.85) rel -0.0983% tolerance 1.00% PASS
+  G: expected 3.349498e-2 got 3.339335e-2 (sem 3.88e-5, z -2.62) rel -0.3034% tolerance 1.00% PASS
+  B: expected 1.824795e-2 got 1.819022e-2 (sem 2.11e-5, z -2.73) rel -0.3164% tolerance 1.00% PASS
+refcheck-a (first bed bounce only, extra = 1): PASS
+  interreflection between the bed and the underside of the surface: K = 0.00235,0.17477,0.24298, 1/(1 - rho K) = 1.00188,1.09575,1.07862
+  R: expected 2.256979e-3 got 2.251134e-3 (sem 2.61e-6, z -2.24) rel -0.2590% tolerance 1.00% PASS
+  G: expected 3.670221e-2 got 3.653413e-2 (sem 4.00e-5, z -4.20) rel -0.4579% tolerance 1.00% PASS
+  B: expected 1.968269e-2 got 1.958796e-2 (sem 2.16e-5, z -4.39) rel -0.4813% tolerance 1.00% PASS
+refcheck-a (unlimited bed bounces vs expected / (1 - rho K)): PASS
