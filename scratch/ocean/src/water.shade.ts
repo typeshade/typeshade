@@ -133,8 +133,8 @@ function frontOf(slopes: vec2): f32 {
 
 @compute([8, 8, 1])
 export function surfStep(gid: builtin<"global_invocation_id">): void {
-  const at = vec2u(gid.xy);
-  const p = ((vec2(f32(gid.x), f32(gid.y)) + 0.5) / V.terrainGrid - 0.5) * V.terrainSize;
+  const at = gid.xy + vec2u(V.tile);
+  const p = ((vec2(f32(at.x), f32(at.y)) + 0.5) / V.terrainGrid - 0.5) * V.terrainSize;
   const t = textureLoad(terrainTex, at, 0);
   const a = waveFactor(-t.x);
   let height = 0.0;

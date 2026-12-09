@@ -4,6 +4,7 @@ import { atmosphereFor, cascadesFor, opticsFor, shoalTables } from './physics.ts
 import sceneModule from './src/scene.shade.ts';
 import waterModule from './src/water.shade.ts';
 import shoreModule from './src/shore.shade.ts';
+import { Pacer, pacerOptions } from './pacer.ts';
 import { invert, lookAt, mul, perspective, type Vec3 } from './mat.ts';
 import { MATERIALS, PATCH, TERRAIN, TERRAIN_N, shoreFor, type OceanSettings } from './settings.ts';
 
@@ -75,6 +76,9 @@ export async function createScene(device: Device, context: unknown | null, width
   const surfs = [0, 1].map(() => device.texture({ size: [TERRAIN_N, TERRAIN_N], format: 'rgba16float', storage: true }));
   let surfFlip = 0;
   const wetGroups = [TERRAIN_N / 8, TERRAIN_N / 8, 1];
+  const pacing = { ...pacerOptions((k, d) => Number(q.get(k) ?? d)), maxSeconds: 1e9 };
+  const tilePacer = new Pacer(TERRAIN_N, TERRAIN_N, pacing);
+  const skyPacer = new Pacer(SKY[0], SKY[1], pacing);
   const M = { ...MATERIALS, cell: TERRAIN.cell };
 
   let tableKey = '', tableValue: ReturnType<typeof shoalTables> | undefined;
@@ -91,10 +95,14 @@ export async function createScene(device: Device, context: unknown | null, width
     const key = `${st.sunElevation},${st.sunAzimuth}`;
     if (light.key === key) return light;
     const A = atmosphereFor(sunOf(st));
-    const f = device.frame();
-    f.dispatch(skyBake, { A, skyOut: skyTex } as never, [SKY[0] / 8, SKY[1] / 8, 1]);
-    f.dispatch(sunProbe, { A, sunOut } as never, [1, 1, 1]);
-    await f.submit();
+    await skyPacer.pass((tile) => {
+      const f = device.frame();
+      f.dispatch(skyBake, { A: { ...A, tile: [tile.x, tile.y] }, skyOut: skyTex } as never, [tile.groupsX, tile.groupsY, 1]);
+      return f;
+    });
+    const probe = device.frame();
+    probe.dispatch(sunProbe, { A, sunOut } as never, [1, 1, 1]);
+    await skyPacer.submitTimed(probe);
     const t = await sunOut.read();
     const px = await skyTex.readFloats();
     const sky = [0, 0, 0];
@@ -144,6 +152,7 @@ export async function createScene(device: Device, context: unknown | null, width
       windAngle: ocean.windAngle,
       cascades: cascadesFor(ocean),
       ...tables(ocean),
+      tile: [0, 0],
     };
   }
   const still: CameraState = { azimuth: 0, elevation: 0.3, radius: 10, height: 1 };
@@ -161,23 +170,33 @@ export async function createScene(device: Device, context: unknown | null, width
     M,
     sunOf,
     readSceneDepth: () => sceneDepth.readFloats(),
-    wetInit(ocean: OceanSettings) {
-      const f = device.frame();
-      f.dispatch(wetInit, { V: view(still, noon, ocean, 0, 0), wetNext: wets[wetFlip]! } as never, wetGroups);
-      return f.submit();
+    async wetInit(ocean: OceanSettings) {
+      const v = view(still, noon, ocean, 0, 0);
+      await tilePacer.pass((tile) => {
+        const f = device.frame();
+        f.dispatch(wetInit, { V: { ...v, tile: [tile.x, tile.y] }, wetNext: wets[wetFlip]! } as never, [tile.groupsX, tile.groupsY, 1]);
+        return f;
+      });
     },
-    wetStep(ocean: OceanSettings, time: number, dt: number) {
-      const f = device.frame();
-      f.dispatch(wetStep, { V: view(still, noon, ocean, time, dt), terrainTex, wetPrev: wets[wetFlip]!, wetNext: wets[1 - wetFlip]! } as never, wetGroups);
+    async wetStep(ocean: OceanSettings, time: number, dt: number) {
+      const v = view(still, noon, ocean, time, dt);
+      await tilePacer.pass((tile) => {
+        const f = device.frame();
+        f.dispatch(wetStep, { V: { ...v, tile: [tile.x, tile.y] }, terrainTex, wetPrev: wets[wetFlip]!, wetNext: wets[1 - wetFlip]! } as never, [tile.groupsX, tile.groupsY, 1]);
+        return f;
+      });
       wetFlip = 1 - wetFlip;
-      return f.submit();
     },
-    surfStep(ocean: OceanSettings, time: number, dt: number, textures: { disp: unknown; slope: unknown }) {
-      const f = device.frame();
-      f.dispatch(surfStep, { V: view(still, noon, ocean, time, dt), terrainTex, smp, disp: textures.disp, slope: textures.slope, surfPrev: surfs[surfFlip]!, surfNext: surfs[1 - surfFlip]! } as never, wetGroups);
+    async surfStep(ocean: OceanSettings, time: number, dt: number, textures: { disp: unknown; slope: unknown }) {
+      const v = view(still, noon, ocean, time, dt);
+      await tilePacer.pass((tile) => {
+        const f = device.frame();
+        f.dispatch(surfStep, { V: { ...v, tile: [tile.x, tile.y] }, terrainTex, smp, disp: textures.disp, slope: textures.slope, surfPrev: surfs[surfFlip]!, surfNext: surfs[1 - surfFlip]! } as never, [tile.groupsX, tile.groupsY, 1]);
+        return f;
+      });
       surfFlip = 1 - surfFlip;
-      return f.submit();
     },
+    tileStats: () => ({ terrainTiles: tilePacer.stats(), sky: skyPacer.stats() }),
     surfTexture: () => surfs[surfFlip]!,
     wetTexture: () => wets[wetFlip]!,
     restoreLight(st: SceneState, l: { sun: number[]; sky: number[]; transmittance: number[] }) {

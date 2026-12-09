@@ -41,9 +41,9 @@ export function shoreLevel(p: vec2, offshore: f32): f32 {
 
 @compute([8, 8, 1])
 export function wetStep(gid: builtin<"global_invocation_id">): void {
-  const at = vec2u(gid.xy);
+  const at = gid.xy + vec2u(V.tile);
   const t = textureLoad(terrainTex, at, 0);
-  const p = ((vec2(f32(gid.x), f32(gid.y)) + 0.5) / V.terrainGrid - 0.5) * V.terrainSize;
+  const p = ((vec2(f32(at.x), f32(at.y)) + 0.5) / V.terrainGrid - 0.5) * V.terrainSize;
   const level = shoreLevel(p, max(-t.z, 0));
   const prev = textureLoad(wetPrev, at, 0);
   const damp = max(level, prev.x - V.dampRate * V.dt);
@@ -54,5 +54,5 @@ export function wetStep(gid: builtin<"global_invocation_id">): void {
 @compute([8, 8, 1])
 export function wetInit(gid: builtin<"global_invocation_id">): void {
   const top = V.setup + 0.5 * V.swash;
-  textureStore(wetNext, vec2u(gid.xy), vec4(top, -10, 0, 0));
+  textureStore(wetNext, gid.xy + vec2u(V.tile), vec4(top, -10, 0, 0));
 }

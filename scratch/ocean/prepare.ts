@@ -24,7 +24,7 @@ export async function prepare(ctx: Ctx) {
   const layout = pyramidLayout(mapN, levels);
 
   const terrainPacer = phase('terrain');
-  const { device, sim, scene, terrain } = await ctx.setup(false, 64, 64, undefined, { submit: (fr) => terrainPacer.submitTimed(fr), batch: num('tbatch', 5) });
+  const { device, sim, scene, terrain } = await ctx.setup(false, 64, 64, undefined, { submit: (fr) => terrainPacer.submitTimed(fr), batch: num('tbatch', 3) });
   const maxBinding = (device.limits?.maxStorageBufferBindingSize as number | undefined) ?? 0;
   const mapBytes = mapN * mapN * 16;
   if (maxBinding > 0 && mapBytes > maxBinding) throw new Error(`mapn=${mapN} needs a ${mapBytes} byte storage buffer; this device binds at most ${maxBinding} (maxStorageBufferBindingSize)`);
@@ -36,12 +36,12 @@ export async function prepare(ctx: Ctx) {
   while (time < T) {
     time += DT;
     const t = time;
-    await phase('sim').timedCall(() => sim.step(ocean, t, DT));
-    await phase('surf').timedCall(() => scene.surfStep(ocean, t, DT, { disp: sim.disp, slope: sim.slope }));
+    await sim.step(ocean, t, DT);
+    await scene.surfStep(ocean, t, DT, { disp: sim.disp, slope: sim.slope });
   }
-  await phase('wet').timedCall(() => scene.wetInit(ocean));
-  for (let t = Math.max(0, time - wetT); t < time; t += DT) await phase('wet').timedCall(() => scene.wetStep(ocean, t + DT, DT));
-  await phase('sky').timedCall(() => scene.lightFor(st));
+  await scene.wetInit(ocean);
+  for (let t = Math.max(0, time - wetT); t < time; t += DT) await scene.wetStep(ocean, t + DT, DT);
+  await scene.lightFor(st);
   const light = await scene.lightFor(st);
 
   const V = scene.view(STILL, st, ocean, time, 0);
@@ -129,6 +129,7 @@ export async function prepare(ctx: Ctx) {
     files[name] = { bytes: bytes.byteLength, sha256: await sha256Hex(bytes), dims, layout: layoutText };
   }
   const ai = (device.native as any).adapterInfo;
+  Object.assign(phases, { sim: { stats: () => sim.stepStats() }, 'wet+surf tiles': { stats: () => scene.tileStats().terrainTiles }, sky: { stats: () => scene.tileStats().sky } });
   const stats = Object.fromEntries(Object.entries(phases).map(([k, p]) => [k, p.stats()]));
   const manifest: Manifest = {
     version: CACHE_VERSION,

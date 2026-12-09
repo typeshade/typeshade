@@ -1,5 +1,6 @@
 import { array, createDevice, type Device } from 'typeshade/runtime';
 import sim from './src/sim.shade.ts';
+import { Pacer, pacerOptions } from './pacer.ts';
 import { CASCADE_COUNT, FOAM_N, N, paramsFor, type OceanSettings } from './settings.ts';
 
 export * from './settings.ts';
@@ -24,6 +25,7 @@ export async function createSim(device: Device) {
   const wrap = device.sampler({ filter: 'linear', address: 'repeat' });
   const foamGroups = [FOAM_N / 8, FOAM_N / 8, 1];
   let flip = 0;
+  const stepPacer = new Pacer(1, 1, { ...pacerOptions((k, d) => Number(new URLSearchParams(location.search).get(k) ?? d)), maxSeconds: 1e9 });
   return {
     h0,
     spec,
@@ -53,21 +55,23 @@ export async function createSim(device: Device) {
         foam: one((fr) => fr.dispatch(foam, { P, dispIn: disp, slopeIn: slope, wrap, foamPrev: foams[flip]!, foamNext: foams[1 - flip]! } as never, foamGroups)),
       };
     },
-    step(s: OceanSettings, time: number, dt: number) {
+    async step(s: OceanSettings, time: number, dt: number) {
       const P = paramsFor(s, time, dt) as never;
-      const f = device.frame();
-      f.dispatch(evolve, { P, h0, spec }, [N / 8, N / 8, CASCADE_COUNT]);
-      f.dispatch(rows, { spec }, [N, 4, CASCADE_COUNT]);
-      f.dispatch(cols, { spec }, [N, 4, CASCADE_COUNT]);
-      f.dispatch(resolve, { P, spec, disp, slope }, [N / 8, N / 8, CASCADE_COUNT]);
-      f.dispatch(
-        foam,
-        { P, dispIn: disp, slopeIn: slope, wrap, foamPrev: foams[flip]!, foamNext: foams[1 - flip]! } as never,
-        foamGroups,
-      );
+      const parts: ((f: ReturnType<Device['frame']>) => void)[] = [
+        (f) => f.dispatch(evolve, { P, h0, spec }, [N / 8, N / 8, CASCADE_COUNT]),
+        (f) => f.dispatch(rows, { spec }, [N, 4, CASCADE_COUNT]),
+        (f) => f.dispatch(cols, { spec }, [N, 4, CASCADE_COUNT]),
+        (f) => f.dispatch(resolve, { P, spec, disp, slope }, [N / 8, N / 8, CASCADE_COUNT]),
+        (f) => f.dispatch(foam, { P, dispIn: disp, slopeIn: slope, wrap, foamPrev: foams[flip]!, foamNext: foams[1 - flip]! } as never, foamGroups),
+      ];
+      for (const part of parts) {
+        const f = device.frame();
+        part(f);
+        await stepPacer.submitTimed(f);
+      }
       flip = 1 - flip;
-      return f.submit();
     },
+    stepStats: () => stepPacer.stats(),
   };
 }
 

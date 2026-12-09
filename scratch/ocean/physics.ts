@@ -65,6 +65,7 @@ export function atmosphereFor(sunDir: readonly number[]) {
     sunCosRadius: Math.cos(sunRadius),
     sunSolidAngle: Math.PI * sunRadius * sunRadius,
     observer: 10,
+    tile: [0, 0],
   };
 }
 export const SOLAR_IRRADIANCE = SOLAR;

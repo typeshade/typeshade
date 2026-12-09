@@ -39,6 +39,7 @@ export class View {
   cascades: array<Cascade, 3>;
   shoal: array<f32, 32>;
   breaking: array<f32, 32>;
+  tile: vec2;
 }
 
 export declare const V: uniform<View>;

@@ -17,6 +17,7 @@ export class Atmosphere {
   sunCosRadius: f32;
   sunSolidAngle: f32;
   observer: f32;
+  tile: vec2;
 }
 
 export declare const A: uniform<Atmosphere>;
@@ -100,8 +101,9 @@ function directionOf(uv: vec2): vec3 {
 @compute([8, 8, 1])
 export function skyBake(gid: builtin<"global_invocation_id">): void {
   const size = vec2(textureDimensions(skyOut));
-  const uv = vec2(f32(gid.x) / size.x, f32(gid.y) / (size.y - 1));
-  textureStore(skyOut, vec2u(gid.xy), vec4(scattered(directionOf(uv)), 1));
+  const at = gid.xy + vec2u(A.tile);
+  const uv = vec2(f32(at.x) / size.x, f32(at.y) / (size.y - 1));
+  textureStore(skyOut, at, vec4(scattered(directionOf(uv)), 1));
 }
 
 export function sunTransmittance(): vec3 {
