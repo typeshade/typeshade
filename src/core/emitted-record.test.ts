@@ -78,6 +78,7 @@ describe('the emitted-name record (Rule 11.10)', () => {
       ['dst', 'dst'],
       ['frame', 'frame'],
     ]);
+    const frame = reflect(moduleOf()).structs.find((s) => s.name === 'Frame')!;
     expect(back.structs).toEqual([
       {
         name: 'Frame',
@@ -86,6 +87,8 @@ describe('the emitted-name record (Rule 11.10)', () => {
           { name: 'time', emitted: 'time', type: 'f32' },
           { name: 'count', emitted: 'count', type: 'u32' },
         ],
+        uniform: frame.uniform,
+        storage: frame.storage,
       },
     ]);
   });

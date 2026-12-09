@@ -25,6 +25,7 @@ import { fp64Lower, type Fp64Flavor } from '../passes/fp64-lower.js';
 import { consoleBuffer } from '../passes/console-buffer.js';
 import { glslDataTextureOf } from '../glsl-data-texture.js';
 import { structLayout, type StructLayout } from './layout.js';
+import { reflectedStructs } from './structs.js';
 import type { ResourceKind, BindEntry, BindGroup } from './bind-entry.js';
 import type {
   VertexAttr,
@@ -114,7 +115,10 @@ export function reflectModule(
   m = inheritSpellings(withoutKernels(m), m);
   const plan = spellingsOf(m);
   if (opts?.console === 'gpu')
-    return reflectModule(inheritSpellings(consoleBuffer(m).module, m), { ...opts, console: 'cpu' });
+    return {
+      ...reflectModule(inheritSpellings(consoleBuffer(m).module, m), { ...opts, console: 'cpu' }),
+      structs: reflectedStructs(new Map(m.structs.map((s) => [s.name, s])), plan.wgsl),
+    };
   const structs = new Map(m.structs.map((s) => [s.name, s]));
   const { bindings: allBindings, lowered } = bindingsIncludingInjected(m, opts?.fp64Flavor);
   const stages = bindingStages(lowered);
@@ -270,6 +274,7 @@ export function reflectModule(
     bindGroups,
     uniforms,
     storage,
+    structs: reflectedStructs(structs, plan.wgsl),
     ...(vertex ? { vertex } : {}),
     entries,
     overrides,
