@@ -59,6 +59,7 @@ describe('X-GIS #1905 — EntryInfo.io', () => {
       {
         name: 'uv',
         emitted: 'uv',
+        emittedGlsl: 'uv',
         type: 'vec2<f32>',
         location: 0,
         interpolate: ['perspective', 'center'],
@@ -66,6 +67,7 @@ describe('X-GIS #1905 — EntryInfo.io', () => {
       {
         name: 'tint',
         emitted: 'tint',
+        emittedGlsl: 'tint',
         type: 'vec4<f32>',
         location: 1,
         interpolate: ['flat', 'first'],
@@ -83,6 +85,7 @@ describe('X-GIS #1905 — EntryInfo.io', () => {
       {
         name: 'uv',
         emitted: 'uv',
+        emittedGlsl: 'uv',
         type: 'vec2<f32>',
         location: 0,
         interpolate: ['perspective', 'center'],
@@ -90,6 +93,7 @@ describe('X-GIS #1905 — EntryInfo.io', () => {
       {
         name: 'tint',
         emitted: 'tint',
+        emittedGlsl: 'tint',
         type: 'vec4<f32>',
         location: 1,
         interpolate: ['flat', 'first'],
