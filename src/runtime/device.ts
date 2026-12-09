@@ -14,7 +14,6 @@ import type { CallOwner } from '../core/owner.js';
 import type { Fp64Flavor } from '../core/passes/fp64-lower.js';
 import { probeSubgroups, type SubgroupObservation } from '../core/subgroup-probe.js';
 import {
-  checkFp64Flavor,
   disposeState,
   handleOf,
   kernelQueue,
@@ -36,8 +35,9 @@ import type { Program } from './program.js';
 import { checkKey, chunkOf } from './device/chunk-option.js';
 import { FrameLayer } from './device/frame-layer.js';
 import { BYTES, elementOf, rezero, type PooledElement, type Slot } from './device/pooled.js';
-import { checkCapabilities, instanceRequest, requestFor } from './device/request.js';
-import { cpuRuntime, frameOptionsOf, webgl2Runtime, webgpuRuntime } from './device/runtimes.js';
+import { checkCapabilities, requestFor } from './device/request.js';
+import { cpuRuntime, webgl2Runtime, webgpuRuntime } from './device/runtimes.js';
+import { readSettings } from './device/settings.js';
 import { checkTextureOptions, kernelOnlyTexture } from './device/texture-options.js';
 import {
   forgetOwner,
@@ -48,7 +48,7 @@ import {
   type ZeroedBufferElement,
 } from './resource.js';
 import { fitChunk, learnRate, type ChunkRate } from './chunk.js';
-import { DEFAULT_POOL_BYTES, FreePool } from './free-pool.js';
+import { FreePool } from './free-pool.js';
 import { defaultDevice, endUse, pushUse } from './default-device.js';
 import { isWebGl2 } from './runtime.js';
 
@@ -62,9 +62,6 @@ import type {
   SkippedTier,
   DeviceUse,
 } from './device/types.js';
-
-const DEFAULT_TIME_BUDGET_MS = 250;
-const MOST_TIME_BUDGET_MS = 60000;
 
 let count = 0;
 
@@ -492,32 +489,7 @@ ownerInUse.of = () => {
  *   each tier's reason when no tier of `prefer` opens.
  */
 export async function createDevice(options: DeviceOptions = {}): Promise<Device> {
-  if (typeof options !== 'object' || options === null)
-    throw new TypeError('createDevice(): takes an options object.');
-  const given = (['prefer', 'device', 'runtime'] as const).filter((o) => options[o] !== undefined);
-  if (given.length > 1)
-    throw new TypeError(
-      `createDevice(): ${given.map((o) => `"${o}"`).join(' and ')} are exclusive; pass one of prefer, device and runtime.`,
-    );
-  const frames = frameOptionsOf(options);
-  const request = instanceRequest(options);
-  const poolBytes = options.poolBytes ?? DEFAULT_POOL_BYTES;
-  if (!Number.isSafeInteger(poolBytes) || poolBytes < 0)
-    throw new TypeError('createDevice(): poolBytes takes a whole number of bytes, 0 or more.');
-  const timeBudgetMs = options.timeBudgetMs ?? DEFAULT_TIME_BUDGET_MS;
-  if (
-    typeof timeBudgetMs !== 'number' ||
-    !Number.isFinite(timeBudgetMs) ||
-    timeBudgetMs < 1 ||
-    timeBudgetMs > MOST_TIME_BUDGET_MS
-  )
-    throw new RangeError(
-      `createDevice(): timeBudgetMs takes a finite number of milliseconds from 1 to ${MOST_TIME_BUDGET_MS}.`,
-    );
-  const fp64Flavor =
-    options.fp64Flavor === undefined
-      ? 'auto'
-      : checkFp64Flavor('createDevice({ fp64Flavor })', options.fp64Flavor);
+  const { frames, request, poolBytes, timeBudgetMs, fp64Flavor } = readSettings(options);
   if (
     options.subgroups !== undefined &&
     options.subgroups !== 'auto' &&
