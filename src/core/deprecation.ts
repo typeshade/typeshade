@@ -10,13 +10,18 @@
 const warned = new Set<string>();
 
 /** Print `message` once for `name` in this context, through `console.warn`. */
-export function warnDeprecated(name: string, message: string): void {
+export function warnDeprecated(name: string, message: string, change = '0138'): void {
   if (warned.has(name)) return;
   warned.add(name);
-  console.warn(`typeshade: ${name} is deprecated (change 0138). ${message}`);
+  console.warn(`typeshade: ${name} is deprecated (change ${change}). ${message}`);
 }
 
 /** Whether `name` has warned, for the tests. */
 export function hasWarned(name: string): boolean {
   return warned.has(name);
+}
+
+/** Let `name` warn again, for the tests. */
+export function forgetWarned(name: string): void {
+  warned.delete(name);
 }

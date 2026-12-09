@@ -8,6 +8,7 @@ import { onGl } from './runtime/gl-tier.js';
 import { isWebGl2 } from './runtime/is-webgl2.js';
 import { requestOwnDevice } from './runtime/request-own-device.js';
 import { defaultRuntime } from './runtime/default-runtime.js';
+import { warnCreateRuntime, warnRuntime } from './runtime/deprecated-forms.js';
 import { checkPrefer } from './runtime/check-prefer.js';
 import { NO_CPU_PROGRAM } from './runtime/no-cpu-program.js';
 import { consoleReader } from './runtime/console-reader.js';
@@ -308,7 +309,7 @@ export class RuntimeImpl implements Runtime {
     if (!this.#owned)
       return 'Request the limit in requestDevice({ requiredLimits }) for the device the runtime was given.';
     if (this.#adapter[name] === have) return 'This adapter supports no more.';
-    return 'Pass the program in createRuntime({ programs }), or raise the limit with createRuntime({ limits }).';
+    return 'Pass the program in createDevice({ programs }), or raise the limit with createDevice({ limits }).';
   }
 
   /** `'webgpu'`; on the CPU backend (change 0120, M3) `'cpu'`, which `Runtime.tier` names from
@@ -334,14 +335,14 @@ export class RuntimeImpl implements Runtime {
     for (const f of program.features)
       if (!this.rhi.caps.hasFeature(f))
         throw new TypeError(
-          `The program needs the "${f}" feature, which this device lacks; request it, or pass the program in createRuntime({ programs }).`,
+          `The program needs the "${f}" feature, which this device lacks; request it, or pass the program in createDevice({ programs }).`,
         );
     const record = options.console ?? program.console !== undefined;
     if (record && program.console === undefined && program.variants?.console === undefined) {
       if (this.#emit === undefined || program.ir === undefined)
         throw new TypeError(
           this.#emit === undefined
-            ? 'load({ console: true }): this manifest carries no recorded variant; build it with packModule(m, { console: true }) or in vite dev, or pass the load-time emitter, createRuntime({ emit: repack }), with a manifest that carries its IR.'
+            ? 'load({ console: true }): this manifest carries no recorded variant; build it with packModule(m, { console: true }) or in vite dev, or pass the load-time emitter, createDevice({ emit: repack }), with a manifest that carries its IR.'
             : 'load({ console: true }): this manifest carries no recorded variant and no IR to emit one from; build it with packModule(m, { ir: true }) or typeshade({ ir: true }).',
         );
       // Emitted again with the variant; `repack` refuses an IR another version wrote.
@@ -491,6 +492,7 @@ export class RuntimeImpl implements Runtime {
 export async function createRuntime<D extends object = object>(
   options: RuntimeOptions<D> = {},
 ): Promise<Runtime<D>> {
+  warnCreateRuntime();
   const limits = options.limits;
   if (limits !== undefined) checkLimitValues(limits);
   if (options.device !== undefined) {
@@ -527,5 +529,6 @@ export async function createRuntime<D extends object = object>(
  *  there is no WebGPU, one on the call layer's WebGL2 context (change 0054); rejects where
  *  there is neither. */
 export function runtime(): Promise<Runtime> {
+  warnRuntime();
   return defaultRuntime();
 }

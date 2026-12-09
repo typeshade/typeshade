@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { forgetWarned } from '../core/deprecation.js';
 import { createRuntime, runtime } from './runtime.js';
 import { fakeDevice } from './testing/fake-device.js';
@@ -9,7 +9,7 @@ const RUNTIME =
   'typeshade: runtime() is deprecated (change 0174). Open a device with await createDevice() and keep the object.';
 
 describe('the deprecation of createRuntime() and runtime() (change 0174, milestone 3)', () => {
-  let warn: ReturnType<typeof vi.spyOn>;
+  let warn: MockInstance<typeof console.warn>;
   beforeEach(() => {
     forgetWarned('createRuntime()');
     forgetWarned('runtime()');
