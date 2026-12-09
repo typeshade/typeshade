@@ -31,6 +31,15 @@ OD-6).
   schema-4 manifest. The manifests of `typeshade/algorithms` and `typeshade/random` are baked again. `emitModuleWithReflection` moves from `src/core/emit.ts` to `src/core/emit-reflection.ts`, so that
   `reflect()` reads the GLSL lowering without a cycle of files in `src/core`. Bundle: the budget of `typeshade/emit` rises in `bytes`, `split.initial` and `split.total` from 129142 to 129443 bytes (gzip), the measured size, and its ceiling holds (133016, `scripts/bundle-ceiling.json`). The other budgets hold, and each bundle measures at or under its budget.
 
+- **`reflect()` lists the texture-sampler pairs of each entry, and a sampler has no GLSL name** (change 0175, part P3 of #2159). `BindEntry.emittedGlsl` and `PackBinding.emittedGlsl` are absent on a
+  `sampler` entry, plain or comparison, since the GLSL declares no uniform for it, and present on every other kind, a storage texture and a storage buffer included. `Reflection.samplerPairs` lists
+  one `SamplerPair` for each (entry, texture, sampler) triple that the calls of an entry make: `{ entry: "fs", texture: "tex", sampler: "smp", glsl: "tex" }`. A depth texture pairs with its comparison
+  sampler, a call through a helper's parameters or a `let` alias pairs as the GLSL writer reads it, a pair that two entries make has two rows, and a module with no entry is read whole with rows that have no
+  `entry`. `glsl` is the `emittedGlsl` of the texture entry, and it is absent on each row of a texture that has two samplers in one entry, which the GLSL emit refuses. An entry that reaches a `raw` statement
+  has no row, and `Reflection.pairsUnknown` is `true`. The manifest keeps `gl.draws[].samplers`. `SamplerPair` is exported from `typeshade`. The schema number stays 4 (the bump of P1 serves both). Bundle:
+  `typeshade/emit` `bytes`, `split.initial` and `split.total` rise from 129443 to 129707 bytes (OD-18), 264 bytes over part A. The budget of `typeshade/runtime` stays, since it
+  measures 63528 bytes against 63557. Each number is under its ceiling (`scripts/bundle-ceiling.json`: 133016 for `typeshade/emit`), and no ceiling changes.
+
 - **`compile()` gives a module with no stage entry its GLSL as one embeddable text** (change 0176,
   issue #2161). `CompileResult.glsl` gains the optional `library: string`: the declarations and
   helpers of such a module, with no `#version`, no `main` and no `precision <p> float;` or

@@ -20,6 +20,7 @@ import { interpolationOf } from './interpolation.js';
 import { requiredCaps, requiredLanguageFeatures } from '../passes/required-caps.js';
 import { bindingStages } from '../passes/stage-bindings.js';
 import { sampledTextures } from '../passes/texture-pairs.js';
+import { samplerPairsOf } from './sampler-pairs.js';
 import { fp64Lower, type Fp64Flavor } from '../passes/fp64-lower.js';
 import { consoleBuffer } from '../passes/console-buffer.js';
 import { glslDataTextureOf } from '../glsl-data-texture.js';
@@ -33,6 +34,9 @@ import type {
   OverrideInfo,
 } from './entry-types.js';
 import type { Reflection, ReflectOptions } from './reflection.js';
+
+const hasGlslUniform = (t: ShaderType): boolean =>
+  t.kind !== 'sampler' && t.kind !== 'sampler-comparison';
 
 function glslSpelled(name: string, glsl: ReadonlyMap<string, string>): { emittedGlsl: string } {
   return { emittedGlsl: emittedName(glsl, name) };
@@ -119,7 +123,7 @@ export function reflectModule(
       binding: b.binding,
       name: b.name,
       emitted: emittedName(plan.wgsl.bindings, b.name),
-      ...glslSpelled(b.name, plan.glsl.bindings),
+      ...(hasGlslUniform(b.type) ? glslSpelled(b.name, plan.glsl.bindings) : {}),
       space: b.space,
       ...(b.access ? { access: b.access } : {}),
       resourceKind: resourceKind(b.space, b.type),
@@ -223,6 +227,19 @@ export function reflectModule(
     default: o.default,
   }));
 
+  const { pairs: samplerPairs, unknown: pairsUnknown } = samplerPairsOf(
+    lowered,
+    new Map(
+      [...byGroup.values()]
+        .flat()
+        .flatMap((e) =>
+          e.resourceKind === 'texture' && e.emittedGlsl !== undefined
+            ? [[e.name, e.emittedGlsl] as const]
+            : [],
+        ),
+    ),
+  );
+
   const requiredFeatures = requiredCaps(m).sort();
   const firstLayout = [...vertexLayouts(m, glslNames)][0]?.[1];
   const vertex: VertexLayout | undefined =
@@ -247,6 +264,8 @@ export function reflectModule(
     ...(vertex ? { vertex } : {}),
     entries,
     overrides,
+    samplerPairs,
+    ...(pairsUnknown ? { pairsUnknown: true as const } : {}),
     requiredFeatures,
     requiredLanguageFeatures: requiredLanguageFeatures(m),
     requires: (m.externs ?? []).map((e) => ({
