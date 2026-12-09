@@ -35,11 +35,10 @@ export function pixelState(gl: WebGL2RenderingContext, unpackAlignment = 4): voi
   gl.pixelStorei(gl.PACK_ALIGNMENT, 4);
 }
 
-export function kernelState(gl: WebGL2RenderingContext, units: number): void {
-  for (let k = 0; k < MOST_PENDING_ERRORS && gl.getError() !== gl.NO_ERROR; k++);
+export function kernelState(gl: WebGL2RenderingContext, units: number, drain = true): void {
+  if (drain) for (let k = 0; k < MOST_PENDING_ERRORS && gl.getError() !== gl.NO_ERROR; k++);
   pixelState(gl);
   for (const name of FIXED_FUNCTION) gl.disable(gl[name]);
   gl.colorMask(true, true, true, true);
-  gl.bindVertexArray(null);
   for (let unit = 0; unit < units; unit++) gl.bindSampler(unit, null);
 }

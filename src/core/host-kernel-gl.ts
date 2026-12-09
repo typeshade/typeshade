@@ -144,6 +144,7 @@ export function onWebgl2(
 ): void {
   if (n === 0) return;
   kernelState(gl, loop.reads.length + 1);
+  gl.bindVertexArray(null);
   const program = programOf(gl, loop);
   gl.useProgram(program);
   const textures: WebGLTexture[] = [];

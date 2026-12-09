@@ -110,6 +110,7 @@ export async function readTexels(
   gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
   if (scratch !== undefined) gl.deleteTexture(scratch);
   await gpuDone(gl);
+  pixelState(gl);
   const raw = new ArrayBuffer(size);
   gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buffer);
   gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, new Uint8Array(raw));

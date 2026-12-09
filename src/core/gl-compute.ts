@@ -1,6 +1,7 @@
 import type { GlComputeProgram } from './passes/gl-compute.js';
 import { runPassesAsync } from './phase-schedule.js';
 import { gpuDone } from './gl-fence.js';
+import { kernelState } from './gl-default-state.js';
 import { compile } from './gl-compute/program-cache.js';
 import { wordTexture } from './gl-compute/word-textures.js';
 import { renderable, imageIn, imageOut } from './gl-compute/storage-textures.js';
@@ -28,6 +29,7 @@ export async function runGlCompute(
   p: GlComputeProgram,
   input: GlComputeInput,
 ): Promise<GlComputeReport> {
+  kernelState(gl, 0, false);
   const { width: W, layerRows: LH } = p.layout;
   const [nx, ny, nz] = input.workgroups;
   const [sx, sy, sz] = p.workgroupSize;
@@ -58,6 +60,10 @@ export async function runGlCompute(
     const sources = scatterSources(p);
     const scatter = compile(gl, sources.vs, sources.fs, `${p.entry}'s scatter`);
     const ctl = resources.buffer();
+    const resume = (): void => {
+      kernelState(gl, 0, false);
+      gl.bindVertexArray(vao);
+    };
     const uniformBuffers = uploadUniforms(gl, p, uniformValues, pass, resources);
 
     const s: RunState = {
@@ -72,6 +78,7 @@ export async function runGlCompute(
       sampled,
       uniformBuffers,
       ...store,
+      resume,
       fbo,
       readFbo,
       packBuffer,
@@ -92,7 +99,7 @@ export async function runGlCompute(
       early: new Uint32Array(n * 3),
     };
 
-    gl.bindVertexArray(vao);
+    resume();
     for (const t of images) {
       if (t.access !== 'read') renderable(gl, fbo, t);
       imageIn(gl, fbo, p, t, memory[t.root]!);
@@ -105,14 +112,17 @@ export async function runGlCompute(
       cutAt: (pc) => p.cuts[pc],
       barrierAt: (pc) => p.barriers[pc] ?? { fn: 'barrier', line: 'a line without a span' },
       async pass(runnable) {
+        resume();
         flush(s);
         drawPass(s, beginPass(s, runnable));
         await readRecords(s);
+        resume();
         scatterPass(s, runnable);
       },
       resolve: (inv, pc) => resolveAtomic(s, inv, pc),
     });
 
+    resume();
     flush(s);
     for (const t of images) if (t.access !== 'read') imageOut(gl, fbo, p, t, memory[t.root]!);
     for (const [k, r] of p.roots.entries())

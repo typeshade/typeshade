@@ -262,13 +262,13 @@ async function onGlProgram(
   wg: readonly [number, number, number],
 ): Promise<void> {
   const rt: GlRuntimeImpl = await glRuntimeOf(gl);
-  kernelState(gl, ENTRY_SAMPLER_UNITS);
   const m = callManifestOf(e, 'webgl2');
   let byManifest = programs.get(rt);
   if (byManifest === undefined) programs.set(rt, (byManifest = new WeakMap()));
   let program = byManifest.get(m) as Program | undefined;
   if (program === undefined) byManifest.set(m, (program = rt.load(m)));
   const pipeline = await program.compute(e.name);
+  kernelState(gl, ENTRY_SAMPLER_UNITS);
   const handles = glHandles(e);
   const values: Record<string, unknown> = {};
   const words = new Map<EntryBinding, Uint32Array>();

@@ -202,13 +202,8 @@ const PASS_CALLS = [
   'invalidateSubFramebuffer',
   'useProgram',
 ];
-const passCalls = (calls: readonly string[]): string[] => {
-  const all = calls.filter((c) => PASS_CALLS.some((n) => c.startsWith(`${n}(`)));
-  all.forEach((c, i) => {
-    if (c === 'disable(RASTERIZER_DISCARD)') expect(all[i + 1]).toMatch(/^bindFramebuffer\(/);
-  });
-  return all.filter((c) => c !== 'disable(RASTERIZER_DISCARD)');
-};
+const passCalls = (calls: readonly string[]): string[] =>
+  calls.filter((c) => PASS_CALLS.some((n) => c.startsWith(`${n}(`)));
 
 /** The message a call throws, or 'no refusal'. A refusal is a TypeError; a test asserts the whole. */
 const refusalOf = (run: () => unknown): string => {
@@ -389,6 +384,7 @@ describe('the WebGL2 pass procedure (proposal 0064, PR-1)', () => {
     calls.length = 0;
     await run();
     expect(passCalls(calls)).toEqual([
+      'disable(RASTERIZER_DISCARD)',
       'bindFramebuffer(FRAMEBUFFER,fbo)',
       'disable(SCISSOR_TEST)',
       'getParameter(VIEWPORT)',
@@ -438,7 +434,7 @@ describe('the WebGL2 pass procedure (proposal 0064, PR-1)', () => {
     });
     const third = await runPass(() => undefined);
     expect(third).toEqual(first);
-    expect(first.slice(1, 8)).toEqual([
+    expect(first.slice(2, 9)).toEqual([
       'disable(SCISSOR_TEST)',
       'getParameter(VIEWPORT)',
       'getParameter(DEPTH_RANGE)',
@@ -1426,6 +1422,7 @@ declare const photo: texture_2d<f32>;
       depth: { target: depth, store: 'discard' },
     });
     expect(calls).toEqual([
+      'disable(RASTERIZER_DISCARD)',
       'bindFramebuffer(FRAMEBUFFER,fbo)',
       'disable(SCISSOR_TEST)',
       'getParameter(VIEWPORT)',

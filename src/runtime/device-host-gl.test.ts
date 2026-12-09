@@ -379,6 +379,78 @@ describe('a compute entry call on a host context sets the state it depends on (E
   });
 });
 
+describe('the stretches of a compute entry call that follow an await set their state (F1, F2)', () => {
+  it('readBack sets the pixel state again after the fence, before it reads the buffer', async () => {
+    const { readBack } = await import('../core/gl-compute/read-back.js');
+    const host = context();
+    await readBack(host.gl, {} as never, { buffer: {}, bytes: 0 } as never, [
+      { tex: {}, layer: 0, x: 0, w: 1, h: 1 } as never,
+    ]);
+    const wait = host.calls.findIndex((c) => c.startsWith('clientWaitSync('));
+    const read = host.calls.findIndex((c) => c.startsWith('getBufferSubData('));
+    const after = host.calls.slice(wait, read);
+    expect(wait).toBeGreaterThanOrEqual(0);
+    for (const state of [
+      'pixelStorei(PACK_ROW_LENGTH,0)',
+      'bindBuffer(PIXEL_PACK_BUFFER,null)',
+      'disable(RASTERIZER_DISCARD)',
+    ])
+      expect(after, state).toContain(state);
+  });
+
+  it('readMemory resumes before it reads a root', async () => {
+    const { readMemory } = await import('../core/gl-compute/memory-io.js');
+    const host = context();
+    const resumed = vi.fn(() => void host.calls.push('resume()'));
+    await readMemory(
+      {
+        gl: host.gl,
+        W: 1,
+        memory: [{ tex: {}, h: 1, layers: 1 }],
+        words: [new Uint32Array(1)],
+        readFbo: {},
+        packBuffer: { buffer: {}, bytes: 0 },
+        resume: resumed,
+      } as never,
+      0,
+    );
+    expect(resumed).toHaveBeenCalledOnce();
+    expect(host.calls.indexOf('resume()')).toBeLessThan(
+      host.calls.findIndex((c) => c.startsWith('readPixels(')),
+    );
+  });
+
+  it('drawPass unbinds the sampler of every unit it binds, however many roots there are', async () => {
+    const { drawPass } = await import('../core/gl-compute/draw-pass.js');
+    const host = context();
+    const roots = 10;
+    drawPass(
+      {
+        gl: host.gl,
+        p: { entry: 'main', slices: 1 },
+        n: 1,
+        LH: 1,
+        pass: {},
+        workgroups: [1, 1, 1],
+        memory: Array.from({ length: roots }, () => ({ tex: {} })),
+        invTex: {},
+        guard: undefined,
+        sampled: [],
+        uniformBuffers: [],
+        chunks: [],
+        perBatch: 1,
+        tfo: {},
+        tfBuffers: [{}],
+        ctl: {},
+        lens: new Uint32Array(0),
+      } as never,
+      0,
+    );
+    for (let unit = 0; unit < roots + 2; unit++)
+      expect(host.calls, `unit ${String(unit)}`).toContain(`bindSampler(${String(unit)},null)`);
+  });
+});
+
 describe('the WebGL2 context of an entry call follows its owner (change 0174, milestone 2)', () => {
   const entry = { gl: {} } as never;
   const owner = (gl?: () => WebGL2RenderingContext | null | undefined) =>
