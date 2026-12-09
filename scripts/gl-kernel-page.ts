@@ -48,6 +48,7 @@ function leaveStateSet(g: WebGL2RenderingContext): void {
   g.pixelStorei(g.UNPACK_FLIP_Y_WEBGL, true);
   g.pixelStorei(g.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
   const sampler = g.createSampler();
+  if (sampler === null) throw new Error('createSampler returned null: the context is lost');
   g.samplerParameteri(sampler, g.TEXTURE_MIN_FILTER, g.LINEAR_MIPMAP_LINEAR);
   for (let unit = 0; unit < 4; unit++) g.bindSampler(unit, sampler);
   g.enable(0);
