@@ -54,7 +54,7 @@ export async function refcheck(ctx: Ctx) {
     line('== refcheck-a: scattering off, flat surface, flat Lambertian bed at 3 m depth, sun only');
     const rho = [0.8, 0.5, 0.3];
     const no = { scattering: [0, 0, 0], particleScattering: [0, 0, 0], backscatter: [0, 0, 0] };
-    const { b, V, O } = await bindingsFor(0.5, no, { ...flatTest, rule: 0, bedColor: rho, maxOrders: 4, coneAngle: 0.01, coneMix: Number(params.get('conemix') ?? 0.5), extra: 1 });
+    const { b, V, O } = await bindingsFor(Number(params.get('el') ?? 0.5), no, { ...flatTest, rule: 0, bedColor: rho, maxOrders: 4, coneAngle: 0.01, coneMix: Number(params.get('conemix') ?? 0.5), extra: 1 });
     (b.R as any).coneAngle = tight(V);
     const sun = V.sunDir as number[];
     const cosTs = Math.sqrt(1 - (1 - sun[1]! ** 2) / N ** 2), cosTv = Math.sqrt(1 - (1 - dir[1]! ** 2) / N ** 2);
@@ -84,8 +84,10 @@ export async function refcheck(ctx: Ctx) {
   if (sub === 'b' || sub === 'all') {
     line('== refcheck-b: flat surface, one scattering order, black bed at 3 m, sun only; tracer order 1 against the closed form inScatter and f64 quadrature');
     const base = opticsFor(0.2, w.ocean);
-    const Obeam = { attenuation: base.attenuation.map((k: number, i: number) => k + base.scattering[i]!) };
-    const { b, V, O } = await bindingsFor(0.5, Obeam, { ...flatTest, rule: 1, bedScale: 0, bedColor: [1, 1, 1], maxOrders: 1, coneMix: Number(params.get('conemix') ?? 0.5) });
+    const grey = params.get('grey') === '1';
+    const g3 = (v: number[]) => (grey ? [v[1]!, v[1]!, v[1]!] : v);
+    const Obeam = { attenuation: g3(base.attenuation.map((k: number, i: number) => k + base.scattering[i]!)), scattering: g3(base.scattering), particleScattering: g3(base.particleScattering), backscatter: g3(base.backscatter) };
+    const { b, V, O } = await bindingsFor(Number(params.get('el') ?? 0.5), Obeam, { ...flatTest, rule: 1, bedScale: 0, bedColor: [1, 1, 1], maxOrders: 1, coneMix: Number(params.get('conemix') ?? 0.5) });
     (b.R as any).coneAngle = tight(V);
     const sun = V.sunDir as number[];
     const cosTs = Math.sqrt(1 - (1 - sun[1]! ** 2) / N ** 2), cosTv = Math.sqrt(1 - (1 - dir[1]! ** 2) / N ** 2);

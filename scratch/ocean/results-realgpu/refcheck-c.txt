@@ -3,13 +3,13 @@ refcheck sub=c sun elevation start 0.5, chlorophyll 0.2, Chrome Chrome/158.0.0.0
   flat ch 0: photons 1376256, escaped to sky (reflected) 0.064910, buried (transmitted) 0.935090, reflected + transmitted = 1.000000000, lost 0, capped 0; first hit reflected 0.064910 vs mean Fresnel 0.065165 (sigma 2.10e-4) vs exact F(sun) 0.065166; escaped 0.064910 PASS
   flat ch 1: photons 1376256, escaped to sky (reflected) 0.065316, buried (transmitted) 0.934684, reflected + transmitted = 1.000000000, lost 0, capped 0; first hit reflected 0.065316 vs mean Fresnel 0.065165 (sigma 2.10e-4) vs exact F(sun) 0.065166; escaped 0.065316 PASS
   flat ch 2: photons 1376256, escaped to sky (reflected) 0.065268, buried (transmitted) 0.934732, reflected + transmitted = 1.000000000, lost 0, capped 0; first hit reflected 0.065268 vs mean Fresnel 0.065165 (sigma 2.10e-4) vs exact F(sun) 0.065166; escaped 0.065268 PASS
-  wavy (open sea, real FFT cascades) ch 0: photons 1376256, escaped to sky (reflected) 0.068222, buried (transmitted) 0.931752, reflected + transmitted = 1.000000000, lost 36, capped 0; first hit reflected 0.069136 vs mean Fresnel 0.069364 (sigma 2.17e-4) FAIL
-  wavy (open sea, real FFT cascades) ch 1: photons 1376256, escaped to sky (reflected) 0.068259, buried (transmitted) 0.931705, reflected + transmitted = 1.000000000, lost 49, capped 0; first hit reflected 0.069143 vs mean Fresnel 0.069378 (sigma 2.17e-4) FAIL
-  wavy (open sea, real FFT cascades) ch 2: photons 1376256, escaped to sky (reflected) 0.068630, buried (transmitted) 0.931349, reflected + transmitted = 1.000000000, lost 30, capped 0; first hit reflected 0.069506 vs mean Fresnel 0.069344 (sigma 2.17e-4) FAIL
+  wavy (open sea, real FFT cascades) ch 0: photons 1376256, escaped to sky (reflected) 0.068271, buried (transmitted) 0.931729, reflected + transmitted = 1.000000000, lost 0, capped 0; first hit reflected 0.069164 vs mean Fresnel 0.069361 (sigma 2.17e-4) PASS
+  wavy (open sea, real FFT cascades) ch 1: photons 1376256, escaped to sky (reflected) 0.068288, buried (transmitted) 0.931712, reflected + transmitted = 1.000000000, lost 0, capped 0; first hit reflected 0.069140 vs mean Fresnel 0.069367 (sigma 2.17e-4) PASS
+  wavy (open sea, real FFT cascades) ch 2: photons 1376256, escaped to sky (reflected) 0.068646, buried (transmitted) 0.931354, reflected + transmitted = 1.000000000, lost 0, capped 0; first hit reflected 0.069489 vs mean Fresnel 0.069354 (sigma 2.17e-4) PASS
   a = 0, b = 0.1098 (semi-infinite, flat), event cap 100, ch 0: photons 172032, escaped 0.392753, capped (still inside) 0.607236, absorbed 0, sum 1.000000, mean scatters 73.48
   a = 0, b = 0.1232 (semi-infinite, flat), event cap 100, ch 1: photons 172032, escaped 0.409029, capped (still inside) 0.590971, absorbed 0, sum 1.000000, mean scatters 72.25
-  a = 0, b = 0.1405 (semi-infinite, flat), event cap 100, ch 2: photons 172032, escaped 0.442801, capped (still inside) 0.557193, absorbed 0, sum 1.000000, mean scatters 69.37
-  a = 0, b = 0.1098 (semi-infinite, flat), event cap 1000, ch 0: photons 172032, escaped 0.763585, capped (still inside) 0.236363, absorbed 0, sum 1.000000, mean scatters 378.06
+  a = 0, b = 0.1405 (semi-infinite, flat), event cap 100, ch 2: photons 172032, escaped 0.442807, capped (still inside) 0.557193, absorbed 0, sum 1.000000, mean scatters 69.37
+  a = 0, b = 0.1098 (semi-infinite, flat), event cap 1000, ch 0: photons 172032, escaped 0.763608, capped (still inside) 0.236363, absorbed 0, sum 1.000000, mean scatters 378.06
   a = 0, b = 0.1232 (semi-infinite, flat), event cap 1000, ch 1: photons 172032, escaped 0.772676, capped (still inside) 0.227307, absorbed 0, sum 1.000000, mean scatters 366.09
-  a = 0, b = 0.1405 (semi-infinite, flat), event cap 1000, ch 2: photons 172032, escaped 0.789696, capped (still inside) 0.210281, absorbed 0, sum 1.000000, mean scatters 342.57
-refcheck-c: FAIL
+  a = 0, b = 0.1405 (semi-infinite, flat), event cap 1000, ch 2: photons 172032, escaped 0.789708, capped (still inside) 0.210281, absorbed 0, sum 1.000000, mean scatters 342.57
+refcheck-c: PASS

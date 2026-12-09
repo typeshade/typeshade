@@ -1,12 +1,12 @@
 refcheck sub=b sun elevation start 0.5, chlorophyll 0.2, Chrome Chrome/158.0.0.0
 == refcheck-b: flat surface, one scattering order, black bed at 3 m, sun only; tracer order 1 against the closed form inScatter and f64 quadrature
-  scattering angle cosine -0.73360, path to bed 3.4969 m, c = Kd + b = 0.5918,0.1951,0.1866, b = 0.1098,0.1232,0.1405, samples 16777216, lost 0.0000017285346984863281, stuck 0
+  scattering angle cosine -0.73360, path to bed 3.4969 m, c = Kd + b = 0.5918,0.1951,0.1866, b = 0.1098,0.1232,0.1405, samples 16777216, lost 5.960464477539063e-8, stuck 0
   closed form inScatter (f64) 9.862055e-5,3.710205e-4,4.961092e-4
   f64 quadrature (Simpson, 20000 steps) 9.862055e-5,3.710205e-4,4.961092e-4; closed/quadrature - 1: -2.33e-15,-1.11e-16,-1.55e-15
   tracer order 0 (should be 0): 0.00e+0,0.00e+0,0.00e+0
-  R: expected 9.862055e-5 got 9.770505e-5 (sem 1.12e-7, z -8.15) rel -0.9283% tolerance 1.00% PASS
-  G: expected 3.710205e-4 got 3.678790e-4 (sem 3.68e-7, z -8.53) rel -0.8467% tolerance 1.00% PASS
-  B: expected 4.961092e-4 got 4.919122e-4 (sem 4.93e-7, z -8.51) rel -0.8460% tolerance 1.00% PASS
+  R: expected 9.862055e-5 got 9.827893e-5 (sem 1.44e-7, z -2.38) rel -0.3464% tolerance 1.00% PASS
+  G: expected 3.710205e-4 got 3.704824e-4 (sem 4.73e-7, z -1.14) rel -0.1450% tolerance 1.00% PASS
+  B: expected 4.961092e-4 got 4.954120e-4 (sem 6.33e-7, z -1.10) rel -0.1405% tolerance 1.00% PASS
 refcheck-b (tracer order 1 vs quadrature): PASS
   R: expected 9.862055e-5 got 9.862055e-5 rel -0.0000% tolerance 0.01% PASS
   G: expected 3.710205e-4 got 3.710205e-4 rel -0.0000% tolerance 0.01% PASS

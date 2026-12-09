@@ -2,7 +2,7 @@
 
 import { V } from "./frame.shade.ts";
 import { O, fresnel } from "./optics.shade.ts";
-import { skyRadiance, sunDisc, aerial } from "./sky.shade.ts";
+import { A, skyRadiance, aerial } from "./sky.shade.ts";
 import { R } from "./pt-ref.shade.ts";
 import { Rng, nextUnit } from "./pt-rng.shade.ts";
 import { pick, extinction, phase, samplePhase, coneMixture, coneDensity, sampleCone, cosineSample } from "./pt-medium.shade.ts";
@@ -12,6 +12,7 @@ import { firstHit } from "./pt-march.shade.ts";
 
 const PI: f32 = 3.14159265358979;
 const OFFSET: f32 = 0.002;
+const SUN_EDGE: f32 = 1.0927792597e-5;
 
 export class Gather {
   total: vec3;
@@ -34,8 +35,14 @@ function credit(g: Gather, orders: u32, c: vec3): void {
   }
 }
 
+function sunCoverage(dir: vec3): f32 {
+  const s2 = dot(cross(dir, V.sunDir), cross(dir, V.sunDir)) / dot(dir, dir);
+  const oneMinusCos = s2 / (1 + sqrt(max(1 - s2, 0)));
+  return select(0.0, 1 - smoothstep(SUN_EDGE - 2e-6, SUN_EDGE + 2e-6, oneMinusCos), dot(dir, V.sunDir) > 0);
+}
+
 function environment(dir: vec3): vec3 {
-  return R.skyScale * skyRadiance(dir) + R.sunScale * sunDisc(dir, V.sunIrradiance);
+  return R.skyScale * skyRadiance(dir) + R.sunScale * (V.sunIrradiance / A.sunSolidAngle) * sunCoverage(dir);
 }
 
 export function trace(g: Gather, origin: vec3, direction: vec3, water: bool, start: vec3, hero: u32, rng: Rng): void {

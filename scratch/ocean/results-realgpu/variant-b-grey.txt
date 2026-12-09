@@ -1,0 +1,14 @@
+refcheck sub=b sun elevation start 0.5, chlorophyll 0.2, Chrome Chrome/158.0.0.0
+== refcheck-b: flat surface, one scattering order, black bed at 3 m, sun only; tracer order 1 against the closed form inScatter and f64 quadrature
+  scattering angle cosine -0.73360, path to bed 3.4969 m, c = Kd + b = 0.1951,0.1951,0.1951, b = 0.1232,0.1232,0.1232, samples 16777216, lost 5.960464477539063e-8, stuck 0
+  closed form inScatter (f64) 3.363428e-4,3.710205e-4,2.775238e-4
+  f64 quadrature (Simpson, 20000 steps) 3.363428e-4,3.710205e-4,2.775238e-4; closed/quadrature - 1: -1.11e-16,-1.11e-16,-2.22e-16
+  tracer order 0 (should be 0): 0.00e+0,0.00e+0,0.00e+0
+  R: expected 3.363428e-4 got 3.340140e-4 (sem 3.91e-7, z -5.96) rel -0.6924% tolerance 1.00% PASS
+  G: expected 3.710205e-4 got 3.684517e-4 (sem 4.31e-7, z -5.96) rel -0.6924% tolerance 1.00% PASS
+  B: expected 2.775238e-4 got 2.756023e-4 (sem 3.23e-7, z -5.96) rel -0.6924% tolerance 1.00% PASS
+refcheck-b (tracer order 1 vs quadrature): PASS
+  R: expected 3.363428e-4 got 3.363428e-4 rel -0.0000% tolerance 0.01% PASS
+  G: expected 3.710205e-4 got 3.710205e-4 rel -0.0000% tolerance 0.01% PASS
+  B: expected 2.775238e-4 got 2.775238e-4 rel -0.0000% tolerance 0.01% PASS
+refcheck-b (closed form vs quadrature): PASS
