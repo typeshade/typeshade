@@ -512,6 +512,14 @@ The orchestrating session made these decisions under OD-17 while pull request #2
 - A6. Cost of `reflect()`. `reflect()` runs the GLSL lowering to learn the names. Measured on 2026-12-09 at `819290cc` against `ae16584d`: 0.13 ms before and 2.1 ms after for one entry, 0.19 ms and 7.5 ms for 16 entries.
 - Status: A1 to A6 are made part of the approved text by this amendment. The owner alone can change them back.
 
+### Amendment record, 2026-12-09 (delivery of P4 and P5)
+
+The orchestrating session made this decision under OD-17 and OD-13 while pull request #2172 delivered P4 and P5. It reported the decision to the owner in the conversation on 2026-12-09.
+
+- A7. A struct that holds an `atomic` has no `uniform` layout. Before (P4): the list of fields that make a layout invalid does not name `atomic`, so a struct with an `atomic` field got a `uniform` (std140) layout. After: a struct that holds an `atomic`, directly, in an array or in a nested struct, gets no `uniform` layout and keeps its `storage` layout. Reason: WGSL does not allow an atomic in the `uniform` address space. Measured with Tint on 2026-12-09: "'atomic' variables must have 'storage' or 'workgroup' address space".
+- A8. Two forms that the list also does not name need no branch. Tint refuses an override-sized array as a field of a `uniform` or `storage` struct ("'array' with an 'override' element count can only be used as the store type of a 'var<workgroup>'") and an array of size 0 ("array count (0) must be greater than 0"). The front end refuses both sources with TS8002 before `reflect()` reads the module, so the predicate has no case for them.
+- Status: A7 is made part of the approved text by this amendment. A8 is a measured fact, closed with no change.
+
 ### Configuration and validation record
 
 This record does not yet apply. Delivery will require the accepted proposal revision, the implementing commits and pull requests, the delivered configuration and the observed results. The functional checks to run are: the unit tests of `reflect()`, of the manifest and of the GL runtime; the compile gate (Tint and WebGL2), which measures that the layouts and the declared names match the emitted text; `bun run reqs:sync` and `python scripts/doorstop-check.py -C` after the edit of Rules 3.4, 6.8 and 11.10; and the API surface bake. The document checks to run are `bun run docs:impact`, `bun run docs:refs` and `bun scripts/changes.ts`. The numbers in the example of P4 are measured again then. Required future evidence is not a completed result.
