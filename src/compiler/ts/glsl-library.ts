@@ -16,6 +16,12 @@ export function glslLibrary(m: ModuleDecl): GlslLibrary {
         'the module needs an #extension directive, which must come before every other token of the ' +
         'host shader, so glsl.library is not given; paste the result of emitGlslFragment instead',
     };
+  if (fragment.requires.includes(CHECK_FN))
+    return {
+      refusal:
+        'the module has a checked cast or a recursive call, whose check is written only into a stage entry, ' +
+        'so glsl.library is not given; add an entry or read requires of emitGlslFragment instead',
+    };
   const hostSymbols = fragment.requires.filter(isHostSymbol);
   if (hostSymbols.length > 0)
     return {

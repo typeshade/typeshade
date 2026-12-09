@@ -201,12 +201,67 @@ describe('a module whose text the host cannot paste', () => {
   });
 });
 
-describe('compiler-internal calls are not host symbols', () => {
-  it('gives a library to a helper module that logs or checks a cast, with no warning', () => {
-    const c = compile(`"use typeshade";
-export function t(n: u32): u32 { console.log(n); return u32(n); }
-`);
+const SHAPES = `abstract class Shape {
+  r: f32 = 1;
+  abstract area(): f32;
+}
+class Disc extends Shape {
+  area(): f32 { return 3. * this.r * this.r; }
+}
+class Square extends Shape {
+  side: f32 = 2;
+  area(): f32 { return this.side * this.side; }
+}
+`;
+
+describe('a call that only a stage entry resolves', () => {
+  const recursion = `"use typeshade";
+export function fact(n: i32): i32 {
+  if (n <= 1) { return 1; }
+  return n * fact(n - 1);
+}
+`;
+  const downcast = `"use typeshade";
+${SHAPES}
+export function sideOf(make: f32): f32 {
+  const s: Shape = make > 0. ? new Square() : new Disc();
+  const q = s as Square;
+  return q.side;
+}
+`;
+  const logging = `"use typeshade";
+export function t(n: u32): u32 { console.log(n); return n; }
+`;
+  const checkedCastWarning =
+    'Backend emit failed: the module has a checked cast or a recursive call, whose check is written only into a stage entry, ' +
+    'so glsl.library is not given; add an entry or read requires of emitGlslFragment instead';
+
+  it.each([
+    ['recursion', recursion],
+    ['a checked downcast', downcast],
+  ])('has no library for %s, and says why', (_name, source) => {
+    const c = compile(source);
+    expect(c.diagnostics.filter((d) => d.category === 'error')).toEqual([]);
+    expect(c.glsl).toBeDefined();
+    expect(c.glsl).not.toHaveProperty('library');
+    expect(c.diagnostics.map((d) => [d.category, d.message])).toEqual([
+      ['warning', checkedCastWarning],
+    ]);
+  });
+
+  it('gives a library to a module that only logs, with no warning', () => {
+    const c = compile(logging);
     expect(c.diagnostics).toEqual([]);
-    expect(typeof c.glsl?.library).toBe('string');
+    expect(c.glsl?.library).toContain('uint t(uint n) {');
+    expect(c.glsl?.library).not.toContain('console.log(');
+  });
+
+  it.each([
+    ['recursion', recursion],
+    ['a checked downcast', downcast],
+    ['logging', logging],
+    ['the issue example', UNDER],
+  ])('never emits check.cast into a library: %s', (_name, source) => {
+    expect(compile(source).glsl?.library ?? '').not.toContain('check.cast');
   });
 });

@@ -1414,10 +1414,21 @@ the host's side of the contract:
    constants and the `df64_*` helpers, but it is a partial list: it does not list the bit
    helpers (`_popcnt`) nor the `_rs_*` names.
 
-`glsl.library` is absent for a module with an entry point. It is also absent, with one
-`TS8015` warning, for a module that needs an `#extension` line (it must precede every other
-token of the host shader) and for a module that needs a host symbol (`externFn`,
-`externVar`). Use `emitGlslFragment(m)` for those, and for `declares`, `requires`, a stage
+A module with an entry point has no `glsl.library`. A helper module that cannot be pasted
+also has none, and `compile()` adds one `TS8015` warning. These are:
+
+- A module with recursion or a checked downcast (`s as Square`). The check is written only
+  into a stage entry, so the text would hold a call to `check.cast`, which GLSL does not
+  declare. Add an entry, or read `emitGlslFragment(m)`.
+- A module that needs an `#extension` line, which must precede every other token of the host
+  shader.
+- A module that needs a host symbol (`externFn`, `externVar`).
+
+Two more limits come from the GLSL backend and not from `library`. A helper with a `texture_2d`
+or `sampler` parameter gets no GLSL at all, as before. A derivative (`dpdx`, `fwidth`)
+compiles only in a fragment host shader.
+
+Use `emitGlslFragment(m)` for those, and for `declares`, `requires`, a stage
 scope and a module with entry points. For WGSL, `compile().wgsl` of a module with no entry
 point has no header; use `emitFragment(m)` where a module needs an `enable` line.
 
