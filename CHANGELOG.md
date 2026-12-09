@@ -19,6 +19,18 @@ OD-6).
 
 ### Added
 
+- **`reflect()` and the manifest give each varying's interpolation and GLSL name and each vertex attribute's GLSL name** (change 0175, part A of #2158). `EntryIoField.interpolate` is
+  the effective interpolation of a user-defined varying, a pair of the type and the sampling with WGSL's defaults filled in: `["perspective", "center"]` for a varying with no option, `["flat", "first"]` for an
+  integer varying, `["perspective", "centroid"]` for `{ interpolate: ["perspective", "centroid"] }`. It is present on the outputs of a `@vertex` entry and the inputs of a `@fragment` entry that carry a
+  `location`, and absent on a builtin, a vertex input, a fragment output and every field of a `@compute` entry. `VertexAttr.emittedGlsl` is the name the GLSL vertex shader declares for the attribute
+  (`a_position`, `a0_p` for `_p`, `a_p0` where `a_p` is taken), and `EntryIoField.emittedGlsl` is the name the GLSL shader declares for a varying (`class_` for `class`, `tint_` beside a module constant
+  `tint`). The varying field carries it on exactly the fields that carry `interpolate`. One function decides each name for the writer and for
+  `reflect()`, over the lowered module the writer reads. Where the GLSL tier refuses the shader of an entry (`linear` interpolation, a texture with two samplers; a `@compute` entry that the GLSL tier cannot lower does not take the names of the vertex and fragment entries with it, since each entry is read from the module that wrote its GLSL: the module whole, then pruned to what the entries reach, then the entry alone), the
+  writer declares no name, so `emittedGlsl` is absent on the attribute and the varyings of that entry, and `reflect()` does not throw. Rule 3.4 names the two records. The manifest follows: `PackIo.interpolate`
+  is the pair on every varying, `PackIo` names `emitted` and `emittedGlsl`, and each attribute of a vertex entry's `vertex` and of `vertexLayout` carries `emitted` and `emittedGlsl`. **`PACK_SCHEMA` is 4**: `interpolate` was a string and only where the author wrote one, so a reader of schema 3 refuses a
+  schema-4 manifest. The manifests of `typeshade/algorithms` and `typeshade/random` are baked again. `emitModuleWithReflection` moves from `src/core/emit.ts` to `src/core/emit-reflection.ts`, so that
+  `reflect()` reads the GLSL lowering without a cycle of files in `src/core`. Bundle: the budget of `typeshade/emit` rises in `bytes`, `split.initial` and `split.total` from 129142 to 129443 bytes (gzip), the measured size, and its ceiling holds (133016, `scripts/bundle-ceiling.json`). The other budgets hold, and each bundle measures at or under its budget.
+
 - **`compile()` gives a module with no stage entry its GLSL as one embeddable text** (change 0176,
   issue #2161). `CompileResult.glsl` gains the optional `library: string`: the declarations and
   helpers of such a module, with no `#version`, no `main` and no `precision <p> float;` or

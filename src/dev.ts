@@ -58,4 +58,5 @@ export {
 export { optimize, fixpoint, DEFAULT_PASSES, constFold } from './core/passes/opt/index.js';
 
 // Pipeline introspection siblings of emitModule (byte-identical `.code`).
-export { lowerForBackend, emitModuleWithReflection } from './core/emit.js';
+export { lowerForBackend } from './core/emit.js';
+export { emitModuleWithReflection } from './core/emit-reflection.js';

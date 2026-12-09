@@ -12,7 +12,7 @@ import type { BindingDecl, Expr, ModuleDecl, Stmt, StructDecl } from '../ir/node
 import { arrayT, structT, typeKey, type ShaderType } from '../ir/types.js';
 import { eachStmtExpr, mapChildren, mapStmtExpr } from '../ir/visit.js';
 import { UnsupportedFeatureError } from '../backend.js';
-import { typeLayout } from '../reflect.js';
+import { typeLayout } from '../reflect/layout.js';
 
 const UNIFORM_ARRAY_ALIGN = 16;
 
