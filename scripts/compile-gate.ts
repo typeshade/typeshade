@@ -187,6 +187,7 @@ import { colours, differences, expectedFrame, FRAMES, type FrameName } from './r
 import { samplerPairFailures } from './sampler-pair-cases.js';
 import { kernelLengthFailures } from './kernel-length-cases.js';
 import { bareUniformFailures } from './bare-uniform-cases.js';
+import { glslLibraryCases } from './glsl-library-cases.js';
 import {
   compile,
   compileModuleJs,
@@ -603,6 +604,16 @@ function passProgramJobs(): Job[] {
       pipelineSkip: "a compute entry's WebGL2 pass program",
     };
   });
+}
+
+function glslLibraryJobs(): Job[] {
+  return glslLibraryCases().map((c): Job => ({
+    id: c.id,
+    wgsl: c.wgsl,
+    glsl: { vertex: c.vertex, fragment: c.fragment },
+    pipeline: null,
+    pipelineSkip: 'a helper module pasted into a host shader (change 0176)',
+  }));
 }
 
 const PASS_PROGRAM_FS = `#version 300 es
@@ -2329,6 +2340,7 @@ function jobs(): Job[] {
       deviceRangeJobs(),
       kernelNamesJobs(),
       passProgramJobs(),
+      glslLibraryJobs(),
       declaredNamesJobs(),
       refusedSpellingJobs(),
       wrapperSpellingJobs(),
