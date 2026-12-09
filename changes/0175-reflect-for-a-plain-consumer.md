@@ -500,6 +500,18 @@ Findings and answers:
 - Responsibilities and dates: a new session implements the proposal. No date is agreed.
 - Plan: "Work owed, by part". The implementing pull requests say `Change: 0175`, measure the bundle (OD-18) and report one example before and after to the owner after each merge.
 
+### Amendment record, 2026-12-09 (delivery of P1 and P2)
+
+The orchestrating session made these decisions under OD-17 while pull request #2168 delivered P1 and P2. Each one narrows a sentence of this proposal. The session reported each one to the owner in the conversation on 2026-12-09, before the merge of #2168. Where this record and an earlier sentence of this proposal differ, this record holds.
+
+- A1. Which entry record carries `emittedGlsl`. Before (Question 4, "What it touches"): the record of an entry input or output carries `emittedGlsl`. After: the record of a varying of an entry carries it, that is a vertex output and a fragment input that have a `location`. `EntryIoField.emittedGlsl` and `PackIo.emittedGlsl` are present exactly where `interpolate` is present. Reason: a built-in (`position`, `front_facing`, `vertex_index`) has no declaration in the GLSL text, so it has no name to report.
+- A2. The sentence of Rule 3.4. Before: "except the record of an entry input or output and of a vertex attribute, which also carries `emittedGlsl`". After: "except the record of a varying of an entry and of a vertex attribute, which also carries `emittedGlsl`". Answers 4 and 9 still amend Proposal 0070, D3, for these two records only.
+- A3. `emittedGlsl` is optional on every record of P1 and P2. Before (P2): "`VertexAttr` gets `emittedGlsl: string`. It is always present." After: `VertexAttr.emittedGlsl`, `GpuVertexAttr.emittedGlsl`, `EntryIoField.emittedGlsl` and `PackIo.emittedGlsl` are present where the GLSL tier gives that entry a shader, and absent where it refuses the entry. `interpolate` stays in both cases. Reason: OD-13. A name for a refused entry is a name that no GLSL text declares. A module with a `linear` or `sample` varying, or with one texture and two samplers in one entry, is such a case.
+- A4. One-sided refusal. When the GLSL tier refuses only the fragment entry, the vertex output keeps its name and the fragment input has none, and the reverse. This is a cost of A3.
+- A5. The names of the two sides can differ. A vertex struct field `uv` and a loose fragment parameter `tex` at one location give `out vec2 uv;` and `in vec2 tex;`, and each record reports its own name. GLSL links by name, so that pair does not link on WebGL2. That limit is older than this proposal.
+- A6. Cost of `reflect()`. `reflect()` runs the GLSL lowering to learn the names. Measured on 2026-12-09 at `819290cc` against `ae16584d`: 0.13 ms before and 2.1 ms after for one entry, 0.19 ms and 7.5 ms for 16 entries.
+- Status: A1 to A6 are made part of the approved text by this amendment. The owner alone can change them back.
+
 ### Configuration and validation record
 
 This record does not yet apply. Delivery will require the accepted proposal revision, the implementing commits and pull requests, the delivered configuration and the observed results. The functional checks to run are: the unit tests of `reflect()`, of the manifest and of the GL runtime; the compile gate (Tint and WebGL2), which measures that the layouts and the declared names match the emitted text; `bun run reqs:sync` and `python scripts/doorstop-check.py -C` after the edit of Rules 3.4, 6.8 and 11.10; and the API surface bake. The document checks to run are `bun run docs:impact`, `bun run docs:refs` and `bun scripts/changes.ts`. The numbers in the example of P4 are measured again then. Required future evidence is not a completed result.
