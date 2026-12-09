@@ -24,7 +24,7 @@ OD-6).
   integer varying, `["perspective", "centroid"]` for `{ interpolate: ["perspective", "centroid"] }`. It is present on the outputs of a `@vertex` entry and the inputs of a `@fragment` entry that carry a
   `location`, and absent on a builtin, a vertex input, a fragment output and every field of a `@compute` entry. `VertexAttr.emittedGlsl` is the name the GLSL vertex shader declares for the attribute
   (`a_position`, `a0_p` for `_p`, `a_p0` where `a_p` is taken), and `EntryIoField.emittedGlsl` is the name the GLSL shader declares for a varying (`class_` for `class`, `tint_` beside a module constant
-  `tint`), the same string on the vertex output and the fragment input. The varying field carries it on exactly the fields that carry `interpolate`. One function decides each name for the writer and for
+  `tint`). The varying field carries it on exactly the fields that carry `interpolate`. One function decides each name for the writer and for
   `reflect()`, over the lowered module the writer reads. Where the GLSL tier refuses the shader of an entry (`linear` interpolation, a texture with two samplers, a lowering that refuses the module), the
   writer declares no name, so `emittedGlsl` is absent on the attribute and the varyings of that entry, and `reflect()` does not throw. Rule 3.4 names the two records. The manifest follows: `PackIo.interpolate`
   is the pair on every varying, `PackIo` names `emitted` and `emittedGlsl`, and each attribute of a vertex entry's `vertex` and of `vertexLayout` carries `emitted` and `emittedGlsl`. **`PACK_SCHEMA` is 4**: `interpolate` was a string and only where the author wrote one, so a reader of schema 3 refuses a

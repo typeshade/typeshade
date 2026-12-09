@@ -1,7 +1,7 @@
 import { stageOf, type ModuleDecl } from './ir/index.js';
 import { emittedName, spellingsOf } from './spelling-plan.js';
-import { glslEntryNames, type GlslEntryNames } from './backends/glsl/entry-names.js';
-import type { GlslEmitOptions } from './backends/glsl/options.js';
+import type { GlslEntryNames } from './backends/glsl/entry-names.js';
+import { glslNamesOf, glslSourcesOf } from './manifest/glsl-entries.js';
 import { keyedVertexSlots, type GpuVertexLayout } from './vertex-layout.js';
 
 const glslNameOf = (name: string | undefined): { emittedGlsl?: string } =>
@@ -9,8 +9,7 @@ const glslNameOf = (name: string | undefined): { emittedGlsl?: string } =>
 
 export function vertexLayouts(
   m: ModuleDecl,
-  opts?: GlslEmitOptions,
-  names: ReadonlyMap<string, GlslEntryNames> = glslEntryNames(m, opts),
+  names: ReadonlyMap<string, GlslEntryNames> = glslNamesOf(glslSourcesOf(m, undefined, false)),
 ): ReadonlyMap<string, GpuVertexLayout> {
   const out = new Map<string, GpuVertexLayout>();
   const slots = m.funcs

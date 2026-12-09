@@ -4,6 +4,8 @@ import { type EmitFragment } from '../fragment.js';
 import { applyTextPlugins } from '../emit.js';
 import { glslEs300Backend } from './glsl/backend.js';
 import type { GlslEmitOptions } from './glsl/options.js';
+import { glslEntryNames, type GlslEntryNames } from './glsl/entry-names.js';
+import { UnsupportedFeatureError } from '../backend.js';
 import { assertTextureSamplerPairs, assembleGlsl, joinGlsl } from './glsl/assembly.js';
 import {
   glslEntryName,
@@ -20,34 +22,77 @@ export { lowerComputeToFragment } from './glsl/compute-lowering.js';
 
 export { UnsupportedFeatureError } from '../backend.js';
 
-export function emitGlslEntries(
+export interface GlslEntryRun {
+  readonly lowered: boolean;
+  readonly programs: readonly (string | Error)[];
+  readonly texts: readonly (string | Error)[];
+  readonly names: readonly (GlslEntryNames | undefined)[];
+}
+
+function refusal(err: unknown): Error {
+  if (err instanceof UnsupportedFeatureError) return err;
+  throw err;
+}
+
+function assembleEntries(
   m: ModuleDecl,
   entries: readonly { readonly stage: 'vertex' | 'fragment'; readonly name?: string }[],
-  opts?: GlslEmitOptions,
-): { readonly lowered: boolean; readonly programs: readonly (string | Error)[] } {
-  const asError = (err: unknown): Error => (err instanceof Error ? err : new Error(String(err)));
+  opts: GlslEmitOptions | undefined,
+  withNames: boolean,
+): Pick<GlslEntryRun, 'lowered' | 'programs' | 'names'> {
   let lowered: ModuleDecl;
   let o: GlslEmitOptions | undefined;
   try {
     o = withPortableLowering(m, opts);
     lowered = lowerForGlsl(m, o);
   } catch (err) {
-    return { lowered: false, programs: entries.map(() => asError(err)) };
+    const error = refusal(err);
+    return {
+      lowered: false,
+      programs: entries.map(() => error),
+      names: entries.map(() => undefined),
+    };
   }
   const extHeader = glslEs300Backend.modulePreamble?.(m) ?? '';
-  const names = glslBindingNames(m);
+  const bindings = glslBindingNames(m);
+  const assembled = entries.map((x) => {
+    try {
+      const program = joinGlsl(
+        assembleGlsl(extHeader, lowered, bindings, x.stage, o, glslEntryName(m, x.name)),
+        o,
+      );
+      const authored = m.funcs.find((f) => f.name === x.name);
+      const written = lowered.funcs.find((f) => f.name === glslEntryName(m, x.name));
+      const named =
+        withNames && authored !== undefined && written !== undefined
+          ? glslEntryNames(m, lowered, authored, x.stage, written)
+          : undefined;
+      return { program, named };
+    } catch (err) {
+      return { program: refusal(err), named: undefined };
+    }
+  });
   return {
     lowered: true,
-    programs: entries.map((x) => {
-      try {
-        return joinGlsl(
-          assembleGlsl(extHeader, lowered, names, x.stage, o, glslEntryName(m, x.name)),
-          o,
-        );
-      } catch (err) {
-        return asError(err);
-      }
-    }),
+    programs: assembled.map((x) => x.program),
+    names: assembled.map((x) => x.named),
+  };
+}
+
+export function emitGlslEntries(
+  m: ModuleDecl,
+  entries: readonly { readonly stage: 'vertex' | 'fragment'; readonly name?: string }[],
+  opts?: GlslEmitOptions,
+): GlslEntryRun {
+  const plugged = opts?.plugins !== undefined && opts.plugins.length > 0;
+  const shipped = assembleEntries(m, entries, opts, !plugged);
+  if (!plugged) return { ...shipped, texts: shipped.programs };
+  const plain = assembleEntries(m, entries, { ...opts, plugins: undefined }, true);
+  return {
+    lowered: shipped.lowered,
+    programs: shipped.programs,
+    texts: plain.programs,
+    names: plain.names.map((n, i) => (typeof shipped.programs[i] === 'string' ? n : undefined)),
   };
 }
 
