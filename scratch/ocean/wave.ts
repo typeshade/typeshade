@@ -5,6 +5,7 @@ export const STATE_STRIDE = 23;
 const WARM = 3;
 const AIM_MS = 4.5;
 const CUT_MS = 7.5;
+const HOLD_MS = 6.0;
 const OVERHEAD_MS = 3.5;
 
 export interface WaveStats {
@@ -56,6 +57,7 @@ export class WaveRunner {
     const groups = Math.ceil(this.slots / 64);
     const base = { ...R0, slots: this.slots, target };
     const times: number[] = [];
+    let hold = 0;
     let units = 1, unitsSum = 0, dispatches = 0, complete = false, aborted = false, abortMessage = '';
     let last = { min: 0, sum: 0 };
     const warm = this.device.frame();
@@ -82,7 +84,9 @@ export class WaveRunner {
         if (dispatches > WARM) {
           const work = Math.max(ms - OVERHEAD_MS, 0.3);
           const want = units * Math.min(1.5, Math.max(0.5, (AIM_MS - OVERHEAD_MS) / work));
-          units = ms > CUT_MS ? Math.max(1, Math.floor(units * 0.6)) : Math.min(1e6, Math.max(1, Math.floor(0.5 * units + 0.5 * want)));
+          if (ms > HOLD_MS) hold = 12;
+          units = ms > CUT_MS ? Math.max(1, Math.floor(units * 0.6)) : ms > HOLD_MS ? Math.max(1, Math.floor(units * 0.8)) : hold > 0 ? units : Math.min(1e6, Math.max(1, Math.floor(0.5 * units + 0.5 * want)));
+          if (hold > 0 && ms <= HOLD_MS) hold--;
         } else units = Math.max(1, units * 2);
         if (dispatches % tallyEvery === 0) {
           last = await this.progressOf(pacer, { ...base, budget: 0 });
