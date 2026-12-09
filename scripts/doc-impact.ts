@@ -111,21 +111,28 @@ export function readDiff(base: string, staged: boolean): Diff {
   let newFile = '';
   let at = 0;
   let oldAt = 0;
+  let inHunks = false;
   for (const line of git('diff', '-U0', '-M', ...diffArgs(base, staged)).split('\n')) {
-    if (line.startsWith('--- ')) {
+    if (line.startsWith('diff --git ')) {
+      inHunks = false;
+      continue;
+    }
+    if (!inHunks && line.startsWith('--- ')) {
       oldFile = line.slice(4).replace(/^a\//, '');
       continue;
     }
-    if (line.startsWith('+++ ')) {
+    if (!inHunks && line.startsWith('+++ ')) {
       newFile = line.slice(4).replace(/^b\//, '');
       continue;
     }
     const hunk = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(line);
     if (hunk) {
+      inHunks = true;
       oldAt = Number(hunk[1]);
       at = Number(hunk[2]);
       continue;
     }
+    if (!inHunks) continue;
     if (line.startsWith('+')) {
       if (!touched.has(newFile)) touched.set(newFile, new Set());
       touched.get(newFile)!.add(at++);
