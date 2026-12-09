@@ -35,7 +35,7 @@ export async function reference(ctx: Ctx) {
   const target = num('spp', 1);
   for (const seed of runs) {
     const runner = new WaveRunner(w.device, { advance: w.entries.advancePixels, tally: w.entries.tally }, W * H, options);
-    const acc = array(W * H * 12 * 4, 'f32');
+    const acc = array(W * H * 13 * 4, 'f32');
     const stats = await runner.run(shared, { ...R0, seed, frame: 0, phaseMode: num('phase', 1) }, { accum: acc }, target, options.maxSeconds / runs.length);
     waves.push(stats);
     console.log(`wave seed ${seed}: ${JSON.stringify({ ...stats, firstMs: stats.firstMs.map((v) => +v.toFixed(1)) })}`);
@@ -44,24 +44,29 @@ export async function reference(ctx: Ctx) {
   }
   out.pacer = waves;
   out.renderMs = performance.now() - t0;
-  const n = W * H, total = accs.map((a) => { let c = 0; for (let i = 0; i < n; i++) c += a[i * 48 + 3]!; return c / n; })[0]!;
+  const n = W * H, total = accs.map((a) => { let c = 0; for (let i = 0; i < n; i++) c += a[i * 52 + 3]!; return c / n; })[0]!;
   const images = accs.map((a) => {
     const img = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) img[i * 3 + c] = a[i * 48 + 3]! > 0 ? a[i * 48 + c]! / a[i * 48 + 3]! : 0;
+    for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) img[i * 3 + c] = a[i * 52 + 3]! > 0 ? a[i * 52 + c]! / a[i * 52 + 3]! : 0;
     return img;
   });
   const imagesFree = accs.map((a) => {
     const img = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) img[i * 3 + c] = a[i * 48 + 3]! > 0 ? (a[i * 48 + c]! - a[i * 48 + 44 + c]!) / a[i * 48 + 3]! : 0;
+    for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) img[i * 3 + c] = a[i * 52 + 3]! > 0 ? (a[i * 52 + c]! - a[i * 52 + 44 + c]!) / a[i * 52 + 3]! : 0;
+    return img;
+  });
+  const imagesDisc = accs.map((a) => {
+    const img = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) img[i * 3 + c] = a[i * 52 + 3]! > 0 ? (a[i * 52 + c]! - a[i * 52 + 44 + c]! - a[i * 52 + 48 + c]!) / a[i * 52 + 3]! : 0;
     return img;
   });
   const mean = (img: Float32Array) => [0, 1, 2].map((c) => { let s = 0; for (let i = 0; i < n; i++) s += img[i * 3 + c]!; return s / n; });
   const stats: Record<string, unknown> = { W, H, spp: total, pacer: out.pacer, seeds: runs, mean: images.map(mean), nan: images.map((img) => img.reduce((k, v) => k + (Number.isFinite(v) ? 0 : 1), 0)) };
   const a = accs[0]!;
-  const orderMean = Array.from({ length: 8 }, (_, k) => [0, 1, 2].map((c) => { let s = 0; for (let i = 0; i < n; i++) s += a[i * 48 + (2 + k) * 4 + c]! / (Math.max(a[i * 48 + 3]!, 1)); return s / n; }));
-  const lastOrder = [0, 1, 2].map((c) => { let s = 0; for (let i = 0; i < n; i++) s += a[i * 48 + 4 + c]! / Math.max(a[i * 48 + 3]!, 1); return s / n; });
+  const orderMean = Array.from({ length: 8 }, (_, k) => [0, 1, 2].map((c) => { let s = 0; for (let i = 0; i < n; i++) s += a[i * 52 + (2 + k) * 4 + c]! / (Math.max(a[i * 52 + 3]!, 1)); return s / n; }));
+  const lastOrder = [0, 1, 2].map((c) => { let s = 0; for (let i = 0; i < n; i++) s += a[i * 52 + 4 + c]! / Math.max(a[i * 52 + 3]!, 1); return s / n; });
   let cut = 0, lost = 0, stuck = 0;
-  for (let i = 0; i < n; i++) { cut += a[i * 48 + 7]! / Math.max(a[i * 48 + 3]!, 1); lost += a[i * 48 + 40]! / Math.max(a[i * 48 + 3]!, 1); stuck += a[i * 48 + 41]! / Math.max(a[i * 48 + 3]!, 1); }
+  for (let i = 0; i < n; i++) { cut += a[i * 52 + 7]! / Math.max(a[i * 52 + 3]!, 1); lost += a[i * 52 + 40]! / Math.max(a[i * 52 + 3]!, 1); stuck += a[i * 52 + 41]! / Math.max(a[i * 52 + 3]!, 1); }
   stats.orderMean = orderMean; stats.lastOrderMeanAtCap = lastOrder; stats.maxOrders = R0.maxOrders;
   stats.cutMeanBeta = cut / n; stats.lostPerSample = lost / n; stats.stuckPerSample = stuck / n;
   if (images.length === 2) {
@@ -80,6 +85,7 @@ export async function reference(ctx: Ctx) {
     stats.twin = { meanA: mA, meanB: mB, meanDiffRel: mA.map((v, c) => (v - mB[c]!) / ((v + mB[c]!) / 2)), rmsRelDiff: Math.sqrt(d2 / m2), sppEach: total };
   }
   stats.meanFree = imagesFree.map(mean);
+  stats.meanDisc = imagesDisc.map(mean);
   if (imagesFree.length === 2) {
     const A = imagesFree[0]!, B = imagesFree[1]!, blk = num('block', 8);
     let bd = 0, bm = 0;
@@ -110,7 +116,7 @@ export async function reference(ctx: Ctx) {
   c.getContext('2d')!.putImageData(new ImageData(dataFree, W, H), 0, 0);
   out.pngs = { [`results-realgpu/${params.get('tag') ?? 'reference'}-gf.png`]: c.toDataURL('image/png') };
   const tag = params.get('tag') ?? 'reference';
-  out.files = { [`${tag}.f32`]: b64(img), [`${tag}-gf.f32`]: b64(imagesFree[0]!) };
+  out.files = { [`${tag}.f32`]: b64(img), [`${tag}-gf.f32`]: b64(imagesFree[0]!), [`${tag}-df.f32`]: b64(imagesDisc[0]!) };
   out.report = [`reference ${tag}: ${W}x${H}, ${total} spp, seeds ${runs.join(',')}`, JSON.stringify(stats)];
   out.done = true;
 }

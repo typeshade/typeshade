@@ -1,7 +1,7 @@
 import { array } from 'typeshade/runtime';
 import { Pacer, type PacerOptions } from './pacer.ts';
 
-export const STATE_STRIDE = 22;
+export const STATE_STRIDE = 23;
 const WARM = 3;
 const AIM_MS = 4.5;
 const CUT_MS = 7.5;
