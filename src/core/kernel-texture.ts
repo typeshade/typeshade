@@ -1,4 +1,5 @@
 import { DEVICE_VIEW } from './host-entry/device-view.js';
+import { textureOwners } from './owner.js';
 import { CPU_MEMORY, CpuTexture, hasCpuMemory, isCpuTexture } from './cpu-texture.js';
 
 export function cpuTextureOf(v: unknown): CpuTexture | undefined {
@@ -38,19 +39,18 @@ export function destroyedTexture(
   params: readonly { readonly k: string; readonly name: string }[],
   args: readonly unknown[],
 ): TypeError | undefined {
-  const at = params.findIndex((p, i) => {
-    const v = args[i] as { destroyed?: unknown } | null;
-    return (
-      p.k === 'texture' &&
-      typeof v === 'object' &&
-      v !== null &&
-      v.destroyed === true &&
-      (hasCpuMemory(v) || DEVICE_VIEW in v)
-    );
-  });
-  return at < 0
-    ? undefined
-    : new TypeError(
-        `${name}(): parameter "${params[at]!.name}" is a texture that was destroyed; make a new one with device.texture().`,
+  const made = (v: unknown): v is { destroyed?: unknown } =>
+    typeof v === 'object' && v !== null && (hasCpuMemory(v) || DEVICE_VIEW in v);
+  const of = (i: number): string => `${name}(): parameter "${params[i]!.name}" is a texture`;
+  for (const [i, p] of params.entries()) {
+    const v = args[i];
+    if (p.k !== 'texture' || !made(v)) continue;
+    if (v.destroyed === true)
+      return new TypeError(`${of(i)} that was destroyed; make a new one with device.texture().`);
+    if (textureOwners.get(v)?.gl?.() === null)
+      return new TypeError(
+        `${of(i)} of a Device whose WebGL2 context was lost; make a new Device with createDevice({ device }) on the restored context.`,
       );
+  }
+  return undefined;
 }

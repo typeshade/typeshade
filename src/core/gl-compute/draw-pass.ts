@@ -15,12 +15,16 @@ export function drawPass(s: RunState, passFlags: number): void {
   s.memory.forEach((m, r) => {
     gl.activeTexture(gl.TEXTURE0 + unit);
     gl.bindTexture(gl.TEXTURE_2D_ARRAY, m.tex);
+    gl.bindSampler(unit, null);
     gl.uniform1i(gl.getUniformLocation(pass, `_phx_mem${String(r)}`), unit++);
   });
   gl.activeTexture(gl.TEXTURE0 + unit);
   gl.bindTexture(gl.TEXTURE_2D_ARRAY, s.invTex);
+  gl.bindSampler(unit, null);
   gl.uniform1i(gl.getUniformLocation(pass, '_phx_inv'), unit++);
   const recUnit = unit++;
+  gl.activeTexture(gl.TEXTURE0 + recUnit);
+  gl.bindSampler(recUnit, null);
   gl.uniform1i(gl.getUniformLocation(pass, '_phx_rec'), recUnit);
   if (s.guard !== undefined) {
     gl.activeTexture(gl.TEXTURE0 + unit);

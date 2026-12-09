@@ -20,6 +20,7 @@
 //
 // Like the rest of `typeshade/runtime` it imports no compiler.
 
+import { glContext } from './gl-context.js';
 import { gpuDevice, type GpuDevice, type Layout } from './host-entry.js';
 import type { Fp64Flavor } from './passes/fp64-lower.js';
 import {
@@ -38,6 +39,7 @@ export interface CallOwner {
   readonly label: string;
   /** The tiers a call of this owner tries, in order (Rule 11.8). */
   tiers(): readonly Tier[];
+  gl?(): WebGL2RenderingContext | null | undefined;
   /** The owner's WebGPU device, or null where it has none. */
   device(): Promise<GpuDevice | null>;
   /** The flavor of the emulated double a call of this owner runs (change 0073): the WGSL it
@@ -76,6 +78,11 @@ export const defaultOwner: CallOwner = Object.freeze({
   // The probe ran on the default device when it opened (`gpuDevice()`, change 0119).
   subgroupFolds: (native?: object) => native != null && subgroupObservationOf(native) !== null,
 });
+
+export function glOf(owner: CallOwner): WebGL2RenderingContext | null {
+  const own = owner.gl?.();
+  return own === undefined ? glContext() : own;
+}
 
 /** The owner of each texture a device made (`device.texture()`, change 0077). A texture is on
  *  one device, as a buffer is, so a call takes the textures of its own owner only. A texture

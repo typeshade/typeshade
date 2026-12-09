@@ -15,6 +15,7 @@ export class FrameLayer {
   constructor(
     private readonly label: string,
     private readonly make: () => Runtime,
+    private readonly refuse?: (what: string) => void,
   ) {}
 
   get runtime(): Runtime {
@@ -26,6 +27,7 @@ export class FrameLayer {
       throw new TypeError(
         `${this.label}.${at}: this Device was disposed. Make a new one with createDevice().`,
       );
+    this.refuse?.(`${this.label}.${at}`);
     return this.runtime;
   }
 

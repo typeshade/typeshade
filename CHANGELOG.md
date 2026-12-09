@@ -19,6 +19,18 @@ OD-6).
 
 ### Added
 
+- **`createDevice({ device })` takes a WebGL2 context** (change 0174, milestone 2). A `Device` on a
+  host WebGL2 context runs its frames, textures and kernel calls on that context, and `dispose()`
+  never destroys it. A kernel call or an entry call of the device whose owner has a context uses
+  it (`CallOwner.gl`, `glOf` of `src/core/owner.ts`); a call with no such owner keeps the call
+  layer's own context. `device.lost` resolves when the context is lost, and a later call of the
+  device takes the CPU tier, and a lost Device stays lost after the context is restored. A kernel call sets the WebGL2 state it depends on before it draws, and on a host context each stretch of an entry call drains the host's pending GL errors. `limits` or `features` with a WebGL2 context, and a context that is
+  already lost, are a `TypeError`. The refusal "a WebGL2 context is not supported yet" of milestone 1
+  is gone. Before: `createRuntime({ device: gl })`. After: `createDevice({ device: gl })`. Bundle
+  budgets set to the measured size (OD-18): `typeshade/runtime` bytes 196364 to 197286, split
+  initial 63557 to 64448, split total 198627 to 199568; `typeshade/fuse` bytes 127945 to 128398,
+  split total 128205 to 128772; `EAGER_SLACK_BYTES` 6142 to 6192.
+
 - **`reflect()` and the manifest give each varying's interpolation and GLSL name and each vertex attribute's GLSL name** (change 0175, part A of #2158). `EntryIoField.interpolate` is
   the effective interpolation of a user-defined varying, a pair of the type and the sampling with WGSL's defaults filled in: `["perspective", "center"]` for a varying with no option, `["flat", "first"]` for an
   integer varying, `["perspective", "centroid"]` for `{ interpolate: ["perspective", "centroid"] }`. It is present on the outputs of a `@vertex` entry and the inputs of a `@fragment` entry that carry a
@@ -180,6 +192,10 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
   | `typeshade/random`     | `split.total`   |          52353 |    52252 |         53819 |
 
 ### Fixed
+
+- **A WebGL2 kernel program is compiled once for each context** (change 0174, milestone 2). The
+  program cache of `src/core/host-kernel-gl.ts` was keyed by the loop alone, so a second context
+  reused a program made on the first and WebGL2 refused it. It is keyed by context and loop.
 
 - **`rt.sampler()` and `rt.texture()` refuse a key they do not take** (bug fix, OD-13; `Change: none`). Before,
   `rt.sampler({ addressMode: 'repeat' })` was taken and the key was dropped with no word: the option is `address`, and

@@ -1,6 +1,5 @@
 import type { ComputeEntry, GpuDevice } from '../host-entry.js';
-import type { CallOwner } from '../owner.js';
-import { glContext } from '../gl-context.js';
+import { glOf, type CallOwner } from '../owner.js';
 import type { Tier } from '../tiers.js';
 
 export type EntryTierFit =
@@ -20,7 +19,7 @@ export async function entryTierFit(
   }
   if (tier === 'webgl2') {
     if (e.gl === undefined) return { why: e.noGl ?? 'the entry has no WebGL2 program' };
-    const gl = glContext();
+    const gl = glOf(owner);
     return gl === null ? { why: 'there is no WebGL2 context' } : { tier, gl };
   }
   if (e.barrier !== undefined)
