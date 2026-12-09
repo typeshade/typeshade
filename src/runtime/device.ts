@@ -21,9 +21,7 @@ import {
   makeResident,
   plainNumbers,
   refill,
-  renew,
   residentState,
-  ZEROED_ELEMENTS,
   ZeroedState,
   type Resident,
   type ResidentArrayState,
@@ -38,7 +36,7 @@ import type { Frame, LoadOptions, Runtime } from './runtime.js';
 import type { Program } from './program.js';
 import { checkKey, chunkOf } from './device/chunk-option.js';
 import { FrameLayer } from './device/frame-layer.js';
-import { BYTES, elementOf, type PooledElement, type Slot } from './device/pooled.js';
+import { BYTES, elementOf, rezero, type PooledElement, type Slot } from './device/pooled.js';
 import { checkCapabilities, instanceRequest, requestFor } from './device/request.js';
 import { cpuRuntime, frameOptionsOf, webgl2Runtime, webgpuRuntime } from './device/runtimes.js';
 import { checkTextureOptions, framesHold } from './device/texture-options.js';
@@ -193,7 +191,7 @@ class DeviceImpl implements Device {
     if (pooled !== undefined) {
       disposeState(probeState);
       this.#reuses++;
-      if (zeroed) this.#rezero(pooled, el as ZeroedElement, length);
+      if (zeroed) rezero(this.#gpu, pooled, el as ZeroedElement, length);
       else refill(pooled.state, value);
       return this.#handleOf(pooled);
     }
@@ -443,27 +441,6 @@ class DeviceImpl implements Device {
     slot.state.fresh = state.gpu === undefined ? 'host' : 'device';
     this.#release(slot);
     return true;
-  }
-
-  #rezero(slot: Slot, element: ZeroedElement, length: number): void {
-    const state = slot.state;
-    renew(state);
-    const ahead = ZEROED_ELEMENTS[element](length);
-    state.next = ahead;
-    kernelQueue.whenIdle(() => {
-      if (state.next === ahead) state.next = undefined;
-      state.error = undefined;
-      const zeros = ZEROED_ELEMENTS[element](length);
-      const d = this.#gpu;
-      if (state.gpu !== undefined && d !== null && state.gpu.d === d) {
-        state.host = zeros;
-        state.fresh = 'device';
-        state.clearPending = true;
-        pendingClears.set(state.gpu.buffer, state);
-        return;
-      }
-      state.assign(zeros);
-    });
   }
 
   #drop(slot: Slot): void {
