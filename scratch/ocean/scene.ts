@@ -44,13 +44,14 @@ export async function createScene(device: Device, context: unknown | null, width
   let light = { key: '', sun: [0, 0, 0], sky: [0, 0, 0], transmittance: [0, 0, 0] };
   const HDR = 'rgba16float';
   const sceneTargets = [HDR, 'r32float'];
-  const [sky, terrain, blit, water, wetStep, wetInit] = await Promise.all([
+  const [sky, terrain, blit, water, wetStep, wetInit, surfStep] = await Promise.all([
     scene.render({ vertex: 'skyVs', fragment: 'skyFs', targets: sceneTargets, depth: { format: 'depth24plus', compare: 'always', write: false } }),
     scene.render({ vertex: 'terrainVs', fragment: 'terrainFs', targets: sceneTargets, depth: { format: 'depth24plus', compare: 'less' } }),
     waterProgram.render({ vertex: 'screenVs', fragment: 'blitFs', targets: [format], depth: { format: 'depth24plus', compare: 'always', write: false } }),
     waterProgram.render({ vertex: 'vs', fragment: 'fs', targets: [format], depth: { format: 'depth24plus', compare: 'less' } }),
     shore.compute('wetStep'),
     shore.compute('wetInit'),
+    waterProgram.compute('surfStep'),
   ]);
   const sceneColor = device.texture({ size: [width, height], format: HDR });
   const sceneDepth = device.texture({ size: [width, height], format: 'r32float' });
@@ -61,6 +62,8 @@ export async function createScene(device: Device, context: unknown | null, width
   const clampSmp = device.sampler({ filter: 'linear', address: 'clamp' });
   const wets = [0, 1].map(() => device.texture({ size: [TERRAIN_N, TERRAIN_N], format: 'rgba16float', storage: true }));
   let wetFlip = 0;
+  const surfs = [0, 1].map(() => device.texture({ size: [TERRAIN_N, TERRAIN_N], format: 'rgba16float', storage: true }));
+  let surfFlip = 0;
   const wetGroups = [TERRAIN_N / 8, TERRAIN_N / 8, 1];
   const M = { ...MATERIALS, cell: TERRAIN.cell };
 
@@ -150,6 +153,13 @@ export async function createScene(device: Device, context: unknown | null, width
       wetFlip = 1 - wetFlip;
       return f.submit();
     },
+    surfStep(ocean: OceanSettings, time: number, dt: number, textures: { disp: unknown; slope: unknown }) {
+      const f = device.frame();
+      f.dispatch(surfStep, { V: view(still, noon, ocean, time, dt), terrainTex, smp, disp: textures.disp, slope: textures.slope, surfPrev: surfs[surfFlip]!, surfNext: surfs[1 - surfFlip]! } as never, wetGroups);
+      surfFlip = 1 - surfFlip;
+      return f.submit();
+    },
+    surfTexture: () => surfs[surfFlip]!,
     lightFor,
     readSky: () => skyTex.readFloats(),
     async draw(cam: CameraState, st: SceneState, ocean: OceanSettings, time: number, textures: { disp: unknown; slope: unknown; foam: unknown }) {
@@ -168,7 +178,7 @@ export async function createScene(device: Device, context: unknown | null, width
       );
       f.pass({ color: [{ target: (context ?? colorTex) as never, clear: [0, 0, 0, 1] }], depth: { target: depth, clear: 1 } }, (p) => {
         p.draw(blit, { V, O, sceneColor } as never, { count: 3 });
-        p.draw(water, { ...shared, ...textures, sceneColor, sceneDepth } as never, { count: GRID[0] * GRID[1] * 6 });
+        p.draw(water, { ...shared, ...textures, surfHist: surfs[surfFlip]!, sceneColor, sceneDepth } as never, { count: GRID[0] * GRID[1] * 6 });
       });
       return f.submit();
     },

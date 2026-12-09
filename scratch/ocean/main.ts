@@ -61,13 +61,14 @@ async function setup(withCanvas: boolean, W: number, H: number) {
   return { device, sim, scene, terrain };
 }
 
-async function warmUp(sim: Awaited<ReturnType<typeof setup>>['sim'], s: OceanSettings, T: number, DT: number) {
+async function warmUp(sim: Awaited<ReturnType<typeof setup>>['sim'], s: OceanSettings, T: number, DT: number, after?: (time: number) => Promise<unknown>) {
   let time = 0;
   await sim.bake(s);
   const t0 = performance.now();
   while (time < T) {
     time += DT;
     await sim.step(s, time, DT);
+    if (after) await after(time);
   }
   out.simMsPerStep = (performance.now() - t0) / Math.max(1, T / DT);
   return time;
@@ -78,7 +79,7 @@ async function render() {
   const { sim, scene, terrain } = await setup(false, W, H);
   const s = settingsFromQuery();
   const T = num('t', 6), DT = num('dt', 0.25);
-  const time = await warmUp(sim, s, T, DT);
+  const time = await warmUp(sim, s, T, DT, (t) => scene.surfStep(s, t, DT, { disp: sim.disp, slope: sim.slope }));
   await scene.wetInit(s);
   for (let t = Math.max(0, time - num('wetT', 12)); t < time; t += DT) await scene.wetStep(s, t + DT, DT);
   const cam: CameraState = { azimuth: num('az', 2.5), elevation: num('el', 0.08), radius: num('r', 20), height: num('hgt', 6), tx: num('tx', -300), tz: num('tz', 0), fov: num('fov', 0.9) };
@@ -99,6 +100,10 @@ async function render() {
   const c = document.getElementById('p') as HTMLCanvasElement;
   c.width = W; c.height = H;
   c.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(px), W, H), 0, 0);
+  if (params.has('pixels')) {
+    const at: number[][] = [[0.1, 0.15], [0.5, 0.15], [0.9, 0.15], [0.1, 0.45], [0.5, 0.45], [0.9, 0.45], [0.1, 0.8], [0.5, 0.8], [0.9, 0.8], [0.5, 0.97]];
+    out.pixelPoints = at.map(([u, v]) => { const x = Math.floor(u! * W), y = Math.floor(v! * H), i = (y * W + x) * 4; return { x, y, rgb: [px[i]!, px[i + 1]!, px[i + 2]!] }; });
+  }
   if (params.has('png')) out.png = c.toDataURL('image/png');
   out.rendered = true;
   out.done = true;

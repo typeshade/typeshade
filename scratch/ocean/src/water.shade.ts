@@ -1,17 +1,23 @@
 "use typeshade";
 
 import { V, viewDir, unproject, gridCorner } from "./frame.shade.ts";
-import { terrainSample } from "./terrain.shade.ts";
+import { terrainSample, terrainTex } from "./terrain.shade.ts";
 import { cellHash, hash32, unitOf, gnoise } from "./noise.shade.ts";
 import { skyRadiance, aerial } from "./sky.shade.ts";
 import { shoreLevel, waveFactor, surfBreaking } from "./shore.shade.ts";
 import { O, fresnel, glint, inScatter, deepReflectance, transmittance, display } from "./optics.shade.ts";
 
 const PI: f32 = 3.14159265358979;
+const SURF_ACTIVE_DECAY: f32 = 0.6;
+const SURF_RESIDUAL_DECAY: f32 = 3.53;
+const SURF_DRIFT: f32 = 0.2;
 
 declare const disp: texture_2d_array<f32>;
 declare const slope: texture_2d_array<f32>;
 declare const foam: texture_2d<f32>;
+declare const surfHist: texture_2d<f32>;
+declare const surfPrev: texture_2d<f32>;
+declare const surfNext: texture_storage_2d<"rgba16float", "write">;
 declare const smp: sampler;
 declare const sceneColor: texture_2d<f32>;
 declare const sceneDepth: texture_2d<f32>;
@@ -115,6 +121,38 @@ function foamCover(label: vec2, active: f32, residual: f32, footprint: f32): f32
   return mix(dense, lacy, age);
 }
 
+function crestOf(height: f32, level: f32, amplitude: f32): f32 {
+  return smoothstep(0.22, 0.5, (height - level) / max(V.hs * amplitude, 0.3)) * smoothstep(0.03, 0.12, amplitude);
+}
+
+function frontOf(slopes: vec2): f32 {
+  const heading = vec2(cos(V.windAngle), sin(V.windAngle));
+  return smoothstep(0.02, 0.14, -dot(slopes, heading));
+}
+
+@compute([8, 8, 1])
+export function surfStep(gid: builtin<"global_invocation_id">): void {
+  const at = vec2u(gid.xy);
+  const p = ((vec2(f32(gid.x), f32(gid.y)) + 0.5) / V.terrainGrid - 0.5) * V.terrainSize;
+  const t = textureLoad(terrainTex, at, 0);
+  const a = waveFactor(-t.x);
+  let height = 0.0;
+  let labelSlope = vec2(0, 0);
+  for (let c: u32 = 0; c < 3; c++) {
+    const uv = p / V.cascades[c].length;
+    height += textureSampleLevel(disp, smp, uv, c, 0).y;
+    labelSlope += textureSampleLevel(slope, smp, uv, c, 0).xy;
+  }
+  const level = shoreLevel(p, max(-t.z, 0));
+  const breaking = surfBreaking(-t.x) * crestOf(height * a + level, level, a) * frontOf(labelSlope * a);
+  const heading = vec2(cos(V.windAngle), sin(V.windAngle));
+  const drift = heading * SURF_DRIFT * sqrt(9.81 * max(-t.x, 0.3)) * V.dt;
+  const prev = textureSampleLevel(surfPrev, smp, (p - drift) / V.terrainSize + 0.5, 0);
+  const active = max(prev.x * exp(-V.dt / SURF_ACTIVE_DECAY), breaking);
+  const residual = max(prev.y * exp(-V.dt / SURF_RESIDUAL_DECAY), breaking);
+  textureStore(surfNext, at, vec4(active, residual, breaking, 0));
+}
+
 function pixelOf(world: vec3): vec2i {
   const clip = V.viewProj * vec4(world, 1);
   const uv = (clip.xy / clip.w) * vec2(0.5, -0.5) + 0.5;
@@ -186,15 +224,15 @@ export function fs(w: WaterVarying): vec4 {
 
   const still = terrainSample(w.ground);
   const level = shoreLevel(w.ground, max(-still.z, 0));
-  const crest = smoothstep(0.22, 0.5, (w.world.y - level) / max(V.hs * w.amplitude, 0.3)) * smoothstep(0.03, 0.12, w.amplitude);
+  const crest = crestOf(w.world.y, level, w.amplitude);
   const patches = smoothstep(0.05, 0.45, gnoise(w.ground / 11 + vec2(V.time * 0.05, 0)));
   const surf = surfBreaking(-still.x);
   const thickness = w.world.y - terrainSample(w.world.xz).x;
   const lip = (1 - smoothstep(0.015, 0.07, thickness)) * step(-0.5, still.z);
-  const heading = vec2(cos(V.windAngle), sin(V.windAngle));
-  const front = smoothstep(0.02, 0.14, -dot(slopes, heading));
-  const active = max(foamAt.x, max(surf * crest * front, lip));
-  const residual = max(foamAt.y, max(surf * max(crest * max(front, 0.55), 0.3 * patches), lip * 0.8));
+  const front = frontOf(slopes);
+  const trail = textureSample(surfHist, smp, w.ground / V.terrainSize + 0.5);
+  const active = max(foamAt.x, max(max(surf * crest * front, trail.x), lip));
+  const residual = max(foamAt.y, max(max(surf * max(crest * max(front, 0.55), 0.3 * patches), trail.y), lip * 0.8));
   const cover = foamCover(w.ground, active, residual, footprint);
   const foamNormal = normalize(n + vec3(0, 1, 0));
   const foamLight = V.sunIrradiance * max(dot(foamNormal, sun), 0) + V.skyIrradiance;

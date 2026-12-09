@@ -5,7 +5,10 @@ import { extname, join } from 'node:path';
 import { chromium } from 'playwright';
 
 const here = new URL('.', import.meta.url).pathname;
-const [, , mode = 'layer1', ...rest] = process.argv;
+const [, , requested = 'layer1', ...rest0] = process.argv;
+const pixelMode = requested === 'pixels';
+const mode = pixelMode ? 'render' : requested;
+const rest = pixelMode ? ['w=320', 'h=180', 't=2', 'wind=12', 'iterations=10', 'pixels=1', ...rest0] : rest0;
 const shot = rest.find((a) => a.startsWith('shot='))?.slice(5);
 const dsf = Number(rest.find((a) => a.startsWith('dsf='))?.slice(4) ?? 1);
 const qs = rest.filter((a) => !a.startsWith('shot=') && !a.startsWith('dsf='));
@@ -37,6 +40,18 @@ try {
   else if (shot) await page.screenshot({ path: join(here, shot) });
   mkdirSync(join(here, 'out'), { recursive: true });
   writeFileSync(join(here, 'out', `${mode}.json`), JSON.stringify(out));
+  if (pixelMode) {
+    const file = join(here, 'results', 'pixels.json');
+    if (rest0.includes('update=1')) { writeFileSync(file, JSON.stringify(out.pixelPoints, null, 1) + '\n'); console.log('pixels: reference written'); }
+    else {
+      const reference = JSON.parse(readFileSync(file, 'utf8')) as { x: number; y: number; rgb: number[] }[];
+      const tolerance = 3;
+      let worst = 0;
+      reference.forEach((r, i) => { const got = out.pixelPoints[i].rgb as number[]; const d = Math.max(...r.rgb.map((v, c) => Math.abs(v - got[c]!))); worst = Math.max(worst, d); console.log(`pixel ${i} (${r.x},${r.y}) reference ${r.rgb} got ${got} max difference ${d}${d > tolerance ? '  FAIL' : ''}`); });
+      console.log(`pixels: worst difference ${worst} of 255, tolerance ${tolerance}: ${worst > tolerance ? 'FAIL' : 'ok'}`);
+      process.exitCode = worst > tolerance ? 1 : 0;
+    }
+  }
   console.log(JSON.stringify(out, (k, v) => (typeof v === 'string' && v.length > 1500 ? `<${v.length} chars>` : v)).slice(0, 4000));
 } finally {
   await browser.close();
