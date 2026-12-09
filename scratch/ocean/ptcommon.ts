@@ -87,13 +87,23 @@ export const fresnelExact = (cosI: number, n: number) => {
 export async function runProbe(w: World, entry: string, bindings: Record<string, unknown>, groups: number, frames: number, perThread: number, slotsPerThread: number, threads = 64) {
   const buf = array(groups * threads * slotsPerThread * 4, 'f32');
   const pacer = new Pacer(1, 1, pacerOptions((k, d) => Number(new URLSearchParams(location.search).get(k) ?? d)));
+  const budget = pacer.options.budgetMs;
+  const accumulates = entry !== 'inverseProbe';
+  let chunk = accumulates ? Math.min(perThread, 4) : perThread;
+  let counter = 0;
   for (let f = 0; f < frames; f++) {
-    const R = { ...(bindings.R as object), frame: f, spp: perThread, photons: perThread };
-    const fr = w.device.frame();
-    const drop = entry === 'rayProbe' ? [] : entry === 'inverseProbe' ? ['A', 'O', 'skyTex', 'skySmp', 'M', ...MAP_NAMES] : ['A', 'skyTex', 'skySmp', 'M'];
-    const bound = Object.fromEntries(Object.entries(bindings).filter(([k]) => !drop.includes(k)));
-    fr.dispatch(w.entries[entry], { ...bound, R, probeOut: buf } as never, [groups, 1, 1]);
-    await pacer.submitTimed(fr);
+    for (let left = perThread; left > 0; ) {
+      const take = Math.min(chunk, left);
+      const R = { ...(bindings.R as object), frame: counter++, spp: take, photons: take };
+      const fr = w.device.frame();
+      const drop = entry === 'rayProbe' ? [] : entry === 'inverseProbe' ? ['A', 'O', 'skyTex', 'skySmp', 'M', ...MAP_NAMES] : ['A', 'skyTex', 'skySmp', 'M'];
+      const bound = Object.fromEntries(Object.entries(bindings).filter(([k]) => !drop.includes(k)));
+      fr.dispatch(w.entries[entry], { ...bound, R, probeOut: buf } as never, [groups, 1, 1]);
+      const ms = await pacer.submitTimed(fr);
+      left -= take;
+      if (accumulates) chunk = ms > budget ? Math.max(1, Math.floor(chunk / 2)) : ms < budget * 0.35 ? Math.min(perThread, chunk * 2) : chunk;
+      if (!accumulates) break;
+    }
   }
   console.log(`probe ${entry}: ${JSON.stringify(pacer.stats())}`);
   return Float32Array.from(await buf.read());

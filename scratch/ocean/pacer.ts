@@ -3,6 +3,7 @@ export interface PacerOptions {
   duty: number;
   maxSeconds: number;
   tile: number;
+  hardMs: number;
 }
 
 export interface Tile {
@@ -25,6 +26,7 @@ export interface PacerStats {
   sleptMs: number;
   wallMs: number;
   stoppedByTimeLimit: boolean;
+  abortedOverHardLimit: boolean;
 }
 
 const GROUP = 8;
@@ -33,9 +35,10 @@ const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 export function pacerOptions(num: (k: string, d: number) => number): PacerOptions {
   return {
     budgetMs: num('budgetms', 10),
-    duty: Math.min(1, Math.max(0.05, num('duty', 0.5))),
+    duty: Math.min(1, Math.max(0.05, num('duty', 0.7))),
     maxSeconds: num('maxsec', 60),
     tile: num('tile', 64),
+    hardMs: num('hardms', 25),
   };
 }
 
@@ -55,14 +58,15 @@ export class Pacer {
   private slept = 0;
   private perPass = 0;
   private stopped = false;
+  private aborted = false;
 
-  constructor(private readonly width: number, private readonly height: number, private readonly options: PacerOptions) {
+  constructor(private readonly width: number, private readonly height: number, readonly options: PacerOptions) {
     this.tileW = Math.max(GROUP, Math.round(options.tile / GROUP) * GROUP);
     this.tileH = this.tileW;
   }
 
   get timeUp(): boolean {
-    return (performance.now() - this.started) / 1000 > this.options.maxSeconds;
+    return this.aborted || (performance.now() - this.started) / 1000 > this.options.maxSeconds;
   }
 
   private async afterSubmit(ms: number, full: boolean): Promise<void> {
@@ -72,6 +76,7 @@ export class Pacer {
     this.max = Math.max(this.max, ms);
     const { budgetMs, duty } = this.options;
     if (ms > budgetMs) this.over++;
+    if (ms > this.options.hardMs && this.count > 8) this.aborted = true;
     if (full) {
       if (ms > budgetMs && (this.tileW > GROUP || this.tileH > GROUP)) {
         this.ceilingArea = this.tileW * this.tileH;
@@ -101,6 +106,7 @@ export class Pacer {
     await frame.submit();
     const ms = performance.now() - t;
     await this.afterSubmit(ms, false);
+    if (this.aborted) throw new Error(`pacer: a submission took ${ms.toFixed(1)} ms, above the hard limit ${this.options.hardMs} ms; run stopped`);
     return ms;
   }
 
@@ -109,6 +115,7 @@ export class Pacer {
     await call();
     const ms = performance.now() - t;
     await this.afterSubmit(ms, false);
+    if (this.aborted) throw new Error(`pacer: a submission took ${ms.toFixed(1)} ms, above the hard limit ${this.options.hardMs} ms; run stopped`);
     return ms;
   }
 
@@ -162,6 +169,7 @@ export class Pacer {
       sleptMs: this.slept,
       wallMs: performance.now() - this.started,
       stoppedByTimeLimit: this.stopped,
+      abortedOverHardLimit: this.aborted,
     };
   }
 }

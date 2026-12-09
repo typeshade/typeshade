@@ -4,7 +4,6 @@ import { createTerrain } from './terragen.ts';
 import { validate } from './validate.ts';
 import { waveDiag } from './wavediag.ts';
 import { TERRAIN, TERRAIN_N } from './settings.ts';
-import { frameCost } from './framecost.ts';
 import { reference } from './reference.ts';
 import { refcheck } from './refcheck.ts';
 import { errorMap } from './errormap.ts';
@@ -279,8 +278,7 @@ async function interactive() {
   try {
     if (mode === 'layer1') await layer1();
     else if (mode === 'render') await render();
-    else if (mode === 'bench') await bench();
-    else if (mode === 'framecost') await frameCost({ params, out, num, setup, settingsFromQuery, warmUp });
+    else if (mode === 'bench' || mode === 'framecost') throw new Error(`mode ${mode} submits frames back to back and is disabled; it was removed from use after the unpaced run of 2026-12-09 (REPORT.md section 11.6)`);
     else if (mode === 'reference') await reference({ params, out, num, setup, warmUp, findBeach, settingsFromQuery } as never);
     else if (mode === 'errormap') await errorMap({ params, out, num, setup, warmUp, findBeach, settingsFromQuery } as never);
     else if (mode === 'refcheck') await refcheck({ params, out, num, setup, warmUp, findBeach, settingsFromQuery } as never);
