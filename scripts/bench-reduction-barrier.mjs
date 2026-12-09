@@ -63,14 +63,14 @@ for (const [variant, checkout] of [
 }
 
 async function measure({ n, samples, warmup }) {
-  const { createRuntime, configure, array } = await import('typeshade/runtime');
+  const { createDevice, configure, array } = await import('typeshade/runtime');
   const { fuse } = await import('typeshade/fuse');
   const adapter = await navigator.gpu.requestAdapter();
   if (!adapter || !/swiftshader/i.test(adapter.info.architecture))
     throw new Error('Require SwiftShader');
   if (!adapter.features.has('timestamp-query')) throw new Error('Require timestamp-query');
   const device = await adapter.requestDevice({ requiredFeatures: ['timestamp-query'] });
-  configure({ runtime: await createRuntime({ device }) });
+  configure({ runtime: { device: (await createDevice({ device })).native } });
   const cases = {};
   const arrays = (count, f) => array(Float32Array.from({ length: count }, (_, i) => f(i)));
   for (const variant of ['before', 'after']) {
