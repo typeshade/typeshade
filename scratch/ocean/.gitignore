@@ -2,3 +2,5 @@ dist/
 *.shade.typeshade.ts
 *.shade.typeshade.d.ts
 out/
+
+cache/

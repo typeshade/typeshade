@@ -1,6 +1,8 @@
 import { build } from 'vite';
 import { createServer } from 'node:http';
-import { readFileSync, existsSync, writeFileSync, mkdirSync } from 'node:fs';
+import { readFileSync, existsSync, writeFileSync, mkdirSync, createReadStream, appendFileSync, rmSync } from 'node:fs';
+import { execSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
@@ -16,9 +18,18 @@ const dsf = Number(rest.find((a) => a.startsWith('dsf='))?.slice(4) ?? 1);
 const qs = rest.filter((a) => !a.startsWith('shot=') && !a.startsWith('dsf='));
 await build({ configFile: join(here, 'vite.config.mjs') });
 const dist = join(here, 'dist');
+const cacheRoot = join(here, 'cache');
+if (requested === 'prepare') qs.push(`commit=${execSync('git rev-parse HEAD', { cwd: here }).toString().trim()}`);
 const types: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
 const server = createServer((req, res) => {
-  const p = (req.url ?? '/').split('?')[0]!;
+  const p = decodeURIComponent((req.url ?? '/').split('?')[0]!);
+  if (p.startsWith('/cache/')) {
+    const f = join(cacheRoot, p.slice('/cache/'.length));
+    if (!f.startsWith(cacheRoot) || !existsSync(f)) { res.writeHead(404).end(); return; }
+    res.writeHead(200, { 'content-type': 'application/octet-stream' });
+    createReadStream(f).pipe(res);
+    return;
+  }
   const f = join(dist, p === '/' ? 'index.html' : p);
   if (!existsSync(f)) { res.writeHead(404).end(); return; }
   res.writeHead(200, { 'content-type': types[extname(f)] ?? 'application/octet-stream' }).end(readFileSync(f));
@@ -38,6 +49,27 @@ try {
   await page.goto(`http://localhost:${port}/?mode=${mode}&${qs.join('&')}`);
   await page.waitForFunction(() => (window as any).__out?.done, null, { timeout: Number(process.env.TIMEOUT_MS ?? 280000) });
   const out = await page.evaluate(() => (window as any).__out);
+  if (out.blobs) {
+    const dest = join(cacheRoot, String(out.cacheDir));
+    mkdirSync(dest, { recursive: true });
+    const piece = 3 * 1024 * 1024;
+    for (const [name, bytes] of Object.entries(out.blobs as Record<string, number>)) {
+      const file = join(dest, name);
+      rmSync(file, { force: true });
+      for (let offset = 0; offset < bytes; offset += piece) {
+        const b64 = await page.evaluate(([n, o, l]) => (window as any).__chunk(n, o, l), [name, offset, Math.min(piece, bytes - offset)] as [string, number, number]);
+        appendFileSync(file, Buffer.from(b64, 'base64'));
+      }
+    }
+    const manifest = JSON.parse(readFileSync(join(dest, 'manifest.json'), 'utf8'));
+    let bad = 0;
+    for (const [name, entry] of Object.entries(manifest.files as Record<string, { sha256: string }>)) {
+      const got = createHash('sha256').update(readFileSync(join(dest, name))).digest('hex');
+      if (got !== entry.sha256) { bad++; console.log(`cache file ${name}: sha256 on disk ${got} differs from the page's ${entry.sha256}`); }
+    }
+    console.log(`cache ${out.cacheDir}: ${Object.keys(out.blobs).length} files written, ${bad === 0 ? 'every sha256 verified on disk' : bad + ' MISMATCH'}`);
+    if (bad > 0) process.exitCode = 1;
+  }
   for (const [name, url] of Object.entries(out.pngs ?? {})) writeFileSync(join(here, name), Buffer.from(String(url).split(',')[1]!, 'base64'));
   delete out.pngs;
   const resultsDir = join(here, 'results-realgpu');

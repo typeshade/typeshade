@@ -8,6 +8,9 @@ import { frameCost } from './framecost.ts';
 import { reference } from './reference.ts';
 import { refcheck } from './refcheck.ts';
 import { errorMap } from './errormap.ts';
+import { prepare } from './prepare.ts';
+import { loadCachedState } from './cacheworld.ts';
+import type { TerrainPace } from './terragen.ts';
 
 const params = new URLSearchParams(location.search);
 const mode = params.get('mode') ?? 'interactive';
@@ -42,7 +45,7 @@ function settingsFromQuery(): OceanSettings {
   return s as never as OceanSettings;
 }
 
-async function setup(withCanvas: boolean, W: number, H: number, format?: string) {
+async function setup(withCanvas: boolean, W: number, H: number, format?: string, opts: TerrainPace & { skipTerrain?: boolean } = {}) {
   const device = await createDevice({ prefer: ['webgpu', 'webgl2'] });
   out.tier = device.tier;
   let ctx: unknown = null;
@@ -59,7 +62,7 @@ async function setup(withCanvas: boolean, W: number, H: number, format?: string)
   const sim = await createSim(device);
   const terrain = await createTerrain(device);
   const t0 = performance.now();
-  await terrain.generate(terrainFromQuery());
+  if (!opts.skipTerrain) await terrain.generate(terrainFromQuery(), undefined, opts);
   out.terrainMs = performance.now() - t0;
   const scene = await createScene(device, ctx, W, H, fmt, terrain.texture);
   return { device, sim, scene, terrain };
@@ -80,12 +83,18 @@ async function warmUp(sim: Awaited<ReturnType<typeof setup>>['sim'], s: OceanSet
 
 async function render() {
   const W = num('w', 960), H = num('h', 540);
-  const { sim, scene, terrain } = await setup(false, W, H);
-  const s = settingsFromQuery();
-  const T = num('t', 6), DT = num('dt', 0.25);
-  const time = await warmUp(sim, s, T, DT, (t) => scene.surfStep(s, t, DT, { disp: sim.disp, slope: sim.slope }));
-  await scene.wetInit(s);
-  for (let t = Math.max(0, time - num('wetT', 12)); t < time; t += DT) await scene.wetStep(s, t + DT, DT);
+  const DT = num('dt', 0.25);
+  const sunState: SceneState = { sunElevation: num('sun', 0.5), sunAzimuth: num('saz', 2.9), exposure: num('exp', 4) };
+  let sim: any, scene: any, terrain: any, s: OceanSettings, time: number;
+  if (params.has('cache')) {
+    ({ sim, scene, terrain, ocean: s, time } = await loadCachedState({ params, out, num, setup, warmUp, findBeach, settingsFromQuery } as never, W, H, undefined, sunState, { map: false, open: 0 }) as any);
+  } else {
+    ({ sim, scene, terrain } = await setup(false, W, H));
+    s = settingsFromQuery();
+    time = await warmUp(sim, s, num('t', 6), DT, (t) => scene.surfStep(s, t, DT, { disp: sim.disp, slope: sim.slope }));
+    await scene.wetInit(s);
+    for (let t = Math.max(0, time - num('wetT', 12)); t < time; t += DT) await scene.wetStep(s, t + DT, DT);
+  }
   const cam: CameraState = { azimuth: num('az', 2.5), elevation: num('el', 0.08), radius: num('r', 20), height: num('hgt', 6), tx: num('tx', -300), tz: num('tz', 0), fov: num('fov', 0.9) };
   if (params.has('beach')) {
     const b = await findBeach(terrain, s.windAngle);
@@ -275,6 +284,7 @@ async function interactive() {
     else if (mode === 'reference') await reference({ params, out, num, setup, warmUp, findBeach, settingsFromQuery } as never);
     else if (mode === 'errormap') await errorMap({ params, out, num, setup, warmUp, findBeach, settingsFromQuery } as never);
     else if (mode === 'refcheck') await refcheck({ params, out, num, setup, warmUp, findBeach, settingsFromQuery } as never);
+    else if (mode === 'prepare') await prepare({ params, out, num, setup, warmUp, findBeach, settingsFromQuery, terrainFromQuery } as never);
     else if (mode === 'terrain') await terrainMap();
     else if (mode === 'foamscan') await foamScan();
     else if (mode === 'wavediag') { const r = await waveDiag(num('wind', 12), (l) => console.log(l)); out.diag = r.out; out.pngs = { 'diag-height-map.png': r.top, 'diag-spectrum.png': r.spectrum, 'diag-cross-section.png': r.section }; out.done = true; }

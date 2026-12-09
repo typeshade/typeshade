@@ -4,6 +4,7 @@ import { V } from "./frame.shade.ts";
 import { terrainSample } from "./terrain.shade.ts";
 import { waveFactor, shoreLevel } from "./shore.shade.ts";
 import { R } from "./pt-ref.shade.ts";
+import { inMap, mapSample } from "./pt-map.shade.ts";
 
 declare const disp: texture_2d_array<f32>;
 declare const slope: texture_2d_array<f32>;
@@ -64,7 +65,7 @@ export function residualAt(x: vec2): f32 {
   return distance(g + amplitudeAt(g) * wave(g).offset.xz, x);
 }
 
-export function surfaceAt(x: vec2): Surf {
+export function cascadeSurface(x: vec2): Surf {
   if (R.flat > 0.5) {
     return { height: 0, normal: vec3(0, 1, 0) };
   }
@@ -76,4 +77,19 @@ export function surfaceAt(x: vec2): Surf {
   const area = max((1 + st.x) * (1 + st.y) - st.z * st.z, 0.25);
   const slopes = vec2((1 + st.y) * ls.x - st.z * ls.y, (1 + st.x) * ls.y - st.z * ls.x) / area;
   return { height: a * w.offset.y + levelAt(g), normal: normalize(vec3(-slopes.x, 1, -slopes.y)) };
+}
+
+export function surfaceAt(x: vec2): Surf {
+  if (R.useMap > 0.5 && R.flat < 0.5 && inMap(x)) {
+    const m = mapSample(x);
+    return { height: m.x, normal: normalize(vec3(-m.y, 1, -m.z)) };
+  }
+  return cascadeSurface(x);
+}
+
+export function surfaceHeight(x: vec2): f32 {
+  if (R.useMap > 0.5 && R.flat < 0.5 && inMap(x)) {
+    return mapSample(x).x;
+  }
+  return cascadeSurface(x).height;
 }

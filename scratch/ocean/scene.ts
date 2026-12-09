@@ -179,6 +179,10 @@ export async function createScene(device: Device, context: unknown | null, width
       return f.submit();
     },
     surfTexture: () => surfs[surfFlip]!,
+    wetTexture: () => wets[wetFlip]!,
+    restoreLight(st: SceneState, l: { sun: number[]; sky: number[]; transmittance: number[] }) {
+      light = { key: `${st.sunElevation},${st.sunAzimuth}`, sun: l.sun, sky: l.sky, transmittance: l.transmittance };
+    },
     lightFor,
     readSky: () => skyTex.readFloats(),
     draw(cam: CameraState, st: SceneState, ocean: OceanSettings, time: number, textures: { disp: unknown; slope: unknown; foam: unknown }) {

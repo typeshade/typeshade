@@ -104,6 +104,25 @@ export class Pacer {
     return ms;
   }
 
+  async timedCall(call: () => Promise<unknown>): Promise<number> {
+    const t = performance.now();
+    await call();
+    const ms = performance.now() - t;
+    await this.afterSubmit(ms, false);
+    return ms;
+  }
+
+  async steps(count: number, make: (index: number) => { submit(): Promise<unknown> }): Promise<boolean> {
+    for (let i = 0; i < count; i++) {
+      if (this.timeUp) {
+        this.stopped = true;
+        return false;
+      }
+      await this.submitTimed(make(i));
+    }
+    return true;
+  }
+
   async pass(draw: (tile: Tile) => { submit(): Promise<unknown> }): Promise<boolean> {
     let tiles = 0;
     for (let y = 0; y < this.height; ) {

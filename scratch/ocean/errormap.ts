@@ -4,6 +4,7 @@ import { atmosphereFor, opticsFor } from './physics.ts';
 import { GRID } from './scene.ts';
 import { Pacer, pacerOptions } from './pacer.ts';
 import { refDefaults, surfaceBound, b64, hex, type Ctx } from './ptcommon.ts';
+import { dummyMap, loadCachedState } from './cacheworld.ts';
 
 const RESCALE = [0.8796, 0.9707, 0.9779];
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -17,12 +18,18 @@ export async function errorMap(ctx: Ctx) {
   const rest = () => new Promise<void>((r) => setTimeout(r, 20));
   const cam: any = { azimuth: num('az', 2.5), elevation: num('el', 0), radius: num('r', 20), height: num('hgt', 6), tx: num('tx', -300), tz: num('tz', 0), fov: num('fov', 0.9) };
   const st: any = { sunElevation: num('sun', 0.5), sunAzimuth: num('saz', 2.9), exposure: num('exp', 4), chlorophyll: num('chl', 0.2), debug: 0 };
-  const { device, sim, scene, terrain } = await (ctx as any).setup(false, W, H, 'rgba32float');
-  const ocean = ctx.settingsFromQuery();
-  const DT = num('dt', 0.25);
-  const time: number = await ctx.warmUp(sim, ocean, num('t', 10), DT, async (t: number) => { await scene.surfStep(ocean, t, DT, { disp: sim.disp, slope: sim.slope }); await rest(); });
-  await scene.wetInit(ocean);
-  for (let t = Math.max(0, time - 12); t < time; t += DT) { await scene.wetStep(ocean, t + DT, DT); await rest(); }
+  let device: any, sim: any, scene: any, terrain: any, ocean: any, time: number, map: any;
+  if (params.has('cache')) {
+    ({ device, sim, scene, terrain, ocean, time, map } = await loadCachedState(ctx, W, H, 'rgba32float', st, { map: num('usemap', 0) === 1, open: 0 }));
+  } else {
+    ({ device, sim, scene, terrain } = await (ctx as any).setup(false, W, H, 'rgba32float'));
+    ocean = ctx.settingsFromQuery();
+    const DT = num('dt', 0.25);
+    time = await ctx.warmUp(sim, ocean, num('t', 10), DT, async (t: number) => { await scene.surfStep(ocean, t, DT, { disp: sim.disp, slope: sim.slope }); await rest(); });
+    await scene.wetInit(ocean);
+    for (let t = Math.max(0, time - 12); t < time; t += DT) { await scene.wetStep(ocean, t + DT, DT); await rest(); }
+    map = dummyMap(device);
+  }
   if (params.has('beach')) {
     const b = await ctx.findBeach(terrain, ocean.windAngle);
     out.beach = b;
@@ -37,10 +44,10 @@ export async function errorMap(ctx: Ctx) {
   const A = atmosphereFor(scene.sunOf(st));
   const path = device.load(pathModule);
   const auxProbe = await path.compute('auxProbe');
-  const shared = { V, A, O, skyTex: scene.skyTex, skySmp: scene.skySmp, terrainTex: terrain.texture, clampSmp: scene.clampSmp, smp: scene.smp, M: scene.M, disp: sim.disp, slope: sim.slope };
+  const shared = { V, A, O, skyTex: scene.skyTex, skySmp: scene.skySmp, terrainTex: terrain.texture, clampSmp: scene.clampSmp, smp: scene.smp, M: scene.M, disp: sim.disp, slope: sim.slope, ...map };
   const base = refDefaults(W, H, V);
   const R0 = {
-    ...base, spp, maxOrders: num('orders', 48), flat: 0, open: 0, bed: 1, wet: 1, rule: num('rule', 0), aerialOn: 1,
+    ...base, useMap: num('usemap', 0), spp, maxOrders: num('orders', 48), flat: 0, open: 0, bed: 1, wet: 1, rule: num('rule', 0), aerialOn: 1,
     coneAngle: num('cone', 0.25), coneMix: num('conemix', 0.5), bound: surfaceBound(V, false), bedScale: 1, bedDepth: 5, bedColor: [0.5, 0.5, 0.5], extra: num('cap', 300),
   };
   const files: Record<string, string> = {};
@@ -56,7 +63,7 @@ export async function errorMap(ctx: Ctx) {
     const auxBuf = array(n * 2 * 4, 'f32');
     await new Pacer(W, H, { ...options, maxSeconds: options.maxSeconds }).pass((tile) => {
       const fr = device.frame();
-      fr.dispatch(auxProbe, { V, O, R: { ...R0, seed: 1, frame: 0, tile: [tile.x, tile.y] }, disp: sim.disp, slope: sim.slope, smp: scene.smp, terrainTex: terrain.texture, clampSmp: scene.clampSmp, aux: auxBuf } as never, [tile.groupsX, tile.groupsY, 1]);
+      fr.dispatch(auxProbe, { V, O, R: { ...R0, seed: 1, frame: 0, tile: [tile.x, tile.y] }, disp: sim.disp, slope: sim.slope, smp: scene.smp, terrainTex: terrain.texture, clampSmp: scene.clampSmp, ...map, aux: auxBuf } as never, [tile.groupsX, tile.groupsY, 1]);
       return fr;
     });
     files[`raw/${tag}-aux.f32`] = b64(Float32Array.from(await auxBuf.read()));

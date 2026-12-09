@@ -1,7 +1,8 @@
 "use typeshade";
 
 import { R } from "./pt-ref.shade.ts";
-import { surfaceAt } from "./pt-surface.shade.ts";
+import { surfaceHeight } from "./pt-surface.shade.ts";
+import { leapOver } from "./pt-map.shade.ts";
 import { bedValue } from "./pt-bed.shade.ts";
 
 const SURFACE_SLOPE: f32 = 1.5;
@@ -21,7 +22,7 @@ function surfaceValue(p: vec3): f32 {
   if (p.y < -R.bound) {
     return p.y + R.bound;
   }
-  return p.y - surfaceAt(p.xz).height;
+  return p.y - surfaceHeight(p.xz);
 }
 
 export function firstHit(o: vec3, d: vec3, reach: f32, fromWater: bool): Hit {
@@ -46,7 +47,11 @@ export function firstHit(o: vec3, d: vec3, reach: f32, fromWater: bool): Hit {
     const approaching = outside && (y > 0) != upward;
     const stepInside = (0.8 * abs(sPrev)) / (climb + SURFACE_SLOPE * horizontal);
     const stepApproach = abs(sPrev) / max(climb, 1e-6) + 0.05;
-    const surfaceStep = select(select(1e9, stepApproach, approaching), stepInside, !outside);
+    let leap = 0.0;
+    if (R.useMap > 0.5 && !outside) {
+      leap = leapOver(o, d, tPrev, fromWater);
+    }
+    const surfaceStep = max(select(select(1e9, stepApproach, approaching), stepInside, !outside), leap);
     const bedStep = (0.8 * abs(bPrev)) / (climb + BED_SLOPE * horizontal);
     const step = max(min(surfaceStep, bedStep), MIN_STEP + STEP_GROWTH * tPrev);
     const t = min(tPrev + step, reach);

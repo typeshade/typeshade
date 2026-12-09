@@ -4,12 +4,14 @@ import fluxModule from './src/pt-flux.shade.ts';
 import { atmosphereFor, opticsFor } from './physics.ts';
 import { TERRAIN } from './settings.ts';
 import { Pacer, pacerOptions } from './pacer.ts';
+import { MAP_NAMES, dummyMap, loadCachedState } from './cacheworld.ts';
 
 export interface Ctx {
   params: URLSearchParams;
   out: Record<string, unknown>;
   num: (k: string, d: number) => number;
-  setup: (withCanvas: boolean, W: number, H: number) => Promise<any>;
+  setup: (withCanvas: boolean, W: number, H: number, format?: string, opts?: { skipTerrain?: boolean; submit?: (frame: { submit(): Promise<unknown> }) => Promise<unknown>; batch?: number }) => Promise<any>;
+  terrainFromQuery?: () => any;
   warmUp: (sim: any, s: any, T: number, DT: number, after?: (t: number) => Promise<unknown>) => Promise<number>;
   findBeach: (terrain: any, windAngle: number) => Promise<any>;
   settingsFromQuery: () => any;
@@ -36,14 +38,20 @@ export interface World {
 }
 
 export async function buildWorld(ctx: Ctx, W: number, H: number, st: { sunElevation: number; sunAzimuth: number; exposure: number; chlorophyll: number }, cam: any, over?: { beach?: boolean }): Promise<World> {
-  const { device, sim, scene, terrain } = await ctx.setup(false, W, H);
-  const ocean = ctx.settingsFromQuery();
-  const time = await ctx.warmUp(sim, ocean, ctx.num('t', 10), ctx.num('dt', 0.25));
+  let device: any, sim: any, scene: any, terrain: any, ocean: any, time: number, map: any;
+  if (ctx.params.has('cache')) {
+    ({ device, sim, scene, terrain, ocean, time, map } = await loadCachedState(ctx, W, H, undefined, st, { map: ctx.num('usemap', 0) === 1, open: ctx.params.get('open') === '1' ? 1 : 0 }));
+  } else {
+    ({ device, sim, scene, terrain } = await ctx.setup(false, W, H));
+    ocean = ctx.settingsFromQuery();
+    time = await ctx.warmUp(sim, ocean, ctx.num('t', 10), ctx.num('dt', 0.25));
+    map = dummyMap(device);
+  }
   await scene.lightFor(st);
   const V = scene.view(cam, st, ocean, time, 0);
   const A = atmosphereFor(scene.sunOf(st));
   const O = opticsFor(st.chlorophyll, ocean);
-  const shared = { V, A, O, skyTex: scene.skyTex, skySmp: scene.skySmp, terrainTex: terrain.texture, clampSmp: scene.clampSmp, smp: scene.smp, M: scene.M, disp: sim.disp, slope: sim.slope };
+  const shared = { V, A, O, skyTex: scene.skyTex, skySmp: scene.skySmp, terrainTex: terrain.texture, clampSmp: scene.clampSmp, smp: scene.smp, M: scene.M, disp: sim.disp, slope: sim.slope, ...map };
   const path = device.load(pathModule);
   const flux = device.load(fluxModule);
   const entries: Record<string, any> = {};
@@ -61,7 +69,7 @@ export function refDefaults(W: number, H: number, V: any) {
   return {
     seed: 1, frame: 0, spp: 4, maxOrders: 48, flat: 0, open: 0, bed: 1, wet: 1, rule: 0, sunScale: 1, skyScale: 1, aerialOn: 1,
     coneAngle: 0.25, coneMix: 0.5, bound: surfaceBound(V, false), bedScale: 1, size: [W, H], photons: 0, bedDepth: 0,
-    bedColor: [0, 0, 0], tilt: 0, origin: [0, 0, 0], line: 0, direction: [0, 0, 1], extra: 0, tile: [0, 0],
+    bedColor: [0, 0, 0], useMap: 0, tilt: 0, origin: [0, 0, 0], line: 0, direction: [0, 0, 1], extra: 0, tile: [0, 0],
   } as Record<string, any>;
 }
 
@@ -82,7 +90,7 @@ export async function runProbe(w: World, entry: string, bindings: Record<string,
   for (let f = 0; f < frames; f++) {
     const R = { ...(bindings.R as object), frame: f, spp: perThread, photons: perThread };
     const fr = w.device.frame();
-    const drop = entry === 'rayProbe' ? [] : entry === 'inverseProbe' ? ['A', 'O', 'skyTex', 'skySmp', 'M'] : ['A', 'skyTex', 'skySmp', 'M'];
+    const drop = entry === 'rayProbe' ? [] : entry === 'inverseProbe' ? ['A', 'O', 'skyTex', 'skySmp', 'M', ...MAP_NAMES] : ['A', 'skyTex', 'skySmp', 'M'];
     const bound = Object.fromEntries(Object.entries(bindings).filter(([k]) => !drop.includes(k)));
     fr.dispatch(w.entries[entry], { ...bound, R, probeOut: buf } as never, [groups, 1, 1]);
     await pacer.submitTimed(fr);
