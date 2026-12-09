@@ -42,7 +42,12 @@ export function kernelOnlyTexture(
 ): CpuTexture | undefined {
   if (framesHold(tier, made.format)) return undefined;
   const gap = cpuFormatGap(made.format);
-  if (gap !== undefined) throw new TypeError(`${at}: ${gap}.`);
+  if (gap !== undefined)
+    throw new TypeError(
+      tier === 'cpu'
+        ? `${at}: ${gap}.`
+        : `${at}: a ${made.format} texture is not supported yet on the ${tier} tier (Rule 11.7).`,
+    );
   if (made.size.length === 3 || made.dimension === '3d' || (made.sampleCount ?? 1) !== 1)
     throw new TypeError(
       `${at}: a layered, 3D or multisampled texture is not supported yet on the ${tier} tier.`,

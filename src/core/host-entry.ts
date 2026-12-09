@@ -31,9 +31,9 @@ import type { CpuValue } from './cpu-runtime.js';
 import { decodeConsole, type ConsoleLog } from './console.js';
 import { mapped } from './gpu-readback.js';
 import type { PackOverride } from './manifest-types.js';
-import { copyLimits, isMinimumLimit } from './device-limits.js';
+import { copyLimits } from './device-limits.js';
 import { probeSubgroups } from './subgroup-probe.js';
-import { retainAdapter } from './device-info.js';
+import { requestCallDevice, TIMESTAMP_QUERY } from './host-entry/request-device.js';
 import { printConsole, printDropped } from './console-print.js';
 import { shaderField } from './host-key.js';
 import { ProjectedInputView, projectionOf } from './host-input-projection.js';
@@ -322,13 +322,6 @@ interface GpuShaderModule {
     messages: readonly { type: string; message: string; lineNum: number; linePos: number }[];
   }>;
 }
-/** The optional WebGPU feature that a fuse report's `gpuTime` needs (change 0066). */
-export const TIMESTAMP_QUERY = 'timestamp-query';
-/** The feature the subgroup variant of a kernel function's WGSL needs (change 0119, Rule 11.23):
- *  requested where the adapter has it, as `timestamp-query` is, and never required, so it is not
- *  among the module's `requiredFeatures` (Rule 10.2). */
-export const SUBGROUPS = 'subgroups';
-
 /** The most queries WebGPU allows in one query set. A flush of more passes than half of it goes
  *  without timestamps: an oversized set is a validation error, which would fail the flush. */
 const MAX_QUERIES = 4096;
@@ -572,68 +565,6 @@ export function reportOf(d: GpuDevice): DeviceReport {
     reports.set(d, report);
   }
   return report;
-}
-
-/** Request a call owner's device with `want`, naming its constructor or configure in refusals.
- * Each limit and feature is checked against the adapter before `requestDevice` runs (C2).
- * `timestamp-query` is requested when the adapter has
- *  it, and never fails the request (change 0066, point 1). */
-export async function requestCallDevice(
-  want: CallRequest,
-  who = 'configure',
-): Promise<GpuDevice | null> {
-  const gpu = (
-    globalThis as {
-      navigator?: {
-        gpu?: {
-          requestAdapter(): Promise<{
-            readonly features?: { has(name: string): boolean };
-            readonly limits?: Readonly<Record<string, unknown>>;
-            requestDevice(d?: {
-              requiredFeatures?: readonly string[];
-              requiredLimits?: Readonly<Record<string, number>>;
-            }): Promise<GpuDevice>;
-          } | null>;
-        };
-      };
-    }
-  ).navigator?.gpu;
-  if (gpu === undefined) return null;
-  const adapter = await gpu.requestAdapter();
-  if (adapter === null) return null;
-  const supported = adapter.limits ?? {};
-  for (const [name, value] of Object.entries(want.limits)) {
-    const have = supported[name];
-    if (typeof have !== 'number')
-      throw new Error(`${who}({ limits }): "${name}" is not a limit this adapter reports.`);
-    if (isMinimumLimit(name) ? value < have : value > have)
-      throw new Error(
-        `The adapter supports ${name} ${isMinimumLimit(name) ? 'down to' : 'up to'} ${have}; ${who}({ limits }) asks for ${value}.`,
-      );
-  }
-  for (const name of want.features)
-    if (adapter.features?.has(name) !== true)
-      throw new Error(
-        `The adapter lacks the "${name}" feature that ${who}({ features }) asks for.`,
-      );
-  const features = [...want.features];
-  if (adapter.features?.has(TIMESTAMP_QUERY) === true && !features.includes(TIMESTAMP_QUERY))
-    features.push(TIMESTAMP_QUERY);
-  if (adapter.features?.has(SUBGROUPS) === true && !features.includes(SUBGROUPS))
-    features.push(SUBGROUPS);
-  const descriptor: { requiredFeatures?: string[]; requiredLimits?: Record<string, number> } = {};
-  if (features.length > 0) descriptor.requiredFeatures = features;
-  const limits: Record<string, number> = {};
-  for (const [name, need] of Object.entries(want.derived ?? {}))
-    if (typeof supported[name] === 'number') limits[name] = Math.min(need, supported[name]);
-  for (const [name, value] of Object.entries(want.limits))
-    limits[name] = isMinimumLimit(name) ? value : Math.max(limits[name] ?? 0, value);
-  if (Object.keys(limits).length > 0) descriptor.requiredLimits = limits;
-  const d = await adapter.requestDevice(
-    Object.keys(descriptor).length > 0 ? descriptor : undefined,
-  );
-  retainAdapter(d, adapter);
-  return d;
 }
 
 /** `GPUShaderStage`, whose values the WebGPU specification fixes. */
