@@ -227,3 +227,57 @@ Run on `78e228a` (merge of `origin/main` abddb2bf), 2026-12-09. The compiler is 
 | 6. TS8015, two vertex entries in one module | Yes | `check.ts` on `scene.shade.ts` and `water.shade.ts` prints `[warning] TS8015 L1: Backend emit failed: glsl-es300: the vertex stage has 2 entries (...)`; the editor prints `ok`. Same as part 2. |
 
 Fact: 4 of the 5 findings of the PR body still hold, and 1 closed on `main` between `a6c66ae` and `abddb2bf`.
+
+### 9.4 Wave shape, open item (a): the spreading function (step 5a)
+
+Sources: `sources/waves-part3.md`. Wavediag: `bun scratch/ocean/run.ts wavediag wind=12`, `results/wavediag-12-part3.json`.
+
+- **Fact.** The primary papers were not reachable. Donelan, Hamilton and Hui 1985 and Banner 1990 returned HTTP 403 from the hosts that were tried. Two secondary sources print the same formula: Arc Blanc (arXiv:2503.03326, eqs 8 to 12) and WAFO `spreading.m`. Both write the third range with `ln(r^2)`.
+- **Fact (read, secondary).** D = 0.5 beta sech^2(beta theta) / tanh(beta pi); beta = 2.61 r^1.3 for r < 0.95, 2.28 r^-1.3 for 0.95 <= r < 1.6, 10^(0.8393 exp(-0.567 ln r^2) - 0.4) for r >= 1.6.
+- **Check made here.** `sim.shade.ts` (`spreading`) and `settings.ts` (`spreading`) implement exactly this, with the normalisation of Arc Blanc. The two branches meet at r = 1.6 (both give 1.24), which supports the `ln(r^2)` reading against `(ln r)^2` (that reading would give 2.19 on the Banner side, a jump).
+- **Result.** No change to the formula. The formula is as the secondary sources print it, and the primary text is still unread, so the status stays "secondary only". This is the same status as part 2, and not a fix.
+- **Measurement.** The angular spread realised in `h0`, by band of r = omega / omega_p (wind 12 m/s, angle from the wind, all three cascades pooled), against the formula taken at the mean r of the band:
+
+| r band | mean r | rms angle measured (rad) | rms angle formula | against the wind, measured | against the wind, formula |
+| --- | --- | --- | --- | --- | --- |
+| 0.56 to 0.95 | 0.88 | 0.435 | 0.409 | 0.2% | 0.2% |
+| 0.95 to 1.6 | 1.13 | 0.511 | 0.467 | 0.7% | 0.4% |
+| 1.6 to 2.5 | 1.90 | 0.874 | 0.873 | 7.3% | 7.7% |
+| 2.5 to 4 | 2.97 | 1.144 | 1.158 | 17.1% | 18.0% |
+| 4 to 6 | 4.68 | 1.323 | 1.320 | 24.9% | 25.2% |
+| 6 to 10 | 7.18 | 1.393 | 1.402 | 28.4% | 29.1% |
+| 10 to 20 | 12.4 | 1.454 | 1.457 | 32.1% | 31.8% |
+| 20 to 60 | 20.9 | 1.482 | 1.483 | 32.8% | 33.1% |
+
+  For comparison, an isotropic spread has an rms angle of 1.81 rad and 50% against the wind. The model reaches 82% of the isotropic rms angle at r = 20. The realised field follows the formula inside 1% from r = 1.6 up, and inside 10% below it (the band of the peak holds few modes, so this scatter is expected).
+- **Not done.** The comparison with a published curve of spread against wavenumber was not made: Donelan 1985 Fig. (beta against f/fp) was not reached, and the constants ap and am of the Elfouhaily 1997 spreading function were illegible in the OCR text. The measurement above shows that the model equals its own formula. It does not show that the formula is right for short waves.
+- **Fact from a read primary source.** Elfouhaily et al. 1997 state that Donelan 1985 "argued that some short waves even propagate against the wind", and that stereo photography and radar show short gravity waves losing directionality while gravity-capillary waves become more directional. Inference: a near-isotropic spread of short gravity waves has support in the literature. The round lumps of the short waves are then not an error of the formula. Their size and the choice to keep them stay open.
+- Stop condition: the two secondary sources agree, so the instruction "two sources disagree" does not apply, and no choice that changes the picture was made.
+
+### 9.5 Wave shape, open item (b): skewness and kurtosis (step 5b)
+
+`wavediag`, wind 12 m/s, fetch 100 km. Six times, 37 s apart (7.3 to 192.3 s). Elevation at fixed positions on cascade 0 (99.4% of the variance); slopes at 40000 random world points per time, summed over the three cascades (labels, no horizontal displacement).
+
+| Quantity | Pooled over six times | Range of the six single times |
+| --- | --- | --- |
+| elevation skewness | 0.038 | -0.050 to 0.119 |
+| elevation excess kurtosis | -0.011 | |
+| along-wind slope: sd, skewness, excess kurtosis | 0.1215, -0.017, 0.014 | skewness -0.041 to -0.003 |
+| cross-wind slope: sd, skewness, excess kurtosis | 0.1057, 0.006, -0.002 | |
+
+Published values (all secondary; see `sources/waves-part3.md`):
+- Elevation. A JFM paper on the nonlinear Gaussian model calls S = 0.30 and K = 3.1 (excess 0.1) "reasonably representative of a typical nonlinear, irregular sea", and uses S = 0.2, K = 3.0 as a target. Its steepness is eps = kp Hm0 / 2 = 0.10 to 0.20. Not confirmed against Longuet-Higgins 1963 or Forristall 2000 (not reachable).
+- Slopes. Fits of IASI data to a Gram-Charlier series (arXiv:2210.05456, Table 1) give at 12 m/s an along-wind skewness term C30 of -0.39 and C12 of -0.11, and C40 of 0.00 (0.32 at 8 m/s). Their mean-square slope at 10 m/s is 0.0323 upwind and 0.0220 crosswind. The Cox-Munk original was not read.
+
+**Result (measurement against secondary values).**
+- Elevation skewness is 0.04 against 0.2 to 0.3 for a typical sea. The single-time scatter of 0.17 is as large as the gap, so the model is consistent with zero and lower than the published level by about 0.2.
+- Elevation excess kurtosis is -0.01 against about 0.1.
+- The along-wind slope skewness is -0.02 against -0.39 (C30) at 12 m/s, which is the larger miss: a model of the slope skewness of the real sea is off by an order of magnitude.
+- The slope variance of the three cascades is 0.0259, not 0.0328 as in section 4: the pooled value here ends at k = 44 rad/m as well; the difference to section 4 is not explained and was not investigated (section 4 used the probe shader on the displacement texture).
+
+**What the model lacks (inference, with the reason).**
+- A linear sum of Gaussian components has skewness 0 and excess kurtosis 0 in elevation and slope. This is a property of the sum, not an error of the code. The first-order Lagrangian displacement changes the distribution at fixed positions only at higher order (section 5, check 4, measured -0.05 at fixed positions).
+- A positive elevation skewness (sharp crests, flat troughs) and the negative along-wind slope skewness (steep leeward faces, gentle windward faces) need the second-order terms of the Stokes expansion, or a nonlinear transform of the field. The model has neither. The choppy displacement gives the right sign of crest curvature (section 5), but it does not give the level of skewness of the published sea.
+- The missing wave-wave interaction also gives no energy transfer, so the kurtosis stays Gaussian.
+- This agrees with the report of the owner on 2026-12-08, that the sea feels odd: crests are not peaked enough. The size of the effect of the lack on a picture was not measured here.
+

@@ -95,6 +95,10 @@ async function render() {
   const t0 = performance.now();
   await scene.draw(cam, st, s, time, { disp: sim.disp, slope: sim.slope, foam: sim.foamTexture });
   out.drawMs = performance.now() - t0;
+  const surf = await scene.surfTexture().readFloats();
+  let nb = 0, na = 0, nr = 0;
+  for (let i = 0; i < surf.length; i += 4) { if (surf[i + 2]! > 0.05) nb++; if (surf[i]! > 0.05) na++; if (surf[i + 1]! > 0.05) nr++; }
+  out.surfCells = { breaking: nb, active: na, residual: nr, total: surf.length / 4 };
   out.light = await scene.lightFor(st);
   const px = await scene.read();
   const c = document.getElementById('p') as HTMLCanvasElement;
