@@ -25,6 +25,7 @@ import {
   isShift,
   bitOperands,
   isTreeSource,
+  eachValueChild,
   COMPOUND_BASE,
   integerWrittenLiteral,
   containsPart,
@@ -2692,7 +2693,7 @@ function fileTaint(sourceFile: ts.SourceFile): FileTaint {
         return true;
       }
     }
-    return ts.forEachChild(e, (c) => (reaches(c) ? true : undefined)) === true;
+    return eachValueChild(e, (c) => (reaches(c) ? true : undefined)) === true;
   };
   const taintMember = (d: ts.Node, name: string, field: boolean): boolean => {
     if (taint.members.has(d)) return false;
@@ -2775,7 +2776,7 @@ function fileTaint(sourceFile: ts.SourceFile): FileTaint {
           }
         }
       }
-      ts.forEachChild(e, visit);
+      eachValueChild(e, visit);
     };
     exprs.forEach(visit);
     return out;
@@ -2879,7 +2880,7 @@ function taintedNode(node: ts.Node, sourceFile: ts.SourceFile): boolean {
       (ts.isCallExpression(p) && p.expression === node && taint.names.has(node.text)) ||
       (ts.isPropertyAccessExpression(p) && p.name === node && accessTainted(p, taint, sourceFile));
   } else {
-    result = ts.forEachChild(node, (c) => (taintedNode(c, sourceFile) ? true : undefined)) === true;
+    result = eachValueChild(node, (c) => (taintedNode(c, sourceFile) ? true : undefined)) === true;
   }
   memo.tainted.set(node, result);
   return result;
@@ -3060,7 +3061,6 @@ function readingsAt(n: ts.Expression, sourceFile: ts.SourceFile, w: ReadingWalk)
     return all.some((a) => a.length > 0) ? boundedReadings(heldByTreeVariable(read)) : [];
   };
   if (ts.isNumericLiteral(n)) return [numberReading(Number(n.text))];
-  if (ts.isElementAccessExpression(n) && !taintedNode(n.expression, sourceFile)) return [];
   if (
     ts.isAsExpression(n) ||
     ts.isNonNullExpression(n) ||
