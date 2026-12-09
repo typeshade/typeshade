@@ -1,10 +1,11 @@
 ---
 id: '0050'
 title: A host writes bytes into a region of one layer and one mip level of a `Texture`, and reads one layer back, on all three tiers of `Device`
-status: draft
+status: accepted
 rules:
   - '11.11'
   - '11.14'
+  - '11.18'
 surface:
   - 15
   - 69
@@ -21,17 +22,17 @@ downstream:
     what: The skill's references/host.md bullet on `texture.read()` gains a bullet on `texture.write()`. The webview's checker texture (`packages/vscode-typeshade/src/webview/canvas.ts`) may use `write()` instead of the device's queue; that is the editor's choice. Not searched. compiler-changes.md records 0050
 ---
 
-<!-- doc-refs: skip-file — a draft proposal names members and files that it will add -->
+<!-- doc-refs: skip-file — a proposal names members and files that it will add -->
 
 **Document control**
 
 | Field                         | Record                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Identity and status           | Change proposal `0050`, `status: draft`. The front matter is the identity and lifecycle authority.                                                                                                                                                                                                                                                                                                                                               |
+| Identity and status           | Change proposal `0050`, `status: accepted`. The front matter is the identity and lifecycle authority.                                                                                                                                                                                                                                                                                                                                            |
 | Date and attribution          | First written 2026-10-05 (UTC) for the engine typeshade/radiance. Revised 2026-12-09 (UTC) by a Claude Code session that the orchestrating session assigned. The need of this revision comes from the scratch ocean (draft pull request #2146, `scratch/ocean/FINDINGS-4a.md`, finding 6, read on branch `claude/scratch-ocean-measurement` at `7cc9ec4d4`). The first text is replaced. This row is attribution, not approval.                  |
 | Applicability / Effectivity   | `src/runtime/resources.ts`, `src/runtime/gl-draw/texture.ts`, `src/core/cpu-texture.ts` (`CpuTexture`), `src/rhi/rhi.ts`, `src/rhi/webgpu.ts`, `src/rhi/webgl2.ts`, `src/rhi/webgl2/`, `src/rhi/cpu/`, `src/runtime/option-keys.ts`, `src/core/coverage/` (the rows that cite 0050), surface §15 and §69, Rule 11.11 and the coverage table. Targets: the WebGPU, WebGL2 and CPU tiers of `Device` (change 0174). No release is assigned (OD-6). |
 | Review baseline               | `origin/main` at `0924397726f7fe76f6a9be2bc665ab5fc6ada326`. Every "Fact" was read at that commit on 2026-12-09.                                                                                                                                                                                                                                                                                                                                 |
-| Review and revision authority | The draft pull request of branch `claude/0050-texture-write-revision`. Git records revisions. PR review and merge records establish decisions. This document does not name the hash of the commit that will contain it. No independent review of this revision has run.                                                                                                                                                                          |
+| Review and revision authority | Pull request #2187, branch `claude/0050-texture-write-revision`. Git records revisions. PR review and merge records establish decisions. This document does not name the hash of the commit that will contain it. One Opus independent review of head `0328b22e` ran on 2026-12-09 (Independent review record).                                                                                                                                  |
 
 Labels. **Fact** is read in the tree at the baseline. **Measured** is run on 2026-12-09 with the configuration given. **Specification** is read in the WebGPU, WGSL or OpenGL ES 3.0 and WebGL 2.0 text and not run here. **Inference** is the drafter's reading. **Proposal** is not implemented. **Decision** is the owner's answer.
 
@@ -44,7 +45,7 @@ This proposal adds, on the WebGPU, WebGL2 and CPU tiers:
 1. `Texture.write(data, { layer, mipLevel, origin, size })`. It writes bytes into a rectangle of one layer and one mip level of a 2D or 2D-array texture.
 2. A `layer` option on `Texture.read()` and `Texture.readFloats()`. Their `mipLevel` option is that of change 0177.
 
-It adds no author-facing name (`names: []`). A host reads these members, not a `"use typeshade"` file (Question 1 asks the owner to accept them).
+It adds no author-facing name (`names: []`). A host reads these members, not a `"use typeshade"` file (Question 1; the owner accepted them).
 
 This revision follows change 0177 (accepted 2026-12-09). The first text of 0050 held more: `mipLevelCount`, level views and `generateMipmaps()`. Those belong to 0177 and are removed here. The first text also read an image source and said the runtime is WebGPU only. Both are changed (below).
 
@@ -104,9 +105,9 @@ The default of `read()` and `readFloats()` does not change: layer 0, level 0. No
 
 - F1. `Texture` has `texture`, `format`, `width`, `height`, `resize()`, `read()`, `readFloats()` and `destroy()`. Nothing writes texels (`src/runtime/resources.ts`).
 - F2. `Device.texture(options | object)` returns one of three classes. `TextureImpl` serves the WebGPU tier and the CPU tier (it uses the RHI). `GlTextureImpl` serves WebGL2 and does not extend it (`src/runtime/gl-draw/texture.ts`). The core `CpuTexture` of a kernel call (`src/core/cpu-texture.ts`) serves a format that the frames of a tier do not hold (`kernelOnlyTexture` in `src/runtime/device/texture-options.ts`: it throws for a layered, 3D or multisampled texture and for a gap format, and makes a `CpuTexture` otherwise).
-- F3. The RHI has `writeTexture(texture, data, bytesPerRow, width, height)` and `readTexture(texture, bytesPerTexel)` on the three backends (`src/rhi/rhi.ts:314-321`). Both take the whole of level 0 of layer 0. WebGPU passes `{ texture }` and `{ bytesPerRow }` and the size `[width, height, 1]` (`src/rhi/webgpu.ts:304-316`). WebGL2 calls `texSubImage2D(TEXTURE_2D, 0, 0, 0, …)` after `pixelState(gl, 1)`, swaps red and blue of a `bgra` format first (`swappedRedBlue`), and sets `UNPACK_ROW_LENGTH` when `bytesPerRow` is not a whole row (`src/rhi/webgl2.ts:243-274`). The CPU backend copies rows into `bytes` at layer 0 (`src/rhi/cpu/device.ts:118-130`). Today only `GlTextureImpl[CPU_MEMORY]` calls `writeTexture` (`src/runtime/gl-draw/texture.ts:151`).
+- F3. The RHI has `writeTexture(texture, data, bytesPerRow, width, height)` and `readTexture(texture, bytesPerTexel)` on the three backends (`src/rhi/rhi.ts:314-321`). Both take the whole of level 0 of layer 0. WebGPU passes `{ texture }` and `{ bytesPerRow }` and the size `[width, height, 1]` (`src/rhi/webgpu.ts:304-316`). WebGL2 calls `texSubImage2D(TEXTURE_2D, 0, 0, 0, …)` after `pixelState(gl, 1)`, swaps red and blue of a `bgra` format first (`swappedRedBlue`), and sets `UNPACK_ROW_LENGTH` when `bytesPerRow` is not a whole row (`src/rhi/webgl2.ts:243-274`). The CPU backend copies rows into `bytes` at layer 0 (`src/rhi/cpu/device.ts:118-130`). Today three places call `writeTexture`: `GlTextureImpl[CPU_MEMORY]` (`src/runtime/gl-draw/texture.ts:151`), the draw layer (`src/runtime/gl-draw/drawing.ts:22`) and the runtime's 1 × 1 white texture (`src/runtime/runtime.ts:392`). The last two write one white texel at layer 0, level 0. The new signature keeps them working with a default region.
 - F4. The CPU backend's `CpuTexture` allocates `width × height × layers × bytes`, and `readTexture` and `writeTexture` take layer 0 only (`src/rhi/cpu/canvas.ts`, `src/rhi/cpu/device.ts`). Its formats are `rgba8unorm`, `bgra8unorm`, `rg8unorm`, `r8unorm`, `rgba8uint`, the 32-bit float, uint and sint formats, `rgba16float` and the depth formats (`src/rhi/cpu/format.ts`). It holds no sRGB, `r16float`, `rg16float`, `rgb10a2unorm` or `rg11b10ufloat`.
-- F5. The WebGL2 backend creates a 2D texture of one layer only. A layered or 3D texture is refused with "A 3D or layered texture is not supported yet on the WebGL2 tier" (`createTexture` in `src/rhi/webgl2.ts`; `GlTextureImpl` has the same refusal). It creates every format of `specOf` in `src/rhi/webgl2/format.ts`: the named `r`, `rg`, `rgba` and `bgra` formats of 8, 16 and 32 bits in the kinds that function lists, sRGB 8-bit, `rgb10a2unorm`, `rgb10a2uint`, `rg11b10ufloat` and the depth formats.
+- F5. The WebGL2 backend creates a 2D texture of one layer only. `createTexture` in `src/rhi/webgl2.ts` refuses a layered or 3D texture with "A 3D or layered texture is not supported yet on the WebGL2 tier." The constructor of `GlTextureImpl` (`src/runtime/gl-draw/texture.ts`, line 36) refuses it first, with another text: "texture(): the WebGL2 tier makes 2D textures of one layer; an array or a 3D texture is not here yet." It creates every format of `specOf` in `src/rhi/webgl2/format.ts`: the named `r`, `rg`, `rgba` and `bgra` formats of 8, 16 and 32 bits in the kinds that function lists, sRGB 8-bit, `rgb10a2unorm`, `rgb10a2uint`, `rg11b10ufloat` and the depth formats.
 - F6. `layoutOf(format)` (`src/runtime/resources.ts`) gives the bytes of a texel. It covers the named formats, the packed formats and `depth32float`. It returns `undefined` for a compressed format and for the other depth and stencil formats. `read()` and `readFloats()` refuse those with "cannot copy a … texture back".
 - F7. `read()` on WebGL2 refuses an `snorm` format with "not supported yet on the WebGL2 tier, as a target or as a read-back (Rule 11.11)" (`#read` in `src/runtime/gl-draw/texture.ts`). The WebGL2 read-back binds level 0 as a literal (`src/rhi/webgl2/texel-readback.ts`), and a layered texture does not exist there (F5).
 - F8. A read orders as surface §69 says. Its copy is recorded and submitted before it awaits, so it follows every submit made before the call and precedes every one made after. On WebGL2 `read()` and a frame's `submit()` both go through `kernelQueue.run` (`src/runtime/gl-draw/texture.ts:137`, `src/runtime/gl/frame.ts:50`). A frame recorded and not yet submitted is not read.
@@ -153,7 +154,7 @@ This proposal rests on these entries of `docs/owner-decisions.md`. It reverses n
 - OD-14. A new name stays with the owner (Question 1). The words of a refusal are the agent's.
 - OD-15. WebGL2 and the CPU tier reach parity with WebGPU before the first release. The open work that this slice leaves is listed in "What it leaves open".
 - OD-17. The orchestrating agent decides what no entry leaves with the owner (Decisions applied).
-- OD-18. A bundle ceiling is raised in the pull request that meets it, inside this milestone (amended 2026-12-08).
+- OD-18. A budget rises inside its ceiling with no approval of its own. A ceiling changes only when a milestone ends, or by the owner's decision (CLAUDE.md, Merging).
 
 ### Decisions applied (not questions)
 
@@ -161,7 +162,7 @@ Each line applies an entry, a rule or change 0177. The owner can correct each on
 
 - **The level option is `mipLevel`, and multi-level rules are 0177's** (0177, Decisions 1 and 6; OD-17). `write()` takes any level of a multi-level texture, because it writes one level of the texture and not a pass target. A level that 0177's `mipLevelCount` does not hold is out of range.
 - **A format that `read()` refuses on a tier, `write()` refuses on that tier** (OD-13, by analogy to F7). On WebGL2 that is `snorm`, because its read-back is refused (F7) and a write that the host cannot read back has no test. The M2 row shows `texSubImage` takes `rgba8snorm`, so the refusal is a cost of the entry and a gap to close with the read-back, not a limit (OD-11).
-- **A depth, stencil or compressed format is refused on every tier** (Rule 12.6, S1, F6). `depth32float` cannot be a destination in WebGPU (Specification). The other depth formats have no `layoutOf` layout. The refusal names the formats that `write()` takes.
+- **A depth, stencil or compressed format is refused on every tier** (Rule 12.6, S1, F6, OD-11). `write()` says "cannot" for two kinds only: `depth32float`, which WebGPU refuses as a copy destination (Specification), and the compressed formats. It says "not supported yet", with the reason that the format has no `layoutOf` layout, for `depth16unorm`, `stencil8` and every other depth or stencil format. Each of those is open work, not a limit. The refusal names the formats that `write()` takes.
 - **A format that a tier cannot make cannot be written there.** It is refused when the texture is made (F4, F5, `framesHold`). `write()` adds no refusal for it.
 - **A write is ordered as `read()` is ordered** (surface §69, F8; OD-17). See "The order".
 - **`bytesPerRow` and `rowsPerImage` are derived, never taken** (F6; OD-3). The data is tightly packed, as `read()` gives it. A host that holds padded rows repacks them.
@@ -209,14 +210,16 @@ Each refusal is a `TypeError` that the runtime throws before it calls the tier. 
 | `mipLevel` is not a whole number from 0 to the last level                                      | `${call}(): mipLevel ${m} is not a whole number from 0 to ${n - 1}. This texture has ${n} mip levels.`                                         |
 | `origin` or `size` is not a pair of whole numbers (`size` of 1 or more, `origin` of 0 or more) | `write(): ${key} takes [x, y] of whole numbers${key === 'size' ? ' of 1 or more' : ''}. Got ${describe(value)}.`                               |
 | `origin + size` passes the level                                                               | `write(): the region ${x}, ${y}, ${w} × ${h} is outside level ${m}, which is ${lw} × ${lh}.`                                                   |
-| A depth, stencil or compressed format                                                          | `write() cannot write a ${format} texture. It writes the uncompressed colour formats.`                                                         |
+| `depth32float` or a compressed format                                                          | `write() cannot write a ${format} texture. It writes the uncompressed colour formats.`                                                         |
+| Another depth or stencil format (`depth16unorm`, `stencil8`, …)                                | `write(): a ${format} texture is not supported yet, as it has no byte layout here (Rule 11.11). It writes the uncompressed colour formats.`    |
 | An `snorm` format on WebGL2                                                                    | `write(): a ${format} texture is not supported yet on the WebGL2 tier, as a target, a read-back or a write (Rule 11.11).`                      |
 | A 3D texture                                                                                   | `write(): a 3D texture is not supported yet.` It adds the reason: "A layer of a 3D texture is a depth slice, which this slice does not write." |
+| `layer` other than 0 on a 3D texture, in `read()` or `readFloats()`                            | `${call}(): a layer of a 3D texture is not supported yet. A layer of a 3D texture is a depth slice, which this slice does not read.`           |
 | A multisampled texture                                                                         | `write(): a multisampled texture is drawn into, not written.`                                                                                  |
 | A host texture without `COPY_DST` (WebGPU)                                                     | `write(): the host's texture has no COPY_DST usage. Add GPUTextureUsage.COPY_DST where the host makes it.`                                     |
 | The call comes after `destroy()` or `dispose()`                                                | The text of the texture's other members after `destroy()` (change 0174, N1).                                                                   |
 
-`read({ layer })` and `readFloats({ layer })` take the layer and level rows above. `readFloats()` keeps its integer-format refusal.
+`read({ layer })` and `readFloats({ layer })` take the layer and level rows above. A `layer` other than 0 on a 3D texture is refused with the 3D "not supported yet" text above, as Question 3 answers. `readFloats()` keeps its integer-format refusal.
 
 Rule 12.6 asks that a front-end refusal that stands in for a driver error be measured against the real API once, with its valid neighbours (Rule 13.3). M3 measures the length and region refusals on WebGL2. S1 holds for WebGPU and is re-measured on Dawn.
 
@@ -228,6 +231,7 @@ Rule 12.6 asks that a front-end refusal that stands in for a driver error be mea
 - A frame submitted before the call draws what the texture held before.
 - A `read()` or `readFloats()` started after the call reads what it wrote. One started before reads what was there before.
 - On WebGPU the write is on the queue when `write()` returns. On WebGL2 the call goes through `kernelQueue.run`, as `read()` and a frame's `submit()` do (F8), so it follows every submit and kernel call made before it and precedes every one made after. The runtime copies `data` at the call, so a host may reuse its array when `write()` returns. On the CPU tier the copy is made at the call.
+- A failure of the deferred WebGL2 write has no channel today. `GlTextureImpl` returns the promise of `kernelQueue.run` from `read()` and keeps no error. A frame's `submit()` rejects its own promise and stores the error on the handles that it wrote (`src/runtime/gl/frame.ts:50-55`). A recorded kernel call uses `noteFailure` and `throwFailure` (`src/core/submission.ts:124-133`). `write()` returns `void`, so this proposal adds a rule: the texture keeps the error of a failed deferred write, and the next `read()` or `readFloats()` of that texture rejects with it once. The write does not leave an unhandled rejection. The implementing pull request holds the rule with a test that makes the GL call fail.
 
 On WebGL2 this order is an Inference from F8. The implementing pull request holds it with an order test of a submit, a write and a submit, as change 0174 D20 and D21 hold the order of its own GL stretches. A host context's GL state is the host's: the write sets `pixelState` at its start (F3, D21).
 
@@ -254,7 +258,7 @@ At most five. Each has options with a recommendation first, and each recommendat
    - Option B: bytes and the six image kinds of the first text, with the call layer's flags. Reason: it follows Rule 8.21's image upload. Risk: more bytes in the bundle and a CPU-tier refusal.
    - Checked against OD-11 and OD-15: a gap with a stated route is open work, not a drop of the tier. It reverses no entry.
 3. **The dimensions in this slice.**
-   - Option A (recommended): 2D and 2D-array in, 3D and cube out. Reason: WebGL2 cannot make a layered or 3D texture today (F5), and 0177 refuses mips on a 3D texture. Risk: a 3D grid (the ocean's froxel grid) still uses the buffer route. It can be undone: a later proposal adds the depth slice.
+   - Option A (recommended): 2D and 2D-array in, 3D out (the runtime has no cube option). Reason: WebGL2 cannot make a layered or 3D texture today (F5), and 0177 refuses mips on a 3D texture. Risk: a 3D grid (the ocean's froxel grid) still uses the buffer route. It can be undone: a later proposal adds the depth slice.
    - Option B: add 3D, with `layer` as the depth slice at that level. Reason: one write for each texture. Risk: WebGL2 has no 3D texture to write, so Option B is a WebGPU and CPU-backend feature only until WebGL2 makes one.
    - Checked against OD-11 ("not supported yet", with a reason) and OD-15. It reverses no entry.
 4. **`writeFloats()`**, the mirror of `readFloats()`: a `Float32Array` of channel numbers that the runtime encodes to the format.
@@ -268,11 +272,11 @@ At most five. Each has options with a recommendation first, and each recommendat
 
 ### The owner's answers (2026-12-09)
 
-The orchestrating session showed the five questions to the owner on 2026-12-09, each with its recommendation first. The owner answered: "질문도 답변해줘요" (answer the questions too), after "추천대로" on the item before it in the same conversation. The orchestrating session read this as the owner's instruction to take the recommended option of each question, and records each one here.
+The orchestrating session showed the five questions to the owner on 2026-12-09, each with its recommendation first. The owner answered: "질문도 답변해줘요" (answer the questions too), after "추천대로" on the item before it in the same conversation. The reading of "질문도 답변해줘요" as an instruction to take the recommended option of each question is the orchestrating session's inference. The owner did not name an option. The session records each answer here.
 
 1. Question 1: Option A. The host names are `write`, and the options `layer`, `origin` and `size`, with an inline options type and no new export.
 2. Question 2: Option A. `write()` takes bytes only, an `ArrayBufferView`. An image source is open work.
-3. Question 3: Option A. 2D and 2D-array textures are in. A 3D or cube texture is refused as "not supported yet", with its reason.
+3. Question 3: Option A. 2D and 2D-array textures are in. A 3D texture is refused as "not supported yet", with its reason. The runtime has no cube option.
 4. Question 4: Option A. No `writeFloats()` in this slice.
 5. Question 5: Option A. `read()` and `readFloats()` take `layer` and `mipLevel` only, and no region.
 
@@ -317,7 +321,7 @@ W1 and W2 may be one pull request when the diff stays small. W3 follows both. Th
 
 ### Draft impact estimate
 
-Known: the files and the three tiers above, and the budget room at the baseline. `scripts/bundle-budget.json` gives `typeshade/runtime` a `bytes` budget of 197613 against the ceiling 202065 in `scripts/bundle-ceiling.json` (room 4452), and `split.initial` 64667 against 65292 (room 625).
+Known: the files and the three tiers above, and the budget room at the baseline. `scripts/bundle-budget.json` gives `typeshade/runtime` a `bytes` budget of 197666 against the ceiling 202065 in `scripts/bundle-ceiling.json` (room 4399), `split.initial` 64715 against 65292 (room 577) and `split.total` 199918 against 204376 (room 4458). Read on 2026-12-09 in this worktree.
 
 Estimate, with its basis. This proposal adds about 1,000 to 2,000 bytes gzipped to `typeshade/runtime`:
 
@@ -325,17 +329,46 @@ Estimate, with its basis. This proposal adds about 1,000 to 2,000 bytes gzipped 
 - the WebGL2 backend (a deferred chunk): 250 to 500.
 - the CPU backend and the core `CpuTexture`: 150 to 300.
 
-The first text of 0050 measured a prototype of its whole content at +2,982 bytes on 2026-10-05, of which this slice is a part, and its filter was about 820. Change 0177 estimated 150 to 350 bytes for 0173 and measured +657, so the range is widened. The figure is unknown until a prototype exists. After 0177's implementation (its estimate is 3,100 to 5,200 bytes) the room above is probably spent, so a pull request of this proposal raises its budget under OD-18's amendment until the milestone ends. Its body and its `CHANGELOG.md` entry give each budget and each ceiling before and after. After the ceilings are set again, CLAUDE.md (Merging) applies: a number that would pass its ceiling stops and goes to the owner.
+The first text of 0050 measured a prototype of its whole content at +2,982 bytes on 2026-10-05, of which this slice is a part, and its filter was about 820. Change 0177 estimated 150 to 350 bytes for 0173 and measured +657, so the range is widened. The figure is unknown until a prototype exists.
+
+Milestone W2 alone probably passes the `split.initial` ceiling: its estimate of 600 to 1,200 bytes is more than the room of 577. Change 0177's implementation (its estimate is 3,100 to 5,200 bytes) spends the same room, so the order of the two decides which one meets the ceiling first.
+
+When a number would pass its ceiling, CLAUDE.md (Merging, the bundle budget) applies:
+
+1. The implementing agent stops and reports to the owner.
+2. The owner decides, or the change waits for the reset of the ceilings at the end of the milestone.
+3. No pull request edits `scripts/bundle-ceiling.json` to fit a budget. This proposal does not raise a ceiling.
+
+A pull request may raise a budget that stays at or under its ceiling (OD-18). Its body and its `CHANGELOG.md` entry give each budget before and after.
 
 Unknown: the WebGPU measurements (S1), the unmeasured WebGL2 formats (M-list), and duration and cost, which are not estimated. The owner answered Questions 1 to 5 on 2026-12-09 ("The owner's answers (2026-12-09)").
 
 ### Independent review record
 
-No independent review of this revision has run. The review that this text asks for reads it against `changes/README.md` (Independent review) and against `docs/owner-decisions.md`. This section is filled when it has run.
+One Opus independent review of head `0328b22e` ran on 2026-12-09. Verdict: fix first. The review read the text against `changes/README.md` (Independent review) and against `docs/owner-decisions.md`. This record lists the findings that the orchestrating session gave to the drafting session. It does not quote the review's own output.
+
+| Finding                                                                                 | Disposition                                                                                                       |
+| --------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| F3 named one caller of the RHI `writeTexture`. There are three.                         | Applied in this revision: F3 lists `GlTextureImpl[CPU_MEMORY]`, `drawing.ts:22` and `runtime.ts:392`.             |
+| `read({ layer })` on a 3D texture had no rule.                                          | Applied: a `layer` other than 0 on a 3D texture is refused with the 3D "not supported yet" text (refusals table). |
+| A deferred WebGL2 `write()` returns `void` and had no channel for a later failure.      | Applied: "The order" states the existing channels and adds a rule: the next `read()` or `readFloats()` rejects.   |
+| The depth and stencil refusal said "cannot" for formats that only lack a layout.        | Applied: "cannot" stays for `depth32float` and compressed formats. The others are "not supported yet" (OD-11).    |
+| The bundle numbers were old and the text said that the pull request raises the ceiling. | Applied: "Draft impact estimate" has the current numbers and the CLAUDE.md (Merging) procedure. No ceiling edit.  |
+| F5 did not quote the `GlTextureImpl` refusal.                                           | Applied: F5 quotes both texts.                                                                                    |
+| The Question 3 answer named a cube texture. No cube option exists.                      | Applied: the answer names a 3D texture only.                                                                      |
+| The text cited Rule 11.18 and the front matter did not list it.                         | Applied: `'11.18'` is in `rules`.                                                                                 |
+| The reading of "질문도 답변해줘요" was not labelled.                                    | Applied: "The owner's answers" labels it as the orchestrating session's inference.                                |
+
+Deviation. The owner answered the five questions before the review ran. The order differs from the usual order of review, then decision. Disposition: closed. The review found no finding that changes an answer or reverses an entry of `docs/owner-decisions.md`, so no answer is reopened.
 
 ### Approval and plan record
 
-This record does not yet apply. Acceptance requires the owner's answers to Questions 1 to 5, recorded in this file, and the review above. At acceptance this record gets the decision, its pull request reference, the approved revision and scope, and the agreed milestones. No responsibility, duration or cost is assigned.
+- **Decision.** The owner answered the five questions on 2026-12-09 ("질문도 답변해줘요"). The answers are in "The owner's answers (2026-12-09)". The answer covers the merge once the review and the required checks pass (OD-14, change 4).
+- **Pull request.** #2187. The orchestrating session marks it ready and merges it.
+- **Approved scope.** The front matter of this revision: rules 11.11, 11.14 and 11.18, surface §15 and §69, and the export `Texture`. No names, no diagnostic codes and no code.
+- **Independent review.** One Opus review of head `0328b22e`, verdict fix first. The findings and their dispositions are in "Independent review record".
+- **Milestones.** W1 the RHI. W2 the host members. W3 records. W1 and W2 may be one pull request. Each is one pull request otherwise. Responsibilities and dates are not assigned.
+- **Estimates.** The bundle estimate and its basis are in "Draft impact estimate". No duration or cost estimate is established.
 
 ### Configuration and validation record
 
