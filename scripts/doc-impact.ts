@@ -757,10 +757,9 @@ async function hook(): Promise<number> {
   if (file && existsSync(file)) message += readFileSync(file, 'utf8');
   const all = /\scommit\b[^|;&]*\s(-a|--all|-\w*a\w*)\b/.test(command);
   // A merge in progress is judged by what it adds beyond its parents, as the Git hooks judge it
-  // (`diffBase`, #901). Any other commit is judged against HEAD.
-  const { diffBase } = await import('./precommit.js');
-  const base = diffBase(git, git('rev-parse', '--absolute-git-dir').trim());
-  return checkCommit(readDiff(base, !all), message);
+  // (`scripts/merge-resolution.ts`). Any other commit is judged against HEAD.
+  const { readCommitDiff } = await import('./merge-resolution.js');
+  return checkCommit(readCommitDiff(!all), message);
 }
 
 // LINT.ThenChange(AGENTS.md:docs-follow-the-code, CLAUDE.md:the-prose-follows-the-code)
