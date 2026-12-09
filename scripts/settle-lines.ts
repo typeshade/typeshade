@@ -10,9 +10,25 @@
 // sides kept put back. A line of the result is the resolver's own when both diff(own, result) and
 // diff(theirs, result) add it. A line of `own` is kept by both sides when it lies outside every
 // changed hunk of diff(own, theirs). Such a line is put back when diff(own, result) removes it and
-// diff(theirs, result) removes the line of `theirs` that it maps to. It goes where diff(own,
-// result) removed it. No other line is added or removed. A blank line is neither the resolver's own
-// nor put back: a diff aligns blank lines in more than one way, and a blank line carries no text.
+// diff(theirs, result) removes the line of `theirs` that it maps to. It goes where diff(theirs,
+// result) removed it. No other line is added or removed.
+//
+// A blank line has no text to tell it from another blank line, and a diff aligns blank lines in
+// more than one way. So each blank line is read as "the blank line after line L, the k-th of its
+// run", and the diffs compare these readings. A blank line that the resolver adds or removes is
+// then as visible as any other line.
+//
+// The base is checked, and the check fails closed. For every distinct line text x of own or theirs
+// (a text that only the result has is the resolver's own), kept(x) <= count of x in result, where
+// kept(x) is the number of lines of `own` with text x outside every changed hunk of diff(own,
+// theirs). For every such text that is not blank, count of x in result <= count in own + count in
+// theirs - kept(x). A blank line has no text of its own, so its upper bound is read on the
+// readings above: a resolver that keeps both sides and a blank line between them stays inside it.
+// Every line that diff(base, result) adds to the result must be one that was classified as the
+// resolver's own. The base must hold no line that is in none of own, theirs and result. When a
+// check fails, `settledLines` returns null and the caller takes the file in the merge with `-X
+// ours` as the base. That base is stricter: it also charges the text that came from theirs. Two
+// diffs align a duplicated line differently, and the check is what finds such a file.
 //
 // Properties: if result equals own, the base equals own. If result equals theirs, the base equals
 // theirs. The base has no line that is in none of own, theirs and result.
@@ -61,6 +77,25 @@ export function hunks(a: readonly string[], b: readonly string[]): Hunk[] {
   }
 }
 
+const SEPARATOR = '\u0001';
+const BLANK = `${SEPARATOR}blank${SEPARATOR}`;
+
+function readings(lines: readonly string[]): string[] {
+  let previous = '';
+  let run = 0;
+  return lines.map((line) => {
+    if (line.trim() !== '') {
+      previous = line;
+      run = 0;
+      return line;
+    }
+    return `${BLANK}${previous}${SEPARATOR}${run++}${SEPARATOR}${line}`;
+  });
+}
+
+const lineOf = (reading: string): string =>
+  reading.startsWith(BLANK) ? reading.slice(reading.lastIndexOf(SEPARATOR) + 1) : reading;
+
 const oldIndexes = (list: readonly Hunk[]): Set<number> =>
   new Set(list.flatMap((h) => Array.from({ length: h.oldCount }, (_, i) => h.oldFrom + i)));
 
@@ -78,33 +113,99 @@ function mapped(list: readonly Hunk[], index: number): number {
   return index + delta;
 }
 
+/** The index in the first text of a line of the second, or -1 when a changed hunk holds it. */
+function mappedBack(list: readonly Hunk[], index: number): number {
+  let delta = 0;
+  for (const h of list) {
+    if (index >= h.newFrom + h.newCount) delta += h.oldCount - h.newCount;
+    else if (index >= h.newFrom) return -1;
+    else break;
+  }
+  return index + delta;
+}
+
+function countsOf(lines: readonly string[]): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const line of lines) counts.set(line, (counts.get(line) ?? 0) + 1);
+  return counts;
+}
+
 export function settledLines(
   own: readonly string[],
   theirs: readonly string[],
   result: readonly string[],
-): string[] {
-  const ownToTheirs = hunks(own, theirs);
-  const ownToResult = hunks(own, result);
-  const theirsToResult = hunks(theirs, result);
+): string[] | null {
+  const ownReadings = readings(own);
+  const theirReadings = readings(theirs);
+  const resultReadings = readings(result);
+  const ownToTheirs = hunks(ownReadings, theirReadings);
+  const ownToResult = hunks(ownReadings, resultReadings);
+  const theirsToResult = hunks(theirReadings, resultReadings);
+
+  const keptCounts = countsOf(own.filter((_, index) => mapped(hunks(own, theirs), index) >= 0));
+  const ownCounts = countsOf(own);
+  const theirCounts = countsOf(theirs);
+  const resultCounts = countsOf(result);
+  for (const line of new Set([...ownCounts.keys(), ...theirCounts.keys()])) {
+    const kept = keptCounts.get(line) ?? 0;
+    const there = resultCounts.get(line) ?? 0;
+    const room = (ownCounts.get(line) ?? 0) + (theirCounts.get(line) ?? 0) - kept;
+    if (there < kept || (line.trim() !== '' && there > room)) return null;
+  }
+  const keptReadings = countsOf(ownReadings.filter((_, index) => mapped(ownToTheirs, index) >= 0));
+  const ownReadingCounts = countsOf(ownReadings);
+  const theirReadingCounts = countsOf(theirReadings);
+  const resultReadingCounts = countsOf(resultReadings);
+  for (const reading of new Set([...ownReadingCounts.keys(), ...theirReadingCounts.keys()])) {
+    if (!reading.startsWith(BLANK)) continue;
+    const room =
+      (ownReadingCounts.get(reading) ?? 0) +
+      (theirReadingCounts.get(reading) ?? 0) -
+      (keptReadings.get(reading) ?? 0);
+    if ((resultReadingCounts.get(reading) ?? 0) > room) return null;
+  }
+
   const addedByOwn = newIndexes(ownToResult);
-  const resolvers = new Set(
-    [...newIndexes(theirsToResult)].filter((i) => addedByOwn.has(i) && result[i]!.trim() !== ''),
-  );
-  const removedFromTheirs = oldIndexes(theirsToResult);
-  const putBack = (index: number): boolean => {
-    if (own[index]!.trim() === '') return false;
-    const there = mapped(ownToTheirs, index);
-    return there >= 0 && removedFromTheirs.has(there);
+  const resolvers = new Set([...newIndexes(theirsToResult)].filter((i) => addedByOwn.has(i)));
+  const removedFromOwn = oldIndexes(ownToResult);
+  const putBack = (theirIndex: number): boolean => {
+    const ownIndex = mappedBack(ownToTheirs, theirIndex);
+    return ownIndex >= 0 && removedFromOwn.has(ownIndex);
   };
-  const out: string[] = [];
+  const base: string[] = [];
   let at = 0;
-  for (const h of ownToResult) {
-    out.push(...result.slice(at, h.newFrom));
-    for (let i = h.oldFrom; i < h.oldFrom + h.oldCount; i++) if (putBack(i)) out.push(own[i]!);
+  for (const h of theirsToResult) {
+    base.push(...resultReadings.slice(at, h.newFrom));
+    for (let i = h.oldFrom; i < h.oldFrom + h.oldCount; i++)
+      if (putBack(i)) base.push(theirReadings[i]!);
     for (let i = h.newFrom; i < h.newFrom + h.newCount; i++)
-      if (!resolvers.has(i)) out.push(result[i]!);
+      if (!resolvers.has(i)) base.push(resultReadings[i]!);
     at = h.newFrom + h.newCount;
   }
-  out.push(...result.slice(at));
-  return out;
+  base.push(...resultReadings.slice(at));
+
+  const known = new Set([...ownReadings, ...theirReadings, ...resultReadings]);
+  if (base.some((reading) => !known.has(reading))) return null;
+  for (const i of newIndexes(hunks(base, resultReadings))) if (!resolvers.has(i)) return null;
+  return base.map(lineOf);
+}
+
+/**
+ * The base of one conflicted file as text. When `settledLines` fails its checks, the base is the
+ * file taken with `-X ours`, and `fallback` says so.
+ */
+export function settledText(
+  own: string,
+  theirs: string,
+  result: string,
+): { text: string; fallback: boolean } {
+  const lines = (text: string): string[] => {
+    const parts = text.split('\n');
+    if (text.endsWith('\n')) parts.pop();
+    return parts;
+  };
+  const settled = settledLines(lines(own), lines(theirs), lines(result));
+  if (settled === null) return { text: own, fallback: true };
+  const body = settled.join('\n');
+  return { text: result.endsWith('\n') && body !== '' ? `${body}\n` : body, fallback: false };
 }

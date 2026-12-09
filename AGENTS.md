@@ -451,11 +451,15 @@ true is a set of steps with tools, each an industry practice, not a memory:
   a base tree that holds no conflict marker (`scripts/commit-diffs.ts`, `scripts/settle-lines.ts`).
   The base is the merge taken with `-X ours` and with `-X theirs`; for each conflicted text file
   it is the resolution with the resolver's own lines taken out and the lines that both sides kept
-  put back. A merge is charged with text in a conflicted hunk that neither side has and with any
-  edit outside the conflicted hunks. It is not charged when the resolver takes ours, theirs or
-  both, nor for lines of a hunk that differ between the sides and that the resolver drops, nor
-  for a file that a parent deleted and the resolver deletes. Octopus merges and every commit that
-  is not a merge are judged against `HEAD`. To run the same policy directly, `bun run precommit`
+  put back. When a count check fails (the resolver adds a copy of a line that a side has, or
+  removes a line that both sides kept), the base of that file is the merge taken with `-X ours`,
+  which also charges the text taken from theirs. A merge is charged with text in a conflicted hunk
+  that neither side has (a blank line included) and with any edit outside the conflicted hunks. It
+  is not charged when the resolver takes ours, theirs or both (a blank line between them is
+  allowed), nor for the lines of a hunk that differ between the sides and that the resolver drops
+  while it keeps every line that both sides kept, nor for a file that a parent deleted and the
+  resolver deletes. Octopus merges and every commit that is not a merge are judged against `HEAD`.
+  To run the same policy directly, `bun run precommit`
   checks staged files, and `bun run precommit --message-file <path>` adds the message-dependent
   checks.
   `.claude/settings.json` retains `bun scripts/doc-impact.ts --hook` as an early working-tree

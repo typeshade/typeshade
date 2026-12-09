@@ -1,11 +1,11 @@
 // The line function of the synthetic base of a merge. The cases are plain strings: own is the file
 // taken with `-X ours`, theirs the file taken with `-X theirs`, result the resolution.
 import { describe, expect, it } from 'vitest';
-import { hunks, settledLines } from './settle-lines.js';
+import { hunks, settledLines, settledText } from './settle-lines.js';
 
 const lines = (text: string): string[] => (text === '' ? [] : text.split(' '));
-const settle = (own: string, theirs: string, result: string): string =>
-  settledLines(lines(own), lines(theirs), lines(result)).join(' ');
+const settle = (own: string, theirs: string, result: string): string | null =>
+  settledLines(lines(own), lines(theirs), lines(result))?.join(' ') ?? null;
 
 describe('hunks', () => {
   it('reads an insertion, a deletion and a change as 0-based ranges', () => {
@@ -52,31 +52,73 @@ describe('settledLines', () => {
     expect(settle(own, theirs, 'a b O N T c d')).toBe('a b O T c d');
   });
 
-  it('puts back a line that both sides kept and the resolver removed', () => {
-    expect(settle('a O1 k O2 b', 'a T1 k T2 b', 'a O1 T1 O2 T2 b')).toBe('a O1 k T1 O2 T2 b');
-  });
-
-  it('puts back a line outside the hunks that the resolver removed', () => {
-    expect(settle(own, theirs, 'a b O c')).toBe('a b O c d');
-  });
-
-  it('leaves out a line that the resolver wrote outside the hunks', () => {
+  it('leaves out a new line that the resolver wrote outside the hunks', () => {
     expect(settle(own, theirs, 'a b O c N d')).toBe('a b O c d');
   });
 
-  it('does not put back a line that only one side kept', () => {
+  it('is the other side when the resolver takes it and the sides differ in length', () => {
     expect(settle('a O b', 'a b', 'a b')).toBe('a b');
   });
 
-  it('does not count a blank line as the resolver’s own or put it back', () => {
+  it('keeps a blank line that both sides have', () => {
+    const a = ['a', '', 'O', 'b'];
+    const t = ['a', '', 'T', 'b'];
+    expect(settledLines(a, t, ['a', '', 'O', 'T', 'b'])).toEqual(['a', '', 'O', 'T', 'b']);
+  });
+});
+
+describe('settledLines, the fallback', () => {
+  it('fails when the resolver removes a line that both sides kept', () => {
+    expect(settle('a O1 k O2 b', 'a T1 k T2 b', 'a O1 T1 O2 T2 b')).toBeNull();
+    expect(settle('a b O c d', 'a b T c d', 'a b O c')).toBeNull();
+    expect(settle('A o1 o2 } b', 'A t } b', 'A t b')).toBeNull();
+  });
+
+  it('fails when the resolver adds a copy of a line that a side has', () => {
+    expect(settle('A o y b', 'A t y b', 'A t y y b')).toBeNull();
+    expect(settle('o } b', 't1 t2 } b', 't1 t2 } } b')).toBeNull();
+  });
+
+  it('fails when the resolver deletes a copy of a kept line', () => {
+    expect(settle('o1 o2 } } b', 't } } b', 't } b')).toBeNull();
+  });
+
+  it('fails when the resolver removes a blank line that both sides have', () => {
+    expect(settledLines(['a', '', 'O', 'b'], ['a', '', 'T', 'b'], ['a', 'O', 'b'])).toBeNull();
+  });
+
+  it('leaves out a second blank line in a run, so the diff charges it', () => {
+    expect(settledLines(['a', '', 'O'], ['a', '', 'T'], ['a', '', '', 'O'])).toEqual([
+      'a',
+      '',
+      'O',
+    ]);
+  });
+
+  it('leaves out a blank line that neither side has, so the diff charges it', () => {
     expect(settledLines(['a', 'O', 'b'], ['a', 'T', 'b'], ['a', 'O', '', 'T', 'b'])).toEqual([
       'a',
       'O',
-      '',
       'T',
       'b',
     ]);
-    expect(settledLines(['a', '', 'b'], ['a', '', 'b'], ['a', 'b'])).toEqual(['a', 'b']);
+  });
+});
+
+describe('settledText', () => {
+  it('is the file taken with -X ours when the checks fail, and says so', () => {
+    expect(settledText('a\nO\nb\n', 'a\nT\nb\n', 'a\nT\nT\nb\n')).toEqual({
+      text: 'a\nO\nb\n',
+      fallback: true,
+    });
+  });
+
+  it('keeps the final newline of the result, and its absence', () => {
+    expect(settledText('a\nO', 'a\nT', 'a\nT')).toEqual({ text: 'a\nT', fallback: false });
+    expect(settledText('a\nO\n', 'a\nT\n', 'a\nT\n')).toEqual({
+      text: 'a\nT\n',
+      fallback: false,
+    });
   });
 });
 
@@ -111,7 +153,7 @@ describe('settledLines, properties', () => {
   it('has no line that is in none of own, theirs and result', () => {
     for (const { own, theirs, result } of cases) {
       const known = new Set([...own, ...theirs, ...result]);
-      for (const line of settledLines(own, theirs, result))
+      for (const line of settledLines(own, theirs, result) ?? [])
         expect(known.has(line), JSON.stringify({ own, theirs, result })).toBe(true);
     }
   });

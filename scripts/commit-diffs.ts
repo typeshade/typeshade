@@ -9,24 +9,26 @@
 // A path that differs is a conflicted file:
 //
 //   1. A text file present in the index: S holds the base that `settledLines` gives for
-//      (To's file, Tt's file, the index file).
+//      (To's file, Tt's file, the index file). When its checks fail, S holds To's file. That is
+//      stricter: it also charges the text that the resolver took from theirs, and never less.
 //   2. Any other path (binary, deleted in the index, absent on one side, a modify/delete conflict):
 //      S takes the entry of the first of To, Tt, HEAD and MERGE_HEAD that the index equals, and
 //      To's entry when the index equals none.
 //
-// What it charges: text in a conflicted hunk that neither side has, and any edit outside the
-// conflicted hunks. What it does not charge: taking ours, theirs or both in a conflict, dropping
-// the lines of a conflicted hunk that differ between the sides, and a file that the resolver
-// deletes when a parent deleted it. An octopus merge, and every commit that is not a merge, are
-// judged against HEAD alone. Histories with no merge base are merged as unrelated histories
-// (`--allow-unrelated-histories`), so a file added on both sides is a conflicted file. A Git that
-// lacks `merge-tree --write-tree` (before 2.38) judges a merge against HEAD alone.
+// What it charges: text in a conflicted hunk that neither side has (a blank line, a duplicate of a
+// line and a deleted copy of a kept line included), and any edit outside the conflicted hunks.
+// What it does not charge: taking ours, theirs or both in a conflict, dropping the lines of a
+// conflicted hunk that differ between the sides, and a file that the resolver deletes when a
+// parent deleted it. An octopus merge, and every commit that is not a merge, are judged against
+// HEAD alone. Histories with no merge base are merged as unrelated histories
+// (`--allow-unrelated-histories`), so a file added on both sides is a conflicted file. A Git whose
+// merge-tree lacks `--write-tree` or `-X` gives no base, and the merge is judged against HEAD alone.
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { readDiff, type Diff } from './doc-impact.js';
-import { settledLines } from './settle-lines.js';
+import { settledText } from './settle-lines.js';
 
 const OID = /^[0-9a-f]{40,64}$/;
 
@@ -118,16 +120,6 @@ const isText = (...texts: string[]): boolean => texts.every((t) => !t.includes('
 
 const REGULAR = /^100(644|755)$/;
 
-function settledText(own: string, theirs: string, result: string): string {
-  const lines = (text: string): string[] => {
-    const parts = text.split('\n');
-    if (text.endsWith('\n')) parts.pop();
-    return parts;
-  };
-  const body = settledLines(lines(own), lines(theirs), lines(result)).join('\n');
-  return result.endsWith('\n') || result === '' ? `${body}${body ? '\n' : ''}` : body;
-}
-
 function syntheticBase(staged: boolean): string | null {
   const gitDir = run(['rev-parse', '--absolute-git-dir']).trim();
   const mergeHead = join(gitDir, 'MERGE_HEAD');
@@ -172,10 +164,11 @@ function syntheticBase(staged: boolean): string | null {
         resultText !== null &&
         isText(ownText, theirsText, resultText)
       ) {
-        const blob = run(['hash-object', '-w', '--stdin'], {
-          input: settledText(ownText, theirsText, resultText),
-        }).trim();
-        changes.push({ path, entry: { mode: toE.mode, oid: blob } });
+        const settled = settledText(ownText, theirsText, resultText);
+        if (!settled.fallback) {
+          const blob = run(['hash-object', '-w', '--stdin'], { input: settled.text }).trim();
+          changes.push({ path, entry: { mode: toE.mode, oid: blob } });
+        }
         continue;
       }
       const candidates = [toE, ttE, entryAt('HEAD', path), entryAt(head, path)];

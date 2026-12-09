@@ -163,7 +163,9 @@ The graph covers code, not prose, so it cannot tell you which sentence your chan
   will commit them. A merge of two parents is judged like any commit, by one diff against a
   base tree with no conflict marker: the resolution minus the resolver's own lines, plus the lines
   that both sides kept (`scripts/commit-diffs.ts`). It is charged with text that neither side has
-  and with edits outside the conflicted hunks, not with taking ours, theirs or both. Run
+  (a blank line included) and with edits outside the conflicted hunks, not with taking ours,
+  theirs or both. A resolver who adds a copy of a line that a side has, or removes a line that
+  both sides kept, is judged against the merge taken with `-X ours`, which charges more. Run
   `bun run precommit` for staged file checks, or
   `bun run precommit --message-file <path>` for both files and the pending message.
   `.claude/settings.json` retains the same policy as an early working-tree preflight.
