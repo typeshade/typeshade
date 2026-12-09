@@ -16,6 +16,7 @@ import {
   type StructDecl,
 } from '../ir/index.js';
 import { reflect } from '../reflect.js';
+import type { FieldShape } from './field-shape.js';
 import { buildManifest } from '../manifest.js';
 import { emitModule } from '../emit.js';
 import { wgslBackend } from '../backends/wgsl.js';
@@ -231,16 +232,6 @@ interface Color { color: location<0, vec4>; }
     expect(packed.filter((s) => s.uniform !== undefined).map((s) => s.name)).toEqual(['Light']);
   });
 
-  it('leaves out the structs the compiler names for itself', () => {
-    const wrapper: StructDecl = { name: '_Pad16_f32', fields: [{ name: 'v', type: f32T }] };
-    const vec: StructDecl = { name: 'DF64Vec2', fields: [{ name: 'hi', type: f32T }] };
-    const mat: StructDecl = { name: 'DF64Mat2', fields: [{ name: 'c0', type: f32T }] };
-    const mine: StructDecl = { name: 'Mine', fields: [{ name: 'a', type: f32T }] };
-    expect(reflect(irModule([wrapper, vec, mat, mine])).structs.map((s) => s.name)).toEqual([
-      'Mine',
-    ]);
-  });
-
   it('lists a nested struct, so a shape of kind struct resolves by name', () => {
     const m = moduleOf(`"use typeshade";
 export interface Inner { a: f32; v: vec3; }
@@ -321,5 +312,116 @@ describe('reflect().structs gives a layout where it is valid and none where it i
       ['In', false, false],
       ['Out', false, false],
     ]);
+  });
+});
+
+const structNamesOf = (shape: FieldShape | undefined): string[] =>
+  shape === undefined
+    ? []
+    : shape.kind === 'struct'
+      ? [shape.name]
+      : shape.kind === 'array'
+        ? structNamesOf(shape.element)
+        : [];
+
+describe('every shape of kind struct resolves in reflect().structs', () => {
+  const REPRO = `"use typeshade";
+export interface DF64VecX { a: f32; }
+export interface _Pad16_mine { b: f32; }
+export interface Z { d: DF64VecX; e: _Pad16_mine; }
+export function g(z: Z): f32 { return z.d.a + z.e.b; }
+`;
+  const ARRAY_OF_STRUCTS = `"use typeshade";
+export interface Inner { a: f32; v: vec3; }
+export interface Outer { xs: array<Inner, 2>; i: Inner; }
+export function f(o: Outer): f32 { return o.xs[0].a + o.i.a; }
+`;
+
+  it('lists a struct of the author whose name the compiler also uses for its own', () => {
+    expect(reflect(moduleOf(REPRO)).structs.map((s) => s.name)).toEqual([
+      'DF64VecX',
+      '_Pad16_mine',
+      'Z',
+    ]);
+    expect(buildManifest(moduleOf(REPRO)).structs.map((s) => s.name)).toEqual([
+      'DF64VecX',
+      '_Pad16_mine',
+      'Z',
+    ]);
+  });
+
+  for (const [name, source] of [
+    ['a struct named like a compiler-made one', REPRO],
+    ['a struct inside an array', ARRAY_OF_STRUCTS],
+    ['a struct and an array under a uniform binding', TWO_LAYOUTS],
+    ['the helper-only module', HELPER_ONLY],
+  ] as const)
+    it(`names a listed struct in each shape of ${name}`, () => {
+      const r = reflect(moduleOf(source));
+      const listed = new Set(r.structs.map((s) => s.name));
+      const named = r.structs.flatMap((s) =>
+        [s.uniform, s.storage].flatMap((l) =>
+          (l?.fields ?? []).flatMap((f) => structNamesOf(f.shape)),
+        ),
+      );
+      for (const n of named) expect(listed.has(n)).toBe(true);
+    });
+});
+
+describe('reflect() with console: gpu lists what the manifest lists', () => {
+  const source = `"use typeshade";
+export interface Params { k: f32; }
+declare const params: uniform<Params>;
+@compute([1]) export function main() { console.log(params.k); }
+`;
+
+  it('leaves out the _Console struct the compiler adds, as the manifest does', () => {
+    const m = moduleOf(source);
+    const gpu = reflect(m, { console: 'gpu' }).structs;
+    expect(gpu.map((s) => s.name)).toEqual(['Params']);
+    const packed = buildManifest(m, { console: true }).structs;
+    expect(packed.map((s) => s.name)).toEqual(['Params']);
+    expect(packed.map((s) => [s.name, s.uniform, s.storage])).toEqual(
+      gpu.map((s) => [s.name, s.uniform, s.storage]),
+    );
+    expect(reflect(m).structs).toEqual(gpu);
+  });
+});
+
+describe('a list of lists has no uniform layout, where the compiler refuses it in a uniform', () => {
+  const holds = (type: string) => {
+    const m = moduleOf(`"use typeshade";
+export interface Ar { aa: ${type}; }
+declare const ar: storage<Ar>;
+@compute([1]) export function main() { const x = ar.aa[0]; }
+`);
+    const listed = reflect(m).structs;
+    const packed = buildManifest(m).structs;
+    expect(packed.map((s) => [s.uniform, s.storage])).toEqual(
+      listed.map((s) => [s.uniform, s.storage]),
+    );
+    return [listed[0]!.uniform !== undefined, listed[0]!.storage !== undefined];
+  };
+
+  it('gives storage and no uniform for an array of arrays', () => {
+    expect(holds('array<array<f32, 2>, 3>')).toEqual([false, true]);
+    expect(holds('array<array<vec4, 2>, 3>')).toEqual([false, true]);
+  });
+
+  it('gives both for the neighbours the compiler takes in a uniform', () => {
+    expect(holds('array<vec4, 3>')).toEqual([true, true]);
+    expect(holds('array<f32, 3>')).toEqual([true, true]);
+  });
+
+  it('refuses the same binding that the layout refuses', () => {
+    const source = (space: string) => `"use typeshade";
+export interface Ar { aa: array<array<f32, 2>, 3>; }
+declare const ar: ${space}<Ar>;
+@compute([1]) export function main() { const x = ar.aa[0][0]; }
+`;
+    expect(compile(source('uniform')).diagnostics.map((d) => d.message)).toEqual([
+      expect.stringContaining('a list of lists'),
+    ]);
+    expect(compile(source('storage')).diagnostics).toEqual([]);
   });
 });

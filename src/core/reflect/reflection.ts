@@ -28,9 +28,10 @@ export interface Reflection {
   /** Every struct of the module that is not only an entry's interface, with the layouts it has
    *  (see {@link ReflectedStruct}): the structs no binding names (a module of helpers), the
    *  structs nested in another, and the structs a binding names, whose layouts equal the ones in
-   *  `uniforms` and `storage`. A struct the compiler adds at emit (the padding wrapper of a
-   *  uniform array, the emulated-double structs) is not listed: its bytes are those of the
-   *  author's field, which the field's `shape` gives. Always present. */
+   *  `uniforms` and `storage`. The list reads the module as the author wrote it, so a struct
+   *  the compiler adds (the padding wrapper of a uniform array, the emulated-double structs, the
+   *  `_Console` struct of `console: 'gpu'`) is not listed, and a struct of the author is, under
+   *  whatever name. A field's `shape` names only listed structs. Always present. */
   readonly structs: readonly ReflectedStruct[];
   /** Vertex attributes from the first `@vertex` entry's `@location` inputs, its loose
    *  parameters and the located fields of its struct parameters, tightly packed in the order

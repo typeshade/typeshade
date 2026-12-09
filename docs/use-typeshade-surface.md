@@ -10849,7 +10849,8 @@ where it sets `WEBGL_provoking_vertex`.
 `reflect().structs` reports for it: `uniform` is the std140 layout and `storage` the std430 one,
 each present where every field is host-shareable under that rule (a `bool`, a handle type and a
 runtime-sized array that is not the last field have none, and std140 refuses a two-row matrix, a
-runtime-sized array and an `atomic`, which WGSL does not allow in a uniform). A struct needs no binding to carry them, so a module of helpers gives a
+runtime-sized array, an `atomic`, which WGSL does not allow in a uniform, and an array of arrays,
+which the compiler refuses in a uniform (§51)). A struct needs no binding to carry them, so a module of helpers gives a
 host its offsets. A struct that is only an entry's interface carries neither. Each field of a
 layout has a `shape` (`FieldLayout.shape` of `reflect()`), which says the element, the length
 and the stride of an array and the column stride of a matrix, and has none for a field of an

@@ -108,7 +108,10 @@ export function reflectModule(
   m = inheritSpellings(withoutKernels(m), m);
   const plan = spellingsOf(m);
   if (opts?.console === 'gpu')
-    return reflectModule(inheritSpellings(consoleBuffer(m).module, m), { ...opts, console: 'cpu' });
+    return {
+      ...reflectModule(inheritSpellings(consoleBuffer(m).module, m), { ...opts, console: 'cpu' }),
+      structs: reflectedStructs(new Map(m.structs.map((s) => [s.name, s])), plan.wgsl),
+    };
   const structs = new Map(m.structs.map((s) => [s.name, s]));
   const { bindings: allBindings, lowered } = bindingsIncludingInjected(m, opts?.fp64Flavor);
   const stages = bindingStages(lowered);

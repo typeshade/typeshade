@@ -329,6 +329,29 @@ describe('hasValidLayout', () => {
     }
   });
 
+  it('refuses an array of arrays under std140 only, at any depth and inside a struct or an array', () => {
+    const holder: StructDecl = {
+      name: 'H',
+      fields: [{ name: 'a', type: arrayT(arrayT(f32T, 2), 3) }],
+    };
+    for (const decl of [
+      one(arrayT(arrayT(f32T, 2), 3)),
+      one(arrayT(arrayT(vec4fT, 2), 3)),
+      one(arrayT(arrayT(arrayT(f32T, 2), 2), 2)),
+      one(structT('H')),
+      one(arrayT(structT('H'), 2)),
+    ]) {
+      expect(valid(decl, 'std140', [holder])).toBe(false);
+      expect(valid(decl, 'std430', [holder])).toBe(true);
+    }
+    expect(valid(one(arrayT(vec4fT, 3)), 'std140')).toBe(true);
+    expect(
+      valid(one(arrayT(structT('In'), 3)), 'std140', [
+        { name: 'In', fields: [{ name: 'a', type: f32T }] },
+      ]),
+    ).toBe(true);
+  });
+
   it('is true for an empty struct', () => {
     expect(valid({ name: 'S', fields: [] }, 'std140')).toBe(true);
   });

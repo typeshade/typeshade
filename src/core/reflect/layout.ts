@@ -329,6 +329,7 @@ const sharableType = (
     case 'array':
       return (
         (t.size !== undefined || (runtimeSizedAllowed && layout === 'std430')) &&
+        (layout === 'std430' || t.elem.kind !== 'array') &&
         sharableType(t.elem, layout, structs, false)
       );
     case 'struct': {

@@ -11,8 +11,9 @@ import { hasValidLayout, structLayout, type StructLayout } from './layout.js';
  *  - `name`: the authored name, the one a host reads by.
  *  - `emitted`: the WGSL spelling (Rule 11.10).
  *  - `uniform`: the std140 layout, present when every field is host-shareable under std140:
- *    no `bool`, no handle type, no two-row matrix, no runtime-sized array and no `atomic`, alone or
- *    inside a nested struct or an array (WGSL allows none in the uniform address space).
+ *    no `bool`, no handle type, no two-row matrix, no runtime-sized array, no `atomic` and no array
+ *    of arrays, alone or inside a nested struct or an array (WGSL allows no atomic in the uniform
+ *    address space, and the compiler refuses an array of arrays in a uniform).
  *  - `storage`: the std430 layout, present when every field is host-shareable under std430:
  *    no `bool` and no handle type. A runtime-sized array is valid as the last field, and an `atomic`
  *    is valid.
@@ -28,8 +29,6 @@ export interface ReflectedStruct {
   readonly storage?: StructLayout;
 }
 
-const COMPILER_MADE = /^(_Pad16_|DF64Vec|DF64Mat)/;
-
 const isEntryInterface = (s: StructDecl): boolean =>
   s.fields.some((f) => {
     const io = ioAttrOf(f);
@@ -41,7 +40,7 @@ export function reflectedStructs(
   wgsl: TargetSpellings,
 ): ReflectedStruct[] {
   return [...structs.values()]
-    .filter((s) => !COMPILER_MADE.test(s.name) && !isEntryInterface(s))
+    .filter((s) => !isEntryInterface(s))
     .map((s) => ({
       name: s.name,
       emitted: emittedName(wgsl.structs, s.name),
