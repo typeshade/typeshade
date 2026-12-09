@@ -70,7 +70,7 @@ export function refDefaults(W: number, H: number, V: any) {
   return {
     seed: 1, frame: 0, spp: 4, maxOrders: 48, flat: 0, open: 0, bed: 1, wet: 1, rule: 0, sunScale: 1, skyScale: 1, aerialOn: 1,
     coneAngle: 0.25, coneMix: 0.5, bound: surfaceBound(V, false), bedScale: 1, size: [W, H], photons: 0, bedDepth: 0,
-    bedColor: [0, 0, 0], useMap: 0, phaseMode: 1, probeRay: 0, target: 0, slots: 0, budget: 0, sunWiden: 1, tilt: 0, origin: [0, 0, 0], line: 0, direction: [0, 0, 1], extra: 0, tile: [0, 0],
+    bedColor: [0, 0, 0], useMap: 0, phaseMode: 1, probeRay: 0, target: 0, slots: 0, budget: 0, sunWiden: 1, only: 0, tilt: 0, origin: [0, 0, 0], line: 0, direction: [0, 0, 1], extra: 0, tile: [0, 0],
   } as Record<string, any>;
 }
 

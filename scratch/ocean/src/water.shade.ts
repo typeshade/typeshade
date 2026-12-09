@@ -154,6 +154,11 @@ export function surfStep(gid: builtin<"global_invocation_id">): void {
   textureStore(surfNext, at, vec4(active, residual, breaking, 0));
 }
 
+function onScreen(world: vec3): bool {
+  const clip = V.viewProj * vec4(world, 1);
+  return clip.w > 0 && abs(clip.x) <= clip.w && abs(clip.y) <= clip.w;
+}
+
 function pixelOf(world: vec3): vec2i {
   const clip = V.viewProj * vec4(world, 1);
   const uv = (clip.xy / clip.w) * vec2(0.5, -0.5) + 0.5;
@@ -207,7 +212,7 @@ export function fs(w: WaterVarying): vec4 {
   const bentDepth = textureLoad(sceneDepth, bent, 0).x;
   const bentBed = unproject(bent, bentDepth);
   const bentSky = bentDepth > 0.99999;
-  const usable = !bentSky && distance(bentBed, V.camera) > range && bentBed.y < w.world.y;
+  const usable = onScreen(w.world + inWater * guess) && !bentSky && distance(bentBed, V.camera) > range && bentBed.y < w.world.y;
   const bed = select(straightBed, bentBed, usable);
   const bedRadiance = select(straight, textureLoad(sceneColor, bent, 0).rgb, usable);
   const open = select(straightSky, false, usable);
@@ -257,6 +262,18 @@ export function fs(w: WaterVarying): vec4 {
   }
   if (V.debug == 8) {
     color = V.sunIrradiance * vec3(cover, cover, cover) * 0.2;
+  }
+  if (V.debug == 24) {
+    color = sky * reflectance;
+  }
+  if (V.debug == 25) {
+    color = leaving;
+  }
+  if (V.debug == 26) {
+    color = skyRadiance(vec3(mirror.x, abs(mirror.y), mirror.z)) * reflectance;
+  }
+  if (V.debug == 27) {
+    color = skyRadiance(vec3(mirror.x, abs(mirror.y), mirror.z)) * fresnel(max(dot(n, toEye), 0), O.index);
   }
   color = aerial(color, -toEye, range);
   const edge = smoothstep(0.0, 0.03, path);

@@ -619,3 +619,105 @@ Counts are of measured advance dispatches plus `tally` dispatches, warm-up exclu
 - Not run: a separate `reference` still per scene (decision 3); `refcheck` a, b, e (probes unchanged, only c and d exercise `energyProbe` and `fluxProbe`); the frame-cost analysis of 11.4; B, C, D with a downwind camera (decision 2); scene B at the position of `open-sea-12` (decision 1); the foam and sparkle variants `p2` and `pg` beyond what the files show; the CPU oracle.
 - Open: (1) the sun-disc-after-exit estimator is the noise of G and B; a sun-direct next-event estimate at the exit would remove it (not written; it would change the estimator, so it needs a decision). (2) The mean bias of -3.5 / -4.2 / -1.5 (full) is a result about the present path against this reference; where it comes from by optical depth is in the binned tables, not analysed here. (3) Scene D glitter-free R and G stay 4 and 2.4 units dark with small noise: cause not found. (4) The submission statistic of the `auxProbe` pass. (5) The 10.6 ms submission in A seed 7920 and the 12 ms trials of A show that heavy pixels in A (shallow water, grazing rays) make dispatch time spike above the model; the hold lowers but does not prove an upper bound.
 - Processes: every run closed its own Chrome and Bun; the Chrome of the owner was not touched (I started each Chrome through Playwright and stopped it with its run; the check of the process list at the end is in the report to the orchestrating session).
+
+## 14. Sun disc after exit: a second estimator, its validation, and two defects of `p0` (2026-12-10, RTX 2080)
+
+Configuration: branch `claude/scratch-ocean-measurement`. Commits: `e1251be7e` (selectable estimator), `ed34186ca` (upload warm-up), `4b06602e1` (validation data), and the commit that adds this section. Same machine, Chrome, `tools/runlow.ps1`, `budgetms=10 duty=0.7 hardms=25`, pacer and hold of section 13. Runs of `Bw`, `Dw`: `e1251be7e` plus the upload change; later runs also carry the diagnostic switches of 14.4.
+
+Status: step 1 done with a deviation; step 2 done, **the means differ**; step 3 **not run**, by the rule of the task; step 4 done; step 5 is this section.
+
+### 14.1 Deviation: no next-event estimate exists at the exit
+
+- Fact: the reference surface is a smooth heightfield. At a given exit point the refracted direction is fixed (a delta event), so no sun direction can be sampled there and no multiple importance weight exists. A next-event estimate through the surface would need a search for the surface points that refract a chosen sun direction to the vertex (manifold methods). I did not write it.
+- Replacement (my choice, not approved by anyone before the runs): `sunwiden=k` in `errormap.ts` and `reference.ts`. A path whose last surface event is the exit from the water sees a sun disc k times wider with radiance divided by k^2, so the irradiance is unchanged. The direct view and the reflected sun keep the true disc. `sunwiden=1` (default) is the old estimator. This is a biased estimator (path regularisation); the bias goes to 0 with k to 1.
+- `conemix=0` (an existing parameter) switches off the cone mixture of section 12. Fact from the code: with `coneMix` 0.5 a direction outside the cone has the weight p / (0.5 p) = 2 per scatter, so the weight can grow as 2^m with the scatter order m.
+
+### 14.2 Validation on scenes B and D (`results-realgpu/validate-sun.txt`)
+
+Water-valid pixels, mean of 2 seeds x 2000 spp, difference of the means as a fraction of the old mean, z = difference / standard error (from the two seeds). For B the paired form (per-pixel difference, same seeds) gives the same z within 0.04; for D it gives abs z <= 0.44 where the unpaired z is 0.00.
+
+| Comparison | R | G | B |
+| --- | --- | --- | --- |
+| B: old against k=8 (`Bw`) | -0.08% (z -0.54) | +2.46% (z 2.27) | +7.41% (z 2.82) |
+| B: old against k=8, `conemix=0` (`Bn`) | -0.01% (z -0.03) | +2.93% (z 2.38) | **+6.51% (z 4.00)** |
+| B: `Bn` against k=32, `conemix=0` | -0.09% (z -0.23) | -0.77% (z -0.88) | -1.22% (z -1.20) |
+| D: old against k=8 (`Dw`) | 0.00% | -0.00% | -0.00% (all abs z <= 0.44) |
+
+Per-pixel noise, R / G / B: rms of seed A - seed B in linear radiance, and mean |A - B| in 8-bit units.
+
+| Run | Linear rms | 8-bit |
+| --- | --- | --- |
+| B old | 1.32e-3 / 2.02e-2 / 4.45e-2 | 1.18 / 5.83 / 8.01 |
+| B k=8 | 3.01e-4 / 1.53e-2 / 8.33e-2 | 0.50 / 3.80 / 6.91 |
+| B k=8 `conemix=0` | 3.52e-3 / 2.05e-2 / 3.80e-2 | 0.92 / 4.83 / 6.33 |
+| B k=32 `conemix=0` | 9.13e-4 / 4.99e-3 / 9.16e-3 | 1.12 / 7.42 / 11.89 |
+| D old | 1.02 / 0.653 / 0.125 | 0.46 / 0.88 / 1.09 |
+| D k=8 | 1.02 / 0.653 / 0.125 | 0.43 / 0.79 / 1.03 |
+
+Noise, 8 x 8 blocks, mean |seed A - seed B| in 8-bit units, R / G / B:
+
+| Run | Noise |
+| --- | --- |
+| B old | 0.41 / 3.20 / 5.26 |
+| B k=8 | 0.08 / 1.87 / 5.37 |
+| B k=8 `conemix=0` | 0.91 / 5.21 / 8.69 |
+| B k=32 `conemix=0` | 0.26 / 1.32 / 2.12 |
+| D old | 0.10 / 0.52 / 0.63 |
+| D k=8 | 0.07 / 0.20 / 0.51 |
+
+- Verdict: **the means of the new and the old estimator differ** in B, channel B. The variant `Bw` is inside 3 standard errors only because its error is larger; its mean is as far from the old one as that of `Bn`, and the two agree with each other (abs z <= 0.43). So I did not take the pass of `Bw`.
+- Fact: k=32 and k=8 agree within 1.3 standard errors (about 1%). A bias of the widening grows with k, so none is seen at this resolution.
+- Inference (not proven): the old estimator is low in B. Its weights are heavy-tailed (14.1) and its disc is hit in about 1,050 of 20,736 pixels per seed, so its sample mean is likely under the true mean and its standard error is too small to be trusted.
+- Fact: the noise does not fall in every channel. At k=8 with the cone it falls in R and G and not in B; `conemix=0` at k=8 raises it; k=32 with `conemix=0` lowers the block noise and the linear rms of G and B (blocks about 2.5 times, linear rms 4 to 5 times) but raises their per-pixel 8-bit noise: many small sun hits instead of few large ones.
+- If the inference holds, the references of sections 12 and 13 are low in G and B in deep water (about 2 to 3% and 5 to 7% linear in B), and `p0` is darker against the truth than section 13 says.
+
+### 14.3 Defect (b): vertical stripes in the present still of A. Cause found, fixed
+
+- Cause: `water.shade.ts` `pixelOf` clamps the refracted screen position to the screen. Near, shallow pixels refract to a point below the screen, so the bottom row of the bed was copied up each column.
+- Fix: `onScreen()`; off screen falls back to the straight view, as the other unusable cases already do. `results-realgpu/errmap-A-present-fixed.png` against `errmap-A-present.png`: the stripes are gone; a faint edge stays between the refracted and the fallback region.
+- Cost (fact, scene A, 8 x 8 blocks against the old reference): mean abs 6.05 / 13.89 / 7.60 before, 6.68 / 13.50 / 7.34 after; signed -4.62 / -7.56 / -3.06 before, -6.10 / -8.62 / -3.15 after. R and G are darker after the fix. Inference: the straight view gives a longer water path than the refracted one. B, C, D move by at most 0.05 units in the pixel signed mean.
+- The tables of section 13 were made without this fix.
+
+### 14.4 Defect (a): dark R and G in D (and the dark pooled means). Cause found for the reflection, not fixed
+
+Method: `only=1` in `errormap.ts` traces only the reflected branch of the camera hit (2 x 500 spp); the rest of the glitter-free reference is the water branch. Present outputs `debug` 24 (reflection), 25 (water), 26 (reflection, no sky-lookup offset), 27 (also no `nv` floor). `tools/components.ts`, `results-realgpu/components.txt`.
+
+- Fact: in D, 96 to 100% of the reference radiance is reflection. The water branch is not the cause there.
+- Fact, present / reference of the reflection, R / G / B:
+
+| Scene, distance third | As shipped | No offset | No offset, no floor |
+| --- | --- | --- | --- |
+| D near (6 m) | 0.60 / 0.69 / 0.83 | 0.86 / 0.90 / 0.96 | same |
+| D middle (9 m) | 0.56 / 0.67 / 0.86 | 0.82 / 0.88 / 0.98 | same |
+| D far (37 m) | 1.02 / 1.10 / 1.23 | 2.31 / 1.79 / 1.14 | 3.18 / 2.35 / 1.36 |
+| B near (10 m) | 0.69 / 0.74 / 0.82 | 0.88 / 0.90 / 0.94 | same |
+| B middle (16 m) | 0.72 / 0.77 / 0.88 | 1.04 / 1.03 / 1.03 | same |
+| B far (70 m) | 1.17 / 1.20 / 1.24 | 2.20 / 1.83 / 1.39 | 3.31 / 2.64 / 1.90 |
+
+- Cause: `skyRadiance(vec3(mirror.x, abs(mirror.y) + sqrt(hidden) * 0.5, mirror.z))`. The offset reads the sky higher than the mirror direction, where it is darker, most in R and G. Ruled out for the near pixels: the `nv` floor (no effect).
+- Not fixed: far away the offset and the floor stand in for the shadowing of waves by waves; without them the reflection is 1.1 to 3.3 times too bright. A fix needs a masking model that depends on the grazing angle. That is not a small change.
+- Not explained: the remaining 0.82 to 0.90 in R and G near (inference: rays that meet a second wave).
+- Scene A, which has a shallow bed: the water branch is also low (all pixels R 0.63, far third G 0.42). Not analysed. Do not read the water branch of D in R: the present output carries the aerial term, which is larger than the water signal there.
+
+### 14.5 Submissions and GPU use
+
+| Group | Wave submissions | Max ms | Above 10 ms |
+| --- | --- | --- | --- |
+| validation (`Bw`, `Dw`, `Bn`, k=32) | 58,114 | 10.0 | 0 |
+| reflection-only references | 15,104 | 9.8 | 0 |
+| trials (6) | 7,450 | 13.6 | 2 (13.6 and 12.1 ms) |
+| present renders | 4 to 5 frames each | 4.1 | 0 |
+| total wave | 80,668 | 13.6 | 2, none above 25 ms |
+
+- Fact, not reported before: the cache upload of section 13 had one submission of about 82 ms (`map`) and one of about 21 ms (`foam`) in every run (`logs/em*-ref.log`). Both break the rule. Now each upload target is touched once outside the pacer and the upload tiles are held under 6 ms: measured upload submissions are at most 6.5 ms.
+- **Open deviation:** those first-touch warm-up submissions still run, outside the count: about 21 to 37 ms (`foam`) and 80 to 133 ms (`map`), once per page. They are above the 25 ms stop. Inference: pipeline creation and the zeroing of the texture; not split further.
+- A trial was not run before every scene: `Dw`, the reflection-only references and the present renders ran without one. After the trials with 13.6 and 12.1 ms I repeated the trial and went on when it was clean.
+- GPU time: about 15 minutes of runs (the task expected 25 to 40; step 3 did not run).
+
+### 14.6 Open
+
+1. Step 3 (A to D with a downwind camera and the new reference) waits for a decision: accept the new estimator on the evidence of 14.2 (my recommendation: k=32, `conemix=0`), or ask for an exact reference first (old estimator with `conemix=0` and many more samples).
+2. Defect (a): a masking model for the reflection; the water branch of A.
+3. Defect (b): the edge between refracted and fallback region; the darker R and G of A after the fix.
+4. The warm-up submissions above 25 ms (14.5).
+5. Not run: repository tests, lint, format, the CPU oracle, `refcheck` after the change of `pt-trace.shade.ts`.

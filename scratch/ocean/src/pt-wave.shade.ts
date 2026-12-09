@@ -218,7 +218,7 @@ function finishTrace(p: Path, finished: bool, rng: Rng): void {
   if (!finished) {
     p.stuck += 1;
   }
-  if (p.stage < 1.5) {
+  if (p.stage < 1.5 && !(R.only > 0.5 && R.only < 1.5)) {
     startTrace(p, p.pos2, p.dir2, true, p.beta2, 2.0, rng);
     return;
   }

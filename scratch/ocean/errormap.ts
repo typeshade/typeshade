@@ -49,7 +49,7 @@ export async function errorMap(ctx: Ctx) {
   const base = refDefaults(W, H, V);
   const R0 = {
     ...base, useMap: num('usemap', 0), spp, maxOrders: num('orders', 48), flat: 0, open: 0, bed: 1, wet: 1, rule: num('rule', 0), aerialOn: 1,
-    coneAngle: num('cone', 0.25), coneMix: num('conemix', 0.5), bound: surfaceBound(V, false), bedScale: 1, bedDepth: 5, bedColor: [0.5, 0.5, 0.5], extra: num('cap', 300), sunWiden: num('sunwiden', 1),
+    coneAngle: num('cone', 0.25), coneMix: num('conemix', 0.5), bound: surfaceBound(V, false), bedScale: 1, bedDepth: 5, bedColor: [0.5, 0.5, 0.5], extra: num('cap', 300), sunWiden: num('sunwiden', 1), only: num('only', 0),
   };
   const files: Record<string, string> = {};
   const n = W * H;
@@ -108,7 +108,7 @@ export async function errorMap(ctx: Ctx) {
   } else {
     const fine: [number, number] = [num('fgx', 768), num('fgy', 432)];
     const grid0: [number, number] = [GRID[0], GRID[1]];
-    const variants: [string, number, any, [number, number]][] = [['p0', 20, O, grid0], ['p1', 21, O, grid0], ['p2', 22, O, grid0], ['pr', 20, { ...O, backscatter: O.backscatter.map((v: number, c: number) => v * RESCALE[c]!) }, grid0], ['pg', 20, O, fine]];
+    const variants: [string, number, any, [number, number]][] = [['p0', 20, O, grid0], ['p1', 21, O, grid0], ['p2', 22, O, grid0], ['pr', 20, { ...O, backscatter: O.backscatter.map((v: number, c: number) => v * RESCALE[c]!) }, grid0], ['pg', 20, O, fine], ['cr', 24, O, grid0], ['cw', 25, O, grid0], ['cn', 26, O, grid0], ['cf', 27, O, grid0]];
     const keepParams = params.get('variants') ?? 'p0,p1,p2,pr';
     for (const [name, debug, optics, grid] of variants) {
       if (!keepParams.split(',').includes(name)) continue;
