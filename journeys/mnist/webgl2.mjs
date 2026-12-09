@@ -1,7 +1,7 @@
 // Browser-only WebGL2 backend for the same MNIST TypeShade pack used by WebGPU.
 // WebGL2 has no native compute shaders: the runtime executes Pack.gl.computes
 // through generated GLSL ES 3.00 passes. This is intentionally not a CPU fallback.
-import { array, createRuntime } from '../../src/runtime.ts';
+import { array, createDevice } from '../../src/runtime.ts';
 
 const ENTRY_NAMES = ['forward', 'objective', 'reduce', 'backward', 'update', 'predict'];
 
@@ -14,9 +14,9 @@ export async function webgl2Backend(host, pack) {
       );
   }
 
-  const rt = await createRuntime({ prefer: ['webgl2'], programs: [pack] });
-  if (rt.tier !== 'webgl2') throw new Error(`Unexpected MNIST tier: ${rt.tier}`);
-  const program = rt.load(pack);
+  const dev = await createDevice({ prefer: ['webgl2'], programs: [pack] });
+  if (dev.tier !== 'webgl2') throw new Error(`Unexpected MNIST tier: ${dev.tier}`);
+  const program = dev.load(pack);
   const pipelines = {};
   const bindings = Object.fromEntries(
     Object.entries(host).map(([name, value]) => [name, array(value)]),
@@ -25,11 +25,11 @@ export async function webgl2Backend(host, pack) {
     for (const name of ENTRY_NAMES) pipelines[name] = await program.compute(name);
   } catch (error) {
     for (const value of Object.values(bindings)) value.dispose();
-    rt.destroy();
+    await dev.dispose();
     throw error;
   }
 
-  const gl = rt.device;
+  const gl = dev.native;
   const ext = gl.getExtension('WEBGL_debug_renderer_info');
   const info = {
     version: gl.getParameter(gl.VERSION),
@@ -42,7 +42,7 @@ export async function webgl2Backend(host, pack) {
   let submissions = 0;
   let disposed = false;
   return {
-    tier: rt.tier,
+    tier: dev.tier,
     info,
     transfers: {
       label: 'WebGL2 pass emulation; device memory/transfer counters not instrumented',
@@ -70,7 +70,7 @@ export async function webgl2Backend(host, pack) {
           .find((item) => item.name === entry)
           .bindings.map(({ name }) => [name, values[name]]),
       );
-      const frame = rt.frame();
+      const frame = dev.frame();
       frame.dispatch(pipelines[entry], reached, workgroups);
       await frame.submit();
       submissions++;
@@ -80,13 +80,13 @@ export async function webgl2Backend(host, pack) {
       return bindings[name].read();
     },
     telemetry() {
-      return { submissions, tier: rt.tier, ...info };
+      return { submissions, tier: dev.tier, ...info };
     },
-    destroy() {
+    async destroy() {
       if (disposed) return;
       disposed = true;
       for (const value of Object.values(bindings)) value.dispose();
-      rt.destroy();
+      await dev.dispose();
     },
   };
 }
