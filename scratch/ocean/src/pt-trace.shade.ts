@@ -41,7 +41,7 @@ function sunCoverage(dir: vec3): f32 {
   return select(0.0, 1 - smoothstep(SUN_EDGE - 2e-6, SUN_EDGE + 2e-6, oneMinusCos), dot(dir, V.sunDir) > 0);
 }
 
-function environment(dir: vec3): vec3 {
+export function environment(dir: vec3): vec3 {
   return R.skyScale * skyRadiance(dir) + R.sunScale * (V.sunIrradiance / A.sunSolidAngle) * sunCoverage(dir);
 }
 

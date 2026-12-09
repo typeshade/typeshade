@@ -5,6 +5,7 @@ import { atmosphereFor, opticsFor } from './physics.ts';
 import { TERRAIN } from './settings.ts';
 import { Pacer, pacerOptions } from './pacer.ts';
 import { MAP_NAMES, dummyMap, loadCachedState } from './cacheworld.ts';
+import { WaveRunner } from './wave.ts';
 
 export interface Ctx {
   params: URLSearchParams;
@@ -55,7 +56,7 @@ export async function buildWorld(ctx: Ctx, W: number, H: number, st: { sunElevat
   const path = device.load(pathModule);
   const flux = device.load(fluxModule);
   const entries: Record<string, any> = {};
-  for (const n of ['reference', 'rayProbe', 'inverseProbe']) entries[n] = await path.compute(n);
+  for (const n of ['advancePixels', 'advanceProbe', 'tally', 'inverseProbe']) entries[n] = await path.compute(n);
   for (const n of ['fluxProbe', 'energyProbe']) entries[n] = await flux.compute(n);
   return { device, scene, sim, terrain, ocean, time, st, view: (c) => scene.view(c, st, ocean, time, 0), O, A, shared, path, flux, entries, V };
 }
@@ -69,7 +70,7 @@ export function refDefaults(W: number, H: number, V: any) {
   return {
     seed: 1, frame: 0, spp: 4, maxOrders: 48, flat: 0, open: 0, bed: 1, wet: 1, rule: 0, sunScale: 1, skyScale: 1, aerialOn: 1,
     coneAngle: 0.25, coneMix: 0.5, bound: surfaceBound(V, false), bedScale: 1, size: [W, H], photons: 0, bedDepth: 0,
-    bedColor: [0, 0, 0], useMap: 0, tilt: 0, origin: [0, 0, 0], line: 0, direction: [0, 0, 1], extra: 0, tile: [0, 0],
+    bedColor: [0, 0, 0], useMap: 0, phaseMode: 1, probeRay: 0, target: 0, slots: 0, budget: 0, tilt: 0, origin: [0, 0, 0], line: 0, direction: [0, 0, 1], extra: 0, tile: [0, 0],
   } as Record<string, any>;
 }
 
@@ -106,6 +107,16 @@ export async function runProbe(w: World, entry: string, bindings: Record<string,
     }
   }
   console.log(`probe ${entry}: ${JSON.stringify(pacer.stats())}`);
+  return Float32Array.from(await buf.read());
+}
+
+export async function runWaveProbe(w: World, bindings: Record<string, unknown>, groups: number, perThread: number) {
+  const slots = groups * 64;
+  const runner = new WaveRunner(w.device, { advance: w.entries.advanceProbe, tally: w.entries.tally }, slots, pacerOptions((k, d) => Number(new URLSearchParams(location.search).get(k) ?? d)));
+  const buf = array(slots * 11 * 4, 'f32');
+  const stats = await runner.run(bindings, { ...(bindings.R as object), probeRay: 1 }, { probeOut: buf }, perThread, Number(new URLSearchParams(location.search).get('maxsec') ?? 600), 8);
+  console.log(`wave probe: ${JSON.stringify({ ...stats, firstMs: undefined })}`);
+  if (stats.aborted || !stats.complete) throw new Error(`wave probe did not complete: ${stats.abortMessage || `min samples ${stats.samplesMin} of ${perThread}`}`);
   return Float32Array.from(await buf.read());
 }
 

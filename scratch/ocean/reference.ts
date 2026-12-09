@@ -1,10 +1,11 @@
 import { array } from 'typeshade/runtime';
-import { Pacer, pacerOptions } from './pacer.ts';
+import { pacerOptions } from './pacer.ts';
+import { WaveRunner, type WaveStats } from './wave.ts';
 import { buildWorld, refDefaults, surfaceBound, tonemap, hex, b64, type Ctx } from './ptcommon.ts';
 
 export async function reference(ctx: Ctx) {
   const { params, out, num } = ctx;
-  const W = num('w', 480), H = num('h', 270), frames = num('frames', 8), spp = num('spp', 1);
+  const W = num('w', 480), H = num('h', 270), spp = num('spp', 1);
   const cam: any = { azimuth: num('az', 2.5), elevation: num('el', 0.08), radius: num('r', 20), height: num('hgt', 6), tx: num('tx', -300), tz: num('tz', 0), fov: num('fov', 0.9) };
   const st = { sunElevation: num('sun', 0.5), sunAzimuth: num('saz', 2.9), exposure: num('exp', 4), chlorophyll: num('chl', 0.2) };
   const probeWorld = await buildWorld(ctx, W, H, st, cam);
@@ -30,41 +31,32 @@ export async function reference(ctx: Ctx) {
   const accs: Float32Array[] = [];
   const t0 = performance.now();
   const options = pacerOptions(num);
-  const pacers: Pacer[] = [];
-  let framesDone = 0;
+  const waves: WaveStats[] = [];
+  const target = num('spp', 1);
   for (const seed of runs) {
-    const pacer = new Pacer(W, H, { ...options, maxSeconds: options.maxSeconds / runs.length });
-    pacers.push(pacer);
+    const runner = new WaveRunner(w.device, { advance: w.entries.advancePixels, tally: w.entries.tally }, W * H, options);
     const acc = array(W * H * 11 * 4, 'f32');
-    framesDone = 0;
-    for (let f = 0; f < frames; f++) {
-      const complete = await pacer.pass((tile) => {
-        const fr = w.device.frame();
-        fr.dispatch(w.entries.reference, { ...shared, R: { ...R0, seed, frame: f, tile: [tile.x, tile.y] }, accum: acc } as never, [tile.groupsX, tile.groupsY, 1]);
-        return fr;
-      });
-      if (!complete) break;
-      framesDone = f + 1;
-      if (f % 4 === 3) console.log(`seed ${seed} frame ${f + 1}/${frames}`);
-    }
+    const stats = await runner.run(shared, { ...R0, seed, frame: 0, phaseMode: num('phase', 1) }, { accum: acc }, target, options.maxSeconds / runs.length);
+    waves.push(stats);
+    console.log(`wave seed ${seed}: ${JSON.stringify({ ...stats, firstMs: stats.firstMs.map((v) => +v.toFixed(1)) })}`);
     accs.push(Float32Array.from(await acc.read()));
+    if (stats.aborted) break;
   }
-  out.pacer = pacers.map((p) => p.stats());
-  console.log(`pacer: ${JSON.stringify(out.pacer)}`);
+  out.pacer = waves;
   out.renderMs = performance.now() - t0;
-  const n = W * H, total = spp * framesDone;
+  const n = W * H, total = accs.map((a) => { let c = 0; for (let i = 0; i < n; i++) c += a[i * 44 + 3]!; return c / n; })[0]!;
   const images = accs.map((a) => {
     const img = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) img[i * 3 + c] = a[i * 44 + c]! / a[i * 44 + 3]!;
+    for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) img[i * 3 + c] = a[i * 44 + 3]! > 0 ? a[i * 44 + c]! / a[i * 44 + 3]! : 0;
     return img;
   });
   const mean = (img: Float32Array) => [0, 1, 2].map((c) => { let s = 0; for (let i = 0; i < n; i++) s += img[i * 3 + c]!; return s / n; });
-  const stats: Record<string, unknown> = { W, H, spp: total, frames, framesDone, pacer: out.pacer, seeds: runs, mean: images.map(mean), nan: images.map((img) => img.reduce((k, v) => k + (Number.isFinite(v) ? 0 : 1), 0)) };
+  const stats: Record<string, unknown> = { W, H, spp: total, pacer: out.pacer, seeds: runs, mean: images.map(mean), nan: images.map((img) => img.reduce((k, v) => k + (Number.isFinite(v) ? 0 : 1), 0)) };
   const a = accs[0]!;
-  const orderMean = Array.from({ length: 8 }, (_, k) => [0, 1, 2].map((c) => { let s = 0; for (let i = 0; i < n; i++) s += a[i * 44 + (2 + k) * 4 + c]! / (a[i * 44 + 3]!); return s / n; }));
-  const lastOrder = [0, 1, 2].map((c) => { let s = 0; for (let i = 0; i < n; i++) s += a[i * 44 + 4 + c]! / a[i * 44 + 3]!; return s / n; });
+  const orderMean = Array.from({ length: 8 }, (_, k) => [0, 1, 2].map((c) => { let s = 0; for (let i = 0; i < n; i++) s += a[i * 44 + (2 + k) * 4 + c]! / (Math.max(a[i * 44 + 3]!, 1)); return s / n; }));
+  const lastOrder = [0, 1, 2].map((c) => { let s = 0; for (let i = 0; i < n; i++) s += a[i * 44 + 4 + c]! / Math.max(a[i * 44 + 3]!, 1); return s / n; });
   let cut = 0, lost = 0, stuck = 0;
-  for (let i = 0; i < n; i++) { cut += a[i * 44 + 7]! / a[i * 44 + 3]!; lost += a[i * 44 + 40]! / a[i * 44 + 3]!; stuck += a[i * 44 + 41]! / a[i * 44 + 3]!; }
+  for (let i = 0; i < n; i++) { cut += a[i * 44 + 7]! / Math.max(a[i * 44 + 3]!, 1); lost += a[i * 44 + 40]! / Math.max(a[i * 44 + 3]!, 1); stuck += a[i * 44 + 41]! / Math.max(a[i * 44 + 3]!, 1); }
   stats.orderMean = orderMean; stats.lastOrderMeanAtCap = lastOrder; stats.maxOrders = R0.maxOrders;
   stats.cutMeanBeta = cut / n; stats.lostPerSample = lost / n; stats.stuckPerSample = stuck / n;
   if (images.length === 2) {

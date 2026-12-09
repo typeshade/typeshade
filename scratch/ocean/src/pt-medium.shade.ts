@@ -7,6 +7,14 @@ import { Rng, nextUnit } from "./pt-rng.shade.ts";
 
 const PI: f32 = 3.14159265358979;
 const TAU: f32 = 6.28318530717959;
+const TT_ALPHA: f32 = 0.99483;
+const TT_FORWARD: f32 = 0.93496;
+const TT_BACK: f32 = -0.39491;
+
+function particlePhase(cosine: f32): f32 {
+  const twoTerm = TT_ALPHA * henyeyGreenstein(cosine, TT_FORWARD) + (1 - TT_ALPHA) * henyeyGreenstein(cosine, TT_BACK);
+  return select(henyeyGreenstein(cosine, O.particleG), twoTerm, R.phaseMode > 0.5);
+}
 
 export function pick(v: vec3, i: u32): f32 {
   return select(select(v.z, v.y, i == 1), v.x, i == 0);
@@ -25,7 +33,7 @@ export function extinction(): vec3 {
 export function phase(cosine: f32): vec3 {
   const molecular = O.scattering - O.particleScattering;
   const total = max(O.scattering, vec3(1e-9, 1e-9, 1e-9));
-  return (molecular * waterPhase(cosine) + O.particleScattering * henyeyGreenstein(cosine, O.particleG)) / total;
+  return (molecular * waterPhase(cosine) + O.particleScattering * particlePhase(cosine)) / total;
 }
 
 function around(d: vec3, cosine: f32, azimuth: f32): vec3 {
@@ -48,7 +56,8 @@ export function samplePhase(d: vec3, hero: u32, rng: Rng): vec3 {
   const h = 4 * v - 2;
   const root = sqrt(h * h + 1);
   const rayleigh = (root + h) ** (1.0 / 3.0) - (root - h) ** (1.0 / 3.0);
-  const g = O.particleG;
+  const lobe = nextUnit(rng);
+  const g = select(O.particleG, select(TT_FORWARD, TT_BACK, lobe >= TT_ALPHA), R.phaseMode > 0.5);
   const k = (1 - g * g) / (1 - g + 2 * g * v);
   const henyey = select(1 - 2 * v, (1 + g * g - k * k) / (2 * g), abs(g) > 1e-3);
   const cosine = select(henyey, clamp(rayleigh, -1, 1), u < molecularShare);

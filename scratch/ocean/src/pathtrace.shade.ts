@@ -4,62 +4,79 @@ import { V, viewDir } from "./frame.shade.ts";
 import { O } from "./optics.shade.ts";
 import { R } from "./pt-ref.shade.ts";
 import { rngFor, nextUnit } from "./pt-rng.shade.ts";
-import { Gather, emptyGather, radianceAlong } from "./pt-trace.shade.ts";
+import { loadPath, storePath, rngOf, keepRng, advance, sampleFinished, afterSample, slotDone } from "./pt-wave.shade.ts";
 import { residualAt, surfaceAt } from "./pt-surface.shade.ts";
 import { firstHit } from "./pt-march.shade.ts";
 import { bedHeight } from "./terrain.shade.ts";
 
 declare const accum: storage<array<vec4>, "read_write">;
+declare const progress: storage<array<vec4>, "read_write">;
 declare const probeOut: storage<array<vec4>, "read_write">;
 declare const aux: storage<array<vec4>, "read_write">;
 
-@compute([8, 8, 1])
-export function reference(gid: builtin<"global_invocation_id">): void {
-  const px = gid.xy + vec2u(R.tile);
-  if (f32(px.x) >= R.size.x || f32(px.y) >= R.size.y) {
+@compute([64, 1, 1])
+export function advancePixels(gid: builtin<"global_invocation_id">): void {
+  if (gid.x >= R.slots) {
     return;
   }
-  const pixel = px.y * u32(R.size.x) + px.x;
-  const rng = rngFor(pixel, R.seed, R.frame);
-  const g = emptyGather();
-  for (let s: u32 = 0; s < R.spp; s++) {
-    const at = vec2(f32(px.x) + nextUnit(rng), f32(px.y) + nextUnit(rng));
-    radianceAlong(g, V.camera, viewDir(at), rng);
+  const p = loadPath(gid.x);
+  const rng = rngOf(p, gid.x);
+  for (let g = 0; g < 16; g++) {
+    advance(p, gid.x, rng);
+    if (!sampleFinished(p)) {
+      break;
+    }
+    const base = gid.x * 11;
+    let total = vec3(0, 0, 0);
+    for (let k: u32 = 0; k < 8; k++) {
+      total += p.byOrder[k].xyz;
+      accum[base + 2 + k] += vec4(p.byOrder[k].xyz, 0);
+    }
+    accum[base] += vec4(total, 1);
+    accum[base + 1] += vec4(p.last, p.cut);
+    accum[base + 10] += vec4(p.lost, p.stuck, 0, 0);
+    afterSample(p);
   }
-  const base = pixel * 11;
-  accum[base] += vec4(g.total, f32(R.spp));
-  accum[base + 1] += vec4(g.last, g.cut);
-  for (let k: u32 = 0; k < 8; k++) {
-    accum[base + 2 + k] += g.byOrder[k];
-  }
-  accum[base + 10] += vec4(g.lost, g.stuck, 0, 0);
+  keepRng(p, rng);
+  storePath(gid.x, p);
 }
 
 @compute([64, 1, 1])
-export function rayProbe(gid: builtin<"global_invocation_id">): void {
-  const rng = rngFor(gid.x, R.seed, R.frame);
-  let sum = vec3(0, 0, 0);
-  let sumSquares = vec3(0, 0, 0);
-  let lost = 0.0;
-  let stuck = 0.0;
-  const orders = array<vec4, 8>(vec4(0), vec4(0), vec4(0), vec4(0), vec4(0), vec4(0), vec4(0), vec4(0));
-  for (let s: u32 = 0; s < R.spp; s++) {
-    const g = emptyGather();
-    radianceAlong(g, R.origin, R.direction, rng);
-    sum += g.total;
-    sumSquares += g.total * g.total;
-    lost += g.lost;
-    stuck += g.stuck;
-    for (let k = 0; k < 8; k++) {
-      orders[k] += g.byOrder[k];
+export function advanceProbe(gid: builtin<"global_invocation_id">): void {
+  if (gid.x >= R.slots) {
+    return;
+  }
+  const p = loadPath(gid.x);
+  const rng = rngOf(p, gid.x);
+  for (let g = 0; g < 16; g++) {
+    advance(p, gid.x, rng);
+    if (!sampleFinished(p)) {
+      break;
     }
+    const base = gid.x * 11;
+    let total = vec3(0, 0, 0);
+    for (let k: u32 = 0; k < 8; k++) {
+      total += p.byOrder[k].xyz;
+      probeOut[base + 2 + k] += vec4(p.byOrder[k].xyz, 0);
+    }
+    probeOut[base] += vec4(total, 1);
+    probeOut[base + 1] += vec4(total * total, p.lost + p.stuck * 1000);
+    afterSample(p);
   }
-  const base = gid.x * 11;
-  probeOut[base] += vec4(sum, f32(R.spp));
-  probeOut[base + 1] += vec4(sumSquares, lost + stuck * 1000);
-  for (let k: u32 = 0; k < 8; k++) {
-    probeOut[base + 2 + k] += orders[k];
+  keepRng(p, rng);
+  storePath(gid.x, p);
+}
+
+@compute([256, 1, 1])
+export function tally(gid: builtin<"global_invocation_id">): void {
+  let lowest = 1e30;
+  let sum = 0.0;
+  for (let s: u32 = gid.x; s < R.slots; s += 256) {
+    const d = slotDone(s);
+    lowest = min(lowest, d);
+    sum += d;
   }
+  progress[gid.x] = vec4(lowest, sum, 0, 0);
 }
 
 @compute([64, 1, 1])

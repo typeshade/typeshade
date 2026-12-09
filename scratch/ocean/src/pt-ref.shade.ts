@@ -28,6 +28,11 @@ export class Ref {
   extra: f32;
   tile: vec2;
   useMap: f32;
+  phaseMode: f32;
+  probeRay: f32;
+  target: u32;
+  slots: u32;
+  budget: f32;
 }
 
 export declare const R: uniform<Ref>;
