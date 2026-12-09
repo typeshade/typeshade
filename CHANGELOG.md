@@ -28,7 +28,7 @@ OD-6).
 | `typeshade/runtime`    | split.total   | 189120        | 198627       | 194793         | 204376        |
 | `typeshade/fuse`       | bytes         | 127628        | 127945       | 131456         | 131783        |
 | `typeshade/fuse`       | split.initial | 17839         | 17839        | 18374          | 18102         |
-| `typeshade/fuse`       | split.total   | 127975        | 128201       | 131814         | 132047        |
+| `typeshade/fuse`       | split.total   | 127975        | 128205       | 131814         | 132047        |
 | `typeshade/algorithms` | bytes         | 71234         | 71234        | 71234          | 71574         |
 | `typeshade/algorithms` | split.initial | 70343         | 70343        | 70343          | 70594         |
 | `typeshade/algorithms` | split.total   | 70343         | 70343        | 70343          | 70594         |

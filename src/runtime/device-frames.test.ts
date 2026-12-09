@@ -249,6 +249,27 @@ describe('a Device on the WebGPU tier holds the frame layer (change 0174)', () =
     );
   });
 
+  it('a kernel call refuses a texture that was destroyed, and one destroyed after the call is issued runs', async () => {
+    const invert = await loadInvert();
+    const fake = fakeDevice();
+    Object.assign(fake.device, {
+      lost: new Promise(() => undefined),
+      createShaderModule: () => ({ getCompilationInfo: async () => ({ messages: [] }) }),
+      createComputePipeline: () => ({ getBindGroupLayout: () => ({}) }),
+      createComputePipelineAsync: async () => ({ getBindGroupLayout: () => ({}) }),
+    });
+    const dev = await createDevice({ device: fake.device });
+    const src = dev.texture({ size: [2, 2], format: 'rgba8unorm' });
+    const dst = dev.texture({ size: [2, 2], format: 'rgba8unorm', storage: true });
+    const call = invert(src, dst, 2, 2);
+    src.destroy();
+    await expect(call).resolves.toBeUndefined();
+    await expect(invert(src, dst, 2, 2)).rejects.toThrow(
+      'invert(): parameter "src" is a texture that was destroyed; make a new one with device.texture().',
+    );
+    await dev.dispose();
+  });
+
   it('submit() hands the host encoders to the queue', async () => {
     const fake = fakeDevice();
     Object.assign(fake.device, { lost: new Promise(() => undefined) });
@@ -467,6 +488,17 @@ declare const smp: sampler;
     await disposed;
   });
 
+  it('a texture destroyed after the call was issued does not fail the call', async () => {
+    const invert = await loadInvert();
+    const dev = await createDevice({ prefer: ['cpu'] });
+    const src = dev.texture({ size: [2, 2], format: 'rgba8unorm' });
+    const dst = dev.texture({ size: [2, 2], format: 'rgba8unorm', storage: true });
+    const call = invert(src, dst, 2, 2);
+    src.destroy();
+    await expect(call).resolves.toBeUndefined();
+    await dev.dispose();
+  });
+
   it('a kernel call refuses a texture that was destroyed', async () => {
     const invert = await loadInvert();
     const dev = await createDevice({ prefer: ['cpu'] });
@@ -474,7 +506,7 @@ declare const smp: sampler;
     const dst = dev.texture({ size: [2, 2], format: 'rgba8unorm', storage: true });
     src.destroy();
     await expect(invert(src, dst, 2, 2)).rejects.toThrow(
-      'A kernel call took a texture that was destroyed; make a new one with device.texture().',
+      'invert(): parameter "src" is a texture that was destroyed; make a new one with device.texture().',
     );
     await dev.dispose();
   });

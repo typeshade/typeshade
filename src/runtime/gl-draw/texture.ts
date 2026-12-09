@@ -80,6 +80,9 @@ export class GlTextureImpl implements Texture {
   get height(): number {
     return this.#h;
   }
+  get destroyed(): boolean {
+    return this.#destroyed;
+  }
   get kind(): GlTextureKind {
     return this.#kind;
   }
@@ -135,10 +138,6 @@ export class GlTextureImpl implements Texture {
   }
 
   async [CPU_MEMORY](): Promise<CpuMemory> {
-    if (this.#destroyed)
-      throw new TypeError(
-        'A kernel call took a texture that was destroyed; make a new one with device.texture().',
-      );
     const layout = layoutOf(this.format);
     const tex = this.#tex;
     const [w, h] = [this.#w, this.#h];

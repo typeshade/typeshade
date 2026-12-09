@@ -115,6 +115,17 @@ describe('a Device on the webgl2 tier holds the frame layer (change 0174)', () =
     expect(at('deleteTexture(')).toBeGreaterThan(at('texSubImage2D('));
   });
 
+  it('a texture destroyed after the call was issued does not fail the call', async () => {
+    const invert = await loadInvert();
+    const { dev } = await open();
+    const src = dev.texture({ size: [2, 2], format: 'rgba8unorm' });
+    const dst = dev.texture({ size: [2, 2], format: 'rgba8unorm', storage: true });
+    const call = invert(src, dst, 2, 2);
+    src.destroy();
+    await expect(call).resolves.toBeUndefined();
+    await dev.dispose();
+  });
+
   it('a kernel call refuses a texture that was destroyed', async () => {
     const invert = await loadInvert();
     const { dev } = await open();
@@ -122,7 +133,7 @@ describe('a Device on the webgl2 tier holds the frame layer (change 0174)', () =
     const dst = dev.texture({ size: [2, 2], format: 'rgba8unorm', storage: true });
     src.destroy();
     await expect(invert(src, dst, 2, 2)).rejects.toThrow(
-      'A kernel call took a texture that was destroyed; make a new one with device.texture().',
+      'invert(): parameter "src" is a texture that was destroyed; make a new one with device.texture().',
     );
     await dev.dispose();
   });

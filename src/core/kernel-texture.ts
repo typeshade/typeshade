@@ -1,3 +1,4 @@
+import { DEVICE_VIEW } from './host-entry/device-view.js';
 import { CPU_MEMORY, CpuTexture, hasCpuMemory, isCpuTexture } from './cpu-texture.js';
 
 export function cpuTextureOf(v: unknown): CpuTexture | undefined {
@@ -30,4 +31,26 @@ export async function cpuMemories(
     }
   }
   return { memory, stored };
+}
+
+export function destroyedTexture(
+  name: string,
+  params: readonly { readonly k: string; readonly name: string }[],
+  args: readonly unknown[],
+): TypeError | undefined {
+  const at = params.findIndex((p, i) => {
+    const v = args[i] as { destroyed?: unknown } | null;
+    return (
+      p.k === 'texture' &&
+      typeof v === 'object' &&
+      v !== null &&
+      v.destroyed === true &&
+      (hasCpuMemory(v) || DEVICE_VIEW in v)
+    );
+  });
+  return at < 0
+    ? undefined
+    : new TypeError(
+        `${name}(): parameter "${params[at]!.name}" is a texture that was destroyed; make a new one with device.texture().`,
+      );
 }
