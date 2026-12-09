@@ -132,7 +132,7 @@ The GLSL declares `layout(location = 0) in vec2 a_position;`.
 #### P3. A sampler has no GLSL name, and the pairs are listed (issue #2159)
 
 - `BindEntry.emittedGlsl` becomes optional: `emittedGlsl?: string`. It is absent on a `resourceKind: 'sampler'` entry, which covers a plain and a comparison sampler, because the GLSL declares no uniform for either (F6). It is present on every other kind, including a `texture` and a `storage-buffer` (the data texture's name). A storage texture has no GLSL form at all, and the GLSL emit refuses it. Its entry keeps `emittedGlsl`, because the name is the one a host would use were the form supported, and reflection describes the module and not an emit. `PackBinding.emittedGlsl` follows in the same way, which is the type change to the manifest. Nothing is released (OD-6).
-- `Reflection` gets `samplerPairs: readonly SamplerPair[]`, always present, empty when no call pairs a texture with a sampler.
+- `Reflection` gets `samplerPairs: readonly SamplerPair[]`, always present, empty when no call pairs a texture with a sampler. It also gets `pairsUnknown?: true` (below).
 
 ```ts
 export interface SamplerPair {
@@ -151,7 +151,11 @@ export interface SamplerPair {
   - One texture, two samplers: two rows with the same `texture` and no `glsl`. `reflect()` is target-neutral and reports both rows. The WGSL emits. The GLSL emit refuses with the sentence of F7, and the consumer can see why from the rows.
   - A depth texture with a comparison sampler: one row. `glsl` names the `sampler2DShadow` uniform.
 - Unpaired handles have no row: a texture that is only loaded, and a sampler that no call uses. Both stay in `bindGroups`.
-- A module with a `raw` statement in what its entries reach is opaque (`sampledTextures` returns `undefined`). The pairs of such a module are unknown. `samplerPairs` then lists every texture with every sampler of its kind: a plain sampler with each non-depth texture, and a comparison sampler with each depth texture. This is the conservative reading that `sampleType` already takes for the same module ("each of its `f32` textures but a multisampled one is `'float'`"). The product is taken for each entry that reaches the `raw` statement, and its rows carry that entry's `entry`. An entry that reaches none keeps its exact rows. The product can show a texture with two samplers where the real program has one, and so can show a refusal the real program does not have. Its rows then carry no `glsl`. It is a choice of this draft, and Question 2 asks for it.
+- A module with a `raw` statement in what its entries reach is opaque (`sampledTextures` returns `undefined`). The pairs of an entry that reaches such a statement are unknown, and `reflect()` does not guess them (OD-13: a guess can show a refusal that the real program does not have).
+  - `samplerPairs` has no row for an entry that reaches a `raw` statement. The rows of every other entry stay exact.
+  - `Reflection` gets `pairsUnknown?: true`. It is present when at least one entry reaches a `raw` statement, and absent otherwise. It is one flag of the whole `Reflection`, not a member of a row or of an `EntryInfo`.
+  - A consumer reads the flag so: where it is present, an entry with no row has pairs that are unknown or none, and the record does not tell which. Where it is absent, an entry with no row has no pair. The cost: with the flag present, the consumer cannot tell which entry reached the statement. A per-entry marker would tell it. Question 2 asks.
+  - A module with no entry and a `raw` statement has no row and the flag.
 - A module with no entry is read whole, as `sampledTextures` reads it, and its rows have no `entry`.
 
 Before and after, the repro (`tex`, `smp`, one entry):
@@ -380,13 +384,13 @@ Each item gives the action, the reason, the risk and whether it can be undone. T
    - Risk: a stored schema-3 manifest fails the new reader and is regenerated. The cost is one regeneration.
    - Undone: yes, by a later schema bump.
    - Option: keep the string in the manifest and strip the tuple in `ioOf`. It saves the schema change and keeps two spellings.
-2. A module with a `raw` statement lists every texture with every sampler of its kind.
-   - Action: `samplerPairs` is the full product by kind for such a module.
-   - Reason: `sampleType` takes the same conservative reading for the same module, so the fields agree.
-   - Risk: a consumer sets a sampler state on a texture that no call pairs. It does no harm.
+2. An entry that reaches a `raw` statement has no row, and `Reflection.pairsUnknown` says so.
+   - Action: `samplerPairs` has no row for such an entry, and `Reflection` gets `pairsUnknown?: true`.
+   - Reason: a guessed product can show a refusal that the real program does not have (OD-13).
+   - Risk: where the flag is present, a consumer cannot tell which entry reached the statement, and an entry with no row has pairs that are unknown or none. One new name.
    - Undone: yes.
-   - Option: `samplerPairs` is empty for such a module. A consumer that needs a pair then has none, and cannot tell why.
-   - Option: write an explicit marker, `pairsUnknown: true`, on `Reflection` and list no row for such an entry. This is a new name, and it states the fact without a guess.
+   - Option (the first draft): list every texture with every sampler of its kind for such an entry. It agrees with `sampleType` and can show a refusal that does not exist.
+   - Option: leave `samplerPairs` empty for such a module with no marker. A consumer cannot tell why.
 3. `Reflection.structs` leaves out the compiler-made structs (`_Pad16_*`, `DF64*`) and the entry IO structs.
    - Action: list the author's structs that are not only an entry's IO.
    - Reason: P4 gives the reasons. The bytes of the author's fields are already complete.
@@ -440,7 +444,7 @@ Each item gives the action, the reason, the risk and whether it can be undone. T
    - Option: `reflect()` only. The manifest keeps no GLSL name for an attribute, and the deviation of F15 stays.
    - Option: make no change. #2158 says binding by location works.
 
-The new names that a host reads are `interpolate`, `Interpolation`, `emittedGlsl` on `VertexAttr`, `GpuVertexAttr` and (Question 4) `EntryIoField` and `PackIo`, `emitted` on `GpuVertexAttr`, `pairsUnknown` (Question 2, option), `samplerPairs`, `SamplerPair` and its members `entry`, `texture`, `sampler` and `glsl`, `structs`, `ReflectedStruct` with `uniform` and `storage`, `shape` and `FieldShape`. Questions 1 to 9 ask for them. An answer to a question covers the names it holds (OD-14).
+The new names that a host reads are `interpolate`, `Interpolation`, `emittedGlsl` on `VertexAttr`, `GpuVertexAttr` and (Question 4) `EntryIoField` and `PackIo`, `emitted` on `GpuVertexAttr`, `pairsUnknown` (Question 2), `samplerPairs`, `SamplerPair` and its members `entry`, `texture`, `sampler` and `glsl`, `structs`, `ReflectedStruct` with `uniform` and `storage`, `shape` and `FieldShape`. Questions 1 to 9 ask for them. An answer to a question covers the names it holds (OD-14).
 
 ### Independent review record
 
