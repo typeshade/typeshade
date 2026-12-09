@@ -1,7 +1,7 @@
 ---
 id: '0175'
 title: reflect() tells a consumer that has no TypeShade each varying's interpolation, each GLSL attribute and sampler name, each struct's layout and each field's shape
-status: draft
+status: accepted
 rules:
   - '3.4'
   - '6.8'
@@ -36,7 +36,7 @@ downstream:
 
 | Field                         | Record                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Identity and status           | Proposal 0175, `status: draft`. The front matter is the identity and lifecycle authority.                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| Identity and status           | Proposal 0175, `status: accepted`. The front matter is the identity and lifecycle authority.                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | Date and attribution          | 2026-12-09, UTC (the drafting date). A Claude Code agent drafted it from issues #2158, #2159, #2160 and #2162, which a pilot filed on 2026-12-09 against `main` at `1735215e4d7b3079157a3804cbfc854957f20a02`. This row is attribution, not approval.                                                                                                                                                                                                                                                                                            |
 | Applicability / Effectivity   | `src/core/reflect.ts`, `src/core/reflect/` (`bind-entry.ts`, `entry-types.ts`, `layout.ts`, `reflection.ts`), `src/core/passes/texture-pairs.ts`, `src/core/manifest.ts`, `src/core/manifest-types.ts`, `src/core/host-pack-binding.ts`, `src/runtime/gl-draw/render-programs.ts`, `src/core/spelling-entry-io.ts`, `src/core/backends/glsl/entry-input-names.ts`, `docs/language-design.md` Rules 3.4, 6.8 and 11.10, `docs/use-typeshade-surface.md` §62 and §69. Targets: WGSL, GLSL ES 3.00 and the manifest. No release is assigned (OD-6). |
 | Review baseline               | `origin/main` at `1735215e4d7b3079157a3804cbfc854957f20a02`. Every "today" claim below was read at that commit on 2026-12-09.                                                                                                                                                                                                                                                                                                                                                                                                                    |
@@ -448,7 +448,7 @@ The new names that a host reads are `interpolate`, `Interpolation`, `emittedGlsl
 
 ### Independent review record
 
-- Reviewer: a Claude Code agent, Sonnet 5.5 (`claude-sonnet-5-5`), which did not write this draft. A session of the owner (Opus) wrote the draft at `da35e4ec`. The reviewer also wrote a separate proposal 0175 on the same issues before it knew of this draft (PR #2164). That text was closed. The review below compares the two.
+- Reviewer: a Claude Code agent, Sonnet, which did not write this draft. A session of the owner (Opus) wrote the draft at `da35e4ec`. The reviewer also wrote a separate proposal 0175 on the same issues before it knew of this draft (PR #2164). That text was closed. The review below compares the two.
 - Date: 2026-12-09, UTC.
 - Revision reviewed: `da35e4ec` of branch `claude/brave-heisenberg-iaxohu-0175`, against `origin/main` at `1735215e`.
 - Checks run: each file named in the facts was opened and each cited symbol was found. The programs of #2158, #2159, #2160 and #2162 were compiled, and `reflect()`, `packModule()` and `wgslLayout` were measured. `bun scripts/changes.ts`, `bun run docs:refs` and `bun run docs:impact` ran on the head of this branch.
@@ -490,7 +490,15 @@ Findings and answers:
 
 ### Approval and plan record
 
-This record does not yet apply. Acceptance will require the actual decision and its review or merge reference, the approved revision and scope, assigned responsibilities, agreed milestones and the validation evidence below. No approver, schedule or estimate is recorded here.
+- Decision: the owner answered Questions 1 to 9 on 2026-12-09 with "추천대로". The orchestrating session showed each question in the conversation with its recommendation first, the Rule 3.4 sentence before and after, and the JSON before and after, and it wrote this record. The recommendation shown for each question is its first line (Action) above. For Question 2 that is the marker `pairsUnknown`, which the orchestrating session recommended after the second review in place of the draft's full product.
+- What the answer decides: (1) the `Interpolation` tuple in `reflect()` and in the manifest, and `PACK_SCHEMA` 4; (2) `pairsUnknown` and no row for an entry that reaches a `raw` statement; (3) `Reflection.structs` holds the author's structs only; (4) `emittedGlsl` on `EntryIoField` and `PackIo`; (5) no `emittedGlsl` on a sampler record; (6) `entry` on each `samplerPairs` row; (7) `FieldShape` in the words of `PackLayout`; (8) the `uniform` and `storage` layouts in `reflect()` and in the manifest's `structs[]`; (9) `emittedGlsl` on `VertexAttr`, and `emitted` and `emittedGlsl` on the manifest's attribute.
+- Amended decision: answers 4 and 9 amend Proposal 0070, D3 (decided by the owner on 2026-10-13) for an entry input or output and a vertex attribute. The owner saw the warning and the sentence of Rule 3.4 before and after. Answer 5 amends "always present" of surface §62 and of Proposal 0151, P1.
+- Names: the answer covers each host-facing name that the list under "Questions for the owner" gives (OD-14).
+- Evidence: this pull request, #2165. The merge with `status: accepted` records the acceptance (OD-14, change 4).
+- Approved revision: the text of this pull request at its merge. The orchestrating session reads the final head.
+- Scope: P1 to P5 with the nine answers. N3 and every item of "Not in this proposal" that no answer names stay outside.
+- Responsibilities and dates: a new session implements the proposal. No date is agreed.
+- Plan: "Work owed, by part". The implementing pull requests say `Change: 0175`, measure the bundle (OD-18) and report one example before and after to the owner after each merge.
 
 ### Configuration and validation record
 
