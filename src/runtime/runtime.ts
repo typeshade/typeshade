@@ -5,6 +5,7 @@
 import type { ConsoleLog, ConsoleSink } from '../core/console.js';
 import { LiveSet } from './runtime/live-set.js';
 import { onGl } from './runtime/gl-tier.js';
+import { isWebGl2 } from './runtime/is-webgl2.js';
 import { checkPrefer } from './runtime/check-prefer.js';
 import { NO_CPU_PROGRAM } from './runtime/no-cpu-program.js';
 import { consoleReader } from './runtime/console-reader.js';
@@ -481,12 +482,6 @@ export class RuntimeImpl implements Runtime {
     this.#groups.clear();
     if (this.#owned) this.rhi.destroy();
   }
-}
-
-/** Whether `d` is a WebGL2 context: a `GPUDevice` has neither method. */
-export function isWebGl2(d: object): d is WebGL2RenderingContext {
-  const c = d as { getParameter?: unknown; createTransformFeedback?: unknown };
-  return typeof c.getParameter === 'function' && typeof c.createTransformFeedback === 'function';
 }
 
 /** Make a runtime: on the host's device or WebGL2 context, or on the first tier of `prefer` the
