@@ -1023,7 +1023,7 @@ describe('one resource model with the call layer (change 0025 step 3, Rule 11.8)
       configure({ runtime: null });
     }
     expect(() => configure({ runtime: {} as never })).toThrow(
-      'configure(): runtime takes a runtime from createRuntime(), or null.',
+      'configure(): runtime takes { device: device.native }, or null.',
     );
   });
 
