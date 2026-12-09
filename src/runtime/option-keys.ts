@@ -27,7 +27,7 @@ function refuseUnknownKey(
 }
 
 export const refuseUnknownSamplerKey = (options: object): void =>
-  refuseUnknownKey('rt.sampler()', 'SamplerOptions', options, SAMPLER_KEYS);
+  refuseUnknownKey('device.sampler()', 'SamplerOptions', options, SAMPLER_KEYS);
 
 export const refuseUnknownTextureKey = (options: object): void =>
-  refuseUnknownKey('rt.texture()', 'TextureOptions', options, TEXTURE_KEYS);
+  refuseUnknownKey('device.texture()', 'TextureOptions', options, TEXTURE_KEYS);
