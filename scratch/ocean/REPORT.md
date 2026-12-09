@@ -304,3 +304,63 @@ Stored in `scratch/ocean/`, 1920 x 1080 (the page viewport is 960 x 540 at the r
 - `shot-open-sea-12.png`: `bun scratch/ocean/run.ts render t=10 wind=12 beach=1 off=300 az=3.1416 el=0.05 hgt=3 w=1920 h=1080 png=1 shot=shot-open-sea-12.png` (300 m off the beach, facing the sea). The camera of the part 2 picture was not recorded, so this is a new view, and it is not a like-for-like replacement. Its foreground is the shoaling zone, not deep water: the foam in the lower third is in a depth where the breaking limit acts.
 - `shot-open-sea-5.png` was not rendered again.
 - `shot-beach.png` as rendered in part 2 is overwritten (history: `a6c66ae`).
+
+## 10. Real GPU, NVIDIA Turing (GeForce RTX 2080), 2026-12-09
+
+Configuration: branch head `9b9bf67cb` plus the changes of this section; Google Chrome (`C:\Program Files\Google\Chrome\Application\chrome.exe`) launched by Playwright with `--enable-unsafe-webgpu --ignore-gpu-blocklist --enable-features=Vulkan --disable-gpu-sandbox`; Windows 11, Bun 1.4.2; WebGPU tier. SwiftShader numbers are the stored results of `results/` (sections 4 and 9).
+
+Run: `REALGPU=1 CHROMIUM=<chrome.exe> bun scratch/ocean/run.ts <mode>`. Without `REALGPU` the launch is unchanged (SwiftShader flags). `bun scratch/ocean/adapter.ts` prints the adapter. Raw outputs: `results-realgpu/`.
+
+### 10.1 Adapter proof
+
+- WebGPU `requestAdapter()`: vendor `nvidia`, architecture `turing`, device `""`, description `""` (Chrome gives no device string), `isFallbackAdapter: false`.
+- WebGL `UNMASKED_RENDERER_WEBGL`: `ANGLE (NVIDIA, NVIDIA GeForce RTX 2080 (0x00001E87) Direct3D11 vs_5_0 ps_5_0, D3D11)`.
+- Not SwiftShader, not llvmpipe, not Basic Render Driver, not a fallback adapter.
+
+### 10.2 Physics checks (`validate`, `foamscan`, `wavediag`)
+
+Relative difference = (real GPU - SwiftShader) / SwiftShader.
+
+| Check | SwiftShader | Real GPU | Relative difference |
+| --- | --- | --- | --- |
+| Hs measured, 8 / 12 / 18 m/s | 1.64910 / 2.66207 / 3.67254 | 1.64966 / 2.66294 / 3.67374 | +3.4e-4 / +3.3e-4 / +3.3e-4 |
+| mss measured, 8 / 12 / 18 m/s | 0.0255367 / 0.0327491 / 0.0405483 | 0.0255546 / 0.0327720 / 0.0405767 | +7.0e-4 (all three) |
+| Phase speed, depth 200: relative error against theory | +1.58e-5 | -4.1e-7 | error 40 times smaller |
+| Phase speed, depth 2: relative error against theory | +1.42e-5 | +4.4e-7 | error 30 times smaller |
+| Fresnel exact, 0 / 45 / 80 deg | 0.0200593 / 0.0275214 / 0.346916 | 0.0200593 / 0.0275214 / 0.346916 | about 1e-7 (float precision) |
+| Transmittance, 1 / 5 / 20 m | 0.617557, 0.930607, 0.955006 / 0.0898224, 0.697960, 0.794385 / 6.5094e-5, 0.237314, 0.398221 | within 1e-6 absolute | float precision |
+| `foamscan wind=12 th=0.607` coverage | 0.0185123 | 0.0184688 | -2.3e-3 |
+| `wavediag`: against the wind, cascade 0 | 0.0196415 | 0.0196418 | +1.5e-5 |
+| `wavediag`: skewness at labels / at fixed positions | -0.032681 / -0.049741 | -0.032757 / -0.049840 | +2.3e-3 / +2.0e-3 |
+| `wavediag`: spacing at crests / troughs | 0.92983 / 1.07237 | 0.92973 / 1.07235 | -1.0e-4 / -2e-5 |
+| `wavediag`: slope check correlation / ratio | 0.994223 / 0.929658 | 0.994223 / 0.929339 | 0 / -3.4e-4 |
+| `wavediag`: elevation sd at T = 7.3 s | 0.569589 | 0.569575 | -2.4e-5 |
+
+- Fact: no check fails. Every physics result of SwiftShader is reproduced to 1e-3 or better.
+- Finding (fact): the checks do not agree to float precision (1e-7). The mss measured by `validate` differs by exactly +7.0e-4 at all three winds, and Hs by +3.3e-4 (consistent with Hs = sqrt of a variance scaled by 1.0007). A constant ratio across winds is systematic, not noise. `wavediag` elevation sd differs only by 2.4e-5, so the shift is in the `validate` path.
+- Inference (not tested): a difference between the transcendental functions (`sin`, `cos`, `exp`, `sqrt`) of SwiftShader and of the NVIDIA driver in the dispersion or twiddle path. The real GPU is closer to theory in phase speed, so the real GPU is not the likelier source of error. Next action: compare one `validate` run on a second adapter, or on the CPU oracle, to decide which side is off.
+- The stored `validate` file is the one that section 9.2 calls identical to the merged tree.
+
+### 10.3 Timing (`bench iterations=10`, wall time of `await frame.submit()`, 640 x 360)
+
+| Pass | SwiftShader (stored) | Real GPU (ms) |
+| --- | --- | --- |
+| evolve | 6.1 | 3.84 |
+| fftRows | 248.9 | 3.60 |
+| fftColumns | 298.4 | 3.50 |
+| resolve | 11.8 | 1.32 |
+| foam (1024 x 1024) | 238.7 | 4.02 |
+| whole step (`sim.step.all`) | 759.3 | 4.42 |
+| draw frame | 631.8 | 42.4 |
+| empty frame | 0.2 | 0.30 |
+
+- Terrain bake, `bench iterations=1200` (the 1200 erosion iterations that the report gives as 100 to 107 s on SwiftShader): **692 ms** (`results-realgpu/bench-1200.txt`). `iterations=10`: 42 ms (SwiftShader 1498 ms). The whole step is about 170 times faster; the draw frame about 15 times.
+- Fact: the passes below 5 ms are close to the timer floor of `await frame.submit()` (empty frame 0.3 ms), so their individual values are not precise. Draw frame in the second bench run: 35.9 ms (the first, 42.4 ms); the spread of one run to the next is about 15%.
+- No GPU timestamp query is used (#542), so these are wall times.
+
+### 10.4 Stills
+
+- `shot-open-sea-12-realgpu.png`: `REALGPU=1 CHROMIUM=<chrome.exe> bun scratch/ocean/run.ts render t=10 wind=12 beach=1 off=300 az=3.1416 el=0.05 hgt=3 w=1920 h=1080 png=1 shot=shot-open-sea-12-realgpu.png`.
+- `shot-beach-realgpu.png`: `... render t=10 wind=12 beach=1 w=1920 h=1080 png=1 shot=shot-beach-realgpu.png`.
+- Not run: the pixel check (`pixels`) on the real GPU, because the task did not list it.
+- Changes made to run here, inside `scratch/ocean/`: `run.ts` reads `REALGPU` (hardware flags) and builds `here` with `fileURLToPath` (the old `new URL(...).pathname` gave `D:\D:\...` on Windows); new `adapter.ts`.

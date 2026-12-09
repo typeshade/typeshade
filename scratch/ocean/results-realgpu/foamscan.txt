@@ -1,0 +1,7 @@
+[page] Failed to load resource: the server responded with a status of 404 (Not Found)
+[page] {"wind":12,"foamThreshold":0.607,"coverage":0.018468798455785418,"instantBelow":0.004566192626953125,"folded":0,"minJ":0.3603515625,"monahan":0.018379736183957524}
+{"foamScan":[{"wind":12,"foamThreshold":0.607,"coverage":0.018468798455785418,"instantBelow":0.004566192626953125,"folded":0,"minJ":0.3603515625,"monahan":0.018379736183957524}],"done":true}
+
+real	0m11.473s
+user	0m0.031s
+sys	0m0.016s
