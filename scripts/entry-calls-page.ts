@@ -52,11 +52,11 @@ import {
   type LayoutNumber,
 } from '../src/core/host-entry.js';
 import {
-  createRuntime,
+  createDevice,
   array,
   type CompareFunction,
   type Pack,
-  type Runtime,
+  type Device,
   type Texture,
 } from '../src/runtime.js';
 import { copyOf, handleOf, ResidentArrayState } from '../src/core/resident.js';
@@ -371,7 +371,7 @@ async function emptyBindingsVerdict(c: EntryCase): Promise<EntryVerdict> {
   return { id: c.id, kind: c.kind, name: c.name, changed, tiers };
 }
 
-let programRuntime: Promise<Runtime> | undefined;
+let programRuntime: Promise<Device> | undefined;
 
 /** Direct/alias/chain results must match independent arithmetic and each other. */
 async function aliasVerdicts(fixtures: readonly AliasFixture[]): Promise<EntryVerdict[]> {
@@ -455,8 +455,8 @@ async function aliasVerdicts(fixtures: readonly AliasFixture[]): Promise<EntryVe
  *  from the manifest: the written bindings are GPU buffers the page makes, filled with the same
  *  values and read back, and every other value is the runtime's to pack. */
 async function computeOnProgram(c: EntryCase): Promise<number[]> {
-  const rt = await (programRuntime ??= createRuntime());
-  const device = rt.device as unknown as {
+  const rt = await (programRuntime ??= createDevice({ prefer: ['webgpu', 'webgl2'] }));
+  const device = rt.native as unknown as {
     createBuffer(d: object): {
       mapAsync(m: number): Promise<void>;
       getMappedRange(): ArrayBuffer;
@@ -525,14 +525,14 @@ async function computeOnProgram(c: EntryCase): Promise<number[]> {
   return out;
 }
 
-let glRuntime: Promise<Runtime> | undefined;
+let glRuntime: Promise<Device> | undefined;
 
 /** The storage bindings the entry writes, flattened, after one dispatch by a program runtime of
  *  the WebGL2 tier (change 0054) from the manifest's pass program: each written binding a
  *  device copy, read back once the frame is submitted, and every other value the runtime's to
  *  pack. A scalar the call takes boxed is given as the number it holds. */
 async function computeOnProgramGl(c: EntryCase): Promise<number[]> {
-  const rt = await (glRuntime ??= createRuntime({ prefer: ['webgl2'] }));
+  const rt = await (glRuntime ??= createDevice({ prefer: ['webgl2'] }));
   if (rt.tier !== 'webgl2') throw new Error(`the runtime runs on ${rt.tier}, not webgl2`);
   const pipeline = await rt.load(c.manifest).compute(c.name);
   const values = bindingsOf(c);
@@ -554,7 +554,7 @@ async function computeOnProgramGl(c: EntryCase): Promise<number[]> {
       // back would have one.
       const img = v as ImageData;
       const texture = rt.texture({ size: [img.width, img.height], format: 'rgba8unorm' });
-      const gl = rt.device as WebGL2RenderingContext;
+      const gl = rt.native as WebGL2RenderingContext;
       gl.bindTexture(gl.TEXTURE_2D, texture.texture as WebGLTexture);
       gl.texSubImage2D(
         gl.TEXTURE_2D,
@@ -588,16 +588,16 @@ const COLOR = 'rgba8unorm';
  *  back as bytes and floats. `sceneCompare` is the depth test of the mesh pipelines: `'greater'`,
  *  which a reversed projection needs, or a wrong one, for the gate's instrument. */
 type CaseFrame = (
-  rt: Runtime,
+  rt: Device,
   programs: Programs,
   sceneCompare: CompareFunction,
 ) => Promise<Readback>;
 
 /** The host's own buffer of `data`, on the runtime's tier: a `GPUBuffer` on WebGPU, a
  *  `WebGLBuffer` on WebGL2 (change 0054). */
-function hostBuffer(rt: Runtime, data: ArrayBufferView, use: 'vertex' | 'index'): object {
+function hostBuffer(rt: Device, data: ArrayBufferView, use: 'vertex' | 'index'): object {
   if (rt.tier === 'webgl2') {
-    const gl = rt.device as WebGL2RenderingContext;
+    const gl = rt.native as WebGL2RenderingContext;
     const target = use === 'vertex' ? gl.ARRAY_BUFFER : gl.ELEMENT_ARRAY_BUFFER;
     const b = gl.createBuffer()!;
     gl.bindBuffer(target, b);
@@ -605,7 +605,7 @@ function hostBuffer(rt: Runtime, data: ArrayBufferView, use: 'vertex' | 'index')
     gl.bindBuffer(target, null);
     return b;
   }
-  const device = rt.device as GPUDevice;
+  const device = rt.native as GPUDevice;
   const b = device.createBuffer({
     size: Math.ceil(data.byteLength / 4) * 4,
     usage:
@@ -628,7 +628,7 @@ const passesFrame: CaseFrame = (rt, programs, sceneCompare) => passes(rt, progra
 /** The `passes` frame, its colour drawn into a texture of the runtime, or into `canvas`, the
  *  canvas of the runtime's WebGL2 context (change 0054), read back through a 2D canvas. */
 async function passes(
-  rt: Runtime,
+  rt: Device,
   programs: Programs,
   sceneCompare: CompareFunction,
   canvas?: HTMLCanvasElement,
@@ -643,7 +643,7 @@ async function passes(
     depth: { format: DEPTH, compare: sceneCompare },
   });
   const texture = rt.texture({ size: [RENDER_SIZE, RENDER_SIZE], format: COLOR });
-  const color = canvas === undefined ? texture : rt.device;
+  const color = canvas === undefined ? texture : (rt.native as object);
   const depth = rt.texture({ size: [RENDER_SIZE, RENDER_SIZE], format: DEPTH });
   const hostVertices = hostBuffer(rt, vertices(MID), 'vertex');
   // Three `uint16` indices are six bytes and a write takes a multiple of four: a fourth pads
@@ -731,8 +731,8 @@ async function renderFrames(
   const attempt = async (frame: CaseFrame): Promise<Readback> => {
     try {
       const rt = await (tier === 'webgpu'
-        ? (programRuntime ??= createRuntime())
-        : (glRuntime ??= createRuntime({ prefer: ['webgl2'] })));
+        ? (programRuntime ??= createDevice({ prefer: ['webgpu', 'webgl2'] }))
+        : (glRuntime ??= createDevice({ prefer: ['webgl2'] })));
       if (rt.tier !== tier) throw new Error(`the runtime runs on ${rt.tier}, not ${tier}`);
       return await frame(rt, programs, sceneCompare);
     } catch (e) {
@@ -775,8 +775,8 @@ function texelsOf(t: ProgramTexture): ArrayBufferView {
 }
 
 /** `t` on WebGPU, as the binding takes it: a sampled texture's view of its dimension. */
-function gpuTextureOf(rt: Runtime, t: ProgramTexture): object {
-  const device = rt.device as unknown as {
+function gpuTextureOf(rt: Device, t: ProgramTexture): object {
+  const device = rt.native as unknown as {
     createTexture(d: object): { createView(d: object): object };
     queue: {
       writeTexture(d: object, data: ArrayBufferView, l: object, s: readonly number[]): void;
@@ -817,8 +817,8 @@ function glFormatOf(
 }
 
 /** `t` on WebGL2: a `WebGLTexture` made for the target its dimension takes, as a host makes one. */
-function glTextureOf(rt: Runtime, t: ProgramTexture): WebGLTexture {
-  const gl = rt.device as WebGL2RenderingContext;
+function glTextureOf(rt: Device, t: ProgramTexture): WebGLTexture {
+  const gl = rt.native as WebGL2RenderingContext;
   const [w, h, n] = t.size;
   const [internal, format, type] = glFormatOf(gl, t.format);
   const data = texelsOf(t);
@@ -858,11 +858,11 @@ function glTextureOf(rt: Runtime, t: ProgramTexture): WebGLTexture {
 }
 
 /** A storage texture of the runtime, holding `t`'s texels. */
-function storageTextureOf(rt: Runtime, t: ProgramTexture): Texture {
+function storageTextureOf(rt: Device, t: ProgramTexture): Texture {
   const tex = rt.texture({ size: [t.size[0], t.size[1]], format: t.format, storage: true });
   const data = texelsOf(t);
   if (rt.tier === 'webgpu') {
-    const device = rt.device as unknown as {
+    const device = rt.native as unknown as {
       queue: {
         writeTexture(d: object, data: ArrayBufferView, l: object, s: readonly number[]): void;
       };
@@ -874,7 +874,7 @@ function storageTextureOf(rt: Runtime, t: ProgramTexture): Texture {
       [t.size[0], t.size[1], 1],
     );
   } else {
-    const gl = rt.device as WebGL2RenderingContext;
+    const gl = rt.native as WebGL2RenderingContext;
     const [, format, type] = glFormatOf(gl, t.format);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
     gl.bindTexture(gl.TEXTURE_2D, tex.texture as WebGLTexture);
@@ -887,7 +887,7 @@ function storageTextureOf(rt: Runtime, t: ProgramTexture): Texture {
 /** One dispatch of a program case on `rt`: what it wrote, flattened (the storage array, then
  *  each storage texture's bytes), and the same read before the dispatch. */
 async function programCaseOn(
-  rt: Runtime,
+  rt: Device,
   run: ProgramCaseRun,
 ): Promise<{ before: number[]; after: number[] }> {
   const c = run.case;
@@ -921,7 +921,10 @@ async function programCaseVerdict(run: ProgramCaseRun): Promise<EntryVerdict> {
   let want: number[];
   let changed: number;
   try {
-    const r = await programCaseOn(await (programRuntime ??= createRuntime()), run);
+    const r = await programCaseOn(
+      await (programRuntime ??= createDevice({ prefer: ['webgpu', 'webgl2'] })),
+      run,
+    );
     want = r.after;
     changed = r.after.filter((v, i) => !Object.is(v, r.before[i])).length;
   } catch (e) {
@@ -931,7 +934,7 @@ async function programCaseVerdict(run: ProgramCaseRun): Promise<EntryVerdict> {
   if (glProgram !== undefined && 'none' in glProgram)
     return { ...base, changed, tiers: [{ tier: 'program webgl2', skipped: glProgram.none }] };
   try {
-    const rt = await (glRuntime ??= createRuntime({ prefer: ['webgl2'] }));
+    const rt = await (glRuntime ??= createDevice({ prefer: ['webgl2'] }));
     const got = (await programCaseOn(rt, run)).after;
     return {
       ...base,
@@ -1066,7 +1069,7 @@ export async function runEntries(
       preserveDrawingBuffer: true,
     });
     if (gl === null) throw new Error('the canvas gave no WebGL2 context');
-    glCanvas = await passes(await createRuntime({ device: gl }), programs, 'greater', canvas);
+    glCanvas = await passes(await createDevice({ device: gl }), programs, 'greater', canvas);
   } catch (e) {
     glCanvas = { error: message(e) };
   }

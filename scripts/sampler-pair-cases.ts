@@ -1,7 +1,7 @@
 // The finite render cases for #448. A black/white two-texel texture at u=3/8 gives
 // nearest=0 and linear=1/4, so collapsing two sampler bindings changes a channel.
 // Verifies: Rule 11.10, Rule 11.11, Rule 13.3.
-import { createRuntime, type Pack, type Runtime } from '../src/runtime.js';
+import { createDevice, type Device, type Pack } from '../src/runtime.js';
 
 const PRE = `"use typeshade";
 declare const tex: texture_2d<f32>;
@@ -164,7 +164,7 @@ export interface SamplerPairReport {
 
 /** The same upload and actual render path is used for each tier, with no fallback. */
 async function drawSamplerCase(
-  rt: Runtime,
+  rt: Device,
   run: SamplerPairRun,
   swap = false,
 ): Promise<SamplerPixels> {
@@ -177,14 +177,14 @@ async function drawSamplerCase(
     const bytes = new Uint8Array([0, 0, 0, 255, 255, 255, 255, 255]);
     for (const t of [tex, tex2]) {
       if (rt.tier === 'webgpu')
-        (rt.device as GPUDevice).queue.writeTexture(
+        (rt.native as GPUDevice).queue.writeTexture(
           { texture: t.texture as GPUTexture },
           bytes,
           { bytesPerRow: 8 },
           [2, 1],
         );
       else {
-        const gl = rt.device as WebGL2RenderingContext;
+        const gl = rt.native as WebGL2RenderingContext;
         gl.bindTexture(gl.TEXTURE_2D, t.texture as WebGLTexture);
         gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 2, 1, gl.RGBA, gl.UNSIGNED_BYTE, bytes);
         gl.bindTexture(gl.TEXTURE_2D, null);
@@ -224,7 +224,7 @@ async function drawSamplerCase(
     await frame.submit();
     const pixels = [...(await out.read())];
     if (rt.tier === 'webgl2') {
-      const gl = rt.device as WebGL2RenderingContext;
+      const gl = rt.native as WebGL2RenderingContext;
       const error = gl.getError();
       if (error !== gl.NO_ERROR) throw new Error(`WebGL error ${String(error)}`);
     }
@@ -240,10 +240,10 @@ async function drawSamplerCase(
 }
 
 export async function runSamplerPairs(runs: readonly SamplerPairRun[]): Promise<SamplerPairReport> {
-  const gpu = await createRuntime({ prefer: ['webgpu'] });
-  let gl: Runtime | undefined;
+  const gpu = await createDevice({ prefer: ['webgpu'] });
+  let gl: Device | undefined;
   try {
-    gl = await createRuntime({ prefer: ['webgl2'] });
+    gl = await createDevice({ prefer: ['webgl2'] });
     if (gpu.tier !== 'webgpu' || gl.tier !== 'webgl2')
       throw new Error('sampler cases require both GPU tiers');
     const rows = [];
@@ -261,8 +261,8 @@ export async function runSamplerPairs(runs: readonly SamplerPairRun[]): Promise<
     };
     return { rows, swapped };
   } finally {
-    gpu.destroy();
-    gl?.destroy();
+    await gpu.dispose();
+    await gl?.dispose();
   }
 }
 
