@@ -1,13 +1,13 @@
 {
-  "reference": "5e5b12ec402ae2b608c6cfefb7925eeaac35ed3a",
-  "date": "2026-12-08",
+  "reference": "bd3a85be46bbc628fcc187ba1d70fe6be40129de",
+  "date": "2026-12-09",
   "factor": 1.03,
   "measured": {
     "typeshade/runtime": {
-      "bytes": 187357,
+      "bytes": 196180,
       "split": {
-        "initial": 54135,
-        "total": 189120
+        "initial": 63391,
+        "total": 198424
       }
     },
     "typeshade/emit": {
@@ -18,33 +18,33 @@
       }
     },
     "typeshade/fuse": {
-      "bytes": 127628,
+      "bytes": 127945,
       "split": {
-        "initial": 17839,
-        "total": 127975
+        "initial": 17575,
+        "total": 128201
       }
     },
     "typeshade/algorithms": {
-      "bytes": 69160,
+      "bytes": 69490,
       "split": {
-        "initial": 68295,
-        "total": 68295
+        "initial": 68538,
+        "total": 68538
       }
     },
     "typeshade/random": {
-      "bytes": 50647,
+      "bytes": 50952,
       "split": {
-        "initial": 49613,
-        "total": 49613
+        "initial": 49845,
+        "total": 49845
       }
     }
   },
   "ceilings": {
     "typeshade/runtime": {
-      "bytes": 192977,
+      "bytes": 202065,
       "split": {
-        "initial": 55759,
-        "total": 194793
+        "initial": 65292,
+        "total": 204376
       }
     },
     "typeshade/emit": {
@@ -55,24 +55,24 @@
       }
     },
     "typeshade/fuse": {
-      "bytes": 131456,
+      "bytes": 131783,
       "split": {
-        "initial": 18374,
-        "total": 131814
+        "initial": 18102,
+        "total": 132047
       }
     },
     "typeshade/algorithms": {
-      "bytes": 71234,
+      "bytes": 71574,
       "split": {
-        "initial": 70343,
-        "total": 70343
+        "initial": 70594,
+        "total": 70594
       }
     },
     "typeshade/random": {
-      "bytes": 52166,
+      "bytes": 52480,
       "split": {
-        "initial": 51101,
-        "total": 51101
+        "initial": 51340,
+        "total": 51340
       }
     }
   }

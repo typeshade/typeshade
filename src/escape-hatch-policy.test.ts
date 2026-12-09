@@ -33,7 +33,7 @@ const KNOWN: Readonly<Record<string, number>> = {
   'core/backends/glsl/lowering.ts': 3,
   'core/ir/node.ts': 3,
   'core/oracle.ts': 1,
-  'runtime/device.ts': 1,
+  'runtime/device/types.ts': 1,
   'runtime/resource.ts': 3,
 };
 

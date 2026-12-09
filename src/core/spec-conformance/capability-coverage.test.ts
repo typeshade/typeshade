@@ -142,6 +142,16 @@ const DECLARED_HATCHES: readonly {
   { hatch: 'RenderPass.raw', file: 'src/runtime/runtime.ts', anchor: 'readonly raw: object;' },
   { hatch: 'Runtime.device', file: 'src/runtime/runtime.ts', anchor: 'readonly device: D;' },
   {
+    hatch: 'Device.native',
+    file: 'src/runtime/device/types.ts',
+    anchor: 'readonly native: object | null;',
+  },
+  {
+    hatch: 'Device.submit(…encoders)',
+    file: 'src/runtime/device/types.ts',
+    anchor: "submit(...encoders: readonly object[]): ReturnType<Frame['submit']>;",
+  },
+  {
     hatch: 'createRuntime({ device })',
     file: 'src/runtime/runtime.ts',
     anchor: 'readonly device?: D;',

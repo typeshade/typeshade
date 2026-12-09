@@ -241,6 +241,12 @@ export class TextureImpl implements Texture {
   get texture(): object {
     return this.device.toNative(this.#gpu);
   }
+  get handle(): RhiTexture {
+    return this.#gpu;
+  }
+  get destroyed(): boolean {
+    return this.#destroyed;
+  }
   get format(): string {
     return this.#gpu.format;
   }
