@@ -16,20 +16,36 @@ afterAll(() => {
 
 const DESIGN = 'docs/language-design.md';
 
-const design = (middle: string[], last = 'three.'): string =>
+interface Shape {
+  middle?: string[];
+  rule12?: string | null;
+  last?: string;
+  tail?: string[];
+  eol?: string;
+}
+
+const design = ({
+  middle = [],
+  rule12 = '**Rule 1.2.** two.',
+  last = 'three.',
+  tail = ['- See §9.'],
+  eol = '\n',
+}: Shape = {}): string =>
   [
     '## 1. Intro',
     '',
     '**Rule 1.1.** one.',
+    '- See §9.',
+    '- `i32` is refused.',
     '',
-    '**Rule 1.2.** two.',
-    '',
+    ...(rule12 === null ? [] : [rule12, '']),
     ...middle,
     '## 2. Next',
     '',
     `**Rule 2.1.** ${last}`,
+    ...tail,
     '',
-  ].join('\n');
+  ].join(eol);
 
 const BRANCH_RULE = '**Rule 1.3.** branch rule.';
 const MAIN_RULE = '**Rule 1.4.** main rule.';
@@ -42,7 +58,9 @@ function git(root: string, ...args: string[]): string {
   });
 }
 
-function conflictedMerge(style: 'merge' | 'diff3'): string {
+type Variant = 'add' | 'reword';
+
+function conflictedMerge(style: 'merge' | 'diff3', variant: Variant = 'add', eol = '\n'): string {
   const dir = mkdtempSync(join(tmpdir(), 'typeshade merge resolution '));
   dirs.push(dir);
   const root = join(dir, 'repository');
@@ -58,14 +76,16 @@ function conflictedMerge(style: 'merge' | 'diff3'): string {
   ] as const)
     git(root, 'config', key, value);
   const write = (text: string): void => writeFileSync(join(root, DESIGN), text);
-  write(design([]));
+  const side = (rule: string): string =>
+    variant === 'add' ? design({ middle: [rule, ''], eol }) : design({ rule12: rule, eol });
+  write(design({ eol }));
   git(root, 'add', '.');
   git(root, 'commit', '--quiet', '-m', 'base');
   git(root, 'checkout', '--quiet', '-b', 'topic');
-  write(design([BRANCH_RULE, '']));
+  write(side(variant === 'add' ? BRANCH_RULE : '**Rule 1.2.** two, branch.'));
   git(root, 'commit', '--quiet', '-am', 'topic');
   git(root, 'checkout', '--quiet', 'main');
-  write(design([MAIN_RULE, '']));
+  write(side(variant === 'add' ? MAIN_RULE : '**Rule 1.2.** two, main.'));
   git(root, 'commit', '--quiet', '-am', 'main');
   git(root, 'checkout', '--quiet', 'topic');
   try {
@@ -73,7 +93,7 @@ function conflictedMerge(style: 'merge' | 'diff3'): string {
   } catch {
     /* The merge conflicts; MERGE_HEAD stays. */
   }
-  expect(git(root, 'show', ':2:' + DESIGN)).toContain(BRANCH_RULE);
+  expect(git(root, 'ls-files', '--unmerged')).toContain(DESIGN);
   return root;
 }
 
@@ -98,38 +118,73 @@ console.log(JSON.stringify([...touchedBy(readCommitDiff(true)).rules].sort()));
 }
 
 describe.each(['merge', 'diff3'] as const)('a merge resolution, conflict style %s', (style) => {
+  const both = (...rules: string[]): string[] => rules.flatMap((r) => [r, '']);
+
   it('is charged nothing when the resolver keeps both sides', () => {
     const root = conflictedMerge(style);
-    expect(chargedRules(root, design([BRANCH_RULE, '', MAIN_RULE, '']))).toEqual([]);
+    expect(chargedRules(root, design({ middle: both(BRANCH_RULE, MAIN_RULE) }))).toEqual([]);
   });
 
   it('is charged nothing when the resolver keeps both sides in the other order', () => {
     const root = conflictedMerge(style);
-    expect(chargedRules(root, design([MAIN_RULE, '', BRANCH_RULE, '']))).toEqual([]);
+    expect(chargedRules(root, design({ middle: both(MAIN_RULE, BRANCH_RULE) }))).toEqual([]);
   });
 
   it('is charged nothing when the resolver takes the branch side', () => {
     const root = conflictedMerge(style);
-    expect(chargedRules(root, design([BRANCH_RULE, '']))).toEqual([]);
+    expect(chargedRules(root, design({ middle: both(BRANCH_RULE) }))).toEqual([]);
   });
 
   it('is charged nothing when the resolver takes the other side', () => {
     const root = conflictedMerge(style);
-    expect(chargedRules(root, design([MAIN_RULE, '']))).toEqual([]);
+    expect(chargedRules(root, design({ middle: both(MAIN_RULE) }))).toEqual([]);
   });
 
   it('is still charged with a rule that neither parent changed and the resolver edits', () => {
     const root = conflictedMerge(style);
-    expect(chargedRules(root, design([BRANCH_RULE, '', MAIN_RULE, ''], 'three, edited.'))).toEqual([
-      '2.1',
-    ]);
+    const middle = both(BRANCH_RULE, MAIN_RULE);
+    expect(chargedRules(root, design({ middle, last: 'three, edited.' }))).toEqual(['2.1']);
   });
 
   it('is still charged with a conflicted rule that the resolver words anew', () => {
     const root = conflictedMerge(style);
-    const reworded = '**Rule 1.3.** a third wording.';
-    expect(chargedRules(root, design([reworded, '', MAIN_RULE, '']))).toEqual(['1.3']);
+    const middle = both('**Rule 1.3.** a third wording.', MAIN_RULE);
+    expect(chargedRules(root, design({ middle }))).toEqual(['1.3']);
   });
+
+  it('is charged with a copy of a parent line that the resolver adds outside the regions', () => {
+    const root = conflictedMerge(style);
+    const middle = both(BRANCH_RULE, MAIN_RULE);
+    const tail = ['- See §9.', '- `i32` is refused.'];
+    expect(chargedRules(root, design({ middle, tail }))).toEqual(['2.1']);
+  });
+
+  it('is charged with a parent line that the resolver removes outside the regions', () => {
+    const root = conflictedMerge(style);
+    const middle = both(BRANCH_RULE, MAIN_RULE);
+    expect(chargedRules(root, design({ middle, tail: [] }))).toEqual(['2.1']);
+  });
+
+  it('is charged with a rule of an add-add region that the resolver drops with both sides', () => {
+    const root = conflictedMerge(style);
+    expect(chargedRules(root, design())).toEqual(['1.3']);
+  });
+
+  it('is charged with a rule that both parents reworded and the resolver deletes', () => {
+    const root = conflictedMerge(style, 'reword');
+    expect(chargedRules(root, design({ rule12: null }))).toEqual(['1.2']);
+  });
+
+  it('is charged nothing when the resolver takes one rewording of a rule both reworded', () => {
+    const root = conflictedMerge(style, 'reword');
+    expect(chargedRules(root, design({ rule12: '**Rule 1.2.** two, main.' }))).toEqual([]);
+  });
+});
+
+it('is charged nothing for a both-sides resolution of a CRLF file in diff3 style', () => {
+  const root = conflictedMerge('diff3', 'add', '\r\n');
+  const middle = [BRANCH_RULE, '', MAIN_RULE, ''];
+  expect(chargedRules(root, design({ middle, eol: '\r\n' }))).toEqual([]);
 });
 
 describe('settleConflicts', () => {
@@ -145,12 +200,21 @@ describe('settleConflicts', () => {
       '>>>>>>> main',
       'b',
     ];
-    expect(settleConflicts(marked.join('\n'), 'a\nx\nb').split('\n')).toEqual(['a', 'x', 'b']);
-    expect(settleConflicts(marked.join('\n'), 'a\nx\ny\nb').split('\n')).toEqual([
-      'a',
-      'x',
-      'y',
-      'b',
-    ]);
+    const settle = (resolution: string) => settleConflicts(marked.join('\n'), resolution);
+    expect(settle('a\nx\nb').text.split('\n')).toEqual(['a', 'x', 'b']);
+    expect(settle('a\nx\ny\nb').text.split('\n')).toEqual(['a', 'x', 'y', 'b']);
+    expect(settle('a\nx\ny\nb').regions).toEqual([[2, 3]]);
+  });
+
+  it('keeps the first side when the resolution keeps no line of a region with two full sides', () => {
+    const marked = ['a', '<<<<<<< HEAD', 'x', '=======', 'y', '>>>>>>> main', 'b'].join('\n');
+    expect(settleConflicts(marked, 'a\nz\nb').text).toBe('a\nx\nb');
+  });
+
+  it('reads a region as taken when the side that the resolution takes is empty', () => {
+    const marked = ['a', '<<<<<<< HEAD', 'x', '=======', '>>>>>>> main', 'b'].join('\n');
+    const settled = settleConflicts(marked, 'a\nb');
+    expect(settled.text).toBe('a\nb');
+    expect(settled.regions).toEqual([[2, 1]]);
   });
 });
