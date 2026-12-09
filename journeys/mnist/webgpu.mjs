@@ -1,9 +1,9 @@
-import { array, createRuntime } from '../../src/runtime.ts';
+import { array, createDevice } from '../../src/runtime.ts';
 // This module runs in a browser. The compiler stays in the Node host.
 export async function webgpuBackend(host, pack, { batchSubmissions = false } = {}) {
-  const rt = await createRuntime({ prefer: ['webgpu'], programs: [pack] });
-  if (rt.tier !== 'webgpu') throw new Error(`Unexpected tier ${rt.tier}`);
-  const program = rt.load(pack);
+  const dev = await createDevice({ prefer: ['webgpu'], programs: [pack] });
+  if (dev.tier !== 'webgpu') throw new Error(`Unexpected tier ${dev.tier}`);
+  const program = dev.load(pack);
   const pipelines = {};
   for (const entry of ['forward', 'objective', 'reduce', 'backward', 'update', 'predict'])
     pipelines[entry] = await program.compute(entry);
@@ -25,7 +25,7 @@ export async function webgpuBackend(host, pack, { batchSubmissions = false } = {
     readbackBytes: 0,
     label: 'Observed queue.writeBuffer and buffer.mapAsync calls, includes uniforms and staging',
   };
-  const queue = rt.device.queue;
+  const queue = dev.native.queue;
   const submit = queue.submit;
   queue.submit = function (commands) {
     transfers.submissions++;
@@ -42,8 +42,8 @@ export async function webgpuBackend(host, pack, { batchSubmissions = false } = {
       transfers.uploadEnqueueMs += performance.now() - begin;
     }
   };
-  const createBuffer = rt.device.createBuffer;
-  rt.device.createBuffer = function (descriptor) {
+  const createBuffer = dev.native.createBuffer;
+  dev.native.createBuffer = function (descriptor) {
     const buffer = createBuffer.call(this, descriptor);
     transfers.bufferAllocations++;
     transfers.liveRequestedBufferBytes += descriptor.size;
@@ -75,15 +75,15 @@ export async function webgpuBackend(host, pack, { batchSubmissions = false } = {
   };
   let pendingFrame;
   return {
-    tier: rt.tier,
+    tier: dev.tier,
     deviceInfo: {
-      maxStorageBufferBindingSize: rt.device.limits.maxStorageBufferBindingSize,
-      features: [...rt.device.features],
-      adapterInfo: rt.device.adapterInfo
+      maxStorageBufferBindingSize: dev.native.limits.maxStorageBufferBindingSize,
+      features: [...dev.native.features],
+      adapterInfo: dev.native.adapterInfo
         ? {
-            vendor: rt.device.adapterInfo.vendor,
-            architecture: rt.device.adapterInfo.architecture,
-            isFallbackAdapter: rt.device.adapterInfo.isFallbackAdapter,
+            vendor: dev.native.adapterInfo.vendor,
+            architecture: dev.native.adapterInfo.architecture,
+            isFallbackAdapter: dev.native.adapterInfo.isFallbackAdapter,
           }
         : null,
     },
@@ -108,7 +108,7 @@ export async function webgpuBackend(host, pack, { batchSubmissions = false } = {
       // command buffer. Avoid queue.onSubmittedWorkDone() at each intermediate stage.
       if (batchSubmissions && entry === 'forward' && pendingFrame)
         throw new Error('Previous MNIST batch was not submitted');
-      const frame = batchSubmissions ? (pendingFrame ??= rt.frame()) : rt.frame();
+      const frame = batchSubmissions ? (pendingFrame ??= dev.frame()) : dev.frame();
       const supplied = { ...bindings, batch };
       const reached = Object.fromEntries(
         pack.entries
@@ -124,13 +124,13 @@ export async function webgpuBackend(host, pack, { batchSubmissions = false } = {
     async read(name) {
       return bindings[name].read();
     },
-    destroy() {
+    async destroy() {
       if (pendingFrame) throw new Error('Cannot destroy a backend with unsubmitted MNIST work');
       for (const value of Object.values(bindings)) value.dispose();
       queue.writeBuffer = writeBuffer;
       queue.submit = submit;
-      rt.device.createBuffer = createBuffer;
-      rt.destroy();
+      dev.native.createBuffer = createBuffer;
+      await dev.dispose();
     },
   };
 }

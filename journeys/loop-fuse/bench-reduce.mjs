@@ -73,16 +73,16 @@ const modules = {
 
 /** Runs INSIDE the page. `opts` is the length of the arrays, the samples and the warm-up runs. */
 async function measure(opts) {
-  const { createRuntime, configure, array } = await import('typeshade/runtime');
+  const { createDevice, configure, array } = await import('typeshade/runtime');
   const { fuse } = await import('typeshade/fuse');
   const plain = await import('/ops.shade.ts');
   const fusing = await import('/ops.fused.shade.ts');
-  const rt = await createRuntime({ prefer: ['webgpu'] });
-  if (rt.tier !== 'webgpu') throw new Error(`the runtime runs on ${rt.tier}, not webgpu`);
+  const dev = await createDevice({ prefer: ['webgpu'] });
+  if (dev.tier !== 'webgpu') throw new Error(`the runtime runs on ${dev.tier}, not webgpu`);
   // The kernel calls run on the runtime's device, so the page can wait for it, and on WebGPU only:
   // a call that fell to another tier would be timed as if it had not.
-  configure({ runtime: rt, prefer: ['webgpu'] });
-  const { queue } = rt.device;
+  configure({ runtime: { device: dev.native }, prefer: ['webgpu'] });
+  const { queue } = dev.native;
 
   const N = opts.n;
   // Random f32 numbers from a fixed seed: a sum of them depends on the order of its additions.
@@ -204,8 +204,8 @@ async function measure(opts) {
   }
   // The sums of the timed runs are the first run's, in every way.
   const steady = names.every((name) => Object.is(sums[name], first.apart));
-  const info = rt.device.adapterInfo ?? {};
-  rt.destroy();
+  const info = dev.native.adapterInfo ?? {};
+  await dev.dispose();
   return {
     names,
     times,
