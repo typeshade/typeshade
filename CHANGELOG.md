@@ -23,9 +23,9 @@ OD-6).
 
 | Bundle                 | Number        | Budget before | Budget after | Ceiling before | Ceiling after |
 | ---------------------- | ------------- | ------------- | ------------ | -------------- | ------------- |
-| `typeshade/runtime`    | bytes         | 187357        | 196180       | 192977         | 202065        |
-| `typeshade/runtime`    | split.initial | 54135         | 63391        | 55759          | 65292         |
-| `typeshade/runtime`    | split.total   | 189120        | 198424       | 194793         | 204376        |
+| `typeshade/runtime`    | bytes         | 187357        | 196364       | 192977         | 202065        |
+| `typeshade/runtime`    | split.initial | 54135         | 63557        | 55759          | 65292         |
+| `typeshade/runtime`    | split.total   | 189120        | 198627       | 194793         | 204376        |
 | `typeshade/fuse`       | bytes         | 127628        | 127945       | 131456         | 131783        |
 | `typeshade/fuse`       | split.initial | 17839         | 17839        | 18374          | 18102         |
 | `typeshade/fuse`       | split.total   | 127975        | 128201       | 131814         | 132047        |
