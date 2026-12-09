@@ -52,3 +52,23 @@ export function allocateInputNames(
   }
   return out;
 }
+
+export function entryInputNames(
+  f: FuncDecl,
+  structs: ReadonlyMap<string, StructDecl>,
+  stage: 'vertex' | 'fragment',
+  globals: ReadonlySet<string>,
+): ReadonlyMap<string, string> {
+  const vertexOutputs =
+    stage === 'vertex' && f.ret.kind === 'struct'
+      ? structByName(structs, f.ret.name)
+          .fields.filter((sf) => !ioAttrOf(sf).builtin && ioAttrOf(sf).location !== undefined)
+          .map((sf) => sf.name)
+      : [];
+  return allocateInputNames(
+    f,
+    structs,
+    stage === 'vertex',
+    stage === 'vertex' ? [...globals, ...vertexOutputs] : [],
+  );
+}
