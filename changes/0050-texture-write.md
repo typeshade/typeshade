@@ -266,6 +266,18 @@ At most five. Each has options with a recommendation first, and each recommendat
    - Option B: also `origin` and `size`, as `write()` has them. Reason: symmetry. Risk: three read-back paths change (WebGPU copy size, WebGL2 `readPixels` region, CPU slice).
    - Checked against OD-3. It reverses no entry.
 
+### The owner's answers (2026-12-09)
+
+The orchestrating session showed the five questions to the owner on 2026-12-09, each with its recommendation first. The owner answered: "질문도 답변해줘요" (answer the questions too), after "추천대로" on the item before it in the same conversation. The orchestrating session read this as the owner's instruction to take the recommended option of each question, and records each one here.
+
+1. Question 1: Option A. The host names are `write`, and the options `layer`, `origin` and `size`, with an inline options type and no new export.
+2. Question 2: Option A. `write()` takes bytes only, an `ArrayBufferView`. An image source is open work.
+3. Question 3: Option A. 2D and 2D-array textures are in. A 3D or cube texture is refused as "not supported yet", with its reason.
+4. Question 4: Option A. No `writeFloats()` in this slice.
+5. Question 5: Option A. `read()` and `readFloats()` take `layer` and `mipLevel` only, and no region.
+
+Each answer reverses no entry of `docs/owner-decisions.md` (the check under each question).
+
 ## Interactions
 
 - **Change 0177 (accepted).** Its M1 adds a level to the RHI's `writeTexture` and `readTexture`. This proposal needs a layer, an origin and a size on the same two methods. The RHI signature becomes `writeTexture(texture, data, region)` with `region` holding `mipLevel`, `layer`, `origin` and `size`, and `readTexture(texture, bytesPerTexel, target)` with `target` holding `mipLevel` and `layer`. Whichever pull request lands second extends the signature that the first one left, with the names above. The two proposals share one member list of `read()`; the second text of `Texture.read` is the union.
@@ -315,7 +327,7 @@ Estimate, with its basis. This proposal adds about 1,000 to 2,000 bytes gzipped 
 
 The first text of 0050 measured a prototype of its whole content at +2,982 bytes on 2026-10-05, of which this slice is a part, and its filter was about 820. Change 0177 estimated 150 to 350 bytes for 0173 and measured +657, so the range is widened. The figure is unknown until a prototype exists. After 0177's implementation (its estimate is 3,100 to 5,200 bytes) the room above is probably spent, so a pull request of this proposal raises its budget under OD-18's amendment until the milestone ends. Its body and its `CHANGELOG.md` entry give each budget and each ceiling before and after. After the ceilings are set again, CLAUDE.md (Merging) applies: a number that would pass its ceiling stops and goes to the owner.
 
-Unknown: the WebGPU measurements (S1), the unmeasured WebGL2 formats (M-list), and duration and cost, which are not estimated. Decisions to resolve before acceptance: Questions 1 to 5.
+Unknown: the WebGPU measurements (S1), the unmeasured WebGL2 formats (M-list), and duration and cost, which are not estimated. The owner answered Questions 1 to 5 on 2026-12-09 ("The owner's answers (2026-12-09)").
 
 ### Independent review record
 
