@@ -3,6 +3,7 @@ import pathModule from './src/pathtrace.shade.ts';
 import { atmosphereFor, opticsFor } from './physics.ts';
 import { GRID } from './scene.ts';
 import { Pacer, pacerOptions } from './pacer.ts';
+import { WaveRunner, type WaveStats } from './wave.ts';
 import { refDefaults, surfaceBound, b64, hex, type Ctx } from './ptcommon.ts';
 import { dummyMap, loadCachedState } from './cacheworld.ts';
 
@@ -12,7 +13,7 @@ const pageStart = performance.now();
 
 export async function errorMap(ctx: Ctx) {
   const { params, out, num } = ctx;
-  const W = num('w', 384), H = num('h', 216), frames = num('frames', 128), spp = num('spp', 1);
+  const W = num('w', 384), H = num('h', 216), spp = num('spp', 1);
   const tag = params.get('tag') ?? 'scene';
   const options = pacerOptions(num);
   const rest = () => new Promise<void>((r) => setTimeout(r, 20));
@@ -69,37 +70,37 @@ export async function errorMap(ctx: Ctx) {
     files[`raw/${tag}-aux.f32`] = b64(Float32Array.from(await auxBuf.read()));
     const seeds = [num('seed', 1), num('seed', 1) + 7919];
     const accs = seeds.map(() => array(n * 11 * 4, 'f32'));
-    const reference = await path.compute('reference');
-    let done = 0;
+    const advance = await path.compute('advancePixels');
+    const tally = await path.compute('tally');
+    const waves: WaveStats[] = [];
     for (let k = 0; k < seeds.length; k++) {
-      done = 0;
-      for (let f = 0; f < frames; f++) {
-        const complete = await pacers[k]!.pass((tile) => {
-          const fr = device.frame();
-          fr.dispatch(reference, { ...shared, R: { ...R0, seed: seeds[k]!, frame: f, tile: [tile.x, tile.y] }, accum: accs[k]! } as never, [tile.groupsX, tile.groupsY, 1]);
-          return fr;
-        });
-        if (!complete) break;
-        done = f + 1;
-        if (f % 32 === 31) console.log(`seed ${k} frame ${f + 1}/${frames} ${((performance.now() - pageStart) / 1000).toFixed(0)} s`);
-      }
+      const runner = new WaveRunner(device, { advance, tally }, n, options);
+      const w = await runner.run(shared, { ...R0, seed: seeds[k]!, frame: 0, phaseMode: num('phase', 1) }, { accum: accs[k]! }, spp, options.maxSeconds / seeds.length);
+      waves.push(w);
+      console.log(`seed ${k}: ${JSON.stringify({ ...w, firstMs: w.firstMs.map((v) => +v.toFixed(1)) })} ${((performance.now() - pageStart) / 1000).toFixed(0)} s`);
+      if (w.aborted) break;
     }
+    stats.waves = waves;
+    const done = waves.map((w) => w.samplesMin);
     const lostMean = new Float32Array(n * 2);
     let sppDone = 0;
     for (let k = 0; k < seeds.length; k++) {
       const a = Float32Array.from(await accs[k]!.read());
       const img = new Float32Array(n * 3);
-      sppDone = a[3]!;
+      let count = 0;
       for (let i = 0; i < n; i++) {
-        for (let c = 0; c < 3; c++) img[i * 3 + c] = a[i * 44 + c]! / a[i * 44 + 3]!;
-        lostMean[i * 2] += a[i * 44 + 40]! / a[i * 44 + 3]! / seeds.length;
-        lostMean[i * 2 + 1] += a[i * 44 + 41]! / a[i * 44 + 3]! / seeds.length;
+        const m = Math.max(a[i * 44 + 3]!, 1);
+        count += a[i * 44 + 3]!;
+        for (let c = 0; c < 3; c++) img[i * 3 + c] = a[i * 44 + c]! / m;
+        lostMean[i * 2] += a[i * 44 + 40]! / m / seeds.length;
+        lostMean[i * 2 + 1] += a[i * 44 + 41]! / m / seeds.length;
       }
+      sppDone = count / n;
       files[`raw/${tag}-ref${k === 0 ? 'A' : 'B'}.f32`] = b64(img);
       stats[`hash${k}`] = await hex(new Uint8Array(img.buffer));
     }
     files[`raw/${tag}-lost.f32`] = b64(lostMean);
-    Object.assign(stats, { seeds, framesDone: done, sppPerDispatch: spp, sppPerSeed: sppDone, framesRequested: frames });
+    Object.assign(stats, { seeds, minSamplesPerPixel: done, sppTarget: spp, sppPerSeed: sppDone });
   } else {
     const fine: [number, number] = [num('fgx', 768), num('fgy', 432)];
     const grid0: [number, number] = [GRID[0], GRID[1]];

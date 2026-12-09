@@ -14,6 +14,7 @@ export interface WaveStats {
   p50Ms: number;
   p99Ms: number;
   over10: number;
+  warmMs: number;
   firstMs: number[];
   finalUnits: number;
   meanUnits: number;
@@ -54,8 +55,12 @@ export class WaveRunner {
     let units = 1, unitsSum = 0, dispatches = 0, complete = false, aborted = false, abortMessage = '';
     let last = { min: 0, sum: 0 };
     const t0 = performance.now();
-    const aim = this.options.budgetMs * 0.65;
+    const aim = this.options.budgetMs * 0.55;
+    let warmMs = 0;
     try {
+      const warm = this.device.frame();
+      warm.dispatch(this.entries.advance, { ...bindings, R: { ...base, budget: 0 }, ps: this.ps, ...sink } as never, [1, 1, 1]);
+      warmMs = await pacer.submitTimed(warm);
       while (!pacer.timeUp) {
         const fr = this.device.frame();
         fr.dispatch(this.entries.advance, { ...bindings, R: { ...base, budget: units }, ps: this.ps, ...sink } as never, [groups, 1, 1]);
@@ -66,7 +71,7 @@ export class WaveRunner {
         if (dispatches > WARM) {
           const work = Math.max(ms - 3.5, 0.3);
           const want = units * Math.min(1.5, Math.max(0.5, (aim - 3.5) / work));
-          units = ms > this.options.budgetMs ? Math.max(1, Math.floor(units * 0.5)) : Math.min(1e6, Math.max(1, Math.floor(0.5 * units + 0.5 * want)));
+          units = ms > this.options.budgetMs * 0.85 ? Math.max(1, Math.floor(units * 0.6)) : Math.min(1e6, Math.max(1, Math.floor(0.5 * units + 0.5 * want)));
         } else units = Math.max(1, units * 2);
         if (dispatches % tallyEvery === 0) {
           last = await this.progressOf(pacer, { ...base, budget: 0 });
@@ -86,7 +91,7 @@ export class WaveRunner {
     return {
       slots: this.slots, dispatches, submissions: ps.submissions, meanMs: ps.meanMs, maxMs: ps.maxMs,
       maxAfterWarmMs: Math.max(0, ...times.slice(WARM)), p50Ms: q(0.5), p99Ms: q(0.99), over10: times.filter((t) => t > 10).length,
-      firstMs: times.slice(0, WARM), finalUnits: units, meanUnits: dispatches ? unitsSum / dispatches : 0, seconds,
+      warmMs, firstMs: times.slice(0, WARM), finalUnits: units, meanUnits: dispatches ? unitsSum / dispatches : 0, seconds,
       samplesTotal: last.sum, samplesMin: last.min, samplesPerPixel: last.sum / this.slots, sppPerSecond: last.sum / this.slots / seconds,
       complete, aborted, abortMessage, busyMs: ps.busyMs, sleptMs: ps.sleptMs,
     };
