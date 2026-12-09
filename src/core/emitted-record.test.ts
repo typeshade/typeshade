@@ -12,7 +12,7 @@ import { packModule } from '../compiler/ts/pack.js';
 import { checkManifest } from '../runtime/program.js';
 import { reflect } from './reflect.js';
 import { PACK_SCHEMA } from './manifest-types.js';
-import { emitModuleWithReflection } from './emit.js';
+import { emitModuleWithReflection } from './emit-reflection.js';
 import { wgslBackend } from './backends/wgsl.js';
 import { allKindsModule } from './testing/all-kinds-module.js';
 
