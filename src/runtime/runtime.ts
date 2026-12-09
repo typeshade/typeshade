@@ -7,12 +7,12 @@ import { LiveSet } from './runtime/live-set.js';
 import { onGl } from './runtime/gl-tier.js';
 import { isWebGl2 } from './runtime/is-webgl2.js';
 import { requestOwnDevice } from './runtime/request-own-device.js';
+import { defaultRuntime } from './runtime/default-runtime.js';
 import { checkPrefer } from './runtime/check-prefer.js';
 import { NO_CPU_PROGRAM } from './runtime/no-cpu-program.js';
 import { consoleReader } from './runtime/console-reader.js';
 import type { Pack, PackBindings } from '../core/manifest-types.js';
-import { glContext, makeGlContext } from '../core/gl-context.js';
-import { configuredRuntime, gpuDevice } from '../core/host-entry.js';
+import { makeGlContext } from '../core/gl-context.js';
 import { deviceInfo, type DeviceInfo } from '../core/device-info.js';
 import type {
   RhiBindEntry,
@@ -522,34 +522,10 @@ export async function createRuntime<D extends object = object>(
   throw new Error(`createRuntime(): no tier it may use is here (${why.join('; ')}).`);
 }
 
-let fallback: Promise<Runtime> | undefined;
-let fallbackDevice: object | undefined;
-
 /** The default runtime: the one `configure({ runtime })` named, or one on the device the call
  *  layer uses (change 0025), so a resource made on either layer is used on the other. Where
  *  there is no WebGPU, one on the call layer's WebGL2 context (change 0054); rejects where
  *  there is neither. */
 export function runtime(): Promise<Runtime> {
-  const configured = configuredRuntime();
-  if (configured !== undefined) return Promise.resolve(configured as Runtime);
-  return gpuDevice().then((device) => {
-    if (device === null) {
-      const gl = glContext();
-      if (gl === null)
-        throw new Error(
-          'This environment has no WebGPU (navigator.gpu is undefined, or gave no adapter) and no WebGL2 context.',
-        );
-      if (fallbackDevice !== gl) {
-        fallbackDevice = gl;
-        fallback = onGl(gl, false);
-      }
-      return fallback!;
-    }
-    // The call layer asks for a new device once one is lost; so does the default runtime.
-    if (fallback === undefined || fallbackDevice !== device) {
-      fallbackDevice = device;
-      fallback = Promise.resolve(new RuntimeImpl(webgpuDevice(device), {}, false) as Runtime);
-    }
-    return fallback;
-  });
+  return defaultRuntime();
 }
