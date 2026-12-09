@@ -1,3 +1,5 @@
+// Verifies: Rule 11.8, Rule 11.11.
+
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
