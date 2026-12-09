@@ -19,6 +19,22 @@ OD-6).
 
 ### Added
 
+- **`compile()` gives a module with no stage entry its GLSL as one embeddable text** (change 0176,
+  issue #2161). `CompileResult.glsl` gains the optional `library: string`: the declarations and
+  helpers of such a module, with no `#version`, no `main` and no `precision <p> float;` or
+  `precision highp int;` line, and with the `precision highp <T>;` line of each sampler type that has
+  no default precision first. A host declares `#version 300 es`, `precision highp float;` and
+  `precision highp int;` before the text, and the text is then the program that `glsl.fragment`
+  holds. A module with a stage entry has no `library`. A module that needs an `#extension` line or a
+  host symbol (`externFn`, `externVar`) has none either, and `compile()` adds one `TS8015`
+  warning. `vertex` and `fragment` do not change. No bundle number changes: `typeshade/runtime`,
+  `typeshade/emit`, `typeshade/fuse`, `typeshade/algorithms` and `typeshade/random` reach no file of
+  `src/compiler/`, so `compile.ts` is in none of them (`bun scripts/bundle-boundary.ts`, 2026-12-09).
+  The second GLSL emit costs 0.16 ms on a one-helper module (`compile()` takes 1.9 ms) and 0.8 ms on
+  an `f64` helper (3.6 ms), measured with `bun` 1.4.4 over 300 runs. `emitGlslFragment(module).declares`
+  does not list `_popcnt` and the other bit helpers: it is a partial list of the names a host collides
+  with.
+
 - **A `Device` records frames, passes and draws** (change 0174, milestone 1). `device.load`, `device.texture(TextureOptions | object)`, `device.sampler`, `device.frame()`, `device.submit(...encoders)` and `device.native` join `Device`, and `createDevice` takes `programs`, `console`, `consoleBytes` and `emit`. A `Device` holds one program runtime (`GlRuntimeImpl` on `glContext()` for a `webgl2` device with no host context), made at the first use. On the CPU and webgl2 tiers a texture serves a kernel call and a frame. Behaviour changes for an existing caller: `device.texture()` accepts a size of three numbers, `dimension` and `sampleCount`; on `webgl2` and `cpu` it returns the program runtime's texture, not the call layer's `CpuTexture` (a format only that memory holds stays one); `dispose()` also releases the frame layer. `createRuntime()` and `runtime()` stay. Bundle, with the budgets and the ceilings re-baked as the amendment of 2026-12-08 under OD-18 says (`bun run bake:bundle-ceiling`, reference `5e5b12ec` to `bd3a85be`); `EAGER_SLACK_BYTES` 6000 to 6142:
 
 | Bundle                 | Number        | Budget before | Budget after | Ceiling before | Ceiling after |

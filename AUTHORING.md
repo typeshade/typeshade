@@ -32,7 +32,9 @@ export function ringMask(uv: vec2, radius: f32): f32 {
 
 - `wgsl` is WGSL, the shading language WebGPU accepts.
 - `glsl` is `{ vertex, fragment }`, GLSL ES 3.00 source for WebGL2, for a module that has a
-  vertex and a fragment entry point.
+  vertex and a fragment entry point. For a module with no entry point it also has `library`,
+  the declarations alone, for a host to paste into its own GLSL ES 3.00 shader (see
+  [Module fragments](#module-fragments)).
 - `module` is the compiled module. The other calls of the package read it.
 - `diagnostics` lists every error and warning, each with its code, line and column.
 
@@ -333,6 +335,12 @@ varyings, the fragment return becomes a declared output variable, the builtin po
 becomes `gl_Position`, and `gl_VertexID` is a signed int so the `u32` parameter picks up a
 cast. `diagnostics` is empty for this file; a file with an error has no `wgsl` and no
 `glsl`, and its diagnostics say why.
+
+A module with no entry point, such as a file of helpers, has no `main` to give a stage, so
+its `vertex` and `fragment` are the same whole-module text, which is not a program. For
+that module `glsl.library` is the text a host pastes into its own shader: the declarations
+and helpers, with no `#version`, no `main` and no `precision <p> float;` or
+`precision highp int;` line.
 
 ### Where to go next
 
@@ -1383,6 +1391,38 @@ f.requires // [], the symbols this fragment calls and does not define
 // Keep the entry points, and the WGSL twin:
 const w = emitFragment(m, { entryPoints: true })
 ```
+
+#### Pasting `glsl.library` into a host shader
+
+For a module with no entry point, `compile()` already gives the pasteable text as
+`glsl.library`. It is the `source` of `emitGlslFragment(m)` with one addition: the
+`precision highp <T>;` line of each sampler type that has no default precision (for
+example `usampler2D`) comes first, because the declarations need it. Three parts make up
+the host's side of the contract:
+
+1. Before the pasted text, the host's shader declares `#version 300 es`,
+   `precision highp float;` and `precision highp int;`. The text is then the same program
+   that `glsl.fragment` holds. The text carries no precision qualifier of its own, so a
+   host that declares `mediump int` (the default of a fragment shader) runs 32-bit integer
+   helpers at the range of `mediump`.
+2. The host supplies each resource the text declares. For a module that uses `f64` that is
+   `_fp64`; for a module with a uniform struct it is the block. `emitGlslFragment(m)
+.declares.bindings` lists them, and `reflect()` gives the slots.
+3. The host declares no name that the text declares. The text spells some names that the
+   author did not write: `mod_`, `_fp64`, `df64_*`, `_popcnt` and the other bit helpers,
+   `_rs_*`. `declares` lists the emitted names of the author's helpers, structs, bindings and
+   constants and the `df64_*` helpers, but it is a partial list: it does not list the bit
+   helpers (`_popcnt`) nor the `_rs_*` names.
+
+`glsl.library` is absent for a module with an entry point. It is also absent, with one
+`TS8015` warning, for a module that needs an `#extension` line (it must precede every other
+token of the host shader) and for a module that needs a host symbol (`externFn`,
+`externVar`). Use `emitGlslFragment(m)` for those, and for `declares`, `requires`, a stage
+scope and a module with entry points. For WGSL, `compile().wgsl` of a module with no entry
+point has no header; use `emitFragment(m)` where a module needs an `enable` line.
+
+A `"use typeshade"` file that needs the helpers of another file imports it, and the compiler
+links one program; `glsl.library` is not for that case.
 
 The preamble comes back as data so the composer merges and de-duplicates those lines across
 every fragment it assembles. Nothing is dropped, so nobody has to strip a header with a
