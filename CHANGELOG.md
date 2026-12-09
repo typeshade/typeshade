@@ -24,12 +24,12 @@ OD-6).
   never destroys it. A kernel call or an entry call of the device whose owner has a context uses
   it (`CallOwner.gl`, `glOf` of `src/core/owner.ts`); a call with no such owner keeps the call
   layer's own context. `device.lost` resolves when the context is lost, and a later call of the
-  device takes the CPU tier, and a lost Device stays lost after the context is restored. A kernel call sets the WebGL2 state it depends on before it draws. `limits` or `features` with a WebGL2 context, and a context that is
+  device takes the CPU tier, and a lost Device stays lost after the context is restored. A kernel call sets the WebGL2 state it depends on before it draws, and on a host context each stretch of an entry call drains the host's pending GL errors. `limits` or `features` with a WebGL2 context, and a context that is
   already lost, are a `TypeError`. The refusal "a WebGL2 context is not supported yet" of milestone 1
   is gone. Before: `createRuntime({ device: gl })`. After: `createDevice({ device: gl })`. Bundle
-  budgets set to the measured size (OD-18): `typeshade/runtime` bytes 196364 to 197254, split
-  initial 63557 to 63892, split total 198627 to 199385; `typeshade/fuse` bytes 127945 to 128398,
-  split total 128205 to 128767; `EAGER_SLACK_BYTES` 6142 to 6190.
+  budgets set to the measured size (OD-18): `typeshade/runtime` bytes 196364 to 197286, split
+  initial 63557 to 64446, split total 198627 to 199568; `typeshade/fuse` bytes 127945 to 128398,
+  split total 128205 to 128772; `EAGER_SLACK_BYTES` 6142 to 6192.
 - **A `Device` records frames, passes and draws** (change 0174, milestone 1). `device.load`, `device.texture(TextureOptions | object)`, `device.sampler`, `device.frame()`, `device.submit(...encoders)` and `device.native` join `Device`, and `createDevice` takes `programs`, `console`, `consoleBytes` and `emit`. A `Device` holds one program runtime (`GlRuntimeImpl` on `glContext()` for a `webgl2` device with no host context), made at the first use. On the CPU and webgl2 tiers a texture serves a kernel call and a frame. Behaviour changes for an existing caller: `device.texture()` accepts a size of three numbers, `dimension` and `sampleCount`; on `webgl2` and `cpu` it returns the program runtime's texture, not the call layer's `CpuTexture` (a format only that memory holds stays one); `dispose()` also releases the frame layer. `createRuntime()` and `runtime()` stay. Bundle, with the budgets and the ceilings re-baked as the amendment of 2026-12-08 under OD-18 says (`bun run bake:bundle-ceiling`, reference `5e5b12ec` to `bd3a85be`); `EAGER_SLACK_BYTES` 6000 to 6142:
 
 | Bundle                 | Number        | Budget before | Budget after | Ceiling before | Ceiling after |

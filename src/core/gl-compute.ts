@@ -1,7 +1,7 @@
 import type { GlComputeProgram } from './passes/gl-compute.js';
 import { runPassesAsync } from './phase-schedule.js';
 import { gpuDone } from './gl-fence.js';
-import { kernelState } from './gl-default-state.js';
+import { hostContexts, kernelState } from './gl-default-state.js';
 import { compile } from './gl-compute/program-cache.js';
 import { wordTexture } from './gl-compute/word-textures.js';
 import { renderable, imageIn, imageOut } from './gl-compute/storage-textures.js';
@@ -29,7 +29,7 @@ export async function runGlCompute(
   p: GlComputeProgram,
   input: GlComputeInput,
 ): Promise<GlComputeReport> {
-  kernelState(gl, 0, false);
+  kernelState(gl, 0, hostContexts.has(gl));
   const { width: W, layerRows: LH } = p.layout;
   const [nx, ny, nz] = input.workgroups;
   const [sx, sy, sz] = p.workgroupSize;
@@ -61,7 +61,7 @@ export async function runGlCompute(
     const scatter = compile(gl, sources.vs, sources.fs, `${p.entry}'s scatter`);
     const ctl = resources.buffer();
     const resume = (): void => {
-      kernelState(gl, 0, false);
+      kernelState(gl, 0, hostContexts.has(gl));
       gl.bindVertexArray(vao);
     };
     const uniformBuffers = uploadUniforms(gl, p, uniformValues, pass, resources);

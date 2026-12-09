@@ -23,6 +23,8 @@ const ZEROED = [
 
 const MOST_PENDING_ERRORS = 16;
 
+export const hostContexts = new WeakSet<WebGL2RenderingContext>();
+
 export function pixelState(gl: WebGL2RenderingContext, unpackAlignment = 4): void {
   gl.disable(gl.RASTERIZER_DISCARD);
   gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, null);

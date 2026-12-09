@@ -1,3 +1,4 @@
+import { hostContexts } from '../../core/gl-default-state.js';
 import type { CallRequest, GpuDevice } from '../../core/host-entry.js';
 import type { Tier } from '../../core/tiers.js';
 import type { Runtime } from '../runtime.js';
@@ -14,6 +15,7 @@ export interface HostGl {
 }
 
 export function hostGl(gl: WebGL2RenderingContext): HostGl {
+  hostContexts.add(gl);
   const target = (gl as { canvas?: unknown }).canvas as Partial<EventTarget> | null | undefined;
   let gone = false;
   let stop = (): void => undefined;
