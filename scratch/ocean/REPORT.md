@@ -173,3 +173,42 @@ Not changed: the wave field stays linear. Crests are sharper, and they are not a
 1. `Texture.write` (change 0050): a baked terrain and sky could be cached, and each picture would cost 20 s in place of 150 s.
 2. Mip levels and their generation (#637): the three footprint fades and the roughness transfer exist only because a texture has one level.
 3. One answer for shared bindings in both halves and in the runtime: the editor should refuse what `compile()` refuses (TS8023), and a draw should be able to take a superset of bindings or the host should get a typed list per pipeline that survives `as never`-free code.
+
+## 9. Part 3: the merged tree
+
+Configuration: branch head `78e228a` (merge `eafe3f2` of `origin/main` abddb2bf into `a6c66ae`, then the host migration); Chromium of `/opt/pw-browsers/chromium`; adapter `google / swiftshader`; WebGPU tier; 2026-12-09.
+
+### 9.1 Merge and migration (steps 1 and 2)
+
+- Step 1: `git merge origin/main` merged with no conflict. The commit hook accepted the merge commit. `eafe3f2`.
+- Step 2: `main.ts`, `sim.ts`, `scene.ts`, `terragen.ts`, `validate.ts` and `wavediag.ts` changed from `createRuntime()` / `Runtime` to `createDevice({ prefer: ['webgpu', 'webgl2'] })` / `Device`. `78e228a`. The table of `changes/0174-device-frames.md` held for every form that the host files use: `createRuntime()`, `rt.load`, `rt.texture`, `rt.sampler`, `rt.frame()`, `rt.tier`, `rt.device`. Nothing needed more than the table.
+- Two readings of the table, recorded as observations and not as findings: the table gives `createDevice({ prefer: ['webgpu', 'webgl2'] })` for `createRuntime()`, and the plain `createDevice()` also tries `cpu`. The host used the table's form so that a missing GPU fails loudly. The adapter read `(rt as any).device.adapterInfo` became `(device.native as any).adapterInfo`: `native` is typed `object`, so the `as any` stays (the same `raw` hatch as before, now one name).
+- `configure({ device: device.native, format })` on the canvas context is not the call layer's `configure`, and it did not change.
+
+### 9.2 Checks on the merged tree (step 3)
+
+Every check ran on `78e228a`. "Before" is the stored result of `a6c66ae` (`results/`). `validate` and `foamscan` printed bit-identical numbers; `wavediag` printed identical values.
+
+| Check | Before (`a6c66ae`) | After (`78e228a`) |
+| --- | --- | --- |
+| `check.ts` on the 11 modules | compile and editor agree, TS8015 warning in `scene.shade.ts` and `water.shade.ts` | the same: 9 modules `ok / ok`; the two warnings remain |
+| `validate`: Hs, mss, phase speed, Fresnel, transmittance (7 lines of `results/validate.txt`) | see section 4 | identical to the byte (`diff` of the 7 lines is empty) |
+| `foamscan wind=12 th=0.61` coverage | 0.0198546 | 0.0198546 |
+| `foamscan wind=12 th=0.607` coverage | not stored | 0.0185123 (Monahan and O'Muircheartaigh 0.0183797) |
+| `wavediag wind=12`: skewness at labels / at fixed positions | -0.03268 / -0.04974 | -0.03268 / -0.04974 |
+| `wavediag`: grid spacing at crests / troughs | 0.9298 / 1.0724 | 0.9298 / 1.0724 |
+| `wavediag`: share of energy against the wind, cascade 0 | 0.01964 | 0.01964 |
+
+Timing (`bench iterations=10`, milliseconds, wall time of `await frame.submit()`, 640 x 360, SwiftShader):
+
+| Pass | Stored before | Before, re-run twice on `a6c66ae` | After, run twice on `78e228a` (iterations 3 and 10) |
+| --- | --- | --- | --- |
+| evolve | 6.1 | 6.4, 7.3 | 5.8, 5.9 |
+| fftRows | 248.9 | 244.9, 250.5 | 247.9, 246.8 |
+| fftColumns | 298.4 | 350.2, 270.0 | 229.4, 238.7 |
+| resolve | 11.8 | 7.3, 6.5 | 7.0, 5.7 |
+| foam (1024 x 1024) | 238.7 | 204.0, 234.9 | 204.8, 180.6 |
+| whole step | 759.3 | 682.5, 754.0 | 703.4, 696.4 |
+| draw frame | 631.8 | 695.5, 610.4 | 644.8, 661.1 |
+
+Fact: the stored timings and the re-run of the unmerged tree differ from each other by as much as the merged tree differs from either (`fftColumns` 270 to 350 on `a6c66ae` alone). Inference: the spread is the noise of a shared SwiftShader CPU, and no commit of `main` moved a timing. Not run: a bisection of `main`, because no number outside the noise moved. No number of a result moved, so no commit of `main` is blamed.
