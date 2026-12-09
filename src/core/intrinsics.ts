@@ -9,7 +9,7 @@
 // Only the DIVERGENT intrinsics need an entry — anything absent is spelled
 // identically by both targets (`name(args)`), which also covers user-defined
 // function calls (they flow through the same `call` op and pass through).
-
+import { UnsupportedFeatureError as Unsupported } from './backend.js';
 /** The emit target that {@link spellIntrinsic} and the {@link INTRINSICS} table spell for:
  *  `'wgsl'` or `'glsl'`. The value names a column of the registry only; a backend identifies
  *  itself separately through `Backend.id`, and the GLSL backend's id is `'glsl-es300'`. A third
@@ -40,7 +40,7 @@ type Spelling = {
 const join = (args: readonly string[]): string => args.join(', ');
 
 const glslGap = (what: string, where = 'on the WebGL2 tier', then = ''): Error =>
-  new Error(`glsl-es300: ${what} is not supported yet ${where} (Rule 10.5)${then}`);
+  new Unsupported(`glsl-es300: ${what} is not supported yet ${where} (Rule 10.5)${then}`);
 const IN_PASS =
   '; a @compute entry that reaches no texture runs it on WebGL2 as its pass program (Rule 11.8)';
 const IN_STAGE = 'in a GLSL ES 3.00 stage';
@@ -325,7 +325,7 @@ function subgroupSpellings(): Record<string, Spelling> {
 const wgslOnly = (name: string): Spelling => ({
   wgsl: (a) => `${name}(${join(a)})`,
   glsl: () => {
-    throw new Error(`glsl-es300: ${name} is not supported yet on the WebGL2 tier`);
+    throw new Unsupported(`glsl-es300: ${name} is not supported yet on the WebGL2 tier`);
   },
 });
 

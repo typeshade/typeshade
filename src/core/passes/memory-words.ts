@@ -2,7 +2,7 @@ import type { Expr, FuncDecl, Stmt, StructDecl } from '../ir/nodes.js';
 import { f32T, f64T, u32T, type ShaderType } from '../ir/types.js';
 import { mapChildren } from '../ir/visit.js';
 import { collectLocals } from './opt/expr-utils.js';
-import { typeLayout, wgslLayout } from '../reflect.js';
+import { typeLayout, wgslLayout } from '../reflect/layout.js';
 import type { PhaseCut, PhasePlan } from './phase-split.js';
 
 export interface WordRoot {

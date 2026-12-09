@@ -1,6 +1,6 @@
 import type { StructDecl } from '../ir/nodes.js';
 import { typeKey, type ShaderType } from '../ir/types.js';
-import { typeLayout } from '../reflect.js';
+import { typeLayout } from '../reflect/layout.js';
 import type { Layout } from '../host-entry.js';
 
 export const roundUp = (x: number, a: number): number => Math.ceil(x / a) * a;

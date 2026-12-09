@@ -11,7 +11,7 @@ import type { DeclarableCapability } from '../ir/index.js';
 import { module, fn, f32T } from '../ir/index.js';
 import { emitModule, wgslBackend } from './wgsl.js';
 import { emitGlslModule, UnsupportedFeatureError } from './glsl.js';
-import { emitModuleWithReflection } from '../emit.js';
+import { emitModuleWithReflection } from '../emit-reflection.js';
 
 // A minimal, backend-neutral helper module (no entry stage) — emits on BOTH backends
 // when it opts into nothing, so the `enables` knob is the only variable under test.
