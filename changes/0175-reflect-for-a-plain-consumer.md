@@ -53,11 +53,21 @@ A pilot hands emitted GLSL ES 3.00, WGSL and the `reflect()` JSON to plain WebGL
 - F3. An integer varying with an interpolation other than `flat` is refused with `TS8003`. Measured 2026-12-09: `a: location<0, u32, { interpolate: "perspective" }>` gives `"VsOut.a" is "u32" at a location, so its interpolation is "flat"; "perspective" is not one an integer has.` So the effective type of an integer varying is always `flat`.
 - F4. GLSL ES 3.00 refuses `linear` and the sampling `sample` (`glslInterpolation`, Rule 10.3). WGSL accepts both. `reflect()` takes a module and never a backend, so it reports what the module says, and a target that cannot spell it refuses at emit.
 - F5. GLSL names a vertex attribute `a_<name>`, or `a0_<name>` for a name that starts with `_`. A name that collides, or that GLSL cannot spell, gets a fresh spelling (`glslVertexInputName` in `src/core/spelling-entry-io.ts`; `allocateInputNames` in `src/core/backends/glsl/entry-input-names.ts`). The writer decides the final name when it emits the entry (`src/core/backends/glsl/entry.ts:156-163`), and the decision depends on the module's globals. `a_<name>` is therefore not always the name.
-- F6. `reflect()` writes `emittedGlsl` on every `BindEntry` (`glslSpelled` in `src/core/reflect.ts`, Proposal 0151). A `sampler` entry gets one too, but GLSL declares no uniform of that name. The GLSL writer skips a `sampler` and a `sampler-comparison` binding (`src/core/backends/glsl/assembly.ts:170-179`), and it declares the combined `sampler2D`, `sampler2DArray` or `sampler2DShadow` under the texture's own name (`assembly.ts:150-156`). `BindEntry`'s doc comment says so in words (`src/core/reflect/bind-entry.ts`, `ResourceKind`). Measured 2026-12-09 with a module of two array textures, one sampler, one depth texture and one comparison sampler: the GLSL declares `uniform sampler2DArray tex;`, `uniform sampler2DArray tex2;` and `uniform sampler2DShadow dtex;`, and no `smp` and no `cmp`.
+- F6. `reflect()` writes `emittedGlsl` on every `BindEntry` (`glslSpelled` in `src/core/reflect.ts`, Proposal 0151). A `sampler` entry gets one too, but GLSL declares no uniform of that name. The GLSL writer skips a `sampler` and a `sampler-comparison` binding (`src/core/backends/glsl/assembly.ts:177-179`), and it declares the combined `sampler2D`, `sampler2DArray` or `sampler2DShadow` under the texture's own name (`assembly.ts:167-173`). `BindEntry`'s doc comment says so in words (`src/core/reflect/bind-entry.ts`, `ResourceKind`). Measured 2026-12-09 with a module of two array textures, one sampler, one depth texture and one comparison sampler: the GLSL declares `uniform sampler2DArray tex;`, `uniform sampler2DArray tex2;` and `uniform sampler2DShadow dtex;`, and no `smp` and no `cmp`.
 - F7. The texture-sampler pairing exists as one pass, `texturePairs` (`src/core/passes/texture-pairs.ts`). `reflect()` reads it only as `sampledTextures`, which keeps the textures and drops the samplers. The GLSL writer calls it with `comparison = true` (`assertTextureSamplerPairs`, `assembly.ts:40-58`). It refuses a texture that meets two samplers (`UnsupportedFeatureError`: "a texture with more than one sampler is not supported yet on the WebGL2 tier. Declare the texture twice, one binding per sampler."). The manifest repeats the refusal (`src/core/manifest.ts:360-366`) and records one sampler for each texture in `gl.draws[].samplers`.
 - F8. `uniforms` and `storage` hold one `StructLayout` for each bound struct (`src/core/reflect.ts`, the loop over `allBindings`). A struct with no binding has none. Measured 2026-12-09: a module with `export interface Params` and an exported helper, and no entry and no binding, gives `uniforms: []` and `bindGroups: []`. Both emitted texts declare `struct Params`.
 - F9. The WGSL emit adds compiler-made structs that are not in `module.structs`. The measured `Params` of an `array<f32, 4>` field comes with `struct _Pad16_f32` (the uniform-array wrapper of the uniform layout pass, §51). The fp64 emulation adds `DF64Vec` and `DF64Mat` structs the same way (`typeLayout` in `src/core/reflect/layout.ts`).
 - F10. `FieldLayout` has `name`, `emitted`, `type` (a type key such as `array<vec4<i32>,8>`), `offset`, `align` and `size` (`src/core/reflect/layout.ts`). The element type, the count and the stride of an array are not fields. `typeLayout` computes the stride (`roundUp(el.size, el.align)`, and a further round-up to 16 under std140) and does not publish it.
+
+- F11. No existing text decides the record of a fused sampler. This is why a pull request that fixes #2159 under `Change: none, Rule N.M` cannot exist, and why P3 carries the whole of #2159. Four sentences meet.
+  - Rule 3.4: "A struct, field, override or binding whose GLSL spelling is reserved receives a planned GLSL spelling (Proposal 0070). The record of a binding or of an override carries that spelling as `emittedGlsl`". A sampler has no GLSL spelling (F6), so "that spelling" names nothing for it.
+  - Rule 11.10: "a binding and an override also carry `emittedGlsl`, the GLSL spelling, which equals `emitted` where the two agree". The sentence has no exception for a binding with no GLSL declaration.
+  - Surface §62: `emittedGlsl` "is always present and equals `emitted` where the two agree".
+  - Change 0151, P1: the compiler writes `emittedGlsl` on every `BindEntry`, and its type is `string`, not `string | undefined`.
+  - Reading one: the field is the GLSL spelling, a sampler has none, so the field is absent. Reading two: the field is always present, so a sampler carries a name that the GLSL does not declare. The text allows both. Each fix changes an approved sentence or a type: make the field absent (P3), widen it to `string | null`, or add a flag beside it (A7). OD-14 sends a choice of meaning that no entry answers to the owner (Question 5).
+- F12. A texture-sampler pair belongs to an entry, not to the module. Measured 2026-12-09 on a module with entry `one` (`t1` and `t2`, both sampled with `s1`) and entry `two` (`t1` sampled with `s1` and with `s2`): the manifest gives `gl.draws.one.samplers` = `{"t1":"s1","t2":"s1"}`, and `gl.draws.two` has no pairs, only the refusal of F7. Taken over the whole module, `t1` meets two samplers, and the module looks unsupported although `one` alone is supported.
+- F13. The manifest already has a structured description of a field's shape. `PackBinding.layout` is a `PackLayout` (`src/core/manifest-types.ts:111-143`), with `kind`, `type`, `size`, `columns`, `rows`, `columnStride`, `length`, `stride` and `element`. Measured 2026-12-09, for `ranges: array<f32, 4>` in a uniform: `{"kind":"array","length":4,"stride":16,"element":{"kind":"scalar","type":"f32"}}`. `reflect()` has none of it.
+- F14. A struct's layout depends on the address space (Rule 6.8). Measured 2026-12-09 with `wgslLayout` on #2162's `Params` (`ops: array<vec4i, 8>; ranges: array<f32, 4>; m: vec4u`): std140 gives size 208 with `ranges` at 128 of size 64 and `m` at 192. std430 gives size 160 with `ranges` at 128 of size 16 and `m` at 144.
 
 ### Proposal (not yet implemented)
 
@@ -78,7 +88,7 @@ export type Interpolation = readonly [
 - This differs from the recommendation the agent was given, which wrote `sampling?` as optional. The deviation is that the second member is always present. The reason is the issue's own request: a consumer "need not know WGSL defaults", and an optional member gives it back that duty.
 - The vertex output and the fragment input of one varying carry one value after the interstage rule compares them by `canonicalInterpolation`. A pair that differs is already a lint refusal (`src/core/passes/lint/rules/interstage-io.ts`), so the two sides of a compiled pair are equal.
 - The value is target-neutral (F4). A consumer that picks GLSL reads `['linear', …]` or `[…, 'sample']` and knows the GLSL emit refused it. `flat` means the first vertex of the primitive on WGSL. On WebGL2 the runtime sets the provoking vertex to match (`WEBGL_provoking_vertex`, `src/rhi/webgl2/state.ts`). A plain WebGL2 consumer owns that call. This proposal states it in the reference text and changes nothing else about it.
-- The manifest's `PackIo.interpolate` (F1) is today a string that exists only where the author wrote it. `ioOf` spreads `EntryIoField` into `PackIo` and then overrides `interpolate`, so the new tuple would leak into a manifest entry that has none. The manifest follows `reflect()`: `PackIo.interpolate` becomes the same `Interpolation` on every varying, and `ioOf` stops reading the authored string. The manifest schema number goes from 3 to 4 (P3 and P6 change the manifest too, so one bump serves all). The reader of `PackIo` in `src/runtime/program/entry-checks.ts` filters on `builtin` and `location` only and does not read `interpolate`.
+- The manifest's `PackIo.interpolate` (F1) is today a string that exists only where the author wrote it. `ioOf` spreads `EntryIoField` into `PackIo` and then overrides `interpolate`, so the new tuple would leak into a manifest entry that has none. The manifest follows `reflect()`: `PackIo.interpolate` becomes the same `Interpolation` on every varying, and `ioOf` stops reading the authored string. The manifest schema number goes from 3 to 4 (P3 changes the manifest too, so one bump serves both). The reader of `PackIo` in `src/runtime/program/entry-checks.ts` filters on `builtin` and `location` only and does not read `interpolate`.
 
 Before and after, the pilot's repro (`VsOut` of `flatId` and `nsp`), `entries[0].io.outputs`:
 
@@ -120,13 +130,14 @@ The GLSL declares `layout(location = 0) in vec2 a_position;`.
 
 ```ts
 export interface SamplerPair {
+  readonly entry?: string; // the authored name of the entry whose calls make the pair (F12); absent for a module with no entry
   readonly texture: string; // the texture binding's authored name
   readonly sampler: string; // the sampler binding's authored name
   readonly glsl: string; // the combined uniform the GLSL declares for the pair
 }
 ```
 
-- A row exists for each (texture, sampler) pair that a call of the module makes. The pair comes from `texturePairs` with `comparison = true`, so a depth texture pairs with its comparison sampler, and a call through a helper's parameters or a `let` alias pairs as the writer reads it (F7).
+- A row exists for each (entry, texture, sampler) triple that the calls of an entry make (F12). A pair that two entries make has two rows. The pair comes from `texturePairs` with `comparison = true`, so a depth texture pairs with its comparison sampler, and a call through a helper's parameters or a `let` alias pairs as the writer reads it (F7).
 - `glsl` is the GLSL spelling of the texture, the texture entry's `emittedGlsl`. It is read from the same plan the texture entry reads. It is not recomputed. The field is redundant with a join of `texture` to `bindGroups`. It stays because the consumer's complaint (#2159) is that it cannot find the uniform, and a row that names the uniform needs no join. A test holds the two equal.
 - All three cases are representable.
   - One texture, one sampler: one row.
@@ -135,7 +146,7 @@ export interface SamplerPair {
   - A depth texture with a comparison sampler: one row. `glsl` names the `sampler2DShadow` uniform.
 - Unpaired handles have no row: a texture that is only loaded, and a sampler that no call uses. Both stay in `bindGroups`.
 - A module with a `raw` statement in what its entries reach is opaque (`sampledTextures` returns `undefined`). The pairs of such a module are unknown. `samplerPairs` then lists every texture with every sampler of its kind: a plain sampler with each non-depth texture, and a comparison sampler with each depth texture. This is the conservative reading that `sampleType` already takes for the same module ("each of its `f32` textures but a multisampled one is `'float'`"). It is a choice of this draft, and Question 2 asks for it.
-- A module with no entry is read whole, as `sampledTextures` reads it.
+- A module with no entry is read whole, as `sampledTextures` reads it, and its rows have no `entry`.
 
 Before and after, the repro (`tex`, `smp`, one entry):
 
@@ -147,7 +158,7 @@ Before and after, the repro (`tex`, `smp`, one entry):
 { "name": "tex", "emittedGlsl": "tex", "resourceKind": "texture" },
 { "name": "smp",                       "resourceKind": "sampler" }
 // and, new, at the top level of the reflection
-"samplerPairs": [ { "texture": "tex", "sampler": "smp", "glsl": "tex" } ]
+"samplerPairs": [ { "entry": "fs", "texture": "tex", "sampler": "smp", "glsl": "tex" } ]
 ```
 
 #### P4. `Reflection.structs` (issue #2160)
@@ -168,7 +179,7 @@ export interface ReflectedStruct {
 - The list leaves out the structs the compiler makes (F9): `_Pad16_*`, `DF64Vec*` and `DF64Mat*`. This is a choice of this draft. The reason: they are not the author's, a plain consumer fills memory by the author's struct, and their bytes are the bytes of the author's field, which `FieldLayout` already gives (an `array<f32, 4>` has stride 16 with or without the wrapper). A field of an emulated-double type has no `shape` (P5). Question 3 asks whether the list should hold them.
 - `uniform` is present when the struct has a valid std140 layout. `storage` is present when it has a valid std430 layout. A layout is valid when each field is host-shareable under that rule: no `bool` (WGSL refuses it in host-shareable memory), no handle type, no two-row matrix under std140 (`twoRowStd140Reason`), and no runtime-sized array under std140. A struct with a runtime-sized array as its last field has `storage` and no `uniform`. The implementation tests these facts and does not catch an exception.
 - A nested struct is listed too, so that `FieldShape` of kind `struct` (P5) always resolves by `name`.
-- `Params` of the repro has both layouts. Measured 2026-12-09 with `wgslLayout` on `main` @ `1735215e`: its std140 size and its std430 size are both 96, with the same offsets. The example below shows the std140 layout only.
+- `Params` of the repro has both layouts. Measured 2026-12-09 with `wgslLayout` on `main` @ `1735215e`: its std140 size and its std430 size are both 96, with the same offsets. The example below shows the std140 layout only. The two layouts are not always equal: #2162's `Params` has size 208 under std140 and 160 under std430 (F14). A record with one layout would give a consumer that fills a storage buffer a wrong offset for `m` (192 against 144). This is why both are listed.
 
 Before and after, the helper-only module of #2160 (`reflect(r.module)`):
 
@@ -189,51 +200,65 @@ The numbers above are the measured `wgslLayout` output. The implementing pull re
 
 #### P5. `FieldLayout.shape` (issue #2162)
 
-`FieldLayout` gets `shape?: FieldShape`. The string `type` stays, and it is still the type key that `StructLayout`, `VertexAttr` and `EntryIoField` share.
+`FieldLayout` gets `shape?: FieldShape`. The string `type` stays, and it is still the type key that `StructLayout`, `VertexAttr` and `EntryIoField` share. `FieldShape` uses the words of `PackLayout` (F13), so that `reflect()` and the manifest describe one shape in one vocabulary (Rule 12.7). The issue asked for other words (`elementType`, `count`, `scalar`, `components`). Question 7 asks which words hold.
 
 ```ts
 export type FieldShape =
-  | { readonly kind: 'scalar'; readonly scalar: 'f32' | 'i32' | 'u32' }
-  | { readonly kind: 'vector'; readonly scalar: 'f32' | 'i32' | 'u32'; readonly components: 2 | 3 | 4 }
+  | { readonly kind: 'scalar'; readonly type: 'f32' | 'i32' | 'u32' }
+  | { readonly kind: 'vector'; readonly type: 'f32' | 'i32' | 'u32'; readonly size: 2 | 3 | 4 }
   | {
       readonly kind: 'matrix';
-      readonly scalar: 'f32';
       readonly columns: 2 | 3 | 4;
       readonly rows: 2 | 3 | 4;
-      readonly stride: number; // bytes from one column to the next
+      readonly columnStride: number; // bytes from one column to the next
     }
   | {
       readonly kind: 'array';
       readonly element: FieldShape;
-      readonly count?: number; // absent for a runtime-sized array
+      readonly length: number | null; // null for a runtime-sized array, as in PackLayout
       readonly stride: number; // bytes from one element to the next
     }
   | { readonly kind: 'struct'; readonly name: string } // a name in `Reflection.structs`
-  | { readonly kind: 'atomic'; readonly scalar: 'i32' | 'u32' };
+  | { readonly kind: 'atomic'; readonly type: 'i32' | 'u32' };
 ```
 
-- The name `shape` is a choice of this draft. `FieldLayout` has no other member of that name. `WorkgroupShape` is a different type of a different record, and no member of `FieldLayout` is called `workgroupShape`.
-- `matrix.stride` is an addition to the recommendation. A consumer that fills a `mat3` cannot do it from `columns` and `rows` alone, because a column of a `mat3` takes 16 bytes. Without the number the consumer would rebuild `typeLayout`'s rule, which is the parsing that #2162 asks to remove.
-- `array.stride` is the number `typeLayout` already computes and does not publish (F10). The size of the field is `count * stride` for a sized array.
+- `struct` and `atomic` differ from `PackLayout`. `PackLayout` inlines a struct with its fields and offsets, and has no atomic. `shape` names a struct, since `Reflection.structs` lists it (P4). The manifest keeps its own `PackLayout` and is not changed by P5.
+- The name `shape` is a choice of this draft. `FieldLayout` has no other member of that name. `WorkgroupShape` is a different type of a different record.
+- `columnStride` is `PackLayout`'s word. A consumer that fills a `mat3` cannot do it from `columns` and `rows` alone, because a column of a `mat3` takes 16 bytes. Without the number the consumer would rebuild `typeLayout`'s rule, which is the parsing that #2162 asks to remove.
+- `array.stride` is the number `typeLayout` already computes and does not publish (F10). The size of the field is `length * stride` for a sized array.
 - A field of an emulated-double type (`f64` and its vectors and matrices) has no `shape`. Their bytes are the emulation's (F9), and no plain consumer owns them. This is why `shape` is optional.
 - The implementation builds `shape` from the `ShaderType` that `typeLayout` already reads, in the same function, so that the number and the shape cannot disagree. A test walks every field of the layout corpus and checks `shape` against `size`, `align` and the `type` key.
 
-Before and after, `reflect(r.module).uniforms[0].fields[0]` of #2162's `Params` (`ops: array<vec4i, 8>`):
+Before and after, `reflect(r.module).uniforms[0].fields` of #2162's `Params`, two fields:
 
 ```jsonc
 // before
-{ "name": "ops", "emitted": "ops", "type": "array<vec4<i32>,8>", "offset": 0, "align": 16, "size": 128 }
+{ "name": "ops",    "emitted": "ops",    "type": "array<vec4<i32>,8>", "offset": 0,   "align": 16, "size": 128 },
+{ "name": "ranges", "emitted": "ranges", "type": "array<f32,4>",       "offset": 128, "align": 16, "size": 64 }
 // after
-{ "name": "ops", "emitted": "ops", "type": "array<vec4<i32>,8>", "offset": 0, "align": 16, "size": 128,
-  "shape": { "kind": "array", "count": 8, "stride": 16,
-             "element": { "kind": "vector", "scalar": "i32", "components": 4 } } }
+{ "name": "ops",    "emitted": "ops",    "type": "array<vec4<i32>,8>", "offset": 0,   "align": 16, "size": 128,
+  "shape": { "kind": "array", "length": 8, "stride": 16,
+             "element": { "kind": "vector", "type": "i32", "size": 4 } } },
+{ "name": "ranges", "emitted": "ranges", "type": "array<f32,4>",       "offset": 128, "align": 16, "size": 64,
+  "shape": { "kind": "array", "length": 4, "stride": 16,
+             "element": { "kind": "scalar", "type": "f32" } } }
 ```
+
+The consumer reads the stride 16 of `ranges` from the record. Before, it inferred it as `size / count`.
 
 ### Not in this proposal
 
 - N1. `EntryIoField` has no GLSL spelling of a varying. GLSL links varyings by name, and a field's GLSL spelling can differ from the WGSL one (the `members` table of the spelling plan). A consumer that attaches its own vertex stage reads `emitted`, the WGSL name. The pilot's issue says the attribute name "matters less". The varying name is the same gap one level up. Question 4 asks whether to add `EntryIoField.emittedGlsl` in this proposal. The recommendation is to add it, because the same fix reads the same plan.
 - N2. A GLSL struct or field spelling. Rule 3.4 says the record of a struct or a field carries `emitted` only (Proposal 0070, D3). That stands.
 - N3. Support for a texture with two samplers on GLSL (F7), and for `linear` and `sample` interpolation on GLSL. Both are refused now, with a sentence. Neither is changed here.
+
+### Schema and old readers
+
+- `PACK_SCHEMA` goes from 3 to 4 (Rule 11.10). P1 changes the type of `PackIo.interpolate` from a string to a tuple. P3 makes `PackBinding.emittedGlsl` absent on a sampler. Each is a change of an existing field, so it is not additive.
+- A reader of schema 3 that is the program runtime refuses a schema-4 manifest with a `TypeError` that names both numbers (`src/runtime/program.ts:471`, the check is an equality). A plain consumer has no such check. It reads `interpolate` as a string and finds an array, and it reads `emittedGlsl` of a sampler and finds nothing. Nothing is released (OD-6), and the committed manifests are regenerated.
+- `reflect()` has no schema number. A reader of the old `reflect()` shape reads the members it knows and ignores the new ones: `interpolate` on `EntryIoField`, `emittedGlsl` on `VertexAttr`, `samplerPairs`, `structs` and `shape`. The one change it can see is the absent `emittedGlsl` of a sampler.
+- An additive variant keeps the number at 3. It keeps the string in the manifest (Question 1, option) and flags the sampler (Question 5, option). It costs two spellings of interpolation and a record that names a name that does not exist.
+- No option removes or renames a field.
 
 ## Why
 
@@ -255,6 +280,10 @@ Each fact is already known to the compiler. The writers and the layout engine us
 - A5. For P5, replace the string `type` by the structured one. The key is shared by four records and read by the manifest's packer. A removal is a larger change with no consumer asking for it.
 - A6. For P2, document `a_<name>`. The writer allocates a different name when one collides (F5). A documented rule would be wrong for those names, and a host that binds by name fails then.
 
+- A7. For P3, keep the field on a sampler and flag it (`fusedInGlsl?: true` beside `emittedGlsl`), or type it `string | null`. The flag is additive and needs no schema bump on its own account. The record still names a uniform that does not exist, with a flag that says so. `string | null` reshapes the same two exports as P3 and bumps the schema as P3 does. P3 states the truth by absence, and the consumer's complaint is the name that does not exist.
+- A8. For P3, put `samplerPairs` on `EntryInfo` instead of a top-level list with an `entry` member. The same data, in the place where the fact belongs (F12). It costs a second list for a module with no entry, which has no `EntryInfo`. The top-level list serves both with one shape.
+- A9. For P5, the issue's own words (`elementType`, `count`, `scalar`, `components`). They make a second vocabulary beside `PackLayout` (F13), with a mapping that a reader must learn.
+
 ### Related work in flight
 
 Five open pull requests change GLSL names or the files this proposal edits. None conflicts in meaning.
@@ -269,12 +298,14 @@ These pull requests make the GLSL name of an attribute or of a combined sampler 
 
 ## Owner's decisions
 
-This proposal rests on these entries of `docs/owner-decisions.md`. It reverses none.
+This proposal rests on these entries of `docs/owner-decisions.md`. It reverses none. The review of 2026-12-09 checked it against OD-1 to OD-18. OD-1, OD-2, OD-4 (applied in the questions below), OD-5, OD-7, OD-8, OD-10, OD-12, OD-16 and OD-18 do not bear on it, except where named here.
 
 - OD-3 (the language stays small; the compiler's work is not pushed onto the author). The proposal adds no construct. Each field is a fact the compiler knows and publishes, so a consumer does not rebuild it.
 - OD-6 (nothing is released yet). The type change of `BindEntry.emittedGlsl` and `PackBinding.emittedGlsl`, and the manifest schema number 4, owe no warning release.
 - OD-9 (a program need not translate one-to-one). The pairing of P3 is the compiler's own fusion of a texture and a sampler on GLSL. The proposal reports it and does not ask the author to write it.
 - OD-11 (a feature WebGL2 lacks is TypeShade's work). The proposal states a refusal of the GLSL emit (a texture with two samplers, `linear`, `sample`) as "not supported yet", with the existing sentence. It does not call it impossible, and it changes no refusal.
+- OD-13 (nothing is dropped with no word). A sampler record that names a uniform the GLSL does not declare, and an integer varying whose `flat` the record omits, leave a fact out with no word. P1 and P3 state each one.
+- OD-15 (the WebGL2 tier reaches parity). A texture with two samplers is refused on the GLSL emit today, and parity needs it to work. P3 lists both rows, so the gap shows, and N3 leaves the fix to other work.
 - OD-14 (what stays with the owner). The proposal adds no author-facing name and no construct. It changes what a host reads, so it follows the proposal path, and it shows the owner one example before and after for each part (OD-4).
 - OD-17 (the agent decides a merge). The merge of the implementing pull requests follows `CLAUDE.md` (Merging).
 
@@ -328,7 +359,7 @@ Not applicable: this proposal adds no author-facing name, rule for authors, diag
 - Known impact, compatibility. A reader of schema 3 refuses a schema-4 manifest. Nothing is released (OD-6). Committed manifests are regenerated.
 - Known impact, dependencies. #2135, #2137, #2144 and #2145 may change the file that P2 reads. The order of merges decides which pull request rebases.
 - Estimate, unknown. No effort or duration estimate is made. The basis would be the implementation's first measurement of the readers above.
-- Decisions to resolve before acceptance: Questions 1 to 4 below.
+- Decisions to resolve before acceptance: Questions 1 to 8 below.
 
 ### Questions for the owner
 
@@ -359,9 +390,55 @@ Each item gives the action, the reason, the risk and whether it can be undone. T
    - Undone: yes.
    - Option: leave it for a later proposal, and keep N1 open.
 
+5. A sampler record has no `emittedGlsl` (P3, F11).
+   - Action: `BindEntry.emittedGlsl` and `PackBinding.emittedGlsl` become optional and are absent on a sampler.
+   - Reason: the GLSL declares no uniform of that name, and an absent field states it. This amends "always present" of surface §62 and change 0151 P1.
+   - Risk: a reader that passes the field to `getUniformLocation` without a check gets `undefined` for a sampler, which fails at the lookup it already failed.
+   - Undone: yes, by a later schema bump.
+   - Option: keep the field and add `fusedInGlsl?: true` (A7). It is additive and the schema number does not need it. The record still names a name that does not exist.
+6. `samplerPairs` rows carry `entry` (F12).
+   - Action: a row says which entry makes the pair, and a pair that two entries make has two rows.
+   - Reason: a consumer sets a sampler state on the program of one entry, and a module-wide union shows a texture with two samplers where each entry has one.
+   - Risk: one more name, `entry`.
+   - Undone: yes.
+   - Option: put the list on `EntryInfo` (A8).
+7. `FieldShape` uses the words of `PackLayout` (P5, F13).
+   - Action: `length`, `stride`, `element`, `type`, `size`, `columns`, `rows`, `columnStride`.
+   - Reason: one vocabulary in `reflect()` and the manifest.
+   - Risk: the issue's author sees other words than the ones asked for (`count`, `components`, `scalar`, `elementType`).
+   - Undone: yes.
+   - Option: the issue's words (A9).
+8. `Reflection.structs` lists both layouts, `uniform` and `storage` (P4, F14).
+   - Action: a struct carries each layout that is valid under its rule.
+   - Reason: Rule 6.8 makes a layout depend on the address space, and #2162's `Params` has two different sizes.
+   - Risk: repeated data where the two layouts are equal.
+   - Undone: yes.
+   - Option: std140 only. It is wrong for a consumer that uses the struct in a storage buffer.
+
+The new names that a host reads are `interpolate`, `Interpolation`, `emittedGlsl` on `VertexAttr`, `samplerPairs`, `SamplerPair` and its members `entry`, `texture`, `sampler` and `glsl`, `structs`, `ReflectedStruct` with `uniform` and `storage`, `shape` and `FieldShape`. Questions 1 to 8 ask for them. An answer to a question covers the names it holds (OD-14).
+
 ### Independent review record
 
-No independent review has run. This record does not yet apply to a decision. Before the owner decides, a reviewer that did not write this proposal reviews it against `changes/README.md` (Independent review), and the findings and answers go here: reviewer, date, revision reviewed, each finding, and the answer (fixed, or kept with the reason).
+- Reviewer: a Claude Code agent, Sonnet 5.5 (`claude-sonnet-5-5`), which did not write this draft. A session of the owner (Opus) wrote the draft at `da35e4ec`. The reviewer also wrote a separate proposal 0175 on the same issues before it knew of this draft (PR #2164). That text was closed. The review below compares the two.
+- Date: 2026-12-09, UTC.
+- Revision reviewed: `da35e4ec` of branch `claude/brave-heisenberg-iaxohu-0175`, against `origin/main` at `1735215e`.
+- Checks run: each file named in the facts was opened and each cited symbol was found. The programs of #2158, #2159, #2160 and #2162 were compiled, and `reflect()`, `packModule()` and `wgslLayout` were measured. `bun scripts/changes.ts`, `bun run docs:refs` and `bun run docs:impact` ran on the head of this branch.
+
+Findings and answers:
+
+1. R1. The draft did not say why pull request A for #2159 is empty (F6 gave the fact, no text said what the rules decide). Answer: fixed. F11 quotes the four sentences and names the two readings.
+2. R2. P3 listed pairs for the module. A pair belongs to an entry, and a union over entries shows an unsupported texture where each entry is supported (measured, F12). Answer: fixed. Each row has an `entry`. A8 records the other place. Question 6 asks.
+3. R3. P5 invented a second vocabulary beside `PackLayout`, which the manifest already uses for a bound buffer (F13). The draft did not mention it. Answer: fixed. `FieldShape` takes the words of `PackLayout`. A9 records the issue's words. Question 7 asks.
+4. R4. P4 gave an example where the std140 and std430 layouts are equal, so it did not show why both are listed. Answer: fixed. P4 and F14 give #2162's `Params`, which has sizes 208 and 160.
+5. R5. P5 gave one field in the example, and it was not the field the issue complains about (`ranges`, stride 16 from a size of 64). Answer: fixed. The example shows `ops` and `ranges`.
+6. R6. The questions did not ask for the choices that change an existing field or add a record (the absent `emittedGlsl`, the `entry` member, the vocabulary of `shape`, the two layouts). OD-14 keeps a new name that a host reads with the owner. Answer: fixed. Questions 5 to 8 and the list of new names.
+7. R7. The text had no section on the schema number and on what a reader of the old schema does. Answer: fixed. See "Schema and old readers".
+8. R8. Citations of `assembly.ts` were off by about 10 lines (the sampler skip is at lines 177-179 and the texture declarations at 167-173). The reader of `PackIo` (`entry-checks.ts`) was confirmed to ignore `interpolate`. Answer: fixed for the line numbers. The other citations were checked and hold: `varying-interpolate.ts`, `entry-builtins.ts` (`glslInterpolation`), `entry.ts:156-163`, `render-programs.ts:182` and `:200`, `host-pack-binding.ts:33`, `scripts/bare-uniform-cases.ts:186`.
+9. R9. P1 could use `emittedInterpolation` (`src/core/passes/varying-interpolate.ts`), which already answers "what a varying is emitted with" including `flat` for an integer, together with `canonicalInterpolation`. Answer: kept for the implementation. The draft names `canonicalInterpolation` and `isIntegerVarying`, which give the same value. The implementing pull request chooses.
+10. R10. Against Rule 3.4, 6.8 and 11.10 and OD-1 to OD-18: no entry is reversed. OD-13 and OD-15 bear on P1, P3 and N3 and are now cited. Rule 3.4 and surface §62 say a struct and a field carry `emitted` only, and change 0151 A1 records the same for `VertexAttr`. P2 amends the sentence for `VertexAttr`. The "What it touches" section lists it. Answer: no change needed.
+11. R11. The reviewer's own text recommended additive fields and schema 3, and the draft recommends schema 4. The draft's reason holds: P1 changes the type of an existing field and P3 removes a field from a record. Question 1 and Question 5 keep the additive variant as an option. Answer: kept, with the cost recorded in "Schema and old readers".
+
+Open: the draft's front matter lists `exports` for new types that the implementation names (`SamplerPair`, `ReflectedStruct`, `FieldShape`, `Interpolation`). `scripts/changes.ts` passes. The `names` of the `emittedGlsl` family are not author-facing, so `names: []` stands.
 
 ### Approval and plan record
 
