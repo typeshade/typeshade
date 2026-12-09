@@ -69,7 +69,7 @@ export async function errorMap(ctx: Ctx) {
     });
     files[`raw/${tag}-aux.f32`] = b64(Float32Array.from(await auxBuf.read()));
     const seeds = [num('seed', 1), num('seed', 1) + 7919];
-    const accs = seeds.map(() => array(n * 11 * 4, 'f32'));
+    const accs = seeds.map(() => array(n * 12 * 4, 'f32'));
     const advance = await path.compute('advancePixels');
     const tally = await path.compute('tally');
     const waves: WaveStats[] = [];
@@ -87,16 +87,18 @@ export async function errorMap(ctx: Ctx) {
     for (let k = 0; k < seeds.length; k++) {
       const a = Float32Array.from(await accs[k]!.read());
       const img = new Float32Array(n * 3);
+      const imgFree = new Float32Array(n * 3);
       let count = 0;
       for (let i = 0; i < n; i++) {
-        const m = Math.max(a[i * 44 + 3]!, 1);
-        count += a[i * 44 + 3]!;
-        for (let c = 0; c < 3; c++) img[i * 3 + c] = a[i * 44 + c]! / m;
-        lostMean[i * 2] += a[i * 44 + 40]! / m / seeds.length;
-        lostMean[i * 2 + 1] += a[i * 44 + 41]! / m / seeds.length;
+        const m = Math.max(a[i * 48 + 3]!, 1);
+        count += a[i * 48 + 3]!;
+        for (let c = 0; c < 3; c++) { img[i * 3 + c] = a[i * 48 + c]! / m; imgFree[i * 3 + c] = (a[i * 48 + c]! - a[i * 48 + 44 + c]!) / m; }
+        lostMean[i * 2] += a[i * 48 + 40]! / m / seeds.length;
+        lostMean[i * 2 + 1] += a[i * 48 + 41]! / m / seeds.length;
       }
       sppDone = count / n;
       files[`raw/${tag}-ref${k === 0 ? 'A' : 'B'}.f32`] = b64(img);
+      files[`raw/${tag}-ref${k === 0 ? 'A' : 'B'}-gf.f32`] = b64(imgFree);
       stats[`hash${k}`] = await hex(new Uint8Array(img.buffer));
     }
     files[`raw/${tag}-lost.f32`] = b64(lostMean);

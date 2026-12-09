@@ -9,11 +9,11 @@ import { pick, extinction, phase, samplePhase, coneMixture, coneDensity, sampleC
 import { surfaceAt } from "./pt-surface.shade.ts";
 import { bedPoint, landRadiance } from "./pt-bed.shade.ts";
 import { March, marchBegin, marchStep } from "./pt-march.shade.ts";
-import { environment } from "./pt-trace.shade.ts";
+import { environment, sunTerm } from "./pt-trace.shade.ts";
 
 const PI: f32 = 3.14159265358979;
 const OFFSET: f32 = 0.002;
-const STRIDE: u32 = 21;
+const STRIDE: u32 = 22;
 const MARCHING: f32 = 1.0;
 const RESOLVING: f32 = 2.0;
 const COMPLETE: f32 = 3.0;
@@ -57,6 +57,8 @@ export class Path {
   rngLow: f32;
   rngHigh: f32;
   units: f32;
+  refl: f32;
+  glit: vec3;
   byOrder: array<vec4, 8>;
 }
 
@@ -65,7 +67,7 @@ function emptyPath(): Path {
   return {
     pos: zero, dir: zero, beta: zero, ru: zero, keep: zero, add: zero, pos2: zero, dir2: zero, beta2: zero, last: zero,
     t: 0, sPrev: 0, bPrev: 0, iter: 0, reach: 0, orders: 0, bounces: 0, event: 0, hero: 0, hitT: 0, hitKind: 0,
-    cut: 0, lost: 0, stuck: 0, done: 0, seeded: 0, inWater: 0, stage: 0, mode: 0, rngLow: 0, rngHigh: 0, units: 0,
+    cut: 0, lost: 0, stuck: 0, done: 0, seeded: 0, inWater: 0, stage: 0, mode: 0, rngLow: 0, rngHigh: 0, units: 0, refl: 0, glit: zero,
     byOrder: array<vec4, 8>(vec4(0), vec4(0), vec4(0), vec4(0), vec4(0), vec4(0), vec4(0), vec4(0)),
   };
 }
@@ -117,6 +119,9 @@ export function loadPath(slot: u32): Path {
   p.rngHigh = a12.x;
   p.hitT = a12.y;
   p.hitKind = a12.z;
+  p.refl = a12.w;
+  const a21 = ps[b + 21];
+  p.glit = a21.xyz;
   for (let k: u32 = 0; k < 8; k++) {
     p.byOrder[k] = ps[b + 13 + k];
   }
@@ -137,7 +142,8 @@ export function storePath(slot: u32, p: Path): void {
   ps[b + 9] = vec4(p.last, p.cut);
   ps[b + 10] = vec4(p.lost, p.stuck, p.done, p.seeded);
   ps[b + 11] = vec4(p.inWater, p.stage, p.mode, p.rngLow);
-  ps[b + 12] = vec4(p.rngHigh, p.hitT, p.hitKind, 0);
+  ps[b + 12] = vec4(p.rngHigh, p.hitT, p.hitKind, p.refl);
+  ps[b + 21] = vec4(p.glit, 0);
   for (let k: u32 = 0; k < 8; k++) {
     ps[b + 13 + k] = p.byOrder[k];
   }
@@ -196,6 +202,7 @@ function startTrace(p: Path, origin: vec3, direction: vec3, water: bool, start: 
   p.bounces = 0;
   p.event = 0;
   p.stage = stage;
+  p.refl = select(0.0, 1.0, stage > 0.5 && stage < 1.5);
   startMarch(p, rng);
 }
 
@@ -228,6 +235,8 @@ function beginSample(p: Path, slot: u32, rng: Rng): void {
   p.byOrder = array<vec4, 8>(vec4(0), vec4(0), vec4(0), vec4(0), vec4(0), vec4(0), vec4(0), vec4(0));
   p.last = vec3(0, 0, 0);
   p.cut = 0;
+  p.refl = 0;
+  p.glit = vec3(0, 0, 0);
   p.lost = 0;
   p.stuck = 0;
   p.keep = vec3(1, 1, 1);
@@ -286,6 +295,9 @@ function resolveCamera(p: Path, rng: Rng): void {
 function resolveAir(p: Path, kind: i32, rng: Rng): void {
   if (kind == 0) {
     creditTo(p, p.beta * environment(p.dir));
+    if (p.refl > 0.5) {
+      p.glit += p.beta * sunTerm(p.dir) * p.keep;
+    }
     finishTrace(p, true, rng);
     return;
   }
@@ -301,6 +313,7 @@ function resolveAir(p: Path, kind: i32, rng: Rng): void {
   if (nextUnit(rng) < fresnel(cosI, O.index)) {
     p.dir = reflect(p.dir, n);
     p.pos += n * OFFSET;
+    p.refl = 1;
   } else {
     p.dir = refract(p.dir, n, 1 / O.index);
     p.beta /= n2;
@@ -359,6 +372,7 @@ function surfaceFromBelow(p: Path, rng: Rng): void {
     p.dir = refract(p.dir, -n, O.index);
     p.beta *= n2;
     p.inWater = 0;
+    p.refl = 0;
     p.pos += n * OFFSET;
   }
   normalizeWeights(p);

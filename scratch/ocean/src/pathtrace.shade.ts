@@ -26,7 +26,7 @@ export function advancePixels(gid: builtin<"global_invocation_id">): void {
     if (!sampleFinished(p)) {
       break;
     }
-    const base = gid.x * 11;
+    const base = gid.x * 12;
     let total = vec3(0, 0, 0);
     for (let k: u32 = 0; k < 8; k++) {
       total += p.byOrder[k].xyz;
@@ -35,6 +35,7 @@ export function advancePixels(gid: builtin<"global_invocation_id">): void {
     accum[base] += vec4(total, 1);
     accum[base + 1] += vec4(p.last, p.cut);
     accum[base + 10] += vec4(p.lost, p.stuck, 0, 0);
+    accum[base + 11] += vec4(p.glit, 0);
     afterSample(p);
   }
   keepRng(p, rng);

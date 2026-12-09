@@ -8,6 +8,8 @@ const here = dirname(fileURLToPath(import.meta.url));
 const res = join(here, 'results-realgpu');
 const raw = join(res, 'raw');
 const tags = (process.argv[2] ?? 'A,B,C,D').split(',');
+const GF = process.env.GF === '1';
+const SFX = GF ? '-gf' : '';
 const BLOCK = Number(process.env.BLOCK ?? 8);
 const T_MAX = Number(process.env.TMAX ?? 8000);
 const LOST_MAX = Number(process.env.LOSTMAX ?? 0.005);
@@ -69,7 +71,7 @@ tags.forEach((tag, si) => {
   const meta = JSON.parse(readFileSync(join(raw, `${tag}-stats.json`), 'utf8')).stats;
   const { W, H, exposure, O } = meta;
   const white = O.white as number[];
-  const refA = f32(join(raw, `${tag}-refA.f32`)), refB = f32(join(raw, `${tag}-refB.f32`));
+  const refA = f32(join(raw, `${tag}-refA${SFX}.f32`)), refB = f32(join(raw, `${tag}-refB${SFX}.f32`));
   const aux = f32(join(raw, `${tag}-aux.f32`)), lost = f32(join(raw, `${tag}-lost.f32`));
   const pres: Record<string, Float32Array> = {};
   for (const v of Object.keys(VARIANTS)) if (existsSync(join(raw, `${tag}-${v}.f32`))) pres[v] = f32(join(raw, `${tag}-${v}.f32`));
@@ -141,11 +143,11 @@ tags.forEach((tag, si) => {
     refMs: meta.refMs,
   });
   const toPng = (f: (i: number) => number[]) => { const d = new Uint8Array(n * 3); for (let i = 0; i < n; i++) { const c = f(i); for (let k = 0; k < 3; k++) d[i * 3 + k] = Math.max(0, Math.min(255, Math.round(c[k]!))); } return d; };
-  writeFileSync(join(res, `errmap-${tag}-reference.png`), png(W, H, toPng((i) => tone(rgbAt(meanRef, i), exposure, white))));
+  writeFileSync(join(res, `errmap-${tag}-reference${SFX}.png`), png(W, H, toPng((i) => tone(rgbAt(meanRef, i), exposure, white))));
   if (pres.p0) {
-    writeFileSync(join(res, `errmap-${tag}-present.png`), png(W, H, toPng((i) => tone(rgbAt(pres.p0!, i), exposure, white))));
+    writeFileSync(join(res, `errmap-${tag}-present${SFX}.png`), png(W, H, toPng((i) => tone(rgbAt(pres.p0!, i), exposure, white))));
     const GAIN = 8;
-    writeFileSync(join(res, `errmap-${tag}-diff.png`), png(W, H, toPng((i) => mask[i] ? errOf(rgbAt(pres.p0!, i), rgbAt(meanRef, i)).map((e) => 128 + GAIN * e) : [90, 0, 90])));
+    writeFileSync(join(res, `errmap-${tag}-diff${SFX}.png`), png(W, H, toPng((i) => mask[i] ? errOf(rgbAt(pres.p0!, i), rgbAt(meanRef, i)).map((e) => 128 + GAIN * e) : [90, 0, 90])));
   }
 });
 
@@ -190,10 +192,11 @@ const doc = {
   header: { ...header, commit, dirtyAtAnalysis: dirty, branch: 'claude/scratch-ocean-measurement', units: 'absolute 8-bit sRGB units (0..255) after display(radiance, exposure): ACES fit and sRGB curve; error = present - reference (signed), abs for meanAbs, p95, max', blockSize: BLOCK, blockRule: 'block of BLOCK x BLOCK pixels, all pixels water-valid; mean taken in linear light, then display', tMax: T_MAX, lostMax: LOST_MAX, tauEdges: TAU_EDGES.map((x) => (x === Infinity ? 'inf' : x)), distEdges: DIST_EDGES.map((x) => (x === Infinity ? 'inf' : x)), variants: VARIANTS, verdictRule: 'within: block meanAbs <= 1; noise-limited: meanAbs - noiseMeanAbs(A vs B)/2 <= 1; else over by meanAbs - noise/2 - 1', rowKeys: 'stat = present vs mean of two reference seeds; noise = reference seed A vs seed B (same bin, same units)' },
   scenes, sceneStats, tables,
 };
-writeFileSync(join(res, 'error-table.json'), JSON.stringify(doc));
+writeFileSync(join(res, `error-table${SFX}.json`), JSON.stringify(doc));
 
 const f = (x: number | undefined, d = 2) => (x === undefined || !Number.isFinite(x) ? '-' : x.toFixed(d));
 const lines: string[] = [];
+lines.push(`${GF ? 'GLITTER-FREE variant: reference excludes paths whose last surface event is the specular reflection of the sun disc; present variants p0 (sparkle off) carry no sun glint either. ' : 'FULL variant: reference includes sun glitter; '}`);
 lines.push('error-table: error of the present analytic path (scratch/ocean water.shade.ts fs) against the reference path tracer (pathtrace.shade.ts), 4 scenes');
 lines.push(`commit ${commit}${dirty ? ' (+ uncommitted scratch changes at analysis time)' : ''}, branch claude/scratch-ocean-measurement, analysis 2026-12-09`);
 lines.push(`adapter: ${header.adapter}; ${header.userAgent.match(/HeadlessChrome\/[\d.]+/)?.[0] ?? header.userAgent}`);
@@ -242,5 +245,5 @@ for (const v of Object.keys(tables)) {
     }
   }
 }
-writeFileSync(join(res, 'error-table.txt'), lines.join('\n') + '\n');
+writeFileSync(join(res, `error-table${SFX}.txt`), lines.join('\n') + '\n');
 console.log(lines.join('\n'));

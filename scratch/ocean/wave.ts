@@ -1,8 +1,11 @@
 import { array } from 'typeshade/runtime';
 import { Pacer, type PacerOptions } from './pacer.ts';
 
-export const STATE_STRIDE = 21;
+export const STATE_STRIDE = 22;
 const WARM = 3;
+const AIM_MS = 4.5;
+const CUT_MS = 7.5;
+const OVERHEAD_MS = 3.5;
 
 export interface WaveStats {
   slots: number;
@@ -15,6 +18,8 @@ export interface WaveStats {
   p99Ms: number;
   over10: number;
   warmMs: number;
+  warmTallyMs: number;
+  overAll: number;
   firstMs: number[];
   finalUnits: number;
   meanUnits: number;
@@ -48,19 +53,25 @@ export class WaveRunner {
   }
 
   async run(bindings: Record<string, unknown>, R0: Record<string, unknown>, sink: Record<string, unknown>, target: number, maxSeconds: number, tallyEvery = 16): Promise<WaveStats> {
-    const pacer = new Pacer(1, 1, { ...this.options, maxSeconds });
     const groups = Math.ceil(this.slots / 64);
     const base = { ...R0, slots: this.slots, target };
     const times: number[] = [];
     let units = 1, unitsSum = 0, dispatches = 0, complete = false, aborted = false, abortMessage = '';
     let last = { min: 0, sum: 0 };
+    const warm = this.device.frame();
+    warm.dispatch(this.entries.advance, { ...bindings, R: { ...base, budget: 0 }, ps: this.ps, ...sink } as never, [1, 1, 1]);
+    const w0 = performance.now();
+    await warm.submit();
+    const warmMs = performance.now() - w0;
+    const warmTally = this.device.frame();
+    warmTally.dispatch(this.entries.tally, { R: { ...base, budget: 0 }, ps: this.ps, progress: this.progress } as never, [1, 1, 1]);
+    const w1 = performance.now();
+    await warmTally.submit();
+    const warmTallyMs = performance.now() - w1;
+    await new Promise<void>((r) => setTimeout(r, 50));
+    const pacer = new Pacer(1, 1, { ...this.options, maxSeconds });
     const t0 = performance.now();
-    const aim = this.options.budgetMs * 0.55;
-    let warmMs = 0;
     try {
-      const warm = this.device.frame();
-      warm.dispatch(this.entries.advance, { ...bindings, R: { ...base, budget: 0 }, ps: this.ps, ...sink } as never, [1, 1, 1]);
-      warmMs = await pacer.submitTimed(warm);
       while (!pacer.timeUp) {
         const fr = this.device.frame();
         fr.dispatch(this.entries.advance, { ...bindings, R: { ...base, budget: units }, ps: this.ps, ...sink } as never, [groups, 1, 1]);
@@ -69,9 +80,9 @@ export class WaveRunner {
         unitsSum += units;
         dispatches++;
         if (dispatches > WARM) {
-          const work = Math.max(ms - 3.5, 0.3);
-          const want = units * Math.min(1.5, Math.max(0.5, (aim - 3.5) / work));
-          units = ms > this.options.budgetMs * 0.85 ? Math.max(1, Math.floor(units * 0.6)) : Math.min(1e6, Math.max(1, Math.floor(0.5 * units + 0.5 * want)));
+          const work = Math.max(ms - OVERHEAD_MS, 0.3);
+          const want = units * Math.min(1.5, Math.max(0.5, (AIM_MS - OVERHEAD_MS) / work));
+          units = ms > CUT_MS ? Math.max(1, Math.floor(units * 0.6)) : Math.min(1e6, Math.max(1, Math.floor(0.5 * units + 0.5 * want)));
         } else units = Math.max(1, units * 2);
         if (dispatches % tallyEvery === 0) {
           last = await this.progressOf(pacer, { ...base, budget: 0 });
@@ -91,7 +102,7 @@ export class WaveRunner {
     return {
       slots: this.slots, dispatches, submissions: ps.submissions, meanMs: ps.meanMs, maxMs: ps.maxMs,
       maxAfterWarmMs: Math.max(0, ...times.slice(WARM)), p50Ms: q(0.5), p99Ms: q(0.99), over10: times.filter((t) => t > 10).length,
-      warmMs, firstMs: times.slice(0, WARM), finalUnits: units, meanUnits: dispatches ? unitsSum / dispatches : 0, seconds,
+      warmMs, warmTallyMs, overAll: ps.overBudget, firstMs: times.slice(0, WARM), finalUnits: units, meanUnits: dispatches ? unitsSum / dispatches : 0, seconds,
       samplesTotal: last.sum, samplesMin: last.min, samplesPerPixel: last.sum / this.slots, sppPerSecond: last.sum / this.slots / seconds,
       complete, aborted, abortMessage, busyMs: ps.busyMs, sleptMs: ps.sleptMs,
     };

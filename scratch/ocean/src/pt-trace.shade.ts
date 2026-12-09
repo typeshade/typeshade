@@ -41,8 +41,12 @@ function sunCoverage(dir: vec3): f32 {
   return select(0.0, 1 - smoothstep(SUN_EDGE - 2e-6, SUN_EDGE + 2e-6, oneMinusCos), dot(dir, V.sunDir) > 0);
 }
 
+export function sunTerm(dir: vec3): vec3 {
+  return R.sunScale * (V.sunIrradiance / A.sunSolidAngle) * sunCoverage(dir);
+}
+
 export function environment(dir: vec3): vec3 {
-  return R.skyScale * skyRadiance(dir) + R.sunScale * (V.sunIrradiance / A.sunSolidAngle) * sunCoverage(dir);
+  return R.skyScale * skyRadiance(dir) + sunTerm(dir);
 }
 
 export function trace(g: Gather, origin: vec3, direction: vec3, water: bool, start: vec3, hero: u32, rng: Rng): void {
