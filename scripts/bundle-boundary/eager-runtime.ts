@@ -20,7 +20,10 @@ import { gzipSync } from 'node:zlib';
 /** The most the eager chunk with the compiler may weigh above the standalone runtime, in raw
  *  bytes. Measured 2026-12-01 at 5,636 (the modules `console`, `device-info`, `manifest-types`
  *  and a few smaller ones that the compiler uses more of than the runtime, and the loader of the
- *  dynamic imports). Lower it when a change brings the number down. */
+ *  dynamic imports). Raised to 6142 on 2026-12-09 (change 0174, milestone 1), the measured number,
+ *  by the owner's word of 2026-12-08 on room: the change touched the compiler-shared modules
+ *  `core/cpu-texture.ts` and `core/kernel-texture.ts` and added `core/host-entry/image-source.ts`.
+ *  The bytes were not measured for each module. Lower it when a change brings the number down. */
 export const EAGER_SLACK_BYTES = 6142;
 
 /** The most bytes of a module that only the eager chunk with the compiler holds. A module a
