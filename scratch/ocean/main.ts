@@ -4,6 +4,7 @@ import { createTerrain } from './terragen.ts';
 import { validate } from './validate.ts';
 import { waveDiag } from './wavediag.ts';
 import { TERRAIN, TERRAIN_N } from './settings.ts';
+import { frameCost } from './framecost.ts';
 
 const params = new URLSearchParams(location.search);
 const mode = params.get('mode') ?? 'interactive';
@@ -265,6 +266,7 @@ async function interactive() {
     if (mode === 'layer1') await layer1();
     else if (mode === 'render') await render();
     else if (mode === 'bench') await bench();
+    else if (mode === 'framecost') await frameCost({ params, out, num, setup, settingsFromQuery, warmUp });
     else if (mode === 'terrain') await terrainMap();
     else if (mode === 'foamscan') await foamScan();
     else if (mode === 'wavediag') { const r = await waveDiag(num('wind', 12), (l) => console.log(l)); out.diag = r.out; out.pngs = { 'diag-height-map.png': r.top, 'diag-spectrum.png': r.spectrum, 'diag-cross-section.png': r.section }; out.done = true; }

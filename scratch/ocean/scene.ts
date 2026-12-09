@@ -31,9 +31,19 @@ export const GRID: [number, number] = [Number(q.get('gx') ?? 320), Number(q.get(
 const FAR = 12000;
 const TERRAIN_GRID: [number, number] = [Number(q.get('tg') ?? 384), Number(q.get('tg') ?? 384)];
 
-export async function createScene(device: Device, context: unknown | null, width: number, height: number, format: string, terrainTex: unknown) {
-  const scene = device.load(sceneModule);
-  const waterProgram = device.load(waterModule);
+export interface FrameParts {
+  sky?: boolean;
+  terrain?: boolean;
+  blit?: boolean;
+  water?: boolean;
+  terrainCount?: number;
+  waterCount?: number;
+  timings?: Record<string, number>;
+}
+
+export async function createScene(device: Device, context: unknown | null, width: number, height: number, format: string, terrainTex: unknown, modules?: { scene: typeof sceneModule; water: typeof waterModule }) {
+  const scene = device.load(modules?.scene ?? sceneModule);
+  const waterProgram = device.load(modules?.water ?? waterModule);
   const shore = device.load(shoreModule);
   const skyProgram = device.load(skyModule);
   const [skyBake, sunProbe] = await Promise.all([skyProgram.compute('skyBake'), skyProgram.compute('sunProbe')]);
@@ -142,6 +152,14 @@ export async function createScene(device: Device, context: unknown | null, width
   return {
     read: () => colorTex.read(),
     readHdr: () => sceneColor.readFloats(),
+    view,
+    skyTex,
+    skySmp,
+    clampSmp,
+    smp,
+    M,
+    sunOf,
+    readSceneDepth: () => sceneDepth.readFloats(),
     wetInit(ocean: OceanSettings) {
       const f = device.frame();
       f.dispatch(wetInit, { V: view(still, noon, ocean, 0, 0), wetNext: wets[wetFlip]! } as never, wetGroups);
@@ -162,25 +180,39 @@ export async function createScene(device: Device, context: unknown | null, width
     surfTexture: () => surfs[surfFlip]!,
     lightFor,
     readSky: () => skyTex.readFloats(),
-    async draw(cam: CameraState, st: SceneState, ocean: OceanSettings, time: number, textures: { disp: unknown; slope: unknown; foam: unknown }) {
+    draw(cam: CameraState, st: SceneState, ocean: OceanSettings, time: number, textures: { disp: unknown; slope: unknown; foam: unknown }) {
+      return this.frameParts(cam, st, ocean, time, textures, {}).then((f) => f.submit());
+    },
+    async frameParts(cam: CameraState, st: SceneState, ocean: OceanSettings, time: number, textures: { disp: unknown; slope: unknown; foam: unknown }, parts: FrameParts) {
+      const T = parts.timings;
+      let mark = performance.now();
+      const lap = (name: string) => { const now = performance.now(); if (T) T[name] = (T[name] ?? 0) + now - mark; mark = now; };
       await lightFor(st);
+      lap('lightFor');
       const V = view(cam, st, ocean, time, 0);
+      lap('view');
       const A = atmosphereFor(sunOf(st));
+      lap('atmosphereFor');
       const O = opticsFor(st.chlorophyll ?? 0.2, ocean);
+      lap('opticsFor');
       const shared = { V, A, O, skyTex, skySmp, terrainTex, clampSmp, smp };
       const f = device.frame();
+      lap('device.frame');
       f.pass(
         { color: [{ target: sceneColor, clear: [0, 0, 0, 1] }, { target: sceneDepth, clear: [1, 0, 0, 0] }], depth: { target: sceneDepthBuffer, clear: 1 } },
         (p) => {
-          p.draw(sky, { V, A, skyTex, skySmp } as never, { count: 3 });
-          p.draw(terrain, { ...shared, M, wetTex: wets[wetFlip]!, slope: textures.slope } as never, { count: TERRAIN_GRID[0] * TERRAIN_GRID[1] * 6 });
+          if (parts.sky ?? true) { p.draw(sky, { V, A, skyTex, skySmp } as never, { count: 3 }); lap('draw.sky'); }
+          if (parts.terrain ?? true) p.draw(terrain, { ...shared, M, wetTex: wets[wetFlip]!, slope: textures.slope } as never, { count: parts.terrainCount ?? TERRAIN_GRID[0] * TERRAIN_GRID[1] * 6 });
+          lap('draw.terrain');
         },
       );
       f.pass({ color: [{ target: (context ?? colorTex) as never, clear: [0, 0, 0, 1] }], depth: { target: depth, clear: 1 } }, (p) => {
-        p.draw(blit, { V, O, sceneColor } as never, { count: 3 });
-        p.draw(water, { ...shared, ...textures, surfHist: surfs[surfFlip]!, sceneColor, sceneDepth } as never, { count: GRID[0] * GRID[1] * 6 });
+        if (parts.blit ?? true) { p.draw(blit, { V, O, sceneColor } as never, { count: 3 }); lap('draw.blit'); }
+        if (parts.water ?? true) p.draw(water, { ...shared, ...textures, surfHist: surfs[surfFlip]!, sceneColor, sceneDepth } as never, { count: parts.waterCount ?? GRID[0] * GRID[1] * 6 });
+        lap('draw.water');
       });
-      return f.submit();
+      lap('pass.end');
+      return f;
     },
   };
 }
