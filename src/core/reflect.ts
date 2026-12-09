@@ -24,6 +24,7 @@ import { fp64Lower, type Fp64Flavor } from './passes/fp64-lower.js';
 import { consoleBuffer } from './passes/console-buffer.js';
 import { glslDataTextureOf } from './glsl-data-texture.js';
 import { structLayout, type StructLayout } from './reflect/layout.js';
+import { reflectedStructs } from './reflect/structs.js';
 import type { ResourceKind, BindEntry, BindGroup } from './reflect/bind-entry.js';
 import type {
   VertexAttr,
@@ -47,6 +48,8 @@ export type { ResourceKind, BindEntry, BindGroup } from './reflect/bind-entry.js
 export type { Interpolation } from './reflect/interpolation.js';
 export { typeLayout, wgslLayout } from './reflect/layout.js';
 export type { LayoutKind, FieldLayout, StructLayout } from './reflect/layout.js';
+export type { FieldShape } from './reflect/field-shape.js';
+export type { ReflectedStruct } from './reflect/structs.js';
 
 function glslSpelled(name: string, glsl: ReadonlyMap<string, string>): { emittedGlsl: string } {
   return { emittedGlsl: emittedName(glsl, name) };
@@ -126,6 +129,10 @@ const sampleTypeOf = (
  *  - `uniforms` and `storage`: std140 and std430 struct layouts, per field offset, align and
  *    size plus the struct's own size and alignment. This is where a byte offset comes from,
  *    so nothing counts them by hand.
+ *  - `structs`: every struct of the module that is not only an entry's interface, whether or not
+ *    a binding names it, with its std140 layout (`uniform`) and its std430 layout (`storage`)
+ *    where each is valid. Each field of a layout carries its `shape`, so a host reads an
+ *    array's element, length and stride with no parsing of a type key.
  *  - `vertex`: the vertex entry's `@location` attributes with their offsets, the name the GLSL
  *    vertex shader declares for each, and the array stride. Attributes are tightly packed in
  *    declaration order, with no padding between them. The stride is the sum of their format
@@ -325,6 +332,7 @@ export function reflect(m: ModuleDecl, opts?: ReflectOptions): Reflection {
     bindGroups,
     uniforms,
     storage,
+    structs: reflectedStructs(structs, plan.wgsl),
     ...(vertex ? { vertex } : {}),
     entries,
     overrides,

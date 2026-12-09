@@ -10845,6 +10845,16 @@ the GLSL tier refuses the entry's shader), and the `line` it is
 declared on. `flat` is the first vertex of the primitive: a plain WebGL2 consumer gets that only
 where it sets `WEBGL_provoking_vertex`.
 
+**A struct** carries its `name`, its `emitted` name and its `fields`, and the byte layouts
+`reflect().structs` reports for it: `uniform` is the std140 layout and `storage` the std430 one,
+each present where every field is host-shareable under that rule (a `bool`, a handle type and a
+runtime-sized array that is not the last field have none, and std140 refuses a two-row matrix and
+a runtime-sized array). A struct needs no binding to carry them, so a module of helpers gives a
+host its offsets. A struct that is only an entry's interface carries neither. Each field of a
+layout has a `shape` (`FieldLayout.shape` of `reflect()`), which says the element, the length
+and the stride of an array and the column stride of a matrix, and has none for a field of an
+emulated-double type.
+
 **The rest.** `overrides` with their types and defaults; `features`, the `GPUFeatureName`s a device
 needs; `console`, on request, the recorded variant's WGSL, its log table and its bindings, where
 `_console` is added and recording is enabled by default; `variants.console`, the same shape but

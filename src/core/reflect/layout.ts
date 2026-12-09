@@ -1,6 +1,7 @@
 import { emittedName, type TargetSpellings } from '../spelling-plan.js';
 import { type ShaderType, type StructDecl, typeKey } from '../ir/index.js';
 import { twoRowStd140Reason } from '../std140.js';
+import type { FieldShape } from './field-shape.js';
 
 const roundUp = (x: number, a: number): number => Math.ceil(x / a) * a;
 
@@ -44,11 +45,30 @@ export function typeLayout(
   layout: LayoutKind,
   structs: ReadonlyMap<string, StructDecl>,
 ): { size: number; align: number } {
+  const { size, align } = placeType(t, layout, structs);
+  return { size, align };
+}
+
+interface Placed {
+  readonly size: number;
+  readonly align: number;
+  readonly shape?: FieldShape;
+}
+
+function placeType(
+  t: ShaderType,
+  layout: LayoutKind,
+  structs: ReadonlyMap<string, StructDecl>,
+): Placed {
   switch (t.kind) {
     case 'scalar':
-      return { size: 4, align: 4 };
+      return {
+        size: 4,
+        align: 4,
+        ...(t.scalar !== 'bool' ? { shape: { kind: 'scalar', type: t.scalar } as const } : {}),
+      };
     case 'atomic':
-      return { size: 4, align: 4 };
+      return { size: 4, align: 4, shape: { kind: 'atomic', type: t.elem } };
     case 'f64':
       return { size: 8, align: 8 };
     case 'vec64': {
@@ -66,12 +86,17 @@ export function typeLayout(
       );
       return { size: sl.size, align: sl.align };
     }
-    case 'vec':
-      return t.n === 2
-        ? { size: 8, align: 8 }
-        : t.n === 3
-          ? { size: 12, align: 16 }
-          : { size: 16, align: 16 };
+    case 'vec': {
+      const placed =
+        t.n === 2
+          ? { size: 8, align: 8 }
+          : t.n === 3
+            ? { size: 12, align: 16 }
+            : { size: 16, align: 16 };
+      return t.elem === 'bool'
+        ? placed
+        : { ...placed, shape: { kind: 'vector', type: t.elem, size: t.n } };
+    }
     case 'mat': {
       if (t.elem === 'f64') {
         if (t.cols !== t.rows) {
@@ -114,14 +139,18 @@ export function typeLayout(
             ? { size: 12, align: 16 }
             : { size: 16, align: 16 };
       const stride = roundUp(col.size, col.align);
-      return { size: stride * t.cols, align: col.align };
+      return {
+        size: stride * t.cols,
+        align: col.align,
+        shape: { kind: 'matrix', columns: t.cols, rows: t.rows, columnStride: stride },
+      };
     }
     case 'struct': {
       const sl = structLayout(structByName(structs, t.name), layout, structs);
-      return { size: sl.size, align: sl.align };
+      return { size: sl.size, align: sl.align, shape: { kind: 'struct', name: t.name } };
     }
     case 'array': {
-      const el = typeLayout(t.elem, layout, structs);
+      const el = placeType(t.elem, layout, structs);
       let stride = roundUp(el.size, el.align);
       let align = el.align;
       if (layout === 'std140') {
@@ -129,7 +158,20 @@ export function typeLayout(
         align = roundUp(align, 16);
       }
       const count = t.size ?? 0;
-      return { size: count * stride, align };
+      return {
+        size: count * stride,
+        align,
+        ...(el.shape !== undefined
+          ? {
+              shape: {
+                kind: 'array',
+                element: el.shape,
+                length: t.size ?? null,
+                stride,
+              } as const,
+            }
+          : {}),
+      };
     }
     default:
       throw new Error(`reflect: type '${t.kind}' is not host-shareable (no byte layout)`);
@@ -160,6 +202,10 @@ export interface FieldLayout {
   readonly offset: number;
   readonly align: number;
   readonly size: number;
+  /** What the field holds, read from the same type as `size` and `align`, so that the three
+   *  cannot disagree: see {@link FieldShape}. Absent for an emulated-double field, a `bool` and
+   *  an array of those. */
+  readonly shape?: FieldShape;
 }
 /** A struct's complete byte layout: its total `size` and `align` plus one {@link FieldLayout}
  *  per field, in declaration order. {@link wgslLayout} produces one for a standalone struct;
@@ -238,7 +284,7 @@ export function structLayout(
   let maxAlign = 1;
   const fields: FieldLayout[] = [];
   for (const f of struct.fields) {
-    const { size, align } = typeLayout(f.type, layout, structs);
+    const { size, align, shape } = placeType(f.type, layout, structs);
     cursor = roundUp(cursor, align);
     fields.push({
       name: f.name,
@@ -247,6 +293,7 @@ export function structLayout(
       offset: cursor,
       align,
       size,
+      ...(shape !== undefined ? { shape } : {}),
     });
     cursor += size;
     if (align > maxAlign) maxAlign = align;
@@ -260,3 +307,64 @@ export function structLayout(
     fields,
   };
 }
+
+const sharableType = (
+  t: ShaderType,
+  layout: LayoutKind,
+  structs: ReadonlyMap<string, StructDecl>,
+  runtimeSizedAllowed: boolean,
+): boolean => {
+  switch (t.kind) {
+    case 'scalar':
+      return t.scalar !== 'bool';
+    case 'vec':
+      return t.elem !== 'bool';
+    case 'atomic':
+    case 'f64':
+    case 'vec64':
+      return true;
+    case 'mat':
+      return t.elem === 'f64' ? t.cols === t.rows : layout === 'std430' || t.rows !== 2;
+    case 'array':
+      return (
+        (t.size !== undefined || (runtimeSizedAllowed && layout === 'std430')) &&
+        sharableType(t.elem, layout, structs, false)
+      );
+    case 'struct': {
+      const decl = structs.get(t.name);
+      return decl !== undefined && sharableStruct(decl, layout, structs, false);
+    }
+    default:
+      return false;
+  }
+};
+
+const sharableStruct = (
+  struct: StructDecl,
+  layout: LayoutKind,
+  structs: ReadonlyMap<string, StructDecl>,
+  runtimeSizedTailAllowed: boolean,
+): boolean =>
+  struct.fields.every((f, i) =>
+    sharableType(
+      f.type,
+      layout,
+      structs,
+      runtimeSizedTailAllowed && i === struct.fields.length - 1,
+    ),
+  );
+
+/** Whether `struct` has a valid byte layout under `layout`: each field is host-shareable under
+ *  that rule. A `bool`, a handle type (a texture or a sampler), a field of a struct that is
+ *  not in `structs`, a non-square emulated-double matrix, and under `'std140'` a two-row matrix
+ *  or a runtime-sized array are not. A runtime-sized array is valid as the last field of the
+ *  struct itself, under `'std430'`, and nowhere else. {@link structLayout} says nothing of this:
+ *  it gives a `bool` four bytes and a runtime-sized array none. Reflection asks this before it
+ *  publishes a layout, so no caller learns it from an exception.
+ *
+ *  @internal Read by {@link reflect} and by the manifest's struct records. */
+export const hasValidLayout = (
+  struct: StructDecl,
+  layout: LayoutKind,
+  structs: ReadonlyMap<string, StructDecl>,
+): boolean => sharableStruct(struct, layout, structs, true);
