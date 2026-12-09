@@ -11,9 +11,11 @@ import { hasValidLayout, structLayout, type StructLayout } from './layout.js';
  *  - `name`: the authored name, the one a host reads by.
  *  - `emitted`: the WGSL spelling (Rule 11.10).
  *  - `uniform`: the std140 layout, present when every field is host-shareable under std140:
- *    no `bool`, no handle type, no two-row matrix and no runtime-sized array.
+ *    no `bool`, no handle type, no two-row matrix, no runtime-sized array and no `atomic`, alone or
+ *    inside a nested struct or an array (WGSL allows none in the uniform address space).
  *  - `storage`: the std430 layout, present when every field is host-shareable under std430:
- *    no `bool` and no handle type. A runtime-sized array is valid as the last field.
+ *    no `bool` and no handle type. A runtime-sized array is valid as the last field, and an `atomic`
+ *    is valid.
  *
  *  A struct with a runtime-sized array as its last field has `storage` and no `uniform`.
  *

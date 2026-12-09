@@ -309,11 +309,24 @@ describe('hasValidLayout', () => {
     );
   });
 
-  it('takes the host-shareable types, atomics and square emulated doubles among them', () => {
+  it('takes the host-shareable types and square emulated doubles under both rules', () => {
     for (const rule of RULES)
-      for (const type of [f32T, vec3fT, matT(4, 4), atomicU32T, f64T, vec2f64T, mat2f64T])
+      for (const type of [f32T, vec3fT, matT(4, 4), f64T, vec2f64T, mat2f64T])
         expect(valid(one(type), rule)).toBe(true);
     expect(valid(one(matT(2, 3, 'f64')), 'std430')).toBe(false);
+  });
+
+  it('refuses an atomic under std140 and takes it under std430, directly, nested and in an array', () => {
+    const holder: StructDecl = { name: 'H', fields: [{ name: 'n', type: atomicU32T }] };
+    for (const decl of [
+      one(atomicI32T),
+      one(arrayT(atomicU32T, 4)),
+      one(structT('H')),
+      one(arrayT(structT('H'), 2)),
+    ]) {
+      expect(valid(decl, 'std140', [holder])).toBe(false);
+      expect(valid(decl, 'std430', [holder])).toBe(true);
+    }
   });
 
   it('is true for an empty struct', () => {

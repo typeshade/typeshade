@@ -3,7 +3,7 @@ active: true
 derived: false
 level: 69
 links:
-- RULE-0608: RmXa52Z6yajjt-iSnz0BzQWHTe3nrh9vmcr2g7ilvG8=
+- RULE-0608: ob7CnNI2s9F_DDLq7kBlGBVfqEMGksrI5EDmFZMPGyg=
 - RULE-0821: _yzog35FpTmpaEXiYbEnlFJqcIX-00XFQiyq5RiN3Og=
 - RULE-1108: BaI2UF9bAYSqcglCjS1YXeXrQ3UJBKptHuWWbLVniCg=
 - RULE-1110: EHP-ldfMcSpyBAgRV2MbLgGakmqiZd0M0W694htq-RE=

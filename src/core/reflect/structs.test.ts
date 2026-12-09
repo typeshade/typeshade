@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { compile } from '../../compiler/ts/compile.js';
 import {
   arrayT,
+  atomicU32T,
   boolT,
   f32T,
   matT,
@@ -291,6 +292,25 @@ describe('reflect().structs gives a layout where it is valid and none where it i
       false,
       false,
     ]);
+  });
+
+  it('gives storage and no uniform for an atomic, directly, nested and in an array, in reflect() and the manifest', () => {
+    const holder: StructDecl = { name: 'Holder', fields: [{ name: 'n', type: atomicU32T }] };
+    const m = irModule([
+      holder,
+      { name: 'Direct', fields: [field(atomicU32T)] },
+      { name: 'Nested', fields: [field(structT('Holder'))] },
+      { name: 'Counts', fields: [field(arrayT(atomicU32T, 4))] },
+      { name: 'Many', fields: [field(arrayT(structT('Holder'), 2))] },
+    ]);
+    const listed = reflect(m).structs;
+    expect(listed.map((s) => [s.name, s.uniform !== undefined, s.storage !== undefined])).toEqual(
+      ['Holder', 'Direct', 'Nested', 'Counts', 'Many'].map((n) => [n, false, true]),
+    );
+    const packed = buildManifest(m).structs;
+    expect(packed.map((s) => [s.name, s.uniform, s.storage])).toEqual(
+      listed.map((s) => [s.name, s.uniform, s.storage]),
+    );
   });
 
   it('gives none for a struct that holds one with no layout', () => {

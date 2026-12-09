@@ -320,6 +320,7 @@ const sharableType = (
     case 'vec':
       return t.elem !== 'bool';
     case 'atomic':
+      return layout === 'std430';
     case 'f64':
     case 'vec64':
       return true;
