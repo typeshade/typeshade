@@ -1,6 +1,6 @@
 // The emitted-name record (Rule 11.10, proposal 0070 D2 and D3): every named record of
 // `reflect()` and of the manifest carries the authored name beside the name the emitted text
-// declares it under, and the manifest carries the schema that holds the record (schema 3).
+// declares it under, and the manifest carries the schema that holds the record (schema 4).
 // Commit one of 0070 adds the fields; the names are still the authored ones, so each pair is
 // equal. The later commits make a pair differ, and these tests show the record follows.
 //
@@ -41,13 +41,13 @@ const moduleOf = () => {
 
 describe('the emitted-name record (Rule 11.10)', () => {
   it('pins the schema the manifest carries and the runtime reads', () => {
-    expect(PACK_SCHEMA).toBe(3);
+    expect(PACK_SCHEMA).toBe(4);
     const m = packModule(moduleOf());
-    expect(m.schema).toBe(3);
+    expect(m.schema).toBe(4);
     expect(() => checkManifest(m)).not.toThrow();
     expect(() => checkManifest({ ...m, schema: 1 })).toThrow(/schema 1/);
     expect(() => checkManifest({ ...m, schema: 2 })).toThrow(
-      /This manifest is schema 2 \(written by typeshade .*\); this runtime \(typeshade .*\) reads schema 3\./,
+      /This manifest is schema 2 \(written by typeshade .*\); this runtime \(typeshade .*\) reads schema 4\./,
     );
   });
 

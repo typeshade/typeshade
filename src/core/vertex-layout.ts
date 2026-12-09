@@ -15,8 +15,9 @@ import {
 } from './ir/nodes.js';
 import type { ShaderType } from './ir/types.js';
 import { typeKey } from './ir/types.js';
+import { inputSlotKey } from './backends/glsl/entry-input-names.js';
 
-export interface GpuVertexAttr {
+export interface VertexSlot {
   readonly name: string;
   readonly location: number;
   readonly offset: number;
@@ -26,13 +27,27 @@ export interface GpuVertexAttr {
   readonly type: string;
 }
 
+export interface VertexSlotLayout {
+  readonly attributes: readonly VertexSlot[];
+  readonly arrayStride: number;
+}
+
+export interface GpuVertexAttr extends VertexSlot {
+  readonly emitted: string;
+  readonly emittedGlsl: string;
+}
+
 export interface GpuVertexLayout {
   readonly attributes: readonly GpuVertexAttr[];
   readonly arrayStride: number;
 }
 
+export interface KeyedVertexSlot extends VertexSlot {
+  readonly key: string;
+}
+
 /** The layout of the module's first `@vertex` entry, or undefined when it reads no attribute. */
-export function vertexLayoutOf(m: ModuleDecl): GpuVertexLayout | undefined {
+export function vertexLayoutOf(m: ModuleDecl): VertexSlotLayout | undefined {
   const vs = m.funcs.find((f) => stageOf(f) === 'vertex');
   return vs === undefined ? undefined : vertexLayoutOfEntry(vs, m.structs);
 }
@@ -41,25 +56,43 @@ export function vertexLayoutOf(m: ModuleDecl): GpuVertexLayout | undefined {
 export function vertexLayoutOfEntry(
   vs: Pick<FuncDecl, 'params'>,
   structList: readonly StructDecl[],
-): GpuVertexLayout | undefined {
+): VertexSlotLayout | undefined {
+  const keyed = keyedVertexSlots(vs, structList);
+  if (keyed === undefined) return undefined;
+  return {
+    attributes: keyed.attributes.map(({ key: _key, ...slot }) => slot),
+    arrayStride: keyed.arrayStride,
+  };
+}
+
+export function keyedVertexSlots(
+  vs: Pick<FuncDecl, 'params'>,
+  structList: readonly StructDecl[],
+): { readonly attributes: readonly KeyedVertexSlot[]; readonly arrayStride: number } | undefined {
   const structs = new Map(structList.map((s) => [s.name, s]));
-  const attributes: GpuVertexAttr[] = [];
+  const attributes: KeyedVertexSlot[] = [];
   let offset = 0;
-  const add = (name: string, location: number, t: ShaderType): void => {
+  const add = (key: string, name: string, location: number, t: ShaderType): void => {
     const fmt = vertexFormat(t);
     if (fmt === undefined) return;
-    attributes.push({ name, location, offset, format: fmt.format, type: typeKey(t) });
+    attributes.push({ key, name, location, offset, format: fmt.format, type: typeKey(t) });
     offset += fmt.size;
   };
   for (const p of vs.params) {
     if (p.location !== undefined) {
-      add(p.name, p.location, p.type);
+      add(inputSlotKey({ param: p.name }), p.name, p.location, p.type);
       continue;
     }
     if (p.type.kind !== 'struct') continue;
     const decl = structs.get(p.type.name);
     if (decl === undefined) continue;
-    for (const field of locatedFields(decl)) add(field.name, field.location!, field.type);
+    for (const field of locatedFields(decl))
+      add(
+        inputSlotKey({ param: p.name, field: field.name }),
+        field.name,
+        field.location!,
+        field.type,
+      );
   }
   if (attributes.length === 0) return undefined;
   return { attributes, arrayStride: offset };
@@ -89,6 +122,6 @@ function vertexFormat(t: ShaderType): { format: string; size: number } | undefin
 export function vertexLayoutOfFunc(
   fn: FuncDecl,
   structs: readonly StructDecl[],
-): GpuVertexLayout | undefined {
+): VertexSlotLayout | undefined {
   return vertexLayoutOfEntry(fn, structs);
 }

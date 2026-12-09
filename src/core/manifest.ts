@@ -33,13 +33,7 @@ import { wgslBackend } from './backends/wgsl.js';
 import { emitGlslEntries } from './backends/glsl.js';
 import { emitModuleLowered, loweredWithPlugins, type EmitOptions, type ParenMode } from './emit.js';
 import { hostFeaturesFor } from './backend.js';
-import {
-  reflect,
-  typeLayout,
-  type BindEntry,
-  type BindGroup,
-  type EntryIoField,
-} from './reflect.js';
+import { reflect, typeLayout, type BindEntry, type BindGroup } from './reflect.js';
 import {
   PACK_SCHEMA,
   packLayout,
@@ -50,7 +44,6 @@ import {
   type PackGlCompute,
   type PackGlDraw,
   type PackGlVertex,
-  type PackIo,
 } from './manifest-types.js';
 import { consoleBuffer, hasConsoleCall } from './passes/console-buffer.js';
 import { buildGlCompute } from './passes/gl-compute.js';
@@ -58,7 +51,7 @@ import type { Fp64Flavor } from './passes/fp64-lower.js';
 import type { OptLevel } from './passes/opt/index.js';
 import { toPortable } from './ir/portable.js';
 import type { DrawBinding } from './host-entry.js';
-import { vertexLayoutOf, vertexLayoutOfEntry } from './vertex-layout.js';
+import { vertexLayouts } from './vertex-attributes.js';
 import { VERSION } from './version.js';
 
 export {
@@ -601,7 +594,8 @@ export function buildManifest(
 ): Pack {
   // The spelling plan of the kernel-free module the writers lower (Proposal 0070): the records of
   // structs and fields read it, as `reflect()` does.
-  const spelled = spellingsOf(inheritSpellings(withoutKernels(m), m));
+  const authored = inheritSpellings(withoutKernels(m), m);
+  const spelled = spellingsOf(authored);
   const plan = emitPlanOf(options);
   const fp64Flavor = plan.options?.fp64Flavor;
   const own =
@@ -613,11 +607,12 @@ export function buildManifest(
       : emittedWgsl(m, plan);
   const wgsl = own.code;
   const emittedReach = reachOf(own.lowered);
-  const structs = new Map(m.structs.map((s) => [s.name, s]));
   // Through `stageOf`, as every stage decision is: a `fn()` handle carries `attrs`, not `stage`.
   const hasVs = m.funcs.some((f) => stageOf(f) === 'vertex');
   const hasFs = m.funcs.some((f) => stageOf(f) === 'fragment');
   const r = reflect(m, { fp64Flavor });
+  const vertexByEntry = vertexLayouts(authored, plan.options);
+  const firstVertex = vertexByEntry.get(m.funcs.find((f) => stageOf(f) === 'vertex')?.name ?? '');
   const bindings = packBindings(m, r.bindGroups);
   const byBinding = new Map(bindings.map((b) => [b.name, b]));
 
@@ -655,9 +650,9 @@ export function buildManifest(
     const f = byName.get(info.name);
     if (f === undefined) continue;
     const { closure, list } = reached(f);
-    const io = ioOf(f, structs);
+    const io = info.io;
     const span = sourceSpanOf(f);
-    const vertex = info.stage === 'vertex' ? vertexLayoutOfEntry(f, m.structs) : undefined;
+    const vertex = vertexByEntry.get(info.name);
     entries.push({
       name: info.name,
       emitted: info.emitted,
@@ -749,7 +744,7 @@ export function buildManifest(
     wgsl,
     ...(glsl !== undefined ? { glsl } : {}),
     bindings,
-    ...(r.vertex !== undefined ? { vertexLayout: vertexLayoutOf(m) } : {}),
+    ...(r.vertex !== undefined ? { vertexLayout: firstVertex } : {}),
     entries,
     structs: m.structs.map((s) => ({
       name: s.name,
@@ -811,33 +806,5 @@ function toDrawBinding(b: PackBinding): DrawBinding {
     space: b.space === 'storage' ? 'storage' : 'uniform',
     writes: false,
     layout: { k: 's', t: 'u32' },
-  };
-}
-
-/** An entry's stage interface with each field's interpolation, which `reflect()` leaves out. */
-function ioOf(
-  f: FuncDecl,
-  structs: ReadonlyMap<string, StructDecl>,
-): { inputs: PackIo[]; outputs: PackIo[] } {
-  const r = reflect({ consts: [], structs: [...structs.values()], bindings: [], funcs: [f] });
-  const entry = r.entries[0];
-  const interp = new Map<string, string>();
-  const note = (name: string, mode: string | undefined): void => {
-    if (mode !== undefined) interp.set(name, mode);
-  };
-  for (const p of f.params) {
-    note(p.name, p.interpolate);
-    if (p.type.kind === 'struct')
-      for (const fl of structs.get(p.type.name)?.fields ?? []) note(fl.name, fl.interpolate);
-  }
-  if (f.ret.kind === 'struct')
-    for (const fl of structs.get(f.ret.name)?.fields ?? []) note(fl.name, fl.interpolate);
-  const withInterp = (x: EntryIoField): PackIo => {
-    const mode = x.location !== undefined ? interp.get(x.name) : undefined;
-    return mode !== undefined ? { ...x, interpolate: mode } : x;
-  };
-  return {
-    inputs: (entry?.io.inputs ?? []).map(withInterp),
-    outputs: (entry?.io.outputs ?? []).map(withInterp),
   };
 }

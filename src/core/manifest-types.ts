@@ -11,6 +11,7 @@ import type { ConsoleLog } from './console.js';
 import type { Layout } from './host-entry.js';
 import type { GpuVertexLayout } from './vertex-layout.js';
 import type { PortableIr } from './ir/portable.js';
+import type { Interpolation } from './reflect/interpolation.js';
 
 /** A compute entry as the WebGL2 executor runs it (change 0054): its pass program, a vertex
  *  stage whose records transform feedback captures, and what the executor needs to run it.
@@ -104,7 +105,7 @@ export interface PackGlCompute {
 }
 
 /** The manifest's schema. A reader refuses one it does not know (Rule 11.10). */
-export const PACK_SCHEMA = 3;
+export const PACK_SCHEMA = 4;
 
 // ─── the shape ───────────────────────────────────────────────────────────────────────────────
 
@@ -201,14 +202,15 @@ export interface PackBinding {
   readonly dataTexture?: PackDataTexture;
 }
 
-/** One field of an entry's stage interface, as `reflect()` reports it (its `EntryIoField`), with
- *  its interpolation. */
+/** One field of an entry's stage interface, as `reflect()` reports it (its `EntryIoField`).
+ *  `interpolate` is the effective interpolation of a varying, as `reflect()` gives it. */
 export interface PackIo {
   readonly name: string;
+  readonly emitted: string;
   readonly type: string;
   readonly location?: number;
   readonly builtin?: string;
-  readonly interpolate?: string;
+  readonly interpolate?: Interpolation;
 }
 
 /** Where a declaration is: its file as the compiler was given it, and its line from 1. */

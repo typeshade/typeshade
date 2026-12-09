@@ -14,7 +14,8 @@ import {
   type WorkgroupShape,
 } from './ir/index.js';
 import { entryIo, type IoField } from './ir/entry-io.js';
-import { vertexLayoutOfEntry } from './vertex-layout.js';
+import { vertexLayouts } from './vertex-attributes.js';
+import { interpolationOf } from './reflect/interpolation.js';
 import { requiredCaps, requiredLanguageFeatures } from './passes/required-caps.js';
 import { bindingStages } from './passes/stage-bindings.js';
 import { sampledTextures } from './passes/texture-pairs.js';
@@ -42,6 +43,7 @@ export type {
   ExternRequirement,
 } from './reflect/entry-types.js';
 export type { ResourceKind, BindEntry, BindGroup } from './reflect/bind-entry.js';
+export type { Interpolation } from './reflect/interpolation.js';
 export { typeLayout, wgslLayout } from './reflect/layout.js';
 export type { LayoutKind, FieldLayout, StructLayout } from './reflect/layout.js';
 
@@ -50,13 +52,16 @@ function glslSpelled(name: string, glsl: ReadonlyMap<string, string>): { emitted
 }
 
 const ioField =
-  (members: ReadonlyMap<string, string>) =>
+  (members: ReadonlyMap<string, string>, varying: boolean) =>
   (f: IoField): EntryIoField => ({
     name: f.name,
     emitted: emittedName(members, f.name),
     type: typeKey(f.type),
     ...(f.location !== undefined ? { location: f.location } : {}),
     ...(f.builtin !== undefined ? { builtin: f.builtin } : {}),
+    ...(varying && f.location !== undefined && f.builtin === undefined
+      ? { interpolate: interpolationOf(f) }
+      : {}),
   });
 
 const resourceKind = (space: AddressSpace, t: ShaderType): ResourceKind =>
@@ -113,12 +118,13 @@ const sampleTypeOf = (
  *  - `uniforms` and `storage`: std140 and std430 struct layouts, per field offset, align and
  *    size plus the struct's own size and alignment. This is where a byte offset comes from,
  *    so nothing counts them by hand.
- *  - `vertex`: the vertex entry's `@location` attributes with their offsets and the array
- *    stride. Attributes are tightly packed in declaration order, with no padding between
- *    them. The stride is the sum of their format sizes, as in `packModule()` and the manifest.
+ *  - `vertex`: the vertex entry's `@location` attributes with their offsets, the name the GLSL
+ *    vertex shader declares for each, and the array stride. Attributes are tightly packed in
+ *    declaration order, with no padding between them. The stride is the sum of their format
+ *    sizes, as in `packModule()` and the manifest.
  *  - `entries`: one signature per entry point, with its stage, its workgroup size for a
- *    compute entry, its input and output types, its structured location and builtin interface,
- *    and `portable` when the kernel declares that tier.
+ *    compute entry, its input and output types, its structured location and builtin interface
+ *    with the interpolation of each varying, and `portable` when the kernel declares that tier.
  *  - `requiredFeatures`: every capability the emit needs, sorted and deduplicated. It covers
  *    the capabilities derived from the module's shape (a storage binding, a compute entry, a
  *    multisampled texture load), the capabilities the module declared in `enables`, and the
@@ -236,7 +242,6 @@ export function reflect(m: ModuleDecl, opts?: ReflectOptions): Reflection {
   }
 
   const entries: EntryInfo[] = [];
-  let vertex: VertexLayout | undefined;
   for (const f of m.funcs) {
     const stage = stageOf(f);
     if (!stage) continue;
@@ -255,24 +260,10 @@ export function reflect(m: ModuleDecl, opts?: ReflectOptions): Reflection {
       output: typeKey(f.ret),
       ...(f.portable === true ? { portable: true as const } : {}),
       io: {
-        inputs: io.inputs.map(ioField(plan.wgsl.members)),
-        outputs: io.outputs.map(ioField(plan.wgsl.members)),
+        inputs: io.inputs.map(ioField(plan.wgsl.members, stage === 'fragment')),
+        outputs: io.outputs.map(ioField(plan.wgsl.members, stage === 'vertex')),
       },
     });
-    if (stage === 'vertex' && !vertex) {
-      const layout = vertexLayoutOfEntry(f, m.structs);
-      if (layout !== undefined)
-        vertex = {
-          attributes: layout.attributes.map((a): VertexAttr => ({
-            name: a.name,
-            emitted: emittedName(plan.wgsl.members, a.name),
-            location: a.location,
-            type: a.type,
-            offset: a.offset,
-          })),
-          arrayStride: layout.arrayStride,
-        };
-    }
   }
 
   const overrides: OverrideInfo[] = (m.overrides ?? []).map((o) => ({
@@ -284,6 +275,26 @@ export function reflect(m: ModuleDecl, opts?: ReflectOptions): Reflection {
   }));
 
   const requiredFeatures = requiredCaps(m).sort();
+  const firstLayout = [
+    ...vertexLayouts(
+      m,
+      opts?.fp64Flavor !== undefined ? { fp64Flavor: opts.fp64Flavor } : undefined,
+    ),
+  ][0]?.[1];
+  const vertex: VertexLayout | undefined =
+    firstLayout === undefined
+      ? undefined
+      : {
+          attributes: firstLayout.attributes.map((a): VertexAttr => ({
+            name: a.name,
+            emitted: a.emitted,
+            emittedGlsl: a.emittedGlsl,
+            location: a.location,
+            type: a.type,
+            offset: a.offset,
+          })),
+          arrayStride: firstLayout.arrayStride,
+        };
 
   return {
     bindGroups,

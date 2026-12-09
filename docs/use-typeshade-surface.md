@@ -8088,7 +8088,7 @@ interface Vertex {
 
 **The host still binds by the name written.** Reflection and the manifest record each emitted
 spelling beside the authored name: `emitted` is the WGSL spelling, and a binding and an override
-also carry `emittedGlsl`, which is always present and equals `emitted` where the two agree (§69).
+also carry `emittedGlsl`, which is always present and equals `emitted` where the two agree (§69). A vertex attribute carries `emittedGlsl` too, the name the GLSL vertex shader declares for it: `a_` and its name, or the fresh spelling of the cases above, which the writer decides and `reflect()` and the manifest read from it (Proposal 0175).
 The runtime looks up a binding, an override and an entry by the
 authored name and uses the emitted one with the target. A host-owned binding and the fields of
 its struct keep their names, since the host names them; one its target cannot spell is refused
@@ -10816,7 +10816,7 @@ writes it to disk, a worker posts it and a cache stores it unchanged.
 import { compile, packModule } from 'typeshade';
 
 const program = packModule(compile(source).module, { console: true });
-program.schema; // 3: a reader refuses a schema it does not know
+program.schema; // 4: a reader refuses a schema it does not know
 program.wgsl; // the shader module's code
 program.bindings; // each slot: group, binding, resource, the stages that reach it, its layout
 program.entries; // each entry: stage, workgroup size, inputs, outputs, the bindings it reaches
@@ -10834,11 +10834,14 @@ of `f64` is a binding like any other, marked `injected`: a 1 × 1 texture holdin
 An `'integer'` manifest has no guard; fixed manifests keep the flavor they were packed with.
 
 **An entry** carries its `stage`, its `workgroupSize`, its `inputs` and `outputs` with their
-locations, builtins and interpolation, the `bindings` it reaches through its calls with whether it
-writes each, a vertex entry's `vertex` buffer (its user-defined inputs, the vertex attributes, loose
-or fields of a struct parameter, tightly packed with their formats and each at the location written
-or given by the compiler, the layout `reflect().vertex` reports too), and the
-`line` it is declared on.
+locations and builtins, and for each varying its `interpolate`, the effective interpolation as a
+pair of the type and the sampling, both written (`["perspective", "center"]`, `["flat", "first"]`),
+the `bindings` it reaches through its calls with whether it writes each, a vertex entry's `vertex`
+buffer (its user-defined inputs, the vertex attributes, loose or fields of a struct parameter,
+tightly packed with their formats, each at the location written or given by the compiler, with its
+`emitted` and `emittedGlsl` names, the layout `reflect().vertex` reports too), and the `line` it is
+declared on. `flat` is the first vertex of the primitive: a plain WebGL2 consumer gets that only
+where it sets `WEBGL_provoking_vertex`.
 
 **The rest.** `overrides` with their types and defaults; `features`, the `GPUFeatureName`s a device
 needs; `console`, on request, the recorded variant's WGSL, its log table and its bindings, where

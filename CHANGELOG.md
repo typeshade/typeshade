@@ -19,6 +19,16 @@ OD-6).
 
 ### Added
 
+- **`reflect()` and the manifest give each varying's interpolation and each vertex attribute's GLSL name** (change 0175, parts P1 and P2 of #2158). `EntryIoField.interpolate` is
+  the effective interpolation of a user-defined varying, a pair of the type and the sampling with WGSL's defaults filled in: `["perspective", "center"]` for a varying with no option, `["flat", "first"]` for an
+  integer varying, `["perspective", "centroid"]` for `{ interpolate: ["perspective", "centroid"] }`. It is present on the outputs of a `@vertex` entry and the inputs of a `@fragment` entry that carry a
+  `location`, and absent on a builtin, a vertex input, a fragment output and every field of a `@compute` entry. `VertexAttr.emittedGlsl` is the name the GLSL vertex shader declares for the attribute
+  (`a_position`, `a0_p` for `_p`, `a_p0` where `a_p` is taken). One function decides it for the writer and for `reflect()`, over the lowered module the writer reads. Where the GLSL tier refuses the module,
+  `reflect()` reads the same function over the spelled module and does not throw. The manifest follows: `PackIo.interpolate` is the pair on every varying, `PackIo` names `emitted`, and each attribute of a
+  vertex entry's `vertex` and of `vertexLayout` carries `emitted` and `emittedGlsl`. **`PACK_SCHEMA` is 4**: `interpolate` was a string and only where the author wrote one, so a reader of schema 3 refuses a
+  schema-4 manifest. The manifests of `typeshade/algorithms` and `typeshade/random` are baked again. `emitModuleWithReflection` moves from `src/core/emit.ts` to `src/core/emit-reflection.ts`, so that
+  `reflect()` reads the GLSL lowering without a cycle of files in `src/core`. Bundle: the budget `split.initial` of `typeshade/runtime` rises from 54135 to 54140 bytes, and no ceiling changes
+  (`scripts/bundle-ceiling.json`, ceiling 55759). The other budgets hold, and each bundle measures at or under its budget.
 - **An options object written as a named type is read as the options** (change 0171, closes #2015).
   `builtin<"position", Pos>` with `type Pos = { invariant: true }` and `location<0, vec4, Flat>` with
   `interface Flat { interpolate: "flat" }` give the options that the same object gives in place. An alias,

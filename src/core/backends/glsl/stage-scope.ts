@@ -47,7 +47,9 @@ export function entryGlobals(m: ModuleDecl, scope: StageScope | null): Set<strin
     ...m.consts.map((c) => c.name),
     ...(m.overrides ?? []).map((o) => o.name),
     ...(m.vars ?? []).map((v) => v.name),
-    ...m.funcs.filter((f) => !isEntry(f) && (scope === null || scope.fns.has(f.name))).map((fn) => fn.name),
+    ...m.funcs
+      .filter((f) => !isEntry(f) && (scope === null || scope.fns.has(f.name)))
+      .map((fn) => fn.name),
     ...m.structs.map((st) => st.name),
     ...(m.externs ?? []).map((x) => x.spelling?.glsl ?? x.name),
   ]);

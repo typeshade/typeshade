@@ -1,4 +1,5 @@
 import type { WorkgroupShape } from '../ir/index.js';
+import type { Interpolation } from './interpolation.js';
 
 /** One `@location` input of the module's `@vertex` entry point, from a loose parameter or a
  *  located struct field. Attributes follow declaration order, and each `offset` is the end
@@ -12,6 +13,10 @@ export interface VertexAttr {
   readonly name: string;
   /** The parameter's name in the emitted text (Rule 11.10). */
   readonly emitted: string;
+  /** The name the GLSL vertex shader declares for the attribute, as `BindEntry.emittedGlsl` is
+   *  for a binding. The GLSL writer decides it, and this is its decision, not `a_` and the
+   *  authored name. */
+  readonly emittedGlsl: string;
   /** The location, written (`location<n, T>`) or given by the compiler (Rule 6.6, change
    *  0135). */
   readonly location: number;
@@ -56,6 +61,14 @@ export interface EntryIoField {
    *  leaves builtins out (they are not varyings) filters on this field, and can then report
    *  that `position` was excluded because it is a builtin. */
   readonly builtin?: string;
+  /** The effective interpolation of a user-defined varying: the authored value with WGSL's
+   *  defaults filled in, so both members are always written. Present on the outputs of a
+   *  `@vertex` entry and the inputs of a `@fragment` entry that carry a `location`. Absent on
+   *  a builtin, a vertex input, a fragment output and every field of a `@compute` entry. The
+   *  value is the same for every target: a target that cannot spell it, as GLSL cannot spell
+   *  `linear`, refuses at emit. `flat` means the first vertex of the primitive, and a plain
+   *  WebGL2 consumer gets that only where it sets `WEBGL_provoking_vertex`. */
+  readonly interpolate?: Interpolation;
 }
 /** One entry point's `@location` and `@builtin` interface: the shape a host validates a
  *  vertex/fragment pair against, builds a `GPUVertexState` from, or diffs as a pipeline
