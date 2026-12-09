@@ -354,15 +354,6 @@ const sharableStruct = (
     ),
   );
 
-/** Whether `struct` has a valid byte layout under `layout`: each field is host-shareable under
- *  that rule. A `bool`, a handle type (a texture or a sampler), a field of a struct that is
- *  not in `structs`, a non-square emulated-double matrix, and under `'std140'` a two-row matrix
- *  or a runtime-sized array are not. A runtime-sized array is valid as the last field of the
- *  struct itself, under `'std430'`, and nowhere else. {@link structLayout} says nothing of this:
- *  it gives a `bool` four bytes and a runtime-sized array none. Reflection asks this before it
- *  publishes a layout, so no caller learns it from an exception.
- *
- *  @internal Read by {@link reflect} and by the manifest's struct records. */
 export const hasValidLayout = (
   struct: StructDecl,
   layout: LayoutKind,

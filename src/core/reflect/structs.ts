@@ -34,9 +34,6 @@ const isEntryInterface = (s: StructDecl): boolean =>
     return io.location !== undefined || io.builtin !== undefined;
   });
 
-/** The structs of a module that a host fills memory by: the author's own, and not only an
- *  entry's interface. The structs the compiler adds at emit are not in the module, and a name
- *  they reserve is left out. */
 export function reflectedStructs(
   structs: ReadonlyMap<string, StructDecl>,
   wgsl: TargetSpellings,
