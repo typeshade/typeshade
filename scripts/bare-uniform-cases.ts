@@ -3,7 +3,7 @@
 // satisfy a supported case: each manifest must contain the compiler's real GLSL program.
 import { configure } from '../src/runtime/host/runtime.js';
 import { byteSize, pack } from '../src/core/host-entry.js';
-import { layoutFromPack } from '../src/core/manifest-types.js';
+import { glslNameOf, layoutFromPack } from '../src/core/manifest-types.js';
 import { createRuntime, type Pack, type Runtime } from '../src/runtime.js';
 import { observeDrawShaders } from '../journeys/_host-import/src/draw-shader-observer.js';
 import {
@@ -183,7 +183,7 @@ function blockProbe(
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.R32F, 1, 1, 0, gl.RED, gl.FLOAT, new Float32Array([1]));
-      const location = gl.getUniformLocation(program, guardBinding!.emittedGlsl);
+      const location = gl.getUniformLocation(program, glslNameOf(guardBinding!));
       if (location === null) throw new Error('float fp64 guard was not active');
       gl.uniform1i(location, 0);
     }

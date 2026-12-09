@@ -19,6 +19,14 @@ OD-6).
 
 ### Added
 
+- **`reflect()` lists the texture-sampler pairs of each entry, and a sampler has no GLSL name** (change 0175, part P3 of #2159). `BindEntry.emittedGlsl` and `PackBinding.emittedGlsl` are absent on a
+  `sampler` entry, plain or comparison, since the GLSL declares no uniform for it, and present on every other kind, a storage texture and a storage buffer included. `Reflection.samplerPairs` lists
+  one `SamplerPair` for each (entry, texture, sampler) triple that the calls of an entry make: `{ entry: "fs", texture: "tex", sampler: "smp", glsl: "tex" }`. A depth texture pairs with its comparison
+  sampler, a call through a helper's parameters or a `let` alias pairs as the GLSL writer reads it, a pair that two entries make has two rows, and a module with no entry is read whole with rows that have no
+  `entry`. `glsl` is the `emittedGlsl` of the texture entry, and it is absent on each row of a texture that has two samplers in one entry, which the GLSL emit refuses. An entry that reaches a `raw` statement
+  has no row, and `Reflection.pairsUnknown` is `true`. The manifest keeps `gl.draws[].samplers`. `SamplerPair` is exported from `typeshade`. The schema number stays 4 (the bump of P1 serves both). Bundle:
+  `typeshade/runtime` `split.initial` rises from 54140 to 54173 bytes, and `typeshade/emit` `bytes`, `split.initial` and `split.total` rise from 129142 to 129329 bytes (OD-18). Each is under its ceiling
+  (`scripts/bundle-ceiling.json`: 55759 and 133016), and no ceiling changes.
 - **`reflect()` and the manifest give each varying's interpolation and each vertex attribute's GLSL name** (change 0175, parts P1 and P2 of #2158). `EntryIoField.interpolate` is
   the effective interpolation of a user-defined varying, a pair of the type and the sampling with WGSL's defaults filled in: `["perspective", "center"]` for a varying with no option, `["flat", "first"]` for an
   integer varying, `["perspective", "centroid"]` for `{ interpolate: ["perspective", "centroid"] }`. It is present on the outputs of a `@vertex` entry and the inputs of a `@fragment` entry that carry a

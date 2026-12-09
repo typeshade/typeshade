@@ -1,6 +1,7 @@
 import { pinOverrides, glslOverrideNames } from '../../core/gl-overrides.js';
 import type { Layout } from '../../core/host-entry.js';
 import {
+  glslNameOf,
   layoutFromPack,
   type Pack,
   type PackBinding,
@@ -179,7 +180,7 @@ export class GlRenderPrograms {
       entries.push({
         binding: index,
         visibility,
-        name: b.emittedGlsl,
+        name: glslNameOf(b),
         label: name,
         ...(paired !== undefined ? { samplerBinding: paired.index } : {}),
         texture: { sampleType: 'float', viewDimension: '2d', multisampled: false },
@@ -197,7 +198,7 @@ export class GlRenderPrograms {
       entries.push({
         binding: index,
         visibility,
-        name: b.emittedGlsl,
+        name: glslNameOf(b),
         label: name,
         buffer: { type: 'read-only-storage' },
       });

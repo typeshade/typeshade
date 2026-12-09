@@ -19,6 +19,7 @@ import { interpolationOf } from './reflect/interpolation.js';
 import { requiredCaps, requiredLanguageFeatures } from './passes/required-caps.js';
 import { bindingStages } from './passes/stage-bindings.js';
 import { sampledTextures } from './passes/texture-pairs.js';
+import { samplerPairsOf } from './reflect/sampler-pairs.js';
 import { fp64Lower, type Fp64Flavor } from './passes/fp64-lower.js';
 import { consoleBuffer } from './passes/console-buffer.js';
 import { glslDataTextureOf } from './glsl-data-texture.js';
@@ -44,12 +45,16 @@ export type {
 } from './reflect/entry-types.js';
 export type { ResourceKind, BindEntry, BindGroup } from './reflect/bind-entry.js';
 export type { Interpolation } from './reflect/interpolation.js';
+export type { SamplerPair } from './reflect/sampler-pairs.js';
 export { typeLayout, wgslLayout } from './reflect/layout.js';
 export type { LayoutKind, FieldLayout, StructLayout } from './reflect/layout.js';
 
 function glslSpelled(name: string, glsl: ReadonlyMap<string, string>): { emittedGlsl: string } {
   return { emittedGlsl: emittedName(glsl, name) };
 }
+
+const hasGlslUniform = (t: ShaderType): boolean =>
+  t.kind !== 'sampler' && t.kind !== 'sampler-comparison';
 
 const ioField =
   (members: ReadonlyMap<string, string>, varying: boolean) =>
@@ -125,6 +130,9 @@ const sampleTypeOf = (
  *  - `entries`: one signature per entry point, with its stage, its workgroup size for a
  *    compute entry, its input and output types, its structured location and builtin interface
  *    with the interpolation of each varying, and `portable` when the kernel declares that tier.
+ *  - `samplerPairs`: one row for each (entry, texture, sampler) triple the calls of an entry make,
+ *    with the combined GLSL uniform of the texture; `pairsUnknown` is set when an entry that
+ *    reaches a `raw` statement left its rows out.
  *  - `requiredFeatures`: every capability the emit needs, sorted and deduplicated. It covers
  *    the capabilities derived from the module's shape (a storage binding, a compute entry, a
  *    multisampled texture load), the capabilities the module declared in `enables`, and the
@@ -190,7 +198,7 @@ export function reflect(m: ModuleDecl, opts?: ReflectOptions): Reflection {
       binding: b.binding,
       name: b.name,
       emitted: emittedName(plan.wgsl.bindings, b.name),
-      ...glslSpelled(b.name, plan.glsl.bindings),
+      ...(hasGlslUniform(b.type) ? glslSpelled(b.name, plan.glsl.bindings) : {}),
       space: b.space,
       ...(b.access ? { access: b.access } : {}),
       resourceKind: resourceKind(b.space, b.type),
@@ -227,6 +235,18 @@ export function reflect(m: ModuleDecl, opts?: ReflectOptions): Reflection {
     };
     (byGroup.get(b.group) ?? byGroup.set(b.group, []).get(b.group)!).push(e);
   }
+  const { pairs: samplerPairs, unknown: pairsUnknown } = samplerPairsOf(
+    lowered,
+    new Map(
+      [...byGroup.values()]
+        .flat()
+        .flatMap((e) =>
+          e.resourceKind === 'texture' && e.emittedGlsl !== undefined
+            ? [[e.name, e.emittedGlsl] as const]
+            : [],
+        ),
+    ),
+  );
   const bindGroups: BindGroup[] = [...byGroup.entries()]
     .sort((a, b) => a[0] - b[0])
     .map(([group, entries]) => ({ group, entries: entries.sort((a, b) => a.binding - b.binding) }));
@@ -302,6 +322,8 @@ export function reflect(m: ModuleDecl, opts?: ReflectOptions): Reflection {
     storage,
     ...(vertex ? { vertex } : {}),
     entries,
+    samplerPairs,
+    ...(pairsUnknown ? { pairsUnknown: true as const } : {}),
     overrides,
     requiredFeatures,
     requiredLanguageFeatures: requiredLanguageFeatures(m),

@@ -432,7 +432,7 @@ function packBindings(m: ModuleDecl, bindGroups: readonly BindGroup[]): PackBind
       const base = {
         name,
         emitted,
-        emittedGlsl,
+        ...(emittedGlsl !== undefined ? { emittedGlsl } : {}),
         space,
         group: g,
         binding,
