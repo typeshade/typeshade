@@ -7,7 +7,8 @@ const phaseHG = (c: number, g: number) => (1 - g * g) / (4 * PI * (1 + g * g - 2
 const phaseW = (c: number) => (3 / (16 * PI)) * (1 + c * c);
 const TT = { alpha: 0.99483, forward: 0.93496, back: -0.39491 };
 const phaseTT = (c: number) => TT.alpha * phaseHG(c, TT.forward) + (1 - TT.alpha) * phaseHG(c, TT.back);
-const backTT = (a: number, g1: number, g2: number) => { const hg = (g: number) => 0.5 * (1 - ((1 - g * g) / (2 * g)) * (1 / (1 - g) - 1 / Math.sqrt(1 + g * g))); return a * hg(g1) + (1 - a) * hg(g2); };
+const hgBackscatter = (g: number) => ((1 - g * g) / (2 * g)) * (1 / Math.sqrt(1 + g * g) - 1 / (1 + g));
+const backTT = (a: number, g1: number, g2: number) => a * hgBackscatter(g1) + (1 - a) * hgBackscatter(g2);
 const norm = (v: number[]) => { const l = Math.hypot(...v); return v.map((x) => x / l); };
 
 interface Case { name: string; expected: number[]; got: number[]; sem?: number[]; tol: number; }
@@ -169,7 +170,7 @@ export async function refcheck(ctx: Ctx) {
     for (const chl of [0.02, 0.2, 1]) {
       for (const [zenithDeg, el] of [[0, PI / 2], [30, PI / 2 - (30 * PI) / 180]] as const) {
         const O = opticsFor(chl, w.ocean);
-        const { sums } = await tally(el, O, { rule: 0, bed: 0, flat: 1, open: 0, size: [100, 100], phaseMode: Number(params.get('phase') ?? 1) }, 'fluxProbe', false, 512, 63, 8);
+        const { sums } = await tally(el, O, { rule: 0, bed: 0, flat: 1, open: 0, size: [100, 100], phaseMode: Number(params.get('phase') ?? 1), seed: Number(params.get('seed') ?? 1) }, 'fluxProbe', false, 512, 63, 8);
         for (let c = 0; c < 3; c++) {
           const s = sums[c]!, n = s[10]!;
           const Ed = n + s[1]!;
@@ -184,7 +185,7 @@ export async function refcheck(ctx: Ctx) {
           const inRange = ratio >= 1 && ratio <= 12;
           const pass = Math.abs(f / kirk - 1) < 0.15;
           if (inRange && !pass) fail = true;
-          const gg = O.particleG, hgBack = params.get('phase') === '0' ? 0.5 * (1 - ((1 - gg * gg) / (2 * gg)) * (1 / (1 - gg) - 1 / Math.sqrt(1 + gg * gg))) : backTT(TT.alpha, TT.forward, TT.back);
+          const gg = O.particleG, hgBack = params.get('phase') === '0' ? hgBackscatter(gg) : backTT(TT.alpha, TT.forward, TT.back);
           const bbImplied = 0.5 * (O.scattering[c]! - O.particleScattering[c]!) + hgBack * O.particleScattering[c]!;
           line(`  [backscatter implied by the sampled phase functions: molecular 0.5 b_m + particle backscatter fraction (${params.get('phase') === '0' ? 'HG g ' + gg : 'two-term HG'}) ${hgBack.toFixed(5)} * b_p = ${bbImplied.toFixed(5)} against O.backscatter ${O.backscatter[c]!.toFixed(5)}; R a / bb_implied = ${((R * a) / bbImplied).toFixed(4)}]`);
           line(`  [Kirk 1984 Eq. 16: f = 0.975 - 0.629 mu0 = ${kirk.toFixed(4)}; b/a = ${ratio.toFixed(2)} (fit range 1 to 12: ${inRange}); f / f_Kirk - 1 = ${(f / kirk - 1).toFixed(4)}; tolerance 15%: ${inRange ? (pass ? 'PASS' : 'FAIL') : 'outside the range of the published fit, not judged'}]`);

@@ -1,15 +1,15 @@
 refcheck sub=c sun elevation start 0.5, chlorophyll 0.2, Chrome Chrome/158.0.0.0
 == refcheck-c: energy conservation through the surface (a = 0), photons from the sun direction, no bed
-  flat ch 0: photons 1376256, escaped to sky (reflected) 0.064910, buried (transmitted) 0.935090, reflected + transmitted = 1.000000000, lost 0, capped 0; first hit reflected 0.064910 vs mean Fresnel 0.065165 (sigma 2.10e-4) vs exact F(sun) 0.065166; escaped 0.064910 PASS
-  flat ch 1: photons 1376256, escaped to sky (reflected) 0.065316, buried (transmitted) 0.934684, reflected + transmitted = 1.000000000, lost 0, capped 0; first hit reflected 0.065316 vs mean Fresnel 0.065165 (sigma 2.10e-4) vs exact F(sun) 0.065166; escaped 0.065316 PASS
-  flat ch 2: photons 1376256, escaped to sky (reflected) 0.065268, buried (transmitted) 0.934732, reflected + transmitted = 1.000000000, lost 0, capped 0; first hit reflected 0.065268 vs mean Fresnel 0.065165 (sigma 2.10e-4) vs exact F(sun) 0.065166; escaped 0.065268 PASS
-  wavy (open sea, real FFT cascades) ch 0: photons 1376256, escaped to sky (reflected) 0.068271, buried (transmitted) 0.931729, reflected + transmitted = 1.000000000, lost 0, capped 0; first hit reflected 0.069164 vs mean Fresnel 0.069361 (sigma 2.17e-4) PASS
-  wavy (open sea, real FFT cascades) ch 1: photons 1376256, escaped to sky (reflected) 0.068288, buried (transmitted) 0.931712, reflected + transmitted = 1.000000000, lost 0, capped 0; first hit reflected 0.069140 vs mean Fresnel 0.069367 (sigma 2.17e-4) PASS
-  wavy (open sea, real FFT cascades) ch 2: photons 1376256, escaped to sky (reflected) 0.068646, buried (transmitted) 0.931354, reflected + transmitted = 1.000000000, lost 0, capped 0; first hit reflected 0.069489 vs mean Fresnel 0.069354 (sigma 2.17e-4) PASS
-  a = 0, b = 0.1098 (semi-infinite, flat), event cap 100, ch 0: photons 172032, escaped 0.392753, capped (still inside) 0.607236, absorbed 0, sum 1.000000, mean scatters 73.48
-  a = 0, b = 0.1232 (semi-infinite, flat), event cap 100, ch 1: photons 172032, escaped 0.409029, capped (still inside) 0.590971, absorbed 0, sum 1.000000, mean scatters 72.25
-  a = 0, b = 0.1405 (semi-infinite, flat), event cap 100, ch 2: photons 172032, escaped 0.442807, capped (still inside) 0.557193, absorbed 0, sum 1.000000, mean scatters 69.37
-  a = 0, b = 0.1098 (semi-infinite, flat), event cap 1000, ch 0: photons 172032, escaped 0.763608, capped (still inside) 0.236363, absorbed 0, sum 1.000000, mean scatters 378.06
-  a = 0, b = 0.1232 (semi-infinite, flat), event cap 1000, ch 1: photons 172032, escaped 0.772676, capped (still inside) 0.227307, absorbed 0, sum 1.000000, mean scatters 366.09
-  a = 0, b = 0.1405 (semi-infinite, flat), event cap 1000, ch 2: photons 172032, escaped 0.789708, capped (still inside) 0.210281, absorbed 0, sum 1.000000, mean scatters 342.57
+  flat ch 0: photons 1376256, escaped to sky (reflected) 0.065005, buried (transmitted) 0.934995, reflected + transmitted = 1.000000000, lost 0, capped 0; first hit reflected 0.065005 vs mean Fresnel 0.065165 (sigma 2.10e-4) vs exact F(sun) 0.065166; escaped 0.065005 PASS
+  flat ch 1: photons 1376256, escaped to sky (reflected) 0.065454, buried (transmitted) 0.934546, reflected + transmitted = 1.000000000, lost 0, capped 0; first hit reflected 0.065454 vs mean Fresnel 0.065165 (sigma 2.10e-4) vs exact F(sun) 0.065166; escaped 0.065454 PASS
+  flat ch 2: photons 1376256, escaped to sky (reflected) 0.065226, buried (transmitted) 0.934774, reflected + transmitted = 1.000000000, lost 0, capped 0; first hit reflected 0.065226 vs mean Fresnel 0.065165 (sigma 2.10e-4) vs exact F(sun) 0.065166; escaped 0.065226 PASS
+  wavy (open sea, real FFT cascades) ch 0: photons 1376256, escaped to sky (reflected) 0.068335, buried (transmitted) 0.931665, reflected + transmitted = 1.000000000, lost 0, capped 0; first hit reflected 0.069188 vs mean Fresnel 0.069383 (sigma 2.17e-4) PASS
+  wavy (open sea, real FFT cascades) ch 1: photons 1376256, escaped to sky (reflected) 0.068245, buried (transmitted) 0.931755, reflected + transmitted = 1.000000000, lost 0, capped 0; first hit reflected 0.069111 vs mean Fresnel 0.069278 (sigma 2.16e-4) PASS
+  wavy (open sea, real FFT cascades) ch 2: photons 1376256, escaped to sky (reflected) 0.068439, buried (transmitted) 0.931561, reflected + transmitted = 1.000000000, lost 0, capped 0; first hit reflected 0.069340 vs mean Fresnel 0.069333 (sigma 2.17e-4) PASS
+  a = 0, b = 0.1098 (semi-infinite, flat), event cap 100, ch 0: photons 172032, escaped 0.383155, capped (still inside) 0.616845, absorbed 0, sum 1.000000, mean scatters 74.16
+  a = 0, b = 0.1232 (semi-infinite, flat), event cap 100, ch 1: photons 172032, escaped 0.399559, capped (still inside) 0.600441, absorbed 0, sum 1.000000, mean scatters 72.91
+  a = 0, b = 0.1405 (semi-infinite, flat), event cap 100, ch 2: photons 172032, escaped 0.438075, capped (still inside) 0.561925, absorbed 0, sum 1.000000, mean scatters 69.80
+  a = 0, b = 0.1098 (semi-infinite, flat), event cap 1000, ch 0: photons 172032, escaped 0.756371, capped (still inside) 0.243623, absorbed 0, sum 1.000000, mean scatters 386.95
+  a = 0, b = 0.1232 (semi-infinite, flat), event cap 1000, ch 1: photons 172032, escaped 0.766200, capped (still inside) 0.233782, absorbed 0, sum 1.000000, mean scatters 373.88
+  a = 0, b = 0.1405 (semi-infinite, flat), event cap 1000, ch 2: photons 172032, escaped 0.787929, capped (still inside) 0.212071, absorbed 0, sum 1.000000, mean scatters 346.28
 refcheck-c: PASS
