@@ -37,8 +37,8 @@ OD-6).
   sampler, a call through a helper's parameters or a `let` alias pairs as the GLSL writer reads it, a pair that two entries make has two rows, and a module with no entry is read whole with rows that have no
   `entry`. `glsl` is the `emittedGlsl` of the texture entry, and it is absent on each row of a texture that has two samplers in one entry, which the GLSL emit refuses. An entry that reaches a `raw` statement
   has no row, and `Reflection.pairsUnknown` is `true`. The manifest keeps `gl.draws[].samplers`. `SamplerPair` is exported from `typeshade`. The schema number stays 4 (the bump of P1 serves both). Bundle:
-  `typeshade/emit` `bytes`, `split.initial` and `split.total` rise from 129443 to 129707 bytes (OD-18), 264 bytes over part A. The budget of `typeshade/runtime` stays, since it
-  measures 63528 bytes against 63557. Each number is under its ceiling (`scripts/bundle-ceiling.json`: 133016 for `typeshade/emit`), and no ceiling changes.
+  `typeshade/emit` `bytes`, `split.initial` and `split.total` rise from 129443 to 129745 bytes (OD-18), 302 bytes over part A. The budget of `typeshade/runtime` stays, since it
+  measures 63528 bytes against 63557. Each number is under its ceiling (`scripts/bundle-ceiling.json`: 133016 for `typeshade/emit`), and no ceiling changes. `emitGlslEntries` hides a `ValidationError` only for a module that `validate()` rejects as authored, so a `ValidationError` of a lowering pass on a valid module is thrown. `reflect()` throws the plain `Error` of a lowering that refuses (a `matchExpr` in a `for` header), since it reads the GLSL names from the emit path.
 
 - **`compile()` gives a module with no stage entry its GLSL as one embeddable text** (change 0176,
   issue #2161). `CompileResult.glsl` gains the optional `library: string`: the declarations and

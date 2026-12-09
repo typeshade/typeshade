@@ -6,7 +6,7 @@ import { glslEs300Backend } from './glsl/backend.js';
 import type { GlslEmitOptions } from './glsl/options.js';
 import { glslEntryNames, type GlslEntryNames } from './glsl/entry-names.js';
 import { UnsupportedFeatureError } from '../backend.js';
-import { ValidationError } from '../passes/validate.js';
+import { ValidationError, validate } from '../passes/validate.js';
 import { assertTextureSamplerPairs, assembleGlsl, joinGlsl } from './glsl/assembly.js';
 import {
   glslEntryName,
@@ -30,8 +30,19 @@ export interface GlslEntryRun {
   readonly names: readonly (GlslEntryNames | undefined)[];
 }
 
-function refusal(err: unknown): Error {
-  if (err instanceof UnsupportedFeatureError || err instanceof ValidationError) return err;
+function passesValidate(m: ModuleDecl): boolean {
+  try {
+    validate(m);
+    return true;
+  } catch (err) {
+    if (err instanceof ValidationError) return false;
+    throw err;
+  }
+}
+
+function refusal(err: unknown, authored: ModuleDecl): Error {
+  if (err instanceof UnsupportedFeatureError) return err;
+  if (err instanceof ValidationError && !passesValidate(authored)) return err;
   throw err;
 }
 
@@ -47,7 +58,7 @@ function assembleEntries(
     o = withPortableLowering(m, opts);
     lowered = lowerForGlsl(m, o);
   } catch (err) {
-    const error = refusal(err);
+    const error = refusal(err, m);
     return {
       lowered: false,
       programs: entries.map(() => error),
@@ -70,7 +81,7 @@ function assembleEntries(
           : undefined;
       return { program, named };
     } catch (err) {
-      return { program: refusal(err), named: undefined };
+      return { program: refusal(err, m), named: undefined };
     }
   });
   return {
