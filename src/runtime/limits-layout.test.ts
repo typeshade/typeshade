@@ -14,7 +14,7 @@ import { packModule } from '../compiler/ts/pack.js';
 import type { Pack } from '../core/manifest-types.js';
 import { repack } from '../emit.js';
 import { bindingsOf, canRecord, needOfEntry, PIPELINE_LIMITS } from './limits.js';
-import { createRuntime } from './runtime.js';
+import { createDevice } from './device.js';
 
 interface LayoutEntry {
   readonly binding: number;
@@ -31,6 +31,7 @@ function recordingDevice(features: readonly string[] = []) {
   const device = {
     features: new Set<string>(features),
     limits: {},
+    lost: new Promise<never>(() => undefined),
     queue: {
       submit() {},
       writeBuffer() {},
@@ -129,7 +130,7 @@ async function compareAll(pack: Pack, records: boolean) {
 
 async function load(pack: Pack, records: boolean) {
   const { device, layouts } = recordingDevice(pack.features);
-  const rt = await createRuntime({ device: device as never, ...(records ? { emit: repack } : {}) });
+  const rt = await createDevice({ device: device as never, ...(records ? { emit: repack } : {}) });
   const program = rt.load(pack, records ? { console: true } : undefined);
   const recording = records && canRecord(pack, true);
   return { program, layouts, recording };

@@ -7,7 +7,8 @@ import { GlDrawing } from './gl-draw/drawing.js';
 import { GlSamplerImpl } from './gl-draw/sampler.js';
 import { GlTextureImpl } from './gl-draw/texture.js';
 import { SamplerImpl, TextureImpl } from './resources.js';
-import { createRuntime, type Runtime } from './runtime.js';
+import { createDevice } from './device.js';
+import type { Runtime } from './runtime.js';
 
 declare const rt: Runtime;
 
@@ -54,13 +55,13 @@ describe('an option object refuses a key it does not take, with no word dropped 
 
   it('rt.sampler() and rt.texture() of the WebGL2 runtime refuse the same keys', async () => {
     const { gl } = fakeGl();
-    const runtime = await createRuntime({ device: gl });
+    const device = await createDevice({ device: gl });
     try {
-      expect(() => runtime.sampler(WRONG_SAMPLER)).toThrow(new TypeError(SAMPLER_SENTENCE));
-      expect(() => runtime.texture(WRONG_TEXTURE)).toThrow(new TypeError(TEXTURE_SENTENCE));
-      expect(() => runtime.sampler({ filter: 'nearest', address: 'repeat' })).not.toThrow();
+      expect(() => device.sampler(WRONG_SAMPLER)).toThrow(new TypeError(SAMPLER_SENTENCE));
+      expect(() => device.texture(WRONG_TEXTURE)).toThrow(new TypeError(TEXTURE_SENTENCE));
+      expect(() => device.sampler({ filter: 'nearest', address: 'repeat' })).not.toThrow();
     } finally {
-      runtime.destroy();
+      await device.dispose();
     }
   });
 });

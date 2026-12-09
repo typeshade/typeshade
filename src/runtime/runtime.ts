@@ -55,6 +55,7 @@ import {
   type TextureOptions,
 } from './resources.js';
 import { checkLimitValues } from './limits.js';
+import { limitRemedy, type DeviceOrigin } from './runtime/limit-remedy.js';
 
 /** How `createRuntime()` makes a runtime. */
 export interface RuntimeOptions<D extends object = object> {
@@ -282,6 +283,7 @@ export class RuntimeImpl implements Runtime {
   #guard: { texture: RhiTexture; view: RhiTextureView } | undefined;
   readonly #textures = new LiveSet<TextureImpl>();
   readonly #owned: boolean;
+  readonly #origin: DeviceOrigin;
   readonly #emit: RuntimeOptions['emit'];
   /** The adapter's limits when the runtime requested the device: R4 names them (change 0051). */
   readonly #adapter: Readonly<Record<string, number>>;
@@ -293,6 +295,7 @@ export class RuntimeImpl implements Runtime {
     options: RuntimeOptions,
     owned: boolean,
     adapter: Readonly<Record<string, number>> = {},
+    openedByDevice = false,
   ) {
     this.pool = new BufferPool(rhi);
     this.info = deviceInfo(rhi.backend === 'cpu' ? 'cpu' : 'webgpu', rhi.native);
@@ -300,16 +303,13 @@ export class RuntimeImpl implements Runtime {
     this.#sink = typeof options.console === 'function' ? options.console : undefined;
     this.#consoleBytes = options.consoleBytes ?? CONSOLE_BYTES;
     this.#owned = owned;
+    this.#origin = owned ? 'runtime' : openedByDevice ? 'device' : 'host';
     this.#emit = options.emit;
     this.#adapter = adapter;
   }
 
-  /** The last sentence of R4 for a limit this device has `have` of (change 0051). */
   limitRemedy(name: string, have: number): string {
-    if (!this.#owned)
-      return 'Request the limit in requestDevice({ requiredLimits }) for the device the runtime was given.';
-    if (this.#adapter[name] === have) return 'This adapter supports no more.';
-    return 'Pass the program in createDevice({ programs }), or raise the limit with createDevice({ limits }).';
+    return limitRemedy(this.#origin, this.#adapter, name, have);
   }
 
   /** `'webgpu'`; on the CPU backend (change 0120, M3) `'cpu'`, which `Runtime.tier` names from
