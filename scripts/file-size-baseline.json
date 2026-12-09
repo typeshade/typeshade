@@ -52,6 +52,6 @@
   "src/runtime/device.ts": 619,
   "src/runtime/program.ts": 2019,
   "src/runtime/resource.ts": 1234,
-  "src/runtime/runtime.ts": 577,
+  "src/runtime/runtime.ts": 555,
   "src/testing/fuse-chain.ts": 683
 }

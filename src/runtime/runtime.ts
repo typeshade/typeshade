@@ -6,13 +6,14 @@ import type { ConsoleLog, ConsoleSink } from '../core/console.js';
 import { LiveSet } from './runtime/live-set.js';
 import { onGl } from './runtime/gl-tier.js';
 import { isWebGl2 } from './runtime/is-webgl2.js';
+import { requestOwnDevice } from './runtime/request-own-device.js';
 import { checkPrefer } from './runtime/check-prefer.js';
 import { NO_CPU_PROGRAM } from './runtime/no-cpu-program.js';
 import { consoleReader } from './runtime/console-reader.js';
 import type { Pack, PackBindings } from '../core/manifest-types.js';
 import { glContext, makeGlContext } from '../core/gl-context.js';
 import { configuredRuntime, gpuDevice } from '../core/host-entry.js';
-import { deviceInfo, retainAdapter, type DeviceInfo } from '../core/device-info.js';
+import { deviceInfo, type DeviceInfo } from '../core/device-info.js';
 import type {
   RhiBindEntry,
   RhiBindGroup,
@@ -23,11 +24,11 @@ import type {
   RhiTexture,
   RhiTextureView,
 } from '../rhi/rhi.js';
-import { gpuOf, webgpuDevice } from '../rhi/webgpu.js';
+import { webgpuDevice } from '../rhi/webgpu.js';
 import { cpuProgramOf } from './cpu-program.js';
 import { FrameImpl } from './runtime/frame.js';
 import { textureOf } from './runtime/cpu-memory-texture.js';
-import { checkDeviceLimits, namedAndDerived, requestLimits } from './runtime/device-limits.js';
+import { checkDeviceLimits } from './runtime/device-limits.js';
 import { BufferPool } from './program/buffer-pool.js';
 import {
   frameScopes,
@@ -52,7 +53,7 @@ import {
   type Texture,
   type TextureOptions,
 } from './resources.js';
-import { checkLimitValues, copyLimits } from './limits.js';
+import { checkLimitValues } from './limits.js';
 
 /** How `createRuntime()` makes a runtime. */
 export interface RuntimeOptions<D extends object = object> {
@@ -514,32 +515,9 @@ export async function createRuntime<D extends object = object>(
       why.push('webgl2: the environment makes no WebGL2 context');
       continue;
     }
-    const gpu = gpuOf();
-    if (gpu === undefined) {
-      why.push('webgpu: navigator.gpu is undefined');
-      continue;
-    }
-    const adapter = await gpu.requestAdapter();
-    if (adapter === null) {
-      why.push('webgpu: WebGPU gave no adapter');
-      continue;
-    }
-    const wanted = new Set((options.programs ?? []).flatMap((p) => p.features));
-    const lacks = [...wanted].find((f) => !adapter.features.has(f));
-    if (lacks !== undefined) {
-      why.push(`webgpu: the adapter lacks the "${lacks}" feature a program needs`);
-      continue;
-    }
-    const supported = copyLimits(adapter.limits);
-    const named = limits === undefined ? undefined : requestLimits(limits, supported, why);
-    if (named === 'refused') continue;
-    const requiredLimits = namedAndDerived(options, supported, named);
-    const device = await adapter.requestDevice({
-      requiredFeatures: [...wanted],
-      ...(Object.keys(requiredLimits).length > 0 ? { requiredLimits } : {}),
-    });
-    retainAdapter(device, adapter);
-    return new RuntimeImpl(webgpuDevice(device), options, true, supported) as unknown as Runtime<D>;
+    const own = await requestOwnDevice(options, why);
+    if (own === undefined) continue;
+    return new RuntimeImpl(own.device, options, true, own.supported) as unknown as Runtime<D>;
   }
   throw new Error(`createRuntime(): no tier it may use is here (${why.join('; ')}).`);
 }
