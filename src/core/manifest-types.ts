@@ -179,8 +179,9 @@ export interface PackBinding {
   readonly name: string;
   /** The name the emitted text declares it under (Rule 11.10). */
   readonly emitted: string;
-  /** The GLSL spelling, always present; equal to `emitted` where the targets agree. */
-  readonly emittedGlsl: string;
+  /** The GLSL spelling, equal to `emitted` where the targets agree. Absent on a sampler, which
+   *  the GLSL declares no uniform for (`gl.draws[].samplers` names the pairs). */
+  readonly emittedGlsl?: string;
   readonly space: string;
   readonly group: number;
   readonly binding: number;
@@ -200,6 +201,11 @@ export interface PackBinding {
   readonly injected?: true;
   /** A storage array's data texture on WebGL2, when the GLSL ES 3.00 program reads it as one. */
   readonly dataTexture?: PackDataTexture;
+}
+
+export function glslNameOf(b: PackBinding): string {
+  if (b.emittedGlsl === undefined) throw new Error(`the binding "${b.name}" has no GLSL name`);
+  return b.emittedGlsl;
 }
 
 /** One field of an entry's stage interface, as `reflect()` reports it (its `EntryIoField`).

@@ -37,9 +37,12 @@ export interface BindEntry {
   readonly binding: number;
   /** The binding's authored name, the one the host binds by (Rule 11.10). */
   readonly name: string;
-  /** The GLSL spelling of the binding, always present. It equals `emitted` where the two targets
-   *  spell the name alike. A GLSL host reads `emittedGlsl` (Proposal 0151). */
-  readonly emittedGlsl: string;
+  /** The GLSL spelling of the binding. It equals `emitted` where the two targets spell the name
+   *  alike. A GLSL host reads `emittedGlsl` (Proposal 0151). Present on every kind but a
+   *  `'sampler'`, plain or comparison: the GLSL declares no uniform for a sampler, so the entry
+   *  carries no name for it, and the pairs in {@link Reflection.samplerPairs} name the combined
+   *  uniform of each texture (Proposal 0175). */
+  readonly emittedGlsl?: string;
   /** The binding's name in the emitted text (Rule 11.10). Equal to `name` when the target
    *  spells it as written. */
   readonly emitted: string;

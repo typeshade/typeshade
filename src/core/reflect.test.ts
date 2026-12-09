@@ -296,7 +296,7 @@ describe('reflect — texture bind entries carry their dim (X-GIS #1651), elemen
         group: 0,
         binding: 3,
         name: 'samp',
-        ...named('samp'),
+        emitted: 'samp',
         space: 'uniform',
         resourceKind: 'sampler',
         owner: 'module',

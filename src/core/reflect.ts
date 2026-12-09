@@ -15,6 +15,7 @@ export type {
 } from './reflect/entry-types.js';
 export type { ResourceKind, BindEntry, BindGroup } from './reflect/bind-entry.js';
 export type { Interpolation } from './reflect/interpolation.js';
+export type { SamplerPair } from './reflect/sampler-pairs.js';
 export { typeLayout, wgslLayout } from './reflect/layout.js';
 export type { LayoutKind, FieldLayout, StructLayout } from './reflect/layout.js';
 
@@ -39,6 +40,9 @@ export type { LayoutKind, FieldLayout, StructLayout } from './reflect/layout.js'
  *  - `entries`: one signature per entry point, with its stage, its workgroup size for a
  *    compute entry, its input and output types, its structured location and builtin interface
  *    with the interpolation of each varying, and `portable` when the kernel declares that tier.
+ *  - `samplerPairs`: one row for each (entry, texture, sampler) triple the calls of an entry make,
+ *    with the combined GLSL uniform of the texture where the GLSL of that entry declares it; `pairsUnknown` is set when an entry that
+ *    reaches a `raw` statement left its rows out.
  *  - `requiredFeatures`: every capability the emit needs, sorted and deduplicated. It covers
  *    the capabilities derived from the module's shape (a storage binding, a compute entry, a
  *    multisampled texture load), the capabilities the module declared in `enables`, and the
