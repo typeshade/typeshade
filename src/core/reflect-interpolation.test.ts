@@ -86,6 +86,7 @@ describe('EntryIoField.interpolate (Proposal 0175, P1)', () => {
       {
         name: 'uv',
         emitted: 'uv',
+        emittedGlsl: 'uv',
         type: 'vec2<f32>',
         location: 0,
         interpolate: ['perspective', 'center'],
@@ -93,6 +94,7 @@ describe('EntryIoField.interpolate (Proposal 0175, P1)', () => {
       {
         name: 'flatId',
         emitted: 'flatId',
+        emittedGlsl: 'flatId',
         type: 'u32',
         location: 1,
         interpolate: ['flat', 'first'],
@@ -100,6 +102,7 @@ describe('EntryIoField.interpolate (Proposal 0175, P1)', () => {
       {
         name: 'nsp',
         emitted: 'nsp',
+        emittedGlsl: 'nsp',
         type: 'vec2<f32>',
         location: 2,
         interpolate: ['perspective', 'centroid'],
@@ -186,6 +189,7 @@ describe('the manifest follows reflect() (Proposal 0175, Rule 11.10, Rule 12.7)'
     expect(nsp).toEqual({
       name: 'nsp',
       emitted: 'nsp',
+      emittedGlsl: 'nsp',
       type: 'vec2<f32>',
       location: 2,
       interpolate: ['perspective', 'centroid'],

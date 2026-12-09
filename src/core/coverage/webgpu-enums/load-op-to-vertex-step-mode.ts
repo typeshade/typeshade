@@ -158,7 +158,7 @@ export const LOAD_OP_TO_VERTEX_STEP_MODE_ROWS: readonly Row[] = [
     name: '`GPUStorageTextureAccess`',
     covers: ['GPUStorageTextureAccess'],
     evidence:
-      'docs/language-design.md:1151-1154; src/core/ir/types.ts#READ_WRITE_STORAGE_FORMATS|WRITE_ONLY_STORAGE_FORMATS; src/core/reflect.ts#reflect~"storageAccess: storageTextureLayoutAccess"',
+      'docs/language-design.md:1151-1154; src/core/ir/types.ts#READ_WRITE_STORAGE_FORMATS|WRITE_ONLY_STORAGE_FORMATS; src/core/reflect/module.ts#reflectModule~"storageAccess: storageTextureLayoutAccess"',
     note: '3 members. write, read, read_write (Rule 10.5)',
     webgpu: andGap(
       typed('src/compiler/ts/storage-textures.test.ts'),

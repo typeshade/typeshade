@@ -6,6 +6,7 @@ import { glslEs300Backend } from './glsl/backend.js';
 import type { GlslEmitOptions } from './glsl/options.js';
 import { glslEntryNames, type GlslEntryNames } from './glsl/entry-names.js';
 import { UnsupportedFeatureError } from '../backend.js';
+import { ValidationError } from '../passes/validate.js';
 import { assertTextureSamplerPairs, assembleGlsl, joinGlsl } from './glsl/assembly.js';
 import {
   glslEntryName,
@@ -30,7 +31,7 @@ export interface GlslEntryRun {
 }
 
 function refusal(err: unknown): Error {
-  if (err instanceof UnsupportedFeatureError) return err;
+  if (err instanceof UnsupportedFeatureError || err instanceof ValidationError) return err;
   throw err;
 }
 
