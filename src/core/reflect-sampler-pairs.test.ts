@@ -1,7 +1,3 @@
-// Which sampler each texture is paired with, per entry, and the GLSL uniform of each pair (change
-// 0175 P3, Rule 3.4, Rule 11.10): a sampler has no GLSL name, a row of `samplerPairs` names the
-// combined uniform of its texture, and an entry that reaches a `raw` statement has no row.
-//
 // Verifies: Rule 3.4, Rule 11.10.
 
 import { describe, expect, it } from 'vitest';
