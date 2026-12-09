@@ -26,6 +26,7 @@ export class Ref {
   line: f32;
   direction: vec3;
   extra: f32;
+  tile: vec2;
 }
 
 export declare const R: uniform<Ref>;

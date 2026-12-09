@@ -74,7 +74,8 @@ export function screenVs(vi: builtin<"vertex_index">): vec4 {
 
 @fragment
 export function blitFs(p: builtin<"position">): vec4 {
-  return vec4(display(textureLoad(sceneColor, vec2i(p.xy), 0).rgb, V.exposure), 1);
+  const linear = textureLoad(sceneColor, vec2i(p.xy), 0).rgb;
+  return vec4(select(display(linear, V.exposure), linear, V.debug > 19.5), 1);
 }
 
 function cellular(p: vec2): vec2 {
@@ -189,7 +190,8 @@ export function fs(w: WaterVarying): vec4 {
   const sun = V.sunDir;
   const half = normalize(sun + toEye);
   const facet = vec2(-half.x / half.y, -half.z / half.y) - slopes;
-  const sparkle = V.sunIrradiance * fresnel(dot(half, toEye), O.index) * glint(half.y, facet, toEye.y) * step(0, sun.y);
+  const sparkleOn = select(1.0, select(0.0, 1.0, V.debug > 20.5), V.debug > 19.5);
+  const sparkle = V.sunIrradiance * fresnel(dot(half, toEye), O.index) * glint(half.y, facet, toEye.y) * step(0, sun.y) * sparkleOn;
 
   const px = vec2i(w.pos.xy);
   const straight = textureLoad(sceneColor, px, 0).rgb;
@@ -197,7 +199,7 @@ export function fs(w: WaterVarying): vec4 {
   const straightBed = unproject(px, straightDepth);
   const straightSky = straightDepth > 0.99999;
   if (V.waterOff > 0 || (!straightSky && distance(straightBed, V.camera) < range)) {
-    return vec4(display(straight, V.exposure), 1);
+    return vec4(select(display(straight, V.exposure), straight, V.debug > 19.5), 1);
   }
   const inWater = refract(-toEye, n, 1 / O.index);
   const guess = select(min(distance(straightBed, w.world), 40), 40, straightSky);
@@ -236,7 +238,8 @@ export function fs(w: WaterVarying): vec4 {
   const cover = foamCover(w.ground, active, residual, footprint);
   const foamNormal = normalize(n + vec3(0, 1, 0));
   const foamLight = V.sunIrradiance * max(dot(foamNormal, sun), 0) + V.skyIrradiance;
-  color = mix(color, (foamLight * O.foamAlbedo) / PI, cover);
+  const foamOn = select(1.0, select(0.0, 1.0, V.debug > 21.5), V.debug > 19.5);
+  color = mix(color, (foamLight * O.foamAlbedo) / PI, cover * foamOn);
   if (V.debug == 4) {
     color = through;
   }
@@ -258,5 +261,5 @@ export function fs(w: WaterVarying): vec4 {
   color = aerial(color, -toEye, range);
   const edge = smoothstep(0.0, 0.03, path);
   color = mix(straight, color, edge);
-  return vec4(display(color, V.exposure), 1);
+  return vec4(select(display(color, V.exposure), color, V.debug > 19.5), 1);
 }

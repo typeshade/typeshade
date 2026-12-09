@@ -3,6 +3,7 @@ import pathModule from './src/pathtrace.shade.ts';
 import fluxModule from './src/pt-flux.shade.ts';
 import { atmosphereFor, opticsFor } from './physics.ts';
 import { TERRAIN } from './settings.ts';
+import { Pacer, pacerOptions } from './pacer.ts';
 
 export interface Ctx {
   params: URLSearchParams;
@@ -60,7 +61,7 @@ export function refDefaults(W: number, H: number, V: any) {
   return {
     seed: 1, frame: 0, spp: 4, maxOrders: 48, flat: 0, open: 0, bed: 1, wet: 1, rule: 0, sunScale: 1, skyScale: 1, aerialOn: 1,
     coneAngle: 0.25, coneMix: 0.5, bound: surfaceBound(V, false), bedScale: 1, size: [W, H], photons: 0, bedDepth: 0,
-    bedColor: [0, 0, 0], tilt: 0, origin: [0, 0, 0], line: 0, direction: [0, 0, 1], extra: 0,
+    bedColor: [0, 0, 0], tilt: 0, origin: [0, 0, 0], line: 0, direction: [0, 0, 1], extra: 0, tile: [0, 0],
   } as Record<string, any>;
 }
 
@@ -77,14 +78,16 @@ export const fresnelExact = (cosI: number, n: number) => {
 
 export async function runProbe(w: World, entry: string, bindings: Record<string, unknown>, groups: number, frames: number, perThread: number, slotsPerThread: number, threads = 64) {
   const buf = array(groups * threads * slotsPerThread * 4, 'f32');
+  const pacer = new Pacer(1, 1, pacerOptions((k, d) => Number(new URLSearchParams(location.search).get(k) ?? d)));
   for (let f = 0; f < frames; f++) {
     const R = { ...(bindings.R as object), frame: f, spp: perThread, photons: perThread };
     const fr = w.device.frame();
     const drop = entry === 'rayProbe' ? [] : entry === 'inverseProbe' ? ['A', 'O', 'skyTex', 'skySmp', 'M'] : ['A', 'skyTex', 'skySmp', 'M'];
     const bound = Object.fromEntries(Object.entries(bindings).filter(([k]) => !drop.includes(k)));
     fr.dispatch(w.entries[entry], { ...bound, R, probeOut: buf } as never, [groups, 1, 1]);
-    await fr.submit();
+    await pacer.submitTimed(fr);
   }
+  console.log(`probe ${entry}: ${JSON.stringify(pacer.stats())}`);
   return Float32Array.from(await buf.read());
 }
 

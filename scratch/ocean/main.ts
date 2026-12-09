@@ -7,6 +7,7 @@ import { TERRAIN, TERRAIN_N } from './settings.ts';
 import { frameCost } from './framecost.ts';
 import { reference } from './reference.ts';
 import { refcheck } from './refcheck.ts';
+import { errorMap } from './errormap.ts';
 
 const params = new URLSearchParams(location.search);
 const mode = params.get('mode') ?? 'interactive';
@@ -41,11 +42,11 @@ function settingsFromQuery(): OceanSettings {
   return s as never as OceanSettings;
 }
 
-async function setup(withCanvas: boolean, W: number, H: number) {
+async function setup(withCanvas: boolean, W: number, H: number, format?: string) {
   const device = await createDevice({ prefer: ['webgpu', 'webgl2'] });
   out.tier = device.tier;
   let ctx: unknown = null;
-  let fmt = 'rgba8unorm';
+  let fmt = format ?? 'rgba8unorm';
   if (withCanvas) {
     const canvas = document.getElementById('c') as HTMLCanvasElement;
     canvas.width = W;
@@ -198,6 +199,8 @@ async function terrainMap() {
   c.getContext('2d')!.putImageData(img, 0, 0);
   out.png = c.toDataURL('image/png');
   out.heightRange = [lo, hi]; out.landFraction = land / (n * n); out.nan = nan;
+  out.beach = await findBeach(terrain, settingsFromQuery().windAngle);
+  out.files = { 'terrain.f32': b64(Float32Array.from(px)) };
   const row = (n / 2) | 0; const prof: number[] = [];
   for (let x = 0; x < n; x += 4) prof.push(Math.round(px[(row * n + x) * 4]! * 10) / 10);
   out.profile = prof.join(' ');
@@ -270,6 +273,7 @@ async function interactive() {
     else if (mode === 'bench') await bench();
     else if (mode === 'framecost') await frameCost({ params, out, num, setup, settingsFromQuery, warmUp });
     else if (mode === 'reference') await reference({ params, out, num, setup, warmUp, findBeach, settingsFromQuery } as never);
+    else if (mode === 'errormap') await errorMap({ params, out, num, setup, warmUp, findBeach, settingsFromQuery } as never);
     else if (mode === 'refcheck') await refcheck({ params, out, num, setup, warmUp, findBeach, settingsFromQuery } as never);
     else if (mode === 'terrain') await terrainMap();
     else if (mode === 'foamscan') await foamScan();

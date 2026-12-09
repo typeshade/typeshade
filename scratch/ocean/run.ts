@@ -36,12 +36,12 @@ try {
   page.on('console', (m) => console.log('[page]', m.text()));
   page.on('pageerror', (e) => console.log('[pageerror]', e.message));
   await page.goto(`http://localhost:${port}/?mode=${mode}&${qs.join('&')}`);
-  await page.waitForFunction(() => (window as any).__out?.done, null, { timeout: 280000 });
+  await page.waitForFunction(() => (window as any).__out?.done, null, { timeout: Number(process.env.TIMEOUT_MS ?? 280000) });
   const out = await page.evaluate(() => (window as any).__out);
   for (const [name, url] of Object.entries(out.pngs ?? {})) writeFileSync(join(here, name), Buffer.from(String(url).split(',')[1]!, 'base64'));
   delete out.pngs;
   const resultsDir = join(here, 'results-realgpu');
-  mkdirSync(resultsDir, { recursive: true });
+  mkdirSync(join(resultsDir, 'raw'), { recursive: true });
   for (const [name, data] of Object.entries(out.files ?? {})) writeFileSync(join(resultsDir, name), Buffer.from(String(data), 'base64'));
   delete out.files;
   if (out.report) {

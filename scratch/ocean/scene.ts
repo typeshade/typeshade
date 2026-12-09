@@ -151,6 +151,7 @@ export async function createScene(device: Device, context: unknown | null, width
 
   return {
     read: () => colorTex.read(),
+    readColorFloats: () => colorTex.readFloats(),
     readHdr: () => sceneColor.readFloats(),
     view,
     skyTex,
@@ -183,7 +184,7 @@ export async function createScene(device: Device, context: unknown | null, width
     draw(cam: CameraState, st: SceneState, ocean: OceanSettings, time: number, textures: { disp: unknown; slope: unknown; foam: unknown }) {
       return this.frameParts(cam, st, ocean, time, textures, {}).then((f) => f.submit());
     },
-    async frameParts(cam: CameraState, st: SceneState, ocean: OceanSettings, time: number, textures: { disp: unknown; slope: unknown; foam: unknown }, parts: FrameParts) {
+    async frameParts(cam: CameraState, st: SceneState, ocean: OceanSettings, time: number, textures: { disp: unknown; slope: unknown; foam: unknown }, parts: FrameParts, optics?: ReturnType<typeof opticsFor>) {
       const T = parts.timings;
       let mark = performance.now();
       const lap = (name: string) => { const now = performance.now(); if (T) T[name] = (T[name] ?? 0) + now - mark; mark = now; };
@@ -193,7 +194,7 @@ export async function createScene(device: Device, context: unknown | null, width
       lap('view');
       const A = atmosphereFor(sunOf(st));
       lap('atmosphereFor');
-      const O = opticsFor(st.chlorophyll ?? 0.2, ocean);
+      const O = optics ?? opticsFor(st.chlorophyll ?? 0.2, ocean);
       lap('opticsFor');
       const shared = { V, A, O, skyTex, skySmp, terrainTex, clampSmp, smp };
       const f = device.frame();

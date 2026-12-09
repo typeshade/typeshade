@@ -1,9 +1,10 @@
 import { array } from 'typeshade/runtime';
+import { Pacer, pacerOptions } from './pacer.ts';
 import { buildWorld, refDefaults, surfaceBound, tonemap, hex, b64, type Ctx } from './ptcommon.ts';
 
 export async function reference(ctx: Ctx) {
   const { params, out, num } = ctx;
-  const W = num('w', 480), H = num('h', 270), frames = num('frames', 8), spp = num('spp', 4);
+  const W = num('w', 480), H = num('h', 270), frames = num('frames', 8), spp = num('spp', 1);
   const cam: any = { azimuth: num('az', 2.5), elevation: num('el', 0.08), radius: num('r', 20), height: num('hgt', 6), tx: num('tx', -300), tz: num('tz', 0), fov: num('fov', 0.9) };
   const st = { sunElevation: num('sun', 0.5), sunAzimuth: num('saz', 2.9), exposure: num('exp', 4), chlorophyll: num('chl', 0.2) };
   const probeWorld = await buildWorld(ctx, W, H, st, cam);
@@ -28,25 +29,37 @@ export async function reference(ctx: Ctx) {
   const runs = params.get('twin') === '1' ? [num('seed', 1), num('seed', 1) + 7919] : [num('seed', 1)];
   const accs: Float32Array[] = [];
   const t0 = performance.now();
+  const options = pacerOptions(num);
+  const pacers: Pacer[] = [];
+  let framesDone = 0;
   for (const seed of runs) {
+    const pacer = new Pacer(W, H, { ...options, maxSeconds: options.maxSeconds / runs.length });
+    pacers.push(pacer);
     const acc = array(W * H * 11 * 4, 'f32');
+    framesDone = 0;
     for (let f = 0; f < frames; f++) {
-      const fr = w.device.frame();
-      fr.dispatch(w.entries.reference, { ...shared, R: { ...R0, seed, frame: f }, accum: acc } as never, [Math.ceil(W / 8), Math.ceil(H / 8), 1]);
-      await fr.submit();
+      const complete = await pacer.pass((tile) => {
+        const fr = w.device.frame();
+        fr.dispatch(w.entries.reference, { ...shared, R: { ...R0, seed, frame: f, tile: [tile.x, tile.y] }, accum: acc } as never, [tile.groupsX, tile.groupsY, 1]);
+        return fr;
+      });
+      if (!complete) break;
+      framesDone = f + 1;
       if (f % 4 === 3) console.log(`seed ${seed} frame ${f + 1}/${frames}`);
     }
     accs.push(Float32Array.from(await acc.read()));
   }
+  out.pacer = pacers.map((p) => p.stats());
+  console.log(`pacer: ${JSON.stringify(out.pacer)}`);
   out.renderMs = performance.now() - t0;
-  const n = W * H, total = spp * frames;
+  const n = W * H, total = spp * framesDone;
   const images = accs.map((a) => {
     const img = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) img[i * 3 + c] = a[i * 44 + c]! / a[i * 44 + 3]!;
     return img;
   });
   const mean = (img: Float32Array) => [0, 1, 2].map((c) => { let s = 0; for (let i = 0; i < n; i++) s += img[i * 3 + c]!; return s / n; });
-  const stats: Record<string, unknown> = { W, H, spp: total, frames, seeds: runs, mean: images.map(mean), nan: images.map((img) => img.reduce((k, v) => k + (Number.isFinite(v) ? 0 : 1), 0)) };
+  const stats: Record<string, unknown> = { W, H, spp: total, frames, framesDone, pacer: out.pacer, seeds: runs, mean: images.map(mean), nan: images.map((img) => img.reduce((k, v) => k + (Number.isFinite(v) ? 0 : 1), 0)) };
   const a = accs[0]!;
   const orderMean = Array.from({ length: 8 }, (_, k) => [0, 1, 2].map((c) => { let s = 0; for (let i = 0; i < n; i++) s += a[i * 44 + (2 + k) * 4 + c]! / (a[i * 44 + 3]!); return s / n; }));
   const lastOrder = [0, 1, 2].map((c) => { let s = 0; for (let i = 0; i < n; i++) s += a[i * 44 + 4 + c]! / a[i * 44 + 3]!; return s / n; });

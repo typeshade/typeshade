@@ -364,3 +364,76 @@ Relative difference = (real GPU - SwiftShader) / SwiftShader.
 - `shot-beach-realgpu.png`: `... render t=10 wind=12 beach=1 w=1920 h=1080 png=1 shot=shot-beach-realgpu.png`.
 - Not run: the pixel check (`pixels`) on the real GPU, because the task did not list it.
 - Changes made to run here, inside `scratch/ocean/`: `run.ts` reads `REALGPU` (hardware flags) and builds `here` with `fileURLToPath` (the old `new URL(...).pathname` gave `D:\D:\...` on Windows); new `adapter.ts`.
+
+## 11. Part 4-a: reference path tracer, validation, frame cost (2026-12-09)
+
+Status of the requests of part 4-a. Step 0 (branch): done. Step 1 (reference tracer): done, run unpaced, see 11.6. Step 2 (validation a to d): done, run unpaced. Step 3 (error map): **not run**: the GPU runs were stopped on the owner's order, and the partial results are not verified (11.7). Step 4 (frame cost): done. Step 5 (this section): in progress; the sections below are complete for steps 1, 2 and 4.
+
+Configuration: branch `claude/scratch-ocean-measurement`; commits `ad3d27630` (frame cost), `45a81a01c` and `162f7dd39` (reference and validation); Chrome `HeadlessChrome/158.0.0.0` from `navigator.userAgent`, launched by Playwright with the `REALGPU` flags of section 10; adapter `nvidia / turing` (GeForce RTX 2080); Windows 11, Bun 1.4.2; WebGPU tier. Environment of every run: `REALGPU=1 CHROMIUM='C:\Program Files\Google\Chrome\Application\chrome.exe'`. Drafts with more detail: `REPORT-4a-frame-cost.md`, `FINDINGS-4a.md`. Raw outputs: `results-realgpu/`.
+
+### 11.1 What was built (facts)
+
+- Reference path tracer, in `"use typeshade"` modules `src/pt-rng`, `pt-ref`, `pt-surface`, `pt-bed`, `pt-march`, `pt-medium`, `pt-trace`, `pathtrace`, `pt-flux` (all `.shade.ts`) and host files `ptcommon.ts`, `reference.ts`, `refcheck.ts`. All modules compile in both halves (`check.ts`).
+- Surface: the real FFT cascades with the horizontal displacement, x = g + a D(g). The inverse map uses 2 Newton steps. The ray-surface hit is a height-field march with Lipschitz leaps (slope bound 1.5, bed slope bound 1.2, minimum step 0.2 m, 2500 steps) and 18 bisection steps. The slope bound and minimum step are assumptions, not measured. Lost rays: 1.6e-4.
+- Sky, bed and medium are those of the present shader (`skyRadiance`, `terrainFs` albedo with Lambertian shading, `O.*` per channel). Foam and the subgrid glitter term are not in the reference. Medium rule 0: a = Kd - bb, c = a + b.
+- Phase function: the mixture of `scatterTowards` (molecular 3/(16 pi)(1 + cos^2) plus Henyey-Greenstein g 0.924), sampled exactly.
+- Estimator: unidirectional path tracer, hero-channel single-sample MIS (balance heuristic), stochastic Fresnel with 1/n^2 and n^2 factors, next direction from a mixture of the phase function (cosine lobe at the bed) and a cone around the flat-refracted sun axis, sun disc by a cross-product test (`SUN_EDGE = 1.0927792597e-5`). Unbiased for a flat surface. For the wavy surface it is unbiased up to the march limits above.
+- Order bound: cap 48 scattering orders per path. In the reference run no path reached it; paths end by absorption, by leaving through the surface or by loss. The cap only stops stuck paths (stuck rays 2.5e-5).
+
+### 11.2 Validation (`refcheck-a` to `refcheck-e`, `results-realgpu/refcheck-*.txt`)
+
+Command: `bun scratch/ocean/run.ts refcheck-a` (also `-b`, `-c`, `-d`, `-e`). Tolerance 1% unless stated. Facts:
+
+| Check | Expected | Got | Result |
+| --- | --- | --- | --- |
+| a, b = 0, flat, first bed bounce, R / G / B | 2.252742e-3 / 3.349498e-2 / 1.824795e-2 | 2.263727e-3 / 3.358916e-2 / 1.829688e-2 (+0.49%, +0.28%, +0.27%) | PASS |
+| a, all bounces, R / G / B | 2.256979e-3 / 3.670221e-2 / 1.968269e-2 | +0.33% / +0.13% / +0.10% | PASS |
+| b, order 1 vs f64 quadrature, R / G / B | 9.862055e-5 / 3.710205e-4 / 4.961092e-4 | 9.827893e-5 / 3.704824e-4 / 4.954120e-4 (-0.35%, -0.15%, -0.14%) | PASS |
+| b, closed form `inScatter` vs quadrature | | differ by < 3e-15 | PASS |
+| c, flat, reflected + transmitted | 1 | 1.000000000 | PASS |
+| c, flat, first-hit reflected vs F(sun) 0.065166 | | 0.064910 / 0.065316 / 0.065268 (3 sigma 2.1e-4) | PASS |
+| c, wavy, first-hit reflected vs mean Fresnel about 0.06936 | | 0.06916 / 0.06914 / 0.06949 (3 sigma 2.2e-4) | PASS |
+| c, wavy, lost fraction | < 1e-4 | 0 | PASS |
+| e, inverse map residual (measured only) | | mean 1.233e-3 m, worst 0.1257 m over 4194304 points | no tolerance set |
+
+- Check a needs the interreflection series between bed and surface, K = 0.00235 / 0.17477 / 0.24298. Without it the expected value is 9% and 7% low in G and B.
+- Check b: the closed form `inScatter` (a one-step integral with a flat-surface sun) equals the f64 quadrature of the same single-scatter integral to 3e-15, so the closed form is the right integral; the tracer was first -0.9% to -1.1% low and the cause was the sun disc test (fixed by the cross-product test). The residuals left in a and b (+0.3% to +0.5%, -0.35%) have no known cause and are inside 1%.
+- Check c with a = 0 in an infinite medium depends on the event cap (escaped fraction 0.39 to 0.44 at cap 100, 0.76 to 0.79 at cap 1000), so it is not a pass criterion. Deviation from the brief: the lost criterion is below 1e-4, not exactly 0.
+- Check d (deep water, flat surface, sun only, R = Eu/Ed just below the surface; 18 cases; zenith 0 and 30 degrees; chlorophyll 0.02, 0.2, 1; three bands). Source: Kirk 1984, Limnol. Oceanogr. 29:350-356, Eq. 16, f = 0.975 - 0.629 mu0 for b/a from 1 to 12 (read through a secondary page); Gordon, Brown and Jacobs 1975 (0.32 for a zenith sun) as Kirk quotes it; Morel and Maritorena 2001 Eq. 7 (the 0.33 of the present code). Morel and Gentili 1991 and 1993 were not read. Result: the tracer's f = R a / bb is 0.259 to 0.343 over all 18 cases. Of 12 cases that lie in the fit range of Kirk, 6 FAIL the 15% tolerance (f / f_Kirk - 1 from -0.14 to -0.24); all chlorophyll 0.2 cases but one, and 440 nm at chlorophyll 0.02 at both zeniths. Example, chlorophyll 0.2, 550 nm, zenith 0: Eu/Ed 0.013389 (sigma 4.92e-5), present R = 0.33 bb/a = 0.015231, tracer f = 0.2901. The present R is 0% to about 20% above the tracer's R.
+- Inference (not tested): the sampled phase functions have a backscatter fraction of 0.00849 for HG(0.924), the file prints `backscatter implied by the sampled phase functions` 0.00131 against `O.backscatter` 0.00238 (chlorophyll 0.2, 680 nm), so the declared bb is larger than the bb that the sampled phase function carries; with the implied bb the tracer's f is 0.31 to 0.53. The reference's deep-water colour is therefore a measured property of the phase function that the present `inScatter` uses, not of an error in the transport. Open: whether the reference must use a phase function whose backscatter equals `O.backscatter` (owner's decision).
+- Fact about the present optics: at 550 and 440 nm Kd < b (chlorophyll 0.2, 550 nm: Kd 0.0719, b 0.1232), so `a = Kd - bb` is a rule of the model and not a measurement.
+- Minor: the sun radius rounded to fp32 gives an effective disc 0.18% smaller in the present `sunDisc`.
+
+### 11.3 Convergence of the reference (fact)
+
+`bun scratch/ocean/run.ts reference t=10 wind=12 beach=1 off=300 az=3.1416 el=0.05 hgt=3 w=192 h=108 frames=128 spp=64 twin=1 tag=ref-open-sea shot=results-realgpu/ref-open-sea.png`. Output `results-realgpu/ref-open-sea.png`, `ref-open-sea.f32` (192 x 108 x 3 float32, SHA-256 `37e035a44e86c024ea0b9eab403db297fa018a8e37fc64b8a7e7883a77f61dd2`). Two seeds, 8192 spp each: image means A 0.017127 / 0.041554 / 0.047219, B 0.017119 / 0.041423 / 0.047059; difference of the means 0.05% / 0.32% / 0.34%. RMS relative difference between seeds: 0.539 per pixel, 0.067 for 8 x 8 blocks. Glitter fireflies remain (a sun hit through the rough refracting surface has a probability of about 1e-4 to 1e-3 per vertex): compare means or block averages, not pixels. 192 x 108 is a small image: it is the budget that the run used, not a choice of quality.
+
+### 11.4 Frame cost: what the 42 ms is (step 4; `results-realgpu/frame-cost.txt`, `REPORT-4a-frame-cost.md`)
+
+Commands: `bun scratch/ocean/run.ts framecost iterations=10 w=W h=H pipe=30` for 320 x 180, 640 x 360, 1280 x 720, 1920 x 1080; `bench iterations=10 reps=10` as a cross-check (draw 35.2 ms, empty frame 0.24 ms, step 3.48 ms).
+
+- Fact: `frame.submit()` waits for the GPU (`queue.onSubmittedWorkDone`). A frame with a pass has a floor of 3.3 to 3.7 ms on `await submit()` at every size; a frame without a pass 0.2 to 0.3 ms. The cause of the floor was not tested (inference: how Chrome and Dawn report completion).
+- Fact (640 x 360, one `scene.draw()`, host median): `cascadesFor` 20.6 + `shoreFor` 6.0 + `opticsFor` 6.3 + encoding 0.5 = 31.5 ms before `submit()`, plus `await submit()` 3.5 ms = 35.1 ms. GPU time of the frame by pipelined throughput: 0.67 ms. Verdict (fact): about 31 ms of the 35 to 42 ms is host JavaScript (spectrum integrals in scratch `scene.ts`, run each frame), 3.5 ms is the `submit()` floor, under 1 ms is the GPU. Not the cause: readback (none), presentation (offscreen target), mesh, `sunShadow`, `caustic`.
+- GPU cost, pipelined, ms per frame, 1920 x 1080: full frame 2.93; water pass (full minus no-water) 1.92; `foamCover` 1.31 (45% of the frame); refraction, in-scatter, sky and sparkle about 0.4; terrain draw 0.63 (bump fbm 0.40, `sunShadow` 0.15); sky 0.08; water vertex shader 0.10. Scaling: about 1.2 ms per Mpixel plus 0.45 ms fixed. Water covers 76.9% of the pixels in the bench camera. A beach camera was not run.
+- Not separable: `await submit()` cannot separate any part, because its floor is larger than every part. Only pipelined throughput separates them, by differences between variants (below 0.1 ms is noise; at 640 x 360 and below the numbers are upper bounds). There is no GPU timer in the typed runtime (#542); `Frame.pass` does not expose `timestampWrites`, so the `raw` cross-check was not run. No number here comes from a GPU timer.
+
+### 11.5 What the runtime gives a host to pace a frame (facts, and what a host must do)
+
+- Facts: `frame.submit()` returns a promise that settles when the GPU finished that frame. There is no GPU timestamp (#542), no queue priority, no way to ask for a smaller preemption granularity, and no budget for one dispatch. A host can measure only the wall time around `await submit()`, which includes the floor of about 3.5 ms (11.4), so a submission shorter than about 4 ms cannot be timed.
+- A host must do itself: choose the size of one dispatch (tile of the image, samples per draw), time each `await submit()` and shrink the tile when the time passes a budget, and leave a gap between submissions if it wants a duty cycle. `pacer.ts` does this (11.8). The size of one dispatch is the first control; the sleep is the second.
+
+### 11.6 Finding: the unpaced run starved the desktop (fact, with the evidence that exists)
+
+- During step 3, the loop of the `errormap` mode (384 x 216, 16 spp per dispatch, 512 frames) submitted frames back to back and awaited each; a shell script chained scene after scene without a gap. The owner reported heavy GPU use and stopped the work on 2026-12-09 at about 21:59. At that time `bun scratch/ocean/run.ts errormap ... tag=A` had run 1 min 45 s and `tag=B` had just started.
+- Evidence of the size of one submission: the log `results-realgpu/raw/A-run.log` shows 16 frames per 2.9 s on average (frame 384 of 512 at 75 s), so one frame took about 0.19 s. If one frame is one dispatch, one submission of 384 x 216 x 16 spp took about 190 ms; if a frame holds two seed dispatches, about 95 ms each. The log does not tell which; the number is a mean, not a measured maximum. Both are far above the 10 ms budget now set. The dispatch was one full image, 16 samples per pixel, several bounces per sample and a march of the wave surface per sample: one draw that the GPU could not preempt in the middle. Inference: the size of one submission, not the missing sleep, is the defect.
+- Earlier runs of this session (reference at 192 x 108, 8192 spp for 2 seeds, `refcheck-a` to `-e`, frame cost) had the same unpaced form.
+
+### 11.7 Step 3, error map: not run
+
+Not run, waiting for the GPU. A predecessor agent wrote `errormap.ts`, `errortable.ts` and the `refMode` flags of `water.shade.ts` (foam off, sparkle off by `V.debug`), and left partial files in `results-realgpu/` (`error-table.*`, `errormap.txt`, `raw/`, `terrain.f32`). They come from unpaced, killed runs; they are not verified, are not committed and are not a result. Before the next run the code is restructured (11.8).
+
+### 11.8 Limits that the runs ran under, and what a full-quality run needs
+
+- Runs of 11.2 to 11.4: no pacing (11.6). Sample counts: the reference 8192 spp per seed at 192 x 108; check d 5 419 008 photons per case.
+- From now on: `pacer.ts` makes pacing a property of the code. One submission is one tile (default 64 x 64, 8-pixel groups) at `spp` samples per dispatch (default 1); the loop times each `await submit()`, halves the tile when the time passes `budgetms` (default 10) and grows it back slowly below 35% of the budget but never past a size that failed; it then sleeps `t (1/duty - 1)` ms (`duty` default 0.5); `maxsec` (default 60) stops the run. The `reference` and `errormap` modes print per pacer: submissions, mean and maximum time, final tile. The shader `reference` and `auxProbe` take `R.tile`. Facts: the new code compiles (`check.ts` on `pathtrace.shade.ts`, `pt-ref.shade.ts`: compile ok, editor ok); it has **not run**. Probes of `refcheck` (`runProbe`) are timed and paced between submissions but are not tiled: one probe submission can still be long. Open.
+- A full-quality run is not defined by a measurement. Inference from 11.3: at 8192 spp per pixel two seeds still differ by 0.54 rms per pixel at 192 x 108, mainly from glitter; block averages of 8 x 8 differ by 0.07. A 640 x 360 image has 5.6 times the pixels of 192 x 108; at the same spp it needs 5.6 times the work of the run of 11.3, which ran for tens of seconds unpaced. With a 50% duty and 10 ms submissions that is minutes per scene and per seed. These are estimates and not measured.
