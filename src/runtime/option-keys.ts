@@ -1,0 +1,33 @@
+import { keyRefusal } from './program.js';
+import type { SamplerOptions, TextureOptions } from './resources.js';
+
+const SAMPLER_KEYS: Record<keyof SamplerOptions, true> = {
+  filter: true,
+  address: true,
+  compare: true,
+};
+
+const TEXTURE_KEYS: Record<keyof TextureOptions, true> = {
+  size: true,
+  format: true,
+  dimension: true,
+  sampleCount: true,
+  storage: true,
+};
+
+function refuseUnknownKey(
+  call: string,
+  owner: string,
+  options: object,
+  table: Record<string, true>,
+): void {
+  const keys = Object.keys(table);
+  const key = Object.keys(options).find((k) => !keys.includes(k));
+  if (key !== undefined) throw new TypeError(keyRefusal(call, key, owner, keys));
+}
+
+export const refuseUnknownSamplerKey = (options: object): void =>
+  refuseUnknownKey('rt.sampler()', 'SamplerOptions', options, SAMPLER_KEYS);
+
+export const refuseUnknownTextureKey = (options: object): void =>
+  refuseUnknownKey('rt.texture()', 'TextureOptions', options, TEXTURE_KEYS);

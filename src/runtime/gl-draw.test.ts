@@ -332,8 +332,8 @@ declare const linear: sampler;
         const pipe = await program.render({});
         const photo = rt.texture({ size: [1, 1], format: 'rgba8unorm' });
         const target = rt.texture({ size: [1, 1], format: 'rgba8unorm' });
-        const nearest = rt.sampler({ minFilter: 'nearest', magFilter: 'nearest' });
-        const linear = rt.sampler({ minFilter: 'linear', magFilter: 'linear' });
+        const nearest = rt.sampler({ filter: 'nearest' });
+        const linear = rt.sampler({ filter: 'linear' });
         const values = { photo, ...(expected === null ? {} : { [expected]: linear }) };
         samplerBindings.length = 0;
         const frame = rt.frame();
@@ -384,6 +384,7 @@ describe('the WebGL2 pass procedure (proposal 0064, PR-1)', () => {
     calls.length = 0;
     await run();
     expect(passCalls(calls)).toEqual([
+      'disable(RASTERIZER_DISCARD)',
       'bindFramebuffer(FRAMEBUFFER,fbo)',
       'disable(SCISSOR_TEST)',
       'getParameter(VIEWPORT)',
@@ -433,7 +434,7 @@ describe('the WebGL2 pass procedure (proposal 0064, PR-1)', () => {
     });
     const third = await runPass(() => undefined);
     expect(third).toEqual(first);
-    expect(first.slice(1, 8)).toEqual([
+    expect(first.slice(2, 9)).toEqual([
       'disable(SCISSOR_TEST)',
       'getParameter(VIEWPORT)',
       'getParameter(DEPTH_RANGE)',
@@ -1421,6 +1422,7 @@ declare const photo: texture_2d<f32>;
       depth: { target: depth, store: 'discard' },
     });
     expect(calls).toEqual([
+      'disable(RASTERIZER_DISCARD)',
       'bindFramebuffer(FRAMEBUFFER,fbo)',
       'disable(SCISSOR_TEST)',
       'getParameter(VIEWPORT)',

@@ -1,5 +1,5 @@
 import type { FuncDecl, StructDecl } from '../../ir/index.js';
-import { ioAttrOf } from '../../ir/entry-io.js';
+import { entryIo, ioAttrOf } from '../../ir/entry-io.js';
 import { glslVertexInputName } from '../../spelling-entry-io.js';
 import { structByName } from './entry-builtins.js';
 import { glslCannotSpell } from '../../reserved-words.js';
@@ -25,17 +25,31 @@ export function inputSlots(
   return out;
 }
 
+export function entryVaryingNames(
+  f: FuncDecl,
+  structs: ReadonlyMap<string, StructDecl>,
+  stage: 'vertex' | 'fragment',
+): readonly (string | undefined)[] {
+  const io = entryIo(f, structs);
+  return (stage === 'vertex' ? io.outputs : io.inputs).map((x) =>
+    x.builtin === undefined ? x.name : undefined,
+  );
+}
+
 export function allocateInputNames(
   f: FuncDecl,
   structs: ReadonlyMap<string, StructDecl>,
   vertex: boolean,
   unavailable: readonly string[],
 ): ReadonlyMap<string, string> {
+  if (!vertex) {
+    const varyings = entryVaryingNames(f, structs, 'fragment').filter((n) => n !== undefined);
+    return new Map(inputSlots(f, structs).map((slot, i) => [inputSlotKey(slot), varyings[i]!]));
+  }
   const slots = inputSlots(f, structs).map((slot) => ({
     key: inputSlotKey(slot),
-    wanted: vertex ? glslVertexInputName(slot.name) : slot.name,
+    wanted: glslVertexInputName(slot.name),
   }));
-  if (!vertex) return new Map(slots.map(({ key, wanted }) => [key, wanted]));
   const taken = new Set(unavailable);
   const out = new Map<string, string>();
   for (const { key, wanted } of slots) {
@@ -51,4 +65,24 @@ export function allocateInputNames(
     out.set(key, name);
   }
   return out;
+}
+
+export function entryInputNames(
+  f: FuncDecl,
+  structs: ReadonlyMap<string, StructDecl>,
+  stage: 'vertex' | 'fragment',
+  globals: ReadonlySet<string>,
+): ReadonlyMap<string, string> {
+  const vertexOutputs =
+    stage === 'vertex' && f.ret.kind === 'struct'
+      ? structByName(structs, f.ret.name)
+          .fields.filter((sf) => !ioAttrOf(sf).builtin && ioAttrOf(sf).location !== undefined)
+          .map((sf) => sf.name)
+      : [];
+  return allocateInputNames(
+    f,
+    structs,
+    stage === 'vertex',
+    stage === 'vertex' ? [...globals, ...vertexOutputs] : [],
+  );
 }

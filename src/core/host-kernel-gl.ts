@@ -8,13 +8,10 @@
 // The target starts out holding what the array holds, so an iteration that writes nothing (a
 // `continue`, which the program spells `discard`) leaves its element as it was.
 //
-// The context is the runtime's own, made on the first call that needs it (`gl-context.ts`), so no
-// host state is borrowed or restored. Like the rest of `typeshade/runtime` it imports no compiler.
+// Like the rest of `typeshade/runtime` it imports no compiler.
 
 import { packed, type EntryBinding, type Layout } from './host-entry.js';
-import { glContext } from './gl-context.js';
-
-export { glContext };
+import { kernelState } from './gl-default-state.js';
 
 /** One loop's program and what it reads, as the generated module writes it. */
 export interface KernelGlLoop {
@@ -51,11 +48,13 @@ void main() {
 }
 `;
 
-const programs = new WeakMap<KernelGlLoop, WebGLProgram>();
+const programs = new WeakMap<WebGL2RenderingContext, WeakMap<KernelGlLoop, WebGLProgram>>();
 
 /** The loop's program, compiled and linked once per context. */
 export function programOf(gl: WebGL2RenderingContext, loop: KernelGlLoop): WebGLProgram {
-  const cached = programs.get(loop);
+  let own = programs.get(gl);
+  if (own === undefined) programs.set(gl, (own = new WeakMap()));
+  const cached = own.get(loop);
   if (cached !== undefined) return cached;
   const shader = (type: number, src: string): WebGLShader => {
     const s = gl.createShader(type)!;
@@ -71,7 +70,7 @@ export function programOf(gl: WebGL2RenderingContext, loop: KernelGlLoop): WebGL
   gl.linkProgram(p);
   if (!gl.getProgramParameter(p, gl.LINK_STATUS))
     throw new Error(`WebGL2 refused the program: ${gl.getProgramInfoLog(p) ?? ''}`);
-  programs.set(loop, p);
+  own.set(loop, p);
   return p;
 }
 
@@ -144,6 +143,8 @@ export function onWebgl2(
   n: number,
 ): void {
   if (n === 0) return;
+  kernelState(gl, loop.reads.length + 1);
+  gl.bindVertexArray(null);
   const program = programOf(gl, loop);
   gl.useProgram(program);
   const textures: WebGLTexture[] = [];

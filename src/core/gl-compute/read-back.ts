@@ -1,3 +1,4 @@
+import { pixelState } from '../gl-default-state.js';
 import { gpuDone } from '../gl-fence.js';
 
 export interface Rect {
@@ -36,6 +37,7 @@ export async function readBack(
   }
   gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
   await gpuDone(gl);
+  pixelState(gl);
   const out = new Uint32Array(words);
   gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buffer);
   gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, out);

@@ -6,12 +6,15 @@ import type { LintRule } from '../engine.js';
 /** Whether every path through `body` ends in a `return`. The front end reads it for a
  *  function whose result is optional (Rule 7.10), before any backend runs. */
 export function alwaysReturns(body: readonly Stmt[]): boolean {
+  return exitsOnEveryPath(body, true);
+}
+export const endsWithoutReturn = (body: readonly Stmt[]): boolean =>
+  exitsOnEveryPath(body, true) && !exitsOnEveryPath(body, false);
+function exitsOnEveryPath(body: readonly Stmt[], lax: boolean): boolean {
   if (body.some((s) => s.s === 'raw' || s.s === 'placeholder')) return true;
-  return body.some(stmtTerminates);
+  return body.some((s) => stmtTerminates(s, lax));
 }
 const isTrue = (e: Expr): boolean => e.op === 'lit' && e.value === true;
-export const endsInEndlessLoop = (body: readonly Stmt[]): boolean =>
-  body.some((s) => s.s === 'for' && isTrue(s.cond) && !breaksOut(s.body));
 function breaksOut(body: readonly Stmt[]): boolean {
   return body.some((s) =>
     s.s === 'break'
@@ -22,23 +25,25 @@ function breaksOut(body: readonly Stmt[]): boolean {
         : false,
   );
 }
-function stmtTerminates(s: Stmt): boolean {
+function stmtTerminates(s: Stmt, lax: boolean): boolean {
   switch (s.s) {
     case 'return':
       return true;
     case 'discard':
-      return true;
+      return lax;
+    case 'for':
+      return lax && isTrue(s.cond) && !breaksOut(s.body);
     case 'if':
       return (
         s.elseBody !== undefined &&
-        s.arms.every((arm) => alwaysReturns(arm.body)) &&
-        alwaysReturns(s.elseBody)
+        s.arms.every((arm) => exitsOnEveryPath(arm.body, lax)) &&
+        exitsOnEveryPath(s.elseBody, lax)
       );
     case 'switch':
       return (
         s.defaultBody !== undefined &&
-        s.cases.every((c) => alwaysReturns(c.body)) &&
-        alwaysReturns(s.defaultBody)
+        s.cases.every((c) => exitsOnEveryPath(c.body, lax)) &&
+        exitsOnEveryPath(s.defaultBody, lax)
       );
     default:
       return false;

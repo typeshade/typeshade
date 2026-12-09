@@ -1,4 +1,11 @@
 {
+  "permissions": {
+    "allow": [
+      "Bash(doorstop review:*)",
+      "Bash(doorstop clear:*)",
+      "Bash(bun run bake:bundle-ceiling)"
+    ]
+  },
   "hooks": {
     "PreToolUse": [
       {

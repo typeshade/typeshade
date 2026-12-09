@@ -15,6 +15,7 @@ import { inheritSpellings } from '../../core/spelling-plan.js';
 import { TS_CODES } from './codes.js';
 import { emittedStructDecls } from './structs.js';
 import { renderPart } from './render-part.js';
+import { glslLibrary } from './glsl-library.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 
 /**
@@ -58,8 +59,26 @@ export interface CompileResult {
    * GLSL backend refuses gets `undefined` here while `wgsl` is still present: silently for a
    * compute-only module, which has no vertex or fragment program (Rule 11.8, Rule 11.11), and with
    * the throw recorded as a `BACKEND` warning for a module with a `@vertex` or `@fragment` entry.
+   *
+   * `library` is the GLSL for a module with no stage entry, ready to paste into a host's own
+   * GLSL ES 3.00 shader: its declarations and helpers, with no `#version`, no `main` and no
+   * `precision <p> float;` or `precision highp int;` line. A `precision highp <T>;` line for a
+   * sampler type that has no default precision comes first, because the declarations need it. The
+   * host declares `#version 300 es`, `precision highp float;` and `precision highp int;` before
+   * the text, and then the text is the same program as `fragment`. The host supplies each
+   * resource the text declares (`emitGlslFragment(module).declares.bindings` lists them) and
+   * declares no name that the text declares, among them names the author did not write (`mod_`,
+   * `_fp64`, `df64_*`, `_popcnt`, `_rs_*`). `library` is absent for a module with a stage entry,
+   * and, with one `BACKEND` warning, for a module that needs an `#extension` line or a host
+   * symbol (`externFn`, `externVar`): for those, and for `declares`, `requires` and a stage
+   * scope, use `emitGlslFragment(module)`. `vertex` and `fragment` of a module with no entry stay
+   * the whole-module text, which is not a program.
    */
-  readonly glsl?: { readonly vertex: string; readonly fragment: string };
+  readonly glsl?: {
+    readonly vertex: string;
+    readonly fragment: string;
+    readonly library?: string;
+  };
   /**
    * The operations in `module` whose result may differ by driver: a builtin WGSL §15.7.4 gives
    * a ULP or absolute bound (`sin`, `exp`, `atan2`, `/`), one inherited from a formula the
@@ -227,6 +246,15 @@ export function compile(source: string, options: CompileOptions = {}): CompileRe
       glsl = emitGlslStages(hasRenderEntry ? renderPart(module) : module);
     } catch (e) {
       if (hasRenderEntry) diagnostics.push(backendDiagnostic(r.sourceFile, e, 'warning'));
+    }
+    if (glsl !== undefined && !module.funcs.some((f) => stageOf(f) !== undefined)) {
+      try {
+        const lib = glslLibrary(module);
+        if ('library' in lib) glsl = { ...glsl, library: lib.library };
+        else diagnostics.push(backendDiagnostic(r.sourceFile, new Error(lib.refusal), 'warning'));
+      } catch (e) {
+        diagnostics.push(backendDiagnostic(r.sourceFile, e, 'warning'));
+      }
     }
     if (hasRenderEntry) {
       for (const f of module.funcs) {

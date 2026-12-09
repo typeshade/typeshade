@@ -8,6 +8,7 @@ import type {
 import { checkClearValues } from '../clear-value.js';
 import type { GlEncoderHost } from './types.js';
 import type { GlBuffer } from './handles.js';
+import { pixelState } from '../../core/gl-default-state.js';
 import { GlRenderPass } from './render-pass.js';
 
 export const NO_COMPUTE =
@@ -18,7 +19,9 @@ export class GlEncoder implements RhiCommandEncoder {
 
   beginRenderPass(desc: RhiRenderPassDesc): RhiRenderPass {
     checkClearValues(desc);
-    return new GlRenderPass(this.device, this.device.state(), desc);
+    const state = this.device.state();
+    pixelState(state.gl);
+    return new GlRenderPass(this.device, state, desc);
   }
 
   beginComputePass(): RhiComputePass {

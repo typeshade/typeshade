@@ -17,11 +17,11 @@ import { intDivHelper, intHelperDefs, intHelperUses, type IntHelperUse } from '.
 import { fragmentRequires, type FragmentDeclares } from '../../fragment.js';
 import { texturePairs } from '../../passes/texture-pairs.js';
 import { applyTextPlugins, withDeclaredFns } from '../../emit.js';
-import { wgslLayout } from '../../reflect.js';
+import { wgslLayout } from '../../reflect/layout.js';
 import { glslDepthSampler, qualified, glslType } from './spelling.js';
 import { localLegalizationState, writtenFirst } from './local-zero.js';
 import { topoSortStructs, topoSortFuncs } from './topo-sort.js';
-import { isEntry, stageScope } from './stage-scope.js';
+import { entryGlobals, isEntry, stageScope } from './stage-scope.js';
 import { structByName } from './entry-builtins.js';
 import { glslModuleVar, glslEs300Backend } from './backend.js';
 import { emitGlslEntry } from './entry.js';
@@ -256,17 +256,7 @@ function assembleGlslParts(
   if (ordered.length)
     parts.push(ordered.map((f) => glslEs300Backend.emitFunc(f, opts?.parens)).join('\n\n'));
   if (entries.length && omitEntries !== true) {
-    const globals = new Set<string>([
-      ...lowered.bindings
-        .filter((b) => scope === null || scope.bindings.has(b.name))
-        .map((b) => b.name),
-      ...lowered.consts.map((c) => c.name),
-      ...(lowered.overrides ?? []).map((o) => o.name),
-      ...(lowered.vars ?? []).map((v) => v.name),
-      ...helpers.map((fn) => fn.name),
-      ...lowered.structs.map((st) => st.name),
-      ...(lowered.externs ?? []).map((x) => x.spelling?.glsl ?? x.name),
-    ]);
+    const globals = entryGlobals(lowered, scope);
     parts.push(entries.map((f) => emitGlslEntry(f, structs, opts?.parens, globals)).join('\n\n'));
   }
 

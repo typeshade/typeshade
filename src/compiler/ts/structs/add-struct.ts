@@ -10,6 +10,7 @@ import type {
   ClassMembers,
   ContractMethod,
   PrivateField,
+  ReadonlyOwner,
   RestrictedField,
   StructSpelling,
 } from '../struct-model.js';
@@ -40,6 +41,7 @@ export type StructToAdd = {
   klass?: ClassOrigin;
   withheld?: ReadonlySet<string>;
   contract?: readonly ContractMethod[];
+  readonlyFields?: ReadonlyMap<string, ReadonlyOwner>;
 };
 
 export function duplicateStructMessage(name: string): string {
@@ -68,8 +70,11 @@ export function addStruct(state: CollectionState, spec: StructToAdd): void {
   const { name, node, fields, spelling, before, members, isNamespace, binding, klass } = spec;
   const bases = spec.bases ?? [];
   const withheld = spec.withheld ?? klass?.withheld ?? new Set<string>();
+  const own = spec.readonlyFields?.size ? { readonlyFields: spec.readonlyFields } : {};
   const fromClass =
-    klass === undefined ? (withheld.size > 0 ? { withheld } : {}) : classFields(klass);
+    klass === undefined
+      ? { ...(withheld.size > 0 ? { withheld } : {}), ...own }
+      : classFields(klass);
   if (declared.has(name)) {
     diagnostics.push(
       makeDiagnostic(sourceFile, node, duplicateStructMessage(name), TS_CODES.DUPLICATE_SYMBOL),

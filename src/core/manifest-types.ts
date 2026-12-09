@@ -11,6 +11,8 @@ import type { ConsoleLog } from './console.js';
 import type { Layout } from './host-entry.js';
 import type { GpuVertexLayout } from './vertex-layout.js';
 import type { PortableIr } from './ir/portable.js';
+import type { Interpolation } from './reflect/interpolation.js';
+import type { StructLayout } from './reflect/layout.js';
 
 /** A compute entry as the WebGL2 executor runs it (change 0054): its pass program, a vertex
  *  stage whose records transform feedback captures, and what the executor needs to run it.
@@ -104,7 +106,7 @@ export interface PackGlCompute {
 }
 
 /** The manifest's schema. A reader refuses one it does not know (Rule 11.10). */
-export const PACK_SCHEMA = 3;
+export const PACK_SCHEMA = 4;
 
 // ─── the shape ───────────────────────────────────────────────────────────────────────────────
 
@@ -178,8 +180,9 @@ export interface PackBinding {
   readonly name: string;
   /** The name the emitted text declares it under (Rule 11.10). */
   readonly emitted: string;
-  /** The GLSL spelling, always present; equal to `emitted` where the targets agree. */
-  readonly emittedGlsl: string;
+  /** The GLSL spelling, equal to `emitted` where the targets agree. Absent on a sampler, which
+   *  the GLSL declares no uniform for (`gl.draws[].samplers` names the pairs). */
+  readonly emittedGlsl?: string;
   readonly space: string;
   readonly group: number;
   readonly binding: number;
@@ -201,14 +204,21 @@ export interface PackBinding {
   readonly dataTexture?: PackDataTexture;
 }
 
-/** One field of an entry's stage interface, as `reflect()` reports it (its `EntryIoField`), with
- *  its interpolation. */
+export function glslNameOf(b: PackBinding): string {
+  if (b.emittedGlsl === undefined) throw new Error(`the binding "${b.name}" has no GLSL name`);
+  return b.emittedGlsl;
+}
+
+/** One field of an entry's stage interface, as `reflect()` reports it (its `EntryIoField`).
+ *  `interpolate` is the effective interpolation of a varying, as `reflect()` gives it. */
 export interface PackIo {
   readonly name: string;
+  readonly emitted: string;
   readonly type: string;
   readonly location?: number;
   readonly builtin?: string;
-  readonly interpolate?: string;
+  readonly interpolate?: Interpolation;
+  readonly emittedGlsl?: string;
 }
 
 /** Where a declaration is: its file as the compiler was given it, and its line from 1. */
@@ -314,6 +324,12 @@ export interface Pack<E extends PackBindings = PackBindings> {
     readonly name: string;
     readonly emitted: string;
     readonly fields: readonly { name: string; emitted: string; type: string }[];
+    /** The std140 layout of the struct, where every field is host-shareable under it: the
+     *  `uniform` of its entry in `reflect().structs`. Absent on a struct that is only an
+     *  entry's interface. */
+    readonly uniform?: StructLayout;
+    /** The std430 layout, as `uniform` is the std140 one. */
+    readonly storage?: StructLayout;
   }[];
   readonly overrides: readonly PackOverride[];
   /** The `GPUFeatureName`s a device must have to create the program's pipelines. */

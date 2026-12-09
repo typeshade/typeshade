@@ -506,7 +506,7 @@ const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
 
 /** The sentence for a key an object does not take: `owner` is the object's name in the sentence. */
-const keyRefusal = (
+export const keyRefusal = (
   prefix: string,
   name: string,
   owner: string,
@@ -1673,7 +1673,7 @@ export class ProgramImpl implements Program {
       const state = residentState(v);
       if (state !== undefined && this.device.backend === 'cpu')
         throw new TypeError(
-          `${where} is a Buffer, which the program runtime's CPU tier does not bind yet; pass its host value (change 0120, milestone M4).`,
+          `${where} is a Buffer, which the CPU tier of a program runtime does not support yet; pass its host value (Rule 11.7).`,
         );
       if (state !== undefined) {
         // The binding fixes an open element as its scalar (Amendment A12, D-l).

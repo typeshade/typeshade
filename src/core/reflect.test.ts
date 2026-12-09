@@ -116,8 +116,22 @@ describe('reflect — f64 vertex attribute', () => {
     };
     const v = reflect(m).vertex!;
     expect(v.attributes).toEqual([
-      { name: 'pos_x', emitted: 'pos_x', location: 0, type: 'f64', offset: 0 },
-      { name: 'weight', emitted: 'weight', location: 1, type: 'f32', offset: 8 },
+      {
+        name: 'pos_x',
+        emitted: 'pos_x',
+        emittedGlsl: 'a_pos_x',
+        location: 0,
+        type: 'f64',
+        offset: 0,
+      },
+      {
+        name: 'weight',
+        emitted: 'weight',
+        emittedGlsl: 'a_weight',
+        location: 1,
+        type: 'f32',
+        offset: 8,
+      },
     ]);
     expect(v.arrayStride).toBe(12);
   });
@@ -282,7 +296,7 @@ describe('reflect — texture bind entries carry their dim (X-GIS #1651), elemen
         group: 0,
         binding: 3,
         name: 'samp',
-        ...named('samp'),
+        emitted: 'samp',
         space: 'uniform',
         resourceKind: 'sampler',
         owner: 'module',

@@ -979,6 +979,11 @@ vertex entry calls is rejected too, naming the helper and the entry. The three s
 derivatives (`fwidth`, `dpdx`, `dpdy`) are fragment-only by the same rule. `discard()` is refused
 with the remedy: `discard` is a statement, written without the parentheses.
 
+A function whose result is not `void` may end in `discard` on a path where another path returns: both
+halves read `if (p.x > 1.) { discard; } else { return vec4(1.); }` as returning on every path. The emit
+adds a `return` of the zero value of the result after it, because WGSL reads `discard` as a statement
+that falls through. A path that reaches the end with no `return` and no `discard` is still `TS8021`.
+
 `**` is float-only, as WGSL's `pow` is on both targets: `i32 ** i32` is rejected rather than emitted
 as `pow(i32, i32)`, which neither compiler accepts.
 
@@ -1846,6 +1851,10 @@ call passes that argument. A call that omits it is refused once, at the default,
 default for "b" of "f" is "k", and a default of a local function is read in the module's scope, where it
 cannot read a local of the enclosing function: not supported yet. Pass the argument at each call that
 omits "b".`
+
+The type of that default is still checked, with or without a call that omits it. The compiler lowers the default
+inside the local function, where the locals it reads are visible, and a default whose type is not its parameter's is
+`TS8003` with the sentence of a module-level function: `The default for "a" is i32, and the parameter is f32.`
 
 A default may not read another parameter of the same function, or `this`. At the call site that
 parameter is an expression rather than a value, so `b: f32 = a * 2.` would emit the argument for
@@ -3930,6 +3939,11 @@ export function fs(uv: location<0, vec2>): vec4 {
 A `readonly` field may be assigned in a constructor of the class that declares it and nowhere
 else (TS8005), which is TypeScript's rule; `readonly` is shallow, as TypeScript's is, so
 `p.pos.x = 1.` on a `readonly pos` writes into what the field holds and stands.
+
+A `readonly` field of an interface or of a type alias has no constructor to assign it, so every write to
+it is TS8005: `Cannot assign to "t.r" — "r" is readonly, and an interface has no constructor that may
+assign it.`, or `… and an object type has no constructor that may assign it.` for a type alias. That holds for `=`, a compound assignment, `||=`, `&&=` and `??=`, and the editor shows no
+TS2540 beside it. A class field gives the sentence that names the constructor, for the same operators.
 
 Field initializers run in TypeScript's order (Rule 8.14): a base's in its constructor, then, when
 `super(...)` returns, the derived class's parameter properties and its own initializers, then the
@@ -8074,7 +8088,7 @@ interface Vertex {
 
 **The host still binds by the name written.** Reflection and the manifest record each emitted
 spelling beside the authored name: `emitted` is the WGSL spelling, and a binding and an override
-also carry `emittedGlsl`, which is always present and equals `emitted` where the two agree (§69).
+also carry `emittedGlsl`, which equals `emitted` where the two agree (§69) and is present on every binding but a sampler, since the GLSL declares no uniform for one: it fuses the sampler into the uniform of its texture, which `reflect().samplerPairs` names for each entry, texture and sampler that the entry's calls pair, where the GLSL of that entry declares the uniform (Proposal 0175). A vertex attribute carries `emittedGlsl` too, the name the GLSL vertex shader declares for it: `a_` and its name, or the fresh spelling of the cases above, which the writer decides and `reflect()` and the manifest read from it (Proposal 0175). So does each varying of an entry, the field that carries `interpolate`: the name that the GLSL shader declares for it (`out` in the vertex shader, `in` in the fragment shader), such as `class_` for `class` or `tint_` for `tint` beside a module constant `tint`. Each stage names its own side. GLSL links a varying by name, so a vertex output and a fragment input at one location that carry different names, a struct field `uv` and a loose parameter `tex`, do not link on WebGL2. A builtin, a vertex input (see the attribute), a fragment output and a field of a `@compute` entry carry none. Where the GLSL tier refuses the shader of an entry, as it refuses `linear` interpolation, the writer declares no name, and the attribute or the varying of that entry carries no `emittedGlsl`, and the varying keeps its `interpolate`: the record never states a name that no shader declares (Proposal 0175).
 The runtime looks up a binding, an override and an entry by the
 authored name and uses the emitted one with the target. A host-owned binding and the fields of
 its struct keep their names, since the host names them; one its target cannot spell is refused
@@ -10197,7 +10211,7 @@ result may not read a texture, or the function runs on the CPU and says so.
 
 **Where it runs.** A texture call runs on WebGPU, and on the CPU tier where there is none. The
 CPU tier holds the texture in memory of its own: `device.texture()` on a device of the CPU tier
-makes one, of the formats that tier holds (every storage format but `rgba16float`), and an
+makes the tier's own texture (change 0174): `rgba8unorm`, `bgra8unorm`, `rgba8uint`, `r32float`, `rg32float`, `rgba32float`, `r32uint`, `rgba32uint`, `r32sint` and `rgba32sint` serve a kernel call and a frame; `rgba8snorm`, `rgba8sint`, `rgba16uint`, `rgba16sint`, `rg32uint` and `rg32sint` stay textures of kernel calls; `r8unorm`, `rg8unorm`, `rgba16float` and the depth formats (`depth16unorm`, `depth24plus`, `depth32float`, `depth24plus-stencil8`, `depth32float-stencil8`) are textures of frames, which a kernel call refuses; and an
 `ImageData` is copied into one. It reads no WebGPU texture, canvas or bitmap, and a call given one
 where WebGPU is missing fails with each tier's reason. A store there converts as WebGPU does for
 the format; a load outside the texture reads the nearest texel inside, and a store outside is
@@ -10802,7 +10816,7 @@ writes it to disk, a worker posts it and a cache stores it unchanged.
 import { compile, packModule } from 'typeshade';
 
 const program = packModule(compile(source).module, { console: true });
-program.schema; // 3: a reader refuses a schema it does not know
+program.schema; // 4: a reader refuses a schema it does not know
 program.wgsl; // the shader module's code
 program.bindings; // each slot: group, binding, resource, the stages that reach it, its layout
 program.entries; // each entry: stage, workgroup size, inputs, outputs, the bindings it reaches
@@ -10816,15 +10830,31 @@ storage texture with its format, a sampler and whether it compares), the `stages
 reach it, and a buffer's byte `layout` under its `rule`, `std140` for a uniform and `std430` for
 storage, with every offset, size and stride the emitted WGSL assumes (Rule 6.8). A buffer with
 no host layout says why in `noLayout`. The `_fp64` guard of a module using the `'float'` lowering
-of `f64` is a binding like any other, marked `injected`: a 1 × 1 texture holding 1.0.
+of `f64` is a binding like any other, marked `injected`: a 1 × 1 texture holding 1.0. A sampler has no `emittedGlsl`, and `gl.draws[].samplers` names the sampler of each texture (Proposal 0175).
 An `'integer'` manifest has no guard; fixed manifests keep the flavor they were packed with.
 
 **An entry** carries its `stage`, its `workgroupSize`, its `inputs` and `outputs` with their
-locations, builtins and interpolation, the `bindings` it reaches through its calls with whether it
-writes each, a vertex entry's `vertex` buffer (its user-defined inputs, the vertex attributes, loose
-or fields of a struct parameter, tightly packed with their formats and each at the location written
-or given by the compiler, the layout `reflect().vertex` reports too), and the
-`line` it is declared on.
+locations and builtins, and for each varying its `interpolate`, the effective interpolation as a
+pair of the type and the sampling, both written (`["perspective", "center"]`, `["flat", "first"]`),
+and its `emittedGlsl`, the name the GLSL shader declares for it,
+the `bindings` it reaches through its calls with whether it writes each, a vertex entry's `vertex`
+buffer (its user-defined inputs, the vertex attributes, loose or fields of a struct parameter,
+tightly packed with their formats, each at the location written or given by the compiler, with its
+`emitted` and `emittedGlsl` names, the layout `reflect().vertex` reports too; `emittedGlsl` is absent where
+the GLSL tier refuses the entry's shader), and the `line` it is
+declared on. `flat` is the first vertex of the primitive: a plain WebGL2 consumer gets that only
+where it sets `WEBGL_provoking_vertex`.
+
+**A struct** carries its `name`, its `emitted` name and its `fields`, and the byte layouts
+`reflect().structs` reports for it: `uniform` is the std140 layout and `storage` the std430 one,
+each present where every field is host-shareable under that rule (a `bool`, a handle type and a
+runtime-sized array that is not the last field have none, and std140 refuses a two-row matrix, a
+runtime-sized array, an `atomic`, which WGSL does not allow in a uniform, and an array of arrays,
+which the compiler refuses in a uniform (§51)). A struct needs no binding to carry them, so a module of helpers gives a
+host its offsets. A struct that is only an entry's interface carries neither. Each field of a
+layout has a `shape` (`FieldLayout.shape` of `reflect()`), which says the element, the length
+and the stride of an array and the column stride of a matrix, and has none for a field of an
+emulated-double type.
 
 **The rest.** `overrides` with their types and defaults; `features`, the `GPUFeatureName`s a device
 needs; `console`, on request, the recorded variant's WGSL, its log table and its bindings, where
@@ -11323,7 +11353,8 @@ await frame.submit(); // console lines print here
   ```
 - **What a host writes, and what it may leave out.** The JSDoc of `RenderState`, `PassTargets`,
   `Geometry`, `TextureOptions` and `SamplerOptions` gives each field's default, which the API
-  reference shows. `render()` picks the program's only vertex and fragment entry, or the ones
+  reference shows. A plain options object of `rt.sampler()` or `rt.texture()` that sets a key the options do not take
+  is refused with a `TypeError` that names the key and the keys taken (OD-13); `rt.sampler()`'s type refuses it too. `render()` picks the program's only vertex and fragment entry, or the ones
   `vertex` and `fragment` name, and `fragment: null` is a depth-only pipeline. A target is
   `rgba8unorm` unless named; depth compares `'less'` and writes; a primitive is a triangle list,
   counter-clockwise, not culled. A pass clears colour to transparent black and depth to 1, which
@@ -11399,7 +11430,7 @@ rt.destroy(); // information still describes the device that opened
 (Rule 11.8, change 0071), beside the program runtime. `createDevice({ prefer: ['webgpu',
 'webgl2', 'cpu'] })` tries the tiers in order and opens on the first that does, reporting it as
 `dev.tier` and each earlier tier's reason in `dev.skipped`, and the tiers after it stay the
-fallback of a call it cannot run. `createDevice({ device })` takes a `GPUDevice` you have.
+fallback of a call it cannot run. `createDevice({ device })` takes a `GPUDevice` or a WebGL2 context you have, and never destroys it.
 `createDevice({ runtime: rt })` takes a runtime of `createRuntime()`, whose device the owner uses,
 so a `Buffer` the owner made is a buffer of `rt`'s draws and dispatches too. The three are
 exclusive. `dev.limits` is the device's limits, as `rt.limits` is, and empty on a tier with none.
@@ -11486,6 +11517,49 @@ const program = rt.load(brick, { console: true }); // recorded, though the build
   two lists of names it reads are about 2 KB of that.
 
 **The fuse scope.** `device.fuse()` includes its recorder and needs no registration import (change 0085, Rule 11.11). The body runs synchronously. Its queued plan loads a package-owned executor automatically. `typeshade/fuse` retains the named `fuse` API for default-owner scopes and the types `FuseScope` and `FuseReport` (§71); existing registration-only imports remain accepted. The package root and `typeshade/runtime` export no named `fuse`. Production bundlers may create a deferred local chunk or inline the executor. Deploy every emitted asset for offline use and strict CSP. No compiler, external package, `eval` or `Function` is added to these assets; CI checks each chunk and records initial and aggregate sizes separately.
+
+**A device's frames (change 0174, milestone 1).** A `Device` that `createDevice()` returns has the
+members of a program runtime: `device.load(manifest)`, `device.texture(options)`,
+`device.sampler(options)`, `device.frame()` and `device.submit(...encoders)`, and `device.native`,
+the `GPUDevice`, the `WebGL2RenderingContext` or `null` on the CPU tier. `createDevice` takes
+`programs`, `console`, `consoleBytes` and `emit` with the meaning they have in `createRuntime`. A
+frame, a pass and a draw are as the program runtime has them. They are a transitional layer.
+
+```ts
+import { createDevice } from 'typeshade/runtime';
+import scene from './scene.shade.ts';
+
+const device = await createDevice({ prefer: ['webgpu'], programs: [scene] });
+const program = device.load(scene);
+const step = await program.compute('step');
+const particles = device.array(new Float32Array(1024 * 4));
+const frame = device.frame();
+frame.dispatch(step, { params: { dt: 0.016 }, particles }, 16);
+await frame.submit();
+await device.dispose();
+```
+
+- A texture of the device serves a kernel call and a frame on each tier. On the CPU and WebGL2
+  tiers a kernel call reads the texture through the CPU tier's memory and writes a storage
+  texture back.
+- `device.texture` takes a size of two numbers or three, `dimension` and `sampleCount`. A format
+  that only the CPU tier's memory holds stays a texture of kernel calls. On the CPU tier a
+  format that only the frame backend holds (`r8unorm`, `rg8unorm`, `rgba16float` and the depth
+  formats) is now accepted, and a kernel call on it is refused.
+- A frame binds a `Buffer` of the default owner and of the device. On the CPU tier it refuses a
+  `Buffer`, a texture or sampler binding and a colour target the backend does not hold with a
+  "not supported yet" sentence.
+- `device.dispose()` waits for each frame whose `submit()` has not settled, then releases the
+  frame layer. A use after it, of the device, a program, a pipeline or a frame, is a `TypeError`.
+- `createDevice({ device })` takes a WebGL2 context (milestone 2). The frames, textures and kernel calls
+  of that device run on it, and `dispose()` never destroys it. `limits` or `features` with it, and a
+  context that is already lost, are a `TypeError`. `device.lost` resolves when the context is lost,
+  and a lost device stays lost: a restored context does not revive it, its kernel calls take the CPU
+  tier, and its textures, samplers and frames are a `TypeError`; make a new device on the restored
+  context. A kernel call and a compute entry call set the WebGL2 state they depend on (scissor, rasterizer discard, colour
+  mask, depth, stencil, blend, cull, the pixel-store state, the pixel buffers, the vertex array and
+  the sampler units), and a frame pass, a texture upload and a read-back set the pixel state; none
+  restores the host's state afterwards.
 
 The runtime runs on WebGPU and on WebGL2 (change 0054); the CPU tier stays the call layer's (§67).
 
@@ -12516,10 +12590,11 @@ parameter or result is refused as not supported yet. A function whose result typ
 include `undefined` and that has a path to the end of its body without a `return` is refused with
 `TS8021` in the compiler and in the editor. A statement after a statement that returns on every
 path is unreachable, so it does not make such a path. A body that holds a loop that never exits
-(`for (;;)` or `while (true)` with no `break` that leaves it) is refused with its own sentence,
-`Function "f" returns f32 but its body holds a loop that never exits, and a function needs a
-"return" after such a loop. Write a "return" after the loop.`, since Tint reads a function that
-ends in such a loop as one with no return.
+(`for (;;)` or `while (true)` with no `break` that leaves it) ends every path, so `while (true) { return x; }` needs
+no `return` after it. The lowering ends such a function with a `return` of the zero value of the result, because Tint
+reads `for (…; true; …)` at the end of a function as a loop that can fall through. A loop that a constant leaves with
+no exit (`while (true) { if (false) { return x; } }`) is taken in the same way, and WebGL2 refuses its GLSL with
+"Infinite loop detected", as it did before for such a loop with a `return` after it.
 
 Change 0098 adds `T | null` and `T | null | undefined` throughout function-scope declarations:
 classes and their fields, constructors, instance/static methods, getters/setters, callable

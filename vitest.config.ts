@@ -63,6 +63,8 @@ export const MOCKS = [
   'src/core/host-kernel-growing.test.ts',
   'src/compiler/ts/host-face-fallback.test.ts',
   'src/compiler/ts/host-face-subgroup.test.ts',
+  'src/runtime/device-frames-gl.test.ts',
+  'src/runtime/device-host-gl.test.ts',
   'src/runtime/gl-compute-host.test.ts',
   'src/runtime/gl-compute-textures.test.ts',
   'src/move-declarations-placement.test.ts',

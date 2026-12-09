@@ -7,8 +7,10 @@ import {
   unwrapped,
   argumentAt,
   calleeCallAt,
+  occupiesSpan,
   type ArgumentPosition,
 } from './call-sites.js';
+import { nodeAtPosition } from '../positions.js';
 
 function isDefaultOfUncheckedFunction(value: ts.Expression): boolean {
   let at: ts.Node = value;
@@ -277,4 +279,44 @@ export function isGpuArithmeticOverloadCall(
     .getTypeAtLocation(call.expression)
     .getCallSignatures()
     .some((overload) => overloadFitsRestoredShapes(context, checker, call, overload));
+}
+
+function isCallArgument(list: ts.Expression): boolean {
+  let held: ts.Node = list;
+  while (ts.isParenthesizedExpression(held.parent)) held = held.parent;
+  return ts.isCallExpression(held.parent) && held.parent.arguments.includes(held as ts.Expression);
+}
+
+function listElementAt(
+  diagnostic: ts.Diagnostic,
+  context: DiagnosticFilterContext,
+): ts.Expression | undefined {
+  const start = diagnostic.start ?? 0;
+  const end = start + (diagnostic.length ?? 0);
+  let node: ts.Node | undefined = nodeAtPosition(context.sourceFile, start);
+  while (node !== undefined) {
+    const parent: ts.Node | undefined = node.parent;
+    if (ts.isExpression(node) && occupiesSpan(node, start, end) && parent !== undefined) {
+      if (ts.isArrayLiteralExpression(parent)) return isCallArgument(parent) ? node : undefined;
+    }
+    node = parent;
+  }
+  return undefined;
+}
+
+export function isGpuArithmeticListElement(
+  context: DiagnosticFilterContext,
+  diagnostic: ts.Diagnostic,
+): boolean {
+  const checker = context.checker;
+  const element = checker === undefined ? undefined : listElementAt(diagnostic, context);
+  if (checker === undefined || element === undefined || !hasGpuArithmetic(context, element)) {
+    return false;
+  }
+  const target = checker.getContextualType(element);
+  return (
+    target !== undefined &&
+    isGpuBrandedType(target) &&
+    hasShapeOf(context, checker, element, target)
+  );
 }

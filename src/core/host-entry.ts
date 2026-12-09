@@ -51,7 +51,7 @@ import {
   readInto,
   writableList,
 } from './host-entry/layout.js';
-import { DEVICE_VIEW } from './host-entry/device-view.js';
+import { imageOf, samplingOf, type Image, type Sampling } from './host-entry/image-source.js';
 import {
   restorePendingClears,
   takePendingClears,
@@ -70,6 +70,7 @@ export {
   readInto,
 } from './host-entry/layout.js';
 export { DEVICE_VIEW } from './host-entry/device-view.js';
+export { imageOf, samplingOf, type Image, type Sampling };
 export type { LayoutNumber, Layout } from './host-entry/layout-types.js';
 export { projectInputLayout } from './host-input-projection.js';
 
@@ -212,74 +213,6 @@ export interface GeneratedCpu {
 }
 
 // ─── textures and samplers ───────────────────────────────────────────────────────────────────
-
-/** An image source a `texture_2d<f32>` takes, with its size. */
-export interface Image {
-  readonly source: object;
-  readonly width: number;
-  readonly height: number;
-  /** An `ImageData`'s pixels, which WebGPU uploads with `writeTexture`. */
-  readonly data?: Uint8ClampedArray;
-  /** A program runtime's `Texture`'s view (change 0025): bound as it is, uploaded never. */
-  readonly view?: object;
-}
-
-const IMAGE_KINDS = [
-  'ImageBitmap',
-  'ImageData',
-  'HTMLImageElement',
-  'HTMLCanvasElement',
-  'HTMLVideoElement',
-  'OffscreenCanvas',
-] as const;
-
-export function imageOf(v: unknown): Image | string {
-  if (typeof v === 'object' && v !== null && DEVICE_VIEW in v) {
-    const t = v as { width: number; height: number; [DEVICE_VIEW](): object };
-    return { source: v, width: t.width, height: t.height, view: t[DEVICE_VIEW]() };
-  }
-  const g = globalThis as unknown as Record<string, (abstract new () => unknown) | undefined>;
-  const kind = IMAGE_KINDS.find((k) => g[k] !== undefined && v instanceof g[k]);
-  if (kind === undefined) return `got ${describe(v)}, not an image source`;
-  const o = v as Record<string, unknown>;
-  const [width, height] =
-    kind === 'HTMLImageElement'
-      ? [o.naturalWidth, o.naturalHeight]
-      : kind === 'HTMLVideoElement'
-        ? [o.videoWidth, o.videoHeight]
-        : [o.width, o.height];
-  if (typeof width !== 'number' || typeof height !== 'number' || width === 0 || height === 0)
-    return `got a ${kind} of no pixels (${String(width)}x${String(height)}); an image draws once it has loaded`;
-  return {
-    source: v as object,
-    width,
-    height,
-    ...(kind === 'ImageData' ? { data: o.data as Uint8ClampedArray } : {}),
-  };
-}
-
-/** A `sampler`'s host value, with its defaults. */
-export interface Sampling {
-  readonly filter: 'nearest' | 'linear';
-  readonly address: 'clamp' | 'repeat' | 'mirror';
-}
-
-export function samplingOf(v: unknown): Sampling | string {
-  if (v === undefined) return { filter: 'linear', address: 'clamp' };
-  if (typeof v !== 'object' || v === null || Array.isArray(v))
-    return `got ${describe(v)}; a sampler is { filter?, address? }`;
-  const o = v as Record<string, unknown>;
-  for (const k of Object.keys(o))
-    if (k !== 'filter' && k !== 'address')
-      return `got a property "${k}"; a sampler is { filter?, address? }`;
-  const filter = o.filter ?? 'linear';
-  const address = o.address ?? 'clamp';
-  if (filter !== 'nearest' && filter !== 'linear')
-    return `got filter ${describe(filter)}; it is 'nearest' or 'linear'`;
-  if (address !== 'clamp' && address !== 'repeat' && address !== 'mirror')
-    return `got address ${describe(address)}; it is 'clamp', 'repeat' or 'mirror'`;
-  return { filter, address };
-}
 
 /** A sampler's address mode, as WebGPU spells it. */
 export const ADDRESS = {
@@ -521,6 +454,9 @@ export function uploadTo(d: GpuDevice, buffer: GpuBuffer, bytes: ArrayBuffer): v
 export interface CallRequest {
   readonly limits: Readonly<Record<string, number>>;
   readonly features: readonly string[];
+  /** Limits the programs of a device need (change 0174): each is capped at the adapter's, and the
+   *  larger of it and the same name in `limits` is requested. */
+  readonly derived?: Readonly<Record<string, number>>;
 }
 
 /** What `callDevice()` reports of the device the calls run on (change 0051, Rule 11.13 F5): its
@@ -687,7 +623,12 @@ export async function requestCallDevice(
     features.push(SUBGROUPS);
   const descriptor: { requiredFeatures?: string[]; requiredLimits?: Record<string, number> } = {};
   if (features.length > 0) descriptor.requiredFeatures = features;
-  if (Object.keys(want.limits).length > 0) descriptor.requiredLimits = { ...want.limits };
+  const limits: Record<string, number> = {};
+  for (const [name, need] of Object.entries(want.derived ?? {}))
+    if (typeof supported[name] === 'number') limits[name] = Math.min(need, supported[name]);
+  for (const [name, value] of Object.entries(want.limits))
+    limits[name] = isMinimumLimit(name) ? value : Math.max(limits[name] ?? 0, value);
+  if (Object.keys(limits).length > 0) descriptor.requiredLimits = limits;
   const d = await adapter.requestDevice(
     Object.keys(descriptor).length > 0 ? descriptor : undefined,
   );

@@ -87,7 +87,9 @@ export function drawManifestOf(e: FragmentEntry, cpu: GeneratedCpu, tier: DrawTi
     name: e.name,
     emitted: e.entryPoint ?? e.fn,
     stage: 'fragment',
-    outputs: [{ name: e.out ?? 'colour', type: 'vec4<f32>', location: 0 }],
+    outputs: [
+      { name: e.out ?? 'colour', emitted: e.out ?? 'colour', type: 'vec4<f32>', location: 0 },
+    ],
     bindings: bindings.map((b) => ({ name: b.name, writes: b.name === ERROR_SLOT })),
   };
   const vertex: PackEntry = { name: VERTEX, emitted: VERTEX, stage: 'vertex', bindings: [] };

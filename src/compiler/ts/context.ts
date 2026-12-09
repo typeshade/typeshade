@@ -34,7 +34,7 @@ export type PrivateFieldTable = ReadonlyMap<string, ReadonlyMap<string, PrivateF
 
 export type WithheldTable = ReadonlyMap<string, ReadonlySet<string>>;
 
-export type ReadonlyFieldTable = ReadonlyMap<string, ReadonlyMap<string, ts.ClassLikeDeclaration>>;
+export type ReadonlyFieldTable = ReadonlyMap<string, ReadonlyMap<string, ts.Declaration>>;
 
 export type RestrictedFieldTable = ReadonlyMap<string, ReadonlyMap<string, RestrictedField>>;
 
@@ -493,7 +493,7 @@ export class LoweringScope {
     this.readonlyMembers = table;
   }
 
-  readonlyField(structName: string, field: string): ts.ClassLikeDeclaration | undefined {
+  readonlyField(structName: string, field: string): ts.Declaration | undefined {
     return this.readonlyMembers.get(structName)?.get(field);
   }
 
