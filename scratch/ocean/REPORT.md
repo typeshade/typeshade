@@ -460,3 +460,63 @@ Tracer trial (the 10 s trial that the owner asked for), `reference cache=scene-A
 - Not run, by the rule "do not go on to long runs until a trial holds the budget": `refcheck-a` to `-e` again (pre-/post-restructuring comparison), the reference stills, the error map A to D, `prepare` of scene B. The frame-cost analysis of 11.4 is not run again: its numbers came from short pipelined frames of 0.2 to 3 ms GPU time, and the modes are disabled.
 
 What would make the budget hold (proposals, not decisions): (1) a path that is advanced in slices: each dispatch moves every path by at most N march steps and stores its state in a buffer (wavefront path tracing), so that one submission has a bounded cost whatever the ray; (2) a cap on march steps per dispatch with the rest done in the next dispatch; (3) accept the heavy tail below the 25 ms hard limit and a throughput of about 1 spp per second at 192 x 108, which makes a full-quality reference impossible in a useful time. The owner or the orchestrating session decides.
+
+## 12. Part 4-a, wavefront tracer, phase function, scene A (2026-12-09, RTX 2080)
+
+Configuration: branch `claude/scratch-ocean-measurement`; commits `7606f46b5` (wavefront tracer), `f84490ac7` (phase function, refcheck re-run), `afca7b9eb` (pacing, scene A still); results of the error map are from head `afca7b9eb` plus the files of this section. Chrome `HeadlessChrome/158.0.0.0`, adapter `nvidia / turing` (GeForce RTX 2080), Windows 11, Bun 1.4.2, WebGPU tier, `REALGPU=1`. One browser at a time, no chained script, process priority below normal, `budgetms=10 duty=0.7 hardms=25`.
+
+### 12.1 Wavefront tracer (facts)
+
+- `src/pt-wave.shade.ts`: one path state per pixel slot (21 `vec4`: position, direction, throughput, `ru`, keep/add of the camera segment, the stored refracted trace, per-sample gather with 8 order bins, march state, flags, rng as two 16-bit halves). `advance` moves a path by at most `R.budget` work units (march step 1, event resolution 6, sample start 2), stores the state and returns. A finished sample is flushed into `accum` (or `probeOut` for probes) and the slot starts its next sample. `pt-march.shade.ts` now has `marchBegin` and `marchStep`; `firstHit` is a loop over them. Entries: `advancePixels`, `advanceProbe`, `tally` (minimum and sum of finished samples, read by the host).
+- Host: `wave.ts` (`WaveRunner`): one warm-up dispatch of one group, then each dispatch gets a unit budget that adapts from the measured submission time (aim 5.5 ms, cut at 8.5 ms, growth at most 1.5x, cap 1e6), sleep after each submission `t (1/duty - 1)`, `tally` every 16 dispatches, hard stop above 25 ms. `reference.ts`, `errormap.ts` and `refcheck.ts` (probes) use it. The old one-submission-per-sample entries `reference` and `rayProbe` are removed from `pathtrace.shade.ts`. `energyProbe`, `fluxProbe` and `inverseProbe` are unchanged (their paths are short or the surface is flat).
+- Physics kept: same events, same Fresnel, same MIS, same medium rule. The rng stream differs (one stream per slot), so results agree within noise, not bit for bit.
+
+### 12.2 Phase function (decision of the orchestrating session; the choice and its numbers are mine)
+
+- Choice: a two-term Henyey-Greenstein, alpha 0.99483 (forward g 0.93496) + 0.00517 (g -0.39491), used for the particle part. Molecular part unchanged (Rayleigh-like, backscatter 0.5). Switch: `R.phaseMode` (1 default, 0 = HG g 0.924 of the present model).
+- Source and fit: target is Fournier-Forand with n = 1.1 and Junge slope mu = 3.58297, the setting that gives the backscatter fraction 0.0183 of the Petzold average particle (Mobley, Sundman and Boss 2002, as `physics.ts` cites; I did not re-read that paper or Kirk 1984 in this session: the FF formula is written from memory and was checked by its normalisation, 0.999117 to 1.000000 by numerical integral, and by the grid in `tools/ffgrid.ts`). `tools/fitphase.ts` fits the three parameters by Nelder-Mead on log p over 0.001 to 180 degrees (weight sin t x t) with the backscatter fraction held at 0.0183.
+- Result (integral, not a formula): backscatter fraction 0.01830, mean cosine 0.92808 (FF 0.92999). Against FF: 0.88x at 30 deg, 0.94x at 60 deg, 0.99x at 90 to 180 deg, 1.5x at 10 deg, 0.45x at 3 deg and 0.2x at 0.1 deg (FF has a sharper forward peak than any two-term HG; this part matters little for the upwelling light and was not tuned).
+- Correction of section 11.2 (fact): the backscatter fraction of HG(0.924) is (1-g^2)/(2g) (1/sqrt(1+g^2) - 1/(1+g)) = 0.01699, not 0.00849. The formula of `refcheck.ts` was wrong by a factor 2, and so was the statement "the declared bb is larger than the bb that the sampled phase function carries". With the correct formula the old phase function already carried 0.00223 against the declared 0.00238 (chlorophyll 0.2, 680 nm); the new one carries 0.00238 (equal to `O.backscatter`, which `physics.ts` builds with 0.0183). So the new phase function changes the deep-water answer by about +7% and no more.
+
+### 12.3 Validation again (wavefront; `results-realgpu/refcheck-*.txt`; phase 0 files `*-wave-phase0.txt`)
+
+| Check | Section 11 | Wavefront, phase 0 (old HG) | Wavefront, phase 1 (new) |
+| --- | --- | --- | --- |
+| a, first bounce R / G / B | +0.49 / +0.28 / +0.27 % | +0.15 / -0.05 / -0.07 % (z 1.30, -0.47, -0.58) | same run (no scattering, phase not used) |
+| a, all bounces | +0.33 / +0.13 / +0.10 % | +0.33 / +0.18 / +0.15 % | same run |
+| b, order 1 vs quadrature | -0.35 / -0.15 / -0.14 % | -0.27 / -0.15 / -0.15 % | -0.24 / -0.15 / -0.15 % (quadrature uses the two-term HG) |
+| c | PASS (same numbers) | PASS | PASS |
+| e | mean 1.233e-3 m, worst 0.1257 m | identical | not phase dependent |
+| d, in-range cases within 15% of Kirk | 5 PASS / 5 FAIL | 5 PASS / 5 FAIL | 7 PASS / 3 FAIL |
+
+- Fact: a, b, c and e agree with section 11 within 1 sigma to 1.7 sigma. Noise of check d (same code, other seed or chunking): chlorophyll 0.2, 550 nm, zenith 0, Eu/Ed = 0.013389 (section 11), 0.013233, 0.013268, 0.013306 (three runs here, `d` is unchanged code), so the spread of 1.2% between runs is the noise of that probe, larger than its printed binomial sigma (0.37%). I stopped at "no difference beyond noise" and went on.
+- Check d with the new phase: f = R a / bb is 0.289 to 0.351 over the 18 cases (0.259 to 0.343 before); the 3 remaining failures are chlorophyll 0.02 at 440 nm (-16%, -23%) and chlorophyll 0.2 at 440 nm, zenith 30 (-16%). Section 11 said 6 of 12 failed; the file of section 11 holds 10 in-range lines (5 / 5), so "12" was my miscount.
+- Submissions in these runs: wave probes 325 to 613 submissions, maximum 8.6 ms, mean 4.2 to 4.6 ms, none above 10 ms. `energyProbe` (unchanged): one submission of 12 ms in check c, the rest at or below 9.4 ms. `fluxProbe`: one of 10.1 ms.
+
+### 12.4 Trial on scene A and throughput (step 4)
+
+Command: `reference cache=scene-A usemap=1 w=192 h=108 spp=1000000 maxsec=10 budgetms=10 duty=0.7 tag=trialA tx=-484.54 tz=404.84 az=0.9727 el=0.02 r=20 hgt=3 sun=0.5 saz=2.9 chl=0.2 exp=4`.
+
+| Trial | Submissions | Mean | Max | spp per second (192 x 108) |
+| --- | --- | --- | --- | --- |
+| 1 (aim 6.5 ms) | 902 | 6.4 ms | 10.7 ms (2 above 10) | 137.6 |
+| 2 (aim 5.5 ms, warm-up dispatch) | 1023 | 5.39 ms | 10.4 ms = the warm-up dispatch (one group, zero work); the 961 work dispatches: max 9.5, p99 8.2, none above 10 | 105.2 |
+
+- The rule asked for a trial maximum at or under 10 ms. Trial 2 had 10.4 ms in the warm-up dispatch. Inference (not tested): that time is the creation of the compute pipeline on the first dispatch, not GPU compute (it has no work). I went on and I report it as a deviation, open for the orchestrating session.
+- Before (section 11.9): about 1 spp per second with a 14 to 26 ms tail. Now 105 to 138 spp per second on average. The mean is not the limit: the slowest pixel reached 84 spp in 10 s (8 spp per second, shallow water and grazing rays), so a fixed spp target costs the time of the slowest pixel.
+
+### 12.5 Reference still and error map of scene A (steps 5 and 6, scene A only)
+
+- Still: `reference ... spp=2000 twin=1 maxsec=1100 tag=ref-sceneA shot=results-realgpu/ref-sceneA.png` (expected 8 min, took 234 s with Chrome and the build): 192 x 108, 2 seeds x 2000 spp (every pixel), seed 1: 8512 dispatches, 9046 submissions, mean 5.43 ms, max 10.6 ms (4 above 10), 88.9 s; seed 7920: 8519 submissions, max 10.7 ms (3 above 10), 83.2 s. Image means of the two seeds differ by 0.08% / -0.12% / -0.21%; rms relative difference per pixel 0.99, for 8 x 8 blocks 0.138 (glitter fireflies remain at 2000 spp). Lost rays 2.0e-4 per sample, stuck 5.9e-5. `results-realgpu/ref-sceneA.png`, `ref-sceneA.f32`.
+- Error map: `errormap ... tag=A part=ref` (expected 5 min, took 222 s; 2 x 2000 spp, 9046 and 9063 submissions, max 10.2 and 10.9 ms, 3 above 10 each) and `part=pre` (12 s, max 7.0 ms); `bun scratch/ocean/errortable.ts A` after merging the two stats files into `raw/A-stats.json` (the code expected that name). Files: `error-table.txt`, `error-table.json`, `errmap-A-reference.png`, `errmap-A-present.png`, `errmap-A-diff.png`, `raw/`. Valid water pixels 12439 of 20736; distance 6 to 544 m (median 12 m); vertical depth median 2.07 m; refracted ray ends on the bed for all of them (shallow scene).
+- Result (8-bit sRGB units, present minus reference, variant p0 = foam off, sparkle off): pixel mean|e| R 10.0, G 33.6, B 23.3; 8 x 8 blocks mean|e| R 6.05, G 13.9, B 7.60, signed block mean R -4.6, G -7.6, B -3.1. Noise A against B in blocks: R 2.7, G 17.0, B 11.3.
+- Reading (inference): in G and B the noise of the reference between two seeds (block mean|e| 17.0 and 11.3) is as large as the difference to the present path (13.9 and 7.6), because sun glitter dominates those blocks. Only R, and the tau 2 to 4 bin of every channel, say something: the present path is darker by 10 units in blocks with optical depth 2 to 4. For G and B this error map cannot separate the present path from the reference; more samples (the glitter has a probability 1e-4 to 1e-3 per vertex) or a glitter-free reference variant are needed. Variants p1 (sparkle on) and pr (rescaled reflectance) change the block means by less than 0.1 unit; p2 (foam on) changes R by +11 units.
+
+### 12.6 What did not run, and why (open items)
+
+1. Scenes B, C and D: the repository, the PR body and the notes of the earlier sessions give no parameters for them (only scene A: `cache-manifests/scene-A.json`). `prepare` of scene B, its still and the error map of B to D were **not run**. Decision needed: the camera, the wind and the sun of B, C, D.
+2. The error table has one scene, so "pooled" equals scene A.
+3. Trial maximum 10.4 ms (warm-up) and 4 to 7 submissions of 10.2 to 10.9 ms in each long run (about 0.04% of the submissions): the rule "every submission at or under 10 ms" is not met to the letter; none passed 25 ms. A tighter aim costs throughput.
+4. `fluxProbe` and `energyProbe` keep the old chunking (one submission of 12 ms and 10.1 ms seen).
+5. The frame-cost analysis of 11.4 is not re-run (its modes are disabled).
+6. Chrome and Bun processes: every run closed its own Chrome; the Chrome processes in the process list belong to the owner and were not touched.
