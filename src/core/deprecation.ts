@@ -21,7 +21,6 @@ export function hasWarned(name: string): boolean {
   return warned.has(name);
 }
 
-/** Let `name` warn again, for the tests. */
 export function forgetWarned(name: string): void {
   warned.delete(name);
 }
