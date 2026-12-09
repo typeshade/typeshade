@@ -1,0 +1,269 @@
+// Verifies: Rule 11.8, Rule 11.11.
+
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { hostFace } from '../compiler/ts/host-face.js';
+import { configure } from '../runtime.js';
+import { fakeGl, type FakeGl } from '../rhi/webgl2-fake-gl.js';
+import { createDevice, type Device } from './device.js';
+
+const own = vi.hoisted(() => ({ context: null as unknown }));
+vi.mock('../core/gl-context.js', async (original) => ({
+  ...(await original<typeof import('../core/gl-context.js')>()),
+  glContext: () => own.context,
+}));
+
+afterEach(() => {
+  own.context = null;
+  configure({});
+});
+
+const RUNTIME = resolve(__dirname, '../runtime/host/runtime.ts');
+const dirs: string[] = [];
+afterAll(() => {
+  for (const d of dirs) rmSync(d, { recursive: true, force: true });
+});
+
+const SOURCE = `"use typeshade";
+export function ramp(size: u32): f32[] {
+  const out = new Float32Array(size * size);
+  for (let i: u32 = 0; i < size * size; i++) {
+    out[i] = f32(i) * 0.5;
+  }
+  return out;
+}
+export function invert(
+  src: texture_2d<f32>,
+  dst: texture_storage_2d<"rgba8unorm", "write">,
+  w: u32,
+  h: u32,
+) {
+  for (let i: u32 = 0; i < w * h; i++) {
+    const c = textureLoad(src, vec2u(i % w, i / w), 0);
+    textureStore(dst, vec2u(i % w, i / w), vec4(1.0 - c.rgb, c.a));
+  }
+}
+`;
+
+type Call = (...a: unknown[]) => Promise<unknown>;
+
+async function load(): Promise<Record<'ramp' | 'invert', Call>> {
+  const face = hostFace(SOURCE, { fileName: '/app/m.shade.ts', runtime: RUNTIME });
+  const dir = mkdtempSync(join(tmpdir(), 'typeshade-device-host-gl-'));
+  dirs.push(dir);
+  const file = join(dir, 'm.shade.mjs');
+  writeFileSync(file, face.code!);
+  return (await import(/* @vite-ignore */ pathToFileURL(file).href)) as Record<
+    'ramp' | 'invert',
+    Call
+  >;
+}
+
+function context(): FakeGl {
+  const fake: FakeGl = fakeGl({
+    returns: { checkFramebufferStatus: () => fake.constant('FRAMEBUFFER_COMPLETE') },
+  });
+  return fake;
+}
+
+const draws = (f: FakeGl): number => f.of('drawArrays').length;
+const created = (f: FakeGl): number => f.of('createProgram').length;
+const destroyed = (f: FakeGl): boolean =>
+  f.calls.some((c) => c.startsWith('getExtension("WEBGL_lose_context")'));
+
+async function on(fake: FakeGl, use: (dev: Device) => Promise<void>): Promise<Device> {
+  const dev = await createDevice({ device: fake.gl });
+  const scope = dev.use();
+  try {
+    await use(dev);
+  } finally {
+    scope.dispose();
+  }
+  return dev;
+}
+
+describe('createDevice({ device }) takes a WebGL2 context (change 0174, milestone 2)', () => {
+  it('opens a webgl2 Device on the host context, and the call layer context is not used', async () => {
+    const host = context();
+    own.context = context().gl;
+    const dev = await createDevice({ device: host.gl });
+    expect(dev.tier).toBe('webgl2');
+    expect(dev.native).toBe(host.gl);
+    expect(dev.limits).toEqual({});
+    const texture = dev.texture({ size: [2, 2], format: 'rgba8unorm' });
+    expect([texture.width, texture.height]).toEqual([2, 2]);
+    await dev.frame().submit();
+    expect(host.calls.length).toBeGreaterThan(0);
+    await dev.dispose();
+  });
+
+  it('runs a kernel call on the host context and not on the call layer context', async () => {
+    const m = await load();
+    const host = context();
+    const ownFake = context();
+    own.context = ownFake.gl;
+    const dev = await on(host, async () => void (await m.ramp(4)));
+    expect(draws(host)).toBe(1);
+    expect(draws(ownFake)).toBe(0);
+    await dev.dispose();
+  });
+
+  it('keeps a call with no Device on the call layer context', async () => {
+    const m = await load();
+    const host = context();
+    const ownFake = context();
+    own.context = ownFake.gl;
+    configure({ prefer: ['webgl2'] });
+    const dev = await createDevice({ device: host.gl });
+    await m.ramp(4);
+    expect(draws(ownFake)).toBe(1);
+    expect(draws(host)).toBe(0);
+    await dev.dispose();
+  });
+
+  it('keeps two Devices on two contexts apart, one program for each context', async () => {
+    const m = await load();
+    const a = context();
+    const b = context();
+    own.context = context().gl;
+    const devA = await on(a, async () => void (await m.ramp(4)));
+    const devB = await on(b, async () => void (await m.ramp(4)));
+    expect([draws(a), draws(b)]).toEqual([1, 1]);
+    expect([created(a), created(b)]).toEqual([1, 1]);
+    await devA.dispose();
+    await devB.dispose();
+  });
+
+  it('disposing one Device leaves the queued call of the other to finish on its own context', async () => {
+    const m = await load();
+    const a = context();
+    const b = context();
+    own.context = context().gl;
+    const devA = await createDevice({ device: a.gl });
+    const devB = await createDevice({ device: b.gl });
+    const scopeB = devB.use();
+    const call = m.ramp(4);
+    await devA.dispose();
+    await expect(call).resolves.toBeDefined();
+    scopeB.dispose();
+    expect(draws(b)).toBe(1);
+    expect(draws(a)).toBe(0);
+    await devB.dispose();
+  });
+
+  it('never destroys the host context, and removes its listener at dispose()', async () => {
+    const host = context();
+    const dev = await createDevice({ device: host.gl });
+    dev.texture({ size: [2, 2], format: 'rgba8unorm' });
+    expect(host.listening()).toBe(1);
+    await dev.dispose();
+    expect(host.listening()).toBe(0);
+    expect(destroyed(host)).toBe(false);
+    expect(host.calls.some((c) => c.startsWith('deleteTexture('))).toBe(true);
+  });
+
+  it('a call issued while dispose() starts finishes first, and the textures go after it', async () => {
+    const m = await load();
+    const host = context();
+    const dev = await createDevice({ device: host.gl });
+    const src = dev.texture({ size: [2, 2], format: 'rgba8unorm' });
+    const dst = dev.texture({ size: [2, 2], format: 'rgba8unorm', storage: true });
+    const use = dev.use();
+    const call = m.invert(src, dst, 2, 2);
+    const disposed = dev.dispose();
+    await expect(call).resolves.toBeUndefined();
+    use.dispose();
+    await disposed;
+    const at = (prefix: string): number => host.calls.findIndex((c) => c.startsWith(prefix));
+    expect(at('readPixels(')).toBeGreaterThanOrEqual(0);
+    expect(at('deleteTexture(')).toBeGreaterThan(at('texSubImage2D('));
+  });
+
+  it('refuses a destroyed texture when the call is issued, and not a texture destroyed after', async () => {
+    const m = await load();
+    const host = context();
+    const dev = await createDevice({ device: host.gl });
+    const src = dev.texture({ size: [2, 2], format: 'rgba8unorm' });
+    const dst = dev.texture({ size: [2, 2], format: 'rgba8unorm', storage: true });
+    const issued = m.invert(src, dst, 2, 2);
+    src.destroy();
+    await expect(issued).resolves.toBeUndefined();
+    await expect(m.invert(src, dst, 2, 2)).rejects.toThrow(
+      'invert(): parameter "src" is a texture that was destroyed; make a new one with device.texture().',
+    );
+    await dev.dispose();
+  });
+
+  it('resolves lost with the loss of the host context, and later calls take the CPU tier', async () => {
+    const m = await load();
+    const host = context();
+    own.context = context().gl;
+    const dev = await createDevice({ device: host.gl });
+    host.lose();
+    await expect(dev.lost).resolves.toEqual({
+      reason: 'unknown',
+      message: 'the WebGL2 context was lost',
+    });
+    const use = dev.use();
+    await m.ramp(4);
+    use.dispose();
+    expect(draws(host)).toBe(0);
+    await dev.dispose();
+  });
+
+  it('refuses what a WebGL2 context cannot take, and a context that is lost', async () => {
+    const host = context();
+    await expect(createDevice({ device: host.gl, limits: { maxBindGroups: 4 } })).rejects.toThrow(
+      'createDevice({ limits }): a WebGL2 context has no limits to request; omit limits, or pass a GPUDevice.',
+    );
+    await expect(createDevice({ device: host.gl, features: ['subgroups'] })).rejects.toThrow(
+      'createDevice({ features }): a WebGL2 context has no features to request; omit features, or pass a GPUDevice.',
+    );
+    await expect(createDevice({ device: host.gl, console: 'print' })).rejects.toThrow(
+      'createDevice({ console }): recording console calls is not supported yet on the WebGL2 tier of a Device (Rule 11.9)',
+    );
+    host.lose();
+    await expect(createDevice({ device: host.gl })).rejects.toThrow(
+      'createDevice({ device }): the WebGL2 context is lost; pass a context that is live.',
+    );
+    expect(host.listening()).toBe(0);
+  });
+});
+
+describe('the WebGL2 context of an entry call follows its owner (change 0174, milestone 2)', () => {
+  const entry = { gl: {} } as never;
+  const owner = (gl?: () => WebGL2RenderingContext | null | undefined) =>
+    ({ label: 'owner', tiers: () => ['webgl2'], gl }) as never;
+
+  it('takes the context of the owner, the call layer context where the owner has none', async () => {
+    const { entryTierFit } = await import('../core/host-compute/tier-fit.js');
+    const host = context().gl;
+    const ownContext = context().gl;
+    own.context = ownContext;
+    expect(
+      await entryTierFit(
+        entry,
+        owner(() => host),
+        'webgl2',
+      ),
+    ).toMatchObject({ gl: host });
+    expect(await entryTierFit(entry, owner(), 'webgl2')).toMatchObject({ gl: ownContext });
+  });
+
+  it('says there is no context where the context of the owner is lost', async () => {
+    const { entryTierFit } = await import('../core/host-compute/tier-fit.js');
+    own.context = context().gl;
+    expect(
+      await entryTierFit(
+        entry,
+        owner(() => null),
+        'webgl2',
+      ),
+    ).toEqual({
+      why: 'there is no WebGL2 context',
+    });
+  });
+});

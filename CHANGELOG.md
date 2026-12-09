@@ -19,6 +19,17 @@ OD-6).
 
 ### Added
 
+- **`createDevice({ device })` takes a WebGL2 context** (change 0174, milestone 2). A `Device` on a
+  host WebGL2 context runs its frames, textures and kernel calls on that context, and `dispose()`
+  never destroys it. A kernel call or an entry call of the device whose owner has a context uses
+  it (`CallOwner.gl`, `glOf` of `src/core/owner.ts`); a call with no such owner keeps the call
+  layer's own context. `device.lost` resolves when the context is lost, and a later call of the
+  device takes the CPU tier. `limits` or `features` with a WebGL2 context, and a context that is
+  already lost, are a `TypeError`. The refusal "a WebGL2 context is not supported yet" of milestone 1
+  is gone. Before: `createRuntime({ device: gl })`. After: `createDevice({ device: gl })`. Bundle
+  budgets set to the measured size (OD-18): `typeshade/runtime` bytes 196364 to 196685, split
+  initial 63557 to 63898, split total 198627 to 198929; `typeshade/fuse` bytes 127945 to 127959,
+  split total 128205 to 128306.
 - **A `Device` records frames, passes and draws** (change 0174, milestone 1). `device.load`, `device.texture(TextureOptions | object)`, `device.sampler`, `device.frame()`, `device.submit(...encoders)` and `device.native` join `Device`, and `createDevice` takes `programs`, `console`, `consoleBytes` and `emit`. A `Device` holds one program runtime (`GlRuntimeImpl` on `glContext()` for a `webgl2` device with no host context), made at the first use. On the CPU and webgl2 tiers a texture serves a kernel call and a frame. Behaviour changes for an existing caller: `device.texture()` accepts a size of three numbers, `dimension` and `sampleCount`; on `webgl2` and `cpu` it returns the program runtime's texture, not the call layer's `CpuTexture` (a format only that memory holds stays one); `dispose()` also releases the frame layer. `createRuntime()` and `runtime()` stay. Bundle, with the budgets and the ceilings re-baked as the amendment of 2026-12-08 under OD-18 says (`bun run bake:bundle-ceiling`, reference `5e5b12ec` to `bd3a85be`); `EAGER_SLACK_BYTES` 6000 to 6142:
 
 | Bundle                 | Number        | Budget before | Budget after | Ceiling before | Ceiling after |
@@ -152,6 +163,10 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
   | `typeshade/random`     | `split.total`   |          52353 |    52252 |         53819 |
 
 ### Fixed
+
+- **A WebGL2 kernel program is compiled once for each context** (change 0174, milestone 2). The
+  program cache of `src/core/host-kernel-gl.ts` was keyed by the loop alone, so a second context
+  reused a program made on the first and WebGL2 refused it. It is keyed by context and loop.
 
 - **`rt.sampler()` and `rt.texture()` refuse a key they do not take** (bug fix, OD-13; `Change: none`). Before,
   `rt.sampler({ addressMode: 'repeat' })` was taken and the key was dropped with no word: the option is `address`, and

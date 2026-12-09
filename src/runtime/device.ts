@@ -38,6 +38,7 @@ import { BYTES, elementOf, rezero, type PooledElement, type Slot } from './devic
 import { checkCapabilities, requestFor } from './device/request.js';
 import { cpuRuntime, webgl2Runtime, webgpuRuntime } from './device/runtimes.js';
 import { readSettings } from './device/settings.js';
+import { checkHostGl, HOST_GL_TIERS, hostGl, lostOf, type HostGl } from './device/host-gl.js';
 import { checkTextureOptions, kernelOnlyTexture } from './device/texture-options.js';
 import {
   forgetOwner,
@@ -76,6 +77,7 @@ class DeviceImpl implements Device {
   readonly label: string;
   readonly owner: CallOwner;
   readonly #gpu: GpuDevice | null;
+  readonly #host: HostGl | null;
   readonly #own: boolean;
   readonly #live = new Map<ResidentArrayState, Slot>();
   readonly #free: FreePool<Slot>;
@@ -101,9 +103,11 @@ class DeviceImpl implements Device {
     timeBudgetMs: number,
     makeRuntime: () => Runtime,
     subgroups: SubgroupObservation | null = null,
+    host: WebGL2RenderingContext | null = null,
   ) {
     this.tier = tier;
-    const native = gpu ?? (tier === 'webgl2' ? glContext() : null);
+    this.#host = host === null ? null : hostGl(host);
+    const native = gpu ?? host ?? (tier === 'webgl2' ? glContext() : null);
     this.info = deviceInfo(tier, native, subgroups);
     this.fp64Flavor =
       fp64Flavor === 'auto' ? automaticFp64Flavor(tier, native, this.info) : fp64Flavor;
@@ -115,19 +119,11 @@ class DeviceImpl implements Device {
     this.label = `Device #${++count}`;
     this.#frames = new FrameLayer(this.label, makeRuntime);
     this.limits = gpu === null ? Object.freeze({}) : reportOf(gpu).limits;
-    this.lost =
-      gpu === null
-        ? new Promise(() => undefined)
-        : gpu.lost.then((info) => {
-            const i = (info ?? {}) as { reason?: unknown; message?: unknown };
-            return Object.freeze({
-              reason: typeof i.reason === 'string' ? i.reason : 'unknown',
-              message: typeof i.message === 'string' ? i.message : 'the WebGPU device was lost',
-            });
-          });
+    this.lost = lostOf(gpu, this.#host);
     this.owner = Object.freeze({
       label: this.label,
       tiers: () => tiers,
+      gl: () => (this.#host === null ? undefined : this.#host.isLost() ? null : this.#host.gl),
       device: () => Promise.resolve(gpu),
       fp64Flavor: () => this.fp64Flavor,
       subgroupFolds: () => this.info.subgroups !== null,
@@ -239,7 +235,7 @@ class DeviceImpl implements Device {
   }
 
   get native(): object | null {
-    return this.#gpu ?? (this.tier === 'webgl2' ? glContext() : null);
+    return this.#gpu ?? this.#host?.gl ?? (this.tier === 'webgl2' ? glContext() : null);
   }
 
   release(array: AnyBuffer): void {
@@ -341,6 +337,7 @@ class DeviceImpl implements Device {
       this.#live.clear();
       this.#free.drain();
       this.#liveBytes = 0;
+      this.#host?.stop();
       if (this.#own && this.#gpu !== null) {
         const d = this.#gpu as GpuDevice & { destroy?: () => void };
         kernelQueue.whenIdle(() => d.destroy?.());
@@ -498,25 +495,35 @@ export async function createDevice(options: DeviceOptions = {}): Promise<Device>
     throw new TypeError(
       `createDevice({ subgroups }): ${JSON.stringify(options.subgroups)} is not a setting; the choices are 'auto' and 'off'.`,
     );
+  const onHost = (
+    gpu: GpuDevice | null,
+    run: () => Runtime,
+    observed: SubgroupObservation | null,
+    host: WebGL2RenderingContext | null = null,
+  ): Device =>
+    new DeviceImpl(
+      gpu === null ? 'webgl2' : 'webgpu',
+      gpu === null ? HOST_GL_TIERS : TIERS,
+      [],
+      gpu,
+      false,
+      poolBytes,
+      fp64Flavor,
+      timeBudgetMs,
+      run,
+      observed,
+      host,
+    );
   const probe = (d: GpuDevice): Promise<SubgroupObservation | null> =>
     options.subgroups === 'off' ? Promise.resolve(null) : probeSubgroups(d);
   if (options.device !== undefined) {
     if (typeof options.device !== 'object' || options.device === null)
       throw new TypeError('createDevice({ device }): device takes a GPUDevice.');
     if (isWebGl2(options.device))
-      throw new TypeError(
-        'createDevice({ device }): a WebGL2 context is not supported yet (change 0174, milestone 2); pass a GPUDevice, or omit device.',
-      );
+      return onHost(null, await checkHostGl(options.device, request, frames), null, options.device);
     checkCapabilities(options.device as GpuDevice, request);
-    return new DeviceImpl(
-      'webgpu',
-      TIERS,
-      [],
+    return onHost(
       options.device as GpuDevice,
-      false,
-      poolBytes,
-      fp64Flavor,
-      timeBudgetMs,
       webgpuRuntime(options.device, frames),
       await probe(options.device as GpuDevice),
     );
@@ -537,15 +544,8 @@ export async function createDevice(options: DeviceOptions = {}): Promise<Device>
         'createDevice({ runtime }): runtime takes a WebGPU runtime; on WebGL2 the calls use a context of their own.',
       );
     checkCapabilities(rt.device as GpuDevice, request);
-    return new DeviceImpl(
-      'webgpu',
-      TIERS,
-      [],
+    return onHost(
       rt.device as GpuDevice,
-      false,
-      poolBytes,
-      fp64Flavor,
-      timeBudgetMs,
       webgpuRuntime(rt.device, frames),
       await probe(rt.device as GpuDevice),
     );

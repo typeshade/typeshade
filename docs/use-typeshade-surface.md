@@ -11414,7 +11414,7 @@ rt.destroy(); // information still describes the device that opened
 (Rule 11.8, change 0071), beside the program runtime. `createDevice({ prefer: ['webgpu',
 'webgl2', 'cpu'] })` tries the tiers in order and opens on the first that does, reporting it as
 `dev.tier` and each earlier tier's reason in `dev.skipped`, and the tiers after it stay the
-fallback of a call it cannot run. `createDevice({ device })` takes a `GPUDevice` you have.
+fallback of a call it cannot run. `createDevice({ device })` takes a `GPUDevice` or a WebGL2 context you have, and never destroys it.
 `createDevice({ runtime: rt })` takes a runtime of `createRuntime()`, whose device the owner uses,
 so a `Buffer` the owner made is a buffer of `rt`'s draws and dispatches too. The three are
 exclusive. `dev.limits` is the device's limits, as `rt.limits` is, and empty on a tier with none.
@@ -11535,7 +11535,9 @@ await device.dispose();
   "not supported yet" sentence.
 - `device.dispose()` waits for each frame whose `submit()` has not settled, then releases the
   frame layer. A use after it, of the device, a program, a pipeline or a frame, is a `TypeError`.
-- `createDevice({ device })` with a WebGL2 context is refused as not supported yet (milestone 2).
+- `createDevice({ device })` takes a WebGL2 context (milestone 2). The frames, textures and kernel calls
+  of that device run on it, and `dispose()` never destroys it. `limits` or `features` with it, and a
+  context that is already lost, are a `TypeError`. `device.lost` resolves when the context is lost.
 
 The runtime runs on WebGPU and on WebGL2 (change 0054); the CPU tier stays the call layer's (§67).
 
