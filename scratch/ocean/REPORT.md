@@ -520,3 +520,102 @@ Command: `reference cache=scene-A usemap=1 w=192 h=108 spp=1000000 maxsec=10 bud
 4. `fluxProbe` and `energyProbe` keep the old chunking (one submission of 12 ms and 10.1 ms seen).
 5. The frame-cost analysis of 11.4 is not re-run (its modes are disabled).
 6. Chrome and Bun processes: every run closed its own Chrome; the Chrome processes in the process list belong to the owner and were not touched.
+
+## 13. Part 4-a, tighter pacing, glitter accounting, scenes A to D (2026-12-09 and 2026-12-10, RTX 2080)
+
+Configuration: branch `claude/scratch-ocean-measurement`. Commits: `7cc9ec4d4` (pacer aim 4.5 ms, cut 7.5 ms, warm-up outside the run, probes on the same chunking, per-path sun accounting), `7ac62c9d9` (probe thresholds, refcheck c and d re-run), `0e7abdc85` (manifests of B, C, D), `69e2ff50b` (three reference variants per run), `ddc09dc4a` (pacer holds the budget after a slow dispatch). Chrome `HeadlessChrome/158.0.0.0`, adapter `nvidia / turing` (GeForce RTX 2080), Windows 11, Bun 1.4.2, WebGPU tier, `REALGPU=1`. Every run: one Chrome at a time, no chained script, process priority `BelowNormal` (`tools/runlow.ps1`), `budgetms=10 duty=0.7 hardms=25`. The runs of B, C, D ran at `69e2ff50b`; the trial of A and the run of A ran at `ddc09dc4a`. The numbers of the error map are not affected by pacing: every pixel has its own rng stream, so A at `ddc09dc4a` reproduces every printed number of section 12.5 (fact: compare 12.5 and 13.4).
+
+### 13.1 Pacer (task 1)
+
+- `wave.ts`: aim 4.5 ms, cut 7.5 ms (units times 0.6 above the cut), 3.5 ms fixed overhead in the model, growth at most 1.25 per step (blend of 0.5). New at `ddc09dc4a`: after a dispatch above 6.0 ms the units are cut by 0.8 and held for 12 dispatches.
+- Warm-up: the pipeline of `advance` and of `tally` is created by the caller, then one zero-work dispatch of each runs before the pacer and its clock exist, and 50 ms pass. The warm-up is not in `submissions`, `maxMs` or `over10`. Warm-up times in the long runs: 4.2 to 7.3 ms for `advance`, 0.6 to 4.2 ms for `tally`. Fact: the warm-up of section 12.4 (10.4 ms) was inside the trial's maximum; now it is not.
+- Probes: `runProbe` (used by `energyProbe`, `fluxProbe`, `inverseProbe`, `rayProbe`) warms with a zero-photon dispatch outside the pacer, starts at 1 photon per thread, halves above 5.5 ms and doubles below 2.8 ms. `refcheck-c` (`energyProbe`, 4 probe runs, 303 submissions): max 8.6 ms, none above 10. `refcheck-d` first try with 7.5 and 3.2: one submission of 10.7 ms; after the change to 5.5 and 2.8: 6 probe runs, 415 submissions, max 8.6 ms, none above 10 (`results-realgpu/refcheck-c.txt`, `refcheck-d.txt`, `logs/rc-*.log`). `refcheck-c` ran with the earlier thresholds 7.5 and 3.2; I did not re-run it. I did not re-read the physics verdicts of `refcheck-d` in this run; only its pacing is reported here.
+- Throughput cost: scene A trial 89 to 118 spp per second (section 12.4: 105 to 138).
+
+### 13.2 Glitter-free variant (task 2), and a result I did not expect
+
+- Implementation: the path state has a flag `refl` (last surface event was a reflection) and two sums: `glit` (sun disc credited when a path ends in the environment with `refl` set) and `glitOut` (sun disc credited when it ends in the environment after a refraction out of the water). Both are kept per sample and flushed into `accum` (12th and 13th `vec4`). Image variants per run: full = all; glitter-free = full - `glit` (the variant that the task defines); disc-free = full - `glit` - `glitOut` (my addition, a diagnostic). The sun disc seen directly by the camera stays in all three. Path state is now 23 `vec4` (section 12.1 says 21).
+- The present path variant `p0` (foam off, sparkle off) has no sun glint term, so it already carries the exclusion; `p1` (sparkle on) is the like-for-like partner of the full reference.
+- Fact: the reflected sun disc is **0 in every one of the 20736 pixels of scene A and of scene B** (trial runs, 10 s; the full and glitter-free images of the long runs are bit-equal). The sun is 69 degrees to the side of the view axis in A, B and C. The statement of 12.5 that "sun glitter dominates G and B in these blocks" was an inference that this measurement does not support.
+- Fact: what makes the sparse bright pixels of A, B and C (single pixels, G:B about 0.3:1, value up to 2.5 against a mean of 0.03) is the sun disc seen after the ray left the water by refraction: 972 pixels in the B trial. Inference (not tested by a separate estimator): this is the sun-lit in-scattering itself, sampled backward with the sun cone; it is signal with high variance, not glitter.
+- Consequence (fact): the disc-free variant removes the sun-lit in-scatter from the reference, so it is not a like-for-like reference for `p0` (it shows `p0` too bright by 7.0 / 9.3 units in G / B, pooled). I list its numbers because they bound how much of G and B the exit path carries (about 11 and 13 units in the pooled mean), not as an error of the present path.
+- Scene D (sun ahead, glitter path): 55 pixels with reflected sun in the trial; the image mean differs by 11% (R 0.616 against 0.547).
+
+### 13.3 Scenes B, C, D (task 3; choices are mine, recorded)
+
+All three: `prepare` at `mapx=-900 mapz=-900`, `t=10`, chlorophyll 0.2, exposure 4, map 2048 x 2048 at 0.25 m, 6 levels, wind direction 0.6 rad as in A. Manifests: `results-realgpu/cache-manifests/scene-B.json`, `-C`, `-D`; prepare logs `prepare-B.txt`, `-C`, `-D` (page 8.4 to 8.9 s; terrain max 5.2 to 6.0 ms; sim max 4.7 to 5.6 ms; the readback phase `read` has 5 calls of 36 to 42 ms mean and 96 to 121 ms maximum: they are texture read-backs by the CPU, not compute submissions; 4 of 5 are above 10 ms, so the count above 10 ms of these three `prepare` runs is 4 each, all in `read`).
+
+| Scene | Wind | Sun elevation / azimuth | Camera (target, eye height, pitch) | Remark |
+| --- | --- | --- | --- | --- |
+| A | 12 m/s | 0.5 / 2.9 | (-484.54, 404.84), 3 m, 0.02 | shallow, bed 2 m (section 12) |
+| B | 12 m/s | 0.5 / 2.9 | (-900, -900), 3 m, 0.05 | deep: bed 44.5 to 49 m |
+| C | 18 m/s | 1.0 / 2.9 | as B | |
+| D | 8 m/s | 0.08 / -2.169 | (-900, -900), 2 m, 0.0 | sun straight ahead (azimuth of the view direction) |
+
+- Decision 1 (the position of B): the position of the `open-sea-12` still (`beach=1 off=300`) is (-678, 273). `terrain.f32` of the scene-A cache shows a bed of 2.0 m there (-1.96 m at 65 m, -2.0 m at 300 m, -4.1 m at 600 m, -4.7 m at 700 m off the beach), so it is not deep water, as section 10.4 already said. Within the terrain domain no seaward line of 1000 m stays deeper than 20 m. I kept the direction, height and pitch of that still (azimuth 0.9727, which is `atan2(sea) + pi`, looking out to sea) and moved the target to (-900, -900), where the bed is -47 m and stays so along the view (the domain edge clamps). The reference and the present path then use the same terrain (`open=0`); no change to `errormap.ts` was needed.
+- Decision 2 ("looking along the wind"): the view direction of the still is (-0.826, -0.563). The wind vector of `windAngle` 0.6 is (0.825, 0.565). So the camera looks **into** the waves (upwind), along the wind axis. If "along" meant downwind, B, C and D need azimuth 4.114; I did not run that.
+- Decision 3 (still): the still of each scene is the mean of the two seeds of the error-map run (`errmap-X-reference.png`, and `-gf`, `-df`), not a separate `reference` run: same seeds (1 and 7920), same code, same numbers as a separate run would give, and it saved about 12 minutes of GPU. A trial image per scene is not kept. The still of A of section 12.5 (`ref-sceneA.png`) is the old pacer's output; `errmap-A-reference.png` is now the new one.
+- Valid water pixels: A 12439, B 13249, C 13248, D 11520 of 20736. Distance (m, min / median / max): A 6 / 12 / 544; B 8 / 16 / 2205; C 9 / 17 / 511; D 5 / 9 / 228. Fact: the range of 20 to 1000 m asked for B was not met: the target is 20 m ahead of the eye, the nearest water is 8 m away and the horizon pixels reach 2205 m (p95 116 m). Blocks of 8 x 8 valid pixels: A 167, B 192, C 192, D 168 (719 in all).
+- Every water pixel of B, C, D has its refracted ray end on the bed within the cap (bed 44 to 49 m); in the table by optical depth all 552 blocks of B, C, D fall in the bin tau >= 8, so the bed does not matter (deep water in effect).
+
+### 13.4 Results (task 3 and 4; `results-realgpu/error-table.txt`, `error-table-gf.txt`, `error-table-df.txt`, `.json`)
+
+Units: 8-bit sRGB, present `p0` minus reference, 2 seeds x 2000 spp per pixel, 192 x 108, 8 x 8 blocks. "Noise" is seed A against seed B in blocks (the noise of the two-seed mean is about half of it: inference).
+
+Per scene, `p0`, block mean|e| R / G / B, signed block mean R / G / B, noise R / G / B:
+
+| Scene | Variant | mean abs | signed | noise A-B |
+| --- | --- | --- | --- | --- |
+| A | full = glitter-free | 6.05 / 13.89 / 7.60 | -4.62 / -7.56 / -3.06 | 2.68 / 16.95 / 11.34 |
+| B | full = glitter-free | 3.75 / 5.58 / 6.10 | -0.78 / -0.76 / +1.52 | 0.41 / 3.20 / 5.26 |
+| C | full = glitter-free | 2.16 / 4.63 / 7.75 | -1.00 / -2.06 / -0.67 | 0.51 / 5.77 / 11.01 |
+| D | full | 13.64 / 12.72 / 9.08 | -8.40 / -7.20 / -4.23 | 0.10 / 0.52 / 0.63 |
+| D | glitter-free | 10.03 / 8.58 / 4.27 | -4.16 / -2.42 / +1.10 | 0.10 / 0.48 / 0.48 |
+
+Pooled over A to D (719 blocks; 50456 pixels), `p0`:
+
+| Variant | Level | R mean abs / signed | G mean abs / signed | B mean abs / signed | Noise R / G / B |
+| --- | --- | --- | --- | --- | --- |
+| full | block | 6.17 / -3.51 | 8.93 / -4.19 | 7.59 / -1.47 | 0.89 / 6.45 / 7.13 |
+| full | pixel | 7.48 / -2.10 | 16.42 / +1.45 | 15.13 / +3.68 | 2.47 / 9.07 / 10.02 |
+| glitter-free | block | 5.33 / -2.52 | 7.96 / -3.08 | 6.46 / -0.23 | 0.89 / 6.44 / 7.09 |
+| glitter-free | pixel | 7.38 / -1.96 | 16.30 / +1.60 | 14.96 / +3.88 | 2.45 / 9.05 / 9.99 |
+| disc-free (diagnostic) | block | 5.27 / -1.18 | 10.74 / +7.00 | 10.15 / +9.30 | 0.03 / 0.08 / 0.45 |
+
+The same with sparkle on (`p1`, partner of the full reference), block: full R 9.91 / +3.42, G 11.61 / +1.68, B 8.57 / +2.34; glitter-free R 10.90 / +4.41, G 12.72 / +2.80, B 9.80 / +3.58. Binned tables by optical depth, by distance and per scene are in the files.
+
+Reading (inference unless marked):
+- Fact: for A, B and C the glitter-free image equals the full image, so the judgement of G and B on the glitter-free variant is the judgement on the full variant. In A, B and C the noise of the reference in G and B (blocks: A 17.0 / 11.3, B 3.2 / 5.3, C 5.8 / 11.0) is of the size of the difference to the present path (A 13.9 / 7.6, B 5.6 / 6.1, C 4.6 / 7.8). G and B per block are noise-limited there. The pooled signed means (719 blocks) are not noise-limited: the standard error of a pooled signed mean is about noise / 2 / sqrt(719), below 0.2 units. So the present path is darker than the reference by 3.5 / 4.2 / 1.5 units (R / G / B, full) and 2.5 / 3.1 / 0.2 (glitter-free) on average over A to D. That is a bias in the mean, not an error that the blocks show one by one.
+- D is the one scene with a real reflected sun disc and with small reference noise (0.1 / 0.5 / 0.6). Removing the glitter lowers the block error from 13.6 / 12.7 / 9.1 to 10.0 / 8.6 / 4.3, and the signed R and G stay negative (-4.2, -2.4). The glitter-free present path is still dark in R by 4 units and off by 10 in mean abs. I did not look for the cause.
+- Wind and sun (B against C): at 18 m/s and sun 1.0 the R error drops from 3.75 to 2.16 and B grows from 6.1 to 7.8 (blocks); with the noise in B-channel at 5 to 11, only R is a clean reading.
+
+### 13.5 Submission statistics (the rule: every measured submission at or under 10 ms)
+
+Counts are of measured advance dispatches plus `tally` dispatches, warm-up excluded. "Above 10" is `overAll`.
+
+| Run | Submissions | Mean ms | Max ms | Above 10 |
+| --- | --- | --- | --- | --- |
+| trial A, first (`7cc9ec4d4`) | 1140 | 4.51 | 8.9 | 0 |
+| trial A, `69e2ff50b` (twice) | 1191 and 1200 | 4.33 and 4.29 | 12.5 and 12.0 | 1 and 1 |
+| trial A, `ddc09dc4a` | 1206 | 4.24 | 7.8 | 0 |
+| trial B (`69e2ff50b`; 2 runs) | 1191, 1201 | 4.29, 4.26 | 7.8, 7.3 | 0, 0 |
+| trial C | 1195 | 4.30 | 7.4 | 0 |
+| trial D (2 runs) | 1186, 1200 | 4.33, 4.27 | 7.0, 7.4 | 0, 0 |
+| A, seed 1 / seed 7920 | 11357 / 11408 | 4.19 / 4.20 | 8.9 / 10.6 | 0 / 1 |
+| B, seeds | 7651 / 7651 | 4.29 / 4.29 | 8.9 / 8.8 | 0 / 0 |
+| C, seeds | 7957 / 7889 | 4.30 / 4.30 | 8.7 / 8.1 | 0 / 0 |
+| D, seeds | 6427 / 6444 | 4.29 / 4.29 | 8.9 / 8.2 | 0 / 0 |
+| `refcheck-c` probes | 303 | 3.8 to 4.9 | 8.6 | 0 |
+| `refcheck-d` probes (final) | 415 | 3.6 to 3.8 | 8.6 | 0 |
+| `prepare` B, C, D | per phase, see logs | terrain 3.5 to 3.7 | terrain max 5.2 to 6.0; `read` max 96 to 121 ms | 4 each (all in `read`, a CPU readback) |
+
+- Fact: the two A trials at `69e2ff50b` had one dispatch of 12.5 and 12.0 ms (rule: "go on only if the trial max is at or under 10"). I did not go on. I added the hold after a dispatch above 6 ms (`ddc09dc4a`) and ran the trial again: 7.8 ms, none above 10. B, C and D ran before this change and their trials and runs had no submission above 10 ms; the A run after it had one of 10.6 ms.
+- Total over the four long runs (8 seeds): 66,784 submissions, 1 above 10 ms (10.6 ms, A seed 7920) and none above 25 ms. Not recorded: the submissions of the `auxProbe` pass at the start of each `errormap part=ref` (a tiled pass with its own pacer that `errormap.ts` does not report), and the 4 frames of `part=pre` (max 3.7 to 4.4 ms from `limits.pacers`, 4 submissions each).
+- Throughput: spp per second over the whole frame, 2000 spp x 2 seeds: A 21.5, B 31.1, C 30.0, D 37.1 (the slowest pixel sets the time); time of the wave loops of the two seeds: A 186 s, B 128 s, C 133 s, D 108 s.
+
+### 13.6 What ran, what did not, and open items
+
+- Ran: tasks 1 to 5; trial and error map (full, glitter-free and the diagnostic disc-free variant) for A, B, C, D; refcheck c and d for the probes.
+- Not run: a separate `reference` still per scene (decision 3); `refcheck` a, b, e (probes unchanged, only c and d exercise `energyProbe` and `fluxProbe`); the frame-cost analysis of 11.4; B, C, D with a downwind camera (decision 2); scene B at the position of `open-sea-12` (decision 1); the foam and sparkle variants `p2` and `pg` beyond what the files show; the CPU oracle.
+- Open: (1) the sun-disc-after-exit estimator is the noise of G and B; a sun-direct next-event estimate at the exit would remove it (not written; it would change the estimator, so it needs a decision). (2) The mean bias of -3.5 / -4.2 / -1.5 (full) is a result about the present path against this reference; where it comes from by optical depth is in the binned tables, not analysed here. (3) Scene D glitter-free R and G stay 4 and 2.4 units dark with small noise: cause not found. (4) The submission statistic of the `auxProbe` pass. (5) The 10.6 ms submission in A seed 7920 and the 12 ms trials of A show that heavy pixels in A (shallow water, grazing rays) make dispatch time spike above the model; the hold lowers but does not prove an upper bound.
+- Processes: every run closed its own Chrome and Bun; the Chrome of the owner was not touched (I started each Chrome through Playwright and stopped it with its run; the check of the process list at the end is in the report to the orchestrating session).
