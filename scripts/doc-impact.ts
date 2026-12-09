@@ -352,9 +352,8 @@ export function fileMentions(path: string): Mention[] {
       if (out.some((m) => m.file === file && m.line === ref.line)) continue;
       if (
         t === path ||
-        path.endsWith(`/${t}`) ||
-        (t.includes('/') && t.endsWith(tail)) ||
-        t === base
+        (!path.startsWith('scratch/') &&
+          (path.endsWith(`/${t}`) || (t.includes('/') && t.endsWith(tail)) || t === base))
       ) {
         out.push({ file, line: ref.line, text: linesOf(file)[ref.line - 1]?.trim() ?? ref.text });
       }

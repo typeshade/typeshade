@@ -78,6 +78,7 @@ export function fakeDevice(
     end: () => commands.push('end'),
   };
   const device = {
+    lost: new Promise<never>(() => undefined),
     features: new Set(features),
     limits,
     queue: {

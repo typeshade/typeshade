@@ -151,7 +151,7 @@ for (const [variant, checkout] of [
 }
 
 async function measure({ fixture, samples, warmup, workload, batch }) {
-  const { createRuntime, configure, array } = await import('typeshade/runtime');
+  const { createDevice, configure, array } = await import('typeshade/runtime');
   const { fuse } = await import('typeshade/fuse');
   const adapter = await navigator.gpu.requestAdapter();
   if (
@@ -161,7 +161,7 @@ async function measure({ fixture, samples, warmup, workload, batch }) {
   )
     throw new Error('Require SwiftShader timestamps');
   const device = await adapter.requestDevice({ requiredFeatures: ['timestamp-query'] });
-  configure({ runtime: await createRuntime({ device }), prefer: ['webgpu'] });
+  configure({ runtime: { device: (await createDevice({ device })).native }, prefer: ['webgpu'] });
   const errors = [];
   device.addEventListener('uncapturederror', (e) => errors.push(e.error.message));
   const { C, P, M, data } = fixture;

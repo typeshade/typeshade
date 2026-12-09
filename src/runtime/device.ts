@@ -581,7 +581,7 @@ export async function createDevice(options: DeviceOptions = {}): Promise<Device>
           poolBytes,
           fp64Flavor,
           timeBudgetMs,
-          webgpuRuntime(d, frames),
+          webgpuRuntime(d, frames, true),
           await probe(d),
         );
       skipped.push({ tier, reason: 'there is no WebGPU device' });

@@ -4,7 +4,7 @@
 import { configure } from '../src/runtime/host/runtime.js';
 import { byteSize, pack } from '../src/core/host-entry.js';
 import { glslNameOf, layoutFromPack } from '../src/core/manifest-types.js';
-import { createRuntime, type Pack, type Runtime } from '../src/runtime.js';
+import { createDevice, type Device, type Pack } from '../src/runtime.js';
 import { observeDrawShaders } from '../journeys/_host-import/src/draw-shader-observer.js';
 import {
   uniforms,
@@ -88,7 +88,7 @@ async function hostDraw(
 }
 
 async function manifestDraw(
-  rt: Runtime,
+  rt: Device,
   run: BareUniformRun,
   spec: UniformSpec,
   changed: boolean,
@@ -105,7 +105,7 @@ async function manifestDraw(
     await frame.submit();
     const pixels = [...(await out.read())];
     if (rt.tier === 'webgl2') {
-      const gl = rt.device as WebGL2RenderingContext;
+      const gl = rt.native as WebGL2RenderingContext;
       const error = gl.getError();
       if (error !== gl.NO_ERROR) throw new Error(`manifest WebGL error ${error}`);
     }
@@ -231,8 +231,8 @@ function blockProbe(
 }
 
 export async function runBareUniforms(runs: readonly BareUniformRun[]): Promise<BareUniformReport> {
-  const gpu = await createRuntime({ prefer: ['webgpu'] });
-  let gl: Runtime | undefined;
+  const gpu = await createDevice({ prefer: ['webgpu'] });
+  let gl: Device | undefined;
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 1;
   const native = canvas.getContext('webgl2', { antialias: false });
@@ -249,7 +249,7 @@ export async function runBareUniforms(runs: readonly BareUniformRun[]): Promise<
     } catch {
       brokenShader = true;
     }
-    gl = await createRuntime({ prefer: ['webgl2'] });
+    gl = await createDevice({ prefer: ['webgl2'] });
     if (gpu.tier !== 'webgpu' || gl.tier !== 'webgl2')
       throw new Error('bare uniforms require both GPU tiers');
     for (const run of runs) {
@@ -291,8 +291,8 @@ export async function runBareUniforms(runs: readonly BareUniformRun[]): Promise<
   } finally {
     observed?.close();
     native?.getExtension('WEBGL_lose_context')?.loseContext();
-    gpu.destroy();
-    gl?.destroy();
+    await gpu.dispose();
+    await gl?.dispose();
   }
 }
 

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { RhiBuffer, RhiDevice } from '../../rhi/rhi.js';
 import { packModule } from '../../compiler/ts/pack.js';
 import { bothTake } from '../../testing/both-halves.js';
-import { createRuntime } from '../runtime.js';
+import { createDevice } from '../device.js';
 import { cpuDevice } from '../../rhi/cpu.js';
 import { BufferPool, type Taken } from './buffer-pool.js';
 import { poolDevice } from './testing/pool-device.js';
@@ -32,7 +32,7 @@ const manifestOf = (source: string, fileName: string) =>
 
 async function computing(console: boolean) {
   const fake = poolDevice();
-  const rt = await createRuntime({ device: fake.device, console: () => undefined });
+  const rt = await createDevice({ device: fake.device, console: () => undefined });
   const pipeline = await rt.load(manifestOf(LOGS, 'logs.shade.ts'), { console }).compute('main');
   const bindings = () => ({ xs: new Float32Array(4) });
   return { fake, rt, pipeline, bindings };
@@ -107,7 +107,7 @@ describe('a frame hands back what it took, and no more', () => {
 describe('the free buffers of the pool', () => {
   it('stay at or under 64 MiB, and the least recently returned are destroyed', async () => {
     const fake = poolDevice();
-    const rt = await createRuntime({ device: fake.device });
+    const rt = await createDevice({ device: fake.device });
     const pipeline = await rt.load(manifestOf(DRAW, 'draw.shade.ts')).render();
     const target = rt.texture({ size: [4, 4], format: 'rgba8unorm' });
     const bytes = new ArrayBuffer(65 * MIB);
@@ -213,13 +213,13 @@ describe('destroy of the pool', () => {
   });
 });
 
-describe('destroy of the runtime after a console submit', () => {
+describe('dispose of the device after a console submit', () => {
   it('leaves no buffer alive', async () => {
     const { fake, rt, pipeline, bindings } = await computing(true);
     const frame = rt.frame();
     frame.dispatch(pipeline, bindings(), 1);
     await frame.submit();
-    rt.destroy();
+    await rt.dispose();
     await settle();
     expect(fake.made.length).toBeGreaterThan(0);
     expect(fake.made.filter((b) => !b.destroyed)).toEqual([]);
@@ -268,11 +268,11 @@ describe('destroy of the pool with lists that are open', () => {
   });
 });
 
-describe('destroy of the runtime with an open frame or encoder', () => {
+describe('dispose of the device with an open frame or encoder', () => {
   it('leaves no buffer alive when a frame was recorded and not submitted', async () => {
     const { fake, rt, pipeline, bindings } = await computing(true);
     rt.frame().dispatch(pipeline, bindings(), 1);
-    rt.destroy();
+    await rt.dispose();
     await settle();
     expect(fake.made.length).toBeGreaterThan(0);
     expect(fake.made.filter((b) => !b.destroyed)).toEqual([]);
@@ -281,7 +281,7 @@ describe('destroy of the runtime with an open frame or encoder', () => {
   it('leaves no buffer alive when a host encoder was recorded and not submitted', async () => {
     const { fake, rt, pipeline, bindings } = await computing(true);
     pipeline.dispatch(fake.device.createCommandEncoder(), bindings(), 1);
-    rt.destroy();
+    await rt.dispose();
     await settle();
     expect(fake.made.length).toBeGreaterThan(0);
     expect(fake.made.filter((b) => !b.destroyed)).toEqual([]);

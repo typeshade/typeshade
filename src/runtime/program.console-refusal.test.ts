@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { packModule } from '../compiler/ts/pack.js';
 import { bothTake } from '../testing/both-halves.js';
-import { createRuntime } from './runtime.js';
+import { createDevice } from './device.js';
 import { poolDevice } from './program/testing/pool-device.js';
 
 const COMPUTE = `"use typeshade";
@@ -26,7 +26,7 @@ const manifestOf = (source: string, fileName: string) =>
 
 async function loaded() {
   const fake = poolDevice();
-  const rt = await createRuntime({ device: fake.device, console: () => undefined });
+  const rt = await createDevice({ device: fake.device, console: () => undefined });
   const program = (source: string, fileName: string) =>
     rt.load(manifestOf(source, fileName), { console: true });
   return { fake, rt, program };
