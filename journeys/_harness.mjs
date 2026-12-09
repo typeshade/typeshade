@@ -351,7 +351,7 @@ async function runOnGpu(job) {
   const events = [];
   const dev = await createDevice({
     prefer: job.tier !== undefined ? [job.tier] : ['webgpu', 'webgl2'],
-    console: (e) => events.push(e),
+    ...(job.tier === 'webgl2' ? {} : { console: (e) => events.push(e) }),
     ...(job.consoleCapacity !== undefined ? { consoleBytes: 4 * (2 + job.consoleCapacity) } : {}),
   });
   const TYPED = { u32: Uint32Array, i32: Int32Array, f32: Float32Array, f64: Float64Array };
