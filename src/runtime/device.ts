@@ -37,13 +37,9 @@ import type { Pack, PackBindings } from '../core/manifest-types.js';
 import type { Frame, LoadOptions, Runtime } from './runtime.js';
 import type { Program } from './program.js';
 import { FrameLayer } from './device/frame-layer.js';
+import { BYTES, elementOf, type PooledElement, type Slot } from './device/pooled.js';
 import { checkCapabilities, instanceRequest, requestFor } from './device/request.js';
-import {
-  cpuRuntime,
-  frameOptionsOf,
-  webgl2Runtime,
-  webgpuRuntime,
-} from './device/runtimes.js';
+import { cpuRuntime, frameOptionsOf, webgl2Runtime, webgpuRuntime } from './device/runtimes.js';
 import { checkTextureOptions, framesHold } from './device/texture-options.js';
 import {
   forgetOwner,
@@ -69,28 +65,8 @@ import type {
   DeviceUse,
 } from './device/types.js';
 
-type PooledElement = ZeroedElement | 'f64';
-
-interface Slot {
-  readonly state: ResidentArrayState;
-  readonly key: string | undefined;
-  readonly element: PooledElement | undefined;
-  readonly length: number;
-  readonly bytes: number;
-}
-
 const DEFAULT_TIME_BUDGET_MS = 250;
 const MOST_TIME_BUDGET_MS = 60000;
-
-function elementOf(v: unknown): PooledElement | undefined {
-  if (v instanceof Float32Array) return 'f32';
-  if (v instanceof Int32Array) return 'i32';
-  if (v instanceof Uint32Array) return 'u32';
-  if (v instanceof Float64Array) return 'f64';
-  return undefined;
-}
-
-const BYTES: Record<PooledElement, number> = { f32: 4, i32: 4, u32: 4, f64: 8 };
 
 let count = 0;
 
