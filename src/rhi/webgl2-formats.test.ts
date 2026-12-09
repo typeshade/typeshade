@@ -130,8 +130,10 @@ describe('the formats of the WebGL2 backend', () => {
     const texture = device.createTexture({ size: [2, 2, 1], format: 'rgba8unorm', usage: [] });
     device.writeTexture(texture, new Uint8Array(512), 256, 3, 2);
     const rows = calls.filter((c) => c.startsWith('pixelStorei(UNPACK_ROW_LENGTH'));
-    expect(rows).toHaveLength(2);
-    expect(rows[1]).toBe('pixelStorei(UNPACK_ROW_LENGTH,0)');
+    expect(rows).toHaveLength(3);
+    expect(rows[0]).toBe('pixelStorei(UNPACK_ROW_LENGTH,0)');
+    expect(rows[1]).not.toBe('pixelStorei(UNPACK_ROW_LENGTH,0)');
+    expect(rows[2]).toBe('pixelStorei(UNPACK_ROW_LENGTH,0)');
     expect(calls).toContain('pixelStorei(UNPACK_ALIGNMENT,1)');
   });
 
@@ -139,7 +141,9 @@ describe('the formats of the WebGL2 backend', () => {
     const { device, calls } = make();
     const texture = device.createTexture({ size: [2, 2, 1], format: 'rgba8unorm', usage: [] });
     device.writeTexture(texture, new Uint8Array(16), 8, 2, 2);
-    expect(calls.filter((c) => c.startsWith('pixelStorei(UNPACK_ROW_LENGTH'))).toEqual([]);
+    expect(calls.filter((c) => c.startsWith('pixelStorei(UNPACK_ROW_LENGTH'))).toEqual([
+      'pixelStorei(UNPACK_ROW_LENGTH,0)',
+    ]);
   });
 
   it.each([
