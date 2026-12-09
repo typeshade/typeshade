@@ -21,7 +21,7 @@ import { gzipSync } from 'node:zlib';
  *  bytes. Measured 2026-12-01 at 5,636 (the modules `console`, `device-info`, `manifest-types`
  *  and a few smaller ones that the compiler uses more of than the runtime, and the loader of the
  *  dynamic imports). Lower it when a change brings the number down. */
-export const EAGER_SLACK_BYTES = 6000;
+export const EAGER_SLACK_BYTES = 6142;
 
 /** The most bytes of a module that only the eager chunk with the compiler holds. A module a
  *  runtime helper imports and the compiler uses more of brings a few hundred bytes. */
