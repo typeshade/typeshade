@@ -5,7 +5,7 @@
 // again needs no TypeScript front end: the IR and the backends are enough. `repack` emits a
 // manifest again from the portable IR it carries (`packModule(m, { ir: true })`), under the
 // options the manifest records it was packed under (change 0028), and the program runtime takes
-// it as a plug-in, `createRuntime({ emit: repack })`, so the runtime never imports it itself. Its
+// it as a plug-in, `createDevice({ emit: repack })`, so the runtime never imports it itself. Its
 // module closure holds no file of the front end and no `typescript`, which
 // `scripts/bundle-boundary.ts` holds in CI with a size budget.
 
@@ -30,11 +30,11 @@ import { VERSION } from './core/version.js';
  *
  * @example
  * ```ts
- * import { createRuntime } from 'typeshade/runtime';
+ * import { createDevice } from 'typeshade/runtime';
  * import { repack } from 'typeshade/emit';
  *
- * const rt = await createRuntime({ emit: repack });
- * const program = rt.load(manifest, { console: true }); // recorded, though the build did not
+ * const device = await createDevice({ emit: repack });
+ * const program = device.load(manifest, { console: true }); // recorded, though the build did not
  * ```
  *
  * @throws `TypeError` when the manifest carries no IR, and when another package version wrote

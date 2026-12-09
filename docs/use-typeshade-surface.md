@@ -357,7 +357,7 @@ export function fs(
   gate's evidence.
 - A shape over WebGPU's default compute limits (`x` and `y` 256, `z` 64, 256 invocations in all)
   compiles with a warning (`TS8026`) naming the limit, since only a device requested with that
-  limit raised runs it. `createRuntime({ programs })` requests that limit, where the adapter supports it (§69). The runtime checks a selected shape against the active device's per-axis
+  limit raised runs it. `createDevice({ programs })` requests that limit, where the adapter supports it (§69). The Device checks a selected shape against the active device's per-axis
   and total-invocation limits before creating the pipeline:
   `compute workgroup shape [16, 16, 2] has 512 invocations, over maxComputeInvocationsPerWorkgroup (256). WebGPU guarantees no more, so a device requested without raising that limit refuses the pipeline.`
 - A `portable` kernel's workgroup stays one-dimensional (`SD0111`): the WebGL2 lowering draws one
@@ -8408,7 +8408,7 @@ and GLSL ES 3.00 record nothing: the call is removed, and the writes of its argu
 emitted byte depends on a console call.
 
 Normal packed and Vite manifests separately retain a recorded variant for reachable, recordable
-calls (§69). Its presence enables no logging. `rt.load(manifest, { console: true })` selects it;
+calls (§69). Its presence enables no logging. `device.load(manifest, { console: true })` selects it;
 pack or Vite `console: 'never'` omits it. The ordinary WGSL and GLSL still record nothing.
 
 **On WebGPU, when the compile asks.** `compile(src, { console: 'gpu' })` makes the WGSL record
@@ -8474,7 +8474,7 @@ the tier, the call's file and line, and the invocation when the event has one.
 - The warning for calls that did not fit the buffer carries the `GPU` prefix and names the entry.
 
 The events keep their shape: a host that shows them itself passes a sink,
-`createRuntime({ console: sink })` (§69), and prints nothing.
+`createDevice({ console: sink })` (§69), and prints nothing.
 
 **The editor** declares each method as the standard console does, taking any argument, except
 `table`, which takes one, and reports what the compiler refuses among them in the compiler's
@@ -8614,7 +8614,7 @@ This makes fusion identities portable; source spans and other metadata can still
 
 Normal production manifests retain `variants.console` only when an entry reaches recordable calls.
 This adds no recording or printing to ordinary calls. A program-runtime host can select it with
-`rt.load(manifest, { console: true })` without an emitter or IR (§69).
+`device.load(manifest, { console: true })` without an emitter or IR (§69).
 `'never'` also omits this optional variant to reduce generated size.
 
 A value that is none of the three is a `TypeError` when the config loads. `typeshade({ ir: true })`
@@ -10912,7 +10912,7 @@ const shown = packModule(module, {
   emit: { level: 'O1', parens: 'minimal', fp64Flavor: 'integer' },
 });
 shown.emit; // { level: 'O1', parens: 'minimal', fp64Flavor: 'integer' }
-const program = rt.load(shown); // runs the WGSL its reader was shown, with the bindings it lists
+const program = device.load(shown); // runs the WGSL its reader was shown, with the bindings it lists
 ```
 
 **The program runtime.** `typeshade/runtime` loads a manifest and runs it on WebGPU, or on WebGL2
@@ -10925,28 +10925,29 @@ is 129,192 bytes, below the retained 36,293/129,352 initial/aggregate caps.
 Applications can omit unused exports through their bundler:
 
 ```ts
-import { createRuntime } from 'typeshade/runtime';
+import { createDevice } from 'typeshade/runtime';
 import particles from './particles.shade.ts'; // the manifest (§64)
 
-const rt = await createRuntime({ programs: [particles] }); // or { device }, the host's own
-const step = await rt.load(particles).compute('step');
-const frame = rt.frame();
+const device = await createDevice({ programs: [particles] }); // or { device }, the host's own
+const step = await device.load(particles).compute('step');
+const frame = device.frame();
 frame.dispatch(step, { params: { dt: 0.016 }, particles: gpuBuffer }, 64);
 await frame.submit(); // console lines print here
 ```
 
-- **The device** is the host's (`createRuntime({ device })`, never destroyed), or one the runtime
-  requests with the features and limits `programs` need and the limits `createRuntime({ limits })` names
-  (change 0051); `rt.device` is it either way, and `rt.limits` reports its limits. `runtime()` is the
-  default runtime.
-- **The tier** is `rt.tier`, `'webgpu'` or `'webgl2'` (change 0054). Given a device, the runtime
+- **The device** is the host's (`createDevice({ device })`, never destroyed), or one the Device
+  requests with the features and limits `programs` need and the limits `createDevice({ limits })` names
+  (change 0051); `device.native` is it either way (`null` on the CPU tier), and `device.limits`
+  reports its limits. `createRuntime()` and `runtime()` are deprecated (change 0174): open a device
+  with `createDevice()` and keep the object.
+- **The tier** is `device.tier`, `'webgpu'`, `'webgl2'` or `'cpu'` (change 0054). Given a device, the Device
   runs on the tier it belongs to: a `GPUDevice` or a `WebGL2RenderingContext`. Given none, it
-  tries the tiers of `createRuntime({ prefer })` in order, `['webgpu', 'webgl2']` by default,
-  and makes a WebGL2 context of its own; a list of one tier makes it required, and where no tier
-  is here the promise rejects, naming why for each. `runtime()` falls to the call layer's WebGL2
-  context where there is no WebGPU. On WebGL2 a compute entry runs as the pass program its
+  tries the tiers of `createDevice({ prefer })` in order, `['webgpu', 'webgl2', 'cpu']` by default;
+  a list of one tier makes it required, and where no tier of the list is here the promise
+  rejects, naming why for each. A `webgl2` Device with no context of its own runs on the call
+  layer's WebGL2 context. On WebGL2 a compute entry runs as the pass program its
   manifest carries (`gl.computes`), which the runtime reads and never builds, so it still ships no
-  compiler. A dispatch is recorded into `rt.frame()` and runs at `submit()`, after every call and
+  compiler. A dispatch is recorded into `device.frame()` and runs at `submit()`, after every call and
   frame submitted before it. A plain value is packed when the dispatch is recorded and read back
   into nothing, as on WebGPU; a `Buffer` of scalars is the array it holds, and a dispatch that
   writes it writes back into it, which `read()` returns. Overrides are pinned in the pass program, one for
@@ -10958,7 +10959,7 @@ await frame.submit(); // console lines print here
   `WebGLSampler` whose compare mode is set). An entry with no pass program is refused with a
   `TypeError` that gives its reason (a 1D, cube array or multisampled texture has no GLSL ES
   3.00 sampler, and WebGL2 renders to no `rgba8snorm` texture the entry writes). A storage
-  texture is a runtime texture of the binding's format, which `rt.texture({ storage: true })`
+  texture is a runtime texture of the binding's format, which `device.texture({ storage: true })`
   makes on either tier: the dispatch reads its texels in before the first pass and draws them
   back after the last (§33). A host's own `WebGLTexture` is not supported yet on the WebGL2 tier
   (Rule 11.11), since the runtime has no way to learn its size, and so is a `texture_storage_2d_array`, since a runtime texture is 2D. The
@@ -10969,7 +10970,7 @@ await frame.submit(); // console lines print here
   A draw on WebGL2 links the vertex and fragment programs the manifest carries (`gl.vertices`,
   `gl.draws`), and keeps WebGPU's conventions: a texture's row 0 is the top row a pass draws, a
   fragment's `position` is WebGPU's, a stored depth is the value WebGPU stores, and
-  `frontFace: 'ccw'` culls what WebGPU culls. `rt.texture()` makes a 2D texture of one layer in
+  `frontFace: 'ccw'` culls what WebGPU culls. `device.texture()` makes a 2D texture of one layer in
   any format WebGL2 has (a float target needs `EXT_color_buffer_float`, which the runtime turns on
   where the context has it), and `read()` and `readFloats()` read it back as on WebGPU, depth32float
   included. A colour target is a runtime texture, or the runtime's context for its canvas: the
@@ -10989,35 +10990,35 @@ await frame.submit(); // console lines print here
   on a format other than `depth24plus`, `depth32float` and `depth24plus-stencil8`. It refuses a
   non-zero depth-bias clamp when the context lacks `EXT_polygon_offset_clamp`. It refuses a draw that
   binds the depth attachment of its own pass as a texture. It refuses a frame's
-  `encoder`, a pass's `raw` encoder and `rt.submit(encoders)`.
+  `encoder`, a pass's `raw` encoder and `device.submit(encoders)`.
   To learn what the WebGL2 tier refuses while you develop on WebGPU, run the host a second time
-  with `createRuntime({ prefer: ['webgl2'] })`.
+  with `createDevice({ prefer: ['webgl2'] })`.
 
   ```ts
-  const rt = await createRuntime({ device: canvas.getContext('webgl2')! });
-  const sky = await rt.load(scene).render({ targets: ['rgba8unorm'] });
-  const frame = rt.frame();
-  frame.pass({ color: [{ target: rt.device, clear: [0, 0, 0, 1] }] }, (p) =>
+  const device = await createDevice({ device: canvas.getContext('webgl2')! });
+  const sky = await device.load(scene).render({ targets: ['rgba8unorm'] });
+  const frame = device.frame();
+  frame.pass({ color: [{ target: device.native, clear: [0, 0, 0, 1] }] }, (p) =>
     p.draw(sky, { sky: { color: [0.2, 0.4, 0.8, 1], z: 0.9 } }, { count: 3 }),
   );
   await frame.submit();
   ```
 
   ```ts
-  const rt = await createRuntime({ prefer: ['webgl2'] }); // or { device: canvas.getContext('webgl2') }
-  rt.tier; // 'webgl2'
+  const device = await createDevice({ prefer: ['webgl2'] }); // or { device: canvas.getContext('webgl2') }
+  device.tier; // 'webgl2'
   const sums = array(new Float32Array(256));
-  const frame = rt.frame();
-  frame.dispatch(await rt.load(reduce).compute('main'), { values, sums }, 4);
+  const frame = device.frame();
+  frame.dispatch(await device.load(reduce).compute('main'), { values, sums }, 4);
   await frame.submit();
   await sums.read(); // what the dispatch wrote
   ```
-- **A program** comes from `rt.load(manifest)`, which refuses another schema and a feature the
+- **A program** comes from `device.load(manifest)`, which refuses another schema and a feature the
   device lacks. `program.compute(entry, options)` resolves to a cached pipeline, laid out from the
   manifest: the bindings its entries reach, visible to the stages that reach them. `program.render(state)`
   resolves to a cached `RenderPipeline`. The same state, with a default written or omitted, gives
   the same object. A state that differs only in `blendConstant` or in `depth.stencil.reference` gives a new `RenderPipeline` over
-  the one GPU pipeline. A pipeline whose entries need more of a limit than `rt.limits` reports is
+  the one GPU pipeline. A pipeline whose entries need more of a limit than `device.limits` reports is
   refused before WebGPU sees it: the promise rejects with a `TypeError` that names the entry, its
   line, the limit and both numbers (change 0051). `dispatch()` and `draw()` refuse with a `RangeError`
   a buffer larger than the device binds or makes, and a dispatch with more workgroups in one
@@ -11087,7 +11088,7 @@ await frame.submit(); // console lines print here
   an override are two pipelines, and the same values give the same pipeline back.
 
   ```ts
-  const program = rt.load(scene);
+  const program = device.load(scene);
   const fine = await program.render({ targets: ['bgra8unorm'], constants: { quality: 3 } });
   const coarse = await program.render({ targets: ['bgra8unorm'], constants: { quality: 1 } });
   const step = await program.compute('step', { constants: { iterations: 64 } });
@@ -11128,15 +11129,15 @@ await frame.submit(); // console lines print here
 
   ```ts
   // The program declares `level: texture_2d<f32>` and reads it with textureLoad alone.
-  const level = rt.texture({ size: [width, height], format: 'r32float' });
-  const effect = await rt.load(program).render({ targets: [format] });
+  const level = device.texture({ size: [width, height], format: 'r32float' });
+  const effect = await device.load(program).render({ targets: [format] });
   frame.pass({ color: [context] }, (pass) => pass.draw(effect, { level }, { count: 3 }));
   ```
 - **Bindings go by name.** A draw or a dispatch takes `{ name: value }`: a plain host value
   (Rule 8.21), packed by the binding's layout into buffers the runtime reuses; for a storage
   array with no size, a `Buffer` of the scalars (§65), uploaded on its first use and bound as it
   is after, a zeroed one made on its first use on WebGPU with no upload (§65); a `Texture` or a `Sampler` from
-  `rt.texture()` and `rt.sampler()`; or the host's own `GPUBuffer`, `GPUTexture` or
+  `device.texture()` and `device.sampler()`; or the host's own `GPUBuffer`, `GPUTexture` or
   `GPUSampler`. An unknown name, a missing binding and a value of the wrong shape are a
   `TypeError` naming the entry, its line and the binding. A plain value is packed into a buffer
   of its own at each draw and each dispatch, so draws of one pass that bind different values of
@@ -11144,7 +11145,7 @@ await frame.submit(); // console lines print here
   draw shares. A value that is no array is passed as plain data at each draw (change 0138,
   Amendment A11, Q3). A frame that repeats its shapes creates no GPU object.
 - **Bindings are typed from the manifest** (change 0030). A module's default export carries the
-  bindings each entry reaches (§64), and the runtime carries them through: `rt.load(program)` is
+  bindings each entry reaches (§64), and the runtime carries them through: `device.load(program)` is
   a `Program` of them, `compute(entry)` a pipeline of that entry's bindings, `render(state)` one
   of the bindings its vertex and fragment entries reach, and `draw` and `dispatch` take those.
   `tsc` then refuses a misspelled binding, a missing binding or field, a value of the wrong shape
@@ -11160,29 +11161,29 @@ await frame.submit(); // console lines print here
 
   ```ts
   import mesh from './mesh.shade.ts';
-  const pipeline = await rt.load(mesh).render({ vertex: 'vs', fragment: 'fs' });
+  const pipeline = await device.load(mesh).render({ vertex: 'vs', fragment: 'fs' });
   pass.draw(pipeline, { veiw: { viewProj, time } }, geometry);
   //                    ~~~~ tsc: an error at this argument, which names "veiw"
   ```
 - **A frame** is one encoder: `frame.dispatch()` and `frame.pass(targets, record)`, a render pass
   into textures or a canvas context, then `submit()`. A host that owns its encoders records with
   `pipeline.dispatch(encoder, …)`, or with `pipeline.dispatch(pass, …, { encoder })` and
-  `pipeline.draw(pass, …, { encoder })` into a pass, and submits with `rt.submit(encoder)`. A
+  `pipeline.draw(pass, …, { encoder })` into a pass, and submits with `device.submit(encoder)`. A
   host pass needs `{ encoder }`, the `GPUCommandEncoder` that began the pass, because WebGPU gives
   no way from a pass to its encoder and the runtime holds the buffers of a record until that
   encoder is submitted. A call into a host pass with no `{ encoder }` is
   refused, except into the `raw` pass of the `frame.pass` that is running. `{ encoder }` with a target
   that is not a host pass is refused, and so is `{ encoder }` on WebGL2. A pass that was given
-  another encoder than before is refused, and so is an encoder that `rt.submit` took already. The
+  another encoder than before is refused, and so is an encoder that `device.submit` took already. The
   runtime cannot check that the encoder is the one that began the pass. A host that submits with
   `device.queue.submit` gives the runtime no event, and the buffers of that encoder stay until
-  `rt.destroy()`.
+  `await device.dispose()`.
 
   ```ts
   const pass = encoder.beginComputePass();
   pipeline.dispatch(pass, { params, xs, out }, 1, { encoder });
   pass.end();
-  await rt.submit(encoder);
+  await device.submit(encoder);
   pipeline.dispatch(pass, { params, xs, out }, 1);
   //  ^ refused: dispatch() into a GPUComputePassEncoder needs the encoder that began the pass:
   //    write dispatch(pass, bindings, workgroups, { encoder }).
@@ -11339,22 +11340,22 @@ await frame.submit(); // console lines print here
   A read reads what was submitted before the call. Its copy is recorded and submitted before the
   read awaits anything, so the queue runs it after every submit made before the call and before
   every one made after it: a frame submitted while the read is pending draws after the copy, and
-  the bytes or the numbers are the texture as it was. `frame.submit()` and `rt.submit(…)` hand the
+  the bytes or the numbers are the texture as it was. `frame.submit()` and `device.submit(…)` hand the
   queue their commands before their own first `await`, so a frame counts as submitted from the
   call and not from the moment its promise resolves, and a frame that is recorded and not yet
   submitted is not read. The read keeps the size the texture had at the call, whatever `resize()`
   does after.
 
   ```ts
-  const hdr = rt.texture({ size: [width, height], format: 'rgba16float' });
+  const hdr = device.texture({ size: [width, height], format: 'rgba16float' });
   // …a frame draws into it, and is submitted…
   const radiance = await hdr.readFloats(); // r, g, b, a of each texel, row by row
   const halves = await hdr.read(); // the same texels' bytes, 8 to a texel
   ```
 - **What a host writes, and what it may leave out.** The JSDoc of `RenderState`, `PassTargets`,
   `Geometry`, `TextureOptions` and `SamplerOptions` gives each field's default, which the API
-  reference shows. A plain options object of `rt.sampler()` or `rt.texture()` that sets a key the options do not take
-  is refused with a `TypeError` that names the key and the keys taken (OD-13); `rt.sampler()`'s type refuses it too. `render()` picks the program's only vertex and fragment entry, or the ones
+  reference shows. A plain options object of `device.sampler()` or `device.texture()` that sets a key the options do not take
+  is refused with a `TypeError` that names the key and the keys taken (OD-13). `render()` picks the program's only vertex and fragment entry, or the ones
   `vertex` and `fragment` name, and `fragment: null` is a depth-only pipeline. A target is
   `rgba8unorm` unless named; depth compares `'less'` and writes; a primitive is a triangle list,
   counter-clockwise, not culled. A pass clears colour to transparent black and depth to 1, which
@@ -11368,18 +11369,18 @@ await frame.submit(); // console lines print here
   Q3). A `Buffer` of any other element there is a `TypeError` naming the field:
 
   ```ts
-  const depth = rt.texture({ size: [width, height], format: 'depth24plus' });
-  const sky = await rt.load(skyProgram).render({
+  const depth = device.texture({ size: [width, height], format: 'depth24plus' });
+  const sky = await device.load(skyProgram).render({
     targets: [format],
     depth: { format: 'depth24plus', compare: 'always', write: false }, // drawn behind everything
   });
-  const mesh = await rt.load(meshProgram).render({
+  const mesh = await device.load(meshProgram).render({
     targets: [format],
     depth: { format: 'depth24plus' }, // compares 'less' and writes
     primitive: { cullMode: 'back' },
   });
 
-  const frame = rt.frame();
+  const frame = device.frame();
   frame.pass({ color: [context], depth }, (pass) => {
     pass.draw(sky, { view }, { count: 3 }); // a full-screen triangle: no vertex buffer
     pass.draw(mesh, { view, model }, { count: indices.length, vertices, indices });
@@ -11389,9 +11390,9 @@ await frame.submit(); // console lines print here
 - **The console.** `load(m, { console: true })` selects `m.console` or `m.variants.console` without
   an emitter or IR. Only `m.console` enables recording by default; an optional variant remains
   quiet. `console: false` disables recording in either form. A program loaded to record binds a console buffer for each dispatch and draw, and
-  the submit reads it back: each event reaches `createRuntime({ console: sink })`, or is printed
+  the submit reads it back: each event reaches `createDevice({ console: sink })`, or is printed
   on the host's console, with a warning for the calls the buffer had no room for (`'print'`, the
-  default). `frame.submit()` and `rt.submit(…)` resolve to what those buffers held,
+  default). `frame.submit()` and `device.submit(…)` resolve to what those buffers held,
   `{ console: [{ entry, lines, dropped }, …] }`: a row for each dispatch and draw that recorded,
   in the order they were recorded, with its entry (a draw's is its fragment entry), the lines the
   buffer kept, one for each `console.*` call whether it was printed or handed to the sink, and
@@ -11400,30 +11401,31 @@ await frame.submit(); // console lines print here
   lines takes the count.
 
   ```ts
-  const rt = await createRuntime({ console: (event) => captured.push(event) });
+  const device = await createDevice({ console: (event) => captured.push(event) });
   // …
   const { console: buffers } = await frame.submit();
   for (const { entry, lines, dropped } of buffers)
     status.textContent = `${entry}: ${lines} lines kept, ${dropped} dropped`;
   ```
 
-**One device for both layers.** `configure({ runtime: rt })` puts the calls of §64, §65 and §67
-on `rt`'s device, and `runtime()`, the default runtime, is on the device the calls use, so a
-`Buffer` or a `Texture` made on either layer is used on the other; a call that takes an image
-takes a runtime's `Texture` as it is, and a draw that falls to WebGL2 refuses one.
+**One device for both layers.** `configure({ runtime: { device: device.native } })` puts the calls
+of §64, §65 and §67 on that device. A `Device` runs its frames and its kernel calls on one device,
+so a `Buffer` or a `Texture` made on either layer is used on the other; a call that takes an image
+takes a device's `Texture` as it is, and a draw that falls to WebGL2 refuses one. `runtime()`, the
+deprecated default runtime, is on the device the calls use.
 
-**Runtime information.** `rt.info` uses the same frozen `DeviceInfo` snapshot as a device
-owner (§65; change 0083, Rules 11.11 and 11.17). It describes `rt.device`, including a supplied
+**Runtime information.** `device.info` uses the same frozen `DeviceInfo` snapshot as a device
+owner (§65; change 0083, Rules 11.11 and 11.17). It describes `device.native`, including a supplied
 WebGPU device or WebGL2 context. Identity remains unavailable when that object cannot report it.
-It remains readable after `rt.destroy()` or device loss as historical information. Native
+It remains readable after `await device.dispose()` or device loss as historical information. Native
 handles remain on the documented escape hatches; the snapshot contains none.
 
 ```ts
-import { buildInfo, createRuntime } from 'typeshade/runtime';
+import { buildInfo, createDevice } from 'typeshade/runtime';
 
-const rt = await createRuntime();
-const information = { build: buildInfo, device: rt.info };
-rt.destroy(); // information still describes the device that opened
+const device = await createDevice();
+const information = { build: buildInfo, device: device.info };
+await device.dispose(); // information still describes the device that opened
 ```
 
 **A device owner.** `createDevice(options)` opens the owner of your kernel calls and entry calls
@@ -11431,9 +11433,9 @@ rt.destroy(); // information still describes the device that opened
 'webgl2', 'cpu'] })` tries the tiers in order and opens on the first that does, reporting it as
 `dev.tier` and each earlier tier's reason in `dev.skipped`, and the tiers after it stay the
 fallback of a call it cannot run. `createDevice({ device })` takes a `GPUDevice` or a WebGL2 context you have, and never destroys it.
-`createDevice({ runtime: rt })` takes a runtime of `createRuntime()`, whose device the owner uses,
-so a `Buffer` the owner made is a buffer of `rt`'s draws and dispatches too. The three are
-exclusive. `dev.limits` is the device's limits, as `rt.limits` is, and empty on a tier with none.
+`createDevice({ runtime: rt })` is deprecated with `createRuntime()` (change 0174): it takes a
+runtime of `createRuntime()`, whose device the owner uses. Pass `{ device }` or nothing instead.
+The three are exclusive. `dev.limits` is the device's limits, as `device.limits` is, and empty on a tier with none.
 `dev.lost` resolves with `{ reason, message }` when the browser invalidates the WebGPU device.
 `dev.wait()` resolves when the device has completed every plan submitted so far
 (`queue.onSubmittedWorkDone()` on WebGPU). `createDevice({ timeBudgetMs })` sets the time one
@@ -11466,7 +11468,7 @@ const dev = await createDevice({
 Requirements are copied before any adapter request. They neither inherit nor change `configure()`'s settings.
 An unavailable requirement refuses a preference that lists WebGPU alone. With later tiers allowed, the owner
 records the reason in `dev.skipped` and tries them; CPU and WebGL2 have no WebGPU capabilities.
-When passing `device` or `runtime`, the supplied device must already enable the requested features
+When passing `device` (or the deprecated `runtime`), the supplied device must already enable the requested features
 and limits. Missing capabilities throw `TypeError` without requesting another adapter or destroying the host's device.
 `dev.info.webgpu` reports enabled features and limits, rather than everything its adapter supports.
 Use `configure()` for the default owner; its existing late-change refusals remain.
@@ -11475,10 +11477,10 @@ Use `configure()` for the default owner; its existing late-change refusals remai
 enabling it. The host can turn recording on for one loaded program:
 
 ```ts
-import { createRuntime } from 'typeshade/runtime';
+import { createDevice } from 'typeshade/runtime';
 
-const rt = await createRuntime();
-const program = rt.load(brick, { console: true });
+const device = await createDevice();
+const program = device.load(brick, { console: true });
 ```
 
 `packModule(m, { console: 'never' })` and `typeshade({ console: 'never' })` explicitly strip that
@@ -11493,11 +11495,11 @@ Selecting a variant changes neither the manifest nor the next load's default.
 takes it as a plug-in, so a host that does not pass it ships no emitter:
 
 ```ts
-import { createRuntime } from 'typeshade/runtime';
+import { createDevice } from 'typeshade/runtime';
 import { repack } from 'typeshade/emit';
 
-const rt = await createRuntime({ emit: repack });
-const program = rt.load(brick, { console: true }); // recorded, though the build did not record
+const device = await createDevice({ emit: repack });
+const program = device.load(brick, { console: true }); // recorded, though the build did not record
 ```
 
 - The manifest carries its IR only when asked, `packModule(m, { ir: true })` or
@@ -11522,7 +11524,7 @@ const program = rt.load(brick, { console: true }); // recorded, though the build
 members of a program runtime: `device.load(manifest)`, `device.texture(options)`,
 `device.sampler(options)`, `device.frame()` and `device.submit(...encoders)`, and `device.native`,
 the `GPUDevice`, the `WebGL2RenderingContext` or `null` on the CPU tier. `createDevice` takes
-`programs`, `console`, `consoleBytes` and `emit` with the meaning they have in `createRuntime`. A
+`programs`, `console`, `consoleBytes` and `emit` with the meaning they had in `createRuntime`, which `createDevice` replaces. A
 frame, a pass and a draw are as the program runtime has them. They are a transitional layer.
 
 ```ts

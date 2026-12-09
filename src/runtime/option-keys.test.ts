@@ -24,9 +24,9 @@ const typeProbes = (): void => {
 void typeProbes;
 
 const SAMPLER_SENTENCE =
-  'rt.sampler() sets addressMode, which SamplerOptions does not take; SamplerOptions takes the keys filter, address and compare.';
+  'device.sampler() sets addressMode, which SamplerOptions does not take; SamplerOptions takes the keys filter, address and compare.';
 const TEXTURE_SENTENCE =
-  'rt.texture() sets usage, which TextureOptions does not take; TextureOptions takes the keys size, format, dimension, sampleCount and storage.';
+  'device.texture() sets usage, which TextureOptions does not take; TextureOptions takes the keys size, format, dimension, sampleCount and storage.';
 
 const WRONG_SAMPLER = { addressMode: 'repeat' } as object;
 const WRONG_TEXTURE = { size: [4, 4], format: 'rgba8unorm', usage: 4 } as object;
@@ -53,7 +53,7 @@ describe('an option object refuses a key it does not take, with no word dropped 
     expect(rec.textures).toEqual([]);
   });
 
-  it('rt.sampler() and rt.texture() of the WebGL2 runtime refuse the same keys', async () => {
+  it('device.sampler() and device.texture() of the WebGL2 device refuse the same keys', async () => {
     const { gl } = fakeGl();
     const device = await createDevice({ device: gl });
     try {

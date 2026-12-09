@@ -137,6 +137,7 @@ OD-6).
 
 ### Changed
 
+- **The refusal texts of `configure()` and of the option keys name the Device** (change 0174, milestone 3, part 5). A text that told a host to pass `createRuntime(…)` tells it to open a device with `createDevice(…)` and pass `{ device: device.native }`, and the unknown-key refusals of `sampler()` and `texture()` say `device.`. Bundle (OD-18, measured on `typeshade/runtime`): `bytes` 197666 to 197675, `split.initial` 64715 to 64729 and `split.total` 199918 to 199932. Each is under its ceiling.
 - **`createRuntime()` and `runtime()` print a deprecation warning** (change 0174, milestone 3).
   Each prints one warning for the process, with the form that replaces it. `createRuntime()`:
   "typeshade: createRuntime() is deprecated (change 0174). Open a device with createDevice() and
