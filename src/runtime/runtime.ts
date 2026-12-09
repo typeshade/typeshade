@@ -5,6 +5,7 @@
 import type { ConsoleLog, ConsoleSink } from '../core/console.js';
 import { LiveSet } from './runtime/live-set.js';
 import { onGl } from './runtime/gl-tier.js';
+import { checkPrefer } from './runtime/check-prefer.js';
 import { NO_CPU_PROGRAM } from './runtime/no-cpu-program.js';
 import { consoleReader } from './runtime/console-reader.js';
 import type { Pack, PackBindings } from '../core/manifest-types.js';
@@ -509,15 +510,7 @@ export async function createRuntime<D extends object = object>(
     return new RuntimeImpl(device, options, false) as unknown as Runtime<D>;
   }
   const prefer = options.prefer ?? (['webgpu', 'webgl2'] as const);
-  if (!Array.isArray(prefer) || prefer.length === 0)
-    throw new TypeError('createRuntime(): prefer takes a non-empty list of tiers.');
-  for (const t of prefer)
-    if (t !== 'webgpu' && t !== 'webgl2')
-      throw new TypeError(
-        `createRuntime(): "${String(t)}" is not a tier of the program runtime; its tiers are webgpu and webgl2.`,
-      );
-  if (new Set(prefer).size !== prefer.length)
-    throw new TypeError('createRuntime(): prefer names a tier twice.');
+  checkPrefer(prefer);
   const why: string[] = [];
   for (const tier of prefer) {
     if (tier === 'webgl2') {
