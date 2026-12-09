@@ -32,7 +32,7 @@ downstream:
 ### Facts at the baseline
 
 - F1. The issue. A module with no entry (`export function under(acc: vec4, c: vec4): vec4 { return acc + (1. - acc.a) * c; }`) gives `glsl.vertex === glsl.fragment`. Both start with `#version 300 es`, `precision highp float;` and `precision highp int;`. Neither has `main`. Measured on 2026-12-09: `compile()` returns `"#version 300 es\nprecision highp float;\nprecision highp int;\n\nvec4 under(vec4 acc, vec4 c) {\n  return (acc + ((1.0 - acc.a) * c));\n}\n"` for both, with no diagnostic.
-- F2. Why both are equal. `compile()` calls `emitGlslStages(hasRenderEntry ? renderPart(module) : module)` (`src/compiler/ts/compile.ts:227`). With no render entry the stage scope selects nothing, and each stage differs from the other only by its own `main`. A module with no entry has none (`src/core/backends/glsl.ts:55-60`: "the whole-module form is for modules without entries and for inspecting output").
+- F2. Why both are equal. `compile()` calls `emitGlslStages(hasRenderEntry ? renderPart(module) : module)` (`src/compiler/ts/compile.ts:227`). `stageScope` returns `null` when the stage has no entry (`src/core/backends/glsl/stage-scope.ts:15`), and a `null` scope makes the whole module the scope (`assembly.ts:103-105`). Each stage then differs from the other only by its own `main`, and a module with no entry has none. `src/core/backends/glsl.ts:55-60` says: "the whole-module form is for modules without entries and for inspecting output".
 - F3. The type. `CompileResult.glsl` is `{ vertex: string; fragment: string }` (`src/compiler/ts/compile.ts:62`, `src/__api__/surface.md:975`). The doc comment says a module "with only one render stage still gets both programs" (`compile.ts:51-60`). It says nothing about a module with no entry.
 - F4. An embeddable emit already exists, and `compile()` does not use it. `emitGlslFragment(m, stage?, opts?)` (`src/core/backends/glsl.ts:159`, exported from `src/index.ts:49`) returns `{ source, preamble, declares, requires }` (`EmitFragment`, `src/core/fragment.ts:49-71`). `source` has no `#version`, no precision line and, by default, no entry. `preamble` carries the lines that `source` lacks, as data. The comment of `src/core/fragment.ts:1-21` gives the reason: a regex that strips the header is wrong on some modules, and it "threw away `precision highp usampler2D;`" (X-GIS #1703). So the rule of that file is that whatever the backend needs for correctness comes back as data, and never as a regex.
 - F5. What the header holds. `assembleGlslParts` writes `#version 300 es`, an optional `#extension` line, `precision <p> float;`, `precision highp int;` and one `precision highp <T>;` line for each sampler type that has no default precision (`src/core/backends/glsl/assembly.ts:130-136`). Measured on 2026-12-09 on a helper that reads a `texture_2d<u32>` and an override: the header holds `precision highp usampler2D;` as well, and `source` starts at `#ifndef tint`. `source` is the header-less text.
@@ -40,6 +40,16 @@ downstream:
 - F7. What the precision lines mean. The option `floatPrecision` spells the `precision <p> float;` line "and nothing else" (`src/core/backends/glsl/options.ts:30-52`). So the meaning of the arithmetic of a helper depends on a line that stands outside the helper's text, today and after this change. GLSL ES 3.00 gives a fragment shader no default float precision and a default `mediump` int. A vertex shader has `highp` for both. These are facts of the GLSL ES 3.00 specification as the option's doc comment states them (`options.ts:35-36`), and the integer default is the agent's reading of the specification, not measured here.
 - F8. `Pack.glsl` does not exist for such a module. `glslOfEntries` builds the pair only when `pair` is true (`src/core/manifest.ts:249-250`), and `pair` is "one entry of each stage" (`src/core/manifest.ts:581-584`, the doc of `buildManifest`). So the manifest of a helper-only module has no `glsl`.
 - F9. Readers of `glsl.vertex` and `glsl.fragment`. At least 60 files of the repository read them (the search was limited to 60 files). Many read the text of a module with no entry, for example `src/compiler/ts/builtins.test.ts:76-90` (`expect(c.glsl?.fragment).toContain('clamp(y, 0.0, 1.0)')` on a source with one helper).
+
+- F10. A module with entries. Measured on 2026-12-09 on a source with a helper `tone`, `@vertex vs` and `@fragment fs` that calls `tone`: `emitGlslFragment(module)` and `emitGlslFragment(module, 'fragment')` give `source` equal to `"\n"`, and `declares.entryPoints` is `["fs"]`. The helper is not in the text, although the source exports it. So no existing call gives the helpers of a module that has entries as embeddable text, and P2 does not remove a path that works today. The cause was not traced (inlining by the optimizer is the author's guess, not measured).
+- F11. WGSL of a module with no entry. Measured on 2026-12-09 on the program of F1: `compile().wgsl` is `"fn under(acc: vec4<f32>, c: vec4<f32>) -> vec4<f32> {\n  return (acc + ((1.0 - acc.a) * c));\n}\n"`. It has no header. `emitFragment(module)` (`src/core/backends/wgsl.ts`, `src/index.ts`) gives the same `source` with `preamble: []`. For a module that needs an `enable` line, that line goes to `preamble` (`src/core/fragment.test.ts:163`, "an enable directive lands in the preamble, not the source"). So the WGSL of a helper-only module is embeddable as it is, for a module that needs no `enable`.
+- F12. What the emitted text declares beyond the author's helpers. Measured on 2026-12-09 with `emitGlslFragment(module, 'fragment')`:
+  - A helper named `mod` is emitted as `mod_` (Rule 3.4).
+  - An `f64` helper adds `uniform highp sampler2D _fp64;` and the helpers `df64_twoSum`, `df64_quickTwoSum` and `df64_add`. `declares.bindings` lists `_fp64`, and the host binds it. The WGSL form adds `@group(0) @binding(0) var _fp64: texture_2d<f32>;`.
+  - `countOneBits` adds a helper `_popcnt`.
+  - A pair of mutually recursive helpers adds module variables `_rs_*` and a function `_rs_run`. WGSL adds `var<private> _rs_*`, `_err_stop`, `struct _Err` and `@group(0) @binding(1) var<storage, read_write> _err`.
+  - A struct, a constant and every helper keep their authored names, and `declares` lists them.
+- F13. The CPU. `compile().eval('under', [[0, 0, 0, 0.5], [1, 0, 0, 1]])` returns `[0.5, 0, 0, 1]` on the program of F1 (measured 2026-12-09). The CPU side has no header problem, and this proposal does not touch it.
 
 ### Proposal (not yet implemented)
 
@@ -49,7 +59,13 @@ P2. `library` is present when all of these hold: no diagnostic has category `err
 
 P3. The text of `library` is the `source` of `emitGlslFragment(module)`, with one addition: the `precision highp <T>;` lines of the preamble for sampler types that have no default precision come first. It holds no `#version`, no `precision <p> float;`, no `precision highp int;`, no `#extension` and no `main`. It ends with a newline. A module with no declaration gives `''`.
 
-P4. The host's contract is two lines. Before the pasted text, the host's shader declares `precision highp float;` and `precision highp int;`. The text is then the same program that `glsl.fragment` holds. The compiler decides the text and takes no option (OD-3).
+P4. The host's contract has three parts. The compiler decides the text and takes no option (OD-3).
+
+1. Before the pasted text, the host's shader declares `#version 300 es`, `precision highp float;` and `precision highp int;`. The text is then the same program that `glsl.fragment` holds.
+2. The host supplies each resource the text declares. For a module that uses `f64` that is `_fp64` (F12). For a module with a uniform struct it is the block. `declares.bindings` of `emitGlslFragment` lists them, and `reflect()` gives the slots.
+3. The host declares no name that the text declares (D7). The text spells some names that the author did not write (F12): `mod_`, `_fp64`, `df64_*`, `_popcnt`, `_rs_*`. `declares` lists the emitted names of the author's helpers, structs and constants. In the measured case it also listed `df64_*` and `_fp64`, but it did not list `_popcnt`. So `declares` is not a complete list of the names a host collides with (finding R3).
+
+The contract does not hold for a source that needs a host symbol (`externFn`, `externVar`): `emitGlslFragment(...).requires` lists those, and `library` does not (D8).
 
 P5. `glsl.vertex` and `glsl.fragment` stay as they are for every module, including a module with no entry (D2).
 
@@ -120,11 +136,22 @@ The cause is F2 and F3. For a module with no entry, `compile()` returns two copi
 
 **D4. `Pack.glsl`. Recommended: no change.** F8: the manifest has no `glsl` for a module with no entry, so no field has the problem. A host that packs a module for the runtime does not paste helpers. If a later need appears, `Pack` follows in its own proposal; this one does not guess it.
 
-**D5. A directive. Recommended: no `library`, and one warning (P6).** An `#extension` line must precede every non-preprocessor token of the host's shader, so the pasted text cannot hold it. F6 says `multiview` is the only directive and that a source cannot reach it. The implementation first checks that claim with a test on `emitGlslFragment` of a module that declares `multiview`. If the claim holds, P6 is a guard that no source reaches today. If it does not hold, the warning is the word that OD-13 asks for.
+**D5. A directive. Recommended: no `library`, and one warning (P6).** An `#extension` line must precede every non-preprocessor token of the host's shader, so the pasted text cannot hold it. F6 says `multiview` is the only directive and that a source cannot reach it. `docs/use-typeshade-surface.md:7127-7128` agrees: `multiview` is "still unspellable from a `"use typeshade"` source". The implementation still checks that claim with a test on `emitGlslFragment` of a module that declares `multiview`. If the claim holds, P6 is a guard that no source reaches today. If it does not hold, the warning is the word that OD-13 asks for.
 
 **D6. The sampler lines. Recommended: they ride first in the text (P3).** A host that declares nothing for `usampler2D` gets a compile error from the driver, and it must read `preamble` of `emitGlslFragment` to learn why. The text carries what its own declarations need, as the rule of `fragment.ts:1-21` asks. Cost: a host that had declared another precision for the same sampler type has it replaced from that line on. Reversible. Alternative: no sampler line in the text and a documented list; rejected for the reason of F4.
 
-**D7. Name collisions. Recommended: nothing now; recorded as a cost.** The host's shader may declare a name that the helpers declare. An override is a macro (F6), so a name such as `tint` rewrites each use of `tint` in the host's code after the paste. A host that needs the list of names reads `emitGlslFragment(compiled.module).declares` (`fragment.ts:29-47`, "Names are the emitted spellings, so they are the ones a host actually collides with"). A prefix or a rename option would put a new option and a new spelling rule in the compiler. This proposal does not add them. A later proposal may.
+**D7. Name collisions. Recommended: nothing now; recorded as a cost.** The host's shader may declare a name that the helpers declare. An override is a macro (F6), so a name such as `tint` rewrites each use of `tint` in the host's code after the paste. A host that needs the list of names reads `emitGlslFragment(compiled.module).declares` (`fragment.ts:29-47`, "Names are the emitted spellings, so they are the ones a host actually collides with"). A prefix or a rename option would put a new option and a new spelling rule in the compiler. This proposal does not add them. A later proposal may. The review (R3) shows that `declares` is not a complete list: it misses `_popcnt`. The implementation either completes the list in the same change or the documentation says that it is partial. This is a bug-fix question for `emitGlslFragment` and needs no owner decision.
+
+**D8. A host symbol. Recommended: `library` is absent when the module has a host-provided symbol, with one warning.** `emitGlslFragment(...).requires` lists a symbol that the text uses and does not define (`externFn`, `externVar`; `EmitFragment.requires`, `src/core/fragment.ts:62`). A host that pastes `library` gets no list. The two alternatives: `library` stays and the documentation sends the host to `requires`, or `library` stays and `compile()` adds a `requires` member. The draft did not address this. It is recorded here as a decision for the owner (Q6).
+
+**D9. WGSL and the CPU. Recommended: no change.** F11 and F13 show that `compile().wgsl` has no header and that `eval` has no header problem. A WGSL host that needs an `enable` line, or that collides with `_fp64`, `_err` or `_rs_*` (F12), reads `emitFragment(module)`. The documentation says so (What it touches).
+
+### Where `library` is the right tool, and where it is not
+
+- A `"use typeshade"` file that needs the helpers of another file imports it (Rule 3.9, `changes/0022-shader-imports.md`, "What a file may import"; `changes/0076-common-modules.md`). The compiler links one program. `library` is not for this case.
+- A host that has no TypeShade at run time and pastes helpers into its own GLSL ES 3.00 shader uses `library` (this proposal), or `emitGlslFragment(compiled.module)` today.
+- A host that needs `declares`, `requires`, an `#extension` line, a stage scope or a module with entries uses `emitGlslFragment`. `library` gives none of these (F10, D5, D8).
+- A host of WGSL uses `compile().wgsl` for a module with no entry and `emitFragment(module)` for the rest (F11).
 
 ### Owner's decisions
 
@@ -137,6 +164,38 @@ The proposal rests on these entries of `docs/owner-decisions.md` and reverses no
 - OD-14 (what stays with the owner): a host-facing member is not an author-facing name (`docs/language-design.md` §2.1). `names` is `[]`. The proposal adds no construct and no spelling that an author writes. D1 and D6 are choices of meaning for a host. The entries do not answer them, so the owner decides them with this proposal.
 - OD-17 (the agent decides a merge): the merge of this proposal follows the rules of OD-14, change 4, after the owner answers D1 to D7.
 
+Check against every entry, by the independent review (R-OD). "Not touched" means that the proposal has no step that the entry governs.
+
+| Entry                                      | Result                                                                                                                                                                          |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| OD-1, OD-2, OD-5, OD-7, OD-8, OD-10, OD-12 | Not touched. The proposal changes no form that an author writes.                                                                                                                |
+| OD-3                                       | Rests on it. No option, no new construct (A2). The host's contract of P4 is a cost, recorded in D3 and D7.                                                                      |
+| OD-4                                       | Rests on it. The example before and after is in the text, and the questions below show the options with their costs.                                                            |
+| OD-6                                       | Used only to say that a host-facing type may change. D2 does not rely on it.                                                                                                    |
+| OD-9                                       | Rests on it. The library text is not the text of any stage, and its form is the compiler's. The preamble stays data, so a change of the header layout does not break a host.    |
+| OD-11, OD-15                               | Not touched. No WebGL2 feature is missing, and no tier is dropped. The text is for the WebGL2 tier.                                                                             |
+| OD-13                                      | The draft's D5 and D8 follow its sentence: a form that the text cannot hold is not dropped with no word. `library` is absent and `compile()` says why.                          |
+| OD-14                                      | A host-facing member is not an author-facing name, but no entry answers its spelling, so the owner decides it (Q2). The words of the warnings of D5 and D8 are the agent's.     |
+| OD-16                                      | Not touched. The entries that this proposal meets have no new cost to record.                                                                                                   |
+| OD-17                                      | The merge follows OD-14, change 4, after the owner answers the questions.                                                                                                       |
+| OD-18                                      | The implementing pull request measures the bundle of `compile.ts` and raises its budget to the measured number if needed. The proposal does not shape the change to save bytes. |
+
+No conflict between two rules or principles was found. The principle "ordinary TypeScript first" of `docs/roadmap.md` is not touched, since no author syntax changes.
+
+## Questions for the owner
+
+Each item gives its action, its reason, its risk and whether it can be undone. The recommendation is first in each item. `names` stays `[]`: no item adds a name that an author writes (OD-14).
+
+1. Option for the host. Action: add `glsl.library` to `CompileResult` (D1, P1 to P7), with the contract of P4. Reason: `compile()` is the call that the host reads, and the regex of the issue breaks on `#extension` and on sampler lines (F4, F5). Risk: one more member to document and to keep (low), and the cost of a second emit that no one measured. Undo: yes, before a release (OD-6); after a release it is a removal that breaks a reader. Alternatives. A1: change no code and document `emitGlslFragment(compiled.module)`; it costs no code, and it gives `declares`, `requires`, a stage scope and `#extension`, which `library` does not. A2: a `compile()` option `{ embed: true }`; rejected under OD-3 (the compiler knows from the module that no stage exists). A separate function `compileLibrary(src)` is a new export for the same text and is not recommended.
+2. The name of the member (D1). Action: `library`. Reason: it says what the text is. Risk: low; `fragment` would clash with the stage word. Undo: yes before a release. Alternatives: `embed`, `declarations`.
+3. `vertex` and `fragment` of a module with no entry (D2). Action: keep both, unchanged. Reason: at least 60 files read them (F9). Risk: a host that reads them still gets two equal texts that are not programs. Undo: yes, by a later change.
+4. The precision contract (D3). Action: the host declares `precision highp float;` and `precision highp int;`, and the text carries no precision qualifier on its declarations. Reason: a qualifier on every declaration changes every byte and does not cover an expression of literals. Risk: a host with `mediump int` (the default of a fragment shader, not measured) runs 32-bit integer helpers at that range. Undo: yes.
+5. The sampler lines (D6). Action: `precision highp <T>;` lines for the sampler types that need them come first in the text. Reason: without them the driver refuses the text, and the regex of the issue drops them (F4). Risk: the lines replace a host's own precision for that sampler type from that line on. Undo: yes.
+6. A host symbol (D8, new in this review). Action: when the module uses `externFn` or `externVar`, `library` is absent and `compile()` adds one warning. Reason: a host that pastes the text gets no list of the symbols it must supply, and `requires` is not in `library`. Risk: a module with an extern has no `library`, and the host then uses `emitGlslFragment`. Undo: yes. Alternative: keep `library`, and document `requires` of `emitGlslFragment`.
+7. WGSL (D9, new in this review). Action: no change. Reason: F11. Risk: a WGSL host that needs an `enable` line reads `emitFragment`. Undo: not applicable.
+
+D4 (`Pack.glsl`) and D5 (an `#extension` line) need no owner decision: the first changes nothing, and the second adds a warning whose words are the agent's (OD-14, change 3).
+
 ## Why the compiler cannot do it
 
 Not applicable: the proposal adds no author-facing name, rule, diagnostic code or surface form. The compiler does the work: it decides the library text from the module (OD-3).
@@ -145,6 +204,8 @@ Not applicable: the proposal adds no author-facing name, rule, diagnostic code o
 
 - Export `CompileResult` (`src/compiler/ts/compile.ts:62`, `src/__api__/surface.md:975`): the member `glsl` gains `library?: string`. `bun run bake:api-surface` bakes the line again, and the doc comment of the member says when `library` is present (P2), what it holds (P3) and the host's two lines (P4).
 - `compile()` (`compile.ts:206-232`): for a module with no stage entry, it calls `emitGlslFragment(module)`, prepends the sampler lines, and adds the text as `library`. `compile.ts` has 290 lines; the limit of 400 holds. `emitGlslFragment` lives in the module that `compile.ts` already imports (`glsl.js`), so no new module enters the bundle.
+- `docs/`: `docs/use-typeshade-surface.md` and `docs/dx.md` do not name `emitGlslFragment` or `emitFragment` (searched 2026-12-09 with `grep -rln`; only `src/`, `src/__api__/surface.md` and `docs/HISTORY.md` name them). The implementing pull request adds one paragraph that names `emitGlslFragment` and `emitFragment` as the route for `declares`, `requires`, `#extension`, a stage scope and a module with entries, and the table of "Where `library` is the right tool".
+- CLI and editor: none. `src/cli/` writes no GLSL (`grep glsl src/cli/*.ts` finds no production hit), and the language service reads no `glsl` member. The ambient library has no `CompileResult` (no file of `src/language-service` names it). The site and the editor owe only the rows of `downstream`.
 - `AUTHORING.md` (lines 34-35 and 297-335): "`glsl` is `{ vertex, fragment }` … for a module that has a vertex and a fragment entry point" gains the sentence on `library`.
 - Rules, surface sections, codes, examples and names: none (`rules: []`, `surface: []`, `codes: []`, `examples: []`, `names: []`). The member is host-facing, so no change to `src/__api__/author-names.md`.
 - Tests. Held by tests, not comments:
@@ -155,6 +216,9 @@ Not applicable: the proposal adds no author-facing name, rule, diagnostic code o
   5. A module with a `@fragment` entry has no `library`. A module with only a `@compute` entry has no `glsl`.
   6. The guard of D5, on `emitGlslFragment` of a module with `multiview`.
   7. Composition on the compile gate (`compile gate (Tint + WebGL2)`): the text of item 1 inside a host shader that declares the two lines of P4 compiles and links on WebGL2.
+  8. The route that exists today, read from source: for the program of F1, `emitGlslFragment(compile(src).module)` has `preamble` of three lines and `[...preamble, '', source].join('\n') === glsl.fragment`. `src/core/fragment.test.ts` holds this on hand-built IR modules only (R4).
+  9. The contract of P4 part 3: for the programs of F12, every name that `declares` lists is a name of the text, and a test pins `_popcnt` in or out of `declares` (R3).
+  10. D8: a module with an `externFn` has no `library` and has one `BACKEND` warning.
 
 ### Draft impact estimate
 
@@ -162,7 +226,23 @@ Known: one optional member, one branch of `compile()`, one doc paragraph in `AUT
 
 ### Independent review record
 
-No independent review has run yet. The review starts after the draft pull request opens. It follows `changes/README.md` (Independent review): the reviewer argues against the proposal and answers the five questions with file and line evidence. Each finding and the author's answer (fixed, or kept with the reason) go in this section.
+Reviewer: a Claude Code agent, model Sonnet 5.5 (`claude-sonnet-5-5`), which did not write the draft. Date: 2026-12-09, UTC. Revision reviewed: `5a2cbf938` (the draft of the first commit) on `origin/main` at `1735215e`. The reviewer re-measured the facts with `bun` scripts that call `compile()`, `emitGlslFragment` and `emitFragment`, and read each cited file and line. The author (the Opus agent that wrote the draft) is archived, so the reviewer also made each fix below, and the owner or the orchestrating session can reverse any of them.
+
+Verified as stated: F1, F3, F4, F5, F8, the line of `compile.ts:227`, the 290 lines of `compile.ts`, and F6 (now also backed by `docs/use-typeshade-surface.md:7127-7128`). F7 stays an inference of the GLSL ES 3.00 specification, not measured.
+
+Findings and answers.
+
+- R1. F2 gave a wrong mechanism ("the stage scope selects nothing"). `stageScope` returns `null` for a stage with no entry, and `null` means the whole module. Fixed in F2.
+- R2. The draft did not say anything about WGSL or the CPU, and the brief asks for both. Fixed: F11, F13 and D9. Result: `compile().wgsl` of a module with no entry has no header, so no change is proposed for WGSL.
+- R3. The contract of P4 was two lines, and the text declares more: `mod_`, `_fp64` and `df64_*`, `_popcnt`, `_rs_*`, and in WGSL `_err`, `_Err` (F12). `declares` of `emitGlslFragment` listed `df64_*` and `_fp64` but not `_popcnt` in the measured case. Fixed: P4 has three parts, and D7 states that `declares` is partial. Kept open: the completion of `declares` is an implementation item (test 9). The reviewer did not check whether `declares` misses other compiler helpers.
+- R4. `src/core/fragment.test.ts` holds the byte equality on hand-built IR modules, and no test reads it from `"use typeshade"` source. Fixed: test 8 added.
+- R5. A host symbol (`externFn`, `externVar`) is in `requires` and not in `library`. Fixed: D8, test 10, Q6.
+- R6. The draft did not say when `library` is the right tool. Fixed: the section "Where `library` is the right tool, and where it is not". F10 shows that a module with entries gives no helper text through `emitGlslFragment` either, so P2 removes no working path.
+- R7. The questions for the owner were not one numbered list, and the check against the entries named six of eighteen. Fixed: the table of R-OD and "Questions for the owner". No conflict between two rules or principles was found.
+- R8. The strongest argument against the proposal: `emitGlslFragment(compiled.module)` already gives the header-less text and more (`declares`, `requires`, `preamble`, a stage scope), so `library` duplicates a part of it and adds a member that a host reads next to it. The draft's answer holds in part: `compile()` is the call that the host reads, and the sampler lines are easy to lose. Kept, with the argument shown to the owner as the alternative A1 in Q1. The reviewer does not decide it.
+- R9. Not measured, and kept open: the cost of a second emit and the bytes of the bundle (the draft says so); the `mediump int` default of a fragment shader (F7); the claim that a module with only a compute entry has `glsl: undefined` (the reviewer's probe was refused by `TS8020` before it reached the emit, so it is not re-verified); the cause of F10; the 60-file limit of F9.
+
+Checks that the reviewer ran, on 2026-12-09, with `bun` 1.4.4 on `main` at `1735215e`: the probes behind F10 to F13, and the line reads above. The documentation checks of this commit (`bun run docs:impact`, `bun run docs:refs`, `bun scripts/changes.ts`) are recorded in the pull request.
 
 ### Approval and plan record
 
