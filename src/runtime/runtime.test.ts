@@ -30,7 +30,8 @@ import { array } from '../runtime.js';
 /** How a call on a resource names a value it copies (change 0138, R2). */
 const CALLER = 'f(): parameter "v"';
 import { DEVICE_VIEW, gpuDevice, imageOf } from '../core/host-entry.js';
-import { createRuntime, runtime, type Frame, type RenderPass, type Runtime } from './runtime.js';
+import { createRuntime, runtime, type Frame, type RenderPass } from './runtime.js';
+import { createDevice, type Device } from './device.js';
 import { passOf, stencilReferenceOf, type PassHost } from './program.js';
 import type { Texture } from './resources.js';
 import { repack } from '../emit.js';
@@ -144,12 +145,12 @@ const manifest = (src: string, console = false) => {
 describe('the program runtime (Rule 11.11)', () => {
   it('creates nothing per frame once the frames repeat', async () => {
     const fake = fakeDevice();
-    const rt = await createRuntime({ device: fake.device });
-    const pipeline = await rt.load(manifest(SCALE)).compute();
+    const device = await createDevice({ device: fake.device });
+    const pipeline = await device.load(manifest(SCALE)).compute();
     const out = fake.device.createBuffer({ size: 400, usage: 0x80 });
     const xs = new Float32Array(100);
     const frame = async () => {
-      const f = rt.frame();
+      const f = device.frame();
       f.dispatch(pipeline, { params: { scale: 2 }, xs, out }, 2);
       await f.submit();
     };
@@ -167,10 +168,10 @@ describe('the program runtime (Rule 11.11)', () => {
     // WGSL's `arrayLength` is the bound size over the stride. The pool hands out a buffer
     // rounded to 16 bytes, and bound whole it made five `f32`s an array of 8.
     const fake = fakeDevice();
-    const rt = await createRuntime({ device: fake.device });
+    const device = await createDevice({ device: fake.device });
     const pack = manifest(SCALE);
-    const pipeline = await rt.load(pack).compute();
-    const f = rt.frame();
+    const pipeline = await device.load(pack).compute();
+    const f = device.frame();
     const values = { params: { scale: 2 }, xs: new Float32Array(5), out: new Float32Array(5) };
     f.dispatch(pipeline, values, 1);
     await f.submit();
@@ -184,12 +185,12 @@ describe('the program runtime (Rule 11.11)', () => {
 
   it("lays out each binding the pipeline's entries reach, visible to the stages that reach it", async () => {
     const fake = fakeDevice();
-    const rt = await createRuntime({ device: fake.device });
-    await rt.load(manifest(DRAW)).render();
+    const device = await createDevice({ device: fake.device });
+    await device.load(manifest(DRAW)).render();
     expect(fake.layouts).toEqual([
       { entries: [{ binding: 0, visibility: 0x2, buffer: { type: 'uniform' } }] },
     ]);
-    await rt.load(manifest(SCALE)).compute();
+    await device.load(manifest(SCALE)).compute();
     expect(fake.layouts.at(-1)).toEqual({
       entries: [
         { binding: 0, visibility: 0x4, buffer: { type: 'uniform' } },
@@ -201,8 +202,8 @@ describe('the program runtime (Rule 11.11)', () => {
 
   it('lays out a multisampled f32 texture unfilterable-float, which WebGPU requires', async () => {
     const fake = fakeDevice();
-    const rt = await createRuntime({ device: fake.device });
-    await rt.load(manifest(MSAA)).render();
+    const device = await createDevice({ device: fake.device });
+    await device.load(manifest(MSAA)).render();
     const { entries } = fake.layouts.at(-1) as { entries: { texture?: object }[] };
     expect(entries.filter((e) => e.texture !== undefined)).toEqual([
       {
@@ -225,20 +226,20 @@ describe('the program runtime (Rule 11.11)', () => {
 
   it('refuses by name, with the entry and its line', async () => {
     const fake = fakeDevice();
-    const rt = await createRuntime({ device: fake.device });
-    const program = rt.load(manifest(SCALE));
+    const device = await createDevice({ device: fake.device });
+    const program = device.load(manifest(SCALE));
     const pipeline = await program.compute();
     const out = fake.device.createBuffer({ size: 16, usage: 0x80 });
     const xs = new Float32Array(4);
     expect(() =>
-      rt.frame().dispatch(pipeline, { params: { scale: 1 }, xs, out, nope: 1 }, 1),
+      device.frame().dispatch(pipeline, { params: { scale: 1 }, xs, out, nope: 1 }, 1),
     ).toThrow(
       '"main" (typeshade-input.ts:6) reaches no binding "nope"; it binds "params", "xs", "out".',
     );
-    expect(() => rt.frame().dispatch(pipeline, { params: { scale: 1 }, out }, 1)).toThrow(
+    expect(() => device.frame().dispatch(pipeline, { params: { scale: 1 }, out }, 1)).toThrow(
       '"main" (typeshade-input.ts:6), binding "xs" (array<f32>) is not given.',
     );
-    expect(() => rt.frame().dispatch(pipeline, { params: { scale: 'x' }, xs, out }, 1)).toThrow(
+    expect(() => device.frame().dispatch(pipeline, { params: { scale: 'x' }, xs, out }, 1)).toThrow(
       /binding "params" \(struct:Params\): params\.scale/,
     );
     await expect(program.render()).rejects.toThrow('The program has no @vertex entry.');
@@ -249,20 +250,20 @@ describe('the program runtime (Rule 11.11)', () => {
 
   it('refuses a manifest of another schema, and a feature the device lacks', async () => {
     const fake = fakeDevice();
-    const rt = await createRuntime({ device: fake.device });
+    const device = await createDevice({ device: fake.device });
     const m = manifest(SCALE);
-    expect(() => rt.load({ ...m, schema: 5 } as unknown as typeof m)).toThrow(
+    expect(() => device.load({ ...m, schema: 5 } as unknown as typeof m)).toThrow(
       /This manifest is schema 5 \(written by typeshade .*\); this runtime \(typeshade .*\) reads schema 4\./,
     );
-    expect(() => rt.load({ ...m, features: ['shader-f16'] })).toThrow(
+    expect(() => device.load({ ...m, features: ['shader-f16'] })).toThrow(
       'The program needs the "shader-f16" feature, which this device lacks; request it, or pass the program in createDevice({ programs }).',
     );
   });
 
   it("checks a target's format against the output it holds", async () => {
     const fake = fakeDevice();
-    const rt = await createRuntime({ device: fake.device });
-    await expect(rt.load(manifest(DRAW)).render({ targets: ['rgba32uint'] })).rejects.toThrow(
+    const device = await createDevice({ device: fake.device });
+    await expect(device.load(manifest(DRAW)).render({ targets: ['rgba32uint'] })).rejects.toThrow(
       '"fs" (typeshade-input.ts:7) writes vec4<f32> at @location(0), which a rgba32uint target cannot hold',
     );
   });
@@ -270,9 +271,12 @@ describe('the program runtime (Rule 11.11)', () => {
   it("records the console and hands the decoded events to the host's sink", async () => {
     const fake = fakeDevice();
     const events: ConsoleEvent[] = [];
-    const rt = await createRuntime({ device: fake.device, console: (e) => events.push(e) });
+    const device = await createDevice({
+      device: fake.device,
+      console: (e) => events.push(e),
+    });
     const m = manifest(SCALE, true);
-    const program = rt.load(m);
+    const program = device.load(m);
     expect(program.recording).toBe(true);
     const pipeline = await program.compute();
     // The buffer the GPU would write: one entry, site 0, invocation [3, 0, 0], the value 3.
@@ -282,7 +286,7 @@ describe('the program runtime (Rule 11.11)', () => {
     words.set([0, 3, 0, 0, 3], 2);
     fake.setConsole(words);
     const out = fake.device.createBuffer({ size: 16, usage: 0x80 });
-    const f = rt.frame();
+    const f = device.frame();
     f.dispatch(pipeline, { params: { scale: 1 }, xs: new Float32Array(4), out }, 1);
     await f.submit();
     expect(log.sites.length).toBe(1);
@@ -294,10 +298,10 @@ describe('the program runtime (Rule 11.11)', () => {
 
   it('draws a mesh from a typed array, in a pass of the frame', async () => {
     const fake = fakeDevice();
-    const rt = await createRuntime({ device: fake.device });
-    const pipeline = await rt.load(manifest(DRAW)).render();
-    const target = rt.texture({ size: [4, 4], format: 'rgba8unorm' });
-    const f = rt.frame();
+    const device = await createDevice({ device: fake.device });
+    const pipeline = await device.load(manifest(DRAW)).render();
+    const target = device.texture({ size: [4, 4], format: 'rgba8unorm' });
+    const f = device.frame();
     f.pass({ color: [target] }, (p) =>
       p.draw(pipeline, { tint: [1, 0, 0, 1] }, { vertices: new Float32Array(6), count: 3 }),
     );
@@ -315,9 +319,9 @@ describe('the program runtime (Rule 11.11)', () => {
 describe('override values by name (change 0028 item 1, Rule 11.11)', () => {
   const setup = async () => {
     const fake = fakeDevice();
-    const rt = await createRuntime({ device: fake.device });
+    const device = await createDevice({ device: fake.device });
     const m = manifest(TUNED);
-    return { fake, rt, m, program: rt.load(m) };
+    return { fake, device, m, program: device.load(m) };
   };
   /** The refusal a call gives: a `TypeError`, with exactly this sentence. */
   const refused = async (call: Promise<unknown>, sentence: string): Promise<void> => {
@@ -379,7 +383,7 @@ describe('override values by name (change 0028 item 1, Rule 11.11)', () => {
   });
 
   it("refuses a name the manifest's overrides do not list, and names the overrides it has", async () => {
-    const { fake, rt, program } = await setup();
+    const { fake, device, program } = await setup();
     const has = '"gain" (f32), "rounds" (i32), "bins" (u32), "dim" (bool)';
     await refused(
       program.render({ constants: { gian: 3 } }),
@@ -395,7 +399,7 @@ describe('override values by name (change 0028 item 1, Rule 11.11)', () => {
       `The program has no override "roundz"; its overrides are ${has}.`,
     );
     await refused(
-      rt.load(manifest(SCALE)).compute('main', { constants: { scale: 2 } }),
+      device.load(manifest(SCALE)).compute('main', { constants: { scale: 2 } }),
       'The program has no override "scale"; its overrides are none.',
     );
     await refused(
@@ -456,11 +460,11 @@ describe('override values by name (change 0028 item 1, Rule 11.11)', () => {
     });
 
   it('takes what each type holds: an f32 up to its largest, an i32 and a u32 to the ends of their range, a bool as a boolean or a number', async () => {
-    const { fake, rt, m } = await setup();
+    const { fake, device, m } = await setup();
     // A program of its own for each call, so the cache never answers in place of the device.
     const held = async (constants: Record<string, number | boolean>) => {
       const before = fake.pipelines.length;
-      await rt.load(m).compute('main', { constants });
+      await device.load(m).compute('main', { constants });
       expect(fake.pipelines.length).toBe(before + 1);
       return fake.pipelines.at(-1)!.descriptor.compute!.constants!;
     };
@@ -550,14 +554,14 @@ describe('override values by name (change 0028 item 1, Rule 11.11)', () => {
 describe('specialized workgroup shapes (change 0057, Rule 11.10)', () => {
   it('resolves, caches, and exposes each selected workgroup size', async () => {
     const fake = fakeDevice();
-    const rt = await createRuntime({ device: fake.device });
+    const device = await createDevice({ device: fake.device });
     const m = manifest(WORKGROUP_OVERRIDE);
     expect(m.entries[0]).toMatchObject({
       workgroupSize: [64, 1, 1],
       workgroupSizeOverrides: ['WG_SIZE', null, null],
     });
     expect(m.wgsl).toContain('var<workgroup> scratch: array<f32, WG_SIZE>;');
-    const program = rt.load(m);
+    const program = device.load(m);
     const small = await program.compute('main');
     expect(small.workgroupShape).toEqual([64, 1, 1]);
     const medium = await program.compute('main', { constants: { WG_SIZE: 128 } });
@@ -579,8 +583,8 @@ describe('specialized workgroup shapes (change 0057, Rule 11.10)', () => {
       maxComputeWorkgroupSizeY: 128,
       maxComputeWorkgroupSizeZ: 64,
     });
-    const rt = await createRuntime({ device: fake.device });
-    const program = rt.load(manifest(WORKGROUP_OVERRIDE));
+    const device = await createDevice({ device: fake.device });
+    const program = device.load(manifest(WORKGROUP_OVERRIDE));
     await expect(program.compute('main', { constants: { WG_SIZE: 256 } })).rejects.toThrow(
       'this device allows 1 to 128',
     );
@@ -632,9 +636,9 @@ describe("a texture's sample type (change 0028 item 2, Rule 11.11)", () => {
 
   it('lays out a texture the program only loads unfilterable-float, and one a sampler reads float (#404)', async () => {
     const fake = fakeDevice();
-    const rt = await createRuntime({ device: fake.device });
+    const device = await createDevice({ device: fake.device });
     const m = manifest(TEXTURES);
-    await rt.load(m).render();
+    await device.load(m).render();
     // `level` is what stepinside's `r32float` inverse-depth texture is: read with textureLoad,
     // and WebGPU refuses an `r32float` view in a layout that says 'float'.
     expect(layoutOf(fake, m)).toEqual({
@@ -655,9 +659,9 @@ describe("a texture's sample type (change 0028 item 2, Rule 11.11)", () => {
 
   it('lays a compute entry out from the same sample type, whichever stage reads the texture', async () => {
     const fake = fakeDevice();
-    const rt = await createRuntime({ device: fake.device });
+    const device = await createDevice({ device: fake.device });
     const m = manifest(TEXTURES);
-    await rt.load(m).compute('probe');
+    await device.load(m).compute('probe');
     // The compute entry only loads `level`; `photo` is the fragment entry's, and is not here.
     expect(layoutOf(fake, m)).toEqual({ level: 'unfilterable-float' });
   });
@@ -665,7 +669,7 @@ describe("a texture's sample type (change 0028 item 2, Rule 11.11)", () => {
   it("takes the sample type from the manifest and not from the texture's element", async () => {
     // Bindings a host builds by hand or edits are the manifest's: the runtime asks it.
     const fake = fakeDevice();
-    const rt = await createRuntime({ device: fake.device });
+    const device = await createDevice({ device: fake.device });
     const m = manifest(TEXTURES);
     const edited = {
       ...m,
@@ -682,13 +686,13 @@ describe("a texture's sample type (change 0028 item 2, Rule 11.11)", () => {
           : b,
       ),
     };
-    await rt.load(edited).render();
+    await device.load(edited).render();
     expect(layoutOf(fake, m)).toMatchObject({ photo: 'unfilterable-float', level: 'float' });
   });
 
   it('lays a texture of a manifest written before it out from its element, as it was', async () => {
     const fake = fakeDevice();
-    const rt = await createRuntime({ device: fake.device });
+    const device = await createDevice({ device: fake.device });
     const m = manifest(TEXTURES);
     const old = {
       ...m,
@@ -698,7 +702,7 @@ describe("a texture's sample type (change 0028 item 2, Rule 11.11)", () => {
       }),
     };
     expect(m.bindings.some((b) => b.resource.sampleType !== undefined)).toBe(true);
-    await rt.load(old).render();
+    await device.load(old).render();
     expect(layoutOf(fake, m)).toEqual({
       level: 'float',
       photo: 'float',
@@ -759,20 +763,20 @@ describe("the console's counts (change 0028 item 3, Rule 11.11)", () => {
    *  undefined, and a program of it that records. */
   const setup = async (option?: 'print' | Sink) => {
     const fake = fakeDevice();
-    const rt = await createRuntime({
+    const device = await createDevice({
       device: fake.device,
       // Room for a few lines: the fake device writes what a test says the GPU wrote.
       consoleBytes: 256,
       ...(option !== undefined ? { console: option } : {}),
     });
-    const scale = await rt.load(manifest(SCALE, true)).compute();
+    const scale = await device.load(manifest(SCALE, true)).compute();
     /** The bindings of a dispatch of `SCALE`: each dispatch packs its own. */
     const bound = () => ({
       params: { scale: 1 },
       xs: new Float32Array(4),
       out: new Float32Array(4),
     });
-    return { fake, rt, scale, bound };
+    return { fake, device, scale, bound };
   };
   const sinking = () => {
     const events: ConsoleEvent[] = [];
@@ -781,10 +785,10 @@ describe("the console's counts (change 0028 item 3, Rule 11.11)", () => {
 
   it('resolves to a row for each dispatch that recorded: its entry, the lines it kept and the calls it dropped', async () => {
     const { events, sink } = sinking();
-    const { fake, rt, scale, bound } = await setup(sink);
+    const { fake, device, scale, bound } = await setup(sink);
     // The first buffer kept two lines and the second one, which had no room for seven more.
     fake.setConsole(written([scaleCall(0), scaleCall(1)]), written([scaleCall(2)], 7));
-    const f = rt.frame();
+    const f = device.frame();
     f.dispatch(scale, bound(), 1);
     f.dispatch(scale, bound(), 1);
     const result = await f.submit();
@@ -804,17 +808,17 @@ describe("the console's counts (change 0028 item 3, Rule 11.11)", () => {
 
   it("names a draw's fragment entry, and lists the rows in the order the dispatches and draws were recorded", async () => {
     const { events, sink } = sinking();
-    const { fake, rt, scale, bound } = await setup(sink);
-    const pixels = rt.load(manifest(PIXELS, true));
+    const { fake, device, scale, bound } = await setup(sink);
+    const pixels = device.load(manifest(PIXELS, true));
     expect(pixels.recording).toBe(true);
     const draw = await pixels.render();
-    const target = rt.texture({ size: [4, 4], format: 'rgba8unorm' });
+    const target = device.texture({ size: [4, 4], format: 'rgba8unorm' });
     fake.setConsole(
       written([scaleCall(0)]),
       written([[0, 2, 1, 0, bits(2.5)]], 1),
       written([scaleCall(1), scaleCall(2)]),
     );
-    const f = rt.frame();
+    const f = device.frame();
     f.dispatch(scale, bound(), 1);
     f.pass({ color: [target] }, (p) => p.draw(draw, {}, { count: 3 }));
     f.dispatch(scale, bound(), 1);
@@ -846,13 +850,13 @@ describe("the console's counts (change 0028 item 3, Rule 11.11)", () => {
 
   it('resolves to the same counts when the host submits its own encoders', async () => {
     const { events, sink } = sinking();
-    const { fake, rt, scale, bound } = await setup(sink);
+    const { fake, device, scale, bound } = await setup(sink);
     const encoder = fake.device.createCommandEncoder();
     scale.dispatch(encoder, bound(), 1);
     scale.dispatch(encoder, bound(), 1);
     // A dispatch whose entry made no call is a row all the same, with no lines.
     fake.setConsole(written([scaleCall(3)]), written([]));
-    expect(await rt.submit(encoder)).toEqual({
+    expect(await device.submit(encoder)).toEqual({
       console: [
         { entry: 'main', lines: 1, dropped: 0 },
         { entry: 'main', lines: 0, dropped: 0 },
@@ -862,28 +866,28 @@ describe("the console's counts (change 0028 item 3, Rule 11.11)", () => {
   });
 
   it('gives each submit the rows of its own dispatches and draws', async () => {
-    const { fake, rt, scale, bound } = await setup(sinking().sink);
+    const { fake, device, scale, bound } = await setup(sinking().sink);
     fake.setConsole(written([scaleCall(0)]));
-    const first = rt.frame();
+    const first = device.frame();
     first.dispatch(scale, bound(), 1);
     expect((await first.submit()).console).toEqual([{ entry: 'main', lines: 1, dropped: 0 }]);
     // The second submit does not carry the first's row.
     fake.setConsole(written([scaleCall(0), scaleCall(1), scaleCall(2)], 4));
-    const second = rt.frame();
+    const second = device.frame();
     second.dispatch(scale, bound(), 1);
     expect((await second.submit()).console).toEqual([{ entry: 'main', lines: 3, dropped: 4 }]);
     // Nothing recorded since: no rows.
-    expect(await rt.frame().submit()).toEqual({ console: [] });
-    expect(await rt.submit(fake.device.createCommandEncoder())).toEqual({ console: [] });
+    expect(await device.frame().submit()).toEqual({ console: [] });
+    expect(await device.submit(fake.device.createCommandEncoder())).toEqual({ console: [] });
   });
 
   it('resolves to no rows for a program that does not record', async () => {
     const fake = fakeDevice();
-    const rt = await createRuntime({ device: fake.device });
-    const program = rt.load(manifest(SCALE));
+    const device = await createDevice({ device: fake.device });
+    const program = device.load(manifest(SCALE));
     expect(program.recording).toBe(false);
     const scale = await program.compute();
-    const f = rt.frame();
+    const f = device.frame();
     f.dispatch(
       scale,
       { params: { scale: 1 }, xs: new Float32Array(4), out: new Float32Array(4) },
@@ -895,9 +899,9 @@ describe("the console's counts (change 0028 item 3, Rule 11.11)", () => {
 
   it('counts a console.table as one line, though it is printed as two calls', async () => {
     const fake = fakeDevice();
-    const rt = await createRuntime({ device: fake.device, consoleBytes: 256 });
+    const device = await createDevice({ device: fake.device, consoleBytes: 256 });
     const m = manifest(TABLES, true);
-    const tables = await rt.load(m).compute();
+    const tables = await device.load(m).compute();
     expect(m.console!.log.sites.map((site) => site.method)).toEqual(['log', 'table']);
     fake.setConsole(
       written([
@@ -905,7 +909,7 @@ describe("the console's counts (change 0028 item 3, Rule 11.11)", () => {
         [1, 2, 0, 0, bits(1), bits(2)],
       ]),
     );
-    const f = rt.frame();
+    const f = device.frame();
     f.dispatch(tables, { out: new Float32Array(4) }, 1);
     let result: Awaited<ReturnType<typeof f.submit>> | undefined;
     const printed = await printedBy(async () => {
@@ -920,9 +924,9 @@ describe("the console's counts (change 0028 item 3, Rule 11.11)", () => {
   describe('a runtime given a sink', () => {
     it('prints nothing, the warning for the calls that did not fit included, and its host reads the count', async () => {
       const { events, sink } = sinking();
-      const { fake, rt, scale, bound } = await setup(sink);
+      const { fake, device, scale, bound } = await setup(sink);
       fake.setConsole(written([scaleCall(0), scaleCall(1)], 5));
-      const f = rt.frame();
+      const f = device.frame();
       f.dispatch(scale, bound(), 1);
       let result: Awaited<ReturnType<typeof f.submit>> | undefined;
       const printed = await printedBy(async () => {
@@ -936,7 +940,7 @@ describe("the console's counts (change 0028 item 3, Rule 11.11)", () => {
       scale.dispatch(encoder, bound(), 1);
       fake.setConsole(written([scaleCall(2)], 9));
       const again = await printedBy(async () => {
-        result = await rt.submit(encoder);
+        result = await device.submit(encoder);
       });
       expect(again).toEqual([]);
       expect(result).toEqual({ console: [{ entry: 'main', lines: 1, dropped: 9 }] });
@@ -949,9 +953,9 @@ describe("the console's counts (change 0028 item 3, Rule 11.11)", () => {
       ["given 'print'", 'print' as const],
     ] as const)
       it(`prints the lines and the warning as it did, and resolves to the counts, ${what}`, async () => {
-        const { fake, rt, scale, bound } = await setup(option);
+        const { fake, device, scale, bound } = await setup(option);
         fake.setConsole(written([scaleCall(0), scaleCall(1)], 5), written([], 2));
-        const f = rt.frame();
+        const f = device.frame();
         f.dispatch(scale, bound(), 1);
         f.dispatch(scale, bound(), 1);
         let result: Awaited<ReturnType<typeof f.submit>> | undefined;
@@ -979,9 +983,9 @@ describe("the console's counts (change 0028 item 3, Rule 11.11)", () => {
       });
 
     it('prints no warning for a buffer that dropped nothing', async () => {
-      const { fake, rt, scale, bound } = await setup();
+      const { fake, device, scale, bound } = await setup();
       fake.setConsole(written([scaleCall(0)]));
-      const f = rt.frame();
+      const f = device.frame();
       f.dispatch(scale, bound(), 1);
       const printed = await printedBy(() => f.submit());
       expect(printed.map((c) => c.method)).toEqual(['log']);
@@ -997,7 +1001,7 @@ describe("the console's counts (change 0028 item 3, Rule 11.11)", () => {
       }[];
     };
     expectTypeOf<Awaited<ReturnType<Frame['submit']>>>().toEqualTypeOf<Rows>();
-    expectTypeOf<Awaited<ReturnType<Runtime['submit']>>>().toEqualTypeOf<Rows>();
+    expectTypeOf<Awaited<ReturnType<Device['submit']>>>().toEqualTypeOf<Rows>();
     // The counts are read, not written.
     const write = (rows: Rows): void => {
       // @ts-expect-error a row's counts are readonly
@@ -1025,12 +1029,12 @@ describe('one resource model with the call layer (change 0025 step 3, Rule 11.8)
 
   it('binds a Buffer of scalars as one buffer, uploaded once and again after set()', async () => {
     const fake = fakeDevice();
-    const rt = await createRuntime({ device: fake.device });
-    const pipeline = await rt.load(manifest(DRAW)).render();
+    const device = await createDevice({ device: fake.device });
+    const pipeline = await device.load(manifest(DRAW)).render();
     const tint = array(Float32Array.of(1, 0, 0, 1));
-    const target = rt.texture({ size: [4, 4], format: 'rgba8unorm' });
+    const target = device.texture({ size: [4, 4], format: 'rgba8unorm' });
     const frame = async () => {
-      const f = rt.frame();
+      const f = device.frame();
       f.pass({ color: [target] }, (p) =>
         p.draw(pipeline, { tint } as never, { vertices: new Float32Array(6), count: 3 }),
       );
@@ -1055,13 +1059,13 @@ describe('one resource model with the call layer (change 0025 step 3, Rule 11.8)
   // Q3): uploaded once, and bound as it is after.
   it("takes a Buffer as a draw's indices and vertices, uploaded once and again after set()", async () => {
     const fake = fakeDevice();
-    const rt = await createRuntime({ device: fake.device });
-    const pipeline = await rt.load(manifest(DRAW)).render();
+    const device = await createDevice({ device: fake.device });
+    const pipeline = await device.load(manifest(DRAW)).render();
     const indices = array(new Uint32Array([0, 1, 2]));
     const vertices = array(new Float32Array(6));
-    const target = rt.texture({ size: [4, 4], format: 'rgba8unorm' });
+    const target = device.texture({ size: [4, 4], format: 'rgba8unorm' });
     const frame = async () => {
-      const f = rt.frame();
+      const f = device.frame();
       f.pass({ color: [target] }, (p) =>
         p.draw(pipeline, { tint: [1, 0, 0, 1] }, { vertices, indices, count: 3 }),
       );
@@ -1086,10 +1090,10 @@ describe('one resource model with the call layer (change 0025 step 3, Rule 11.8)
   it("takes a zeroed Buffer as a draw's vertices with no upload, and the same zeros as a Buffer writes them", async () => {
     const draws = async (vertices: object): Promise<{ writes: number; buffers: number }> => {
       const fake = fakeDevice();
-      const rt = await createRuntime({ device: fake.device });
-      const pipeline = await rt.load(manifest(DRAW)).render();
-      const target = rt.texture({ size: [4, 4], format: 'rgba8unorm' });
-      const f = rt.frame();
+      const device = await createDevice({ device: fake.device });
+      const pipeline = await device.load(manifest(DRAW)).render();
+      const target = device.texture({ size: [4, 4], format: 'rgba8unorm' });
+      const f = device.frame();
       f.pass({ color: [target] }, (p) =>
         p.draw(pipeline, { tint: [1, 0, 0, 1] }, { vertices, count: 3 } as { count: number }),
       );
@@ -1097,7 +1101,7 @@ describe('one resource model with the call layer (change 0025 step 3, Rule 11.8)
       const writes = fake.made.writeBuffer!;
       const buffers = fake.made.buffer!;
       // A second frame binds the buffer as it is.
-      const g = rt.frame();
+      const g = device.frame();
       g.pass({ color: [target] }, (p) =>
         p.draw(pipeline, { tint: [1, 0, 0, 1] }, { vertices, count: 3 } as { count: number }),
       );
@@ -1113,11 +1117,11 @@ describe('one resource model with the call layer (change 0025 step 3, Rule 11.8)
 
   it("refuses a zeroed Buffer of the wrong element as a draw's indices, naming the field", async () => {
     const fake = fakeDevice();
-    const rt = await createRuntime({ device: fake.device });
-    const pipeline = await rt.load(manifest(DRAW)).render();
-    const target = rt.texture({ size: [4, 4], format: 'rgba8unorm' });
+    const device = await createDevice({ device: fake.device });
+    const pipeline = await device.load(manifest(DRAW)).render();
+    const target = device.texture({ size: [4, 4], format: 'rgba8unorm' });
     const draw = (indices: object) => {
-      const f = rt.frame();
+      const f = device.frame();
       f.pass({ color: [target] }, (p) =>
         p.draw(pipeline, { tint: [1, 0, 0, 1] }, {
           vertices: new Float32Array(6),
@@ -1134,12 +1138,12 @@ describe('one resource model with the call layer (change 0025 step 3, Rule 11.8)
 
   it('binds one device buffer for a Buffer that is both the indices and a binding', async () => {
     const fake = fakeDevice();
-    const rt = await createRuntime({ device: fake.device });
-    const pipeline = await rt.load(manifest(DRAW)).render();
-    const target = rt.texture({ size: [4, 4], format: 'rgba8unorm' });
+    const device = await createDevice({ device: fake.device });
+    const pipeline = await device.load(manifest(DRAW)).render();
+    const target = device.texture({ size: [4, 4], format: 'rgba8unorm' });
     const made = async (tint: object, indices: object): Promise<number> => {
       const before = fake.made.buffer ?? 0;
-      const f = rt.frame();
+      const f = device.frame();
       f.pass({ color: [target] }, (p) =>
         p.draw(pipeline, { tint } as never, {
           vertices: new Float32Array(6),
@@ -1163,11 +1167,11 @@ describe('one resource model with the call layer (change 0025 step 3, Rule 11.8)
 
   it("refuses a Buffer the geometry's field does not take, naming the field", async () => {
     const fake = fakeDevice();
-    const rt = await createRuntime({ device: fake.device });
-    const pipeline = await rt.load(manifest(DRAW)).render();
-    const target = rt.texture({ size: [4, 4], format: 'rgba8unorm' });
+    const device = await createDevice({ device: fake.device });
+    const pipeline = await device.load(manifest(DRAW)).render();
+    const target = device.texture({ size: [4, 4], format: 'rgba8unorm' });
     const draw = (geometry: object) => {
-      const f = rt.frame();
+      const f = device.frame();
       f.pass({ color: [target] }, (p) =>
         p.draw(pipeline, { tint: [1, 0, 0, 1] }, geometry as { count: number }),
       );
@@ -1182,12 +1186,12 @@ describe('one resource model with the call layer (change 0025 step 3, Rule 11.8)
 
   it('a geometry and a buffer binding fix the element of a Buffer of a number[] (change 0138, Amendment A12, D3 and D-l)', async () => {
     const fake = fakeDevice();
-    const rt = await createRuntime({ device: fake.device });
-    const pipeline = await rt.load(manifest(DRAW)).render();
-    const target = rt.texture({ size: [4, 4], format: 'rgba8unorm' });
+    const device = await createDevice({ device: fake.device });
+    const pipeline = await device.load(manifest(DRAW)).render();
+    const target = device.texture({ size: [4, 4], format: 'rgba8unorm' });
     const vertices = array([0, 0, 1, 0, 0, 1]);
     const indices = array([0, 1, 2]);
-    const f = rt.frame();
+    const f = device.frame();
     f.pass({ color: [target] }, (p) =>
       p.draw(pipeline, { tint: [1, 0, 0, 1] }, { vertices, indices, count: 3 }),
     );
@@ -1199,7 +1203,7 @@ describe('one resource model with the call layer (change 0025 step 3, Rule 11.8)
     // An index that is no u32 is refused, and fixes nothing (D2).
     const bad = array([0, 1.5, 2]);
     expect(() =>
-      rt
+      device
         .frame()
         .pass({ color: [target] }, (p) =>
           p.draw(pipeline, { tint: [1, 0, 0, 1] }, { indices: bad, vertices, count: 3 }),
@@ -1209,9 +1213,9 @@ describe('one resource model with the call layer (change 0025 step 3, Rule 11.8)
     );
     expect(residentState(bad)!.open).toEqual([0, 1.5, 2]);
     // A storage binding fixes its scalar (D-l).
-    const compute = await rt.load(manifest(SCALE)).compute();
+    const compute = await device.load(manifest(SCALE)).compute();
     const xs = array([1, 2, 3, 4]);
-    const g = rt.frame();
+    const g = device.frame();
     g.dispatch(compute, { params: { scale: 2 }, xs, out: array(4, 'f32') }, 1);
     await g.submit();
     expect(residentState(xs)!.fixed?.kind).toBe('f32');
@@ -1219,23 +1223,23 @@ describe('one resource model with the call layer (change 0025 step 3, Rule 11.8)
 
   it('a refused dispatch or draw fixes no element, and a later use names the line of the first (change 0138, Amendment A12, D2 and Q10)', async () => {
     const fake = fakeDevice();
-    const rt = await createRuntime({ device: fake.device });
-    const compute = await rt.load(manifest(SCALE)).compute();
+    const device = await createDevice({ device: fake.device });
+    const compute = await device.load(manifest(SCALE)).compute();
     // A binding after xs is refused: xs, which the check fixed as f32, is open again (D2).
     const xs = array([1, 2, 3, 4]);
     const out = array(4, 'f32');
     out.dispose();
-    expect(() => rt.frame().dispatch(compute, { params: { scale: 2 }, xs, out }, 1)).toThrow(
+    expect(() => device.frame().dispatch(compute, { params: { scale: 2 }, xs, out }, 1)).toThrow(
       'This Buffer was disposed',
     );
     expect(residentState(xs)!.open).toEqual([1, 2, 3, 4]);
     expect(residentState(xs)!.fixed).toBeUndefined();
     // A geometry whose indices are refused leaves its vertices open.
-    const pipeline = await rt.load(manifest(DRAW)).render();
-    const target = rt.texture({ size: [4, 4], format: 'rgba8unorm' });
+    const pipeline = await device.load(manifest(DRAW)).render();
+    const target = device.texture({ size: [4, 4], format: 'rgba8unorm' });
     const vertices = array([0, 0, 1, 0, 0, 1]);
     expect(() =>
-      rt
+      device
         .frame()
         .pass({ color: [target] }, (p) =>
           p.draw(
@@ -1247,14 +1251,14 @@ describe('one resource model with the call layer (change 0025 step 3, Rule 11.8)
     ).toThrow('element 1 is 1.5');
     expect(residentState(vertices)!.fixed).toBeUndefined();
     // A use of another element after the first names the line of the first use (Q10).
-    const f = rt.frame();
+    const f = device.frame();
     f.pass({ color: [target] }, (p) =>
       p.draw(pipeline, { tint: [1, 0, 0, 1] }, { vertices, count: 3 }),
     );
     await f.submit();
     expect(residentState(vertices)!.fixed?.site).toMatch(/runtime\.test\.ts:\d+:\d+/);
     expect(() =>
-      rt
+      device
         .frame()
         .pass({ color: [target] }, (p) =>
           p.draw(
@@ -1561,8 +1565,8 @@ describe('one resource model with the call layer (change 0025 step 3, Rule 11.8)
 
   it("hands the call layer a Texture's view, which it binds as it is", async () => {
     const fake = fakeDevice();
-    const rt = await createRuntime({ device: fake.device });
-    const t = rt.texture({ size: [8, 8], format: 'rgba8unorm' });
+    const device = await createDevice({ device: fake.device });
+    const t = device.texture({ size: [8, 8], format: 'rgba8unorm' });
     expect(DEVICE_VIEW in t).toBe(true);
     const img = imageOf(t);
     expect(typeof img === 'object' && img.view !== undefined && img.width === 8).toBe(true);
@@ -1572,11 +1576,11 @@ describe('one resource model with the call layer (change 0025 step 3, Rule 11.8)
 describe('a depth target of a stencil format (WebGPU, Rule 11.11)', () => {
   it('gives a stencil aspect its load and store ops, which follow the depth; a depth-only format gets none', async () => {
     const fake = fakeDevice();
-    const rt = await createRuntime({ device: fake.device });
-    const colour = rt.texture({ size: [4, 4], format: 'rgba8unorm' });
-    const stencil = rt.texture({ size: [4, 4], format: 'depth24plus-stencil8' });
-    const only = rt.texture({ size: [4, 4], format: 'depth24plus' });
-    const f = rt.frame();
+    const device = await createDevice({ device: fake.device });
+    const colour = device.texture({ size: [4, 4], format: 'rgba8unorm' });
+    const stencil = device.texture({ size: [4, 4], format: 'depth24plus-stencil8' });
+    const only = device.texture({ size: [4, 4], format: 'depth24plus' });
+    const f = device.frame();
     // A cleared depth: the stencil is cleared to 0 with it.
     f.pass({ color: [colour], depth: stencil }, () => {});
     // A loaded depth: the stencil is loaded with it, and keeps what it holds.
@@ -1616,17 +1620,19 @@ describe('the load-time emitter as the runtime plug-in (change 0025 step 6, Rule
     const r = compile(SCALE);
     const built = packModule(r.module!, { ir: true, console: 'never' });
     expect(built.console).toBeUndefined();
-    const plain = await createRuntime({ device: fakeDevice().device });
+    const plain = await createDevice({ device: fakeDevice().device });
     expect(() => plain.load(built, { console: true })).toThrow(
       'load({ console: true }): this manifest carries no recorded variant; build it with packModule(m, { console: true }) or in vite dev, or pass the load-time emitter, createDevice({ emit: repack }), with a manifest that carries its IR.',
     );
-    const rt = await createRuntime({ device: fakeDevice().device, emit: repack });
-    const program = rt.load(built, { console: true });
+    const device = await createDevice({ device: fakeDevice().device, emit: repack });
+    const program = device.load(built, { console: true });
     expect(program.recording).toBe(true);
     expect(program.manifest.console?.wgsl).toContain('_console');
     // Without the option, the program is loaded as the build wrote it.
-    expect(rt.load(built).recording).toBe(false);
-    expect(() => rt.load(packModule(r.module!, { console: 'never' }), { console: true })).toThrow(
+    expect(device.load(built).recording).toBe(false);
+    expect(() =>
+      device.load(packModule(r.module!, { console: 'never' }), { console: true }),
+    ).toThrow(
       'load({ console: true }): this manifest carries no recorded variant and no IR to emit one from; build it with packModule(m, { ir: true }) or typeshade({ ir: true }).',
     );
   });
@@ -1660,9 +1666,9 @@ describe('a program packed under emit options (change 0028 item 4, Rule 11.11)',
     const texts = new Set<string>();
     for (const fp64Flavor of ['float', 'integer'] as const) {
       const fake = fakeDevice();
-      const rt = await createRuntime({ device: fake.device });
+      const device = await createDevice({ device: fake.device });
       const pack = packModule(module(), { emit: { level: 'O1', fp64Flavor } });
-      const pipeline = await rt.load(pack).compute();
+      const pipeline = await device.load(pack).compute();
       texts.add(pack.wgsl);
       expect(fake.modules, fp64Flavor).toEqual([pack.wgsl]);
       // The flavor is the manifest's: its bindings say whether the guard is one, and the layout
@@ -1679,7 +1685,7 @@ describe('a program packed under emit options (change 0028 item 4, Rule 11.11)',
       );
       // The runtime binds the guard itself where the manifest lists one: the host gives the two
       // bindings the program declares.
-      const f = rt.frame();
+      const f = device.frame();
       f.dispatch(pipeline, { zoom: { cx: 1, scale: 2 }, out: new Float32Array(4) }, 1);
       await f.submit();
       expect(fake.groups.at(-1)!.entries.map((e) => e.binding)).toEqual(
@@ -1695,8 +1701,8 @@ describe('a program packed under emit options (change 0028 item 4, Rule 11.11)',
     const built = packModule(module(), { ir: true, console: 'never', emit });
     expect(built.console).toBeUndefined();
     const fake = fakeDevice();
-    const rt = await createRuntime({ device: fake.device, emit: repack });
-    const program = rt.load(built, { console: true });
+    const device = await createDevice({ device: fake.device, emit: repack });
+    const program = device.load(built, { console: true });
     await program.compute();
     // The variant the build would have written under those options, and not the defaults'.
     const direct = packModule(module(), { console: true, emit });
@@ -1800,8 +1806,8 @@ describe("a texture's bytes and numbers (change 0028 item 5, Rule 11.11)", () =>
   /** A runtime on the recording device and a texture of `format`, `size` texels. */
   const setup = async (format: string, size: [number, number] = [3, 2]) => {
     const fake = fakeDevice();
-    const rt = await createRuntime({ device: fake.device });
-    return { fake, rt, texture: rt.texture({ size, format }) };
+    const device = await createDevice({ device: fake.device });
+    return { fake, device, texture: device.texture({ size, format }) };
   };
   const refused = async (call: Promise<unknown>): Promise<string> => {
     const err = await call.then(
@@ -1881,9 +1887,11 @@ describe("a texture's bytes and numbers (change 0028 item 5, Rule 11.11)", () =>
 
     it('reads a texture the host made, in the layout of its format: a bgra8unorm texel is blue, green, red, alpha', async () => {
       const fake = fakeDevice();
-      const rt = await createRuntime({ device: fake.device });
-      const host = fake.device.createTexture({ size: [2, 1], format: 'bgra8unorm' });
-      const texture = rt.texture(host);
+      const device = await createDevice({ device: fake.device });
+      const host = Object.create(
+        fake.device.createTexture({ size: [2, 1], format: 'bgra8unorm' }),
+      ) as object;
+      const texture = device.texture(host);
       fake.setTexels([10, 20, 30, 255, 40, 50, 60, 128]);
       expect([...(await texture.read())]).toEqual([10, 20, 30, 255, 40, 50, 60, 128]);
       // The numbers are the bytes' in the same order, each over 255.
@@ -2120,18 +2128,18 @@ describe("a texture's bytes and numbers (change 0028 item 5, Rule 11.11)", () =>
   describe('what a read reads', () => {
     /** A texture that holds `before`, a frame recorded to draw `after` into it, and the runtime. */
     const scene = async () => {
-      const { fake, rt, texture } = await setup('rgba8unorm', [2, 1]);
+      const { fake, device, texture } = await setup('rgba8unorm', [2, 1]);
       const before = [1, 2, 3, 4, 5, 6, 7, 8];
       const after = [9, 10, 11, 12, 13, 14, 15, 16];
       fake.setTexels(before);
-      const pipeline = await rt.load(manifest(DRAW)).render();
-      const frame = rt.frame();
+      const pipeline = await device.load(manifest(DRAW)).render();
+      const frame = device.frame();
       frame.pass({ color: [texture] }, (p) =>
         p.draw(pipeline, { tint: [1, 0, 0, 1] }, { vertices: new Float32Array(6), count: 3 }),
       );
       // What the queue does when it runs the frame: the texture holds what the pass drew.
       (frame.encoder as FakeEncoder).effects.push(() => fake.setTexels(after));
-      return { fake, rt, texture, frame, before, after };
+      return { fake, device, texture, frame, before, after };
     };
 
     it('runs a read started before a later frame is submitted before that frame, and one started after after it', async () => {
@@ -2166,12 +2174,12 @@ describe("a texture's bytes and numbers (change 0028 item 5, Rule 11.11)", () =>
       expect(fake.submitted).toHaveLength(3);
     });
 
-    it("does the same for the host's own encoders, which rt.submit() hands the queue before it awaits", async () => {
-      const { fake, rt, texture, before, after } = await scene();
+    it("does the same for the host's own encoders, which device.submit() hands the queue before it awaits", async () => {
+      const { fake, device, texture, before, after } = await scene();
       const encoder = fake.device.createCommandEncoder();
       encoder.effects.push(() => fake.setTexels(after));
       const early = texture.read();
-      const submitting = rt.submit(encoder);
+      const submitting = device.submit(encoder);
       const late = texture.read();
       expect([...(await early)]).toEqual(before);
       expect([...(await late)]).toEqual(after);
@@ -2215,18 +2223,18 @@ describe('the WebGL2 tier of the program runtime (change 0054 decision 2, Rule 1
 
   it('takes the tier of the device it is given, and reports it', async () => {
     const gl = fakeGl();
-    const onGl = await createRuntime({ device: gl });
+    const onGl = await createDevice({ device: gl });
     expect(onGl.tier).toBe('webgl2');
-    expect(onGl.device).toBe(gl);
-    const onGpu = await createRuntime({ device: fakeDevice().device });
+    expect(onGl.native).toBe(gl);
+    const onGpu = await createDevice({ device: fakeDevice().device });
     expect(onGpu.tier).toBe('webgpu');
-    expectTypeOf(onGl.tier).toEqualTypeOf<'webgpu' | 'webgl2'>();
+    expectTypeOf(onGl.tier).toEqualTypeOf<'webgpu' | 'webgl2' | 'cpu'>();
   });
 
-  it('reports an empty frozen record of limits on the WebGL2 tier (rt.limits, change 0051)', async () => {
-    const rt = await createRuntime({ device: fakeGl() });
-    expect(rt.limits).toEqual({});
-    expect(Object.isFrozen(rt.limits)).toBe(true);
+  it('reports an empty frozen record of limits on the WebGL2 tier (device.limits, change 0051)', async () => {
+    const device = await createDevice({ device: fakeGl() });
+    expect(device.limits).toEqual({});
+    expect(Object.isFrozen(device.limits)).toBe(true);
   });
 
   it('checks prefer, and names why each tier it tried is not here', async () => {
@@ -2291,15 +2299,15 @@ declare const img: texture_storage_2d<"rgba8snorm", "write">;
   });
 
   it('runs compute entries and draws, and refuses what the WebGL2 tier does not support yet', async () => {
-    const rt = await createRuntime({ device: fakeGl() });
-    const program = rt.load(manifest(TUNED));
+    const device = await createDevice({ device: fakeGl() });
+    const program = device.load(manifest(TUNED));
     expect(program.recording).toBe(false);
     const pipeline = await program.compute('main');
     expect(pipeline.entry).toBe('main');
     const texture =
       (o: object): (() => unknown) =>
       () =>
-        rt.texture(o as never);
+        device.texture(o as never);
     expect(texture({ size: [4, 4, 2], format: 'rgba8unorm' })).toThrow(
       'texture(): the WebGL2 tier makes 2D textures of one layer; an array or a 3D texture is not here yet.',
     );
@@ -2309,9 +2317,9 @@ declare const img: texture_storage_2d<"rgba8snorm", "write">;
     // A storage texture is a texture like any: a dispatch holds its texels as a memory root.
     expect(texture({ size: [4, 4], format: 'rgba8unorm', storage: true })).not.toThrow();
     expect(texture({ size: [4, 4], format: 'bc1-rgba-unorm' })).toThrow(
-      'texture(): bc1-rgba-unorm is not supported yet on WebGL2 (Rule 11.11).',
+      'texture(): a bc1-rgba-unorm texture is not supported yet on the CPU tier (Rule 11.7)',
     );
-    const f = rt.frame();
+    const f = device.frame();
     expect(() => f.pass({ color: [{} as never] }, () => {})).toThrow(
       'pass(): a colour target on WebGL2 is a Texture of the runtime, or its context for the canvas; got an object.',
     );
@@ -2327,10 +2335,10 @@ declare const img: texture_storage_2d<"rgba8snorm", "write">;
     });
     expect(raw).toBe('A pass on WebGL2 has no GPURenderPassEncoder.');
     expect(() => f.encoder).toThrow('A frame on WebGL2 has no GPUCommandEncoder.');
-    await expect(rt.submit({})).rejects.toThrow(
+    await expect(device.submit({})).rejects.toThrow(
       'submit(...encoders): a WebGL2 runtime has no command encoders; submit a frame, rt.frame().submit().',
     );
-    expect(() => rt.load(manifest(SCALE), { console: true })).toThrow(
+    expect(() => device.load(manifest(SCALE), { console: true })).toThrow(
       'load({ console: true }): recording console calls is not supported yet on the WebGL2 tier of the program runtime (Rule 11.9).',
     );
     await expect(program.render({ multisample: { count: 4 } })).rejects.toThrow(
@@ -2371,8 +2379,8 @@ declare const hits: storage<array<u32>, "read_write">;
   });
 
   it('binds a storage texture to a Texture of the runtime of its format, and refuses the rest', async () => {
-    const rt = await createRuntime({ device: fakeGl() });
-    const pipeline = await rt
+    const device = await createDevice({ device: fakeGl() });
+    const pipeline = await device
       .load(
         manifest(`"use typeshade";
 declare const img: texture_storage_2d<"r32float", "write">;
@@ -2382,22 +2390,22 @@ declare const img: texture_storage_2d<"r32float", "write">;
 `),
       )
       .compute('main');
-    const f = rt.frame();
+    const f = device.frame();
     expect(() => f.dispatch(pipeline, { img: {} } as never, 1)).toThrow(
       "takes a Texture of the runtime, made with { format: 'r32float' }; got an object. A host's own texture is not supported yet on the WebGL2 tier (Rule 11.8); the dispatch needs the size that a Texture of the runtime carries.",
     );
-    const wrong = rt.texture({ size: [4, 4], format: 'rgba8unorm', storage: true });
+    const wrong = device.texture({ size: [4, 4], format: 'rgba8unorm', storage: true });
     expect(() => f.dispatch(pipeline, { img: wrong } as never, 1)).toThrow(
       'takes a r32float texture; this one is rgba8unorm.',
     );
-    const right = rt.texture({ size: [4, 4], format: 'r32float', storage: true });
+    const right = device.texture({ size: [4, 4], format: 'r32float', storage: true });
     expect(() => f.dispatch(pipeline, { img: right } as never, 1)).not.toThrow();
   });
 
   it('refuses what a dispatch on WebGPU refuses, when the dispatch is recorded', async () => {
-    const rt = await createRuntime({ device: fakeGl() });
-    const pipeline = await rt.load(manifest(TUNED)).compute('main');
-    const f = rt.frame();
+    const device = await createDevice({ device: fakeGl() });
+    const pipeline = await device.load(manifest(TUNED)).compute('main');
+    const f = device.frame();
     const xs = new Float32Array(4);
     expect(() => f.dispatch(pipeline, { xs, out: new Float32Array(4), ys: 1 } as never, 1)).toThrow(
       '"main" (typeshade-input.ts:10) reaches no binding "ys"; it binds "xs", "out".',
@@ -2422,7 +2430,7 @@ declare const img: texture_storage_2d<"r32float", "write">;
   });
 
   it('records the dispatch of an entry that emulates f64, whose guard the dispatch binds itself (#966)', async () => {
-    const rt = await createRuntime({ device: fakeGl() });
+    const device = await createDevice({ device: fakeGl() });
     const packed = manifest(`"use typeshade";
 declare const data: storage<array<f32>, "read_write">;
 function wave(i: u32): f32 {
@@ -2438,8 +2446,8 @@ function wave(i: u32): f32 {
       name: '_fp64',
       writes: false,
     });
-    const pipeline = await rt.load(packed).compute('twiddle');
-    const f = rt.frame();
+    const pipeline = await device.load(packed).compute('twiddle');
+    const f = device.frame();
     expect(() => f.dispatch(pipeline, { data: new Float32Array(4) }, 1)).not.toThrow();
     // Every binding the host gives is still checked.
     expect(() => f.dispatch(pipeline, {} as never, 1)).toThrow(
@@ -2448,21 +2456,21 @@ function wave(i: u32): f32 {
   });
 
   it('refuses an entry with no pass program, naming why', async () => {
-    const rt = await createRuntime({ device: fakeGl() });
+    const device = await createDevice({ device: fakeGl() });
     const p = manifest(SCALE);
     const none = { ...p, gl: { computes: { main: { none: 'it reaches X' } } } };
-    await expect(rt.load(none).compute('main')).rejects.toThrow(
+    await expect(device.load(none).compute('main')).rejects.toThrow(
       '"main" (typeshade-input.ts:6) has no WebGL2 program: it reaches X.',
     );
     const old = { ...p, gl: undefined };
-    await expect(rt.load(old).compute('main')).rejects.toThrow(
+    await expect(device.load(old).compute('main')).rejects.toThrow(
       'The manifest carries no WebGL2 program for "main" (typeshade-input.ts:6); pack it again with this version of typeshade.',
     );
   });
 
   it('pins the overrides a pipeline names in its pass program, typed as each is declared', async () => {
-    const rt = await createRuntime({ device: fakeGl() });
-    const program = rt.load(manifest(TUNED));
+    const device = await createDevice({ device: fakeGl() });
+    const program = device.load(manifest(TUNED));
     const tuned = (await program.compute('main', {
       constants: { gain: 2, rounds: 7, bins: 3, dim: true },
     })) as unknown as { gl: { vertex: string } };
@@ -2483,8 +2491,8 @@ function wave(i: u32): f32 {
   });
 
   it('supports the declared workgroup size and refuses a non-default specialization', async () => {
-    const rt = await createRuntime({ device: fakeGl() });
-    const program = rt.load(manifest(WORKGROUP_OVERRIDE));
+    const device = await createDevice({ device: fakeGl() });
+    const program = device.load(manifest(WORKGROUP_OVERRIDE));
     const pipeline = await program.compute('main');
     expect(pipeline.workgroupShape).toEqual([64, 1, 1]);
     await expect(program.compute('main', { constants: { WG_SIZE: 128 } })).rejects.toThrow(
@@ -2557,8 +2565,8 @@ describe('render-state fields and pass calls on WebGPU (proposal 0064, PR-1)', (
     limits: { maxTextureDimension2D?: number } = { maxTextureDimension2D: 8192 },
   ) => {
     const fake = fakeDevice([], limits);
-    const rt = await createRuntime({ device: fake.device });
-    return { fake, rt, program: rt.load(manifest(DRAW)) };
+    const device = await createDevice({ device: fake.device });
+    return { fake, device, program: device.load(manifest(DRAW)) };
   };
   const geometry = { vertices: new Float32Array(6), count: 3 };
 
@@ -2595,8 +2603,8 @@ describe('render-state fields and pass calls on WebGPU (proposal 0064, PR-1)', (
   });
 
   it('refuses a pass call whose argument it does not take, in whole, and ends the pass', async () => {
-    const { fake, rt } = await setup();
-    const target = rt.texture({ size: [16, 12], format: 'rgba8unorm' });
+    const { fake, device } = await setup();
+    const target = device.texture({ size: [16, 12], format: 'rgba8unorm' });
     const cases: [string, (p: RenderPass) => void][] = [
       ['pass.setViewport takes whole numbers; width is 0.5.', (p) => p.setViewport(0, 0, 0.5, 4)],
       [
@@ -2633,7 +2641,7 @@ describe('render-state fields and pass calls on WebGPU (proposal 0064, PR-1)', (
       ],
     ];
     const got: string[] = [];
-    rt.frame().pass({ color: [target] }, (p) => {
+    device.frame().pass({ color: [target] }, (p) => {
       for (const [, call] of cases) got.push(refusalOf(() => call(p)));
     });
     expect(got).toEqual(cases.map(([message]) => message));
@@ -2641,9 +2649,9 @@ describe('render-state fields and pass calls on WebGPU (proposal 0064, PR-1)', (
   });
 
   it('records the pass viewport with its depth range, and the whole attachment by default', async () => {
-    const { fake, rt } = await setup();
-    const target = rt.texture({ size: [16, 12], format: 'rgba8unorm' });
-    rt.frame().pass({ color: [target] }, (p) => {
+    const { fake, device } = await setup();
+    const target = device.texture({ size: [16, 12], format: 'rgba8unorm' });
+    device.frame().pass({ color: [target] }, (p) => {
       p.setViewport(3, 2, 8, 6, 0.25, 0.75);
       p.setViewport(0, 0, 16, 12);
     });
@@ -2655,10 +2663,10 @@ describe('render-state fields and pass calls on WebGPU (proposal 0064, PR-1)', (
   });
 
   it('pins the viewport bounds at the limit of 8192, the edges in and out (T3)', async () => {
-    const { fake, rt } = await setup();
-    const target = rt.texture({ size: [16, 12], format: 'rgba8unorm' });
+    const { fake, device } = await setup();
+    const target = device.texture({ size: [16, 12], format: 'rgba8unorm' });
     const got: string[] = [];
-    rt.frame().pass({ color: [target] }, (p) => {
+    device.frame().pass({ color: [target] }, (p) => {
       for (const args of [
         [-16384, 0, 8192, 8192],
         [0, 0, 8192, 8192],
@@ -2688,9 +2696,9 @@ describe('render-state fields and pass calls on WebGPU (proposal 0064, PR-1)', (
   });
 
   it('clips a scissor to a Texture target, passes a rectangle outside it on with zero size, and passes one on a host view', async () => {
-    const { fake, rt } = await setup();
-    const target = rt.texture({ size: [16, 12], format: 'rgba8unorm' });
-    rt.frame().pass({ color: [target] }, (p) => {
+    const { fake, device } = await setup();
+    const target = device.texture({ size: [16, 12], format: 'rgba8unorm' });
+    device.frame().pass({ color: [target] }, (p) => {
       p.setScissorRect(10, 6, 20, 20);
       p.setScissorRect(3, 2, 9, 5);
       p.setScissorRect(20, 20, 4, 4);
@@ -2703,16 +2711,16 @@ describe('render-state fields and pass calls on WebGPU (proposal 0064, PR-1)', (
     ]);
     fake.commands.length = 0;
     // A host view has no size the runtime knows, so its rectangle is not clipped.
-    rt.frame().pass({ color: [{ createView: () => ({}) } as never] }, (p) => {
+    device.frame().pass({ color: [{ createView: () => ({}) } as never] }, (p) => {
       p.setScissorRect(20, 20, 4, 4);
     });
     expect(fake.commands).toEqual(['setScissorRect 20 20 4 4', 'end']);
   });
 
   it('sets the pass blend constant from an array or a Float32Array', async () => {
-    const { fake, rt } = await setup();
-    const target = rt.texture({ size: [16, 12], format: 'rgba8unorm' });
-    rt.frame().pass({ color: [target] }, (p) => {
+    const { fake, device } = await setup();
+    const target = device.texture({ size: [16, 12], format: 'rgba8unorm' });
+    device.frame().pass({ color: [target] }, (p) => {
       p.setBlendConstant([0.25, 0.5, 0.75, 1]);
       p.setBlendConstant(new Float32Array([0.25, 0.5, 0.75, 1]));
     });
@@ -2724,11 +2732,11 @@ describe('render-state fields and pass calls on WebGPU (proposal 0064, PR-1)', (
   });
 
   it('sets a declared pipeline constant before its draw, and the pass value again before an undeclared draw that follows it (R32)', async () => {
-    const { fake, program, rt } = await setup();
+    const { fake, program, device } = await setup();
     const a = await program.render({ blendConstant: [1, 0, 0, 1] });
     const b = await program.render({});
-    const target = rt.texture({ size: [16, 12], format: 'rgba8unorm' });
-    rt.frame().pass({ color: [target] }, (p) => {
+    const target = device.texture({ size: [16, 12], format: 'rgba8unorm' });
+    device.frame().pass({ color: [target] }, (p) => {
       p.setBlendConstant([0, 1, 0, 1]);
       p.draw(a, { tint: [1, 0, 0, 1] }, geometry);
       p.draw(b, { tint: [1, 0, 0, 1] }, geometry);
@@ -2745,11 +2753,11 @@ describe('render-state fields and pass calls on WebGPU (proposal 0064, PR-1)', (
   });
 
   it('sets the pass value after a declared draw, so an undeclared draw after it adds no restore', async () => {
-    const { fake, program, rt } = await setup();
+    const { fake, program, device } = await setup();
     const a = await program.render({ blendConstant: [1, 0, 0, 1] });
     const b = await program.render({});
-    const target = rt.texture({ size: [16, 12], format: 'rgba8unorm' });
-    rt.frame().pass({ color: [target] }, (p) => {
+    const target = device.texture({ size: [16, 12], format: 'rgba8unorm' });
+    device.frame().pass({ color: [target] }, (p) => {
       p.draw(a, { tint: [1, 0, 0, 1] }, geometry);
       p.setBlendConstant([0, 0, 1, 1]);
       p.draw(b, { tint: [1, 0, 0, 1] }, geometry);
@@ -2763,11 +2771,11 @@ describe('render-state fields and pass calls on WebGPU (proposal 0064, PR-1)', (
   });
 
   it('restores the default pass value before an undeclared draw after a declared one, with no setBlendConstant call (T1)', async () => {
-    const { fake, program, rt } = await setup();
+    const { fake, program, device } = await setup();
     const a = await program.render({ blendConstant: [1, 0, 0, 1] });
     const b = await program.render({});
-    const target = rt.texture({ size: [16, 12], format: 'rgba8unorm' });
-    rt.frame().pass({ color: [target] }, (p) => {
+    const target = device.texture({ size: [16, 12], format: 'rgba8unorm' });
+    device.frame().pass({ color: [target] }, (p) => {
       p.draw(a, { tint: [1, 0, 0, 1] }, geometry);
       p.draw(b, { tint: [1, 0, 0, 1] }, geometry);
     });
@@ -2780,11 +2788,11 @@ describe('render-state fields and pass calls on WebGPU (proposal 0064, PR-1)', (
   });
 
   it('copies the pass value at the record of an undeclared draw, not at its run (T1)', async () => {
-    const { fake, program, rt } = await setup();
+    const { fake, program, device } = await setup();
     const a = await program.render({ blendConstant: [1, 0, 0, 1] });
     const b = await program.render({});
-    const target = rt.texture({ size: [16, 12], format: 'rgba8unorm' });
-    rt.frame().pass({ color: [target] }, (p) => {
+    const target = device.texture({ size: [16, 12], format: 'rgba8unorm' });
+    device.frame().pass({ color: [target] }, (p) => {
       p.draw(a, { tint: [1, 0, 0, 1] }, geometry);
       p.draw(b, { tint: [1, 0, 0, 1] }, geometry);
       p.setBlendConstant([0, 1, 0, 1]);
@@ -2850,10 +2858,10 @@ describe('render-state fields and pass calls on WebGPU (proposal 0064, PR-1)', (
   });
 
   it('draws a fragment that writes frag_depth in any depth range, which WebGPU clamps itself', async () => {
-    const { fake, rt } = await setup();
-    const pipeline = await rt.load(manifest(FRAG_DEPTH)).render();
-    const target = rt.texture({ size: [16, 12], format: 'rgba8unorm' });
-    rt.frame().pass({ color: [target] }, (p) => {
+    const { fake, device } = await setup();
+    const pipeline = await device.load(manifest(FRAG_DEPTH)).render();
+    const target = device.texture({ size: [16, 12], format: 'rgba8unorm' });
+    device.frame().pass({ color: [target] }, (p) => {
       p.setViewport(0, 0, 16, 12, 0.25, 0.75);
       p.draw(pipeline, {}, { count: 3 });
     });
@@ -2871,8 +2879,8 @@ describe('stencil, depth bias and the sample mask on WebGPU (proposal 0064, PR-2
   const sets = `The render pipeline of ${FS} sets`;
   const setup = async (limits = { maxTextureDimension2D: 8192 }) => {
     const fake = fakeDevice([], limits);
-    const rt = await createRuntime({ device: fake.device });
-    return { fake, rt, program: rt.load(manifest(DRAW)) };
+    const device = await createDevice({ device: fake.device });
+    return { fake, device, program: device.load(manifest(DRAW)) };
   };
   const geometry = { vertices: new Float32Array(6), count: 3 };
   const tint = { tint: [1, 0, 0, 1] };
@@ -3434,11 +3442,11 @@ describe('stencil, depth bias and the sample mask on WebGPU (proposal 0064, PR-2
   });
 
   it('sets the pass value of setStencilReference, refusing a bad argument before anything changes', async () => {
-    const { fake, rt, program } = await setup();
-    const target = rt.texture({ size: [16, 12], format: 'rgba8unorm' });
-    const depth = rt.texture({ size: [16, 12], format: 'depth24plus-stencil8' });
+    const { fake, device, program } = await setup();
+    const target = device.texture({ size: [16, 12], format: 'rgba8unorm' });
+    const depth = device.texture({ size: [16, 12], format: 'depth24plus-stencil8' });
     const st = await program.render({ depth: STENCIL } as never);
-    rt.frame().pass({ color: [target], depth }, (p) => p.setStencilReference(7));
+    device.frame().pass({ color: [target], depth }, (p) => p.setStencilReference(7));
     expect(fake.commands).toContain('setStencilReference 7');
     const refusals: [unknown, string][] = [
       [0.5, 'pass.setStencilReference takes a whole number; reference is 0.5.'],
@@ -3450,14 +3458,16 @@ describe('stencil, depth bias and the sample mask on WebGPU (proposal 0064, PR-2
     for (const [value, sentence] of refusals) {
       fake.commands.length = 0;
       expect(() =>
-        rt.frame().pass({ color: [target], depth }, (p) => p.setStencilReference(value as number)),
+        device
+          .frame()
+          .pass({ color: [target], depth }, (p) => p.setStencilReference(value as number)),
       ).toThrow(sentence);
       // The pass ends after the refused call.
       expect(fake.commands).toEqual(['end']);
     }
     // A refused call changes nothing: the next undeclared draw still gets the value set before it.
     fake.commands.length = 0;
-    rt.frame().pass({ color: [target], depth }, (p) => {
+    device.frame().pass({ color: [target], depth }, (p) => {
       p.setStencilReference(3);
       expect(() => p.setStencilReference(300)).toThrow(
         'pass.setStencilReference takes a whole number from 0 to 255; reference is 300.',
@@ -3471,7 +3481,7 @@ describe('stencil, depth bias and the sample mask on WebGPU (proposal 0064, PR-2
     ]);
     // The edges 0 and 255 are accepted, and each is recorded.
     fake.commands.length = 0;
-    rt.frame().pass({ color: [target], depth }, (p) => {
+    device.frame().pass({ color: [target], depth }, (p) => {
       p.setStencilReference(255);
       p.setStencilReference(0);
     });
@@ -3481,8 +3491,8 @@ describe('stencil, depth bias and the sample mask on WebGPU (proposal 0064, PR-2
     ]);
     // The default is 0 at each pass start.
     fake.commands.length = 0;
-    rt.frame().pass({ color: [target], depth }, (p) => p.setStencilReference(5));
-    rt.frame().pass({ color: [target], depth }, (p) => p.draw(st, tint, geometry));
+    device.frame().pass({ color: [target], depth }, (p) => p.setStencilReference(5));
+    device.frame().pass({ color: [target], depth }, (p) => p.draw(st, tint, geometry));
     expect(fake.commands.filter((c) => /^(setStencilReference|draw) /.test(c))).toEqual([
       'setStencilReference 5',
       'setStencilReference 0',
@@ -3491,9 +3501,9 @@ describe('stencil, depth bias and the sample mask on WebGPU (proposal 0064, PR-2
   });
 
   it('applies the reference rules of proposal 0064 (R22) on a frame pass', async () => {
-    const { fake, rt, program } = await setup();
-    const target = rt.texture({ size: [16, 12], format: 'rgba8unorm' });
-    const depth = rt.texture({ size: [16, 12], format: 'depth24plus-stencil8' });
+    const { fake, device, program } = await setup();
+    const target = device.texture({ size: [16, 12], format: 'rgba8unorm' });
+    const depth = device.texture({ size: [16, 12], format: 'depth24plus-stencil8' });
     const st0 = await program.render({ depth: STENCIL } as never);
     const st1 = await program.render({ depth: { ...STENCIL, stencil: { reference: 1 } } } as never);
     const st00 = await program.render({
@@ -3502,7 +3512,7 @@ describe('stencil, depth bias and the sample mask on WebGPU (proposal 0064, PR-2
     const none = await program.render({} as never);
     const run = (body: (p: RenderPass) => void): string[] => {
       fake.commands.length = 0;
-      rt.frame().pass({ color: [target], depth }, body);
+      device.frame().pass({ color: [target], depth }, body);
       return fake.commands.filter((c) => /^(setStencilReference|draw) /.test(c));
     };
     const draw = (p: RenderPass, pipe: unknown) => p.draw(pipe as never, tint, geometry);
@@ -3577,11 +3587,11 @@ describe('stencil, depth bias and the sample mask on WebGPU (proposal 0064, PR-2
   });
 
   it('checks the stencil aspect of a pass on both spellings of a draw, and records nothing when it refuses (F6(a))', async () => {
-    const { fake, rt, program } = await setup();
-    const target = rt.texture({ size: [16, 12], format: 'rgba8unorm' });
-    const stencilDepth = rt.texture({ size: [16, 12], format: 'depth24plus-stencil8' });
-    const depthOnly = rt.texture({ size: [16, 12], format: 'depth24plus' });
-    const wide = rt.texture({ size: [16, 12], format: 'depth32float-stencil8' });
+    const { fake, device, program } = await setup();
+    const target = device.texture({ size: [16, 12], format: 'rgba8unorm' });
+    const stencilDepth = device.texture({ size: [16, 12], format: 'depth24plus-stencil8' });
+    const depthOnly = device.texture({ size: [16, 12], format: 'depth24plus' });
+    const wide = device.texture({ size: [16, 12], format: 'depth32float-stencil8' });
     const st = await program.render({ depth: STENCIL } as never);
     const plain = await program.render({} as never);
     const cases: [string, object | undefined, string][] = [
@@ -3605,20 +3615,24 @@ describe('stencil, depth bias and the sample mask on WebGPU (proposal 0064, PR-2
       const opts = depth === undefined ? { color: [target] } : { color: [target], depth };
       // The first spelling: through the frame's pass.
       fake.commands.length = 0;
-      expect(() => rt.frame().pass(opts as never, (p) => p.draw(st, tint, geometry))).toThrow(
+      expect(() => device.frame().pass(opts as never, (p) => p.draw(st, tint, geometry))).toThrow(
         sentence,
       );
       expect(
         fake.commands.filter((c) => /^(setPipeline|draw|setStencilReference)/.test(c)),
       ).toEqual([]);
       // The second spelling: the pipeline draws into the pass.
-      expect(() => rt.frame().pass(opts as never, (p) => st.draw(p, tint, geometry))).toThrow(
+      expect(() => device.frame().pass(opts as never, (p) => st.draw(p, tint, geometry))).toThrow(
         sentence,
       );
     }
     // A matching pass draws, and a pipeline without depth.stencil draws into a depth pass with no stencil.
-    rt.frame().pass({ color: [target], depth: stencilDepth }, (p) => p.draw(st, tint, geometry));
-    rt.frame().pass({ color: [target], depth: depthOnly }, (p) => p.draw(plain, tint, geometry));
+    device
+      .frame()
+      .pass({ color: [target], depth: stencilDepth }, (p) => p.draw(st, tint, geometry));
+    device
+      .frame()
+      .pass({ color: [target], depth: depthOnly }, (p) => p.draw(plain, tint, geometry));
     // A host's own encoder has no pass state, so no check runs there.
     const calls: string[] = [];
     const host = {
@@ -3634,13 +3648,13 @@ describe('stencil, depth bias and the sample mask on WebGPU (proposal 0064, PR-2
   });
 
   it('refuses a draw before it changes the pass value of the blend constant (R1, PR-2)', async () => {
-    const { fake, rt, program } = await setup();
+    const { fake, device, program } = await setup();
     const declares = await program.render({ blendConstant: [1, 0, 0, 1] } as never);
     const bad = await program.render({ depth: STENCIL } as never);
     const bare = await program.render({} as never);
-    const target = rt.texture({ size: [16, 12], format: 'rgba8unorm' });
-    const depth = rt.texture({ size: [16, 12], format: 'depth24plus' });
-    rt.frame().pass({ color: [target], depth }, (p) => {
+    const target = device.texture({ size: [16, 12], format: 'rgba8unorm' });
+    const depth = device.texture({ size: [16, 12], format: 'depth24plus' });
+    device.frame().pass({ color: [target], depth }, (p) => {
       p.draw(declares, tint, geometry);
       // The refused draw records nothing: no restore of the pass value, no draw.
       const before = fake.commands.length;
@@ -3659,8 +3673,8 @@ describe('stencil, depth bias and the sample mask on WebGPU (proposal 0064, PR-2
   });
 
   it('draws a pipeline with a sample mask: the mask is kept at count 1, and a count above 1 takes only the default mask', async () => {
-    const { fake, rt, program } = await setup();
-    const target = rt.texture({ size: [16, 12], format: 'rgba8unorm' });
+    const { fake, device, program } = await setup();
+    const target = device.texture({ size: [16, 12], format: 'rgba8unorm' });
     for (const mask of [0, 1, 2, 0xffffffff]) {
       await program.render({ multisample: { mask } } as never);
     }
@@ -3679,7 +3693,7 @@ describe('stencil, depth bias and the sample mask on WebGPU (proposal 0064, PR-2
     expect(accepted).toBeDefined();
     const masked = await program.render({ multisample: { mask: 0 } } as never);
     fake.commands.length = 0;
-    rt.frame().pass({ color: [target] }, (p) => masked.draw(p, tint, geometry));
+    device.frame().pass({ color: [target] }, (p) => masked.draw(p, tint, geometry));
     // The GPU drops the samples of a mask of 0: the runtime still records the draw.
     expect(fake.commands).toContain('draw 3');
   });
@@ -3692,8 +3706,8 @@ describe('stencil, depth bias and the sample mask on WebGPU (proposal 0064, PR-2
 describe('attachments and the read-only checks on WebGPU (proposal 0064, PR-3)', () => {
   const setup = async (limits = { maxTextureDimension2D: 8192 }) => {
     const fake = fakeDevice([], limits);
-    const rt = await createRuntime({ device: fake.device });
-    return { fake, rt, program: rt.load(manifest(DRAW)) };
+    const device = await createDevice({ device: fake.device });
+    return { fake, device, program: device.load(manifest(DRAW)) };
   };
   const geometry = { vertices: new Float32Array(6), count: 3 };
   const tint = { tint: [1, 0, 0, 1] };
@@ -3722,8 +3736,8 @@ describe('attachments and the read-only checks on WebGPU (proposal 0064, PR-3)',
   const lastAttachment = (fake: ReturnType<typeof fakeDevice>) =>
     fake.passes[fake.passes.length - 1]!.depthStencilAttachment as Record<string, unknown>;
   /** The sentence of a pass that the runtime refuses, or `no refusal`. */
-  const refusedPass = (rt: Runtime, targets: object) =>
-    refusalOf(() => rt.frame().pass(targets as never, () => {}));
+  const refusedPass = (device: Device, targets: object) =>
+    refusalOf(() => device.frame().pass(targets as never, () => {}));
   /** The sentence of a stub-host pass that `passOf` refuses, or `no refusal`. */
   const refusedPlan = (targets: object) => refusalOf(() => passOf(targets, stub));
 
@@ -3809,14 +3823,13 @@ describe('attachments and the read-only checks on WebGPU (proposal 0064, PR-3)',
   });
 
   it('accepts the edges of each range and refuses the values beside them, whole (A2)', async () => {
-    const { fake, rt } = await setup();
-    const target = rt.texture({ size: [16, 12], format: 'rgba8unorm' });
-    const stencilDepth = rt.texture({ size: [16, 12], format: 'depth24plus-stencil8' });
+    const { fake, device } = await setup();
+    const target = device.texture({ size: [16, 12], format: 'rgba8unorm' });
+    const stencilDepth = device.texture({ size: [16, 12], format: 'depth24plus-stencil8' });
     const accepted = (depth: object) => {
-      rt.frame().pass(
-        { color: [target], depth: { target: stencilDepth, ...depth } } as never,
-        () => {},
-      );
+      device
+        .frame()
+        .pass({ color: [target], depth: { target: stencilDepth, ...depth } } as never, () => {});
       return lastAttachment(fake);
     };
     expect(accepted({ clear: 0 })).toMatchObject({ depthClearValue: 0 });
@@ -3827,7 +3840,7 @@ describe('attachments and the read-only checks on WebGPU (proposal 0064, PR-3)',
     expect(Object.is(accepted({ stencil: { clear: -0 } }).stencilClearValue, 0)).toBe(true);
     // The range is checked whatever the load: a depth clear of 2 is refused under a load of 'load'.
     const sentence = (depth: object) =>
-      refusedPass(rt, { color: [target], depth: { target: stencilDepth, ...depth } });
+      refusedPass(device, { color: [target], depth: { target: stencilDepth, ...depth } });
     expect(sentence({ clear: -1e-9 })).toBe(
       'The depth attachment sets clear to -1e-9; a depth clear takes a number from 0 to 1.',
     );
@@ -3982,29 +3995,29 @@ describe('attachments and the read-only checks on WebGPU (proposal 0064, PR-3)',
   });
 
   it('gives a canvas no discard, and accepts a runtime texture and a canvas that keeps (A5)', async () => {
-    const { fake, rt } = await setup();
-    const target = rt.texture({ size: [16, 12], format: 'rgba8unorm' });
+    const { fake, device } = await setup();
+    const target = device.texture({ size: [16, 12], format: 'rgba8unorm' });
     const canvas = { getCurrentTexture: () => ({ createView: () => ({}), width: 16, height: 12 }) };
-    expect(refusedPass(rt, { color: [target, { target: canvas, store: 'discard' }] })).toBe(
+    expect(refusedPass(device, { color: [target, { target: canvas, store: 'discard' }] })).toBe(
       "The colour target 1 is the canvas: store 'discard' is refused; give store 'store'.",
     );
-    rt.frame().pass({ color: [{ target: canvas, store: 'store' }] } as never, () => {});
+    device.frame().pass({ color: [{ target: canvas, store: 'store' }] } as never, () => {});
     expect(fake.passes[fake.passes.length - 1]!.colorAttachments).toEqual([
       { view: {}, loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 0] },
     ]);
-    rt.frame().pass({ color: [{ target, store: 'discard' }] } as never, () => {});
+    device.frame().pass({ color: [{ target, store: 'discard' }] } as never, () => {});
     expect(fake.passes[fake.passes.length - 1]!.colorAttachments).toEqual([
       { view: expect.anything(), loadOp: 'clear', storeOp: 'discard', clearValue: [0, 0, 0, 0] },
     ]);
   });
 
   it('writes the descriptor of each attachment whole, with no key that WebGPU does not need (A4)', async () => {
-    const { fake, rt } = await setup();
-    const target = rt.texture({ size: [16, 12], format: 'rgba8unorm' });
-    const ds24 = rt.texture({ size: [16, 12], format: 'depth24plus-stencil8' });
-    const plain = rt.texture({ size: [16, 12], format: 'depth24plus' });
+    const { fake, device } = await setup();
+    const target = device.texture({ size: [16, 12], format: 'rgba8unorm' });
+    const ds24 = device.texture({ size: [16, 12], format: 'depth24plus-stencil8' });
+    const plain = device.texture({ size: [16, 12], format: 'depth24plus' });
     const attachment = (depth: unknown) => {
-      rt.frame().pass({ color: [target], depth } as never, () => {});
+      device.frame().pass({ color: [target], depth } as never, () => {});
       return lastAttachment(fake);
     };
     const withView = (rest: object) => ({ view: expect.anything(), ...rest });
@@ -4095,16 +4108,16 @@ describe('attachments and the read-only checks on WebGPU (proposal 0064, PR-3)',
         stencilClearValue: 0,
       }),
     );
-    rt.frame().pass({ color: [{ target, store: 'discard' }] } as never, () => {});
+    device.frame().pass({ color: [{ target, store: 'discard' }] } as never, () => {});
     expect(fake.passes[fake.passes.length - 1]!.colorAttachments).toEqual([
       { view: expect.anything(), loadOp: 'clear', storeOp: 'discard', clearValue: [0, 0, 0, 0] },
     ]);
   });
 
   it('refuses a pass before it begins anything, and runs the record of a valid pass once (A7)', async () => {
-    const { fake, rt } = await setup();
-    const target = rt.texture({ size: [16, 12], format: 'rgba8unorm' });
-    const ds24 = rt.texture({ size: [16, 12], format: 'depth24plus-stencil8' });
+    const { fake, device } = await setup();
+    const target = device.texture({ size: [16, 12], format: 'rgba8unorm' });
+    const ds24 = device.texture({ size: [16, 12], format: 'depth24plus-stencil8' });
     let recorded = 0;
     const before = fake.passes.length;
     const ends = () => fake.commands.filter((x) => x === 'end').length;
@@ -4114,23 +4127,23 @@ describe('attachments and the read-only checks on WebGPU (proposal 0064, PR-3)',
       { color: [target], depth: { target: ds24, clear: 2 } },
       { color: [target], depth: { target: ds24, stencil: { clear: 300 } } },
     ])
-      expect(refusalOf(() => rt.frame().pass(targets as never, () => (recorded += 1)))).not.toBe(
-        'no refusal',
-      );
+      expect(
+        refusalOf(() => device.frame().pass(targets as never, () => (recorded += 1))),
+      ).not.toBe('no refusal');
     expect(fake.passes.length).toBe(before);
     expect(ends()).toBe(endsBefore);
     expect(recorded).toBe(0);
-    rt.frame().pass({ color: [target], depth: ds24 } as never, () => (recorded += 1));
+    device.frame().pass({ color: [target], depth: ds24 } as never, () => (recorded += 1));
     expect(fake.passes.length).toBe(before + 1);
     expect(ends()).toBe(endsBefore + 1);
     expect(recorded).toBe(1);
   });
 
   it('accepts a load of load with a stencil clear, and begins the clear it is given (A8, R35)', async () => {
-    const { fake, rt } = await setup();
-    const target = rt.texture({ size: [16, 12], format: 'rgba8unorm' });
-    const ds24 = rt.texture({ size: [16, 12], format: 'depth24plus-stencil8' });
-    rt.frame().pass(
+    const { fake, device } = await setup();
+    const target = device.texture({ size: [16, 12], format: 'rgba8unorm' });
+    const ds24 = device.texture({ size: [16, 12], format: 'depth24plus-stencil8' });
+    device.frame().pass(
       {
         color: [target],
         depth: { target: ds24, clear: 0, load: 'clear', stencil: { clear: 0 } },
@@ -4139,7 +4152,7 @@ describe('attachments and the read-only checks on WebGPU (proposal 0064, PR-3)',
     );
     expect(
       refusalOf(() =>
-        rt.frame().pass(
+        device.frame().pass(
           {
             color: [target],
             depth: { target: ds24, clear: 0, load: 'load', stencil: { clear: 0 } },
@@ -4150,7 +4163,7 @@ describe('attachments and the read-only checks on WebGPU (proposal 0064, PR-3)',
     ).toBe(
       "The stencil clear needs stencil.load 'clear'; stencil.load follows the depth load, which is 'load' here; give stencil.load 'clear'.",
     );
-    rt.frame().pass(
+    device.frame().pass(
       {
         color: [target],
         depth: { target: ds24, load: 'load', stencil: { load: 'load', clear: 7 } },
@@ -4161,7 +4174,7 @@ describe('attachments and the read-only checks on WebGPU (proposal 0064, PR-3)',
   });
 
   it('refuses a pipeline that writes a read-only aspect on both spellings, and names the rule (F6(b), F6(c))', async () => {
-    const { fake, rt, program } = await setup();
+    const { fake, device, program } = await setup();
     const pipe = (state: object) => program.render(state as never);
     const w = await pipe({ depth: { format: 'depth24plus' } });
     const nw = await pipe({ depth: { format: 'depth24plus', write: false } });
@@ -4209,9 +4222,9 @@ describe('attachments and the read-only checks on WebGPU (proposal 0064, PR-3)',
         stencil: { back: { passOp: 'replace' } },
       },
     });
-    const d24ro = rt.texture({ size: [16, 12], format: 'depth24plus' });
-    const dsRo = rt.texture({ size: [16, 12], format: 'depth24plus-stencil8' });
-    const target = rt.texture({ size: [16, 12], format: 'rgba8unorm' });
+    const d24ro = device.texture({ size: [16, 12], format: 'depth24plus' });
+    const dsRo = device.texture({ size: [16, 12], format: 'depth24plus-stencil8' });
+    const target = device.texture({ size: [16, 12], format: 'rgba8unorm' });
     const sentenceB =
       'pass.draw: the pipeline of "fs" writes depth, and the pass depth attachment is read-only; set depth.write to false.';
     const sentenceC =
@@ -4247,10 +4260,10 @@ describe('attachments and the read-only checks on WebGPU (proposal 0064, PR-3)',
     for (const [targets, pipeline, want] of cases) {
       fake.commands.length = 0;
       const first = refusalOf(() =>
-        rt.frame().pass(targets as never, (f) => pipeline.draw(f, tint, geometry)),
+        device.frame().pass(targets as never, (f) => pipeline.draw(f, tint, geometry)),
       );
       const second = refusalOf(() =>
-        rt
+        device
           .frame()
           .pass(targets as never, (f) =>
             (f as unknown as { draw(p: unknown, b: unknown, g: unknown): void }).draw(
@@ -4267,20 +4280,20 @@ describe('attachments and the read-only checks on WebGPU (proposal 0064, PR-3)',
     }
     // Order: a pipeline that sets depth.stencil on a pass with no stencil aspect reports (a), not (b).
     const aOnRead = refusalOf(() =>
-      rt.frame().pass(rdPass as never, (f) => sw.draw(f, tint, geometry)),
+      device.frame().pass(rdPass as never, (f) => sw.draw(f, tint, geometry)),
     );
     expect(aOnRead).toBe(sentenceA);
   });
 
   it('refuses the draw before it changes the pass value of the blend constant (A10)', async () => {
-    const { fake, rt, program } = await setup();
+    const { fake, device, program } = await setup();
     const declares = await program.render({ blendConstant: [1, 0, 0, 1] } as never);
     const bad = await program.render({ depth: { format: 'depth24plus' } } as never);
     const bare = await program.render({} as never);
-    const target = rt.texture({ size: [16, 12], format: 'rgba8unorm' });
-    const depth = rt.texture({ size: [16, 12], format: 'depth24plus' });
+    const target = device.texture({ size: [16, 12], format: 'rgba8unorm' });
+    const depth = device.texture({ size: [16, 12], format: 'depth24plus' });
     const readOnly = { color: [target], depth: { target: depth, readOnly: true } };
-    rt.frame().pass(readOnly as never, (p) => {
+    device.frame().pass(readOnly as never, (p) => {
       p.draw(declares, tint, geometry);
       const before = fake.commands.length;
       expect(() => p.draw(bad, tint, geometry)).toThrow(
@@ -4298,7 +4311,7 @@ describe('attachments and the read-only checks on WebGPU (proposal 0064, PR-3)',
   });
 
   it('does not refuse a draw that samples the depth attachment of its own pass on WebGPU (A12)', async () => {
-    const { fake, rt } = await setup();
+    const { fake, device } = await setup();
     const SAMPLED = `"use typeshade";
 interface VsOut { p: builtin<"position">; }
 interface Color { c: location<0, vec4>; }
@@ -4306,14 +4319,14 @@ declare const photo: texture_2d<f32>;
 @vertex export function vs(vi: builtin<"vertex_index">): VsOut { return { p: vec4(f32(vi), 0., 0., 1.) }; }
 @fragment export function fs(v: VsOut): Color { return { c: textureLoad(photo, vec2i(0), 0) }; }
 `;
-    const sampled = await rt
+    const sampled = await device
       .load(manifest(SAMPLED))
       .render({ depth: { format: 'depth24plus' } } as never);
-    const target = rt.texture({ size: [16, 12], format: 'rgba8unorm' });
-    const depth = rt.texture({ size: [16, 12], format: 'depth24plus' });
+    const target = device.texture({ size: [16, 12], format: 'rgba8unorm' });
+    const depth = device.texture({ size: [16, 12], format: 'depth24plus' });
     fake.commands.length = 0;
     expect(() =>
-      rt
+      device
         .frame()
         .pass({ color: [target], depth: { target: depth } } as never, (p) =>
           p.draw(sampled, { photo: depth }, geometry),
@@ -4406,9 +4419,10 @@ describe('the device limits the runtime requests (change 0051)', () => {
 
   it('requests the limits a program derives from its manifest (requesting steps 4 to 8)', async () => {
     const { adapter, requestDevice } = fakeAdapter(WIDE);
-    await withAdapter(adapter, () => createRuntime({ programs: [storagePack(9)] }));
+    await withAdapter(adapter, () =>
+      createDevice({ prefer: ['webgpu'], programs: [storagePack(9)] }),
+    );
     expect(requestDevice).toHaveBeenCalledWith({
-      requiredFeatures: [],
       requiredLimits: {
         maxStorageBuffersPerShaderStage: 9,
         maxBindGroups: 1,
@@ -4423,7 +4437,9 @@ describe('the device limits the runtime requests (change 0051)', () => {
 
   it('caps a derived need at the adapter value (requesting step 5)', async () => {
     const { adapter, requestDevice } = fakeAdapter({ ...WIDE, maxStorageBuffersPerShaderStage: 8 });
-    await withAdapter(adapter, () => createRuntime({ programs: [storagePack(9)] }));
+    await withAdapter(adapter, () =>
+      createDevice({ prefer: ['webgpu'], programs: [storagePack(9)] }),
+    );
     expect(requestDevice.mock.calls[0]![0]).toMatchObject({
       requiredLimits: { maxStorageBuffersPerShaderStage: 8 },
     });
@@ -4460,26 +4476,29 @@ describe('the device limits the runtime requests (change 0051)', () => {
       const cases: [Record<string, number>, string][] = [
         [
           { maxBufferSize: 1.5 },
-          'createRuntime({ limits }): maxBufferSize takes a whole number of 0 or more; got 1.5.',
+          'createDevice({ limits }): maxBufferSize takes a whole number of 0 or more; got 1.5.',
         ],
         [
           { minStorageBufferOffsetAlignment: 48 },
-          'createRuntime({ limits }): minStorageBufferOffsetAlignment takes a power of 2 below 2^32; got 48.',
+          'createDevice({ limits }): minStorageBufferOffsetAlignment takes a power of 2 below 2^32; got 48.',
         ],
         [
           { maxStorageBufferBindingSize: 134217730 },
-          'createRuntime({ limits }): maxStorageBufferBindingSize takes a multiple of 4; got 134217730.',
-        ],
-        [
-          { maxStorageBufferz: 4 },
-          'createRuntime({ limits }): "maxStorageBufferz" is not a limit this adapter reports.',
+          'createDevice({ limits }): maxStorageBufferBindingSize takes a multiple of 4; got 134217730.',
         ],
       ];
       for (const [limits, text] of cases) {
-        const e = await refusal(createRuntime({ limits }));
+        const e = await refusal(createDevice({ limits }));
         expect(e).toBeInstanceOf(TypeError);
         expect(e.message).toBe(text);
       }
+      const unknown = await refusal(
+        createDevice({ prefer: ['webgpu'], limits: { maxStorageBufferz: 4 } }),
+      );
+      expect(unknown).toBeInstanceOf(Error);
+      expect(unknown.message).toBe(
+        'createDevice(): no tier of prefer opened (webgpu: createDevice({ limits }): "maxStorageBufferz" is not a limit this adapter reports.).',
+      );
     });
   });
 
@@ -4487,33 +4506,33 @@ describe('the device limits the runtime requests (change 0051)', () => {
     const { adapter } = fakeAdapter(WIDE);
     await withAdapter(adapter, async () => {
       const e = await refusal(
-        createRuntime({ prefer: ['webgpu'], limits: { maxStorageBufferBindingSize: 2 ** 31 } }),
+        createDevice({ prefer: ['webgpu'], limits: { maxStorageBufferBindingSize: 2 ** 31 } }),
       );
       expect(e).toBeInstanceOf(Error);
       expect(e.message).toBe(
-        'createRuntime(): no tier it may use is here (webgpu: the adapter supports maxStorageBufferBindingSize up to 1073741824, and createRuntime({ limits }) asks for 2147483648).',
+        'createDevice(): no tier of prefer opened (webgpu: The adapter supports maxStorageBufferBindingSize up to 1073741824; createDevice({ limits }) asks for 2147483648.).',
       );
       const low = await refusal(
-        createRuntime({ prefer: ['webgpu'], limits: { minStorageBufferOffsetAlignment: 128 } }),
+        createDevice({ prefer: ['webgpu'], limits: { minStorageBufferOffsetAlignment: 128 } }),
       );
       expect(low.message).toBe(
-        'createRuntime(): no tier it may use is here (webgpu: the adapter supports minStorageBufferOffsetAlignment down to 256, and createRuntime({ limits }) asks for 128).',
+        'createDevice(): no tier of prefer opened (webgpu: The adapter supports minStorageBufferOffsetAlignment down to 256; createDevice({ limits }) asks for 128.).',
       );
     });
   });
 
   it('checks a named limit against the host device (R3), and skips a device with no limits', async () => {
-    const device = fakeDevice().device as { limits?: object };
-    device.limits = { maxStorageBufferBindingSize: 134217728 };
+    const hostGpu = fakeDevice().device as { limits?: object };
+    hostGpu.limits = { maxStorageBufferBindingSize: 134217728 };
     const e = await refusal(
-      createRuntime({
-        device: device as never,
+      createDevice({
+        device: hostGpu as never,
         limits: { maxStorageBufferBindingSize: 536870912 },
       }),
     );
     expect(e).toBeInstanceOf(TypeError);
     expect(e.message).toBe(
-      'The device has maxStorageBufferBindingSize 134217728; createRuntime({ limits }) asks for 536870912. Request the limit in requestDevice({ requiredLimits }) for this device, or omit device so the runtime requests it.',
+      'The device has maxStorageBufferBindingSize 134217728; createDevice({ limits }) asks for 536870912. Enable the limit when requesting this device, or omit device and runtime.',
     );
     const bare = fakeDevice().device;
     await expect(
@@ -4529,36 +4548,36 @@ describe('the device limits the runtime requests (change 0051)', () => {
     return Object.create(proto) as object;
   }
 
-  it('reports the limits of the device it is given, frozen (rt.limits)', async () => {
-    const device = fakeDevice().device as { limits?: object };
-    device.limits = webIdlLimits({ maxStorageBuffersPerShaderStage: 10, maxBufferSize: 1 << 28 });
-    const rt = await createRuntime({ device: device as never });
-    expect(rt.limits).toEqual({ maxStorageBuffersPerShaderStage: 10, maxBufferSize: 1 << 28 });
-    expect(Object.isFrozen(rt.limits)).toBe(true);
-    const bare = await createRuntime({ device: fakeDevice().device as never });
+  it('reports the limits of the device it is given, frozen (device.limits)', async () => {
+    const hostGpu = fakeDevice().device as { limits?: object };
+    hostGpu.limits = webIdlLimits({ maxStorageBuffersPerShaderStage: 10, maxBufferSize: 1 << 28 });
+    const device = await createDevice({ device: hostGpu as never });
+    expect(device.limits).toEqual({ maxStorageBuffersPerShaderStage: 10, maxBufferSize: 1 << 28 });
+    expect(Object.isFrozen(device.limits)).toBe(true);
+    const bare = await createDevice({ device: fakeDevice().device as never });
     expect(bare.limits).toEqual({});
     expect(Object.isFrozen(bare.limits)).toBe(true);
   });
 
-  it('reports the limits of the device it requests (rt.limits, requesting step 9)', async () => {
+  it('reports the limits of the device it requests (device.limits, requesting step 9)', async () => {
     const reported = { maxStorageBuffersPerShaderStage: 9, maxBufferSize: 1 << 28 };
-    const device = fakeDevice().device as { limits?: object };
-    device.limits = webIdlLimits(reported);
-    const requestDevice = vi.fn(async (_request?: object) => device as never);
+    const hostGpu = fakeDevice().device as { limits?: object };
+    hostGpu.limits = webIdlLimits(reported);
+    const requestDevice = vi.fn(async (_request?: object) => hostGpu as never);
     const adapter = { features: { has: () => false }, limits: WIDE, requestDevice };
     await withAdapter(adapter, async () => {
-      const rt = await createRuntime({ programs: [storagePack(9)] });
-      expect(rt.limits).toEqual(reported);
-      expect(Object.isFrozen(rt.limits)).toBe(true);
+      const device = await createDevice({ prefer: ['webgpu'], programs: [storagePack(9)] });
+      expect(device.limits).toEqual(reported);
+      expect(Object.isFrozen(device.limits)).toBe(true);
     });
   });
 
   it('refuses limits with a WebGL2 device (R7)', async () => {
     const gl = { getParameter: () => 0, createTransformFeedback: () => 0 };
-    const e = await refusal(createRuntime({ device: gl as never, limits: { maxBufferSize: 1 } }));
+    const e = await refusal(createDevice({ device: gl as never, limits: { maxBufferSize: 1 } }));
     expect(e).toBeInstanceOf(TypeError);
     expect(e.message).toBe(
-      'createRuntime({ limits }): the device is a WebGL2 context, which has no WebGPU limits. Omit limits, or pass a GPUDevice.',
+      'createDevice({ limits }): a WebGL2 context has no limits to request; omit limits, or pass a GPUDevice.',
     );
   });
 
@@ -4589,8 +4608,8 @@ ${writes}
 
   it('refuses a pipeline past a limit the host device has, before the layout is made (R4)', async () => {
     const fake = deviceWith({ maxStorageBuffersPerShaderStage: 8, maxBindGroups: 4 });
-    const rt = await createRuntime({ device: fake.device as never });
-    const program = rt.load(manifest(wideSource(9)));
+    const device = await createDevice({ device: fake.device as never });
+    const program = device.load(manifest(wideSource(9)));
     const e = await refusal(program.compute());
     expect(e).toBeInstanceOf(TypeError);
     expect(e.message).toBe(
@@ -4604,10 +4623,10 @@ ${writes}
   it('counts the console buffer in the R4 text when the program records', async () => {
     // Seven storage arrays and the console buffer make eight, which the device lacks. (The
     // recorder leaves a stage that binds eight storage buffers unrecorded, TS8071.)
-    const rt = await createRuntime({
+    const device = await createDevice({
       device: deviceWith({ maxStorageBuffersPerShaderStage: 7 }).device as never,
     });
-    const e = await refusal(rt.load(manifest(wideSource(7), true)).compute());
+    const e = await refusal(device.load(manifest(wideSource(7), true)).compute());
     expect(e.message).toBe(
       'The entry "main" (typeshade-input.ts:9) needs maxStorageBuffersPerShaderStage 8, the console buffer among them; this device has 7. Request the limit in requestDevice({ requiredLimits }) for the device the runtime was given.',
     );
@@ -4615,8 +4634,8 @@ ${writes}
 
   it('passes a pipeline within the limits, and checks a cached pipeline once', async () => {
     const fake = deviceWith({ maxStorageBuffersPerShaderStage: 9, maxBindGroups: 4 });
-    const rt = await createRuntime({ device: fake.device as never });
-    const program = rt.load(manifest(wideSource(9)));
+    const device = await createDevice({ device: fake.device as never });
+    const program = device.load(manifest(wideSource(9)));
     await expect(program.compute()).resolves.toBeDefined();
     await expect(program.compute()).resolves.toBeDefined();
     expect(fake.made.pipeline).toBe(1);
@@ -4635,10 +4654,10 @@ ${writes}
       requestDevice,
     };
     await withAdapter(adapter, async () => {
-      const rt = await createRuntime({});
-      const e = await refusal(rt.load(manifest(wideSource(9))).compute());
+      const device = await createDevice({ prefer: ['webgpu'] });
+      const e = await refusal(device.load(manifest(wideSource(9))).compute());
       expect(e.message).toBe(
-        'The entry "main" (typeshade-input.ts:11) needs maxStorageBuffersPerShaderStage 9; this device has 8. This adapter supports no more.',
+        'The entry "main" (typeshade-input.ts:11) needs maxStorageBuffersPerShaderStage 9; this device has 8. Pass the program in createDevice({ programs }), or raise the limit with createDevice({ limits }).',
       );
     });
   });
@@ -4654,8 +4673,11 @@ ${writes}
       requestDevice: vi.fn(async (_request?: object) => requested.device as never),
     };
     await withAdapter(adapter, async () => {
-      const rt = await createRuntime({ programs: [manifest(wideSource(9))] });
-      const e = await refusal(rt.load(manifest(wideSource(10))).compute());
+      const device = await createDevice({
+        prefer: ['webgpu'],
+        programs: [manifest(wideSource(9))],
+      });
+      const e = await refusal(device.load(manifest(wideSource(10))).compute());
       expect(e.message).toBe(
         'The entry "main" (typeshade-input.ts:12) needs maxStorageBuffersPerShaderStage 10; this device has 9. Pass the program in createDevice({ programs }), or raise the limit with createDevice({ limits }).',
       );
@@ -4664,8 +4686,8 @@ ${writes}
 
   it('refuses a render pipeline past a limit of its fragment entry, by name (R4)', async () => {
     const fake = deviceWith({ maxSampledTexturesPerShaderStage: 2 });
-    const rt = await createRuntime({ device: fake.device as never });
-    const e = await refusal(rt.load(manifest(MSAA)).render());
+    const device = await createDevice({ device: fake.device as never });
+    const e = await refusal(device.load(manifest(MSAA)).render());
     expect(e).toBeInstanceOf(TypeError);
     expect(e.message).toBe(
       'The entry "fs" (typeshade-input.ts:10) needs maxSampledTexturesPerShaderStage 3; this device has 2. Request the limit in requestDevice({ requiredLimits }) for the device the runtime was given.',
@@ -4673,8 +4695,8 @@ ${writes}
   });
 
   it('checks no limit a device does not report (a stand-in device has none)', async () => {
-    const rt = await createRuntime({ device: fakeDevice().device as never });
-    await expect(rt.load(manifest(wideSource(12))).compute()).resolves.toBeDefined();
+    const device = await createDevice({ device: fakeDevice().device as never });
+    await expect(device.load(manifest(wideSource(12))).compute()).resolves.toBeDefined();
   });
 
   /** The device of a value check: `limits` and a fake device with them, and the SCALE program. */
@@ -4682,16 +4704,16 @@ ${writes}
     const fake = deviceWith(limits);
     return {
       fake,
-      rt: createRuntime({ device: fake.device as never }),
+      device: createDevice({ device: fake.device as never }),
       pack: manifest(SCALE, console),
     };
   };
 
   it('refuses a storage binding larger than the device binds, before any buffer is made (R5)', async () => {
-    const { rt: made, pack } = sized({ maxStorageBufferBindingSize: 64 });
-    const rt = await made;
-    const pipeline = await rt.load(pack).compute();
-    const f = rt.frame();
+    const { device: made, pack } = sized({ maxStorageBufferBindingSize: 64 });
+    const device = await made;
+    const pipeline = await device.load(pack).compute();
+    const f = device.frame();
     const values = { params: { scale: 2 }, xs: new Float32Array(20), out: new Float32Array(4) };
     expect(() => f.dispatch(pipeline, values, 1)).toThrow(RangeError);
     try {
@@ -4704,53 +4726,56 @@ ${writes}
   });
 
   it('refuses a uniform binding past maxUniformBufferBindingSize at the pooled size (R5)', async () => {
-    const { rt: made, pack } = sized({ maxUniformBufferBindingSize: 8 });
-    const rt = await made;
-    const pipeline = await rt.load(pack).compute();
+    const { device: made, pack } = sized({ maxUniformBufferBindingSize: 8 });
+    const device = await made;
+    const pipeline = await device.load(pack).compute();
     const values = { params: { scale: 2 }, xs: new Float32Array(4), out: new Float32Array(4) };
-    expect(() => rt.frame().dispatch(pipeline, values, 1)).toThrowError(
+    expect(() => device.frame().dispatch(pipeline, values, 1)).toThrowError(
       '"main" (typeshade-input.ts:6), binding "params" (struct:Params) is 16 bytes; this device binds at most 8 bytes in one uniform binding (maxUniformBufferBindingSize).',
     );
   });
 
   it('refuses a buffer the runtime makes past maxBufferSize (R5)', async () => {
-    const { rt: made, pack } = sized({ maxStorageBufferBindingSize: 1 << 20, maxBufferSize: 64 });
-    const rt = await made;
-    const pipeline = await rt.load(pack).compute();
+    const { device: made, pack } = sized({
+      maxStorageBufferBindingSize: 1 << 20,
+      maxBufferSize: 64,
+    });
+    const device = await made;
+    const pipeline = await device.load(pack).compute();
     const values = { params: { scale: 2 }, xs: new Float32Array(20), out: new Float32Array(4) };
-    expect(() => rt.frame().dispatch(pipeline, values, 1)).toThrowError(
+    expect(() => device.frame().dispatch(pipeline, values, 1)).toThrowError(
       '"main" (typeshade-input.ts:6), binding "xs" (array<f32>) is 80 bytes; this device makes at most 64 bytes in one buffer (maxBufferSize).',
     );
   });
 
   it('holds a host buffer to the binding limit by its size (R5)', async () => {
-    const { rt: made, pack, fake } = sized({ maxStorageBufferBindingSize: 64 });
-    const rt = await made;
-    const pipeline = await rt.load(pack).compute();
+    const { device: made, pack, fake } = sized({ maxStorageBufferBindingSize: 64 });
+    const device = await made;
+    const pipeline = await device.load(pack).compute();
     const host = fake.device.createBuffer({ size: 4096, usage: 0x80 });
     expect(() =>
-      rt
+      device
         .frame()
         .dispatch(pipeline, { params: { scale: 2 }, xs: host, out: new Float32Array(4) }, 1),
     ).toThrowError('this device binds at most 64 bytes in one storage binding');
   });
 
   it('refuses more workgroups in one dimension than the device dispatches (R6)', async () => {
-    const { rt: made, pack } = sized({ maxComputeWorkgroupsPerDimension: 65535 });
-    const rt = await made;
-    const pipeline = await rt.load(pack).compute();
+    const { device: made, pack } = sized({ maxComputeWorkgroupsPerDimension: 65535 });
+    const device = await made;
+    const pipeline = await device.load(pack).compute();
     const values = { params: { scale: 2 }, xs: new Float32Array(4), out: new Float32Array(4) };
-    expect(() => rt.frame().dispatch(pipeline, values, [1, 70000])).toThrowError(
+    expect(() => device.frame().dispatch(pipeline, values, [1, 70000])).toThrowError(
       '"main" (typeshade-input.ts:6): 70000 workgroups in y; this device dispatches at most 65535 in one dimension (maxComputeWorkgroupsPerDimension).',
     );
-    expect(() => rt.frame().dispatch(pipeline, values, [65535, 65535, 1])).not.toThrow();
+    expect(() => device.frame().dispatch(pipeline, values, [65535, 65535, 1])).not.toThrow();
   });
 
   it('leaves no console row for a refused dispatch of a program that records (R5)', async () => {
-    const { rt: made, pack } = sized({ maxStorageBufferBindingSize: 64 }, true);
-    const rt = await made;
-    const pipeline = await rt.load(pack).compute();
-    const refused = rt.frame();
+    const { device: made, pack } = sized({ maxStorageBufferBindingSize: 64 }, true);
+    const device = await made;
+    const pipeline = await device.load(pack).compute();
+    const refused = device.frame();
     expect(() =>
       refused.dispatch(
         pipeline,
@@ -4759,7 +4784,7 @@ ${writes}
       ),
     ).toThrow(RangeError);
     expect((await refused.submit()).console).toEqual([]);
-    const accepted = rt.frame();
+    const accepted = device.frame();
     accepted.dispatch(
       pipeline,
       { params: { scale: 2 }, xs: new Float32Array(4), out: new Float32Array(4) },
@@ -4769,9 +4794,9 @@ ${writes}
   });
 
   it('refuses a render draw whose uniform binding is too large, before the pass is set (R5)', async () => {
-    const { fake, rt: made } = sized({ maxUniformBufferBindingSize: 8 });
-    const rt = await made;
-    const pipeline = await rt.load(manifest(DRAW)).render();
+    const { fake, device: made } = sized({ maxUniformBufferBindingSize: 8 });
+    const device = await made;
+    const pipeline = await device.load(manifest(DRAW)).render();
     const calls: string[] = [];
     const encoder = fake.device.createCommandEncoder();
     const pass = {
@@ -4789,10 +4814,10 @@ ${writes}
   });
 
   it('checks nothing a device does not report (a stand-in device has no limits)', async () => {
-    const rt = await createRuntime({ device: fakeDevice().device as never });
-    const pipeline = await rt.load(manifest(SCALE)).compute();
+    const device = await createDevice({ device: fakeDevice().device as never });
+    const pipeline = await device.load(manifest(SCALE)).compute();
     const values = { params: { scale: 2 }, xs: new Float32Array(64), out: new Float32Array(64) };
-    expect(() => rt.frame().dispatch(pipeline, values, [70000, 1, 1])).not.toThrow();
+    expect(() => device.frame().dispatch(pipeline, values, [70000, 1, 1])).not.toThrow();
   });
 });
 
@@ -4813,8 +4838,8 @@ describe('emitted names (Proposal 0070, T3, WebGPU)', () => {
     expect(pack.overrides.map((o) => [o.name, o.emitted])).toEqual([['loop', 'loop_']]);
     expect(pack.bindings.find((b) => b.name === 'shared')?.emitted).toBe('shared_');
     const fake = fakeDevice();
-    const rt = await createRuntime({ device: fake.device });
-    const loaded = rt.load(pack);
+    const device = await createDevice({ device: fake.device });
+    const loaded = device.load(pack);
     await loaded.compute('fract', { constants: { loop: 2 } });
     const [pipeline] = fake.pipelines.slice(-1);
     expect(pipeline!.descriptor.compute).toMatchObject({
@@ -4825,8 +4850,8 @@ describe('emitted names (Proposal 0070, T3, WebGPU)', () => {
 
   it('creates the pipeline of the authored name once and keys the cache by it', async () => {
     const fake = fakeDevice();
-    const rt = await createRuntime({ device: fake.device });
-    const loaded = rt.load(respelled());
+    const device = await createDevice({ device: fake.device });
+    const loaded = device.load(respelled());
     const a = await loaded.compute('fract');
     const b = await loaded.compute();
     expect(b).toBe(a);
@@ -4835,8 +4860,8 @@ describe('emitted names (Proposal 0070, T3, WebGPU)', () => {
 
   it('refuses the emitted names as the authored ones do not exist', async () => {
     const fake = fakeDevice();
-    const rt = await createRuntime({ device: fake.device });
-    const loaded = rt.load(respelled());
+    const device = await createDevice({ device: fake.device });
+    const loaded = device.load(respelled());
     await expect(loaded.compute('fract_')).rejects.toThrow(
       'The program has no @compute entry "fract_"',
     );
@@ -4847,8 +4872,8 @@ describe('emitted names (Proposal 0070, T3, WebGPU)', () => {
 
   it('calls the respelled vertex and fragment entries by their authored names', async () => {
     const fake = fakeDevice();
-    const rt = await createRuntime({ device: fake.device });
-    const loaded = rt.load(respelled('graphics'));
+    const device = await createDevice({ device: fake.device });
+    const loaded = device.load(respelled('graphics'));
     await loaded.render({ vertex: 'fract', fragment: 'fe', constants: { loop: 3 } });
     const [pipeline] = fake.pipelines.slice(-1);
     expect(pipeline!.descriptor).toMatchObject({
@@ -4868,11 +4893,11 @@ describe('emitted names of a binding and a workgroup override (Proposal 0070, C5
     const pack = respelled();
     expect(pack.bindings.find((b) => b.name === 'shared')?.emitted).toBe('shared_');
     const fake = fakeDevice();
-    const rt = await createRuntime({ device: fake.device });
-    const pipeline = await rt.load(pack).compute('fract', { constants: { loop: 2 } });
+    const device = await createDevice({ device: fake.device });
+    const pipeline = await device.load(pack).compute('fract', { constants: { loop: 2 } });
     const layouts = JSON.stringify(fake.layouts);
     const shared = Array.from({ length: 4 }, () => ({ f: 1 }));
-    const f = rt.frame();
+    const f = device.frame();
     expect(() => f.dispatch(pipeline, { shared }, 1)).not.toThrow();
     expect(() => f.dispatch(pipeline, { shared_: shared }, 1)).toThrow(
       /reaches no binding "shared_"/,
@@ -4882,8 +4907,8 @@ describe('emitted names of a binding and a workgroup override (Proposal 0070, C5
 
   it('passes an override that @workgroup_size reads under its emitted key', async () => {
     const fake = fakeDevice();
-    const rt = await createRuntime({ device: fake.device });
-    const loaded = rt.load(respelled());
+    const device = await createDevice({ device: fake.device });
+    const loaded = device.load(respelled());
     const shape = await loaded.compute('fract', { constants: { loop: 4 } });
     expect(shape.workgroupShape?.[1]).toBe(4);
     const [pipeline] = fake.pipelines.slice(-1);

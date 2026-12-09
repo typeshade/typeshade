@@ -27,15 +27,12 @@ const MIB = 1024 * 1024;
 const FREE_BUDGET = 64 * MIB;
 const VERTEX_USAGE = 0x20;
 
-const withLost = <D extends object>(device: D): D =>
-  Object.assign(device, { lost: new Promise<never>(() => undefined) });
-
 const manifestOf = (source: string, fileName: string) =>
   packModule(bothTake(source, { fileName }).result.module!);
 
 async function computing(console: boolean) {
   const fake = poolDevice();
-  const rt = await createDevice({ device: withLost(fake.device), console: () => undefined });
+  const rt = await createDevice({ device: fake.device, console: () => undefined });
   const pipeline = await rt.load(manifestOf(LOGS, 'logs.shade.ts'), { console }).compute('main');
   const bindings = () => ({ xs: new Float32Array(4) });
   return { fake, rt, pipeline, bindings };
@@ -110,7 +107,7 @@ describe('a frame hands back what it took, and no more', () => {
 describe('the free buffers of the pool', () => {
   it('stay at or under 64 MiB, and the least recently returned are destroyed', async () => {
     const fake = poolDevice();
-    const rt = await createDevice({ device: withLost(fake.device) });
+    const rt = await createDevice({ device: fake.device });
     const pipeline = await rt.load(manifestOf(DRAW, 'draw.shade.ts')).render();
     const target = rt.texture({ size: [4, 4], format: 'rgba8unorm' });
     const bytes = new ArrayBuffer(65 * MIB);

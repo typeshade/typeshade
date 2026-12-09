@@ -11,9 +11,6 @@ import { poolDevice } from './program/testing/pool-device.js';
 import { ISSUE, LEGIT } from './program/testing/two-vertex-modules.js';
 import { createDevice } from './device.js';
 
-const withLost = <D extends object>(device: D): D =>
-  Object.assign(device, { lost: new Promise<never>(() => undefined) });
-
 const manifestOf = (source: string): Pack => {
   const r = compile(source, { fileName: 'pair.shade.ts' });
   expect(r.diagnostics.filter((d) => d.category === 'error')).toEqual([]);
@@ -28,7 +25,7 @@ async function webgpu(source: string) {
   let created = 0;
   const device = fake.device as unknown as Record<string, () => Promise<object>>;
   device.createRenderPipelineAsync = async () => ((created += 1), {});
-  const rt = await createDevice({ device: withLost(fake.device) });
+  const rt = await createDevice({ device: fake.device });
   return { program: rt.load(manifestOf(source)), created: () => created };
 }
 
