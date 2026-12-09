@@ -27,12 +27,9 @@ export interface BothHalvesOptions {
   readonly fileName?: string;
   /** Further options of `compile()`. */
   readonly compile?: Omit<CompileOptions, 'fileName'>;
-  /** Warnings of `compile()` that {@link bothTake} accepts, each by the start of its message. */
   readonly allowedWarnings?: readonly string[];
 }
 
-/** The start of the warning of a helper module with no `glsl.library` because its text holds a
- *  call that only a stage entry resolves (change 0176). */
 export const NO_LIBRARY_WARNING =
   'Backend emit failed: the module has a checked cast or a recursive call';
 
