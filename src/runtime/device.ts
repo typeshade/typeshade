@@ -36,6 +36,7 @@ import type { Sampler, SamplerOptions, Texture, TextureOptions } from './resourc
 import type { Pack, PackBindings } from '../core/manifest-types.js';
 import type { Frame, LoadOptions, Runtime } from './runtime.js';
 import type { Program } from './program.js';
+import { checkKey, chunkOf } from './device/chunk-option.js';
 import { FrameLayer } from './device/frame-layer.js';
 import { BYTES, elementOf, type PooledElement, type Slot } from './device/pooled.js';
 import { checkCapabilities, instanceRequest, requestFor } from './device/request.js';
@@ -496,29 +497,6 @@ class DeviceImpl implements Device {
         `${this.label}.${at}: this Device was disposed. Make a new one with createDevice().`,
       );
   }
-}
-
-function checkKey(at: string, field: string, key: unknown): void {
-  if (typeof key !== 'string' || key === '')
-    throw new TypeError(`${at}: ${field} takes a non-empty string that names the kernel loop.`);
-}
-
-function chunkOf(
-  at: string,
-  options: unknown,
-): { readonly key: string; readonly units: number } | undefined {
-  if (options === undefined) return undefined;
-  if (typeof options !== 'object' || options === null)
-    throw new TypeError(`${at}: the second argument takes an object, { chunk: { key, units } }.`);
-  const chunk = (options as { chunk?: unknown }).chunk;
-  if (chunk === undefined) return undefined;
-  if (typeof chunk !== 'object' || chunk === null)
-    throw new TypeError(`${at}: chunk takes an object, { key, units }.`);
-  const { key, units } = chunk as { key?: unknown; units?: unknown };
-  checkKey(at, 'chunk.key', key);
-  if (typeof units !== 'number' || !Number.isSafeInteger(units) || units < 1)
-    throw new TypeError(`${at}: chunk.units takes a whole number of 1 or more.`);
-  return { key: key as string, units };
 }
 
 ownerInUse.of = () => {
