@@ -110,7 +110,7 @@ export async function runProbe(w: World, entry: string, bindings: Record<string,
       fr.dispatch(w.entries[entry], { ...bound, R, probeOut: buf } as never, [groups, 1, 1]);
       const ms = await pacer.submitTimed(fr);
       left -= take;
-      if (accumulates) chunk = ms > 7.5 ? Math.max(1, Math.floor(chunk / 2)) : ms < 3.2 ? Math.min(perThread, chunk * 2) : chunk;
+      if (accumulates) chunk = ms > 5.5 ? Math.max(1, Math.floor(chunk / 2)) : ms < 2.8 ? Math.min(perThread, chunk * 2) : chunk;
       if (!accumulates) break;
     }
   }

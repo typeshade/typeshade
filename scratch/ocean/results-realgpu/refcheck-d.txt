@@ -1,57 +1,57 @@
 refcheck sub=d sun elevation start 0.5, chlorophyll 0.2, Chrome Chrome/158.0.0.0
 == refcheck-d: deep homogeneous water, flat surface, no bed, sun only: R(0-) = Eu/Ed against f bb/a (a = Kd - bb, the definition of deepReflectance)
-  chl 0.02 zenith 0 deg band 680 nm: photons 5419008, Eu/Ed = 0.000457 (sigma 9.18e-6), a = 0.46810, b = 0.01757, bb = 0.00069, bb/a = 0.00147, present R = 0.33 bb/a = 0.000486, f = R a / bb = 0.3107, capped 0
-  [backscatter implied by the sampled phase functions: molecular 0.5 b_m + particle backscatter fraction (two-term HG) 0.01830 * b_p = 0.00069 against O.backscatter 0.00069; R a / bb_implied = 0.3107]
-  [Kirk 1984 Eq. 16: f = 0.975 - 0.629 mu0 = 0.3460; b/a = 0.04 (fit range 1 to 12: false); f / f_Kirk - 1 = -0.1021; tolerance 15%: outside the range of the published fit, not judged]
-  chl 0.02 zenith 0 deg band 550 nm: photons 5419008, Eu/Ed = 0.007153 (sigma 3.61e-5), a = 0.05937, b = 0.02269, bb = 0.00133, bb/a = 0.02248, present R = 0.33 bb/a = 0.007417, f = R a / bb = 0.3183, capped 0
-  [backscatter implied by the sampled phase functions: molecular 0.5 b_m + particle backscatter fraction (two-term HG) 0.01830 * b_p = 0.00133 against O.backscatter 0.00133; R a / bb_implied = 0.3183]
-  [Kirk 1984 Eq. 16: f = 0.975 - 0.629 mu0 = 0.3460; b/a = 0.38 (fit range 1 to 12: false); f / f_Kirk - 1 = -0.0802; tolerance 15%: outside the range of the published fit, not judged]
-  chl 0.02 zenith 0 deg band 440 nm: photons 5419008, Eu/Ed = 0.062313 (sigma 1.02e-4), a = 0.01379, b = 0.03098, bb = 0.00298, bb/a = 0.21584, present R = 0.33 bb/a = 0.071227, f = R a / bb = 0.2887, capped 0
-  [backscatter implied by the sampled phase functions: molecular 0.5 b_m + particle backscatter fraction (two-term HG) 0.01830 * b_p = 0.00298 against O.backscatter 0.00298; R a / bb_implied = 0.2887]
-  [Kirk 1984 Eq. 16: f = 0.975 - 0.629 mu0 = 0.3460; b/a = 2.25 (fit range 1 to 12: true); f / f_Kirk - 1 = -0.1656; tolerance 15%: FAIL]
-  chl 0.02 zenith 30 deg band 680 nm: photons 5419008, Eu/Ed = 0.000492 (sigma 9.53e-6), a = 0.46810, b = 0.01757, bb = 0.00069, bb/a = 0.00147, present R = 0.33 bb/a = 0.000486, f = R a / bb = 0.3342, capped 0
-  [backscatter implied by the sampled phase functions: molecular 0.5 b_m + particle backscatter fraction (two-term HG) 0.01830 * b_p = 0.00069 against O.backscatter 0.00069; R a / bb_implied = 0.3342]
-  [Kirk 1984 Eq. 16: f = 0.975 - 0.629 mu0 = 0.3921; b/a = 0.04 (fit range 1 to 12: false); f / f_Kirk - 1 = -0.1477; tolerance 15%: outside the range of the published fit, not judged]
-  chl 0.02 zenith 30 deg band 550 nm: photons 5419008, Eu/Ed = 0.007463 (sigma 3.69e-5), a = 0.05937, b = 0.02269, bb = 0.00133, bb/a = 0.02248, present R = 0.33 bb/a = 0.007417, f = R a / bb = 0.3321, capped 0
-  [backscatter implied by the sampled phase functions: molecular 0.5 b_m + particle backscatter fraction (two-term HG) 0.01830 * b_p = 0.00133 against O.backscatter 0.00133; R a / bb_implied = 0.3321]
-  [Kirk 1984 Eq. 16: f = 0.975 - 0.629 mu0 = 0.3921; b/a = 0.38 (fit range 1 to 12: false); f / f_Kirk - 1 = -0.1532; tolerance 15%: outside the range of the published fit, not judged]
-  chl 0.02 zenith 30 deg band 440 nm: photons 5419008, Eu/Ed = 0.064852 (sigma 1.04e-4), a = 0.01379, b = 0.03098, bb = 0.00298, bb/a = 0.21584, present R = 0.33 bb/a = 0.071227, f = R a / bb = 0.3005, capped 0
-  [backscatter implied by the sampled phase functions: molecular 0.5 b_m + particle backscatter fraction (two-term HG) 0.01830 * b_p = 0.00298 against O.backscatter 0.00298; R a / bb_implied = 0.3005]
-  [Kirk 1984 Eq. 16: f = 0.975 - 0.629 mu0 = 0.3921; b/a = 2.25 (fit range 1 to 12: true); f / f_Kirk - 1 = -0.2338; tolerance 15%: FAIL]
+  chl 0.02 zenith 0 deg band 680 nm: photons 5419008, Eu/Ed = 0.000453 (sigma 9.14e-6), a = 0.46810, b = 0.01757, bb = 0.00069, bb/a = 0.00147, present R = 0.33 bb/a = 0.000486, f = R a / bb = 0.3079, capped 0
+  [backscatter implied by the sampled phase functions: molecular 0.5 b_m + particle backscatter fraction (two-term HG) 0.01830 * b_p = 0.00069 against O.backscatter 0.00069; R a / bb_implied = 0.3079]
+  [Kirk 1984 Eq. 16: f = 0.975 - 0.629 mu0 = 0.3460; b/a = 0.04 (fit range 1 to 12: false); f / f_Kirk - 1 = -0.1101; tolerance 15%: outside the range of the published fit, not judged]
+  chl 0.02 zenith 0 deg band 550 nm: photons 5419008, Eu/Ed = 0.007162 (sigma 3.62e-5), a = 0.05937, b = 0.02269, bb = 0.00133, bb/a = 0.02248, present R = 0.33 bb/a = 0.007417, f = R a / bb = 0.3186, capped 0
+  [backscatter implied by the sampled phase functions: molecular 0.5 b_m + particle backscatter fraction (two-term HG) 0.01830 * b_p = 0.00133 against O.backscatter 0.00133; R a / bb_implied = 0.3187]
+  [Kirk 1984 Eq. 16: f = 0.975 - 0.629 mu0 = 0.3460; b/a = 0.38 (fit range 1 to 12: false); f / f_Kirk - 1 = -0.0791; tolerance 15%: outside the range of the published fit, not judged]
+  chl 0.02 zenith 0 deg band 440 nm: photons 5419008, Eu/Ed = 0.062353 (sigma 1.02e-4), a = 0.01379, b = 0.03098, bb = 0.00298, bb/a = 0.21584, present R = 0.33 bb/a = 0.071227, f = R a / bb = 0.2889, capped 0
+  [backscatter implied by the sampled phase functions: molecular 0.5 b_m + particle backscatter fraction (two-term HG) 0.01830 * b_p = 0.00298 against O.backscatter 0.00298; R a / bb_implied = 0.2889]
+  [Kirk 1984 Eq. 16: f = 0.975 - 0.629 mu0 = 0.3460; b/a = 2.25 (fit range 1 to 12: true); f / f_Kirk - 1 = -0.1651; tolerance 15%: FAIL]
+  chl 0.02 zenith 30 deg band 680 nm: photons 5419008, Eu/Ed = 0.000488 (sigma 9.49e-6), a = 0.46810, b = 0.01757, bb = 0.00069, bb/a = 0.00147, present R = 0.33 bb/a = 0.000486, f = R a / bb = 0.3315, capped 0
+  [backscatter implied by the sampled phase functions: molecular 0.5 b_m + particle backscatter fraction (two-term HG) 0.01830 * b_p = 0.00069 against O.backscatter 0.00069; R a / bb_implied = 0.3315]
+  [Kirk 1984 Eq. 16: f = 0.975 - 0.629 mu0 = 0.3921; b/a = 0.04 (fit range 1 to 12: false); f / f_Kirk - 1 = -0.1547; tolerance 15%: outside the range of the published fit, not judged]
+  chl 0.02 zenith 30 deg band 550 nm: photons 5419008, Eu/Ed = 0.007432 (sigma 3.68e-5), a = 0.05937, b = 0.02269, bb = 0.00133, bb/a = 0.02248, present R = 0.33 bb/a = 0.007417, f = R a / bb = 0.3307, capped 0
+  [backscatter implied by the sampled phase functions: molecular 0.5 b_m + particle backscatter fraction (two-term HG) 0.01830 * b_p = 0.00133 against O.backscatter 0.00133; R a / bb_implied = 0.3307]
+  [Kirk 1984 Eq. 16: f = 0.975 - 0.629 mu0 = 0.3921; b/a = 0.38 (fit range 1 to 12: false); f / f_Kirk - 1 = -0.1567; tolerance 15%: outside the range of the published fit, not judged]
+  chl 0.02 zenith 30 deg band 440 nm: photons 5419008, Eu/Ed = 0.064960 (sigma 1.04e-4), a = 0.01379, b = 0.03098, bb = 0.00298, bb/a = 0.21584, present R = 0.33 bb/a = 0.071227, f = R a / bb = 0.3010, capped 0
+  [backscatter implied by the sampled phase functions: molecular 0.5 b_m + particle backscatter fraction (two-term HG) 0.01830 * b_p = 0.00298 against O.backscatter 0.00298; R a / bb_implied = 0.3010]
+  [Kirk 1984 Eq. 16: f = 0.975 - 0.629 mu0 = 0.3921; b/a = 2.25 (fit range 1 to 12: true); f / f_Kirk - 1 = -0.2325; tolerance 15%: FAIL]
   chl 0.2 zenith 0 deg band 680 nm: photons 5419008, Eu/Ed = 0.001464 (sigma 1.64e-5), a = 0.47961, b = 0.10982, bb = 0.00238, bb/a = 0.00496, present R = 0.33 bb/a = 0.001636, f = R a / bb = 0.2954, capped 0
   [backscatter implied by the sampled phase functions: molecular 0.5 b_m + particle backscatter fraction (two-term HG) 0.01830 * b_p = 0.00238 against O.backscatter 0.00238; R a / bb_implied = 0.2954]
   [Kirk 1984 Eq. 16: f = 0.975 - 0.629 mu0 = 0.3460; b/a = 0.23 (fit range 1 to 12: false); f / f_Kirk - 1 = -0.1462; tolerance 15%: outside the range of the published fit, not judged]
-  chl 0.2 zenith 0 deg band 550 nm: photons 5419008, Eu/Ed = 0.014193 (sigma 5.06e-5), a = 0.06875, b = 0.12316, bb = 0.00317, bb/a = 0.04615, present R = 0.33 bb/a = 0.015231, f = R a / bb = 0.3075, capped 0
-  [backscatter implied by the sampled phase functions: molecular 0.5 b_m + particle backscatter fraction (two-term HG) 0.01830 * b_p = 0.00317 against O.backscatter 0.00317; R a / bb_implied = 0.3076]
-  [Kirk 1984 Eq. 16: f = 0.975 - 0.629 mu0 = 0.3460; b/a = 1.79 (fit range 1 to 12: true); f / f_Kirk - 1 = -0.1112; tolerance 15%: PASS]
-  chl 0.2 zenith 0 deg band 440 nm: photons 5419008, Eu/Ed = 0.037297 (sigma 8.06e-5), a = 0.04106, b = 0.14055, bb = 0.00498, bb/a = 0.12135, present R = 0.33 bb/a = 0.040045, f = R a / bb = 0.3074, capped 0
-  [backscatter implied by the sampled phase functions: molecular 0.5 b_m + particle backscatter fraction (two-term HG) 0.01830 * b_p = 0.00498 against O.backscatter 0.00498; R a / bb_implied = 0.3074]
-  [Kirk 1984 Eq. 16: f = 0.975 - 0.629 mu0 = 0.3460; b/a = 3.42 (fit range 1 to 12: true); f / f_Kirk - 1 = -0.1117; tolerance 15%: PASS]
-  chl 0.2 zenith 30 deg band 680 nm: photons 5419008, Eu/Ed = 0.001595 (sigma 1.71e-5), a = 0.47961, b = 0.10982, bb = 0.00238, bb/a = 0.00496, present R = 0.33 bb/a = 0.001636, f = R a / bb = 0.3217, capped 0
-  [backscatter implied by the sampled phase functions: molecular 0.5 b_m + particle backscatter fraction (two-term HG) 0.01830 * b_p = 0.00238 against O.backscatter 0.00238; R a / bb_implied = 0.3218]
-  [Kirk 1984 Eq. 16: f = 0.975 - 0.629 mu0 = 0.3921; b/a = 0.23 (fit range 1 to 12: false); f / f_Kirk - 1 = -0.1795; tolerance 15%: outside the range of the published fit, not judged]
-  chl 0.2 zenith 30 deg band 550 nm: photons 5419008, Eu/Ed = 0.015412 (sigma 5.27e-5), a = 0.06875, b = 0.12316, bb = 0.00317, bb/a = 0.04615, present R = 0.33 bb/a = 0.015231, f = R a / bb = 0.3339, capped 0
-  [backscatter implied by the sampled phase functions: molecular 0.5 b_m + particle backscatter fraction (two-term HG) 0.01830 * b_p = 0.00317 against O.backscatter 0.00317; R a / bb_implied = 0.3340]
-  [Kirk 1984 Eq. 16: f = 0.975 - 0.629 mu0 = 0.3921; b/a = 1.79 (fit range 1 to 12: true); f / f_Kirk - 1 = -0.1485; tolerance 15%: PASS]
-  chl 0.2 zenith 30 deg band 440 nm: photons 5419008, Eu/Ed = 0.039814 (sigma 8.31e-5), a = 0.04106, b = 0.14055, bb = 0.00498, bb/a = 0.12135, present R = 0.33 bb/a = 0.040045, f = R a / bb = 0.3281, capped 0
-  [backscatter implied by the sampled phase functions: molecular 0.5 b_m + particle backscatter fraction (two-term HG) 0.01830 * b_p = 0.00498 against O.backscatter 0.00498; R a / bb_implied = 0.3281]
-  [Kirk 1984 Eq. 16: f = 0.975 - 0.629 mu0 = 0.3921; b/a = 3.42 (fit range 1 to 12: true); f / f_Kirk - 1 = -0.1633; tolerance 15%: FAIL]
-  chl 1 zenith 0 deg band 680 nm: photons 5419008, Eu/Ed = 0.004503 (sigma 2.87e-5), a = 0.50817, b = 0.40373, bb = 0.00776, bb/a = 0.01526, present R = 0.33 bb/a = 0.005036, f = R a / bb = 0.2950, capped 0
-  [backscatter implied by the sampled phase functions: molecular 0.5 b_m + particle backscatter fraction (two-term HG) 0.01830 * b_p = 0.00775 against O.backscatter 0.00776; R a / bb_implied = 0.2951]
-  [Kirk 1984 Eq. 16: f = 0.975 - 0.629 mu0 = 0.3460; b/a = 0.79 (fit range 1 to 12: false); f / f_Kirk - 1 = -0.1473; tolerance 15%: outside the range of the published fit, not judged]
-  chl 1 zenith 0 deg band 550 nm: photons 5419008, Eu/Ed = 0.030440 (sigma 7.32e-5), a = 0.09000, b = 0.41791, bb = 0.00857, bb/a = 0.09518, present R = 0.33 bb/a = 0.031410, f = R a / bb = 0.3198, capped 0
-  [backscatter implied by the sampled phase functions: molecular 0.5 b_m + particle backscatter fraction (two-term HG) 0.01830 * b_p = 0.00857 against O.backscatter 0.00857; R a / bb_implied = 0.3198]
-  [Kirk 1984 Eq. 16: f = 0.975 - 0.629 mu0 = 0.3460; b/a = 4.64 (fit range 1 to 12: true); f / f_Kirk - 1 = -0.0757; tolerance 15%: PASS]
-  chl 1 zenith 0 deg band 440 nm: photons 5419008, Eu/Ed = 0.030150 (sigma 7.29e-5), a = 0.10811, b = 0.43516, bb = 0.01037, bb/a = 0.09596, present R = 0.33 bb/a = 0.031665, f = R a / bb = 0.3142, capped 0
-  [backscatter implied by the sampled phase functions: molecular 0.5 b_m + particle backscatter fraction (two-term HG) 0.01830 * b_p = 0.01037 against O.backscatter 0.01037; R a / bb_implied = 0.3142]
-  [Kirk 1984 Eq. 16: f = 0.975 - 0.629 mu0 = 0.3460; b/a = 4.03 (fit range 1 to 12: true); f / f_Kirk - 1 = -0.0919; tolerance 15%: PASS]
-  chl 1 zenith 30 deg band 680 nm: photons 5419008, Eu/Ed = 0.004938 (sigma 3.01e-5), a = 0.50817, b = 0.40373, bb = 0.00776, bb/a = 0.01526, present R = 0.33 bb/a = 0.005036, f = R a / bb = 0.3236, capped 0
-  [backscatter implied by the sampled phase functions: molecular 0.5 b_m + particle backscatter fraction (two-term HG) 0.01830 * b_p = 0.00775 against O.backscatter 0.00776; R a / bb_implied = 0.3236]
-  [Kirk 1984 Eq. 16: f = 0.975 - 0.629 mu0 = 0.3921; b/a = 0.79 (fit range 1 to 12: false); f / f_Kirk - 1 = -0.1749; tolerance 15%: outside the range of the published fit, not judged]
-  chl 1 zenith 30 deg band 550 nm: photons 5419008, Eu/Ed = 0.033387 (sigma 7.65e-5), a = 0.09000, b = 0.41791, bb = 0.00857, bb/a = 0.09518, present R = 0.33 bb/a = 0.031410, f = R a / bb = 0.3508, capped 0
-  [backscatter implied by the sampled phase functions: molecular 0.5 b_m + particle backscatter fraction (two-term HG) 0.01830 * b_p = 0.00857 against O.backscatter 0.00857; R a / bb_implied = 0.3508]
-  [Kirk 1984 Eq. 16: f = 0.975 - 0.629 mu0 = 0.3921; b/a = 4.64 (fit range 1 to 12: true); f / f_Kirk - 1 = -0.1055; tolerance 15%: PASS]
-  chl 1 zenith 30 deg band 440 nm: photons 5419008, Eu/Ed = 0.032846 (sigma 7.59e-5), a = 0.10811, b = 0.43516, bb = 0.01037, bb/a = 0.09596, present R = 0.33 bb/a = 0.031665, f = R a / bb = 0.3423, capped 0
-  [backscatter implied by the sampled phase functions: molecular 0.5 b_m + particle backscatter fraction (two-term HG) 0.01830 * b_p = 0.01037 against O.backscatter 0.01037; R a / bb_implied = 0.3423]
-  [Kirk 1984 Eq. 16: f = 0.975 - 0.629 mu0 = 0.3921; b/a = 4.03 (fit range 1 to 12: true); f / f_Kirk - 1 = -0.1271; tolerance 15%: PASS]
+  chl 0.2 zenith 0 deg band 550 nm: photons 5419008, Eu/Ed = 0.014144 (sigma 5.05e-5), a = 0.06875, b = 0.12316, bb = 0.00317, bb/a = 0.04615, present R = 0.33 bb/a = 0.015231, f = R a / bb = 0.3064, capped 0
+  [backscatter implied by the sampled phase functions: molecular 0.5 b_m + particle backscatter fraction (two-term HG) 0.01830 * b_p = 0.00317 against O.backscatter 0.00317; R a / bb_implied = 0.3065]
+  [Kirk 1984 Eq. 16: f = 0.975 - 0.629 mu0 = 0.3460; b/a = 1.79 (fit range 1 to 12: true); f / f_Kirk - 1 = -0.1143; tolerance 15%: PASS]
+  chl 0.2 zenith 0 deg band 440 nm: photons 5419008, Eu/Ed = 0.037203 (sigma 8.05e-5), a = 0.04106, b = 0.14055, bb = 0.00498, bb/a = 0.12135, present R = 0.33 bb/a = 0.040045, f = R a / bb = 0.3066, capped 0
+  [backscatter implied by the sampled phase functions: molecular 0.5 b_m + particle backscatter fraction (two-term HG) 0.01830 * b_p = 0.00498 against O.backscatter 0.00498; R a / bb_implied = 0.3066]
+  [Kirk 1984 Eq. 16: f = 0.975 - 0.629 mu0 = 0.3460; b/a = 3.42 (fit range 1 to 12: true); f / f_Kirk - 1 = -0.1139; tolerance 15%: PASS]
+  chl 0.2 zenith 30 deg band 680 nm: photons 5419008, Eu/Ed = 0.001583 (sigma 1.71e-5), a = 0.47961, b = 0.10982, bb = 0.00238, bb/a = 0.00496, present R = 0.33 bb/a = 0.001636, f = R a / bb = 0.3193, capped 0
+  [backscatter implied by the sampled phase functions: molecular 0.5 b_m + particle backscatter fraction (two-term HG) 0.01830 * b_p = 0.00238 against O.backscatter 0.00238; R a / bb_implied = 0.3194]
+  [Kirk 1984 Eq. 16: f = 0.975 - 0.629 mu0 = 0.3921; b/a = 0.23 (fit range 1 to 12: false); f / f_Kirk - 1 = -0.1857; tolerance 15%: outside the range of the published fit, not judged]
+  chl 0.2 zenith 30 deg band 550 nm: photons 5419008, Eu/Ed = 0.015439 (sigma 5.27e-5), a = 0.06875, b = 0.12316, bb = 0.00317, bb/a = 0.04615, present R = 0.33 bb/a = 0.015231, f = R a / bb = 0.3345, capped 0
+  [backscatter implied by the sampled phase functions: molecular 0.5 b_m + particle backscatter fraction (two-term HG) 0.01830 * b_p = 0.00317 against O.backscatter 0.00317; R a / bb_implied = 0.3345]
+  [Kirk 1984 Eq. 16: f = 0.975 - 0.629 mu0 = 0.3921; b/a = 1.79 (fit range 1 to 12: true); f / f_Kirk - 1 = -0.1470; tolerance 15%: PASS]
+  chl 0.2 zenith 30 deg band 440 nm: photons 5419008, Eu/Ed = 0.039775 (sigma 8.31e-5), a = 0.04106, b = 0.14055, bb = 0.00498, bb/a = 0.12135, present R = 0.33 bb/a = 0.040045, f = R a / bb = 0.3278, capped 0
+  [backscatter implied by the sampled phase functions: molecular 0.5 b_m + particle backscatter fraction (two-term HG) 0.01830 * b_p = 0.00498 against O.backscatter 0.00498; R a / bb_implied = 0.3278]
+  [Kirk 1984 Eq. 16: f = 0.975 - 0.629 mu0 = 0.3921; b/a = 3.42 (fit range 1 to 12: true); f / f_Kirk - 1 = -0.1641; tolerance 15%: FAIL]
+  chl 1 zenith 0 deg band 680 nm: photons 5419008, Eu/Ed = 0.004466 (sigma 2.86e-5), a = 0.50817, b = 0.40373, bb = 0.00776, bb/a = 0.01526, present R = 0.33 bb/a = 0.005036, f = R a / bb = 0.2926, capped 0
+  [backscatter implied by the sampled phase functions: molecular 0.5 b_m + particle backscatter fraction (two-term HG) 0.01830 * b_p = 0.00775 against O.backscatter 0.00776; R a / bb_implied = 0.2927]
+  [Kirk 1984 Eq. 16: f = 0.975 - 0.629 mu0 = 0.3460; b/a = 0.79 (fit range 1 to 12: false); f / f_Kirk - 1 = -0.1543; tolerance 15%: outside the range of the published fit, not judged]
+  chl 1 zenith 0 deg band 550 nm: photons 5419008, Eu/Ed = 0.030395 (sigma 7.31e-5), a = 0.09000, b = 0.41791, bb = 0.00857, bb/a = 0.09518, present R = 0.33 bb/a = 0.031410, f = R a / bb = 0.3193, capped 0
+  [backscatter implied by the sampled phase functions: molecular 0.5 b_m + particle backscatter fraction (two-term HG) 0.01830 * b_p = 0.00857 against O.backscatter 0.00857; R a / bb_implied = 0.3194]
+  [Kirk 1984 Eq. 16: f = 0.975 - 0.629 mu0 = 0.3460; b/a = 4.64 (fit range 1 to 12: true); f / f_Kirk - 1 = -0.0771; tolerance 15%: PASS]
+  chl 1 zenith 0 deg band 440 nm: photons 5419008, Eu/Ed = 0.030178 (sigma 7.29e-5), a = 0.10811, b = 0.43516, bb = 0.01037, bb/a = 0.09596, present R = 0.33 bb/a = 0.031665, f = R a / bb = 0.3145, capped 0
+  [backscatter implied by the sampled phase functions: molecular 0.5 b_m + particle backscatter fraction (two-term HG) 0.01830 * b_p = 0.01037 against O.backscatter 0.01037; R a / bb_implied = 0.3145]
+  [Kirk 1984 Eq. 16: f = 0.975 - 0.629 mu0 = 0.3460; b/a = 4.03 (fit range 1 to 12: true); f / f_Kirk - 1 = -0.0910; tolerance 15%: PASS]
+  chl 1 zenith 30 deg band 680 nm: photons 5419008, Eu/Ed = 0.004936 (sigma 3.01e-5), a = 0.50817, b = 0.40373, bb = 0.00776, bb/a = 0.01526, present R = 0.33 bb/a = 0.005036, f = R a / bb = 0.3234, capped 0
+  [backscatter implied by the sampled phase functions: molecular 0.5 b_m + particle backscatter fraction (two-term HG) 0.01830 * b_p = 0.00775 against O.backscatter 0.00776; R a / bb_implied = 0.3235]
+  [Kirk 1984 Eq. 16: f = 0.975 - 0.629 mu0 = 0.3921; b/a = 0.79 (fit range 1 to 12: false); f / f_Kirk - 1 = -0.1753; tolerance 15%: outside the range of the published fit, not judged]
+  chl 1 zenith 30 deg band 550 nm: photons 5419008, Eu/Ed = 0.033457 (sigma 7.65e-5), a = 0.09000, b = 0.41791, bb = 0.00857, bb/a = 0.09518, present R = 0.33 bb/a = 0.031410, f = R a / bb = 0.3515, capped 0
+  [backscatter implied by the sampled phase functions: molecular 0.5 b_m + particle backscatter fraction (two-term HG) 0.01830 * b_p = 0.00857 against O.backscatter 0.00857; R a / bb_implied = 0.3515]
+  [Kirk 1984 Eq. 16: f = 0.975 - 0.629 mu0 = 0.3921; b/a = 4.64 (fit range 1 to 12: true); f / f_Kirk - 1 = -0.1036; tolerance 15%: PASS]
+  chl 1 zenith 30 deg band 440 nm: photons 5419008, Eu/Ed = 0.032824 (sigma 7.59e-5), a = 0.10811, b = 0.43516, bb = 0.01037, bb/a = 0.09596, present R = 0.33 bb/a = 0.031665, f = R a / bb = 0.3421, capped 0
+  [backscatter implied by the sampled phase functions: molecular 0.5 b_m + particle backscatter fraction (two-term HG) 0.01830 * b_p = 0.01037 against O.backscatter 0.01037; R a / bb_implied = 0.3421]
+  [Kirk 1984 Eq. 16: f = 0.975 - 0.629 mu0 = 0.3921; b/a = 4.03 (fit range 1 to 12: true); f / f_Kirk - 1 = -0.1277; tolerance 15%: PASS]
   sources: Kirk 1984 (Limnol. Oceanogr. 29:350-356, Eq. 16, Petzold phase function, b/a 1 to 12, flat surface, Monte Carlo); Gordon, Brown, Jacobs 1975 constant 0.32 for zenith sun, 0.37 overcast (as Kirk 1984 quotes it); Kirk 1981a 0.328; Prieur 1976 0.33; the present code uses 0.33 (Morel and Maritorena 2001 Eq. 7)
