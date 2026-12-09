@@ -212,3 +212,18 @@ Timing (`bench iterations=10`, milliseconds, wall time of `await frame.submit()`
 | draw frame | 631.8 | 695.5, 610.4 | 644.8, 661.1 |
 
 Fact: the stored timings and the re-run of the unmerged tree differ from each other by as much as the merged tree differs from either (`fftColumns` 270 to 350 on `a6c66ae` alone). Inference: the spread is the noise of a shared SwiftShader CPU, and no commit of `main` moved a timing. Not run: a bisection of `main`, because no number outside the noise moved. No number of a result moved, so no commit of `main` is blamed.
+
+### 9.3 The findings of section 3 on the merged tree (step 4)
+
+Run on `78e228a` (merge of `origin/main` abddb2bf), 2026-12-09. The compiler is not fixed here.
+
+| Finding | Still reproduces? | Reproduction and evidence |
+| --- | --- | --- |
+| 1. No host call writes a texture | Yes | `Texture` in `src/runtime/resources.ts` has `texture`, `format`, `width`, `height`, `resize()`, `read()`, `readFloats()`, `destroy()`. `grep -n "write(\|mipLevel\|generateMipmaps" src/runtime/resources.ts src/runtime/device/types.ts src/__api__/surface.md` prints nothing. `changes/0050-texture-write.md` is `status: draft`. `docs/capability-coverage.md` line 145 still says `planned (0050)`. |
+| 2. No mip chain | Yes | The same grep finds no `mipLevelCount`, no `generateMipmaps`. `docs/capability-coverage.md` line 201 (`GPUTexture.mipLevelCount`) says `planned (0050)`. The hand-written fades in `water.shade.ts` stay. |
+| 3. `read()` and `readFloats()` give layer 0 | Yes | The doc comment of `Texture.read` (`src/runtime/resources.ts:44-50`) says: "An array or a 3D texture gives its first layer or slice." |
+| 4. A binding declared twice: compiler refuses, editor is silent | **No, fixed on `main`** | `bun scratch/ocean/check.ts` on the two files of section 3 (finding 4) prints `compile: [error] TS8023 L3: Binding "V" is declared in both ...` and `editor: typeshade TS8023: Binding "V" is declared in both ...`. Both halves give the same code and text. Commits of `main`: `e250a69` ("Report a binding two modules declare in the editor"), `8ad8f49` (location of TS8023). Test: `src/language-service/imported-binding-clash.test.ts` (passes). The refusal of the compiler itself stays: a binding is declared in one module only. |
+| 5. A draw refuses a binding that its entry does not reach | Yes | `src/runtime/program.ts:1612-1630` (`bindGroups`) throws `"<entry>" (<file>:<line>) reaches no binding "<name>"; it binds ...` for any key of the bindings object that the pipeline does not use. Pinned by tests that pass on this tree: `src/runtime/runtime.test.ts:236, 2403` and `src/runtime/gl-draw.test.ts:653`. The host of this scratch still keeps an exact list for each pipeline (`scene.ts`). Not re-run in the browser: the source and the three tests state the behaviour. |
+| 6. TS8015, two vertex entries in one module | Yes | `check.ts` on `scene.shade.ts` and `water.shade.ts` prints `[warning] TS8015 L1: Backend emit failed: glsl-es300: the vertex stage has 2 entries (...)`; the editor prints `ok`. Same as part 2. |
+
+Fact: 4 of the 5 findings of the PR body still hold, and 1 closed on `main` between `a6c66ae` and `abddb2bf`.
