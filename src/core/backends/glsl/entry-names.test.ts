@@ -85,6 +85,11 @@ interface VsOut { pos: builtin<"position">; uv: location<0, vec2, { interpolate:
   return { pos: vec4(v.position, 0., 1.), uv: v.position };
 }${FRAGMENT('i.uv')}`;
 
+const SAMPLE_SAMPLING = LINEAR.replace(
+  'interpolate: "linear"',
+  'interpolate: ["perspective", "sample"]',
+);
+
 const FRAGMENT_REFUSED = `"use typeshade";
 declare const buffer: texture_2d<f32>;
 declare const s1: sampler;
@@ -180,17 +185,27 @@ describe('EntryIoField.emittedGlsl (Proposal 0175, N1)', () => {
     }
   });
 
-  it('is absent where the GLSL tier refuses the shader of the entry', () => {
-    const m = moduleOf(LINEAR);
-    expect(() => emitGlslModule(m, 'vertex')).toThrow(/linear/);
-    const vs = entryOf(m, 'vs');
-    expect(vs.io.outputs.find((f) => f.location === 0)).toMatchObject({
-      interpolate: ['linear', 'center'],
-    });
-    expect([...vs.io.outputs, ...entryOf(m, 'fs').io.inputs].some((f) => 'emittedGlsl' in f)).toBe(
-      false,
-    );
-  });
+  it.each([
+    ['linear', LINEAR, /linear/, ['linear', 'center']],
+    ['the sample sampling', SAMPLE_SAMPLING, /sample/, ['perspective', 'sample']],
+  ])(
+    'is absent where the GLSL tier refuses the entry, and interpolate stays: %s',
+    (_label, source, refusal, interpolate) => {
+      const m = moduleOf(source);
+      expect(() => emitGlslModule(m, 'vertex')).toThrow(refusal);
+      const vs = entryOf(m, 'vs');
+      const fs = entryOf(m, 'fs');
+      expect(vs.io.outputs.find((f) => f.location === 0)).toMatchObject({ interpolate });
+      expect(fs.io.inputs.find((f) => f.location === 0)).toMatchObject({ interpolate });
+      expect([...vs.io.outputs, ...fs.io.inputs].some((f) => 'emittedGlsl' in f)).toBe(false);
+      const r = reflect(m);
+      expect(r.vertex?.attributes.map((a) => 'emittedGlsl' in a)).toEqual([false]);
+      const packed = buildManifest(m).entries.find((e) => e.name === 'vs')!;
+      expect(packed.vertex?.attributes[0]).not.toHaveProperty('emittedGlsl');
+      expect(packed.outputs).toEqual(vs.io.outputs);
+      expect(buildManifest(m).entries.find((e) => e.name === 'fs')!.inputs).toEqual(fs.io.inputs);
+    },
+  );
 
   it('is absent on the refused stage only, and read from the stage that the writer emits', () => {
     const fragmentRefused = moduleOf(FRAGMENT_REFUSED);

@@ -15,8 +15,8 @@ export interface VertexAttr {
   readonly emitted: string;
   /** The name the GLSL vertex shader declares for the attribute, as `BindEntry.emittedGlsl` is
    *  for a binding. The GLSL writer decides it, and this is its decision, not `a_` and the
-   *  authored name. Absent when the GLSL tier refuses the shader of the entry, since the
-   *  writer then declares no name. */
+   *  authored name. Present where the GLSL vertex shader of the entry assembles. Absent
+   *  where the GLSL tier refuses that entry, since the writer then declares no name. */
   readonly emittedGlsl?: string;
   /** The location, written (`location<n, T>`) or given by the compiler (Rule 6.6, change
    *  0135). */
@@ -74,8 +74,9 @@ export interface EntryIoField {
    *  name. The GLSL writer decides it, and the vertex output and the fragment input of one
    *  varying carry the same string. Present on the fields that carry `interpolate`, and absent
    *  on every other field: a builtin, a vertex input (see {@link VertexAttr.emittedGlsl}), a
-   *  fragment output and a field of a `@compute` entry. Absent too when the GLSL tier refuses
-   *  the shader of the entry, since the writer then declares no name. */
+   *  fragment output and a field of a `@compute` entry. Present where the GLSL stage shader of
+   *  the entry assembles. Absent where the GLSL tier refuses that entry, and then `interpolate`
+   *  stays. */
   readonly emittedGlsl?: string;
 }
 /** One entry point's `@location` and `@builtin` interface: the shape a host validates a
