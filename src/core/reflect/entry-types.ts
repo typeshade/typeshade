@@ -71,8 +71,9 @@ export interface EntryIoField {
    *  WebGL2 consumer gets that only where it sets `WEBGL_provoking_vertex`. */
   readonly interpolate?: Interpolation;
   /** The name the GLSL shader of the entry declares for the varying, which GLSL links by
-   *  name. The GLSL writer decides it, and the vertex output and the fragment input of one
-   *  varying carry the same string. Present on the fields that carry `interpolate`, and absent
+   *  name. The GLSL writer decides it, each stage for itself: the name of a vertex output and of
+   *  a fragment input at one location can differ (a struct field `uv` and a loose parameter
+   *  `tex`), and GLSL then does not link them on WebGL2. Present on the fields that carry `interpolate`, and absent
    *  on every other field: a builtin, a vertex input (see {@link VertexAttr.emittedGlsl}), a
    *  fragment output and a field of a `@compute` entry. Present where the GLSL stage shader of
    *  the entry assembles. Absent where the GLSL tier refuses that entry, and then `interpolate`

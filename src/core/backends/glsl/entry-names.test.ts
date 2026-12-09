@@ -147,7 +147,7 @@ describe('EntryIoField.emittedGlsl (Proposal 0175, N1)', () => {
     expect(vertexOut).toEqual(expected);
   });
 
-  it('is the same string on a loose fragment parameter as on the vertex output field', () => {
+  it('is the GLSL name of a loose fragment parameter, equal to the vertex output field here', () => {
     const m = moduleOf(LOOSE_FRAGMENT_INPUT);
     expect(glslNames(entryOf(m, 'vs').io.outputs)).toEqual(['sample_']);
     expect(glslNames(entryOf(m, 'fs').io.inputs)).toEqual(['sample_']);
@@ -223,17 +223,14 @@ describe('EntryIoField.emittedGlsl (Proposal 0175, N1)', () => {
     );
   });
 
-  it('is absent for every entry of a module that the lowering refuses, and reflect() does not throw', () => {
+  it('is absent on the entry that reaches the refused storage and present on the others', () => {
     const m = moduleOf(WHOLE_MODULE_REFUSED);
     expect(() => emitGlslModule(m, 'vertex')).toThrow(/read_write/);
     const r = reflect(m);
-    expect(r.vertex?.attributes.map((a) => 'emittedGlsl' in a)).toEqual([false]);
-    expect(
-      r.entries.flatMap((e) => [...e.io.inputs, ...e.io.outputs]).some((f) => 'emittedGlsl' in f),
-    ).toBe(false);
-    const manifest = buildManifest(m);
-    expect(manifest.entries.find((e) => e.name === 'vs')?.vertex?.attributes[0]).not.toHaveProperty(
-      'emittedGlsl',
-    );
+    expect(r.vertex?.attributes.map((a) => a.emittedGlsl)).toEqual(['a_position']);
+    expect(glslNames(entryOf(m, 'vs').io.outputs)).toEqual(['uv']);
+    expect(glslNames(entryOf(m, 'fs').io.inputs)).toEqual([undefined]);
+    const vs = buildManifest(m).entries.find((e) => e.name === 'vs')!;
+    expect(vs.vertex?.attributes[0]?.emittedGlsl).toBe('a_position');
   });
 });
