@@ -1,7 +1,7 @@
 ---
 id: '0176'
 title: compile() gives a module with no entry one embeddable GLSL text, so a host pastes it and strips nothing
-status: draft
+status: accepted
 rules: []
 surface: []
 exports:
@@ -21,7 +21,7 @@ downstream:
 
 | Field                         | Record                                                                                                                                                                                                                                                                                                                       |
 | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Proposal 0176, `status: draft`. The front matter is the identity and lifecycle authority.                                                                                                                                                                                                                                    |
+| Identity and status           | Proposal 0176, `status: accepted`. The front matter is the identity and lifecycle authority.                                                                                                                                                                                                                                 |
 | Date and attribution          | 2026-12-09, UTC (the drafting date). A Claude Code agent (Opus) drafted it from issue typeshade/typeshade#2161 and the recommendation of the orchestrating session. This row is attribution, not approval.                                                                                                                   |
 | Applicability / Effectivity   | `src/compiler/ts/compile.ts` (`CompileResult.glsl`, `compile()`), `src/core/backends/glsl.ts` (`emitGlslFragment`, read, not changed), `src/__api__/surface.md` (`CompileResult`), `AUTHORING.md` (the `compile()` outputs). `Pack.glsl` (`src/core/manifest-types.ts`) does not change (D4). No release is assigned (OD-6). |
 | Review baseline               | `origin/main` at `1735215e4d7b3079157a3804cbfc854957f20a02`. Every "today" claim below was read at that commit on 2026-12-09.                                                                                                                                                                                                |
@@ -226,7 +226,7 @@ Known: one optional member, one branch of `compile()`, one doc paragraph in `AUT
 
 ### Independent review record
 
-Reviewer: a Claude Code agent, model Sonnet 5.5 (`claude-sonnet-5-5`), which did not write the draft. Date: 2026-12-09, UTC. Revision reviewed: `5a2cbf938` (the draft of the first commit) on `origin/main` at `1735215e`. The reviewer re-measured the facts with `bun` scripts that call `compile()`, `emitGlslFragment` and `emitFragment`, and read each cited file and line. The author (the Opus agent that wrote the draft) is archived, so the reviewer also made each fix below, and the owner or the orchestrating session can reverse any of them.
+Reviewer: a Claude Code agent, Sonnet, which did not write the draft. Date: 2026-12-09, UTC. Revision reviewed: `5a2cbf938` (the draft of the first commit) on `origin/main` at `1735215e`. The reviewer re-measured the facts with `bun` scripts that call `compile()`, `emitGlslFragment` and `emitFragment`, and read each cited file and line. The author (the Opus agent that wrote the draft) is archived, so the reviewer also made each fix below, and the owner or the orchestrating session can reverse any of them.
 
 Verified as stated: F1, F3, F4, F5, F8, the line of `compile.ts:227`, the 290 lines of `compile.ts`, and F6 (now also backed by `docs/use-typeshade-surface.md:7127-7128`). F7 stays an inference of the GLSL ES 3.00 specification, not measured.
 
@@ -246,9 +246,16 @@ Checks that the reviewer ran, on 2026-12-09, with `bun` 1.4.4 on `main` at `1735
 
 ### Approval and plan record
 
-This record does not yet apply. Acceptance will require the actual decision of the owner on D1 to D7, the review and merge reference of the pull request, the approved revision and scope, and the responsibilities and milestones. None is established.
+- Decision: the owner answered Questions 1 to 7 on 2026-12-09 with "추천대로". The orchestrating session showed each question in the conversation with its recommendation first, the host code before and after, and alternative A1 with the fact that `emitGlslFragment` is already a public export. It wrote this record. The recommendation shown for each question is its Action above.
+- What the answer decides: (1) `CompileResult.glsl` gains `library?: string` (P1 to P7); (2) the name is `library`; (3) `vertex` and `fragment` stay unchanged for a module with no entry; (4) the host declares `precision highp float;` and `precision highp int;`, and the text carries no precision qualifier; (5) the sampler precision lines come first in the text; (6) a module with `externFn` or `externVar` has no `library` and `compile()` adds one warning; (7) WGSL does not change.
+- Names: the answer covers the host-facing member `library` (OD-14). No author-facing name is added.
+- Evidence: this pull request, #2163. The merge with `status: accepted` records the acceptance (OD-14, change 4).
+- Approved revision: the text of this pull request at its merge. The orchestrating session reads the final head.
+- Scope: P1 to P7 with the seven answers. D4 (`Pack.glsl`) changes nothing. The open items of R9 stay open and the implementation measures them.
+- Responsibilities and dates: a new session implements the proposal. No date is agreed.
+- Plan: the implementation plan below. The implementing pull request says `Change: 0176`, measures the bundle (OD-18) and the cost of the second emit, and the merge report shows one example before and after.
 
-### Implementation plan (not yet applicable; nothing starts before this file is merged `accepted`)
+### Implementation plan
 
 1. Write the tests of items 1 to 6 first. They fail on `main`.
 2. Add `library` to `compile()` and to the type of `glsl`. Bake the surface (`bun run bake:api-surface`).
