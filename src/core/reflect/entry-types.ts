@@ -15,8 +15,9 @@ export interface VertexAttr {
   readonly emitted: string;
   /** The name the GLSL vertex shader declares for the attribute, as `BindEntry.emittedGlsl` is
    *  for a binding. The GLSL writer decides it, and this is its decision, not `a_` and the
-   *  authored name. */
-  readonly emittedGlsl: string;
+   *  authored name. Absent when the GLSL tier refuses the shader of the entry, since the
+   *  writer then declares no name. */
+  readonly emittedGlsl?: string;
   /** The location, written (`location<n, T>`) or given by the compiler (Rule 6.6, change
    *  0135). */
   readonly location: number;
@@ -69,6 +70,13 @@ export interface EntryIoField {
    *  `linear`, refuses at emit. `flat` means the first vertex of the primitive, and a plain
    *  WebGL2 consumer gets that only where it sets `WEBGL_provoking_vertex`. */
   readonly interpolate?: Interpolation;
+  /** The name the GLSL shader of the entry declares for the varying, which GLSL links by
+   *  name. The GLSL writer decides it, and the vertex output and the fragment input of one
+   *  varying carry the same string. Present on the fields that carry `interpolate`, and absent
+   *  on every other field: a builtin, a vertex input (see {@link VertexAttr.emittedGlsl}), a
+   *  fragment output and a field of a `@compute` entry. Absent too when the GLSL tier refuses
+   *  the shader of the entry, since the writer then declares no name. */
+  readonly emittedGlsl?: string;
 }
 /** One entry point's `@location` and `@builtin` interface: the shape a host validates a
  *  vertex/fragment pair against, builds a `GPUVertexState` from, or diffs as a pipeline

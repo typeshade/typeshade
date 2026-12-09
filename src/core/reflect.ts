@@ -15,6 +15,7 @@ import {
 } from './ir/index.js';
 import { entryIo, type IoField } from './ir/entry-io.js';
 import { vertexLayouts } from './vertex-attributes.js';
+import { glslEntryNames } from './backends/glsl/entry-names.js';
 import { interpolationOf } from './reflect/interpolation.js';
 import { requiredCaps, requiredLanguageFeatures } from './passes/required-caps.js';
 import { bindingStages } from './passes/stage-bindings.js';
@@ -52,15 +53,22 @@ function glslSpelled(name: string, glsl: ReadonlyMap<string, string>): { emitted
 }
 
 const ioField =
-  (members: ReadonlyMap<string, string>, varying: boolean) =>
-  (f: IoField): EntryIoField => ({
+  (
+    members: ReadonlyMap<string, string>,
+    varying: boolean,
+    glsl: readonly (string | undefined)[] | undefined,
+  ) =>
+  (f: IoField, i: number): EntryIoField => ({
     name: f.name,
     emitted: emittedName(members, f.name),
     type: typeKey(f.type),
     ...(f.location !== undefined ? { location: f.location } : {}),
     ...(f.builtin !== undefined ? { builtin: f.builtin } : {}),
     ...(varying && f.location !== undefined && f.builtin === undefined
-      ? { interpolate: interpolationOf(f) }
+      ? {
+          interpolate: interpolationOf(f),
+          ...(glsl?.[i] !== undefined ? { emittedGlsl: glsl[i] } : {}),
+        }
       : {}),
   });
 
@@ -241,6 +249,10 @@ export function reflect(m: ModuleDecl, opts?: ReflectOptions): Reflection {
     else storage.push(structLayout(s, 'std430', structs, plan.wgsl));
   }
 
+  const glslNames = glslEntryNames(
+    m,
+    opts?.fp64Flavor !== undefined ? { fp64Flavor: opts.fp64Flavor } : undefined,
+  );
   const entries: EntryInfo[] = [];
   for (const f of m.funcs) {
     const stage = stageOf(f);
@@ -260,8 +272,20 @@ export function reflect(m: ModuleDecl, opts?: ReflectOptions): Reflection {
       output: typeKey(f.ret),
       ...(f.portable === true ? { portable: true as const } : {}),
       io: {
-        inputs: io.inputs.map(ioField(plan.wgsl.members, stage === 'fragment')),
-        outputs: io.outputs.map(ioField(plan.wgsl.members, stage === 'vertex')),
+        inputs: io.inputs.map(
+          ioField(
+            plan.wgsl.members,
+            stage === 'fragment',
+            stage === 'fragment' ? glslNames.get(f.name)?.varyings : undefined,
+          ),
+        ),
+        outputs: io.outputs.map(
+          ioField(
+            plan.wgsl.members,
+            stage === 'vertex',
+            stage === 'vertex' ? glslNames.get(f.name)?.varyings : undefined,
+          ),
+        ),
       },
     });
   }
@@ -279,6 +303,7 @@ export function reflect(m: ModuleDecl, opts?: ReflectOptions): Reflection {
     ...vertexLayouts(
       m,
       opts?.fp64Flavor !== undefined ? { fp64Flavor: opts.fp64Flavor } : undefined,
+      glslNames,
     ),
   ][0]?.[1];
   const vertex: VertexLayout | undefined =
@@ -288,7 +313,7 @@ export function reflect(m: ModuleDecl, opts?: ReflectOptions): Reflection {
           attributes: firstLayout.attributes.map((a): VertexAttr => ({
             name: a.name,
             emitted: a.emitted,
-            emittedGlsl: a.emittedGlsl,
+            ...(a.emittedGlsl !== undefined ? { emittedGlsl: a.emittedGlsl } : {}),
             location: a.location,
             type: a.type,
             offset: a.offset,

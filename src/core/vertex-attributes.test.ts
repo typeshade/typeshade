@@ -165,15 +165,44 @@ describe('VertexAttr.emittedGlsl (Proposal 0175, P2)', () => {
     expect(reflect(m).vertex!.attributes.map((a) => a.emittedGlsl)).toEqual(['a_p', 'a0_id']);
   });
 
-  it('is read for a module the GLSL tier refuses, and reflect() does not throw', () => {
+  it('is absent for a module the GLSL tier refuses, and reflect() does not throw', () => {
     const m = moduleOf(LINEAR);
     expect(() => emitGlslModule(m, 'vertex')).toThrow(/linear/);
-    expect(reflect(m).vertex?.attributes[0]?.emittedGlsl).toBe('a_position');
-    expect(
-      buildManifest(m).entries.find((e) => e.stage === 'vertex')?.vertex?.attributes[0],
-    ).toMatchObject({
+    const attribute = reflect(m).vertex?.attributes[0];
+    expect(attribute).toEqual({
+      name: 'position',
       emitted: 'position',
-      emittedGlsl: 'a_position',
+      location: 0,
+      type: 'vec2<f32>',
+      offset: 0,
     });
+    expect(attribute).not.toHaveProperty('emittedGlsl');
+    const packed = buildManifest(m).entries.find((e) => e.stage === 'vertex')?.vertex
+      ?.attributes[0];
+    expect(packed).toMatchObject({ emitted: 'position' });
+    expect(packed).not.toHaveProperty('emittedGlsl');
+    expect(vertexLayouts(m).get('vs')?.attributes[0]).not.toHaveProperty('emittedGlsl');
+  });
+
+  it('is present when only the fragment stage is refused: the vertex shader exists', () => {
+    const m = moduleOf(`"use typeshade";
+declare const buffer: texture_2d<f32>;
+declare const s1: sampler;
+declare const s2: sampler;
+interface VsIn { position: location<0, vec2>; }
+interface VsOut { pos: builtin<"position">; uv: location<0, vec2>; }
+@vertex export function vs(v: VsIn): VsOut {
+  return { pos: vec4(v.position, 0., 1.), uv: v.position };
+}
+@fragment export function fs(i: VsOut): vec4 {
+  return textureSampleLevel(buffer, s1, i.uv, 0.) + textureSampleLevel(buffer, s2, i.uv, 0.);
+}`);
+    expect(() => emitGlslModule(m, 'fragment')).toThrow(/more than one sampler/);
+    expect(reflect(m).vertex?.attributes[0]?.emittedGlsl).toBe('a_position');
+    expect(buildManifest(m).entries.find((e) => e.stage === 'vertex')?.vertex).toEqual(
+      expect.objectContaining({
+        attributes: [expect.objectContaining({ emittedGlsl: 'a_position' })],
+      }),
+    );
   });
 });

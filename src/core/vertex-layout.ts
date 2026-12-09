@@ -34,7 +34,7 @@ export interface VertexSlotLayout {
 
 export interface GpuVertexAttr extends VertexSlot {
   readonly emitted: string;
-  readonly emittedGlsl: string;
+  readonly emittedGlsl?: string;
 }
 
 export interface GpuVertexLayout {

@@ -1,6 +1,6 @@
 import type { StructDecl, FuncDecl, Expr, Stmt } from '../../ir/index.js';
 import { stageOf } from '../../ir/index.js';
-import { ioAttrOf, retIoAttrOf } from '../../ir/entry-io.js';
+import { entryIo, ioAttrOf, retIoAttrOf } from '../../ir/entry-io.js';
 import { UnsupportedFeatureError } from '../../backend.js';
 import { collectLocals, collectMutatedRoots } from '../../passes/opt/expr-utils.js';
 import { singleExitBody } from '../../passes/single-exit.js';
@@ -11,7 +11,7 @@ import { builtinOut, builtinInRead, structByName, glslInterpolation } from './en
 import { glslEs300Backend } from './backend.js';
 import { GLSL_FRAGMENT_OUTPUT } from '../../spelling-entry-io.js';
 import { freshLocal } from './fresh-local.js';
-import { entryInputNames, inputSlotKey } from './entry-input-names.js';
+import { entryInputNames, entryVaryingNames, inputSlotKey } from './entry-input-names.js';
 
 function scatterTargets(
   f: FuncDecl,
@@ -213,7 +213,14 @@ export function emitGlslEntry(
       outSpelling.set(sf.name, fresh);
     }
   }
-  const outName = (n: string): string => outSpelling.get(n) ?? n;
+  const vertexVaryings = new Map<string, string>();
+  if (stage === 'vertex') {
+    const varyings = entryVaryingNames(f, structs, 'vertex');
+    entryIo(f, structs).outputs.forEach((o, i) => {
+      if (varyings[i] !== undefined) vertexVaryings.set(o.name, varyings[i]!);
+    });
+  }
+  const outName = (n: string): string => outSpelling.get(n) ?? vertexVaryings.get(n) ?? n;
   const retFields =
     f.ret.kind === 'struct'
       ? structByName(structs, f.ret.name).fields.map((sf) => ({
