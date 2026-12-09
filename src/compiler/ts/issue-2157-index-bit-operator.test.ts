@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bothTake } from '../../testing/both-halves.js';
+import { bothRefuse, bothTake } from '../../testing/both-halves.js';
 import { compileModule } from '../../core/oracle.js';
 import { optimizeAt, type OptLevel } from '../../core/passes/opt/optimize.js';
 
@@ -76,5 +76,39 @@ describe('an index built with a bit operator reads the field type of the element
     };
     expect(runAt(source, [hit])).toEqual([1, 1, 1]);
     expect(runAt(source, [miss])).toEqual([0, 0, 0]);
+  });
+
+  it.each([
+    ['a conditional arm and 0', 'const x = j > 3 ? p.opPos[j >> 2].x : 0;'],
+    ['a conditional arm and p.n', 'const x = j > 3 ? p.opPos[j >> 2].x : p.n;'],
+    ['a conditional arm through k', 'const k = j >> 2;\n    const x = j > 3 ? p.opPos[k].x : 0;'],
+    ['a select arm', 'const x = select(p.opPos[j & 0].x, 0, j > 3);'],
+  ])('both halves take x read in %s', (_name, before) => {
+    bothTake(
+      `${header}export function f(p: P): f32 {\n  for (let j = 0; j < 8; ++j) {\n    ${before}\n    if (x == 1) return 1.;\n  }\n  return 0.;\n}\n`,
+    );
+  });
+
+  it('both halves still refuse an element read through a tainted base', () => {
+    bothRefuse(
+      `${header}export function f(p: P): f32 {\n  for (let j = 0; j < 8; ++j) {\n    const a = [j >> 1, j & 1];\n    return f32(a[j & 1]);\n  }\n  return 0.;\n}\n`,
+      'TS8003',
+      'The compiler cannot prove that the u32 bits and the TypeScript value of "a[j & 1]" agree, so the "f32()" does not say which value it means. Write "i32(a[j & 1])" for the i32 value.',
+    );
+  });
+
+  it('both halves still refuse an index tree that is also read as a value', () => {
+    const sentence =
+      '"c" is 3000000000 on its u32 bits and -1294967296 in TypeScript, so the ">>" does not say which value it means.';
+    bothRefuse(
+      `${header}export function f(p: P): f32 {\n  const c = (3000000000 | 0);\n  return f32(p.opPos[c >> 30].x + (c & 1));\n}\n`,
+      'TS8003',
+      sentence,
+    );
+    bothRefuse(
+      `"use typeshade";\nexport interface Q { s: array<i32, 2> }\nexport function f(p: Q): f32 {\n  const c = (3000000000 | 0);\n  return f32(p.s[c >> 30]);\n}\n`,
+      'TS8003',
+      sentence,
+    );
   });
 });

@@ -146,7 +146,17 @@ export function eachValueChild<T>(
   node: ts.Node,
   visit: (child: ts.Node) => T | undefined,
 ): T | undefined {
-  return ts.isElementAccessExpression(node) ? visit(node.expression) : ts.forEachChild(node, visit);
+  if (ts.isElementAccessExpression(node)) return visit(node.expression);
+  if (ts.isConditionalExpression(node)) return visit(node.whenTrue) ?? visit(node.whenFalse);
+  if (
+    ts.isCallExpression(node) &&
+    ts.isIdentifier(node.expression) &&
+    node.expression.text === 'select' &&
+    node.arguments.length === 3
+  ) {
+    return visit(node.arguments[0]!) ?? visit(node.arguments[1]!);
+  }
+  return ts.forEachChild(node, visit);
 }
 
 const PATTERN_PARTS = (n: ts.Node): boolean =>
