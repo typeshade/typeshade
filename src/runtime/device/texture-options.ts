@@ -1,5 +1,7 @@
 import { FORMATS as CPU_BACKEND_FORMATS } from '../../rhi/cpu/format.js';
 import { textureKindOf } from '../../rhi/webgl2/format.js';
+import { CpuTexture, cpuFormatGap } from '../../core/cpu-texture.js';
+import type { TextureOptions } from '../resources.js';
 import type { Tier } from '../../core/tiers.js';
 
 export function checkTextureOptions(at: string, options: unknown): boolean {
@@ -31,4 +33,19 @@ export function framesHold(tier: Tier, format: string): boolean {
   if (tier === 'cpu') return CPU_BACKEND_FORMATS[format] !== undefined;
   if (tier === 'webgl2') return textureKindOf(format) !== undefined;
   return true;
+}
+
+export function kernelOnlyTexture(
+  at: string,
+  tier: Tier,
+  made: TextureOptions,
+): CpuTexture | undefined {
+  if (framesHold(tier, made.format)) return undefined;
+  const gap = cpuFormatGap(made.format);
+  if (gap !== undefined) throw new TypeError(`${at}: ${gap}.`);
+  if (made.size.length === 3 || made.dimension === '3d' || (made.sampleCount ?? 1) !== 1)
+    throw new TypeError(
+      `${at}: a layered, 3D or multisampled texture is not supported yet on the ${tier} tier.`,
+    );
+  return new CpuTexture(made.size[0], made.size[1], made.format);
 }

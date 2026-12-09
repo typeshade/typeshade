@@ -27,7 +27,6 @@ import {
   type ResidentArrayState,
   type ZeroedElement,
 } from '../core/resident.js';
-import { CpuTexture, cpuFormatGap } from '../core/cpu-texture.js';
 import { ownerInUse, textureOwners } from '../core/owner.js';
 import { TIERS, tierNames, type Tier } from '../core/tiers.js';
 import type { Sampler, SamplerOptions, Texture, TextureOptions } from './resources.js';
@@ -39,7 +38,7 @@ import { FrameLayer } from './device/frame-layer.js';
 import { BYTES, elementOf, rezero, type PooledElement, type Slot } from './device/pooled.js';
 import { checkCapabilities, instanceRequest, requestFor } from './device/request.js';
 import { cpuRuntime, frameOptionsOf, webgl2Runtime, webgpuRuntime } from './device/runtimes.js';
-import { checkTextureOptions, framesHold } from './device/texture-options.js';
+import { checkTextureOptions, kernelOnlyTexture } from './device/texture-options.js';
 import {
   forgetOwner,
   type AnyBuffer,
@@ -213,15 +212,8 @@ class DeviceImpl implements Device {
     this.#usable('texture()');
     const at = `${this.label}.texture()`;
     const plain = checkTextureOptions(at, options);
-    const made = plain ? (options as TextureOptions) : undefined;
-    if (made !== undefined && !framesHold(this.tier, made.format)) {
-      const gap = cpuFormatGap(made.format);
-      if (gap !== undefined) throw new TypeError(`${at}: ${gap}.`);
-      if (made.size.length === 3 || made.dimension === '3d' || (made.sampleCount ?? 1) !== 1)
-        throw new TypeError(
-          `${at}: a layered, 3D or multisampled texture is not supported yet on the ${this.tier} tier.`,
-        );
-      const memory = new CpuTexture(made.size[0], made.size[1], made.format);
+    const memory = plain ? kernelOnlyTexture(at, this.tier, options as TextureOptions) : undefined;
+    if (memory !== undefined) {
       textureOwners.set(memory, this.owner);
       return memory as unknown as Texture;
     }
