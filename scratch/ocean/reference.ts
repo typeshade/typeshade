@@ -25,7 +25,7 @@ export async function reference(ctx: Ctx) {
   const R0 = {
     ...base, useMap: num('usemap', 0), spp, maxOrders: num('orders', 48), flat: num('flat', 0), open: open ? 1 : 0, bed: num('bed', 1), wet: num('wet', 1), rule: num('rule', 0),
     sunScale: num('sunscale', 1), skyScale: num('skyscale', 1), aerialOn: num('aerial', 1), coneAngle: num('cone', 0.25), coneMix: num('conemix', 0.5),
-    bound: surfaceBound(V, open) + num('boundpad', 0), bedScale: num('bedscale', 1), bedDepth: num('beddepth', 5), bedColor: [0.5, 0.5, 0.5],
+    bound: surfaceBound(V, open) + num('boundpad', 0), bedScale: num('bedscale', 1), bedDepth: num('beddepth', 5), bedColor: [0.5, 0.5, 0.5], sunWiden: num('sunwiden', 1),
   };
   const runs = params.get('twin') === '1' ? [num('seed', 1), num('seed', 1) + 7919] : [num('seed', 1)];
   const accs: Float32Array[] = [];

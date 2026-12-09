@@ -35,14 +35,19 @@ function credit(g: Gather, orders: u32, c: vec3): void {
   }
 }
 
-function sunCoverage(dir: vec3): f32 {
+function sunCoverage(dir: vec3, widen: f32): f32 {
   const s2 = dot(cross(dir, V.sunDir), cross(dir, V.sunDir)) / dot(dir, dir);
   const oneMinusCos = s2 / (1 + sqrt(max(1 - s2, 0)));
-  return select(0.0, 1 - smoothstep(SUN_EDGE - 2e-6, SUN_EDGE + 2e-6, oneMinusCos), dot(dir, V.sunDir) > 0);
+  return select(0.0, 1 - smoothstep((SUN_EDGE - 2e-6) * widen, (SUN_EDGE + 2e-6) * widen, oneMinusCos), dot(dir, V.sunDir) > 0);
+}
+
+export function widenedSunTerm(dir: vec3, factor: f32): vec3 {
+  const area = factor * factor;
+  return R.sunScale * (V.sunIrradiance / (A.sunSolidAngle * area)) * sunCoverage(dir, area);
 }
 
 export function sunTerm(dir: vec3): vec3 {
-  return R.sunScale * (V.sunIrradiance / A.sunSolidAngle) * sunCoverage(dir);
+  return widenedSunTerm(dir, 1);
 }
 
 export function environment(dir: vec3): vec3 {

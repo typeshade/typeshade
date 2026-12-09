@@ -49,7 +49,7 @@ export async function errorMap(ctx: Ctx) {
   const base = refDefaults(W, H, V);
   const R0 = {
     ...base, useMap: num('usemap', 0), spp, maxOrders: num('orders', 48), flat: 0, open: 0, bed: 1, wet: 1, rule: num('rule', 0), aerialOn: 1,
-    coneAngle: num('cone', 0.25), coneMix: num('conemix', 0.5), bound: surfaceBound(V, false), bedScale: 1, bedDepth: 5, bedColor: [0.5, 0.5, 0.5], extra: num('cap', 300),
+    coneAngle: num('cone', 0.25), coneMix: num('conemix', 0.5), bound: surfaceBound(V, false), bedScale: 1, bedDepth: 5, bedColor: [0.5, 0.5, 0.5], extra: num('cap', 300), sunWiden: num('sunwiden', 1),
   };
   const files: Record<string, string> = {};
   const n = W * H;
@@ -129,7 +129,7 @@ export async function errorMap(ctx: Ctx) {
   Object.assign(stats, {
     part, W, H, time, cam, st, camera: V.camera, sunDir: V.sunDir, exposure: V.exposure, hasSeeds: part === 'ref',
     O, hs: V.hs, adapter: ai ? `${ai.vendor} / ${ai.architecture} / ${ai.description}` : 'n/a', userAgent: navigator.userAgent,
-    cap: R0.extra, cone: R0.coneAngle, coneMix: R0.coneMix, rule: R0.rule, wind: ocean.wind, windAngle: ocean.windAngle, rescale: RESCALE, params: Object.fromEntries(params.entries()),
+    cap: R0.extra, sunWiden: R0.sunWiden, cone: R0.coneAngle, coneMix: R0.coneMix, rule: R0.rule, wind: ocean.wind, windAngle: ocean.windAngle, rescale: RESCALE, params: Object.fromEntries(params.entries()),
     limits: { budgetMs: options.budgetMs, duty: options.duty, maxSeconds: options.maxSeconds, tile: options.tile, pageSeconds: total, pacers: pacers.map((p) => p.stats()) },
   });
   out.stats = stats;

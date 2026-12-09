@@ -2,14 +2,14 @@
 
 import { V, viewDir } from "./frame.shade.ts";
 import { O, fresnel } from "./optics.shade.ts";
-import { aerial } from "./sky.shade.ts";
 import { R } from "./pt-ref.shade.ts";
 import { Rng, nextUnit, rngFor } from "./pt-rng.shade.ts";
 import { pick, extinction, phase, samplePhase, coneMixture, coneDensity, sampleCone, cosineSample } from "./pt-medium.shade.ts";
 import { surfaceAt } from "./pt-surface.shade.ts";
 import { bedPoint, landRadiance } from "./pt-bed.shade.ts";
 import { March, marchBegin, marchStep } from "./pt-march.shade.ts";
-import { environment, sunTerm } from "./pt-trace.shade.ts";
+import { environment, widenedSunTerm } from "./pt-trace.shade.ts";
+import { aerial, skyRadiance } from "./sky.shade.ts";
 
 const PI: f32 = 3.14159265358979;
 const OFFSET: f32 = 0.002;
@@ -298,8 +298,10 @@ function resolveCamera(p: Path, rng: Rng): void {
 
 function resolveAir(p: Path, kind: i32, rng: Rng): void {
   if (kind == 0) {
-    creditTo(p, p.beta * environment(p.dir));
-    const disc = p.beta * sunTerm(p.dir) * p.keep;
+    const widen = select(max(R.sunWiden, 1), 1.0, p.refl > 0.5);
+    const sun = widenedSunTerm(p.dir, widen);
+    creditTo(p, p.beta * (R.skyScale * skyRadiance(p.dir) + sun));
+    const disc = p.beta * sun * p.keep;
     if (p.refl > 0.5) {
       p.glit += disc;
     } else {

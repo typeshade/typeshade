@@ -33,6 +33,7 @@ export class Ref {
   target: u32;
   slots: u32;
   budget: f32;
+  sunWiden: f32;
 }
 
 export declare const R: uniform<Ref>;
