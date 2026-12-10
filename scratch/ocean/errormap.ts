@@ -52,10 +52,6 @@ export async function errorMap(ctx: Ctx) {
     ...base, useMap: num('usemap', 0), spp, maxOrders: num('orders', 48), flat: 0, open: 0, bed: 1, wet: 1, rule: num('rule', 0), aerialOn: 1,
     coneAngle: num('cone', 0.25), coneMix: num('conemix', 0.5), bound: surfaceBound(V, false), bedScale: 1, bedDepth: 5, bedColor: [0.5, 0.5, 0.5], extra: num('cap', 300), sunWiden: num('sunwiden', 1), only: num('only', 0),
   };
-  const crop = (params.get('crop') ?? '').split(',').filter(Boolean).map(Number);
-  const waveR = {
-    ...R0, ...(crop.length === 4 ? { tile: [crop[0]!, crop[1]!], cropW: crop[2]!, cropH: crop[3]! } : {}),
-  };
   const files: Record<string, string> = {};
   const n = W * H;
   const part = params.get('part') ?? 'ref';
@@ -89,7 +85,7 @@ export async function errorMap(ctx: Ctx) {
     const waves: WaveStats[] = [];
     for (let k = 0; k < seeds.length; k++) {
       const runner = new WaveRunner(device, { advance, tally }, n, options);
-      const w = await runner.run(shared, { ...waveR, seed: seeds[k]!, frame: 0, phaseMode: num('phase', 1) }, { accum: accs[k]! }, spp, options.maxSeconds / seeds.length);
+      const w = await runner.run(shared, { ...R0, seed: seeds[k]!, frame: 0, phaseMode: num('phase', 1) }, { accum: accs[k]! }, spp, options.maxSeconds / seeds.length);
       waves.push(w);
       console.log(`seed ${k}: ${JSON.stringify({ ...w, firstMs: w.firstMs.map((v) => +v.toFixed(1)) })} ${((performance.now() - pageStart) / 1000).toFixed(0)} s`);
       await hardStop(`seed ${k}`);
