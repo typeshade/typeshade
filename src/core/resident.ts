@@ -1115,7 +1115,7 @@ export function checkFp64Flavor(at: string, v: unknown): 'auto' | Fp64Flavor {
  * all three in that order. A one-entry list makes that tier required, and a call that cannot run
  * on it throws, naming why: `configure({ prefer: ['webgpu'] })`.
  *
- * `runtime` is a program runtime (`createRuntime()`, change 0025) whose device every call uses,
+ * `runtime` is `{ device: device.native }` of a Device (changes 0025 and 0174) whose device every call uses,
  * so a texture or a `Resident` the host made on it reaches a call; `null` returns to the default
  * device. Left out, each option keeps its value.
  *
@@ -1165,7 +1165,7 @@ export function configure(options: {
       rt !== null &&
       (typeof rt !== 'object' || typeof rt.device !== 'object' || rt.device === null)
     )
-      throw new TypeError('configure(): runtime takes a runtime from createRuntime(), or null.');
+      throw new TypeError('configure(): runtime takes { device: device.native }, or null.');
     if (rt !== null && (rt as { tier?: unknown }).tier === 'webgl2')
       throw new TypeError(
         'configure(): runtime takes a WebGPU runtime; on WebGL2 the calls use a context of their own.',
@@ -1181,8 +1181,8 @@ export function configure(options: {
     throw new TypeError(
       `configure({ ${which} }): a runtime is configured, and its device is the host's. ${
         which === 'limits'
-          ? 'Pass limits to createRuntime({ limits }).'
-          : 'Its features come from createRuntime({ programs }).'
+          ? 'Pass limits to createDevice({ limits }).'
+          : 'Its features come from createDevice({ programs }).'
       }`,
     );
   }
@@ -1218,13 +1218,13 @@ export function configure(options: {
       if (name !== undefined) {
         const have = madeReport()?.limits[name] ?? request.limits[name] ?? 'its default';
         throw new TypeError(
-          `configure({ limits }): the call layer's device exists with ${name} ${have}, and its limits cannot change. Set limits before the first call, or pass createRuntime({ limits }) to configure({ runtime }).`,
+          `configure({ limits }): the call layer's device exists with ${name} ${have}, and its limits cannot change. Set limits before the first call, or open a device with createDevice({ limits }) and pass configure({ runtime: { device: device.native } }).`,
         );
       }
     }
     if (options.features !== undefined && !sameNames(request.features, options.features))
       throw new TypeError(
-        `configure({ features }): the call layer's device exists with features [${[...(madeReport()?.features ?? request.features)].join(', ')}], and its features cannot change. Set features before the first call, or pass createRuntime({ programs }) to configure({ runtime }).`,
+        `configure({ features }): the call layer's device exists with features [${[...(madeReport()?.features ?? request.features)].join(', ')}], and its features cannot change. Set features before the first call, or open a device with createDevice({ programs }) and pass configure({ runtime: { device: device.native } }).`,
       );
   }
 

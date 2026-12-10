@@ -7,7 +7,7 @@ links:
 - RULE-0201: AeNYD5TVO5mkP_ZWhH7ZeA7Js0Ryjd4Anr2SC2iMU3g=
 - RULE-0606: yxggpm6qIOHaVQDpddbNEBlm4KB8Uky_tFk02xHvCr0=
 - RULE-0607: GcVxiwrmukE_d2KbsHaT8xTd4dude8WEFUglVxi8OQ0=
-- RULE-0608: f3q648Kg_bAdfbe_L0MmOesoIWs_j_O9QGpySmkEl6I=
+- RULE-0608: ltbMVFW8zwHQK6afDC3OtvoG6rzrjNnFScIoDGRV7Pc=
 - RULE-0801: _YerayoKZnEJIOlQT16FvZEaELTQt3wZukXtaqo0I9I=
 - RULE-0802: g8TpiATpj5guRP4BMMR-TpI8T_WfOCWp3GvsRsnvGpg=
 - RULE-0805: Kq2hCdlup1NA0l4vhuwirKDHJRnVjrkr0ZK9UUZFYbQ=
@@ -16,7 +16,7 @@ links:
 - RULE-0822: s_iz4qFiUMmMbYzOuSGWMTFmEpxaQmZHWDR2neEjLHw=
 - RULE-1204: hTsTK-upCSpb-DJo6-j3FCW8ZnFdY0Xr53mEIhoDbdk=
 - RULE-1206: Rt50xvqes7BfXX3q_bkGILi-tIM1r20mEAwiRTsaCOg=
-- RULE-1207: Eq4U5RD30zgz2jYa-KMyvDxNawUfVrNFq83raFW0euU=
+- RULE-1207: B0U4BHifHXAbGaTMvfHIa5bhxsD9zD-8LeAVJm2fC7s=
 normative: true
 ref: ''
 reviewed: UkLPMDJhsVCkWu9P5fVXrQYxsjwJvy-7qpOQSY0_dGc=

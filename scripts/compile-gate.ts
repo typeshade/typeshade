@@ -188,6 +188,13 @@ import { samplerPairFailures } from './sampler-pair-cases.js';
 import { kernelLengthFailures } from './kernel-length-cases.js';
 import { bareUniformFailures } from './bare-uniform-cases.js';
 import {
+  uniformStructBlockFailures,
+  uniformStructBlockInput,
+  uniformStructBlocksInPage,
+  type UniformStructBlockReport,
+} from './uniform-struct-block-cases.js';
+import { glslLibraryCases } from './glsl-library-cases.js';
+import {
   compile,
   compileModuleJs,
   emitGlslModule,
@@ -603,6 +610,16 @@ function passProgramJobs(): Job[] {
       pipelineSkip: "a compute entry's WebGL2 pass program",
     };
   });
+}
+
+function glslLibraryJobs(): Job[] {
+  return glslLibraryCases().map((c): Job => ({
+    id: c.id,
+    wgsl: c.wgsl,
+    glsl: { vertex: c.vertex, fragment: c.fragment },
+    pipeline: null,
+    pipelineSkip: 'a helper module pasted into a host shader (change 0176)',
+  }));
 }
 
 const PASS_PROGRAM_FS = `#version 300 es
@@ -2329,6 +2346,7 @@ function jobs(): Job[] {
       deviceRangeJobs(),
       kernelNamesJobs(),
       passProgramJobs(),
+      glslLibraryJobs(),
       declaredNamesJobs(),
       refusedSpellingJobs(),
       wrapperSpellingJobs(),
@@ -2538,6 +2556,8 @@ interface GraphProgram {
     readonly group: number;
     readonly binding: number;
     readonly kind: string;
+    readonly glslBlock?: string;
+    readonly emittedGlsl?: string;
   }[];
   /** The uniform block's size and the WGSL offsets of its fields, or null for none. */
   readonly uniform: { readonly size: number; readonly offsets: Record<string, number> } | null;
@@ -2607,6 +2627,8 @@ function graphs(): Graph[] {
               group: g.group,
               binding: e.binding,
               kind: e.resourceKind,
+              ...(e.glslBlock !== undefined ? { glslBlock: e.glslBlock } : {}),
+              ...(e.emittedGlsl !== undefined ? { emittedGlsl: e.emittedGlsl } : {}),
             })),
           ),
           uniform: block
@@ -2717,9 +2739,20 @@ function drawGraphsInPage(input: { graphs: Graph[]; size: [number, number] }): G
     };
 
     // The uniform block, laid out as the driver reports it, and the three fields a host fills.
-    const blocks = programs.map((p) => {
+    const blocks = programs.map((p, i) => {
       const program = p as WebGLProgram;
-      const index = gl.getUniformBlockIndex(program, 'Uniforms');
+      const ub = graph.programs[i]!.bindings.find(
+        (b) => b.kind === 'uniform-buffer' && b.glslBlock !== undefined,
+      );
+      const expected = graph.programs[i]!.uniform !== null;
+      if (ub === undefined) {
+        if (expected)
+          errors.push(
+            `${graph.programs[i]!.name || 'example'}: no glslBlock for its uniform block`,
+          );
+        return null;
+      }
+      const index = gl.getUniformBlockIndex(program, ub.glslBlock!);
       if (index === gl.INVALID_INDEX) return null;
       const size = gl.getActiveUniformBlockParameter(
         program,
@@ -2730,7 +2763,7 @@ function drawGraphsInPage(input: { graphs: Graph[]; size: [number, number] }): G
       const found =
         gl.getUniformIndices(
           program,
-          fields.map((f) => `Uniforms.${f}`),
+          fields.map((f) => `${ub.emittedGlsl ?? ub.name}.${f}`),
         ) ?? [];
       const indices = [...found];
       const offsets = new Map<string, number>();
@@ -3776,6 +3809,8 @@ async function main(): Promise<number> {
   let gpuGraphReport: GpuGraphVerdict[];
   let valueReport: { id: string; out: number[]; errors: string[] }[];
   let pixelReport: { pixel: number[]; errors: string[] };
+  let structBlockReport: UniformStructBlockReport;
+  const structBlockInput = uniformStructBlockInput();
   const allGraphs = graphs();
   let primaryFailed = false;
   try {
@@ -3822,6 +3857,7 @@ struct Out { @builtin(position) pos: vec4<f32> }
       vertex: KERNEL_VS,
       fragment: compile(FRAGMENT_VALUE_SOURCE).glsl?.fragment ?? '',
     });
+    structBlockReport = await page.evaluate(uniformStructBlocksInPage, structBlockInput);
     // The entry-call leg (Rule 8.24): the examples' entries, called through their generated
     // host modules on every tier.
     await page.addScriptTag({ url: '/entries.js', type: 'module' });
@@ -3936,6 +3972,12 @@ struct Out { @builtin(position) pos: vec4<f32> }
   failures += pixelVerdict(pixelReport);
   failures += graphVerdicts(allGraphs, graphReport, gpuGraphReport, GRAPH_SIZE);
   failures += entryVerdicts(entryReport, bundle);
+  const blockFailures = uniformStructBlockFailures(structBlockInput, structBlockReport);
+  for (const failure of blockFailures) console.error(`FAIL uniform struct blocks: ${failure}`);
+  failures += blockFailures.length;
+  console.log(
+    `uniform struct blocks (std140 offsets): ${String(structBlockReport.rows.length)} blocks linked on WebGL2, offsets, strides and sizes against reflect() · failures: ${String(blockFailures.length)}`,
+  );
   failures += rhiConformanceVerdicts(rhiReport);
   const withGlsl = examplesOnly.filter((v) => v.glslErrors !== null).length;
   const withPipeline = examplesOnly.filter((v) => v.pipelineErrors !== null).length;

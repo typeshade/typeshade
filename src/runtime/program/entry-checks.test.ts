@@ -69,7 +69,7 @@ describe('the pair of entries that a host draws (Rule 6.6)', () => {
     const fragment = entryOf(m, 'fs');
     const builtinOnly = {
       ...fragment,
-      inputs: [{ name: 'q', type: 'vec4<f32>', builtin: 'position' }],
+      inputs: [{ name: 'q', emitted: 'q', type: 'vec4<f32>', builtin: 'position' }],
     };
     expect(() => checkDrawnPair(entryOf(m, 'vb'), builtinOnly, PREFIX)).not.toThrow();
   });

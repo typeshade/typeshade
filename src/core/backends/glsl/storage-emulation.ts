@@ -2,7 +2,7 @@ import type { ShaderType, ModuleDecl, BindingDecl, Expr, Stmt } from '../../ir/i
 import { texture2dfT, texture2duT, texture2diT, u32T, i32T, f32T } from '../../ir/index.js';
 import { mapChildren, mapStmtExpr } from '../../ir/visit.js';
 import { UnsupportedFeatureError } from '../../backend.js';
-import { wgslLayout } from '../../reflect.js';
+import { wgslLayout } from '../../reflect/layout.js';
 import { structHasIntegerLane } from '../../glsl-data-texture.js';
 
 type StructField =

@@ -208,8 +208,7 @@ describe('the exact count handles every comparison', () => {
       'for (i = 0; i != 9; i += 2) does not exit.',
     );
     expect(diagnose('let i: i32 = 2147483645; i !== 2147483650; i += 1')).toBe(
-      'Type mismatch: cannot compare i32 and f32 — no implicit int/float conversion. ' +
-        'Cast explicitly: f32(intVal) or i32(floatVal) / u32(floatVal).',
+      'The value has to fit: 2147483650 is outside i32, which holds -2147483648 to 2147483647 (§13).',
     );
   });
 

@@ -56,8 +56,22 @@ describe('X-GIS #1905 — EntryInfo.io', () => {
     // say WHY `position` is excluded rather than have the field silently not exist.
     expect(ioOf('vs').outputs).toEqual<EntryIoField[]>([
       { name: 'position', emitted: 'position', type: 'vec4<f32>', builtin: 'position' },
-      { name: 'uv', emitted: 'uv', type: 'vec2<f32>', location: 0 },
-      { name: 'tint', emitted: 'tint', type: 'vec4<f32>', location: 1 },
+      {
+        name: 'uv',
+        emitted: 'uv',
+        emittedGlsl: 'uv',
+        type: 'vec2<f32>',
+        location: 0,
+        interpolate: ['perspective', 'center'],
+      },
+      {
+        name: 'tint',
+        emitted: 'tint',
+        emittedGlsl: 'tint',
+        type: 'vec4<f32>',
+        location: 1,
+        interpolate: ['flat', 'first'],
+      },
     ]);
   });
 
@@ -68,8 +82,22 @@ describe('X-GIS #1905 — EntryInfo.io', () => {
     // having nothing to check (§12's assertion that carries no information).
     expect(ioOf('fs').inputs).toEqual<EntryIoField[]>([
       { name: 'position', emitted: 'position', type: 'vec4<f32>', builtin: 'position' },
-      { name: 'uv', emitted: 'uv', type: 'vec2<f32>', location: 0 },
-      { name: 'tint', emitted: 'tint', type: 'vec4<f32>', location: 1 },
+      {
+        name: 'uv',
+        emitted: 'uv',
+        emittedGlsl: 'uv',
+        type: 'vec2<f32>',
+        location: 0,
+        interpolate: ['perspective', 'center'],
+      },
+      {
+        name: 'tint',
+        emitted: 'tint',
+        emittedGlsl: 'tint',
+        type: 'vec4<f32>',
+        location: 1,
+        interpolate: ['flat', 'first'],
+      },
     ]);
   });
 

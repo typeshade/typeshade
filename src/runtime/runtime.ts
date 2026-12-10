@@ -5,12 +5,16 @@
 import type { ConsoleLog, ConsoleSink } from '../core/console.js';
 import { LiveSet } from './runtime/live-set.js';
 import { onGl } from './runtime/gl-tier.js';
+import { isWebGl2 } from './runtime/is-webgl2.js';
+import { requestOwnDevice } from './runtime/request-own-device.js';
+import { defaultRuntime } from './runtime/default-runtime.js';
+import { warnCreateRuntime, warnRuntime } from './runtime/deprecated-forms.js';
+import { checkPrefer } from './runtime/check-prefer.js';
 import { NO_CPU_PROGRAM } from './runtime/no-cpu-program.js';
 import { consoleReader } from './runtime/console-reader.js';
 import type { Pack, PackBindings } from '../core/manifest-types.js';
-import { glContext, makeGlContext } from '../core/gl-context.js';
-import { configuredRuntime, gpuDevice } from '../core/host-entry.js';
-import { deviceInfo, retainAdapter, type DeviceInfo } from '../core/device-info.js';
+import { makeGlContext } from '../core/gl-context.js';
+import { deviceInfo, type DeviceInfo } from '../core/device-info.js';
 import type {
   RhiBindEntry,
   RhiBindGroup,
@@ -21,10 +25,11 @@ import type {
   RhiTexture,
   RhiTextureView,
 } from '../rhi/rhi.js';
-import { gpuOf, webgpuDevice } from '../rhi/webgpu.js';
+import { webgpuDevice } from '../rhi/webgpu.js';
 import { cpuProgramOf } from './cpu-program.js';
 import { FrameImpl } from './runtime/frame.js';
-import { checkDeviceLimits, namedAndDerived, requestLimits } from './runtime/device-limits.js';
+import { textureOf } from './runtime/cpu-memory-texture.js';
+import { checkDeviceLimits } from './runtime/device-limits.js';
 import { BufferPool } from './program/buffer-pool.js';
 import {
   frameScopes,
@@ -45,11 +50,12 @@ import {
   SamplerImpl,
   TextureImpl,
   type Sampler,
-  type SamplerOptions,
+  type SamplerSource,
   type Texture,
   type TextureOptions,
 } from './resources.js';
-import { checkLimitValues, copyLimits } from './limits.js';
+import { checkLimitValues } from './limits.js';
+import { limitRemedy, type DeviceOrigin } from './runtime/limit-remedy.js';
 
 /** How `createRuntime()` makes a runtime. */
 export interface RuntimeOptions<D extends object = object> {
@@ -251,7 +257,7 @@ export interface Runtime<D extends object = object> {
    *  program's draws and dispatches with the bindings each entry reaches (change 0030). */
   load<E extends PackBindings>(program: Pack<E>, options?: LoadOptions): Program<E>;
   texture(options: TextureOptions | object): Texture;
-  sampler(options?: SamplerOptions | object): Sampler;
+  sampler(options?: SamplerSource): Sampler;
   frame(): Frame;
   /** Submit the host's own encoders, after copying back the console buffers of the dispatches
    *  and draws recorded since the last submit; resolves once the lines are delivered, to what
@@ -265,7 +271,6 @@ export interface Runtime<D extends object = object> {
 }
 
 const CONSOLE_BYTES = 1 << 20;
-
 export class RuntimeImpl implements Runtime {
   readonly info: DeviceInfo;
   readonly limits: Readonly<Record<string, number>>;
@@ -278,6 +283,7 @@ export class RuntimeImpl implements Runtime {
   #guard: { texture: RhiTexture; view: RhiTextureView } | undefined;
   readonly #textures = new LiveSet<TextureImpl>();
   readonly #owned: boolean;
+  readonly #origin: DeviceOrigin;
   readonly #emit: RuntimeOptions['emit'];
   /** The adapter's limits when the runtime requested the device: R4 names them (change 0051). */
   readonly #adapter: Readonly<Record<string, number>>;
@@ -289,6 +295,7 @@ export class RuntimeImpl implements Runtime {
     options: RuntimeOptions,
     owned: boolean,
     adapter: Readonly<Record<string, number>> = {},
+    openedByDevice = false,
   ) {
     this.pool = new BufferPool(rhi);
     this.info = deviceInfo(rhi.backend === 'cpu' ? 'cpu' : 'webgpu', rhi.native);
@@ -296,16 +303,13 @@ export class RuntimeImpl implements Runtime {
     this.#sink = typeof options.console === 'function' ? options.console : undefined;
     this.#consoleBytes = options.consoleBytes ?? CONSOLE_BYTES;
     this.#owned = owned;
+    this.#origin = owned ? 'runtime' : openedByDevice ? 'device' : 'host';
     this.#emit = options.emit;
     this.#adapter = adapter;
   }
 
-  /** The last sentence of R4 for a limit this device has `have` of (change 0051). */
   limitRemedy(name: string, have: number): string {
-    if (!this.#owned)
-      return 'Request the limit in requestDevice({ requiredLimits }) for the device the runtime was given.';
-    if (this.#adapter[name] === have) return 'This adapter supports no more.';
-    return 'Pass the program in createRuntime({ programs }), or raise the limit with createRuntime({ limits }).';
+    return limitRemedy(this.#origin, this.#adapter, name, have);
   }
 
   /** `'webgpu'`; on the CPU backend (change 0120, M3) `'cpu'`, which `Runtime.tier` names from
@@ -331,14 +335,14 @@ export class RuntimeImpl implements Runtime {
     for (const f of program.features)
       if (!this.rhi.caps.hasFeature(f))
         throw new TypeError(
-          `The program needs the "${f}" feature, which this device lacks; request it, or pass the program in createRuntime({ programs }).`,
+          `The program needs the "${f}" feature, which this device lacks; request it, or pass the program in createDevice({ programs }).`,
         );
     const record = options.console ?? program.console !== undefined;
     if (record && program.console === undefined && program.variants?.console === undefined) {
       if (this.#emit === undefined || program.ir === undefined)
         throw new TypeError(
           this.#emit === undefined
-            ? 'load({ console: true }): this manifest carries no recorded variant; build it with packModule(m, { console: true }) or in vite dev, or pass the load-time emitter, createRuntime({ emit: repack }), with a manifest that carries its IR.'
+            ? 'load({ console: true }): this manifest carries no recorded variant; build it with packModule(m, { console: true }) or in vite dev, or pass the load-time emitter, createDevice({ emit: repack }), with a manifest that carries its IR.'
             : 'load({ console: true }): this manifest carries no recorded variant and no IR to emit one from; build it with packModule(m, { ir: true }) or typeshade({ ir: true }).',
         );
       // Emitted again with the variant; `repack` refuses an IR another version wrote.
@@ -349,10 +353,10 @@ export class RuntimeImpl implements Runtime {
   }
 
   texture(options: TextureOptions | object): Texture {
-    return new TextureImpl(this.rhi, options, this.#textures.track);
+    return textureOf(this.rhi, options, this.#textures.track);
   }
 
-  sampler(options?: SamplerOptions | object): Sampler {
+  sampler(options?: SamplerSource): Sampler {
     return new SamplerImpl(this.rhi, options);
   }
 
@@ -482,18 +486,13 @@ export class RuntimeImpl implements Runtime {
   }
 }
 
-/** Whether `d` is a WebGL2 context: a `GPUDevice` has neither method. */
-export function isWebGl2(d: object): d is WebGL2RenderingContext {
-  const c = d as { getParameter?: unknown; createTransformFeedback?: unknown };
-  return typeof c.getParameter === 'function' && typeof c.createTransformFeedback === 'function';
-}
-
 /** Make a runtime: on the host's device or WebGL2 context, or on the first tier of `prefer` the
  *  environment has, a WebGPU device with the features and limits the programs and `limits` need,
  *  or a WebGL2 context of its own. Rejects where it has none of them, naming why for each tier. */
 export async function createRuntime<D extends object = object>(
   options: RuntimeOptions<D> = {},
 ): Promise<Runtime<D>> {
+  warnCreateRuntime();
   const limits = options.limits;
   if (limits !== undefined) checkLimitValues(limits);
   if (options.device !== undefined) {
@@ -509,15 +508,7 @@ export async function createRuntime<D extends object = object>(
     return new RuntimeImpl(device, options, false) as unknown as Runtime<D>;
   }
   const prefer = options.prefer ?? (['webgpu', 'webgl2'] as const);
-  if (!Array.isArray(prefer) || prefer.length === 0)
-    throw new TypeError('createRuntime(): prefer takes a non-empty list of tiers.');
-  for (const t of prefer)
-    if (t !== 'webgpu' && t !== 'webgl2')
-      throw new TypeError(
-        `createRuntime(): "${String(t)}" is not a tier of the program runtime; its tiers are webgpu and webgl2.`,
-      );
-  if (new Set(prefer).size !== prefer.length)
-    throw new TypeError('createRuntime(): prefer names a tier twice.');
+  checkPrefer(prefer);
   const why: string[] = [];
   for (const tier of prefer) {
     if (tier === 'webgl2') {
@@ -526,64 +517,18 @@ export async function createRuntime<D extends object = object>(
       why.push('webgl2: the environment makes no WebGL2 context');
       continue;
     }
-    const gpu = gpuOf();
-    if (gpu === undefined) {
-      why.push('webgpu: navigator.gpu is undefined');
-      continue;
-    }
-    const adapter = await gpu.requestAdapter();
-    if (adapter === null) {
-      why.push('webgpu: WebGPU gave no adapter');
-      continue;
-    }
-    const wanted = new Set((options.programs ?? []).flatMap((p) => p.features));
-    const lacks = [...wanted].find((f) => !adapter.features.has(f));
-    if (lacks !== undefined) {
-      why.push(`webgpu: the adapter lacks the "${lacks}" feature a program needs`);
-      continue;
-    }
-    const supported = copyLimits(adapter.limits);
-    const named = limits === undefined ? undefined : requestLimits(limits, supported, why);
-    if (named === 'refused') continue;
-    const requiredLimits = namedAndDerived(options, supported, named);
-    const device = await adapter.requestDevice({
-      requiredFeatures: [...wanted],
-      ...(Object.keys(requiredLimits).length > 0 ? { requiredLimits } : {}),
-    });
-    retainAdapter(device, adapter);
-    return new RuntimeImpl(webgpuDevice(device), options, true, supported) as unknown as Runtime<D>;
+    const own = await requestOwnDevice(options, why);
+    if (own === undefined) continue;
+    return new RuntimeImpl(own.device, options, true, own.supported) as unknown as Runtime<D>;
   }
   throw new Error(`createRuntime(): no tier it may use is here (${why.join('; ')}).`);
 }
-
-let fallback: Promise<Runtime> | undefined;
-let fallbackDevice: object | undefined;
 
 /** The default runtime: the one `configure({ runtime })` named, or one on the device the call
  *  layer uses (change 0025), so a resource made on either layer is used on the other. Where
  *  there is no WebGPU, one on the call layer's WebGL2 context (change 0054); rejects where
  *  there is neither. */
 export function runtime(): Promise<Runtime> {
-  const configured = configuredRuntime();
-  if (configured !== undefined) return Promise.resolve(configured as Runtime);
-  return gpuDevice().then((device) => {
-    if (device === null) {
-      const gl = glContext();
-      if (gl === null)
-        throw new Error(
-          'This environment has no WebGPU (navigator.gpu is undefined, or gave no adapter) and no WebGL2 context.',
-        );
-      if (fallbackDevice !== gl) {
-        fallbackDevice = gl;
-        fallback = onGl(gl, false);
-      }
-      return fallback!;
-    }
-    // The call layer asks for a new device once one is lost; so does the default runtime.
-    if (fallback === undefined || fallbackDevice !== device) {
-      fallbackDevice = device;
-      fallback = Promise.resolve(new RuntimeImpl(webgpuDevice(device), {}, false) as Runtime);
-    }
-    return fallback;
-  });
+  warnRuntime();
+  return defaultRuntime();
 }

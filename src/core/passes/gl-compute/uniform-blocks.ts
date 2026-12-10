@@ -26,7 +26,7 @@ export function programUniforms(
   pm: ModuleDecl,
   read: ReadonlySet<string>,
   structs: ReadonlyMap<string, StructDecl>,
-  structNames: ReadonlyMap<string, string>,
+  structBlocks: ReadonlyMap<string, { readonly block: string }>,
   blockNames: ReadonlyMap<string, string>,
 ) {
   return pm.bindings
@@ -38,7 +38,7 @@ export function programUniforms(
         name: b.name,
         block:
           b.type.kind === 'struct'
-            ? (structNames.get(b.type.name) ?? b.type.name)
+            ? (structBlocks.get(b.name)?.block ?? b.type.name)
             : blockNames.get(b.name)!,
         layout: packLayout(layout),
       };

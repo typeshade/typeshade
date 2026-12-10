@@ -24,3 +24,13 @@ export function texelView(gl: GL, type: number, data: ArrayBufferView): ArrayBuf
       return new Uint8Array(...at, data.byteLength);
   }
 }
+
+export function swappedRedBlue(bytes: Uint8Array): Uint8Array {
+  const swapped = bytes.slice();
+  for (let i = 0; i + 3 < swapped.length; i += 4) {
+    const b = swapped[i]!;
+    swapped[i] = swapped[i + 2]!;
+    swapped[i + 2] = b;
+  }
+  return swapped;
+}

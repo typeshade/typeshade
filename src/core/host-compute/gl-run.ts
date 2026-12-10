@@ -1,3 +1,4 @@
+import { kernelState } from '../gl-default-state.js';
 import {
   boxed,
   isBuffer,
@@ -10,6 +11,8 @@ import { runGlCompute, type GlComputeReport } from '../gl-compute.js';
 import type { GlComputeProgram } from '../passes/gl-compute.js';
 import { uploadImage } from '../gl-image.js';
 
+const ENTRY_SAMPLER_UNITS = 8;
+
 export async function onGl(
   gl: WebGL2RenderingContext,
   e: ComputeEntry,
@@ -17,6 +20,7 @@ export async function onGl(
   checked: Checked,
   wg: readonly [number, number, number],
 ): Promise<number> {
+  kernelState(gl, ENTRY_SAMPLER_UNITS);
   const values = checked.values;
   const memory: Record<string, Uint32Array> = {};
   const uniforms: Record<string, unknown> = {};

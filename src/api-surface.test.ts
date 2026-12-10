@@ -108,6 +108,7 @@ const FLOOR: Readonly<Record<string, number>> = {
   './runtime': 10,
   './emit': 1,
   './fuse': 3,
+  './compiler': 25,
   './core/ir': 120,
   './language-service': 15,
   // The common modules (change 0072, Rule 11.20): the host face of each is an API subpath.

@@ -1241,7 +1241,7 @@ Document versions, for either adapter:
   same span as the place. Two spans are the same when they end together and start together or
   with only `export`, optionally `default`, and whitespace and comments between their starts,
   which the linked program can drop. A nested expression is another span. So a mistake of an imported file itself is located in that
-  file, and that file's document shows it. A refusal that only a use makes is located in the
+  file, and that file's document shows it. A clash between a declaration of the entry and one of an imported file (`TS8023`: a binding, an override or an entry point of one name) is located at the entry's declaration, so the entry's document shows it. A refusal that only a use makes is located in the
   first file of the chain that reports it at its place: the file that writes the use when its
   own program makes the refusal there, and a file above it shows nothing. A file whose own
   program reports the refusal at another of its calls is no owner: the next file up takes it,

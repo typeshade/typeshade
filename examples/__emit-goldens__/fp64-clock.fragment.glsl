@@ -2,13 +2,16 @@
 precision highp float;
 precision highp int;
 
-layout(std140) uniform Uniforms {
+struct Uniforms {
   float time;
   vec2 resolution;
   vec2 epoch;
   float speed;
   float fp64;
-} U;
+};
+layout(std140) uniform U_block_ {
+  Uniforms U;
+};
 
 uniform highp sampler2D _fp64;
 float _smoothstep_f32(float lo, float hi, float x) {

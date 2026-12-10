@@ -2,10 +2,13 @@
 precision highp float;
 precision highp int;
 
-layout(std140) uniform Uniforms {
+struct Uniforms {
   float time;
   vec2 resolution;
-} u;
+};
+layout(std140) uniform u_block_ {
+  Uniforms u;
+};
 vec3 pattern(vec2 uv) {
   float d = length((uv - vec2(0.5, 0.5)));
   float rings = step(0.5, fract(((d * 10.0) - (u.time * 0.2))));

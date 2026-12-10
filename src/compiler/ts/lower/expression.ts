@@ -12,6 +12,7 @@ import {
 } from '../abstract-const.js';
 import { logicalTypeKey as typeKey } from '../optional.js';
 import ts from 'typescript';
+import { shiftAmountMessage } from '../shift-amount.js';
 import { lowerMethod, lowerWrittenFunctionValue } from '../function-values/written-function.js';
 import { lowerNumericLiteral } from './expression/numeric-literal.js';
 import type { Expr } from '../../../core/ir/nodes.js';
@@ -32,7 +33,8 @@ import { refusedBySemantics } from '../semantic.js';
 import { constShiftAmountOutOfRange } from '../loop-bound/const-proofs.js';
 import { foldConstNumber } from '../loop-bound/fold-const.js';
 import { foldShiftAmount } from '../loop-bound/shift-amount-fold.js';
-import { broadcastResultType, f64WidenResultType, numericMismatch } from '../numeric.js';
+import { broadcastResultType, f64WidenResultType } from '../numeric.js';
+import { refuseNumericMismatch } from './refuse-numeric-mismatch.js';
 import {
   foldNumericLit,
   isKindlessBitwise,
@@ -47,13 +49,12 @@ import {
   isIntegerQuotient,
   readKindlessExactly,
   retargetIntLitCtx,
-  shiftAmountMessage,
 } from '../lit-coerce.js';
 import { lowerIndex, lowerSelect, matVecMul } from './index-select.js';
 import { lowerArrayLiteral, refuseListSpread } from './expression-array.js';
 import { lowerThis } from './class-methods/construct.js';
 import { lowerCallOrArray, lowerNewOrArray } from './array-constructor/lower.js';
-import { bitwiseFloatMessage, isFloatBitOperand } from './expression/bitwise-float.js';
+import { isFloatBitOperand, refuseBitwiseFloat } from './expression/bitwise-float.js';
 import { lowerObjectLiteral } from './expression-prop/object-literal.js';
 import { pushDiag } from './push-diag.js';
 import { withSpan } from '../span.js';
@@ -562,12 +563,13 @@ function lowerBinary(
       }
       const widened = f64WidenResultType(left.type, right.type, arith);
       if (widened) return { op: 'binop', type: widened, bop: arith, a: left, b: right };
-      pushDiag(
-        diagnostics,
-        sourceFile,
+      refuseNumericMismatch(
+        node.operatorToken.getText(sourceFile),
+        left,
+        right,
         node,
-        numericMismatch(node.operatorToken.getText(sourceFile), left.type, right.type),
-        TS_CODES.TYPE_MISMATCH,
+        sourceFile,
+        diagnostics,
       );
       return undefined;
     }
@@ -766,23 +768,11 @@ function lowerBinary(
     noteDemand(right, intElem(left.type) === undefined ? kindless(left) : left.type);
     const float = [left.type, right.type].find(isFloatBitOperand);
     if (float !== undefined && !isWholeF32Pair(left, right, scope)) {
-      pushDiag(
-        diagnostics,
-        sourceFile,
-        node,
-        bitwiseFloatMessage(bit, float),
-        TS_CODES.TYPE_MISMATCH,
-      );
+      refuseBitwiseFloat(bit, float, left, right, node, sourceFile, diagnostics);
       return undefined;
     }
     if (typeKey(left.type) !== typeKey(right.type)) {
-      pushDiag(
-        diagnostics,
-        sourceFile,
-        node,
-        numericMismatch('bitwise', left.type, right.type),
-        TS_CODES.TYPE_MISMATCH,
-      );
+      refuseNumericMismatch('bitwise', left, right, node, sourceFile, diagnostics);
       return undefined;
     }
     if (refuseOperatorKind(bit, left.type, node, sourceFile, diagnostics)) return undefined;
@@ -825,13 +815,7 @@ function lowerBinary(
       return { op: 'compare', type: boolT, cop: cmp, a: left, b: right };
     }
     if (typeKey(left.type) !== typeKey(right.type)) {
-      pushDiag(
-        diagnostics,
-        sourceFile,
-        node,
-        numericMismatch('compare', left.type, right.type),
-        TS_CODES.TYPE_MISMATCH,
-      );
+      refuseNumericMismatch('compare', left, right, node, sourceFile, diagnostics);
       return undefined;
     }
     if (left.type.kind === 'vec' || isVec64(left.type)) {

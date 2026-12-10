@@ -863,7 +863,7 @@ export function f(x: f32): f32 {
       '/p/lib.shade.ts': `${D}class T {\n  v: f32;\n}\ndeclare const t: uniform<T>;\nexport function g(): f32 {\n  return t.v;\n}\n`,
     };
     expect(errorsOf(files)).toEqual([
-      `/p/lib.shade.ts:5:15 ${TS_CODES.DUPLICATE_SYMBOL} Binding "t" is declared in both "/p/main.shade.ts" and "/p/lib.shade.ts". A program is one module, and the host knows a binding by its name; rename one.`,
+      `/p/main.shade.ts:6:15 ${TS_CODES.DUPLICATE_SYMBOL} Binding "t" is declared in both "/p/main.shade.ts" and "/p/lib.shade.ts". A program is one module, and the host knows a binding by its name; rename one.`,
     ]);
   });
 });
@@ -875,7 +875,7 @@ describe('the names the host knows are never renamed (Rule 3.2)', () => {
       '/p/lib.shade.ts': `${D}const gain: override<f32> = 2.;\nexport function g(): f32 {\n  return gain;\n}\n`,
     };
     expect(errorsOf(files)).toEqual([
-      `/p/lib.shade.ts:2:7 ${TS_CODES.DUPLICATE_SYMBOL} Override "gain" is declared in both "/p/main.shade.ts" and "/p/lib.shade.ts". A program is one module, and the host knows an override by its name; rename one.`,
+      `/p/main.shade.ts:3:7 ${TS_CODES.DUPLICATE_SYMBOL} Override "gain" is declared in both "/p/main.shade.ts" and "/p/lib.shade.ts". A program is one module, and the host knows an override by its name; rename one.`,
     ]);
   });
 
@@ -893,7 +893,7 @@ describe('the names the host knows are never renamed (Rule 3.2)', () => {
     expect(
       r.diagnostics.map((d) => `${d.fileName}:${d.line}:${d.character} ${d.code} ${d.message}`),
     ).toEqual([
-      `b.ts:2:27 ${TS_CODES.DUPLICATE_SYMBOL} Entry point "fs" is declared in both "a.ts" and "b.ts". A program is one module, and the host knows an entry point by its name; rename one.`,
+      `a.ts:2:27 ${TS_CODES.DUPLICATE_SYMBOL} Entry point "fs" is declared in both "a.ts" and "b.ts". A program is one module, and the host knows an entry point by its name; rename one.`,
     ]);
   });
 });
@@ -1539,25 +1539,25 @@ describe("an array's size is a use of the value it names (Rule 3.9, Rule 12.7, #
         '/p/lib.shade.ts': LIB,
       };
       expect(errorsOf(files)).toEqual([
-        `/p/lib.shade.ts:2:14 ${TS_CODES.DUPLICATE_SYMBOL} ${TWICE('/p/main.shade.ts', '/p/lib.shade.ts')}`,
+        `/p/main.shade.ts:3:7 ${TS_CODES.DUPLICATE_SYMBOL} ${TWICE('/p/main.shade.ts', '/p/lib.shade.ts')}`,
       ]);
       expect(compiled(files).wgsl).toBeUndefined();
     });
 
-    const TAKEN: readonly (readonly [string, string, string])[] = [
-      ['a constant', 'const N: f32 = 3.;\n', 'tile[0] = N;'],
-      ['an interface', 'interface N { x: f32; }\n', 'const n: N = { x: 1. }; tile[0] = n.x;'],
-      ['a class', 'class N { x: f32; }\n', 'const n: N = { x: 1. }; tile[0] = n.x;'],
-      ['a function', 'function N(): f32 { return 1.; }\n', 'tile[0] = N();'],
+    const TAKEN: readonly (readonly [string, string, string, number])[] = [
+      ['a constant', 'const N: f32 = 3.;\n', 'tile[0] = N;', 7],
+      ['an interface', 'interface N { x: f32; }\n', 'const n: N = { x: 1. }; tile[0] = n.x;', 11],
+      ['a class', 'class N { x: f32; }\n', 'const n: N = { x: 1. }; tile[0] = n.x;', 7],
+      ['a function', 'function N(): f32 { return 1.; }\n', 'tile[0] = N();', 10],
     ];
-    for (const [what, declaration, body] of TAKEN) {
+    for (const [what, declaration, body, column] of TAKEN) {
       it(`${what} of the entry takes the override's name: TS8023 and no TS8002 on the size`, () => {
         const files: Files = {
           '/p/main.shade.ts': `${D}${IMPORT}${declaration}@compute([1]) export function main() { ${body} }\n`,
           '/p/lib.shade.ts': LIB,
         };
         expect(errorsOf(files)).toEqual([
-          `/p/lib.shade.ts:2:14 ${TS_CODES.DUPLICATE_SYMBOL} ${TWICE('/p/main.shade.ts', '/p/lib.shade.ts')}`,
+          `/p/main.shade.ts:3:${column} ${TS_CODES.DUPLICATE_SYMBOL} ${TWICE('/p/main.shade.ts', '/p/lib.shade.ts')}`,
         ]);
       });
     }
@@ -1568,7 +1568,7 @@ describe("an array's size is a use of the value it names (Rule 3.9, Rule 12.7, #
         '/p/lib.shade.ts': `${D}${SIZE}`,
       };
       expect(errorsOf(files)).toEqual([
-        `/p/lib.shade.ts:2:14 ${TS_CODES.DUPLICATE_SYMBOL} ${TWICE('/p/main.shade.ts', '/p/lib.shade.ts')}`,
+        `/p/main.shade.ts:3:7 ${TS_CODES.DUPLICATE_SYMBOL} ${TWICE('/p/main.shade.ts', '/p/lib.shade.ts')}`,
       ]);
     });
 
@@ -1578,7 +1578,7 @@ describe("an array's size is a use of the value it names (Rule 3.9, Rule 12.7, #
         '/p/lib.shade.ts': `${D}const gain: override<f32> = 2.;\nexport function g(): f32 {\n  return gain;\n}\n`,
       };
       expect(errorsOf(files)).toEqual([
-        `/p/lib.shade.ts:2:7 ${TS_CODES.DUPLICATE_SYMBOL} Override "gain" is declared in both "/p/main.shade.ts" and "/p/lib.shade.ts". A program is one module, and the host knows an override by its name; rename one.`,
+        `/p/main.shade.ts:3:11 ${TS_CODES.DUPLICATE_SYMBOL} Override "gain" is declared in both "/p/main.shade.ts" and "/p/lib.shade.ts". A program is one module, and the host knows an override by its name; rename one.`,
       ]);
     });
   });

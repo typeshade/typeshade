@@ -2,12 +2,15 @@
 precision highp float;
 precision highp int;
 
-layout(std140) uniform Uniforms {
+struct Uniforms {
   float time;
   vec2 resolution;
   float speed;
   vec4 mouse;
-} U;
+};
+layout(std140) uniform U_block_ {
+  Uniforms U;
+};
 float scene(vec3 p) {
   vec3 _v0 = (mod(p, 2.6) - vec3(1.3));
   return (length(max((abs(_v0) - vec3(0.62)), vec3(0.0, 0.0, 0.0))) - 0.14);

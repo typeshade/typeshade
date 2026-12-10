@@ -2,11 +2,14 @@
 precision highp float;
 precision highp int;
 
-layout(std140) uniform Uniforms {
+struct Uniforms {
   float time;
   vec2 resolution;
   float octaves;
-} U;
+};
+layout(std140) uniform U_block_ {
+  Uniforms U;
+};
 float hash(vec2 p) {
   return fract((sin(dot(p, vec2(127.1, 311.7))) * 43758.5453));
 }

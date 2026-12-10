@@ -69,11 +69,12 @@ export const DOC = 'docs/capability-coverage.md';
 export const DESIGN = 'docs/language-design.md';
 const SURFACE_NAMES = 'src/core/spec-conformance/surface-names.test.ts';
 const PACKAGE = 'package.json';
-/** The three files that declare the escape hatches of Rule 11.17. */
+/** The files that declare the escape hatches of Rule 11.17. */
 export const HATCH_FILES = [
   'src/runtime/runtime.ts',
   'src/runtime/resources.ts',
   'src/runtime/program.ts',
+  'src/runtime/device/types.ts',
 ] as const;
 
 const BEGIN = '<!-- capability-coverage:begin';

@@ -38,3 +38,19 @@ export function stageScope(
 
   return { fns, bindings, structs };
 }
+
+export type StageScope = NonNullable<ReturnType<typeof stageScope>>;
+
+export function entryGlobals(m: ModuleDecl, scope: StageScope | null): Set<string> {
+  return new Set<string>([
+    ...m.bindings.filter((b) => scope === null || scope.bindings.has(b.name)).map((b) => b.name),
+    ...m.consts.map((c) => c.name),
+    ...(m.overrides ?? []).map((o) => o.name),
+    ...(m.vars ?? []).map((v) => v.name),
+    ...m.funcs
+      .filter((f) => !isEntry(f) && (scope === null || scope.fns.has(f.name)))
+      .map((fn) => fn.name),
+    ...m.structs.map((st) => st.name),
+    ...(m.externs ?? []).map((x) => x.spelling?.glsl ?? x.name),
+  ]);
+}

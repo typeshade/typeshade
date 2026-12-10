@@ -239,7 +239,7 @@ describe('the WebGL2 programs of a module whose writer refuses it whole', () => 
     expect(draw).toBeDefined();
     expect(draw).not.toHaveProperty('none');
     expect((draw as { fragment: string }).fragment).not.toContain('data');
-    expect((draw as { blocks: object }).blocks).toEqual({ frame: 'Frame' });
+    expect((draw as { blocks: object }).blocks).toEqual({ frame: 'frame_block_' });
   });
 
   it('emits an entry on its own from what it reaches, so a storage array another entry writes is no part of it', () => {
@@ -268,10 +268,10 @@ describe('the module a draw is emitted from when the writer refuses the whole', 
     const p = buildManifest(moduleOf(RESPELLED_NAMES));
     const draw = p.gl?.draws?.['fs'];
     expect(draw).not.toHaveProperty('none');
-    expect((draw as { blocks: object }).blocks).toEqual({ buffer: 'Frame' });
+    expect((draw as { blocks: object }).blocks).toEqual({ buffer: 'buffer_block_' });
     const glsl = p.bindings.find((b) => b.name === 'buffer')!.emittedGlsl!;
     expect(glsl).not.toBe('buffer');
-    expect((draw as { fragment: string }).fragment).toContain(`} ${glsl};`);
+    expect((draw as { fragment: string }).fragment).toContain(`Frame ${glsl};\n};`);
   });
 });
 
@@ -312,7 +312,7 @@ describe('what a WebGL2 draw refuses', () => {
 
   it('skips a uniform whose name the program never mentions, since a stage that reads no field declares no block', () => {
     const r = draw([uniformBinding('frame'), uniformBinding('unused_binding')]);
-    expect(r).toMatchObject({ blocks: { frame: 'Frame' } });
+    expect(r).toMatchObject({ blocks: { frame: 'frame_block_' } });
     expect((r as { blocks: object }).blocks).not.toHaveProperty('unused_binding');
   });
 

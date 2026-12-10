@@ -12,7 +12,7 @@ import { GlRenderPrograms } from './gl-draw/render-programs.js';
 import { pinOverrides } from '../core/gl-overrides.js';
 import { graphicsWithBinding, recordingGl } from './testing/gl-names-fixtures.js';
 import { webgl2Device } from '../rhi/webgl2.js';
-import { createRuntime } from './runtime.js';
+import { createDevice } from './device.js';
 import { compile } from '../compiler/ts/compile.js';
 import { emitGlslStages } from '../core/backends/glsl.js';
 import { reflect, wgslLayout } from '../core/reflect.js';
@@ -85,7 +85,7 @@ declare const frame: uniform<Frame>;
     expect(r.diagnostics.filter((d) => d.category === 'error')).toEqual([]);
     const record = reflect(r.module).uniforms.find((u) => u.name === 'Frame')!;
     const { fragment } = emitGlslStages(r.module);
-    const block = /layout\(std140\) uniform \w+ \{([^}]*)\}/u.exec(fragment!)![1]!;
+    const block = /struct Frame \{([^}]*)\}/u.exec(fragment!)![1]!;
     const declared = [...block.matchAll(/^\s*\w+ (\w+);/gmu)].map((m) => m[1]);
     expect(declared).toEqual(record.fields.map((f) => f.emitted));
     expect(record.fields.map((f) => f.offset)).toEqual([0, 4, 8]);
@@ -221,7 +221,7 @@ declare const frame: uniform<Frame>;
     const { fragment } = emitGlslStages(m);
 
     // The block: the top-level fields, in record order, at the record offsets.
-    const block = /layout\(std140\) uniform \w+ \{([^}]*)\}/u.exec(fragment!)![1]!;
+    const block = /struct Frame \{([^}]*)\}/u.exec(fragment!)![1]!;
     const declared = [...block.matchAll(/^\s*\w+ (\w+);/gmu)].map((x) => x[1]);
     expect(declared).toEqual(frame.fields.map((f) => f.emitted));
     expect(frame.fields.map((f) => f.offset)).toEqual([0, 16]);
@@ -284,7 +284,7 @@ declare const V: uniform<f32>;
     return data;
   };
   const programDraw = async (gl: WebGL2RenderingContext, values: Record<string, number>) => {
-    const rt = await createRuntime({ device: gl });
+    const rt = await createDevice({ device: gl });
     const pipeline = await rt.load(pack).render({ vertex: 'vs', fragment: 'fs' });
     const target = rt.texture({ size: [1, 1], format: 'rgba8unorm' });
     const frame = rt.frame();

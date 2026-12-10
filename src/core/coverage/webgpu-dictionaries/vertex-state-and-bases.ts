@@ -25,7 +25,7 @@ export const VERTEX_STATE_AND_BASES_ROWS: readonly Row[] = [
     name: '`GPUVertexAttribute.format`',
     covers: ['GPUVertexAttribute.format'],
     evidence:
-      'src/core/vertex-layout.ts#vertexFormat|vertexLayoutOfEntry~"format: fmt.format"; src/rhi/webgl2.ts#GlRenderPass~"glVertexFormat(a.format)"',
+      'src/core/vertex-layout.ts#vertexFormat|keyedVertexSlots~"format: fmt.format"; src/rhi/webgl2.ts#GlRenderPass~"glVertexFormat(a.format)"',
     webgpu: andGap(
       typed(
         'src/compiler/ts/vertex-layout.test.ts',
@@ -48,7 +48,7 @@ export const VERTEX_STATE_AND_BASES_ROWS: readonly Row[] = [
     name: '`GPUVertexAttribute.offset`',
     covers: ['GPUVertexAttribute.offset'],
     evidence:
-      'src/core/vertex-layout.ts#vertexLayoutOfEntry~"offset += fmt.size"; src/rhi/webgl2.ts#GlRenderPass~"vertexAttribPointer"',
+      'src/core/vertex-layout.ts#keyedVertexSlots~"offset += fmt.size"; src/rhi/webgl2.ts#GlRenderPass~"vertexAttribPointer"',
     webgpu: typed(
       'src/compiler/ts/vertex-layout.test.ts',
       'from @location inputs, tightly packed (Rule 6.8)',
@@ -64,7 +64,7 @@ export const VERTEX_STATE_AND_BASES_ROWS: readonly Row[] = [
     name: '`GPUVertexAttribute.shaderLocation`',
     covers: ['GPUVertexAttribute.shaderLocation'],
     evidence:
-      'src/core/vertex-layout.ts#vertexLayoutOfEntry~"add(p.name, p.location, p.type)"|locatedFields; src/rhi/webgl2.ts#GlRenderPass~"vertexAttribPointer"',
+      'src/core/vertex-layout.ts#keyedVertexSlots~"add(inputSlotKey({ param: p.name }), p.name, p.location, p.type)"|locatedFields; src/rhi/webgl2.ts#GlRenderPass~"vertexAttribPointer"',
     webgpu: typed(
       'src/compiler/ts/vertex-layout.test.ts',
       'from @location inputs, tightly packed (Rule 6.8)',
@@ -80,7 +80,7 @@ export const VERTEX_STATE_AND_BASES_ROWS: readonly Row[] = [
     name: '`GPUVertexBufferLayout.arrayStride`',
     covers: ['GPUVertexBufferLayout.arrayStride'],
     evidence:
-      'src/core/vertex-layout.ts#vertexLayoutOfEntry~"arrayStride: offset"; src/rhi/webgl2.ts#GlRenderPass~"vertexAttribPointer"',
+      'src/core/vertex-layout.ts#keyedVertexSlots~"arrayStride: offset"; src/rhi/webgl2.ts#GlRenderPass~"vertexAttribPointer"',
     webgpu: typed('src/compiler/ts/vertex-layout.test.ts', 'one buffer, stepMode vertex'),
     webgl2: typed(
       'scripts/compile-gate.ts',
@@ -102,7 +102,7 @@ export const VERTEX_STATE_AND_BASES_ROWS: readonly Row[] = [
     name: '`GPUVertexBufferLayout.attributes`',
     covers: ['GPUVertexBufferLayout.attributes'],
     evidence:
-      'src/core/vertex-layout.ts#vertexLayoutOfEntry~"attributes.push"; src/rhi/webgl2.ts#GlRenderPass~"layout.attributes"',
+      'src/core/vertex-layout.ts#keyedVertexSlots~"attributes.push"; src/rhi/webgl2.ts#GlRenderPass~"layout.attributes"',
     webgpu: typed('src/compiler/ts/vertex-layout.test.ts', 'one buffer, stepMode vertex'),
     webgl2: typed('scripts/compile-gate.ts', 'one buffer, stepMode vertex'),
   },

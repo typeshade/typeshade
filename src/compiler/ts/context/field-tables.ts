@@ -1,10 +1,10 @@
 import type { StructDecl } from '../../../core/ir/nodes.js';
 import type { PrivateField, ReadonlyOwner, RestrictedField } from '../struct-model.js';
 import {
-  PrivateFieldTable,
-  WithheldTable,
-  ReadonlyFieldTable,
-  RestrictedFieldTable,
+  type PrivateFieldTable,
+  type WithheldTable,
+  type ReadonlyFieldTable,
+  type RestrictedFieldTable,
 } from '../context.js';
 
 export function withheldTableOf(

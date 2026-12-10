@@ -133,7 +133,7 @@ export const PRIMITIVE_STAGE_AND_QUERY_SET_ROWS: readonly Row[] = [
     name: '`GPUQuerySetDescriptor.type`',
     covers: ['GPUQuerySetDescriptor.type'],
     evidence:
-      'src/runtime/runtime.ts#createRuntime~"options.programs"; src/runtime/runtime.ts#Runtime.device',
+      'src/runtime/runtime/request-own-device.ts#requestOwnDevice~"options.programs"; src/runtime/runtime.ts#Runtime.device',
     webgpu: andGap(
       raw(
         'Runtime.device',
@@ -155,7 +155,7 @@ export const PRIMITIVE_STAGE_AND_QUERY_SET_ROWS: readonly Row[] = [
     name: '`GPUQuerySetDescriptor.count`',
     covers: ['GPUQuerySetDescriptor.count'],
     evidence:
-      'src/runtime/runtime.ts#createRuntime~"options.programs"; src/runtime/runtime.ts#Runtime.device',
+      'src/runtime/runtime/request-own-device.ts#requestOwnDevice~"options.programs"; src/runtime/runtime.ts#Runtime.device',
     webgpu: andGap(
       raw(
         'Runtime.device',

@@ -17,13 +17,16 @@ import { intDivHelper, intHelperDefs, intHelperUses, type IntHelperUse } from '.
 import { fragmentRequires, type FragmentDeclares } from '../../fragment.js';
 import { texturePairs } from '../../passes/texture-pairs.js';
 import { applyTextPlugins, withDeclaredFns } from '../../emit.js';
-import { wgslLayout } from '../../reflect.js';
+import { wgslLayout } from '../../reflect/layout.js';
 import { glslDepthSampler, qualified, glslType } from './spelling.js';
 import { localLegalizationState, writtenFirst } from './local-zero.js';
 import { topoSortStructs, topoSortFuncs } from './topo-sort.js';
-import { isEntry, stageScope } from './stage-scope.js';
+import { entryGlobals, isEntry, stageScope } from './stage-scope.js';
 import { structByName } from './entry-builtins.js';
 import { glslModuleVar, glslEs300Backend } from './backend.js';
+import { assertHostBlockStructsAreNotShared } from './host-block-structs.js';
+import { spellingsOf } from '../../spelling-plan.js';
+import { isModuleOwnedStructUniform } from '../../spelling-uniform-blocks.js';
 import { emitGlslEntry } from './entry.js';
 import type { GlslEmitOptions } from './options.js';
 
@@ -31,8 +34,11 @@ function emitGlslUbo(
   b: BindingDecl,
   struct: StructDecl,
   structs: ReadonlyMap<string, StructDecl>,
+  moduleBlock?: string,
 ): string {
   wgslLayout(struct, 'std140', structs);
+  if (moduleBlock !== undefined)
+    return `layout(std140) uniform ${moduleBlock} {\n  ${glslType(b.type)} ${b.name};\n};`;
   const fields = struct.fields.map((f) => `  ${glslType(f.type)} ${f.name};`).join('\n');
   return `layout(std140) uniform ${struct.name} {\n${fields}\n} ${b.name};`;
 }
@@ -108,9 +114,18 @@ function assembleGlslParts(
     stage === undefined || !lowered.funcs.some(isEntry) ? [...helpers, ...entries] : entries;
   assertTextureSamplerPairs(lowered, pairRoots, writtenBindings);
 
+  const blockPlan = spellingsOf(lowered).glsl.uniformBlocks;
+  const moduleBlockOf = (b: BindingDecl): string | undefined => {
+    const planned = blockPlan.get(writtenBindings.get(b.name) ?? b.name);
+    return planned !== undefined && isModuleOwnedStructUniform(b) && planned.member === b.name
+      ? planned.block
+      : undefined;
+  };
   const bindingStructNames = new Set<string>();
   for (const b of lowered.bindings)
-    if (b.type.kind === 'struct') bindingStructNames.add(b.type.name);
+    if (b.type.kind === 'struct' && moduleBlockOf(b) === undefined)
+      bindingStructNames.add(b.type.name);
+  assertHostBlockStructsAreNotShared(structs, lowered.bindings, moduleBlockOf);
 
   const samplerPrecisions = [
     ...new Set(
@@ -181,7 +196,9 @@ function assembleGlslParts(
         'glsl-es300: storage buffer (SSBO) — not supported yet by the GLSL backend (Rule 10.5); fail-closed',
       );
     else if (b.type.kind === 'struct')
-      bindingLines.push(emitGlslUbo(b, structByName(structs, b.type.name), structs));
+      bindingLines.push(
+        emitGlslUbo(b, structByName(structs, b.type.name), structs, moduleBlockOf(b)),
+      );
     // A LOOSE default-block uniform (set via glUniform*), rather than a std140 block.
     // Two ways in, and they are the same lowering reached for different reasons:
     //
@@ -256,17 +273,7 @@ function assembleGlslParts(
   if (ordered.length)
     parts.push(ordered.map((f) => glslEs300Backend.emitFunc(f, opts?.parens)).join('\n\n'));
   if (entries.length && omitEntries !== true) {
-    const globals = new Set<string>([
-      ...lowered.bindings
-        .filter((b) => scope === null || scope.bindings.has(b.name))
-        .map((b) => b.name),
-      ...lowered.consts.map((c) => c.name),
-      ...(lowered.overrides ?? []).map((o) => o.name),
-      ...(lowered.vars ?? []).map((v) => v.name),
-      ...helpers.map((fn) => fn.name),
-      ...lowered.structs.map((st) => st.name),
-      ...(lowered.externs ?? []).map((x) => x.spelling?.glsl ?? x.name),
-    ]);
+    const globals = entryGlobals(lowered, scope);
     parts.push(entries.map((f) => emitGlslEntry(f, structs, opts?.parens, globals)).join('\n\n'));
   }
 

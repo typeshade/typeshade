@@ -1330,7 +1330,7 @@ describe('textures (change 0077)', () => {
     const dev = await createDevice({ device: gpu.device });
     const at = `${(dev as unknown as { label: string }).label}.texture()`;
     expect(() => dev.texture({ size: [0, 2], format: 'r32float' })).toThrow(
-      `${at}: size takes [width, height], two whole numbers of 1 or more.`,
+      `${at}: size takes [width, height] or [width, height, layers], whole numbers of 1 or more.`,
     );
     expect(() => dev.texture({ size: [2, 2], format: '' })).toThrow(
       `${at}: format takes a WebGPU texture format, such as "rgba8unorm".`,
@@ -1345,8 +1345,8 @@ describe('textures (change 0077)', () => {
     const memory = cpu.texture({ size: [2, 3], format: 'r32float' });
     expect([memory.width, memory.height, memory.format]).toEqual([2, 3, 'r32float']);
     expect([...(await memory.readFloats())]).toEqual([0, 0, 0, 0, 0, 0]);
-    expect(() => cpu.texture({ size: [2, 2], format: 'rgba16float' })).toThrow(
-      'a rgba16float texture is not supported yet on the CPU tier (Rule 11.7)',
+    expect(() => cpu.texture({ size: [2, 2], format: 'bc1-rgba-unorm' })).toThrow(
+      'a bc1-rgba-unorm texture is not supported yet on the CPU tier (Rule 11.7)',
     );
     await cpu.dispose();
   });

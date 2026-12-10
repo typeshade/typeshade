@@ -2,15 +2,19 @@
 precision highp float;
 precision highp int;
 
+struct Tint {
+  vec4 rgb;
+};
+
 struct VsOut {
   vec4 pos;
   vec2 uv;
 };
 uniform sampler2D albedo;
 
-layout(std140) uniform Tint {
-  vec4 rgb;
-} tint;
+layout(std140) uniform tint_block_ {
+  Tint tint;
+};
 in vec2 uv;
 layout(location = 0) out vec4 _ret;
 

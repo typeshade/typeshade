@@ -2,6 +2,12 @@
 precision highp float;
 precision highp int;
 
+struct Frame {
+  vec2 resolution;
+  float time;
+  float frame;
+};
+
 struct Ray {
   vec3 origin;
   vec3 direction;
@@ -66,11 +72,9 @@ const float MAX_DISTANCE = 40.0;
 const int MAX_STEPS = 96;
 const int MAX_BOUNCES = 3;
 const int SAMPLES_PER_PIXEL = 2;
-layout(std140) uniform Frame {
-  vec2 resolution;
-  float time;
-  float frame;
-} u;
+layout(std140) uniform u_block_ {
+  Frame u;
+};
 float SDF_SdfSphere_distanceTo(SDF_SdfSphere self_, vec3 point) {
   return (length((point - self_.center)) - self_.radius);
 }
