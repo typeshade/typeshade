@@ -220,6 +220,7 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
 
 ### Fixed
 
+- **A Node build script that imports `compile()` and `reflect()` from their source files type-checks with no DOM lib** (#2199, `Change: none`, bug fix). `src/core/device-info.ts` read a WebGL2 context as `WebGL2RenderingContext`, the one DOM name in the compiler's import graph. It now reads the four members it uses through a structural interface. No export changes. `src/node-consumer-policy.test.ts` type-checks `src/compiler/ts/compile.ts` and `src/core/reflect.ts` with `strict`, `lib: ["ESNext"]` and `types: ["node"]`. The `.` entry still reaches the WebGL2 runtime, because it exports `createDevice`; proposal 0179 (#2204) drafts a compiler-only entry. Eight type-only imports also carry `type` now, for a consumer with `verbatimModuleSyntax`. Bundle budgets set to the measured size (OD-18, ceilings unchanged): the minifier gives other short names, at the same raw size. `typeshade/runtime` split initial 64906 to 64910 (+4), split total 200093 to 200097 (+4); `typeshade/fuse` split total 128967 to 128969 (+2).
 - **Two `uniform<P>` bindings of one struct compile for WebGL2, and `reflect()` names the GLSL
   block of each uniform binding** (change 0178, #2198). The GLSL ES 3.00 emit of a module-owned
   `uniform<P>` binding declares `struct P` once and one nameless std140 block for each binding,
@@ -229,9 +230,9 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
   follows. A host-owned `std140-block` binding keeps its text. Before:
   `layout(std140) uniform P { vec4 k; } a;` twice, which WebGL2 refuses. After:
   `struct P { vec4 k; }; layout(std140) uniform a_block_ { P a; };`. Bundle budgets set to the
-  measured size (OD-18): `typeshade/runtime` bytes 197921 to 198047, split initial 64906 to 64908,
-  split total 200093 to 200112; `typeshade/emit` 130326 to 131240 (initial, total and bytes);
-  `typeshade/fuse` bytes 128597 to 128629, split total 128967 to 129009.
+  measured size (OD-18): `typeshade/runtime` bytes 197921 to 198047, split total 200097 to
+  200109; `typeshade/emit` 130326 to 131245 (initial, total and bytes); `typeshade/fuse` bytes
+  128597 to 128629, split total 128969 to 129012.
 - **A WebGL2 kernel program is compiled once for each context** (change 0174, milestone 2). The
   program cache of `src/core/host-kernel-gl.ts` was keyed by the loop alone, so a second context
   reused a program made on the first and WebGL2 refused it. It is keyed by context and loop.
