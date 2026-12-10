@@ -1180,3 +1180,24 @@ Aliasing check, B, frozen scene: temporal (32 frames) against the 64-sample supe
 | B after step c | 35.6 | -5.6 | -14.6 |
 | C after step c | 43.7 | -5.1 | -15.7 |
 | open-sea photos | 37.7 to 44.5 | -2.0 to -5.3 | -3.1 to -22.2 |
+
+### 19.4 Step d: foam as a material (`src/water.shade.ts`)
+
+What changed:
+
+- **Cover and thickness.** A soft threshold of the fractal noise gives the cover. The thickness grows from the rim of a patch to its middle. The thin rim of fresh foam breaks into lace; old foam has holes and speckle.
+- **Contour.** Noise of about zero mean is added to the simulated amount, and the foam lookup is bent by 1.2 m. A single breaking spot no longer stays a disc.
+- **Normal.** The foam height (thickness and bubbles) gives a normal by the surface gradient of screen derivatives.
+- **Bubbles.** A pale cloud under and around fresh foam, wider than the patch, added to the light that leaves the water.
+- **Albedo.** 0.92 for thick fresh foam, 0.68 for thin foam, 12% less when old. `O.foamAlbedo` (0.55) is no longer read by the present path. These are artistic numbers.
+- **Windrows.** Broken lines of old foam along the wind, zero at 8 m/s and full at 18 m/s. They are not part of the simulated foam. `View` has a new field `windSpeed`.
+- **Age** now reaches "old" sooner than a half of the active share, not as soon as it falls below the residual.
+- **Frame split.** The water grid is drawn in two bands (`WATER_CUTS`, `scene.ts`), each its own submission, because the new shader put the first full water draw of the warm-up at 11.7 ms.
+
+Cover calibration. `FOAM_OPACITY` went from 0.64 to 0.56. **Deviation:** the camera of the coverage runs of section 18.4 is not recorded, and mine (`hgt=480 r=20 el=0`, target (-900, -900), 960 x 540, `debug=30`) is a different one: the old shader reads 1.51% (B), 3.57% (C), 1.26% (D) there, not 1.48%, 7.27%, 0.44%. So I only compared the old and the new shader at one camera: new / old = 0.96 (B), 0.84 (C), 0.98 (D), before the change of `FOAM_OPACITY`. The agreement with Monahan and O'Muircheartaigh 1980 after the change is **not measured**.
+
+Open, seen by eye:
+
+- Near the camera in C, a few small dark navy holes sit inside foam patches where the surface folds. They were there before this stage.
+- In A the bed pattern under the water is weaker than in part 6, because the ripples scatter the refracted ray.
+- B (12 m/s) has little bright foam: the metric reads 0.1%, the open-sea photos 2.3 to 5.7%. The winds of the photos look stronger (Beaufort 6 to 8, `photo-ref/SOURCES.md`), so I did not push B above the whitecap relation.

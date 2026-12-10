@@ -9,7 +9,7 @@ case $s in
   D) cam="tx=-900 tz=-900 az=4.114 el=0.0 r=20 hgt=2 sun=0.08 saz=-2.169" ;;
 esac
 mkdir -p results-realgpu/logs results-realgpu/raw
-powershell -NoProfile -ExecutionPolicy Bypass -File tools/runlow.ps1 "results-realgpu/logs/$log.log" run.ts stills cache=scene-$s tag=$tag $cam chl=0.2 budgetms=10 duty=0.7 "$@"
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/runlow.ps1 "results-realgpu/logs/$log.log" run.ts stills cache=scene-$s tag=$tag $cam chl=0.2 budgetms=8 duty=0.7 "$@"
 code=$?
 grep -h '\[pageerror\]\|"error"\|stop rule\|\[page\] census:' "results-realgpu/logs/$log.log" | cut -c1-600
 echo "exit $code"

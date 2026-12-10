@@ -3,7 +3,7 @@
 import { census, hardStop, setPhase } from './census.ts';
 import { loadCachedState } from './cacheworld.ts';
 import { b64, type Ctx } from './ptcommon.ts';
-import type { PostMode } from './scene.ts';
+import { waterBands, type PostMode } from './scene.ts';
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
@@ -23,8 +23,8 @@ export function viewFromQuery(num: (k: string, d: number) => number) {
 
 /** Whitecap coverage of Monahan and O'Muircheartaigh 1980 (sources/waves.md section 7). */
 export const whitecapCoverage = (u10: number) => 3.84e-6 * u10 ** 3.41;
-/** Mean drawn opacity per unit of mean foam share, measured with debug 30 (REPORT.md section 18). */
-export const FOAM_OPACITY = 0.64;
+/** Mean drawn opacity per unit of mean foam share (REPORT.md sections 18.4 and 19.4). */
+export const FOAM_OPACITY = 0.56;
 /**
  * The scale for a running sea, whose mean residual foam the page does not read: a line through the
  * three cached seas (wind 8, 12 and 18 m/s). Not checked against a live simulation.
@@ -59,7 +59,7 @@ export async function warmFrames(draw: (parts: object) => Promise<{ submit(): Pr
     { scenePass: false, water: false },
     { scenePass: false, waterCount: 6 * 320 },
     { scenePass: false, waterCount: 6 * 320 * 60 },
-    { scenePass: false },
+    ...waterBands().map((band) => ({ scenePass: false, ...band })),
   ];
   for (const parts of steps) {
     await (await draw({ ...extra, ...parts })).submit();
@@ -96,7 +96,11 @@ export async function stills(ctx: Ctx) {
   scene.resetHistory();
 
   const frame = async (index: number, view = cam, at = time) => {
-    const parts = post ? [{ post, index, screenPass: false, postPass: false }, { post, index, scenePass: false, blend }] : [{ screenPass: false }, { scenePass: false }];
+    const bands = waterBands();
+    const last = bands.length - 1;
+    const parts = post
+      ? [{ post, index, screenPass: false, postPass: false }, ...bands.map((band, i) => ({ post, index, scenePass: false, blend, postPass: i === last, ...band }))]
+      : [{ screenPass: false }, ...bands.map((band) => ({ scenePass: false, ...band }))];
     let busy = 0;
     for (const part of parts) {
       const f = await draw(part, view, at);

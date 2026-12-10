@@ -4,8 +4,8 @@
 import { census, hardStop, setPhase } from './census.ts';
 import { loadCachedState } from './cacheworld.ts';
 import type { Ctx } from './ptcommon.ts';
-import { foamScaleFor, hazeFor, warmFrames } from './stills.ts';
-import type { PostMode } from './scene.ts';
+import { exposureFor, foamScaleFor, hazeFor, VISIBILITY_KM, warmFrames } from './stills.ts';
+import { waterBands, type PostMode } from './scene.ts';
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 const quantile = (v: number[], f: number) => [...v].sort((a, b) => a - b)[Math.min(v.length - 1, Math.floor(f * v.length))]!;
@@ -15,10 +15,9 @@ export async function frameTime(ctx: Ctx) {
   const W = num('w', 1920), H = num('h', 1080);
   const wanted = num('frames', 400), maxSeconds = num('maxsec', 60), duty = Math.min(1, num('duty', 0.7));
   const tag = params.get('tag') ?? 'scene';
-  // split=0 one submission per frame, 1 two (sky and terrain; the rest), 2 three (the post pass alone).
-  const split = num('split', 0);
+  // One submission for sky and terrain, then one for each band of the water, the resolve with the last.
   const post = (params.get('post') ?? undefined) as PostMode | undefined;
-  const st = { sunElevation: num('sun', 0.5), sunAzimuth: num('saz', 2.9), exposure: num('exp', 4), chlorophyll: num('chl', 0.2), debug: 0, foamScale: 1, haze: hazeFor(num('vis', 0)) };
+  const st = { sunElevation: num('sun', 0.5), sunAzimuth: num('saz', 2.9), exposure: num('exp', exposureFor(num('sun', 0.5))), chlorophyll: num('chl', 0.2), debug: 0, foamScale: 1, haze: hazeFor(num('vis', VISIBILITY_KM)) };
   const cam = { azimuth: num('az', 2.5), elevation: num('el', 0), radius: num('r', 20), height: num('hgt', 6), tx: num('tx', -300), tz: num('tz', 0), fov: num('fov', 0.9) };
   const { device, sim, scene, ocean, time, meanResidual } = await loadCachedState(ctx, W, H, 'rgba8unorm', st, { map: false, open: 0 });
   if (post) st.foamScale = foamScaleFor(ocean.wind, meanResidual);
@@ -35,11 +34,10 @@ export async function frameTime(ctx: Ctx) {
 
   const nothing = { sky: false, terrain: false, blit: false, water: false, postPass: false };
   let index = 0;
+  const bands = waterBands();
   const partsOf = (parts: object) => {
     const all = post ? { post, ...parts } : parts;
-    if (split === 0) return [all];
-    if (split === 1) return [{ ...all, screenPass: false, postPass: false }, { ...all, scenePass: false }];
-    return [{ ...all, screenPass: false, postPass: false }, { ...all, scenePass: false, postPass: false }, { ...all, scenePass: false, screenPass: false }];
+    return [{ ...all, screenPass: false, postPass: false }, ...bands.map((band, i) => ({ ...band, ...all, scenePass: false, postPass: i === bands.length - 1 && !('postPass' in parts) }))];
   };
   const run = async (parts: object, count: number, seconds: number) => {
     const gpu: number[] = [], host: number[] = [];
@@ -72,7 +70,7 @@ export async function frameTime(ctx: Ctx) {
   const ai = (device.native as any).adapterInfo;
   const row = (name: string, v: number[]) => `${name}: median ${quantile(v, 0.5).toFixed(2)} ms, p95 ${quantile(v, 0.95).toFixed(2)} ms, max ${Math.max(...v).toFixed(2)} ms`;
   const lines = [
-    `frametime ${tag}: ${W}x${H}, ${full.gpu.length} frames, post ${post ?? 'off'}, ${split + 1} submission(s) per frame (their sum, so ${split + 1} submit floor(s)), adapter ${ai ? `${ai.vendor} / ${ai.architecture}` : 'n/a'}`,
+    `frametime ${tag}: ${W}x${H}, ${full.gpu.length} frames, post ${post ?? 'off'}, ${bands.length + 1} submissions per frame (their sum, so ${bands.length + 1} submit floors), adapter ${ai ? `${ai.vendor} / ${ai.architecture}` : 'n/a'}`,
     row('submit to done (GPU, with the submit floor)', full.gpu),
     row('host work before submit', full.host),
     row('host + submit to done', total),

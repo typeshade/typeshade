@@ -46,6 +46,10 @@ export interface FrameParts {
   screenPass?: boolean;
   terrainCount?: number;
   waterCount?: number;
+  /** First vertex of the water grid, for a band of it. */
+  waterFirst?: number;
+  /** Keep the colour and depth of the screen pass: a later band of the same frame. */
+  keep?: boolean;
   timings?: Record<string, number>;
   /** Draw into the HDR frame and resolve it in a post pass. Without it the frame goes to the screen as before. */
   post?: PostMode;
@@ -59,6 +63,12 @@ export interface FrameParts {
 export type PostMode = 'none' | 'fxaa' | 'taa' | 'accum';
 const POST_MODE: Record<PostMode, number> = { none: 0, fxaa: 1, taa: 2, accum: 3 };
 export const TAA_PHASES = 8;
+/**
+ * Rows of the water grid where a frame is cut into submissions. About the lower half of the rows
+ * lies below the screen, so the cuts are in the upper half (REPORT.md section 19.4).
+ */
+export const WATER_CUTS = [0, 132, GRID[1]];
+export const waterBands = () => WATER_CUTS.slice(0, -1).map((from, i) => ({ waterFirst: 6 * GRID[0] * from, waterCount: 6 * GRID[0] * (WATER_CUTS[i + 1]! - from), keep: i > 0, blit: i === 0 }));
 export const TAA_BLEND = 0.1;
 
 const halton = (i: number, base: number) => {
@@ -206,6 +216,7 @@ export async function createScene(device: Device, context: unknown | null, width
       fadeOff: st.fadeOff ?? 0,
       windAngle: ocean.windAngle,
       foamScale: st.foamScale ?? 1,
+      windSpeed: ocean.wind,
       cascades: cascadesOf(ocean),
       ...tables(ocean),
       tile: [0, 0],
@@ -297,9 +308,10 @@ export async function createScene(device: Device, context: unknown | null, width
         },
       );
       const screen = (context ?? colorTex) as never;
-      if (parts.screenPass ?? true) f.pass({ color: [{ target: mode ? hdr : screen, clear: mode ? [0, 0, 0, 60000] : [0, 0, 0, 1] }], depth: { target: depth, clear: 1 } }, (p) => {
+      const load = parts.keep ? 'load' as const : 'clear' as const;
+      if (parts.screenPass ?? true) f.pass({ color: [{ target: mode ? hdr : screen, clear: mode ? [0, 0, 0, 60000] : [0, 0, 0, 1], load }], depth: { target: depth, clear: 1, load } }, (p) => {
         if (parts.blit ?? true) { p.draw(mode ? blitHdr : blit, { V, O, sceneColor, sceneDepth } as never, { count: 3 }); lap('draw.blit'); }
-        if (parts.water ?? true) p.draw(mode ? waterHdr : water, { ...shared, ...textures, M, wetTex: wets[wetFlip]!, surfHist: surfs[surfFlip]!, sceneColor, sceneDepth } as never, { count: parts.waterCount ?? GRID[0] * GRID[1] * 6 });
+        if (parts.water ?? true) p.draw(mode ? waterHdr : water, { ...shared, V: { ...V, tile: [parts.waterFirst ?? 0, 0] }, ...textures, M, wetTex: wets[wetFlip]!, surfHist: surfs[surfFlip]!, sceneColor, sceneDepth } as never, { count: parts.waterCount ?? GRID[0] * GRID[1] * 6 });
         lap('draw.water');
       });
       if (mode && (parts.postPass ?? true)) {
