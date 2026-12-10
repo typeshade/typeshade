@@ -128,3 +128,69 @@ export function shade(a: f32, b: f32): f32 {
     expect(run(3, 5)).toBeCloseTo(3 + 6 + 500 + 1000, 4);
   });
 });
+
+const wgslLocals = (wgsl: string): string[] => declared(wgsl, /\b(?:let|var) (\w+)/g);
+const glslLocals = (glsl: string): string[] =>
+  declared(glsl, /(?<!const )\b(?:float|int|uint) (\w+) =/g);
+
+describe.each([['_u0_t'], ['_u0_t_1']] as const)(
+  'a parameter named `%s` and the copies of the locals `t` and `_t`',
+  (param) => {
+    const { result } = bothTake(`${SHELL}
+export function shade(a: f32, b: f32): f32 {
+  return helper(a, b, 1);
+}
+function helper(a: f32, ${param}: f32, c: f32): f32 {
+  let r: f32 = 0;
+  if (c > 0) {
+    for (let j = 0; j < 2; j++) {
+      let t: f32 = a * f32(j + 1);
+      let _t: f32 = t + 1;
+      r += _t + ${param};
+    }
+  }
+  return r;
+}`);
+
+    it('keeps the value of the CPU oracle', () => {
+      const run = compileModule(fixpoint(result.module)).fns.shade!;
+      expect(run(3, 5)).toBeCloseTo(4 + 5 + 7 + 5, 4);
+    });
+
+    it('declares no local that takes the name of the parameter, in WGSL and GLSL', () => {
+      expect(wgslLocals(result.wgsl!)).not.toContain(param);
+      expect(glslLocals(result.glsl!.fragment)).not.toContain(param);
+    });
+  },
+);
+
+describe('a module const named like the copy of a local', () => {
+  const { result } = bothTake(`${SHELL}
+const _u0_t: f32 = 100;
+export function shade(a: f32, b: f32): f32 {
+  let r: f32 = 0;
+  for (let j = 0; j < 2; j++) {
+    let t: f32 = a * f32(j + 1) + b;
+    r += t + _u0_t;
+  }
+  return r;
+}`);
+
+  it('keeps the value of the CPU oracle', () => {
+    const run = compileModule(fixpoint(result.module)).fns.shade!;
+    expect(run(3, 5)).toBeCloseTo(8 + 100 + 11 + 100, 4);
+  });
+
+  it('declares no local that takes the name of the const, in WGSL and GLSL', () => {
+    expect(wgslLocals(result.wgsl!)).not.toContain('_u0_t');
+    expect(glslLocals(result.glsl!.fragment)).not.toContain('_u0_t');
+  });
+});
+
+describe('a local named with a trailing underscore', () => {
+  const { result } = bothTake(program(['t_', '_t_']));
+
+  it('declares no name that holds a double underscore in WGSL', () => {
+    for (const n of wgslLocals(result.wgsl!)) expect(n).not.toContain('__');
+  });
+});

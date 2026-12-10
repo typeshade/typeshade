@@ -30,13 +30,14 @@ function reuseInFunction(
   storage: ReadonlySet<string>,
   writes: FnWrites,
   reads: FnReads,
+  moduleNames: readonly string[],
 ): FuncDecl {
   if (bodyHasRaw(f.body)) return f;
   const locals = new Set<string>();
   collectLocals(f.body, locals);
   const counter = { n: seedSuffix(f.body) };
   let next = 0;
-  const taken = new Set([...locals, ...f.params.map((p) => p.name)]);
+  const taken = new Set([...locals, ...f.params.map((p) => p.name), ...moduleNames]);
   for (const s of f.body)
     eachStmtExpr(s, (e) =>
       eachExpr(e, (x) => {
@@ -114,7 +115,7 @@ function reuseInFunction(
     };
     for (const s of inner.body) mapStmtValue(s, gather);
     if (candidates.size === 0 || candidates.size * b.seq.length > 8) return undefined;
-    const expanded = tryUnroll(inner, counter, 192);
+    const expanded = tryUnroll(inner, counter, 192, undefined, undefined, taken);
     if (!expanded) return undefined;
     const cached = new Map<string, Expr>(),
       preheader: Stmt[] = [];
@@ -161,5 +162,17 @@ export function loopLoadReuse(m: ModuleDecl): ModuleDecl {
   const storage = new Set(m.bindings.filter((b) => b.space === 'storage').map((b) => b.name));
   const writes = fnWrites(m),
     reads = fnReads(m);
-  return { ...m, funcs: m.funcs.map((f) => reuseInFunction(f, storage, writes, reads)) };
+  const moduleNames = [
+    ...m.funcs,
+    ...m.consts,
+    ...m.structs,
+    ...m.bindings,
+    ...(m.vars ?? []),
+    ...(m.externs ?? []),
+    ...(m.overrides ?? []),
+  ].map((x) => x.name);
+  return {
+    ...m,
+    funcs: m.funcs.map((f) => reuseInFunction(f, storage, writes, reads, moduleNames)),
+  };
 }
