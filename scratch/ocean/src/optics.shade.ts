@@ -70,10 +70,28 @@ export function srgb(c: vec3): vec3 {
   return select(high, low, c <= vec3(0.0031308));
 }
 
+// AgX display transform of Troy Sobotka, as three.js writes it (`AgXToneMapping` in
+// src/renderers/shaders/ShaderChunk/tonemapping_pars_fragment.glsl.js, after Filament pull
+// request 7236). The sigmoid polynomial is the one three.js takes from B. Wrensch, "Minimal AgX
+// Implementation". Input and output are linear sRGB; no AgX "look" is applied.
+function agxContrast(x: vec3): vec3 {
+  const x2 = x * x;
+  const x4 = x2 * x2;
+  return x4 * x2 * 15.5 - x4 * x * 40.14 + x4 * 31.96 - x2 * x * 6.868 + x2 * 0.4298 + x * 0.1191 - vec3(0.00232);
+}
+
 export function tonemap(c: vec3): vec3 {
-  const a = c * (c * 2.51 + 0.03);
-  const b = c * (c * 2.43 + 0.59) + 0.14;
-  return srgb(clamp(a / b, vec3(0), vec3(1)));
+  const toRec2020 = mat3x3(vec3(0.6274, 0.0691, 0.0164), vec3(0.3293, 0.9195, 0.088), vec3(0.0433, 0.0113, 0.8956));
+  const toSrgb = mat3x3(vec3(1.6605, -0.1246, -0.0182), vec3(-0.5876, 1.1329, -0.1006), vec3(-0.0728, -0.0083, 1.1187));
+  const inset = mat3x3(vec3(0.856627153315983, 0.137318972929847, 0.11189821299995), vec3(0.0951212405381588, 0.761241990602591, 0.0767994186031903), vec3(0.0482516061458583, 0.101439036467562, 0.811302368396859));
+  const outset = mat3x3(vec3(1.1271005818144368, -0.1413297634984383, -0.14132976349843826), vec3(-0.11060664309660323, 1.157823702216272, -0.11060664309660294), vec3(-0.016493938717834573, -0.016493938717834257, 1.2519364065950405));
+  const minEv = -12.47393;
+  const maxEv = 4.026069;
+  const scene = inset * (toRec2020 * c);
+  const encoded = clamp((log2(max(scene, vec3(1e-10))) - vec3(minEv)) / (maxEv - minEv), vec3(0), vec3(1));
+  const curved = outset * agxContrast(encoded);
+  const linear = toSrgb * max(curved, vec3(0)) ** vec3(2.2);
+  return srgb(clamp(linear, vec3(0), vec3(1)));
 }
 
 export function display(radiance: vec3, exposure: f32): vec3 {
