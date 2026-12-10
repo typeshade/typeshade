@@ -1165,3 +1165,18 @@ Changes (`src/water.shade.ts`):
 | taps and ripples | 0.53 / 0.45 / 0.45 / 0.35 | 1.15 |
 
 Aliasing check, B, frozen scene: temporal (32 frames) against the 64-sample supersample, mean absolute difference in 8-bit units / pixels off by more than 16: whole 1.88 / 1.1%, horizon 2.70 / 4.3%, water 2.86 / 1.6%, near 2.30 / 0.7%. The scenes and the exposure differ from section 18.3, so the two tables do not compare. No moiré seen by eye. Flicker in motion: not measured.
+
+### 19.3 Step c: water colour by height and slope
+
+`src/water.shade.ts`:
+
+- A glow of light through thin crests: downward light (sun, sky, and more against the sun) times the transmittance of 5 m of this water, times 0.05 / pi, more where the wave is high and steep.
+- The in-water sky and sun scatter are scaled by 0.8 in troughs to 1.7 on crests.
+- Artistic: all five numbers. This is not a transport computation, and the path tracer does not have it, so the present path moves away from the reference. The error maps were not run again.
+
+| width 480, band all | L* | a* | b* |
+| --- | --- | --- | --- |
+| B after step b | 34.7 | -4.6 | -15.2 |
+| B after step c | 35.6 | -5.6 | -14.6 |
+| C after step c | 43.7 | -5.1 | -15.7 |
+| open-sea photos | 37.7 to 44.5 | -2.0 to -5.3 | -3.1 to -22.2 |

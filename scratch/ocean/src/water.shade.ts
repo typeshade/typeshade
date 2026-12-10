@@ -22,6 +22,10 @@ const ANISOTROPY: i32 = 4;
 // them, so the total slope variance stays that of Cox and Munk (REPORT.md section 19.2).
 const RIPPLE_SCALE: f32 = 4.3;
 const RIPPLE_SHARE: f32 = 0.55;
+// Light through thin crests (REPORT.md section 19.3). CREST_PATH is the water that the light
+// crosses, which gives the colour; CREST_GLOW is the share of the downward light that comes out.
+const CREST_PATH: f32 = 5.0;
+const CREST_GLOW: f32 = 0.05;
 
 declare const disp: texture_2d_array<f32>;
 declare const foam: texture_2d<f32>;
@@ -305,12 +309,21 @@ export function fs(w: WaterVarying): vec4 {
   const sunScatter = beam * inScatter(dot(sunInWater, -inWater), path, -inWater.y, sunDown);
   const skyEnter = V.skyIrradiance * (1 - fresnel(0.5, O.index));
   const skyScatter = (skyEnter * deepReflectance() / PI) * (vec3(1, 1, 1) - transmittance(2 * path));
-  const leaving = (through + sunScatter + skyScatter) * ((1 - reflectance) / (O.index * O.index));
-
-  let color = leaving + sky * reflectance + sparkle;
-
   const still = terrainSample(w.ground);
   const level = shoreLevel(w.ground, max(-still.z, 0));
+  // Water high on a wave is thin and steep, so more light crosses it, most of all against the sun.
+  // A trough is deep and darker. The body colour changes with both.
+  const lift = (w.world.y - level) / max(V.hs * w.amplitude, 0.3);
+  const high = smoothstep(-0.15, 0.55, lift) * smoothstep(0.03, 0.12, w.amplitude);
+  const steep = smoothstep(0.05, 0.45, length(slopes));
+  const flatSun = normalize(vec3(sun.x, 0, sun.z) + vec3(0, 0, 1e-5));
+  const against = max(dot(-toEye, flatSun), 0);
+  const lit = V.sunIrradiance * (max(sun.y, 0) + 0.6 * against * against) + V.skyIrradiance;
+  const glow = lit * transmittance(CREST_PATH) * (CREST_GLOW / PI) * high * (0.35 + 0.65 * steep);
+  const body = through + (sunScatter + skyScatter) * (0.8 + 0.9 * high);
+  const leaving = (body + glow) * ((1 - reflectance) / (O.index * O.index));
+
+  let color = leaving + sky * reflectance + sparkle;
   const crest = crestOf(w.world.y, level, w.amplitude);
   const patches = smoothstep(0.05, 0.45, gnoise(w.ground / 11 + vec2(V.time * 0.05, 0)));
   const surf = surfBreaking(-still.x);
