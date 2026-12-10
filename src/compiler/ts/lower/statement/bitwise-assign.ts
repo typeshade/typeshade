@@ -9,6 +9,7 @@ import {
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import { takesIntLiteral } from '../written-type.js';
 import ts from 'typescript';
+import { shiftAmountMessage } from '../../shift-amount.js';
 import type { BinOp, Stmt } from '../../../../core/ir/nodes.js';
 import { u32T } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
@@ -25,7 +26,6 @@ import {
   retargetIntLitCtx,
   outOfRangeIntLit,
   reportIntLitRange,
-  shiftAmountMessage,
 } from '../../lit-coerce.js';
 import { lowerExpression } from '../expression.js';
 import { foldNumericLit } from '../../lit-coerce.js';
@@ -132,6 +132,7 @@ function lowerBitwiseAssignOpTo(
   }
   const isShift = bop === '<<' || bop === '>>';
   const want = isShift ? u32T : target.type;
+  if (value.op === 'select') value = retargetIntLitCtx(value, right, want);
   const folded = foldNumericLit(
     abstractTreeOf(right)?.integerWritten === true ? (abstractLiteralOf(value) ?? value) : value,
   );

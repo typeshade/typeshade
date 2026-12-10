@@ -5,7 +5,7 @@ import { TS_CODES } from '../codes.js';
 import { isMixinDeclaration } from '../mixins.js';
 import {
   ATTRIBUTE_NAMES,
-  AttributeSite,
+  type AttributeSite,
   STAGE_ATTRIBUTES,
   STD140_NOT_APPLIED,
   attributeNameOf,
