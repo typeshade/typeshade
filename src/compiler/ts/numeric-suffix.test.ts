@@ -18,6 +18,10 @@ describe('a type suffix on a number', () => {
     bothRefuse(program('x + 0xFFu'), 'TS8099', sentence('0xFF', '0xFFu'));
   });
 
+  it('is refused for a number with separators', () => {
+    bothRefuse(program('x + 1_000u'), 'TS8099', sentence('1_000', '1_000u'));
+  });
+
   it('is refused for a float suffix', () => {
     bothRefuse(program('x + 1.0f', 'f32'), 'TS8099', sentence('1.0', '1.0f'));
   });

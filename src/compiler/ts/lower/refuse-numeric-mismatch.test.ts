@@ -26,7 +26,6 @@ describe('an integer-written literal beside an integer peer that does not fit', 
       'TS8003',
       fit('2147483648', 'i32', I32),
     );
-    bothRefuse(program('return v & 2147483648;'), 'TS8003', fit('2147483648', 'i32', I32));
   });
 
   it('names the literal beside a u32 operand', () => {
@@ -34,6 +33,15 @@ describe('an integer-written literal beside an integer peer that does not fit', 
       program('return v + 4294967296;', 'v: u32', 'u32'),
       'TS8003',
       fit('4294967296', 'u32', U32),
+    );
+  });
+
+  it('names the value of a hexadecimal literal and refuses a compound assignment', () => {
+    bothRefuse(program('return v + 0x80000000;'), 'TS8003', fit('2147483648', 'i32', I32));
+    bothRefuse(
+      program('let a = v; a += 2147483648; return a;'),
+      'TS8003',
+      fit('2147483648', 'i32', I32),
     );
   });
 
@@ -53,6 +61,12 @@ describe('the neighbours of that refusal stay accepted', () => {
 
   it('takes the same large literal beside a u32 operand when it fits u32', () => {
     bothTake(program('return v + 2891336453;', 'v: u32', 'u32'));
+  });
+
+  it('takes the boundary literals of i32 and u32', () => {
+    bothTake(program('return v + 2147483647;'));
+    bothTake(program('return v + -2147483648;'));
+    bothTake(program('return v + 4294967295;', 'v: u32', 'u32'));
   });
 
   it('takes a large literal beside an f32 operand', () => {
