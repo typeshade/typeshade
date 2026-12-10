@@ -1143,3 +1143,25 @@ These are the "before" values of this section.
 - AgX stays. It gets a saturation of 1.2 about the luma between the sigmoid and the outset (`AGX_SATURATION`, `src/optics.shade.ts`). This is a choice of mine that changes what a viewer sees; nobody approved it.
 - Chosen from sweeps of B (exposure 8 to 22) and D (4 to 8), without the saturation. Haze 30 km against 50 km moved the water metrics of B by less than 0.5 L*.
 - After the step: B L* 32.0, C* 17.0, b* -16.2; D L* 13.9, C* 7.0. TAA is unchanged.
+
+### 19.2 Step b: mid-distance and near detail
+
+Two causes of the smooth sheen (inference from the code, supported by the step results):
+
+1. The present path faded a cascade by the **long** side of the pixel on the water. From a 3 m eye the finest cascade started to fade about 20 m away.
+2. No cascade holds a wave under 14 cm. That slope variance was only averaged into the reflection.
+
+Changes (`src/water.shade.ts`):
+
+- Slopes are read at 4 taps along the long axis of the pixel, and a cascade fades by the short side (never under a quarter of the long side).
+- Ripples: the finest cascade again, 4.3 and 2.0 times smaller and turned by 0.45 and -0.5 rad. Where a pixel resolves them they take 0.55 of `O.subgridSlope` out of the averaged variance (variance kept, inside the filter limits). Gust patches of 13 x 37 m scale both. `debug=23` turns them off with the sub-grid slope.
+- Artistic: the scales, turns, share and gust numbers. None is from a published source.
+- Open: the ripples move with the finest cascade, so their speed is not the dispersion speed of their size.
+
+| B, width 480 | g1rel far / mid / near / all | g1g4 all |
+| --- | --- | --- |
+| step a | 0.48 / 0.39 / 0.29 / 0.27 | 0.91 |
+| taps only | 0.50 / 0.40 / 0.29 / 0.27 | 0.95 |
+| taps and ripples | 0.53 / 0.45 / 0.45 / 0.35 | 1.15 |
+
+Aliasing check, B, frozen scene: temporal (32 frames) against the 64-sample supersample, mean absolute difference in 8-bit units / pixels off by more than 16: whole 1.88 / 1.1%, horizon 2.70 / 4.3%, water 2.86 / 1.6%, near 2.30 / 0.7%. The scenes and the exposure differ from section 18.3, so the two tables do not compare. No moiré seen by eye. Flicker in motion: not measured.

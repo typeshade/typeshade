@@ -13,6 +13,15 @@ const PI: f32 = 3.14159265358979;
 const SURF_ACTIVE_DECAY: f32 = 0.6;
 const SURF_RESIDUAL_DECAY: f32 = 3.53;
 const SURF_DRIFT: f32 = 0.2;
+// A pixel of grazing water is much longer along the view than across it. The slopes are read at
+// ANISOTROPY taps along that long axis, so a cascade fades by the short side of the pixel and not
+// by the long one (REPORT.md section 19.2).
+const ANISOTROPY: i32 = 4;
+// Ripples below the finest cascade. They are the finest cascade again, RIPPLE_SCALE times smaller
+// and turned, and they take RIPPLE_SHARE of the sub-grid slope variance where a pixel resolves
+// them, so the total slope variance stays that of Cox and Munk (REPORT.md section 19.2).
+const RIPPLE_SCALE: f32 = 4.3;
+const RIPPLE_SHARE: f32 = 0.55;
 
 declare const disp: texture_2d_array<f32>;
 declare const foam: texture_2d<f32>;
@@ -196,9 +205,27 @@ function bedReach(from: vec3, dir: vec3): f32 {
   return reach;
 }
 
+// Slope of one ripple layer, in world axes, averaged along the long axis of the pixel.
+function rippleSlope(ground: vec2, longAxis: vec2, scale: f32, turn: f32): vec2 {
+  const c = cos(turn);
+  const s = sin(turn);
+  let sum = vec2(0, 0);
+  for (let k = 0; k < ANISOTROPY; k++) {
+    const at = ground + longAxis * ((f32(k) + 0.5) / f32(ANISOTROPY) - 0.5);
+    const turned = vec2(c * at.x + s * at.y, c * at.y - s * at.x) * scale;
+    sum += textureSampleLevel(slope, smp, turned / V.cascades[2].length, 2, 0).xy;
+  }
+  sum /= f32(ANISOTROPY);
+  return vec2(c * sum.x - s * sum.y, s * sum.x + c * sum.y);
+}
+
 @fragment
 export function fs(w: WaterVarying): vec4 {
-  const footprint = max(length(dpdx(w.ground)), length(dpdy(w.ground)));
+  const gx = dpdx(w.ground);
+  const gy = dpdy(w.ground);
+  const footprint = max(length(gx), length(gy));
+  const longAxis = select(gy, gx, length(gx) > length(gy));
+  const narrow = max(min(length(gx), length(gy)), footprint / f32(ANISOTROPY));
   let labelSlope = vec2(0, 0);
   let stretch = vec3(0, 0, 0);
   // The Cox-Munk slope below the cascades, which the reference surface has too (pt-rough.shade.ts).
@@ -206,15 +233,31 @@ export function fs(w: WaterVarying): vec4 {
   let hidden = select(O.subgridSlope, 0.0, V.debug == 23);
   for (let c: u32 = 0; c < 3; c++) {
     const texel = V.cascades[c].length / 256;
-    const seen = max(1 - smoothstep(0.6, 1.6, footprint / texel), V.fadeOff);
-    const uv = w.ground / V.cascades[c].length;
-    const sl = textureSample(slope, smp, uv, c);
+    const seen = max(1 - smoothstep(0.6, 1.6, narrow / texel), V.fadeOff);
+    let sl = vec4(0, 0, 0, 0);
+    let fold = 0.0;
+    for (let k = 0; k < ANISOTROPY; k++) {
+      const at = w.ground + longAxis * ((f32(k) + 0.5) / f32(ANISOTROPY) - 0.5);
+      const uv = at / V.cascades[c].length;
+      sl += textureSampleLevel(slope, smp, uv, c, 0);
+      fold += textureSampleLevel(disp, smp, uv, c, 0).w;
+    }
+    sl /= f32(ANISOTROPY);
     labelSlope += sl.xy * seen;
-    stretch += vec3(sl.z, sl.w, textureSample(disp, smp, uv, c).w) * seen;
+    stretch += vec3(sl.z, sl.w, fold / f32(ANISOTROPY)) * seen;
     hidden += (1 - seen) * V.cascades[c].variance * w.amplitude * w.amplitude;
   }
   labelSlope *= w.amplitude;
   stretch *= w.amplitude;
+  // Gusts: the ripples are stronger in patches that are drawn out downwind.
+  const gustAt = vec2(dot(w.ground, vec2(cos(V.windAngle), sin(V.windAngle))) / 37, dot(w.ground, vec2(-sin(V.windAngle), cos(V.windAngle))) / 13);
+  const gust = clamp(1 + 1.4 * gnoise(gustAt - vec2(V.time * 0.12, 0)) + 0.7 * gnoise(gustAt * 3.1 + vec2(4.1, 9.2)), 0.25, 1.9);
+  const rippleTexel = V.cascades[2].length / (256 * RIPPLE_SCALE);
+  const rippleSeen = (1 - smoothstep(1.0, 3.5, narrow / rippleTexel)) * select(1.0, 0.0, V.debug == 23);
+  const rippleVariance = RIPPLE_SHARE * O.subgridSlope;
+  const rippleGain = sqrt(0.5 * rippleVariance * gust / max(V.cascades[2].variance, 1e-5)) * rippleSeen;
+  labelSlope += (rippleSlope(w.ground, longAxis, RIPPLE_SCALE, 0.45) + rippleSlope(w.ground + vec2(5.31, 2.77), longAxis, RIPPLE_SCALE * 0.47, -0.5)) * rippleGain;
+  hidden = max(hidden + (gust - 1) * rippleVariance - gust * rippleVariance * rippleSeen * rippleSeen, 0.002);
   const area = max((1 + stretch.x) * (1 + stretch.y) - stretch.z * stretch.z, 0.25);
   const slopes = vec2((1 + stretch.y) * labelSlope.x - stretch.z * labelSlope.y, (1 + stretch.x) * labelSlope.y - stretch.z * labelSlope.x) / area;
   const foamAt = textureSample(foam, smp, w.ground / V.cascades[0].length);
