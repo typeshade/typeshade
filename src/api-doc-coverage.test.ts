@@ -298,6 +298,7 @@ const EXPORT_FLOOR: Readonly<Record<string, number>> = {
   './runtime': 10,
   './emit': 1,
   './fuse': 3,
+  './compiler': 25,
   './core/ir': 193,
   // The common modules (change 0072, Rule 11.20): every export of each host face is documented.
   './algorithms': 40,

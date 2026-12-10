@@ -1,10 +1,11 @@
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const COMPILER_ENTRIES = ['src/compiler/ts/compile.ts', 'src/core/reflect.ts'];
+const COMPILER_ENTRY = 'src/compiler.ts';
 const NODE_CONSUMER_OPTIONS: ts.CompilerOptions = {
   strict: true,
   module: ts.ModuleKind.ESNext,
@@ -16,16 +17,13 @@ const NODE_CONSUMER_OPTIONS: ts.CompilerOptions = {
   skipLibCheck: true,
 };
 
-const program = ts.createProgram(
-  COMPILER_ENTRIES.map((f) => path.join(ROOT, f)),
-  NODE_CONSUMER_OPTIONS,
-);
+const program = ts.createProgram([path.join(ROOT, COMPILER_ENTRY)], NODE_CONSUMER_OPTIONS);
 const reached = program
   .getSourceFiles()
   .map((f) => path.relative(ROOT, f.fileName).split(path.sep).join('/'))
   .filter((f) => f.startsWith('src/'));
 
-describe('a Node consumer of compile() and reflect() (#2199)', () => {
+describe('the compiler entry for a Node consumer (#2199, change 0179)', () => {
   it('type-checks with no DOM lib and only Node types', () => {
     const messages = ts.getPreEmitDiagnostics(program).map((d) => {
       const where = d.file
@@ -37,7 +35,17 @@ describe('a Node consumer of compile() and reflect() (#2199)', () => {
   }, 120_000);
 
   it('reaches no file of the WebGL2 or WebGPU runtime', () => {
-    expect(reached.length).toBeGreaterThan(COMPILER_ENTRIES.length);
-    expect(reached.filter((f) => /^src\/(runtime|rhi)\//.test(f))).toEqual([]);
+    expect(reached.length).toBeGreaterThan(1);
+    expect(reached.filter((f) => /^src\/(runtime|rhi|language-service)(\/|\.ts$)/.test(f))).toEqual(
+      [],
+    );
+  });
+
+  it('maps ./compiler to the file src/compiler.ts, not the directory src/compiler/', () => {
+    const manifest = JSON.parse(readFileSync(path.join(ROOT, 'package.json'), 'utf8')) as {
+      exports: Record<string, unknown>;
+    };
+    expect(manifest.exports['./compiler']).toBe('./src/compiler.ts');
+    expect(existsSync(path.join(ROOT, COMPILER_ENTRY))).toBe(true);
   });
 });

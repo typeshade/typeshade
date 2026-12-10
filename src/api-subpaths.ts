@@ -34,6 +34,7 @@ export const API_SUBPATHS = [
   './emit-prod',
   './vite',
   './runtime',
+  './compiler',
   './core/ir',
   './language-service',
   './algorithms',

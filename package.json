@@ -50,6 +50,7 @@
       "typeshade": "./src/random/index.shade.ts",
       "default": "./src/random/index.ts"
     },
+    "./compiler": "./src/compiler.ts",
     "./core/ir": "./src/core/ir/index.ts",
     "./examples": "./examples/index.ts",
     "./language-service": "./src/language-service/index.ts",

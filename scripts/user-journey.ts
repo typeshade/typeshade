@@ -52,6 +52,7 @@ import { stampBuildInfo } from './build-info.js';
 import { automaticFusion } from './automatic-fuse-journey.js';
 import { initializedProject } from './project-init-journey.js';
 import { consoleVariants } from './console-variant-journey.js';
+import { compilerEntry } from './compiler-entry-journey.js';
 import {
   gateBrowserSettings,
   verifyGateGpu,
@@ -202,6 +203,15 @@ async function main(): Promise<number> {
 
     if (await consoleVariants({ repo: REPO, app, browserSettings })) return 1;
 
+    if (
+      compilerEntry({
+        work,
+        tarball: join(work, tarball),
+        typescript: TYPESCRIPT_DEP,
+      }) !== 0
+    )
+      return 1;
+
     // 4. Explicit setup from a clean Vite project, then the manually configured import path.
     const setup = await initializedProject({
       repo: REPO,
@@ -219,16 +229,14 @@ async function main(): Promise<number> {
 
 /** Versions the import journey installs beside the tarball: the repository's own TypeScript pin,
  *  and the Vite line the proposal measured (change 0009). */
-const HOST_DEPS = [
-  'vite@^7.3.6',
-  `typescript@${
-    (
-      JSON.parse(readFileSync(join(REPO, 'package.json'), 'utf8')) as {
-        devDependencies: Record<string, string>;
-      }
-    ).devDependencies['typescript']
-  }`,
-];
+const TYPESCRIPT_DEP = `typescript@${
+  (
+    JSON.parse(readFileSync(join(REPO, 'package.json'), 'utf8')) as {
+      devDependencies: Record<string, string>;
+    }
+  ).devDependencies['typescript']
+}`;
+const HOST_DEPS = ['vite@^7.3.6', TYPESCRIPT_DEP];
 
 /** Step 4: a Vite project that imports a `.shade.ts` and calls it, set up as surface §64 says. */
 async function hostImport(
