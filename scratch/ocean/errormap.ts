@@ -145,8 +145,8 @@ export async function errorMap(ctx: Ctx) {
   } else {
     const fine: [number, number] = [num('fgx', 768), num('fgy', 432)];
     const grid0: [number, number] = [GRID[0], GRID[1]];
-    const variants: [string, number, any, [number, number]][] = [['p0', 20, O, grid0], ['p1', 21, O, grid0], ['p2', 22, O, grid0], ['s0', 23, O, grid0], ['pr', 20, { ...O, backscatter: O.backscatter.map((v: number, c: number) => v * RESCALE[c]!) }, grid0], ['pg', 20, O, fine], ['cr', 24, O, grid0], ['cw', 25, O, grid0]];
-    const keepParams = params.get('variants') ?? 'p0,p1,p2,s0';
+    const variants: [string, number, any, [number, number]][] = [['p0', 20, O, grid0], ['p1', 21, O, grid0], ['p2', 22, O, grid0], ['n0', 23, O, grid0], ['v0', 28, O, grid0], ['pr', 20, { ...O, backscatter: O.backscatter.map((v: number, c: number) => v * RESCALE[c]!) }, grid0], ['pg', 20, O, fine], ['cr', 24, O, grid0], ['cw', 25, O, grid0]];
+    const keepParams = params.get('variants') ?? 'p0,p1,p2,n0,v0';
     setPhase('present');
     for (const [name, debug, optics, grid] of variants) {
       if (!keepParams.split(',').includes(name)) continue;
