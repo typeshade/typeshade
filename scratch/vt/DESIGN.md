@@ -444,20 +444,129 @@ Hilbert curve.
 **Measurement.** By instance count: bytes fetched (deduplication), time to first frame with and
 without the scene front block, requests with one file per asset against shared archives.
 
-## 7. Trees (later)
+Instancing, measured against unique copies (owner's remark of 2026-12-10). **Proposal.**
+
+- Instancing cuts data costs: network bytes, page-pool use, BVH count (one BLAS, built offline),
+  and time to first frame. It does not cut raster work: each visible instance still rasterizes
+  its clusters.
+- The nearest instance needs the fine pages; far instances use the resident ancestors.
+- SSE uses `error x the instance's largest scale factor`. A non-uniform scale needs the
+  inverse-transpose for normals.
+- Repetition shows. Vary rotation, scale, tint and material parameters; blend moss, wetness and
+  dust in world space in the shader (principle 6); bury part of a rock; mix 5 to 10 variants.
+- Many small far instances cost per instance. A scene-level HLOD replaces a group of far instances
+  with one merged proxy; farther away, impostors.
+- Per-instance unique detail baked into textures breaks sharing; blend it in the shader instead.
+
+**Measurement.** N unique rocks against 1 to 5 rocks with N instances: bytes, time to first frame,
+pool use, GPU frame time, far cost with and without the scene HLOD.
+
+## 7. Further ideas
+
+The owner raised these on 2026-12-10 and answered "네" to recording them.
+
+### 7.1 Signed distance fields mixed with meshes (stage 2c)
+
+**Proposal.** Mix; do not replace.
+
+| Role                            | Method                                                                                                  |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| Near primary detail             | Cluster meshes, rasterized (chapter 5)                                                                  |
+| Seams between rocks and terrain | In shading, look up the distance to the nearest surface in an SDF and blend material, normal and colour |
+| Far field                       | March a coarse global SDF (a clipmap) in place of thousands of small instances                          |
+| Shadow, AO, GI                  | March the global SDF (in place of the rays of 5.4)                                                      |
+
+- SDF strengths (fact): smooth union, repetition without memory, crack-free LoD by step size and
+  cone marching, cheap soft shadows and AO (Lumen uses mesh and global distance fields), easy edits.
+- SDF weaknesses: sharp detail needs high-resolution 3D data; cost is pixels x steps (about 1.3e8
+  3D fetches at 1080p and 64 steps); no UV, so triplanar mapping.
+- Sparse SDF bricks (for example 8^3) fit the same system: a 3D atlas, a page table, Morton order,
+  the first block, the same queue and cache.
+- A coarse SDF is a tighter proxy than boxes for the ray decisions of 5.3. It is not exact, so it
+  decides requests only, with a margin.
+
+**Measurement.** Rocks and terrain. A: meshes only. B: meshes plus SDF seam blending. C: far-field
+SDF marching. Metrics: seam quality (stills), GPU frame time, bytes, requests saved by the SDF proxy
+against boxes.
+
+### 7.2 Progressive ranges cut at a deadline
+
+**Proposal.** One request per region, not one per level. Inside a region block, bytes go from
+coarse to fine: `[coarse geometry and texture][refinement 1][refinement 2]...` (the COG overview
+order, per region). The client reads the response as a `ReadableStream` and uploads each chunk as
+it arrives. At the deadline (the P99 budget) it draws what has arrived; the rest continues or is
+aborted.
+
+- Stage 1 found round trips to be the limit (fact). This turns one round trip per level into one
+  per region.
+- A request caught in the tail shows a coarser image, not a hole: tail latency becomes a loss of
+  quality, not a stall.
+- LoD becomes continuous: each byte improves the image.
+- Cost: refinements of parts of the region that the view does not need. The region size sets it.
+
+**Measurement.** Per-level requests against progressive region streams, one latency distribution:
+round trips, time to acceptable quality, P99 fallback fraction, wasted bytes. Textures alone are
+enough (the mips of a region, coarse first, in one block).
+
+### 7.3 File layout from recorded access
+
+**Proposal.** Order the file by recorded use, not only by Morton order. The replay simulator of
+6.2 knows which pages were needed together. Put them in one block; duplicate pages that several
+groups use (a graph partition). Console games order discs from play-through logs (principle 4); on
+the web every user's path is a record.
+
+**Measurement.** Morton layout against recorded layout, on paths not used to build it: round trips,
+CDN hit rate.
+
+### 7.4 A generator plus residuals
+
+**Proposal.** The build server and the client share one deterministic generator.
+
+1. The build stores `residual = actual - generator output`.
+2. The client draws the generator's output first: a first frame from zero bytes.
+3. Residuals stream from coarse to fine (7.2).
+
+- Residuals are small where the generator matches shape and statistics, so they compress well.
+- Residuals are sparse: a tile whose residual is about zero has availability bit 0 and is never
+  requested. Only the places where reality departs from the generator are fetched.
+- The ray decision of 5.3 requests a residual page only where a ray reaches it, a residual exists,
+  and the error passes the target.
+
+Risk: determinism. Residuals assume that the server and the client produce the same generator
+output. GPUs differ in floating point (FMA, fast math, transcendental functions) (fact). The error
+stays local (no prediction from earlier frames), but its bound must hold. Use integer hash noise
+(PCG family), avoid transcendental functions, and keep the error under the residual's quantization
+step.
+
+TypeShade's part: one TypeShade source for the generator. The build runs it on the CPU oracle
+(Node) to bake residuals; the client compiles the same source to WGSL or GLSL. One source, explicit
+precision rules (f32, f64, the flavor of the emulated double), and a way to measure CPU-GPU
+agreement (as the ocean's dot defect was measured in f32 and f64).
+
+A wilder form: send only a seed and statistics (inverse procedural modelling of scanned rocks) and
+generate thousands of far rocks; fetch real scans only for the few seen up close. Research, after
+stage 2b.
+
+**Measurement.** Stage 1b: one sand texture. Fit a noise generator, bake residuals, compare bytes
+with BC7 of the original and the fraction of zero tiles. Measure the CPU-oracle against GPU
+difference: maximum error against the quantization step. Later: a generated base shape for a rock
+plus displacement residuals.
+
+## 8. Trees (later)
 
 **Proposal.** Impostors (octahedral) for far trees, instancing for near ones, the same scheduler
 and cache. Not designed yet.
 
-## 8. Plan
+## 9. Plan
 
-| Stage | Content                                                                                                                                                                                                                                      | Status                               |
-| ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
-| 1     | One sand texture by range requests (WebP, Hilbert, index)                                                                                                                                                                                    | Done, `REPORT.md` (SwiftShader only) |
-| 1b    | Desktop GPU run; latency distribution server; HTTP/1.1, /2, /3; BC7 direct upload vs WebP vs Basis + GPU transcode; Morton index-free vs Hilbert + index; front block of 6.6; replay simulator of 6.2 and 6.5; time and bytes to first frame | Not started                          |
-| 2a    | One rock, 3D-Tiles-style HLOD                                                                                                                                                                                                                | Not started                          |
-| 2b    | Cluster DAG, GPU selection, two-pass visibility buffer; then the A/B/C measurement of 5.3; software raster last                                                                                                                              | Not started                          |
-| 3     | PBR sets, synthesis of detail, trees                                                                                                                                                                                                         | Not started                          |
+| Stage | Content                                                                                                                                                                                                                                                                                                              | Status                               |
+| ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
+| 1     | One sand texture by range requests (WebP, Hilbert, index)                                                                                                                                                                                                                                                            | Done, `REPORT.md` (SwiftShader only) |
+| 1b    | Desktop GPU run; latency distribution server; HTTP/1.1, /2, /3; BC7 direct upload vs WebP vs Basis + GPU transcode; Morton index-free vs Hilbert + index; front block of 6.6; replay simulator of 6.2 and 6.5; progressive region ranges of 7.2; sand generator plus residuals of 7.4; time and bytes to first frame | Not started                          |
+| 2a    | One rock, 3D-Tiles-style HLOD                                                                                                                                                                                                                                                                                        | Not started                          |
+| 2b    | Cluster DAG, GPU selection, two-pass visibility buffer; then the A/B/C measurement of 5.3; software raster last                                                                                                                                                                                                      | Not started                          |
+| 2c    | SDF mixed with meshes (7.1)                                                                                                                                                                                                                                                                                          | Not started                          |
+| 3     | PBR sets, synthesis of detail, trees                                                                                                                                                                                                                                                                                 | Not started                          |
 
 The first-priority metrics of every stage are time to first frame and bytes to first frame. The
 weekly usage limit of the account sets the pace: stage 1b and later start after the reset of about
