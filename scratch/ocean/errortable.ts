@@ -16,7 +16,7 @@ const T_MAX = Number(process.env.TMAX ?? 8000);
 const LOST_MAX = Number(process.env.LOSTMAX ?? 0.005);
 const TAU_EDGES = [0, 0.25, 0.5, 1, 2, 4, 8, Infinity];
 const DIST_EDGES = [0, 50, 100, 200, 400, 800, 1600, Infinity];
-const VARIANTS: Record<string, string> = { p0: 'foam off, sparkle off (primary)', p1: 'foam off, sparkle on', p2: 'foam on, sparkle on (full present)', pr: 'foam off, sparkle off, deep reflectance rescaled by refcheck-d ratio', pg: 'foam off, sparkle off, water mesh 768x432 (finer than the default)' };
+const VARIANTS: Record<string, string> = { p0: 'foam off, analytic sun on (primary)', p1: 'foam off, analytic sun off', p2: 'foam on, analytic sun on (full present)', q0: 'foam off, no sub-grid slope (the surface of the reference)', pr: 'foam off, sparkle off, deep reflectance rescaled by refcheck-d ratio', pg: 'foam off, sparkle off, water mesh 768x432 (finer than the default)' };
 const CH = ['R', 'G', 'B'];
 
 const f32 = (f: string) => { const b = readFileSync(f); return new Float32Array(b.buffer, b.byteOffset, b.byteLength / 4); };
@@ -198,7 +198,7 @@ writeFileSync(join(res, `${NAME}${SFX}.json`), JSON.stringify(doc));
 
 const f = (x: number | undefined, d = 2) => (x === undefined || !Number.isFinite(x) ? '-' : x.toFixed(d));
 const lines: string[] = [];
-lines.push(MODE === 'gf' ? 'GLITTER-FREE variant: reference excludes paths whose last surface event is the specular reflection of the sun disc; present variants p0 (sparkle off) carry no sun glint either.' : MODE === 'df' ? 'DISC-FREE variant: reference excludes the sun disc seen after any surface event (reflection or refraction out of the water); the sun disc seen directly by the camera stays. Present p0 has neither.' : 'FULL variant: reference includes every sun disc path.');
+lines.push(MODE === 'gf' ? 'GLITTER-FREE variant: reference excludes paths whose last surface event is the specular reflection of the sun disc; present variants keep their sun term, except p1.' : MODE === 'df' ? 'DISC-FREE variant: reference excludes the sun disc seen after any surface event (reflection or refraction out of the water); the sun disc seen directly by the camera stays. Present p1 has neither.' : 'FULL variant: reference includes every sun disc path.');
 lines.push('error-table: error of the present analytic path (scratch/ocean water.shade.ts fs) against the reference path tracer (pathtrace.shade.ts), 4 scenes');
 lines.push(`commit ${commit}${dirty ? ' (+ uncommitted scratch changes at analysis time)' : ''}, branch claude/scratch-ocean-measurement, analysis ${new Date().toISOString().slice(0, 10)}`);
 lines.push(`adapter: ${header.adapter}; ${header.userAgent.match(/HeadlessChrome\/[\d.]+/)?.[0] ?? header.userAgent}`);

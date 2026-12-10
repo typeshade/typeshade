@@ -13,6 +13,7 @@ export class Optics {
   foamAlbedo: f32;
   white: vec3;
   reflectanceFactor: f32;
+  upwindShare: f32;
 }
 
 export declare const O: uniform<Optics>;

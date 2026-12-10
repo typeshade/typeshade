@@ -1,11 +1,13 @@
 "use typeshade";
 
 import { V, viewDir, unproject, gridCorner } from "./frame.shade.ts";
-import { terrainSample, terrainTex } from "./terrain.shade.ts";
+import { terrainSample, terrainTex, bedHeight } from "./terrain.shade.ts";
+import { groundShade, slope, smp } from "./bed.shade.ts";
 import { cellHash, hash32, unitOf, gnoise } from "./noise.shade.ts";
-import { skyRadiance, aerial } from "./sky.shade.ts";
+import { aerial } from "./sky.shade.ts";
 import { shoreLevel, waveFactor, surfBreaking } from "./shore.shade.ts";
-import { O, fresnel, glint, inScatter, deepReflectance, transmittance, display } from "./optics.shade.ts";
+import { O, fresnel, inScatter, deepReflectance, transmittance, display } from "./optics.shade.ts";
+import { slopeFrame, directionVariance, sunGlitter, meanFresnel, meanSky } from "./glitter.shade.ts";
 
 const PI: f32 = 3.14159265358979;
 const SURF_ACTIVE_DECAY: f32 = 0.6;
@@ -13,12 +15,10 @@ const SURF_RESIDUAL_DECAY: f32 = 3.53;
 const SURF_DRIFT: f32 = 0.2;
 
 declare const disp: texture_2d_array<f32>;
-declare const slope: texture_2d_array<f32>;
 declare const foam: texture_2d<f32>;
 declare const surfHist: texture_2d<f32>;
 declare const surfPrev: texture_2d<f32>;
 declare const surfNext: texture_storage_2d<"rgba16float", "write">;
-declare const smp: sampler;
 declare const sceneColor: texture_2d<f32>;
 declare const sceneDepth: texture_2d<f32>;
 
@@ -154,15 +154,15 @@ export function surfStep(gid: builtin<"global_invocation_id">): void {
   textureStore(surfNext, at, vec4(active, residual, breaking, 0));
 }
 
-function onScreen(world: vec3): bool {
-  const clip = V.viewProj * vec4(world, 1);
-  return clip.w > 0 && abs(clip.x) <= clip.w && abs(clip.y) <= clip.w;
-}
-
-function pixelOf(world: vec3): vec2i {
-  const clip = V.viewProj * vec4(world, 1);
-  const uv = (clip.xy / clip.w) * vec2(0.5, -0.5) + 0.5;
-  return clamp(vec2i(uv * V.screen), vec2i(0, 0), vec2i(V.screen) - 1);
+// Distance along the refracted ray to the bed, by a damped fixed point on the height field.
+function bedReach(from: vec3, dir: vec3): f32 {
+  const down = max(-dir.y, 0.05);
+  let reach = max(from.y - bedHeight(from.xz), 0) / down;
+  for (let i = 0; i < 8; i++) {
+    const p = from + dir * reach;
+    reach = clamp(reach + (0.6 * (p.y - bedHeight(p.xz))) / down, 0, 1000);
+  }
+  return reach;
 }
 
 @fragment
@@ -170,7 +170,7 @@ export function fs(w: WaterVarying): vec4 {
   const footprint = max(length(dpdx(w.ground)), length(dpdy(w.ground)));
   let labelSlope = vec2(0, 0);
   let stretch = vec3(0, 0, 0);
-  let hidden = O.subgridSlope;
+  let hidden = select(O.subgridSlope, 0.0, V.debug == 23);
   for (let c: u32 = 0; c < 3; c++) {
     const texel = V.cascades[c].length / 256;
     const seen = max(1 - smoothstep(0.6, 1.6, footprint / texel), V.fadeOff);
@@ -185,18 +185,16 @@ export function fs(w: WaterVarying): vec4 {
   const area = max((1 + stretch.x) * (1 + stretch.y) - stretch.z * stretch.z, 0.25);
   const slopes = vec2((1 + stretch.y) * labelSlope.x - stretch.z * labelSlope.y, (1 + stretch.x) * labelSlope.y - stretch.z * labelSlope.x) / area;
   const foamAt = textureSample(foam, smp, w.ground / V.cascades[0].length);
-  const n = normalize(vec3(-slopes.x, 1, -slopes.y));
   const toEye = normalize(V.camera - w.world);
   const range = distance(V.camera, w.world);
-  const nv = max(dot(n, toEye), sqrt(hidden) * 0.5);
-  const reflectance = fresnel(nv, O.index);
-  const mirror = reflect(-toEye, n);
-  const sky = skyRadiance(vec3(mirror.x, abs(mirror.y) + sqrt(hidden) * 0.5, mirror.z));
+  const resolved = normalize(vec3(-slopes.x, 1, -slopes.y));
+  const n = select(resolved, reflect(resolved, toEye), dot(resolved, toEye) < 0);
+  const frame = slopeFrame(n, V.windAngle, hidden, O.upwindShare);
+  const reflectance = meanFresnel(dot(n, toEye), sqrt(directionVariance(frame, toEye)), O.index);
+  const sky = meanSky(frame, toEye);
   const sun = V.sunDir;
-  const half = normalize(sun + toEye);
-  const facet = vec2(-half.x / half.y, -half.z / half.y) - slopes;
-  const sparkleOn = select(1.0, select(0.0, 1.0, V.debug > 20.5), V.debug > 19.5);
-  const sparkle = V.sunIrradiance * fresnel(dot(half, toEye), O.index) * glint(half.y, facet, toEye.y) * step(0, sun.y) * sparkleOn;
+  const sunOn = select(1.0, 0.0, V.debug == 21);
+  const sparkle = V.sunIrradiance * sunGlitter(frame, toEye, sun, O.index) * step(0, sun.y) * sunOn;
 
   const px = vec2i(w.pos.xy);
   const straight = textureLoad(sceneColor, px, 0).rgb;
@@ -207,17 +205,14 @@ export function fs(w: WaterVarying): vec4 {
     return vec4(select(display(straight, V.exposure), straight, V.debug > 19.5), 1);
   }
   const inWater = refract(-toEye, n, 1 / O.index);
-  const guess = select(min(distance(straightBed, w.world), 40), 40, straightSky);
-  const bent = pixelOf(w.world + inWater * guess);
-  const bentDepth = textureLoad(sceneDepth, bent, 0).x;
-  const bentBed = unproject(bent, bentDepth);
-  const bentSky = bentDepth > 0.99999;
-  const usable = onScreen(w.world + inWater * guess) && !bentSky && distance(bentBed, V.camera) > range && bentBed.y < w.world.y;
-  const bed = select(straightBed, bentBed, usable);
-  const bedRadiance = select(straight, textureLoad(sceneColor, bent, 0).rgb, usable);
-  const open = select(straightSky, false, usable);
-  const path = select(distance(bed, w.world), 1000, open);
-  const through = select(bedRadiance * transmittance(path), vec3(0, 0, 0), open);
+  const reach = bedReach(w.world, inWater);
+  const open = inWater.y > -0.02 || reach >= 999;
+  const path = select(reach, 1000, open);
+  let through = vec3(0, 0, 0);
+  if (!open && reach < 200) {
+    const hit = w.world + inWater * reach;
+    through = groundShade(vec3(hit.x, bedHeight(hit.xz), hit.z), true).radiance * transmittance(path);
+  }
 
   const sunInWater = refract(-sun, vec3(0, 1, 0), 1 / O.index);
   const sunDown = max(-sunInWater.y, 0.05);
@@ -243,7 +238,7 @@ export function fs(w: WaterVarying): vec4 {
   const cover = foamCover(w.ground, active, residual, footprint);
   const foamNormal = normalize(n + vec3(0, 1, 0));
   const foamLight = V.sunIrradiance * max(dot(foamNormal, sun), 0) + V.skyIrradiance;
-  const foamOn = select(1.0, select(0.0, 1.0, V.debug > 21.5), V.debug > 19.5);
+  const foamOn = select(1.0, select(0.0, 1.0, V.debug == 22), V.debug > 19.5);
   color = mix(color, (foamLight * O.foamAlbedo) / PI, cover * foamOn);
   if (V.debug == 4) {
     color = through;
@@ -268,12 +263,6 @@ export function fs(w: WaterVarying): vec4 {
   }
   if (V.debug == 25) {
     color = leaving;
-  }
-  if (V.debug == 26) {
-    color = skyRadiance(vec3(mirror.x, abs(mirror.y), mirror.z)) * reflectance;
-  }
-  if (V.debug == 27) {
-    color = skyRadiance(vec3(mirror.x, abs(mirror.y), mirror.z)) * fresnel(max(dot(n, toEye), 0), O.index);
   }
   color = aerial(color, -toEye, range);
   const edge = smoothstep(0.0, 0.03, path);

@@ -27,6 +27,7 @@ export function opticsFor(chlorophyll: number, ocean: OceanSettings) {
   const pure = BANDS_NM.map(pureScattering);
   const attenuation = BANDS_NM.map((_, i) => KW[i]! + CHI[i]! * chlorophyll ** EXPONENT[i]!);
   const resolved = bandMoments(ocean).mss;
+  const wind = coxMunk(ocean.wind);
   return {
     attenuation,
     index: WATER_INDEX,
@@ -38,6 +39,7 @@ export function opticsFor(chlorophyll: number, ocean: OceanSettings) {
     foamAlbedo: FOAM_ALBEDO,
     white: SOLAR,
     reflectanceFactor: REFLECTANCE_F,
+    upwindShare: wind.upwind / (wind.upwind + wind.crosswind),
   };
 }
 
