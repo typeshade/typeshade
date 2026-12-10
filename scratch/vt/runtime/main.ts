@@ -3,6 +3,8 @@ import { Archive, type TileRef } from './archive';
 import { PhysicalCache } from './cache';
 import { Scheduler, type RangeResult } from './scheduler';
 import { RegionScheduler } from './region';
+import { SchedulerV2, URGENT, VISIBLE, PREFETCH, type Want } from './scheduler2';
+import { Predictor } from './predict';
 import { POSES, pathPose, viewProjection } from './camera';
 
 const q = new URLSearchParams(location.search);
@@ -26,6 +28,10 @@ const cfg = {
   tailMaxTiles: Number(param('tailMaxTiles', '16')),
   sched: param('sched', 'level'),
   regionMode: param('regionMode', 'need'),
+  chunks: Number(param('chunks', '0')),
+  capBytes: Number(param('cap', '131072')),
+  reserve: Number(param('reserve', '1')),
+  prefetch: Number(param('prefetch', '1')),
   variant: Number(param('variant', '0')),
   trace: Number(param('trace', '0')),
   shots: param('shots', '').split(',').filter(Boolean).map(Number),
@@ -80,12 +86,13 @@ async function main() {
   const fbW = Math.ceil(cfg.width / cfg.feedbackDivisor);
   const fbH = Math.ceil(cfg.height / cfg.feedbackDivisor);
   const feedback = device.createTexture({ size: [fbW, fbH], format: 'rgba16uint', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
-  const counts = device.createBuffer({ size: archive.tileCount * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+  const counts = device.createBuffer({ size: archive.tileCount * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC });
   const foundSize = 4 + KEY_CAPACITY * 4;
   const found = device.createBuffer({ size: foundSize, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC });
   const topology = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   device.queue.writeBuffer(topology, 0, new Uint32Array([base.tilesX, 0, 0, 0]));
-  const staging = Array.from({ length: RING }, () => device.createBuffer({ size: foundSize, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST }));
+  const stagingSize = 2 * foundSize + archive.tileCount * 4;
+  const staging = Array.from({ length: RING }, () => device.createBuffer({ size: stagingSize, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST }));
   const stagingBusy = new Array(RING).fill(false);
 
   const terrainModule = device.createShaderModule({ code: shaders.terrain.wgsl });
@@ -142,6 +149,22 @@ async function main() {
     ],
   });
 
+  const predictedUniform = device.createBuffer({ size: 112, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+  const predictedGroup = device.createBindGroup({
+    layout: terrainLayout,
+    entries: [
+      { binding: 0, resource: { buffer: predictedUniform } },
+      { binding: 1, resource: cache.pageTable.createView() },
+      { binding: 2, resource: cache.atlas.createView({ dimension: '2d-array' }) },
+      { binding: 3, resource: sampler },
+    ],
+  });
+  const predictor = new Predictor();
+  const needs = new Map<number, { first: number; since: number; away: boolean; left: boolean; level: number; fullAtNeed: number; issued: number; fullAtIssue: number }>();
+  const issued = new Map<number, { at: number; full: number }>();
+  const currentLatencies: number[] = [];
+  const tail: { ms: number; currentMs: number; level: number; queueMs: number; fullMs: number; fetchMs: number; left: boolean }[] = [];
+
   const m = {
     frames: 0,
     fallbackFrames: 0,
@@ -158,7 +181,6 @@ async function main() {
     longestFallbackMs: 0,
     firstFrame: null as null | { ms: number; bytes: number; requests: number },
   };
-  const firstNeeded = new Map<number, number>();
   const traceLog: { t: number; pos: number[]; keys: number[] }[] = [];
   const uploadQueue: { ref: TileRef; bitmap?: ImageBitmap; raw?: Uint8Array }[] = [];
   let decodeMs = 0;
@@ -182,7 +204,16 @@ async function main() {
       uploadQueue.push({ ref, bitmap });
     }
   };
-  const scheduler: Pick<Scheduler, 'want' | 'done' | 'isLoading' | 'pending' | 'wastedBytes' | 'tilesRequested'> & { aborted?: number; regionRequests?: number } =
+  const v2 =
+    cfg.sched === 'v2'
+      ? new SchedulerV2(
+          archive,
+          { maxConcurrent: cfg.concurrency, reserve: cfg.reserve, capBytes: cfg.capBytes, layout: cfg.chunks ? 'chunk' : archive.version === 3 ? 'region' : 'range' },
+          (key) => cache.isResident(key),
+          (ref, raw) => uploadQueue.push({ ref, raw }),
+        )
+      : null;
+  const stageOne: Pick<Scheduler, 'want' | 'done' | 'isLoading' | 'pending' | 'wastedBytes' | 'tilesRequested' | 'slots' | 'onIssue'> & { aborted?: number; regionRequests?: number } =
     cfg.sched === 'region'
       ? new RegionScheduler(archive, { maxConcurrent: cfg.concurrency, full: cfg.regionMode === 'full' }, (key) => cache.isResident(key), (ref, raw) => uploadQueue.push({ ref, raw }))
       : new Scheduler(
@@ -191,6 +222,19 @@ async function main() {
           (key) => cache.isResident(key),
           (r) => void decode(r),
         );
+  const scheduler = v2 ?? stageOne;
+  scheduler.onIssue = (refs) => {
+    const at = performance.now();
+    const full = scheduler.slots.fullMs();
+    for (const ref of refs) {
+      issued.set(ref.key, { at, full });
+      const need = needs.get(ref.key);
+      if (need && need.issued < 0) {
+        need.issued = at;
+        need.fullAtIssue = full;
+      }
+    }
+  };
 
   const tailRefs: TileRef[] = [];
   for (let l = 0; l < levelCount; l++) {
@@ -241,11 +285,27 @@ async function main() {
       uploadMs += performance.now() - uploadStart;
       cache.publish(item.ref, slot);
       scheduler.done(item.ref.key);
-      const needed = firstNeeded.get(item.ref.key);
-      if (needed !== undefined) {
-        m.latencies.push(performance.now() - needed);
-        firstNeeded.delete(item.ref.key);
+      const need = needs.get(item.ref.key);
+      if (need) {
+        const done = performance.now();
+        const ms = done - need.first;
+        m.latencies.push(ms);
+        if (!need.away) currentLatencies.push(done - need.since);
+        if (ms > 500) {
+          const requested = need.issued >= 0;
+          tail.push({
+            ms: Math.round(ms),
+            currentMs: need.away ? -1 : Math.round(done - need.since),
+            level: need.level,
+            queueMs: Math.round((requested ? need.issued : done) - need.since),
+            fullMs: Math.round((requested ? need.fullAtIssue : scheduler.slots.fullMs()) - need.fullAtNeed),
+            fetchMs: Math.round(requested ? done - need.issued : 0),
+            left: need.left,
+          });
+        }
+        needs.delete(item.ref.key);
       }
+      issued.delete(item.ref.key);
       m.tilesUploaded++;
       n++;
     }
@@ -256,7 +316,39 @@ async function main() {
   tailReady = true;
   const tReady = performance.now() - t0;
 
-  const processFeedback = (keys: Uint32Array) => {
+  const withAncestors = (keys: Uint32Array) => {
+    const all = new Map<number, TileRef>();
+    for (const key of keys) for (let r: TileRef | null = archive.tile(key); r && !all.has(r.key); r = archive.parent(r)) all.set(r.key, r);
+    return all;
+  };
+
+  const prioritize = (listed: TileRef[], all: Map<number, TileRef>, predicted: Uint32Array, tileCounts: Uint32Array): Want[] => {
+    const wants = new Map<number, Want>();
+    const add = (ref: TileRef, cls: number, excess: number, coverage: number) => {
+      const w = wants.get(ref.key);
+      if (!w) return void wants.set(ref.key, { ref, cls, excess, coverage });
+      w.cls = Math.min(w.cls, cls);
+      w.excess = Math.max(w.excess, excess);
+      w.coverage += coverage;
+    };
+    const chainOf = (leaf: TileRef) => {
+      const chain: TileRef[] = [];
+      for (let r: TileRef | null = leaf; r && !cache.isResident(r.key); r = archive.parent(r)) chain.push(r);
+      return chain;
+    };
+    for (const leaf of listed) {
+      const chain = chainOf(leaf);
+      chain.forEach((ref, i) => add(ref, i === chain.length - 1 && chain.length >= 2 ? URGENT : VISIBLE, chain.length, tileCounts[leaf.key]));
+    }
+    for (const ref of all.values()) if (!cache.isResident(ref.key) && !wants.has(ref.key)) add(ref, VISIBLE, 0, 0);
+    for (const key of predicted) {
+      const chain = chainOf(archive.tile(key));
+      for (const ref of chain) if (!all.has(ref.key)) add(ref, PREFETCH, chain.length, 1);
+    }
+    return [...wants.values()];
+  };
+
+  const processFeedback = (keys: Uint32Array, predicted: Uint32Array, tileCounts: Uint32Array) => {
     m.readbacks++;
     if (cfg.trace) traceLog.push({ t: Math.round(performance.now() - tStart), pos: lastPos.map((v) => Math.round(v * 1000) / 1000), keys: Array.from(keys) });
     const requested: TileRef[] = [];
@@ -270,23 +362,42 @@ async function main() {
       }
     }
     const now = performance.now();
+    const listed = new Set(requested.map((r) => r.key));
+    for (const [key, need] of needs) {
+      if (!listed.has(key)) need.away = need.left = true;
+      else if (need.away) {
+        need.away = false;
+        need.since = now;
+        need.fullAtNeed = need.fullAtIssue = scheduler.slots.fullMs();
+        need.issued = scheduler.isLoading(key) ? now : -1;
+      }
+    }
     for (const ref of requested) {
       m.listed++;
       if (cache.isResident(ref.key)) m.listedHits++;
-      else if (!firstNeeded.has(ref.key)) firstNeeded.set(ref.key, now);
+      else if (!needs.has(ref.key)) {
+        const full = scheduler.slots.fullMs();
+        const flying = scheduler.isLoading(ref.key) ? issued.get(ref.key) : undefined;
+        needs.set(ref.key, { first: now, since: now, away: false, left: false, level: ref.level, fullAtNeed: full, issued: flying ? now : -1, fullAtIssue: full });
+      }
     }
     for (const key of all.keys()) cache.touch(key, frameNo);
     latestWanted = requested;
-    scheduler.want([...all.values()]);
+    if (v2) {
+      for (const key of predicted) cache.touch(key, frameNo);
+      v2.want(prioritize(requested, all, predicted, tileCounts));
+    } else {
+      stageOne.want([...all.values()]);
+    }
   };
 
-  const writeUniform = (viewProj: Float32Array) => {
+  const writeUniform = (viewProj: Float32Array, buffer = uniform) => {
     const data = new Float32Array(28);
     data.set(viewProj, 0);
     data.set([base.width, base.height, levelCount, 0], 16);
     data.set([cfg.atlasSize, cache.stride, archive.border, archive.payload], 20);
     data.set([cfg.debug, cfg.planeSize, 1 / cfg.feedbackDivisor, 8], 24);
-    device.queue.writeBuffer(uniform, 0, data);
+    device.queue.writeBuffer(buffer, 0, data);
   };
 
   let tStart = performance.now();
@@ -305,6 +416,13 @@ async function main() {
       frames: m.frames,
     });
   };
+
+  const summarize = (values: number[]) => {
+    const s = [...values].sort((a, b) => a - b);
+    const at = (p: number) => (s.length ? s[Math.min(s.length - 1, Math.floor(s.length * p))] : 0);
+    return { count: s.length, p50: at(0.5), p95: at(0.95), p99: at(0.99), max: at(1) };
+  };
+  let predictedPasses = 0;
 
   const finish = (now: number) => {
     finished = true;
@@ -343,6 +461,13 @@ async function main() {
       archiveVersion: archive.version,
       longestFallbackMs: Math.max(m.longestFallbackMs, m.fallbackStreakStart === null ? 0 : now - m.fallbackStreakStart),
       requestLog: archive.requestLog,
+      currentMs: summarize(currentLatencies),
+      tail,
+      preempted: v2?.preempted ?? 0,
+      memoryHits: v2?.memoryHits ?? 0,
+      predictedPasses,
+      p99RequestMs: v2?.p99() ?? 0,
+      unusedBytes: archive.counters.bytes - m.tilesUploaded * (archive.version >= 2 ? archive.tileBytes : 0),
       latencyMs: { count: sorted.length, p50: pct(0.5), p95: pct(0.95), p99: pct(0.99), max: sorted.length ? sorted[sorted.length - 1] : 0 },
       timeline: m.timeline,
       trace: traceLog,
@@ -351,10 +476,10 @@ async function main() {
     w.vtDone = true;
   };
 
-  const renderPass = (encoder: GPUCommandEncoder, view: GPUTextureView, pipeline: GPURenderPipeline) => {
+  const renderPass = (encoder: GPUCommandEncoder, view: GPUTextureView, pipeline: GPURenderPipeline, group = terrainGroup) => {
     const pass = encoder.beginRenderPass({ colorAttachments: [{ view, clearValue: { r: 0, g: 0, b: 0, a: 0 }, loadOp: 'clear', storeOp: 'store' }] });
     pass.setPipeline(pipeline);
-    pass.setBindGroup(0, terrainGroup);
+    pass.setBindGroup(0, group);
     pass.draw(6);
     pass.end();
   };
@@ -376,6 +501,7 @@ async function main() {
     } else {
       pose = POSES[cfg.pose];
     }
+    predictor.push(now, pose);
     writeUniform(viewProjection(pose.pos, pose.target, cfg.width / cfg.height));
     upload();
     const missing = latestWanted.some((r) => !cache.isResident(r.key));
@@ -394,15 +520,26 @@ async function main() {
     const encoder = device.createCommandEncoder();
     const slotIndex = cfg.skip.includes('feedback') ? -1 : stagingBusy.indexOf(false);
     if (slotIndex >= 0) {
-      encoder.clearBuffer(counts);
-      encoder.clearBuffer(found, 0, 4);
-      renderPass(encoder, feedback.createView(), feedbackPipeline);
-      const pass = encoder.beginComputePass();
-      pass.setPipeline(dedupPipeline);
-      pass.setBindGroup(0, dedupGroup);
-      pass.dispatchWorkgroups(Math.ceil(fbW / 8), Math.ceil(fbH / 8));
-      pass.end();
-      encoder.copyBufferToBuffer(found, 0, staging[slotIndex], 0, foundSize);
+      const collect = (group: GPUBindGroup, offset: number) => {
+        encoder.clearBuffer(counts);
+        encoder.clearBuffer(found, 0, 4);
+        renderPass(encoder, feedback.createView(), feedbackPipeline, group);
+        const pass = encoder.beginComputePass();
+        pass.setPipeline(dedupPipeline);
+        pass.setBindGroup(0, dedupGroup);
+        pass.dispatchWorkgroups(Math.ceil(fbW / 8), Math.ceil(fbH / 8));
+        pass.end();
+        encoder.copyBufferToBuffer(found, 0, staging[slotIndex], offset, foundSize);
+      };
+      const next = v2 && cfg.prefetch ? predictor.ahead(Math.min(1000, v2.p99() + 50)) : null;
+      encoder.clearBuffer(staging[slotIndex], foundSize, 4);
+      if (next) {
+        writeUniform(viewProjection(next.pos, next.target, cfg.width / cfg.height), predictedUniform);
+        collect(predictedGroup, foundSize);
+        predictedPasses++;
+      }
+      collect(terrainGroup, 0);
+      encoder.copyBufferToBuffer(counts, 0, staging[slotIndex], 2 * foundSize, archive.tileCount * 4);
       stagingBusy[slotIndex] = true;
     } else {
       m.skippedFeedback++;
@@ -420,7 +557,8 @@ async function main() {
         const data = new Uint32Array(buf.getMappedRange().slice(0));
         buf.unmap();
         stagingBusy[slotIndex] = false;
-        processFeedback(data.slice(1, 1 + Math.min(data[0], KEY_CAPACITY)));
+        const list = (at: number) => data.slice(at + 1, at + 1 + Math.min(data[at], KEY_CAPACITY));
+        processFeedback(list(0), list(foundSize / 4), data.subarray(foundSize / 2));
       });
     }
     if (wantShot) {

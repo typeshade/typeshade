@@ -1,4 +1,5 @@
 import type { Archive, TileRef } from './archive';
+import { SlotClock } from './slots';
 
 export interface RegionConfig {
   maxConcurrent: number;
@@ -21,6 +22,8 @@ export class RegionScheduler {
   tilesRequested = 0;
   aborted = 0;
   regionRequests = 0;
+  readonly slots = new SlotClock();
+  onIssue: (refs: Iterable<TileRef>) => void = () => {};
 
   constructor(
     private archive: Archive,
@@ -103,6 +106,8 @@ export class RegionScheduler {
   private run(id: string, flight: Flight, length: number) {
     this.flights.set(id, flight);
     this.active++;
+    this.slots.update(this.active >= this.config.maxConcurrent);
+    this.onIssue(flight.refs.values());
     const tileBytes = this.archive.tileBytes;
     const delivered = new Set<number>();
     const byIndex = new Map<number, TileRef>();
@@ -142,6 +147,7 @@ export class RegionScheduler {
       .finally(() => {
         this.flights.delete(id);
         this.active--;
+        this.slots.update(false);
         this.pump();
       });
   }

@@ -1,4 +1,5 @@
 import type { Archive, TileRef } from './archive';
+import { SlotClock } from './slots';
 
 export interface SchedulerConfig {
   maxConcurrent: number;
@@ -18,6 +19,8 @@ export class Scheduler {
   active = 0;
   wastedBytes = 0;
   tilesRequested = 0;
+  readonly slots = new SlotClock();
+  onIssue: (refs: Iterable<TileRef>) => void = () => {};
 
   constructor(
     private archive: Archive,
@@ -76,6 +79,8 @@ export class Scheduler {
       this.wastedBytes += length - run.reduce((a, r) => a + r.length, 0);
       this.tilesRequested += run.length;
       this.active++;
+      this.slots.update(this.active >= this.config.maxConcurrent);
+      this.onIssue(run);
       this.archive
         .fetchRange(start, length)
         .then((data) => this.onRange({ refs: run, data, start }))
@@ -85,6 +90,7 @@ export class Scheduler {
         })
         .finally(() => {
           this.active--;
+          this.slots.update(false);
           this.pump();
         });
     }

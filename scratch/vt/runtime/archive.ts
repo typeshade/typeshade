@@ -54,6 +54,8 @@ export class Archive {
   counters: Counters = { requests: 0, bytes: 0, inFlight: 0, maxInFlight: 0, fetchMs: 0 };
   requestLog: { range: string; start: number; headMs: number; endMs: number; bytes: number }[] = [];
 
+  blockBytes = Number(new URLSearchParams(location.search).get('chunks') ?? '0') * 1024;
+
   cacheMode: RequestCache = (new URLSearchParams(location.search).get('cache') ?? 'no-store') as RequestCache;
 
   constructor(readonly url: string) {
@@ -81,8 +83,20 @@ export class Archive {
     }
   }
 
+  blockUrl(block: number | 'first'): string {
+    const dir = this.url.slice(0, this.url.lastIndexOf('/'));
+    return `${dir}/chunks-${this.blockBytes / 1024}/${block === 'first' ? 'first' : `b${block}`}.bin`;
+  }
+
   async open(): Promise<void> {
-    const head = await this.fetchRange(0, this.firstBlockBytes);
+    let head: ArrayBuffer;
+    if (this.blockBytes) {
+      const parts: Uint8Array[] = [];
+      const { received } = await this.stream(this.blockUrl('first'), null, new AbortController().signal, (buffer) => (parts[0] = buffer));
+      head = parts[0].slice(0, received).buffer;
+    } else {
+      head = await this.fetchRange(0, this.firstBlockBytes);
+    }
     const magic = new TextDecoder().decode(new Uint8Array(head, 0, 8));
     if (magic === 'TSVTILE2' || magic === 'TSVTILE3') return this.openV2(head, magic === 'TSVTILE3' ? 3 : 2);
     if (magic !== 'TSVTILE1') throw new Error(`bad magic ${magic}`);
@@ -199,6 +213,42 @@ export class Archive {
       c.bytes += received;
       c.fetchMs += performance.now() - started;
       this.requestLog.push({ range: `bytes=${start}-${start + length - 1}${aborted ? ' aborted' : ''}`, start: started, headMs, endMs: performance.now() - started, bytes: received });
+    }
+    return { received, aborted };
+  }
+
+  async stream(url: string, range: { start: number; length: number } | null, signal: AbortSignal, onChunk: (buffer: Uint8Array, received: number) => void): Promise<{ received: number; aborted: boolean }> {
+    const c = this.counters;
+    c.requests++;
+    c.inFlight++;
+    const started = performance.now();
+    c.maxInFlight = Math.max(c.maxInFlight, c.inFlight);
+    const header = range ? `bytes=${range.start}-${range.start + range.length - 1}` : '';
+    let buffer = new Uint8Array(range?.length ?? 0);
+    let received = 0;
+    let aborted = false;
+    let headMs = 0;
+    try {
+      const response = await fetch(url, { headers: range ? { Range: header } : {}, cache: this.cacheMode, signal });
+      headMs = performance.now() - started;
+      if (response.status !== (range ? 206 : 200)) throw new Error(`request returned ${response.status}`);
+      if (!range) buffer = new Uint8Array(Number(response.headers.get('content-length')));
+      const reader = response.body!.getReader();
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer.set(value, received);
+        received += value.length;
+        c.bytes += value.length;
+        onChunk(buffer, received);
+      }
+    } catch (e) {
+      if ((e as Error).name !== 'AbortError') throw e;
+      aborted = true;
+    } finally {
+      c.inFlight--;
+      c.fetchMs += performance.now() - started;
+      this.requestLog.push({ range: `${range ? header : url}${aborted ? ' aborted' : ''}`, start: started, headMs, endMs: performance.now() - started, bytes: received });
     }
     return { received, aborted };
   }
