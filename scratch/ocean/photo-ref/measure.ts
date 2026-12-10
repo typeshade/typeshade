@@ -222,7 +222,7 @@ if (import.meta.main) {
   if (args[0] === '--photos' || args.length === 0) {
     const dir = join(here, 'masks');
     for (const f of existsSync(dir) ? (await import('node:fs')).readdirSync(dir).sort() : []) {
-      if (!f.endsWith('.json') || f.startsWith('render-')) continue;
+      if (!f.endsWith('.json') || f.startsWith('render-') || f.startsWith('sheet-')) continue;
       const stem = basename(f, '.json');
       run(stem, load(join(here, 'img', `${stem}.jpg`)), join(dir, f));
     }
