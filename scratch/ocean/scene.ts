@@ -28,6 +28,8 @@ export interface SceneState {
   chlorophyll?: number;
   /** Factor from the simulated residual foam to the share of the surface it covers. */
   foamScale?: number;
+  /** Extra grey extinction of the air, 1/m. */
+  haze?: number;
 }
 
 const q = new URLSearchParams(location.search);
@@ -279,7 +281,7 @@ export async function createScene(device: Device, context: unknown | null, width
       const index = parts.index ?? 0;
       const V = view(cam, mode ? { ...st, debug: 29 } as SceneState : st, ocean, time, 0, mode ? jitterOf(mode, index) : [0, 0]);
       lap('view');
-      const A = atmosphereFor(sunOf(st));
+      const A = { ...atmosphereFor(sunOf(st)), haze: st.haze ?? 0 };
       lap('atmosphereFor');
       const O = optics ?? opticsOf([st.chlorophyll ?? 0.2, ocean]);
       lap('opticsFor');

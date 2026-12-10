@@ -8,7 +8,7 @@ import type { PostMode } from './scene.ts';
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 export function viewFromQuery(num: (k: string, d: number) => number) {
-  const st = { sunElevation: num('sun', 0.5), sunAzimuth: num('saz', 2.9), exposure: num('exp', 4), chlorophyll: num('chl', 0.2), debug: num('debug', 0), foamScale: 1 };
+  const st = { sunElevation: num('sun', 0.5), sunAzimuth: num('saz', 2.9), exposure: num('exp', 4), chlorophyll: num('chl', 0.2), debug: num('debug', 0), foamScale: 1, haze: hazeFor(num('vis', 20)) };
   const cam = { azimuth: num('az', 2.5), elevation: num('el', 0), radius: num('r', 20), height: num('hgt', 6), tx: num('tx', -300), tz: num('tz', 0), fov: num('fov', 0.9) };
   return { st, cam };
 }
@@ -18,6 +18,9 @@ export const whitecapCoverage = (u10: number) => 3.84e-6 * u10 ** 3.41;
 /** Mean drawn opacity per unit of mean foam share, measured with debug 30 (REPORT.md section 18). */
 export const FOAM_OPACITY = 0.64;
 export const foamScaleFor = (u10: number, meanResidual: number) => whitecapCoverage(u10) / (meanResidual * FOAM_OPACITY);
+
+/** Koschmieder: a meteorological range of `km` has the extinction 3.912 / range; 0 is no haze. */
+export const hazeFor = (km: number) => (km > 0 ? 3.912 / (km * 1000) : 0);
 
 export function pngOf(px: Uint8Array | Uint8ClampedArray, W: number, H: number, bgr = false): string {
   const c = document.createElement('canvas');

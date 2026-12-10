@@ -2,7 +2,7 @@
 
 import { V, viewDir, gridCorner } from "./frame.shade.ts";
 import { bedHeight } from "./terrain.shade.ts";
-import { skyRadiance, sunDisc, aerial } from "./sky.shade.ts";
+import { skyRadiance, sunDisc, aerial, A } from "./sky.shade.ts";
 import { groundShade } from "./bed.shade.ts";
 
 interface SceneOut {
@@ -41,7 +41,8 @@ export function terrainFs(t: TerrainVarying): SceneOut {
   const g = groundShade(t.world, false);
   const toEye = normalize(V.camera - t.world);
   let radiance = g.radiance;
-  if (g.under < 0.5) {
+  // The water pass blends this colour at the water line, so with haze the bed has it too.
+  if (g.under < 0.5 || A.haze > 0) {
     radiance = aerial(radiance, -toEye, distance(V.camera, t.world));
   }
   if (V.debug == 1) {

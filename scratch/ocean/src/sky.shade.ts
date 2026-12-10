@@ -17,6 +17,7 @@ export class Atmosphere {
   sunCosRadius: f32;
   sunSolidAngle: f32;
   observer: f32;
+  haze: f32;
   tile: vec2;
 }
 
@@ -128,8 +129,11 @@ export function sunDisc(dir: vec3, sunIrradiance: vec3): vec3 {
   return (sunIrradiance / A.sunSolidAngle) * smoothstep(A.sunCosRadius - 2e-6, A.sunCosRadius + 2e-6, dot(dir, A.sunDir));
 }
 
+// Extinction along the view ray and the light that the air adds, which tends to the sky at the
+// horizon of the same azimuth. A.haze is the extra grey extinction of the marine boundary layer,
+// 1/m; the baked sky does not have it.
 export function aerial(radiance: vec3, viewDirection: vec3, range: f32): vec3 {
-  const through = exp(-(A.rayleigh + vec3(A.mieExtinction)) * range);
+  const through = exp(-(A.rayleigh + vec3(A.mieExtinction + A.haze)) * range);
   const flat = normalize(vec3(viewDirection.x, 0.015, viewDirection.z));
   return radiance * through + skyRadiance(flat) * (vec3(1, 1, 1) - through);
 }
