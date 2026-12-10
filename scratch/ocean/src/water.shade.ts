@@ -74,8 +74,12 @@ export function screenVs(vi: builtin<"vertex_index">): vec4 {
 
 @fragment
 export function blitFs(p: builtin<"position">): vec4 {
-  const linear = textureLoad(sceneColor, vec2i(p.xy), 0).rgb;
-  return vec4(select(display(linear, V.exposure), linear, V.debug > 19.5), 1);
+  const px = vec2i(p.xy);
+  const linear = textureLoad(sceneColor, px, 0).rgb;
+  const depth = textureLoad(sceneDepth, px, 0).x;
+  // V.debug 29 is the frame that post.shade.ts resolves: linear, with the distance in alpha.
+  const range = select(distance(unproject(px, depth), V.camera), 60000.0, depth > 0.99999);
+  return vec4(select(display(linear, V.exposure), linear, V.debug > 19.5), select(1.0, range, V.debug == 29));
 }
 
 function cellular(p: vec2): vec2 {
@@ -212,7 +216,8 @@ export function fs(w: WaterVarying): vec4 {
   const straightBed = unproject(px, straightDepth);
   const straightSky = straightDepth > 0.99999;
   if (V.waterOff > 0 || (!straightSky && distance(straightBed, V.camera) < range)) {
-    return vec4(select(display(straight, V.exposure), straight, V.debug > 19.5), 1);
+    const there = select(distance(straightBed, V.camera), 60000.0, straightSky);
+    return vec4(select(display(straight, V.exposure), straight, V.debug > 19.5), select(1.0, there, V.debug == 29));
   }
   const inWater = refract(-toEye, n, 1 / O.index);
   const reach = bedReach(w.world, inWater);
@@ -248,7 +253,7 @@ export function fs(w: WaterVarying): vec4 {
   const cover = foamCover(w.ground, active, residual, footprint);
   const foamNormal = normalize(n + vec3(0, 1, 0));
   const foamLight = V.sunIrradiance * max(dot(foamNormal, sun), 0) + V.skyIrradiance;
-  const foamOn = select(1.0, select(0.0, 1.0, V.debug == 22), V.debug > 19.5);
+  const foamOn = select(1.0, select(0.0, 1.0, V.debug == 22 || V.debug == 29), V.debug > 19.5);
   color = mix(color, (foamLight * O.foamAlbedo) / PI, cover * foamOn);
   if (V.debug == 4) {
     color = through;
@@ -277,5 +282,5 @@ export function fs(w: WaterVarying): vec4 {
   color = aerial(color, -toEye, range);
   const edge = smoothstep(0.0, 0.03, path);
   color = mix(straight, color, edge);
-  return vec4(select(display(color, V.exposure), color, V.debug > 19.5), 1);
+  return vec4(select(display(color, V.exposure), color, V.debug > 19.5), select(1.0, range, V.debug == 29));
 }

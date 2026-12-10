@@ -4,6 +4,7 @@ import { atmosphereFor, cascadesFor, opticsFor, shoalTables } from './physics.ts
 import sceneModule from './src/scene.shade.ts';
 import waterModule from './src/water.shade.ts';
 import shoreModule from './src/shore.shade.ts';
+import postModule from './src/post.shade.ts';
 import { Pacer, pacerOptions } from './pacer.ts';
 import { invert, lookAt, mul, perspective, type Vec3 } from './mat.ts';
 import { MATERIALS, PATCH, TERRAIN, TERRAIN_N, shoreFor, type OceanSettings } from './settings.ts';
@@ -42,6 +43,30 @@ export interface FrameParts {
   terrainCount?: number;
   waterCount?: number;
   timings?: Record<string, number>;
+  /** Draw into the HDR frame and resolve it in a post pass. Without it the frame goes to the screen as before. */
+  post?: PostMode;
+  postPass?: boolean;
+  /** Sample number of the jitter sequence and of the accumulation. */
+  index?: number;
+  /** Weight of the new frame in the temporal resolve. */
+  blend?: number;
+}
+
+export type PostMode = 'none' | 'fxaa' | 'taa' | 'accum';
+const POST_MODE: Record<PostMode, number> = { none: 0, fxaa: 1, taa: 2, accum: 3 };
+export const TAA_PHASES = 8;
+export const TAA_BLEND = 0.1;
+
+const halton = (i: number, base: number) => {
+  let f = 1, r = 0;
+  for (let k = i; k > 0; k = Math.floor(k / base)) { f /= base; r += f * (k % base); }
+  return r;
+};
+/** Offset of the sample from the pixel centre, in pixels. */
+export function jitterOf(mode: PostMode, index: number): [number, number] {
+  if (mode !== 'taa' && mode !== 'accum') return [0, 0];
+  const i = (mode === 'taa' ? index % TAA_PHASES : index) + 1;
+  return [halton(i, 2) - 0.5, halton(i, 3) - 0.5];
 }
 
 export async function createScene(device: Device, context: unknown | null, width: number, height: number, format: string, terrainTex: unknown, modules?: { scene: typeof sceneModule; water: typeof waterModule }) {
@@ -71,6 +96,16 @@ export async function createScene(device: Device, context: unknown | null, width
   const sceneDepthBuffer = device.texture({ size: [width, height], format: 'depth24plus' });
   const depth = device.texture({ size: [width, height], format: 'depth24plus' });
   const colorTex = device.texture({ size: [width, height], format });
+  const postProgram = device.load(postModule);
+  const [blitHdr, waterHdr, post] = await Promise.all([
+    waterProgram.render({ vertex: 'screenVs', fragment: 'blitFs', targets: [HDR], depth: { format: 'depth24plus', compare: 'always', write: false } }),
+    waterProgram.render({ vertex: 'vs', fragment: 'fs', targets: [HDR], depth: { format: 'depth24plus', compare: 'less' } }),
+    postProgram.render({ vertex: 'postVs', fragment: 'postFs', targets: [format, HDR] }),
+  ]);
+  const hdr = device.texture({ size: [width, height], format: HDR });
+  const histories = [0, 1].map(() => device.texture({ size: [width, height], format: HDR }));
+  let historyFlip = 0;
+  let previous: number[] | undefined;
   const smp = device.sampler({ filter: 'linear', address: 'repeat' });
   const clampSmp = device.sampler({ filter: 'linear', address: 'clamp' });
   const wets = [0, 1].map(() => device.texture({ size: [TERRAIN_N, TERRAIN_N], format: 'rgba16float', storage: true }));
@@ -128,7 +163,7 @@ export async function createScene(device: Device, context: unknown | null, width
     return light;
   }
 
-  function view(cam: CameraState, st: SceneState, ocean: OceanSettings, time: number, dt: number) {
+  function view(cam: CameraState, st: SceneState, ocean: OceanSettings, time: number, dt: number, jitter: [number, number] = [0, 0]) {
     const tx = cam.tx ?? 0, tz = cam.tz ?? 0;
     const eye: Vec3 = [
       tx + Math.sin(cam.azimuth) * Math.cos(cam.elevation) * cam.radius,
@@ -138,6 +173,9 @@ export async function createScene(device: Device, context: unknown | null, width
     const target: Vec3 = [tx, cam.height * 0.4, tz];
     const fovY = cam.fov ?? 0.9;
     const proj = perspective(fovY, width / height, 0.5, FAR);
+    // A shift of the projection by (-jx, -jy) pixels puts the sample of a pixel at its centre plus the jitter.
+    proj[8] = (2 * jitter[0]) / width;
+    proj[9] = (-2 * jitter[1]) / height;
     const vp = mul(proj, lookAt(eye, target));
     const fwd = [target[0] - eye[0], target[1] - eye[1], target[2] - eye[2]];
     const pitch = Math.asin(fwd[1]! / Math.hypot(...fwd));
@@ -220,13 +258,23 @@ export async function createScene(device: Device, context: unknown | null, width
     draw(cam: CameraState, st: SceneState, ocean: OceanSettings, time: number, textures: { disp: unknown; slope: unknown; foam: unknown }) {
       return this.frameParts(cam, st, ocean, time, textures, {}).then((f) => f.submit());
     },
+    /** Call after the post pass of a frame: the frame becomes the history of the next one. */
+    endFrame(cam: CameraState, st: SceneState, ocean: OceanSettings) {
+      previous = view(cam, st, ocean, 0, 0).viewProj;
+      historyFlip = 1 - historyFlip;
+    },
+    resetHistory() {
+      previous = undefined;
+    },
     async frameParts(cam: CameraState, st: SceneState, ocean: OceanSettings, time: number, textures: { disp: unknown; slope: unknown; foam: unknown }, parts: FrameParts, optics?: ReturnType<typeof opticsFor>) {
       const T = parts.timings;
       let mark = performance.now();
       const lap = (name: string) => { const now = performance.now(); if (T) T[name] = (T[name] ?? 0) + now - mark; mark = now; };
       await lightFor(st);
       lap('lightFor');
-      const V = view(cam, st, ocean, time, 0);
+      const mode = parts.post;
+      const index = parts.index ?? 0;
+      const V = view(cam, mode ? { ...st, debug: 29 } as SceneState : st, ocean, time, 0, mode ? jitterOf(mode, index) : [0, 0]);
       lap('view');
       const A = atmosphereFor(sunOf(st));
       lap('atmosphereFor');
@@ -243,11 +291,23 @@ export async function createScene(device: Device, context: unknown | null, width
           lap('draw.terrain');
         },
       );
-      if (parts.screenPass ?? true) f.pass({ color: [{ target: (context ?? colorTex) as never, clear: [0, 0, 0, 1] }], depth: { target: depth, clear: 1 } }, (p) => {
-        if (parts.blit ?? true) { p.draw(blit, { V, O, sceneColor } as never, { count: 3 }); lap('draw.blit'); }
-        if (parts.water ?? true) p.draw(water, { ...shared, ...textures, M, wetTex: wets[wetFlip]!, surfHist: surfs[surfFlip]!, sceneColor, sceneDepth } as never, { count: parts.waterCount ?? GRID[0] * GRID[1] * 6 });
+      const screen = (context ?? colorTex) as never;
+      if (parts.screenPass ?? true) f.pass({ color: [{ target: mode ? hdr : screen, clear: mode ? [0, 0, 0, 60000] : [0, 0, 0, 1] }], depth: { target: depth, clear: 1 } }, (p) => {
+        if (parts.blit ?? true) { p.draw(mode ? blitHdr : blit, { V, O, sceneColor, sceneDepth } as never, { count: 3 }); lap('draw.blit'); }
+        if (parts.water ?? true) p.draw(mode ? waterHdr : water, { ...shared, ...textures, M, wetTex: wets[wetFlip]!, surfHist: surfs[surfFlip]!, sceneColor, sceneDepth } as never, { count: parts.waterCount ?? GRID[0] * GRID[1] * 6 });
         lap('draw.water');
       });
+      if (mode && (parts.postPass ?? true)) {
+        const still = view(cam, st, ocean, time, 0);
+        // The first frame of a history has nothing to blend with.
+        const first = previous === undefined;
+        const blend = mode === 'accum' ? 1 / (index + 1) : first ? 1 : parts.blend ?? TAA_BLEND;
+        const P = { invViewProj: V.invViewProj, viewProj0: still.viewProj, prevViewProj0: previous ?? still.viewProj, camera: V.camera, mode: POST_MODE[mode], screen: [width, height], blend, exposure: st.exposure };
+        f.pass({ color: [{ target: screen, clear: [0, 0, 0, 1] }, { target: histories[1 - historyFlip]!, clear: [0, 0, 0, 1] }] }, (p) => {
+          p.draw(post, { P, O, current: hdr, history: histories[historyFlip]!, linearSmp: clampSmp } as never, { count: 3 });
+        });
+        lap('draw.post');
+      }
       lap('pass.end');
       return f;
     },

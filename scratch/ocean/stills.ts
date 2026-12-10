@@ -2,7 +2,8 @@
 // submissions (sky and terrain; blit and water), after the same warm-up steps as `frametime`.
 import { census, hardStop, setPhase } from './census.ts';
 import { loadCachedState } from './cacheworld.ts';
-import type { Ctx } from './ptcommon.ts';
+import { b64, type Ctx } from './ptcommon.ts';
+import type { PostMode } from './scene.ts';
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
@@ -41,25 +42,62 @@ export async function warmFrames(draw: (parts: object) => Promise<{ submit(): Pr
   }
 }
 
+// post=none|fxaa|taa|accum picks the resolve (without it the frame goes straight to the screen).
+// n: frames of the accumulation, or of a temporal run on a frozen scene.
+// anim=M: M wave steps of dt seconds that end at the cached time; a temporal run draws each one,
+// every other run draws only the final state, so all of them show the same instant.
 export async function stills(ctx: Ctx) {
   const { params, out, num } = ctx;
   const W = num('w', 1920), H = num('h', 1080);
   const tag = params.get('tag') ?? 'scene';
+  const post = (params.get('post') ?? undefined) as PostMode | undefined;
+  const anim = num('anim', 0), dt = num('dt', 1 / 60), pan = num('pan', 0);
+  const n = num('n', post === 'taa' ? 32 : post === 'accum' ? 64 : 1);
+  const blend = params.has('blend') ? num('blend', 0.1) : undefined;
   const { st, cam } = viewFromQuery(num);
   const { sim, scene, ocean, time } = await loadCachedState(ctx, W, H, 'rgba8unorm', st, { map: false, open: 0 });
-  const textures = { disp: sim.disp, slope: sim.slope, foam: sim.foamTexture };
-  const draw = (parts: object) => scene.frameParts(cam, st, ocean, time, textures, parts);
-  await warmFrames(draw);
-  setPhase('still');
-  for (const part of [{ screenPass: false }, { scenePass: false }]) {
-    await (await draw(part)).submit();
-    await sleep(20);
-    await hardStop('still');
+  const textures = () => ({ disp: sim.disp, slope: sim.slope, foam: sim.foamTexture });
+  const draw = (parts: object, view = cam, at = time) => scene.frameParts(view, st, ocean, at, textures(), parts);
+  await warmFrames(draw, post ? { post, postPass: false } : {});
+  if (post) {
+    await (await draw({ post, scenePass: false, screenPass: false })).submit();
+    await sleep(50);
+    await hardStop('post warm-up');
   }
-  const px = await scene.read();
+  scene.resetHistory();
+
+  const frame = async (index: number, view = cam, at = time) => {
+    const parts = post ? [{ post, index, screenPass: false, postPass: false }, { post, index, scenePass: false, blend }] : [{ screenPass: false }, { scenePass: false }];
+    let busy = 0;
+    for (const part of parts) {
+      const f = await draw(part, view, at);
+      const t0 = performance.now();
+      await f.submit();
+      busy += performance.now() - t0;
+    }
+    if (post) scene.endFrame(view, st, ocean);
+    await sleep(busy * 0.45);
+    await hardStop('still');
+  };
+
+  setPhase('still');
+  if (anim > 0) {
+    await sim.bake(ocean);
+    for (let k = 0; k < anim; k++) {
+      const at = time - (anim - 1 - k) * dt;
+      setPhase('sim');
+      await sim.step(ocean, at, dt);
+      setPhase('still');
+      if (post === 'taa') await frame(k, { ...cam, azimuth: cam.azimuth - (anim - 1 - k) * dt * pan }, at);
+    }
+    if (post !== 'taa') for (let i = 0; i < n; i++) await frame(i);
+  } else for (let i = 0; i < n; i++) await frame(i);
+
+  const px = (await scene.read()) as Uint8Array;
   const c = await census();
   console.log(`census: ${JSON.stringify(c)}`);
   await hardStop('end of run');
-  out.files = { [`still-6-${tag}.png`]: pngOf(px as Uint8Array, W, H) };
+  out.files = { [`still-6-${tag}.png`]: pngOf(px, W, H) };
+  if (num('raw', 0) === 1) (out.files as Record<string, string>)[`raw/aa-${tag}.rgba`] = b64(new Float32Array(new Uint8Array(px).buffer));
   out.done = true;
 }
