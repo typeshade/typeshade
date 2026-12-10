@@ -58,6 +58,7 @@ import {
   type TakenClears,
 } from './host-entry/pending-clears.js';
 export { pendingClears, type Clearable } from './host-entry/pending-clears.js';
+// Implements: Rule 10.2
 export { requestCallDevice } from './host-entry/request-device.js';
 export {
   Misfit,
