@@ -1,7 +1,7 @@
 ---
 id: '0178'
 title: Two uniform bindings of one struct compile for WebGL2, and reflect() names the GLSL block of each uniform binding
-status: accepted
+status: implemented
 rules:
   - '3.4'
   - '11.10'
@@ -25,7 +25,7 @@ downstream:
 
 | Field                         | Record                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Proposal 0178, `status: accepted`. The front matter is the identity and lifecycle authority.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| Identity and status           | Proposal 0178, `status: implemented`. The front matter is the identity and lifecycle authority.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | Date and attribution          | 2026-12-10, UTC (the drafting date). A Claude Code agent drafted it in a child session of the orchestrating session, from issue [#2198](https://github.com/typeshade/typeshade/issues/2198). The owner chose the design in the orchestrating session on 2026-12-10 (Owner's decisions, below). This row is attribution, not approval.                                                                                                                                                                                                                                                                                                                               |
 | Applicability / Effectivity   | `src/core/spelling-plan.ts` (`planTarget`, `uniformBlocks`), `src/core/backends/glsl/assembly.ts` (`emitGlslUbo`, the struct candidates of `assembleGlslParts`), `src/core/backends/glsl-block-values.ts`, `src/core/reflect/bind-entry.ts`, `src/core/reflect/module.ts`, `src/core/manifest.ts`, `src/core/manifest-types.ts`, `src/core/passes/gl-compute/uniform-blocks.ts`, `src/core/passes/mangle.ts`, `scripts/compile-gate.ts`, `examples/__emit-goldens__/`, `docs/language-design.md` Rules 3.4 and 11.10, `docs/use-typeshade-surface.md` §62 and §69. Target: GLSL ES 3.00 only. WGSL and the CPU oracle do not change. No release is assigned (OD-6). |
 | Review baseline               | `origin/main` at `85ce52e0e4cd72407b635ffc414cb5f106d47ceb`. Every "today" claim below was read or measured at that commit on 2026-12-10.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
@@ -558,11 +558,47 @@ Findings and answers:
 
 ### Configuration and validation record
 
-This record does not yet apply. Delivery requires: the implementing commits with
-`Change: 0178`; the unit test of P4 and the both-halves assertions green; `bun run gate:compile`
-green on ANGLE with the job of P4; the re-baked goldens and API surface; `bun run docs:impact`,
-`bun run docs:refs` and `bun run reqs:sync` worked through; and a record of each deviation from
-this text.
+- Delivered by pull request #2205, branch `claude/impl-0178-glsl-struct-blocks`, on `origin/main`
+  at `59f8aab5`. The commits say `Change: 0178`, except three that move code to make room
+  (`Change: none, room for 0178`). Site and editor delivery is not part of this record.
+- Functional checks that ran (2026-12-10, Bun 1.4.4, Vitest 5.0.5): the new
+  `src/core/backends/glsl/uniform-struct-blocks.test.ts` (9 tests, both halves through `bothTake`);
+  the tests of the files the change touched; the policy tests (file size, comment, test location,
+  both halves, vitest isolation, bundle ceiling, code shape); `bunx tsc --noEmit` for
+  `tsconfig.json` and `tsconfig.tests.json`; `bun scripts/bundle-boundary.ts`;
+  `bun scripts/changes.ts`.
+- The compile-gate job `uniform struct blocks (std140 offsets)` ran alone on ANGLE (SwiftShader,
+  Chromium from `/opt/pw-browsers/chromium`): offsets 0, 16, 28, 32, 48 and 64, strides 16 and 16,
+  size 112 for both blocks, equal to `reflect().uniforms`. The same job fails on the old text.
+  The whole `bun run gate:compile` did not run here, since the container's Playwright wants another
+  browser build. CI runs it.
+- Document audit: `bun run docs:impact` and `bun run docs:refs` worked through;
+  `bun run reqs:sync` and `python scripts/doorstop-check.py -C` clean after `doorstop review` of
+  RULE-0304, RULE-1110 and RULE-1207 and `doorstop clear` of SURF-003, SURF-026, SURF-049,
+  SURF-054, SURF-069, SURF-077 and SURF-078.
+- Not run here: `scripts/affected-tests.test.ts`, `scripts/scope-backtest.test.ts`,
+  `scripts/doc-test-selection.test.ts` and `scripts/publish-manifest.test.ts` fail the same way on
+  `origin/main` in this container (history and `dist/` are missing).
+- Deviations and dispositions:
+  - D1. A third move for room, `glStageOf` to `manifest/gl-stage.ts`. The baseline holds the exact
+    size, so the first move did not leave room. Closed.
+  - D2. The doc comments of the moved units (`dataTextureOf`, `constantsReadBy`, `glStageOf`) are
+    dropped, as in `54e2d11c`. Closed.
+  - D3. The block of a pass program's own struct uniforms (`_phx_size0`) is now `<name>_block_`, not
+    the struct name `_PhSize0`, since they are module-owned struct bindings (P5). Closed.
+  - D4. The refusal of case 2 covers the whole module, not one stage, and reaches a nested struct.
+    A host block struct that only a function parameter reaches is not refused. Open.
+  - D5. A module-owned struct binding is told from a bare uniform's synthetic struct by
+    `planned.member === b.name`, not by the struct name. Closed.
+  - D6. `glslBlock` also reports an `f64` uniform, which the writer lowers to a block. Closed.
+  - D7. `uniform<vec2<f64>>` (the lowered struct `DF64Vec2`) keeps the old named block and has no
+    `glslBlock`. Two of them would clash. Open; needs its own change.
+  - D8. `PackResource.glslBlock` has no doc comment, since `manifest-types.ts` is at the 400-line
+    limit and a doc comment is a banned comment line. Closed.
+  - D9. The test of P2's vertex input beside a struct binding and the check that every module-owned
+    uniform of a draw has a block name are not written. Open.
+  - D10. Bundle budgets set to the measured size (OD-18): `emit` +914 bytes, `runtime` +126,
+    `fuse` +32. Closed.
 
 ## What it owes downstream
 
