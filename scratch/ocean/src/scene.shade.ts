@@ -1,8 +1,7 @@
 "use typeshade";
 
 import { V, viewDir, gridCorner } from "./frame.shade.ts";
-import { bedHeight, terrainSample } from "./terrain.shade.ts";
-import { shoreLevel, waveFactor } from "./shore.shade.ts";
+import { bedHeight } from "./terrain.shade.ts";
 import { skyRadiance, sunDisc, aerial, A } from "./sky.shade.ts";
 import { groundShade } from "./bed.shade.ts";
 
@@ -39,13 +38,6 @@ export function terrainVs(vi: builtin<"vertex_index">): TerrainVarying {
 
 @fragment
 export function terrainFs(t: TerrainVarying): SceneOut {
-  // The water pass covers a bed that lies deeper than the troughs reach, and it shades the bed that
-  // it sees through the water itself, so this colour is never shown (REPORT.md section 21).
-  const here = terrainSample(t.world.xz);
-  const deep = shoreLevel(t.world.xz, max(-here.z, 0)) - t.world.y;
-  if (V.waterOff == 0 && V.debug != 1 && V.debug != 2 && 0.65 * deep > 0.4 + V.hs * waveFactor(-here.x)) {
-    return { color: vec4(0, 0, 0, 1), depth: t.pos.z };
-  }
   const g = groundShade(t.world, false);
   const toEye = normalize(V.camera - t.world);
   let radiance = g.radiance;
