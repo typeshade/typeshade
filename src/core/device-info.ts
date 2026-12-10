@@ -5,6 +5,16 @@ import { recommendFp64Flavor } from './fp64/flavor-select.js';
 import type { Fp64Flavor } from './passes/fp64-lower.js';
 import type { Tier } from './tiers.js';
 
+interface GlIdentityContext {
+  readonly VENDOR: number;
+  readonly RENDERER: number;
+  getParameter(name: number): unknown;
+  getExtension(name: 'WEBGL_debug_renderer_info'): {
+    readonly UNMASKED_VENDOR_WEBGL: number;
+    readonly UNMASKED_RENDERER_WEBGL: number;
+  } | null;
+}
+
 /** Frozen, JSON-serializable historical metadata of an opened device. It remains readable after
  * loss or disposal and does not identify the effective tier of an individual call.
  * Exported from `typeshade` and `typeshade/runtime` (change 0083). */
@@ -142,7 +152,7 @@ export function deviceInfo(
       Object.freeze({});
     webgpu = Object.freeze({ ...id, features: Object.freeze(features), limits });
   } else if (tier === 'webgl2' && native != null) {
-    const gl = native as WebGL2RenderingContext;
+    const gl = native as GlIdentityContext;
     const debug = read(() => gl.getExtension('WEBGL_debug_renderer_info'));
     const parameter = (name: number | undefined): string | null =>
       name === undefined ? null : text(read(() => gl.getParameter(name)));
