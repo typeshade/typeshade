@@ -85,7 +85,7 @@ export function f(c: bool, k: u32): u32 {
   return k + (c ? -1 : 2);
 }`,
       'TS8003',
-      'Type mismatch: cannot + u32 and f32 — no implicit int/float conversion. Cast explicitly: f32(intVal) or i32(floatVal) / u32(floatVal).',
+      'The value has to fit: -1 is outside u32, which holds 0 to 4294967295 (§13).',
     );
     expect(halves.compiler).toHaveLength(1);
   });
