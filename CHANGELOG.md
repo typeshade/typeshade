@@ -230,9 +230,9 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
   follows. A host-owned `std140-block` binding keeps its text. Before:
   `layout(std140) uniform P { vec4 k; } a;` twice, which WebGL2 refuses. After:
   `struct P { vec4 k; }; layout(std140) uniform a_block_ { P a; };`. Bundle budgets set to the
-  measured size (OD-18): `typeshade/runtime` bytes 197921 to 198047, split total 200097 to
-  200109; `typeshade/emit` 130326 to 131245 (initial, total and bytes); `typeshade/fuse` bytes
-  128597 to 128629, split total 128969 to 129012.
+  measured size (OD-18): `typeshade/runtime` bytes 197921 to 198072, split total 200097 to
+  200145; `typeshade/emit` 130326 to 131271 (initial, total and bytes); `typeshade/fuse` bytes
+  128597 to 128678, split total 128969 to 129050.
 - **A WebGL2 kernel program is compiled once for each context** (change 0174, milestone 2). The
   program cache of `src/core/host-kernel-gl.ts` was keyed by the loop alone, so a second context
   reused a program made on the first and WebGL2 refused it. It is keyed by context and loop.
