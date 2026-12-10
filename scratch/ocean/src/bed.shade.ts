@@ -40,18 +40,19 @@ export class Ground {
   under: f32;
 }
 
-function sunShadow(world: vec3): f32 {
+// `steps` and `growth` set the march: the bed seen through the water takes a coarser one.
+function sunShadow(world: vec3, steps: i32, growth: f32): f32 {
   const sun = V.sunDir;
   const flat = length(sun.xz);
   const dir = sun.xz / max(flat, 1e-4);
   const rise = sun.y / max(flat, 1e-4);
   let lit = 1.0;
   let reach = M.cell * 1.5;
-  for (let i = 0; i < 28; i++) {
+  for (let i = 0; i < steps; i++) {
     const h = bedHeight(world.xz + dir * reach);
     const ray = world.y + rise * reach;
     lit = min(lit, clamp(((ray - h) / reach) * 12 + 0.5, 0, 1));
-    reach *= 1.22;
+    reach *= growth;
   }
   return lit;
 }
@@ -119,7 +120,7 @@ export function groundShade(world: vec3, submerged: bool): Ground {
   const bumpiness = (1 - smoothstep(60, 300, distance(V.camera, world))) * 0.5 * rockW + 0.08 * sandW + 0.25 * grassW + 0.2 * soilW;
   const e = 0.35;
   let bump = vec2(0, 0);
-  if (seen > 0) {
+  if (seen > 0 && !submerged) {
     bump = vec2(fbm((p + vec2(e, 0)) / 1.3, 3) - fbm((p - vec2(e, 0)) / 1.3, 3), fbm((p + vec2(0, e)) / 1.3, 3) - fbm((p - vec2(0, e)) / 1.3, 3)) * seen;
   }
   const n = normalize(coarse + vec3(-bump.x, 0, -bump.y) * (bumpiness / (2 * e)) * 1.3);
@@ -132,7 +133,13 @@ export function groundShade(world: vec3, submerged: bool): Ground {
   const sun = V.sunDir;
   let shadow = 1.0;
   if (seen > 0) {
-    shadow = mix(1, sunShadow(world), seen);
+    let steps: i32 = 28;
+    let growth = 1.22;
+    if (submerged) {
+      steps = 12;
+      growth = 1.55;
+    }
+    shadow = mix(1, sunShadow(world, steps, growth), seen);
   }
   const skyVis = 0.5 + 0.5 * n.y;
   let sunLight = V.sunIrradiance * clamp(dot(n, sun), 0, 1) * shadow;

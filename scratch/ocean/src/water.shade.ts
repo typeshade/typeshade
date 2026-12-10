@@ -3,9 +3,9 @@
 import { V, viewDir, unproject, gridCorner } from "./frame.shade.ts";
 import { terrainSample, terrainTex, bedHeight, clampSmp } from "./terrain.shade.ts";
 import { groundShade, slope, smp } from "./bed.shade.ts";
-import { cellHash, hash32, unitOf } from "./noise.shade.ts";
+import { cellHash, hash32, unitOf, wnoise } from "./noise.shade.ts";
 import { aerial } from "./sky.shade.ts";
-import { shoreLevel, waveFactor, surfBreaking } from "./shore.shade.ts";
+import { Surf, shoreLevel, swashState, surfWaves, waveFactor, surfBreaking } from "./shore.shade.ts";
 import { O, fresnel, inScatter, deepReflectance, transmittance, display } from "./optics.shade.ts";
 import { slopeFrame, directionVariance, sunGlitter, meanFresnel, meanSky } from "./glitter.shade.ts";
 
@@ -32,10 +32,10 @@ const FOAM_TRACE: f32 = 0.055;
 const BUBBLE_ALBEDO: f32 = 0.2;
 // Water that the light of a thin foam crosses among the bubbles, m (REPORT.md section 20.1).
 const THIN_PATH: f32 = 3.0;
+const SURF_TAKEOVER: f32 = 0.4;
 
 declare const disp: texture_2d_array<f32>;
 declare const foam: texture_2d<f32>;
-declare const surfHist: texture_2d<f32>;
 declare const surfPrev: texture_2d<f32>;
 declare const surfNext: texture_storage_2d<"rgba16float", "write">;
 declare const sceneColor: texture_2d<f32>;
@@ -46,26 +46,6 @@ interface WaterVarying {
   ground: vec2;
   world: vec3;
   amplitude: f32;
-}
-
-// Gradient noise as gnoise of noise.shade.ts, with the gradient from the bits of one hash, so that
-// it needs no sine and cosine (REPORT.md section 20.0). The gradients fill a square that has the
-// mean square length of the unit circle.
-function squareGradient(p: vec2i): vec2 {
-  const h = hash32(u32(p.x) * 0x9e3779b1 + u32(p.y) * 0x7f4a7c15);
-  return vec2(f32(h & 0xffff), f32(h >> 16)) * (2.4494897 / 65535.0) - vec2(1.2247449, 1.2247449);
-}
-
-function wnoise(p: vec2): f32 {
-  const i = floor(p);
-  const f = p - i;
-  const u = f * f * f * (f * (f * 6 - 15) + 10);
-  const c = vec2i(i);
-  const a = dot(squareGradient(c), f);
-  const b = dot(squareGradient(c + vec2i(1, 0)), f - vec2(1, 0));
-  const d = dot(squareGradient(c + vec2i(0, 1)), f - vec2(0, 1));
-  const e = dot(squareGradient(c + vec2i(1, 1)), f - vec2(1, 1));
-  return mix(mix(a, b, u.x), mix(d, e, u.x), u.y) * 1.41421356;
 }
 
 function groundPoint(ndc: vec2): vec3 {
@@ -103,8 +83,10 @@ export function vs(vi: builtin<"vertex_index">): WaterVarying {
     offset += s.xyz * keep(c, spacing);
   }
   const t = terrainSample(g.xz);
-  const a = waveFactor(-t.x);
-  const world = vec3(g.x + offset.x * a, offset.y * a + shoreLevel(g.xz, max(-t.z, 0)), g.z + offset.z * a);
+  const surf = surfWaves(g.xz, t);
+  // In the surf zone the shore waves take over from the waves of the open sea.
+  const a = waveFactor(-t.x) * (1 - SURF_TAKEOVER * surf.weight);
+  const world = vec3(g.x + offset.x * a, offset.y * a + shoreLevel(g.xz, max(-t.z, 0)) + surf.height, g.z + offset.z * a);
   return { pos: V.viewProj * vec4(world, 1), ground: g.xz, world, amplitude: a };
 }
 
@@ -124,14 +106,16 @@ export function blitFs(p: builtin<"position">): vec4 {
 }
 
 function cellular(p: vec2): vec2 {
-  const base = floor(p);
+  // The four cells nearest to p. The sites keep to the middle 0.7 of their cells, so the two
+  // nearest sites are almost always among these four.
+  const base = floor(p - vec2(0.5, 0.5));
   const f = p - base;
   let nearest = 8.0;
   let second = 8.0;
-  for (let j = -1; j <= 1; j++) {
-    for (let i = -1; i <= 1; i++) {
+  for (let j = 0; j <= 1; j++) {
+    for (let i = 0; i <= 1; i++) {
       const h = cellHash(vec2i(base) + vec2i(i, j));
-      const site = vec2(f32(i), f32(j)) + vec2(unitOf(h), unitOf(hash32(h ^ 0x68bc21eb)));
+      const site = vec2(f32(i), f32(j)) + vec2(0.15, 0.15) + 0.7 * vec2(unitOf(h), unitOf(hash32(h ^ 0x68bc21eb)));
       const d = distance(site, f);
       second = select(second, select(d, nearest, d < nearest), d < second);
       nearest = min(nearest, d);
@@ -148,7 +132,7 @@ function foamNoise(p: vec2, footprint: f32): vec2 {
   let kept = 0.0;
   let size = 1.6;
   let amplitude = 0.5;
-  for (let o = 0; o < 6; o++) {
+  for (let o = 0; o < 5; o++) {
     const see = 1 - smoothstep(0.25, 0.7, footprint / size);
     if (see > 0) {
       sum += amplitude * see * wnoise(p / size + vec2(f32(o) * 5.3, f32(o) * 2.9));
@@ -193,7 +177,8 @@ function foamLook(label: vec2, active: f32, residual: f32, footprint: f32): Foam
   // A trace of foam covers little and costs as much as a patch, so it fades out below FOAM_TRACE.
   const raw = clamp(max(active, residual), 0, 1);
   const amount = raw * smoothstep(0.5 * FOAM_TRACE, FOAM_TRACE, raw);
-  const age = clamp(1 - 1.8 * active / max(residual, 1e-3), 0, 1);
+  // Most foam is one age or the other, so that only one of the two is computed.
+  const age = smoothstep(0.2, 0.8, 1 - 1.8 * active / max(residual, 1e-3));
   if (amount <= 0) {
     return { cover: 0, thick: 0, age: age, under: 0, height: 0 };
   }
@@ -379,6 +364,11 @@ export function fs(w: WaterVarying): vec4 {
   }
   labelSlope *= w.amplitude;
   stretch *= w.amplitude;
+  const still = terrainSample(w.ground);
+  let surf: Surf = { height: 0, slope: vec2(0, 0), active: 0, residual: 0, weight: 0, crest: 0, shift: vec2(0, 0) };
+  if (!skipped(128)) {
+    surf = surfWaves(w.ground, still);
+  }
   // Gusts: the ripples are stronger in patches that are drawn out downwind.
   const gustAt = vec2(dot(w.ground, vec2(cos(V.windAngle), sin(V.windAngle))) / 37, dot(w.ground, vec2(-sin(V.windAngle), cos(V.windAngle))) / 13);
   const gust = clamp(1 + 1.4 * wnoise(gustAt - vec2(V.time * 0.12, 0)) + 0.7 * wnoise(gustAt * 3.1 + vec2(4.1, 9.2)), 0.25, 1.9);
@@ -391,7 +381,7 @@ export function fs(w: WaterVarying): vec4 {
   }
   hidden = max(hidden + (gust - 1) * rippleVariance - gust * rippleVariance * rippleSeen * rippleSeen, 0.002);
   const area = max((1 + stretch.x) * (1 + stretch.y) - stretch.z * stretch.z, 0.25);
-  const slopes = vec2((1 + stretch.y) * labelSlope.x - stretch.z * labelSlope.y, (1 + stretch.x) * labelSlope.y - stretch.z * labelSlope.x) / area;
+  const slopes = vec2((1 + stretch.y) * labelSlope.x - stretch.z * labelSlope.y, (1 + stretch.x) * labelSlope.y - stretch.z * labelSlope.x) / area + surf.slope;
   // The simulated field has smooth contours; a bent lookup keeps a dense patch from being a disc.
   const ragged = 1.2 * vec2(wnoise(w.ground / 1.9), wnoise(w.ground / 1.9 + vec2(4.2, 7.9)));
   const foamAt = textureSample(foam, smp, (w.ground + ragged) / V.cascades[0].length);
@@ -445,12 +435,12 @@ export function fs(w: WaterVarying): vec4 {
   const sunScatter = beam * inScatter(dot(sunInWater, -inWater), path, -inWater.y, sunDown);
   const skyEnter = V.skyIrradiance * (1 - fresnel(0.5, O.index));
   const skyScatter = (skyEnter * deepReflectance() / PI) * (vec3(1, 1, 1) - transmittance(2 * path));
-  const still = terrainSample(w.ground);
-  const level = shoreLevel(w.ground, max(-still.z, 0));
+  const swash = swashState(w.ground, max(-still.z, 0));
+  const level = swash.x;
   // Water high on a wave is thin and steep, so more light crosses it, most of all against the sun.
   // A trough is deep and darker. The body colour changes with both.
   const lift = (w.world.y - level) / max(V.hs * w.amplitude, 0.3);
-  const high = smoothstep(-0.15, 0.55, lift) * smoothstep(0.03, 0.12, w.amplitude);
+  const high = max(smoothstep(-0.15, 0.55, lift) * smoothstep(0.03, 0.12, w.amplitude), surf.crest);
   const steep = smoothstep(0.05, 0.45, length(slopes));
   const flatSun = normalize(vec3(sun.x, 0, sun.z) + vec3(0, 0, 1e-5));
   const against = max(dot(-toEye, flatSun), 0);
@@ -460,20 +450,22 @@ export function fs(w: WaterVarying): vec4 {
   const leaving = (body + glow) * ((1 - reflectance) / (O.index * O.index));
 
   let color = leaving + sky * reflectance + sparkle;
-  const crest = crestOf(w.world.y, level, w.amplitude);
-  const patches = smoothstep(0.05, 0.45, wnoise(w.ground / 11 + vec2(V.time * 0.05, 0)));
-  const surf = surfBreaking(-still.x);
+  // Foam on the edge of the swash: dense while the water runs up, a thin rest while it drains.
   const thickness = w.world.y - terrainSample(w.world.xz).x;
-  const lip = (1 - smoothstep(0.015, 0.07, thickness)) * step(-0.5, still.z);
-  const front = frontOf(slopes);
-  const trail = textureSample(surfHist, clampSmp, w.ground / V.terrainSize + 0.5);
+  let edgeFoam = (1 - smoothstep(0.02, 0.16, thickness)) * (1 - smoothstep(12, 30, -still.z)) * step(-0.5, still.z);
+  if (edgeFoam > 0) {
+    edgeFoam *= smoothstep(-0.35, 0.3, wnoise(w.ground / 1.3 + vec2(2.0, 8.0)));
+  }
+  const uprush = 1 - smoothstep(0.3, 0.55, swash.y);
+  const drained = exp(-max(swash.y - 0.35, 0) * 0.5 * V.swashPeriod / 3.53);
   // V.foamScale sets the open-sea cover to the whitecap coverage of the wind (REPORT.md section 18).
-  const active = max(foamAt.x * V.foamScale, max(max(surf * crest * front, trail.x), lip));
-  const residual = max(foamAt.y * V.foamScale, max(max(surf * max(crest * max(front, 0.55), 0.3 * patches), trail.y), lip * 0.8));
+  // The surf zone and the swash write the same two amounts (REPORT.md section 20.2).
+  const active = max(foamAt.x * V.foamScale, max(surf.active, edgeFoam * uprush));
+  const residual = max(foamAt.y * V.foamScale, max(surf.residual, edgeFoam * 0.7 * drained));
   const foamPixel = sqrt(footprint * narrow);
   let froth: Foam = { cover: 0, thick: 0, age: 0, under: 0, height: 0 };
   if (!skipped(4)) {
-    froth = foamLook(w.ground, active, residual, foamPixel);
+    froth = foamLook(w.ground + surf.shift, active, residual, foamPixel);
   }
   let streak = 0.0;
   if (!skipped(8)) {
@@ -500,7 +492,7 @@ export function fs(w: WaterVarying): vec4 {
   const foamLight = V.sunIrradiance * max(dot(foamNormal, sun), 0) + V.skyIrradiance * (0.7 + 0.3 * foamNormal.y);
   // Foam reflects white only where its layer is thick. A thin layer is bubbles in the water, and
   // the water between them takes the red, so it reads light blue-green and not grey.
-  const dense = mix(smoothstep(0.1, 0.65, froth.thick) * (1 - 0.35 * froth.age), 0.5, streak / (streak + opacity + 1e-4));
+  const dense = mix(smoothstep(0.0, 0.36, froth.thick) * (1 - 0.2 * froth.age), 0.7, streak / (streak + opacity + 1e-4));
   const filtered = mix(transmittance(THIN_PATH), vec3(1, 1, 1), dense);
   color = mix(color, (foamLight * albedo) * filtered / PI, cover * foamOn);
   if (V.debug == 4) {

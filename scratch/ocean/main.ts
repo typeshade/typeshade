@@ -1,5 +1,5 @@
 import { createDevice, createSim, DEFAULTS, N, type OceanSettings } from './sim.ts';
-import { installCensus } from './census.ts';
+import { census, hardStop, installCensus, setPhase } from './census.ts';
 import { createScene, frameSubmissions, type CameraState, type SceneState } from './scene.ts';
 import { createTerrain } from './terragen.ts';
 import { validate } from './validate.ts';
@@ -269,23 +269,38 @@ async function interactive() {
   slider('wind', (v) => { s = { ...s, wind: v }; void sim.bake(s); });
   slider('sun', (v) => (st.sunElevation = v));
   // The first draw of each pipeline is slow, so it is made in steps, as in the stills.
+  // frames=N stops after N frames and reports every submission, with a rest after each frame.
+  const limit = num('frames', 0);
+  setPhase('sim');
   await sim.step(s, 1 / 60, 1 / 60);
   const textures = () => ({ disp: sim.disp, slope: sim.slope, foam: sim.foamTexture });
-  await warmFrames((parts) => scene.frameParts(cam, st, s, 0, textures(), parts), { post: 'taa', postPass: false });
+  await warmFrames((parts) => scene.frameParts(cam, st, s, 0, textures(), parts), scene.horizonOf(cam, st, s), { post: 'taa', postPass: false });
   await (await scene.frameParts(cam, st, s, 0, textures(), { post: 'taa', scenePass: false, screenPass: false })).submit();
   scene.resetHistory();
   let last = performance.now(), time = 0;
   const frame = async () => {
+    const began = performance.now();
+    setPhase('sim');
     const now = performance.now(), dt = Math.min(0.05, (now - last) / 1000);
     last = now; time += dt;
     await sim.step(s, time, dt);
     st.foamScale = liveFoamScale(s.wind);
+    setPhase('frame');
     // The submissions of the frame time of REPORT.md section 20.0, so that none passes 10 ms.
-    for (const part of frameSubmissions()) {
+    for (const part of frameSubmissions(scene.horizonOf(cam, st, s))) {
       await (await scene.frameParts(cam, st, s, time, textures(), { ...part, post: 'taa', index })).submit();
     }
     scene.endFrame(cam, st, s);
     index++;
+    if (limit > 0) {
+      await hardStop('demo');
+      if (index >= limit) {
+        console.log(`census: ${JSON.stringify(await census())}`);
+        out.done = true;
+        return;
+      }
+      await new Promise<void>((r) => setTimeout(r, (performance.now() - began) * 0.45));
+    }
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);

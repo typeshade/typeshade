@@ -50,7 +50,7 @@ export function pngOf(px: Uint8Array | Uint8ClampedArray, W: number, H: number, 
   return c.toDataURL('image/png').split(',')[1]!;
 }
 
-export async function warmFrames(draw: (parts: object) => Promise<{ submit(): Promise<unknown> }>, extra: object = {}) {
+export async function warmFrames(draw: (parts: object) => Promise<{ submit(): Promise<unknown> }>, horizon: number, extra: object = {}) {
   setPhase('warm');
   const steps = [
     { sky: false, terrain: false, blit: false, water: false },
@@ -59,7 +59,7 @@ export async function warmFrames(draw: (parts: object) => Promise<{ submit(): Pr
     { scenePass: false, water: false },
     { scenePass: false, waterCount: 6 * 320 },
     { scenePass: false, waterCount: 6 * 320 * 60 },
-    ...waterBands().map((band) => ({ scenePass: false, ...band })),
+    ...waterBands(horizon).map((band) => ({ scenePass: false, ...band })),
   ];
   for (const parts of steps) {
     await (await draw({ ...extra, ...parts })).submit();
@@ -86,8 +86,18 @@ export async function stills(ctx: Ctx) {
   st.foamScale = num('foam', foamScaleFor(ocean.wind, meanResidual));
   console.log(`foam: mean residual ${meanResidual.toFixed(5)}, scale ${st.foamScale.toFixed(3)}`);
   const textures = () => ({ disp: sim.disp, slope: sim.slope, foam: sim.foamTexture });
-  const draw = (parts: object, view = cam, at = time) => scene.frameParts(view, st, ocean, at, textures(), parts);
-  await warmFrames(draw, post ? { post, postPass: false } : {});
+  // tshift moves the clock of the shore waves; the cached open sea does not change with it.
+  const clock = time + num('tshift', 0);
+  // wet=1 rebuilds the wet sand of the cache with the swash of this build, over its last 24 s.
+  if (num('wet', 0) === 1) {
+    setPhase('wet');
+    await scene.wetInit(ocean);
+    for (let k = 96; k >= 1; k--) await scene.wetStep(ocean, clock - (k - 1) * 0.25, 0.25);
+    await hardStop('wet');
+  }
+  const draw = (parts: object, view = cam, at = clock) => scene.frameParts(view, st, ocean, at, textures(), parts);
+  const horizon = scene.horizonOf(cam, st, ocean);
+  await warmFrames(draw, horizon, post ? { post, postPass: false } : {});
   if (post) {
     await (await draw({ post, scenePass: false, screenPass: false })).submit();
     await sleep(50);
@@ -95,8 +105,8 @@ export async function stills(ctx: Ctx) {
   }
   scene.resetHistory();
 
-  const frame = async (index: number, view = cam, at = time) => {
-    const parts = frameSubmissions().map((band) => (post ? { ...band, post, index, blend } : band));
+  const frame = async (index: number, view = cam, at = clock) => {
+    const parts = frameSubmissions(horizon).map((band) => (post ? { ...band, post, index, blend } : band));
     let busy = 0;
     for (const part of parts) {
       const f = await draw(part, view, at);

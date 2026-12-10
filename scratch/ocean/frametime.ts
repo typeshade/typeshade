@@ -24,7 +24,8 @@ export async function frameTime(ctx: Ctx) {
   const textures = { disp: sim.disp, slope: sim.slope, foam: sim.foamTexture };
   const draw = (parts: object) => scene.frameParts(cam, st, ocean, time, textures, parts);
 
-  await warmFrames(draw, post ? { post, postPass: false } : {});
+  const horizon = scene.horizonOf(cam, st, ocean);
+  await warmFrames(draw, horizon, post ? { post, postPass: false } : {});
   if (post) {
     await (await draw({ post, scenePass: false, screenPass: false })).submit();
     await sleep(50);
@@ -34,7 +35,7 @@ export async function frameTime(ctx: Ctx) {
 
   const nothing = { sky: false, terrain: false, blit: false, water: false, postPass: false };
   let index = 0;
-  const bands = frameSubmissions();
+  const bands = frameSubmissions(horizon);
   const partsOf = (parts: object) => bands.map((band) => ({ ...band, ...(post ? { post } : {}), ...parts }));
   // skips=0,1,2: the frames take these masks in turn, so that a drift of the GPU hits all alike.
   const skips = (params.get('skips') ?? '0').split(',').map(Number);

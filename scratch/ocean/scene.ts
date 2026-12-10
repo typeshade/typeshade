@@ -65,14 +65,21 @@ export interface FrameParts {
 export type PostMode = 'none' | 'fxaa' | 'taa' | 'accum';
 const POST_MODE: Record<PostMode, number> = { none: 0, fxaa: 1, taa: 2, accum: 3 };
 export const TAA_PHASES = 8;
+/** Shares of the on-screen rows of the water grid that the bands of a frame take. The first band goes with sky and terrain. */
+const BAND_SHARES = [0.26, 0.37, 0.37];
 /**
- * Rows of the water grid where a frame is cut into submissions. About the lower half of the rows
- * lies below the screen, so the cut is above the middle (REPORT.md sections 19.4 and 20.0).
+ * The water grid cut into one band per submission. The grid reaches from below the screen to the
+ * horizon of the camera, so the cuts follow the horizon (REPORT.md section 20.2).
  */
-export const WATER_CUTS = [0, Number(q.get('cut') ?? 112), GRID[1]];
-export const waterBands = () => WATER_CUTS.slice(0, -1).map((from, i) => ({ waterFirst: 6 * GRID[0] * from, waterCount: 6 * GRID[0] * (WATER_CUTS[i + 1]! - from), keep: i > 0, blit: i === 0 }));
+export function waterBands(horizon: number) {
+  const first = Math.max(0, Math.floor((GRID[1] * (2.2 - 1.05)) / (horizon + 2.2)));
+  let share = 0;
+  const cuts = [0, ...BAND_SHARES.map((s) => { share += s; return Math.min(GRID[1], Math.round(first + (GRID[1] - first) * share)); })];
+  cuts[cuts.length - 1] = GRID[1];
+  return cuts.slice(0, -1).map((from, i) => ({ waterFirst: 6 * GRID[0] * from, waterCount: 6 * GRID[0] * (cuts[i + 1]! - from), keep: i > 0, blit: i === 0 }));
+}
 /** The submissions of one frame: sky and terrain go with the first band of water, the resolve with the last. */
-export const frameSubmissions = () => waterBands().map((band, i, all) => ({ ...band, scenePass: i === 0, postPass: i === all.length - 1 }));
+export const frameSubmissions = (horizon: number) => waterBands(horizon).map((band, i, all) => ({ ...band, scenePass: i === 0, postPass: i === all.length - 1 }));
 export const TAA_BLEND = 0.1;
 
 const halton = (i: number, base: number) => {
@@ -235,6 +242,7 @@ export async function createScene(device: Device, context: unknown | null, width
     readColorFloats: () => colorTex.readFloats(),
     readHdr: () => sceneColor.readFloats(),
     view,
+    horizonOf: (cam: CameraState, st: SceneState, ocean: OceanSettings) => view(cam, st, ocean, 0, 0).horizon,
     skyTex,
     skySmp,
     clampSmp,
@@ -316,7 +324,7 @@ export async function createScene(device: Device, context: unknown | null, width
       const load = parts.keep ? 'load' as const : 'clear' as const;
       if (parts.screenPass ?? true) f.pass({ color: [{ target: mode ? hdr : screen, clear: mode ? [0, 0, 0, 60000] : [0, 0, 0, 1], load }], depth: { target: depth, clear: 1, load } }, (p) => {
         if (parts.blit ?? true) { p.draw(mode ? blitHdr : blit, { V, O, sceneColor, sceneDepth } as never, { count: 3 }); lap('draw.blit'); }
-        if (parts.water ?? true) p.draw(mode ? waterHdr : water, { ...shared, V: { ...V, tile: [parts.waterFirst ?? 0, 0] }, ...textures, M, wetTex: wets[wetFlip]!, surfHist: surfs[surfFlip]!, sceneColor, sceneDepth } as never, { count: parts.waterCount ?? GRID[0] * GRID[1] * 6 });
+        if (parts.water ?? true) p.draw(mode ? waterHdr : water, { ...shared, V: { ...V, tile: [parts.waterFirst ?? 0, 0] }, ...textures, M, wetTex: wets[wetFlip]!, sceneColor, sceneDepth } as never, { count: parts.waterCount ?? GRID[0] * GRID[1] * 6 });
         lap('draw.water');
       });
       if (mode && (parts.postPass ?? true)) {

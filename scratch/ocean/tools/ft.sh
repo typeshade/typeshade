@@ -7,6 +7,9 @@ case $s in
   B) cam="tx=-900 tz=-900 az=4.114 el=0.05 r=20 hgt=3 sun=0.5 saz=2.9" ;;
   C) cam="tx=-900 tz=-900 az=4.114 el=0.05 r=20 hgt=3 sun=1 saz=2.9" ;;
   D) cam="tx=-900 tz=-900 az=4.114 el=0.0 r=20 hgt=2 sun=0.08 saz=-2.169" ;;
+  S1) s=A; cam="tx=-458.9 tz=422.3 az=-0.598 el=0.12 r=40 hgt=5 sun=0.5 saz=2.9" ;;
+  S2) s=A; cam="tx=-455 tz=425 az=-2.17 el=0.16 r=75 hgt=5 sun=0.5 saz=2.9" ;;
+  S3) s=A; cam="tx=-436 tz=438 az=-0.598 el=0.3 r=18 hgt=2 sun=0.5 saz=2.9" ;;
 esac
 mkdir -p results-realgpu/logs
 powershell -NoProfile -ExecutionPolicy Bypass -File tools/runlow.ps1 "results-realgpu/logs/$log.log" run.ts frametime cache=scene-$s tag=$tag $cam chl=0.2 post=taa budgetms=8 duty=0.7 "$@"

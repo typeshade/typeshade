@@ -1294,3 +1294,33 @@ Cause (inference from the code, supported by the stills `still-8-opt-C.png` and 
 Change (`src/water.shade.ts`): the foam light is white only where the layer is thick. A thin layer is filtered by the transmittance of `THIN_PATH` = 3 m of this water, which takes the red. The bubble cloud takes the same path and its albedo is 0.2 (before 0.13). All numbers artistic. The direction of the effect has a measurement behind it: foam reflectance falls towards the red and the near infrared, which Frouin, Schwindling and Deschamps 1996 (J. Geophys. Res. 101, C6, 14361-14371) attribute to the water among and under the bubbles (cited from memory, not read for this section).
 
 By eye: in C and A the patches read light blue-green, thick foam stays white. A faint brown smear near the bottom of A remains; it is in the section 19 still too and its source was not checked.
+
+### 20.2 Breaking wave by wave (`src/shore.shade.ts`, `surfWaves`)
+
+The surf zone is now computed from the time at each vertex and pixel. There is no history texture. What is gone from the renderer: the depth-keyed breaking band, its floor of `0.3 * patches`, the `lip` line and the `surfHist` lookup. `surfStep`, `surfBreaking` and `surf.f32` stay for `prepare` and the cache, and the renderer does not read them.
+
+| Part | What it does | Basis |
+| --- | --- | --- |
+| Slowing | The phase of a crest is the travel time `∫dx / sqrt(g h)` over the Dean profile, so crests slow and bunch in shallow water | shallow-water celerity (linear wave theory); Dean 1977 profile |
+| Refraction | A line of one phase follows the distance to the shore, so crests turn parallel to it. This is the limit of full refraction, not a refraction computation | simplification |
+| Wave heights | Each wave draws a height; it also changes along the crest (noise of 29 m and 8.5 m) | Rayleigh heights, Longuet-Higgins 1952; the along-crest change is artistic |
+| Shoaling | `Ks = (g T^2 / (16 π^2 h))^(1/4)`, clamped to 0.9 to 1.8, with T the JONSWAP peak period | Green's law |
+| Breaking | where `H Ks / h` passes 0.78, so each wave breaks at its own depth and place; the broken height is 0.55 h | McCowan 1894; 0.55 artistic (Thornton and Guza 1983 give Hrms = 0.42 h) |
+| Steepening | the front face narrows towards breaking | artistic shape |
+| Foam | a roller on the front of a broken crest, then dense foam that decays with 0.6 s and a rest with 3.53 s, from this wave and the one before | 3.53 s: Monahan and O'Muircheartaigh 1980; 0.6 s artistic |
+| Advance | the foam pattern is carried shoreward at 0.6 m/s | artistic |
+| Swash | each wave runs up for 35% of the period and drains for 65%; an average wave reaches setup + swash / 2, the largest about the 2% run-up | setup and swash of Stockdon et al. 2006; the time shape and the per-wave factor are artistic |
+| Swash edge foam | foam on water thinner than 16 cm, dense on the uprush, fading on the backwash | artistic |
+| Open sea | the cascade waves keep 60% of their height inside the surf zone | artistic |
+
+The citations are from memory; I did not read the sources for this section. The two amounts `active` and `residual` of section 19.4 are the only inputs of the foam material that the surf writes.
+
+Wet sand: unchanged code (`wetStep`), driven by the new swash. The stills of the shore rebuild it over the last 24 s (`wet=1`); the cached `wet.f32` has the old swash.
+
+By eye (`sheet-8-shore.png`, `sheet-8-sequence.png`): along the shore a wave shows a blue-green face, breaks, and its foam moves in; 2.1 s and 4.3 s later the breaking has moved. Open:
+
+- Unbroken crests outside the surf zone show as thin smooth lines in the view towards the beach (S2). They look drawn.
+- A few small dark spots in the sun glint near the far shore: probably sand that a wave trough uncovers. Not checked.
+- No spray, no plunging lip: the surface is a height field.
+- The path tracer has none of this; the present path is not compared with a reference in the surf zone.
+- The surf model uses the offshore significant height everywhere. It has no shelter behind the island and no refraction loss.
