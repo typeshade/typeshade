@@ -33,13 +33,13 @@ The owner gave these principles on 2026-12-10. Each later chapter rests on them.
 
 ## 2. The cache hierarchy
 
-| Level | Holds | Latency (order of magnitude) |
-| --- | --- | --- |
-| GPU atlas or page pool | Resident tiles and clusters | 0 (same frame) |
-| Memory (Worker) | Decoded or raw responses | < 1 ms |
-| OPFS or Cache API | Every response fetched before | 1–10 ms |
-| CDN edge | The archive | 10–50 ms |
-| Origin | The archive | 50–300 ms |
+| Level                  | Holds                         | Latency (order of magnitude) |
+| ---------------------- | ----------------------------- | ---------------------------- |
+| GPU atlas or page pool | Resident tiles and clusters   | 0 (same frame)               |
+| Memory (Worker)        | Decoded or raw responses      | < 1 ms                       |
+| OPFS or Cache API      | Every response fetched before | 1–10 ms                      |
+| CDN edge               | The archive                   | 10–50 ms                     |
+| Origin                 | The archive                   | 50–300 ms                    |
 
 **Proposal.** OPFS is the web's "install": it fills in the background, and a second visit starts
 from disk. The GPU budget adapts to the device. The client catches
@@ -73,12 +73,12 @@ the alternative (3.4).
 
 ### 3.3 Morton and Hilbert
 
-| Property | Morton (zig-zag) | Hilbert |
-| --- | --- | --- |
-| Code | Interleave the bits of x and y | Rotations and reflections per level |
-| Quadtree | Two bits per level; the four children are consecutive | Also consecutive, in a rotated order |
-| Locality | Jumps at quadrant boundaries | Neighbours in order are always neighbours in space |
-| Range merging | Somewhat more ranges | Fewer ranges |
+| Property      | Morton (zig-zag)                                      | Hilbert                                            |
+| ------------- | ----------------------------------------------------- | -------------------------------------------------- |
+| Code          | Interleave the bits of x and y                        | Rotations and reflections per level                |
+| Quadtree      | Two bits per level; the four children are consecutive | Also consecutive, in a rotated order               |
+| Locality      | Jumps at quadrant boundaries                          | Neighbours in order are always neighbours in space |
+| Range merging | Somewhat more ranges                                  | Fewer ranges                                       |
 
 A row-by-row snake order (boustrophedon) is simplest but places vertical neighbours far apart.
 
@@ -163,12 +163,12 @@ textures: the scheduler, the cache, the archive layout.
 
 WebGPU limits and their workarounds:
 
-| Nanite uses | WebGPU | Workaround |
-| --- | --- | --- |
-| 64-bit atomics (depth and id in one `atomicMax`) | Not in core | Two passes: `atomicMax` of a `u32` depth, then the id where the depth is equal; or reduced depth and id packed in 32 bits |
-| Persistent threads with a work queue | No forward-progress guarantee | One pass per DAG level, with indirect dispatch |
-| Mesh shaders | None | Compute culling, vertex pulling, indirect draw |
-| Bindless, multi-draw-indirect | None or optional | Buckets per material, texture arrays, the atlas of chapter 3 |
+| Nanite uses                                      | WebGPU                        | Workaround                                                                                                                |
+| ------------------------------------------------ | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| 64-bit atomics (depth and id in one `atomicMax`) | Not in core                   | Two passes: `atomicMax` of a `u32` depth, then the id where the depth is equal; or reduced depth and id packed in 32 bits |
+| Persistent threads with a work queue             | No forward-progress guarantee | One pass per DAG level, with indirect dispatch                                                                            |
+| Mesh shaders                                     | None                          | Compute culling, vertex pulling, indirect draw                                                                            |
+| Bindless, multi-draw-indirect                    | None or optional              | Buckets per material, texture arrays, the atlas of chapter 3                                                              |
 
 The hard part on the web is the network, not the compute: geometry costs more bytes than texture
 (Nanite stores about 14 bytes per triangle on disk). Chapters 1 to 4 apply unchanged.
@@ -216,11 +216,11 @@ Risks and their treatment:
 
 **Measurement.** One scene, one latency distribution:
 
-| Variant | Method |
-| --- | --- |
-| A | Raster feedback (two-pass occlusion with a hierarchical Z buffer) |
-| B | Ray-guided requests |
-| C | B plus rays from predicted viewpoints |
+| Variant | Method                                                            |
+| ------- | ----------------------------------------------------------------- |
+| A       | Raster feedback (two-pass occlusion with a hierarchical Z buffer) |
+| B       | Ray-guided requests                                               |
+| C       | B plus rays from predicted viewpoints                             |
 
 Metrics: bytes fetched, fraction of pixels drawn from a parent LoD, prefetch hit rate, P99 of
 need-to-resident time, GPU time of the ray traversal.
@@ -259,13 +259,13 @@ and cache. Not designed yet.
 
 ## 7. Plan
 
-| Stage | Content | Status |
-| --- | --- | --- |
-| 1 | One sand texture by range requests (WebP, Hilbert, index) | Done, `REPORT.md` (SwiftShader only) |
-| 1b | Desktop GPU run; latency distribution server; HTTP/1.1, /2, /3; BC7 direct upload vs WebP vs Basis + GPU transcode; Morton index-free vs Hilbert + index; time and bytes to first frame | Not started |
-| 2a | One rock, 3D-Tiles-style HLOD | Not started |
-| 2b | Cluster DAG, GPU selection, two-pass visibility buffer; then the A/B/C measurement of 5.3; software raster last | Not started |
-| 3 | PBR sets, synthesis of detail, trees | Not started |
+| Stage | Content                                                                                                                                                                                 | Status                               |
+| ----- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
+| 1     | One sand texture by range requests (WebP, Hilbert, index)                                                                                                                               | Done, `REPORT.md` (SwiftShader only) |
+| 1b    | Desktop GPU run; latency distribution server; HTTP/1.1, /2, /3; BC7 direct upload vs WebP vs Basis + GPU transcode; Morton index-free vs Hilbert + index; time and bytes to first frame | Not started                          |
+| 2a    | One rock, 3D-Tiles-style HLOD                                                                                                                                                           | Not started                          |
+| 2b    | Cluster DAG, GPU selection, two-pass visibility buffer; then the A/B/C measurement of 5.3; software raster last                                                                         | Not started                          |
+| 3     | PBR sets, synthesis of detail, trees                                                                                                                                                    | Not started                          |
 
 The first-priority metrics of every stage are time to first frame and bytes to first frame. The
 weekly usage limit of the account sets the pace: stage 1b and later start after the reset of about
