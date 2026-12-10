@@ -278,10 +278,11 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
   diagnostics keep the authored name. A program without such a parameter emits the same bytes. Rule 3.2
   and surface §62 now state the entry parameter and the entry struct field in two sentences: a vertex
   input struct field of such a name keeps its spelling, since its attribute `a0_sfetch` hides nothing.
-  The predicate adds bytes to two bundles, so five budgets rise to the measured numbers (OD-18; before on
-  `main` at `410189024`, after): `typeshade/runtime` `bytes` 187174, 187184 and `split.total` 188982, 188990;
-  `typeshade/emit` `bytes`, `split.initial` and `split.total` 129142, 129151. Each is under its ceiling
-  (188665, 190230, 130835).
+  The predicate adds bytes to three bundles, so budgets rise to the measured numbers (OD-18; on `main` at
+  `8dfb0f5`, before to after): `typeshade/runtime` `bytes` 198072 to 198080, `split.initial` 64910 to 64913,
+  `split.total` 200145 to 200160; `typeshade/emit` `bytes`, `split.initial` and `split.total` 131271 to
+  131294; `typeshade/fuse` `split.total` 129050 to 129065. Each is under its ceiling (202065, 65292, 204376,
+  133016, 132047).
 
 - **A function that ends in a loop that never exits needs no `return` after it** (bug fix, OD-13, Rule 12.6, left by
   #2124). Before, `export function f(x: f32): f32 { while (true) { return x; } }` and `for (;;) { return x; }` were
