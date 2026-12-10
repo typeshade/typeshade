@@ -8,7 +8,7 @@ import {
   besideI32Readings,
 } from '../abstract-const.js';
 import ts from 'typescript';
-import { statesType } from '../lit-coerce.js';
+import { statesType } from '../written-literal.js';
 import { logicalTypeKey as typeKey } from '../optional.js';
 import type { Expr } from '../../../core/ir/nodes.js';
 import { f32T, f64T, u32T, voidT } from '../../../core/ir/types.js';
