@@ -642,7 +642,7 @@ export function run(x: f32): f32 { let s = 0.; while ((root(x) ?? 0.) > s) { s =
     expect(d[0]!.length).toBe('return undefined;'.length);
   });
 
-  it('a plain-T function keeps its bare-return refusal, and its fall-through stays the IR lint (change 0099, decision D4)', () => {
+  it('a plain-T function keeps its bare-return refusal, and its fall-through is refused by the front end (change 0099, decision D4; Rule 12.6)', () => {
     const source = program(
       `export function run(x: f32): f32 { if (x < 0.) { return; } return x; }`,
       'run(uv.x)',
@@ -657,7 +657,10 @@ export function run(x: f32): f32 { let s = 0.; while ((root(x) ?? 0.) > s) { s =
       `export function run(x: f32): f32 { if (x < 0.) { return x; } }`,
       'run(uv.x)',
     );
-    expect(errorsOf(tail).map((e) => e.split(' ')[0])).toEqual(['TS8015']);
+    expect(errorsOf(tail)).toEqual([
+      'TS8021 Function "run" returns f32 but a path reaches the end of its body without a "return". Return a value on every path.',
+    ]);
+    expect(editorCompilerSentences(tail)).toEqual(errorsOf(tail));
   });
 
   it('a mismatched comparison of an optional and another type is one sentence', () => {

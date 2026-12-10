@@ -45,12 +45,14 @@ import type { KernelErrors } from './check-sites.js';
 import { pushedLength, startPushesAt } from './push-count.js';
 import { dispatchPush } from './host-kernel-push.js';
 import { identityValue } from './host-kernel-identity.js';
-import { CpuTexture, isCpuTexture } from './cpu-texture.js';
+import { CpuTexture, hasCpuMemory, isCpuTexture } from './cpu-texture.js';
+import { cpuMemories, cpuReads, destroyedTexture, isCpuMemory } from './kernel-texture.js';
 import { fuseSlot } from './fuse-scope.js';
 import { checkIncoming, type IncomingReads } from './host-failure.js';
 import {
   callDefault,
   defaultOwner,
+  glOf,
   inferOwner,
   ownerOf,
   resourceOwner,
@@ -61,12 +63,7 @@ import { KERNEL_TREE, type TreeOp } from './kernel-tree.js';
 import { entriesOf, finishOf, variantOf } from './host-kernel/entries.js';
 import { RecordedBatch } from './host-entry/recorded-batch.js';
 import type { Fp64Flavor } from './passes/fp64-lower.js';
-import {
-  glContext,
-  onWebgl2,
-  programOf as compileGl,
-  type KernelGlLoop,
-} from './host-kernel-gl.js';
+import { onWebgl2, programOf as compileGl, type KernelGlLoop } from './host-kernel-gl.js';
 import {
   decide,
   handleOf,
@@ -479,6 +476,8 @@ export function callKernel(
   args: readonly unknown[],
   reads?: IncomingReads,
 ): Promise<unknown> {
+  const destroyed = destroyedTexture(k.name, k.params, args);
+  if (destroyed !== undefined) return Promise.reject(destroyed);
   const scope = fuseSlot.active;
   if (scope !== undefined) {
     // A graph that takes resources is milestone 4's `fuse(fn)` (change 0138, R4).
@@ -1287,7 +1286,7 @@ export async function tierFit(
     if (k.gpu.noWebgpu !== undefined)
       return { why: `it does not run on WebGPU, ${k.gpu.noWebgpu}` };
     // A texture of the CPU tier's memory binds on no GPU tier (change 0077).
-    const cpuOnly = k.params.find((p, i) => p.k === 'texture' && isCpuTexture(hosts[i]));
+    const cpuOnly = k.params.find((p, i) => p.k === 'texture' && isCpuMemory(hosts[i]));
     if (cpuOnly !== undefined)
       return { why: `parameter "${cpuOnly.name}" is a texture of the CPU tier's memory` };
     // The array a held length is passed for that the WGSL a call runs gives no length word: the
@@ -1336,7 +1335,7 @@ export async function tierFit(
   if (tier === 'webgl2') {
     if (k.gl === undefined || k.gpu === undefined || ranges === undefined)
       return { why: `it runs on the CPU, ${k.noWebgl2 ?? k.noGpu ?? 'unknown'}` };
-    const gl = glContext();
+    const gl = glOf(owner);
     if (gl === null) return { why: 'there is no WebGL2 context' };
     // Every program first, so that one WebGL2 refuses leaves no array half written. A program is
     // compiled once for each loop, so a plan that settled the tier compiles nothing again.
@@ -1483,15 +1482,13 @@ export async function runChecked(
     }
     // Each texture as the CPU tier's memory: its own, or an ImageData's copy (change 0077).
     // `tierFit` has checked that the CPU tier reads each one.
-    const memory = new Map<string, CpuTexture>();
-    k.params.forEach((p, i) => {
-      if (p.k === 'texture') memory.set(p.name, cpuTextureOf(hosts[i])!);
-    });
+    const { memory, stored } = await cpuMemories(k.params, hosts);
     await run?.flush();
     // The words of the held lengths too: the CPU tier reads the length and writes the new one.
     await syncAll([...states, ...words], run);
     run?.tiers.add(tier);
     const out = onCpu(cpu, k, heldBy(states, hosts), values, memory, held);
+    for (const flush of stored) await flush();
     return result(async () => out);
   }
   throw new Error(`${k.name}(): no tier it may use can run it (${why.join('; ')}).`);
@@ -1538,7 +1535,7 @@ export function tailResult(
 function checkTexture(k: KernelFace, p: KernelParam & { k: 'texture' }, v: unknown): Image {
   const at = `${k.name}(): parameter "${p.name}" (${p.s})`;
   // A texture of the CPU tier's memory, which a device on that tier made (change 0077).
-  if (isCpuTexture(v)) {
+  if (isCpuTexture(v) || hasCpuMemory(v)) {
     if (p.storage !== undefined && v.format !== p.storage.format)
       throw new TypeError(`${at}: got a ${v.format} texture; it stores ${p.storage.format}.`);
     return { source: v, width: v.width, height: v.height };
@@ -1558,21 +1555,6 @@ function checkTexture(k: KernelFace, p: KernelParam & { k: 'texture' }, v: unkno
   if (typeof usage === 'number' && (usage & 0x08) === 0)
     throw new TypeError(`${at}: the texture was made without storage: true.`);
   return img;
-}
-
-/** A texture argument as the CPU tier's memory: a `CpuTexture` as it is, an `ImageData` copied;
- *  undefined for one the CPU tier cannot read (a WebGPU texture, a canvas, a bitmap). */
-function cpuTextureOf(v: unknown): CpuTexture | undefined {
-  if (isCpuTexture(v)) return v;
-  return cpuReads(v) ? CpuTexture.fromImageData(v as ImageData) : undefined;
-}
-
-/** Whether the CPU tier reads a texture argument: a `CpuTexture`, or an `ImageData`, which
- *  `cpuTextureOf` copies. Nothing is copied here. */
-function cpuReads(v: unknown): boolean {
-  if (isCpuTexture(v)) return true;
-  const g = globalThis as { ImageData?: abstract new (...a: never[]) => unknown };
-  return g.ImageData !== undefined && v instanceof g.ImageData;
 }
 
 /** Whether `k` is a key of the type `key`: an integer in its range, or a number an f32 holds

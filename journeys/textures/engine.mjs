@@ -7,27 +7,27 @@
 // refuses the composition's bind group when the layout says 'float' for `level`, and refuses its
 // pipeline when it says 'unfilterable-float' for a texture the sampler reads.
 
-import { createRuntime } from 'typeshade/runtime';
+import { createDevice } from 'typeshade/runtime';
 
 /** Make the scene on `device` for a square target of `size` pixels, and return what draws a
  *  frame at a time and what reads the last one back. */
 export async function setup({ device, programs, size }) {
-  const rt = await createRuntime({ device });
+  const dev = await createDevice({ device });
   const [fill, compose] = await Promise.all([
-    rt.load(programs.fill).render({ targets: ['r32float'] }),
-    rt.load(programs.compose).render({ targets: ['rgba8unorm'] }),
+    dev.load(programs.fill).render({ targets: ['r32float'] }),
+    dev.load(programs.compose).render({ targets: ['rgba8unorm'] }),
   ]);
 
-  const level = rt.texture({ size: [size, size], format: 'r32float' });
-  const photo = rt.texture({ size: [size, size], format: 'rgba8unorm' });
-  const glow = rt.texture({ size: [size, size], format: 'rgba8unorm' });
-  const out = rt.texture({ size: [size, size], format: 'rgba8unorm' });
-  const smp = rt.sampler({ filter: 'linear' });
+  const level = dev.texture({ size: [size, size], format: 'r32float' });
+  const photo = dev.texture({ size: [size, size], format: 'rgba8unorm' });
+  const glow = dev.texture({ size: [size, size], format: 'rgba8unorm' });
+  const out = dev.texture({ size: [size, size], format: 'rgba8unorm' });
+  const smp = dev.sampler({ filter: 'linear' });
 
   return {
     /** Draw one frame, and resolve once the GPU has run it. */
     async frame() {
-      const f = rt.frame();
+      const f = dev.frame();
       f.pass({ color: [level] }, (p) => p.draw(fill, {}, { count: 3 }));
       f.pass({ color: [{ target: photo, clear: [0, 0.5, 0, 1] }] }, () => {});
       f.pass({ color: [{ target: glow, clear: [0, 0, 0.25, 1] }] }, () => {});

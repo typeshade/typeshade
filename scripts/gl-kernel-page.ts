@@ -18,6 +18,8 @@ export interface KernelJob {
   readonly uniforms: readonly (readonly [string, unknown])[];
   /** The arrays to read back, by name. */
   readonly outs: readonly string[];
+  /** Leave the state a host may have left set before the call (change 0174, milestone 2). */
+  readonly dirty?: boolean;
 }
 
 /** What came back: each read-back array's 32-bit words, or why the call did not run. */
@@ -37,6 +39,21 @@ function hostArray(a: KernelArray): unknown {
   return words;
 }
 
+function leaveStateSet(g: WebGL2RenderingContext): void {
+  g.enable(g.SCISSOR_TEST);
+  g.scissor(0, 0, 1, 1);
+  g.colorMask(false, false, false, false);
+  g.enable(g.RASTERIZER_DISCARD);
+  g.bindBuffer(g.PIXEL_UNPACK_BUFFER, g.createBuffer());
+  g.pixelStorei(g.UNPACK_FLIP_Y_WEBGL, true);
+  g.pixelStorei(g.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+  const sampler = g.createSampler();
+  if (sampler === null) throw new Error('createSampler returned null: the context is lost');
+  g.samplerParameteri(sampler, g.TEXTURE_MIN_FILTER, g.LINEAR_MIPMAP_LINEAR);
+  for (let unit = 0; unit < 4; unit++) g.bindSampler(unit, sampler);
+  g.enable(0);
+}
+
 function run(jobs: readonly KernelJob[]): { renderer: string; results: KernelResult[] } {
   if (gl === undefined) {
     const made = document.createElement('canvas').getContext('webgl2');
@@ -51,6 +68,7 @@ function run(jobs: readonly KernelJob[]): { renderer: string; results: KernelRes
   const results: KernelResult[] = [];
   for (const job of jobs) {
     try {
+      if (job.dirty === true) leaveStateSet(gl);
       const arrays = new Map(job.arrays.map((a) => [a.name, hostArray(a)] as const));
       const uniforms = new Map(job.uniforms);
       job.loops.forEach((loop, j) => {

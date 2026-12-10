@@ -27,7 +27,11 @@ export interface BothHalvesOptions {
   readonly fileName?: string;
   /** Further options of `compile()`. */
   readonly compile?: Omit<CompileOptions, 'fileName'>;
+  readonly allowedWarnings?: readonly string[];
 }
+
+export const NO_LIBRARY_WARNING =
+  'Backend emit failed: the module has a checked cast or a recursive call';
 
 /** Reads `source` with `compile()` and with the language service. */
 export function bothHalves(source: string, options: BothHalvesOptions = {}): BothHalves {
@@ -59,7 +63,10 @@ export function bothHalves(source: string, options: BothHalvesOptions = {}): Bot
 /** Both halves take `source`: returns the readings, or throws with the half that refused. */
 export function bothTake(source: string, options: BothHalvesOptions = {}): BothHalves {
   const halves = bothHalves(source, options);
-  const all = halves.result.diagnostics.map((d) => `typeshade ${d.code}: ${d.message}`);
+  const allowed = options.allowedWarnings ?? [];
+  const all = halves.result.diagnostics
+    .filter((d) => d.category !== 'warning' || !allowed.some((a) => d.message.startsWith(a)))
+    .map((d) => `typeshade ${d.code}: ${d.message}`);
   if (all.length > 0) throw new Error(`compile() reported:\n${all.join('\n')}`);
   if (halves.editor.length > 0) {
     throw new Error(`the editor reported:\n${halves.editor.join('\n')}`);

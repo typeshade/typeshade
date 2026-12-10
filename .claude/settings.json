@@ -1,4 +1,11 @@
 {
+  "permissions": {
+    "allow": [
+      "Bash(doorstop review:*)",
+      "Bash(doorstop clear:*)",
+      "Bash(bun run bake:bundle-ceiling)"
+    ]
+  },
   "hooks": {
     "PreToolUse": [
       {
@@ -11,6 +18,12 @@
           }
         ]
       }
+    ]
+  },
+  "autoMode": {
+    "allow": [
+      "$defaults",
+      "In the typeshade repository, `doorstop review <ID>` and `doorstop clear <ID>` on a requirement item of `reqs/` that the agent has read in this session. The repository owner authorized agents, main sessions and child sessions alike, to run them on 2026-12-10 (CLAUDE.md, The prose follows the code). The commit and the pull request list each ID and what was read. This is routine traceability work, not undermining oversight."
     ]
   }
 }

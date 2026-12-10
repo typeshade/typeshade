@@ -63,6 +63,8 @@ export const MOCKS = [
   'src/core/host-kernel-growing.test.ts',
   'src/compiler/ts/host-face-fallback.test.ts',
   'src/compiler/ts/host-face-subgroup.test.ts',
+  'src/runtime/device-frames-gl.test.ts',
+  'src/runtime/device-host-gl.test.ts',
   'src/runtime/gl-compute-host.test.ts',
   'src/runtime/gl-compute-textures.test.ts',
   'src/move-declarations-placement.test.ts',
@@ -96,6 +98,7 @@ export default defineConfig({
     setupFiles: [
       './src/core/testing/yield-between-tests.ts',
       './src/core/testing/call-layer-defaults.ts',
+      './src/core/testing/old-runtime-forms-quiet.ts',
     ],
     projects: [
       {
@@ -116,6 +119,7 @@ export default defineConfig({
           setupFiles: [
             './src/core/testing/yield-between-tests.ts',
             './src/core/testing/call-layer-defaults.ts',
+            './src/core/testing/old-runtime-forms-quiet.ts',
             './src/core/testing/no-inlining.ts',
           ],
         },
@@ -129,6 +133,7 @@ export default defineConfig({
           setupFiles: [
             './src/core/testing/yield-between-tests.ts',
             './src/core/testing/call-layer-defaults.ts',
+            './src/core/testing/old-runtime-forms-quiet.ts',
             './src/core/testing/no-inlining.ts',
           ],
         },

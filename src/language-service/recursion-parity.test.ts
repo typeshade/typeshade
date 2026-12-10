@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bothHalves, bothTake } from '../testing/both-halves.js';
+import { bothHalves, bothTake, NO_LIBRARY_WARNING } from '../testing/both-halves.js';
 
 const refusal = (name: string): string =>
   `typeshade TS8031: "${name}" calls itself and does not write its result type. A function in a call cycle writes its result type, which is not supported yet: write the result type of "${name}" (change 0163).`;
@@ -144,7 +144,7 @@ export function t(n: u32): u32 { const c = new C(); return u32(c.a(n)); }
   for (const [label, source] of taken) {
     describe(`${label} (call argument \`${arg}\`)`, () => {
       it('both halves take the cycle', () => {
-        bothTake(source);
+        bothTake(source, { allowedWarnings: [NO_LIBRARY_WARNING] });
       });
     });
   }
@@ -165,7 +165,7 @@ describe('mutually recursive getters (#1298)', () => {
   });
 
   it('both halves take the cycle when one getter writes its result type', () => {
-    bothTake(getters(true));
+    bothTake(getters(true), { allowedWarnings: [NO_LIBRARY_WARNING] });
   });
 
   it('a getter that reads itself and writes no result type is refused alike', () => {
@@ -179,10 +179,13 @@ export function t(n: u32): u32 { const c = new C(); return u32(c.a); }
   });
 
   it('a getter that reads itself and writes its result type is taken alike', () => {
-    bothTake(`"use typeshade";
+    bothTake(
+      `"use typeshade";
 class C { x: u32 = 1; get a(): u32 { if (this.x > 0) { return 1; } return this.a; } }
 export function t(n: u32): u32 { const c = new C(); return c.a; }
-`);
+`,
+      { allowedWarnings: [NO_LIBRARY_WARNING] },
+    );
   });
 });
 
@@ -198,6 +201,6 @@ export function t(n: u32): u32 { return u32(new B().a(n)); }
   });
 
   it('both halves take the cycle of class A when it writes its result types', () => {
-    bothTake(program(': u32'));
+    bothTake(program(': u32'), { allowedWarnings: [NO_LIBRARY_WARNING] });
   });
 });

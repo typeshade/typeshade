@@ -19,7 +19,7 @@ import { emitModule, wgslBackend } from './wgsl.js';
 import { emitGlslModule, glslEs300Backend } from './glsl.js';
 import { UnsupportedFeatureError } from '../backend.js';
 import { reflect } from '../reflect.js';
-import { emitModuleWithReflection } from '../emit.js';
+import { emitModuleWithReflection } from '../emit-reflection.js';
 import { fp64Lower } from '../passes/fp64-lower.js';
 
 const fragMod = (enables?: readonly DeclarableCapability[]): ModuleDecl =>

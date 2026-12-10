@@ -11,7 +11,7 @@ import { builtinOut, builtinInRead, structByName, glslInterpolation } from './en
 import { glslEs300Backend } from './backend.js';
 import { GLSL_FRAGMENT_OUTPUT } from '../../spelling-entry-io.js';
 import { freshLocal } from './fresh-local.js';
-import { allocateInputNames, inputSlotKey } from './entry-input-names.js';
+import { entryInputNames, inputSlotKey } from './entry-input-names.js';
 
 function scatterTargets(
   f: FuncDecl,
@@ -149,18 +149,7 @@ export function emitGlslEntry(
   const stage: 'vertex' | 'fragment' = stageOf(f) === 'fragment' ? 'fragment' : 'vertex';
   const lines: string[] = [];
 
-  const vertexOutputs =
-    stage === 'vertex' && f.ret.kind === 'struct'
-      ? structByName(structs, f.ret.name)
-          .fields.filter((sf) => !ioAttrOf(sf).builtin && ioAttrOf(sf).location !== undefined)
-          .map((sf) => sf.name)
-      : [];
-  const inputs = allocateInputNames(
-    f,
-    structs,
-    stage === 'vertex',
-    stage === 'vertex' ? [...globals, ...vertexOutputs] : [],
-  );
+  const inputs = entryInputNames(f, structs, stage, globals);
   const inNames = new Set<string>();
   const retName = freshLocal(GLSL_FRAGMENT_OUTPUT, [...globals, ...inputs.values()]);
   for (const p of f.params) {

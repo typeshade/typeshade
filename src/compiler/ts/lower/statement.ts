@@ -39,6 +39,7 @@ import {
 import { lowerExpression } from './expression.js';
 import { lowerFor } from './control.js';
 import { lowerForOf } from './control/for-of.js';
+import { noteRefusedStatement } from '../fall-through-refusal.js';
 import { lowerWhile } from './control/while.js';
 import { mainReadTypes } from './control/for-header.js';
 import { lowerSwitch } from './control/switch.js';
@@ -75,10 +76,17 @@ export function lowerStatement(
   diagnostics: TsCompilerDiagnostic[],
 ): Stmt | Stmt[] | undefined {
   const mark = scope.hoistMark();
+  const errorsBefore = diagnostics.filter((d) => d.category === 'error').length;
   const lowered = scope.withHoisting(true, () =>
     lowerStatementNode(node, sourceFile, scope, diagnostics),
   );
   const hoisted = scope.takeHoisted(mark);
+  if (
+    lowered === undefined ||
+    diagnostics.filter((d) => d.category === 'error').length > errorsBefore
+  ) {
+    noteRefusedStatement(node);
+  }
   if (lowered === undefined) {
     for (const s of hoisted) withSpan(s, sourceFile, node);
     return hoisted.length > 0 ? hoisted : undefined;

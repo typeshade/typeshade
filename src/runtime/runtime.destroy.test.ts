@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { createRuntime, type Runtime, type RuntimeImpl } from './runtime.js';
+import { createDevice, type Device } from './device.js';
 import { TextureImpl } from './resources.js';
 import type { RhiTextureView } from '../rhi/rhi.js';
 import { kernelQueue } from '../core/resident.js';
@@ -7,59 +8,69 @@ import { poolDevice } from './program/testing/pool-device.js';
 
 const OPTIONS = { size: [2, 2], format: 'rgba8unorm' };
 
-let live: Runtime | undefined;
+let live: Device | undefined;
+let liveRuntime: Runtime | undefined;
 
-afterEach(() => {
-  live?.destroy();
+afterEach(async () => {
+  await live?.dispose();
+  liveRuntime?.destroy();
   live = undefined;
+  liveRuntime = undefined;
 });
 
 const made = async () => {
   const fake = poolDevice();
+  const device = await createDevice({ device: fake.device });
+  live = device;
+  return { fake, device };
+};
+
+const madeRuntime = async () => {
+  const fake = poolDevice();
   const rt = await createRuntime({ device: fake.device });
-  live = rt;
+  liveRuntime = rt;
   return { fake, rt };
 };
 
-describe('rt.destroy() on a runtime over the device of the host', () => {
-  it('destroys each texture that rt.texture() made, once', async () => {
-    const { fake, rt } = await made();
-    rt.texture(OPTIONS);
-    rt.texture(OPTIONS);
-    rt.destroy();
-    rt.destroy();
+describe('device.dispose() on a runtime over the device of the host', () => {
+  it('destroys each texture that device.texture() made, once', async () => {
+    const { fake, device } = await made();
+    device.texture(OPTIONS);
+    device.texture(OPTIONS);
+    await device.dispose();
+    await device.dispose();
     expect(fake.textures.map((t) => t.destroyed)).toEqual([1, 1]);
   });
 
   it('leaves the device of the host alone', async () => {
-    const { fake, rt } = await made();
-    rt.texture(OPTIONS);
-    rt.destroy();
+    const { fake, device } = await made();
+    device.texture(OPTIONS);
+    await device.dispose();
     expect(fake.destroyed()).toBe(0);
   });
 
   it('destroys the texture that resize() made after destroy(), once', async () => {
-    const { fake, rt } = await made();
-    const texture = rt.texture(OPTIONS);
+    const { fake, device } = await made();
+    const texture = device.texture(OPTIONS);
     texture.destroy();
     texture.resize(4, 4);
     texture.destroy();
-    rt.destroy();
+    await device.dispose();
     expect(fake.textures.map((t) => t.destroyed)).toEqual([1, 1]);
   });
 
-  it('destroys at rt.destroy() the texture that resize() made after destroy()', async () => {
-    const { fake, rt } = await made();
-    const texture = rt.texture(OPTIONS);
+  it('destroys at device.dispose() the texture that resize() made after destroy()', async () => {
+    const { fake, device } = await made();
+    const texture = device.texture(OPTIONS);
     texture.destroy();
     texture.resize(4, 4);
-    rt.destroy();
-    rt.destroy();
+    await device.dispose();
+    await device.dispose();
     expect(fake.textures.map((t) => t.destroyed)).toEqual([1, 1]);
   });
 
   it('does not track a texture that wraps one of the host, and tracks each one it owns', async () => {
-    const { fake, rt } = await made();
+    const { fake, rt } = await madeRuntime();
     const calls: boolean[] = [];
     const rhi = (rt as unknown as RuntimeImpl).rhi;
     const host = fake.device.createTexture({ size: [2, 2], format: 'rgba8unorm' });
@@ -73,30 +84,32 @@ describe('rt.destroy() on a runtime over the device of the host', () => {
   });
 
   it('leaves a texture of the host alone', async () => {
-    const { fake, rt } = await made();
-    const host = fake.device.createTexture({ size: [2, 2], format: 'rgba8unorm' });
-    rt.texture(host);
-    rt.destroy();
+    const { fake, device } = await made();
+    const host = Object.create(
+      fake.device.createTexture({ size: [2, 2], format: 'rgba8unorm' }),
+    ) as ReturnType<typeof fake.device.createTexture>;
+    device.texture(host);
+    await device.dispose();
     expect(host.destroyed).toBe(0);
   });
 
   it('does not destroy a second time a texture that the host destroyed', async () => {
-    const { fake, rt } = await made();
-    const texture = rt.texture(OPTIONS);
+    const { fake, device } = await made();
+    const texture = device.texture(OPTIONS);
     texture.destroy();
-    rt.destroy();
+    await device.dispose();
     expect(fake.textures.map((t) => t.destroyed)).toEqual([1]);
   });
 
   it('destroys the texture that resize() made, and the one it replaced once', async () => {
-    const { fake, rt } = await made();
-    rt.texture(OPTIONS).resize(4, 4);
-    rt.destroy();
+    const { fake, device } = await made();
+    device.texture(OPTIONS).resize(4, 4);
+    await device.dispose();
     expect(fake.textures.map((t) => t.destroyed)).toEqual([1, 1]);
   });
 
   it('destroys the guard texture of the _fp64 binding', async () => {
-    const { fake, rt } = await made();
+    const { fake, rt } = await madeRuntime();
     (rt as unknown as { guardView(): RhiTextureView }).guardView();
     rt.destroy();
     expect(fake.textures.map((t) => t.destroyed)).toEqual([1]);
@@ -125,14 +138,14 @@ const deletingGl = () => {
   return { gl, deleted };
 };
 
-describe('rt.destroy() on a WebGL2 runtime over the context of the host', () => {
-  it('deletes each texture that rt.texture() made, once', async () => {
+describe('device.dispose() on a WebGL2 runtime over the context of the host', () => {
+  it('deletes each texture that device.texture() made, once', async () => {
     const { gl, deleted } = deletingGl();
-    const rt = await createRuntime({ device: gl });
-    rt.texture(OPTIONS);
-    rt.texture(OPTIONS);
-    rt.destroy();
-    rt.destroy();
+    const device = await createDevice({ device: gl });
+    device.texture(OPTIONS);
+    device.texture(OPTIONS);
+    await device.dispose();
+    await device.dispose();
     await kernelQueue.idle();
     expect(deleted).toHaveLength(2);
     expect(new Set(deleted).size).toBe(2);
@@ -140,22 +153,22 @@ describe('rt.destroy() on a WebGL2 runtime over the context of the host', () => 
 
   it('does not delete a second time a texture that the host destroyed', async () => {
     const { gl, deleted } = deletingGl();
-    const rt = await createRuntime({ device: gl });
-    rt.texture(OPTIONS).destroy();
-    rt.destroy();
+    const device = await createDevice({ device: gl });
+    device.texture(OPTIONS).destroy();
+    await device.dispose();
     await kernelQueue.idle();
     expect(deleted).toHaveLength(1);
   });
 });
 
-describe('rt.destroy() on a WebGL2 runtime after a resize that followed destroy()', () => {
+describe('device.dispose() on a WebGL2 runtime after a resize that followed destroy()', () => {
   it('deletes the texture that resize() made, and the old one once', async () => {
     const { gl, deleted } = deletingGl();
-    const rt = await createRuntime({ device: gl });
-    const texture = rt.texture(OPTIONS);
+    const device = await createDevice({ device: gl });
+    const texture = device.texture(OPTIONS);
     texture.destroy();
     texture.resize(4, 4);
-    rt.destroy();
+    await device.dispose();
     await kernelQueue.idle();
     expect(deleted).toHaveLength(2);
     expect(new Set(deleted).size).toBe(2);

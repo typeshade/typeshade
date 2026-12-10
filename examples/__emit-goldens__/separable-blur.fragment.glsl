@@ -2,11 +2,14 @@
 precision highp float;
 precision highp int;
 
+struct Uniforms {
+  vec2 resolution;
+};
 uniform sampler2D blurX;
 
-layout(std140) uniform Uniforms {
-  vec2 resolution;
-} u;
+layout(std140) uniform u_block_ {
+  Uniforms u;
+};
 in vec2 uv;
 layout(location = 0) out vec4 _ret;
 

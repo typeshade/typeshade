@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { packModule } from '../compiler/ts/pack.js';
 import { bothTake } from '../testing/both-halves.js';
-import { createRuntime } from './runtime.js';
+import { createDevice } from './device.js';
 import { poolDevice } from './program/testing/pool-device.js';
 
 const COMPUTE = `"use typeshade";
@@ -33,7 +33,7 @@ async function failingOnce(creator: Creator, source: string, fileName: string) {
     if (calls.count === 1) throw new Error('first creation fails');
     return {};
   };
-  const rt = await createRuntime({ device: fake.device });
+  const rt = await createDevice({ device: fake.device });
   return { program: rt.load(manifestOf(source, fileName)), calls };
 }
 
@@ -107,12 +107,12 @@ describe('a pipeline creation that succeeds', () => {
         asked += 1;
         return {};
       };
-    const rt = await createRuntime({ device: fake.device });
+    const rt = await createDevice({ device: fake.device });
     const program = rt.load(manifestOf(COMPUTE, 'c.shade.ts'));
     await expect(program.compute('main')).rejects.toThrow(/maxStorageBuffersPerShaderStage/);
     await expect(program.compute('main')).rejects.toThrow(/maxStorageBuffersPerShaderStage/);
     expect(asked).toBe(0);
-    const other = await createRuntime({ device: poolDevice().device });
+    const other = await createDevice({ device: poolDevice().device });
     await expect(
       other.load(manifestOf(COMPUTE, 'c.shade.ts')).compute('main'),
     ).resolves.toBeDefined();

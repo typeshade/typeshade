@@ -1,5 +1,7 @@
+import { CPU_MEMORY, CpuTexture, type CpuMemory } from '../../core/cpu-texture.js';
 import { describe } from '../../core/host-entry.js';
 import { kernelQueue } from '../../core/resident.js';
+import { refuseUnknownTextureKey } from '../option-keys.js';
 import { layoutOf, type Texture, type TextureOptions } from '../resources.js';
 import type { RhiTexture } from '../../rhi/rhi.js';
 import { textureKindOf } from '../../rhi/webgl2/format.js';
@@ -29,6 +31,7 @@ export class GlTextureImpl implements Texture {
       throw new TypeError(
         `texture() on WebGL2 takes { size, format }; got ${describe(options)}. A host's own texture is bound as it is, not wrapped.`,
       );
+    refuseUnknownTextureKey(o);
     if ((o.dimension ?? '2d') !== '2d' || (o.size[2] ?? 1) !== 1)
       throw new TypeError(
         'texture(): the WebGL2 tier makes 2D textures of one layer; an array or a 3D texture is not here yet.',
@@ -76,6 +79,9 @@ export class GlTextureImpl implements Texture {
   }
   get height(): number {
     return this.#h;
+  }
+  get destroyed(): boolean {
+    return this.#destroyed;
   }
   get kind(): GlTextureKind {
     return this.#kind;
@@ -129,6 +135,23 @@ export class GlTextureImpl implements Texture {
       );
     const tex = this.#tex;
     return kernelQueue.run(() => this.d.rhi.readTexture(tex, layout.bytes));
+  }
+
+  async [CPU_MEMORY](): Promise<CpuMemory> {
+    const layout = layoutOf(this.format);
+    const tex = this.#tex;
+    const [w, h] = [this.#w, this.#h];
+    const texture = new CpuTexture(w, h, this.format);
+    if (layout !== undefined) {
+      const bytes = await this.d.rhi.readTexture(tex, layout.bytes);
+      new Uint8Array(texture.texels.buffer).set(bytes);
+    }
+    const flush = (): Promise<void> => {
+      const texels = new Uint8Array(texture.texels.buffer);
+      this.d.rhi.writeTexture(tex, texels, w * (layout?.bytes ?? 4), w, h);
+      return Promise.resolve();
+    };
+    return { texture, flush };
   }
 
   destroy(): void {

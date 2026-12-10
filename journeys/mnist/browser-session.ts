@@ -1,7 +1,7 @@
 // Browser-safe MNIST experiment session. All numerical model operations are the
 // TypeShade compute entries compiled from softmax.shade.ts; no JS ML fallback.
 // Reusable by the web site and the compiler's browser integration gates.
-import { array, createRuntime, type Buffer } from '../../src/runtime.ts';
+import { array, createDevice, type Buffer } from '../../src/runtime.ts';
 import type { Pack } from '../../src/core/manifest-types.ts';
 import type { f32, u32 } from '../../src/runtime/host-types.ts';
 import { INPUTS, CLASSES, initialize, buffers } from './model.mjs';
@@ -50,10 +50,10 @@ export async function openMnistSession(
     }
   }
 
-  const rt = await createRuntime({ prefer: [tier], programs: [pack] });
-  if (rt.tier !== tier) {
-    rt.destroy();
-    throw new Error('Requested ' + tier + ', received ' + rt.tier);
+  const dev = await createDevice({ prefer: [tier], programs: [pack] });
+  if (dev.tier !== tier) {
+    await dev.dispose();
+    throw new Error('Requested ' + tier + ', received ' + dev.tier);
   }
   const host = buffers(
     { pixels: new Float32Array(batchSize * INPUTS), labels: new Uint32Array(batchSize) },
@@ -62,24 +62,24 @@ export async function openMnistSession(
   ) as Record<string, Values>;
   const data: Record<string, Buffer<f32 | u32>> = {};
   const pipelines: Partial<
-    Record<Entry, Awaited<ReturnType<ReturnType<typeof rt.load>['compute']>>>
+    Record<Entry, Awaited<ReturnType<ReturnType<typeof dev.load>['compute']>>>
   > = {};
   try {
-    const program = rt.load(pack);
+    const program = dev.load(pack);
     for (const [name, value] of Object.entries(host)) data[name] = array(value);
     for (const entry of ENTRIES) pipelines[entry] = await program.compute(entry);
   } catch (error) {
     for (const handle of Object.values(data)) handle.dispose();
-    rt.destroy();
+    await dev.dispose();
     throw error;
   }
   const renderer =
     tier === 'webgpu'
-      ? (rt.device as GPUDevice).adapterInfo?.description ||
-        (rt.device as GPUDevice).adapterInfo?.vendor ||
+      ? (dev.native as GPUDevice).adapterInfo?.description ||
+        (dev.native as GPUDevice).adapterInfo?.vendor ||
         'WebGPU adapter'
       : (() => {
-          const gl = rt.device as WebGL2RenderingContext;
+          const gl = dev.native as WebGL2RenderingContext;
           const ext = gl.getExtension('WEBGL_debug_renderer_info');
           return String(
             ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER),
@@ -127,7 +127,7 @@ export async function openMnistSession(
     }
     const pipeline = pipelines[entry];
     if (!pipeline) throw new Error('MNIST pipeline not loaded: ' + entry);
-    const frame = rt.frame();
+    const frame = dev.frame();
     frame.dispatch(pipeline, reached, workgroups);
     await frame.submit();
   }
@@ -182,7 +182,7 @@ export async function openMnistSession(
       closed = true;
       await tail;
       for (const handle of Object.values(data)) handle.dispose();
-      rt.destroy();
+      await dev.dispose();
     },
   };
 }

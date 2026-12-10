@@ -579,6 +579,12 @@ describe('every refusal that names a line is pinned above', () => {
       note: 'a write through a readonly storage binding names its read_write declaration; for a parameter or a field it names the writable type, which is no declaration; readonly-ts-arrays.test.ts pastes the line back and compiles both halves (change 0114, S1)',
     },
     {
+      file: 'numeric-suffix.ts',
+      sites: 1,
+      lines: 0,
+      note: 'names the number to write in place of a suffixed one (`2`, `0xFF`): an expression, no declaration; `numeric-suffix.test.ts` holds the bare number accepted beside the same operand in both halves (Rules 5.1, 12.5)',
+    },
+    {
       file: 'stage-call.ts',
       sites: 2,
       lines: 0,

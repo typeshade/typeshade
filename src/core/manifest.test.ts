@@ -295,7 +295,7 @@ interface Color {
     // The interpolation reflect() leaves out.
     expect(
       p.entries.find((e) => e.name === 'fs')?.inputs?.find((x) => x.name === 'i'),
-    ).toMatchObject({ location: 0, interpolate: 'flat' });
+    ).toMatchObject({ location: 0, interpolate: ['flat', 'first'] });
   });
 
   it("the call layer's layouts are the manifest's", () => {
@@ -322,8 +322,24 @@ interface Color {
     const vs = p.entries.find((e) => e.name === 'vs');
     expect(vs?.vertex).toEqual({
       attributes: [
-        { name: 'position', location: 0, offset: 0, format: 'float32x3', type: 'vec3<f32>' },
-        { name: 'uv', location: 1, offset: 12, format: 'float32x2', type: 'vec2<f32>' },
+        {
+          name: 'position',
+          emitted: 'position',
+          emittedGlsl: 'a_position',
+          location: 0,
+          offset: 0,
+          format: 'float32x3',
+          type: 'vec3<f32>',
+        },
+        {
+          name: 'uv',
+          emitted: 'uv',
+          emittedGlsl: 'a_uv',
+          location: 1,
+          offset: 12,
+          format: 'float32x2',
+          type: 'vec2<f32>',
+        },
       ],
       arrayStride: 20,
     });
@@ -354,7 +370,17 @@ interface Color {
     const p = buildManifest(m);
     expect(p.glsl).toEqual(emitGlslStages(m));
     expect(p.vertexLayout).toEqual({
-      attributes: [{ name: 'p', location: 0, offset: 0, format: 'float32x2', type: 'vec2<f32>' }],
+      attributes: [
+        {
+          name: 'p',
+          emitted: 'p',
+          emittedGlsl: 'a_p',
+          location: 0,
+          offset: 0,
+          format: 'float32x2',
+          type: 'vec2<f32>',
+        },
+      ],
       arrayStride: 8,
     });
     expect(p.vertexLayout?.arrayStride).toBe(reflect(m).vertex?.arrayStride);
@@ -634,7 +660,7 @@ declare const zoom: uniform<Zoom>;
       expect((shipped as { fragment: string }).fragment.length).toBeLessThan(
         (plain as { fragment: string }).fragment.length,
       );
-      expect((shipped as { blocks: object }).blocks).toEqual({ u: 'Frame' });
+      expect((shipped as { blocks: object }).blocks).toEqual({ u: 'u_block_' });
     });
 
     it('cannot be packed with the IR, since the load-time emitter could not emit the program again', () => {

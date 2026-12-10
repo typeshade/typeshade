@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { emitModule, wgslBackend } from './backends/wgsl.js';
-import { emitModuleWithReflection } from './emit.js';
+import { emitModuleWithReflection } from './emit-reflection.js';
 import { reflect } from './reflect.js';
 import {
   mat4x4fT,

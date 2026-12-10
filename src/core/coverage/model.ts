@@ -31,6 +31,7 @@ export const ESCAPE_HATCHES = [
   'Texture.texture',
   'Sampler.sampler',
   'Runtime.device',
+  'Device.native',
   'createRuntime({ device })',
   'GPUBuffer',
   'GPUTexture',
@@ -42,6 +43,7 @@ export const ESCAPE_HATCHES = [
   'RenderPipeline.draw(pass, …)',
   'ComputePipeline.dispatch(target, …)',
   'Runtime.submit(…encoders)',
+  'Device.submit(…encoders)',
 ] as const;
 export type EscapeHatch = (typeof ESCAPE_HATCHES)[number];
 

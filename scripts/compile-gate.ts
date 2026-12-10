@@ -188,6 +188,13 @@ import { samplerPairFailures } from './sampler-pair-cases.js';
 import { kernelLengthFailures } from './kernel-length-cases.js';
 import { bareUniformFailures } from './bare-uniform-cases.js';
 import {
+  uniformStructBlockFailures,
+  uniformStructBlockInput,
+  uniformStructBlocksInPage,
+  type UniformStructBlockReport,
+} from './uniform-struct-block-cases.js';
+import { glslLibraryCases } from './glsl-library-cases.js';
+import {
   compile,
   compileModuleJs,
   emitGlslModule,
@@ -605,6 +612,16 @@ function passProgramJobs(): Job[] {
   });
 }
 
+function glslLibraryJobs(): Job[] {
+  return glslLibraryCases().map((c): Job => ({
+    id: c.id,
+    wgsl: c.wgsl,
+    glsl: { vertex: c.vertex, fragment: c.fragment },
+    pipeline: null,
+    pipelineSkip: 'a helper module pasted into a host shader (change 0176)',
+  }));
+}
+
 const PASS_PROGRAM_FS = `#version 300 es
 precision highp float;
 out vec4 c;
@@ -970,6 +987,100 @@ ${stage === 'fragment' ? '  if (uv.x > 0.5) {\n    return vec4(1., 0., 0., 1.);\
 `;
 };
 
+/** A render pair whose fragment ends every path in a `return` or a `discard`, the one-sided forms
+ *  that a program has one meaning for: the editor takes them, and the lowering ends each function
+ *  with the return of a zero value, since Tint reads a `discard` as a statement that falls
+ *  through (`missing return at end of function`). */
+const DISCARD_ENDED_BODIES: readonly { readonly id: string; readonly body: string }[] = [
+  {
+    id: 'discard in else',
+    body: 'if (uv.x > 0.5) { discard; } else { return vec4(1., 0., 0., 1.); }',
+  },
+  { id: 'discard last', body: 'if (uv.x > 0.5) { return vec4(1., 0., 0., 1.); } discard;' },
+  {
+    id: 'discard in a switch default',
+    body: 'switch (i32(uv.x * 4.)) { case 0: { return vec4(1., 0., 0., 1.); } default: { discard; } }',
+  },
+];
+
+const discardEndedSource = (body: string): string => `"use typeshade";
+interface VsOut {
+  pos: builtin<"position">;
+  uv: location<0, vec2>;
+}
+@vertex export function vs(i: builtin<"vertex_index">): VsOut {
+  const x = f32(i) * 0.5;
+  return { pos: vec4(x, x, 0., 1.), uv: vec2(x, x) };
+}
+@fragment export function fs(uv: location<0, vec2>): vec4 {
+  ${body}
+}
+`;
+
+/** Functions that end in a loop that never exits (change 0136, Rule 12.6, OD-13). Tint refuses
+ *  `for (…; true; …)` at the end of a function with no return after it, and WebGL2 refuses a loop
+ *  that nothing leaves, so the lowering closes such a function with a return of the zero value.
+ *  `renderable` is false for a loop that a constant leaves with no exit: ANGLE says "Infinite loop
+ *  detected" (the same on `main`), and Tint takes the emit. */
+const ENDLESS_LOOP_BODIES: readonly {
+  readonly id: string;
+  readonly body: string;
+  readonly renderable: boolean;
+}[] = [
+  { id: 'while-true return', body: 'while (true) { return x; }', renderable: true },
+  { id: 'for-empty return', body: 'for (;;) { return x; }', renderable: true },
+  {
+    id: 'while-true return on a path',
+    body: 'while (true) { if (x > 1.) { return x; } }',
+    renderable: true,
+  },
+  {
+    id: 'while-true break then return',
+    body: 'let i = 0; while (true) { i++; if (i > 3) { break; } } return x;',
+    renderable: true,
+  },
+  {
+    id: 'counted for, trailing return',
+    body: 'for (let i = 0; i < 4; i++) { if (x > 1.) { return x; } } return 0.;',
+    renderable: true,
+  },
+  {
+    id: 'inner break only',
+    body: 'while (true) { for (let i = 0; i < 2; i++) { if (x > 1.) { break; } } return x; }',
+    renderable: true,
+  },
+  {
+    id: 'folded: return under if (false), return after',
+    body: 'while (true) { if (false) { return x; } } return 0.;',
+    renderable: false,
+  },
+  {
+    id: 'folded: break under a false constant, return after',
+    body: 'const c = false; while (true) { if (c) { break; } } return 0.;',
+    renderable: false,
+  },
+  {
+    id: 'folded: return under if (false), none after',
+    body: 'while (true) { if (false) { return x; } }',
+    renderable: false,
+  },
+  {
+    id: 'folded: return under a false comparison, none after',
+    body: 'while (true) { if (1. > 2.) { return x; } }',
+    renderable: false,
+  },
+];
+
+const ENDLESS_LOOP_EXAMPLES = ENDLESS_LOOP_BODIES.map(({ id, body, renderable }) => {
+  const c = compile(`"use typeshade";
+function f(x: f32): f32 { ${body} }
+${discardEndedSource('return vec4(f(uv.x), 0., 0., 1.);').split('\n').slice(1).join('\n')}`);
+  const errors = c.diagnostics.filter((d) => d.category === 'error');
+  if (errors.length > 0)
+    throw new Error(`endless-loop/${id} does not compile: ${errors[0]!.message}`);
+  return { id: `endless-loop/${id}`, module: c.module, renderable };
+});
+
 /** The programs of #612 and their neighbours: `main` and `fs_` gave `main__impl` and `fs__impl`,
  *  `fs` is the name that always worked, and `fs` beside a helper `fs_impl` gave two definitions. */
 const ENTRY_WRAPPER_SOURCES: readonly { readonly id: string; readonly source: string }[] = [
@@ -981,6 +1092,10 @@ const ENTRY_WRAPPER_SOURCES: readonly { readonly id: string; readonly source: st
     source: wrapperSource('fragment', 'fs', true),
   },
   { id: 'entry-wrapper/vertex main', source: wrapperSource('vertex', 'main') },
+  ...DISCARD_ENDED_BODIES.map(({ id, body }) => ({
+    id: `entry-wrapper/fragment ${id}`,
+    source: discardEndedSource(body),
+  })),
 ];
 
 /** The entry-wrapper programs, judged as examples are. */
@@ -2204,6 +2319,7 @@ function jobs(): Job[] {
     ...CONSOLE_EXAMPLES,
     ...DECLARED_NAMES_EXAMPLES,
     ...ENTRY_WRAPPER_EXAMPLES,
+    ...ENDLESS_LOOP_EXAMPLES,
     ...SHADOWED_CALL_EXAMPLES,
     ...CONST_CALL_EXAMPLES,
     ...CONST_BIND_EXAMPLES,
@@ -2230,6 +2346,7 @@ function jobs(): Job[] {
       deviceRangeJobs(),
       kernelNamesJobs(),
       passProgramJobs(),
+      glslLibraryJobs(),
       declaredNamesJobs(),
       refusedSpellingJobs(),
       wrapperSpellingJobs(),
@@ -2439,6 +2556,8 @@ interface GraphProgram {
     readonly group: number;
     readonly binding: number;
     readonly kind: string;
+    readonly glslBlock?: string;
+    readonly emittedGlsl?: string;
   }[];
   /** The uniform block's size and the WGSL offsets of its fields, or null for none. */
   readonly uniform: { readonly size: number; readonly offsets: Record<string, number> } | null;
@@ -2508,6 +2627,8 @@ function graphs(): Graph[] {
               group: g.group,
               binding: e.binding,
               kind: e.resourceKind,
+              ...(e.glslBlock !== undefined ? { glslBlock: e.glslBlock } : {}),
+              ...(e.emittedGlsl !== undefined ? { emittedGlsl: e.emittedGlsl } : {}),
             })),
           ),
           uniform: block
@@ -2618,9 +2739,20 @@ function drawGraphsInPage(input: { graphs: Graph[]; size: [number, number] }): G
     };
 
     // The uniform block, laid out as the driver reports it, and the three fields a host fills.
-    const blocks = programs.map((p) => {
+    const blocks = programs.map((p, i) => {
       const program = p as WebGLProgram;
-      const index = gl.getUniformBlockIndex(program, 'Uniforms');
+      const ub = graph.programs[i]!.bindings.find(
+        (b) => b.kind === 'uniform-buffer' && b.glslBlock !== undefined,
+      );
+      const expected = graph.programs[i]!.uniform !== null;
+      if (ub === undefined) {
+        if (expected)
+          errors.push(
+            `${graph.programs[i]!.name || 'example'}: no glslBlock for its uniform block`,
+          );
+        return null;
+      }
+      const index = gl.getUniformBlockIndex(program, ub.glslBlock!);
       if (index === gl.INVALID_INDEX) return null;
       const size = gl.getActiveUniformBlockParameter(
         program,
@@ -2631,7 +2763,7 @@ function drawGraphsInPage(input: { graphs: Graph[]; size: [number, number] }): G
       const found =
         gl.getUniformIndices(
           program,
-          fields.map((f) => `Uniforms.${f}`),
+          fields.map((f) => `${ub.emittedGlsl ?? ub.name}.${f}`),
         ) ?? [];
       const indices = [...found];
       const offsets = new Map<string, number>();
@@ -3677,6 +3809,8 @@ async function main(): Promise<number> {
   let gpuGraphReport: GpuGraphVerdict[];
   let valueReport: { id: string; out: number[]; errors: string[] }[];
   let pixelReport: { pixel: number[]; errors: string[] };
+  let structBlockReport: UniformStructBlockReport;
+  const structBlockInput = uniformStructBlockInput();
   const allGraphs = graphs();
   let primaryFailed = false;
   try {
@@ -3723,6 +3857,7 @@ struct Out { @builtin(position) pos: vec4<f32> }
       vertex: KERNEL_VS,
       fragment: compile(FRAGMENT_VALUE_SOURCE).glsl?.fragment ?? '',
     });
+    structBlockReport = await page.evaluate(uniformStructBlocksInPage, structBlockInput);
     // The entry-call leg (Rule 8.24): the examples' entries, called through their generated
     // host modules on every tier.
     await page.addScriptTag({ url: '/entries.js', type: 'module' });
@@ -3837,6 +3972,12 @@ struct Out { @builtin(position) pos: vec4<f32> }
   failures += pixelVerdict(pixelReport);
   failures += graphVerdicts(allGraphs, graphReport, gpuGraphReport, GRAPH_SIZE);
   failures += entryVerdicts(entryReport, bundle);
+  const blockFailures = uniformStructBlockFailures(structBlockInput, structBlockReport);
+  for (const failure of blockFailures) console.error(`FAIL uniform struct blocks: ${failure}`);
+  failures += blockFailures.length;
+  console.log(
+    `uniform struct blocks (std140 offsets): ${String(structBlockReport.rows.length)} blocks linked on WebGL2, offsets, strides and sizes against reflect() · failures: ${String(blockFailures.length)}`,
+  );
   failures += rhiConformanceVerdicts(rhiReport);
   const withGlsl = examplesOnly.filter((v) => v.glslErrors !== null).length;
   const withPipeline = examplesOnly.filter((v) => v.pipelineErrors !== null).length;

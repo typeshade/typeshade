@@ -114,8 +114,9 @@ declare const u: uniform<Frame>;
       ),
     );
     expect(text).toContain('struct Inner {\n  float k;\n};');
-    expect(text).toContain('layout(std140) uniform Frame {\n  Inner inner;\n  float s;\n} u;');
-    expect(text.indexOf('struct Inner')).toBeLessThan(text.indexOf('uniform Frame'));
+    expect(text).toContain('struct Frame {\n  Inner inner;\n  float s;\n};');
+    expect(text).toContain('layout(std140) uniform u_block_ {\n  Frame u;\n};');
+    expect(text.indexOf('struct Inner')).toBeLessThan(text.indexOf('struct Frame'));
   });
   it('declares the structs a block reaches through its fields, innermost first', () => {
     const text = preserved(() =>
@@ -128,8 +129,8 @@ declare const u: uniform<A>;
         'fragment',
       ),
     );
-    expect(text.match(/^struct (\w+) \{/gmu)).toEqual(['struct C {', 'struct B {']);
-    expect(text.indexOf('struct B')).toBeLessThan(text.indexOf('uniform A'));
+    expect(text.match(/^struct (\w+) \{/gmu)).toEqual(['struct C {', 'struct B {', 'struct A {']);
+    expect(text.indexOf('struct B')).toBeLessThan(text.indexOf('uniform u_block_'));
   });
   it('declares a struct that a field of a field holds', () => {
     const text = preserved(() =>

@@ -21,6 +21,11 @@ const VERTEX = [
   '#ifndef count',
   '#define count 3u',
   '#endif',
+  'struct Frame {',
+  '  float scale;',
+  '  vec2 offset;',
+  '};',
+  '',
   'struct Inner {',
   '  float v;',
   '};',
@@ -32,10 +37,9 @@ const VERTEX = [
   'const float GAIN = 2.0;',
   'const float SCALE = 0.5;',
   'Holder held = Holder(Inner(0.0), 0.0);',
-  'layout(std140) uniform Frame {',
-  '  float scale;',
-  '  vec2 offset;',
-  '} u;',
+  'layout(std140) uniform u_block_ {',
+  '  Frame u;',
+  '};',
   'float shade(vec2 uv) {',
   '  return ((uv.x * u.scale) * GAIN);',
   '}',
@@ -139,7 +143,7 @@ describe('a stage is assembled section by section, in one order', () => {
     const text = preserved(() => emitGlslModule(kitchen.module));
     expect(text.match(/void main\(\)/gu)).toHaveLength(2);
     expect(text).toContain('uniform sampler2D tex;');
-    expect(text).toContain('layout(std140) uniform Frame {');
+    expect(text).toContain('layout(std140) uniform u_block_ {');
   });
 });
 
@@ -161,7 +165,7 @@ describe('a fragment for a host that owns the program hands back what the header
   it('lists what the stage declares, with the entry omitted from the source', () => {
     expect(fragment.declares).toEqual({
       functions: ['vi32'],
-      structs: ['Inner', 'Holder', 'Out'],
+      structs: ['Frame', 'Inner', 'Holder', 'Out'],
       bindings: ['tex', 'atlas', 'smp'],
       consts: ['GAIN', 'SCALE'],
       overrides: ['tint', 'count'],

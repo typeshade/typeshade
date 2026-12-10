@@ -2,9 +2,12 @@
 precision highp float;
 precision highp int;
 
-layout(std140) uniform Frame {
+struct Frame {
   mat4 m;
-} frame;
+};
+layout(std140) uniform frame_block_ {
+  Frame frame;
+};
 
 layout(std140) uniform size_block_ {
   vec2 _value_;
