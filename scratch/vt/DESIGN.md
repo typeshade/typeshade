@@ -128,11 +128,19 @@ priorities orders the streams. HTTP/2 still has TCP head-of-line blocking under 
 not. Multipart byte ranges are unreliable across servers and CDNs, so one range per request. Server
 Push is removed from browsers and is not used.
 
+**Fact (stage 1b, `REPORT-1b.md` step 7).** With no loss, HTTP/1.1 and HTTP/2 were equal within noise.
+With 1 % modelled loss, HTTP/2 was worse (need-to-resident P50 433 ms against 218 ms): one stalled TCP
+connection holds every stream. **Inference.** HTTP/2 alone is not the answer on a lossy link. HTTP/3 is
+the protocol to measure next (10).
+
 ### 4.2 Scheduling
 
 **Proposal.** A priority queue: coarse before fine, on screen before predicted, near before far.
 Each request has an `AbortController`. A request whose tile is no longer needed is cancelled
 (stage 1 could not cancel; `REPORT.md`, candidate 7).
+
+**Fact (stage 1c, `REPORT-1c.md`).** Priority, a reserved slot and preemption alone gave no measured
+gain in the tail. Prefetch gave the gain: fallback frames fell from 26-30 % to 4-7 % at the same bytes.
 
 ### 4.3 Tail latency
 
@@ -151,6 +159,11 @@ Each request has an `AbortController`. A request whose tile is no longer needed 
 581 ms. Node alone saw 155 ms for six parallel requests. **Fact (stage 1b, `REPORT-1b.md` step 1).** The cause
 is Chromium's HTTP cache lock, which serializes same-URL range requests until headers arrive;
 `cache: 'no-store'` gives 119 ms. Stage 2 measures on a desktop GPU before it trusts latency numbers.
+
+**Fact (stage 1c, `REPORT-1c.md`, RTX 2080).** The tail is the number of round trips, not the size of a
+request. The mean request was 24 KB, and bytes moved during 2.5 % of the time a connection was held. The
+variant with the largest requests (256 KiB chunks) had the shortest tail. The 2.1 s P99 of the desktop
+run was a metric effect: counted only while a tile is needed, P99 is 435-559 ms.
 
 ## 5. Geometry
 
@@ -548,27 +561,58 @@ A wilder form: send only a seed and statistics (inverse procedural modelling of 
 generate thousands of far rocks; fetch real scans only for the few seen up close. Research, after
 stage 2b.
 
+**Fact (stage 1b, `REPORT-1b.md` step 6).** A fitted statistical generator does not predict a scanned
+sand. Its residual was larger than that of a constant mean, and no tile had a zero residual. The parent
+mip was the only predictor that worked: about 13 % fewer bytes than BC7 at equal PSNR, at the cost of a CPU
+entropy decoder and an index. **Inference.** This section holds only where the generator is the source
+(a procedural material, or a base shape fitted per instance). The zero-byte first frame and the
+determinism report of `compile()` stay useful.
+
 **Measurement.** Stage 1b: one sand texture. Fit a noise generator, bake residuals, compare bytes
 with BC7 of the original and the fraction of zero tiles. Measure the CPU-oracle against GPU
 difference: maximum error against the quantization step. Later: a generated base shape for a rock
 plus displacement residuals.
 
-## 8. Trees (later)
+## 8. Lessons of stages 1 to 1c
+
+Each line is a default for the next stage, with its source.
+
+1. **The client owns the cache.** Range requests use `cache: 'no-store'`. Chromium's HTTP cache lock
+   serializes range requests on one URL (`REPORT-1b.md` step 1). The cache of 2 (memory, OPFS) holds
+   the bytes.
+2. **Count round trips first.** The tail comes from the number of round trips (`REPORT-1c.md`). A
+   change that adds requests needs a measurement of fallback frames.
+3. **Prefetch plus 256 KiB chunk URLs is the default.** Fallback 1.6-3.2 %, 41-45 requests, 10.75 MB
+   (`REPORT-1c.md`). The cost is about 5.1 MB of bytes never needed. 64 KiB chunks were worse.
+4. **Compare fallback frames and the longest fallback before percentiles.** Percentiles cover misses
+   only, and prefetch removes the easy misses (`REPORT-1c.md`, Reading the percentiles).
+5. **Measure a tile's wait only while it is needed.** The 1b metric did not, and it showed a false 2.1 s
+   P99.
+6. **The generator route needs a generator that is the source** (7.4). A fitted statistical generator
+   failed on scanned sand.
+7. **HTTP/2 is worse than HTTP/1.1 under loss** (4.1). HTTP/3 is not measured yet.
+8. **BC7 direct upload removes the decode**, at about 4x the bytes of WebP (`REPORT-desktop.md`). The
+   GPU cost per frame was about 0.03 ms on an RTX 2080.
+
+Not measured yet: HTTP/3 on a real CDN, Basis/UASTC with GPU transcode, a jerky camera, a real network
+with connection setup cost.
+
+## 9. Trees (later)
 
 **Proposal.** Impostors (octahedral) for far trees, instancing for near ones, the same scheduler
 and cache. Not designed yet.
 
-## 9. Plan
+## 10. Plan
 
-| Stage | Content                                                                                                                                                                                                                                                                                                              | Status                               |
-| ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
-| 1     | One sand texture by range requests (WebP, Hilbert, index)                                                                                                                                                                                                                                                            | Done, `REPORT.md` (SwiftShader only) |
+| Stage | Content                                                                                                                                                                                                                                                                                                              | Status                                                                    |
+| ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| 1     | One sand texture by range requests (WebP, Hilbert, index)                                                                                                                                                                                                                                                            | Done, `REPORT.md` (SwiftShader only)                                      |
 | 1b    | Desktop GPU run; latency distribution server; HTTP/1.1, /2, /3; BC7 direct upload vs WebP vs Basis + GPU transcode; Morton index-free vs Hilbert + index; front block of 6.6; replay simulator of 6.2 and 6.5; progressive region ranges of 7.2; sand generator plus residuals of 7.4; time and bytes to first frame | Done on SwiftShader, `REPORT-1b.md`. Not run: desktop GPU, HTTP/3, Basis. |
-| 1c    | Scheduler v2 (6.1), chunk URLs (6.5), cause of the 1b tail; desktop GPU                                                                                                                                                                                                                                              | Done, `REPORT-1c.md`                 |
-| 2a    | One rock, 3D-Tiles-style HLOD                                                                                                                                                                                                                                                                                        | Not started                          |
-| 2b    | Cluster DAG, GPU selection, two-pass visibility buffer; then the A/B/C measurement of 5.3; software raster last                                                                                                                                                                                                      | Not started                          |
-| 2c    | SDF mixed with meshes (7.1)                                                                                                                                                                                                                                                                                          | Not started                          |
-| 3     | PBR sets, synthesis of detail, trees                                                                                                                                                                                                                                                                                 | Not started                          |
+| 1c    | Scheduler v2 (6.1), chunk URLs (6.5), cause of the 1b tail; desktop GPU                                                                                                                                                                                                                                              | Done, `REPORT-1c.md`                                                      |
+| 2a    | One rock, 3D-Tiles-style HLOD                                                                                                                                                                                                                                                                                        | Not started                                                               |
+| 2b    | Cluster DAG, GPU selection, two-pass visibility buffer; then the A/B/C measurement of 5.3; software raster last                                                                                                                                                                                                      | Not started                                                               |
+| 2c    | SDF mixed with meshes (7.1)                                                                                                                                                                                                                                                                                          | Not started                                                               |
+| 3     | PBR sets, synthesis of detail, trees                                                                                                                                                                                                                                                                                 | Not started                                                               |
 
 The first-priority metrics of every stage are time to first frame and bytes to first frame. The
 weekly usage limit of the account sets the pace: stage 1b and later start after the reset of about
