@@ -1,7 +1,7 @@
 ---
 id: '0178'
 title: Two uniform bindings of one struct compile for WebGL2, and reflect() names the GLSL block of each uniform binding
-status: draft
+status: accepted
 rules:
   - '3.4'
   - '11.10'
@@ -25,7 +25,7 @@ downstream:
 
 | Field                         | Record                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Proposal 0178, `status: draft`. The front matter is the identity and lifecycle authority.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| Identity and status           | Proposal 0178, `status: accepted`. The front matter is the identity and lifecycle authority.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | Date and attribution          | 2026-12-10, UTC (the drafting date). A Claude Code agent drafted it in a child session of the orchestrating session, from issue [#2198](https://github.com/typeshade/typeshade/issues/2198). The owner chose the design in the orchestrating session on 2026-12-10 (Owner's decisions, below). This row is attribution, not approval.                                                                                                                                                                                                                                                                                                                               |
 | Applicability / Effectivity   | `src/core/spelling-plan.ts` (`planTarget`, `uniformBlocks`), `src/core/backends/glsl/assembly.ts` (`emitGlslUbo`, the struct candidates of `assembleGlslParts`), `src/core/backends/glsl-block-values.ts`, `src/core/reflect/bind-entry.ts`, `src/core/reflect/module.ts`, `src/core/manifest.ts`, `src/core/manifest-types.ts`, `src/core/passes/gl-compute/uniform-blocks.ts`, `src/core/passes/mangle.ts`, `scripts/compile-gate.ts`, `examples/__emit-goldens__/`, `docs/language-design.md` Rules 3.4 and 11.10, `docs/use-typeshade-surface.md` §62 and §69. Target: GLSL ES 3.00 only. WGSL and the CPU oracle do not change. No release is assigned (OD-6). |
 | Review baseline               | `origin/main` at `85ce52e0e4cd72407b635ffc414cb5f106d47ceb`. Every "today" claim below was read or measured at that commit on 2026-12-10.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
@@ -546,9 +546,15 @@ Findings and answers:
 
 ### Approval and plan record
 
-This record does not yet apply. Acceptance requires the owner's go-ahead or a review on pull
-request #2203, the merged revision with `status: accepted`, and the final text of the Rule 3.4
-and 11.10 amendments.
+- Approval: the owner's go-ahead in the orchestrating session on 2026-12-10, after the example
+  before and after (GLSL fragment shader and `reflect()` entries) and the costs and open items
+  were shown: "승인" (English: "approved").
+- The approved design is the merged revision of this file with `status: accepted`, including the
+  proposed sentences of Rules 3.4 and 11.10 and of surface §62 and §69 under What it touches.
+  The implementation applies them as written, or records each difference as a deviation.
+- Plan: one implementing pull request with `Change: 0178`. The moves for room in
+  `src/core/spelling-plan.ts` and `src/core/manifest.ts` (CLAUDE.md, File size) go first, each
+  in a commit of its own. Draft pull request #2200 is closed as superseded.
 
 ### Configuration and validation record
 
