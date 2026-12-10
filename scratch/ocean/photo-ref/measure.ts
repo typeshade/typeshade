@@ -7,7 +7,8 @@ import jpeg from 'jpeg-js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const RENDER_HFOV_DEG = 81.4;
-const RENDER_WIDTH = 192;
+const WIDTH_ARG = process.argv.indexOf('--width');
+const RENDER_WIDTH = WIDTH_ARG >= 0 ? Number(process.argv[WIDTH_ARG + 1]) : 192;
 const PPD = RENDER_WIDTH / RENDER_HFOV_DEG;
 const BANDS = ['far', 'mid', 'near'] as const;
 
@@ -219,10 +220,10 @@ if (import.meta.main) {
     const mask = JSON.parse(readFileSync(maskPath, 'utf8')) as Mask;
     rows.push(...measureImage(name, img, mask));
   };
-  if (args[0] === '--photos' || args.length === 0) {
+  if (args.includes('--photos') || args.length === 0) {
     const dir = join(here, 'masks');
     for (const f of existsSync(dir) ? (await import('node:fs')).readdirSync(dir).sort() : []) {
-      if (!f.endsWith('.json') || f.startsWith('render-') || f.startsWith('sheet-')) continue;
+      if (!f.endsWith('.json') || f.startsWith('render-') || f.startsWith('sheet-') || f.startsWith('still-')) continue;
       const stem = basename(f, '.json');
       run(stem, load(join(here, 'img', `${stem}.jpg`)), join(dir, f));
     }
@@ -237,6 +238,11 @@ if (import.meta.main) {
       const img = crop(big, x, y, t.w, t.h);
       run(`render-${rn}-${cn}`, img, join(here, 'masks', `render-${rn}.json`));
     }
+  }
+  const stills = args.indexOf('--stills');
+  if (stills >= 0) {
+    const dir = args[stills + 1]!;
+    for (const k of ['A', 'B', 'C', 'D']) run(`still-${k}`, load(join(dir, `still-6-before-${k}.png`)), join(here, 'masks', `still-${k}.json`));
   }
   const one = args.indexOf('--png');
   if (one >= 0) run(basename(args[one + 1]!), load(args[one + 1]!), args[one + 2]!);
