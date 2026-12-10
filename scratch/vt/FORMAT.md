@@ -60,3 +60,31 @@ The index is row-major per level: the tile `(level, tx, ty)` has the index
 `node build-archive.mjs --source <image> --out <file> [--quality 0.85] [--skip-levels n]
 [--codec webp|png]`. It decodes the source in headless Chromium and encodes each tile with
 `OffscreenCanvas.convertToBlob`. `--skip-levels n` drops the `n` finest levels.
+
+## Version 2 (`TSVTILE2`): fixed-size BC7 tiles, Morton order, no index
+
+Built by `build-archive2.py` (BC7 by bc7enc, MIT or public domain, fetched by `tools/fetch-bc7enc.sh`).
+
+- Header, 64 bytes: magic `TSVTILE2`, version `2`, payload, border, baseWidth, baseHeight, levelCount,
+  tileBytes (18496 = 34 x 34 blocks x 16 B), codec (`3` = BC7), dataOffset, fileSize, tileCount.
+- Level table, 32 bytes per level: width, height, tilesX, tilesY, firstKey, levelBase, mortonSide, 0.
+- No tile index. `offset(level, x, y) = levelBase[level] + morton(x, y) * tileBytes`.
+- Levels are stored from the coarsest to the finest. A tile (136 x 136 with a 4 px border) is a fixed
+  `tileBytes`. The grid of a level is padded to a power of two for Morton codes (no padding for the
+  square 4K and 8K sources).
+- The first block is the first N bytes of the file (header, level table, the coarse levels). The client
+  requests a fixed N (default 262144) before it knows the header. Tiles that lie fully inside the
+  first block are pinned.
+
+## Version 3 (`TSVTILE3`): region blocks
+
+Built from a v2 file by `build-archive3.py`. The same tiles, grouped by quadtree region.
+
+- A region is a subtree of depth D (3): the root tile, its 4 children and its 16 grandchildren. Its
+  block holds them in this order, each group in Morton order: coarse to fine, 21 tiles, 388416 B.
+- Levels form bands of D levels. The coarsest band is first in the file. Inside a band the region
+  blocks stand in Morton order of the region root.
+- Header as v2 with `bandDepth` at offset 52. After the level table comes the band table, 16 bytes per
+  band: base, regionBytes, depth, rootLevel.
+- `offset = bandBase + morton(x >> k, y >> k) * regionBytes + ((4^k - 1) / 3 + morton(x & m, y & m)) * tileBytes`
+  where `k = rootLevel - level` and `m = 2^k - 1`.

@@ -4,6 +4,15 @@ export interface LevelInfo {
   tilesX: number;
   tilesY: number;
   firstIndex: number;
+  base: number;
+  side: number;
+}
+
+export interface Band {
+  base: number;
+  regionBytes: number;
+  depth: number;
+  rootLevel: number;
 }
 
 export interface TileRef {
@@ -23,6 +32,12 @@ export interface Counters {
   fetchMs: number;
 }
 
+export function morton(x: number, y: number): number {
+  let d = 0;
+  for (let i = 0; i < 16; i++) d += (((x >> i) & 1) << (2 * i)) + (((y >> i) & 1) << (2 * i + 1));
+  return d;
+}
+
 export class Archive {
   levels: LevelInfo[] = [];
   index!: Uint32Array;
@@ -30,12 +45,20 @@ export class Archive {
   border = 4;
   tileCount = 0;
   codec = 1;
+  version = 1;
+  tileBytes = 0;
+  firstBlock: ArrayBuffer | null = null;
+  bands: Band[] = [];
+  bandDepth = 3;
+  firstBlockBytes = 262144;
   counters: Counters = { requests: 0, bytes: 0, inFlight: 0, maxInFlight: 0, fetchMs: 0 };
   requestLog: { range: string; start: number; headMs: number; endMs: number; bytes: number }[] = [];
 
   cacheMode: RequestCache = (new URLSearchParams(location.search).get('cache') ?? 'no-store') as RequestCache;
 
-  constructor(readonly url: string) {}
+  constructor(readonly url: string) {
+    this.firstBlockBytes = Number(new URLSearchParams(location.search).get('first') ?? (url.endsWith('.tsvt2') ? '262144' : '65536'));
+  }
 
   async fetchRange(start: number, length: number): Promise<ArrayBuffer> {
     const c = this.counters;
@@ -59,10 +82,11 @@ export class Archive {
   }
 
   async open(): Promise<void> {
-    const head = await this.fetchRange(0, 65536);
-    const view = new DataView(head);
+    const head = await this.fetchRange(0, this.firstBlockBytes);
     const magic = new TextDecoder().decode(new Uint8Array(head, 0, 8));
+    if (magic === 'TSVTILE2' || magic === 'TSVTILE3') return this.openV2(head, magic === 'TSVTILE3' ? 3 : 2);
     if (magic !== 'TSVTILE1') throw new Error(`bad magic ${magic}`);
+    const view = new DataView(head);
     const u = (i: number) => view.getUint32(8 + i * 4, true);
     this.payload = u(1);
     this.border = u(2);
@@ -83,10 +107,82 @@ export class Archive {
         tilesX: mv.getUint32(o + 8, true),
         tilesY: mv.getUint32(o + 12, true),
         firstIndex: mv.getUint32(o + 16, true),
+        base: 0,
+        side: 0,
       });
     }
     this.index = new Uint32Array(this.tileCount * 2);
     for (let i = 0; i < this.index.length; i++) this.index[i] = mv.getUint32(indexOffset + i * 4, true);
+  }
+
+  private openV2(head: ArrayBuffer, version: number) {
+    const view = new DataView(head);
+    const u = (i: number) => view.getUint32(8 + i * 4, true);
+    this.version = version;
+    this.firstBlock = head;
+    this.payload = u(1);
+    this.border = u(2);
+    const levelCount = u(5);
+    this.tileBytes = u(6);
+    this.codec = u(7);
+    this.tileCount = u(10);
+    for (let i = 0; i < levelCount; i++) {
+      const o = 64 + i * 32;
+      const v = (k: number) => view.getUint32(o + k * 4, true);
+      this.levels.push({ width: v(0), height: v(1), tilesX: v(2), tilesY: v(3), firstIndex: v(4), base: v(5), side: v(6) });
+    }
+    if (version === 3) {
+      this.bandDepth = u(11);
+      for (let i = 0; i * this.bandDepth < levelCount; i++) {
+        const o = 64 + levelCount * 32 + i * 16;
+        this.bands.push({ base: view.getUint32(o, true), regionBytes: view.getUint32(o + 4, true), depth: view.getUint32(o + 8, true), rootLevel: view.getUint32(o + 12, true) });
+      }
+    }
+  }
+
+  regionOf(ref: TileRef): { id: string; band: number; inner: number; regionStart: number; regionBytes: number } {
+    const band = Math.floor(ref.level / this.bandDepth);
+    const b = this.bands[band];
+    const k = b.rootLevel - ref.level;
+    const mask = (1 << k) - 1;
+    const inner = ((4 ** k - 1) / 3) + morton(ref.tx & mask, ref.ty & mask);
+    const regionStart = b.base + morton(ref.tx >> k, ref.ty >> k) * b.regionBytes;
+    return { id: `${band}:${regionStart}`, band, inner, regionStart, regionBytes: b.regionBytes };
+  }
+
+  async streamRange(start: number, length: number, signal: AbortSignal, onChunk: (buffer: Uint8Array, received: number) => void): Promise<{ received: number; aborted: boolean }> {
+    const c = this.counters;
+    c.requests++;
+    c.inFlight++;
+    const started = performance.now();
+    c.maxInFlight = Math.max(c.maxInFlight, c.inFlight);
+    const buffer = new Uint8Array(length);
+    let received = 0;
+    let aborted = false;
+    let headMs = 0;
+    try {
+      const range = `bytes=${start}-${start + length - 1}`;
+      const response = await fetch(this.url, { headers: { Range: range }, cache: this.cacheMode, signal });
+      headMs = performance.now() - started;
+      if (response.status !== 206) throw new Error(`range request returned ${response.status}`);
+      const reader = response.body!.getReader();
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer.set(value, received);
+        received += value.length;
+        onChunk(buffer, received);
+      }
+    } catch (e) {
+      if ((e as Error).name !== 'AbortError') throw e;
+      aborted = true;
+    } finally {
+      c.inFlight--;
+      c.bytes += received;
+      c.fetchMs += performance.now() - started;
+      this.requestLog.push({ range: `bytes=${start}-${start + length - 1}${aborted ? ' aborted' : ''}`, start: started, headMs, endMs: performance.now() - started, bytes: received });
+    }
+    return { received, aborted };
   }
 
   tile(key: number): TileRef {
@@ -94,7 +190,14 @@ export class Archive {
     while (level > 0 && this.levels[level].firstIndex > key) level--;
     const l = this.levels[level];
     const local = key - l.firstIndex;
-    return { key, level, tx: local % l.tilesX, ty: Math.floor(local / l.tilesX), offset: this.index[key * 2], length: this.index[key * 2 + 1] };
+    const tx = local % l.tilesX;
+    const ty = Math.floor(local / l.tilesX);
+    if (this.version === 3) {
+      const r = this.regionOf({ key, level, tx, ty, offset: 0, length: 0 });
+      return { key, level, tx, ty, offset: r.regionStart + r.inner * this.tileBytes, length: this.tileBytes };
+    }
+    if (this.version === 2) return { key, level, tx, ty, offset: l.base + morton(tx, ty) * this.tileBytes, length: this.tileBytes };
+    return { key, level, tx, ty, offset: this.index[key * 2], length: this.index[key * 2 + 1] };
   }
 
   keyOf(level: number, tx: number, ty: number): number {

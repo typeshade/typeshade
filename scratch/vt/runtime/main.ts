@@ -2,6 +2,7 @@ import shaders from '../out/shaders.json';
 import { Archive, type TileRef } from './archive';
 import { PhysicalCache } from './cache';
 import { Scheduler, type RangeResult } from './scheduler';
+import { RegionScheduler } from './region';
 import { POSES, pathPose, viewProjection } from './camera';
 
 const q = new URLSearchParams(location.search);
@@ -23,6 +24,9 @@ const cfg = {
   planeSize: Number(param('planeSize', '8')),
   skip: param('skip', ''),
   tailMaxTiles: Number(param('tailMaxTiles', '16')),
+  sched: param('sched', 'level'),
+  variant: Number(param('variant', '0')),
+  trace: Number(param('trace', '0')),
 };
 const RING = 3;
 const KEY_CAPACITY = 1024;
@@ -36,7 +40,8 @@ async function main() {
   const tOpen = performance.now() - t0;
 
   const adapter = await navigator.gpu.requestAdapter();
-  const device = await adapter!.requestDevice();
+  const bcSupported = adapter!.features.has('texture-compression-bc');
+  const device = await adapter!.requestDevice({ requiredFeatures: bcSupported ? ['texture-compression-bc' as GPUFeatureName] : [] });
   w.keepAlive = { adapter, device };
   device.lost.then((i: any) => console.error('DEVICE LOST', i.reason, i.message));
   device.addEventListener('uncapturederror', (e: any) => {
@@ -135,6 +140,7 @@ async function main() {
   const m = {
     frames: 0,
     fallbackFrames: 0,
+    unacceptableFrames: 0,
     readbacks: 0,
     skippedFeedback: 0,
     listed: 0,
@@ -148,37 +154,58 @@ async function main() {
     firstFrame: null as null | { ms: number; bytes: number; requests: number },
   };
   const firstNeeded = new Map<number, number>();
-  const uploadQueue: { ref: TileRef; bitmap: ImageBitmap }[] = [];
+  const traceLog: { t: number; pos: number[]; keys: number[] }[] = [];
+  const uploadQueue: { ref: TileRef; bitmap?: ImageBitmap; raw?: Uint8Array }[] = [];
+  let decodeMs = 0;
+  let uploadMs = 0;
   let latestWanted: TileRef[] = [];
   let frameNo = 0;
 
   const decode = async (result: RangeResult) => {
     for (const ref of result.refs) {
       const slice = result.data.slice(ref.offset - result.start, ref.offset - result.start + ref.length);
+      if (archive.codec === 3) {
+        uploadQueue.push({ ref, raw: new Uint8Array(slice) });
+        continue;
+      }
+      const decodeStart = performance.now();
       const bitmap = await createImageBitmap(new Blob([slice], { type: archive.codec === 2 ? 'image/png' : 'image/webp' }), {
         premultiplyAlpha: 'none',
         colorSpaceConversion: 'none',
       });
+      decodeMs += performance.now() - decodeStart;
       uploadQueue.push({ ref, bitmap });
     }
   };
-  const scheduler = new Scheduler(
-    archive,
-    { maxConcurrent: cfg.concurrency, mergeGap: cfg.mergeGap, maxRangeBytes: 512 * 1024 },
-    (key) => cache.isResident(key),
-    (r) => void decode(r),
-  );
+  const scheduler: Pick<Scheduler, 'want' | 'done' | 'isLoading' | 'pending' | 'wastedBytes' | 'tilesRequested'> & { aborted?: number; regionRequests?: number } =
+    cfg.sched === 'region'
+      ? new RegionScheduler(archive, { maxConcurrent: cfg.concurrency }, (key) => cache.isResident(key), (ref, raw) => uploadQueue.push({ ref, raw }))
+      : new Scheduler(
+          archive,
+          { maxConcurrent: cfg.concurrency, mergeGap: cfg.mergeGap, maxRangeBytes: 512 * 1024 },
+          (key) => cache.isResident(key),
+          (r) => void decode(r),
+        );
 
   const tailRefs: TileRef[] = [];
   for (let l = 0; l < levelCount; l++) {
     const lv = archive.levels[l];
-    if (lv.tilesX * lv.tilesY <= cfg.tailMaxTiles) {
-      for (let ty = 0; ty < lv.tilesY; ty++) for (let tx = 0; tx < lv.tilesX; tx++) tailRefs.push(archive.tile(archive.keyOf(l, tx, ty)));
+    if (archive.version === 2 || lv.tilesX * lv.tilesY <= cfg.tailMaxTiles) {
+      for (let ty = 0; ty < lv.tilesY; ty++) for (let tx = 0; tx < lv.tilesX; tx++) {
+        const ref = archive.tile(archive.keyOf(l, tx, ty));
+        if (archive.version !== 2 || ref.offset + ref.length <= archive.firstBlock!.byteLength) tailRefs.push(ref);
+      }
     }
   }
-  const tailStart = Math.min(...tailRefs.map((r) => r.offset));
-  const tailEnd = Math.max(...tailRefs.map((r) => r.offset + r.length));
-  const tailData = await archive.fetchRange(tailStart, tailEnd - tailStart);
+  let tailStart = 0;
+  let tailData: ArrayBuffer;
+  if (archive.version === 2) {
+    tailData = archive.firstBlock!;
+  } else {
+    tailStart = Math.min(...tailRefs.map((r) => r.offset));
+    const tailEnd = Math.max(...tailRefs.map((r) => r.offset + r.length));
+    tailData = await archive.fetchRange(tailStart, tailEnd - tailStart);
+  }
   tailRefs.forEach((r) => cache.pin(r.key));
   await decode({ refs: tailRefs, data: tailData, start: tailStart });
 
@@ -188,7 +215,7 @@ async function main() {
       const item = uploadQueue[0];
       if (cache.isResident(item.ref.key)) {
         uploadQueue.shift();
-        item.bitmap.close();
+        item.bitmap?.close();
         scheduler.done(item.ref.key);
         continue;
       }
@@ -199,8 +226,14 @@ async function main() {
       }
       uploadQueue.shift();
       const [x, y, layer] = cache.slotOrigin(slot);
-      device.queue.copyExternalImageToTexture({ source: item.bitmap, flipY: false }, { texture: cache.atlas, origin: [x, y, layer] }, [cache.stride, cache.stride]);
-      item.bitmap.close();
+      const uploadStart = performance.now();
+      if (item.raw) {
+        device.queue.writeTexture({ texture: cache.atlas, origin: [x, y, layer] }, item.raw, { bytesPerRow: (cache.stride / 4) * 16, rowsPerImage: cache.stride / 4 }, [cache.stride, cache.stride, 1]);
+      } else {
+        device.queue.copyExternalImageToTexture({ source: item.bitmap!, flipY: false }, { texture: cache.atlas, origin: [x, y, layer] }, [cache.stride, cache.stride]);
+        item.bitmap!.close();
+      }
+      uploadMs += performance.now() - uploadStart;
       cache.publish(item.ref, slot);
       scheduler.done(item.ref.key);
       const needed = firstNeeded.get(item.ref.key);
@@ -220,6 +253,7 @@ async function main() {
 
   const processFeedback = (keys: Uint32Array) => {
     m.readbacks++;
+    if (cfg.trace) traceLog.push({ t: Math.round(performance.now() - tStart), pos: lastPos.map((v) => Math.round(v * 1000) / 1000), keys: Array.from(keys) });
     const requested: TileRef[] = [];
     const all = new Map<number, TileRef>();
     for (const key of keys) {
@@ -280,6 +314,9 @@ async function main() {
       frames: m.frames,
       fps: m.frames / seconds,
       fallbackFrames: m.fallbackFrames,
+      unacceptableFrames: m.unacceptableFrames,
+      aborted: scheduler.aborted ?? 0,
+      regionRequests: scheduler.regionRequests ?? 0,
       hitRate: m.listed ? m.listedHits / m.listed : 1,
       listedTiles: m.listed,
       readbacks: m.readbacks,
@@ -295,10 +332,15 @@ async function main() {
       uploadStalls: m.uploadStalls,
       slotCount: cache.slotCount,
       firstFrame: m.firstFrame,
+      decodeMs,
+      uploadMs,
+      codec: archive.codec,
+      archiveVersion: archive.version,
       longestFallbackMs: Math.max(m.longestFallbackMs, m.fallbackStreakStart === null ? 0 : now - m.fallbackStreakStart),
       requestLog: archive.requestLog,
       latencyMs: { count: sorted.length, p50: pct(0.5), p95: pct(0.95), p99: pct(0.99), max: sorted.length ? sorted[sorted.length - 1] : 0 },
       timeline: m.timeline,
+      trace: traceLog,
       errors: w.vtErrors,
     };
     w.vtDone = true;
@@ -313,6 +355,7 @@ async function main() {
   };
 
   let queued = 0;
+  let lastPos: number[] = [0, 0, 0];
   w.vtState = () => ({ frameNo, queued, readbacks: m.readbacks, pending: scheduler.pending(), uploads: uploadQueue.length, wanted: latestWanted.length, missing: latestWanted.filter((r) => !cache.isResident(r.key)).length, busy: stagingBusy.join(), stalls: m.uploadStalls, resident: cache.resident.size });
   const frame = (now: number) => {
     if (finished && cfg.mode === 'path') return;
@@ -323,7 +366,8 @@ async function main() {
     if (cfg.mode === 'path') {
       const u = (now - tStart) / cfg.duration;
       if (u >= 1) return finish(now);
-      pose = pathPose(u);
+      pose = pathPose(u, cfg.variant);
+      lastPos = pose.pos;
     } else {
       pose = POSES[cfg.pose];
     }
@@ -331,6 +375,7 @@ async function main() {
     upload();
     const missing = latestWanted.some((r) => !cache.isResident(r.key));
     if (missing) m.fallbackFrames++;
+    if (latestWanted.some((r) => !cache.isResident(r.key) && !(archive.parent(r) === null || cache.isResident(archive.parent(r)!.key)))) m.unacceptableFrames++;
     if (missing && m.fallbackStreakStart === null) m.fallbackStreakStart = now;
     if (!missing && m.fallbackStreakStart !== null) {
       m.longestFallbackMs = Math.max(m.longestFallbackMs, now - m.fallbackStreakStart);

@@ -29,8 +29,8 @@ export class PhysicalCache {
     for (let s = this.slotCount - 1; s >= 0; s--) this.freeSlots.push(s);
     this.atlas = device.createTexture({
       size: [config.atlasSize, config.atlasSize, config.layers],
-      format: 'rgba8unorm-srgb',
-      usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT,
+      format: archive.codec === 3 ? 'bc7-rgba-unorm-srgb' : 'rgba8unorm-srgb',
+      usage: archive.codec === 3 ? GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST : GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT,
     });
     const levels = archive.levels;
     this.pageTable = device.createTexture({

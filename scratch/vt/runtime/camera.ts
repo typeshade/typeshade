@@ -16,7 +16,29 @@ export const POSES: Record<string, { pos: Vec3; target: Vec3 }> = {
 
 const lerp3 = (a: Vec3, b: Vec3, f: number): Vec3 => [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f];
 
-export function pathPose(u: number) {
+const rng = (seed: number) => () => {
+  seed = (seed + 0x6d2b79f5) >>> 0;
+  let t = seed;
+  t = Math.imul(t ^ (t >>> 15), t | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+};
+
+const variantKeys = (variant: number) => {
+  if (variant === 0) return KEYS;
+  const r = rng(variant * 7919);
+  return KEYS.map((k) => {
+    const hs = 0.7 + 0.7 * r();
+    const dx = (r() - 0.5) * 3;
+    const dz = (r() - 0.5) * 3;
+    const tx = (r() - 0.5) * 2;
+    const tz = (r() - 0.5) * 2;
+    return { t: k.t, pos: [k.pos[0] + dx, Math.max(0.15, k.pos[1] * hs), k.pos[2] + dz] as Vec3, target: [k.target[0] + tx, k.target[1], k.target[2] + tz] as Vec3 };
+  });
+};
+
+export function pathPose(u: number, variant = 0) {
+  const KEYS = variantKeys(variant);
   const x = Math.min(Math.max(u, 0), 1);
   let i = 0;
   while (i < KEYS.length - 2 && KEYS[i + 1].t < x) i++;
