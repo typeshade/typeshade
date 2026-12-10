@@ -220,6 +220,8 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
 
 ### Fixed
 
+- **A Node build script that imports `compile()` and `reflect()` from their source files type-checks with no DOM lib** (#2199, `Change: none`, bug fix). `src/core/device-info.ts` read a WebGL2 context as `WebGL2RenderingContext`, the one DOM name in the compiler's import graph. It now reads the four members it uses through a structural interface. No export changes. `src/node-consumer-policy.test.ts` type-checks `src/compiler/ts/compile.ts` and `src/core/reflect.ts` with `strict`, `lib: ["ESNext"]` and `types: ["node"]`. The `.` entry still reaches the WebGL2 runtime, because it exports `createDevice`; proposal 0179 (#2204) drafts a compiler-only entry. Eight type-only imports also carry `type` now, for a consumer with `verbatimModuleSyntax`. Bundle budgets set to the measured size (OD-18, ceilings unchanged): the minifier gives other short names, at the same raw size. `typeshade/runtime` split initial 64906 to 64910 (+4), split total 200093 to 200097 (+4); `typeshade/fuse` split total 128967 to 128969 (+2).
+
 - **A WebGL2 kernel program is compiled once for each context** (change 0174, milestone 2). The
   program cache of `src/core/host-kernel-gl.ts` was keyed by the loop alone, so a second context
   reused a program made on the first and WebGL2 refused it. It is keyed by context and loop.
