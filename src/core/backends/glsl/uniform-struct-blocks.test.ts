@@ -4,6 +4,10 @@ import { emitGlslStages } from '../glsl.js';
 import { buildGlCompute } from '../../passes/gl-compute.js';
 import { reflect } from '../../reflect.js';
 import { bothTake } from '../../../testing/both-halves.js';
+import { Let, fn, module, vec4, vec4fT } from '../../ir/index.js';
+import { builtin, hostBlock, ioStruct, uniformStruct } from '../../sot.js';
+import { UnsupportedFeatureError } from '../../backend.js';
+import { emitGlslModule } from '../glsl.js';
 import { uninlined } from '../../testing/keep-helpers.js';
 
 const FRAGMENT = (decls: string, body: string): string => `"use typeshade";
@@ -153,5 +157,44 @@ interface VsOut {
     const fragment = uninlined(() => emitGlslStages(result.module).fragment);
     expect(fragment).toMatch(/float f\(P \w+\) \{/u);
     expect(fragment).not.toContain('P_value');
+  });
+
+  describe('a struct that is also the block of a host-owned binding (open item, case 2)', () => {
+    const VsOut = ioStruct('BlockVsOut', { pos: builtin('position', vec4fT) });
+    const vertexOf = (host: 'std140-block' | 'loose') => {
+      const hosted = hostBlock(
+        'P',
+        { group: 0, binding: 0, as: 'h' },
+        { k: vec4fT },
+        { glsl: host, precision: 'highp' },
+      );
+      const owned = uniformStruct('P', { group: 0, binding: 1, as: 'a' }, { k: vec4fT });
+      const entry = fn(
+        'vs',
+        {},
+        () => {
+          const sum = Let('sum', hosted.field.k.add(owned.field.k));
+          return VsOut.construct({ pos: vec4(sum.x, sum.y, sum.z, sum.w) });
+        },
+        { stage: 'vertex' },
+      );
+      return module({ uses: [VsOut, hosted, owned], funcs: [entry] });
+    };
+
+    it('refuses it, and names the struct and the two bindings', () => {
+      expect(() => emitGlslModule(vertexOf('std140-block'), 'vertex')).toThrowError(
+        UnsupportedFeatureError,
+      );
+      expect(() => emitGlslModule(vertexOf('std140-block'), 'vertex')).toThrowError(
+        /struct 'P'.*'h'.*'a'/u,
+      );
+    });
+
+    it('reports the struct name as the glslBlock of a host-owned std140-block binding only', () => {
+      const entries = entriesOf(vertexOf('std140-block'));
+      expect(entries.find((e) => e.name === 'h')?.glslBlock).toBe('P');
+      expect(entries.find((e) => e.name === 'a')?.glslBlock).toBe('a_block_');
+      expect(entriesOf(vertexOf('loose')).find((e) => e.name === 'h')?.glslBlock).toBeUndefined();
+    });
   });
 });
