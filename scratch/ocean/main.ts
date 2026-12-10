@@ -9,6 +9,7 @@ import { reference } from './reference.ts';
 import { refcheck } from './refcheck.ts';
 import { errorMap } from './errormap.ts';
 import { prepare } from './prepare.ts';
+import { frameTime } from './frametime.ts';
 import { loadCachedState } from './cacheworld.ts';
 import type { TerrainPace } from './terragen.ts';
 
@@ -283,6 +284,7 @@ async function interactive() {
     else if (mode === 'bench' || mode === 'framecost') throw new Error(`mode ${mode} submits frames back to back and is disabled; it was removed from use after the unpaced run of 2026-12-09 (REPORT.md section 11.6)`);
     else if (mode === 'reference') await reference({ params, out, num, setup, warmUp, findBeach, settingsFromQuery } as never);
     else if (mode === 'errormap') await errorMap({ params, out, num, setup, warmUp, findBeach, settingsFromQuery } as never);
+    else if (mode === 'frametime') await frameTime({ params, out, num, setup, warmUp, findBeach, settingsFromQuery } as never);
     else if (mode === 'refcheck') await refcheck({ params, out, num, setup, warmUp, findBeach, settingsFromQuery } as never);
     else if (mode === 'prepare') await prepare({ params, out, num, setup, warmUp, findBeach, settingsFromQuery, terrainFromQuery } as never);
     else if (mode === 'terrain') await terrainMap();

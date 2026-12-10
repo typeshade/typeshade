@@ -801,3 +801,122 @@ Pooled over A to D (719 blocks, 50457 pixels), `p0`, mean abs / signed:
 3. The submissions between 10 and 11.3 ms (15.5).
 4. The open items of 14.6 for the reflection masking, the water branch of A and the edge in A.
 5. Not run: repository tests, lint, format, the CPU oracle, `refcheck`, `prepare` (its `exportLayer` call got the new field `base: 0`, not exercised).
+
+## 16. Part 4-c: the present path against the reference, and its frame cost (2026-12-10, RTX 2080)
+
+Configuration: branch `claude/scratch-ocean-measurement`, start `02868f1a0`. Commits: `3a46f4370` (pacing), `ea9d361bc` (shader), and the commit that adds this section. Chrome `HeadlessChrome/158.0.0.0`, adapter `nvidia / turing` (GeForce RTX 2080), Windows 11, Bun 1.4.2, WebGPU tier, `tools/runlow.ps1`, `duty=0.7`, one browser at a time. No reference was rendered again: the error maps use the files of sections 13 and 15.
+
+Status: step 1 done; step 2 done with a deviation (16.2); steps 3, 4 done; step 5 (scattering lookup tables) **not done**; step 6 done with a choice of mine (16.4); step 7 done; step 8 is this section and the PR body.
+
+### 16.1 Pacing (step 1)
+
+- The pacer aims at 8 ms (`budgetms` default 8) and aborts above 10 ms (`hardms` default 10, no grace for the first 8 submissions). `census.ts` counts submissions above 8 ms, and after one above 10 ms, warm-up included, it refuses every later submission of the page.
+- Trial (scene A present, `logs/s16-trialA.log`): 268 submissions, maximum 8.7 ms, 1 above 8 ms, 0 above 10 ms.
+- The warm-ups above 10 ms of section 15.5 that the logs show were the clear of the 2048 x 2048 `map` texture (9.2 to 11.4 ms). The present path does not read the map, so these runs use `usemap=0`. Fact: `p0` of A with `usemap=0`, old shader, is bit-equal to `Ak32-p0.f32`. A new reference run still needs that clear split. It is not split.
+
+### 16.2 Sun and sky terms (steps 2 and 3)
+
+Source: Bruneton, Neyret and Holzschuch 2010, "Real-time Realistic Ocean Lighting using Seamless Transitions from Geometry to BRDF", Computer Graphics Forum 29(2). **Deviation: I did not read the paper.** Its host refused the automated fetch and the proceedings page answered 403, so I cite no section or equation number. I read the equations in the author's released shader (copyright INRIA, BSD licence), in the copy `Scrawk/Brunetons-Ocean`, `Assets/BrunetonsOcean/Shaders/Ocean.shader`; `meanFresnel` also stands in `csbrandt/proland-4.0`, `demo/shaders/ocean/oceanBrdf.glsl` (GPL). The code of `src/glitter.shade.ts` is written from the equations, not copied.
+
+- Slopes under the pixel: a Gaussian with variances along and across the wind around the resolved normal. Their sum is the mean square slope of the cascade waves that the footprint filters out.
+- Sun: `E F(v.h) p(slope of h) / (4 h_z^4 cos_v (1 + Lambda(v) + Lambda(l)))`, with Smith `Lambda(a) = (exp(-a^2) - a sqrt(pi) erfc(a)) / (2 a sqrt(pi))`, `a = cos / sqrt(2 sigma^2 (1 - cos^2))`.
+- Mean Fresnel: `R0 + (1 - R0) (1 - cos_v)^(5 exp(-2.69 s)) / (1 + 22.7 s^1.5)`, `s` the slope deviation in the view azimuth.
+- Sky: **not the source's method.** The source filters a sky map over the ellipse of reflected directions. The sky texture here has no mip levels, so I average the sky at the 9 nodes of a 3 x 3 Gauss-Hermite rule over the slope Gaussian, each node weighted by the facet area that the eye sees.
+- My choice: the split of the filtered variance between the two wind axes uses the Cox and Munk 1954 upwind to crosswind ratio.
+- The lifted sky lookup and the floor on `n.v` of section 14.4 are gone.
+
+### 16.3 Bed (step 4)
+
+- The water shader no longer reads the bed from the screen. It follows the refracted ray to the height field (8 damped fixed-point steps) and shades that point with the code of the terrain pass, now `src/bed.shade.ts`. The step count is not tested for steep beds.
+- Fact: the rectangle of 15.3 in the still of A is gone (`errmap-A4c-present.png`). A beam longer than 200 m carries no bed light.
+
+### 16.4 The sub-grid slope: a choice that changes the numbers
+
+- The reference surface is the three cascades only (11.1). The present path of sections 12 to 15 also widened its reflection with the Cox-Munk slope below the cascades (`O.subgridSlope`).
+- **My choice, approved by nobody:** the default present path now adds no such slope, because the goal of 4-c is the reference. `debug` 23 (variant `s0`) adds it.
+- This choice carries most of the gain. With the sub-grid slope the new shader is **worse** than section 15 (below). A real sea has those waves; the reference lacks them.
+
+### 16.5 Error maps (step 6; `error-table-4c.txt`, `-gf`, `-df`, `.json`, `pooled-4c.txt`, `sheet-4c-A-to-D.png`)
+
+Cameras, references (`Ak32`, `Bk32dw`, `Ck32dw`, `Dk32dw`) and units as in 15.3. In A to D no pixel has a reflected sun disc, so full and glitter-free are bit-equal.
+
+Per scene, `p0`, 8 x 8 blocks, 8-bit units, R / G / B:
+
+| Scene | mean abs | signed | noise seed A - seed B |
+| --- | --- | --- | --- |
+| A | 2.62 / 3.67 / 3.09 | +0.58 / +1.90 / +1.81 | 0.42 / 1.68 / 1.25 |
+| B | 3.78 / 4.25 / 4.26 | -1.32 / -1.66 / -1.99 | 0.31 / 1.17 / 1.98 |
+| C | 4.47 / 5.15 / 5.36 | -2.71 / -3.42 / -3.68 | 0.34 / 1.58 / 3.02 |
+| D | 3.57 / 4.26 / 2.36 | -0.99 / -1.28 / -1.02 | 0.07 / 0.18 / 0.11 |
+
+Pooled over A to D (719 blocks, 50457 pixels), mean abs / signed:
+
+| Run | Level | R | G | B |
+| --- | --- | --- | --- | --- |
+| section 15, `p0` | block | 5.93 / -3.36 | 7.70 / -3.43 | 6.06 / -0.25 |
+| 4-c, `p0` (no sub-grid) | block | 3.64 / -1.17 | 4.36 / -1.21 | 3.84 / -1.33 |
+| 4-c, `s0` (with sub-grid) | block | 7.22 / -6.57 | 8.67 / -7.81 | 8.65 / -8.34 |
+| 4-c, `p2` (foam on) | block | 6.90 / +2.88 | 6.38 / +1.51 | 5.22 / +0.68 |
+| section 15, `p0` | pixel | 7.25 / -3.01 | 11.29 / -3.16 | 10.91 / +0.20 |
+| 4-c, `p0` | pixel | 6.17 / -0.74 | 9.47 / -0.64 | 9.74 / -0.52 |
+
+Noise (block) 0.29 / 1.17 / 1.65. The disc-free diagnostic is in `pooled-4c.txt`.
+
+Steps taken one at a time on scene A (block mean abs; the first row of each pair is without the sub-grid slope):
+
+| State | no sub-grid | with sub-grid |
+| --- | --- | --- |
+| section 15 | not measured | 6.58 / 10.19 / 5.09 |
+| sun and sky terms (`A4g`) | 3.89 / 7.36 / 3.64 | 8.83 / 13.90 / 10.24 |
+| and the traced bed (`A4c`) | 2.62 / 3.67 / 3.09 | 6.50 / 6.08 / 6.89 |
+
+Scene D, before and after (block mean abs, R / G / B):
+
+| Camera and reference | before | after |
+| --- | --- | --- |
+| downwind (`Dk32dw`) | 6.01 / 7.19 / 4.57 | 3.57 / 4.26 / 2.36 (with sub-grid 6.47 / 7.35 / 4.87) |
+| upwind, glitter-free (`D`, section 13) | 10.03 / 8.58 / 4.27 (`p0`, no sun term) | 6.01 / 5.22 / 2.81 (`p1`, no sun term) |
+| upwind, full (`D`) | 13.64 / 12.72 / 9.08 (`p0`, no sun term); 23.48 / 19.39 / 9.38 (old glint) | 11.95 / 10.15 / 5.26 (`p0`, new sun term) |
+
+- Open: **the new sun term is too strong in the upwind scene.** Signed R of `p0` against the full reference is +4.82; without the sun term it is -6.54. The still shows a wider glitter path and a bright patch near the camera that the reference does not have (`errmap-D4u-present.png`). Inference (not tested): near pixels have almost no filtered variance and take one normal for the whole pixel.
+- Observation from the sheet: the present path is smoother than the reference at middle and far distance. Wave detail that the reference averages over a pixel is folded into the variance.
+
+### 16.6 Frame time (step 7; `frametime-A.txt`, `frametime-B.txt`)
+
+Mode `frametime`: 1920 x 1080 offscreen, water mesh 320 x 180, full renderer (foam on), 600 frames, one queue submission per frame, after a warm-up in 7 steps.
+
+| | A (shallow) | B (open sea) |
+| --- | --- | --- |
+| submit to done, median / p95 / max | 6.00 / 7.80 / 9.50 ms | 6.30 / 7.90 / 9.60 ms |
+| host work before submit, median | 0.30 ms | 0.30 ms |
+| host + submit, median / p95 / max | 6.40 / 8.10 / 9.90 ms | 6.60 / 8.20 / 10.10 ms |
+| a frame that only clears, median | 2.80 ms | 2.80 ms |
+| frames above 16.6 ms | 0 | 0 |
+
+- The submit time is an upper bound of the GPU time: it holds the completion floor.
+- `scene.ts` now caches `shoreFor`, `cascadesFor` and `opticsFor`, which took about 31 ms of host time per frame (11.4).
+- Not in these numbers: the simulation step, the surf and wet steps, presentation to a canvas, a moving camera.
+
+### 16.7 Submissions
+
+`submissions-s16.txt` has 10 runs. Five first renders (A to D and upwind D with the variant names of before 16.4) have logs that the second renders overwrote; their census lines are added here by hand.
+
+| Phase | Submissions | Max ms | Above 8 ms | Above 10 ms | Above 25 ms |
+| --- | --- | --- | --- | --- | --- |
+| warm-up | 291 | 9.5 | 10 | 0 | 0 |
+| upload | 3,857 | 7.6 | 0 | 0 | 0 |
+| present stills | 86 | 6.7 | 0 | 0 | 0 |
+| frame time, clear only | 180 | 4.5 | 0 | 0 | 0 |
+| frame time, full frame | 2,077 | 9.5 | 42 | 0 | 0 |
+| total | 6,491 | 9.5 | 52 | 0 | 0 |
+
+No run tripped the stop rule. The 8 ms target is not met by 2% of the full frames.
+
+### 16.8 Open
+
+1. Scattering lookup tables (step 5): not done. The residual of `p0` in deep water is -1 to -4 units, signed. Next: decide on 16.4 first, since it moves more than a table would.
+2. Decision for the owner: add the sub-grid waves to the reference (new reference renders), or keep the present path without them.
+3. The sun term in the upwind scene (16.5). Next: add the slope variation within a pixel to the variance, then score `D4u` again.
+4. Read the paper and add its section numbers (16.2).
+5. The `map` clear of a reference run (16.1).
+6. Not run: repository tests, lint, format, the CPU oracle, `refcheck`, `prepare`, a new reference. `check.ts` passed on `water`, `scene`, `bed`, `glitter` and `pathtrace` (both halves; the two render modules keep their earlier GLSL warning TS8015).

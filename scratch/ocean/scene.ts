@@ -88,6 +88,17 @@ export async function createScene(device: Device, context: unknown | null, width
     const { shoal, breaking, shoalDepth, hs } = tableValue!;
     return { shoal, breaking, shoalDepth, hs };
   }
+  const memo = <A, T>(make: (arg: A) => T) => {
+    let key = '', value: T | undefined;
+    return (arg: A): T => {
+      const next = JSON.stringify(arg);
+      if (next !== key) { key = next; value = make(arg); }
+      return value!;
+    };
+  };
+  const shoreOf = memo(shoreFor);
+  const cascadesOf = memo(cascadesFor);
+  const opticsOf = memo(([chlorophyll, ocean]: [number, OceanSettings]) => opticsFor(chlorophyll, ocean));
   const sunOf = (st: SceneState) => [Math.cos(st.sunElevation) * Math.sin(st.sunAzimuth), Math.sin(st.sunElevation), Math.cos(st.sunElevation) * Math.cos(st.sunAzimuth)];
 
   /** Bake the sky for this sun, read the sun's transmittance, and integrate the sky's irradiance on a horizontal plane. */
@@ -146,11 +157,11 @@ export async function createScene(device: Device, context: unknown | null, width
       terrainMesh: TERRAIN_GRID,
       terrainSize: TERRAIN_N * TERRAIN.cell,
       dt,
-      ...shoreFor(ocean),
+      ...shoreOf(ocean),
       waterOff: st.waterOff ?? 0,
       fadeOff: st.fadeOff ?? 0,
       windAngle: ocean.windAngle,
-      cascades: cascadesFor(ocean),
+      cascades: cascadesOf(ocean),
       ...tables(ocean),
       tile: [0, 0],
     };
@@ -217,7 +228,7 @@ export async function createScene(device: Device, context: unknown | null, width
       lap('view');
       const A = atmosphereFor(sunOf(st));
       lap('atmosphereFor');
-      const O = optics ?? opticsFor(st.chlorophyll ?? 0.2, ocean);
+      const O = optics ?? opticsOf([st.chlorophyll ?? 0.2, ocean]);
       lap('opticsFor');
       const shared = { V, A, O, skyTex, skySmp, terrainTex, clampSmp, smp };
       const f = device.frame();

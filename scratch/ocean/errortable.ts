@@ -16,7 +16,7 @@ const T_MAX = Number(process.env.TMAX ?? 8000);
 const LOST_MAX = Number(process.env.LOSTMAX ?? 0.005);
 const TAU_EDGES = [0, 0.25, 0.5, 1, 2, 4, 8, Infinity];
 const DIST_EDGES = [0, 50, 100, 200, 400, 800, 1600, Infinity];
-const VARIANTS: Record<string, string> = { p0: 'foam off, analytic sun on (primary)', p1: 'foam off, analytic sun off', p2: 'foam on, analytic sun on (full present)', q0: 'foam off, no sub-grid slope (the surface of the reference)', pr: 'foam off, sparkle off, deep reflectance rescaled by refcheck-d ratio', pg: 'foam off, sparkle off, water mesh 768x432 (finer than the default)' };
+const VARIANTS: Record<string, string> = { p0: 'foam off, analytic sun on (primary)', p1: 'foam off, analytic sun off', p2: 'foam on, analytic sun on (full present)', s0: 'foam off, analytic sun on, Cox-Munk sub-grid slope added (not in the reference)', pr: 'foam off, sparkle off, deep reflectance rescaled by refcheck-d ratio', pg: 'foam off, sparkle off, water mesh 768x432 (finer than the default)' };
 const CH = ['R', 'G', 'B'];
 
 const f32 = (f: string) => { const b = readFileSync(f); return new Float32Array(b.buffer, b.byteOffset, b.byteLength / 4); };

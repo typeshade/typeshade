@@ -170,7 +170,9 @@ export function fs(w: WaterVarying): vec4 {
   const footprint = max(length(dpdx(w.ground)), length(dpdy(w.ground)));
   let labelSlope = vec2(0, 0);
   let stretch = vec3(0, 0, 0);
-  let hidden = select(O.subgridSlope, 0.0, V.debug == 23);
+  // The reference surface is the three cascades only, so by default no slope is added below them.
+  // V.debug 23 adds the Cox-Munk sub-grid slope of O.subgridSlope (REPORT.md section 16).
+  let hidden = select(0.0, O.subgridSlope, V.debug == 23);
   for (let c: u32 = 0; c < 3; c++) {
     const texel = V.cascades[c].length / 256;
     const seen = max(1 - smoothstep(0.6, 1.6, footprint / texel), V.fadeOff);

@@ -1,0 +1,7 @@
+frametime B: 1920x1080, 600 frames, adapter nvidia / turing
+submit to done (GPU, with the submit floor): median 6.30 ms, p95 7.90 ms, max 9.60 ms
+host work before submit: median 0.30 ms, p95 0.50 ms, max 0.90 ms
+host + submit to done: median 6.60 ms, p95 8.20 ms, max 10.10 ms
+floor: a frame that only clears: median 2.80 ms, p95 4.00 ms, max 4.50 ms
+frames above 8 ms 22, above 10 ms 0; host + submit above 16.6 ms 0
+queue submissions in the frame phase: 600 for 600 frames
