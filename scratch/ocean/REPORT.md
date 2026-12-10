@@ -1502,3 +1502,59 @@ Dots in S1 (`sheet-9-dots-S1.png`): the olive dots are gone. Two or three small 
 4. Unbroken crests as thin lines in S2 (optional): not started.
 5. Not run: repository tests, lint, format, `refcheck`, `errormap`, `prepare`, the demo, WebGL2. `check.ts` passed in both halves on the changed shaders (`water` and `scene` keep the GLSL warning `TS8015`). `framecost` is disabled, and its cut shaders were not checked against the new `noiseTex` binding.
 6. TypeShade findings of this part: the CPU oracle's texture and derivative stubs (21.2). No compiler defect was found.
+
+## 22. Frame time of part 5b on a quiet desktop (2026-12-10, RTX 2080)
+
+Configuration: `5b0698651`, no source change. Chrome 158.0.8127.108, driver 610.88, Bun 1.4.2, adapter `nvidia / turing`, `tools/ft.sh` and `tools/still.sh` unchanged, `duty=0.7`, default stop at 10 ms, one browser at a time. The orchestrating session reported that the owner closed the game at about 14:35Z. Observed here: GPU load 2% before the runs and after them, and no `chrome` or `bun` process before them. Closes item 1 of 21.7.
+
+Order: a 10-second trial of A (`maxsec=10`; the 600 frames finished inside it; host + submit 8.2 / 10.8 / 13.6 ms), then set 1 (A, B, C, S1, S3), then set 2. `frametime-trial22.txt`, `frametime-q1-*.txt`, `frametime-q2-*.txt`.
+
+### 22.1 Frame time
+
+1920 x 1080, 600 frames, temporal AA, two submissions, host + submit, ms, median / p95 / max. The game column is the "after" column of 21.4 (same renderer).
+
+| camera | game running (21.4) | quiet, set 1 | quiet, set 2 | frames above 16.6 ms, set 1 / 2 |
+| --- | --- | --- | --- | --- |
+| A | 9.1 / 11.6 / 13.8 | 8.3 / 10.7 / 12.1 | 8.3 / 10.7 / 12.2 | 0 / 0 |
+| B | 8.6 / 11.1 / 16.8; 8.8 / 11.4 / 14.7 | 7.3 / 9.0 / 11.3 | 7.3 / 9.1 / 11.3 | 0 / 0 |
+| C | 8.7 / 11.4 / 13.4 | 7.6 / 10.1 / 11.9 | 7.7 / 10.3 / 13.4 | 0 / 0 |
+| S1 | 11.0 / 13.7 / 17.3; 10.6 / 13.3 / 15.8 | 10.8 / 12.9 / 16.6 | 10.8 / 12.6 / 14.7 | 1 / 0 |
+| S3 | 11.0 / 13.3 / 15.5 | 10.1 / 12.5 / 15.3 | 10.6 / 12.7 / 15.3 | 0 / 0 |
+
+### 22.2 Submissions of the frame phase
+
+Wall time from `submit` to done, ms, median / p95 / max, set 1; set 2. Each run has 1200 frame submissions.
+
+| camera | submission 1 | submission 2 | above 10 ms |
+| --- | --- | --- | --- |
+| A | 3.3 / 4.6 / 6.7; 3.4 / 4.9 / 7.4 | 4.1 / 5.8 / 6.9; 4.0 / 5.9 / 6.9 | 0; 0 |
+| B | 3.4 / 4.5 / 5.9; 3.3 / 4.5 / 6.0 | 3.3 / 4.7 / 6.3; 3.4 / 4.7 / 6.3 | 0; 0 |
+| C | 3.3 / 4.7 / 6.1; 3.3 / 4.6 / 7.4 | 3.7 / 5.7 / 6.8; 3.6 / 5.7 / 6.8 | 0; 0 |
+| S1 | 5.8 / 6.9 / 8.7; 5.9 / 6.8 / 8.0 | 4.2 / 5.9 / 7.0; 4.3 / 5.8 / 6.8 | 0; 0 |
+| S3 | 4.5 / 6.4 / 8.4; 5.2 / 6.6 / 8.2 | 4.6 / 6.2 / 7.4; 4.7 / 6.2 / 6.8 | 0; 0 |
+
+All 15 runs of this section (`submissions-s22.txt`): 19,893 submissions, largest 9.6 ms (one cache upload of the trial, one warm-up of B), **none above 10 ms**.
+
+### 22.3 What differs by more than run-to-run variation
+
+Variation between the two quiet sets: median at most 0.1 ms (S3 0.5), p95 at most 0.3 ms, max at most 0.1 ms on A, B and S3, 1.5 ms on C and 1.9 ms on S1. Two runs per camera give a rough bound only, and the game column has one run for A, C and S3.
+
+- **A, B, C: median and p95 are lower without the game** (median by 0.8 to 1.5 ms, p95 by 0.9 to 2.4 ms). The max of A (1.6 to 1.7 ms) and of B (3.4 to 5.5 ms) is lower too. The max of C is not separated.
+- **S1: not separated** in median or max. p95 is 0.4 to 1.1 ms lower, at the edge of the spread.
+- **S3: small.** Median 0.4 to 0.9 ms lower against a quiet spread of 0.5 ms; p95 0.6 to 0.8 ms lower; max not separated (15.5 against 15.3).
+- Why the game cost the shore cameras less was not measured.
+- **Target (max under 16.6 ms):** met in 9 of 10 runs. S1 of set 1 had one frame of 600 above it (printed 16.6). The cause was not checked (item 2 of 21.7 stays open for S1; B did not repeat it).
+- **The maxes of 18.7 to 24.8 ms in 21.4** (21.6 to 24.8 on A, S1, S3) are of the renderer before part 5b with the game running. Against the changed renderer they differ by two things at once, so they say nothing about the game.
+- Same condition, both without a game: before part 5b (21.1, one run each, three submissions) the maxes were 18.0 / 15.1 / 17.3 / 20.2 / 20.5 ms and the medians 12.9 / 10.0 / 11.9 / 12.8 / 15.9 ms (A, B, C, S1, S3). The medians are now 2.0 to 5.8 ms lower.
+
+### 22.4 Stills of the open items
+
+`still.sh S1` and `S2` with `post=taa part=10` (`still-10-quiet-S*.png`, not committed). Both are pixel-equal to `still-9-after-S*.png` (`tools/diff.mjs`, max 0). Nothing was changed.
+
+- `crop-10-S1-marks.png` (x 290, y 385, 380 x 40, 4 times): the pale marks and two faint short lines at the far water line are there.
+- `crop-10-S2-crests.png` (x 1200, y 350, 720 x 80, 2 times): the unbroken crests show as thin white lines.
+
+### 22.5 Deviations and not run
+
+- The first still of each of S1 and S2 ran without `post=taa`, so it was not the render of section 21. Both were rendered again. The first two are not used.
+- Not run: the before renderer (`tools/ftbefore.sh`), timestamp profiles, photo metrics, `check.ts`, tests, lint, format.
