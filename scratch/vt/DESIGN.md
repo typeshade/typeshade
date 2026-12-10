@@ -214,6 +214,44 @@ Risks and their treatment:
 - Sparse rays can miss a small object. Jitter fills the gaps over frames. A node whose projected
   box is large is requested without a ray.
 
+Division of work between the GPU and the CPU. The owner asked on 2026-12-10 whether the BVH must
+run separately on the CPU and the GPU for the network IO, and answered "네" to recording this.
+
+**Proposal.** One BVH, on the GPU only. A network request needs a list of node indices, not a
+tree.
+
+| Where        | Holds                                                       | Does                                                                                  |
+| ------------ | ----------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| GPU          | The whole BVH: bounds and a resident flag per node          | Traverses rays. Appends each missing node index once (atomics). Counts rays per node. |
+| CPU (Worker) | One flat array: node index to resident flag, LRU time, slot | Reads the list, orders it, fetches, uploads, chooses what to evict.                   |
+
+1. The GPU traverses rays and writes the missing node indices to a list.
+2. The list comes back through a ring of staging buffers, as in stage 1. Nothing waits for the
+   GPU.
+3. The Worker turns a node index into a range offset by arithmetic (Morton or implicit tiling,
+   3.2). It traverses no tree.
+4. The Worker fetches the page, uploads it with `writeBuffer` and sets the resident flag.
+
+The readback costs 1 to 3 frames (about 16 to 50 ms). The network's P99 is hundreds of
+milliseconds, so this is small. Stage 1 never waited on its ring of 3 buffers (fact).
+
+The page bytes are stored in std430 layout and go to the GPU as they are. If the CPU needs bounds,
+it reads the same `ArrayBuffer`. No second BVH is built.
+
+Exceptions where the CPU decides:
+
+- First frame: the GPU knows nothing yet. Fetch and pin the top levels (the root subtree), as
+  stage 1 pins the mip tail.
+- WebGL2 tier: no compute (Rule 11.8 fallback). The CPU tests the top few hundred nodes against
+  the view frustum. It needs no full BVH.
+
+Order of a slot reuse. WebGPU's queue runs writes in submission order (fact). A ray must never read
+a half-written slot, so in one queue:
+
+1. Clear the resident flag of the old node.
+2. Write the new data.
+3. Set the resident flag of the new node.
+
 **Measurement.** One scene, one latency distribution:
 
 | Variant | Method                                                            |
