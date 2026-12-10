@@ -117,9 +117,11 @@ async function start() {
   canvas.height = H;
 
   $('status').textContent = 'Loading the sea floor';
-  const res = await fetch('terrain.f16');
-  if (!res.ok) throw new Error(`terrain.f16: HTTP ${res.status}`);
-  const terrain = new Uint16Array(await res.arrayBuffer());
+  const res = await fetch('terrain.txt');
+  if (!res.ok) throw new Error(`terrain.txt: HTTP ${res.status}`);
+  const terrain = new Uint16Array(
+    Uint8Array.from(atob(await res.text()), (c) => c.charCodeAt(0)).buffer,
+  );
 
   const ocean = await createOcean(device, context, format, W, H, terrain);
   let s: OceanSettings = { ...DEFAULTS };
@@ -268,8 +270,8 @@ async function start() {
   );
 
   $('status').textContent = 'Warming up the shore';
-  const warmSeconds = Number(params.get('warm') ?? 8);
-  time = await ocean.warm(s, sun, warmSeconds, Number(params.get('warmdt') ?? 0.5), (done, total) => {
+  const warmSeconds = Number(params.get('warm') ?? 10);
+  time = await ocean.warm(s, sun, warmSeconds, 0.25, (done, total) => {
     $('status').textContent = `Warming up the shore ${done} of ${total}`;
   });
   apply(PRESETS[params.get('scene') ?? ''] ? params.get('scene')! : 'A');

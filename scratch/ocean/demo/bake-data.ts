@@ -38,14 +38,14 @@ function half(x: number): number {
 const out = new Uint16Array(f32.length);
 for (let i = 0; i < f32.length; i++) out[i] = half(f32[i]!);
 mkdirSync(join(here, 'dist'), { recursive: true });
-writeFileSync(join(here, 'dist', 'terrain.f16'), Buffer.from(out.buffer));
+writeFileSync(join(here, 'dist', 'terrain.txt'), Buffer.from(out.buffer).toString('base64'));
 
 const cell = TERRAIN.cell;
 const at = (wx: number, wz: number) =>
   f32[
     (Math.floor(wz / cell + TERRAIN_N / 2) * TERRAIN_N + Math.floor(wx / cell + TERRAIN_N / 2)) * 4
   ]!;
-console.log(`terrain.f16: ${out.byteLength} bytes`);
+console.log(`terrain.txt: base64 of ${out.byteLength} bytes`);
 console.log(
   `height at scene A target ${at(-484.54, 404.84).toFixed(2)} m, at B to D target ${at(-900, -900).toFixed(2)} m`,
 );

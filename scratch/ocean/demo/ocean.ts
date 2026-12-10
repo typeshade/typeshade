@@ -264,7 +264,7 @@ export async function createOcean(
       sunIrradiance: light.sun,
       exposure: st.exposure,
       skyIrradiance: light.sky,
-      debug: Number(new URLSearchParams(location.search).get('debug') ?? 0),
+      debug: 0,
       grid: GRID,
       screen: [W, H],
       terrainGrid: [TERRAIN_N, TERRAIN_N],
