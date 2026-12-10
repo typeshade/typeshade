@@ -11,6 +11,9 @@ const fit = (value: string, type: string, range: string): string =>
 const I32 = '-2147483648 to 2147483647';
 const U32 = '0 to 4294967295';
 
+const cond = (body: string, params = 'v: i32, c: boolean', result = 'i32'): string =>
+  program(body, params, result);
+
 describe('an integer-written literal beside an integer peer that does not fit', () => {
   it('names the literal and the range beside an i32 operand', () => {
     bothRefuse(program('return v + 2891336453;'), 'TS8003', fit('2891336453', 'i32', I32));
@@ -113,9 +116,6 @@ describe('a bit operator beside an integer peer that does not fit', () => {
 });
 
 describe('a conditional beside an integer peer that does not fit', () => {
-  const cond = (body: string, params = 'v: i32, c: boolean', result = 'i32'): string =>
-    program(body, params, result);
-
   it('names the literal of an arm that meets a typed arm', () => {
     bothRefuse(cond('return c ? 3000000000 : v;'), 'TS8003', fit('3000000000', 'i32', I32));
     bothRefuse(cond('return c ? v : 3000000000;'), 'TS8003', fit('3000000000', 'i32', I32));
@@ -149,5 +149,119 @@ describe('a conditional beside an integer peer that does not fit', () => {
   it('takes arms that fit', () => {
     bothTake(cond('return c ? 2147483647 : v;'));
     bothTake(cond('return c ? 3000000000 : v;', 'v: u32, c: boolean', 'u32'));
+  });
+});
+
+describe('a compound bit assignment from a conditional that does not fit', () => {
+  it('names the literal for each compound bit operator', () => {
+    for (const op of ['&=', '|=', '^=']) {
+      bothRefuse(
+        cond(`let a = v; a ${op} c ? 3000000000 : 1; return a;`),
+        'TS8003',
+        fit('3000000000', 'i32', I32),
+      );
+    }
+  });
+
+  it('names the literal of the other arm, and for a u32 target', () => {
+    bothRefuse(
+      cond('let a = v; a &= c ? 1 : 3000000000; return a;'),
+      'TS8003',
+      fit('3000000000', 'i32', I32),
+    );
+    bothRefuse(
+      cond('let a = v; a |= c ? -1 : 1; return a;', 'v: u32, c: boolean', 'u32'),
+      'TS8003',
+      fit('-1', 'u32', U32),
+    );
+  });
+
+  it('names the u32 range for a conditional shift amount that is too large', () => {
+    bothRefuse(
+      cond('let a = v; a <<= c ? 4294967296 : 1; return a;'),
+      'TS8003',
+      fit('4294967296', 'u32', U32),
+    );
+  });
+
+  it('takes arms that fit', () => {
+    for (const op of ['&=', '|=', '^=', '<<=', '>>=']) {
+      bothTake(cond(`let a = v; a ${op} c ? 3 : 1; return a;`));
+    }
+    bothTake(cond('let a = v; a <<= c ? 3000000000 : 1; return a;'));
+    bothTake(cond('let a = v; a &= c ? 3000000000 : 1; return a;', 'v: u32, c: boolean', 'u32'));
+  });
+});
+
+describe('an out-of-range literal under unary ~', () => {
+  it('names the range of the typed peer', () => {
+    bothRefuse(program('return v & ~4294967296;'), 'TS8003', fit('4294967296', 'i32', I32));
+    bothRefuse(program('return ~4294967296 | v;'), 'TS8003', fit('4294967296', 'i32', I32));
+    bothRefuse(
+      program('return v ^ ~4294967296;', 'v: u32', 'u32'),
+      'TS8003',
+      fit('4294967296', 'u32', U32),
+    );
+    bothRefuse(program('return v & ~-2147483649;'), 'TS8003', fit('-2147483649', 'i32', I32));
+    bothRefuse(
+      program('return v & ~-2147483649;', 'v: u32', 'u32'),
+      'TS8003',
+      fit('-2147483649', 'u32', U32),
+    );
+  });
+
+  it('names the kindless range where no operand is typed', () => {
+    bothRefuse(program('return ~4294967296;'), 'TS8003', fit('4294967296', 'u32', U32));
+    bothRefuse(program('return ~-2147483649;'), 'TS8003', fit('-2147483649', 'i32', I32));
+  });
+
+  it('takes the neighbours that fit', () => {
+    bothTake(program('return ~5;'));
+    bothTake(program('return v & ~0xFF;'));
+    bothTake(program('return v | ~5;'));
+    bothTake(program('return ~3000000000;', 'v: i32', 'u32'));
+    bothTake(program('return v & ~4294967295;', 'v: u32', 'u32'));
+  });
+});
+
+describe('a folded bit operand that does not fit its typed peer', () => {
+  it('names the folded value beside an i32 operand', () => {
+    for (const fold of ['1 + 2147483648', '2147483649 - 0', '2 * 1073741824 + 1']) {
+      bothRefuse(program(`return v & (${fold});`), 'TS8003', fit('2147483649', 'i32', I32));
+    }
+    bothRefuse(program('return (1 + 2147483648) | v;'), 'TS8003', fit('2147483649', 'i32', I32));
+    bothRefuse(program('return v ^ (1 + 2147483648);'), 'TS8003', fit('2147483649', 'i32', I32));
+  });
+
+  it('names the folded value beside a u32 operand', () => {
+    bothRefuse(
+      program('return v & (1 + 4294967295);', 'v: u32', 'u32'),
+      'TS8003',
+      fit('4294967296', 'u32', U32),
+    );
+    bothRefuse(program('return v & (1 - 5);', 'v: u32', 'u32'), 'TS8003', fit('-4', 'u32', U32));
+  });
+
+  it('keeps the range sentence of the arithmetic operators', () => {
+    bothRefuse(program('return v + (1 + 2147483648);'), 'TS8003', fit('2147483649', 'i32', I32));
+    bothRefuse(program('return v - (1 + 2147483648);'), 'TS8003', fit('2147483649', 'i32', I32));
+    bothRefuse(program('return v * (2 * 2147483648);'), 'TS8003', fit('4294967296', 'i32', I32));
+    bothRefuse(
+      program('return v + (1 + 4294967295);', 'v: u32', 'u32'),
+      'TS8003',
+      fit('4294967296', 'u32', U32),
+    );
+    bothRefuse(
+      program('return v * (2 * 4294967295);', 'v: u32', 'u32'),
+      'TS8003',
+      fit('8589934590', 'u32', U32),
+    );
+    bothRefuse(program('return v - (1 - 5);', 'v: u32', 'u32'), 'TS8003', fit('-4', 'u32', U32));
+  });
+
+  it('takes folds that fit', () => {
+    bothTake(program('return v & (1 + 2);'));
+    bothTake(program('return v & (1 + 2147483646);'));
+    bothTake(program('return v + (1 + 2147483646);'));
   });
 });

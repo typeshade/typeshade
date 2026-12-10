@@ -28,7 +28,7 @@ import { authorTypeText, type LoweringScope } from '../context.js';
 import { refusedBySemantics } from '../semantic.js';
 import { foldConstNumber } from '../loop-bound/fold-const.js';
 import { broadcastResultType, f64WidenResultType } from '../numeric.js';
-import { refuseNumericMismatch } from './refuse-numeric-mismatch.js';
+import { refuseKindlessPastTypedPeer, refuseNumericMismatch } from './refuse-numeric-mismatch.js';
 import {
   foldNumericLit,
   isKindlessBitwise,
@@ -47,7 +47,7 @@ import { lowerThis } from './class-methods/construct.js';
 import { lowerCallOrArray, lowerNewOrArray } from './array-constructor/lower.js';
 import { isFloatBitOperand, refuseBitwiseFloat } from './expression/bitwise-float.js';
 import { lowerIdentity, lowerNegation } from './expression/sign-operator.js';
-import { lowerBitwiseNot } from './expression/bitwise-not.js';
+import { lowerBitwiseNot, notePeerOfBitwiseNot, waitsForPeer } from './expression/bitwise-not.js';
 import { lowerShift } from './expression/shift.js';
 import { refuseTwoReadingOperand } from './expression/two-reading-operand.js';
 import { lowerSpecialBinary } from './expression/special-binary.js';
@@ -311,10 +311,13 @@ function lowerBinary(
     whole && ctx === undefined
       ? lowerOptionalOperand(side, sourceFile, scope, diagnostics)
       : lowerExpression(side, sourceFile, scope, diagnostics, ctx);
-  let right = literalLeft ? operand(node.right, undefined) : undefined;
+  const waitsLeft = literalLeft || waitsForPeer(node.operatorToken.kind, node.left);
+  let right = waitsLeft ? operand(node.right, undefined) : undefined;
+  notePeerOfBitwiseNot(node.operatorToken.kind, node.left, right?.type);
   let left = operand(node.left, literalLeft ? right?.type : undefined);
   const rightMark = scope.hoistMark();
-  if (!literalLeft) {
+  if (!waitsLeft) {
+    notePeerOfBitwiseNot(node.operatorToken.kind, node.right, left?.type);
     right = operand(node.right, literalRight ? left?.type : undefined);
   }
   const rightSetup =
@@ -562,6 +565,11 @@ function lowerBinary(
       }
       kindlessPair = true;
     }
+    if (
+      !kindlessPair &&
+      refuseKindlessPastTypedPeer(left, node.left, right, node.right, sourceFile, diagnostics)
+    )
+      return undefined;
     noteDemand(left, intElem(right.type) === undefined ? kindless(right) : right.type);
     noteDemand(right, intElem(left.type) === undefined ? kindless(left) : left.type);
     const float = [left.type, right.type].find(isFloatBitOperand);
