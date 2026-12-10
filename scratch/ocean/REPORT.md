@@ -1395,7 +1395,7 @@ Deviations: commit `e76578435` added `results-realgpu/terrain.f32`, a raw float 
 
 Configuration: branch `claude/scratch-ocean-measurement`, start `d7d4a3e0`. Chrome (installed `chrome.exe`, headless through Playwright), adapter `nvidia / turing`, Windows 11, WebGPU tier, `tools/runlow.ps1`, `duty=0.7`, one browser at a time. Drivers as in section 20.
 
-**Status: in progress.** The frame time after the changes is not measured, because the desktop was in use (21.4).
+The frame-time numbers of 21.4 were measured **with a game running** on the desktop. The owner allowed runs under that condition, with the 25 ms stop only. On a quiet desktop the changed renderer is **not measured**.
 
 ### 21.1 Where the time goes
 
@@ -1443,15 +1443,62 @@ Fix (`src/water.shade.ts`, commit `a6b82c859`): where the surface is within 3 cm
 
 **Finding about the CPU oracle.** The CPU tier does not filter textures: `textureSample` and `textureSampleLevel` give `(0, 0, 0, 1)`, and `dpdx` and `dpdy` give zero (`src/core/cpu-runtime/gpu-stubs.ts`). So a textured fragment cannot be debugged on it as written. `tools/dotcpu.ts` rewrites those calls in memory (through `readDocument`) to bilinear reads of storage arrays and to values that the GPU gave. The shader files do not change.
 
-### 21.3 Cost cuts so far
+### 21.3 Cost cuts
 
-Commit `1f38ef7cd`:
+| change | commit | effect that was measured | what a viewer sees |
+| --- | --- | --- | --- |
+| `wnoise` reads a baked texture (`noisetex.ts`, 1024 x 1024 `r16float`, tiles every 128 cells) | `db061a987` | the water passes of S3, 6.81 to 4.43 ms, together with the five-node sky | foam, gusts, windrows and shore waves have other shapes with the same statistics. The finest noise repeats about every 9 m; no repeat was seen in the stills |
+| mean sky takes five nodes, not nine (the same second and fourth moment on each axis) | `1f38ef7cd` | not measured alone; the term cost 0.6 to 0.7 ms with nine | still of S3: mean difference 0.3 of 255, none above 12 (with the hidden-bed skip of that commit) |
+| `terrainFs` does not shade a bed more than 10 cm under the water level | `1a1d87616` | scene pass of S3, 2.36 to 0.97 ms, one run with the skip on and off in turn (`frametime-gskip2-S3.txt`) | nothing: the still of S3 is pixel-equal. The sheet of 21.2 is what makes the skip safe |
+| two submissions per frame, not three | `1a1d87616` | S3 with the noise texture, host + submit median 14.7 to 13.6 ms, frames above 16.6 ms 102 to 35 (`frametime-gb3-S3.txt`, `-gb2-`) | nothing |
 
-- `terrainFs` does not shade a bed that lies deeper than the troughs reach (`0.65 * depth > 0.4 + Hs * wave factor`; the numbers are mine).
-- The mean sky takes five nodes, not nine.
+Tried and rejected: a first skip that shaded no bed deeper than the wave troughs reach (`0.65 * depth > 0.4 + Hs * wave factor`) saved 0.1 ms or less on A and S3, and was removed (`9269530df`).
 
-Still of S3 against the still with the dot fix: mean difference 0.3 of 255, 1.9% of the pixels above 2, none above 12. **The gain in time is not measured.**
+All of these change the present path against the path tracer by some amount; the error maps were not run.
 
-### 21.4 Runs that the 10 ms rule stopped
+### 21.4 Frame time, measured with a game running
 
-After the commits above, four timing runs stopped at their first submission above 10 ms: frame 10.2, frame 11.8, upload 10.1 and frame 10.5 ms. None was above 25 ms. A game ran on the desktop during these runs (observed: its process, GPU utilization 13 to 27%, CPU up to 51%). The upload of the cache, whose code did not change, needed 400 to 1009 submissions instead of about 250. That the game caused the slow submissions is an inference.
+1920 x 1080, 600 frames, temporal AA, host + submit, ms, median / p95 / max. Before is the renderer of `d7d4a3e0` (`tools/ftbefore.sh`), after is `1a1d87616`. Each pair ran back to back. `frametime-gbefore-*.txt`, `-gafter-*`.
+
+| camera | before | after | frames above 16.6 ms, before / after |
+| --- | --- | --- | --- |
+| A | 13.6 / 17.1 / 21.6 | 9.1 / 11.6 / **13.8** | 52 / 0 |
+| B | 12.9 / 15.7 / 18.7 | 8.6 / 11.1 / **16.8**; second run 8.8 / 11.4 / 14.7 | 12 / 1, then 0 |
+| C | 13.3 / 16.8 / 20.5 | 8.7 / 11.4 / **13.4** | 33 / 0 |
+| S1 | 16.6 / 19.7 / 23.3 | 11.0 / 13.7 / **17.3**; second run 10.6 / 13.3 / 15.8 | 303 / 1, then 0 |
+| S3 | 18.6 / 21.6 / 24.8 | 11.0 / 13.3 / **15.5** | 538 / 0 |
+
+- **The target (maximum under 16.6 ms) is met by A, C and S3 in their one run, and by B and S1 in one of two runs.** The other run of B and of S1 had one frame of 600 above it.
+- The GPU work of S3 (timestamps, all passes, median) was 9.89 ms before and 5.86 ms after, both with the game running.
+- The runs before any change, made earlier on this day with no match running, are in 21.1. They are not compared with the table above.
+- Not in these numbers: the simulation step, presentation to a canvas, a moving camera.
+
+### 21.5 Look: photo metrics and stills
+
+`photo-ref/measure.ts --png <still> photo-ref/masks/render-<scene>.json --width 480`, band `all`. The "before" stills of this section give the values of 20.3 again. Sheets `sheet-9-open.png` (A to D) and `sheet-9-shore.png` (S1 to S3): before on the left, after on the right.
+
+| | L* | C | bright foam | g1rel | g1g4 | foamSdL | isoRatio |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| A before / after | 51.2 / 51.3 | 19.6 / 19.4 | 1.2 / 1.1% | 0.36 / 0.39 | 1.03 / 1.15 | 4.3 / 4.2 | 3.4 / 2.8 |
+| B before / after | 34.9 / 34.7 | 16.3 / 16.5 | 0.1 / 0.1% | 0.36 / 0.34 | 1.18 / 1.12 | 4.2 / 3.8 | 1.8 / 1.4 |
+| C before / after | 41.4 / 41.3 | 18.8 / 19.0 | 2.8 / 3.3% | 0.41 / 0.38 | 1.17 / 1.09 | 5.6 / 6.4 | 2.6 / 2.3 |
+| D before / after | 16.5 / 16.4 | 8.1 / 7.9 | 0 / 0% | 0.33 / 0.31 | 1.04 / 0.99 | | |
+
+By eye: lightness and colour are as before. Foam patches and breaking places are different ones. The small dark navy hole near the camera in C is not in the after still, which has other foam there; that is no proof of a fix. `g1rel` of B, C and D fell by 0.02 to 0.03, and that of A rose by 0.03. The shore cameras have no photo target.
+
+Dots in S1 (`sheet-9-dots-S1.png`): the olive dots are gone. Two or three small pale grey-blue marks remain at the far water line. Their cause was not checked.
+
+### 21.6 Submissions
+
+- The 10 ms rule stopped four runs before the owner changed it for the game: frame 10.2, 11.8 and 10.5 ms, and one upload of 10.1 ms. Each stopped at that submission.
+- After the change (`stopms=25 hardms=25`; the default stays 10), 17 submissions in the runs that finished were above 10 ms, the largest 11.6 ms. 7 of the 17 are in one run of two submissions per frame made before the bed skip. None was above 25 ms.
+- The upload of the cache needed up to 1009 submissions instead of about 250 while the game ran; the pacer made them smaller by itself.
+
+### 21.7 Open, and what was not run
+
+1. Frame time of the changed renderer on a quiet desktop.
+2. The one frame above 16.6 ms in a run of B and of S1.
+3. The pale marks of S1.
+4. Unbroken crests as thin lines in S2 (optional): not started.
+5. Not run: repository tests, lint, format, `refcheck`, `errormap`, `prepare`, the demo, WebGL2. `check.ts` passed in both halves on the changed shaders (`water` and `scene` keep the GLSL warning `TS8015`). `framecost` is disabled, and its cut shaders were not checked against the new `noiseTex` binding.
+6. TypeShade findings of this part: the CPU oracle's texture and derivative stubs (21.2). No compiler defect was found.
