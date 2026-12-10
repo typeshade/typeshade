@@ -83,7 +83,10 @@ export function vs(vi: builtin<"vertex_index">): WaterVarying {
     offset += s.xyz * keep(c, spacing);
   }
   const t = terrainSample(g.xz);
-  const surf = surfWaves(g.xz, t);
+  let surf: Surf = { height: 0, slope: vec2(0, 0), active: 0, residual: 0, weight: 0, crest: 0, shift: vec2(0, 0) };
+  if (!skipped(256)) {
+    surf = surfWaves(g.xz, t);
+  }
   // In the surf zone the shore waves take over from the waves of the open sea.
   const a = waveFactor(-t.x) * (1 - SURF_TAKEOVER * surf.weight);
   const world = vec3(g.x + offset.x * a, offset.y * a + shoreLevel(g.xz, max(-t.z, 0)) + surf.height, g.z + offset.z * a);

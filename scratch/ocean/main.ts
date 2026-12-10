@@ -10,6 +10,7 @@ import { refcheck } from './refcheck.ts';
 import { errorMap } from './errormap.ts';
 import { prepare } from './prepare.ts';
 import { frameTime } from './frametime.ts';
+import { askForTimestamps } from './gputime.ts';
 import { exposureFor, hazeFor, liveFoamScale, stills, VISIBILITY_KM, warmFrames } from './stills.ts';
 import { loadCachedState } from './cacheworld.ts';
 import type { TerrainPace } from './terragen.ts';
@@ -48,6 +49,7 @@ function settingsFromQuery(): OceanSettings {
 }
 
 async function setup(withCanvas: boolean, W: number, H: number, format?: string, opts: TerrainPace & { skipTerrain?: boolean } = {}) {
+  if (params.get('ts') === '1') askForTimestamps();
   const device = await createDevice({ prefer: ['webgpu', 'webgl2'] });
   out.tier = device.tier;
   installCensus(device);

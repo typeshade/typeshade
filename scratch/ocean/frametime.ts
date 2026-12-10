@@ -4,6 +4,7 @@
 import { census, hardStop, setPhase } from './census.ts';
 import { loadCachedState } from './cacheworld.ts';
 import type { Ctx } from './ptcommon.ts';
+import { installTimestamps } from './gputime.ts';
 import { exposureFor, foamScaleFor, hazeFor, VISIBILITY_KM, warmFrames } from './stills.ts';
 import { frameSubmissions, type PostMode } from './scene.ts';
 
@@ -39,15 +40,21 @@ export async function frameTime(ctx: Ctx) {
   const partsOf = (parts: object) => bands.map((band) => ({ ...band, ...(post ? { post } : {}), ...parts }));
   // skips=0,1,2: the frames take these masks in turn, so that a drift of the GPU hits all alike.
   const skips = (params.get('skips') ?? '0').split(',').map(Number);
+  // ts=1: GPU time of every render pass from timestamp queries. It maps a buffer after every frame,
+  // so the frame times of such a run are not those of a run without it.
+  const stamps = num('ts', 0) === 1 ? installTimestamps((device as any).native) : undefined;
   const run = async (parts: object, count: number, seconds: number) => {
     const gpu: number[] = [], host: number[] = [], mask: number[] = [], each: number[][] = bands.map(() => []);
+    const passes: number[][] = [];
     const start = performance.now();
     while (gpu.length < count && (performance.now() - start) / 1000 < seconds) {
       let before = 0, after = 0;
       index++;
       st.skip = skips[gpu.length % skips.length]!;
       mask.push(st.skip);
+      const stamped: number[] = [];
       for (const [i, part] of partsOf(parts).entries()) {
+        stamps?.begin();
         const t0 = performance.now();
         const frame = await draw({ ...part, index });
         const t1 = performance.now();
@@ -56,13 +63,15 @@ export async function frameTime(ctx: Ctx) {
         const spent = performance.now() - t1;
         after += spent;
         each[i]!.push(spent);
+        if (stamps) stamped.push(...(await stamps.read()));
       }
+      passes.push(stamped);
       if (post) scene.endFrame(cam, st, ocean);
       host.push(before);
       gpu.push(after);
       await sleep(after * (1 / duty - 1));
     }
-    return { gpu, host, mask, each };
+    return { gpu, host, mask, each, passes };
   };
 
   setPhase('floor');
@@ -86,6 +95,16 @@ export async function frameTime(ctx: Ctx) {
   if (skips.length > 1) for (const k of skips) {
     const of = (v: number[]) => v.filter((_, i) => full.mask[i] === k);
     lines.push(row(`skip ${k}, frame`, of(full.gpu)));
+  }
+  if (stamps) {
+    const width = Math.max(...full.passes.map((p) => p.length));
+    lines.push(`render passes of a frame: ${width}, in order: scene (sky, terrain), water bands, resolve`);
+    for (const k of skips) {
+      const of = full.passes.filter((_, i) => full.mask[i] === k);
+      const med = Array.from({ length: width }, (_, j) => quantile(of.map((p) => p[j] ?? 0), 0.5));
+      const sums = of.map((p) => p.reduce((a, b) => a + b, 0));
+      lines.push(`GPU skip ${k}: passes median ${med.map((v) => v.toFixed(2)).join(' ')} ms; sum median ${quantile(sums, 0.5).toFixed(2)}, p95 ${quantile(sums, 0.95).toFixed(2)}, max ${Math.max(...sums).toFixed(2)} ms (${of.length} frames)`);
+    }
   }
   for (const line of lines) console.log(line);
   console.log(`census: ${JSON.stringify(c)}`);
