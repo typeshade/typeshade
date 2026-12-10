@@ -285,6 +285,7 @@ async function main() {
       requestsPerSecond: archive.counters.requests / seconds,
       bytesPerSecond: archive.counters.bytes / seconds,
       maxInFlight: archive.counters.maxInFlight,
+      meanFetchMs: archive.counters.fetchMs / archive.counters.requests,
       tilesUploaded: m.tilesUploaded,
       evictions: cache.evictions,
       wastedBytes: scheduler.wastedBytes,

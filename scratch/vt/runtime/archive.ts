@@ -20,6 +20,7 @@ export interface Counters {
   bytes: number;
   inFlight: number;
   maxInFlight: number;
+  fetchMs: number;
 }
 
 export class Archive {
@@ -29,7 +30,7 @@ export class Archive {
   border = 4;
   tileCount = 0;
   codec = 1;
-  counters: Counters = { requests: 0, bytes: 0, inFlight: 0, maxInFlight: 0 };
+  counters: Counters = { requests: 0, bytes: 0, inFlight: 0, maxInFlight: 0, fetchMs: 0 };
 
   constructor(readonly url: string) {}
 
@@ -37,6 +38,7 @@ export class Archive {
     const c = this.counters;
     c.requests++;
     c.inFlight++;
+    const started = performance.now();
     c.maxInFlight = Math.max(c.maxInFlight, c.inFlight);
     try {
       const response = await fetch(this.url, { headers: { Range: `bytes=${start}-${start + length - 1}` } });
@@ -46,6 +48,7 @@ export class Archive {
       return body;
     } finally {
       c.inFlight--;
+      c.fetchMs += performance.now() - started;
     }
   }
 
