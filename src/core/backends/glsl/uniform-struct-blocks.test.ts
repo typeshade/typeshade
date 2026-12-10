@@ -104,14 +104,16 @@ declare const ${second}: uniform<P>;`,
   k: vec4;
 }
 declare const a: uniform<P>;
-declare const t: uniform<f32>;`,
-        '  return a.k * t;',
+declare const t: uniform<f32>;
+declare const d: uniform<f64>;`,
+        '  return a.k * t * f32(d);',
       ),
     );
     const byName = new Map(entries.map((e) => [e.name, e]));
     expect(byName.get('a')?.glslBlock).toBe('a_block_');
     expect(byName.get('a')?.structName).toBe('P');
     expect(byName.get('t')?.glslBlock).toBe('t_block_');
+    expect(byName.get('d')?.glslBlock).toBe('d_block_');
   });
 
   it('names the block of a pass program as the plan does', () => {

@@ -12,7 +12,8 @@ export function glslBlockOf(
       ? { glslBlock: b.type.name }
       : {};
   const planned = glsl.uniformBlocks.get(b.name);
-  return planned !== undefined && (b.type.kind === 'struct' || isBareBlockType(b.type))
+  return planned !== undefined &&
+    (b.type.kind === 'struct' || b.type.kind === 'f64' || isBareBlockType(b.type))
     ? { glslBlock: planned.block }
     : {};
 }
