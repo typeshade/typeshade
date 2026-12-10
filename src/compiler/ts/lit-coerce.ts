@@ -4,7 +4,7 @@ import { logicalTypeKey as typeKey } from './optional.js';
 import ts from 'typescript';
 import type { Expr } from '../../core/ir/nodes.js';
 import type { ShaderType } from '../../core/ir/types.js';
-import { f64T, isF64 } from '../../core/ir/types.js';
+import { isF64 } from '../../core/ir/types.js';
 import { BUILTIN_IDS } from '../../core/builtin-ids.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { makeDiagnostic } from './diagnostic.js';
@@ -14,7 +14,6 @@ import { isIntegerLiteralNode, isIntegerLiteralTree } from './integer-literal-tr
 import {
   abstractLiteralOf,
   abstractTreeOf,
-  noteF64Read,
   noteIntegerContext,
   noteIntegerRead,
   noteQuotientRead,
@@ -22,19 +21,17 @@ import {
 import { foldNumericLit } from './fold-numeric-lit.js';
 import { selectArmNodes, stripParens } from './select-arms.js';
 
-export { foldNumericLit, isIntegerLiteralNode, isIntegerLiteralTree };
+import { fitsTarget, intLiteralRangeMessage, isIntScalar } from './int-range.js';
+import { retargetF64DeclaredLit, statesType } from './written-literal.js';
 
-export function isIntScalar(t: ShaderType): boolean {
-  const k = typeKey(t);
-  return k === 'i32' || k === 'u32';
-}
-
-export function fitsTarget(v: number, target: ShaderType): boolean {
-  if (!Number.isInteger(v)) return false;
-  return typeKey(target) === 'u32'
-    ? v >= 0 && v <= 4294967295
-    : v >= -2147483648 && v <= 2147483647;
-}
+export {
+  fitsTarget,
+  foldNumericLit,
+  intLiteralRangeMessage,
+  isIntegerLiteralNode,
+  isIntegerLiteralTree,
+  isIntScalar,
+};
 
 const kindlessBitwise = new WeakMap<Expr, Expr>();
 
@@ -402,16 +399,6 @@ export function kindlessDeclaration(binding: object | undefined): string | undef
   return binding === undefined ? undefined : kindlessBindings.get(binding);
 }
 
-export function statesType(n: ts.Expression): boolean {
-  if (ts.isParenthesizedExpression(n)) return statesType(n.expression);
-  if (ts.isCallExpression(n)) {
-    return ts.isIdentifier(n.expression) && ['i32', 'u32', 'f32'].includes(n.expression.text);
-  }
-  if (ts.isPrefixUnaryExpression(n)) return statesType(n.operand);
-  if (ts.isBinaryExpression(n)) return statesType(n.left) || statesType(n.right);
-  return false;
-}
-
 const STATED_TYPE = /^(f32|f16|f64|i32|u32|bool|vec[234][fiuh]?|mat[234](x[234])?[fh]?|array)$/;
 
 export function kindlessOrigin(
@@ -561,15 +548,6 @@ function retargetWrittenIntLit(expr: Expr, node: ts.Expression, peer: ShaderType
   return { op: 'lit', type: peer, value: folded.value };
 }
 
-function retargetF64DeclaredLit(expr: Expr, node: ts.Expression): Expr {
-  if (ts.isCallExpression(stripParens(node))) return expr;
-  const folded = foldNumericLit(abstractLiteralOf(expr) ?? expr);
-  if (folded.op !== 'lit' || typeof folded.value !== 'number') return expr;
-  if (typeKey(folded.type) !== 'f32') return expr;
-  noteF64Read(node, f64T);
-  return { op: 'lit', type: f64T, value: folded.value };
-}
-
 export function retargetIntLitCtx(
   expr: Expr,
   node: ts.Expression,
@@ -603,12 +581,6 @@ export function retargetDeclaredIntLit(expr: Expr, node: ts.Expression, target: 
   if (expr.op !== 'lit' || typeof expr.value !== 'number') return expr;
   if (!fitsTarget(expr.value, target)) return expr;
   return { op: 'lit', type: target, value: expr.value };
-}
-
-export function intLiteralRangeMessage(value: number, target: ShaderType): string {
-  const k = typeKey(target);
-  const range = k === 'u32' ? '0 to 4294967295' : '-2147483648 to 2147483647';
-  return `The value has to fit: ${String(value)} is outside ${k}, which holds ${range} (§13).`;
 }
 
 export function outOfRangeIntLit(
