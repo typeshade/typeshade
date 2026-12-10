@@ -30,6 +30,7 @@ import {
   refuseOptionalUse,
 } from './optional-values.js';
 import { refuseBareAtomic } from './atomics.js';
+import { refuseLiteralPastPeer } from './refuse-numeric-mismatch.js';
 import {
   keyTypeText,
   keysOf,
@@ -250,6 +251,10 @@ export function lowerSelect(
   ifTrue = retargetIntLit(ifTrue, node.whenTrue, ifFalse.type);
   ifFalse = retargetIntLit(ifFalse, node.whenFalse, ifTrue.type);
   if (typeKey(ifTrue.type) !== typeKey(ifFalse.type)) {
+    if (
+      refuseLiteralPastPeer(ifTrue, node.whenTrue, ifFalse, node.whenFalse, sourceFile, diagnostics)
+    )
+      return undefined;
     pushDiag(
       diagnostics,
       sourceFile,

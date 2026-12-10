@@ -54,7 +54,7 @@ import { lowerIndex, lowerSelect, matVecMul } from './index-select.js';
 import { lowerArrayLiteral, refuseListSpread } from './expression-array.js';
 import { lowerThis } from './class-methods/construct.js';
 import { lowerCallOrArray, lowerNewOrArray } from './array-constructor/lower.js';
-import { bitwiseFloatMessage, isFloatBitOperand } from './expression/bitwise-float.js';
+import { isFloatBitOperand, refuseBitwiseFloat } from './expression/bitwise-float.js';
 import { lowerObjectLiteral } from './expression-prop/object-literal.js';
 import { pushDiag } from './push-diag.js';
 import { withSpan } from '../span.js';
@@ -768,13 +768,7 @@ function lowerBinary(
     noteDemand(right, intElem(left.type) === undefined ? kindless(left) : left.type);
     const float = [left.type, right.type].find(isFloatBitOperand);
     if (float !== undefined && !isWholeF32Pair(left, right, scope)) {
-      pushDiag(
-        diagnostics,
-        sourceFile,
-        node,
-        bitwiseFloatMessage(bit, float),
-        TS_CODES.TYPE_MISMATCH,
-      );
+      refuseBitwiseFloat(bit, float, left, right, node, sourceFile, diagnostics);
       return undefined;
     }
     if (typeKey(left.type) !== typeKey(right.type)) {

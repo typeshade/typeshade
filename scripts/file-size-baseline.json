@@ -8,7 +8,7 @@
   "src/compiler/ts/link.ts": 1123,
   "src/compiler/ts/lit-coerce.ts": 660,
   "src/compiler/ts/lower/expression-call.ts": 842,
-  "src/compiler/ts/lower/expression.ts": 871,
+  "src/compiler/ts/lower/expression.ts": 865,
   "src/compiler/ts/lower/function.ts": 2171,
   "src/compiler/ts/module-const.ts": 691,
   "src/compiler/ts/module-vars.ts": 639,
