@@ -77,6 +77,7 @@ export function uniformStructBlockInput(): UniformStructBlockInput {
     k: at(p, 'k').offset,
     'q.c': at(p, 'q').offset + at(q, 'c').offset,
     'q.d': at(p, 'q').offset + at(q, 'd').offset,
+    'qs[0].c': at(p, 'qs').offset + at(q, 'c').offset,
     'qs[1].c': at(p, 'qs').offset + stride(p, 'qs') + at(q, 'c').offset,
     'w[0]': at(p, 'w').offset,
   };
@@ -137,17 +138,9 @@ export function uniformStructBlocksInPage(
         offsets[key] = (gl.getActiveUniforms(program, [at], gl.UNIFORM_OFFSET) as number[])[0]!;
       });
       const strides: Record<string, number> = {};
-      for (const [field, member] of [
-        ['qs', 'qs[0].c'],
-        ['w', 'w[0]'],
-      ] as const) {
-        const at = [...(gl.getUniformIndices(program, [`${name}.${member}`]) ?? [])][0];
-        if (at === undefined || at === gl.INVALID_INDEX)
-          throw new Error(`${name}.${member} is inactive`);
-        strides[field] = (
-          gl.getActiveUniforms(program, [at], gl.UNIFORM_ARRAY_STRIDE) as number[]
-        )[0]!;
-      }
+      const w = [...(gl.getUniformIndices(program, [`${name}.w[0]`]) ?? [])][0]!;
+      strides['w'] = (gl.getActiveUniforms(program, [w], gl.UNIFORM_ARRAY_STRIDE) as number[])[0]!;
+      strides['qs'] = offsets['qs[1].c']! - offsets['qs[0].c']!;
       return { block, size, offsets, strides };
     });
     return { errors, rows };
