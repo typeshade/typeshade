@@ -415,7 +415,28 @@ export function fs(w: WaterVarying): vec4 {
   const straightDepth = textureLoad(sceneDepth, px, 0).x;
   const straightBed = unproject(px, straightDepth);
   const straightSky = straightDepth > 0.99999;
-  if (V.waterOff > 0 || (!straightSky && distance(straightBed, V.camera) < range)) {
+  // V.debug 40 to 43 give the inputs of one pixel to the CPU run of tools/dotcpu.ts (section 21).
+  if (V.debug == 40) {
+    return vec4(w.world, 1 + f32(!straightSky && distance(straightBed, V.camera) < range));
+  }
+  if (V.debug == 41) {
+    return vec4(w.ground, w.amplitude, range);
+  }
+  if (V.debug == 42) {
+    return vec4(straightBed, straightDepth);
+  }
+  if (V.debug == 43) {
+    return vec4(gx, gy);
+  }
+  // A far triangle of the grid spans metres along the view, so it cannot follow the swash level at
+  // the water line, and the bed shows through the interpolated surface (REPORT.md section 21). Where
+  // the bed that the pixel shows lies under the level at its own place, a sheet of water covers it.
+  const nearer = !straightSky && distance(straightBed, V.camera) < range;
+  let sheet = 0.0;
+  if (!straightSky && (nearer || w.world.y - bedHeight(w.world.xz) < 0.03)) {
+    sheet = max(shoreLevel(straightBed.xz, max(-terrainSample(straightBed.xz).z, 0)) - straightBed.y, 0);
+  }
+  if (V.waterOff > 0 || (nearer && sheet <= 0)) {
     const there = select(distance(straightBed, V.camera), 60000.0, straightSky);
     return vec4(select(display(straight, V.exposure), straight, V.debug > 19.5), select(1.0, there, V.debug == 29));
   }
@@ -426,6 +447,9 @@ export function fs(w: WaterVarying): vec4 {
   }
   const open = inWater.y > -0.02 || reach >= 999;
   const path = select(reach, 1000, open);
+  if (V.debug == 44) {
+    return vec4(path, reach, bedHeight(w.world.xz), shoreLevel(w.ground, max(-still.z, 0)));
+  }
   let through = vec3(0, 0, 0);
   if (!open && reach < 200 && !skipped(32)) {
     const hit = w.world + inWater * reach;
@@ -454,7 +478,7 @@ export function fs(w: WaterVarying): vec4 {
 
   let color = leaving + sky * reflectance + sparkle;
   // Foam on the edge of the swash: dense while the water runs up, a thin rest while it drains.
-  const thickness = w.world.y - terrainSample(w.world.xz).x;
+  const thickness = max(w.world.y - terrainSample(w.world.xz).x, sheet);
   let edgeFoam = (1 - smoothstep(0.02, 0.16, thickness)) * (1 - smoothstep(12, 30, -still.z)) * step(-0.5, still.z);
   if (edgeFoam > 0) {
     edgeFoam *= smoothstep(-0.35, 0.3, wnoise(w.ground / 1.3 + vec2(2.0, 8.0)));
@@ -526,7 +550,7 @@ export function fs(w: WaterVarying): vec4 {
     return vec4(cover, cover, cover, 1);
   }
   color = aerial(color, -toEye, range);
-  const edge = smoothstep(0.0, 0.03, path);
+  const edge = max(smoothstep(0.0, 0.03, path), smoothstep(0.0, 0.05, sheet));
   color = mix(straight, color, edge);
   return vec4(select(display(color, V.exposure), color, V.debug > 19.5), select(1.0, range, V.debug == 29));
 }

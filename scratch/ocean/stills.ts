@@ -82,7 +82,9 @@ export async function stills(ctx: Ctx) {
   const blend = params.has('blend') ? num('blend', 0.1) : undefined;
   const { st, cam } = viewFromQuery(num);
   const coverage = st.debug === 30;
-  const { sim, scene, ocean, time, meanResidual } = await loadCachedState(ctx, W, H, coverage ? 'rgba32float' : 'rgba8unorm', st, { map: false, open: 0 });
+  // dots=x:y,x:y prints the float values of these pixels, one draw per debug view (section 21).
+  const dots = (params.get('dots') ?? '').split(',').filter(Boolean).map((p) => p.split(':').map(Number) as [number, number]);
+  const { sim, scene, ocean, time, meanResidual } = await loadCachedState(ctx, W, H, coverage || dots.length ? 'rgba32float' : 'rgba8unorm', st, { map: false, open: 0 });
   st.foamScale = num('foam', foamScaleFor(ocean.wind, meanResidual));
   console.log(`foam: mean residual ${meanResidual.toFixed(5)}, scale ${st.foamScale.toFixed(3)}`);
   const textures = () => ({ disp: sim.disp, slope: sim.slope, foam: sim.foamTexture });
@@ -120,6 +122,24 @@ export async function stills(ctx: Ctx) {
   };
 
   setPhase('still');
+  if (dots.length) {
+    const values: Record<string, number[][]> = {};
+    for (const debug of [29, 40, 41, 42, 43, 44]) {
+      st.debug = debug;
+      await frame(0);
+      const f = Float32Array.from(await scene.readColorFloats());
+      values[debug] = dots.map(([x, y]) => [...f.subarray((y * W + x) * 4, (y * W + x) * 4 + 4)]);
+    }
+    st.debug = 0;
+    const inputs = { dots, values, view: scene.view(cam, st, ocean, clock, 0), haze: st.haze, chlorophyll: st.chlorophyll, ocean, materials: scene.M };
+    const text = (v: unknown) => btoa(JSON.stringify(v, (_, x) => (ArrayBuffer.isView(x) ? Array.from(x as Float32Array) : x)));
+    const wet = Float32Array.from(await scene.wetTexture().readFloats());
+    console.log(`census: ${JSON.stringify(await census())}`);
+    await hardStop('end of run');
+    out.files = { [`raw/dots-${tag}.json`]: text(inputs), [`raw/dots-${tag}-wet.f32`]: b64(wet) };
+    out.done = true;
+    return;
+  }
   if (anim > 0) {
     await sim.bake(ocean);
     for (let k = 0; k < anim; k++) {
