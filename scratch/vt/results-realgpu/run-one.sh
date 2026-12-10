@@ -34,7 +34,7 @@ for (const line of require("fs").readFileSync(0, "utf8").split("\n")) {
   const p = (l) => [l.p50, l.p95, l.p99].map(Math.round).join("/");
   const pct = (n) => (100 * n / r.frames).toFixed(1);
   console.log(`frames ${r.frames} fallback ${pct(r.fallbackFrames)}% unacceptable ${pct(r.unacceptableFrames)}% longest ${Math.round(r.longestFallbackMs)} need ${p(r.latencyMs)} (n=${r.latencyMs.count}) current ${p(r.currentMs)} (n=${r.currentMs.count})`);
-  console.log(`req ${r.requests} MB ${(r.bytes / 1e6).toFixed(2)} unused ${(r.unusedBytes / 1e6).toFixed(2)} tiles ${r.tilesUploaded} evict ${r.evictions} first ${Math.round(r.firstFrame.ms)}ms aborted ${r.aborted} preempted ${r.preempted} memHits ${r.memoryHits} predPasses ${r.predictedPasses} p99req ${Math.round(r.p99RequestMs)} errors ${r.errors.length}`);
+  console.log(`req ${r.requests} MB ${(r.bytes / 1e6).toFixed(2)} unused ${(r.unusedBytes / 1e6).toFixed(2)} waste ${(r.wasteBytes / 1e6).toFixed(2)} tiles ${r.tilesUploaded} evict ${r.evictions} first ${Math.round(r.firstFrame.ms)}ms aborted ${r.aborted} preempted ${r.preempted} memHits ${r.memoryHits} predPasses ${r.predictedPasses} p99req ${Math.round(r.p99RequestMs)} errors ${r.errors.length}`);
   const t = r.tail, med = (k) => t.length ? t.map((x) => x[k]).sort((a, b) => a - b)[t.length >> 1] : 0;
   const slow = t.filter((x) => x.currentMs > 500), m2 = (k) => slow.length ? slow.map((x) => x[k]).sort((a, b) => a - b)[slow.length >> 1] : 0;
   console.log(`tail>500ms ${t.length} leftView ${t.filter((x) => x.left).length}; still >500ms in the current need ${slow.length}: median queue ${m2("queueMs")} slotsFull ${m2("fullMs")} fetch ${m2("fetchMs")}`);

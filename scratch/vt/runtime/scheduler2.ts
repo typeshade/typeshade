@@ -40,6 +40,7 @@ const order = (a: Want, b: Want) => a.cls - b.cls || b.excess - a.excess || b.co
 
 export class SchedulerV2 {
   private wanted = new Map<number, Want>();
+  private needed = new Set<number>();
   private loading = new Set<number>();
   private flights = new Set<Flight>();
   private blocks = new Map<number, Block>();
@@ -74,7 +75,8 @@ export class SchedulerV2 {
     return s[Math.min(s.length - 1, Math.floor(s.length * 0.99))];
   }
 
-  want(list: Want[]) {
+  want(list: Want[], needed: Set<number>) {
+    this.needed = needed;
     this.wanted.clear();
     for (const w of list) if (!this.isResident(w.ref.key)) this.wanted.set(w.ref.key, w);
     for (const flight of [...this.flights]) {
@@ -113,11 +115,12 @@ export class SchedulerV2 {
     if (this.wanted.has(ref.key)) return true;
     if (this.config.layout !== 'region') return false;
     const parent = this.archive.parent(ref);
-    return parent !== null && this.wanted.has(parent.key);
+    return this.needed.has(ref.key) || (parent !== null && this.needed.has(parent.key));
   }
 
   private useful(flight: Flight) {
     if (this.config.layout === 'chunk') {
+      if (flight.received > 0) return true;
       for (const w of this.wanted.values()) if (this.blocksOf(w.ref).includes(flight.block)) return true;
       return false;
     }

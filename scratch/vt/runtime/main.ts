@@ -163,6 +163,8 @@ async function main() {
   const needs = new Map<number, { first: number; since: number; away: boolean; left: boolean; level: number; fullAtNeed: number; issued: number; fullAtIssue: number }>();
   const issued = new Map<number, { at: number; full: number }>();
   const currentLatencies: number[] = [];
+  const everNeeded = new Set<number>();
+  const everUploaded = new Set<number>();
   const tail: { ms: number; currentMs: number; level: number; queueMs: number; fullMs: number; fetchMs: number; left: boolean }[] = [];
 
   const m = {
@@ -306,6 +308,7 @@ async function main() {
         needs.delete(item.ref.key);
       }
       issued.delete(item.ref.key);
+      everUploaded.add(item.ref.key);
       m.tilesUploaded++;
       n++;
     }
@@ -381,11 +384,14 @@ async function main() {
         needs.set(ref.key, { first: now, since: now, away: false, left: false, level: ref.level, fullAtNeed: full, issued: flying ? now : -1, fullAtIssue: full });
       }
     }
-    for (const key of all.keys()) cache.touch(key, frameNo);
+    for (const key of all.keys()) {
+      cache.touch(key, frameNo);
+      everNeeded.add(key);
+    }
     latestWanted = requested;
     if (v2) {
       for (const key of predicted) cache.touch(key, frameNo);
-      v2.want(prioritize(requested, all, predicted, tileCounts));
+      v2.want(prioritize(requested, all, predicted, tileCounts), new Set([...all.keys(), ...predicted]));
     } else {
       stageOne.want([...all.values()]);
     }
@@ -463,6 +469,7 @@ async function main() {
       requestLog: archive.requestLog,
       currentMs: summarize(currentLatencies),
       tail,
+      wasteBytes: archive.counters.bytes - [...everUploaded].filter((k) => everNeeded.has(k)).length * archive.tileBytes,
       preempted: v2?.preempted ?? 0,
       memoryHits: v2?.memoryHits ?? 0,
       predictedPasses,
