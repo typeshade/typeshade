@@ -816,7 +816,7 @@ Status: step 1 done; step 2 done with a deviation (16.2); steps 3, 4 done; step 
 
 ### 16.2 Sun and sky terms (steps 2 and 3)
 
-Source: Bruneton, Neyret and Holzschuch 2010, "Real-time Realistic Ocean Lighting using Seamless Transitions from Geometry to BRDF", Computer Graphics Forum 29(2). **Deviation: I did not read the paper.** Its host refused the automated fetch and the proceedings page answered 403, so I cite no section or equation number. I read the equations in the author's released shader (copyright INRIA, BSD licence), in the copy `Scrawk/Brunetons-Ocean`, `Assets/BrunetonsOcean/Shaders/Ocean.shader`; `meanFresnel` also stands in `csbrandt/proland-4.0`, `demo/shaders/ocean/oceanBrdf.glsl` (GPL). The code of `src/glitter.shade.ts` is written from the equations, not copied. <!-- doc-refs: skip — path inside the upstream proland repository, not this tree -->
+Source: Bruneton, Neyret and Holzschuch 2010, "Real-time Realistic Ocean Lighting using Seamless Transitions from Geometry to BRDF", Computer Graphics Forum 29(2). **Deviation: I did not read the paper.** Its host refused the automated fetch and the proceedings page answered 403, so I cite no section or equation number. I read the equations in the author's released shader (copyright INRIA, BSD licence), in the copy `Scrawk/Brunetons-Ocean`, `Assets/BrunetonsOcean/Shaders/Ocean.shader`; `meanFresnel` also stands in `csbrandt/proland-4.0`, `demo/shaders/ocean/oceanBrdf.glsl` (GPL). <!-- doc-refs: skip — a path in an external repository --> The code of `src/glitter.shade.ts` is written from the equations, not copied.
 
 - Slopes under the pixel: a Gaussian with variances along and across the wind around the resolved normal. Their sum is the mean square slope of the cascade waves that the footprint filters out.
 - Sun: `E F(v.h) p(slope of h) / (4 h_z^4 cos_v (1 + Lambda(v) + Lambda(l)))`, with Smith `Lambda(a) = (exp(-a^2) - a sqrt(pi) erfc(a)) / (2 a sqrt(pi))`, `a = cos / sqrt(2 sigma^2 (1 - cos^2))`.
@@ -920,3 +920,119 @@ No run tripped the stop rule. The 8 ms target is not met by 2% of the full frame
 4. Read the paper and add its section numbers (16.2).
 5. The `map` clear of a reference run (16.1).
 6. Not run: repository tests, lint, format, the CPU oracle, `refcheck`, `prepare`, a new reference. `check.ts` passed on `water`, `scene`, `bed`, `glitter` and `pathtrace` (both halves; the two render modules keep their earlier GLSL warning TS8015).
+
+## 17. Part 4-c2: sub-grid waves in the reference and in the present path (2026-12-10, RTX 2080)
+
+Configuration: branch `claude/scratch-ocean-measurement`, start `46ac24633`. Commits: `eed885e7b` (map clear), `5f7d714e1` (rough surface), `9c7a770ca` (references), `aa1054b71` (present path and error maps), and the commit that adds this section. Chrome `HeadlessChrome/158.0.0.0`, adapter `nvidia / turing` (GeForce RTX 2080), Windows 11, Bun 1.4.2, WebGPU tier, `tools/runlow.ps1`, `duty=0.7`, one browser at a time.
+
+Decision of the owner that the task of this part states (2026-12-10): put the sub-grid waves into the reference, render the references again, and turn the sub-grid slope back on in the present path.
+
+Status: steps 1, 2, 3, 4, 5, 8 done; step 7 done with a deviation (17.6); step 6 (scattering lookup table) **not done**.
+
+### 17.1 Choices of mine, approved by nobody
+
+1. The sun disc seen after a **reflection** from the rough surface is 8 times wider with radiance divided by 64 (`sunwidenr=8`). The disc after an exit from the water stays at `sunwiden=32`, and the direct view keeps the true disc. The bias of 8 is not measured.
+2. The rough surface is single-scattering: an outgoing ray on the wrong side of the cascade surface ends, and light between sub-grid waves is not followed.
+3. A fifth reference, upwind D (`Dupsg`): the upwind camera cannot be scored against a downwind reference.
+4. The pixel variance of step 5 stays off by default (17.5).
+
+### 17.2 The map clear (step 1)
+
+- The 2048 x 2048 `map` is an array of 8 layers, cleared one layer per submission. Empty submissions carry the allocation and the data buffer apart (`cacheworld.ts`).
+- Trial of scene A (`logs/s17-trialMap3.log`): warm-up 52 submissions, maximum 8.2 ms; upload 512, maximum 7.8 ms; wave 1,312, maximum 7.5 ms; none above 10 ms. The aux pass is bit-equal to `Ak32-aux.f32`.
+
+### 17.3 The rough surface (step 2; `src/pt-rough.shade.ts`, `rough=1`)
+
+- Slopes: a Gaussian around the cascade normal with the variances of the present path, `O.subgridSlope` split by `O.upwindShare`: 0.0196 along the wind, 0.0134 across it (wind 10 m/s).
+- Each air-water event draws a facet from the normals that the incoming ray sees. The area a facet shows is linear in its slope, so one inverse CDF (22 bisection steps) gives it. Fresnel is taken on the facet. The outgoing ray carries the height-correlated Smith term `G2 / G1`; the same form is used for refraction.
+- The two branches of the camera hit share one facet.
+- `rough=0` takes the old code path. Not checked by a bit comparison.
+- `pt-trace.shade.ts` (`refcheck`, flux probes) has no rough surface.
+- CPU check, then GPU probe (`tools/roughcheck.ts`, `results-realgpu/rough-gpu.json`): mean and mean square slopes of the sampled facets against 4,000,000 area-weighted Gaussian slopes, at 0, 60, 80 and 88 degrees. The largest difference is 0.3% of the deviation or variance. `1 + Lambda` agrees to 0.0013.
+
+### 17.4 References and error maps (steps 3 and 4)
+
+References `Asg`, `Bsg`, `Csg`, `Dsg`, `Dupsg`: 192 x 108, 2 seeds x 2000 spp, `sunwiden=32 conemix=0 rough=1 sunwidenr=8`, cameras of `Ak32`, `Bk32dw`, `Ck32dw`, `Dk32dw` and of the upwind `D`. The old files stay.
+
+| Reference | Estimate from the trial | Page time |
+| --- | --- | --- |
+| `Asg` | 4 min | 209 s (after one stopped run, 17.7) |
+| `Bsg` | 3.5 min | 174 s |
+| `Csg` | 3.5 min | 177 s |
+| `Dsg` | 3 min | 156 s |
+| `Dupsg` | 3 to 4 min | 131 s |
+
+The present path adds `O.subgridSlope` by default again; `debug` 23 (variant `n0`) leaves it out. `n0` is the present path of section 16.
+
+Per scene, `p0`, 8 x 8 blocks, 8-bit units, R / G / B (`error-table-4c2.txt`):
+
+| Scene | mean abs | signed | noise seed A - seed B |
+| --- | --- | --- | --- |
+| A | 2.87 / 5.04 / 4.01 | +2.85 / +4.79 / +3.78 | 0.51 / 1.74 / 1.40 |
+| B | 2.61 / 3.62 / 3.55 | +2.12 / +2.10 / +1.50 | 0.34 / 1.59 / 2.61 |
+| C | 2.42 / 3.17 / 3.32 | +1.97 / +1.62 / +1.09 | 0.51 / 2.11 / 3.77 |
+| D | 2.76 / 2.90 / 1.41 | +2.07 / +1.84 / +0.75 | 0.09 / 0.24 / 0.12 |
+
+Pooled over A to D (720 blocks, 50543 pixels), mean abs / signed (`pooled-4c2.txt`):
+
+| Run | Level | R | G | B |
+| --- | --- | --- | --- | --- |
+| section 16, `p0`, smooth reference (before) | block | 3.64 / -1.17 | 4.36 / -1.21 | 3.84 / -1.33 |
+| 4-c2, `p0`, new reference | block | 2.65 / +2.24 | 3.66 / +2.54 | 3.10 / +1.75 |
+| 4-c2, `n0` (no sub-grid), new reference | block | 7.91 / +7.65 | 9.87 / +9.13 | 9.66 / +8.76 |
+| 4-c2, `p2` (foam on), new reference | block | 7.23 / +6.83 | 6.75 / +5.67 | 5.43 / +4.16 |
+| section 16, `p0` (before) | pixel | 6.17 / -0.74 | 9.47 / -0.64 | 9.74 / -0.52 |
+| 4-c2, `p0` | pixel | 3.93 / +2.17 | 8.06 / +2.72 | 9.48 / +2.35 |
+
+Block noise 0.37 / 1.45 / 2.05. The first two rows differ in the reference and in the present path, so their difference has no single cause.
+
+- The present path is now brighter than the reference in every scene and channel. Cause not found. Inference, not tested: 17.1 item 2 takes light out of the reference that the present sky term does not take out.
+- Sheet: `sheet-4c2-A-to-D.png` (rows A to D; present, reference, diff).
+- Observation from the sheet: near the camera in A the present path shows a sharper bed pattern than the reference. Inference: the traced bed uses the resolved normal only, and the reference spreads the refracted ray over the sub-grid slopes.
+
+### 17.5 The sun term upwind (step 5; `error-table-4c2-Dup.txt`, `sheet-4c2-Dup.png`)
+
+| Upwind D, full, block | mean abs R / G / B | signed R |
+| --- | --- | --- |
+| section 16, `p0` against the smooth `D` | 11.95 / 10.15 / 5.26 | +4.82 |
+| `n0` (the shader of section 16) against `Dupsg` | 12.54 / 10.63 / 6.09 | +3.19 |
+| before: `p0` against `Dupsg` | 7.37 / 5.85 / 3.11 | +4.79 |
+| after: `v0` (pixel variance added) against `Dupsg` | 7.38 / 5.87 / 3.12 | +4.80 |
+
+- `v0` adds to each wind axis the variance of the screen derivatives of the resolved slope over 12. It changes pixel values by at most 9%. **The inference of 16.5 is not supported**: the term does not move the score.
+- The reference with the sub-grid waves has a bright patch near the camera too. The present patch is smoother than it.
+- The signed error of `p1` (no sun term) against the glitter-free reference is +3.68 in R. Inference: much of the +4.8 is in the sky and water terms, not in the sun term. The two images have different masks of the sun, so this is not an exact split.
+
+### 17.6 Frame time (step 7; `frametime-A17.txt`, `frametime-A17split.txt`, `frametime-B17split.txt`)
+
+1920 x 1080, 600 frames, as 16.6, sub-grid on.
+
+**Deviation:** in B one frame submission took 10.1 ms (the tenth frame) and the run stopped. B was then measured with two submissions per frame (sky and terrain; blit and water), each awaited. Their sum holds two submit floors, so it is higher than the one-submission figure of 16.6. A was measured both ways.
+
+| submit to done, median / p95 / max, ms | A | B |
+| --- | --- | --- |
+| section 16, one submission | 6.00 / 7.80 / 9.50 | 6.30 / 7.90 / 9.60 |
+| 4-c2, one submission | 6.40 / 7.80 / 8.70 | not measured |
+| 4-c2, two submissions | 8.50 / 9.90 / 11.70 | 8.50 / 9.80 / 11.70 |
+| host + submit, two submissions | 8.90 / 10.30 / 12.60 | 8.90 / 10.40 / 12.10 |
+| a frame that only clears, two submissions, median | 5.60 | 5.30 |
+
+No frame above 16.6 ms in any of the three runs.
+
+### 17.7 Submissions (`submissions-s17.txt`)
+
+All runs, the two stopped ones included: 147,937 submissions, maximum 10.9 ms, 53 above 8 ms, **2 above 10 ms**, 0 above 25 ms.
+
+1. `Asg`, first run: one wave submission of 10.9 ms in seed 1. The run stopped. The wave dispatches are smaller since then (`wave.ts`: aim 4.1 ms, hold 5.2, cut 6.5; before 4.5, 6.0, 7.5). The five completed reference runs have none above 10 ms.
+2. Frame time of B: one frame of 10.1 ms (17.6).
+
+The probe of 17.3 and the five present renders (about 5 s each) ran without a separate trial.
+
+### 17.8 Open
+
+1. Scattering lookup table (step 6): not done. It was optional. The residual is now positive and its source (reflection or water) is not separated, so a table of in-water scattering may not be the term that is wrong. Next: render the reference with `only=1` for one scene and split the residual.
+2. The present path is brighter than the reference (17.4). Next: a reference that follows the light between sub-grid waves, or a masking loss in the present sky term, then the error maps again.
+3. The sharper bed pattern in A (17.4). Next: widen the traced bed by the refracted slope variance.
+4. The bias of `sunwidenr=8` (17.1).
+5. Read the paper of 16.2 and add its section numbers.
+6. Not run: repository tests, lint, format, the CPU oracle, `refcheck`, `prepare`. `check.ts` passed on `pt-upload`, `pt-map`, `pt-rough`, `pt-wave`, `pathtrace` and `water` (the last keeps its earlier GLSL warning TS8015).

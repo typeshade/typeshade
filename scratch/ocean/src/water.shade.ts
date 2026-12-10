@@ -170,9 +170,9 @@ export function fs(w: WaterVarying): vec4 {
   const footprint = max(length(dpdx(w.ground)), length(dpdy(w.ground)));
   let labelSlope = vec2(0, 0);
   let stretch = vec3(0, 0, 0);
-  // The reference surface is the three cascades only, so by default no slope is added below them.
-  // V.debug 23 adds the Cox-Munk sub-grid slope of O.subgridSlope (REPORT.md section 16).
-  let hidden = select(0.0, O.subgridSlope, V.debug == 23);
+  // The Cox-Munk slope below the cascades, which the reference surface has too (pt-rough.shade.ts).
+  // V.debug 23 leaves it out (REPORT.md section 17).
+  let hidden = select(O.subgridSlope, 0.0, V.debug == 23);
   for (let c: u32 = 0; c < 3; c++) {
     const texel = V.cascades[c].length / 256;
     const seen = max(1 - smoothstep(0.6, 1.6, footprint / texel), V.fadeOff);
@@ -192,6 +192,14 @@ export function fs(w: WaterVarying): vec4 {
   const resolved = normalize(vec3(-slopes.x, 1, -slopes.y));
   const n = select(resolved, reflect(resolved, toEye), dot(resolved, toEye) < 0);
   const frame = slopeFrame(n, V.windAngle, hidden, O.upwindShare);
+  // The slope also changes inside the pixel: a linear change across it has the variance of its
+  // two screen derivatives over 12. V.debug 28 adds it (REPORT.md section 17).
+  const heading = vec2(cos(V.windAngle), sin(V.windAngle));
+  const sideways = vec2(-heading.y, heading.x);
+  const dx = dpdx(slopes);
+  const dy = dpdy(slopes);
+  const spread = vec2(dot(dx, heading) * dot(dx, heading) + dot(dy, heading) * dot(dy, heading), dot(dx, sideways) * dot(dx, sideways) + dot(dy, sideways) * dot(dy, sideways)) / 12;
+  frame.variance += select(vec2(0, 0), min(spread, vec2(0.1, 0.1)), V.debug == 28);
   const reflectance = meanFresnel(dot(n, toEye), sqrt(directionVariance(frame, toEye)), O.index);
   const sky = meanSky(frame, toEye);
   const sun = V.sunDir;

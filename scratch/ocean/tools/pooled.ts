@@ -11,7 +11,7 @@ for (const name of names) {
   for (const [sfx, label] of [['', 'full'], ['-gf', 'glitter-free'], ['-df', 'disc-free']] as const) {
     if (!existsSync(join(res, `${name}${sfx}.json`))) continue;
     const doc = JSON.parse(readFileSync(join(res, `${name}${sfx}.json`), 'utf8'));
-    for (const variant of ['p0', 'p1', 'p2', 's0'].filter((v) => doc.sceneStats[0].summary.variants[v])) {
+    for (const variant of ['p0', 'p1', 'p2', 'n0', 'v0', 's0'].filter((v) => doc.sceneStats[0].summary.variants[v])) {
       for (const level of ['block', 'pixel'] as const) {
         const pool = (get: (s: any) => any[]) => [0, 1, 2].map((c) => {
           let n = 0, signed = 0, abs = 0;

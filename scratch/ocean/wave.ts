@@ -4,9 +4,9 @@ import { setPhase } from './census.ts';
 
 export const STATE_STRIDE = 23;
 const WARM = 3;
-const AIM_MS = 4.5;
-const CUT_MS = 7.5;
-const HOLD_MS = 6.0;
+const AIM_MS = 4.1;
+const CUT_MS = 6.5;
+const HOLD_MS = 5.2;
 const OVERHEAD_MS = 3.5;
 
 export interface WaveStats {

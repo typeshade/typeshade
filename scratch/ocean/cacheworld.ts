@@ -7,6 +7,7 @@ import type { Ctx } from './ptcommon.ts';
 
 export const SKY_SIZE: [number, number] = [256, 128];
 export const MAP_NAMES = ['Q', 'mapTex', 'pyrTex'];
+export const MAP_LAYERS = 8;
 
 export interface MapBindings {
   Q: { origin: [number, number]; texel: number; size: number; levels: number };
@@ -17,7 +18,7 @@ export interface MapBindings {
 export function dummyMap(device: any): MapBindings {
   return {
     Q: { origin: [0, 0], texel: 1, size: 0, levels: 0 },
-    mapTex: device.texture({ size: [1, 1], format: 'rgba32float' }),
+    mapTex: device.texture({ size: [1, 1, 2], format: 'rgba32float' }),
     pyrTex: device.texture({ size: [1, 1], format: 'rg32float' }),
   };
 }
@@ -26,7 +27,7 @@ const BAND_BYTES = 4 * 1024 * 1024;
 
 export async function makeUploader(device: any, num: (k: string, d: number) => number) {
   const program = device.load(uploadModule);
-  const [copyHalf, copyFull, copyPair, copyLayer] = await Promise.all(['copyHalf', 'copyFull', 'copyPair', 'copyLayer'].map((n) => program.compute(n)));
+  const [copyHalf, copyFullLayer, copyPair, copyLayer] = await Promise.all(['copyHalf', 'copyFullLayer', 'copyPair', 'copyLayer'].map((n) => program.compute(n)));
   const options = { ...pacerOptions(num), maxSeconds: num('maxsec', 3600), budgetMs: Math.min(num('budgetms', 10), num('upbudgetms', 6)), tile: Math.min(num('tile', 64), 32) };
   const pacers: Record<string, Pacer> = {};
   const warmed = new Set<unknown>();
@@ -41,6 +42,7 @@ export async function makeUploader(device: any, num: (k: string, d: number) => n
   };
   const clear = async (label: string, texture: any, layers: number) => {
     const gpu = device.native;
+    await timed(label, 'flush', () => { gpu.queue.submit([]); return gpu.queue.onSubmittedWorkDone(); });
     for (let layer = 0; layer < layers; layer++) {
       await timed(label, `clear${layer}`, () => {
         const encoder = gpu.createCommandEncoder();
@@ -67,6 +69,7 @@ export async function makeUploader(device: any, num: (k: string, d: number) => n
         if (layer === 0 && base === 0) {
           const fr = device.frame();
           fr.dispatch(entry, bindings(0, 0) as never, [1, 1, 1]);
+          await timed(label, 'flush data', () => { device.native.queue.submit([]); return device.native.queue.onSubmittedWorkDone(); });
           await timed(label, 'first dispatch', () => fr.submit());
         }
         const pacer = (pacers[label] ??= new Pacer(width, rows, options));
@@ -83,7 +86,7 @@ export async function makeUploader(device: any, num: (k: string, d: number) => n
     pacers,
     warmMs,
     half: (label: string, texture: unknown, data: Float32Array, width: number, height: number) => run(label, copyHalf, 'toHalf', texture, 'texels', data, width, height, 4, 1),
-    full: (label: string, texture: unknown, data: Float32Array, width: number, height: number) => run(label, copyFull, 'toFull', texture, 'texels', data, width, height, 4, 1),
+    fullLayers: (label: string, texture: unknown, data: Float32Array, width: number, height: number, count: number) => run(label, copyFullLayer, 'toFullLayers', texture, 'texels', data, width, height, 4, count),
     pair: (label: string, texture: unknown, data: Float32Array, width: number, height: number) => run(label, copyPair, 'toPair', texture, 'pairs', data, width, height, 2, 1),
     layers: (label: string, texture: unknown, data: Float32Array, width: number, height: number, count: number) => run(label, copyLayer, 'toLayers', texture, 'texels', data, width, height, 4, count),
   };
@@ -123,9 +126,9 @@ export async function loadCachedState(ctx: Ctx, W: number, H: number, format: st
   let map = dummyMap(device);
   if (opts.map) {
     const m = manifest.map!;
-    const mapTex = device.texture({ size: [m.size, m.size], format: 'rgba32float', storage: true });
+    const mapTex = device.texture({ size: [m.size, m.size / MAP_LAYERS, MAP_LAYERS], format: 'rgba32float', storage: true });
     const pyrTex = device.texture({ size: m.atlas, format: 'rg32float', storage: true });
-    await up.full('map', mapTex, await get('map.f32'), m.size, m.size);
+    await up.fullLayers('map', mapTex, await get('map.f32'), m.size, m.size / MAP_LAYERS, MAP_LAYERS);
     await up.pair('pyramid', pyrTex, await get('pyramid.f32'), m.atlas[0], m.atlas[1]);
     map = { Q: { origin: m.origin, texel: m.texel, size: m.size, levels: m.levels }, mapTex, pyrTex };
   }

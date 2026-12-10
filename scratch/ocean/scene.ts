@@ -37,6 +37,8 @@ export interface FrameParts {
   terrain?: boolean;
   blit?: boolean;
   water?: boolean;
+  scenePass?: boolean;
+  screenPass?: boolean;
   terrainCount?: number;
   waterCount?: number;
   timings?: Record<string, number>;
@@ -233,7 +235,7 @@ export async function createScene(device: Device, context: unknown | null, width
       const shared = { V, A, O, skyTex, skySmp, terrainTex, clampSmp, smp };
       const f = device.frame();
       lap('device.frame');
-      f.pass(
+      if (parts.scenePass ?? true) f.pass(
         { color: [{ target: sceneColor, clear: [0, 0, 0, 1] }, { target: sceneDepth, clear: [1, 0, 0, 0] }], depth: { target: sceneDepthBuffer, clear: 1 } },
         (p) => {
           if (parts.sky ?? true) { p.draw(sky, { V, A, skyTex, skySmp } as never, { count: 3 }); lap('draw.sky'); }
@@ -241,7 +243,7 @@ export async function createScene(device: Device, context: unknown | null, width
           lap('draw.terrain');
         },
       );
-      f.pass({ color: [{ target: (context ?? colorTex) as never, clear: [0, 0, 0, 1] }], depth: { target: depth, clear: 1 } }, (p) => {
+      if (parts.screenPass ?? true) f.pass({ color: [{ target: (context ?? colorTex) as never, clear: [0, 0, 0, 1] }], depth: { target: depth, clear: 1 } }, (p) => {
         if (parts.blit ?? true) { p.draw(blit, { V, O, sceneColor } as never, { count: 3 }); lap('draw.blit'); }
         if (parts.water ?? true) p.draw(water, { ...shared, ...textures, M, wetTex: wets[wetFlip]!, surfHist: surfs[surfFlip]!, sceneColor, sceneDepth } as never, { count: parts.waterCount ?? GRID[0] * GRID[1] * 6 });
         lap('draw.water');
