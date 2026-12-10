@@ -93,4 +93,17 @@ export function fs(): vec4 {
     expect(names).toEqual(['P_', 'P_b_1']);
     expect(names.join()).not.toContain('__');
   });
+
+  it('keeps a helper function of the block name apart from the block', () => {
+    const source = TWO.replace(
+      '@fragment',
+      'function P_b(x: number): number {\n  let s = 0;\n  for (let i = 0; i < 4; i++) {\n    s += x;\n  }\n  return s;\n}\n@fragment',
+    ).replace('a.k + b.k', 'a.k + b.k + P_b(a.k.x)');
+    const h = bothHalves(source, { fileName: 'repro.shade.ts' });
+    expect(h.compiler).toEqual([]);
+    expect(h.editor).toEqual([]);
+    const glsl = h.result.glsl!.fragment!;
+    expect(glsl).toMatch(/uniform P_b \{/);
+    expect(glsl).toMatch(/float P_b_f32\(/);
+  });
 });
