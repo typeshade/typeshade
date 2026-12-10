@@ -298,8 +298,10 @@ async function main() {
     pass.end();
   };
 
+  let queued = 0;
   const frame = (now: number) => {
     if (finished && cfg.mode === 'path') return;
+    if (queued >= 2) return void requestAnimationFrame(frame);
     frameNo++;
     m.frames++;
     let pose;
@@ -335,6 +337,8 @@ async function main() {
       if (wantShot) encoder.copyTextureToBuffer({ texture: colorTarget }, { buffer: shotBuffer, bytesPerRow: paddedRow }, [cfg.width, cfg.height]);
     }
     device.queue.submit([encoder.finish()]);
+    queued++;
+    void device.queue.onSubmittedWorkDone().then(() => queued--);
     if (slotIndex >= 0) {
       const buf = staging[slotIndex];
       buf.mapAsync(GPUMapMode.READ).then(() => {
