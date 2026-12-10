@@ -13,10 +13,10 @@
 //
 // Implements: Rule 3.2, Rule 3.3, Rule 3.4 (docs/language-design.md; traced in reqs/).
 
-import type { Expr, FuncDecl, ModuleDecl, ShaderType } from './ir/index.js';
+import type { ModuleDecl, ShaderType } from './ir/index.js';
 import { stageOf } from './ir/index.js';
-import { eachExpr, eachStmtExpr } from './ir/visit.js';
 import { collectLocals } from './passes/opt/expr-utils.js';
+import { constantsReadBy } from './spelling-const-reads.js';
 import { predeclaredFunctionNames } from './passes/predeclared-names.js';
 import { freshSpelling } from './passes/variable-names.js';
 import {
@@ -158,28 +158,6 @@ function collisionSet(m: ModuleDecl, t: SpellTarget): Set<string> {
     if (spelled !== undefined) out.add(spelled);
   }
   return out;
-}
-
-/** The names of the module constants that `f` reads, and that each function it calls reads, in
- *  the order they are first read. The optimizer may inline a callee into `f`, which then reads what
- *  the callee read. A call by the name of a function of the module is taken for a call of it. */
-function constantsReadBy(f: FuncDecl, byName: ReadonlyMap<string, FuncDecl>): Set<string> {
-  const names = new Set<string>();
-  const seen = new Set<FuncDecl>();
-  const walk = (g: FuncDecl): void => {
-    if (seen.has(g)) return;
-    seen.add(g);
-    const visit = (e: Expr): void => {
-      if (e.op === 'constref') names.add(e.name);
-      else if (e.op === 'call') {
-        const callee = byName.get(e.fn);
-        if (callee !== undefined) walk(callee);
-      }
-    };
-    for (const s of g.body) eachStmtExpr(s, (e) => eachExpr(e, visit));
-  };
-  walk(f);
-  return names;
 }
 
 /** The plan of one target. Each kind is allocated once per distinct authored name, in the order
