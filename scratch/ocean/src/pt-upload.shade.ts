@@ -17,6 +17,7 @@ declare const toHalf: texture_storage_2d<"rgba16float", "write">;
 declare const toFull: texture_storage_2d<"rgba32float", "write">;
 declare const toPair: texture_storage_2d<"rg32float", "write">;
 declare const toLayers: texture_storage_2d_array<"rgba16float", "write">;
+declare const toFullLayers: texture_storage_2d_array<"rgba32float", "write">;
 declare const layers: texture_2d_array<f32>;
 
 @compute([8, 8, 1])
@@ -54,6 +55,15 @@ export function copyLayer(gid: builtin<"global_invocation_id">): void {
     return;
   }
   textureStore(toLayers, at + vec2u(0, U.base), U.layer, texels[at.y * U.width + at.x]);
+}
+
+@compute([8, 8, 1])
+export function copyFullLayer(gid: builtin<"global_invocation_id">): void {
+  const at = gid.xy + vec2u(U.x, U.y);
+  if (at.x >= U.width || at.y >= U.height) {
+    return;
+  }
+  textureStore(toFullLayers, at + vec2u(0, U.base), U.layer, texels[at.y * U.width + at.x]);
 }
 
 @compute([8, 8, 1])

@@ -8,7 +8,7 @@ export class MapInfo {
 }
 
 export declare const Q: uniform<MapInfo>;
-export declare const mapTex: texture_2d<f32>;
+export declare const mapTex: texture_2d_array<f32>;
 export declare const pyrTex: texture_2d<f32>;
 
 export function inMap(x: vec2): bool {
@@ -18,7 +18,8 @@ export function inMap(x: vec2): bool {
 }
 
 function mapTexel(i: u32, j: u32): vec4 {
-  return textureLoad(mapTex, vec2u(i, j), 0);
+  const rows = Q.size / 8;
+  return textureLoad(mapTex, vec2u(i, j % rows), j / rows, 0);
 }
 
 export function mapSample(x: vec2): vec4 {
