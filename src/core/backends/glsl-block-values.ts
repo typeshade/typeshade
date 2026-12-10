@@ -33,10 +33,9 @@ import type { Expr, ModuleDecl, Stmt, StructDecl } from '../ir/index.js';
 import { structT, type ShaderType } from '../ir/index.js';
 import { typeStructNames } from '../ir/collect-refs.js';
 import { eachExpr, eachStmtExpr, mapChildren, mapStmtExpr } from '../ir/visit.js';
-import { collectLocals } from '../passes/opt/expr-utils.js';
-import { glslCannotSpell, RESERVED_WORDS } from '../reserved-words.js';
-import { glslVertexInputName } from '../spelling-entry-io.js';
+import { glslCannotSpell } from '../reserved-words.js';
 import { glslSafeStem } from './glsl/fresh-local.js';
+import { takenGlslNames } from './glsl/taken-names.js';
 
 /** Type every value of a uniform block's struct as its twin, and rebuild each whole read of the
  *  block from its members. See the module header. */
@@ -225,23 +224,7 @@ function valueStructs(
 function twinNames(m: ModuleDecl, structs: readonly string[]): Map<string, string> {
   const out = new Map<string, string>();
   if (structs.length === 0) return out;
-  const taken = new Set<string>(RESERVED_WORDS);
-  for (const c of m.consts) taken.add(c.name);
-  for (const b of m.bindings) taken.add(b.name);
-  for (const o of m.overrides ?? []) taken.add(o.name);
-  for (const v of m.vars ?? []) taken.add(v.name);
-  for (const x of m.externs ?? []) taken.add(x.spelling?.glsl ?? x.name);
-  for (const s of m.structs) {
-    taken.add(s.name);
-    // A field of an entry's IO struct is a global varying too, `a_`-prefixed on a vertex input.
-    for (const f of s.fields) taken.add(f.name).add(glslVertexInputName(f.name));
-  }
-  // A parameter or a local of the name would hide the type inside its function.
-  for (const f of m.funcs) {
-    taken.add(f.name);
-    for (const p of f.params) taken.add(p.name);
-    collectLocals(f.body, taken);
-  }
+  const taken = takenGlslNames(m);
   for (const s of structs) {
     // No double underscore, which ANGLE refuses in any identifier: `Pad_` gives `Pad_value`.
     const base = glslSafeStem(s.endsWith('_') ? `${s}value` : `${s}_value`);
