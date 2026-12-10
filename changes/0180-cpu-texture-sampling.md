@@ -1,7 +1,7 @@
 ---
 id: '0180'
 title: 'The CPU oracle samples a bound texture, computes derivatives over a quad, and evaluates one pixel of a textured fragment'
-status: draft
+status: accepted
 rules:
   - '11.7'
 surface:
@@ -28,7 +28,7 @@ downstream:
 
 | Field                         | Record                                                                                                                                                                                                                                                                     |
 | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Change proposal `0180`, `status: draft`. The front matter is the lifecycle authority. `0180` was free on `origin/main` and in the open pull requests on 2026-12-10.                                                                                                        |
+| Identity and status           | Change proposal `0180`, `status: accepted`. The front matter is the lifecycle authority. `0180` was free on `origin/main` and in the open pull requests on 2026-12-10.                                                                                                     |
 | Date and attribution          | Drafted 2026-12-10 UTC by a Claude agent for the orchestrating session. The date records authorship. It is not an approval date.                                                                                                                                           |
 | Applicability / Effectivity   | `src/core/cpu-texture.ts` and the three CPU walks that call it (`src/core/cpu-codegen-runtime.ts`, `src/core/oracle.ts`, `src/core/debug/gpu-stub-call.ts` with `src/core/debug/interp.ts`); `compileModule` and `compileModuleJs`. No release version is assigned (OD-6). |
 | Review baseline               | `typeshade/typeshade` `origin/main` at `fe3428a` (merge of pull request #2205). The finding is read from `origin/claude/scratch-ocean-measurement`, `scratch/ocean/REPORT.md` §21.2 and `scratch/ocean/tools/dotcpu.ts`.                                                   |
@@ -236,7 +236,7 @@ Required functional evidence, produced by the implementation:
 
 Required document evidence: `scripts/changes.ts`, `bun run docs:refs`, `bun run docs:impact`, `bun run reqs:sync`, `python scripts/doorstop-check.py -C`, the API-surface bake and the prettier check.
 
-### Open questions
+### Open questions (answered by the owner on 2026-12-10; see "Approval and plan record")
 
 1. New host name `CpuModule.quad` (OD-14): recommended. The alternative is an option on `fns[name]`, which changes the type of every function of the table.
 2. Texture binding as an inline descriptor with the property `levels` (recommended) or an export of `CpuTexture` (a new name).
@@ -264,7 +264,16 @@ Reviewer: a Claude Opus 5.5 sub-agent that did not write the proposal. Date: 202
 
 ### Approval and plan record
 
-This record does not yet apply. Acceptance will require the owner's answers to the open questions, the independent review record, the actual pull request reference and the merge as `accepted`. No approver, schedule or responsibility is assigned.
+- Pull request: #2208.
+- Owner's answer, 2026-12-10, in the conversation of the orchestrating session: "네", to "1–5번 모두 추천대로 정해 제안 0180을 승인할까요?" The owner's answers to the open questions:
+  1. The new host method is `CpuModule.quad`.
+  2. A texture is bound as an inline descriptor; `levels` is its one new property. No `CpuTexture` export.
+  3. An unbound texture under `gpuStubs: true` keeps the placeholder.
+  4. Plain `dpdx` and `dpdy` use the fine rule.
+  5. The implementing pull request raises the ceiling of `typeshade/runtime` while this milestone lasts (OD-18, amendment of 2026-12-08). If the milestone has ended, it stops and reports to the owner.
+- The answer covers the merge of this proposal as `accepted` (OD-14, change 4). The approved design is this revision.
+- Plan: three implementing pull requests, each with `Change: 0180`, in the order of the stages. Stage 1 starts after change 0177 M5 (the `SamplerOptions` fields and mip textures) is on `main`. Each pull request that adds `quad` or `levels` shows the owner its example before and after (OD-14, "What stays with the owner"); the names themselves are approved here.
+- No schedule is assigned.
 
 ### Configuration and validation record
 
