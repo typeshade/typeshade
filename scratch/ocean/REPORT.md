@@ -1390,3 +1390,68 @@ Deviations: commit `e76578435` added `results-realgpu/terrain.f32`, a raw float 
 
 - `TS8052` (derivative after a non-uniform return) refused an early return that was wrong to write. That is the intended behaviour, not a finding.
 - Not run: repository tests, lint, format, the CPU oracle, `refcheck`, `prepare`, `errormap`, WebGL2. `check.ts` passed in both halves on every shader that imports a changed file (`water`, `water-cut`, `scene` and `scene-cut` keep the GLSL warning `TS8015`).
+
+## 21. Frame time and the dark dots (2026-12-10, RTX 2080)
+
+Configuration: branch `claude/scratch-ocean-measurement`, start `d7d4a3e0`. Chrome (installed `chrome.exe`, headless through Playwright), adapter `nvidia / turing`, Windows 11, WebGPU tier, `tools/runlow.ps1`, `duty=0.7`, one browser at a time. Drivers as in section 20.
+
+**Status: in progress.** The frame time after the changes is not measured, because the desktop was in use (21.4).
+
+### 21.1 Where the time goes
+
+`frametime ts=1` (new, `gputime.ts`) gives the GPU time of every render pass from timestamp queries; `skips=` gives the terms of the water shader. Commit `f4a1ccfb8`, `frametime-prof21A.txt`, `frametime-prof21S3.txt`. Median GPU ms:
+
+| | A | S3 |
+| --- | --- | --- |
+| all passes | 7.09 | 9.81 |
+| scene pass (sky and terrain) | 1.52 | 2.23 |
+| resolve | 0.30 | 0.25 |
+| foam (all passes without it, difference) | 1.55 | 3.10 |
+| bed march and bed | 1.30 | 1.55 |
+| bed shading | 1.24 | 1.49 |
+| surf waves in the fragment, with the foam they make | 0.49 | 2.18 |
+| surf waves in the vertex stage | about 0 | about 0 |
+| windrows | 0.55 | 0.71 |
+| mean sky | 0.60 | 0.73 |
+
+The terms overlap, so they do not add up. The GPU work is well under the wall time: the median frame of A takes 11 to 12 ms of wall time for 7.1 ms of GPU work. The rest is the latency of three awaited submissions and the host (inference from these two numbers).
+
+Baseline of this day, before any change of the shaders (`frametime-before21*.txt`), 1920 x 1080, 600 frames, host + submit, ms:
+
+| | A | B | C | S1 | S3 |
+| --- | --- | --- | --- | --- | --- |
+| median / p95 / max | 12.9 / 15.0 / 18.0 | 10.0 / 12.9 / 15.1 | 11.9 / 13.4 / 17.3 | 12.8 / 16.9 / 20.2 | 15.9 / 18.6 / 20.5 |
+| frames above 16.6 ms | 5 | 0 | 1 | 35 | 198 |
+
+### 21.2 The dark dots
+
+**Cause (observed): the bed shows through a far triangle of the water grid.** Not a NaN, not the normal, not the history, not foam, and not the compiler.
+
+- Seven pixels of S3 (five in dots, two clean) were read from the GPU as floats (`stills dots=`, water debug views 40 to 44) and computed on the CPU oracle (`tools/dotcpu.ts`), which runs the vertex stage, finds the triangle of the pixel and runs the fragment. Tables: `dotcpu-before.txt`, `dotcpu-after.txt`.
+- CPU and GPU agree: vertex varyings within 3 mm in height, the bed colour to 4 digits, the final colour to 3 digits on six pixels. The seventh is on the rim of a dot, where the blend weight changes fast (6%). f32 and f64 give the same result.
+- At a dot the grid triangle spans about 13 m along the view. The swash level across it is -0.13 m, -0.05 m and 0.50 m at the vertices. The level at the pixel itself is 0.54 m, and the interpolated surface is 0.06 m, under a bed of 0.05 to 0.07 m or within 3 cm of it. The fragment then returned the terrain colour, with no reflection, inside the sun glitter.
+
+| pixel | GPU path | linear colour GPU | CPU f32 | CPU f64 | CPU after the fix |
+| --- | --- | --- | --- | --- | --- |
+| 395,201 (rim) | thin | 0.478 0.546 0.422 | 0.508 0.580 0.448 | 0.508 0.579 0.448 | 0.780 0.878 0.673 |
+| 451,201 (dot) | 0 | 0.032 0.043 0.028 | 0.032 0.043 0.028 | 0.032 0.043 0.028 | 1.114 1.247 0.949 |
+| 463,188 (dot) | terrain nearer | 0.046 0.049 0.031 | 0.046 0.049 0.031 | 0.046 0.049 0.031 | 0.837 0.942 0.722 |
+| 223,190 (dot) | terrain nearer | 0.039 0.047 0.030 | 0.039 0.047 0.030 | 0.039 0.047 0.030 | 0.133 0.160 0.137 |
+| 394,204 (clean) | water | 0.845 0.948 0.725 | 0.846 0.949 0.725 | 0.846 0.949 0.725 | 0.846 0.949 0.725 |
+
+Fix (`src/water.shade.ts`, commit `a6b82c859`): where the surface is within 3 cm of the bed or behind it, and the bed that the pixel shows lies under the swash level at its own place, the pixel is shaded as a sheet of water. `sheet-9-dots.png`: before and after. The dots are gone; two faint short lines remain.
+
+**Finding about the CPU oracle.** The CPU tier does not filter textures: `textureSample` and `textureSampleLevel` give `(0, 0, 0, 1)`, and `dpdx` and `dpdy` give zero (`src/core/cpu-runtime/gpu-stubs.ts`). So a textured fragment cannot be debugged on it as written. `tools/dotcpu.ts` rewrites those calls in memory (through `readDocument`) to bilinear reads of storage arrays and to values that the GPU gave. The shader files do not change.
+
+### 21.3 Cost cuts so far
+
+Commit `1f38ef7cd`:
+
+- `terrainFs` does not shade a bed that lies deeper than the troughs reach (`0.65 * depth > 0.4 + Hs * wave factor`; the numbers are mine).
+- The mean sky takes five nodes, not nine.
+
+Still of S3 against the still with the dot fix: mean difference 0.3 of 255, 1.9% of the pixels above 2, none above 12. **The gain in time is not measured.**
+
+### 21.4 Runs that the 10 ms rule stopped
+
+After the commits above, four timing runs stopped at their first submission above 10 ms: frame 10.2, frame 11.8, upload 10.1 and frame 10.5 ms. None was above 25 ms. A game ran on the desktop during these runs (observed: its process, GPU utilization 13 to 27%, CPU up to 51%). The upload of the cache, whose code did not change, needed 400 to 1009 submissions instead of about 250. That the game caused the slow submissions is an inference.
