@@ -9,7 +9,7 @@ const result = compile(
   { fileName: 'twice.shade.ts' },
 );
 const reflection: Reflection = reflect(result.module);
-console.log(JSON.stringify({ errors: result.errors.length, entries: reflection.entries.length }));
+console.log(JSON.stringify({ diagnostics: result.diagnostics.length, bindGroups: reflection.bindGroups.length }));
 void packJson;
 `;
 
@@ -75,7 +75,7 @@ export function compilerEntry(options: {
   check(emit.ok, `the script compiles to JavaScript (${emit.out.trim()})`);
   const ran = run('node', ['out/main.js']);
   check(
-    ran.ok && /"errors":0/.test(ran.out),
+    ran.ok && /"diagnostics":0/.test(ran.out),
     `compile() and reflect() run from typeshade/compiler (${ran.out.trim()})`,
   );
   return failures.length === 0 ? 0 : 1;

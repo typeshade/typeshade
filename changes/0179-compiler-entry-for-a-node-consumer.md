@@ -227,11 +227,26 @@ No finding stays open.
 
 ### Configuration and validation record
 
-This record does not yet apply to delivery. Delivery will require the implementing commits and pull requests, and these retained checks, each with its tool versions and result:
+Delivered by pull request #2207 (`Fixes #2199`, `Change: 0179`), which completes the work of this repository. Delivered files: src/compiler.ts, the `./compiler` row of `package.json`, `src/api-subpaths.ts`, the two floors, `src/__api__/surface.md`, `src/node-consumer-policy.test.ts`, `scripts/compiler-entry-journey.ts` (called from `scripts/user-journey.ts`), `README.md`, `AGENTS.md` and `src/AGENTS.md`. The downstream obligations below stay pending.
+
+Deviations from the approved text:
+
+- D1 (open, W11). The 31 names are not closed under type references. Types that the signatures of `compile()`, `reflect()` and `packModule()` name, such as `ModuleDecl`, `ConsoleSink`, `EmitOptions`, `Capability` and `PortableIr`, are not exported by the entry. They compile, since TypeScript needs no export to check a signature, and a consumer can name them through `ReturnType` and `Parameters`, or import them from `typeshade` (the DOM lib) or `typeshade/core/ir` (`ModuleDecl`). W11 says to add one only with the owner's word, since it changes the 31 names. None is added. The owner decides.
+- D2 (closed). The journey case lives in `scripts/compiler-entry-journey.ts`, called from `scripts/user-journey.ts`, and not inside `user-journey.ts`, which is far above the file size limit.
+
+Retained checks, each with its tool versions and result (head of the pull request on `origin/main` `1349450c`, TypeScript 5.6.3, Bun 1.4.4, Node 22.23.5, 2026-12-10):
 
 1. Functional: the three cases of P2, `bun run bake:api-surface` and the tests of W2 and W3, `src/api-doc-coverage.test.ts`, `scripts/code-shape/layer-policy.test.ts`, `bun scripts/bundle-boundary.ts`, the packed-tarball journey.
 2. Functional, the measurement of F4 again on the head, with the count of files.
 3. Document: `bun run docs:impact`, `bun run docs:refs`, `bun scripts/changes.ts`.
+
+Results of the implementing checks:
+
+- The three cases of P2 pass. The measurement of F4 on the head: 866 files of `src/` reached, 0 diagnostics.
+- `bunx tsc --noEmit -p tsconfig.json` and `-p tsconfig.tests.json`: 0 errors. `prettier --check .` and eslint on the changed files: clean.
+- `src/api-surface.test.ts`, `src/api-doc-coverage.test.ts`, `scripts/publish-manifest.test.ts` (after `bun run build`), the layer, file-size, comment, bundle-ceiling, vitest-isolation, both-halves and test-location policy tests: pass. `bun scripts/bundle-boundary.ts`: pass. `bun scripts/changes.ts`, `bun run docs:refs`, `bun run docs:impact` (0 must-fix items): pass.
+- The case of the packed tarball (`compilerEntry`), run alone against a tarball packed the way `scripts/user-journey.ts` packs it: 3 of 3 pass.
+- `bun run gate:journeys` as a whole: not run to the end. The container's Chromium (`/opt/pw-browsers`) does not match the Playwright version, so the browser step fails before the new case.
 
 Checks of this proposal text, 2026-12-10: the measurements F1 to F5 and Part B on `97a8e8aed` (above). `bun scripts/changes.ts`, `bun run docs:refs` and `bun run precommit` run before the commit; see the pull request.
 
