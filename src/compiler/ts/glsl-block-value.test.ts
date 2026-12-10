@@ -38,17 +38,14 @@ const U = `class U {
 
 declare const u: uniform<U>;`;
 
-const BLOCK = `layout(std140) uniform U {
-  float a;
-  vec2 b;
-} u;`;
+const BLOCK = `layout(std140) uniform u_block_ {
+  U u;
+};`;
 
-const TWIN = `struct U_value {
+const TWIN = `struct U {
   float a;
   vec2 b;
 };`;
-
-const namesU = (glsl: string): string[] => glsl.split('\n').filter((l) => /\bU\b/.test(l));
 
 const CASES: readonly (readonly [label: string, source: string, lines: readonly string[]])[] = [
   [
@@ -61,12 +58,12 @@ function f(x: U): f32 {
 }`,
       `${COPY}\n  return vec4(f(c), v.uv.x, 0., 1.);`,
     ),
-    ['float f(U_value x) {', '  U_value c = _sel0;', '  _ret = vec4(f(c), uv.x, 0.0, 1.0);'],
+    ['float f(U x) {', '  U c = _sel0;', '  _ret = vec4(f(c), uv.x, 0.0, 1.0);'],
   ],
   [
     'a local that takes the uniform where a condition says',
     program(U, `${COPY}\n  return vec4(c.a, c.b.y, v.uv.x, 1.);`),
-    ['  U_value c = _sel0;', '    _sel0 = U_value(u.a, u.b);'],
+    ['  U c = _sel0;', '    _sel0 = u;'],
   ],
   [
     'a method called on the uniform',
@@ -82,11 +79,7 @@ function f(x: U): f32 {
 declare const u: uniform<U>;`,
       `${COPY}\n  return vec4(c.sum(), v.uv.x, 0., 1.);`,
     ),
-    [
-      'float U_sum(U_value self_) {',
-      '  U_value c = _sel0;',
-      '  _ret = vec4(U_sum(c), uv.x, 0.0, 1.0);',
-    ],
+    ['float U_sum(U self_) {', '  U c = _sel0;', '  _ret = vec4(U_sum(c), uv.x, 0.0, 1.0);'],
   ],
   [
     'a field of another block',
@@ -101,7 +94,7 @@ class W {
 declare const w: uniform<W>;`,
       '  return vec4(w.inner.a + u.a, w.k, v.uv.x, 1.);',
     ),
-    ['layout(std140) uniform W {', '  U_value inner;'],
+    ['struct W {', '  U inner;'],
   ],
 ];
 
@@ -116,7 +109,7 @@ describe('a uniform block struct used as a value, on GLSL ES 3.00', () => {
         expect(glsl).toContain(TWIN);
         expect(glsl).toContain(BLOCK);
         for (const line of lines) expect(glsl.split('\n')).toContain(line);
-        expect(namesU(glsl)).toEqual(['layout(std140) uniform U {']);
+        expect(glsl).not.toContain('U_value');
       });
 
       it("the language service: no diagnostic, and its GLSL pane is compile()'s text", () => {
@@ -196,7 +189,7 @@ describe('what does not move', () => {
 });
 
 describe('the twin and its name', () => {
-  it('is numbered past a name the module already has', () => {
+  it('is no twin: a method named value keeps the struct', () => {
     const r = uninlined(() =>
       compile(
         program(
@@ -215,9 +208,8 @@ declare const u: uniform<U>;`,
     );
     expect(r.diagnostics).toEqual([]);
     const glsl = r.glsl!.fragment.split('\n');
-    expect(glsl).toContain('struct U_value_1 {');
-    expect(glsl).toContain('float U_value(U_value_1 self_) {');
-    expect(glsl).toContain('  U_value_1 c = _sel0;');
+    expect(glsl).toContain('float U_value(U self_) {');
+    expect(glsl).toContain('  U c = _sel0;');
     expect(glsl).toContain('  _ret = vec4(U_value(c), uv.x, 0.0, 1.0);');
   });
 
@@ -237,7 +229,7 @@ function f(x: Pad_): f32 {
       ),
     );
     expect(r.diagnostics).toEqual([]);
-    expect(r.glsl!.fragment).toContain('struct Pad_value {');
+    expect(r.glsl!.fragment).toContain('struct Pad_ {');
     expect(r.glsl!.fragment).not.toContain('__');
   });
 
@@ -259,7 +251,7 @@ ${VS.replace('return {', 'const z: U = { a: 0., b: vec2(0.) };\n  const c: U = x
     const r = uninlined(() => compile(src));
     expect(r.diagnostics).toEqual([]);
     expect(r.glsl!.vertex).toContain(TWIN);
-    expect(r.glsl!.vertex).toContain('  U_value c = _sel0;');
+    expect(r.glsl!.vertex).toContain('  U c = _sel0;');
     expect(r.glsl!.vertex).toContain('  uv = vec2(x, (y * f(c)));');
     expect(r.glsl!.fragment).not.toContain('U_value');
   });
@@ -267,8 +259,7 @@ ${VS.replace('return {', 'const z: U = { a: 0., b: vec2(0.) };\n  const c: U = x
   it("is a plain struct in a declarations-only fragment's manifest, and the block is not", () => {
     const f = emitGlslFragment(compile(CASES[0]![1]).module, 'fragment');
     expect(f.source).toContain(TWIN);
-    expect(f.declares.structs).toContain('U_value');
-    expect(f.declares.structs).not.toContain('U');
+    expect(f.declares.structs).toContain('U');
     expect(f.declares.bindings).toContain('u');
   });
 });

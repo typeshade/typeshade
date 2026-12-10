@@ -2744,7 +2744,14 @@ function drawGraphsInPage(input: { graphs: Graph[]; size: [number, number] }): G
       const ub = graph.programs[i]!.bindings.find(
         (b) => b.kind === 'uniform-buffer' && b.glslBlock !== undefined,
       );
-      if (ub === undefined) return null;
+      const expected = graph.programs[i]!.uniform !== null;
+      if (ub === undefined) {
+        if (expected)
+          errors.push(
+            `${graph.programs[i]!.name || 'example'}: no glslBlock for its uniform block`,
+          );
+        return null;
+      }
       const index = gl.getUniformBlockIndex(program, ub.glslBlock!);
       if (index === gl.INVALID_INDEX) return null;
       const size = gl.getActiveUniformBlockParameter(

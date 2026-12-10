@@ -208,7 +208,9 @@ describe('the GLSL uniform block is laid out by the reflect layout engine', () =
   };
 
   it('emits a block for a matrix the engine admits', () => {
-    expect(emitGlslModule(blockOf(matT(3, 3)), 'fragment')).toContain('layout(std140) uniform U');
+    expect(emitGlslModule(blockOf(matT(3, 3)), 'fragment')).toContain(
+      'layout(std140) uniform u_block_',
+    );
   });
 
   it('refuses a two-row matrix field with the reason of the layout engine', () => {

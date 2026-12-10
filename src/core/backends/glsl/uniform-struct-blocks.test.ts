@@ -116,6 +116,24 @@ declare const d: uniform<f64>;`,
     expect(byName.get('d')?.glslBlock).toBe('d_block_');
   });
 
+  it('takes a fresh block name where a vertex input has the stem', () => {
+    const { result } = bothTake(`"use typeshade";
+interface P {
+  k: vec4;
+}
+declare const a: uniform<P>;
+@vertex export function vs(a_block_: location<0, vec4>): builtin<"position"> {
+  return a_block_ + a.k;
+}
+@fragment export function fs(): vec4 {
+  return a.k;
+}
+`);
+    const { vertex } = emitGlslStages(result.module);
+    expect(blocksOf(vertex)).toEqual(['a_block_1']);
+    expect(vertex).toMatch(/\bin vec4 a_a_block_;/u);
+  });
+
   it('names the block of a pass program as the plan does', () => {
     const { result } = bothTake(`"use typeshade";
 interface P {
