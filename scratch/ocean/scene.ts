@@ -9,6 +9,8 @@ import { Pacer, pacerOptions } from './pacer.ts';
 import { invert, lookAt, mul, perspective, type Vec3 } from './mat.ts';
 import { MATERIALS, PATCH, TERRAIN, TERRAIN_N, shoreFor, type OceanSettings } from './settings.ts';
 
+const q = new URLSearchParams(location.search);
+
 export interface CameraState {
   azimuth: number;
   elevation: number;
@@ -34,7 +36,6 @@ export interface SceneState {
   haze?: number;
 }
 
-const q = new URLSearchParams(location.search);
 export const GRID: [number, number] = [Number(q.get('gx') ?? 320), Number(q.get('gy') ?? 180)];
 const FAR = 12000;
 const TERRAIN_GRID: [number, number] = [Number(q.get('tg') ?? 384), Number(q.get('tg') ?? 384)];
@@ -66,7 +67,8 @@ export type PostMode = 'none' | 'fxaa' | 'taa' | 'accum';
 const POST_MODE: Record<PostMode, number> = { none: 0, fxaa: 1, taa: 2, accum: 3 };
 export const TAA_PHASES = 8;
 /** Shares of the on-screen rows of the water grid that the bands of a frame take. The first band goes with sky and terrain. */
-const BAND_SHARES = [0.26, 0.37, 0.37];
+// bands=2 or bands=4 changes the number of submissions of a frame (REPORT.md section 21).
+const BAND_SHARES = ({ 2: [0.42, 0.58], 3: [0.26, 0.37, 0.37], 4: [0.17, 0.25, 0.29, 0.29] } as Record<number, number[]>)[Number(q.get('bands') ?? 3)]!;
 /**
  * The water grid cut into one band per submission. The grid reaches from below the screen to the
  * horizon of the camera, so the cuts follow the horizon (REPORT.md section 20.2).

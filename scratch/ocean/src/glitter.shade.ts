@@ -59,23 +59,25 @@ export function meanFresnel(cosView: f32, sigma: f32, index: f32): f32 {
   return r0 + ((1 - r0) * rise) / (1 + 22.7 * sigma ** 1.5);
 }
 
-// Mean sky radiance over the facets that the eye sees: a 3 x 3 Gauss-Hermite rule over the slope
-// Gaussian, each node weighted by the area it shows to the eye.
+// Mean sky radiance over the facets that the eye sees, over the slope Gaussian: five nodes, the
+// centre and one pair on each axis at sqrt(3) deviations, which give the second and fourth moment of
+// each axis as the 3 x 3 Gauss-Hermite rule does (REPORT.md section 21). Each node is weighted by
+// the area it shows to the eye.
 export function meanSky(f: SlopeFrame, toEye: vec3): vec3 {
   const deviation = sqrt(f.variance);
   const mirror = reflect(-toEye, f.normal);
   let sum = vec3(0, 0, 0);
   let total = 0.0;
-  for (let j = 0; j < 3; j++) {
-    for (let i = 0; i < 3; i++) {
-      const slope = vec2(f32(i - 1), f32(j - 1)) * 1.7320508 * deviation;
-      const facet = normalize(f.normal + f.along * slope.x + f.across * slope.y);
-      const seen = max(dot(facet, toEye), 0) / max(dot(facet, f.normal), 0.05);
-      const weight = select(1.0 / 6.0, 2.0 / 3.0, i == 1) * select(1.0 / 6.0, 2.0 / 3.0, j == 1) * seen;
-      const r = reflect(-toEye, facet);
-      sum += skyRadiance(vec3(r.x, abs(r.y), r.z)) * weight;
-      total += weight;
-    }
+  for (let k = 0; k < 5; k++) {
+    // 0 is the centre; 1 and 2 are the pair along the wind, 3 and 4 the pair across it.
+    const side = select(-1.7320508, 1.7320508, (k & 1) == 1);
+    const slope = vec2(select(0.0, side, k == 1 || k == 2), select(0.0, side, k > 2)) * deviation;
+    const facet = normalize(f.normal + f.along * slope.x + f.across * slope.y);
+    const seen = max(dot(facet, toEye), 0) / max(dot(facet, f.normal), 0.05);
+    const weight = select(1.0 / 6.0, 1.0 / 3.0, k == 0) * seen;
+    const r = reflect(-toEye, facet);
+    sum += skyRadiance(vec3(r.x, abs(r.y), r.z)) * weight;
+    total += weight;
   }
   const fallback = skyRadiance(vec3(mirror.x, abs(mirror.y), mirror.z));
   return select(fallback, sum / max(total, 1e-6), total > 1e-6);
