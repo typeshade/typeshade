@@ -242,10 +242,10 @@ Retained checks, each with its tool versions and result (head of the pull reques
 
 Results of the implementing checks:
 
-- The three cases of P2 pass. The measurement of F4 on the head: 866 files of `src/` reached, 0 diagnostics.
+- The three cases of P2 pass. The measurement of F4 on the head: 866 files of `src/` reached, 0 diagnostics. F4 gave 865 on `97a8e8aed`. The count is one higher because the entry file src/compiler.ts is itself a file of `src/`.
 - `bunx tsc --noEmit -p tsconfig.json` and `-p tsconfig.tests.json`: 0 errors. `prettier --check .` and eslint on the changed files: clean.
 - `src/api-surface.test.ts`, `src/api-doc-coverage.test.ts`, `scripts/publish-manifest.test.ts` (after `bun run build`), the layer, file-size, comment, bundle-ceiling, vitest-isolation, both-halves and test-location policy tests: pass. `bun scripts/bundle-boundary.ts`: pass. `bun scripts/changes.ts`, `bun run docs:refs`, `bun run docs:impact` (0 must-fix items): pass.
-- The case of the packed tarball (`compilerEntry`), run alone against a tarball packed the way `scripts/user-journey.ts` packs it: 3 of 3 pass.
+- The case of the packed tarball (`compilerEntry`, `lib: ["ESNext"]`, `skipLibCheck: false`, so a DOM type in the shipped declarations fails it), run alone against a tarball packed the way `scripts/user-journey.ts` packs it: 3 of 3 pass.
 - `bun run gate:journeys` as a whole: not run to the end. The container's Chromium (`/opt/pw-browsers`) does not match the Playwright version, so the browser step fails before the new case.
 
 Checks of this proposal text, 2026-12-10: the measurements F1 to F5 and Part B on `97a8e8aed` (above). `bun scripts/changes.ts`, `bun run docs:refs` and `bun run precommit` run before the commit; see the pull request.

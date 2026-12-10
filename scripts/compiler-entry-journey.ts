@@ -16,12 +16,12 @@ void packJson;
 const TSCONFIG = {
   compilerOptions: {
     target: 'es2022',
-    lib: ['es2022'],
+    lib: ['ESNext'],
     module: 'esnext',
     moduleResolution: 'bundler',
     strict: true,
     noEmit: true,
-    skipLibCheck: true,
+    skipLibCheck: false,
     types: ['node'],
   },
   include: ['src/**/*.ts'],
