@@ -11,6 +11,7 @@ export function adapterLimitsOf(device: object): Readonly<Record<string, number>
   return adapterLimits.get(device) ?? Object.freeze({});
 }
 
+// Implements: Rule 10.2
 export async function requestCallDevice(
   want: CallRequest,
   who = 'configure',
