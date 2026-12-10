@@ -19,6 +19,7 @@ import {
   isLostBrandElement,
 } from './erased-value.js';
 import { isDiscardEndedBody } from './discard-ending.js';
+import { isNumericSuffixAt } from '../../compiler/ts/numeric-suffix.js';
 import { ruleCodeOf } from './rule-code.js';
 import {
   isAttributeOnTopLevelFunction,
@@ -274,6 +275,14 @@ const TS_DIAGNOSTIC_FILTERS: readonly DiagnosticFilterRule[] = [
       'code, and so does a matrix.',
     when: isLostBrandMember,
   },
+  ...[1351, 1005, 2304].map((code): DiagnosticFilterRule => ({
+    code,
+    reason:
+      'A type suffix on a number (`1u`, `1.0f`) is refused once, by the compiler, with the number ' +
+      'to write (Rules 5.1, 12.5, 12.7). TypeScript reads the suffix as an identifier that follows ' +
+      'the literal and reports it twice: the parse error and the unknown name.',
+    when: (context, diagnostic) => isNumericSuffixAt(context.sourceFile, diagnostic.start ?? -1),
+  })),
   {
     code: 2454,
     reason:

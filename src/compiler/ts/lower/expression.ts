@@ -33,7 +33,8 @@ import { refusedBySemantics } from '../semantic.js';
 import { constShiftAmountOutOfRange } from '../loop-bound/const-proofs.js';
 import { foldConstNumber } from '../loop-bound/fold-const.js';
 import { foldShiftAmount } from '../loop-bound/shift-amount-fold.js';
-import { broadcastResultType, f64WidenResultType, numericMismatch } from '../numeric.js';
+import { broadcastResultType, f64WidenResultType } from '../numeric.js';
+import { refuseNumericMismatch } from './refuse-numeric-mismatch.js';
 import {
   foldNumericLit,
   isKindlessBitwise,
@@ -562,12 +563,13 @@ function lowerBinary(
       }
       const widened = f64WidenResultType(left.type, right.type, arith);
       if (widened) return { op: 'binop', type: widened, bop: arith, a: left, b: right };
-      pushDiag(
-        diagnostics,
-        sourceFile,
+      refuseNumericMismatch(
+        node.operatorToken.getText(sourceFile),
+        left,
+        right,
         node,
-        numericMismatch(node.operatorToken.getText(sourceFile), left.type, right.type),
-        TS_CODES.TYPE_MISMATCH,
+        sourceFile,
+        diagnostics,
       );
       return undefined;
     }
@@ -776,13 +778,7 @@ function lowerBinary(
       return undefined;
     }
     if (typeKey(left.type) !== typeKey(right.type)) {
-      pushDiag(
-        diagnostics,
-        sourceFile,
-        node,
-        numericMismatch('bitwise', left.type, right.type),
-        TS_CODES.TYPE_MISMATCH,
-      );
+      refuseNumericMismatch('bitwise', left, right, node, sourceFile, diagnostics);
       return undefined;
     }
     if (refuseOperatorKind(bit, left.type, node, sourceFile, diagnostics)) return undefined;
@@ -825,13 +821,7 @@ function lowerBinary(
       return { op: 'compare', type: boolT, cop: cmp, a: left, b: right };
     }
     if (typeKey(left.type) !== typeKey(right.type)) {
-      pushDiag(
-        diagnostics,
-        sourceFile,
-        node,
-        numericMismatch('compare', left.type, right.type),
-        TS_CODES.TYPE_MISMATCH,
-      );
+      refuseNumericMismatch('compare', left, right, node, sourceFile, diagnostics);
       return undefined;
     }
     if (left.type.kind === 'vec' || isVec64(left.type)) {
