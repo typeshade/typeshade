@@ -29,7 +29,9 @@ const CREST_GLOW: f32 = 0.05;
 // Foam (REPORT.md section 19.4). Fresh foam reflects most of the light; old foam less.
 const FRESH_ALBEDO: f32 = 0.92;
 const FOAM_TRACE: f32 = 0.055;
-const BUBBLE_ALBEDO: f32 = 0.13;
+const BUBBLE_ALBEDO: f32 = 0.2;
+// Water that the light of a thin foam crosses among the bubbles, m (REPORT.md section 20.1).
+const THIN_PATH: f32 = 3.0;
 
 declare const disp: texture_2d_array<f32>;
 declare const foam: texture_2d<f32>;
@@ -482,7 +484,7 @@ export function fs(w: WaterVarying): vec4 {
   const cover = 1 - (1 - opacity) * (1 - streak);
   // Bubbles under the surface: a pale cloud of the colour of a short path through this water.
   const down = V.sunIrradiance * max(sun.y, 0) + V.skyIrradiance;
-  const bubbleLight = down * transmittance(1.6) * (BUBBLE_ALBEDO / PI);
+  const bubbleLight = down * transmittance(THIN_PATH) * (BUBBLE_ALBEDO / PI);
   color += bubbleLight * (1 - reflectance) * froth.under * foamOn;
   // The normal of the foam: the water normal, turned upward and bumped by the foam height
   // (surface gradient from screen derivatives, after M. Mikkelsen 2010; from memory).
@@ -496,7 +498,11 @@ export function fs(w: WaterVarying): vec4 {
   const foamNormal = normalize(base * max(abs(det), 1e-9) - bump);
   const albedo = mix(0.68, FRESH_ALBEDO, froth.thick) * (1 - 0.12 * froth.age);
   const foamLight = V.sunIrradiance * max(dot(foamNormal, sun), 0) + V.skyIrradiance * (0.7 + 0.3 * foamNormal.y);
-  color = mix(color, (foamLight * albedo) / PI, cover * foamOn);
+  // Foam reflects white only where its layer is thick. A thin layer is bubbles in the water, and
+  // the water between them takes the red, so it reads light blue-green and not grey.
+  const dense = mix(smoothstep(0.1, 0.65, froth.thick) * (1 - 0.35 * froth.age), 0.5, streak / (streak + opacity + 1e-4));
+  const filtered = mix(transmittance(THIN_PATH), vec3(1, 1, 1), dense);
+  color = mix(color, (foamLight * albedo) * filtered / PI, cover * foamOn);
   if (V.debug == 4) {
     color = through;
   }

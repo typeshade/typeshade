@@ -1286,3 +1286,11 @@ Changes:
 | largest single submission, after | 8.40 | 7.20 | 7.70 |
 
 Scene D was not timed. The simulation step and presentation are not in these numbers.
+
+### 20.1 The grey patches beside the foam
+
+Cause (inference from the code, supported by the stills `still-8-opt-C.png` and `still-8-tint-C.png`): not the bubble cloud alone. Thin foam took the same neutral foam light as thick foam, mixed at a low opacity over dark water, which gives a desaturated grey.
+
+Change (`src/water.shade.ts`): the foam light is white only where the layer is thick. A thin layer is filtered by the transmittance of `THIN_PATH` = 3 m of this water, which takes the red. The bubble cloud takes the same path and its albedo is 0.2 (before 0.13). All numbers artistic. The direction of the effect has a measurement behind it: foam reflectance falls towards the red and the near infrared, which Frouin, Schwindling and Deschamps 1996 (J. Geophys. Res. 101, C6, 14361-14371) attribute to the water among and under the bubbles (cited from memory, not read for this section).
+
+By eye: in C and A the patches read light blue-green, thick foam stays white. A faint brown smear near the bottom of A remains; it is in the section 19 still too and its source was not checked.
