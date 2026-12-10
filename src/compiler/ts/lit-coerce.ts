@@ -497,11 +497,24 @@ export function integerQuotientAt(
   return at === undefined || !isIntScalar(target) ? undefined : at(target, declared);
 }
 
+function armTakesPeer(arm: Expr, node: ts.Expression): boolean {
+  return (
+    arm.op === 'select' ||
+    isKindlessBitwise(arm) ||
+    abstractLiteralOf(arm) !== undefined ||
+    isIntegerLiteralTree(stripParens(node), true)
+  );
+}
+
+function retargetArm(arm: Expr, node: ts.Expression, peer: ShaderType): Expr {
+  return armTakesPeer(arm, node) ? retargetIntLit(arm, node, peer) : arm;
+}
+
 function retargetSelectArms(expr: Expr, node: ts.Expression, peer: ShaderType): Expr {
   const arms = expr.op === 'select' ? selectArmNodes(expr, stripParens(node)) : undefined;
   if (expr.op !== 'select' || arms === undefined) return expr;
-  const ifTrue = retargetIntLit(expr.ifTrue, arms.whenTrue, peer);
-  const ifFalse = retargetIntLit(expr.ifFalse, arms.whenFalse, peer);
+  const ifTrue = retargetArm(expr.ifTrue, arms.whenTrue, peer);
+  const ifFalse = retargetArm(expr.ifFalse, arms.whenFalse, peer);
   if (ifTrue === expr.ifTrue && ifFalse === expr.ifFalse) return expr;
   if (typeKey(ifTrue.type) !== typeKey(ifFalse.type)) return expr;
   return { ...expr, type: ifTrue.type, ifTrue, ifFalse };
