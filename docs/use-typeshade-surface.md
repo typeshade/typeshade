@@ -8076,6 +8076,7 @@ Two vertex inputs that share an authored name take two names. A parameter `x` an
 A fragment entry has one location input of a name (`TS8010`), since a value between stages is linked by its name. The host binds a vertex input by its location and a fragment output by its index.
 A bare uniform of a WebGL2 pass program has a block type named `_PhU_` and its name. A name with a leading underscore gives a block name that GLSL can spell: `_x` gives `ts_PhU_x`.
 The host reads that name from the program.
+A module-owned `uniform<P>` binding `a` is spelled on GLSL as the struct `P`, declared once with the other structs of the stage, and one std140 block that has no instance name and holds the binding: `layout(std140) uniform a_block_ { P a; };`. The block is named `<binding>_block_`, or a fresh spelling when that name is taken, in the sorted order of the authored binding names, and one name serves both stages. Two bindings of one struct then declare two blocks, and the body of a function still reads `a.k`. `reflect()` and the manifest carry the block name as `glslBlock` (Proposal 0178). A host-owned `std140-block` binding keeps `layout(std140) uniform <Struct> { … } <name>;`, since the host names that block, and its `glslBlock` is the struct name.
 
 ```ts
 "use typeshade";
@@ -10832,6 +10833,7 @@ storage, with every offset, size and stride the emitted WGSL assumes (Rule 6.8).
 no host layout says why in `noLayout`. The `_fp64` guard of a module using the `'float'` lowering
 of `f64` is a binding like any other, marked `injected`: a 1 × 1 texture holding 1.0. A sampler has no `emittedGlsl`, and `gl.draws[].samplers` names the sampler of each texture (Proposal 0175).
 An `'integer'` manifest has no guard; fixed manifests keep the flavor they were packed with.
+A uniform buffer's `resource` carries `glslBlock`, the name a WebGL2 host passes to `getUniformBlockIndex`; its members are named `<binding>.<field>`, such as `a.k` (Proposal 0178).
 
 **An entry** carries its `stage`, its `workgroupSize`, its `inputs` and `outputs` with their
 locations and builtins, and for each varying its `interpolate`, the effective interpolation as a

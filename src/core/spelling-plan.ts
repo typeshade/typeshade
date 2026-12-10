@@ -17,6 +17,7 @@ import type { ModuleDecl, ShaderType } from './ir/index.js';
 import { stageOf } from './ir/index.js';
 import { collectLocals } from './passes/opt/expr-utils.js';
 import { constantsReadBy } from './spelling-const-reads.js';
+import { planUniformBlocks, type UniformBlockSpelling } from './spelling-uniform-blocks.js';
 import { predeclaredFunctionNames } from './passes/predeclared-names.js';
 import { freshSpelling } from './passes/variable-names.js';
 import {
@@ -60,7 +61,7 @@ export interface TargetSpellings {
   readonly hostStructs: ReadonlySet<string>;
   /** Private GLSL blocks for bare uniforms, keyed by authored binding name (change 0127).
    *  Kept in the inherited plan so independently pruned stages link the same block. */
-  readonly uniformBlocks: ReadonlyMap<string, { readonly block: string; readonly member: string }>;
+  readonly uniformBlocks: ReadonlyMap<string, UniformBlockSpelling>;
 }
 
 /** The plan of one module: a spelling per target. */
@@ -294,23 +295,10 @@ function planTarget(m: ModuleDecl, t: SpellTarget): TargetSpellings {
 
   // These declarations exist only in lowered GLSL. Allocate before entry pruning, from the
   // same collision set as authored spellings; no WGSL name or public binding type changes.
-  const uniformBlocks = new Map<string, { block: string; member: string }>();
-  if (t === 'glsl') {
-    for (const b of m.bindings) {
-      if (
-        b.space !== 'uniform' ||
-        b.owner === 'host' ||
-        !['scalar', 'vec', 'mat', 'f64'].includes(b.type.kind)
-      )
-        continue;
-      const fresh = (stem: string): string => {
-        const name = freshSpelling(stem, (n) => taken.has(n), hidesPredeclared);
-        taken.add(name);
-        return name;
-      };
-      uniformBlocks.set(b.name, { block: fresh(`${b.name}_block`), member: fresh('_value') });
-    }
-  }
+  const uniformBlocks =
+    t === 'glsl'
+      ? planUniformBlocks(m, taken, (name) => bindings.get(name) ?? name, hidesPredeclared)
+      : new Map<string, UniformBlockSpelling>();
 
   return {
     funcs,

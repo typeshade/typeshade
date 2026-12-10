@@ -10,7 +10,7 @@ import { compile } from '../../compiler/ts/compile.js';
 import { compileTsSource } from '../../compiler/ts/source-file.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
 import { emittedStructDecls } from '../../compiler/ts/structs.js';
-import { emittedName, spellingsOf } from '../spelling-plan.js';
+import { spellingsOf } from '../spelling-plan.js';
 import type { Expr, FuncDecl, ModuleDecl, ShaderType } from '../ir/index.js';
 import { f64T, vec3f64T } from '../ir/types.js';
 import { buildGlCompute, Lanes } from './gl-compute.js';
@@ -234,8 +234,8 @@ declare const out: storage<array<f32>, "read_write">;
       enables: [...r.enables],
     };
     const names = spellingsOf(m).glsl;
-    const block = emittedName(names.structs, 'half');
-    expect(block).not.toBe('half');
+    const block = names.uniformBlocks.get('cfg')!.block;
+    expect(block).toBe('cfg_block_');
 
     const g = buildGlCompute(m, 'main');
     expect(g.uniforms).toEqual([expect.objectContaining({ name: 'cfg', block })]);
@@ -380,10 +380,10 @@ declare const src: texture_storage_2d<"rgba8snorm", "read">;
         stride: 4,
       });
     expect(g.uniforms.map((u) => [u.name, u.block])).toEqual([
-      ['_phx_size0', '_PhSize0'],
-      ['_phx_size1', '_PhSize1'],
-      ['_phx_size2', '_PhSize2'],
-      ['_phx_size3', '_PhSize3'],
+      ['_phx_size0', '_phx_size0_block_'],
+      ['_phx_size1', '_phx_size1_block_'],
+      ['_phx_size2', '_phx_size2_block_'],
+      ['_phx_size3', '_phx_size3_block_'],
     ]);
     // No image load or store reaches GLSL ES 3.00; the size is the uniform's.
     expect(g.vertex).not.toMatch(/image2D|imageStore|imageLoad/);

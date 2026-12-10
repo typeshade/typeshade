@@ -128,7 +128,7 @@ interface Two { a: location<0, vec4>; b: location<1, vec4>; }
     expect(bare.entry.params).toEqual(['position', 'front_facing']);
     expect(bare.entry.out).toBeNull();
     expect(fragmentOf(f.exports, 'inStruct').entry.out).toBe('color');
-    expect(bare.entry.gl?.blocks).toEqual({ frame: 'Frame' });
+    expect(bare.entry.gl?.blocks).toEqual({ frame: 'frame_block_' });
     expect(bare.entry.noCpu).toBeUndefined();
   });
 

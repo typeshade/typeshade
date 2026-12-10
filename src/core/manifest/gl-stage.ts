@@ -1,11 +1,11 @@
 import { spellingsOf } from '../spelling-plan.js';
+import { isModuleOwnedStructUniform } from '../spelling-uniform-blocks.js';
 import type { FuncDecl, ModuleDecl } from '../ir/nodes.js';
 import { texturePairs } from '../passes/texture-pairs.js';
 import type { EmitOptions } from '../emit.js';
 import type { DrawBinding } from '../host-entry.js';
 import { ownGlsl, type GlslSources } from './glsl-entries.js';
 
-/** One stage's GLSL ES 3.00 program of entry `f`, and the names a draw binds it by. */
 export function glStageOf(
   m: ModuleDecl,
   f: FuncDecl,
@@ -26,7 +26,6 @@ export function glStageOf(
       readonly data?: readonly string[];
     }
   | { none: string } {
-  // A read-only storage array is a data texture where the reader can upload one (`data`).
   const storage = bindings.find(
     (b) => b.space === 'storage' && !(dataTextures?.has(b.name) ?? false),
   );
@@ -43,19 +42,34 @@ export function glStageOf(
   const blocks: Record<string, string> = {};
   const samplers: Record<string, string | null> = {};
   const data: string[] = [];
-  // The names the text declares: the GLSL spelling of each binding (Proposal 0070, C7). The maps
-  // below stay keyed by the authored name the host binds by.
-  const glslBindings = spellingsOf(m).glsl.bindings;
+  const glslPlan = spellingsOf(m).glsl;
+  const glslBindings = glslPlan.bindings;
   const gl = (n: string): string => glslBindings.get(n) ?? n;
+  const decls = new Map(m.bindings.map((d) => [d.name, d] as const));
   const declared = new Set<string>();
+  const declaredBlocks = new Set<string>();
   const sampled = (name: string): boolean =>
     new RegExp(`uniform (?:\\w+ )*[iu]?sampler2D(?:Array)?(?:Shadow)? ${name};`).test(text);
   for (const b of bindings) {
     if (b.space === 'uniform') {
       const g = gl(b.name);
+      const decl = decls.get(b.name);
+      const planned =
+        decl !== undefined && isModuleOwnedStructUniform(decl)
+          ? glslPlan.uniformBlocks.get(b.name)
+          : undefined;
+      if (planned !== undefined) {
+        if (new RegExp(`uniform ${planned.block} \\{`).test(text)) {
+          blocks[b.name] = planned.block;
+          declared.add(g);
+          declaredBlocks.add(planned.block);
+          continue;
+        }
+        if (!new RegExp(`\\b${g}\\b`).test(text)) continue;
+        return { none: `its GLSL declares no uniform block for "${b.name}"` };
+      }
       const u = new RegExp(`uniform (\\w+) \\{[^}]*\\} ${g};`).exec(text);
       if (u === null) {
-        // A stage that reads no field of the binding declares no block for it.
         if (!new RegExp(`\\b${g}\\b`).test(text)) continue;
         return { none: `its GLSL declares no uniform block for "${b.name}"` };
       }
@@ -68,15 +82,12 @@ export function glStageOf(
     } else if (b.space === 'texture') {
       const g = gl(b.name);
       const has = sampled(g);
-      // The guard is bound only where the program reads it.
       if (!has && ('guard' in b || (texturesMayDrop && !new RegExp(`\\b${g}\\b`).test(text))))
         continue;
       if (!has) return { none: `its GLSL declares no sampler2D for "${b.name}"` };
       declared.add(gl(b.name));
     }
   }
-  // GLSL ES 3.00 fuses a texture with its sampler: each texture takes the one sampler its
-  // calls pass it, so the WebGL2 tier can set that sampler's filter and address on it.
   const pairs = texturePairs(
     closure,
     byName,
@@ -93,7 +104,6 @@ export function glStageOf(
       };
     samplers[b.name] = with_[0] ?? null;
   }
-  // Every uniform the program declares is one the draw binds.
   for (const u of text.matchAll(
     /^(?:layout\([^)]*\) )?uniform (?:\w+ )*?(\w+)(?: \{[^}]*\} (\w+))?;/gm,
   )) {
@@ -101,5 +111,12 @@ export function glStageOf(
     if (!declared.has(n))
       return { none: `its GLSL declares a uniform "${n}" the draw does not bind` };
   }
+  for (const u of text.matchAll(/^layout\([^)]*\) uniform (\w+) \{[^}]*\};/gm))
+    if (!declaredBlocks.has(u[1]!)) {
+      const owner = [...glslPlan.uniformBlocks.values()].find((p) => p.block === u[1]);
+      return {
+        none: `its GLSL declares a uniform "${owner?.member ?? u[1]!}" the draw does not bind`,
+      };
+    }
   return { source: shipped, blocks, samplers, ...(data.length > 0 ? { data } : {}) };
 }

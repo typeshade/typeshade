@@ -660,7 +660,7 @@ declare const zoom: uniform<Zoom>;
       expect((shipped as { fragment: string }).fragment.length).toBeLessThan(
         (plain as { fragment: string }).fragment.length,
       );
-      expect((shipped as { blocks: object }).blocks).toEqual({ u: 'Frame' });
+      expect((shipped as { blocks: object }).blocks).toEqual({ u: 'u_block_' });
     });
 
     it('cannot be packed with the IR, since the load-time emitter could not emit the program again', () => {

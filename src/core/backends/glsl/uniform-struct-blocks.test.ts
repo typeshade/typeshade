@@ -1,0 +1,157 @@
+// Verifies: Rule 3.4, Rule 11.10, Rule 12.7 (docs/language-design.md; traced in reqs/).
+import { describe, expect, it } from 'vitest';
+import { emitGlslStages } from '../glsl.js';
+import { buildGlCompute } from '../../passes/gl-compute.js';
+import { reflect } from '../../reflect.js';
+import { bothTake } from '../../../testing/both-halves.js';
+import { uninlined } from '../../testing/keep-helpers.js';
+
+const FRAGMENT = (decls: string, body: string): string => `"use typeshade";
+${decls}
+@fragment export function fs(): vec4 {
+${body}
+}
+`;
+
+const TWO = FRAGMENT(
+  `interface P {
+  k: vec4;
+}
+declare const a: uniform<P>;
+declare const b: uniform<P>;`,
+  '  return a.k + b.k;',
+);
+
+const glslOf = (source: string): { fragment: string; entries: ReturnType<typeof entriesOf> } => {
+  const { result } = bothTake(source);
+  return { fragment: emitGlslStages(result.module).fragment, entries: entriesOf(result.module) };
+};
+const entriesOf = (m: Parameters<typeof reflect>[0]) =>
+  reflect(m).bindGroups.flatMap((g) => g.entries);
+const blocksOf = (text: string): string[] =>
+  [...text.matchAll(/layout\(std140\) uniform (\w+) \{/gu)].map((m) => m[1]!);
+
+describe('a module-owned uniform<P> is the struct once and one block for each binding (change 0178)', () => {
+  it('declares the struct once and a nameless block for each binding', () => {
+    const { fragment } = glslOf(TWO);
+    expect(fragment.match(/struct P \{/gu)).toHaveLength(1);
+    expect(fragment).toContain('layout(std140) uniform a_block_ {\n  P a;\n};');
+    expect(fragment).toContain('layout(std140) uniform b_block_ {\n  P b;\n};');
+    expect(fragment).toContain('(a.k + b.k)');
+    expect(fragment).not.toMatch(/uniform P \{/u);
+  });
+
+  it('names the blocks from the bindings, so one name serves both stages', () => {
+    const { result } = bothTake(
+      FRAGMENT(
+        `interface P {
+  k: vec4;
+}
+declare const a: uniform<P>;
+@vertex export function vs(): builtin<"position"> {
+  return vec4(a.k.x, 0., 0., 1.);
+}`,
+        '  return a.k;',
+      ),
+    );
+    const { vertex, fragment } = emitGlslStages(result.module);
+    expect(blocksOf(vertex)).toEqual(['a_block_']);
+    expect(blocksOf(fragment)).toEqual(['a_block_']);
+  });
+
+  it('takes a fresh block name where the module declares the stem', () => {
+    const { fragment } = glslOf(
+      FRAGMENT(
+        `interface P {
+  k: vec4;
+}
+const a_block_ = 1.;
+declare const a: uniform<P>;`,
+        '  return a.k * a_block_;',
+      ),
+    );
+    expect(blocksOf(fragment)).toEqual(['a_block_1']);
+  });
+
+  it('gives two authored names that collapse to one stem the same blocks in every order of declaration', () => {
+    const order = (first: string, second: string): Map<string, string> => {
+      const { entries } = glslOf(
+        FRAGMENT(
+          `interface P {
+  k: vec4;
+}
+declare const ${first}: uniform<P>;
+declare const ${second}: uniform<P>;`,
+          '  return x.k + x_.k;',
+        ),
+      );
+      return new Map(entries.map((e) => [e.name, e.glslBlock!]));
+    };
+    const forward = order('x', 'x_');
+    expect(forward.get('x')).toBe('x_block_');
+    expect(forward.get('x_')).toBe('x_block_1');
+    expect(order('x_', 'x')).toEqual(forward);
+  });
+
+  it('reports the block of a struct binding and of a bare binding as glslBlock', () => {
+    const { entries } = glslOf(
+      FRAGMENT(
+        `interface P {
+  k: vec4;
+}
+declare const a: uniform<P>;
+declare const t: uniform<f32>;`,
+        '  return a.k * t;',
+      ),
+    );
+    const byName = new Map(entries.map((e) => [e.name, e]));
+    expect(byName.get('a')?.glslBlock).toBe('a_block_');
+    expect(byName.get('a')?.structName).toBe('P');
+    expect(byName.get('t')?.glslBlock).toBe('t_block_');
+  });
+
+  it('names the block of a pass program as the plan does', () => {
+    const { result } = bothTake(`"use typeshade";
+interface P {
+  k: f32;
+}
+declare const cfg: uniform<P>;
+declare const out: storage<array<f32>, "read_write">;
+@compute([8, 1, 1]) export function cs(gid: builtin<"global_invocation_id">): void {
+  out[gid.x] = cfg.k;
+}
+`);
+    const pass = buildGlCompute(result.module, 'cs');
+    const planned = reflect(result.module).bindGroups[0]!.entries.find((e) => e.name === 'cfg')!;
+    expect(pass.uniforms.map((u) => [u.name, u.block])).toEqual([['cfg', planned.glslBlock]]);
+    expect(pass.vertex).toContain(`uniform ${planned.glslBlock} {`);
+  });
+
+  it('lets a helper take the struct and a copy of the uniform with no twin struct', () => {
+    const { result } = bothTake(`"use typeshade";
+interface P {
+  k: vec4;
+}
+declare const a: uniform<P>;
+function f(x: P): f32 {
+  return x.k.y;
+}
+interface VsOut {
+  pos: builtin<"position">;
+  uv: location<0, vec2>;
+}
+@vertex export function vs(idx: builtin<"vertex_index">): VsOut {
+  const x = f32(idx & 1) * 4. - 1.;
+  return { pos: vec4(x, 0., 0., 1.), uv: vec2(x, x) };
+}
+@fragment export function fs(v: VsOut): vec4 {
+  const z: P = { k: vec4(0.) };
+  const c: P = v.uv.x > 9. ? a : z;
+  return vec4(f(c), f(a), 0., 1.);
+}
+`);
+    const fragment = uninlined(() => emitGlslStages(result.module).fragment);
+    expect(fragment).toMatch(/float f\(P \w+\) \{/u);
+    expect(fragment).not.toContain('P_value');
+  });
+});

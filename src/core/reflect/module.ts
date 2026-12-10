@@ -27,6 +27,7 @@ import { glslDataTextureOf } from '../glsl-data-texture.js';
 import { structLayout, type StructLayout } from './layout.js';
 import { reflectedStructs } from './structs.js';
 import type { ResourceKind, BindEntry, BindGroup } from './bind-entry.js';
+import { glslBlockOf } from './glsl-block.js';
 import type {
   VertexAttr,
   VertexLayout,
@@ -138,6 +139,7 @@ export function reflectModule(
       ...(b.type.kind === 'struct' && b.owner === 'host'
         ? { glslSpelling: b.glsl ?? 'std140-block' }
         : {}),
+      ...glslBlockOf(b, plan.glsl),
       ...(b.type.kind === 'struct' ? { structName: b.type.name } : {}),
       ...(b.type.kind === 'struct'
         ? { structEmitted: emittedName(plan.wgsl.structs, b.type.name) }

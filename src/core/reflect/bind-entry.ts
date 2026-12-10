@@ -18,11 +18,12 @@ export type ResourceKind =
  *  `@group(G) @binding(B) var<space> name: T` declaration, or of the sampler uniform or std140
  *  block the GLSL ES 3.00 backend emits for it. `name` is the declaration's own identifier,
  *  the one shader code reads through (`field_view.foo`). A GLSL host binding a struct binding
- *  needs `structName` instead: GLSL's block syntax is
- *  `layout(std140) uniform <StructName> { … } <name>;`, so `getUniformBlockIndex` takes the
- *  struct's type name (`'FieldView'` for a binding named `field_view`). Passing `name` there
- *  does not fail to link; the block silently lands at GL's default binding point 0 and aliases
- *  whatever else is bound there.
+ *  needs `glslBlock` instead: the GLSL ES 3.00 emit declares the std140 block of a uniform
+ *  binding under a block name of its own, so `getUniformBlockIndex` takes `glslBlock`
+ *  (`'field_view_block_'` for a binding named `field_view`), and its members are named
+ *  `<emittedGlsl>.<field>`. Passing `name` or `structName` there does not fail to link; the
+ *  block silently lands at GL's default binding point 0 and aliases whatever else is bound
+ *  there.
  *
  *  `group` and `binding` are metadata only on the GLSL backend. The emitted GLSL carries no
  *  binding qualifier, so a GLSL host resolves every entry by name at link time and assigns the
@@ -63,10 +64,17 @@ export interface BindEntry {
    *  layout in `uniforms` still lists them, in declaration order). */
   readonly glslSpelling?: 'std140-block' | 'loose';
   /** The struct's type name, for a binding whose type is a struct; absent on every other
-   *  kind. It is the name a GLSL host passes to `getUniformBlockIndex`. */
+   *  kind. */
   readonly structName?: string;
-  /** The struct's name in the emitted text (Rule 11.10). Equal to `structName` for now. */
+  /** The struct's WGSL spelling (Rule 11.10). Equal to `structName` for now. */
   readonly structEmitted?: string;
+  /** The name of the std140 uniform block that the GLSL ES 3.00 emit declares for this binding:
+   *  the name a WebGL2 host passes to `getUniformBlockIndex`. Present exactly where the GLSL
+   *  writer declares such a block: a module-owned struct binding, a module-owned bare
+   *  scalar, vector or matrix binding that the writer turns into a block, and a host-owned
+   *  struct binding whose `glslSpelling` is `'std140-block'` (its block is named by the struct).
+   *  Absent on every other entry (Proposal 0178). */
+  readonly glslBlock?: string;
   /** The texture dimension the shader declared, so a host can create or validate the
    *  matching view: `'2d-array'` needs an array view and a layer-aware bind, `'2d-ms'` a
    *  multisampled one, `'cube'` a cube view, `'3d'` a 3d one, `'1d'` a 1d one and

@@ -149,8 +149,9 @@ export interface PackResource {
   readonly resourceKind:
     'uniform-buffer' | 'storage-buffer' | 'texture' | 'storage-texture' | 'sampler';
   readonly structName?: string;
-  /** The struct's name in the emitted text (Rule 11.10): the GLSL block name a host looks up. */
+  /** The struct's WGSL spelling (Rule 11.10). */
   readonly structEmitted?: string;
+  readonly glslBlock?: string;
   readonly textureDim?: string;
   readonly textureElem?: string;
   readonly storageFormat?: string;

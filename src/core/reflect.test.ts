@@ -181,6 +181,7 @@ describe('reflect — module metadata walker', () => {
             owner: 'module',
             structName: 'Uniforms',
             structEmitted: 'Uniforms',
+            glslBlock: 'u_block_',
             // X-GIS #1906 — the entries here have empty bodies, so nothing reaches `u`.
             // `bindGroups` still lists it: empty is a fact, not a gap.
             stages: [],

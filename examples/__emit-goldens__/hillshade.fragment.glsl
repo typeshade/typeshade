@@ -2,12 +2,15 @@
 precision highp float;
 precision highp int;
 
-layout(std140) uniform Uniforms {
+struct Uniforms {
   float time;
   vec2 resolution;
   float sun_az;
   float exaggeration;
-} U;
+};
+layout(std140) uniform U_block_ {
+  Uniforms U;
+};
 float terrain(vec2 p, float t) {
   return (((((sin(((p.x * 3.0) + t)) * cos((p.y * 3.0))) + ((sin(((p.x * 6.1) - (t * 0.7))) * cos((p.y * 5.3))) * 0.5)) + ((sin((p.x * 12.7)) * cos((p.y * 11.1))) * 0.25)) * 0.28) + 0.5);
 }

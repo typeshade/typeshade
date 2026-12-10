@@ -220,6 +220,18 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
 
 ### Fixed
 
+- **Two `uniform<P>` bindings of one struct compile for WebGL2, and `reflect()` names the GLSL
+  block of each uniform binding** (change 0178, #2198). The GLSL ES 3.00 emit of a module-owned
+  `uniform<P>` binding declares `struct P` once and one nameless std140 block for each binding,
+  named `<binding>_block_`, so the body still reads `a.k`. `BindEntry` and the manifest's
+  `resource` gain `glslBlock`, the name a WebGL2 host passes to `getUniformBlockIndex`, and the
+  members are `<binding>.<field>`. `structName` is no longer that name. The draw's `blocks` map
+  follows. A host-owned `std140-block` binding keeps its text. Before:
+  `layout(std140) uniform P { vec4 k; } a;` twice, which WebGL2 refuses. After:
+  `struct P { vec4 k; }; layout(std140) uniform a_block_ { P a; };`. Bundle budgets set to the
+  measured size (OD-18): `typeshade/runtime` bytes 197921 to 198047, split initial 64906 to 64908,
+  split total 200093 to 200112; `typeshade/emit` 130326 to 131240 (initial, total and bytes);
+  `typeshade/fuse` bytes 128597 to 128629, split total 128967 to 129009.
 - **A WebGL2 kernel program is compiled once for each context** (change 0174, milestone 2). The
   program cache of `src/core/host-kernel-gl.ts` was keyed by the loop alone, so a second context
   reused a program made on the first and WebGL2 refused it. It is keyed by context and loop.

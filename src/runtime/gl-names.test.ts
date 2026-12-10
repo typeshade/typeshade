@@ -85,7 +85,7 @@ declare const frame: uniform<Frame>;
     expect(r.diagnostics.filter((d) => d.category === 'error')).toEqual([]);
     const record = reflect(r.module).uniforms.find((u) => u.name === 'Frame')!;
     const { fragment } = emitGlslStages(r.module);
-    const block = /layout\(std140\) uniform \w+ \{([^}]*)\}/u.exec(fragment!)![1]!;
+    const block = /struct Frame \{([^}]*)\}/u.exec(fragment!)![1]!;
     const declared = [...block.matchAll(/^\s*\w+ (\w+);/gmu)].map((m) => m[1]);
     expect(declared).toEqual(record.fields.map((f) => f.emitted));
     expect(record.fields.map((f) => f.offset)).toEqual([0, 4, 8]);
@@ -221,7 +221,7 @@ declare const frame: uniform<Frame>;
     const { fragment } = emitGlslStages(m);
 
     // The block: the top-level fields, in record order, at the record offsets.
-    const block = /layout\(std140\) uniform \w+ \{([^}]*)\}/u.exec(fragment!)![1]!;
+    const block = /struct Frame \{([^}]*)\}/u.exec(fragment!)![1]!;
     const declared = [...block.matchAll(/^\s*\w+ (\w+);/gmu)].map((x) => x[1]);
     expect(declared).toEqual(frame.fields.map((f) => f.emitted));
     expect(frame.fields.map((f) => f.offset)).toEqual([0, 16]);

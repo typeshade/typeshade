@@ -56,6 +56,7 @@ function declares(src: string, name: string, target: 'wgsl' | 'glsl'): boolean {
     return new RegExp(`@binding\\(\\d+\\)\\s+var(<[^>]*>)?\\s+${n}\\s*:`).test(src);
   return (
     new RegExp(`\\b(uniform|buffer)\\b[^;]*\\{[^}]*\\}\\s*${n}\\s*;`).test(src) ||
+    new RegExp(`\\buniform\\s+\\w+\\s*\\{[^}]*\\b${n}\\s*;\\s*\\}\\s*;`).test(src) ||
     new RegExp(`\\b(uniform|buffer)\\b[^;{]*\\b${n}\\s*;`).test(src)
   );
 }

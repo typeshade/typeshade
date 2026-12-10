@@ -4,10 +4,6 @@ import { typeLayout } from '../reflect.js';
 import type { PackDataTexture } from '../manifest-types.js';
 import { roundUp } from './layout.js';
 
-/** The data texture a read-only storage array becomes in GLSL ES 3.00, as the GLSL writer's
- *  storage emulation lowers it: `array<f32>` one `r32float` lane, `array<vecN<f32>>` its std430
- *  stride in lanes, `array<u32>` and `array<i32>` one typed lane, and an array of structs of
- *  `f32`, `u32` and `vecN<f32>` fields its std430 stride in `r32float` lanes, a `u32` bit-cast. */
 export function dataTextureOf(
   b: BindingDecl,
   structs: ReadonlyMap<string, StructDecl>,
