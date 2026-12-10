@@ -6,6 +6,7 @@ import waterModule from './src/water.shade.ts';
 import shoreModule from './src/shore.shade.ts';
 import postModule from './src/post.shade.ts';
 import { Pacer, pacerOptions } from './pacer.ts';
+import { NOISE_SIZE, noiseTexels } from './noisetex.ts';
 import { invert, lookAt, mul, perspective, type Vec3 } from './mat.ts';
 import { MATERIALS, PATCH, TERRAIN, TERRAIN_N, shoreFor, type OceanSettings } from './settings.ts';
 
@@ -134,6 +135,8 @@ export async function createScene(device: Device, context: unknown | null, width
   let historyFlip = 0;
   let previous: number[] | undefined;
   const smp = device.sampler({ filter: 'linear', address: 'repeat' });
+  const noiseTex = device.texture({ size: [NOISE_SIZE, NOISE_SIZE], format: 'r16float' });
+  (device as any).native.queue.writeTexture({ texture: (noiseTex as any).texture }, new (globalThis as any).Float16Array(noiseTexels()), { bytesPerRow: NOISE_SIZE * 2 }, [NOISE_SIZE, NOISE_SIZE]);
   const clampSmp = device.sampler({ filter: 'linear', address: 'clamp' });
   const wets = [0, 1].map(() => device.texture({ size: [TERRAIN_N, TERRAIN_N], format: 'rgba16float', storage: true }));
   let wetFlip = 0;
@@ -326,7 +329,7 @@ export async function createScene(device: Device, context: unknown | null, width
       const load = parts.keep ? 'load' as const : 'clear' as const;
       if (parts.screenPass ?? true) f.pass({ color: [{ target: mode ? hdr : screen, clear: mode ? [0, 0, 0, 60000] : [0, 0, 0, 1], load }], depth: { target: depth, clear: 1, load } }, (p) => {
         if (parts.blit ?? true) { p.draw(mode ? blitHdr : blit, { V, O, sceneColor, sceneDepth } as never, { count: 3 }); lap('draw.blit'); }
-        if (parts.water ?? true) p.draw(mode ? waterHdr : water, { ...shared, V: { ...V, tile: [parts.waterFirst ?? 0, 0] }, ...textures, M, wetTex: wets[wetFlip]!, sceneColor, sceneDepth } as never, { count: parts.waterCount ?? GRID[0] * GRID[1] * 6 });
+        if (parts.water ?? true) p.draw(mode ? waterHdr : water, { ...shared, V: { ...V, tile: [parts.waterFirst ?? 0, 0] }, ...textures, M, wetTex: wets[wetFlip]!, sceneColor, sceneDepth, noiseTex, noiseSmp: smp } as never, { count: parts.waterCount ?? GRID[0] * GRID[1] * 6 });
         lap('draw.water');
       });
       if (mode && (parts.postPass ?? true)) {

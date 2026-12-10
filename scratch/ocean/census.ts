@@ -1,6 +1,8 @@
 export interface CensusRow { count: number; maxMs: number; over8: number; over10: number; over25: number }
 
-export const STOP_MS = 10;
+// stopms raises the stop above 10 ms, to at most 25, for a desktop whose owner runs a game and
+// allowed it (REPORT.md section 21). Submissions above 10 ms are still counted.
+export const STOP_MS = Math.min(25, Number(new URLSearchParams(globalThis.location?.search ?? '').get('stopms') ?? 10));
 
 const rows: Record<string, CensusRow> = {};
 const slow: { phase: string; ms: number }[] = [];
@@ -24,9 +26,11 @@ export function installCensus(device: any) {
       row.count++;
       row.maxMs = Math.max(row.maxMs, +ms.toFixed(1));
       if (ms > 8) row.over8++;
-      if (ms > STOP_MS) {
+      if (ms > 10) {
         row.over10++;
         slow.push({ phase: name, ms: +ms.toFixed(1) });
+      }
+      if (ms > STOP_MS) {
         tripped ||= `a ${name} submission took ${ms.toFixed(1)} ms, above ${STOP_MS} ms`;
         console.log(`stop rule tripped: ${tripped}`);
       }
