@@ -389,7 +389,9 @@ read-only resource.` or `Cannot assign to "t" — it is declared with const.` A 
   kernel lowering adds), as a kernel local, a kernel helper local and a kernel helper parameter, with
   `fuse` off and on: only `typeshade_frag_pos` lost the WebGL2 tier, and the values on WebGL2 and WebGPU equal
   the CPU oracle. No name, diagnostic or export is added. A program with no such name emits the same
-  bytes. No budget changes.
+  bytes. The change adds bytes to one bundle, so three budgets rise to the measured number (OD-18; on `main` at
+  `8dfb0f5`, before to after): `typeshade/emit` `bytes`, `split.initial` and `split.total` 131271 to 131294, under
+  the ceiling 133016.
 
 - **A local named like a name the GLSL writer declares takes a fresh GLSL spelling** (bug fix, Rule 3.2;
   closes #2129). Before, `let _sfetch = 0.25;` in a vertex or fragment entry, or a local or a parameter of
