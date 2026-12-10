@@ -54,10 +54,13 @@ describe('the neighbours of that refusal stay accepted', () => {
     bothTake(program('x + 1e3', 'f32'));
   });
 
-  it('does not rename another parse error', () => {
-    const halves = bothHalves(program('x + 1ux'));
-    expect(halves.compiler).toEqual([
-      'typeshade TS8030: An identifier or keyword cannot immediately follow a numeric literal.',
-    ]);
+  it('does not rename a suffix letter that more identifier characters follow', () => {
+    const parseError =
+      'typeshade TS8030: An identifier or keyword cannot immediately follow a numeric literal.';
+    for (const written of ['1ux', '1uu', '1u2', '1f_']) {
+      const halves = bothHalves(program(`x + ${written}`));
+      expect(halves.compiler).toEqual([parseError]);
+      expect(halves.editor.some((d) => d.startsWith('typeshade TS8099'))).toBe(false);
+    }
   });
 });

@@ -18,6 +18,20 @@ function refusePastRange(
   return reportIntLitRange(written, writtenNode, peer.type, sourceFile, diagnostics) !== undefined;
 }
 
+export function refuseLiteralPastPeer(
+  left: Expr,
+  leftNode: ts.Expression,
+  right: Expr,
+  rightNode: ts.Expression,
+  sourceFile: ts.SourceFile,
+  diagnostics: TsCompilerDiagnostic[],
+): boolean {
+  return (
+    refusePastRange(left, leftNode, right, sourceFile, diagnostics) ||
+    refusePastRange(right, rightNode, left, sourceFile, diagnostics)
+  );
+}
+
 export function refuseNumericMismatch(
   op: string,
   left: Expr,
@@ -26,8 +40,7 @@ export function refuseNumericMismatch(
   sourceFile: ts.SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): void {
-  if (refusePastRange(left, at.left, right, sourceFile, diagnostics)) return;
-  if (refusePastRange(right, at.right, left, sourceFile, diagnostics)) return;
+  if (refuseLiteralPastPeer(left, at.left, right, at.right, sourceFile, diagnostics)) return;
   pushDiag(
     diagnostics,
     sourceFile,
