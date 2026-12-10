@@ -1441,7 +1441,7 @@ A capability is _derived_ when the module's shape implies it (a storage binding,
 
 - Rationale: a host activates features off `reflect()`, so the list must be the whole set and not the half the author named.
 - Derives from: `requiredCaps` and `CAP_IMPLIES` in `src/core/passes/required-caps.ts`. Change `0119` (the variant's feature).
-- Enforced by: `src/core/backends/extension-profile.test.ts` and `required-caps.test.ts`; `requestCallDevice` in `src/core/host-entry.ts` (`SUBGROUPS`, requested as `timestamp-query` is), pinned by `src/runtime/device.test.ts`.
+- Enforced by: `src/core/backends/extension-profile.test.ts` and `required-caps.test.ts`; `requestCallDevice` in `src/core/host-entry/request-device.ts` (`SUBGROUPS`, requested as `timestamp-query` is), pinned by `src/runtime/device.test.ts`.
 
 **Rule 10.3.** A GLSL ES 3.00 emit that lacks a capability's row must fail closed with the target sentence, which opens `backend 'glsl-es300' cannot emit this module` and ends `missing capabilities: <ids>`; on a module with a render entry that is a `TS8015` warning that leaves `wgsl` in place, and on a compute-only module it is silence, `glsl` being `undefined`.
 A compute entry is no such shortfall: it runs on WebGL2 as its pass program (change 0054, Rule 11.8), so the vertex and fragment programs of a module with a render entry are made of what its render entries reach, and a storage binding a compute entry writes and they only read is read-only to them.
