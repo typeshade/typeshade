@@ -75,3 +75,17 @@ describe('tryUnroll copies a local declaration with its span', () => {
     ]);
   });
 });
+
+describe('tryUnroll gives each local of a copy its own name', () => {
+  it('keeps `t`, `_t`, `__t` and `_` apart and free of a double underscore', () => {
+    const body: Stmt[] = ['t', '_t', '__t', '_'].map((name) => ({
+      s: 'let',
+      name,
+      expr: lit(1),
+    }));
+    const names = tryUnroll(loopOver(body), { n: 0 })!.map((s) => ('name' in s ? s.name : ''));
+    expect(names.slice(0, 4)).toEqual(['_u0_t', '_u0_t_1', '_u0_t_2', '_u0_v']);
+    expect(new Set(names).size).toBe(names.length);
+    for (const n of names) expect(n).not.toContain('__');
+  });
+});

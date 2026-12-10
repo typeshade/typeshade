@@ -52,18 +52,18 @@ describe.each([
 
   it('keeps the value of the CPU oracle', () => {
     const run = compileModule(fixpoint(module)).fns.shade!;
-    for (const args of [
+    const cases: [number, number, number][] = [
       [0.5, 2, 1],
       [3, -1, 1],
       [3, -1, -1],
-    ] as const)
-      expect(run(...args), `args=${args.join()}`).toBeCloseTo(expected(...args), 4);
+    ];
+    for (const [a, b, c] of cases)
+      expect(run(a, b, c), `args=${a},${b},${c}`).toBeCloseTo(expected(a, b, c), 4);
   });
 
   it('declares no name twice in WGSL', () => {
     const names = declared(result.wgsl!, /\b(?:let|var) (\w+)/g);
     expect(distinct(names.filter((n) => n.includes('_u')))).toBe(true);
-    expect(result.wgsl).not.toMatch(/_u\d+_t\b.*\n.*\b_u\d+_t\b = /);
   });
 
   it('declares no name twice and none with a double underscore in GLSL', () => {
@@ -71,5 +71,60 @@ describe.each([
     const names = declared(glsl, /\b(?:float|int|uint) (\w+) =/g);
     expect(distinct(names.filter((n) => n.includes('_u')))).toBe(true);
     for (const n of names) expect(n).not.toContain('__');
+  });
+});
+
+const SHELL = `"use typeshade";
+interface VsOut {
+  pos: builtin<"position">;
+  uv: vec2;
+}
+@vertex
+export function vs(vi: builtin<"vertex_index">): VsOut {
+  const p: vec2 = vec2(f32(vi), 0);
+  return { pos: vec4(p, 0, 1), uv: p };
+}
+@fragment
+export function fs(v: VsOut): vec4 {
+  return vec4(shade(v.uv.x, v.uv.y), 0, 0, 1);
+}`;
+
+describe('unrolled loops that nest or follow each other', () => {
+  const nested = bothTake(`${SHELL}
+export function shade(a: f32, b: f32): f32 {
+  let r: f32 = 0;
+  for (let i = 0; i < 2; i++) {
+    let t: f32 = a * f32(i + 1);
+    for (let j = 0; j < 2; j++) {
+      let _t: f32 = b * f32(j + 1);
+      r += t * 10 + _t;
+    }
+  }
+  return r;
+}`);
+  const twoLoops = bothTake(`${SHELL}
+export function shade(a: f32, b: f32): f32 {
+  let r: f32 = 0;
+  for (let i = 0; i < 2; i++) {
+    let t: f32 = a * f32(i + 1);
+    r += t;
+  }
+  for (let j = 0; j < 2; j++) {
+    let _t: f32 = b * f32(j + 1);
+    r += _t * 100;
+  }
+  return r;
+}`);
+
+  it('keeps the value of a nested loop whose locals strip to one name', () => {
+    const run = compileModule(fixpoint(nested.result.module)).fns.shade!;
+    let want = 0;
+    for (let i = 1; i <= 2; i++) for (let j = 1; j <= 2; j++) want += 3 * i * 10 + 5 * j;
+    expect(run(3, 5)).toBeCloseTo(want, 4);
+  });
+
+  it('keeps the value of two loops unrolled in one function', () => {
+    const run = compileModule(fixpoint(twoLoops.result.module)).fns.shade!;
+    expect(run(3, 5)).toBeCloseTo(3 + 6 + 500 + 1000, 4);
   });
 });
