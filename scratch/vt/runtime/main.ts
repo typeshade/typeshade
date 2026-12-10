@@ -28,6 +28,7 @@ const cfg = {
   regionMode: param('regionMode', 'need'),
   variant: Number(param('variant', '0')),
   trace: Number(param('trace', '0')),
+  shots: param('shots', '').split(',').filter(Boolean).map(Number),
 };
 const RING = 3;
 const KEY_CAPACITY = 1024;
@@ -57,6 +58,7 @@ async function main() {
   const paddedRow = Math.ceil((cfg.width * 4) / 256) * 256;
   const shotBuffer = device.createBuffer({ size: paddedRow * cfg.height, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
   let wantShot = false;
+  let shotIndex = 0;
   const present = async () => {
     await shotBuffer.mapAsync(GPUMapMode.READ);
     const src = new Uint8Array(shotBuffer.getMappedRange());
@@ -64,7 +66,9 @@ async function main() {
     for (let y = 0; y < cfg.height; y++) img.data.set(src.subarray(y * paddedRow, y * paddedRow + cfg.width * 4), y * cfg.width * 4);
     shotBuffer.unmap();
     canvas.getContext('2d')!.putImageData(img, 0, 0);
+    (w.vtShots ??= []).push(canvas.toDataURL('image/png'));
     w.vtShotReady = true;
+    if (cfg.shots.length && w.vtShots.length === cfg.shots.length) finish(performance.now());
   };
 
   const cache = new PhysicalCache(device, archive, { atlasSize: cfg.atlasSize, layers: cfg.layers });
@@ -424,7 +428,11 @@ async function main() {
       void device.queue.onSubmittedWorkDone().then(present);
     }
     sampleTimeline(now);
-    if (cfg.mode === 'pose') {
+    if (cfg.shots.length && shotIndex < cfg.shots.length && now - tStart >= cfg.shots[shotIndex]) {
+      wantShot = true;
+      shotIndex++;
+    }
+    if (cfg.mode === 'pose' && !cfg.shots.length) {
       const settled = !missing && scheduler.pending() === 0 && uploadQueue.length === 0 && m.readbacks > 2;
       stableFrames = settled ? stableFrames + 1 : 0;
       if (stableFrames > 10 && !w.vtStillReady) {

@@ -148,8 +148,9 @@ Each request has an `AbortController`. A request whose tile is no longer needed 
   longest fallback.
 
 **Fact (stage 1).** With a constant 100 ms added by the server, the page saw a mean fetch time of
-581 ms. Node alone saw 155 ms for six parallel requests. The cause of the difference is not
-found (`REPORT.md`). Stage 2 measures on a desktop GPU before it trusts latency numbers.
+581 ms. Node alone saw 155 ms for six parallel requests. **Fact (stage 1b, `REPORT-1b.md` step 1).** The cause
+is Chromium's HTTP cache lock, which serializes same-URL range requests until headers arrive;
+`cache: 'no-store'` gives 119 ms. Stage 2 measures on a desktop GPU before it trusts latency numbers.
 
 ## 5. Geometry
 
@@ -562,7 +563,7 @@ and cache. Not designed yet.
 | Stage | Content                                                                                                                                                                                                                                                                                                              | Status                               |
 | ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
 | 1     | One sand texture by range requests (WebP, Hilbert, index)                                                                                                                                                                                                                                                            | Done, `REPORT.md` (SwiftShader only) |
-| 1b    | Desktop GPU run; latency distribution server; HTTP/1.1, /2, /3; BC7 direct upload vs WebP vs Basis + GPU transcode; Morton index-free vs Hilbert + index; front block of 6.6; replay simulator of 6.2 and 6.5; progressive region ranges of 7.2; sand generator plus residuals of 7.4; time and bytes to first frame | Not started                          |
+| 1b    | Desktop GPU run; latency distribution server; HTTP/1.1, /2, /3; BC7 direct upload vs WebP vs Basis + GPU transcode; Morton index-free vs Hilbert + index; front block of 6.6; replay simulator of 6.2 and 6.5; progressive region ranges of 7.2; sand generator plus residuals of 7.4; time and bytes to first frame | Done on SwiftShader, `REPORT-1b.md`. Not run: desktop GPU, HTTP/3, Basis. |
 | 2a    | One rock, 3D-Tiles-style HLOD                                                                                                                                                                                                                                                                                        | Not started                          |
 | 2b    | Cluster DAG, GPU selection, two-pass visibility buffer; then the A/B/C measurement of 5.3; software raster last                                                                                                                                                                                                      | Not started                          |
 | 2c    | SDF mixed with meshes (7.1)                                                                                                                                                                                                                                                                                          | Not started                          |

@@ -44,6 +44,7 @@ const gpu = await page.evaluate(async ({ wgsl, patches }) => {
 let worst = 0;
 let worstBits = 0;
 let differing = 0;
+let flips = 0;
 let total = 0;
 const rows = [];
 patches.forEach((p, k) => {
@@ -53,9 +54,10 @@ patches.forEach((p, k) => {
   for (let i = 0; i < p[2] * p[3]; i++) {
     const c = cpu.fns['sand'](p[0] + (i % p[2]), p[1] + Math.floor(i / p[2]));
     for (let ch = 0; ch < 3; ch++) {
-      const d = Math.abs(c[ch] - g[i * 3 + ch]);
+      const d = Math.abs(Math.fround(c[ch]) - g[i * 3 + ch]);
       if (d > max) max = d;
       if (d > 0) count++;
+      if (Math.round(255 * Math.fround(c[ch])) !== Math.round(255 * g[i * 3 + ch])) flips++;
       total++;
     }
   }
@@ -63,6 +65,7 @@ patches.forEach((p, k) => {
   worst = Math.max(worst, max);
   rows.push({ patch: p, maxAbsDiff: max, maxIn255Units: max * 255, differingValues: count });
 });
-console.log(JSON.stringify({ rows, worst, worstIn255Units: worst * 255, differingFraction: differing / total }, null, 1));
+console.log('differences are between Math.fround(oracle) and the GPU f32 value');
+console.log(JSON.stringify({ rows, worst, worstIn255Units: worst * 255, differingFraction: differing / total, eightBitFlips: flips, eightBitFlipFraction: flips / total, values: total }, null, 1));
 await browser.close();
 server.close();

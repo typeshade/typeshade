@@ -1,7 +1,7 @@
 "use typeshade";
 
-const MEAN: vec3 = vec3(0.5, 0.4, 0.3);
-const TINT: vec3 = vec3(1., 1., 1.);
+const MEAN: vec3 = vec3(0.630497, 0.558585, 0.474164);
+const TINT: vec3 = vec3(1.020058, 1.015076, 0.869763);
 
 function pcg(v: u32): u32 {
   const s = v * 747796405 + 2891336453;
@@ -34,14 +34,14 @@ function valueNoise(x: u32, y: u32, octave: u32, scale: f32): f32 {
 
 export function sandLuma(x: u32, y: u32): f32 {
   let s = 0.;
-  s += 0.05 * valueNoise(x, y, 0, 0.25);
-  s += 0.05 * valueNoise(x, y, 1, 0.125);
-  s += 0.05 * valueNoise(x, y, 2, 0.0625);
-  s += 0.05 * valueNoise(x, y, 3, 0.03125);
-  s += 0.05 * valueNoise(x, y, 4, 0.015625);
-  s += 0.05 * valueNoise(x, y, 5, 0.0078125);
-  s += 0.05 * valueNoise(x, y, 6, 0.00390625);
-  s += 0.05 * valueNoise(x, y, 7, 0.001953125);
+  s += 0.097161 * valueNoise(x, y, 0, 0.25);
+  s += 0.000000 * valueNoise(x, y, 1, 0.125);
+  s += 0.067343 * valueNoise(x, y, 2, 0.0625);
+  s += 0.000000 * valueNoise(x, y, 3, 0.03125);
+  s += 0.059110 * valueNoise(x, y, 4, 0.015625);
+  s += 0.007218 * valueNoise(x, y, 5, 0.0078125);
+  s += 0.070194 * valueNoise(x, y, 6, 0.00390625);
+  s += 0.000000 * valueNoise(x, y, 7, 0.001953125);
   return s;
 }
 

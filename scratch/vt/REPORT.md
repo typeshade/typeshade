@@ -47,6 +47,10 @@ PNG, because presenting to a canvas destroys the WebGPU device in this container
 
 ## Results
 
+**Correction (stage 1b, `REPORT-1b.md` step 1):** the 100 ms rows below measured Chromium's HTTP cache lock
+(same-URL range requests are serialized until headers arrive), not the network. The rerun with
+`cache: 'no-store'` is in `REPORT-1b.md`.
+
 Path runs: 30 s each, camera driven by wall-clock time. `Hit rate` is the share of the tiles
 listed by the feedback pass (without ancestors) that were resident when the list was read.
 `Fallback frames` counts rendered frames in which some tile of the newest feedback list was not

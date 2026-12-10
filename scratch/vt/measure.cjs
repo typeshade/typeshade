@@ -19,11 +19,13 @@ const protocol = serverArgs.includes('h2') ? 'h2' : 'h1';
   const origin = `${protocol === 'h2' ? 'https' : 'http'}://localhost:${port}`;
   await page.goto(`${origin}/?${query}`);
   await page.waitForFunction(() => window.vtDone === true, null, { timeout: 900000 });
-  if (shot) {
+  if (shot && !query.includes('shots=')) {
     await page.waitForFunction(() => window.vtShotReady === true, null, { timeout: 600000 });
     await page.screenshot({ path: shot });
   }
   const res = await page.evaluate(() => window.vtResults);
+  const shots = await page.evaluate(() => window.vtShots || []);
+  shots.forEach((d, i) => fs.writeFileSync(opt('shotprefix', 'out/shot') + '-' + i + '.png', Buffer.from(d.split(',')[1], 'base64')));
   const serverLog = await page.evaluate(async () => (await fetch('/__log')).json());
   if (res) res.serverLog = serverLog;
   if (json) fs.writeFileSync(json, JSON.stringify(res, null, 1));
