@@ -1255,3 +1255,34 @@ Deviations: some log names were used twice (the coverage runs), so the earlier l
 5. The present path moved away from the path tracer (crest glow, ripples, foam). The error maps of section 17 were not run again.
 6. Not run: repository tests, lint, format, the CPU oracle, `refcheck`, `prepare`, the demo, WebGL2. `check.ts` passed on `water`, `optics`, `frame`, `scene` and `post` in both halves (`water` and `scene` keep their earlier GLSL warning TS8015).
 7. TypeShade findings of this stage: none new. The `pow` finding of 18.8 was not checked again.
+
+## 20. Part 5: frame time, the bubble cloud, breaking wave by wave (2026-12-10, RTX 2080)
+
+Configuration: branch `claude/scratch-ocean-measurement`, start `6ec3266f`. Chrome (installed `chrome.exe`, headless through Playwright), adapter `nvidia / turing` (GeForce RTX 2080), Windows 11, WebGPU tier, `tools/runlow.ps1`, `duty=0.7`, one browser at a time. Frame runs: `tools/ft.sh`; stills: `tools/still.sh`.
+
+### 20.0 Frame time
+
+Method: `View` has a new field `skip`, a bit mask that leaves out water-shader terms (1 slope taps, 2 ripples, 4 foam, 8 windrows, 16 bed march and bed, 32 bed shading, 64 mean sky). `frametime skips=...` gives each frame the next mask, so a drift of the GPU clock hits all masks alike.
+
+Profile of scene C before the changes (`frametime-C20prof.txt`), median of the two water submissions, ms: all terms 11.0; without foam 7.0; without bed march and bed 9.1; without bed shading 9.6; without mean sky 10.5; without windrows 10.6; without ripples 10.7; without the extra slope taps 10.7. **Foam is the costliest term (about 4 ms).** Inside it, the cell noise costs nothing at this camera; the cost is the many pixels with a trace of foam and the gradient noise.
+
+Changes:
+
+- Foam fades out below an amount of 0.055 (`FOAM_TRACE`; artistic). Each foam age is computed only where the pixel holds it, and fine noise only where the pixel sees it.
+- The water shader has its own gradient noise without sine and cosine (`wnoise`). Foam, gusts and windrows have other shapes than in section 19, with the same statistics.
+- Bed shading under deep water leaves out sand detail, terrain shadow and caustics (fade 5 to 9 m; artistic). The bed march stops when it has converged. Slope taps follow the length of the pixel.
+- **A frame is two submissions, not three** (`frameSubmissions()`, `scene.ts`): sky, terrain and water rows 0 to 112; water rows 112 to 180 and the resolve. Each awaited submission has a latency floor of more than 1 ms, so this is the largest part of the gain. The part that is GPU work only was not separated.
+- The demo draws the same two submissions, after the same stepped warm-up as the stills. **The demo was not run.**
+
+1920 x 1080, 600 frames, temporal AA, the camera of `tools/still.sh`, ms, median / p95 / max:
+
+| | A | B | C |
+| --- | --- | --- | --- |
+| before (19.6), submit to done | 13.70 / 15.50 / 17.40 | 13.40 / 15.40 / 17.40 | 13.50 / 15.50 / 17.50 |
+| after, submit to done | 10.50 / 12.80 / 14.20 | 8.50 / 10.10 / 13.80 | 8.50 / 10.30 / 12.40 |
+| before, host + submit | 14.20 / 16.20 / 18.20 | 14.00 / 16.00 / 18.60 | 14.00 / 16.10 / 18.40 |
+| after, host + submit | 11.00 / 13.40 / 16.20 | 8.90 / 10.90 / 14.70 | 9.00 / 11.00 / 12.90 |
+| frames above 16.6 ms, before / after | 17 / 0 | 15 / 0 | 9 / 0 |
+| largest single submission, after | 8.40 | 7.20 | 7.70 |
+
+Scene D was not timed. The simulation step and presentation are not in these numbers.

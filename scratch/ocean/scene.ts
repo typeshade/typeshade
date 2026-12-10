@@ -25,6 +25,8 @@ export interface SceneState {
   debug?: number;
   waterOff?: number;
   fadeOff?: number;
+  /** Bit mask of water-shader terms that a profiling run leaves out (REPORT.md section 20.0). */
+  skip?: number;
   chlorophyll?: number;
   /** Factor from the simulated residual foam to the share of the surface it covers. */
   foamScale?: number;
@@ -65,10 +67,12 @@ const POST_MODE: Record<PostMode, number> = { none: 0, fxaa: 1, taa: 2, accum: 3
 export const TAA_PHASES = 8;
 /**
  * Rows of the water grid where a frame is cut into submissions. About the lower half of the rows
- * lies below the screen, so the cuts are in the upper half (REPORT.md section 19.4).
+ * lies below the screen, so the cut is above the middle (REPORT.md sections 19.4 and 20.0).
  */
-export const WATER_CUTS = [0, 132, GRID[1]];
+export const WATER_CUTS = [0, Number(q.get('cut') ?? 112), GRID[1]];
 export const waterBands = () => WATER_CUTS.slice(0, -1).map((from, i) => ({ waterFirst: 6 * GRID[0] * from, waterCount: 6 * GRID[0] * (WATER_CUTS[i + 1]! - from), keep: i > 0, blit: i === 0 }));
+/** The submissions of one frame: sky and terrain go with the first band of water, the resolve with the last. */
+export const frameSubmissions = () => waterBands().map((band, i, all) => ({ ...band, scenePass: i === 0, postPass: i === all.length - 1 }));
 export const TAA_BLEND = 0.1;
 
 const halton = (i: number, base: number) => {
@@ -220,6 +224,7 @@ export async function createScene(device: Device, context: unknown | null, width
       cascades: cascadesOf(ocean),
       ...tables(ocean),
       tile: [0, 0],
+      skip: st.skip ?? 0,
     };
   }
   const still: CameraState = { azimuth: 0, elevation: 0.3, radius: 10, height: 1 };

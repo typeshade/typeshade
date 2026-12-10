@@ -1,6 +1,6 @@
 import { createDevice, createSim, DEFAULTS, N, type OceanSettings } from './sim.ts';
 import { installCensus } from './census.ts';
-import { createScene, type CameraState, type SceneState } from './scene.ts';
+import { createScene, frameSubmissions, type CameraState, type SceneState } from './scene.ts';
 import { createTerrain } from './terragen.ts';
 import { validate } from './validate.ts';
 import { waveDiag } from './wavediag.ts';
@@ -10,7 +10,7 @@ import { refcheck } from './refcheck.ts';
 import { errorMap } from './errormap.ts';
 import { prepare } from './prepare.ts';
 import { frameTime } from './frametime.ts';
-import { exposureFor, hazeFor, liveFoamScale, stills, VISIBILITY_KM } from './stills.ts';
+import { exposureFor, hazeFor, liveFoamScale, stills, VISIBILITY_KM, warmFrames } from './stills.ts';
 import { loadCachedState } from './cacheworld.ts';
 import type { TerrainPace } from './terragen.ts';
 
@@ -268,16 +268,21 @@ async function interactive() {
   const slider = (id: string, f: (v: number) => void) => document.getElementById(id)!.addEventListener('input', (e) => f(Number((e.target as HTMLInputElement).value)));
   slider('wind', (v) => { s = { ...s, wind: v }; void sim.bake(s); });
   slider('sun', (v) => (st.sunElevation = v));
+  // The first draw of each pipeline is slow, so it is made in steps, as in the stills.
+  await sim.step(s, 1 / 60, 1 / 60);
+  const textures = () => ({ disp: sim.disp, slope: sim.slope, foam: sim.foamTexture });
+  await warmFrames((parts) => scene.frameParts(cam, st, s, 0, textures(), parts), { post: 'taa', postPass: false });
+  await (await scene.frameParts(cam, st, s, 0, textures(), { post: 'taa', scenePass: false, screenPass: false })).submit();
+  scene.resetHistory();
   let last = performance.now(), time = 0;
   const frame = async () => {
     const now = performance.now(), dt = Math.min(0.05, (now - last) / 1000);
     last = now; time += dt;
     await sim.step(s, time, dt);
     st.foamScale = liveFoamScale(s.wind);
-    const textures = { disp: sim.disp, slope: sim.slope, foam: sim.foamTexture };
-    // Two submissions, as the frame time of REPORT.md section 18 was measured.
-    for (const part of [{ screenPass: false, postPass: false }, { scenePass: false }]) {
-      await (await scene.frameParts(cam, st, s, time, textures, { ...part, post: 'taa', index })).submit();
+    // The submissions of the frame time of REPORT.md section 20.0, so that none passes 10 ms.
+    for (const part of frameSubmissions()) {
+      await (await scene.frameParts(cam, st, s, time, textures(), { ...part, post: 'taa', index })).submit();
     }
     scene.endFrame(cam, st, s);
     index++;

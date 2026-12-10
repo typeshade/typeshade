@@ -42,6 +42,7 @@ export class View {
   shoal: array<f32, 32>;
   breaking: array<f32, 32>;
   tile: vec2;
+  skip: f32;
 }
 
 export declare const V: uniform<View>;

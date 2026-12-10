@@ -11,6 +11,8 @@ import { fbm, gnoise } from "./noise.shade.ts";
 import { shoreLevel, waveFactor } from "./shore.shade.ts";
 
 const PI: f32 = 3.14159265358979;
+const DETAIL_FADE: f32 = 5.0;
+const DETAIL_GONE: f32 = 9.0;
 
 class Materials {
   sand: vec3;
@@ -90,7 +92,17 @@ export function groundShade(world: vec3, submerged: bool): Ground {
   const coarse = terrainNormal(p, M.cell);
   const tangent = sqrt(max(1 - coarse.y * coarse.y, 0)) / max(coarse.y, 0.05);
   const patch = fbm(p / 23, 4);
-  const grain = fbm(p / 1.7, 3) * (1 - smoothstep(60, 300, distance(V.camera, world)));
+  const level = shoreLevel(p, max(-s.z, 0));
+  const under = submerged || (h < level && V.waterOff == 0);
+  const depth = max(level - h, 0);
+  // Under deep water the sand detail, the terrain shadow and the caustics are not visible, so
+  // they fade out between DETAIL_FADE and DETAIL_GONE and are not computed below that.
+  const seen = 1 - f32(under) * smoothstep(DETAIL_FADE, DETAIL_GONE, depth);
+  const seeGrain = seen * (1 - smoothstep(60, 300, distance(V.camera, world)));
+  let grain = 0.0;
+  if (seeGrain > 0) {
+    grain = fbm(p / 1.7, 3) * seeGrain;
+  }
   const rockW = smoothstep(M.rockSlope * 0.72, M.rockSlope, tangent + 0.25 * patch);
   const coastal = 1 - smoothstep(4, 9, h + 2 * patch);
   const sandW = clamp(max(s.y * coastal, 1 - smoothstep(0.2, 0.8, h)) * (1 - rockW), 0, 1);
@@ -106,20 +118,23 @@ export function groundShade(world: vec3, submerged: bool): Ground {
 
   const bumpiness = (1 - smoothstep(60, 300, distance(V.camera, world))) * 0.5 * rockW + 0.08 * sandW + 0.25 * grassW + 0.2 * soilW;
   const e = 0.35;
-  const bump = vec2(fbm((p + vec2(e, 0)) / 1.3, 3) - fbm((p - vec2(e, 0)) / 1.3, 3), fbm((p + vec2(0, e)) / 1.3, 3) - fbm((p - vec2(0, e)) / 1.3, 3));
+  let bump = vec2(0, 0);
+  if (seen > 0) {
+    bump = vec2(fbm((p + vec2(e, 0)) / 1.3, 3) - fbm((p - vec2(e, 0)) / 1.3, 3), fbm((p + vec2(0, e)) / 1.3, 3) - fbm((p - vec2(0, e)) / 1.3, 3)) * seen;
+  }
   const n = normalize(coarse + vec3(-bump.x, 0, -bump.y) * (bumpiness / (2 * e)) * 1.3);
 
   const wet = textureSampleLevel(wetTex, clampSmp, terrainUv(p), 0);
-  const level = shoreLevel(p, max(-s.z, 0));
-  const under = submerged || (h < level && V.waterOff == 0);
   const damp = max(smoothstep(-0.02, 0.1, wet.x - h), f32(under));
   const film = max(smoothstep(0.0, 0.05, wet.y - h), 0) * (1 - smoothstep(0.02, 0.3, h - level)) * f32(!under) * sandW;
   albedo *= mix(1, M.wetFactor, damp * (1 - grassW));
 
   const sun = V.sunDir;
-  const shadow = sunShadow(world);
+  let shadow = 1.0;
+  if (seen > 0) {
+    shadow = mix(1, sunShadow(world), seen);
+  }
   const skyVis = 0.5 + 0.5 * n.y;
-  const depth = max(level - h, 0);
   let sunLight = V.sunIrradiance * clamp(dot(n, sun), 0, 1) * shadow;
   const ground = (V.sunIrradiance * max(sun.y, 0) + V.skyIrradiance) * 0.2 * (1 - skyVis);
   let skyLight = V.skyIrradiance * skyVis + ground;
@@ -127,16 +142,22 @@ export function groundShade(world: vec3, submerged: bool): Ground {
     const inWater = refract(-sun, vec3(0, 1, 0), 1 / O.index);
     const down = max(-inWater.y, 0.05);
     const enter = (1 - fresnel(sun.y, O.index)) * max(sun.y, 0) / down;
-    const focus = mix(1, caustic(p, depth, waveFactor(-s.x)), exp(-distance(V.camera, world) / 180));
+    const sharp = seen * exp(-distance(V.camera, world) / 180);
+    let focus = 1.0;
+    if (sharp > 0.02) {
+      focus = mix(1, caustic(p, depth, waveFactor(-s.x)), sharp);
+    }
     sunLight = V.sunIrradiance * enter * clamp(dot(n, -inWater), 0, 1) * shadow * focus * transmittance(depth / down);
     skyLight = V.skyIrradiance * skyVis * (1 - fresnel(0.5, O.index)) * transmittance(depth);
   }
   let radiance = (albedo / PI) * (sunLight + skyLight);
 
-  const toEye = normalize(V.camera - world);
-  const mirror = reflect(-toEye, coarse);
-  const shine = fresnel(clamp(dot(coarse, toEye), 0, 1), O.index);
-  const reflected = skyRadiance(vec3(mirror.x, abs(mirror.y), mirror.z));
-  radiance = mix(radiance, radiance * (1 - shine) + reflected * shine, film);
+  if (film > 0) {
+    const toEye = normalize(V.camera - world);
+    const mirror = reflect(-toEye, coarse);
+    const shine = fresnel(clamp(dot(coarse, toEye), 0, 1), O.index);
+    const reflected = skyRadiance(vec3(mirror.x, abs(mirror.y), mirror.z));
+    radiance = mix(radiance, radiance * (1 - shine) + reflected * shine, film);
+  }
   return { radiance, sandW, grassW, rockW, damp, film, under: f32(under) };
 }

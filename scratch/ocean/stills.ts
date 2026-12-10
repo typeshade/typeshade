@@ -3,7 +3,7 @@
 import { census, hardStop, setPhase } from './census.ts';
 import { loadCachedState } from './cacheworld.ts';
 import { b64, type Ctx } from './ptcommon.ts';
-import { waterBands, type PostMode } from './scene.ts';
+import { frameSubmissions, waterBands, type PostMode } from './scene.ts';
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
@@ -96,11 +96,7 @@ export async function stills(ctx: Ctx) {
   scene.resetHistory();
 
   const frame = async (index: number, view = cam, at = time) => {
-    const bands = waterBands();
-    const last = bands.length - 1;
-    const parts = post
-      ? [{ post, index, screenPass: false, postPass: false }, ...bands.map((band, i) => ({ post, index, scenePass: false, blend, postPass: i === last, ...band }))]
-      : [{ screenPass: false }, ...bands.map((band) => ({ scenePass: false, ...band }))];
+    const parts = frameSubmissions().map((band) => (post ? { ...band, post, index, blend } : band));
     let busy = 0;
     for (const part of parts) {
       const f = await draw(part, view, at);
