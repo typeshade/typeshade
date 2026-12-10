@@ -7,7 +7,8 @@ const here = fileURLToPath(new URL('.', import.meta.url));
 const source = process.argv[2] ?? join(here, '..', 'results-realgpu', 'terrain.f32');
 const raw = readFileSync(source);
 const f32 = new Float32Array(raw.buffer, raw.byteOffset, raw.byteLength / 4);
-if (f32.length !== TERRAIN_N * TERRAIN_N * 4) throw new Error(`${source}: ${f32.length} floats, expected ${TERRAIN_N * TERRAIN_N * 4}`);
+if (f32.length !== TERRAIN_N * TERRAIN_N * 4)
+  throw new Error(`${source}: ${f32.length} floats, expected ${TERRAIN_N * TERRAIN_N * 4}`);
 
 const one = new Float32Array(1);
 const bits = new Uint32Array(one.buffer);
@@ -15,7 +16,7 @@ function half(x: number): number {
   one[0] = x;
   const b = bits[0]!;
   const sign = (b >>> 16) & 0x8000;
-  let exp = ((b >>> 23) & 0xff) - 127 + 15;
+  const exp = ((b >>> 23) & 0xff) - 127 + 15;
   let mant = b & 0x7fffff;
   if (((b >>> 23) & 0xff) === 0xff) return sign | 0x7c00 | (mant ? 0x200 : 0);
   if (exp >= 31) return sign | 0x7c00;
@@ -27,7 +28,7 @@ function half(x: number): number {
     if ((mant >>> (shift - 1)) & 1) m++;
     return sign | m;
   }
-  let m = mant >>> 13;
+  const m = mant >>> 13;
   const round = (mant >>> 12) & 1;
   let h = sign | (exp << 10) | m;
   if (round) h++;
@@ -40,6 +41,11 @@ mkdirSync(join(here, 'dist'), { recursive: true });
 writeFileSync(join(here, 'dist', 'terrain.f16'), Buffer.from(out.buffer));
 
 const cell = TERRAIN.cell;
-const at = (wx: number, wz: number) => f32[(Math.floor(wz / cell + TERRAIN_N / 2) * TERRAIN_N + Math.floor(wx / cell + TERRAIN_N / 2)) * 4]!;
+const at = (wx: number, wz: number) =>
+  f32[
+    (Math.floor(wz / cell + TERRAIN_N / 2) * TERRAIN_N + Math.floor(wx / cell + TERRAIN_N / 2)) * 4
+  ]!;
 console.log(`terrain.f16: ${out.byteLength} bytes`);
-console.log(`height at scene A target ${at(-484.54, 404.84).toFixed(2)} m, at B to D target ${at(-900, -900).toFixed(2)} m`);
+console.log(
+  `height at scene A target ${at(-484.54, 404.84).toFixed(2)} m, at B to D target ${at(-900, -900).toFixed(2)} m`,
+);

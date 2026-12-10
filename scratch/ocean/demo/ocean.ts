@@ -6,7 +6,17 @@ import shoreModule from '../src/shore.shade.ts';
 import simModule from '../src/sim.shade.ts';
 import { atmosphereFor, cascadesFor, opticsFor, shoalTables } from '../physics.ts';
 import { invert, lookAt, mul, perspective, type Vec3 } from '../mat.ts';
-import { CASCADE_COUNT, FOAM_N, MATERIALS, N, TERRAIN, TERRAIN_N, paramsFor, shoreFor, type OceanSettings } from '../settings.ts';
+import {
+  CASCADE_COUNT,
+  FOAM_N,
+  MATERIALS,
+  N,
+  TERRAIN,
+  TERRAIN_N,
+  paramsFor,
+  shoreFor,
+  type OceanSettings,
+} from '../settings.ts';
 
 export interface CameraState {
   azimuth: number;
@@ -35,11 +45,31 @@ export interface Ocean {
   resize(width: number, height: number): void;
   bake(s: OceanSettings): Promise<void>;
   setLight(sun: SunState): Promise<void>;
-  warm(s: OceanSettings, sun: SunState, seconds: number, dt: number, progress: (done: number, total: number) => void): Promise<number>;
-  frame(cam: CameraState, sun: SunState, s: OceanSettings, time: number, dt: number, shore: boolean): { submit(): Promise<unknown> };
+  warm(
+    s: OceanSettings,
+    sun: SunState,
+    seconds: number,
+    dt: number,
+    progress: (done: number, total: number) => void,
+  ): Promise<number>;
+  frame(
+    cam: CameraState,
+    sun: SunState,
+    s: OceanSettings,
+    time: number,
+    dt: number,
+    shore: boolean,
+  ): { submit(): Promise<unknown> };
 }
 
-export async function createOcean(device: Device, context: unknown, format: string, width: number, height: number, terrainHalf: Uint16Array): Promise<Ocean> {
+export async function createOcean(
+  device: Device,
+  context: unknown,
+  format: string,
+  width: number,
+  height: number,
+  terrainHalf: Uint16Array,
+): Promise<Ocean> {
   let W = width;
   let H = height;
   const sceneP = device.load(sceneModule);
@@ -49,7 +79,23 @@ export async function createOcean(device: Device, context: unknown, format: stri
   const simP = device.load(simModule);
 
   const sceneTargets = [HDR, 'r32float'];
-  const [skyBake, sunProbe, init, evolve, rows, cols, resolve, foam, wetStep, wetInit, surfStep, skyDraw, terrainDraw, blit, water] = await Promise.all([
+  const [
+    skyBake,
+    sunProbe,
+    init,
+    evolve,
+    rows,
+    cols,
+    resolve,
+    foam,
+    wetStep,
+    wetInit,
+    surfStep,
+    skyDraw,
+    terrainDraw,
+    blit,
+    water,
+  ] = await Promise.all([
     skyP.compute('skyBake'),
     skyP.compute('sunProbe'),
     simP.compute('initSpectrum'),
@@ -61,21 +107,53 @@ export async function createOcean(device: Device, context: unknown, format: stri
     shoreP.compute('wetStep'),
     shoreP.compute('wetInit'),
     waterP.compute('surfStep'),
-    sceneP.render({ vertex: 'skyVs', fragment: 'skyFs', targets: sceneTargets, depth: { format: 'depth24plus', compare: 'always', write: false } }),
-    sceneP.render({ vertex: 'terrainVs', fragment: 'terrainFs', targets: sceneTargets, depth: { format: 'depth24plus', compare: 'less' } }),
-    waterP.render({ vertex: 'screenVs', fragment: 'blitFs', targets: [format], depth: { format: 'depth24plus', compare: 'always', write: false } }),
-    waterP.render({ vertex: 'vs', fragment: 'fs', targets: [format], depth: { format: 'depth24plus', compare: 'less' } }),
+    sceneP.render({
+      vertex: 'skyVs',
+      fragment: 'skyFs',
+      targets: sceneTargets,
+      depth: { format: 'depth24plus', compare: 'always', write: false },
+    }),
+    sceneP.render({
+      vertex: 'terrainVs',
+      fragment: 'terrainFs',
+      targets: sceneTargets,
+      depth: { format: 'depth24plus', compare: 'less' },
+    }),
+    waterP.render({
+      vertex: 'screenVs',
+      fragment: 'blitFs',
+      targets: [format],
+      depth: { format: 'depth24plus', compare: 'always', write: false },
+    }),
+    waterP.render({
+      vertex: 'vs',
+      fragment: 'fs',
+      targets: [format],
+      depth: { format: 'depth24plus', compare: 'less' },
+    }),
   ]);
 
-  const terrainTex = device.texture({ size: [TERRAIN_N, TERRAIN_N], format: 'rgba16float', storage: true });
-  (device.native as GPUDevice).queue.writeTexture({ texture: (terrainTex as unknown as { texture: GPUTexture }).texture }, terrainHalf as BufferSource, { bytesPerRow: TERRAIN_N * 8 }, [TERRAIN_N, TERRAIN_N]);
+  const terrainTex = device.texture({
+    size: [TERRAIN_N, TERRAIN_N],
+    format: 'rgba16float',
+    storage: true,
+  });
+  (device.native as GPUDevice).queue.writeTexture(
+    { texture: (terrainTex as unknown as { texture: GPUTexture }).texture },
+    terrainHalf as BufferSource,
+    { bytesPerRow: TERRAIN_N * 8 },
+    [TERRAIN_N, TERRAIN_N],
+  );
 
   const h0 = array(CASCADE_COUNT * N * N * 4, 'f32');
   const spec = array(CASCADE_COUNT * 4 * N * N * 2, 'f32');
-  const layers = () => device.texture({ size: [N, N, CASCADE_COUNT], format: 'rgba16float', storage: true });
+  const layers = () =>
+    device.texture({ size: [N, N, CASCADE_COUNT], format: 'rgba16float', storage: true });
   const disp = layers();
   const slope = layers();
-  const foams = [0, 1].map(() => device.texture({ size: [FOAM_N, FOAM_N], format: 'rgba16float', storage: true }));
+  const foams = [0, 1].map(() =>
+    device.texture({ size: [FOAM_N, FOAM_N], format: 'rgba16float', storage: true }),
+  );
   const wrap = device.sampler({ filter: 'linear', address: 'repeat' });
   let flip = 0;
 
@@ -84,8 +162,12 @@ export async function createOcean(device: Device, context: unknown, format: stri
   const smp = device.sampler({ filter: 'linear', address: 'repeat' });
   const clampSmp = device.sampler({ filter: 'linear', address: 'clamp' });
   const sunOut = array(4, 'f32');
-  const wets = [0, 1].map(() => device.texture({ size: [TERRAIN_N, TERRAIN_N], format: 'rgba16float', storage: true }));
-  const surfs = [0, 1].map(() => device.texture({ size: [TERRAIN_N, TERRAIN_N], format: 'rgba16float', storage: true }));
+  const wets = [0, 1].map(() =>
+    device.texture({ size: [TERRAIN_N, TERRAIN_N], format: 'rgba16float', storage: true }),
+  );
+  const surfs = [0, 1].map(() =>
+    device.texture({ size: [TERRAIN_N, TERRAIN_N], format: 'rgba16float', storage: true }),
+  );
   let wetFlip = 0;
   let surfFlip = 0;
   const sceneColor = device.texture({ size: [W, H], format: HDR });
@@ -109,12 +191,18 @@ export async function createOcean(device: Device, context: unknown, format: stri
   };
   const shoreOf = memo(shoreFor);
   const cascadesOf = memo(cascadesFor);
-  const opticsOf = memo(([chlorophyll, ocean]: [number, OceanSettings]) => opticsFor(chlorophyll, ocean));
+  const opticsOf = memo(([chlorophyll, ocean]: [number, OceanSettings]) =>
+    opticsFor(chlorophyll, ocean),
+  );
   const tablesOf = memo((ocean: OceanSettings) => {
     const { shoal, breaking, shoalDepth, hs } = shoalTables(ocean);
     return { shoal, breaking, shoalDepth, hs };
   });
-  const sunOf = (st: SunState): Vec3 => [Math.cos(st.sunElevation) * Math.sin(st.sunAzimuth), Math.sin(st.sunElevation), Math.cos(st.sunElevation) * Math.cos(st.sunAzimuth)];
+  const sunOf = (st: SunState): Vec3 => [
+    Math.cos(st.sunElevation) * Math.sin(st.sunAzimuth),
+    Math.sin(st.sunElevation),
+    Math.cos(st.sunElevation) * Math.cos(st.sunAzimuth),
+  ];
 
   let light = { key: '', sun: [0, 0, 0], sky: [0, 0, 0] };
 
@@ -125,7 +213,11 @@ export async function createOcean(device: Device, context: unknown, format: stri
     for (let y = 0; y < SKY[1]; y += SKY_TILE) {
       for (let x = 0; x < SKY[0]; x += SKY_TILE) {
         const f = device.frame();
-        f.dispatch(skyBake, { A: { ...A, tile: [x, y] }, skyOut: skyTex } as never, [SKY_TILE / 8, SKY_TILE / 8, 1]);
+        f.dispatch(skyBake, { A: { ...A, tile: [x, y] }, skyOut: skyTex } as never, [
+          SKY_TILE / 8,
+          SKY_TILE / 8,
+          1,
+        ]);
         await f.submit();
       }
     }
@@ -138,8 +230,14 @@ export async function createOcean(device: Device, context: unknown, format: stri
     for (let y = 0; y < SKY[1]; y++) {
       const v = y / (SKY[1] - 1);
       const el = 0.5 * Math.PI * v * v;
-      const weight = Math.sin(el) * Math.cos(el) * ((Math.PI * v) / (SKY[1] - 1)) * ((2 * Math.PI) / SKY[0]) * (y === 0 || y === SKY[1] - 1 ? 0.5 : 1);
-      for (let x = 0; x < SKY[0]; x++) for (let c = 0; c < 3; c++) sky[c]! += px[(y * SKY[0] + x) * 4 + c]! * weight;
+      const weight =
+        Math.sin(el) *
+        Math.cos(el) *
+        ((Math.PI * v) / (SKY[1] - 1)) *
+        ((2 * Math.PI) / SKY[0]) *
+        (y === 0 || y === SKY[1] - 1 ? 0.5 : 1);
+      for (let x = 0; x < SKY[0]; x++)
+        for (let c = 0; c < 3; c++) sky[c]! += px[(y * SKY[0] + x) * 4 + c]! * weight;
     }
     light = { key, sun: A.solar.map((e, c) => e * t[c]!), sky };
   }
@@ -183,7 +281,15 @@ export async function createOcean(device: Device, context: unknown, format: stri
     };
   }
 
-  const still: CameraState = { azimuth: 0, elevation: 0.3, radius: 10, height: 1, tx: 0, tz: 0, fov: 0.9 };
+  const still: CameraState = {
+    azimuth: 0,
+    elevation: 0.3,
+    radius: 10,
+    height: 1,
+    tx: 0,
+    tz: 0,
+    fov: 0.9,
+  };
 
   function simInto(f: ReturnType<Device['frame']>, s: OceanSettings, time: number, dt: number) {
     const P = paramsFor(s, time, dt) as never;
@@ -191,14 +297,41 @@ export async function createOcean(device: Device, context: unknown, format: stri
     f.dispatch(rows, { spec }, [N, 4, CASCADE_COUNT]);
     f.dispatch(cols, { spec }, [N, 4, CASCADE_COUNT]);
     f.dispatch(resolve, { P, spec, disp, slope }, [N / 8, N / 8, CASCADE_COUNT]);
-    f.dispatch(foam, { P, dispIn: disp, slopeIn: slope, wrap, foamPrev: foams[flip]!, foamNext: foams[1 - flip]! } as never, [FOAM_N / 8, FOAM_N / 8, 1]);
+    f.dispatch(
+      foam,
+      {
+        P,
+        dispIn: disp,
+        slopeIn: slope,
+        wrap,
+        foamPrev: foams[flip]!,
+        foamNext: foams[1 - flip]!,
+      } as never,
+      [FOAM_N / 8, FOAM_N / 8, 1],
+    );
     flip = 1 - flip;
   }
 
   function shoreInto(f: ReturnType<Device['frame']>, V: unknown) {
-    f.dispatch(surfStep, { V, terrainTex, smp, disp, slope, surfPrev: surfs[surfFlip]!, surfNext: surfs[1 - surfFlip]! } as never, tileGroups);
+    f.dispatch(
+      surfStep,
+      {
+        V,
+        terrainTex,
+        smp,
+        disp,
+        slope,
+        surfPrev: surfs[surfFlip]!,
+        surfNext: surfs[1 - surfFlip]!,
+      } as never,
+      tileGroups,
+    );
     surfFlip = 1 - surfFlip;
-    f.dispatch(wetStep, { V, terrainTex, wetPrev: wets[wetFlip]!, wetNext: wets[1 - wetFlip]! } as never, tileGroups);
+    f.dispatch(
+      wetStep,
+      { V, terrainTex, wetPrev: wets[wetFlip]!, wetNext: wets[1 - wetFlip]! } as never,
+      tileGroups,
+    );
     wetFlip = 1 - wetFlip;
   }
 
@@ -241,16 +374,44 @@ export async function createOcean(device: Device, context: unknown, format: stri
       simInto(f, s, time, dt);
       if (shore) shoreInto(f, V);
       f.pass(
-        { color: [{ target: sceneColor, clear: [0, 0, 0, 1] }, { target: sceneDepth, clear: [1, 0, 0, 0] }], depth: { target: sceneDepthBuffer, clear: 1 } },
+        {
+          color: [
+            { target: sceneColor, clear: [0, 0, 0, 1] },
+            { target: sceneDepth, clear: [1, 0, 0, 0] },
+          ],
+          depth: { target: sceneDepthBuffer, clear: 1 },
+        },
         (p) => {
           p.draw(skyDraw, { V, A, skyTex, skySmp } as never, { count: 3 });
-          p.draw(terrainDraw, { ...shared, M, wetTex: wets[wetFlip]!, slope } as never, { count: TERRAIN_GRID[0] * TERRAIN_GRID[1] * 6 });
+          p.draw(terrainDraw, { ...shared, M, wetTex: wets[wetFlip]!, slope } as never, {
+            count: TERRAIN_GRID[0] * TERRAIN_GRID[1] * 6,
+          });
         },
       );
-      f.pass({ color: [{ target: context as never, clear: [0, 0, 0, 1] }], depth: { target: depth, clear: 1 } }, (p) => {
-        p.draw(blit, { V, O, sceneColor } as never, { count: 3 });
-        p.draw(water, { ...shared, disp, slope, foam: foams[flip]!, M, wetTex: wets[wetFlip]!, surfHist: surfs[surfFlip]!, sceneColor, sceneDepth } as never, { count: GRID[0] * GRID[1] * 6 });
-      });
+      f.pass(
+        {
+          color: [{ target: context as never, clear: [0, 0, 0, 1] }],
+          depth: { target: depth, clear: 1 },
+        },
+        (p) => {
+          p.draw(blit, { V, O, sceneColor } as never, { count: 3 });
+          p.draw(
+            water,
+            {
+              ...shared,
+              disp,
+              slope,
+              foam: foams[flip]!,
+              M,
+              wetTex: wets[wetFlip]!,
+              surfHist: surfs[surfFlip]!,
+              sceneColor,
+              sceneDepth,
+            } as never,
+            { count: GRID[0] * GRID[1] * 6 },
+          );
+        },
+      );
       return f;
     },
   };

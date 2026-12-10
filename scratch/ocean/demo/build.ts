@@ -1,5 +1,5 @@
 import { build } from 'vite';
-import { copyFileSync, mkdirSync, rmSync, readdirSync, statSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, rmSync, readdirSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { typeshade } from '../../../src/vite.ts';
@@ -26,7 +26,12 @@ await build({
     target: 'es2022',
     minify: 'esbuild',
     sourcemap: process.env.MAP === '1',
-    lib: { entry: join(here, 'demo.ts'), formats: ['iife'], name: 'TypeShadeOceanDemo', fileName: () => 'demo.js' },
+    lib: {
+      entry: join(here, 'demo.ts'),
+      formats: ['iife'],
+      name: 'TypeShadeOceanDemo',
+      fileName: () => 'demo.js',
+    },
     rollupOptions: { output: { inlineDynamicImports: true } },
   },
   logLevel: 'warn',
@@ -35,6 +40,9 @@ await build({
 mkdirSync(dist, { recursive: true });
 copyFileSync(join(tmp, 'demo.js'), join(dist, 'demo.js'));
 copyFileSync(join(here, 'page', 'index.html'), join(dist, 'index.html'));
-copyFileSync(join(here, '..', 'results-realgpu', 'sheet-4c-A-to-D.png'), join(dist, 'sheet-4c-A-to-D.png'));
+copyFileSync(
+  join(here, '..', 'results-realgpu', 'sheet-4c-A-to-D.png'),
+  join(dist, 'sheet-4c-A-to-D.png'),
+);
 if (process.env.MAP !== '1') rmSync(tmp, { recursive: true, force: true });
 for (const f of readdirSync(dist)) console.log(`${statSync(join(dist, f)).size}\t${f}`);
