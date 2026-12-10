@@ -23,6 +23,7 @@ import { localLegalizationState, writtenFirst } from './local-zero.js';
 import { topoSortStructs, topoSortFuncs } from './topo-sort.js';
 import { entryGlobals, isEntry, stageScope } from './stage-scope.js';
 import { structByName } from './entry-builtins.js';
+import { uniformBlockNames } from './block-names.js';
 import { glslModuleVar, glslEs300Backend } from './backend.js';
 import { emitGlslEntry } from './entry.js';
 import type { GlslEmitOptions } from './options.js';
@@ -31,10 +32,11 @@ function emitGlslUbo(
   b: BindingDecl,
   struct: StructDecl,
   structs: ReadonlyMap<string, StructDecl>,
+  blockName: string,
 ): string {
   wgslLayout(struct, 'std140', structs);
   const fields = struct.fields.map((f) => `  ${glslType(f.type)} ${f.name};`).join('\n');
-  return `layout(std140) uniform ${struct.name} {\n${fields}\n} ${b.name};`;
+  return `layout(std140) uniform ${blockName} {\n${fields}\n} ${b.name};`;
 }
 
 export function assertTextureSamplerPairs(
@@ -162,6 +164,7 @@ function assembleGlslParts(
   );
 
   const bindingLines: string[] = [];
+  const blockNames = uniformBlockNames(lowered);
   for (const b of lowered.bindings) {
     if (scope !== null && !scope.bindings.has(b.name)) continue;
     if (b.type.kind === 'texture')
@@ -181,7 +184,14 @@ function assembleGlslParts(
         'glsl-es300: storage buffer (SSBO) — not supported yet by the GLSL backend (Rule 10.5); fail-closed',
       );
     else if (b.type.kind === 'struct')
-      bindingLines.push(emitGlslUbo(b, structByName(structs, b.type.name), structs));
+      bindingLines.push(
+        emitGlslUbo(
+          b,
+          structByName(structs, b.type.name),
+          structs,
+          blockNames.get(b.name) ?? b.type.name,
+        ),
+      );
     // A LOOSE default-block uniform (set via glUniform*), rather than a std140 block.
     // Two ways in, and they are the same lowering reached for different reasons:
     //
