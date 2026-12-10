@@ -158,7 +158,7 @@
   "src/core/host-boundary.test.ts": 45,
   "src/core/host-bulk.test.ts": 28,
   "src/core/host-entry.test.ts": 14,
-  "src/core/host-entry.ts": 302,
+  "src/core/host-entry.ts": 294,
   "src/core/host-failure.ts": 4,
   "src/core/host-kernel-gl.ts": 28,
   "src/core/host-kernel.ts": 505,

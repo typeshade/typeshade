@@ -2317,7 +2317,7 @@ declare const img: texture_storage_2d<"rgba8snorm", "write">;
     // A storage texture is a texture like any: a dispatch holds its texels as a memory root.
     expect(texture({ size: [4, 4], format: 'rgba8unorm', storage: true })).not.toThrow();
     expect(texture({ size: [4, 4], format: 'bc1-rgba-unorm' })).toThrow(
-      'texture(): a bc1-rgba-unorm texture is not supported yet on the CPU tier (Rule 11.7)',
+      'texture(): a bc1-rgba-unorm texture is not supported yet on the webgl2 tier (Rule 11.7).',
     );
     const f = device.frame();
     expect(() => f.pass({ color: [{} as never] }, () => {})).toThrow(
@@ -4446,28 +4446,45 @@ describe('the device limits the runtime requests (change 0051)', () => {
   });
 
   it('merges named limits with derived ones, keeping the larger, and raises maxBufferSize (steps 6, 7)', async () => {
-    const { adapter, requestDevice } = fakeAdapter({ ...WIDE, maxBufferSize: 1 << 30 });
-    await withAdapter(adapter, () =>
-      createRuntime({
-        programs: [storagePack(9)],
-        limits: { maxStorageBuffersPerShaderStage: 12, maxStorageBufferBindingSize: 1 << 29 },
-      }),
-    );
-    expect(requestDevice.mock.calls[0]![0]).toMatchObject({
+    const wanted = {
       requiredLimits: {
         maxStorageBuffersPerShaderStage: 12,
         maxStorageBufferBindingSize: 1 << 29,
         maxBufferSize: 1 << 29,
       },
-    });
+    };
+    const options = {
+      programs: [storagePack(9)],
+      limits: { maxStorageBuffersPerShaderStage: 12, maxStorageBufferBindingSize: 1 << 29 },
+    };
+    const device = fakeAdapter({ ...WIDE, maxBufferSize: 1 << 30 });
+    await withAdapter(device.adapter, () => createDevice({ prefer: ['webgpu'], ...options }));
+    expect(device.requestDevice.mock.calls[0]![0]).toMatchObject(wanted);
+    const legacy = fakeAdapter({ ...WIDE, maxBufferSize: 1 << 30 });
+    await withAdapter(legacy.adapter, () => createRuntime(options));
+    expect(legacy.requestDevice.mock.calls[0]![0]).toMatchObject(wanted);
+  });
+
+  it('caps the raised maxBufferSize at the adapter value, for a Device and a Runtime', async () => {
+    const options = { limits: { maxStorageBufferBindingSize: 1 << 29 } };
+    const device = fakeAdapter({ ...WIDE, maxBufferSize: 1 << 28 });
+    await withAdapter(device.adapter, () => createDevice({ prefer: ['webgpu'], ...options }));
+    const legacy = fakeAdapter({ ...WIDE, maxBufferSize: 1 << 28 });
+    await withAdapter(legacy.adapter, () => createRuntime(options));
+    for (const { requestDevice } of [device, legacy])
+      expect(requestDevice.mock.calls[0]![0]).toMatchObject({
+        requiredLimits: { maxBufferSize: 1 << 28 },
+      });
   });
 
   it('passes no requiredLimits for an adapter with no limits (step 8)', async () => {
-    const { adapter, requestDevice } = fakeAdapter(undefined);
-    await withAdapter(adapter, () =>
-      createRuntime({ programs: [storagePack(9)], limits: { maxBufferSize: 1 << 20 } }),
-    );
-    expect(requestDevice).toHaveBeenCalledWith({ requiredFeatures: [] });
+    const options = { programs: [storagePack(9)], limits: { maxBufferSize: 1 << 20 } };
+    const device = fakeAdapter(undefined);
+    await withAdapter(device.adapter, () => createDevice({ prefer: ['webgpu'], ...options }));
+    expect(device.requestDevice).toHaveBeenCalledWith(undefined);
+    const legacy = fakeAdapter(undefined);
+    await withAdapter(legacy.adapter, () => createRuntime(options));
+    expect(legacy.requestDevice).toHaveBeenCalledWith({ requiredFeatures: [] });
   });
 
   it('refuses a value WebGPU cannot take (R1), before any tier is tried', async () => {
@@ -4535,8 +4552,10 @@ describe('the device limits the runtime requests (change 0051)', () => {
       'The device has maxStorageBufferBindingSize 134217728; createDevice({ limits }) asks for 536870912. Enable the limit when requesting this device, or omit device and runtime.',
     );
     const bare = fakeDevice().device;
+    const named = { limits: { maxStorageBufferBindingSize: 1 << 29 } };
+    await expect(createDevice({ device: bare as never, ...named })).resolves.toBeDefined();
     await expect(
-      createRuntime({ device: bare as never, limits: { maxStorageBufferBindingSize: 1 << 29 } }),
+      createRuntime({ device: fakeDevice().device as never, ...named }),
     ).resolves.toBeDefined();
   });
 
@@ -4657,7 +4676,7 @@ ${writes}
       const device = await createDevice({ prefer: ['webgpu'] });
       const e = await refusal(device.load(manifest(wideSource(9))).compute());
       expect(e.message).toBe(
-        'The entry "main" (typeshade-input.ts:11) needs maxStorageBuffersPerShaderStage 9; this device has 8. Pass the program in createDevice({ programs }), or raise the limit with createDevice({ limits }).',
+        'The entry "main" (typeshade-input.ts:11) needs maxStorageBuffersPerShaderStage 9; this device has 8. This adapter supports no more.',
       );
     });
   });

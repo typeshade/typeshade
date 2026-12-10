@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { compile } from '../compiler/ts/compile.js';
 import { packModule } from '../compiler/ts/pack.js';
 import { createDevice } from './device.js';
+import { createRuntime } from './runtime.js';
 import { fakeDevice } from './testing/fake-device.js';
 
 const HOST_TEXT =
@@ -56,6 +57,8 @@ const refusalOf = async (promise: Promise<unknown>): Promise<string> => {
   throw new Error('expected a refusal');
 };
 
+const NO_MORE_TEXT = 'This adapter supports no more.';
+
 const NEEDS =
   'The entry "main" (typeshade-input.ts:11) needs maxStorageBuffersPerShaderStage 9; this device has 8. ';
 
@@ -75,17 +78,21 @@ describe('the limit refusal names the party that can fix the limit (change 0174)
     }
   });
 
-  it('tells the author to pass programs or limits when createDevice() opened the GPUDevice', async () => {
+  const stubAdapter = (adapterLimit: number) => {
     const fake = narrowDevice();
     vi.stubGlobal('navigator', {
       gpu: {
         requestAdapter: async () => ({
           features: new Set<string>(),
-          limits: { maxStorageBuffersPerShaderStage: 8 },
+          limits: { maxStorageBuffersPerShaderStage: adapterLimit },
           requestDevice: async () => fake.device,
         }),
       },
     });
+  };
+
+  it('tells the author to pass programs or limits when createDevice() opened the GPUDevice and the adapter has more', async () => {
+    stubAdapter(16);
     const dev = await createDevice({ prefer: ['webgpu'] });
     try {
       const message = await refusalOf(dev.load(wideManifest(9)).compute());
@@ -93,5 +100,23 @@ describe('the limit refusal names the party that can fix the limit (change 0174)
     } finally {
       await dev.dispose();
     }
+  });
+
+  it('says that the adapter supports no more when the adapter limit is the device limit', async () => {
+    stubAdapter(8);
+    const dev = await createDevice({ prefer: ['webgpu'] });
+    try {
+      const message = await refusalOf(dev.load(wideManifest(9)).compute());
+      expect(message).toBe(`${NEEDS}${NO_MORE_TEXT}`);
+    } finally {
+      await dev.dispose();
+    }
+  });
+
+  it('keeps the sentence of createRuntime() for the same adapter', async () => {
+    stubAdapter(8);
+    const rt = await createRuntime({ prefer: ['webgpu'] });
+    const message = await refusalOf(rt.load(wideManifest(9)).compute());
+    expect(message).toBe(`${NEEDS}${NO_MORE_TEXT}`);
   });
 });
