@@ -45,7 +45,10 @@ export async function runStills(b: any, config: any) {
   const us = Array.from({ length: 12 }, (_, i) => (i + 0.5) / 12);
   const shots: string[] = [];
   const rows: any[] = [];
-  const encode = (pixels: Uint8Array) => {
+  const bgra = renderer.format === 'bgra8unorm';
+  const encode = (source: Uint8Array) => {
+    const pixels = source.slice();
+    if (bgra) for (let i = 0; i < pixels.length; i += 4) [pixels[i], pixels[i + 2]] = [pixels[i + 2], pixels[i]];
     const c = document.createElement('canvas');
     c.width = 640;
     c.height = 360;

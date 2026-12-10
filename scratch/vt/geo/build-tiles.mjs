@@ -180,6 +180,42 @@ const rootTris = Array.from({ length: fullTris }, (_, i) => i);
 const root = buildNode(0, 0, rootTris);
 console.log(`tiles: ${tiles.length}, root error ${root.error.toFixed(4)}`);
 
+const boundaryEdges = (indexLists) => {
+  const count = new Map();
+  for (const list of indexLists)
+    for (let i = 0; i < list.length; i += 3)
+      for (let k = 0; k < 3; k++) {
+        const a = list[i + k];
+        const b = list[i + ((k + 1) % 3)];
+        const key = a < b ? a * 4294967296 + b : b * 4294967296 + a;
+        count.set(key, (count.get(key) ?? 0) + 1);
+      }
+  let open = 0;
+  for (const n of count.values()) if (n === 1) open++;
+  return open;
+};
+const fullBoundary = boundaryEdges([allIndices]);
+const mulberry = (a) => () => {
+  a = (a + 0x6d2b79f5) >>> 0;
+  let t = a;
+  t = Math.imul(t ^ (t >>> 15), t | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+};
+const randomCutBoundary = [];
+for (let seed = 1; seed <= 20; seed++) {
+  const rand = mulberry(seed);
+  const stop = 0.15 + 0.7 * rand();
+  const picked = [];
+  const walk = (node) => {
+    if (!node.children || rand() < stop * (node.level === 0 ? 0 : 1)) picked.push(node.indices);
+    else for (const k of node.children) walk(k);
+  };
+  walk(root);
+  randomCutBoundary.push(boundaryEdges(picked));
+}
+console.log(`open edges: full mesh ${fullBoundary}, random mixed-level cuts ${randomCutBoundary.join(' ')}`);
+
 const levelCount = Math.max(...tiles.map((t) => t.level)) + 1;
 const levelBase = (l) => (8 ** l - 1) / 7;
 const bitCount = levelBase(levelCount);
@@ -224,8 +260,7 @@ const encodeTile = (tile) => {
   new Uint16Array(ib.buffer).set(idx);
   const encodedV = MeshoptEncoder.encodeVertexBuffer(vb, unique, 8);
   const encodedI = MeshoptEncoder.encodeIndexBuffer(ib, idx.length, 2);
-  const pad = (4 - ((encodedV.length + encodedI.length) % 4)) % 4;
-  const data = new Uint8Array(encodedV.length + encodedI.length + pad);
+  const data = new Uint8Array(encodedV.length + encodedI.length);
   data.set(encodedV, 0);
   data.set(encodedI, encodedV.length);
   return { data, vbytes: encodedV.length, vcount: unique, tcount: idx.length / 3, lo, hi, rawBytes: vb.length + ib.length };
@@ -345,6 +380,7 @@ const summary = {
   slotVerts,
   slotTris,
   perLevel,
+  watertight: { fullMeshOpenEdges: fullBoundary, randomCutOpenEdges: randomCutBoundary },
 };
 writeFileSync(join(outDir, 'build.json'), JSON.stringify(summary, null, 1));
 console.log(JSON.stringify(summary, null, 1));

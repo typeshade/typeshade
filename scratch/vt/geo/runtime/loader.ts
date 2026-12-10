@@ -39,9 +39,13 @@ export class ChunkLoader {
     private now: () => number,
   ) {}
 
-  seed(chunk: number, data: Uint8Array) {
-    this.chunks.set(chunk, data);
+  private partial = new Map<number, Uint8Array>();
+
+  seed(chunk: number, data: Uint8Array, partial = false) {
+    if (partial) this.partial.set(chunk, data);
+    else this.chunks.set(chunk, data);
   }
+
 
   want(list: ChunkWant[]) {
     const best = new Map<number, ChunkWant>();
@@ -68,7 +72,9 @@ export class ChunkLoader {
     this.requests++;
     let aborted = false;
     try {
-      const response = await fetch(`${this.base}/c${w.chunk}.bin`, { cache: 'no-store', signal: flight.controller.signal });
+      const prefix = this.partial.get(w.chunk);
+      const headers: Record<string, string> = prefix ? { Range: `bytes=${prefix.length}-` } : {};
+      const response = await fetch(`${this.base}/c${w.chunk}.bin`, { cache: 'no-store', signal: flight.controller.signal, headers });
       const reader = response.body!.getReader();
       const parts: Uint8Array[] = [];
       for (;;) {
@@ -78,13 +84,15 @@ export class ChunkLoader {
         flight.received += value.length;
         this.bytesFetched += value.length;
       }
-      const data = new Uint8Array(flight.received);
-      let o = 0;
+      const data = new Uint8Array((prefix?.length ?? 0) + flight.received);
+      if (prefix) data.set(prefix, 0);
+      let o = prefix?.length ?? 0;
       for (const p of parts) {
         data.set(p, o);
         o += p.length;
       }
       this.chunks.set(w.chunk, data);
+      this.partial.delete(w.chunk);
     } catch {
       aborted = true;
     }

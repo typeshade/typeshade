@@ -1,4 +1,4 @@
-const { chromium } = require('playwright');
+const { chromium } = require(process.env.PLAYWRIGHT_PATH || '/usr/local/lib/node_modules_global/playwright');
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const args = process.argv.slice(2);
@@ -16,7 +16,7 @@ const serverArgs = opt('srv', '').split(/\s+/).filter(Boolean);
     const page = await browser.newPage({ viewport: { width: 640, height: 360 }, deviceScaleFactor: 1 });
     page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') console.log('[page]', m.text()); });
     page.on('pageerror', (e) => console.log('[pageerror]', e.message));
-    await page.goto(`http://localhost:${port}/?${query}`);
+    await page.goto(`http://localhost:${port}/${opt('page', '')}?${query}`);
     await page.waitForFunction(() => window.geoDone === true, null, { timeout: 1500000 });
     const res = await page.evaluate(() => window.geoResults);
     const shots = await page.evaluate(() => window.geoShots || []);

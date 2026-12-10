@@ -27,7 +27,7 @@ export class Renderer {
       vertex: { module, entryPoint: 'vs' },
       fragment: { module, entryPoint: 'fs', targets: [{ format }] },
       primitive: { topology: 'triangle-list', cullMode: 'none' },
-      depthStencil: { format: 'depth24plus', depthWriteEnabled: true, depthCompare: 'less' },
+      ...(new URLSearchParams(location.search).has('nodepth') ? {} : { depthStencil: { format: 'depth24plus' as GPUTextureFormat, depthWriteEnabled: true, depthCompare: 'less' as GPUCompareFunction } }),
     });
     this.uniforms = device.createBuffer({ size: 128 + 16 * 3, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     this.depth = device.createTexture({ size: [width, height], format: 'depth24plus', usage: GPUTextureUsage.RENDER_ATTACHMENT });
@@ -53,16 +53,20 @@ export class Renderer {
     data.set([0.45, 0.8, 0.35, 0], 24);
     data.set([tint, 0, 0, 0], 28);
     this.device.queue.writeBuffer(this.uniforms, 0, data);
+    this.device.pushErrorScope('validation');
+    this.device.pushErrorScope('out-of-memory');
     const encoder = this.device.createCommandEncoder();
     const pass = encoder.beginRenderPass({
       colorAttachments: [{ view: target, clearValue: clear, loadOp: 'clear', storeOp: 'store' }],
-      depthStencilAttachment: { view: this.depth.createView(), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' },
+      ...(new URLSearchParams(location.search).has('nodepth') ? {} : { depthStencilAttachment: { view: this.depth.createView(), depthClearValue: 1, depthLoadOp: 'clear' as GPULoadOp, depthStoreOp: 'store' as GPUStoreOp } }),
     });
     pass.setPipeline(this.pipeline);
     pass.setBindGroup(0, this.bindGroup);
-    for (const d of draws) pass.draw(d.triangles * 3, 1, d.firstIndex, d.level);
+    if (!new URLSearchParams(location.search).has('nodraw')) for (const d of draws) pass.draw(d.triangles * 3, 1, d.firstIndex, d.level);
     pass.end();
     this.device.queue.submit([encoder.finish()]);
+    this.device.popErrorScope().then((e) => e && console.error('oom', e.message));
+    this.device.popErrorScope().then((e) => e && console.error('validation', e.message));
   }
 
   async readback(): Promise<Uint8Array> {
