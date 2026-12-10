@@ -2,11 +2,14 @@
 precision highp float;
 precision highp int;
 
-layout(std140) uniform Uniforms {
+struct Uniforms {
   vec4 top;
   vec4 bottom;
   float mix_bias;
-} u;
+};
+layout(std140) uniform u_block_ {
+  Uniforms u;
+};
 in vec2 uv;
 layout(location = 0) out vec4 _ret;
 

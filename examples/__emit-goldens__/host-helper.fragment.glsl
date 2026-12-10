@@ -2,9 +2,12 @@
 precision highp float;
 precision highp int;
 
-layout(std140) uniform View {
+struct View {
   vec2 size;
-} view;
+};
+layout(std140) uniform view_block_ {
+  View view;
+};
 layout(location = 0) out vec4 _ret;
 
 void main() {

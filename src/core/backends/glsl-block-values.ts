@@ -1,15 +1,14 @@
 // ═══ Shader DSL — GLSL ES 3.00: a uniform block's struct used as a value ═══
 //
-// A `uniform<U>` binding is a std140 block on this target, `layout(std140) uniform U { … } u;`,
-// and the block's tag is the struct's own name, because that is the name a GLSL host passes to
-// `getUniformBlockIndex` (`BindEntry.structName`, reflect.ts). A block name is nothing but a
-// block name in GLSL ES 3.00, so the writer declares no `struct U` beside the block, and every
-// other place the program holds a `U` still spelled the name: a parameter, a local, the `self_`
-// of a method called on the uniform, a field of another struct or block. Measured on ANGLE
-// (WebGL2 on SwiftShader, `chromium_headless_shell-1194`): `float f(U x)` is
-// `'U' : syntax error`, `U copy;` is `'U' : variable expected`, and a block field `U inner;` is
-// `'U' : syntax error`. Tint takes the same module, since WGSL declares the struct and the
-// `var<uniform>` separately, so `compile()` reported nothing while ANGLE refused the stage.
+// A host-owned `uniform<U>` binding with `glslSpelling: 'std140-block'` is a std140 block,
+// `layout(std140) uniform U { … } u;`, tagged with the struct's own name because the host names
+// it (Rule 3.4). A block name is nothing but a block name in GLSL ES 3.00, so every other place
+// the program holds a `U` still spelled the name: a parameter, a local, the `self_` of a method,
+// a field of another struct or block. Measured on ANGLE (WebGL2 on SwiftShader,
+// `chromium_headless_shell-1194`): `float f(U x)` is `'U' : syntax error`, `U copy;` is
+// `'U' : variable expected`, and a block field `U inner;` is `'U' : syntax error`. A module-owned
+// `uniform<U>` is no such block since change 0178: `U` is a struct there and this lowering
+// leaves it alone.
 //
 // The lowering gives such a struct a TWIN, `U_value`: an ordinary struct with the same members,
 // the type every VALUE of `U` takes, while the block keeps the name a host binds it by and its
@@ -45,7 +44,8 @@ export function lowerUniformBlockValues(m: ModuleDecl): ModuleDecl {
   // here: `lowerHostLooseBlocks` has already flattened it into default-block uniforms.
   const blockOf = new Map<string, string>();
   for (const b of m.bindings)
-    if (b.space === 'uniform' && b.type.kind === 'struct') blockOf.set(b.name, b.type.name);
+    if (b.space === 'uniform' && b.owner === 'host' && b.type.kind === 'struct')
+      blockOf.set(b.name, b.type.name);
   if (blockOf.size === 0) return m;
 
   /** The struct of the block `e` reads, when `e` is a read of a block itself: a `varref` of a

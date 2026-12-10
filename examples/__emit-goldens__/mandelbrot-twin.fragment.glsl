@@ -2,12 +2,15 @@
 precision highp float;
 precision highp int;
 
-layout(std140) uniform Uniforms {
+struct Uniforms {
   float time;
   vec2 resolution;
   float zoom;
   vec4 mouse;
-} U;
+};
+layout(std140) uniform U_block_ {
+  Uniforms U;
+};
 vec2 screenCoords(vec2 uv, vec2 resolution) {
   float asp = (resolution.x / resolution.y);
   return vec2((((uv.x * 2.0) - 1.0) * asp), ((uv.y * 2.0) - 1.0));

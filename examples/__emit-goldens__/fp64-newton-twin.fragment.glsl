@@ -6,12 +6,16 @@ struct DF64Vec2 {
   vec2 hi;
   vec2 lo;
 };
-layout(std140) uniform Uniforms {
+
+struct Uniforms {
   DF64Vec2 center;
   vec2 resolution;
   float zoom_exp;
   float fp64;
-} u;
+};
+layout(std140) uniform u_block_ {
+  Uniforms u;
+};
 
 uniform highp sampler2D _fp64;
 vec2 df64_twoSum(float a, float b, float _fp64_g) {

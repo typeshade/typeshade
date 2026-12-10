@@ -2,10 +2,13 @@
 precision highp float;
 precision highp int;
 
-layout(std140) uniform Grid {
+struct Grid {
   ivec2 origin;
   uvec2 span;
-} grid;
+};
+layout(std140) uniform grid_block_ {
+  Grid grid;
+};
 
 layout(std140) uniform size_block_ {
   vec2 _value_;

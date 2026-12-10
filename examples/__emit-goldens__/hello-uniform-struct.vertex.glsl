@@ -2,10 +2,13 @@
 precision highp float;
 precision highp int;
 
-layout(std140) uniform Uniforms {
+struct Uniforms {
   vec4 tint;
   float gain;
-} u;
+};
+layout(std140) uniform u_block_ {
+  Uniforms u;
+};
 out vec2 uv;
 
 void main() {

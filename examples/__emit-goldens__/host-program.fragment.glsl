@@ -2,10 +2,13 @@
 precision highp float;
 precision highp int;
 
-layout(std140) uniform Sky {
+struct Sky {
   vec2 size;
   float time;
-} sky;
+};
+layout(std140) uniform sky_block_ {
+  Sky sky;
+};
 layout(location = 0) out vec4 _ret;
 
 void main() {

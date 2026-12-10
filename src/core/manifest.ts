@@ -15,33 +15,27 @@ import { withoutKernels } from './ir/kernels.js';
 // ones the emitted WGSL assumes, the same `reflect()` reports (Rule 6.8).
 
 import { inheritSpellings, spellingsOf } from './spelling-plan.js';
-import {
-  stageOf,
-  type BindingDecl,
-  type FuncDecl,
-  type ModuleDecl,
-  type StructDecl,
-} from './ir/nodes.js';
-import { typeKey, type ShaderType } from './ir/types.js';
-import { layoutOf, roundUp } from './manifest/layout.js';
+import { stageOf, type FuncDecl, type ModuleDecl } from './ir/nodes.js';
+import { typeKey } from './ir/types.js';
+import { layoutOf } from './manifest/layout.js';
+import { dataTextureOf } from './manifest/data-texture.js';
+import { glStageOf } from './manifest/gl-stage.js';
 import { packStructs } from './manifest/structs.js';
 export { layoutOf } from './manifest/layout.js';
 import { sourceSpanOf } from './ir/span.js';
 import { calleesOf, closureOf, reachOf } from './manifest/reach.js';
 export { calleesOf, closureOf };
-import { texturePairs } from './passes/texture-pairs.js';
 import { wgslBackend } from './backends/wgsl.js';
-import { glslNamesOf, glslSourcesOf, ownGlsl, type GlslSources } from './manifest/glsl-entries.js';
+import { glslNamesOf, glslSourcesOf, type GlslSources } from './manifest/glsl-entries.js';
 import { emitModuleLowered, loweredWithPlugins, type EmitOptions, type ParenMode } from './emit.js';
 import { hostFeaturesFor } from './backend.js';
-import { reflect, typeLayout, type BindEntry, type BindGroup } from './reflect.js';
+import { reflect, type BindEntry, type BindGroup } from './reflect.js';
 import { reflectModule } from './reflect/module.js';
 import {
   PACK_SCHEMA,
   packLayout,
   type Pack,
   type PackBinding,
-  type PackDataTexture,
   type PackEntry,
   type PackGlCompute,
   type PackGlDraw,
@@ -167,137 +161,7 @@ export function glVertexOf(
   return { vertex: source, ...rest };
 }
 
-/** One stage's GLSL ES 3.00 program of entry `f`, and the names a draw binds it by. */
-function glStageOf(
-  m: ModuleDecl,
-  f: FuncDecl,
-  stage: 'vertex' | 'fragment',
-  bindings: readonly DrawBinding[],
-  closure: ReadonlySet<string>,
-  byName: ReadonlyMap<string, FuncDecl>,
-  declaredFns: ReadonlySet<string>,
-  emit: EmitOptions | undefined,
-  dataTextures: ReadonlySet<string> | undefined,
-  sources: GlslSources | undefined,
-  texturesMayDrop: boolean,
-):
-  | {
-      readonly source: string;
-      readonly blocks: Record<string, string>;
-      readonly samplers: Record<string, string | null>;
-      readonly data?: readonly string[];
-    }
-  | { none: string } {
-  // A read-only storage array is a data texture where the reader can upload one (`data`).
-  const storage = bindings.find(
-    (b) => b.space === 'storage' && !(dataTextures?.has(b.name) ?? false),
-  );
-  if (storage !== undefined)
-    return {
-      none: `it reaches the storage binding "${storage.name}", and the WebGL2 tier does not support a storage binding in a draw yet`,
-    };
-  const emitted = sources ?? ownGlsl(m, f, stage, closure, emit);
-  const failed = [emitted.shipped, emitted.text].find((v) => v instanceof Error);
-  if (failed !== undefined)
-    return { none: `the GLSL backend refuses it: ${failed.message.replace(/\.$/, '')}` };
-  const shipped = emitted.shipped as string;
-  const text = emitted.text as string;
-  const blocks: Record<string, string> = {};
-  const samplers: Record<string, string | null> = {};
-  const data: string[] = [];
-  // The names the text declares: the GLSL spelling of each binding (Proposal 0070, C7). The maps
-  // below stay keyed by the authored name the host binds by.
-  const glslBindings = spellingsOf(m).glsl.bindings;
-  const gl = (n: string): string => glslBindings.get(n) ?? n;
-  const declared = new Set<string>();
-  const sampled = (name: string): boolean =>
-    new RegExp(`uniform (?:\\w+ )*[iu]?sampler2D(?:Array)?(?:Shadow)? ${name};`).test(text);
-  for (const b of bindings) {
-    if (b.space === 'uniform') {
-      const g = gl(b.name);
-      const u = new RegExp(`uniform (\\w+) \\{[^}]*\\} ${g};`).exec(text);
-      if (u === null) {
-        // A stage that reads no field of the binding declares no block for it.
-        if (!new RegExp(`\\b${g}\\b`).test(text)) continue;
-        return { none: `its GLSL declares no uniform block for "${b.name}"` };
-      }
-      blocks[b.name] = u[1]!;
-      declared.add(g);
-    } else if (b.space === 'storage') {
-      if (!sampled(gl(b.name))) continue;
-      data.push(b.name);
-      declared.add(gl(b.name));
-    } else if (b.space === 'texture') {
-      const g = gl(b.name);
-      const has = sampled(g);
-      // The guard is bound only where the program reads it.
-      if (!has && ('guard' in b || (texturesMayDrop && !new RegExp(`\\b${g}\\b`).test(text))))
-        continue;
-      if (!has) return { none: `its GLSL declares no sampler2D for "${b.name}"` };
-      declared.add(gl(b.name));
-    }
-  }
-  // GLSL ES 3.00 fuses a texture with its sampler: each texture takes the one sampler its
-  // calls pass it, so the WebGL2 tier can set that sampler's filter and address on it.
-  const pairs = texturePairs(
-    closure,
-    byName,
-    declaredFns,
-    new Set(m.bindings.map((b) => b.name)),
-    true,
-  );
-  for (const b of bindings) {
-    if (b.space !== 'texture' || !declared.has(gl(b.name))) continue;
-    const with_ = [...(pairs.get(b.name) ?? [])];
-    if (with_.length > 1)
-      return {
-        none: `it samples "${b.name}" with ${with_.map((n) => `"${n}"`).join(' and ')}, and a texture with more than one sampler is not supported yet on the WebGL2 tier`,
-      };
-    samplers[b.name] = with_[0] ?? null;
-  }
-  // Every uniform the program declares is one the draw binds.
-  for (const u of text.matchAll(
-    /^(?:layout\([^)]*\) )?uniform (?:\w+ )*?(\w+)(?: \{[^}]*\} (\w+))?;/gm,
-  )) {
-    const n = u[2] ?? u[1]!;
-    if (!declared.has(n))
-      return { none: `its GLSL declares a uniform "${n}" the draw does not bind` };
-  }
-  return { source: shipped, blocks, samplers, ...(data.length > 0 ? { data } : {}) };
-}
-
-// ─── WebGL2's data textures ──────────────────────────────────────────────────────────────────
-
-/** The data texture a read-only storage array becomes in GLSL ES 3.00, as the GLSL writer's
- *  storage emulation lowers it: `array<f32>` one `r32float` lane, `array<vecN<f32>>` its std430
- *  stride in lanes, `array<u32>` and `array<i32>` one typed lane, and an array of structs of
- *  `f32`, `u32` and `vecN<f32>` fields its std430 stride in `r32float` lanes, a `u32` bit-cast. */
-export function dataTextureOf(
-  b: BindingDecl,
-  structs: ReadonlyMap<string, StructDecl>,
-): PackDataTexture | undefined {
-  if (b.space !== 'storage' || b.access === 'read_write' || b.type.kind !== 'array')
-    return undefined;
-  const e = b.type.elem;
-  if (e.kind === 'scalar') {
-    if (e.scalar === 'f32') return { format: 'r32float', lanes: 1 };
-    if (e.scalar === 'u32') return { format: 'r32uint', lanes: 1 };
-    if (e.scalar === 'i32') return { format: 'r32sint', lanes: 1 };
-    return undefined;
-  }
-  if (e.kind === 'vec' && e.elem === 'f32') return { format: 'r32float', lanes: e.n < 3 ? e.n : 4 };
-  if (e.kind === 'struct') {
-    const decl = structs.get(e.name);
-    if (decl === undefined) return undefined;
-    const lane = (t: ShaderType): boolean =>
-      (t.kind === 'scalar' && (t.scalar === 'f32' || t.scalar === 'u32')) ||
-      (t.kind === 'vec' && t.elem === 'f32');
-    if (!decl.fields.every((f) => lane(f.type))) return undefined;
-    const { size, align } = typeLayout(e, 'std430', structs);
-    return { format: 'r32float', lanes: roundUp(size, align) / 4 };
-  }
-  return undefined;
-}
+export { dataTextureOf } from './manifest/data-texture.js';
 
 // ─── the manifest ────────────────────────────────────────────────────────────────────────────
 

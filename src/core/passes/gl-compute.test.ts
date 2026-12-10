@@ -10,7 +10,7 @@ import { compile } from '../../compiler/ts/compile.js';
 import { compileTsSource } from '../../compiler/ts/source-file.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
 import { emittedStructDecls } from '../../compiler/ts/structs.js';
-import { emittedName, spellingsOf } from '../spelling-plan.js';
+import { spellingsOf } from '../spelling-plan.js';
 import type { Expr, FuncDecl, ModuleDecl, ShaderType } from '../ir/index.js';
 import { f64T, vec3f64T } from '../ir/types.js';
 import { buildGlCompute, Lanes } from './gl-compute.js';
@@ -234,8 +234,8 @@ declare const out: storage<array<f32>, "read_write">;
       enables: [...r.enables],
     };
     const names = spellingsOf(m).glsl;
-    const block = emittedName(names.structs, 'half');
-    expect(block).not.toBe('half');
+    const block = names.uniformBlocks.get('cfg')!.block;
+    expect(block).toBe('cfg_block_');
 
     const g = buildGlCompute(m, 'main');
     expect(g.uniforms).toEqual([expect.objectContaining({ name: 'cfg', block })]);

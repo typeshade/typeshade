@@ -2,11 +2,14 @@
 precision highp float;
 precision highp int;
 
-layout(std140) uniform Uniforms {
+struct Uniforms {
   float time;
   vec2 resolution;
   float beat;
-} U;
+};
+layout(std140) uniform U_block_ {
+  Uniforms U;
+};
 float _smoothstep_f32(float lo, float hi, float x) {
   return ((lo == hi) ? float((x > lo)) : smoothstep(lo, hi, x));
 }
