@@ -36,6 +36,7 @@ export class View {
   hs: f32;
   fadeOff: f32;
   windAngle: f32;
+  foamScale: f32;
   cascades: array<Cascade, 3>;
   shoal: array<f32, 32>;
   breaking: array<f32, 32>;

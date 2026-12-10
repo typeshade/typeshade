@@ -1,7 +1,7 @@
 "use typeshade";
 
 import { V, viewDir, unproject, gridCorner } from "./frame.shade.ts";
-import { terrainSample, terrainTex, bedHeight } from "./terrain.shade.ts";
+import { terrainSample, terrainTex, bedHeight, clampSmp } from "./terrain.shade.ts";
 import { groundShade, slope, smp } from "./bed.shade.ts";
 import { cellHash, hash32, unitOf, gnoise } from "./noise.shade.ts";
 import { aerial } from "./sky.shade.ts";
@@ -99,31 +99,58 @@ function cellular(p: vec2): vec2 {
   return vec2(nearest, second);
 }
 
+// Fractal noise as a number that is near uniform in [0, 1], so that a threshold at 1 - s covers
+// the share s of the surface. Octaves finer than the footprint drop out; y is the share of the
+// variance that dropped, over which the cover goes to its mean.
+function foamNoise(p: vec2, footprint: f32): vec2 {
+  let sum = 0.0;
+  let kept = 0.0;
+  let size = 1.6;
+  let amplitude = 0.5;
+  for (let o = 0; o < 6; o++) {
+    const see = 1 - smoothstep(0.25, 0.7, footprint / size);
+    sum += amplitude * see * gnoise(p / size + vec2(f32(o) * 5.3, f32(o) * 2.9));
+    kept += amplitude * amplitude * see * see;
+    size *= 0.47;
+    amplitude *= 0.68;
+  }
+  const total = 0.461;
+  const gain = 9.5 * sqrt(total / max(kept, 0.002));
+  return vec2(1 / (1 + exp(-gain * sum)), 1 - kept / total);
+}
+
+function foamPatch(p: vec2, share: f32, footprint: f32, soft: f32) : f32 {
+  const n = foamNoise(p, footprint);
+  const inside = smoothstep(1 - share - soft, 1 - share + soft, n.x) * clamp(share / max(soft, 1e-3), 0, 1);
+  return mix(inside, share, n.y);
+}
+
+// Foam of two ages. Fresh foam is a dense patch with a ragged edge, drawn out along the crest.
+// Old foam is thinner, drawn out downwind and full of holes. The share of the surface that each
+// covers follows the simulated amount, so the mean cover does not change with the distance.
 function foamCover(label: vec2, active: f32, residual: f32, footprint: f32): f32 {
+  const share = clamp(max(active, residual), 0, 1);
+  if (share < 0.003) {
+    return 0;
+  }
   const age = clamp(1 - active / max(residual, 1e-3), 0, 1);
   const wind = vec2(cos(V.windAngle), sin(V.windAngle));
-  const straight = vec2(dot(label, wind) / (1 + 2.5 * age), dot(label, vec2(-wind.y, wind.x)));
-  const q = straight + 0.35 * vec2(gnoise(straight / 0.9), gnoise(straight / 0.9 + vec2(5.3, 1.9))) + 1.2 * vec2(gnoise(straight / 4.1 + vec2(2.2, 7.7)), gnoise(straight / 4.1));
-  const large = cellular(q / 0.42);
-  const small = cellular(q / 0.11 + vec2(7.3, 2.9));
-  const fine = cellular(q / 0.03 + vec2(1.7, 5.1));
-  const seeLarge = 1 - smoothstep(0.2, 0.8, footprint / 0.42);
-  const seeSmall = 1 - smoothstep(0.2, 0.8, footprint / 0.11);
-  const seeFine = 1 - smoothstep(0.2, 0.8, footprint / 0.03);
-  const wallLarge = mix(0.45, 1 - smoothstep(0.01, 0.13, large.y - large.x), seeLarge);
-  const wallSmall = mix(0.45, 1 - smoothstep(0.02, 0.22, small.y - small.x), seeSmall);
-  const bubbles = mix(0.85, 0.7 + 0.3 * (1 - smoothstep(0.1, 0.5, fine.x)), seeFine);
-  const lace = max(wallLarge, 0.75 * wallSmall);
-  const clump = cellular(q / 1.7 + vec2(3.3, 8.1));
-  const drift = cellular(q / 6.5 + vec2(9.2, 4.4));
-  const seeClump = 1 - smoothstep(0.3, 1.2, footprint / 1.7);
-  const seeDrift = 1 - smoothstep(0.3, 1.2, footprint / 6.5);
-  const ragged = mix(0.5, clump.x, seeClump) * 0.6 + mix(0.5, drift.x, seeDrift) * 0.5;
-  const body = smoothstep(ragged * 0.9, ragged * 0.9 + 0.25, residual * 1.4);
-  const dense = body * bubbles * (0.7 + 0.3 * wallSmall) * (0.75 + 0.25 * mix(1, 1 - clump.x, seeClump));
-  const near = smoothstep(1 - residual, 1.3 - residual, lace) * clamp(residual * 4, 0, 1);
-  const lacy = mix(0.7 * residual * residual, near, seeLarge) * smoothstep(ragged * 0.2, ragged * 0.2 + 0.3, residual * 1.6);
-  return mix(dense, lacy, age);
+  const plain = vec2(dot(label, wind), dot(label, vec2(-wind.y, wind.x)));
+  const q = plain + 0.7 * vec2(gnoise(plain / 2.3), gnoise(plain / 2.3 + vec2(5.3, 1.9)));
+  const fine = cellular(q / 0.09 + vec2(1.7, 5.1));
+  const seeFine = 1 - smoothstep(0.2, 0.8, footprint / 0.09);
+  const bubbles = mix(0.88, 0.76 + 0.24 * (1 - smoothstep(0.1, 0.6, fine.x)), seeFine);
+  // The thickness of a patch changes too, so that it does not read as flat paint.
+  const thick = 1 + 0.18 * gnoise(q / 0.37) * (1 - smoothstep(0.2, 0.8, footprint / 0.37));
+  const fresh = min(foamPatch(q * vec2(1.5, 0.7), share, footprint, 0.04) * bubbles * thick, 1);
+  const bent = q + 0.14 * vec2(gnoise(q / 0.23), gnoise(q / 0.23 + vec2(3.1, 8.7)));
+  const cell = cellular(bent / 0.32 + vec2(7.3, 2.9));
+  const seeCell = 1 - smoothstep(0.2, 0.8, footprint / 0.32);
+  // How open the old foam is changes from place to place; the mean opacity stays near 0.6.
+  const open = smoothstep(-0.35, 0.35, gnoise(q / 0.8 + vec2(2.2, 7.7)));
+  const holes = mix(0.6, 1 - (0.45 + 0.65 * open) * smoothstep(0.05, 0.5, cell.y - cell.x), seeCell);
+  const old = foamPatch(q * vec2(0.4, 1.25) + vec2(31.7, 11.3), share, footprint, 0.12) * holes;
+  return mix(fresh, old, age);
 }
 
 function crestOf(height: f32, level: f32, amplitude: f32): f32 {
@@ -247,9 +274,10 @@ export function fs(w: WaterVarying): vec4 {
   const thickness = w.world.y - terrainSample(w.world.xz).x;
   const lip = (1 - smoothstep(0.015, 0.07, thickness)) * step(-0.5, still.z);
   const front = frontOf(slopes);
-  const trail = textureSample(surfHist, smp, w.ground / V.terrainSize + 0.5);
-  const active = max(foamAt.x, max(max(surf * crest * front, trail.x), lip));
-  const residual = max(foamAt.y, max(max(surf * max(crest * max(front, 0.55), 0.3 * patches), trail.y), lip * 0.8));
+  const trail = textureSample(surfHist, clampSmp, w.ground / V.terrainSize + 0.5);
+  // V.foamScale sets the open-sea cover to the whitecap coverage of the wind (REPORT.md section 18).
+  const active = max(foamAt.x * V.foamScale, max(max(surf * crest * front, trail.x), lip));
+  const residual = max(foamAt.y * V.foamScale, max(max(surf * max(crest * max(front, 0.55), 0.3 * patches), trail.y), lip * 0.8));
   const cover = foamCover(w.ground, active, residual, footprint);
   const foamNormal = normalize(n + vec3(0, 1, 0));
   const foamLight = V.sunIrradiance * max(dot(foamNormal, sun), 0) + V.skyIrradiance;
@@ -278,6 +306,9 @@ export function fs(w: WaterVarying): vec4 {
   }
   if (V.debug == 25) {
     color = leaving;
+  }
+  if (V.debug == 30) {
+    return vec4(cover, cover, cover, 1);
   }
   color = aerial(color, -toEye, range);
   const edge = smoothstep(0.0, 0.03, path);

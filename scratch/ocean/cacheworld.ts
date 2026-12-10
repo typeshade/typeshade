@@ -101,6 +101,8 @@ export interface CachedState {
   time: number;
   map: MapBindings;
   manifest: Manifest;
+  /** Mean of the residual foam of the cached open sea. */
+  meanResidual: number;
 }
 
 export async function loadCachedState(ctx: Ctx, W: number, H: number, format: string | undefined, st: { sunElevation: number; sunAzimuth: number }, opts: { map: boolean; open: number }): Promise<CachedState> {
@@ -119,7 +121,11 @@ export async function loadCachedState(ctx: Ctx, W: number, H: number, format: st
   await up.half('terrain', terrain.texture, await get('terrain.f32'), TERRAIN_N, TERRAIN_N);
   await up.layers('disp', sim.disp, await get('disp.f32'), N, N, CASCADE_COUNT);
   await up.layers('slope', sim.slope, await get('slope.f32'), N, N, CASCADE_COUNT);
-  await up.half('foam', sim.foamTexture, await get('foam.f32'), FOAM_N, FOAM_N);
+  const foam = await get('foam.f32');
+  let residual = 0;
+  for (let i = 1; i < foam.length; i += 4) residual += foam[i]!;
+  const meanResidual = residual / (foam.length / 4);
+  await up.half('foam', sim.foamTexture, foam, FOAM_N, FOAM_N);
   await up.half('wet', scene.wetTexture(), await get('wet.f32'), TERRAIN_N, TERRAIN_N);
   await up.half('surf', scene.surfTexture(), await get('surf.f32'), TERRAIN_N, TERRAIN_N);
   await up.half('sky', scene.skyTex, await get('sky.f32'), SKY_SIZE[0], SKY_SIZE[1]);
@@ -138,5 +144,5 @@ export async function loadCachedState(ctx: Ctx, W: number, H: number, format: st
   console.log(`census after upload: ${JSON.stringify(await census())}`);
   await hardStop('upload');
   setPhase('setup');
-  return { device, sim, scene, terrain, ocean: manifest.ocean, time: manifest.scene.time, map, manifest };
+  return { device, sim, scene, terrain, ocean: manifest.ocean, time: manifest.scene.time, map, manifest, meanResidual };
 }

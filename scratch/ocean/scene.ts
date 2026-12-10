@@ -26,6 +26,8 @@ export interface SceneState {
   waterOff?: number;
   fadeOff?: number;
   chlorophyll?: number;
+  /** Factor from the simulated residual foam to the share of the surface it covers. */
+  foamScale?: number;
 }
 
 const q = new URLSearchParams(location.search);
@@ -201,6 +203,7 @@ export async function createScene(device: Device, context: unknown | null, width
       waterOff: st.waterOff ?? 0,
       fadeOff: st.fadeOff ?? 0,
       windAngle: ocean.windAngle,
+      foamScale: st.foamScale ?? 1,
       cascades: cascadesOf(ocean),
       ...tables(ocean),
       tile: [0, 0],
