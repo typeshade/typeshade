@@ -1324,3 +1324,69 @@ By eye (`sheet-8-shore.png`, `sheet-8-sequence.png`): along the shore a wave sho
 - No spray, no plunging lip: the surface is a height field.
 - The path tracer has none of this; the present path is not compared with a reference in the surf zone.
 - The surf model uses the offshore significant height everywhere. It has no shelter behind the island and no refraction loss.
+
+### 20.3 Photo metrics
+
+`bun photo-ref/measure.ts --png ... --width 480`, band `all`. Stills `still-8-final-A.png` to `-D.png`; sheet `sheet-8-before-after.png` (rows A to D; section 19, now).
+
+| | L* | a* | b* | C | g1g4 | g1rel | foamFrac | foamL | foamSdL | edgeGrad | isoRatio |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A section 19 | 54.5 | -16.1 | -2.8 | 16.7 | 1.04 | 0.36 | 3.2% | 82.1 | 3.2 | 8.2 | 2.7 |
+| A now | 51.3 | -18.7 | -3.7 | 19.4 | 1.01 | 0.35 | 1.2% | 81.9 | 4.3 | 10.1 | 3.6 |
+| A photos | 48.6 to 69.0 | -16.9 to -0.2 | -4.7 to -3.4 | 13.1 to 18.0 | 1.33 to 1.52 | 0.34 to 0.51 | 0 to 4.1% | 82.4 to 93.3 | 1.7 to 4.3 | 7.5 to 12.1 | 1.7 to 3.3 |
+| B section 19 | 35.7 | -5.6 | -14.6 | 15.8 | 1.16 | 0.36 | 0.1% | 73.9 | 3.2 | 15.1 | 1.9 |
+| B now | 35.1 | -5.8 | -15.0 | 16.2 | 1.18 | 0.36 | 0.1% | 75.1 | 4.2 | 15.1 | 1.8 |
+| C section 19 | 43.7 | -5.2 | -15.7 | 16.7 | 1.08 | 0.41 | 3.8% | 77.5 | 5.3 | 12.1 | 2.6 |
+| C now | 41.7 | -6.3 | -17.4 | 18.7 | 1.17 | 0.41 | 2.8% | 77.5 | 5.6 | 13.2 | 2.6 |
+| B, C photos | 37.7 to 44.5 | -5.3 to -2.0 | -22.2 to -3.2 | 5.1 to 22.9 | 1.03 to 1.48 | 0.35 to 0.55 | 2.3 to 5.7% | 77.5 to 86.3 | 5.7 to 8.8 | 13.0 to 16.9 | 2.3 to 4.6 |
+| D section 19 | 16.9 | -5.1 | 5.4 | 8.3 | 1.11 | 0.36 | 0% | | | | |
+| D now | 16.5 | -5.1 | 5.0 | 8.1 | 1.04 | 0.33 | 0% | | | | |
+| D photos | 3.8 to 34.1 | 2.8 to 4.5 | -6.5 to 1.9 | 3.9 to 8.4 | 0.89 to 2.18 | 0.26 to 0.50 | 0 to 0.7% | | | | |
+
+- Better: foam edges of C are now inside the photo range; the grey is gone.
+- Worse: A is more saturated than the photos (C 19.4, a* -18.7), and its foam patches are more ragged (isoRatio 3.6). Less grey foam and the removed band leave more bare turquoise water.
+- C lost a quarter of its bright foam share (3.8 to 2.8%), still inside the photo range. `foamSdL` of C stays just under it.
+- B still has water under the photos and almost no bright foam.
+- No photo of a surf zone is in the set, so the shore scenes have no measured target.
+
+### 20.4 Frame time after part 5, the demo and the submissions
+
+**The split changed again.** A still of the new shore camera S3 had one submission of 10.2 ms and stopped by the 10 ms rule. A frame is now **three** submissions, and the cuts follow the horizon of the camera (`waterBands(horizon)`, `scene.ts`). Further savings: the bed seen through the water takes a 12-step shadow march and no sand bump; the cell noise searches 4 cells; the foam takes one of its two ages where it can.
+
+1920 x 1080, 600 frames, three submissions, ms, median / p95 / max:
+
+| camera | submit to done | host + submit | frames above 16.6 ms | largest submission |
+| --- | --- | --- | --- | --- |
+| A | 12.20 / 14.50 / 16.80 | 12.90 / 15.00 / 17.80 | 7 | 7.7 |
+| B | 9.70 / 12.30 / 14.10 | 10.40 / 13.00 / 14.90 | 0 | 6.5 |
+| C | 11.20 / 12.70 / 14.60 | 11.90 / 13.40 / 15.60 | 0 | 6.5 |
+| S1 (along the shore) | 12.10 / 15.90 / 18.20 | 12.70 / 16.90 / 19.10 | 33 | 8.3 |
+| S3 (low, at the swash) | 15.10 / 18.00 / 19.40 | 15.80 / 18.70 / 20.50 | 183 | 8.4 |
+
+- **The budget of 16.6 ms at the maximum, met in 20.0, is not met after part 5** for A (by 1.2 ms, host included) and for the shore cameras. B and C meet it.
+- The shore cameras are new. They have no "before" time.
+- Next candidates: foam is the largest term on S3 (4.9 of about 15 ms in a profile before the last cuts), then the bed shading (2.7) and the surf waves (2.4). A band count that follows the measured load would drop one submit floor on open water.
+
+Demo: `interactive frames=300` (new bounded form), 1280 x 720: setup max 7.6 ms, sim 4.9, warm-up 5.3, frame 5.2, none above 8 ms. The camera was the default one over deep water, not the shore.
+
+Submissions (`results-realgpu/submissions-s20.txt`, 45 runs): warm 1,847 (max 9.6 ms), upload 11,115 (8.5), wet 2,872 (6.7), still 2,108 (**10.2**), frame 24,250 (9.2), floor 3,000 (5.0), demo setup 126 (7.6) and sim 1,505 (4.9). **One above 10 ms**, the S3 still named above (`s20-surf2S3.log`); the run stopped at it, and the split was made smaller before the next run. None above 25 ms.
+
+Deviations: commit `e76578435` added `results-realgpu/terrain.f32`, a raw float dump, against the rule of the task; a later commit untracks it, and the file stays in the pushed history. Several log names were used twice, so earlier logs of those names are overwritten and their submissions are not in the totals. The stills and most timing runs had no separate 10-second trial of their own after the first one of a step.
+
+### 20.5 Compiler findings and what was not run
+
+- `select(28, 12, c)` passed to an `i32` parameter is refused with `TS8003`, by the compiler and by the language service alike. WGSL takes the same expression. Whether this is intended was not checked against the rules. Repro:
+
+  ```ts
+  "use typeshade";
+  function count(steps: i32): f32 {
+    return f32(steps);
+  }
+  @fragment
+  export function fs(p: builtin<"position">): vec4 {
+    return vec4(count(select(28, 12, p.x > 0)), 0, 0, 1);
+  }
+  ```
+
+- `TS8052` (derivative after a non-uniform return) refused an early return that was wrong to write. That is the intended behaviour, not a finding.
+- Not run: repository tests, lint, format, the CPU oracle, `refcheck`, `prepare`, `errormap`, WebGL2. `check.ts` passed in both halves on every shader that imports a changed file (`water`, `water-cut`, `scene` and `scene-cut` keep the GLSL warning `TS8015`).
