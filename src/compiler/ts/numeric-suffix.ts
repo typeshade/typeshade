@@ -45,6 +45,10 @@ export function isNumericSuffixAt(sourceFile: ts.SourceFile, start: number): boo
   return numericSuffixesOf(sourceFile).some((s) => s.suffixStart === start);
 }
 
+export function isNumericSuffixName(sourceFile: ts.SourceFile, name: string): boolean {
+  return numericSuffixesOf(sourceFile).some((s) => sourceFile.text[s.suffixStart] === name);
+}
+
 export function numericSuffixMessage(sourceFile: ts.SourceFile, suffix: NumericSuffix): string {
   const written = `${suffix.literal}${sourceFile.text[suffix.suffixStart]}`;
   return `A number has no type suffix. Write "${suffix.literal}" in place of "${written}": its type comes from where it is used.`;

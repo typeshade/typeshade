@@ -1,7 +1,7 @@
 // Verifies: Rule 5.1, Rule 12.5 (docs/language-design.md; traced in reqs/).
 
 import { describe, expect, it } from 'vitest';
-import { bothRefuse, bothTake } from '../../testing/both-halves.js';
+import { bothHalves, bothRefuse, bothTake } from '../../testing/both-halves.js';
 
 const program = (expression: string, type = 'u32'): string =>
   `"use typeshade";\nexport function f(x: ${type}): ${type} { return ${expression}; }`;
@@ -20,6 +20,14 @@ describe('a type suffix on a number', () => {
 
   it('is refused for a number with separators', () => {
     bothRefuse(program('x + 1_000u'), 'TS8099', sentence('1_000', '1_000u'));
+  });
+
+  it('is refused once beside a declaration that the suffix looks like', () => {
+    bothRefuse(
+      '"use typeshade";\nexport function f(x: u32): u32 { const u = 2u; return x + u; }',
+      'TS8099',
+      sentence('2', '2u'),
+    );
   });
 
   it('is refused for a float suffix', () => {
@@ -47,7 +55,9 @@ describe('the neighbours of that refusal stay accepted', () => {
   });
 
   it('does not rename another parse error', () => {
-    const halves = bothTake('"use typeshade";\nexport function f(x: u32): u32 { return x + 1; }');
-    expect(halves.compiler).toEqual([]);
+    const halves = bothHalves(program('x + 1ux'));
+    expect(halves.compiler).toEqual([
+      'typeshade TS8030: An identifier or keyword cannot immediately follow a numeric literal.',
+    ]);
   });
 });
