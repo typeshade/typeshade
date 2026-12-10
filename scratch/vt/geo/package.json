@@ -1,0 +1,1 @@
+{ "name": "vt-geo", "private": true, "type": "module", "description": "Scratch stage 2a. meshoptimizer is MIT.", "dependencies": { "meshoptimizer": "0.22.0" } }
