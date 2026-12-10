@@ -12,8 +12,8 @@ const RENDER_WIDTH = WIDTH_ARG >= 0 ? Number(process.argv[WIDTH_ARG + 1]) : 192;
 const PPD = RENDER_WIDTH / RENDER_HFOV_DEG;
 const BANDS = ['far', 'mid', 'near'] as const;
 
-interface Rgb { w: number; h: number; d: Float32Array }
-interface Mask { polygon: [number, number][]; hfovDeg?: number | null; windMs?: number | null; note?: string }
+export interface Rgb { w: number; h: number; d: Float32Array }
+export interface Mask { polygon: [number, number][]; hfovDeg?: number | null; windMs?: number | null; note?: string }
 
 function decodePng(buf: Buffer): Rgb {
   let p = 8, w = 0, h = 0, ct = 2;
@@ -50,13 +50,13 @@ function decodeJpeg(buf: Buffer): Rgb {
   return { w: j.width, h: j.height, d };
 }
 
-function load(path: string): Rgb {
+export function load(path: string): Rgb {
   const b = readFileSync(path);
   return b[0] === 0x89 ? decodePng(b) : decodeJpeg(b);
 }
 
 const toLinear = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
-function boxResample(src: Rgb, w: number, h: number): Rgb {
+export function boxResample(src: Rgb, w: number, h: number): Rgb {
   const lin = new Float32Array(src.d.length);
   for (let i = 0; i < lin.length; i++) lin[i] = toLinear(src.d[i]!);
   const out = new Float32Array(w * h * 3), sx = src.w / w, sy = src.h / h;
@@ -77,13 +77,13 @@ function boxResample(src: Rgb, w: number, h: number): Rgb {
   return { w, h, d: out };
 }
 
-function crop(src: Rgb, x0: number, y0: number, w: number, h: number): Rgb {
+export function crop(src: Rgb, x0: number, y0: number, w: number, h: number): Rgb {
   const d = new Float32Array(w * h * 3);
   for (let y = 0; y < h; y++) for (let x = 0; x < w * 3; x++) d[y * w * 3 + x] = src.d[((y0 + y) * src.w + x0) * 3 + x]!;
   return { w, h, d };
 }
 
-function toLab(lin: Float32Array, n: number) {
+export function toLab(lin: Float32Array, n: number) {
   const L = new Float32Array(n), A = new Float32Array(n), B = new Float32Array(n);
   const f = (t: number) => (t > 216 / 24389 ? Math.cbrt(t) : (24389 / 27 * t + 16) / 116);
   for (let i = 0; i < n; i++) {
@@ -95,7 +95,7 @@ function toLab(lin: Float32Array, n: number) {
   return { L, A, B };
 }
 
-function inPolygon(poly: [number, number][], x: number, y: number) {
+export function inPolygon(poly: [number, number][], x: number, y: number) {
   let inside = false;
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
     const [xi, yi] = poly[i]!, [xj, yj] = poly[j]!;
