@@ -14,9 +14,9 @@ import {
 } from '../../lit-coerce.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import { noteDemand, softDemands } from '../../use-inference.js';
-import { skipParens } from '../function/return-checks.js';
 import { pushDiag } from '../push-diag.js';
 import { foldKindlessOrRefuse } from './kindless-division.js';
+import { skipParens } from './parentheses.js';
 import { bitOperandLeaf, integerOperand, noKindOperand } from './operand-reads.js';
 
 const peers = new WeakMap<ts.Node, ShaderType>();
@@ -51,6 +51,34 @@ export function notePeerOfBitwiseNot(
   if (inner !== undefined && peer !== undefined && isIntScalar(peer)) peers.set(inner, peer);
 }
 
+function isOperandOfBitwiseNot(node: ts.Expression): boolean {
+  let parent = node.parent;
+  while (ts.isParenthesizedExpression(parent)) parent = parent.parent;
+  return ts.isPrefixUnaryExpression(parent) && parent.operator === ts.SyntaxKind.TildeToken;
+}
+
+function inShiftAmount(node: ts.Expression): boolean {
+  let child: ts.Node = node;
+  let parent = child.parent;
+  while (
+    ts.isParenthesizedExpression(parent) ||
+    (ts.isPrefixUnaryExpression(parent) && parent.operator === ts.SyntaxKind.TildeToken)
+  ) {
+    child = parent;
+    parent = child.parent;
+  }
+  if (!ts.isBinaryExpression(parent) || parent.right !== child) return false;
+  const kind = parent.operatorToken.kind;
+  return (
+    kind === ts.SyntaxKind.LessThanLessThanToken ||
+    kind === ts.SyntaxKind.GreaterThanGreaterThanToken ||
+    kind === ts.SyntaxKind.GreaterThanGreaterThanGreaterThanToken ||
+    kind === ts.SyntaxKind.LessThanLessThanEqualsToken ||
+    kind === ts.SyntaxKind.GreaterThanGreaterThanEqualsToken ||
+    kind === ts.SyntaxKind.GreaterThanGreaterThanGreaterThanEqualsToken
+  );
+}
+
 export function lowerBitwiseNot(
   operand: Expr,
   node: ts.PrefixUnaryExpression,
@@ -71,6 +99,8 @@ export function lowerBitwiseNot(
     const target = peers.get(node) ?? kind;
     if (
       !isIntScalar(operand.type) &&
+      !inShiftAmount(node) &&
+      !isOperandOfBitwiseNot(node) &&
       reportIntLitRange(lowered, node.operand, target, sourceFile, diagnostics)
     )
       return undefined;

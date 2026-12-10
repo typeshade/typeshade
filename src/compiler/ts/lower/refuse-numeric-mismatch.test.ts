@@ -1,7 +1,8 @@
 // Verifies: Rule 5.4, Rule 5.1, Rule 12.5 (docs/language-design.md; traced in reqs/).
 
-import { describe, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { bothRefuse, bothTake } from '../../../testing/both-halves.js';
+import { wgslAt } from '../../../testing/direct-form.js';
 
 const program = (body: string, params = 'v: i32', result = 'i32'): string =>
   `"use typeshade";\nexport function f(${params}): ${result} { ${body} }`;
@@ -176,12 +177,16 @@ describe('a compound bit assignment from a conditional that does not fit', () =>
     );
   });
 
-  it('names the u32 range for a conditional shift amount that is too large', () => {
-    bothRefuse(
-      cond('let a = v; a <<= c ? 4294967296 : 1; return a;'),
-      'TS8003',
-      fit('4294967296', 'u32', U32),
-    );
+  it('keeps the sentence of main for a conditional shift amount past u32 or negative', () => {
+    for (const op of ['<<=', '>>=']) {
+      for (const arm of ['4294967296', '-1']) {
+        bothRefuse(
+          cond(`let a = v; a ${op} c ? ${arm} : 1; return a;`),
+          'TS8003',
+          `Bitwise "${op}" needs an i32 or u32 shift amount, got f32.`,
+        );
+      }
+    }
   });
 
   it('takes arms that fit', () => {
@@ -190,6 +195,74 @@ describe('a compound bit assignment from a conditional that does not fit', () =>
     }
     bothTake(cond('let a = v; a <<= c ? 3000000000 : 1; return a;'));
     bothTake(cond('let a = v; a &= c ? 3000000000 : 1; return a;', 'v: u32, c: boolean', 'u32'));
+  });
+});
+
+describe('a shift amount under unary ~', () => {
+  it('keeps the unary sentence of main when the literal does not fit', () => {
+    const unary = 'Unary "~" requires an i32 or u32 operand, got f32.';
+    for (const amount of ['~4294967296', '~~4294967296']) {
+      bothRefuse(program(`return v << ${amount};`), 'TS8003', unary);
+      bothRefuse(program(`return v >> ${amount};`), 'TS8003', unary);
+      bothRefuse(program(`let a = v; a <<= ${amount}; return a;`), 'TS8003', unary);
+    }
+  });
+
+  it('takes the shift amounts that main takes', () => {
+    bothTake(program('return v << 4294967296;'));
+    expect(wgslAt(bothTake(program('return v << ~5;')), 'O0')).toContain('(v << 26u)');
+  });
+
+  it('takes a conditional shift amount as main does', () => {
+    bothTake(cond('return v << (c ? -1 : 1);'));
+    bothRefuse(
+      cond('return v << (c ? 4294967296 : 1);'),
+      'TS8003',
+      'Bitwise "<<" needs an i32 or u32 shift amount, got f32.',
+    );
+  });
+});
+
+describe('a nested unary ~ over a literal that does not fit', () => {
+  it('keeps the unary sentence of main', () => {
+    const unary = 'Unary "~" requires an i32 or u32 operand, got f32.';
+    bothRefuse(program('return v & ~~4294967296;'), 'TS8003', unary);
+    bothRefuse(program('return v & ~~4294967296;', 'v: u32', 'u32'), 'TS8003', unary);
+  });
+
+  it('takes the nested form that fits', () => {
+    bothTake(program('return v & ~~5;'));
+  });
+});
+
+describe('a kindless bit tree beside a typed peer reads its bits', () => {
+  it('takes the bit trees of a written number only a u32 holds', () => {
+    const same = (body: string, bits: string): void => {
+      expect(wgslAt(bothTake(program(body)), 'O0')).toContain(bits);
+    };
+    same('return v & (0xFFFF0000 | 0);', '(v & -65536)');
+    same('return v & (3000000000 | 0);', '(v & -1294967296)');
+    same('return (3000000000 | 0) | v;', '(-1294967296 | v)');
+    same('return v & (0xFFFFFFFF ^ 0);', '(v & -1)');
+  });
+
+  const cast = (a: string, b: string, one: string, other: string): string =>
+    `Type mismatch: cannot bitwise ${a} and ${b} — WGSL has no implicit integer conversion. ` +
+    `Cast one side: ${one}(…) or ${other}(…), e.g. a + ${one}(b).`;
+
+  it('keeps the cast sentence of main for a u32 peer and a bit tree of a negative value', () => {
+    const u = 'v: u32';
+    bothRefuse(program('return v & ~5;', u, 'u32'), 'TS8003', cast('u32', 'i32', 'u32', 'i32'));
+    bothRefuse(program('return ~5 & v;', u, 'u32'), 'TS8003', cast('i32', 'u32', 'i32', 'u32'));
+    bothRefuse(
+      program('return v & (~5 | 1);', u, 'u32'),
+      'TS8003',
+      cast('u32', 'i32', 'u32', 'i32'),
+    );
+  });
+
+  it('names the folded value of an arithmetic fold beside a u32 peer', () => {
+    bothRefuse(program('return v & (0 - 6);', 'v: u32', 'u32'), 'TS8003', fit('-6', 'u32', U32));
   });
 });
 

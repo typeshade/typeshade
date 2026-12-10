@@ -1,4 +1,4 @@
-import type ts from 'typescript';
+import ts from 'typescript';
 import type { Expr } from '../../../core/ir/nodes.js';
 import { TS_CODES } from '../codes.js';
 import {
@@ -11,6 +11,7 @@ import { intLiteralRangeMessage } from '../int-range.js';
 import { numericMismatch } from '../numeric.js';
 import { logicalTypeKey as typeKey } from '../optional.js';
 import type { TsCompilerDiagnostic } from '../source-file.js';
+import { skipParens } from './expression/parentheses.js';
 import { pushDiag } from './push-diag.js';
 
 function refusePastRange(
@@ -56,6 +57,19 @@ export function refuseNumericMismatch(
   );
 }
 
+const ARITHMETIC_FOLDS = new Set([
+  ts.SyntaxKind.PlusToken,
+  ts.SyntaxKind.MinusToken,
+  ts.SyntaxKind.AsteriskToken,
+  ts.SyntaxKind.SlashToken,
+  ts.SyntaxKind.PercentToken,
+]);
+
+function isArithmeticFold(node: ts.Expression): boolean {
+  const inner = skipParens(node);
+  return ts.isBinaryExpression(inner) && ARITHMETIC_FOLDS.has(inner.operatorToken.kind);
+}
+
 export function refuseKindlessPastTypedPeer(
   left: Expr,
   leftNode: ts.Expression,
@@ -69,6 +83,7 @@ export function refuseKindlessPastTypedPeer(
     [right, rightNode, left],
   ] as const) {
     if (!isKindlessBitwise(written) || isKindlessBitwise(peer) || !isIntScalar(peer.type)) continue;
+    if (!isArithmeticFold(node)) continue;
     const bad = outOfRangeIntLit(written, node, peer.type);
     if (bad === undefined) continue;
     pushDiag(
