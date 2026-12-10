@@ -1,0 +1,75 @@
+import { describe, expect, it } from 'vitest';
+import { bothTake } from '../../testing/both-halves.js';
+import { compileModule } from '../../core/oracle.js';
+import { fixpoint } from '../../core/passes/opt/optimize.js';
+
+const program = (names: readonly [string, string]): string => `"use typeshade";
+interface VsOut {
+  pos: builtin<"position">;
+  uv: vec2;
+}
+@vertex
+export function vs(vi: builtin<"vertex_index">): VsOut {
+  const p: vec2 = vec2(f32(vi), 0);
+  return { pos: vec4(p, 0, 1), uv: p };
+}
+function sum(a: f32, b: f32, c: f32): f32 {
+  let r: f32 = 0;
+  for (let j = 0; j < 2; j++) {
+    let ${names[0]}: f32 = a * f32(j + 1);
+    if (c > 0) {
+      let ${names[1]}: f32 = b * 10;
+      r += ${names[0]} + ${names[1]};
+    }
+  }
+  return r;
+}
+export function shade(a: f32, b: f32, c: f32): f32 {
+  return sum(a, b, c);
+}
+@fragment
+export function fs(v: VsOut): vec4 {
+  return vec4(sum(v.uv.x, v.uv.y, 1), 0, 0, 1);
+}`;
+
+const expected = (a: number, b: number, c: number): number => {
+  let r = 0;
+  for (let j = 0; j < 2; j++) if (c > 0) r += a * (j + 1) + b * 10;
+  return r;
+};
+
+const declared = (text: string, re: RegExp): string[] => [...text.matchAll(re)].map((m) => m[1]!);
+const distinct = (names: readonly string[]): boolean => new Set(names).size === names.length;
+
+describe.each([
+  ['t', '_t'],
+  ['_t', '__t'],
+  ['__t', 't'],
+  ['t', '_u0_t'],
+] as const)('unrolled copies of the locals `%s` and `%s`', (first, second) => {
+  const { result } = bothTake(program([first, second]));
+  const module = result.module;
+
+  it('keeps the value of the CPU oracle', () => {
+    const run = compileModule(fixpoint(module)).fns.shade!;
+    for (const args of [
+      [0.5, 2, 1],
+      [3, -1, 1],
+      [3, -1, -1],
+    ] as const)
+      expect(run(...args), `args=${args.join()}`).toBeCloseTo(expected(...args), 4);
+  });
+
+  it('declares no name twice in WGSL', () => {
+    const names = declared(result.wgsl!, /\b(?:let|var) (\w+)/g);
+    expect(distinct(names.filter((n) => n.includes('_u')))).toBe(true);
+    expect(result.wgsl).not.toMatch(/_u\d+_t\b.*\n.*\b_u\d+_t\b = /);
+  });
+
+  it('declares no name twice and none with a double underscore in GLSL', () => {
+    const glsl = result.glsl!.fragment;
+    const names = declared(glsl, /\b(?:float|int|uint) (\w+) =/g);
+    expect(distinct(names.filter((n) => n.includes('_u')))).toBe(true);
+    for (const n of names) expect(n).not.toContain('__');
+  });
+});
