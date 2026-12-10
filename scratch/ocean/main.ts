@@ -10,7 +10,7 @@ import { refcheck } from './refcheck.ts';
 import { errorMap } from './errormap.ts';
 import { prepare } from './prepare.ts';
 import { frameTime } from './frametime.ts';
-import { hazeFor, liveFoamScale, stills } from './stills.ts';
+import { exposureFor, hazeFor, liveFoamScale, stills, VISIBILITY_KM } from './stills.ts';
 import { loadCachedState } from './cacheworld.ts';
 import type { TerrainPace } from './terragen.ts';
 
@@ -253,7 +253,7 @@ async function interactive() {
   let s = { ...DEFAULTS };
   await sim.bake(s);
   const cam: CameraState = { azimuth: 2.5, elevation: 0.08, radius: 20, height: 6 };
-  const st: SceneState = { sunElevation: 0.5, sunAzimuth: 2.9, exposure: 8, haze: hazeFor(20) };
+  const st: SceneState = { sunElevation: 0.5, sunAzimuth: 2.9, exposure: exposureFor(0.5), haze: hazeFor(VISIBILITY_KM) };
   let index = 0;
   const canvas = document.getElementById('c') as HTMLCanvasElement;
   let drag = false;

@@ -73,7 +73,10 @@ export function srgb(c: vec3): vec3 {
 // AgX display transform of Troy Sobotka, as three.js writes it (`AgXToneMapping` in
 // src/renderers/shaders/ShaderChunk/tonemapping_pars_fragment.glsl.js, after Filament pull
 // request 7236). The sigmoid polynomial is the one three.js takes from B. Wrensch, "Minimal AgX
-// Implementation". Input and output are linear sRGB; no AgX "look" is applied.
+// Implementation". Input and output are linear sRGB. One part of an AgX "look" is applied: a
+// saturation of AGX_SATURATION about the luma, between the sigmoid and the outset.
+const AGX_SATURATION: f32 = 1.2;
+
 function agxContrast(x: vec3): vec3 {
   const x2 = x * x;
   const x4 = x2 * x2;
@@ -89,7 +92,9 @@ export function tonemap(c: vec3): vec3 {
   const maxEv = 4.026069;
   const scene = inset * (toRec2020 * c);
   const encoded = clamp((log2(max(scene, vec3(1e-10))) - vec3(minEv)) / (maxEv - minEv), vec3(0), vec3(1));
-  const curved = outset * agxContrast(encoded);
+  const sigmoid = agxContrast(encoded);
+  const gray = vec3(dot(sigmoid, vec3(0.2126, 0.7152, 0.0722)));
+  const curved = outset * (gray + (sigmoid - gray) * AGX_SATURATION);
   const linear = toSrgb * max(curved, vec3(0)) ** vec3(2.2);
   return srgb(clamp(linear, vec3(0), vec3(1)));
 }

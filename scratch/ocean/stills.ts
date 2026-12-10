@@ -7,8 +7,16 @@ import type { PostMode } from './scene.ts';
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
+/** Marine haze of the daytime stills, as a meteorological range in km (REPORT.md section 19). */
+export const VISIBILITY_KM = 50;
+/** Display exposure by sun elevation: 6 at the low sun of scene D, 14 from 0.5 rad up (REPORT.md section 19). */
+export function exposureFor(sunElevation: number) {
+  const f = Math.min(Math.max((sunElevation - 0.08) / 0.42, 0), 1);
+  return 6 + 8 * f * f * (3 - 2 * f);
+}
+
 export function viewFromQuery(num: (k: string, d: number) => number) {
-  const st = { sunElevation: num('sun', 0.5), sunAzimuth: num('saz', 2.9), exposure: num('exp', 4), chlorophyll: num('chl', 0.2), debug: num('debug', 0), foamScale: 1, haze: hazeFor(num('vis', 20)) };
+  const st = { sunElevation: num('sun', 0.5), sunAzimuth: num('saz', 2.9), exposure: num('exp', exposureFor(num('sun', 0.5))), chlorophyll: num('chl', 0.2), debug: num('debug', 0), foamScale: 1, haze: hazeFor(num('vis', VISIBILITY_KM)) };
   const cam = { azimuth: num('az', 2.5), elevation: num('el', 0), radius: num('r', 20), height: num('hgt', 6), tx: num('tx', -300), tz: num('tz', 0), fov: num('fov', 0.9) };
   return { st, cam };
 }
@@ -128,11 +136,22 @@ export async function stills(ctx: Ctx) {
     out.done = true;
     return;
   }
+  // sweep=exposure:visibilityKm,... draws more variants from the same upload, for tuning.
+  const swept: Record<string, string> = {};
+  for (const item of (params.get('sweep') ?? '').split(',').filter(Boolean)) {
+    const [e, v] = item.split(':').map(Number);
+    st.exposure = e!;
+    st.haze = hazeFor(v!);
+    scene.resetHistory();
+    setPhase('still');
+    for (let i = 0; i < n; i++) await frame(i);
+    swept[`raw/sweep-${tag}-e${e}-v${v}.png`] = pngOf((await scene.read()) as Uint8Array, W, H);
+  }
   const px = (await scene.read()) as Uint8Array;
   const c = await census();
   console.log(`census: ${JSON.stringify(c)}`);
   await hardStop('end of run');
-  out.files = { [`still-6-${tag}.png`]: pngOf(px, W, H) };
+  out.files = Object.keys(swept).length ? swept : { [`still-${num('part', 7)}-${tag}.png`]: pngOf(px, W, H) };
   if (num('raw', 0) === 1) (out.files as Record<string, string>)[`raw/aa-${tag}.rgba`] = b64(new Float32Array(new Uint8Array(px).buffer));
   out.done = true;
 }

@@ -1118,3 +1118,28 @@ No frame above 16.6 ms. The single submissions of these runs are at most 8.6 ms.
 - `e9902c054` committed `results-realgpu/terrain.f32` (4 MB, untracked before this part) by mistake. `0e4e03a05` untracks it. It stays in the history of this branch.
 - **TypeShade finding:** `pow(a, b)` on `vec3` is refused by `compile()` (TS8004, "pow was removed: write a ** b") while the language service of `check.ts` reports nothing. Rule 12.7 wants one answer.
 - Not run: repository tests, lint, format, the CPU oracle, `refcheck`, `prepare`, the demo, WebGL2. `check.ts` passed on `water`, `post`, `sky`, `scene` and `bed` (`water` keeps its earlier GLSL warning TS8015).
+
+## 19. Material stage against the photo baseline (2026-12-10, RTX 2080)
+
+Configuration: branch `claude/scratch-ocean-measurement`, start `4c294520`, photo baseline `77dfd0a4b` (copy of `scratch/ocean/photo-ref` of `claude/ocean-photo-ref` at `57c0169`). Chrome `HeadlessChrome/158.0.0.0`, adapter `nvidia / turing` (GeForce RTX 2080), Windows 11, WebGPU tier, `tools/runlow.ps1`, `duty=0.7`, one browser at a time. Stills run: `tools/still.sh`.
+
+### 19.0 What the photo baseline measured
+
+`photo-ref/measure.ts --stills` reads `still-6-before-A.png` to `-D.png`. Those are the stills **before** part 6 (exposure 4, no haze, old foam), not its result. The ranges of the photos hold; the "stills" column of `baseline.md` is one part old. The stills of part 6 (`still-6-after-*`), measured at width 480, band `all`:
+
+| still-6-after | L* | a* | b* | C | sdL | g1rel | foamFrac |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| A | 44.5 | -12.7 | -1.6 | 13.4 | 10.3 | 0.31 | 2.1% |
+| B | 22.9 | -3.5 | -12.2 | 12.9 | 10.5 | 0.26 | 0.0% |
+| C | 30.3 | -2.5 | -13.5 | 13.9 | 13.5 | 0.30 | 1.9% |
+| D | 17.8 | -4.5 | 3.4 | 6.5 | 11.1 | 0.26 | 0% |
+
+These are the "before" values of this section.
+
+### 19.1 Step a: exposure and haze
+
+- Exposure follows the sun elevation: 6 at 0.08 rad (scene D), 14 from 0.5 rad up (`exposureFor`, `stills.ts`). Part 6 used 8 everywhere.
+- The marine haze has a meteorological range of 50 km, not 20 km.
+- AgX stays. It gets a saturation of 1.2 about the luma between the sigmoid and the outset (`AGX_SATURATION`, `src/optics.shade.ts`). This is a choice of mine that changes what a viewer sees; nobody approved it.
+- Chosen from sweeps of B (exposure 8 to 22) and D (4 to 8), without the saturation. Haze 30 km against 50 km moved the water metrics of B by less than 0.5 L*.
+- After the step: B L* 32.0, C* 17.0, b* -16.2; D L* 13.9, C* 7.0. TAA is unchanged.
