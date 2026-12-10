@@ -2,13 +2,14 @@ import { createServer } from 'node:http';
 import { createSecureServer } from 'node:http2';
 import { createReadStream, readFileSync, statSync, existsSync } from 'node:fs';
 import { extname, join, normalize } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const args = process.argv.slice(2);
 const opt = (name, fallback) => {
   const i = args.indexOf(`--${name}`);
   return i >= 0 ? args[i + 1] : fallback;
 };
-const root = opt('root', new URL('.', import.meta.url).pathname);
+const root = opt('root', fileURLToPath(new URL('.', import.meta.url)));
 const outDir = join(root, 'out');
 const port = Number(opt('port', '8080'));
 const protocol = opt('protocol', 'h1');
@@ -28,7 +29,7 @@ const startedAt = performance.now();
 
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.tsvt': 'application/octet-stream' };
 const resolve = (path) => {
-  const clean = normalize(decodeURIComponent(path.split('?')[0])).replace(/^(\.\.[/\\])+/, '');
+  const clean = normalize(decodeURIComponent(path.split('?')[0])).replaceAll('\\', '/').replace(/^(\.\.\/)+/, '');
   if (clean === '/' || clean === '/index.html') return join(root, 'index.html');
   if (clean.startsWith('/assets/')) {
     for (const base of [join(root, 'assets'), outDir]) {
@@ -82,7 +83,17 @@ const pace = (n) => {
   nextFree = Math.max(now, nextFree) + (n / bandwidth) * 1000;
   return nextFree - now;
 };
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// Why: setTimeout ticks at about 15.6 ms on Windows, which would cap the paced bandwidth near 1 MB/s.
+const sleep =
+  process.platform === 'win32'
+    ? (ms) =>
+        new Promise((done) => {
+          const end = performance.now() + ms;
+          const spin = () => (performance.now() >= end ? done() : setImmediate(spin));
+          if (ms > 20) setTimeout(spin, ms - 17);
+          else spin();
+        })
+    : (ms) => new Promise((r) => setTimeout(r, ms));
 const stallUntil = new WeakMap();
 const connectionOf = (req) => req.stream?.session ?? req.socket;
 
@@ -141,8 +152,10 @@ const handler = async (req, res) => {
   const bytes = end - start + 1;
   const entry = { wallArrived: Date.now(), wallDone: 0, url: req.url.split('?')[0], range: rangeHeader, bytes, arrived, latency: 0, stalls: 0, stallMs: 0, headersAt: 0, doneAt: 0 };
   log.push(entry);
+  let closed = false;
+  res.on('close', () => (closed = true));
   const rand = rngFor(`${req.url}|${rangeHeader}`);
-  entry.latency = file.endsWith('.tsvt') || file.includes('/out/') ? drawLatency(rand) : 0;
+  entry.latency = file.endsWith('.tsvt') || file.replaceAll('\\', '/').includes('/out/') ? drawLatency(rand) : 0;
   const packets = Math.ceil(bytes / MSS) + 1;
   entry.stalls = loss > 0 && entry.latency > 0 ? poisson(rand, packets * loss) : 0;
   const stallAt = entry.stalls ? Math.floor(rand() * Math.max(1, bytes - 1)) : -1;
@@ -154,8 +167,6 @@ const handler = async (req, res) => {
   let sent = 0;
   let stalled = entry.stalls === 0;
   const connection = connectionOf(req);
-  let closed = false;
-  res.on('close', () => (closed = true));
   entry.aborted = false;
   for await (const chunk of stream) {
     if (closed) {
@@ -176,7 +187,17 @@ const handler = async (req, res) => {
     if (wait > 0) await sleep(wait);
     sent += chunk.length;
     if (closed) continue;
-    if (!res.write(chunk)) await new Promise((r) => res.once('drain', r));
+    if (!res.write(chunk)) {
+      await new Promise((r) => {
+        const settle = () => {
+          res.off('drain', settle);
+          res.off('close', settle);
+          r();
+        };
+        res.on('drain', settle);
+        res.on('close', settle);
+      });
+    }
   }
   if (!closed) res.end();
   entry.sent = sent;
@@ -186,7 +207,7 @@ const handler = async (req, res) => {
 
 const label = `protocol=${protocol} dist=${dist} latency=${base} median=${median} sigma=${sigma} alpha=${alpha} xm=${xm} seed=${seed} loss=${loss} rto=${rto} bandwidth=${bandwidth || 'unlimited'}`;
 if (protocol === 'h2') {
-  const dir = new URL('./tools/cert/', import.meta.url).pathname;
+  const dir = fileURLToPath(new URL('./tools/cert/', import.meta.url));
   const server = createSecureServer({ key: readFileSync(join(dir, 'key.pem')), cert: readFileSync(join(dir, 'cert.pem')), allowHTTP1: true }, handler);
   server.listen(port, () => console.log(`https/h2 on :${port} ${label}`));
 } else {

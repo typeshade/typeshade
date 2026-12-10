@@ -1,51 +1,18 @@
 // Preload for the committed scripts on the Windows desktop: node -r ./results-realgpu/desktop.cjs <script>
 // 1. chromium.launch uses the installed Chrome on the real GPU instead of SwiftShader.
-// 2. measure.cjs gets a patched copy of serve.mjs (Windows paths and Windows timer resolution).
-// 3. With VT_GPU=1 the page records GPU timestamps per submission and stops above VT_LIMIT_MS (10).
+// 2. With VT_GPU=1 the page records GPU timestamps per submission and stops above VT_LIMIT_MS (10).
 const cp = require('node:child_process');
-const fs = require('node:fs');
-const path = require('node:path');
-const { pathToFileURL } = require('node:url');
 const { chromium } = require('playwright');
 
-const vt = path.resolve(__dirname, '..');
-const local = path.join(__dirname, 'local');
 const limit = Number(process.env.VT_LIMIT_MS || '10');
 const instrumented = process.env.VT_GPU === '1';
 let server = null;
 
-function patchServer() {
-  const edits = [
-    // normalize() turns "/" into "\" on Windows, so the index and /assets/ routes never match.
-    ["const clean = normalize(decodeURIComponent(path.split('?')[0]))", "const clean = normalize(decodeURIComponent(path.split('?')[0])).replaceAll('\\\\', '/')"],
-    ["new URL('.', import.meta.url).pathname", JSON.stringify(vt.replaceAll('\\', '/') + '/')],
-    ["new URL('./tools/cert/', import.meta.url).pathname", JSON.stringify(pathToFileURL(path.join(vt, 'tools/cert/')).pathname.slice(1))],
-    // On Linux every file under out/ gets latency. join() gives backslashes on Windows.
-    ["file.includes('/out/')", "file.replaceAll('\\\\', '/').includes('/out/')"],
-    // setTimeout ticks at 15.6 ms on Windows, which would cap the paced bandwidth near 1 MB/s.
-    [
-      'const sleep = (ms) => new Promise((r) => setTimeout(r, ms));',
-      'const sleep = (ms) => new Promise((done) => { const end = performance.now() + ms; const spin = () => (performance.now() >= end ? done() : setImmediate(spin)); if (ms > 20) setTimeout(spin, ms - 17); else spin(); });',
-    ],
-  ];
-  let code = fs.readFileSync(path.join(vt, 'serve.mjs'), 'utf8');
-  for (const [from, to] of edits) {
-    if (!code.includes(from)) throw new Error(`serve.mjs changed, cannot patch: ${from}`);
-    code = code.replace(from, () => to);
-  }
-  fs.mkdirSync(local, { recursive: true });
-  const out = path.join(local, 'serve-patched.mjs');
-  fs.writeFileSync(out, code);
-  return out;
-}
-
 const spawn = cp.spawn;
 cp.spawn = (cmd, argv, opts) => {
-  if (argv?.[0]?.endsWith('serve.mjs')) {
-    server = spawn(cmd, [patchServer(), ...argv.slice(1)], opts);
-    return server;
-  }
-  return spawn(cmd, argv, opts);
+  const child = spawn(cmd, argv, opts);
+  if (argv?.[0]?.endsWith('serve.mjs')) server = child;
+  return child;
 };
 
 function instrument(limitMs) {
@@ -69,9 +36,9 @@ function instrument(limitMs) {
     const encoder = createCommandEncoder.call(this, desc);
     if (!stats.timestamps) return encoder;
     const slot = pool.pop() || {
-      set: this.createQuerySet({ type: 'timestamp', count: 8 }),
-      resolve: this.createBuffer({ size: 64, usage: GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC }),
-      read: this.createBuffer({ size: 64, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }),
+      set: this.createQuerySet({ type: 'timestamp', count: 16 }),
+      resolve: this.createBuffer({ size: 128, usage: GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC }),
+      read: this.createBuffer({ size: 128, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }),
     };
     let n = 0;
     for (const name of ['beginRenderPass', 'beginComputePass']) {
