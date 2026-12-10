@@ -669,3 +669,19 @@ The two key refusals are one code path for the Runtime and the Device (`refuseUn
 | D59 | Rule 10.2 of `docs/language-design.md` says "`requestCallDevice` in `src/core/host-entry.ts`". The function now lives in `src/core/host-entry/request-device.ts`. Editing the rule needs the proposal widened (`rules:`), so this part leaves the sentence as it is. `host-entry.ts` re-exports the function and keeps the `Implements: Rule 10.2` marker, so `RULE-1002` is unchanged. | Open: a pull request that widens this proposal fixes the sentence and the marker. |
 
 **Not run.** The compile gate and the user journeys need WebGPU, which this container lacks.
+
+## Milestone 3 record, part 7 (follow-up to part 6)
+
+**Delivered.** An Opus review of part 6 found three gaps. This part closes them.
+
+- D43 tests: `src/runtime/runtime.test.ts` pins that a named `maxUniformBufferBindingSize` raises the requested `maxBufferSize` to it, and that a named binding size above the adapter's `maxBufferSize` is capped at the adapter value. Each test asserts `createDevice` and `createRuntime` on the same adapter.
+- D49 text: the refusal of `kernelOnlyTexture` for a tier other than `cpu` keeps the reason that `cpuFormatGap` gives and cites Rule 11.11, the rule of the WebGL2 Device. Rule 11.7 is the CPU-tier rule. `src/core/cpu-texture.ts` exports `cpuFormatNames` for the list of formats.
+- D59: Rule 10.2 of `docs/language-design.md` names `src/core/host-entry/request-device.ts`. The `Implements: Rule 10.2` marker moved from the re-export in `src/core/host-entry.ts` to `requestCallDevice`.
+
+**Diagnostic text that changed.** OD-14, change 3: the agent chose the words.
+
+| Reached from                                                            | Before                                                                                     | After                                                                                                                                                        | Test                                       |
+| ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------ |
+| `device.texture({ format: 'bc1-rgba-unorm' })` on a WebGL2 Device (D49) | `texture(): a bc1-rgba-unorm texture is not supported yet on the webgl2 tier (Rule 11.7).` | `texture(): a bc1-rgba-unorm texture is not supported yet on the webgl2 tier (Rule 11.11); a kernel call holds it in CPU memory, which holds <CPU formats>.` | `src/runtime/runtime.test.ts`, WebGL2 tier |
+
+**Deviations.** D59 is closed: the sentence and the marker now name the file that holds the code.

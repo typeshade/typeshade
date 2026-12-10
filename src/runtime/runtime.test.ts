@@ -23,6 +23,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, expectTypeOf, it, vi } from 'vitest';
 import { compile } from '../compiler/ts/compile.js';
 import { packModule } from '../compiler/ts/pack.js';
+import { cpuFormatNames } from '../core/cpu-texture.js';
 import type { ConsoleEvent } from '../core/console.js';
 import { configure, copyOf, residentState } from '../core/resident.js';
 import { array } from '../runtime.js';
@@ -2317,7 +2318,9 @@ declare const img: texture_storage_2d<"rgba8snorm", "write">;
     // A storage texture is a texture like any: a dispatch holds its texels as a memory root.
     expect(texture({ size: [4, 4], format: 'rgba8unorm', storage: true })).not.toThrow();
     expect(texture({ size: [4, 4], format: 'bc1-rgba-unorm' })).toThrow(
-      'texture(): a bc1-rgba-unorm texture is not supported yet on the webgl2 tier (Rule 11.7).',
+      'texture(): a bc1-rgba-unorm texture is not supported yet on the webgl2 tier (Rule 11.11); a kernel call holds it in CPU memory, which holds ' +
+        cpuFormatNames() +
+        '.',
     );
     const f = device.frame();
     expect(() => f.pass({ color: [{} as never] }, () => {})).toThrow(
@@ -4474,6 +4477,32 @@ describe('the device limits the runtime requests (change 0051)', () => {
     for (const { requestDevice } of [device, legacy])
       expect(requestDevice.mock.calls[0]![0]).toMatchObject({
         requiredLimits: { maxBufferSize: 1 << 28 },
+      });
+  });
+
+  it('raises maxBufferSize to a named maxUniformBufferBindingSize, for a Device and a Runtime', async () => {
+    const options = { limits: { maxUniformBufferBindingSize: 1 << 16 } };
+    const adapterLimits = { ...WIDE, maxUniformBufferBindingSize: 1 << 17, maxBufferSize: 1 << 20 };
+    const device = fakeAdapter(adapterLimits);
+    await withAdapter(device.adapter, () => createDevice({ prefer: ['webgpu'], ...options }));
+    const legacy = fakeAdapter(adapterLimits);
+    await withAdapter(legacy.adapter, () => createRuntime(options));
+    for (const { requestDevice } of [device, legacy])
+      expect(requestDevice.mock.calls[0]![0]).toMatchObject({
+        requiredLimits: { maxUniformBufferBindingSize: 1 << 16, maxBufferSize: 1 << 16 },
+      });
+  });
+
+  it('caps maxBufferSize raised for a named maxUniformBufferBindingSize at the adapter value', async () => {
+    const options = { limits: { maxUniformBufferBindingSize: 1 << 17 } };
+    const adapterLimits = { ...WIDE, maxUniformBufferBindingSize: 1 << 18, maxBufferSize: 1 << 16 };
+    const device = fakeAdapter(adapterLimits);
+    await withAdapter(device.adapter, () => createDevice({ prefer: ['webgpu'], ...options }));
+    const legacy = fakeAdapter(adapterLimits);
+    await withAdapter(legacy.adapter, () => createRuntime(options));
+    for (const { requestDevice } of [device, legacy])
+      expect(requestDevice.mock.calls[0]![0]).toMatchObject({
+        requiredLimits: { maxUniformBufferBindingSize: 1 << 17, maxBufferSize: 1 << 16 },
       });
   });
 
