@@ -32,6 +32,11 @@ export class Scheduler {
     this.pump();
   }
 
+  done(key: number) {
+    this.loading.delete(key);
+    this.pump();
+  }
+
   isLoading(key: number) {
     return this.loading.has(key);
   }
@@ -74,10 +79,12 @@ export class Scheduler {
       this.archive
         .fetchRange(start, length)
         .then((data) => this.onRange({ refs: run, data, start }))
-        .catch((e) => console.error('range failed', e))
+        .catch((e) => {
+          console.error('range failed', e);
+          for (const r of run) this.loading.delete(r.key);
+        })
         .finally(() => {
           this.active--;
-          for (const r of run) this.loading.delete(r.key);
           this.pump();
         });
     }

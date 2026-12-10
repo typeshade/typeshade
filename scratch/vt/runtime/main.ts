@@ -183,6 +183,12 @@ async function main() {
     let n = 0;
     while (uploadQueue.length && (n < cfg.uploadsPerFrame || !tailReady)) {
       const item = uploadQueue[0];
+      if (cache.isResident(item.ref.key)) {
+        uploadQueue.shift();
+        item.bitmap.close();
+        scheduler.done(item.ref.key);
+        continue;
+      }
       const slot = cache.allocate(item.ref.key, frameNo);
       if (slot === null) {
         m.uploadStalls++;
@@ -193,6 +199,7 @@ async function main() {
       device.queue.copyExternalImageToTexture({ source: item.bitmap, flipY: false }, { texture: cache.atlas, origin: [x, y, layer] }, [cache.stride, cache.stride]);
       item.bitmap.close();
       cache.publish(item.ref, slot);
+      scheduler.done(item.ref.key);
       const needed = firstNeeded.get(item.ref.key);
       if (needed !== undefined) {
         m.latencies.push(performance.now() - needed);
@@ -299,6 +306,7 @@ async function main() {
   };
 
   let queued = 0;
+  w.vtState = () => ({ frameNo, queued, readbacks: m.readbacks, pending: scheduler.pending(), uploads: uploadQueue.length, wanted: latestWanted.length, missing: latestWanted.filter((r) => !cache.isResident(r.key)).length, busy: stagingBusy.join(), stalls: m.uploadStalls, resident: cache.resident.size });
   const frame = (now: number) => {
     if (finished && cfg.mode === 'path') return;
     if (queued >= 2) return void requestAnimationFrame(frame);
