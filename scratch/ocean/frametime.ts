@@ -13,6 +13,7 @@ export async function frameTime(ctx: Ctx) {
   const W = num('w', 1920), H = num('h', 1080);
   const wanted = num('frames', 400), maxSeconds = num('maxsec', 60), duty = Math.min(1, num('duty', 0.7));
   const tag = params.get('tag') ?? 'scene';
+  const split = num('split', 0) === 1;
   const st = { sunElevation: num('sun', 0.5), sunAzimuth: num('saz', 2.9), exposure: num('exp', 4), chlorophyll: num('chl', 0.2), debug: 0 };
   const cam = { azimuth: num('az', 2.5), elevation: num('el', 0), radius: num('r', 20), height: num('hgt', 6), tx: num('tx', -300), tz: num('tz', 0), fov: num('fov', 0.9) };
   const { device, sim, scene, ocean, time } = await loadCachedState(ctx, W, H, 'rgba8unorm', st, { map: false, open: 0 });
@@ -31,14 +32,18 @@ export async function frameTime(ctx: Ctx) {
     const gpu: number[] = [], host: number[] = [];
     const start = performance.now();
     while (gpu.length < count && (performance.now() - start) / 1000 < seconds) {
-      const t0 = performance.now();
-      const frame = await draw(parts);
-      const t1 = performance.now();
-      await frame.submit();
-      const t2 = performance.now();
-      host.push(t1 - t0);
-      gpu.push(t2 - t1);
-      await sleep((t2 - t1) * (1 / duty - 1));
+      let before = 0, after = 0;
+      for (const part of split ? [{ ...parts, screenPass: false }, { ...parts, scenePass: false }] : [parts]) {
+        const t0 = performance.now();
+        const frame = await draw(part);
+        const t1 = performance.now();
+        await frame.submit();
+        before += t1 - t0;
+        after += performance.now() - t1;
+      }
+      host.push(before);
+      gpu.push(after);
+      await sleep(after * (1 / duty - 1));
     }
     return { gpu, host };
   };
@@ -52,7 +57,7 @@ export async function frameTime(ctx: Ctx) {
   const ai = (device.native as any).adapterInfo;
   const row = (name: string, v: number[]) => `${name}: median ${quantile(v, 0.5).toFixed(2)} ms, p95 ${quantile(v, 0.95).toFixed(2)} ms, max ${Math.max(...v).toFixed(2)} ms`;
   const lines = [
-    `frametime ${tag}: ${W}x${H}, ${full.gpu.length} frames, adapter ${ai ? `${ai.vendor} / ${ai.architecture}` : 'n/a'}`,
+    `frametime ${tag}: ${W}x${H}, ${full.gpu.length} frames${split ? ', two submissions per frame (their sum, so two submit floors)' : ''}, adapter ${ai ? `${ai.vendor} / ${ai.architecture}` : 'n/a'}`,
     row('submit to done (GPU, with the submit floor)', full.gpu),
     row('host work before submit', full.host),
     row('host + submit to done', total),
