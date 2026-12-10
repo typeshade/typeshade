@@ -269,7 +269,7 @@ async function start() {
 
   $('status').textContent = 'Warming up the shore';
   const warmSeconds = Number(params.get('warm') ?? 8);
-  time = await ocean.warm(s, sun, warmSeconds, 0.5, (done, total) => {
+  time = await ocean.warm(s, sun, warmSeconds, Number(params.get('warmdt') ?? 0.5), (done, total) => {
     $('status').textContent = `Warming up the shore ${done} of ${total}`;
   });
   apply(PRESETS[params.get('scene') ?? ''] ? params.get('scene')! : 'A');

@@ -2,7 +2,7 @@
 <meta name="claude:viewport-fit-sides" content="cover" />
 <meta
   name="claude:search"
-  content="A live ocean rendered in your browser with WebGPU. The waves come from an FFT simulation, with sun glitter and refraction down to a sandy sea floor. Every shader is written in TypeShade, a TypeScript-syntax shading language compiled to WGSL. Below the canvas: how it works, the measured error against a path-traced reference, and frame times from an RTX 2080."
+  content="A live ocean rendered in your browser with WebGPU. The waves come from an FFT simulation, with sun glitter and refraction down to a sandy sea floor. Every shader is written in TypeShade, a TypeScript-syntax shading language compiled to WGSL. Below the canvas: how it works, the measured error against a path-traced reference, and frame times from one RTX 2080."
 />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -505,7 +505,7 @@
     </p>
     <p class="reason" id="fallback-reason"></p>
     <img
-      src="sheet-4c-A-to-D.png"
+      src="sheet-4c2-A-to-D.png"
       alt="Comparison sheet. Four rows, scenes A to D. Columns: the TypeShade present path, the path-traced reference, and their difference."
     />
     <p class="reason">
@@ -568,12 +568,14 @@
     <p>
       To know whether the fast path is right, the project also contains a reference path tracer
       written in TypeShade. It traces light through the same wave cascades, the same sky, the same
-      sea floor and the same water. The comparison below uses two independent seeds of 2,000 samples
-      per pixel at 192 × 108.
+      sea floor and the same water. It also treats the waves that are too small for the cascades as
+      a rough surface: each reflection or refraction picks a tiny facet with the same slope
+      statistics that the fast path uses. The comparison below uses two independent seeds of 2,000
+      samples per pixel at 192 × 108.
     </p>
     <figure>
       <img
-        src="sheet-4c-A-to-D.png"
+        src="sheet-4c2-A-to-D.png"
         alt="Comparison sheet: four rows for scenes A to D, three columns: present path, path-traced reference, difference."
         loading="lazy"
       />
@@ -583,7 +585,7 @@
       <figcaption>
         Scenes A to D (rows). Each tile is 192 × 108 pixels, enlarged three times without smoothing.
         In the difference column, mid-grey means no error, colour shows the signed error of each
-        channel times eight, and purple marks pixels that are not water.
+        channel times eight, and purple marks pixels that are not water. The present path is about 2 units brighter than the reference, so the difference column leans light.
       </figcaption>
     </figure>
   </div>
@@ -591,21 +593,24 @@
   <div class="col">
     <h2>Measured numbers</h2>
     <p class="note">
-      All numbers on this page are from <code>scratch/ocean/REPORT.md</code>, section 16
-      (2026-12-10). They were measured on a GeForce RTX 2080 (adapter <code>nvidia / turing</code>),
-      Chrome, Windows 11. They are not measurements of your machine.
+      All numbers on this page are from <code>scratch/ocean/REPORT.md</code>, section 17
+      (2026-12-10). They were measured on one GeForce RTX 2080 (adapter
+      <code>nvidia / turing</code>), Chrome, Windows 11. They are not measurements of your machine.
     </p>
     <h3>Error against the reference</h3>
     <p>
       Mean absolute error of the present path against the path-traced reference, pooled over scenes
-      A to D (719 blocks of 8 × 8 pixels; 50,457 pixels), in 8-bit units, red / green / blue:
+      A to D (720 blocks of 8 × 8 pixels; 50,543 pixels), in 8-bit units, red / green / blue. The
+      error is measured with foam and sparkle switched off in the present path, and this page
+      switches them on.
     </p>
     <table>
       <thead>
         <tr>
           <th>Level</th>
-          <th>Before (section 15)</th>
-          <th>After (part 4-c)</th>
+          <th>Section 15</th>
+          <th>Part 4-c</th>
+          <th>Part 4-c2 (this page)</th>
         </tr>
       </thead>
       <tbody>
@@ -613,27 +618,32 @@
           <td>8 × 8 blocks</td>
           <td class="n">5.93 / 7.70 / 6.06</td>
           <td class="n">3.64 / 4.36 / 3.84</td>
+          <td class="n">2.65 / 3.66 / 3.10</td>
         </tr>
         <tr>
           <td>Single pixels</td>
           <td class="n">7.25 / 11.29 / 10.91</td>
           <td class="n">6.17 / 9.47 / 9.74</td>
+          <td class="n">3.93 / 8.06 / 9.48</td>
         </tr>
       </tbody>
     </table>
     <p>
-      For scale, the difference between the reference's own two seeds is 0.29 / 1.17 / 1.65 at block
-      level.
+      Between part 4-c and part 4-c2, both sides changed. The reference gained the small waves, and
+      the present path got its sub-grid slope back. The two columns therefore do not isolate one
+      cause. For scale, the difference between the reference's own two seeds is 0.37 / 1.45 / 2.05
+      at block level.
     </p>
     <h3>Frame time</h3>
     <p>
-      At 1920 × 1080, with a 320 × 180 water mesh, foam on, one queue submission per frame, over 600
-      frames:
+      At 1920 × 1080, with a 320 × 180 water mesh, foam on, sub-grid slope on, over 600 frames, on
+      that one RTX 2080 only:
     </p>
     <table>
       <thead>
         <tr>
           <th>Scene</th>
+          <th>Submissions per frame</th>
           <th>Median</th>
           <th>95th percentile</th>
           <th>Maximum</th>
@@ -642,44 +652,66 @@
       <tbody>
         <tr>
           <td>A, shallow</td>
-          <td class="n">6.0 ms</td>
+          <td class="n">1</td>
+          <td class="n">6.4 ms</td>
           <td class="n">7.8 ms</td>
-          <td class="n">9.5 ms</td>
+          <td class="n">8.7 ms</td>
+        </tr>
+        <tr>
+          <td>A, shallow</td>
+          <td class="n">2</td>
+          <td class="n">8.5 ms</td>
+          <td class="n">9.9 ms</td>
+          <td class="n">11.7 ms</td>
         </tr>
         <tr>
           <td>B, open sea</td>
-          <td class="n">6.3 ms</td>
-          <td class="n">7.9 ms</td>
-          <td class="n">9.6 ms</td>
+          <td class="n">2</td>
+          <td class="n">8.5 ms</td>
+          <td class="n">9.8 ms</td>
+          <td class="n">11.7 ms</td>
         </tr>
       </tbody>
     </table>
     <p>
-      No frame went above 16.6 ms. The time is submit to done, an upper bound for the GPU time
-      because it includes the completion floor. It leaves out the wave simulation step, the shore
-      updates and presentation to a canvas. The page above runs all of those, and runs at a lower
-      render scale by default, so its own readout (top right of the canvas) will not match this
-      table.
+      No frame went above 16.6 ms. B was not measured with one submission: its run stopped when one
+      frame took 10.1 ms, which is above the limit the run set itself. The two-submission rows hold
+      two completion floors, so they read higher than a one-submission frame would. The time is
+      submit to done. It leaves out the wave simulation step, the shore updates and presentation to
+      a canvas. The page above runs all of those, and runs at a lower render scale by default, so
+      its own readout (top right of the canvas) will not match this table.
     </p>
     <h3>What these numbers do not say</h3>
-    <p>
-      The reference contains only the three wave cascades. A real sea also has smaller waves, and
-      the earlier present path widened its reflection to stand in for them. The report found that
-      this widening carries most of the gain: with it, the pooled block error is 7.22 / 8.67 / 8.65
-      instead of 3.64 / 4.36 / 3.84. The default path, and so this page, leaves it out, because the
-      goal of that step was to match the reference. The choice was made by the author of the report
-      and was not approved by anyone else.
-    </p>
-    <p>
-      Open items from the same section: the sun term is too strong in the upwind variant of scene D
-      (low sun), and the present path is smoother than the reference at middle and far distance.
-    </p>
+    <ul>
+      <li>
+        The reference is not exact. It now includes the small waves as a rough surface, and it
+        follows light once per facet (single scattering). Light that bounces between small waves is
+        not followed.
+      </li>
+      <li>
+        The sun disc seen after a reflection from that rough surface is drawn 8 times wider, with
+        its radiance divided by 64. The error this causes has not been measured.
+      </li>
+      <li>
+        The present path is brighter than the reference in every scene and channel, by about 2
+        units on average (signed block error +2.24 / +2.54 / +1.75). The cause was not found.
+      </li>
+      <li>
+        In the upwind variant of scene D (low sun), the present path has a bright patch near the
+        camera that the reference also has, but smoother. The block error there is 7.4 / 5.9 / 3.1,
+        higher than in the other scenes.
+      </li>
+      <li>
+        Foam and sparkle are off in the measured path and on in this page, so the error figures
+        describe a close variant of what you see.
+      </li>
+    </ul>
     <h3>About this page</h3>
     <p>
       The sea floor is baked once from the project's own terrain generator (hydraulic and thermal
       erosion on the GPU, 512 × 512 cells of 4 m) and shipped as a 2 MB file. This copy was baked
-      again for the page, on a software GPU, so its fine detail differs a little from the terrain
-      used in the measurements. Scenes A to D use the cameras, winds and suns of the error maps. In
+      again for the page, on a software GPU, so its fine detail may differ from the terrain used in
+      the measurements. Scenes A to D use the cameras, winds and suns of the error maps. In
       scene D the sun is behind you; drag to turn around.
     </p>
   </div>
