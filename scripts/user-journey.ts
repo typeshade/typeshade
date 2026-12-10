@@ -52,6 +52,7 @@ import { stampBuildInfo } from './build-info.js';
 import { automaticFusion } from './automatic-fuse-journey.js';
 import { initializedProject } from './project-init-journey.js';
 import { consoleVariants } from './console-variant-journey.js';
+import { compilerEntry } from './compiler-entry-journey.js';
 import {
   gateBrowserSettings,
   verifyGateGpu,
@@ -201,6 +202,15 @@ async function main(): Promise<number> {
     if ((run.status ?? 1) !== 0) return run.status ?? 1;
 
     if (await consoleVariants({ repo: REPO, app, browserSettings })) return 1;
+
+    if (
+      compilerEntry({
+        work,
+        tarball: join(work, tarball),
+        typescript: HOST_DEPS[1]!,
+      }) !== 0
+    )
+      return 1;
 
     // 4. Explicit setup from a clean Vite project, then the manually configured import path.
     const setup = await initializedProject({

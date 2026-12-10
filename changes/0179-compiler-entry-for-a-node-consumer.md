@@ -1,7 +1,7 @@
 ---
 id: '0179'
 title: typeshade/compiler is an entry for a Node build script, so a consumer that imports compile() and reflect() type-checks without the DOM lib
-status: accepted
+status: implemented
 rules: []
 surface: []
 exports:

@@ -526,6 +526,42 @@ vec4u
 zeros
 ```
 
+## `./compiler` — 31 exports
+
+```
+BindEntry
+BindGroup
+compile
+CompileOptions
+CompileResult
+EntryInfo
+EntryIo
+EntryIoField
+ExternRequirement
+FieldLayout
+FieldShape
+Interpolation
+LayoutKind
+OverrideInfo
+Pack
+PackBinding
+PackEntry
+PackGlCompute
+packJson
+packModule
+PackOptions
+reflect
+ReflectedStruct
+Reflection
+ReflectOptions
+ResourceKind
+SamplerPair
+StructLayout
+TsCompilerDiagnostic
+VertexAttr
+VertexLayout
+```
+
 ## `./core/ir` — 291 exports
 
 ```
