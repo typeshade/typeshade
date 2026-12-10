@@ -135,7 +135,7 @@ interface Measured {
  *  caches, then `opts.samples` runs, the cases taking turns in the order they run, so that drift
  *  in the machine falls on all of them alike. */
 async function measure(opts: { n: number; samples: number; warmup: number }): Promise<Measured> {
-  const { createRuntime, configure, array } = await import('typeshade/runtime');
+  const { createDevice, configure, array } = await import('typeshade/runtime');
   const { fuse } = await import('typeshade/fuse');
   // The corpus modules the page serves; loaded by URL, which no type names.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -148,15 +148,15 @@ async function measure(opts: { n: number; samples: number; warmup: number }): Pr
   const adapter = await gpu.requestAdapter();
   if (adapter === null) throw new Error('WebGPU gave no adapter');
   const timestampQuery = adapter.features.has('timestamp-query');
-  // The runtime takes the device, so that the plans' passes carry timestamps where the adapter
-  // has them: `createRuntime` alone requests the features the programs need, and none does.
+  // The Device takes the GPUDevice, so that the plans' passes carry timestamps where the adapter
+  // has them: `createDevice` alone requests the features the programs need, and none does.
   const device = await adapter.requestDevice({
     requiredFeatures: timestampQuery ? ['timestamp-query'] : [],
   });
-  const rt = await createRuntime({ device });
-  if (rt.tier !== 'webgpu') throw new Error(`the runtime runs on ${rt.tier}, not webgpu`);
-  configure({ runtime: rt });
-  const { queue } = rt.device as unknown as { queue: GPUQueue };
+  const host = await createDevice({ device });
+  if (host.tier !== 'webgpu') throw new Error(`the device runs on ${host.tier}, not webgpu`);
+  configure({ runtime: { device: host.native as object } });
+  const { queue } = host.native as unknown as { queue: GPUQueue };
   const info = adapter.info;
 
   let seed = 123;

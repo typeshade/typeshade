@@ -69,10 +69,14 @@ type Texels =
   Uint8Array | Int8Array | Uint16Array | Int16Array | Float32Array | Uint32Array | Int32Array;
 
 /** Why a texture of `format` is not supported yet on the CPU tier (Rule 11.7), or undefined. */
+export function cpuFormatNames(): string {
+  return Object.keys(FORMATS).join(', ');
+}
+
 export function cpuFormatGap(format: string): string | undefined {
   return FORMATS[format] !== undefined
     ? undefined
-    : `a ${format} texture is not supported yet on the CPU tier (Rule 11.7); the CPU tier holds ${Object.keys(FORMATS).join(', ')}`;
+    : `a ${format} texture is not supported yet on the CPU tier (Rule 11.7); the CPU tier holds ${cpuFormatNames()}`;
 }
 
 /**

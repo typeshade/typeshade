@@ -3,12 +3,19 @@ import { reportOf, type CallRequest, type GpuDevice } from '../../core/host-entr
 import { derivedLimits, type FrameOptions } from './runtimes.js';
 import type { DeviceOptions } from './types.js';
 
+const BINDING_SIZE_LIMITS = ['maxStorageBufferBindingSize', 'maxUniformBufferBindingSize'];
+
 export function requestFor(request: CallRequest, frames: FrameOptions): CallRequest {
   const wanted = (frames.programs ?? []).flatMap((p) => p.features);
+  const derived = derivedLimits(frames);
+  for (const name of BINDING_SIZE_LIMITS) {
+    const size = request.limits[name];
+    if (size !== undefined) derived.maxBufferSize = Math.max(derived.maxBufferSize ?? 0, size);
+  }
   return {
     ...request,
     features: Object.freeze([...new Set([...request.features, ...wanted])]),
-    derived: Object.freeze(derivedLimits(frames)),
+    derived: Object.freeze(derived),
   };
 }
 
@@ -35,7 +42,8 @@ export function instanceRequest(options: DeviceOptions): CallRequest {
 
 export function checkCapabilities(device: GpuDevice, request: CallRequest): void {
   const have = reportOf(device).limits;
-  for (const [name, asked] of Object.entries(request.limits)) {
+  const reported = Object.keys(have).length > 0;
+  for (const [name, asked] of reported ? Object.entries(request.limits) : []) {
     const value = have[name];
     if (value === undefined)
       throw new TypeError(

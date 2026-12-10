@@ -6,7 +6,7 @@
   "src/compiler/ts/host-face.ts": 774,
   "src/compiler/ts/host-view.ts": 805,
   "src/compiler/ts/link.ts": 1123,
-  "src/compiler/ts/lit-coerce.ts": 719,
+  "src/compiler/ts/lit-coerce.ts": 718,
   "src/compiler/ts/lower/expression-call.ts": 842,
   "src/compiler/ts/lower/expression.ts": 881,
   "src/compiler/ts/lower/function.ts": 2171,
@@ -28,7 +28,7 @@
   "src/core/fuse-group.ts": 513,
   "src/core/fuse-plan.ts": 526,
   "src/core/fuse-record.ts": 584,
-  "src/core/host-entry.ts": 1621,
+  "src/core/host-entry.ts": 1553,
   "src/core/host-kernel.ts": 2363,
   "src/core/host-values.ts": 452,
   "src/core/intrinsics.ts": 1283,
@@ -52,6 +52,6 @@
   "src/runtime/device.ts": 619,
   "src/runtime/program.ts": 2019,
   "src/runtime/resource.ts": 1234,
-  "src/runtime/runtime.ts": 589,
+  "src/runtime/runtime.ts": 534,
   "src/testing/fuse-chain.ts": 683
 }

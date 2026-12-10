@@ -959,7 +959,7 @@ function checkFuseReports(
  *  - `webgpu`: every kernel and entry call is required to run on WebGPU
  *    (`configure({ prefer: ['webgpu'] })`), and a draw into a fresh canvas takes WebGPU first.
  *  - `webgl2`: the page hides `navigator.gpu` before any script runs, so neither the call layer
- *    nor `runtime()` finds WebGPU; every kernel and entry call is required to run on WebGL2
+ *    nor `createDevice()` finds WebGPU; every kernel and entry call is required to run on WebGL2
  *    (`configure({ prefer: ['webgl2'] })`), and each canvas hands out a `webgl2` context first,
  *    which decides its tier, so a draw cannot fall to the CPU tier either.
  *
@@ -1181,7 +1181,7 @@ async function inBrowser(
   loops?: Record<string, number[] | string>;
   error?: string;
 }> {
-  // createRuntime's WebGL2 tier is a separate chunk. Serve the built module graph, as the host
+  // the Device's WebGL2 tier is a separate chunk. Serve the built module graph, as the host
   // examples do, so the information check exercises the actual packed runtime on both tiers.
   const chunks = new Map(
     readdirSync(dir)

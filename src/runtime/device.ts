@@ -51,7 +51,7 @@ import {
 import { fitChunk, learnRate, type ChunkRate } from './chunk.js';
 import { FreePool } from './free-pool.js';
 import { defaultDevice, endUse, pushUse } from './default-device.js';
-import { isWebGl2 } from './runtime.js';
+import { isWebGl2 } from './runtime/is-webgl2.js';
 
 export type { ChunkRate } from './chunk.js';
 
@@ -581,7 +581,7 @@ export async function createDevice(options: DeviceOptions = {}): Promise<Device>
           poolBytes,
           fp64Flavor,
           timeBudgetMs,
-          webgpuRuntime(d, frames),
+          webgpuRuntime(d, frames, true),
           await probe(d),
         );
       skipped.push({ tier, reason: 'there is no WebGPU device' });

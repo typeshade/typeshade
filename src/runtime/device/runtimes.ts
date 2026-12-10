@@ -1,4 +1,5 @@
 import { cpuDevice } from '../../rhi/cpu.js';
+import { adapterLimitsOf } from '../../core/host-entry/request-device.js';
 import { webgpuDevice } from '../../rhi/webgpu.js';
 import { deriveLimits } from '../limits.js';
 import { RuntimeImpl, type Runtime, type RuntimeOptions } from '../runtime.js';
@@ -28,8 +29,10 @@ export function derivedLimits(options: FrameOptions): Record<string, number> {
   return deriveLimits(options.programs ?? [], options.emit !== undefined);
 }
 
-export const webgpuRuntime = (gpu: object, options: FrameOptions) => (): Runtime =>
-  new RuntimeImpl(webgpuDevice(gpu), options, false);
+export const webgpuRuntime =
+  (gpu: object, options: FrameOptions, openedByDevice = false) =>
+  (): Runtime =>
+    new RuntimeImpl(webgpuDevice(gpu), options, false, adapterLimitsOf(gpu), openedByDevice);
 
 export const cpuRuntime = (options: FrameOptions) => (): Runtime =>
   new RuntimeImpl(cpuDevice(), options, true);

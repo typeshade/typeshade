@@ -7,7 +7,8 @@ import { CPU_PROGRAM } from '../rhi/cpu-program.js';
 import type { RhiBuffer } from '../rhi/rhi.js';
 import type { Pack } from '../core/manifest-types.js';
 import { cpuRuntime } from './cpu.js';
-import { createRuntime, type RuntimeImpl } from './runtime.js';
+import type { RuntimeImpl } from './runtime.js';
+import { createDevice } from './device.js';
 import { poolDevice } from './program/testing/pool-device.js';
 
 const SCALE = `"use typeshade";
@@ -102,44 +103,44 @@ declare const xs: storage<array<f32>, "read_write">;
 
 async function onFake() {
   const fake = poolDevice();
-  const rt = await createRuntime({ device: fake.device });
+  const device = await createDevice({ device: fake.device });
   const manifest = packModule(bothTake(COMPUTE, { fileName: 'host.shade.ts' }).result.module!);
-  const pipeline = await rt.load(manifest).compute('main');
+  const pipeline = await device.load(manifest).compute('main');
   const bindings = () => ({ xs: new Float32Array(4) });
-  return { fake, rt, pipeline, bindings };
+  return { fake, device, pipeline, bindings };
 }
 
 describe('the pooled buffers of a host encoder', () => {
   it('are not written again by another encoder before the first is submitted', async () => {
-    const { fake, rt, pipeline, bindings } = await onFake();
+    const { fake, device, pipeline, bindings } = await onFake();
     const b = fake.device.createCommandEncoder();
     const ofB = fake.writtenBy(() => pipeline.dispatch(b, bindings(), 1));
     const a = fake.device.createCommandEncoder();
     pipeline.dispatch(a, bindings(), 1);
-    await rt.submit(a);
+    await device.submit(a);
     const c = fake.device.createCommandEncoder();
     const ofC = fake.writtenBy(() => pipeline.dispatch(c, bindings(), 1));
     expect(ofB).toHaveLength(1);
     expect(shared(ofC, ofB)).toEqual([]);
-    await rt.submit(b, c);
+    await device.submit(b, c);
     const made = fake.made.length;
     const d = fake.device.createCommandEncoder();
     pipeline.dispatch(d, bindings(), 1);
-    await rt.submit(d);
+    await device.submit(d);
     expect(fake.made).toHaveLength(made);
   });
 
   it('are not handed out again by a frame submitted while the encoder is open', async () => {
-    const { fake, rt, pipeline, bindings } = await onFake();
+    const { fake, device, pipeline, bindings } = await onFake();
     const b = fake.device.createCommandEncoder();
     const ofB = fake.writtenBy(() => pipeline.dispatch(b, bindings(), 1));
-    const other = rt.frame();
+    const other = device.frame();
     other.dispatch(pipeline, bindings(), 1);
     await other.submit();
     const c = fake.device.createCommandEncoder();
     const ofC = fake.writtenBy(() => pipeline.dispatch(c, bindings(), 1));
     expect(shared(ofC, ofB)).toEqual([]);
-    await rt.submit(b, c);
+    await device.submit(b, c);
   });
 });
 
@@ -165,7 +166,7 @@ const SECOND_ENCODER = 'was given a different encoder for this GPUComputePassEnc
 
 describe('a host pass names the encoder that began it', () => {
   it('keeps the uniform of a pass until its own encoder is submitted', async () => {
-    const { fake, rt, pipeline, bindings } = await onFake();
+    const { fake, device, pipeline, bindings } = await onFake();
     const b = fake.device.createCommandEncoder();
     const passB = b.beginComputePass();
     const ofB = fake.writtenBy(() => pipeline.dispatch(passB, bindings(), 1, { encoder: b }));
@@ -174,28 +175,28 @@ describe('a host pass names the encoder that began it', () => {
     const passA = a.beginComputePass();
     pipeline.dispatch(passA, bindings(), 1, { encoder: a });
     passA.end();
-    await rt.submit(a);
+    await device.submit(a);
     const c = fake.device.createCommandEncoder();
     const passC = c.beginComputePass();
     const ofC = fake.writtenBy(() => pipeline.dispatch(passC, bindings(), 1, { encoder: c }));
     passC.end();
     expect(ofB).toHaveLength(1);
     expect(shared(ofC, ofB)).toEqual([]);
-    await rt.submit(b, c);
+    await device.submit(b, c);
     const made = fake.made.length;
     const d = fake.device.createCommandEncoder();
     const passD = d.beginComputePass();
     pipeline.dispatch(passD, bindings(), 1, { encoder: d });
     passD.end();
-    await rt.submit(d);
+    await device.submit(d);
     expect(fake.made).toHaveLength(made);
   });
 
   it('reports the console rows of a pass at the submit of its own encoder', async () => {
     const fake = poolDevice();
-    const rt = await createRuntime({ device: fake.device, console: () => undefined });
+    const device = await createDevice({ device: fake.device, console: () => undefined });
     const manifest = packModule(bothTake(LOGS, { fileName: 'logs.shade.ts' }).result.module!);
-    const pipeline = await rt.load(manifest, { console: true }).compute('main');
+    const pipeline = await device.load(manifest, { console: true }).compute('main');
     const record = (encoder: ReturnType<typeof fake.device.createCommandEncoder>) => {
       const pass = encoder.beginComputePass();
       pipeline.dispatch(pass, { xs: new Float32Array(4) }, 1, { encoder });
@@ -205,13 +206,13 @@ describe('a host pass names the encoder that began it', () => {
     record(b);
     const a = fake.device.createCommandEncoder();
     record(a);
-    expect((await rt.submit(a)).console).toEqual([{ entry: 'main', lines: 0, dropped: 0 }]);
-    expect((await rt.submit(b)).console).toEqual([{ entry: 'main', lines: 0, dropped: 0 }]);
+    expect((await device.submit(a)).console).toEqual([{ entry: 'main', lines: 0, dropped: 0 }]);
+    expect((await device.submit(b)).console).toEqual([{ entry: 'main', lines: 0, dropped: 0 }]);
   });
 
   it('accepts the frame of a pass, and records a pass of a frame with no encoder', async () => {
-    const { fake, rt, pipeline, bindings } = await onFake();
-    const frame = rt.frame();
+    const { fake, device, pipeline, bindings } = await onFake();
+    const frame = device.frame();
     const pass = (frame.encoder as GPUCommandEncoder).beginComputePass();
     expect(() => pipeline.dispatch(pass, bindings(), 1, { encoder: frame as never })).not.toThrow();
     pass.end();
@@ -224,9 +225,9 @@ describe('a host pass names the encoder that began it', () => {
 
   it('refuses a pass with no encoder, and leaves no buffer or console row', async () => {
     const fake = poolDevice();
-    const rt = await createRuntime({ device: fake.device, console: () => undefined });
+    const device = await createDevice({ device: fake.device, console: () => undefined });
     const manifest = packModule(bothTake(LOGS, { fileName: 'logs.shade.ts' }).result.module!);
-    const pipeline = await rt.load(manifest, { console: true }).compute('main');
+    const pipeline = await device.load(manifest, { console: true }).compute('main');
     const bindings = () => ({ xs: new Float32Array(4) });
     const encoder = fake.device.createCommandEncoder();
     const pass = encoder.beginComputePass();
@@ -236,13 +237,13 @@ describe('a host pass names the encoder that began it', () => {
         'dispatch() into a GPUComputePassEncoder needs the encoder that began the pass: write dispatch(pass, bindings, workgroups, { encoder }).',
       );
     expect(fake.made).toHaveLength(made);
-    expect((await rt.submit(encoder)).console).toEqual([]);
+    expect((await device.submit(encoder)).console).toEqual([]);
   });
 
   it('refuses a pass of another kind with the sentence it had before', async () => {
     const fake = poolDevice();
-    const rt = await createRuntime({ device: fake.device });
-    const compute = await rt
+    const device = await createDevice({ device: fake.device });
+    const compute = await device
       .load(packModule(bothTake(COMPUTE, { fileName: 'host.shade.ts' }).result.module!))
       .compute('main');
     const encoder = fake.device.createCommandEncoder();
@@ -265,27 +266,27 @@ describe('a host pass names the encoder that began it', () => {
   });
 
   it('takes two passes of one encoder, and releases their buffers at its submit', async () => {
-    const { fake, rt, pipeline, bindings } = await onFake();
+    const { fake, device, pipeline, bindings } = await onFake();
     const encoder = fake.device.createCommandEncoder();
     for (let i = 0; i < 2; i++) {
       const pass = encoder.beginComputePass();
       pipeline.dispatch(pass, bindings(), 1, { encoder });
       pass.end();
     }
-    await rt.submit(encoder);
+    await device.submit(encoder);
     const made = fake.made.length;
     const next = fake.device.createCommandEncoder();
     const pass = next.beginComputePass();
     pipeline.dispatch(pass, bindings(), 1, { encoder: next });
     pass.end();
-    await rt.submit(next);
+    await device.submit(next);
     expect(fake.made).toHaveLength(made);
   });
 
   it('refuses a pass of a frame that was submitted, and a pass inside frame.pass that the frame did not begin', async () => {
-    const { fake, rt, pipeline, bindings } = await onFake();
-    const frame = rt.frame();
-    const target = rt.texture({ size: [2, 2], format: 'rgba8unorm' });
+    const { fake, device, pipeline, bindings } = await onFake();
+    const frame = device.frame();
+    const target = device.texture({ size: [2, 2], format: 'rgba8unorm' });
     const own = fake.device.createCommandEncoder();
     const foreign = own.beginComputePass();
     frame.pass({ color: [{ target, clear: [0, 0, 0, 1] }] }, () =>
@@ -304,12 +305,12 @@ describe('a host pass names the encoder that began it', () => {
 
   it('draws into the raw pass of frame.pass with no encoder', async () => {
     const fake = poolDevice();
-    const rt = await createRuntime({ device: fake.device });
-    const draw = await rt
+    const device = await createDevice({ device: fake.device });
+    const draw = await device
       .load(packModule(bothTake(DRAW, { fileName: 'draw.shade.ts' }).result.module!))
       .render();
-    const target = rt.texture({ size: [2, 2], format: 'rgba8unorm' });
-    const frame = rt.frame();
+    const target = device.texture({ size: [2, 2], format: 'rgba8unorm' });
+    const frame = device.frame();
     frame.pass({ color: [{ target, clear: [0, 0, 0, 1] }] }, (p) => {
       expect(() => draw.draw(p.raw, { tint: new Float32Array(4) }, { count: 3 })).not.toThrow();
       expect(() =>
@@ -321,8 +322,8 @@ describe('a host pass names the encoder that began it', () => {
 
   it('refuses a draw into a pass with no encoder', async () => {
     const fake = poolDevice();
-    const rt = await createRuntime({ device: fake.device });
-    const draw = await rt
+    const device = await createDevice({ device: fake.device });
+    const draw = await device
       .load(packModule(bothTake(DRAW, { fileName: 'draw.shade.ts' }).result.module!))
       .render();
     const encoder = fake.device.createCommandEncoder();
@@ -361,12 +362,12 @@ describe('a host pass names the encoder that began it', () => {
 
   it('refuses a draw given an encoder that was submitted already', async () => {
     const fake = poolDevice();
-    const rt = await createRuntime({ device: fake.device });
-    const draw = await rt
+    const device = await createDevice({ device: fake.device });
+    const draw = await device
       .load(packModule(bothTake(DRAW, { fileName: 'draw.shade.ts' }).result.module!))
       .render();
     const encoder = fake.device.createCommandEncoder();
-    await rt.submit(encoder);
+    await device.submit(encoder);
     const pass = encoder.beginRenderPass();
     expect(() => draw.draw(pass, { tint: new Float32Array(4) }, { count: 3 }, { encoder })).toThrow(
       'draw() was given a GPUCommandEncoder that was submitted already: record into a new encoder.',
@@ -374,9 +375,9 @@ describe('a host pass names the encoder that began it', () => {
   });
 
   it('refuses an encoder that was submitted already', async () => {
-    const { fake, rt, pipeline, bindings } = await onFake();
+    const { fake, device, pipeline, bindings } = await onFake();
     const encoder = fake.device.createCommandEncoder();
-    await rt.submit(encoder);
+    await device.submit(encoder);
     const pass = encoder.beginComputePass();
     expect(() => pipeline.dispatch(pass, bindings(), 1, { encoder })).toThrow(
       'dispatch() was given a GPUCommandEncoder that was submitted already: record into a new encoder.',

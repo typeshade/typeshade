@@ -7,7 +7,8 @@ import { GlDrawing } from './gl-draw/drawing.js';
 import { GlSamplerImpl } from './gl-draw/sampler.js';
 import { GlTextureImpl } from './gl-draw/texture.js';
 import { SamplerImpl, TextureImpl } from './resources.js';
-import { createRuntime, type Runtime } from './runtime.js';
+import { createDevice } from './device.js';
+import type { Runtime } from './runtime.js';
 
 declare const rt: Runtime;
 
@@ -23,9 +24,9 @@ const typeProbes = (): void => {
 void typeProbes;
 
 const SAMPLER_SENTENCE =
-  'rt.sampler() sets addressMode, which SamplerOptions does not take; SamplerOptions takes the keys filter, address and compare.';
+  'device.sampler() sets addressMode, which SamplerOptions does not take; SamplerOptions takes the keys filter, address and compare.';
 const TEXTURE_SENTENCE =
-  'rt.texture() sets usage, which TextureOptions does not take; TextureOptions takes the keys size, format, dimension, sampleCount and storage.';
+  'device.texture() sets usage, which TextureOptions does not take; TextureOptions takes the keys size, format, dimension, sampleCount and storage.';
 
 const WRONG_SAMPLER = { addressMode: 'repeat' } as object;
 const WRONG_TEXTURE = { size: [4, 4], format: 'rgba8unorm', usage: 4 } as object;
@@ -52,15 +53,15 @@ describe('an option object refuses a key it does not take, with no word dropped 
     expect(rec.textures).toEqual([]);
   });
 
-  it('rt.sampler() and rt.texture() of the WebGL2 runtime refuse the same keys', async () => {
+  it('device.sampler() and device.texture() of the WebGL2 device refuse the same keys', async () => {
     const { gl } = fakeGl();
-    const runtime = await createRuntime({ device: gl });
+    const device = await createDevice({ device: gl });
     try {
-      expect(() => runtime.sampler(WRONG_SAMPLER)).toThrow(new TypeError(SAMPLER_SENTENCE));
-      expect(() => runtime.texture(WRONG_TEXTURE)).toThrow(new TypeError(TEXTURE_SENTENCE));
-      expect(() => runtime.sampler({ filter: 'nearest', address: 'repeat' })).not.toThrow();
+      expect(() => device.sampler(WRONG_SAMPLER)).toThrow(new TypeError(SAMPLER_SENTENCE));
+      expect(() => device.texture(WRONG_TEXTURE)).toThrow(new TypeError(TEXTURE_SENTENCE));
+      expect(() => device.sampler({ filter: 'nearest', address: 'repeat' })).not.toThrow();
     } finally {
-      runtime.destroy();
+      await device.dispose();
     }
   });
 });
