@@ -68,12 +68,13 @@ const commit = execSync('git rev-parse --short=9 HEAD', { cwd: here }).toString(
 const dirty = execSync('git status --short scratch/ocean', { cwd: here }).toString().trim() !== '';
 let header: any = null;
 
-tags.forEach((tag, si) => {
-  const meta = JSON.parse(readFileSync(join(raw, `${tag}-stats.json`), 'utf8')).stats;
+tags.forEach((spec, si) => {
+  const [tag, refTag = tag] = spec.split('@') as [string, string?];
+  const meta = JSON.parse(readFileSync(join(raw, `${refTag}-stats.json`), 'utf8')).stats;
   const { W, H, exposure, O } = meta;
   const white = O.white as number[];
-  const refA = f32(join(raw, `${tag}-refA${SFX}.f32`)), refB = f32(join(raw, `${tag}-refB${SFX}.f32`));
-  const aux = f32(join(raw, `${tag}-aux.f32`)), lost = f32(join(raw, `${tag}-lost.f32`));
+  const refA = f32(join(raw, `${refTag}-refA${SFX}.f32`)), refB = f32(join(raw, `${refTag}-refB${SFX}.f32`));
+  const aux = f32(join(raw, `${refTag}-aux.f32`)), lost = f32(join(raw, `${refTag}-lost.f32`));
   const pres: Record<string, Float32Array> = {};
   for (const v of Object.keys(VARIANTS)) if (existsSync(join(raw, `${tag}-${v}.f32`))) pres[v] = f32(join(raw, `${tag}-${v}.f32`));
   if (!header) header = { adapter: meta.adapter, userAgent: meta.userAgent, exposure, white, optics: O, wind: meta.wind, time: meta.time, sun: { elevation: meta.st.sunElevation, azimuth: meta.st.sunAzimuth }, chlorophyll: meta.st.chlorophyll, grid: meta.grid, rule: meta.rule, cap: meta.cap, rescale: meta.rescale };
@@ -136,7 +137,7 @@ tags.forEach((tag, si) => {
   }
   const summary: any = { pixelNoise: CH.map((_, c) => round(stat(noisePix[c]!))), blockNoise: CH.map((_, c) => round(stat(noiseBlk[c]!))), variants: {} };
   for (const v of vnames) summary.variants[v] = { pixel: CH.map((_, c) => round(stat(pixelErr[v]![c]!))), block: CH.map((_, c) => round(stat(blockErr[v]![c]!))) };
-  sceneStats.push({ tag, summary });
+  sceneStats.push({ tag, refTag, summary });
   scenes.push({
     tag, W, H, sppPerSeed: meta.sppPerSeed, seeds: meta.seeds, params: meta.params, camera: meta.camera, counts, blocks, blockSize: BLOCK, pathKinds,
     distance: { min: r3(Math.min(...dists)), p5: r3(pct(dists, 0.05)), median: r3(pct(dists, 0.5)), p95: r3(pct(dists, 0.95)), max: r3(Math.max(...dists)) },
@@ -175,7 +176,7 @@ for (const v of Object.keys(VARIANTS)) {
     tauAttenuation: { block: binTable(recsB, v, 'tauA', TAU_EDGES, noise), pixel: binTable(recsP, v, 'tauA', TAU_EDGES, noise) },
     distance: { block: binTable(recsB, v, 'dist', DIST_EDGES, noise), pixel: binTable(recsP, v, 'dist', DIST_EDGES, noise) },
   });
-  tables[v] = { pooled: mk(pixelRecs, blockRecs, true), perScene: Object.fromEntries(tags.map((t, si) => [t, mk(pixelRecs.filter((r) => r.scene === si), blockRecs.filter((r) => r.scene === si), true)])) };
+  tables[v] = { pooled: mk(pixelRecs, blockRecs, true), perScene: Object.fromEntries(tags.map((t, si) => [t.split('@')[0], mk(pixelRecs.filter((r) => r.scene === si), blockRecs.filter((r) => r.scene === si), true)])) };
 }
 
 const verdict = (row: any) => {
@@ -240,7 +241,7 @@ for (const v of Object.keys(tables)) {
   if (full) {
     printTable(v, 'tauAttenuation', `variant ${v}, all scenes pooled, binned by tau = O.attenuation x path`, tables[v].pooled);
     printTable(v, 'distance', `variant ${v}, all scenes pooled, binned by camera distance (m)`, tables[v].pooled);
-    for (const t of tags) {
+    for (const t of tags.map((x) => x.split('@')[0]!)) {
       printTable(v, 'tauRule', `variant ${v}, scene ${t}, binned by tau = c(rule) x path`, tables[v].perScene[t]);
       printTable(v, 'distance', `variant ${v}, scene ${t}, binned by camera distance (m)`, tables[v].perScene[t]);
     }

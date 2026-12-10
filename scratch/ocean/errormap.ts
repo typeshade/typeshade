@@ -139,6 +139,7 @@ export async function errorMap(ctx: Ctx) {
   out.refMs = performance.now() - t0;
   stats.census = await census();
   console.log(`census: ${JSON.stringify(stats.census)}`);
+  await hardStop('end of run');
   const ai = (device.native as any).adapterInfo;
   const total = (performance.now() - pageStart) / 1000;
   Object.assign(stats, {

@@ -35,11 +35,11 @@ const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 export function pacerOptions(num: (k: string, d: number) => number): PacerOptions {
   return {
-    budgetMs: num('budgetms', 10),
+    budgetMs: num('budgetms', 8),
     duty: Math.min(1, Math.max(0.05, num('duty', 0.7))),
     maxSeconds: num('maxsec', 60),
     tile: num('tile', 64),
-    hardMs: num('hardms', 25),
+    hardMs: num('hardms', 10),
   };
 }
 
@@ -79,7 +79,7 @@ export class Pacer {
     this.max = Math.max(this.max, ms);
     const { budgetMs, duty } = this.options;
     if (ms > budgetMs) this.over++;
-    if (ms > this.options.hardMs && this.count > 8) this.aborted = true;
+    if (ms > this.options.hardMs) this.aborted = true;
     if (full) {
       this.streak = ms > budgetMs ? this.streak + 1 : 0;
       if ((this.streak >= 2 || ms > 1.5 * budgetMs) && (this.tileW > GROUP || this.tileH > GROUP)) {
@@ -178,7 +178,7 @@ export class Pacer {
       this.busy += ms;
       this.max = Math.max(this.max, ms);
       if (ms > budgetMs) this.over++;
-      if (ms > this.options.hardMs && this.count > 8) this.aborted = true;
+      if (ms > this.options.hardMs) this.aborted = true;
       this.streak = ms > budgetMs ? this.streak + 1 : 0;
       if (this.streak >= 2 || ms > 1.5 * budgetMs) {
         this.streak = 0;
