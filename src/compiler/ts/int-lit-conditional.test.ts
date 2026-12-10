@@ -38,7 +38,9 @@ describe('integer-written arms of a conditional take the type of the peer (Rule 
 
   it('emits integer arms in GLSL', () => {
     const glsl = compile(ISSUE_2197, { fileName: 'a.shade.ts' }).glsl;
-    expect(JSON.stringify(glsl)).not.toMatch(/\? \d+\.\d+ :/);
+    expect(glsl).toBeDefined();
+    expect(glsl!.library).toContain('w += (c ? 1 : -1);');
+    expect(glsl!.library).toContain('(k & (c ? 128 : 4))');
   });
 
   it('takes an arm beside a typed operand of +', () => {
@@ -57,6 +59,25 @@ export function f(c: bool, k: u32): u32 {
 }`);
   });
 
+  it('takes an arm on the right of a bitwise or shift compound assignment', () => {
+    bothTake(`${USE}
+export function f(c: bool, k: i32): i32 {
+  let w: i32 = k;
+  w &= c ? 1 : 2;
+  w |= c ? 4 : 8;
+  w <<= c ? 1 : 2;
+  w >>= c ? 1 : 2;
+  return w;
+}`);
+  });
+
+  it('takes the arms of nested conditionals and a select call', () => {
+    bothTake(`${USE}
+export function f(c: bool, d: bool, k: i32): i32 {
+  return k + (c ? (d ? 1 : 2) : 3) + k * select(1, 2, c);
+}`);
+  });
+
   it('still refuses an arm that does not fit the peer', () => {
     const halves = bothRefuse(
       `${USE}
@@ -64,9 +85,9 @@ export function f(c: bool, k: u32): u32 {
   return k + (c ? -1 : 2);
 }`,
       'TS8003',
-      [],
+      'Type mismatch: cannot + u32 and f32 — no implicit int/float conversion. Cast explicitly: f32(intVal) or i32(floatVal) / u32(floatVal).',
     );
-    expect(halves.compiler.length).toBeGreaterThan(0);
+    expect(halves.compiler).toHaveLength(1);
   });
 
   it('keeps an f32 peer as f32', () => {
