@@ -4,6 +4,7 @@ import { atmosphereFor, opticsFor } from './physics.ts';
 import { GRID } from './scene.ts';
 import { Pacer, pacerOptions } from './pacer.ts';
 import { WaveRunner, type WaveStats } from './wave.ts';
+import { census, hardStop, setPhase } from './census.ts';
 import { refDefaults, surfaceBound, b64, hex, type Ctx } from './ptcommon.ts';
 import { dummyMap, loadCachedState } from './cacheworld.ts';
 
@@ -51,6 +52,10 @@ export async function errorMap(ctx: Ctx) {
     ...base, useMap: num('usemap', 0), spp, maxOrders: num('orders', 48), flat: 0, open: 0, bed: 1, wet: 1, rule: num('rule', 0), aerialOn: 1,
     coneAngle: num('cone', 0.25), coneMix: num('conemix', 0.5), bound: surfaceBound(V, false), bedScale: 1, bedDepth: 5, bedColor: [0.5, 0.5, 0.5], extra: num('cap', 300), sunWiden: num('sunwiden', 1), only: num('only', 0),
   };
+  const crop = (params.get('crop') ?? '').split(',').filter(Boolean).map(Number);
+  const waveR = {
+    ...R0, ...(crop.length === 4 ? { tile: [crop[0]!, crop[1]!], cropW: crop[2]!, cropH: crop[3]! } : {}),
+  };
   const files: Record<string, string> = {};
   const n = W * H;
   const part = params.get('part') ?? 'ref';
@@ -62,28 +67,39 @@ export async function errorMap(ctx: Ctx) {
   const gpu = (fr: { submit(): Promise<unknown> }) => pacer.submitTimed(fr);
   if (part === 'ref') {
     const auxBuf = array(n * 2 * 4, 'f32');
-    await new Pacer(W, H, { ...options, maxSeconds: options.maxSeconds }).pass((tile) => {
+    setPhase('warm');
+    const auxWarm = device.frame();
+    auxWarm.dispatch(auxProbe, { V, O, R: { ...R0, seed: 1, frame: 0, tile: [0, 0] }, disp: sim.disp, slope: sim.slope, smp: scene.smp, terrainTex: terrain.texture, clampSmp: scene.clampSmp, ...map, aux: auxBuf } as never, [1, 1, 1]);
+    await auxWarm.submit();
+    setPhase('aux');
+    const auxPacer = new Pacer(W, H, { ...options, maxSeconds: options.maxSeconds, tile: Math.min(options.tile, 32) });
+    pacers.push(auxPacer);
+    await auxPacer.pass((tile) => {
       const fr = device.frame();
       fr.dispatch(auxProbe, { V, O, R: { ...R0, seed: 1, frame: 0, tile: [tile.x, tile.y] }, disp: sim.disp, slope: sim.slope, smp: scene.smp, terrainTex: terrain.texture, clampSmp: scene.clampSmp, ...map, aux: auxBuf } as never, [tile.groupsX, tile.groupsY, 1]);
       return fr;
     });
     files[`raw/${tag}-aux.f32`] = b64(Float32Array.from(await auxBuf.read()));
-    const seeds = [num('seed', 1), num('seed', 1) + 7919];
+    setPhase('setup');
+    await hardStop('aux');
+    const seeds = [num('seed', 1), num('seed', 1) + 7919].slice(0, num('seeds', 2));
     const accs = seeds.map(() => array(n * 13 * 4, 'f32'));
     const advance = await path.compute('advancePixels');
     const tally = await path.compute('tally');
     const waves: WaveStats[] = [];
     for (let k = 0; k < seeds.length; k++) {
       const runner = new WaveRunner(device, { advance, tally }, n, options);
-      const w = await runner.run(shared, { ...R0, seed: seeds[k]!, frame: 0, phaseMode: num('phase', 1) }, { accum: accs[k]! }, spp, options.maxSeconds / seeds.length);
+      const w = await runner.run(shared, { ...waveR, seed: seeds[k]!, frame: 0, phaseMode: num('phase', 1) }, { accum: accs[k]! }, spp, options.maxSeconds / seeds.length);
       waves.push(w);
       console.log(`seed ${k}: ${JSON.stringify({ ...w, firstMs: w.firstMs.map((v) => +v.toFixed(1)) })} ${((performance.now() - pageStart) / 1000).toFixed(0)} s`);
+      await hardStop(`seed ${k}`);
       if (w.aborted) break;
     }
     stats.waves = waves;
     const done = waves.map((w) => w.samplesMin);
     const lostMean = new Float32Array(n * 2);
     let sppDone = 0;
+    setPhase('read');
     for (let k = 0; k < seeds.length; k++) {
       const a = Float32Array.from(await accs[k]!.read());
       const img = new Float32Array(n * 3);
@@ -110,6 +126,7 @@ export async function errorMap(ctx: Ctx) {
     const grid0: [number, number] = [GRID[0], GRID[1]];
     const variants: [string, number, any, [number, number]][] = [['p0', 20, O, grid0], ['p1', 21, O, grid0], ['p2', 22, O, grid0], ['pr', 20, { ...O, backscatter: O.backscatter.map((v: number, c: number) => v * RESCALE[c]!) }, grid0], ['pg', 20, O, fine], ['cr', 24, O, grid0], ['cw', 25, O, grid0], ['cn', 26, O, grid0], ['cf', 27, O, grid0]];
     const keepParams = params.get('variants') ?? 'p0,p1,p2,pr';
+    setPhase('present');
     for (const [name, debug, optics, grid] of variants) {
       if (!keepParams.split(',').includes(name)) continue;
       GRID[0] = grid[0]; GRID[1] = grid[1];
@@ -124,6 +141,8 @@ export async function errorMap(ctx: Ctx) {
     stats.grid = grid0.join('x');
   }
   out.refMs = performance.now() - t0;
+  stats.census = await census();
+  console.log(`census: ${JSON.stringify(stats.census)}`);
   const ai = (device.native as any).adapterInfo;
   const total = (performance.now() - pageStart) / 1000;
   Object.assign(stats, {

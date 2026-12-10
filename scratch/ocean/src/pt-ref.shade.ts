@@ -35,6 +35,8 @@ export class Ref {
   budget: f32;
   sunWiden: f32;
   only: f32;
+  cropW: u32;
+  cropH: u32;
 }
 
 export declare const R: uniform<Ref>;

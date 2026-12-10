@@ -97,7 +97,7 @@ export async function prepare(ctx: Ctx) {
     for (let layer = 0; layer < CASCADE_COUNT; layer++) {
       await phase(`export-layer`, N, N).pass((tile) => {
         const fr = device.frame();
-        fr.dispatch(exportLayer, { U: { x: tile.x, y: tile.y, width: N, height: N, layer }, layers: texture, exported: buf } as never, [tile.groupsX, tile.groupsY, 1]);
+        fr.dispatch(exportLayer, { U: { x: tile.x, y: tile.y, width: N, height: N, layer, base: 0 }, layers: texture, exported: buf } as never, [tile.groupsX, tile.groupsY, 1]);
         return fr;
       });
     }

@@ -1,5 +1,6 @@
 import { array } from 'typeshade/runtime';
 import { Pacer, type PacerOptions } from './pacer.ts';
+import { setPhase } from './census.ts';
 
 export const STATE_STRIDE = 23;
 const WARM = 3;
@@ -60,6 +61,7 @@ export class WaveRunner {
     let hold = 0;
     let units = 1, unitsSum = 0, dispatches = 0, complete = false, aborted = false, abortMessage = '';
     let last = { min: 0, sum: 0 };
+    const phaseBefore = setPhase('warm');
     const warm = this.device.frame();
     warm.dispatch(this.entries.advance, { ...bindings, R: { ...base, budget: 0 }, ps: this.ps, ...sink } as never, [1, 1, 1]);
     const w0 = performance.now();
@@ -71,6 +73,7 @@ export class WaveRunner {
     await warmTally.submit();
     const warmTallyMs = performance.now() - w1;
     await new Promise<void>((r) => setTimeout(r, 50));
+    setPhase('wave');
     const pacer = new Pacer(1, 1, { ...this.options, maxSeconds });
     const t0 = performance.now();
     try {
@@ -99,6 +102,7 @@ export class WaveRunner {
       aborted = true;
       abortMessage = String((e as Error).message);
     }
+    setPhase(phaseBefore);
     const seconds = (performance.now() - t0) / 1000;
     const ps = pacer.stats();
     const sorted = [...times].sort((a, b) => a - b);

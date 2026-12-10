@@ -255,7 +255,11 @@ function beginSample(p: Path, slot: u32, rng: Rng): void {
   let origin = R.origin;
   let direction = R.direction;
   if (R.probeRay < 0.5) {
-    const px = vec2(f32(slot % u32(R.size.x)), f32(slot / u32(R.size.x)));
+    let px = vec2(f32(slot % u32(R.size.x)), f32(slot / u32(R.size.x)));
+    if (R.cropW > 0) {
+      const k = slot % (R.cropW * R.cropH);
+      px = R.tile + vec2(f32(k % R.cropW), f32(k / R.cropW));
+    }
     const at = px + vec2(nextUnit(rng), nextUnit(rng));
     origin = V.camera;
     direction = viewDir(at);

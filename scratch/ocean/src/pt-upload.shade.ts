@@ -6,6 +6,7 @@ class Copy {
   width: u32;
   height: u32;
   layer: u32;
+  base: u32;
 }
 
 declare const U: uniform<Copy>;
@@ -24,7 +25,7 @@ export function copyHalf(gid: builtin<"global_invocation_id">): void {
   if (at.x >= U.width || at.y >= U.height) {
     return;
   }
-  textureStore(toHalf, at, texels[at.y * U.width + at.x]);
+  textureStore(toHalf, at + vec2u(0, U.base), texels[at.y * U.width + at.x]);
 }
 
 @compute([8, 8, 1])
@@ -33,7 +34,7 @@ export function copyFull(gid: builtin<"global_invocation_id">): void {
   if (at.x >= U.width || at.y >= U.height) {
     return;
   }
-  textureStore(toFull, at, texels[at.y * U.width + at.x]);
+  textureStore(toFull, at + vec2u(0, U.base), texels[at.y * U.width + at.x]);
 }
 
 @compute([8, 8, 1])
@@ -43,7 +44,7 @@ export function copyPair(gid: builtin<"global_invocation_id">): void {
     return;
   }
   const p = pairs[at.y * U.width + at.x];
-  textureStore(toPair, at, vec4(p.x, p.y, 0, 0));
+  textureStore(toPair, at + vec2u(0, U.base), vec4(p.x, p.y, 0, 0));
 }
 
 @compute([8, 8, 1])
@@ -52,7 +53,7 @@ export function copyLayer(gid: builtin<"global_invocation_id">): void {
   if (at.x >= U.width || at.y >= U.height) {
     return;
   }
-  textureStore(toLayers, at, U.layer, texels[(U.layer * U.height + at.y) * U.width + at.x]);
+  textureStore(toLayers, at + vec2u(0, U.base), U.layer, texels[at.y * U.width + at.x]);
 }
 
 @compute([8, 8, 1])

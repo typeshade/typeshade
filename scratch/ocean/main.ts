@@ -1,4 +1,5 @@
 import { createDevice, createSim, DEFAULTS, N, type OceanSettings } from './sim.ts';
+import { installCensus } from './census.ts';
 import { createScene, type CameraState, type SceneState } from './scene.ts';
 import { createTerrain } from './terragen.ts';
 import { validate } from './validate.ts';
@@ -47,6 +48,7 @@ function settingsFromQuery(): OceanSettings {
 async function setup(withCanvas: boolean, W: number, H: number, format?: string, opts: TerrainPace & { skipTerrain?: boolean } = {}) {
   const device = await createDevice({ prefer: ['webgpu', 'webgl2'] });
   out.tier = device.tier;
+  installCensus(device);
   let ctx: unknown = null;
   let fmt = format ?? 'rgba8unorm';
   if (withCanvas) {

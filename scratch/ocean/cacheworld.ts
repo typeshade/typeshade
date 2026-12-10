@@ -1,5 +1,6 @@
 import uploadModule from './src/pt-upload.shade.ts';
 import { Pacer, pacerOptions } from './pacer.ts';
+import { census, hardStop, setPhase } from './census.ts';
 import { BASE_FILES, MAP_FILES, fetchManifest, fetchVerified, mismatches, normalizeDir, type Manifest } from './cache.ts';
 import { CASCADE_COUNT, FOAM_N, N, TERRAIN_N } from './settings.ts';
 import type { Ctx } from './ptcommon.ts';
@@ -21,63 +22,70 @@ export function dummyMap(device: any): MapBindings {
   };
 }
 
+const BAND_BYTES = 4 * 1024 * 1024;
+
 export async function makeUploader(device: any, num: (k: string, d: number) => number) {
   const program = device.load(uploadModule);
   const [copyHalf, copyFull, copyPair, copyLayer] = await Promise.all(['copyHalf', 'copyFull', 'copyPair', 'copyLayer'].map((n) => program.compute(n)));
   const options = { ...pacerOptions(num), maxSeconds: num('maxsec', 3600), budgetMs: Math.min(num('budgetms', 10), num('upbudgetms', 6)), tile: Math.min(num('tile', 64), 32) };
   const pacers: Record<string, Pacer> = {};
   const warmed = new Set<unknown>();
-  const warmMs: number[] = [];
-  const warm = async (target: unknown, entry: any, bindings: Record<string, unknown>) => {
-    if (warmed.has(target)) return;
-    warmed.add(target);
-    const fr = device.frame();
-    fr.dispatch(entry, bindings as never, [1, 1, 1]);
+  const warmMs: { label: string; step: string; ms: number }[] = [];
+  const timed = async (label: string, step: string, submit: () => unknown) => {
+    const before = setPhase('warm');
     const t0 = performance.now();
-    await fr.submit();
-    warmMs.push(+(performance.now() - t0).toFixed(1));
+    await submit();
+    warmMs.push({ label, step, ms: +(performance.now() - t0).toFixed(1) });
+    setPhase(before);
     await new Promise<void>((r) => setTimeout(r, 50));
   };
-  const run = async (label: string, entry: any, extra: Record<string, unknown>, data: Float32Array, width: number, height: number, layer: number) => {
-    const buf = device.array(data);
-    await warm(Object.values(extra)[0], entry, { U: { x: 0, y: 0, width, height, layer }, ...extra, texels: buf });
-    const pacer = (pacers[label] ??= new Pacer(width, height, options));
-    await pacer.pass((tile) => {
-      const fr = device.frame();
-      fr.dispatch(entry, { U: { x: tile.x, y: tile.y, width, height, layer }, ...extra, texels: buf } as never, [tile.groupsX, tile.groupsY, 1]);
-      return fr;
-    });
-    device.release(buf);
+  const clear = async (label: string, texture: any, layers: number) => {
+    const gpu = device.native;
+    for (let layer = 0; layer < layers; layer++) {
+      await timed(label, `clear${layer}`, () => {
+        const encoder = gpu.createCommandEncoder();
+        const view = texture.texture.createView({ dimension: '2d', baseArrayLayer: layer, arrayLayerCount: 1, baseMipLevel: 0, mipLevelCount: 1 });
+        encoder.beginRenderPass({ colorAttachments: [{ view, loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 0] }] }).end();
+        gpu.queue.submit([encoder.finish()]);
+        return gpu.queue.onSubmittedWorkDone();
+      });
+    }
+  };
+  const run = async (label: string, entry: any, target: string, texture: any, source: string, data: Float32Array, width: number, height: number, floats: number, layers: number) => {
+    if (!warmed.has(texture)) {
+      warmed.add(texture);
+      await clear(label, texture, layers);
+    }
+    let rows = 1;
+    while (rows * 2 <= height && rows * 2 * width * floats * 4 <= BAND_BYTES) rows *= 2;
+    if (height % rows !== 0) throw new Error(`upload ${label}: height ${height} is not a multiple of the band ${rows}`);
+    for (let layer = 0; layer < layers; layer++) {
+      for (let base = 0; base < height; base += rows) {
+        const from = (layer * height + base) * width * floats;
+        const buf = device.array(data.subarray(from, from + rows * width * floats));
+        const bindings = (x: number, y: number) => ({ U: { x, y, width, height: rows, layer, base }, [source]: buf, [target]: texture });
+        if (layer === 0 && base === 0) {
+          const fr = device.frame();
+          fr.dispatch(entry, bindings(0, 0) as never, [1, 1, 1]);
+          await timed(label, 'first dispatch', () => fr.submit());
+        }
+        const pacer = (pacers[label] ??= new Pacer(width, rows, options));
+        await pacer.pass((tile) => {
+          const fr = device.frame();
+          fr.dispatch(entry, bindings(tile.x, tile.y) as never, [tile.groupsX, tile.groupsY, 1]);
+          return fr;
+        });
+        device.release(buf);
+      }
+    }
   };
   return {
     pacers,
     warmMs,
-    half: (label: string, texture: unknown, data: Float32Array, width: number, height: number) => run(label, copyHalf, { toHalf: texture }, data, width, height, 0),
-    full: (label: string, texture: unknown, data: Float32Array, width: number, height: number) => run(label, copyFull, { toFull: texture }, data, width, height, 0),
-    pair: async (label: string, texture: unknown, data: Float32Array, width: number, height: number) => {
-      const buf = device.array(data);
-      await warm(texture, copyPair, { U: { x: 0, y: 0, width, height, layer: 0 }, pairs: buf, toPair: texture });
-      const pacer = (pacers[label] ??= new Pacer(width, height, options));
-      await pacer.pass((tile) => {
-        const fr = device.frame();
-        fr.dispatch(copyPair, { U: { x: tile.x, y: tile.y, width, height, layer: 0 }, pairs: buf, toPair: texture } as never, [tile.groupsX, tile.groupsY, 1]);
-        return fr;
-      });
-      device.release(buf);
-    },
-    layers: async (label: string, texture: unknown, data: Float32Array, width: number, height: number, count: number) => {
-      const buf = device.array(data);
-      await warm(texture, copyLayer, { U: { x: 0, y: 0, width, height, layer: 0 }, texels: buf, toLayers: texture });
-      for (let layer = 0; layer < count; layer++) {
-        const pacer = (pacers[`${label}${layer}`] ??= new Pacer(width, height, options));
-        await pacer.pass((tile) => {
-          const fr = device.frame();
-          fr.dispatch(copyLayer, { U: { x: tile.x, y: tile.y, width, height, layer }, texels: buf, toLayers: texture } as never, [tile.groupsX, tile.groupsY, 1]);
-          return fr;
-        });
-      }
-      device.release(buf);
-    },
+    half: (label: string, texture: unknown, data: Float32Array, width: number, height: number) => run(label, copyHalf, 'toHalf', texture, 'texels', data, width, height, 4, 1),
+    full: (label: string, texture: unknown, data: Float32Array, width: number, height: number) => run(label, copyFull, 'toFull', texture, 'texels', data, width, height, 4, 1),
+    pair: (label: string, texture: unknown, data: Float32Array, width: number, height: number) => run(label, copyPair, 'toPair', texture, 'pairs', data, width, height, 2, 1),
+    layers: (label: string, texture: unknown, data: Float32Array, width: number, height: number, count: number) => run(label, copyLayer, 'toLayers', texture, 'texels', data, width, height, 4, count),
   };
 }
 
@@ -103,6 +111,7 @@ export async function loadCachedState(ctx: Ctx, W: number, H: number, format: st
   }
   const { device, sim, scene, terrain } = await (ctx as any).setup(false, W, H, format, { skipTerrain: true });
   const up = await makeUploader(device, num);
+  setPhase('upload');
   const get = (name: string) => fetchVerified(dir, name, manifest.files[name]!);
   await up.half('terrain', terrain.texture, await get('terrain.f32'), TERRAIN_N, TERRAIN_N);
   await up.layers('disp', sim.disp, await get('disp.f32'), N, N, CASCADE_COUNT);
@@ -123,5 +132,8 @@ export async function loadCachedState(ctx: Ctx, W: number, H: number, format: st
   scene.restoreLight(st, manifest.light);
   const stats = Object.fromEntries(Object.entries(up.pacers).map(([k, p]) => [k, p.stats()]));
   console.log(`cache ${dir}: loaded ${[...BASE_FILES, ...(opts.map ? MAP_FILES : [])].length} files, commit ${manifest.commit}, t=${manifest.scene.time}, adapter ${manifest.adapter}; upload ${JSON.stringify(stats)}; upload warm-up ms ${JSON.stringify(up.warmMs)}`);
+  console.log(`census after upload: ${JSON.stringify(await census())}`);
+  await hardStop('upload');
+  setPhase('setup');
   return { device, sim, scene, terrain, ocean: manifest.ocean, time: manifest.scene.time, map, manifest };
 }
