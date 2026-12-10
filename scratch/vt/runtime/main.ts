@@ -143,6 +143,9 @@ async function main() {
     timeline: [] as any[],
     tilesUploaded: 0,
     uploadStalls: 0,
+    fallbackStreakStart: null as number | null,
+    longestFallbackMs: 0,
+    firstFrame: null as null | { ms: number; bytes: number; requests: number },
   };
   const firstNeeded = new Map<number, number>();
   const uploadQueue: { ref: TileRef; bitmap: ImageBitmap }[] = [];
@@ -291,7 +294,10 @@ async function main() {
       wastedBytes: scheduler.wastedBytes,
       uploadStalls: m.uploadStalls,
       slotCount: cache.slotCount,
-      latencyMs: { count: sorted.length, p50: pct(0.5), p95: pct(0.95), max: sorted.length ? sorted[sorted.length - 1] : 0 },
+      firstFrame: m.firstFrame,
+      longestFallbackMs: Math.max(m.longestFallbackMs, m.fallbackStreakStart === null ? 0 : now - m.fallbackStreakStart),
+      requestLog: archive.requestLog,
+      latencyMs: { count: sorted.length, p50: pct(0.5), p95: pct(0.95), p99: pct(0.99), max: sorted.length ? sorted[sorted.length - 1] : 0 },
       timeline: m.timeline,
       errors: w.vtErrors,
     };
@@ -325,6 +331,16 @@ async function main() {
     upload();
     const missing = latestWanted.some((r) => !cache.isResident(r.key));
     if (missing) m.fallbackFrames++;
+    if (missing && m.fallbackStreakStart === null) m.fallbackStreakStart = now;
+    if (!missing && m.fallbackStreakStart !== null) {
+      m.longestFallbackMs = Math.max(m.longestFallbackMs, now - m.fallbackStreakStart);
+      m.fallbackStreakStart = null;
+    }
+    if (m.firstFrame === null) {
+      m.firstFrame = { ms: -1, bytes: archive.counters.bytes, requests: archive.counters.requests };
+      const first = m.firstFrame;
+      void device.queue.onSubmittedWorkDone().then(() => (first.ms = performance.now()));
+    }
     const encoder = device.createCommandEncoder();
     const slotIndex = cfg.skip.includes('feedback') ? -1 : stagingBusy.indexOf(false);
     if (slotIndex >= 0) {

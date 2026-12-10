@@ -1,2 +1,4 @@
 out/
-*.local.*
+tools/vendor/
+tools/bin/
+work/

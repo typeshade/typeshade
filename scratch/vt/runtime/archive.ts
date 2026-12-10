@@ -31,6 +31,9 @@ export class Archive {
   tileCount = 0;
   codec = 1;
   counters: Counters = { requests: 0, bytes: 0, inFlight: 0, maxInFlight: 0, fetchMs: 0 };
+  requestLog: { range: string; start: number; headMs: number; endMs: number; bytes: number }[] = [];
+
+  cacheMode: RequestCache = (new URLSearchParams(location.search).get('cache') ?? 'no-store') as RequestCache;
 
   constructor(readonly url: string) {}
 
@@ -41,10 +44,13 @@ export class Archive {
     const started = performance.now();
     c.maxInFlight = Math.max(c.maxInFlight, c.inFlight);
     try {
-      const response = await fetch(this.url, { headers: { Range: `bytes=${start}-${start + length - 1}` } });
+      const range = `bytes=${start}-${start + length - 1}`;
+      const response = await fetch(this.url, { headers: { Range: range }, cache: this.cacheMode });
+      const headMs = performance.now() - started;
       if (response.status !== 206) throw new Error(`range request returned ${response.status}`);
       const body = await response.arrayBuffer();
       c.bytes += body.byteLength;
+      this.requestLog.push({ range, start: started, headMs, endMs: performance.now() - started, bytes: body.byteLength });
       return body;
     } finally {
       c.inFlight--;

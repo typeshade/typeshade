@@ -1,0 +1,25 @@
+const { chromium } = require('playwright');
+const { spawn } = require('node:child_process');
+const fs = require('node:fs');
+const args = process.argv.slice(2);
+const opt = (n, d) => { const i = args.indexOf('--' + n); return i >= 0 ? args[i + 1] : d; };
+const port = 8091;
+(async () => {
+  const server = spawn('node', [__dirname + '/serve.mjs', '--port', String(port), ...opt('srv', '').split(/\s+/).filter(Boolean)], { stdio: 'inherit' });
+  await new Promise((r) => setTimeout(r, 800));
+  const browser = await chromium.launch({ args: ['--no-sandbox'] });
+  const page = await browser.newPage();
+  await page.goto(`http://localhost:${port}/probe.html?${opt('query', '')}`);
+  await page.waitForFunction(() => window.vtDone === true, null, { timeout: 300000 });
+  const res = await page.evaluate(() => window.vtResults);
+  const log = await page.evaluate(async () => (await fetch('/__log')).json());
+  const srv = log.filter((e) => e.range);
+  const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length;
+  console.log(JSON.stringify({ n: res.rows.length, pageMeanEnd: Math.round(res.meanEndMs), pageMeanHead: Math.round(res.meanHeadMs), serverMeanTotal: Math.round(mean(srv.map((e) => e.doneAt - e.arrived))), meanQueued: Math.round(mean(res.rows.map((r) => r.queuedMs))) }));
+  const sorted = srv.slice().sort((a, b) => a.wallArrived - b.wallArrived);
+  const pr = res.rows.slice().sort((a, b) => a.wallIssued - b.wallIssued);
+  console.log('send delay (server arrival - page issue) ms:', pr.slice(0, 12).map((r, i) => Math.round(sorted[i].wallArrived - r.wallIssued)).join(' '));
+  console.log('recv delay (page end - server done) ms:', pr.slice(0, 12).map((r, i) => Math.round(r.wallEnd - sorted[i].wallDone)).join(' '));
+  await browser.close();
+  server.kill();
+})();
