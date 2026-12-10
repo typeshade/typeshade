@@ -50,7 +50,7 @@ export async function errorMap(ctx: Ctx) {
   const base = refDefaults(W, H, V);
   const R0 = {
     ...base, useMap: num('usemap', 0), spp, maxOrders: num('orders', 48), flat: 0, open: 0, bed: 1, wet: 1, rule: num('rule', 0), aerialOn: 1,
-    coneAngle: num('cone', 0.25), coneMix: num('conemix', 0.5), bound: surfaceBound(V, false), bedScale: 1, bedDepth: 5, bedColor: [0.5, 0.5, 0.5], extra: num('cap', 300), sunWiden: num('sunwiden', 1), only: num('only', 0),
+    coneAngle: num('cone', 0.25), coneMix: num('conemix', 0.5), bound: surfaceBound(V, false), bedScale: 1, bedDepth: 5, bedColor: [0.5, 0.5, 0.5], extra: num('cap', 300), sunWiden: num('sunwiden', 1), only: num('only', 0), rough: num('rough', 0), sunWidenR: num('sunwidenr', 1),
   };
   const files: Record<string, string> = {};
   const n = W * H;
@@ -61,7 +61,32 @@ export async function errorMap(ctx: Ctx) {
   const pacer2 = new Pacer(W, H, { ...options, maxSeconds: options.maxSeconds / 2 });
   const pacers = [pacer, pacer2];
   const gpu = (fr: { submit(): Promise<unknown> }) => pacer.submitTimed(fr);
-  if (part === 'ref') {
+  if (part === 'rough') {
+    const probe = await path.compute('roughProbe');
+    const cases = [[0, 0], [60, 0], [80, 40], [88, 90]].map(([angle, azimuth]) => { const a = (angle! * Math.PI) / 180, b = (azimuth! * Math.PI) / 180; return [Math.sin(a) * Math.cos(b), Math.sin(a) * Math.sin(b), Math.cos(a)]; });
+    const groups = 64, passes = num('passes', 16), results: { moments: number[]; lambda: number }[] = [];
+    setPhase('warm');
+    const bind = (direction: number[], frame: number, spp: number, buf: unknown) => ({ V, O, R: { ...R0, seed: 1, frame, spp, direction }, probeOut: buf });
+    const warm = device.frame();
+    warm.dispatch(probe, bind(cases[0]!, 0, 1, array(groups * 64 * 2 * 4, 'f32')) as never, [1, 1, 1]);
+    await warm.submit();
+    setPhase('probe');
+    for (const direction of cases) {
+      const buf = array(groups * 64 * 2 * 4, 'f32');
+      for (let f = 0; f < passes; f++) {
+        const fr = device.frame();
+        fr.dispatch(probe, bind(direction, f + 1, num('probespp', 32), buf) as never, [groups, 1, 1]);
+        await pacer.submitTimed(fr);
+      }
+      const d = Float32Array.from(await buf.read());
+      const m = [0, 0, 0, 0];
+      let lambda = 0, count = 0;
+      for (let t = 0; t < groups * 64; t++) { for (let i = 0; i < 4; i++) m[i]! += d[t * 8 + i]!; lambda += d[t * 8 + 4]!; count += d[t * 8 + 5]!; }
+      results.push({ moments: m.map((x) => x / count), lambda: lambda / count });
+    }
+    const share = O.upwindShare;
+    files[`${tag}.json`] = btoa(JSON.stringify({ variance: [O.subgridSlope * share, O.subgridSlope * (1 - share)], resolved: undefined, cases: results }));
+  } else if (part === 'ref') {
     const auxBuf = array(n * 2 * 4, 'f32');
     setPhase('warm');
     const auxWarm = device.frame();
@@ -145,7 +170,7 @@ export async function errorMap(ctx: Ctx) {
   Object.assign(stats, {
     part, W, H, time, cam, st, camera: V.camera, sunDir: V.sunDir, exposure: V.exposure, hasSeeds: part === 'ref',
     O, hs: V.hs, adapter: ai ? `${ai.vendor} / ${ai.architecture} / ${ai.description}` : 'n/a', userAgent: navigator.userAgent,
-    cap: R0.extra, sunWiden: R0.sunWiden, cone: R0.coneAngle, coneMix: R0.coneMix, rule: R0.rule, wind: ocean.wind, windAngle: ocean.windAngle, rescale: RESCALE, params: Object.fromEntries(params.entries()),
+    cap: R0.extra, sunWiden: R0.sunWiden, sunWidenR: R0.sunWidenR, rough: R0.rough, cone: R0.coneAngle, coneMix: R0.coneMix, rule: R0.rule, wind: ocean.wind, windAngle: ocean.windAngle, rescale: RESCALE, params: Object.fromEntries(params.entries()),
     limits: { budgetMs: options.budgetMs, duty: options.duty, maxSeconds: options.maxSeconds, tile: options.tile, pageSeconds: total, pacers: pacers.map((p) => p.stats()) },
   });
   out.stats = stats;

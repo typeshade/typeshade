@@ -7,6 +7,7 @@ import { rngFor, nextUnit } from "./pt-rng.shade.ts";
 import { loadPath, storePath, rngOf, keepRng, advance, sampleFinished, afterSample, slotDone } from "./pt-wave.shade.ts";
 import { residualAt, surfaceAt } from "./pt-surface.shade.ts";
 import { firstHit } from "./pt-march.shade.ts";
+import { seaFacet } from "./pt-rough.shade.ts";
 import { bedHeight } from "./terrain.shade.ts";
 
 declare const accum: storage<array<vec4>, "read_write">;
@@ -93,6 +94,28 @@ export function inverseProbe(gid: builtin<"global_invocation_id">): void {
     sum += r;
   }
   probeOut[gid.x] = vec4(worst, sum, f32(R.spp), 0);
+}
+
+// Moments of the sampled facet slopes for the view direction R.direction, given in the frame
+// (along, across, normal) of a level surface. tools/roughcheck.ts holds the expected values.
+@compute([64, 1, 1])
+export function roughProbe(gid: builtin<"global_invocation_id">): void {
+  const rng = rngFor(gid.x, R.seed, R.frame);
+  const wind = vec3(cos(V.windAngle), 0, sin(V.windAngle));
+  const side = vec3(0, 1, 0);
+  const across = cross(side, wind);
+  const view = wind * R.direction.x + across * R.direction.y + side * R.direction.z;
+  let sum = vec4(0);
+  let lambda = 0.0;
+  for (let s: u32 = 0; s < R.spp; s++) {
+    const f = seaFacet(side, view, rng);
+    const a = -dot(f.normal, wind) / f.normal.y;
+    const b = -dot(f.normal, across) / f.normal.y;
+    sum += vec4(a, b, a * a, b * b);
+    lambda = f.lambda;
+  }
+  probeOut[gid.x * 2] += sum / f32(R.spp);
+  probeOut[gid.x * 2 + 1] += vec4(lambda, 1, 0, 0);
 }
 
 @compute([8, 8, 1])

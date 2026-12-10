@@ -9,6 +9,7 @@ import { surfaceAt } from "./pt-surface.shade.ts";
 import { bedPoint, landRadiance } from "./pt-bed.shade.ts";
 import { March, marchBegin, marchStep } from "./pt-march.shade.ts";
 import { environment, widenedSunTerm } from "./pt-trace.shade.ts";
+import { seaFacet, facetWeight } from "./pt-rough.shade.ts";
 import { aerial, skyRadiance } from "./sky.shade.ts";
 
 const PI: f32 = 3.14159265358979;
@@ -218,7 +219,7 @@ function finishTrace(p: Path, finished: bool, rng: Rng): void {
   if (!finished) {
     p.stuck += 1;
   }
-  if (p.stage < 1.5 && !(R.only > 0.5 && R.only < 1.5)) {
+  if (p.stage < 1.5 && !(R.only > 0.5 && R.only < 1.5) && p.beta2.x > 0) {
     startTrace(p, p.pos2, p.dir2, true, p.beta2, 2.0, rng);
     return;
   }
@@ -266,6 +267,28 @@ function beginSample(p: Path, slot: u32, rng: Rng): void {
   startMarch(p, rng);
 }
 
+// The two branches of the camera hit share one facet. A branch of weight 0 is not traced.
+function splitRough(p: Path, d: vec3, hitPoint: vec3, n: vec3, rng: Rng): void {
+  const f = seaFacet(n, -d, rng);
+  const F = fresnel(clamp(dot(-d, f.normal), 1e-3, 1), O.index);
+  const up = reflect(d, f.normal);
+  const down = refract(d, f.normal, 1 / O.index);
+  const mirrored = F * facetWeight(f, up, true);
+  const through = ((1 - F) / (O.index * O.index)) * facetWeight(f, down, false);
+  p.pos2 = hitPoint - n * OFFSET;
+  p.dir2 = down;
+  p.beta2 = vec3(through);
+  if (mirrored > 0) {
+    startTrace(p, hitPoint + n * OFFSET, up, false, vec3(mirrored), 1.0, rng);
+    return;
+  }
+  if (through > 0 && !(R.only > 0.5 && R.only < 1.5)) {
+    startTrace(p, p.pos2, down, true, p.beta2, 2.0, rng);
+    return;
+  }
+  completeSample(p);
+}
+
 function resolveCamera(p: Path, rng: Rng): void {
   const kind = i32(p.hitKind);
   if (kind == 3) {
@@ -289,6 +312,10 @@ function resolveCamera(p: Path, rng: Rng): void {
     return;
   }
   const n = surfaceAt(hitPoint.xz).normal;
+  if (R.rough > 0.5) {
+    splitRough(p, d, hitPoint, n, rng);
+    return;
+  }
   const F = fresnel(clamp(dot(-d, n), 1e-3, 1), O.index);
   p.pos2 = hitPoint - n * OFFSET;
   p.dir2 = refract(d, n, 1 / O.index);
@@ -296,9 +323,34 @@ function resolveCamera(p: Path, rng: Rng): void {
   startTrace(p, hitPoint + n * OFFSET, reflect(d, n), false, vec3(F, F, F), 1.0, rng);
 }
 
+function roughFromAbove(p: Path, n: vec3, rng: Rng): void {
+  const f = seaFacet(n, -p.dir, rng);
+  const F = fresnel(clamp(dot(-p.dir, f.normal), 1e-3, 1), O.index);
+  let weight = 0.0;
+  if (nextUnit(rng) < F) {
+    p.dir = reflect(p.dir, f.normal);
+    weight = facetWeight(f, p.dir, true);
+    p.pos += n * OFFSET;
+    p.refl = 1;
+  } else {
+    p.dir = refract(p.dir, f.normal, 1 / O.index);
+    weight = facetWeight(f, p.dir, false);
+    p.beta /= O.index * O.index;
+    p.inWater = 1;
+    p.pos -= n * OFFSET;
+  }
+  p.beta *= weight;
+  if (weight <= 0) {
+    finishTrace(p, true, rng);
+    return;
+  }
+  nextEvent(p, rng);
+}
+
 function resolveAir(p: Path, kind: i32, rng: Rng): void {
   if (kind == 0) {
-    const widen = select(max(R.sunWiden, 1), 1.0, p.refl > 0.5);
+    const reflectedWiden = select(1.0, max(R.sunWidenR, 1), R.rough > 0.5);
+    const widen = select(max(R.sunWiden, 1), reflectedWiden, p.refl > 0.5);
     const sun = widenedSunTerm(p.dir, widen);
     creditTo(p, p.beta * (R.skyScale * skyRadiance(p.dir) + sun));
     const disc = p.beta * sun * p.keep;
@@ -318,6 +370,10 @@ function resolveAir(p: Path, kind: i32, rng: Rng): void {
   const n2 = O.index * O.index;
   p.pos = p.pos + p.dir * p.hitT;
   const n = surfaceAt(p.pos.xz).normal;
+  if (R.rough > 0.5) {
+    roughFromAbove(p, n, rng);
+    return;
+  }
   const cosI = clamp(dot(-p.dir, n), 1e-3, 1);
   if (nextUnit(rng) < fresnel(cosI, O.index)) {
     p.dir = reflect(p.dir, n);
@@ -368,9 +424,41 @@ function scatterEvent(p: Path, rng: Rng): void {
   nextEvent(p, rng);
 }
 
+function roughFromBelow(p: Path, n: vec3, rng: Rng): void {
+  const n2 = O.index * O.index;
+  const f = seaFacet(-n, -p.dir, rng);
+  const cosI = clamp(dot(-p.dir, f.normal), 0, 1);
+  const sin2 = n2 * (1 - cosI * cosI);
+  const F = select(fresnel(sqrt(max(1 - sin2, 0)), O.index), 1.0, sin2 >= 1);
+  let weight = 0.0;
+  if (nextUnit(rng) < F) {
+    p.dir = reflect(p.dir, f.normal);
+    weight = facetWeight(f, p.dir, true);
+    p.pos -= n * OFFSET;
+  } else {
+    p.dir = refract(p.dir, f.normal, O.index);
+    weight = facetWeight(f, p.dir, false);
+    p.beta *= n2;
+    p.inWater = 0;
+    p.refl = 0;
+    p.pos += n * OFFSET;
+  }
+  p.beta *= weight;
+  if (weight <= 0) {
+    finishTrace(p, true, rng);
+    return;
+  }
+  normalizeWeights(p);
+  nextEvent(p, rng);
+}
+
 function surfaceFromBelow(p: Path, rng: Rng): void {
   const n2 = O.index * O.index;
   const n = surfaceAt(p.pos.xz).normal;
+  if (R.rough > 0.5) {
+    roughFromBelow(p, n, rng);
+    return;
+  }
   const cosI = clamp(dot(p.dir, n), 0, 1);
   const sin2 = n2 * (1 - cosI * cosI);
   const F = select(fresnel(sqrt(max(1 - sin2, 0)), O.index), 1.0, sin2 >= 1);
