@@ -206,7 +206,7 @@ Facts are numbers of the tables (width 480, band `all`, stills against the open-
 - Fact: fine against coarse gradient, `g1g4`: stills B 1.00, C 0.96, D 0.90, A 0.86; open-sea photos 1.03, 1.06, 1.48, 1.48.
 - Fact: gradient in absolute `L*` units, `g1`: stills 1.7 to 2.9; open-sea photos 5.1 to 7.5. The stills are 4 to 5 times darker (below), so this compares weakly.
 - Fact: the 192 px tiles of the present path in B, C, D have `g1g4` of 0.53 to 0.56. Their reference tiles have 2.2 to 2.9, from Monte Carlo noise.
-- Inference: the present path has less fine reflection breakup than the photos, by about a third in `g1rel` and about 10 to 40% in `g1g4`. This agrees with a smooth, oily look. Eleven photos is a small sample, and the photos are JPEG with unknown sharpening.
+- Inference: the present path has less fine reflection breakup than the photos, by about a third in `g1rel` and about 10 to 40% in `g1g4`. This agrees with a smooth, oily look. Thirteen photos, four of them open sea, is a small sample, and the photos are JPEG with unknown sharpening.
 
 ### Colour
 
