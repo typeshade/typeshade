@@ -2,7 +2,8 @@
 import type { Expr } from '../../../core/ir/nodes.js';
 import { i32T, u32T } from '../../../core/ir/types.js';
 import type { LoweringScope } from '../context.js';
-import { retractKindlessRefusal, shiftAmountOutOfRange } from '../lit-coerce.js';
+import { retractKindlessRefusal } from '../lit-coerce.js';
+import { shiftAmountOutOfRange } from '../shift-amount.js';
 import { intElemOf, wrapInt } from '../../../core/passes/opt/expr-utils.js';
 import { foldConstNumber } from './fold-const.js';
 import { foldConstComponents } from './const-components.js';

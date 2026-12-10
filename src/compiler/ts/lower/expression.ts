@@ -12,6 +12,7 @@ import {
 } from '../abstract-const.js';
 import { logicalTypeKey as typeKey } from '../optional.js';
 import ts from 'typescript';
+import { shiftAmountMessage } from '../shift-amount.js';
 import { lowerMethod, lowerWrittenFunctionValue } from '../function-values/written-function.js';
 import { lowerNumericLiteral } from './expression/numeric-literal.js';
 import type { Expr } from '../../../core/ir/nodes.js';
@@ -47,7 +48,6 @@ import {
   isIntegerQuotient,
   readKindlessExactly,
   retargetIntLitCtx,
-  shiftAmountMessage,
 } from '../lit-coerce.js';
 import { lowerIndex, lowerSelect, matVecMul } from './index-select.js';
 import { lowerArrayLiteral, refuseListSpread } from './expression-array.js';
