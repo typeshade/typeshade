@@ -1036,3 +1036,85 @@ The probe of 17.3 and the five present renders (about 5 s each) ran without a se
 4. The bias of `sunwidenr=8` (17.1).
 5. Read the paper of 16.2 and add its section numbers.
 6. Not run: repository tests, lint, format, the CPU oracle, `refcheck`, `prepare`. `check.ts` passed on `pt-upload`, `pt-map`, `pt-rough`, `pt-wave`, `pathtrace` and `water` (the last keeps its earlier GLSL warning TS8015).
+
+## 18. Part 6: tone mapping, anti-aliasing, whitecaps, aerial perspective (2026-12-10, RTX 2080)
+
+Configuration: branch `claude/scratch-ocean-measurement`, start `03d3677ad`. Commits: `4f5100153` (stills mode, before stills), `0d88bef9c` (AgX), `d6714f605` (temporal AA), `e9902c054` (whitecaps), `0e4e03a05` (untrack `terrain.f32`), `b3cf8825f` (aerial perspective), and the commit that adds this section. Chrome `HeadlessChrome/158.0.0.0`, adapter `nvidia / turing` (GeForce RTX 2080), Windows 11, Bun 1.4.2, WebGPU tier, `tools/runlow.ps1`, one browser at a time.
+
+Status: steps 1 to 6 done. Sky, clouds and materials were not touched.
+
+### 18.1 Choices of mine that change what a viewer sees, approved by nobody
+
+1. AgX, not ACES fitted, and no AgX "look".
+2. Display exposure 8 in the stills and the demo (before: 4 in the stills, 1 in the demo).
+3. A marine haze with a meteorological range of 20 km. The baked sky does not contain it.
+4. Temporal AA, with a history weight of 0.1 far away and 0.5 near the camera.
+5. A new look of all foam, surf included. The surf covers more of scene A than before.
+6. The demo (`interactive` mode) takes 2, 3, 4 and the new foam. **It was not run.**
+
+### 18.2 Tone mapping (`src/optics.shade.ts`)
+
+- The present path did not clamp radiance directly: it used the ACES curve fit of Narkowicz, then clamped.
+- It now uses AgX as three.js writes it (`AgXToneMapping`, `tonemapping_pars_fragment.glsl.js`, after Filament pull request 7236). The sigmoid polynomial is B. Wrensch's, as three.js cites it. The iolite page itself returned no code to the fetch.
+- `errortable.ts` keeps its own ACES transform of linear radiance.
+- Check: `A18` to `D18` against `A17` to `D17`: `p0`, `p1`, `n0` and `v0` are **bit-equal** in all four scenes. The pooled `p0` block error stays 2.65 / 3.66 / 3.10 (`pooled-6.txt`).
+- `p2` (foam on) differs: 15.97 / 12.77 / 10.05 against 7.23 / 6.75 / 5.43. It was rendered with `foamScale` 1, and the references have no foam, so it is not an accuracy figure.
+
+### 18.3 Anti-aliasing (`src/post.shade.ts`)
+
+- The frame goes to a linear `rgba16float` target with the camera distance in alpha. One pass resolves and tone maps it.
+- Temporal: Halton jitter of 8 phases, reprojection by the camera at the closest depth of 3 x 3, history clipped to the neighbourhood range cut to one standard deviation, weight by luminance (after Karis 2014 and Salvi 2016). Spatial: the short FXAA of Lottes 2009. The three texts are cited from memory.
+- Score: scene B, 32 wave steps of 1/60 s, all runs at the same instant, against 64 jittered samples. Mean absolute difference in 8-bit units / percent of pixels off by more than 16 (`aa-aaB.txt`, crops `aa-aaB-crops.png`: truth, none, fxaa, taa, clip10, clip30, dist):
+
+| | whole | horizon | island | near water |
+| --- | --- | --- | --- | --- |
+| none | 0.61 / 0.71% | 2.64 / 6.04% | 1.15 / 1.59% | 0.39 / 0.10% |
+| FXAA | 0.54 / 0.57% | 2.33 / 5.39% | 0.94 / 1.18% | 0.37 / 0.07% |
+| temporal, min-max clamp, 0.1 | 1.70 / 1.30% | 2.04 / 4.71% | 0.45 / 0.42% | 2.22 / 1.49% |
+| temporal, chosen | 0.85 / 0.52% | 1.92 / 4.48% | 0.50 / 0.46% | 0.85 / 0.16% |
+| chosen, camera turning 0.2 rad/s | 0.92 / 0.61% | 2.06 / 4.52% | 1.01 / 1.23% | 0.85 / 0.15% |
+
+- The score was taken before 18.4 and 18.5, with the old foam and no haze.
+- **Why temporal:** it is best at the island edge and the horizon, and it has the fewest bad pixels over the frame. **Its cost:** near water is softer than without AA (ghosting; the resolve has no wave motion), and the mean error over the frame is higher than FXAA's. Far glitter points are weaker than in the supersample.
+- Not measured: flicker between frames, which is the main argument for a temporal method.
+- Frame time of scene A, median: none 8.8, FXAA 9.5, temporal 8.7 ms. The differences are inside the noise of the submit floor.
+
+### 18.4 Whitecaps (`src/water.shade.ts`)
+
+- The cover is a threshold of six octaves of noise, so the covered share follows the simulated foam at every distance. Fresh foam is dense and drawn out along the crest; old foam is thinner, drawn out downwind and has holes.
+- `V.foamScale` sets the open sea to W = 3.84e-6 U10^3.41 (Monahan and O'Muircheartaigh 1980, read through Albert et al. 2016; `sources/waves.md` section 7). The constant `FOAM_OPACITY` 0.64 was fitted on scene B.
+- Measured mean cover from 480 m above deep water (`coverage-6.txt`): 12 m/s 1.84% (before 1.48%; relation 1.84%), 18 m/s 7.27% (7.33%), 8 m/s 0.44% (0.46%). C and D did not enter the fit.
+- Near field, same area at two resolutions (18 m/s): 8.17% and 8.00%.
+- Two causes of the old look were bugs: the coordinates stretched with the foam age, which drew swirls and lines; `surfHist` was read with a repeating sampler, so shore foam repeated in the ocean beyond the terrain.
+- Open: some near patches still read as flat white paint, most in scene C.
+
+### 18.5 Aerial perspective (`src/sky.shade.ts`)
+
+- `aerial()` already existed with the coefficients of the sky model. Its range is about 200 km, so it hardly showed.
+- It takes an extra grey extinction `A.haze` = 3.912 / 20 km (Koschmieder, from memory). The added light tends to the sky at the horizon, as before.
+- Water, land and, with haze, the submerged bed take it. With haze 0 the radiance is unchanged (18.2).
+
+### 18.6 Frame time (`frametime-A18.txt`, `frametime-B18.txt`)
+
+1920 x 1080, 600 frames, temporal AA, haze, new foam, two submissions per frame (sky and terrain; blit, water and post), each awaited.
+
+| submit to done, median / p95 / max, ms | A | B |
+| --- | --- | --- |
+| section 17, two submissions | 8.50 / 9.90 / 11.70 | 8.50 / 9.80 / 11.70 |
+| part 6 | 8.70 / 10.90 / 13.00 | 8.60 / 10.60 / 11.80 |
+| host + submit, part 6 | 9.10 / 11.50 / 13.50 | 9.00 / 11.10 / 12.50 |
+
+No frame above 16.6 ms. The single submissions of these runs are at most 8.6 ms. Not in these numbers: the simulation step, presentation to a canvas, a moving camera. A trial with three submissions per frame had one frame of 16.9 ms host + submit, most of it three submit floors.
+
+### 18.7 Submissions (`submissions-s18.txt`)
+
+43 runs, the stopped one included: 19,845 submissions, maximum 10.2 ms, 64 above 8 ms, **1 above 10 ms**, 0 above 25 ms.
+
+- Deviation: the first coverage measurement (top-down, 1920 x 1080) had one submission of 10.2 ms and stopped. Coverage was then measured at 960 x 540.
+- Some new kinds of run had no separate 10-second trial: the first before still (about 15 s, it was the trial of the mode), the coverage runs and the frame-time runs with `fxaa` and `none`.
+
+### 18.8 Other deviations and findings
+
+- `e9902c054` committed `results-realgpu/terrain.f32` (4 MB, untracked before this part) by mistake. `0e4e03a05` untracks it. It stays in the history of this branch.
+- **TypeShade finding:** `pow(a, b)` on `vec3` is refused by `compile()` (TS8004, "pow was removed: write a ** b") while the language service of `check.ts` reports nothing. Rule 12.7 wants one answer.
+- Not run: repository tests, lint, format, the CPU oracle, `refcheck`, `prepare`, the demo, WebGL2. `check.ts` passed on `water`, `post`, `sky`, `scene` and `bed` (`water` keeps its earlier GLSL warning TS8015).

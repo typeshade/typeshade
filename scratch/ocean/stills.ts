@@ -17,6 +17,15 @@ export function viewFromQuery(num: (k: string, d: number) => number) {
 export const whitecapCoverage = (u10: number) => 3.84e-6 * u10 ** 3.41;
 /** Mean drawn opacity per unit of mean foam share, measured with debug 30 (REPORT.md section 18). */
 export const FOAM_OPACITY = 0.64;
+/**
+ * The scale for a running sea, whose mean residual foam the page does not read: a line through the
+ * three cached seas (wind 8, 12 and 18 m/s). Not checked against a live simulation.
+ */
+export function liveFoamScale(u10: number) {
+  const [low, high] = u10 < 12 ? [[8, 0.75], [12, 0.84]] : [[12, 0.84], [18, 1.47]];
+  const f = (Math.min(Math.max(u10, 8), 18) - low![0]!) / (high![0]! - low![0]!);
+  return low![1]! + f * (high![1]! - low![1]!);
+}
 export const foamScaleFor = (u10: number, meanResidual: number) => whitecapCoverage(u10) / (meanResidual * FOAM_OPACITY);
 
 /** Koschmieder: a meteorological range of `km` has the extinction 3.912 / range; 0 is no haze. */

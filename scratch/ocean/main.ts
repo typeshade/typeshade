@@ -10,7 +10,7 @@ import { refcheck } from './refcheck.ts';
 import { errorMap } from './errormap.ts';
 import { prepare } from './prepare.ts';
 import { frameTime } from './frametime.ts';
-import { stills } from './stills.ts';
+import { hazeFor, liveFoamScale, stills } from './stills.ts';
 import { loadCachedState } from './cacheworld.ts';
 import type { TerrainPace } from './terragen.ts';
 
@@ -253,7 +253,8 @@ async function interactive() {
   let s = { ...DEFAULTS };
   await sim.bake(s);
   const cam: CameraState = { azimuth: 2.5, elevation: 0.08, radius: 20, height: 6 };
-  const st: SceneState = { sunElevation: 0.5, sunAzimuth: 2.9, exposure: 1 };
+  const st: SceneState = { sunElevation: 0.5, sunAzimuth: 2.9, exposure: 8, haze: hazeFor(20) };
+  let index = 0;
   const canvas = document.getElementById('c') as HTMLCanvasElement;
   let drag = false;
   canvas.addEventListener('pointerdown', () => (drag = true));
@@ -272,7 +273,14 @@ async function interactive() {
     const now = performance.now(), dt = Math.min(0.05, (now - last) / 1000);
     last = now; time += dt;
     await sim.step(s, time, dt);
-    await scene.draw(cam, st, s, time, { disp: sim.disp, slope: sim.slope, foam: sim.foamTexture });
+    st.foamScale = liveFoamScale(s.wind);
+    const textures = { disp: sim.disp, slope: sim.slope, foam: sim.foamTexture };
+    // Two submissions, as the frame time of REPORT.md section 18 was measured.
+    for (const part of [{ screenPass: false, postPass: false }, { scenePass: false }]) {
+      await (await scene.frameParts(cam, st, s, time, textures, { ...part, post: 'taa', index })).submit();
+    }
+    scene.endFrame(cam, st, s);
+    index++;
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
