@@ -218,6 +218,8 @@ function lowerAssignOpTo(
     }
   } else if (abstractLiteralOf(value) !== undefined && isNumericScalar(target.type)) {
     value = retargetLit(value, right, target.type);
+  } else if (value.op === 'select' && isIntScalar(target.type)) {
+    value = retargetIntLit(value, right, target.type);
   } else if (isNegatedIntegerLiteral(right) && isIntScalar(target.type)) {
     value = retargetIntLit(value, right, target.type);
     value = reportIntLitRange(value, right, target.type, sourceFile, diagnostics) ?? value;

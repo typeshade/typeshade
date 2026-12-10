@@ -510,8 +510,19 @@ export function integerQuotientAt(
   return at === undefined || !isIntScalar(target) ? undefined : at(target, declared);
 }
 
+function retargetSelectArms(expr: Expr, node: ts.Expression, peer: ShaderType): Expr {
+  const arms = expr.op === 'select' ? selectArmNodes(expr, stripParens(node)) : undefined;
+  if (expr.op !== 'select' || arms === undefined) return expr;
+  const ifTrue = retargetIntLit(expr.ifTrue, arms.whenTrue, peer);
+  const ifFalse = retargetIntLit(expr.ifFalse, arms.whenFalse, peer);
+  if (ifTrue === expr.ifTrue && ifFalse === expr.ifFalse) return expr;
+  if (typeKey(ifTrue.type) !== typeKey(ifFalse.type)) return expr;
+  return { ...expr, type: ifTrue.type, ifTrue, ifFalse };
+}
+
 export function retargetIntLit(expr: Expr, node: ts.Expression, peer: ShaderType): Expr {
   noteDemand(expr, peer);
+  if (expr.op === 'select' && isIntScalar(peer)) return retargetSelectArms(expr, node, peer);
   const kindless = retypeKindless(expr, peer, false);
   if (kindless !== undefined) return kindless;
   if (isIntScalar(peer) && integerQuotients.has(expr)) {
