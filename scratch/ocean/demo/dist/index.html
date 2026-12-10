@@ -2,7 +2,7 @@
 <meta name="claude:viewport-fit-sides" content="cover" />
 <meta
   name="claude:search"
-  content="A live ocean rendered in your browser with WebGPU. The waves come from an FFT simulation, with sun glitter and refraction down to a sandy sea floor. Every shader is written in TypeShade, a TypeScript-syntax shading language compiled to WGSL. Below the canvas: how it works, the measured error against a path-traced reference, and frame times from one RTX 2080."
+  content="A live ocean rendered in your browser with WebGPU. The waves come from an FFT simulation, with sun glitter and refraction down to a sandy sea floor. Every shader is written in TypeShade, a TypeScript-syntax shading language compiled to WGSL. Below the canvas: a shader beside the WGSL the compiler writes for it, how the ocean works, the measured error against a path-traced reference, and frame times from one RTX 2080."
 />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -402,6 +402,53 @@
     margin-top: 6px;
   }
 
+  .pair {
+    display: grid;
+    gap: 16px;
+    grid-template-columns: minmax(0, 1fr);
+    margin: 16px 0;
+  }
+  .pair figure {
+    margin: 0;
+    min-width: 0;
+  }
+  .pair figcaption {
+    margin: 0 0 6px;
+    font-size: 14px;
+  }
+  pre.code {
+    margin: 0;
+    padding: 12px;
+    overflow-x: auto;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    font: 400 13px/1.5 var(--mono);
+    tab-size: 2;
+    font-variant-ligatures: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  pre.code code {
+    padding: 0;
+    background: none;
+    font: inherit;
+  }
+  ul.facts {
+    margin: 0 0 14px;
+    padding-left: 22px;
+  }
+  ul.facts li {
+    margin-bottom: 6px;
+  }
+  @media (min-width: 980px) {
+    .wide {
+      max-width: 72rem;
+    }
+    .pair {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    }
+  }
+
   @media (min-width: 760px) {
     .panel {
       grid-template-columns: 1fr 1fr;
@@ -506,6 +553,7 @@
     <p class="reason" id="fallback-reason"></p>
     <img
       src="sheet-4c2-A-to-D.png"
+      loading="lazy"
       alt="Comparison sheet. Four rows, scenes A to D. Columns: the TypeShade present path, the path-traced reference, and their difference."
     />
     <p class="reason">
@@ -529,6 +577,102 @@
       for a real-time ocean, and where the language got in the way. The figures below come from its
       report.
     </p>
+  </div>
+
+  <div class="col wide" id="written-in-typeshade">
+    <div class="col">
+      <h2>Written in TypeShade</h2>
+      <p class="lead">
+        TypeShade lets you write a shader as ordinary TypeScript, with vectors and a few extra types
+        such as <code>f32</code>. A compiler turns it into WGSL, the language WebGPU runs. The left
+        block is the sun-glitter term of this ocean, copied from its source file. The right block is
+        the WGSL that the compiler writes for the same two functions.
+      </p>
+    </div>
+    <div class="pair">
+      <figure>
+        <figcaption>TypeShade source, <code>scratch/ocean/src/glitter.shade.ts</code></figcaption>
+        <pre class="code" tabindex="0"><code>function smithLambda(cosine: f32, variance: f32): f32 {
+  const c = clamp(cosine, 1e-3, 0.9999);
+  const a = c / sqrt((1 - c * c) * 2 * variance);
+  return max((exp(-a * a) - a * sqrt(PI) * erfcPositive(a)) / (2 * a * sqrt(PI)), 0);
+}
+
+export function sunGlitter(f: SlopeFrame, toEye: vec3, sun: vec3, index: f32): f32 {
+  const h = normalize(sun + toEye);
+  const hz = max(dot(h, f.normal), 0.05);
+  const sx = dot(h, f.along) / hz;
+  const sy = dot(h, f.across) / hz;
+  const density = exp(-0.5 * ((sx * sx) / f.variance.x + (sy * sy) / f.variance.y)) / (2 * PI * sqrt(f.variance.x * f.variance.y));
+  const cosView = max(dot(toEye, f.normal), 0.01);
+  const cosSun = dot(sun, f.normal);
+  const masking = 1 + smithLambda(cosView, directionVariance(f, toEye)) + smithLambda(cosSun, directionVariance(f, sun));
+  return (fresnel(dot(h, toEye), index) * density * step(0, cosSun)) / (4 * hz * hz * hz * hz * cosView * masking);
+}</code></pre>
+      </figure>
+      <figure>
+        <figcaption>WGSL from <code>compile()</code>, the same two functions</figcaption>
+        <pre class="code" tabindex="0"><code>fn smithLambda(cosine: f32, variance: f32) -&gt; f32 {
+  let c = clamp(cosine, 0.001, 0.9999);
+  let a = (c / sqrt((((1.0 - (c * c)) * 2.0) * variance)));
+  let _cse0 = sqrt(PI);
+  return max(((exp(((-a) * a)) - ((a * _cse0) * erfcPositive(a))) / ((2.0 * a) * _cse0)), 0.0);
+}
+
+fn sunGlitter(f: SlopeFrame, toEye: vec3&lt;f32&gt;, sun: vec3&lt;f32&gt;, index: f32) -&gt; f32 {
+  let h = normalize((sun + toEye));
+  let hz = max(dot(h, f.normal), 0.05);
+  let sx = (dot(h, f.along) / hz);
+  let sy = (dot(h, f.across) / hz);
+  let density = (exp((-0.5 * (((sx * sx) / f.variance.x) + ((sy * sy) / f.variance.y)))) / ((2.0 * PI) * sqrt((f.variance.x * f.variance.y))));
+  let cosView = max(dot(toEye, f.normal), 0.01);
+  let cosSun = dot(sun, f.normal);
+  let masking = ((1.0 + smithLambda(cosView, directionVariance(f, toEye))) + smithLambda(cosSun, directionVariance(f, sun)));
+  return (((fresnel(dot(h, toEye), index) * density) * step(0.0, cosSun)) / ((((((4.0 * hz) * hz) * hz) * hz) * cosView) * masking));
+}</code></pre>
+      </figure>
+    </div>
+    <div class="col">
+      <p class="note">
+        Both blocks are generated by a script in this project (<code>excerpt.ts</code>), not typed
+        by hand. The compiler wrote the names <code>_cse0</code> and the extra brackets. Two pieces,
+        <code>PI</code> and <code>erfcPositive</code>, are defined elsewhere in the same file.
+      </p>
+      <h3>What the ocean uses</h3>
+      <ul class="facts">
+        <li>
+          <strong>Compute shaders.</strong> The spectrum step, the FFT passes, the foam step and the
+          sky bake are compute entry points. The five shader modules of this page hold
+          11 of them.
+        </li>
+        <li>
+          <strong>Storage textures and texture arrays.</strong> The three wave cascades are layers
+          of texture arrays. Compute passes write them as storage textures.
+        </li>
+        <li>
+          <strong>State across frames.</strong> Foam lives in two textures that swap roles each
+          frame. A pass reads what the last frame left and writes the next state.
+        </li>
+        <li>
+          <strong>No compiler in your browser.</strong> The compiler ran when this page was built.
+          The page ships WGSL and TypeShade's runtime, which creates the GPU resources and runs the
+          passes.
+        </li>
+        <li>
+          <strong>Size.</strong> The shaders are 11 files with 1,248 lines,
+          comments and blank lines included. The five modules compile to 62,021 bytes of WGSL
+          in total. A helper that two modules share is counted once in each.
+        </li>
+      </ul>
+      <h3>What building it found in the compiler</h3>
+      <p>
+        Building the ocean found compiler bugs that now have a record. One example: a whole-number
+        literal inside <code>select(a, b, c)</code> did not take its integer type, so the shader got
+        a float where it wrote an integer. The fix is pull request #2186. The project's findings
+        list is in <code>scratch/ocean/REPORT.md</code> and in pull request #2146, which is still
+        open and is not meant to be merged.
+      </p>
+    </div>
   </div>
 
   <div class="col">
@@ -585,7 +729,8 @@
       <figcaption>
         Scenes A to D (rows). Each tile is 192 × 108 pixels, enlarged three times without smoothing.
         In the difference column, mid-grey means no error, colour shows the signed error of each
-        channel times eight, and purple marks pixels that are not water. The present path is about 2 units brighter than the reference, so the difference column leans light.
+        channel times eight, and purple marks pixels that are not water. The present path is about 2
+        units brighter than the reference, so the difference column leans light.
       </figcaption>
     </figure>
   </div>
@@ -693,8 +838,8 @@
         its radiance divided by 64. The error this causes has not been measured.
       </li>
       <li>
-        The present path is brighter than the reference in every scene and channel, by about 2
-        units on average (signed block error +2.24 / +2.54 / +1.75). The cause was not found.
+        The present path is brighter than the reference in every scene and channel, by about 2 units
+        on average (signed block error +2.24 / +2.54 / +1.75). The cause was not found.
       </li>
       <li>
         In the upwind variant of scene D (low sun), the present path has a bright patch near the
@@ -709,12 +854,12 @@
     <h3>About this page</h3>
     <p>
       The sea floor is baked once from the project's own terrain generator (hydraulic and thermal
-      erosion on the GPU, 512 × 512 cells of 4 m) and shipped as a 2.8 MB text file. This copy was baked
-      again for the page, on a software GPU, so its fine detail may differ from the terrain used in
-      the measurements. Scenes A to D use the cameras, winds and suns of the error maps. In
+      erosion on the GPU, 512 × 512 cells of 4 m) and shipped as a 2.8 MB text file. This copy was
+      baked again for the page, on a software GPU, so its fine detail may differ from the terrain
+      used in the measurements. Scenes A to D use the cameras, winds and suns of the error maps. In
       scene D the sun is behind you; drag to turn around.
     </p>
   </div>
 </main>
 
-<script src="demo.js"></script>
+<script type="module" src="main.js"></script>

@@ -77,6 +77,14 @@ try {
   const logs: string[] = [];
   page.on('console', (m) => logs.push(`[${m.type()}] ${m.text()}`));
   page.on('pageerror', (e) => logs.push(`[pageerror] ${e.message}`));
+  const net: string[] = [];
+  const t0 = Date.now();
+  page.on('response', (r) => {
+    const url = r.url().replace(/^http:\/\/localhost:\d+/, '');
+    void r
+      .body()
+      .then((b) => net.push(`${((Date.now() - t0) / 1000).toFixed(1)}s\t${b.length}\t${url}`));
+  });
   page.on('requestfailed', (r) => logs.push(`[requestfailed] ${r.url()}`));
   await page.goto(`http://localhost:${port}/?${query}`);
   if (webgpu === '1' && wait === '1')
@@ -89,6 +97,12 @@ try {
       .catch(() => logs.push('[shoot] timeout waiting for 2 frames'));
   else await page.waitForTimeout(2500);
   await page.waitForTimeout(500);
+  if (process.env.SCROLL)
+    await page.evaluate(
+      (sel) => document.querySelector(sel)?.scrollIntoView({ block: 'start' }),
+      process.env.SCROLL,
+    );
+  await page.waitForTimeout(300);
   await page.screenshot({ path: join(shots, `${name}.png`), fullPage: false });
   if (process.env.FULL === '1')
     await page.screenshot({ path: join(shots, `${name}-full.png`), fullPage: true });
@@ -103,6 +117,7 @@ try {
   }));
   console.log(JSON.stringify(info));
   for (const l of logs) console.log(l);
+  if (process.env.NET === '1') for (const l of net) console.log(`[net] ${l}`);
 } finally {
   await browser.close();
   server.close();
