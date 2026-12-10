@@ -721,3 +721,83 @@ Method: `only=1` in `errormap.ts` traces only the reflected branch of the camera
 3. Defect (b): the edge between refracted and fallback region; the darker R and G of A after the fix.
 4. The warm-up submissions above 25 ms (14.5).
 5. Not run: repository tests, lint, format, the CPU oracle, `refcheck` after the change of `pt-trace.shade.ts`.
+
+## 15. Split warm-up, bias of the widened sun, scenes A to D with the k=32 reference (2026-12-10, RTX 2080)
+
+Configuration: branch `claude/scratch-ocean-measurement`. Commits: `fa96e1672` (split warm-up, submission census), `b24768082` (bias runs and data), and the commit that adds this section. The bias runs ran at `fa96e1672`; the runs of A to D at `b24768082`. Chrome `HeadlessChrome/158.0.0.0`, adapter `nvidia / turing`, Windows 11, `tools/runlow.ps1`, `budgetms=10 duty=0.7`, pacer and hold of section 13.
+
+Status: step 1 done; step 2 done with a deviation; step 3 done; step 4 done (numbers only); step 5 is this section and the PR body.
+
+### 15.1 Warm-up (step 1)
+
+- Change: each upload texture is cleared by a render pass in its own submission (`cacheworld.ts`), and the upload data goes in row bands of at most 4 MB, so no submission carries the 64 MB `map` buffer. `census.ts` times every `queue.submit` of the page by phase. A run stops after the upload, the aux pass or a seed if any submission was above 25 ms.
+- Fact: warm-up submissions are at most 11.3 ms (546 in 22 runs); before, 21 to 133 ms (14.5). Not measured apart: how much of the old time was the texture zeroing and how much the buffer transfer.
+- Fact: the uploaded data are unchanged: `trialA-aux.f32` is bit-equal to `A-aux.f32`, and the present image `p0` of A is bit-equal to that of 14.3 (`Ad-p0.f32`).
+- The `auxProbe` pass is now counted (open item 4 of 13.6).
+
+### 15.2 Bias of `sunwiden=32 conemix=0` (step 2; `results-realgpu/bias-sun.txt`)
+
+- **Deviation:** the task asked for one small tile. I added a crop mode, and PowerShell split `crop=84,68,24,16` at the commas, so the crop was not applied and the four runs (and their trials) rendered the full frame. The sample count is the planned one (about 400M for B, 560M for D, per estimator). The unused crop mode is removed again.
+- Method: scenes B and D with the cameras of section 13, `sunwiden=1` against `sunwiden=32`, both `conemix=0`, one seed, 90 s each (fixed time, so a path that was running at the end is not counted). Water-valid pixels; standard error from the per-pixel differences.
+- Fact: the term without any sun disc (`disc-free`) agrees to 0.00% of the mean (0.01% on the B tile), so both runs traced the same paths.
+
+| k=32 minus unbiased, as a share of the full mean | R | G | B |
+| --- | --- | --- | --- |
+| B, full frame | +0.82% (SE 1.55, z 0.53) | -1.17% (SE 3.07, z -0.38) | -2.71% (SE 3.80, z -0.71) |
+| D, full frame | -0.08% (SE 0.22, z -0.36) | -0.04% (SE 0.21, z -0.18) | +0.03% (SE 0.17, z 0.18) |
+
+- Reading: no bias is measured. The measurement does not exclude a bias of a few percent in G and B of deep water (B channel: 2 SE is 7.6%). The unbiased estimator is heavy-tailed, so its standard error is itself uncertain.
+- Fact: restricted to the planned tile, the exit-sun term of the unbiased run is 0 in D (it never hit the disc) and the z values reach 16; in B the tile R channel has z 4.0. Inference: rare hits that a small sample does not see, not a bias.
+- Against 14.2: there the old estimator (`conemix` 0.5) was 6.5% below k=8 in channel B. Here the unbiased estimator with `conemix=0` is not below k=32. Inference: this fits 14.2's reading that the cone mixture made the old mean low.
+
+### 15.3 Scenes A to D with the new reference (step 3)
+
+- Reference `sunwiden=32 conemix=0`, 2 seeds x 2000 spp, 192 x 108. Present with the stripe fix of 14.3. Tags `Ak32`, `Bk32dw`, `Ck32dw`, `Dk32dw`. A keeps its camera; B, C, D use `az=4.114` (downwind). Sun, wind, target, height and pitch are those of 13.3.
+- Consequence for D (fact): the sun of D has the azimuth of the old view direction, so with the downwind camera it is behind the camera. D has no glitter path now. In all four scenes no pixel has a reflected sun disc, so **full and glitter-free are bit-equal in every number**.
+- Files: `error-table-k32.txt`, `-gf`, `-df` and `.json`; `pooled.txt`; stills `errmap-<tag>-{present,reference,diff}.png`; sheet `sheet-k32-A-to-D.png` (rows A to D; present, reference, diff).
+
+Per scene, `p0`, 8 x 8 blocks, 8-bit units, R / G / B:
+
+| Scene | mean abs | signed | noise seed A - seed B |
+| --- | --- | --- | --- |
+| A | 6.58 / 10.19 / 5.09 | -6.08 / -9.55 / -3.95 | 0.42 / 1.68 / 1.25 |
+| B | 5.10 / 6.61 / 7.52 | -2.02 / -0.99 / +1.84 | 0.31 / 1.17 / 1.98 |
+| C | 6.13 / 7.08 / 6.75 | -4.82 / -4.82 / -2.01 | 0.34 / 1.58 / 3.02 |
+| D | 6.01 / 7.19 / 4.57 | -0.50 / +1.48 / +3.05 | 0.07 / 0.18 / 0.11 |
+
+Pooled over A to D (719 blocks, 50457 pixels), `p0`, mean abs / signed:
+
+| Variant | Level | R | G | B | Noise R / G / B |
+| --- | --- | --- | --- | --- | --- |
+| full = glitter-free | block | 5.93 / -3.36 | 7.70 / -3.43 | 6.06 / -0.25 | 0.29 / 1.17 / 1.65 |
+| full = glitter-free | pixel | 7.25 / -3.01 | 11.29 / -3.16 | 10.91 / +0.20 | 1.49 / 7.78 / 10.46 |
+| disc-free (diagnostic) | block | 5.38 / -2.01 | 10.51 / +6.90 | 10.83 / +10.36 | 0.04 / 0.05 / 0.07 |
+
+- Fact: the block noise is below the difference to the present path in every channel and scene. In section 13 G and B of A to C were noise-limited. The comparison with section 13 changes the estimator, the cameras of B to D and the present shader at once, so a change of an error number has no single cause.
+- Observation: the present still of A has a visible rectangle in the lower middle (the edge between the refracted and the fallback region, 14.3). It is more visible in the sheet than "faint" says.
+
+### 15.4 Scene D sky reflection (step 4)
+
+- Not changed. The cause and the ratios of 14.4 (measured with the upwind camera) stand; I did not render the components again. The new D numbers are in 15.3. The term goes to part 4-c (scattering LUTs and a geometry-to-BRDF transition).
+
+### 15.5 Submissions (`results-realgpu/submissions-s15.txt`)
+
+| Phase | Submissions | Max ms | Above 10 ms | Above 25 ms |
+| --- | --- | --- | --- | --- |
+| warm-up (apart) | 546 | 11.3 | 9 | 0 |
+| upload | 11,241 | 10.3 | 2 | 0 |
+| aux | 288 | 5.8 | 0 | 0 |
+| wave | 143,181 | 10.5 | 2 | 0 |
+| read-back | 22 | 8.0 | 0 | 0 |
+| present | 32 | 6.4 | 0 | 0 |
+
+- **Open deviation:** 4 measured submissions (2 upload, 2 wave) and 9 warm-ups were above 10 ms, none above 11.3 ms. The first trial of C had one upload of 10.3 ms; I repeated the trial before the run.
+- 22 runs, one Chrome at a time through Playwright, about 23 minutes of page time, about 9.5 minutes of wave busy time.
+
+### 15.6 Open
+
+1. A tighter bound on the bias in G and B of deep water needs many more samples of the unbiased estimator.
+2. D with the sun ahead and the downwind camera: not run (needs a new `prepare` with another sun azimuth). Decide if part 4-c needs a glitter scene.
+3. The submissions between 10 and 11.3 ms (15.5).
+4. The open items of 14.6 for the reflection masking, the water branch of A and the edge in A.
+5. Not run: repository tests, lint, format, the CPU oracle, `refcheck`, `prepare` (its `exportLayer` call got the new field `base: 0`, not exercised).

@@ -10,6 +10,7 @@ const raw = join(res, 'raw');
 const tags = (process.argv[2] ?? 'A,B,C,D').split(',');
 const MODE = process.env.GF === '2' ? 'df' : process.env.GF === '1' ? 'gf' : 'full';
 const SFX = MODE === 'full' ? '' : `-${MODE}`;
+const NAME = process.env.NAME ?? 'error-table';
 const BLOCK = Number(process.env.BLOCK ?? 8);
 const T_MAX = Number(process.env.TMAX ?? 8000);
 const LOST_MAX = Number(process.env.LOSTMAX ?? 0.005);
@@ -192,13 +193,13 @@ const doc = {
   header: { ...header, commit, dirtyAtAnalysis: dirty, branch: 'claude/scratch-ocean-measurement', units: 'absolute 8-bit sRGB units (0..255) after display(radiance, exposure): ACES fit and sRGB curve; error = present - reference (signed), abs for meanAbs, p95, max', blockSize: BLOCK, blockRule: 'block of BLOCK x BLOCK pixels, all pixels water-valid; mean taken in linear light, then display', tMax: T_MAX, lostMax: LOST_MAX, tauEdges: TAU_EDGES.map((x) => (x === Infinity ? 'inf' : x)), distEdges: DIST_EDGES.map((x) => (x === Infinity ? 'inf' : x)), variants: VARIANTS, verdictRule: 'within: block meanAbs <= 1; noise-limited: meanAbs - noiseMeanAbs(A vs B)/2 <= 1; else over by meanAbs - noise/2 - 1', rowKeys: 'stat = present vs mean of two reference seeds; noise = reference seed A vs seed B (same bin, same units)' },
   scenes, sceneStats, tables,
 };
-writeFileSync(join(res, `error-table${SFX}.json`), JSON.stringify(doc));
+writeFileSync(join(res, `${NAME}${SFX}.json`), JSON.stringify(doc));
 
 const f = (x: number | undefined, d = 2) => (x === undefined || !Number.isFinite(x) ? '-' : x.toFixed(d));
 const lines: string[] = [];
 lines.push(MODE === 'gf' ? 'GLITTER-FREE variant: reference excludes paths whose last surface event is the specular reflection of the sun disc; present variants p0 (sparkle off) carry no sun glint either.' : MODE === 'df' ? 'DISC-FREE variant: reference excludes the sun disc seen after any surface event (reflection or refraction out of the water); the sun disc seen directly by the camera stays. Present p0 has neither.' : 'FULL variant: reference includes every sun disc path.');
 lines.push('error-table: error of the present analytic path (scratch/ocean water.shade.ts fs) against the reference path tracer (pathtrace.shade.ts), 4 scenes');
-lines.push(`commit ${commit}${dirty ? ' (+ uncommitted scratch changes at analysis time)' : ''}, branch claude/scratch-ocean-measurement, analysis 2026-12-09`);
+lines.push(`commit ${commit}${dirty ? ' (+ uncommitted scratch changes at analysis time)' : ''}, branch claude/scratch-ocean-measurement, analysis ${new Date().toISOString().slice(0, 10)}`);
 lines.push(`adapter: ${header.adapter}; ${header.userAgent.match(/HeadlessChrome\/[\d.]+/)?.[0] ?? header.userAgent}`);
 lines.push(`wind ${header.wind} m/s, wave time ${header.time} s, sun elevation ${header.sun.elevation} rad azimuth ${header.sun.azimuth} rad, chlorophyll ${header.chlorophyll}, exposure ${header.exposure}, medium rule ${header.rule} (a = Kd - bb, c = a + b), present water mesh ${header.grid}`);
 lines.push('units: 8-bit sRGB (0..255) after display(); signed = present - reference; mean|e|, p95|e|, max|e| are of the absolute error');
@@ -245,5 +246,5 @@ for (const v of Object.keys(tables)) {
     }
   }
 }
-writeFileSync(join(res, `error-table${SFX}.txt`), lines.join('\n') + '\n');
+writeFileSync(join(res, `${NAME}${SFX}.txt`), lines.join('\n') + '\n');
 console.log(lines.join('\n'));
