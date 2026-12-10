@@ -233,3 +233,23 @@ Facts are numbers of the tables (width 480, band `all`, stills against the open-
 2. The photos are not calibrated. Absolute `L*` and chroma depend on the camera.
 3. One mask per image, drawn by eye. The A3 mask includes the stone bed (the `L*` spread of A3 is mostly the bed).
 4. Table 1 and table 2 give different values for the same still (width 192 against 480). `g1g4` of the stills rises with width.
+
+## After the material stage (2026-12-10, `REPORT.md` section 19)
+
+"Before" is `results-realgpu/still-6-after-X.png` (the result of part 6). Tables 1 and 2 above measure `still-6-before-X.png`, one part older. "After" is `results-realgpu/still-7-after-X.png`. The photo rows are the range over the files of table 2.
+
+Command, from `scratch/ocean/`: `bun photo-ref/measure.ts --png results-realgpu/still-7-after-X.png photo-ref/masks/still-X.json --width 480`
+
+| width 480, band all | L* | a* | b* | C | g1g4 | g1rel | foamFrac | foamL | foamSdL | edgeGrad | isoRatio |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A before | 44.5 | -12.7 | -1.6 | 13.4 | 0.81 | 0.31 | 2.1% | 71.4 | 0.9 | 6.6 | 3.2 |
+| A after | 54.5 | -16.1 | -2.8 | 16.7 | 1.04 | 0.36 | 3.2% | 82.1 | 3.2 | 8.2 | 2.7 |
+| A photos (A1 to A3) | 48.6 to 69.0 | -16.9 to -0.2 | -4.7 to -3.4 | 13.1 to 18.0 | 1.33 to 1.52 | 0.34 to 0.51 | 0 to 4.1% | 82.4 to 93.3 | 1.7 to 4.3 | 7.5 to 12.1 | 1.7 to 3.3 |
+| B before | 22.9 | -3.5 | -12.2 | 12.9 | 0.91 | 0.26 | 0.0% | 71.7 | 0.6 | 15.9 | 1.4 |
+| B after | 35.7 | -5.6 | -14.6 | 15.8 | 1.16 | 0.36 | 0.1% | 73.9 | 3.2 | 15.1 | 1.9 |
+| C before | 30.3 | -2.5 | -13.5 | 13.9 | 0.87 | 0.30 | 1.9% | 75.1 | 3.6 | 13.6 | 2.0 |
+| C after | 43.7 | -5.2 | -15.7 | 16.7 | 1.08 | 0.41 | 3.8% | 77.5 | 5.3 | 12.1 | 2.6 |
+| B, C photos (BC1 to BC4) | 37.7 to 44.5 | -5.3 to -2.0 | -22.2 to -3.2 | 5.1 to 22.9 | 1.03 to 1.48 | 0.35 to 0.55 | 2.3 to 5.7% | 77.5 to 86.3 | 5.7 to 8.8 | 13.0 to 16.9 | 2.3 to 4.6 |
+| D before | 17.8 | -4.5 | 3.4 | 6.5 | 0.84 | 0.26 | 0% | | | | |
+| D after | 16.9 | -5.1 | 5.4 | 8.3 | 1.11 | 0.36 | 0% | | | | |
+| D photos (D1 to D4) | 3.8 to 34.1 | 2.8 to 4.5 (D2: -0.4) | -6.5 to 1.9 | 3.9 to 8.4 | 0.89 to 2.18 | 0.26 to 0.50 | 0 to 0.7% | | | | |

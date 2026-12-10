@@ -1201,3 +1201,57 @@ Open, seen by eye:
 - Near the camera in C, a few small dark navy holes sit inside foam patches where the surface folds. They were there before this stage.
 - In A the bed pattern under the water is weaker than in part 6, because the ripples scatter the refracted ray.
 - B (12 m/s) has little bright foam: the metric reads 0.1%, the open-sea photos 2.3 to 5.7%. The winds of the photos look stronger (Beaufort 6 to 8, `photo-ref/SOURCES.md`), so I did not push B above the whitecap relation.
+
+### 19.5 Step e: before and after
+
+Stills `still-7-after-A.png` to `-D.png`, sheet `results-realgpu/sheet-7-before-after.png` (rows A to D; part 6, this stage). The same table is in `photo-ref/baseline.md`.
+
+| width 480, band all | L* | a* | b* | C | g1g4 | g1rel | foamFrac | foamL | foamSdL | edgeGrad | isoRatio |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A before | 44.5 | -12.7 | -1.6 | 13.4 | 0.81 | 0.31 | 2.1% | 71.4 | 0.9 | 6.6 | 3.2 |
+| A after | 54.5 | -16.1 | -2.8 | 16.7 | 1.04 | 0.36 | 3.2% | 82.1 | 3.2 | 8.2 | 2.7 |
+| A photos (A1 to A3) | 48.6 to 69.0 | -16.9 to -0.2 | -4.7 to -3.4 | 13.1 to 18.0 | 1.33 to 1.52 | 0.34 to 0.51 | 0 to 4.1% | 82.4 to 93.3 | 1.7 to 4.3 | 7.5 to 12.1 | 1.7 to 3.3 |
+| B before | 22.9 | -3.5 | -12.2 | 12.9 | 0.91 | 0.26 | 0.0% | 71.7 | 0.6 | 15.9 | 1.4 |
+| B after | 35.7 | -5.6 | -14.6 | 15.8 | 1.16 | 0.36 | 0.1% | 73.9 | 3.2 | 15.1 | 1.9 |
+| C before | 30.3 | -2.5 | -13.5 | 13.9 | 0.87 | 0.30 | 1.9% | 75.1 | 3.6 | 13.6 | 2.0 |
+| C after | 43.7 | -5.2 | -15.7 | 16.7 | 1.08 | 0.41 | 3.8% | 77.5 | 5.3 | 12.1 | 2.6 |
+| B, C photos (BC1 to BC4) | 37.7 to 44.5 | -5.3 to -2.0 | -22.2 to -3.2 | 5.1 to 22.9 | 1.03 to 1.48 | 0.35 to 0.55 | 2.3 to 5.7% | 77.5 to 86.3 | 5.7 to 8.8 | 13.0 to 16.9 | 2.3 to 4.6 |
+| D before | 17.8 | -4.5 | 3.4 | 6.5 | 0.84 | 0.26 | 0% | | | | |
+| D after | 16.9 | -5.1 | 5.4 | 8.3 | 1.11 | 0.36 | 0% | | | | |
+| D photos (D1 to D4) | 3.8 to 34.1 | 2.8 to 4.5 (D2: -0.4) | -6.5 to 1.9 | 3.9 to 8.4 | 0.89 to 2.18 | 0.26 to 0.50 | 0 to 0.7% | | | | |
+
+Inside the photo range after the stage: `g1rel` in all four; water L* in A, C and D; chroma in all four. Outside: B water L* 35.7 (photos from 37.7), B bright foam 0.1%, `g1g4` of A (1.04), `foamSdL` of C (5.3). The hue of the dusk scene (a* negative) differs from the dusk photos.
+
+### 19.6 Frame time and submissions
+
+1920 x 1080, 600 frames, temporal AA, three submissions per frame (sky and terrain; two bands of water, the resolve with the second), each awaited. `frametime-A19.txt`, `-B19`, `-C19`.
+
+| submit to done, median / p95 / max, ms | A | B | C |
+| --- | --- | --- | --- |
+| three submissions, their sum | 13.70 / 15.50 / 17.40 | 13.40 / 15.40 / 17.40 | 13.50 / 15.50 / 17.50 |
+| host + submit, their sum | 14.20 / 16.20 / 18.20 | 14.00 / 16.00 / 18.60 | 14.00 / 16.10 / 18.40 |
+| a frame that only clears, median | 3.50 | 5.90 | 5.70 |
+| frames with host + submit above 16.6 ms | 17 of 600 | 15 of 600 | 9 of 600 |
+
+- **The budget of 16.6 ms is met at the median and at p95, and not at the maximum.** Part 6 had no frame above it (two submissions, median 8.6 to 8.7 ms).
+- The sum holds three submit floors, so it is higher than one submission would be. One submission per frame was **not** measured: it could break the 10 ms rule.
+- Skipping the cell noise on far pixels (pixel-equal image of C) did not change the time of C. Which term costs most is not measured.
+- Not in these numbers: the simulation step, presentation to a canvas, a moving camera.
+- **The demo (`interactive`) was not run, and it still draws the water in one submission.** With the new shader that submission can pass 10 ms on this GPU. Cut it into `waterBands()` before the demo runs here.
+
+Submissions (`submissions-s19.txt`, 36 runs with a census): warm 1,452 (max 9.4 ms), upload 9,124 (max 8.9), still 1,479 (max 8.7), floor 900 (max 4.8), frame 7,800 (max 8.2); none above 10 ms. The medians per phase are not recorded by the census. Two further runs stopped by the 10 ms rule and are not in those totals:
+
+1. First foam trial of C: one warm-up submission of 11.7 ms. The water draw was then cut into bands.
+2. The second coverage run of C, first try: one upload submission of 10.3 ms. `tools/still.sh` then used `budgetms=8`.
+
+Deviations: some log names were used twice (the coverage runs), so the earlier logs are overwritten. The first three coverage runs passed `post=none`, which replaces `debug=30`; their numbers are void. The sweeps and most renders had no separate trial of their own after the first one of the stage.
+
+### 19.7 Open, and what part 5 needs
+
+1. Part 5, not started: breaking wave by wave, the shoreline foam band and the lip line. The material of 19.4 takes `active` and `residual`, so a breaking source only has to write those two. The `lip` and surf terms of `fs` are unchanged.
+2. Frame time: find the costly term, then get the maximum under 16.6 ms.
+3. Cover of the open sea against Monahan with a recorded camera (19.4).
+4. B: water 2 L* under the photos and almost no bright foam.
+5. The present path moved away from the path tracer (crest glow, ripples, foam). The error maps of section 17 were not run again.
+6. Not run: repository tests, lint, format, the CPU oracle, `refcheck`, `prepare`, the demo, WebGL2. `check.ts` passed on `water`, `optics`, `frame`, `scene` and `post` in both halves (`water` and `scene` keep their earlier GLSL warning TS8015).
+7. TypeShade findings of this stage: none new. The `pow` finding of 18.8 was not checked again.
