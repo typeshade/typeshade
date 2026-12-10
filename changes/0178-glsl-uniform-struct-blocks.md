@@ -584,8 +584,9 @@ Findings and answers:
     size, so the first move did not leave room. Closed.
   - D2. The doc comments of the moved units (`dataTextureOf`, `constantsReadBy`, `glStageOf`) are
     dropped, as in `54e2d11c`. Closed.
-  - D3. The block of a pass program's own struct uniforms (`_phx_size0`) is now `<name>_block_`, not
-    the struct name `_PhSize0`, since they are module-owned struct bindings (P5). Closed.
+  - D3. The structs the pass program makes for itself (`_PhCtl`, `_PhSize<k>`) keep their named
+    block, since the runtime binds `_PhCtl` by that name (`draw-pass.ts`). The plan skips a struct
+    uniform whose struct name starts with `_Ph`. Found by CI. Closed.
   - D4. The refusal of case 2 covers the whole module, not one stage, and reaches a nested struct.
     A host block struct that only a function parameter reaches is not refused. Open.
   - D5. A module-owned struct binding is told from a bare uniform's synthetic struct by

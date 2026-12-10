@@ -15,7 +15,12 @@ export function isBareBlockType(type: ShaderType): boolean {
 }
 
 export function isModuleOwnedStructUniform(b: ModuleDecl['bindings'][number]): boolean {
-  return b.space === 'uniform' && b.owner !== 'host' && b.type.kind === 'struct';
+  return (
+    b.space === 'uniform' &&
+    b.owner !== 'host' &&
+    b.type.kind === 'struct' &&
+    !b.type.name.startsWith('_Ph')
+  );
 }
 
 export function planUniformBlocks(
@@ -35,7 +40,7 @@ export function planUniformBlocks(
       (b) =>
         b.space === 'uniform' &&
         b.owner !== 'host' &&
-        ['scalar', 'vec', 'mat', 'f64', 'struct'].includes(b.type.kind),
+        (['scalar', 'vec', 'mat', 'f64'].includes(b.type.kind) || isModuleOwnedStructUniform(b)),
     )
     .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
   for (const b of owned) {

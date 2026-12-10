@@ -380,10 +380,10 @@ declare const src: texture_storage_2d<"rgba8snorm", "read">;
         stride: 4,
       });
     expect(g.uniforms.map((u) => [u.name, u.block])).toEqual([
-      ['_phx_size0', '_phx_size0_block_'],
-      ['_phx_size1', '_phx_size1_block_'],
-      ['_phx_size2', '_phx_size2_block_'],
-      ['_phx_size3', '_phx_size3_block_'],
+      ['_phx_size0', '_PhSize0'],
+      ['_phx_size1', '_PhSize1'],
+      ['_phx_size2', '_PhSize2'],
+      ['_phx_size3', '_PhSize3'],
     ]);
     // No image load or store reaches GLSL ES 3.00; the size is the uniform's.
     expect(g.vertex).not.toMatch(/image2D|imageStore|imageLoad/);
