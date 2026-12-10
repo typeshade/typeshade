@@ -1,0 +1,373 @@
+import shaders from '../out/shaders.json';
+import { Archive, type TileRef } from './archive';
+import { PhysicalCache } from './cache';
+import { Scheduler, type RangeResult } from './scheduler';
+import { POSES, pathPose, viewProjection } from './camera';
+
+const q = new URLSearchParams(location.search);
+const param = (name: string, fallback: string) => q.get(name) ?? fallback;
+const cfg = {
+  archive: param('archive', '/assets/sand-8k.tsvt'),
+  mode: param('mode', 'path'),
+  pose: param('pose', 'close'),
+  debug: Number(param('debug', '0')),
+  duration: Number(param('duration', '30')) * 1000,
+  width: Number(param('width', '640')),
+  height: Number(param('height', '360')),
+  layers: Number(param('layers', '2')),
+  atlasSize: Number(param('atlasSize', '2048')),
+  concurrency: Number(param('concurrency', '6')),
+  mergeGap: Number(param('mergeGap', '0')),
+  uploadsPerFrame: Number(param('uploadsPerFrame', '16')),
+  feedbackDivisor: Number(param('feedbackDivisor', '8')),
+  planeSize: Number(param('planeSize', '8')),
+  skip: param('skip', ''),
+  tailMaxTiles: Number(param('tailMaxTiles', '16')),
+};
+const RING = 3;
+const KEY_CAPACITY = 1024;
+const w = window as any;
+w.vtErrors = [];
+
+async function main() {
+  const t0 = performance.now();
+  const archive = new Archive(cfg.archive);
+  await archive.open();
+  const tOpen = performance.now() - t0;
+
+  const adapter = await navigator.gpu.requestAdapter();
+  const device = await adapter!.requestDevice();
+  w.keepAlive = { adapter, device };
+  device.lost.then((i: any) => console.error('DEVICE LOST', i.reason, i.message));
+  device.addEventListener('uncapturederror', (e: any) => {
+    console.error('GPU error', e.error.message);
+    w.vtErrors.push(e.error.message);
+  });
+  const canvas = document.getElementById('c') as HTMLCanvasElement;
+  canvas.width = cfg.width;
+  canvas.height = cfg.height;
+  const canvasFormat: GPUTextureFormat = 'rgba8unorm';
+  const colorTarget = device.createTexture({ size: [cfg.width, cfg.height], format: canvasFormat, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC });
+  const paddedRow = Math.ceil((cfg.width * 4) / 256) * 256;
+  const shotBuffer = device.createBuffer({ size: paddedRow * cfg.height, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+  let wantShot = false;
+  const present = async () => {
+    await shotBuffer.mapAsync(GPUMapMode.READ);
+    const src = new Uint8Array(shotBuffer.getMappedRange());
+    const img = new ImageData(cfg.width, cfg.height);
+    for (let y = 0; y < cfg.height; y++) img.data.set(src.subarray(y * paddedRow, y * paddedRow + cfg.width * 4), y * cfg.width * 4);
+    shotBuffer.unmap();
+    canvas.getContext('2d')!.putImageData(img, 0, 0);
+    w.vtShotReady = true;
+  };
+
+  const cache = new PhysicalCache(device, archive, { atlasSize: cfg.atlasSize, layers: cfg.layers });
+  const levelCount = archive.levels.length;
+  const base = archive.levels[0];
+
+  const uniform = device.createBuffer({ size: 112, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+  const sampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear', maxAnisotropy: Number(param('aniso', '8')) });
+  const fbW = Math.ceil(cfg.width / cfg.feedbackDivisor);
+  const fbH = Math.ceil(cfg.height / cfg.feedbackDivisor);
+  const feedback = device.createTexture({ size: [fbW, fbH], format: 'rgba16uint', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
+  const counts = device.createBuffer({ size: archive.tileCount * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+  const foundSize = 4 + KEY_CAPACITY * 4;
+  const found = device.createBuffer({ size: foundSize, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC });
+  const topology = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+  device.queue.writeBuffer(topology, 0, new Uint32Array([base.tilesX, 0, 0, 0]));
+  const staging = Array.from({ length: RING }, () => device.createBuffer({ size: foundSize, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST }));
+  const stagingBusy = new Array(RING).fill(false);
+
+  const terrainModule = device.createShaderModule({ code: shaders.terrain.wgsl });
+  const dedupModule = device.createShaderModule({ code: shaders.dedup.wgsl });
+  const terrainLayout = device.createBindGroupLayout({
+    entries: [
+      { binding: 0, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: { type: 'uniform' } },
+      { binding: 1, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'uint' } },
+      { binding: 2, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float', viewDimension: '2d-array' } },
+      { binding: 3, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'filtering' } },
+    ],
+  });
+  const dedupLayout = device.createBindGroupLayout({
+    entries: [
+      { binding: 0, visibility: GPUShaderStage.COMPUTE, texture: { sampleType: 'uint' } },
+      { binding: 1, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },
+      { binding: 2, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },
+      { binding: 3, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'uniform' } },
+    ],
+  });
+  const terrainPipelineLayout = device.createPipelineLayout({ bindGroupLayouts: [terrainLayout] });
+  const colorPipeline = device.createRenderPipeline({
+    layout: terrainPipelineLayout,
+    vertex: { module: terrainModule, entryPoint: 'vs' },
+    fragment: { module: terrainModule, entryPoint: 'fsColor', targets: [{ format: canvasFormat }] },
+    primitive: { topology: 'triangle-list', cullMode: 'none' },
+  });
+  const feedbackPipeline = device.createRenderPipeline({
+    layout: terrainPipelineLayout,
+    vertex: { module: terrainModule, entryPoint: 'vs' },
+    fragment: { module: terrainModule, entryPoint: 'fsFeedback', targets: [{ format: 'rgba16uint' }] },
+    primitive: { topology: 'triangle-list', cullMode: 'none' },
+  });
+  const dedupPipeline = device.createComputePipeline({
+    layout: device.createPipelineLayout({ bindGroupLayouts: [dedupLayout] }),
+    compute: { module: dedupModule, entryPoint: 'dedup' },
+  });
+  const terrainGroup = device.createBindGroup({
+    layout: terrainLayout,
+    entries: [
+      { binding: 0, resource: { buffer: uniform } },
+      { binding: 1, resource: cache.pageTable.createView() },
+      { binding: 2, resource: cache.atlas.createView({ dimension: '2d-array' }) },
+      { binding: 3, resource: sampler },
+    ],
+  });
+  const dedupGroup = device.createBindGroup({
+    layout: dedupLayout,
+    entries: [
+      { binding: 0, resource: feedback.createView() },
+      { binding: 1, resource: { buffer: counts } },
+      { binding: 2, resource: { buffer: found } },
+      { binding: 3, resource: { buffer: topology } },
+    ],
+  });
+
+  const m = {
+    frames: 0,
+    fallbackFrames: 0,
+    readbacks: 0,
+    skippedFeedback: 0,
+    listed: 0,
+    listedHits: 0,
+    latencies: [] as number[],
+    timeline: [] as any[],
+    tilesUploaded: 0,
+    uploadStalls: 0,
+  };
+  const firstNeeded = new Map<number, number>();
+  const uploadQueue: { ref: TileRef; bitmap: ImageBitmap }[] = [];
+  let latestWanted: TileRef[] = [];
+  let frameNo = 0;
+
+  const decode = async (result: RangeResult) => {
+    for (const ref of result.refs) {
+      const slice = result.data.slice(ref.offset - result.start, ref.offset - result.start + ref.length);
+      const bitmap = await createImageBitmap(new Blob([slice], { type: archive.codec === 2 ? 'image/png' : 'image/webp' }), {
+        premultiplyAlpha: 'none',
+        colorSpaceConversion: 'none',
+      });
+      uploadQueue.push({ ref, bitmap });
+    }
+  };
+  const scheduler = new Scheduler(
+    archive,
+    { maxConcurrent: cfg.concurrency, mergeGap: cfg.mergeGap, maxRangeBytes: 512 * 1024 },
+    (key) => cache.isResident(key),
+    (r) => void decode(r),
+  );
+
+  const tailRefs: TileRef[] = [];
+  for (let l = 0; l < levelCount; l++) {
+    const lv = archive.levels[l];
+    if (lv.tilesX * lv.tilesY <= cfg.tailMaxTiles) {
+      for (let ty = 0; ty < lv.tilesY; ty++) for (let tx = 0; tx < lv.tilesX; tx++) tailRefs.push(archive.tile(archive.keyOf(l, tx, ty)));
+    }
+  }
+  const tailStart = Math.min(...tailRefs.map((r) => r.offset));
+  const tailEnd = Math.max(...tailRefs.map((r) => r.offset + r.length));
+  const tailData = await archive.fetchRange(tailStart, tailEnd - tailStart);
+  tailRefs.forEach((r) => cache.pin(r.key));
+  await decode({ refs: tailRefs, data: tailData, start: tailStart });
+
+  const upload = () => {
+    let n = 0;
+    while (uploadQueue.length && (n < cfg.uploadsPerFrame || !tailReady)) {
+      const item = uploadQueue[0];
+      const slot = cache.allocate(item.ref.key, frameNo);
+      if (slot === null) {
+        m.uploadStalls++;
+        break;
+      }
+      uploadQueue.shift();
+      const [x, y, layer] = cache.slotOrigin(slot);
+      device.queue.copyExternalImageToTexture({ source: item.bitmap, flipY: false }, { texture: cache.atlas, origin: [x, y, layer] }, [cache.stride, cache.stride]);
+      item.bitmap.close();
+      cache.publish(item.ref, slot);
+      const needed = firstNeeded.get(item.ref.key);
+      if (needed !== undefined) {
+        m.latencies.push(performance.now() - needed);
+        firstNeeded.delete(item.ref.key);
+      }
+      m.tilesUploaded++;
+      n++;
+    }
+    cache.flushPageTable();
+  };
+  let tailReady = false;
+  upload();
+  tailReady = true;
+  const tReady = performance.now() - t0;
+
+  const processFeedback = (keys: Uint32Array) => {
+    m.readbacks++;
+    const requested: TileRef[] = [];
+    const all = new Map<number, TileRef>();
+    for (const key of keys) {
+      const ref = archive.tile(key);
+      requested.push(ref);
+      for (let r: TileRef | null = ref; r; r = archive.parent(r)) {
+        if (all.has(r.key)) break;
+        all.set(r.key, r);
+      }
+    }
+    const now = performance.now();
+    for (const ref of requested) {
+      m.listed++;
+      if (cache.isResident(ref.key)) m.listedHits++;
+      else if (!firstNeeded.has(ref.key)) firstNeeded.set(ref.key, now);
+    }
+    for (const key of all.keys()) cache.touch(key, frameNo);
+    latestWanted = requested;
+    scheduler.want([...all.values()]);
+  };
+
+  const writeUniform = (viewProj: Float32Array) => {
+    const data = new Float32Array(28);
+    data.set(viewProj, 0);
+    data.set([base.width, base.height, levelCount, 0], 16);
+    data.set([cfg.atlasSize, cache.stride, archive.border, archive.payload], 20);
+    data.set([cfg.debug, cfg.planeSize, 1 / cfg.feedbackDivisor, 8], 24);
+    device.queue.writeBuffer(uniform, 0, data);
+  };
+
+  let tStart = performance.now();
+  let lastSample = tStart;
+  let stableFrames = 0;
+  let finished = false;
+  const sampleTimeline = (now: number) => {
+    if (now - lastSample < 500) return;
+    lastSample = now;
+    m.timeline.push({
+      t: Math.round(now - tStart),
+      requests: archive.counters.requests,
+      bytes: archive.counters.bytes,
+      resident: cache.resident.size,
+      pending: scheduler.pending(),
+      frames: m.frames,
+    });
+  };
+
+  const finish = (now: number) => {
+    finished = true;
+    const seconds = (now - tStart) / 1000;
+    const sorted = [...m.latencies].sort((a, b) => a - b);
+    const pct = (p: number) => (sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * p))] : 0);
+    w.vtResults = {
+      config: cfg,
+      seconds,
+      openMs: tOpen,
+      tailReadyMs: tReady,
+      frames: m.frames,
+      fps: m.frames / seconds,
+      fallbackFrames: m.fallbackFrames,
+      hitRate: m.listed ? m.listedHits / m.listed : 1,
+      listedTiles: m.listed,
+      readbacks: m.readbacks,
+      requests: archive.counters.requests,
+      bytes: archive.counters.bytes,
+      requestsPerSecond: archive.counters.requests / seconds,
+      bytesPerSecond: archive.counters.bytes / seconds,
+      maxInFlight: archive.counters.maxInFlight,
+      tilesUploaded: m.tilesUploaded,
+      evictions: cache.evictions,
+      wastedBytes: scheduler.wastedBytes,
+      uploadStalls: m.uploadStalls,
+      slotCount: cache.slotCount,
+      latencyMs: { count: sorted.length, p50: pct(0.5), p95: pct(0.95), max: sorted.length ? sorted[sorted.length - 1] : 0 },
+      timeline: m.timeline,
+      errors: w.vtErrors,
+    };
+    w.vtDone = true;
+  };
+
+  const renderPass = (encoder: GPUCommandEncoder, view: GPUTextureView, pipeline: GPURenderPipeline) => {
+    const pass = encoder.beginRenderPass({ colorAttachments: [{ view, clearValue: { r: 0, g: 0, b: 0, a: 0 }, loadOp: 'clear', storeOp: 'store' }] });
+    pass.setPipeline(pipeline);
+    pass.setBindGroup(0, terrainGroup);
+    pass.draw(6);
+    pass.end();
+  };
+
+  const frame = (now: number) => {
+    if (finished && cfg.mode === 'path') return;
+    frameNo++;
+    m.frames++;
+    let pose;
+    if (cfg.mode === 'path') {
+      const u = (now - tStart) / cfg.duration;
+      if (u >= 1) return finish(now);
+      pose = pathPose(u);
+    } else {
+      pose = POSES[cfg.pose];
+    }
+    writeUniform(viewProjection(pose.pos, pose.target, cfg.width / cfg.height));
+    upload();
+    const missing = latestWanted.some((r) => !cache.isResident(r.key));
+    if (missing) m.fallbackFrames++;
+    const encoder = device.createCommandEncoder();
+    const slotIndex = cfg.skip.includes('feedback') ? -1 : stagingBusy.indexOf(false);
+    if (slotIndex >= 0) {
+      encoder.clearBuffer(counts);
+      encoder.clearBuffer(found, 0, 4);
+      renderPass(encoder, feedback.createView(), feedbackPipeline);
+      const pass = encoder.beginComputePass();
+      pass.setPipeline(dedupPipeline);
+      pass.setBindGroup(0, dedupGroup);
+      pass.dispatchWorkgroups(Math.ceil(fbW / 8), Math.ceil(fbH / 8));
+      pass.end();
+      encoder.copyBufferToBuffer(found, 0, staging[slotIndex], 0, foundSize);
+      stagingBusy[slotIndex] = true;
+    } else {
+      m.skippedFeedback++;
+    }
+    if (!cfg.skip.includes('color')) {
+      renderPass(encoder, colorTarget.createView(), colorPipeline);
+      if (wantShot) encoder.copyTextureToBuffer({ texture: colorTarget }, { buffer: shotBuffer, bytesPerRow: paddedRow }, [cfg.width, cfg.height]);
+    }
+    device.queue.submit([encoder.finish()]);
+    if (slotIndex >= 0) {
+      const buf = staging[slotIndex];
+      buf.mapAsync(GPUMapMode.READ).then(() => {
+        const data = new Uint32Array(buf.getMappedRange().slice(0));
+        buf.unmap();
+        stagingBusy[slotIndex] = false;
+        processFeedback(data.slice(1, 1 + Math.min(data[0], KEY_CAPACITY)));
+      });
+    }
+    if (wantShot) {
+      wantShot = false;
+      void device.queue.onSubmittedWorkDone().then(present);
+    }
+    sampleTimeline(now);
+    if (cfg.mode === 'pose') {
+      const settled = !missing && scheduler.pending() === 0 && uploadQueue.length === 0 && m.readbacks > 2;
+      stableFrames = settled ? stableFrames + 1 : 0;
+      if (stableFrames > 10 && !w.vtStillReady) {
+        w.vtStillReady = true;
+        wantShot = true;
+        finish(now);
+        finished = false;
+      }
+    }
+    requestAnimationFrame(frame);
+  };
+  tStart = performance.now();
+  lastSample = tStart;
+  requestAnimationFrame(frame);
+}
+
+main().catch((e) => {
+  console.error(e);
+  w.vtErrors.push(String(e?.stack ?? e));
+  w.vtDone = true;
+});
