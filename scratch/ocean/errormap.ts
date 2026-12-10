@@ -19,7 +19,7 @@ export async function errorMap(ctx: Ctx) {
   const options = pacerOptions(num);
   const rest = () => new Promise<void>((r) => setTimeout(r, 20));
   const cam: any = { azimuth: num('az', 2.5), elevation: num('el', 0), radius: num('r', 20), height: num('hgt', 6), tx: num('tx', -300), tz: num('tz', 0), fov: num('fov', 0.9) };
-  const st: any = { sunElevation: num('sun', 0.5), sunAzimuth: num('saz', 2.9), exposure: num('exp', 4), chlorophyll: num('chl', 0.2), debug: 0 };
+  const st: any = { sunElevation: num('sun', 0.5), sunAzimuth: num('saz', 2.9), exposure: num('exp', 4), chlorophyll: num('chl', 0.2), debug: 0, skip: num('skip', 0) };
   let device: any, sim: any, scene: any, terrain: any, ocean: any, time: number, map: any;
   if (params.has('cache')) {
     ({ device, sim, scene, terrain, ocean, time, map } = await loadCachedState(ctx, W, H, 'rgba32float', st, { map: num('usemap', 0) === 1, open: 0 }));
@@ -145,7 +145,7 @@ export async function errorMap(ctx: Ctx) {
   } else {
     const fine: [number, number] = [num('fgx', 768), num('fgy', 432)];
     const grid0: [number, number] = [GRID[0], GRID[1]];
-    const variants: [string, number, any, [number, number]][] = [['p0', 20, O, grid0], ['p1', 21, O, grid0], ['p2', 22, O, grid0], ['n0', 23, O, grid0], ['v0', 28, O, grid0], ['pr', 20, { ...O, backscatter: O.backscatter.map((v: number, c: number) => v * RESCALE[c]!) }, grid0], ['pg', 20, O, fine], ['cr', 24, O, grid0], ['cw', 25, O, grid0]];
+    const variants: [string, number, any, [number, number]][] = [['p0', 20, O, grid0], ['p1', 21, O, grid0], ['p2', 22, O, grid0], ['n0', 23, O, grid0], ['v0', 28, O, grid0], ['pr', 20, { ...O, backscatter: O.backscatter.map((v: number, c: number) => v * RESCALE[c]!) }, grid0], ['pg', 20, O, fine], ['cr', 24, O, grid0], ['cw', 25, O, grid0], ['wv', 26, O, grid0], ['xp', 27, O, grid0]];
     const keepParams = params.get('variants') ?? 'p0,p1,p2,n0,v0';
     setPhase('present');
     for (const [name, debug, optics, grid] of variants) {

@@ -7,6 +7,7 @@ import shoreModule from './src/shore.shade.ts';
 import postModule from './src/post.shade.ts';
 import { Pacer, pacerOptions } from './pacer.ts';
 import { NOISE_SIZE, noiseTexels } from './noisetex.ts';
+import { SCATTER_BASE64, SCATTER_SIZE } from './scatterlut.ts';
 import { invert, lookAt, mul, perspective, type Vec3 } from './mat.ts';
 import { MATERIALS, PATCH, TERRAIN, TERRAIN_N, shoreFor, type OceanSettings } from './settings.ts';
 
@@ -138,6 +139,9 @@ export async function createScene(device: Device, context: unknown | null, width
   const noiseTex = device.texture({ size: [NOISE_SIZE, NOISE_SIZE], format: 'r16float' });
   (device as any).native.queue.writeTexture({ texture: (noiseTex as any).texture }, new (globalThis as any).Float16Array(noiseTexels()), { bytesPerRow: NOISE_SIZE * 2 }, [NOISE_SIZE, NOISE_SIZE]);
   const clampSmp = device.sampler({ filter: 'linear', address: 'clamp' });
+  // Light through a slab of water, orders 2 and up (tools/bake-scatter.ts, REPORT.md section 23).
+  const slabLut = device.texture({ size: SCATTER_SIZE, format: 'rgba16float' });
+  (device as any).native.queue.writeTexture({ texture: (slabLut as any).texture }, Uint8Array.from(atob(SCATTER_BASE64), (c) => c.charCodeAt(0)), { bytesPerRow: SCATTER_SIZE[0] * 8 }, SCATTER_SIZE);
   const wets = [0, 1].map(() => device.texture({ size: [TERRAIN_N, TERRAIN_N], format: 'rgba16float', storage: true }));
   let wetFlip = 0;
   const surfs = [0, 1].map(() => device.texture({ size: [TERRAIN_N, TERRAIN_N], format: 'rgba16float', storage: true }));
@@ -329,7 +333,7 @@ export async function createScene(device: Device, context: unknown | null, width
       const load = parts.keep ? 'load' as const : 'clear' as const;
       if (parts.screenPass ?? true) f.pass({ color: [{ target: mode ? hdr : screen, clear: mode ? [0, 0, 0, 60000] : [0, 0, 0, 1], load }], depth: { target: depth, clear: 1, load } }, (p) => {
         if (parts.blit ?? true) { p.draw(mode ? blitHdr : blit, { V, O, sceneColor, sceneDepth } as never, { count: 3 }); lap('draw.blit'); }
-        if (parts.water ?? true) p.draw(mode ? waterHdr : water, { ...shared, V: { ...V, tile: [parts.waterFirst ?? 0, 0] }, ...textures, M, wetTex: wets[wetFlip]!, sceneColor, sceneDepth, noiseTex, noiseSmp: smp } as never, { count: parts.waterCount ?? GRID[0] * GRID[1] * 6 });
+        if (parts.water ?? true) p.draw(mode ? waterHdr : water, { ...shared, V: { ...V, tile: [parts.waterFirst ?? 0, 0] }, ...textures, M, wetTex: wets[wetFlip]!, sceneColor, sceneDepth, noiseTex, noiseSmp: smp, slabLut } as never, { count: parts.waterCount ?? GRID[0] * GRID[1] * 6 });
         lap('draw.water');
       });
       if (mode && (parts.postPass ?? true)) {

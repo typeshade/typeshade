@@ -90,6 +90,14 @@ export class Surf {
   weight: f32;
   crest: f32;
   shift: vec2;
+  // The profile of the wave at this point, for the ray that crosses it (water.shade.ts): the
+  // phase from the crest, the height, the widths of the front and back face in phase, the metres
+  // per phase and the direction to the open sea.
+  phase: f32;
+  amplitude: f32;
+  widths: vec2;
+  run: f32;
+  seaward: vec2;
 }
 
 // Height of wave k at a point, offshore of any breaking: it also changes along the crest, so that a
@@ -114,7 +122,7 @@ export function surfWaves(p: vec2, t: vec4): Surf {
   const depth = max(-t.x + V.setup * surfFactor(offshore), 0.05);
   const weight = (1 - smoothstep(0.75 * V.surfWidth, 1.3 * V.surfWidth, offshore)) * smoothstep(1.0, 10.0, offshore) * (1 - smoothstep(3.5, 6.0, depth)) * step(0.02, -t.x);
   if (weight <= 0) {
-    return { height: 0, slope: vec2(0, 0), active: 0, residual: 0, weight: 0, crest: 0, shift: vec2(0, 0) };
+    return { height: 0, slope: vec2(0, 0), active: 0, residual: 0, weight: 0, crest: 0, shift: vec2(0, 0), phase: 0, amplitude: 0, widths: vec2(0, 0), run: 0, seaward: vec2(0, 0) };
   }
   const gx = terrainSample(p + vec2(6, 0)).z - terrainSample(p - vec2(6, 0)).z;
   const gz = terrainSample(p + vec2(0, 6)).z - terrainSample(p - vec2(0, 6)).z;
@@ -162,6 +170,11 @@ export function surfWaves(p: vec2, t: vec4): Surf {
     weight: weight,
     crest: shape * weight * smoothstep(0.15, 0.6, amplitude),
     shift: sea * (FOAM_ADVANCE * period * phase) * weight,
+    phase: u,
+    amplitude: amplitude * weight,
+    widths: vec2(front, back),
+    run: period * sqrt(GRAVITY * max(depth, 0.2)),
+    seaward: sea,
   };
 }
 

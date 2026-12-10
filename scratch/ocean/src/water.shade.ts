@@ -5,6 +5,7 @@ import { terrainSample, terrainTex, bedHeight, clampSmp } from "./terrain.shade.
 import { groundShade, slope, smp } from "./bed.shade.ts";
 import { cellHash, hash32, unitOf, wnoise } from "./noise.shade.ts";
 import { aerial } from "./sky.shade.ts";
+import { slabThrough } from "./slab.shade.ts";
 import { Surf, shoreLevel, swashState, surfWaves, waveFactor, surfBreaking } from "./shore.shade.ts";
 import { O, fresnel, inScatter, deepReflectance, transmittance, display } from "./optics.shade.ts";
 import { slopeFrame, directionVariance, sunGlitter, meanFresnel, meanSky } from "./glitter.shade.ts";
@@ -22,16 +23,14 @@ const ANISOTROPY: i32 = 4;
 // them, so the total slope variance stays that of Cox and Munk (REPORT.md section 19.2).
 const RIPPLE_SCALE: f32 = 4.3;
 const RIPPLE_SHARE: f32 = 0.55;
-// Light through thin crests (REPORT.md section 19.3). CREST_PATH is the water that the light
-// crosses, which gives the colour; CREST_GLOW is the share of the downward light that comes out.
-const CREST_PATH: f32 = 5.0;
-const CREST_GLOW: f32 = 0.05;
 // Foam (REPORT.md section 19.4). Fresh foam reflects most of the light; old foam less.
 const FRESH_ALBEDO: f32 = 0.92;
 const FOAM_TRACE: f32 = 0.055;
 const BUBBLE_ALBEDO: f32 = 0.2;
 // Water that the light of a thin foam crosses among the bubbles, m (REPORT.md section 20.1).
 const THIN_PATH: f32 = 3.0;
+// Depth under a pixel at which the thickness of its wave is taken, m. A choice, from no source.
+const CHORD_DEPTH: f32 = 0.25;
 const SURF_TAKEOVER: f32 = 0.4;
 
 declare const disp: texture_2d_array<f32>;
@@ -46,6 +45,10 @@ interface WaterVarying {
   ground: vec2;
   world: vec3;
   amplitude: f32;
+}
+
+function noSurf(): Surf {
+  return { height: 0, slope: vec2(0, 0), active: 0, residual: 0, weight: 0, crest: 0, shift: vec2(0, 0), phase: 0, amplitude: 0, widths: vec2(0, 0), run: 0, seaward: vec2(0, 0) };
 }
 
 function groundPoint(ndc: vec2): vec3 {
@@ -83,7 +86,7 @@ export function vs(vi: builtin<"vertex_index">): WaterVarying {
     offset += s.xyz * keep(c, spacing);
   }
   const t = terrainSample(g.xz);
-  let surf: Surf = { height: 0, slope: vec2(0, 0), active: 0, residual: 0, weight: 0, crest: 0, shift: vec2(0, 0) };
+  let surf: Surf = noSurf();
   if (!skipped(256)) {
     surf = surfWaves(g.xz, t);
   }
@@ -321,6 +324,90 @@ function bedReach(from: vec3, dir: vec3): f32 {
   return reach;
 }
 
+// Height of the two long cascades at a label.
+function longWaves(label: vec2, amplitude: f32, footprint: f32): f32 {
+  let height = 0.0;
+  for (let c: u32 = 0; c < 2; c++) {
+    height += textureSampleLevel(disp, smp, label / V.cascades[c].length, c, 0).y * amplitude * keep(c, footprint);
+  }
+  return height;
+}
+
+// The thickness of the wave behind a pixel: a level ray CHORD_DEPTH under it, away from the eye,
+// until it passes above the surface, which is the back of the wave. x is the length, or -1 when it
+// stays under water; yz is the slope of the surface there. The surface is the long cascades against
+// their own height at the pixel, so that the sideways displacement of the pixel does not move it.
+function seaChord(label: vec2, along: vec2, amplitude: f32, footprint: f32): vec3 {
+  const level = longWaves(label, amplitude, footprint) - CHORD_DEPTH;
+  let before = 0.0;
+  let under = -CHORD_DEPTH;
+  let t = 0.35;
+  for (let i = 0; i < 6; i++) {
+    const above = level - longWaves(label + along * t, amplitude, footprint);
+    if (above > 0) {
+      const reach = before + (t - before) * clamp(-under / max(above - under, 1e-4), 0, 1);
+      const at = label + along * reach;
+      let tilt = vec2(0, 0);
+      for (let c: u32 = 0; c < 2; c++) {
+        tilt += textureSampleLevel(slope, smp, at / V.cascades[c].length, c, 0).xy * amplitude * keep(c, footprint);
+      }
+      return vec3(reach, tilt.x, tilt.y);
+    }
+    before = t;
+    under = above;
+    t *= 1.85;
+  }
+  return vec3(-1, 0, 0);
+}
+
+// The same for a wave of the surf zone, from its profile.
+function surfChord(surf: Surf, along: vec2): vec3 {
+  const here = surf.phase / select(surf.widths.y, surf.widths.x, surf.phase < 0);
+  const level = surf.amplitude * exp(-here * here) - CHORD_DEPTH;
+  const toSea = dot(along, surf.seaward) / max(surf.run, 0.1);
+  let before = 0.0;
+  let under = -CHORD_DEPTH;
+  let t = 0.2;
+  for (let i = 0; i < 6; i++) {
+    const u = surf.phase + toSea * t;
+    const width = select(surf.widths.y, surf.widths.x, u < 0);
+    const shape = surf.amplitude * exp(-(u * u) / (width * width));
+    const above = level - shape;
+    if (above > 0) {
+      const reach = before + (t - before) * clamp(-under / max(above - under, 1e-4), 0, 1);
+      const rise = shape * (-2 * u / (width * width)) / max(surf.run, 0.1);
+      const tilt = surf.seaward * clamp(rise, -1, 1);
+      return vec3(reach, tilt.x, tilt.y);
+    }
+    before = t;
+    under = above;
+    t *= 1.85;
+  }
+  return vec3(-1, 0, 0);
+}
+
+// Light that crosses a wave crest: the crest is a slab of water with upright faces, one towards
+// the eye and one at the back, `thickness` apart (slab.shade.ts). The sun and sky enter the back
+// face from the water surface there, whose normal is `back`; the refracted sun goes mostly down,
+// and only its part towards the eye crosses. Radiance in the water, just under the front face.
+function waveLight(back: vec3, toViewer: vec2, inWater: vec3, thickness: f32): vec3 {
+  const axis = vec3(toViewer.x, 0, toViewer.y);
+  const muV = clamp(dot(-inWater, axis), 0.1, 1);
+  // Half of the sky on an upright face, as one beam at the cosine 0.6.
+  let light = V.skyIrradiance * (0.5 * 0.93) * slabThrough(thickness, 0.6, muV, dot(axis, -inWater));
+  const lit = dot(V.sunDir, back);
+  if (lit > 0 && V.sunDir.y > 0) {
+    const into = refract(-V.sunDir, back, 1 / O.index);
+    const across = dot(into, axis);
+    if (across > 0) {
+      const down = max(-dot(into, back), 0.66);
+      const flux = V.sunIrradiance * (lit * (1 - fresnel(lit, O.index)) * across / down);
+      light += flux * slabThrough(thickness, clamp(across, 0.1, 1), muV, dot(into, -inWater));
+    }
+  }
+  return light;
+}
+
 // Slope of one ripple layer, in world axes, averaged along the long axis of the pixel.
 function rippleSlope(ground: vec2, longAxis: vec2, scale: f32, turn: f32): vec2 {
   const c = cos(turn);
@@ -368,7 +455,7 @@ export function fs(w: WaterVarying): vec4 {
   labelSlope *= w.amplitude;
   stretch *= w.amplitude;
   const still = terrainSample(w.ground);
-  let surf: Surf = { height: 0, slope: vec2(0, 0), active: 0, residual: 0, weight: 0, crest: 0, shift: vec2(0, 0) };
+  let surf: Surf = noSurf();
   if (!skipped(128)) {
     surf = surfWaves(w.ground, still);
   }
@@ -456,25 +543,39 @@ export function fs(w: WaterVarying): vec4 {
     through = groundShade(vec3(hit.x, bedHeight(hit.xz), hit.z), true).radiance * transmittance(path);
   }
 
+  const swash = swashState(w.ground, max(-still.z, 0));
+  const level = swash.x;
+  // Light comes through the back of a thin wave (REPORT.md section 23).
+  const lift = (w.world.y - level) / max(V.hs * w.amplitude, 0.3);
+  // The share of the water column of this pixel that stands above the level, where light from the
+  // back of the wave reaches it.
+  const raised = max(w.world.y - level, 0);
+  const inCrest = vec3(1, 1, 1) - transmittance(2 * raised);
+  const toViewer = normalize(toEye.xz + vec2(1e-5, 0));
+  let chord = vec3(-1, 0, 0);
+  if (!skipped(512) && raised > 0.05) {
+    if (surf.weight > 0.5) {
+      if (surf.crest > 0.1) {
+        chord = surfChord(surf, -toViewer);
+      }
+    } else if (lift > 0 && w.amplitude > 0.03) {
+      chord = seaChord(w.ground, -toViewer, w.amplitude, narrow);
+    }
+  }
+  const crossing = chord.x > 0;
+
   const sunInWater = refract(-sun, vec3(0, 1, 0), 1 / O.index);
   const sunDown = max(-sunInWater.y, 0.05);
   const beam = V.sunIrradiance * (1 - fresnel(sun.y, O.index)) * (max(sun.y, 0) / sunDown);
   const sunScatter = beam * inScatter(dot(sunInWater, -inWater), path, -inWater.y, sunDown);
   const skyEnter = V.skyIrradiance * (1 - fresnel(0.5, O.index));
   const skyScatter = (skyEnter * deepReflectance() / PI) * (vec3(1, 1, 1) - transmittance(2 * path));
-  const swash = swashState(w.ground, max(-still.z, 0));
-  const level = swash.x;
-  // Water high on a wave is thin and steep, so more light crosses it, most of all against the sun.
-  // A trough is deep and darker. The body colour changes with both.
-  const lift = (w.world.y - level) / max(V.hs * w.amplitude, 0.3);
-  const high = max(smoothstep(-0.15, 0.55, lift) * smoothstep(0.03, 0.12, w.amplitude), surf.crest);
-  const steep = smoothstep(0.05, 0.45, length(slopes));
-  const flatSun = normalize(vec3(sun.x, 0, sun.z) + vec3(0, 0, 1e-5));
-  const against = max(dot(-toEye, flatSun), 0);
-  const lit = V.sunIrradiance * (max(sun.y, 0) + 0.6 * against * against) + V.skyIrradiance;
-  const glow = lit * transmittance(CREST_PATH) * (CREST_GLOW / PI) * high * (0.35 + 0.65 * steep);
-  const body = through + (sunScatter + skyScatter) * (0.8 + 0.9 * high);
-  const leaving = (body + glow) * ((1 - reflectance) / (O.index * O.index));
+  let wave = vec3(0, 0, 0);
+  if (crossing) {
+    wave = waveLight(normalize(vec3(-chord.y, 1, -chord.z)), toViewer, inWater, chord.x) * inCrest;
+  }
+  const body = through + sunScatter + skyScatter + wave;
+  const leaving = body * ((1 - reflectance) / (O.index * O.index));
 
   let color = leaving + sky * reflectance + sparkle;
   // Foam on the edge of the swash: dense while the water runs up, a thin rest while it drains.
@@ -545,6 +646,12 @@ export function fs(w: WaterVarying): vec4 {
   }
   if (V.debug == 25) {
     color = leaving;
+  }
+  if (V.debug == 27) {
+    return vec4(chord.x, select(0.0, 1.0, crossing), lift + 1000, 1);
+  }
+  if (V.debug == 26) {
+    color = wave * ((1 - reflectance) / (O.index * O.index));
   }
   if (V.debug == 30) {
     return vec4(cover, cover, cover, 1);
