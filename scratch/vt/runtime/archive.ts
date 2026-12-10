@@ -57,7 +57,7 @@ export class Archive {
   cacheMode: RequestCache = (new URLSearchParams(location.search).get('cache') ?? 'no-store') as RequestCache;
 
   constructor(readonly url: string) {
-    this.firstBlockBytes = Number(new URLSearchParams(location.search).get('first') ?? (url.endsWith('.tsvt2') ? '262144' : '65536'));
+    this.firstBlockBytes = Number(new URLSearchParams(location.search).get('first') ?? (/\.tsvt[23]$/.test(url) ? '262144' : '65536'));
   }
 
   async fetchRange(start: number, length: number): Promise<ArrayBuffer> {
@@ -148,6 +148,24 @@ export class Archive {
     const inner = ((4 ** k - 1) / 3) + morton(ref.tx & mask, ref.ty & mask);
     const regionStart = b.base + morton(ref.tx >> k, ref.ty >> k) * b.regionBytes;
     return { id: `${band}:${regionStart}`, band, inner, regionStart, regionBytes: b.regionBytes };
+  }
+
+  regionTiles(ref: TileRef): TileRef[] {
+    const band = Math.floor(ref.level / this.bandDepth);
+    const b = this.bands[band];
+    const k0 = b.rootLevel - ref.level;
+    const rx = ref.tx >> k0;
+    const ry = ref.ty >> k0;
+    const out: TileRef[] = [];
+    for (let k = 0; k < b.depth; k++) {
+      const level = b.rootLevel - k;
+      const l = this.levels[level];
+      const cells: { m: number; tx: number; ty: number }[] = [];
+      for (let ly = 0; ly < 1 << k; ly++) for (let lx = 0; lx < 1 << k; lx++) cells.push({ m: morton(lx, ly), tx: (rx << k) + lx, ty: (ry << k) + ly });
+      cells.sort((a, c) => a.m - c.m);
+      for (const c of cells) if (c.tx < l.tilesX && c.ty < l.tilesY) out.push(this.tile(this.keyOf(level, c.tx, c.ty)));
+    }
+    return out;
   }
 
   async streamRange(start: number, length: number, signal: AbortSignal, onChunk: (buffer: Uint8Array, received: number) => void): Promise<{ received: number; aborted: boolean }> {

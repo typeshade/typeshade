@@ -154,7 +154,15 @@ const handler = async (req, res) => {
   let sent = 0;
   let stalled = entry.stalls === 0;
   const connection = connectionOf(req);
+  let closed = false;
+  res.on('close', () => (closed = true));
+  entry.aborted = false;
   for await (const chunk of stream) {
+    if (closed) {
+      entry.aborted = true;
+      stream.destroy();
+      break;
+    }
     if (!stalled && sent + chunk.length > stallAt) {
       stalled = true;
       const ms = entry.stalls * rto;
@@ -167,9 +175,11 @@ const handler = async (req, res) => {
     const wait = pace(chunk.length);
     if (wait > 0) await sleep(wait);
     sent += chunk.length;
+    if (closed) continue;
     if (!res.write(chunk)) await new Promise((r) => res.once('drain', r));
   }
-  res.end();
+  if (!closed) res.end();
+  entry.sent = sent;
   entry.doneAt = performance.now() - startedAt;
   entry.wallDone = Date.now();
 };

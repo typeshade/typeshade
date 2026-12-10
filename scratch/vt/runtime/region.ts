@@ -2,6 +2,7 @@ import type { Archive, TileRef } from './archive';
 
 export interface RegionConfig {
   maxConcurrent: number;
+  full: boolean;
 }
 
 interface Flight {
@@ -34,13 +35,20 @@ export class RegionScheduler {
     for (const r of refs) if (!this.isResident(r.key) && !this.loading.has(r.key)) this.wanted.set(r.key, r);
     for (const flight of this.flights.values()) {
       let useful = false;
-      for (const key of flight.refs.keys()) if (this.latest.has(key)) useful = true;
+      for (const ref of flight.refs.values()) if (this.relevant(ref)) useful = true;
       if (!useful) {
         flight.controller.abort();
         this.aborted++;
       }
     }
     this.pump();
+  }
+
+  private relevant(ref: TileRef) {
+    if (this.latest.has(ref.key)) return true;
+    if (!this.config.full) return false;
+    const parent = this.archive.parent(ref);
+    return parent !== null && this.latest.has(parent.key);
   }
 
   done(key: number) {
@@ -73,8 +81,14 @@ export class RegionScheduler {
       const first = g.items[0].ref;
       const last = g.items[g.items.length - 1].ref;
       const start = first.offset;
-      const length = last.offset + last.length - start;
+      let length = last.offset + last.length - start;
       const refs = new Map<number, TileRef>();
+      if (this.config.full) {
+        const all = this.archive.regionTiles(first);
+        const end = all[all.length - 1].offset + all[all.length - 1].length;
+        length = end - start;
+        for (const t of all) if (t.offset >= start && !this.isResident(t.key)) refs.set(t.key, t);
+      }
       for (const it of g.items) {
         refs.set(it.ref.key, it.ref);
         this.wanted.delete(it.ref.key);
@@ -110,7 +124,7 @@ export class RegionScheduler {
           }
           delivered.add(ref.key);
           flight.refs.delete(ref.key);
-          if (this.latest.has(ref.key) && !this.isResident(ref.key)) this.onTile(ref, slice);
+          if (this.relevant(ref) && !this.isResident(ref.key)) this.onTile(ref, slice);
           else {
             this.wastedBytes += tileBytes;
             this.loading.delete(ref.key);

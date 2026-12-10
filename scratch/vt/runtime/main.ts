@@ -25,6 +25,7 @@ const cfg = {
   skip: param('skip', ''),
   tailMaxTiles: Number(param('tailMaxTiles', '16')),
   sched: param('sched', 'level'),
+  regionMode: param('regionMode', 'need'),
   variant: Number(param('variant', '0')),
   trace: Number(param('trace', '0')),
 };
@@ -179,7 +180,7 @@ async function main() {
   };
   const scheduler: Pick<Scheduler, 'want' | 'done' | 'isLoading' | 'pending' | 'wastedBytes' | 'tilesRequested'> & { aborted?: number; regionRequests?: number } =
     cfg.sched === 'region'
-      ? new RegionScheduler(archive, { maxConcurrent: cfg.concurrency }, (key) => cache.isResident(key), (ref, raw) => uploadQueue.push({ ref, raw }))
+      ? new RegionScheduler(archive, { maxConcurrent: cfg.concurrency, full: cfg.regionMode === 'full' }, (key) => cache.isResident(key), (ref, raw) => uploadQueue.push({ ref, raw }))
       : new Scheduler(
           archive,
           { maxConcurrent: cfg.concurrency, mergeGap: cfg.mergeGap, maxRangeBytes: 512 * 1024 },
@@ -190,16 +191,16 @@ async function main() {
   const tailRefs: TileRef[] = [];
   for (let l = 0; l < levelCount; l++) {
     const lv = archive.levels[l];
-    if (archive.version === 2 || lv.tilesX * lv.tilesY <= cfg.tailMaxTiles) {
+    if (archive.version >= 2 || lv.tilesX * lv.tilesY <= cfg.tailMaxTiles) {
       for (let ty = 0; ty < lv.tilesY; ty++) for (let tx = 0; tx < lv.tilesX; tx++) {
         const ref = archive.tile(archive.keyOf(l, tx, ty));
-        if (archive.version !== 2 || ref.offset + ref.length <= archive.firstBlock!.byteLength) tailRefs.push(ref);
+        if (archive.version < 2 || ref.offset + ref.length <= archive.firstBlock!.byteLength) tailRefs.push(ref);
       }
     }
   }
   let tailStart = 0;
   let tailData: ArrayBuffer;
-  if (archive.version === 2) {
+  if (archive.version >= 2) {
     tailData = archive.firstBlock!;
   } else {
     tailStart = Math.min(...tailRefs.map((r) => r.offset));
