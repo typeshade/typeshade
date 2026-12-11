@@ -1,7 +1,7 @@
 ---
 id: '0181'
 title: reflect() tells a consumer that has no TypeShade the texel format of each sampled texture and the state of each sampler
-status: draft
+status: accepted
 rules:
   - '11.10'
 surface:
@@ -10,6 +10,7 @@ surface:
 exports:
   - CompileOptions
   - BindEntry
+  - BindingDecl
   - PackBinding
   - ResourceDeclaration
   - SamplerState
@@ -28,7 +29,7 @@ downstream:
 
 | Field                         | Record                                                                                                                                                                                                                                                                                                       |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Identity and status           | Change proposal `0181`, `status: draft`. The front matter is the lifecycle authority. The front matter declares the recommended option (B). Another option changes it (see "What it touches").                                                                                                               |
+| Identity and status           | Change proposal `0181`, `status: accepted`. The front matter is the lifecycle authority. The front matter declares the recommended option (B). Another option changes it (see "What it touches").                                                                                                            |
 | Date and attribution          | Drafted 2026-12-11 UTC by a Claude agent for the orchestrating session. The date records authorship. It is not an approval date. The need comes from issue #2214.                                                                                                                                            |
 | Applicability / Effectivity   | `reflect()` and `BindEntry` (`src/core/reflect/`), `packModule()` and `PackBinding` (`src/core/manifest-types.ts`), `compile()` and `CompileOptions` (`src/compiler/ts/compile.ts`). Targets: WebGPU and WebGL2 hosts that build their resources from the JSON alone. No release version is assigned (OD-6). |
 | Review baseline               | `origin/main` at `a7264c024b16a606c70530e99b610acd53181116` (merge of pull request #2135). Issue #2214 names `85ce52e0` as its environment. The repro below ran on `a7264c0`.                                                                                                                                |
@@ -285,8 +286,8 @@ Unverified by the reviewer: the quote of F7, the WebGL2 extension facts of findi
 
 Open items for the owner:
 
-- O1. Finding 1. The declaration is stored on `BindingDecl`. Question 2 listed no name for this field. Action: approve a field name on `BindingDecl`, or give another one. The undo is free before release (OD-6).
-- O2. Finding 10. Decide whether `TypeshadeViteOptions.resources` is added now, or stays out of scope. The recommendation is out of scope.
+- O1. Finding 1. The declaration is stored on `BindingDecl`. Question 2 listed no name for this field. Action: approve a field name on `BindingDecl`, or give another one. The undo is free before release (OD-6). Closed 2026-12-11: the field is `BindingDecl.declaration?: ResourceDeclaration` (see the approval record).
+- O2. Finding 10. Decide whether `TypeshadeViteOptions.resources` is added now, or stays out of scope. The recommendation is out of scope. Closed 2026-12-11: out of scope (see the approval record).
 
 ### Approval and plan record
 
@@ -308,7 +309,14 @@ Options not chosen:
 - E (report only what the shader forces): not chosen. It does not meet the need (N3). It may come later beside B.
 - F (take no change): not chosen. The consumer keeps a separate document and F8 stays.
 
-The approved revision is the one that the merge of this pull request records. The accepted status waits on O1 (see the status line).
+Owner decision on the open items, 2026-12-11. The orchestrating session recommended the field name `declaration` for O1 and "out of scope" for O2. The owner answered in the conversation: "추천안으로".
+
+| Open item                            | Answer by "추천안으로"                                                                                                                                                                                   |
+| ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| O1. The field on `BindingDecl`       | `BindingDecl.declaration?: ResourceDeclaration`, one optional field for each binding. `BindingDecl` joins `exports`. The name `resource` was not used, because the function `resource()` already exists. |
+| O2. `TypeshadeViteOptions.resources` | Out of scope. The Vite host import and the EDSL `module()` path get no route to `resources` in this change. A later proposal may add one.                                                                |
+
+The approved revision is the one that the merge of this pull request records.
 
 ### Configuration and validation record
 
