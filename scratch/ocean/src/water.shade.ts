@@ -676,7 +676,7 @@ export function fs(w: WaterVarying): vec4 {
     return vec4(cover, cover, cover, 1);
   }
   color = aerial(color, -toEye, range);
-  const edge = max(smoothstep(0.0, 0.03, path), smoothstep(0.0, 0.05, sheet));
+  const edge = max(smoothstep(0.0, 0.03, path), smoothstep(0.0, 0.01, sheet));
   color = mix(straight, color, edge);
   return vec4(select(display(color, V.exposure), color, V.debug > 19.5), select(1.0, range, V.debug == 29));
 }

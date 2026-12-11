@@ -14,6 +14,7 @@ import { compile } from '../../../src/compiler/ts/compile.ts';
 import { compileModuleJs } from '../../../src/core/cpu-codegen.ts';
 import { atmosphereFor, opticsFor } from '../physics.ts';
 import { noiseTexels } from '../noisetex.ts';
+import { SCATTER_BASE64 } from '../scatterlut.ts';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const tag = process.argv[2] ?? 'dots';
@@ -28,6 +29,7 @@ declare const T_disp: storage<array<vec4>, "read">;
 declare const T_slope: storage<array<vec4>, "read">;
 declare const T_foam: storage<array<vec4>, "read">;
 declare const T_noise: storage<array<vec4>, "read">;
+declare const T_slab: storage<array<vec4>, "read">;
 
 function wrapped(i: i32, n: i32, repeat: bool): i32 {
   if (repeat) {
@@ -35,9 +37,9 @@ function wrapped(i: i32, n: i32, repeat: bool): i32 {
   }
   return clamp(i, 0, n - 1);
 }
-${(['terrain', 'wet', 'sky', 'disp', 'slope', 'foam', 'noise'] as const)
+${(['terrain', 'wet', 'sky', 'disp', 'slope', 'foam', 'noise', 'slab'] as const)
   .map((name) => {
-    const [w, h, repeat, layered] = { terrain: [512, 512, false, false], wet: [512, 512, false, false], sky: [256, 128, true, false], disp: [256, 256, true, true], slope: [256, 256, true, true], foam: [1024, 1024, true, false], noise: [1024, 1024, true, false] }[name] as [number, number, boolean, boolean];
+    const [w, h, repeat, layered] = { terrain: [512, 512, false, false], wet: [512, 512, false, false], sky: [256, 128, true, false], disp: [256, 256, true, true], slope: [256, 256, true, true], foam: [1024, 1024, true, false], noise: [1024, 1024, true, false], slab: [32, 64, false, false] }[name] as [number, number, boolean, boolean];
     return `
 export function s_${name}(uv: vec2${layered ? ', layer: u32' : ''}): vec4 {
   const at = uv * vec2(${w}.0, ${h}.0) - vec2(0.5, 0.5);
@@ -66,6 +68,7 @@ function rewrite(file: string, source: string): string {
   s = s.replace(/textureSampleLevel\(skyTex, skySmp, (vec2\(u, [^;]*?\)), 0\)/g, (_, uv) => `${sample('sky')}${uv})`);
   s = s.replace(/textureSample\(foam, smp, ([^;]*?)\);/g, (_, uv) => `${sample('foam')}${uv});`);
   s = s.replace(/textureSampleLevel\(noiseTex, noiseSmp, p \/ 128\.0, 0\)/g, () => `${sample('noise')}p / 128.0)`);
+  s = s.replace(/textureSampleLevel\(slabLut, clampSmp, (vec2\([^;]*?\)), 0\)/g, (_, uv) => `${sample('slab')}${uv})`);
   s = s.replace(/textureDimensions\(skyTex\)/g, 'vec2u(256, 128)');
   if (file.endsWith('water.shade.ts')) {
     const swap = (from: string, to: string) => {
@@ -131,7 +134,8 @@ const floats = (file: string) => { const b = readFileSync(file); return new Floa
 const half = (v: number) => ((Math as any).f16round ? (Math as any).f16round(v) : v);
 const texels = (data: Float32Array) => { const a: number[][] = new Array(data.length / 4); for (let i = 0; i < a.length; i++) a[i] = [half(data[4 * i]!), half(data[4 * i + 1]!), half(data[4 * i + 2]!), half(data[4 * i + 3]!)]; return a; };
 const cached = (name: string) => texels(floats(join(root, 'cache', 'scene-A', name)));
-const textures = { T_noise: Array.from(noiseTexels(), (v) => [half(v), 0, 0, 1]), T_terrain: cached('terrain.f32'), T_sky: cached('sky.f32'), T_disp: cached('disp.f32'), T_slope: cached('slope.f32'), T_foam: cached('foam.f32'), T_wet: texels(floats(join(root, 'results-realgpu', 'raw', `dots-${tag}-wet.f32`))) };
+const slab = new Float32Array(new (globalThis as any).Float16Array(Uint8Array.from(atob(SCATTER_BASE64), (c) => c.charCodeAt(0)).buffer));
+const textures = { T_slab: texels(slab), T_noise: Array.from(noiseTexels(), (v) => [half(v), 0, 0, 1]), T_terrain: cached('terrain.f32'), T_sky: cached('sky.f32'), T_disp: cached('disp.f32'), T_slope: cached('slope.f32'), T_foam: cached('foam.f32'), T_wet: texels(floats(join(root, 'results-realgpu', 'raw', `dots-${tag}-wet.f32`))) };
 
 const view = run.view;
 const sunDir = view.sunDir;
@@ -202,6 +206,20 @@ for (const precision of ['f32', 'f64'] as const) {
       const level = (water0.shoreLevel!(p as never, Math.max(-terrain[2]!, 0) as never) as number);
       const surf = water0.surfWaves!(p as never, terrain as never) as any;
       console.log(`  ${k === 0 ? 'pixel ' : `vert ${k - 1}`} bed ${show(terrain[0])} offshore ${show(Math.max(-terrain[2]!, 0))} level ${show(level)} surf.height ${show(surf.height)}`);
+    }
+    {
+      // The bed point that the terrain pass shows, with the swash level at its place and around it.
+      const bed = gpu(42);
+      const at = (dx: number, dz: number) => {
+        const p = [bed[0]! + dx, bed[2]! + dz];
+        const t = water0.terrainSample!(p as never) as number[];
+        return [t[0]!, water0.shoreLevel!(p as never, Math.max(-t[2]!, 0) as never) as number];
+      };
+      const here = at(0, 0);
+      console.log(`  shown bed ${show(bed.slice(0, 3))}: heightfield ${show(here[0])} swash level there ${show(here[1])}`);
+      const ground = scene!.fns.groundShade!([bed[0]!, bed[1]!, bed[2]!] as never, false as never) as any;
+      console.log(`  ground damp ${show(ground.damp)} film ${show(ground.film)} under ${show(ground.under)} sand ${show(ground.sandW)} radiance ${show(ground.radiance)}`);
+      console.log(`  level minus bed within +-0.5 m: ${show([[-0.5, 0], [0.5, 0], [0, -0.5], [0, 0.5]].map(([a, b]) => { const v = at(a!, b!); return v[1]! - v[0]!; }))}`);
     }
     for (const line of logs) console.log(`  ${line}`);
     console.log(`  terrainFs straight CPU ${show(straight)}`);

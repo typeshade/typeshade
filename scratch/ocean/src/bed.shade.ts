@@ -9,6 +9,7 @@ import { skyRadiance } from "./sky.shade.ts";
 import { O, fresnel, transmittance } from "./optics.shade.ts";
 import { fbm, gnoise } from "./noise.shade.ts";
 import { shoreLevel, waveFactor } from "./shore.shade.ts";
+import { slopeFrame, sunGlitter } from "./glitter.shade.ts";
 
 const PI: f32 = 3.14159265358979;
 const DETAIL_FADE: f32 = 5.0;
@@ -164,7 +165,11 @@ export function groundShade(world: vec3, submerged: bool): Ground {
     const mirror = reflect(-toEye, coarse);
     const shine = fresnel(clamp(dot(coarse, toEye), 0, 1), O.index);
     const reflected = skyRadiance(vec3(mirror.x, abs(mirror.y), mirror.z));
-    radiance = mix(radiance, radiance * (1 - shine) + reflected * shine, film);
+    // The film also reflects the sun, with the unresolved slopes of the water beside it. Without
+    // this, a patch of wet sand in the sun's path is a dark mark in the glitter (REPORT.md section 23).
+    const frame = slopeFrame(coarse, V.windAngle, O.subgridSlope, O.upwindShare);
+    const glint = V.sunIrradiance * sunGlitter(frame, toEye, sun, O.index) * step(0, sun.y) * shadow;
+    radiance = mix(radiance, radiance * (1 - shine) + reflected * shine + glint, film);
   }
   return { radiance, sandW, grassW, rockW, damp, film, under: f32(under) };
 }
