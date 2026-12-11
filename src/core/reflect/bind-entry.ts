@@ -1,4 +1,5 @@
 import type { AddressSpace, TextureElem, StorageTextureFormat } from '../ir/index.js';
+import type { SamplerState } from '../sampler-declaration.js';
 
 /** What a bind entry is at the host API, independent of the WGSL address space (`uniform`,
  *  `storage`) or type (`texture`, `sampler`) that declared it. A host switches on this field
@@ -157,6 +158,12 @@ export interface BindEntry {
   /** Set on a comparison sampler (roadmap 0.4 item 11): the host's `GPUSamplerBindingLayout`
    *  takes `type: 'comparison'` for it. Always `true` on such an entry, absent otherwise. */
   readonly samplerComparison?: true;
+  /** The `GPUTextureFormat` a host declared for a sampled texture (change 0181). Absent when
+   *  none was declared. */
+  readonly textureFormat?: string;
+  /** The state a host declared for a sampler, with WebGPU's defaults filled in (change 0181).
+   *  Absent when none was declared. */
+  readonly samplerState?: SamplerState;
   /** The stages that reference this binding, in the order vertex, fragment, compute. It
    *  comes from the same reachability walk the per-stage GLSL emit uses to decide which
    *  shader declares which uniform, so a host's stage mask can never describe a narrower

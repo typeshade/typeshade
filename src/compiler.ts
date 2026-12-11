@@ -24,3 +24,4 @@ export type {
 } from './core/reflect.js';
 export { packModule, packJson } from './compiler/ts/pack.js';
 export type { Pack, PackBinding, PackEntry, PackGlCompute, PackOptions } from './core/manifest.js';
+export type { ResourceDeclaration, SamplerState } from './core/sampler-declaration.js';

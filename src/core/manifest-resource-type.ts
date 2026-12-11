@@ -1,3 +1,5 @@
+import type { SamplerState } from './sampler-declaration.js';
+
 /** What a binding holds, in `reflect()`'s own vocabulary (its `BindEntry` fields). */
 export interface PackResource {
   readonly resourceKind:
@@ -16,4 +18,6 @@ export interface PackResource {
    *  before it carries none, and a reader lays such a texture out from its element. */
   readonly sampleType?: 'float' | 'unfilterable-float' | 'depth' | 'sint' | 'uint';
   readonly samplerComparison?: true;
+  readonly textureFormat?: string;
+  readonly samplerState?: SamplerState;
 }
