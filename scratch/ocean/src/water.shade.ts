@@ -36,6 +36,24 @@ const SEDIMENT_BACKSCATTER: f32 = 0.0095;
 // Depth under a pixel at which the thickness of its wave is taken, m. A choice, from no source.
 const CHORD_DEPTH: f32 = 0.25;
 const SURF_TAKEOVER: f32 = 0.4;
+// Seconds that a foam has lived, from the two amounts that every foam source writes: active decays
+// with SURF_ACTIVE_DECAY and residual with SURF_RESIDUAL_DECAY, so their ratio gives the time
+// (REPORT.md section 25). The films of an old foam burst: its holes open and join between
+// RIPE_FROM and RIPE_TO seconds. CHOICE: both times and every HOLE_ number.
+const AGE_RATE: f32 = 1 / SURF_ACTIVE_DECAY - 1 / SURF_RESIDUAL_DECAY;
+const RIPE_FROM: f32 = 1.0;
+const RIPE_TO: f32 = 6.0;
+// The gap between the two nearest sites above which a film is open, young and ripe, and the half
+// width of its edge.
+const HOLE_RIM: vec2 = vec2(0.38, 0.14);
+const HOLE_EDGE: f32 = 0.12;
+// How clear an open place is, young and ripe, and how much of that the noise of the place adds.
+const HOLE_CLEAR: vec2 = vec2(0.62, 0.82);
+const HOLE_PATCHY: f32 = 0.4;
+// Walls that have burst: noise that lifts the gap of a ripe foam, so that two holes become one.
+const HOLE_BURST: f32 = 0.6;
+// The mean opacity of the pattern, young and ripe (tools/holemean.ts), for a pixel too far to see it.
+const HOLE_MEAN: vec2 = vec2(0.72, 0.21);
 
 declare const disp: texture_2d_array<f32>;
 declare const foam: texture_2d<f32>;
@@ -228,12 +246,17 @@ function foamLook(label: vec2, active: f32, residual: f32, footprint: f32): Foam
   let oldThick = 0.0;
   if (age > 0.01) {
     const seeCell = 1 - smoothstep(0.2, 0.8, footprint / 0.34);
-    let holes = 0.6;
+    const ripe = smoothstep(RIPE_FROM, RIPE_TO, log(max(residual, 1e-3) / clamp(active, 1e-5, max(residual, 1e-3))) / AGE_RATE);
+    const far = mix(HOLE_MEAN.x, HOLE_MEAN.y, ripe);
+    let holes = far;
     if (seeCell > 0) {
       const cell = cellular(q / 0.34 + vec2(7.3, 2.9));
-      // How open the old foam is changes from place to place; the mean opacity stays near 0.6.
+      // How open the old foam is changes from place to place.
       const open = smoothstep(-0.35, 0.35, wnoise(q / 0.9 + vec2(2.2, 7.7)));
-      holes = mix(0.6, max(1 - (0.45 + 0.65 * open) * smoothstep(0.05, 0.5, cell.y - cell.x), 0), seeCell);
+      const burst = ripe * max(wnoise(q / 0.45 + vec2(4.9, 0.6)) + 0.05, 0) * HOLE_BURST;
+      const rim = mix(HOLE_RIM.x, HOLE_RIM.y, ripe);
+      const hole = smoothstep(rim - HOLE_EDGE, rim + HOLE_EDGE, cell.y - cell.x + burst);
+      holes = mix(far, max(1 - (mix(HOLE_CLEAR.x, HOLE_CLEAR.y, ripe) + HOLE_PATCHY * open) * hole, 0), seeCell);
     }
     const worn = foamPatch(q * vec2(0.7, 1.2) + vec2(31.7, 11.3), share, footprint, 0.16);
     const speckle = mix(0.7, 0.3 + 0.9 * wall, seeFine);
@@ -711,6 +734,11 @@ export function fs(w: WaterVarying): vec4 {
   }
   if (V.debug == 34) {
     return vec4(path, cover, w.world.y - bedHeight(w.world.xz), 1);
+  }
+  // V.debug 35 is the input of tools/foamage.mjs: the opacity, the age and the amount of the foam
+  // (REPORT.md section 25). The last channel marks a water pixel.
+  if (V.debug == 35) {
+    return vec4(opacity, froth.age, max(active, residual), 7);
   }
   color = aerial(color, -toEye, range);
   const edge = max(smoothstep(0.0, 0.03, path), smoothstep(0.0, 0.01, sheet));
