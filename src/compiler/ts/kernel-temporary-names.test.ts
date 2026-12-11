@@ -28,7 +28,7 @@ function loopsOf(source: string): string[] {
   if (kernel?.kind !== 'kernel') throw new Error(`k is ${kernel?.kind}`);
   const loops = kernel.face.gl?.loops ?? [];
   expect(loops.length).toBeGreaterThan(0);
-  return loops.map((l) => l.glsl);
+  return loops.map((l) => l.glsl as string);
 }
 
 function localNames(glsl: string): string[] {

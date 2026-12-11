@@ -9330,6 +9330,12 @@ writes a module's view beside it, and a package's directory is not the project's
 **What ships.** The plugin writes the CPU tier's code into the module the bundler reads, as module
 code, with no `new Function`, so a strict content security policy is no obstacle. That module
 imports `typeshade/runtime/internal`, the op library it runs on, and nothing of the compiler.
+The GLSL of each kernel loop and of each fragment entry is not in that module: it is in a second
+module of the same file, which the module imports when the WebGL2 tier first runs a program of it
+(change 0183). A page on WebGPU or on the CPU tier never loads it. The plugin serves the second
+module as the same file with the query `typeshade-gl`, and a call keeps its contract, since the
+WebGL2 tier already loads its own code before it runs. The default export, the program's manifest,
+holds its GLSL as it did.
 
 **Without Vite** (change 0062). A tool that runs host code without Vite, such as a playground in a
 browser, computes the face with `hostFace` from `typeshade/language-service`:
@@ -12296,6 +12302,7 @@ allocations. This is an illustrative count, not a memory-usage or performance me
 
 - On WebGPU a group of several calls is one compute entry. The runtime builds it from the IR in the faces of the calls, emits it with the WGSL writer that `typeshade/emit` uses, and keeps it for the shape of the group: the faces, the slot each array parameter takes, and the slots that are locals, with no length and no value. A second scope of the same shape builds nothing. The entry is text that the GPU compiles, and the runtime builds no code with `new Function`.
 - On WebGL2 each loop is a draw, as it is outside a scope (§65). `dispatches` counts the draws for each group and the plan, `submissions` is 0, and every group but the first says `WebGL2 runs the calls apart`. A loop that writes an `array<vec4f>` has no WebGL2 program, so that call goes to the next tier in `configure({ prefer })` that runs it, and to the CPU tier when no GPU tier does. A reduction has no WebGL2 program, so with `configure({ prefer: ['webgl2'] })` alone a call to `total` throws, and with the CPU tier after it the call runs there: its group's `tier` is `'cpu'`, and its `why` gives the reason of WebGL2, as above.
+- A production build whose modules outside the package mention no `fuse` ships no planner (change 0183): `vite build` leaves out the chunk of the planner and the chunks only it reached, and the scope that does run there runs every call apart, as it runs outside a scope, with the same arrays and results on every tier. Each of its groups holds one call and has `fused: false`, and each group after the first says `this build carries no fuse planner, so its calls run in order` unless it has another reason. A build that mentions `fuse` keeps the planner.
 - The CPU tier runs the calls one after another. each group's `dispatches`, the plan's `dispatches` and `submissions` are 0, and the report says nothing of why, unless another call of the plan ran on a better tier: then a group on the CPU tier with no other reason says why it ran there, as above. It is the oracle of a fused group (Rule 11.7).
 - `configure({ prefer })` orders the tiers of each call as it does outside a scope (§65).
 - Each group names the tier its calls ran on (change 0118). The plan settles the tier of each call before any call runs, with the checks the call makes outside a scope, a WebGL2 program that the driver refuses among them, so the group's `tier` is the tier the call ran on.

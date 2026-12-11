@@ -16,6 +16,7 @@ import type { RuntimeImpl } from '../runtime.js';
 import { CallBuffer, type ProgramImpl, type RenderPipeline } from '../program.js';
 import { slotOf } from '../../core/host-pack-binding.js';
 import type { FragmentEntry } from '../../core/fragment-entry.js';
+import { loadGlsl } from '../../core/gl-source.js';
 import type { Texture } from '../resources.js';
 import { VERTEX, drawManifestOf } from './draw-manifest.js';
 import {
@@ -59,6 +60,7 @@ async function pipelineOf(
   cpu: GeneratedCpu,
   format: string,
 ): Promise<RenderPipeline> {
+  if (d.tier === 'webgl2' && e.gl !== undefined) await loadGlsl(e.gl.frag);
   const program = d.rt.load(drawManifestOf(e, cpu, d.tier));
   if (d.tier === 'webgpu') {
     const module = (program as unknown as ProgramImpl).shaderModule();

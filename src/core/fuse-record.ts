@@ -43,8 +43,7 @@ import {
   type ZeroedElement,
 } from './resident.js';
 
-let executor: Promise<typeof import('./fuse-plan.js')> | undefined;
-const loadExecutor = () => (executor ??= import('./fuse-plan.js'));
+import { loadExecutor, type Executor } from './fuse-executors.js';
 
 export interface PlanCall {
   readonly name: string;
@@ -547,7 +546,7 @@ class Scope implements FuseRecorder {
     }
     void kernelQueue
       .run(async () => {
-        let executor: Awaited<ReturnType<typeof loadExecutor>>;
+        let executor: Executor;
         try {
           executor = await loadExecutor();
         } catch (error) {
