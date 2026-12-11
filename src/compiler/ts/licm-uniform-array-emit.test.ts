@@ -6,7 +6,7 @@ const HEADER = '"use typeshade";\n';
 function emit(source: string) {
   const result = compile(HEADER + source, { fileName: 'licm.shade.ts' });
   expect(result.diagnostics).toEqual([]);
-  return { glsl: result.glsl.fragment, wgsl: result.wgsl };
+  return { glsl: result.glsl?.fragment ?? '', wgsl: result.wgsl ?? '' };
 }
 
 describe('LICM does not copy a whole array that a loop only indexes (#2215)', () => {
