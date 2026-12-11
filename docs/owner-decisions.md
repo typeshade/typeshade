@@ -549,3 +549,10 @@ and every person reads this file before any other document of this repository.
     milestone stands.
   - Cost recorded: inside this milestone a bundle can grow by more than 3%, and nobody asks. The
     review of the milestone (OD-16) reports the cumulative rise and its causes.
+- The milestone of that amendment has ended, 2026-12-11.
+  - The agent asked whether the milestone that the amendment of 2026-12-08 names has ended. It
+    gave two answers: "1. 끝났습니다" (it has ended) and "2. 끝나지 않았습니다" (it has not).
+  - The owner's words: "1"; then "끝났습니다".
+  - What it means: the amendment no longer holds. A pull request never edits
+    `scripts/bundle-ceiling.json` to fit a budget. When a number would pass its ceiling, the
+    agent stops and reports to the owner, as `CLAUDE.md` (Merging) says.

@@ -1,4 +1,5 @@
 import type { ShaderType } from '../types.js';
+import type { ResourceDeclaration } from '../../sampler-declaration.js';
 
 /** A pipeline specialization constant, the declaration behind {@link overrideConst}.
  *  On WGSL it emits a module-scope `override name: type = default;`, which the host
@@ -73,6 +74,9 @@ export interface BindingDecl {
    *  (std140 is the only one with a defined layout for a host to write into), so the
    *  choice would be a silent ABI change. */
   readonly glsl?: 'std140-block' | 'loose';
+  /** What a host declared about this texture or sampler beside the shader, which `reflect()`
+   *  reports (change 0181). */
+  readonly declaration?: ResourceDeclaration;
 }
 
 /** A host-provided global, the declaration behind {@link externVar}. It is the variable

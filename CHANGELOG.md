@@ -19,6 +19,21 @@ OD-6).
 
 ### Added
 
+- **`compile()` takes the format of each sampled texture and the state of each sampler, and
+  `reflect()` reports them** (change 0181, issue #2214). `CompileOptions.resources` maps a binding
+  name to `{ format }` for a sampled texture, a `GPUTextureFormat` string, or to the members of
+  `GPUSamplerDescriptor` for a sampler (`ResourceDeclaration`). `compile()` checks each entry
+  against the program and refuses one that does not fit (`TS8022`, `TS8003`). The module carries
+  it as `BindingDecl.declaration`. `reflect()` reports `BindEntry.textureFormat` and
+  `BindEntry.samplerState` (`SamplerState`, every member with WebGPU's default filled in), and
+  `packModule()` carries both on `PackBinding.resource`. A binding with no declaration reports
+  neither, and the emitted WGSL and GLSL do not change. A format that WebGPU cannot bind as the
+  texture's `sampleType`, or that its dimension or multisampling cannot take, is refused. Before: the consumer kept the formats and
+  the sampler states in a separate document. After: `compile(source, { resources: { distances: {
+format: 'rgba8unorm' }, smooth: { magFilter: 'linear' } } })`. Bundle budgets set to the
+  measured size on `main` at `d4ae417d` merged (OD-18): `typeshade/runtime` split initial 64912 to
+  64913 (+1) and split total 200795 to 200800 (+5), `typeshade/emit` bytes, split initial and split
+  total 132378 to 132583 (+205).
 - **`createDevice({ device })` takes a WebGL2 context** (change 0174, milestone 2). A `Device` on a
   host WebGL2 context runs its frames, textures and kernel calls on that context, and `dispose()`
   never destroys it. A kernel call or an entry call of the device whose owner has a context uses
@@ -220,6 +235,17 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
 
 ### Fixed
 
+- **A parameter of the tail of a kernel no longer takes the name of an authored name** (bug fix, Rule 3.2; closes #2228).
+  Before, `lowerKernel` named the folded values that the CPU tail takes `_t<j>_<var>` and `_t<j>_push_<arr>`. A
+  scalar parameter or a local of that spelling gave two names to one tail parameter, and the tail read the folded
+  value for both. `f(xs, _t0_s)` that returns `s + f32(_t0_s)` gave 12 on the lowered plan and 106 on the CPU tier
+  (xs = [1, 2, 3], `_t0_s` = 100); `list.length + _t0_push_list` gave 4 and 102 (xs = [1, -1, 3]). A folded value
+  now takes the first free spelling `<name>`, `<name>_1`, `<name>_2` that no parameter, local, module name or entry
+  field of the function has, and the plan gives 106 and 102. A `Set` or `Map` parameter of that spelling is
+  covered too: a tail that gave 6000 for the sum 6 and the Set `{5, 6}` plus the adds of [1, 2, 3] now gives 6005
+  (`src/core/passes/kernel-lower/collections.ts`). The host passes the folded values by position, so no
+  host-facing name changes. A program without these names emits the same plan (`src/core/passes/kernel-lower/folded-names.ts`,
+  `src/compiler/ts/kernel-tail-names.test.ts`).
 - **A kernel local no longer takes a name the kernel lowering adds** (bug fix, Rule 3.2; closes #2139). Before,
   a host-kernel local or loop counter named `_k`, `_kc`, `_live`, `_gid`, `_nwg` or `_wid`, before the loop or
   in it, collided with the name of the same spelling in the `@compute` entry. The module failed validation

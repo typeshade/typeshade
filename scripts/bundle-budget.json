@@ -3,18 +3,18 @@
     "bytes": 198735,
     "floor": 17600,
     "split": {
-      "initial": 64912,
+      "initial": 64913,
       "floor": 18000,
-      "total": 200795
+      "total": 200800
     }
   },
   "typeshade/emit": {
-    "bytes": 132378,
+    "bytes": 132583,
     "floor": 44200,
     "split": {
-      "initial": 132378,
+      "initial": 132583,
       "floor": 47500,
-      "total": 132378
+      "total": 132583
     }
   },
   "typeshade/fuse": {

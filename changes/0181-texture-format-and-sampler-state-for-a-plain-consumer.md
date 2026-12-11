@@ -11,7 +11,6 @@ exports:
   - CompileOptions
   - BindEntry
   - BindingDecl
-  - PackBinding
   - ResourceDeclaration
   - SamplerState
 exports-removed: []
@@ -318,6 +317,24 @@ Owner decision on the open items, 2026-12-11. The orchestrating session recommen
 
 The approved revision is the one that the merge of this pull request records.
 
+### Amendment 1 (2026-12-11)
+
+The independent review of pull request #2224 found four defects. This amendment makes each change part of the approved text. The proposal stays `accepted`.
+
+1. Check 4 refuses an unfilterable format on a texture whose reported `sampleType` is `'float'`, whatever the sampler is. Review finding 5 of this proposal allowed a sampler of all-`nearest` filters. That allowance is removed: `reflect()` still reports `sampleType: 'float'` and a filtering sampler layout for such a texture, and WebGPU refuses that bind group at `createBindGroup`. A depth format on a `texture_2d<f32>` is refused too, since a depth texture is a `texture_depth` type. A texture that no sampler reads is laid out `'unfilterable-float'` and takes an unfilterable format.
+2. The words "unless the module enables `float32Filterable`" leave check 4 and surface §15. `"enable float32Filterable"` is refused (`TS8050`), so that route could not be taken. Deviation D1 closes with this change.
+3. A format name that is a property of `Object.prototype` (`toString`, `constructor`, `__proto__`) gets the unknown-format diagnostic, and a declaration that is not an object (`null`) gets a diagnostic. Before, both threw a `TypeError` from `compile()`.
+4. Check 4 refuses a declared format that the texture's dimension or multisampling cannot take: a depth or stencil format on a `1d` or `3d` texture, and a format without multisample support (`rgba8snorm`, `rg32float`, `rgba32float`, `r32uint`, and the like) on a `texture_multisampled_2d`.
+
+The refusals keep the code `TS8003`. The text of each is pinned by `src/compiler/ts/resources/declared-resources.test.ts`.
+
+### Amendment 2 (2026-12-11)
+
+The document audit after the merge of pull request #2224 (merge commit `809cff68`) found two lines that do not match the delivered configuration. This amendment corrects them. The proposal stays `accepted`.
+
+1. `PackBinding` leaves `exports`. The two fields reach the manifest on `PackResource`, which is not a public export, so the public type `PackBinding` does not change. `bun scripts/changes.ts` reported `PackBinding` as still to do. Review finding 2 of this proposal allowed this disposition. `PackBinding.resource` still carries `textureFormat` and `samplerState` in the manifest.
+2. The downstream site is `typeshade/web` (`apps/typeshade`). `typeshade/typeshade.github.io` has been archived since 2026-10-29. The front matter keeps the key `typeshade.github.io`, because `DOWNSTREAM_REPOS` of `scripts/changes.ts` names the site by that key. A change of that key is a change of the tooling and of every proposal, outside this record.
+
 ### Configuration and validation record
 
 This record does not yet apply. Delivery will require the accepted revision, the implementing commits and pull requests, the delivered configuration and the observed results. Required validation, in future:
@@ -360,6 +377,6 @@ Answers of 2026-12-11: "추천안으로" for each of the five questions (see "Ap
 
 For option B. In the draft, this is the expected work. At acceptance, the agreed responsibilities are recorded. Actual downstream changes, compiler pins and `compiler-changes.md` records are tracked separately after implementation.
 
-- `typeshade.github.io`: the reflection page, the API reference of `CompileOptions.resources`, `BindEntry.textureFormat`, `BindEntry.samplerState` and `PackBinding`, in English and in Korean. The new section of surface §15. Not searched yet.
+- `typeshade/web`: the reflection page, the API reference of `CompileOptions.resources`, `BindEntry.textureFormat`, `BindEntry.samplerState` and `PackBinding`, in English and in Korean. The new section of surface §15. Not searched yet.
 - `vscode-typeshade`: the skill's text on the options of `compile()` and on `reflect()`. No hover or completion work under option B. Not searched yet.
 - The consumer of issue #2214 (the composition-shader pilot): replace the separate document with the `resources` option. This repository does not track it.

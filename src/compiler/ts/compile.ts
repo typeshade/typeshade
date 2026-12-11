@@ -17,6 +17,8 @@ import { emittedStructDecls } from './structs.js';
 import { renderPart } from './render-part.js';
 import { glslLibrary } from './glsl-library.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
+import type { ResourceDeclaration } from '../../core/sampler-declaration.js';
+import { applyResources } from './resources/check.js';
 
 /**
  * What `compile()` returns. The one rule behind every optional field: shader text and a
@@ -178,6 +180,15 @@ export interface CompileOptions {
    * (surface §68, change 0024). A hook passed here replaces the rule for every specifier.
    */
   readonly resolveImport?: (fromFile: string, specifier: string) => string | undefined;
+  /**
+   * What the host declares about its textures and samplers, by binding name (change 0181): the
+   * `GPUTextureFormat` of a sampled texture, and the state of a sampler. `compile()` checks
+   * each entry against the program and refuses one that does not fit (a name that is no
+   * binding, a format the texture cannot take, a state WebGPU refuses). The module carries the
+   * declaration, and `reflect()` and `packModule()` report it as `BindEntry.textureFormat` and
+   * `BindEntry.samplerState`. The emitted WGSL and GLSL do not change.
+   */
+  readonly resources?: Readonly<Record<string, ResourceDeclaration>>;
 }
 
 /**
@@ -208,7 +219,7 @@ export function compile(source: string, options: CompileOptions = {}): CompileRe
     ...(options.readDocument ? { readDocument: options.readDocument } : {}),
     ...(options.resolveImport ? { resolveImport: options.resolveImport } : {}),
   });
-  const module: ModuleDecl = {
+  let module: ModuleDecl = {
     consts: [...r.consts],
     structs: emittedStructDecls(r.structs),
     bindings: [...r.bindings],
@@ -218,6 +229,11 @@ export function compile(source: string, options: CompileOptions = {}): CompileRe
     enables: [...r.enables],
   };
   const diagnostics = [...r.diagnostics];
+  if (options.resources !== undefined && !diagnostics.some((d) => d.category === 'error')) {
+    const applied = applyResources(r.sourceFile, module, options.resources);
+    module = applied.module;
+    diagnostics.push(...applied.diagnostics);
+  }
   const firstError = (): TsCompilerDiagnostic | undefined =>
     diagnostics.find((d) => d.category === 'error');
 

@@ -244,3 +244,4 @@ export {
   type Resource,
   type StorageBuffer,
 } from './core/ir/index.js';
+export type { ResourceDeclaration, SamplerState } from './core/sampler-declaration.js';

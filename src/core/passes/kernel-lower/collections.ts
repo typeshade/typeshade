@@ -182,7 +182,9 @@ export function lowerCollections(
   const proof2 = proveKernels(m2).find((x) => x.fn === f.name);
   if (proof2 === undefined) return { noGpu: 'its records were not proved' };
   if (proof2.loops.some((l) => !l.ok)) return { noGpu: 'a loop of it runs on the CPU (TS8070)' };
-  const plan = lower(lowered, m2, proof2);
+  const plan = lower(lowered, m2, proof2, {
+    reservedNames: new Set(f.params.map((p) => p.name)),
+  });
   if ('noGpu' in plan) return plan;
   const own = (fn: FuncDecl): FuncDecl => ({
     ...fn,

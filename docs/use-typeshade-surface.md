@@ -2273,6 +2273,48 @@ and `textureNumLayers` declared in the file are the author's functions. Each wri
 under a name its target does not predeclare, `textureSample_`, and every call of it with that
 name, so a sampling call the compiler writes for itself still reaches the builtin.
 
+**A host declares the format of a sampled texture and the state of a sampler** (change 0181). A
+sampled texture's type holds no format and a sampler's holds no state, since any compatible
+choice gives the same program. A host with no TypeShade builds both from the JSON alone, so the
+build script that calls `compile()` passes them beside the shader:
+
+```ts
+const result = compile(source, {
+  fileName: 'repro.shade.ts',
+  resources: {
+    distances: { format: 'rgba8unorm' },
+    bits: { format: 'r32uint' },
+    smooth: { magFilter: 'linear', minFilter: 'linear', addressModeU: 'clamp-to-edge' },
+  },
+});
+reflect(result.module); // distances: textureFormat 'rgba8unorm'; smooth: samplerState { ... }
+```
+
+The keys are binding names. A texture takes `format`, a `GPUTextureFormat` string. A sampler
+takes the members of `GPUSamplerDescriptor`: `magFilter`, `minFilter`, `mipmapFilter`,
+`addressModeU`, `addressModeV`, `addressModeW`, `lodMinClamp`, `lodMaxClamp`, `maxAnisotropy`
+and, on a `sampler_comparison`, `compare`. `reflect()` reports a texture's `textureFormat` and a
+sampler's `samplerState`, every member present with WebGPU's default filled in (`compare` only on
+a comparison sampler), so a consumer passes the state to `createSampler` unchanged. A binding with
+no declaration carries neither field, and the emitted WGSL and GLSL do not change. A WebGL2 host
+reads the format from the texture row and the state from the sampler row, and joins them through
+`samplerPairs`. The runtime has no WebGL2 mapping yet for `mipmapFilter` and `maxAnisotropy`, though WebGL2
+itself has `TEXTURE_MIN_FILTER` and `EXT_texture_filter_anisotropic` (OD-11).
+
+`compile()` refuses a declaration that does not fit its program, with `TS8022` or `TS8003`, and
+returns no `wgsl`: a name that is no binding; `format` on a sampler, sampler state on a texture,
+or any entry for a buffer or a storage texture; a format that is no `GPUTextureFormat`, or that
+needs an optional device feature; a format that does not fit the texture's element or its
+`sampleType`; an unfilterable format (`r32float`, `rg32float`, `rgba32float`) on a texture that a
+bind group layout takes as `'float'`, whatever its sampler is; a depth format on a `texture_2d<f32>`;
+a depth or stencil format on a `1d` or `3d` texture; a format that cannot be multisampled
+(`rgba8snorm`, `rgba32float`, `r32uint`) on a `texture_multisampled_2d`; `compare` on
+a plain sampler, or none on a `sampler_comparison`; and a state WebGPU refuses (`maxAnisotropy`
+above 1 with a filter that is not `'linear'`, a negative `lodMinClamp`, a `lodMaxClamp` below
+`lodMinClamp`, a value of a member that it does not take). The editor reads the `.shade.ts`
+alone, so it shows no format. The Vite host import and the EDSL `module()` take no `resources`
+yet.
+
 The multisampled texture is §37 and the storage texture §33.
 
 ## 16. Object literals take the declared struct
@@ -10853,6 +10895,7 @@ reach it, and a buffer's byte `layout` under its `rule`, `std140` for a uniform 
 storage, with every offset, size and stride the emitted WGSL assumes (Rule 6.8). A buffer with
 no host layout says why in `noLayout`. The `_fp64` guard of a module using the `'float'` lowering
 of `f64` is a binding like any other, marked `injected`: a 1 × 1 texture holding 1.0. A sampler has no `emittedGlsl`, and `gl.draws[].samplers` names the sampler of each texture (Proposal 0175).
+A texture's `resource` carries `textureFormat` and a sampler's `samplerState` where the build declared them (§15, change 0181); a manifest packed with no declaration has neither, and a repack keeps the manifest byte for byte.
 An `'integer'` manifest has no guard; fixed manifests keep the flavor they were packed with.
 A uniform buffer's `resource` carries `glslBlock`, the name a WebGL2 host passes to `getUniformBlockIndex`; its members are named `<binding>.<field>`, such as `a.k` (Proposal 0178).
 
