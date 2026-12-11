@@ -43,6 +43,7 @@ export class View {
   breaking: array<f32, 32>;
   tile: vec2;
   skip: f32;
+  surfSediment: f32;
 }
 
 export declare const V: uniform<View>;

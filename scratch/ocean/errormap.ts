@@ -19,7 +19,7 @@ export async function errorMap(ctx: Ctx) {
   const options = pacerOptions(num);
   const rest = () => new Promise<void>((r) => setTimeout(r, 20));
   const cam: any = { azimuth: num('az', 2.5), elevation: num('el', 0), radius: num('r', 20), height: num('hgt', 6), tx: num('tx', -300), tz: num('tz', 0), fov: num('fov', 0.9) };
-  const st: any = { sunElevation: num('sun', 0.5), sunAzimuth: num('saz', 2.9), exposure: num('exp', 4), chlorophyll: num('chl', 0.2), debug: 0, skip: num('skip', 0) };
+  const st: any = { sunElevation: num('sun', 0.5), sunAzimuth: num('saz', 2.9), exposure: num('exp', 4), chlorophyll: num('chl', 0.2), debug: 0, skip: num('skip', 0), sediment: num('sed', 0), surfSediment: num('ssed', 0) };
   let device: any, sim: any, scene: any, terrain: any, ocean: any, time: number, map: any;
   if (params.has('cache')) {
     ({ device, sim, scene, terrain, ocean, time, map } = await loadCachedState(ctx, W, H, 'rgba32float', st, { map: num('usemap', 0) === 1, open: 0 }));
@@ -42,7 +42,7 @@ export async function errorMap(ctx: Ctx) {
   }
   await scene.lightFor(st);
   const V = scene.view(cam, st, ocean, time, 0);
-  const O = opticsFor(st.chlorophyll, ocean);
+  const O = opticsFor(st.chlorophyll, ocean, st.sediment);
   const A = atmosphereFor(scene.sunOf(st));
   const path = device.load(pathModule);
   const auxProbe = await path.compute('auxProbe');

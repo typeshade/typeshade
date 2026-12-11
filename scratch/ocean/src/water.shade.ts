@@ -6,7 +6,7 @@ import { groundShade, slope, smp } from "./bed.shade.ts";
 import { cellHash, hash32, unitOf, wnoise } from "./noise.shade.ts";
 import { aerial } from "./sky.shade.ts";
 import { slabThrough } from "./slab.shade.ts";
-import { Surf, shoreLevel, swashState, surfWaves, waveFactor, surfBreaking } from "./shore.shade.ts";
+import { Surf, shoreLevel, swashState, surfWaves, waveFactor, surfBreaking, surfFactor } from "./shore.shade.ts";
 import { O, fresnel, inScatter, deepReflectance, transmittance, display } from "./optics.shade.ts";
 import { slopeFrame, directionVariance, sunGlitter, meanFresnel, meanSky } from "./glitter.shade.ts";
 
@@ -29,6 +29,10 @@ const FOAM_TRACE: f32 = 0.055;
 const BUBBLE_ALBEDO: f32 = 0.2;
 // Water that the light of a thin foam crosses among the bubbles, m (REPORT.md section 20.1).
 const THIN_PATH: f32 = 3.0;
+// Mineral particles that the breaking waves stir up, per g/m^3 at 680, 550 and 440 nm
+// (SEDIMENT of physics.ts).
+const SEDIMENT_ABSORPTION: vec3 = vec3(0.0022, 0.011, 0.0426);
+const SEDIMENT_BACKSCATTER: f32 = 0.0095;
 // Depth under a pixel at which the thickness of its wave is taken, m. A choice, from no source.
 const CHORD_DEPTH: f32 = 0.25;
 const SURF_TAKEOVER: f32 = 0.4;
@@ -574,7 +578,22 @@ export function fs(w: WaterVarying): vec4 {
   if (crossing) {
     wave = waveLight(normalize(vec3(-chord.y, 1, -chord.z)), toViewer, inWater, chord.x) * inCrest;
   }
-  const body = through + sunScatter + skyScatter + wave;
+  let body = through + sunScatter + skyScatter + wave;
+  // The surf zone holds sand and silt that the breaking waves stir up. Their layer, of the depth
+  // of the water, hides a part of what is under it and sends back light of its own (a two-stream
+  // layer with R = 0.33 bb / a, as the deep water has).
+  const silt = V.surfSediment * surfFactor(max(-still.z, 0));
+  if (silt > 0) {
+    const added = SEDIMENT_ABSORPTION * silt + vec3(SEDIMENT_BACKSCATTER * silt);
+    const hidden2 = exp(-2 * added * path);
+    const absorbing = O.attenuation - O.backscatter + SEDIMENT_ABSORPTION * silt;
+    const backward = O.backscatter + vec3(SEDIMENT_BACKSCATTER * silt);
+    const layer = backward * O.reflectanceFactor / absorbing;
+    const filled = vec3(1, 1, 1) - exp(-2 * (absorbing + backward) * path);
+    const down = V.sunIrradiance * (max(sun.y, 0) * (1 - fresnel(sun.y, O.index))) + skyEnter;
+    const clear = deepReflectance() * (vec3(1, 1, 1) - transmittance(2 * path));
+    body = body * hidden2 + down * (layer * filled - clear * hidden2) / PI;
+  }
   const leaving = body * ((1 - reflectance) / (O.index * O.index));
 
   let color = leaving + sky * reflectance + sparkle;

@@ -16,7 +16,7 @@ export function exposureFor(sunElevation: number) {
 }
 
 export function viewFromQuery(num: (k: string, d: number) => number) {
-  const st = { sunElevation: num('sun', 0.5), sunAzimuth: num('saz', 2.9), exposure: num('exp', exposureFor(num('sun', 0.5))), chlorophyll: num('chl', 0.2), debug: num('debug', 0), foamScale: 1, haze: hazeFor(num('vis', VISIBILITY_KM)) };
+  const st = { sunElevation: num('sun', 0.5), sunAzimuth: num('saz', 2.9), exposure: num('exp', exposureFor(num('sun', 0.5))), chlorophyll: num('chl', 0.2), sediment: num('sed', 0), surfSediment: num('ssed', 0), debug: num('debug', 0), foamScale: 1, haze: hazeFor(num('vis', VISIBILITY_KM)) };
   const cam = { azimuth: num('az', 2.5), elevation: num('el', 0), radius: num('r', 20), height: num('hgt', 6), tx: num('tx', -300), tz: num('tz', 0), fov: num('fov', 0.9) };
   return { st, cam };
 }

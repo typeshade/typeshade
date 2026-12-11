@@ -21,21 +21,33 @@ export const FOAM_ALBEDO = 0.55;
 /** Extraterrestrial solar irradiance, W m^-2 nm^-1 (ASTM G173 ETR, binned in Bruneton 2017 demo.cc). */
 const SOLAR = [1.474, 1.8504, 1.91198];
 
-export function opticsFor(chlorophyll: number, ocean: OceanSettings) {
+/**
+ * Suspended mineral particles, per g/m^3, at 680, 550 and 440 nm. Absorption 0.041 m^2/g at 443 nm
+ * with the exponential slope 0.0123 /nm and scattering 0.5 m^2/g (Babin et al. 2003, J. Geophys.
+ * Res. 108 C7 and Limnol. Oceanogr. 48); backscatter share 0.019. From memory; not read again.
+ */
+export const SEDIMENT = {
+  absorption: BANDS_NM.map((nm) => 0.041 * Math.exp(-0.0123 * (nm - 443))),
+  scattering: 0.5,
+  backscatter: 0.5 * 0.019,
+};
+
+/** `sediment` is the mineral particles through the whole sea, g/m^3. */
+export function opticsFor(chlorophyll: number, ocean: OceanSettings, sediment = 0) {
   const nu = chlorophyll < 2 ? 0.5 * (Math.log10(chlorophyll) - 0.3) : 0;
   const particle = BANDS_NM.map((nm) => 0.416 * chlorophyll ** 0.766 * (nm / 550) ** nu);
   const pure = BANDS_NM.map(pureScattering);
-  const attenuation = BANDS_NM.map((_, i) => KW[i]! + CHI[i]! * chlorophyll ** EXPONENT[i]!);
+  const attenuation = BANDS_NM.map((_, i) => KW[i]! + CHI[i]! * chlorophyll ** EXPONENT[i]! + sediment * (SEDIMENT.absorption[i]! + SEDIMENT.backscatter));
   const resolved = bandMoments(ocean).mss;
   const wind = coxMunk(ocean.wind);
   return {
     attenuation,
     index: WATER_INDEX,
-    scattering: pure.map((b, i) => b + particle[i]!),
+    scattering: pure.map((b, i) => b + particle[i]! + sediment * SEDIMENT.scattering),
     particleG: PARTICLE_G,
-    backscatter: pure.map((b, i) => 0.5 * b + PARTICLE_BACK * particle[i]!),
+    backscatter: pure.map((b, i) => 0.5 * b + PARTICLE_BACK * particle[i]! + sediment * SEDIMENT.backscatter),
     subgridSlope: Math.max(coxMunk(ocean.wind).total - resolved, 0.002),
-    particleScattering: particle,
+    particleScattering: particle.map((p) => p + sediment * SEDIMENT.scattering),
     foamAlbedo: FOAM_ALBEDO,
     white: SOLAR,
     reflectanceFactor: REFLECTANCE_F,

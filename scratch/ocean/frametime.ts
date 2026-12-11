@@ -18,7 +18,7 @@ export async function frameTime(ctx: Ctx) {
   const tag = params.get('tag') ?? 'scene';
   // One submission for each band of the water; sky and terrain go with the first, the resolve with the last.
   const post = (params.get('post') ?? undefined) as PostMode | undefined;
-  const st = { sunElevation: num('sun', 0.5), sunAzimuth: num('saz', 2.9), exposure: num('exp', exposureFor(num('sun', 0.5))), chlorophyll: num('chl', 0.2), debug: 0, foamScale: 1, haze: hazeFor(num('vis', VISIBILITY_KM)) };
+  const st = { sunElevation: num('sun', 0.5), sunAzimuth: num('saz', 2.9), exposure: num('exp', exposureFor(num('sun', 0.5))), chlorophyll: num('chl', 0.2), sediment: num('sed', 0), surfSediment: num('ssed', 0), debug: 0, foamScale: 1, haze: hazeFor(num('vis', VISIBILITY_KM)) };
   const cam = { azimuth: num('az', 2.5), elevation: num('el', 0), radius: num('r', 20), height: num('hgt', 6), tx: num('tx', -300), tz: num('tz', 0), fov: num('fov', 0.9) };
   const { device, sim, scene, ocean, time, meanResidual } = await loadCachedState(ctx, W, H, 'rgba8unorm', st, { map: false, open: 0 });
   if (post) st.foamScale = foamScaleFor(ocean.wind, meanResidual);

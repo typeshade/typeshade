@@ -32,6 +32,9 @@ export interface SceneState {
   /** Bit mask of water-shader terms that a profiling run leaves out (REPORT.md section 20.0). */
   skip?: number;
   chlorophyll?: number;
+  /** Mineral particles in the whole sea, and more of them in the surf zone, g/m^3 (REPORT.md section 23). */
+  sediment?: number;
+  surfSediment?: number;
   /** Factor from the simulated residual foam to the share of the surface it covers. */
   foamScale?: number;
   /** Extra grey extinction of the air, 1/m. */
@@ -169,7 +172,7 @@ export async function createScene(device: Device, context: unknown | null, width
   };
   const shoreOf = memo(shoreFor);
   const cascadesOf = memo(cascadesFor);
-  const opticsOf = memo(([chlorophyll, ocean]: [number, OceanSettings]) => opticsFor(chlorophyll, ocean));
+  const opticsOf = memo(([chlorophyll, ocean, sediment]: [number, OceanSettings, number]) => opticsFor(chlorophyll, ocean, sediment));
   const sunOf = (st: SceneState) => [Math.cos(st.sunElevation) * Math.sin(st.sunAzimuth), Math.sin(st.sunElevation), Math.cos(st.sunElevation) * Math.cos(st.sunAzimuth)];
 
   /** Bake the sky for this sun, read the sun's transmittance, and integrate the sky's irradiance on a horizontal plane. */
@@ -241,6 +244,7 @@ export async function createScene(device: Device, context: unknown | null, width
       ...tables(ocean),
       tile: [0, 0],
       skip: st.skip ?? 0,
+      surfSediment: st.surfSediment ?? 0,
     };
   }
   const still: CameraState = { azimuth: 0, elevation: 0.3, radius: 10, height: 1 };
@@ -316,7 +320,7 @@ export async function createScene(device: Device, context: unknown | null, width
       lap('view');
       const A = { ...atmosphereFor(sunOf(st)), haze: st.haze ?? 0 };
       lap('atmosphereFor');
-      const O = optics ?? opticsOf([st.chlorophyll ?? 0.2, ocean]);
+      const O = optics ?? opticsOf([st.chlorophyll ?? 0.2, ocean, st.sediment ?? 0]);
       lap('opticsFor');
       const shared = { V, A, O, skyTex, skySmp, terrainTex, clampSmp, smp };
       const f = device.frame();
