@@ -1914,3 +1914,86 @@ Difference of the final stills (1920 x 1080, temporal AA), 8-bit, mean / share o
 4. No stretch along the flow (25.5).
 5. The black corner at the top of `F` is the edge of the water grid at this camera. It is there before and after.
 6. Not run: tests, lint and format of the repository, `refcheck`, `errormap`, `prepare`, the demo, WebGL2. `check.ts` passes on `water.shade.ts` in both halves; the GLSL warning TS8015 is the known one. No new compiler finding.
+
+## 26. The foam over time, and the engraved lines
+
+Configuration: start `cb7363291`; commits `39a371a9e` (the motion instrument), `0d3f3457c` (the height fix), then the commit that adds this section. 2026-12-11. Installed `chrome.exe` headless through Playwright, adapter `nvidia / turing` (GeForce RTX 2080), Windows 11, `tools/runlow.ps1`, `duty=0.7`, default `budgetms=5`, one render per command. Drivers: `tools/motion.sh` and `motion.ts` (new), `tools/still.sh`, `tools/ft.sh`.
+
+Labels: FACT is an observed number, INFERENCE is a reading of the numbers, CHOICE is a value without a source.
+
+### 26.1 Method
+
+The sea runs on from the cached state, 120 steps of 1/60 s, with a camera that does not move. Each step draws the displayed frame (temporal AA) and debug view 36 (foam opacity, and the label at which the pattern is drawn: `ground + surf.shift`). One crop of 960 x 540 of each is read. "Before" is the water shader of `b56253ffd` with debug view 36 added in the working tree. "After" is `39a371a9e`.
+
+- Flicker: the second difference in time of the 8-bit luma of the displayed frame, on pixels that hold foam. It stays on one screen pixel, so the motion of the water is part of it.
+- Change at one label: each pixel against the place of the earlier frame that held the same label. "On a pixel centre" counts only matches within 0.1 px of a centre, which need almost no resampling.
+- Slide: the one shift per 32 px tile that explains that change best, median over tiles.
+
+### 26.2 Flicker and slide, before and after section 25
+
+| | F before / after | S3 before / after | C before / after |
+| --- | --- | --- | --- |
+| displayed, second difference, mean | 6.63 / 7.03 | 7.49 / 7.78 | 18.21 / 18.10 |
+| displayed, second difference above 12 | 16.6 / 17.6 % | 19.9 / 20.5 % | 37.5 / 37.6 % |
+| opacity, change at one label, 1 frame | .0062 / .0097 | .0152 / .0184 | .0178 / .0176 |
+| the same, on a pixel centre | .0034 / .0066 | .0052 / .0055 | not measured |
+| opacity, change at one label, 12 frames | .0417 / .0441 | .0395 / .0428 | .0922 / .0920 |
+| the same, on a pixel centre | .0406 / .0414 | .0270 / .0288 | not measured |
+| slide, 12 frames, mm (surf; open at C) | 1.54 / 1.29 | 2.22 / 2.50 | 8.59 / 8.24 |
+
+- FACT: the displayed flicker rose by 6 % at F and 4 % at S3, and did not change at C.
+- FACT: over 12 frames (0.2 s) the change at one label differs by 2 to 8 %.
+- FACT: at F the change of one frame on a pixel centre doubled, from .0034 to .0066 of opacity. Over 12 frames it did not. The cause was not isolated.
+- INFERENCE: section 25 did not make the pattern slide on the water. The slide numbers move in both directions between the two shaders.
+- FACT, from the code, the same before and after: in the surf zone the pattern is carried shoreward over the water at 0.6 m/s (`FOAM_ADVANCE`, `shore.shade.ts`).
+- INFERENCE, from the code, not measured: `surf.shift` returns to zero once per wave period, so the pattern there jumps at that line. The label match rejects such pixels.
+- INFERENCE: no regression that had to be fixed before 26.3.
+
+Frames 0, 24, 48, 72, 96 and 119 of one window, then frames 60 to 65 (reduced to 256 colours):
+
+![F before](results-realgpu/motion-26-before-F.png)
+![F after](results-realgpu/motion-26-after-F.png)
+![S3 before](results-realgpu/motion-26-before-S3.png)
+![S3 after](results-realgpu/motion-26-after-S3.png)
+![C before](results-realgpu/motion-26-before-C.png)
+![C after](results-realgpu/motion-26-after-C.png)
+
+### 26.3 The engraved lines
+
+- FACT: a still of F with the height of the bubble cells set to 0 kept the lines of the lace. So section 25.6 item 2 named only a part of the cause.
+- Cause: the height of the foam was `(0.09 * thick + lumps) * clamp(cover * 2, 0, 1)`. `cover` holds the walls and the holes, so the height stepped at every wall.
+- Change: the factor takes the outline of the patch, without walls and holes. The dome of a cell now rises with its size (CHOICE: 2 cm at 17 cm, so about 0.9 cm at 7.5 cm).
+
+![F, lace: before left, after right](results-realgpu/crop-26-F-lace.png)
+![F, thick patch: before left, after right](results-realgpu/crop-26-F-patch.png)
+![S3: before left, after right](results-realgpu/crop-26-S3.png)
+
+- FACT, by eye: the walls read as thin bright films, and the dark dots in the patch of S3 are gone.
+- FACT, by eye: the middle of a thick fresh patch is smoother than before. Section 25.6 item 3 is stronger now.
+- FACT: at F the displayed second difference fell to 5.93 (14.4 % above 12), under both shaders of 26.2. The opacity did not change.
+
+### 26.4 Frame time
+
+600 frames, temporal AA, **three submissions** (`bands=3`), host + submit, ms, median / p95 / max (frames above 16.6 ms). "Before" is the water shader of `39a371a9e`.
+
+| camera | before | after |
+| --- | --- | --- |
+| A | stopped, see 26.5 | 9.9 / 11.5 / 19.5 (**1**) |
+| C | not run | 9.9 / 12.1 / 18.5 (**1**) |
+| S1 | 12.1 / 15.0 / 17.7 (**1**), from section 25.4, step 2 | 12.0 / 13.7 / 16.0 (0) |
+| S3 | 13.0 / 16.2 / 19.5 (**23**) | 12.9 / 15.3 / 18.6 (**8**) |
+
+- FACT: the target "every frame under 16.6 ms" is not met at A, C and S3 with three submissions.
+- INFERENCE: the fix adds no cost that these runs can show. The third submit floor adds time, so these numbers do not compare with the two-submission rows of sections 24.4 and 25.4.
+
+### 26.5 Submissions, deviations, not run
+
+- 28 logs. Largest submission of a run that finished: 9.8 ms.
+- **The 10 ms rule tripped three times**, and each run stopped at that submission: an upload clear of the frame-time trial of A (10.4 ms), a frame of A with two submissions (10.2 ms), an upload clear of the "before" run of A with three submissions (10.4 ms). None was above 25 ms. No game process was seen and the GPU was idle after the first two trips and after the third.
+- Deviation: after the first trip the same run was started once more with the same budgets.
+- Deviation: after the second trip the frame-time runs used three submissions for every camera.
+- Deviation: GPU work ended at the third trip. The "before" runs of A and C with three submissions are missing.
+- Deviation: the wet sand was not stepped during the motion runs. The 96 steps before them ran as in `tools/still.sh`.
+- Deviation: the motion runs of C predate the "on a pixel centre" count.
+- Not run: motion of the fixed shader at S3 and C, frame time of S1 "before" in this session, tests, lint and format of the repository, `refcheck`, `errormap`, `prepare`, the demo, WebGL2. `check.ts` passes on `water.shade.ts` in both halves; the GLSL warning TS8015 is the known one. No new compiler finding.
+- Open: the doubled one-frame change at F (26.2); the jump of the surf pattern once per period; sections 25.6 items 3 and 4.
