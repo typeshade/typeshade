@@ -1,17 +1,16 @@
 import type { Stmt, ModuleDecl, FuncDecl } from '../../ir/index.js';
-import { eachStmtExpr } from '../../ir/visit.js';
-import { familyIndices, namesVisibleIn, type IndexCounter } from '../fresh-names.js';
+import { namesVisibleIn } from '../fresh-names.js';
 import { fnWrites, type FnWrites } from '../effects.js';
 import { promoteWrites } from './promote-vars.js';
 import { bodyHasRaw, collectMutatedRoots } from './expr-utils.js';
-import { seedSuffix, tryUnroll, UNROLL_NAME } from './unroll/copies.js';
+import { seedSuffix, tryUnroll } from './unroll/copies.js';
 import { intConsts, type ForStmt, type IntConsts } from './unroll/trip-count.js';
 
-export { seedSuffix, tryUnroll, UNROLL_NAME } from './unroll/copies.js';
+export { seedSuffix, tryUnroll } from './unroll/copies.js';
 export { analyzeLoop, intConsts, type IntConsts } from './unroll/trip-count.js';
 
 interface FnScope {
-  readonly counter: IndexCounter;
+  readonly counter: { n: number };
   readonly writes: FnWrites;
   readonly taken: Set<string>;
   readonly consts: IntConsts;
@@ -23,7 +22,14 @@ function unrollInnerLoopsFirst(body: readonly Stmt[], scope: FnScope): readonly 
   for (const s of body) {
     if (s.s === 'for') {
       const loop: ForStmt = { ...s, body: unrollInnerLoopsFirst(s.body, scope) };
-      const copies = tryUnroll(loop, scope.counter, undefined, undefined, scope.consts);
+      const copies = tryUnroll(
+        loop,
+        scope.counter,
+        undefined,
+        undefined,
+        scope.consts,
+        scope.taken,
+      );
       if (copies !== undefined) {
         out.push(...copies);
         collectMutatedRoots(copies, writtenByCopies, scope.writes);
@@ -52,16 +58,6 @@ function unrollInnerLoopsFirst(body: readonly Stmt[], scope: FnScope): readonly 
     : promoteWrites(out, writtenByCopies, scope.writes, scope.taken);
 }
 
-function namesTheFunctionDeclares(f: FuncDecl): Set<string> {
-  const taken = new Set<string>(f.params.map((p) => p.name));
-  const scan = (s: Stmt): void => {
-    if (s.s === 'let' || s.s === 'var') taken.add(s.name);
-    eachStmtExpr(s, () => {}, scan);
-  };
-  for (const s of f.body) scan(s);
-  return taken;
-}
-
 export function unrollLoops(m: ModuleDecl): ModuleDecl {
   const consts = intConsts(m);
   return {
@@ -72,12 +68,9 @@ export function unrollLoops(m: ModuleDecl): ModuleDecl {
         : {
             ...f,
             body: unrollInnerLoopsFirst(f.body, {
-              counter: {
-                n: seedSuffix(f.body),
-                used: familyIndices(UNROLL_NAME, namesVisibleIn(m, f)),
-              },
+              counter: { n: seedSuffix(f.body) },
               writes: fnWrites(m),
-              taken: namesTheFunctionDeclares(f),
+              taken: namesVisibleIn(m, f),
               consts,
             }),
           },

@@ -28,10 +28,12 @@ export type CollectedStruct = {
   readonly privateFields?: ReadonlyMap<string, PrivateField>;
   readonly withheld?: ReadonlySet<string>;
   readonly withheldFunctions?: ReadonlySet<string>;
-  readonly readonlyFields?: ReadonlyMap<string, ts.ClassLikeDeclaration>;
+  readonly readonlyFields?: ReadonlyMap<string, ReadonlyOwner>;
   readonly restrictedFields?: ReadonlyMap<string, RestrictedField>;
   readonly staticHolder?: string;
 };
+
+export type ReadonlyOwner = ts.ClassLikeDeclaration | ts.InterfaceDeclaration | ts.TypeLiteralNode;
 
 export interface RestrictedField {
   readonly access: KeywordAccess;

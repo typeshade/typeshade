@@ -4,7 +4,7 @@ import { logicalTypeKey as typeKey } from './optional.js';
 import ts from 'typescript';
 import type { Expr } from '../../core/ir/nodes.js';
 import type { ShaderType } from '../../core/ir/types.js';
-import { f64T, isF64 } from '../../core/ir/types.js';
+import { isF64 } from '../../core/ir/types.js';
 import { BUILTIN_IDS } from '../../core/builtin-ids.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { makeDiagnostic } from './diagnostic.js';
@@ -14,65 +14,24 @@ import { isIntegerLiteralNode, isIntegerLiteralTree } from './integer-literal-tr
 import {
   abstractLiteralOf,
   abstractTreeOf,
-  noteF64Read,
   noteIntegerContext,
   noteIntegerRead,
   noteQuotientRead,
 } from './abstract-const.js';
-import { foldIntLit, intElemOf, wrapInt } from '../../core/passes/opt/expr-utils.js';
-import { foldFloatLit } from './lit-fold-float.js';
+import { foldNumericLit } from './fold-numeric-lit.js';
+import { selectArmNodes, stripParens } from './select-arms.js';
 
-export { isIntegerLiteralNode, isIntegerLiteralTree };
+import { fitsTarget, intLiteralRangeMessage, isIntScalar } from './int-range.js';
+import { retargetF64DeclaredLit, statesType } from './written-literal.js';
 
-export function isIntScalar(t: ShaderType): boolean {
-  const k = typeKey(t);
-  return k === 'i32' || k === 'u32';
-}
-
-export function fitsTarget(v: number, target: ShaderType): boolean {
-  if (!Number.isInteger(v)) return false;
-  return typeKey(target) === 'u32'
-    ? v >= 0 && v <= 4294967295
-    : v >= -2147483648 && v <= 2147483647;
-}
-
-export function foldNumericLit(expr: Expr): Expr {
-  const int = intElemOf(expr.type);
-  if (expr.op === 'unop' && expr.a.op === 'lit' && typeof expr.a.value === 'number') {
-    // Why: a negated u32 has no u32 value to fold to, and the lowering has already refused it.
-    if (int === 'u32') return expr;
-    return {
-      op: 'lit',
-      type: expr.type,
-      value: int === 'i32' ? wrapInt(-expr.a.value, 'i32') : -expr.a.value,
-    };
-  }
-  if (
-    expr.op === 'binop' &&
-    (expr.bop === '+' ||
-      expr.bop === '-' ||
-      expr.bop === '*' ||
-      expr.bop === '/' ||
-      expr.bop === '%')
-  ) {
-    const a = foldNumericLit(expr.a);
-    const b = foldNumericLit(expr.b);
-    if (
-      a.op === 'lit' &&
-      b.op === 'lit' &&
-      typeof a.value === 'number' &&
-      typeof b.value === 'number'
-    ) {
-      if (int !== undefined) {
-        const v = foldIntLit(expr.bop, a.value, b.value, int);
-        return v === undefined ? expr : { op: 'lit', type: expr.type, value: v };
-      }
-      const v = foldFloatLit(expr.type, expr.bop, a.value, b.value);
-      if (v !== undefined) return { op: 'lit', type: expr.type, value: v };
-    }
-  }
-  return expr;
-}
+export {
+  fitsTarget,
+  foldNumericLit,
+  intLiteralRangeMessage,
+  isIntegerLiteralNode,
+  isIntegerLiteralTree,
+  isIntScalar,
+};
 
 const kindlessBitwise = new WeakMap<Expr, Expr>();
 
@@ -440,16 +399,6 @@ export function kindlessDeclaration(binding: object | undefined): string | undef
   return binding === undefined ? undefined : kindlessBindings.get(binding);
 }
 
-export function statesType(n: ts.Expression): boolean {
-  if (ts.isParenthesizedExpression(n)) return statesType(n.expression);
-  if (ts.isCallExpression(n)) {
-    return ts.isIdentifier(n.expression) && ['i32', 'u32', 'f32'].includes(n.expression.text);
-  }
-  if (ts.isPrefixUnaryExpression(n)) return statesType(n.operand);
-  if (ts.isBinaryExpression(n)) return statesType(n.left) || statesType(n.right);
-  return false;
-}
-
 const STATED_TYPE = /^(f32|f16|f64|i32|u32|bool|vec[234][fiuh]?|mat[234](x[234])?[fh]?|array)$/;
 
 export function kindlessOrigin(
@@ -548,8 +497,32 @@ export function integerQuotientAt(
   return at === undefined || !isIntScalar(target) ? undefined : at(target, declared);
 }
 
+function armTakesPeer(arm: Expr, node: ts.Expression): boolean {
+  return (
+    arm.op === 'select' ||
+    isKindlessBitwise(arm) ||
+    abstractLiteralOf(arm) !== undefined ||
+    isIntegerLiteralTree(stripParens(node), true)
+  );
+}
+
+function retargetArm(arm: Expr, node: ts.Expression, peer: ShaderType): Expr {
+  return armTakesPeer(arm, node) ? retargetIntLit(arm, node, peer) : arm;
+}
+
+function retargetSelectArms(expr: Expr, node: ts.Expression, peer: ShaderType): Expr {
+  const arms = expr.op === 'select' ? selectArmNodes(expr, stripParens(node)) : undefined;
+  if (expr.op !== 'select' || arms === undefined) return expr;
+  const ifTrue = retargetArm(expr.ifTrue, arms.whenTrue, peer);
+  const ifFalse = retargetArm(expr.ifFalse, arms.whenFalse, peer);
+  if (ifTrue === expr.ifTrue && ifFalse === expr.ifFalse) return expr;
+  if (typeKey(ifTrue.type) !== typeKey(ifFalse.type)) return expr;
+  return { ...expr, type: ifTrue.type, ifTrue, ifFalse };
+}
+
 export function retargetIntLit(expr: Expr, node: ts.Expression, peer: ShaderType): Expr {
   noteDemand(expr, peer);
+  if (expr.op === 'select' && isIntScalar(peer)) return retargetSelectArms(expr, node, peer);
   const kindless = retypeKindless(expr, peer, false);
   if (kindless !== undefined) return kindless;
   if (isIntScalar(peer) && integerQuotients.has(expr)) {
@@ -588,19 +561,6 @@ function retargetWrittenIntLit(expr: Expr, node: ts.Expression, peer: ShaderType
   return { op: 'lit', type: peer, value: folded.value };
 }
 
-function stripParens(node: ts.Expression): ts.Expression {
-  return ts.isParenthesizedExpression(node) ? stripParens(node.expression) : node;
-}
-
-function retargetF64DeclaredLit(expr: Expr, node: ts.Expression): Expr {
-  if (ts.isCallExpression(stripParens(node))) return expr;
-  const folded = foldNumericLit(abstractLiteralOf(expr) ?? expr);
-  if (folded.op !== 'lit' || typeof folded.value !== 'number') return expr;
-  if (typeKey(folded.type) !== 'f32') return expr;
-  noteF64Read(node, f64T);
-  return { op: 'lit', type: f64T, value: folded.value };
-}
-
 export function retargetIntLitCtx(
   expr: Expr,
   node: ts.Expression,
@@ -616,10 +576,11 @@ export function retargetIntLitCtx(
   const quotient = integerQuotientAt(expr, target, declared);
   if (quotient !== undefined) return quotient;
   const inner = stripParens(node);
-  if (!ts.isConditionalExpression(inner) && !isIntegerLiteralTree(inner, true)) return expr;
-  if (expr.op === 'select' && ts.isConditionalExpression(inner)) {
-    const ifTrue = retargetIntLitCtx(expr.ifTrue, inner.whenTrue, target);
-    const ifFalse = retargetIntLitCtx(expr.ifFalse, inner.whenFalse, target);
+  const arms = selectArmNodes(expr, inner);
+  if (arms === undefined && !isIntegerLiteralTree(inner, true)) return expr;
+  if (expr.op === 'select' && arms !== undefined) {
+    const ifTrue = retargetIntLitCtx(expr.ifTrue, arms.whenTrue, target);
+    const ifFalse = retargetIntLitCtx(expr.ifFalse, arms.whenFalse, target);
     if (ifTrue === expr.ifTrue && ifFalse === expr.ifFalse) return expr;
     if (typeKey(ifTrue.type) !== typeKey(ifFalse.type)) return expr;
     return { ...expr, type: ifTrue.type, ifTrue, ifFalse };
@@ -635,12 +596,6 @@ export function retargetDeclaredIntLit(expr: Expr, node: ts.Expression, target: 
   return { op: 'lit', type: target, value: expr.value };
 }
 
-export function intLiteralRangeMessage(value: number, target: ShaderType): string {
-  const k = typeKey(target);
-  const range = k === 'u32' ? '0 to 4294967295' : '-2147483648 to 2147483647';
-  return `The value has to fit: ${String(value)} is outside ${k}, which holds ${range} (§13).`;
-}
-
 export function outOfRangeIntLit(
   expr: Expr,
   node: ts.Expression,
@@ -648,10 +603,11 @@ export function outOfRangeIntLit(
 ): { readonly value: number; readonly node: ts.Expression } | undefined {
   if (!isIntScalar(target)) return undefined;
   const inner = stripParens(node);
-  if (expr.op === 'select' && ts.isConditionalExpression(inner)) {
+  const arms = selectArmNodes(expr, inner);
+  if (expr.op === 'select' && arms !== undefined) {
     return (
-      outOfRangeIntLit(expr.ifTrue, inner.whenTrue, target) ??
-      outOfRangeIntLit(expr.ifFalse, inner.whenFalse, target)
+      outOfRangeIntLit(expr.ifTrue, arms.whenTrue, target) ??
+      outOfRangeIntLit(expr.ifFalse, arms.whenFalse, target)
     );
   }
   if (isKindlessBitwise(expr)) {
@@ -701,19 +657,4 @@ function bitsEdit(expr: Expr, value: number, target: ShaderType): string {
     (tree.op === 'call' && tree.fn === '~') ||
     (tree.op === 'binop' && ['&', '|', '^', '<<', '>>'].includes(tree.bop));
   return bitwise ? ` Write the u32 with the same bits, 0x${(value >>> 0).toString(16)}.` : '';
-}
-
-// Why: WGSL's i32 and u32 and GLSL ES 3.00's int and uint are all 32 bits wide.
-const SHIFT_BITS = 32;
-
-// Why: WGSL refuses a constant shift amount of 32 or more at shader creation, and GLSL ES 3.00 leaves the result undefined.
-export function shiftAmountMessage(amount: number): string {
-  return (
-    `A shift amount must be between 0 and ${String(SHIFT_BITS - 1)}, got ${String(amount)}: ` +
-    `a ${String(SHIFT_BITS)}-bit integer has no bit to shift into.`
-  );
-}
-
-export function shiftAmountOutOfRange(amount: number): boolean {
-  return amount < 0 || amount >= SHIFT_BITS;
 }

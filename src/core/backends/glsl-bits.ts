@@ -15,6 +15,7 @@
 // the signed `firstLeadingBit` as the highest bit that differs from the sign bit, and the
 // offset and count of `extractBits` and `insertBits` clamped to the 32 bits.
 
+import { GLSL_BIT_HELPERS } from '../glsl-writer-names.js';
 import type { ShaderType } from '../ir/types.js';
 
 /** The GLSL helper each WGSL builtin calls, keyed by the NEUTRAL id.
@@ -43,17 +44,7 @@ export const BIT_HELPER_OF: Readonly<Record<string, string>> = {
 /** Define-before-use order: a signed overload casts to the unsigned one of the same width,
  *  `_lsb` and `_clz` call `_msb`, `_ctz` calls `_popcnt`. `_idot` is a leaf over the
  *  operators and depends on nothing. */
-const HELPER_ORDER = [
-  '_popcnt',
-  '_brev',
-  '_msb',
-  '_lsb',
-  '_clz',
-  '_ctz',
-  '_xbits',
-  '_ibits',
-  '_idot',
-];
+const HELPER_ORDER: readonly string[] = GLSL_BIT_HELPERS;
 const TYPE_ORDER = ['uint', 'uvec2', 'uvec3', 'uvec4', 'int', 'ivec2', 'ivec3', 'ivec4'];
 
 /** The GLSL type of a `u32`/`i32` scalar or vector, or `undefined` for anything else. */

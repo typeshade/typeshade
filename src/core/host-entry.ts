@@ -31,9 +31,9 @@ import type { CpuValue } from './cpu-runtime.js';
 import { decodeConsole, type ConsoleLog } from './console.js';
 import { mapped } from './gpu-readback.js';
 import type { PackOverride } from './manifest-types.js';
-import { copyLimits, isMinimumLimit } from './device-limits.js';
+import { copyLimits } from './device-limits.js';
 import { probeSubgroups } from './subgroup-probe.js';
-import { retainAdapter } from './device-info.js';
+import { requestCallDevice, TIMESTAMP_QUERY } from './host-entry/request-device.js';
 import { printConsole, printDropped } from './console-print.js';
 import { shaderField } from './host-key.js';
 import { ProjectedInputView, projectionOf } from './host-input-projection.js';
@@ -51,13 +51,14 @@ import {
   readInto,
   writableList,
 } from './host-entry/layout.js';
-import { DEVICE_VIEW } from './host-entry/device-view.js';
+import { imageOf, samplingOf, type Image, type Sampling } from './host-entry/image-source.js';
 import {
   restorePendingClears,
   takePendingClears,
   type TakenClears,
 } from './host-entry/pending-clears.js';
 export { pendingClears, type Clearable } from './host-entry/pending-clears.js';
+export { requestCallDevice } from './host-entry/request-device.js';
 export {
   Misfit,
   describe,
@@ -70,6 +71,7 @@ export {
   readInto,
 } from './host-entry/layout.js';
 export { DEVICE_VIEW } from './host-entry/device-view.js';
+export { imageOf, samplingOf, type Image, type Sampling };
 export type { LayoutNumber, Layout } from './host-entry/layout-types.js';
 export { projectInputLayout } from './host-input-projection.js';
 
@@ -213,74 +215,6 @@ export interface GeneratedCpu {
 
 // ─── textures and samplers ───────────────────────────────────────────────────────────────────
 
-/** An image source a `texture_2d<f32>` takes, with its size. */
-export interface Image {
-  readonly source: object;
-  readonly width: number;
-  readonly height: number;
-  /** An `ImageData`'s pixels, which WebGPU uploads with `writeTexture`. */
-  readonly data?: Uint8ClampedArray;
-  /** A program runtime's `Texture`'s view (change 0025): bound as it is, uploaded never. */
-  readonly view?: object;
-}
-
-const IMAGE_KINDS = [
-  'ImageBitmap',
-  'ImageData',
-  'HTMLImageElement',
-  'HTMLCanvasElement',
-  'HTMLVideoElement',
-  'OffscreenCanvas',
-] as const;
-
-export function imageOf(v: unknown): Image | string {
-  if (typeof v === 'object' && v !== null && DEVICE_VIEW in v) {
-    const t = v as { width: number; height: number; [DEVICE_VIEW](): object };
-    return { source: v, width: t.width, height: t.height, view: t[DEVICE_VIEW]() };
-  }
-  const g = globalThis as unknown as Record<string, (abstract new () => unknown) | undefined>;
-  const kind = IMAGE_KINDS.find((k) => g[k] !== undefined && v instanceof g[k]);
-  if (kind === undefined) return `got ${describe(v)}, not an image source`;
-  const o = v as Record<string, unknown>;
-  const [width, height] =
-    kind === 'HTMLImageElement'
-      ? [o.naturalWidth, o.naturalHeight]
-      : kind === 'HTMLVideoElement'
-        ? [o.videoWidth, o.videoHeight]
-        : [o.width, o.height];
-  if (typeof width !== 'number' || typeof height !== 'number' || width === 0 || height === 0)
-    return `got a ${kind} of no pixels (${String(width)}x${String(height)}); an image draws once it has loaded`;
-  return {
-    source: v as object,
-    width,
-    height,
-    ...(kind === 'ImageData' ? { data: o.data as Uint8ClampedArray } : {}),
-  };
-}
-
-/** A `sampler`'s host value, with its defaults. */
-export interface Sampling {
-  readonly filter: 'nearest' | 'linear';
-  readonly address: 'clamp' | 'repeat' | 'mirror';
-}
-
-export function samplingOf(v: unknown): Sampling | string {
-  if (v === undefined) return { filter: 'linear', address: 'clamp' };
-  if (typeof v !== 'object' || v === null || Array.isArray(v))
-    return `got ${describe(v)}; a sampler is { filter?, address? }`;
-  const o = v as Record<string, unknown>;
-  for (const k of Object.keys(o))
-    if (k !== 'filter' && k !== 'address')
-      return `got a property "${k}"; a sampler is { filter?, address? }`;
-  const filter = o.filter ?? 'linear';
-  const address = o.address ?? 'clamp';
-  if (filter !== 'nearest' && filter !== 'linear')
-    return `got filter ${describe(filter)}; it is 'nearest' or 'linear'`;
-  if (address !== 'clamp' && address !== 'repeat' && address !== 'mirror')
-    return `got address ${describe(address)}; it is 'clamp', 'repeat' or 'mirror'`;
-  return { filter, address };
-}
-
 /** A sampler's address mode, as WebGPU spells it. */
 export const ADDRESS = {
   clamp: 'clamp-to-edge',
@@ -389,13 +323,6 @@ interface GpuShaderModule {
     messages: readonly { type: string; message: string; lineNum: number; linePos: number }[];
   }>;
 }
-/** The optional WebGPU feature that a fuse report's `gpuTime` needs (change 0066). */
-export const TIMESTAMP_QUERY = 'timestamp-query';
-/** The feature the subgroup variant of a kernel function's WGSL needs (change 0119, Rule 11.23):
- *  requested where the adapter has it, as `timestamp-query` is, and never required, so it is not
- *  among the module's `requiredFeatures` (Rule 10.2). */
-export const SUBGROUPS = 'subgroups';
-
 /** The most queries WebGPU allows in one query set. A flush of more passes than half of it goes
  *  without timestamps: an oversized set is a validation error, which would fail the flush. */
 const MAX_QUERIES = 4096;
@@ -521,6 +448,9 @@ export function uploadTo(d: GpuDevice, buffer: GpuBuffer, bytes: ArrayBuffer): v
 export interface CallRequest {
   readonly limits: Readonly<Record<string, number>>;
   readonly features: readonly string[];
+  /** Limits the programs of a device need (change 0174): each is capped at the adapter's, and the
+   *  larger of it and the same name in `limits` is requested. */
+  readonly derived?: Readonly<Record<string, number>>;
 }
 
 /** What `callDevice()` reports of the device the calls run on (change 0051, Rule 11.13 F5): its
@@ -636,63 +566,6 @@ export function reportOf(d: GpuDevice): DeviceReport {
     reports.set(d, report);
   }
   return report;
-}
-
-/** Request a call owner's device with `want`, naming its constructor or configure in refusals.
- * Each limit and feature is checked against the adapter before `requestDevice` runs (C2).
- * `timestamp-query` is requested when the adapter has
- *  it, and never fails the request (change 0066, point 1). */
-export async function requestCallDevice(
-  want: CallRequest,
-  who = 'configure',
-): Promise<GpuDevice | null> {
-  const gpu = (
-    globalThis as {
-      navigator?: {
-        gpu?: {
-          requestAdapter(): Promise<{
-            readonly features?: { has(name: string): boolean };
-            readonly limits?: Readonly<Record<string, unknown>>;
-            requestDevice(d?: {
-              requiredFeatures?: readonly string[];
-              requiredLimits?: Readonly<Record<string, number>>;
-            }): Promise<GpuDevice>;
-          } | null>;
-        };
-      };
-    }
-  ).navigator?.gpu;
-  if (gpu === undefined) return null;
-  const adapter = await gpu.requestAdapter();
-  if (adapter === null) return null;
-  const supported = adapter.limits ?? {};
-  for (const [name, value] of Object.entries(want.limits)) {
-    const have = supported[name];
-    if (typeof have !== 'number')
-      throw new Error(`${who}({ limits }): "${name}" is not a limit this adapter reports.`);
-    if (isMinimumLimit(name) ? value < have : value > have)
-      throw new Error(
-        `The adapter supports ${name} ${isMinimumLimit(name) ? 'down to' : 'up to'} ${have}; ${who}({ limits }) asks for ${value}.`,
-      );
-  }
-  for (const name of want.features)
-    if (adapter.features?.has(name) !== true)
-      throw new Error(
-        `The adapter lacks the "${name}" feature that ${who}({ features }) asks for.`,
-      );
-  const features = [...want.features];
-  if (adapter.features?.has(TIMESTAMP_QUERY) === true && !features.includes(TIMESTAMP_QUERY))
-    features.push(TIMESTAMP_QUERY);
-  if (adapter.features?.has(SUBGROUPS) === true && !features.includes(SUBGROUPS))
-    features.push(SUBGROUPS);
-  const descriptor: { requiredFeatures?: string[]; requiredLimits?: Record<string, number> } = {};
-  if (features.length > 0) descriptor.requiredFeatures = features;
-  if (Object.keys(want.limits).length > 0) descriptor.requiredLimits = { ...want.limits };
-  const d = await adapter.requestDevice(
-    Object.keys(descriptor).length > 0 ? descriptor : undefined,
-  );
-  retainAdapter(d, adapter);
-  return d;
 }
 
 /** `GPUShaderStage`, whose values the WebGPU specification fixes. */

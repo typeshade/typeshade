@@ -186,7 +186,8 @@ ${VERTEX}interface FO { v: location<0, vec4>; }
 @fragment export function fs(v: location<0, f32>): FO { return { v: vec4(v + K.x + u.x, 0., 0., 1.) }; }
 `);
     const { fragment } = result.glsl!;
-    expect(fragment).toContain('layout(std140) uniform v_out {');
+    expect(fragment).toContain('struct v_out {');
+    expect(fragment).toContain('layout(std140) uniform u_block_ {\n  v_out u;\n};');
     expect(fragment).toContain('layout(location = 0) out vec4 v_out0;');
     expect(fragment).toContain('v_out0 = vec4(');
     expect(declaredTwice(fragment)).toEqual([]);

@@ -30,28 +30,28 @@ export function packBindingOf(
   const at = {
     name,
     emitted: b.name,
-    emittedGlsl: glsl,
     group: b.group,
     binding: b.binding,
     type: b.s,
     stages: [stage],
   };
+  if (b.space === 'sampler')
+    return { ...at, space: 'handle', resource: { resourceKind: 'sampler' } };
+  const named = { ...at, emittedGlsl: glsl };
   if (isBuffer(b))
     return b.space === 'uniform'
-      ? { ...at, space: 'uniform', resource: { resourceKind: 'uniform-buffer' }, layout: WORDS }
+      ? { ...named, space: 'uniform', resource: { resourceKind: 'uniform-buffer' }, layout: WORDS }
       : {
-          ...at,
+          ...named,
           space: 'storage',
           access: b.rw === true ? 'read_write' : 'read',
           resource: { resourceKind: 'storage-buffer' },
           layout: WORDS,
           dataTexture: { format: DATA_FORMAT[elemOf(b.layout)], lanes: 1 },
         };
-  if (b.space === 'sampler')
-    return { ...at, space: 'handle', resource: { resourceKind: 'sampler' } };
   if (b.space === 'storage-texture')
     return {
-      ...at,
+      ...named,
       space: 'handle',
       resource: {
         resourceKind: 'storage-texture',
@@ -61,7 +61,7 @@ export function packBindingOf(
       },
     };
   return {
-    ...at,
+    ...named,
     space: 'handle',
     resource: { resourceKind: 'texture', textureDim: '2d', sampleType: 'float' },
     ...(isGuard(b) ? { injected: true as const } : {}),

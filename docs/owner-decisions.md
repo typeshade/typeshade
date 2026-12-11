@@ -336,8 +336,23 @@ and every person reads this file before any other document of this repository.
   - 2026-12-08, #2115. A default of a local function that reads a local of the enclosing
     function (`(a: f32 = k) => a`) has one meaning, and a call that omits the argument is still
     refused (`TS8099`, "not supported yet"). The reading needs the capture machinery for a value
-    read at the call. A default that no call uses is not checked: `(a: f32 = nope) => a` compiles
-    when every call passes the argument, and the editor reports `TS2304`.
+    read at the call. A default that no call used was not checked: `(a: f32 = nope) => a` compiled
+    when every call passed the argument, and the editor reported `TS2304`. #2124 closed that part
+    on the same day: both halves give `TS8022`.
+  - 2026-12-08, #2123. `mix(d, f, f)` with a `vec2f64` and two `f32` scalars is refused
+    (`TS8036`), where it compiled before and Tint took the emit. The editor had refused it
+    (`TS2769`). `mix(vec2, f32, f32)` was refused in the same way already (Rule 9.2).
+  - 2026-12-08, #2143. A write to a `readonly` field of an interface or of a type alias
+    (`t.r = 3.`, `t.r += 1.`) is refused (`TS8005`), where it compiled before with no word. A
+    default of a local function whose type differs from its parameter's (`(a: f32 = n) => a` with
+    an `i32` local `n`) is refused (`TS8003`), where it compiled before. The editor had refused
+    the first (`TS2540`) and taken the second.
+  - 2026-12-08, #2143 and #2147. A function whose last path is `discard`, or whose body ends in a
+    loop that never exits, is taken, and its emit ends in a `return` of a zero value that the
+    author did not write. Tint refuses the emit without it. WebGL2 (ANGLE) refuses the emit of a
+    loop that a constant leaves with no exit ("Infinite loop detected"), and `compile()` takes
+    the program: the front end cannot see the fold. Three such forms are new with #2147
+    (`while (true) { if (false) { return x; } }`), and four were taken before it.
 - Reviews (OD-16):
   - 2026-12-08. The list held five lines. The agent showed the five costs and three choices
     (keep, amend, withdraw), and it recommended to keep the entry. OD-16 lets the agent recommend
@@ -517,3 +532,20 @@ and every person reads this file before any other document of this repository.
   - 2026-12-08, #2116. `typeshade/runtime` rose by 216 bytes (`split.initial` by 236). Its
     `split.initial` is 54004 against the ceiling 54010, so 6 bytes of room remain in this
     milestone. The next change that adds to that bundle stops at the ceiling.
+- Amended, 2026-12-08: inside this milestone, a ceiling with no room is raised in the pull
+  request that meets it.
+  - The owner's words: "이번에는 여유를 무조건 올리면서 진행해줘요 어차피 한번은 해야하는 작업이고
+    저번처럼 여유없다고 이상하게 구현하면 오히려 복잡해져요". The owner said this for the
+    implementation of proposal 0174.
+  - Pull request #2153 then passed the ceiling of `typeshade/runtime` (`split.initial` 54135
+    against 54010). The agent asked whether the words hold for the whole milestone, and
+    recommended that they do. The owner answered "추천대로".
+  - What it means: until this milestone ends, a pull request whose number would pass its ceiling
+    runs `bun run bake:bundle-ceiling` itself. It sets each budget to the measured number, and no
+    more. Its body and its `CHANGELOG.md` entry give each budget and each ceiling before and
+    after. The change is written in its plain form.
+  - The rule of `CLAUDE.md` (Merging) that a pull request never edits
+    `scripts/bundle-ceiling.json` does not hold for this milestone. The reset at the end of the
+    milestone stands.
+  - Cost recorded: inside this milestone a bundle can grow by more than 3%, and nobody asks. The
+    review of the milestone (OD-16) reports the cumulative rise and its causes.

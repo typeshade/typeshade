@@ -19,6 +19,72 @@ OD-6).
 
 ### Added
 
+- **`createDevice({ device })` takes a WebGL2 context** (change 0174, milestone 2). A `Device` on a
+  host WebGL2 context runs its frames, textures and kernel calls on that context, and `dispose()`
+  never destroys it. A kernel call or an entry call of the device whose owner has a context uses
+  it (`CallOwner.gl`, `glOf` of `src/core/owner.ts`); a call with no such owner keeps the call
+  layer's own context. `device.lost` resolves when the context is lost, and a later call of the
+  device takes the CPU tier, and a lost Device stays lost after the context is restored. A kernel call sets the WebGL2 state it depends on before it draws, and on a host context each stretch of an entry call drains the host's pending GL errors. `limits` or `features` with a WebGL2 context, and a context that is
+  already lost, are a `TypeError`. The refusal "a WebGL2 context is not supported yet" of milestone 1
+  is gone. Before: `createRuntime({ device: gl })`. After: `createDevice({ device: gl })`. Bundle
+  budgets set to the measured size (OD-18): `typeshade/runtime` bytes 196364 to 197286, split
+  initial 63557 to 64448, split total 198627 to 199568; `typeshade/fuse` bytes 127945 to 128398,
+  split total 128205 to 128772; `EAGER_SLACK_BYTES` 6142 to 6192.
+
+- **`reflect()` lists the layout of every struct, and each field has a shape** (change 0175, part C of #2160 and #2162). `Reflection.structs` is a list of `ReflectedStruct`, always present: each struct of the module that is not only an entry's interface, whether a binding names it or not, with `name`, `emitted`, `uniform`, its std140 `StructLayout`, and `storage`, its std430 one. A layout is present where every field is host-shareable under that rule: a `bool`, a handle type and a runtime-sized array that is not the last field give none, and std140 gives none for a two-row matrix or a runtime-sized array, so a struct with a runtime-sized last field has `storage` and no `uniform`, and so has a struct that holds an `atomic`, directly or in a nested struct or an array, since WGSL allows none in the uniform address space (decided 2026-12-09, OD-17, OD-13). A struct that no binding names (a module of helpers) and a nested struct are listed. The list reads the module as the author wrote it, so the structs the compiler adds (`_Pad16_*`, `DF64Vec*`, `DF64Mat*`, and `_Console` under `console: 'gpu'`) are not listed, and an author's struct is, whatever its name; every `shape` of kind `struct` names a listed struct. An array of arrays has `storage` and no `uniform`, since the compiler refuses it in a uniform (`TS8015`, §51) and GLSL ES 3.00 has no arrays of arrays; Tint accepts it, and the layout follows the compiler. `uniforms` and `storage` are as they were, and a struct that a binding names has the same layout there and here. `FieldLayout.shape` is a `FieldShape`: `scalar`, `vector` (`type`, `size`), `matrix` (`columns`, `rows`, `columnStride`), `array` (`element`, `length`, `null` for a runtime-sized array, and `stride`), `struct` (`name`, a name in `structs`) and `atomic`, in the words of the manifest's `PackLayout`. `structLayout` builds it from the same type as `size` and `align`, so they cannot disagree, and `wgslLayout` returns it too. A field of an emulated-double type, a `bool` and an array of those have no shape. The manifest's `structs[]` entries carry the same `uniform` and `storage`, from the same function, so a helper-only module has its offsets in the manifest (the schema stays 4). `hasValidLayout` in `src/core/reflect/layout.ts` answers the validity, so `reflect()` catches no exception. Measured on this tree: the `Params` of #2160 is 96 bytes under both rules, and the `Params` of #2162 is 208 bytes under std140 (`ranges` at 128 of size 64, `m` at 192) and 160 under std430 (`ranges` at 128 of size 16, `m` at 144). The cost of listing both layouts: where the two are equal, the data is repeated. The struct records of the manifest move to `src/core/manifest/structs.ts`. Bundle, parts A, B and C together (gzip, the measured sizes, set on the merge of `origin/main` c61dbefd): `typeshade/emit` `bytes`, `split.initial` and `split.total` rise from 129856 to 130326; `typeshade/runtime` `bytes` from 197286 to 197428, `split.initial` from 64493 to 64494 and `split.total` from 199568 to 199719; `typeshade/fuse` `bytes` from 128398 to 128506 and `split.total` from 128772 to 128899. Each ceiling holds.
+- **`reflect()` and the manifest give each varying's interpolation and GLSL name and each vertex attribute's GLSL name** (change 0175, part A of #2158). `EntryIoField.interpolate` is
+  the effective interpolation of a user-defined varying, a pair of the type and the sampling with WGSL's defaults filled in: `["perspective", "center"]` for a varying with no option, `["flat", "first"]` for an
+  integer varying, `["perspective", "centroid"]` for `{ interpolate: ["perspective", "centroid"] }`. It is present on the outputs of a `@vertex` entry and the inputs of a `@fragment` entry that carry a
+  `location`, and absent on a builtin, a vertex input, a fragment output and every field of a `@compute` entry. `VertexAttr.emittedGlsl` is the name the GLSL vertex shader declares for the attribute
+  (`a_position`, `a0_p` for `_p`, `a_p0` where `a_p` is taken), and `EntryIoField.emittedGlsl` is the name the GLSL shader declares for a varying (`class_` for `class`, `tint_` beside a module constant
+  `tint`). The varying field carries it on exactly the fields that carry `interpolate`. One function decides each name for the writer and for
+  `reflect()`, over the lowered module the writer reads. Where the GLSL tier refuses the shader of an entry (`linear` interpolation, a texture with two samplers; a `@compute` entry that the GLSL tier cannot lower does not take the names of the vertex and fragment entries with it, since each entry is read from the module that wrote its GLSL: the module whole, then pruned to what the entries reach, then the entry alone), the
+  writer declares no name, so `emittedGlsl` is absent on the attribute and the varyings of that entry, and `reflect()` does not throw. Rule 3.4 names the two records. The manifest follows: `PackIo.interpolate`
+  is the pair on every varying, `PackIo` names `emitted` and `emittedGlsl`, and each attribute of a vertex entry's `vertex` and of `vertexLayout` carries `emitted` and `emittedGlsl`. **`PACK_SCHEMA` is 4**: `interpolate` was a string and only where the author wrote one, so a reader of schema 3 refuses a
+  schema-4 manifest. The manifests of `typeshade/algorithms` and `typeshade/random` are baked again. `emitModuleWithReflection` moves from `src/core/emit.ts` to `src/core/emit-reflection.ts`, so that
+  `reflect()` reads the GLSL lowering without a cycle of files in `src/core`. Bundle: the budget of `typeshade/emit` rises in `bytes`, `split.initial` and `split.total` from 129142 to 129443 bytes (gzip), the measured size, and its ceiling holds (133016, `scripts/bundle-ceiling.json`). The other budgets hold, and each bundle measures at or under its budget.
+
+- **`reflect()` lists the texture-sampler pairs of each entry, and a sampler has no GLSL name** (change 0175, part P3 of #2159). `BindEntry.emittedGlsl` and `PackBinding.emittedGlsl` are absent on a
+  `sampler` entry, plain or comparison, since the GLSL declares no uniform for it, and present on every other kind, a storage texture and a storage buffer included. `Reflection.samplerPairs` lists
+  one `SamplerPair` for each (entry, texture, sampler) triple that the calls of an entry make: `{ entry: "fs", texture: "tex", sampler: "smp", glsl: "tex" }`. A depth texture pairs with its comparison
+  sampler, a call through a helper's parameters or a `let` alias pairs as the GLSL writer reads it, a pair that two entries make has two rows, and a module with no entry is read whole with rows that have no
+  `entry`. `glsl` is the `emittedGlsl` of the texture entry, and it is present only where the emitted GLSL of the row's entry declares that uniform: it is absent where the GLSL emit refuses the entry (a texture with two samplers in one entry, a sampler passed to a helper, `linear` interpolation) and where the entry's calls do not reach the texture once the dead code is gone. An entry that reaches a `raw` statement
+  has no row, and `Reflection.pairsUnknown` is `true`. The manifest keeps `gl.draws[].samplers`. `SamplerPair` is exported from `typeshade`. The schema number stays 4 (the bump of P1 serves both). Bundle:
+  `typeshade/emit` `bytes`, `split.initial` and `split.total` rise from 129443 to 129856 bytes (OD-18), 413 bytes over part A. `typeshade/runtime` `split.initial` rises from 64448 to 64493 bytes, the measured number. Each number is under its ceiling (`scripts/bundle-ceiling.json`: 133016 for `typeshade/emit`, 65292 for `typeshade/runtime` `split.initial`), and no ceiling changes. `emitGlslEntries` hides a `ValidationError` only for a module that `validate()` rejects as authored, so a `ValidationError` of a lowering pass on a valid module is thrown. `reflect()` throws the plain `Error` of a lowering that refuses (a `matchExpr` in a `for` header). That is unchanged since part A, which reads the GLSL names from the emit path (cost A6 of change 0175), and `src/core/reflect-glsl-refusals.test.ts` pins it.
+
+- **`compile()` gives a module with no stage entry its GLSL as one embeddable text** (change 0176,
+  issue #2161). `CompileResult.glsl` gains the optional `library: string`: the declarations and
+  helpers of such a module, with no `#version`, no `main` and no `precision <p> float;` or
+  `precision highp int;` line, and with the `precision highp <T>;` line of each sampler type that has
+  no default precision first. A host declares `#version 300 es`, `precision highp float;` and
+  `precision highp int;` before the text, and the text is then the program that `glsl.fragment`
+  holds. A module with a stage entry has no `library`. A module that needs an `#extension` line or a
+  host symbol (`externFn`, `externVar`) has none either, and `compile()` adds one `TS8015`
+  warning. `vertex` and `fragment` do not change. No bundle number changes: `typeshade/runtime`,
+  `typeshade/emit`, `typeshade/fuse`, `typeshade/algorithms` and `typeshade/random` reach no file of
+  `src/compiler/`, so `compile.ts` is in none of them (`bun scripts/bundle-boundary.ts`, 2026-12-09).
+  The second GLSL emit costs 0.16 ms on a one-helper module (`compile()` takes 1.9 ms) and 0.8 ms on
+  an `f64` helper (3.6 ms), measured with `bun` 1.4.4 over 300 runs. `emitGlslFragment(module).declares`
+  does not list `_popcnt` and the other bit helpers: it is a partial list of the names a host collides
+  with.
+
+- **A `Device` records frames, passes and draws** (change 0174, milestone 1). `device.load`, `device.texture(TextureOptions | object)`, `device.sampler`, `device.frame()`, `device.submit(...encoders)` and `device.native` join `Device`, and `createDevice` takes `programs`, `console`, `consoleBytes` and `emit`. A `Device` holds one program runtime (`GlRuntimeImpl` on `glContext()` for a `webgl2` device with no host context), made at the first use. On the CPU and webgl2 tiers a texture serves a kernel call and a frame. Behaviour changes for an existing caller: `device.texture()` accepts a size of three numbers, `dimension` and `sampleCount`; on `webgl2` and `cpu` it returns the program runtime's texture, not the call layer's `CpuTexture` (a format only that memory holds stays one); `dispose()` also releases the frame layer. `createRuntime()` and `runtime()` stay. Bundle, with the budgets and the ceilings re-baked as the amendment of 2026-12-08 under OD-18 says (`bun run bake:bundle-ceiling`, reference `5e5b12ec` to `bd3a85be`); `EAGER_SLACK_BYTES` 6000 to 6142:
+
+| Bundle                 | Number        | Budget before | Budget after | Ceiling before | Ceiling after |
+| ---------------------- | ------------- | ------------- | ------------ | -------------- | ------------- |
+| `typeshade/runtime`    | bytes         | 187357        | 196364       | 192977         | 202065        |
+| `typeshade/runtime`    | split.initial | 54135         | 63557        | 55759          | 65292         |
+| `typeshade/runtime`    | split.total   | 189120        | 198627       | 194793         | 204376        |
+| `typeshade/fuse`       | bytes         | 127628        | 127945       | 131456         | 131783        |
+| `typeshade/fuse`       | split.initial | 17839         | 17839        | 18374          | 18102         |
+| `typeshade/fuse`       | split.total   | 127975        | 128205       | 131814         | 132047        |
+| `typeshade/algorithms` | bytes         | 71234         | 71234        | 71234          | 71574         |
+| `typeshade/algorithms` | split.initial | 70343         | 70343        | 70343          | 70594         |
+| `typeshade/algorithms` | split.total   | 70343         | 70343        | 70343          | 70594         |
+| `typeshade/random`     | bytes         | 52166         | 52166        | 52166          | 52480         |
+| `typeshade/random`     | split.initial | 51101         | 51101        | 51101          | 51340         |
+| `typeshade/random`     | split.total   | 51101         | 51101        | 51101          | 51340         |
+
 - **An options object written as a named type is read as the options** (change 0171, closes #2015).
   `builtin<"position", Pos>` with `type Pos = { invariant: true }` and `location<0, vec4, Flat>` with
   `interface Flat { interpolate: "flat" }` give the options that the same object gives in place. An alias,
@@ -71,8 +137,28 @@ OD-6).
 
 ### Changed
 
+- **A texture format that a WebGL2 Device does not hold is refused with the formats that the CPU holds** (change 0174, milestone 3, part 7). The refusal now lists the formats that a kernel call can hold in CPU memory. Bundle (gzip): `typeshade/runtime` `bytes` rises from 197850 to 197921, `split.initial` from 64881 to 64906 and `split.total` from 200069 to 200093. `typeshade/fuse` `bytes` rises from 128592 to 128597 and `split.total` from 128965 to 128967. Each number is under its ceiling (`scripts/bundle-ceiling.json`), and no ceiling changes.
+- **`createDevice` keeps the device-limit behaviour of `createRuntime`** (change 0174, milestone 3, part 6). It raises `maxBufferSize` to cover a named binding size, drops a named limit for an adapter or host device that reports none, and gives the Runtime the real adapter limits, so "This adapter supports no more." is reachable. A texture format that a WebGL2 Device does not hold is refused naming the `webgl2` tier, not the CPU tier. Bundle (gzip): `typeshade/runtime` `bytes` rises from 197675 to 197850, `split.initial` from 64729 to 64881 and `split.total` from 199932 to 200069. `typeshade/fuse` `bytes` rises from 128506 to 128592 and `split.total` from 128899 to 128965. Each number is under its ceiling (`scripts/bundle-ceiling.json`), and no ceiling changes.
+- **The refusal texts of `configure()` and of the option keys name the Device** (change 0174, milestone 3, part 5). A text that told a host to pass `createRuntime(…)` tells it to open a device with `createDevice(…)` and pass `{ device: device.native }`, and the unknown-key refusals of `sampler()` and `texture()` say `device.`. Bundle (OD-18, measured on `typeshade/runtime`): `bytes` 197666 to 197675, `split.initial` 64715 to 64729 and `split.total` 199918 to 199932. Each is under its ceiling.
+- **`createRuntime()` and `runtime()` print a deprecation warning** (change 0174, milestone 3).
+  Each prints one warning for the process, with the form that replaces it. `createRuntime()`:
+  "typeshade: createRuntime() is deprecated (change 0174). Open a device with createDevice() and
+  call load, texture, sampler, frame and submit on it. createDevice({ device }) takes a GPUDevice,
+  and createDevice({ prefer: ['webgpu', 'webgl2'] }) matches the old default." `runtime()`:
+  "typeshade: runtime() is deprecated (change 0174). Open a device with await createDevice() and
+  keep the object." `warnDeprecated` takes the change number as an optional third argument,
+  default "0138", so the warning of `configure()` is unchanged. `configure({ runtime })` is not
+  deprecated. The texts of `limitRemedy` and of the load refusals now name `createDevice({ programs })`,
+  `createDevice({ limits })` and `createDevice({ emit })` (deviation D7). The host of `examples/hosts/host-program` opens its device with
+  `await createDevice()` and disposes it. Before: `const rt = await runtime();`. After:
+  `const device = await createDevice();`. Bundle budgets
+  set to the measured size (OD-18, ceilings unchanged): `typeshade/runtime` bytes 197428 to 197613
+  (+185), split initial 64494 to 64667 (+173), split total 199719 to 199870 (+151).
+- **The limit refusal of a device that `createDevice()` opened names `createDevice({ programs })` and `createDevice({ limits })`** (change 0174, milestone 3 part 4, deviation D41). Before, it said "Request the limit in requestDevice({ requiredLimits }) for the device the runtime was given." After: "Pass the program in createDevice({ programs }), or raise the limit with createDevice({ limits })." A device that the host gave keeps the old text. Bundle budgets set to the measured size (OD-18, ceilings unchanged): `typeshade/runtime` bytes 197613 to 197666 (+53), split initial 64667 to 64715 (+48), split total 199870 to 199918 (+48).
 - **`barrierOutsideDispatch` moved to `src/core/barrier-error.ts`** (`Change: none`, internal cleanup). `src/core/cpu-codegen-runtime.ts` imported it from `src/core/intrinsics.ts`, which builds its tables at module scope, so every host bundle carried the whole module for one function. The name, the type and the import path `typeshade` do not change. Bundle bytes before on `main` at `847792a5`, after: `typeshade/algorithms` 71973, 69160; `typeshade/random` 53395, 50647; `typeshade/emit` 128578, 128579 (budget 128579); `typeshade/runtime` 186798, 186798; `typeshade/fuse` 127495, 127495. No budget or ceiling changes.
 - **Three budgets of `scripts/bundle-budget.json` are set to the measured size of `main`** (`Change: none`). `bun scripts/bundle-boundary.ts` failed on `main` at `aff222b9`. Pull requests #2116, #2114 and #2115 each passed alone and measure more together. Before, after: `typeshade/runtime` `bytes` 187057, 187060; `typeshade/fuse` `split.initial` 17837, 17839 and `split.total` 127823, 127830. Each number is under its ceiling (188665, 18300, 130250). No ceiling changes.
+- **Four budgets of `scripts/bundle-budget.json` are set to the measured size of the pull request that closes five gaps of the two halves** (`Change: none, Rule 12.4`, OD-18). The editor filters, the readonly table of an interface, the check of the default of a local function and the return after a `discard` add code to three bundles. Before on `main` at `77143843`, after (all at or under the ceilings of `scripts/bundle-ceiling.json`): `typeshade/runtime` `bytes` 187102, 187108 and split total 188889, 188893 (ceilings 188665 and 190230); `typeshade/emit` `bytes`, split initial and split total 129042, 129072 (ceiling 130835); `typeshade/fuse` `bytes` 127567, 127568 and split total 127867, 127881 (ceilings 129785 and 130250). `typeshade/runtime` split initial stays 54001, under its budget 54004 and ceiling 54010. No ceiling changes.
+- **The budget of `typeshade/fuse` `bytes` rises by two bytes** (`Change: none, Rule 12.4`). The check of a missing return now reads every statement of a body, and a body that ends in a loop that never exits has its own sentence. Before on `main` at `7f32d285` merged into this branch, after: `typeshade/fuse` `bytes` 127565, 127567 (budget 127567, ceiling 129785). No ceiling changes.
 
 - **A host that dispatches or draws into its own pass names the encoder that began the pass**
   (change 0173, closes OUT-D19 for host passes). `ComputePipeline.dispatch(pass, bindings,
@@ -142,14 +228,216 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
   `_cse0`, and WebGPU drew 191 for a module constant `_lc0`, where the CPU oracle and the right value are 159. The CPU oracle never had the bug, so the tests read the emitted names. A helper parameter of such a
   name made ANGLE or Tint refuse the shader. Now `namesVisibleIn` and `freshTemp` of
   `src/core/passes/fresh-names.ts` give each temporary a name that no name visible in its function has.
-  `unroll`, `scalarize-locals`, `inline-small` and `inline-linear` keep their own index and skip each index
-  of their family that a name uses. A program emits the same bytes, unless an authored name has the prefix
+  `inline-small` and `inline-linear` keep their own index and skip each index of their family that a
+  name uses. `unroll`, `scalarize-locals` and `loop-load-reuse` take the names that `namesVisibleIn` lists
+  as the reserved set of `tryUnroll` (#2149). A program emits the same bytes, unless an authored name has the prefix
   of an unroll or inline copy (`_u0_`, `_i0`) at an index the pass reaches. Then the copies take the next
   index. A name such as `_u5_t` or `_i5a0` stays harmless when the pass never reaches its index. The
   programs of `_dh`, `_inlN_`, `_av`, `_pl` and `_mr_` have no test: no source program fires them, so
   pass tests hold them. Not covered, and tracked apart: `_st`,
-  `_dst` (#2148), the `_spec` and `_flow` entry fields, `_k` and `_gid` (#2139), helper names (#2141) and
-  the copy name of an unrolled `t` and `_t` (#2149).
+  `_dst` (#2148), the `_spec` and `_flow` entry fields, `_k` and `_gid` (#2139), helper names (#2141).
+- **A name of the integer and bit helpers is not hidden by an author name** (bug fix, Rule 3.2;
+  closes #2134). Before, a local, a helper parameter, a module `const`, an entry parameter or an entry
+  struct field named `_idiv`, `_irem`, `_udiv`, `_urem`, `_popcnt`, `_brev`, `_msb`, `_lsb`, `_clz`, `_ctz`,
+  `_xbits`, `_ibits` or `_idot`, in a program that calls that helper, failed on WebGL2 (ANGLE:
+  `function name expected` or `redefinition`). WebGPU drew the right value. Now each takes a fresh GLSL
+  spelling (`_idiv_`). `GLSL_WRITER_DECLARED` of `src/core/glsl-writer-names.ts` lists these names, and
+  `glsl-int.ts`, `glsl-bits.ts` and `GLSL_WRITER_GLOBALS` read it. WGSL, the CPU oracle, the diagnostics and
+  the debugger keep the authored name. The list and its readers add bytes to three bundles, so seven budgets
+  rise to the measured numbers (OD-18; before on `main` at `f84784145`, after): `typeshade/runtime` `bytes`
+  198355, 198464 and `split.total` 200479, 200580; `typeshade/emit` `bytes`, `split.initial` and
+  `split.total` 131596, 131647; `typeshade/fuse` `bytes` 128994, 129109 and `split.total` 129387, 129468.
+  Each is under its ceiling.
+- The GLSL backend no longer copies a whole uniform or storage array into a local before a loop that only indexes it (#2215). Loop-invariant code motion now leaves a whole-aggregate read whose root is a binding in place, so `u.edges[i]` reads the block in GLSL as it does in WGSL. A whole-aggregate read of a parameter or a local is hoisted as before. Bundle: `typeshade/emit` `bytes`, `split.initial` and `split.total` rise from 131492 to 131596 bytes (gzip), `typeshade/fuse` `bytes` from 128877 to 128994 and `split.total` from 129288 to 129387, `typeshade/runtime` `bytes` from 198281 to 198355 and `split.total` from 200368 to 200479, each the measured number and under its ceiling (`scripts/bundle-ceiling.json`).
+
+- **Unrolled copies of the loop locals `t` and `_t` no longer share one name** (#2149, Rule 3.2). The copy name stripped one leading underscore, so `t` and `_t` both became `_u0_t`, and WebGL2 and WebGPU drew 51 where the CPU oracle drew 46. Each copy local now takes a distinct stem, with no leading or trailing underscore. A copy name also skips every name that the function can see: its parameters, its locals and the names of the module (consts, structs, bindings, functions, vars, externs, overrides). Before: a parameter `_u0_t` or a module const `_u0_t` gave `let _u0_t = a; r += (_u0_t + _u0_t);`, and the GPU read the copy (15 where the CPU oracle gives 19; WGSL read 35 where it gives 219). After: the copies are `_u1_t` and `_u2_t`. Bundle budgets set to the measured size (OD-18): `typeshade/runtime` bytes 198072 to 198279, split total 200145 to 200368; `typeshade/emit` bytes, split initial and split total 131271 to 131456; `typeshade/fuse` bytes 128678 to 128869, split total 129050 to 129278.
+
+- **A Node build script that imports `compile()` and `reflect()` from their source files type-checks with no DOM lib** (#2199, `Change: none`, bug fix). `src/core/device-info.ts` read a WebGL2 context as `WebGL2RenderingContext`, the one DOM name in the compiler's import graph. It now reads the four members it uses through a structural interface. No export changes. `src/node-consumer-policy.test.ts` type-checks `src/compiler/ts/compile.ts` and `src/core/reflect.ts` with `strict`, `lib: ["ESNext"]` and `types: ["node"]`. The `.` entry still reaches the WebGL2 runtime, because it exports `createDevice`; proposal 0179 (#2204) drafts a compiler-only entry. Eight type-only imports also carry `type` now, for a consumer with `verbatimModuleSyntax`. Bundle budgets set to the measured size (OD-18, ceilings unchanged): the minifier gives other short names, at the same raw size. `typeshade/runtime` split initial 64906 to 64910 (+4), split total 200093 to 200097 (+4); `typeshade/fuse` split total 128967 to 128969 (+2).
+- **Two `uniform<P>` bindings of one struct compile for WebGL2, and `reflect()` names the GLSL
+  block of each uniform binding** (change 0178, #2198). The GLSL ES 3.00 emit of a module-owned
+  `uniform<P>` binding declares `struct P` once and one nameless std140 block for each binding,
+  named `<binding>_block_`, so the body still reads `a.k`. `BindEntry` and the manifest's
+  `resource` gain `glslBlock`, the name a WebGL2 host passes to `getUniformBlockIndex`, and the
+  members are `<binding>.<field>`. `structName` is no longer that name. The draw's `blocks` map
+  follows. A host-owned `std140-block` binding keeps its text. Before:
+  `layout(std140) uniform P { vec4 k; } a;` twice, which WebGL2 refuses. After:
+  `struct P { vec4 k; }; layout(std140) uniform a_block_ { P a; };`. Bundle budgets set to the
+  measured size (OD-18): `typeshade/runtime` bytes 197921 to 198072, split total 200097 to
+  200145; `typeshade/emit` 130326 to 131271 (initial, total and bytes); `typeshade/fuse` bytes
+  128597 to 128678, split total 128969 to 129050.
+- **A WebGL2 kernel program is compiled once for each context** (change 0174, milestone 2). The
+  program cache of `src/core/host-kernel-gl.ts` was keyed by the loop alone, so a second context
+  reused a program made on the first and WebGL2 refused it. It is keyed by context and loop.
+
+- **`rt.sampler()` and `rt.texture()` refuse a key they do not take** (bug fix, OD-13; `Change: none`). Before,
+  `rt.sampler({ addressMode: 'repeat' })` was taken and the key was dropped with no word: the option is `address`, and
+  the sampler clamped. `RenderState` refused an unknown key and the sampler did not. Now both tiers throw
+  `TypeError: rt.sampler() sets addressMode, which SamplerOptions does not take; SamplerOptions takes the keys filter, address and compare.`,
+  and `rt.texture({ size, format, usage })` throws the same sentence for `usage` (`TextureOptions`). The TypeScript
+  type of `rt.sampler()` refuses the key in an object literal at compile time, where `SamplerOptions | object` took it.
+  A host's own `GPUSampler` or `WebGLSampler` is still taken. Two tests passed `minFilter` and `magFilter`, which were
+  dropped, so their two samplers were one; they now pass `filter`. Bytes (gzip, `bun scripts/bundle-boundary.ts`): `typeshade/runtime` +183, split initial +131,
+  split total +138. Budgets of `typeshade/runtime` set to the measured numbers: bytes 187174 to 187357, `split.initial` 54004 to 54135,
+  `split.total` 188982 to 189120. The ceilings are baked again on the head (`scripts/bundle-ceiling.json`, reference
+  `5e5b12ec402ae2b608c6cfefb7925eeaac35ed3a`, 2026-12-08; ceiling before to after): `typeshade/runtime` bytes 188665 to 192977,
+  `split.initial` 54010 to 55759, `split.total` 190230 to 194793; `typeshade/emit` 130835 to 133016 (each of the three);
+  `typeshade/fuse` bytes 129785 to 131456, `split.initial` 18300 to 18374, `split.total` 130250 to 131814;
+  `typeshade/algorithms` bytes 73989 to 71234, `split.initial` and `split.total` 72904 to 70343; `typeshade/random` bytes
+  54849 to 52166, `split.initial` and `split.total` 53819 to 51101. A budget above its new ceiling is set to the ceiling:
+  `typeshade/algorithms` bytes 71973 to 71234, `split.initial` and `split.total` 70872 to 70343; `typeshade/random` bytes
+  53395 to 52166, `split.initial` and `split.total` 52359 to 51101. The owner's words of 2026-12-08 are the authority for
+  editing the ceiling in this pull request, a departure from CLAUDE.md ("a pull request never edits
+  `scripts/bundle-ceiling.json`"): "이번에는 여유를 무조건 올리면서 진행해줘요 어차피 한번은 해야하는 작업이고 저번처럼
+  여유없다고 이상하게 구현하면 오히려 복잡해져요", then "추천대로", then "#2153에서 번들 예산과 천장을 다시 구우세요".
+
+- **The editor reports a binding that two modules declare, and a relative file name reads its imports** (bug fix,
+  Rule 12.7, Rule 3.9; `Change: none`). Before, with `export declare const V: uniform<View>` in module A and
+  `declare const V: uniform<View>` in the module B that imports A, `compile()` reported `TS8023` and the editor
+  reported nothing, because the diagnostic was located in A and the editor lists the diagnostics located in the open
+  file. Now `TS8023` is located at the declaration in the entry file when the entry is one of the two declarers
+  (a binding, an override, an entry point), so both halves report one diagnostic with one text. Also, a file named
+  relative to the working directory (`sub/b.shade.ts`) imported `./a.shade.js` through the editor as TypeScript 2307,
+  because the host asked `readDocument` for `/sub/a.shade.ts`. Now it asks for `sub/a.shade.ts`, as `compile()` does.
+  An absolute file name reads absolute names, as before; closing a relative document makes the host read absolute names again. Open: two modules that the entry imports and that clash with
+  each other are still located in the later one, and the editor of the entry does not show them.
+
+- **An entry parameter named like a name the GLSL writer declares takes a fresh GLSL spelling in `main()`**
+  (bug fix, Rule 3.2; closes #2132). Before, a vertex parameter `_sfetch: location<0, f32>`, a builtin-typed
+  parameter of that name, or a parameter of that name that a helper `v_impl` or `f_impl` took, hid the helper
+  `_sfetch(...)` in the stage that reads `storage`. ANGLE refused the shader with a "function name expected"
+  error. The parameter now joins the GLSL `members` table, as one named like a built-in function does, so
+  the attribute reads `a0_sfetch_` and the copy `_sfetch_`. WGSL, the manifest, the CPU oracle and the
+  diagnostics keep the authored name. A program without such a parameter emits the same bytes. Rule 3.2
+  and surface §62 now state the entry parameter and the entry struct field in two sentences: a vertex
+  input struct field of such a name keeps its spelling, since its attribute `a0_sfetch` hides nothing.
+  The predicate adds bytes to three bundles, so budgets rise to the measured numbers (OD-18; on `main` at
+  `964f110`, before to after): `typeshade/runtime` `bytes` 198279 to 198281; `typeshade/emit` `bytes`,
+  `split.initial` and `split.total` 131456 to 131469; `typeshade/fuse` `bytes` 128869 to 128877 and
+  `split.total` 129278 to 129288. Each is under its ceiling (202065, 133016, 131783, 132047).
+
+- **A function that ends in a loop that never exits needs no `return` after it** (bug fix, OD-13, Rule 12.6, left by
+  #2124). Before, `export function f(x: f32): f32 { while (true) { return x; } }` and `for (;;) { return x; }` were
+  refused in both halves with `TS8021`, whose sentence says the body holds a loop that never exits and asks for a `return` after it,
+  because Tint refuses the emitted `for (…; true; …)` at the end of a
+  function with "missing return at end of function". Now both halves take the program, and the lowering ends the function
+  with a `return` of the zero value of the result, as it does after a `discard`. The emit of a loop is unchanged. A
+  loop with a `break` that leaves it still needs a `return` after it, with the `TS8021` fall-through sentence. The
+  refusal sentence goes away on OD-13 (the program has one meaning) and Rule 12.6 (the refusal stood in for a Tint
+  error). Measured 2026-12-08 in Chromium: Tint takes the emit of 16 programs, among them a `return` or a `break` under
+  a constant-false `if`. WebGL2 takes the six programs whose loop has an exit, and says "Infinite loop detected" for
+  the nine whose loop a constant leaves with no exit, as it did on `main` for the four of them that a `return`
+  follows.
+
+- **Three budgets of `scripts/bundle-budget.json` rise for the closing return after a loop** (`Change: none, Rule 12.6`, OD-18). The `for` case of the return analysis adds code to three bundles. Before on `main` at `cd49ca9a`, after (all under the ceilings of `scripts/bundle-ceiling.json`): `typeshade/runtime` `bytes` 187108, 187174 and split total 188893, 188982 (ceilings 188665 and 190230); `typeshade/emit` `bytes`, split initial and split total 129072, 129142 (ceiling 130835); `typeshade/fuse` `bytes` 127568, 127628 and split total 127881, 127975 (ceilings 129785 and 130250). `typeshade/runtime` split initial 54001, 54000. No ceiling changes.
+
+- **A field that a derived type declares again without `readonly` is writable** (bug fix, Rule 12.4, OD-13). Before,
+  `interface B { readonly r: f32 }` with `interface S extends B { r: f32 }` and a write to `t.r` was refused with `TS8005`,
+  and so was the same shape with classes on `main`, where TypeScript takes both. Now the struct table drops the base's
+  readonly mark for a field the derived type declares without `readonly`, as it already did for a restricted field. A
+  derived type that keeps `readonly`, and a base field it does not declare again, stay refused.
+
+- **The default of a local function that reads a local is checked against its parameter's type** (bug fix, Rule 12.4,
+  OD-13, left by #2115 and #2124). Before, `const n: i32 = 1; const f = (a: f32 = n): f32 => a; return f(3.);`
+  compiled in both halves, because the compiler reads such a default only where a call omits the argument, and no call
+  did. A module-level function and a local function whose default reads a module constant gave `TS8003` for the same
+  mismatch. Now the compiler lowers the default inside the local function, where `n` is visible, and gives `TS8003`,
+  `The default for "a" is i32, and the parameter is f32.`, at the default, in both halves. A call that omits the
+  argument still gets the `TS8099` "not supported yet" sentence beside it. A default of the right type is unchanged.
+
+- **The editor takes a list of vector operations passed to an optional array parameter** (bug fix, Rule 12.7, left
+  by #2123). Before, `function h(a?: array<vec3, 2>): vec3 { … }` with `const w = h([v * 2., q]);` compiled while the
+  editor said `TS2322` ("Type 'number' is not assignable to type 'vec3'") on `v * 2.`, because TypeScript reports an
+  optional parameter at the element and #2123 read a report at the whole argument. Now the editor drops the report on an
+  element of a list argument whose own shape is the shape of its slot. A wrong sibling keeps its own sentence:
+  `h([v * 2., 1.])` gives one `TS8003` for element 1, and `h([v * 2.])` gives one `TS8019`, where each had a
+  `TS2322` beside it.
+
+- **A write to a readonly field of an interface or a type alias is refused, and so is `??=` on a readonly field** (bug fix,
+  Rule 12.4, OD-13). Before, `interface S { readonly r: f32 }` with `let t = s; t.r = 3.;` (or `+=`) and
+  `class S { readonly r: f32 | undefined; … }` with `t.r ??= 3.;` compiled with no word while the editor said
+  `TS2540`, and `||=` or `&&=` on an interface field gave `TS8099`. Now both halves give `TS8005` naming the field, with
+  no `TS2540` beside it: `Cannot assign to "t.r" — "r" is readonly, and an interface has no constructor that may assign
+it.` for an interface, `… and an object type has no constructor that may assign it.` for a type alias, and the sentence of a class field for a class. A `readonly` field is still
+  written where the value is created.
+
+- **A function whose last path is `discard` is taken by the editor, and the emit returns after it** (bug fix,
+  Rule 7.10, Rule 12.7, OD-13). Before, `@fragment export function fs(p: builtin<"position">): vec4 { if (p.x > 1.) { discard; } else { return vec4(1.); } }`
+  compiled while the editor said `TS2366` (and `TS2355` for a body that is only `discard;`). Tint refuses the
+  old emit with "missing return at end of function", because WGSL reads `discard` as a statement that falls
+  through. Now the editor takes the form, and WGSL and GLSL end the function with `return` of the zero value of
+  the result when every path ends in a `return` or a `discard` and one of them is a `discard`. A path that
+  reaches the end with neither is still `TS8021`. The editor reads a `switch` with a `default` as the compiler does:
+  every clause ends in a return, a throw or a discard.
+
+- **A default of a local function that reads a name nothing declares is refused where it is written** (bug fix,
+  OD-13, left by #2115). Before, `const f = (a: f32 = nope): f32 => a; return f(3.);` inside a function
+  compiled, because the default of a local function is read where a call omits it and a name it could not find
+  was taken for a local of the enclosing function, while the editor said `TS2304`. Now both halves give `TS8022`,
+  `Unknown identifier "nope".` (or `TS8004` for a call), at the default. A name that the enclosing function does
+  declare (a local, a later local, a local function) still waits for a call that omits the default, which is
+  refused as `not supported yet`. A default that reads a declared local and an unknown name gives the sentence
+  for the unknown name only. The change adds 0 bytes to each bundle.
+- **A ternary over a texture, a sampler or a runtime-sized array is refused** (bug fix, Rule 12.6, Rule 12.7, OD-13,
+  the ternary half of #2115). Before, `compile()` took `c ? a : b` over two textures, two samplers or two
+  runtime-sized arrays, as `textureLoad(c ? a : b, …)` or `(c ? a : b)[0]`, and emitted a `var` of that type, which
+  Tint refuses (`function-scope 'var' must have a constructible type`, `runtime-sized arrays cannot be used in
+the <function> address space`). Now both halves refuse it with `TS8003`, `A ternary cannot take texture_2d<f32>
+arms: a resource handle is not a value, and no variable can hold one. Read each resource where it is used, and
+select between the results.` A struct that holds a runtime-sized array has its own sentence, as for `select`.
+  A vector, a matrix, a fixed-size array and a struct still lower to an `if`. Measured on Tint (Chromium,
+  SwiftShader, 2026-12-08): the three refused forms fail, and their neighbours pass. The change adds 0 bytes to
+  each bundle.
+- **A function that reaches the end of its body with no `return` is refused by the front end** (bug fix, Rule 12.6,
+  OD-13). Before, `function f(x: f32): f32 { if (x > 0.) return 1.; }` gave `TS8015` from the backend, `Backend emit
+failed: … all-paths-return (fn f): fn 'f' returns non-void but a code path falls through without return`, in
+  `compile()`, and `typescript 2366` in the editor. Now both halves give `TS8021`, `Function "f" returns f32 but a
+path reaches the end of its body without a "return". Return a value on every path.`, at the result type.
+  A function with an optional result, a `void` function and a body that ends in a `return` or a `discard` are
+  unchanged. The change adds 0 bytes to each bundle.
+- **A wrong option of `location<…>` reads as one sentence in the editor** (bug fix, Rule 12.4, OD-13, closes
+  OUT-D27). Before, `location<0, vec4, { invariant: 1 }>` showed the `TS8028` sentence of the compiler and, beside it,
+  `TS2344`, `Type '{ invariant: 1; }' does not satisfy the constraint …`. The same held for `interpolate: "bad"`,
+  `blend_src: 2` and an enum member. Now the editor shows the sentence alone, as `compile()` gives it. A
+  `TS2344` stays where the compiler takes the form (a generic alias whose constraint the argument breaks).
+  This reverses the line of the OUT-D27 entry below that says the `TS2344` of `location<…>` stays. The change
+  adds 0 bytes to each bundle.
+- **`||=` and `&&=` on a read-only target give the sentence of `=`** (bug fix, Rule 12.5, OD-13, closes
+  the `||=` row of OUT-D11). Before, `t.r ||= 3.` on a `readonly` field, `frame.time ||= 3.` on a uniform
+  and `t ||= true` on a `const` gave `TS8099`, `Unsupported expression statement "t.r ||= 3.;".`, which does
+  not name the field. Now both halves give the sentence that `=` gives: `TS8005`, `Cannot assign to "t.r" —
+"r" is readonly, so only the constructor of "S" may assign it.`, `Cannot assign to "frame" — it is a
+read-only resource.` or `Cannot assign to "t" — it is declared with const.` A writable target keeps
+  `TS8099`. The change adds 0 bytes to each bundle.
+
+- **`mix` of a vector of doubles refuses a scalar as its second argument** (bug fix, Rule 5.3, Rule 12.7
+  and surface section 10; finding OUT-D22 of `docs/audits/2026-12-outer-duplication.md`). Before,
+  `mix(d2, f, f)` with a `vec2f64` `d2` and an `f32` `f` compiled, and the editor drew `typescript 2769`.
+  Now both halves give the one `TS8036`: _mix takes arguments of one type; the first is vec2f64, this one
+  f32. Splat the scalar to the vector's size as doubles: vec2f64(f64(x))._ An `f64` scalar names
+  `vec2f64(x)`. `mix` of an `f32` vector with a scalar had this refusal already, and `mix(d2, d2, f)` is
+  still taken. Tint accepted the WGSL that the old form emitted, so the refusal rests on the language rule
+  and not on Tint. The change adds 0 bytes to each bundle.
+
+- **The editor takes an array literal argument that holds an operation on a vector** (bug fix, Rule 12.7,
+  OD-12 and OD-13; finding OUT-D8 of `docs/audits/2026-12-outer-duplication.md`). Before,
+  `h([v * 2., q])` with `h(a: array<vec3, 2>)` compiled, and the editor drew `typescript 2345` on the list
+  (the editor read `v * 2.` as a `number`). Now both halves take it. The same list with an element of the wrong
+  size, `h([w * 2., q])` with a `vec2` `w`, is still refused by both halves with the one `TS8003`. The compiler
+  is unchanged, and no diagnostic text changes. The change adds 0 bytes to each bundle.
+
+- **A host kernel with a local named `typeshade_frag_pos` keeps the WebGL2 tier** (bug fix, Rule 3.2;
+  closes #2133). Before, the WebGL2 lowering of a kernel added an entry parameter named
+  `typeshade_frag_pos`. A local or a helper local of that name made `k_gl0` declare it twice
+  (SD0020 / SD0112 `no-shadowed-local`), so the kernel lost the WebGL2 tier; the other tiers ran it. Now
+  the entry parameter takes a fresh GLSL spelling (`typeshade_frag_pos0`) when the module declares that
+  name, and the local becomes `typeshade_frag_pos_`. WGSL, the CPU oracle, the diagnostics and the
+  debugger keep the authored name. Measured on 22 names (the `GLSL_WRITER_GLOBALS` and the names the
+  kernel lowering adds), as a kernel local, a kernel helper local and a kernel helper parameter, with
+  `fuse` off and on: only `typeshade_frag_pos` lost the WebGL2 tier, and the values on WebGL2 and WebGPU equal
+  the CPU oracle. No name, diagnostic or export is added. A program with no such name emits the same
+  bytes. The change adds bytes to one bundle, so three budgets rise to the measured number (OD-18; on `main` at
+  `a7264c0`, before to after): `typeshade/emit` `bytes`, `split.initial` and `split.total` 131469 to 131492, under
+  the ceiling 133016.
 - **A local named like a name the GLSL writer declares takes a fresh GLSL spelling** (bug fix, Rule 3.2;
   closes #2129). Before, `let _sfetch = 0.25;` in a vertex or fragment entry, or a local or a parameter of
   that name in a helper that stays a function, hid the helper `_sfetch(...)` that the writer declares for a

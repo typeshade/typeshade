@@ -68,7 +68,7 @@ export const RENDER_PIPELINE_AND_ADAPTER_OPTIONS_ROWS: readonly Row[] = [
     name: '`GPURequestAdapterOptions.featureLevel`',
     covers: ['GPURequestAdapterOptions.featureLevel'],
     evidence:
-      'src/runtime/runtime.ts#createRuntime~"requestAdapter()"; src/runtime/runtime.ts#RuntimeOptions',
+      'src/runtime/runtime/request-own-device.ts#requestOwnDevice~"requestAdapter()"; src/runtime/runtime.ts#RuntimeOptions',
     webgpu: andGap(
       raw('createRuntime({ device })', 'the host requests its own adapter and passes the device'),
       8,
@@ -83,7 +83,7 @@ export const RENDER_PIPELINE_AND_ADAPTER_OPTIONS_ROWS: readonly Row[] = [
     name: '`GPURequestAdapterOptions.powerPreference`',
     covers: ['GPURequestAdapterOptions.powerPreference'],
     evidence:
-      'src/runtime/runtime.ts#createRuntime~"requestAdapter()"; node_modules/typescript/lib/lib.dom.d.ts:2125',
+      'src/runtime/runtime/request-own-device.ts#requestOwnDevice~"requestAdapter()"; node_modules/typescript/lib/lib.dom.d.ts:2125',
     webgpu: andGap(
       raw('createRuntime({ device })', 'the host requests its own adapter and passes the device'),
       8,
@@ -103,7 +103,7 @@ export const RENDER_PIPELINE_AND_ADAPTER_OPTIONS_ROWS: readonly Row[] = [
     name: '`GPURequestAdapterOptions.forceFallbackAdapter`',
     covers: ['GPURequestAdapterOptions.forceFallbackAdapter'],
     evidence:
-      'src/runtime/runtime.ts#createRuntime~"requestAdapter()"; src/runtime/runtime.ts#RuntimeOptions',
+      'src/runtime/runtime/request-own-device.ts#requestOwnDevice~"requestAdapter()"; src/runtime/runtime.ts#RuntimeOptions',
     webgpu: andGap(
       raw('createRuntime({ device })', 'the host requests its own adapter and passes the device'),
       8,
@@ -118,7 +118,7 @@ export const RENDER_PIPELINE_AND_ADAPTER_OPTIONS_ROWS: readonly Row[] = [
     name: '`GPURequestAdapterOptions.xrCompatible`',
     covers: ['GPURequestAdapterOptions.xrCompatible'],
     evidence:
-      'src/runtime/runtime.ts#createRuntime~"requestAdapter()"; node_modules/typescript/lib/lib.dom.d.ts:2119-2129',
+      'src/runtime/runtime/request-own-device.ts#requestOwnDevice~"requestAdapter()"; node_modules/typescript/lib/lib.dom.d.ts:2119-2129',
     webgpu: andGap(
       raw('createRuntime({ device })', 'the host requests its own adapter and passes the device'),
       8,

@@ -6,7 +6,7 @@ export const GPU_ENTRY_AND_ADAPTER_ROWS: readonly Row[] = [
     kind: 'WebGPU interface member',
     name: '`NavigatorGPU.gpu`',
     covers: ['NavigatorGPU.gpu'],
-    evidence: 'src/runtime/runtime.ts#createRuntime~"gpuOf()"',
+    evidence: 'src/runtime/runtime/request-own-device.ts#requestOwnDevice~"gpuOf()"',
     webgpu: typed('src/runtime/runtime.test.ts', 'createRuntime() requests the adapter'),
     webgl2: na('navigator.gpu is the WebGPU entry point; WebGL2 has none'),
   },
@@ -15,7 +15,7 @@ export const GPU_ENTRY_AND_ADAPTER_ROWS: readonly Row[] = [
     kind: 'WebGPU interface member',
     name: '`GPU.requestAdapter()`',
     covers: ['GPU.requestAdapter'],
-    evidence: 'src/runtime/runtime.ts#createRuntime~"requestAdapter"',
+    evidence: 'src/runtime/runtime/request-own-device.ts#requestOwnDevice~"requestAdapter"',
     webgpu: andGap(
       typed(
         'journeys/mnist/webgpu.mjs',
@@ -58,7 +58,7 @@ export const GPU_ENTRY_AND_ADAPTER_ROWS: readonly Row[] = [
     kind: 'WebGPU interface member',
     name: '`GPUAdapter.features`',
     covers: ['GPUAdapter.features'],
-    evidence: 'src/runtime/runtime.ts#createRuntime~"adapter.features.has"',
+    evidence: 'src/runtime/runtime/request-own-device.ts#requestOwnDevice~"adapter.features.has"',
     webgpu: gap(
       15,
       'typed in code; no test reads it on this target (Rule 11.18): no test stubs navigator.gpu or requestAdapter, and no journey passes a program that needs a feature; features requested from programs; limits are 0051; float32-filterable and float32-blendable have no "use typeshade" spelling (surface §50); depth32float-stencil8, texture-compression-bc, texture-compression-bc-sliced-3d, texture-compression-etc2, texture-compression-astc, texture-compression-astc-sliced-3d, rg11b10ufloat-renderable, texture-component-swizzle and texture-compression-unaligned have no typed spelling; no adapter reachable from this repository reports texture-formats-tier1, and both Chromium builds refuse every tiered format at every storage access mode (docs/use-typeshade-surface.md:5377-5381); texture-formats-tier2 is not measured. Roadmap 13b names the tier-1 formats as shipped (docs/roadmap.md:228). §14 asks whether read_write storage formats are a host-feature capability or refused (docs/language-design.md:1504), and the surface text places them in the same position (docs/use-typeshade-surface.md:5377-5381). Other parts of this enum: depth-clip-control (group 1); timestamp-query (group 4); indirect-first-instance (group 5); the subgroup functions (group 13, docs/language-design.md:1506; docs/roadmap.md:306); subgroup-size-control (group 12, docs/language-design.md:1506; docs/roadmap.md:306); atomic-vec2u-min-max (group 9, docs/roadmap.md:304)',
@@ -85,7 +85,7 @@ export const GPU_ENTRY_AND_ADAPTER_ROWS: readonly Row[] = [
     name: '`GPUAdapter.info`',
     covers: ['GPUAdapter.info'],
     evidence:
-      'src/runtime/runtime.ts#RuntimeOptions; src/runtime/runtime.ts#createRuntime~"requestAdapter"',
+      'src/runtime/runtime.ts#RuntimeOptions; src/runtime/runtime/request-own-device.ts#requestOwnDevice~"requestAdapter"',
     webgpu: andGap(
       raw(
         'createRuntime({ device })',
@@ -102,7 +102,7 @@ export const GPU_ENTRY_AND_ADAPTER_ROWS: readonly Row[] = [
     kind: 'WebGPU interface member',
     name: '`GPUAdapter.requestDevice()`',
     covers: ['GPUAdapter.requestDevice'],
-    evidence: 'src/runtime/runtime.ts#createRuntime~"requestDevice"',
+    evidence: 'src/runtime/runtime/request-own-device.ts#requestOwnDevice~"requestDevice"',
     webgpu: typed('journeys/mnist/webgpu.mjs', 'features requested from programs; limits are 0051'),
     webgl2: na('the WebGPU device request; the WebGL2 tier makes its own context (Rule 11.11)'),
   },

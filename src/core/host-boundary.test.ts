@@ -184,7 +184,7 @@ describe('hostUniform — we declare it, the host owns it', () => {
     expect(g).toContain('uniform highp vec2 u_viewport_px;');
     expect(g).not.toContain('layout(std140) uniform Ours_viewport');
     // …while the module-owned binding beside it is still a block, so the two coexist.
-    expect(g).toContain('layout(std140) uniform Ours {');
+    expect(g).toContain('layout(std140) uniform ours_block_ {');
   });
 
   it('WGSL declares it normally — ownership is metadata, not a spelling change', () => {

@@ -6,13 +6,17 @@ struct DF64Vec2 {
   vec2 hi;
   vec2 lo;
 };
-layout(std140) uniform Uniforms {
+
+struct Uniforms {
   DF64Vec2 center;
   DF64Vec2 mark;
   vec2 resolution;
   float zoom_exp;
   float fp64;
-} u;
+};
+layout(std140) uniform u_block_ {
+  Uniforms u;
+};
 
 uniform highp sampler2D _fp64;
 float _smoothstep_f32(float lo, float hi, float x) {

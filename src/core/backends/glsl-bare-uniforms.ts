@@ -7,6 +7,7 @@ import { mapChildren, mapStmtExpr } from '../ir/visit.js';
 import { bodyHasRaw } from '../passes/opt/expr-utils.js';
 import { UnsupportedFeatureError } from '../backend.js';
 import type { TargetSpellings } from '../spelling-plan.js';
+import { isBareBlockType } from '../spelling-uniform-blocks.js';
 
 export function lowerBareUniforms(m: ModuleDecl, plan: TargetSpellings): ModuleDecl {
   const names = new Map(
@@ -15,16 +16,7 @@ export function lowerBareUniforms(m: ModuleDecl, plan: TargetSpellings): ModuleD
   const blocks = new Map<string, { block: string; member: string }>();
   const structs: StructDecl[] = [];
   const bindings = m.bindings.map((b) => {
-    if (
-      b.space !== 'uniform' ||
-      b.owner === 'host' ||
-      !(
-        (b.type.kind === 'scalar' && b.type.scalar !== 'bool') ||
-        (b.type.kind === 'vec' && b.type.elem !== 'bool') ||
-        (b.type.kind === 'mat' && b.type.elem === 'f32' && b.type.rows !== 2)
-      )
-    )
-      return b;
+    if (b.space !== 'uniform' || b.owner === 'host' || !isBareBlockType(b.type)) return b;
     const spelling = names.get(b.name);
     if (spelling === undefined)
       throw new UnsupportedFeatureError(

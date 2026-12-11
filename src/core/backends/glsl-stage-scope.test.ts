@@ -60,7 +60,9 @@ describe('glsl-es300 — per-stage emit scope (stage reachability)', () => {
     const fs = emitGlslModule(scopeMod, 'fragment');
     expect(fs).toContain('df64_add(');
     expect(fs).toContain('uniform highp sampler2D _fp64;');
-    expect(fs).toMatch(/layout\(std140\) uniform ScopeU \{[\s\S]*\} su;/);
+    expect(fs).toMatch(
+      /struct ScopeU \{[\s\S]*layout\(std140\) uniform su_block_ \{\s*ScopeU su;\s*\};/,
+    );
   });
 
   it('a helper reached by BOTH stages stays in both; a fragment-only helper stays out of vertex', () => {

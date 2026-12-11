@@ -34,6 +34,7 @@ export interface RunContext {
   readonly pass: WebGLProgram;
   readonly scatter: WebGLProgram;
   readonly ctl: WebGLBuffer;
+  readonly resume: () => void;
   readonly lens: Uint32Array;
 }
 

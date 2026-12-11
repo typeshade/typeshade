@@ -1,5 +1,6 @@
 import { compile, gpuDone } from '../../core/gl-compute.js';
 import type { GlFormat } from './format.js';
+import { pixelState } from '../../core/gl-default-state.js';
 import type { GlState } from './state.js';
 import { texelBytes as bytesOfTexel } from './texel-bytes.js';
 
@@ -35,6 +36,7 @@ function depthToColour(s: GlState, tex: WebGLTexture, w: number, h: number): Web
   gl.disable(gl.BLEND);
   gl.disable(gl.CULL_FACE);
   gl.disable(gl.SCISSOR_TEST);
+  pixelState(gl);
   gl.colorMask(true, true, true, true);
   gl.useProgram(program);
   gl.activeTexture(gl.TEXTURE0);
@@ -84,6 +86,7 @@ export async function readTexels(
   const texels = w * h;
   const lanes = cls === 'packed' ? 1 : 4;
   const size = texels * lanes * (cls === 'bytes' ? 1 : 4);
+  pixelState(gl);
   const buffer = gl.createBuffer()!;
   gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buffer);
   gl.bufferData(gl.PIXEL_PACK_BUFFER, size, gl.STREAM_READ);
@@ -107,6 +110,7 @@ export async function readTexels(
   gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
   if (scratch !== undefined) gl.deleteTexture(scratch);
   await gpuDone(gl);
+  pixelState(gl);
   const raw = new ArrayBuffer(size);
   gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buffer);
   gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, new Uint8Array(raw));

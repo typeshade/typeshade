@@ -4,6 +4,7 @@
 // binding the GLSL respells is still bound by what the author wrote.
 //
 // Verifies: Rule 11.10 (docs/language-design.md; traced in reqs/).
+import { glslNameOf as glslOfBinding } from './manifest-types.js';
 import { describe, expect, it } from 'vitest';
 import { packModule } from '../compiler/ts/pack.js';
 import {
@@ -66,7 +67,7 @@ const pack = () => {
 const glslNameOf = (p: ReturnType<typeof pack>, name: string): string => {
   const b = p.bindings.find((x) => x.name === name);
   if (b === undefined) throw new Error(`no binding "${name}"`);
-  return b.emittedGlsl;
+  return glslOfBinding(b);
 };
 
 describe('the manifest records GLSL names of the WebGL2 maps (Proposal 0070, C7)', () => {

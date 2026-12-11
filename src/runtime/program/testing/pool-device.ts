@@ -72,6 +72,7 @@ export function poolDevice(limits: Record<string, number> = {}) {
     finish: () => ({}),
   });
   const device = {
+    lost: new Promise<never>(() => undefined),
     features: new Set<string>(),
     limits,
     queue: {

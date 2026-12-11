@@ -3,7 +3,7 @@
 // No storage access declaration changes: even different bindings may alias, so
 // any write to a non-local root, barrier or effectful call rejects the loop.
 import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../../ir/index.js';
-import { familyIndices, freshTemp, namesVisibleIn, tempCounter } from '../fresh-names.js';
+import { freshTemp, namesVisibleIn, tempCounter } from '../fresh-names.js';
 import { eachExpr, eachStmtExpr, mapChildren } from '../../ir/visit.js';
 import {
   bodyHasEffectfulCall,
@@ -22,7 +22,7 @@ import {
   rootName,
 } from './expr-utils.js';
 import { mapExpr } from './ir-transform.js';
-import { analyzeLoop, seedSuffix, tryUnroll, UNROLL_NAME } from './unroll.js';
+import { analyzeLoop, seedSuffix, tryUnroll } from './unroll.js';
 
 type Loop = Extract<Stmt, { s: 'for' }>;
 
@@ -36,8 +36,8 @@ function reuseInFunction(
   if (bodyHasRaw(f.body)) return f;
   const locals = new Set<string>();
   collectLocals(f.body, locals);
-  const counter = { n: seedSuffix(f.body), used: familyIndices(UNROLL_NAME, visibleIn(f)) };
-  const taken = new Set([...locals, ...f.params.map((p) => p.name)]);
+  const counter = { n: seedSuffix(f.body) };
+  const taken = visibleIn(f);
   for (const s of f.body)
     eachStmtExpr(s, (e) =>
       eachExpr(e, (x) => {
@@ -45,7 +45,7 @@ function reuseInFunction(
         if (name !== undefined) taken.add(name);
       }),
     );
-  const loadTemps = tempCounter(['_load'], taken, new Set([...visibleIn(f), ...taken]));
+  const loadTemps = tempCounter(['_load'], taken, taken);
   const tryReuse = (outer: Loop): Stmt[] | undefined => {
     if (outer.body.length !== 1 || outer.body[0]!.s !== 'for') return undefined;
     const inner = outer.body[0];
@@ -112,7 +112,7 @@ function reuseInFunction(
     };
     for (const s of inner.body) mapStmtValue(s, gather);
     if (candidates.size === 0 || candidates.size * b.seq.length > 8) return undefined;
-    const expanded = tryUnroll(inner, counter, 192);
+    const expanded = tryUnroll(inner, counter, 192, undefined, undefined, taken);
     if (!expanded) return undefined;
     const cached = new Map<string, Expr>(),
       preheader: Stmt[] = [];

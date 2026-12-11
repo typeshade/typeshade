@@ -13,10 +13,11 @@
 //
 // Implements: Rule 3.2, Rule 3.3, Rule 3.4 (docs/language-design.md; traced in reqs/).
 
-import type { Expr, FuncDecl, ModuleDecl, ShaderType } from './ir/index.js';
+import type { ModuleDecl, ShaderType } from './ir/index.js';
 import { stageOf } from './ir/index.js';
-import { eachExpr, eachStmtExpr } from './ir/visit.js';
 import { collectLocals } from './passes/opt/expr-utils.js';
+import { constantsReadBy } from './spelling-const-reads.js';
+import { planUniformBlocks, type UniformBlockSpelling } from './spelling-uniform-blocks.js';
 import { predeclaredFunctionNames } from './passes/predeclared-names.js';
 import { freshSpelling } from './passes/variable-names.js';
 import {
@@ -60,7 +61,7 @@ export interface TargetSpellings {
   readonly hostStructs: ReadonlySet<string>;
   /** Private GLSL blocks for bare uniforms, keyed by authored binding name (change 0127).
    *  Kept in the inherited plan so independently pruned stages link the same block. */
-  readonly uniformBlocks: ReadonlyMap<string, { readonly block: string; readonly member: string }>;
+  readonly uniformBlocks: ReadonlyMap<string, UniformBlockSpelling>;
 }
 
 /** The plan of one module: a spelling per target. */
@@ -158,28 +159,6 @@ function collisionSet(m: ModuleDecl, t: SpellTarget): Set<string> {
     if (spelled !== undefined) out.add(spelled);
   }
   return out;
-}
-
-/** The names of the module constants that `f` reads, and that each function it calls reads, in
- *  the order they are first read. The optimizer may inline a callee into `f`, which then reads what
- *  the callee read. A call by the name of a function of the module is taken for a call of it. */
-function constantsReadBy(f: FuncDecl, byName: ReadonlyMap<string, FuncDecl>): Set<string> {
-  const names = new Set<string>();
-  const seen = new Set<FuncDecl>();
-  const walk = (g: FuncDecl): void => {
-    if (seen.has(g)) return;
-    seen.add(g);
-    const visit = (e: Expr): void => {
-      if (e.op === 'constref') names.add(e.name);
-      else if (e.op === 'call') {
-        const callee = byName.get(e.fn);
-        if (callee !== undefined) walk(callee);
-      }
-    };
-    for (const s of g.body) eachStmtExpr(s, (e) => eachExpr(e, visit));
-  };
-  walk(f);
-  return names;
 }
 
 /** The plan of one target. Each kind is allocated once per distinct authored name, in the order
@@ -283,6 +262,7 @@ function planTarget(m: ModuleDecl, t: SpellTarget): TargetSpellings {
         (t === 'wgsl' ? WGSL_PREDECLARED : GLSL_ES300_BUILTIN_FUNCTIONS).has(name)) ||
       (entryParams.has(name) && helperNames.has(name)) ||
       (entryParams.has(name) && structNames.has(name)) ||
+      (t === 'glsl' && entryParams.has(name) && GLSL_WRITER_GLOBALS.has(name)) ||
       (glslInterfaceNames.has(name) && GLSL_ES300_BUILTIN_FUNCTIONS.has(name)),
     unspell,
   );
@@ -316,23 +296,10 @@ function planTarget(m: ModuleDecl, t: SpellTarget): TargetSpellings {
 
   // These declarations exist only in lowered GLSL. Allocate before entry pruning, from the
   // same collision set as authored spellings; no WGSL name or public binding type changes.
-  const uniformBlocks = new Map<string, { block: string; member: string }>();
-  if (t === 'glsl') {
-    for (const b of m.bindings) {
-      if (
-        b.space !== 'uniform' ||
-        b.owner === 'host' ||
-        !['scalar', 'vec', 'mat', 'f64'].includes(b.type.kind)
-      )
-        continue;
-      const fresh = (stem: string): string => {
-        const name = freshSpelling(stem, (n) => taken.has(n), hidesPredeclared);
-        taken.add(name);
-        return name;
-      };
-      uniformBlocks.set(b.name, { block: fresh(`${b.name}_block`), member: fresh('_value') });
-    }
-  }
+  const uniformBlocks =
+    t === 'glsl'
+      ? planUniformBlocks(m, taken, (name) => bindings.get(name) ?? name, hidesPredeclared)
+      : new Map<string, UniformBlockSpelling>();
 
   return {
     funcs,

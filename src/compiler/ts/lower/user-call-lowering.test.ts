@@ -1,9 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { bothHalves, bothRefuse, bothTake } from '../../../testing/both-halves.js';
+import {
+  bothHalves,
+  bothRefuse,
+  bothTake,
+  NO_LIBRARY_WARNING,
+} from '../../../testing/both-halves.js';
 
 const HEAD = '"use typeshade"\n';
 
-const wgslOf = (source: string): string => bothTake(source).result.wgsl ?? '';
+const wgslOf = (source: string): string =>
+  bothTake(source, { allowedWarnings: [NO_LIBRARY_WARNING] }).result.wgsl ?? '';
 
 describe('an argument is checked against the parameter it is written for', () => {
   it('a bare integer literal takes the type of an i32 or u32 parameter', () => {

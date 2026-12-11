@@ -426,11 +426,15 @@ by an eighth (the last item):
   the `TypedPropertyDescriptor` TypeScript checks a method's decorator against, which carries no
   span. A malformed `builtin` argument is `TS8024` on the whole decorator; a malformed
   `location` argument is `TS8028` there. These refusals absorb TypeScript's reports inside
-  that decorator too. In the attribute-type spelling, only TS2344 on the first type argument
+  that decorator too. In the attribute-type spelling, TS2344 on the first type argument
   merges into the compiler's argument-shape refusal, or its `TS8024` on the exact unknown
-  builtin-name span. That name-span merge applies only to the attribute type, so a user-defined
-  type named `builtin` retains its own constraint error. Independent value-type and option
-  errors remain visible.
+  builtin-name span, and TS2344 on the options argument of `location<…>` merges into the
+  `TS8028`, `TS8010` or `TS8020` that the compiler gives for an option inside it. For a wrong
+  option value, the editor shows the compiler's sentence and no TS2344. TS2344 stays only where
+  the compiler takes the form, such as an options type of the author's own with a narrower
+  constraint (`type Opt<T extends "flat">` written as `Opt<"linear">`). That name-span merge
+  applies only to the attribute type, so a user-defined type named `builtin` retains its own
+  constraint error. Independent value-type and option errors remain visible.
 - **What the compiler refused whole.** A TypeScript error about something the compiler refused
   together with what it holds (proposal 0008) goes: one inside a refused `throw`, `await`,
   `yield`, template string or spread, inside an async function or a generator, or inside a
@@ -1237,7 +1241,7 @@ Document versions, for either adapter:
   same span as the place. Two spans are the same when they end together and start together or
   with only `export`, optionally `default`, and whitespace and comments between their starts,
   which the linked program can drop. A nested expression is another span. So a mistake of an imported file itself is located in that
-  file, and that file's document shows it. A refusal that only a use makes is located in the
+  file, and that file's document shows it. A clash between a declaration of the entry and one of an imported file (`TS8023`: a binding, an override or an entry point of one name) is located at the entry's declaration, so the entry's document shows it. A refusal that only a use makes is located in the
   first file of the chain that reports it at its place: the file that writes the use when its
   own program makes the refusal there, and a file above it shows nothing. A file whose own
   program reports the refusal at another of its calls is no owner: the next file up takes it,

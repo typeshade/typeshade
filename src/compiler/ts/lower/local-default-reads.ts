@@ -1,7 +1,8 @@
-import type ts from 'typescript';
+import ts from 'typescript';
 import type { Expr, FuncDecl } from '../../../core/ir/nodes.js';
 import { TS_CODES } from '../codes.js';
 import { makeDiagnostic, type TsCompilerDiagnostic } from '../diagnostic.js';
+import { declarationOf, functionAround } from './closures.js';
 import {
   deferUnsupportedDefault,
   isLocalDefaults,
@@ -10,10 +11,35 @@ import {
 
 const READS_A_NAME = new Set<string>([TS_CODES.UNKNOWN_NAME, TS_CODES.UNKNOWN_FN]);
 
+function identifierAt(
+  root: ts.Node,
+  sourceFile: ts.SourceFile,
+  start: number,
+): ts.Identifier | undefined {
+  let found: ts.Identifier | undefined;
+  const visit = (node: ts.Node): void => {
+    if (ts.isIdentifier(node) && node.getStart(sourceFile) === start) found = node;
+    else ts.forEachChild(node, visit);
+  };
+  visit(root);
+  return found;
+}
+
+function readsALocalOfAFunction(
+  error: TsCompilerDiagnostic,
+  node: ts.Expression,
+  sourceFile: ts.SourceFile,
+): boolean {
+  const id = identifierAt(node, sourceFile, error.start);
+  const declaration = id === undefined ? undefined : declarationOf(id);
+  return declaration !== undefined && functionAround(declaration) !== undefined;
+}
+
 export function lowerLocalDefault(
   stub: FuncDecl,
   i: number,
   final: boolean,
+  node: ts.Expression,
   diagnostics: TsCompilerDiagnostic[],
   lower: (into: TsCompilerDiagnostic[]) => Expr | undefined,
 ): Expr | undefined {
@@ -21,16 +47,15 @@ export function lowerLocalDefault(
   const said: TsCompilerDiagnostic[] = [];
   const lowered = lower(said);
   const errors = said.filter((d) => d.category === 'error');
-  if (
-    !lowered &&
-    final &&
-    errors.length > 0 &&
-    errors.every((d) => READS_A_NAME.has(d.code ?? ''))
-  ) {
+  const readsALocal = (d: TsCompilerDiagnostic): boolean =>
+    READS_A_NAME.has(d.code ?? '') && readsALocalOfAFunction(d, node, node.getSourceFile());
+  if (!lowered && final && errors.length > 0 && errors.every(readsALocal)) {
     deferUnsupportedDefault(stub, i);
     return undefined;
   }
-  diagnostics.push(...said);
+  diagnostics.push(
+    ...(lowered || !final ? said : said.filter((d) => !errors.includes(d) || !readsALocal(d))),
+  );
   return lowered;
 }
 

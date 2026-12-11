@@ -1,6 +1,7 @@
 import ts from 'typescript';
 import { TS_CODES, type TsCode } from './codes.js';
 import type { SourceSpan } from '../../core/ir/span.js';
+import { isNumericSuffixAt, numericSuffixesOf, numericSuffixMessage } from './numeric-suffix.js';
 
 /**
  * A source diagnostic produced while TypeShade analyzes or compiles TypeScript shader code.
@@ -113,19 +114,32 @@ export function backendDiagnostic(
 }
 
 export function syntaxDiagnostics(sourceFile: ts.SourceFile): TsCompilerDiagnostic[] {
-  const parsed = parseDiagnosticsOf(sourceFile).map((d) => {
-    const start = Math.min(d.start ?? 0, sourceFile.text.length);
-    const end = Math.min(start + (d.length ?? 0), sourceFile.text.length);
-    return diagnosticForSpan(
+  const suffixes = numericSuffixesOf(sourceFile);
+  const parsed = parseDiagnosticsOf(sourceFile)
+    .filter((d) => !isNumericSuffixAt(sourceFile, d.start ?? -1))
+    .map((d) => {
+      const start = Math.min(d.start ?? 0, sourceFile.text.length);
+      const end = Math.min(start + (d.length ?? 0), sourceFile.text.length);
+      return diagnosticForSpan(
+        sourceFile,
+        start,
+        end,
+        ts.flattenDiagnosticMessageText(d.messageText, ' '),
+        TS_CODES.SYNTAX,
+        categoryOf(d.category),
+      );
+    });
+  const refused = suffixes.map((suffix) =>
+    diagnosticForSpan(
       sourceFile,
-      start,
-      end,
-      ts.flattenDiagnosticMessageText(d.messageText, ' '),
-      TS_CODES.SYNTAX,
-      categoryOf(d.category),
-    );
-  });
-  return [...parsed, ...stringExportNames(sourceFile)];
+      suffix.literalStart,
+      suffix.suffixStart + 1,
+      numericSuffixMessage(sourceFile, suffix),
+      TS_CODES.UNSUPPORTED,
+      'error',
+    ),
+  );
+  return [...parsed, ...refused, ...stringExportNames(sourceFile)];
 }
 
 function stringExportNames(sourceFile: ts.SourceFile): TsCompilerDiagnostic[] {

@@ -34,7 +34,7 @@ export const DEVICE_STATE_ROWS: readonly Row[] = [
     kind: 'WebGPU interface member',
     name: '`GPUDevice.features`',
     covers: ['GPUDevice.features'],
-    evidence: 'src/runtime/runtime.ts#createRuntime~"requiredFeatures"',
+    evidence: 'src/runtime/runtime/request-own-device.ts#requestOwnDevice~"requiredFeatures"',
     webgpu: andGap(
       typed('src/runtime/runtime.test.ts', 'requested from programs (Rule 10.2)'),
       6,

@@ -53,14 +53,30 @@ const ARRAYS = {
   i32: Int32Array,
 } as const;
 
+const BYTES = {
+  unorm8: 1,
+  snorm8: 1,
+  uint8: 1,
+  sint8: 1,
+  uint16: 2,
+  sint16: 2,
+  f32: 4,
+  u32: 4,
+  i32: 4,
+} as const;
+
 type Texels =
   Uint8Array | Int8Array | Uint16Array | Int16Array | Float32Array | Uint32Array | Int32Array;
 
 /** Why a texture of `format` is not supported yet on the CPU tier (Rule 11.7), or undefined. */
+export function cpuFormatNames(): string {
+  return Object.keys(FORMATS).join(', ');
+}
+
 export function cpuFormatGap(format: string): string | undefined {
   return FORMATS[format] !== undefined
     ? undefined
-    : `a ${format} texture is not supported yet on the CPU tier (Rule 11.7); the CPU tier holds ${Object.keys(FORMATS).join(', ')}`;
+    : `a ${format} texture is not supported yet on the CPU tier (Rule 11.7); the CPU tier holds ${cpuFormatNames()}`;
 }
 
 /**
@@ -77,7 +93,7 @@ export class CpuTexture {
   readonly #n: number;
   readonly #e: Element;
 
-  constructor(width: number, height: number, format: string) {
+  constructor(width: number, height: number, format: string, memory?: ArrayBuffer) {
     const f = FORMATS[format];
     if (f === undefined) throw new TypeError(cpuFormatGap(format));
     this.format = format;
@@ -85,7 +101,11 @@ export class CpuTexture {
     this.height = height;
     this.#n = f.n;
     this.#e = f.e;
-    this.texels = new ARRAYS[f.e](width * height * f.n);
+    this.texels = new ARRAYS[f.e](
+      memory ?? new ArrayBuffer(width * height * f.n * BYTES[f.e]),
+      0,
+      width * height * f.n,
+    );
   }
 
   /** The CPU tier's copy of an `ImageData`: an `rgba8unorm` texture of its bytes. */
@@ -160,6 +180,25 @@ export class CpuTexture {
     return this.format === 'bgra8unorm' && c !== 3 ? 2 - c : c;
   }
 }
+
+export const CPU_MEMORY: unique symbol = Symbol.for('typeshade.cpuMemory') as never;
+
+export interface CpuMemory {
+  readonly texture: CpuTexture;
+  flush(): Promise<void>;
+}
+
+export interface HasCpuMemory {
+  readonly width: number;
+  readonly height: number;
+  readonly format: string;
+  [CPU_MEMORY](): Promise<CpuMemory>;
+}
+
+export const hasCpuMemory = (v: unknown): v is HasCpuMemory =>
+  typeof v === 'object' &&
+  v !== null &&
+  typeof (v as { [CPU_MEMORY]?: unknown })[CPU_MEMORY] === 'function';
 
 /** Whether `v` is a texture of the CPU tier's memory. */
 export const isCpuTexture = (v: unknown): v is CpuTexture => v instanceof CpuTexture;

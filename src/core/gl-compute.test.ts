@@ -8,6 +8,7 @@ import { compile } from '../compiler/ts/compile.js';
 import { createTypeshadeLanguageService } from '../language-service/service.js';
 import { buildGlCompute } from './passes/gl-compute.js';
 import { compile as compileGl, runGlCompute } from './gl-compute.js';
+import { hostContexts } from './gl-default-state.js';
 
 interface Failure {
   method: string;
@@ -510,5 +511,34 @@ declare const out: storage<array<f32>, "read_write">;
       ),
     );
     dispatchReleased(context);
+  });
+});
+
+describe('a host GL error that is pending when a stretch starts (N1)', () => {
+  const entry = () =>
+    buildGlCompute(
+      compile(`"use typeshade";
+declare const out: storage<array<f32>, "read_write">;
+@compute([4]) export function main(gid: builtin<"global_invocation_id">) {
+  out[gid.x] = f32(gid.x);
+}
+`).module,
+      'main',
+    );
+  const run = (host: boolean): Promise<unknown> => {
+    const context = recordingGl(false, { method: 'getError', value: GL_ERRORS['INVALID_ENUM'] });
+    if (host) hostContexts.add(context.gl);
+    return runGlCompute(context.gl, entry(), {
+      workgroups: [1, 1, 1],
+      memory: { out: new Uint32Array(4) },
+    });
+  };
+
+  it('is the draw error on the call layer context', async () => {
+    await expect(run(false)).rejects.toThrow('did not draw: WebGL2 reported INVALID_ENUM (0x500)');
+  });
+
+  it('is drained, not blamed on the draw, on a host context', async () => {
+    await expect(run(true)).rejects.not.toThrow('did not draw');
   });
 });

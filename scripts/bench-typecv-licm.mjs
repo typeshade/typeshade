@@ -53,7 +53,7 @@ for (const [variant, checkout] of [
 }
 
 async function measure({ packed, samples, warmup, repeats }) {
-  const { createRuntime, configure, array } = await import('typeshade/runtime');
+  const { createDevice, configure, array } = await import('typeshade/runtime');
   const { fuse } = await import('typeshade/fuse');
   const adapter = await navigator.gpu.requestAdapter();
   if (!adapter || !/swiftshader/i.test(adapter.info.architecture))
@@ -62,7 +62,7 @@ async function measure({ packed, samples, warmup, repeats }) {
   const device = await adapter.requestDevice({ requiredFeatures: ['timestamp-query'] });
   const errors = [];
   device.addEventListener('uncapturederror', (e) => errors.push(e.error.message));
-  configure({ runtime: await createRuntime({ device }), prefer: ['webgpu'] });
+  configure({ runtime: { device: (await createDevice({ device })).native }, prefer: ['webgpu'] });
   const workloads = {},
     all = [];
   for (const [name, copies] of [

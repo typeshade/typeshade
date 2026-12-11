@@ -2,11 +2,14 @@
 precision highp float;
 precision highp int;
 
-const float[3] WEIGHTS = float[3](0.25, 0.5, 0.25);
-layout(std140) uniform Frame {
+struct Frame {
   int steps;
   int depth;
-} frame;
+};
+const float[3] WEIGHTS = float[3](0.25, 0.5, 0.25);
+layout(std140) uniform frame_block_ {
+  Frame frame;
+};
 
 layout(std140) uniform size_block_ {
   vec2 _value_;
