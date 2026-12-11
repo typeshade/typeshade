@@ -41,6 +41,17 @@ export class ChunkLoader {
 
   private partial = new Map<number, Uint8Array>();
 
+  slice(chunk: number, local: number, length: number): Uint8Array | null {
+    const whole = this.chunks.get(chunk);
+    if (whole) return whole.subarray(local, local + length);
+    const prefix = this.partial.get(chunk);
+    return prefix && local + length <= prefix.length ? prefix.subarray(local, local + length) : null;
+  }
+
+  has(chunk: number, local: number, length: number) {
+    return this.slice(chunk, local, length) !== null;
+  }
+
   seed(chunk: number, data: Uint8Array, partial = false) {
     if (partial) this.partial.set(chunk, data);
     else this.chunks.set(chunk, data);

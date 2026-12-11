@@ -39,7 +39,7 @@ export async function runStills(b: any, config: any) {
     const r = await fetch(`${config.data}/c${c}.bin`, { cache: 'no-store' });
     loader.chunks.set(c, new Uint8Array(await r.arrayBuffer()));
   }
-  for (const t of set.tiles) pool.upload(t, loader.chunks, 0, protectedTiles);
+  for (const t of set.tiles) pool.upload(t, loader.slice.bind(loader), 0, protectedTiles);
   const root = set.root;
   const focus: Vec3 = [(root.lo[0] + root.hi[0]) / 2, (root.lo[1] + root.hi[1]) / 2 - 0.3, (root.lo[2] + root.hi[2]) / 2];
   const us = Array.from({ length: 12 }, (_, i) => (i + 0.5) / 12);

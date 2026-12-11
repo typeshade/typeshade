@@ -70,7 +70,7 @@ async function runPath(b: Boot) {
   const root = set.root;
   const protectedTiles = new Set<number>(set.tiles.filter((t) => t.level <= 1).map((t) => t.index));
   const focus: Vec3 = [(root.lo[0] + root.hi[0]) / 2, (root.lo[1] + root.hi[1]) / 2 - 0.3, (root.lo[2] + root.hi[2]) / 2];
-  pool.upload(root, loader.chunks, 0, protectedTiles);
+  pool.upload(root, loader.slice.bind(loader), 0, protectedTiles);
   const clocks = new Map<number, number>();
   const everDrawn = new Set<number>();
   const waits: number[] = [];
@@ -86,7 +86,7 @@ async function runPath(b: Boot) {
     for (const m of cut.missing) {
       if (pool.resident(m.tile)) continue;
       uploads.push({ tile: m.tile, cls, distance: m.distance });
-      if (!loader.chunks.has(m.tile.chunk)) out.push({ chunk: m.tile.chunk, cls, level: m.tile.level, distance: m.distance });
+      if (!loader.has(m.tile.chunk, m.tile.offset - m.tile.chunk * set.chunkBytes, m.tile.length)) out.push({ chunk: m.tile.chunk, cls, level: m.tile.level, distance: m.distance });
     }
   };
 
@@ -125,8 +125,8 @@ async function runPath(b: Boot) {
     let done = 0;
     for (const item of uploads) {
       if (done >= config.uploadsPerFrame) break;
-      if (!loader.chunks.has(item.tile.chunk)) continue;
-      if (pool.upload(item.tile, loader.chunks, frameNo, protectedTiles)) {
+      if (!loader.has(item.tile.chunk, item.tile.offset - item.tile.chunk * set.chunkBytes, item.tile.length)) continue;
+      if (pool.upload(item.tile, loader.slice.bind(loader), frameNo, protectedTiles)) {
         done++;
         const started = clocks.get(item.tile.index);
         if (started !== undefined) {
@@ -219,7 +219,7 @@ async function runFull(b: Boot) {
   });
   const tFetched = now();
   const leaves = set.tiles.filter((t) => t.children.length === 0);
-  for (const t of leaves) pool.upload(t, loader.chunks, 0, new Set());
+  for (const t of leaves) pool.upload(t, loader.slice.bind(loader), 0, new Set());
   const tUploaded = now();
   renderer.draw(
     renderer.offscreen.createView(),

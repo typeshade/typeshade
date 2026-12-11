@@ -270,9 +270,22 @@ for (const t of tiles) Object.assign(t, encodeTile(t));
 const slotVerts = Math.max(...tiles.map((t) => t.vcount));
 const slotTris = Math.max(...tiles.map((t) => t.tcount));
 
-const HEADER = 80;
+const HEADER = 96;
+const SUBTREE_DEPTH = 3;
 const ENTRY = 32;
-const availBytes = Math.ceil(bitCount / 32) * 4;
+const subtrees = new Map();
+const subtreeOf = (t) => {
+  const rootLevel = Math.floor(t.level / SUBTREE_DEPTH) * SUBTREE_DEPTH;
+  const rootMorton = Math.floor(t.morton / 8 ** (t.level - rootLevel));
+  return { key: levelBase(rootLevel) + rootMorton, local: levelBase(t.level - rootLevel) + (t.morton % 8 ** (t.level - rootLevel)) };
+};
+for (const t of tiles) {
+  const { key, local } = subtreeOf(t);
+  if (!subtrees.has(key)) subtrees.set(key, new Uint32Array(3));
+  subtrees.get(key)[local >> 5] |= 1 << (local & 31);
+}
+const subtreeKeys = [...subtrees.keys()].sort((a, b) => a - b);
+const availBytes = subtreeKeys.length * 16;
 const tableOffset = HEADER + availBytes;
 const front = tableOffset + tiles.length * ENTRY;
 
@@ -327,10 +340,13 @@ fv.setUint32(64, fullTris, true);
 fv.setUint32(68, vertexCount, true);
 fv.setUint32(72, slotVerts, true);
 fv.setUint32(76, slotTris, true);
-const availView = new Uint32Array(file.buffer, HEADER, availBytes / 4);
+fv.setUint32(80, subtreeKeys.length, true);
+fv.setUint32(84, SUBTREE_DEPTH, true);
+subtreeKeys.forEach((key, i) => {
+  fv.setUint32(HEADER + i * 16, key, true);
+  subtrees.get(key).forEach((w, k) => fv.setUint32(HEADER + i * 16 + 4 + k * 4, w, true));
+});
 tiles.forEach((t, i) => {
-  const bit = bitIndex(t);
-  availView[bit >> 5] |= 1 << (bit & 31);
   const e = tableOffset + i * ENTRY;
   fv.setUint32(e, t.offset, true);
   fv.setUint32(e + 4, t.data.length, true);
@@ -365,6 +381,8 @@ for (let l = 0; l < levelCount; l++) {
 }
 const summary = {
   options: { leaf: LEAF, chunk: CHUNK, lock, ratio },
+  subtrees: subtreeKeys.length,
+  frontMatterBytes: front,
   sourceTriangles: rawIndices.length / 3,
   fullTriangles: fullTris,
   vertices: vertexCount,

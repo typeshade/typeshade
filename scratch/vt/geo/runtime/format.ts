@@ -46,14 +46,28 @@ export function parseFirstBlock(buffer: ArrayBuffer): Tileset {
   const fileSize = view.getUint32(32, true);
   const boundsMin = [0, 1, 2].map((k) => view.getFloat32(36 + k * 4, true)) as [number, number, number];
   const boundsStep = [0, 1, 2].map((k) => view.getFloat32(48 + k * 4, true)) as [number, number, number];
-  const bitCount = levelBase(levelCount);
-  const bitToTile = new Int32Array(bitCount).fill(-1);
+  const subtreeCount = view.getUint32(80, true);
+  const depth = view.getUint32(84, true);
+  const bits: number[] = [];
+  for (let i = 0; i < subtreeCount; i++) {
+    const key = view.getUint32(availOffset + i * 16, true);
+    let rootLevel = 0;
+    while (key >= levelBase(rootLevel + depth)) rootLevel += depth;
+    const rootMorton = key - levelBase(rootLevel);
+    for (let local = 0; local < levelBase(depth); local++) {
+      const word = view.getUint32(availOffset + i * 16 + 4 + (local >> 5) * 4, true);
+      if (!((word >>> (local & 31)) & 1)) continue;
+      let l = 0;
+      while (local >= levelBase(l + 1)) l++;
+      bits.push(levelBase(rootLevel + l) + rootMorton * 8 ** l + (local - levelBase(l)));
+    }
+  }
+  bits.sort((a, b) => a - b);
+  const bitToTile = new Map<number, number>();
   const tiles: Tile[] = [];
   let level = 0;
-  for (let bit = 0; bit < bitCount && tiles.length < tileCount; bit++) {
+  for (const bit of bits) {
     while (bit >= levelBase(level + 1)) level++;
-    const word = view.getUint32(availOffset + (bit >> 5) * 4, true);
-    if (!((word >>> (bit & 31)) & 1)) continue;
     const e = tableOffset + tiles.length * 32;
     const packed = view.getUint32(e + 12, true);
     const lo = [0, 1, 2].map((k) => boundsMin[k] + view.getUint16(e + 16 + k * 2, true) * boundsStep[k]) as [number, number, number];
@@ -77,13 +91,14 @@ export function parseFirstBlock(buffer: ArrayBuffer): Tileset {
       children: [],
       chunk: Math.floor(offset / chunkBytes),
     };
-    bitToTile[bit] = tile.index;
+    bitToTile.set(bit, tile.index);
     tiles.push(tile);
   }
+  if (tiles.length !== tileCount) throw new Error(`availability lists ${tiles.length} tiles, header says ${tileCount}`);
   for (const t of tiles) {
     if (t.level === 0) continue;
     const parentBit = levelBase(t.level - 1) + Math.floor(t.morton / 8);
-    const parent = tiles[bitToTile[parentBit]];
+    const parent = tiles[bitToTile.get(parentBit)!];
     t.parent = parent;
     parent.children.push(t);
   }
@@ -104,9 +119,5 @@ export function parseFirstBlock(buffer: ArrayBuffer): Tileset {
   };
 }
 
-export const tileBytes = (set: Tileset, tile: Tile, chunks: Map<number, Uint8Array>): Uint8Array | null => {
-  const data = chunks.get(tile.chunk);
-  if (!data) return null;
-  const local = tile.offset - tile.chunk * set.chunkBytes;
-  return data.subarray(local, local + tile.length);
-};
+export const tileBytes = (set: Tileset, tile: Tile, slice: (chunk: number, local: number, length: number) => Uint8Array | null): Uint8Array | null =>
+  slice(tile.chunk, tile.offset - tile.chunk * set.chunkBytes, tile.length);

@@ -52,9 +52,9 @@ export class TilePool {
     return true;
   }
 
-  upload(tile: Tile, chunks: Map<number, Uint8Array>, frame: number, protectedTiles: Set<number>) {
+  upload(tile: Tile, slice: (chunk: number, local: number, length: number) => Uint8Array | null, frame: number, protectedTiles: Set<number>) {
     if (this.slotOf.has(tile.index)) return true;
-    const bytes = tileBytes(this.set, tile, chunks);
+    const bytes = tileBytes(this.set, tile, slice);
     if (!bytes) return false;
     if (this.free.length === 0 && !this.evict(frame, protectedTiles)) return false;
     const slot = this.free.pop()!;
