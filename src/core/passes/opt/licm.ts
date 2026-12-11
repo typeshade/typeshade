@@ -14,6 +14,7 @@
 
 import type { Expr, Stmt, ModuleDecl, FuncDecl } from '../../ir/index.js';
 import { mapStmtExpr } from '../../ir/visit.js';
+import { freshTemp, namesVisibleIn, tempCounter } from '../fresh-names.js';
 import {
   bodyHasEffectfulCall,
   fnReads,
@@ -77,15 +78,12 @@ function hoistLocalInputs(
   writes: FnWrites,
   reads: FnReads,
   bounds: TripBounds,
+  visibleIn: (f: FuncDecl) => Set<string>,
 ): FuncDecl {
   const locals = new Set<string>();
   collectLocals(f.body, locals);
-  let n = 0;
+  const counter = tempCounter(['_licm'], locals, visibleIn(f));
   let changed = false;
-  for (const name of locals) {
-    const match = /^_licm(\d+)$/.exec(name);
-    if (match) n = Math.max(n, Number(match[1]) + 1);
-  }
   const block = (body: readonly Stmt[], outer: ReadonlySet<string>): Stmt[] => {
     const visible = new Set(outer);
     const result: Stmt[] = [];
@@ -109,7 +107,7 @@ function hoistLocalInputs(
               const key = keyOf(e);
               let name = temps.get(key);
               if (name === undefined) {
-                name = `_licm${n++}`;
+                name = freshTemp('_licm', counter);
                 temps.set(key, name);
                 locals.add(name);
                 changed = true;
@@ -270,6 +268,7 @@ function licmFn(
   writes: FnWrites,
   reads: FnReads,
   bounds: TripBounds,
+  visibleIn: (f: FuncDecl) => Set<string>,
   bindings: ReadonlySet<string>,
 ): FuncDecl {
   if (bodyHasRaw(f.body)) return f;
@@ -287,7 +286,7 @@ function licmFn(
   const fnBindings = new Set([...bindings].filter((b) => !shadowed.has(b)));
   const invariants = new Map<string, Expr>();
   for (const s of f.body) gatherStmt(s, false, noHoist, invariants, reads, fnBindings);
-  if (invariants.size === 0) return hoistLocalInputs(f, writes, reads, bounds);
+  if (invariants.size === 0) return hoistLocalInputs(f, writes, reads, bounds, visibleIn);
 
   const temp = new Map<string, string>();
   const lets: Stmt[] = [];
@@ -295,13 +294,9 @@ function licmFn(
   // a const/copy-prop round can expose a NEW hoistable compound after a first
   // hoist already emitted `_licm0`; a reset counter would redeclare it (backend
   // compile error — nothing re-validates post-optimize). Same seeding as cse/gvn.
-  let n = 0;
-  for (const existing of noHoist) {
-    const mm = /^_licm(\d+)$/.exec(existing);
-    if (mm) n = Math.max(n, Number(mm[1]) + 1);
-  }
+  const counter = tempCounter(['_licm'], noHoist, visibleIn(f));
   for (const [k, e] of invariants) {
-    const name = `_licm${n++}`;
+    const name = freshTemp('_licm', counter);
     temp.set(k, name);
     lets.push({ s: 'let', name, expr: e });
   }
@@ -312,7 +307,7 @@ function licmFn(
     return mapChildren(e, replace);
   };
   const newBody = f.body.map((s) => mapStmtExpr(s, replace));
-  return hoistLocalInputs({ ...f, body: [...lets, ...newBody] }, writes, reads, bounds);
+  return hoistLocalInputs({ ...f, body: [...lets, ...newBody] }, writes, reads, bounds, visibleIn);
 }
 
 /** Hoist loop-invariant input-only and scoped local-input expressions. Pure (module -> module). */
@@ -327,6 +322,10 @@ export function licm(m: ModuleDecl): ModuleDecl {
       bounds.set(c.name, c.wgslValue);
     }
   }
+  const visibleIn = (f: FuncDecl): Set<string> => namesVisibleIn(m, f);
   const bindingNames = new Set(m.bindings.map((b) => b.name));
-  return { ...m, funcs: m.funcs.map((f) => licmFn(f, writes, reads, bounds, bindingNames)) };
+  return {
+    ...m,
+    funcs: m.funcs.map((f) => licmFn(f, writes, reads, bounds, visibleIn, bindingNames)),
+  };
 }

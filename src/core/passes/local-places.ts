@@ -33,6 +33,7 @@
 
 import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../ir/nodes.js';
 import { eachExpr, eachStmtExpr, mapChildren, mapStmtExpr } from '../ir/visit.js';
+import { namesVisibleIn } from './fresh-names.js';
 import {
   atomicWriteRoot,
   callWrites,
@@ -240,7 +241,7 @@ export function readLocalsInPlace(m: ModuleDecl): ModuleDecl {
   let changed = false;
   const funcs = m.funcs.map((f) => {
     if (bodyHasRaw(f.body)) return f;
-    const taken = namesOf(f);
+    const taken = new Set([...namesOf(f), ...namesVisibleIn(m, f)]);
     const writtenAnywhere = writtenIn(f.body, writes);
     let n = 0;
     const fresh = (): string => {

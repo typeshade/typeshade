@@ -85,6 +85,21 @@ describe('inlineLinearAll — linear multi-statement inlining', () => {
     );
   });
 
+  it('skips an index of the copy family that a declared name uses (Rule 3.2)', () => {
+    const m = module({
+      funcs: [
+        vnoise,
+        fn('_inl0_k', { x: f32T }, f32T, ({ x }, b) => b.ret(x.mul(2))),
+        fn('caller', { x: f32T }, f32T, ({ x }, b) => {
+          b.ret(vnoise({ p: x }).mul(3));
+        }),
+      ],
+    });
+    const wgsl = emitModule(inlineLinearAll(m));
+    expect(wgsl).not.toMatch(/\b_inl0_[ac]\b/);
+    expect(wgsl).toMatch(/_inl1_/);
+  });
+
   it('spliced local names never form GLSL-reserved double underscores', () => {
     // The lift renames a helper local (the optimizer names them `_cse0`/`_v0`)
     // under an instance prefix; a naive join makes `__`, which GLSL ES rejects.

@@ -1,4 +1,5 @@
 import type { Expr, Stmt } from '../../../ir/index.js';
+import { freshTemp, type TempCounter } from '../../fresh-names.js';
 import { keyOf, mapChildren } from '../expr-utils.js';
 import { type EnclosingTemp, keysToBindInTallyOrder } from './choose.js';
 import { rewriteTempReads } from './positions.js';
@@ -11,7 +12,7 @@ export interface MintedTemp {
 }
 
 export interface FnScope extends TallyScope {
-  readonly next: { n: number };
+  readonly next: TempCounter;
   readonly deny: ReadonlyMap<readonly Stmt[], ReadonlySet<string>>;
   readonly minted: Map<string, MintedTemp>;
 }
@@ -70,7 +71,7 @@ function mintTempsBeforeFirstOccurrence(
   for (const [key, occur] of keys) {
     const at = firstStmtOf(occur);
     const lets = letsBeforeStmt.get(at) ?? [];
-    const name = `_gv${scope.next.n++}`;
+    const name = freshTemp('_gv', scope.next);
     lets.push({ name, expr: occur.exemplar });
     scope.minted.set(name, { block: body, key });
     letsBeforeStmt.set(at, lets);

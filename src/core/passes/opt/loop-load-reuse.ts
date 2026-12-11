@@ -3,6 +3,7 @@
 // No storage access declaration changes: even different bindings may alias, so
 // any write to a non-local root, barrier or effectful call rejects the loop.
 import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../../ir/index.js';
+import { freshTemp, namesVisibleIn, tempCounter } from '../fresh-names.js';
 import { eachExpr, eachStmtExpr, mapChildren } from '../../ir/visit.js';
 import {
   bodyHasEffectfulCall,
@@ -30,14 +31,13 @@ function reuseInFunction(
   storage: ReadonlySet<string>,
   writes: FnWrites,
   reads: FnReads,
-  moduleNames: readonly string[],
+  visibleIn: (f: FuncDecl) => Set<string>,
 ): FuncDecl {
   if (bodyHasRaw(f.body)) return f;
   const locals = new Set<string>();
   collectLocals(f.body, locals);
   const counter = { n: seedSuffix(f.body) };
-  let next = 0;
-  const taken = new Set([...locals, ...f.params.map((p) => p.name), ...moduleNames]);
+  const taken = visibleIn(f);
   for (const s of f.body)
     eachStmtExpr(s, (e) =>
       eachExpr(e, (x) => {
@@ -45,10 +45,7 @@ function reuseInFunction(
         if (name !== undefined) taken.add(name);
       }),
     );
-  for (const name of taken) {
-    const match = /^_load(\d+)$/.exec(name);
-    if (match) next = Math.max(next, Number(match[1]) + 1);
-  }
+  const loadTemps = tempCounter(['_load'], taken, taken);
   const tryReuse = (outer: Loop): Stmt[] | undefined => {
     if (outer.body.length !== 1 || outer.body[0]!.s !== 'for') return undefined;
     const inner = outer.body[0];
@@ -124,7 +121,7 @@ function reuseInFunction(
         const load = mapExpr(e, (x) =>
           x.op === 'varref' && x.name === b.name ? { op: 'lit', type: b.type, value } : x,
         );
-        const name = `_load${next++}`;
+        const name = freshTemp('_load', loadTemps);
         cached.set(keyOf(load), { op: 'varref', type: e.type, name });
         preheader.push({ s: 'let', name, expr: load });
       }
@@ -162,17 +159,6 @@ export function loopLoadReuse(m: ModuleDecl): ModuleDecl {
   const storage = new Set(m.bindings.filter((b) => b.space === 'storage').map((b) => b.name));
   const writes = fnWrites(m),
     reads = fnReads(m);
-  const moduleNames = [
-    ...m.funcs,
-    ...m.consts,
-    ...m.structs,
-    ...m.bindings,
-    ...(m.vars ?? []),
-    ...(m.externs ?? []),
-    ...(m.overrides ?? []),
-  ].map((x) => x.name);
-  return {
-    ...m,
-    funcs: m.funcs.map((f) => reuseInFunction(f, storage, writes, reads, moduleNames)),
-  };
+  const visibleIn = (f: FuncDecl): Set<string> => namesVisibleIn(m, f);
+  return { ...m, funcs: m.funcs.map((f) => reuseInFunction(f, storage, writes, reads, visibleIn)) };
 }

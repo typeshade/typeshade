@@ -1,10 +1,10 @@
 import type { Expr, FuncDecl, ModuleDecl, ShaderType, Stmt } from '../../ir/index.js';
-import { moduleDeclaredNames } from '../../ir/declared-names.js';
+import { namesVisibleIn } from '../fresh-names.js';
 import { eachExpr } from '../../ir/visit.js';
 import { armValues, type LocalVar } from './if-convert/arms.js';
 import { isCheapAndPure } from './if-convert/pure.js';
 import { parallelAssign, selectValues } from './if-convert/sequence.js';
-import { bodyHasRaw, collectLocals, collectMutatedRoots } from './expr-utils.js';
+import { bodyHasRaw, collectMutatedRoots } from './expr-utils.js';
 import { fnWrites } from '../effects.js';
 import { eachBlockStmt, eachBodyExpr, rewriteBlocks, type Fused } from './sroa/blocks.js';
 
@@ -33,9 +33,7 @@ function readCounts(f: FuncDecl): Map<string, number> {
 }
 
 function namer(m: ModuleDecl, f: FuncDecl): () => string {
-  const used = new Set<string>(f.params.map((p) => p.name));
-  collectLocals(f.body, used);
-  for (const name of moduleDeclaredNames(m)) used.add(name);
+  const used = namesVisibleIn(m, f);
   let n = 0;
   return () => {
     while (used.has(`_ifc${String(n)}`)) n++;

@@ -1,3 +1,4 @@
+// Verifies: Rule 3.2.
 import { describe, expect, it } from 'vitest';
 import { compile } from '../../../compiler/ts/compile.js';
 import { compileModule } from '../../oracle.js';
@@ -138,5 +139,46 @@ describe('reuse a storage slice across a small loop nest', () => {
     expect(hoists(out)).toHaveLength(3);
     expect(out.funcs[0]!.body.some((s) => s.s === 'let' && s.name.startsWith('_load'))).toBe(false);
     expect(compileModule(out).fns.f!(6)).toEqual([0, 0, 0, 0, 0, 0]);
+  });
+});
+
+describe('loop-load-reuse temporaries avoid an authored name (Rule 3.2)', () => {
+  it('skips a module constant named like the first hoisted slot', () => {
+    const m = loopLoadReuse(
+      fixture(
+        'values[k] += input[r] * f32(k + r + 1) + _load0 + _load1;',
+        '6',
+        '3',
+        'const _load0: f32 = 0.5;\nconst _load1: f32 = 0.25;',
+      ),
+    );
+    const names = hoists(m).map((s) => (s.s === 'let' ? s.name : ''));
+    expect(names).toHaveLength(3);
+    expect(names).not.toContain('_load0');
+    expect(names).not.toContain('_load1');
+    const withNames = compileModule(m);
+    const plain = compileModule(fixture('values[k] += input[r] * f32(k + r + 1) + 0.75;'));
+    withNames.setBinding('input', [1, 2, 3]);
+    plain.setBinding('input', [1, 2, 3]);
+    expect(withNames.fns.f!(6)).toEqual(plain.fns.f!(6));
+  });
+
+  it('skips a module constant named like an unrolled copy', () => {
+    const m = loopLoadReuse(
+      fixture(
+        'let t = input[r] * f32(k + r + 1); values[k] += t + _u0_t;',
+        '6',
+        '3',
+        'const _u0_t: f32 = 0.5;',
+      ),
+    );
+    const names: string[] = [];
+    const visit = (s: Stmt): void => {
+      if (s.s === 'let' || s.s === 'var') names.push(s.name);
+      eachStmtExpr(s, () => {}, visit);
+    };
+    for (const f of m.funcs) for (const s of f.body) visit(s);
+    expect(names.filter((n) => /^_u\d+_t$/u.test(n))).toHaveLength(3);
+    expect(names).not.toContain('_u0_t');
   });
 });

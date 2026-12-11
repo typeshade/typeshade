@@ -14,7 +14,7 @@
   "src/compiler/ts/module-vars.ts": 639,
   "src/compiler/ts/narrowing.ts": 732,
   "src/compiler/ts/semantic.ts": 684,
-  "src/compiler/ts/sequence.ts": 576,
+  "src/compiler/ts/sequence.ts": 567,
   "src/compiler/ts/source-file.ts": 800,
   "src/compiler/ts/type-map.ts": 1257,
   "src/compiler/ts/use-inference.ts": 451,

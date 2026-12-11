@@ -82,6 +82,7 @@
 
 import type { ModuleDecl, FuncDecl, Expr, Stmt } from '../ir/index.js';
 import { collectFnRefs } from '../ir/collect-refs.js';
+import { freshTemp, namesVisibleIn, tempCounter } from '../passes/fresh-names.js';
 import { bodyHasRaw, collectLocals } from '../passes/opt/expr-utils.js';
 
 /** True iff `body` — nested if/for/switch blocks included — contains a `discard`. */
@@ -233,7 +234,11 @@ function mapStmtValue(s: Stmt, f: (e: Expr) => Expr): Stmt {
   }
 }
 
-function hoistFn(f: FuncDecl, discarding: ReadonlySet<string>): FuncDecl {
+function hoistFn(
+  f: FuncDecl,
+  discarding: ReadonlySet<string>,
+  visibleIn: (f: FuncDecl) => Set<string>,
+): FuncDecl {
   if (bodyHasRaw(f.body)) return f;
   const refs = collectFnRefs(f);
   if (![...refs.calls].some((c) => discarding.has(c))) return f;
@@ -241,14 +246,9 @@ function hoistFn(f: FuncDecl, discarding: ReadonlySet<string>): FuncDecl {
   // Seed the temp index past any existing `_dhN` param/local so a re-run cannot redeclare
   // `_dh0` (same idiom as cse.ts / cse-local.ts). ONE leading underscore — GLSL ES reserves
   // the double one.
-  const names = new Set<string>(f.params.map((p) => p.name));
-  collectLocals(f.body, names);
-  let base = 0;
-  for (const n of names) {
-    const mm = /^_dh(\d+)$/.exec(n);
-    if (mm) base = Math.max(base, Number(mm[1]) + 1);
-  }
-  const next = { n: base };
+  const own = new Set<string>(f.params.map((p) => p.name));
+  collectLocals(f.body, own);
+  const next = tempCounter(['_dh'], own, visibleIn(f));
 
   // BOTTOM-UP: children are rewritten before their parent, so a nested `Out(Inner(g(x)))`
   // hoists only the INNERMOST offending argument and the outer ctor then holds a temp, not
@@ -289,7 +289,7 @@ function hoistFn(f: FuncDecl, discarding: ReadonlySet<string>): FuncDecl {
       ...r,
       args: r.args.map((a) => {
         if (!callsDiscarding(a, discarding)) return a;
-        const name = `_dh${next.n++}`;
+        const name = freshTemp('_dh', next);
         pending.push({ s: 'let', name, expr: a });
         return { op: 'varref', type: a.type, name };
       }),
@@ -345,5 +345,6 @@ function hoistFn(f: FuncDecl, discarding: ReadonlySet<string>): FuncDecl {
 export function hoistDiscardingCtorArgs(m: ModuleDecl): ModuleDecl {
   const discarding = transitivelyDiscardingFns(m);
   if (discarding.size === 0) return m;
-  return { ...m, funcs: m.funcs.map((f) => hoistFn(f, discarding)) };
+  const visibleIn = (f: FuncDecl): Set<string> => namesVisibleIn(m, f);
+  return { ...m, funcs: m.funcs.map((f) => hoistFn(f, discarding, visibleIn)) };
 }

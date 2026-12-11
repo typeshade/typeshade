@@ -220,6 +220,28 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
 
 ### Fixed
 
+- **An optimizer temporary no longer takes an authored name** (bug fix, Rule 3.2; closes #2140). Before, the
+  passes that bind a repeated value seeded their counter past the locals of the function only. A temporary
+  `_cse0` (GLSL), `_lc0` (WGSL), `_licm0` or `_gv0` took the name of an authored parameter, entry parameter,
+  vertex input, uniform, module constant or module variable of that spelling. A kernel scalar parameter of
+  such a name was a host uniform on WebGL2, and a temporary hid it. WebGL2 drew 191 for an entry parameter
+  `_cse0`, and WebGPU drew 191 for a module constant `_lc0`, where the CPU oracle and the right value are 159. The CPU oracle never had the bug, so the tests read the emitted names. A helper parameter of such a
+  name made ANGLE or Tint refuse the shader. Now `namesVisibleIn` and `freshTemp` of
+  `src/core/passes/fresh-names.ts` give each temporary a name that no name visible in its function has.
+  `inline-small` and `inline-linear` keep their own index and skip each index of their family that a
+  name uses. `unroll` and `loop-load-reuse` give `tryUnroll` the names that `namesVisibleIn` lists as its
+  reserved set (#2149), so a copy also skips the name of an entry field. `scalarize-locals` keeps the set
+  that it builds itself. A program with no authored name of these families emits the same bytes. An authored
+  name equal to a temporary (`_cse0`, `_lc0`, `_licm0`, `_gv0`, `_load0`) moves that temporary to the next
+  index. An authored name equal to an unroll copy (`_u0_t` beside a loop local `t`) moves the copies of that
+  loop, and an authored name with the prefix of an inline copy (`_i0`) moves the inline index. The
+  programs of `_dh`, `_inlN_`, `_av`, `_pl` and `_mr_` have no test: no source program fires them, so
+  pass tests hold them. Not covered, and tracked apart: `_st`,
+  `_dst` (#2148), the `_spec` and `_flow` entry fields, `_k` and `_gid` (#2139), helper names (#2141).
+  The allocator and its readers add bytes to three bundles, so seven budgets rise to the measured numbers
+  (OD-18; before on `main` at `34148fdaa`, after): `typeshade/runtime` `bytes` 198511, 198716 and
+  `split.total` 200672, 200794; `typeshade/emit` `bytes`, `split.initial` and `split.total` 131715, 131843;
+  `typeshade/fuse` `bytes` 129179, 129377 and `split.total` 129519, 129660. Each is under its ceiling.
 - **A module name `_dispatch` no longer makes a host kernel write nothing on WebGL2** (bug fix, Rule 3.2;
   closes #2138). Before, `const _dispatch: f32 = 3.;` or a helper or a struct of that name took the GLSL
   spelling of the writer's own uniform, so the program declared `uniform uvec4 _dispatch_;` and the host set
@@ -433,7 +455,6 @@ read-only resource.` or `Cannot assign to "t" — it is declared with const.` A 
   bytes. The change adds bytes to one bundle, so three budgets rise to the measured number (OD-18; on `main` at
   `a7264c0`, before to after): `typeshade/emit` `bytes`, `split.initial` and `split.total` 131469 to 131492, under
   the ceiling 133016.
-
 - **A local named like a name the GLSL writer declares takes a fresh GLSL spelling** (bug fix, Rule 3.2;
   closes #2129). Before, `let _sfetch = 0.25;` in a vertex or fragment entry, or a local or a parameter of
   that name in a helper that stays a function, hid the helper `_sfetch(...)` that the writer declares for a

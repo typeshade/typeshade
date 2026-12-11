@@ -33,10 +33,9 @@
 //      land-cover match chains).
 
 import type { Expr, Stmt, FuncDecl, ModuleDecl } from '../ir/nodes.js';
-import { moduleDeclaredNames } from '../ir/declared-names.js';
+import { namesVisibleIn } from './fresh-names.js';
 import { i32T, type ShaderType } from '../ir/types.js';
 import { eachStmtExpr } from '../ir/visit.js';
-import { collectLocals } from './opt/expr-utils.js';
 
 interface Counter {
   n: number;
@@ -50,10 +49,7 @@ function freshSlotName(counter: Counter): string {
 }
 
 function takenNames(m: ModuleDecl, f: FuncDecl): Set<string> {
-  const taken = moduleDeclaredNames(m);
-  for (const p of f.params) taken.add(p.name);
-  collectLocals(f.body, taken);
-  return taken;
+  return namesVisibleIn(m, f);
 }
 
 function updateContainsMatch(update: Stmt): boolean {

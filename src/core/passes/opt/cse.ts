@@ -43,6 +43,7 @@
 
 import type { Expr, Stmt, ModuleDecl, FuncDecl } from '../../ir/index.js';
 import { eachStmtExpr, mapStmtExpr } from '../../ir/visit.js';
+import { freshTemp, namesVisibleIn, tempCounter } from '../fresh-names.js';
 import {
   keyOf,
   isCompound,
@@ -173,7 +174,12 @@ function groupsOf(list: readonly Occurrence[], body: readonly Stmt[]): Occurrenc
   return [...byArm.values()].filter((arm) => arm.length >= 2).flatMap((arm) => groupsOf(arm, body));
 }
 
-function cseFn(f: FuncDecl, writes: FnWrites, reads: FnReads): FuncDecl {
+function cseFn(
+  f: FuncDecl,
+  writes: FnWrites,
+  reads: FnReads,
+  visibleIn: (f: FuncDecl) => Set<string>,
+): FuncDecl {
   if (bodyHasRaw(f.body)) return f;
   // A call that writes a binding is not shareable: hoisting `store(i)` to one temp would
   // make two writes one (issue #47).
@@ -227,21 +233,16 @@ function cseFn(f: FuncDecl, writes: FnWrites, reads: FnReads): FuncDecl {
   // occurs standalone — the next pass then hoists it, and a per-call counter reset
   // would emit a colliding `let _cse0`. (noHoist already holds every local, incl.
   // the prior pass's _cseN, via collectLocals.)
-  let base = 0;
-  for (const n of noHoist) {
-    const mm = /^_cse(\d+)$/.exec(n);
-    if (mm) base = Math.max(base, Number(mm[1]) + 1);
-  }
+  const counter = tempCounter(['_cse'], noHoist, visibleIn(f));
 
   // Assign a temp per group of each maximal key and file its `let` under the block +
   // statement index that dominates every use in the group (see PLACEMENT and MUTUALLY
   // EXCLUSIVE ARMS in the header). A temp replaces only the uses inside its block.
   const temps = new Map<string, { bp: readonly string[]; name: string }[]>();
   const plan = new Map<string, Map<number, Stmt[]>>();
-  let next = base;
   for (const k of maximal) {
     for (const group of groupsOf(sites.get(k)!, f.body)) {
-      const name = `_cse${next++}`;
+      const name = freshTemp('_cse', counter);
       const { bp, idx } = placementOf(group);
       const forKey = temps.get(k);
       if (forKey) forKey.push({ bp, name });
@@ -327,5 +328,6 @@ function cseFn(f: FuncDecl, writes: FnWrites, reads: FnReads): FuncDecl {
 export function cse(m: ModuleDecl): ModuleDecl {
   const writes = fnWrites(m);
   const reads = fnReads(m);
-  return { ...m, funcs: m.funcs.map((f) => cseFn(f, writes, reads)) };
+  const visibleIn = (f: FuncDecl): Set<string> => namesVisibleIn(m, f);
+  return { ...m, funcs: m.funcs.map((f) => cseFn(f, writes, reads, visibleIn)) };
 }

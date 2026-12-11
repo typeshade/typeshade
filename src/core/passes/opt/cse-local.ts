@@ -44,6 +44,7 @@
 // is needed; pinned by oracle value-equality like the sibling fn-top `cse`.
 
 import type { Expr, Stmt, ModuleDecl, FuncDecl } from '../../ir/index.js';
+import { freshTemp, namesVisibleIn, tempCounter, type TempCounter } from '../fresh-names.js';
 import {
   keyOf,
   isCompound,
@@ -214,7 +215,7 @@ function guardedSplitSite(
 function hoistInStatement(
   s: Stmt,
   localSet: ReadonlySet<string>,
-  next: { n: number },
+  next: TempCounter,
   loadRoots: ReadonlySet<string>,
   reads: FnReads,
   writes: FnWrites,
@@ -233,7 +234,7 @@ function hoistInStatement(
   for (const e of exprs) {
     const site = guardedSplitSite(e, localSet, loadRoots, reads);
     if (site === undefined) continue;
-    const name = `_sc${next.n++}`;
+    const name = freshTemp('_sc', next);
     const ref: Expr = { op: 'varref', type: site.type, name };
     const cond: Expr =
       site.lop === '&&'
@@ -292,7 +293,7 @@ function hoistInStatement(
   const temp = new Map<string, string>();
   const lets: Stmt[] = [];
   for (const k of maximal) {
-    const name = `_lc${next.n++}`;
+    const name = freshTemp('_lc', next);
     temp.set(k, name);
     lets.push({ s: 'let', name, expr: t.exemplar.get(k)! });
   }
@@ -309,7 +310,7 @@ function hoistInStatement(
 function processBody(
   body: readonly Stmt[],
   localSet: ReadonlySet<string>,
-  next: { n: number },
+  next: TempCounter,
   loadRoots: ReadonlySet<string>,
   reads: FnReads,
   writes: FnWrites,
@@ -328,7 +329,7 @@ function processBody(
 function recurseBlocks(
   s: Stmt,
   localSet: ReadonlySet<string>,
-  next: { n: number },
+  next: TempCounter,
   loadRoots: ReadonlySet<string>,
   reads: FnReads,
   writes: FnWrites,
@@ -368,6 +369,7 @@ function cseLocalFn(
   loadRoots: ReadonlySet<string>,
   writes: FnWrites,
   reads: FnReads,
+  visibleIn: (f: FuncDecl) => Set<string>,
 ): FuncDecl {
   if (bodyHasRaw(f.body)) return f; // raw WGSL is opaque
   // A call that writes a binding is not a repeat to hoist (issue #47): hoistInStatement
@@ -380,12 +382,7 @@ function cseLocalFn(
   collectMutatedRoots(f.body, localSet, writes);
   // Seed the temp counter past any existing `_lcN` so a second fixpoint pass cannot
   // redeclare `_lc0` (cse-local runs repeatedly inside fixpoint).
-  let base = 0;
-  for (const n of localSet) {
-    const mm = /^_(?:lc|sc)(\d+)$/.exec(n);
-    if (mm) base = Math.max(base, Number(mm[1]) + 1);
-  }
-  const next = { n: base };
+  const next = tempCounter(['_lc', '_sc'], localSet, visibleIn(f));
   return { ...f, body: processBody(f.body, localSet, next, loadRoots, reads, writes) };
 }
 
@@ -396,5 +393,6 @@ export function cseLocal(m: ModuleDecl): ModuleDecl {
   const loadRoots = new Set(m.bindings.map((b) => b.name));
   const writes = fnWrites(m);
   const reads = fnReads(m);
-  return { ...m, funcs: m.funcs.map((f) => cseLocalFn(f, loadRoots, writes, reads)) };
+  const visibleIn = (f: FuncDecl): Set<string> => namesVisibleIn(m, f);
+  return { ...m, funcs: m.funcs.map((f) => cseLocalFn(f, loadRoots, writes, reads, visibleIn)) };
 }

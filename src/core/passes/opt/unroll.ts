@@ -1,5 +1,5 @@
 import type { Stmt, ModuleDecl, FuncDecl } from '../../ir/index.js';
-import { eachStmtExpr } from '../../ir/visit.js';
+import { namesVisibleIn } from '../fresh-names.js';
 import { fnWrites, type FnWrites } from '../effects.js';
 import { promoteWrites } from './promote-vars.js';
 import { bodyHasRaw, collectMutatedRoots } from './expr-utils.js';
@@ -58,26 +58,6 @@ function unrollInnerLoopsFirst(body: readonly Stmt[], scope: FnScope): readonly 
     : promoteWrites(out, writtenByCopies, scope.writes, scope.taken);
 }
 
-function namesVisibleInFunction(m: ModuleDecl, f: FuncDecl): Set<string> {
-  const taken = new Set<string>(f.params.map((p) => p.name));
-  for (const x of [
-    ...m.funcs,
-    ...m.consts,
-    ...m.structs,
-    ...m.bindings,
-    ...(m.vars ?? []),
-    ...(m.externs ?? []),
-    ...(m.overrides ?? []),
-  ])
-    taken.add(x.name);
-  const scan = (s: Stmt): void => {
-    if (s.s === 'let' || s.s === 'var') taken.add(s.name);
-    eachStmtExpr(s, () => {}, scan);
-  };
-  for (const s of f.body) scan(s);
-  return taken;
-}
-
 export function unrollLoops(m: ModuleDecl): ModuleDecl {
   const consts = intConsts(m);
   return {
@@ -90,7 +70,7 @@ export function unrollLoops(m: ModuleDecl): ModuleDecl {
             body: unrollInnerLoopsFirst(f.body, {
               counter: { n: seedSuffix(f.body) },
               writes: fnWrites(m),
-              taken: namesVisibleInFunction(m, f),
+              taken: namesVisibleIn(m, f),
               consts,
             }),
           },
