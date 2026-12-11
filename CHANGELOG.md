@@ -242,7 +242,7 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
   host sets by that name, so the pass program of that module still fails to compile. A cost: a module with a
   `raw` statement and an authored name that begins `_ph` now throws `raw text cannot be rewritten` in
   `buildGlCompute`, where it built before; only the IR API reaches it, since `raw` is not a `"use typeshade"`
-  form. Rule 3.2 and surface section 62 say which helper moves and which author name moves.
+  form. Rule 3.2 and surface section 62 say which helper moves and which author name moves. Bundle (OD-18): the budget of `typeshade/emit` rises in `bytes`, `split.initial` and `split.total` from 131845 to 132337 bytes (gzip), and `bytes` of `typeshade/runtime` from 198717 to 198732, the measured sizes. Each is under its ceiling (133016 and 202065, `scripts/bundle-ceiling.json`).
 - **A return-into pointer no longer takes an authored name** (bug fix, Rule 3.2; closes #2148). Before,
   `src/core/backends/wgsl-return-into.ts` named the pointer parameter of each `_into` copy `_dst` and
   checked only the parameters of the callee. A module constant `_dst` that the callee returned was hidden
