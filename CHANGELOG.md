@@ -229,10 +229,12 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
   name made ANGLE or Tint refuse the shader. Now `namesVisibleIn` and `freshTemp` of
   `src/core/passes/fresh-names.ts` give each temporary a name that no name visible in its function has.
   `inline-small` and `inline-linear` keep their own index and skip each index of their family that a
-  name uses. `unroll`, `scalarize-locals` and `loop-load-reuse` take the names that `namesVisibleIn` lists
-  as the reserved set of `tryUnroll` (#2149). A program emits the same bytes, unless an authored name has the prefix
-  of an unroll or inline copy (`_u0_`, `_i0`) at an index the pass reaches. Then the copies take the next
-  index. A name such as `_u5_t` or `_i5a0` stays harmless when the pass never reaches its index. The
+  name uses. `unroll` and `loop-load-reuse` give `tryUnroll` the names that `namesVisibleIn` lists as its
+  reserved set (#2149), so a copy also skips the name of an entry field. `scalarize-locals` keeps the set
+  that it builds itself. A program with no authored name of these families emits the same bytes. An authored
+  name equal to a temporary (`_cse0`, `_lc0`, `_licm0`, `_gv0`, `_load0`) moves that temporary to the next
+  index. An authored name equal to an unroll copy (`_u0_t` beside a loop local `t`) moves the copies of that
+  loop, and an authored name with the prefix of an inline copy (`_i0`) moves the inline index. The
   programs of `_dh`, `_inlN_`, `_av`, `_pl` and `_mr_` have no test: no source program fires them, so
   pass tests hold them. Not covered, and tracked apart: `_st`,
   `_dst` (#2148), the `_spec` and `_flow` entry fields, `_k` and `_gid` (#2139), helper names (#2141).
