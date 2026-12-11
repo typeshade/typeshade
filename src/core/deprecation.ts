@@ -5,7 +5,7 @@
 // `configure()` still works as before; its first call in a
 // context prints one warning with the form that replaces it, and no later call prints again
 // (Rule 11.8).
-// Like the rest of `typeshade/runtime` it imports nothing.
+// Like the rest of `typeshade/runtime` it imports no compiler.
 
 import { hostConsole } from './host-globals.js';
 

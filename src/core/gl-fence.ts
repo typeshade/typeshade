@@ -4,7 +4,7 @@
 // `read()` of a resource that a recorded call wrote on WebGL2 waits on a fence of its own
 // (`readFence`, change 0138, Amendment A5, default 6), which a lost context ends with no error. A
 // module of its own, so a resource reaches no pass program to wait on a fence. Like the rest of
-// `typeshade/runtime` it imports nothing.
+// `typeshade/runtime` it imports no compiler.
 
 import { hostGlobal } from './host-globals.js';
 import type { WebGL2RenderingContext } from './gl-types.js';

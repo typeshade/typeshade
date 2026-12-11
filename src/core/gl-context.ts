@@ -4,7 +4,7 @@
 // (`glContext`); the program runtime makes one of its own for each runtime it is not handed a
 // context for (`makeGlContext`). Neither borrows or restores host state. A module of its own, so
 // the program runtime carries no kernel loop to have a context. Like the rest of
-// `typeshade/runtime` it imports nothing.
+// `typeshade/runtime` it imports no compiler.
 
 import { hostGlobal } from './host-globals.js';
 import type { WebGL2RenderingContext } from './gl-types.js';
