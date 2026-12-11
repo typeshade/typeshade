@@ -1,7 +1,7 @@
 ---
 id: '0182'
 title: Every file that an export of package.json reaches type-checks under the five strict options of a consumer
-status: draft
+status: accepted
 rules: []
 surface: []
 exports: []
@@ -18,7 +18,7 @@ downstream:
 
 | Field                         | Record                                                                                                                                                                                                                                                                                      |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Proposal 0182, `status: draft`. The front matter is the identity and lifecycle authority.                                                                                                                                                                                                   |
+| Identity and status           | Proposal 0182, `status: accepted` (2026-12-11, every question answered by the owner). The front matter is the identity and lifecycle authority.                                                                                                                                             |
 | Date and attribution          | 2026-12-11, UTC. The date is the date of authorship. A Claude Code agent (Sonnet) drafted it from issue #2199 and the owner's decision of 2026-12-11. Revision 2 (2026-12-11, Opus 5.5 session) records the owner's answers and applies the independent review. Authorship is not approval. |
 | Applicability / Effectivity   | `tsconfig.base.json`, `tsconfig.json`, a new consumer tsconfig, `package.json` (`exports`), `src/` (types only), the CI job `typecheck + unit`, `examples/`. Targets: TypeScript 5.6.3 to 6.0.3. No release is assigned (OD-6).                                                             |
 | Review baseline               | `origin/main` at `c0d330eac` (`c0d330eaceaee44420ef42931dbdd8c731db5615`). TypeScript 5.6.3, Bun 1.4.x. Every measurement below ran on this commit. Revision 2 merged `origin/main` at `d4ae417` into the branch (2 files of `src/core/testing`); it re-measured nothing.                   |
@@ -55,7 +55,7 @@ A second example, for a public type that stage S6 may widen (Questions 1 to 3):
 
 Each measurement ran on 2026-12-11 on `c0d330eac` with `tsc` 5.6.3. A consumer file `export * from '<entry file>'` was checked with the tsconfig of the setting above. "Alone" means `strict` plus one option. The count is errors, then files that carry an error.
 
-Pull request #2224 (change 0181) is open and not merged. It adds optional public members (`BindEntry.textureFormat`, `samplerState`, `ResourceDeclaration`, `CompileOptions.resources`). Each stage re-measures its own scope on the tree that it starts from. When #2224 merges before stage S1 starts, S1 re-measures Table 1 on the merged tree and records the numbers in its pull request. This revision did not re-measure: #2224 had not merged on 2026-12-11.
+Pull request #2224 (change 0181) merged on 2026-12-11 (`809cff68`), after this revision was measured. It adds optional public members (`BindEntry.textureFormat`, `samplerState`, `ResourceDeclaration`, `CompileOptions.resources`). Each stage re-measures its own scope on the tree that it starts from. S1 re-measures Table 1 on the merged tree and records the numbers in its pull request. This revision did not re-measure: #2224 had not merged on 2026-12-11.
 
 ### Table 1. The entry `typeshade/compiler` (`src/compiler.ts`), 886 files of `src/` reached
 
@@ -128,12 +128,12 @@ There are two ways to hold the goal. The proposal recommends the first for the w
 | Reaches no `src/runtime`, and has no Node use               | `ESNext`                        | `[]`            | `./compiler`, `./core/ir`, `./emit`, `./emit-prod`, `./debug`, `./dev`, `./compute`, `./fuse` |
 | Node entry (reads the file system or a Vite or editor host) | `ESNext`                        | `[]`, see below | `./vite`, `./language-service`                                                                |
 
-The classification of each export is measured in S1 and the table is its record. The `./vite` and `./language-service` rows have an open point (review finding B1). They are Node entries and reach DOM types from `src/core` (38 and 37 errors under `ESNext`, `types: []`). Two choices exist:
+The classification of each export is measured in S1 and the table is its record. The `./vite` and `./language-service` rows were an open point (review finding B1), decided by the owner on 2026-12-11 as choice (b). They are Node entries and reach DOM types from `src/core` (38 and 37 errors under `ESNext`, `types: []`). Two choices exist:
 
 - (a) The rows get the DOM lib. The cost is that the gate does not prove that these two entries are DOM-free. A consumer that builds with `lib: ["ESNext"]` can still meet DOM errors there.
 - (b) The DOM-freedom of these two entries is put in scope. Change 0179 raised the same question for `./compiler` and fixed it for that entry only. The cost is more files in S1 (the 38 and 37 errors).
 
-This proposal recommends (b), since the owner's decision is "solve it at the root". Question 6 asks the owner.
+This proposal recommended (b), since the owner's decision is "solve it at the root". The owner answered Question 6 with "네" on 2026-12-11: (b) holds, and the two Node entries take `lib: ["ESNext"]` and `types: []` in the entry table.
 
 **The ratchet.** A stage that does not finish a whole option cannot turn the option on for all files. A gate of tsc `files` does not work: `tsc` checks the whole closure of an entry, and the graphs nest. The 32 files of `./core/ir` lie inside the 183 files of `./emit-prod`. The `eopt` errors of `./compiler` are in 28 files of `src/compiler` and 56 files of `src/core`. A stage on `src/compiler` alone would make no entry clean (review finding B2). The gate is a per-file ratchet instead.
 
@@ -229,7 +229,7 @@ The owner's decisions that this proposal rests on, with their dates:
 - 2026-12-11, in the orchestrating session: "근본적으로 해결해줘요. 겉만 수정하는건 원하지않아요". The decision is to solve it at the root: turn on the five options and fix the source. It replaces the answer of 2026-12-10 for the strict options. It does not touch the other answers of change 0179.
 
 - 2026-12-11, in the orchestrating session, to Questions 1, 2, 3 and 5 of this proposal: "네" (yes, as recommended). The recommendations of those questions are decided. Question 5 option (a) holds, with the corrections of the review (below).
-- Question 4 is open. Question 6 (new in revision 2) is open.
+- 2026-12-11, in the orchestrating session, to Questions 4 and 6 of this proposal: "네" (yes, as recommended). Tests and scripts stay out by an explicit override; the examples are in scope; `./vite` and `./language-service` become DOM-free (choice (b)). Every question is answered, and the proposal is accepted.
 
 None of these answers is an entry of `docs/owner-decisions.md`. If the owner wants the decision of 2026-12-11 recorded as an entry, the owner says so, and an agent records it in a pull request that changes that file only (`CLAUDE.md`, The owner's decisions).
 
@@ -346,7 +346,7 @@ Each undelivered obligation stays pending.
 
 ### Questions
 
-Each question is a choice of meaning of a public type or of scope (OD-14). The recommendation comes first. No entry of `docs/owner-decisions.md` answers them. Status: Questions 1, 2, 3 and 5 answered "네" on 2026-12-11. Questions 4 and 6 are open.
+Each question is a choice of meaning of a public type or of scope (OD-14). The recommendation comes first. No entry of `docs/owner-decisions.md` answers them. Status: every question answered "네" on 2026-12-11.
 
 1. **Answered 2026-12-11: "네".** Input types (`CompileOptions`, `ReflectOptions`, `PackOptions`, `EmitOptions`, `DeviceOptions`, `RuntimeOptions`, `TypeshadeViteOptions`, `TypeshadeLanguageServiceOptions` and the other `*Options` types of Appendix A): widen each optional member to `x?: T | undefined`?
    - Reason: a caller then writes `{ fileName: maybeName }`, as in a consumer with the option off.
@@ -354,7 +354,7 @@ Each question is a choice of meaning of a public type or of scope (OD-14). The r
    - Undone: yes (nothing is released, OD-6).
 2. **Answered 2026-12-11: "네".** Output types (`CompileResult`, `Reflection`, `EntryInfo`, `TsCompilerDiagnostic`, `Pack` and the others): widen each member that the producing code assigns `undefined` to `x?: T | undefined`, and keep `x?: T` where the producer omits the key. Never change the producer to omit a key.
 3. **Answered 2026-12-11: "네".** IR types of `./core/ir` and host value constructors of `./runtime`: widen as in Questions 1 and 2, member by member, and list each one in the pull request of the stage.
-4. **Open.** Do the tests, the examples and the scripts adopt the options? The review (Opus, 2026-12-11) changes the recommendation of revision 1.
+4. **Answered 2026-12-11: "네".** Do the tests, the examples and the scripts adopt the options? The review (Opus, 2026-12-11) changes the recommendation of revision 1.
    1. Tests (`tsconfig.tests.json`: 2882 errors in 512 files) stay out.
       - Action: an explicit override in `tsconfig.tests.json` turns the five options off, since the base would reach it in S7.
       - Reason: no export reaches a test. `npais` alone is 2040 errors in the tests.
@@ -373,7 +373,7 @@ Each question is a choice of meaning of a public type or of scope (OD-14). The r
    - It reads `globalThis.console` at each call, not once at load, so a test or a host that replaces `console` still works.
    - `URL` gets a local constructor type.
    - Option (b) (require `types: ["node"]`) is not chosen.
-6. **Open (new in revision 2, from review finding B1).** Do the Node entries `./vite` and `./language-service` become DOM-free (P1, choice (b)), or do their rows get the DOM lib (choice (a))?
+6. **Answered 2026-12-11: "네" (choice (b)). New in revision 2, from review finding B1.** Do the Node entries `./vite` and `./language-service` become DOM-free (P1, choice (b)), or do their rows get the DOM lib (choice (a))?
    - Recommendation: (b).
    - Reason: the owner chose to solve it at the root. A consumer that builds with `lib: ["ESNext"]` then meets no DOM error in these two entries. Change 0179 asked the same of `./compiler`.
    - Cost: 38 and 37 more errors in S1 (Facts), in files of `src/core` that other entries share.
