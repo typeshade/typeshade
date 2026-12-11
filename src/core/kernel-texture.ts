@@ -1,10 +1,16 @@
 import { DEVICE_VIEW } from './host-entry/device-view.js';
 import { textureOwners } from './owner.js';
-import { CPU_MEMORY, CpuTexture, hasCpuMemory, isCpuTexture } from './cpu-texture.js';
+import {
+  CPU_MEMORY,
+  CpuTexture,
+  hasCpuMemory,
+  isCpuTexture,
+  type CpuImageData,
+} from './cpu-texture.js';
 
 export function cpuTextureOf(v: unknown): CpuTexture | undefined {
   if (isCpuTexture(v)) return v;
-  return cpuReads(v) ? CpuTexture.fromImageData(v as ImageData) : undefined;
+  return cpuReads(v) ? CpuTexture.fromImageData(v as CpuImageData) : undefined;
 }
 
 export function cpuReads(v: unknown): boolean {

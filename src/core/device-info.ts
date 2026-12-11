@@ -4,6 +4,7 @@ import { copyLimits } from './device-limits.js';
 import { recommendFp64Flavor } from './fp64/flavor-select.js';
 import type { Fp64Flavor } from './passes/fp64-lower.js';
 import type { Tier } from './tiers.js';
+import { hostNavigator } from './host-globals.js';
 
 interface GlIdentityContext {
   readonly VENDOR: number;
@@ -77,7 +78,7 @@ export function automaticFp64Flavor(
       architecture: info.webgpu?.architecture ?? retained?.architecture ?? undefined,
     },
     rendererString: `${info.webgl?.renderer ?? ''} ${info.webgl?.unmaskedRenderer ?? ''}`,
-    userAgent: read(() => globalThis.navigator?.userAgent),
+    userAgent: read(() => hostNavigator()?.userAgent),
   });
   if (native != null) flavors.set(native, flavor);
   return flavor;

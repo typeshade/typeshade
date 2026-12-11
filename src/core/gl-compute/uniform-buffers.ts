@@ -2,6 +2,7 @@ import { byteSize, pack } from '../host-entry.js';
 import { layoutFromPack } from '../manifest-types.js';
 import type { GlComputeProgram } from '../passes/gl-compute.js';
 import type { GlResources } from './resources.js';
+import type { WebGL2RenderingContext, WebGLProgram } from '../gl-types.js';
 
 export function uploadUniforms(
   gl: WebGL2RenderingContext,

@@ -18,6 +18,10 @@
 // Like the rest of `typeshade/runtime` it imports no compiler.
 
 import { fuseSlot } from './fuse-scope.js';
+import { hostGlobal } from './host-globals.js';
+import type { WebGL2RenderingContext } from './gl-types.js';
+
+const timer = (): ((f: () => void, ms: number) => unknown) => hostGlobal('setTimeout');
 
 /** Run `f` after the current microtask checkpoint ends: in the next task. A promise's reaction
  *  runs before it, so calls made on either side of an `await` of a settled promise stay in one
@@ -45,7 +49,7 @@ export const afterCheckpoint: (f: () => void) => void = (() => {
       channel.port2.postMessage(0);
     };
   }
-  return (f) => void setTimeout(f, 0);
+  return (f) => void timer()(f, 0);
 })();
 
 /** The error of a recorded call that failed, not yet thrown at a `read()` or a call. */

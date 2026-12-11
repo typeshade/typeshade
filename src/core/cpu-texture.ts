@@ -79,6 +79,12 @@ export function cpuFormatGap(format: string): string | undefined {
     : `a ${format} texture is not supported yet on the CPU tier (Rule 11.7); the CPU tier holds ${cpuFormatNames()}`;
 }
 
+export interface CpuImageData {
+  readonly width: number;
+  readonly height: number;
+  readonly data: ArrayLike<number>;
+}
+
 /**
  * A 2D texture in the CPU tier's memory (change 0077): its texels in row order, each the bytes of
  * its format. It has the shape of a program runtime's `Texture`: `width`, `height`, `format`,
@@ -109,11 +115,7 @@ export class CpuTexture {
   }
 
   /** The CPU tier's copy of an `ImageData`: an `rgba8unorm` texture of its bytes. */
-  static fromImageData(img: {
-    readonly width: number;
-    readonly height: number;
-    readonly data: ArrayLike<number>;
-  }): CpuTexture {
+  static fromImageData(img: CpuImageData): CpuTexture {
     const t = new CpuTexture(img.width, img.height, 'rgba8unorm');
     t.texels.set(img.data);
     return t;

@@ -1,3 +1,5 @@
+import type { WebGL2RenderingContext } from './gl-types.js';
+
 const FIXED_FUNCTION = [
   'SCISSOR_TEST',
   'DEPTH_TEST',

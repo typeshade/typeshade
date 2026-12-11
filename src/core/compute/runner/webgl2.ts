@@ -4,6 +4,12 @@ import { emitGlslModule } from '../../backends/glsl.js';
 import { glslDataTextureOf, type GlslDataTexture } from '../../glsl-data-texture.js';
 import { spellingsOf } from '../../spelling-plan.js';
 import type { ComputeRunner } from './types.js';
+import type {
+  WebGL2RenderingContext,
+  WebGLProgram,
+  WebGLShader,
+  WebGLTexture,
+} from '../../gl-types.js';
 
 const MAX_W = 2048;
 

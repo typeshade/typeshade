@@ -7,13 +7,15 @@
 // (Rule 11.8).
 // Like the rest of `typeshade/runtime` it imports nothing.
 
+import { hostConsole } from './host-globals.js';
+
 const warned = new Set<string>();
 
 /** Print `message` once for `name` in this context, through `console.warn`. */
 export function warnDeprecated(name: string, message: string, change = '0138'): void {
   if (warned.has(name)) return;
   warned.add(name);
-  console.warn(`typeshade: ${name} is deprecated (change ${change}). ${message}`);
+  hostConsole().warn(`typeshade: ${name} is deprecated (change ${change}). ${message}`);
 }
 
 /** Whether `name` has warned, for the tests. */

@@ -125,6 +125,7 @@ import {
   type Image,
   type Layout,
 } from './host-entry.js';
+import type { WebGL2RenderingContext } from './gl-types.js';
 
 /** A parameter of a kernel function, as the generated module writes it. */
 export type KernelParam =

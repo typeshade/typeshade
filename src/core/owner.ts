@@ -32,6 +32,7 @@ import {
 } from './resident.js';
 import type { Tier } from './tiers.js';
 import { subgroupObservationOf } from './subgroup-probe.js';
+import type { WebGL2RenderingContext } from './gl-types.js';
 
 /** Whose device a call runs on, and whose arrays it may take. */
 export interface CallOwner {

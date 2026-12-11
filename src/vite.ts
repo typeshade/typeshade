@@ -33,6 +33,7 @@ import {
   hostViewPath,
   isShaderModulePath,
 } from './compiler/ts/host-face.js';
+import { hostConsole } from './core/host-globals.js';
 
 interface NodeFs {
   readFileSync(path: string, encoding: 'utf8'): string;
@@ -167,7 +168,7 @@ export function typeshade(options: TypeshadeViteOptions = {}): TypeshadeVitePlug
     },
     buildStart() {
       if (!dev && when === 'always')
-        console.info(
+        hostConsole().info(
           "typeshade: console: 'always' records each GPU entry's console.* calls in this build; a dispatch or draw of an entry that logs binds a console buffer and reads it back.",
         );
     },

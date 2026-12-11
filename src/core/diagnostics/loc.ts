@@ -14,6 +14,7 @@
 //      before allocating `new Error()`, so no stack string is ever materialised.
 
 import type { SourceLoc } from './error.js';
+import { hostUrl } from '../host-globals.js';
 
 // The package declares no ambient node types (tsconfig `types: []`), so reach `process`
 // via globalThis — present under node/bun, absent in the browser build (→ tracing off).
@@ -85,7 +86,7 @@ function framePath(file: string): string {
   let path = file.replace(/\\/g, '/');
   if (/^(?:file|https?):\/\//.test(path)) {
     try {
-      const url = new URL(path);
+      const url = hostUrl(path);
       const prefix =
         url.protocol === 'file:' ? (url.hostname ? `//${url.hostname}` : '') : url.origin;
       path = prefix + decodeURIComponent(url.pathname);

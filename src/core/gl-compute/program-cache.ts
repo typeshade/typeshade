@@ -1,3 +1,5 @@
+import type { WebGL2RenderingContext, WebGLProgram, WebGLShader } from '../gl-types.js';
+
 const linked = new WeakMap<WebGL2RenderingContext, Map<string, WebGLProgram>>();
 
 export function compile(

@@ -6,12 +6,19 @@
 // module of its own, so a resource reaches no pass program to wait on a fence. Like the rest of
 // `typeshade/runtime` it imports nothing.
 
+import { hostGlobal } from './host-globals.js';
+import type { WebGL2RenderingContext } from './gl-types.js';
+
 /** Give the page one turn. A `MessageChannel` message runs on the next task with no delay;
  *  a nested `setTimeout(0)` waits at least 4 ms, which a pass with several read-backs pays each
  *  time. */
 function yieldToPage(): Promise<void> {
   return new Promise((settle) => {
-    const channel = new MessageChannel();
+    const MessageChannelClass: new () => {
+      port1: { onmessage: (() => void) | null; close(): void };
+      port2: { postMessage(v: unknown): void };
+    } = hostGlobal('MessageChannel');
+    const channel = new MessageChannelClass();
     channel.port1.onmessage = () => {
       channel.port1.close();
       settle();

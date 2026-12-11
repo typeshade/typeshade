@@ -2,6 +2,7 @@ import type { GlComputeProgram } from '../passes/gl-compute.js';
 import { compile } from './program-cache.js';
 import { drawn } from './refused-draw-check.js';
 import type { Layered } from './word-textures.js';
+import type { WebGL2RenderingContext, WebGLFramebuffer, WebGLTexture } from '../gl-types.js';
 
 type Image = NonNullable<GlComputeProgram['storageTextures']>[number] & {
   readonly texture: WebGLTexture;

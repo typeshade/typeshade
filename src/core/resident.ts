@@ -61,6 +61,7 @@ import { TIERS, tierNames, type Tier } from './tiers.js';
 import type { Fp64Flavor } from './passes/fp64-lower.js';
 import { states, residentState } from './resident/registry.js';
 import { ZEROED_CTOR, fitsInteger } from './resident/kind-decision.js';
+import type { WebGL2RenderingContext } from './gl-types.js';
 export { kernelQueue } from './submission.js';
 export {
   isOpenHere,
