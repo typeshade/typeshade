@@ -233,7 +233,7 @@ function foamLook(label: vec2, active: f32, residual: f32, footprint: f32): Foam
       const cell = cellular(q / 0.34 + vec2(7.3, 2.9));
       // How open the old foam is changes from place to place; the mean opacity stays near 0.6.
       const open = smoothstep(-0.35, 0.35, wnoise(q / 0.9 + vec2(2.2, 7.7)));
-      holes = mix(0.6, 1 - (0.45 + 0.65 * open) * smoothstep(0.05, 0.5, cell.y - cell.x), seeCell);
+      holes = mix(0.6, max(1 - (0.45 + 0.65 * open) * smoothstep(0.05, 0.5, cell.y - cell.x), 0), seeCell);
     }
     const worn = foamPatch(q * vec2(0.7, 1.2) + vec2(31.7, 11.3), share, footprint, 0.16);
     const speckle = mix(0.7, 0.3 + 0.9 * wall, seeFine);
