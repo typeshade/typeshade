@@ -44,6 +44,8 @@ import { renameSamplers, legalize } from './gl-compute/legalize.js';
 import { programUniforms, uniformBlockNames } from './gl-compute/uniform-blocks.js';
 import { storageTexturesAsRoots } from './gl-compute/storage-textures.js';
 import { KEY_ROOTS, logAccessFunctions } from './gl-compute/log-access.js';
+import { CTL, ctlT, ctlStruct, ctl, lens } from './gl-compute/control-block.js';
+import { clearEmulationNames } from './gl-compute/emulation-names.js';
 export { Lanes } from './gl-compute/lanes.js';
 export {
   GL_COMPUTE_WIDTH,
@@ -62,10 +64,11 @@ export type {
 } from './gl-compute/constants.js';
 
 export function buildGlCompute(
-  m: ModuleDecl,
+  authored: ModuleDecl,
   entry: string,
   layout: GlComputeLayout = { width: GL_COMPUTE_WIDTH, layerRows: GL_COMPUTE_LAYER_ROWS },
 ): GlComputeProgram {
+  const m = clearEmulationNames(authored);
   validate(m);
   const fetch = fetchIn(layout);
   const W = layout.width;
@@ -103,34 +106,11 @@ export function buildGlCompute(
   const sliceTexels = Math.min(SLICE_TEXELS, recordTexels);
   const slices = Math.ceil(recordTexels / sliceTexels);
 
-  const CTL = '_phx_ctl';
-  const ctlT: ShaderType = { kind: 'struct', name: '_PhCtl' };
-  const ctlStruct: StructDecl = {
-    name: '_PhCtl',
-    fields: [
-      { name: 'nwg', type: { kind: 'vec', n: 4, elem: 'u32' } },
-      { name: 'misc', type: { kind: 'vec', n: 4, elem: 'u32' } },
-      { name: 'lens', type: { kind: 'array', elem: vec4uT, size: 4 } },
-    ],
-  };
-  const ctl = (field: 'nwg' | 'misc', k: number): Expr =>
-    member(member(ref(CTL, ctlT), field, vec4uT), 'xyzw'[k]!, u32T);
   const group = ctl('misc', 0);
   const count = ctl('misc', 1);
   const chunkBase = ctl('misc', 2);
   const flags = ctl('misc', 3);
   const flag = (bit: number): Expr => cmp('!=', bin('&', flags, lit(bit)), lit(0));
-  const lens = (r: number): Expr =>
-    member(
-      index(
-        member(ref(CTL, ctlT), 'lens', { kind: 'array', elem: vec4uT, size: 4 }),
-        lit(r >> 2),
-        vec4uT,
-      ),
-      'xyzw'[r & 3]!,
-      u32T,
-    );
-
   const memTex = plan.roots.map((_, i) => `_phx_mem${String(i)}`);
   const REC = '_phx_rec';
   const INV = '_phx_inv';
