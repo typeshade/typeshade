@@ -169,8 +169,9 @@ format: 'rgba8unorm' }, smooth: { magFilter: 'linear' } } })`. Bundle budgets se
   never fetches. Bundle budgets set to the measured size (OD-18): `typeshade/runtime` bytes
   198865 to 199104 (+239) and split total 200822 to 201027 (+205); `typeshade/fuse` bytes 129448 to
   129802 (+354) and split total 129977 to 130132 (+155), each measured on `main` at `7b2682c8` merged
-  with 0182 S1. `typeshade/random` split total measures 51378 against a budget of 51101 and a ceiling
-  of 51340, so its budget is not raised (OD-18, the owner decides).
+  with 0182 S1. `typeshade/random` split total 51101 to 51378 (+277), under its new ceiling of 52157.
+- **The bundle ceilings are re-measured on `main` at `7b2682c8`** (2026-12-11). `typeshade/random` `split.total` measured 51378 bytes under change 0183 stage 1 (#2237), 38 over its ceiling of 51340. The owner approved raising it on 2026-12-11 ("네"), and then chose the recommended way ("추천대로"): the tool of the ceilings holds every ceiling to `floor(measured * 1.03)` of one reference commit, so `bun run bake:bundle-ceiling` re-measures all of them on `main` now, ahead of the end of the milestone. Reference `bd3a85be` (2026-12-09) to `7b2682c8` (2026-12-11). Ceilings before and after, gzip bytes: `typeshade/runtime` bytes 202065 to 204830, split initial 65292 to 66882, split total 204376 to 206846; `typeshade/emit` bytes, split initial and split total 133016 to 136613; `typeshade/fuse` bytes 131783 to 133328, split initial 18102 to 18406, split total 132047 to 133872; `typeshade/algorithms` bytes 71574 to 72411, split initial and split total 70594 to 71296; `typeshade/random` bytes 52480 to 53337, split initial and split total 51340 to 52157. No budget changes here. Risk the owner accepted: every bundle gets 3% of room again from its size on `7b2682c8`.
+
 - **A consumer with `lib: ["ESNext"]` and `types: []` meets no DOM name in the Node entries, and a
   gate holds the options of a consumer** (change 0182, stage S1, issue #2199).
   `src/core/gl-types.ts` gives `WebGL2RenderingContext` and its handle types: the host's own type
