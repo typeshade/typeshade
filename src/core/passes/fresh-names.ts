@@ -47,6 +47,12 @@ export function namesVisibleIn(m: ModuleDecl, f: FuncDecl): Set<string> {
   return names;
 }
 
+export function namesInModule(m: ModuleDecl): Set<string> {
+  const names = new Set(moduleScopeNames(m));
+  for (const f of m.funcs) for (const name of namesVisibleIn(m, f)) names.add(name);
+  return names;
+}
+
 export function indexPast(prefix: string, names: ReadonlySet<string>): number {
   let next = 0;
   for (const name of names) {
