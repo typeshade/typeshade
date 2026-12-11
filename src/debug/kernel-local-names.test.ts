@@ -2,7 +2,6 @@
 import { describe, expect, it } from 'vitest';
 import { compile } from '../compiler/ts/compile.js';
 import { startDebugSession } from './session.js';
-import { compileWatch } from './watch.js';
 
 const PROGRAM = (name: string): string => `"use typeshade";
 export function k(a: array<f32>, out: array<f32>): void {
@@ -25,7 +24,10 @@ describe('a kernel local that has the name of an entry name is paused and watche
       const frame = session.pause!.frames[0]!;
       expect([...frame.locals.keys()]).toContain(name);
       expect([...frame.locals.keys()].filter((n) => n.startsWith(`${name}_`))).toEqual([]);
-      expect(() => compileWatch(r.module, frame.localTypes, name)).not.toThrow();
+      const held = frame.locals.get(name);
+      expect(held).toBe(4);
+      expect(session.evaluate(name).value).toBe(held);
+      expect(session.evaluate(`${name} + 1.`).value).toBe(5);
     });
   }
 });

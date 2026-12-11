@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { compile } from '../../../compiler/ts/compile.js';
 import type { FuncDecl, Stmt } from '../../ir/nodes.js';
+import { kernelWorkgroups } from '../../kernel-workgroup.js';
 import { mapStmtExpr } from '../../ir/visit.js';
 import { proveKernels } from '../parallel-loop.js';
 import { authoredIn, respelledKernel, respellKernelLocals } from './respell-locals.js';
@@ -114,5 +115,25 @@ describe('respelledKernel respells the lowering copy and keeps the authored func
       noWebgl2: 'loop 1 reduces "_k"',
     });
     expect(authoredIn({ module: 1 }, authored)).toEqual({ module: 1 });
+  });
+});
+
+describe('respelledKernel keeps the declared workgroup (Rule 3.2, #2139)', () => {
+  it('the copy carries the extent that the original declares', () => {
+    const { fn, module } = kernel(
+      'for (let i: u32 = 0; i < out.length; i++) { let _k = a[i]; out[i] = _k; }',
+    );
+    kernelWorkgroups.set(fn, 128);
+    const respelled = respelledKernel(fn, module, proveKernels(module)[0]!)!;
+    expect(respelled.fn).not.toBe(fn);
+    expect(kernelWorkgroups.get(respelled.fn)).toBe(128);
+  });
+
+  it('a kernel without a declared extent stays absent', () => {
+    const { fn, module } = kernel(
+      'for (let i: u32 = 0; i < out.length; i++) { let _k = a[i]; out[i] = _k; }',
+    );
+    const respelled = respelledKernel(fn, module, proveKernels(module)[0]!)!;
+    expect(kernelWorkgroups.has(respelled.fn)).toBe(false);
   });
 });

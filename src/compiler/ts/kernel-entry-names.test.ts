@@ -179,3 +179,29 @@ describe('a kernel with a local of an entry name computes its values on every ti
     }
   });
 });
+
+describe('a declared @workgroup_size survives the respelling of a local (Rule 3.2, #2139)', () => {
+  const declaredWorkgroup = (local: string): string =>
+    `@workgroup_size([128]) export function k(a: array<f32>, out: array<f32>): void { for (let i: u32 = 0; i < out.length; i++) { let ${local} = a[i] * 2.; out[i] = ${local} + 1.; } }`;
+
+  for (const local of ['_k', '_live', 'zz']) {
+    for (const fuse of [false, true]) {
+      it(`${local}${fuse ? ' on the fuse path' : ''}: the face and the WGSL keep 128`, () => {
+        const program = HEADER + declaredWorkgroup(local);
+        bothTake(program);
+        const face = hostFace(program, { fileName: '/app/m.shade.ts', runtime: RUNTIME, fuse });
+        expect(face.diagnostics.filter((d) => d.category === 'error')).toEqual([]);
+        const kernel = face.exports?.find((e) => e.kind === 'kernel')?.face as unknown as Tiers & {
+          loops?: { wg: number }[];
+        };
+        expect(kernel.noGpu).toBeUndefined();
+        expect(kernel.noWebgl2).toBeUndefined();
+        expect(kernel.gpu!.wgsl).toContain('@workgroup_size(128)');
+        expect(kernel.gpu!.wgsl).not.toContain('@workgroup_size(64)');
+        expect(JSON.stringify(kernel)).toContain('"wg":128');
+        expect(JSON.stringify(kernel)).not.toContain('"wg":64');
+        expect(kernel.gl!.loops.length).toBeGreaterThan(0);
+      });
+    }
+  }
+});

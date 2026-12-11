@@ -568,7 +568,8 @@ export function pushLocalName(a: array<f32>, out: array<f32>): void {
 `;
 const KERNEL_NAMES_WGSL_ONLY: ReadonlySet<string> = new Set(['pushLocalName']);
 
-/** The WGSL of each function of {@link KERNEL_NAMES_SOURCE} and the WebGL2 program of its loop. */
+/** The WGSL of each function of {@link KERNEL_NAMES_SOURCE}, and the WebGL2 program of its loop
+ *  for each function but those of `KERNEL_NAMES_WGSL_ONLY`. */
 function kernelNamesJobs(): Job[] {
   const r = compile(KERNEL_NAMES_SOURCE, { fileName: 'kernel-names.shade.ts' });
   if (r.diagnostics.some((d) => d.category === 'error'))

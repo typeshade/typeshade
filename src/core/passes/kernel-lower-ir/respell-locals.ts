@@ -1,5 +1,6 @@
 // Implements: Rule 3.2 (docs/language-design.md; traced in reqs/).
 import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../../ir/nodes.js';
+import { kernelWorkgroups } from '../../kernel-workgroup.js';
 import { mapStmtExpr } from '../../ir/visit.js';
 import { collectLocals } from '../opt/expr-utils.js';
 import { mapExpr } from '../opt/ir-transform.js';
@@ -59,6 +60,8 @@ export function respelledKernel(
   const { body, spelled } = respellKernelLocals(f.body, taken);
   if (spelled.size === 0) return undefined;
   const fn: FuncDecl = { ...f, body: [...body] };
+  const declared = kernelWorkgroups.get(f);
+  if (declared !== undefined) kernelWorkgroups.set(fn, declared);
   const module: ModuleDecl = { ...m, funcs: m.funcs.map((x) => (x === f ? fn : x)) };
   const proved = proveKernels(module).find((p) => p.fn === f.name);
   if (proved === undefined) return undefined;
