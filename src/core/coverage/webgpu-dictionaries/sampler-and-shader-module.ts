@@ -7,7 +7,7 @@ export const SAMPLER_AND_SHADER_MODULE_ROWS: readonly Row[] = [
     name: '`GPUSamplerDescriptor.addressModeU`',
     covers: ['GPUSamplerDescriptor.addressModeU'],
     evidence:
-      'src/runtime/resources.ts#SamplerOptions|Sampler|ADDRESS|SamplerImpl; src/rhi/webgpu.ts#WebGpuDevice.createSampler; src/rhi/webgl2.ts#GlDevice.createSampler~"addressModeU"',
+      'src/runtime/resources.ts#SamplerOptions|Sampler|ADDRESS|SamplerImpl; src/rhi/webgpu.ts#WebGpuDevice.createSampler; src/rhi/webgl2.ts#GlDevice.createSampler~"addressModeU"; src/core/sampler-declaration.ts#SamplerState; src/core/reflect/sampler-state.ts#samplerStateOf',
     webgpu: andGap(
       typed('scripts/compile-gate.ts', 'filter, address (one word for U, V and W), compare'),
       6,
@@ -27,7 +27,7 @@ export const SAMPLER_AND_SHADER_MODULE_ROWS: readonly Row[] = [
     name: '`GPUSamplerDescriptor.addressModeV`',
     covers: ['GPUSamplerDescriptor.addressModeV'],
     evidence:
-      'src/runtime/resources.ts#SamplerOptions|Sampler|ADDRESS|SamplerImpl; src/rhi/webgpu.ts#WebGpuDevice.createSampler; src/rhi/webgl2.ts#GlDevice.createSampler~"addressModeV"',
+      'src/runtime/resources.ts#SamplerOptions|Sampler|ADDRESS|SamplerImpl; src/rhi/webgpu.ts#WebGpuDevice.createSampler; src/rhi/webgl2.ts#GlDevice.createSampler~"addressModeV"; src/core/sampler-declaration.ts#SamplerState; src/core/reflect/sampler-state.ts#samplerStateOf',
     webgpu: andGap(
       typed('scripts/user-journey.ts', 'filter, address (one word for U, V and W), compare'),
       6,
@@ -47,7 +47,7 @@ export const SAMPLER_AND_SHADER_MODULE_ROWS: readonly Row[] = [
     name: '`GPUSamplerDescriptor.addressModeW`',
     covers: ['GPUSamplerDescriptor.addressModeW'],
     evidence:
-      'src/runtime/resources.ts#SamplerImpl.constructor; src/rhi/webgl2.ts#GlDevice.createSampler~"addressModeW"',
+      'src/runtime/resources.ts#SamplerImpl.constructor; src/rhi/webgl2.ts#GlDevice.createSampler~"addressModeW"; src/core/sampler-declaration.ts#SamplerState; src/core/reflect/sampler-state.ts#samplerStateOf',
     webgpu: gap(
       15,
       'typed in code; no test reads it on this target (Rule 11.18): no test samples a third coordinate through a wrap mode (src/runtime/resources.ts:316); address applies to every axis; one address for every axis; per-axis address modes have no spelling (src/runtime/resources.ts:78-79)',
@@ -65,7 +65,7 @@ export const SAMPLER_AND_SHADER_MODULE_ROWS: readonly Row[] = [
     name: '`GPUSamplerDescriptor.magFilter`',
     covers: ['GPUSamplerDescriptor.magFilter'],
     evidence:
-      'src/runtime/resources.ts#SamplerOptions|Sampler|ADDRESS|SamplerImpl; src/rhi/webgpu.ts#WebGpuDevice.createSampler; src/rhi/webgl2.ts#GlDevice.createSampler~"magFilter"',
+      'src/runtime/resources.ts#SamplerOptions|Sampler|ADDRESS|SamplerImpl; src/rhi/webgpu.ts#WebGpuDevice.createSampler; src/rhi/webgl2.ts#GlDevice.createSampler~"magFilter"; src/core/sampler-declaration.ts#SamplerState; src/core/reflect/sampler-state.ts#samplerStateOf',
     webgpu: gap(
       15,
       'typed in code; no test reads it on this target (Rule 11.18): every sample is at a texel centre or a uniform clear, so nearest and linear give one frame; filter, address (one word for U, V and W), compare; one filter for mag, min and mip; separate filters have no spelling (src/runtime/resources.ts:308-313)',
@@ -82,7 +82,7 @@ export const SAMPLER_AND_SHADER_MODULE_ROWS: readonly Row[] = [
     name: '`GPUSamplerDescriptor.minFilter`',
     covers: ['GPUSamplerDescriptor.minFilter'],
     evidence:
-      'src/runtime/resources.ts#SamplerOptions|Sampler|ADDRESS|SamplerImpl; src/rhi/webgpu.ts#WebGpuDevice.createSampler; src/rhi/webgl2.ts#GlDevice.createSampler~"minFilter"',
+      'src/runtime/resources.ts#SamplerOptions|Sampler|ADDRESS|SamplerImpl; src/rhi/webgpu.ts#WebGpuDevice.createSampler; src/rhi/webgl2.ts#GlDevice.createSampler~"minFilter"; src/core/sampler-declaration.ts#SamplerState; src/core/reflect/sampler-state.ts#samplerStateOf',
     webgpu: gap(
       15,
       'typed in code; no test reads it on this target (Rule 11.18): every sample is at a texel centre or a uniform clear, so nearest and linear give one frame; filter, address (one word for U, V and W), compare; one filter for mag, min and mip; separate filters have no spelling (src/runtime/resources.ts:308-313)',
@@ -99,7 +99,7 @@ export const SAMPLER_AND_SHADER_MODULE_ROWS: readonly Row[] = [
     name: '`GPUSamplerDescriptor.mipmapFilter`',
     covers: ['GPUSamplerDescriptor.mipmapFilter'],
     evidence:
-      'src/runtime/resources.ts#SamplerOptions|Sampler|ADDRESS|SamplerImpl; src/rhi/webgl2.ts#GlDevice.createSampler (createSampler never reads mipmapFilter); changes/0050-texture-write.md:323-325, 331',
+      'src/runtime/resources.ts#SamplerOptions|Sampler|ADDRESS|SamplerImpl; src/rhi/webgl2.ts#GlDevice.createSampler (createSampler never reads mipmapFilter); changes/0050-texture-write.md:323-325, 331; src/core/sampler-declaration.ts#SamplerState; src/core/reflect/sampler-state.ts#samplerStateOf',
     webgpu: gap(
       15,
       'typed in code; no test reads it on this target (Rule 11.18): rt.texture makes one level, so the mip filter cannot change a frame (src/runtime/resources.ts:313); filter, address (one word for U, V and W), compare; one filter for mag, min and mip; separate filters have no spelling (src/runtime/resources.ts:308-313)',
@@ -117,7 +117,7 @@ export const SAMPLER_AND_SHADER_MODULE_ROWS: readonly Row[] = [
     name: '`GPUSamplerDescriptor.lodMinClamp`',
     covers: ['GPUSamplerDescriptor.lodMinClamp'],
     evidence:
-      'src/runtime/resources.ts#SamplerImpl; src/rhi/webgl2.ts#GlDevice.fromNative~"WebGLSampler"',
+      'src/runtime/resources.ts#SamplerImpl; src/rhi/webgl2.ts#GlDevice.fromNative~"WebGLSampler"; src/core/sampler-declaration.ts#SamplerState; src/core/reflect/sampler-state.ts#samplerStateOf',
     webgpu: andGap(
       raw(
         'GPUSampler',
@@ -143,7 +143,7 @@ export const SAMPLER_AND_SHADER_MODULE_ROWS: readonly Row[] = [
     name: '`GPUSamplerDescriptor.lodMaxClamp`',
     covers: ['GPUSamplerDescriptor.lodMaxClamp'],
     evidence:
-      'src/runtime/resources.ts#SamplerImpl; src/rhi/webgl2.ts#GlDevice.fromNative~"WebGLSampler"',
+      'src/runtime/resources.ts#SamplerImpl; src/rhi/webgl2.ts#GlDevice.fromNative~"WebGLSampler"; src/core/sampler-declaration.ts#SamplerState; src/core/reflect/sampler-state.ts#samplerStateOf',
     webgpu: andGap(
       raw(
         'GPUSampler',
@@ -169,7 +169,7 @@ export const SAMPLER_AND_SHADER_MODULE_ROWS: readonly Row[] = [
     name: '`GPUSamplerDescriptor.compare`',
     covers: ['GPUSamplerDescriptor.compare'],
     evidence:
-      'src/runtime/resources.ts#SamplerOptions|Sampler|ADDRESS|SamplerImpl; src/rhi/webgpu.ts#WebGpuDevice.createSampler; src/rhi/webgl2.ts#GlDevice.createSampler~"TEXTURE_COMPARE_MODE"',
+      'src/runtime/resources.ts#SamplerOptions|Sampler|ADDRESS|SamplerImpl; src/rhi/webgpu.ts#WebGpuDevice.createSampler; src/rhi/webgl2.ts#GlDevice.createSampler~"TEXTURE_COMPARE_MODE"; src/core/sampler-declaration.ts#SamplerState; src/core/reflect/sampler-state.ts#samplerStateOf',
     webgpu: typed(
       'journeys/engine/engine.mjs',
       'filter, address (one word for U, V and W), compare',
@@ -182,7 +182,7 @@ export const SAMPLER_AND_SHADER_MODULE_ROWS: readonly Row[] = [
     name: '`GPUSamplerDescriptor.maxAnisotropy`',
     covers: ['GPUSamplerDescriptor.maxAnisotropy'],
     evidence:
-      'src/runtime/resources.ts#SamplerImpl; src/rhi/webgl2.ts#GlDevice.fromNative~"WebGLSampler"',
+      'src/runtime/resources.ts#SamplerImpl; src/rhi/webgl2.ts#GlDevice.fromNative~"WebGLSampler"; src/core/sampler-declaration.ts#SamplerState; src/core/reflect/sampler-state.ts#samplerStateOf',
     webgpu: andGap(
       raw('GPUSampler', 'a host GPUSampler with maxAnisotropy is bound as is'),
       6,

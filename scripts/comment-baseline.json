@@ -234,7 +234,7 @@
   "src/core/libm/pow.test.ts": 43,
   "src/core/manifest-gl-names.test.ts": 11,
   "src/core/manifest-reuse.test.ts": 1,
-  "src/core/manifest-types.ts": 39,
+  "src/core/manifest-types.ts": 34,
   "src/core/manifest.test.ts": 67,
   "src/core/manifest.ts": 77,
   "src/core/measure-profile.test.ts": 12,

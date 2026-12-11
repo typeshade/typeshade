@@ -5,16 +5,16 @@
     "split": {
       "initial": 64912,
       "floor": 18000,
-      "total": 200794
+      "total": 200798
     }
   },
   "typeshade/emit": {
-    "bytes": 131845,
+    "bytes": 132041,
     "floor": 44200,
     "split": {
-      "initial": 131845,
+      "initial": 132041,
       "floor": 47500,
-      "total": 131845
+      "total": 132041
     }
   },
   "typeshade/fuse": {
