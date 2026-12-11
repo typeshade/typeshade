@@ -132,7 +132,11 @@ function lowerBitwiseAssignOpTo(
   }
   const isShift = bop === '<<' || bop === '>>';
   const want = isShift ? u32T : target.type;
-  if (value.op === 'select') value = retargetIntLitCtx(value, right, want);
+  if (value.op === 'select') {
+    value = retargetIntLitCtx(value, right, want);
+    if (!isShift && reportIntLitRange(value, right, want, sourceFile, diagnostics))
+      return undefined;
+  }
   const folded = foldNumericLit(
     abstractTreeOf(right)?.integerWritten === true ? (abstractLiteralOf(value) ?? value) : value,
   );

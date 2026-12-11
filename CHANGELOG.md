@@ -395,6 +395,20 @@ read-only resource.` or `Cannot assign to "t" — it is declared with const.` A 
   size, `h([w * 2., q])` with a `vec2` `w`, is still refused by both halves with the one `TS8003`. The compiler
   is unchanged, and no diagnostic text changes. The change adds 0 bytes to each bundle.
 
+- **A host kernel with a local named `typeshade_frag_pos` keeps the WebGL2 tier** (bug fix, Rule 3.2;
+  closes #2133). Before, the WebGL2 lowering of a kernel added an entry parameter named
+  `typeshade_frag_pos`. A local or a helper local of that name made `k_gl0` declare it twice
+  (SD0020 / SD0112 `no-shadowed-local`), so the kernel lost the WebGL2 tier; the other tiers ran it. Now
+  the entry parameter takes a fresh GLSL spelling (`typeshade_frag_pos0`) when the module declares that
+  name, and the local becomes `typeshade_frag_pos_`. WGSL, the CPU oracle, the diagnostics and the
+  debugger keep the authored name. Measured on 22 names (the `GLSL_WRITER_GLOBALS` and the names the
+  kernel lowering adds), as a kernel local, a kernel helper local and a kernel helper parameter, with
+  `fuse` off and on: only `typeshade_frag_pos` lost the WebGL2 tier, and the values on WebGL2 and WebGPU equal
+  the CPU oracle. No name, diagnostic or export is added. A program with no such name emits the same
+  bytes. The change adds bytes to one bundle, so three budgets rise to the measured number (OD-18; on `main` at
+  `a7264c0`, before to after): `typeshade/emit` `bytes`, `split.initial` and `split.total` 131469 to 131492, under
+  the ceiling 133016.
+
 - **A local named like a name the GLSL writer declares takes a fresh GLSL spelling** (bug fix, Rule 3.2;
   closes #2129). Before, `let _sfetch = 0.25;` in a vertex or fragment entry, or a local or a parameter of
   that name in a helper that stays a function, hid the helper `_sfetch(...)` that the writer declares for a
