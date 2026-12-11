@@ -220,6 +220,17 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
 
 ### Fixed
 
+- **A parameter of the tail of a kernel no longer takes the name of an authored name** (bug fix, Rule 3.2; closes #2228).
+  Before, `lowerKernel` named the folded values that the CPU tail takes `_t<j>_<var>` and `_t<j>_push_<arr>`. A
+  scalar parameter or a local of that spelling gave two names to one tail parameter, and the tail read the folded
+  value for both. `f(xs, _t0_s)` that returns `s + f32(_t0_s)` gave 12 on the lowered plan and 106 on the CPU tier
+  (xs = [1, 2, 3], `_t0_s` = 100); `list.length + _t0_push_list` gave 4 and 102 (xs = [1, -1, 3]). A folded value
+  now takes the first free spelling `<name>`, `<name>_1`, `<name>_2` that no parameter, local, module name or entry
+  field of the function has, and the plan gives 106 and 102. A `Set` or `Map` parameter of that spelling is
+  covered too: a tail that gave 6000 for the sum 6 and the Set `{5, 6}` plus the adds of [1, 2, 3] now gives 6005
+  (`src/core/passes/kernel-lower/collections.ts`). The host passes the folded values by position, so no
+  host-facing name changes. A program without these names emits the same plan (`src/core/passes/kernel-lower/folded-names.ts`,
+  `src/compiler/ts/kernel-tail-names.test.ts`).
 - **A kernel local no longer takes a name the kernel lowering adds** (bug fix, Rule 3.2; closes #2139). Before,
   a host-kernel local or loop counter named `_k`, `_kc`, `_live`, `_gid`, `_nwg` or `_wid`, before the loop or
   in it, collided with the name of the same spelling in the `@compute` entry. The module failed validation

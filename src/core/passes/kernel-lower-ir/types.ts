@@ -82,12 +82,14 @@ export interface KernelLookup {
 export interface LowerOptions {
   readonly held?: boolean;
   readonly exactTotal?: boolean;
+  readonly reservedNames?: ReadonlySet<string>;
 }
 
 export type KernelLowering = (
   f: FuncDecl,
   m: ModuleDecl,
   proof: KernelProof,
+  options?: LowerOptions,
 ) => KernelPlan | { readonly noGpu: string };
 
 export interface LoopCtx {
