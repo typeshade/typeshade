@@ -8,7 +8,7 @@ case $s in
   S3) s=A; cam="tx=-436 tz=438 az=-0.598 el=0.3 r=18 hgt=2 sun=0.5 saz=2.9 wet=1" ;;
 esac
 mkdir -p results-realgpu/logs results-realgpu/raw
-powershell -NoProfile -ExecutionPolicy Bypass -File tools/runlow.ps1 "results-realgpu/logs/$log.log" run.ts shimmer cache=scene-$s tag=$tag $cam chl=0.2 budgetms=${BUDGET:-5} duty=0.7 "$@"
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/runlow.ps1 "results-realgpu/logs/$log.log" run.ts shimmer cache=scene-$s tag=$tag $cam chl=0.2 budgetms=${BUDGET:-5} duty=0.7 bands=4 "$@"
 code=$?
 grep -h '\[pageerror\]\|"error"\|stop rule\|\[page\] census:\|\[page\] shimmer\|\[page\] skip' "results-realgpu/logs/$log.log" | cut -c1-600
 echo "exit $code"

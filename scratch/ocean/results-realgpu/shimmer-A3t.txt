@@ -1,0 +1,2 @@
+shimmer A3t: 1920x1080, 32 frames after 24, sea running, each step 16 samples, water pixels 1260009; luminance 0..255 of the displayed frame
+skip 0 near 0.5 filter 2.29: variance 160.44, second difference 5.110, pixels with deviation above 6 80.05%, mean 121.32

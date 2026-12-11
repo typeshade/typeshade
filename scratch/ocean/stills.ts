@@ -80,6 +80,7 @@ export async function stills(ctx: Ctx) {
   const anim = num('anim', 0), dt = num('dt', 1 / 60), pan = num('pan', 0);
   const n = num('n', post === 'taa' ? 32 : post === 'accum' ? 64 : 1);
   const blend = params.has('blend') ? num('blend', 0.1) : undefined;
+  const filter = params.has('filter') ? num('filter', 0) : undefined;
   const { st, cam } = viewFromQuery(num);
   const coverage = st.debug === 30;
   // dots=x:y,x:y prints the float values of these pixels, one draw per debug view (section 21).
@@ -110,7 +111,7 @@ export async function stills(ctx: Ctx) {
   const terms = (params.get('terms') ?? '').split(',').filter(Boolean).map(Number);
 
   const frame = async (index: number, view = cam, at = clock) => {
-    const parts = frameSubmissions(horizon).map((band) => (post ? { ...band, post, index, blend } : band));
+    const parts = frameSubmissions(horizon).map((band) => (post ? { ...band, post, index, blend, filter } : band));
     let busy = 0;
     for (const part of parts) {
       const f = await draw(part, view, at);

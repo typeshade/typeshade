@@ -15,8 +15,10 @@ export async function shimmer(ctx: Ctx) {
   const { params, out, num } = ctx;
   const W = 1920, H = 1080, N = W * H;
   const tag = params.get('tag') ?? 'shimmer';
+  // truth=N draws every step as the mean of N jittered samples: the change that the sea itself makes.
+  const truth = num('truth', 0);
   const frames = num('frames', 32), dt = 1 / 60, anim = num('anim', 1) === 1;
-  const variants = (params.get('v') ?? '0').split(',').map((s) => s.split(':').map(Number) as [number, number?]);
+  const variants = (params.get('v') ?? '0').split(',').map((s) => s.split(':').map(Number) as [number, number?, number?]);
   const { st, cam } = viewFromQuery(num);
   const { sim, scene, ocean, time, meanResidual } = await loadCachedState(ctx, W, H, 'rgba8unorm', st, { map: false, open: 0 });
   st.foamScale = foamScaleFor(ocean.wind, meanResidual);
@@ -36,8 +38,8 @@ export async function shimmer(ctx: Ctx) {
   await hardStop('post warm-up');
 
   let index = 0, burst = performance.now();
-  const frame = async (at: number, near?: number, plain = false) => {
-    const parts = frameSubmissions(horizon).map((band) => (plain ? band : { ...band, post: 'taa' as const, index, near }));
+  const frame = async (at: number, near?: number, filter?: number, plain = false) => {
+    const parts = frameSubmissions(horizon).map((band) => (plain ? band : { ...band, post: truth ? ('accum' as const) : ('taa' as const), index, near, filter }));
     let busy = 0;
     for (const part of parts) {
       const f = await draw(part, at);
@@ -65,10 +67,10 @@ export async function shimmer(ctx: Ctx) {
 
   // The water mask: the pixels that the water changes.
   setPhase('shimmer');
-  await frame(time, undefined, true);
+  await frame(time, undefined, undefined, true);
   const wet = await read();
   (st as { waterOff?: number }).waterOff = 1;
-  await frame(time, undefined, true);
+  await frame(time, undefined, undefined, true);
   const dry = await read();
   (st as { waterOff?: number }).waterOff = 0;
   const mask = new Uint8Array(N);
@@ -78,9 +80,9 @@ export async function shimmer(ctx: Ctx) {
     if (wet[o] !== dry[o] || wet[o + 1] !== dry[o + 1] || wet[o + 2] !== dry[o + 2]) { mask[i] = 1; water++; }
   }
 
-  const lines = [`shimmer ${tag}: ${W}x${H}, ${frames} frames after ${WARM}, sea ${anim ? 'running' : 'frozen'}, water pixels ${water}; luminance 0..255 of the displayed frame`];
+  const lines = [`shimmer ${tag}: ${W}x${H}, ${frames} frames after ${WARM}, sea ${anim ? 'running' : 'frozen'}${truth ? `, each step ${truth} samples` : ''}, water pixels ${water}; luminance 0..255 of the displayed frame`];
   const files: Record<string, string> = {};
-  for (const [skip, near] of variants) {
+  for (const [skip, near, filter] of variants) {
     (st as { skip?: number }).skip = skip;
     scene.resetHistory();
     index = 0;
@@ -94,7 +96,11 @@ export async function shimmer(ctx: Ctx) {
         await sim.step(ocean, at, dt);
         setPhase('shimmer');
       }
-      await frame(at, near);
+      if (truth) {
+        if (k < 0) continue;
+        scene.resetHistory();
+        for (index = 0; index < truth; ) await frame(at, near, filter);
+      } else await frame(at, near, filter);
       if (k < 0) continue;
       const px = await read();
       for (let i = 0; i < N; i++) {
@@ -121,8 +127,8 @@ export async function shimmer(ctx: Ctx) {
       heat[i * 4 + 1] = (255 * (s - 8)) / 8;
       heat[i * 4 + 2] = (255 * (s - 16)) / 8;
     }
-    const name = `${skip}${near === undefined ? '' : `n${near}`}`;
-    const line = `skip ${skip} near ${near ?? 0.5}: variance ${(variance / water).toFixed(2)}, second difference ${(second / water / (frames - 2)).toFixed(3)}, pixels with deviation above 6 ${((100 * strong) / water).toFixed(2)}%, mean ${(mean / water).toFixed(2)}`;
+    const name = `${skip}${near === undefined ? '' : `n${near}`}${filter === undefined ? '' : `k${filter}`}`;
+    const line = `skip ${skip} near ${near ?? 0.5} filter ${filter ?? 2.29}: variance ${(variance / water).toFixed(2)}, second difference ${(second / water / (frames - 2)).toFixed(3)}, pixels with deviation above 6 ${((100 * strong) / water).toFixed(2)}%, mean ${(mean / water).toFixed(2)}`;
     lines.push(line);
     console.log(line);
     files[`raw/heat-${tag}-${name}.png`] = pngOf(heat, W, H);
