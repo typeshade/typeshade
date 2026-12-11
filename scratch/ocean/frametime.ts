@@ -25,6 +25,13 @@ export async function frameTime(ctx: Ctx) {
   const textures = { disp: sim.disp, slope: sim.slope, foam: sim.foamTexture };
   const draw = (parts: object) => scene.frameParts(cam, st, ocean, time, textures, parts);
 
+  // wet=1 runs the swash history first, as tools/still.sh does, so that the wet sand is drawn.
+  if (num('wet', 0) === 1) {
+    setPhase('wet');
+    await scene.wetInit(ocean);
+    for (let k = 96; k >= 1; k--) await scene.wetStep(ocean, time - (k - 1) * 0.25, 0.25);
+    await hardStop('wet');
+  }
   const horizon = scene.horizonOf(cam, st, ocean);
   await warmFrames(draw, horizon, post ? { post, postPass: false } : {});
   if (post) {

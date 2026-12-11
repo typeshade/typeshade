@@ -1558,3 +1558,139 @@ Variation between the two quiet sets: median at most 0.1 ms (S3 0.5), p95 at mos
 
 - The first still of each of S1 and S2 ran without `post=taa`, so it was not the render of section 21. Both were rendered again. The first two are not used.
 - Not run: the before renderer (`tools/ftbefore.sh`), timestamp profiles, photo metrics, `check.ts`, tests, lint, format.
+
+## 23. Crest scattering, colour calibration, the two open items of §22
+
+Configuration: start `47b64eb85`; commits `c1681afd6` (step 1), `beced6b74` (step 2), `c660ad156` (step 3), then the commit that adds this section. Chrome 158.0.8127.108, driver 610.88, Bun 1.4.2, adapter `nvidia / turing` (GeForce RTX 2080), Windows 11, `tools/runlow.ps1`, `duty=0.7`, one browser at a time. Drivers: `tools/still.sh`, `tools/ft.sh`, `tools/em.sh` (new).
+
+Submissions: 56 completed runs of this section recorded 30,842 submissions, largest 10.0 ms, **none above 10 ms**.
+
+Labels below: FACT is an observed number, INFERENCE is a reading of the numbers, CHOICE is a value without a source.
+
+### 23.1 Light through wave crests
+
+`tools/bake-scatter.ts` bakes `scatterlut.ts` (32 x 64 rgba16float, 22 KB) on the CPU: the light that leaves a slab of the medium of the path-traced reference after two or more scatterings, by optical thickness, single-scattering albedo, sun cosine and view cosine, averaged over azimuth. `src/slab.shade.ts` adds the closed form of single scattering. The baker compares its Monte Carlo order 1 with the closed form: 1.1 % apart on entries above 1e-3.
+
+The water pass marches along the wave from the pixel to the far face (`seaChord`, `surfChord`) and takes the crest as a slab with upright faces. This replaces the earlier artistic crest glow (`CREST_PATH`, `CREST_GLOW` and the body multiplier of height).
+
+Two designs were measured and rejected:
+
+- Exit of the refracted view ray through a back face: 0 % of pixels leave that way, because the refracted ray dives by 20 degrees or more.
+- A horizontal chord with parallel faces: the block error of scene C went from 3.3 to 21 in G.
+
+Pooled A to D, mean absolute / signed block error of the present path against the references, 8-bit:
+
+| state | R | G | B |
+| --- | --- | --- | --- |
+| §17 | 2.65 | 3.66 | 3.10 |
+| `47b64eb85`, before this section | 3.16 / 2.95 | 4.41 / 4.19 | 3.45 / 2.88 |
+| after step 1 | 3.16 / 2.81 | 3.81 / 3.15 | 3.21 / 2.07 |
+| after step 3 | 3.16 / 2.81 | 3.81 / 3.15 | 3.21 / 2.07 |
+| noise of the references | 0.37 | 1.45 | 2.05 |
+
+- FACT: step 1 does not make the pooled error worse than its start. It lowers G by 0.60 and B by 0.24.
+- FACT: the error is still above §17. The start of this section already had that: §19 to §21 were not scored.
+- FACT: the crest term is present on A 2.3 %, B 29 %, C 49 %, D 8 % of water pixels. The median thickness is 3.5 to 5 m. The term is 0.2 to 2 % of the pixel value.
+- INFERENCE: in this medium a crest several metres thick passes little light. **No visible green glow results.** The term was not amplified.
+
+Present over reference, linear radiance, pooled A to D, by the height of the surface (m), R / G / B:
+
+| below -0.15 | -0.15 to 0 | 0 to 0.15 | 0.15 to 0.3 | above 0.3 |
+| --- | --- | --- | --- | --- |
+| 1.33 / 1.14 / 1.09 | 1.27 / 1.19 / 1.11 | 1.13 / 1.09 / 1.05 | 1.05 / 1.02 / 1.00 | 0.92 / 1.03 / 1.00 |
+
+- INFERENCE: the troughs are too bright, probably because the reflected sky is not occluded by the next wave. Not measured by term.
+
+![before and after, B (top pair) and C](results-realgpu/crop-23-bc.png)
+
+The crop shows, left to right: B before, B after, C before, C after.
+
+CHOICE: upright faces; chord level 0.25 m under the pixel (`CHORD_DEPTH`); the factor `inCrest`; the sky through the back face as one beam of cosine 0.6; no reflection at the faces; multiple scattering without azimuth.
+
+### 23.2 Colour against the photos
+
+Open sea (`photo-ref/measure.ts`, band all, width 480), L* / a* / b* / C* / g1rel:
+
+| scene | before | after | photo range L; a; b; C; g1rel |
+| --- | --- | --- | --- |
+| A | 51.3 / -18.8 / -3.6 / 19.4 / 0.39 | 51.0 / -18.6 / -3.7 / 19.3 / 0.40 | 48.6..69; -16.9..-0.2; -4.7..-3.4; 13.1..18.0; 0.34..0.51 |
+| B | 34.7 / -5.7 / -15.3 / 16.5 / 0.34 | 33.9 / -4.8 / -15.8 / 16.8 / 0.33 | 37.7..44.5; -5.3..-2.0; -22.2..-3.2; 5.1..22.9; 0.35..0.55 |
+| C | 41.3 / -6.2 / -17.8 / 19.0 / 0.38 | 39.5 / -4.5 / -18.7 / 19.5 / 0.36 | as B |
+| D | 16.4 / -5.1 / 4.7 / 7.9 / 0.31 | 16.4 / -5.1 / 4.7 / 7.9 / 0.31 | 3.8..34.1; 2.8..4.5; -6.5..1.9; 3.9..8.4 |
+
+- FACT: a* of B and C moved into the photo range. L* of B moved further below it (34.7 to 33.9), with the artistic glow gone.
+
+Parameter sweeps at half resolution, L* / a* / b* / C*: B with chlorophyll 0.5: 33.8 / -7.8 / -12.5 / 14.8; with 1: 34.8 / -9.9 / -9.6 / 14.0; with sediment 0.5 g/m3: 35.7 / -8.8 / -12.4 / 15.3. A with chlorophyll 0.5: 50.0 / -19.4 / -2.2 / 19.8; with sediment 1.5: 50.4 / -18.9 / -0.4 / 19.3.
+
+- Decision: **no default changed.** Chlorophyll stays 0.2, sediment 0.
+- INFERENCE: no medium parameter raises L* of B without pushing a* out of range. The gap is more likely reflection, foam or wind. The excess chroma of A comes from the red absorption of water over sand, which is a property of pure water.
+- A suspended mineral layer in the surf zone was added (`sed`, `ssed`; coefficients after Babin et al. 2003, quoted from memory). At 0 the error map of A is bit-equal. It is off.
+
+Shore (`tools/shorestat.ts`, the metrics of the photo set), foamCov / edgeRel / dL / da / db / wbWidth, then L / C / hue of the shallow and of the deep zone:
+
+| camera | before | after (step 3) |
+| --- | --- | --- |
+| S1 | .087 / .363 / 5.6 / 8.9 / -4.4 / .046; 58.4/7.9/200; 52.8/16.3/174 | .085 / .368 / 5.7 / 8.8 / -4.5 / .046; 58.4/7.9/200; 52.7/16.3/174 |
+| S2 | .007 / .436 / 3.8 / 6.1 / -1.5 / 0; 50.3/19.4/187; 46.5/25.4/182 | .006 / .439 / 3.3 / 6.2 / -1.3 / 0; 49.6/19.3/187; 46.3/25.4/182 |
+| S3 | .183 / .286 / -4.0 / 0.2 / 8.2 / .093; 54.0/10.8/135; 58.0/7.9/184 | .182 / .288 / -4.0 / 0.2 / 8.2 / .093; same zones |
+| photos, p10..p90 | .161..0.823 / .235..0.445 / 11.0..23.3 / -14.8..4.9 / 2.0..25.8 / .017..0.286 | |
+
+- FACT: `ssed=3` lowers db of S1 from -4.5 to -6.6, and `ssed=10` to -10.3, away from the photos.
+- The photo set defines no metric for crest glow.
+- Open: S1, S2 and S3 are below the photo range in dL. S1 and S2 are below it in db and in foam cover, and above it in da.
+
+### 23.3 The marks at the far water line of S1
+
+Method: `dots=` of the stills page records the inputs of a pixel, and `tools/dotcpu.ts` runs the same shaders on the CPU. CPU and GPU colour agree within about 1 % (8 % at one rim pixel). Tables: `dotcpu-23-before.txt`, `dotcpu-23-after.txt`.
+
+Cause (FACT): the marks are not water that fails. The bed and the swash level differ by a few centimetres on a flat there. Marked pixels show either wet sand (the water pass returns the terrain colour) or a sheet of about 1 cm, while the water beside them mirrors the sun.
+
+| pixel | what it shows | colour, red, before | water beside, sun term |
+| --- | --- | --- | --- |
+| 335:403 | wet sand, film 0.37 | 0.052 | 0.37 |
+| 492:405 | wet sand, film 0.92 | 0.062 | 1.42 |
+| 369:404 | sheet 0.009 m, faded to 9 % | 0.099 | 0.47 |
+
+Two defects: the wet film of `src/bed.shade.ts` reflected the sky only, and the sheet of §21 faded in over 5 cm, although the reflection of a water surface does not depend on its depth.
+
+Fix: the film reflects the sun (`sunGlitter` with the sub-grid slope of the water; CHOICE), and the sheet fades in over 1 cm (CHOICE). After: 492:405 is 1.32, 369:404 is 0.51.
+
+![S1 crop before and after](results-realgpu/crop-23-s1.png)
+
+Remaining (FACT): a faint dot at 335:403. The drawn mesh stands there 10 cm above the height field and 18 cm above the swash level, so the film is 0.37. It was left.
+
+### 23.4 The thin white lines of S2
+
+![one of the lines, enlarged](results-realgpu/crop-23-s2.png)
+
+Cause (FACT, `dotcpu-23-s2.txt`): the lines are surf-zone foam. At pixel 1610:412 `surf.active` is 0.89, the foam cover 0.62 and the sun term 0. Off the line (1610:406, 1610:419) `surf.active` is 0.03 and 0.0006. The foam of `surfWaves` exists only where the breaking measure is above zero, so the model holds these crests as broken.
+
+INFERENCE: they read as unbroken crests for two reasons. A broken bore keeps the smooth Gaussian profile of the wave, and at about 230 m the foam pattern is filtered to its mean, so the foam is a smooth band without texture. Neither is a local fix. **No change.** Open item.
+
+### 23.5 Frame time
+
+1920 x 1080, 600 frames, temporal AA, two submissions, host + submit, ms, median / p95 / max. Before: the quiet sets of 22.1 (same renderer as `47b64eb85`).
+
+| camera | before, set 1; set 2 | after | frames above 16.6 ms after |
+| --- | --- | --- | --- |
+| A | 8.3 / 10.7 / 12.1; 8.3 / 10.7 / 12.2 | 8.5 / 10.2 / 12.9 | 0 |
+| B | 7.3 / 9.0 / 11.3; 7.3 / 9.1 / 11.3 | 7.4 / 9.7 / 14.5 | 0 |
+| C | 7.6 / 10.1 / 11.9; 7.7 / 10.3 / 13.4 | 8.4 / 10.0 / 13.0 | 0 |
+| S1 | 10.8 / 12.9 / 16.6; 10.8 / 12.6 / 14.7 | 10.4 / 12.8 / 15.4 | 0 |
+| S3 | 10.1 / 12.5 / 15.3; 10.6 / 12.7 / 15.3 | 10.1 / 13.0 / 14.1 | 0 |
+| S1, wet sand | not measured | 10.6 / 12.9 / 14.2 | 0 |
+| S3, wet sand | not measured | 10.4 / 13.0 / 14.3 | 0 |
+
+- FACT: every maximum is under 16.6 ms.
+- FACT: the median of C is 0.7 to 0.8 ms higher. The crest march runs on 49 % of its water pixels. INFERENCE: it is the cost of step 1. `skip=512` turns it off.
+- `tools/ft.sh` never drew wet sand for S1 and S3. `frametime.ts` now takes `wet=1`.
+
+### 23.6 Deviations, not run, findings
+
+- Deviation: the crest light is not a glow that a viewer sees (23.1).
+- Deviation: the pooled error is above that of §17 (23.1).
+- Deviation: no colour default moved toward the photos (23.2).
+- Deviation: S2 is recorded and not fixed (23.4).
+- One error map run of B (step 3) ended without an output file. Its cause was not captured. The second run completed.
+- Not run: tests, lint and format of the repository, `refcheck`, `prepare`, the demo, WebGL2. The path-traced references were not rendered again.
+- Compiler findings: none new. `check.ts` passes; the GLSL warning TS8015 of the water and scene programs is the known one.
