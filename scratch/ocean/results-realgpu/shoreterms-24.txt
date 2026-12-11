@@ -1,0 +1,12 @@
+S1 shallow: pixels 26299, water 1.00, path m p50 0.74, depth m p50 0.50, foam cover 0.020
+    total 0.0178/0.0337/0.0346 | bed 0.0096/0.0167/0.0109 | reflection 0.0062/0.0142/0.0213 | sun 0.0000/0.0000/0.0000 | water body and foam 0.0020/0.0028/0.0025
+S1 deep: pixels 160635, water 1.00, path m p50 1.37, depth m p50 1.03, foam cover 0.032
+    total 0.0096/0.0271/0.0223 | bed 0.0053/0.0197/0.0136 | reflection 0.0013/0.0029/0.0047 | sun 0.0008/0.0009/0.0007 | water body and foam 0.0021/0.0035/0.0034
+S2 shallow: pixels 87812, water 1.00, path m p50 2.54, depth m p50 1.67, foam cover 0.007
+    total 0.0058/0.0232/0.0210 | bed 0.0025/0.0164/0.0117 | reflection 0.0022/0.0050/0.0075 | sun 0.0000/0.0000/0.0000 | water body and foam 0.0011/0.0018/0.0019
+S2 deep: pixels 215111, water 1.00, path m p50 2.98, depth m p50 2.29, foam cover 0.006
+    total 0.0028/0.0207/0.0170 | bed 0.0015/0.0180/0.0132 | reflection 0.0005/0.0013/0.0021 | sun 0.0000/0.0000/0.0000 | water body and foam 0.0007/0.0014/0.0017
+S3 shallow: pixels 109922, water 1.00, path m p50 0.51, depth m p50 0.42, foam cover 0.028
+    total 0.0170/0.0272/0.0202 | bed 0.0149/0.0234/0.0152 | reflection 0.0007/0.0016/0.0026 | sun 0.0000/0.0000/0.0000 | water body and foam 0.0013/0.0022/0.0023
+S3 deep: pixels 98592, water 1.00, path m p50 0.79, depth m p50 0.55, foam cover 0.016
+    total 0.0176/0.0331/0.0318 | bed 0.0106/0.0190/0.0124 | reflection 0.0059/0.0124/0.0178 | sun 0.0000/0.0000/0.0000 | water body and foam 0.0011/0.0017/0.0016

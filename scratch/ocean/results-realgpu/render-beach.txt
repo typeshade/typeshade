@@ -1,0 +1,6 @@
+[page] Failed to load resource: the server responded with a status of 404 (Not Found)
+{"tier":"webgpu","terrainMs":692.7999999970198,"simMsPerStep":32.0875,"beach":{"at":[-430,442],"sea":[-0.8264336810269731,-0.5630340761128114],"score":1.5999981036544924},"drawMs":62.70000000298023,"surfCells":{"breaking":3357,"active":8646,"residual":34872,"total":262144},"light":{"key":"0.5,2.9","sun":[1.3248497606515883,1.4614450159549714,1.0931625706338883],"sky":[0.0340300726221468,0.07818022051079858,0.13278217752753],"transmittance":[0.8988125920295715,0.7897995114326477,0.5717437267303467]},"rendered":true,"done":true}
+
+real	0m15.548s
+user	0m0.015s
+sys	0m0.031s

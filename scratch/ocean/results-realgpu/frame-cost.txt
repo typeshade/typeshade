@@ -1,0 +1,109 @@
+frame-cost.txt: cost of the draw frame of scratch/ocean, real GPU (NVIDIA Turing, GeForce RTX 2080), 2026-12-09
+Command: REALGPU=1 CHROMIUM=<chrome.exe> bun scratch/ocean/run.ts framecost iterations=10 w=<W> h=<H> pipe=30   (W x H in 320x180, 640x360, 1280x720, 1920x1080)
+Adapter: nvidia / turing / ; Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36
+Camera of the bench (azimuth 2.5, elevation 0.08, radius 20, height 6, target 0,0), sun elevation 0.5, water grid 320x180, terrain mesh 384x384, 30 submit() repetitions per variant for latency, 3 rounds of 30 frames for pipelined.
+Units: ms. 'lat' = median of await frame.submit() (min..p90 in the json). 'pipe' = median over 3 rounds of (submit 30 frames without awaiting each, await all) / 30. Timer resolution 0.1 ms.
+
+variant (lat/pipe)                                                     320x180         640x360        1280x720       1920x1080
+full-orig                                                           3.4 / 0.35      3.6 / 0.67      3.6 / 1.60      4.3 / 3.00
+full                                                                3.6 / 0.39      3.6 / 0.67      3.6 / 1.57      3.8 / 2.94
+empty-passes                                                        3.6 / 0.21      3.3 / 0.17      3.3 / 0.17      3.5 / 0.25
+sky                                                                 3.4 / 0.27      3.4 / 0.22      3.5 / 0.29      3.5 / 0.33
+sky+terrain                                                         3.4 / 0.30      3.6 / 0.31      3.5 / 0.54      3.6 / 0.96
+sky+terrain+blit (no water)                                         3.7 / 0.32      3.6 / 0.30      3.6 / 0.60      3.7 / 1.01
+water-only (blit+water over cleared scene)                          3.7 / 0.32      3.7 / 0.51      3.7 / 1.10      3.6 / 2.04
+no-sky                                                              3.8 / 0.37      3.4 / 0.68      3.4 / 1.55      5.2 / 2.85
+no-terrain                                                          3.6 / 0.30      3.7 / 0.49      3.4 / 1.15      3.6 / 2.12
+no-water (waterOff=1: fragment returns early, mesh drawn)           3.5 / 0.31      3.7 / 0.36      3.6 / 0.68      3.6 / 1.26
+terrain: trivial fragment (512)                                     3.8 / 0.33      3.2 / 0.34      3.5 / 0.30      3.5 / 0.31
+terrain: trivial fragment, flat vertex (512+1024)                   3.7 / 0.30      3.5 / 0.32      3.4 / 0.37      3.6 / 0.32
+terrain: 6 vertices only                                            3.4 / 0.28      3.6 / 0.29      3.7 / 0.30      3.5 / 0.31
+terrain: no sunShadow (64)                                          3.6 / 0.34      3.4 / 0.31      3.6 / 0.51      3.7 / 0.86
+terrain: no caustic (128)                                           3.6 / 0.31      3.6 / 0.29      3.4 / 0.57      3.7 / 0.96
+terrain: no bump fbm (256)                                          3.3 / 0.31      3.5 / 0.33      3.6 / 0.36      3.6 / 0.61
+terrain: no shadow, caustic, bump (448)                             3.4 / 0.32      3.5 / 0.31      3.6 / 0.32      3.6 / 0.46
+water: trivial fragment (2048)                                      3.5 / 0.32      3.6 / 0.33      3.5 / 0.63      3.4 / 1.07
+water: 6 vertices only                                              3.9 / 0.31      3.6 / 0.32      3.6 / 0.56      3.8 / 0.97
+water: fs stage A, slopes and foam texture (2)                      3.6 / 0.34      3.6 / 0.32      4.0 / 0.68      3.5 / 1.17
+water: fs stage B, + sky and sparkle (4)                            3.4 / 0.28      3.6 / 0.36      3.6 / 0.74      3.3 / 1.26
+water: fs stage C, + refraction and in-scatter (8)                  3.4 / 0.31      3.7 / 0.36      3.5 / 0.78      3.7 / 1.43
+water: no foamCover (1)                                             3.4 / 0.31      3.7 / 0.45      3.6 / 0.88      3.6 / 1.61
+water: no aerial (4096)                                             3.4 / 0.38      3.6 / 0.65      3.5 / 1.55      4.7 / 2.83
+water: vs no cascade disp samples (16)                              3.4 / 0.32      3.7 / 0.66      3.3 / 1.53      5.0 / 2.85
+water: vs no terrainSample (32)                                     3.5 / 0.39      3.6 / 0.68      3.4 / 1.61      4.5 / 2.86
+water: vs no disp, no terrainSample (48)                            3.6 / 0.32      3.6 / 0.68      3.7 / 1.51      3.7 / 2.88
+water: vs only (trivial fs + no sky/terrain)                        3.4 / 0.28      3.6 / 0.31      3.4 / 0.32      3.6 / 0.30
+full (repeat, drift check)                                          3.5 / 0.36      3.4 / 0.67      3.7 / 1.55      5.1 / 2.92
+
+Pipelined cost removed (ms/frame; full minus variant; variant = the named part removed or cut)
+full frame (mean of the two 'full' rows)                                  0.38            0.67            1.56            2.93
+water pass (full - no water draw: sky+terrain+blit)                       0.05            0.37            0.96            1.92
+water pass by waterOff=1 (fragment early-out, mesh kept)                  0.07            0.31            0.88            1.66
+water fragment shader (full - trivial water fragment)                     0.06            0.35            0.93            1.85
+  of it: foamCover (full - no foamCover)                                  0.07            0.23            0.68            1.31
+  of it: everything after stage C (foam block)                            0.06            0.31            0.78            1.49
+  of it: aerial (full - no aerial)                                       -0.01            0.02            0.01            0.09
+water vertex shader disp samples (full - no disp)                         0.06            0.01            0.03            0.07
+water vertex shader terrainSample                                        -0.02           -0.01           -0.05            0.07
+terrain (full - no terrain draw)                                          0.07            0.19            0.41            0.81
+sky (full - no sky)                                                       0.01           -0.01            0.01            0.08
+
+Terrain parts, pipelined ms/frame removed from the base "sky+terrain+blit (no water)" (base minus variant)
+base                                                                      0.32            0.30            0.60            1.01
+terrain fragment (base - trivial terrain fragment)                       -0.01           -0.04            0.30            0.69
+terrain vertex shader (trivial fragment - flat vertex)                    0.02            0.02           -0.07           -0.00
+sunShadow, 28 taps (base - no sunShadow)                                 -0.02           -0.01            0.09            0.15
+caustic (base - no caustic)                                               0.01            0.01            0.03            0.05
+bump fbm (base - no bump)                                                 0.01           -0.03            0.24            0.40
+sunShadow + caustic + bump (base - all three cut)                         0.00           -0.01            0.28            0.55
+terrain draw (sky+terrain minus sky)                                      0.03            0.09            0.25            0.63
+water mesh, 345600 vertices, trivial fs (trivial - 6 vertices)            0.00            0.01            0.08            0.10
+
+Water pipeline stages, pipelined ms/frame (cumulative returns; difference to the row above = the part)
+water: trivial fragment (2048)                                            0.32            0.33            0.63            1.07
+water: fs stage A, slopes and foam texture (2)                            0.34            0.32            0.68            1.17
+water: fs stage B, + sky and sparkle (4)                                  0.28            0.36            0.74            1.26
+water: fs stage C, + refraction and in-scatter (8)                        0.31            0.36            0.78            1.43
+full                                                                      0.39            0.67            1.57            2.94
+
+Spread of the pipelined 'full' rounds (ms/frame; three rounds)
+  320x180: 0.39, 0.37, 0.40, 0.32, 0.37, 0.36 ; both full rows
+  640x360: 0.66, 0.69, 0.67, 0.67, 0.67, 0.71 ; both full rows
+  1280x720: 1.57, 1.56, 1.57, 1.55, 1.56, 1.55 ; both full rows
+  1920x1080: 2.94, 2.97, 2.45, 2.92, 2.69, 2.92 ; both full rows
+
+Host-side time of one scene.draw(), median of 30 repetitions (ms), 640x360 run; the same at every resolution
+  lap lightFor         0.00
+  lap view             24.50
+  lap atmosphereFor    0.00
+  lap opticsFor        6.30
+  lap device.frame     0.00
+  lap draw.sky         0.20
+  lap draw.terrain     0.10
+  lap draw.blit        0.10
+  lap draw.water       0.00
+  lap pass.end         0.00
+  buildMs (frameParts: host time before submit)  31.50 ; submit() synchronous part 0.00 ; build+submit 35.10 (median; p90 39.50)
+  host function cascadesFor                          20.60
+  host function shoreFor                             6.00
+  host function shoalTables                          6.40
+  host function opticsFor                            6.00
+  host function atmosphereFor                        0.00
+  host function JSON.stringify(ocean)                0.00
+  host function perspective+lookAt+mul+invert        0.00
+  host function paramsFor (settings.ts)              0.00
+
+Coverage at the bench camera (fraction of pixels)
+  320x180: terrain 0.069, water fragments 0.767
+  640x360: terrain 0.069, water fragments 0.769
+  1280x720: terrain 0.068, water fragments 0.769
+  1920x1080: terrain 0.069, water fragments 0.769
+Fidelity of the scratch copies (V.debug = 0 against the original modules): 320x180 differing bytes 0, 640x360 differing bytes 0, 1280x720 differing bytes 0, 1920x1080 differing bytes 0
+
+Simulation passes (640x360 run; res-independent), submit() latency / pipelined ms per call
+  evolve                                             3.00 / 0.233
+  fftRows                                            3.10 / 0.220
+  fftColumns                                         3.50 / 0.233
+  resolve                                            3.10 / 0.232
+  foam                                               3.40 / 0.238
+  step.all (includes paramsFor and 5 dispatches)     3.10 / 0.465

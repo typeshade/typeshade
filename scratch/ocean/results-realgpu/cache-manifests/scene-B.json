@@ -1,0 +1,502 @@
+{
+ "version": 1,
+ "commit": "7ac62c9d9f569fd01447e99beada71558b0e382f",
+ "createdAt": "2026-12-09T14:58:16.542Z",
+ "adapter": "nvidia / turing / ",
+ "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+ "endianness": "little",
+ "params": {
+  "mode": "prepare",
+  "out": "scene-B",
+  "mapx": "-900",
+  "mapz": "-900",
+  "wind": "12",
+  "t": "10",
+  "sun": "0.5",
+  "saz": "2.9",
+  "chl": "0.2",
+  "exp": "4",
+  "budgetms": "10",
+  "duty": "0.7",
+  "tile": "64",
+  "tbatch": "3",
+  "commit": "7ac62c9d9f569fd01447e99beada71558b0e382f"
+ },
+ "ocean": {
+  "wind": 12,
+  "windAngle": 0.6,
+  "fetch": 100000,
+  "depth": 200,
+  "choppy": 1,
+  "foamThreshold": 0.61,
+  "foamGain": 20
+ },
+ "terrain": {
+  "cell": 4,
+  "seed": 7,
+  "dt": 0.2,
+  "rain": 0.004,
+  "pipeArea": 8,
+  "gravity": 9.81,
+  "capacity": 0.15,
+  "dissolve": 0.5,
+  "deposit": 0.5,
+  "evaporation": 0.02,
+  "minSin": 0.05,
+  "maxErodeDepth": 10,
+  "talus": 0.84,
+  "thermalRate": 0.3,
+  "deanA": 0.125,
+  "closureDepth": 7,
+  "foreshoreSlope": 0.04,
+  "bermHeight": 1.8,
+  "beachWidth": 90,
+  "ridgeH": 0.9,
+  "ridgeOffset": 1,
+  "ridgeGain": 2,
+  "lacunarity": 2,
+  "islandRadius": 720,
+  "peak": 150,
+  "shelfDepth": 45,
+  "iterations": 1200,
+  "settleIterations": 12,
+  "sandTalus": 0.675
+ },
+ "scene": {
+  "time": 10,
+  "t": 10,
+  "dt": 0.25,
+  "wetT": 12,
+  "sunElevation": 0.5,
+  "sunAzimuth": 2.9,
+  "chlorophyll": 0.2,
+  "exposure": 4,
+  "open": 0
+ },
+ "sizes": {
+  "terrainN": 512,
+  "cascadeN": 256,
+  "cascades": 3,
+  "foamN": 1024,
+  "sky": [
+   256,
+   128
+  ]
+ },
+ "map": {
+  "size": 2048,
+  "texel": 0.25,
+  "origin": [
+   -1156,
+   -1156
+  ],
+  "levels": 6,
+  "atlas": [
+   2016,
+   1024
+  ],
+  "centre": [
+   -900,
+   -900
+  ]
+ },
+ "light": {
+  "key": "0.5,2.9",
+  "sun": [
+   1.3248497606515883,
+   1.4614450159549714,
+   1.0931625706338883
+  ],
+  "sky": [
+   0.0340300726221468,
+   0.07818022051079858,
+   0.13278217752753
+  ],
+  "transmittance": [
+   0.8988125920295715,
+   0.7897995114326477,
+   0.5717437267303467
+  ]
+ },
+ "probe": {
+  "samples": 524288,
+  "maxHeight": 0.0344008207321167,
+  "meanHeight": 0.003571235885626578,
+  "maxNormal": 0.4171104431152344,
+  "meanNormal": 0.06271830073728779,
+  "texel": 0.25,
+  "note": "sampled at random points of the map interior: |height(cascades) - height(map)| in m, |normal(cascades) - normal(map)| as a vector length"
+ },
+ "timings": {
+  "pageSeconds": 8.91079999999702,
+  "terrain": {
+   "base": 10.400000005960464,
+   "erosion": 2467.800000026822,
+   "shore": 12,
+   "coast": 5.299999997019768,
+   "bake": 12
+  },
+  "phases": {
+   "terrain": {
+    "submissions": 405,
+    "meanMs": 3.7353086414896413,
+    "maxMs": 6,
+    "overBudget": 0,
+    "halvings": 0,
+    "growths": 0,
+    "finalTile": [
+     64,
+     64
+    ],
+    "tilesPerPass": 0,
+    "tilesPerSubmission": 1,
+    "busyMs": 1512.7999998033047,
+    "sleptMs": 809.4000003039837,
+    "wallMs": 8910.20000000298,
+    "stoppedByTimeLimit": false,
+    "abortedOverHardLimit": false
+   },
+   "sim": {
+    "submissions": 200,
+    "meanMs": 3.0574999997019767,
+    "maxMs": 5.600000008940697,
+    "overBudget": 0,
+    "halvings": 0,
+    "growths": 0,
+    "finalTile": [
+     64,
+     64
+    ],
+    "tilesPerPass": 0,
+    "tilesPerSubmission": 1,
+    "busyMs": 611.4999999403954,
+    "sleptMs": 470.5999999791384,
+    "wallMs": 8213.09999999404,
+    "stoppedByTimeLimit": false,
+    "abortedOverHardLimit": false
+   },
+   "mapbake": {
+    "submissions": 47,
+    "meanMs": 2.4553191500141267,
+    "maxMs": 6.799999997019768,
+    "overBudget": 0,
+    "halvings": 0,
+    "growths": 7,
+    "finalTile": [
+     1024,
+     512
+    ],
+    "tilesPerPass": 47,
+    "tilesPerSubmission": 1,
+    "busyMs": 115.40000005066395,
+    "sleptMs": 80.09999991953373,
+    "wallMs": 1384.4000000059605,
+    "stoppedByTimeLimit": false,
+    "abortedOverHardLimit": false
+   },
+   "pyramid1": {
+    "submissions": 35,
+    "meanMs": 1.7685714283159801,
+    "maxMs": 4.600000008940697,
+    "overBudget": 0,
+    "halvings": 0,
+    "growths": 5,
+    "finalTile": [
+     512,
+     256
+    ],
+    "tilesPerPass": 35,
+    "tilesPerSubmission": 1,
+    "busyMs": 61.8999999910593,
+    "sleptMs": 43.79999999701977,
+    "wallMs": 1181.9000000059605,
+    "stoppedByTimeLimit": false,
+    "abortedOverHardLimit": false
+   },
+   "pyramid2": {
+    "submissions": 23,
+    "meanMs": 2.3347826088252277,
+    "maxMs": 3.7999999970197678,
+    "overBudget": 0,
+    "halvings": 0,
+    "growths": 3,
+    "finalTile": [
+     256,
+     128
+    ],
+    "tilesPerPass": 23,
+    "tilesPerSubmission": 1,
+    "busyMs": 53.70000000298023,
+    "sleptMs": 39.499999955296516,
+    "wallMs": 1071.5,
+    "stoppedByTimeLimit": false,
+    "abortedOverHardLimit": false
+   },
+   "pyramid3": {
+    "submissions": 11,
+    "meanMs": 3.1545454534617337,
+    "maxMs": 3.9000000059604645,
+    "overBudget": 0,
+    "halvings": 0,
+    "growths": 1,
+    "finalTile": [
+     128,
+     64
+    ],
+    "tilesPerPass": 11,
+    "tilesPerSubmission": 1,
+    "busyMs": 34.69999998807907,
+    "sleptMs": 28.700000017881393,
+    "wallMs": 975.7999999970198,
+    "stoppedByTimeLimit": false,
+    "abortedOverHardLimit": false
+   },
+   "pyramid4": {
+    "submissions": 4,
+    "meanMs": 3.025000002235174,
+    "maxMs": 3.7999999970197678,
+    "overBudget": 0,
+    "halvings": 0,
+    "growths": 0,
+    "finalTile": [
+     64,
+     64
+    ],
+    "tilesPerPass": 4,
+    "tilesPerSubmission": 1,
+    "busyMs": 12.100000008940697,
+    "sleptMs": 10.699999988079071,
+    "wallMs": 910.7999999970198,
+    "stoppedByTimeLimit": false,
+    "abortedOverHardLimit": false
+   },
+   "pyramid5": {
+    "submissions": 1,
+    "meanMs": 2.6000000089406967,
+    "maxMs": 2.6000000089406967,
+    "overBudget": 0,
+    "halvings": 0,
+    "growths": 0,
+    "finalTile": [
+     64,
+     64
+    ],
+    "tilesPerPass": 1,
+    "tilesPerSubmission": 1,
+    "busyMs": 2.6000000089406967,
+    "sleptMs": 2.699999988079071,
+    "wallMs": 887.4000000059605,
+    "stoppedByTimeLimit": false,
+    "abortedOverHardLimit": false
+   },
+   "pyramid6": {
+    "submissions": 1,
+    "meanMs": 2.7000000029802322,
+    "maxMs": 2.7000000029802322,
+    "overBudget": 0,
+    "halvings": 0,
+    "growths": 0,
+    "finalTile": [
+     64,
+     64
+    ],
+    "tilesPerPass": 1,
+    "tilesPerSubmission": 1,
+    "busyMs": 2.7000000029802322,
+    "sleptMs": 3.2999999970197678,
+    "wallMs": 881.9000000059605,
+    "stoppedByTimeLimit": false,
+    "abortedOverHardLimit": false
+   },
+   "probe": {
+    "submissions": 8,
+    "meanMs": 3.162499999627471,
+    "maxMs": 3.5999999940395355,
+    "overBudget": 0,
+    "halvings": 0,
+    "growths": 0,
+    "finalTile": [
+     64,
+     64
+    ],
+    "tilesPerPass": 0,
+    "tilesPerSubmission": 1,
+    "busyMs": 25.299999997019768,
+    "sleptMs": 24.80000001192093,
+    "wallMs": 875.5999999940395,
+    "stoppedByTimeLimit": false,
+    "abortedOverHardLimit": false
+   },
+   "read": {
+    "submissions": 5,
+    "meanMs": 40.72000000476837,
+    "maxMs": 118.6000000089407,
+    "overBudget": 4,
+    "halvings": 0,
+    "growths": 0,
+    "finalTile": [
+     64,
+     64
+    ],
+    "tilesPerPass": 0,
+    "tilesPerSubmission": 1,
+    "busyMs": 203.60000002384186,
+    "sleptMs": 95.29999999701977,
+    "wallMs": 780.2000000029802,
+    "stoppedByTimeLimit": false,
+    "abortedOverHardLimit": false
+   },
+   "export-layer": {
+    "submissions": 27,
+    "meanMs": 1.677777777115504,
+    "maxMs": 4.600000008940697,
+    "overBudget": 0,
+    "halvings": 0,
+    "growths": 4,
+    "finalTile": [
+     256,
+     256
+    ],
+    "tilesPerPass": 2,
+    "tilesPerSubmission": 1,
+    "busyMs": 45.29999998211861,
+    "sleptMs": 30.80000001192093,
+    "wallMs": 732.5,
+    "stoppedByTimeLimit": false,
+    "abortedOverHardLimit": false
+   },
+   "wet+surf tiles": {
+    "submissions": 114,
+    "meanMs": 2.744736841896124,
+    "maxMs": 4.5,
+    "overBudget": 0,
+    "halvings": 0,
+    "growths": 6,
+    "finalTile": [
+     512,
+     512
+    ],
+    "tilesPerPass": 1,
+    "tilesPerSubmission": 1,
+    "busyMs": 312.89999997615814,
+    "sleptMs": 211.50000004470348,
+    "wallMs": 5198.5999999940395,
+    "stoppedByTimeLimit": false,
+    "abortedOverHardLimit": false
+   },
+   "sky": {
+    "submissions": 8,
+    "meanMs": 2.375,
+    "maxMs": 3.2000000029802322,
+    "overBudget": 0,
+    "halvings": 0,
+    "growths": 1,
+    "finalTile": [
+     128,
+     64
+    ],
+    "tilesPerPass": 7,
+    "tilesPerSubmission": 1,
+    "busyMs": 19,
+    "sleptMs": 16.299999982118607,
+    "wallMs": 5198.5999999940395,
+    "stoppedByTimeLimit": false,
+    "abortedOverHardLimit": false
+   }
+  }
+ },
+ "files": {
+  "terrain.f32": {
+   "bytes": 4194304,
+   "sha256": "056c33609e9cbf46b328b95a8b73ce3c9ea75f7c1e09077c7e32fc41a321d061",
+   "dims": [
+    512,
+    512,
+    4
+   ],
+   "layout": "rgba f32: height, sand, signed shore distance, unused"
+  },
+  "disp.f32": {
+   "bytes": 3145728,
+   "sha256": "5863f02d1206f1ba5210da8e70b748e587a2d549412a207841c202668eb3867b",
+   "dims": [
+    3,
+    256,
+    256,
+    4
+   ],
+   "layout": "layer, row, column, rgba f32 as water.shade.ts reads disp"
+  },
+  "slope.f32": {
+   "bytes": 3145728,
+   "sha256": "b645c33603a870c15b8f84c381179307827e328a1a20eb29b942a474b46b9660",
+   "dims": [
+    3,
+    256,
+    256,
+    4
+   ],
+   "layout": "layer, row, column, rgba f32 as water.shade.ts reads slope"
+  },
+  "foam.f32": {
+   "bytes": 16777216,
+   "sha256": "5ee8e82552be97df1ca8b970253442bb5afc2ffb7a1010681d6944d110ef0607",
+   "dims": [
+    1024,
+    1024,
+    4
+   ],
+   "layout": "rgba f32: active, residual, jacobian, breaking"
+  },
+  "wet.f32": {
+   "bytes": 4194304,
+   "sha256": "d2c752ca8cb735fe65e21bdae4685aa84fc75f64e803a58941f936c78ddc4b51",
+   "dims": [
+    512,
+    512,
+    4
+   ],
+   "layout": "rgba f32: damp, film, level, unused"
+  },
+  "surf.f32": {
+   "bytes": 4194304,
+   "sha256": "a3a31850555c919a3b307cdef7452b3749bd3b5b2feb032b99c06547e70a1adc",
+   "dims": [
+    512,
+    512,
+    4
+   ],
+   "layout": "rgba f32: active, residual, breaking, unused"
+  },
+  "sky.f32": {
+   "bytes": 524288,
+   "sha256": "6ae054e5395f44aa1fd7a42307fffd2addddca0af70408364f70e06182b3a20c",
+   "dims": [
+    128,
+    256,
+    4
+   ],
+   "layout": "rgba f32 sky radiance, as skyTex"
+  },
+  "map.f32": {
+   "bytes": 67108864,
+   "sha256": "c168e76eb982c48b009a80c0ef8f5bf69ab1368888b43868090eed18586da646",
+   "dims": [
+    2048,
+    2048,
+    4
+   ],
+   "layout": "rgba f32: height m, slope x, slope z, unused; Eulerian, the inverse map already applied"
+  },
+  "pyramid.f32": {
+   "bytes": 16515072,
+   "sha256": "5eea4280b6e0ab6775892d783a8f59c6830889bd7aee075c41bf9ad99a9ef419",
+   "dims": [
+    1024,
+    2016,
+    2
+   ],
+   "layout": "rg f32 min,max of the height; atlas of levels 1..6, level k at column 2048 - 2048/2^(k-1), cell = 2^k texels with a one-texel border"
+  }
+ }
+}

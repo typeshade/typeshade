@@ -1,0 +1,15 @@
+frametime gskip512: 1920x1080, 200 frames, post taa, 3 submissions per frame (their sum, so 3 submit floors), adapter nvidia / turing
+submit to done (GPU, with the submit floor): median 14.60 ms, p95 17.00 ms, max 19.90 ms
+submission 1: median 6.30 ms, p95 8.00 ms, max 9.70 ms
+submission 2: median 3.90 ms, p95 5.40 ms, max 6.50 ms
+submission 3: median 4.00 ms, p95 5.60 ms, max 6.60 ms
+host work before submit: median 1.10 ms, p95 1.60 ms, max 2.10 ms
+host + submit to done: median 15.80 ms, p95 18.20 ms, max 21.90 ms
+floor: a frame that only clears: median 11.00 ms, p95 13.30 ms, max 13.70 ms
+frames above 8 ms 200, above 10 ms 200; host + submit above 16.6 ms 51
+queue submissions in the frame phase: 600 for 200 frames
+skip 0, frame: median 14.60 ms, p95 17.10 ms, max 19.80 ms
+skip 512, frame: median 14.50 ms, p95 17.00 ms, max 19.90 ms
+render passes of a frame: 5, in order: scene (sky, terrain), water bands, resolve
+GPU skip 0: passes median 2.44 1.21 1.78 1.74 0.22 ms; sum median 7.34, p95 9.49, max 10.21 ms (100 frames)
+GPU skip 512: passes median 2.51 1.23 1.69 1.75 0.23 ms; sum median 7.35, p95 9.63, max 10.25 ms (100 frames)

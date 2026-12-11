@@ -1,0 +1,272 @@
+
+== f32 pixel 335:403
+  CPU varyings world (-467.09, -0.10549, 299.16) ground (-467.1, 299.16) amplitude 0.018964
+  GPU varyings world (-467.09, -0.10764, 299.12) ground (-467.1, 299.13) amplitude 0.019051 early-return flag 2
+  vertex world.y -0.23376 0.35239 0.35266; vertex ground (-467.37, 302.7) (-465.82, 286.71) (-466.67, 286.13)
+  pixel  bed -0.070113 offshore 1.0847 level -0.13086 surf.height 0.0000063664
+  vert 0 bed -0.095927 offshore 1.3822 level -0.2261 surf.height 0.00057638
+  vert 1 bed 0.41554 offshore 0 level 0.35239 surf.height 0
+  vert 2 bed 0.44199 offshore 0 level 0.35266 surf.height 0
+  shown bed (-467.26, 0.01463, 301.05): heightfield -0.08094 swash level there -0.16958
+  ground damp 1 film 0.37162 under 0 sand 1 radiance (0.23898, 0.27213, 0.20981)
+  level minus bed within +-0.5 m: (0.062835, -0.011852, -0.068683, -0.10828)
+  surf 0.0000063664 0.00019309 0.00026403
+  normal (-0.0014704, 1, 0.0010863) 0.064265 0.47819 1.0004
+  fresnel 0.41512
+  sky (0.056556, 0.096468, 0.11747)
+  sparkle (0.36782, 0.40575, 0.3035)
+  straight (0.23758, 0.27072, 0.20845) 155.01 156.92 0.014708
+  terrainFs straight CPU (0.23758, 0.27072, 0.20845)
+  colour CPU (0.23758, 0.27072, 0.20845)
+  colour GPU (0.24146, 0.27515, 0.21204)
+
+== f32 pixel 369:404
+  CPU varyings world (-463.88, -0.11389, 303.22) ground (-463.88, 303.21) amplitude 0.020274
+  GPU varyings world (-463.88, -0.1143, 303.21) ground (-463.88, 303.21) amplitude 0.020302 early-return flag 2
+  vertex world.y -0.24667 -0.0017044 0.35229; vertex ground (-464.3, 304.8) (-463.53, 305.32) (-462.43, 289.02)
+  pixel  bed -0.050442 offshore 0.71159 level 0.018583 surf.height 0
+  vert 0 bed -0.10499 offshore 1.4402 level -0.24272 surf.height 0.00078891
+  vert 1 bed -0.057462 offshore 0.77606 level 0.00028466 surf.height 0
+  vert 2 bed 0.35625 offshore 0 level 0.35229 surf.height 0
+  shown bed (-463.96, -0.0688, 303.91): heightfield -0.066392 swash level there -0.059374
+  ground damp 1 film 0 under 1 sand 1 radiance (0.042964, 0.043889, 0.028014)
+  level minus bed within +-0.5 m: (-0.13785, 0.16927, 0.034832, -0.020088)
+  surf 0 0 0
+  normal (-0.0028397, 1, 0.0010241) 0.065967 0.47795 1.0024
+  fresnel 0.4273
+  sky (0.05892, 0.099983, 0.12068)
+  sparkle (0.47331, 0.52211, 0.39054)
+  straight (0.044235, 0.045857, 0.029874) 152.52 153.22 -0.068788
+  path 0 0 -0.11389 -0.049822
+  level 0.018583
+  foam 0.0049194 0.0000014837 0.012762 0
+  water (0.50565, 0.57182, 0.44445)
+  edge 0
+  terrainFs straight CPU (0.044235, 0.045857, 0.029874)
+  colour CPU (0.50565, 0.57182, 0.44445)
+  colour GPU (0.5063, 0.57253, 0.44498)
+
+== f32 pixel 492:405
+  CPU varyings world (-451.78, -0.18449, 312.26) ground (-451.78, 312.26) amplitude 0.024968
+  GPU varyings world (-451.78, -0.18356, 312.27) ground (-451.78, 312.27) amplitude 0.024923 early-return flag 2
+  vertex world.y -0.23829 0.076211 0.36847; vertex ground (-452.01, 313.17) (-451.25, 313.69) (-448.86, 298.26)
+  pixel  bed -0.11985 offshore 1.7278 level -0.17354 surf.height 0.0022164
+  vert 0 bed -0.11196 offshore 1.5685 level -0.2459 surf.height 0.0012887
+  vert 1 bed -0.048738 offshore 0.68135 level 0.073698 surf.height 0
+  vert 2 bed 0.27596 offshore 0 level 0.36847 surf.height 0
+  shown bed (-451.86, -0.15657, 312.66): heightfield -0.11437 swash level there -0.22522
+  ground damp 1 film 0.91991 under 0 sand 1 radiance (1.3382, 1.5004, 1.1451)
+  level minus bed within +-0.5 m: (0.077294, -0.060705, -0.006672, -0.10125)
+  surf 0.0022164 0.017438 0.018562
+  normal (0.00027395, 1, -0.0011774) 0.067005 0.48049 0.99846
+  fresnel 0.3911
+  sky (0.066477, 0.10706, 0.12471)
+  sparkle (1.4246, 1.5715, 1.1755)
+  straight (1.3229, 1.482, 1.1282) 145.8 146.21 -0.15661
+  terrainFs straight CPU (1.3229, 1.482, 1.1282)
+  colour CPU (1.3229, 1.482, 1.1282)
+  colour GPU (1.3232, 1.4824, 1.1289)
+
+== f32 pixel 632:397
+  CPU varyings world (-434.47, 0.065785, 311.34) ground (-434.47, 311.34) amplitude 0.014414
+  GPU varyings world (-434.47, 0.065537, 311.33) ground (-434.47, 311.34) amplitude 0.014433 early-return flag 1
+  vertex world.y -0.23625 0.15302 0.12812; vertex ground (-438.19, 322.58) (-437.42, 323.11) (-433.61, 308.65)
+  pixel  bed -0.12553 offshore 1.9651 level -0.11924 surf.height 0.0036941
+  vert 0 bed -0.11876 offshore 1.8439 level -0.2372 surf.height 0.0029332
+  vert 1 bed -0.047615 offshore 0.68595 level 0.15446 surf.height 0
+  vert 2 bed -0.044148 offshore 0.58214 level 0.12707 surf.height 0
+  shown bed (-434.13, -0.0038815, 310.31): heightfield -0.12669 swash level there -0.084424
+  ground damp 1 film 0.87996 under 0 sand 1 radiance (0.84401, 0.9536, 0.73534)
+  level minus bed within +-0.5 m: (-0.13415, -0.095456, -0.056523, 0.071849)
+  surf 0.0036941 0.019269 0.032033
+  normal (0.00074706, 1, 0.0016728) 0.065527 0.47816 0.99868
+  fresnel 0.46721
+  sky (0.070689, 0.11596, 0.13203)
+  sparkle (0.38697, 0.42687, 0.3193)
+  straight (0.8346, 0.94237, 0.72486) 152.6 151.51 -0.0038037
+  path 0.28971 0.28971 0.065785 -0.12546
+  level -0.11924
+  foam 4.7684e-7 0.019269 0.023505 0
+  water (0.428, 0.49013, 0.38529)
+  edge 1
+  terrainFs straight CPU (0.8346, 0.94237, 0.72486)
+  colour CPU (0.428, 0.49013, 0.38529)
+  colour GPU (0.42816, 0.49027, 0.38541)
+
+== f32 pixel 335:401
+  CPU varyings world (-466.85, -0.015508, 296.71) ground (-466.85, 296.71) amplitude 0.015238
+  GPU varyings world (-466.84, -0.017184, 296.68) ground (-466.85, 296.68) amplitude 0.015306 early-return flag 2
+  vertex world.y -0.23376 0.35239 0.35266; vertex ground (-467.37, 302.7) (-465.82, 286.71) (-466.67, 286.13)
+  pixel  bed -0.0038838 offshore 0 level 0.36775 surf.height 0
+  vert 0 bed -0.095927 offshore 1.3822 level -0.2261 surf.height 0.00057638
+  vert 1 bed 0.41554 offshore 0 level 0.35239 surf.height 0
+  vert 2 bed 0.44199 offshore 0 level 0.35266 surf.height 0
+  shown bed (-466.96, 0.058911, 297.92): heightfield -0.061214 swash level there -0.094829
+  ground damp 1 film 0.53351 under 0 sand 1 radiance (0.34277, 0.38948, 0.30252)
+  level minus bed within +-0.5 m: (0.12737, -0.14032, 0.11805, -0.073157)
+  surf 0 0 0
+  normal (-0.0016787, 1, 0.0011534) 0.062816 0.47809 1.0013
+  fresnel 0.394
+  sky (0.055891, 0.09448, 0.11518)
+  sparkle (0.49341, 0.54428, 0.40713)
+  straight (0.3399, 0.38627, 0.29945) 158.16 159.37 0.058993
+  terrainFs straight CPU (0.3399, 0.38627, 0.29945)
+  colour CPU (0.3399, 0.38627, 0.29945)
+  colour GPU (0.35303, 0.40161, 0.31152)
+
+== f32 pixel 338:404
+  CPU varyings world (-467, -0.090248, 301.48) ground (-467.01, 301.48) amplitude 0.026068
+  GPU varyings world (-466.99, -0.093159, 301.43) ground (-467, 301.43) amplitude 0.02602 early-return flag 2
+  vertex world.y -0.23376 0.076667 0.35239; vertex ground (-467.37, 302.7) (-466.6, 303.23) (-465.82, 286.71)
+  pixel  bed -0.10184 offshore 1.5205 level -0.21347 surf.height 0.0010788
+  vert 0 bed -0.095927 offshore 1.3822 level -0.2261 surf.height 0.00057638
+  vert 1 bed -0.15637 offshore 2.2377 level 0.083544 surf.height 0.0054355
+  vert 2 bed 0.41554 offshore 0 level 0.35239 surf.height 0
+  shown bed (-467.12, -0.0055907, 302.8): heightfield -0.11428 swash level there -0.15602
+  ground damp 1 film 0.5512 under 0 sand 1 radiance (0.33393, 0.38294, 0.29831)
+  level minus bed within +-0.5 m: (-0.064621, 0.19754, -0.097732, 0.011456)
+  surf 0.0010788 0.0083299 0.0096457
+  normal (-0.0013763, 1, 0.0019865) 0.065992 0.47744 1.0016
+  fresnel 0.44655
+  sky (0.057458, 0.099238, 0.12068)
+  sparkle (0.20718, 0.22854, 0.17095)
+  straight (0.33127, 0.37992, 0.2954) 153.29 154.62 -0.005541
+  terrainFs straight CPU (0.33127, 0.37992, 0.2954)
+  colour CPU (0.33127, 0.37992, 0.2954)
+  colour GPU (0.32471, 0.37231, 0.28931)
+
+== f64 pixel 335:403
+  CPU varyings world (-467.09, -0.10549, 299.16) ground (-467.1, 299.16) amplitude 0.018964
+  GPU varyings world (-467.09, -0.10764, 299.12) ground (-467.1, 299.13) amplitude 0.019051 early-return flag 2
+  vertex world.y -0.23376 0.35239 0.35266; vertex ground (-467.37, 302.7) (-465.82, 286.71) (-466.67, 286.13)
+  pixel  bed -0.070113 offshore 1.0847 level -0.13086 surf.height 0.0000063662
+  vert 0 bed -0.095927 offshore 1.3822 level -0.2261 surf.height 0.00057639
+  vert 1 bed 0.41554 offshore 0 level 0.35239 surf.height 0
+  vert 2 bed 0.44199 offshore 0 level 0.35266 surf.height 0
+  shown bed (-467.26, 0.01463, 301.05): heightfield -0.080942 swash level there -0.16959
+  ground damp 1 film 0.37156 under 0 sand 1 radiance (0.23895, 0.27209, 0.20978)
+  level minus bed within +-0.5 m: (0.062823, -0.011833, -0.068693, -0.10829)
+  surf 0.0000063662 0.00019308 0.00026403
+  normal (-0.0014704, 1, 0.0010863) 0.064265 0.47819 1.0004
+  fresnel 0.41512
+  sky (0.056556, 0.096468, 0.11747)
+  sparkle (0.36782, 0.40574, 0.30349)
+  straight (0.23755, 0.27068, 0.20842) 155.01 156.92 0.014709
+  terrainFs straight CPU (0.23755, 0.27068, 0.20842)
+  colour CPU (0.23755, 0.27068, 0.20842)
+  colour GPU (0.24146, 0.27515, 0.21204)
+
+== f64 pixel 369:404
+  CPU varyings world (-463.88, -0.11389, 303.22) ground (-463.88, 303.21) amplitude 0.020274
+  GPU varyings world (-463.88, -0.1143, 303.21) ground (-463.88, 303.21) amplitude 0.020302 early-return flag 2
+  vertex world.y -0.24667 -0.0017052 0.35229; vertex ground (-464.3, 304.8) (-463.53, 305.32) (-462.43, 289.02)
+  pixel  bed -0.050441 offshore 0.71156 level 0.018592 surf.height 0
+  vert 0 bed -0.10499 offshore 1.4402 level -0.24272 surf.height 0.00078889
+  vert 1 bed -0.057462 offshore 0.77606 level 0.00028396 surf.height 0
+  vert 2 bed 0.35625 offshore 0 level 0.35229 surf.height 0
+  shown bed (-463.96, -0.0688, 303.91): heightfield -0.066394 swash level there -0.059385
+  ground damp 1 film 0 under 1 sand 1 radiance (0.042965, 0.04389, 0.028014)
+  level minus bed within +-0.5 m: (-0.13786, 0.16926, 0.034823, -0.020097)
+  surf 0 0 0
+  normal (-0.0028396, 1, 0.0010241) 0.065967 0.47795 1.0024
+  fresnel 0.4273
+  sky (0.05892, 0.099983, 0.12068)
+  sparkle (0.47331, 0.5221, 0.39053)
+  straight (0.044237, 0.045859, 0.029875) 152.52 153.22 -0.068786
+  path 0 0 -0.11389 -0.049823
+  level 0.018592
+  foam 0.0049194 0.0000014837 0.012762 0
+  water (0.50564, 0.57181, 0.44445)
+  edge 0
+  terrainFs straight CPU (0.044237, 0.045859, 0.029875)
+  colour CPU (0.50564, 0.57181, 0.44445)
+  colour GPU (0.5063, 0.57253, 0.44498)
+
+== f64 pixel 492:405
+  CPU varyings world (-451.78, -0.18449, 312.26) ground (-451.78, 312.26) amplitude 0.024968
+  GPU varyings world (-451.78, -0.18356, 312.27) ground (-451.78, 312.27) amplitude 0.024923 early-return flag 2
+  vertex world.y -0.23829 0.076212 0.36847; vertex ground (-452.01, 313.17) (-451.25, 313.69) (-448.86, 298.26)
+  pixel  bed -0.11985 offshore 1.7279 level -0.17353 surf.height 0.0022165
+  vert 0 bed -0.11196 offshore 1.5685 level -0.2459 surf.height 0.0012887
+  vert 1 bed -0.048738 offshore 0.68135 level 0.073698 surf.height 0
+  vert 2 bed 0.27596 offshore 0 level 0.36847 surf.height 0
+  shown bed (-451.86, -0.15657, 312.66): heightfield -0.11437 swash level there -0.22522
+  ground damp 1 film 0.91993 under 0 sand 1 radiance (1.3382, 1.5004, 1.1451)
+  level minus bed within +-0.5 m: (0.077298, -0.060709, -0.0066658, -0.10126)
+  surf 0.0022165 0.017439 0.018563
+  normal (0.00027392, 1, -0.0011774) 0.067005 0.48049 0.99846
+  fresnel 0.3911
+  sky (0.066477, 0.10706, 0.12471)
+  sparkle (1.4246, 1.5715, 1.1755)
+  straight (1.3229, 1.4821, 1.1282) 145.8 146.21 -0.15661
+  terrainFs straight CPU (1.3229, 1.4821, 1.1282)
+  colour CPU (1.3229, 1.4821, 1.1282)
+  colour GPU (1.3232, 1.4824, 1.1289)
+
+== f64 pixel 632:397
+  CPU varyings world (-434.47, 0.065767, 311.34) ground (-434.47, 311.34) amplitude 0.014415
+  GPU varyings world (-434.47, 0.065537, 311.33) ground (-434.47, 311.34) amplitude 0.014433 early-return flag 1
+  vertex world.y -0.23627 0.15304 0.12809; vertex ground (-438.19, 322.58) (-437.42, 323.11) (-433.61, 308.65)
+  pixel  bed -0.12553 offshore 1.9651 level -0.11923 surf.height 0.0036942
+  vert 0 bed -0.11876 offshore 1.844 level -0.23722 surf.height 0.0029336
+  vert 1 bed -0.047612 offshore 0.68589 level 0.15448 surf.height 0
+  vert 2 bed -0.044151 offshore 0.5822 level 0.12705 surf.height 0
+  shown bed (-434.13, -0.0038815, 310.31): heightfield -0.1267 swash level there -0.084414
+  ground damp 1 film 0.88 under 0 sand 1 radiance (0.84404, 0.95364, 0.73537)
+  level minus bed within +-0.5 m: (-0.13416, -0.095472, -0.056508, 0.071859)
+  surf 0.0036942 0.019269 0.032034
+  normal (0.00074715, 1, 0.0016728) 0.065527 0.47816 0.99868
+  fresnel 0.46721
+  sky (0.070689, 0.11596, 0.13203)
+  sparkle (0.38699, 0.42689, 0.31931)
+  straight (0.83464, 0.9424, 0.72489) 152.6 151.51 -0.0038042
+  path 0.28968 0.28968 0.065767 -0.12546
+  level -0.11923
+  foam 4.4605e-7 0.019269 0.023506 0
+  water (0.42801, 0.49014, 0.38531)
+  edge 1
+  terrainFs straight CPU (0.83464, 0.9424, 0.72489)
+  colour CPU (0.42801, 0.49014, 0.38531)
+  colour GPU (0.42816, 0.49027, 0.38541)
+
+== f64 pixel 335:401
+  CPU varyings world (-466.85, -0.015507, 296.71) ground (-466.85, 296.71) amplitude 0.015238
+  GPU varyings world (-466.84, -0.017184, 296.68) ground (-466.85, 296.68) amplitude 0.015306 early-return flag 2
+  vertex world.y -0.23376 0.35239 0.35266; vertex ground (-467.37, 302.7) (-465.82, 286.71) (-466.67, 286.13)
+  pixel  bed -0.0038872 offshore 0 level 0.36775 surf.height 0
+  vert 0 bed -0.095927 offshore 1.3822 level -0.2261 surf.height 0.00057639
+  vert 1 bed 0.41554 offshore 0 level 0.35239 surf.height 0
+  vert 2 bed 0.44199 offshore 0 level 0.35266 surf.height 0
+  shown bed (-466.96, 0.058911, 297.92): heightfield -0.061217 swash level there -0.09485
+  ground damp 1 film 0.5334 under 0 sand 1 radiance (0.34271, 0.38941, 0.30246)
+  level minus bed within +-0.5 m: (0.12735, -0.14029, 0.11803, -0.07316)
+  surf 0 0 0
+  normal (-0.0016787, 1, 0.0011534) 0.062816 0.47809 1.0013
+  fresnel 0.394
+  sky (0.055891, 0.09448, 0.11518)
+  sparkle (0.49341, 0.54428, 0.40712)
+  straight (0.33984, 0.3862, 0.29939) 158.16 159.37 0.058994
+  terrainFs straight CPU (0.33984, 0.3862, 0.29939)
+  colour CPU (0.33984, 0.3862, 0.29939)
+  colour GPU (0.35303, 0.40161, 0.31152)
+
+== f64 pixel 338:404
+  CPU varyings world (-467, -0.09025, 301.48) ground (-467.01, 301.48) amplitude 0.026068
+  GPU varyings world (-466.99, -0.093159, 301.43) ground (-467, 301.43) amplitude 0.02602 early-return flag 2
+  vertex world.y -0.23376 0.076663 0.35239; vertex ground (-467.37, 302.7) (-466.6, 303.23) (-465.82, 286.71)
+  pixel  bed -0.10183 offshore 1.5204 level -0.21348 surf.height 0.0010787
+  vert 0 bed -0.095927 offshore 1.3822 level -0.2261 surf.height 0.00057639
+  vert 1 bed -0.15636 offshore 2.2377 level 0.083539 surf.height 0.0054355
+  vert 2 bed 0.41554 offshore 0 level 0.35239 surf.height 0
+  shown bed (-467.12, -0.0055907, 302.8): heightfield -0.11428 swash level there -0.15601
+  ground damp 1 film 0.55125 under 0 sand 1 radiance (0.33396, 0.38297, 0.29833)
+  level minus bed within +-0.5 m: (-0.064627, 0.19755, -0.097721, 0.011465)
+  surf 0.0010787 0.0083294 0.0096448
+  normal (-0.0013763, 1, 0.0019864) 0.065992 0.47744 1.0016
+  fresnel 0.44655
+  sky (0.057458, 0.099238, 0.12068)
+  sparkle (0.20718, 0.22855, 0.17095)
+  straight (0.33129, 0.37995, 0.29542) 153.29 154.62 -0.0055393
+  terrainFs straight CPU (0.33129, 0.37995, 0.29542)
+  colour CPU (0.33129, 0.37995, 0.29542)
+  colour GPU (0.32471, 0.37231, 0.28931)

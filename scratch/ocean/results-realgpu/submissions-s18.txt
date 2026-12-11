@@ -1,0 +1,54 @@
+per run: phase count/max ms/above 8 ms/above 10 ms
+s18-aaClip.log: warm 40/7.1/0/0, upload 262/4.6/0/0, still 66/7.8/0/0, sim 160/4/0/0
+s18-aaClip25.log: warm 40/7.2/0/0, upload 248/4.5/0/0, still 66/8.1/1/0, sim 160/4.3/0/0
+s18-aaDist.log: warm 40/7.9/0/0, upload 253/7.8/0/0, still 66/8/0/0, sim 160/4.1/0/0
+s18-aaFxaa.log: warm 40/7.6/0/0, upload 248/6/0/0, still 4/6/0/0, sim 160/4.3/0/0
+s18-aaNone.log: warm 40/7.3/0/0, upload 254/5.5/0/0, still 4/6.6/0/0, sim 160/4.4/0/0
+s18-aaPan2.log: warm 40/7.7/0/0, upload 249/5.3/0/0, still 66/8.1/2/0, sim 160/4.4/0/0
+s18-aaTaa.log: warm 40/7.8/0/0, upload 263/4.9/0/0, still 66/8/0/0, sim 160/4.6/0/0
+s18-aaTaaPan.log: warm 40/7.4/0/0, upload 252/5.4/0/0, still 66/8.2/1/0, sim 160/4.6/0/0
+s18-aaTruth.log: warm 40/8.4/1/0, upload 258/5/0/0, still 130/7.9/0/0, sim 160/4.5/0/0
+s18-afterA.log: warm 40/9.2/1/0, upload 248/5/0/0, still 65/8.7/5/0
+s18-afterB.log: warm 40/7.5/0/0, upload 257/4.7/0/0, still 65/8.2/1/0
+s18-afterC.log: warm 40/8.4/1/0, upload 266/4.5/0/0, still 65/8.7/4/0
+s18-afterD.log: warm 40/8.3/1/0, upload 267/4.7/0/0, still 65/7.4/0/0
+s18-agxB.log: warm 39/7.6/0/0, upload 257/4.7/0/0, still 3/6.4/0/0
+s18-agxB8.log: warm 39/8.9/1/0, upload 247/5.1/0/0, still 3/6.5/0/0
+s18-animTrial.log: warm 40/8.2/1/0, upload 272/9.9/1/0, still 10/6.9/0/0, sim 20/4/0/0
+s18-beforeA.log: warm 39/9.2/1/0, upload 256/6.9/0/0, still 3/5.3/0/0
+s18-beforeB.log: warm 39/7.9/0/0, upload 247/6.9/0/0, still 3/5.6/0/0
+s18-beforeC.log: warm 39/7.9/0/0, upload 253/4.6/0/0, still 3/6.2/0/0
+s18-beforeD.log: warm 39/9.7/1/0, upload 261/4.9/0/0, still 3/5.6/0/0
+s18-covB3.log: warm 39/7.5/0/0, upload 254/4.7/0/0, still 3/4.3/0/0
+s18-covB4.log: warm 39/8.8/1/0, upload 255/5.6/0/0, still 3/4.5/0/0
+s18-covC.log: warm 39/7.8/0/0, upload 267/5.5/0/0, still 3/4.3/0/0
+s18-covD.log: warm 39/7.4/0/0, upload 253/5.4/0/0, still 3/4.4/0/0
+s18-covNear.log: warm 39/8.7/1/0, upload 254/5.4/0/0, still 3/4.7/0/0
+s18-covNear2.log: warm 39/8.2/1/0, upload 251/5.3/0/0, still 3/4.3/0/0
+s18-covNewB.log: warm 39/8.1/1/0, upload 249/5.2/0/0, still 3/4.3/0/0
+s18-covNewB2.log: warm 39/8.1/1/0, upload 243/3.7/0/0, still 3/4.4/0/0
+s18-covOldB-abort.log: no census
+s18-covOldB.log: warm 39/7.4/0/0, upload 249/6.8/0/0, still 3/4.4/0/0
+s18-foamA.log: warm 40/8.1/1/0, upload 259/4.9/0/0, still 65/7.8/0/0
+s18-foamA2.log: warm 40/7.7/0/0, upload 255/4/0/0, still 65/8.7/5/0
+s18-ftA.log: warm 40/7.5/0/0, upload 276/4.6/0/0, floor 120/4.4/0/0, frame 1200/8.6/4/0
+s18-ftAfxaa.log: warm 40/7.6/0/0, upload 262/5.8/0/0, floor 120/4.4/0/0, frame 600/8.9/13/0
+s18-ftAnone.log: warm 40/8.1/1/0, upload 264/5/0/0, floor 120/4/0/0, frame 600/8.4/1/0
+s18-ftB.log: warm 40/8/0/0, upload 253/5.9/0/0, floor 120/4.2/0/0, frame 1200/8.2/2/0
+s18-ftTrial.log: warm 40/7.6/0/0, upload 254/7.8/0/0, floor 180/4.4/0/0, frame 300/8.5/2/0
+s18-hazeB.log: warm 40/8.8/1/0, upload 247/4.7/0/0, still 65/8.2/1/0
+s18-preA.log: warm 32/7.9/0/0, upload 251/4.4/0/0, present 10/6.1/0/0
+s18-preB.log: warm 32/8.1/1/0, upload 258/4.6/0/0, present 10/6.6/0/0
+s18-preC.log: warm 32/9.4/1/0, upload 284/4.6/0/0, present 10/5.4/0/0
+s18-preD.log: warm 32/7.8/0/0, upload 247/4.6/0/0, present 10/4/0/0
+s18-taaTrial.log: warm 40/8/0/0, upload 258/4.7/0/0, still 33/7.7/0/0
+runs 42
+total warm: submissions 1633, max 9.7 ms, above 8 ms 18, above 10 ms 0, above 25 ms 0
+total upload: submissions 10761, max 9.9 ms, above 8 ms 1, above 10 ms 0, above 25 ms 0
+total still: submissions 1077, max 8.7 ms, above 8 ms 20, above 10 ms 0, above 25 ms 0
+total sim: submissions 1460, max 4.6 ms, above 8 ms 0, above 10 ms 0, above 25 ms 0
+total floor: submissions 660, max 4.4 ms, above 8 ms 0, above 10 ms 0, above 25 ms 0
+total frame: submissions 3900, max 8.9 ms, above 8 ms 22, above 10 ms 0, above 25 ms 0
+total present: submissions 40, max 6.6 ms, above 8 ms 0, above 10 ms 0, above 25 ms 0
+s18-covOldB-abort.log: warm 39/8.8/2/0, upload 273/4.3/0/0, still 2/10.2/1/1 (stopped by the rule)
+total with the stopped run: submissions 19845, max 10.2 ms, above 8 ms 64, above 10 ms 1, above 25 ms 0

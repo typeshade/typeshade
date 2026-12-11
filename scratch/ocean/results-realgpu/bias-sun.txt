@@ -1,0 +1,42 @@
+== biasB1 (sunwiden 1) against biasB32 (sunwiden 32); one seed each, same seed; samples 407M and 403M
+ full frame: 13252 water-valid pixels
+  full      R: unbiased 3.9187e-3 | k32 3.9506e-3 | k32 - unbiased 0.82% of the full mean, SE (paired over pixels) 1.55%, z 0.53
+  full      G: unbiased 1.0476e-2 | k32 1.0353e-2 | k32 - unbiased -1.17% of the full mean, SE (paired over pixels) 3.07%, z -0.38
+  full      B: unbiased 1.6925e-2 | k32 1.6467e-2 | k32 - unbiased -2.71% of the full mean, SE (paired over pixels) 3.80%, z -0.71
+  exit      R: unbiased 1.0816e-4 | k32 1.4017e-4 | k32 - unbiased 0.82% of the full mean, SE (paired over pixels) 1.55%, z 0.53
+  exit      G: unbiased 1.7741e-3 | k32 1.6513e-3 | k32 - unbiased -1.17% of the full mean, SE (paired over pixels) 3.06%, z -0.38
+  exit      B: unbiased 3.6595e-3 | k32 3.2014e-3 | k32 - unbiased -2.71% of the full mean, SE (paired over pixels) 3.80%, z -0.71
+  disc-free R: unbiased 3.8105e-3 | k32 3.8105e-3 | k32 - unbiased -0.00% of the full mean, SE (paired over pixels) 0.00%, z -1.79
+  disc-free G: unbiased 8.7018e-3 | k32 8.7016e-3 | k32 - unbiased -0.00% of the full mean, SE (paired over pixels) 0.00%, z -2.71
+  disc-free B: unbiased 1.3265e-2 | k32 1.3265e-2 | k32 - unbiased 0.00% of the full mean, SE (paired over pixels) 0.00%, z 0.26
+ tile 84,68,24,16: 384 water-valid pixels
+  full      R: unbiased 1.9225e-3 | k32 2.0186e-3 | k32 - unbiased 5.00% of the full mean, SE (paired over pixels) 1.24%, z 4.04
+  full      G: unbiased 1.1599e-2 | k32 6.3370e-3 | k32 - unbiased -45.36% of the full mean, SE (paired over pixels) 34.59%, z -1.31
+  full      B: unbiased 1.7958e-2 | k32 1.1181e-2 | k32 - unbiased -37.74% of the full mean, SE (paired over pixels) 32.40%, z -1.16
+  exit      R: unbiased 3.1985e-5 | k32 1.2812e-4 | k32 - unbiased 5.00% of the full mean, SE (paired over pixels) 1.24%, z 4.04
+  exit      G: unbiased 6.9465e-3 | k32 1.6861e-3 | k32 - unbiased -45.35% of the full mean, SE (paired over pixels) 34.58%, z -1.31
+  exit      B: unbiased 1.0122e-2 | k32 3.3445e-3 | k32 - unbiased -37.74% of the full mean, SE (paired over pixels) 32.40%, z -1.16
+  disc-free R: unbiased 1.8905e-3 | k32 1.8905e-3 | k32 - unbiased -0.00% of the full mean, SE (paired over pixels) 0.00%, z -0.10
+  disc-free G: unbiased 4.6522e-3 | k32 4.6509e-3 | k32 - unbiased -0.01% of the full mean, SE (paired over pixels) 0.01%, z -1.46
+  disc-free B: unbiased 7.8364e-3 | k32 7.8367e-3 | k32 - unbiased 0.00% of the full mean, SE (paired over pixels) 0.00%, z 0.68
+== biasD1 (sunwiden 1) against biasD32 (sunwiden 32); one seed each, same seed; samples 563M and 577M
+ full frame: 11520 water-valid pixels
+  full      R: unbiased 1.4721e-1 | k32 1.4709e-1 | k32 - unbiased -0.08% of the full mean, SE (paired over pixels) 0.22%, z -0.36
+  full      G: unbiased 1.0014e-1 | k32 1.0010e-1 | k32 - unbiased -0.04% of the full mean, SE (paired over pixels) 0.21%, z -0.18
+  full      B: unbiased 2.4812e-2 | k32 2.4819e-2 | k32 - unbiased 0.03% of the full mean, SE (paired over pixels) 0.17%, z 0.18
+  exit      R: unbiased 2.0978e-6 | k32 1.2593e-5 | k32 - unbiased 0.01% of the full mean, SE (paired over pixels) 0.00%, z 4.97
+  exit      G: unbiased 6.5669e-5 | k32 1.0814e-4 | k32 - unbiased 0.04% of the full mean, SE (paired over pixels) 0.04%, z 1.19
+  exit      B: unbiased 2.6006e-5 | k32 4.8812e-5 | k32 - unbiased 0.09% of the full mean, SE (paired over pixels) 0.06%, z 1.63
+  disc-free R: unbiased 9.2368e-3 | k32 9.2366e-3 | k32 - unbiased -0.00% of the full mean, SE (paired over pixels) 0.00%, z -1.37
+  disc-free G: unbiased 1.2015e-2 | k32 1.2015e-2 | k32 - unbiased -0.00% of the full mean, SE (paired over pixels) 0.00%, z -0.63
+  disc-free B: unbiased 8.0030e-3 | k32 8.0030e-3 | k32 - unbiased -0.00% of the full mean, SE (paired over pixels) 0.00%, z -0.31
+ tile 84,68,24,16: 384 water-valid pixels
+  full      R: unbiased 2.1262e-1 | k32 2.1167e-1 | k32 - unbiased -0.45% of the full mean, SE (paired over pixels) 0.65%, z -0.69
+  full      G: unbiased 1.3903e-1 | k32 1.3856e-1 | k32 - unbiased -0.34% of the full mean, SE (paired over pixels) 0.63%, z -0.54
+  full      B: unbiased 3.0490e-2 | k32 3.0433e-2 | k32 - unbiased -0.19% of the full mean, SE (paired over pixels) 0.55%, z -0.34
+  exit      R: unbiased 0.0000e+0 | k32 1.1480e-5 | k32 - unbiased 0.01% of the full mean, SE (paired over pixels) 0.00%, z 6.80
+  exit      G: unbiased 0.0000e+0 | k32 1.3912e-4 | k32 - unbiased 0.10% of the full mean, SE (paired over pixels) 0.01%, z 15.16
+  exit      B: unbiased 0.0000e+0 | k32 5.9212e-5 | k32 - unbiased 0.19% of the full mean, SE (paired over pixels) 0.01%, z 16.12
+  disc-free R: unbiased 4.6989e-3 | k32 4.6982e-3 | k32 - unbiased -0.00% of the full mean, SE (paired over pixels) 0.00%, z -1.07
+  disc-free G: unbiased 6.3195e-3 | k32 6.3193e-3 | k32 - unbiased -0.00% of the full mean, SE (paired over pixels) 0.00%, z -0.91
+  disc-free B: unbiased 5.1955e-3 | k32 5.1954e-3 | k32 - unbiased -0.00% of the full mean, SE (paired over pixels) 0.00%, z -0.37

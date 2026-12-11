@@ -1,0 +1,19 @@
+frametime 28-ts10: 1920x1080, 100 frames, post taa, 4 submissions per frame (their sum, so 4 submit floors), adapter nvidia / turing
+submit to done (GPU, with the submit floor): median 13.30 ms, p95 15.80 ms, max 18.00 ms
+submission 1: median 3.60 ms, p95 5.80 ms, max 5.90 ms
+submission 2: median 2.70 ms, p95 3.70 ms, max 4.50 ms
+submission 3: median 2.70 ms, p95 3.80 ms, max 5.80 ms
+submission 4: median 3.50 ms, p95 5.60 ms, max 5.70 ms
+host work before submit: median 0.90 ms, p95 1.20 ms, max 1.30 ms
+host + submit to done: median 14.40 ms, p95 16.70 ms, max 18.70 ms
+floor: a frame that only clears: median 3.90 ms, p95 8.00 ms, max 13.00 ms
+frames above 8 ms 100, above 10 ms 100; host + submit above 16.6 ms 6
+queue submissions in the frame phase: 400 for 100 frames
+render passes of a frame: 6, in order: scene (sky, terrain), water bands, resolve
+GPU skip 0: passes median 1.27 1.05 1.54 2.05 1.91 0.30 ms; sum median 8.12, p95 8.19, max 8.61 ms (100 frames)
+frame 21: 18.0 = host 1.0 + 5.4 + 3.5 + 2.6 + 5.5
+frame 32: 16.7 = host 1.0 + 4.8 + 2.6 + 2.7 + 5.6
+frame 37: 17.4 = host 0.9 + 3.6 + 4.1 + 4.1 + 4.7
+frame 40: 16.8 = host 1.1 + 5.8 + 3.7 + 3.5 + 2.7
+frame 64: 18.7 = host 0.7 + 5.9 + 3.6 + 3.8 + 4.7
+frame 94: 16.6 = host 0.6 + 4.8 + 3.7 + 2.7 + 4.8
