@@ -22,6 +22,7 @@ import { stageOf } from '../ir/nodes.js';
 import { eachExpr, eachStmtExpr, mapChildren, mapStmtExpr } from '../ir/visit.js';
 import { voidT } from '../ir/types.js';
 import { bodyHasRaw } from '../passes/opt/dce.js';
+import { freshTemp, namesVisibleIn, tempCounter } from '../passes/fresh-names.js';
 import { callWrites, fnReads, fnWrites } from '../passes/effects.js';
 
 /** The root name of a place, `best` for `best.n.x`, when the path is members and indices. */
@@ -200,9 +201,10 @@ export function returnInto(m: ModuleDecl): ModuleDecl {
     let name = `${f.name}_into`;
     for (let n = 2; taken.has(name); n++) name = `${f.name}_into_${n}`;
     taken.add(name);
-    let dstName = '_dst';
-    const used = new Set(f.params.map((p) => p.name));
-    for (let n = 2; used.has(dstName); n++) dstName = `_dst${n}`;
+    const visible = namesVisibleIn(m, f);
+    const dstName = visible.has('_dst')
+      ? freshTemp('_dst', tempCounter(['_dst'], visible, visible))
+      : '_dst';
     const dst: Expr = { op: 'param', type: f.ret, name: dstName };
     const copy: FuncDecl = {
       ...f,
