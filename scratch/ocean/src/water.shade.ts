@@ -8,7 +8,7 @@ import { aerial } from "./sky.shade.ts";
 import { slabThrough } from "./slab.shade.ts";
 import { Surf, shoreLevel, swashState, surfWaves, waveFactor, surfBreaking, surfFactor } from "./shore.shade.ts";
 import { O, fresnel, inScatter, deepReflectance, transmittance, display } from "./optics.shade.ts";
-import { slopeFrame, directionVariance, sunGlitter, meanFresnel, meanSky } from "./glitter.shade.ts";
+import { slopeFrame, directionVariance, sunGlitter, meanFresnel, meanSky, skyEscape, nextWave } from "./glitter.shade.ts";
 
 const PI: f32 = 3.14159265358979;
 const SURF_ACTIVE_DECAY: f32 = 0.6;
@@ -595,6 +595,19 @@ export function fs(w: WaterVarying): vec4 {
     body = body * hidden2 + down * (layer * filled - clear * hidden2) / PI;
   }
   const leaving = body * ((1 - reflectance) / (O.index * O.index));
+  // The next wave hides a part of the reflected sky, most of it from a trough (REPORT.md section
+  // 24). V.skip 1024 leaves it out.
+  const heightSpread = 0.25 * V.hs * w.amplitude;
+  if (!skipped(1024) && heightSpread > 0.01) {
+    const out = reflect(-toEye, n);
+    const up = vec3(out.x, abs(out.y), out.z);
+    const mss = (V.cascades[0].variance + V.cascades[1].variance + V.cascades[2].variance) * w.amplitude * w.amplitude;
+    const along = directionVariance(slopeFrame(vec3(0, 1, 0), V.windAngle, mss, O.upwindShare), up);
+    const seen = skyEscape((w.world.y - level) / heightSpread, up.y, along);
+    if (seen < 0.995) {
+      sky = mix(nextWave(up, along, body, O.index), sky, seen);
+    }
+  }
 
   let color = leaving + sky * reflectance + sparkle;
   // Foam on the edge of the swash: dense while the water runs up, a thin rest while it drains.

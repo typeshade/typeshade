@@ -41,6 +41,32 @@ function smithLambda(cosine: f32, variance: f32): f32 {
   return max((exp(-a * a) - a * sqrt(PI) * erfcPositive(a)) / (2 * a * sqrt(PI)), 0);
 }
 
+// The share of the rays from a point of the surface that leave without meeting another wave: the
+// height-dependent masking of Smith 1967, G1 = C(h)^Lambda, with C the share of the surface below
+// the point (Heitz 2014, "Understanding the Masking-Shadowing Function"; both from memory).
+// `height` is over the mean level in standard deviations of the surface height.
+export function skyEscape(height: f32, elevation: f32, variance: f32): f32 {
+  const tail = 0.5 * erfcPositive(abs(height) * 0.70710678);
+  const below = select(tail, 1 - tail, height >= 0);
+  return max(below, 1e-4) ** smithLambda(elevation, variance);
+}
+
+// What a ray that meets another wave sees: that face reflects it higher into the sky and passes
+// the light of the water. The face has the mean slope of the faces that are steeper than the ray.
+// `up` is the reflected direction, `inside` the radiance in the water (REPORT.md section 24).
+export function nextWave(up: vec3, variance: f32, inside: vec3, index: f32): vec3 {
+  const flat = max(length(up.xz), 1e-4);
+  const deviation = sqrt(max(variance, 1e-6));
+  const least = up.y / flat / deviation;
+  const steep = deviation * (0.3989423 * exp(-0.5 * least * least)) / max(0.5 * erfcPositive(least * 0.70710678), 1e-6);
+  const face = atan(max(steep, up.y / flat));
+  const rise = atan(up.y / flat);
+  const again = min(2 * face - rise, 1.5);
+  const reflected = fresnel(clamp(sin(face - rise), 0.02, 1), index);
+  const to = up.xz / flat * cos(again);
+  return skyRadiance(vec3(to.x, sin(again), to.y)) * reflected + inside * ((1 - reflected) / (index * index));
+}
+
 export function sunGlitter(f: SlopeFrame, toEye: vec3, sun: vec3, index: f32): f32 {
   const h = normalize(sun + toEye);
   const hz = max(dot(h, f.normal), 0.05);
