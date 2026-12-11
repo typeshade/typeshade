@@ -556,3 +556,23 @@ and every person reads this file before any other document of this repository.
   - What it means: the amendment no longer holds. A pull request never edits
     `scripts/bundle-ceiling.json` to fit a budget. When a number would pass its ceiling, the
     agent stops and reports to the owner, as `CLAUDE.md` (Merging) says.
+
+### OD-19. Fused WGSL is baked at build time, and a page does not plan its fusion in the browser
+
+- Date: 2026-12-11. The site session that builds the ocean demo found that the build emits the
+  runtime fuse planner (`fuse-plan.js`: the IR passes, the WGSL emitter and the reserved-word
+  table) as a lazy chunk. The owner asked that the plan be baked. Proposal 0183 (pull request
+  #2232, issue #2234) asked whether to record that expectation as an entry, and recommended it.
+- The owner's words: "퓨즈 플렌에 enable false fn for if let 이런거 구워져서 들어가야하는데 그렇지
+  않은 문제도 같이 봐줘"; then, to the recommendation to record it, "네".
+- What it means:
+  - A build bakes the fused WGSL of each fuse scope that it can read. The browser replays the
+    baked plan and does not run the planner for that scope.
+  - A build with no fuse scope, or whose every scope is baked, ships no runtime planner.
+  - A scope that the build cannot bake is not refused (OD-12, OD-13). It runs in order, and the
+    build gives a note that names it.
+  - Proposal 0183 carries the design: the plugin ties a baked plan to its scope by rewriting the
+    host's call site, so the host's code does not change.
+- Cost recorded: until the recogniser reads every form of scope, a scope that it cannot read
+  runs in order with a build note, and loses its fusion. The entry binds the design before that
+  recogniser exists.
