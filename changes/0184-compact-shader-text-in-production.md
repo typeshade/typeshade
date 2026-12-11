@@ -33,7 +33,7 @@ downstream:
 | Date and attribution          | Drafted 2026-12-11 UTC by a Claude agent for the orchestrating session. The idea is the owner's, stated the same day in the orchestrating session. The date records authorship. It is not an approval date. The agent verified file and line facts on `main` at `7b2682c8`. It did not repeat the measurements of "The evidence". |
 | Applicability / Effectivity   | The Vite plugin (`src/vite.ts`), the host face (`src/compiler/ts/host-face.ts`, `src/compiler/ts/host-face/`, `src/compiler/ts/host-module.ts`), the bake of prebuilt faces (`scripts/bake-common-modules.ts`), the text compactor (`src/core/emit-minify.ts`). No release version is assigned (OD-6).                            |
 | Review baseline               | `origin/main` at `7b2682c82`. Proposal `0183` is accepted on it. Its stage 1 (pull request #2237) is not merged.                                                                                                                                                                                                                  |
-| Review and revision authority | Git records revisions. PR review and merge records establish decisions. The pull request number is recorded in "Approval and plan record" after the pull request opens.                                                                                                                                                           |
+| Review and revision authority | Git records revisions. PR review and merge records establish decisions. This draft is pull request #2239.                                                                                                                                                                                                                         |
 
 ## What changes
 
@@ -172,7 +172,7 @@ This record does not yet apply. An agent or a person that did not write this pro
 
 ### Approval and plan record
 
-This record does not yet apply. Acceptance will require the owner's answers to Questions 1 and 2, the independent review, the actual pull request reference and the merge as `accepted`. No approver, date or schedule is recorded here. The pull request that carries this proposal is recorded here after it opens.
+This record does not yet apply. Acceptance will require the owner's answers to Questions 1 and 2, the independent review, the actual pull request reference and the merge as `accepted`. No approver, date or schedule is recorded here. The pull request that carries this proposal is #2239.
 
 ### Configuration and validation record
 
