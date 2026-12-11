@@ -40,7 +40,7 @@ add('depth16unorm depth24plus depth24plus-stencil8 depth32float', row(DEPTH, DS)
 add('depth32float-stencil8', row(DEPTH, { ...DS, feature: 'depth32float-stencil8' }));
 add(
   'r16unorm r16snorm rg16unorm rg16snorm rgba16unorm rgba16snorm',
-  row(FLOAT, { feature: 'texture-formats-tier1' }),
+  row(UNFILTERABLE, { ...MS, feature: 'texture-formats-tier1' }),
 );
 
 const compressed = (names: string[], feature: string): void => {
