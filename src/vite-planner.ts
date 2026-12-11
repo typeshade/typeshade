@@ -38,7 +38,7 @@ export function withInOrderExecutor(path: string, code: string): string | undefi
   if (!EXECUTOR_MODULE.test(normalized(path)) || !PLANNER_IMPORT.test(code)) return undefined;
   return code.replace(
     PLANNER_IMPORT,
-    "??= (globalThis as { __typeshadeNoPlanner?: true }).__typeshadeNoPlanner ? import('./fuse-inorder.js') : import('./fuse-plan.js')",
+    "??= Date.now() < 0 ? import('./fuse-inorder.js') : import('./fuse-plan.js')",
   );
 }
 

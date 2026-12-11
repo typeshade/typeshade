@@ -102,4 +102,26 @@ export function scale(out: array<f32>, xs: array<f32>): void {
       true,
     );
   });
+
+  it('is resolved and loaded by a plain Rollup build, which does not resolve a query as Vite does', async () => {
+    const { rollup } = await import('rollup');
+    const dir = tempDir();
+    writeFileSync(join(dir, 'lights.shade.ts'), SHADER);
+    writeFileSync(join(dir, 'main.js'), "export { scale, paint } from './lights.shade.ts';\n");
+    const bundle = await rollup({
+      input: join(dir, 'main.js'),
+      plugins: [typeshade()],
+      external: ['typeshade/runtime/internal'],
+      onwarn: () => undefined,
+    });
+    const { output } = await bundle.generate({ format: 'es' });
+    await bundle.close();
+    const holding = output.filter((o) => o.type === 'chunk' && o.code.includes(KERNEL_GLSL));
+    expect(holding).toHaveLength(1);
+    expect(output.length).toBeGreaterThan(1);
+    const loader = new RegExp(
+      `import\\(["']\\./${holding[0]!.fileName.replace('.', '\\.')}["']\\)`,
+    );
+    expect(output.some((o) => o.type === 'chunk' && loader.test(o.code))).toBe(true);
+  });
 });

@@ -347,6 +347,27 @@ async function hostImport(
   sh('npx', ['vite', 'build', '--config', 'vite.auto.config.ts', '--logLevel', 'warn'], app);
   for (const [ok, message] of await automaticFusion(join(app, 'out-auto'), browserSettings))
     check(ok, message);
+  // A host that mentions no `fuse` ships no planner chunk, and a WebGPU page loads none of the
+  // face's GLSL: it sits in a chunk of its own (change 0183).
+  sh('npx', ['vite', 'build', '--config', 'vite.plain.config.ts', '--logLevel', 'warn'], app);
+  const plain = readdirSync(join(app, 'out-plain'), { recursive: true })
+    .filter((p): p is string => typeof p === 'string' && p.endsWith('.js'))
+    .map(
+      (p) => [p.replaceAll('\\', '/'), readFileSync(join(app, 'out-plain', p), 'utf8')] as const,
+    );
+  check(
+    !plain.some(([name]) => /fuse-plan/.test(name)),
+    'a build that mentions no fuse ships no fuse-plan chunk',
+  );
+  check(
+    plain.some(([name]) => /fuse-inorder/.test(name)),
+    'the same build ships the in-order executor',
+  );
+  const glsl = plain.filter(([, code]) => code.includes('float height('));
+  check(
+    glsl.length > 0 && glsl.every(([name]) => name !== 'plain.js'),
+    'the face GLSL of a module is in a chunk of its own, not in the entry',
+  );
   // Each copied journey's own starting data and reference (its `journey.mjs`).
   const journeyOf = async (id: string): Promise<Record<string, unknown>> =>
     (

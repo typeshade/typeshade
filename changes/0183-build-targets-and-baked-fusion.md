@@ -281,6 +281,21 @@ The agent that implements stage 1 found that its realisation of designs 1B and 2
 
 `HostExport` is not changed: the plugin and `moduleText` replace the GLSL of a face when they write the module, so the compile-time type of a face keeps a string. `TypeshadeViteOptions` is not changed: 2A needs no option.
 
+### Stage 1 delivery record (2026-12-11)
+
+Pull request #2237 delivers designs 1B and 2A. Each difference from the approved text is below, with its disposition.
+
+| #   | Difference                                                                                                                                                                                                          | Disposition                                                                                           |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| D1  | The GLSL module is the shader file with the query `typeshade-gl`, resolved and loaded by the plugin, and not a `<name>.gl.js` file. The baked faces use `face.gl.ts`.                                               | Open. The proposal named `<name>.gl.js`.                                                              |
+| D2  | `HostExport` is unchanged. `moduleText` replaces the GLSL of a face when it writes the module.                                                                                                                      | Closed by Amendment 1.                                                                                |
+| D3  | A compute entry keeps its GLSL (`gl.vertex`) in the face. Its readers are synchronous (`host-overrides.ts`, `entry-manifest.ts`), so a WebGPU page with a compute entry still loads that GLSL.                      | Open. Stage 1 names kernel loops and fragment entries only. Moving compute GLSL needs its own change. |
+| D4  | The plugin rewrites the package's own `fuse-executors.ts` in `vite build` so that both executor imports stay reachable. The condition is `Date.now() < 0`, which no page can set.                                   | Open. A source with both imports costs 204 bytes in the eager runtime chunk and passes its allowance. |
+| D5  | 2A reads "no fuse scope" as: no module outside the package mentions the word `fuse`. A library build whose consumer calls `device.fuse` outside the build, an inline `<script>` and `device['fu'+'se']` are missed. | Accepted cost of 2A. A miss costs fusion only, since the in-order executor gives the same bits.       |
+| D6  | A kernel call whose GLSL module fails to load runs on the next tier. A draw rejects with the load error, since the canvas has chosen its painter.                                                                   | Open. Both are tested.                                                                                |
+| D7  | The journey checks cover the build shape (no `fuse-plan` chunk, the in-order chunk, the GLSL in its own chunk). No journey runs a WebGL2 browser through the lazy module. Unit tests cover that run.                | Open.                                                                                                 |
+| D8  | Rule 11.20 and surface §72 list the baked files and omit `face.gl.ts`.                                                                                                                                              | Open. Neither is declared by this proposal.                                                           |
+
 ### Configuration and validation record
 
 This record does not yet apply. Delivery will require the accepted revision, the implementing commits and pull requests, the measured size of each bundle before and after, and the checks that ran with their result. Functional validation (tests, compile gate, user journeys) and document validation (`bun run docs:impact`, `bun run docs:refs`, `bun scripts/changes.ts`, `bun run reqs:sync`) stay separate.

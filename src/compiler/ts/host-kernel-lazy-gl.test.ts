@@ -90,6 +90,15 @@ describe('a kernel call through a face whose GLSL is a second module', () => {
     expect(loads()).toBe(0);
   });
 
+  it('loads no GLSL when the WebGL2 tier has no context to run it on', async () => {
+    const m = await load();
+    configure({ prefer: ['webgl2', 'cpu'] });
+    const out = new Float32Array(2);
+    await m.ramp(2, out);
+    expect([...out]).toEqual([0, 0.5]);
+    expect(loads()).toBe(0);
+  });
+
   it('loads the GLSL once, when the WebGL2 tier first runs a program, and compiles its text', async () => {
     const m = await load();
     const stub = stubGl();

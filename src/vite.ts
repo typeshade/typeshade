@@ -34,6 +34,7 @@ import {
   isShaderModulePath,
 } from './compiler/ts/host-face.js';
 import type { HostFace } from './compiler/ts/host-face/contracts.js';
+import { GL_QUERY, resolveGlModule } from './vite-gl-module.js';
 import {
   dropFusePlanner,
   isOwnModule,
@@ -42,8 +43,6 @@ import {
   withInOrderExecutor,
   type BundleEntry,
 } from './vite-planner.js';
-
-const GL_QUERY = /[?&]typeshade-gl(?:&|$)/;
 
 interface Compiled {
   readonly source: string;
@@ -111,6 +110,11 @@ export interface TypeshadeVitePlugin {
   configResolved(config: { readonly command: string; readonly root?: string }): void;
   /** Says in one line, when a production build starts, that it records the console. */
   buildStart(): void;
+  /** Resolves the query module that holds the GLSL of a shader file (change 0183), for a bundler
+   *  that does not resolve a file with a query as Vite does. */
+  resolveId(source: string, importer: string | undefined): string | undefined;
+  /** Reads the shader file for that query module; its transform makes the GLSL module. */
+  load(id: string): Promise<string | null>;
   /** Drops the fuse planner from a production build in which no module outside this package
    *  mentions `fuse`: the lazy import of the planner then names the in-order executor, which
    *  gives the same bits (Rule 11.13), and the planner chunk and the chunks only it reached
@@ -195,6 +199,13 @@ export function typeshade(options: TypeshadeViteOptions = {}): TypeshadeVitePlug
         console.info(
           "typeshade: console: 'always' records each GPU entry's console.* calls in this build; a dispatch or draw of an entry that logs binds a console buffer and reads it back.",
         );
+    },
+    resolveId(source, importer) {
+      return resolveGlModule(source, importer);
+    },
+    async load(id) {
+      if (!GL_QUERY.test(id)) return null;
+      return (await nodeFs()).readFileSync(id.split('?')[0]!, 'utf8');
     },
     generateBundle(_options, bundle) {
       if (!scoped) dropFusePlanner(bundle);
