@@ -318,6 +318,8 @@ async function interactive() {
     else if (mode === 'errormap') await errorMap({ params, out, num, setup, warmUp, findBeach, settingsFromQuery } as never);
     else if (mode === 'frametime') await frameTime({ params, out, num, setup, warmUp, findBeach, settingsFromQuery } as never);
     else if (mode === 'motion') await motion({ params, out, num, setup, warmUp, findBeach, settingsFromQuery } as never);
+    // The upload of a cached state with its map, and nothing else (REPORT.md section 28).
+    else if (mode === 'upload') { await loadCachedState({ params, out, num, setup, warmUp, findBeach, settingsFromQuery } as never, 640, 360, undefined, { sunElevation: num('sun', 0.5), sunAzimuth: num('saz', 2.9) }, { map: true, open: 0 }); out.done = true; }
     else if (mode === 'stills') await stills({ params, out, num, setup, warmUp, findBeach, settingsFromQuery } as never);
     else if (mode === 'refcheck') await refcheck({ params, out, num, setup, warmUp, findBeach, settingsFromQuery } as never);
     else if (mode === 'prepare') await prepare({ params, out, num, setup, warmUp, findBeach, settingsFromQuery, terrainFromQuery } as never);

@@ -70,7 +70,7 @@ interface WaterVarying {
 }
 
 function noSurf(): Surf {
-  return { height: 0, slope: vec2(0, 0), active: 0, residual: 0, weight: 0, crest: 0, shift: vec2(0, 0), phase: 0, amplitude: 0, widths: vec2(0, 0), run: 0, seaward: vec2(0, 0) };
+  return { height: 0, slope: vec2(0, 0), active: 0, residual: 0, weight: 0, crest: 0, shift: vec2(0, 0), fade: 1, carried: vec2(0, 0), phase: 0, amplitude: 0, widths: vec2(0, 0), run: 0, seaward: vec2(0, 0) };
 }
 
 function groundPoint(ndc: vec2): vec3 {
@@ -324,6 +324,10 @@ function foamLook(label: vec2, active: f32, residual: f32, footprint: f32): Foam
     lumps += 0.025 * wnoise(q / 0.31) * seeLump;
   }
   return { cover: cover, thick: thick, age: age, under: under, height: (0.09 * thick + lumps) * clamp(body * 2, 0, 1) };
+}
+
+function surfClump(at: vec2): f32 {
+  return clamp(1 + 1.6 * wnoise(at / 3.5 + vec2(3.3, 9.1)) + 1.1 * wnoise(at / 9.0 + vec2(8.4, 2.6)), 0, 1.8);
 }
 
 // Windrows: thin lines of old foam along the wind, which grow with the wind speed. The share of
@@ -702,8 +706,10 @@ export function fs(w: WaterVarying): vec4 {
   // pixel still shows (a choice, from no source; REPORT.md section 24). V.skip 2048 leaves it out.
   let clump = 1.0;
   if (surf.residual > 0 && !skipped(2048)) {
-    const at = w.ground + surf.shift;
-    clump = clamp(1 + 1.6 * wnoise(at / 3.5 + vec2(3.3, 9.1)) + 1.1 * wnoise(at / 9.0 + vec2(8.4, 2.6)), 0, 1.8);
+    clump = surfClump(w.ground + surf.shift);
+    if (surf.fade < 1) {
+      clump = mix(surfClump(w.ground + surf.shift + surf.carried), clump, surf.fade);
+    }
   }
   const active = max(foamAt.x * V.foamScale, max(surf.active * clump, edgeFoam * uprush));
   const residual = max(foamAt.y * V.foamScale, max(surf.residual * clump, edgeFoam * 0.7 * drained));
@@ -711,6 +717,11 @@ export function fs(w: WaterVarying): vec4 {
   let froth: Foam = { cover: 0, thick: 0, age: 0, under: 0, height: 0 };
   if (!skipped(4)) {
     froth = foamLook(w.ground + surf.shift, active, residual, foamPixel);
+    // Foam of the surf zone, just after its pattern started again (REPORT.md section 28).
+    if (surf.fade < 1 && surf.residual > 0) {
+      const before = foamLook(w.ground + surf.shift + surf.carried, active, residual, foamPixel);
+      froth = { cover: mix(before.cover, froth.cover, surf.fade), thick: mix(before.thick, froth.thick, surf.fade), age: mix(before.age, froth.age, surf.fade), under: mix(before.under, froth.under, surf.fade), height: mix(before.height, froth.height, surf.fade) };
+    }
   }
   let streak = 0.0;
   if (!skipped(8)) {

@@ -10,5 +10,5 @@ esac
 mkdir -p results-realgpu/logs
 powershell -NoProfile -ExecutionPolicy Bypass -File tools/runlow.ps1 "results-realgpu/logs/$log.log" run.ts motion cache=scene-$s tag=$tag $cam chl=0.2 budgetms=${BUDGET:-5} duty=0.7 "$@"
 code=$?
-grep -h '\[pageerror\]\|"error"\|stop rule\|\[page\] census:\|\[page\] motion\|\[page\] shown\|\[page\] lag\|\[page\] sim' "results-realgpu/logs/$log.log" | cut -c1-600
+grep -h '\[pageerror\]\|"error"\|stop rule\|\[page\] census:\|\[page\] motion\|\[page\] shown\|\[page\] lag\|\[page\] sim\|\[page\] at a\|\[page\] in surf' "results-realgpu/logs/$log.log" | cut -c1-600
 echo "exit $code"

@@ -16,6 +16,9 @@ const SURF_ACTIVE: f32 = 0.6;
 const SURF_RESIDUAL: f32 = 3.53;
 // Speed at which the foam pattern of the surf zone is carried shoreward, m/s. Artistic.
 const FOAM_ADVANCE: f32 = 0.6;
+// The carried distance returns to zero once per wave. Over this share of the period after that, the
+// pattern fades from the place where it was to the place where it starts again. Artistic.
+const FOAM_FADE: f32 = 0.1;
 // Share of the swash cycle that runs up the beach; the rest drains back. Artistic.
 const UPRUSH: f32 = 0.35;
 
@@ -90,6 +93,9 @@ export class Surf {
   weight: f32;
   crest: f32;
   shift: vec2;
+  // `fade` runs from 0 to 1 after `shift` returns to zero; `shift + carried` is the shift before that.
+  fade: f32;
+  carried: vec2;
   // The profile of the wave at this point, for the ray that crosses it (water.shade.ts): the
   // phase from the crest, the height, the widths of the front and back face in phase, the metres
   // per phase and the direction to the open sea.
@@ -122,7 +128,7 @@ export function surfWaves(p: vec2, t: vec4): Surf {
   const depth = max(-t.x + V.setup * surfFactor(offshore), 0.05);
   const weight = (1 - smoothstep(0.75 * V.surfWidth, 1.3 * V.surfWidth, offshore)) * smoothstep(1.0, 10.0, offshore) * (1 - smoothstep(3.5, 6.0, depth)) * step(0.02, -t.x);
   if (weight <= 0) {
-    return { height: 0, slope: vec2(0, 0), active: 0, residual: 0, weight: 0, crest: 0, shift: vec2(0, 0), phase: 0, amplitude: 0, widths: vec2(0, 0), run: 0, seaward: vec2(0, 0) };
+    return { height: 0, slope: vec2(0, 0), active: 0, residual: 0, weight: 0, crest: 0, shift: vec2(0, 0), fade: 1, carried: vec2(0, 0), phase: 0, amplitude: 0, widths: vec2(0, 0), run: 0, seaward: vec2(0, 0) };
   }
   const gx = terrainSample(p + vec2(6, 0)).z - terrainSample(p - vec2(6, 0)).z;
   const gz = terrainSample(p + vec2(0, 6)).z - terrainSample(p - vec2(0, 6)).z;
@@ -170,6 +176,8 @@ export function surfWaves(p: vec2, t: vec4): Surf {
     weight: weight,
     crest: shape * weight * smoothstep(0.15, 0.6, amplitude),
     shift: sea * (FOAM_ADVANCE * period * phase) * weight,
+    fade: smoothstep(0.0, FOAM_FADE, phase),
+    carried: sea * (FOAM_ADVANCE * period) * weight,
     phase: u,
     amplitude: amplitude * weight,
     widths: vec2(front, back),

@@ -14,6 +14,9 @@ const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 const LAG = 12;
 const TILE = 32;
 const SHOT_W = 320, SHOT_H = 200;
+// A label that moves this far in one frame is the reset of surf.shift, not the water (section 28).
+const JUMP_METRES = 1;
+const STRIP = 6;
 
 export async function motion(ctx: Ctx) {
   const { params, out, num } = ctx;
@@ -91,6 +94,7 @@ export async function motion(ctx: Ctx) {
   const slides: Record<string, number[]> = {};
   const shots: Uint8ClampedArray[] = [], close: Uint8ClampedArray[] = [];
   let window: [number, number] | undefined;
+  const strip: { shown: Uint8ClampedArray; change: Uint8ClampedArray; jumps: number }[] = [];
 
   for (let k = 0; k < frames; k++) {
     const at = time + (k + 1) * dt;
@@ -122,6 +126,27 @@ export async function motion(ctx: Ctx) {
       }
     }
 
+    const last = history[history.length - 1];
+    if (last) {
+      const change = new Float32Array(cw * ch * 4);
+      const [wx, wy] = window!;
+      let inWindow = 0;
+      for (let i = 0; i < cw * ch; i++) {
+        const o = i * 4;
+        if (last[o + 3]! < 9 || now[o + 3]! < 9) continue;
+        const jumped = Math.hypot(now[o + 1]! - last[o + 1]!, now[o + 2]! - last[o + 2]!) > JUMP_METRES;
+        const where = jumped ? 'at a label jump' : 'in surf foam without a jump';
+        const d = Math.abs(now[o]! - last[o]!);
+        add(`${where}: opacity change in 1 frame`, d);
+        add(`${where}: opacity change above 0.15`, d > 0.15 ? 1 : 0);
+        add(`${where}: displayed luma change in 1 frame`, Math.abs(luma[i]! - lumas[lumas.length - 2]![i]!));
+        change[o] = change[o + 1] = change[o + 2] = 4 * d;
+        const x = i % cw, y = Math.floor(i / cw);
+        if (jumped && x >= wx && x < wx + SHOT_W && y >= wy && y < wy + SHOT_H) inWindow++;
+      }
+      strip.push({ shown: cut(shown, cw, wx, wy, SHOT_W, SHOT_H), change: cut(change, cw, wx, wy, SHOT_W, SHOT_H), jumps: inWindow });
+    }
+
     history.push(now);
     if (history.length > LAG + 1) history.shift();
     if (history.length > 1) compare(history[history.length - 2]!, now, cw, ch, 'lag 1', add, slides);
@@ -139,7 +164,7 @@ export async function motion(ctx: Ctx) {
   console.log(`census: ${JSON.stringify(await census())}`);
   console.log(`sim: ${JSON.stringify(sim.stepStats())}`);
   await hardStop('end of run');
-  out.files = { [`motion-${tag}.txt`]: btoa(lines.join('\n') + '\n'), [`motion-${tag}.png`]: sheet(shots, close) };
+  out.files = { [`motion-${tag}.txt`]: btoa(lines.join('\n') + '\n'), [`motion-${tag}.png`]: sheet(shots, close), [`jump-${tag}.png`]: jumpStrip(strip) };
   out.done = true;
 }
 
@@ -249,5 +274,21 @@ function sheet(shots: Uint8ClampedArray[], close: Uint8ClampedArray[]) {
   };
   shots.slice(0, 6).forEach((s, i) => put(s, SHOT_W, SHOT_H, (i % 3) * SHOT_W, Math.floor(i / 3) * SHOT_H));
   close.forEach((s, i) => put(s, SHOT_W / 2, SHOT_H / 2, i * (SHOT_W / 2), 2 * SHOT_H));
+  return pngOf(px, W, H);
+}
+
+// Six frames that follow each other, around the frame with the most label jumps in the window:
+// the displayed frame above, and four times the change of the foam opacity at each pixel below.
+function jumpStrip(strip: { shown: Uint8ClampedArray; change: Uint8ClampedArray; jumps: number }[]) {
+  const most = strip.reduce((best, s, i) => (s.jumps > strip[best]!.jumps ? i : best), 0);
+  const first = Math.max(0, Math.min(most - STRIP / 2, strip.length - STRIP));
+  const W = STRIP * SHOT_W, H = 2 * SHOT_H;
+  const px = new Uint8ClampedArray(W * H * 4);
+  strip.slice(first, first + STRIP).forEach((s, i) => {
+    [s.shown, s.change].forEach((tile, row) => {
+      for (let j = 0; j < SHOT_H; j++) px.set(tile.subarray(j * SHOT_W * 4, (j + 1) * SHOT_W * 4), ((row * SHOT_H + j) * W + i * SHOT_W) * 4);
+    });
+  });
+  console.log(`motion strip: frames ${first + 1} to ${first + STRIP}, ${strip[most]!.jumps} label jumps in the window at frame ${most + 1}`);
   return pngOf(px, W, H);
 }

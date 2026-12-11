@@ -2059,3 +2059,97 @@ GPU time of the render passes at S3, four bands, from timestamp queries, ms, med
 - Open: the first clear of the `map` texture had median 9.3 and max 11.4 ms in the earlier logs. One clear of one texture cannot be split by this uploader.
 - Open: the stop rule measures the wait of `await submit()`, which can pass 10 ms without GPU work that explains it.
 - Open: the jump of the surf pattern (26.5), the doubled one-frame change at F (26.2), 25.6 items 3 and 4.
+
+
+## 28. The jump of the surf pattern once per wave period, and the clear of `map`
+
+Configuration: start `b4d489ee0`; the code and this section are one commit. 2026-12-11. Installed `chrome.exe` headless through Playwright, adapter `nvidia / turing` (GeForce RTX 2080), Windows 11, `tools/runlow.ps1`, `duty=0.7`, default `budgetms=5` and `upbudgetms=6`, one render per command, **four submissions per frame** (`bands=4`, owner's decision of 2026-12-11). Drivers: `tools/motion.sh`, `tools/still.sh`, `tools/ft.sh`, and the new mode `upload` of `run.ts`.
+
+Labels: FACT is an observed number, INFERENCE is a reading of the numbers, CHOICE is a value without a source.
+
+### 28.1 Cause
+
+- FACT, from the code: `surf.shift = sea * FOAM_ADVANCE * period * fract(theta) * weight` (`shore.shade.ts`). It grows over one wave period and returns to zero where `fract(theta)` wraps, which is the crest (`u = 0`).
+- FACT, from the code: the foam pattern and `clump` (the surf foam amount at 3.5 and 9 m) are drawn at `ground + surf.shift`. Both jump by `0.6 m/s * period` metres at that line.
+
+### 28.2 Change
+
+- The sawtooth stays. Over the first `FOAM_FADE = 0.1` of the period after the wrap, `clump` and the foam look fade from the old place (`shift + carried`) to the new one. CHOICE: 0.1.
+- Pixels outside that share take the same code path as before.
+
+### 28.3 Motion, before and after
+
+120 frames of 1/60 s as in 26.1. A "label jump" is a pixel whose label moved more than 1 m (CHOICE) in one frame. The label is `ground + surf.shift` before and after, so both shaders count the same pixels.
+
+| | F before / after | S3 before / after |
+| --- | --- | --- |
+| at a label jump: opacity change in 1 frame | .340 / **.025** | .418 / **.033** |
+| at a label jump: opacity change above 0.15 | 45.1 / 4.9 % | 55.8 / 7.4 % |
+| at a label jump: displayed luma change | 23.0 / 6.6 | 18.6 / 4.8 |
+| other surf foam: opacity change in 1 frame | .029 / .028 | .027 / .027 |
+| displayed, second difference, mean | 5.93 / 5.99 | 6.89 / 6.84 |
+| change at one label, 12 frames | .044 / .060 | .043 / .050 |
+
+- FACT: at the wrap, the change of one frame is now about the same as elsewhere in the surf foam.
+- FACT: the change at one label over 12 frames rose. INFERENCE: this is the fade itself, which the measure counts as change.
+
+Six frames that follow each other. Above: the displayed frame. Below: four times the change of the foam opacity at each pixel. Reduced to 256 colours.
+
+![F before](results-realgpu/jump-28-before-F.png)
+![F after](results-realgpu/jump-28-after-F.png)
+![S3 before](results-realgpu/jump-28-before-S3.png)
+![S3 after](results-realgpu/jump-28-after-S3.png)
+
+- FACT, by eye: before, a bright jagged line crosses the foam at F. After, it is gone, and a faint even band of change takes its place.
+
+### 28.4 The still of F changed
+
+Against `still-7-26-2-F.png`: mean difference 2.31 (8-bit), pixels above 8: 5.2 %, above 32: 2.8 %, max 151.
+
+![F: before left, after right](results-realgpu/crop-28-F.png)
+
+- FACT, by eye: before, a thick patch ends in a straight diagonal edge. That edge is the wrap line. After, it is gone.
+- FACT, by eye: in the fading share, foam reads as a thin speckled veil, and one thick patch is mostly open there.
+- INFERENCE: the change is required, because the still holds pixels just behind a crest, where the fix shows the old pattern in part. That only those pixels changed is read from the code; no pixel mask was measured.
+- With `FOAM_FADE = 0.25`, the first value tried, the still differed in 13.6 % of its pixels above 8, with the same numbers at the label jumps. 0.1 replaced it.
+
+### 28.5 Cost
+
+S3, `bands=4`. GPU pass times from timestamp queries, 100 frames, median ms; "before" is 27.3.
+
+| | before | fade 0.25 | fade 0.1 |
+| --- | --- | --- | --- |
+| water, four bands | 5.94 | 7.00 | 6.55 |
+| all passes | 7.52 | 8.57 | 8.12 |
+
+600 frames, host + submit, ms, median / p95 / max (frames above 16.6 ms): before (27.2) 14.1 / 16.1 / 18.1 (**12**), after 14.3 / 16.9 / 20.2 (**45**).
+
+- FACT: the fix costs about 0.6 ms of GPU time at S3.
+- INFERENCE: the frames above 16.6 ms rose because of this cost on top of the submission waits (27.3). One run does not separate it from run-to-run variation.
+- INFERENCE, from the two fade values: a part of the cost does not depend on the share of fading pixels. A second call site of `foamLook` is a possible cause. Not tried.
+
+### 28.6 The clear of `map`
+
+One upload of `cache=scene-A` with its map (mode `upload`), 1 MB bands. Largest submission in ms:
+
+| step | `map` | `pyramid` |
+| --- | --- | --- |
+| flush | 7.5 | 1.1 |
+| clear | 3.9 (first: 2.9) | 3.0 |
+| flush data | 5.0 | 5.1 |
+| first dispatch | 4.1 | 3.1 |
+| tile | 4.4 | 4.1 |
+
+- FACT: no clear is above 8 ms. No change was made.
+- FACT, from the old logs: the first clear of `map` above 8 ms is from the 23 logs that have no `flush` step (median 10, max 11.4 ms). The 14 logs with that step have median 3.0, max 4.1 ms. `eed885e7b` had already split the allocation from the clear. So the open item of 27.4 was out of date.
+
+### 28.7 Runs, deviations, not run, open
+
+- 14 GPU runs, the 10-second trial first. **No trip.** Largest submission: 8.2 ms, one frame submission of the last 600-frame run (above the 8 ms target, under the 10 ms stop). No game process was seen.
+- Deviation: the first value of the fade (0.25) was measured (motion at F and S3, the still of F, one 400-frame run, pass times), then replaced.
+- Deviation: `main.ts` has a new mode `upload`, so that the `map` upload runs without a path trace.
+- Deviation: the wet sand was not stepped during the motion runs, as in 26.5.
+- Not run: motion at C (no surf), frame time of A, B, C and S1, tests, lint and format of the repository, `refcheck`, `errormap`, `prepare`, the demo, WebGL2. `check.ts` passes on `shore.shade.ts` and `water.shade.ts` in both halves, run on the final code. The GLSL warning TS8015 is the known one. No new compiler finding.
+- Open: the cost of 28.5 and the frames above 16.6 ms.
+- Open: the veil in the fading share (28.4). The two patterns are mixed, not carried.
+- Open: the doubled one-frame change at F (26.2), 25.6 items 3 and 4, and the stop rule measuring the wait of `await submit()` (27.4).
