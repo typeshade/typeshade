@@ -5,9 +5,9 @@ import { packModule } from '../pack.js';
 import { bothTake } from '../../../testing/both-halves.js';
 
 const REPRO = `"use typeshade";
-declare const distances: texture_2d_array<f32>
-declare const bits: texture_2d_array<u32>
-declare const smooth: sampler
+declare const distances: texture_2d_array<f32>;
+declare const bits: texture_2d_array<u32>;
+declare const smooth: sampler;
 interface Out { color: location<0, vec4> }
 @fragment export function fs(p: builtin<"position">): Out {
   const uv = vec2(p.x, p.y);
@@ -106,8 +106,8 @@ describe('a resource declaration (change 0181)', () => {
   it('refuses a declaration of a buffer and of a storage texture', () => {
     const source = `"use typeshade";
 interface P { k: f32 }
-const params = uniform<P>()
-declare const out: texture_storage_2d<"rgba8unorm", "write">
+const params = uniform<P>();
+declare const out: texture_storage_2d<"rgba8unorm", "write">;
 @compute([1]) export function main() { textureStore(out, vec2u(0), vec4(params.k)); }
 `;
     expect(messages({ params: { format: 'r8unorm' } }, source)).toEqual([
@@ -160,8 +160,8 @@ declare const out: texture_storage_2d<"rgba8unorm", "write">
 
   it('refuses a comparison sampler with no compare', () => {
     const source = `"use typeshade";
-declare const shadow: texture_depth_2d
-declare const cmp: sampler_comparison
+declare const shadow: texture_depth_2d;
+declare const cmp: sampler_comparison;
 interface Out { color: location<0, vec4> }
 @fragment export function fs(p: builtin<"position">): Out {
   return { color: vec4(textureSampleCompare(shadow, cmp, vec2(p.x, p.y), 0.5)) };
