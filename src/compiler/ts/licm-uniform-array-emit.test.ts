@@ -72,4 +72,37 @@ export function fs(position: builtin<"position">): vec4 {
     expect(wgsl).not.toMatch(/_licm\d+ = edges;/);
     expect(wgsl).toContain('edges[i]');
   });
+  it('reads a uniform array of structs directly', () => {
+    const { glsl, wgsl } = emit(`
+interface Edge { a: vec4; b: vec4; }
+interface U { count: i32; edges: array<Edge, 8>; }
+declare const u: uniform<U>;
+@fragment
+export function fs(position: builtin<"position">): vec4 {
+  let sum = vec4(0.);
+  for (let i = 0; i < u.count; i++) { sum += u.edges[i].a * position.x; }
+  return sum;
+}`);
+    expect(glsl).not.toMatch(/Edge\[8\] _licm/);
+    expect(glsl).not.toMatch(/Edge _licm/);
+    expect(wgsl).not.toMatch(/_licm\d+ = u\.edges;/);
+    expect(wgsl).toContain('u.edges[i]');
+  });
+
+  it('still hoists a struct copy of a function parameter', () => {
+    const { glsl } = emit(`
+interface Light { pos: vec4; color: vec4; }
+interface Scene { light: Light; }
+function shade(scene: Scene, n: i32, p: vec4): vec4 {
+  let sum = vec4(0.);
+  for (let i = 0; i < n; i++) { sum += length(scene.light.pos - p) * scene.light.color; }
+  return sum;
+}
+declare const u: uniform<{ n: i32; scene: Scene }>;
+@fragment
+export function fs(position: builtin<"position">): vec4 {
+  return shade(u.scene, u.n, position);
+}`);
+    expect(glsl).toMatch(/_licm\d+ = /);
+  });
 });

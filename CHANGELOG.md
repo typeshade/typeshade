@@ -220,7 +220,7 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
 
 ### Fixed
 
-- The GLSL backend no longer copies a whole uniform or storage array into a local before a loop that only indexes it (#2215). Loop-invariant code motion now leaves a whole-aggregate read of a binding in place, as it already did for a local input, so `u.edges[i]` reads the block in GLSL as it does in WGSL. Bundle: `typeshade/emit` `bytes`, `split.initial` and `split.total` rise from 131469 to 131485 bytes (gzip), `typeshade/fuse` `bytes` from 128877 to 128925 and `split.total` from 129288 to 129291, `typeshade/runtime` `split.total` from 200368 to 200400, each the measured number and under its ceiling (`scripts/bundle-ceiling.json`).
+- The GLSL backend no longer copies a whole uniform or storage array into a local before a loop that only indexes it (#2215). Loop-invariant code motion now leaves a whole-aggregate read whose root is a binding in place, so `u.edges[i]` reads the block in GLSL as it does in WGSL. A whole-aggregate read of a parameter or a local is hoisted as before. Bundle: `typeshade/emit` `bytes`, `split.initial` and `split.total` rise from 131492 to 131554 bytes (gzip), `typeshade/fuse` `bytes` from 128877 to 128950 and `split.total` from 129288 to 129356, `typeshade/runtime` `bytes` from 198281 to 198310 and `split.total` from 200368 to 200433, each the measured number and under its ceiling (`scripts/bundle-ceiling.json`).
 
 - **Unrolled copies of the loop locals `t` and `_t` no longer share one name** (#2149, Rule 3.2). The copy name stripped one leading underscore, so `t` and `_t` both became `_u0_t`, and WebGL2 and WebGPU drew 51 where the CPU oracle drew 46. Each copy local now takes a distinct stem, with no leading or trailing underscore. A copy name also skips every name that the function can see: its parameters, its locals and the names of the module (consts, structs, bindings, functions, vars, externs, overrides). Before: a parameter `_u0_t` or a module const `_u0_t` gave `let _u0_t = a; r += (_u0_t + _u0_t);`, and the GPU read the copy (15 where the CPU oracle gives 19; WGSL read 35 where it gives 219). After: the copies are `_u1_t` and `_u2_t`. Bundle budgets set to the measured size (OD-18): `typeshade/runtime` bytes 198072 to 198279, split total 200145 to 200368; `typeshade/emit` bytes, split initial and split total 131271 to 131456; `typeshade/fuse` bytes 128678 to 128869, split total 129050 to 129278.
 
@@ -396,6 +396,20 @@ read-only resource.` or `Cannot assign to "t" — it is declared with const.` A 
   (the editor read `v * 2.` as a `number`). Now both halves take it. The same list with an element of the wrong
   size, `h([w * 2., q])` with a `vec2` `w`, is still refused by both halves with the one `TS8003`. The compiler
   is unchanged, and no diagnostic text changes. The change adds 0 bytes to each bundle.
+
+- **A host kernel with a local named `typeshade_frag_pos` keeps the WebGL2 tier** (bug fix, Rule 3.2;
+  closes #2133). Before, the WebGL2 lowering of a kernel added an entry parameter named
+  `typeshade_frag_pos`. A local or a helper local of that name made `k_gl0` declare it twice
+  (SD0020 / SD0112 `no-shadowed-local`), so the kernel lost the WebGL2 tier; the other tiers ran it. Now
+  the entry parameter takes a fresh GLSL spelling (`typeshade_frag_pos0`) when the module declares that
+  name, and the local becomes `typeshade_frag_pos_`. WGSL, the CPU oracle, the diagnostics and the
+  debugger keep the authored name. Measured on 22 names (the `GLSL_WRITER_GLOBALS` and the names the
+  kernel lowering adds), as a kernel local, a kernel helper local and a kernel helper parameter, with
+  `fuse` off and on: only `typeshade_frag_pos` lost the WebGL2 tier, and the values on WebGL2 and WebGPU equal
+  the CPU oracle. No name, diagnostic or export is added. A program with no such name emits the same
+  bytes. The change adds bytes to one bundle, so three budgets rise to the measured number (OD-18; on `main` at
+  `a7264c0`, before to after): `typeshade/emit` `bytes`, `split.initial` and `split.total` 131469 to 131492, under
+  the ceiling 133016.
 
 - **A local named like a name the GLSL writer declares takes a fresh GLSL spelling** (bug fix, Rule 3.2;
   closes #2129). Before, `let _sfetch = 0.25;` in a vertex or fragment entry, or a local or a parameter of

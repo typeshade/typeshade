@@ -22,6 +22,12 @@ export function copiesAWholeAggregate(e: Expr): boolean {
   );
 }
 
+export function copiesAWholeBindingAggregate(e: Expr, bindings: ReadonlySet<string>): boolean {
+  if (!copiesAWholeAggregate(e)) return false;
+  const root = targetRoot(e);
+  return root !== undefined && bindings.has(root);
+}
+
 export function isWorthHoisting(e: Expr, loadRoots?: ReadonlySet<string>): boolean {
   if (copiesAWholeAggregate(e)) return false;
   let worth = false;
