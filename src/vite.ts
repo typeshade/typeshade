@@ -166,7 +166,7 @@ export function typeshade(options: TypeshadeViteOptions = {}): TypeshadeVitePlug
   let dev = false;
   let root: string | undefined;
   const compiled = new Map<string, Compiled>();
-  const packageSources = packageDirectory(import.meta.url);
+  const packageSources = packageDirectory((import.meta as unknown as { readonly url: string }).url);
   let scoped = false;
   /** Whether this build's WGSL records the console. */
   const records = (): boolean => when === 'always' || (when === 'dev' && dev);

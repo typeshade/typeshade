@@ -21,8 +21,9 @@ const PLANNER = /\/core\/fuse-plan\.[cm]?[jt]s$/;
 const IN_ORDER = /\/core\/fuse-inorder\.[cm]?[jt]s$/;
 
 export function packageDirectory(url: string): string {
-  const path = decodeURIComponent(new URL('./', url).pathname);
-  return normalized(/^\/[A-Za-z]:/.test(path) ? path.slice(1) : path);
+  const path = decodeURIComponent(url.replace(/^file:\/\//, ''));
+  const directory = path.slice(0, path.lastIndexOf('/') + 1);
+  return normalized(/^\/[A-Za-z]:/.test(directory) ? directory.slice(1) : directory);
 }
 
 export const isOwnModule = (directory: string, path: string): boolean =>
