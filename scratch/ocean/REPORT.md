@@ -2217,3 +2217,81 @@ S3, `bands=4`. GPU pass times from timestamp queries, 100 frames, median ms. "27
 - Not run: frame time of A, B, C and S1, motion at C, a run without the fade on the new order, tests, lint and format of the repository, `refcheck`, `errormap`, `prepare`, the demo, WebGL2. `check.ts` passes on `water.shade.ts` in both halves. The GLSL warning TS8015 is the known one.
 - Open: the clone of 29.5.
 - Open: the veil in the fading share (28.4), the doubled one-frame change at F (26.2), 25.6 items 3 and 4, and the stop rule measuring the wait of `await submit()` (27.4).
+
+## 30. The shimmer of near water: the resolve rebuilds the new frame at the pixel centre
+
+Configuration: start `91569d15d`; code `f0123da86` (measure), `d56881f76` (fix), `58b1d9089` (weights on the host). 2026-12-11. Same machine, browser and limits as 29. Driver of the new measure: `tools/shimmer.sh` (`shimmer.ts`). Labels as in 29.
+
+### 30.1 The number
+
+Per water pixel, the variance of the displayed luminance (0..255, tone mapped, temporal AA) over 32 frames after 24, 1920 x 1080, fixed camera; the mean over the water. "d2" is the mean second difference. "Frozen" holds the sea still, so only the sampling moves the picture: that is the shimmer. "Running" steps the sea by 1/60 s and holds the real motion too.
+
+| | before | **after** | the sea itself, 16 samples a step |
+| --- | --- | --- | --- |
+| A frozen, variance / d2 | 10.13 / 4.52 | **5.06 / 2.62** (0.50 / 0.58) | |
+| S3 frozen | 10.75 / 4.27 | **3.84 / 2.15** (0.36 / 0.50) | |
+| A running | 144.87 / 5.88 | **127.03 / 3.98** (0.88 / 0.68) | 160.44 / 5.11 |
+| S3 running | 287.31 / 4.88 | **250.70 / 2.74** (0.87 / 0.56) | 295.64 / 2.45 |
+
+- FACT: the variance of the frozen sea is at most half on A and S3. On A it is at the limit (0.4995).
+- FACT: the running numbers are not halved. The last column (taken with the ripple fade of 30.3 in the shader) is the change that the sea itself makes; the temporal AA was and stays under it in variance.
+- INFERENCE: a running number cannot halve without a blur of the real waves.
+
+### 30.2 Cause
+
+Terms switched off one at a time (`V.skip`, new bits 4096 sun, 16384 to 65536 the three cascades, 131072 the geometric specular AA of debug 28), frozen sea, before the fix:
+
+| variance, A / S3 | |
+| --- | --- |
+| nothing off | 10.13 / 10.75 |
+| sun glitter off | 10.13 / 9.77 |
+| ripple layers off | 6.61 / 7.26 |
+| foam and streaks off | 4.96 / 5.32 |
+| any one cascade off (A) | 10.08 to 10.20 |
+| geometric specular AA on (A) | 10.06 |
+| new frame weight near the camera 0.1 instead of 0.5 | 2.15 / 0.90 |
+
+- FACT: the resolve gives near water a new-frame weight of 0.5 (18.3), and each new frame is one jittered sample. The frozen variance follows that weight.
+- INFERENCE: ripples and foam supply the contrast, and the resolve passes their jitter to the screen. Normals that the footprint averages away are not the main cause.
+
+### 30.3 Change, and what was not taken
+
+- Taken (`post.shade.ts`): where the new frame has a large weight, it is rebuilt at the pixel centre from the nine samples that the pass already reads, with a Gaussian `exp(-2.29 d^2)` by their distance to it (Karis 2014, from memory). The weight of the history is not changed. Far water keeps the one sample.
+- Not taken: a smaller weight near the camera. 18.3 chose 0.5 against the ghosts of moving water, and the resolve has no wave motion.
+- Not taken: a fade of each ripple layer by its own texel (0.6 to 1.6), with the lost variance in the roughness. Frozen variance went only from 5.06 to 4.95 (A) and 3.84 to 3.66 (S3), and the share of pixels off the old 64-sample frame went from 2.34% to 2.66%.
+- Not taken: the geometric specular AA. It changed nothing (S3 after the fix: 3.66 and 3.65).
+- Not taken: width 1. It was farther from the 64-sample frame (all 2.29 against 2.08).
+
+Score against 64 samples of the same instant, scene A, 32 wave steps (`tools/aascore.mjs`, mean difference / pixels off by more than 16):
+
+| | all | horizon | near |
+| --- | --- | --- | --- |
+| before | 2.23 / 2.28% | 1.81 / 3.18% | 2.72 / 1.15% |
+| **after** | 2.18 / 2.34% | 1.71 / 2.88% | 2.71 / 1.22% |
+
+### 30.4 Stills
+
+A, C, D, F, S3 with temporal AA, before against after (mean difference / pixels over 8): A 1.8 / 3.0%, C 2.4 / 6.5%, D 1.1 / 1.1%, F 2.1 / 4.9%, S3 2.5 / 7.0%. FACT, from crops at 3 x: the blocky speckle on the water of C and on the foam of F is smoother, and the waves, foam outlines and glints keep their places. Section 29 kept no still with temporal AA, so "before" was drawn again from its shader.
+
+### 30.5 Cost
+
+S3, four submissions.
+
+| | 29 | control, this session | **30** |
+| --- | --- | --- | --- |
+| all passes, median ms (100 frames) | 7.08 | 7.09 | **7.13** |
+| resolve pass | | 0.30 | **0.35** |
+| host + submit, median ms (600 frames) | 13.5 | 13.7 | **13.4** |
+| frames above 16.6 ms | 6 | 8 | **10** |
+
+- FACT: the resolve costs 0.05 ms more. The target "not worse than 29" is missed by that. A move of the weight reads out of the loop did not change it.
+- INFERENCE: the count of frames above 16.6 ms is inside its spread (the old code gave 6 and 8).
+
+### 30.6 Runs, deviations, not run, open
+
+- No trip, no game process seen. Largest submission 9.6 ms; 3 above the 8 ms target.
+- Deviation: the runs before the cost runs of 30.5 used the default of two submissions a frame, not four. `tools/shimmer.sh` now sets `bands=4`; the "before" stills were drawn with two.
+- Deviation: the task expected the normal variance to move into the roughness. The measurement did not support it (30.2, 30.3).
+- TypeShade: no new finding. `check.ts` passes on `post.shade.ts` in both halves.
+- Not run: tests, lint, format, `refcheck`, `errormap`, `motion`, frame time of A, B, C and S1, the demo page, WebGL2. The public demo is not rebuilt.
+- Open: the shimmer that is left is mostly foam (S3 frozen, after: 3.84, without foam and streaks 0.32). Open: the resolve has no wave motion.

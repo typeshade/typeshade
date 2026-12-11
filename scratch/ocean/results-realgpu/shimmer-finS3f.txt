@@ -1,0 +1,2 @@
+shimmer finS3f: 1920x1080, 32 frames after 24, sea frozen, water pixels 1721397; luminance 0..255 of the displayed frame
+skip 0 near 0.5 filter 2.29: variance 3.84, second difference 2.154, pixels with deviation above 6 2.28%, mean 170.01
