@@ -32,7 +32,7 @@ downstream:
 | Date and attribution          | Drafted 2026-12-11 UTC by a Claude agent for the orchestrating session. The date records authorship. It is not an approval date. The need comes from issue #2214.                                                                                                                                            |
 | Applicability / Effectivity   | `reflect()` and `BindEntry` (`src/core/reflect/`), `packModule()` and `PackBinding` (`src/core/manifest-types.ts`), `compile()` and `CompileOptions` (`src/compiler/ts/compile.ts`). Targets: WebGPU and WebGL2 hosts that build their resources from the JSON alone. No release version is assigned (OD-6). |
 | Review baseline               | `origin/main` at `a7264c024b16a606c70530e99b610acd53181116` (merge of pull request #2135). Issue #2214 names `85ce52e0` as its environment. The repro below ran on `a7264c0`.                                                                                                                                |
-| Review and revision authority | Git records revisions. PR review and merge records establish decisions. The pull request of this draft is named in its own description. The independent review is not yet run (see "Independent review record").                                                                                             |
+| Review and revision authority | Git records revisions. PR review and merge records establish decisions. The pull request of this draft is #2216. The independent review is not yet run (see "Independent review record").                                                                                                                    |
 
 ## What changes
 
