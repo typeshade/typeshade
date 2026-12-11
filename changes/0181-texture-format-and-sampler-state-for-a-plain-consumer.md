@@ -318,6 +318,17 @@ Owner decision on the open items, 2026-12-11. The orchestrating session recommen
 
 The approved revision is the one that the merge of this pull request records.
 
+### Amendment 1 (2026-12-11)
+
+The independent review of pull request #2224 found four defects. This amendment makes each change part of the approved text. The proposal stays `accepted`.
+
+1. Check 4 refuses an unfilterable format on a texture whose reported `sampleType` is `'float'`, whatever the sampler is. Review finding 5 of this proposal allowed a sampler of all-`nearest` filters. That allowance is removed: `reflect()` still reports `sampleType: 'float'` and a filtering sampler layout for such a texture, and WebGPU refuses that bind group at `createBindGroup`. A depth format on a `texture_2d<f32>` is refused too, since a depth texture is a `texture_depth` type. A texture that no sampler reads is laid out `'unfilterable-float'` and takes an unfilterable format.
+2. The words "unless the module enables `float32Filterable`" leave check 4 and surface §15. `"enable float32Filterable"` is refused (`TS8050`), so that route could not be taken. Deviation D1 closes with this change.
+3. A format name that is a property of `Object.prototype` (`toString`, `constructor`, `__proto__`) gets the unknown-format diagnostic, and a declaration that is not an object (`null`) gets a diagnostic. Before, both threw a `TypeError` from `compile()`.
+4. Check 4 refuses a declared format that the texture's dimension or multisampling cannot take: a depth or stencil format on a `1d` or `3d` texture, and a format without multisample support (`rgba8snorm`, `rg32float`, `rgba32float`, `r32uint`, and the like) on a `texture_multisampled_2d`.
+
+The refusals keep the code `TS8003`. The text of each is pinned by `src/compiler/ts/resources/declared-resources.test.ts`.
+
 ### Configuration and validation record
 
 This record does not yet apply. Delivery will require the accepted revision, the implementing commits and pull requests, the delivered configuration and the observed results. Required validation, in future:

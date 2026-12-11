@@ -10,7 +10,7 @@ which is what the changelog, filing one entry per commit SUBJECT, cannot show (X
 This is not a version. A mirror consumer pins a SHA (X-GIS #1681), and `git diff` over two SHAs
 of this file is the exact list of what changed for them.
 
-## `.` — 283 exports
+## `.` — 285 exports
 
 ```
 accuracyOf
@@ -218,9 +218,11 @@ ReflectOptions
 RegistryEntry
 renameVarrefsInFunc
 Resource
+ResourceDeclaration
 ResourceKind
 rewriteExprsInFunc
 SamplerPair
+SamplerState
 Scalar
 ScalarCastSource
 ScalarKey
@@ -526,7 +528,7 @@ vec4u
 zeros
 ```
 
-## `./compiler` — 31 exports
+## `./compiler` — 33 exports
 
 ```
 BindEntry
@@ -554,8 +556,10 @@ reflect
 ReflectedStruct
 Reflection
 ReflectOptions
+ResourceDeclaration
 ResourceKind
 SamplerPair
+SamplerState
 StructLayout
 TsCompilerDiagnostic
 VertexAttr
@@ -967,7 +971,7 @@ uniform
 xorshift32
 ```
 
-## Shapes — 749 definitions
+## Shapes — 751 definitions
 
 ```
 src/algorithms/index.ts#abs  const  { (out: Float32Array, x: Float32Array): Promise<void>; (out: Buffer<f32>, x: Float32Array | Buffer<f32>): void; (out: Float32Array | Buffer<f32>, x: Float32Array | Buffer<f32>): Promise<void>; }
@@ -1011,7 +1015,7 @@ src/algorithms/index.ts#sum  const  { (x: Float32Array): Promise<f32>; (x: Float
 src/algorithms/index.ts#sumAxis  const  { (out: Float32Array, x: Float32Array, axis: u32, inner: u32): Promise<void>; (out: Buffer<f32>, x: Float32Array | Buffer<f32>, axis: u32 | Buffer<u32>, inner: u32 | Buffer<u32>): void; (out: Float32Array | Buffer<f32>, x: Float32Array | Buffer<f32>, axis: u32 | Buffer<u32>, inner: u32 | Buffer<u32>): Promise<void>; }
 src/algorithms/index.ts#tan  const  { (out: Float32Array, x: Float32Array): Promise<void>; (out: Buffer<f32>, x: Float32Array | Buffer<f32>): void; (out: Float32Array | Buffer<f32>, x: Float32Array | Buffer<f32>): Promise<void>; }
 src/algorithms/index.ts#tanh  const  { (out: Float32Array, x: Float32Array): Promise<void>; (out: Buffer<f32>, x: Float32Array | Buffer<f32>): void; (out: Float32Array | Buffer<f32>, x: Float32Array | Buffer<f32>): Promise<void>; }
-src/compiler/ts/compile.ts#CompileOptions  interface  { console?: "cpu" | "gpu"; consoleSink?: ConsoleSink; deprecations?: boolean; fileName?: string; readDocument?: (fileName: string) => string; resolveImport?: (fromFile: string, specifier: string) => string }
+src/compiler/ts/compile.ts#CompileOptions  interface  { console?: "cpu" | "gpu"; consoleSink?: ConsoleSink; deprecations?: boolean; fileName?: string; readDocument?: (fileName: string) => string; resolveImport?: (fromFile: string, specifier: string) => string; resources?: Readonly<Record<string, ResourceDeclaration>> }
 src/compiler/ts/compile.ts#CompileResult  interface  { console?: ConsoleLog; determinism: readonly DeterminismEntry[]; diagnostics: readonly TsCompilerDiagnostic[]; eval: (name: string, args?: readonly unknown[]) => unknown; glsl?: { readonly vertex: string; readonly fragment: string; readonly library?: string; }; module: ModuleDecl; wgsl?: string }
 src/compiler/ts/compile.ts#compile  function  (source: string, options?: CompileOptions) => CompileResult
 src/compiler/ts/diagnostic.ts#TsCompilerDiagnostic  interface  { category: "error" | "message" | "warning"; character: number; code?: string; endCharacter: number; endLine: number; fileName: string; length: number; line: number; message: string; start: number }
@@ -1333,7 +1337,7 @@ src/core/ir/nodes/entry-and-directive.ts#DiagnosticDirective  interface  { rule:
 src/core/ir/nodes/entry-and-directive.ts#EntryParam  interface  { builtin?: string; location?: number; name: string; type: ShaderType }
 src/core/ir/nodes/entry-and-directive.ts#WorkgroupShape  type  { 0: <no-declaration>; 1: <no-declaration>; 2: <no-declaration>; [iterator]: () => ArrayIterator<number>; [unscopables]: { readonly [x: number]: boolean; readonly length?: boolean; toString?: boolean; toLocaleString?: boolean; concat?: boolean; join?: boolean; slice?: boolean; indexOf?: boolean; lastIndexOf?: boolean; every?: boolean; some?: boolean; forEach?: boolean; map?: boolean; filter?: boolean; reduce?: boolean; reduceRight?: boolean; find?: boolean; findIndex?: boolean; entries?: boolean; keys?: boolean; values?: boolean; includes?: boolean; flatMap?: boolean; flat?: boolean; at?: boolean; [Symbol.iterator]?: boolean; readonly [Symbol.unscopables]?: boolean; }; at: (index: number) => number; concat: { (...items: ConcatArray<number>[]): number[]; (...items: (number | ConcatArray<number>)[]): number[]; }; entries: () => ArrayIterator<[number, number]>; every: { <S extends number>(predicate: (value: number, index: number, array: readonly number[]) => value is S, thisArg?: any): this is readonly S[]; (predicate: (value: number, index: number, array: readonly number[]) => unknown, thisArg?: any): boolean; }; filter: { <S extends number>(predicate: (value: number, index: number, array: readonly number[]) => value is S, thisArg?: any): S[]; (predicate: (value: number, index: number, array: readonly number[]) => unknown, thisArg?: any): number[]; }; find: { <S extends number>(predicate: (value: number, index: number, obj: readonly number[]) => value is S, thisArg?: any): S; (predicate: (value: number, index: number, obj: readonly number[]) => unknown, thisArg?: any): number; }; findIndex: (predicate: (value: number, index: number, obj: readonly number[]) => unknown, thisArg?: any) => number; flat: <A, D extends number = 1>(this: A, depth?: D) => FlatArray<A, D>[]; flatMap: <U, This = undefined>(callback: (this: This, value: number, index: number, array: number[]) => U | readonly U[], thisArg?: This) => U[]; forEach: (callbackfn: (value: number, index: number, array: readonly number[]) => void, thisArg?: any) => void; includes: (searchElement: number, fromIndex?: number) => boolean; indexOf: (searchElement: number, fromIndex?: number) => number; join: (separator?: string) => string; keys: () => ArrayIterator<number>; lastIndexOf: (searchElement: number, fromIndex?: number) => number; length: <no-declaration>; map: <U>(callbackfn: (value: number, index: number, array: readonly number[]) => U, thisArg?: any) => U[]; reduce: { (callbackfn: (previousValue: number, currentValue: number, currentIndex: number, array: readonly number[]) => number): number; (callbackfn: (previousValue: number, currentValue: number, currentIndex: number, array: readonly number[]) => number, initialValue: number): number; <U>(callbackfn: (previousValue: U, currentValue: number, currentIndex: number, array: readonly number[]) => U, initialValue: U): U; }; reduceRight: { (callbackfn: (previousValue: number, currentValue: number, currentIndex: number, array: readonly number[]) => number): number; (callbackfn: (previousValue: number, currentValue: number, currentIndex: number, array: readonly number[]) => number, initialValue: number): number; <U>(callbackfn: (previousValue: U, currentValue: number, currentIndex: number, array: readonly number[]) => U, initialValue: U): U; }; slice: (start?: number, end?: number) => number[]; some: (predicate: (value: number, index: number, array: readonly number[]) => unknown, thisArg?: any) => boolean; toLocaleString: { (): string; (locales: string | string[], options?: NumberFormatOptions & DateTimeFormatOptions): string; }; toString: () => string; values: () => ArrayIterator<number> }
 src/core/ir/nodes/host-interface-decls.ts#AddressSpace  type  "storage" | "uniform"
-src/core/ir/nodes/host-interface-decls.ts#BindingDecl  interface  { access?: "read" | "read_write"; binding: number; glsl?: "loose" | "std140-block"; group: number; name: string; owner?: "host" | "module"; precision?: "highp" | "lowp" | "mediump"; space: AddressSpace; type: ShaderType }
+src/core/ir/nodes/host-interface-decls.ts#BindingDecl  interface  { access?: "read" | "read_write"; binding: number; declaration?: ResourceDeclaration; glsl?: "loose" | "std140-block"; group: number; name: string; owner?: "host" | "module"; precision?: "highp" | "lowp" | "mediump"; space: AddressSpace; type: ShaderType }
 src/core/ir/nodes/host-interface-decls.ts#ExternVarDecl  interface  { name: string; spelling?: { readonly wgsl?: string; readonly glsl?: string; }; stage?: "compute" | "fragment" | "vertex"; type: ShaderType }
 src/core/ir/nodes/host-interface-decls.ts#OverrideDecl  interface  { default: boolean | number; name: string; type: ShaderType }
 src/core/ir/nodes/module-var-decl.ts#ModuleVarDecl  interface  { init?: Expr; name: string; space: "private" | "workgroup"; type: ShaderType }
@@ -1481,7 +1485,7 @@ src/core/passes/validate.ts#ValidationError  class  { cause?: unknown; code: str
 src/core/passes/validate.ts#lintModule  function  (m: ModuleDecl, config?: LintConfig) => Diagnostic[]
 src/core/passes/validate.ts#validate  function  (m: ModuleDecl) => void
 src/core/reflect.ts#reflect  function  (m: ModuleDecl, opts?: ReflectOptions) => Reflection
-src/core/reflect/bind-entry.ts#BindEntry  interface  { access?: "read" | "read_write"; binding: number; emitted: string; emittedGlsl?: string; glslBlock?: string; glslDataTexture?: "r32f" | "r32i" | "r32ui"; glslSpelling?: "loose" | "std140-block"; group: number; name: string; owner: "host" | "module"; resourceKind: ResourceKind; sampleType?: "depth" | "float" | "sint" | "uint" | "unfilterable-float"; samplerComparison?: true; space: AddressSpace; stages: readonly ("compute" | "vertex" | "fragment")[]; storageAccess?: "read-only" | "read-write" | "write-only"; storageFormat?: StorageTextureFormat; structEmitted?: string; structName?: string; textureDepth?: true; textureDim?: "1d" | "2d" | "2d-array" | "2d-ms" | "3d" | "cube" | "cube-array"; textureElem?: TextureElem }
+src/core/reflect/bind-entry.ts#BindEntry  interface  { access?: "read" | "read_write"; binding: number; emitted: string; emittedGlsl?: string; glslBlock?: string; glslDataTexture?: "r32f" | "r32i" | "r32ui"; glslSpelling?: "loose" | "std140-block"; group: number; name: string; owner: "host" | "module"; resourceKind: ResourceKind; sampleType?: "depth" | "float" | "sint" | "uint" | "unfilterable-float"; samplerComparison?: true; samplerState?: SamplerState; space: AddressSpace; stages: readonly ("compute" | "vertex" | "fragment")[]; storageAccess?: "read-only" | "read-write" | "write-only"; storageFormat?: StorageTextureFormat; structEmitted?: string; structName?: string; textureDepth?: true; textureDim?: "1d" | "2d" | "2d-array" | "2d-ms" | "3d" | "cube" | "cube-array"; textureElem?: TextureElem; textureFormat?: string }
 src/core/reflect/bind-entry.ts#BindGroup  interface  { entries: readonly BindEntry[]; group: number }
 src/core/reflect/bind-entry.ts#ResourceKind  type  "sampler" | "storage-buffer" | "storage-texture" | "texture" | "uniform-buffer"
 src/core/reflect/entry-types.ts#EntryInfo  interface  { emitted: string; inputs: readonly string[]; io: EntryIo; name: string; output: string; portable?: true; stage: "compute" | "fragment" | "vertex"; workgroupShape?: WorkgroupShape; workgroupSize?: number; workgroupSizeOverrides?: readonly [string, string, string] }
@@ -1507,6 +1511,8 @@ src/core/registry.ts#BuiltRegistry  interface  { ids: readonly string[]; source:
 src/core/registry.ts#RegistryEntry  interface  { exportName: string; id: string; importPath: string }
 src/core/registry.ts#buildRegistry  function  (entries: readonly RegistryEntry[], opts?: BuildRegistryOptions) => BuiltRegistry
 src/core/resident.ts#configure  function  (options: { readonly prefer?: readonly ("cpu" | "webgpu" | "webgl2")[]; readonly runtime?: { readonly device: object; }; readonly limits?: Readonly<Record<string, number>>; readonly features?: readonly string[]; readonly fp64Flavor?: Fp64Flavor | "auto"; }) => void
+src/core/sampler-declaration.ts#ResourceDeclaration  interface  { addressModeU?: "clamp-to-edge" | "mirror-repeat" | "repeat"; addressModeV?: "clamp-to-edge" | "mirror-repeat" | "repeat"; addressModeW?: "clamp-to-edge" | "mirror-repeat" | "repeat"; compare?: "always" | "equal" | "greater" | "greater-equal" | "less" | "less-equal" | "never" | "not-equal"; format?: string; lodMaxClamp?: number; lodMinClamp?: number; magFilter?: FilterMode; maxAnisotropy?: number; minFilter?: FilterMode; mipmapFilter?: FilterMode }
+src/core/sampler-declaration.ts#SamplerState  interface  { addressModeU: "clamp-to-edge" | "mirror-repeat" | "repeat"; addressModeV: "clamp-to-edge" | "mirror-repeat" | "repeat"; addressModeW: "clamp-to-edge" | "mirror-repeat" | "repeat"; compare?: "always" | "equal" | "greater" | "greater-equal" | "less" | "less-equal" | "never" | "not-equal"; lodMaxClamp: number; lodMinClamp: number; magFilter: FilterMode; maxAnisotropy: number; minFilter: FilterMode; mipmapFilter: FilterMode }
 src/core/semantic-diff.ts#ClassifiedSemanticDiff  interface  { constants: readonly string[]; controlFlow: readonly string[]; explained: readonly ExplainedDiffEntry[]; interface: readonly string[]; resources: readonly string[] }
 src/core/semantic-diff.ts#ExplainedDiffEntry  interface  { bucket: keyof SemanticDiff; line: string; transform: string }
 src/core/semantic-diff.ts#SemanticAspect  type  "declOrder" | "names"

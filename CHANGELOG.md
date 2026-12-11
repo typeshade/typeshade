@@ -19,6 +19,21 @@ OD-6).
 
 ### Added
 
+- **`compile()` takes the format of each sampled texture and the state of each sampler, and
+  `reflect()` reports them** (change 0181, issue #2214). `CompileOptions.resources` maps a binding
+  name to `{ format }` for a sampled texture, a `GPUTextureFormat` string, or to the members of
+  `GPUSamplerDescriptor` for a sampler (`ResourceDeclaration`). `compile()` checks each entry
+  against the program and refuses one that does not fit (`TS8022`, `TS8003`). The module carries
+  it as `BindingDecl.declaration`. `reflect()` reports `BindEntry.textureFormat` and
+  `BindEntry.samplerState` (`SamplerState`, every member with WebGPU's default filled in), and
+  `packModule()` carries both on `PackBinding.resource`. A binding with no declaration reports
+  neither, and the emitted WGSL and GLSL do not change. A format that WebGPU cannot bind as the
+  texture's `sampleType`, or that its dimension or multisampling cannot take, is refused. Before: the consumer kept the formats and
+  the sampler states in a separate document. After: `compile(source, { resources: { distances: {
+format: 'rgba8unorm' }, smooth: { magFilter: 'linear' } } })`. Bundle budgets set to the
+  measured size on `main` at `d4ae417d` merged (OD-18): `typeshade/runtime` split initial 64912 to
+  64913 (+1) and split total 200795 to 200800 (+5), `typeshade/emit` bytes, split initial and split
+  total 132378 to 132583 (+205).
 - **`createDevice({ device })` takes a WebGL2 context** (change 0174, milestone 2). A `Device` on a
   host WebGL2 context runs its frames, textures and kernel calls on that context, and `dispose()`
   never destroys it. A kernel call or an entry call of the device whose owner has a context uses

@@ -28,6 +28,7 @@ import { structLayout, type StructLayout } from './layout.js';
 import { reflectedStructs } from './structs.js';
 import type { ResourceKind, BindEntry, BindGroup } from './bind-entry.js';
 import { glslBlockOf } from './glsl-block.js';
+import { samplerStateOf } from './sampler-state.js';
 import type {
   VertexAttr,
   VertexLayout,
@@ -94,7 +95,7 @@ function bindingsIncludingInjected(
   };
 }
 
-const sampleTypeOf = (
+export const sampleTypeOf = (
   t: Extract<ShaderType, { kind: 'texture' }>,
   paired: boolean,
 ): 'float' | 'unfilterable-float' | 'sint' | 'uint' =>
@@ -155,6 +156,14 @@ export function reflectModule(
         ? { textureDim: b.type.dim, textureDepth: true, sampleType: 'depth' as const }
         : {}),
       ...(b.type.kind === 'sampler-comparison' ? { samplerComparison: true } : {}),
+      ...(b.declaration?.format !== undefined &&
+      (b.type.kind === 'texture' || b.type.kind === 'depth-texture')
+        ? { textureFormat: b.declaration.format }
+        : {}),
+      ...(b.declaration !== undefined &&
+      (b.type.kind === 'sampler' || b.type.kind === 'sampler-comparison')
+        ? { samplerState: samplerStateOf(b.declaration) }
+        : {}),
       ...(b.type.kind === 'storage-texture'
         ? {
             textureDim: b.type.dim,

@@ -19,6 +19,7 @@ table of `src/AGENTS.md` names the main modules. This file adds the rules for wo
 | Lower an expression, statement or function | `lower/` (see `lower/AGENTS.md`)                                                                                  |
 | Scope, bindings, diagnostics context       | `context.ts`, `bindings.ts`, `diagnostic.ts`                                                                      |
 | Diagnostic codes                           | `codes.ts` (`TS_CODES`), `code-gaps.ts` (`CODE_GAPS`)                                                             |
+| `CompileOptions.resources` (change 0181)   | `resources/` (`check.ts` applies and checks a declaration, `sampler-check.ts`, `format-table.ts`)                 |
 | Type names to IR types                     | `type-map.ts` and `type-map/`                                                                                     |
 | Structs, unions, tagged values             | `structs.ts` and `structs/`, `union/`, `tagged/`                                                                  |
 | Number typing                              | `abstract-const.ts` and `abstract-const/`, `lit-coerce.ts`, `use-inference.ts`, `numeric.ts`, `numeric-suffix.ts` |
