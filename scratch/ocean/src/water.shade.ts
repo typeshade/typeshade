@@ -623,8 +623,16 @@ export function fs(w: WaterVarying): vec4 {
   const drained = exp(-max(swash.y - 0.35, 0) * 0.5 * V.swashPeriod / 3.53);
   // V.foamScale sets the open-sea cover to the whitecap coverage of the wind (REPORT.md section 18).
   // The surf zone and the swash write the same two amounts (REPORT.md section 20.2).
-  const active = max(foamAt.x * V.foamScale, max(surf.active, edgeFoam * uprush));
-  const residual = max(foamAt.y * V.foamScale, max(surf.residual, edgeFoam * 0.7 * drained));
+  // The finest octaves of the foam noise drop out of a far pixel, and a broken crest becomes a smooth
+  // white line there. The foam of the surf zone is therefore also clumped at 3.5 and 9 m, which a far
+  // pixel still shows (a choice, from no source; REPORT.md section 24). V.skip 2048 leaves it out.
+  let clump = 1.0;
+  if (surf.residual > 0 && !skipped(2048)) {
+    const at = w.ground + surf.shift;
+    clump = clamp(1 + 1.6 * wnoise(at / 3.5 + vec2(3.3, 9.1)) + 1.1 * wnoise(at / 9.0 + vec2(8.4, 2.6)), 0, 1.8);
+  }
+  const active = max(foamAt.x * V.foamScale, max(surf.active * clump, edgeFoam * uprush));
+  const residual = max(foamAt.y * V.foamScale, max(surf.residual * clump, edgeFoam * 0.7 * drained));
   const foamPixel = sqrt(footprint * narrow);
   let froth: Foam = { cover: 0, thick: 0, age: 0, under: 0, height: 0 };
   if (!skipped(4)) {
