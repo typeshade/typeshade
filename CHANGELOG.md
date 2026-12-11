@@ -220,6 +220,18 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
 
 ### Fixed
 
+- **A name of the integer and bit helpers is not hidden by an author name** (bug fix, Rule 3.2;
+  closes #2134). Before, a local, a helper parameter, a module `const`, an entry parameter or an entry
+  struct field named `_idiv`, `_irem`, `_udiv`, `_urem`, `_popcnt`, `_brev`, `_msb`, `_lsb`, `_clz`, `_ctz`,
+  `_xbits`, `_ibits` or `_idot`, in a program that calls that helper, failed on WebGL2 (ANGLE:
+  `function name expected` or `redefinition`). WebGPU drew the right value. Now each takes a fresh GLSL
+  spelling (`_idiv_`). `GLSL_WRITER_DECLARED` of `src/core/glsl-writer-names.ts` lists these names, and
+  `glsl-int.ts`, `glsl-bits.ts` and `GLSL_WRITER_GLOBALS` read it. WGSL, the CPU oracle, the diagnostics and
+  the debugger keep the authored name. The list and its readers add bytes to three bundles, so seven budgets
+  rise to the measured numbers (OD-18; before on `main` at `f84784145`, after): `typeshade/runtime` `bytes`
+  198355, 198464 and `split.total` 200479, 200580; `typeshade/emit` `bytes`, `split.initial` and
+  `split.total` 131596, 131647; `typeshade/fuse` `bytes` 128994, 129109 and `split.total` 129387, 129468.
+  Each is under its ceiling.
 - The GLSL backend no longer copies a whole uniform or storage array into a local before a loop that only indexes it (#2215). Loop-invariant code motion now leaves a whole-aggregate read whose root is a binding in place, so `u.edges[i]` reads the block in GLSL as it does in WGSL. A whole-aggregate read of a parameter or a local is hoisted as before. Bundle: `typeshade/emit` `bytes`, `split.initial` and `split.total` rise from 131492 to 131596 bytes (gzip), `typeshade/fuse` `bytes` from 128877 to 128994 and `split.total` from 129288 to 129387, `typeshade/runtime` `bytes` from 198281 to 198355 and `split.total` from 200368 to 200479, each the measured number and under its ceiling (`scripts/bundle-ceiling.json`).
 
 - **Unrolled copies of the loop locals `t` and `_t` no longer share one name** (#2149, Rule 3.2). The copy name stripped one leading underscore, so `t` and `_t` both became `_u0_t`, and WebGL2 and WebGPU drew 51 where the CPU oracle drew 46. Each copy local now takes a distinct stem, with no leading or trailing underscore. A copy name also skips every name that the function can see: its parameters, its locals and the names of the module (consts, structs, bindings, functions, vars, externs, overrides). Before: a parameter `_u0_t` or a module const `_u0_t` gave `let _u0_t = a; r += (_u0_t + _u0_t);`, and the GPU read the copy (15 where the CPU oracle gives 19; WGSL read 35 where it gives 219). After: the copies are `_u1_t` and `_u2_t`. Bundle budgets set to the measured size (OD-18): `typeshade/runtime` bytes 198072 to 198279, split total 200145 to 200368; `typeshade/emit` bytes, split initial and split total 131271 to 131456; `typeshade/fuse` bytes 128678 to 128869, split total 129050 to 129278.

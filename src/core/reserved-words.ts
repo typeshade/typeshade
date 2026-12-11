@@ -10,6 +10,8 @@
 //
 // Implements: Rule 3.3 (docs/language-design.md; traced in reqs/).
 
+import { GLSL_WRITER_DECLARED } from './glsl-writer-names.js';
+
 /** Every spelling WGSL refuses as an identifier: the 26 keywords of the spec's Keyword
  *  Summary and the 146 tokens of its Reserved Words section, transcribed from the spec
  *  source (`wgsl/index.bs`, `wgsl.reserved.bs.include`). The spec's other two identifier
@@ -89,9 +91,7 @@ export const GLSL_WRITER_RESERVED: ReadonlySet<string> = new Set(
   `buffer shared packed texture sampler main`.split(/\s+/),
 );
 
-export const GLSL_WRITER_GLOBALS: ReadonlySet<string> = new Set(
-  `_start _sfetch _sfetchU _sfetchI _f2u _f2i typeshade_frag_pos`.split(/\s+/),
-);
+export const GLSL_WRITER_GLOBALS: ReadonlySet<string> = new Set(GLSL_WRITER_DECLARED);
 
 export const GLSL_RESERVED_PREFIXES: readonly string[] = ['gl_', 'webgl_', '_webgl_'];
 
