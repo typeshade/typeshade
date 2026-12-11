@@ -23,7 +23,9 @@ export function dummyMap(device: any): MapBindings {
   };
 }
 
-const BAND_BYTES = 4 * 1024 * 1024;
+// One band is one buffer write, which rides the next submission whole and which no pacer can
+// split (REPORT.md section 27).
+const BAND_BYTES = 1024 * 1024;
 
 export async function makeUploader(device: any, num: (k: string, d: number) => number) {
   const program = device.load(uploadModule);
@@ -33,7 +35,7 @@ export async function makeUploader(device: any, num: (k: string, d: number) => n
   const warmed = new Set<unknown>();
   const warmMs: { label: string; step: string; ms: number }[] = [];
   const timed = async (label: string, step: string, submit: () => unknown) => {
-    const before = setPhase('warm');
+    const before = setPhase(`up:${label}:${step.replace(/\d+$/, '')}`);
     const t0 = performance.now();
     await submit();
     warmMs.push({ label, step, ms: +(performance.now() - t0).toFixed(1) });
@@ -66,18 +68,18 @@ export async function makeUploader(device: any, num: (k: string, d: number) => n
         const from = (layer * height + base) * width * floats;
         const buf = device.array(data.subarray(from, from + rows * width * floats));
         const bindings = (x: number, y: number) => ({ U: { x, y, width, height: rows, layer, base }, [source]: buf, [target]: texture });
-        if (layer === 0 && base === 0) {
-          const fr = device.frame();
-          fr.dispatch(entry, bindings(0, 0) as never, [1, 1, 1]);
-          await timed(label, 'flush data', () => { device.native.queue.submit([]); return device.native.queue.onSubmittedWorkDone(); });
-          await timed(label, 'first dispatch', () => fr.submit());
-        }
+        const first = device.frame();
+        first.dispatch(entry, bindings(0, 0) as never, [1, 1, 1]);
+        await timed(label, 'flush data', () => { device.native.queue.submit([]); return device.native.queue.onSubmittedWorkDone(); });
+        await timed(label, 'first dispatch', () => first.submit());
+        setPhase(`up:${label}:tile`);
         const pacer = (pacers[label] ??= new Pacer(width, rows, options));
         await pacer.pass((tile) => {
           const fr = device.frame();
           fr.dispatch(entry, bindings(tile.x, tile.y) as never, [tile.groupsX, tile.groupsY, 1]);
           return fr;
         });
+        setPhase('upload');
         device.release(buf);
       }
     }

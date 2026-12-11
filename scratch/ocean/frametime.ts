@@ -70,6 +70,7 @@ export async function frameTime(ctx: Ctx) {
         const spent = performance.now() - t1;
         after += spent;
         each[i]!.push(spent);
+        if (spent > 8) console.log(`submission over 8 ms: ${spent.toFixed(1)} ms, frame ${gpu.length}, submission ${i + 1}, host ${(t1 - t0).toFixed(1)} ms`);
         if (stamps) stamped.push(...(await stamps.read()));
       }
       passes.push(stamped);
@@ -86,6 +87,7 @@ export async function frameTime(ctx: Ctx) {
   setPhase('frame');
   const full = await run({}, wanted, maxSeconds);
   const total = full.gpu.map((g, i) => g + full.host[i]!);
+  const long = total.flatMap((v, i) => (v > 16.6 ? [`frame ${i}: ${v.toFixed(1)} = host ${full.host[i]!.toFixed(1)} + ${full.each.map((e) => e[i]!.toFixed(1)).join(' + ')}`] : []));
   const c = await census();
   const ai = (device.native as any).adapterInfo;
   const row = (name: string, v: number[]) => `${name}: median ${quantile(v, 0.5).toFixed(2)} ms, p95 ${quantile(v, 0.95).toFixed(2)} ms, max ${Math.max(...v).toFixed(2)} ms`;
@@ -113,6 +115,7 @@ export async function frameTime(ctx: Ctx) {
       lines.push(`GPU skip ${k}: passes median ${med.map((v) => v.toFixed(2)).join(' ')} ms; sum median ${quantile(sums, 0.5).toFixed(2)}, p95 ${quantile(sums, 0.95).toFixed(2)}, max ${Math.max(...sums).toFixed(2)} ms (${of.length} frames)`);
     }
   }
+  lines.push(...long);
   for (const line of lines) console.log(line);
   console.log(`census: ${JSON.stringify(c)}`);
   await hardStop('end of run');

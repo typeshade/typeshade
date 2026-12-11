@@ -1997,3 +1997,65 @@ Frames 0, 24, 48, 72, 96 and 119 of one window, then frames 60 to 65 (reduced to
 - Deviation: the motion runs of C predate the "on a pixel centre" count.
 - Not run: motion of the fixed shader at S3 and C, frame time of S1 "before" in this session, tests, lint and format of the repository, `refcheck`, `errormap`, `prepare`, the demo, WebGL2. `check.ts` passes on `water.shade.ts` in both halves; the GLSL warning TS8015 is the known one. No new compiler finding.
 - Open: the doubled one-frame change at F (26.2); the jump of the surf pattern once per period; sections 25.6 items 3 and 4.
+
+## 27. The cause of the 10 ms upload trips, and the frames above 16.6 ms
+
+Configuration: start `b080713f4`; the code and this section are one commit. 2026-12-11. Installed `chrome.exe` headless through Playwright, adapter `nvidia / turing` (GeForce RTX 2080), Windows 11, `tools/runlow.ps1`, `duty=0.7`, default `budgetms=5` and `upbudgetms=6`, one render per command. Drivers: `tools/ft.sh`, `tools/still.sh`.
+
+Labels: FACT is an observed number, INFERENCE is a reading of the numbers, CHOICE is a value without a source.
+
+### 27.1 The upload trips were not the clear
+
+- FACT: the trips of 25.5 and 26.5 name the phase `upload`. The clears ran in the phase `warm`. The stop rule throws at the next `queue.submit` after the slow one reports, and that next call was the clear of the following texture. So sections 25.5 and 26.5 named the wrong step.
+- FACT, from the code: one band of an upload was up to 4 MB. `dispatch` writes its buffer, and the write rides the next submission. Only the first band of a texture flushed that write alone. Each later band put 4 MB in front of its first tile, where the pacer cannot split it.
+- FACT, 438 logs that hold an upload record: the largest tile submission of `foam` (four bands of 4 MB) was above 8 ms in 33 runs, median 4.9, p95 8.8, max 10.4 ms. No other texture was above 9.3 ms. The flush of the first 4 MB band of `terrain` had median 8.1, p95 9.6, max 11.2 ms; a 1 MB band of `disp` had 3.8, 5.0, 6.4 ms.
+- INFERENCE: the slow submission of those trips was a tile of `foam` that carried a 4 MB write.
+
+Change (`cacheworld.ts`): a band is at most 1 MB (CHOICE), and every band flushes its write in its own submission before its first tile. The census now names the upload step (`up:<texture>:<step>`).
+
+Upload, largest submission in ms by step, after the change:
+
+| step | trial, S3 | still, F | S3, 600 frames |
+| --- | --- | --- | --- |
+| flush | 1.4 | 1.2 | 1.4 |
+| clear | 3.9 | 4.1 | 4.3 |
+| flush data | 5.3 | 5.9 | 6.2 |
+| first dispatch | 4.0 | 4.6 | 3.9 |
+| tile | 4.8 | 4.0 | 4.2 |
+
+- FACT: no upload submission of the five GPU runs of this section stopped a run.
+
+### 27.2 Runs and the one trip
+
+| run | frame submissions | result |
+| --- | --- | --- |
+| frame time, S3, 60 frames (trial) | 3 | largest 7.0 ms |
+| still, F, `post=taa` | | upload 5.9, wet sand 3.9, warm 6.8, still 7.1 ms |
+| frame time, S3, 600 frames | 3 | **stopped: one frame submission took 10.5 ms** |
+| frame time, S3, 100 frames, `ts=1` | 4 | largest per submission 5.9 ms |
+| frame time, S3, 600 frames | 4 | 2400 frame submissions, largest 6.5 ms |
+
+- FACT: the still of F is equal to `still-7-26-2-F.png`, pixel for pixel.
+- FACT: GPU load was 0 % after the trip. No game process was seen.
+- FACT: the log of the stopped run does not say which submission of the frame was slow. `frametime.ts` now logs each frame submission above 8 ms.
+- Deviation: the 600-frame run of S3 that the task asked for with three submissions did not finish. The finished one has four (CHOICE: less GPU work per submission). It is not the same configuration, and it does not show that three submissions are safe.
+
+### 27.3 Frames above 16.6 ms
+
+GPU time of the render passes at S3, four bands, from timestamp queries, ms, median: scene 1.27, water 0.98 / 1.42 / 1.82 / 1.72, resolve 0.30. Sum: median 7.52, p95 7.59, max 7.63.
+
+- FACT: the GPU work of a frame is about 7.5 ms and almost constant over 100 frames.
+- FACT: `await submit()` takes about 2.8 ms at the median even for a submission with little work (section 11.4 found a floor of 3.3 to 3.7 ms). The frame-time run waits for each submission before it starts the next.
+- FACT: the 600-frame run had 12 frames above 16.6 ms (host + submit, 16.8 to 18.1). In each, no submission was above 6.5 ms. Each is a sum of four waits and the host work. Example, frame 430: 18.1 = 0.6 + 5.8 + 3.9 + 3.9 + 3.9.
+- INFERENCE: at S3 these frames come from completion waits that are long at the same time, not from GPU work. A page that does not wait between the submissions of a frame would not add them up. That was not measured.
+- INFERENCE: the 10.5 ms submission of 27.2 is also wait time, because the largest GPU work of a submission is under 3 ms. This rests on the timestamps of another run, not of that submission.
+- Not shown: the single frames of A and C in 26.4. Those logs hold no per-frame record, and A and C were not run again.
+- No quality setting was changed.
+
+### 27.4 Deviations, not run, open
+
+- Deviation: task 2 (the jump of the surf pattern once per wave period) was not started. Its condition was that task 1 ends with no submission over 10 ms, and 27.2 has one. No motion run and no strip exists.
+- Not run: frame time of A and C, motion runs, tests, lint and format of the repository, `check.ts` (no shader changed), `refcheck`, `errormap`, `prepare`, the demo, WebGL2. The uploads of `map` and `pyramid` (reference runs only) were not run with the new band size.
+- Open: the first clear of the `map` texture had median 9.3 and max 11.4 ms in the earlier logs. One clear of one texture cannot be split by this uploader.
+- Open: the stop rule measures the wait of `await submit()`, which can pass 10 ms without GPU work that explains it.
+- Open: the jump of the surf pattern (26.5), the doubled one-frame change at F (26.2), 25.6 items 3 and 4.
