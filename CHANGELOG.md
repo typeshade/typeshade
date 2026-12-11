@@ -220,6 +220,16 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
 
 ### Fixed
 
+- **A kernel local no longer takes a name the kernel lowering adds** (bug fix, Rule 3.2; closes #2139). Before,
+  a host-kernel local or loop counter named `_k`, `_kc`, `_live`, `_gid`, `_nwg` or `_wid`, before the loop or
+  in it, collided with the name of the same spelling in the `@compute` entry. The module failed validation
+  (`SD0112`), so the kernel lost the WebGPU tier ("its WGSL did not emit: SD0020") and the WebGL2 tier. A local
+  `_out` that the loop assigns made the WebGL2 portable tier count a second write and drop that tier. Only the
+  CPU tier ran. Now `respellKernelLocals` (`src/core/passes/kernel-lower-ir/respell-locals.ts`) gives such a
+  local the next free spelling `<name>_<n>` when the front end finishes a kernel function's body, so each
+  tier keeps its place, and the editor and the diagnostics still show the authored name. A program without
+  these names emits the same shaders as before. A scalar kernel parameter named `_start` still has no WebGL2
+  tier: the parameter and the loop's own start uniform share the name the host binds.
 - **An optimizer temporary no longer takes an authored name** (bug fix, Rule 3.2; closes #2140). Before, the
   passes that bind a repeated value seeded their counter past the locals of the function only. A temporary
   `_cse0` (GLSL), `_lc0` (WGSL), `_licm0` or `_gv0` took the name of an authored parameter, entry parameter,

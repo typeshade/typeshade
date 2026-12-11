@@ -11,7 +11,6 @@ import type {
 } from '../../../core/ir/nodes.js';
 import type { SourceSpan } from '../../../core/ir/span.js';
 import { f32T, voidT, type ShaderType } from '../../../core/ir/types.js';
-import { guardKernelBody } from '../../../core/passes/kernel-stores.js';
 import {
   hasNoWrittenResult,
   moduleAbstractConst,
@@ -110,7 +109,7 @@ import {
 import { decoratorsOf } from './function-signature/entry-refusals.js';
 import { functionParams, functionTypeOf, shapeOf, type FunctionShape } from './function-types.js';
 import { inlineKernelMethods, type KernelInlineGap } from './kernel-methods.js';
-import { countPushedLengths, pushedParams } from './kernel-push.js';
+import { finishKernelBody } from './kernel-body.js';
 import { collectLocalFunctions, declarationsIn } from './local-functions.js';
 import { enterLocalFunctionScope } from './local-functions/enter-scope.js';
 import {
@@ -2075,8 +2074,7 @@ function fillFunctionBodyNow(
         ),
       );
     }
-    body = countPushedLengths(body, pushedParams(body));
-    body = guardKernelBody({ params: stub.params, body });
+    body = finishKernelBody(body, stub.params, scope, kernelMethodNames);
   }
   (stub as { body: readonly Stmt[] }).body = body;
   // Implements: Rule 8.22
