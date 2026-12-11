@@ -11,6 +11,7 @@
 // Like the rest of `typeshade/runtime` it imports no compiler.
 
 import { packed, type EntryBinding, type Layout } from './host-entry.js';
+import { GL_DISPATCH, GL_START } from './gl-host-uniforms.js';
 import { kernelState } from './gl-default-state.js';
 
 /** One loop's program and what it reads, as the generated module writes it. */
@@ -157,7 +158,7 @@ export function onWebgl2(
   for (const u of loop.uniforms) {
     const at = gl.getUniformLocation(program, u.glsl);
     if (at === null) continue;
-    const v = u.name === '_start' ? start : uniforms.get(u.lengthOf ?? u.name);
+    const v = u.name === GL_START ? start : uniforms.get(u.lengthOf ?? u.name);
     const xs = (u.n === 1 ? [v] : (v as readonly number[])) as number[];
     if (u.scalar === 'f32') gl[`uniform${u.n}fv` as 'uniform1fv'](at, xs);
     else if (u.scalar === 'i32') gl[`uniform${u.n}iv` as 'uniform1iv'](at, xs);
@@ -183,7 +184,7 @@ export function onWebgl2(
     const status = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
     if (status !== gl.FRAMEBUFFER_COMPLETE)
       throw new Error(`the R32UI target is incomplete (0x${status.toString(16)})`);
-    const dispatch = gl.getUniformLocation(program, '_dispatch');
+    const dispatch = gl.getUniformLocation(program, GL_DISPATCH);
     if (dispatch !== null) gl.uniform4uiv(dispatch, [n, w, 0, 0]);
     gl.viewport(0, 0, w, h);
     gl.disable(gl.BLEND);
