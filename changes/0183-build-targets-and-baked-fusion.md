@@ -1,7 +1,7 @@
 ---
 id: '0183'
 title: A WebGPU page loads no GLSL, and a build that never plans in the browser carries no fuse planner
-status: draft
+status: accepted
 rules:
   - '11.11'
   - '11.13'
@@ -34,7 +34,7 @@ downstream:
 
 | Field                         | Record                                                                                                                                                                                                                                                                                                                                                                                                      |
 | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Change proposal `0183`, `status: draft`. The front matter is the lifecycle authority.                                                                                                                                                                                                                                                                                                                       |
+| Identity and status           | Change proposal `0183`, `status: accepted`. The front matter is the lifecycle authority.                                                                                                                                                                                                                                                                                                                       |
 | Date and attribution          | Drafted 2026-12-11 UTC by a Claude agent for the orchestrating session. Revised the same day after an independent review (see "Independent review record"). The date records authorship. It is not an approval date. The facts in "What changes" (1) and (2) come from the site session (typeshade/web pull request #88) and from the independent review. The agent verified file and line facts on `main`. |
 | Applicability / Effectivity   | The Vite plugin (`src/vite.ts`), the host face (`src/compiler/ts/host-face/`, `src/compiler/ts/host-module.ts`), the face contracts (`src/compiler/ts/host-face-contracts.ts`), the program runtime (`src/runtime/`, `src/core/host-kernel-gl.ts`), the fuse recorder and executor (`src/core/fuse-record.ts`, `src/core/fuse-plan.ts`). No release version is assigned (OD-6).                             |
 | Review baseline               | `origin/main` at `7a59953d0eb7883d65c157d130957afbde4e2c0c`. The first draft stood on `d4ae417de01e20a6cb3b055059992886f76fdcf4` (pull request #2227). The review ran on `809cff68`.                                                                                                                                                                                                                        |
@@ -113,9 +113,9 @@ The executor is needed at run time today for three jobs: to decide the groups of
 - How `scripts/bundle-boundary.ts` measures `typeshade/runtime` `split.*` when the executor is replaced is open. The implementation settles it (OD-18).
 - Limit: it bakes nothing.
 
-**2B. Bake the plan at build time (not yet a design; blocked on Question 1 and on the tie below).** The plugin runs the planner and the WGSL emitter at build time and writes the groups and the fused WGSL as a generated module. A small runner replays the plan.
+**2B. Bake the plan at build time (stage 2; the owner answered Questions 1, 2 and 4 on 2026-12-11).** The plugin runs the planner and the WGSL emitter at build time and writes the groups and the fused WGSL as a generated module. A small runner replays the plan.
 
-- **The tie is open.** `runScope` (`src/core/fuse-record.ts:570`) gets only a body. Nothing ties a baked plan to the scope that runs. Two ways exist. In the first, the plugin rewrites each call site of `fuse(body)` and `device.fuse(body)` in host files. In the second, `Device.fuse` and `fuse()` take a new argument. Neither is in "What it touches" or "exports" of the first draft. Both change what a host writes or reads, so OD-14 holds each for the owner. This proposal does not choose.
+- **The tie is open.** `runScope` (`src/core/fuse-record.ts:570`) gets only a body. Nothing ties a baked plan to the scope that runs. Two ways exist. In the first, the plugin rewrites each call site of `fuse(body)` and `device.fuse(body)` in host files. In the second, `Device.fuse` and `fuse()` take a new argument. Neither is in "What it touches" or "exports" of the first draft. Both change what a host writes or reads, so OD-14 holds each for the owner. The owner chose the first on 2026-12-11 (Question 2, option (a)): the plugin rewrites the call site, and the host source does not change.
 - **The recogniser does not exist.** `src/vite.ts:174-186` only checks for the directive. The first draft named a "parser it has" and `typeshade-shader` imports. Neither exists. The recogniser is new code that reads host TypeScript.
 - **The runner checks more facts** than the first draft named (`src/core/fuse-group.ts:68-81`, `src/core/fuse-plan.ts:195-225`):
   - the kind and the layout of each buffer, the tier and the fp64 flavor;
@@ -136,7 +136,7 @@ The executor is needed at run time today for three jobs: to decide the groups of
 ### Recommendation
 
 1. Item 1: design 1B. It rests on OD-3 (the compiler's work is not pushed onto the author), OD-9 (the emitted form need not look like the source), OD-11 and OD-15 (the WebGL2 tier stays whole and loads its GLSL when it runs). It adds no host option and changes no manifest schema.
-2. Item 2: design 2A as stage 1. Design 2B follows only if the owner records the expectation (Question 1) and the tie is chosen (Question 2). 2B rests on OD-9, OD-13 and Rule 11.13.
+2. Item 2: design 2A as stage 1, then design 2B as stage 2, with the tie of Question 2 (a) and the in-order run with a build note of Question 4. The owner answered both on 2026-12-11. 2B rests on OD-9, OD-13, OD-19 and Rule 11.13.
 3. No design reverses an entry. OD-6 lets an internal type change go with no warning release. OD-18 governs the bundle budgets below.
 
 ## Why
@@ -155,20 +155,23 @@ Assumptions that the implementation must check:
 
 This proposal rests on these entries of `docs/owner-decisions.md`. It reverses none.
 
-- OD-3: the compiler does the work, and the author learns nothing. Item 1 adds no name and no option. Item 2 (2A) needs no option: the plugin drops the planner when the build has no scope, or when every scope bakes. An option value is needed only if Question 1 becomes an entry and the build must choose between baking and planning.
+- OD-3: the compiler does the work, and the author learns nothing. Item 1 adds no name and no option. Item 2 (2A) needs no option: the plugin drops the planner when the build has no scope, or when every scope bakes. The answers to Questions 3 and 4 add no option value: a scope that the build cannot bake runs in order with a build note.
 - OD-6: nothing is released. A change of an internal type owes no warning release.
 - OD-9: the emitted form need not look like the source. The GLSL moves to another file.
 - OD-10: a form the compiler does not bake yet is "not supported yet".
 - OD-11 and OD-15: the WebGL2 tier stays whole. Design 1A, which removes a tier from a build, is not recommended.
 - OD-12 and OD-13: a form with one meaning is read. A scope with a loop has one meaning, so it runs in order with a build note. It is not refused (see 2B, Question 4).
-- OD-14: a new name that a host writes stays with the owner. See Questions.
+- OD-14: a new name that a host writes stays with the owner. See Questions. Under the answer to Question 2, a host writes no new name.
+- OD-19 (pull request #2236): fused WGSL is baked at build time, and a page does not plan its fusion in the browser. Question 1 asked for this entry.
 - OD-18: the bundle budgets of this milestone follow it. See "What it touches".
 
 ## Questions for the owner
 
-Each item below asks for a decision. The recommendation comes first. Question 2 depends on Question 1. Question 4 depends on Question 2.
+Each item below asked for a decision. The recommendation came first. Question 2 depends on Question 1. Question 4 depends on Question 2. The owner answered all four on 2026-12-11, in the orchestrating session, with "네" to the recommendations.
 
 1. **Record the owner's expectation as an entry.** Recommended. Action: the owner states in the conversation whether "the fused WGSL is baked at build time and never planned in the browser" is a decision about what TypeShade is. If it is, an agent records it in a pull request that changes `docs/owner-decisions.md` only (`CLAUDE.md`, The owner's decisions). Source of the expectation: the owner wrote on 2026-12-11, in the orchestrating session, "퓨즈 플렌에 enable false fn for if let 이런거 구워져서 들어가야하는데 그렇지 않은 문제도 같이 봐줘". Reason: no entry holds it, and a later agent reads change 0085 ("a cached import of a package-owned, static module path") against it. Risk: an entry that binds the design to baking, which no recogniser can yet meet for every scope. It can be undone only by the owner. If the owner says no, design 2A alone is enough, and 2B is dropped.
+
+   **Answered (2026-12-11): yes.** The entry is OD-19, recorded in pull request #2236.
 
 2. **Choose how a baked plan is tied to the scope that runs.** Depends on Question 1. Options: (a) the plugin rewrites call sites of `fuse(body)` in host files; (b) `Device.fuse` and `fuse()` take a new argument; (c) neither, and 2B is not built. Recommended: (c) until Question 1 is answered yes, then (a), since it adds nothing that a host writes. Risk of (a): a rewrite of host TypeScript, which the plugin does not read today. Risk of (b): a new argument that a host writes (OD-14). Each can be undone before the first release (OD-6). Before and after for (b):
 
@@ -189,11 +192,17 @@ Each item below asks for a decision. The recommendation comes first. Question 2 
 
    Under (a) the host source does not change.
 
+   **Answered (2026-12-11): (a).** The plugin rewrites the call sites of `fuse(body)` and `device.fuse(body)` in host files.
+
 3. **Do not add a `targets` option now.** Recommended. Action: ship design 1B with no option. Reason: OD-3 and OD-11. A host that supports both tiers needs no word. Risk: a WebGPU-only host still ships the GLSL chunk as a file that no page loads. This can be undone later with a proposal. If the owner wants the option, the form is `typeshade({ targets: ['webgpu'] })`, which is design 1A and removes the WebGL2 tier from that build (OD-11, OD-15). The reviewer agrees with this recommendation.
+
+   **Answered (2026-12-11): no `targets` option now.** Design 1B ships with no option.
 
 4. **A scope that the build cannot bake: run in order with a build note, or refuse.** Depends on Question 2. Recommended: run it in order and give a build note. Reason: OD-12 and OD-13. A scope with a loop has one meaning, and Rule 11.13 gives the same bits. Risk: a page that was meant to be baked plans in the browser or runs unfused, and the author learns it from a note and not from a failure. The alternative is a refusal at build time with the form that works. It goes against OD-13 for a form that has one meaning. The first recognised form is: a body of straight-line calls of imported kernel functions on named values and `scope.scratch()` results. The refusal or note text is the agent's to choose (OD-14, change 3).
 
    Where a build-wide value is needed (only if Question 1 becomes an entry), it belongs in `TypeshadeViteOptions`, not in `HostFaceOptions`. `HostFaceOptions` describes one shader file. Baking is a property of the whole build. The first draft's `fuse: boolean | 'baked'` is withdrawn.
+
+   **Answered (2026-12-11): run in order with a build note.** A scope that the build cannot bake is not refused. No build-wide value is added.
 
 ## Why the compiler cannot do it
 
@@ -224,7 +233,7 @@ Item 2 under 2A adds none either: the plugin drops the planner when the build ha
 - Known: the files named above.
 - Known: no manifest schema changes under the recommended designs.
 - Unknown: the bytes of the shared module, the in-order runner and the GLSL loader; the share of the downstream scopes that a recogniser reaches; the time of the work. No duration or cost is estimated. The basis for an estimate does not exist until the measurements above run.
-- Decisions to settle before acceptance: Questions 1 to 4.
+- Decisions settled before acceptance: Questions 1 to 4, answered on 2026-12-11.
 - Dependencies: none new.
 
 ### Independent review record
@@ -251,7 +260,11 @@ One independent review ran. Reviewer: an Opus agent. Date: 2026-12-11. Revision 
 
 ### Approval and plan record
 
-This record does not yet apply. Acceptance will require the actual decision and the merge reference, the approved revision and scope, the owner's answers to Questions 1 to 4, assigned responsibilities and agreed milestones. Nothing here predicts an approval.
+- Decision: accepted. The owner answered Questions 1 to 4 on 2026-12-11 with "네" to the recommendations: Q1 yes (OD-19, pull request #2236), Q2 (a), Q3 no `targets` option, Q4 run in order with a build note.
+- Approved revision: the revision of pull request #2232 that carries this record. The merge reference is the merge commit of #2232.
+- Approved scope: item 1 design 1B; item 2 design 2A (stage 1), then design 2B with the call-site rewrite (stage 2).
+- Responsibility: the orchestrating session splits the work and merges it (OD-17). Each stage is its own pull request.
+- Milestones: stage 1 (1B and 2A) first. Stage 2 starts after the share of downstream scopes that the recogniser reaches is measured (2B, Cost).
 
 ### Configuration and validation record
 
