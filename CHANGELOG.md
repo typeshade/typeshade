@@ -235,14 +235,14 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
   and a call by name with no `declRef` to such a helper follows it. A uniform, texture, sampler or storage-texture binding takes the spelling too,
   and the `uniforms`, `textures`, `storageTextures` and `roots` records of the pass program keep its authored
   `name`, and the `uniforms` record gives the new `block`. The size uniform of a storage texture takes a key
-  that no authored uniform has (`_phx_size0_` beside an authored `_phx_size0`), so the host gives each its own
+  that no authored uniform or storage buffer has (`_phx_size0_` beside an authored `_phx_size0`), so the host gives each its own
   value. WGSL, the
   CPU oracle, the diagnostics and the debugger keep the authored name. A program with none of these names
   emits the same bytes. Not covered: an override named like a name of the emulation (`_phx_pc`), which the
   host sets by that name, so the pass program of that module still fails to compile. A cost: a module with a
   `raw` statement and an authored name that begins `_ph` now throws `raw text cannot be rewritten` in
   `buildGlCompute`, where it built before; only the IR API reaches it, since `raw` is not a `"use typeshade"`
-  form. Rule 3.2 and surface section 62 say which helper moves and which author name moves. Bundle (OD-18): the budget of `typeshade/emit` rises in `bytes`, `split.initial` and `split.total` from 131845 to 132337 bytes (gzip), and `bytes` of `typeshade/runtime` from 198717 to 198732, the measured sizes. Each is under its ceiling (133016 and 202065, `scripts/bundle-ceiling.json`).
+  form. Rule 3.2 and surface section 62 say which helper moves and which author name moves. Bundle (OD-18): the budget of `typeshade/emit` rises in `bytes`, `split.initial` and `split.total` from 131845 to 132353 bytes (gzip), and `bytes` of `typeshade/runtime` from 198717 to 198732, the measured sizes. Each is under its ceiling (133016 and 202065, `scripts/bundle-ceiling.json`).
 - **A return-into pointer no longer takes an authored name** (bug fix, Rule 3.2; closes #2148). Before,
   `src/core/backends/wgsl-return-into.ts` named the pointer parameter of each `_into` copy `_dst` and
   checked only the parameters of the callee. A module constant `_dst` that the callee returned was hidden

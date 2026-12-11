@@ -11,6 +11,7 @@ import {
   type ShaderType,
 } from '../../ir/types.js';
 import { typeKey } from '../../ir/types.js';
+import { namesInModule } from '../fresh-names.js';
 import { reachFrom } from '../stage-bindings.js';
 import { GlComputeError, type GlStorageTexture } from './constants.js';
 import { lit, ref, bin, call, member, index, assign, cmp } from './expr.js';
@@ -38,6 +39,7 @@ export function storageTexturesAsRoots(
   const sizes: StructDecl[] = [];
   const helpers: FuncDecl[] = [];
   const replaced = new Map<string, BindingDecl[]>();
+  const taken = new Set([...namesInModule(m), ...authoredBindings.values()]);
   for (const b of textures) {
     const t = b.type as Extract<ShaderType, { kind: 'storage-texture' }>;
     if (t.access !== 'read' && t.format === 'rgba8snorm')
@@ -49,7 +51,8 @@ export function storageTexturesAsRoots(
     const arrayT: ShaderType = { kind: 'array', elem: texelT };
     const k = storage.length;
     let size = `_phx_size${String(k)}`;
-    while ([...authoredBindings.values()].includes(size)) size += '_';
+    while (taken.has(size)) size += '_';
+    taken.add(size);
     const sizeT: ShaderType = { kind: 'struct', name: `_PhSize${String(k)}` };
     const layered = t.dim === '2d-array';
     const S = (j: number): Expr => member(member(ref(size, sizeT), 's', vec4uT), 'xyzw'[j]!, u32T);

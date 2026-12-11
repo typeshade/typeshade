@@ -128,4 +128,49 @@ describe('the record of the pass program keeps the authored name of a binding (#
     expect(program.textures!.map((t) => [t.name, t.sampler])).toEqual([['t', '_phx_tex0']]);
     expect(countOf(program.vertex, '_phx_tex0')).toBe(1);
   });
+
+  it('_phx_size0 as a storage buffer beside a storage texture takes a record key of its own', () => {
+    const { result } = bothTake(`"use typeshade";
+declare const _phx_size0: storage<array<f32>, "read_write">;
+declare const img: texture_storage_2d<"r32float", "write">;
+@compute([8, 1, 1]) export function main(gid: builtin<"global_invocation_id">): void {
+  textureStore(img, vec2<i32>(i32(gid.x), 0), vec4(1.));
+  _phx_size0[gid.x] = 2.;
+}
+`);
+    const program = buildGlCompute(result.module, 'main');
+    const image = program.storageTextures![0]!;
+    expect(image.size).not.toBe('_phx_size0');
+    expect(program.uniforms.map((u) => u.name)).toEqual([image.size]);
+    expect(program.roots.map((r) => r.name)).toContain('_phx_size0');
+    expect(program.vertex).toMatch(/_PhSize0 \{[^}]*\} /u);
+    expect(program.vertex).toContain(`${image.size}.s`);
+    const input = resolveInputs(
+      gl,
+      program,
+      {
+        workgroups: [1, 1, 1],
+        memory: { _phx_size0: new Uint32Array(8) },
+        storageTextures: { img: { texture, width: 4, height: 2 } },
+      },
+      1,
+    );
+    expect(input.uniformValues[image.size]).toEqual({ s: [4, 2, 1, 0] });
+  });
+
+  it('textures _PhSize0 and _phx_inv in one program are declared once and keep their names', () => {
+    const { result } = bothTake(`"use typeshade";
+declare const out: storage<array<f32>, "read_write">;
+declare const _PhSize0: texture_2d<f32>;
+declare const _phx_inv: texture_2d<f32>;
+@compute([8, 1, 1]) export function main(gid: builtin<"global_invocation_id">): void {
+  out[gid.x] = textureLoad(_PhSize0, vec2<i32>(i32(gid.x), 0), 0).x + textureLoad(_phx_inv, vec2<i32>(0, 0), 0).x;
+}
+`);
+    const program = buildGlCompute(result.module, 'main');
+    expect(program.textures!.map((t) => t.name)).toEqual(['_PhSize0', '_phx_inv']);
+    expect(countOf(program.vertex, '_phx_inv')).toBe(1);
+    expect(countOf(program.vertex, '_phx_tex0')).toBe(1);
+    expect(countOf(program.vertex, '_phx_tex1')).toBe(1);
+  });
 });
