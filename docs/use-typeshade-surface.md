@@ -8113,8 +8113,8 @@ refused the shader. A helper whose name is fixed keeps it: an author module cons
 function, non-host struct, local or parameter of that spelling takes a fresh GLSL spelling (`_idiv_`; Rule
 3.2). The WebGL2 compute emulation declares `_phLoad`, `_phStore` and the names that begin `_phx_` (`_phx_pc`,
 `_phx_run`, `_phx_wg`, `_phx_ln`, `_phx_t0`). A module constant, module variable, helper function, non-host
-struct or non-host uniform binding with a name that begins `_ph` or `_Ph` is spelled `ts_phx_wg_` on GLSL. WGSL,
-the CPU oracle and the diagnostics keep the authored name, and the record of the pass program names a uniform
+struct, non-host uniform binding, or texture, sampler or storage-texture binding with a name that begins `_ph` or `_Ph` is spelled `ts_phx_wg_` on GLSL. WGSL,
+the CPU oracle and the diagnostics keep the authored name, and the record of the pass program names a uniform or a texture binding
 as written. An override of such a name (`_phx_pc`) is not respelled yet, because the host sets it by that name,
 and the pass program of a module that declares one fails to compile.
 

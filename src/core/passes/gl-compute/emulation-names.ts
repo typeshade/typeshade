@@ -9,6 +9,7 @@ import {
 } from '../../spelling-plan.js';
 import { namesInModule } from '../fresh-names.js';
 import { isHandle } from './textures.js';
+import type { GlComputeProgram } from './constants.js';
 import { spellModule } from '../spell-names.js';
 import { mapStmtExpr } from '../../ir/visit.js';
 import { mapExpr } from '../opt/ir-transform.js';
@@ -30,7 +31,7 @@ function bindNamedCalls(m: ModuleDecl, renamed: ReadonlyMap<string, string>): Mo
 
 export interface ClearedModule {
   readonly module: ModuleDecl;
-  readonly authoredUniforms: ReadonlyMap<string, string>;
+  readonly authoredBindings: ReadonlyMap<string, string>;
 }
 
 export function clearEmulationNames(m: ModuleDecl): ClearedModule {
@@ -52,7 +53,7 @@ export function clearEmulationNames(m: ModuleDecl): ClearedModule {
   };
   const bindings = fresh(
     m.bindings
-      .filter((b) => b.space === 'uniform' && b.owner !== 'host' && !isHandle(b.type))
+      .filter((b) => b.owner !== 'host' && (isHandle(b.type) || b.space === 'uniform'))
       .map((b) => b.name),
   );
   const renames: TargetSpellings = {
@@ -67,9 +68,37 @@ export function clearEmulationNames(m: ModuleDecl): ClearedModule {
     members: new Map(),
     uniformBlocks: new Map(),
   };
-  const authoredUniforms = new Map([...bindings].map(([from, to]) => [to, from] as const));
+  const authoredBindings = new Map([...bindings].map(([from, to]) => [to, from] as const));
   const module = spellsNothing(renames)
     ? m
     : spellModule(bindNamedCalls(m, renames.funcs), renames, 'glsl');
-  return { module, authoredUniforms };
+  return { module, authoredBindings };
+}
+
+export function restoreAuthoredNames(
+  program: GlComputeProgram,
+  authoredBindings: ReadonlyMap<string, string>,
+): GlComputeProgram {
+  if (authoredBindings.size === 0) return program;
+  const back = (name: string): string => authoredBindings.get(name) ?? name;
+  return {
+    ...program,
+    roots: program.roots.map((r) => ({ ...r, name: back(r.name) })),
+    lengthWords: Object.fromEntries(
+      Object.entries(program.lengthWords).map(([name, word]) => [back(name), word]),
+    ),
+    uniforms: program.uniforms.map((u) => ({ ...u, name: back(u.name) })),
+    ...(program.textures === undefined
+      ? {}
+      : {
+          textures: program.textures.map((t) => ({
+            ...t,
+            name: back(t.name),
+            sampler: t.sampler === null ? null : back(t.sampler),
+          })),
+        }),
+    ...(program.storageTextures === undefined
+      ? {}
+      : { storageTextures: program.storageTextures.map((t) => ({ ...t, name: back(t.name) })) }),
+  };
 }

@@ -232,8 +232,11 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
   `_smoothstep_f32_`, then `_smoothstep_f32_1`, never a name with two underscores). A name that the pass
   program fixes cannot move, so `clearEmulationNames` (`src/core/passes/gl-compute/emulation-names.ts`) gives
   an authored module name that begins `_ph` or `_Ph` a fresh GLSL spelling (`ts_phx_wg_`) before the split,
-  and a call by name with no `declRef` to such a helper follows it. A uniform binding takes the spelling too,
-  and the `uniforms` record of the pass program keeps its authored `name` and gives the new `block`. WGSL, the
+  and a call by name with no `declRef` to such a helper follows it. A uniform, texture, sampler or storage-texture binding takes the spelling too,
+  and the `uniforms`, `textures`, `storageTextures` and `roots` records of the pass program keep its authored
+  `name`, and the `uniforms` record gives the new `block`. The size uniform of a storage texture takes a key
+  that no authored uniform has (`_phx_size0_` beside an authored `_phx_size0`), so the host gives each its own
+  value. WGSL, the
   CPU oracle, the diagnostics and the debugger keep the authored name. A program with none of these names
   emits the same bytes. Not covered: an override named like a name of the emulation (`_phx_pc`), which the
   host sets by that name, so the pass program of that module still fails to compile. A cost: a module with a

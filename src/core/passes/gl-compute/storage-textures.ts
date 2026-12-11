@@ -19,6 +19,7 @@ import { deepMap } from './legalize.js';
 export function storageTexturesAsRoots(
   m: ModuleDecl,
   entry: string,
+  authoredBindings: ReadonlyMap<string, string>,
 ): { module: ModuleDecl; storage: GlStorageTexture[] } {
   const decl = m.funcs.find((f) => f.name === entry);
   if (decl === undefined) return { module: m, storage: [] };
@@ -47,7 +48,8 @@ export function storageTexturesAsRoots(
     const texelT: ShaderType = { kind: 'vec', n: 4, elem };
     const arrayT: ShaderType = { kind: 'array', elem: texelT };
     const k = storage.length;
-    const size = `_phx_size${String(k)}`;
+    let size = `_phx_size${String(k)}`;
+    while ([...authoredBindings.values()].includes(size)) size += '_';
     const sizeT: ShaderType = { kind: 'struct', name: `_PhSize${String(k)}` };
     const layered = t.dim === '2d-array';
     const S = (j: number): Expr => member(member(ref(size, sizeT), 's', vec4uT), 'xyzw'[j]!, u32T);

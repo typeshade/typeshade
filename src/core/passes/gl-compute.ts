@@ -39,13 +39,13 @@ import {
 } from './gl-compute/expr.js';
 import { Lanes } from './gl-compute/lanes.js';
 import { liftConstants } from './const-expr.js';
-import { glslSamplerOf, sampledTextures } from './gl-compute/textures.js';
+import { assertSamplersDeclared, sampledTextures } from './gl-compute/textures.js';
 import { renameSamplers, legalize } from './gl-compute/legalize.js';
 import { programUniforms, uniformBlockNames } from './gl-compute/uniform-blocks.js';
 import { storageTexturesAsRoots } from './gl-compute/storage-textures.js';
 import { KEY_ROOTS, logAccessFunctions } from './gl-compute/log-access.js';
 import { CTL, ctlT, ctlStruct, ctl, lens } from './gl-compute/control-block.js';
-import { clearEmulationNames } from './gl-compute/emulation-names.js';
+import { clearEmulationNames, restoreAuthoredNames } from './gl-compute/emulation-names.js';
 export { Lanes } from './gl-compute/lanes.js';
 export {
   GL_COMPUTE_WIDTH,
@@ -68,12 +68,12 @@ export function buildGlCompute(
   entry: string,
   layout: GlComputeLayout = { width: GL_COMPUTE_WIDTH, layerRows: GL_COMPUTE_LAYER_ROWS },
 ): GlComputeProgram {
-  const { module: m, authoredUniforms } = clearEmulationNames(authored);
+  const { module: m, authoredBindings } = clearEmulationNames(authored);
   validate(m);
   const fetch = fetchIn(layout);
   const W = layout.width;
   const sampled = sampledTextures(m, entry);
-  const { module: rooted, storage } = storageTexturesAsRoots(m, entry);
+  const { module: rooted, storage } = storageTexturesAsRoots(m, entry, authoredBindings);
   const plan: WordPlan = lowerMemoryWords(splitPhases(autoVars(liftConstants(rooted)), entry));
   if (plan.roots.length > KEY_ROOTS)
     throw new GlComputeError(
@@ -429,14 +429,8 @@ export function buildGlCompute(
     inheritSpellings(legalize(renameSamplers(module, samplerNames), blockNames), module),
     { vertexEntry: '_phx_pass' },
   );
-  for (const t of sampled) {
-    const type = glslSamplerOf(t);
-    const at = samplerNames.get(t.name)!;
-    if (!new RegExp(`uniform (?:\\w+ )*${type} ${at};`).test(vertex))
-      throw new GlComputeError(`its GLSL declares no ${type} for "${t.name}"`);
-  }
+  assertSamplersDeclared(vertex, sampled, samplerNames);
   const uniforms = programUniforms(pm, read, structs, names.uniformBlocks, blockNames);
-  uniforms.forEach((u) => (u.name = authoredUniforms.get(u.name) ?? u.name));
   const cuts: Record<number, 'barrier' | 'atomic' | 'log'> = {};
   const barriers: Record<number, { fn: string; line: string }> = {};
   for (const [p, c] of plan.cuts) {
@@ -470,29 +464,32 @@ export function buildGlCompute(
       ...(at.has(len) ? { length: len } : {}),
     };
   });
-  return {
-    entry,
-    layout,
-    vertex,
-    varyings,
-    workgroupSize: size,
-    roots,
-    recordTexels,
-    sliceTexels,
-    slices,
-    pcWord: PC_WORD,
-    countWord: COUNT_WORD,
-    requestAt: REQUEST_WORD,
-    keysAt: KEYS_WORD,
-    valuesAt,
-    init,
-    lengthWords,
-    done: plan.done,
-    cuts,
-    barriers,
-    requests,
-    uniforms,
-    ...(sampled.length > 0 ? { textures: sampled } : {}),
-    ...(storage.length > 0 ? { storageTextures: storage } : {}),
-  };
+  return restoreAuthoredNames(
+    {
+      entry,
+      layout,
+      vertex,
+      varyings,
+      workgroupSize: size,
+      roots,
+      recordTexels,
+      sliceTexels,
+      slices,
+      pcWord: PC_WORD,
+      countWord: COUNT_WORD,
+      requestAt: REQUEST_WORD,
+      keysAt: KEYS_WORD,
+      valuesAt,
+      init,
+      lengthWords,
+      done: plan.done,
+      cuts,
+      barriers,
+      requests,
+      uniforms,
+      ...(sampled.length > 0 ? { textures: sampled } : {}),
+      ...(storage.length > 0 ? { storageTextures: storage } : {}),
+    },
+    authoredBindings,
+  );
 }

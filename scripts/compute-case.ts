@@ -265,6 +265,22 @@ declare const out: storage<array<f32>, "read_write">;
     samplers: { smp: { filter: 'nearest' }, cmp: { filter: 'nearest', compare: 'less' } },
     out: { name: 'out', length: 64 },
   },
+  handleNames: {
+    source: `"use typeshade";
+
+declare const _phx_rec: texture_2d<f32>;
+declare const out: storage<array<f32>, "read_write">;
+
+@compute([8, 1, 1]) export function names(gid: builtin<"global_invocation_id">): void {
+  out[gid.x] = textureLoad(_phx_rec, vec2i(i32(gid.x), 0), 0).x;
+}
+`,
+    entry: 'names',
+    workgroups: 1,
+    textures: { _phx_rec: { kind: 'sampled', dim: '2d', format: 'rgba8unorm', size: [8, 1, 1] } },
+    samplers: {},
+    out: { name: 'out', length: 8 },
+  },
   storage: {
     source: `"use typeshade";
 

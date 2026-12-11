@@ -116,7 +116,7 @@ describe('the WebGL2 compute emulation does not take the name of an authored mod
     const { result } = bothTake(SOURCES[0]!.source('plain'));
     const cleared = clearEmulationNames(result.module);
     expect(cleared.module).toBe(result.module);
-    expect(cleared.authoredUniforms.size).toBe(0);
+    expect(cleared.authoredBindings.size).toBe(0);
   });
 
   for (const name of ['_phx_run', '_phx_wg', '_phx_t0']) {
