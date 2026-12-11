@@ -215,8 +215,12 @@ for (const id of journeys) {
         const path = join(process.cwd(), ROOT, id, file);
         try {
           // The facts and the loop IR a scope fuses a chain from are written under `fuse: true`.
-          const out = await typeshade({ fuse: true }).transform(readFileSync(path, 'utf8'), path);
+          const plugin = typeshade({ fuse: true });
+          const source = readFileSync(path, 'utf8');
+          const out = await plugin.transform(source, path);
           hostModules.set(`/${ROOT}/${id}/${file}`, out.code);
+          const gl = await plugin.transform(source, `${path}?typeshade-gl`);
+          hostModules.set(`/${ROOT}/${id}/${file}?typeshade-gl`, gl.code);
         } catch (e) {
           fail(`${id}#${n}`, `the host module of ${file}: ${e.message.split('\n')[0]}`);
         }
@@ -759,7 +763,7 @@ const server = createServer((req, res) => {
     return;
   }
   // A shader module a fuse host imports, as the plugin generates it.
-  const generated = hostModules.get(url.pathname);
+  const generated = hostModules.get(url.pathname + url.search);
   if (generated !== undefined) {
     res.setHeader('content-type', 'text/javascript; charset=utf-8');
     res.end(generated);
