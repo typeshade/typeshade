@@ -2,10 +2,13 @@
 precision highp float;
 precision highp int;
 
-layout(std140) uniform Frame {
+struct Frame {
   float time;
   vec2 size;
-} frame;
+};
+layout(std140) uniform frame_block_ {
+  Frame frame;
+};
 layout(location = 0) out vec4 _ret;
 
 void main() {

@@ -1,7 +1,7 @@
 // Verifies: Rule 8.4 (docs/language-design.md; traced in reqs/).
 
 import { describe, expect, it } from 'vitest';
-import { bothTake } from '../../testing/both-halves.js';
+import { bothTake, NO_LIBRARY_WARNING } from '../../testing/both-halves.js';
 import { evalEntry } from './eval-entry.js';
 import { compileTsSources } from './module.js';
 
@@ -18,7 +18,7 @@ const asFragment = (source: string): string =>
   );
 
 const run = (source: string, x: number): unknown =>
-  evalEntry(bothTake(source).result.module, 'f', [x]);
+  evalEntry(bothTake(source, { allowedWarnings: [NO_LIBRARY_WARNING] }).result.module, 'f', [x]);
 
 const cases: readonly {
   readonly name: string;

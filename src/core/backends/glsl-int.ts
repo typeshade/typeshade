@@ -21,6 +21,7 @@
 // Each helper is written once per type the module uses, a vector overload component by
 // component through the scalar one, ahead of the module's own functions.
 
+import { GLSL_INT_HELPERS } from '../glsl-writer-names.js';
 import type { BinOp, Expr } from '../ir/nodes.js';
 import type { ShaderType } from '../ir/types.js';
 
@@ -124,7 +125,7 @@ export function intHelperUses(e: Expr, out: IntHelperUse[]): void {
   }
 }
 
-const HELPER_ORDER = ['_idiv', '_irem', '_udiv', '_urem', '_f2i', '_f2u'];
+const HELPER_ORDER: readonly string[] = GLSL_INT_HELPERS;
 const TYPE_ORDER = ['int', 'ivec2', 'ivec3', 'ivec4', 'uint', 'uvec2', 'uvec3', 'uvec4'];
 /** The least `int`, spelled from its bits: `-2147483648` is the negation of a literal that has
  *  no `int`. */

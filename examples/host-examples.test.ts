@@ -10,8 +10,8 @@
 //      in Vitest's pipeline (`vitest.config.ts`), gives on the CPU tier what the plain-JavaScript
 //      reference computes (`hosts/_reference.ts`). Node has no WebGPU and no WebGL2, so a kernel
 //      call and an entry call run on the CPU tier, and a draw paints a canvas whose one context is
-//      `2d`. `host-program` runs on the program runtime, which has no CPU tier (surface §69): its
-//      fragment entry is held to the same reference through the CPU oracle instead;
+//      `2d`. `host-program` records frames on a device (surface §69), and this suite does not
+//      call its `run()`: its fragment entry is held to the same reference through the CPU oracle;
 //   3. each host file type-checks as an application's does: `tshc sync` writes the host views,
 //      and `tsc` reads `hosts/tsconfig.json`, the setup of surface §64, with 0 errors, and finds
 //      the error in a wrong call.
@@ -104,7 +104,7 @@ describe('the CPU tier: each host gives the reference exactly where _order.ts li
   });
 
   it('host-program: the fragment entry gives the reference on the CPU oracle', () => {
-    // The program runtime has no CPU tier, so this holds the program, not the host, on the CPU:
+    // `_order.ts` lists no CPU tier for this host, so this holds the program, not the host, on the CPU:
     // the binding values are the ones `run()` passes for its last frame.
     expect(HOST_ORDER.find((h) => h.id === 'host-program')?.tiers).not.toContain('cpu');
     const source = readFileSync(join(HOSTS, 'host-program', 'host-program.shade.ts'), 'utf8');

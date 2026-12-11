@@ -2,6 +2,12 @@
 precision highp float;
 precision highp int;
 
+struct Uniforms {
+  float time;
+  vec2 resolution;
+  vec2 mouse;
+};
+
 struct PolarResult {
   vec3 point;
   float index;
@@ -126,11 +132,9 @@ const vec3 TRUNK = vec3(0.86, 0.88, 0.78);
 const vec3 LIG = normalize(vec3((-0.59), 0.36, 0.73));
 const vec2[4] CROSS = vec2[4](vec2((-1.0), 0.0), vec2(1.0, 0.0), vec2(0.0, (-1.0)), vec2(0.0, 1.0));
 const vec3[4] TET = vec3[4](vec3(1.0, (-1.0), (-1.0)), vec3((-1.0), (-1.0), 1.0), vec3((-1.0), 1.0, (-1.0)), vec3(1.0));
-layout(std140) uniform Uniforms {
-  float time;
-  vec2 resolution;
-  vec2 mouse;
-} u;
+layout(std140) uniform u_block_ {
+  Uniforms u;
+};
 int _f2i(float x) {
   return int(mix(clamp(x, -2147483648.0, 2147483520.0), 0.0, isnan(x)));
 }

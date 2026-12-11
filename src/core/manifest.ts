@@ -14,43 +14,32 @@ import { withoutKernels } from './ir/kernels.js';
 // manifest, the load-time emitter included (change 0025, section 5). The byte layouts are the
 // ones the emitted WGSL assumes, the same `reflect()` reports (Rule 6.8).
 
-import { emittedName, inheritSpellings, spellingsOf } from './spelling-plan.js';
-import {
-  stageOf,
-  type BindingDecl,
-  type FuncDecl,
-  type ModuleDecl,
-  type StructDecl,
-} from './ir/nodes.js';
-import { typeKey, type ShaderType } from './ir/types.js';
-import { layoutOf, roundUp } from './manifest/layout.js';
+import { inheritSpellings, spellingsOf } from './spelling-plan.js';
+import { stageOf, type FuncDecl, type ModuleDecl } from './ir/nodes.js';
+import { typeKey } from './ir/types.js';
+import { layoutOf } from './manifest/layout.js';
+import { dataTextureOf } from './manifest/data-texture.js';
+import { glStageOf } from './manifest/gl-stage.js';
+import { packStructs } from './manifest/structs.js';
 export { layoutOf } from './manifest/layout.js';
 import { sourceSpanOf } from './ir/span.js';
 import { calleesOf, closureOf, reachOf } from './manifest/reach.js';
 export { calleesOf, closureOf };
-import { texturePairs } from './passes/texture-pairs.js';
 import { wgslBackend } from './backends/wgsl.js';
-import { emitGlslEntries } from './backends/glsl.js';
+import { glslNamesOf, glslSourcesOf, type GlslSources } from './manifest/glsl-entries.js';
 import { emitModuleLowered, loweredWithPlugins, type EmitOptions, type ParenMode } from './emit.js';
 import { hostFeaturesFor } from './backend.js';
-import {
-  reflect,
-  typeLayout,
-  type BindEntry,
-  type BindGroup,
-  type EntryIoField,
-} from './reflect.js';
+import { reflect, type BindEntry, type BindGroup } from './reflect.js';
+import { reflectModule } from './reflect/module.js';
 import {
   PACK_SCHEMA,
   packLayout,
   type Pack,
   type PackBinding,
-  type PackDataTexture,
   type PackEntry,
   type PackGlCompute,
   type PackGlDraw,
   type PackGlVertex,
-  type PackIo,
 } from './manifest-types.js';
 import { consoleBuffer, hasConsoleCall } from './passes/console-buffer.js';
 import { buildGlCompute } from './passes/gl-compute.js';
@@ -58,7 +47,7 @@ import type { Fp64Flavor } from './passes/fp64-lower.js';
 import type { OptLevel } from './passes/opt/index.js';
 import { toPortable } from './ir/portable.js';
 import type { DrawBinding } from './host-entry.js';
-import { vertexLayoutOf, vertexLayoutOfEntry } from './vertex-layout.js';
+import { vertexLayouts } from './vertex-attributes.js';
 import { VERSION } from './version.js';
 
 export {
@@ -172,242 +161,7 @@ export function glVertexOf(
   return { vertex: source, ...rest };
 }
 
-/** A stage's program as shipped (the emit options' plugins applied) and as read for its names
- *  (without them), or the writer's refusal of either. */
-export interface GlslSources {
-  readonly shipped: string | Error;
-  readonly text: string | Error;
-}
-
-/** Entry `f`'s program of its own: what it and its callees reach, emitted alone. A compute entry
- *  of the same module, or a storage array another entry writes, is no part of it, and would make
- *  the GLSL writer refuse the module whole. */
-function ownGlsl(
-  m: ModuleDecl,
-  f: FuncDecl,
-  stage: 'vertex' | 'fragment',
-  closure: ReadonlySet<string>,
-  emit: EmitOptions | undefined,
-): GlslSources {
-  const own = pruned(m, closure);
-  const one = (o: EmitOptions | undefined): string | Error =>
-    emitGlslEntries(own, [{ stage, name: f.name }], o).programs[0]!;
-  const shipped = one(emit);
-  return {
-    shipped,
-    text:
-      emit?.plugins !== undefined && emit.plugins.length > 0
-        ? one({ ...emit, plugins: undefined })
-        : shipped,
-  };
-}
-
-/** `m` with only the functions of `closure` and the bindings they touch, and no workgroup
- *  memory: the module a vertex or fragment program is emitted from. */
-function pruned(m: ModuleDecl, closure: ReadonlySet<string>): ModuleDecl {
-  const reach = reachOf(m);
-  const reached = new Set([...closure].flatMap((g) => [...reach(g).touched]));
-  // A pruned module keeps the names of the module it was cut from (Proposal 0070, finding 8).
-  return inheritSpellings(
-    {
-      ...m,
-      funcs: m.funcs.filter((g) => closure.has(g.name)),
-      bindings: m.bindings.filter((b) => reached.has(b.name)),
-      vars: (m.vars ?? []).filter((v) => v.space !== 'workgroup'),
-    },
-    m,
-  );
-}
-
-/** The module's own vertex and fragment pair (`Pack.glsl`, where `pair` asks for it) and each
- *  vertex and fragment entry's program, from one lowering of the module: a lowering for each
- *  entry cost a third of the manifest. Where the writer refuses the module whole (a compute
- *  entry that writes storage, say), the entries are emitted from the module pruned to what they
- *  reach together, and where it refuses that too, each alone, so the others keep theirs. */
-function glslOfEntries(
-  m: ModuleDecl,
-  jobs: readonly {
-    readonly stage: 'vertex' | 'fragment';
-    readonly f: FuncDecl;
-    readonly closure: ReadonlySet<string>;
-    readonly bindings: readonly DrawBinding[];
-  }[],
-  emit: EmitOptions | undefined,
-  pair: boolean,
-): {
-  readonly glsl?: { vertex: string; fragment: string };
-  readonly entries: Map<string, GlslSources>;
-} {
-  const list = [
-    ...jobs.map((j) => ({ stage: j.stage, name: j.f.name })),
-    ...(pair ? [{ stage: 'vertex' as const }, { stage: 'fragment' as const }] : []),
-  ];
-  const plugins = emit?.plugins !== undefined && emit.plugins.length > 0;
-  const shipped = emitGlslEntries(m, list, emit);
-  const v = shipped.programs[jobs.length];
-  const f = shipped.programs[jobs.length + 1];
-  const glsl =
-    pair && typeof v === 'string' && typeof f === 'string' ? { vertex: v, fragment: f } : undefined;
-  const entries = new Map<string, GlslSources>();
-  if (jobs.length === 0) return { ...(glsl !== undefined ? { glsl } : {}), entries };
-  if (shipped.lowered) {
-    const plain = plugins
-      ? emitGlslEntries(m, list, { ...emit, plugins: undefined }).programs
-      : shipped.programs;
-    jobs.forEach((j, i) =>
-      entries.set(j.f.name, { shipped: shipped.programs[i]!, text: plain[i]! }),
-    );
-    return { ...(glsl !== undefined ? { glsl } : {}), entries };
-  }
-  const closure = new Set(jobs.flatMap((j) => [...j.closure]));
-  const all = pruned(m, closure);
-  const together = emitGlslEntries(all, list.slice(0, jobs.length), emit);
-  const plain =
-    together.lowered && plugins
-      ? emitGlslEntries(all, list.slice(0, jobs.length), { ...emit, plugins: undefined }).programs
-      : together.programs;
-  jobs.forEach((j, i) =>
-    entries.set(
-      j.f.name,
-      together.lowered
-        ? { shipped: together.programs[i]!, text: plain[i]! }
-        : ownGlsl(m, j.f, j.stage, j.closure, emit),
-    ),
-  );
-  return { ...(glsl !== undefined ? { glsl } : {}), entries };
-}
-
-/** One stage's GLSL ES 3.00 program of entry `f`, and the names a draw binds it by. */
-function glStageOf(
-  m: ModuleDecl,
-  f: FuncDecl,
-  stage: 'vertex' | 'fragment',
-  bindings: readonly DrawBinding[],
-  closure: ReadonlySet<string>,
-  byName: ReadonlyMap<string, FuncDecl>,
-  declaredFns: ReadonlySet<string>,
-  emit: EmitOptions | undefined,
-  dataTextures: ReadonlySet<string> | undefined,
-  sources: GlslSources | undefined,
-  texturesMayDrop: boolean,
-):
-  | {
-      readonly source: string;
-      readonly blocks: Record<string, string>;
-      readonly samplers: Record<string, string | null>;
-      readonly data?: readonly string[];
-    }
-  | { none: string } {
-  // A read-only storage array is a data texture where the reader can upload one (`data`).
-  const storage = bindings.find(
-    (b) => b.space === 'storage' && !(dataTextures?.has(b.name) ?? false),
-  );
-  if (storage !== undefined)
-    return {
-      none: `it reaches the storage binding "${storage.name}", and the WebGL2 tier does not support a storage binding in a draw yet`,
-    };
-  const emitted = sources ?? ownGlsl(m, f, stage, closure, emit);
-  const failed = [emitted.shipped, emitted.text].find((v) => v instanceof Error);
-  if (failed !== undefined)
-    return { none: `the GLSL backend refuses it: ${failed.message.replace(/\.$/, '')}` };
-  const shipped = emitted.shipped as string;
-  const text = emitted.text as string;
-  const blocks: Record<string, string> = {};
-  const samplers: Record<string, string | null> = {};
-  const data: string[] = [];
-  // The names the text declares: the GLSL spelling of each binding (Proposal 0070, C7). The maps
-  // below stay keyed by the authored name the host binds by.
-  const glslBindings = spellingsOf(m).glsl.bindings;
-  const gl = (n: string): string => glslBindings.get(n) ?? n;
-  const declared = new Set<string>();
-  const sampled = (name: string): boolean =>
-    new RegExp(`uniform (?:\\w+ )*[iu]?sampler2D(?:Array)?(?:Shadow)? ${name};`).test(text);
-  for (const b of bindings) {
-    if (b.space === 'uniform') {
-      const g = gl(b.name);
-      const u = new RegExp(`uniform (\\w+) \\{[^}]*\\} ${g};`).exec(text);
-      if (u === null) {
-        // A stage that reads no field of the binding declares no block for it.
-        if (!new RegExp(`\\b${g}\\b`).test(text)) continue;
-        return { none: `its GLSL declares no uniform block for "${b.name}"` };
-      }
-      blocks[b.name] = u[1]!;
-      declared.add(g);
-    } else if (b.space === 'storage') {
-      if (!sampled(gl(b.name))) continue;
-      data.push(b.name);
-      declared.add(gl(b.name));
-    } else if (b.space === 'texture') {
-      const g = gl(b.name);
-      const has = sampled(g);
-      // The guard is bound only where the program reads it.
-      if (!has && ('guard' in b || (texturesMayDrop && !new RegExp(`\\b${g}\\b`).test(text))))
-        continue;
-      if (!has) return { none: `its GLSL declares no sampler2D for "${b.name}"` };
-      declared.add(gl(b.name));
-    }
-  }
-  // GLSL ES 3.00 fuses a texture with its sampler: each texture takes the one sampler its
-  // calls pass it, so the WebGL2 tier can set that sampler's filter and address on it.
-  const pairs = texturePairs(
-    closure,
-    byName,
-    declaredFns,
-    new Set(m.bindings.map((b) => b.name)),
-    true,
-  );
-  for (const b of bindings) {
-    if (b.space !== 'texture' || !declared.has(gl(b.name))) continue;
-    const with_ = [...(pairs.get(b.name) ?? [])];
-    if (with_.length > 1)
-      return {
-        none: `it samples "${b.name}" with ${with_.map((n) => `"${n}"`).join(' and ')}, and a texture with more than one sampler is not supported yet on the WebGL2 tier`,
-      };
-    samplers[b.name] = with_[0] ?? null;
-  }
-  // Every uniform the program declares is one the draw binds.
-  for (const u of text.matchAll(
-    /^(?:layout\([^)]*\) )?uniform (?:\w+ )*?(\w+)(?: \{[^}]*\} (\w+))?;/gm,
-  )) {
-    const n = u[2] ?? u[1]!;
-    if (!declared.has(n))
-      return { none: `its GLSL declares a uniform "${n}" the draw does not bind` };
-  }
-  return { source: shipped, blocks, samplers, ...(data.length > 0 ? { data } : {}) };
-}
-
-// ─── WebGL2's data textures ──────────────────────────────────────────────────────────────────
-
-/** The data texture a read-only storage array becomes in GLSL ES 3.00, as the GLSL writer's
- *  storage emulation lowers it: `array<f32>` one `r32float` lane, `array<vecN<f32>>` its std430
- *  stride in lanes, `array<u32>` and `array<i32>` one typed lane, and an array of structs of
- *  `f32`, `u32` and `vecN<f32>` fields its std430 stride in `r32float` lanes, a `u32` bit-cast. */
-export function dataTextureOf(
-  b: BindingDecl,
-  structs: ReadonlyMap<string, StructDecl>,
-): PackDataTexture | undefined {
-  if (b.space !== 'storage' || b.access === 'read_write' || b.type.kind !== 'array')
-    return undefined;
-  const e = b.type.elem;
-  if (e.kind === 'scalar') {
-    if (e.scalar === 'f32') return { format: 'r32float', lanes: 1 };
-    if (e.scalar === 'u32') return { format: 'r32uint', lanes: 1 };
-    if (e.scalar === 'i32') return { format: 'r32sint', lanes: 1 };
-    return undefined;
-  }
-  if (e.kind === 'vec' && e.elem === 'f32') return { format: 'r32float', lanes: e.n < 3 ? e.n : 4 };
-  if (e.kind === 'struct') {
-    const decl = structs.get(e.name);
-    if (decl === undefined) return undefined;
-    const lane = (t: ShaderType): boolean =>
-      (t.kind === 'scalar' && (t.scalar === 'f32' || t.scalar === 'u32')) ||
-      (t.kind === 'vec' && t.elem === 'f32');
-    if (!decl.fields.every((f) => lane(f.type))) return undefined;
-    const { size, align } = typeLayout(e, 'std430', structs);
-    return { format: 'r32float', lanes: roundUp(size, align) / 4 };
-  }
-  return undefined;
-}
+export { dataTextureOf } from './manifest/data-texture.js';
 
 // ─── the manifest ────────────────────────────────────────────────────────────────────────────
 
@@ -439,7 +193,7 @@ function packBindings(m: ModuleDecl, bindGroups: readonly BindGroup[]): PackBind
       const base = {
         name,
         emitted,
-        emittedGlsl,
+        ...(emittedGlsl !== undefined ? { emittedGlsl } : {}),
         space,
         group: g,
         binding,
@@ -601,7 +355,8 @@ export function buildManifest(
 ): Pack {
   // The spelling plan of the kernel-free module the writers lower (Proposal 0070): the records of
   // structs and fields read it, as `reflect()` does.
-  const spelled = spellingsOf(inheritSpellings(withoutKernels(m), m));
+  const authored = inheritSpellings(withoutKernels(m), m);
+  const spelled = spellingsOf(authored);
   const plan = emitPlanOf(options);
   const fp64Flavor = plan.options?.fp64Flavor;
   const own =
@@ -613,11 +368,13 @@ export function buildManifest(
       : emittedWgsl(m, plan);
   const wgsl = own.code;
   const emittedReach = reachOf(own.lowered);
-  const structs = new Map(m.structs.map((s) => [s.name, s]));
   // Through `stageOf`, as every stage decision is: a `fn()` handle carries `attrs`, not `stage`.
   const hasVs = m.funcs.some((f) => stageOf(f) === 'vertex');
   const hasFs = m.funcs.some((f) => stageOf(f) === 'fragment');
-  const r = reflect(m, { fp64Flavor });
+  const sources = glslSourcesOf(m, plan.options, hasVs && hasFs);
+  const r = reflectModule(m, { fp64Flavor }, sources);
+  const vertexByEntry = vertexLayouts(authored, glslNamesOf(sources));
+  const firstVertex = vertexByEntry.get(m.funcs.find((f) => stageOf(f) === 'vertex')?.name ?? '');
   const bindings = packBindings(m, r.bindGroups);
   const byBinding = new Map(bindings.map((b) => [b.name, b]));
 
@@ -655,9 +412,9 @@ export function buildManifest(
     const f = byName.get(info.name);
     if (f === undefined) continue;
     const { closure, list } = reached(f);
-    const io = ioOf(f, structs);
+    const io = info.io;
     const span = sourceSpanOf(f);
-    const vertex = info.stage === 'vertex' ? vertexLayoutOfEntry(f, m.structs) : undefined;
+    const vertex = vertexByEntry.get(info.name);
     entries.push({
       name: info.name,
       emitted: info.emitted,
@@ -691,9 +448,8 @@ export function buildManifest(
 
   // Each vertex and fragment entry's GLSL ES 3.00 program, which a render pipeline of the WebGL2
   // tier links in pairs, and a full-screen draw draws a fragment entry with (change 0054).
-  const emitted = glslOfEntries(m, renderJobs, plan.options, hasVs && hasFs);
-  const glsl: Pack['glsl'] = emitted.glsl;
-  const glsls = emitted.entries;
+  const glsl: Pack['glsl'] = sources.glsl;
+  const glsls = sources.entries;
   const texturesMayDrop = plan.level !== undefined && plan.level !== 'O2';
   for (const j of renderJobs) {
     const data = new Set(
@@ -749,17 +505,9 @@ export function buildManifest(
     wgsl,
     ...(glsl !== undefined ? { glsl } : {}),
     bindings,
-    ...(r.vertex !== undefined ? { vertexLayout: vertexLayoutOf(m) } : {}),
+    ...(r.vertex !== undefined ? { vertexLayout: firstVertex } : {}),
     entries,
-    structs: m.structs.map((s) => ({
-      name: s.name,
-      emitted: emittedName(spelled.wgsl.structs, s.name),
-      fields: s.fields.map((f) => ({
-        name: f.name,
-        emitted: emittedName(spelled.wgsl.members, f.name),
-        type: typeKey(f.type),
-      })),
-    })),
+    structs: packStructs(m, spelled.wgsl, r.structs),
     overrides: r.overrides.map((o) => ({
       name: o.name,
       emitted: o.emitted,
@@ -811,33 +559,5 @@ function toDrawBinding(b: PackBinding): DrawBinding {
     space: b.space === 'storage' ? 'storage' : 'uniform',
     writes: false,
     layout: { k: 's', t: 'u32' },
-  };
-}
-
-/** An entry's stage interface with each field's interpolation, which `reflect()` leaves out. */
-function ioOf(
-  f: FuncDecl,
-  structs: ReadonlyMap<string, StructDecl>,
-): { inputs: PackIo[]; outputs: PackIo[] } {
-  const r = reflect({ consts: [], structs: [...structs.values()], bindings: [], funcs: [f] });
-  const entry = r.entries[0];
-  const interp = new Map<string, string>();
-  const note = (name: string, mode: string | undefined): void => {
-    if (mode !== undefined) interp.set(name, mode);
-  };
-  for (const p of f.params) {
-    note(p.name, p.interpolate);
-    if (p.type.kind === 'struct')
-      for (const fl of structs.get(p.type.name)?.fields ?? []) note(fl.name, fl.interpolate);
-  }
-  if (f.ret.kind === 'struct')
-    for (const fl of structs.get(f.ret.name)?.fields ?? []) note(fl.name, fl.interpolate);
-  const withInterp = (x: EntryIoField): PackIo => {
-    const mode = x.location !== undefined ? interp.get(x.name) : undefined;
-    return mode !== undefined ? { ...x, interpolate: mode } : x;
-  };
-  return {
-    inputs: (entry?.io.inputs ?? []).map(withInterp),
-    outputs: (entry?.io.outputs ?? []).map(withInterp),
   };
 }

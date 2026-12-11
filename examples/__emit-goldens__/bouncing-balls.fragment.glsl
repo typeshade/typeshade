@@ -2,15 +2,19 @@
 precision highp float;
 precision highp int;
 
+struct Frame {
+  vec2 size;
+  float time;
+};
+
 struct Ball {
   vec2 pos;
   float rise;
   float radius;
 };
-layout(std140) uniform Frame {
-  vec2 size;
-  float time;
-} frame;
+layout(std140) uniform frame_block_ {
+  Frame frame;
+};
 void Ball_bounce(inout Ball self_, float time) {
   self_.pos.y = ((self_.radius - 0.8) + (self_.rise * abs(sin(((3.0 * time) + (4.0 * self_.pos.x))))));
 }

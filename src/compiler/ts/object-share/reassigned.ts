@@ -2,7 +2,7 @@ import ts from 'typescript';
 import { methodWritesThis } from '../object-reference.js';
 import { objectWrites, takesThePlace } from '../object-reference/written.js';
 import { Reader, eachOwn, loopsAround, within } from '../source-types.js';
-import { Fn, stepsOf, accessorReceiver, eachRunBy } from './uses.js';
+import { type Fn, stepsOf, accessorReceiver, eachRunBy } from './uses.js';
 import { bare, fileFunction, writeTargets, writesAnObject } from '../object-reference/places.js';
 
 export interface ReassignedObject {

@@ -2,16 +2,20 @@
 precision highp float;
 precision highp int;
 
-struct VsOut {
-  vec4 pos;
-  vec2 uv;
-};
-layout(std140) uniform Uniforms {
+struct Uniforms {
   float time;
   vec2 resolution;
   float zoom;
   vec4 mouse;
-} U;
+};
+
+struct VsOut {
+  vec4 pos;
+  vec2 uv;
+};
+layout(std140) uniform U_block_ {
+  Uniforms U;
+};
 in vec2 uv;
 layout(location = 0) out vec4 _ret;
 

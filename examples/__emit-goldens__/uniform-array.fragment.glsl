@@ -2,11 +2,14 @@
 precision highp float;
 precision highp int;
 
-layout(std140) uniform Palette {
+struct Palette {
   float count;
   float[4] weights;
   vec4[2] stops;
-} U;
+};
+layout(std140) uniform U_block_ {
+  Palette U;
+};
 
 layout(std140) uniform size_block_ {
   vec2 _value_;

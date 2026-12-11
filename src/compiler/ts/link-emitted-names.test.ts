@@ -66,7 +66,7 @@ describe('a refused stage call still holds its entry point name', () => {
       { fileName: 'b.ts', source: `${D}export const fs = fragment((): vec4 => vec4(0.));\n` },
     ]);
     const duplicate = result.diagnostics.filter((d) => d.code === TS_CODES.DUPLICATE_SYMBOL);
-    expect(duplicate.map((d) => d.fileName)).toEqual(['b.ts']);
+    expect(duplicate.map((d) => d.fileName)).toEqual(['a.ts']);
   });
 });
 

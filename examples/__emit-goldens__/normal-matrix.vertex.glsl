@@ -2,15 +2,19 @@
 precision highp float;
 precision highp int;
 
+struct Uniforms {
+  mat4 model;
+  mat3 tint;
+};
+
 struct VsOut {
   vec4 pos;
   vec2 uv;
   vec3 normal;
 };
-layout(std140) uniform Uniforms {
-  mat4 model;
-  mat3 tint;
-} u;
+layout(std140) uniform u_block_ {
+  Uniforms u;
+};
 out vec2 uv;
 out vec3 normal;
 

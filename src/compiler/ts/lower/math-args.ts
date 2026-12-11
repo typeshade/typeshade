@@ -229,6 +229,15 @@ function checkF64Args(
       );
     }
     if (shape !== undefined && shape.elem === 'f64' && shape.n === head.n) continue;
+    if (fn === 'mix' && head.n > 1 && shape !== undefined && shape.n === 1) {
+      return refuse(
+        i,
+        `${display} takes arguments of one type; the first is ${authorTypeText(args[0]!.type)}, ` +
+          `this one ${got}. Splat the scalar to the vector's size` +
+          (shape.elem === 'f32' ? ' as doubles' : '') +
+          `: vec${head.n}f64(${shape.elem === 'f32' ? 'f64(x)' : 'x'}).`,
+      );
+    }
     if (shape !== undefined && shape.n === 1 && (shape.elem === 'f64' || shape.elem === 'f32'))
       continue;
     return refuse(

@@ -22,6 +22,7 @@ export function scatterPass(s: RunState, runnable: readonly Inv[]): void {
   }
   gl.useProgram(scatterProgram);
   gl.activeTexture(gl.TEXTURE0);
+  gl.bindSampler(0, null);
   gl.uniform1i(gl.getUniformLocation(scatterProgram, 'u_rec'), 0);
   gl.uniform1ui(gl.getUniformLocation(scatterProgram, 'u_slots'), s.slots);
   gl.bindFramebuffer(gl.FRAMEBUFFER, s.fbo);

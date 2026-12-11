@@ -206,7 +206,7 @@ describe('the refusals of the call layer (C1 to C4)', () => {
     configure({ limits: {} });
     expect(() => configure({ limits: { maxStorageBuffersPerShaderStage: 12 } })).toThrow(
       new TypeError(
-        "configure({ limits }): the call layer's device exists with maxStorageBuffersPerShaderStage 8, and its limits cannot change. Set limits before the first call, or pass createRuntime({ limits }) to configure({ runtime }).",
+        "configure({ limits }): the call layer's device exists with maxStorageBuffersPerShaderStage 8, and its limits cannot change. Set limits before the first call, or open a device with createDevice({ limits }) and pass configure({ runtime: { device: device.native } }).",
       ),
     );
     expect(() => configure({ limits: {} })).not.toThrow();
@@ -219,7 +219,9 @@ describe('the refusals of the call layer (C1 to C4)', () => {
     await callDevice();
     expect(() => configure({ features: ['shader-f16'] })).not.toThrow();
     expect(() => configure({ features: [] })).toThrow(
-      /features \[shader-f16\], and its features cannot change/,
+      new TypeError(
+        "configure({ features }): the call layer's device exists with features [shader-f16], and its features cannot change. Set features before the first call, or open a device with createDevice({ programs }) and pass configure({ runtime: { device: device.native } }).",
+      ),
     );
   });
 
@@ -229,10 +231,14 @@ describe('the refusals of the call layer (C1 to C4)', () => {
     configure({ runtime: { device: {} } });
     expect(() => configure({ limits: { maxBufferSize: 1 << 28 } })).toThrow(
       new TypeError(
-        "configure({ limits }): a runtime is configured, and its device is the host's. Pass limits to createRuntime({ limits }).",
+        "configure({ limits }): a runtime is configured, and its device is the host's. Pass limits to createDevice({ limits }).",
       ),
     );
-    expect(() => configure({ features: ['shader-f16'] })).toThrow(TypeError);
+    expect(() => configure({ features: ['shader-f16'] })).toThrow(
+      new TypeError(
+        "configure({ features }): a runtime is configured, and its device is the host's. Its features come from createDevice({ programs }).",
+      ),
+    );
     configure({ runtime: null });
     expect(() => configure({ limits: {} })).not.toThrow();
   });

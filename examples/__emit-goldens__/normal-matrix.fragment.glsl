@@ -2,10 +2,13 @@
 precision highp float;
 precision highp int;
 
-layout(std140) uniform Uniforms {
+struct Uniforms {
   mat4 model;
   mat3 tint;
-} u;
+};
+layout(std140) uniform u_block_ {
+  Uniforms u;
+};
 in vec2 uv;
 in vec3 normal;
 layout(location = 0) out vec4 _ret;

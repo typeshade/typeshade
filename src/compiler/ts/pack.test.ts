@@ -99,7 +99,7 @@ describe('pack', () => {
     expect(p.wgsl).toMatch(/@vertex/);
     expect(p.wgsl).toMatch(/var<uniform> camera/);
     expect(p.glsl?.vertex).toMatch(/#version 300 es/);
-    expect(p.schema).toBe(3);
+    expect(p.schema).toBe(4);
     expect(p.bindings).toMatchObject([
       {
         name: 'camera',

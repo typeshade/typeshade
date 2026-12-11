@@ -29,6 +29,8 @@ import type {
   Piece,
 } from './link/types.js';
 import { stemOf, shownPath } from './link/generated-names.js';
+import { clashSite } from './link/clash-site.js';
+import { suggestedFile } from './link/suggested-file.js';
 import {
   topStatementOf,
   isTopLevelDeclaration,
@@ -48,17 +50,6 @@ export type {
   SilencedUse,
   LinkRoot,
 } from './link/types.js';
-
-const isRefused = (d: TsCompilerDiagnostic): boolean => d.code === TS_CODES.IMPORT;
-
-function suggestedFile(specifier: string): string {
-  const last = specifier.split('/').filter(Boolean).pop() ?? specifier;
-  const stem = last
-    .replace(/^[@#]/, '')
-    .replace(/\.[mc]?[jt]sx?$/, '')
-    .replace(/\.shade$/, '');
-  return `./${stem}.shade.ts`;
-}
 
 export function linkProgram(roots: readonly LinkRoot[], hooks: ImportHooks): LinkedProgram {
   const diagnostics: TsCompilerDiagnostic[] = [];
@@ -802,11 +793,11 @@ export function linkProgram(roots: readonly LinkRoot[], hooks: ImportHooks): Lin
           }
           if (u.fixedName !== undefined) {
             if (clash) {
-              const first = owner.get(id.text)!;
+              const { first, sf, at } = clashSite(units, entry, owner, f, id);
               diagnostics.push(
                 makeDiagnostic(
-                  f.sf,
-                  id,
+                  sf,
+                  at,
                   `${u.fixedName === 'binding' ? 'Binding' : u.fixedName === 'override' ? 'Override' : 'Entry point'} "${id.text}" is ` +
                     `declared in both "${first.name}" and "${f.name}". A program is one module, ` +
                     `and the host knows ${u.fixedName === 'binding' ? 'a' : 'an'} ${u.fixedName} ` +
@@ -1113,7 +1104,7 @@ export function linkProgram(roots: readonly LinkRoot[], hooks: ImportHooks): Lin
     return { file: linkedOf.get(first.file)!, start: from, end: Math.max(from, to) };
   };
 
-  diagnostics.sort((a, b) => Number(isRefused(b)) - Number(isRefused(a)));
+  diagnostics.sort((a, b) => +(b.code === TS_CODES.IMPORT) - +(a.code === TS_CODES.IMPORT));
 
   return {
     fatal: false,

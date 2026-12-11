@@ -3,7 +3,7 @@ import { compile as compileTs } from '../compiler/ts/compile.js';
 import { packModule } from '../compiler/ts/pack.js';
 import { fakeGl } from '../rhi/webgl2-fake-gl.js';
 import { GlRuntimeImpl } from './gl.js';
-import { createRuntime } from './runtime.js';
+import { createDevice } from './device.js';
 
 const DRAW = `"use typeshade";
 interface VsIn { pos: location<0, vec2>; }
@@ -27,7 +27,7 @@ async function refusal(
   options: Record<string, unknown>,
 ): Promise<{ message: string; calls: string[] }> {
   const { gl, calls } = fakeGl();
-  const rt = await createRuntime({ device: gl });
+  const rt = await createDevice({ device: gl });
   try {
     const program = rt.load(manifest());
     calls.length = 0;
@@ -37,7 +37,7 @@ async function refusal(
     );
     return { message: result, calls };
   } finally {
-    rt.destroy();
+    await rt.dispose();
   }
 }
 

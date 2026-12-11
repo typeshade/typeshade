@@ -1,5 +1,6 @@
 import type { CompareFunction } from '../program.js';
-import type { Sampler, SamplerOptions } from '../resources.js';
+import { refuseUnknownSamplerKey } from '../option-keys.js';
+import type { Sampler, SamplerOptions, SamplerSource } from '../resources.js';
 import type { RhiDevice, RhiSampler } from '../../rhi/rhi.js';
 
 const COMPARISONS: Record<CompareFunction, true> = {
@@ -17,7 +18,7 @@ export class GlSamplerImpl implements Sampler {
   readonly handle: RhiSampler;
   constructor(
     private readonly rhi: RhiDevice,
-    options: SamplerOptions | object | undefined,
+    options: SamplerSource | undefined,
   ) {
     const host = options === undefined ? undefined : rhi.fromNative('sampler', options);
     if (host !== undefined) {
@@ -25,6 +26,7 @@ export class GlSamplerImpl implements Sampler {
       return;
     }
     const o = (options ?? {}) as SamplerOptions;
+    refuseUnknownSamplerKey(o);
     if (o.compare !== undefined && !(o.compare in COMPARISONS))
       throw new TypeError(
         `"${String(o.compare)}" is not a comparison; WebGPU's are less, less-equal, greater, greater-equal, equal, not-equal, always and never.`,

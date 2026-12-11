@@ -75,3 +75,39 @@ describe('tryUnroll copies a local declaration with its span', () => {
     ]);
   });
 });
+
+describe('tryUnroll gives each local of a copy its own name', () => {
+  it('keeps `t`, `_t`, `__t` and `_` apart and free of a double underscore', () => {
+    const body: Stmt[] = ['t', '_t', '__t', '_'].map((name) => ({
+      s: 'let',
+      name,
+      expr: lit(1),
+    }));
+    const names = tryUnroll(loopOver(body), { n: 0 })!.map((s) => ('name' in s ? s.name : ''));
+    expect(names.slice(0, 4)).toEqual(['_u0_t', '_u0_t_1', '_u0_t_2', '_u0_v']);
+    expect(new Set(names).size).toBe(names.length);
+    for (const n of names) expect(n).not.toContain('__');
+  });
+});
+
+describe('tryUnroll avoids the reserved names', () => {
+  const lets = (reserved: Set<string>, names: string[]): string[] =>
+    tryUnroll(
+      loopOver(names.map((name): Stmt => ({ s: 'let', name, expr: lit(1) }))),
+      { n: 0 },
+      undefined,
+      undefined,
+      undefined,
+      reserved,
+    )!.map((s) => ('name' in s ? s.name : ''));
+
+  it('skips a suffix that a parameter or a module name uses', () => {
+    const names = lets(new Set(['_u0_t', '_u1_t']), ['t']);
+    expect(names).toEqual(['_u2_t', '_u3_t']);
+  });
+
+  it('keeps `t_` and `_t_` apart without a double underscore', () => {
+    const names = lets(new Set(), ['t_', '_t_']);
+    expect(names.slice(0, 2)).toEqual(['_u0_t', '_u0_t_1']);
+  });
+});

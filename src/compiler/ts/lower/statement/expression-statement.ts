@@ -21,6 +21,7 @@ import { truncate } from './truncate.js';
 import { assignOp, lowerAssignOp } from './compound-assign.js';
 import { bitwiseAssignOp, lowerBitwiseAssignOp } from './bitwise-assign.js';
 import { splitSwizzleWrite, lowerListAssign, lowerAssign } from './assign.js';
+import { isLogicalAssignment, refuseReadOnlyLogicalAssign } from './logical-assign.js';
 
 export function lowerExpressionStatement(
   node: ts.ExpressionStatement,
@@ -157,6 +158,12 @@ export function lowerExpressionAsStatement(
         lowerBitwiseAssignOp(expr.left, bit, expr.right, sourceFile, scope, diagnostics),
         scope,
       );
+    if (
+      isLogicalAssignment(expr.operatorToken.kind) &&
+      refuseReadOnlyLogicalAssign(expr.left, sourceFile, scope, diagnostics)
+    ) {
+      return undefined;
+    }
     if (expr.operatorToken.kind === ts.SyntaxKind.GreaterThanGreaterThanGreaterThanEqualsToken) {
       pushDiag(
         diagnostics,

@@ -8,7 +8,7 @@ import { lowerSubgroupsToOneLane } from '../../passes/subgroups-one-lane.js';
 import { sanitizeReservedIdents } from '../glsl-sanitize.js';
 import { renamePredeclaredFunctions } from '../../passes/rename-predeclared.js';
 import { spellModule } from '../../passes/spell-names.js';
-import { spellingsOf } from '../../spelling-plan.js';
+import { inheritSpellings, spellingsOf } from '../../spelling-plan.js';
 import { hoistDiscardingCtorArgs } from '../glsl-legalize.js';
 import { lowerSwitchContinues } from '../glsl-switch-continue.js';
 import { lowerUniformBlockValues } from '../glsl-block-values.js';
@@ -66,7 +66,10 @@ export function lowerForGlsl(authored: ModuleDecl, opts?: GlslEmitOptions): Modu
   // eslint-disable-next-line @typescript-eslint/no-deprecated -- preserve the deprecated option's existing loose-uniform contract.
   const blocks = opts?.emulateCompute ? plugged : lowerBareUniforms(plugged, plan.glsl);
   const legalized = hoistDiscardingCtorArgs(lowerUniformBlockValues(blocks));
-  return lowerSwitchContinues(smoothstepEqualEdges(selectAsMix(legalized)));
+  return inheritSpellings(
+    lowerSwitchContinues(smoothstepEqualEdges(selectAsMix(legalized))),
+    authored,
+  );
 }
 
 export function withPortableLowering<T extends GlslEmitOptions>(

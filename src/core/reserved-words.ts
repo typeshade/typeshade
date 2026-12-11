@@ -1,4 +1,3 @@
-import { GL_DISPATCH, GL_START } from './gl-host-uniforms.js';
 // ═══ The two per-target sets: what an AUTHORED name may not be ═══
 //
 // A name the AUTHOR wrote has to be asked about per target: the two languages reserve
@@ -10,6 +9,9 @@ import { GL_DISPATCH, GL_START } from './gl-host-uniforms.js';
 // never be answered from two lists that have drifted apart.
 //
 // Implements: Rule 3.3 (docs/language-design.md; traced in reqs/).
+
+import { GL_DISPATCH, GL_START } from './gl-host-uniforms.js';
+import { GLSL_WRITER_DECLARED } from './glsl-writer-names.js';
 
 /** Every spelling WGSL refuses as an identifier: the 26 keywords of the spec's Keyword
  *  Summary and the 146 tokens of its Reserved Words section, transcribed from the spec
@@ -90,9 +92,7 @@ export const GLSL_WRITER_RESERVED: ReadonlySet<string> = new Set(
   `buffer shared packed texture sampler main`.split(/\s+/),
 );
 
-export const GLSL_WRITER_GLOBALS: ReadonlySet<string> = new Set(
-  `${GL_START} _sfetch _sfetchU _sfetchI _f2u _f2i typeshade_frag_pos`.split(/\s+/),
-);
+export const GLSL_WRITER_GLOBALS: ReadonlySet<string> = new Set(GLSL_WRITER_DECLARED);
 
 export const GLSL_HOST_UNIFORMS: ReadonlySet<string> = new Set([GL_START, GL_DISPATCH]);
 

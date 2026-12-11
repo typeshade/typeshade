@@ -72,7 +72,9 @@ describe('the compiler writes the GLSL name of every binding and override (Rule 
   it('writes the field on an IR-built module as well', () => {
     const r = reflect(allKindsModule({ binding: 'texture', override: 'shared' }, 'graphics'));
     for (const b of r.bindGroups.flatMap((g) => g.entries))
-      expect(typeof b.emittedGlsl).toBe('string');
+      expect(typeof b.emittedGlsl, b.name).toBe(
+        b.resourceKind === 'sampler' ? 'undefined' : 'string',
+      );
     for (const o of r.overrides) expect(typeof o.emittedGlsl).toBe('string');
   });
 });
@@ -86,7 +88,10 @@ describe('every example binding and override carries emittedGlsl in its manifest
   for (const ex of corpus) {
     it(ex.id, () => {
       const pack = buildManifest(ex.module, { console: true });
-      for (const b of pack.bindings) expect(typeof b.emittedGlsl).toBe('string');
+      for (const b of pack.bindings)
+        expect(typeof b.emittedGlsl, b.name).toBe(
+          b.resource.resourceKind === 'sampler' ? 'undefined' : 'string',
+        );
       for (const o of pack.overrides ?? []) expect(typeof o.emittedGlsl).toBe('string');
       seen.bindings += pack.bindings.length;
       seen.overrides += pack.overrides?.length ?? 0;
