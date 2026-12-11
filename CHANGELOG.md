@@ -271,6 +271,20 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
   An absolute file name reads absolute names, as before; closing a relative document makes the host read absolute names again. Open: two modules that the entry imports and that clash with
   each other are still located in the later one, and the editor of the entry does not show them.
 
+- **An entry parameter named like a name the GLSL writer declares takes a fresh GLSL spelling in `main()`**
+  (bug fix, Rule 3.2; closes #2132). Before, a vertex parameter `_sfetch: location<0, f32>`, a builtin-typed
+  parameter of that name, or a parameter of that name that a helper `v_impl` or `f_impl` took, hid the helper
+  `_sfetch(...)` in the stage that reads `storage`. ANGLE refused the shader with a "function name expected"
+  error. The parameter now joins the GLSL `members` table, as one named like a built-in function does, so
+  the attribute reads `a0_sfetch_` and the copy `_sfetch_`. WGSL, the manifest, the CPU oracle and the
+  diagnostics keep the authored name. A program without such a parameter emits the same bytes. Rule 3.2
+  and surface §62 now state the entry parameter and the entry struct field in two sentences: a vertex
+  input struct field of such a name keeps its spelling, since its attribute `a0_sfetch` hides nothing.
+  The predicate adds bytes to three bundles, so budgets rise to the measured numbers (OD-18; on `main` at
+  `964f110`, before to after): `typeshade/runtime` `bytes` 198279 to 198281; `typeshade/emit` `bytes`,
+  `split.initial` and `split.total` 131456 to 131469; `typeshade/fuse` `bytes` 128869 to 128877 and
+  `split.total` 129278 to 129288. Each is under its ceiling (202065, 133016, 131783, 132047).
+
 - **A function that ends in a loop that never exits needs no `return` after it** (bug fix, OD-13, Rule 12.6, left by
   #2124). Before, `export function f(x: f32): f32 { while (true) { return x; } }` and `for (;;) { return x; }` were
   refused in both halves with `TS8021`, whose sentence says the body holds a loop that never exits and asks for a `return` after it,
