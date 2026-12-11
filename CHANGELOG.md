@@ -233,7 +233,30 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
   debugger keep the name the author wrote: a pause shows `_k` and a watch of `_k` evaluates. A refusal of the
   lowering quotes the authored name. Each tier keeps its place. A program without these names emits the same
   shaders as before. A scalar kernel parameter named `_start` still has no WebGL2 tier: the parameter and the
-  loop's own start uniform share the name the host binds.
+  loop's own start uniform share the name the host binds. Bundle (OD-18): four budgets rise to the measured sizes. `typeshade/runtime`: `bytes` 198732 to 198735 and `split.total` 200794 to 200795. `typeshade/emit`: `bytes`, `split.initial` and `split.total` 132353 to 132378. `typeshade/fuse`: `bytes` 129377 to 129396. Each is under its ceiling (`scripts/bundle-ceiling.json`).
+- **A helper that the compiler adds is not hidden by an author name** (bug fix, Rule 3.2; closes #2141).
+  Before, `_smoothstep_f32`, `_smoothstep_vec2` (`smoothstep-helper.ts`) and `_mod_f32` (`wgsl-mod.ts`) took
+  a name that no module name had, but a local, a helper parameter, an entry parameter or an entry field of
+  that spelling hid the helper where it was called. WebGL2 and Tint refused the shader (`let _mod_f32 = 0.25;`
+  beside `mod(sin(st[0]), 0.5)`: `cannot use 'var _mod_f32' as call target`). A module constant, module
+  variable, helper function, struct or uniform binding named `_phLoad`, `_phStore`, `_phx_pc`, `_phx_run`,
+  `_phx_wg`, `_phx_ln`, `_phx_ctl` or `_phx_t0` beside a `@compute` entry made ANGLE refuse the WebGL2 pass
+  program (`redefinition`, `l-value required`). Now `namesInModule` of `src/core/passes/fresh-names.ts` lists
+  the names of every function of the module, and the two helpers take the first name past it (`_mod_f32_1`;
+  `_smoothstep_f32_`, then `_smoothstep_f32_1`, never a name with two underscores). A name that the pass
+  program fixes cannot move, so `clearEmulationNames` (`src/core/passes/gl-compute/emulation-names.ts`) gives
+  an authored module name that begins `_ph` or `_Ph` a fresh GLSL spelling (`ts_phx_wg_`) before the split,
+  and a call by name with no `declRef` to such a helper follows it. A uniform, texture, sampler or storage-texture binding takes the spelling too,
+  and the `uniforms`, `textures`, `storageTextures` and `roots` records of the pass program keep its authored
+  `name`, and the `uniforms` record gives the new `block`. The size uniform of a storage texture takes a key
+  that no authored uniform or storage buffer has (`_phx_size0_` beside an authored `_phx_size0`), so the host gives each its own
+  value. WGSL, the
+  CPU oracle, the diagnostics and the debugger keep the authored name. A program with none of these names
+  emits the same bytes. Not covered: an override named like a name of the emulation (`_phx_pc`), which the
+  host sets by that name, so the pass program of that module still fails to compile. A cost: a module with a
+  `raw` statement and an authored name that begins `_ph` now throws `raw text cannot be rewritten` in
+  `buildGlCompute`, where it built before; only the IR API reaches it, since `raw` is not a `"use typeshade"`
+  form. Rule 3.2 and surface section 62 say which helper moves and which author name moves. Bundle (OD-18): the budget of `typeshade/emit` rises in `bytes`, `split.initial` and `split.total` from 131845 to 132353 bytes (gzip), and `bytes` of `typeshade/runtime` from 198717 to 198732, the measured sizes. Each is under its ceiling (133016 and 202065, `scripts/bundle-ceiling.json`).
 - **A return-into pointer no longer takes an authored name** (bug fix, Rule 3.2; closes #2148). Before,
   `src/core/backends/wgsl-return-into.ts` named the pointer parameter of each `_into` copy `_dst` and
   checked only the parameters of the callee. A module constant `_dst` that the callee returned was hidden

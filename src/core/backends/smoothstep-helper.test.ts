@@ -124,6 +124,19 @@ describe('smoothstepEqualEdges decides each call from what it can prove (Rule 11
     const taken = { ...m, funcs: [{ ...m.funcs[0]!, name: '_smoothstep_f32' }] };
     expect(namesOf(smoothstepEqualEdges(taken))).toEqual(['_smoothstep_f32_', '_smoothstep_f32']);
   });
+
+  it('numbers the helper name and never writes two underscores in a row', () => {
+    const p: Expr = { op: 'param', type: f32T, name: 'lo' };
+    const m = module([ret(call(p, lit(1), x1))]);
+    const names = ['_smoothstep_f32', '_smoothstep_f32_'];
+    const taken = {
+      ...m,
+      funcs: [...names.map((name) => ({ ...m.funcs[0]!, name })), m.funcs[0]!],
+    };
+    const helper = namesOf(smoothstepEqualEdges(taken))[0]!;
+    expect(helper).toBe('_smoothstep_f32_1');
+    expect(helper).not.toContain('__');
+  });
 });
 
 function m0(): NonNullable<Extract<Expr, { op: 'call' }>['declRef']> {

@@ -222,6 +222,7 @@ import { spellingsOf, type TargetSpellings } from '../src/core/spelling-plan.js'
 import { gateBrowserSettings, verifyGateGpu } from './gate-browser.js';
 import { RECURSION_SOURCE } from './compile-gate-recursion.js';
 import { TEMPORARY_NAME_SOURCES } from './compile-gate-temporary-names.js';
+import { HELPER_NAME_SOURCES } from './compile-gate-helper-names.js';
 import { mutantCorpus, mutantJobs, mutantVerdicts, type MutantInfo } from './mutant-arm.js';
 import {
   CLASS_D_FORMS,
@@ -1326,6 +1327,15 @@ const TEMPORARY_NAME_EXAMPLES = TEMPORARY_NAME_SOURCES.map(({ id, source }) => {
   return { id, module: c.module, renderable: true };
 });
 
+/** The programs where an authored name has the spelling of a helper the compiler adds (#2141,
+ *  Rule 3.2), judged as examples are. */
+const HELPER_NAME_EXAMPLES = HELPER_NAME_SOURCES.map(({ id, source }) => {
+  const c = compile(source);
+  const errors = c.diagnostics.filter((d) => d.category === 'error');
+  if (errors.length > 0) throw new Error(`${id} does not compile: ${errors[0]!.message}`);
+  return { id, module: c.module, renderable: true };
+});
+
 /** The shadowed-call programs, judged as examples are. */
 const SHADOWED_CALL_EXAMPLES = SHADOWED_CALL_SOURCES.map(({ id, source }) => {
   const c = compile(source);
@@ -2349,6 +2359,7 @@ function jobs(): Job[] {
     ...ENDLESS_LOOP_EXAMPLES,
     ...SHADOWED_CALL_EXAMPLES,
     ...TEMPORARY_NAME_EXAMPLES,
+    ...HELPER_NAME_EXAMPLES,
     ...CONST_CALL_EXAMPLES,
     ...CONST_BIND_EXAMPLES,
     ...ENTRY_IO_EXAMPLES,

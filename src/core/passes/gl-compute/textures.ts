@@ -81,3 +81,16 @@ export function sampledTextures(m: ModuleDecl, entry: string): GlTexture[] {
   }
   return out;
 }
+
+export function assertSamplersDeclared(
+  vertex: string,
+  sampled: readonly GlTexture[],
+  samplerNames: ReadonlyMap<string, string>,
+): void {
+  for (const t of sampled) {
+    const type = glslSamplerOf(t);
+    const at = samplerNames.get(t.name)!;
+    if (!new RegExp(`uniform (?:\\w+ )*${type} ${at};`).test(vertex))
+      throw new GlComputeError(`its GLSL declares no ${type} for "${t.name}"`);
+  }
+}
