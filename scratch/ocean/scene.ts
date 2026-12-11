@@ -253,6 +253,7 @@ export async function createScene(device: Device, context: unknown | null, width
   return {
     read: () => colorTex.read(),
     readColorFloats: () => colorTex.readFloats(),
+    colorTexture: () => colorTex as any,
     readHdr: () => sceneColor.readFloats(),
     view,
     horizonOf: (cam: CameraState, st: SceneState, ocean: OceanSettings) => view(cam, st, ocean, 0, 0).horizon,

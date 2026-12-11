@@ -10,6 +10,7 @@ import { refcheck } from './refcheck.ts';
 import { errorMap } from './errormap.ts';
 import { prepare } from './prepare.ts';
 import { frameTime } from './frametime.ts';
+import { motion } from './motion.ts';
 import { askForTimestamps } from './gputime.ts';
 import { exposureFor, hazeFor, liveFoamScale, stills, VISIBILITY_KM, warmFrames } from './stills.ts';
 import { loadCachedState } from './cacheworld.ts';
@@ -316,6 +317,7 @@ async function interactive() {
     else if (mode === 'reference') await reference({ params, out, num, setup, warmUp, findBeach, settingsFromQuery } as never);
     else if (mode === 'errormap') await errorMap({ params, out, num, setup, warmUp, findBeach, settingsFromQuery } as never);
     else if (mode === 'frametime') await frameTime({ params, out, num, setup, warmUp, findBeach, settingsFromQuery } as never);
+    else if (mode === 'motion') await motion({ params, out, num, setup, warmUp, findBeach, settingsFromQuery } as never);
     else if (mode === 'stills') await stills({ params, out, num, setup, warmUp, findBeach, settingsFromQuery } as never);
     else if (mode === 'refcheck') await refcheck({ params, out, num, setup, warmUp, findBeach, settingsFromQuery } as never);
     else if (mode === 'prepare') await prepare({ params, out, num, setup, warmUp, findBeach, settingsFromQuery, terrainFromQuery } as never);

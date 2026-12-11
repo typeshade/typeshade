@@ -779,6 +779,11 @@ export function fs(w: WaterVarying): vec4 {
   if (V.debug == 35) {
     return vec4(opacity, froth.age, max(active, residual), 7);
   }
+  // V.debug 36 is the input of motion.ts (REPORT.md section 26): the opacity of the foam, the water
+  // label at which the pattern is drawn (ground plus the shift of the shore waves), and in the last channel 5 for water, or 10 plus the surf weight where there is foam.
+  if (V.debug == 36) {
+    return vec4(opacity, w.ground + surf.shift, select(5.0, 10 + surf.weight, max(active, residual) > FOAM_TRACE));
+  }
   color = aerial(color, -toEye, range);
   const edge = max(smoothstep(0.0, 0.03, path), smoothstep(0.0, 0.01, sheet));
   color = mix(straight, color, edge);
