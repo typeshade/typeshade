@@ -181,6 +181,11 @@ function compare(prev: Float32Array, cur: Float32Array, w: number, h: number, na
       add(`${name} matched share`, 1, 0);
       add(`${name} moved on the screen, px`, Math.hypot(px - x, py - y));
       const r = cur[o]! - sample(prev, px, py, 0);
+      // A match on a pixel centre needs no resampling, so a sharp pattern adds no error of its own.
+      if (Math.abs(px - Math.round(px)) < 0.1 && Math.abs(py - Math.round(py)) < 0.1) {
+        add(`${name} change at one label, on a pixel centre`, Math.abs(r));
+        add(`${name} change at one label, on a pixel centre, above 0.15`, Math.abs(r) > 0.15 ? 1 : 0);
+      }
       const gx = (cur[o + 4]! - cur[o - 4]!) / 2, gy = (cur[o + w * 4]! - cur[o - w * 4]!) / 2;
       add(`${name} opacity`, cur[o]!);
       add(`${name} gradient`, Math.hypot(gx, gy));

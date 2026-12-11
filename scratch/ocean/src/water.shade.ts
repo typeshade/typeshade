@@ -204,17 +204,22 @@ const CELL_SMALL: f32 = 0.075;
 const CELL_LARGE: f32 = 0.17;
 // What a small hole takes of the clearness of a large one.
 const HOLE_SMALL_SHARE: f32 = 0.75;
+// Height of the dome of a bubble cell per metre of its size, so that a small cell is not steeper
+// than a large one. A large cell keeps 2 cm.
+const CELL_RISE: f32 = 0.02 / CELL_LARGE;
 
 class Cells {
   nearest: f32;
   gap: f32;
   see: f32;
   bend: vec2;
+  size: f32;
 }
 
 function fineCells(q: vec2, footprint: f32): Cells {
   const large = smoothstep(0.0, 0.25, wnoise(q / 0.75 + vec2(3.1, 5.7)));
-  const see = 1 - smoothstep(0.2, 0.8, footprint / mix(CELL_SMALL, CELL_LARGE, large));
+  const size = mix(CELL_SMALL, CELL_LARGE, large);
+  const see = 1 - smoothstep(0.2, 0.8, footprint / size);
   let found = vec2(0.5, 1);
   let bend = vec2(0, 0);
   if (see > 0) {
@@ -230,7 +235,7 @@ function fineCells(q: vec2, footprint: f32): Cells {
     }
     found = vec2(mix(small.x, wide.x, large), mix(small.y - small.x, wide.y - wide.x, large));
   }
-  return { nearest: found.x, gap: found.y, see: see, bend: bend };
+  return { nearest: found.x, gap: found.y, see: see, bend: bend, size: size };
 }
 
 // Foam of two ages. Fresh foam is a dense patch whose thin rim breaks into lace. Old foam is
@@ -274,13 +279,16 @@ function foamLook(label: vec2, active: f32, residual: f32, footprint: f32): Foam
   // Each age is computed only where the pixel holds it.
   let freshCover = 0.0;
   let freshThick = 0.0;
+  let freshBody = 0.0;
   if (age < 0.99) {
     const young = foamPatch(q * vec2(1.35, 0.8), share, footprint, 0.09);
     freshCover = young.cover * mix(lace, 1.0, young.thick);
     freshThick = young.thick;
+    freshBody = young.cover;
   }
   let oldCover = 0.0;
   let oldThick = 0.0;
+  let oldBody = 0.0;
   if (age > 0.01) {
     const seeCell = 1 - smoothstep(0.2, 0.8, footprint / 0.34);
     const ripe = smoothstep(RIPE_FROM, RIPE_TO, log(max(residual, 1e-3) / clamp(active, 1e-5, max(residual, 1e-3))) / AGE_RATE);
@@ -301,17 +309,21 @@ function foamLook(label: vec2, active: f32, residual: f32, footprint: f32): Foam
     const speckle = clamp(0.7 + strength * seeFine * (0.3 + 0.9 * wall - 0.7), 0, 1.2);
     oldCover = worn.cover * holes * mix(speckle, 1.0, 0.5 * worn.thick);
     oldThick = 0.65 * worn.thick;
+    oldBody = worn.cover;
   }
   const cover = mix(freshCover, oldCover, age);
+  // The outline of the patch, without the walls and holes. The height follows it: a height that
+  // follows the cover steps at every wall, and the walls then read as engraved lines (section 26).
+  const body = mix(freshBody, oldBody, age);
   const thick = mix(freshThick, oldThick, age);
   const cloud = wnoise(q / 1.7 + vec2(3.7, 8.2)) + 0.5 * wnoise(q / 0.8 + vec2(1.1, 4.6));
   const under = smoothstep(-0.3, 0.4, 0.8 * cloud + share - 0.7) * clamp(share * 1.6, 0, 1) * (1 - 0.65 * age);
   const seeLump = 1 - smoothstep(0.2, 0.8, footprint / 0.31);
-  let lumps = (1 - smoothstep(0.0, 0.9, fine.nearest)) * 0.02 * seeFine * strength;
+  let lumps = (1 - smoothstep(0.0, 0.9, fine.nearest)) * CELL_RISE * fine.size * seeFine * strength;
   if (seeLump > 0) {
     lumps += 0.025 * wnoise(q / 0.31) * seeLump;
   }
-  return { cover: cover, thick: thick, age: age, under: under, height: (0.09 * thick + lumps) * clamp(cover * 2, 0, 1) };
+  return { cover: cover, thick: thick, age: age, under: under, height: (0.09 * thick + lumps) * clamp(body * 2, 0, 1) };
 }
 
 // Windrows: thin lines of old foam along the wind, which grow with the wind speed. The share of
