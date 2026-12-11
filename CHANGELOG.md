@@ -220,6 +220,14 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
 
 ### Fixed
 
+- **A return-into pointer no longer takes an authored name** (bug fix, Rule 3.2; closes #2148). Before,
+  `src/core/backends/wgsl-return-into.ts` named the pointer parameter of each `_into` copy `_dst` and
+  checked only the parameters of the callee. A module constant `_dst` that the callee returned was hidden
+  by it: the WGSL read `(*_dst) = (*_dst);`, and WebGPU drew 0,0,0,0 where the CPU oracle and WebGL2 drew
+  64,128,64,128. A module function `_dst` called in the callee made Tint refuse the shader. Now the
+  pointer is `_dst` only when `namesVisibleIn` of `src/core/passes/fresh-names.ts` does not list it for the
+  callee, and otherwise `freshTemp` gives the next free `_dst` name. A program with no authored `_dst`
+  emits the same bytes. The `_st` and `_out` names of other passes are not covered, tracked apart.
 - **An optimizer temporary no longer takes an authored name** (bug fix, Rule 3.2; closes #2140). Before, the
   passes that bind a repeated value seeded their counter past the locals of the function only. A temporary
   `_cse0` (GLSL), `_lc0` (WGSL), `_licm0` or `_gv0` took the name of an authored parameter, entry parameter,

@@ -46,4 +46,18 @@ ${PAIR_VERTEX('uv')}@fragment export function fs(uv: location<0, f32>): vec4 { r
 @fragment export function fs(q: location<0, f32>): vec4 { return vec4(q, 0., 0., 1.); }
 `,
     },
+  ]).concat([
+    {
+      id: 'temporary-names/_dst module constant returned into locals',
+      source: `"use typeshade";
+interface Hit { a: f32; b: f32; }
+const _dst: Hit = { a: 0.25, b: 0.5 };
+function probe(x: f32): Hit { if (x > 1.) { return _dst; } return { a: 0, b: 0 }; }
+${PAIR_VERTEX('uv')}@fragment export function fs(uv: location<0, f32>): vec4 {
+  let h: Hit = probe(uv + 2.);
+  let g: Hit = probe(uv + 3.);
+  return vec4(h.a + g.a, h.b + g.b, 0., 1.);
+}
+`,
+    },
   ]);
