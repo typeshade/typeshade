@@ -24,6 +24,7 @@ import type { Expr, FuncDecl, ModuleDecl } from '../ir/nodes.js';
 import type { ShaderType } from '../ir/types.js';
 import { eachExpr } from '../ir/visit.js';
 import { mapStmt } from '../passes/opt/ir-transform.js';
+import { namesInModule } from '../passes/fresh-names.js';
 
 const holdsCall = (e: Expr): boolean => {
   let found = false;
@@ -42,19 +43,12 @@ const typeTag = (t: ShaderType): string | undefined =>
  *  once. A call that carries a `declRef` calls the module's own `mod`, as `resolvedOwnFns` in
  *  emit.ts reads it, and is left alone. Identity for a module with no such call. */
 export function modOperandsOnce(m: ModuleDecl): ModuleDecl {
-  const taken = new Set<string>([
-    ...m.consts.map((d) => d.name),
-    ...m.structs.map((d) => d.name),
-    ...m.bindings.map((d) => d.name),
-    ...m.funcs.map((d) => d.name),
-    ...(m.vars ?? []).map((d) => d.name),
-    ...(m.externs ?? []).map((d) => d.name),
-    ...(m.overrides ?? []).map((d) => d.name),
-  ]);
+  let taken: Set<string> | undefined;
   const helpers = new Map<string, FuncDecl>();
   const helperFor = (x: ShaderType, y: ShaderType, tags: string): FuncDecl => {
     const have = helpers.get(tags);
     if (have !== undefined) return have;
+    taken ??= namesInModule(m);
     let name = `_mod_${tags}`;
     for (let n = 1; taken.has(name); n++) name = `_mod_${tags}_${String(n)}`;
     taken.add(name);

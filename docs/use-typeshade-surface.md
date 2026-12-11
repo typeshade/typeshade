@@ -8146,6 +8146,20 @@ its own: `_cse0`, `_lc0`, `_licm0` or `_gv0`. That name differs from each author
 are locals, parameters, entry fields, module constants, module variables and uniforms. So
 `_cse0 + st[2] * st[3]` reads the author's `_cse0` on both targets, and the program draws the CPU's value.
 
+**A helper the compiler adds is not hidden by an author name.** The compiler adds a helper where a
+`smoothstep` has an edge it cannot prove constant (`_smoothstep_f32`, `_smoothstep_vec2`) and, on WGSL,
+where a `mod` operand holds a call (`_mod_f32`). It chooses that name for the module, so it takes a name that
+no declaration in the emitted module has: no module name, and no parameter, local or entry field of any
+function. Without that, `let _mod_f32 = 0.25;` beside such a `mod` hid the helper at its call site, and Tint
+refused the shader. A helper whose name is fixed keeps it: an author module constant, module variable, helper
+function, non-host struct, local or parameter of that spelling takes a fresh GLSL spelling (`_idiv_`; Rule
+3.2). The WebGL2 compute emulation declares `_phLoad`, `_phStore` and the names that begin `_phx_` (`_phx_pc`,
+`_phx_run`, `_phx_wg`, `_phx_ln`, `_phx_t0`). A module constant, module variable, helper function, non-host
+struct, non-host uniform binding, or texture, sampler or storage-texture binding with a name that begins `_ph` or `_Ph` is spelled `ts_phx_wg_` on GLSL. WGSL,
+the CPU oracle and the diagnostics keep the authored name, and the record of the pass program names a uniform or a texture binding
+as written. An override of such a name (`_phx_pc`) is not respelled yet, because the host sets it by that name,
+and the pass program of a module that declares one fails to compile.
+
 **A target the module never reaches is not asked.** A compute entry has no GLSL vertex or
 fragment text of its own (Rule 10.3). On WebGL2 the program runtime runs it as its pass program
 (Rule 11.8, Rule 8.24, change 0054). So a field `half` keeps its name in every text the module

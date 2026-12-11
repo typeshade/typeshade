@@ -9,6 +9,7 @@ import {
   familyIndices,
   freshTemp,
   indexPast,
+  namesInModule,
   namesVisibleIn,
   nextFamilyIndex,
   tempCounter,
@@ -28,6 +29,22 @@ function moduleOf(): ModuleDecl {
 }
 
 const funcOf = (m: ModuleDecl, name: string) => m.funcs.find((f) => f.name === name)!;
+
+describe('namesInModule lists every name a module declares in any scope (Rule 3.2)', () => {
+  it('holds the module scope, the parameters and locals of every function', () => {
+    const names = namesInModule(moduleOf());
+    expect([...names]).toEqual(
+      expect.arrayContaining(['scale', 'helper', 'v', 'f', '_gv0', 'kept', 'w', 'local', 'extra']),
+    );
+  });
+
+  it('holds what namesVisibleIn holds for each function', () => {
+    const m = moduleOf();
+    const all = namesInModule(m);
+    for (const f of m.funcs)
+      for (const name of namesVisibleIn(m, f)) expect(all.has(name)).toBe(true);
+  });
+});
 
 describe('namesVisibleIn lists the names a compiler temporary must not take (Rule 3.2)', () => {
   it('lists the module scope, the parameters and the locals of a helper, and no entry field', () => {

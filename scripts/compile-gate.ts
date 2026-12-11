@@ -222,6 +222,7 @@ import { spellingsOf, type TargetSpellings } from '../src/core/spelling-plan.js'
 import { gateBrowserSettings, verifyGateGpu } from './gate-browser.js';
 import { RECURSION_SOURCE } from './compile-gate-recursion.js';
 import { TEMPORARY_NAME_SOURCES } from './compile-gate-temporary-names.js';
+import { HELPER_NAME_SOURCES } from './compile-gate-helper-names.js';
 import { mutantCorpus, mutantJobs, mutantVerdicts, type MutantInfo } from './mutant-arm.js';
 import {
   CLASS_D_FORMS,
@@ -558,9 +559,18 @@ export function underscoreScalar(out: array<f32>, _k: f32): void {
 export function dispatchConstant(out: array<f32>, a: array<f32>): void {
   for (let i: u32 = 0; i < out.length; i++) { out[i] = a[i] * _dispatch; }
 }
+export function localEntryName(out: array<f32>, a: array<f32>): void {
+  let _live: f32 = 2.;
+  for (let i: u32 = 0; i < out.length; i++) { let _k = a[i] * _live; out[i] = _k + 1.; }
+}
+export function pushLocalName(a: array<f32>, out: array<f32>): void {
+  for (let i: u32 = 0; i < a.length; i++) { let _p = a[i] * 2.; if (_p > 4.) { out.push(_p); } }
+}
 `;
+const KERNEL_NAMES_WGSL_ONLY: ReadonlySet<string> = new Set(['pushLocalName']);
 
-/** The WGSL of each function of {@link KERNEL_NAMES_SOURCE} and the WebGL2 program of its loop. */
+/** The WGSL of each function of {@link KERNEL_NAMES_SOURCE}, and the WebGL2 program of its loop
+ *  for each function but those of `KERNEL_NAMES_WGSL_ONLY`. */
 function kernelNamesJobs(): Job[] {
   const r = compile(KERNEL_NAMES_SOURCE, { fileName: 'kernel-names.shade.ts' });
   if (r.diagnostics.some((d) => d.category === 'error'))
@@ -571,12 +581,16 @@ function kernelNamesJobs(): Job[] {
     const f = r.module.funcs.find((x) => x.name === proof.fn)!;
     const plan = lowerKernel(f, r.module, proof);
     const gl = lowerKernelGl(f, r.module, proof);
-    if ('noGpu' in plan || 'noWebgl2' in gl)
+    const wgslOnly = KERNEL_NAMES_WGSL_ONLY.has(proof.fn);
+    if ('noGpu' in plan || ('noWebgl2' in gl && !wgslOnly))
       throw new Error(`compile-gate: kernel-names/${proof.fn} has no GPU or WebGL2 text`);
     return {
       id: `kernel-names/${proof.fn}`,
       wgsl: emitModule(plan.module),
-      glsl: { vertex: KERNEL_VS, fragment: emitGlslModule(gl.loops[0]!.module, 'fragment') },
+      glsl:
+        'noWebgl2' in gl
+          ? null
+          : { vertex: KERNEL_VS, fragment: emitGlslModule(gl.loops[0]!.module, 'fragment') },
       pipeline: null,
       pipelineSkip: "a kernel function's loops, dispatched as compute",
     };
@@ -1307,6 +1321,15 @@ interface VO { pos: builtin<"position">; a_x: location<0, f32>; }
 /** The programs where an authored name has the spelling of a compiler temporary (#2140, Rule 3.2),
  *  judged as examples are. */
 const TEMPORARY_NAME_EXAMPLES = TEMPORARY_NAME_SOURCES.map(({ id, source }) => {
+  const c = compile(source);
+  const errors = c.diagnostics.filter((d) => d.category === 'error');
+  if (errors.length > 0) throw new Error(`${id} does not compile: ${errors[0]!.message}`);
+  return { id, module: c.module, renderable: true };
+});
+
+/** The programs where an authored name has the spelling of a helper the compiler adds (#2141,
+ *  Rule 3.2), judged as examples are. */
+const HELPER_NAME_EXAMPLES = HELPER_NAME_SOURCES.map(({ id, source }) => {
   const c = compile(source);
   const errors = c.diagnostics.filter((d) => d.category === 'error');
   if (errors.length > 0) throw new Error(`${id} does not compile: ${errors[0]!.message}`);
@@ -2336,6 +2359,7 @@ function jobs(): Job[] {
     ...ENDLESS_LOOP_EXAMPLES,
     ...SHADOWED_CALL_EXAMPLES,
     ...TEMPORARY_NAME_EXAMPLES,
+    ...HELPER_NAME_EXAMPLES,
     ...CONST_CALL_EXAMPLES,
     ...CONST_BIND_EXAMPLES,
     ...ENTRY_IO_EXAMPLES,

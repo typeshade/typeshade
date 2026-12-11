@@ -2,9 +2,14 @@ import type { ModuleDecl, Stmt } from '../../ir/nodes.js';
 import { mapStmtExpr } from '../../ir/visit.js';
 import { WGSL_RESERVED } from '../../reserved-words.js';
 
-export const KERNEL_WRITER_NAMES: ReadonlySet<string> = new Set(
-  '_k _kc _live _gid _nwg _wid _start _n _dispatch _out'.split(' '),
+export const KERNEL_ENTRY_NAMES: ReadonlySet<string> = new Set(
+  '_k _kc _live _gid _nwg _wid _out _p _c'.split(' '),
 );
+
+export const KERNEL_WRITER_NAMES: ReadonlySet<string> = new Set([
+  ...KERNEL_ENTRY_NAMES,
+  ...'_start _n _dispatch'.split(' '),
+]);
 
 export function argsRefusal(
   taken: ReadonlySet<string>,
