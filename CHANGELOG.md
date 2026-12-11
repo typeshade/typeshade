@@ -220,6 +220,8 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
 
 ### Fixed
 
+- **Unrolled copies of the loop locals `t` and `_t` no longer share one name** (#2149, Rule 3.2). The copy name stripped one leading underscore, so `t` and `_t` both became `_u0_t`, and WebGL2 and WebGPU drew 51 where the CPU oracle drew 46. Each copy local now takes a distinct stem, with no leading or trailing underscore. A copy name also skips every name that the function can see: its parameters, its locals and the names of the module (consts, structs, bindings, functions, vars, externs, overrides). Before: a parameter `_u0_t` or a module const `_u0_t` gave `let _u0_t = a; r += (_u0_t + _u0_t);`, and the GPU read the copy (15 where the CPU oracle gives 19; WGSL read 35 where it gives 219). After: the copies are `_u1_t` and `_u2_t`. Bundle budgets set to the measured size (OD-18): `typeshade/runtime` bytes 198072 to 198279, split total 200145 to 200368; `typeshade/emit` bytes, split initial and split total 131271 to 131456; `typeshade/fuse` bytes 128678 to 128869, split total 129050 to 129278.
+
 - **A Node build script that imports `compile()` and `reflect()` from their source files type-checks with no DOM lib** (#2199, `Change: none`, bug fix). `src/core/device-info.ts` read a WebGL2 context as `WebGL2RenderingContext`, the one DOM name in the compiler's import graph. It now reads the four members it uses through a structural interface. No export changes. `src/node-consumer-policy.test.ts` type-checks `src/compiler/ts/compile.ts` and `src/core/reflect.ts` with `strict`, `lib: ["ESNext"]` and `types: ["node"]`. The `.` entry still reaches the WebGL2 runtime, because it exports `createDevice`; proposal 0179 (#2204) drafts a compiler-only entry. Eight type-only imports also carry `type` now, for a consumer with `verbatimModuleSyntax`. Bundle budgets set to the measured size (OD-18, ceilings unchanged): the minifier gives other short names, at the same raw size. `typeshade/runtime` split initial 64906 to 64910 (+4), split total 200093 to 200097 (+4); `typeshade/fuse` split total 128967 to 128969 (+2).
 - **Two `uniform<P>` bindings of one struct compile for WebGL2, and `reflect()` names the GLSL
   block of each uniform binding** (change 0178, #2198). The GLSL ES 3.00 emit of a module-owned
@@ -268,6 +270,20 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
   because the host asked `readDocument` for `/sub/a.shade.ts`. Now it asks for `sub/a.shade.ts`, as `compile()` does.
   An absolute file name reads absolute names, as before; closing a relative document makes the host read absolute names again. Open: two modules that the entry imports and that clash with
   each other are still located in the later one, and the editor of the entry does not show them.
+
+- **An entry parameter named like a name the GLSL writer declares takes a fresh GLSL spelling in `main()`**
+  (bug fix, Rule 3.2; closes #2132). Before, a vertex parameter `_sfetch: location<0, f32>`, a builtin-typed
+  parameter of that name, or a parameter of that name that a helper `v_impl` or `f_impl` took, hid the helper
+  `_sfetch(...)` in the stage that reads `storage`. ANGLE refused the shader with a "function name expected"
+  error. The parameter now joins the GLSL `members` table, as one named like a built-in function does, so
+  the attribute reads `a0_sfetch_` and the copy `_sfetch_`. WGSL, the manifest, the CPU oracle and the
+  diagnostics keep the authored name. A program without such a parameter emits the same bytes. Rule 3.2
+  and surface §62 now state the entry parameter and the entry struct field in two sentences: a vertex
+  input struct field of such a name keeps its spelling, since its attribute `a0_sfetch` hides nothing.
+  The predicate adds bytes to three bundles, so budgets rise to the measured numbers (OD-18; on `main` at
+  `964f110`, before to after): `typeshade/runtime` `bytes` 198279 to 198281; `typeshade/emit` `bytes`,
+  `split.initial` and `split.total` 131456 to 131469; `typeshade/fuse` `bytes` 128869 to 128877 and
+  `split.total` 129278 to 129288. Each is under its ceiling (202065, 133016, 131783, 132047).
 
 - **A function that ends in a loop that never exits needs no `return` after it** (bug fix, OD-13, Rule 12.6, left by
   #2124). Before, `export function f(x: f32): f32 { while (true) { return x; } }` and `for (;;) { return x; }` were
@@ -378,6 +394,20 @@ read-only resource.` or `Cannot assign to "t" — it is declared with const.` A 
   (the editor read `v * 2.` as a `number`). Now both halves take it. The same list with an element of the wrong
   size, `h([w * 2., q])` with a `vec2` `w`, is still refused by both halves with the one `TS8003`. The compiler
   is unchanged, and no diagnostic text changes. The change adds 0 bytes to each bundle.
+
+- **A host kernel with a local named `typeshade_frag_pos` keeps the WebGL2 tier** (bug fix, Rule 3.2;
+  closes #2133). Before, the WebGL2 lowering of a kernel added an entry parameter named
+  `typeshade_frag_pos`. A local or a helper local of that name made `k_gl0` declare it twice
+  (SD0020 / SD0112 `no-shadowed-local`), so the kernel lost the WebGL2 tier; the other tiers ran it. Now
+  the entry parameter takes a fresh GLSL spelling (`typeshade_frag_pos0`) when the module declares that
+  name, and the local becomes `typeshade_frag_pos_`. WGSL, the CPU oracle, the diagnostics and the
+  debugger keep the authored name. Measured on 22 names (the `GLSL_WRITER_GLOBALS` and the names the
+  kernel lowering adds), as a kernel local, a kernel helper local and a kernel helper parameter, with
+  `fuse` off and on: only `typeshade_frag_pos` lost the WebGL2 tier, and the values on WebGL2 and WebGPU equal
+  the CPU oracle. No name, diagnostic or export is added. A program with no such name emits the same
+  bytes. The change adds bytes to one bundle, so three budgets rise to the measured number (OD-18; on `main` at
+  `a7264c0`, before to after): `typeshade/emit` `bytes`, `split.initial` and `split.total` 131469 to 131492, under
+  the ceiling 133016.
 
 - **A local named like a name the GLSL writer declares takes a fresh GLSL spelling** (bug fix, Rule 3.2;
   closes #2129). Before, `let _sfetch = 0.25;` in a vertex or fragment entry, or a local or a parameter of
