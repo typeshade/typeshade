@@ -1694,3 +1694,145 @@ INFERENCE: they read as unbroken crests for two reasons. A broken bore keeps the
 - One error map run of B (step 3) ended without an output file. Its cause was not captured. The second run completed.
 - Not run: tests, lint and format of the repository, `refcheck`, `prepare`, the demo, WebGL2. The path-traced references were not rendered again.
 - Compiler findings: none new. `check.ts` passes; the GLSL warning TS8015 of the water and scene programs is the known one.
+
+## 24. Troughs, the shore zones, the far surf lines
+
+Configuration: start `c41a3921d`; commits `3b591cc1f` (step 1), `8faca6329` (step 2), `1f2ddadc7` (step 3), then the commit that adds this section. Chrome 158.0.8127.108, driver 610.88, Bun 1.4.2, adapter `nvidia / turing` (GeForce RTX 2080), Windows 11, `tools/runlow.ps1`, `duty=0.7`, one browser at a time. Drivers: `tools/still.sh`, `tools/ft.sh`, `tools/em.sh`, `tools/refrefl.sh` (new).
+
+Submissions: the 34 logs that remain hold 115,987 submissions, largest 9.8 ms (one wave submission of the reflection reference of B). **One run was stopped by the rule:** an upload submission of the first still of step 3 took 10.2 ms. No game ran (GPU load 1 % after it). The upload split of `tools/still.sh` and `tools/ft.sh` went from 8 to 6 ms and, after an upload of 9.6 ms, to 5 ms. The log of the stopped run was overwritten by its second run.
+
+Labels: FACT is an observed number, INFERENCE is a reading of the numbers, CHOICE is a value without a source.
+
+### 24.1 The reflected sky from troughs
+
+**By term first.** `tools/refrefl.sh` renders the reflection branch of the path-traced reference alone (`only=1`, the settings of the references of §17, 2000 spp, two seeds). `tools/reflterm.py` compares it, without the sun disc, with the present `sky * reflectance` (debug 24). The rest is the glitter-free reference minus that branch against the present value minus its reflection. Present over reference, pooled A to D, linear, R / G / B (`reflterm-24b.txt`, before):
+
+| term | below -0.15 m | -0.15 to 0 | 0 to 0.15 | 0.15 to 0.3 | above 0.3 |
+| --- | --- | --- | --- | --- | --- |
+| reflection | 1.25 / 1.22 / 1.19 | 1.28 / 1.27 / 1.25 | 1.19 / 1.22 / 1.23 | 1.07 / 1.07 / 1.10 | 0.86 / 0.88 / 0.93 |
+| rest | 1.59 / 1.09 / 1.00 | 1.09 / 0.97 / 0.86 | 0.89 / 0.90 / 0.85 | 0.85 / 0.92 / 0.88 | 1.32 / 1.17 / 1.10 |
+
+- FACT: the reflection is too bright below 0.15 m. In B, C and D it carries almost all of the excess.
+- FACT: in A (bed at 2 m) the excess of red in the troughs is mostly in the rest (1.67 there, reflection 1.14).
+
+**Change** (`src/glitter.shade.ts`, `src/water.shade.ts`): the share of the reflected ray that leaves the sea is the height-dependent Smith masking, `C(h)^Lambda` (Smith 1967, Heitz 2014; both from memory). `h` is the height over the swash level in units of `Hs / 4`, `Lambda` takes the slope variance of the three cascades. The rest of the ray reflects from the next wave: its face has the mean slope of the faces steeper than the ray, and it also passes the water light of this pixel. `skip=1024` turns it off. The cost is one sky read.
+
+CHOICE: the mirror direction alone, not the slope distribution, decides the hit; the face of the next wave; its water light is that of this pixel.
+
+Pooled A to D, mean absolute / signed block error, 8-bit:
+
+| state | R | G | B |
+| --- | --- | --- | --- |
+| §17 | 2.65 | 3.66 | 3.10 |
+| before (`c41a3921d`) | 3.16 / 2.81 | 3.81 / 3.15 | 3.21 / 2.07 |
+| after step 1 | 2.28 / 1.65 | 2.94 / 1.97 | 2.60 / 1.15 |
+| noise of the references | 0.37 | 1.45 | 2.05 |
+
+Present over reference by height (`tools/liftbins.py`, the table of §23.1):
+
+| | below -0.15 | -0.15 to 0 | 0 to 0.15 | 0.15 to 0.3 | above 0.3 |
+| --- | --- | --- | --- | --- | --- |
+| before | 1.33 / 1.14 / 1.09 | 1.27 / 1.19 / 1.11 | 1.13 / 1.09 / 1.05 | 1.05 / 1.02 / 1.00 | 0.92 / 1.03 / 1.00 |
+| after | 1.24 / 1.10 / 1.06 | 1.15 / 1.12 / 1.07 | 1.05 / 1.05 / 1.02 | 1.02 / 1.01 / 0.99 | 0.92 / 1.03 / 1.00 |
+| reflection alone, after | 1.12 / 1.14 / 1.13 | 1.15 / 1.18 / 1.18 | 1.09 / 1.16 / 1.18 | 1.04 / 1.06 / 1.09 | 0.86 / 0.88 / 0.93 |
+
+- FACT: the pooled error is now below that of §17 in all three channels.
+- FACT: the reflection is still 1.1 to 1.2 of the reference below 0.15 m, and below 1 above 0.3 m.
+
+Photos (`tools/metrics.sh`), L* / a* / b* / C* / g1rel:
+
+| scene | before | after |
+| --- | --- | --- |
+| A | 51.0 / -18.6 / -3.7 / 19.3 / 0.40 | 51.0 / -18.7 / -3.6 / 19.3 / 0.40 |
+| B | 33.9 / -4.8 / -15.8 / 16.8 / 0.33 | 32.6 / -4.8 / -16.7 / 17.6 / 0.33 |
+| C | 39.5 / -4.5 / -18.7 / 19.5 / 0.36 | 38.3 / -4.5 / -19.5 / 20.3 / 0.35 |
+| D | 16.4 / -5.1 / 4.7 / 7.9 / 0.31 | 15.5 / -5.3 / 3.9 / 7.4 / 0.31 |
+
+- FACT: L* of B moved further below its photo range (37.7 to 44.5). C stays inside it.
+- INFERENCE: the gap of B to the photos is not made of light that this renderer should keep: the reference agrees with the darker value.
+
+![B before and after, then C before and after](results-realgpu/crop-24-bc.png)
+
+### 24.2 Shore brightness and foam
+
+**By term** (`stills terms=`, debug 31 to 34, `tools/shoreterms.py`, `shoreterms-24.txt`). Mean linear radiance, R / G / B:
+
+| zone | depth, m (median) | total | bed | reflection | rest of water, foam |
+| --- | --- | --- | --- | --- | --- |
+| S1 shallow | 0.50 | .0178 / .0337 / .0346 | .0096 / .0167 / .0109 | .0062 / .0142 / .0213 | .0020 / .0028 / .0025 |
+| S1 deep | 1.03 | .0096 / .0271 / .0223 | .0053 / .0197 / .0136 | .0013 / .0029 / .0047 | .0021 / .0035 / .0034 |
+| S2 shallow | 1.67 | .0058 / .0232 / .0210 | .0025 / .0164 / .0117 | .0022 / .0050 / .0075 | .0011 / .0018 / .0019 |
+| S2 deep | 2.29 | .0028 / .0207 / .0170 | .0015 / .0180 / .0132 | .0005 / .0013 / .0021 | .0007 / .0014 / .0017 |
+| S3 shallow | 0.42 | .0170 / .0272 / .0202 | .0149 / .0234 / .0152 | .0007 / .0016 / .0026 | .0013 / .0022 / .0023 |
+| S3 deep | 0.55 | .0176 / .0331 / .0318 | .0106 / .0190 / .0124 | .0059 / .0124 / .0178 | .0011 / .0017 / .0016 |
+
+(S1 deep also has a sun term of about .0008.)
+
+Foam and depth under the surf mask (`tools/foamcheck.py`, `foamcheck-24.txt`):
+
+| camera | depth, m, p10 / p50 / p90 | mean foam cover | pixels L* >= 72 |
+| --- | --- | --- | --- |
+| S1 | 0.74 / 1.02 / 1.37 | 0.104 | 0.075 |
+| S2 | 1.49 / 2.32 / 2.87 | 0.016 | 0.005 |
+| S3 | 0.20 / 0.54 / 0.88 | 0.107 | 0.170 |
+| S2, band of the surf lines (y 0.455 to 0.54) | 0.83 / 1.21 / 1.87 | 0.092 | |
+
+Causes:
+
+- FACT: no "deep" zone is deep water. It is 0.55 to 2.3 m deep, and the bed is its largest term. The photo metric compares a shallow zone with open sea.
+- FACT: the surf mask of S2 lies in water of 1.5 to 2.9 m, outside the surf lines of this render. It was drawn on `sheet-8-shore.png`, where an older renderer put foam there. So the foam cover of S2 does not measure its surf.
+- FACT: in S1 the shallow zone is far and flat, so its sky reflection is five times that of the deep zone. In S3 the near and far zones are the other way round, and `dL` is negative for that reason.
+- FACT: in A, the reference scene with a bed, the present path is already brighter than the reference in red and green (24.1). More bed light would move it away from the reference.
+- INFERENCE: the gaps in `dL`, `da` and `db` come mostly from the scene (a shallow bay with no deep water in the masked zones) and from the view angle, not from a missing water term.
+- INFERENCE: S3 counts sun glitter as foam (0.170 against a cover of 0.107).
+
+**No value changed.** The sand albedo and the wet factor are sand material, which is out of scope. The surf-zone foam cover has no source here to calibrate against. Not modelled, found while looking: light that returns from the underside of the surface to the bed, and the reflection of the land in flat water. Neither was added: the first would raise the red excess of A, the second would darken the shallow zone.
+
+### 24.3 The far surf lines of S2
+
+Change (`src/water.shade.ts`): the surf foam (`surf.active`, `surf.residual`) is multiplied by a clump factor of noise at 3.5 and 9 m, between 0 and 1.8. These sizes stay visible at 200 m, where the fine octaves of the foam noise drop out. `skip=2048` turns it off. CHOICE: the sizes, the strengths and the limits. The bore profile was not changed.
+
+![the lines of S2, before above and after below](results-realgpu/crop-24-s2.png)
+
+![S1, before left and after right](results-realgpu/crop-24-s1.png)
+
+- FACT: the lines of S2 are thinner and broken in places. They are still lines.
+- Shore metrics, foamCov / edgeRel / dL / da / db / wbWidth:
+
+| camera | after step 1 (equal to §23.2) | after step 3 |
+| --- | --- | --- |
+| S1 | .085 / .369 / 5.7 / 8.8 / -4.5 / .046 | .084 / .376 / 5.1 / 8.4 / -4.5 / .046 |
+| S2 | .006 / .439 / 3.3 / 6.2 / -1.2 / 0 | .008 / .448 / 3.2 / 6.1 / -1.3 / 0 |
+| S3 | .182 / .288 / -4.0 / 0.2 / 8.2 / .093 | .202 / .286 / -3.6 / 0.0 / 7.9 / .102 |
+| photos, p10..p90 | .161..0.823 / .235..0.445 / 11.0..23.3 / -14.8..4.9 / 2.0..25.8 / .017..0.286 | |
+
+- FACT: step 1 moves no shore metric by more than 0.02.
+
+### 24.4 Frame time
+
+1920 x 1080, 600 frames, temporal AA, two submissions, host + submit, ms, median / p95 / max, at `1f2ddadc7`. Before: the "after" column of §23.5. A 10-second trial came first.
+
+| camera | before | after | frames above 16.6 ms after |
+| --- | --- | --- | --- |
+| A | 8.5 / 10.2 / 12.9 | 8.6 / 10.5 / 12.9 | 0 |
+| B | 7.4 / 9.7 / 14.5 | 8.0 / 10.0 / 12.1 | 0 |
+| C | 8.4 / 10.0 / 13.0 | 8.3 / 10.4 / 12.0 | 0 |
+| S1 | 10.4 / 12.8 / 15.4 | 11.0 / 13.0 / 15.0 | 0 |
+| S3 | 10.1 / 13.0 / 14.1 | 10.2 / 12.9 / 14.5 | 0 |
+| S1, wet sand | 10.6 / 12.9 / 14.2 | 10.7 / 12.9 / 14.5 | 0 |
+| S3, wet sand | 10.4 / 13.0 / 14.3 | 10.1 / 12.8 / 14.7 | 0 |
+
+- FACT: every maximum is under 16.6 ms.
+- FACT: the median rose by 0.6 ms in B and S1 and by 0.1 ms or less elsewhere. One run per camera does not separate this from run-to-run variation (§22.3).
+
+### 24.5 Deviations, not run, open
+
+- Deviation: step 2 changed no shader value (24.2).
+- Deviation: the stop rule tripped once (10.2 ms, upload).
+- Deviation: the first frame-time runs of this section had 400 frames. All seven were run again with 600.
+- Not run: tests, lint and format of the repository, `refcheck`, `prepare`, the demo, WebGL2, the error maps after step 3 (`p0` has no foam; INFERENCE: it is unchanged). The full references were not rendered again.
+- `check.ts` passes on `water.shade.ts` and `glitter.shade.ts`; the GLSL warning TS8015 is the known one. No new compiler finding.
+- Open: the reflection of troughs is still 1.1 to 1.2 of the reference; above 0.3 m it is 0.86.
+- Open: the red excess of A in the troughs, in the water and bed terms.
+- Open: shore masks that match the current renders, and a scene with deep water beside the shallows, before the shore metrics are used again.
+- Open: the S2 lines. A bore profile with a rough, uneven front was not tried.
