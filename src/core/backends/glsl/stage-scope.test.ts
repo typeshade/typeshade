@@ -51,12 +51,47 @@ describe('every example with a fragment entry and no vertex entry', () => {
       let vertex: string;
       try {
         vertex = emitGlslStages(e.module).vertex;
-      } catch {
+      } catch (e) {
+        if (!String(e).includes('missing capabilities: packed')) throw e;
         continue;
       }
       emitted += 1;
       expect(vertex, e.id).not.toContain('discard');
     }
     expect(emitted).toBeGreaterThan(0);
+  });
+});
+
+describe('the struct types a const or a var of a fragment-only module needs', () => {
+  const declared = (source: string): string | undefined =>
+    compile(`"use typeshade";\n${source}`, { fileName: 'probe.shade.ts' }).glsl?.vertex;
+
+  it('stay declared in the vertex text for a const', () => {
+    const vertex = declared(`
+interface S { a: f32; b: f32 }
+const K: S = { a: 1, b: 2 };
+@fragment
+export function fs(p: builtin<"position">): vec4 {
+  if (p.x > K.a) {
+    discard;
+  }
+  return vec4(K.b, 0, 0, 1);
+}
+`);
+    expect(vertex).toContain('struct S');
+    expect(vertex).not.toContain('discard');
+  });
+
+  it('stay declared in the vertex text for a module var', () => {
+    const vertex = declared(`
+interface S { a: f32; b: f32 }
+let g: S = { a: 1, b: 2 };
+@fragment
+export function fs(p: builtin<"position">): vec4 {
+  g.a = p.x;
+  return vec4(g.b, 0, 0, 1);
+}
+`);
+    expect(vertex).toContain('struct S');
   });
 });
