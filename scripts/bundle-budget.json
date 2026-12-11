@@ -1,29 +1,29 @@
 {
   "typeshade/runtime": {
-    "bytes": 198735,
+    "bytes": 198865,
     "floor": 17600,
     "split": {
-      "initial": 64913,
+      "initial": 64922,
       "floor": 18000,
       "total": 200800
     }
   },
   "typeshade/emit": {
-    "bytes": 132583,
+    "bytes": 132634,
     "floor": 44200,
     "split": {
-      "initial": 132583,
+      "initial": 132634,
       "floor": 47500,
-      "total": 132583
+      "total": 132634
     }
   },
   "typeshade/fuse": {
-    "bytes": 129396,
+    "bytes": 129448,
     "floor": 35700,
     "split": {
-      "initial": 17839,
+      "initial": 17873,
       "floor": 6700,
-      "total": 129684
+      "total": 129977
     }
   },
   "typeshade/algorithms": {

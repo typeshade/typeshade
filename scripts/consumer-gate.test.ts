@@ -23,7 +23,7 @@ function plantedErrors(
   const dir = mkdtempSync(join(tmpdir(), 'consumer-gate-'));
   try {
     writeFileSync(join(dir, 'planted.ts'), source);
-    const { all } = diagnosticsOf(dir, ['planted.ts'], optionsFor(ROOT, 'plain', setting));
+    const all = diagnosticsOf(dir, ['planted.ts'], optionsFor(ROOT, 'plain', setting));
     return all.length;
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -96,7 +96,7 @@ describe('consumer gate instrument', () => {
         join(dir, 'a.ts'),
         'export const a: number = "x";\nexport const b: number = "y";\n',
       );
-      const { all } = diagnosticsOf(dir, ['a.ts'], optionsFor(ROOT, 'plain', 'strict'));
+      const all = diagnosticsOf(dir, ['a.ts'], optionsFor(ROOT, 'plain', 'strict'));
       expect(countByFile(dir, all)).toEqual({ 'a.ts': 2 });
     } finally {
       rmSync(dir, { recursive: true, force: true });

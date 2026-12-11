@@ -36,18 +36,21 @@ export function optionsFor(
   return converted.options;
 }
 
-export function diagnosticsOf(root: string, files: readonly string[], options: ts.CompilerOptions) {
+export function diagnosticsOf(
+  root: string,
+  files: readonly string[],
+  options: ts.CompilerOptions,
+): ts.Diagnostic[] {
   const program = ts.createProgram({
     rootNames: files.map((file) => resolve(root, file)),
     options,
   });
-  const all = [
+  return [
     ...program.getOptionsDiagnostics(),
     ...program.getGlobalDiagnostics(),
     ...program.getSyntacticDiagnostics(),
     ...program.getSemanticDiagnostics(),
   ];
-  return { program, all };
 }
 
 export function countByFile(root: string, diagnostics: readonly ts.Diagnostic[]): FailingFiles {
@@ -76,7 +79,7 @@ export function measure(root: string): Record<Setting, FailingFiles> {
   for (const [entryClass, entries] of entriesByClass(root)) {
     for (const setting of SETTINGS) {
       const options = optionsFor(root, entryClass, setting);
-      const { all } = diagnosticsOf(
+      const all = diagnosticsOf(
         root,
         entries.map((entry) => entry.file),
         options,

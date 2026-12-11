@@ -192,11 +192,11 @@ interface GlContext {
   ): void;
   getError(): GLenum;
   getExtension(name: string): unknown;
-  getParameter(pname: GLenum): any;
+  getParameter(pname: GLenum): unknown;
   getProgramInfoLog(program: WebGLProgram): string | null;
-  getProgramParameter(program: WebGLProgram, pname: GLenum): any;
+  getProgramParameter(program: WebGLProgram, pname: GLenum): unknown;
   getShaderInfoLog(shader: WebGLShader): string | null;
-  getShaderParameter(shader: WebGLShader, pname: GLenum): any;
+  getShaderParameter(shader: WebGLShader, pname: GLenum): unknown;
   getUniformBlockIndex(program: WebGLProgram, uniformBlockName: string): GLuint;
   getUniformLocation(program: WebGLProgram, name: string): WebGLUniformLocation | null;
   isContextLost(): boolean;
