@@ -38,7 +38,6 @@ import { KERNEL_TREE, KERNEL_WORKGROUP } from '../kernel-tree.js';
 import { kernelWorkgroups, u } from '../kernel-workgroup.js';
 import { fnReads, fnWrites } from './effects.js';
 import {
-  ATOMIC_OF,
   argsRefusal,
   atomicArray,
   boolT,
@@ -79,6 +78,8 @@ import {
   pushCountsIn,
 } from './kernel-lower/push-counts.js';
 import { lowerCollections } from './kernel-lower/collections.js';
+import { scatterTargets } from './kernel-lower/scatter-targets.js';
+import { authoredIn, respelledKernel } from './kernel-lower-ir/respell-locals.js';
 
 export { KERNEL_WORKGROUP };
 
@@ -90,6 +91,12 @@ export function lowerKernel(
 ): KernelPlan | { readonly noGpu: string } {
   if (proof.shape !== undefined)
     return { noGpu: "its body is not the kernel call's shape (TS8070)" };
+  const respelled = respelledKernel(f, m, proof);
+  if (respelled !== undefined)
+    return authoredIn(
+      lowerKernel(respelled.fn, respelled.module, respelled.proof, options),
+      respelled.authored,
+    );
   const arrayNames = new Set(f.params.filter((p) => isRuntimeArray(p.type)).map((p) => p.name));
   const lastLoop = lastLoopOf(f.body);
   const stores = f.body.flatMap((st, i) => {
@@ -141,24 +148,9 @@ export function lowerKernel(
         noGpu: `parameter "${p.name}" is a texture a kernel call does not bind: it binds a texture_2d<f32> and a 2D storage texture`,
       };
   const textureNames = new Set(textures.map((p) => p.name));
-  const scatter = new Set<string>();
-  for (const v of proof.loops)
-    if (v.ok)
-      for (const w of v.writes)
-        if (w.kind === 'scatter') {
-          if (ATOMIC_OF[w.op] === undefined)
-            return { noGpu: `it scatters into "${w.name}" with ${w.op}, which no atomic does` };
-          if (!arrays.some((p) => p.name === w.name))
-            return { noGpu: `it scatters into "${w.name}", which is not a parameter` };
-          scatter.add(w.name);
-        }
-  for (const v of proof.loops)
-    if (v.ok)
-      for (const w of v.writes)
-        if (w.kind !== 'scatter' && scatter.has(w.name))
-          return {
-            noGpu: `a loop writes "${w.name}" in place, and another scatters into it`,
-          };
+  const targets = scatterTargets(proof, arrays);
+  if ('noGpu' in targets) return targets;
+  const scatter = targets.scatter;
   for (const p of scalars) {
     const why = notUniform(p.type, m);
     if (why !== undefined) return { noGpu: `parameter "${p.name}" is ${why}` };
