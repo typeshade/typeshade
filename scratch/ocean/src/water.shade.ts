@@ -605,6 +605,45 @@ export function fs(w: WaterVarying): vec4 {
   if (!straightSky && (nearer || w.world.y - bedHeight(w.world.xz) < 0.03)) {
     sheet = max(shoreLevel(straightBed.xz, max(-terrainSample(straightBed.xz).z, 0)) - straightBed.y, 0);
   }
+  // The foam and its derivatives come before this return, which differs from pixel to pixel. A
+  // derivative after it makes the compiler compute all of this twice (REPORT.md section 29).
+  const swash = swashState(w.ground, max(-still.z, 0));
+  // Foam on the edge of the swash: dense while the water runs up, a thin rest while it drains.
+  const thickness = max(w.world.y - terrainSample(w.world.xz).x, sheet);
+  let edgeFoam = (1 - smoothstep(0.02, 0.16, thickness)) * (1 - smoothstep(12, 30, -still.z)) * step(-0.5, still.z);
+  if (edgeFoam > 0) {
+    edgeFoam *= smoothstep(-0.35, 0.3, wnoise(w.ground / 1.3 + vec2(2.0, 8.0)));
+  }
+  const uprush = 1 - smoothstep(0.3, 0.55, swash.y);
+  const drained = exp(-max(swash.y - 0.35, 0) * 0.5 * V.swashPeriod / 3.53);
+  // V.foamScale sets the open-sea cover to the whitecap coverage of the wind (REPORT.md section 18).
+  // The surf zone and the swash write the same two amounts (REPORT.md section 20.2).
+  // The finest octaves of the foam noise drop out of a far pixel, and a broken crest becomes a smooth
+  // white line there. The foam of the surf zone is therefore also clumped at 3.5 and 9 m, which a far
+  // pixel still shows (a choice, from no source; REPORT.md section 24). V.skip 2048 leaves it out.
+  let clump = 1.0;
+  if (surf.residual > 0 && !skipped(2048)) {
+    clump = surfClump(w.ground + surf.shift);
+    if (surf.fade < 1) {
+      clump = mix(surfClump(w.ground + surf.shift + surf.carried), clump, surf.fade);
+    }
+  }
+  const active = max(foamAt.x * V.foamScale, max(surf.active * clump, edgeFoam * uprush));
+  const residual = max(foamAt.y * V.foamScale, max(surf.residual * clump, edgeFoam * 0.7 * drained));
+  const foamPixel = sqrt(footprint * narrow);
+  let froth: Foam = { cover: 0, thick: 0, age: 0, under: 0, height: 0 };
+  if (!skipped(4)) {
+    froth = foamLook(w.ground + surf.shift, active, residual, foamPixel);
+    // Foam of the surf zone, just after its pattern started again (REPORT.md section 28).
+    if (surf.fade < 1 && surf.residual > 0) {
+      const before = foamLook(w.ground + surf.shift + surf.carried, active, residual, foamPixel);
+      froth = { cover: mix(before.cover, froth.cover, surf.fade), thick: mix(before.thick, froth.thick, surf.fade), age: mix(before.age, froth.age, surf.fade), under: mix(before.under, froth.under, surf.fade), height: mix(before.height, froth.height, surf.fade) };
+    }
+  }
+  const sx = dpdx(w.world);
+  const sy = dpdy(w.world);
+  const riseX = dpdx(froth.height);
+  const riseY = dpdy(froth.height);
   if (V.waterOff > 0 || (nearer && sheet <= 0)) {
     if (V.debug == 34) {
       return vec4(-1, 0, 0, 1);
@@ -628,7 +667,6 @@ export function fs(w: WaterVarying): vec4 {
     through = groundShade(vec3(hit.x, bedHeight(hit.xz), hit.z), true).radiance * transmittance(path);
   }
 
-  const swash = swashState(w.ground, max(-still.z, 0));
   const level = swash.x;
   // Light comes through the back of a thin wave (REPORT.md section 23).
   const lift = (w.world.y - level) / max(V.hs * w.amplitude, 0.3);
@@ -691,38 +729,6 @@ export function fs(w: WaterVarying): vec4 {
   }
 
   let color = leaving + sky * reflectance + sparkle;
-  // Foam on the edge of the swash: dense while the water runs up, a thin rest while it drains.
-  const thickness = max(w.world.y - terrainSample(w.world.xz).x, sheet);
-  let edgeFoam = (1 - smoothstep(0.02, 0.16, thickness)) * (1 - smoothstep(12, 30, -still.z)) * step(-0.5, still.z);
-  if (edgeFoam > 0) {
-    edgeFoam *= smoothstep(-0.35, 0.3, wnoise(w.ground / 1.3 + vec2(2.0, 8.0)));
-  }
-  const uprush = 1 - smoothstep(0.3, 0.55, swash.y);
-  const drained = exp(-max(swash.y - 0.35, 0) * 0.5 * V.swashPeriod / 3.53);
-  // V.foamScale sets the open-sea cover to the whitecap coverage of the wind (REPORT.md section 18).
-  // The surf zone and the swash write the same two amounts (REPORT.md section 20.2).
-  // The finest octaves of the foam noise drop out of a far pixel, and a broken crest becomes a smooth
-  // white line there. The foam of the surf zone is therefore also clumped at 3.5 and 9 m, which a far
-  // pixel still shows (a choice, from no source; REPORT.md section 24). V.skip 2048 leaves it out.
-  let clump = 1.0;
-  if (surf.residual > 0 && !skipped(2048)) {
-    clump = surfClump(w.ground + surf.shift);
-    if (surf.fade < 1) {
-      clump = mix(surfClump(w.ground + surf.shift + surf.carried), clump, surf.fade);
-    }
-  }
-  const active = max(foamAt.x * V.foamScale, max(surf.active * clump, edgeFoam * uprush));
-  const residual = max(foamAt.y * V.foamScale, max(surf.residual * clump, edgeFoam * 0.7 * drained));
-  const foamPixel = sqrt(footprint * narrow);
-  let froth: Foam = { cover: 0, thick: 0, age: 0, under: 0, height: 0 };
-  if (!skipped(4)) {
-    froth = foamLook(w.ground + surf.shift, active, residual, foamPixel);
-    // Foam of the surf zone, just after its pattern started again (REPORT.md section 28).
-    if (surf.fade < 1 && surf.residual > 0) {
-      const before = foamLook(w.ground + surf.shift + surf.carried, active, residual, foamPixel);
-      froth = { cover: mix(before.cover, froth.cover, surf.fade), thick: mix(before.thick, froth.thick, surf.fade), age: mix(before.age, froth.age, surf.fade), under: mix(before.under, froth.under, surf.fade), height: mix(before.height, froth.height, surf.fade) };
-    }
-  }
   let streak = 0.0;
   if (!skipped(8)) {
     streak = streakCover(w.ground, foamPixel);
@@ -737,12 +743,10 @@ export function fs(w: WaterVarying): vec4 {
   // The normal of the foam: the water normal, turned upward and bumped by the foam height
   // (surface gradient from screen derivatives, after M. Mikkelsen 2010; from memory).
   const base = normalize(n + vec3(0, 1, 0));
-  const sx = dpdx(w.world);
-  const sy = dpdy(w.world);
   const r1 = cross(sy, base);
   const r2 = cross(base, sx);
   const det = dot(sx, r1);
-  const bump = (r1 * dpdx(froth.height) + r2 * dpdy(froth.height)) * sign(det);
+  const bump = (r1 * riseX + r2 * riseY) * sign(det);
   const foamNormal = normalize(base * max(abs(det), 1e-9) - bump);
   const albedo = mix(0.68, FRESH_ALBEDO, froth.thick) * (1 - 0.12 * froth.age);
   const foamLight = V.sunIrradiance * max(dot(foamNormal, sun), 0) + V.skyIrradiance * (0.7 + 0.3 * foamNormal.y);

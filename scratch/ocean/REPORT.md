@@ -2153,3 +2153,67 @@ One upload of `cache=scene-A` with its map (mode `upload`), 1 MB bands. Largest 
 - Open: the cost of 28.5 and the frames above 16.6 ms.
 - Open: the veil in the fading share (28.4). The two patterns are mixed, not carried.
 - Open: the doubled one-frame change at F (26.2), 25.6 items 3 and 4, and the stop rule measuring the wait of `await submit()` (27.4).
+
+## 29. The cost of the fade: the compiler computed the foam twice
+
+Configuration: start `8198e9aaa`; the code and this section are one commit. 2026-12-11. Installed `chrome.exe` headless through Playwright, adapter `nvidia / turing` (GeForce RTX 2080), Windows 11, `tools/runlow.ps1`, `duty=0.7`, default `budgetms=5` and `upbudgetms=6`, one render per command, four submissions per frame (`bands=4`). Drivers: `tools/ft.sh`, `tools/still.sh`, `tools/motion.sh`.
+
+Labels: FACT is an observed number, INFERENCE is a reading of the numbers, CHOICE is a value without a source.
+
+### 29.1 Cause
+
+- FACT, from the emitted WGSL of `8198e9aaa`: `fs` held four calls of `foamLook`, not two. `dpdx(froth.height)` stood after a return that differs from pixel to pixel (`nearer && sheet <= 0`). WGSL's derivative uniformity rule refuses that, so the compiler computed `froth` a second time before the return (`froth_h9`) and took the derivative there. `edgeFoam` and `clump` were computed twice too. The body then computed all of it again for the colour.
+- FACT, from the same WGSL: a pixel that did not return ran `foamLook` twice, and a fading pixel ran it four times.
+- INFERENCE, from the source of 27: the code before the fade had two calls (one cloned, one in the body). So the fade was paid twice.
+
+### 29.2 Change
+
+- `water.shade.ts`: the lines from `swash` and the swash foam to `froth` now stand before the return, and `dpdx` and `dpdy` of `w.world` and `froth.height` are taken there. The lines of the foam are not changed. The emitted `fs` holds two calls of `foamLook`.
+- A pixel that returns early still computes the foam, as the cloned copy did before.
+
+### 29.3 Cost
+
+S3, `bands=4`. GPU pass times from timestamp queries, 100 frames, median ms. "27" is from 27.3. "28 again" is the code of `8198e9aaa`, run again in this session.
+
+| | 27 | 28 | 28 again | one loop | **29** |
+| --- | --- | --- | --- | --- | --- |
+| calls of `foamLook` in `fs` | | 4 | 4 | 1 | **2** |
+| water, four bands | 5.94 | 6.55 | 6.56 | 5.48 | **5.52** |
+| all passes | 7.52 | 8.12 | 8.13 | 7.04 | **7.08** |
+
+"One loop" is the same move, with the two places in a loop of one or two passes, which gives one call. It is not in the commit.
+
+600 frames, host + submit, ms:
+
+| | median | p95 | max | frames above 16.6 ms |
+| --- | --- | --- | --- | --- |
+| 27 | 14.1 | 16.1 | 18.1 | 12 |
+| 28 | 14.3 | 16.9 | 20.2 | 45 |
+| **29** | 13.5 | 15.9 | 20.2 | **6** |
+
+- FACT: the water passes take 1.04 ms less than in 28, and 0.42 ms less than before the fade (27).
+- FACT: the control run gives the numbers of 28.5 again, so the difference does not come from the session.
+- FACT: one call or two make 0.04 ms of difference. INFERENCE: the second call site in the source, which 28.5 named, is not the cause.
+- INFERENCE: the cost that 28.5 saw as independent of the share of fading pixels was the cloned copy and its larger shader. The two were not separated.
+- CHOICE: the form with two calls is kept. It moves lines and changes none.
+- No second 600-frame run: the task asked for one only if the count stayed well above 12. The count of frames above 16.6 ms is a sum of submission waits (27.3), and one run does not give its spread.
+
+### 29.4 Picture and motion
+
+- FACT: the still of F is equal to `still-7-28-F.png`, pixel for pixel (`tools/diff.mjs`: max 0).
+- FACT: every line of the motion reports of F and S3 below the first is equal to the "after" reports of 28.3. The opacity change at a label jump stays .025 and .033.
+
+### 29.5 A finding about the compiler
+
+- FACT: to satisfy derivative uniformity, the compiler computes the operand of a derivative before the return and keeps the later computation. The WGSL holds the same work twice, with no diagnostic.
+- FACT: with the loop of 29.3 in its old place, the compiler could not clone it and refused the shader with TS8052 in both halves ("its operand is computed in a loop whose trip count is not a constant").
+- Open: whether the compiler can reuse the early value instead of computing it again. That is a change to `src/`, outside this branch.
+
+### 29.6 Runs, deviations, not run, open
+
+- 8 GPU runs, the 10-second trial first: trial, pass times (29), pass times (one loop), pass times (28 again), still F, motion F, motion S3, 600 frames. **No trip.** No game process was seen.
+- Submissions above the 8 ms target and under the 10 ms stop: 3. Two are in the run of the pass times of 29 (largest 8.7 ms, an upload of `foam`), one is a `sim` step of the motion run of F (9.2 ms). The largest frame submission was 7.6 ms.
+- Deviation: the task named two ways (the second call only in the fading share, or shared work). Neither was used. The second call already ran only in the fading share, and the cost was the clone.
+- Not run: frame time of A, B, C and S1, motion at C, a run without the fade on the new order, tests, lint and format of the repository, `refcheck`, `errormap`, `prepare`, the demo, WebGL2. `check.ts` passes on `water.shade.ts` in both halves. The GLSL warning TS8015 is the known one.
+- Open: the clone of 29.5.
+- Open: the veil in the fading share (28.4), the doubled one-frame change at F (26.2), 25.6 items 3 and 4, and the stop rule measuring the wait of `await submit()` (27.4).
