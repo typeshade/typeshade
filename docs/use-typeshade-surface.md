@@ -8118,8 +8118,8 @@ predeclared name in the whole module. On GLSL these names are the built-in funct
 hide the builtin `fract` that `random(p)` expands to. A binding that the host does not own takes a
 fresh spelling when it is named like another module name. A kernel array parameter is such a
 binding. The same holds for a binding named like a name the GLSL writer declares (`_sfetch`).
-An entry parameter or an entry struct field of such a name takes a fresh GLSL spelling too, the same
-on both sides of a varying.
+An entry parameter of such a name takes a fresh GLSL spelling too, in every stage.
+An entry struct field of such a name takes one on a varying, the same on both sides.
 An entry struct field named like a GLSL built-in function (`sqrt`, `mix`, `texelFetch`) takes one as
 an entry parameter does. Otherwise `in float sqrt;` hides the function where the stage calls it.
 `emitted` in the reflection says the spelling. A local or a helper parameter named like a builtin
