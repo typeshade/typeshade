@@ -1,0 +1,215 @@
+{
+ "config": {
+  "mode": "full",
+  "thr": 2,
+  "slots": 256,
+  "inflight": 6,
+  "horizon": 600,
+  "prefetch": 1,
+  "duration": 30000,
+  "data": "/data",
+  "uploadsPerFrame": 6,
+  "first": 256,
+  "thrs": [
+   1,
+   2,
+   4
+  ]
+ },
+ "firstFrame": {
+  "ms": 974.3000000002794,
+  "absMs": 1273.6999999997206,
+  "bytes": 5435067,
+  "fetchedMs": 794.5,
+  "uploadedMs": 837.8999999999069
+ },
+ "requests": 21,
+ "mbFetched": 5.435067,
+ "device": true,
+ "serverLog": [
+  {
+   "url": "/",
+   "bytes": 258,
+   "latency": 0,
+   "arrived": 859.778194,
+   "doneAt": 865.140403,
+   "aborted": false
+  },
+  {
+   "url": "/app.js",
+   "bytes": 57990,
+   "latency": 267.2339688708016,
+   "arrived": 876.8765890000001,
+   "doneAt": 1151.6045940000001,
+   "aborted": false
+  },
+  {
+   "url": "/data/c0.bin",
+   "bytes": 262144,
+   "latency": 83.83022290308335,
+   "arrived": 1162.5929820000001,
+   "doneAt": 1270.254374,
+   "aborted": false
+  },
+  {
+   "url": "/data/c13.bin",
+   "bytes": 262144,
+   "latency": 41.48562654699749,
+   "arrived": 1277.137972,
+   "doneAt": 1349.950208,
+   "aborted": false
+  },
+  {
+   "url": "/data/c17.bin",
+   "bytes": 262144,
+   "latency": 395.55138200532787,
+   "arrived": 1279.121546,
+   "doneAt": 1744.524527,
+   "aborted": false
+  },
+  {
+   "url": "/data/c19.bin",
+   "bytes": 262144,
+   "latency": 101.81268262617728,
+   "arrived": 1279.307244,
+   "doneAt": 1458.307964,
+   "aborted": false
+  },
+  {
+   "url": "/data/c20.bin",
+   "bytes": 192187,
+   "latency": 108.53365312149116,
+   "arrived": 1279.516212,
+   "doneAt": 1452.186185,
+   "aborted": false
+  },
+  {
+   "url": "/data/c1.bin",
+   "bytes": 262144,
+   "latency": 88.2229535535044,
+   "arrived": 1279.59984,
+   "doneAt": 1421.723394,
+   "aborted": false
+  },
+  {
+   "url": "/data/c2.bin",
+   "bytes": 262144,
+   "latency": 49.40412609116193,
+   "arrived": 1279.702741,
+   "doneAt": 1360.858791,
+   "aborted": false
+  },
+  {
+   "url": "/data/c3.bin",
+   "bytes": 262144,
+   "latency": 22.329327002547608,
+   "arrived": 1352.123074,
+   "doneAt": 1448.484166,
+   "aborted": false
+  },
+  {
+   "url": "/data/c5.bin",
+   "bytes": 262144,
+   "latency": 54.970166111480836,
+   "arrived": 1363.242289,
+   "doneAt": 1468.562022,
+   "aborted": false
+  },
+  {
+   "url": "/data/c6.bin",
+   "bytes": 262144,
+   "latency": 122.76578167164644,
+   "arrived": 1423.905379,
+   "doneAt": 1584.686163,
+   "aborted": false
+  },
+  {
+   "url": "/data/c7.bin",
+   "bytes": 262144,
+   "latency": 100.443597471542,
+   "arrived": 1450.601834,
+   "doneAt": 1589.829413,
+   "aborted": false
+  },
+  {
+   "url": "/data/c8.bin",
+   "bytes": 262144,
+   "latency": 186.27850897155673,
+   "arrived": 1453.991971,
+   "doneAt": 1663.766817,
+   "aborted": false
+  },
+  {
+   "url": "/data/c9.bin",
+   "bytes": 262144,
+   "latency": 196.66954112076735,
+   "arrived": 1460.732875,
+   "doneAt": 1714.34047,
+   "aborted": false
+  },
+  {
+   "url": "/data/c10.bin",
+   "bytes": 262144,
+   "latency": 239.41967231737297,
+   "arrived": 1470.224202,
+   "doneAt": 1767.517255,
+   "aborted": false
+  },
+  {
+   "url": "/data/c11.bin",
+   "bytes": 262144,
+   "latency": 74.51343035662633,
+   "arrived": 1587.110847,
+   "doneAt": 1724.543989,
+   "aborted": false
+  },
+  {
+   "url": "/data/c12.bin",
+   "bytes": 262144,
+   "latency": 112.27268290405482,
+   "arrived": 1591.830348,
+   "doneAt": 1765.275703,
+   "aborted": false
+  },
+  {
+   "url": "/data/c16.bin",
+   "bytes": 262144,
+   "latency": 260.88637762736647,
+   "arrived": 1665.938593,
+   "doneAt": 1948.179653,
+   "aborted": false
+  },
+  {
+   "url": "/data/c18.bin",
+   "bytes": 262144,
+   "latency": 111.55012996009651,
+   "arrived": 1716.572187,
+   "doneAt": 1868.0643870000001,
+   "aborted": false
+  },
+  {
+   "url": "/data/c4.bin",
+   "bytes": 262144,
+   "latency": 76.73494411056014,
+   "arrived": 1726.6763680000001,
+   "doneAt": 1825.402267,
+   "aborted": false
+  },
+  {
+   "url": "/data/c14.bin",
+   "bytes": 262144,
+   "latency": 139.934086471558,
+   "arrived": 1746.56814,
+   "doneAt": 1907.61287,
+   "aborted": false
+  },
+  {
+   "url": "/data/c15.bin",
+   "bytes": 262144,
+   "latency": 63.413174418831375,
+   "arrived": 1767.23675,
+   "doneAt": 1870.911765,
+   "aborted": false
+  }
+ ]
+}
