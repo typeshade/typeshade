@@ -10,6 +10,7 @@ import {
 import { runGlCompute, type GlComputeReport } from '../gl-compute.js';
 import type { GlComputeProgram } from '../passes/gl-compute.js';
 import { uploadImage } from '../gl-image.js';
+import type { WebGL2RenderingContext, WebGLTexture } from '../gl-types.js';
 
 const ENTRY_SAMPLER_UNITS = 8;
 

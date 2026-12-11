@@ -125,6 +125,7 @@ import {
   type Image,
   type Layout,
 } from './host-entry.js';
+import type { EntryTierFit } from './host-compute/tier-fit.js';
 
 /** A parameter of a kernel function, as the generated module writes it. */
 export type KernelParam =
@@ -1256,11 +1257,7 @@ async function syncAll(
 
 /** What one tier of the call layer makes of a checked call (Rule 11.8): the reason it cannot run
  *  the call, or what it runs the call with. */
-export type TierFit =
-  | { readonly why: string }
-  | { readonly why?: undefined; readonly tier: 'webgpu'; readonly d: GpuDevice }
-  | { readonly why?: undefined; readonly tier: 'webgl2'; readonly gl: WebGL2RenderingContext }
-  | { readonly why?: undefined; readonly tier: 'cpu' };
+export type TierFit = EntryTierFit;
 
 /**
  * Whether `tier` can run the checked call `c` of `k` for `owner` (Rule 11.8). It gives the WebGPU

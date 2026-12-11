@@ -152,6 +152,19 @@ format: 'rgba8unorm' }, smooth: { magFilter: 'linear' } } })`. Bundle budgets se
 
 ### Changed
 
+- **A consumer with `lib: ["ESNext"]` and `types: []` meets no DOM name in the Node entries, and a
+  gate holds the options of a consumer** (change 0182, stage S1, issue #2199).
+  `src/core/gl-types.ts` gives `WebGL2RenderingContext` and its handle types: the host's own type
+  where the DOM lib is loaded, a structural type of the members `src/core` uses where it is not.
+  `console`, `URL` and `navigator` are read through `globalThis` at each call
+  (`src/core/host-globals.ts`). `bun run build` runs `scripts/consumer-gate.ts`: each export of
+  `package.json` type-checks with 0 errors under `strict`, `verbatimModuleSyntax` and
+  `isolatedModules`, and `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes` and
+  `noPropertyAccessFromIndexSignature` are held by `scripts/consumer-gate-baseline.json`, which a
+  later stage shrinks. Bundle budgets rose by the measured bytes: `typeshade/runtime` +130
+  (`split.initial` +21, `split.total` +22), `typeshade/emit` +51, `typeshade/fuse` +52 (`split.initial` +34,
+  `split.total` +293); the eager slack of the lazy compiler rose from 6192 to 6255 raw bytes.
+
 - **A texture format that a WebGL2 Device does not hold is refused with the formats that the CPU holds** (change 0174, milestone 3, part 7). The refusal now lists the formats that a kernel call can hold in CPU memory. Bundle (gzip): `typeshade/runtime` `bytes` rises from 197850 to 197921, `split.initial` from 64881 to 64906 and `split.total` from 200069 to 200093. `typeshade/fuse` `bytes` rises from 128592 to 128597 and `split.total` from 128965 to 128967. Each number is under its ceiling (`scripts/bundle-ceiling.json`), and no ceiling changes.
 - **`createDevice` keeps the device-limit behaviour of `createRuntime`** (change 0174, milestone 3, part 6). It raises `maxBufferSize` to cover a named binding size, drops a named limit for an adapter or host device that reports none, and gives the Runtime the real adapter limits, so "This adapter supports no more." is reachable. A texture format that a WebGL2 Device does not hold is refused naming the `webgl2` tier, not the CPU tier. Bundle (gzip): `typeshade/runtime` `bytes` rises from 197675 to 197850, `split.initial` from 64729 to 64881 and `split.total` from 199932 to 200069. `typeshade/fuse` `bytes` rises from 128506 to 128592 and `split.total` from 128899 to 128965. Each number is under its ceiling (`scripts/bundle-ceiling.json`), and no ceiling changes.
 - **The refusal texts of `configure()` and of the option keys name the Device** (change 0174, milestone 3, part 5). A text that told a host to pass `createRuntime(…)` tells it to open a device with `createDevice(…)` and pass `{ device: device.native }`, and the unknown-key refusals of `sampler()` and `texture()` say `device.`. Bundle (OD-18, measured on `typeshade/runtime`): `bytes` 197666 to 197675, `split.initial` 64715 to 64729 and `split.total` 199918 to 199932. Each is under its ceiling.

@@ -29,6 +29,7 @@ Standalone tooling of the repository: gates, bakers, policy checks, benchmarks, 
 | Run a gate                 | `package.json` scripts `gate:*`; entries `compile-gate.ts`, `gpu-differential.ts`, `user-journey.ts`, `perf-gate.ts`, `render-rt-golden.ts`, `bundle-boundary.ts`           |
 | Add a GPU differential arm | `gpu-differential.ts` imports each arm: `class-arm.ts`, `common-modules-arm.ts`, `libm-arm.ts`, `resident-failure-arm.ts`, `resource-call-arm.ts`, `rhi-conformance-arm.ts` |
 | Browser launch for a gate  | `gate-browser.ts`, `gate-children.ts`                                                                                                                                       |
+| Consumer type gate         | `consumer-gate.ts` (`bun run build` runs it), `consumer-gate/`, `consumer-gate-baseline.json` (change 0182)                                                                 |
 | Re-bake a generated file   | `bake-*.ts`; run the matching `bake:*` script                                                                                                                               |
 | Prose and trace checks     | `doc-refs.ts`, `doc-impact.ts`, `ifchange.ts`, `changes.ts`, `rule-citation.ts`, `reqs-sync.ts`, `doorstop-check.py`                                                        |
 | Commit policy              | `precommit.ts`, `hook-target.ts`, `install-hooks.ts`                                                                                                                        |

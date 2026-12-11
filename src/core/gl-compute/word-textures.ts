@@ -1,4 +1,5 @@
 import type { GlComputeLayout } from '../passes/gl-compute.js';
+import type { WebGL2RenderingContext, WebGLTexture } from '../gl-types.js';
 
 export const BATCH_LAYERS = 64;
 

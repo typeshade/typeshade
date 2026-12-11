@@ -1,4 +1,5 @@
 import type { TIERS } from '../../tiers.js';
+import type { WebGL2RenderingContext } from '../../gl-types.js';
 
 /** The tiers, most-capable first (`core/tiers.ts`, the one list the call layer reads too).
  *  The default `prefer` order is that list's. */

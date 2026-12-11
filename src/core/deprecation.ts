@@ -5,7 +5,9 @@
 // `configure()` still works as before; its first call in a
 // context prints one warning with the form that replaces it, and no later call prints again
 // (Rule 11.8).
-// Like the rest of `typeshade/runtime` it imports nothing.
+// Like the rest of `typeshade/runtime` it imports no compiler.
+
+import { hostConsole } from './host-globals.js';
 
 const warned = new Set<string>();
 
@@ -13,7 +15,7 @@ const warned = new Set<string>();
 export function warnDeprecated(name: string, message: string, change = '0138'): void {
   if (warned.has(name)) return;
   warned.add(name);
-  console.warn(`typeshade: ${name} is deprecated (change ${change}). ${message}`);
+  hostConsole().warn(`typeshade: ${name} is deprecated (change ${change}). ${message}`);
 }
 
 /** Whether `name` has warned, for the tests. */

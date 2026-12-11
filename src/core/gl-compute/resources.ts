@@ -1,3 +1,12 @@
+import type {
+  WebGL2RenderingContext,
+  WebGLBuffer,
+  WebGLFramebuffer,
+  WebGLTexture,
+  WebGLTransformFeedback,
+  WebGLVertexArrayObject,
+} from '../gl-types.js';
+
 export class GlResources {
   private readonly releases: (() => void)[] = [];
 

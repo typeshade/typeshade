@@ -1,3 +1,5 @@
+import type { WebGLSampler, WebGLTexture } from '../gl-types.js';
+
 export interface GlComputeInput {
   readonly workgroups: readonly [number, number, number];
   readonly memory: Readonly<Record<string, Uint32Array>>;
