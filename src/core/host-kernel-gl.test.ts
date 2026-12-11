@@ -1,0 +1,68 @@
+import { describe, expect, it, vi } from 'vitest';
+import { recordingGl } from '../runtime/testing/gl-names-fixtures.js';
+import type { GlSource } from './gl-source.js';
+import { compileLoops, onWebgl2, programOf, type KernelGlLoop } from './host-kernel-gl.js';
+
+const FRAGMENT = '#version 300 es\nprecision highp float;\nvoid main() {}\n';
+
+const loopOf = (glsl: KernelGlLoop['glsl']): KernelGlLoop => ({
+  glsl,
+  out: 'out',
+  outScalar: 'f32',
+  reads: [],
+  uniforms: [],
+});
+
+const sourced = (): { source: GlSource; load: ReturnType<typeof vi.fn> } => {
+  const load = vi.fn(async () => ({ g0: FRAGMENT }));
+  return { source: { load, key: 'g0' }, load };
+};
+
+const sources = (calls: [string, unknown[]][]): unknown[] =>
+  calls.filter(([name]) => name === 'shaderSource').map(([, args]) => args[1]);
+
+describe('a kernel loop whose GLSL a face loads when the WebGL2 tier first runs it', () => {
+  it('loads the module once, then compiles the text it holds', async () => {
+    const { source, load } = sourced();
+    const loop = loopOf(source);
+    const { gl, calls } = recordingGl();
+    expect(load).not.toHaveBeenCalled();
+    await compileLoops(gl, [loop]);
+    await compileLoops(gl, [loop]);
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(sources(calls)).toContain(FRAGMENT);
+    expect(calls.filter(([name]) => name === 'linkProgram')).toHaveLength(1);
+  });
+
+  it('runs the loop on the program that the load compiled, and compiles nothing again', async () => {
+    const { source } = sourced();
+    const loop = loopOf(source);
+    const { gl, calls } = recordingGl();
+    const arrays = new Map<string, unknown>([['out', new Float32Array(3)]]);
+    await compileLoops(gl, [loop]);
+    const compiled = calls.length;
+    onWebgl2(gl, loop, arrays, new Map(), 0, 1, 3);
+    const after = calls.slice(compiled).map(([name]) => name);
+    expect(after).toContain('drawArrays');
+    expect(after).not.toContain('createShader');
+    expect(after).not.toContain('linkProgram');
+  });
+
+  it('refuses to compile a program whose module has not loaded', () => {
+    const { source, load } = sourced();
+    expect(() => programOf(recordingGl().gl, loopOf(source))).toThrow(/not loaded yet/);
+    expect(load).not.toHaveBeenCalled();
+  });
+
+  it('compiles nothing when the module fails to load', async () => {
+    const { gl, calls } = recordingGl();
+    const failing: GlSource = {
+      load: async () => {
+        throw new Error('chunk 404');
+      },
+      key: 'g0',
+    };
+    await expect(compileLoops(gl, [loopOf(failing)])).rejects.toThrow('chunk 404');
+    expect(sources(calls)).toEqual([]);
+  });
+});

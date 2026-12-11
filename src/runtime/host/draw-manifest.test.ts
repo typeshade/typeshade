@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { GeneratedCpu } from '../../core/host-entry.js';
 import type { FragmentEntry } from '../../core/fragment-entry.js';
 import {
@@ -6,6 +6,7 @@ import {
   FULLSCREEN_VERTEX_NAME,
   FULLSCREEN_VERTEX_WGSL,
 } from '../../core/fullscreen-vertex.js';
+import { loadGlsl, type GlSource } from '../../core/gl-source.js';
 import { VERTEX, drawManifestOf } from './draw-manifest.js';
 
 const ENTRY: FragmentEntry = {
@@ -39,5 +40,17 @@ describe('the manifest of a fragment entry the runtime draws', () => {
       FULLSCREEN_VERTEX_GLSL,
     );
     expect(draw !== undefined && 'fragment' in draw ? draw.fragment : null).toBe(ENTRY.gl?.frag);
+  });
+
+  it('reads the GLSL of a lazy face only after the module has loaded, and only on WebGL2', async () => {
+    const load = vi.fn(async () => ({ f0: 'lazy fragment' }));
+    const source: GlSource = { load, key: 'f0' };
+    const lazy: FragmentEntry = { ...ENTRY, gl: { ...ENTRY.gl!, frag: source } };
+    expect(drawManifestOf(lazy, CPU, 'webgpu').gl).toBeUndefined();
+    expect(load).not.toHaveBeenCalled();
+    expect(() => drawManifestOf(lazy, CPU, 'webgl2')).toThrow(/not loaded yet/);
+    await loadGlsl(source);
+    const draw = drawManifestOf(lazy, CPU, 'webgl2').gl?.draws?.['shade'];
+    expect(draw !== undefined && 'fragment' in draw ? draw.fragment : null).toBe('lazy fragment');
   });
 });

@@ -24,7 +24,7 @@ table of `src/AGENTS.md` names the main modules. This file adds the rules for wo
 | Structs, unions, tagged values             | `structs.ts` and `structs/`, `union/`, `tagged/`                                                                  |
 | Number typing                              | `abstract-const.ts` and `abstract-const/`, `lit-coerce.ts`, `use-inference.ts`, `numeric.ts`, `numeric-suffix.ts` |
 | Optional values                            | `optional.ts` and `optional/`                                                                                     |
-| Host face and view of a shader file        | `host-face.ts` and `host-face/`, `host-view.ts`, `host-module.ts`                                                 |
+| Host face and view of a shader file        | `host-face.ts` and `host-face/`, `host-view.ts`, `host-module.ts`, `host-module-gl.ts`                            |
 | Loop bounds                                | `loop-bound/`                                                                                                     |
 | Refusal sentences and remedies             | `refused-names.ts`, `unknown-names.ts`, `remedies/`, `remedy-lines/`                                              |
 

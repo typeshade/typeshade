@@ -40,7 +40,6 @@ import { topLevelDeclarations } from './host-exports.js';
 import { type FaceExport, type HostExport } from './host-face-contracts.js';
 import { REASON } from './host-face-shared.js';
 import { moduleText } from './host-module.js';
-import { glModuleText, splitGlsl } from './host-module-gl.js';
 import { hostTypeOf, kernelArrayLayout } from './host-types.js';
 import { structNames, viewText, type Naming, type ViewTypes } from './host-view.js';
 import { collectionKeyOf, keyTypeText, keysOf } from './key-types.js';
@@ -255,8 +254,6 @@ export function hostFace(source: string, options: HostFaceOptions): HostFace {
     binding: bindingType,
     param: (fn, name) => byName.get(fn)?.params.find((p) => p.name === name)?.type,
   };
-  const split = options.glModule === undefined ? undefined : splitGlsl(logged);
-  const lazy = split !== undefined && split.texts.size > 0;
   return {
     diagnostics: r.diagnostics,
     exports: logged.map(reported),
@@ -268,19 +265,17 @@ export function hostFace(source: string, options: HostFaceOptions): HostFace {
       docs,
       typesOf,
     ),
-    code: moduleText(
+    ...moduleText(
       stem,
-      lazy ? split.exports : logged,
+      logged,
       gen,
       options.runtime ?? 'typeshade/runtime/internal',
       wgsl,
       wgslInteger,
       pack,
       hostContentReads(m),
-      log,
-      lazy ? options.glModule : undefined,
+      { log, glModule: options.glModule },
     ),
-    ...(lazy ? { gl: glModuleText(split.texts) } : {}),
     files,
   };
 }

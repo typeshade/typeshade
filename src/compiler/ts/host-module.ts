@@ -6,7 +6,7 @@ import { type Pack } from '../../core/manifest.js';
 import { hostContentReads } from './host-content-access.js';
 import type { HostFill } from './host-face/param-fill.js';
 import { type ClassExport, type FaceExport, type MemberCall } from './host-face-contracts.js';
-import { glLoaderLines, jsonWithGlsl } from './host-module-gl.js';
+import { glLoaderLines, glModuleText, jsonWithGlsl, splitGlsl } from './host-module-gl.js';
 import { REASON, baseClass, exportIdentifier, header, isRefused } from './host-face-shared.js';
 
 function holdsStructs(t: HostType): boolean {
@@ -20,18 +20,25 @@ const RT = '__ts_rt';
 
 const MOD = '__ts_m';
 
+export interface ModuleExtras {
+  readonly log?: ConsoleLog | undefined;
+  readonly glModule?: string | undefined;
+}
+
 export function moduleText(
   stem: string,
-  exports: readonly FaceExport[],
+  unsplit: readonly FaceExport[],
   gen: ReturnType<typeof generateModuleJs>,
   runtime: string,
   wgsl: string,
   wgslInteger: string | undefined,
   pack: Pack,
   contentReads: ReturnType<typeof hostContentReads>,
-  log?: ConsoleLog,
-  glModule?: string,
-): string {
+  { log, glModule }: ModuleExtras = {},
+): { readonly code: string; readonly gl?: string } {
+  const split = glModule === undefined ? undefined : splitGlsl(unsplit);
+  const lazy = split !== undefined && split.texts.size > 0;
+  const exports = lazy ? split.exports : unsplit;
   const q = (s: string): string => JSON.stringify(s);
   const consts = exports.filter((e) => e.kind === 'const');
   const constTable = consts.map((e) => `${q(e.const)}: ${gen.constIds.get(e.const)}`).join(', ');
@@ -52,7 +59,7 @@ export function moduleText(
     `})(/*#__PURE__*/ ${RT}.createCodegenRuntime({ consoleSink: ${RT}.hostConsole${specializes ? ', overrides: __ts_overrides' : ''} }));`,
     ...(specializes ? ['}', `const ${MOD} = /*#__PURE__*/ __ts_cpu();`] : []),
     `export default ${JSON.stringify(pack)};`,
-    ...(glModule === undefined ? [] : glLoaderLines(glModule)),
+    ...(lazy ? glLoaderLines(glModule!) : []),
   ];
   if (exports.some((e) => e.kind === 'compute' || e.kind === 'fragment')) {
     out.push(`const __ts_wgsl = ${q(wgsl)};`);
@@ -200,7 +207,7 @@ export function moduleText(
         `const ${bind(e.name)} = ${RT}.exportedBinding(${q(e.name)}, ${q(stem)}, ${classIds.get(e.cls)}${e.length !== undefined ? `, ${String(e.length)}` : ''});`,
       );
   if (bound.length > 0) out.push(`export { ${bound.join(', ')} };`);
-  return `${out.join('\n')}\n`;
+  return { code: `${out.join('\n')}\n`, ...(lazy ? { gl: glModuleText(split.texts) } : {}) };
 }
 
 function arityLine(
