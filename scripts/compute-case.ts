@@ -24,6 +24,9 @@
 // `across` keeps its angle, an `f64`, and its twiddle, a `vec2f64`, in locals across the barrier,
 // so the pass program carries each double in its record as two `f32` words, `hi` and `lo` (#970).
 //
+// `emulationNames` names a module constant `_phx_wg` and a helper `_phLoad`, as the pass program of the
+// WebGL2 tier declares them itself; each takes a fresh GLSL spelling there (#2141, Rule 3.2).
+//
 // `doubleStorage` writes scalar and vec2/3/4 doubles with nonzero low words, then reads
 // them across a storage barrier. Its f32 check magnifies the low word, so losing it cannot
 // hide within a relative comparison tolerance. Both GL tiers must run it (#1021).
@@ -139,6 +142,22 @@ let tile: workgroup<array<f32, 64>>;
   }
 }
 `,
+  emulationNames: `"use typeshade";
+
+declare const data: storage<array<f32>, "read_write">;
+let tile: workgroup<array<f32, 64>>;
+const _phx_wg = 2.;
+
+function _phLoad(a: f32): f32 {
+  return a * _phx_wg + 1.;
+}
+
+@compute([64, 1, 1]) export function names(li: builtin<"local_invocation_index">): void {
+  tile[li] = _phLoad(data[li]);
+  workgroupBarrier();
+  data[li] = tile[63 - li];
+}
+`,
 } as const;
 
 /** The cases that must run on both WebGL2 tiers, the call layer's and the program runtime's: a
@@ -149,6 +168,7 @@ export const ON_WEBGL2: readonly (keyof typeof COMPUTE_CASES)[] = [
   'butterfly',
   'across',
   'doubleStorage',
+  'emulationNames',
 ];
 
 /** A texture a program case binds, as the page makes it on each tier. */

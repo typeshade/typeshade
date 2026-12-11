@@ -1,6 +1,7 @@
 // Verifies: Rule 3.2 (docs/language-design.md; traced in reqs/).
 import { describe, expect, it } from 'vitest';
 import { bothTake } from '../../testing/both-halves.js';
+import { compileModule } from '../oracle.js';
 
 const HEADER = `"use typeshade";
 declare const st: storage<f32[]>;
@@ -104,11 +105,56 @@ describe('a helper that the compiler adds takes a name that no function of the m
         for (const name of defined) expect(name).not.toBe(helper.name);
         for (const text of texts) {
           for (const name of definedFunctions(text, stem)) {
-            expect(text).toContain(`${name}(`);
+            expect(text.split(`${name}(`).length - 1).toBeGreaterThanOrEqual(2);
             expect(text).not.toMatch(new RegExp(`${helper.name}\\(`, 'u'));
           }
         }
       });
     }
   }
+});
+
+describe('a helper name is never a name of the module nor a name with two underscores (#2141)', () => {
+  const COLLIDING = (n: string): string =>
+    HEADER +
+    vertexPair +
+    fragmentOf(
+      '',
+      `let ${n} = st[2]; let ${n}_ = st[3]; return vec4(smoothstep(st[0], st[1], ${n} + ${n}_), 0, 0, 1);`,
+    );
+
+  it('takes a numbered name when the name and the name with one underscore are taken', () => {
+    const both = bothTake(COLLIDING('_smoothstep_f32'));
+    for (const text of [both.result.wgsl ?? '', both.result.glsl?.fragment ?? '']) {
+      const defined = definedFunctions(text, 'smoothstep_f32');
+      expect(defined).toEqual(['_smoothstep_f32_1']);
+      expect(text).not.toContain('__');
+    }
+  });
+});
+
+describe('a call of an added helper computes the value of the authored call (#2141)', () => {
+  const run = (source: string, x: number): unknown => {
+    const cpu = compileModule(bothTake(source).result.module);
+    cpu.setBinding('st', [0, 4, 0.5, 0.75]);
+    return (cpu.fns as Record<string, (...a: unknown[]) => unknown>)['h']!(x);
+  };
+
+  it('smoothstep beside a local of its helper name', () => {
+    const source =
+      HEADER +
+      `function h(x: f32): f32 { let _smoothstep_f32 = x * 2.; return smoothstep(st[0], st[1], _smoothstep_f32); }\n` +
+      vertexPair +
+      fragmentOf('', 'return vec4(h(0.25), 0, 0, 1);');
+    expect(run(source, 1)).toBeCloseTo(0.5);
+  });
+
+  it('mod beside a local of its helper name', () => {
+    const source =
+      HEADER +
+      `function h(x: f32): f32 { let _mod_f32 = x; return mod(sin(_mod_f32), 0.5); }\n` +
+      vertexPair +
+      fragmentOf('', 'return vec4(h(0.25), 0, 0, 1);');
+    expect(run(source, 0.5)).toBeCloseTo(Math.sin(0.5));
+  });
 });

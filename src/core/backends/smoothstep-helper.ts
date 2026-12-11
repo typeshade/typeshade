@@ -52,7 +52,8 @@ export function smoothstepEqualEdges(m: ModuleDecl): ModuleDecl {
     if (h === undefined) {
       taken ??= namesInModule(m);
       let name = `_smoothstep_${tag}`;
-      while (taken.has(name)) name += '_';
+      if (taken.has(name)) name += '_';
+      for (let n = 1; taken.has(name); n++) name = `_smoothstep_${tag}_${String(n)}`;
       h = helperDecl(name, t);
       helpers.set(tag, h);
     }

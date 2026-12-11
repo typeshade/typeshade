@@ -68,7 +68,7 @@ export function buildGlCompute(
   entry: string,
   layout: GlComputeLayout = { width: GL_COMPUTE_WIDTH, layerRows: GL_COMPUTE_LAYER_ROWS },
 ): GlComputeProgram {
-  const m = clearEmulationNames(authored);
+  const { module: m, authoredUniforms } = clearEmulationNames(authored);
   validate(m);
   const fetch = fetchIn(layout);
   const W = layout.width;
@@ -436,7 +436,7 @@ export function buildGlCompute(
       throw new GlComputeError(`its GLSL declares no ${type} for "${t.name}"`);
   }
   const uniforms = programUniforms(pm, read, structs, names.uniformBlocks, blockNames);
-
+  uniforms.forEach((u) => (u.name = authoredUniforms.get(u.name) ?? u.name));
   const cuts: Record<number, 'barrier' | 'atomic' | 'log'> = {};
   const barriers: Record<number, { fn: string; line: string }> = {};
   for (const [p, c] of plan.cuts) {

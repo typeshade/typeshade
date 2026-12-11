@@ -225,16 +225,21 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
   a name that no module name had, but a local, a helper parameter, an entry parameter or an entry field of
   that spelling hid the helper where it was called. WebGL2 and Tint refused the shader (`let _mod_f32 = 0.25;`
   beside `mod(sin(st[0]), 0.5)`: `cannot use 'var _mod_f32' as call target`). A module constant, module
-  variable, helper function or struct named `_phLoad`, `_phStore`, `_phx_pc`, `_phx_run`, `_phx_wg`,
-  `_phx_ln` or `_phx_t0` beside a `@compute` entry made ANGLE refuse the WebGL2 pass program
-  (`redefinition`, `l-value required`). Now `namesInModule` of `src/core/passes/fresh-names.ts` lists the
-  names of every function of the module, and the two helpers take the first name past it (`_mod_f32_1`,
-  `_smoothstep_f32_`). A name that the pass program fixes cannot move, so `clearEmulationNames`
-  (`src/core/passes/gl-compute/emulation-names.ts`) gives an authored module name that begins `_ph` or
-  `_Ph` a fresh GLSL spelling (`ts_phx_wg_`) before the split. WGSL, the CPU oracle, the diagnostics and the
-  debugger keep the authored name. A program with none of these names emits the same bytes. Not covered: a
-  binding or an override of such a name, and a `@compute` entry named `_phx_run`. Rule 3.2 and surface
-  section 62 say which helper moves and which author name moves.
+  variable, helper function, struct or uniform binding named `_phLoad`, `_phStore`, `_phx_pc`, `_phx_run`,
+  `_phx_wg`, `_phx_ln`, `_phx_ctl` or `_phx_t0` beside a `@compute` entry made ANGLE refuse the WebGL2 pass
+  program (`redefinition`, `l-value required`). Now `namesInModule` of `src/core/passes/fresh-names.ts` lists
+  the names of every function of the module, and the two helpers take the first name past it (`_mod_f32_1`;
+  `_smoothstep_f32_`, then `_smoothstep_f32_1`, never a name with two underscores). A name that the pass
+  program fixes cannot move, so `clearEmulationNames` (`src/core/passes/gl-compute/emulation-names.ts`) gives
+  an authored module name that begins `_ph` or `_Ph` a fresh GLSL spelling (`ts_phx_wg_`) before the split,
+  and a call by name with no `declRef` to such a helper follows it. A uniform binding takes the spelling too,
+  and the `uniforms` record of the pass program keeps its authored `name` and gives the new `block`. WGSL, the
+  CPU oracle, the diagnostics and the debugger keep the authored name. A program with none of these names
+  emits the same bytes. Not covered: an override named like a name of the emulation (`_phx_pc`), which the
+  host sets by that name, so the pass program of that module still fails to compile. A cost: a module with a
+  `raw` statement and an authored name that begins `_ph` now throws `raw text cannot be rewritten` in
+  `buildGlCompute`, where it built before; only the IR API reaches it, since `raw` is not a `"use typeshade"`
+  form. Rule 3.2 and surface section 62 say which helper moves and which author name moves.
 - **An optimizer temporary no longer takes an authored name** (bug fix, Rule 3.2; closes #2140). Before, the
   passes that bind a repeated value seeded their counter past the locals of the function only. A temporary
   `_cse0` (GLSL), `_lc0` (WGSL), `_licm0` or `_gv0` took the name of an authored parameter, entry parameter,

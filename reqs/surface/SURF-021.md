@@ -3,7 +3,7 @@ active: true
 derived: false
 level: 21
 links:
-- RULE-0302: GWyFq5ES_ffSUfgVfZufksUNe3HnCtnRon3C1vW9C34=
+- RULE-0302: j4HkMV6-nWnXlFqZoF9zEkEFPYQO9_1MYFUuxNhCRVo=
 normative: true
 ref: ''
 reviewed: qthEO4mmCDKZluFJUoGyX5Zcr3vdGsLzd8V07BFBm8M=
