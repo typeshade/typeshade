@@ -152,6 +152,25 @@ format: 'rgba8unorm' }, smooth: { magFilter: 'linear' } } })`. Bundle budgets se
 
 ### Changed
 
+- **A WebGPU page loads no GLSL of a face, and a build that mentions no `fuse` carries no fuse
+  planner** (change 0183, stage 1, OD-19). The generated module of a shader file holds the GLSL of
+  each kernel loop and each fragment entry in a second module, which the Vite plugin serves as the
+  same file with the query `typeshade-gl` (the baked faces of `typeshade/algorithms` and
+  `typeshade/random` hold it in `face.gl.ts`). The WebGL2 tier loads it once, before the first
+  program of the module, in `tierFit` for a kernel call and in the draw's pipeline for a fragment
+  entry. A call keeps its contract, and the manifest stays one JSON object at schema 4. The Vite
+  plugin, in `vite build`, drops the planner chunk (`fuse-plan`) and the chunks only it reached
+  when no module outside the package mentions `fuse`: the lazy import then names the in-order
+  executor (`src/core/fuse-inorder.ts`), which runs each call as it runs outside a scope and
+  gives the same bits (Rule 11.13). The module `src/core/fuse-run.ts`, which the planner and the
+  in-order executor share, imports no WGSL emitter. Compute entries keep their GLSL in the face.
+  Before: a host that never fused still emitted `fuse-plan-*.js` and carried the GLSL of its
+  faces. After: that build has `fuse-inorder-*.js` and the GLSL in a chunk that a WebGPU page
+  never fetches. Bundle budgets set to the measured size (OD-18): `typeshade/runtime` bytes
+  198735 to 199047 (+312), split initial 64913 to 64928 (+15) and split total 200800 to 201069
+  (+269); `typeshade/fuse` bytes 129396 to 129747 (+351) and split total 129684 to 129977 (+293);
+  `typeshade/random` split total 51101 to 51317 (+216). The ceilings of
+  `scripts/bundle-ceiling.json` are unchanged and none is passed.
 - **A texture format that a WebGL2 Device does not hold is refused with the formats that the CPU holds** (change 0174, milestone 3, part 7). The refusal now lists the formats that a kernel call can hold in CPU memory. Bundle (gzip): `typeshade/runtime` `bytes` rises from 197850 to 197921, `split.initial` from 64881 to 64906 and `split.total` from 200069 to 200093. `typeshade/fuse` `bytes` rises from 128592 to 128597 and `split.total` from 128965 to 128967. Each number is under its ceiling (`scripts/bundle-ceiling.json`), and no ceiling changes.
 - **`createDevice` keeps the device-limit behaviour of `createRuntime`** (change 0174, milestone 3, part 6). It raises `maxBufferSize` to cover a named binding size, drops a named limit for an adapter or host device that reports none, and gives the Runtime the real adapter limits, so "This adapter supports no more." is reachable. A texture format that a WebGL2 Device does not hold is refused naming the `webgl2` tier, not the CPU tier. Bundle (gzip): `typeshade/runtime` `bytes` rises from 197675 to 197850, `split.initial` from 64729 to 64881 and `split.total` from 199932 to 200069. `typeshade/fuse` `bytes` rises from 128506 to 128592 and `split.total` from 128899 to 128965. Each number is under its ceiling (`scripts/bundle-ceiling.json`), and no ceiling changes.
 - **The refusal texts of `configure()` and of the option keys name the Device** (change 0174, milestone 3, part 5). A text that told a host to pass `createRuntime(…)` tells it to open a device with `createDevice(…)` and pass `{ device: device.native }`, and the unknown-key refusals of `sampler()` and `texture()` say `device.`. Bundle (OD-18, measured on `typeshade/runtime`): `bytes` 197666 to 197675, `split.initial` 64715 to 64729 and `split.total` 199918 to 199932. Each is under its ceiling.

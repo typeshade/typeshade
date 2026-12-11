@@ -34,6 +34,14 @@ import {
   isShaderModulePath,
 } from './compiler/ts/host-face.js';
 import type { HostFace } from './compiler/ts/host-face/contracts.js';
+import {
+  dropFusePlanner,
+  isOwnModule,
+  mentionsFuse,
+  packageDirectory,
+  withInOrderExecutor,
+  type BundleEntry,
+} from './vite-planner.js';
 
 const GL_QUERY = /[?&]typeshade-gl(?:&|$)/;
 
@@ -103,6 +111,11 @@ export interface TypeshadeVitePlugin {
   configResolved(config: { readonly command: string; readonly root?: string }): void;
   /** Says in one line, when a production build starts, that it records the console. */
   buildStart(): void;
+  /** Drops the fuse planner from a production build in which no module outside this package
+   *  mentions `fuse`: the lazy import of the planner then names the in-order executor, which
+   *  gives the same bits (Rule 11.13), and the planner chunk and the chunks only it reached
+   *  are not emitted (change 0183). */
+  generateBundle(options: unknown, bundle: Record<string, BundleEntry>): void;
   /** The module the bundle reads for `id`: the generated host module for a `*.shade.ts`,
    *  nothing for any other file, and a thrown error for a module that does not compile or a
    *  shader module under another name (Rule 3.8). A module that imports another shader module
@@ -148,6 +161,8 @@ export function typeshade(options: TypeshadeViteOptions = {}): TypeshadeVitePlug
   let dev = false;
   let root: string | undefined;
   const compiled = new Map<string, Compiled>();
+  const packageSources = packageDirectory(import.meta.url);
+  let scoped = false;
   /** Whether this build's WGSL records the console. */
   const records = (): boolean => when === 'always' || (when === 'dev' && dev);
   const plugin: TypeshadeVitePlugin & { configureVitest(context: VitestPluginContext): void } = {
@@ -181,9 +196,17 @@ export function typeshade(options: TypeshadeViteOptions = {}): TypeshadeVitePlug
           "typeshade: console: 'always' records each GPU entry's console.* calls in this build; a dispatch or draw of an entry that logs binds a console buffer and reads it back.",
         );
     },
+    generateBundle(_options, bundle) {
+      if (!scoped) dropFusePlanner(bundle);
+    },
     async transform(code, id) {
       const path = id.split('?')[0]!.replace(/\\/g, '/');
       if (!isShaderModulePath(path)) {
+        if (!dev) {
+          const dual = withInOrderExecutor(path, code);
+          if (dual !== undefined) return { code: dual, map: null };
+        }
+        if (!scoped && !isOwnModule(packageSources, path) && mentionsFuse(code)) scoped = true;
         if (isProjectTs(path) && code.includes('use typeshade') && isTypeshadeSource(code, path)) {
           const renamed = path.replace(/(\.[cm]?tsx?)$/, '.shade.ts');
           throw new Error(

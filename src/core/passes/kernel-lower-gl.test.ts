@@ -24,7 +24,7 @@ function planOf(source: string): { loops: number; glsl: string; noWebgl2?: strin
   const kernelFace: KernelFace = exported.face;
   return {
     loops: kernelFace.gl?.loops.length ?? 0,
-    glsl: kernelFace.gl?.loops[0]?.glsl ?? '',
+    glsl: (kernelFace.gl?.loops[0]?.glsl as string | undefined) ?? '',
     noWebgl2: kernelFace.noWebgl2,
   };
 }
