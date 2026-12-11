@@ -8128,7 +8128,8 @@ So does a local or a helper parameter named like a name the GLSL writer declares
 A kernel local of such a name, `typeshade_frag_pos` too, keeps the WebGL2 tier.
 A kernel scalar parameter named like
 a field that the call's WGSL args struct holds loses the WebGPU tier. `_start` loses WebGL2 too.
-The other tiers run it. GLSL ES 3.00 spells every entry
+The other tiers run it. A module-scope name or kernel parameter named `_dispatch` takes a fresh GLSL spelling.
+The WebGL2 host sets that uniform by name. A local, a helper parameter, an entry parameter or an entry struct field of that name keeps it. GLSL ES 3.00 spells every entry
 `main`.
 
 All three spellings of a struct are read — a `class`, an `interface` and a `type` alias are one

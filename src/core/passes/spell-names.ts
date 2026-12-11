@@ -60,9 +60,11 @@ export function spellModule(m: ModuleDecl, t: TargetSpellings, target: SpellTarg
 
   // A variable read, in a scope: a local is left alone; a parameter of an entry follows the
   // member table; a helper's parameter is left alone; anything else is a binding or a module var.
+  const hostBindings = new Set(m.bindings.filter((b) => b.owner === 'host').map((b) => b.name));
   const varName = (name: string, sc: Scope): string | undefined => {
     if (sc.locals.has(name)) return undefined;
     if (sc.params.has(name)) return sc.entry ? t.members.get(name) : undefined;
+    if (hostBindings.has(name)) return undefined;
     return t.bindings.get(name) ?? t.vars.get(name);
   };
 

@@ -10,6 +10,7 @@
 //
 // Implements: Rule 3.3 (docs/language-design.md; traced in reqs/).
 
+import { GL_DISPATCH, GL_START } from './gl-host-uniforms.js';
 import { GLSL_WRITER_DECLARED } from './glsl-writer-names.js';
 
 /** Every spelling WGSL refuses as an identifier: the 26 keywords of the spec's Keyword
@@ -92,6 +93,13 @@ export const GLSL_WRITER_RESERVED: ReadonlySet<string> = new Set(
 );
 
 export const GLSL_WRITER_GLOBALS: ReadonlySet<string> = new Set(GLSL_WRITER_DECLARED);
+
+export const GLSL_HOST_UNIFORMS: ReadonlySet<string> = new Set([GL_START, GL_DISPATCH]);
+
+export const GLSL_WRITER_OWNED: ReadonlySet<string> = new Set([
+  ...GLSL_WRITER_GLOBALS,
+  ...GLSL_HOST_UNIFORMS,
+]);
 
 export const GLSL_RESERVED_PREFIXES: readonly string[] = ['gl_', 'webgl_', '_webgl_'];
 

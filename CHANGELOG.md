@@ -220,6 +220,17 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
 
 ### Fixed
 
+- **A module name `_dispatch` no longer makes a host kernel write nothing on WebGL2** (bug fix, Rule 3.2;
+  closes #2138). Before, `const _dispatch: f32 = 3.;` or a helper or a struct of that name took the GLSL
+  spelling of the writer's own uniform, so the program declared `uniform uvec4 _dispatch_;` and the host set
+  `_dispatch`. The uniform stayed 0, every fragment was discarded, and the call reported nothing. Now the
+  authored name is `_dispatch_` on GLSL and the uniform the host sets keeps `_dispatch`. WGSL, the CPU
+  oracle, the diagnostics and the debugger keep `_dispatch`. A program with no such name emits the same bytes.
+  The host names and their check add bytes to three bundles, so eight budgets rise to the measured numbers
+  (OD-18; before on `main` at `180ff2b60`, after): `typeshade/runtime` `bytes` 198464, 198511,
+  `split.initial` 64910, 64912 and `split.total` 200580, 200672; `typeshade/emit` `bytes`, `split.initial`
+  and `split.total` 131647, 131715; `typeshade/fuse` `bytes` 129109, 129179 and `split.total` 129468, 129519. Each is under its ceiling.
+
 - **A name of the integer and bit helpers is not hidden by an author name** (bug fix, Rule 3.2;
   closes #2134). Before, a local, a helper parameter, a module `const`, an entry parameter or an entry
   struct field named `_idiv`, `_irem`, `_udiv`, `_urem`, `_popcnt`, `_brev`, `_msb`, `_lsb`, `_clz`, `_ctz`,
