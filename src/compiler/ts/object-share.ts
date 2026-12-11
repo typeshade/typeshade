@@ -16,8 +16,8 @@ import {
   within,
 } from './source-types.js';
 import {
-  Fn,
-  Step,
+  type Fn,
+  type Step,
   stepsOf,
   usesOfDeclared,
   accessorReceiver,

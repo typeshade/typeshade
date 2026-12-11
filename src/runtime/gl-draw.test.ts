@@ -15,7 +15,8 @@
 import { describe, expect, it } from 'vitest';
 import { compile as compileTs } from '../compiler/ts/compile.js';
 import { packModule } from '../compiler/ts/pack.js';
-import { createRuntime, type RenderPass } from './runtime.js';
+import { createDevice } from './device.js';
+import type { RenderPass } from './runtime.js';
 import { GlDrawing } from './gl-draw/drawing.js';
 import { GlPass } from './gl-draw/pass.js';
 import { GlTextureImpl } from './gl-draw/texture.js';
@@ -269,7 +270,7 @@ declare const linear: sampler;
     ['linear', 'nearest'],
   ])('refuses vertex %s and fragment %s before creating a GL program', async (a, b) => {
     const { gl, calls } = fakeGl(4);
-    const rt = await createRuntime({ device: gl });
+    const rt = await createDevice({ device: gl });
     try {
       const program = rt.load(manifest(source(sample(a), sample(b))));
       calls.length = 0;
@@ -280,13 +281,13 @@ declare const linear: sampler;
         calls.some((c) => /^(createShader|createProgram|linkProgram|drawArrays)/.test(c)),
       ).toBe(false);
     } finally {
-      rt.destroy();
+      await rt.dispose();
     }
   });
 
   it('refuses { encoder } on a draw, since WebGL2 has no host pass', async () => {
     const { gl } = fakeGl(4);
-    const rt = await createRuntime({ device: gl });
+    const rt = await createDevice({ device: gl });
     try {
       const pipe = await rt.load(manifest(source(load, load))).render({});
       const photo = rt.texture({ size: [1, 1], format: 'rgba8unorm' });
@@ -298,13 +299,13 @@ declare const linear: sampler;
         ),
       );
     } finally {
-      rt.destroy();
+      await rt.dispose();
     }
   });
 
   it('keeps the vertex sampler when the pipeline has no fragment', async () => {
     const { gl, calls } = fakeGl(4);
-    const rt = await createRuntime({ device: gl });
+    const rt = await createDevice({ device: gl });
     try {
       const m = manifest(source(sample('linear'), load));
       const before = JSON.stringify(m.gl);
@@ -313,7 +314,7 @@ declare const linear: sampler;
       expect(calls.some((c) => c.startsWith('linkProgram('))).toBe(true);
       expect(JSON.stringify(m.gl)).toBe(before);
     } finally {
-      rt.destroy();
+      await rt.dispose();
     }
   });
 
@@ -326,14 +327,14 @@ declare const linear: sampler;
     'keeps %s and binds the required state',
     async (_name, vertex, fragment, expected) => {
       const { gl, samplerBindings } = fakeGl(4);
-      const rt = await createRuntime({ device: gl });
+      const rt = await createDevice({ device: gl });
       try {
         const program = rt.load(manifest(source(vertex, fragment)));
         const pipe = await program.render({});
         const photo = rt.texture({ size: [1, 1], format: 'rgba8unorm' });
         const target = rt.texture({ size: [1, 1], format: 'rgba8unorm' });
-        const nearest = rt.sampler({ minFilter: 'nearest', magFilter: 'nearest' });
-        const linear = rt.sampler({ minFilter: 'linear', magFilter: 'linear' });
+        const nearest = rt.sampler({ filter: 'nearest' });
+        const linear = rt.sampler({ filter: 'linear' });
         const values = { photo, ...(expected === null ? {} : { [expected]: linear }) };
         samplerBindings.length = 0;
         const frame = rt.frame();
@@ -346,7 +347,7 @@ declare const linear: sampler;
           expect(bound).not.toContain(nearest.sampler);
         } else expect(bound[0]).toBe(linear.sampler);
       } finally {
-        rt.destroy();
+        await rt.dispose();
       }
     },
   );
@@ -384,6 +385,7 @@ describe('the WebGL2 pass procedure (proposal 0064, PR-1)', () => {
     calls.length = 0;
     await run();
     expect(passCalls(calls)).toEqual([
+      'disable(RASTERIZER_DISCARD)',
       'bindFramebuffer(FRAMEBUFFER,fbo)',
       'disable(SCISSOR_TEST)',
       'getParameter(VIEWPORT)',
@@ -433,7 +435,7 @@ describe('the WebGL2 pass procedure (proposal 0064, PR-1)', () => {
     });
     const third = await runPass(() => undefined);
     expect(third).toEqual(first);
-    expect(first.slice(1, 8)).toEqual([
+    expect(first.slice(2, 9)).toEqual([
       'disable(SCISSOR_TEST)',
       'getParameter(VIEWPORT)',
       'getParameter(DEPTH_RANGE)',
@@ -479,7 +481,7 @@ describe('the WebGL2 pass procedure (proposal 0064, PR-1)', () => {
   it('refuses what the pass calls do not take, in whole, on this tier too', async () => {
     // The fake's MAX_VIEWPORT_DIMS is 4096 here, so the limit in the sentence is the context's own (T2).
     const { gl } = fakeGl(4, true, 4096);
-    const rt = await createRuntime({ device: gl });
+    const rt = await createDevice({ device: gl });
     const target = rt.texture({ size: [16, 12], format: 'rgba8unorm' });
     const got: string[] = [];
     rt.frame().pass({ color: [target] }, (p) => {
@@ -500,7 +502,7 @@ describe('the WebGL2 pass procedure (proposal 0064, PR-1)', () => {
 
   it('pins the viewport bounds at the limit of 8192, the edges in and out (T3)', async () => {
     const { gl, calls } = fakeGl(4);
-    const rt = await createRuntime({ device: gl });
+    const rt = await createDevice({ device: gl });
     const target = rt.texture({ size: [16, 12], format: 'rgba8unorm' });
     const got: string[] = [];
     calls.length = 0;
@@ -542,7 +544,7 @@ describe('the WebGL2 pass procedure (proposal 0064, PR-1)', () => {
 describe('render pipelines and blend constants on WebGL2 (proposal 0064, PR-1)', () => {
   it('sets a declared blend constant before its draw and the pass value again before an undeclared draw after it (R32)', async () => {
     const { gl, calls } = fakeGl(4);
-    const rt = await createRuntime({ device: gl });
+    const rt = await createDevice({ device: gl });
     const program = rt.load(manifest(DRAW));
     const a = await program.render({ blendConstant: [1, 0, 0, 1] });
     const b = await program.render({});
@@ -573,7 +575,7 @@ describe('render pipelines and blend constants on WebGL2 (proposal 0064, PR-1)',
 
   it('restores the default pass value before an undeclared draw after a declared one, with no setBlendConstant call (T1)', async () => {
     const { gl, calls } = fakeGl(4);
-    const rt = await createRuntime({ device: gl });
+    const rt = await createDevice({ device: gl });
     const program = rt.load(manifest(DRAW));
     const declares = await program.render({ blendConstant: [1, 0, 0, 1] });
     const bare = await program.render({});
@@ -599,7 +601,7 @@ describe('render pipelines and blend constants on WebGL2 (proposal 0064, PR-1)',
 
   it('copies the pass value at the record of an undeclared draw, not at its run (T1)', async () => {
     const { gl, calls } = fakeGl(4);
-    const rt = await createRuntime({ device: gl });
+    const rt = await createDevice({ device: gl });
     const program = rt.load(manifest(DRAW));
     const declares = await program.render({ blendConstant: [1, 0, 0, 1] });
     const bare = await program.render({});
@@ -631,7 +633,7 @@ describe('render pipelines and blend constants on WebGL2 (proposal 0064, PR-1)',
 
   it('changes no blend bookkeeping for a draw the pass refuses (R1): the next undeclared draw still gets the pass value', async () => {
     const { gl, calls } = fakeGl(4);
-    const rt = await createRuntime({ device: gl });
+    const rt = await createDevice({ device: gl });
     const program = rt.load(manifest(DRAW));
     const declares = await program.render({ blendConstant: [1, 0, 0, 1] });
     const bare = await program.render({});
@@ -663,7 +665,7 @@ describe('render pipelines and blend constants on WebGL2 (proposal 0064, PR-1)',
 
   it('gives two spellings of one state one object, and a state that differs only in blendConstant a new object over the same program', async () => {
     const { gl, calls } = fakeGl(4, false);
-    const rt = await createRuntime({ device: gl });
+    const rt = await createDevice({ device: gl });
     const program = rt.load(manifest(DRAW));
     const bare = await program.render({});
     expect(await program.render({ primitive: {} })).toBe(bare);
@@ -682,7 +684,7 @@ describe('render pipelines and blend constants on WebGL2 (proposal 0064, PR-1)',
 
   it('refuses a depth range other than 0 to 1 under a fragment that writes frag_depth, with the whole sentence, and draws under the default range', async () => {
     const { gl } = fakeGl(4);
-    const rt = await createRuntime({ device: gl });
+    const rt = await createDevice({ device: gl });
     const pipeline = await rt.load(manifest(FRAG_DEPTH)).render();
     const colour = rt.texture({ size: [16, 12], format: 'rgba8unorm' });
     const f = rt.frame();
@@ -707,7 +709,7 @@ describe('render pipelines and blend constants on WebGL2 (proposal 0064, PR-1)',
 
   it('refuses the render-state keys and values of PR-1 with the same sentences as WebGPU', async () => {
     const { gl } = fakeGl(4);
-    const rt = await createRuntime({ device: gl });
+    const rt = await createDevice({ device: gl });
     const program = rt.load(manifest(DRAW));
     const sets = 'The render pipeline of "fs" (typeshade-input.ts:8) sets';
     expect(await refusalOfAsync(() => program.render({ label: 'x' } as never))).toBe(
@@ -733,7 +735,7 @@ describe('stencil, depth bias and the sample mask on WebGL2 (proposal 0064, PR-2
   const STENCIL = { format: 'depth24plus-stencil8', stencil: {} } as const;
   const setup = async (linked = true) => {
     const { gl, calls } = fakeGl(4, linked);
-    const rt = await createRuntime({ device: gl });
+    const rt = await createDevice({ device: gl });
     const colour = rt.texture({ size: [16, 12], format: 'rgba8unorm' });
     const depth = rt.texture({ size: [16, 12], format: 'depth24plus-stencil8' });
     return { gl, calls, rt, colour, depth, program: rt.load(manifest(DRAW)) };
@@ -1064,7 +1066,7 @@ describe('stencil, depth bias and the sample mask on WebGL2 (proposal 0064, PR-2
   it('lowers a non-zero clamp to polygonOffsetClampEXT when the context exposes the extension (A1)', async () => {
     const { calls, rt } = await (async () => {
       const { gl, calls } = fakeGl(4, true, 8192, true);
-      return { calls, rt: await createRuntime({ device: gl }) };
+      return { calls, rt: await createDevice({ device: gl }) };
     })();
     const program = rt.load(manifest(DRAW));
     const colour = rt.texture({ size: [16, 12], format: 'rgba8unorm' });
@@ -1083,7 +1085,7 @@ describe('stencil, depth bias and the sample mask on WebGL2 (proposal 0064, PR-2
 
   it('requests EXT_polygon_offset_clamp once for the context, not once per pipeline (A1)', async () => {
     const { gl, requests } = fakeGl(4, true, 8192, true);
-    const rt = await createRuntime({ device: gl });
+    const rt = await createDevice({ device: gl });
     const program = rt.load(manifest(DRAW));
     // Two pipelines with a non-zero clamp, so each one is built (their gpuKeys differ).
     await program.render({
@@ -1421,6 +1423,7 @@ declare const photo: texture_2d<f32>;
       depth: { target: depth, store: 'discard' },
     });
     expect(calls).toEqual([
+      'disable(RASTERIZER_DISCARD)',
       'bindFramebuffer(FRAMEBUFFER,fbo)',
       'disable(SCISSOR_TEST)',
       'getParameter(VIEWPORT)',
@@ -1563,7 +1566,7 @@ declare const photo: texture_2d<f32>;
 
   it('clears the discards after the masks are full, and leaves the stencil state of the last draw (G5)', async () => {
     const e = env();
-    const rt = await createRuntime({ device: e.gl });
+    const rt = await createDevice({ device: e.gl });
     const program = rt.load(manifest(DRAW));
     const pipe = await program.render({
       targets: [{ format: 'rgba8unorm', writeMask: 2 }],
@@ -1631,7 +1634,7 @@ declare const photo: texture_2d<f32>;
 
   it('refuses a draw that samples the depth attachment of its own pass, and draws in a later pass (G7, E10)', async () => {
     const e = env();
-    const rt = await createRuntime({ device: e.gl });
+    const rt = await createDevice({ device: e.gl });
     const sampled = await rt
       .load(manifest(SAMPLED))
       .render({ depth: { format: 'depth24plus' } } as never);
@@ -1707,7 +1710,7 @@ declare const photo: texture_2d<f32>;
 
   it('refuses the read-only checks of a pipeline on both spellings, and runs no draw after a refusal (G9, F6(b), F6(c))', async () => {
     const e = env();
-    const rt = await createRuntime({ device: e.gl });
+    const rt = await createDevice({ device: e.gl });
     const program = rt.load(manifest(DRAW));
     const pipe = (state: object) => program.render(state as never);
     const w = await pipe({ depth: { format: 'depth24plus' } });
@@ -1808,7 +1811,7 @@ declare const photo: texture_2d<f32>;
 
   it('gives the same sentence as WebGPU for each refusal of an attachment (G10)', async () => {
     const e = env();
-    const rt = await createRuntime({ device: e.gl });
+    const rt = await createDevice({ device: e.gl });
     const colour = rt.texture({ size: [16, 12], format: 'rgba8unorm' });
     const d = rt.texture({ size: [16, 12], format: 'depth24plus-stencil8' });
     const sentence = (targets: object) =>
@@ -1843,7 +1846,7 @@ declare const photo: texture_2d<f32>;
 
   it('records nothing for a refused pass, and runs a valid pass in the same frame (G11)', async () => {
     const e = env();
-    const rt = await createRuntime({ device: e.gl });
+    const rt = await createDevice({ device: e.gl });
     const colour = rt.texture({ size: [16, 12], format: 'rgba8unorm' });
     const d = rt.texture({ size: [16, 12], format: 'depth24plus-stencil8' });
     const refused = rt.frame();
@@ -1867,7 +1870,7 @@ declare const photo: texture_2d<f32>;
 
   it('refuses a draw before it changes the blend constant of its pass (G12, class 1)', async () => {
     const e = env();
-    const rt = await createRuntime({ device: e.gl });
+    const rt = await createDevice({ device: e.gl });
     const program = rt.load(manifest(DRAW));
     const declares = await program.render({ blendConstant: [1, 0, 0, 1] } as never);
     const bare = await program.render({} as never);

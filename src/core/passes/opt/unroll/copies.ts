@@ -6,6 +6,19 @@ import { analyzeLoop, MAX_TRIP, NO_CONSTS, type ForStmt, type IntConsts } from '
 
 export const MAX_UNROLLED_NODES = 64;
 
+function copyNameStems(locals: ReadonlySet<string>): Map<string, string> {
+  const stems = new Map<string, string>();
+  const used = new Set<string>();
+  for (const local of locals) {
+    const base = local.replace(/^_+|_+$/g, '') || 'v';
+    let stem = base;
+    for (let n = 1; used.has(stem); n++) stem = `${base}_${n}`;
+    used.add(stem);
+    stems.set(local, stem);
+  }
+  return stems;
+}
+
 function renameLocals(s: Stmt, newNames: ReadonlyMap<string, string>): Stmt {
   const inExpr = (e: Expr): Expr =>
     mapExpr(e, (x) =>
@@ -65,6 +78,7 @@ export function tryUnroll(
   maxNodes = MAX_UNROLLED_NODES,
   maxTrip = MAX_TRIP,
   consts: IntConsts = NO_CONSTS,
+  reserved: Set<string> = new Set(),
 ): Stmt[] | undefined {
   const loop = analyzeLoop(s, maxTrip, consts);
   if (loop === undefined) return undefined;
@@ -74,12 +88,20 @@ export function tryUnroll(
 
   const locals = new Set<string>();
   collectLocals(s.body, locals);
+  const stems = copyNameStems(locals);
   const out: Stmt[] = [];
+  const clashes = (suffix: number): boolean =>
+    [...stems.values()].some((stem) => reserved.has(`_u${suffix}_${stem}`));
   for (const v of loop.seq) {
-    const suffix = nextSuffix.n++;
+    let suffix = nextSuffix.n++;
+    while (clashes(suffix)) suffix = nextSuffix.n++;
     const newNames = new Map<string, string>();
     // Why: GLSL ES reserves a name that holds `__`, and `_u0_` + `_cse0` would hold one.
-    for (const local of locals) newNames.set(local, `_u${suffix}_${local.replace(/^_/, '')}`);
+    for (const [local, stem] of stems) {
+      const name = `_u${suffix}_${stem}`;
+      newNames.set(local, name);
+      reserved.add(name);
+    }
     const value: Expr = { op: 'lit', type: loop.type, value: v };
     for (const st of s.body) {
       const renamed = newNames.size > 0 ? renameLocals(st, newNames) : st;

@@ -8,12 +8,16 @@ struct Sphere {
   vec3 albedo;
   vec3 emission;
 };
-const Sphere[4] SPHERES = Sphere[4](Sphere(vec3(0.0, (-100.5), (-1.0)), 100.0, vec3(0.8, 0.8, 0.8), vec3(0.0)), Sphere(vec3(0.0, 0.0, (-1.0)), 0.5, vec3(0.7, 0.3, 0.3), vec3(0.0)), Sphere(vec3((-1.0), 0.0, (-1.0)), 0.5, vec3(0.3, 0.7, 0.3), vec3(0.0)), Sphere(vec3(0.0, 2.0, (-1.0)), 0.7, vec3(0.0), vec3(6.0, 5.0, 4.0)));
-layout(std140) uniform Frame {
+
+struct Frame {
   vec2 resolution;
   float frame;
   vec3 camPos;
-} u;
+};
+const Sphere[4] SPHERES = Sphere[4](Sphere(vec3(0.0, (-100.5), (-1.0)), 100.0, vec3(0.8, 0.8, 0.8), vec3(0.0)), Sphere(vec3(0.0, 0.0, (-1.0)), 0.5, vec3(0.7, 0.3, 0.3), vec3(0.0)), Sphere(vec3((-1.0), 0.0, (-1.0)), 0.5, vec3(0.3, 0.7, 0.3), vec3(0.0)), Sphere(vec3(0.0, 2.0, (-1.0)), 0.7, vec3(0.0), vec3(6.0, 5.0, 4.0)));
+layout(std140) uniform u_block_ {
+  Frame u;
+};
 vec3 trace(vec3 ro0, vec3 rd0, float seed0) {
   vec3 _licm0 = vec3(0.05, 0.07, 0.1);
   vec3 _licm1 = vec3(0.0, 1.0, 0.0);

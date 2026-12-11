@@ -2,7 +2,6 @@
 // Instance requirements negotiate on their own adapter and only inspect supplied devices (0085).
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createDevice } from './device.js';
-import { createRuntime } from './runtime.js';
 import { requestedDevice, setRequestedDevice } from '../core/host-entry.js';
 
 interface Request {
@@ -164,15 +163,13 @@ describe('supplied capabilities', () => {
       features: ['shader-f16'],
     };
     const a = await createDevice({ device, ...options });
-    const runtime = await createRuntime({ device });
-    const b = await createDevice({ runtime, ...options });
+    const b = await createDevice({ device, ...options });
     expect(a.limits.maxBufferSize).toBe(1024);
     expect(b.info.webgpu?.features).toEqual(['shader-f16']);
     await a.dispose();
     await b.dispose();
     expect(device.destroy).not.toHaveBeenCalled();
     expect(gpu.requestAdapter).not.toHaveBeenCalled();
-    runtime.destroy();
   });
 
   it.each([

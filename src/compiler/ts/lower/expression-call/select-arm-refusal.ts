@@ -33,9 +33,13 @@ const holdsRuntimeSizedArray = (
 // refuses that `var` for these types: "function-scope 'var' must have a constructible type" for a
 // texture or a sampler, "runtime-sized arrays cannot be used in the <function> address space" for a
 // runtime-sized array or a struct that holds one. It takes a matrix, a fixed array and a vector.
-export function selectArmRefusal(type: ShaderType, scope: LoweringScope): string | undefined {
+export function selectArmRefusal(
+  type: ShaderType,
+  scope: LoweringScope,
+  subject = 'select',
+): string | undefined {
   const shown = authorTypeText(type);
-  const head = `select cannot take ${shown} arms: `;
+  const head = `${subject} cannot take ${shown} arms: `;
   if (HANDLE_KINDS.has(type.kind)) {
     return (
       `${head}a resource handle is not a value, and no variable can hold one. ` +

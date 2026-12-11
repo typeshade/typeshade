@@ -155,6 +155,11 @@ The graph covers code, not prose, so it cannot tell you which sentence your chan
   and work through what it flags as `reqs/README.md` says. A new item needs
   `doorstop review <ID>` after a person reads it. Install Doorstop once with
   `pip install doorstop==3.2`.
+- An agent runs `doorstop review <ID>` and `doorstop clear <ID>` itself, in the main session
+  and in a child session, for each item that it read and that still holds. The commit and the
+  pull request list each ID and what the agent read. The owner gave this rule on 2026-12-10:
+  "이거는 앞으로 에이전트가 할 수 있게 바꿔주세요". The `autoMode.allow` entry of
+  `.claude/settings.json` tells the auto mode classifier so.
 - When you edit inside a `LINT.IfChange` block, edit its `ThenChange` targets too.
 - Install the shared Git hooks with `bun run hooks:install` to check commits made by any
   agent or person. `pre-commit` checks the active index's files; `commit-msg` checks proposal

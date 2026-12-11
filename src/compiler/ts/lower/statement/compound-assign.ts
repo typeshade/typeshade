@@ -14,6 +14,7 @@ import {
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import { takesIntLiteral, writesFloatLiteral } from '../written-type.js';
 import ts from 'typescript';
+import { statesType } from '../../written-literal.js';
 import type { BinOp, Stmt } from '../../../../core/ir/nodes.js';
 import { isF64, isVec, isVec64, type ShaderType } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
@@ -35,7 +36,6 @@ import {
   isKindlessBitwise,
   kindlessDeclaration,
   kindlessOrigin,
-  statesType,
   markReadingsWith,
   readingsOf,
   retargetIntLit,
@@ -218,6 +218,9 @@ function lowerAssignOpTo(
     }
   } else if (abstractLiteralOf(value) !== undefined && isNumericScalar(target.type)) {
     value = retargetLit(value, right, target.type);
+  } else if (value.op === 'select' && isIntScalar(target.type)) {
+    value = retargetIntLit(value, right, target.type);
+    value = reportIntLitRange(value, right, target.type, sourceFile, diagnostics) ?? value;
   } else if (isNegatedIntegerLiteral(right) && isIntScalar(target.type)) {
     value = retargetIntLit(value, right, target.type);
     value = reportIntLitRange(value, right, target.type, sourceFile, diagnostics) ?? value;

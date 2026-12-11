@@ -2,11 +2,14 @@
 precision highp float;
 precision highp int;
 
-layout(std140) uniform Uniforms {
+struct Uniforms {
   vec2 origin;
   float span;
   float fp64;
-} u;
+};
+layout(std140) uniform u_block_ {
+  Uniforms u;
+};
 
 uniform highp sampler2D _fp64;
 vec2 df64_twoSum(float a, float b, float _fp64_g) {

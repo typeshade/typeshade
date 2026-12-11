@@ -77,7 +77,7 @@ describe('a TypeScript report of a mistake that the refusal does not name stays 
     const declared = '  let s: S = { a: 1., r: 2. };\n';
     const field = bothHalves(FS(CLASS_R, `${declared}  s.r ||= 3.;`));
     expect(field.compiler).toEqual([
-      'typeshade TS8099: Unsupported expression statement "s.r ||= 3.;".',
+      'typeshade TS8005: Cannot assign to "s.r" — "r" is readonly, so only the constructor of "S" may assign it.',
     ]);
     expect(field.editor).toEqual(field.compiler);
     const uniform = bothHalves(
@@ -87,7 +87,7 @@ describe('a TypeScript report of a mistake that the refusal does not name stays 
       ),
     );
     expect(uniform.compiler).toEqual([
-      'typeshade TS8099: Unsupported expression statement "frame.time ||= 3;".',
+      'typeshade TS8005: Cannot assign to "frame" — it is a read-only resource.',
     ]);
     expect(uniform.editor).toEqual(uniform.compiler);
   });

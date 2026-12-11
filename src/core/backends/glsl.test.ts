@@ -12,8 +12,10 @@ describe('glsl-es300 — std140 UBO from the reflection engine', () => {
     expect(glsl.startsWith('#version 300 es')).toBe(true);
     expect(glsl).toContain('precision highp float;');
 
-    expect(glsl).toMatch(/layout\(std140\) uniform Uniforms \{[\s\S]*\} u;/);
-    const block = glsl.slice(glsl.indexOf('layout(std140)'), glsl.indexOf('} u;'));
+    expect(glsl).toMatch(
+      /struct Uniforms \{[\s\S]*layout\(std140\) uniform u_block_ \{\s*Uniforms u;\s*\};/,
+    );
+    const block = glsl.slice(glsl.indexOf('struct Uniforms'), glsl.indexOf('};'));
     expect(block.indexOf('mat4 mvp;')).toBeGreaterThan(-1);
     expect(block.indexOf('vec4 viewport;')).toBeGreaterThan(block.indexOf('mat4 mvp;'));
     expect(block.indexOf('float fade;')).toBeGreaterThan(block.indexOf('vec4 viewport;'));
@@ -29,9 +31,10 @@ describe('glsl-es300 — std140 UBO from the reflection engine', () => {
     expect(L.size).toBe(112);
   });
 
-  it('does NOT re-declare a uniform struct as a plain GLSL struct (name collision)', () => {
+  it('declares a uniform struct once, beside a block of another name (change 0178)', () => {
     const glsl = emitGlslModule(module, 'vertex');
-    expect(glsl).not.toContain('struct Uniforms {');
+    expect(glsl.match(/struct Uniforms \{/g)).toHaveLength(1);
+    expect(glsl).not.toContain('uniform Uniforms {');
   });
 });
 

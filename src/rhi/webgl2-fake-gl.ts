@@ -24,6 +24,9 @@ export interface FakeGl {
   named(value: number): string;
   resize(width: number, height: number): void;
   of(...names: string[]): string[];
+  lose(): void;
+  restore(): void;
+  listening(): number;
 }
 
 const DEFAULT_PARAMETERS: Record<string, () => unknown> = {
@@ -68,7 +71,10 @@ export function fakeGl(options: FakeGlOptions = {}): FakeGl {
     return typeof v;
   };
   const object = (kind: string) => (): object => ({ __name: `${kind}${String(made++)}` });
+  let lost = false;
+  const listeners = new Set<unknown>();
   const host: Record<string, (...a: unknown[]) => unknown> = {
+    isContextLost: () => lost,
     getParameter: (p) => {
       const key = named(p as number);
       if (options.parameters !== undefined && key in options.parameters)
@@ -100,7 +106,15 @@ export function fakeGl(options: FakeGlOptions = {}): FakeGl {
   const props: Record<string, unknown> = {
     drawingBufferWidth: width,
     drawingBufferHeight: height,
-    canvas: { __name: 'canvas' },
+    canvas: {
+      __name: 'canvas',
+      addEventListener: (type: string, fn: unknown) => {
+        if (type === 'webglcontextlost') listeners.add(fn);
+      },
+      removeEventListener: (type: string, fn: unknown) => {
+        if (type === 'webglcontextlost') listeners.delete(fn);
+      },
+    },
   };
   const gl = new Proxy(
     {},
@@ -124,7 +138,27 @@ export function fakeGl(options: FakeGlOptions = {}): FakeGl {
     props.drawingBufferWidth = w;
     props.drawingBufferHeight = h;
   };
-  return { gl, calls, uploads, constant, named, resize, of };
+  const lose = (): void => {
+    lost = true;
+    queueMicrotask(() => {
+      for (const fn of [...listeners]) (fn as () => void)();
+    });
+  };
+  const restore = (): void => {
+    lost = false;
+  };
+  return {
+    gl,
+    calls,
+    uploads,
+    constant,
+    named,
+    resize,
+    of,
+    lose,
+    restore,
+    listening: () => listeners.size,
+  };
 }
 
 export const VERTEX = (declarations = ''): string => `#version 300 es

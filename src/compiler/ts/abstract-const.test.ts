@@ -991,9 +991,9 @@ export function t(vi: u32, ii: i32, xs: array<f32, 8>): f32 {
 }`;
   const ARGS3 = [2, 2, [1, 2, 3, 4, 5, 6, 7, 8]] as const;
 
-  it('a value outside the integer the peer asks stays a mismatch, never a literal the writer refuses', () => {
+  it('a value outside the integer the peer asks is refused as a literal that does not fit (Rule 5.4)', () => {
     refused(t('return f32(vi + BIG);', 'const BIG = 5000000000;'), [
-      'Type mismatch: cannot + u32 and f32 — no implicit int/float conversion. Cast explicitly: f32(intVal) or i32(floatVal) / u32(floatVal).',
+      'The value has to fit: 5000000000 is outside u32, which holds 0 to 4294967295 (§13).',
     ]);
   });
 

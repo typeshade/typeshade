@@ -104,8 +104,8 @@ defects are in the order in which the audit would act on them.
 | OUT-D19   | C    | Two host encoders share the pooled buffers: a submit of one recycles the buffers of the other                               | Defect                                                              | S to M | BF             | Proposed                                                                      |
 | OUT-D23   | C    | `compile()` takes a `textureSample` call with no sampler and emits it (site in `src/compiler/`)                             | Defect                                                              | S      | BF             | Proposed                                                                      |
 | OUT-D9    | C    | `compile()` takes a list assignment to a `readonly` field (site in `src/compiler/`)                                         | Defect                                                              | S      | BF             | Proposed                                                                      |
-| OUT-D8    | C    | The editor reports a TypeScript error for a wrapped vector expression that `compile()` takes                                | Defect                                                              | M      | BF             | Proposed                                                                      |
-| OUT-D22   | B, C | The ambient library lacks `mod(vec, f32)`, `min`/`max` of an f64 vector, `vec2f64(v)`                                       | Defect                                                              | S      | BF             | Proposed                                                                      |
+| OUT-D8    | C    | The editor reports a TypeScript error for a wrapped vector expression that `compile()` takes                                | Defect                                                              | M      | BF             | Fixed, 2026-12-08                                                             |
+| OUT-D22   | B, C | The ambient library lacks `mod(vec, f32)`, `min`/`max` of an f64 vector, `vec2f64(v)`                                       | Defect                                                              | S      | BF             | Fixed, 2026-12-08                                                             |
 | OUT-D1    | C    | `BufferPool.destroy()` does not reach the buffers of an open frame                                                          | Defect                                                              | S      | BF             | Proposed                                                                      |
 | OUT-D20   | C    | A frame that is not submitted leaves its validation scope open                                                              | Defect                                                              | S to M | BF             | Proposed                                                                      |
 | OUT-D21   | A, C | A pending clear is lost when the call fails before the submit (2 copies)                                                    | Defect                                                              | S      | BF             | Proposed                                                                      |
@@ -118,11 +118,11 @@ defects are in the order in which the audit would act on them.
 | OUT-D17   | C    | WebGL2 `copyBufferToBuffer` into an index buffer leaves a stale index list                                                  | Defect                                                              | S      | BF             | Proposed                                                                      |
 | OUT-D18   | C    | The WebGL2 RHI takes a pipeline that it cannot draw (5 edges)                                                               | Defect                                                              | S each | BF             | Proposed                                                                      |
 | OUT-D10   | B, C | `tshc check` computes line and column by hand and differs on `\r`                                                           | Defect                                                              | S      | BF             | Proposed                                                                      |
-| OUT-D11   | C    | The editor shows a second TypeScript report beside a refusal, for unlisted codes                                            | Defect                                                              | M      | BF             | Proposed                                                                      |
+| OUT-D11   | C    | The editor shows a second TypeScript report beside a refusal, for unlisted codes                                            | Defect                                                              | M      | BF             | Partly fixed                                                                  |
 | OUT-D24   | B, C | `getCompiledOutput` lacks a warning that `compile()` gives                                                                  | Defect                                                              | M      | BF             | Proposed                                                                      |
 | OUT-D25   | B, C | The completion after `@` does not offer `@workgroup_size`                                                                   | Defect                                                              | S      | BF             | Proposed                                                                      |
 | OUT-D26   | C    | `getDocumentSymbols` leaves out a `namespace` and an `enum`                                                                 | Defect                                                              | M      | BF             | Proposed                                                                      |
-| OUT-D27   | C    | A wrong options type draws a second TypeScript error                                                                        | Defect                                                              | S to M | BF             | Proposed                                                                      |
+| OUT-D27   | C    | A wrong options type draws a second TypeScript error                                                                        | Defect                                                              | S to M | BF             | Fixed                                                                         |
 | OUT-D12   | C    | `tshc` stops with a stack trace on a cycle of symbolic links                                                                | Defect                                                              | S      | BF             | Proposed                                                                      |
 | OUT-D13   | C    | `tshc migrate` cuts the file when two rewrites overlap; mixed line ends                                                     | Defect                                                              | S      | BF             | Proposed                                                                      |
 | OUT-D14   | B, C | A watch of a `bool` vector has the type of an unsigned vector                                                               | Defect                                                              | S      | BF             | Proposed                                                                      |
@@ -556,6 +556,11 @@ No reproduction ran on a GPU or in a browser: the CPU RHI, the fake WebGL2 conte
   `diagnostics-class-literal.test.ts`. No test pins a row of the table.
 - Public export touched: no. Effort: M (the test matrix with `bothTake` is the work). Route: a bug
   fix that needs no proposal (`Change: none, Rule 12.7`).
+- Status (2026-12-08): fixed. An earlier change fixed the table above (`CHANGELOG.md`, Fixed). One
+  place stayed open: an array literal as an argument (`h([v * 2., q])` with `h(a: array<vec3, 2>)`).
+  `isGpuArithmeticArgument` read the shape of the list and not of its elements. It now reads the
+  elements as `isGpuArithmeticAssignment` does. The place is a row of
+  `src/language-service/diagnostics-wrapped-fixtures.ts`.
 
 #### OUT-D9. `compile()` takes a list assignment that writes a read-only field; the editor refuses it
 
@@ -627,6 +632,14 @@ No reproduction ran on a GPU or in a browser: the CPU RHI, the fake WebGL2 conte
 - Pins: `diagnostics-class-literal.test.ts:32-47` keeps TS2739 beside TS8010 on purpose; that row
   is not a defect.
 - Public export touched: no. Effort: M. Route: a bug fix that needs no proposal.
+- Status, 2026-12-08, branch `claude/halves-compiler-refusals`: the `||=` and `&&=` rows are fixed
+  (`Change: none, Rule 12.5, OD-13`). A write to a read-only field, a read-only resource or a `const` with
+  `||=` or `&&=` gives the `TS8005` sentence of `=` in both halves, and no TS2540 or TS2588 beside it.
+  Open: the other rows of the table, and `??=` on a read-only field (the editor adds TS2540 beside TS8003).
+  Status, 2026-12-08, branch `claude/halves-editor-compiler-2`: the read-only field rows are fixed
+  (`Change: none, Rule 12.4, OD-13`). A write to a read-only field of an interface or a type alias, and
+  `??=` on a read-only class field, gives `TS8005` in both halves with no TS2540 beside it. A write to a
+  `readonly` interface field with `=` and `+=` compiled with no word before. Open: the other rows of the table.
 
 #### OUT-S1. After `closeDocument`, the host keeps the old text of an imported file
 
@@ -666,6 +679,13 @@ No reproduction ran on a GPU or in a browser: the CPU RHI, the fake WebGL2 conte
 
 - Not settled: `mix(d2, f, f)` passes `compile()` with an `f32` for an f64 vector. That can be a
   loose check of the compiler and not a gap of the editor.
+- Status (2026-12-08): the other rows were fixed before this date (`CHANGELOG.md`, Fixed). The
+  open question is settled: `mix(d2, f, f)` was a loose check of `checkF64Args`
+  (`src/compiler/ts/lower/math-args.ts`), which took any scalar beside a vector of doubles. The
+  compiler refuses it now with `TS8036`, as it refuses `mix(v2, f, f)` on f32 vectors. Tint accepts
+  the WGSL that the old form emitted (run 2026-12-08, Chrome 158 with SwiftShader), so the
+  refusal is a language rule (Rule 5.3, surface section 10). The pin is
+  `src/language-service/ambient-mix-f64-scalar.test.ts`.
 - Canonical owner: the overloads come from `MATH_ARG_SPECS` and `VEC_CTOR`, which the language
   service may import.
 - Pins: the hash of `SHADE_DTS` in `src/language-service/ambient-text.test.ts`;
@@ -745,6 +765,11 @@ shade; const AMBIENT }` and `enum Mode`. `compile()` gives the functions `Lighti
   `typescript 2740` from the editor. `location<0, vec4, { invariant: 1 }>` adds TS2344.
 - Pins: `diagnostics-one-mistake.test.ts`. Public export touched: the text of `SHADE_DTS`, if the
   ambient type changes. Effort: S to M. Route: a bug fix that needs no proposal.
+- Status, 2026-12-08, branch `claude/halves-compiler-refusals`: fixed (`Change: none, Rule 12.4, OD-13`).
+  The editor hides the TS2344 on the options argument of `location<…>` when the compiler refuses an option in
+  it, and shows the sentence of the compiler alone. The ambient type is unchanged. The pins of the opposite
+  (`attribute-options-one-mistake.test.ts`, `option-value-refusals.test.ts`,
+  `option-value-namespace.test.ts`, `invariant-enum-member.test.ts`) now assert one line.
 
 #### OUT-S11. `select(a, b, cond)` over a matrix, a struct or an array: `compile()` takes it, the editor refuses it
 
@@ -1440,6 +1465,8 @@ positions. `src/cli/ignore.ts` is the one reader of `.gitignore` in `src/`.
 - A false sentence of a guide: `src/AGENTS.md:134` (OUT-X4).
 - `tshc check` shows a missing `return` 2 times, as TS2366 and as TS8015 at another position;
   `sameReport` of `src/language-service/check.ts:120-121` joins equal spans only.
+  Status, 2026-12-08, branch `claude/halves-compiler-refusals`: fixed (`Change: none, Rule 12.6, OD-13`).
+  The front end gives `TS8021` at the result type, and the editor hides TS2366 and TS2355 beside it.
 - For the audit of `src/compiler/`: OUT-D9 and OUT-D23 are in its directory and are not in its
   report.
 

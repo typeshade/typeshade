@@ -455,7 +455,7 @@ export function buildGlCompute(
     if (!new RegExp(`uniform (?:\\w+ )*${type} ${at};`).test(vertex))
       throw new GlComputeError(`its GLSL declares no ${type} for "${t.name}"`);
   }
-  const uniforms = programUniforms(pm, read, structs, names.structs, blockNames);
+  const uniforms = programUniforms(pm, read, structs, names.uniformBlocks, blockNames);
 
   const cuts: Record<number, 'barrier' | 'atomic' | 'log'> = {};
   const barriers: Record<number, { fn: string; line: string }> = {};

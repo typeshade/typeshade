@@ -2,10 +2,13 @@
 precision highp float;
 precision highp int;
 
-layout(std140) uniform Uniforms {
+struct Uniforms {
   float time;
   vec2 resolution;
-} U;
+};
+layout(std140) uniform U_block_ {
+  Uniforms U;
+};
 vec4 discard_outside_circle(vec2 p) {
   float _v0 = length(p);
   if ((_v0 > 1.0)) {

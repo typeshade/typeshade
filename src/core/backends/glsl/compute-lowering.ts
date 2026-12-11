@@ -1,3 +1,4 @@
+// Implements: Rule 3.2 (docs/language-design.md; traced in reqs/).
 import type { ModuleDecl, FuncDecl, Expr, Stmt } from '../../ir/index.js';
 import { u32T, f32T, vec4fT } from '../../ir/index.js';
 import { mapChildren, mapStmtExpr } from '../../ir/visit.js';
@@ -6,6 +7,8 @@ import { UnsupportedFeatureError } from '../../backend.js';
 import { analyzePortableKernel, isPortableComputeEntry } from '../../passes/portable-kernel.js';
 import { rootVarref } from '../../passes/uniformity/places.js';
 import { dslError } from '../../diagnostics/error.js';
+import { declaredNames } from '../../passes/kernel-lower-ir/names.js';
+import { freshLocal } from './fresh-local.js';
 
 /** Rewrite a gather-only `@compute` module into a `@fragment` one that WebGL2 runs as a
  *  fullscreen draw into an `R32UI` target, one texel per invocation.
@@ -66,7 +69,8 @@ export function lowerComputeToFragment(m: ModuleDecl): ModuleDecl {
   const isGidX = (e: Expr): boolean =>
     e.op === 'member' && e.field === 'x' && e.base.op === 'param' && e.base.name === gid.name;
 
-  const fragPos: Expr = { op: 'param', type: vec4fT, name: 'typeshade_frag_pos' };
+  const fragPosName = freshLocal('typeshade_frag_pos', [...declaredNames(m)]);
+  const fragPos: Expr = { op: 'param', type: vec4fT, name: fragPosName };
   const u32floor = (f: 'x' | 'y'): Expr => ({
     op: 'call',
     type: u32T,
@@ -140,7 +144,7 @@ export function lowerComputeToFragment(m: ModuleDecl): ModuleDecl {
     workgroupShape: undefined,
     portable: undefined,
     params: [
-      { name: 'typeshade_frag_pos', type: vec4fT, builtin: 'position' },
+      { name: fragPosName, type: vec4fT, builtin: 'position' },
       ...entry.params.filter((p) => p !== gid),
     ],
     ret: u32T,

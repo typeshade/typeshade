@@ -29,8 +29,8 @@ import type { FuncDecl, ModuleDecl } from './ir/nodes.js';
 export interface FragmentDeclares {
   /** Helper functions defined in the fragment (entry points are listed separately). */
   readonly functions: readonly string[];
-  /** Plain struct types. A struct consumed as a uniform or storage binding is emitted as
-   *  a block, so its name appears under `bindings` instead. */
+  /** Struct types, among them the struct of a module-owned uniform binding. A block name is a
+   *  global name too and is not listed here. */
   readonly structs: readonly string[];
   /** Resource bindings the fragment declares, by binding name. */
   readonly bindings: readonly string[];

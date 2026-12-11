@@ -17,6 +17,18 @@ export const TYPE_MISTAKES: readonly SameMistake[] = [
     reason: 'A value of the wrong type, assigned or declared.',
   },
   {
+    typescript: 2366,
+    typeshade: new Set(['TS8021']),
+    reason:
+      'A function whose result is not void reaches the end of its body, where the front end ' +
+      'refuses it at the result type before the backend runs (Rule 12.6).',
+  },
+  {
+    typescript: 2355,
+    typeshade: new Set(['TS8021']),
+    reason: 'The same, for a body that holds no statement that returns (Rule 12.6).',
+  },
+  {
     typescript: 18047,
     typeshade: new Set(['TS8003']),
     reason: 'A nullable value read before its absence has been excluded (Rule 7.10, change 0098).',

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { packModule } from '../compiler/ts/pack.js';
 import { bothTake } from '../testing/both-halves.js';
-import { createRuntime } from './runtime.js';
+import { createDevice } from './device.js';
 
 const SCALE = readFileSync(
   new URL('../../journeys/_console-variants/console.shade.ts', import.meta.url),
@@ -27,6 +27,7 @@ function recordingDevice() {
   const device = {
     features: new Set<string>(),
     limits: {},
+    lost: new Promise<never>(() => undefined),
     queue: {
       submit() {},
       writeBuffer() {},
@@ -56,7 +57,7 @@ describe('loading a retained console variant (change 0085)', () => {
     const emit = vi.fn(() => {
       throw new Error('A retained variant must not call the emitter.');
     });
-    const rt = await createRuntime({ device: fake.device, emit });
+    const rt = await createDevice({ device: fake.device, emit });
     expect(built.ir).toBeUndefined();
     expect(rt.load(built).recording).toBe(false);
     const enabled = rt.load(built, { console: true });
@@ -71,7 +72,7 @@ describe('loading a retained console variant (change 0085)', () => {
   });
 
   it('refuses a manifest with neither a variant nor IR', async () => {
-    const rt = await createRuntime({ device: recordingDevice().device });
+    const rt = await createDevice({ device: recordingDevice().device });
     expect(() => rt.load(scale({ console: 'never' }), { console: true })).toThrow(TypeError);
   });
 
@@ -81,7 +82,7 @@ describe('loading a retained console variant (change 0085)', () => {
       const module = bothTake(DOUBLES, { fileName: 'doubles.shade.ts' }).result.module!;
       const built = packModule(module, { emit: { fp64Flavor } });
       const fake = recordingDevice();
-      const rt = await createRuntime({ device: fake.device });
+      const rt = await createDevice({ device: fake.device });
       await rt.load(built, { console: true }).compute();
       const recorded = built.variants!.console!;
       expect(fake.modules).toEqual([recorded.wgsl]);

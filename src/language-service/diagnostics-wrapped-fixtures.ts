@@ -59,6 +59,13 @@ export const PLACES: Readonly<Record<string, Place>> = {
   'an argument of an overloaded function': {
     source: (w) => MODULE('', `  const r = max(${w}, q);`),
   },
+  'an array literal argument': {
+    source: (w, t) =>
+      MODULE(
+        `function h(a: array<${t}, 2>): f32 {\n  return a[0].x;\n}`,
+        `  const r = h([${w}, q]);`,
+      ),
+  },
   'an array element': {
     source: (w, t) => MODULE('', `  const xs: array<${t}, 2> = [${w}, ${t}(1.)];`),
   },

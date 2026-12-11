@@ -1,7 +1,7 @@
 // The engine journey's host (change 0025, Rule 11.11): a small engine, written the way a host
 // application writes one on `typeshade/runtime`, and nothing else. It imports only the
 // runtime's public exports, and it calls nothing on a WebGPU object: the device it is handed goes
-// straight to `createRuntime`, and the runtime makes every buffer, texture, pipeline and bind
+// straight to `createDevice`, and the runtime makes every buffer, texture, pipeline and bind
 // group. The harness fails the journey on any other import or any WebGPU call in this file.
 //
 // The scene, seen from straight above: a grey ground and, over its middle, the top of a brick
@@ -16,7 +16,7 @@
 // The camera is one plain value both materials bind, passed at each frame (change 0138,
 // Amendment A11, Q3); its clock moves every frame, and the fill light pulses with it.
 
-import { createRuntime } from 'typeshade/runtime';
+import { createDevice } from 'typeshade/runtime';
 
 /** Two triangles over [x0, x1] by [y0, y1] at height z: six positions, three floats each. */
 const quad = (x0, y0, x1, y1, z) =>
@@ -41,27 +41,27 @@ export const LIGHTS = {
 /** Make the scene on `device` for a square target of `size` pixels, and return what draws a
  *  frame at a time and what reads the last one back. */
 export async function setup({ device, programs, size }) {
-  const rt = await createRuntime({ device });
+  const dev = await createDevice({ device });
   const target = { format: 'rgba16float' };
   const depthState = { format: 'depth24plus', compare: 'less' };
   const [shadow, ground, wall, tonemap] = await Promise.all([
-    rt.load(programs.shadow).render({
+    dev.load(programs.shadow).render({
       fragment: null,
       depth: { format: 'depth32float', compare: 'less' },
     }),
-    rt.load(programs.ground).render({ targets: [target], depth: depthState }),
-    rt.load(programs.brick).render({ targets: [target], depth: depthState }),
-    rt.load(programs.tonemap).render({ targets: ['rgba8unorm'] }),
+    dev.load(programs.ground).render({ targets: [target], depth: depthState }),
+    dev.load(programs.brick).render({ targets: [target], depth: depthState }),
+    dev.load(programs.tonemap).render({ targets: ['rgba8unorm'] }),
   ]);
 
   const light = { viewProj: LIGHT };
   const lights = LIGHTS;
-  const shadowMap = rt.texture({ size: [size, size], format: 'depth32float' });
-  const hdr = rt.texture({ size: [size, size], format: 'rgba16float' });
-  const depth = rt.texture({ size: [size, size], format: 'depth24plus' });
-  const out = rt.texture({ size: [size, size], format: 'rgba8unorm' });
-  const cmp = rt.sampler({ filter: 'nearest', compare: 'less' });
-  const smp = rt.sampler({ filter: 'nearest' });
+  const shadowMap = dev.texture({ size: [size, size], format: 'depth32float' });
+  const hdr = dev.texture({ size: [size, size], format: 'rgba16float' });
+  const depth = dev.texture({ size: [size, size], format: 'depth24plus' });
+  const out = dev.texture({ size: [size, size], format: 'rgba8unorm' });
+  const cmp = dev.sampler({ filter: 'nearest', compare: 'less' });
+  const smp = dev.sampler({ filter: 'nearest' });
   const groundMesh = { vertices: GROUND, count: 6 };
   const wallMesh = { vertices: WALL, count: 6 };
 
@@ -69,7 +69,7 @@ export async function setup({ device, programs, size }) {
     /** Draw one frame at `time` seconds, and resolve once the GPU has run it. */
     async frame(time) {
       const camera = { viewProj: CAMERA, time };
-      const f = rt.frame();
+      const f = dev.frame();
       f.pass({ depth: { target: shadowMap, clear: 1 } }, (p) =>
         p.draw(shadow, { light }, wallMesh),
       );

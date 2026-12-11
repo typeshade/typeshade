@@ -1,3 +1,4 @@
+import { kernelState } from '../../core/gl-default-state.js';
 import {
   callCompute as queuedCall,
   entryPrograms,
@@ -252,6 +253,8 @@ async function onGpuProgram(
   }
 }
 
+const ENTRY_SAMPLER_UNITS = 8;
+
 async function onGlProgram(
   gl: WebGL2RenderingContext,
   e: ComputeEntry,
@@ -265,6 +268,7 @@ async function onGlProgram(
   let program = byManifest.get(m) as Program | undefined;
   if (program === undefined) byManifest.set(m, (program = rt.load(m)));
   const pipeline = await program.compute(e.name);
+  kernelState(gl, ENTRY_SAMPLER_UNITS);
   const handles = glHandles(e);
   const values: Record<string, unknown> = {};
   const words = new Map<EntryBinding, Uint32Array>();

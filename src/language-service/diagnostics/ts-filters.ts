@@ -10,6 +10,7 @@ import type { DiagnosticFilterRule, DiagnosticFilterContext } from './types.js';
 import {
   isGpuArithmeticAssignment,
   isGpuArithmeticArgument,
+  isGpuArithmeticListElement,
   isGpuArithmeticOverloadCall,
 } from './gpu-arithmetic.js';
 import {
@@ -17,6 +18,8 @@ import {
   isGpuAssertionOfOneShape,
   isLostBrandElement,
 } from './erased-value.js';
+import { isDiscardEndedBody } from './discard-ending.js';
+import { isNumericSuffixAt, isNumericSuffixName } from '../../compiler/ts/numeric-suffix.js';
 import { ruleCodeOf } from './rule-code.js';
 import {
   isAttributeOnTopLevelFunction,
@@ -50,6 +53,17 @@ const TS_DIAGNOSTIC_FILTERS: readonly DiagnosticFilterRule[] = [
     code: 2366,
     reason: 'Fall-through in a nullable result yields its absent value (0099 D3).',
     when: isNullableImplicitReturn,
+  },
+  {
+    code: 2366,
+    reason:
+      'A path that ends in "discard" leaves the function as a return does (Rules 7.10, 12.7).',
+    when: isDiscardEndedBody,
+  },
+  {
+    code: 2355,
+    reason: 'A body whose every path ends in "discard" has no return to write (Rules 7.10, 12.7).',
+    when: isDiscardEndedBody,
   },
   {
     code: 1206,
@@ -174,6 +188,15 @@ const TS_DIAGNOSTIC_FILTERS: readonly DiagnosticFilterRule[] = [
     when: isGpuArithmeticArgument,
   },
   {
+    code: 2322,
+    reason:
+      'An element of a list passed as an argument that applies a vector operation to a vector is ' +
+      "that vector for the compiler, so TypeScript's `number` does not stand. Only the element whose " +
+      'own shape is the shape of its slot is dropped, so a wrong sibling keeps its own sentence ' +
+      '(Rules 12.4, 12.7).',
+    when: isGpuArithmeticListElement,
+  },
+  {
     code: 2769,
     reason:
       'The TS2345 case at an OVERLOADED callee ("No overload matches this call"). TypeScript ' +
@@ -252,6 +275,21 @@ const TS_DIAGNOSTIC_FILTERS: readonly DiagnosticFilterRule[] = [
       'code, and so does a matrix.',
     when: isLostBrandMember,
   },
+  ...[1351, 1005, 2304, 2451, 7005].map((code): DiagnosticFilterRule => ({
+    code,
+    reason:
+      'A type suffix on a number (`1u`, `1.0f`) is refused once, by the compiler, with the number ' +
+      'to write (Rules 5.1, 12.5, 12.7). TypeScript reads the suffix as an identifier that follows ' +
+      'the literal and reports it as a parse error, an unknown name or, after `const u = 2u`, ' +
+      'a second declarator named `u`.',
+    when: (context, diagnostic) => {
+      const start = diagnostic.start ?? -1;
+      if (isNumericSuffixAt(context.sourceFile, start)) return true;
+      if (code !== 2451 && code !== 7005) return false;
+      const name = context.sourceFile.text.slice(start, start + (diagnostic.length ?? 0));
+      return isNumericSuffixName(context.sourceFile, name);
+    },
+  })),
   {
     code: 2454,
     reason:

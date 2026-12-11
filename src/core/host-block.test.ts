@@ -119,7 +119,7 @@ describe("hostBlock — GLSL 'std140-block' is the default, and is the old behav
     expect(cam.binding.owner).toBe('host');
   });
 
-  it('emits identically to the module-owned block it mirrors', () => {
+  it('keeps the named block, and reads it as the module-owned block it mirrors does (change 0178)', () => {
     // A host-owned std140 block differs from a module-owned one only in the REFLECTION.
     // If ownership ever changed the emitted bytes, a consumer flipping `owner` to describe
     // reality would silently change the program.
@@ -147,9 +147,16 @@ describe("hostBlock — GLSL 'std140-block' is the default, and is the old behav
       { stage: 'vertex' },
     );
     const moduleOwned = module({ uses: [VsOut, own], funcs: [entry] });
-    expect(emitGlslModule(mod('std140-block').m, 'vertex')).toBe(
-      emitGlslModule(moduleOwned, 'vertex'),
+    const hostOwned = emitGlslModule(mod('std140-block').m, 'vertex');
+    const owned = emitGlslModule(moduleOwned, 'vertex');
+    expect(hostOwned).toContain('layout(std140) uniform CameraUniforms {');
+    expect(hostOwned).toContain('} u_camera;');
+    expect(owned).toContain('struct CameraUniforms {');
+    expect(owned).toContain(
+      'layout(std140) uniform u_camera_block_ {\n  CameraUniforms u_camera;\n};',
     );
+    const body = (text: string): string => text.slice(text.indexOf('void main()'));
+    expect(body(hostOwned)).toBe(body(owned));
   });
 });
 

@@ -99,16 +99,16 @@ it('reports only the supplied WebGL context and leaves it owned by the host', as
     getParameter: () => 'supplied',
     getExtension: (name: string) => (name === 'WEBGL_lose_context' ? { loseContext } : null),
   };
-  const rt = await createRuntime({ device: gl });
-  expect(rt.info.webgl).toEqual({
+  const device = await createDevice({ device: gl });
+  expect(device.info.webgl).toEqual({
     vendor: 'supplied',
     renderer: 'supplied',
     unmaskedVendor: null,
     unmaskedRenderer: null,
   });
-  expect(rt.info.webgpu).toBeNull();
-  const info = rt.info;
-  rt.destroy();
-  expect(rt.info).toBe(info);
+  expect(device.info.webgpu).toBeNull();
+  const info = device.info;
+  await device.dispose();
+  expect(device.info).toBe(info);
   expect(loseContext).not.toHaveBeenCalled();
 });

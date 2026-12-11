@@ -15,7 +15,7 @@ import { describe, expect, it } from 'vitest';
 import { compile } from '../compiler/ts/compile.js';
 import { packModule } from '../compiler/ts/pack.js';
 import { COMPARE_FUNCTIONS, PASS_KEYS, STATE_KEYS, type RenderState } from './program.js';
-import { createRuntime } from './runtime.js';
+import { createDevice } from './device.js';
 
 // A uniform block, which WebGL2 takes as a std140 struct (the GLSL writer refuses a bare vec4).
 const DRAW = `"use typeshade";
@@ -80,6 +80,7 @@ function gpuFake() {
   const device = {
     features: new Set<string>(),
     limits: { maxTextureDimension2D: 8192 },
+    lost: new Promise<never>(() => undefined),
     queue: {
       submit: () => undefined,
       writeBuffer: () => undefined,
@@ -189,7 +190,7 @@ const field = (d: Record<string, unknown>, key: string): Record<string, unknown>
 /** The WebGPU descriptor of a pipeline of `state`, and the pass calls of one draw of it. */
 async function onGpu(state: RenderState) {
   const fake = gpuFake();
-  const rt = await createRuntime({ device: fake.device as never });
+  const rt = await createDevice({ device: fake.device as never });
   const pipeline = await rt.load(manifest()).render(state);
   const target = rt.texture({ size: [16, 12], format: 'rgba8unorm' });
   rt.frame().pass({ color: [target] }, (p) => p.draw(pipeline, bindings, geometry));
@@ -199,7 +200,7 @@ async function onGpu(state: RenderState) {
 /** The WebGL2 calls of one draw of a pipeline of `state`, from the start of the draw's pass. */
 async function onGl(state: RenderState) {
   const { gl, calls } = glFake();
-  const rt = await createRuntime({ device: gl });
+  const rt = await createDevice({ device: gl });
   const pipeline = await rt.load(manifest()).render(state);
   const target = rt.texture({ size: [16, 12], format: 'rgba8unorm' });
   const f = rt.frame();
@@ -350,7 +351,7 @@ describe('the parity matrix of proposal 0064 (PR-1 rows)', () => {
     const gpu = await onGpu({ multisample: { count: 4 } });
     expect(field(gpu.descriptor, 'multisample')).toEqual({ count: 4 });
     const { gl } = glFake();
-    const rt = await createRuntime({ device: gl });
+    const rt = await createDevice({ device: gl });
     await expect(rt.load(manifest()).render({ multisample: { count: 4 } })).rejects.toThrow(
       'The render pipeline of "fs" (typeshade-input.ts:8): a multisampled target is not supported yet on the WebGL2 tier (Rule 10.5, Rule 11.11).',
     );
@@ -368,7 +369,7 @@ describe('the parity matrix of proposal 0064 (PR-1 rows)', () => {
 
   it('refuses a pipeline blend constant of length 3 or of a component outside 0 to 1, with the whole sentence', async () => {
     const { gl } = glFake();
-    const rt = await createRuntime({ device: gl });
+    const rt = await createDevice({ device: gl });
     const program = rt.load(manifest());
     const sets = 'The render pipeline of "fs" (typeshade-input.ts:8) sets blendConstant';
     await expect(program.render({ blendConstant: [0, 0, 0] } as never)).rejects.toThrow(
@@ -381,13 +382,13 @@ describe('the parity matrix of proposal 0064 (PR-1 rows)', () => {
 
   it('sets the viewport on WebGPU with its depth range, and on WebGL2 as viewport then depthRange', async () => {
     const fake = gpuFake();
-    const rt = await createRuntime({ device: fake.device as never });
+    const rt = await createDevice({ device: fake.device as never });
     rt.frame().pass({ color: [rt.texture({ size: [16, 12], format: 'rgba8unorm' })] }, (p) =>
       p.setViewport(3, 2, 8, 6, 0.25, 0.75),
     );
     expect(fake.commands).toContain('setViewport 3 2 8 6 0.25 0.75');
     const { gl, calls } = glFake();
-    const rt2 = await createRuntime({ device: gl });
+    const rt2 = await createDevice({ device: gl });
     const f = rt2.frame();
     calls.length = 0;
     f.pass({ color: [rt2.texture({ size: [16, 12], format: 'rgba8unorm' })] }, (p) =>
@@ -401,7 +402,7 @@ describe('the parity matrix of proposal 0064 (PR-1 rows)', () => {
 
   it('clips the scissor on WebGL2 and enables it, the pass rectangle being clipped to the target', async () => {
     const { gl, calls } = glFake();
-    const rt = await createRuntime({ device: gl });
+    const rt = await createDevice({ device: gl });
     const target = rt.texture({ size: [16, 12], format: 'rgba8unorm' });
     const f = rt.frame();
     calls.length = 0;
@@ -413,13 +414,13 @@ describe('the parity matrix of proposal 0064 (PR-1 rows)', () => {
 
   it('sets the pass blend constant as setBlendConstant on WebGPU and as blendColor on WebGL2', async () => {
     const fake = gpuFake();
-    const rt = await createRuntime({ device: fake.device as never });
+    const rt = await createDevice({ device: fake.device as never });
     rt.frame().pass({ color: [rt.texture({ size: [16, 12], format: 'rgba8unorm' })] }, (p) =>
       p.setBlendConstant(new Float32Array([0.25, 0.5, 0.75, 1])),
     );
     expect(fake.commands).toContain('setBlendConstant 0.25,0.5,0.75,1');
     const { gl, calls } = glFake();
-    const rt2 = await createRuntime({ device: gl });
+    const rt2 = await createDevice({ device: gl });
     const f = rt2.frame();
     calls.length = 0;
     f.pass({ color: [rt2.texture({ size: [16, 12], format: 'rgba8unorm' })] }, (p) =>
@@ -431,7 +432,7 @@ describe('the parity matrix of proposal 0064 (PR-1 rows)', () => {
 
   it('names the state keys with no typed row of their own in the existing sentences, which the matrix refers to', async () => {
     const { gl } = glFake();
-    const rt = await createRuntime({ device: gl });
+    const rt = await createDevice({ device: gl });
     const program = rt.load(manifest());
     await expect(program.render({ vertex: 'nope' })).rejects.toThrow(
       'The program has no @vertex entry "nope"; its @vertex entries are "vs".',
@@ -499,7 +500,7 @@ describe('the parity matrix of proposal 0064 (PR-1 rows)', () => {
  *  pass calls of the draw. */
 async function onGpuDepth(state: RenderState, depth: string) {
   const fake = gpuFake();
-  const rt = await createRuntime({ device: fake.device as never });
+  const rt = await createDevice({ device: fake.device as never });
   const pipeline = await rt.load(manifest()).render(state);
   const target = rt.texture({ size: [16, 12], format: 'rgba8unorm' });
   const d = rt.texture({ size: [16, 12], format: depth as never });
@@ -510,7 +511,7 @@ async function onGpuDepth(state: RenderState, depth: string) {
 /** The WebGL2 calls of one draw of `state` into a pass with a depth attachment of `depth`. */
 async function onGlDepth(state: RenderState, depth: string): Promise<string[]> {
   const { gl, calls } = glFake();
-  const rt = await createRuntime({ device: gl });
+  const rt = await createDevice({ device: gl });
   const pipeline = await rt.load(manifest()).render(state);
   const target = rt.texture({ size: [16, 12], format: 'rgba8unorm' });
   const d = rt.texture({ size: [16, 12], format: depth as never });
@@ -534,7 +535,7 @@ async function refusalOfAsync(run: () => Promise<unknown>): Promise<string> {
 /** The message a render refuses with, on either tier. */
 async function refusalOf(state: RenderState): Promise<string> {
   const { gl } = glFake();
-  const rt = await createRuntime({ device: gl });
+  const rt = await createDevice({ device: gl });
   try {
     await rt.load(manifest()).render(state);
   } catch (e) {
@@ -683,7 +684,7 @@ describe('the parity matrix of proposal 0064 (PR-2 rows)', () => {
       'The render pipeline of "fs" (typeshade-input.ts:8) sets depth.bias.constant 1 on a point-list topology; a bias applies to triangles only; give 0.';
     expect(await refusalOf(point)).toBe(pointSentence);
     const fake = gpuFake();
-    const rt = await createRuntime({ device: fake.device as never });
+    const rt = await createDevice({ device: fake.device as never });
     const refused = await refusalOfAsync(() => rt.load(manifest()).render(point));
     expect(refused).toBe(pointSentence);
   });
@@ -691,7 +692,7 @@ describe('the parity matrix of proposal 0064 (PR-2 rows)', () => {
   it('sets the sample mask on WebGPU and draws or drops on WebGL2 by bit 0, and refuses a count of 4 with a mask', async () => {
     const keep = { multisample: { mask: 5 } } as RenderState;
     const fake = gpuFake();
-    const rt = await createRuntime({ device: fake.device as never });
+    const rt = await createDevice({ device: fake.device as never });
     await rt.load(manifest()).render(keep);
     expect(fake.descriptors.at(-1)!.multisample).toEqual({ mask: 5 });
     expect(await onGl(keep)).toContain('drawArraysInstanced(TRIANGLES,0,3,1)');
@@ -708,7 +709,7 @@ describe('the parity matrix of proposal 0064 (PR-2 rows)', () => {
     const state = { depth: { format: STENCIL_DEPTH, stencil: {} } } as RenderState;
     // WebGPU: the value is a pass call; the draw sets it again.
     const fake = gpuFake();
-    const rt = await createRuntime({ device: fake.device as never });
+    const rt = await createDevice({ device: fake.device as never });
     const pipeline = await rt.load(manifest()).render(state);
     const target = rt.texture({ size: [16, 12], format: 'rgba8unorm' });
     const d = rt.texture({ size: [16, 12], format: STENCIL_DEPTH as never });
@@ -723,7 +724,7 @@ describe('the parity matrix of proposal 0064 (PR-2 rows)', () => {
     ]);
     // WebGL2: no call of its own, and the draw takes the value as its reference.
     const { gl, calls } = glFake();
-    const glRt = await createRuntime({ device: gl });
+    const glRt = await createDevice({ device: gl });
     const glPipe = await glRt.load(manifest()).render(state);
     const glTarget = glRt.texture({ size: [16, 12], format: 'rgba8unorm' });
     const glDepth = glRt.texture({ size: [16, 12], format: STENCIL_DEPTH as never });
@@ -759,12 +760,12 @@ describe('the parity matrix of proposal 0064 (PR-3 rows)', () => {
     "The colour target 0 is the canvas: store 'discard' is refused; give store 'store'.";
   const gpu = async () => {
     const fake = gpuFake();
-    const rt = await createRuntime({ device: fake.device as never });
+    const rt = await createDevice({ device: fake.device as never });
     return { fake, rt };
   };
   const webgl = async () => {
     const { gl, calls } = glFake();
-    const rt = await createRuntime({ device: gl });
+    const rt = await createDevice({ device: gl });
     return { gl, calls, rt };
   };
 

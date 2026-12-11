@@ -1,3 +1,4 @@
+import { pixelState } from '../../core/gl-default-state.js';
 import type { GlBuffer } from './handles.js';
 import type { GL } from './types.js';
 
@@ -18,6 +19,7 @@ export function dataTexture(gl: GL, elem: 'f32' | 'i32' | 'u32', bytes: Uint8Arr
   const t = gl.createTexture()!;
   gl.bindTexture(gl.TEXTURE_2D, t);
   gl.texStorage2D(gl.TEXTURE_2D, 1, internal, w, h);
+  pixelState(gl);
   gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
   gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, w, h, fmt, type, view);
   gl.bindTexture(gl.TEXTURE_2D, null);

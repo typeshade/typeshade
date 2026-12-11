@@ -59,6 +59,9 @@ function glslDeclaredBindings(src: string): Set<string> {
   for (let m = loose.exec(src); m !== null; m = loose.exec(src)) out.add(m[1]!);
   const block = /\}\s*([A-Za-z_]\w*)\s*;/g;
   for (let m = block.exec(src); m !== null; m = block.exec(src)) out.add(m[1]!);
+  const nameless = /uniform\s+\w+\s*\{([^}]*)\}\s*;/g;
+  for (let m = nameless.exec(src); m !== null; m = nameless.exec(src))
+    for (const member of m[1]!.matchAll(/(\w+)\s*(?:\[\d*\])?\s*;/g)) out.add(member[1]!);
   return out;
 }
 
@@ -281,6 +284,9 @@ describe('the readers distinguish the states they claim to', () => {
     expect(glslDeclaredBindings('uniform highp vec2 u_viewport;')).toEqual(new Set(['u_viewport']));
     expect(glslDeclaredBindings('uniform sampler2D u_tex;')).toEqual(new Set(['u_tex']));
     expect(glslDeclaredBindings('layout(std140) uniform U {\n  float a;\n} u;')).toEqual(
+      new Set(['u']),
+    );
+    expect(glslDeclaredBindings('layout(std140) uniform u_block_ {\n  U u;\n};')).toEqual(
       new Set(['u']),
     );
     expect(glslDeclaredBindings('  float x = u_viewport.x;').size).toBe(0);

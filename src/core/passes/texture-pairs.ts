@@ -150,6 +150,23 @@ export function texturePairs(
   return out;
 }
 
+function pairsReachedFrom(
+  m: ModuleDecl,
+  roots: readonly FuncDecl[],
+  comparison: boolean,
+): Map<string, Set<string>> | undefined {
+  const byName = new Map(m.funcs.map((f) => [f.name, f]));
+  const reach = reachFrom(m, roots).fns;
+  for (const name of reach) if (bodyHasRaw(byName.get(name)!.body)) return undefined;
+  return texturePairs(
+    reach,
+    byName,
+    new Set(byName.keys()),
+    new Set(m.bindings.map((b) => b.name)),
+    comparison,
+  );
+}
+
 /**
  * The texture bindings a call of the module's entries pairs with a plain `sampler`: the ones a
  * host lays out `'float'`, since a `sampler` binding is laid out `filtering`. Every other `f32`
@@ -161,14 +178,28 @@ export function texturePairs(
  */
 export function sampledTextures(m: ModuleDecl): ReadonlySet<string> | undefined {
   const entries = m.funcs.filter((f) => stageOf(f) !== undefined);
-  const byName = new Map(m.funcs.map((f) => [f.name, f]));
-  const reach = reachFrom(m, entries.length > 0 ? entries : m.funcs).fns;
-  for (const name of reach) if (bodyHasRaw(byName.get(name)!.body)) return undefined;
-  const pairs = texturePairs(
-    reach,
-    byName,
-    new Set(byName.keys()),
-    new Set(m.bindings.map((b) => b.name)),
-  );
-  return new Set(pairs.keys());
+  const pairs = pairsReachedFrom(m, entries.length > 0 ? entries : m.funcs, false);
+  return pairs === undefined ? undefined : new Set(pairs.keys());
+}
+
+export interface EntryTexturePairs {
+  readonly entry?: string;
+  readonly pairs: ReadonlyMap<string, ReadonlySet<string>>;
+}
+
+export function entryTexturePairs(m: ModuleDecl): {
+  readonly entries: readonly EntryTexturePairs[];
+  readonly unknown: boolean;
+} {
+  const entries = m.funcs.filter((f) => stageOf(f) !== undefined);
+  const roots: readonly (readonly [string | undefined, readonly FuncDecl[]])[] =
+    entries.length > 0 ? entries.map((f) => [f.name, [f]] as const) : [[undefined, m.funcs]];
+  const found: EntryTexturePairs[] = [];
+  let unknown = false;
+  for (const [entry, funcs] of roots) {
+    const pairs = pairsReachedFrom(m, funcs, true);
+    if (pairs === undefined) unknown = true;
+    else found.push({ ...(entry !== undefined ? { entry } : {}), pairs });
+  }
+  return { entries: found, unknown };
 }

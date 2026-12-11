@@ -135,7 +135,9 @@ describe('emit-prod mangle() plugin through the { plugins } seam — authored vo
       // varyings still link by their authored field name; the UBO block tag survives.
       expect(vs).toMatch(/^out vec2 uv;$/m);
       expect(fs).toMatch(/^in vec2 uv;$/m);
-      expect(fs).toMatch(/layout\(std140\) uniform TerrainParams \{[\s\S]*\} params;/);
+      expect(fs).toMatch(
+        /struct TerrainParams \{[\s\S]*layout\(std140\) uniform params_block_ \{\s*TerrainParams params;\s*\};/,
+      );
       expect(fs).toContain('texelFetch(_fp64, ivec2(0, 0), 0).x');
       expect(fs).not.toMatch(/\bdf64_/);
     }),

@@ -22,7 +22,14 @@ function unrollInnerLoopsFirst(body: readonly Stmt[], scope: FnScope): readonly 
   for (const s of body) {
     if (s.s === 'for') {
       const loop: ForStmt = { ...s, body: unrollInnerLoopsFirst(s.body, scope) };
-      const copies = tryUnroll(loop, scope.counter, undefined, undefined, scope.consts);
+      const copies = tryUnroll(
+        loop,
+        scope.counter,
+        undefined,
+        undefined,
+        scope.consts,
+        scope.taken,
+      );
       if (copies !== undefined) {
         out.push(...copies);
         collectMutatedRoots(copies, writtenByCopies, scope.writes);
@@ -51,8 +58,18 @@ function unrollInnerLoopsFirst(body: readonly Stmt[], scope: FnScope): readonly 
     : promoteWrites(out, writtenByCopies, scope.writes, scope.taken);
 }
 
-function namesTheFunctionDeclares(f: FuncDecl): Set<string> {
+function namesVisibleInFunction(m: ModuleDecl, f: FuncDecl): Set<string> {
   const taken = new Set<string>(f.params.map((p) => p.name));
+  for (const x of [
+    ...m.funcs,
+    ...m.consts,
+    ...m.structs,
+    ...m.bindings,
+    ...(m.vars ?? []),
+    ...(m.externs ?? []),
+    ...(m.overrides ?? []),
+  ])
+    taken.add(x.name);
   const scan = (s: Stmt): void => {
     if (s.s === 'let' || s.s === 'var') taken.add(s.name);
     eachStmtExpr(s, () => {}, scan);
@@ -73,7 +90,7 @@ export function unrollLoops(m: ModuleDecl): ModuleDecl {
             body: unrollInnerLoopsFirst(f.body, {
               counter: { n: seedSuffix(f.body) },
               writes: fnWrites(m),
-              taken: namesTheFunctionDeclares(f),
+              taken: namesVisibleInFunction(m, f),
               consts,
             }),
           },

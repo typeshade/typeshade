@@ -24,8 +24,8 @@
 //   • binding names — hosts resolve them by name (`getUniformLocation`,
 //     reflection-driven bind points), incl. the fp64 guard `_fp64`, whose
 //     intrinsic SPELLING also names it textually (INTRINSIC_BINDING_REFS).
-//   • binding-STRUCT names — the GLSL UBO block tag (`uniform Uniforms {…} u;`)
-//     is host-visible via getUniformBlockIndex.
+//   • binding-STRUCT names — the tag of a host-owned block (`uniform Uniforms {…} u;`) is
+//     host-visible via getUniformBlockIndex; a planned block name is `BindEntry.glslBlock`.
 //   • struct FIELD names — std140 host packing documentation + GLSL varying
 //     linkage (vertex `out` ↔ fragment `in` link BY NAME, and the two stages
 //     are emitted in separate calls).

@@ -1,6 +1,6 @@
 import type { Expr } from '../../../core/ir/nodes.js';
 import type { LoweringScope } from '../context.js';
-import { shiftAmountOutOfRange } from '../lit-coerce.js';
+import { shiftAmountOutOfRange } from '../shift-amount.js';
 import { intElemOf, wrapInt } from '../../../core/passes/opt/expr-utils.js';
 import { foldConstNumber } from './fold-const.js';
 import { isF32Valued, foldConstComponents } from './const-components.js';

@@ -2,12 +2,15 @@
 precision highp float;
 precision highp int;
 
-layout(std140) uniform Uniforms {
+struct Uniforms {
   float time;
   vec2 resolution;
   float count;
   vec4 mouse;
-} U;
+};
+layout(std140) uniform U_block_ {
+  Uniforms U;
+};
 vec3 palette(float t) {
   return (vec3(0.5) + (cos(((t + vec3(0.0, 0.33, 0.67)) * 6.283)) * 0.5));
 }
