@@ -30,9 +30,9 @@ describe('the GLSL that a face carries', () => {
     expect(code).toContain(`import(${JSON.stringify(GL_MODULE)})`);
     expect(count(code, VERSION)).toBe(count(inline, VERSION) - 2);
     expect(count(face.gl!, VERSION)).toBe(2);
-    expect(face.gl).toMatch(/^export const g0 = "#version 300 es/);
-    expect(code).toContain('{load:__ts_gl,key:"g0"}');
-    expect(code).toContain('{load:__ts_gl,key:"g1"}');
+    const keys = [...face.gl!.matchAll(/^export const (\w+) = /gm)].map((m) => m[1]!);
+    expect(keys).toHaveLength(2);
+    for (const key of keys) expect(code).toContain(`{load:__ts_gl,key:"${key}"}`);
   });
 
   it('keeps the manifest, the default export, as it was', () => {
@@ -51,5 +51,17 @@ describe('the GLSL that a face carries', () => {
     });
     expect(face.gl).toBeUndefined();
     expect(face.code).not.toContain('__ts_gl');
+  });
+
+  it('names its texts apart from those of another file, so merged chunks never rename an export', () => {
+    const keysOf = (fileName: string): string[] =>
+      [
+        ...hostFace(SOURCE, { fileName, glModule: GL_MODULE }).gl!.matchAll(
+          /^export const (\w+) = /gm,
+        ),
+      ].map((m) => m[1]!);
+    const [a, b] = [keysOf('/app/a/lights.shade.ts'), keysOf('/app/b/lights.shade.ts')];
+    expect(a.some((key) => b.includes(key))).toBe(false);
+    expect(keysOf('/app/a/lights.shade.ts')).toEqual(a);
   });
 });

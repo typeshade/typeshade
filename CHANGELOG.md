@@ -169,7 +169,7 @@ format: 'rgba8unorm' }, smooth: { magFilter: 'linear' } } })`. Bundle budgets se
   never fetches. Bundle budgets set to the measured size (OD-18): `typeshade/runtime` bytes
   198865 to 199104 (+239) and split total 200822 to 201027 (+205); `typeshade/fuse` bytes 129448 to
   129802 (+354) and split total 129977 to 130132 (+155), each measured on `main` at `7b2682c8` merged
-  with 0182 S1. `typeshade/random` split total measures 51362 against a budget of 51101 and a ceiling
+  with 0182 S1. `typeshade/random` split total measures 51378 against a budget of 51101 and a ceiling
   of 51340, so its budget is not raised (OD-18, the owner decides).
 - **A consumer with `lib: ["ESNext"]` and `types: []` meets no DOM name in the Node entries, and a
   gate holds the options of a consumer** (change 0182, stage S1, issue #2199).

@@ -23,6 +23,7 @@ const MOD = '__ts_m';
 export interface ModuleExtras {
   readonly log?: ConsoleLog | undefined;
   readonly glModule?: string | undefined;
+  readonly glScope?: string | undefined;
 }
 
 export function moduleText(
@@ -34,9 +35,9 @@ export function moduleText(
   wgslInteger: string | undefined,
   pack: Pack,
   contentReads: ReturnType<typeof hostContentReads>,
-  { log, glModule }: ModuleExtras = {},
+  { log, glModule, glScope }: ModuleExtras = {},
 ): { readonly code: string; readonly gl?: string } {
-  const split = glModule === undefined ? undefined : splitGlsl(unsplit);
+  const split = glModule === undefined ? undefined : splitGlsl(unsplit, glScope ?? stem);
   const lazy = split !== undefined && split.texts.size > 0;
   const exports = lazy ? split.exports : unsplit;
   const q = (s: string): string => JSON.stringify(s);
