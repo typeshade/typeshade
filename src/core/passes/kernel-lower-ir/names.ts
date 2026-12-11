@@ -3,7 +3,7 @@ import { mapStmtExpr } from '../../ir/visit.js';
 import { WGSL_RESERVED } from '../../reserved-words.js';
 
 export const KERNEL_ENTRY_NAMES: ReadonlySet<string> = new Set(
-  '_k _kc _live _gid _nwg _wid _out'.split(' '),
+  '_k _kc _live _gid _nwg _wid _out _p _c'.split(' '),
 );
 
 export const KERNEL_WRITER_NAMES: ReadonlySet<string> = new Set([

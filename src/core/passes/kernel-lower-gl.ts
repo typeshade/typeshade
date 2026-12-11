@@ -28,6 +28,7 @@ import {
   type LoopCtx,
 } from './kernel-lower-ir.js';
 import { deviceRangeLoops, storeAfterLoops } from './kernel-stores.js';
+import { authoredIn, respelledKernel } from './kernel-lower-ir/respell-locals.js';
 import { mapExpr } from './opt/ir-transform.js';
 import { type KernelProof } from './parallel-loop.js';
 
@@ -76,6 +77,12 @@ export function lowerKernelGl(
   proof: KernelProof,
 ): { readonly loops: readonly KernelGlLoopPlan[] } | { readonly noWebgl2: string } {
   if (proof.shape !== undefined) return { noWebgl2: "its body is not the kernel call's shape" };
+  const respelled = respelledKernel(f, m, proof);
+  if (respelled !== undefined)
+    return authoredIn(
+      lowerKernelGl(respelled.fn, respelled.module, respelled.proof),
+      respelled.authored,
+    );
   const collection = f.params.find((p) => p.type.kind === 'collection');
   if (collection !== undefined)
     return {

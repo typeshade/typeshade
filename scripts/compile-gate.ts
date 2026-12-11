@@ -558,7 +558,15 @@ export function underscoreScalar(out: array<f32>, _k: f32): void {
 export function dispatchConstant(out: array<f32>, a: array<f32>): void {
   for (let i: u32 = 0; i < out.length; i++) { out[i] = a[i] * _dispatch; }
 }
+export function localEntryName(out: array<f32>, a: array<f32>): void {
+  let _live: f32 = 2.;
+  for (let i: u32 = 0; i < out.length; i++) { let _k = a[i] * _live; out[i] = _k + 1.; }
+}
+export function pushLocalName(a: array<f32>, out: array<f32>): void {
+  for (let i: u32 = 0; i < a.length; i++) { let _p = a[i] * 2.; if (_p > 4.) { out.push(_p); } }
+}
 `;
+const KERNEL_NAMES_WGSL_ONLY: ReadonlySet<string> = new Set(['pushLocalName']);
 
 /** The WGSL of each function of {@link KERNEL_NAMES_SOURCE} and the WebGL2 program of its loop. */
 function kernelNamesJobs(): Job[] {
@@ -571,12 +579,16 @@ function kernelNamesJobs(): Job[] {
     const f = r.module.funcs.find((x) => x.name === proof.fn)!;
     const plan = lowerKernel(f, r.module, proof);
     const gl = lowerKernelGl(f, r.module, proof);
-    if ('noGpu' in plan || 'noWebgl2' in gl)
+    const wgslOnly = KERNEL_NAMES_WGSL_ONLY.has(proof.fn);
+    if ('noGpu' in plan || ('noWebgl2' in gl && !wgslOnly))
       throw new Error(`compile-gate: kernel-names/${proof.fn} has no GPU or WebGL2 text`);
     return {
       id: `kernel-names/${proof.fn}`,
       wgsl: emitModule(plan.module),
-      glsl: { vertex: KERNEL_VS, fragment: emitGlslModule(gl.loops[0]!.module, 'fragment') },
+      glsl:
+        'noWebgl2' in gl
+          ? null
+          : { vertex: KERNEL_VS, fragment: emitGlslModule(gl.loops[0]!.module, 'fragment') },
       pipeline: null,
       pipelineSkip: "a kernel function's loops, dispatched as compute",
     };
