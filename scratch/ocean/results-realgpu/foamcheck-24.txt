@@ -1,0 +1,4 @@
+S1: surf region water share 1.00, depth p10/p50/p90 [0.74 1.02 1.37], mean foam cover 0.104, share cover>0.5 0.086, cover>0.2 0.151, L>=72 at 192 px 0.075
+S2: surf region water share 1.00, depth p10/p50/p90 [1.49 2.32 2.87], mean foam cover 0.016, share cover>0.5 0.014, cover>0.2 0.021, L>=72 at 192 px 0.005
+S3: surf region water share 0.93, depth p10/p50/p90 [0.2  0.54 0.88], mean foam cover 0.107, share cover>0.5 0.096, cover>0.2 0.152, L>=72 at 192 px 0.170
+S2 surf-line band y 0.455..0.54: water share 1.00, depth p10/p50/p90 [0.83 1.21 1.87], mean foam cover 0.092, share cover>0.2 0.151

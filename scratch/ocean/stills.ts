@@ -84,7 +84,7 @@ export async function stills(ctx: Ctx) {
   const coverage = st.debug === 30;
   // dots=x:y,x:y prints the float values of these pixels, one draw per debug view (section 21).
   const dots = (params.get('dots') ?? '').split(',').filter(Boolean).map((p) => p.split(':').map(Number) as [number, number]);
-  const { sim, scene, ocean, time, meanResidual } = await loadCachedState(ctx, W, H, coverage || dots.length ? 'rgba32float' : 'rgba8unorm', st, { map: false, open: 0 });
+  const { sim, scene, ocean, time, meanResidual } = await loadCachedState(ctx, W, H, coverage || dots.length || params.has('terms') ? 'rgba32float' : 'rgba8unorm', st, { map: false, open: 0 });
   st.foamScale = num('foam', foamScaleFor(ocean.wind, meanResidual));
   console.log(`foam: mean residual ${meanResidual.toFixed(5)}, scale ${st.foamScale.toFixed(3)}`);
   const textures = () => ({ disp: sim.disp, slope: sim.slope, foam: sim.foamTexture });
@@ -106,6 +106,8 @@ export async function stills(ctx: Ctx) {
     await hardStop('post warm-up');
   }
   scene.resetHistory();
+  // terms=29,31 writes each of these debug views of one frame as floats, for tools/shoreterms.py.
+  const terms = (params.get('terms') ?? '').split(',').filter(Boolean).map(Number);
 
   const frame = async (index: number, view = cam, at = clock) => {
     const parts = frameSubmissions(horizon).map((band) => (post ? { ...band, post, index, blend } : band));
@@ -122,6 +124,19 @@ export async function stills(ctx: Ctx) {
   };
 
   setPhase('still');
+  if (terms.length) {
+    const files: Record<string, string> = {};
+    for (const debug of terms) {
+      st.debug = debug;
+      await frame(0);
+      files[`raw/term-${tag}-${debug}.f32`] = b64(Float32Array.from(await scene.readColorFloats()));
+    }
+    console.log(`census: ${JSON.stringify(await census())}`);
+    await hardStop('end of run');
+    out.files = files;
+    out.done = true;
+    return;
+  }
   if (dots.length) {
     const values: Record<string, number[][]> = {};
     for (const debug of [29, 40, 41, 42, 43, 44]) {

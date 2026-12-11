@@ -528,6 +528,9 @@ export function fs(w: WaterVarying): vec4 {
     sheet = max(shoreLevel(straightBed.xz, max(-terrainSample(straightBed.xz).z, 0)) - straightBed.y, 0);
   }
   if (V.waterOff > 0 || (nearer && sheet <= 0)) {
+    if (V.debug == 34) {
+      return vec4(-1, 0, 0, 1);
+    }
     const there = select(distance(straightBed, V.camera), 60000.0, straightSky);
     return vec4(select(display(straight, V.exposure), straight, V.debug > 19.5), select(1.0, there, V.debug == 29));
   }
@@ -687,6 +690,19 @@ export function fs(w: WaterVarying): vec4 {
   }
   if (V.debug == 30) {
     return vec4(cover, cover, cover, 1);
+  }
+  // V.debug 31 to 34 are the terms of the water for tools/shoreterms.py, without the air (section 24).
+  if (V.debug == 31) {
+    return vec4(through * ((1 - reflectance) / (O.index * O.index)), 1);
+  }
+  if (V.debug == 32) {
+    return vec4(sky * reflectance, 1);
+  }
+  if (V.debug == 33) {
+    return vec4(sparkle, 1);
+  }
+  if (V.debug == 34) {
+    return vec4(path, cover, w.world.y - bedHeight(w.world.xz), 1);
   }
   color = aerial(color, -toEye, range);
   const edge = max(smoothstep(0.0, 0.03, path), smoothstep(0.0, 0.01, sheet));
