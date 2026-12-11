@@ -34,7 +34,7 @@ import { callFn } from './call-fn.js';
 import { eachExpr, eachStmtExpr } from './visit.js';
 import { dslError } from '../diagnostics/error.js';
 import { captureLoc, recordLoc } from '../diagnostics/loc.js';
-import { hostConsole } from '../host-globals.js';
+import { warnWhenLoadedTwice } from './dual-instance.js';
 
 /** The parameter record {@link externFn} takes: a plain map from parameter name to
  *  {@link ShaderType}, in declaration order. An extern function is only ever called, never
@@ -376,15 +376,7 @@ const scopeStack: Builder[] = ((globalThis as Record<symbol, unknown>)[
   Symbol.for('typeshade.scopeStack')
 ] ??= []) as Builder[];
 
-{
-  const g = globalThis as Record<symbol, unknown>;
-  const key = Symbol.for('typeshade.instanceLoaded');
-  if (g[key])
-    hostConsole().warn(
-      '[shader-dsl] a second copy of typeshade was loaded (dual-instance). Ambient state is globalThis-backed so this is safe, but check the bundler/dedupe config — see X-GIS #763 D2.',
-    );
-  else g[key] = true;
-}
+warnWhenLoadedTwice();
 
 function currentBuilder(): Builder {
   const b = scopeStack[scopeStack.length - 1];

@@ -61,7 +61,6 @@ import { TIERS, tierNames, type Tier } from './tiers.js';
 import type { Fp64Flavor } from './passes/fp64-lower.js';
 import { states, residentState } from './resident/registry.js';
 import { ZEROED_CTOR, fitsInteger } from './resident/kind-decision.js';
-import type { WebGL2RenderingContext } from './gl-types.js';
 export { kernelQueue } from './submission.js';
 export {
   isOpenHere,
@@ -179,7 +178,7 @@ export class ResidentArrayState {
   error: unknown;
   /** The WebGL2 context a call that wrote the handle ran on, whose fence its next `read()` waits
    *  on (change 0138, Amendment A5, default 6); undefined otherwise. */
-  fence: WebGL2RenderingContext | undefined;
+  fence: Parameters<typeof readFence>[0] | undefined;
   /** Wait on the fence of the WebGL2 context that last wrote the handle, once. A lost context ends
    *  the wait: the WebGL2 tier read the values back inside the call (`readFence`). */
   async fenced(): Promise<void> {
