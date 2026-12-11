@@ -110,6 +110,7 @@ const params = uniform<P>();
 declare const out: texture_storage_2d<"rgba8unorm", "write">;
 @compute([1]) export function main() { textureStore(out, vec2u(0), vec4(params.k)); }
 `;
+    bothTake(source);
     expect(messages({ params: { format: 'r8unorm' } }, source)).toEqual([
       "TS8003: resources declares 'params', which is a buffer. Only a sampled texture takes a format and only a sampler takes sampler state: remove the entry.",
     ]);
@@ -140,16 +141,112 @@ declare const out: texture_storage_2d<"rgba8unorm", "write">;
   });
 
   it('refuses an unfilterable format on a texture a sampler reads', () => {
+    bothTake(REPRO);
     expect(messages({ distances: { format: 'rgba32float' } })).toEqual([
-      "TS8003: The format 'rgba32float' of the texture 'distances' cannot be filtered, and a sampler reads the texture as sampleType 'float'. Declare a filterable format, or write the module with \"enable float32Filterable\" and request the feature 'float32-filterable', or sample it through a sampler declared with every filter 'nearest'.",
+      "TS8003: The format 'rgba32float' of the texture 'distances' cannot be filtered, and a bind group layout takes the texture as sampleType 'float'. Declare a filterable format. A texture that no sampler reads takes an unfilterable one.",
     ]);
   });
 
-  it('takes an unfilterable format through a sampler of nearest filters', () => {
-    const r = compile(REPRO, {
-      resources: { distances: { format: 'rgba32float' }, smooth: { addressModeU: 'repeat' } },
+  it('refuses an unfilterable format whatever the sampler is', () => {
+    const r = messages({
+      distances: { format: 'rgba32float' },
+      smooth: { magFilter: 'nearest', minFilter: 'nearest', mipmapFilter: 'nearest' },
     });
+    expect(r).toHaveLength(1);
+    expect(r[0]).toContain('cannot be filtered');
+  });
+
+  it('refuses a depth format on a texture_2d<f32>', () => {
+    expect(messages({ distances: { format: 'depth32float' } })).toEqual([
+      "TS8003: The format 'depth32float' of the texture 'distances' is a depth format. Declare the binding as a texture_depth type, or declare a color format.",
+    ]);
+  });
+
+  it('takes an unfilterable format on a texture that only textureLoad reads', () => {
+    const source = `"use typeshade";
+declare const field: texture_2d<f32>;
+interface Out { color: location<0, vec4> }
+@fragment export function fs(p: builtin<"position">): Out {
+  return { color: textureLoad(field, vec2i(0), 0) };
+}
+`;
+    const r = compile(source, { resources: { field: { format: 'rgba32float' } } });
     expect(r.diagnostics).toEqual([]);
+    expect(reflect(r.module).bindGroups[0]!.entries[0]).toMatchObject({
+      sampleType: 'unfilterable-float',
+      textureFormat: 'rgba32float',
+    });
+  });
+
+  it('does not offer float32Filterable as a way out', () => {
+    expect(messages({ distances: { format: 'r32float' } })[0]).not.toContain('float32Filterable');
+  });
+
+  it('refuses a format name that is a property of Object.prototype', () => {
+    for (const format of ['toString', 'constructor', '__proto__', 'hasOwnProperty'])
+      expect(messages({ distances: { format } })).toEqual([
+        `TS8003: The format '${format}' of the texture 'distances' is no GPUTextureFormat. Spell the format as WebGPU does, for example 'rgba8unorm'.`,
+      ]);
+  });
+
+  it('refuses a declaration that is no object', () => {
+    for (const bad of [null, 5, 'rgba8unorm', []])
+      expect(messages({ distances: bad as never })).toHaveLength(1);
+    expect(messages({ distances: null as never })).toEqual([
+      "TS8003: resources declares 'distances' as null. A declaration is an object, for example { format: 'rgba8unorm' }.",
+    ]);
+    expect(messages(null as never)).toEqual([
+      'TS8003: resources is null. It is an object that maps a binding name to its declaration.',
+    ]);
+  });
+
+  it('refuses a depth or stencil format on a 3d texture', () => {
+    const source = `"use typeshade";
+declare const volume: texture_3d<f32>;
+declare const s: sampler;
+interface Out { color: location<0, vec4> }
+@fragment export function fs(p: builtin<"position">): Out {
+  return { color: textureSample(volume, s, vec3(0.5)) };
+}
+`;
+    bothTake(source, { allowedWarnings: [''] });
+    expect(messages({ volume: { format: 'depth24plus' } }, source)).toEqual([
+      "TS8003: The format 'depth24plus' of the texture 'volume' is a depth or stencil format, and a '3d' texture cannot take one. Declare a color format.",
+    ]);
+    expect(messages({ volume: { format: 'rgba8unorm' } }, source)).toEqual([]);
+  });
+
+  it('refuses a format that cannot be multisampled on a multisampled texture', () => {
+    const source = `"use typeshade";
+declare const ms: texture_multisampled_2d<f32>;
+interface Out { color: location<0, vec4> }
+@fragment export function fs(p: builtin<"position">): Out {
+  return { color: textureLoad(ms, vec2i(0), 0) };
+}
+`;
+    bothTake(source, { allowedWarnings: [''] });
+    for (const format of ['rgba8snorm', 'rgba32float', 'rg32float'])
+      expect(messages({ ms: { format } }, source)).toEqual([
+        `TS8003: The format '${format}' of the texture 'ms' cannot be multisampled in WebGPU. Declare a format that can, for example 'rgba8unorm'.`,
+      ]);
+    for (const format of ['rgba8unorm', 'r32float', 'rgba16float'])
+      expect(messages({ ms: { format } }, source)).toEqual([]);
+    const uints = source
+      .replace('<f32>', '<u32>')
+      .replace('textureLoad(ms, vec2i(0), 0)', 'vec4(f32(textureLoad(ms, vec2i(0), 0).x))');
+    bothTake(uints, { allowedWarnings: [''] });
+    expect(messages({ ms: { format: 'r32uint' } }, uints)).toEqual([
+      "TS8003: The format 'r32uint' of the texture 'ms' cannot be multisampled in WebGPU. Declare a format that can, for example 'rgba8unorm'.",
+    ]);
+  });
+
+  it('prints NaN and Infinity as they are', () => {
+    expect(messages({ smooth: { lodMaxClamp: NaN } })).toEqual([
+      "TS8003: The member 'lodMaxClamp' of the sampler 'smooth' is NaN. It takes a finite number.",
+    ]);
+    expect(messages({ smooth: { maxAnisotropy: Infinity } })).toEqual([
+      "TS8003: The member 'maxAnisotropy' of the sampler 'smooth' is Infinity. It takes a finite number.",
+    ]);
   });
 
   it('refuses compare on a plain sampler', () => {
@@ -168,6 +265,7 @@ interface Out { color: location<0, vec4> }
 }
 `;
     expect(compile(source).diagnostics.filter((d) => d.category === 'error')).toEqual([]);
+    bothTake(source);
     expect(messages({ cmp: { magFilter: 'linear' } }, source)).toEqual([
       "TS8003: The sampler 'cmp' is a sampler_comparison, so its declaration needs 'compare', for example 'less'.",
     ]);

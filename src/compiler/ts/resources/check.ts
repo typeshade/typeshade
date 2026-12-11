@@ -1,8 +1,6 @@
 import ts from 'typescript';
 import type { ModuleDecl, BindingDecl } from '../../../core/ir/index.js';
 import type { ResourceDeclaration } from '../../../core/sampler-declaration.js';
-import { SAMPLER_DEFAULTS } from '../../../core/reflect/sampler-state.js';
-import { samplerPairsOf } from '../../../core/reflect/sampler-pairs.js';
 import { sampledTextures } from '../../../core/passes/texture-pairs.js';
 import { sampleTypeOf } from '../../../core/reflect/module.js';
 import { makeDiagnostic, type TsCompilerDiagnostic } from '../diagnostic.js';
@@ -31,13 +29,10 @@ function checkTexture(
   b: BindingDecl,
   d: ResourceDeclaration,
   paired: boolean,
-  filterable32: boolean,
-  nonFiltering: boolean,
-  opaque: boolean,
   at: (code: TsCode, message: string) => void,
 ): void {
-  const row = d.format === undefined ? undefined : TEXTURE_FORMATS[d.format];
   if (d.format === undefined) return;
+  const row = TEXTURE_FORMATS.get(d.format);
   if (row === undefined)
     return at(
       TS_CODES.TYPE_MISMATCH,
@@ -48,20 +43,33 @@ function checkTexture(
       TS_CODES.TYPE_MISMATCH,
       `The format '${d.format}' of the texture '${b.name}' needs the optional device feature '${row.feature}'. A declaration cannot request a feature yet: use a format that needs none.`,
     );
-  const wanted = wantedOf(b, paired);
-  const fits =
-    row.binds.includes(wanted) || (wanted === 'float' && row.binds.includes('unfilterable-float'));
-  if (!fits)
+  const dim = b.type.kind === 'texture' || b.type.kind === 'depth-texture' ? b.type.dim : '2d';
+  if (row.depthStencil !== undefined && (dim === '1d' || dim === '3d'))
     return at(
       TS_CODES.TYPE_MISMATCH,
-      `The format '${d.format}' does not fit the texture '${b.name}', which a bind group layout takes as sampleType '${wanted}'. Declare a format that holds ${wanted === 'depth' ? 'depth' : wanted === 'uint' ? 'unsigned integers' : wanted === 'sint' ? 'signed integers' : 'floating-point or normalized texels'}.`,
+      `The format '${d.format}' of the texture '${b.name}' is a depth or stencil format, and a '${dim}' texture cannot take one. Declare a color format.`,
     );
-  const refused = !row.binds.includes('float') && !(row.float32 && filterable32);
-  if (wanted === 'float' && refused && !nonFiltering && !opaque)
-    at(
+  if (dim === '2d-ms' && row.multisample === undefined)
+    return at(
       TS_CODES.TYPE_MISMATCH,
-      `The format '${d.format}' of the texture '${b.name}' cannot be filtered, and a sampler reads the texture as sampleType 'float'. Declare a filterable format, or write the module with "enable float32Filterable" and request the feature 'float32-filterable', or sample it through a sampler declared with every filter 'nearest'.`,
+      `The format '${d.format}' of the texture '${b.name}' cannot be multisampled in WebGPU. Declare a format that can, for example 'rgba8unorm'.`,
     );
+  const wanted = wantedOf(b, paired);
+  if (row.binds.includes(wanted)) return;
+  if (wanted === 'float' && row.binds.includes('unfilterable-float'))
+    return at(
+      TS_CODES.TYPE_MISMATCH,
+      `The format '${d.format}' of the texture '${b.name}' cannot be filtered, and a bind group layout takes the texture as sampleType 'float'. Declare a filterable format. A texture that no sampler reads takes an unfilterable one.`,
+    );
+  if (wanted !== 'depth' && row.binds.length === 1 && row.binds[0] === 'depth')
+    return at(
+      TS_CODES.TYPE_MISMATCH,
+      `The format '${d.format}' of the texture '${b.name}' is a depth format. Declare the binding as a texture_depth type, or declare a color format.`,
+    );
+  at(
+    TS_CODES.TYPE_MISMATCH,
+    `The format '${d.format}' does not fit the texture '${b.name}', which a bind group layout takes as sampleType '${wanted}'. Declare a format that holds ${wanted === 'depth' ? 'depth' : wanted === 'uint' ? 'unsigned integers' : wanted === 'sint' ? 'signed integers' : 'floating-point or normalized texels'}.`,
+  );
 }
 
 export function applyResources(
@@ -70,12 +78,22 @@ export function applyResources(
   resources: Readonly<Record<string, ResourceDeclaration>>,
 ): { readonly module: ModuleDecl; readonly diagnostics: readonly TsCompilerDiagnostic[] } {
   const diagnostics: TsCompilerDiagnostic[] = [];
+  if (typeof resources !== 'object' || resources === null)
+    return {
+      module,
+      diagnostics: [
+        makeDiagnostic(
+          sourceFile,
+          undefined,
+          `resources is ${JSON.stringify(resources) ?? String(resources)}. It is an object that maps a binding name to its declaration.`,
+          TS_CODES.TYPE_MISMATCH,
+        ),
+      ],
+    };
   const report: Report = (node, code, message) =>
     diagnostics.push(makeDiagnostic(sourceFile, node, message, code));
   const byName = new Map(module.bindings.map((b) => [b.name, b]));
   const sampled = sampledTextures(module);
-  const pairs = samplerPairsOf(module, () => undefined).pairs;
-  const filterable32 = (module.enables ?? []).includes('float32Filterable');
   const declared = new Map<string, ResourceDeclaration>();
   for (const [name, d] of Object.entries(resources)) {
     const b = byName.get(name);
@@ -105,6 +123,13 @@ export function applyResources(
       );
       continue;
     }
+    if (typeof d !== 'object' || d === null || Array.isArray(d)) {
+      at(
+        TS_CODES.TYPE_MISMATCH,
+        `resources declares '${name}' as ${JSON.stringify(d) ?? String(d)}. A declaration is an object, for example { ${isTexture ? "format: 'rgba8unorm'" : "magFilter: 'linear'"} }.`,
+      );
+      continue;
+    }
     const keys = Object.keys(d);
     const known = isTexture ? ['format'] : [...SAMPLER_KEYS];
     const strange = keys.filter((k) => !known.includes(k));
@@ -121,21 +146,8 @@ export function applyResources(
       if (diagnostics.length > before) continue;
     } else {
       const paired = sampled === undefined || sampled.has(name);
-      const mine = pairs.filter((p) => p.texture === name).map((p) => p.sampler);
-      const nonFiltering =
-        sampled !== undefined &&
-        mine.length > 0 &&
-        mine.every((s) => {
-          const sd = resources[s];
-          return (
-            sd !== undefined &&
-            (['magFilter', 'minFilter', 'mipmapFilter'] as const).every(
-              (k) => (sd[k] ?? SAMPLER_DEFAULTS[k]) === 'nearest',
-            )
-          );
-        });
       const before = diagnostics.length;
-      checkTexture(b, d, paired, filterable32, nonFiltering, sampled === undefined, at);
+      checkTexture(b, d, paired, at);
       if (diagnostics.length > before) continue;
     }
     declared.set(name, d);

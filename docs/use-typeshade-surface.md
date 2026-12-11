@@ -2298,15 +2298,17 @@ sampler's `samplerState`, every member present with WebGPU's default filled in (
 a comparison sampler), so a consumer passes the state to `createSampler` unchanged. A binding with
 no declaration carries neither field, and the emitted WGSL and GLSL do not change. A WebGL2 host
 reads the format from the texture row and the state from the sampler row, and joins them through
-`samplerPairs`. `mipmapFilter` and `maxAnisotropy` have no WebGL2 mapping yet (OD-11).
+`samplerPairs`. The runtime has no WebGL2 mapping yet for `mipmapFilter` and `maxAnisotropy`, though WebGL2
+itself has `TEXTURE_MIN_FILTER` and `EXT_texture_filter_anisotropic` (OD-11).
 
 `compile()` refuses a declaration that does not fit its program, with `TS8022` or `TS8003`, and
 returns no `wgsl`: a name that is no binding; `format` on a sampler, sampler state on a texture,
 or any entry for a buffer or a storage texture; a format that is no `GPUTextureFormat`, or that
 needs an optional device feature; a format that does not fit the texture's element or its
-`sampleType`; an unfilterable format (`r32float`, `rg32float`, `rgba32float`, a depth format) on
-a texture a sampler reads as `'float'`, unless the module enables `float32Filterable` for the
-32-bit formats or every sampler that reads it is declared with `'nearest'` filters; `compare` on
+`sampleType`; an unfilterable format (`r32float`, `rg32float`, `rgba32float`) on a texture that a
+bind group layout takes as `'float'`, whatever its sampler is; a depth format on a `texture_2d<f32>`;
+a depth or stencil format on a `1d` or `3d` texture; a format that cannot be multisampled
+(`rgba8snorm`, `rgba32float`, `r32uint`) on a `texture_multisampled_2d`; `compare` on
 a plain sampler, or none on a `sampler_comparison`; and a state WebGPU refuses (`maxAnisotropy`
 above 1 with a filter that is not `'linear'`, a negative `lodMinClamp`, a `lodMaxClamp` below
 `lodMinClamp`, a value of a member that it does not take). The editor reads the `.shade.ts`

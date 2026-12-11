@@ -27,7 +27,8 @@ OD-6).
   it as `BindingDecl.declaration`. `reflect()` reports `BindEntry.textureFormat` and
   `BindEntry.samplerState` (`SamplerState`, every member with WebGPU's default filled in), and
   `packModule()` carries both on `PackBinding.resource`. A binding with no declaration reports
-  neither, and the emitted WGSL and GLSL do not change. Before: the consumer kept the formats and
+  neither, and the emitted WGSL and GLSL do not change. A format that WebGPU cannot bind as the
+  texture's `sampleType`, or that its dimension or multisampling cannot take, is refused. Before: the consumer kept the formats and
   the sampler states in a separate document. After: `compile(source, { resources: { distances: {
 format: 'rgba8unorm' }, smooth: { magFilter: 'linear' } } })`. Bundle budgets set to the
   measured size (OD-18): `typeshade/runtime` split total 200794 to 200798 (+4), `typeshade/emit`

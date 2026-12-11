@@ -28,6 +28,9 @@ const OPTIONS: Readonly<Record<string, readonly string[]>> = {
   compare: COMPARES,
 };
 
+const show = (v: unknown): string =>
+  typeof v === 'number' ? String(v) : (JSON.stringify(v) ?? String(v));
+
 const list = (xs: readonly string[]): string => xs.map((x) => `'${x}'`).join(', ');
 
 export function checkSamplerState(
@@ -41,14 +44,14 @@ export function checkSamplerState(
     const v = value(k);
     if (v !== undefined && !options.includes(v as string))
       return bad(
-        `The member '${k}' of the sampler '${b.name}' is ${JSON.stringify(v)}. WebGPU takes ${list(options)}.`,
+        `The member '${k}' of the sampler '${b.name}' is ${show(v)}. WebGPU takes ${list(options)}.`,
       );
   }
   for (const k of ['lodMinClamp', 'lodMaxClamp', 'maxAnisotropy'] as const) {
     const v = value(k);
     if (v !== undefined && (typeof v !== 'number' || !Number.isFinite(v)))
       return bad(
-        `The member '${k}' of the sampler '${b.name}' is ${JSON.stringify(v)}. It takes a finite number.`,
+        `The member '${k}' of the sampler '${b.name}' is ${show(v)}. It takes a finite number.`,
       );
   }
   const comparison = b.type.kind === 'sampler-comparison';

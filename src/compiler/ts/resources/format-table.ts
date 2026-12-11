@@ -3,41 +3,48 @@ export type FormatBinding = 'float' | 'unfilterable-float' | 'depth' | 'sint' | 
 export interface FormatRow {
   readonly binds: readonly FormatBinding[];
   readonly feature?: string;
-  readonly float32?: true;
+  readonly multisample?: true;
+  readonly depthStencil?: true;
 }
 
 const FLOAT: readonly FormatBinding[] = ['float', 'unfilterable-float'];
 const UNFILTERABLE: readonly FormatBinding[] = ['unfilterable-float'];
 const UINT: readonly FormatBinding[] = ['uint'];
 const SINT: readonly FormatBinding[] = ['sint'];
-const DEPTH: readonly FormatBinding[] = ['depth', 'unfilterable-float'];
+const DEPTH: readonly FormatBinding[] = ['depth'];
 
 const row = (binds: readonly FormatBinding[], rest: Omit<FormatRow, 'binds'> = {}): FormatRow => ({
   binds,
   ...rest,
 });
 
-const core: Record<string, FormatRow> = {};
+const core = new Map<string, FormatRow>();
 const add = (names: string, r: FormatRow): void => {
-  for (const n of names.split(' ')) core[n] = r;
+  for (const n of names.split(' ')) core.set(n, r);
 };
 
-add('r8unorm r8snorm r16float rg8unorm rg8snorm rg16float rgba8unorm rgba8unorm-srgb', row(FLOAT));
-add('rgba8snorm bgra8unorm bgra8unorm-srgb rgb9e5ufloat rgb10a2unorm rg11b10ufloat', row(FLOAT));
-add('rgba16float', row(FLOAT));
-add('r8uint r16uint rg8uint rg16uint rgba8uint rgb10a2uint rg32uint rgba16uint', row(UINT));
-add('rgba32uint r32uint stencil8', row(UINT));
-add('r8sint r16sint rg8sint rg16sint rgba8sint rg32sint rgba16sint rgba32sint r32sint', row(SINT));
-add('r32float rg32float rgba32float', row(UNFILTERABLE, { float32: true }));
-add('depth16unorm depth24plus depth24plus-stencil8 depth32float', row(DEPTH));
-add('depth32float-stencil8', row(DEPTH, { feature: 'depth32float-stencil8' }));
+const MS: Omit<FormatRow, 'binds'> = { multisample: true };
+const DS: Omit<FormatRow, 'binds'> = { multisample: true, depthStencil: true };
+
+add('r8snorm rg8snorm rgba8snorm rgb9e5ufloat rg11b10ufloat', row(FLOAT));
+add('r8unorm rg8unorm rgba8unorm rgba8unorm-srgb bgra8unorm bgra8unorm-srgb', row(FLOAT, MS));
+add('rgb10a2unorm r16float rg16float rgba16float', row(FLOAT, MS));
+add('r8uint r16uint rg8uint rg16uint rgba8uint rgb10a2uint rgba16uint', row(UINT, MS));
+add('rg32uint rgba32uint r32uint', row(UINT));
+add('r8sint r16sint rg8sint rg16sint rgba8sint rgba16sint', row(SINT, MS));
+add('rg32sint rgba32sint r32sint', row(SINT));
+add('r32float', row(UNFILTERABLE, MS));
+add('rg32float rgba32float', row(UNFILTERABLE));
+add('stencil8', row(UINT, DS));
+add('depth16unorm depth24plus depth24plus-stencil8 depth32float', row(DEPTH, DS));
+add('depth32float-stencil8', row(DEPTH, { ...DS, feature: 'depth32float-stencil8' }));
 add(
   'r16unorm r16snorm rg16unorm rg16snorm rgba16unorm rgba16snorm',
   row(FLOAT, { feature: 'texture-formats-tier1' }),
 );
 
 const compressed = (names: string[], feature: string): void => {
-  for (const n of names) core[n] = row(FLOAT, { feature });
+  for (const n of names) core.set(n, row(FLOAT, { feature }));
 };
 
 compressed(
@@ -80,4 +87,4 @@ compressed(
   'texture-compression-astc',
 );
 
-export const TEXTURE_FORMATS: Readonly<Record<string, FormatRow>> = core;
+export const TEXTURE_FORMATS: ReadonlyMap<string, FormatRow> = core;
