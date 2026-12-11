@@ -1,0 +1,15 @@
+refcheck sub=c sun elevation start 0.5, chlorophyll 0.2, Chrome Chrome/158.0.0.0
+== refcheck-c: energy conservation through the surface (a = 0), photons from the sun direction, no bed
+  flat ch 0: photons 1376256, escaped to sky (reflected) 0.065001, buried (transmitted) 0.934999, reflected + transmitted = 1.000000000, lost 0, capped 0; first hit reflected 0.065001 vs mean Fresnel 0.065165 (sigma 2.10e-4) vs exact F(sun) 0.065166; escaped 0.065001 PASS
+  flat ch 1: photons 1376256, escaped to sky (reflected) 0.065361, buried (transmitted) 0.934639, reflected + transmitted = 1.000000000, lost 0, capped 0; first hit reflected 0.065361 vs mean Fresnel 0.065165 (sigma 2.10e-4) vs exact F(sun) 0.065166; escaped 0.065361 PASS
+  flat ch 2: photons 1376256, escaped to sky (reflected) 0.065157, buried (transmitted) 0.934843, reflected + transmitted = 1.000000000, lost 0, capped 0; first hit reflected 0.065157 vs mean Fresnel 0.065165 (sigma 2.10e-4) vs exact F(sun) 0.065166; escaped 0.065157 PASS
+  wavy (open sea, real FFT cascades) ch 0: photons 1376256, escaped to sky (reflected) 0.067957, buried (transmitted) 0.932043, reflected + transmitted = 1.000000000, lost 0, capped 0; first hit reflected 0.068821 vs mean Fresnel 0.069354 (sigma 2.17e-4) PASS
+  wavy (open sea, real FFT cascades) ch 1: photons 1376256, escaped to sky (reflected) 0.068049, buried (transmitted) 0.931951, reflected + transmitted = 1.000000000, lost 0, capped 0; first hit reflected 0.068916 vs mean Fresnel 0.069304 (sigma 2.16e-4) PASS
+  wavy (open sea, real FFT cascades) ch 2: photons 1376256, escaped to sky (reflected) 0.068705, buried (transmitted) 0.931295, reflected + transmitted = 1.000000000, lost 0, capped 0; first hit reflected 0.069584 vs mean Fresnel 0.069302 (sigma 2.16e-4) PASS
+  a = 0, b = 0.1098 (semi-infinite, flat), event cap 100, ch 0: photons 172032, escaped 0.392194, capped (still inside) 0.607806, absorbed 0, sum 1.000000, mean scatters 73.62
+  a = 0, b = 0.1232 (semi-infinite, flat), event cap 100, ch 1: photons 172032, escaped 0.406791, capped (still inside) 0.593209, absorbed 0, sum 1.000000, mean scatters 72.35
+  a = 0, b = 0.1405 (semi-infinite, flat), event cap 100, ch 2: photons 172032, escaped 0.441011, capped (still inside) 0.558989, absorbed 0, sum 1.000000, mean scatters 69.55
+  a = 0, b = 0.1098 (semi-infinite, flat), event cap 1000, ch 0: photons 172032, escaped 0.762533, capped (still inside) 0.237462, absorbed 0, sum 1.000000, mean scatters 379.39
+  a = 0, b = 0.1232 (semi-infinite, flat), event cap 1000, ch 1: photons 172032, escaped 0.772031, capped (still inside) 0.227958, absorbed 0, sum 1.000000, mean scatters 366.90
+  a = 0, b = 0.1405 (semi-infinite, flat), event cap 1000, ch 2: photons 172032, escaped 0.791818, capped (still inside) 0.208176, absorbed 0, sum 1.000000, mean scatters 341.07
+refcheck-c: PASS
