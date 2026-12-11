@@ -22,6 +22,7 @@ export class Post {
   screen: vec2;
   blend: f32;
   exposure: f32;
+  near: f32;
 }
 
 export declare const P: uniform<Post>;
@@ -125,7 +126,7 @@ function temporal(px: vec2i, uv: vec2): vec3 {
   const outside = past.x < 0 || past.x > 1 || past.y < 0 || past.y > 1 || before.w <= 0;
   // Near water moves many pixels per frame and the resolve has no wave motion, so it keeps less
   // history there. Far water and the land, where the edges alias, keep P.blend.
-  const moving = mix(0.5, P.blend, smoothstep(20, 400, nearest));
+  const moving = mix(P.near, P.blend, smoothstep(20, 400, nearest));
   const weight = select(max(P.blend, moving), 1.0, outside);
   return expand(fromYCoCg(mix(kept, toYCoCg(compress(here)), weight)));
 }

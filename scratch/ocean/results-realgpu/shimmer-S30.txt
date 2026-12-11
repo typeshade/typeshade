@@ -1,0 +1,2 @@
+shimmer S30: 1920x1080, 32 frames after 24, sea running, water pixels 1721397; luminance 0..255 of the displayed frame
+skip 0 near 0.5: variance 287.31, second difference 4.877, pixels with deviation above 6 51.38%, mean 169.49

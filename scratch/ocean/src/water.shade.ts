@@ -518,7 +518,7 @@ export function fs(w: WaterVarying): vec4 {
   let hidden = select(O.subgridSlope, 0.0, V.debug == 23);
   for (let c: u32 = 0; c < 3; c++) {
     const texel = V.cascades[c].length / 256;
-    const seen = max(1 - smoothstep(0.6, 1.6, narrow / texel), V.fadeOff);
+    const seen = max(1 - smoothstep(0.6, 1.6, narrow / texel), V.fadeOff) * select(1.0, 0.0, skipped(u32(16384) << c));
     let sl = vec4(0, 0, 0, 0);
     let fold = 0.0;
     // As many taps as the pixel is long against its short side.
@@ -569,14 +569,14 @@ export function fs(w: WaterVarying): vec4 {
   const dx = dpdx(slopes);
   const dy = dpdy(slopes);
   const spread = vec2(dot(dx, heading) * dot(dx, heading) + dot(dy, heading) * dot(dy, heading), dot(dx, sideways) * dot(dx, sideways) + dot(dy, sideways) * dot(dy, sideways)) / 12;
-  frame.variance += select(vec2(0, 0), min(spread, vec2(0.1, 0.1)), V.debug == 28);
+  frame.variance += select(vec2(0, 0), min(spread, vec2(0.1, 0.1)), V.debug == 28 || skipped(131072));
   const reflectance = meanFresnel(dot(n, toEye), sqrt(directionVariance(frame, toEye)), O.index);
   let sky = vec3(0, 0, 0);
   if (!skipped(64)) {
     sky = meanSky(frame, toEye);
   }
   const sun = V.sunDir;
-  const sunOn = select(1.0, 0.0, V.debug == 21);
+  const sunOn = select(1.0, 0.0, V.debug == 21 || skipped(4096));
   const sparkle = V.sunIrradiance * sunGlitter(frame, toEye, sun, O.index) * step(0, sun.y) * sunOn;
 
   const px = vec2i(w.pos.xy);
