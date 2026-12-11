@@ -30,6 +30,7 @@ import {
   collectLocals,
   collectMutatedRoots,
   isWorthHoisting,
+  copiesAWholeAggregate,
 } from './expr-utils.js';
 
 type ForStmt = Extract<Stmt, { s: 'for' }>;
@@ -167,7 +168,7 @@ function gatherExpr(
   out: Map<string, Expr>,
   reads: FnReads,
 ): void {
-  if (isCompound(e) && !refsLocal(e, locals, reads)) {
+  if (isCompound(e) && !copiesAWholeAggregate(e) && !refsLocal(e, locals, reads)) {
     out.set(keyOf(e), e);
     return;
   }

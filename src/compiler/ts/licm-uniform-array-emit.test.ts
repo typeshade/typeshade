@@ -1,0 +1,75 @@
+import { describe, it, expect } from 'vitest';
+import { compile } from './compile.js';
+
+const HEADER = '"use typeshade";\n';
+
+function emit(source: string) {
+  const result = compile(HEADER + source, { fileName: 'licm.shade.ts' });
+  expect(result.diagnostics).toEqual([]);
+  return { glsl: result.glsl.fragment, wgsl: result.wgsl };
+}
+
+describe('LICM does not copy a whole array that a loop only indexes (#2215)', () => {
+  it('reads a uniform array directly in GLSL and WGSL, and hoists the scalar bound', () => {
+    const { glsl, wgsl } = emit(`
+interface U { count: i32; edges: array<vec4, 64>; }
+declare const u: uniform<U>;
+@fragment
+export function fs(position: builtin<"position">): vec4 {
+  let sum = vec4(0.);
+  for (let i = 0; i < u.count; i++) { sum += u.edges[i] * position.x; }
+  return sum;
+}`);
+    expect(glsl).toContain('u.edges[i]');
+    expect(glsl).not.toMatch(/vec4\[64\] _licm/);
+    expect(glsl).toMatch(/int _licm\d+ = u\.count;/);
+    expect(wgsl).toContain('u.edges[i]');
+    expect(wgsl).toMatch(/let _licm\d+ = u\.count;/);
+  });
+
+  it('reads a nested struct array directly', () => {
+    const { glsl, wgsl } = emit(`
+interface S { edges: array<vec4, 8>; }
+interface U { count: i32; s: S; }
+declare const u: uniform<U>;
+@fragment
+export function fs(position: builtin<"position">): vec4 {
+  let sum = vec4(0.);
+  for (let i = 0; i < u.count; i++) { sum += u.s.edges[i] * position.x; }
+  return sum;
+}`);
+    expect(glsl).toContain('u.s.edges[i]');
+    expect(glsl).not.toMatch(/vec4\[8\] _licm/);
+    expect(wgsl).toContain('u.s.edges[i]');
+  });
+
+  it('still hoists a vector member of a uniform', () => {
+    const { glsl, wgsl } = emit(`
+interface U { count: i32; tint: vec4; }
+declare const u: uniform<U>;
+@fragment
+export function fs(position: builtin<"position">): vec4 {
+  let sum = vec4(0.);
+  for (let i = 0; i < u.count; i++) { sum += u.tint * position.x; }
+  return sum;
+}`);
+    expect(glsl).toMatch(/vec4 _licm\d+ = \(u\.tint \* position\.x\);/);
+    expect(wgsl).toMatch(/let _licm\d+ = \(u\.tint \* position\.x\);/);
+  });
+
+  it('reads a storage array directly', () => {
+    const { glsl, wgsl } = emit(`
+interface U { count: i32; }
+declare const u: uniform<U>;
+declare const edges: storage<array<vec4>>;
+@fragment
+export function fs(position: builtin<"position">): vec4 {
+  let sum = vec4(0.);
+  for (let i = 0; i < u.count; i++) { sum += edges[i] * position.x; }
+  return sum;
+}`);
+    expect(glsl).not.toMatch(/vec4\[\d*\] _licm/);
+    expect(wgsl).not.toMatch(/_licm\d+ = edges;/);
+    expect(wgsl).toContain('edges[i]');
+  });
+});
