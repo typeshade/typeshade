@@ -24,8 +24,9 @@ export function copiesAWholeAggregate(e: Expr): boolean {
 
 export function copiesAWholeBindingAggregate(e: Expr, bindings: ReadonlySet<string>): boolean {
   if (!copiesAWholeAggregate(e)) return false;
-  const root = targetRoot(e);
-  return root !== undefined && bindings.has(root);
+  let root: Expr = e;
+  while (root.op === 'member' || root.op === 'index') root = root.base;
+  return root.op === 'varref' && bindings.has(root.name);
 }
 
 export function isWorthHoisting(e: Expr, loadRoots?: ReadonlySet<string>): boolean {

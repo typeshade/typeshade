@@ -105,4 +105,24 @@ export function fs(position: builtin<"position">): vec4 {
 }`);
     expect(glsl).toMatch(/_licm\d+ = /);
   });
+
+  it('still hoists the array copy of a parameter that shadows a binding name', () => {
+    const { glsl } = emit(`
+interface Light { pos: vec4; color: vec4; }
+interface Scene { light: Light; lights: array<Light, 4>; }
+declare const su: uniform<{ n: i32; k: i32; scene: Scene }>;
+function lit(l: Light, p: vec4): vec4 { return l.color * length(l.pos - p); }
+function shade(su: Scene, n: i32, p: vec4): vec4 {
+  let sum = vec4(0.);
+  for (let i = 0; i < n; i++) { sum += lit(su.lights[i % 4], p) + lit(su.light, p * f32(i)); }
+  return sum;
+}
+@fragment
+export function fs(position: builtin<"position">): vec4 {
+  const L0: Light = { pos: position, color: vec4(1.) };
+  const sc: Scene = { light: L0, lights: array(L0, L0, L0, L0) };
+  return shade(sc, 3, position);
+}`);
+    expect(glsl).toMatch(/Light\[4\] _licm\d+ = su\.lights;/);
+  });
 });

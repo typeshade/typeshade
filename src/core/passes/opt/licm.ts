@@ -282,8 +282,11 @@ function licmFn(
   collectLocals(f.body, noHoist);
   collectMutatedRoots(f.body, noHoist);
 
+  const shadowed = new Set<string>(f.params.map((p) => p.name));
+  collectLocals(f.body, shadowed);
+  const fnBindings = new Set([...bindings].filter((b) => !shadowed.has(b)));
   const invariants = new Map<string, Expr>();
-  for (const s of f.body) gatherStmt(s, false, noHoist, invariants, reads, bindings);
+  for (const s of f.body) gatherStmt(s, false, noHoist, invariants, reads, fnBindings);
   if (invariants.size === 0) return hoistLocalInputs(f, writes, reads, bounds);
 
   const temp = new Map<string, string>();
