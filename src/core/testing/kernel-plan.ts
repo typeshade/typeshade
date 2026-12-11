@@ -131,7 +131,7 @@ export function scheduleKernelPlan(
   for (const [j, loop] of plan.loops.entries()) {
     if (loop.device !== undefined) {
       // A range the device holds: the range entry, then the loop from the counts it wrote.
-      const args = { ...scalars, _start: 0, _n: 0, _in: 0, _out: 0, ...ats };
+      const args = { _start: 0, _n: 0, _in: 0, _out: 0, ...ats, ...scalars };
       steps.push({ entry: loop.device.entry, workgroups: [1, 1, 1], args, range: loop.device.at });
       steps.push({ entry: loop.entry, workgroups: [1, 1, 1], args, indirect: loop.device.at + 2 });
       continue;
@@ -160,7 +160,7 @@ export function scheduleKernelPlan(
       steps.push({
         entry,
         workgroups,
-        args: { ...scalars, _start: start, _n: n, _in: 0, _out: 0, ...ats, ...at },
+        args: { _start: start, _n: n, _in: 0, _out: 0, ...ats, ...at, ...scalars },
       });
     };
     const first = grid(Math.ceil(n / loop.wg));
@@ -201,7 +201,7 @@ export function scheduleKernelPlan(
     steps.push({
       entry: plan.finish.entry,
       workgroups: [1, 1, 1],
-      args: { ...scalars, _start: 0, _n: 0, _in: 0, _out: 0, ...ats },
+      args: { _start: 0, _n: 0, _in: 0, _out: 0, ...ats, ...scalars },
     });
   const tripBuffer =
     plan.trips === undefined
