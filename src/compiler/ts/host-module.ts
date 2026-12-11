@@ -6,6 +6,7 @@ import { type Pack } from '../../core/manifest.js';
 import { hostContentReads } from './host-content-access.js';
 import type { HostFill } from './host-face/param-fill.js';
 import { type ClassExport, type FaceExport, type MemberCall } from './host-face-contracts.js';
+import { glLoaderLines, jsonWithGlsl } from './host-module-gl.js';
 import { REASON, baseClass, exportIdentifier, header, isRefused } from './host-face-shared.js';
 
 function holdsStructs(t: HostType): boolean {
@@ -29,6 +30,7 @@ export function moduleText(
   pack: Pack,
   contentReads: ReturnType<typeof hostContentReads>,
   log?: ConsoleLog,
+  glModule?: string,
 ): string {
   const q = (s: string): string => JSON.stringify(s);
   const consts = exports.filter((e) => e.kind === 'const');
@@ -50,6 +52,7 @@ export function moduleText(
     `})(/*#__PURE__*/ ${RT}.createCodegenRuntime({ consoleSink: ${RT}.hostConsole${specializes ? ', overrides: __ts_overrides' : ''} }));`,
     ...(specializes ? ['}', `const ${MOD} = /*#__PURE__*/ __ts_cpu();`] : []),
     `export default ${JSON.stringify(pack)};`,
+    ...(glModule === undefined ? [] : glLoaderLines(glModule)),
   ];
   if (exports.some((e) => e.kind === 'compute' || e.kind === 'fragment')) {
     out.push(`const __ts_wgsl = ${q(wgsl)};`);
@@ -147,8 +150,8 @@ export function moduleText(
           .map((_, i) => `__ts_p${i}`);
         const face =
           classes.length > 0 && (holdsStructs(e.face.result) || made?.struct !== undefined)
-            ? `{ ...${JSON.stringify(e.face)}, P: () => __ts_P }`
-            : JSON.stringify(e.face);
+            ? `{ ...${jsonWithGlsl(e.face)}, P: () => __ts_P }`
+            : jsonWithGlsl(e.face);
         const visible = e.face.params.filter((p) => !isMadeParam(made, p.name));
         const filled = new Map(e.fill?.optional.map((o) => [o.name, o.decl.name]));
         const given = visible.map((p, i) => {
@@ -171,7 +174,7 @@ export function moduleText(
         const id = `__ts_e${t++}`;
         const reads = `__ts_reads${t}`;
         out.push(
-          `const ${id} = { ...${JSON.stringify(e.entry)}, ${texts}${e.entry.console === true ? ', log: __ts_console' : ''} };`,
+          `const ${id} = { ...${jsonWithGlsl(e.entry)}, ${texts}${e.entry.console === true ? ', log: __ts_console' : ''} };`,
           `const ${reads} = ${JSON.stringify([...contentReads.get(e.entry.fn)!.bindings])};`,
           ...callable(
             e.name,

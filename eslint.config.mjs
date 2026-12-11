@@ -34,8 +34,10 @@ export default tseslint.config(
       // The host faces of the common modules, baked by scripts/bake-common-modules.ts (change
       // 0072): the generated module and its declarations, as a host view is.
       'src/algorithms/face.ts',
+      'src/algorithms/face.gl.ts',
       'src/algorithms/view.ts',
       'src/random/face.ts',
+      'src/random/face.gl.ts',
       'src/random/view.ts',
       // The JavaScript form of the libm, baked by scripts/bake-libm.ts (change 0042): generated
       // code, as a host face is.

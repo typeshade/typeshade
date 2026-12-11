@@ -1,6 +1,7 @@
 import type { ConsoleLog } from './console.js';
 import type { CheckTable } from './check-sites.js';
 import type { FragmentBinding } from './host-entry.js';
+import type { GlText } from './gl-source.js';
 
 export interface FragmentEntry {
   readonly name: string;
@@ -12,7 +13,7 @@ export interface FragmentEntry {
   readonly out: string | null;
   readonly bindings: readonly FragmentBinding[];
   readonly gl?: {
-    readonly frag: string;
+    readonly frag: GlText;
     readonly blocks: Readonly<Record<string, string>>;
     readonly samplers: Readonly<Record<string, string | null>>;
   };

@@ -28,7 +28,7 @@ describe('the baked host faces', () => {
     it(`${module.dir} is the bake of its shader sources`, async () => {
       const baked = await bakeCommonModule(module, read);
       const files = bakedFiles(module);
-      for (const key of ['face', 'view', 'index'] as const)
+      for (const key of ['face', 'gl', 'view', 'index'] as const)
         expect(
           read(files[key]),
           `${files[key]} is stale; run bun scripts/bake-common-modules.ts`,

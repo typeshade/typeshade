@@ -33,6 +33,15 @@ import {
   hostViewPath,
   isShaderModulePath,
 } from './compiler/ts/host-face.js';
+import type { HostFace } from './compiler/ts/host-face/contracts.js';
+
+const GL_QUERY = /[?&]typeshade-gl(?:&|$)/;
+
+interface Compiled {
+  readonly source: string;
+  readonly reads: ReadonlyMap<string, string | undefined>;
+  readonly face: HostFace;
+}
 
 interface NodeFs {
   readFileSync(path: string, encoding: 'utf8'): string;
@@ -138,6 +147,7 @@ export function typeshade(options: TypeshadeViteOptions = {}): TypeshadeVitePlug
     );
   let dev = false;
   let root: string | undefined;
+  const compiled = new Map<string, Compiled>();
   /** Whether this build's WGSL records the console. */
   const records = (): boolean => when === 'always' || (when === 'dev' && dev);
   const plugin: TypeshadeVitePlugin & { configureVitest(context: VitestPluginContext): void } = {
@@ -194,18 +204,37 @@ export function typeshade(options: TypeshadeViteOptions = {}): TypeshadeVitePlug
           return undefined;
         }
       };
-      const face = hostFace(code, {
-        fileName: path,
-        ...(origin !== undefined ? { origin } : {}),
-        readDocument,
-        ...(records()
-          ? { console: 'gpu' as const }
-          : when === 'never'
-            ? { console: 'never' as const }
-            : {}),
-        ...(options.ir === true ? { ir: true } : {}),
-        ...(options.fuse !== undefined ? { fuse: options.fuse } : {}),
-      });
+      const wantsGl = GL_QUERY.test(id);
+      const known = compiled.get(path);
+      let face: HostFace;
+      if (
+        wantsGl &&
+        known !== undefined &&
+        known.source === code &&
+        [...known.reads].every(([file, text]) => readDocument(file) === text)
+      )
+        face = known.face;
+      else {
+        const reads = new Map<string, string | undefined>();
+        face = hostFace(code, {
+          fileName: path,
+          ...(origin !== undefined ? { origin } : {}),
+          readDocument: (fileName) => {
+            const text = readDocument(fileName);
+            reads.set(fileName, text);
+            return text;
+          },
+          glModule: `./${path.split('/').pop()!}?typeshade-gl`,
+          ...(records()
+            ? { console: 'gpu' as const }
+            : when === 'never'
+              ? { console: 'never' as const }
+              : {}),
+          ...(options.ir === true ? { ir: true } : {}),
+          ...(options.fuse !== undefined ? { fuse: options.fuse } : {}),
+        });
+        compiled.set(path, { source: code, reads, face });
+      }
       // The files the module imports, so an edit to one rebuilds this module (Rule 3.9). Rollup
       // and Vite call a plugin hook with their context as `this`; a direct call has none.
       const context = this as unknown as { addWatchFile?: (id: string) => void } | undefined;
@@ -213,6 +242,7 @@ export function typeshade(options: TypeshadeViteOptions = {}): TypeshadeVitePlug
       if (face.code === undefined || face.view === undefined) {
         throw new Error(`${path} does not compile:\n${formatBuildErrors(face.diagnostics)}`);
       }
+      if (wantsGl) return { code: face.gl ?? 'export {};\n', map: null };
       const viewPath = hostViewPath(path);
       let current: string | undefined;
       try {
