@@ -1836,3 +1836,81 @@ Change (`src/water.shade.ts`): the surf foam (`surf.active`, `surf.residual`) is
 - Open: the red excess of A in the troughs, in the water and bed terms.
 - Open: shore masks that match the current renders, and a scene with deep water beside the shallows, before the shore metrics are used again.
 - Open: the S2 lines. A bore profile with a rough, uneven front was not tried.
+
+## 25. The foam pattern: holes that open with age, cells of several sizes
+
+The owner saw on 2026-12-11 that the cell lattice of the foam looks natural at a glance but not real, and decided to fix it before the tech demo is published.
+
+Configuration: start `b56253ffd`; commits `8c84a9402` (step 1), `90e9f69d6` (step 2), then the commit that adds this section. Chrome (installed `chrome.exe`, headless through Playwright), adapter `nvidia / turing` (GeForce RTX 2080), Windows 11, `tools/runlow.ps1`, `duty=0.7`. Drivers: `tools/still.sh` (new preset `F`, 5 m from foam: `tx=-438.5 tz=445.6 az=-0.598 el=0.55 r=5 hgt=2`), `tools/ft.sh`, `tools/foamage.mjs` (new, water debug view 35), `tools/holemean.ts` (new).
+
+Labels: FACT is an observed number, INFERENCE is a reading of the numbers, CHOICE is a value without a source.
+
+### 25.1 Step 1: holes open and merge with the age of the foam
+
+- The age in seconds comes from the two amounts that every foam source writes: `t = ln(residual / active) / (1 / 0.6 - 1 / 3.53)`. The 3.53 s is Monahan and O'Muircheartaigh 1980 (section 9.6). The 0.6 s is a CHOICE of section 2.
+- Between 1 and 6 s the gap above which a film is open falls, and a noise bursts walls, so that two holes join. CHOICE: both times and every `HOLE_` constant.
+- The clamp of `b56253ffd` (opacity of a hole at or above 0) stays.
+- A pixel too far to see the pattern takes its mean, `HOLE_MEAN`, which `tools/holemean.ts` computes.
+
+### 25.2 Step 2: cells of two sizes
+
+- Bubble cells are 7.5 cm on most of the surface and 17 cm in patches, with bent walls. The strength and the wall thickness of the pattern change with a noise of 55 cm. CHOICE: all of these numbers.
+- Old foam takes its small holes from the same cells, with a threshold that a noise shifts, and has large (34 cm) holes in places only.
+- The first form of this step had a separate layer of small holes. It was replaced by the reuse of the bubble cells for cost.
+
+![F, near foam: before, step 1, step 2](results-realgpu/crop-25-2-F.png)
+
+![S3, before and after](results-realgpu/crop-25-2-S3.png)
+
+![A, B, C, S1, S3 from top; before left, after right](results-realgpu/sheet-25-before-after.png)
+
+FACT, by eye: the grid of equal cells is gone in `F`. Holes have many sizes. The change from step 1 alone is small, because most of the near foam is fresh.
+
+### 25.3 Foam opacity
+
+Mean drawn opacity of the water pixels that hold foam (`stills terms=35`, `tools/foamage.mjs`):
+
+| camera | old foam, before / after | fresh foam, before / after | all foam, before / after |
+| --- | --- | --- | --- |
+| F | 0.132 / 0.151 | 0.350 / 0.348 | 0.275 / 0.284 |
+| S3 | 0.136 / 0.130 | 0.384 / 0.383 | 0.234 / 0.232 |
+| C | 0.065 / 0.058 | 0.414 / 0.416 | 0.105 / 0.101 |
+
+- FACT: old foam moved by +14 % (F), -4 % (S3) and -11 % (C). The constants are one compromise between the three cameras.
+
+Difference of the final stills (1920 x 1080, temporal AA), 8-bit, mean / share of pixels above 8: A 0.36 / 1.0 %, B 0.13 / 0.3 %, C 1.07 / 3.1 %, S1 1.26 / 3.8 %, S3 2.57 / 8.3 %.
+
+### 25.4 Frame time
+
+600 frames, temporal AA, host + submit, ms, median / p95 / max; the number in brackets is frames above 16.6 ms. "Before" is section 24.4 (`1f2ddadc7`, one run per camera, not measured again).
+
+| camera | before | step 1 | step 2 |
+| --- | --- | --- | --- |
+| A | 8.6 / 10.5 / 12.9 (0) | 8.6 / 10.4 / 12.6 (0) | 8.9 / 11.0 / 16.8 (**1**); again 8.7 / 10.5 / 12.6 (0) |
+| B | 8.0 / 10.0 / 12.1 (0) | 8.0 / 10.0 / 16.9 (**1**); again 8.0 / 10.0 / 14.1 (0) | 8.1 / 10.0 / 11.5 (0) |
+| C | 8.3 / 10.4 / 12.0 (0) | 8.4 / 10.2 / 12.8 (0) | 8.9 / 10.3 / 12.9 (0) |
+| S1, 2 submissions | 11.0 / 13.0 / 15.0 (0) | stopped, see 25.5 | not run |
+| S1, 3 submissions | 12.4 / 14.5 / 22.5 (**3**), measured now with the shader of `b56253ffd` | 12.0 / 14.2 / 16.1 (0) | 12.1 / 15.0 / 17.7 (**1**) |
+| S3 | 10.2 / 12.9 / 14.5 (0) | 10.1 / 12.9 / 16.4 (0) | 10.7 / 13.3 / 14.5 (0) |
+
+- FACT: **the target "every frame under 16.6 ms" is not met in all runs.** The frames above it are in the table.
+- INFERENCE: step 2 costs up to about 0.5 ms of median on C and S3. One run per camera does not separate this from run-to-run variation (section 22.3).
+- INFERENCE: the frames above 16.6 ms of S1 with 3 submissions come with the third submit floor, because the old shader has them too.
+
+### 25.5 Submissions and deviations
+
+- Largest submission of a run that finished: 9.9 ms.
+- **The 10 ms rule tripped four times**, and each run stopped at that submission: a frame of S1 with 2 submissions (10.9 ms), an upload clear of a still of F (10.1 ms), a wet-sand step of a still of S3 (10.3 ms), an upload clear of a still of S1 (10.3 ms). None was above 25 ms. No game process was seen.
+- Deviation: S1 frame time then ran with 3 submissions (`bands=3`).
+- Deviation: twice the next run was already queued when a run stopped, so one run of S3 followed each of these two stops before any change of the split. Both finished under 10 ms.
+- Deviation: `budgetms=4` and `upbudgetms=3` were tried to make the upload smaller. They are at or under the time of an empty submission on this machine (3.2 to 5.1 ms), so the pacer cut its tiles to the minimum (up to 272,440 wet-sand submissions), and the wet-sand trip came from such a run. The later runs use the defaults again.
+- Deviation: step 3 (stretch along the flow) was not done. The pattern is drawn in world coordinates of several hundred metres. INFERENCE: a stretch that changes with place and time, multiplied into them, makes the pattern swim. It needs foam coordinates that the flow carries, which this renderer does not have.
+
+### 25.6 Open, and what was not run
+
+1. Motion: how the opening of the holes looks in time, flicker and swim were not measured. Every picture here is a still.
+2. At 5 m the small cells read as engraved lines in places, because the foam normal follows their height.
+3. The thick middle of a fresh patch is a smooth white surface. Edges that dissolve into single bubbles are not modelled.
+4. No stretch along the flow (25.5).
+5. The black corner at the top of `F` is the edge of the water grid at this camera. It is there before and after.
+6. Not run: tests, lint and format of the repository, `refcheck`, `errormap`, `prepare`, the demo, WebGL2. `check.ts` passes on `water.shade.ts` in both halves; the GLSL warning TS8015 is the known one. No new compiler finding.
