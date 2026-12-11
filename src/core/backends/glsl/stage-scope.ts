@@ -13,7 +13,10 @@ export function stageScope(
   m: ModuleDecl,
   entries: readonly FuncDecl[],
 ): { fns: Set<string>; bindings: Set<string>; structs: Set<string> } | null {
-  if (entries.length === 0) return null;
+  if (entries.length === 0)
+    return m.funcs.some(isEntry)
+      ? { fns: new Set(), bindings: new Set(), structs: new Set() }
+      : null;
   if (m.funcs.some((f) => bodyHasRaw(f.body))) return null;
 
   const { fns, bindings, refs } = reachFrom(m, entries);
