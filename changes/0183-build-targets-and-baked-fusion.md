@@ -11,6 +11,9 @@ surface:
 exports:
   - TypeshadeViteOptions
   - HostExport
+  - HostFace
+  - HostFaceOptions
+  - TypeshadeVitePlugin
 exports-removed: []
 codes: []
 examples: []
@@ -265,6 +268,18 @@ One independent review ran. Reviewer: an Opus agent. Date: 2026-12-11. Revision 
 - Approved scope: item 1 design 1B; item 2 design 2A (stage 1), then design 2B with the call-site rewrite (stage 2).
 - Responsibility: the orchestrating session splits the work and merges it (OD-17). Each stage is its own pull request.
 - Milestones: stage 1 (1B and 2A) first. Stage 2 starts after the share of downstream scopes that the recogniser reaches is measured (2B, Cost).
+
+### Amendment 1 (stage 1 delivery, 2026-12-11)
+
+The agent that implements stage 1 found that its realisation of designs 1B and 2A changes three exports that the front matter did not name. Each is a type of the compiler or the plugin. None is a name an author of a `"use typeshade"` file writes. The agent widens the front matter before the implementing commit that changes them (`CLAUDE.md`, Change control). The orchestrating session decides whether to accept it (OD-17).
+
+| Export                | Change                                                                                                                                       | Reason                                                                                                                                                                                       |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `HostFaceOptions`     | New optional `glModule`: the specifier the generated module imports its GLSL from. Absent, the GLSL stays in the generated module as before. | Design 1B. The plugin and the bake of the common modules name the second module. `tshc run` and the tools that run a generated module with no bundler leave it absent and change in nothing. |
+| `HostFace`            | New optional `gl`: the JavaScript of that second module.                                                                                     | Design 1B. A caller that names `glModule` writes the file.                                                                                                                                   |
+| `TypeshadeVitePlugin` | New `generateBundle` hook.                                                                                                                   | Design 2A. Only a hook of the bundle sees the whole build, so only it can drop the planner chunk when no module outside the package mentions `fuse`.                                         |
+
+`HostExport` is not changed: the plugin and `moduleText` replace the GLSL of a face when they write the module, so the compile-time type of a face keeps a string. `TypeshadeViteOptions` is not changed: 2A needs no option.
 
 ### Configuration and validation record
 
