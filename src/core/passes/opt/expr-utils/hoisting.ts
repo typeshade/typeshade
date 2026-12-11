@@ -14,12 +14,23 @@ function readsAPlace(e: Expr): boolean {
   }
 }
 
-export function isWorthHoisting(e: Expr, loadRoots?: ReadonlySet<string>): boolean {
-  const copiesAWholeAggregate =
+export function copiesAWholeAggregate(e: Expr): boolean {
+  return (
     (e.op === 'index' || e.op === 'member') &&
     (e.type.kind === 'struct' || e.type.kind === 'array') &&
-    readsAPlace(e);
-  if (copiesAWholeAggregate) return false;
+    readsAPlace(e)
+  );
+}
+
+export function copiesAWholeBindingAggregate(e: Expr, bindings: ReadonlySet<string>): boolean {
+  if (!copiesAWholeAggregate(e)) return false;
+  let root: Expr = e;
+  while (root.op === 'member' || root.op === 'index') root = root.base;
+  return root.op === 'varref' && bindings.has(root.name);
+}
+
+export function isWorthHoisting(e: Expr, loadRoots?: ReadonlySet<string>): boolean {
+  if (copiesAWholeAggregate(e)) return false;
   let worth = false;
   eachExpr(e, (x) => {
     if (
