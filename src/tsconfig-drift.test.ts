@@ -34,6 +34,8 @@ const PACKAGE_TSCONFIGS = [
   'tsconfig.json',
   'tsconfig.tests.json',
   'tsconfig.base.json',
+  'tsconfig.consumer.json',
+  'tsconfig.consumer-dom.json',
   'examples/tsconfig.json',
   // The host examples' project (change 0061): host files checked with the host views.
   'examples/hosts/tsconfig.json',
