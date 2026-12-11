@@ -248,6 +248,8 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
 
 ### Fixed
 
+- The GLSL vertex text of a module with a fragment entry and no vertex entry no longer holds the helpers of the fragment stage, among them a helper that holds `discard` (Rule 7.7). `typeshade/emit` grows from 132634 to 132650 bytes gzipped (`bytes`, `split.initial`, `split.total`; +16).
+
 - **A parameter of the tail of a kernel no longer takes the name of an authored name** (bug fix, Rule 3.2; closes #2228).
   Before, `lowerKernel` named the folded values that the CPU tail takes `_t<j>_<var>` and `_t<j>_push_<arr>`. A
   scalar parameter or a local of that spelling gave two names to one tail parameter, and the tail read the folded
