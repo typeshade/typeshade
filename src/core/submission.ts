@@ -18,10 +18,10 @@
 // Like the rest of `typeshade/runtime` it imports no compiler.
 
 import { fuseSlot } from './fuse-scope.js';
-import { hostGlobal } from './host-globals.js';
+import { hostGlobal, type HostSetTimeout } from './host-globals.js';
 import type { WebGL2RenderingContext } from './gl-types.js';
 
-const timer = (): ((f: () => void, ms: number) => unknown) => hostGlobal('setTimeout');
+const timer = (): HostSetTimeout => hostGlobal('setTimeout');
 
 /** Run `f` after the current microtask checkpoint ends: in the next task. A promise's reaction
  *  runs before it, so calls made on either side of an `await` of a settled promise stay in one

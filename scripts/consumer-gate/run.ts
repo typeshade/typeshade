@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { join, relative, resolve } from 'node:path';
+import path, { join, resolve } from 'node:path';
 import ts from 'typescript';
 import { CLASS_CONFIG, classOf, readEntries, type Entry, type EntryClass } from './entries.js';
 
@@ -53,11 +53,19 @@ export function diagnosticsOf(
   ];
 }
 
+export function fileKey(
+  root: string,
+  fileName: string,
+  pathApi: Pick<typeof path, 'relative'> = path,
+): string {
+  return pathApi.relative(root, fileName).replace(/\\/g, '/');
+}
+
 export function countByFile(root: string, diagnostics: readonly ts.Diagnostic[]): FailingFiles {
   const counts: FailingFiles = {};
   for (const diagnostic of diagnostics) {
     const key =
-      diagnostic.file === undefined ? '(no file)' : relative(root, diagnostic.file.fileName);
+      diagnostic.file === undefined ? '(no file)' : fileKey(root, diagnostic.file.fileName);
     counts[key] = (counts[key] ?? 0) + 1;
   }
   return counts;

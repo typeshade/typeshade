@@ -1,6 +1,6 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import path, { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { baselineOf, failuresOf } from './consumer-gate/compare.js';
@@ -11,7 +11,13 @@ import {
   classOf,
   readEntries,
 } from './consumer-gate/entries.js';
-import { RATCHETED_OPTIONS, countByFile, diagnosticsOf, optionsFor } from './consumer-gate/run.js';
+import {
+  RATCHETED_OPTIONS,
+  countByFile,
+  diagnosticsOf,
+  fileKey,
+  optionsFor,
+} from './consumer-gate/run.js';
 import { readConsumerBaseline } from './consumer-gate.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -165,5 +171,15 @@ describe('consumer gate ratchet', () => {
       const files = baseline[option];
       expect(files).toEqual([...new Set(files)].sort());
     }
+  });
+});
+
+describe('consumer gate file keys', () => {
+  it('gives a / separated key for a Windows path', () => {
+    expect(fileKey('C:\\repo', 'C:\\repo\\src\\core\\ir.ts', path.win32)).toBe('src/core/ir.ts');
+  });
+
+  it('gives the same key for a POSIX path', () => {
+    expect(fileKey('/repo', '/repo/src/core/ir.ts', path.posix)).toBe('src/core/ir.ts');
   });
 });

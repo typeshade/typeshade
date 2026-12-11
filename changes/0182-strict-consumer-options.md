@@ -317,7 +317,24 @@ This record does not yet apply. Acceptance will require: the owner's answers to 
 
 ### Configuration and validation record
 
-This record does not yet apply. Delivery will require, for each stage: the pull request, the commit, the tool versions, the result of `bunx tsc -p tsconfig.consumer.json`, `bun run build`, the test suite, `bun scripts/bundle-boundary.ts`, `bun run docs:impact`, `bun run docs:refs` and `bun scripts/changes.ts`.
+Delivery requires, for each stage: the pull request, the commit, the tool versions, the result of `bun scripts/consumer-gate.ts`, `bun run build`, the test suite, `bun scripts/bundle-boundary.ts`, `bun run docs:impact`, `bun run docs:refs` and `bun scripts/changes.ts`.
+
+`tsconfig.consumer.json` and `tsconfig.consumer-dom.json` are not standalone. They turn on every ratcheted option, so `bunx tsc -p tsconfig.consumer.json` gives 257 errors and `bunx tsc -p tsconfig.consumer-dom.json` gives 685. They are not the delivery check. The gate sets each option by itself, and the delivery check is `bun scripts/consumer-gate.ts`.
+
+#### Stage S1 delivery record (pull request #2235, branch `claude/0182-s1`)
+
+Status: S1 delivered by that pull request. S2 to S7 not started. The checks that ran are in the pull request body.
+
+Deviations from the approved text. Each has a disposition:
+
+1. Stale check by version. The text says the baseline holds the union of the failing files of the TypeScript legs. The gate fails a new file on every version. It fails a stale file only on the pinned version (5.6.3). Disposition: accepted, with this cost. A file that fails only on 5.9.3 or 6.0.3 cannot be baselined, so a later stage must fix it on every version.
+2. More globals than Question 5 names. Question 5 names `console`, `URL` and `navigator`. Choice (b) of Question 6 also needed the WebGL types, `OffscreenCanvas`, `document`, `MessageChannel`, `setTimeout` and `ImageData`. Disposition: accepted. A type-level test (`src/core/host-globals.test.ts`) checks the local types against lib.dom.
+3. Bundle budgets rose (OD-18). The text expects 0 bytes. Measured: `typeshade/runtime` bytes 198735 to 198865 and `split.initial` 64913 to 64922; `typeshade/emit` 132583 to 132634; `typeshade/fuse` bytes 129396 to 129448, `split.initial` 17839 to 17873 and `split.total` 129684 to 129977. Disposition: accepted. Each number is at or under its ceiling.
+4. `EAGER_SLACK_BYTES` rose from 6192 to 6255. `scripts/bundle-ceiling.json` has no ceiling for it, so OD-18 does not bound it. Disposition: accepted as a cost. The next ceiling reset does not cover it either.
+5. Moves for room. `builder.ts`, `host-kernel.ts` and `resident.ts` gave up lines so that the DOM-free types fit. No baseline number rose. Disposition: closed.
+6. Gate time. The gate takes about 1 minute 29 seconds. It runs in about 12 CI job runs for each ready pull request. Disposition: accepted as a cost.
+
+Open items: none beyond the accepted costs above.
 
 Checks of this proposal text, 2026-12-11, on `c0d330eac` (revision 2 on the merge with `d4ae417`):
 
