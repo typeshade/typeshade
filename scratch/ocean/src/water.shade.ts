@@ -45,15 +45,15 @@ const RIPE_FROM: f32 = 1.0;
 const RIPE_TO: f32 = 6.0;
 // The gap between the two nearest sites above which a film is open, young and ripe, and the half
 // width of its edge.
-const HOLE_RIM: vec2 = vec2(0.38, 0.14);
+const HOLE_RIM: vec2 = vec2(0.44, 0.17);
 const HOLE_EDGE: f32 = 0.12;
 // How clear an open place is, young and ripe, and how much of that the noise of the place adds.
-const HOLE_CLEAR: vec2 = vec2(0.62, 0.82);
+const HOLE_CLEAR: vec2 = vec2(0.6, 0.8);
 const HOLE_PATCHY: f32 = 0.4;
 // Walls that have burst: noise that lifts the gap of a ripe foam, so that two holes become one.
 const HOLE_BURST: f32 = 0.6;
 // The mean opacity of the pattern, young and ripe (tools/holemean.ts), for a pixel too far to see it.
-const HOLE_MEAN: vec2 = vec2(0.72, 0.21);
+const HOLE_MEAN: vec2 = vec2(0.72, 0.3);
 
 declare const disp: texture_2d_array<f32>;
 declare const foam: texture_2d<f32>;
@@ -197,6 +197,42 @@ class Foam {
   height: f32;
 }
 
+// Cells of one size read as a grid, so the bubble cells have two sizes: CELL_SMALL on most of the
+// surface and CELL_LARGE in patches, with their walls bent. Old foam has small holes everywhere, in
+// these same cells, and large holes in places. CHOICE: every number from here to the end of fineCells.
+const CELL_SMALL: f32 = 0.075;
+const CELL_LARGE: f32 = 0.17;
+// What a small hole takes of the clearness of a large one.
+const HOLE_SMALL_SHARE: f32 = 0.75;
+
+class Cells {
+  nearest: f32;
+  gap: f32;
+  see: f32;
+  bend: vec2;
+}
+
+function fineCells(q: vec2, footprint: f32): Cells {
+  const large = smoothstep(0.0, 0.25, wnoise(q / 0.75 + vec2(3.1, 5.7)));
+  const see = 1 - smoothstep(0.2, 0.8, footprint / mix(CELL_SMALL, CELL_LARGE, large));
+  let found = vec2(0.5, 1);
+  let bend = vec2(0, 0);
+  if (see > 0) {
+    bend = see * vec2(wnoise(q / 0.15 + vec2(0.7, 2.3)), wnoise(q / 0.15 + vec2(6.4, 8.9)));
+    const at = q + 0.07 * bend;
+    let small = vec2(0, 0);
+    let wide = vec2(0, 0);
+    if (large < 1) {
+      small = cellular(at / CELL_SMALL + vec2(1.7, 5.1));
+    }
+    if (large > 0) {
+      wide = cellular(at / CELL_LARGE + vec2(9.2, 0.4));
+    }
+    found = vec2(mix(small.x, wide.x, large), mix(small.y - small.x, wide.y - wide.x, large));
+  }
+  return { nearest: found.x, gap: found.y, see: see, bend: bend };
+}
+
 // Foam of two ages. Fresh foam is a dense patch whose thin rim breaks into lace. Old foam is
 // thinner, drawn out downwind and full of holes. Under fresh foam a cloud of bubbles is wider
 // than the patch. The share of the surface that the foam covers follows the simulated amount, so
@@ -227,13 +263,14 @@ function foamLook(label: vec2, active: f32, residual: f32, footprint: f32): Foam
     broken = (0.55 * wnoise(q / 0.8 + vec2(6.1, 2.2)) + 0.35 * wnoise(q / 0.29 + vec2(2.7, 7.4))) * seeBroken;
   }
   const share = clamp(min(amount, 0.8) + broken * min(amount, 0.55), 0, 0.9);
-  const seeFine = 1 - smoothstep(0.2, 0.8, footprint / 0.11);
-  let fine = vec2(0.5, 1);
-  if (seeFine > 0) {
-    fine = cellular(q / 0.11 + vec2(1.7, 5.1));
-  }
-  const wall = 1 - smoothstep(0.03, 0.4, fine.y - fine.x);
-  const lace = mix(0.62, 0.25 + 0.75 * wall, seeFine);
+  const fine = fineCells(q, footprint);
+  const seeFine = fine.see;
+  // How strong the bubble pattern is, and how thick its walls are, change from place to place.
+  const vary = wnoise(q / 0.55 + vec2(4.4, 1.7));
+  const strength = clamp(0.75 + 1.3 * vary, 0.15, 1.2);
+  const thickness = clamp(1 - 1.4 * vary, 0.45, 1.8);
+  const wall = 1 - smoothstep(0.03, 0.4 * thickness, fine.gap);
+  const lace = clamp(0.62 + strength * seeFine * (0.25 + 0.75 * wall - 0.62), 0, 1);
   // Each age is computed only where the pixel holds it.
   let freshCover = 0.0;
   let freshThick = 0.0;
@@ -250,16 +287,18 @@ function foamLook(label: vec2, active: f32, residual: f32, footprint: f32): Foam
     const far = mix(HOLE_MEAN.x, HOLE_MEAN.y, ripe);
     let holes = far;
     if (seeCell > 0) {
-      const cell = cellular(q / 0.34 + vec2(7.3, 2.9));
+      const cell = cellular((q + 0.08 * fine.bend) / 0.34 + vec2(7.3, 2.9));
       // How open the old foam is changes from place to place.
       const open = smoothstep(-0.35, 0.35, wnoise(q / 0.9 + vec2(2.2, 7.7)));
       const burst = ripe * max(wnoise(q / 0.45 + vec2(4.9, 0.6)) + 0.05, 0) * HOLE_BURST;
       const rim = mix(HOLE_RIM.x, HOLE_RIM.y, ripe);
-      const hole = smoothstep(rim - HOLE_EDGE, rim + HOLE_EDGE, cell.y - cell.x + burst);
+      const large = smoothstep(rim - HOLE_EDGE, rim + HOLE_EDGE, cell.y - cell.x + burst) * smoothstep(-0.2, 0.1, wnoise(q / 1.1 + vec2(6.6, 3.3)));
+      const small = mix(1 - rim, smoothstep(rim - HOLE_EDGE, rim + HOLE_EDGE, fine.gap + burst + 0.8 * vary), seeFine);
+      const hole = max(large, HOLE_SMALL_SHARE * small);
       holes = mix(far, max(1 - (mix(HOLE_CLEAR.x, HOLE_CLEAR.y, ripe) + HOLE_PATCHY * open) * hole, 0), seeCell);
     }
     const worn = foamPatch(q * vec2(0.7, 1.2) + vec2(31.7, 11.3), share, footprint, 0.16);
-    const speckle = mix(0.7, 0.3 + 0.9 * wall, seeFine);
+    const speckle = clamp(0.7 + strength * seeFine * (0.3 + 0.9 * wall - 0.7), 0, 1.2);
     oldCover = worn.cover * holes * mix(speckle, 1.0, 0.5 * worn.thick);
     oldThick = 0.65 * worn.thick;
   }
@@ -268,7 +307,7 @@ function foamLook(label: vec2, active: f32, residual: f32, footprint: f32): Foam
   const cloud = wnoise(q / 1.7 + vec2(3.7, 8.2)) + 0.5 * wnoise(q / 0.8 + vec2(1.1, 4.6));
   const under = smoothstep(-0.3, 0.4, 0.8 * cloud + share - 0.7) * clamp(share * 1.6, 0, 1) * (1 - 0.65 * age);
   const seeLump = 1 - smoothstep(0.2, 0.8, footprint / 0.31);
-  let lumps = (1 - smoothstep(0.0, 0.9, fine.x)) * 0.02 * seeFine;
+  let lumps = (1 - smoothstep(0.0, 0.9, fine.nearest)) * 0.02 * seeFine * strength;
   if (seeLump > 0) {
     lumps += 0.025 * wnoise(q / 0.31) * seeLump;
   }
