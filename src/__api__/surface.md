@@ -1723,6 +1723,6 @@ src/runtime/runtime.ts#RuntimeOptions  interface  { console?: "print" | ConsoleS
 src/runtime/runtime.ts#createRuntime  function  <D extends object = object>(options?: RuntimeOptions<D>) => Promise<Runtime<D>>
 src/runtime/runtime.ts#runtime  function  () => Promise<Runtime<object>>
 src/vite.ts#TypeshadeViteOptions  interface  { console?: "always" | "dev" | "never"; fuse?: boolean; ir?: boolean; originNamespace?: string }
-src/vite.ts#TypeshadeVitePlugin  interface  { buildStart: () => void; config: () => { optimizeDeps: { include: string[]; }; }; configResolved: (config: { readonly command: string; readonly root?: string; }) => void; enforce: "pre"; generateBundle: (options: unknown, bundle: Record<string, BundleEntry>) => void; name: "typeshade"; transform: (code: string, id: string) => Promise<{ code: string; map: null; }> }
+src/vite.ts#TypeshadeVitePlugin  interface  { buildStart: () => void; config: () => { optimizeDeps: { include: string[]; }; }; configResolved: (config: { readonly command: string; readonly root?: string; }) => void; enforce: "pre"; generateBundle: (options: unknown, bundle: Record<string, BundleEntry>) => void; load: (id: string) => Promise<string>; name: "typeshade"; resolveId: (source: string, importer: string) => string; transform: (code: string, id: string) => Promise<{ code: string; map: null; }> }
 src/vite.ts#typeshade  function  (options?: TypeshadeViteOptions) => TypeshadeVitePlugin
 ```
