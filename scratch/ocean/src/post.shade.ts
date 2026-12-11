@@ -23,8 +23,10 @@ export class Post {
   blend: f32;
   exposure: f32;
   near: f32;
-  jitter: vec2;
+  // Weights of the three columns and rows of the neighbourhood for this frame's jitter.
+  across: vec3;
   filter: f32;
+  down: vec3;
 }
 
 export declare const P: uniform<Post>;
@@ -109,10 +111,9 @@ function temporal(px: vec2i, uv: vec2): vec3 {
       high = max(high, c);
       sum += c;
       squares += c * c;
-      const away = vec2(f32(i), f32(j)) + P.jitter;
-      const near = exp(-P.filter * dot(away, away));
-      centred += c * near;
-      share += near;
+      const gauss = P.across[i + 1] * P.down[j + 1];
+      centred += c * gauss;
+      share += gauss;
       nearest = min(nearest, t.a);
     }
   }
