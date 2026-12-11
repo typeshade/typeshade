@@ -31,8 +31,7 @@ import type {
   Stmt,
   StructDecl,
 } from '../ir/nodes.js';
-import type { ShaderType } from '../ir/types.js';
-import { u32T } from '../ir/types.js';
+import { u32T, type ShaderType } from '../ir/types.js';
 import { mapChildren } from '../ir/visit.js';
 import { KERNEL_TREE, KERNEL_WORKGROUP } from '../kernel-tree.js';
 import { kernelWorkgroups, u } from '../kernel-workgroup.js';
@@ -55,6 +54,7 @@ import {
   type LowerOptions,
   type PushWord,
 } from './kernel-lower-ir.js';
+import { collectionRefusal, foldedNamer } from './kernel-lower/folded-names.js';
 import { computeEntry } from './kernel-push/entry.js';
 import { pushEntries } from './kernel-push/push-entries.js';
 import { deviceRangeLoops, lastLoopOf, readsElements, storeAfterLoops } from './kernel-stores.js';
@@ -105,14 +105,13 @@ export function lowerKernel(
   });
   const collection = f.params.find((p) => p.type.kind === 'collection');
   if (collection !== undefined && stores.length > 0)
-    return {
-      noGpu: `it takes the ${collection.type.kind === 'collection' && collection.type.value === undefined ? 'Set' : 'Map'} "${collection.name}" and stores into an array after its loops`,
-    };
+    return collectionRefusal(collection, ' and stores into an array after its loops');
   const device = deviceRangeLoops(f);
   if (collection !== undefined && device.size > 0)
-    return {
-      noGpu: `it takes the ${collection.type.kind === 'collection' && collection.type.value === undefined ? 'Set' : 'Map'} "${collection.name}", and loop ${[...device][0]! + 1} reads its trip count from an array`,
-    };
+    return collectionRefusal(
+      collection,
+      `, and loop ${[...device][0]! + 1} reads its trip count from an array`,
+    );
   if (collection !== undefined) return lowerCollections(f, m, lowerKernel);
   const loops = f.body.filter((s): s is ForStmt => s.s === 'for');
   if (loops.length === 0 && stores.length === 0) return { noGpu: 'it has no loop to dispatch' };
@@ -182,7 +181,8 @@ export function lowerKernel(
     ...(stores.length > 0 ? pushCountsIn(afterLoops) : []),
     ...pushCountsBetween(f.body),
   ]);
-  const declared = declaredNames(m);
+  const declared = declaredNames(m),
+    foldedName = foldedNamer(m, f);
   const words: PushWord[] = [];
   const wordOf = new Map<string, PushWord>();
   for (const [k, name] of arrays
@@ -493,13 +493,13 @@ export function lowerKernel(
       }
       const v = proof.loops[k++]!;
       for (const r of v.ok ? v.reductions : []) {
-        const t = { name: `_t${k - 1}_${r.name}`, type: r.type };
+        const t = { name: foldedName('tail', `_t${k - 1}_${r.name}`), type: r.type };
         folded.push(t);
         body.push(combineInto(r, { op: 'param', type: r.type, name: t.name }));
       }
       const pushed = v.ok ? v.writes.find((w) => w.kind === 'append')?.name : undefined;
       if (pushed !== undefined) {
-        const t = { name: `_t${k - 1}_push_${pushed}`, type: u32T };
+        const t = { name: foldedName('tail', `_t${k - 1}_push_${pushed}`), type: u32T };
         folded.push(t);
         pushCounts.set(pushed, t.name);
       }
@@ -614,7 +614,7 @@ export function lowerKernel(
           },
           combineInto(r, { op: 'varref', type: r.type, name: local }),
         );
-        const t = { name: `_t${String(j)}_${r.name}`, type: r.type };
+        const t = { name: foldedName('finish', `_t${String(j)}_${r.name}`), type: r.type };
         folded.push(t);
         cpuBody.push(combineInto(r, { op: 'param', type: r.type, name: t.name }));
       }
