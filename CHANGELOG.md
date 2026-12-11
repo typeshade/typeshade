@@ -162,7 +162,7 @@ format: 'rgba8unorm' }, smooth: { magFilter: 'linear' } } })`. Bundle budgets se
   `isolatedModules`, and `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes` and
   `noPropertyAccessFromIndexSignature` are held by `scripts/consumer-gate-baseline.json`, which a
   later stage shrinks. Bundle budgets rose by the measured bytes: `typeshade/runtime` +130
-  (`split.initial` +9), `typeshade/emit` +51, `typeshade/fuse` +52 (`split.initial` +34,
+  (`split.initial` +21, `split.total` +22), `typeshade/emit` +51, `typeshade/fuse` +52 (`split.initial` +34,
   `split.total` +293); the eager slack of the lazy compiler rose from 6192 to 6255 raw bytes.
 
 - **A texture format that a WebGL2 Device does not hold is refused with the formats that the CPU holds** (change 0174, milestone 3, part 7). The refusal now lists the formats that a kernel call can hold in CPU memory. Bundle (gzip): `typeshade/runtime` `bytes` rises from 197850 to 197921, `split.initial` from 64881 to 64906 and `split.total` from 200069 to 200093. `typeshade/fuse` `bytes` rises from 128592 to 128597 and `split.total` from 128965 to 128967. Each number is under its ceiling (`scripts/bundle-ceiling.json`), and no ceiling changes.
