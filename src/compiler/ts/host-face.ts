@@ -274,7 +274,7 @@ export function hostFace(source: string, options: HostFaceOptions): HostFace {
       wgslInteger,
       pack,
       hostContentReads(m),
-      { log, glModule: options.glModule, glScope: options.fileName },
+      { log, glModule: options.glModule, glScope: options.origin ?? options.fileName },
     ),
     files,
   };
