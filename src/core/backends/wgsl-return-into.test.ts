@@ -48,20 +48,25 @@ describe('the pointer parameter of a return-into copy takes a free name', () => 
     expect(wgsl).not.toMatch(/_into\(_dst: /u);
   });
 
-  it('a local `_dst` of the callee is read, not assigned to itself', () => {
-    const wgsl = wgslOf(`${PRELUDE}function probe(x: f32): Hit {
-  let _dst: Hit = { a: x, b: 0.5 };
-  if (x > 1.) { return _dst; }
-  return { a: 0, b: 0 };
+  it('a local `_dst` in a nested block of the callee keeps its name beside the pointer', () => {
+    const source = `${PRELUDE}function probe(x: f32): Hit {
+  let r: Hit = { a: 0., b: 0. };
+  if (x > 1.) { let _dst: f32 = 0.25; r.a = _dst; r.b = 0.5; return r; }
+  return r;
 }
 @fragment export function f(x: location<0, f32>): vec4 {
   let h: Hit = probe(x);
   let g: Hit = probe(x + 1.);
   return vec4(h.a + g.a, h.b + g.b, 0., 1.);
 }
-`);
+`;
+    const wgsl = wgslOf(source);
+    expect(wgsl).toMatch(/fn probe_into\(_dst0: ptr<function, Hit>/u);
+    expect(wgsl).toContain('var _dst: f32 = 0.25;');
+    expect(wgsl).toContain('(*_dst0).a = _dst;');
     expect(wgsl).not.toContain('(*_dst) = (*_dst)');
-    expect(wgsl).not.toMatch(/\(\*_dst\) = .*_dst[^0-9]/u);
+    const cpu = compileModule(bothTake(source).result.module);
+    expect(cpu.fns['f']!(0.5)).toEqual([0.25, 0.5, 0, 1]);
   });
 
   it('a module function `_dst` keeps its name', () => {
@@ -74,20 +79,28 @@ function probe(x: f32): Hit { if (x > 1.) { return { a: _dst(x), b: 0.5 }; } ret
   return vec4(h.a + g.a, h.b + g.b, 0., 1.);
 }
 `);
+    expect(wgsl).toMatch(/fn probe_into\(_dst0: ptr/u);
     expect(wgsl).toContain('_dst(x)');
     expect(wgsl).not.toMatch(/_into\(_dst: /u);
   });
 
-  it('a nested return-into keeps one pointer name in each copy', () => {
-    const wgsl = wgslOf(`${PRELUDE}const _dst: Hit = { a: 0.25, b: 0.5 };
-function inner(x: f32): Hit { if (x > 1.) { return _dst; } return { a: 0, b: 0 }; }
-function outer(x: f32): Hit { let t: Hit = inner(x); return { a: t.a, b: t.b }; }
+  it('a nested return-into reads a module constant `_dst` in both copies', () => {
+    const source = `${PRELUDE}const _dst: Hit = { a: 0.25, b: 0.5 };
+function inner(x: f32): Hit { let s: f32 = 0.; for (let k = 0; k < 3; k++) { s = s + x; } if (s > 3.) { return _dst; } return { a: s * 0., b: 0 }; }
+function outer(x: f32): Hit { let s: f32 = 0.; for (let k = 0; k < 3; k++) { s = s + x; } let t: Hit = inner(x); if (s > 100.) { t.a = 9.; } return t; }
 @fragment export function f(x: location<0, f32>): vec4 {
   let h: Hit = outer(x);
   let g: Hit = outer(x + 1.);
   return vec4(h.a + g.a, h.b + g.b, 0., 1.);
 }
-`);
-    expect(wgsl).not.toContain('(*_dst) = (*_dst)');
+`;
+    const wgsl = wgslOf(source);
+    expect(wgsl).toMatch(/fn inner_into\(_dst0: ptr<function, Hit>/u);
+    expect(wgsl).toMatch(/fn outer_into\(_dst0: ptr<function, Hit>/u);
+    expect(wgsl).toContain('inner_into(_dst0, x);');
+    expect(wgsl).toContain('(*_dst0) = _dst;');
+    expect(wgsl).not.toContain('(*_dst)');
+    const cpu = compileModule(bothTake(source).result.module);
+    expect(cpu.fns['f']!(0.5)).toEqual([0.25, 0.5, 0, 1]);
   });
 });

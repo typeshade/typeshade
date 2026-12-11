@@ -228,6 +228,10 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
   pointer is `_dst` only when `namesVisibleIn` of `src/core/passes/fresh-names.ts` does not list it for the
   callee, and otherwise `freshTemp` gives the next free `_dst` name. A program with no authored `_dst`
   emits the same bytes. The `_st` and `_out` names of other passes are not covered, tracked apart.
+  The call of the allocator adds bytes, so five budgets rise to the measured numbers (OD-18; before on
+  `main` at `cb6783bb1`, after): `typeshade/runtime` `bytes` 198716, 198717; `typeshade/emit` `bytes`,
+  `split.initial` and `split.total` 131843, 131845; `typeshade/fuse` `split.total` 129660, 129684. Each is
+  under its ceiling.
 - **An optimizer temporary no longer takes an authored name** (bug fix, Rule 3.2; closes #2140). Before, the
   passes that bind a repeated value seeded their counter past the locals of the function only. A temporary
   `_cse0` (GLSL), `_lc0` (WGSL), `_licm0` or `_gv0` took the name of an authored parameter, entry parameter,
