@@ -12,6 +12,7 @@
 // them through a sink and never reaches this file.
 
 import type { ConsoleEvent, ConsoleMethod } from './console.js';
+import { hostConsole } from './host-globals.js';
 
 /** Where an event ran: decoded from the GPU's console buffer, or delivered by the CPU tier. */
 export type ConsoleTier = 'GPU' | 'CPU';
@@ -81,12 +82,12 @@ export function droppedCall(entry: string, dropped: number): ConsoleCall {
 
 /** Print `e` from `tier` on the host's console. */
 export function printConsole(e: ConsoleEvent, tier: ConsoleTier): void {
-  for (const c of consoleCalls(e, tier)) console[c.method](...c.args);
+  for (const c of consoleCalls(e, tier)) hostConsole()[c.method](...c.args);
 }
 
 /** Print the warning for `dropped` calls of `entry` that did not fit, when there were any. */
 export function printDropped(entry: string, dropped: number): void {
   if (dropped === 0) return;
   const c = droppedCall(entry, dropped);
-  console[c.method](...c.args);
+  hostConsole()[c.method](...c.args);
 }

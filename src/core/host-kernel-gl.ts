@@ -14,6 +14,12 @@ import { packed, type EntryBinding, type Layout } from './host-entry.js';
 import { GL_DISPATCH, GL_START } from './gl-host-uniforms.js';
 import { kernelState } from './gl-default-state.js';
 import { glslOf, loadGlsl, type GlText } from './gl-source.js';
+import type {
+  WebGL2RenderingContext,
+  WebGLProgram,
+  WebGLShader,
+  WebGLTexture,
+} from './gl-types.js';
 
 /** One loop's program and what it reads, as the generated module writes it. */
 export interface KernelGlLoop {

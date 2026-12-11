@@ -13,7 +13,7 @@ describe('the GLSL of a program that a face loads when the WebGL2 tier runs it',
   });
 
   it('is refused before the module has loaded', () => {
-    expect(() => glslOf(lazy({ g0: 'x' }, 'g0'))).toThrow(/not loaded yet/);
+    expect(() => glslOf(lazy({ g0: 'x' }, 'g0'))).toThrow(/GLSL not loaded/);
   });
 
   it('is the text of its key after one load, however many programs ask', async () => {
@@ -29,7 +29,7 @@ describe('the GLSL of a program that a face loads when the WebGL2 tier runs it',
   });
 
   it('is refused when the module holds no text of the key', async () => {
-    await expect(loadGlsl(lazy({ g0: 'x' }, 'g9'))).rejects.toThrow(/holds no text named "g9"/);
+    await expect(loadGlsl(lazy({ g0: 'x' }, 'g9'))).rejects.toThrow(/no GLSL text "g9"/);
   });
 
   it('is refused again when the module failed to load', async () => {
@@ -40,6 +40,6 @@ describe('the GLSL of a program that a face loads when the WebGL2 tier runs it',
       key: 'g0',
     };
     await expect(loadGlsl(source)).rejects.toThrow('chunk 404');
-    expect(() => glslOf(source)).toThrow(/not loaded yet/);
+    expect(() => glslOf(source)).toThrow(/GLSL not loaded/);
   });
 });

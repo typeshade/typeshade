@@ -5,6 +5,14 @@ import type { PackBuffer } from './read-back.js';
 import type { Chunk } from './record-store.js';
 import type { uploadUniforms } from './uniform-buffers.js';
 import type { Layered } from './word-textures.js';
+import type {
+  WebGL2RenderingContext,
+  WebGLBuffer,
+  WebGLFramebuffer,
+  WebGLProgram,
+  WebGLTexture,
+  WebGLTransformFeedback,
+} from '../gl-types.js';
 
 export interface Inv extends PassInvocation {
   readonly index: number;

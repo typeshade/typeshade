@@ -19,6 +19,7 @@ import { readRecords } from './gl-compute/record-read.js';
 import type { Inv, RunState } from './gl-compute/run-state.js';
 import { scatterPass } from './gl-compute/scatter-pass.js';
 import type { GlComputeInput, GlComputeReport } from './gl-compute/types.js';
+import type { WebGL2RenderingContext } from './gl-types.js';
 export type { GlComputeInput, GlComputeReport } from './gl-compute/types.js';
 export { compile } from './gl-compute/program-cache.js';
 

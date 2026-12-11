@@ -70,6 +70,10 @@ describe('edges are what really loads (A3)', () => {
     expect(configs).toContain('tsconfig.base.json');
     for (const name of configs) {
       const text = readFileSync(root(name), 'utf8');
+      if (/^tsconfig\.consumer/.test(name)) {
+        expect(text).toMatch(/"noEmit":\s*true/);
+        continue;
+      }
       expect(text).not.toMatch(/verbatimModuleSyntax|preserveValueImports|importsNotUsedAsValues/);
     }
   });

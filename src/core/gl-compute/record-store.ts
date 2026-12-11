@@ -2,6 +2,7 @@ import type { GlComputeProgram } from '../passes/gl-compute.js';
 import { BATCH_LAYERS, shape } from './word-textures.js';
 import { guardTexture } from './fp64-guard.js';
 import type { GlResources } from './resources.js';
+import type { WebGL2RenderingContext, WebGLTexture } from '../gl-types.js';
 
 export interface Chunk {
   readonly base: number;

@@ -50,7 +50,7 @@ describe('a kernel loop whose GLSL a face loads when the WebGL2 tier first runs 
 
   it('refuses to compile a program whose module has not loaded', () => {
     const { source, load } = sourced();
-    expect(() => programOf(recordingGl().gl, loopOf(source))).toThrow(/not loaded yet/);
+    expect(() => programOf(recordingGl().gl, loopOf(source))).toThrow(/GLSL not loaded/);
     expect(load).not.toHaveBeenCalled();
   });
 

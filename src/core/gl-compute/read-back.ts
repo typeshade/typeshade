@@ -1,5 +1,11 @@
 import { pixelState } from '../gl-default-state.js';
 import { gpuDone } from '../gl-fence.js';
+import type {
+  WebGL2RenderingContext,
+  WebGLBuffer,
+  WebGLFramebuffer,
+  WebGLTexture,
+} from '../gl-types.js';
 
 export interface Rect {
   readonly tex: WebGLTexture;

@@ -2,6 +2,7 @@ import type { GlComputeProgram } from '../passes/gl-compute.js';
 import { declaresGuard } from './fp64-guard.js';
 import type { GlComputeInput } from './types.js';
 import { MAX_ROOT_WORDS } from './word-textures.js';
+import type { WebGL2RenderingContext } from '../gl-types.js';
 
 function targetOf(gl: WebGL2RenderingContext, dim: '2d-array' | '3d' | 'cube' | undefined): number {
   return dim === '2d-array'

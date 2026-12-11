@@ -1,3 +1,5 @@
+import type { WebGL2RenderingContext, WebGLTexture } from '../gl-types.js';
+
 export const GUARD = '_fp64';
 
 export function declaresGuard(vertex: string): boolean {

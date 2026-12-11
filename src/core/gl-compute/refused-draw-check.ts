@@ -1,3 +1,5 @@
+import type { WebGL2RenderingContext } from '../gl-types.js';
+
 export function drawn(gl: WebGL2RenderingContext, what: string): void {
   const code = gl.getError();
   if (code === gl.NO_ERROR) return;

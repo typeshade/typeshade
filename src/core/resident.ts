@@ -178,7 +178,7 @@ export class ResidentArrayState {
   error: unknown;
   /** The WebGL2 context a call that wrote the handle ran on, whose fence its next `read()` waits
    *  on (change 0138, Amendment A5, default 6); undefined otherwise. */
-  fence: WebGL2RenderingContext | undefined;
+  fence: Parameters<typeof readFence>[0] | undefined;
   /** Wait on the fence of the WebGL2 context that last wrote the handle, once. A lost context ends
    *  the wait: the WebGL2 tier read the values back inside the call (`readFence`). */
   async fenced(): Promise<void> {

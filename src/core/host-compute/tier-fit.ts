@@ -1,6 +1,7 @@
 import type { ComputeEntry, GpuDevice } from '../host-entry.js';
 import { glOf, type CallOwner } from '../owner.js';
 import type { Tier } from '../tiers.js';
+import type { WebGL2RenderingContext } from '../gl-types.js';
 
 export type EntryTierFit =
   | { readonly why: string }

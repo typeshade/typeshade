@@ -48,7 +48,7 @@ describe('the manifest of a fragment entry the runtime draws', () => {
     const lazy: FragmentEntry = { ...ENTRY, gl: { ...ENTRY.gl!, frag: source } };
     expect(drawManifestOf(lazy, CPU, 'webgpu').gl).toBeUndefined();
     expect(load).not.toHaveBeenCalled();
-    expect(() => drawManifestOf(lazy, CPU, 'webgl2')).toThrow(/not loaded yet/);
+    expect(() => drawManifestOf(lazy, CPU, 'webgl2')).toThrow(/GLSL not loaded/);
     await loadGlsl(source);
     const draw = drawManifestOf(lazy, CPU, 'webgl2').gl?.draws?.['shade'];
     expect(draw !== undefined && 'fragment' in draw ? draw.fragment : null).toBe('lazy fragment');
