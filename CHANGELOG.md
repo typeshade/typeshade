@@ -227,7 +227,11 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
   `function name expected` or `redefinition`). WebGPU drew the right value. Now each takes a fresh GLSL
   spelling (`_idiv_`). `GLSL_WRITER_DECLARED` of `src/core/glsl-writer-names.ts` lists these names, and
   `glsl-int.ts`, `glsl-bits.ts` and `GLSL_WRITER_GLOBALS` read it. WGSL, the CPU oracle, the diagnostics and
-  the debugger keep the authored name.
+  the debugger keep the authored name. The list and its readers add bytes to three bundles, so seven budgets
+  rise to the measured numbers (OD-18; before on `main` at `67d0456c7`, after): `typeshade/runtime` `bytes`
+  198281, 198381 and `split.total` 200368, 200464; `typeshade/emit` `bytes`, `split.initial` and
+  `split.total` 131492, 131544; `typeshade/fuse` `bytes` 128877, 128982 and `split.total` 129288, 129365.
+  Each is under its ceiling.
 
 - **Unrolled copies of the loop locals `t` and `_t` no longer share one name** (#2149, Rule 3.2). The copy name stripped one leading underscore, so `t` and `_t` both became `_u0_t`, and WebGL2 and WebGPU drew 51 where the CPU oracle drew 46. Each copy local now takes a distinct stem, with no leading or trailing underscore. A copy name also skips every name that the function can see: its parameters, its locals and the names of the module (consts, structs, bindings, functions, vars, externs, overrides). Before: a parameter `_u0_t` or a module const `_u0_t` gave `let _u0_t = a; r += (_u0_t + _u0_t);`, and the GPU read the copy (15 where the CPU oracle gives 19; WGSL read 35 where it gives 219). After: the copies are `_u1_t` and `_u2_t`. Bundle budgets set to the measured size (OD-18): `typeshade/runtime` bytes 198072 to 198279, split total 200145 to 200368; `typeshade/emit` bytes, split initial and split total 131271 to 131456; `typeshade/fuse` bytes 128678 to 128869, split total 129050 to 129278.
 
