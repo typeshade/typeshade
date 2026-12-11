@@ -54,7 +54,8 @@ import {
   type LowerOptions,
   type PushWord,
 } from './kernel-lower-ir.js';
-import { collectionRefusal, foldedNamer } from './kernel-lower/folded-names.js';
+import { collectionRefusal } from './kernel-lower/collection-refusal.js';
+import { foldedNamer } from './kernel-lower/folded-names.js';
 import { computeEntry } from './kernel-push/entry.js';
 import { pushEntries } from './kernel-push/push-entries.js';
 import { deviceRangeLoops, lastLoopOf, readsElements, storeAfterLoops } from './kernel-stores.js';
@@ -158,13 +159,12 @@ export function lowerKernel(
     const why = notStorage((p.type as { elem: ShaderType }).elem, m);
     if (why !== undefined) return { noGpu: `parameter "${p.name}" holds ${why}` };
   }
-  const reads = fnReads(m);
   const writes = fnWrites(m);
   const moduleNames = new Set([
     ...m.bindings.map((b) => b.name),
     ...(m.vars ?? []).map((v) => v.name),
   ]);
-  for (const n of [...(reads.get(f.name) ?? []), ...(writes.get(f.name) ?? [])])
+  for (const n of [...(fnReads(m).get(f.name) ?? []), ...(writes.get(f.name) ?? [])])
     if (moduleNames.has(n)) return { noGpu: `it reaches "${n}", which the call does not pass` };
 
   const argsStruct = `${f.name}_Args`;
@@ -182,7 +182,7 @@ export function lowerKernel(
     ...pushCountsBetween(f.body),
   ]);
   const declared = declaredNames(m),
-    foldedName = foldedNamer(m, f);
+    foldedName = foldedNamer(m, f, options.reservedNames);
   const words: PushWord[] = [];
   const wordOf = new Map<string, PushWord>();
   for (const [k, name] of arrays

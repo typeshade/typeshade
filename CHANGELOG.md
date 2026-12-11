@@ -226,7 +226,9 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
   value for both. `f(xs, _t0_s)` that returns `s + f32(_t0_s)` gave 12 on the lowered plan and 106 on the CPU tier
   (xs = [1, 2, 3], `_t0_s` = 100); `list.length + _t0_push_list` gave 4 and 102 (xs = [1, -1, 3]). A folded value
   now takes the first free spelling `<name>`, `<name>_1`, `<name>_2` that no parameter, local, module name or entry
-  field of the function has, and the plan gives 106 and 102. The host passes the folded values by position, so no
+  field of the function has, and the plan gives 106 and 102. A `Set` or `Map` parameter of that spelling is
+  covered too: a tail that gave 6000 for the sum 6 and the Set `{5, 6}` plus the adds of [1, 2, 3] now gives 6005
+  (`src/core/passes/kernel-lower/collections.ts`). The host passes the folded values by position, so no
   host-facing name changes. A program without these names emits the same plan (`src/core/passes/kernel-lower/folded-names.ts`,
   `src/compiler/ts/kernel-tail-names.test.ts`).
 - **A kernel local no longer takes a name the kernel lowering adds** (bug fix, Rule 3.2; closes #2139). Before,
