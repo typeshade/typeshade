@@ -110,6 +110,7 @@ const NAMES = {
   'C3-main': 'C3 Draco, main',
   'C3-w2': 'C3 Draco, worker 2',
   'C3-w4': 'C3 Draco, worker 4',
+  'C3-main-g50': 'C3 Draco, main, G scaled (49,848 / 46,858 B)',
 };
 const mode = process.argv.includes('--0ms') ? '0ms' : 'ln';
 const only = process.argv.slice(2).filter((x) => !x.startsWith('--'));

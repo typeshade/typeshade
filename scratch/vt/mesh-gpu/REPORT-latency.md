@@ -703,3 +703,154 @@ Need-to-resident split of a tile, ms (P50 / P95), tiles needed during the path
 | mp | 851 (871 / 831) | 1776 (1717 / 1835) / 3498 (3506 / 3490) | 1657 (1606 / 1708) / 3389 (3381 / 3396) | 1 (1 / 1) / 1 (1 / 2) | 75 (76 / 75) / 206 (190 / 221) | 7 (7 / 7) / 12 (12 / 12) | 4 (4 / 4) / 6 (6 / 6) |
 | range0 | 1103 (1093 / 1112) | 1088 (1110 / 1065) / 2941 (2995 / 2887) | 979 (991 / 967) / 2834 (2896 / 2771) | 1 (1 / 1) / 1 (1 / 1) | 76 (78 / 74) / 194 (189 / 200) | 8 (8 / 8) / 24 (23 / 24) | 4 (4 / 4) / 6 (6 / 6) |
 | range1 | 1106 (1111 / 1100) | 1039 (1053 / 1024) / 2789 (2814 / 2763) | 891 (897 / 886) / 2667 (2705 / 2629) | 1 (1 / 1) / 2 (1 / 2) | 74 (79 / 69) / 196 (195 / 197) | 10 (10 / 10) / 58 (59 / 58) | 4 (4 / 4) / 6 (6 / 6) |
+
+
+## Tile codecs on the static L1 layout
+
+Runs of 2026-12-12 on the same machine and conditions as the sections above (Chrome 158.0.8127.108 headless, RTX 2080, driver 610.88, K = 64, lod 2 px, 1920 x 1080, 256 MiB pool, same 20 s path, log-normal median 80 ms sigma 0.6, 12.5 MB/s, h1 with 6 in flight, four poses, static scene file, order L1, Range spans with gap G = 64 KiB and a 1 MiB cap).
+Question: does another tile codec cut the bytes on the wire, at what decode cost in the browser, and what does it do to fallback, the first frame and the complete cut?
+Code: `codec/lib.ts`, `codec/build-codec-scene.ts` (archive builder), `codec/cracks.ts` (open-edge check), `runtime/codec.ts`, `runtime/tile-decoder.ts`, `runtime/decode-worker.ts`, `runtime/bench.ts` (decode benchmark), `run-codec0.sh`, `run-codec-ln.sh`, `report-codec.cjs`. Full tables: `results/codec-tables-ln.md`, `results/codec-tables-0ms.md`. Raw runs: `results/codec/`.
+Big files (258 to 327 MB per codec and asset) are in `scratch/vt/work/` and are not committed.
+
+### What was built
+
+Fact. Every codec archive has the same tile hierarchy, the same tile table and the same byte order of the (copy, tile) records as the L1 archive. Only the payload of a tile changes. The tile table carries the new length, vertex count and the codec id (header byte 88). The loader and the span logic are unchanged and read the new lengths.
+
+| Codec | Payload of a tile | 01: tile bytes per copy / ratio to C0 | 05: tile bytes per copy / ratio | File 01 / 05 | Build time 01 / 05 |
+| --- | --- | --- | --- | --- | --- |
+| C0 | meshopt vertex + index codec, no entropy stage (reference) | 5,300,890 / 1.000 | 5,494,409 / 1.000 | 339.5 / 351.8 MB | (existing) |
+| C1 | C0 payload, then `deflate-raw` level 9, per tile | 4,906,330 / 0.926 | 5,102,925 / 0.929 | 314.2 / 326.8 MB | 2.2 s / 2.2 s |
+| C2 | not built (see below) | | | | |
+| C3 | Draco 1.5.7 edgebreaker, speed 5, positions 16 bit on the global lattice, oct normal bytes as a generic uint8 x 2 attribute | 4,031,545 / 0.761 | 3,928,973 / 0.715 | 258.2 / 251.6 MB | 6.6 s / 6.8 s |
+| C4 | not run (see below) | | | | |
+
+Index size is unchanged: 180,992 B (01) and 151,808 B (05). Front matter is unchanged: 27,328 / 20,768 B. Build time includes reading the 340 MB L1 file and writing the new file.
+
+- **C1 uses `deflate-raw` through `DecompressionStream`.** Fact (probe, `codec/ds-probe.cjs`): Chrome 158 accepts `deflate`, `deflate-raw` and `gzip`. It refuses `brotli` and `zstd`. Fact (node, 59 tiles of 01): brotli q11 gives 0.900 and deflate 0.927 of C0, so brotli would add 2.7 points at most, and the browser cannot decode it natively.
+- **The compression must sit inside the file, per tile.** HTTP `Content-Encoding` compresses the whole representation, and a byte Range then addresses the encoded representation. A compressed static file would need an index of compressed offsets, which is what per-tile deflate is. All codecs here keep one static file served with plain Range requests, so the requests stay cacheable per byte range as before.
+- **C3 quantisation.** Positions use Draco explicit quantisation with 16 bits, origin 0, range 65,535, and are fed as the integer lattice coordinates of `build-tiles.mjs`. The step is then exactly 1 lattice unit (0.908 / 0.050 / 0.649 mm on 01, 0.062 / 0.020 / 0.057 mm on 05), the same lattice as C0, and the decode is exact. Normals are not re-quantised: the two oct bytes pass as a generic uint8 x 2 attribute. A variant with Draco's own normal attribute at 8 bits gave 0.773 of C0 against 0.772 for the generic attribute (60 tiles of 01), so no gain, and it would change the shading.
+- **Equality check with C0 (Fact, all 707 tiles of 01 and all 593 of 05).** The set of triangles, taken as triples of lattice positions, is identical to C0, and the oct bytes per position are identical. Max position error 0 lattice units = 0 mm. C1 is lossless by construction.
+- **Border lock (Fact, `codec/cracks.ts`, results/codec-cracks-*.json).** Open edges of the 20 random mixed-level cuts, edges keyed by lattice position: 01 gives 1,228 on every cut and 1,228 on the full mesh; 05 gives 1,110 / 1,111 as in `build-tiles.mjs`. The numbers are the same for C0, C1 and C3. Draco does not break the border lock, because the lattice is global.
+- **Draco splits vertices (Fact).** 248 of 707 tiles (01) and 245 of 593 (05) decode to more vertices than C0 (+1,725 and +1,312 vertices over all tiles). The largest tile grows from 2,796 to 2,821 vertices (01) and from 2,812 to 2,868 (05). The slot size follows the largest tile, so the 256 MiB pool holds 3,742 instead of 3,753 slots (01) and 3,723 instead of 3,746 (05).
+- **C2 not built.** Fact (node, `codec/size-test2.ts`, every 12th tile): the vertex stream is 6.23 B per vertex (01), of which positions 4.31 B and the two oct bytes 2.03 B. The oct bytes do not compress: meshopt gives 2.03 B, deflate 2.51 B per vertex. The meshopt filters (oct, quaternion, exponential) target float or normalised data. Our positions are raw lattice integers and our normals are already two bytes. Inference: no filter can shrink the normals losslessly, so I skipped C2. Deflate on top of meshopt gives only 7 %.
+- **C4 (positions only) not run.** Fact (node, same sample): meshopt positions plus indices without normals is 0.77 of C0, about the gain of C3 with normals. Inference: normals from screen derivatives would give flat shading of the LOD tiles and change the picture. You prefer whole-system judgement, so I did not trade visual quality and did not run it. The normal bytes are one third of the vertex stream and are the reason the gain of Draco here (0.72 to 0.76) is smaller than the 0.46 to 0.5 of the other thread.
+
+### Decode cost (Fact, `runtime/bench.ts`, Chrome on this PC, all tiles of one copy, 20 repeats per tile)
+
+`performance.now()` has a 0.1 ms grain in this page, so the per-tile figures come from batches.
+
+| | C0 meshopt | C1 inflate + meshopt | C3 Draco |
+| --- | --- | --- | --- |
+| Sync decode on the main thread, 01: median / p95 / mean ms per tile | 0.035 / 0.090 / 0.048 | 0.035 / 0.090 / 0.045 (meshopt part) | 0.345 / 1.075 / 0.435 |
+| Same, 05 | 0.050 / 0.090 / 0.055 | 0.045 / 0.095 / 0.053 | 0.490 / 1.060 / 0.512 |
+| ms per MB of payload (01 / 05) | 6.4 / 6.0 | 6.5 / 6.2 (meshopt part) | 76.3 / 77.3 |
+| ms per MB of raw output (01 / 05) | 2.8 / 2.7 | 2.7 / 2.6 | 25.6 / 24.6 |
+| All 707 / 593 tiles of a copy, ms | 34 / 33 | 32 / 31 | 307 / 304 |
+| `inflate-raw` through `DecompressionStream`, awaited one tile at a time, wall ms per tile (01 / 05) | | median 0.5, p95 0.7 | |
+| Main-thread availability during a burst of inflates (01 / 05) | | 1.7 % / 3.0 % | |
+| Startup: meshopt / Draco WASM on the main thread | 0 ms | 0 ms | 13.6 / 14.2 ms |
+| Worker pool 2: all workers ready; tiles/s; in-worker mean ms per tile (01) | 14 ms; 16,500; 0.05 | 31 ms; 3,500; 1.9 | 30 ms; 3,900; 0.46 |
+| Worker pool 4 (01) | 18 ms; 13,800; 0.06 | 25 ms; 3,900; 3.5 | 53 ms; 7,400; 0.47 |
+
+- Fact. Draco decodes about 9 times slower than meshopt per tile (0.43 against 0.048 ms, 01). The other thread measured 3.6 times (89 against 25 ms for 772k triangles, Node, cloud Xeon, one thread). I do not know why the ratios differ. Possible reasons, not tested: the browser WASM build, the 8-byte vertex with the extra oct attribute, and tile size.
+- Fact. Inflate through `DecompressionStream` on the main thread costs about 10 times the meshopt decode, and during a burst of inflates the main thread answered only 2 to 3 % of a probe loop. A stream per tile is expensive in the browser, so the cheap compression of C1 has no cheap decode here. Inference: a JS or WASM inflate (not tested) would be faster than the stream.
+- Fact. In a worker, deflate with a stream per tile takes 1.9 to 3.5 ms per tile (pool 2 and pool 4), so the pool does not scale for C1.
+- Fact. The main-thread cost of a worker pool is the copy and post of the tile bytes (about 0.03 ms per tile in the benchmark) and the receive handler (about 0.001 to 0.003 ms per frame in the runs).
+
+### Runs with latency
+
+Mean of seeds 1 to 4, each seed in `results/codec-tables-ln.md`. "C0" is the committed run set `S-L1-g64` (seeds 1 to 4, old code). I did not rerun C0 with latency. Fact: the 0 ms run of C0 with the new code reproduces the committed 0 ms run (fallback 2.1 against 2.0 %, fetched 54.4 against 54.5 MB, never drawn 18.1 against 18.2 MB, first frame 0.92 against 0.66 s in this single run, so single runs of first frame vary by 0.25 s). The new code only changes how the decode is placed. The reference path (C0, main) keeps the old synchronous decode.
+
+**01**
+
+| | C0 main (committed) | C1 main | C3 main | C3 worker 2 | C3 main, G = 49,848 B (seeds 1, 2) |
+| --- | --- | --- | --- | --- | --- |
+| Fallback % | 20.1 (18.8 / 19.7 / 21.0 / 20.8) | 20.2 (20.2 / 21.5 / 20.2 / 18.9) | 18.6 (20.0 / 19.2 / 17.3 / 18.1) | 18.7 (19.3 / 18.2 / 17.3 / 20.0) | 20.1 (18.5 / 21.6) |
+| Longest fallback ms | 332 | 384 | 365 | 272 | 317 |
+| Fetched MB | 46.8 | 44.4 | 38.6 | 38.8 | 37.5 |
+| Never drawn MB | 12.0 | 12.0 | 10.5 | 10.8 | 9.5 |
+| First frame s / bytes | 0.75 / 262,144 | 0.75 / 262,144 | 0.75 / 262,144 | 0.75 / 262,144 | 0.74 / 262,144 |
+| Cut complete s / MB / requests | 0.99 / 1.68 / 3 | 0.94 / 1.59 / 3 | 0.94 / 1.58 / 3 | 0.91 / 1.58 / 3 | 0.95 / 1.58 / 3 |
+| Requests (path) / per s | 1,039 / 51.9 | 1,038 / 51.9 | 1,025 / 51.2 | 1,024 / 51.2 | 1,009 / 50.4 |
+| GPU ms median / p95 / max | 0.159 / 0.272 / 0.312 | 0.159 / 0.271 / 0.311 | 0.153 / 0.267 / 0.308 | 0.159 / 0.270 / 0.309 | 0.152 / 0.266 / 0.307 |
+| Frames in the 20 s path | 3,352 | 3,332 | 3,063 | 3,352 | 3,067 |
+| rAF interval ms median / p95 | 6.0 / 6.1 | 6.0 / 6.1 | 6.0 / 12.0 | 6.0 / 6.1 | 6.0 / 12.0 |
+| Frame CPU ms median / p95 | 0.70 / 1.52 | 0.70 / 1.60 | 0.70 / 5.73 | 0.70 / 1.40 | 0.70 / 5.75 |
+| Main-thread decode busy per frame, mean / p95 / max ms | not recorded (old code) | 0.088 / 0.45 / 1.6 | 0.818 / 4.65 / 7.1 | 0.002 / 0.00 / 0.2 | 0.804 / 4.75 / 7.3 |
+| Decode per tile (in situ, mean ms; p95) | not recorded | 0.100 meshopt on main + 1.79 inflate wall (p95 4.3) | 0.855 on main (p95 1.4) | 0.860 in worker (p95 1.4) | 0.858 |
+| Decode ms per MB of payload | not recorded | 7.2 meshopt + 141 inflate | 77.3 | 78.9 | 77.1 |
+| Decoder init ms (boot request 88 ms) | 0 | 1 | 17 | 36 (2 workers) | 17 |
+| Pool slots; GPU pool MB; wrapped buffers peak MB | 3,753; 268.4; 276.7 | same | 3,742; 268.4; 276.7 | 3,742; 268.4; 276.7 | same |
+| Loader payload held MB (CPU) | 52.1 (0 ms run, C0) | 42.7 | 36.9 | 37.1 | 36.2 |
+
+**05**
+
+| | C0 main (committed) | C1 main | C3 main | C3 worker 2 | C3 main, G = 46,858 B (seeds 1, 2) |
+| --- | --- | --- | --- | --- | --- |
+| Fallback % | 14.6 (14.3 / 15.9 / 13.1 / 15.1) | 13.9 (13.0 / 13.6 / 14.7 / 14.3) | 12.3 (11.9 / 11.8 / 13.5 / 12.2) | 13.4 (14.7 / 11.7 / 14.0 / 12.9) | 11.9 (12.7 / 11.0) |
+| Longest fallback ms | 275 | 254 | 263 | 228 | 211 |
+| Fetched MB | 65.9 | 61.7 | 50.6 | 50.4 | 49.6 |
+| Never drawn MB | 11.4 | 10.8 | 9.2 | 9.0 | 8.2 |
+| First frame s / bytes | 0.73 / 262,144 | 0.74 / 262,144 | 0.77 / 262,144 | 0.75 / 262,144 | 0.72 / 262,144 |
+| Cut complete s / MB / requests | 0.88 / 1.70 / 3 | 0.91 / 1.59 / 3 | 1.08 / 1.43 / 3 | 1.02 / 1.43 / 3 | 0.99 / 1.43 / 3 |
+| Requests (path) / per s | 887 / 44.3 | 869 / 43.4 | 859 / 42.9 | 882 / 44.1 | 875 / 43.7 |
+| GPU ms median / p95 / max | 0.542 / 1.052 / 1.331 | 0.511 / 1.052 / 1.329 | 0.395 / 1.053 / 1.193 | 0.535 / 1.056 / 1.329 | 0.400 / 1.055 / 1.227 |
+| Frames in the 20 s path | 3,329 | 3,276 | 2,806 | 3,328 | 2,797 |
+| rAF interval ms median / p95 | 6.0 / 6.1 | 6.0 / 6.1 | 6.0 / 12.0 | 6.0 / 6.1 | 6.0 / 12.0 |
+| Frame CPU ms median / p95 | 1.00 / 2.10 | 0.98 / 2.15 | 0.93 / 7.98 | 0.90 / 1.93 | 0.90 / 7.95 |
+| Main-thread decode busy per frame, mean / p95 / max ms | not recorded | 0.129 / 0.60 / 1.7 | 1.276 / 6.35 / 7.9 | 0.002 / 0.00 / 0.2 | 1.269 / 6.30 / 7.2 |
+| Decode per tile (in situ, mean ms; p95) | not recorded | 0.114 on main + 1.91 inflate wall (p95 4.9) | 0.970 (p95 1.4) | 0.995 in worker (p95 1.5) | 0.966 |
+| Decode ms per MB of payload | not recorded | 7.0 + 127 | 79.3 | 81.8 | 78.8 |
+| Decoder init ms | 0 | 1 | 17 | 34 | 17 |
+| Pool slots; GPU pool MB; wrapped buffers peak MB | 3,746; 268.4; 276.7 | same | 3,723; 268.4; 276.7 | 3,723; 268.4; 276.7 | same |
+| Loader payload held MB (CPU) | 68.9 (0 ms run, C0) | 61.0 | 49.9 | 49.6 | 49.0 |
+
+Server-bundled tile bundle 512 KiB + four poses (earlier section, C0 tiles): fallback 11.8 / 8.5 %, never drawn 12.0 / 9.6 MB (01 / 05).
+
+0 ms latency (one run per cell, `results/codec-tables-0ms.md`), 01 / 05:
+
+| | C0 main | C0 worker 2 | C1 main | C1 worker 2 | C3 main | C3 worker 2 | C3 worker 4 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Fallback % | 2.1 / 0.9 | 2.5 / 1.2 | 3.0 / 1.4 | 2.8 / 1.3 | 2.4 / 1.1 | 2.6 / 1.3 | 2.5 / 1.2 |
+| Longest fallback ms | 12 / 24 | 30 / 42 | 47 / 59 | 42 / 36 | 48 / 36 | 48 / 47 | 24 / 24 |
+| Fetched MB | 54.4 / 70.3 | 54.3 / 70.4 | 50.7 / 65.8 | 50.9 / 65.7 | 43.4 / 53.6 | 43.6 / 53.7 | 43.6 / 53.6 |
+| Never drawn MB | 18.1 / 15.0 | 18.0 / 15.1 | 17.0 / 14.3 | 17.2 / 14.1 | 14.3 / 11.7 | 14.4 / 11.8 | 14.4 / 11.7 |
+| Frames in path | 3,343 / 3,319 | 3,346 / 3,316 | 3,278 / 3,182 | 3,340 / 3,309 | 3,005 / 2,762 | 3,347 / 3,324 | 3,336 / 3,310 |
+| Frame CPU ms p95 | 1.6 / 2.2 | 1.4 / 2.0 | 1.6 / 2.3 | 1.4 / 2.0 | 6.6 / 8.0 | 1.4 / 2.0 | 1.4 / 1.9 |
+| Main-thread decode busy per frame mean ms | 0.108 / 0.136 | 0.001 / 0.002 | 0.110 / 0.144 | 0.003 / 0.003 | 0.955 / 1.369 | 0.003 / 0.002 | 0.002 / 0.002 |
+| Largest GPU submission ms | 0.309 / 1.126 | 0.308 / 1.249 | 0.313 / 1.242 | 0.307 / 1.219 | 0.307 / 1.236 | 0.309 / 1.301 | 0.306 / 1.293 |
+
+### Findings
+
+**Fact.**
+1. **Bytes on the wire.** C3 cuts fetched bytes by 17 % (01: 46.8 to 38.7 MB) and 23 % (05: 65.9 to 50.5 MB), the never-drawn bytes by 10 to 21 % (12.0 to 10.5-10.8 MB; 11.4 to 9.0-9.2 MB), the bytes to a complete cut by 6 % and 16 % (1.68 to 1.58 MB; 1.70 to 1.43 MB). C1 cuts fetched bytes by 5 % and 6 % and never-drawn bytes by 0 % and 5 %. The fetched ratio follows the payload ratio (0.76 / 0.72 for C3, 0.93 for C1). The first frame still costs 262,144 B (the fixed boot range). It now holds more tiles.
+2. **Requests.** The number of requests and requests per second stay within 3 % of C0 (01: 1,025 to 1,039; 05: 859 to 887). The tiles per request stay at 3.3 (01) and 4.2 to 4.3 (05). The span fill (wanted bytes over span bytes) drops 2 to 3 points with C3 at G = 64 KiB (81.0 to 78.1 %; 86.7 to 84.0 %) and returns to the C0 level when G is scaled (80.9 %, 86.9 %).
+3. **Fallback.** No codec moves the fallback outside the spread of the seeds. 01: C0 20.1, C1 20.2, C3 main 18.6, C3 worker 18.7 % (seed range of C0: 18.8 to 21.0). 05: C0 14.6, C1 13.9, C3 main 12.3, C3 worker 13.4 % (seed range of C0: 13.1 to 15.9). The longest fallback is 228 to 384 ms for all of them (C0 332 / 275). The server-bundled tile bundle (11.8 / 8.5 %) is not reached.
+4. **Frame time on the main thread.** Draco decode on the main thread costs 0.82 ms (01) and 1.28 ms (05) per frame on average, up to 7 to 8 ms in one frame. The rAF interval p95 goes from 6.1 to 12.0 ms and the path holds 9 % (01) and 16 % (05) fewer frames in 20 s (3,063 against 3,352; 2,806 against 3,329). The frame CPU p95 goes from 1.5 / 2.1 to 5.7 / 8.0 ms. With a worker pool of 2 the main thread is back at C0 (frames 3,352 / 3,328, CPU p95 1.4 / 1.9 ms, decode busy 0.002 ms per frame). C1 on the main thread stays near C0 in frame time (frames 3,332 / 3,276) but its inflate wall time is 1.8 to 1.9 ms per tile.
+5. **First frame and complete cut.** The first frame is 0.75 / 0.73 s (C0) against 0.72 to 0.77 s for all codecs. The decoder start (Draco 17 ms main, 34 to 36 ms for two workers) hides inside the boot request (88 ms at this latency). At 0 ms the boot request takes 5 to 27 ms and the workers add up to 30 ms. The cut completes in 0.91 to 0.95 s (01) against 0.99 s. On 05 it takes longer with C3: 1.08 s (main) and 1.02 s (worker) against 0.88 s. I do not know why; the three requests and 1.43 MB are fewer than in C0. The seed spread is 0.95 to 1.28 s.
+6. **Memory.** GPU: the pool stays 268.4 MB and the wrapped buffers peak at 276.7 MB. The slot count drops by 0.3 % (01) and 0.6 % (05) with C3 because of Draco's vertex splits. Eviction counts moved from 52 to 76 / 84 on 05 and stay 0 on 01. CPU: the loader holds 37 MB (C3, 01) against 52 MB (C0, 0 ms run), and 50 MB against 69 MB on 05. JS heap at the end is 53 against 74 MB (01 at 0 ms), the heap figures are noisy.
+7. **GPU time.** Median 0.153 to 0.159 ms (01) for all codecs. On 05 the median of C3 main is 0.395 ms against 0.542 for C0, and the p95 is 1.05 ms for both. That is not a codec effect on the GPU: the C3 main run draws 16 % fewer frames, and the frames it misses are the heavy ones. The worker run has 0.535 ms. Largest submission 1.45 ms; no run reached the 10 ms rule.
+8. **G scaled by the ratio** (49,848 B on 01, 46,858 B on 05, seeds 1 and 2, C3 on main). Never-drawn bytes drop by about 1 MB (10.5 to 9.5; 9.2 to 8.2), fetched bytes by 1.0 and 1.0 MB, and the fill returns to the C0 level. Fallback on the same two seeds: 01 20.1 against 19.6 (seeds 1 and 2 of the 64 KiB run), 05 11.9 against 11.9. No measurable change of fallback.
+9. **Cacheability.** All runs fetch one static file with `Range`. No server logic, no `Content-Encoding`.
+10. **The 10 ms rule** never stopped a run: 62 result files, 0 stops, largest submission 1.45 ms.
+
+**Inference (not tested separately).**
+- A lossless entropy stage on meshopt output (C1) is not worth its decode cost in the browser: 5 to 7 % bytes for a stream inflate that costs more than the meshopt decode itself. A WASM or JS inflate may change this; I did not test one.
+- Draco's gain is capped by the oct normal bytes (one third of the vertex stream, incompressible). A change of the normal representation is the lever, and that changes the picture, so it is yours to decide.
+- The fallback does not follow the bytes. Inference: the fallback is set by request latency and the number of round trips, which the codec does not change (requests, spans per frame and tiles per request stay put). Fewer bytes at 12.5 MB/s shorten the transfer of a 100 KB span by 1 to 3 ms, small against the 80 ms median latency.
+- A worker pool is needed for Draco and is neutral for meshopt: at C0 a pool of 2 gave the same frames (3,346 against 3,343 at 0 ms) with 2 to 3 points more longest-fallback at 0 ms (30 to 42 ms against 12 to 24 ms, single run). I did not test C0 with a worker at log-normal latency.
+
+**Differences from the Node numbers of the other thread.** (a) Storage: they dropped the normals ("positions only"); with the 2-byte oct normal per vertex, meshopt + deflate gives 0.93 of C0, not 0.68, and Draco 0.72 to 0.76, not 0.46. (b) Decode: Draco is 9 times slower than meshopt per tile in Chrome here, 3.6 times in their Node run. (c) They did not count the inflate. In the browser `DecompressionStream` costs 0.5 ms (awaited) to 1.9 ms (in a worker) per tile, about ten times meshopt.
+
+### Open items
+
+| Item | Reason | Next action |
+| --- | --- | --- |
+| C2 not built | meshopt filters do not apply to lattice positions or 2-byte oct normals; oct bytes are incompressible | none, unless the normal format may change |
+| C4 positions only not run | changes the shading; you prefer whole-system judgement | ask whether a lower-bit or derived normal is allowed |
+| C0 with a worker at log-normal latency not run | C0 decode is 0.05 ms per tile, so no gain expected | run if needed |
+| C1 with a worker, C3 worker 4 at log-normal latency not run | C1 pool does not scale; C3 worker 2 already removes the frame cost | run if needed |
+| C3 worker with G scaled not run | stage 4 used C3 main (its frame loss is the same at G 64 KiB and scaled) | run seeds 1 and 2 if needed |
+| JS or WASM inflate for C1 not tried | the brief named `DecompressionStream` | try `fflate` (MIT) if C1 matters |
+| Time resolution | `performance.now()` is 0.1 ms in these pages, so per-tile p95 values are coarse | benchmark figures use batches of 20 |
+| First frame of single 0 ms runs varies by 0.25 s | one run per cell | do not read differences below 0.3 s at 0 ms |
