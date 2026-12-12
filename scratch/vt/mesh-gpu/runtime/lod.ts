@@ -259,7 +259,8 @@ export class Lod {
           if (cut.fallback) fallback = true;
           cuts.push({ copy: c, draw: cut.draw });
         }
-        for (const m of cut.missing) {
+        const absent = cut.draw.filter((t) => !this.pool.resident(c, t)).map((t) => ({ tile: t, distance: distanceToBox(f.eye, t.lo, t.hi) }));
+        for (const m of [...absent, ...cut.missing]) {
           const key = c * KEY + m.tile.index;
           if (cls === 1 && seen.has(key)) continue;
           if (cls === 0) seen.add(key);
