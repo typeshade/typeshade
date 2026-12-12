@@ -2,6 +2,7 @@ import { type Frame } from '../../geo/runtime/camera';
 import { type Setup, Planner, nextFrame, percentile, setup, summary } from './gpu';
 import { loadFull, runFullPath, stillFull } from './full';
 import { Lod, KEY, type LodFrame } from './lod';
+import type { Batch } from './loader';
 import { copyTable, farPlane, makeSceneFrame, placeCopies, scenePose, setAsset, spec, type Placement } from './scene';
 
 const params = new URLSearchParams(location.search);
@@ -18,6 +19,13 @@ const config = {
   uploadMsCap: num('uploadcap', 6),
   inflight: num('inflight', 6),
   horizon: num('horizon', 600),
+  horizons: params.get('horizons'),
+  batch: params.get('batch') ?? 'none',
+  gap: num('gap', 0),
+  maxrun: num('maxrun', 8),
+  group: num('group', 4),
+  bundlen: num('bundlen', 8),
+  kick: num('kick', 0),
   poolMB: num('poolmb', 256),
   targetMs: num('target', 4.5),
   initialTris: num('inittris', 300000),
@@ -96,12 +104,29 @@ async function runLod(s: Setup, placements: Placement[], planner: Planner) {
   const lod = new Lod(
     s,
     placements,
-    { thr: config.thr, k: config.k, horizon: config.horizon, uploadsPerFrame: config.uploads, uploadMsCap: config.uploadMsCap, inflight: config.inflight, poolBytes: config.poolMB * 1024 * 1024, tint: config.tint },
+    {
+      thr: config.thr,
+      k: config.k,
+      horizon: config.horizon,
+      horizons: config.horizons ? config.horizons.split(',').map(Number) : [config.horizon],
+      loader: { maxInFlight: config.inflight, batch: config.batch as Batch, gap: config.gap, maxRun: config.maxrun, group: config.group, bundleN: config.bundlen, kick: config.kick },
+      uploadsPerFrame: config.uploads,
+      uploadMsCap: config.uploadMsCap,
+      poolBytes: config.poolMB * 1024 * 1024,
+      tint: config.tint,
+    },
     planner,
     rel,
   );
   window.__phase = 'loading';
   await lod.boot();
+  let clock = { offset: 0, rtt: Infinity };
+  for (let i = 0; i < 9; i++) {
+    const a = performance.now();
+    const server = Number(await (await fetch('/__now', { cache: 'no-store' })).text());
+    const b = performance.now();
+    if (b - a < clock.rtt) clock = { offset: (a + b) / 2 - server, rtt: b - a };
+  }
   const far = farPlane(config.k);
   const startPose = scenePose(0, config.k);
   const startFrame = makeSceneFrame(startPose, s.width, s.height, far);
@@ -112,7 +137,7 @@ async function runLod(s: Setup, placements: Placement[], planner: Planner) {
   for (;;) {
     await nextFrame();
     window.__frame++;
-    const r = lod.step(startFrame, startFrame, window.__frame);
+    const r = lod.step(startFrame, [startFrame], window.__frame);
     await s.device.queue.onSubmittedWorkDone();
     holdFrames.push(r);
     if (!firstFrame && r.tris > 0) firstFrame = { fromNav: performance.now(), fromScript: rel(), bytes: lod.loader.bytesFetched, requests: lod.loader.requests };
@@ -143,7 +168,7 @@ async function runLod(s: Setup, placements: Placement[], planner: Planner) {
     const pose = scenePose(u, config.k);
     const frame = makeSceneFrame(pose, s.width, s.height, far);
     const c0 = performance.now();
-    const predicted = lod.predictedFrame(pose, t, far);
+    const predicted = lod.predictedFrames(pose, t, far);
     const r = lod.step(frame, predicted, window.__frame);
     const cpu = performance.now() - c0;
     await s.device.queue.onSubmittedWorkDone();
@@ -151,13 +176,25 @@ async function runLod(s: Setup, placements: Placement[], planner: Planner) {
     previous = t;
     if (u >= 1) break;
   }
+  const pathEnd = performance.now();
   await sleep(1000);
   const g = gpuByFrame(firstId);
   const out = rows.map((r) => ({ ...r, gpuMs: g.get(r.frame)?.ms ?? null, gpuSubs: g.get(r.frame)?.subs ?? 0, gpuMax: g.get(r.frame)?.max ?? null }));
   const withGpu = out.filter((r) => r.gpuMs !== null);
   const fallbackFrames = out.filter((r) => r.fallback).length;
   const usedBytes = [...lod.everDrawn].reduce((n, key) => n + lod.set.tiles[key % KEY].length, 0);
+  const chunk0Copies = [...lod.loader.chunks.keys()].filter((k) => k % KEY === 0).length;
   const result = {
+    clock,
+    holdStart,
+    pathStart: start,
+    pathEnd,
+    frontMatter: lod.frontMatter,
+    chunk0Copies,
+    reqs: lod.loader.reqs,
+    loaderSamples: lod.loader.samples,
+    chunkInfo: [...lod.loader.chunkInfo].map(([key, v]) => ({ key, ...v })),
+    tileRecs: lod.tileRecs,
     firstFrame,
     complete,
     holdFrames: holdFrames.length,
@@ -206,17 +243,18 @@ async function runLod(s: Setup, placements: Placement[], planner: Planner) {
       poolBytes: lod.pool.slots * (lod.set.slotVerts * 8 + lod.set.slotTris * 12),
       tilesEverDrawn: lod.everDrawn.size,
       mbNeverUsed: (lod.loader.bytesFetched - usedBytes) / 1e6,
+      mbNeverDrawn: (lod.loader.bytesFetched - chunk0Copies * lod.frontMatter - usedBytes) / 1e6,
+      usedBytes,
       tilesPerCopy: lod.set.tiles.length,
     },
   };
   if (config.still) {
-    lod.cfg.horizon = 0;
     const f = makeSceneFrame(scenePose(config.stillU, config.k), s.width, s.height, far);
     const end = performance.now() + config.holdMax;
     for (;;) {
       await nextFrame();
       window.__frame++;
-      const r = lod.step(f, f, window.__frame);
+      const r = lod.step(f, [f], window.__frame);
       await s.device.queue.onSubmittedWorkDone();
       if (!r.fallback || performance.now() > end) break;
     }

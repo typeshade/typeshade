@@ -4,86 +4,9 @@ import { selectCut } from '../../geo/runtime/cut';
 import { parseFirstBlock, type Tile, type Tileset } from '../../geo/runtime/format';
 import { type Setup, type DrawItem, Planner, bindGroupFor, bounds, nextFrame, renderFrame } from './gpu';
 import { makeSceneFrame, localFrame, worldBox, farPlane, type Placement } from './scene';
+import { KEY, MultiLoader, type LoaderConfig, type Want } from './loader';
 
-export const KEY = 4096;
-
-export interface Want {
-  key: number;
-  copy: number;
-  chunk: number;
-  cls: number;
-  level: number;
-  distance: number;
-}
-
-const order = (a: Want, b: Want) => a.cls - b.cls || a.level - b.level || a.distance - b.distance;
-
-export class MultiLoader {
-  readonly chunks = new Map<number, Uint8Array>();
-  readonly flights = new Map<number, { controller: AbortController; start: number }>();
-  bytesFetched = 0;
-  requests = 0;
-  aborted = 0;
-  onChunk: () => void = () => {};
-  constructor(
-    private maxInFlight: number,
-    private now: () => number,
-  ) {}
-
-  slice(copy: number, chunk: number, local: number, length: number): Uint8Array | null {
-    const data = this.chunks.get(copy * KEY + chunk);
-    return data ? data.subarray(local, local + length) : null;
-  }
-
-  want(list: Want[]) {
-    const best = new Map<number, Want>();
-    for (const w of list) {
-      const prev = best.get(w.key);
-      if (!prev || order(w, prev) < 0) best.set(w.key, w);
-    }
-    for (const [key, flight] of [...this.flights]) {
-      if (!best.has(key)) {
-        flight.controller.abort();
-        this.aborted++;
-      }
-    }
-    const queue = [...best.values()].filter((w) => !this.chunks.has(w.key) && !this.flights.has(w.key)).sort(order);
-    for (const w of queue) {
-      if (this.flights.size >= this.maxInFlight) break;
-      void this.start(w);
-    }
-  }
-
-  private async start(w: Want) {
-    const controller = new AbortController();
-    this.flights.set(w.key, { controller, start: this.now() });
-    this.requests++;
-    try {
-      const response = await fetch(`/lod/${w.copy}/c${w.chunk}.bin`, { cache: 'no-store', signal: controller.signal });
-      const reader = response.body!.getReader();
-      const parts: Uint8Array[] = [];
-      let received = 0;
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        parts.push(value);
-        received += value.length;
-        this.bytesFetched += value.length;
-      }
-      const data = new Uint8Array(received);
-      let o = 0;
-      for (const p of parts) {
-        data.set(p, o);
-        o += p.length;
-      }
-      this.chunks.set(w.key, data);
-      this.flights.delete(w.key);
-      this.onChunk();
-    } catch {
-      this.flights.delete(w.key);
-    }
-  }
-}
+export { KEY };
 
 export class MultiPool {
   readonly vertexBuffer: GPUBuffer;
@@ -187,9 +110,10 @@ export interface LodConfig {
   thr: number;
   k: number;
   horizon: number;
+  horizons: number[];
+  loader: LoaderConfig;
   uploadsPerFrame: number;
   uploadMsCap: number;
-  inflight: number;
   poolBytes: number;
   tint: number;
 }
@@ -205,6 +129,9 @@ export class Lod {
   frameNo = 0;
   prev: { pose: Pose; t: number } | null = null;
   firstTileBytes = 0;
+  frontMatter = 0;
+  readonly tileWant = new Map<number, { wantedAt: number; needAt: number | null }>();
+  readonly tileRecs: { copy: number; level: number; chunk: number; wantedAt: number; needAt: number | null; uploadedAt: number }[] = [];
   constructor(
     private s: Setup,
     private placements: Placement[],
@@ -212,7 +139,7 @@ export class Lod {
     private planner: Planner,
     private now: () => number,
   ) {
-    this.loader = new MultiLoader(cfg.inflight, now);
+    this.loader = new MultiLoader(cfg.loader);
     this.ready = placements.map(() => false);
   }
 
@@ -224,6 +151,9 @@ export class Lod {
     this.loader.chunks.set(0, new Uint8Array(first));
     this.ready[0] = true;
     this.set = parseFirstBlock(first.slice(0));
+    this.loader.chunkBytes = this.set.chunkBytes;
+    this.loader.nChunks = Math.ceil(this.set.fileSize / this.set.chunkBytes);
+    this.frontMatter = Math.min(...this.set.tiles.map((t) => t.offset));
     bounds.min = [...this.set.boundsMin, 0];
     bounds.step = [...this.set.boundsStep, 0];
     this.pool = new MultiPool(this.s, this.set, this.cfg.poolBytes);
@@ -231,7 +161,7 @@ export class Lod {
     for (const p of this.placements) this.wbox.push(worldBox(p, this.set.root.lo, this.set.root.hi));
   }
 
-  step(frame: Frame, predicted: Frame | null, fno: number): LodFrame {
+  step(frame: Frame, predicted: Frame[], fno: number): LodFrame {
     const t0 = performance.now();
     for (let c = 0; c < this.ready.length; c++) if (!this.ready[c] && this.loader.chunks.has(c * KEY)) this.ready[c] = true;
     const root = this.set.root;
@@ -262,26 +192,43 @@ export class Lod {
         const absent = cut.draw.filter((t) => !this.pool.resident(c, t)).map((t) => ({ tile: t, distance: distanceToBox(f.eye, t.lo, t.hi) }));
         for (const m of [...absent, ...cut.missing]) {
           const key = c * KEY + m.tile.index;
-          if (cls === 1 && seen.has(key)) continue;
-          if (cls === 0) seen.add(key);
+          if (cls >= 1 && seen.has(key)) continue;
+          seen.add(key);
           uploads.push({ copy: c, tile: m.tile, cls, distance: m.distance });
           if (!this.loader.chunks.has(c * KEY + m.tile.chunk)) wants.push({ key: c * KEY + m.tile.chunk, copy: c, chunk: m.tile.chunk, cls, level: m.tile.level, distance: m.distance });
         }
       }
     };
     consider(frame, 0);
-    if (predicted) consider(predicted, 1);
+    predicted.forEach((f, i) => consider(f, 1 + i));
     if (unready > 0) fallback = true;
     this.loader.want(wants);
     const t1 = performance.now();
 
     uploads.sort((a, b) => a.cls - b.cls || a.tile.level - b.tile.level || a.distance - b.distance);
+    const tNow = performance.now();
+    const current = new Set<number>();
+    for (const u of uploads) {
+      const key = u.copy * KEY + u.tile.index;
+      current.add(key);
+      const prev = this.tileWant.get(key);
+      if (!prev) this.tileWant.set(key, { wantedAt: tNow, needAt: u.cls === 0 ? tNow : null });
+      else if (u.cls === 0 && prev.needAt === null) prev.needAt = tNow;
+    }
+    for (const key of [...this.tileWant.keys()]) if (!current.has(key)) this.tileWant.delete(key);
     let done = 0;
     for (const u of uploads) {
       if (done >= this.cfg.uploadsPerFrame || performance.now() - t1 > this.cfg.uploadMsCap) break;
       const bytes = this.loader.slice(u.copy, u.tile.chunk, u.tile.offset - u.tile.chunk * this.set.chunkBytes, u.tile.length);
       if (!bytes) continue;
-      if (this.pool.upload(u.copy, u.tile, bytes, fno)) done++;
+      const already = this.pool.resident(u.copy, u.tile);
+      if (this.pool.upload(u.copy, u.tile, bytes, fno)) {
+        done++;
+        const key = u.copy * KEY + u.tile.index;
+        const w = this.tileWant.get(key);
+        if (w && !already) this.tileRecs.push({ copy: u.copy, level: u.tile.level, chunk: u.tile.chunk, wantedAt: w.wantedAt, needAt: w.needAt, uploadedAt: performance.now() });
+        this.tileWant.delete(key);
+      }
     }
     const t2 = performance.now();
 
@@ -298,14 +245,16 @@ export class Lod {
     return { ...res, fallback, unready, visibleCopies, selMs: t1 - t0, upMs: t2 - t1, encMs: t3 - t2, uploads: done };
   }
 
-  predictedFrame(pose: Pose, t: number, far: number): Frame | null {
+  predictedFrames(pose: Pose, t: number, far: number): Frame[] {
     const prev = this.prev;
     this.prev = { pose, t };
-    if (!prev) return null;
+    if (!prev) return [];
     const dt = Math.max(1, t - prev.t);
-    const k = this.cfg.horizon / dt;
-    const ahead = (a: Vec3, p: Vec3): Vec3 => [a[0] + (a[0] - p[0]) * k, a[1] + (a[1] - p[1]) * k, a[2] + (a[2] - p[2]) * k];
-    return makeSceneFrame({ eye: ahead(pose.eye, prev.pose.eye), target: ahead(pose.target, prev.pose.target) }, this.s.width, this.s.height, far);
+    const ahead = (a: Vec3, p: Vec3, k: number): Vec3 => [a[0] + (a[0] - p[0]) * k, a[1] + (a[1] - p[1]) * k, a[2] + (a[2] - p[2]) * k];
+    return this.cfg.horizons.map((h) => {
+      const k = h / dt;
+      return makeSceneFrame({ eye: ahead(pose.eye, prev.pose.eye, k), target: ahead(pose.target, prev.pose.target, k) }, this.s.width, this.s.height, far);
+    });
   }
 }
 

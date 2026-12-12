@@ -19,7 +19,11 @@ const shot = opt('shot', '');
 const port = Number(opt('port', '8123'));
 const limit = Number(opt('limit', '10'));
 const timeoutMs = Number(opt('timeout', '900')) * 1000;
-const out = path.join(__dirname, 'results', `${name}.json`);
+const outDir = path.join(__dirname, opt('outdir', 'results'));
+fs.mkdirSync(outDir, { recursive: true });
+const gz = argv.includes('--gz');
+const out = path.join(outDir, `${name}.json${gz ? '.gz' : ''}`);
+const https = srvArgs.includes('h2');
 
 const smi = () =>
   new Promise((resolve) =>
@@ -51,11 +55,11 @@ const smi = () =>
     record.smi.after = await smi();
     record.smi.peak = samples.length ? Math.max(...samples) : null;
     record.smi.samples = samples.length;
-    fs.writeFileSync(out, JSON.stringify(record));
+    fs.writeFileSync(out, gz ? require('node:zlib').gzipSync(JSON.stringify(record)) : JSON.stringify(record));
     process.exit(code);
   };
   try {
-    const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 1 });
+    const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 1, ignoreHTTPSErrors: true });
     page.on('console', (m) => {
       if (m.type() === 'error' || m.type() === 'warning') console.log('[page]', m.text().slice(0, 300));
     });
@@ -67,7 +71,7 @@ const smi = () =>
     });
     await page.addInitScript(instrument, limit);
     const t0 = Date.now();
-    await page.goto(`http://localhost:${port}/?${query}`, { waitUntil: 'commit' });
+    await page.goto(`${https ? 'https' : 'http'}://localhost:${port}/?${query}`, { waitUntil: 'commit' });
     let loadedSmi = false;
     for (;;) {
       const state = await page.evaluate(() => ({ phase: window.__phase, done: window.vtDone })).catch(() => null);
@@ -78,7 +82,7 @@ const smi = () =>
         }
         if (state.phase === 'still' && shot) {
           await page.waitForTimeout(500);
-          const tmp = path.join(__dirname, 'results', `${name}.still.png`);
+          const tmp = path.join(outDir, `${name}.still.png`);
           await page.screenshot({ path: tmp });
           record.shot = tmp;
           await page.evaluate(() => (window.__stillDone = true));
@@ -100,9 +104,14 @@ const smi = () =>
       const ms = window.__gpuLog.map((e) => e.ms);
       return { count: ms.length, max: ms.length ? Math.max(...ms) : null, over5: ms.filter((m) => m > 5).length, total: window.__gpuLog.length };
     });
+    record.protocols = await page.evaluate(() => {
+      const c = {};
+      for (const e of performance.getEntriesByType('resource')) c[e.nextHopProtocol] = (c[e.nextHopProtocol] || 0) + 1;
+      return c;
+    });
     record.server = await page.evaluate(async () => {
       const log = await (await fetch('/__log')).json();
-      return { requests: log.length, bytes: log.reduce((a, e) => a + e.bytes, 0), aborted: log.filter((e) => e.aborted).length };
+      return { requests: log.length, bytes: log.reduce((a, e) => a + e.bytes, 0), aborted: log.filter((e) => e.aborted).length, log };
     });
     record.finishedAt = new Date().toISOString();
     await finish(record.results && !record.results.error ? 0 : 1);
