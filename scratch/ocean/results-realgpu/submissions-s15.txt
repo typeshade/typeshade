@@ -1,0 +1,30 @@
+per run: phase count/max ms/above 10 ms
+s15-biasB1.log: warm 25/10.2/1, upload 500/8/0, aux 16/4.8/0, wave 11792/8.3/0, read 1/7.1/0
+s15-biasB32.log: warm 25/9.4/0, upload 510/8.9/0, aux 16/3.6/0, wave 11756/8/0, read 1/4.2/0
+s15-biasD1.log: warm 25/10.1/1, upload 509/7.5/0, aux 16/3.8/0, wave 11706/7.7/0, read 1/8/0
+s15-biasD32.log: warm 25/10.1/1, upload 497/6.5/0, aux 16/3.8/0, wave 11775/9.8/0, read 1/3.5/0
+s15-preA.log: warm 22/9.9/0, upload 496/8.1/0, present 8/6.4/0
+s15-preB.log: warm 22/9.5/0, upload 517/6.4/0, present 8/4.6/0
+s15-preC.log: warm 22/9.1/0, upload 520/10.3/1, present 8/4/0
+s15-preD.log: warm 22/9.3/0, upload 517/6.4/0, present 8/3.7/0
+s15-refA.log: warm 27/8.8/0, upload 521/8.1/0, aux 16/3.4/0, wave 24340/8.9/0, read 2/4.8/0
+s15-refB.log: warm 27/9.2/0, upload 551/7/0, aux 16/5.7/0, wave 20308/10.2/1, read 2/4.6/0
+s15-refC.log: warm 27/9.9/0, upload 493/7.1/0, aux 16/4.8/0, wave 21568/10.5/1, read 2/4.9/0
+s15-refD.log: warm 27/10.4/1, upload 523/7.5/0, aux 16/3.5/0, wave 16888/8.5/0, read 2/5/0
+s15-trialA.log: warm 25/10.4/1, upload 496/6.2/0, aux 16/4/0, wave 1325/7/0, read 1/6/0
+s15-trialSA.log: warm 25/9.3/0, upload 499/6.7/0, aux 16/3.8/0, wave 1329/8.5/0, read 1/6.5/0
+s15-trialSB.log: warm 25/9.1/0, upload 509/6.2/0, aux 16/4.8/0, wave 1283/7.4/0, read 1/6.1/0
+s15-trialSC-first.log: warm 25/9.2/0, upload 509/10.3/1, aux 16/4.7/0, wave 1299/9/0, read 1/6.5/0
+s15-trialSC.log: warm 25/10.5/1, upload 518/7.5/0, aux 16/3.8/0, wave 1290/7.3/0, read 1/5/0
+s15-trialSD.log: warm 25/10.4/1, upload 520/7.2/0, aux 16/3.9/0, wave 1281/7.5/0, read 1/6.4/0
+s15-trialTB1.log: warm 25/11.3/1, upload 500/7/0, aux 16/4.7/0, wave 1326/6.9/0, read 1/5.7/0
+s15-trialTB32.log: warm 25/9/0, upload 505/6.2/0, aux 16/5.8/0, wave 1306/6.8/0, read 1/6.5/0
+s15-trialTD1.log: warm 25/10.4/1, upload 531/7.7/0, aux 16/3.9/0, wave 1311/8.3/0, read 1/4.7/0
+s15-trialTD32.log: warm 25/9.9/0, upload 500/6.3/0, aux 16/4.2/0, wave 1298/7.4/0, read 1/4.7/0
+runs 22, page time 1365 s, wave busy 565 s
+total warm: submissions 546, max 11.3 ms, above 10 ms 9, above 25 ms 0
+total upload: submissions 11241, max 10.3 ms, above 10 ms 2, above 25 ms 0
+total aux: submissions 288, max 5.8 ms, above 10 ms 0, above 25 ms 0
+total wave: submissions 143181, max 10.5 ms, above 10 ms 2, above 25 ms 0
+total read: submissions 22, max 8 ms, above 10 ms 0, above 25 ms 0
+total present: submissions 32, max 6.4 ms, above 10 ms 0, above 25 ms 0

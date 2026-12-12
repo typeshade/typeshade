@@ -1,0 +1,34 @@
+== scene B (old, sunwiden 1) against Bw (sunwiden 8); 13249 water-valid pixels; max |disc-free old - new| seed 1 / 2: 5.08e-6 / 4.08e-6
+  full         R: mean old 3.9543e-3 new 3.9512e-3 diff -0.08% | SE unpaired 0.15% z -0.54 | SE paired 0.14% z -0.55 | pixel noise rms linear old 1.322e-3 new 3.013e-4 (x4.39) | pixel |A-B| 8-bit old 1.18 new 0.50
+  full         G: mean old 1.0157e-2 new 1.0407e-2 diff 2.46% | SE unpaired 1.08% z 2.27 | SE paired 1.07% z 2.30 | pixel noise rms linear old 2.019e-2 new 1.528e-2 (x1.32) | pixel |A-B| 8-bit old 5.83 new 3.80
+  full         B: mean old 1.5637e-2 new 1.6795e-2 diff 7.41% | SE unpaired 2.62% z 2.82 | SE paired 2.60% z 2.84 | pixel noise rms linear old 4.447e-2 new 8.330e-2 (x0.53) | pixel |A-B| 8-bit old 8.01 new 6.91
+  glitter-free R: mean old 3.9543e-3 new 3.9512e-3 diff -0.08% | SE unpaired 0.15% z -0.54 | SE paired 0.14% z -0.55 | pixel noise rms linear old 1.322e-3 new 3.013e-4 (x4.39) | pixel |A-B| 8-bit old 1.18 new 0.50
+  glitter-free G: mean old 1.0157e-2 new 1.0407e-2 diff 2.46% | SE unpaired 1.08% z 2.27 | SE paired 1.07% z 2.30 | pixel noise rms linear old 2.019e-2 new 1.528e-2 (x1.32) | pixel |A-B| 8-bit old 5.83 new 3.80
+  glitter-free B: mean old 1.5637e-2 new 1.6795e-2 diff 7.41% | SE unpaired 2.62% z 2.82 | SE paired 2.60% z 2.84 | pixel noise rms linear old 4.447e-2 new 8.330e-2 (x0.53) | pixel |A-B| 8-bit old 8.01 new 6.91
+== scene B (old, sunwiden 1) against Bn (sunwiden 8); 13249 water-valid pixels; max |disc-free old - new| seed 1 / 2: 1.43e-1 / 2.29e-1
+  full         R: mean old 3.9543e-3 new 3.9538e-3 diff -0.01% | SE unpaired 0.41% z -0.03 | SE paired 0.41% z -0.03 | pixel noise rms linear old 1.322e-3 new 3.518e-3 (x0.38) | pixel |A-B| 8-bit old 1.18 new 0.92
+  full         G: mean old 1.0157e-2 new 1.0455e-2 diff 2.93% | SE unpaired 1.23% z 2.38 | SE paired 1.22% z 2.40 | pixel noise rms linear old 2.019e-2 new 2.049e-2 (x0.99) | pixel |A-B| 8-bit old 5.83 new 4.83
+  full         B: mean old 1.5637e-2 new 1.6654e-2 diff 6.51% | SE unpaired 1.62% z 4.00 | SE paired 1.62% z 4.02 | pixel noise rms linear old 4.447e-2 new 3.798e-2 (x1.17) | pixel |A-B| 8-bit old 8.01 new 6.33
+  glitter-free R: mean old 3.9543e-3 new 3.9538e-3 diff -0.01% | SE unpaired 0.41% z -0.03 | SE paired 0.41% z -0.03 | pixel noise rms linear old 1.322e-3 new 3.518e-3 (x0.38) | pixel |A-B| 8-bit old 1.18 new 0.92
+  glitter-free G: mean old 1.0157e-2 new 1.0455e-2 diff 2.93% | SE unpaired 1.23% z 2.38 | SE paired 1.22% z 2.40 | pixel noise rms linear old 2.019e-2 new 2.049e-2 (x0.99) | pixel |A-B| 8-bit old 5.83 new 4.83
+  glitter-free B: mean old 1.5637e-2 new 1.6654e-2 diff 6.51% | SE unpaired 1.62% z 4.00 | SE paired 1.62% z 4.02 | pixel noise rms linear old 4.447e-2 new 3.798e-2 (x1.17) | pixel |A-B| 8-bit old 8.01 new 6.33
+== scene Bn (old, sunwiden 1) against B32 (sunwiden 32); 13249 water-valid pixels; max |disc-free old - new| seed 1 / 2: 5.52e-6 / 3.83e-6
+  full         R: mean old 3.9540e-3 new 3.9503e-3 diff -0.09% | SE unpaired 0.40% z -0.23 | SE paired 0.37% z -0.25 | pixel noise rms linear old 3.518e-3 new 9.130e-4 (x3.85) | pixel |A-B| 8-bit old 0.92 new 1.12
+  full         G: mean old 1.0455e-2 new 1.0375e-2 diff -0.77% | SE unpaired 0.88% z -0.88 | SE paired 0.81% z -0.95 | pixel noise rms linear old 2.049e-2 new 4.992e-3 (x4.10) | pixel |A-B| 8-bit old 4.83 new 7.42
+  full         B: mean old 1.6654e-2 new 1.6451e-2 diff -1.22% | SE unpaired 1.02% z -1.20 | SE paired 0.94% z -1.30 | pixel noise rms linear old 3.798e-2 new 9.155e-3 (x4.15) | pixel |A-B| 8-bit old 6.33 new 11.89
+  glitter-free R: mean old 3.9540e-3 new 3.9503e-3 diff -0.09% | SE unpaired 0.40% z -0.23 | SE paired 0.37% z -0.25 | pixel noise rms linear old 3.518e-3 new 9.130e-4 (x3.85) | pixel |A-B| 8-bit old 0.92 new 1.12
+  glitter-free G: mean old 1.0455e-2 new 1.0375e-2 diff -0.77% | SE unpaired 0.88% z -0.88 | SE paired 0.81% z -0.95 | pixel noise rms linear old 2.049e-2 new 4.992e-3 (x4.10) | pixel |A-B| 8-bit old 4.83 new 7.42
+  glitter-free B: mean old 1.6654e-2 new 1.6451e-2 diff -1.22% | SE unpaired 1.02% z -1.20 | SE paired 0.94% z -1.30 | pixel noise rms linear old 3.798e-2 new 9.155e-3 (x4.15) | pixel |A-B| 8-bit old 6.33 new 11.89
+== scene D (old, sunwiden 1) against Dw (sunwiden 8); 11520 water-valid pixels; max |disc-free old - new| seed 1 / 2: 1.83e-6 / 3.45e-6
+  full         R: mean old 1.4247e-1 new 1.4247e-1 diff 0.00% | SE unpaired 4.73% z 0.00 | SE paired 0.00% z 0.44 | pixel noise rms linear old 1.024e+0 new 1.024e+0 (x1.00) | pixel |A-B| 8-bit old 0.46 new 0.43
+  full         G: mean old 9.7128e-2 new 9.7123e-2 diff -0.00% | SE unpaired 4.43% z -0.00 | SE paired 0.02% z -0.27 | pixel noise rms linear old 6.534e-1 new 6.534e-1 (x1.00) | pixel |A-B| 8-bit old 0.88 new 0.79
+  full         B: mean old 2.4246e-2 new 2.4245e-2 diff -0.00% | SE unpaired 3.38% z -0.00 | SE paired 0.03% z -0.13 | pixel noise rms linear old 1.245e-1 new 1.245e-1 (x1.00) | pixel |A-B| 8-bit old 1.09 new 1.03
+  glitter-free R: mean old 9.2487e-3 new 9.2493e-3 diff 0.01% | SE unpaired 0.03% z 0.19 | SE paired 0.01% z 0.44 | pixel noise rms linear old 5.247e-4 new 4.362e-4 (x1.20) | pixel |A-B| 8-bit old 0.39 new 0.36
+  glitter-free G: mean old 1.2106e-2 new 1.2101e-2 diff -0.04% | SE unpaired 0.15% z -0.26 | SE paired 0.14% z -0.27 | pixel noise rms linear old 3.714e-3 new 7.252e-4 (x5.12) | pixel |A-B| 8-bit old 0.78 new 0.69
+  glitter-free B: mean old 8.0488e-3 new 8.0477e-3 diff -0.01% | SE unpaired 0.24% z -0.05 | SE paired 0.10% z -0.13 | pixel noise rms linear old 3.226e-3 new 2.718e-3 (x1.19) | pixel |A-B| 8-bit old 0.97 new 0.91
+block noise B (8x8, mean |A-B|, 8-bit, 192 blocks): 0.41 / 3.20 / 5.26
+block noise Bw (8x8, mean |A-B|, 8-bit, 192 blocks): 0.08 / 1.87 / 5.37
+block noise Bn (8x8, mean |A-B|, 8-bit, 192 blocks): 0.91 / 5.21 / 8.69
+block noise B32 (8x8, mean |A-B|, 8-bit, 192 blocks): 0.26 / 1.32 / 2.12
+block noise D (8x8, mean |A-B|, 8-bit, 168 blocks): 0.10 / 0.52 / 0.63
+block noise Dw (8x8, mean |A-B|, 8-bit, 168 blocks): 0.07 / 0.20 / 0.51

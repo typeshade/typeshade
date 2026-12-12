@@ -1,0 +1,832 @@
+<title>TypeShade Ocean</title>
+<meta name="claude:viewport-fit-sides" content="cover" />
+<meta
+  name="claude:search"
+  content="A live ocean rendered in your browser with WebGPU. The waves come from an FFT simulation, with sun glitter and refraction down to a sandy sea floor. Every shader is written in TypeShade, a TypeScript-syntax shading language compiled to WGSL. Below the canvas: a shader beside the WGSL the compiler writes for it, how the ocean works, the measured error against a path-traced reference, and frame times from one RTX 2080."
+/>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link
+  href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap"
+  rel="stylesheet"
+/>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: light-dark(#f2f6f9, #050f1c);
+    --surface: light-dark(#e4edf3, #0b1c2e);
+    --text: light-dark(#102333, #d9e7f1);
+    --muted: light-dark(#4a6275, #93aabd);
+    --accent: light-dark(#0a6485, #62cbe8);
+    --line: light-dark(#c4d3de, #1b3249);
+    --glass: rgba(4, 13, 24, 0.66);
+    --glass-line: rgba(160, 205, 230, 0.28);
+    --glass-text: #e6f1f8;
+    --glass-muted: #a9c3d4;
+    --glass-accent: #7fd6ee;
+    --font: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+    --mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Consolas, monospace;
+  }
+  :root[data-theme='light'] {
+    color-scheme: light;
+  }
+  :root[data-theme='dark'] {
+    color-scheme: dark;
+  }
+  * {
+    box-sizing: border-box;
+  }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 400 16.5px/1.6 var(--font);
+    -webkit-text-size-adjust: 100%;
+  }
+  button,
+  input {
+    font: inherit;
+    color: inherit;
+  }
+
+  .stage {
+    position: relative;
+    width: 100%;
+    height: clamp(460px, 84svh, 920px);
+    background: #02080f;
+    overflow: hidden;
+    color: var(--glass-text);
+  }
+  #sea {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    touch-action: pan-y;
+    cursor: grab;
+  }
+  #sea:active {
+    cursor: grabbing;
+  }
+  .title {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    padding: 16px max(5vw, 16px, env(safe-area-inset-right, 0px)) 40px
+      max(5vw, 16px, env(safe-area-inset-left, 0px));
+    background: linear-gradient(to bottom, rgba(2, 8, 15, 0.72), rgba(2, 8, 15, 0));
+    pointer-events: none;
+  }
+  .title h1 {
+    margin: 0;
+    font-size: 22px;
+    line-height: 1.25;
+    font-weight: 600;
+    letter-spacing: 0;
+  }
+  .title p {
+    margin: 4px 0 0;
+    max-width: 44ch;
+    font-size: 14px;
+    line-height: 1.45;
+    color: var(--glass-muted);
+  }
+  .readout {
+    position: absolute;
+    right: max(5vw, 16px, env(safe-area-inset-right, 0px));
+    top: 14px;
+    max-width: 46%;
+    text-align: right;
+    font: 400 13px/1.4 var(--mono);
+    color: var(--glass-muted);
+    pointer-events: none;
+  }
+  .status {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    margin: 0;
+    font-size: 16px;
+    color: var(--glass-muted);
+    pointer-events: none;
+  }
+  .is-ready .status:empty {
+    display: none;
+  }
+  .notice {
+    position: absolute;
+    left: max(5vw, 16px);
+    right: max(5vw, 16px);
+    top: 96px;
+    margin: 0;
+    padding: 12px 14px;
+    border: 1px solid #e9a86b;
+    background: rgba(40, 20, 4, 0.88);
+    color: #ffe2c4;
+    font-size: 15px;
+    z-index: 3;
+  }
+  .hint {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 168px;
+    text-align: center;
+    font-size: 14px;
+    color: var(--glass-muted);
+    text-shadow: 0 1px 6px #000;
+    pointer-events: none;
+    transition: opacity 0.6s;
+  }
+  .has-moved .hint {
+    opacity: 0;
+  }
+
+  .controls {
+    position: absolute;
+    left: max(3vw, 10px, env(safe-area-inset-left, 0px));
+    right: max(3vw, 10px, env(safe-area-inset-right, 0px));
+    bottom: 12px;
+    padding: 8px;
+    background: var(--glass);
+    border: 1px solid var(--glass-line);
+    border-radius: 12px;
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    display: grid;
+    gap: 8px;
+  }
+  .row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+  }
+  .scenes {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 6px;
+  }
+  .btn {
+    min-height: 44px;
+    min-width: 44px;
+    padding: 4px 10px;
+    border: 1px solid var(--glass-line);
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.06);
+    color: var(--glass-text);
+    cursor: pointer;
+    line-height: 1.2;
+    text-align: center;
+  }
+  .btn:hover {
+    background: rgba(255, 255, 255, 0.13);
+  }
+  .btn:focus-visible,
+  summary:focus-visible,
+  input:focus-visible {
+    outline: 2px solid var(--glass-accent);
+    outline-offset: 2px;
+  }
+  .btn[aria-pressed='true'] {
+    background: rgba(127, 214, 238, 0.22);
+    border-color: var(--glass-accent);
+    color: #fff;
+  }
+  .scene b {
+    display: block;
+    font-size: 16px;
+    font-weight: 600;
+  }
+  .scene span {
+    display: block;
+    font-size: 13px;
+    color: var(--glass-muted);
+  }
+  .more {
+    display: block;
+  }
+  .more summary {
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+    list-style: none;
+    font-size: 15px;
+    color: var(--glass-text);
+  }
+  .more summary::-webkit-details-marker {
+    display: none;
+  }
+  .more summary::after {
+    content: '+';
+    margin-left: auto;
+    font-size: 20px;
+    color: var(--glass-muted);
+  }
+  .more[open] summary::after {
+    content: '−';
+  }
+  .panel {
+    display: grid;
+    gap: 6px 16px;
+    grid-template-columns: 1fr;
+    padding-top: 2px;
+  }
+  .field {
+    display: grid;
+    grid-template-columns: 92px 1fr 64px;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    font-size: 15px;
+  }
+  .field output {
+    font: 400 14px var(--mono);
+    color: var(--glass-muted);
+    text-align: right;
+  }
+  input[type='range'] {
+    width: 100%;
+    min-height: 44px;
+    accent-color: #7fd6ee;
+    background: transparent;
+  }
+  .seg {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    align-items: center;
+    font-size: 15px;
+  }
+  .seg .label {
+    min-width: 92px;
+  }
+
+  .fallback {
+    display: none;
+    background: #02080f;
+    padding: 8px max(5vw, 16px) 32px;
+  }
+  .fallback > * {
+    max-width: 980px;
+    margin-left: auto;
+    margin-right: auto;
+  }
+  .fallback img {
+    display: block;
+    width: 100%;
+    height: auto;
+    margin-bottom: 12px;
+    border-radius: 8px;
+  }
+  .fallback p {
+    margin-top: 0;
+    margin-bottom: 8px;
+    font-size: 16px;
+  }
+  .fallback .reason {
+    color: var(--glass-muted);
+    font-size: 14px;
+  }
+  .is-fallback .fallback {
+    display: block;
+  }
+  .is-fallback #sea,
+  .is-fallback .controls,
+  .is-fallback .hint,
+  .is-fallback .status,
+  .is-fallback .readout {
+    display: none;
+  }
+  .is-fallback {
+    height: auto;
+  }
+  .is-fallback .title {
+    position: static;
+    background: none;
+    padding-bottom: 8px;
+  }
+
+  .copy {
+    padding: 48px max(5vw, 16px, env(safe-area-inset-right, 0px)) 72px
+      max(5vw, 16px, env(safe-area-inset-left, 0px));
+  }
+  .col {
+    max-width: 46rem;
+    margin: 0 auto;
+  }
+  .col + .col {
+    margin-top: 48px;
+  }
+  h2 {
+    margin: 0 0 12px;
+    font-size: 24px;
+    line-height: 1.25;
+    font-weight: 600;
+    letter-spacing: 0;
+  }
+  h3 {
+    margin: 28px 0 6px;
+    font-size: 18px;
+    line-height: 1.3;
+    font-weight: 600;
+  }
+  p {
+    margin: 0 0 14px;
+  }
+  a {
+    color: var(--accent);
+  }
+  code {
+    font: 400 14.5px var(--mono);
+    background: var(--surface);
+    padding: 1px 5px;
+    border-radius: 4px;
+  }
+  .lead {
+    font-size: 17px;
+  }
+  .note {
+    color: var(--muted);
+    font-size: 15px;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 15px;
+    margin: 8px 0 16px;
+  }
+  th,
+  td {
+    text-align: left;
+    padding: 8px 8px 8px 0;
+    border-bottom: 1px solid var(--line);
+    vertical-align: top;
+    overflow-wrap: anywhere;
+  }
+  th {
+    font-weight: 500;
+    color: var(--muted);
+    font-size: 14px;
+  }
+  td.n {
+    font-family: var(--mono);
+    font-size: 14px;
+  }
+  figure {
+    margin: 20px 0 8px;
+  }
+  figure img {
+    display: block;
+    width: 100%;
+    height: auto;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+  }
+  figcaption {
+    margin-top: 8px;
+    font-size: 15px;
+    color: var(--muted);
+  }
+  .cols3 {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    font-size: 14px;
+    color: var(--muted);
+    margin-top: 6px;
+  }
+
+  .pair {
+    display: grid;
+    gap: 16px;
+    grid-template-columns: minmax(0, 1fr);
+    margin: 16px 0;
+  }
+  .pair figure {
+    margin: 0;
+    min-width: 0;
+  }
+  .pair figcaption {
+    margin: 0 0 6px;
+    font-size: 14px;
+  }
+  pre.code {
+    margin: 0;
+    padding: 12px;
+    overflow-x: auto;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    font: 400 13px/1.5 var(--mono);
+    tab-size: 2;
+    font-variant-ligatures: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  pre.code code {
+    padding: 0;
+    background: none;
+    font: inherit;
+  }
+  ul.facts {
+    margin: 0 0 14px;
+    padding-left: 22px;
+  }
+  ul.facts li {
+    margin-bottom: 6px;
+  }
+  @media (min-width: 980px) {
+    .wide {
+      max-width: 72rem;
+    }
+    .pair {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    }
+  }
+
+  @media (min-width: 760px) {
+    .panel {
+      grid-template-columns: 1fr 1fr;
+    }
+    .scenes {
+      max-width: 520px;
+    }
+    .hint {
+      bottom: 132px;
+    }
+  }
+  @media (max-width: 520px) {
+    .readout {
+      top: auto;
+      bottom: 152px;
+      left: max(5vw, 16px);
+      right: max(5vw, 16px);
+      max-width: none;
+      text-align: left;
+    }
+    .hint {
+      bottom: 182px;
+    }
+    .title p {
+      max-width: 36ch;
+    }
+    .field {
+      grid-template-columns: 76px 1fr 58px;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .hint {
+      transition: none;
+    }
+  }
+</style>
+
+<section class="stage" id="stage" aria-label="Live ocean">
+  <canvas id="sea" aria-label="A live ocean. Drag to look around."></canvas>
+  <div class="title">
+    <h1>TypeShade Ocean</h1>
+    <p>
+      An FFT ocean with sun glitter and refraction. Every shader is written in TypeShade, a
+      TypeScript-syntax shading language compiled to WGSL.
+    </p>
+  </div>
+  <div class="readout" id="readout" aria-live="off"></div>
+  <p class="status" id="status" role="status">Starting</p>
+  <p class="notice" id="notice" role="alert" hidden></p>
+  <p class="hint">Drag to look around</p>
+
+  <div class="controls" id="controls">
+    <div class="scenes" role="group" aria-label="Scene">
+      <button class="btn scene" data-scene="A" aria-pressed="true">
+        <b>A</b><span>Shallow</span>
+      </button>
+      <button class="btn scene" data-scene="B" aria-pressed="false">
+        <b>B</b><span>Open sea</span>
+      </button>
+      <button class="btn scene" data-scene="C" aria-pressed="false">
+        <b>C</b><span>Open sea 2</span>
+      </button>
+      <button class="btn scene" data-scene="D" aria-pressed="false">
+        <b>D</b><span>Sunset</span>
+      </button>
+    </div>
+    <details class="more" id="more">
+      <summary>Wind, sun and quality</summary>
+      <div class="panel">
+        <label class="field"
+          >Wind speed <input id="wind" type="range" min="3" max="25" step="1" value="12" /><output
+            id="wind-out"
+            >12 m/s</output
+          ></label
+        >
+        <label class="field"
+          >Sun height
+          <input id="sun" type="range" min="-0.1" max="1.4" step="0.02" value="0.5" /><output
+            id="sun-out"
+            >29°</output
+          ></label
+        >
+        <div class="seg">
+          <span class="label">Time</span>
+          <button class="btn" id="pause" aria-pressed="false">Pause</button>
+          <button class="btn" id="cycle" aria-pressed="false">Day cycle</button>
+        </div>
+        <div class="seg" role="group" aria-label="Render scale">
+          <span class="label">Render scale</span>
+          <button class="btn" data-scale="0.5" aria-pressed="false">0.5</button>
+          <button class="btn" data-scale="0.75" aria-pressed="false">0.75</button>
+          <button class="btn" data-scale="1" aria-pressed="false">1.0</button>
+        </div>
+      </div>
+    </details>
+  </div>
+
+  <div class="fallback">
+    <p>
+      <strong>This demo needs a browser with WebGPU (current Chrome or Edge on desktop).</strong>
+    </p>
+    <p class="reason" id="fallback-reason"></p>
+    <img
+      src="sheet-4c2-A-to-D.png"
+      loading="lazy"
+      alt="Comparison sheet. Four rows, scenes A to D. Columns: the TypeShade present path, the path-traced reference, and their difference."
+    />
+    <p class="reason">
+      Stills from the real renderer: rows are scenes A to D; columns are the present path, the
+      path-traced reference and the difference.
+    </p>
+  </div>
+</section>
+
+<main class="copy">
+  <div class="col">
+    <h2>What this is</h2>
+    <p class="lead">
+      The sea above is simulated and drawn live on your GPU, one frame at a time. Waves, foam, sky,
+      sun glitter, the sand under the shallow water and the island on the horizon all come from
+      shaders written in TypeShade. The compiler turned them into WGSL ahead of time. This page
+      ships that WGSL and TypeShade's runtime, and loads nothing from another site except fonts.
+    </p>
+    <p>
+      This is a measurement project, not a product. It was built to find out what TypeShade can do
+      for a real-time ocean, and where the language got in the way. The figures below come from its
+      report.
+    </p>
+  </div>
+
+  <div class="col wide" id="written-in-typeshade">
+    <div class="col">
+      <h2>Written in TypeShade</h2>
+      <p class="lead">
+        TypeShade lets you write a shader as ordinary TypeScript, with vectors and a few extra types
+        such as <code>f32</code>. A compiler turns it into WGSL, the language WebGPU runs. The left
+        block is the sun-glitter term of this ocean, copied from its source file. The right block is
+        the WGSL that the compiler writes for the same two functions.
+      </p>
+    </div>
+    <div class="pair">
+      <figure>
+        <figcaption>TypeShade source, <code>scratch/ocean/src/glitter.shade.ts</code></figcaption>
+        <pre class="code" tabindex="0"><code><!--@ts--></code></pre>
+      </figure>
+      <figure>
+        <figcaption>WGSL from <code>compile()</code>, the same two functions</figcaption>
+        <pre class="code" tabindex="0"><code><!--@wgsl--></code></pre>
+      </figure>
+    </div>
+    <div class="col">
+      <p class="note">
+        Both blocks are generated by a script in this project (<code>excerpt.ts</code>), not typed
+        by hand. The compiler wrote the names <code>_cse0</code> and the extra brackets. Two pieces,
+        <code>PI</code> and <code>erfcPositive</code>, are defined elsewhere in the same file.
+      </p>
+      <h3>What the ocean uses</h3>
+      <ul class="facts">
+        <li>
+          <strong>Compute shaders.</strong> The spectrum step, the FFT passes, the foam step and the
+          sky bake are compute entry points. The five shader modules of this page hold
+          {{computeEntries}} of them.
+        </li>
+        <li>
+          <strong>Storage textures and texture arrays.</strong> The three wave cascades are layers
+          of texture arrays. Compute passes write them as storage textures.
+        </li>
+        <li>
+          <strong>State across frames.</strong> Foam lives in two textures that swap roles each
+          frame. A pass reads what the last frame left and writes the next state.
+        </li>
+        <li>
+          <strong>No compiler in your browser.</strong> The compiler ran when this page was built.
+          The page ships WGSL and TypeShade's runtime, which creates the GPU resources and runs the
+          passes.
+        </li>
+        <li>
+          <strong>Size.</strong> The shaders are {{shaderFiles}} files with {{sourceLines}} lines,
+          comments and blank lines included. The five modules compile to {{wgslBytes}} bytes of WGSL
+          in total. A helper that two modules share is counted once in each.
+        </li>
+      </ul>
+      <h3>What building it found in the compiler</h3>
+      <p>
+        Building the ocean found compiler bugs that now have a record. One example: a whole-number
+        literal inside <code>select(a, b, c)</code> did not take its integer type, so the shader got
+        a float where it wrote an integer. The fix is pull request #2186. The project's findings
+        list is in <code>scratch/ocean/REPORT.md</code> and in pull request #2146, which is still
+        open and is not meant to be merged.
+      </p>
+    </div>
+  </div>
+
+  <div class="col">
+    <h2>How it works</h2>
+    <h3>Waves: FFT cascades</h3>
+    <p>
+      The wave height field is the sum of three 256 × 256 cascades that tile the sea with patches of
+      397 m, 97 m and 17 m. Each cascade covers its own band of wavenumbers. The spectrum is JONSWAP
+      with Donelan–Banner direction spreading and a TMA depth factor. Every frame, a compute pass
+      advances each Fourier coefficient to the new time, two FFT passes (rows, then columns) bring
+      it back to space, and a resolve pass writes displacement and slope textures. Horizontal
+      displacement makes the crests sharp. Foam grows where the Jacobian of that displacement falls
+      below a threshold, and it fades over about 3.5 seconds.
+    </p>
+    <p>
+      Near the beach, wave height is scaled by a shoaling table and capped by a breaking limit, and
+      a swash term wets the sand.
+    </p>
+    <h3>Sun glitter: an analytic term</h3>
+    <p>
+      A pixel is wider than the smallest waves, so the shader does not trace single glints. It
+      models the slopes under the pixel as a Gaussian whose variance is what the resolved cascades
+      leave out. The sun term then uses that slope distribution with Smith shadowing, and the
+      Fresnel term is averaged over the same slopes. This follows Bruneton, Neyret and Holzschuch
+      (2010); the shader was written from the equations in a released implementation by the authors,
+      not copied, and the paper itself was not read for it. The sky reflection is the sky averaged
+      at nine points of the same slope Gaussian.
+    </p>
+    <h3>Refraction and the sea floor</h3>
+    <p>
+      For a ray that enters the water, the shader refracts it with Snell's law and follows it to the
+      height field of the sea floor with eight damped fixed-point steps. It shades that point with
+      the same code as the terrain pass, then attenuates the light along the path (Beer–Lambert,
+      with coefficients from Morel and Maritorena 2001) and adds single scattering.
+    </p>
+    <h3>Checking it: a path-traced reference</h3>
+    <p>
+      To know whether the fast path is right, the project also contains a reference path tracer
+      written in TypeShade. It traces light through the same wave cascades, the same sky, the same
+      sea floor and the same water. It also treats the waves that are too small for the cascades as
+      a rough surface: each reflection or refraction picks a tiny facet with the same slope
+      statistics that the fast path uses. The comparison below uses two independent seeds of 2,000
+      samples per pixel at 192 × 108.
+    </p>
+    <figure>
+      <img
+        src="sheet-4c2-A-to-D.png"
+        alt="Comparison sheet: four rows for scenes A to D, three columns: present path, path-traced reference, difference."
+        loading="lazy"
+      />
+      <div class="cols3">
+        <span>Present path</span><span>Path-traced reference</span><span>Difference</span>
+      </div>
+      <figcaption>
+        Scenes A to D (rows). Each tile is 192 × 108 pixels, enlarged three times without smoothing.
+        In the difference column, mid-grey means no error, colour shows the signed error of each
+        channel times eight, and purple marks pixels that are not water. The present path is about 2
+        units brighter than the reference, so the difference column leans light.
+      </figcaption>
+    </figure>
+  </div>
+
+  <div class="col">
+    <h2>Measured numbers</h2>
+    <p class="note">
+      All numbers on this page are from <code>scratch/ocean/REPORT.md</code>, section 17
+      (2026-12-10). They were measured on one GeForce RTX 2080 (adapter
+      <code>nvidia / turing</code>), Chrome, Windows 11. They are not measurements of your machine.
+    </p>
+    <h3>Error against the reference</h3>
+    <p>
+      Mean absolute error of the present path against the path-traced reference, pooled over scenes
+      A to D (720 blocks of 8 × 8 pixels; 50,543 pixels), in 8-bit units, red / green / blue. The
+      error is measured with foam and sparkle switched off in the present path, and this page
+      switches them on.
+    </p>
+    <table>
+      <thead>
+        <tr>
+          <th>Level</th>
+          <th>Section 15</th>
+          <th>Part 4-c</th>
+          <th>Part 4-c2 (this page)</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>8 × 8 blocks</td>
+          <td class="n">5.93 / 7.70 / 6.06</td>
+          <td class="n">3.64 / 4.36 / 3.84</td>
+          <td class="n">2.65 / 3.66 / 3.10</td>
+        </tr>
+        <tr>
+          <td>Single pixels</td>
+          <td class="n">7.25 / 11.29 / 10.91</td>
+          <td class="n">6.17 / 9.47 / 9.74</td>
+          <td class="n">3.93 / 8.06 / 9.48</td>
+        </tr>
+      </tbody>
+    </table>
+    <p>
+      Between part 4-c and part 4-c2, both sides changed. The reference gained the small waves, and
+      the present path got its sub-grid slope back. The two columns therefore do not isolate one
+      cause. For scale, the difference between the reference's own two seeds is 0.37 / 1.45 / 2.05
+      at block level.
+    </p>
+    <h3>Frame time</h3>
+    <p>
+      At 1920 × 1080, with a 320 × 180 water mesh, foam on, sub-grid slope on, over 600 frames, on
+      that one RTX 2080 only:
+    </p>
+    <table>
+      <thead>
+        <tr>
+          <th>Scene</th>
+          <th>Submissions per frame</th>
+          <th>Median</th>
+          <th>95th percentile</th>
+          <th>Maximum</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>A, shallow</td>
+          <td class="n">1</td>
+          <td class="n">6.4 ms</td>
+          <td class="n">7.8 ms</td>
+          <td class="n">8.7 ms</td>
+        </tr>
+        <tr>
+          <td>A, shallow</td>
+          <td class="n">2</td>
+          <td class="n">8.5 ms</td>
+          <td class="n">9.9 ms</td>
+          <td class="n">11.7 ms</td>
+        </tr>
+        <tr>
+          <td>B, open sea</td>
+          <td class="n">2</td>
+          <td class="n">8.5 ms</td>
+          <td class="n">9.8 ms</td>
+          <td class="n">11.7 ms</td>
+        </tr>
+      </tbody>
+    </table>
+    <p>
+      No frame went above 16.6 ms. B was not measured with one submission: its run stopped when one
+      frame took 10.1 ms, which is above the limit the run set itself. The two-submission rows hold
+      two completion floors, so they read higher than a one-submission frame would. The time is
+      submit to done. It leaves out the wave simulation step, the shore updates and presentation to
+      a canvas. The page above runs all of those, and runs at a lower render scale by default, so
+      its own readout (top right of the canvas) will not match this table.
+    </p>
+    <h3>What these numbers do not say</h3>
+    <ul>
+      <li>
+        The reference is not exact. It now includes the small waves as a rough surface, and it
+        follows light once per facet (single scattering). Light that bounces between small waves is
+        not followed.
+      </li>
+      <li>
+        The sun disc seen after a reflection from that rough surface is drawn 8 times wider, with
+        its radiance divided by 64. The error this causes has not been measured.
+      </li>
+      <li>
+        The present path is brighter than the reference in every scene and channel, by about 2 units
+        on average (signed block error +2.24 / +2.54 / +1.75). The cause was not found.
+      </li>
+      <li>
+        In the upwind variant of scene D (low sun), the present path has a bright patch near the
+        camera that the reference also has, but smoother. The block error there is 7.4 / 5.9 / 3.1,
+        higher than in the other scenes.
+      </li>
+      <li>
+        Foam and sparkle are off in the measured path and on in this page, so the error figures
+        describe a close variant of what you see.
+      </li>
+    </ul>
+    <h3>About this page</h3>
+    <p>
+      The sea floor is baked once from the project's own terrain generator (hydraulic and thermal
+      erosion on the GPU, 512 × 512 cells of 4 m) and shipped as a 2.8 MB text file. This copy was
+      baked again for the page, on a software GPU, so its fine detail may differ from the terrain
+      used in the measurements. Scenes A to D use the cameras, winds and suns of the error maps. In
+      scene D the sun is behind you; drag to turn around.
+    </p>
+  </div>
+</main>
+
+<script type="module" src="main.js"></script>
