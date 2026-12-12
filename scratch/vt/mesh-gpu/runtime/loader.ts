@@ -71,7 +71,7 @@ export class MultiLoader {
   aborted = 0;
   nChunks = Infinity;
   chunkBytes = 65536;
-  onChunk: () => void = () => {};
+  onChunk: (key: number) => void = () => {};
   private lastBest: Map<number, Want> = new Map();
   private nextId = 1;
   constructor(readonly cfg: LoaderConfig) {}
@@ -277,7 +277,7 @@ export class MultiLoader {
         this.chunkInfo.set(key, { req: rec.id, wantedAt: this.firstWanted.get(key) ?? rec.wanted, doneAt: performance.now() });
         this.firstWanted.delete(key);
         if (this.flights.get(key) === req) this.flights.delete(key);
-        this.onChunk();
+        this.onChunk(key);
       }
     };
     try {

@@ -63,11 +63,15 @@ const sleep = (ms) =>
     else spin();
   });
 
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json' };
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.wasm': 'application/wasm' };
 const route = (url) => {
   const path = url.split('?')[0];
   if (path === '/' || path === '/index.html') return { file: join(root, 'index.html'), net: false };
   if (path === '/app.js') return { file: join(root, 'out', 'app.js'), net: false };
+  if (path === '/decode-worker.js') return { file: join(root, 'out', 'decode-worker.js'), net: false };
+  if (path === '/bench.js') return { file: join(root, 'out', 'bench.js'), net: false };
+  if (path === '/bench.html') return { file: join(root, 'bench.html'), net: false };
+  if (path === '/draco_decoder_nodejs.js' || path === '/draco_decoder.wasm') return { file: join(root, 'node_modules', 'draco3d', path.slice(1)), net: false };
   let m = /^\/full\/(\d+)\/mesh\.(bin|gltf)$/.exec(path);
   if (m) return { file: join(work, 'src', m[2] === 'bin' ? `${asset}.bin` : `${asset}_2k.gltf`), net: true };
   m = /^\/lod\/(\d+)\/(c\d+\.bin)$/.exec(path);
