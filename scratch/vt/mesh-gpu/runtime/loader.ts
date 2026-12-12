@@ -4,12 +4,14 @@ export interface Want {
   key: number;
   copy: number;
   chunk: number;
+  offset?: number;
+  length?: number;
   cls: number;
   level: number;
   distance: number;
 }
 
-export type Batch = 'none' | 'range' | 'group' | 'bundle';
+export type Batch = 'none' | 'range' | 'group' | 'bundle' | 'tiles';
 
 export interface LoaderConfig {
   maxInFlight: number;
@@ -19,6 +21,8 @@ export interface LoaderConfig {
   group: number;
   bundleN: number;
   kick: number;
+  tileBytes: number;
+  tileMax: number;
 }
 
 export interface ReqRecord {
@@ -31,6 +35,8 @@ export interface ReqRecord {
   done: number;
   bytes: number;
   aborted: boolean;
+  urlLen: number;
+  tiles: number;
 }
 
 interface Req {
@@ -96,6 +102,18 @@ export class MultiLoader {
       if (this.cfg.batch === 'none') {
         this.start([w], null);
         covered.add(w.key);
+      } else if (this.cfg.batch === 'tiles') {
+        const take: Want[] = [];
+        let sum = 0;
+        for (const x of queue) {
+          if (covered.has(x.key)) continue;
+          const len = x.length ?? 0;
+          if (take.length > 0 && (sum + len > this.cfg.tileBytes || take.length >= this.cfg.tileMax)) break;
+          take.push(x);
+          sum += len;
+        }
+        for (const x of take) covered.add(x.key);
+        this.start(take, null);
       } else if (this.cfg.batch === 'bundle') {
         const take = queue.filter((x) => !covered.has(x.key)).slice(0, this.cfg.bundleN);
         for (const x of take) covered.add(x.key);
@@ -150,7 +168,7 @@ export class MultiLoader {
     const keys = keysIn ?? wants.map((w) => w.key);
     const now = performance.now();
     const wantedTimes = wants.map((w) => this.firstWanted.get(w.key) ?? now);
-    const rec: ReqRecord = { id: this.nextId++, batch: this.cfg.batch, keys, wanted: Math.min(...wantedTimes), dispatch: now, headers: 0, done: 0, bytes: 0, aborted: false };
+    const rec: ReqRecord = { id: this.nextId++, batch: this.cfg.batch, keys, wanted: Math.min(...wantedTimes), dispatch: now, headers: 0, done: 0, bytes: 0, aborted: false, urlLen: 0, tiles: keys.length };
     const req: Req = { rec, controller, keys };
     this.reqs.push(rec);
     this.active.add(req);
@@ -159,11 +177,13 @@ export class MultiLoader {
     const cb = this.chunkBytes;
     let url: string;
     let headers: Record<string, string> = {};
-    if (this.cfg.batch === 'bundle') url = `/bundle?r=${rec.id}&l=${wants.map((w) => `${w.copy}:${w.chunk}`).join(',')}`;
+    if (this.cfg.batch === 'tiles') url = `/tiles?r=${rec.id}&l=${wants.map((w) => `${w.copy}:${w.offset}:${w.length}`).join(',')}`;
+    else if (this.cfg.batch === 'bundle') url = `/bundle?r=${rec.id}&l=${wants.map((w) => `${w.copy}:${w.chunk}`).join(',')}`;
     else if (range) {
       url = `/lod/${wants[0].copy}/archive.bin?r=${rec.id}`;
       headers = { Range: `bytes=${range.lo * cb}-${(range.hi + 1) * cb - 1}` };
     } else url = `/lod/${wants[0].copy}/c${wants[0].chunk}.bin?r=${rec.id}`;
+    rec.urlLen = url.length;
     const parts: Uint8Array[] = [];
     let received = 0;
     let emitted = 0;

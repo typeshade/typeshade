@@ -105,6 +105,7 @@ const handler = async (req, res) => {
   let status = 200;
   let rangeHeader = '';
   let net = true;
+  let buildMs = 0;
   let key = path;
   const extra = {};
   let m;
@@ -118,6 +119,19 @@ const handler = async (req, res) => {
     body = Buffer.concat(parts);
     extra['x-chunk-sizes'] = parts.map((b) => b.length).join(',');
     key = `bundle?${params.get('l')}`;
+  } else if (path === '/tiles') {
+    const t0 = performance.now();
+    const items = (params.get('l') ?? '').split(',').filter(Boolean).map((t) => t.split(':').map(Number));
+    const parts = items.map(([, offset, length]) => archive.subarray(offset, offset + length));
+    if (parts.some((b, i) => b.length !== items[i][2])) {
+      res.writeHead(404);
+      return res.end('not found');
+    }
+    body = Buffer.concat(parts);
+    extra['x-chunk-sizes'] = parts.map((b) => b.length).join(',');
+    extra['x-build-ms'] = String(performance.now() - t0);
+    key = `tiles?${params.get('l')}`;
+    buildMs = performance.now() - t0;
   } else if ((m = /^\/lod\/(\d+)\/archive\.bin$/.exec(path))) {
     rangeHeader = req.headers.range ?? '';
     const r = /^bytes=(\d+)-(\d*)$/.exec(rangeHeader);
@@ -144,7 +158,7 @@ const handler = async (req, res) => {
     extra['Content-Type'] = types[r.file.slice(r.file.lastIndexOf('.'))] ?? 'application/octet-stream';
   }
   const header = { 'Content-Type': 'application/octet-stream', 'Cache-Control': 'no-store', 'Content-Length': body.length, ...extra };
-  const entry = { id, url: path, range: rangeHeader, bytes: body.length, arrived, latency: 0, headersAt: 0, doneAt: 0, aborted: false, sent: 0 };
+  const entry = { id, url: path, range: rangeHeader, bytes: body.length, arrived, latency: 0, headersAt: 0, doneAt: 0, aborted: false, sent: 0, buildMs, urlLen: req.url.length };
   log.push(entry);
   let closed = false;
   res.on('close', () => (closed = true));
@@ -184,5 +198,5 @@ const handler = async (req, res) => {
 const label = `mesh-gpu server :${port} protocol=${protocol} dist=${dist} latency=${base} median=${median} sigma=${sigma} seed=${seed} bandwidth=${bandwidth || 'unlimited'} chunks=${chunkBuffers.length} archive=${archive.length}`;
 if (protocol === 'h2') {
   const dir = join(root, '..', 'tools', 'cert');
-  createSecureServer({ key: readFileSync(join(dir, 'key.pem')), cert: readFileSync(join(dir, 'cert.pem')), allowHTTP1: true }, handler).listen(port, () => console.log(label));
-} else createServer(handler).listen(port, () => console.log(label));
+  createSecureServer({ key: readFileSync(join(dir, 'key.pem')), cert: readFileSync(join(dir, 'cert.pem')), allowHTTP1: true, maxHeaderListSize: 1 << 20 }, handler).listen(port, () => console.log(label));
+} else createServer({ maxHeaderSize: 1 << 20 }, handler).listen(port, () => console.log(label));

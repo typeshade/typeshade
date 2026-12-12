@@ -26,6 +26,8 @@ const config = {
   group: num('group', 4),
   bundlen: num('bundlen', 8),
   kick: num('kick', 0),
+  tilebytes: num('tilebytes', 524288),
+  tilemax: num('tilemax', 1000),
   poolMB: num('poolmb', 256),
   targetMs: num('target', 4.5),
   initialTris: num('inittris', 300000),
@@ -109,7 +111,7 @@ async function runLod(s: Setup, placements: Placement[], planner: Planner) {
       k: config.k,
       horizon: config.horizon,
       horizons: config.horizons ? config.horizons.split(',').map(Number) : [config.horizon],
-      loader: { maxInFlight: config.inflight, batch: config.batch as Batch, gap: config.gap, maxRun: config.maxrun, group: config.group, bundleN: config.bundlen, kick: config.kick },
+      loader: { maxInFlight: config.inflight, batch: config.batch as Batch, gap: config.gap, maxRun: config.maxrun, group: config.group, bundleN: config.bundlen, kick: config.kick, tileBytes: config.tilebytes, tileMax: config.tilemax },
       uploadsPerFrame: config.uploads,
       uploadMsCap: config.uploadMsCap,
       poolBytes: config.poolMB * 1024 * 1024,
@@ -183,7 +185,7 @@ async function runLod(s: Setup, placements: Placement[], planner: Planner) {
   const withGpu = out.filter((r) => r.gpuMs !== null);
   const fallbackFrames = out.filter((r) => r.fallback).length;
   const usedBytes = [...lod.everDrawn].reduce((n, key) => n + lod.set.tiles[key % KEY].length, 0);
-  const chunk0Copies = [...lod.loader.chunks.keys()].filter((k) => k % KEY === 0).length;
+  const chunk0Copies = [...lod.loader.chunks.keys()].filter((k) => k % KEY === lod.frontKey).length;
   const result = {
     clock,
     holdStart,

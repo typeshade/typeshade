@@ -130,6 +130,8 @@ export class Lod {
   prev: { pose: Pose; t: number } | null = null;
   firstTileBytes = 0;
   frontMatter = 0;
+  readonly tileMode: boolean;
+  readonly frontKey: number;
   readonly tileWant = new Map<number, { wantedAt: number; needAt: number | null }>();
   readonly tileRecs: { copy: number; level: number; chunk: number; wantedAt: number; needAt: number | null; uploadedAt: number }[] = [];
   constructor(
@@ -140,6 +142,8 @@ export class Lod {
     private now: () => number,
   ) {
     this.loader = new MultiLoader(cfg.loader);
+    this.tileMode = cfg.loader.batch === 'tiles';
+    this.frontKey = this.tileMode ? KEY - 1 : 0;
     this.ready = placements.map(() => false);
   }
 
@@ -148,9 +152,13 @@ export class Lod {
     const first = await (await fetch('/lod/0/c0.bin', { cache: 'no-store' })).arrayBuffer();
     this.loader.requests++;
     this.loader.bytesFetched += first.byteLength;
-    this.loader.chunks.set(0, new Uint8Array(first));
-    this.ready[0] = true;
     this.set = parseFirstBlock(first.slice(0));
+    const firstBytes = new Uint8Array(first);
+    if (this.tileMode) {
+      this.loader.chunks.set(this.frontKey, firstBytes.subarray(0, Math.min(...this.set.tiles.map((t) => t.offset))));
+      for (const t of this.set.tiles) if (t.offset + t.length <= this.set.chunkBytes) this.loader.chunks.set(t.index, firstBytes.subarray(t.offset, t.offset + t.length));
+    } else this.loader.chunks.set(0, firstBytes);
+    this.ready[0] = true;
     this.loader.chunkBytes = this.set.chunkBytes;
     this.loader.nChunks = Math.ceil(this.set.fileSize / this.set.chunkBytes);
     this.frontMatter = Math.min(...this.set.tiles.map((t) => t.offset));
@@ -163,7 +171,7 @@ export class Lod {
 
   step(frame: Frame, predicted: Frame[], fno: number): LodFrame {
     const t0 = performance.now();
-    for (let c = 0; c < this.ready.length; c++) if (!this.ready[c] && this.loader.chunks.has(c * KEY)) this.ready[c] = true;
+    for (let c = 0; c < this.ready.length; c++) if (!this.ready[c] && this.loader.chunks.has(c * KEY + this.frontKey)) this.ready[c] = true;
     const root = this.set.root;
     const wants: Want[] = [];
     const uploads: { copy: number; tile: Tile; cls: number; distance: number }[] = [];
@@ -178,7 +186,7 @@ export class Lod {
         const box = this.wbox[c];
         if (!boxInFrustum(f.planes, box.lo, box.hi)) continue;
         if (!this.ready[c]) {
-          wants.push({ key: c * KEY, copy: c, chunk: 0, cls, level: -1, distance: distanceToBox(f.eye, box.lo, box.hi) });
+          wants.push({ key: c * KEY + this.frontKey, copy: c, chunk: 0, offset: 0, length: this.frontMatter, cls, level: -1, distance: distanceToBox(f.eye, box.lo, box.hi) });
           if (cls === 0) unready++;
           continue;
         }
@@ -195,7 +203,8 @@ export class Lod {
           if (cls >= 1 && seen.has(key)) continue;
           seen.add(key);
           uploads.push({ copy: c, tile: m.tile, cls, distance: m.distance });
-          if (!this.loader.chunks.has(c * KEY + m.tile.chunk)) wants.push({ key: c * KEY + m.tile.chunk, copy: c, chunk: m.tile.chunk, cls, level: m.tile.level, distance: m.distance });
+          const id = this.tileMode ? m.tile.index : m.tile.chunk;
+          if (!this.loader.chunks.has(c * KEY + id)) wants.push({ key: c * KEY + id, copy: c, chunk: id, offset: m.tile.offset, length: m.tile.length, cls, level: m.tile.level, distance: m.distance });
         }
       }
     };
@@ -219,14 +228,14 @@ export class Lod {
     let done = 0;
     for (const u of uploads) {
       if (done >= this.cfg.uploadsPerFrame || performance.now() - t1 > this.cfg.uploadMsCap) break;
-      const bytes = this.loader.slice(u.copy, u.tile.chunk, u.tile.offset - u.tile.chunk * this.set.chunkBytes, u.tile.length);
+      const bytes = this.tileMode ? this.loader.slice(u.copy, u.tile.index, 0, u.tile.length) : this.loader.slice(u.copy, u.tile.chunk, u.tile.offset - u.tile.chunk * this.set.chunkBytes, u.tile.length);
       if (!bytes) continue;
       const already = this.pool.resident(u.copy, u.tile);
       if (this.pool.upload(u.copy, u.tile, bytes, fno)) {
         done++;
         const key = u.copy * KEY + u.tile.index;
         const w = this.tileWant.get(key);
-        if (w && !already) this.tileRecs.push({ copy: u.copy, level: u.tile.level, chunk: u.tile.chunk, wantedAt: w.wantedAt, needAt: w.needAt, uploadedAt: performance.now() });
+        if (w && !already) this.tileRecs.push({ copy: u.copy, level: u.tile.level, chunk: this.tileMode ? u.tile.index : u.tile.chunk, wantedAt: w.wantedAt, needAt: w.needAt, uploadedAt: performance.now() });
         this.tileWant.delete(key);
       }
     }
