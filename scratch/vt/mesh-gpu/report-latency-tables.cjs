@@ -32,7 +32,7 @@ const table = (title, head, rows) => {
   console.log(`| ${head.map(() => '---').join(' | ')} |`);
   for (const r of rows) console.log(`| ${r.join(' | ')} |`);
 };
-const MAIN = ['base-0ms', 'base', 'kick', 'h2-f6', 'h1-f12', 'h2-f12', 'h2-f24', 'range0', 'range1', 'group4', 'bundle4', 'bundle8', 'bundle16', 'hz1200', 'hz2000', 'mp', 'D-b8-hz1200', 'D-b8-mp', 'D-b8-h2f12-mp', 'D-h2f24-mp'];
+const MAIN = ['base-0ms', 'base', 'kick', 'h2-f6', 'h1-f12', 'h2-f12', 'h2-f24', 'range0', 'range1', 'group4', 'bundle4', 'bundle8', 'bundle16', 'hz1200', 'hz2000', 'mp', 'D-b8-hz1200', 'D-b8-mp', 'D-b8-h2f12-mp', 'D-h2f24-mp', 'T512-mp', 'T128-mp', 'T512-h600', 'T512-mp-0ms', 'T512-h600-0ms'];
 if (mainOnly) {
   const head = ['Config', 'Seeds', 'Fallback % 01', 'Longest ms 01', 'Req/s 01', 'Never drawn MB 01', 'Cut complete s 01', 'GPU ms med 01', 'Fallback % 05', 'Longest ms 05', 'Req/s 05', 'Never drawn MB 05', 'Cut complete s 05', 'GPU ms med 05'];
   const rows = MAIN.filter((cfg) => runs['01']?.[cfg]).map((cfg) => {
@@ -69,6 +69,11 @@ for (const asset of ['01', '05']) {
     'Loader state during the path',
     ['Config', 'Mean request duration ms', 'Frames with queue above free slots %', 'Frames with empty queue %', 'Server max concurrent'],
     rows([c((a) => a.meanDurationMs, 0), c((a) => a.saturatedPct, 1), c((a) => a.emptyQueuePct, 1), c((a) => a.serverMaxInFlight, 0)]),
+  );
+  table(
+    'Tile-range request cost (client and server)',
+    ['Config', 'Tiles per request', 'Bytes per completed request', 'URL length mean', 'URL length max', 'Server build ms mean', 'Server build ms max'],
+    rows([c((a) => a.tilesPerReq, 1), c((a) => a.bytesPerReq, 0), c((a) => a.urlLenMean, 0), c((a) => a.urlLenMax, 0), c((a) => a.buildMsMean, 3), c((a) => a.buildMsMax, 3)]),
   );
   const s = (k, p) => c((a) => a.split[k][p], 0);
   table(

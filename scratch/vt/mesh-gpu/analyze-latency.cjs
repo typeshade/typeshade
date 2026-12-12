@@ -130,6 +130,12 @@ function analyze(rec) {
     split: Object.fromEntries(Object.entries(split).map(([k, v]) => [k, { p50: pct(v, 50), p95: pct(v, 95), mean: mean(v) }])),
     splitGapP50: pct(gaps, 50),
     reqSplit: Object.fromEntries(Object.entries(reqSplit).map(([k, v]) => [k, { p50: pct(v, 50), p95: pct(v, 95), mean: mean(v) }])),
+    urlLenMean: mean(reqs.map((q) => q.urlLen ?? 0)),
+    urlLenMax: Math.max(...reqs.map((q) => q.urlLen ?? 0), 0),
+    buildMsMean: mean(rec.server.log.filter((e) => e.buildMs !== undefined).map((e) => e.buildMs)),
+    buildMsMax: Math.max(...rec.server.log.map((e) => e.buildMs ?? 0), 0),
+    tilesPerReq: mean(reqs.filter((q) => q.tiles).map((q) => q.tiles)),
+    bytesPerReq: mean(reqs.filter((q) => !q.aborted && q.done).map((q) => q.bytes)),
     stop: rec.stop,
     winS: win / 1000,
   };
