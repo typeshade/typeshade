@@ -218,6 +218,126 @@ The upload CPU per frame (mean) is 0.10 to 0.16 ms for 01 and 0.16 to 0.25 ms fo
 - `kick` and the abort rule with the combined cases; h2 with the bundle at 24 in flight; seeds 3 and 4 for the non-combined cases.
 - Another distribution (a heavy tail), another bandwidth, K other than 64, 1 px or 4K.
 - Decode and upload in a Worker; a pipelined frame loop.
+- Tile-range bundling: per-range server cost, a real CDN, POST bodies, a count cap on the list, h2 with the tile bundle, seeds 3 and 4 for the single-horizon, 1-tile and 2-tile cases, and a run that separates the neighbour-tile effect from the bandwidth effect.
+
+## Tile-range bundling
+
+Runs of 2026-12-12 on the same machine and conditions as above (Chrome 158, RTX 2080, driver 610.88, K = 64, lod 2 px, 1920 x 1080, 256 MiB pool, the same 20 s path,
+log-normal median 80 ms sigma 0.6, 12.5 MB/s, h1, 6 in flight). Code: `runtime/loader.ts` (`batch=tiles`), `runtime/lod.ts`, `serve.mjs` (`/tiles`) of the commit that holds this section;
+the chunk-bundle path was not changed, so its results (`bundle8`, `D-b8-mp`) are reused, not re-run. Tables: `node report-tiles.cjs`.
+
+**What was built.**
+`GET /tiles?l=copy:offset:length,...` returns the byte ranges concatenated, with one latency draw per request (keyed by the list), the same global bandwidth bucket, and an `x-chunk-sizes` header.
+The client wants tiles, not chunks. Each request takes tiles in the existing order (pose class, level, distance; with four poses this is the time to need) until the next tile would pass a limit
+(bytes or a tile count; at least one tile per request). A tile that is resident or in flight is never requested twice. The abort rule is: none of the request's tiles is still wanted.
+The front matter of a copy (27,328 bytes for 01, 20,768 for 05) is one range `0..frontMatter`. Copy 0 still loads its whole chunk 0 at boot as before, and the tiles of chunk 0 are resident from it.
+No tile straddles a 64 KiB chunk boundary (0 of 707 and 0 of 593 tiles), so the tile unit and the chunk unit are comparable. The "never drawn" definition is the one above (fetched minus front matter minus tiles drawn in some frame).
+
+Configurations: `T512-mp` (512 KiB limit = 8 chunks, four poses 300/600/1,200/2,000 ms), `T128-mp` (128 KiB = 2 chunks; a quarter of the large limit, a size at which a request is about 15 to 20 median tiles),
+`T512-h600` (512 KiB, single 600 ms horizon, the prefetch of the base), `T1-mp` and `T2-mp` (one or two tiles per request, four poses; added to show the trend of the unit without bundling),
+`T512-mp-0ms` and `T512-h600-0ms` (0 ms latency, unlimited bandwidth, one run per asset, like `base-0ms`).
+Seeds: 1 to 4 for `T512-mp` and `T128-mp`, 1 and 2 for `T512-h600`, `T1-mp`, `T2-mp`. A cell with several numbers is the mean, then each seed.
+
+### Summary
+
+1. **Fact, never-drawn bytes drop strongly.** With four poses, the 512 KiB tile bundle fetches 12.0 MB (01) and 9.6 MB (05) that no frame draws, against 56.3 and 98.9 MB for the chunk bundle 8 with four poses.
+   The share of the fetched bytes is 24.5 % and 14.6 % (chunk bundle: 60.0 % and 63.9 %). Bytes fetched in total: 49.1 and 65.7 MB (chunk bundle 8: 93.8 and 154.9 MB; baseline 57.9 and 62.7 MB).
+   Against the baseline's never-drawn bytes (30.6 and 37.5 MB), the tile bundle with four poses is 2.5 and 3.9 times lower. The inference of the question holds.
+2. **Fact, fallback is not worse overall, and differs by asset.** Four poses, 512 KiB: 11.8 % (01) and 8.5 % (05), longest fallback 235 and 296 ms. Chunk bundle 8 with four poses: 6.6 % and 11.8 %, longest 255 and 514 ms.
+   So 01 is 5.2 points worse (seeds 10.6 to 13.2 against 5.8 to 8.5: no overlap) and 05 is 3.3 points better (seeds 8.0 to 9.6 against 10.8 to 13.5: no overlap). Longest fallback is shorter for 05 and equal for 01.
+3. **Fact, the 128 KiB limit gives nearly the same result.** 11.0 % (01) and 7.7 % (05), longest 202 and 192 ms, never drawn 11.5 and 7.9 MB. Fallback is within the seed spread of the 512 KiB case; the longest fallback is shorter.
+4. **Fact, the limit rarely binds.** Mean tiles per request: 5.1 (01) and 6.0 (05) with 512 KiB, 4.8 and 5.2 with 128 KiB. Median request: 4 tiles, 43 KB (01, 512 KiB); p95: 15 to 21 tiles, 183 to 323 KB.
+   Only 1.6 % (01) and 3.8 % (05) of the requests of `T512-mp` (seed 1) reach 80 % of 512 KiB; with 128 KiB it is 23 % and 53 %.
+   **Inference:** the size of a bundle is set by how many tiles the client wants at that moment, not by the limit. The queue holds few tiles at a time because the cut changes little from frame to frame.
+5. **Fact, the unit alone (no bundling) does not help.** One tile per request: 72.8 % (01) and 82.4 % (05) fallback; two tiles: 60.8 % and 67.1 %. Both stay on the latency limit (59.7 and 52.8 requests per second at 6 in flight).
+   Bundling of about 5 tiles is what moves the fallback to 11 %. **Inference:** the tile unit removes the waste; the bundle removes the latency limit; the gain needs both.
+6. **Fact, without the prefetch change (single 600 ms horizon, 512 KiB):** 29.1 % (01) and 19.1 % (05), against 25.4 % and 44.5 % for the chunk bundle 8 with 600 ms, and 67.4 % and 71.2 % for the baseline.
+   Never drawn: 2.4 and 1.6 MB (chunk bundle 8: 41.8 and 93.1; baseline 30.6 and 37.5). The four poses lower the fallback of the tile bundle (29.1 to 11.8 % and 19.1 to 8.5 %) and raise its never-drawn bytes to 12.0 and 9.6 MB.
+7. **Fact, 0 ms.** The tile bundle with four poses fetches 51.2 and 67.1 MB, 13.3 and 10.7 MB never drawn (0 ms reference: 80.6 and 152.0 MB, 42.7 and 95.5 MB), fallback 2.1 % and 1.0 % (reference 3.8 % and 2.4 %).
+   Without the prefetch change (600 ms): 39.9 and 57.9 MB fetched, 2.2 and 1.6 MB never drawn, fallback 5.5 % and 2.9 %. The four poses cost about 11 and 9 MB at 0 ms, and the 0 ms reference's 42.7 / 95.5 MB are mostly whole-chunk waste.
+8. **Fact, the cut completes earlier and with fewer bytes.** The cut at the start pose is complete after 0.89 s (01) and 0.97 s (05) with 2.27 and 1.88 MB (chunk bundle 8: 1.14 and 1.11 s, 4.19 MB; baseline 1.84 and 1.81 s). The first frame is at 0.70 and 0.74 s with 65,536 bytes (the boot chunk), as before.
+9. **Fact, GPU and upload.** GPU ms per frame median 0.160 (01) and 0.575 (05), the same as the chunk bundle (0.160, 0.542). Upload CPU per frame 0.140 and 0.209 ms (chunk bundle: 0.159 and 0.232). The largest single submission of the 32 tile runs was 1.380 ms; the harness stopped none (0 stops, 0 errors).
+
+### Comparison, 01 and 05 (mean of seeds, then each seed)
+
+
+### coast_rocks_01
+
+| Metric | baseline (h1, 6, chunk) | 0 ms reference | chunk bundle 8, 600 ms | chunk bundle 8 + 4 poses | tile bundle 512 KiB + 4 poses | tile bundle 128 KiB + 4 poses | tile bundle 2 tiles + 4 poses | tile bundle 1 tile + 4 poses | tile bundle 512 KiB, 600 ms | tile bundle 512 KiB + 4 poses, 0 ms | tile bundle 512 KiB, 600 ms, 0 ms |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Seeds | 1,2 | 0 | 1,2 | 1,2,3,4 | 1,2,3,4 | 1,2,3,4 | 1,2 | 1,2 | 1,2 | 0 | 0 |
+| Fallback % | 67.4 (67.6 / 67.3) | 3.8 | 25.4 (26.5 / 24.3) | 6.6 (6.2 / 8.5 / 5.8 / 6.0) | 11.8 (12.6 / 13.2 / 10.6 / 10.8) | 11.0 (12.2 / 11.7 / 10.6 / 9.4) | 60.8 (61.6 / 59.9) | 72.8 (72.7 / 73.0) | 29.1 (30.2 / 28.0) | 2.1 | 5.5 |
+| Longest ms | 12004 (13016 / 10993) | 18 | 449 (574 / 324) | 255 (137 / 422 / 237 / 224) | 235 (239 / 232 / 309 / 160) | 202 (203 / 213 / 196 / 195) | 9697 (8485 / 10909) | 14173 (14236 / 14111) | 475 (467 / 482) | 18 | 24 |
+| Requests | 879 (852 / 905) | 1166 | 497 (497 / 497) | 547 (549 / 547 / 543 / 547) | 824 (822 / 825 / 841 / 808) | 853 (857 / 854 / 849 / 852) | 1056 (1053 / 1059) | 1195 (1193 / 1197) | 646 (638 / 653) | 1039 | 682 |
+| Req/s | 43.9 (42.6 / 45.2) | 58.3 | 24.8 (24.8 / 24.8) | 27.3 (27.4 / 27.3 / 27.1 / 27.3) | 41.2 (41.1 / 41.2 / 42.0 / 40.4) | 42.6 (42.8 / 42.7 / 42.4 / 42.6) | 52.8 (52.6 / 52.9) | 59.7 (59.6 / 59.8) | 32.3 (31.9 / 32.6) | 51.9 | 34.1 |
+| Mean in flight | 4.35 (4.34 / 4.37) | 0.26 | 2.77 (2.79 / 2.76) | 3.25 (3.31 / 3.17 / 3.23 / 3.30) | 3.76 (3.80 / 3.78 / 3.71 / 3.75) | 3.86 (3.88 / 3.88 / 3.82 / 3.85) | 5.02 (5.02 / 5.02) | 5.72 (5.70 / 5.75) | 2.94 (2.94 / 2.93) | 0.15 | 0.09 |
+| Aborted | 66 (64 / 67) | 0 | 77 (81 / 73) | 96 (98 / 94 / 92 / 101) | 194 (184 / 185 / 205 / 203) | 183 (192 / 182 / 182 / 174) | 91 (84 / 98) | 72 (70 / 73) | 135 (133 / 136) | 0 | 0 |
+| Fetched MB | 57.9 (56.4 / 59.4) | 80.6 | 78.6 (78.4 / 78.8) | 93.8 (93.4 / 93.9 / 94.4 / 93.6) | 49.1 (49.3 / 49.2 / 49.0 / 48.9) | 48.6 (48.6 / 48.6 / 48.3 / 48.9) | 32.7 (32.8 / 32.6) | 21.9 (21.9 / 21.9) | 38.4 (38.5 / 38.4) | 51.2 | 39.9 |
+| Never drawn MB | 30.6 (29.8 / 31.4) | 42.7 | 41.8 (41.7 / 42.0) | 56.3 (55.9 / 56.5 / 56.7 / 56.0) | 12.0 (12.2 / 12.2 / 11.9 / 11.8) | 11.5 (11.5 / 11.6 / 11.2 / 11.6) | 3.0 (3.0 / 3.0) | 1.4 (1.3 / 1.5) | 2.4 (2.5 / 2.3) | 13.3 | 2.2 |
+| Never drawn % of fetched | 52.9 (52.8 / 52.9) | 53.0 | 53.2 (53.2 / 53.3) | 60.0 (59.9 / 60.1 / 60.1 / 59.8) | 24.5 (24.8 / 24.7 / 24.3 / 24.1) | 23.6 (23.6 / 23.8 / 23.1 / 23.8) | 9.3 (9.2 / 9.3) | 6.3 (5.9 / 6.7) | 6.2 (6.4 / 5.9) | 26.0 | 5.5 |
+| Cut complete s | 1.84 (1.80 / 1.88) | 0.76 | 1.05 (1.06 / 1.04) | 1.14 (1.11 / 1.03 / 1.26 / 1.17) | 0.89 (0.90 / 0.90 / 0.89 / 0.87) | 1.10 (1.09 / 1.09 / 1.17 / 1.06) | 1.36 (1.35 / 1.37) | 1.89 (1.85 / 1.93) | 0.88 (0.85 / 0.92) | 0.65 | 0.73 |
+| MB to cut complete | 4.19 (4.19 / 4.19) | 4.19 | 4.19 (4.19 / 4.19) | 4.19 (4.19 / 4.19 / 4.19 / 4.19) | 2.27 (2.56 / 2.54 / 1.83 / 2.16) | 2.29 (2.63 / 2.31 / 2.18 / 2.05) | 2.08 (2.08 / 2.08) | 1.98 (1.92 / 2.04) | 2.33 (2.10 / 2.55) | 2.18 | 2.18 |
+| First frame s | 0.72 (0.70 / 0.73) | 0.66 | 0.68 (0.68 / 0.69) | 0.73 (0.73 / 0.68 / 0.73 / 0.77) | 0.70 (0.69 / 0.70 / 0.73 / 0.68) | 0.71 (0.66 / 0.71 / 0.74 / 0.72) | 0.68 (0.66 / 0.71) | 0.71 (0.69 / 0.73) | 0.70 (0.67 / 0.72) | 0.64 | 0.72 |
+| Bytes to first frame | 65536 (65536 / 65536) | 458752 | 65536 (65536 / 65536) | 65536 (65536 / 65536 / 65536 / 65536) | 77824 (65536 / 114688 / 65536 / 65536) | 90112 (65536 / 163840 / 65536 / 65536) | 65536 (65536 / 65536) | 65536 (65536 / 65536) | 90112 (65536 / 114688) | 1787200 | 1787200 |
+| GPU ms med | 0.141 (0.139 / 0.142) | 0.158 | 0.160 (0.160 / 0.160) | 0.160 (0.160 / 0.160 / 0.160 / 0.160) | 0.160 (0.160 / 0.160 / 0.160 / 0.160) | 0.160 (0.161 / 0.160 / 0.160 / 0.160) | 0.152 (0.153 / 0.151) | 0.123 (0.124 / 0.123) | 0.160 (0.160 / 0.160) | 0.161 | 0.160 |
+| GPU ms p95 | 0.237 (0.236 / 0.238) | 0.271 | 0.272 (0.272 / 0.272) | 0.272 (0.272 / 0.274 / 0.271 / 0.271) | 0.273 (0.274 / 0.272 / 0.272 / 0.274) | 0.272 (0.273 / 0.272 / 0.272 / 0.271) | 0.261 (0.261 / 0.261) | 0.217 (0.215 / 0.219) | 0.271 (0.270 / 0.272) | 0.274 | 0.274 |
+| GPU ms max | 0.260 (0.258 / 0.261) | 0.309 | 0.310 (0.309 / 0.310) | 0.308 (0.310 / 0.310 / 0.307 / 0.305) | 0.311 (0.309 / 0.313 / 0.311 / 0.311) | 0.309 (0.309 / 0.309 / 0.311 / 0.307) | 0.295 (0.297 / 0.293) | 0.231 (0.229 / 0.232) | 0.309 (0.307 / 0.311) | 0.311 | 0.313 |
+| Upload CPU ms | 0.104 (0.100 / 0.108) | 0.113 | 0.114 (0.114 / 0.114) | 0.159 (0.154 / 0.160 / 0.164 / 0.156) | 0.140 (0.140 / 0.139 / 0.139 / 0.141) | 0.140 (0.139 / 0.139 / 0.139 / 0.143) | 0.130 (0.130 / 0.129) | 0.107 (0.106 / 0.108) | 0.105 (0.106 / 0.105) | 0.161 | 0.105 |
+| Need-to-resident P50 / P95 ms | 122 (131 / 112) / 563 (657 / 470) | 0 / 6 | 0 (0 / 0) / 113 (101 / 124) | 0 (0 / 0 / 0 / 0) / 81 (55 / 113 / 72 / 84) | 0 (0 / 0 / 0 / 0) / 102 (96 / 95 / 137 / 83) | 0 (0 / 0 / 0 / 0) / 112 (101 / 112 / 154 / 79) | 122 (119 / 126) / 363 (359 / 367) | 197 (202 / 191) / 1418 (1399 / 1436) | 0 (0 / 0) / 233 (189 / 278) | 6 / 11 | 6 / 7 |
+| Tiles per request | - | - | - | - | 5.1 (5.1 / 5.2 / 5.1 / 5.2) | 4.8 (4.8 / 4.8 / 4.8 / 4.7) | 2.0 (2.0 / 2.0) | 1.0 (1.0 / 1.0) | 4.6 (4.7 / 4.5) | 3.9 | 4.2 |
+| Bytes per done request | 65536 (65536 / 65536) | 65498 | 169474 (169603 / 169345) | 190817 (186512 / 190902 / 192876 / 192979) | 74213 (73861 / 72943 / 73874 / 76175) | 67651 (68293 / 67402 / 67186 / 67722) | 32003 (31952 / 32055) | 18158 (18185 / 18130) | 70682 (71653 / 69711) | 48856 | 57871 |
+
+### coast_rocks_05
+
+| Metric | baseline (h1, 6, chunk) | 0 ms reference | chunk bundle 8, 600 ms | chunk bundle 8 + 4 poses | tile bundle 512 KiB + 4 poses | tile bundle 128 KiB + 4 poses | tile bundle 2 tiles + 4 poses | tile bundle 1 tile + 4 poses | tile bundle 512 KiB, 600 ms | tile bundle 512 KiB + 4 poses, 0 ms | tile bundle 512 KiB, 600 ms, 0 ms |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Seeds | 1,2 | 0 | 1,2 | 1,2,3,4 | 1,2,3,4 | 1,2,3,4 | 1,2 | 1,2 | 1,2 | 0 | 0 |
+| Fallback % | 71.2 (70.5 / 71.9) | 2.4 | 44.5 (46.1 / 42.9) | 11.8 (10.8 / 11.7 / 11.4 / 13.5) | 8.5 (9.6 / 8.0 / 8.3 / 8.0) | 7.7 (7.0 / 7.3 / 9.1 / 7.3) | 67.1 (67.2 / 66.9) | 82.4 (82.3 / 82.5) | 19.1 (20.5 / 17.8) | 1.0 | 2.9 |
+| Longest ms | 13895 (13733 / 14057) | 42 | 4856 (7112 / 2601) | 514 (351 / 571 / 280 / 854) | 296 (302 / 252 / 179 / 451) | 192 (248 / 178 / 178 / 166) | 13432 (13445 / 13419) | 16098 (16075 / 16121) | 381 (426 / 336) | 24 | 30 |
+| Requests | 957 (951 / 962) | 2257 | 388 (381 / 394) | 425 (426 / 428 / 421 / 423) | 721 (729 / 706 / 722 / 725) | 785 (771 / 784 / 785 / 798) | 1063 (1055 / 1071) | 1206 (1206 / 1206) | 550 (546 / 554) | 939 | 596 |
+| Req/s | 47.8 (47.5 / 48.1) | 112.8 | 19.4 (19.0 / 19.7) | 21.2 (21.3 / 21.4 / 21.0 / 21.1) | 36.0 (36.4 / 35.3 / 36.1 / 36.2) | 39.2 (38.5 / 39.2 / 39.2 / 39.9) | 53.1 (52.7 / 53.5) | 60.3 (60.3 / 60.3) | 27.5 (27.3 / 27.7) | 46.9 | 29.8 |
+| Mean in flight | 4.78 (4.79 / 4.76) | 0.69 | 3.67 (3.70 / 3.63) | 3.96 (3.88 / 3.99 / 3.97 / 4.02) | 3.54 (3.54 / 3.55 / 3.57 / 3.52) | 3.86 (3.84 / 3.84 / 3.85 / 3.91) | 5.30 (5.38 / 5.22) | 5.80 (5.80 / 5.80) | 2.94 (2.90 / 2.97) | 0.14 | 0.09 |
+| Aborted | 74 (76 / 71) | 1 | 39 (37 / 41) | 76 (73 / 70 / 74 / 85) | 146 (143 / 133 / 159 / 149) | 129 (121 / 128 / 132 / 135) | 44 (39 / 48) | 70 (73 / 67) | 65 (62 / 68) | 0 | 0 |
+| Fetched MB | 62.7 (62.3 / 63.1) | 152.0 | 146.5 (146.6 / 146.3) | 154.9 (155.4 / 155.1 / 154.6 / 154.4) | 65.7 (65.8 / 65.6 / 65.5 / 65.8) | 63.9 (63.7 / 63.5 / 63.7 / 64.6) | 37.3 (36.7 / 37.9) | 22.8 (22.6 / 22.9) | 57.2 (57.2 / 57.1) | 67.1 | 57.9 |
+| Never drawn MB | 37.5 (37.2 / 37.9) | 95.5 | 93.1 (93.3 / 92.9) | 98.9 (99.5 / 99.0 / 98.7 / 98.5) | 9.6 (9.8 / 9.5 / 9.4 / 9.7) | 7.9 (7.7 / 7.5 / 7.8 / 8.6) | 4.4 (4.7 / 4.2) | 1.7 (1.7 / 1.7) | 1.6 (1.6 / 1.5) | 10.7 | 1.6 |
+| Never drawn % of fetched | 59.9 (59.8 / 60.0) | 62.8 | 63.6 (63.7 / 63.5) | 63.9 (64.0 / 63.8 / 63.8 / 63.8) | 14.6 (14.8 / 14.4 / 14.4 / 14.7) | 12.3 (12.1 / 11.7 / 12.3 / 13.3) | 11.9 (12.8 / 11.1) | 7.7 (7.7 / 7.6) | 2.7 (2.9 / 2.6) | 15.9 | 2.8 |
+| Cut complete s | 1.81 (1.81 / 1.82) | 0.79 | 1.12 (1.14 / 1.10) | 1.11 (1.08 / 1.09 / 1.08 / 1.18) | 0.97 (0.99 / 0.96 / 0.94 / 0.96) | 0.99 (1.00 / 0.93 / 0.98 / 1.04) | 1.48 (1.37 / 1.59) | 1.75 (1.69 / 1.81) | 0.94 (0.97 / 0.91) | 0.79 | 0.67 |
+| MB to cut complete | 4.19 (4.19 / 4.19) | 4.19 | 4.19 (4.19 / 4.19) | 4.19 (4.19 / 4.19 / 4.19 / 4.19) | 1.88 (2.29 / 1.96 / 1.82 / 1.42) | 1.71 (1.93 / 1.66 / 1.66 / 1.60) | 1.92 (1.49 / 2.34) | 1.41 (1.37 / 1.44) | 1.94 (1.92 / 1.96) | 1.37 | 1.37 |
+| First frame s | 0.70 (0.72 / 0.68) | 0.68 | 0.72 (0.74 / 0.71) | 0.72 (0.68 / 0.69 / 0.73 / 0.80) | 0.74 (0.69 / 0.70 / 0.74 / 0.81) | 0.70 (0.68 / 0.69 / 0.72 / 0.72) | 0.70 (0.70 / 0.71) | 0.70 (0.68 / 0.72) | 0.66 (0.66 / 0.65) | 0.78 | 0.66 |
+| Bytes to first frame | 65536 (65536 / 65536) | 458752 | 65536 (65536 / 65536) | 65536 (65536 / 65536 / 65536 / 65536) | 65536 (65536 / 65536 / 65536 / 65536) | 65536 (65536 / 65536 / 65536 / 65536) | 65536 (65536 / 65536) | 86304 (65536 / 107072) | 65536 (65536 / 65536) | 1373920 | 1373920 |
+| GPU ms med | 0.205 (0.209 / 0.200) | 0.529 | 0.571 (0.562 / 0.580) | 0.542 (0.514 / 0.581 / 0.571 / 0.504) | 0.575 (0.524 / 0.596 / 0.592 / 0.586) | 0.554 (0.582 / 0.588 / 0.582 / 0.463) | 0.325 (0.325 / 0.324) | 0.180 (0.180 / 0.180) | 0.608 (0.594 / 0.623) | 0.587 | 0.588 |
+| GPU ms p95 | 0.372 (0.362 / 0.381) | 1.056 | 1.002 (0.997 / 1.006) | 1.051 (1.047 / 1.053 / 1.052 / 1.053) | 1.053 (1.050 / 1.055 / 1.056 / 1.053) | 1.054 (1.055 / 1.054 / 1.054 / 1.055) | 0.777 (0.749 / 0.805) | 0.303 (0.296 / 0.310) | 1.056 (1.057 / 1.056) | 1.053 | 1.049 |
+| GPU ms max | 0.689 (0.675 / 0.702) | 1.245 | 1.273 (1.161 / 1.384) | 1.252 (1.369 / 1.233 / 1.245 / 1.163) | 1.271 (1.241 / 1.255 / 1.357 / 1.229) | 1.280 (1.380 / 1.196 / 1.204 / 1.341) | 0.977 (0.939 / 1.014) | 0.322 (0.316 / 0.328) | 1.217 (1.222 / 1.212) | 1.246 | 1.233 |
+| Upload CPU ms | 0.184 (0.184 / 0.185) | 0.163 | 0.181 (0.182 / 0.181) | 0.232 (0.230 / 0.235 / 0.230 / 0.233) | 0.209 (0.203 / 0.207 / 0.219 / 0.207) | 0.205 (0.205 / 0.200 / 0.203 / 0.210) | 0.251 (0.255 / 0.248) | 0.222 (0.223 / 0.222) | 0.158 (0.158 / 0.158) | 0.226 | 0.157 |
+| Need-to-resident P50 / P95 ms | 1643 (1623 / 1664) / 3464 (3484 / 3444) | 0 / 8 | 179 (185 / 173) / 642 (695 / 589) | 8 (1 / 12 / 1 / 18) / 200 (233 / 225 / 137 / 206) | 65 (72 / 24 / 62 / 101) / 181 (125 / 120 / 154 / 327) | 30 (36 / 35 / 42 / 7) / 137 (242 / 84 / 90 / 133) | 587 (696 / 478) / 1939 (2214 / 1665) | 2074 (2089 / 2059) / 3955 (3956 / 3954) | 0 (0 / 1) / 134 (144 / 124) | 7 / 20 | 6 / 10 |
+| Tiles per request | - | - | - | - | 6.0 (5.9 / 6.1 / 6.0 / 6.0) | 5.2 (5.2 / 5.2 / 5.2 / 5.2) | 1.9 (1.9 / 1.9) | 1.0 (1.0 / 1.0) | 6.2 (6.2 / 6.1) | 4.5 | 5.7 |
+| Bytes per done request | 65536 (65536 / 65536) | 65536 | 392706 (396009 / 389404) | 403051 (399207 / 405750 / 401339 / 405906) | 107759 (105990 / 108519 / 109636 / 106892) | 92242 (93142 / 91836 / 92624 / 91368) | 34578 (34529 / 34627) | 18785 (18781 / 18789) | 110520 (109972 / 111068) | 70932 | 96107 |
+
+
+### Costs the model leaves out
+
+**Fact (measured in the model).** The server built each tile response in memory (`Buffer.concat` of slices of the archive held in RAM): mean 0.04 to 0.13 ms, max 0.99 ms per request; URL length mean 76 to 114 characters, max 636 (the 512 KiB lists; the largest list had 37 tiles).
+**Not modelled, so the numbers above do not contain them:**
+
+1. **Building the response on the server.** A real origin reads the ranges from a disk or an object store. Each range is a read or a sub-request, a request of 5 tiles is 5 to 15 reads (4 to 6 median, 15 to 21 at p95), and a server that must verify, sign or compress each range adds more.
+   With the chunk bundle the server reads 8 whole objects. The model charges one latency draw per request and nothing per range. A per-range cost would raise the tile bundle's latency by some multiple of the number of ranges per request, with 5 on average and up to 37.
+2. **CDN cacheability.** A chunk URL (`/lod/0/c12.bin`) is the same for all clients and is cacheable. A list of tile ranges is a different URL for nearly each request. **Fact:** in seed 1 of `T512-mp` 808 of 835 requests (01) and 718 of 743 (05) had a distinct tile list;
+   only 45.8 % (01) and 48.8 % (05) of the distinct lists of seed 2 (same path, other latency) appeared in seed 1. The chunk bundle's lists are also mostly unique (527 of 557 and 422 of 434 distinct in seed 1; 58.9 % and 31.4 % shared between seeds 1 and 2), so the loss against the chunk bundle is smaller than against single chunk URLs.
+   **Inference:** with tile ranges the edge cache gets a low hit rate on the list, and the origin must serve almost every request; the saving of bytes is paid with origin load unless the server splits the list into cacheable pieces (single tiles or chunks), which is the one-tile case above (72.8 % and 82.4 % fallback at 6 in flight).
+3. **Request size.** The URL is 30 characters per tile list at one tile and 76 to 114 on average at five tiles (about 16 characters per entry); the longest was 636 characters. At 128 KiB the longest was 567 (01) and 349 (05).
+   Chrome and many servers accept URLs up to several KB, but proxies and CDNs often limit the URL near 2 to 8 KB, and a long list is not cacheable by a key of that size. A POST with a body avoids the URL limit and makes the response uncacheable by default.
+   The model set the Node header limit to 1 MiB. A real list for a bundle of 512 KiB of the smallest tiles (about 700 bytes at p10) would have about 750 entries, 12 KB of URL, which is over the limits above. A count cap on the list (not only the byte cap) is then needed.
+4. **Other costs not run:** per-range ETag or integrity checks, HTTP/2 with the tile bundle, a heavier latency tail, the cost of a tile table or a tile archive that is not chunk-aligned (this archive has no tile that crosses a chunk boundary; one that does would need two reads).
+
+### Notes and limits
+
+- **Inference:** the fallback of `T512-mp` on 01 is worse than the chunk bundle because a whole chunk brings the neighbouring tiles of the same copy with it, and the cut needs some of them a moment later; the tile bundle must request them one request later.
+  The data fit this (never-drawn bytes are 4.7 times larger for the chunk bundle on 01 and fallback is 5 points lower), but a run that separates the two effects (chunk bundle with the same wanted-tile ordering) was not made.
+- **Inference:** 05 gains because the chunk bundle on 05 is bandwidth bound: 7.5 MB/s of the 12.5 MB/s on the path (150 MB), so bytes compete with the cut. The tile bundle carries 3.2 MB/s. The mean request of the chunk bundle on 05 lasts 187 ms; the tile bundle's lasts 98 ms.
+- **Fact:** `T1-mp` and `T2-mp` on 05 have a median GPU time of 0.180 and 0.325 ms against 0.575 ms for the others. They draw fewer triangles (427 k and 722 k against 1,039 k) because the cut is coarse while the stream is late; this is the fallback, not a cheaper cut.
+- The statistics use the same window and analysis as before (`analyze-latency.cjs`; fields `tilesPerReq`, `bytesPerReq`, `urlLen*`, `buildMs*` are new). The 0 ms rows are one run each; their seed is irrelevant.
+- Deviations: (1) the small limit is 128 KiB, chosen as 2 chunks (a quarter of 512 KiB), because the median tile is 5.7 to 8.9 KB and the queue seldom holds more than a few tens of KB; (2) the tile counts 1 and 2 and the 0 ms runs without prefetch change were added, not asked for;
+  (3) seeds 1 and 2 only for the cases of the unit and the single horizon.
 
 ## Reproduce
 
@@ -225,6 +345,8 @@ The upload CPU per frame (mean) is 0.10 to 0.16 ms for 01 and 0.16 to 0.25 ms fo
 cd scratch/vt/mesh-gpu && sh build.sh
 sh tools/make-cert.sh   # in scratch/vt/tools; fix the -subj path under Git Bash (see Deviations)
 ./run-baseline.sh && ./run-latency-all.sh && ./run-latency-d.sh && ./run-latency-d2.sh
+./run-tiles.sh && ./run-tiles0.sh && ./run-tiles2.sh   # tile-range bundling
+node report-tiles.cjs
 node report-latency-tables.cjs --main      # the main table
 node report-latency-tables.cjs             # the tables of the appendix
 ```

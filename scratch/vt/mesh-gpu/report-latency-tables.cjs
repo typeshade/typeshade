@@ -32,7 +32,7 @@ const table = (title, head, rows) => {
   console.log(`| ${head.map(() => '---').join(' | ')} |`);
   for (const r of rows) console.log(`| ${r.join(' | ')} |`);
 };
-const MAIN = ['base-0ms', 'base', 'kick', 'h2-f6', 'h1-f12', 'h2-f12', 'h2-f24', 'range0', 'range1', 'group4', 'bundle4', 'bundle8', 'bundle16', 'hz1200', 'hz2000', 'mp', 'D-b8-hz1200', 'D-b8-mp', 'D-b8-h2f12-mp', 'D-h2f24-mp', 'T512-mp', 'T128-mp', 'T512-h600', 'T512-mp-0ms', 'T512-h600-0ms'];
+const MAIN = ['base-0ms', 'base', 'kick', 'h2-f6', 'h1-f12', 'h2-f12', 'h2-f24', 'range0', 'range1', 'group4', 'bundle4', 'bundle8', 'bundle16', 'hz1200', 'hz2000', 'mp', 'D-b8-hz1200', 'D-b8-mp', 'D-b8-h2f12-mp', 'D-h2f24-mp', 'T512-mp', 'T128-mp', 'T512-h600', 'T1-mp', 'T2-mp', 'T512-mp-0ms', 'T512-h600-0ms'];
 if (mainOnly) {
   const head = ['Config', 'Seeds', 'Fallback % 01', 'Longest ms 01', 'Req/s 01', 'Never drawn MB 01', 'Cut complete s 01', 'GPU ms med 01', 'Fallback % 05', 'Longest ms 05', 'Req/s 05', 'Never drawn MB 05', 'Cut complete s 05', 'GPU ms med 05'];
   const rows = MAIN.filter((cfg) => runs['01']?.[cfg]).map((cfg) => {
