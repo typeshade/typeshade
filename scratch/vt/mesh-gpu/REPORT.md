@@ -357,6 +357,7 @@ Under log-normal: fallback 67.6 % and 71.9 %.
    K = 16 has 16 % and K = 36 58 % (01). **Inference, not tested:** the limit is the 6 requests in flight times the
    latency (about 75 requests per second at 80 ms), not the 12.5 MB/s, because the path's need is 3 to 4 MB/s. A larger window, HTTP/2 or
    larger chunks might change it; none was run here.
+   **Update 2026-12-12:** measured in `REPORT-latency.md` (seeds 1 and 2, both assets): the inference holds (queue wait in the client, not the link); HTTP/2 with 24 in flight, a bundled response, and a multi-pose prefetch over a bundle cut fallback to 28 % / 50 %, 25 % / 45 %, and 6.6 % / 11.8 % (01 / 05).
 6. **Fact.** Presenting to a real canvas worked. rAF intervals were 6.0 ms (full K = 1 to 16, lod) and 11.5 ms
    (full K = 64), headless and not vsync. **Inference:** the frame clock follows CPU plus GPU wall time (the loop waits
    for the GPU every frame), so the rAF number is not a refresh rate.

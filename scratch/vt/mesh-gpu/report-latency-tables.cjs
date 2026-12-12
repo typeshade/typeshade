@@ -15,7 +15,8 @@ for (const f of files) {
   (runs[asset] ??= {})[cfg] ??= {};
   runs[asset][cfg][seed ?? '0'] = a;
 }
-const only = process.argv.slice(2);
+const mainOnly = process.argv.includes('--main');
+const only = process.argv.slice(2).filter((a) => a !== '--main');
 const f = (v, d = 1) => (v === null || v === undefined || Number.isNaN(v) ? '-' : Number(v).toFixed(d));
 const cell = (seeds, get, d = 1) => {
   const keys = Object.keys(seeds).sort();
@@ -31,6 +32,19 @@ const table = (title, head, rows) => {
   console.log(`| ${head.map(() => '---').join(' | ')} |`);
   for (const r of rows) console.log(`| ${r.join(' | ')} |`);
 };
+const MAIN = ['base-0ms', 'base', 'kick', 'h2-f6', 'h1-f12', 'h2-f12', 'h2-f24', 'range0', 'range1', 'group4', 'bundle4', 'bundle8', 'bundle16', 'hz1200', 'hz2000', 'mp', 'D-b8-hz1200', 'D-b8-mp', 'D-b8-h2f12-mp', 'D-h2f24-mp'];
+if (mainOnly) {
+  const head = ['Config', 'Seeds', 'Fallback % 01', 'Longest ms 01', 'Req/s 01', 'Never drawn MB 01', 'Cut complete s 01', 'GPU ms med 01', 'Fallback % 05', 'Longest ms 05', 'Req/s 05', 'Never drawn MB 05', 'Cut complete s 05', 'GPU ms med 05'];
+  const rows = MAIN.filter((cfg) => runs['01']?.[cfg]).map((cfg) => {
+    const one = (asset) => {
+      const r = runs[asset][cfg];
+      return [cell(r, (a) => a.fallbackPct), cell(r, (a) => a.longestFallbackMs, 0), cell(r, (a) => a.requestsPerS), cell(r, (a) => a.mbNeverDrawn), cell(r, (a) => a.completeS, 2), cell(r, (a) => a.gpuMedian, 3)];
+    };
+    return [cfg, Object.keys(runs['01'][cfg]).sort().join(','), ...one('01'), ...one('05')];
+  });
+  table('Main comparison (mean of seeds, then each seed in order)', head, rows);
+  process.exit(0);
+}
 for (const asset of ['01', '05']) {
   const list = cfgs(asset).sort(order);
   const c = (get, d) => (cfg) => cell(runs[asset][cfg], get, d);
@@ -48,8 +62,13 @@ for (const asset of ['01', '05']) {
   );
   table(
     'GPU ms per frame',
-    ['Config', 'Median', 'p95', 'Max', 'Max submission', 'Upload CPU ms mean'],
-    rows([c((a) => a.gpuMedian, 3), c((a) => a.gpuP95, 3), c((a) => a.gpuMax, 3), c((a) => a.maxSubmissionMs, 3), c((a) => a.upMs.mean, 3)]),
+    ['Config', 'Median', 'p95', 'Max', 'Max submission', 'Upload CPU ms mean', 'Triangles per frame (mean)'],
+    rows([c((a) => a.gpuMedian, 3), c((a) => a.gpuP95, 3), c((a) => a.gpuMax, 3), c((a) => a.maxSubmissionMs, 3), c((a) => a.upMs.mean, 3), c((a) => a.trisMean, 0)]),
+  );
+  table(
+    'Loader state during the path',
+    ['Config', 'Mean request duration ms', 'Frames with queue above free slots %', 'Frames with empty queue %', 'Server max concurrent'],
+    rows([c((a) => a.meanDurationMs, 0), c((a) => a.saturatedPct, 1), c((a) => a.emptyQueuePct, 1), c((a) => a.serverMaxInFlight, 0)]),
   );
   const s = (k, p) => c((a) => a.split[k][p], 0);
   table(

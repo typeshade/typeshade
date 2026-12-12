@@ -110,6 +110,21 @@ function analyze(rec) {
     gpuP95: gpu.p95,
     gpuMax: gpu.max,
     maxSubmissionMs: r.summary.maxSubmissionMs,
+    trisMean: r.summary.tris.mean,
+    meanDurationMs: flightMs / Math.max(1, inPath.length),
+    saturatedPct: samples.length ? (100 * samples.filter((x) => x.queued > r.config.inflight - x.active).length) / samples.length : null,
+    emptyQueuePct: samples.length ? (100 * samples.filter((x) => x.queued === 0).length) / samples.length : null,
+    serverMaxInFlight: (() => {
+      const ev = [];
+      for (const e of rec.server.log) {
+        ev.push([e.arrived, 1], [e.doneAt || e.arrived, -1]);
+      }
+      ev.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+      let c = 0;
+      let m = 0;
+      for (const [, d] of ev) m = Math.max(m, (c += d));
+      return m;
+    })(),
     upMs: r.summary.upMs,
     tilesNeeded: split.total.length,
     split: Object.fromEntries(Object.entries(split).map(([k, v]) => [k, { p50: pct(v, 50), p95: pct(v, 95), mean: mean(v) }])),
