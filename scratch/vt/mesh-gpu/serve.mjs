@@ -22,6 +22,7 @@ const sigma = Number(opt('sigma', '0.5'));
 const asset = opt('asset', 'coast_rocks_01');
 const seed = Number(opt('seed', '1'));
 const protocol = opt('protocol', 'h1');
+const sceneName = opt('scene', '');
 const CHUNK = bandwidth ? 16 * 1024 : 256 * 1024;
 const startedAt = performance.now();
 
@@ -81,6 +82,7 @@ const chunkFiles = readdirSync(tileDir)
   .sort((a, b) => Number(a.slice(1, -4)) - Number(b.slice(1, -4)));
 const chunkBuffers = chunkFiles.map((f) => readFileSync(join(tileDir, f)));
 const archive = Buffer.concat(chunkBuffers);
+const sceneFile = sceneName ? readFileSync(join(work, `scene-${asset.replace('coast_rocks_', '')}-${sceneName}.bin`)) : null;
 const fileCache = new Map();
 const fileBuffer = (file) => {
   if (!fileCache.has(file)) fileCache.set(file, readFileSync(file));
@@ -132,6 +134,21 @@ const handler = async (req, res) => {
     extra['x-build-ms'] = String(performance.now() - t0);
     key = `tiles?${params.get('l')}`;
     buildMs = performance.now() - t0;
+  } else if (path === '/scene.bin' && sceneFile) {
+    rangeHeader = req.headers.range ?? '';
+    const r = /^bytes=(\d+)-(\d*)$/.exec(rangeHeader);
+    if (r) {
+      const start = Number(r[1]);
+      const end = Math.min(sceneFile.length - 1, r[2] === '' ? sceneFile.length - 1 : Number(r[2]));
+      if (start > end) {
+        res.writeHead(416);
+        return res.end();
+      }
+      body = sceneFile.subarray(start, end + 1);
+      status = 206;
+      extra['Content-Range'] = `bytes ${start}-${end}/${sceneFile.length}`;
+    } else body = sceneFile;
+    key = `${path}|${rangeHeader}`;
   } else if ((m = /^\/lod\/(\d+)\/archive\.bin$/.exec(path))) {
     rangeHeader = req.headers.range ?? '';
     const r = /^bytes=(\d+)-(\d*)$/.exec(rangeHeader);
@@ -195,7 +212,7 @@ const handler = async (req, res) => {
   entry.doneAt = performance.now() - startedAt;
 };
 
-const label = `mesh-gpu server :${port} protocol=${protocol} dist=${dist} latency=${base} median=${median} sigma=${sigma} seed=${seed} bandwidth=${bandwidth || 'unlimited'} chunks=${chunkBuffers.length} archive=${archive.length}`;
+const label = `mesh-gpu server :${port} protocol=${protocol} dist=${dist} latency=${base} median=${median} sigma=${sigma} seed=${seed} bandwidth=${bandwidth || 'unlimited'} chunks=${chunkBuffers.length} archive=${archive.length} scene=${sceneName || 'none'}${sceneFile ? ' ' + sceneFile.length : ''}`;
 if (protocol === 'h2') {
   const dir = join(root, '..', 'tools', 'cert');
   createSecureServer({ key: readFileSync(join(dir, 'key.pem')), cert: readFileSync(join(dir, 'cert.pem')), allowHTTP1: true, maxHeaderListSize: 1 << 20 }, handler).listen(port, () => console.log(label));

@@ -85,7 +85,42 @@ function analyze(rec) {
     prevT = f.t;
   }
   const gpu = r.summary.gpuMs;
+  const scene = reqs.length && reqs[0].batch === 'scene';
+  const phaseOf = (t) => {
+    const u = (t - p0) / win;
+    return u >= 0.28 && u < 0.8 ? 'horizon' : 'other';
+  };
+  const sceneStats = (sel) => {
+    const rs = inPath.filter((q) => sel(q.dispatch));
+    const fin = rs.filter((q) => !q.aborted);
+    const wantedTiles = rs.reduce((a, q) => a + q.tiles, 0);
+    const joined = rs.filter((q) => q.tiles >= 2).reduce((a, q) => a + q.tiles, 0);
+    const spanB = fin.reduce((a, q) => a + q.spanBytes, 0);
+    const wantB = fin.reduce((a, q) => a + q.wantedBytes, 0);
+    const ss = samples.filter((x) => sel(x.t) && x.queued > 0);
+    const queuedSum = ss.reduce((a, x) => a + x.queued, 0);
+    return {
+      requests: rs.length,
+      tilesPerReq: mean(rs.map((q) => q.tiles)),
+      spanTilesPerReq: mean(rs.map((q) => q.spanTiles)),
+      spanKB: mean(rs.map((q) => q.spanBytes)) / 1024,
+      joinedPct: wantedTiles ? (100 * joined) / wantedTiles : null,
+      fillPct: spanB ? (100 * wantB) / spanB : null,
+      gapMB: (spanB - wantB) / 1e6,
+      runs0PerTilePct: queuedSum ? (100 * ss.reduce((a, x) => a + x.runs0, 0)) / queuedSum : null,
+      runsGPerTilePct: queuedSum ? (100 * ss.reduce((a, x) => a + x.runsG, 0)) / queuedSum : null,
+    };
+  };
+  const sceneAll = scene ? sceneStats(() => true) : null;
+  const scenePhase = scene ? { horizon: sceneStats((t) => phaseOf(t) === 'horizon'), other: sceneStats((t) => phaseOf(t) === 'other') } : null;
+  const gapMBTotal = scene ? reqs.filter((q) => !q.aborted).reduce((a, q) => a + (q.spanBytes - q.wantedBytes), 0) / 1e6 : null;
   return {
+    scene: sceneAll,
+    scenePhase,
+    gapMBTotal,
+    spansPerFrame: scene ? r.path.requests / r.frames.length : null,
+    indexBytes: r.total.indexBytes ?? null,
+    bootBytes: r.total.bootBytes ?? null,
     fallbackPct: r.summary.fallbackPct,
     longestFallbackMs: longest,
     requests: r.path.requests,

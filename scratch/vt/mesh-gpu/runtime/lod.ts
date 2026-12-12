@@ -116,6 +116,7 @@ export interface LodConfig {
   uploadMsCap: number;
   poolBytes: number;
   tint: number;
+  bootBytes: number;
 }
 
 export class Lod {
@@ -130,6 +131,9 @@ export class Lod {
   prev: { pose: Pose; t: number } | null = null;
   firstTileBytes = 0;
   frontMatter = 0;
+  indexBytes = 0;
+  bootBytes = 0;
+  readonly sceneMode: boolean;
   readonly tileMode: boolean;
   readonly frontKey: number;
   readonly tileWant = new Map<number, { wantedAt: number; needAt: number | null }>();
@@ -142,19 +146,43 @@ export class Lod {
     private now: () => number,
   ) {
     this.loader = new MultiLoader(cfg.loader);
-    this.tileMode = cfg.loader.batch === 'tiles';
+    this.sceneMode = cfg.loader.batch === 'scene';
+    this.tileMode = cfg.loader.batch === 'tiles' || this.sceneMode;
     this.frontKey = this.tileMode ? KEY - 1 : 0;
     this.ready = placements.map(() => false);
   }
 
   async boot() {
     await MeshoptDecoder.ready;
-    const first = await (await fetch('/lod/0/c0.bin', { cache: 'no-store' })).arrayBuffer();
+    const bootRange = this.cfg.bootBytes;
+    const first = this.sceneMode
+      ? await (await fetch('/scene.bin?boot=1', { cache: 'no-store', headers: { Range: `bytes=0-${bootRange - 1}` } })).arrayBuffer()
+      : await (await fetch('/lod/0/c0.bin', { cache: 'no-store' })).arrayBuffer();
     this.loader.requests++;
     this.loader.bytesFetched += first.byteLength;
     this.set = parseFirstBlock(first.slice(0));
     const firstBytes = new Uint8Array(first);
-    if (this.tileMode) {
+    this.bootBytes = first.byteLength;
+    if (this.sceneMode) {
+      const front = Math.min(...this.set.tiles.map((t) => t.offset));
+      const view = new DataView(first);
+      if (new TextDecoder().decode(firstBytes.subarray(front, front + 8)) !== 'TSSCN001') throw new Error('bad scene magic');
+      const K = view.getUint32(front + 8, true);
+      const T = view.getUint32(front + 12, true);
+      this.indexBytes = K * T * 4 + 16;
+      if (front + this.indexBytes > first.byteLength) throw new Error(`scene index ${front + this.indexBytes} exceeds boot read ${first.byteLength}`);
+      const records: { key: number; off: number; len: number }[] = [];
+      for (let c = 0; c < K; c++)
+        for (let t = 0; t < T; t++) records.push({ key: c * KEY + t, off: view.getUint32(front + 16 + (c * T + t) * 4, true), len: this.set.tiles[t].length });
+      records.sort((a, b) => a.off - b.off);
+      this.loader.sceneKeys = records.map((r) => r.key);
+      this.loader.sceneOff = records.map((r) => r.off);
+      this.loader.sceneLen = records.map((r) => r.len);
+      records.forEach((r, i) => this.loader.sceneRank.set(r.key, i));
+      for (const r of records) if (r.off + r.len <= first.byteLength) this.loader.chunks.set(r.key, firstBytes.subarray(r.off, r.off + r.len));
+      this.loader.chunks.set(this.frontKey, firstBytes.subarray(0, front));
+      for (let c = 0; c < this.ready.length; c++) this.ready[c] = true;
+    } else if (this.tileMode) {
       this.loader.chunks.set(this.frontKey, firstBytes.subarray(0, Math.min(...this.set.tiles.map((t) => t.offset))));
       for (const t of this.set.tiles) if (t.offset + t.length <= this.set.chunkBytes) this.loader.chunks.set(t.index, firstBytes.subarray(t.offset, t.offset + t.length));
     } else this.loader.chunks.set(0, firstBytes);
@@ -195,6 +223,10 @@ export class Lod {
         if (cls === 0) {
           visibleCopies++;
           if (cut.fallback) fallback = true;
+          if (this.sceneMode && cut.draw.some((t) => !this.pool.resident(c, t))) {
+            fallback = true;
+            unready++;
+          }
           cuts.push({ copy: c, draw: cut.draw });
         }
         const absent = cut.draw.filter((t) => !this.pool.resident(c, t)).map((t) => ({ tile: t, distance: distanceToBox(f.eye, t.lo, t.hi) }));
