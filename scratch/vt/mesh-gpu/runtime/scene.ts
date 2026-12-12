@@ -9,10 +9,30 @@ export interface Placement {
   quarterTurns: number;
 }
 
-export const PITCH = 50;
+export interface SceneSpec {
+  pitch: number;
+  low: number;
+  look: number;
+  orbitRadius: number;
+  orbitAhead: number;
+  orbitY: number;
+  pivot: Vec3;
+  near: number;
+  minFar: number;
+}
+
+export const SPECS: Record<string, SceneSpec> = {
+  coast_rocks_01: { pitch: 50, low: 3.3, look: 60, orbitRadius: 7, orbitAhead: 8, orbitY: 0.2, pivot: [-2.3982, 0, -5.6342], near: 0.2, minFar: 600 },
+  coast_rocks_05: { pitch: 4, low: 1.5, look: 4.8, orbitRadius: 0.7, orbitAhead: 0.65, orbitY: 0.4, pivot: [0.168, 0, -0.228], near: 0.016, minFar: 48 },
+};
+export let spec: SceneSpec = SPECS.coast_rocks_01;
+export const setAsset = (name: string) => {
+  spec = SPECS[name];
+  if (!spec) throw new Error(`unknown asset ${name}`);
+};
 
 export const gridSide = (k: number) => Math.ceil(Math.sqrt(k));
-export const sceneExtent = (k: number) => gridSide(k) * PITCH;
+export const sceneExtent = (k: number) => gridSide(k) * spec.pitch;
 
 export function placeCopies(k: number, pivot: Vec3): Placement[] {
   const side = gridSide(k);
@@ -30,7 +50,7 @@ export function placeCopies(k: number, pivot: Vec3): Placement[] {
     const col0: Vec3 = [c * m, 0, -s * m];
     const col1: Vec3 = [0, 1, 0];
     const col2: Vec3 = [s, 0, c];
-    const center: Vec3 = [(i - (side - 1) / 2) * PITCH, 0, (j - (side - 1) / 2) * PITCH];
+    const center: Vec3 = [(i - (side - 1) / 2) * spec.pitch, 0, (j - (side - 1) / 2) * spec.pitch];
     const rp: Vec3 = [col0[0] * pivot[0] + col2[0] * pivot[2], 0, col0[2] * pivot[0] + col2[2] * pivot[2]];
     const t: Vec3 = [center[0] - rp[0], 0, center[2] - rp[2]];
     const model = new Float32Array([...col0, 0, ...col1, 0, ...col2, 0, ...t, 1]);
@@ -84,7 +104,7 @@ export const localFrame = (frame: Frame, p: Placement): LocalFrame => {
 
 export const makeSceneFrame = (pose: Pose, width: number, height: number, far: number): Frame => {
   const view = lookAt(pose.eye, pose.target);
-  const proj = perspective(FOV, width / height, 0.2, far);
+  const proj = perspective(FOV, width / height, spec.near, far);
   const viewProj = multiply(proj, view);
   return { ...pose, viewProj, planes: frustumPlanes(viewProj), fovY: FOV, height };
 };
@@ -94,17 +114,18 @@ const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const lerp3 = (a: Vec3, b: Vec3, t: number): Vec3 => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
 
-const LOW = 3.3;
 
 export function scenePose(u: number, k: number): Pose {
   const L = sceneExtent(k);
+  const LOW = spec.low;
+  const sc = spec.pitch / 50;
   const heading: Vec3 = [Math.SQRT1_2, 0, -Math.SQRT1_2];
   const side: Vec3 = [Math.SQRT1_2, 0, Math.SQRT1_2];
-  const startEye: Vec3 = [0, 0.85 * L + 10, 1.35 * L + 10];
+  const startEye: Vec3 = [0, 0.85 * L + 10 * sc, 1.35 * L + 10 * sc];
   const startTarget: Vec3 = [0, 0, 0];
   const flightStart: Vec3 = [-0.4 * L, LOW, 0.4 * L];
   const flightEnd: Vec3 = [0.34 * L, LOW, -0.34 * L];
-  const look = (eye: Vec3): Vec3 => [eye[0] + heading[0] * 60, eye[1] - 1.2, eye[2] + heading[2] * 60];
+  const look = (eye: Vec3): Vec3 => [eye[0] + heading[0] * spec.look, eye[1] - 1.2 * sc, eye[2] + heading[2] * spec.look];
   const a = smooth(clamp01(u / 0.28));
   if (u < 0.28) {
     const y = Math.exp(lerp(Math.log(startEye[1]), Math.log(LOW), a));
@@ -116,17 +137,17 @@ export function scenePose(u: number, k: number): Pose {
   if (u < 0.8) {
     const e = lerp3(flightStart, flightEnd, f);
     const sway = Math.sin(f * Math.PI * 3) * 0.03 * L;
-    const eye: Vec3 = [e[0] + side[0] * sway, LOW + 0.4 * Math.sin(f * Math.PI * 7), e[2] + side[2] * sway];
+    const eye: Vec3 = [e[0] + side[0] * sway, LOW + 0.4 * sc * Math.sin(f * Math.PI * 7), e[2] + side[2] * sway];
     const yaw = Math.sin(f * Math.PI * 2) * 0.35;
     const dir: Vec3 = [heading[0] * Math.cos(yaw) - heading[2] * Math.sin(yaw), 0, heading[0] * Math.sin(yaw) + heading[2] * Math.cos(yaw)];
-    return { eye, target: [eye[0] + dir[0] * 60, eye[1] - 1.2, eye[2] + dir[2] * 60] };
+    return { eye, target: [eye[0] + dir[0] * spec.look, eye[1] - 1.2 * sc, eye[2] + dir[2] * spec.look] };
   }
   const o = clamp01((u - 0.8) / 0.2);
   const end: Vec3 = [flightEnd[0], LOW, flightEnd[2]];
-  const center: Vec3 = [end[0] + heading[0] * 8, 0.2, end[2] + heading[2] * 8];
+  const center: Vec3 = [end[0] + heading[0] * spec.orbitAhead, spec.orbitY, end[2] + heading[2] * spec.orbitAhead];
   const angle = Math.PI + o * Math.PI * 1.5;
-  const eye: Vec3 = [center[0] + 7 * Math.cos(angle), LOW + 0.5 + 0.8 * Math.sin(o * Math.PI), center[2] + 7 * Math.sin(angle)];
+  const eye: Vec3 = [center[0] + spec.orbitRadius * Math.cos(angle), LOW + 0.5 * sc + 0.8 * sc * Math.sin(o * Math.PI), center[2] + spec.orbitRadius * Math.sin(angle)];
   return { eye, target: center };
 }
 
-export const farPlane = (k: number) => Math.max(600, 3.5 * sceneExtent(k));
+export const farPlane = (k: number) => Math.max(spec.minFar, 3.5 * sceneExtent(k));

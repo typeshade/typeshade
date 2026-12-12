@@ -18,6 +18,7 @@ const dist = opt('dist', 'const');
 const base = Number(opt('latency', '0'));
 const median = Number(opt('median', String(base)));
 const sigma = Number(opt('sigma', '0.5'));
+const asset = opt('asset', 'coast_rocks_01');
 const seed = Number(opt('seed', '1'));
 const CHUNK = bandwidth ? 16 * 1024 : 256 * 1024;
 const startedAt = performance.now();
@@ -65,9 +66,9 @@ const route = (url) => {
   if (path === '/' || path === '/index.html') return { file: join(root, 'index.html'), net: false };
   if (path === '/app.js') return { file: join(root, 'out', 'app.js'), net: false };
   let m = /^\/full\/(\d+)\/mesh\.(bin|gltf)$/.exec(path);
-  if (m) return { file: join(work, 'src', m[2] === 'bin' ? 'coast_rocks_01.bin' : 'coast_rocks_01_2k.gltf'), net: true };
+  if (m) return { file: join(work, 'src', m[2] === 'bin' ? `${asset}.bin` : `${asset}_2k.gltf`), net: true };
   m = /^\/lod\/(\d+)\/(c\d+\.bin)$/.exec(path);
-  if (m) return { file: join(work, 'tiles64', m[2]), net: true };
+  if (m) return { file: join(work, asset === 'coast_rocks_01' ? 'tiles64' : `tiles64-${asset}`, m[2]), net: true };
   return null;
 };
 

@@ -5,7 +5,7 @@ import { parseFirstBlock, type Tile, type Tileset } from '../../geo/runtime/form
 import { type Setup, type DrawItem, Planner, bindGroupFor, bounds, nextFrame, renderFrame } from './gpu';
 import { makeSceneFrame, localFrame, worldBox, farPlane, type Placement } from './scene';
 
-const KEY = 1024;
+export const KEY = 4096;
 
 export interface Want {
   key: number;

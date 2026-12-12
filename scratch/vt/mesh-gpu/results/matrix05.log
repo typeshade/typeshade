@@ -1,0 +1,17 @@
+=== 05-full-k1-0ms
+mesh-gpu server :8123 dist=const latency=0 median=0 sigma=0.5 seed=1 bandwidth=unlimited
+=== 05-full-k16-0ms
+mesh-gpu server :8123 dist=const latency=0 median=0 sigma=0.5 seed=1 bandwidth=unlimited
+=== 05-full-k64-0ms
+mesh-gpu server :8123 dist=const latency=0 median=0 sigma=0.5 seed=1 bandwidth=unlimited
+=== 05-lod2-k1-0ms
+mesh-gpu server :8123 dist=const latency=0 median=0 sigma=0.5 seed=1 bandwidth=unlimited
+=== 05-lod2-k16-0ms
+mesh-gpu server :8123 dist=const latency=0 median=0 sigma=0.5 seed=1 bandwidth=unlimited
+=== 05-lod2-k64-0ms
+mesh-gpu server :8123 dist=const latency=0 median=0 sigma=0.5 seed=1 bandwidth=unlimited
+=== 05-lod2-k64-ln
+mesh-gpu server :8123 dist=lognormal latency=0 median=80 sigma=0.6 seed=1 bandwidth=12500000
+=== 05-lod1-k64-0ms
+mesh-gpu server :8123 dist=const latency=0 median=0 sigma=0.5 seed=1 bandwidth=unlimited
+ALLDONE05

@@ -1,12 +1,13 @@
 import { type Frame } from '../../geo/runtime/camera';
 import { type Setup, Planner, nextFrame, percentile, setup, summary } from './gpu';
 import { loadFull, runFullPath, stillFull } from './full';
-import { Lod, type LodFrame } from './lod';
-import { copyTable, farPlane, makeSceneFrame, placeCopies, scenePose, type Placement } from './scene';
+import { Lod, KEY, type LodFrame } from './lod';
+import { copyTable, farPlane, makeSceneFrame, placeCopies, scenePose, setAsset, spec, type Placement } from './scene';
 
 const params = new URLSearchParams(location.search);
 const num = (k: string, d: number) => Number(params.get(k) ?? d);
 const config = {
+  asset: params.get('asset') ?? 'coast_rocks_01',
   mode: params.get('mode') ?? 'lod',
   k: num('k', 1),
   thr: num('thr', 2),
@@ -68,8 +69,9 @@ async function runFull(s: Setup, placements: Placement[], planner: Planner) {
   const g = gpuByFrame(firstId + 1);
   const rows = frames.map((f) => ({ ...f, gpuMs: g.get(f.frame)?.ms ?? null, gpuSubs: g.get(f.frame)?.subs ?? 0, gpuMax: g.get(f.frame)?.max ?? null }));
   const withGpu = rows.filter((r) => r.gpuMs !== null);
+  if (config.still) await stillFull(s, load, config.k, planner, config.stillU, config.tint);
   await waitStill('still');
-  const trisFull = 679936 * config.k;
+  const trisFull = load.items[0].tris * config.k;
   return {
     firstFrame,
     load: { ...load, items: undefined },
@@ -154,7 +156,7 @@ async function runLod(s: Setup, placements: Placement[], planner: Planner) {
   const out = rows.map((r) => ({ ...r, gpuMs: g.get(r.frame)?.ms ?? null, gpuSubs: g.get(r.frame)?.subs ?? 0, gpuMax: g.get(r.frame)?.max ?? null }));
   const withGpu = out.filter((r) => r.gpuMs !== null);
   const fallbackFrames = out.filter((r) => r.fallback).length;
-  const usedBytes = [...lod.everDrawn].reduce((n, key) => n + lod.set.tiles[key % 1024].length, 0);
+  const usedBytes = [...lod.everDrawn].reduce((n, key) => n + lod.set.tiles[key % KEY].length, 0);
   const result = {
     firstFrame,
     complete,
@@ -173,7 +175,7 @@ async function runLod(s: Setup, placements: Placement[], planner: Planner) {
       wallMs: summary(out.map((r) => r.wallMs)),
       rafMs: summary(out.slice(1).map((r) => r.raf)),
       tris: summary(out.map((r) => r.tris)),
-      trisPctOfFull: (100 * (out.reduce((a, r) => a + r.tris, 0) / out.length)) / (679936 * config.k),
+      trisPctOfFull: (100 * (out.reduce((a, r) => a + r.tris, 0) / out.length)) / (lod.set.fullTris * config.k),
       draws: summary(out.map((r) => r.draws)),
       visibleCopies: summary(out.map((r) => r.visibleCopies)),
       fallbackFrames,
@@ -228,7 +230,8 @@ async function runLod(s: Setup, placements: Placement[], planner: Planner) {
   const results: Record<string, unknown> = { config, adapter: null };
   try {
     window.__phase = 'setup';
-    const placements = placeCopies(config.k, [-2.3982, 0, -5.6342]);
+    setAsset(config.asset);
+    const placements = placeCopies(config.k, spec.pivot);
     const s0 = performance.now();
     const s = await setup(canvas, config.width, config.height, copyTable(placements));
     results.setup = { ms: performance.now() - s0, adapter: s.adapterInfo, limits: s.limits, format: s.format };
