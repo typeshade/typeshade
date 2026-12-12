@@ -1,0 +1,57 @@
+# Replay: 8 traces, frames 456/470/409/482/531/403/569/535, unique tiles (without the 14 pinned) 292/237/314/348/291/270/256/338, tile 18496 B
+
+## Cache policies (mean over traces)
+
+| Capacity | Policy | Hit rate | Miss frames | Tiles fetched | Tiles fetched again | MB fetched again |
+| --- | --- | --- | --- | --- | --- | --- |
+| 450 | LRU | 98.6 % | 17.8 % | 293 | 0 | 0.00 |
+| 450 | LRU + hierarchy | 98.6 % | 17.8 % | 293 | 0 | 0.00 |
+| 450 | SLRU | 98.6 % | 17.8 % | 293 | 0 | 0.00 |
+| 450 | W-TinyLFU | 98.6 % | 17.8 % | 293 | 0 | 0.00 |
+| 450 | Spatial score (lambda 3) + hierarchy | 98.6 % | 17.8 % | 293 | 0 | 0.00 |
+| 450 | Spatial score (lambda 30) + hierarchy | 98.6 % | 17.8 % | 293 | 0 | 0.00 |
+| 450 | Belady OPT (upper bound) | 98.6 % | 17.8 % | 293 | 0 | 0.00 |
+| 192 | LRU | 98.5 % | 19.5 % | 305 | 12 | 0.22 |
+| 192 | LRU + hierarchy | 98.5 % | 19.5 % | 305 | 12 | 0.22 |
+| 192 | SLRU | 98.5 % | 19.5 % | 306 | 12 | 0.23 |
+| 192 | W-TinyLFU | 97.4 % | 22.1 % | 526 | 233 | 4.31 |
+| 192 | Spatial score (lambda 3) + hierarchy | 98.5 % | 19.6 % | 305 | 12 | 0.22 |
+| 192 | Spatial score (lambda 30) + hierarchy | 94.8 % | 31.0 % | 1055 | 762 | 14.09 |
+| 192 | Belady OPT (upper bound) | 98.6 % | 17.8 % | 293 | 0 | 0.00 |
+| 96 | LRU | 97.1 % | 22.9 % | 613 | 320 | 5.92 |
+| 96 | LRU + hierarchy | 97.2 % | 23.0 % | 550 | 257 | 4.75 |
+| 96 | SLRU | 82.3 % | 33.4 % | 3683 | 3390 | 62.70 |
+| 96 | W-TinyLFU | 92.7 % | 27.8 % | 1461 | 1167 | 21.59 |
+| 96 | Spatial score (lambda 3) + hierarchy | 95.9 % | 25.5 % | 826 | 533 | 9.86 |
+| 96 | Spatial score (lambda 30) + hierarchy | 81.5 % | 43.7 % | 3732 | 3439 | 63.61 |
+| 96 | Belady OPT (upper bound) | 98.4 % | 20.9 % | 326 | 32 | 0.60 |
+| 48 | LRU | 30.2 % | 49.0 % | 15310 | 15016 | 277.74 |
+| 48 | LRU + hierarchy | 34.5 % | 49.0 % | 13468 | 13175 | 243.68 |
+| 48 | SLRU | 27.3 % | 57.9 % | 15927 | 15634 | 289.16 |
+| 48 | W-TinyLFU | 71.4 % | 52.0 % | 5852 | 5559 | 102.82 |
+| 48 | Spatial score (lambda 3) + hierarchy | 69.4 % | 50.8 % | 6181 | 5888 | 108.90 |
+| 48 | Spatial score (lambda 30) + hierarchy | 58.3 % | 63.3 % | 8504 | 8211 | 151.87 |
+| 48 | Belady OPT (upper bound) | 75.0 % | 48.9 % | 4932 | 4638 | 85.79 |
+
+## CDN model and aligned blocks (Morton layout of the v2 archive, all users, LRU 450 + hierarchy per user)
+
+Users: 8. A user fetch = a tile miss. CDN hit = repeat of a block over all users' requests (infinite CDN cache). Client block mode = the client requests whole aligned blocks and keeps them.
+
+| Block | CDN hit rate | Origin MB (all users) | Block requests per user | MB per user (block mode) | Tile fetches per user | Range requests per user (merged per frame) | MB per user (tile mode) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 16 KiB | 87.0 % | 10.9 | 376 | 6.2 | 293 | 224 | 5.4 |
+| 64 KiB | 93.8 % | 12.4 | 115 | 7.5 | 293 | 224 | 5.4 |
+| 256 KiB | 97.8 % | 14.4 | 38 | 9.9 | 293 | 224 | 5.4 |
+| 1024 KiB | 99.3 % | 17.8 | 12 | 12.6 | 293 | 224 | 5.4 |
+| 4096 KiB | 99.8 % | 21.0 | 3 | 14.2 | 293 | 224 | 5.4 |
+
+## Layout from recorded access (built from traces 0..3, tested on traces 4..7)
+
+| Layout | Block | CDN hit rate (test users) | Block requests per user | MB per user (block mode) | Range requests per user (merged per frame) |
+| --- | --- | --- | --- | --- | --- |
+| Morton by level | 64 KiB | 88.1 % | 113 | 7.4 | 229 |
+| First-touch order of training paths | 64 KiB | 88.5 % | 115 | 7.6 | 233 |
+| Morton by level | 256 KiB | 95.6 % | 38 | 9.9 | 229 |
+| First-touch order of training paths | 256 KiB | 95.7 % | 38 | 9.8 | 233 |
+| Morton by level | 1024 KiB | 98.6 % | 12 | 12.8 | 229 |
+| First-touch order of training paths | 1024 KiB | 98.6 % | 12 | 12.3 | 233 |

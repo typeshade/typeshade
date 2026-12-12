@@ -1,0 +1,73 @@
+=== 01-bundle4-s1
+mesh-gpu server :8123 protocol=h1 dist=lognormal latency=0 median=80 sigma=0.6 seed=1 bandwidth=12500000 chunks=90 archive=5851488
+exit 0
+=== 01-bundle4-s2
+mesh-gpu server :8123 protocol=h1 dist=lognormal latency=0 median=80 sigma=0.6 seed=2 bandwidth=12500000 chunks=90 archive=5851488
+exit 0
+=== 05-bundle4-s1
+mesh-gpu server :8123 protocol=h1 dist=lognormal latency=0 median=80 sigma=0.6 seed=1 bandwidth=12500000 chunks=95 archive=6212238
+exit 0
+=== 05-bundle4-s2
+mesh-gpu server :8123 protocol=h1 dist=lognormal latency=0 median=80 sigma=0.6 seed=2 bandwidth=12500000 chunks=95 archive=6212238
+exit 0
+=== 01-bundle16-s1
+mesh-gpu server :8123 protocol=h1 dist=lognormal latency=0 median=80 sigma=0.6 seed=1 bandwidth=12500000 chunks=90 archive=5851488
+exit 0
+=== 01-bundle16-s2
+mesh-gpu server :8123 protocol=h1 dist=lognormal latency=0 median=80 sigma=0.6 seed=2 bandwidth=12500000 chunks=90 archive=5851488
+exit 0
+=== 05-bundle16-s1
+mesh-gpu server :8123 protocol=h1 dist=lognormal latency=0 median=80 sigma=0.6 seed=1 bandwidth=12500000 chunks=95 archive=6212238
+exit 0
+=== 05-bundle16-s2
+mesh-gpu server :8123 protocol=h1 dist=lognormal latency=0 median=80 sigma=0.6 seed=2 bandwidth=12500000 chunks=95 archive=6212238
+exit 0
+=== 01-D-b8-mp-s1
+mesh-gpu server :8123 protocol=h1 dist=lognormal latency=0 median=80 sigma=0.6 seed=1 bandwidth=12500000 chunks=90 archive=5851488
+exit 0
+=== 01-D-b8-mp-s2
+mesh-gpu server :8123 protocol=h1 dist=lognormal latency=0 median=80 sigma=0.6 seed=2 bandwidth=12500000 chunks=90 archive=5851488
+exit 0
+=== 05-D-b8-mp-s1
+mesh-gpu server :8123 protocol=h1 dist=lognormal latency=0 median=80 sigma=0.6 seed=1 bandwidth=12500000 chunks=95 archive=6212238
+exit 0
+=== 05-D-b8-mp-s2
+mesh-gpu server :8123 protocol=h1 dist=lognormal latency=0 median=80 sigma=0.6 seed=2 bandwidth=12500000 chunks=95 archive=6212238
+exit 0
+=== 01-D-b8-hz1200-s1
+mesh-gpu server :8123 protocol=h1 dist=lognormal latency=0 median=80 sigma=0.6 seed=1 bandwidth=12500000 chunks=90 archive=5851488
+exit 0
+=== 01-D-b8-hz1200-s2
+mesh-gpu server :8123 protocol=h1 dist=lognormal latency=0 median=80 sigma=0.6 seed=2 bandwidth=12500000 chunks=90 archive=5851488
+exit 0
+=== 05-D-b8-hz1200-s1
+mesh-gpu server :8123 protocol=h1 dist=lognormal latency=0 median=80 sigma=0.6 seed=1 bandwidth=12500000 chunks=95 archive=6212238
+exit 0
+=== 05-D-b8-hz1200-s2
+mesh-gpu server :8123 protocol=h1 dist=lognormal latency=0 median=80 sigma=0.6 seed=2 bandwidth=12500000 chunks=95 archive=6212238
+exit 0
+=== 01-D-b8-h2f12-mp-s1
+mesh-gpu server :8123 protocol=h2 dist=lognormal latency=0 median=80 sigma=0.6 seed=1 bandwidth=12500000 chunks=90 archive=5851488
+exit 0
+=== 01-D-b8-h2f12-mp-s2
+mesh-gpu server :8123 protocol=h2 dist=lognormal latency=0 median=80 sigma=0.6 seed=2 bandwidth=12500000 chunks=90 archive=5851488
+exit 0
+=== 05-D-b8-h2f12-mp-s1
+mesh-gpu server :8123 protocol=h2 dist=lognormal latency=0 median=80 sigma=0.6 seed=1 bandwidth=12500000 chunks=95 archive=6212238
+exit 0
+=== 05-D-b8-h2f12-mp-s2
+mesh-gpu server :8123 protocol=h2 dist=lognormal latency=0 median=80 sigma=0.6 seed=2 bandwidth=12500000 chunks=95 archive=6212238
+exit 0
+=== 01-D-h2f24-mp-s1
+mesh-gpu server :8123 protocol=h2 dist=lognormal latency=0 median=80 sigma=0.6 seed=1 bandwidth=12500000 chunks=90 archive=5851488
+exit 0
+=== 01-D-h2f24-mp-s2
+mesh-gpu server :8123 protocol=h2 dist=lognormal latency=0 median=80 sigma=0.6 seed=2 bandwidth=12500000 chunks=90 archive=5851488
+exit 0
+=== 05-D-h2f24-mp-s1
+mesh-gpu server :8123 protocol=h2 dist=lognormal latency=0 median=80 sigma=0.6 seed=1 bandwidth=12500000 chunks=95 archive=6212238
+exit 0
+=== 05-D-h2f24-mp-s2
+mesh-gpu server :8123 protocol=h2 dist=lognormal latency=0 median=80 sigma=0.6 seed=2 bandwidth=12500000 chunks=95 archive=6212238
+exit 0
+ALLDONE

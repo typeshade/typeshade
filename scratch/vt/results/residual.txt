@@ -1,0 +1,21 @@
+none (mid grey 128)              Q= 2 PSNR  51.1 dB  zero tiles   0.0 %  zlib   25115 B  entropy   28152 B  std 28.7
+none (mid grey 128)              Q= 4 PSNR  46.4 dB  zero tiles   0.0 %  zlib   18392 B  entropy   22930 B  std 28.7
+none (mid grey 128)              Q= 8 PSNR  40.7 dB  zero tiles   0.0 %  zlib   12556 B  entropy   17135 B  std 28.7
+none (mid grey 128)              Q=16 PSNR  34.8 dB  zero tiles   0.0 %  zlib    8353 B  entropy   11551 B  std 28.7
+constant image mean              Q= 2 PSNR  52.6 dB  zero tiles   0.0 %  zlib   25776 B  entropy   29302 B  std 19.0
+constant image mean              Q= 4 PSNR  46.8 dB  zero tiles   0.0 %  zlib   18201 B  entropy   23202 B  std 19.0
+constant image mean              Q= 8 PSNR  40.8 dB  zero tiles   0.0 %  zlib   12547 B  entropy   17196 B  std 19.0
+constant image mean              Q=16 PSNR  34.8 dB  zero tiles   0.0 %  zlib    8112 B  entropy   11535 B  std 19.0
+generator                        Q= 2 PSNR  52.9 dB  zero tiles   0.0 %  zlib   28769 B  entropy   32847 B  std 24.6
+generator                        Q= 4 PSNR  46.9 dB  zero tiles   0.0 %  zlib   20249 B  entropy   26727 B  std 24.6
+generator                        Q= 8 PSNR  40.9 dB  zero tiles   0.0 %  zlib   13987 B  entropy   20638 B  std 24.6
+generator                        Q=16 PSNR  34.8 dB  zero tiles   0.0 %  zlib    9219 B  entropy   14689 B  std 24.6
+parent mip, bilinear             Q= 2 PSNR  52.9 dB  zero tiles   0.0 %  zlib   18395 B  entropy   20648 B  std 5.4
+parent mip, bilinear             Q= 4 PSNR  46.9 dB  zero tiles   0.0 %  zlib   12729 B  entropy   14720 B  std 5.4
+parent mip, bilinear             Q= 8 PSNR  41.0 dB  zero tiles   0.0 %  zlib    7963 B  entropy    9103 B  std 5.4
+parent mip, bilinear             Q=16 PSNR  36.4 dB  zero tiles   0.0 %  zlib    3565 B  entropy    3826 B  std 5.4
+parent mip + generator detail    Q= 2 PSNR  52.9 dB  zero tiles   0.0 %  zlib   18892 B  entropy   21662 B  std 5.9
+parent mip + generator detail    Q= 4 PSNR  46.9 dB  zero tiles   0.0 %  zlib   13160 B  entropy   15683 B  std 5.9
+parent mip + generator detail    Q= 8 PSNR  40.9 dB  zero tiles   0.0 %  zlib    8484 B  entropy   10058 B  std 5.9
+parent mip + generator detail    Q=16 PSNR  35.9 dB  zero tiles   0.0 %  zlib    4165 B  entropy    4562 B  std 5.9
+BC7 (bc7enc uber 0) of the original: PSNR 48.5 dB, 16384 B per 128 x 128 tile (8 bpp, fixed), tiles measured 64

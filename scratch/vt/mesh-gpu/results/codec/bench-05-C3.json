@@ -1,0 +1,87 @@
+{
+ "codec": 3,
+ "hdrCodec": 3,
+ "tiles": 593,
+ "bytesIn": 3928973,
+ "startup": {
+  "meshoptMs": 0,
+  "dracoMainMs": 14.200000047683716
+ },
+ "syncDecode": {
+  "medianMs": 0.4900000005960464,
+  "p95Ms": 1.0599999994039535,
+  "meanMs": 0.5123271500883376,
+  "totalMs": 303.81000000238424,
+  "perMBIn": 77.32555046888443,
+  "perMBRaw": 24.605594535371626,
+  "perTileOverLevel": [
+   {
+    "level": 0,
+    "meanMs": 1.1850000023841858
+   },
+   {
+    "level": 1,
+    "meanMs": 1.19375
+   },
+   {
+    "level": 2,
+    "meanMs": 0.9489583333333331
+   },
+   {
+    "level": 3,
+    "meanMs": 0.7831428571542104
+   },
+   {
+    "level": 4,
+    "meanMs": 0.4536189258251043
+   },
+   {
+    "level": 5,
+    "meanMs": 0.22764705884106018
+   }
+  ]
+ },
+ "pools": [
+  {
+   "workers": 2,
+   "readyMs": 31,
+   "workerReadyMs": [
+    30.80000001192093,
+    30
+   ],
+   "totalMs": 532.9000000357628,
+   "tilesPerS": 3338.337398912764,
+   "mbPerS": 22.118444359558985,
+   "availabilityDuring": 0.697294250281849,
+   "mainPostMs": 57.59999990463257,
+   "handlerMs": 2.1999998688697815,
+   "inWorkerMedianMs": 0.5,
+   "inWorkerP95Ms": 1.100000023841858,
+   "inWorkerMeanMs": 0.5349072516467077,
+   "roundTripMedianMs": 2.100000023841858,
+   "roundTripP95Ms": 4.599999964237213
+  },
+  {
+   "workers": 4,
+   "readyMs": 37.40000003576279,
+   "workerReadyMs": [
+    31.80000001192093,
+    37.40000003576279,
+    37.10000002384186,
+    37
+   ],
+   "totalMs": 289.5999999642372,
+   "tilesPerS": 6142.955801863568,
+   "mbPerS": 40.70068715972227,
+   "availabilityDuring": 0.5333855039238162,
+   "mainPostMs": 55.79999905824661,
+   "handlerMs": 2.1999998688697815,
+   "inWorkerMedianMs": 0.5,
+   "inWorkerP95Ms": 1.2000000476837158,
+   "inWorkerMeanMs": 0.5834738620886178,
+   "roundTripMedianMs": 2.299999952316284,
+   "roundTripP95Ms": 5.399999976158142
+  }
+ ],
+ "chrome": "158.0.8127.108"
+}
