@@ -18,7 +18,7 @@ const cell = (seeds, get, d = 1) => {
   return keys.length === 1 ? f(vals[0], d) : `${f(mean(vals), d)} (${vals.map((v) => f(v, d)).join(' / ')})`;
 };
 const NAMES = {
-  base: 'baseline (h1, 6)', 'range1': 'A1 range gap 1', 'h2-f24': 'h2, 24 (600 ms)', 'D-h2f24-mp': 'h2, 24 + 4 poses', 'D-b8-mp': 'chunk bundle 8 + 4 poses', 'T512-mp': 'tile bundle 512 KiB + 4 poses', 'base-0ms': '0 ms reference',
+  base: 'baseline (h1, 6)', 'range1': 'A1 range gap 1', 'h2-f24': 'h2, 24 (600 ms)', 'D-h2f24-mp': 'h2, 24 + 4 poses', 'D-b8-mp': 'chunk bundle 8 + 4 poses', 'T512-mp': 'tile bundle 512 KiB + 4 poses', 'base-0ms': '0 ms reference', 'T512-mp-0ms': 'tile bundle + 4 poses, 0 ms',
 };
 const only = process.argv.slice(2);
 const sceneCfgs = (asset) => Object.keys(runs[asset] ?? {}).filter((c) => c.startsWith('S-')).sort();

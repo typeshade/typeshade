@@ -339,6 +339,98 @@ Seeds: 1 to 4 for `T512-mp` and `T128-mp`, 1 and 2 for `T512-h600`, `T1-mp`, `T2
 - Deviations: (1) the small limit is 128 KiB, chosen as 2 chunks (a quarter of 512 KiB), because the median tile is 5.7 to 8.9 KB and the queue seldom holds more than a few tens of KB; (2) the tile counts 1 and 2 and the 0 ms runs without prefetch change were added, not asked for;
   (3) seeds 1 and 2 only for the cases of the unit and the single horizon.
 
+## Scene layout (COG-style, static files)
+
+Runs of 2026-12-12, same machine and conditions as above (Chrome 158, RTX 2080, driver 610.88, K = 64, lod 2 px, 1920 x 1080, 256 MiB pool, same 20 s path, log-normal median 80 ms sigma 0.6, 12.5 MB/s, four poses 300/600/1,200/2,000 ms).
+Question: with **no server bundling**, only one static file and HTTP Range requests, does a scene-level byte order across all 64 copies remove the scattering that limited A1, and how close does it come to the server-bundled results?
+Code: `build-scene.ts` (archive builder), `runtime/loader.ts` (`batch=scene`), `runtime/lod.ts`, `serve.mjs` (`/scene.bin`, plain static file with Range, one latency draw per request), `run-scene.sh`, `run-scene2.sh`, `report-scene.cjs`. Full tables (all configurations, each seed): `results/scene-tables.md`.
+Big files (339 MB for 01, 352 MB for 05, per order) are in `scratch/vt/work/` and are not committed.
+
+**What was built.**
+- Scene archive, one file per asset: `[front matter][TSSCN001, K, T][index: u32 scene offset of tile (copy, tile)][tile bytes of all 64 copies back to back, no padding]`. Tile lengths come from the shared tile table in the front matter.
+- Index size: 180,992 bytes (01, 64 x 707 x 4) and 151,808 bytes (05, 64 x 593 x 4). The first request is `Range: bytes=0-262143` (256 KiB, fixed). It holds the front matter (27,328 / 20,768 bytes), the index, and the tiles that fit in the rest (54 KB for 01, 90 KB for 05). All 64 copies are ready after this one request (they share one front matter, so the 64 front-matter fetches of the other modes are gone).
+- Orders. All tile centres are taken in world space (`placeCopies` and `worldBox`). The curve is Hilbert over (x, z) on a 2^15 grid, y as tie-break.
+  - **L1**: LOD level first (levels 0 to 6 have 1, 4, 10, 34, 93, 312, 253 tiles per copy for 01), then the Hilbert curve across copies within each level. Levels 0 to 3 of all copies are a prefix.
+  - **L2**: pure world-space Hilbert order of tile centres, all levels interleaved, an ancestor emitted before its first descendant.
+  - **L0** (control, added): copies in Hilbert order of their root, each copy in its own per-copy order (the existing archive layout). It separates "all copies in one file" from "a good order".
+  - No order fitted to the camera path was built (it was optional).
+- Client: the wanted tiles (existing order: pose class, level, distance) are turned into spans. The seed is the first wanted tile. The span grows left or right to the nearer wanted tile while the byte gap between wanted tiles is at most G and the span is at most 1 MiB (cap; the seed alone may exceed it). The request is one `Range: bytes=a-b`. Every tile fully inside the span is kept (gap tiles too). A span is aborted when none of its wanted tiles is wanted any more. Multipart Range was **skipped**.
+- Gap values: G = 0 and G = 64 KiB (main), G = 256 KiB (exploratory, seeds 1 and 2). Gap bytes count as fetched and as never drawn unless the tile is drawn later.
+- Seeds: 1 to 4 for the four main configurations (L1 and L2, G 0 and 64 KiB), 1 and 2 for L0, G = 256 KiB, h2 at 6 and 12 in flight; 1 to 4 for h2 at 24 in flight; one run per asset at 0 ms. 58 runs, 0 harness stops, 0 errors, largest single GPU submission 1.45 ms.
+
+### Summary
+
+1. **Fact. The order decides; one file alone does not.** Fallback % (mean of seeds, 01 / 05), h1, 6 in flight, four poses:
+   L1 G=64 KiB 20.1 / 14.6; L1 G=0 35.5 / 31.9; L1 G=256 KiB 16.5 / 12.4 (seeds 1, 2); L2 G=64 KiB 64.6 / 71.4; L2 G=0 72.2 / 77.5; L0 G=64 KiB 62.3 / 63.9 (seeds 1, 2).
+   Baseline 67.4 / 71.2, A1 60.6 / 65.3. L2 and L0 are no better than A1, and L2 G=0 is worse than the baseline (longest fallback 13.3 s and 15.0 s).
+2. **Fact. L1 removes most of the latency limit with static files.** Need-to-resident P50 / P95 for L1 G=64 KiB: 39 / 121 ms (01) and 66 / 194 ms (05); baseline 122 / 563 and 1,643 / 3,464. Longest fallback 332 ms (01) and 275 ms (05), baseline 12.0 s and 13.9 s.
+3. **Fact. L1 G=64 KiB is near the server tile bundle in bytes, behind it in fallback.** Never drawn MB: 12.0 / 11.4 (of which gap bytes 8.1 / 8.3), tile bundle 12.0 / 9.6, chunk bundle 8 56.3 / 98.9, baseline 30.6 / 37.5. Fallback: 20.1 / 14.6 against tile bundle 11.8 / 8.5 and chunk bundle 8 6.6 / 11.8 (seed ranges 18.8 to 21.0 and 13.1 to 15.9: no overlap with the tile bundle's 10.6 to 13.2 and 8.0 to 9.6).
+   Against the best earlier static configuration (h2, 24 in flight, four poses: 10.7 / 21.7, never drawn 55.0 / 96.5 MB) L1 is 9 points worse on 01 and 7 points better on 05, with 4.6 and 8.5 times fewer never-drawn bytes, over h1 and 6 in flight.
+4. **Fact. G = 0 trades fallback for bytes.** L1 G=0 never draws 3.7 / 3.4 MB (the lowest of every configuration measured in this study, gap bytes 0) but its fallback is 35.5 / 31.9 %. G = 64 KiB halves the fallback for about 8 MB of gap bytes. G = 256 KiB gives 16.5 / 12.4 % and 23.6 / 19.3 MB never drawn (21 MB gap): a small gain for a large waste.
+5. **Fact. h2 adds little to L1 G=64 KiB.** 6 / 12 / 24 in flight: 19.4 / 17.2 / 19.1 % (01) and 16.2 / 12.2 / 13.2 % (05). h1 with 6 in flight gives 20.1 / 14.6 %. The seeds overlap. **Inference:** the spans are few (0.27 to 0.48 per frame) and large enough that 6 in flight is not the limit any more; the remaining fallback is the time of one span (latency plus transfer of about 50 to 80 KB) and the prediction horizon.
+6. **Fact. Cost of the layout.** Bytes to first frame 262,144 (the boot range), against 65,536 for the baseline and chunk bundle. Time to first frame 0.75 s (01) and 0.73 s (05), against 0.72 and 0.70 s. Fetched bytes 46.8 / 65.9 MB (baseline 57.9 / 62.7). The aborted count is high (356 / 233 against 66 / 74) because spans of up to 1 MiB are dropped when the cut moves.
+7. **Fact. 0 ms (L1, G=64 KiB, one run per asset).** Fallback 2.0 / 0.9 % (0 ms reference 3.8 / 2.4, tile bundle 2.1 / 1.0), fetched 54.5 / 70.3 MB, never drawn 18.2 / 15.0 MB (of which gap 9.1 / 9.4), longest fallback 19 / 24 ms. At 0 ms the gap bytes are pure waste; only the latency case pays for them.
+8. **Fact. Cut at the start pose.** Complete after 0.99 s (01) and 0.88 s (05) with 1.68 / 1.70 MB (L1 G=64 KiB). **Deviation:** in scene mode a visible copy whose root tile is not resident counts as fallback (the other modes do not). All 64 roots (64 x 22.9 KB = 1.47 MB for 01) are therefore in this number. **Inference:** the tile bundle's 2.27 / 1.88 MB is smaller than 64 front matters plus 64 roots (3.2 MB for 01), so its "cut complete" is probably reached before every root is resident; the two numbers are not the same definition.
+9. **Fact. GPU.** Median 0.159 ms (01) and 0.542 ms (05), p95 0.272 and 1.052 ms, as for the other modes at full quality. L2 and L0 show lower GPU times (0.145 / 0.245 ms) because they stay in fallback and draw coarser cuts; that is not a cheaper cut.
+
+### Comparison (mean of seeds, then each seed where the cell has them)
+
+Columns are the committed results of baseline, A1 (`range1`), h2 24 in flight (`h2-f24`, 600 ms horizon, and `D-h2f24-mp`, four poses), chunk bundle 8 + four poses, tile bundle 512 KiB + four poses, the 0 ms reference, and the new configurations. The earlier configurations were **not re-run**: the loader change for them is the guard `if (this.flights.get(key) === req)` in `emit` (always true outside scene mode) and two extra sample fields. Their code paths are otherwise untouched.
+
+| Metric (01 / 05) | baseline h1 6 | A1 gap 1 | h2 24, 600 ms | h2 24 + 4 poses | chunk bundle 8 + 4 poses | tile bundle 512 KiB + 4 poses | 0 ms ref | **L1 G=64 KiB h1 6** | L1 G=0 h1 6 | L1 G=64 KiB h2 24 | L2 G=64 KiB h1 6 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Fallback % 01 | 67.4 | 60.6 | 28.1 | 10.7 | 6.6 | 11.8 | 3.8 | **20.1** (18.8 / 19.7 / 21.0 / 20.8) | 35.5 (38.9 / 36.2 / 35.7 / 31.1) | 19.1 (19.4 / 19.2 / 21.0 / 16.8) | 64.6 |
+| Fallback % 05 | 71.2 | 65.3 | 50.0 | 21.7 | 11.8 | 8.5 | 2.4 | **14.6** (14.3 / 15.9 / 13.1 / 15.1) | 31.9 (35.7 / 29.4 / 33.5 / 29.0) | 13.2 (12.1 / 14.8 / 12.3 / 13.4) | 71.4 |
+| Longest fallback ms 01 / 05 | 12004 / 13895 | 7645 / 12821 | 548 / 5474 | 221 / 678 | 255 / 514 | 235 / 296 | 18 / 42 | 332 / 275 | 1136 / 1291 | 403 / 593 | 11256 / 13991 |
+| Requests 01 / 05 | 879 / 957 | 751 / 773 | 1239 / 2222 | 1551 / 2466 | 547 / 425 | 824 / 721 | 1166 / 2257 | 1039 / 887 | 1144 / 1085 | 1616 / 1315 | 989 / 1036 |
+| Requests/s 01 / 05 | 43.9 / 47.8 | 37.5 / 38.6 | 61.9 / 111.0 | 77.5 / 123.2 | 27.3 / 21.2 | 41.2 / 36.0 | 58.3 / 112.8 | 51.9 / 44.3 | 57.2 / 54.2 | 80.8 / 65.7 | 49.4 / 51.8 |
+| Mean in flight 01 / 05 | 4.35 / 4.78 | 4.02 / 4.18 | 6.37 / 13.31 | 7.94 / 14.41 | 3.25 / 3.96 | 3.76 / 3.54 | 0.26 / 0.69 | 4.29 / 3.99 | 4.56 / 4.78 | 6.89 / 6.40 | 4.76 / 5.09 |
+| Aborted 01 / 05 | 66 / 74 | 77 / 40 | 139 / 126 | 222 / 239 | 96 / 76 | 194 / 146 | 0 / 1 | 356 / 233 | 368 / 262 | 487 / 316 | 74 / 64 |
+| Spans per frame 01 / 05 | - | - | - | - | - | - | - | 0.31 / 0.27 | 0.34 / 0.33 | 0.48 / 0.40 | 0.29 / 0.31 |
+| Mean bytes per done request KB 01 / 05 | 64 | - | - | - | 191 / 403 | 74 / 108 | 64 | 51 / 78 | 35 / 54 | 36 / 55 | 32 / 38 |
+| Fetched MB 01 / 05 | 57.9 / 62.7 | 80.9 / 89.0 | 77.3 / 143.0 | 92.4 / 151.9 | 93.8 / 154.9 | 49.1 / 65.7 | 80.6 / 152.0 | 46.8 / 65.9 | 37.2 / 57.0 | 50.4 / 68.0 | 32.4 / 40.7 |
+| Never drawn MB 01 / 05 | 30.6 / 37.5 | 46.3 / 57.4 | 40.5 / 89.8 | 55.0 / 96.5 | 56.3 / 98.9 | 12.0 / 9.6 | 42.7 / 95.5 | 12.0 / 11.4 | 3.7 / 3.4 | 15.4 / 13.3 | 8.5 / 15.6 |
+| of it gap bytes MB 01 / 05 | - | - | - | - | - | - | - | 8.1 / 8.3 | 0 / 0 | 7.6 / 8.6 | 8.4 / 12.8 |
+| Cut complete s (MB) 01 | 1.84 (4.19) | 1.85 (4.19) | 1.08 (4.19) | 1.15 (4.19) | 1.14 (4.19) | 0.89 (2.27) | 0.76 (4.19) | 0.99 (1.68) | 1.00 (1.68) | 0.99 (1.68) | 1.97 (1.71) |
+| Cut complete s (MB) 05 | 1.81 (4.19) | 1.89 (4.19) | 1.13 (4.19) | 1.16 (4.19) | 1.11 (4.19) | 0.97 (1.88) | 0.79 (4.19) | 0.88 (1.70) | 0.90 (1.70) | 0.90 (1.70) | 2.05 (1.75) |
+| First frame s / bytes 01 | 0.72 / 65,536 | 0.70 / 65,536 | 0.69 / 81,920 | 0.70 / 81,920 | 0.73 / 65,536 | 0.70 / 77,824 | 0.66 / 458,752 | 0.75 / 262,144 | 0.75 / 262,144 | 0.75 / 262,144 | 0.74 / 262,144 |
+| First frame s / bytes 05 | 0.70 / 65,536 | 0.72 / 65,536 | 0.75 / 65,536 | 0.72 / 81,920 | 0.72 / 65,536 | 0.74 / 65,536 | 0.68 / 458,752 | 0.73 / 262,144 | 0.75 / 262,144 | 0.75 / 262,144 | 0.85 / 262,144 |
+| GPU ms median / p95 / max 01 | 0.141 / 0.237 / 0.260 | 0.156 / 0.253 / 0.294 | 0.160 / 0.272 / 0.306 | 0.160 / 0.273 / 0.311 | 0.160 / 0.272 / 0.308 | 0.160 / 0.273 / 0.311 | 0.158 / 0.271 / 0.309 | 0.159 / 0.272 / 0.312 | 0.160 / 0.269 / 0.304 | 0.160 / 0.272 / 0.309 | 0.145 / 0.225 / 0.259 |
+| GPU ms median / p95 / max 05 | 0.205 / 0.372 / 0.689 | 0.275 / 0.711 / 0.892 | 0.481 / 0.963 / 1.250 | 0.481 / 1.028 / 1.234 | 0.542 / 1.051 / 1.252 | 0.575 / 1.053 / 1.271 | 0.529 / 1.056 / 1.245 | 0.542 / 1.052 / 1.331 | 0.526 / 1.048 / 1.221 | 0.536 / 1.050 / 1.288 | 0.245 / 0.355 / 0.525 |
+| Need-to-resident P50 / P95 ms 01 | 122 / 563 | 95 / 321 | 0 / 126 | 0 / 92 | 0 / 81 | 0 / 102 | 0 / 6 | 39 / 121 | 68 / 206 | 37 / 194 | 147 / 1071 |
+| Need-to-resident P50 / P95 ms 05 | 1643 / 3464 | 1039 / 2789 | 131 / 600 | 57 / 187 | 8 / 200 | 65 / 181 | 0 / 8 | 66 / 194 | 103 / 271 | 66 / 325 | 1470 / 3428 |
+
+Mean span KB of the new columns is the mean over all requests of the path; the "bytes per done request" of the earlier columns (from the tile-bundling section) is over finished requests, a slightly different mean. `-` means the number was not computed for that configuration. `results/scene-tables.md` has every cell, each seed.
+
+### How well the layout matched the cuts
+
+Definitions. **Joined**: share of the wanted tiles of the requests that went in a request with at least one other wanted tile. **Wanted/span**: wanted bytes over span bytes of the finished requests (1.0 when G = 0). **Runs at gap 0 per queued tile**: at every pump, the number of maximal runs of rank-adjacent tiles in the queue divided by the queue length (1.0 means no two queued tiles are neighbours in the file; it does not depend on G or on the in-flight limit). Horizon part is u in [0.28, 0.8) of the path (the low flight); overview/orbit is the rest (the descent from the overview and the orbit).
+
+| Configuration | Asset | Joined % all / horizon / overview-orbit | Wanted tiles per request all / horizon / overview-orbit | Wanted/span % all / horizon / overview-orbit | Runs at gap 0 per queued tile % all / horizon / overview-orbit |
+| --- | --- | --- | --- | --- | --- |
+| L1 G=0 | 01 | 83.5 / 85.4 / 78.8 | 2.7 / 2.9 / 2.4 | 100 / 100 / 100 | 35.8 / 35.5 / 37.9 |
+| L1 G=0 | 05 | 86.0 / 85.1 / 87.5 | 3.4 / 3.4 / 3.3 | 100 / 100 / 100 | 28.4 / 28.0 / 29.6 |
+| L1 G=64 KiB | 01 | 90.5 / 91.5 / 88.0 | 3.3 / 3.4 / 3.1 | 81.0 / 78.7 / 86.8 | 40.3 / 40.4 / 40.5 |
+| L1 G=64 KiB | 05 | 91.5 / 89.8 / 93.9 | 4.2 / 4.0 / 4.6 | 86.7 / 84.7 / 89.5 | 32.8 / 32.5 / 33.5 |
+| L2 G=0 | 01 | 14.5 / 7.5 / 22.7 | 1.1 / 1.0 / 1.2 | 100 | 95.7 / 96.6 / 92.9 |
+| L2 G=0 | 05 | 4.5 / 3.4 / 5.7 | 1.0 / 1.0 / 1.0 | 100 | 97.6 / 97.0 / 98.6 |
+| L2 G=64 KiB | 01 | 43.0 / 50.8 / 26.3 | 1.4 / 1.5 / 1.2 | 72.1 / 66.7 / 85.7 | 96.7 / 96.6 / 97.1 |
+| L2 G=64 KiB | 05 | 49.5 / 61.4 / 26.7 | 1.5 / 1.7 / 1.2 | 66.8 / 60.4 / 80.7 | 97.2 / 96.4 / 98.9 |
+
+- **Fact.** Under L1, 83 to 94 % of the wanted tiles share a request with another wanted tile, and a queue of n tiles forms about 0.28 to 0.40 n runs at gap 0 (2.5 to 3.5 tiles per run). Under L2 the queue forms 0.93 to 0.99 n runs: almost no two wanted tiles are neighbours.
+- **Fact.** The horizon part and the overview/orbit part differ little under L1: joined 85.4 against 78.8 % (01, G=0), 85.1 against 87.5 % (05, G=0); runs at gap 0 per tile 35.5 against 37.9 % (01) and 28.0 against 29.6 % (05). The wasted share at G = 64 KiB is larger on the horizon (wanted/span 78.7 and 84.7 %) than in the overview/orbit (86.8 and 89.5 %).
+  Under L2 the overview/orbit part joins fewer tiles at G = 64 KiB (26.3 and 26.7 %) than the horizon (50.8 and 61.4 %).
+- **Inference.** The layout matches the cuts when LOD level is the first sort key. The cut near the camera is a few levels deep, and within one level the tiles near the camera are near each other on the curve. Interleaving levels (L2) or keeping a copy's own order (L0) puts the 3 to 7 levels of one place next to each other, so tiles that the cut wants together (the same level, around the camera) are separated by tiles it does not want.
+  The same reasoning places the A1 result: A1 coalesced only chunks of one copy, and the per-copy chunks already hold several levels of one region. Adding the scattering across copies was not the main cause (L0 in one file: 62.3 / 63.9 %); the cause is the order. This was not isolated by a run that keeps L1 per copy.
+
+### Limits and not run
+
+- **Fact.** A scene archive duplicates each copy: 64 copies are 339 and 352 MB per asset on disk, against 5.8 and 6.2 MB for the per-copy archive. A VRT-like index that points 64 placements at one asset file would store and cache the asset once. A client could fetch it once per asset and the order could not mix copies. This was **not measured**. Whether the order L1 (grouping across copies) survives that layout is open.
+- **Fact.** Fallback % counts frames with a hole, not the size of the screen error during fallback. L1 with G=0 at 35 % and L1 with G=64 KiB at 20 % are compared on the count of frames.
+- **Not modelled.** CDN behaviour (one range of 51 KB to 104 KB is a distinct cache key per request: Range responses are cacheable at the byte-range level in some CDNs and not in others), a server that reads the range from a disk or an object store (the server here slices a buffer in RAM), the cost of a 340 MB object, compression, and range request limits of real hosts. Chrome sent every span as one `Range` header without a preflight (same origin).
+- **Not run.** Multipart Range (`bytes=a-b,c-d`); the order fitted to the camera path; other span caps (1 MiB only) and G between 0 and 256 KiB other than 64 KiB; seeds 3 and 4 for G=256 KiB, L0 and h2 at 6 and 12 in flight; a run that keeps L1's level-major order inside one copy to isolate "across copies" from "level first"; Hilbert over 3D or Morton instead of Hilbert over (x, z); a boot read smaller than 256 KiB; re-runs of the older configurations on this code.
+- **Deviations from the brief.** (1) L0 and G=256 KiB were added, the h2 runs at 6 and 12 in flight use two seeds. (2) Scene mode counts a non-resident root tile of a visible copy as fallback (item 8). (3) The never-drawn figure subtracts front matter once plus the index, not 64 front matters. (4) The span cap is 1 MiB and the boot read is 256 KiB; both fixed, not varied. (5) The order key is Hilbert over (x, z), not 3D.
+
 ## Reproduce
 
 ```
@@ -346,6 +438,8 @@ cd scratch/vt/mesh-gpu && sh build.sh
 sh tools/make-cert.sh   # in scratch/vt/tools; fix the -subj path under Git Bash (see Deviations)
 ./run-baseline.sh && ./run-latency-all.sh && ./run-latency-d.sh && ./run-latency-d2.sh
 ./run-tiles.sh && ./run-tiles0.sh && ./run-tiles2.sh   # tile-range bundling
+for o in L0 L1 L2; do bun build-scene.ts coast_rocks_01 $o; bun build-scene.ts coast_rocks_05 $o; done
+./run-scene.sh && ./run-scene2.sh && node report-scene.cjs   # scene layout
 node report-tiles.cjs
 node report-latency-tables.cjs --main      # the main table
 node report-latency-tables.cjs             # the tables of the appendix
