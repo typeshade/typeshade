@@ -1,0 +1,244 @@
+import { type Frame } from '../../geo/runtime/camera';
+import { type Setup, Planner, nextFrame, percentile, setup, summary } from './gpu';
+import { loadFull, runFullPath, stillFull } from './full';
+import { Lod, type LodFrame } from './lod';
+import { copyTable, farPlane, makeSceneFrame, placeCopies, scenePose, type Placement } from './scene';
+
+const params = new URLSearchParams(location.search);
+const num = (k: string, d: number) => Number(params.get(k) ?? d);
+const config = {
+  mode: params.get('mode') ?? 'lod',
+  k: num('k', 1),
+  thr: num('thr', 2),
+  width: num('w', 1920),
+  height: num('h', 1080),
+  duration: num('duration', 20) * 1000,
+  uploads: num('uploads', 24),
+  uploadMsCap: num('uploadcap', 6),
+  inflight: num('inflight', 6),
+  horizon: num('horizon', 600),
+  poolMB: num('poolmb', 256),
+  targetMs: num('target', 4.5),
+  initialTris: num('inittris', 300000),
+  concurrency: num('conc', 4),
+  still: num('still', 0),
+  stillU: num('stillu', 0.45),
+  holdMax: num('holdmax', 120) * 1000,
+  tint: num('tint', 0),
+};
+const t0 = performance.now();
+const rel = () => performance.now() - t0;
+
+window.__frame = 0;
+window.__phase = 'start';
+window.vtDone = false;
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+function gpuByFrame(firstFrame: number) {
+  const byFrame = new Map<number, { ms: number; subs: number; max: number }>();
+  for (const e of window.__gpuLog) {
+    if (e.frame < firstFrame) continue;
+    const cur = byFrame.get(e.frame) ?? { ms: 0, subs: 0, max: 0 };
+    cur.ms += e.ms;
+    cur.subs++;
+    cur.max = Math.max(cur.max, e.ms);
+    byFrame.set(e.frame, cur);
+  }
+  return byFrame;
+}
+
+async function waitStill(label: string) {
+  if (!config.still) return;
+  window.__phase = label;
+  const end = performance.now() + 30000;
+  while (!(window as any).__stillDone && performance.now() < end) await sleep(100);
+}
+
+async function runFull(s: Setup, placements: Placement[], planner: Planner) {
+  window.__phase = 'loading';
+  const load = await loadFull(s, config.k, config.concurrency, rel);
+  window.__phase = 'loaded';
+  const loadedAt = performance.now();
+  await stillFull(s, load, config.k, planner, 0, config.tint);
+  const firstFrame = { fromNav: performance.now(), fromScript: rel(), bytes: load.fetchedBytes, loadedFromScript: loadedAt - t0, loadedFromNav: loadedAt };
+  window.__phase = 'running';
+  const { frames, firstFrame: firstId } = await runFullPath(s, load, config.k, placements, planner, config.duration, config.tint);
+  await sleep(1000);
+  const g = gpuByFrame(firstId + 1);
+  const rows = frames.map((f) => ({ ...f, gpuMs: g.get(f.frame)?.ms ?? null, gpuSubs: g.get(f.frame)?.subs ?? 0, gpuMax: g.get(f.frame)?.max ?? null }));
+  const withGpu = rows.filter((r) => r.gpuMs !== null);
+  await waitStill('still');
+  const trisFull = 679936 * config.k;
+  return {
+    firstFrame,
+    load: { ...load, items: undefined },
+    frames: rows,
+    summary: {
+      frames: rows.length,
+      gpuMs: summary(withGpu.map((r) => r.gpuMs as number)),
+      framesWithGpu: withGpu.length,
+      submissionsPerFrame: summary(rows.map((r) => r.submissions)),
+      maxSubmissionMs: Math.max(...withGpu.map((r) => r.gpuMax as number)),
+      cpuMs: summary(rows.map((r) => r.cpuMs)),
+      wallMs: summary(rows.map((r) => r.wallMs)),
+      rafMs: summary(rows.slice(1).map((r) => r.raf)),
+      tris: summary(rows.map((r) => r.tris)),
+      trisPctOfFull: (100 * (rows.reduce((a, r) => a + r.tris, 0) / rows.length)) / trisFull,
+      draws: summary(rows.map((r) => r.draws)),
+    },
+  };
+}
+
+async function runLod(s: Setup, placements: Placement[], planner: Planner) {
+  const lod = new Lod(
+    s,
+    placements,
+    { thr: config.thr, k: config.k, horizon: config.horizon, uploadsPerFrame: config.uploads, uploadMsCap: config.uploadMsCap, inflight: config.inflight, poolBytes: config.poolMB * 1024 * 1024, tint: config.tint },
+    planner,
+    rel,
+  );
+  window.__phase = 'loading';
+  await lod.boot();
+  const far = farPlane(config.k);
+  const startPose = scenePose(0, config.k);
+  const startFrame = makeSceneFrame(startPose, s.width, s.height, far);
+  let firstFrame: { fromNav: number; fromScript: number; bytes: number; requests: number } | null = null;
+  let complete: { fromNav: number; fromScript: number; bytes: number; requests: number; frames: number } | null = null;
+  const holdFrames: LodFrame[] = [];
+  const holdStart = performance.now();
+  for (;;) {
+    await nextFrame();
+    window.__frame++;
+    const r = lod.step(startFrame, startFrame, window.__frame);
+    await s.device.queue.onSubmittedWorkDone();
+    holdFrames.push(r);
+    if (!firstFrame && r.tris > 0) firstFrame = { fromNav: performance.now(), fromScript: rel(), bytes: lod.loader.bytesFetched, requests: lod.loader.requests };
+    if (!r.fallback && r.tris > 0) {
+      complete = { fromNav: performance.now(), fromScript: rel(), bytes: lod.loader.bytesFetched, requests: lod.loader.requests, frames: holdFrames.length };
+      break;
+    }
+    if (performance.now() - holdStart > config.holdMax) break;
+  }
+  window.__phase = 'loaded';
+  const evictionsAtStart = lod.pool.evictions;
+  const bytesAtStart = lod.loader.bytesFetched;
+  const requestsAtStart = lod.loader.requests;
+  const uploadedAtStart = lod.pool.uploaded;
+  const decodeAtStart = lod.pool.decodeMs;
+  const upMsAtStart = lod.pool.uploadMs;
+  const upBytesAtStart = lod.pool.uploadBytes;
+  lod.prev = null;
+  window.__phase = 'running';
+  const start = await nextFrame();
+  const firstId = window.__frame + 1;
+  const rows: (LodFrame & { t: number; frame: number; wallMs: number; cpuMs: number; raf: number })[] = [];
+  let previous = start;
+  for (;;) {
+    const t = await nextFrame();
+    window.__frame++;
+    const u = Math.min(1, (t - start) / config.duration);
+    const pose = scenePose(u, config.k);
+    const frame = makeSceneFrame(pose, s.width, s.height, far);
+    const c0 = performance.now();
+    const predicted = lod.predictedFrame(pose, t, far);
+    const r = lod.step(frame, predicted, window.__frame);
+    const cpu = performance.now() - c0;
+    await s.device.queue.onSubmittedWorkDone();
+    rows.push({ ...r, t: t - start, frame: window.__frame, wallMs: performance.now() - c0, cpuMs: cpu, raf: t - previous });
+    previous = t;
+    if (u >= 1) break;
+  }
+  await sleep(1000);
+  const g = gpuByFrame(firstId);
+  const out = rows.map((r) => ({ ...r, gpuMs: g.get(r.frame)?.ms ?? null, gpuSubs: g.get(r.frame)?.subs ?? 0, gpuMax: g.get(r.frame)?.max ?? null }));
+  const withGpu = out.filter((r) => r.gpuMs !== null);
+  const fallbackFrames = out.filter((r) => r.fallback).length;
+  const usedBytes = [...lod.everDrawn].reduce((n, key) => n + lod.set.tiles[key % 1024].length, 0);
+  const result = {
+    firstFrame,
+    complete,
+    holdFrames: holdFrames.length,
+    frames: out,
+    summary: {
+      frames: out.length,
+      gpuMs: summary(withGpu.map((r) => r.gpuMs as number)),
+      framesWithGpu: withGpu.length,
+      submissionsPerFrame: summary(out.map((r) => r.submissions)),
+      maxSubmissionMs: Math.max(...withGpu.map((r) => r.gpuMax as number)),
+      cpuMs: summary(out.map((r) => r.cpuMs)),
+      selMs: summary(out.map((r) => r.selMs)),
+      upMs: summary(out.map((r) => r.upMs)),
+      encMs: summary(out.map((r) => r.encMs)),
+      wallMs: summary(out.map((r) => r.wallMs)),
+      rafMs: summary(out.slice(1).map((r) => r.raf)),
+      tris: summary(out.map((r) => r.tris)),
+      trisPctOfFull: (100 * (out.reduce((a, r) => a + r.tris, 0) / out.length)) / (679936 * config.k),
+      draws: summary(out.map((r) => r.draws)),
+      visibleCopies: summary(out.map((r) => r.visibleCopies)),
+      fallbackFrames,
+      fallbackPct: (100 * fallbackFrames) / out.length,
+    },
+    path: {
+      evictions: lod.pool.evictions - evictionsAtStart,
+      evictionsTotal: lod.pool.evictions,
+      requests: lod.loader.requests - requestsAtStart,
+      aborted: lod.loader.aborted,
+      bytes: lod.loader.bytesFetched - bytesAtStart,
+      uploaded: lod.pool.uploaded - uploadedAtStart,
+      decodeMs: lod.pool.decodeMs - decodeAtStart,
+      writeMs: lod.pool.uploadMs - upMsAtStart,
+      uploadBytes: lod.pool.uploadBytes - upBytesAtStart,
+    },
+    total: {
+      bytesFetched: lod.loader.bytesFetched,
+      requests: lod.loader.requests,
+      aborted: lod.loader.aborted,
+      uploaded: lod.pool.uploaded,
+      uploadBytes: lod.pool.uploadBytes,
+      decodeMs: lod.pool.decodeMs,
+      writeMs: lod.pool.uploadMs,
+      evictions: lod.pool.evictions,
+      slots: lod.pool.slots,
+      peakResident: lod.pool.peakResident,
+      poolBytes: lod.pool.slots * (lod.set.slotVerts * 8 + lod.set.slotTris * 12),
+      tilesEverDrawn: lod.everDrawn.size,
+      mbNeverUsed: (lod.loader.bytesFetched - usedBytes) / 1e6,
+      tilesPerCopy: lod.set.tiles.length,
+    },
+  };
+  if (config.still) {
+    lod.cfg.horizon = 0;
+    const f = makeSceneFrame(scenePose(config.stillU, config.k), s.width, s.height, far);
+    const end = performance.now() + config.holdMax;
+    for (;;) {
+      await nextFrame();
+      window.__frame++;
+      const r = lod.step(f, f, window.__frame);
+      await s.device.queue.onSubmittedWorkDone();
+      if (!r.fallback || performance.now() > end) break;
+    }
+    await waitStill('still');
+  }
+  return result;
+}
+
+(async () => {
+  const canvas = document.getElementById('c') as HTMLCanvasElement;
+  const results: Record<string, unknown> = { config, adapter: null };
+  try {
+    window.__phase = 'setup';
+    const placements = placeCopies(config.k, [-2.3982, 0, -5.6342]);
+    const s0 = performance.now();
+    const s = await setup(canvas, config.width, config.height, copyTable(placements));
+    results.setup = { ms: performance.now() - s0, adapter: s.adapterInfo, limits: s.limits, format: s.format };
+    const planner = new Planner(config.targetMs, config.initialTris);
+    Object.assign(results, config.mode === 'full' ? await runFull(s, placements, planner) : await runLod(s, placements, planner));
+    results.gpuLogLength = window.__gpuLog.length;
+  } catch (e: any) {
+    results.error = String(e?.stack ?? e);
+  }
+  results.phase = window.__phase;
+  window.vtResults = results;
+  window.vtDone = true;
+})();
