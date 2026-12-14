@@ -177,7 +177,7 @@ describe('an rgba16float texture on the CPU backend', () => {
       usage: ['render', 'copy-src', 'copy-dst'],
     });
     const bytes = Uint8Array.from({ length: 16 }, (_, i) => 200 - 7 * i);
-    device.writeTexture(texture, bytes, 16, 2, 1);
+    device.writeTexture(texture, bytes, { bytesPerRow: 16, width: 2, height: 1 });
     expect([...(await device.readTexture(texture, 8))]).toEqual([...bytes]);
     const encoder = device.createCommandEncoder();
     expect(() =>

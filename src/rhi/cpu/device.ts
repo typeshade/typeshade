@@ -21,12 +21,15 @@ import type {
   RhiTexture,
   RhiTextureDesc,
   RhiTextureView,
+  RhiTextureTarget,
   RhiTextureViewDesc,
+  RhiTextureWrite,
 } from '../rhi.js';
 import { FORMATS } from './format.js';
 import { CpuBuffer } from './buffer.js';
 import { CpuTexture, isContext2d, CpuCanvas, present } from './canvas.js';
 import { maxMipLevelCount } from './mip.js';
+import { checkLayer, checkMipLevel, checkRegion, checkRows } from '../texture-region.js';
 import { CpuView, CpuSampler, CpuModule, CpuBindLayout, CpuBindGroup } from './handles.js';
 import { stageOf } from './stage.js';
 import { CpuComputePipeline, CpuRenderPipeline } from './pipelines.js';
@@ -127,49 +130,57 @@ class CpuDevice implements RhiDevice {
       );
     return new CpuTexture(width, height, layers, desc.format, undefined, count);
   }
-  #level(t: CpuTexture, level: number, what: string): void {
-    if (!Number.isInteger(level) || level < 0 || level >= t.mipLevelCount)
-      this.#fail(`${what}: mip level ${level} is outside a texture of ${t.mipLevelCount} levels.`);
+  #checked(check: () => void): void {
+    try {
+      check();
+    } catch (error) {
+      this.#fail((error as Error).message);
+    }
   }
-  writeTexture(
-    texture: RhiTexture,
-    data: ArrayBufferView,
-    bytesPerRow: number,
-    width: number,
-    height: number,
-    mipLevel = 0,
-  ): void {
+  writeTexture(texture: RhiTexture, data: ArrayBufferView, region: RhiTextureWrite): void {
     const t = texture as CpuTexture;
-    this.#level(t, mipLevel, 'writeTexture');
+    const { bytesPerRow, width, height, mipLevel = 0, layer = 0, origin = [0, 0] } = region;
+    const [x, y] = origin as [number, number];
+    this.#checked(() => {
+      checkMipLevel(t.mipLevelCount, mipLevel, 'writeTexture');
+      checkLayer(t.layers, layer, 'writeTexture');
+      checkRegion(t, mipLevel, origin, width, height, 'writeTexture');
+      checkRows(t.kind.bytes, bytesPerRow, width, height, data.byteLength, 'writeTexture');
+    });
     const levelWidth = t.levelWidth(mipLevel);
     const levelHeight = t.levelHeight(mipLevel);
-    if (width > levelWidth || height > levelHeight)
-      throw new TypeError(
-        `writeTexture: a ${width}x${height} region does not fit level ${mipLevel}, which is ${levelWidth}x${levelHeight}.`,
-      );
     const src = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
-    const row = width * t.kind.bytes;
-    const base = t.levelOffsets[mipLevel]!;
-    const stride = t.levelWidth(mipLevel) * t.kind.bytes;
-    for (let y = 0; y < height; y++)
-      t.bytes.set(src.subarray(y * bytesPerRow, y * bytesPerRow + row), base + y * stride);
-  }
-  readTexture(texture: RhiTexture, bytesPerTexel: number, mipLevel = 0): Promise<Uint8Array> {
-    const t = texture as CpuTexture;
-    if (!Number.isInteger(mipLevel) || mipLevel < 0 || mipLevel >= t.mipLevelCount)
-      return Promise.reject(
-        new TypeError(
-          `readTexture: mip level ${mipLevel} is outside a texture of ${t.mipLevelCount} levels.`,
-        ),
+    const texelBytes = t.kind.bytes;
+    const row = width * texelBytes;
+    const base = t.levelOffsets[mipLevel]! + layer * levelWidth * levelHeight * texelBytes;
+    const stride = levelWidth * texelBytes;
+    for (let r = 0; r < height; r++)
+      t.bytes.set(
+        src.subarray(r * bytesPerRow, r * bytesPerRow + row),
+        base + (y + r) * stride + x * texelBytes,
       );
+  }
+  readTexture(
+    texture: RhiTexture,
+    bytesPerTexel: number,
+    target: RhiTextureTarget = {},
+  ): Promise<Uint8Array> {
+    const t = texture as CpuTexture;
+    const { mipLevel = 0, layer = 0 } = target;
+    try {
+      checkMipLevel(t.mipLevelCount, mipLevel, 'readTexture');
+      checkLayer(t.layers, layer, 'readTexture');
+    } catch (error) {
+      return Promise.reject(error as Error);
+    }
     if (bytesPerTexel !== t.kind.bytes)
       return Promise.reject(
         new TypeError(
           `readTexture: a "${t.format}" texel is ${t.kind.bytes} bytes, not ${bytesPerTexel}.`,
         ),
       );
-    const start = t.levelOffsets[mipLevel]!;
     const size = t.levelWidth(mipLevel) * t.levelHeight(mipLevel) * t.kind.bytes;
+    const start = t.levelOffsets[mipLevel]! + layer * size;
     return Promise.resolve(t.bytes.slice(start, start + size));
   }
   destroyTexture(texture: RhiTexture): void {

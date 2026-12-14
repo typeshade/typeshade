@@ -81,12 +81,19 @@ describe('the mip levels of a WebGL2 texture', () => {
   it('refuses a texture with no texels, and a region larger than its level', () => {
     const { device, calls } = setup();
     expect(() => texture(device, [0, 4])).toThrow(
-      new TypeError('A 0x4 texture has no texels: each side is 1 or more.'),
+      new TypeError('A 0x4 texture has no texels: each side is a whole number of 1 or more.'),
     );
     expect(calls.filter((c) => c.startsWith('texStorage2D('))).toEqual([]);
     const t = texture(device, [4, 4], 3);
-    expect(() => device.writeTexture(t, new Uint8Array(64), 16, 4, 4, 1)).toThrow(
-      new TypeError('writeTexture: a 4x4 region does not fit level 1, which is 2x2.'),
+    expect(() =>
+      device.writeTexture(t, new Uint8Array(64), {
+        bytesPerRow: 16,
+        width: 4,
+        height: 4,
+        mipLevel: 1,
+      }),
+    ).toThrow(
+      new TypeError('writeTexture: the region 0, 0, 4x4 is outside level 1, which is 2x2.'),
     );
     expect(calls.filter((c) => c.startsWith('texSubImage2D('))).toEqual([]);
   });
@@ -110,11 +117,23 @@ describe('the mip levels of a WebGL2 texture', () => {
   it('writes into the level that is named, and refuses a level past the count', () => {
     const { device, calls } = setup();
     const t = texture(device, [8, 4], 3);
-    device.writeTexture(t, new Uint8Array(2 * 1 * 4), 8, 2, 1, 2);
+    device.writeTexture(t, new Uint8Array(2 * 1 * 4), {
+      bytesPerRow: 8,
+      width: 2,
+      height: 1,
+      mipLevel: 2,
+    });
     const sub = calls.filter((c) => c.startsWith('texSubImage2D('));
     expect(sub).toHaveLength(1);
     expect(sub[0]!.startsWith('texSubImage2D(TEXTURE_2D,2,0,0,2,1,')).toBe(true);
-    expect(() => device.writeTexture(t, new Uint8Array(4), 4, 1, 1, 3)).toThrow(
+    expect(() =>
+      device.writeTexture(t, new Uint8Array(4), {
+        bytesPerRow: 4,
+        width: 1,
+        height: 1,
+        mipLevel: 3,
+      }),
+    ).toThrow(
       new TypeError('writeTexture: mip level 3 is not one of the 3 levels of this texture.'),
     );
   });
@@ -122,14 +141,14 @@ describe('the mip levels of a WebGL2 texture', () => {
   it('reads a level at its own size, attached by framebufferTexture2D', async () => {
     const { device, calls } = setup();
     const t = texture(device, [8, 4], 3);
-    await device.readTexture(t, 4, 2);
+    await device.readTexture(t, 4, { mipLevel: 2 });
     expect(calls.filter((c) => c.startsWith('framebufferTexture2D(READ_FRAMEBUFFER'))[0]).toMatch(
       /^framebufferTexture2D\(READ_FRAMEBUFFER,COLOR_ATTACHMENT0,TEXTURE_2D,texture\d+,2\)$/,
     );
     expect(calls.filter((c) => c.startsWith('readPixels('))).toEqual([
       'readPixels(0,0,2,1,RGBA,UNSIGNED_BYTE,0)',
     ]);
-    await expect(device.readTexture(t, 4, 5)).rejects.toThrow(
+    await expect(device.readTexture(t, 4, { mipLevel: 5 })).rejects.toThrow(
       'readTexture: mip level 5 is not one of the 3 levels of this texture.',
     );
   });
@@ -137,7 +156,7 @@ describe('the mip levels of a WebGL2 texture', () => {
   it('reads the level of a depth texture through a base level that it sets and restores', async () => {
     const { device, calls } = setup();
     const t = texture(device, [4, 4], 3, 'depth32float');
-    await device.readTexture(t, 4, 1);
+    await device.readTexture(t, 4, { mipLevel: 1 });
     const set = calls.filter((c) => c.startsWith('texParameteri('));
     expect(set).toEqual([
       'texParameteri(TEXTURE_2D,TEXTURE_BASE_LEVEL,1)',

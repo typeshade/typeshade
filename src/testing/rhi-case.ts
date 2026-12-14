@@ -2,7 +2,7 @@ import { cpuDevice } from '../rhi/cpu.js';
 import type { CpuProgram } from '../rhi/cpu-program.js';
 import { runCase } from '../rhi/rhi-conformance.js';
 import type { CaseResult, ConformanceCase } from '../rhi/rhi-conformance/types.js';
-import type { RhiDevice } from '../rhi/rhi.js';
+import type { RhiDevice, RhiTextureTarget } from '../rhi/rhi.js';
 import { cpuProgramOf } from './cpu-program.js';
 
 const over = (device: RhiDevice, swap: Partial<Record<keyof RhiDevice, unknown>>): RhiDevice =>
@@ -39,7 +39,8 @@ export function onPerturbedCpu(c: ConformanceCase): Promise<CaseResult> {
   const device = compilingDevice();
   return runCase(
     over(device, {
-      readTexture: async (t: never, n: number) => bump(await device.readTexture(t, n)),
+      readTexture: async (t: never, n: number, target?: RhiTextureTarget) =>
+        bump(await device.readTexture(t, n, target)),
       readBuffer: async (b: never) => bump(new Uint8Array(await device.readBuffer(b))).buffer,
       popValidationScope: async () => (await device.popValidationScope()) ?? 'perturbed',
     }),

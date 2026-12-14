@@ -38,7 +38,12 @@ export async function mipFrame(device: RhiDevice, spec: MipFrame): Promise<numbe
     ...(spec.declareLevels === undefined ? {} : { mipLevelCount: spec.declareLevels }),
   });
   spec.levels.forEach((l, level) =>
-    device.writeTexture(tex, new Uint8Array(l.bytes), l.width * 4, l.width, l.height, level),
+    device.writeTexture(tex, new Uint8Array(l.bytes), {
+      bytesPerRow: l.width * 4,
+      width: l.width,
+      height: l.height,
+      mipLevel: level,
+    }),
   );
   const sampler = device.createSampler({
     magFilter: 'nearest',

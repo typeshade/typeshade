@@ -42,6 +42,8 @@ import type {
   RhiSamplerDesc,
   RhiShaderModule,
   RhiTexture,
+  RhiTextureTarget,
+  RhiTextureWrite,
   RhiTextureDesc,
   RhiTextureView,
   RhiTextureViewDesc,
@@ -185,19 +187,16 @@ class GlDevice implements RhiDevice {
     return createGlTexture(this.native, this.#handles, desc);
   }
 
-  writeTexture(
-    texture: RhiTexture,
-    data: ArrayBufferView,
-    bytesPerRow: number,
-    width: number,
-    height: number,
-    mipLevel = 0,
-  ): void {
-    writeGlTexture(this.native, texture, data, bytesPerRow, width, height, mipLevel);
+  writeTexture(texture: RhiTexture, data: ArrayBufferView, region: RhiTextureWrite): void {
+    writeGlTexture(this.native, texture, data, region);
   }
 
-  readTexture(texture: RhiTexture, bytesPerTexel: number, mipLevel = 0): Promise<Uint8Array> {
-    return readGlTexture(() => this.state(), texture, bytesPerTexel, mipLevel);
+  readTexture(
+    texture: RhiTexture,
+    bytesPerTexel: number,
+    target?: RhiTextureTarget,
+  ): Promise<Uint8Array> {
+    return readGlTexture(() => this.state(), texture, bytesPerTexel, target);
   }
 
   destroyTexture(texture: RhiTexture): void {

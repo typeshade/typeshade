@@ -42,6 +42,10 @@ import { mipTrilinear } from './rhi-conformance/cases/mip-trilinear.js';
 import { mipLodClamp } from './rhi-conformance/cases/mip-lod-clamp.js';
 import { mipRenderLevel } from './rhi-conformance/cases/mip-render-level.js';
 import { mipDefaultSamplerOneLevel } from './rhi-conformance/cases/mip-default-sampler-one-level.js';
+import { textureRegionWrite } from './rhi-conformance/cases/texture-region-write.js';
+import { textureLayerWrite } from './rhi-conformance/cases/texture-layer-write.js';
+import { textureLevelWrite } from './rhi-conformance/cases/texture-level-write.js';
+import { textureBgraWrite } from './rhi-conformance/cases/texture-bgra-write.js';
 import type { CaseResult, ConformanceCase } from './rhi-conformance/types.js';
 
 export const CONFORMANCE: readonly ConformanceCase[] = [
@@ -88,6 +92,10 @@ export const CONFORMANCE: readonly ConformanceCase[] = [
   mipLodClamp,
   mipRenderLevel,
   mipDefaultSamplerOneLevel,
+  textureRegionWrite,
+  textureLayerWrite,
+  textureLevelWrite,
+  textureBgraWrite,
 ];
 
 export const NOT_REACHED: Readonly<Record<string, string>> = {
@@ -97,12 +105,20 @@ export const NOT_REACHED: Readonly<Record<string, string>> = {
 };
 
 export async function runCase(device: RhiDevice, c: ConformanceCase): Promise<CaseResult> {
-  const refused = device.caps.shaderLanguage === 'cpu' ? c.refusedOnCpu : undefined;
+  const { shaderLanguage } = device.caps;
+  const refused =
+    shaderLanguage === 'cpu'
+      ? c.refusedOnCpu
+      : shaderLanguage === 'glsl-es300'
+        ? c.refusedOnWebgl2
+        : undefined;
   try {
     const r = await c.run(device);
     return refused === undefined
       ? { name: c.name, ...r }
-      : { name: `${c.name}: ran, and the CPU backend refuses it ("${refused}")` };
+      : {
+          name: `${c.name}: ran, and the ${shaderLanguage === 'cpu' ? 'CPU' : 'WebGL2'} backend refuses it ("${refused}")`,
+        };
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     return refused !== undefined && message.includes(refused)

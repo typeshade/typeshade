@@ -19,6 +19,7 @@ OD-6).
 
 ### Added
 
+- **The RHI writes a texture region** (change 0050, step W1). `writeTexture(texture, data, region)` takes a layer, a level, an origin and a size, on the WebGPU, WebGL2 and CPU backends. Conformance cases cover a region, a level, a layer and a BGRA write. No author-facing name changes. `EAGER_SLACK_BYTES` 6255 to 6262, the measured number (the owner chose on 2026-12-14 to re-measure the ceilings and to raise it here, "네"). Bundle budgets set to the measured size (OD-18, ceilings hold): `typeshade/runtime` bytes 202099 to 202809, split initial 66294 to 67026, split total 203929 to 204618 (ceilings 207952, 68261, 209866).
 - **The RHI render pass takes the draw offsets** (change 0188, step D2). `RhiRenderPass.draw` gains
   trailing `firstVertex` and `firstInstance`, and `drawIndexed` gains `firstIndex`, `baseVertex` and
   `firstInstance`. The CPU RHI draws with all of them. The WebGL2 RHI draws with `firstVertex` and
