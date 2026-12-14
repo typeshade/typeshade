@@ -16,12 +16,14 @@ exports:
   - ComputeRunnerOptions
   - ConsoleEvent
   - ConsoleSite
+  - DebugBreakpoint
   - DebugSessionOptions
   - DeviceOptions
   - DiagnoseOptions
   - Diagnostic
   - EmitIdentityInput
   - EmitOptions
+  - EmitPlugin
   - EntryParam
   - Expr
   - FieldSpec
@@ -42,6 +44,7 @@ exports:
   - PackOptions
   - RawStmt
   - ReflectOptions
+  - ResourceDeclaration
   - RuntimeOptions
   - SamplerOptions
   - SemanticDiffOptions
@@ -311,6 +314,7 @@ Not applicable: this proposal adds no author-facing name, rule, diagnostic code 
 - `exports` also lists the exported definitions that stage S5 widens: `ConsoleEvent`, `ConsoleSite`, `Diagnostic` (of `passes/lint/engine.ts`), `EmitOptions`, `EntryParam`, `Expr`, `FieldSpec`, `Fp64FlavorSignals`, `FuncDecl`, `LintConfig`, `ModuleDecl`, `ModuleVarDecl`, `Pack`, `PackEntry`, `ReflectOptions`, `StructField`, `TypeShadeError`, `compileModuleJs` and `dslError`; `Stmt` was listed for S4 and S5 widens its `span`, `init` and `expr`. The amendment of 2026-12-14 measured them on `1a9ff52` with `tsc` 5.6.3: the consumer gate lists 114 error sites of `exactOptionalPropertyTypes` in 36 files of `src/core`, and the fixes widen these definitions and the internal types that the same errors name. As for S4, `src/__api__/surface.md` does not show the widening.
 - `exports` also lists the exported definitions that stage S6 widens: `DebugSessionOptions`, `Fp64FlavorSignals`, `RawStmt` and `TypeshadeSignatureHelp`. `Fp64FlavorSignals` was listed for S5, and S6 widens its `rendererString`. `RawStmt` was widened through `Stmt` in S5 and was not listed. The amendment of 2026-12-14 measured them on `92faf4a` with `tsc` 5.6.3: the consumer gate lists 4 files of `exactOptionalPropertyTypes` (`src/debug/config.ts`, `src/language-service/signature.ts`, `src/runtime/gl-draw/record-pass.ts`, `src/runtime/runtime/frame.ts`), and the fixes widen these definitions and the internal types that the same errors name (the constructor parameter of `GlPass`, `Recording.scope`). As for S4 and S5, `src/__api__/surface.md` does not show the widening. The stage's pull request names each widened member.
 - `exports` also lists the exported definitions that stage S6b widens (deviation B1): `BuildRegistryOptions`, `CheckOptions`, `CompileOptions`, `ComposeOptions`, `ComputeRunnerOptions`, `DeviceOptions`, `DiagnoseOptions`, `Fp64LowerOptions`, `GlslEmitOptions`, `GradCheckOptions`, `GradOptions`, `HostFaceOptions`, `LoadOptions`, `MinifyOptions`, `PackOptions`, `RuntimeOptions`, `SamplerOptions`, `SemanticDiffOptions`, `TextureOptions`, `TypeshadeLanguageServiceOptions`, `TypeshadeViteOptions`, and `EmitIdentityInput` (it extends `EmitOptions` and is the options object of `emitIdentity`; its two members `emulateCompute` and `overrideValues` must accept what `GlslEmitOptions` accepts). The amendment of 2026-12-14 enumerated the exported input `*Options` types with the TypeScript API on `6be7c91f` (`tsc` 5.6.3, the DOM setting of the consumer gate, `exactOptionalPropertyTypes` on, every entry of `package.json` `exports`): a first enumeration, which read only the top-level and the inline object members of each type, found 107 optional members in 25 types, of which 87 members in 23 types (these 21 and `EmitOptions` and `ReflectOptions`, already listed) name no `undefined`. The delivery record of S6b gives the final enumeration, which reads more and gives larger numbers. The stage widens each of them, including the members of an inline object type (`DeviceOptions.runtime.tier`). As for S4 and S5, `src/__api__/surface.md` does not show the widening. The stage's pull request names each widened member.
+- `exports` also lists the exported definitions that stage S6c widens (deviation B2): `DebugBreakpoint` (`file`), `EmitPlugin` (`identity`, `transformIR`, `transformText`) and `ResourceDeclaration` (the members of its base `Partial<SamplerState>` and `format`). `LintConfig` was listed for S5, and S6c widens its `severity`. The amendment of 2026-12-14 walked the named object types that the members of the exported `*Options` types reach (a cycle guard, types declared in `src/`, no class, no function type) on `d1936b85` with `tsc` 5.6.3: 29 named types and 83 optional members, of which 15 types and 75 members name no `undefined`. Of the 15 types, 4 are inputs that a consumer writes and S6c widens (`ResourceDeclaration`, `EmitPlugin`, `LintConfig`, `DebugBreakpoint`). The other 11 are output types or host objects, which Question 2 keeps as `x?: T` where the producer omits the key: `Pack`, `PackBinding`, `PackResource`, `PackEntry`, `PackIo`, `PackGlVertex`, `PackGlDraw`, `PackGlCompute`, `SamplerState`, `GpuVertexAttr`, `FieldLayout` and `Backend` (a backend that `DiagnoseOptions.backend` receives from the compiler, not one that a consumer writes). The consumer test of S6c holds the split: a named type that is neither widened nor on the list of outputs fails. As for S4 to S6b, `src/__api__/surface.md` does not show the widening. The stage's pull request names each widened member.
 
 ### Work owed
 
