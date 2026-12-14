@@ -19,6 +19,8 @@ OD-6).
 
 ### Added
 
+- **A texture takes a mip level count, a sampler takes mip options, and a texture gives a view of its levels** (change 0177, milestone 2). `device.texture({ mipLevelCount })` makes a 2D texture of one layer with that many levels on the three tiers, and `texture.mipLevelCount` reads them; `device.sampler({ mipmapFilter, lodMinClamp, lodMaxClamp })` sets the mip filter (the value of `filter` when omitted) and the level clamps; `texture.view({ baseMipLevel, mipLevelCount })` gives a `TextureView`, which a binding and a pass target refuse until milestone 3. `resize()` keeps the count, and `read({ mipLevel })` refuses a level past it. `TextureImpl` and `GlTextureImpl` read their `RhiTexture` for the shape by `shapeOf` (`src/runtime/texture-shape.ts`). Bundle (OD-18): the budget of `typeshade/runtime` rises to its measured size, `bytes` 205969 to 207170 (+1201), `split.initial` 69153 to 70088 (+935), `split.total` 207735 to 208777 (+1042), each under its ceiling (211389, 71192, 213336). The eager-chunk slack of `scripts/bundle-boundary/eager-runtime.ts` rises from 6390 to 6394, the measured number.
+
 - **The texts of `Texture.write()` and a journey for it** (change 0050, step W3). Surface §15 and
   §69 and Rule 11.11 now say how `write(data, { layer, mipLevel, origin, size })` and the `layer`
   option of `read()` and `readFloats()` work on the three tiers, what they refuse and how a write is

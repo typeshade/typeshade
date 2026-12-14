@@ -1,6 +1,7 @@
 import type { RhiCommandEncoder, RhiDevice, RhiTextureView } from '../../rhi/rhi.js';
 import { depthStencilAttachmentOf, passOf, type ComputePipeline } from '../program.js';
 import { TextureImpl } from '../resources.js';
+import { refuseViewTargets } from '../texture-view.js';
 import type { Frame, PassTargets, RenderPass, RuntimeImpl } from '../runtime.js';
 import { frameScopes, type Recording } from './recording.js';
 import { activeFramePasses, submittedEncoders } from '../program/host-pass-encoder.js';
@@ -53,6 +54,7 @@ export class FrameImpl implements Frame {
   pass(targets: PassTargets, record: (pass: RenderPass) => void): void {
     this.scoped(() => {
       const rhi = this.rt.rhi;
+      refuseViewTargets(targets);
       const plan = passOf(targets, passHost(rhi));
       let size: { width: number; height: number } | undefined;
       const colorAttachments = plan.color.map((c) => {
@@ -120,7 +122,7 @@ function viewOf(
   t: object,
 ): { view: RhiTextureView; size?: { width: number; height: number } } {
   if (t instanceof TextureImpl)
-    return { view: t.view(), size: { width: t.width, height: t.height } };
+    return { view: t.rhiView(), size: { width: t.width, height: t.height } };
   const canvas = rhi.fromNative('canvas', t);
   if (canvas !== undefined) {
     const tex = rhi.currentTexture(canvas);

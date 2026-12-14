@@ -3,6 +3,7 @@ import { depthStencilAttachmentOf, passOf } from '../program.js';
 import type { PassTargets, RenderPass } from '../runtime.js';
 import type { RhiColorAttachment, RhiTexture } from '../../rhi/rhi.js';
 import type { GlDrawing } from './drawing.js';
+import { refuseViewTargets } from '../texture-view.js';
 import { GlTextureImpl } from './texture.js';
 import { GlPass } from './pass.js';
 
@@ -12,6 +13,7 @@ export function recordPass(
   record: (pass: RenderPass) => void,
 ): () => Promise<void> {
   const rhi = d.rhi;
+  refuseViewTargets(targets);
   const plan = passOf(targets, {
     isTexture: (t) => t instanceof GlTextureImpl,
     isCanvas: (t) => rhi.fromNative('canvas', t) !== undefined,

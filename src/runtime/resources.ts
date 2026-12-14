@@ -14,8 +14,11 @@ import { DEVICE_VIEW } from '../core/host-entry.js';
 import { kernelQueue } from '../core/resident.js';
 import { planWrite, textureTarget, type TextureShape } from '../core/texture-write.js';
 import { refuseUnknownSamplerKey, refuseUnknownTextureKey } from './option-keys.js';
+import { mipStateOf } from './sampler-options.js';
 import { layoutOf, type Layout } from './texture-layout.js';
+import { checkResize, mipLevelCountOf } from './texture-mips.js';
 import { shapeOf } from './texture-shape.js';
+import { textureView } from './texture-view.js';
 
 /** What `rt.texture()` makes. `format` is any `GPUTextureFormat` the device can render to or
  *  sample: `rgba8unorm`, `rgba16float`, `depth24plus`, `r32float`. */
@@ -30,6 +33,17 @@ export interface TextureOptions {
   readonly sampleCount?: number | undefined;
   /** Add `STORAGE_BINDING`, for a storage texture an entry writes. */
   readonly storage?: boolean | undefined;
+  /** The number of mip levels: 1 when omitted. Level n of a texture is `max(1, size >> n)` on each
+   *  side, and the count is a whole number from 1 to `floor(log2(max(width, height))) + 1`. A
+   *  multisampled texture has 1. A layered or 3D texture with more than 1 is not supported yet. */
+  readonly mipLevelCount?: number | undefined;
+}
+
+/** A range of the mip levels of a `Texture`, from `texture.view()`. */
+export interface TextureView {
+  readonly texture: Texture;
+  readonly baseMipLevel: number;
+  readonly mipLevelCount: number;
 }
 
 /**
@@ -43,7 +57,16 @@ export interface Texture {
   readonly format: string;
   readonly width: number;
   readonly height: number;
-  /** Replace the texture with one of this size. What it held is gone. */
+  /** The number of mip levels the texture holds, 1 for a texture made without `mipLevelCount`. */
+  readonly mipLevelCount: number;
+  /**
+   * A range of this texture's mip levels: `baseMipLevel` (0 when omitted) and `mipLevelCount` (the
+   * levels from `baseMipLevel` to the last, when omitted). A range that passes the texture's levels
+   * throws a `TypeError`. A view is not yet a binding or a pass target: those take the `Texture`.
+   */
+  view(options?: { readonly baseMipLevel?: number; readonly mipLevelCount?: number }): TextureView;
+  /** Replace the texture with one of this size, keeping its format and its `mipLevelCount`. What it
+   *  held is gone. A size that holds fewer mip levels than the texture has throws a `TypeError`. */
   resize(width: number, height: number): void;
   /**
    * Write texels into one layer and one mip level. `layer` and `mipLevel` are 0 when omitted.
@@ -60,9 +83,9 @@ export interface Texture {
    * submitted before it sees what the texture held, and a `read()` started after it reads them.
    * It writes the uncompressed colour formats of a 2D or 2D-array texture. A 3D texture, a
    * multisampled texture, `depth32float` and a format with no byte layout here reject. The
-   * WebGL2 tier makes a texture of one layer, so a `layer` past 0 rejects there, and a texture
-   * made by `device.texture()` has one mip level, so a `mipLevel` past 0 rejects; a texture that
-   * wraps the host's own `GPUTexture` has the levels of that object.
+   * WebGL2 tier makes a texture of one layer, so a `layer` past 0 rejects there, and a `mipLevel`
+   * past the texture's `mipLevelCount` rejects; a texture that wraps the host's own `GPUTexture`
+   * has the levels of that object.
    *
    * A write that waits in the queue behind earlier calls, and then fails, leaves its error on
    * the texture: the next `read()` or `readFloats()` of the texture rejects with it, once.
@@ -85,8 +108,8 @@ export interface Texture {
    * depth and stencil formats reject with a `TypeError`. `layer` is the layer of an array texture
    * and `mipLevel` the level; both are 0 when omitted. A 3D texture gives its first slice, and a
    * `layer` past 0 of a 3D texture rejects with a `TypeError`. A texture that
-   * `device.texture()` makes has one level and, on the WebGL2 tier, one layer, so a `mipLevel`
-   * past 0 rejects, and so does a `layer` past 0 there.
+   * `device.texture()` makes has `mipLevelCount` levels and, on the WebGL2 tier, one layer, so a
+   * `mipLevel` past the last level rejects, and so does a `layer` past 0 there.
    *
    * A read reads what was submitted before the call. Its copy is recorded and submitted before
    * `read()` awaits anything, so the queue runs it after every submit made before the call and
@@ -117,12 +140,21 @@ export interface Texture {
 
 /** What `rt.sampler()` makes. */
 export interface SamplerOptions {
-  /** How it magnifies, minifies and picks between mip levels: `'linear'` when omitted. */
+  /** How it magnifies and minifies, and by default picks between mip levels: `'linear'` when
+   *  omitted. */
   readonly filter?: 'nearest' | 'linear' | undefined;
   /** What it reads past an edge, on every axis: `'clamp'` (clamp to the edge) when omitted. */
   readonly address?: 'clamp' | 'repeat' | 'mirror' | undefined;
   /** A comparison sampler, for a depth texture a shadow pass wrote: the comparison it makes. */
   readonly compare?: CompareFunction | undefined;
+  /** How it picks between mip levels: the value of `filter` when omitted (WebGPU's own default is
+   *  `'nearest'`). */
+  readonly mipmapFilter?: 'nearest' | 'linear' | undefined;
+  /** The lowest mip level a sample reads: a number of 0 or more, 0 when omitted. */
+  readonly lodMinClamp?: number | undefined;
+  /** The highest mip level a sample reads: a number of 0 or more, 32 when omitted. It may not be
+   *  lower than `lodMinClamp`. */
+  readonly lodMaxClamp?: number | undefined;
 }
 
 export type SamplerSource =
@@ -141,13 +173,14 @@ type TextureReadOptions = Parameters<Texture['read']>[0];
 export class TextureImpl implements Texture {
   /** The view the call layer binds when a call takes this texture as an image (change 0025). */
   [DEVICE_VIEW](): object {
-    return this.view();
+    return this.rhiView();
   }
 
   #gpu: RhiTexture;
   #view: RhiTextureView | undefined;
   readonly #owned: boolean;
   readonly #options: TextureOptions | undefined;
+  readonly #levels: number;
   #destroyed = false;
   #failure: { error: unknown } | undefined;
 
@@ -161,9 +194,11 @@ export class TextureImpl implements Texture {
       this.#gpu = host;
       this.#owned = false;
       this.#options = undefined;
+      this.#levels = 1;
     } else {
       refuseUnknownTextureKey(source);
       this.#options = source as TextureOptions;
+      this.#levels = mipLevelCountOf(this.#options);
       this.#gpu = this.#make(this.#options.size[0], this.#options.size[1]);
       this.#owned = true;
       this.track?.(this, true);
@@ -181,6 +216,7 @@ export class TextureImpl implements Texture {
       format: o.format,
       dimension: o.dimension ?? '2d',
       sampleCount: samples,
+      mipLevelCount: this.#levels,
       usage,
     });
   }
@@ -203,9 +239,16 @@ export class TextureImpl implements Texture {
   get height(): number {
     return this.#gpu.height;
   }
+  get mipLevelCount(): number {
+    return this.#gpu.mipLevelCount;
+  }
+
+  view(options?: Parameters<Texture['view']>[0]): TextureView {
+    return textureView(this, options);
+  }
 
   /** The view a bind group or a pass attaches. */
-  view(): RhiTextureView {
+  rhiView(): RhiTextureView {
     return (this.#view ??= this.device.createView(this.#gpu));
   }
 
@@ -215,6 +258,7 @@ export class TextureImpl implements Texture {
         'This texture wraps one the host made; resize the host’s texture instead.',
       );
     if (width === this.width && height === this.height) return;
+    checkResize(width, height, this.#levels);
     if (!this.#destroyed) this.device.destroyTexture(this.#gpu);
     this.#gpu = this.#make(width, height);
     this.#view = undefined;
@@ -315,7 +359,7 @@ export class SamplerImpl implements Sampler {
     this.handle = device.createSampler({
       magFilter: filter,
       minFilter: filter,
-      mipmapFilter: filter,
+      ...mipStateOf(o, filter),
       addressModeU: address,
       addressModeV: address,
       addressModeW: address,

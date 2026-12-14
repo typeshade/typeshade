@@ -3,8 +3,10 @@ import { describe } from '../../core/host-entry.js';
 import { planWrite, textureTarget, type TextureShape } from '../../core/texture-write.js';
 import { kernelQueue } from '../../core/resident.js';
 import { refuseUnknownTextureKey } from '../option-keys.js';
-import type { Texture, TextureOptions } from '../resources.js';
+import type { Texture, TextureOptions, TextureView } from '../resources.js';
 import { layoutOf } from '../texture-layout.js';
+import { checkResize, mipLevelCountOf } from '../texture-mips.js';
+import { textureView } from '../texture-view.js';
 import type { RhiTexture } from '../../rhi/rhi.js';
 import { textureKindOf } from '../../rhi/webgl2/format.js';
 import type { GlTextureKind } from '../../rhi/webgl2/types.js';
@@ -20,6 +22,7 @@ export class GlTextureImpl implements Texture {
   #h: number;
   readonly #kind: GlTextureKind;
   readonly #storage: boolean;
+  readonly #levels: number;
 
   constructor(
     private readonly d: GlDrawing,
@@ -48,6 +51,7 @@ export class GlTextureImpl implements Texture {
     const kind = textureKindOf(o.format);
     if (kind === undefined)
       throw new TypeError(`texture(): ${o.format} is not supported yet on WebGL2 (Rule 11.11).`);
+    this.#levels = mipLevelCountOf(o);
     this.format = o.format;
     this.#kind = kind;
     this.#storage = o.storage === true;
@@ -63,6 +67,7 @@ export class GlTextureImpl implements Texture {
     return this.d.rhi.createTexture({
       size: [this.#w, this.#h, 1],
       format: this.format,
+      mipLevelCount: this.#levels,
       usage: [
         'render',
         'sampled',
@@ -91,9 +96,17 @@ export class GlTextureImpl implements Texture {
   get kind(): GlTextureKind {
     return this.#kind;
   }
+  get mipLevelCount(): number {
+    return this.#tex.mipLevelCount;
+  }
+
+  view(options?: Parameters<Texture['view']>[0]): TextureView {
+    return textureView(this, options);
+  }
 
   resize(width: number, height: number): void {
     if (width === this.#w && height === this.#h) return;
+    checkResize(width, height, this.#levels);
     const old = this.#tex;
     this.#w = width;
     this.#h = height;
@@ -179,6 +192,10 @@ export class GlTextureImpl implements Texture {
   }
 
   async [CPU_MEMORY](): Promise<CpuMemory> {
+    if (this.#levels > 1)
+      throw new TypeError(
+        'A texture with more than one mip level is not supported yet as kernel memory.',
+      );
     const layout = layoutOf(this.format);
     const tex = this.#tex;
     const [w, h] = [this.#w, this.#h];

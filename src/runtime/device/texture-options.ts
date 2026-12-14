@@ -2,6 +2,7 @@ import { FORMATS as CPU_BACKEND_FORMATS } from '../../rhi/cpu/format.js';
 import { textureKindOf } from '../../rhi/webgl2/format.js';
 import { CpuTexture, cpuFormatGap, cpuFormatNames } from '../../core/cpu-texture.js';
 import type { TextureOptions } from '../resources.js';
+import { mipLevelCountOf } from '../texture-mips.js';
 import type { Tier } from '../../core/tiers.js';
 
 export function checkTextureOptions(at: string, options: unknown): boolean {
@@ -47,6 +48,10 @@ export function kernelOnlyTexture(
       tier === 'cpu'
         ? `${at}: ${gap}.`
         : `${at}: a ${made.format} texture is not supported yet on the ${tier} tier (Rule 11.11); a kernel call holds it in CPU memory, which holds ${cpuFormatNames()}.`,
+    );
+  if (mipLevelCountOf(made) > 1)
+    throw new TypeError(
+      `${at}: a ${made.format} texture with more than one mip level is not supported yet on the ${tier} tier.`,
     );
   if (made.size.length === 3 || made.dimension === '3d' || (made.sampleCount ?? 1) !== 1)
     throw new TypeError(
