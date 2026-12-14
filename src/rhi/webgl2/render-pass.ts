@@ -28,6 +28,8 @@ interface Attachment {
   readonly level: number;
 }
 
+const INDIRECT_REFUSAL = 'not supported yet: the runtime reads the record on the host on this tier';
+
 export class GlRenderPass implements RhiRenderPass {
   readonly #gl: GL;
   readonly #colour: Attachment[];
@@ -173,6 +175,14 @@ export class GlRenderPass implements RhiRenderPass {
     firstInstance = 0,
   ): void {
     this.#draw(indexCount, instanceCount, true, firstIndex, firstInstance, baseVertex);
+  }
+
+  drawIndirect(): void {
+    throw new TypeError(INDIRECT_REFUSAL);
+  }
+
+  drawIndexedIndirect(): void {
+    throw new TypeError(INDIRECT_REFUSAL);
   }
 
   #draw(
