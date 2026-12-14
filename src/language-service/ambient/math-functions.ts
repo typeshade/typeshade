@@ -104,9 +104,9 @@ const freeMath = FREE_MATH_NAMES.map((name) => {
   return sig
     .split('\n')
     .map((line) => {
-      const match = line.match(/^declare function (\w+)/);
-      if (!match) return line;
-      const doc = FUNCTION_DOCS[match[1]];
+      const declared = line.match(/^declare function (\w+)/)?.[1];
+      if (declared === undefined) return line;
+      const doc = FUNCTION_DOCS[declared];
       if (!doc) return line;
       return `${renderJSDoc(doc)}\n${line}`;
     })

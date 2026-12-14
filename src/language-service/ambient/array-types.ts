@@ -1,3 +1,4 @@
+import { docOf } from '../docs/doc-of.js';
 import { FUNCTION_DOCS } from '../docs.js';
 import { renderJSDoc } from './type-docs.js';
 
@@ -55,11 +56,11 @@ type array<T, N extends number = number> = Pick<Array<T>, ArrayOps> & { readonly
 // is \`V[number]\` itself when none does. Values that are all literals are \`number\`, WGSL's
 // abstract numeric, as a builtin over literals is (Rule 12.7). Written inline, so no helper
 // becomes a global name (Rule 9.8).
-${renderJSDoc(FUNCTION_DOCS['array'])}
+${renderJSDoc(docOf(FUNCTION_DOCS, 'array'))}
 declare function array<V extends readonly unknown[]>(...values: V): array<[(V[number] extends infer E ? (E extends number ? (typeof f32Tag extends keyof E ? E : typeof i32Tag extends keyof E ? E : typeof u32Tag extends keyof E ? E : typeof f64Tag extends keyof E ? E : never) : never) : never)] extends [never] ? V[number] : (V[number] extends infer E ? (E extends number ? (typeof f32Tag extends keyof E ? E : typeof i32Tag extends keyof E ? E : typeof u32Tag extends keyof E ? E : typeof f64Tag extends keyof E ? E : never) : never) : never), V['length']>
-${renderJSDoc(FUNCTION_DOCS['array'])}
+${renderJSDoc(docOf(FUNCTION_DOCS, 'array'))}
 declare function array<T, N extends number>(...values: readonly T[]): array<T, N>
-${renderJSDoc(FUNCTION_DOCS['fill'])}
+${renderJSDoc(docOf(FUNCTION_DOCS, 'fill'))}
 declare function fill<T, N extends number>(value: T): array<T, N>
 
 `;
