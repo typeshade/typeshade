@@ -11,7 +11,7 @@ export interface Env {
   readonly consts: ReadonlyMap<string, Components>;
   readonly locals?: ReadonlyMap<string, Components>;
   readonly memo?: WeakMap<Expr, Components | null>;
-  readonly round?: (x: number) => number;
+  readonly round?: ((x: number) => number) | undefined;
 }
 
 const SAME =

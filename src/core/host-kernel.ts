@@ -358,13 +358,15 @@ export interface KernelFace {
     /** Each array parameter's storage binding. */
     readonly arrays: readonly EntryBinding[];
     /** Private compact inputs (change 0082). Logical params and the full variant stay intact. */
-    readonly projected?: {
-      readonly wgsl: string;
-      readonly wgslInteger?: string;
-      readonly wgslSubgroup?: string;
-      readonly wgslSubgroupInteger?: string;
-      readonly arrays: readonly EntryBinding[];
-    };
+    readonly projected?:
+      | {
+          readonly wgsl: string;
+          readonly wgslInteger?: string;
+          readonly wgslSubgroup?: string;
+          readonly wgslSubgroupInteger?: string;
+          readonly arrays: readonly EntryBinding[];
+        }
+      | undefined;
     /** Each texture parameter's binding (change 0077). */
     readonly textures?: readonly HandleBinding[];
     readonly loops: readonly KernelLoop[];

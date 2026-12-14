@@ -191,7 +191,7 @@ export interface ComputeEntry {
    *  GPU computes). */
   readonly noCpu?: string;
   /** The entry's pass program for the WebGL2 tier (change 0054), or why it has none. */
-  readonly gl?: GlComputeProgram;
+  readonly gl?: GlComputeProgram | undefined;
   readonly noGl?: string;
   /** Whether the entry's WGSL records `console.*` calls (`vite dev`), and `log`, the table the
    *  runtime decodes the `_console` buffer with. */

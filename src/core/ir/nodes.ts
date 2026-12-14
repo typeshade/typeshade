@@ -69,7 +69,7 @@ export type Expr =
        *  statement is about to write, so a debugger can highlight what changes rather than the
        *  whole line. A read of the same name carries none in this increment. Read it with
        *  {@link sourceSpanOf}. */
-      readonly span?: SourceSpan;
+      readonly span?: SourceSpan | undefined;
     }
   | {
       readonly op: 'varref';
@@ -79,7 +79,7 @@ export type Expr =
        *  statement is about to write, so a debugger can highlight what changes rather than the
        *  whole line. An authored workgroup-variable read also carries its span for stage
        *  diagnostics; it adds no debugger step. Read it with {@link sourceSpanOf}. */
-      readonly span?: SourceSpan;
+      readonly span?: SourceSpan | undefined;
     }
   | {
       readonly op: 'binop';
@@ -113,14 +113,14 @@ export type Expr =
       readonly type: ShaderType;
       readonly fn: string;
       readonly args: readonly Expr[];
-      readonly declRef?: FuncDecl;
+      readonly declRef?: FuncDecl | undefined;
       /** Where this call was written, when it is the outermost call node lowered from a
        *  `ts.CallExpression`. Stepping into a helper has to tell two calls in one statement
        *  apart, which is why this expression kind carries a span at all. A call the front end
        *  synthesises while expanding one (the `random` hash, an array higher-order function,
        *  a `Math.*` expansion, a numeric cast) carries none, because it was written nowhere.
        *  Read it with {@link sourceSpanOf}. */
-      readonly span?: SourceSpan;
+      readonly span?: SourceSpan | undefined;
       /** On a `console.*` call whose author wrote a string literal among the arguments: every
        *  argument in the order written, a string for a label and a number for the index of a
        *  value in `args`. A label has no GPU representation and is never an `Expr`; it lives
@@ -151,7 +151,7 @@ export type Expr =
        *  statement is about to write, so a debugger can highlight what changes rather than the
        *  whole line. A read of the same name carries none in this increment. Read it with
        *  {@link sourceSpanOf}. */
-      readonly span?: SourceSpan;
+      readonly span?: SourceSpan | undefined;
     }
   // `match (scrutinee) { case v0: e0; ...; default: dflt }`. The WGSL backend
   // pre-emit pass (core/passes/match-lower.ts) lowers every matchExpr inside
@@ -380,10 +380,10 @@ export interface FuncDecl {
   readonly params: readonly {
     name: string;
     type: ShaderType;
-    builtin?: string;
-    location?: number;
-    interpolate?: string;
-    attr?: string;
+    builtin?: string | undefined;
+    location?: number | undefined;
+    interpolate?: string | undefined;
+    attr?: string | undefined;
     /** How the function takes this parameter. Absent is by value, which is every parameter
      *  but one that the callee writes through to the caller's own value. `'inout'` says it
      *  does: GLSL ES 3.00 spells that `inout T name`, WGSL a pointer.
@@ -403,14 +403,14 @@ export interface FuncDecl {
    *  spelling; `stage` and `workgroupSize` below are what {@link reflect} and the
    *  backends read first, with these strings as the fallback for a hand-built
    *  `FuncDecl` literal. */
-  readonly attrs?: readonly string[];
+  readonly attrs?: readonly string[] | undefined;
   /** Structured pipeline stage. Set by `fn()`'s `opts.stage`. */
-  readonly stage?: 'vertex' | 'fragment' | 'compute';
+  readonly stage?: 'vertex' | 'fragment' | 'compute' | undefined;
   /** Structured workgroup size for a compute stage: the `x` extent. */
-  readonly workgroupSize?: number;
+  readonly workgroupSize?: number | undefined;
   /** The three workgroup extents of a compute stage, present when `y` or `z` is not 1. An
    *  absent shape is `[workgroupSize, 1, 1]`; read it through {@link workgroupShapeOf}. */
-  readonly workgroupShape?: WorkgroupShape;
+  readonly workgroupShape?: WorkgroupShape | undefined;
   /** Override identifiers that specialize the corresponding workgroup-shape axes. The
    *  numeric `workgroupShape` retains each override's declared default. */
   readonly workgroupSizeOverrides?: readonly [
@@ -428,7 +428,7 @@ export interface FuncDecl {
    *
    *  Structured only, with no `attrs` spelling: `portable` is not a WGSL attribute, so
    *  declaring it changes nothing in the emitted source. */
-  readonly portable?: boolean;
+  readonly portable?: boolean | undefined;
   /** Marks a kernel function (Rule 8.22): an exported function, not an entry, that takes an
    *  array with no size. It runs on the host's side of the call, which dispatches its loops, so
    *  the WGSL and GLSL backends leave it out of what they emit, and no function calls it
@@ -438,12 +438,12 @@ export interface FuncDecl {
   readonly kernel?: boolean;
   /** Return-value attribute for a bare (non-struct) stage output, e.g. a
    *  fragment `-> @location(0) vec4<f32>`. */
-  readonly retAttr?: string;
+  readonly retAttr?: string | undefined;
   /** Structured builtin id when `retAttr` came from a `builtin(name, type)`
    *  {@link FieldSpec}. The spelling stays in `retAttr`; the id lives here so a backend
    *  can check it against its builtin vocabulary without re-parsing the attribute
    *  string. */
-  readonly retBuiltin?: string;
+  readonly retBuiltin?: string | undefined;
   /** Keep this function's body out of its call sites: the emit optimizer never inlines a
    *  call to it. {@link fp64Lower} sets it on every double-float helper it injects,
    *  because those bodies are error-free transformations that are algebraically trivial
@@ -460,18 +460,18 @@ export interface FuncDecl {
    *  declaration, from the first decorator or the `export` keyword through the closing brace.
    *  Absent on an EDSL-authored or pass-synthesised function. Read it with
    *  {@link sourceSpanOf}. */
-  readonly span?: SourceSpan;
+  readonly span?: SourceSpan | undefined;
   /** The span of just this function's name in its authored source, so a stack frame can
    *  highlight the identifier rather than the whole body. Absent whenever `span` is. */
   readonly nameSpan?: SourceSpan;
   /** Documented deviation from the single-exit lint rule: when true, the rule skips this
    *  function because it has an intentional early return, such as a guard that skips an
    *  expensive loop. Use sparingly, with a comment stating why. */
-  readonly allowEarlyReturn?: boolean;
+  readonly allowEarlyReturn?: boolean | undefined;
   /** Documented lint deviations: rule ids whose diagnostics are suppressed for this
    *  function (the general form of `allowEarlyReturn`). Use sparingly, with a comment
    *  stating why. */
-  readonly lintDisable?: readonly string[];
+  readonly lintDisable?: readonly string[] | undefined;
   /** The name this declaration was last assembled under by {@link module}, installed at
    *  assembly as a non-enumerable property. Declared at the type level only, so a read
    *  typechecks without a cast; it is never part of an authored `FuncDecl` literal. */
@@ -523,7 +523,7 @@ export interface ModuleDecl {
    *  `var<workgroup>` and `var<private>` declarations. WGSL emits each between the structs and
    *  the bindings; GLSL ES 3.00 spells a private one as a plain global and has no form for
    *  workgroup memory. Absent or empty leaves the emitted source unchanged. */
-  readonly vars?: readonly ModuleVarDecl[];
+  readonly vars?: readonly ModuleVarDecl[] | undefined;
   /** Host-provided globals, the declarations {@link externVar} returns. Each emits
    *  nothing and appears in `reflect().requires`, so a host can check the module's
    *  expectations against what its prelude supplies. Absent or empty leaves the emitted

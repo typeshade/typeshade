@@ -15,6 +15,6 @@ export type WorkgroupShape = readonly [number, number, number];
 export interface EntryParam {
   readonly name: string;
   readonly type: ShaderType;
-  readonly builtin?: string;
-  readonly location?: number;
+  readonly builtin?: string | undefined;
+  readonly location?: number | undefined;
 }

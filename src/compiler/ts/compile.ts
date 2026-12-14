@@ -315,7 +315,7 @@ export function compile(source: string, options: CompileOptions = {}): CompileRe
 }
 
 function notRecordedDiagnostic(
-  n: { readonly span?: SourceSpan; readonly method: string; readonly reason: string },
+  n: { readonly span?: SourceSpan | undefined; readonly method: string; readonly reason: string },
   fileName: string,
 ): TsCompilerDiagnostic {
   const at = n.span;

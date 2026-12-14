@@ -64,12 +64,17 @@ export class TypeShadeError extends Error {
   /** The stable `SD####` catalogue code. Branch on this field. */
   readonly code: string;
   /** The catalogue's one-line fix, where the code has one. Absent otherwise. */
-  readonly hint?: string;
+  readonly hint?: string | undefined;
   /** Where in the author's TypeScript the offending node was built. Present only when source
    *  tracing was on at that time (`setSourceTracing(true)` from `typeshade/dev`), so
    *  treat it as optional. */
-  readonly loc?: SourceLoc;
-  constructor(opts: { code: string; message: string; hint?: string; loc?: SourceLoc }) {
+  readonly loc?: SourceLoc | undefined;
+  constructor(opts: {
+    code: string;
+    message: string;
+    hint?: string | undefined;
+    loc?: SourceLoc | undefined;
+  }) {
     super(opts.message);
     this.name = 'TypeShadeError';
     this.code = opts.code;
@@ -102,7 +107,7 @@ export type ShaderDslError = TypeShadeError;
 export function formatMessage(
   code: string,
   summary: string,
-  opts?: { detail?: string; hint?: string; loc?: SourceLoc },
+  opts?: { detail?: string | undefined; hint?: string | undefined; loc?: SourceLoc | undefined },
 ): string {
   let msg = `typeshade [${code}]: ${summary}`;
   if (opts?.detail) msg += ` — ${opts.detail}`;
@@ -117,7 +122,7 @@ export function formatMessage(
 export function dslError(
   code: ErrorCode,
   detail?: string,
-  opts?: { hint?: string; loc?: SourceLoc },
+  opts?: { hint?: string | undefined; loc?: SourceLoc | undefined },
 ): TypeShadeError {
   const def: ErrorCodeDef = CODES[code];
   const hint = opts?.hint ?? def.hint;
