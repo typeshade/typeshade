@@ -1,4 +1,6 @@
-import { describe, expect, expectTypeOf, it } from 'vitest';
+import { describe, expect, expectTypeOf, it, vi } from 'vitest';
+import { ZEROED_ELEMENTS, residentState } from '../core/resident.js';
+import { array } from '../runtime.js';
 import { compile } from '../compiler/ts/compile.js';
 import { packModule } from '../compiler/ts/pack.js';
 import type { Pack } from '../core/manifest-types.js';
@@ -34,6 +36,13 @@ interface VsOut { p: builtin<"position">; id: location<0, u32>; }
   return { p: vec4(q, 0., 1.), id: vi };
 }
 @fragment export function fs(v: VsOut): vec4 { return tint.c + vec4(f32(v.id)); }
+`;
+
+const BY_INDEX = `"use typeshade";
+class Tint { c: vec4; }
+declare const tint: uniform<Tint>;
+@vertex export function vs(vi: builtin<"vertex_index">): builtin<"position"> { return vec4(f32(vi), 0., 0., 1.); }
+@fragment export function fs(): vec4 { return tint.c; }
 `;
 
 const manifestOf = (source: string, withCpu = false): Pack => {
@@ -115,6 +124,58 @@ describe('the checks of the four offsets', () => {
     const host = { buffer: {}, format: 'uint16' as const };
     expect(tries({ indices: host, firstIndex: 99 })).not.toThrow();
     expect(tries({ vertices: {}, firstVertex: 99 }, 8)).not.toThrow();
+  });
+
+  it('names count, not firstVertex, when the host wrote no first member', () => {
+    expect(tries({ vertices: new Float32Array(4) }, 8)).toThrow(
+      new TypeError('geometry.count 3 passes the vertices, which has 2 vertices.'),
+    );
+    expect(tries({ indices: new Uint16Array(2) })).toThrow(
+      new TypeError('geometry.count 3 passes the indices, which has 2 indices.'),
+    );
+  });
+
+  it('counts the indices of the format of a { buffer, format } typed array', () => {
+    expect(
+      tries({ indices: { buffer: new Uint32Array(3), format: 'uint16' as const } }),
+    ).not.toThrow();
+    expect(
+      tries({ indices: { buffer: new Uint8Array(12), format: 'uint16' as const }, firstIndex: 8 }),
+    ).toThrow(
+      new TypeError('geometry.firstIndex 8 and count 3 pass the indices, which has 6 indices.'),
+    );
+    expect(
+      tries({ indices: { buffer: new Uint8Array(12), format: 'uint32' as const }, firstIndex: 0 }),
+    ).not.toThrow();
+  });
+
+  it('counts the vectors of a Buffer of vectors by its bytes', () => {
+    const vectors = array(new Float32Array(8));
+    residentState(vectors)!.components = 2;
+    expect(tries({ vertices: vectors, count: 4 }, 8)).not.toThrow();
+    expect(tries({ vertices: vectors, firstVertex: 2 }, 8)).toThrow(
+      new TypeError('geometry.firstVertex 2 and count 3 pass the vertices, which has 4 vertices.'),
+    );
+  });
+
+  it('reads the length of a zeroed Buffer without making its host copy', () => {
+    const made = vi.spyOn(ZEROED_ELEMENTS, 'f32');
+    try {
+      const zeros = array(6, 'f32');
+      expect(tries({ vertices: zeros }, 8)).not.toThrow();
+      expect(tries({ vertices: zeros, firstVertex: 1 }, 8)).toThrow(
+        new TypeError(
+          'geometry.firstVertex 1 and count 3 pass the vertices, which has 3 vertices.',
+        ),
+      );
+      expect(tries({ indices: array(2, 'u32') })).toThrow(
+        new TypeError('geometry.count 3 passes the indices, which has 2 indices.'),
+      );
+      expect(made).not.toHaveBeenCalled();
+      expect(residentState(zeros)!.host).toBeUndefined();
+    } finally {
+      made.mockRestore();
+    }
   });
 
   it('keeps the sentence of a geometry with no count', () => {
@@ -221,8 +282,7 @@ describe('the WebGPU tier passes each offset to the pass', () => {
 });
 
 describe('the WebGL2 tier passes the offsets it has a call for', () => {
-  const run = async (source: string, geometry: Geometry, options = {}) => {
-    const fake = fakeGl(options);
+  const run = async (source: string, geometry: Geometry, options = {}, fake = fakeGl(options)) => {
     const device = await createDevice({ device: fake.gl });
     const pipeline = await device.load(manifestOf(source)).render({
       targets: [{ format: 'rgba8unorm' }],
@@ -278,6 +338,83 @@ describe('the WebGL2 tier passes the offsets it has a call for', () => {
     ).rejects.toThrow(
       'A draw with baseVertex 1 is not supported yet on the WebGL2 tier (Rule 11.11).',
     );
+  });
+
+  it('reads the offsets that draw() copied, not the live object', async () => {
+    const fake = fakeGl();
+    const device = await createDevice({ device: fake.gl });
+    const pipeline = await device.load(manifestOf(QUAD)).render({
+      targets: [{ format: 'rgba8unorm' }],
+    });
+    const target = device.texture({ size: [2, 2], format: 'rgba8unorm' });
+    const geometry: { count: number; vertices: Float32Array; firstVertex: number } = {
+      count: 3,
+      vertices,
+      firstVertex: 0,
+    };
+    const f = device.frame();
+    f.pass({ color: [target] }, (p) => {
+      p.draw(pipeline, RED, geometry);
+      geometry.firstVertex = 3;
+      p.draw(pipeline, RED, geometry);
+      geometry.firstVertex = 99999;
+      geometry.count = 7;
+    });
+    await f.submit();
+    expect(fake.of('drawArraysInstanced')).toEqual([
+      'drawArraysInstanced(TRIANGLES,0,3,1)',
+      'drawArraysInstanced(TRIANGLES,3,3,1)',
+    ]);
+  });
+
+  it('refuses a first vertex above the GLint at draw()', async () => {
+    const text =
+      'not supported yet on the WebGL2 tier (Rule 11.11): firstVertex 2147483648 passes 2147483647.';
+    await expect(run(BY_INDEX, { count: 3, firstVertex: 2147483648 })).rejects.toThrow(text);
+    const holder = globalThis as unknown as { WebGLBuffer?: unknown };
+    const before = holder.WebGLBuffer;
+    holder.WebGLBuffer = class {};
+    try {
+      const host = new (holder.WebGLBuffer as new () => object)();
+      await expect(
+        run(QUAD, { vertices: host, count: 3, firstVertex: 2147483648 }),
+      ).rejects.toThrow(text);
+      const edge = await run(QUAD, { vertices: host, count: 3, firstVertex: 2147483647 });
+      expect(edge.of('drawArraysInstanced')).toHaveLength(1);
+    } finally {
+      holder.WebGLBuffer = before;
+    }
+  });
+
+  it('refuses a base vertex at draw(), before an earlier draw of the frame runs', async () => {
+    const fake = fakeGl();
+    const device = await createDevice({ device: fake.gl });
+    const pipeline = await device.load(manifestOf(QUAD)).render({
+      targets: [{ format: 'rgba8unorm' }],
+    });
+    const target = device.texture({ size: [2, 2], format: 'rgba8unorm' });
+    const f = device.frame();
+    let refusal: unknown;
+    f.pass({ color: [target] }, (p) => {
+      p.draw(pipeline, RED, { vertices, count: 3 });
+      try {
+        p.draw(pipeline, RED, {
+          vertices,
+          indices: new Uint16Array(3),
+          count: 3,
+          baseVertex: 1,
+        });
+      } catch (e) {
+        refusal = e;
+      }
+    });
+    expect(refusal).toEqual(
+      new TypeError(
+        'A draw with baseVertex 1 is not supported yet on the WebGL2 tier (Rule 11.11).',
+      ),
+    );
+    await f.submit();
+    expect(fake.of('drawArraysInstanced')).toHaveLength(1);
   });
 
   it('refuses a bad offset before it records', async () => {

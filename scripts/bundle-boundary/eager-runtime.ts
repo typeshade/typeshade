@@ -26,7 +26,7 @@ import { gzipSync } from 'node:zlib';
  *  Raised to 6255 on 2026-12-11 (change 0182, S1), the measured number: `core/host-globals.ts`
  *  and `core/gl-types.ts` reach the eager chunk through the compiler-shared modules.
  *  The bytes were not measured for each module. Lower it when a change brings the number down. */
-export const EAGER_SLACK_BYTES = 6326;
+export const EAGER_SLACK_BYTES = 6328;
 
 /** The most bytes of a module that only the eager chunk with the compiler holds. A module a
  *  runtime helper imports and the compiler uses more of brings a few hundred bytes. */

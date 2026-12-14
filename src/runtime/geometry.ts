@@ -88,31 +88,30 @@ function checkOffsets(geometry: Geometry): void {
         );
 }
 
-function knownLength(buffer: unknown, bytesPerElement: number | undefined): number | undefined {
+function knownBytes(buffer: unknown): number | undefined {
   const state = residentState(buffer);
-  if (state !== undefined) {
-    const host = state.view();
-    if (!ArrayBuffer.isView(host) || (host as unknown as Float32Array).BYTES_PER_ELEMENT !== 4)
-      return undefined;
-    const length = (buffer as { length: number }).length;
-    return bytesPerElement === undefined ? length : (length * 4) / bytesPerElement;
-  }
-  if (!ArrayBuffer.isView(buffer)) return undefined;
-  if (bytesPerElement === undefined) return (buffer as unknown as { length: number }).length;
-  return buffer.byteLength / bytesPerElement;
+  if (state === undefined) return ArrayBuffer.isView(buffer) ? buffer.byteLength : undefined;
+  const host = state.next ?? state.host;
+  if (ArrayBuffer.isView(host))
+    return (host as unknown as Float32Array).BYTES_PER_ELEMENT === 4 ? host.byteLength : undefined;
+  const zeroed = (state as { length?: unknown }).length;
+  return typeof zeroed === 'number' ? zeroed * 4 : undefined;
 }
 
 function checkSlice(
   key: 'firstVertex' | 'firstIndex',
-  first: number,
+  given: number | undefined,
   count: number,
   buffer: string,
   what: string,
   length: number | undefined,
 ): void {
+  const first = given ?? 0;
   if (length !== undefined && first + count > length)
     throw new TypeError(
-      `geometry.${key} ${first} and count ${count} pass the ${buffer}, which has ${length} ${what}.`,
+      given === undefined
+        ? `geometry.count ${count} passes the ${buffer}, which has ${length} ${what}.`
+        : `geometry.${key} ${first} and count ${count} pass the ${buffer}, which has ${length} ${what}.`,
     );
 }
 
@@ -120,27 +119,32 @@ function checkSlices(geometry: Geometry, stride: number | undefined): void {
   const idx = geometry.indices;
   if (idx === undefined) {
     if (stride === undefined || stride === 0) return;
+    const bytes = knownBytes(geometry.vertices);
     checkSlice(
       'firstVertex',
-      geometry.firstVertex ?? 0,
+      geometry.firstVertex,
       geometry.count,
       'vertices',
       'vertices',
-      knownLength(geometry.vertices, stride),
+      bytes === undefined ? undefined : bytes / stride,
     );
     return;
   }
-  const source =
-    typeof idx === 'object' && !ArrayBuffer.isView(idx) && residentState(idx) === undefined
-      ? (idx as { buffer: unknown }).buffer
-      : idx;
+  const hosted =
+    typeof idx === 'object' && !ArrayBuffer.isView(idx) && residentState(idx) === undefined;
+  const bytes = knownBytes(hosted ? (idx as { buffer: unknown }).buffer : idx);
+  const format = hosted
+    ? (idx as { format: string }).format
+    : idx instanceof Uint32Array || residentState(idx) !== undefined
+      ? 'uint32'
+      : 'uint16';
   checkSlice(
     'firstIndex',
-    geometry.firstIndex ?? 0,
+    geometry.firstIndex,
     geometry.count,
     'indices',
     'indices',
-    knownLength(source, undefined),
+    bytes === undefined ? undefined : bytes / (format === 'uint32' ? 4 : 2),
   );
 }
 
@@ -148,6 +152,21 @@ export function checkGeometry(entry: PackEntry, geometry: Geometry, vertexStride
   checkGeometryCount(entry, geometry);
   checkOffsets(geometry);
   checkSlices(geometry, vertexStride);
+}
+
+export function snapshotGeometry(geometry: Geometry): Geometry {
+  const { count, instances, vertices, indices } = geometry;
+  const { firstVertex, firstIndex, baseVertex, firstInstance } = geometry;
+  return Object.freeze({
+    count,
+    instances,
+    vertices,
+    indices,
+    firstVertex,
+    firstIndex,
+    baseVertex,
+    firstInstance,
+  });
 }
 
 export function drawGeometry(pass: RhiRenderPass, geometry: Geometry): void {
