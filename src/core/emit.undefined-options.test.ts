@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { compile } from '../compiler/ts/compile.js';
 import { wgslBackend } from './backends/wgsl.js';
-import { emitModule } from './emit.js';
+import { emitModule, type EmitPlugin } from './emit.js';
+import { emitIdentity } from './emit-identity.js';
 import { reflectModule } from './reflect/module.js';
 
 const SOURCE =
@@ -22,6 +23,21 @@ describe('an undefined emit option is an absent one', () => {
   it('reflectModule gives the same reflection', () => {
     expect(reflectModule(module, { fp64Flavor: undefined })).toEqual(
       reflectModule(module, undefined),
+    );
+  });
+
+  it('a plugin whose hooks are undefined changes nothing and is named by its name', () => {
+    const plugin: EmitPlugin = {
+      name: 'quiet',
+      identity: undefined,
+      transformIR: undefined,
+      transformText: undefined,
+    };
+    expect(emitModule(module, wgslBackend, { plugins: [plugin] })).toBe(
+      emitModule(module, wgslBackend),
+    );
+    expect(emitIdentity('wgsl', { plugins: [plugin] })).toBe(
+      emitIdentity('wgsl', { plugins: [{ name: 'quiet' }] }),
     );
   });
 });

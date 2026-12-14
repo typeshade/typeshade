@@ -1,0 +1,114 @@
+import { resolve } from 'node:path';
+import ts from 'typescript';
+import { readEntries } from './entries.js';
+import { constituents, isOptionsName, namesUndefined } from './option-members.js';
+import { optionsFor } from './run.js';
+
+export interface NamedMember {
+  readonly type: string;
+  readonly file: string;
+  readonly path: string;
+  readonly widened: boolean;
+}
+
+export const OUTPUT_TYPES: readonly string[] = [
+  'Pack',
+  'PackBinding',
+  'PackResource',
+  'PackEntry',
+  'PackIo',
+  'PackGlVertex',
+  'PackGlDraw',
+  'PackGlCompute',
+  'SamplerState',
+  'GpuVertexAttr',
+  'FieldLayout',
+  'Backend',
+];
+
+const MAX_DEPTH = 14;
+
+export function namedMembers(root: string): NamedMember[] {
+  const options = optionsFor(root, 'dom', 'exactOptionalPropertyTypes');
+  const entries = readEntries(root).map((e) => ({ name: e.name, file: resolve(root, e.file) }));
+  const program = ts.createProgram({ rootNames: entries.map((e) => e.file), options });
+  return namedMembersOf(program, entries, resolve(root, 'src') + '/');
+}
+
+export function namedMembersOf(
+  program: ts.Program,
+  entries: readonly { readonly name: string; readonly file: string }[],
+  sourceRoot: string,
+): NamedMember[] {
+  const checker = program.getTypeChecker();
+  const found = new Map<string, NamedMember[]>();
+  const visited = new Set<ts.Type>();
+
+  const declaredInSource = (symbol: ts.Symbol): boolean =>
+    symbol.declarations?.some((d) => d.getSourceFile().fileName.startsWith(sourceRoot)) === true;
+
+  function reach(type: ts.Type, at: ts.Node, depth: number): void {
+    if (depth > MAX_DEPTH) return;
+    for (const part of constituents(type)) {
+      if ((part.flags & ts.TypeFlags.Object) === 0 || visited.has(part)) continue;
+      visited.add(part);
+      if (checker.isArrayType(part) || checker.isTupleType(part)) {
+        for (const arg of checker.getTypeArguments(part as ts.TypeReference)) {
+          reach(arg, at, depth + 1);
+        }
+        continue;
+      }
+      for (const info of checker.getIndexInfosOfType(part)) reach(info.type, at, depth + 1);
+      if (checker.getSignaturesOfType(part, ts.SignatureKind.Call).length > 0) continue;
+      const symbol = part.aliasSymbol ?? part.getSymbol();
+      if (symbol === undefined) continue;
+      const anonymous =
+        (symbol.flags & ts.SymbolFlags.TypeLiteral) !== 0 || symbol.name.startsWith('__');
+      if (
+        !anonymous &&
+        (!declaredInSource(symbol) || (symbol.flags & ts.SymbolFlags.Class) !== 0)
+      ) {
+        continue;
+      }
+      const rows: NamedMember[] = [];
+      for (const prop of checker.getPropertiesOfType(part)) {
+        const propType = checker.getTypeOfSymbolAtLocation(prop, at);
+        if (!anonymous && (prop.flags & ts.SymbolFlags.Optional) !== 0) {
+          const file = symbol.declarations![0]!.getSourceFile().fileName;
+          rows.push({
+            type: symbol.name,
+            file: file.slice(sourceRoot.length - 'src/'.length),
+            path: prop.name,
+            widened: namesUndefined(propType),
+          });
+        }
+        reach(propType, at, depth + 1);
+      }
+      if (!anonymous) found.set(symbol.name, rows);
+    }
+  }
+
+  const done = new Set<string>();
+  for (const entry of entries) {
+    const file = program.getSourceFile(entry.file);
+    const moduleSymbol = file === undefined ? undefined : checker.getSymbolAtLocation(file);
+    if (file === undefined || moduleSymbol === undefined) {
+      throw new Error(`export ${entry.name} (${entry.file}) does not resolve to a module`);
+    }
+    for (const exported of checker.getExportsOfModule(moduleSymbol)) {
+      if (!isOptionsName(exported.name) || done.has(exported.name)) continue;
+      const symbol =
+        exported.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(exported) : exported;
+      if ((symbol.flags & (ts.SymbolFlags.Interface | ts.SymbolFlags.TypeAlias)) === 0) continue;
+      done.add(exported.name);
+      const at = symbol.declarations![0]!;
+      const declared = checker.getDeclaredTypeOfSymbol(symbol);
+      for (const branch of declared.isUnion() ? declared.types : [declared]) {
+        for (const prop of checker.getPropertiesOfType(branch)) {
+          reach(checker.getTypeOfSymbolAtLocation(prop, at), at, 0);
+        }
+      }
+    }
+  }
+  return [...found.values()].flat().filter((m) => !isOptionsName(m.type));
+}

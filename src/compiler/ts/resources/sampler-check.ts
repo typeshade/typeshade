@@ -1,6 +1,10 @@
 import type { BindingDecl } from '../../../core/ir/index.js';
 import type { ResourceDeclaration } from '../../../core/sampler-declaration.js';
-import { SAMPLER_DEFAULTS, SAMPLER_MEMBERS } from '../../../core/reflect/sampler-state.js';
+import {
+  SAMPLER_DEFAULTS,
+  SAMPLER_MEMBERS,
+  samplerStateOf,
+} from '../../../core/reflect/sampler-state.js';
 import { TS_CODES, type TsCode } from '../codes.js';
 
 export const SAMPLER_KEYS = SAMPLER_MEMBERS;
@@ -77,7 +81,7 @@ export function checkSamplerState(
       `The 'maxAnisotropy' of the sampler '${b.name}' is ${aniso}. It must be a whole number, 1 or more.`,
     );
   if (aniso > 1) {
-    const state = { ...SAMPLER_DEFAULTS, ...d };
+    const state = samplerStateOf(d);
     const notLinear = (['magFilter', 'minFilter', 'mipmapFilter'] as const).filter(
       (k) => state[k] !== 'linear',
     );

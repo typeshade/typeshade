@@ -30,12 +30,14 @@ export interface SamplerState {
     | 'greater-equal';
 }
 
+export type OptionalSamplerState = { [K in keyof SamplerState]?: SamplerState[K] | undefined };
+
 /** What a host declares about one resource beside the shader (change 0181): `format` for a
  *  sampled texture, a `GPUTextureFormat` string, or any member of {@link SamplerState} for a
  *  sampler, which `compile()` fills with WebGPU's defaults. `compile()` refuses a declaration
  *  that does not fit the binding it names.
  *
  *  Exported from `typeshade`, `typeshade/compiler`. */
-export interface ResourceDeclaration extends Partial<SamplerState> {
-  readonly format?: string;
+export interface ResourceDeclaration extends OptionalSamplerState {
+  readonly format?: string | undefined;
 }

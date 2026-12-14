@@ -23,7 +23,7 @@ export interface DebugBreakpoint {
    *  given (`C:\shaders\a.ts` is stored as `C:/shaders/a.ts`) while a breakpoint's path
    *  arrives exactly as the editor spelled it. Neither side is resolved against a directory
    *  or looked up on disk, so a relative path and an absolute one are still two files. */
-  readonly file?: string;
+  readonly file?: string | undefined;
   /** Zero-based line, the same convention `SourceSpan` and the language service use. */
   readonly line: number;
 }
