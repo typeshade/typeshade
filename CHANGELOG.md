@@ -19,6 +19,19 @@ OD-6).
 
 ### Added
 
+- **A host starts a direct draw at a first vertex, a first index, a base vertex and a first
+  instance** (change 0188, step D4). `Geometry` gains four members of WebGPU's own spelling:
+  `firstVertex`, `firstIndex`, `baseVertex` and `firstInstance`. Each is a count of elements, and
+  each is 0 when omitted. The WebGPU, CPU and WebGL2 draws pass them to the RHI. On WebGL2 a
+  `baseVertex` other than 0 stays refused until D5. `draw()` refuses a bad offset before it records. A WebGL2 draw copies its
+  offsets when `draw()` runs, and `draw()` refuses a `baseVertex` other than 0 and a `firstVertex`
+  above 2147483647 there. A slice check counts the bytes of a buffer.
+  - Before: `pass.draw(rocks, bindings, { vertices: pool, count: 6 })` always starts at vertex 0.
+  - After: `pass.draw(rocks, bindings, { vertices: pool, count: 6, firstVertex: 3 })` starts at
+    vertex 3 of the pooled buffer.
+  - Bundle budgets set to the measured size (OD-18, ceilings hold): `typeshade/runtime` bytes
+    203054 to 203719, split initial 67026 to 67663, split total 204780 to 205580 (ceilings 207952,
+    68261, 209866). `EAGER_SLACK_BYTES` rises from 6386 to 6388, the measured number.
 - **The RHI writes a texture region** (change 0050, step W1). `writeTexture(texture, data, region)` takes a layer, a level, an origin and a size, on the WebGPU, WebGL2 and CPU backends. Conformance cases cover a region, a level, a layer and a BGRA write. No author-facing name changes. `EAGER_SLACK_BYTES` 6255 to 6262, the measured number (the owner chose on 2026-12-14 to re-measure the ceilings and to raise it here, "네"). Bundle budgets set to the measured size (OD-18, ceilings hold): `typeshade/runtime` bytes 202099 to 202809, split initial 66294 to 67026, split total 203929 to 204618 (ceilings 207952, 68261, 209866).
 - **A draw on the WebGL2 tier can start at a first instance** (change 0188, step D3). A GLSL vertex
   shader that reads `instance_index` declares `uniform highp uint typeshade_first_instance` and
