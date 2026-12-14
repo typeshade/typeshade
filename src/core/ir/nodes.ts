@@ -22,6 +22,7 @@ export type { ModuleVarDecl } from './nodes/module-var-decl.js';
 export type { BinOp, CmpOp, LogOp } from './nodes/operators.js';
 export { ALL_CAPABILITIES } from './nodes/capabilities.js';
 export { stageOf, workgroupSizeOf, workgroupShapeOf } from './nodes/function-readers.js';
+export type { RawStmt, RawPayload } from './nodes/raw-stmt.js';
 export type { Capability, DeclarableCapability } from './nodes/capabilities.js';
 
 /** Every expression shape the IR can hold: the closed set that {@link Node} and
@@ -183,16 +184,16 @@ export type Stmt =
       readonly expr: Expr;
       /** Where this statement came from in its authored `"use typeshade"` source; absent on
        *  an EDSL-authored or pass-synthesised statement. Read it with {@link sourceSpanOf}. */
-      readonly span?: SourceSpan;
+      readonly span?: SourceSpan | undefined;
     }
   | {
       readonly s: 'var';
       readonly name: string;
       readonly type: ShaderType;
-      readonly init?: Expr;
+      readonly init?: Expr | undefined;
       /** Where this statement came from in its authored `"use typeshade"` source; absent on
        *  an EDSL-authored or pass-synthesised statement. Read it with {@link sourceSpanOf}. */
-      readonly span?: SourceSpan;
+      readonly span?: SourceSpan | undefined;
     }
   | {
       readonly s: 'assign';
@@ -200,7 +201,7 @@ export type Stmt =
       readonly expr: Expr;
       /** Where this statement came from in its authored `"use typeshade"` source; absent on
        *  an EDSL-authored or pass-synthesised statement. Read it with {@link sourceSpanOf}. */
-      readonly span?: SourceSpan;
+      readonly span?: SourceSpan | undefined;
     }
   | {
       readonly s: 'assignOp';
@@ -209,7 +210,7 @@ export type Stmt =
       readonly expr: Expr;
       /** Where this statement came from in its authored `"use typeshade"` source; absent on
        *  an EDSL-authored or pass-synthesised statement. Read it with {@link sourceSpanOf}. */
-      readonly span?: SourceSpan;
+      readonly span?: SourceSpan | undefined;
     }
   | {
       readonly s: 'if';
@@ -217,14 +218,14 @@ export type Stmt =
       readonly elseBody?: readonly Stmt[] | undefined;
       /** Where this statement came from in its authored `"use typeshade"` source; absent on
        *  an EDSL-authored or pass-synthesised statement. Read it with {@link sourceSpanOf}. */
-      readonly span?: SourceSpan;
+      readonly span?: SourceSpan | undefined;
     }
   | {
       readonly s: 'return';
-      readonly expr?: Expr;
+      readonly expr?: Expr | undefined;
       /** Where this statement came from in its authored `"use typeshade"` source; absent on
        *  an EDSL-authored or pass-synthesised statement. Read it with {@link sourceSpanOf}. */
-      readonly span?: SourceSpan;
+      readonly span?: SourceSpan | undefined;
     }
   | {
       readonly s: 'for';
@@ -250,7 +251,7 @@ export type Stmt =
       };
       /** Where this statement came from in its authored `"use typeshade"` source; absent on
        *  an EDSL-authored or pass-synthesised statement. Read it with {@link sourceSpanOf}. */
-      readonly span?: SourceSpan;
+      readonly span?: SourceSpan | undefined;
     }
   | {
       readonly s: 'switch';
@@ -266,11 +267,11 @@ export type Stmt =
       readonly defaultBody?: readonly Stmt[] | undefined;
       /** Where this statement came from in its authored `"use typeshade"` source; absent on
        *  an EDSL-authored or pass-synthesised statement. Read it with {@link sourceSpanOf}. */
-      readonly span?: SourceSpan;
+      readonly span?: SourceSpan | undefined;
     }
-  | { readonly s: 'break'; readonly span?: SourceSpan }
-  | { readonly s: 'continue'; readonly span?: SourceSpan }
-  | { readonly s: 'discard'; readonly span?: SourceSpan }
+  | { readonly s: 'break'; readonly span?: SourceSpan | undefined }
+  | { readonly s: 'continue'; readonly span?: SourceSpan | undefined }
+  | { readonly s: 'discard'; readonly span?: SourceSpan | undefined }
   | {
       /** A call kept for its effect and nothing else: `store(gid.x);` today, and the
        *  `workgroupBarrier();`, `textureStore(...)` and `atomicAdd(...)` family it makes a place
@@ -284,7 +285,7 @@ export type Stmt =
       readonly expr: Expr;
       /** Where this statement came from in its authored `"use typeshade"` source; absent on
        *  an EDSL-authored or pass-synthesised statement. Read it with {@link sourceSpanOf}. */
-      readonly span?: SourceSpan;
+      readonly span?: SourceSpan | undefined;
     }
   // Phase 2.5 US-007 — composer-swap marker. The polygon DSL module
   // (shaders/polygon.ts) lays down a placeholder Stmt at each
@@ -296,7 +297,7 @@ export type Stmt =
   // (the comment would silently no-op a missing return). The
   // lowerModule pre-emit pass treats placeholder as a leaf — no
   // matchExpr lowering descends into it.
-  | { readonly s: 'placeholder'; readonly tag: string; readonly span?: SourceSpan }
+  | { readonly s: 'placeholder'; readonly tag: string; readonly span?: SourceSpan | undefined }
   // Phase 2 PR 2e.B.2 — raw passthrough. Carries a pre-built target
   // fragment emitted verbatim (at the enclosing body indent) before the
   // surrounding statements. Used by the polygon composer's fill/stroke
@@ -319,28 +320,18 @@ export type Stmt =
   // glsl-only raw throws on the WGSL one. A one-sided raw is therefore still
   // a hard "this module does not build for that target", never a silent
   // mis-emit.
-  | { readonly s: 'raw'; readonly wgsl: string; readonly glsl?: string; readonly span?: SourceSpan }
+  | {
+      readonly s: 'raw';
+      readonly wgsl: string;
+      readonly glsl?: string;
+      readonly span?: SourceSpan | undefined;
+    }
   | {
       readonly s: 'raw';
       readonly wgsl?: string;
       readonly glsl: string;
-      readonly span?: SourceSpan;
+      readonly span?: SourceSpan | undefined;
     };
-
-/** The `raw` statement node: a fragment of target source spliced verbatim into a
- *  function body, spelled per target. It carries a `wgsl` side, a `glsl` side, or both,
- *  and at least one is required. A {@link Backend} receives the whole node in its
- *  `rawStmt` method and emits its own side; when that side is absent it throws `SD0030`,
- *  so a one-sided raw statement means "this module does not build for that target" and
- *  never emits the wrong text. The CPU backend throws on every raw statement, since raw
- *  text has no CPU evaluation. Build one with {@link rawStmt}. */
-export type RawStmt = Extract<Stmt, { s: 'raw' }>;
-
-/** The argument to {@link rawStmt}: the `wgsl` and `glsl` source text of a raw
- *  statement. At least one side is required, so `rawStmt({})` does not compile. */
-export type RawPayload =
-  | { readonly wgsl: string; readonly glsl?: string }
-  | { readonly wgsl?: string; readonly glsl: string };
 
 /** A `ModuleDecl.consts` entry: a module-scope constant. For a scalar, write a plain
  *  object literal with one value per precision, for example
