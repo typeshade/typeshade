@@ -17,6 +17,7 @@
 import type { CpuValue } from './cpu-runtime.js';
 import { kernelQueue } from './submission.js';
 import {
+  levelSize,
   planWrite,
   textureTarget,
   type TextureRegion,
@@ -109,10 +110,18 @@ export class CpuTexture {
   readonly height: number;
   /** The texels, `n` channels to a texel, in row order. */
   readonly texels: Texels;
+  readonly levels: number;
+  readonly #offsets: readonly number[];
   readonly #n: number;
   readonly #e: Element;
 
-  constructor(width: number, height: number, format: string, memory?: ArrayBuffer) {
+  constructor(
+    width: number,
+    height: number,
+    format: string,
+    memory?: ArrayBuffer,
+    levels: number = 1,
+  ) {
     const f = FORMATS[format];
     if (f === undefined) throw new TypeError(cpuFormatGap(format));
     this.format = format;
@@ -120,11 +129,13 @@ export class CpuTexture {
     this.height = height;
     this.#n = f.n;
     this.#e = f.e;
-    this.texels = new ARRAYS[f.e](
-      memory ?? new ArrayBuffer(width * height * f.n * BYTES[f.e]),
-      0,
-      width * height * f.n,
-    );
+    this.levels = levels;
+    const offsets = [0];
+    for (let l = 0; l < levels; l++)
+      offsets.push(offsets[l]! + levelSize(width, l) * levelSize(height, l) * f.n);
+    this.#offsets = offsets;
+    const total = offsets[levels]!;
+    this.texels = new ARRAYS[f.e](memory ?? new ArrayBuffer(total * BYTES[f.e]), 0, total);
   }
 
   /** The CPU tier's copy of an `ImageData`: an `rgba8unorm` texture of its bytes. */
@@ -146,7 +157,7 @@ export class CpuTexture {
   /** Every texel as bytes, rows tightly packed, as a WebGPU texture's `read()` gives them. */
   read(options?: CpuReadOptions): Promise<Uint8Array> {
     return this.#ordered('read', options, () => {
-      const t = this.texels;
+      const t = this.#level(options?.mipLevel ?? 0);
       return new Uint8Array(t.buffer.slice(t.byteOffset, t.byteOffset + t.byteLength));
     });
   }
@@ -159,7 +170,9 @@ export class CpuTexture {
         throw new TypeError(
           `readFloats() takes a float, unorm or snorm format; a ${this.format} texture holds integers, which read() gives as bytes.`,
         );
-      return Float32Array.from(this.texels as ArrayLike<number>, (v) => decode(e, v));
+      return Float32Array.from(this.#level(options?.mipLevel ?? 0) as ArrayLike<number>, (v) =>
+        decode(e, v),
+      );
     });
   }
 
@@ -185,16 +198,14 @@ export class CpuTexture {
 
   #put(bytes: Uint8Array, region: TextureRegion): void {
     const texel = this.#n * BYTES[this.#e];
-    const memory = new Uint8Array(
-      this.texels.buffer,
-      this.texels.byteOffset,
-      this.texels.byteLength,
-    );
+    const level = this.#level(region.mipLevel);
+    const memory = new Uint8Array(level.buffer, level.byteOffset, level.byteLength);
     const row = region.width * texel;
     for (let y = 0; y < region.height; y++)
       memory.set(
         bytes.subarray(y * row, (y + 1) * row),
-        ((region.origin[1] + y) * this.width + region.origin[0]) * texel,
+        ((region.origin[1] + y) * levelSize(this.width, region.mipLevel) + region.origin[0]) *
+          texel,
       );
   }
 
@@ -203,7 +214,7 @@ export class CpuTexture {
       format: this.format,
       width: this.width,
       height: this.height,
-      levels: 1,
+      levels: this.levels,
       layers: 1,
       kind: undefined,
       texel: this.#n * BYTES[this.#e],
@@ -215,18 +226,36 @@ export class CpuTexture {
     // Its memory is the garbage collector's.
   }
 
-  /** The texel at `[x, y]` as a `vec4`, the nearest texel inside for a coordinate outside. */
-  load(at: readonly number[]): number[] {
-    const x = Math.min(Math.max(Math.trunc(at[0]!), 0), this.width - 1);
-    const y = Math.min(Math.max(Math.trunc(at[1]!), 0), this.height - 1);
+  #level(level: number): Texels {
+    return this.texels.subarray(this.#offsets[level]!, this.#offsets[level + 1]!);
+  }
+
+  /** The size of level `level`; a level past the last one is the last level. */
+  dimensions(level = 0): [number, number] {
+    const l = this.#clamp(level);
+    return [levelSize(this.width, l), levelSize(this.height, l)];
+  }
+
+  #clamp(level: number): number {
+    return Math.min(Math.max(Math.trunc(level) || 0, 0), this.levels - 1);
+  }
+
+  /** The texel at `[x, y]` of `level` as a `vec4`, the nearest texel inside for a coordinate
+   *  outside, and the last level for a level past it. */
+  load(at: readonly number[], level = 0): number[] {
+    const l = this.#clamp(level);
+    const [w, h] = this.dimensions(l);
+    const x = Math.min(Math.max(Math.trunc(at[0]!), 0), w - 1);
+    const y = Math.min(Math.max(Math.trunc(at[1]!), 0), h - 1);
     const out = [0, 0, 0, 1];
-    const base = (y * this.width + x) * this.#n;
+    const base = this.#offsets[l]! + (y * w + x) * this.#n;
     for (let c = 0; c < this.#n; c++)
       out[this.#channel(c)] = decode(this.#e, this.texels[base + c]!);
     return out;
   }
 
-  /** Store `value` at `[x, y]`, converted for the format; a coordinate outside is dropped. */
+  /** Store `value` at `[x, y]` of level 0, converted for the format; a coordinate outside is
+   *  dropped. */
   store(at: readonly number[], value: readonly number[]): void {
     const x = Math.trunc(at[0]!);
     const y = Math.trunc(at[1]!);
@@ -289,8 +318,9 @@ function encode(e: Element, v: number): number {
 export function cpuTextureCall(name: string, args: readonly CpuValue[]): CpuValue | undefined {
   const t = args[0];
   if (!isCpuTexture(t)) return undefined;
-  if (name === 'textureDimensions') return [t.width, t.height];
-  if (name === 'textureLoad' || name === 'textureLoadU') return t.load(args[1] as number[]);
+  if (name === 'textureDimensions') return t.dimensions((args[1] as number | undefined) ?? 0);
+  if (name === 'textureLoad' || name === 'textureLoadU')
+    return t.load(args[1] as number[], (args[2] as number | undefined) ?? 0);
   if (name === 'textureStore') {
     t.store(args[1] as number[], args[2] as number[]);
     return 0;
