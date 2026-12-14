@@ -511,7 +511,7 @@ export function viewText(
         const constants =
           'options?: { readonly constants?: Readonly<Record<string, number | boolean>> }';
         out.push(
-          ...above(computeSentence(e.entry.wg)),
+          ...above(computeSentence(e.entry)),
           `export declare function ${e.name}(bindings: ${e.bindingsType}, workgroups: ${WORKGROUPS}, ${constants}): Promise<void>;`,
         );
         if (e.queuedType !== undefined) {

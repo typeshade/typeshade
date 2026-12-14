@@ -13,13 +13,28 @@ const COUNTED =
 const PUSHES =
   'An array that the function pushes onto may be passed as { array, length, offset? }. The pushes start at the length that the Buffer<u32> holds at offset, and the call leaves the new length there.';
 
-export const computeSentence = (wg: readonly [number, number, number]): string =>
-  `The workgroup size is [${wg.join(', ')}]; offset of { indirect, offset? } counts elements, not bytes.`;
+const LOOP_ON_CPU = 'a loop of it runs on the CPU (TS8070)';
+
+const CPU_ONLY_LOOP =
+  'It runs on the CPU only, because a loop in it cannot run on the GPU; the compiler reports which loop and why.';
+
+const cpuOnlySentence = (noGpu: string | undefined): string =>
+  noGpu === LOOP_ON_CPU
+    ? CPU_ONLY_LOOP
+    : `It runs on the CPU only${noGpu === undefined ? '' : `: ${hoverReason(noGpu)}`}.`;
+
+export const computeSentence = (entry: {
+  readonly wg: readonly [number, number, number];
+  readonly workgroupSizeOverrides?: readonly (string | null)[];
+}): string =>
+  `The workgroup size is [${entry.wg.join(', ')}]${
+    entry.workgroupSizeOverrides?.some((n) => n !== null) === true ? ' by default' : ''
+  }; the \`offset\` of \`{ indirect, offset? }\` counts elements, not bytes.`;
 
 export function resourceSentence(length: number | null | undefined): string {
   const sizing =
     length === null
-      ? ' The shader gives no size, so the host sets the length: call resize(n) or set(data) before at or read, or they throw a TypeError.'
+      ? ' The shader gives no size, so the host sets the length: call `resize(n)` or `set(data)` before `at` or `read`; until then `at` and `read` throw a TypeError.'
       : typeof length === 'number'
         ? ' An entry call takes a plain array of its elements, and refuses this resource with a TypeError.'
         : '';
@@ -33,9 +48,7 @@ export function kernelSentence(
   gap: string | undefined,
 ): string | undefined {
   const sentences = [
-    f.gpu === undefined
-      ? `It runs on the CPU only${f.noGpu === undefined ? '' : `: ${hoverReason(f.noGpu)}`}.`
-      : undefined,
+    f.gpu === undefined ? cpuOnlySentence(f.noGpu) : undefined,
     f.gpu?.loops.some((l) => l.device !== undefined) === true ? COUNTED : undefined,
     f.params.some((p) => p.k === 'array' && p.pushed === true) ? PUSHES : undefined,
     f.result.k !== 'void' && buffers === undefined

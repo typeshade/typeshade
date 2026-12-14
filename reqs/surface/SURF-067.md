@@ -3,7 +3,7 @@ active: true
 derived: false
 level: 67
 links:
-- RULE-0821: WnQDaeCsCa7SjYu2OxuvNCFwfJLhc5U7XtYc1S12kW4=
+- RULE-0821: Hriz2djWrN2JglT8T2dVLof7kG9hpf5sLeEAlmteIMY=
 - RULE-0824: pt6T1j1gevwtcCve8P7V-PoQAEai4sqyJ5rlwOqTFgw=
 - RULE-1005: uO9qcqOBG1eDeEpFHrEA3-uj-UmF0-zvNm_jqqHAmOI=
 - RULE-1108: 0Ozh7IMDhSeRyRJ-vK4l1PNPB7n2YIbdtbJVn0ipQf4=

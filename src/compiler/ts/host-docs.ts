@@ -179,12 +179,13 @@ export function exportDocs(
 const END = /\s*\*\/$/;
 const FENCE = /^\s*(`{3,}|~{3,})/;
 const TAG = /^\s*@\w/;
+const OPENING_TAG = /^\/\*\*\s*(@\w.*)$/;
 
 function normalized(block: DocBlock): DocBlock {
   if (block.length === 1) return block;
   const tail = block[block.length - 1]!.replace(END, '');
   const inner = [...block.slice(1, -1), ...(tail.trim() === '' ? [] : [tail])];
-  const stripped = inner.map((line) => line.replace(/^\s*\*/, ''));
+  const stripped = inner.map((line) => line.replace(/^\s*\*/, '').replace(/^\t+/, ' '));
   const indent = Math.min(
     ...stripped.filter((line) => line.trim() !== '').map((line) => /^ */.exec(line)![0].length),
   );
@@ -199,15 +200,18 @@ function normalized(block: DocBlock): DocBlock {
 function firstTag(body: readonly string[]): number {
   let fenced = false;
   for (let i = 0; i < body.length; i++) {
-    if (FENCE.test(body[i]!)) fenced = !fenced;
-    else if (!fenced && TAG.test(body[i]!.replace(/^\s*\*/, ''))) return i;
+    const line = body[i]!.replace(/^\s*\*/, '');
+    if (FENCE.test(line)) fenced = !fenced;
+    else if (!fenced && TAG.test(line)) return i;
   }
   return body.length;
 }
 
 function withSentence(block: DocBlock, sentence: string): DocBlock {
   const single = block.length === 1;
-  const flat = single ? [block[0]!.replace(END, ''), ' */'] : normalized(block);
+  const joined = single ? [block[0]!.replace(END, ''), ' */'] : normalized(block);
+  const opening = OPENING_TAG.exec(joined[0]!);
+  const flat = opening === null ? joined : ['/**', ` * ${opening[1]}`, ...joined.slice(1)];
   const body = flat.slice(1, -1);
   const at = firstTag(body);
   const free = body.slice(0, at);

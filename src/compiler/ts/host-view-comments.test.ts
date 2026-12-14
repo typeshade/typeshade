@@ -1,6 +1,6 @@
 // Verifies: Rule 8.21 (docs/language-design.md; traced in reqs/).
 
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
@@ -9,12 +9,25 @@ import { commentLines } from './host-docs.js';
 import { REASON } from './host-face-shared.js';
 import { hostFace } from './host-face.js';
 import { hoverReason } from './host-view/hover-reason.js';
+import { GPU_HALF, ITEM_15, JAGGED_ARRAY_REASON } from './host-types.js';
 
 const RUNTIME = resolve(__dirname, '../../runtime/host/runtime.ts');
 const FAMILY = resolve(__dirname, '../../runtime/host-types.ts');
 
 const REFERENCE =
   /\b(Rule|Amendment|change) ?\d|\bR\d|\bQ-?\w\b|#\d+|\bissue\b|roadmap item|\(TS\d{4}\)|\bproposal\b/;
+
+function shadeFiles(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+    e.name === 'node_modules'
+      ? []
+      : e.isDirectory()
+        ? shadeFiles(resolve(dir, e.name))
+        : e.name.endsWith('.shade.ts')
+          ? [resolve(dir, e.name)]
+          : [],
+  );
+}
 
 function viewOf(source: string): string {
   const f = hostFace(source, { fileName: '/app/m.shade.ts', runtime: RUNTIME });
@@ -75,6 +88,14 @@ const COMPUTE = `"use typeshade";
 declare const out: storage<array<u32>, "read_write">;
 /** Fills \`out\` with the index of each invocation. */
 @compute([64]) export function fill(gid: builtin<"global_invocation_id">) {
+  out[gid.x] = gid.x;
+}
+`;
+
+const OVERRIDDEN = `"use typeshade";
+declare const out: storage<array<u32>, "read_write">;
+const WIDTH: override<u32> = 4;
+@compute([WIDTH]) export function fill(gid: builtin<"global_invocation_id">) {
   out[gid.x] = gid.x;
 }
 `;
@@ -177,6 +198,38 @@ describe('a host view documents an export as a library does (change 0184)', () =
       'a loop of it runs on the CPU',
     );
   });
+
+  it('strips the reference from the reasons of the type table and of a clause that others follow', () => {
+    expect(hoverReason(GPU_HALF)).toBe('an entry takes it as a binding instead');
+    expect(hoverReason(`a runtime-sized array has no host value yet; ${ITEM_15}`)).toBe(
+      'a runtime-sized array has no host value yet',
+    );
+    expect(hoverReason(JAGGED_ARRAY_REASON)).toBe(
+      'a jagged array, an array of arrays with no inner size, is not supported yet',
+    );
+    expect(hoverReason('it is x; #204, the rendering design, adds it (Rule 8.24) and more')).toBe(
+      'it is x and more',
+    );
+    expect(hoverReason('it is x (Amendment A10, Q-I) and more')).toBe('it is x and more');
+    expect(hoverReason('it is x; proposal 0138 adds it; and more')).toBe('it is x; and more');
+    expect(
+      hoverReason('it reaches foo(), which is not supported yet on the CPU tier (Rule 8.24)'),
+    ).toBe('it reaches foo(), which is not supported yet on the CPU tier');
+    expect(hoverReason('a change (a, b) of a (u32) value')).toBe(
+      'a change (a, b) of a (u32) value',
+    );
+  });
+
+  it('names no rule, change or issue in the compiler comments of the view of an example', () => {
+    const root = resolve(__dirname, '../../..');
+    const sources = shadeFiles(resolve(root, 'examples'));
+    expect(sources.length).toBeGreaterThan(50);
+    for (const file of sources) {
+      const f = hostFace(readFileSync(file, 'utf8'), { fileName: file, runtime: RUNTIME });
+      if (f.view === undefined) continue;
+      for (const c of commentsOf(f.view)) expect(c, file).not.toMatch(REFERENCE);
+    }
+  }, 120_000);
 
   it('leaves the thrown text of a reason as it was', () => {
     const f = hostFace(NEVER, { fileName: '/app/m.shade.ts', runtime: RUNTIME });
@@ -304,10 +357,13 @@ export function twice(out: array<f32>, x: array<f32>) {
   it('writes the exceptions of a view in plain words', () => {
     takePrefix();
     expect(viewOf(PREFIX)).toContain(
-      ' * It runs on the CPU only: a loop of it runs on the CPU.\n *\n * @param out - The values, changed in place.\n */\nexport declare function prefix(',
+      ' * It runs on the CPU only, because a loop in it cannot run on the GPU; the compiler reports which loop and why.\n *\n * @param out - The values, changed in place.\n */\nexport declare function prefix(',
     );
     expect(viewOf(COMPUTE)).toContain(
-      ' * The workgroup size is [64, 1, 1]; offset of { indirect, offset? } counts elements, not bytes.\n */\nexport declare function fill(',
+      ' * The workgroup size is [64, 1, 1]; the `offset` of `{ indirect, offset? }` counts elements, not bytes.\n */\nexport declare function fill(',
+    );
+    expect(viewOf(OVERRIDDEN)).toContain(
+      '/** The workgroup size is [4, 1, 1] by default; the `offset` of `{ indirect, offset? }` counts elements, not bytes. */\nexport declare function fill(',
     );
     expect(viewOf(FRAGMENT)).toContain(
       '/** Draws one frame into target. The first draw into a canvas decides its tier: WebGPU, then WebGL2, then the CPU. The promise resolves when the frame is submitted; nothing is read back. */\nexport declare function fs(',
@@ -316,7 +372,7 @@ export function twice(out: array<f32>, x: array<f32>) {
       ' * The caller owns the array it returns. A call on a resource is not supported yet. A call inside fuse() is not supported yet.\n */\nexport declare function ramp(',
     );
     expect(viewOf(RESOURCE)).toContain(
-      ' * No dispose(): it lives as long as the module. The shader gives no size, so the host sets the length: call resize(n) or set(data) before at or read, or they throw a TypeError.\n */\nexport declare const ps:',
+      ' * No dispose(): it lives as long as the module. The shader gives no size, so the host sets the length: call `resize(n)` or `set(data)` before `at` or `read`; until then `at` and `read` throw a TypeError.\n */\nexport declare const ps:',
     );
     expect(viewOf(NEVER)).toContain(
       ' * Not callable from host code: it is generic, and a generic function exists only as the instances the module uses.\n */\nexport declare const ident: never;',
@@ -363,6 +419,41 @@ export function twice(out: array<f32>, x: array<f32>) {
       ' * @param x - only a tag',
       ' */',
     ]);
+    expect(commentLines([['/** @deprecated use y */']], 'A sentence.')).toEqual([
+      '/**',
+      ' * A sentence.',
+      ' *',
+      ' * @deprecated use y',
+      ' */',
+    ]);
+    expect(commentLines([['/** @param x - foo', ' * more */']], 'A sentence.')).toEqual([
+      '/**',
+      ' * A sentence.',
+      ' *',
+      ' * @param x - foo',
+      ' * more',
+      ' */',
+    ]);
+    expect(
+      commentLines(
+        [['/**', ' * Summary.', ' * ```', ' * @example', ' * ```', ' * @param x - y', ' */']],
+        'A sentence.',
+      ),
+    ).toEqual([
+      '/**',
+      ' * Summary.',
+      ' * ```',
+      ' * @example',
+      ' * ```',
+      ' *',
+      ' * A sentence.',
+      ' *',
+      ' * @param x - y',
+      ' */',
+    ]);
+    expect(
+      commentLines([['/**', '\t * Summary.', '\t *\t@param x - y', '\t */']], 'A sentence.'),
+    ).toEqual(['/**', ' * Summary.', ' *', ' * A sentence.', ' *', ' * @param x - y', ' */']);
     expect(commentLines([], 'A sentence.')).toEqual(['/** A sentence. */']);
     expect(commentLines([])).toEqual([]);
   });

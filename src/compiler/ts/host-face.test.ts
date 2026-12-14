@@ -461,7 +461,7 @@ export function step(@builtin("global_invocation_id") gid: vec3u) {
 
 describe("the host view carries the author's JSDoc (change 0108)", () => {
   const compute = (shape: string): string =>
-    `The workgroup size is [${shape}]; offset of { indirect, offset? } counts elements, not bytes.`;
+    `The workgroup size is [${shape}]; the \`offset\` of \`{ indirect, offset? }\` counts elements, not bytes.`;
   const FRAGMENT =
     'Draws one frame into target. The first draw into a canvas decides its tier: WebGPU, then WebGL2, then the CPU. The promise resolves when the frame is submitted; nothing is read back.';
   const GENERIC =

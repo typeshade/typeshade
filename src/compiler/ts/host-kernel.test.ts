@@ -115,7 +115,7 @@ describe('the host view of a kernel function (Rule 8.21)', () => {
     expect(f.view).not.toMatch(/\*\/\nexport declare function render/);
     expect(f.view).not.toMatch(/\*\/\nexport declare function total/);
     expect(f.view).toMatch(
-      /\/\*\* It runs on the CPU only: a loop of it runs on the CPU\. \*\/\nexport declare function prefix/,
+      /\/\*\* It runs on the CPU only, because a loop in it cannot run on the GPU; the compiler reports which loop and why\. \*\/\nexport declare function prefix/,
     );
     expect(f.view).not.toContain('TS8070');
   });

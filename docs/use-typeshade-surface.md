@@ -8766,21 +8766,21 @@ full-screen `@fragment` entry and an export that is `never`. What the module re-
 shader file it imports (§68) carries the comment of the file that declares it. A `//` comment, a
 `/* */` comment and a comment inside a body are not copied. The tags are copied and are not checked.
 
-The view documents an export as a library does: with the author's words and nothing else. An
-export with no JSDoc has no comment. The view writes a sentence of its own only where the export
-behaves unlike the default, and the sentence says what an author must know and the types do not
-show. It is plain words and names no rule, change, issue or diagnostic code. It stands after the
-author's summary and before the first block tag (`@param`, `@returns`, `@remarks`), after one empty
-comment line, so a hover shows it with the summary and not under a tag. When the author has no block
-tag, it follows the whole text. An export with no JSDoc and such a sentence has the sentence alone.
-The continuation lines of an author's block are written with ` * `, and the indent that the author
-gave them under the first line is dropped. A class stands over several lines, so the comment of a field is on the line of the field. So is the
-comment of each member the view declares: the constructor, a method, each half of an accessor and a
-static method. A member declared `never` (Rule 8.20) has the author's blocks and, after the summary, the sentence
-of the view, as an export has. An `interface`, a `type` and an `enum`
-stand on one line, and over several lines when one of their fields or members has a comment. A
-field that an `interface`, or a class whose base is not exported as a class, takes from its base
-carries the comment of the base's field, as TypeScript's hover shows it.
+The view documents an export as a library does: with the author's words and nothing else. An export
+with no JSDoc has no comment. The view writes a sentence of its own only where the export behaves
+unlike the default, and the sentence says what an author must know and the types do not show. It is
+plain words and names no rule, change, issue or diagnostic code. It stands after the author's
+summary and before the first block tag (`@param`, `@returns`, `@remarks`), after one empty comment
+line, so a hover shows it with the summary and not under a tag. When the author has no block tag, it
+follows the whole text. An export with no JSDoc and such a sentence has the sentence alone. The
+continuation lines of an author's block are written with ` * `, and the indent that the author gave
+them under the first line is dropped. A class stands over several lines, so the comment of a field
+is on the line of the field. So is the comment of each member the view declares: the constructor, a
+method, each half of an accessor and a static method. A member declared `never` (Rule 8.20) has the
+author's blocks and, after the summary, the sentence of the view, as an export has. An `interface`,
+a `type` and an `enum` stand on one line, and over several lines when one of their fields or members
+has a comment. A field that an `interface`, or a class whose base is not exported as a class, takes
+from its base carries the comment of the base's field, as TypeScript's hover shows it.
 
 The comment of a class member follows four more rules. A member that a class takes from an exported
 base class stands in the base, with its comment. A class that the view declares without `extends`
@@ -8797,9 +8797,12 @@ promise of plain data. The signatures show these forms, and the comment does not
 The view writes a sentence for these exports and no others (change 0184):
 
 - A kernel function that runs on the CPU only: `It runs on the CPU only: <reason>.`, or
-  `It runs on the CPU only.` when the compiler has no reason to give.
-- A kernel function with a loop whose trip count comes from an array: the loop runs from a count that
-  the GPU computes, and a write past the end of an array is dropped.
+  `It runs on the CPU only.` when the compiler has no reason to give. For a loop the sentence is
+  `It runs on the CPU only, because a loop in it cannot run on the GPU; the compiler reports which loop and why.`
+  The thrown message and the fuse reason of the same case keep their own text
+  (`a loop of it runs on the CPU (TS8070)`).
+- A kernel function with a loop whose trip count comes from an array: the loop runs from a count
+  that the GPU computes, and a write past the end of an array is dropped.
 - A kernel function that pushes onto an array: the array may be passed as
   `{ array, length, offset? }`, and the pushes start at the length that the `Buffer<u32>` holds at
   `offset`.
@@ -8807,15 +8810,19 @@ The view writes a sentence for these exports and no others (change 0184):
   refused.
 - A kernel function that makes the array it returns: the caller owns the array, a call on a resource
   returns a new `Buffer` that the caller disposes, and a length of 0 throws a `RangeError`.
-- A `@compute` entry: its workgroup size, and that `offset` of `{ indirect, offset? }` counts
-  elements and not bytes.
-- A full-screen `@fragment` entry, a resource that a module exports, a type with no host value, an
-  export that is `never` and the compiled program.
+- A `@compute` entry: its workgroup size, and that the `offset` of `{ indirect, offset? }` counts
+  elements, not bytes. When an `override` sets a size, the sentence says `by default` after the
+  size, since the host's `constants` can set the size of the entry.
+- A resource whose length the shader does not give: `at` and `read` throw a `TypeError` until the
+  host calls `resize(n)` or `set(data)`.
+- A full-screen `@fragment` entry, another resource that a module exports, a type with no host
+  value, an export that is `never` and the compiled program.
 
 The plugin rewrites a view when its module changes, in `vite dev` and in `vite build`. On a clean
 checkout `tsc` often runs before Vite (create-vite's `build` script is `tsc && vite build`), so
 `tshc sync` writes every view first; `tshc sync --check` fails on one that is missing or
-stale. A change to a comment alone makes the view stale. The views are generated files, and git-ignored.
+stale. A change to a comment alone makes the view stale. The views are generated files, and
+git-ignored.
 
 **The default export is the program.** A module's host import has one more export than the module
 writes: its default export is the compiled program's manifest (§69), which the view types as
@@ -8882,10 +8889,11 @@ runtime-sized array parameter belongs to roadmap item 15, and a binding is what 
 (§67). An optional value, `T | undefined` (§76), has no host value yet either, as a parameter
 or as a result, and neither has a struct with an optional field, an array of optionals or an
 optional parameter `x?: T` (change 0093, decision D7): the host view declares such an export
-`never` with the reason
-`parameter "v": an optional value, f32 | undefined, has no host value yet` (or
-`its result: …`), which names the field through a struct, `its result: field R.w: an optional
-value, f32 | undefined, has no host value yet`, and a host mapping
+`never`. Its comment gives the sentence
+`Not callable from host code: parameter "v": an optional value, f32 | undefined, has no host value yet.`
+(or `its result: …`), which names the field through a struct, `its result: field R.w: an optional
+value, f32 | undefined, has no host value yet`. The `reason` of the face and the thrown message
+add `(Rule 8.21)` to those words. A host mapping
 such as `number | undefined` waits for a later proposal (change 0088, decision D4).
 
 **A class** (change 0109). An exported class is a value of the host face. A shader module
