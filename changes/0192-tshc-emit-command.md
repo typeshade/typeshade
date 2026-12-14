@@ -1,7 +1,7 @@
 ---
 id: '0192'
 title: A host writes the compiled WGSL, GLSL and manifest of its shader modules to files with one `tshc` command
-status: draft
+status: accepted
 rules: []
 surface:
   - 64
@@ -32,11 +32,11 @@ downstream:
 
 | Field                         | Record                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Change proposal `0192`, `status: draft`. The front matter is the identity and lifecycle authority. At the baseline, the highest number on `main` is `0188`.                                                                                                                                                                                                                                                                                                                                             |
+| Identity and status           | Change proposal `0192`, `status: accepted`. The front matter is the identity and lifecycle authority. At the baseline, the highest number on `main` is `0188`.                                                                                                                                                                                                                                                                                                                                          |
 | Date and attribution          | Written 2026-12-14 (Asia/Seoul) by a Claude Code session that the orchestrating session started. The owner approved drafting it the same day ("네"), after a user reported that no `tshc` command writes compiled output. This row is attribution, not approval of the design.                                                                                                                                                                                                                          |
 | Applicability / Effectivity   | `src/cli/run.ts` (`USAGE`, the dispatcher, `CliHost`), a new file of `src/cli/` for the command, `src/cli/bin.ts` (the Node host), `src/compiler/ts/host-face.ts` and `src/compiler/ts/host-face/contracts.ts` (`HostFace`, exported from `typeshade/language-service`, change 0062), surface §64, `README.md` (the `tshc` section), `src/AGENTS.md`, `src/cli/AGENTS.md`, `AGENTS.md`. Targets: the three outputs of one compile (WGSL, GLSL ES 3.00 and the manifest). No release is assigned (OD-6). |
 | Review baseline               | `origin/main` at `5087433a4c661fe7d9ddce3f132da6fae38ffb6f`, read on 2026-12-14. Every "Fact" was read at that commit.                                                                                                                                                                                                                                                                                                                                                                                  |
-| Review and revision authority | Pull request #2282 (a draft), branch `claude/proposal-0192-tshc-emit`. Git records revisions. PR review and merge records establish decisions. This document does not name the hash of the commit that will contain it. One independent review ran on 2026-12-14 (see the independent review record below). The owner answered Questions 1 to 6 on 2026-12-14.                                                                                                                                          |
+| Review and revision authority | Pull request #2282 (a draft), branch `claude/proposal-0192-tshc-emit`. Git records revisions. PR review and merge records establish decisions. This document does not name the hash of the commit that will contain it. One independent review ran on 2026-12-14 (see the independent review record below). The owner answered Questions 1 to 6 on 2026-12-14, and the review findings R2 and R3 the same day.                                                                                          |
 
 Labels. **Fact** is read in the tree at the baseline. **Proposal** is not implemented. **Inference** is the drafter's reading. The drafter ran and measured nothing. The independent reviewer measured F10 to F13 on 2026-12-14 with scratch scripts that call `hostFace` and `compile()` at the review baseline; each is labelled **Measured**.
 
@@ -90,7 +90,9 @@ build/terrain.wgsl is stale; run tshc emit.
 - In: one new optional member of `HostFace` that carries the manifest, so the command and the Vite plugin share one compile path (D2).
 - Out: the generated JavaScript host module (`HostFace.code`). It is bundler glue, it imports `typeshade/runtime/internal`, and it is not a stable file format. A host without Vite loads the manifest file with `device.load(manifest)` (Rule 11.11).
 - Out: a watch mode, a file deletion (`--clean`) and a bundling step.
-- Out: a separate `.glsl` file for each WebGL2 pass program of a compute entry. The manifest carries them under `gl.computes` (Rule 11.10). Question 4 asks whether to write them as files.
+- In: one `.glsl` file for each WebGL2 vertex and fragment program of a module that has no GLSL pair, from `gl.vertices` and `gl.draws` (D1; Question 4 as amended).
+- Out: a separate `.glsl` file for each WebGL2 pass program of a compute entry. The manifest carries them under `gl.computes` (Rule 11.10; Question 4).
+- Out: `--ir`. A later proposal may add it (finding R3).
 - Out: baked fusion (change 0183, OD-19) and compact text (change 0187). The command writes the readable text of the whole module. See "Relation to changes 0183 and 0187".
 - Out: any change to a `"use typeshade"` file, to the language, to a diagnostic code or to the Rules.
 
@@ -108,6 +110,7 @@ build/terrain.wgsl is stale; run tshc emit.
 - F11. **Measured.** A module with no stage entry (helpers only) gets `glsl` with `vertex`, `fragment` and `library` from `compile()` (`src/compiler/ts/compile.ts:65`), but its manifest from `hostFace` has no `glsl`. On the three examples measured (`host-program`, `host-compute`, `rt-renderer-class`), `compile().wgsl` and `compile().glsl` equal the manifest's `wgsl` and `glsl`.
 - F12. **Measured.** `hostFace` given an absolute `fileName` puts that absolute path into the manifest (`PackLine.file`); given a path relative to the working directory, the manifest holds the relative path and no absolute one. `tshc sync` passes the absolute path (`src/cli/run.ts:322`), and so does the Vite plugin (the module id, `src/vite.ts:254`). A relative `fileName` stops the search for a package's `node_modules` at the working directory (`ancestorsOf`, `src/compiler/ts/specifier.ts:181`), while `sync` today looks "above the working directory too" (`src/cli/run.ts:320`).
 - F13. **Measured.** The default export that `hostFace(...).code` embeds is `compactPack(pack)` when `compact` is on and `ir` is off, and `pack` otherwise (`src/compiler/ts/host-module.ts:58`). With `compact: true` its `wgsl` differs from the plain one. With `console: 'gpu'` it is equal on the three examples. A manifest read from JSON carries no CPU program, so `device.load` of it does not run on the CPU tier (`src/runtime/runtime/no-cpu-program.ts:2`).
+- F14. **Measured.** For a module with entries `vsA`, `vsB`, `fsA` and `fsB`, the manifest has no `glsl`; `gl.vertices` has `vsA` and `vsB`, each with `vertex`, `blocks` and `samplers`; `gl.draws` has `fsA` and `fsB`, each with `fragment`, `blocks` and `samplers`. Each text is a whole GLSL ES 3.00 program (`#version 300 es`). `PackGlVertex` and `PackGlDraw` hold one entry each, and `PackGlCompute` holds `varyings`, `layout`, `roots` and `recordTexels` beside its `vertex` (`src/core/manifest-types.ts:23`, `:259`, `:268`).
 - F9. `src/cli/AGENTS.md` and `README.md` say that `tshc` is "the command that checks and syncs". `changes/0023-tshc-command.md` ("What comes next") puts a command that writes `.wgsl` and `.glsl` files out of scope and says it would be its own proposal. This is that proposal.
 
 ## Design (Proposal)
@@ -118,18 +121,19 @@ Each decision below is a proposal. The recommendation is first. Questions 1 to 5
 
 For each shader module `<stem>.shade.ts`, the command writes up to four files:
 
-| Target (`--target`) | File                                   | Content                                                                                                    | Written when                        |
-| ------------------- | -------------------------------------- | ---------------------------------------------------------------------------------------------------------- | ----------------------------------- |
-| `wgsl`              | `<stem>.wgsl`                          | The module's WGSL: all entries and all helpers, as `compile()` and the manifest's `wgsl` give it.          | The module compiles.                |
-| `glsl`              | `<stem>.vert.glsl`, `<stem>.frag.glsl` | The GLSL ES 3.00 vertex and fragment programs of the manifest's `glsl`, which equal `compile()`'s (F11).   | The manifest has `glsl` (F10, F11). |
-| `manifest`          | `<stem>.manifest.json`                 | The manifest of Rule 11.10 as JSON: entries, bindings, layouts, overrides, features and the `gl` programs. | The module compiles.                |
+| Target (`--target`) | File                                                                                                                                                              | Content                                                                                                                                                                 | Written when                                                                                 |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `wgsl`              | `<stem>.wgsl`                                                                                                                                                     | The module's WGSL: all entries and all helpers, as `compile()` and the manifest's `wgsl` give it.                                                                       | The module compiles.                                                                         |
+| `glsl`              | `<stem>.vert.glsl`, `<stem>.frag.glsl`; or, with no pair, `<stem>.<entry>.vert.glsl` for each vertex entry and `<stem>.<entry>.frag.glsl` for each fragment entry | The manifest's `glsl` pair, which equals `compile()`'s (F11). With no pair, the `vertex` of each `gl.vertices` entry and the `fragment` of each `gl.draws` entry (F14). | The manifest has `glsl`, or it has a program in `gl.vertices` or `gl.draws` (F10, F11, F14). |
+| `manifest`          | `<stem>.manifest.json`                                                                                                                                            | The manifest of Rule 11.10 as JSON: entries, bindings, layouts, overrides, features and the `gl` programs.                                                              | The module compiles.                                                                         |
 
 Reasons:
 
 1. One WGSL file for the whole module, not one file for each entry. A WGSL module holds shared helpers, structs and bindings, and WebGPU picks an entry by name at pipeline creation (`entryPoint`). Splitting by entry would copy the shared text or break it.
-2. The GLSL pair is the pair that the manifest carries in `glsl`, the pair that `compile()` returns. It exists only for a module with at most one vertex entry and at most one fragment entry. A module with two entries of one render stage has no pair (F10): it gets no `.glsl` file, and the WebGL2 tier runs it through the per-entry programs that the manifest carries (`gl.vertices`, `gl.draws`), which stay there (Question 4).
-3. The manifest is the reflection file. It is what `device.load(manifest)` reads (Rule 11.11), so a host with no Vite loads the file at run time and does not call the compiler there.
-4. The command writes no JavaScript. The generated host module is bundler glue and out of scope.
+2. The GLSL pair is the pair that the manifest carries in `glsl`, the pair that `compile()` returns. It exists only for a module with at most one vertex entry and at most one fragment entry. A module with two entries of one render stage has no pair (F10). The WebGL2 tier runs it through the per-entry programs that the manifest carries (`gl.vertices`, `gl.draws`), so the command writes those programs, one file for each entry: `<stem>.<entry>.vert.glsl` for a vertex entry and `<stem>.<entry>.frag.glsl` for a fragment entry, where `<entry>` is the entry's authored name, as the manifest keys it. The manifest pairs no vertex program with a fragment program: `gl.vertices` and `gl.draws` are keyed by one entry each, and the render pipeline of the host links any vertex entry with any fragment entry (F14). So no file names a pair. A module that has the pair writes the pair only, and no per-entry file, so each program is written once. The uniform block and sampler names that each program declares are in the manifest (`blocks`, `samplers`), as the bindings' `emittedGlsl` are for the pair. An entry whose program is `{ none }` gets no file; D5 says what the command prints.
+3. The compute pass programs (`gl.computes`) stay in the manifest only. A pass program is a vertex program for transform feedback: without its `varyings`, `layout`, `roots` and `recordTexels` (`PackGlCompute`) no host can run it, and the GLSL text alone is not a compute shader. A render program is an ordinary GLSL ES 3.00 program, so the reasoning that writes it does not reach a pass program (Question 4 as amended).
+4. The manifest is the reflection file. It is what `device.load(manifest)` reads (Rule 11.11), so a host with no Vite loads the file at run time and does not call the compiler there.
+5. The command writes no JavaScript. The generated host module is bundler glue and out of scope.
 
 A module with no stage entry (helpers only) writes `.wgsl` and `.manifest.json`, and no `.glsl` file: its manifest has no `glsl` (F11). The command writes no file for `compile()`'s `glsl.library`; that is a separate target if a host asks for it.
 
@@ -171,9 +175,8 @@ This reshapes the export `HostFace` (surface row, `exports: [HostFace]`). Questi
 | `--target <list>` | A comma list of `wgsl`, `glsl`, `manifest`. Default: all three. An unknown word is exit status 2.                |
 | `--check`         | Write nothing. Fail when an expected file is missing or differs. The same word and meaning as in `sync --check`. |
 | `--allow-empty`   | Succeed when no shader file exists. The same word and meaning as in `check` and `sync`.                          |
-| `--ir`            | Put the portable IR in the manifest (`HostFaceOptions.ir`), so `repack` from `typeshade/emit` can emit it again. |
 
-Paths and the `.gitignore` search are those of `check` and `sync` (F6). The command prints a module's errors as `sync` does, with `formatBuildErrors`, and takes no `--format`, as `sync` takes none. The words `--out-dir`, `--target` and `--ir` are new (`--ir` is finding R3). `--out-dir` is kebab-case, as `--allow-empty` is. Question 2 asks about the spelling.
+Paths and the `.gitignore` search are those of `check` and `sync` (F6). The command prints a module's errors as `sync` does, with `formatBuildErrors`, and takes no `--format`, as `sync` takes none. The words `--out-dir` and `--target` are new. `--ir` is not part of this change (finding R3). `--out-dir` is kebab-case, as `--allow-empty` is. Question 2 asks about the spelling.
 
 ### D5. Exit codes and diagnostics
 
@@ -181,9 +184,9 @@ The codes are the codes of `check` and `sync` (`USAGE`, last paragraph).
 
 - 0: every module compiled, and every file was written or is up to date. In `--check`, every file is up to date.
 - 1: a module has an error diagnostic, or `--check` found a missing or stale file.
-- 2: the command could not run: a bad option, no `--out-dir`, a missing path, no files and no `--allow-empty`, a file that is not `*.shade.ts`, a module outside the working directory.
+- 2: the command could not run: a bad option, no `--out-dir`, a missing path, no files and no `--allow-empty`, a file that is not `*.shade.ts`, a module outside the working directory, two output files with one path (for example `a.shade.ts` with an entry `x` and `a.x.shade.ts` with a pair, in one directory, both write `a.x.vert.glsl`).
 
-When a module has an error, the command prints its errors (as `sync` does with `formatBuildErrors`), writes none of its files, and goes on to the next module. It never overwrites a good file with a partial one. It does not delete the files of an earlier good run: a stale file stays, and the exit status 1 says that the run failed. Warnings print to stderr and do not change the exit status. The command decides on the GLSL files from the manifest, not from a diagnostic code: a module whose manifest has no `glsl` gets no `.glsl` file. `TS8015` also marks a compute entry with no pass program in a module whose GLSL pair exists (Rule 10.3), so the code alone would drop a good pair. With `--target glsl` named explicitly, a module that has a `@vertex` or `@fragment` entry and no `glsl` in its manifest is exit status 1: the host asked for a file that cannot exist (OD-13: nothing is dropped with no word, and the word here is the status). This includes a module with two entries of one render stage (F10). A compute-only module and a module with no stage entry are not a failure under `--target glsl`: they have no render program by design (Rule 10.3), and the command prints one line for each.
+When a module has an error, the command prints its errors (as `sync` does with `formatBuildErrors`), writes none of its files, and goes on to the next module. It never overwrites a good file with a partial one. It does not delete the files of an earlier good run: a stale file stays, and the exit status 1 says that the run failed. Warnings print to stderr and do not change the exit status. The command decides on the GLSL files from the manifest, not from a diagnostic code: a module whose manifest has neither `glsl` nor a program in `gl.vertices` or `gl.draws` gets no `.glsl` file. `TS8015` also marks a compute entry with no pass program in a module whose GLSL pair exists (Rule 10.3), so the code alone would drop a good pair. A render entry whose per-entry program is `{ none: <reason> }` gets one line on stderr that names the entry and the reason, and the run goes on. With `--target glsl` named explicitly, the same case is exit status 1: the host asked for a file that cannot exist (OD-13: nothing is dropped with no word, and the word here is the status). Only a truly refused program fails. A module with two entries of one render stage whose programs exist writes them and does not fail (F10, F14). A compute-only module and a module with no stage entry are not a failure under `--target glsl`: they have no render program by design (Rule 10.3), and the command prints one line for each.
 
 ### D6. Determinism
 
@@ -269,9 +272,13 @@ Each test of something an author or a host can write asserts both halves where b
 
 1. `src/cli/<command>.test.ts`, with the in-memory `CliHost`:
    - a render module writes four files with the names of D1, and the content of `.wgsl` and `.glsl` equals `compile()`'s `wgsl` and `glsl` on the same source;
-   - a module with two `@vertex` entries writes no `.glsl` file and returns 0, and with `--target glsl` returns 1; a module with no stage entry writes no `.glsl` file under either;
+   - a module with two `@vertex` and two `@fragment` entries writes `<stem>.<entry>.vert.glsl` and `<stem>.<entry>.frag.glsl` for each, equal to the manifest's `gl.vertices` and `gl.draws` texts, writes no `<stem>.vert.glsl`, and returns 0 with and without `--target glsl`;
+   - a render entry whose program is `{ none }` prints its reason and returns 0, and with `--target glsl` returns 1;
+   - a module with no stage entry writes no `.glsl` file, and returns 0 with and without `--target glsl`;
+   - two output files with one path return 2 and write nothing;
    - a render module with a compute entry that has no pass program keeps its `.glsl` pair;
-   - a compute-only module writes `.wgsl` and `.manifest.json` and no `.glsl`, and prints the line of D1;
+   - a compute-only module writes `.wgsl` and `.manifest.json` and no `.glsl` (no pass program file), and prints the line of D1;
+   - `--ir` is an unknown option, exit status 2;
    - `--target wgsl,manifest` writes those two kinds only; an unknown word is exit status 2;
    - a module with an error writes no file, prints the errors and returns 1, while the next module is still written;
    - `--check` returns 0 on current files, and 1 with `is stale` or `is missing` on a changed or absent file, and writes nothing;
@@ -306,11 +313,14 @@ The owner answered all six questions on 2026-12-14 with the recommended options,
 - Question 1: the subcommand is `emit`.
 - Question 2: the flags are `--out-dir` and `--target wgsl,glsl,manifest`.
 - Question 3: the manifest comes from the new optional member `HostFace.pack`.
-- Question 4: no per-entry WebGL2 GLSL file and no compute pass program file. The manifest carries them.
+- Question 4: no compute pass program file; the manifest carries them. Amended on 2026-12-14 ("네", finding R2): a module with no GLSL pair writes one file for each vertex and fragment program of `gl.vertices` and `gl.draws`.
 - Question 5: no `--compact` flag in this change.
 - Question 6: an explicit `--target glsl` that cannot be met fails with exit status 1 (OD-13).
 
-The independent review found two points that the answers did not cover (findings R2 and R3 below). They are open for the owner.
+The independent review found two points that the answers did not cover (findings R2 and R3 below). The orchestrating session showed them to the owner with a recommendation for each, and the owner answered on 2026-12-14 in the words "네" (English: "yes"):
+
+- R2: a module with two or more entries of one render stage gets one `.glsl` file for each vertex and fragment entry, from the WebGL2 programs that the manifest carries, so `--target glsl` does not fail on a module that WebGL2 runs. It fails with exit status 1 only when a program is truly refused. This amends the answer to Question 4 for the render stages. The compute pass programs stay in the manifest only (D1, reason 3).
+- R3: `--ir` is dropped from this change. A later proposal may add it.
 
 1. The name of the subcommand (OD-14: a new name waits for the owner).
    - **Decision (2026-12-14): the recommendation.** Recommendation: `emit`. Reason: it is the repository's own word for the step, it pairs with `check` as `tsc`'s `--noEmit` does, and a user who looked for `typeshade/emit` finds the same word. Risk: the export `typeshade/emit` is a re-emit from IR, a narrower thing. The two share a word and differ in what they do. Undoable: yes, before a release (OD-6). The alternatives are `compile`, `build`, `pack` and `bake` (table above).
@@ -319,11 +329,12 @@ The independent review found two points that the answers did not cover (findings
 3. Whether the command takes the manifest from a new `HostFace.pack` member (D2) or from `compile()` plus `packModule()`.
    - **Decision (2026-12-14): the recommendation.** Recommendation: the new member. Reason: it keeps one compile path with the Vite plugin, so a file and the page's embedded manifest never differ. Risk: it reshapes the export `HostFace`. A host that builds a `HostFace` of its own by hand is unlikely, but is unchecked. Undoable: yes, before a release.
 4. Whether to write the per-entry GLSL programs of WebGL2 (`gl.vertices`, `gl.draws`) and the compute pass programs (`gl.computes`) as files.
-   - **Decision (2026-12-14): the recommendation.** Recommendation: no, in this change. Reason: the manifest already carries them, a pass program needs its `varyings` and `layout` to be of any use (Rule 11.10), and a bare file without them invites wrong use. Risk: a host that wants one pass program as a file reads it out of the JSON. A module with two entries of one render stage gets no `.glsl` file at all (F10, found by the review after the answer; finding R2). Undoable: yes, with a later proposal that adds a target word.
+   - **Decision (2026-12-14): the recommendation.** Recommendation: no, in this change. Reason: the manifest already carries them, a pass program needs its `varyings` and `layout` to be of any use (Rule 11.10), and a bare file without them invites wrong use. Risk: a host that wants one pass program as a file reads it out of the JSON. Undoable: yes, with a later proposal that adds a target word.
+   - **Amended (2026-12-14, "네", finding R2):** the per-entry render programs of a module with no pair are written as files (D1). The compute pass programs stay in the manifest. Risk: a file name now holds an entry name, so a rename of an entry renames a file, and two modules can collide on a path (D5, exit status 2). Undoable: yes, before a release (OD-6).
 5. Whether to add a `--compact` flag (change 0187) to write compact text.
    - **Decision (2026-12-14): the recommendation.** Recommendation: no, in this change. Reason: `tshc` leaves compact off by 0187's own record (F8), and readable files serve the review and the diff. Risk: a host that ships the files as they are carries larger text. It runs `minifyShaderText` itself. Undoable: yes.
 6. Whether an explicit `--target glsl` on a module whose GLSL backend refuses it fails with exit status 1 (D5).
-   - **Decision (2026-12-14): the recommendation.** Recommendation: fail. Reason: OD-13, the author asked for a file that cannot exist. Risk: a CI line that names `--target glsl` for a whole tree fails on a module with a refused form, where the default run would only warn. It also fails on every module with two entries of one render stage, which the WebGL2 tier runs (F10, finding R2). Undoable: yes.
+   - **Decision (2026-12-14): the recommendation.** Recommendation: fail. Reason: OD-13, the author asked for a file that cannot exist. Risk: a CI line that names `--target glsl` for a whole tree fails on a module with a refused form, where the default run would only warn. After the amendment of Question 4, a module with two entries of one render stage does not fail (finding R2). Undoable: yes.
 
 ### Independent review record
 
@@ -332,8 +343,8 @@ One independent review ran on 2026-12-14 at branch head `206e64f00`, against `or
 | Finding                                                                                                                                                                                                                                                                                                                           | Kind       | Disposition                                                                                                                                                              |
 | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | R1 D1 said the GLSL pair is that of the first vertex and first fragment entry. A module with two entries of one render stage has no pair and a `TS8015` warning (F10).                                                                                                                                                            | Blocking   | Fixed. D1 reason 2 and the table row; F10; a test.                                                                                                                       |
-| R2 With R1, the owner's answers to Questions 4 and 6 combine into this: a module with two `@vertex` or two `@fragment` entries gets no `.glsl` file, and an explicit `--target glsl` fails on it, although the WebGL2 tier runs it. The owner answered on the false fact of R1.                                                   | Should fix | Open: the owner decides whether Question 4 or 6 changes. The cost is in both risks. The text keeps the answers.                                                          |
-| R3 `--ir` is a new flag word of the command. No question asked the owner about it, and OD-14 leaves a new name with the owner. It reuses the option name `ir` of `packModule` and `typeshade({ ir })`.                                                                                                                            | Should fix | Open: the owner keeps `--ir` or moves it to a later change. The flag stays in D4 until then.                                                                             |
+| R2 With R1, the owner's answers to Questions 4 and 6 combined into this: a module with two `@vertex` or two `@fragment` entries got no `.glsl` file, and an explicit `--target glsl` failed on it, although the WebGL2 tier runs it.                                                                                              | Should fix | Closed. The owner answered "네" on 2026-12-14: per-entry render files (D1), failure only on a truly refused program (D5), compute pass programs stay in the manifest.    |
+| R3 `--ir` is a new flag word of the command. No question asked the owner about it, and OD-14 leaves a new name with the owner.                                                                                                                                                                                                    | Should fix | Closed. The owner answered "네" on 2026-12-14: `--ir` is out of this change (Scope, D4). A later proposal may add it.                                                    |
 | R4 D6.1 passed a relative `fileName`. That stops the package search of Rule 3.9 at the working directory, where `sync` looks above it (F12).                                                                                                                                                                                      | Should fix | Fixed. D6.1 passes the absolute path and rewrites `PackLine.file`; test 2 covers an import from above.                                                                   |
 | R5 D2 said a file and the page's embedded manifest never differ. A Vite build compacts the text and holds absolute paths (F12, F13).                                                                                                                                                                                              | Should fix | Fixed. D2 and the `pack` doc comment say "before `compact`"; test 3 says `compact` off.                                                                                  |
 | R6 The name `emit`: F3 and the candidate table listed the clash with `typeshade/emit` as a reason for the word, and left out `typeshade/emit-prod`.                                                                                                                                                                               | Should fix | Fixed. F3, the table and the recommendation state the three uses as a cost, and the implementing pull request adds one `README.md` line. The owner chose `emit` already. |
@@ -347,17 +358,40 @@ One independent review ran on 2026-12-14 at branch head `206e64f00`, against `or
 
 The five review questions of `changes/README.md`, answered briefly:
 
-1. What the author learns. A `"use typeshade"` author learns nothing. A host learns one command word, the flags `--out-dir` and `--target` (and `--ir` if R3 keeps it), and the file set of D1. It also learns that `tshc emit`, `typeshade/emit` and `typeshade/emit-prod` are three things (R6).
+1. What the author learns. A `"use typeshade"` author learns nothing. A host learns one command word, the flags `--out-dir` and `--target`, and the file set of D1, with the per-entry names of a module that has no GLSL pair. It also learns that `tshc emit`, `typeshade/emit` and `typeshade/emit-prod` are three things (R6).
 2. Whether the compiler can do it. Mostly. The output directory is the one fact the command cannot know. `--target` could go, since a host can ignore a file. The owner chose to keep it (Question 2).
-3. Conflicts. OD-14 against the unasked `--ir` (R3, open). OD-11 and OD-15: `--target wgsl` writes no manifest, but the default writes all three kinds, and the WebGL2 programs stay in the manifest; no tier is removed from a program. OD-19: the command writes no fused plan and plans no fusion; no conflict. Changes 0023, 0183 and 0187: no overlap in code. 0183 refused a `targets` option of the plugin that names tiers; `--target` here names file kinds, and the proposal says so.
+3. Conflicts. OD-14 against the unasked `--ir` (R3, closed by dropping it). OD-11 and OD-15: `--target wgsl` writes no manifest, but the default writes all three kinds, and the WebGL2 programs stay in the manifest; no tier is removed from a program. OD-19: the command writes no fused plan and plans no fusion; no conflict. Changes 0023, 0183 and 0187: no overlap in code. 0183 refused a `targets` option of the plugin that names tiers; `--target` here names file kinds, and the proposal says so.
 4. Before and after. See "Before and after".
 5. What it removes. Nothing. The hand-written script around `compile()` and `packJson()` becomes unnecessary.
 
 ### Approval and plan record
 
-- Decision. On 2026-12-14 the owner answered Questions 1 to 6 with the recommended options. The words were "추천대로 진행해주세요". "Open questions for the owner" records each one.
-- Status. `draft`. Findings R2 and R3 are open for the owner. Acceptance also needs the evidence that `changes/README.md` lists for the `accepted` stage.
-- PR evidence. Pull request #2282, branch `claude/proposal-0192-tshc-emit`.
+- Decision. On 2026-12-14 the owner answered Questions 1 to 6 with the recommended options. The words were "추천대로 진행해주세요". The same day the owner answered the recommendations for findings R2 and R3 with "네": Question 4 is amended for the render stages, and `--ir` is out. "Open questions for the owner" records each one.
+- PR evidence. Pull request #2282, branch `claude/proposal-0192-tshc-emit`. Merging it with `status: accepted` is the agreement (`changes/README.md`, Accepted). Git records the approved revision. This document does not name its own commit hash.
+- Scope. This document as merged. The impact declarations in the front matter are final: surface 64, the export `HostFace` (reshaped by the optional member `pack`), no rule, no code, no example, no name of a `"use typeshade"` file.
+- Independent review. One review ran (above). No finding is open.
+- The implementing pull request waits for the owner's "merge". It adds a host-facing name, the command word `emit` and its flags (OD-14, "What stays with the owner"; `CLAUDE.md`, Merging). Its body shows this example before and after:
+
+  ```text
+  # Before
+  $ npx tshc emit --out-dir build src/
+  tshc: unknown command "emit".
+  # exit status 2
+
+  # After
+  $ npx tshc emit --out-dir build src/
+  wrote build/terrain.wgsl
+  wrote build/terrain.vert.glsl
+  wrote build/terrain.frag.glsl
+  wrote build/terrain.manifest.json
+  wrote build/fill.wgsl
+  wrote build/fill.manifest.json
+  6 files written, 0 up to date.
+  ```
+
+- Milestones. Not set. If the dispatch needs room in `src/cli/run.ts` (F7), a move goes first, in a commit of its own.
+- Validation required. The tests in "Tests (Proposal)", the gates of `AGENTS.md#tests` that the change reaches, `bun run docs:impact`, `bun run docs:refs`, `bun run reqs:sync`, `python scripts/doorstop-check.py -C` and `bun scripts/bundle-boundary.ts`.
+- Resources. Not estimated. See "Draft impact estimate".
 
 ### Configuration and validation record
 
@@ -371,5 +405,5 @@ This record does not yet apply. Delivery will require the evidence that `changes
 
 ## What comes next
 
-- A per-entry file target, a `--compact` flag and a watch mode are separate proposals if the owner wants them (Questions 4 and 5).
+- A file target for the compute pass programs, a `--compact` flag, `--ir` and a watch mode are separate proposals if the owner wants them (Questions 4 and 5, finding R3).
 - `changes/0023-tshc-command.md` ("What comes next") says that a command that writes `.wgsl` and `.glsl` files would be its own proposal. This is that proposal. The implementing pull request does not edit 0023: it records what was decided then.
