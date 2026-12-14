@@ -22,6 +22,13 @@ function bindTexture(gl: GL, unit: number, tex: WebGLTexture, sampler: WebGLSamp
   gl.bindSampler(unit, sampler);
 }
 
+function refuseOffset(name: string, value: number): void {
+  if (value !== 0)
+    throw new TypeError(
+      `A draw with ${name} ${value} is not supported yet on the WebGL2 tier (Rule 11.11).`,
+    );
+}
+
 interface Attachment {
   readonly tex: WebGLTexture | 'screen';
   readonly kind: GlTextureKind;
@@ -133,15 +140,24 @@ export class GlRenderPass implements RhiRenderPass {
     };
   }
 
-  draw(vertexCount: number, instanceCount = 1): void {
-    this.#draw(vertexCount, instanceCount, false);
+  draw(vertexCount: number, instanceCount = 1, firstVertex = 0, firstInstance = 0): void {
+    refuseOffset('firstInstance', firstInstance);
+    this.#draw(vertexCount, instanceCount, false, firstVertex);
   }
 
-  drawIndexed(indexCount: number, instanceCount = 1): void {
-    this.#draw(indexCount, instanceCount, true);
+  drawIndexed(
+    indexCount: number,
+    instanceCount = 1,
+    firstIndex = 0,
+    baseVertex = 0,
+    firstInstance = 0,
+  ): void {
+    refuseOffset('baseVertex', baseVertex);
+    refuseOffset('firstInstance', firstInstance);
+    this.#draw(indexCount, instanceCount, true, firstIndex);
   }
 
-  #draw(count: number, instances: number, indexed: boolean): void {
+  #draw(count: number, instances: number, indexed: boolean, first: number): void {
     const gl = this.#gl;
     const p = this.#pipeline;
     if (p === undefined) throw new Error('webgl2: a draw before setPipeline()');
@@ -184,11 +200,19 @@ export class GlRenderPass implements RhiRenderPass {
       ext.provokingVertexWEBGL(ext.FIRST_VERTEX_CONVENTION_WEBGL);
     }
     if (p.flat && ext === null && (mode === gl.TRIANGLES || mode === gl.TRIANGLE_STRIP)) {
-      const first = this.device.firstVertexLast(mode === gl.TRIANGLE_STRIP, count, index);
-      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, first.native);
-      gl.drawElementsInstanced(gl.TRIANGLES, first.count, gl.UNSIGNED_INT, 0, instances);
-    } else if (index === undefined) gl.drawArraysInstanced(mode, 0, count, instances);
-    else gl.drawElementsInstanced(mode, count, index.type, 0, instances);
+      const flat = this.device.firstVertexLast({
+        strip: mode === gl.TRIANGLE_STRIP,
+        count,
+        first,
+        index,
+      });
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, flat.native);
+      gl.drawElementsInstanced(gl.TRIANGLES, flat.count, gl.UNSIGNED_INT, 0, instances);
+    } else if (index === undefined) gl.drawArraysInstanced(mode, first, count, instances);
+    else {
+      const width = index.type === gl.UNSIGNED_INT ? 4 : 2;
+      gl.drawElementsInstanced(mode, count, index.type, first * width, instances);
+    }
     gl.bindVertexArray(null);
   }
 

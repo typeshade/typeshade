@@ -34,6 +34,8 @@ import { vertexFormats } from './rhi-conformance/cases/vertex-formats.js';
 import { writePastEnd } from './rhi-conformance/cases/write-past-end.js';
 import { copyPastEnd } from './rhi-conformance/cases/copy-past-end.js';
 import { clearValueLength } from './rhi-conformance/cases/clear-value-length.js';
+import { firstVertex } from './rhi-conformance/cases/first-vertex.js';
+import { firstIndex } from './rhi-conformance/cases/first-index.js';
 import { readDestroyed } from './rhi-conformance/cases/read-destroyed.js';
 import type { CaseResult, ConformanceCase } from './rhi-conformance/types.js';
 
@@ -74,6 +76,8 @@ export const CONFORMANCE: readonly ConformanceCase[] = [
   copyPastEnd,
   clearValueLength,
   readDestroyed,
+  firstVertex,
+  firstIndex,
 ];
 
 export const NOT_REACHED: Readonly<Record<string, string>> = {

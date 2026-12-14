@@ -46,7 +46,7 @@ import type {
   RhiTextureDesc,
   RhiTextureView,
 } from './rhi.js';
-import type { GL } from './webgl2/types.js';
+import type { FlatDraw, GL } from './webgl2/types.js';
 import { formatOf } from './webgl2/format.js';
 import { GlState } from './webgl2/state.js';
 import { compareOf, drawStateOf } from './webgl2/draw-state.js';
@@ -136,12 +136,8 @@ class GlDevice implements RhiDevice {
     b.staleBuffer = false;
   }
 
-  firstVertexLast(
-    strip: boolean,
-    count: number,
-    index: { buffer: GlBuffer; type: number } | undefined,
-  ): { native: WebGLBuffer; count: number } {
-    return this.#firstVertexLast.of(this.native, strip, count, index);
+  firstVertexLast(draw: FlatDraw): { native: WebGLBuffer; count: number } {
+    return this.#firstVertexLast.of(this.native, draw);
   }
 
   dataTextureOf(b: GlBuffer, size?: number): WebGLTexture {
