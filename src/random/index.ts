@@ -20,8 +20,8 @@ export const xorshift32: typeof view.xorshift32 = face.xorshift32 as typeof view
  * an index only.
  *
  * @param x - The number to mix, for instance an element index or a seed.
- * @returns A 32-bit number. Each input gives one output, and inputs that are close give outputs
- * that are far apart.
+ * @returns A 32-bit number. The function maps each 32-bit word to a different word (a bijection),
+ * and inputs that are close give outputs that are far apart.
  */
 export const hash32: typeof view.hash32 = face.hash32 as typeof view.hash32;
 /**
@@ -38,7 +38,9 @@ export const uniform: typeof view.uniform = face.uniform as typeof view.uniform;
  *
  * @param out - Receives the numbers; its length decides how many are made, and it needs no clearing
  * first.
- * @param seed - Chooses the sequence. The same seed always gives the same numbers.
+ * @param seed - Chooses the sequence. The same seed always gives the same numbers. Element `i` uses
+ * `seed ^ i`, so seeds that differ only in their low bits give mostly the same numbers in another
+ * order. Hash a seed, for instance with `hash32`, to get independent sequences.
  * @remarks Element `i` depends on `seed` and `i` only, so the result is the same on the GPU and on
  * the CPU, and `generator(seed)` gives the same numbers in the same order.
  */
@@ -48,7 +50,9 @@ export const fillUniform: typeof view.fillUniform = face.fillUniform as typeof v
  *
  * @param out - Receives the integers; its length decides how many are made, and it needs no
  * clearing first.
- * @param seed - Chooses the sequence. The same seed always gives the same numbers.
+ * @param seed - Chooses the sequence. The same seed always gives the same numbers. Element `i` uses
+ * `seed ^ i`, so seeds that differ only in their low bits give mostly the same numbers in another
+ * order. Hash a seed, for instance with `hash32`, to get independent sequences.
  * @remarks These are the integers that `fillUniform` maps into `[0, 1)`. Use them when you need the
  * bits, for instance one seed for each element or a coin flip with a bit mask.
  */

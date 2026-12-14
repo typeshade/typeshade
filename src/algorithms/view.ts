@@ -349,10 +349,10 @@ export declare function clipMap(out: Float32Array | Buffer<f32>, x: Float32Array
 /**
  * Adds up every element of `x`.
  *
- * @param x - The values to add.
- * @returns The sum, `0` for an empty array.
- * @remarks The elements are added in a fixed order, so the result is the same on the GPU and on the
- * CPU, bit for bit.
+ * @param x - The values to add. It must not be empty.
+ * @returns The sum.
+ * @remarks The elements are added in one fixed order, so the result is the same on the GPU and on
+ * the CPU.
  *
  * A kernel function (Rule 8.22). Each of its loops runs on the GPU, one invocation per iteration, where there is WebGPU, and on the CPU otherwise. Called with plain data, the call is awaited and writes back each array it writes (Rule 8.21). Called on a resource (a Buffer, a Uniform, or a binding the module exports), it does not block: the runtime submits it when the current microtask checkpoint ends or at the next read() or call, each call sees the values of its own call, and its error is thrown at the next read() or call with the line of the call (change 0138, R2). A call on a resource that writes a plain array waits, fills it, and gives its result as plain data (Amendment A11, Q7). Called on a resource, it returns its result at once as Buffers: one element for a number, a vector, a bool, a key or a matrix, N for an array<T, N>, and for a struct or a Record an object of them by field; another call takes each as an argument, and read() gives its values (Amendment A10, Q-C; Amendment A12, decision 4).
  */
@@ -361,9 +361,8 @@ export declare function sum(x: Float32Array | Buffer<f32>): Buffer<f32>;
 /**
  * Finds the largest element of `x`.
  *
- * @param x - The values to compare.
- * @returns The largest element. For an empty array it is the lowest finite 32-bit float,
- * `-3.4028234663852886e38`.
+ * @param x - The values to compare. It must not be empty.
+ * @returns The largest element.
  * @remarks The comparison runs in a fixed order, so the result is the same on the GPU and on the
  * CPU.
  *
@@ -374,9 +373,8 @@ export declare function maxAll(x: Float32Array | Buffer<f32>): Buffer<f32>;
 /**
  * Finds the smallest element of `x`.
  *
- * @param x - The values to compare.
- * @returns The smallest element. For an empty array it is the highest finite 32-bit float,
- * `3.4028234663852886e38`.
+ * @param x - The values to compare. It must not be empty.
+ * @returns The smallest element.
  * @remarks The comparison runs in a fixed order, so the result is the same on the GPU and on the
  * CPU.
  *
@@ -394,7 +392,7 @@ export declare function minAll(x: Float32Array | Buffer<f32>): Buffer<f32>;
  * `outer * axis * inner` elements long.
  * @param axis - The length of the axis to reduce.
  * @param inner - The product of the lengths of the dimensions after the axis (1 when the axis is
- * the last).
+ * the last). It must be at least 1.
  * @remarks Each sum adds its elements from the first to the last along the axis.
  *
  * A kernel function (Rule 8.22). Each of its loops runs on the GPU, one invocation per iteration, where there is WebGPU, and on the CPU otherwise. Called with plain data, the call is awaited and writes back each array it writes (Rule 8.21). Called on a resource (a Buffer, a Uniform, or a binding the module exports), it does not block: the runtime submits it when the current microtask checkpoint ends or at the next read() or call, each call sees the values of its own call, and its error is thrown at the next read() or call with the line of the call (change 0138, R2). A call on a resource that writes a plain array waits, fills it, and gives its result as plain data (Amendment A11, Q7).
@@ -411,8 +409,9 @@ export declare function sumAxis(out: Float32Array | Buffer<f32>, x: Float32Array
  * `outer * axis * inner` elements long.
  * @param axis - The length of the axis to reduce.
  * @param inner - The product of the lengths of the dimensions after the axis (1 when the axis is
- * the last).
- * @remarks Each sum adds its elements from the first to the last along the axis.
+ * the last). It must be at least 1.
+ * @remarks Each sum adds its elements from the first to the last along the axis. `axis` must be at
+ * least 1: with `0` every result is `NaN`.
  *
  * A kernel function (Rule 8.22). Each of its loops runs on the GPU, one invocation per iteration, where there is WebGPU, and on the CPU otherwise. Called with plain data, the call is awaited and writes back each array it writes (Rule 8.21). Called on a resource (a Buffer, a Uniform, or a binding the module exports), it does not block: the runtime submits it when the current microtask checkpoint ends or at the next read() or call, each call sees the values of its own call, and its error is thrown at the next read() or call with the line of the call (change 0138, R2). A call on a resource that writes a plain array waits, fills it, and gives its result as plain data (Amendment A11, Q7).
  */
@@ -429,7 +428,7 @@ export declare function meanAxis(out: Float32Array | Buffer<f32>, x: Float32Arra
  * `outer * axis * inner` elements long.
  * @param axis - The length of the axis to reduce.
  * @param inner - The product of the lengths of the dimensions after the axis (1 when the axis is
- * the last).
+ * the last). It must be at least 1.
  * @remarks Each product multiplies its elements from the first to the last along the axis.
  *
  * A kernel function (Rule 8.22). Each of its loops runs on the GPU, one invocation per iteration, where there is WebGPU, and on the CPU otherwise. Called with plain data, the call is awaited and writes back each array it writes (Rule 8.21). Called on a resource (a Buffer, a Uniform, or a binding the module exports), it does not block: the runtime submits it when the current microtask checkpoint ends or at the next read() or call, each call sees the values of its own call, and its error is thrown at the next read() or call with the line of the call (change 0138, R2). A call on a resource that writes a plain array waits, fills it, and gives its result as plain data (Amendment A11, Q7).
@@ -446,7 +445,7 @@ export declare function prodAxis(out: Float32Array | Buffer<f32>, x: Float32Arra
  * `outer * axis * inner` elements long.
  * @param axis - The length of the axis to reduce.
  * @param inner - The product of the lengths of the dimensions after the axis (1 when the axis is
- * the last).
+ * the last). It must be at least 1.
  * @remarks `axis` must be at least 1.
  *
  * A kernel function (Rule 8.22). Each of its loops runs on the GPU, one invocation per iteration, where there is WebGPU, and on the CPU otherwise. Called with plain data, the call is awaited and writes back each array it writes (Rule 8.21). Called on a resource (a Buffer, a Uniform, or a binding the module exports), it does not block: the runtime submits it when the current microtask checkpoint ends or at the next read() or call, each call sees the values of its own call, and its error is thrown at the next read() or call with the line of the call (change 0138, R2). A call on a resource that writes a plain array waits, fills it, and gives its result as plain data (Amendment A11, Q7).
@@ -463,7 +462,7 @@ export declare function maxAxis(out: Float32Array | Buffer<f32>, x: Float32Array
  * `outer * axis * inner` elements long.
  * @param axis - The length of the axis to reduce.
  * @param inner - The product of the lengths of the dimensions after the axis (1 when the axis is
- * the last).
+ * the last). It must be at least 1.
  * @remarks `axis` must be at least 1.
  *
  * A kernel function (Rule 8.22). Each of its loops runs on the GPU, one invocation per iteration, where there is WebGPU, and on the CPU otherwise. Called with plain data, the call is awaited and writes back each array it writes (Rule 8.21). Called on a resource (a Buffer, a Uniform, or a binding the module exports), it does not block: the runtime submits it when the current microtask checkpoint ends or at the next read() or call, each call sees the values of its own call, and its error is thrown at the next read() or call with the line of the call (change 0138, R2). A call on a resource that writes a plain array waits, fills it, and gives its result as plain data (Amendment A11, Q7).
@@ -481,7 +480,7 @@ export declare function minAxis(out: Float32Array | Buffer<f32>, x: Float32Array
  * `outer * axis * inner` elements long.
  * @param axis - The length of the axis to reduce.
  * @param inner - The product of the lengths of the dimensions after the axis (1 when the axis is
- * the last).
+ * the last). It must be at least 1.
  * @remarks When several elements tie for the largest, `out` holds the first one. `axis` must be at
  * least 1.
  *
@@ -500,7 +499,7 @@ export declare function argMaxAxis(out: Float32Array | Buffer<f32>, x: Float32Ar
  * `outer * axis * inner` elements long.
  * @param axis - The length of the axis to reduce.
  * @param inner - The product of the lengths of the dimensions after the axis (1 when the axis is
- * the last).
+ * the last). It must be at least 1.
  * @remarks When several elements tie for the smallest, `out` holds the first one. `axis` must be at
  * least 1.
  *
@@ -516,8 +515,9 @@ export declare function argMinAxis(out: Float32Array | Buffer<f32>, x: Float32Ar
  * @param out - Receives the sums; it must be as long as `x`.
  * @param x - The numbers to add up.
  * @param sums - Scratch space for the block sums. It must have at least one element. About
- * `sqrt(x.length)` elements is a good size: a larger one costs memory, and a smaller one makes each
- * block longer and the scan slower.
+ * `sqrt(x.length)` elements is a good size. Each output element reads about `sums.length + block`
+ * values, where `block` is `ceil(x.length / sums.length)`. A larger `sums` takes more memory and
+ * makes the scan slower, and a smaller one makes each block longer.
  * @remarks `sums` is overwritten, and its contents after the call have no meaning for the caller.
  * Sums that pass `2^32` wrap around.
  *
@@ -532,8 +532,9 @@ export declare function exclusiveScan(out: Uint32Array | Buffer<u32>, x: Uint32A
  * @param out - Receives the sums; it must be as long as `x`.
  * @param x - The numbers to add up.
  * @param sums - Scratch space for the block sums. It must have at least one element. About
- * `sqrt(x.length)` elements is a good size: a larger one costs memory, and a smaller one makes each
- * block longer and the scan slower.
+ * `sqrt(x.length)` elements is a good size. Each output element reads about `sums.length + block`
+ * values, where `block` is `ceil(x.length / sums.length)`. A larger `sums` takes more memory and
+ * makes the scan slower, and a smaller one makes each block longer.
  * @remarks `sums` is overwritten, and its contents after the call have no meaning for the caller.
  * Sums that pass `2^32` wrap around.
  *
@@ -570,7 +571,9 @@ export declare function compact(out: Float32Array | Buffer<f32>, x: Float32Array
  * @param lo - The lower edge of the first bin.
  * @param hi - The upper edge of the last bin; it must be larger than `lo`.
  * @remarks A value below `lo` counts in the first bin, and a value at or above `hi` counts in the
- * last. Counts are whole numbers, so the result is the same on the GPU and on the CPU.
+ * last. The bin of a value comes from
+ * `f32(bins.length) / (hi - lo)` and a multiplication, so a value on or very near a bin edge can
+ * fall in the neighbouring bin on another device. The counts always add up to `x.length`.
  *
  * A kernel function (Rule 8.22). Each of its loops runs on the GPU, one invocation per iteration, where there is WebGPU, and on the CPU otherwise. Called with plain data, the call is awaited and writes back each array it writes (Rule 8.21). Called on a resource (a Buffer, a Uniform, or a binding the module exports), it does not block: the runtime submits it when the current microtask checkpoint ends or at the next read() or call, each call sees the values of its own call, and its error is thrown at the next read() or call with the line of the call (change 0138, R2). A call on a resource that writes a plain array waits, fills it, and gives its result as plain data (Amendment A11, Q7).
  */

@@ -13,10 +13,10 @@
 /**
  * Adds up every element of `x`.
  *
- * @param x - The values to add.
- * @returns The sum, `0` for an empty array.
- * @remarks The elements are added in a fixed order, so the result is the same on the GPU and on the
- * CPU, bit for bit.
+ * @param x - The values to add. It must not be empty.
+ * @returns The sum.
+ * @remarks The elements are added in one fixed order, so the result is the same on the GPU and on
+ * the CPU.
  */
 export function sum(x: array<f32>): f32 {
   let s: f32 = 0.0;
@@ -27,9 +27,8 @@ export function sum(x: array<f32>): f32 {
 /**
  * Finds the largest element of `x`.
  *
- * @param x - The values to compare.
- * @returns The largest element. For an empty array it is the lowest finite 32-bit float,
- * `-3.4028234663852886e38`.
+ * @param x - The values to compare. It must not be empty.
+ * @returns The largest element.
  * @remarks The comparison runs in a fixed order, so the result is the same on the GPU and on the
  * CPU.
  */
@@ -42,9 +41,8 @@ export function maxAll(x: array<f32>): f32 {
 /**
  * Finds the smallest element of `x`.
  *
- * @param x - The values to compare.
- * @returns The smallest element. For an empty array it is the highest finite 32-bit float,
- * `3.4028234663852886e38`.
+ * @param x - The values to compare. It must not be empty.
+ * @returns The smallest element.
  * @remarks The comparison runs in a fixed order, so the result is the same on the GPU and on the
  * CPU.
  */
@@ -64,7 +62,7 @@ export function minAll(x: array<f32>): f32 {
  * `outer * axis * inner` elements long.
  * @param axis - The length of the axis to reduce.
  * @param inner - The product of the lengths of the dimensions after the axis (1 when the axis is
- * the last).
+ * the last). It must be at least 1.
  * @remarks Each sum adds its elements from the first to the last along the axis.
  */
 export function sumAxis(out: array<f32>, x: array<f32>, axis: u32, inner: u32): void {
@@ -86,8 +84,9 @@ export function sumAxis(out: array<f32>, x: array<f32>, axis: u32, inner: u32): 
  * `outer * axis * inner` elements long.
  * @param axis - The length of the axis to reduce.
  * @param inner - The product of the lengths of the dimensions after the axis (1 when the axis is
- * the last).
- * @remarks Each sum adds its elements from the first to the last along the axis.
+ * the last). It must be at least 1.
+ * @remarks Each sum adds its elements from the first to the last along the axis. `axis` must be at
+ * least 1: with `0` every result is `NaN`.
  */
 export function meanAxis(out: array<f32>, x: array<f32>, axis: u32, inner: u32): void {
   for (let i: u32 = 0; i < out.length; i++) {
@@ -109,7 +108,7 @@ export function meanAxis(out: array<f32>, x: array<f32>, axis: u32, inner: u32):
  * `outer * axis * inner` elements long.
  * @param axis - The length of the axis to reduce.
  * @param inner - The product of the lengths of the dimensions after the axis (1 when the axis is
- * the last).
+ * the last). It must be at least 1.
  * @remarks Each product multiplies its elements from the first to the last along the axis.
  */
 export function prodAxis(out: array<f32>, x: array<f32>, axis: u32, inner: u32): void {
@@ -131,7 +130,7 @@ export function prodAxis(out: array<f32>, x: array<f32>, axis: u32, inner: u32):
  * `outer * axis * inner` elements long.
  * @param axis - The length of the axis to reduce.
  * @param inner - The product of the lengths of the dimensions after the axis (1 when the axis is
- * the last).
+ * the last). It must be at least 1.
  * @remarks `axis` must be at least 1.
  */
 export function maxAxis(out: array<f32>, x: array<f32>, axis: u32, inner: u32): void {
@@ -153,7 +152,7 @@ export function maxAxis(out: array<f32>, x: array<f32>, axis: u32, inner: u32): 
  * `outer * axis * inner` elements long.
  * @param axis - The length of the axis to reduce.
  * @param inner - The product of the lengths of the dimensions after the axis (1 when the axis is
- * the last).
+ * the last). It must be at least 1.
  * @remarks `axis` must be at least 1.
  */
 export function minAxis(out: array<f32>, x: array<f32>, axis: u32, inner: u32): void {
@@ -176,7 +175,7 @@ export function minAxis(out: array<f32>, x: array<f32>, axis: u32, inner: u32): 
  * `outer * axis * inner` elements long.
  * @param axis - The length of the axis to reduce.
  * @param inner - The product of the lengths of the dimensions after the axis (1 when the axis is
- * the last).
+ * the last). It must be at least 1.
  * @remarks When several elements tie for the largest, `out` holds the first one. `axis` must be at
  * least 1.
  */
@@ -207,7 +206,7 @@ export function argMaxAxis(out: array<f32>, x: array<f32>, axis: u32, inner: u32
  * `outer * axis * inner` elements long.
  * @param axis - The length of the axis to reduce.
  * @param inner - The product of the lengths of the dimensions after the axis (1 when the axis is
- * the last).
+ * the last). It must be at least 1.
  * @remarks When several elements tie for the smallest, `out` holds the first one. `axis` must be at
  * least 1.
  */

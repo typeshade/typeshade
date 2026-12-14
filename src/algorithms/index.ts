@@ -244,18 +244,17 @@ export const clip: typeof view.clipMap = face.clipMap as typeof view.clipMap;
 /**
  * Adds up every element of `x`.
  *
- * @param x - The values to add.
- * @returns The sum, `0` for an empty array.
- * @remarks The elements are added in a fixed order, so the result is the same on the GPU and on the
- * CPU, bit for bit.
+ * @param x - The values to add. It must not be empty.
+ * @returns The sum.
+ * @remarks The elements are added in one fixed order, so the result is the same on the GPU and on
+ * the CPU.
  */
 export const sum: typeof view.sum = face.sum as typeof view.sum;
 /**
  * Finds the largest element of `x`.
  *
- * @param x - The values to compare.
- * @returns The largest element. For an empty array it is the lowest finite 32-bit float,
- * `-3.4028234663852886e38`.
+ * @param x - The values to compare. It must not be empty.
+ * @returns The largest element.
  * @remarks The comparison runs in a fixed order, so the result is the same on the GPU and on the
  * CPU.
  */
@@ -263,9 +262,8 @@ export const max: typeof view.maxAll = face.maxAll as typeof view.maxAll;
 /**
  * Finds the smallest element of `x`.
  *
- * @param x - The values to compare.
- * @returns The smallest element. For an empty array it is the highest finite 32-bit float,
- * `3.4028234663852886e38`.
+ * @param x - The values to compare. It must not be empty.
+ * @returns The smallest element.
  * @remarks The comparison runs in a fixed order, so the result is the same on the GPU and on the
  * CPU.
  */
@@ -280,7 +278,7 @@ export const min: typeof view.minAll = face.minAll as typeof view.minAll;
  * `outer * axis * inner` elements long.
  * @param axis - The length of the axis to reduce.
  * @param inner - The product of the lengths of the dimensions after the axis (1 when the axis is
- * the last).
+ * the last). It must be at least 1.
  * @remarks Each sum adds its elements from the first to the last along the axis.
  */
 export const sumAxis: typeof view.sumAxis = face.sumAxis as typeof view.sumAxis;
@@ -293,8 +291,9 @@ export const sumAxis: typeof view.sumAxis = face.sumAxis as typeof view.sumAxis;
  * `outer * axis * inner` elements long.
  * @param axis - The length of the axis to reduce.
  * @param inner - The product of the lengths of the dimensions after the axis (1 when the axis is
- * the last).
- * @remarks Each sum adds its elements from the first to the last along the axis.
+ * the last). It must be at least 1.
+ * @remarks Each sum adds its elements from the first to the last along the axis. `axis` must be at
+ * least 1: with `0` every result is `NaN`.
  */
 export const meanAxis: typeof view.meanAxis = face.meanAxis as typeof view.meanAxis;
 /**
@@ -307,7 +306,7 @@ export const meanAxis: typeof view.meanAxis = face.meanAxis as typeof view.meanA
  * `outer * axis * inner` elements long.
  * @param axis - The length of the axis to reduce.
  * @param inner - The product of the lengths of the dimensions after the axis (1 when the axis is
- * the last).
+ * the last). It must be at least 1.
  * @remarks Each product multiplies its elements from the first to the last along the axis.
  */
 export const prodAxis: typeof view.prodAxis = face.prodAxis as typeof view.prodAxis;
@@ -320,7 +319,7 @@ export const prodAxis: typeof view.prodAxis = face.prodAxis as typeof view.prodA
  * `outer * axis * inner` elements long.
  * @param axis - The length of the axis to reduce.
  * @param inner - The product of the lengths of the dimensions after the axis (1 when the axis is
- * the last).
+ * the last). It must be at least 1.
  * @remarks `axis` must be at least 1.
  */
 export const maxAxis: typeof view.maxAxis = face.maxAxis as typeof view.maxAxis;
@@ -333,7 +332,7 @@ export const maxAxis: typeof view.maxAxis = face.maxAxis as typeof view.maxAxis;
  * `outer * axis * inner` elements long.
  * @param axis - The length of the axis to reduce.
  * @param inner - The product of the lengths of the dimensions after the axis (1 when the axis is
- * the last).
+ * the last). It must be at least 1.
  * @remarks `axis` must be at least 1.
  */
 export const minAxis: typeof view.minAxis = face.minAxis as typeof view.minAxis;
@@ -347,7 +346,7 @@ export const minAxis: typeof view.minAxis = face.minAxis as typeof view.minAxis;
  * `outer * axis * inner` elements long.
  * @param axis - The length of the axis to reduce.
  * @param inner - The product of the lengths of the dimensions after the axis (1 when the axis is
- * the last).
+ * the last). It must be at least 1.
  * @remarks When several elements tie for the largest, `out` holds the first one. `axis` must be at
  * least 1.
  */
@@ -362,7 +361,7 @@ export const argMaxAxis: typeof view.argMaxAxis = face.argMaxAxis as typeof view
  * `outer * axis * inner` elements long.
  * @param axis - The length of the axis to reduce.
  * @param inner - The product of the lengths of the dimensions after the axis (1 when the axis is
- * the last).
+ * the last). It must be at least 1.
  * @remarks When several elements tie for the smallest, `out` holds the first one. `axis` must be at
  * least 1.
  */
@@ -374,8 +373,9 @@ export const argMinAxis: typeof view.argMinAxis = face.argMinAxis as typeof view
  * @param out - Receives the sums; it must be as long as `x`.
  * @param x - The numbers to add up.
  * @param sums - Scratch space for the block sums. It must have at least one element. About
- * `sqrt(x.length)` elements is a good size: a larger one costs memory, and a smaller one makes each
- * block longer and the scan slower.
+ * `sqrt(x.length)` elements is a good size. Each output element reads about `sums.length + block`
+ * values, where `block` is `ceil(x.length / sums.length)`. A larger `sums` takes more memory and
+ * makes the scan slower, and a smaller one makes each block longer.
  * @remarks `sums` is overwritten, and its contents after the call have no meaning for the caller.
  * Sums that pass `2^32` wrap around.
  */
@@ -387,8 +387,9 @@ export const exclusiveScan: typeof view.exclusiveScan =
  * @param out - Receives the sums; it must be as long as `x`.
  * @param x - The numbers to add up.
  * @param sums - Scratch space for the block sums. It must have at least one element. About
- * `sqrt(x.length)` elements is a good size: a larger one costs memory, and a smaller one makes each
- * block longer and the scan slower.
+ * `sqrt(x.length)` elements is a good size. Each output element reads about `sums.length + block`
+ * values, where `block` is `ceil(x.length / sums.length)`. A larger `sums` takes more memory and
+ * makes the scan slower, and a smaller one makes each block longer.
  * @remarks `sums` is overwritten, and its contents after the call have no meaning for the caller.
  * Sums that pass `2^32` wrap around.
  */
@@ -418,6 +419,8 @@ export const compact: typeof view.compact = face.compact as typeof view.compact;
  * @param lo - The lower edge of the first bin.
  * @param hi - The upper edge of the last bin; it must be larger than `lo`.
  * @remarks A value below `lo` counts in the first bin, and a value at or above `hi` counts in the
- * last. Counts are whole numbers, so the result is the same on the GPU and on the CPU.
+ * last. The bin of a value comes from
+ * `f32(bins.length) / (hi - lo)` and a multiplication, so a value on or very near a bin edge can
+ * fall in the neighbouring bin on another device. The counts always add up to `x.length`.
  */
 export const histogram: typeof view.histogram = face.histogram as typeof view.histogram;

@@ -21,8 +21,9 @@
  * @param out - Receives the sums; it must be as long as `x`.
  * @param x - The numbers to add up.
  * @param sums - Scratch space for the block sums. It must have at least one element. About
- * `sqrt(x.length)` elements is a good size: a larger one costs memory, and a smaller one makes each
- * block longer and the scan slower.
+ * `sqrt(x.length)` elements is a good size. Each output element reads about `sums.length + block`
+ * values, where `block` is `ceil(x.length / sums.length)`. A larger `sums` takes more memory and
+ * makes the scan slower, and a smaller one makes each block longer.
  * @remarks `sums` is overwritten, and its contents after the call have no meaning for the caller.
  * Sums that pass `2^32` wrap around.
  */
@@ -53,8 +54,9 @@ export function exclusiveScan(out: array<u32>, x: array<u32>, sums: array<u32>):
  * @param out - Receives the sums; it must be as long as `x`.
  * @param x - The numbers to add up.
  * @param sums - Scratch space for the block sums. It must have at least one element. About
- * `sqrt(x.length)` elements is a good size: a larger one costs memory, and a smaller one makes each
- * block longer and the scan slower.
+ * `sqrt(x.length)` elements is a good size. Each output element reads about `sums.length + block`
+ * values, where `block` is `ceil(x.length / sums.length)`. A larger `sums` takes more memory and
+ * makes the scan slower, and a smaller one makes each block longer.
  * @remarks `sums` is overwritten, and its contents after the call have no meaning for the caller.
  * Sums that pass `2^32` wrap around.
  */
@@ -116,7 +118,9 @@ export function compact(out: array<f32>, x: array<f32>, flags: array<u32>, offse
  * @param lo - The lower edge of the first bin.
  * @param hi - The upper edge of the last bin; it must be larger than `lo`.
  * @remarks A value below `lo` counts in the first bin, and a value at or above `hi` counts in the
- * last. Counts are whole numbers, so the result is the same on the GPU and on the CPU.
+ * last. The bin of a value comes from
+ * `f32(bins.length) / (hi - lo)` and a multiplication, so a value on or very near a bin edge can
+ * fall in the neighbouring bin on another device. The counts always add up to `x.length`.
  */
 export function histogram(bins: array<u32>, x: array<f32>, lo: f32, hi: f32): void {
   const top = bins.length - 1;
