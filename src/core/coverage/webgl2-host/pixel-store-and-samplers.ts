@@ -16,7 +16,7 @@ export const PIXEL_STORE_AND_SAMPLERS_ROWS: readonly Row[] = [
     webgl2: andGap(
       typed(
         'scripts/user-journey.ts',
-        'call-layer image upload; Texture.write() sets the unpack alignment (src/runtime/host-texture-write.test.ts, change 0050)',
+        'call-layer image upload; the RHI write sets the unpack alignment (src/rhi/webgl2-formats.test.ts, change 0050)',
       ),
       6,
       'mipmaps: not supported yet on the WebGL2 tier, change 0177 (changes/0177-mip-levels-of-a-runtime-texture.md); an image source for Texture.write() is open work (changes/0050-texture-write.md:242)',

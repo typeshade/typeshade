@@ -34,7 +34,7 @@ export const TEXTURES_ROWS: readonly Row[] = [
     webgl2: andGap(
       typed(
         'scripts/compile-gate.ts',
-        'Texture.write() writes a region as texSubImage2D (src/runtime/host-texture-write.test.ts, change 0050)',
+        'Texture.write() writes a region as texSubImage2D (src/rhi/webgl2-texture-region.test.ts, change 0050)',
       ),
       6,
       'copyTexSubImage2D and texParameter have no typed form; mipmaps: not supported yet on the WebGL2 tier, change 0177 (changes/0177-mip-levels-of-a-runtime-texture.md)',

@@ -190,7 +190,7 @@ export const STENCIL_AND_TEXEL_COPY_ROWS: readonly Row[] = [
     ),
     webgl2: andGap(
       typed(
-        'src/runtime/host-texture-write.test.ts',
+        'src/rhi/webgl2-texture-region.test.ts',
         'read({ layer }) and write(data, { layer }) copy layer 0; also journeys/texture-write',
       ),
       6,
@@ -207,12 +207,12 @@ export const STENCIL_AND_TEXEL_COPY_ROWS: readonly Row[] = [
       'src/runtime/resources.ts#TextureImpl.destroy; src/rhi/webgl2.ts#GlDevice.readTexture|readTexels~"gl.framebufferTexture2D(gl.READ_FRAMEBUFFER"',
     webgpu: gap(
       6,
-      'read() and write() take mipLevel and refuse a level past 0, since a Texture has one level until change 0177 M2 (changes/0050-texture-write.md:388)',
+      'read() and write() take mipLevel and refuse a level past 0, since a Texture that device.texture() makes has one level until change 0177 M2 (changes/0050-texture-write.md:388)',
       637,
     ),
     webgl2: gap(
       6,
-      'read() and write() take mipLevel and refuse a level past 0, since a Texture has one level until change 0177 M2; the RHI takes a level (`readGlTexture` and `writeGlTexture` of `src/rhi/webgl2/texture-ops.ts`, change 0177 M1) (changes/0050-texture-write.md:388)',
+      'read() and write() take mipLevel and refuse a level past 0, since a Texture that device.texture() makes has one level until change 0177 M2; the RHI takes a level (`readGlTexture` and `writeGlTexture` of `src/rhi/webgl2/texture-ops.ts`, change 0177 M1) (changes/0050-texture-write.md:388)',
       637,
     ),
   },
@@ -230,7 +230,7 @@ export const STENCIL_AND_TEXEL_COPY_ROWS: readonly Row[] = [
       637,
     ),
     webgl2: andGap(
-      typed('src/runtime/host-texture-write.test.ts', 'the origin option of Texture.write()'),
+      typed('src/rhi/webgl2-texture-region.test.ts', 'the origin option of Texture.write()'),
       6,
       'a read at another origin has no typed spelling: readPixels starts at (0, 0) as a literal (`readTexels` of `src/rhi/webgl2/texel-readback.ts`) (changes/0050-texture-write.md:245)',
       637,

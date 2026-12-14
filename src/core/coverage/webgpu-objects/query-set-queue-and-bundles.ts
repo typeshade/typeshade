@@ -120,7 +120,7 @@ export const QUERY_SET_QUEUE_AND_BUNDLES_ROWS: readonly Row[] = [
     ),
     webgl2: andGap(
       typed(
-        'src/runtime/host-texture-write.test.ts',
+        'src/rhi/webgl2-texture-region.test.ts',
         'Texture.write(data, { origin, size }) as texSubImage2D; also journeys/texture-write',
       ),
       6,

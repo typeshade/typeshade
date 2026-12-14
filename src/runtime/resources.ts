@@ -60,7 +60,8 @@ export interface Texture {
    * It writes the uncompressed colour formats of a 2D or 2D-array texture. A 3D texture, a
    * multisampled texture, `depth32float` and a format with no byte layout here reject. The
    * WebGL2 tier makes a texture of one layer, so a `layer` past 0 rejects there, and a texture
-   * has one mip level, so a `mipLevel` past 0 rejects on every tier.
+   * made by `device.texture()` has one mip level, so a `mipLevel` past 0 rejects; a texture that
+   * wraps the host's own `GPUTexture` has the levels of that object.
    *
    * A write that waits in the queue behind earlier calls, and then fails, leaves its error on
    * the texture: the next `read()` or `readFloats()` of the texture rejects with it, once.
@@ -82,8 +83,9 @@ export interface Texture {
    * Any uncompressed colour format is read, and `depth32float`; a compressed format and the other
    * depth and stencil formats reject with a `TypeError`. `layer` is the layer of an array texture
    * and `mipLevel` the level; both are 0 when omitted. A 3D texture gives its first slice, and a
-   * `layer` past 0 of a 3D texture rejects with a `TypeError`. A texture has one level and, on the
-   * WebGL2 tier, one layer, so a `mipLevel` past 0 rejects, and so does a `layer` past 0 there.
+   * `layer` past 0 of a 3D texture rejects with a `TypeError`. A texture that
+   * `device.texture()` makes has one level and, on the WebGL2 tier, one layer, so a `mipLevel`
+   * past 0 rejects, and so does a `layer` past 0 there.
    *
    * A read reads what was submitted before the call. Its copy is recorded and submitted before
    * `read()` awaits anything, so the queue runs it after every submit made before the call and

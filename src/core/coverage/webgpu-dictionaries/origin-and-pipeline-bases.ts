@@ -24,7 +24,7 @@ export const ORIGIN_AND_PIPELINE_BASES_ROWS: readonly Row[] = [
       637,
     ),
     webgl2: andGap(
-      typed('src/runtime/host-texture-write.test.ts', 'the origin option of Texture.write()'),
+      typed('src/rhi/webgl2-texture-region.test.ts', 'the origin option of Texture.write()'),
       6,
       'a read at another origin has no typed spelling: read() copies the whole level (changes/0050-texture-write.md:245)',
       637,
@@ -44,7 +44,7 @@ export const ORIGIN_AND_PIPELINE_BASES_ROWS: readonly Row[] = [
       637,
     ),
     webgl2: andGap(
-      typed('src/runtime/host-texture-write.test.ts', 'the origin option of Texture.write()'),
+      typed('src/rhi/webgl2-texture-region.test.ts', 'the origin option of Texture.write()'),
       6,
       'a read at another origin has no typed spelling: read() copies the whole level (changes/0050-texture-write.md:245)',
       637,
@@ -64,7 +64,7 @@ export const ORIGIN_AND_PIPELINE_BASES_ROWS: readonly Row[] = [
       637,
     ),
     webgl2: andGap(
-      typed('src/runtime/host-texture-write.test.ts', 'the origin option of Texture.write()'),
+      typed('src/rhi/webgl2-texture-region.test.ts', 'the origin option of Texture.write()'),
       6,
       'a read at another origin has no typed spelling: read() copies the whole level (changes/0050-texture-write.md:245)',
       637,
@@ -84,7 +84,7 @@ export const ORIGIN_AND_PIPELINE_BASES_ROWS: readonly Row[] = [
       637,
     ),
     webgl2: andGap(
-      typed('src/runtime/host-texture-write.test.ts', 'the origin option of Texture.write()'),
+      typed('src/rhi/webgl2-texture-region.test.ts', 'the origin option of Texture.write()'),
       6,
       'a read at another origin has no typed spelling: read() copies the whole level (changes/0050-texture-write.md:245)',
       637,
@@ -105,7 +105,7 @@ export const ORIGIN_AND_PIPELINE_BASES_ROWS: readonly Row[] = [
     ),
     webgl2: andGap(
       typed(
-        'src/runtime/host-texture-write.test.ts',
+        'src/rhi/webgl2-texture-region.test.ts',
         'the layer option of Texture.write(), layer 0',
       ),
       6,

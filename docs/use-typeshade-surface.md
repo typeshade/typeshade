@@ -11464,8 +11464,9 @@ await frame.submit(); // console lines print here
   names `read()`, which gives its bytes. An array texture gives the layer that the option `layer` names,
   layer 0 when it is omitted, and level 0 unless `mipLevel` says another (change 0050). A 3D texture
   gives its first slice, and a `layer` past 0 of a 3D texture rejects with a `TypeError`. A texture
-  has one level, so a `mipLevel` past 0 rejects. The WebGL2 tier makes a texture of one layer, so a
-  `layer` past 0 rejects there.
+  that `device.texture()` makes has one level, so a `mipLevel` past 0 rejects; a texture that wraps the
+  host's own `GPUTexture` has the levels of that object. The WebGL2 tier makes a texture of one layer,
+  so a `layer` past 0 rejects there.
 
   A read reads what was submitted before the call. Its copy is recorded and submitted before the
   read awaits anything, so the queue runs it after every submit made before the call and before
@@ -11508,18 +11509,24 @@ await frame.submit(); // console lines print here
   - a compressed format and the other depth and stencil formats, as "not supported yet", since they
     have no byte layout here;
   - an `snorm` format on the WebGL2 tier, which its read-back refuses too;
-  - a texture that was destroyed, and a texture of the host's own whose `GPUTexture` lacks
-    `COPY_DST`.
+  - a texture that was destroyed.
 
-  The WebGL2 tier makes a texture of one layer, and a texture has one level, so a `layer` or a
-  `mipLevel` past 0 is refused there with the layer or level text. The words of each refusal are
+  Two refusals come from the RHI of the tier and not from the front check. A texture that wraps the
+  host's own `GPUTexture` has no layer count that the runtime knows, so a `layer` past its layers is
+  refused as `writeTexture: layer N is not one of the M layers of this texture.` And a host texture
+  without `COPY_DST` is refused with the `COPY_DST` text. While a kernel call waits in the queue,
+  these two reach the texture's failure slot and not `write()`: the next `read()` or `readFloats()`
+  rejects with them, as the next paragraph says.
+
+  The WebGL2 tier makes a texture of one layer, and a texture that `device.texture()` makes has one
+  level, so a `layer` or a `mipLevel` past 0 is refused there with the layer or level text. The words of each refusal are
   pinned by `src/runtime/host-texture-write.test.ts`.
 
   A write is ordered as a read is ordered. A frame or a call that is submitted after `write()` sees
   the bytes. One that is submitted before it sees what the texture held. A `read()` or `readFloats()`
   that starts after the call reads the bytes, and one that starts before it reads what was there.
   On WebGPU the write is on the queue when `write()` returns, unless a kernel call waits in the
-  queue: then the write waits behind it, as on WebGL2. A write that waits and then fails leaves its
+  queue: then the write waits behind it. On WebGL2 a write always goes through the queue. A write that waits and then fails leaves its
   error on the texture, and the next `read()` or `readFloats()` of the texture rejects with it once.
 
   ```ts
