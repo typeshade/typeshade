@@ -87,7 +87,7 @@ export const COMMAND_MIXINS_ROWS: readonly Row[] = [
     name: '`GPURenderCommandsMixin.setIndexBuffer()`',
     covers: ['GPURenderCommandsMixin.setIndexBuffer'],
     evidence:
-      'src/runtime/program.ts#Geometry.indices; src/rhi/webgl2.ts#GlRenderPass.setIndexBuffer',
+      'src/runtime/geometry.ts#Geometry.indices; src/rhi/webgl2.ts#GlRenderPass.setIndexBuffer',
     webgpu: typed('src/runtime/runtime.test.ts', 'Geometry.indices'),
     webgl2: typed('scripts/compile-gate.ts', 'Geometry.indices'),
   },
@@ -97,7 +97,7 @@ export const COMMAND_MIXINS_ROWS: readonly Row[] = [
     name: '`GPURenderCommandsMixin.setVertexBuffer()`',
     covers: ['GPURenderCommandsMixin.setVertexBuffer'],
     evidence:
-      'src/runtime/program.ts#Geometry.vertices; src/rhi/webgl2.ts#GlRenderPass.setVertexBuffer|GlRenderPass~"vertexAttribPointer"',
+      'src/runtime/geometry.ts#Geometry.vertices; src/rhi/webgl2.ts#GlRenderPass.setVertexBuffer|GlRenderPass~"vertexAttribPointer"',
     webgpu: andGap(
       typed('src/runtime/runtime.test.ts', 'Geometry.vertices: one buffer'),
       2,
@@ -117,7 +117,7 @@ export const COMMAND_MIXINS_ROWS: readonly Row[] = [
     name: '`GPURenderCommandsMixin.draw()`',
     covers: ['GPURenderCommandsMixin.draw'],
     evidence:
-      'src/runtime/program.ts#Geometry.count|Geometry.instances; src/runtime/gl-draw/render-pipeline.ts#GlRenderPipelineImpl~"p.draw(count"',
+      'src/runtime/geometry.ts#Geometry.count|Geometry.instances; src/runtime/gl-draw/render-pipeline.ts#GlRenderPipelineImpl~"p.draw(count"',
     webgpu: andGap(
       typed('src/runtime/runtime.test.ts', 'count and instances'),
       2,
@@ -137,7 +137,7 @@ export const COMMAND_MIXINS_ROWS: readonly Row[] = [
     name: '`GPURenderCommandsMixin.drawIndexed()`',
     covers: ['GPURenderCommandsMixin.drawIndexed'],
     evidence:
-      'src/runtime/program.ts#Geometry.count|Geometry.instances|Geometry.indices; src/runtime/gl-draw/render-pipeline.ts#GlRenderPipelineImpl~"p.drawIndexed(count"',
+      'src/runtime/geometry.ts#Geometry.count|Geometry.instances|Geometry.indices; src/runtime/gl-draw/render-pipeline.ts#GlRenderPipelineImpl~"p.drawIndexed(count"',
     webgpu: andGap(
       typed('src/runtime/runtime.test.ts', 'count and instances'),
       2,
