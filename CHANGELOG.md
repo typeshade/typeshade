@@ -19,6 +19,12 @@ OD-6).
 
 ### Added
 
+- **The RHI render pass takes the draw offsets** (change 0188, step D2). `RhiRenderPass.draw` gains
+  trailing `firstVertex` and `firstInstance`, and `drawIndexed` gains `firstIndex`, `baseVertex` and
+  `firstInstance`. The CPU RHI draws with all of them. The WebGL2 RHI draws with `firstVertex` and
+  `firstIndex`, including its flat-input path, and refuses a `baseVertex` or `firstInstance` other
+  than 0 when the pass runs. No author-facing name changes. Bundle budgets set to the measured size
+  (OD-18, ceilings hold): `typeshade/runtime` bytes 201896 to 202099, split initial 66273 to 66294, split total 203754 to 203929 (ceilings 204830, 66882, 206846).
 - **A production build writes WGSL and GLSL with no comment and only the whitespace that
   separates tokens** (change 0187). `HostFaceOptions.compact` writes every shader text of a face and
   of its manifest through `minifyShaderText(text, { numbers: false })`: no comment, no trailing

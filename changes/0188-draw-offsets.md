@@ -367,6 +367,17 @@ D1 found no result that contradicts the design. It found two differences between
 | V1  | S4 recalls the built-ins `gl_BaseVertex` and `gl_BaseInstance` through `ANGLE_base_vertex_base_instance_shader_builtin`, and says "If a context has them, the uniform below is not needed there". The WebGL extension adds neither (R6), and Chromium rejects them. | Closed for this proposal: the uniform is the only route, and point 5 of "First instance on WebGL2" has no case. The sentence of S4 stays as the drafter wrote it, and R6 corrects it. |
 | V2  | The text of proposal 0185 (F10) says that WebGPU gives robust access for a draw past a bound buffer. For a direct draw and for an index range the text says validation error (R4). This proposal's refusal table is consistent with it.                             | Open, for 0185. This proposal does not edit 0185. Its implementing pull request or an amendment of 0185 corrects F10. No step of 0188 waits on it.                                    |
 
+### Deviation record (D2, 2026-12-14)
+
+Pull request #2254. Status stays `accepted`.
+
+| Id   | Difference                                                                                                                                                                                                   | Disposition                                                                                                                          |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
+| D2-1 | The CPU RHI gets `baseVertex` and `firstInstance` in D2. The plan gives the CPU `firstInstance` to D3 and the CPU `baseVertex` to D5.                                                                        | Closed. Both cost a few lines and share the code of the first vertex. D3 and D5 keep the compiler uniform and the WebGL2 lowering.   |
+| D2-2 | The CPU keeps one index number for the attribute read and for `vertex_index`. The CPU row of the behaviour table names two numbers.                                                                          | Closed. Under S5 both equal the index plus `baseVertex`, so one number gives the same result.                                        |
+| D2-3 | The WebGL2 RHI refuses every `baseVertex` and every `firstInstance` other than 0 when the pass runs. Point 4 of "First instance on WebGL2" lets a program with no read of `instance_index` ignore the value. | Open until D3 and D5. D3 replaces the refusal of `firstInstance` with the uniform and the refusal of point 4. D5 lifts `baseVertex`. |
+| D2-4 | In the flat-input path without indices, the plain index buffer is rebuilt when `firstVertex` changes. The proposal leaves open whether the offset is added on read or enters the key.                        | Closed for D2. The cost of alternating `firstVertex` values is not measured.                                                         |
+
 ### Configuration and validation record
 
 This record does not yet apply. Nothing is implemented. Acceptance of the plan is not execution of the plan.
