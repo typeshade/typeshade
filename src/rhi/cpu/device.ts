@@ -21,7 +21,9 @@ import type {
   RhiTexture,
   RhiTextureDesc,
   RhiTextureView,
+  RhiTextureTarget,
   RhiTextureViewDesc,
+  RhiTextureWrite,
 } from '../rhi.js';
 import { FORMATS } from './format.js';
 import { CpuBuffer } from './buffer.js';
@@ -144,11 +146,13 @@ class CpuDevice implements RhiDevice {
     const levelWidth = t.levelWidth(mipLevel);
     const levelHeight = t.levelHeight(mipLevel);
     if (!Number.isInteger(x!) || !Number.isInteger(y!) || x! < 0 || y! < 0)
-      this.#fail(`writeTexture: the origin ${x}, ${y} is not a pair of whole numbers from 0.`);
+      throw new TypeError(
+        `writeTexture: the origin ${x}, ${y} is not a pair of whole numbers from 0.`,
+      );
     if (width < 1 || height < 1)
-      this.#fail(`writeTexture: the region size ${width}x${height} is smaller than 1x1.`);
+      throw new TypeError(`writeTexture: the region size ${width}x${height} is smaller than 1x1.`);
     if (x! + width > levelWidth || y! + height > levelHeight)
-      this.#fail(
+      throw new TypeError(
         `writeTexture: the region ${x}, ${y}, ${width}x${height} is outside level ${mipLevel}, which is ${levelWidth}x${levelHeight}.`,
       );
     const src = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
@@ -169,12 +173,16 @@ class CpuDevice implements RhiDevice {
   ): Promise<Uint8Array> {
     const t = texture as CpuTexture;
     const { mipLevel = 0, layer = 0 } = target;
-    try {
-      this.#level(t, mipLevel, 'readTexture');
-      this.#layer(t, layer, 'readTexture');
-    } catch (e) {
-      return Promise.reject(e);
-    }
+    if (!Number.isInteger(mipLevel) || mipLevel < 0 || mipLevel >= t.mipLevelCount)
+      return Promise.reject(
+        new TypeError(
+          `readTexture: mip level ${mipLevel} is outside a texture of ${t.mipLevelCount} levels.`,
+        ),
+      );
+    if (!Number.isInteger(layer) || layer < 0 || layer >= t.layers)
+      return Promise.reject(
+        new TypeError(`readTexture: layer ${layer} is outside a texture of ${t.layers} layers.`),
+      );
     if (bytesPerTexel !== t.kind.bytes)
       return Promise.reject(
         new TypeError(

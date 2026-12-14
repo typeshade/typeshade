@@ -121,7 +121,11 @@ describe('the formats of the WebGL2 backend', () => {
   it('writes a red-first texel as it is', () => {
     const { device, calls } = make();
     const texture = device.createTexture({ size: [1, 1, 1], format: 'rgba8unorm', usage: [] });
-    device.writeTexture(texture, new Uint8Array([1, 2, 3, 4]), { bytesPerRow: 4, width: 1, height: 1 });
+    device.writeTexture(texture, new Uint8Array([1, 2, 3, 4]), {
+      bytesPerRow: 4,
+      width: 1,
+      height: 1,
+    });
     expect(calls.find((c) => c.startsWith('texSubImage2D('))).toContain(',[1,2,3,4])');
   });
 
@@ -159,7 +163,11 @@ describe('the formats of the WebGL2 backend', () => {
   ])('hands %s texels to the context as the typed array of its type', (format, data, shown) => {
     const { device, calls } = make();
     const texture = device.createTexture({ size: [data.length, 1, 1], format, usage: [] });
-    device.writeTexture(texture, data, { bytesPerRow: data.byteLength, width: data.length, height: 1 });
+    device.writeTexture(texture, data, {
+      bytesPerRow: data.byteLength,
+      width: data.length,
+      height: 1,
+    });
     expect(calls.find((c) => c.startsWith('texSubImage2D('))).toContain(`,${shown})`);
   });
 });

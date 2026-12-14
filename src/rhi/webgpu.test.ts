@@ -46,6 +46,7 @@ function recording(options: { error?: string } = {}) {
       height: (d as { size: number[] }).size[1],
       format: (d as { format: string }).format,
       mipLevelCount: (d as { mipLevelCount?: number }).mipLevelCount ?? 1,
+      depthOrArrayLayers: (d as { size: number[] }).size[2],
       createView: record('createView', () => ({ view: true })),
       destroy: record('texture.destroy'),
     })),
@@ -137,7 +138,7 @@ describe('the WebGPU backend of the RHI', () => {
     ]);
     expect([t.width, t.height, t.format]).toEqual([4, 2, 'rgba16float']);
     const pixel = new Uint8Array([255, 255, 255, 255]);
-    rhi.writeTexture(t, pixel, 4, 1, 1);
+    rhi.writeTexture(t, pixel, { bytesPerRow: 4, width: 1, height: 1 });
     expect(args('writeTexture')).toEqual([[{ texture: t }, pixel, { bytesPerRow: 4 }, [1, 1, 1]]]);
     expect(rhi.createView(t)).toEqual({ view: true });
     rhi.destroyTexture(t);
@@ -186,17 +187,17 @@ describe('the WebGPU backend of the RHI', () => {
       [{ baseMipLevel: 2, mipLevelCount: 2 }],
     ]);
     const texel = new Uint8Array(8);
-    rhi.writeTexture(t, texel, 8, 2, 1, 2);
-    rhi.writeTexture(t, texel, 8, 8, 4);
+    rhi.writeTexture(t, texel, { bytesPerRow: 8, width: 2, height: 1, mipLevel: 2 });
+    rhi.writeTexture(t, texel, { bytesPerRow: 8, width: 8, height: 4 });
     expect(args('writeTexture')).toEqual([
       [{ texture: t, mipLevel: 2 }, texel, { bytesPerRow: 8 }, [2, 1, 1]],
       [{ texture: t }, texel, { bytesPerRow: 8 }, [8, 4, 1]],
     ]);
-    await rhi.readTexture(t, 4, 1);
+    await rhi.readTexture(t, 4, { mipLevel: 1 });
     expect(args('copyTextureToBuffer')).toEqual([
       [{ texture: t, mipLevel: 1 }, { buffer: expect.anything(), bytesPerRow: 256 }, [4, 2, 1]],
     ]);
-    await rhi.readTexture(t, 4, 3);
+    await rhi.readTexture(t, 4, { mipLevel: 3 });
     expect(args('copyTextureToBuffer')[1]![2]).toEqual([1, 1, 1]);
   });
 
@@ -210,10 +211,10 @@ describe('the WebGPU backend of the RHI', () => {
       usage: ['sampled'],
     });
     const px = new Uint8Array(4);
-    expect(() => rhi.writeTexture(t, px, 4, 1, 1, 4)).toThrow(
-      'The mip level 4 is not in this texture, which has 4 mip levels.',
-    );
-    await expect(rhi.readTexture(t, 4, -1)).rejects.toThrow(
+    expect(() =>
+      rhi.writeTexture(t, px, { bytesPerRow: 4, width: 1, height: 1, mipLevel: 4 }),
+    ).toThrow('The mip level 4 is not in this texture, which has 4 mip levels.');
+    await expect(rhi.readTexture(t, 4, { mipLevel: -1 })).rejects.toThrow(
       'The mip level -1 is not in this texture, which has 4 mip levels.',
     );
     expect(() => rhi.createView(t, { baseMipLevel: 3, mipLevelCount: 2 })).toThrow(
@@ -269,6 +270,61 @@ describe('the WebGPU backend of the RHI', () => {
     expect(() => rhi.createSampler({ ...base, lodMinClamp: Number.NaN })).toThrow(TypeError);
   });
 
+  it('writes and reads one layer, origin and level with the exact native calls', async () => {
+    const { native, args } = recording();
+    const rhi = webgpuDevice(native);
+    const t = rhi.createTexture({ size: [8, 4, 3], format: 'rgba8unorm', usage: ['copy-dst'] });
+    const flat = rhi.createTexture({ size: [8, 4, 1], format: 'rgba8unorm', usage: ['copy-dst'] });
+    expect([t.layers, flat.layers]).toEqual([3, 1]);
+    const px = new Uint8Array(64);
+    rhi.writeTexture(t, px, { bytesPerRow: 16, width: 4, height: 2, layer: 2 });
+    rhi.writeTexture(t, px, { bytesPerRow: 16, width: 4, height: 2, origin: [4, 2] });
+    rhi.writeTexture(t, px, { bytesPerRow: 16, width: 2, height: 2, layer: 1, origin: [1, 0] });
+    expect(args('writeTexture')).toEqual([
+      [{ texture: t, origin: [0, 0, 2] }, px, { bytesPerRow: 16 }, [4, 2, 1]],
+      [{ texture: t, origin: [4, 2, 0] }, px, { bytesPerRow: 16 }, [4, 2, 1]],
+      [{ texture: t, origin: [1, 0, 1] }, px, { bytesPerRow: 16 }, [2, 2, 1]],
+    ]);
+    await rhi.readTexture(t, 4, { layer: 2 });
+    expect(args('copyTextureToBuffer')).toEqual([
+      [
+        { texture: t, origin: [0, 0, 2] },
+        { buffer: expect.anything(), bytesPerRow: 256 },
+        [8, 4, 1],
+      ],
+    ]);
+  });
+
+  it('refuses a layer, an origin and a size that the texture cannot take', async () => {
+    const { native, args } = recording();
+    const rhi = webgpuDevice(native);
+    const t = rhi.createTexture({ size: [4, 4, 2], format: 'rgba8unorm', usage: ['copy-dst'] });
+    const px = new Uint8Array(64);
+    const write = (region: object) => () =>
+      rhi.writeTexture(t, px, { bytesPerRow: 16, width: 2, height: 2, ...region });
+    expect(write({ layer: 2 })).toThrow(
+      new TypeError('The layer 2 is not in this texture, which has 2 layers.'),
+    );
+    expect(write({ layer: -1 })).toThrow('The layer -1 is not in this texture');
+    expect(write({ layer: 0.5 })).toThrow('The layer 0.5 is not in this texture');
+    expect(write({ origin: [3, 3] })).toThrow(
+      new TypeError('writeTexture: the region 3, 3, 2x2 is outside level 0, which is 4x4.'),
+    );
+    expect(write({ origin: [-1, 0] })).toThrow(
+      new TypeError('writeTexture: the origin -1, 0 is not a pair of whole numbers from 0.'),
+    );
+    expect(write({ origin: [0, 1.5] })).toThrow('the origin 0, 1.5 is not a pair');
+    expect(write({ width: 0 })).toThrow(
+      new TypeError('writeTexture: the size 0x2 is not a pair of whole numbers from 1.'),
+    );
+    expect(write({ height: 1.5 })).toThrow('the size 2x1.5 is not a pair');
+    await expect(rhi.readTexture(t, 4, { layer: 5 })).rejects.toThrow(
+      'The layer 5 is not in this texture, which has 2 layers.',
+    );
+    expect(args('writeTexture')).toEqual([]);
+    expect(args('copyTextureToBuffer')).toEqual([]);
+  });
+
   it('refuses a write region larger than its level, and a zero-size texture, with plain words', () => {
     const { native } = recording();
     const rhi = webgpuDevice(native);
@@ -279,11 +335,15 @@ describe('the WebGPU backend of the RHI', () => {
       usage: ['sampled', 'copy-dst'],
     });
     const px = new Uint8Array(64);
-    expect(() => rhi.writeTexture(t, px, 16, 4, 4, 1)).toThrow(
-      'writeTexture: a 4x4 region does not fit level 1, which is 2x2.',
+    expect(() =>
+      rhi.writeTexture(t, px, { bytesPerRow: 16, width: 4, height: 4, mipLevel: 1 }),
+    ).toThrow('writeTexture: the region 0, 0, 4x4 is outside level 1, which is 2x2.');
+    expect(() => rhi.writeTexture(t, px, { bytesPerRow: 16, width: 2, height: 5 })).toThrow(
+      TypeError,
     );
-    expect(() => rhi.writeTexture(t, px, 16, 2, 5, 0)).toThrow(TypeError);
-    expect(() => rhi.writeTexture(t, px, 8, 2, 2, 1)).not.toThrow();
+    expect(() =>
+      rhi.writeTexture(t, px, { bytesPerRow: 8, width: 2, height: 2, mipLevel: 1 }),
+    ).not.toThrow();
     expect(() =>
       rhi.createTexture({
         size: [0, 0, 1],

@@ -33,6 +33,8 @@ import type {
   RhiSamplerDesc,
   RhiShaderModule,
   RhiTexture,
+  RhiTextureTarget,
+  RhiTextureWrite,
   RhiTextureDesc,
   RhiTextureView,
   RhiTextureViewDesc,
@@ -183,19 +185,16 @@ class WebGpuDevice implements RhiDevice {
     return textureOps.createTexture(this.native, desc);
   }
 
-  writeTexture(
-    texture: RhiTexture,
-    data: ArrayBufferView,
-    bytesPerRow: number,
-    width: number,
-    height: number,
-    mipLevel?: number,
-  ): void {
-    textureOps.writeTexture(this.native, texture, data, bytesPerRow, width, height, mipLevel);
+  writeTexture(texture: RhiTexture, data: ArrayBufferView, region: RhiTextureWrite): void {
+    textureOps.writeTexture(this.native, texture, data, region);
   }
 
-  readTexture(texture: RhiTexture, bytesPerTexel: number, mipLevel?: number): Promise<Uint8Array> {
-    return textureOps.readTexture(this.native, texture, bytesPerTexel, mipLevel);
+  readTexture(
+    texture: RhiTexture,
+    bytesPerTexel: number,
+    target?: RhiTextureTarget,
+  ): Promise<Uint8Array> {
+    return textureOps.readTexture(this.native, texture, bytesPerTexel, target);
   }
 
   destroyTexture(texture: RhiTexture): void {
@@ -207,7 +206,9 @@ class WebGpuDevice implements RhiDevice {
   }
 
   currentTexture(canvas: RhiCanvas): RhiTexture {
-    return handle(native<{ getCurrentTexture(): object }>(canvas).getCurrentTexture());
+    return textureOps.withLayers(
+      native<{ getCurrentTexture(): object }>(canvas).getCurrentTexture(),
+    );
   }
 
   createSampler(desc: RhiSamplerDesc): RhiSampler {

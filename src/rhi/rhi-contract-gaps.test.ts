@@ -94,7 +94,11 @@ describe('RhiDevice.writeTexture of a region', () => {
     const fake = fakeGl();
     const device = webgl2Device(fake.gl);
     const texture = device.createTexture({ size: [4, 4, 1], format: 'rgba8unorm', usage: [] });
-    device.writeTexture(texture, new Uint8Array(4 * 2 * 3), { bytesPerRow: 8, width: 2, height: 3 });
+    device.writeTexture(texture, new Uint8Array(4 * 2 * 3), {
+      bytesPerRow: 8,
+      width: 2,
+      height: 3,
+    });
     const upload = fake.calls.find((c) => c.startsWith('texSubImage2D('));
     expect(upload).toContain('texSubImage2D(TEXTURE_2D,0,0,0,2,3,RGBA,UNSIGNED_BYTE');
   });

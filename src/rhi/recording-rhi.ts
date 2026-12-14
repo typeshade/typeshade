@@ -11,7 +11,9 @@ import type {
   RhiTexture,
   RhiSamplerDesc,
   RhiTextureDesc,
+  RhiTextureTarget,
   RhiTextureViewDesc,
+  RhiTextureWrite,
 } from './rhi.js';
 
 export interface RecordingOptions {
@@ -35,11 +37,14 @@ export interface Recording {
     readonly texture: RhiTexture;
     readonly bytes: Uint8Array;
     readonly mipLevel: number;
+    readonly layer: number;
+    readonly region: RhiTextureWrite;
   }[];
   readonly reads: {
     readonly texture: RhiTexture;
     readonly bytesPerTexel: number;
     readonly mipLevel: number;
+    readonly layer: number;
   }[];
   readonly passes: RhiRenderPass[];
   readonly passDescs: RhiRenderPassDesc[];
@@ -134,10 +139,11 @@ export function recordingRhi(options: RecordingOptions = {}): Recording {
       log.push(`destroyBuffer${id(b)}`);
     },
     createTexture(desc: RhiTextureDesc) {
-      const [width, height] = desc.size;
+      const [width, height, layers = 1] = desc.size;
       const t = handle('texture', {
         width,
         height,
+        layers,
         format: desc.format,
         mipLevelCount: desc.mipLevelCount ?? 1,
       }) as unknown as RhiTexture;
@@ -146,19 +152,14 @@ export function recordingRhi(options: RecordingOptions = {}): Recording {
       log.push(`createTexture${id(t)}(${width}x${height},${desc.format})`);
       return t;
     },
-    writeTexture(
-      t: RhiTexture,
-      data: ArrayBufferView,
-      _bytesPerRow?: number,
-      _width?: number,
-      _height?: number,
-      mipLevel = 0,
-    ) {
-      rec.textureWrites.push({ texture: t, bytes: bytesOf(data), mipLevel });
+    writeTexture(t: RhiTexture, data: ArrayBufferView, region: RhiTextureWrite) {
+      const { mipLevel = 0, layer = 0 } = region;
+      rec.textureWrites.push({ texture: t, bytes: bytesOf(data), mipLevel, layer, region });
       log.push(`writeTexture${id(t)}`);
     },
-    readTexture(t: RhiTexture, bytesPerTexel: number, mipLevel = 0) {
-      rec.reads.push({ texture: t, bytesPerTexel, mipLevel });
+    readTexture(t: RhiTexture, bytesPerTexel: number, target: RhiTextureTarget = {}) {
+      const { mipLevel = 0, layer = 0 } = target;
+      rec.reads.push({ texture: t, bytesPerTexel, mipLevel, layer });
       log.push(`readTexture${id(t)}`);
       return Promise.resolve(
         new Uint8Array(
