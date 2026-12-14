@@ -11,6 +11,8 @@ export class GlState {
   readonly maxColorAttachments: number;
   readonly polygonOffsetClamp: PolygonOffsetClamp | null;
   readonly provokingVertex: ProvokingVertex | null;
+  readonly baseVertex: BaseVertexExtension | null;
+  scratchIndices: WebGLBuffer | undefined;
   readonly extensions = new Set<string>();
   #screen: { tex: WebGLTexture; w: number; h: number } | undefined;
 
@@ -31,6 +33,11 @@ export class GlState {
     if (this.polygonOffsetClamp !== null) this.extensions.add('EXT_polygon_offset_clamp');
     this.provokingVertex = gl.getExtension('WEBGL_provoking_vertex') as ProvokingVertex | null;
     if (this.provokingVertex !== null) this.extensions.add('WEBGL_provoking_vertex');
+    this.baseVertex = gl.getExtension(
+      'WEBGL_draw_instanced_base_vertex_base_instance',
+    ) as BaseVertexExtension | null;
+    if (this.baseVertex !== null)
+      this.extensions.add('WEBGL_draw_instanced_base_vertex_base_instance');
     gl.samplerParameteri(this.nearest, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
     gl.samplerParameteri(this.nearest, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
     gl.samplerParameteri(this.nearest, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
@@ -57,4 +64,16 @@ interface ProvokingVertex {
   readonly FIRST_VERTEX_CONVENTION_WEBGL: number;
   readonly PROVOKING_VERTEX_WEBGL: number;
   provokingVertexWEBGL(mode: number): void;
+}
+
+export interface BaseVertexExtension {
+  drawElementsInstancedBaseVertexBaseInstanceWEBGL(
+    mode: number,
+    count: number,
+    type: number,
+    offset: number,
+    instanceCount: number,
+    baseVertex: number,
+    baseInstance: number,
+  ): void;
 }

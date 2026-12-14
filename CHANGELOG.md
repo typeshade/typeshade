@@ -19,11 +19,23 @@ OD-6).
 
 ### Added
 
+- **A draw on the WebGL2 tier can start at a base vertex** (change 0188, step D5). The WebGL2 RHI
+  calls `drawElementsInstancedBaseVertexBaseInstanceWEBGL` with a base instance of 0 when the
+  context has `WEBGL_draw_instanced_base_vertex_base_instance`. Without it, the RHI draws a rebased
+  copy of the indices, widened to `uint32` when a value reaches 65535. An index that the base vertex
+  takes below 0 is refused when the frame runs, on WebGL2 and on the CPU tier: `geometry.baseVertex
+${n} gives the index ${i} a value below 0.` The flat-input path adds the base vertex too.
+  - Before: `pass.draw(rocks, bindings, { indices, count: 6, baseVertex: 100 })` threw `A draw with
+baseVertex 100 is not supported yet on the WebGL2 tier (Rule 11.11).`
+  - After: the same draw runs on WebGL2, and reads vertex `100 + index`, as on WebGPU.
+  - Bundle budgets set to the measured size (OD-18, ceilings hold): `typeshade/runtime` bytes
+    203719 to 204394, split initial 67663 to 67722, split total 205580 to 206173 (ceilings 207952,
+    68261, 209866).
 - **A host starts a direct draw at a first vertex, a first index, a base vertex and a first
   instance** (change 0188, step D4). `Geometry` gains four members of WebGPU's own spelling:
   `firstVertex`, `firstIndex`, `baseVertex` and `firstInstance`. Each is a count of elements, and
   each is 0 when omitted. The WebGPU, CPU and WebGL2 draws pass them to the RHI. On WebGL2 a
-  `baseVertex` other than 0 stays refused until D5. `draw()` refuses a bad offset before it records. A WebGL2 draw copies its
+  `baseVertex` other than 0 stays refused until D5 (lifted by D5, above). `draw()` refuses a bad offset before it records. A WebGL2 draw copies its
   offsets when `draw()` runs, and `draw()` refuses a `baseVertex` other than 0 and a `firstVertex`
   above 2147483647 there. A slice check counts the bytes of a buffer.
   - Before: `pass.draw(rocks, bindings, { vertices: pool, count: 6 })` always starts at vertex 0.
@@ -33,7 +45,7 @@ OD-6).
     203054 to 203719, split initial 67026 to 67663, split total 204780 to 205580 (ceilings 207952,
     68261, 209866). `EAGER_SLACK_BYTES` rises from 6386 to 6388, the measured number.
 - **The RHI writes a texture region** (change 0050, step W1). `writeTexture(texture, data, region)` takes a layer, a level, an origin and a size, on the WebGPU, WebGL2 and CPU backends. Conformance cases cover a region, a level, a layer and a BGRA write. No author-facing name changes. `EAGER_SLACK_BYTES` 6255 to 6262, the measured number (the owner chose on 2026-12-14 to re-measure the ceilings and to raise it here, "네"). Bundle budgets set to the measured size (OD-18, ceilings hold): `typeshade/runtime` bytes 202099 to 202809, split initial 66294 to 67026, split total 203929 to 204618 (ceilings 207952, 68261, 209866).
-- **A host writes bytes into a texture** (change 0050, step W2). `Texture.write(data, { layer, mipLevel, origin, size })` writes a region of one layer and one mip level on the WebGPU, WebGL2 and CPU tiers, and `read()` and `readFloats()` take `{ layer, mipLevel }`. Before: `atlas.read()` gave layer 0 only, and a host had no way to write a texture region (on WebGPU it called `atlas.texture` itself). After: `atlas.write(tile, { layer: 2, origin: [64, 64], size: [32, 32] })` then `await atlas.read({ layer: 2 })`. A refusal is a `TypeError` with a pinned text. Not done in this step: a compressed format is refused as "not supported yet" (change 0186 is not implemented); the coverage rows, surface sections and API reference text belong to W3. `EAGER_SLACK_BYTES` 6388 to 6390, the measured number. Bundle budgets set to the measured size, and the ceilings re-baked in this pull request as the amendment of 2026-12-14 under OD-18 says (`bun run bake:bundle-ceiling`, reference `07371df2` to `d38d26c3`): `typeshade/runtime` bytes 203719 to 205233, split initial 67663 to 69119, split total 205580 to 207123 (ceilings 207952 to 211389, 68261 to 71192, 209866 to 213336); `typeshade/fuse` bytes 129814 to 130900, split initial 17873 to 17911, split total 130176 to 131412 (ceilings 133704 to 134827, 18403 to 18448, 134052 to 135354); `typeshade/algorithms` bytes 71234 to 71978, split initial 68001 to 69489, split total 70343 to 71228 (ceilings 72859 to 74137, 70041 to 71573, 71832 to 73364); `typeshade/random` bytes 52166 to 53204, split initial 51101 to 52355, split total 51391 to 52766 (ceilings 53528 to 54800, 52421 to 53925, 52845 to 54348); `typeshade/emit` budgets hold (ceilings 136636 to 136796).
+- **A host writes bytes into a texture** (change 0050, step W2). `Texture.write(data, { layer, mipLevel, origin, size })` writes a region of one layer and one mip level on the WebGPU, WebGL2 and CPU tiers, and `read()` and `readFloats()` take `{ layer, mipLevel }`. Before: `atlas.read()` gave layer 0 only, and a host had no way to write a texture region (on WebGPU it called `atlas.texture` itself). After: `atlas.write(tile, { layer: 2, origin: [64, 64], size: [32, 32] })` then `await atlas.read({ layer: 2 })`. A refusal is a `TypeError` with a pinned text. Not done in this step: a compressed format is refused as "not supported yet" (change 0186 is not implemented); the coverage rows, surface sections and API reference text belong to W3. `EAGER_SLACK_BYTES` 6388 to 6390, the measured number. Bundle budgets set to the measured size, and the ceilings re-baked in this pull request as the amendment of 2026-12-14 under OD-18 says (`bun run bake:bundle-ceiling`, reference `07371df2` to `d38d26c3`): `typeshade/runtime` bytes 204394 to 205969, split initial 67722 to 69153, split total 206173 to 207735 (after 0188 D5) (ceilings 207952 to 211389, 68261 to 71192, 209866 to 213336); `typeshade/fuse` bytes 129814 to 130900, split initial 17873 to 17911, split total 130176 to 131412 (ceilings 133704 to 134827, 18403 to 18448, 134052 to 135354); `typeshade/algorithms` bytes 71234 to 71978, split initial 68001 to 69489, split total 70343 to 71228 (ceilings 72859 to 74137, 70041 to 71573, 71832 to 73364); `typeshade/random` bytes 52166 to 53204, split initial 51101 to 52355, split total 51391 to 52766 (ceilings 53528 to 54800, 52421 to 53925, 52845 to 54348); `typeshade/emit` budgets hold (ceilings 136636 to 136796).
 - **A draw on the WebGL2 tier can start at a first instance** (change 0188, step D3). A GLSL vertex
   shader that reads `instance_index` declares `uniform highp uint typeshade_first_instance` and
   reads the built-in as `(uint(gl_InstanceID) + typeshade_first_instance)`. The WebGL2 RHI sets the

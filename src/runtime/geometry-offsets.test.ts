@@ -233,6 +233,16 @@ describe('the CPU tier draws from each offset', () => {
     );
   });
 
+  it('refuses a base vertex that takes an index below 0, with the text of the WebGL2 tier', async () => {
+    const indices = new Uint16Array([0, 1, 2]);
+    await expect(
+      paint(QUAD, { vertices: twice, indices, count: 3, baseVertex: -1 }),
+    ).rejects.toThrow(new TypeError('geometry.baseVertex -1 gives the index 0 a value below 0.'));
+    expect(await paint(QUAD, { vertices: twice, indices, count: 3, baseVertex: 3 })).toEqual(
+      filled,
+    );
+  });
+
   it('gives instance_index the value firstInstance + j', async () => {
     const vertices = new Float32Array(FULL);
     expect(await paint(BY_INSTANCE, { vertices, count: 3 })).toEqual(empty);
@@ -332,12 +342,42 @@ describe('the WebGL2 tier passes the offsets it has a call for', () => {
     expect(fake.of('drawArraysInstanced')).toHaveLength(0);
   });
 
-  it('refuses a base vertex until it is built, with the sentence of Rule 11.11', async () => {
-    await expect(
-      run(QUAD, { vertices, indices: new Uint16Array(3), count: 3, baseVertex: 1 }),
-    ).rejects.toThrow(
-      'A draw with baseVertex 1 is not supported yet on the WebGL2 tier (Rule 11.11).',
+  it('draws a rebased copy of the indices when the context has no extension', async () => {
+    const indices = new Uint16Array([0, 1, 2]);
+    const fake = await run(QUAD, { vertices, indices, count: 3, baseVertex: 3 });
+    const rebased = fake.uploads
+      .filter((u) => !(u instanceof Uint8Array))
+      .map((u) => Array.from(u));
+    expect(rebased).toContainEqual([3, 4, 5]);
+    expect(fake.of('drawElementsInstanced')).toEqual([
+      'drawElementsInstanced(TRIANGLES,3,UNSIGNED_SHORT,0,1)',
+    ]);
+  });
+
+  it('calls the extension with the base vertex when the context has it', async () => {
+    const calls: unknown[][] = [];
+    const extension = {
+      drawElementsInstancedBaseVertexBaseInstanceWEBGL: (...a: unknown[]) => calls.push(a),
+    };
+    const fake = fakeGl({
+      extensions: { WEBGL_draw_instanced_base_vertex_base_instance: extension },
+    });
+    await run(
+      QUAD,
+      { vertices, indices: new Uint16Array(6), count: 3, firstIndex: 2, baseVertex: -3 },
+      {},
+      fake,
     );
+    expect(calls).toEqual([
+      [fake.constant('TRIANGLES'), 3, fake.constant('UNSIGNED_SHORT'), 4, 1, -3, 0],
+    ]);
+    expect(fake.of('drawElementsInstanced')).toEqual([]);
+  });
+
+  it('refuses a base vertex that takes an index below 0 when the frame runs', async () => {
+    await expect(
+      run(QUAD, { vertices, indices: new Uint16Array([0, 1, 2]), count: 3, baseVertex: -1 }),
+    ).rejects.toThrow(new TypeError('geometry.baseVertex -1 gives the index 0 a value below 0.'));
   });
 
   it('reads the offsets that draw() copied, not the live object', async () => {
@@ -384,37 +424,6 @@ describe('the WebGL2 tier passes the offsets it has a call for', () => {
     } finally {
       holder.WebGLBuffer = before;
     }
-  });
-
-  it('refuses a base vertex at draw(), before an earlier draw of the frame runs', async () => {
-    const fake = fakeGl();
-    const device = await createDevice({ device: fake.gl });
-    const pipeline = await device.load(manifestOf(QUAD)).render({
-      targets: [{ format: 'rgba8unorm' }],
-    });
-    const target = device.texture({ size: [2, 2], format: 'rgba8unorm' });
-    const f = device.frame();
-    let refusal: unknown;
-    f.pass({ color: [target] }, (p) => {
-      p.draw(pipeline, RED, { vertices, count: 3 });
-      try {
-        p.draw(pipeline, RED, {
-          vertices,
-          indices: new Uint16Array(3),
-          count: 3,
-          baseVertex: 1,
-        });
-      } catch (e) {
-        refusal = e;
-      }
-    });
-    expect(refusal).toEqual(
-      new TypeError(
-        'A draw with baseVertex 1 is not supported yet on the WebGL2 tier (Rule 11.11).',
-      ),
-    );
-    await f.submit();
-    expect(fake.of('drawArraysInstanced')).toHaveLength(1);
   });
 
   it('refuses a bad offset before it records', async () => {
