@@ -25,8 +25,10 @@ import { gzipSync } from 'node:zlib';
  *  `core/cpu-texture.ts` and `core/kernel-texture.ts` and added `core/host-entry/image-source.ts`.
  *  Raised to 6255 on 2026-12-11 (change 0182, S1), the measured number: `core/host-globals.ts`
  *  and `core/gl-types.ts` reach the eager chunk through the compiler-shared modules.
+ *  Raised to 6386 on 2026-12-14 (change 0182, S5), the measured number: the new modules
+ *  `core/ir/nodes/function-readers.ts` and `core/ir/nodes/raw-stmt.ts` change the module boundaries.
  *  The bytes were not measured for each module. Lower it when a change brings the number down. */
-export const EAGER_SLACK_BYTES = 6326;
+export const EAGER_SLACK_BYTES = 6386;
 
 /** The most bytes of a module that only the eager chunk with the compiler holds. A module a
  *  runtime helper imports and the compiler uses more of brings a few hundred bytes. */
