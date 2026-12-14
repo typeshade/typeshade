@@ -484,7 +484,11 @@ Deviations:
 
 1. `completions.ts` and `capability-probes.ts` omit a key when the value is `undefined` (a spread), where P3 says never to change a producer to omit a key. The alternative widens `TypeshadeCompletionItem.documentation` and `ModuleParts.enables`, which the `exports` list does not name. Disposition: open. The owner or a later amendment may widen them; no consumer-visible difference exists for `toEqual` or for `module()`.
 2. The eager runtime chunk is 1 byte larger with the options in the base (90269 against 90263 bytes raw; the cause is not found). `EAGER_SLACK_BYTES` rises from 6388 to 6389, the measured number. It has no ceiling in `scripts/bundle-ceiling.json` (see S1, deviation 4). Disposition: accepted.
-3. `examples/gallery/_reference.ts` gains a local helper `at(xs, i)` that throws on a missing element (P2, item 2, step 3). Disposition: accepted.
+3. Three things that the base change reached and the text did not name (found by CI of the second pull request). Each has a disposition:
+   - `src/move-purity-rules.test.ts` and `docs/structure-refactoring-plan.md` (A3) said that the repository sets no `verbatimModuleSyntax`. The base sets it now. The test accepts it in `tsconfig.base.json` only with `noUnusedLocals`, which leaves no unused value import to keep, and in a project that turns it off. The checker still models elision with `verbatimModuleSyntax: false`. Disposition: open, for the orchestrating session to confirm, since the A3 text is a design rule of another document.
+   - `journeys/mnist/tsconfig.json` extends the base. It is a test journey, so it turns the five options off as `tsconfig.tests.json` does (Question 4). Disposition: accepted.
+   - `examples/hosts/index.ts` embeds the text of the host examples, so it is regenerated (`bun examples/hosts/_registry.ts`). Disposition: closed.
+4. `examples/gallery/_reference.ts` gains a local helper `at(xs, i)` that throws on a missing element (P2, item 2, step 3). Disposition: accepted.
 
 ## What it owes downstream
 
