@@ -19,6 +19,20 @@ OD-6).
 
 ### Added
 
+- **The texts of `Texture.write()` and a journey for it** (change 0050, step W3). Surface §15 and
+  §69 and Rule 11.11 now say how `write(data, { layer, mipLevel, origin, size })` and the `layer`
+  option of `read()` and `readFloats()` work on the three tiers, what they refuse and how a write is
+  ordered. The API reference text of `Texture.write()` and `read()` names the one layer of the WebGL2
+  tier and the one level of every tier, and the error that a queued write leaves on the texture.
+  The coverage rows of `GPUQueue.writeTexture()`, the origin members, the texel-copy members and the
+  `Textures 2D`, `Textures 3D / array` and pixel store rows of WebGL2 no longer say "planned (0050)" or
+  "not supported yet on the WebGL2 tier", and `docs/capability-coverage.md` is regenerated. The
+  journey `journeys/texture-write` writes a layer and a region, reads them back by layer and loads a
+  written texel in a compute entry, on WebGPU and WebGL2, and the harness gains the run kind `tiers`.
+  Before: `atlas.read()` gave layer 0 only, and the texts called a write "planned". After:
+  `atlas.write(tile, { layer: 2, origin: [64, 64], size: [32, 32] })`, then `await atlas.read({ layer: 2 })`.
+  No behaviour of `src/` changes, and no bundle budget changes: `typeshade/runtime` bytes 205969, split
+  initial 69153 and split total 207735 stay as step W2 left them.
 - **The texts of the draw offsets** (change 0188, step D6). Surface §69 and Rule 11.11 now say how
   `firstVertex`, `firstIndex`, `baseVertex` and `firstInstance` of `Geometry` work on the three
   tiers and what `draw()` refuses. The coverage rows of `GPURenderCommandsMixin.draw()`,

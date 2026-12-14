@@ -107,9 +107,9 @@ export const COMPUTE_PASS_AND_EXTERNAL_COPY_ROWS: readonly Row[] = [
     evidence: 'changes/0050-texture-write.md:148-150',
     webgpu: planned(
       '0050',
-      'Texture.write() is drafted; the call layer uploads an image at a call (Rule 8.21)',
+      'Texture.write() takes bytes and an image source is open work (changes/0050-texture-write.md:242); the call layer uploads an image at a call (Rule 8.21)',
     ),
-    webgl2: gap(6, '0050 names the WebGPU target only (changes/0050-texture-write.md:331)', 637),
+    webgl2: gap(6, 'an image source is open work (changes/0050-texture-write.md:242)', 637),
   },
   {
     table: 'A',
@@ -119,9 +119,9 @@ export const COMPUTE_PASS_AND_EXTERNAL_COPY_ROWS: readonly Row[] = [
     evidence: 'changes/0050-texture-write.md:148-150',
     webgpu: planned(
       '0050',
-      'Texture.write() is drafted; the call layer uploads an image at a call (Rule 8.21)',
+      'Texture.write() takes bytes and an image source is open work (changes/0050-texture-write.md:242); the call layer uploads an image at a call (Rule 8.21)',
     ),
-    webgl2: gap(6, '0050 names the WebGPU target only (changes/0050-texture-write.md:331)', 637),
+    webgl2: gap(6, 'an image source is open work (changes/0050-texture-write.md:242)', 637),
   },
   {
     table: 'A',
@@ -129,8 +129,11 @@ export const COMPUTE_PASS_AND_EXTERNAL_COPY_ROWS: readonly Row[] = [
     name: '`GPUCopyExternalImageSourceInfo.source`',
     covers: ['GPUCopyExternalImageSourceInfo.source'],
     evidence: 'changes/0050-texture-write.md:130-168',
-    webgpu: planned('0050', 'flipY and origin are 0050 decisions'),
-    webgl2: gap(6, '0050 names the WebGPU target only (changes/0050-texture-write.md:331)', 637),
+    webgpu: planned(
+      '0050',
+      'an image source, with its flipY and origin, is open work (changes/0050-texture-write.md:242)',
+    ),
+    webgl2: gap(6, 'an image source is open work (changes/0050-texture-write.md:242)', 637),
   },
   {
     table: 'A',
@@ -138,8 +141,11 @@ export const COMPUTE_PASS_AND_EXTERNAL_COPY_ROWS: readonly Row[] = [
     name: '`GPUCopyExternalImageSourceInfo.origin`',
     covers: ['GPUCopyExternalImageSourceInfo.origin'],
     evidence: 'changes/0050-texture-write.md:130-168',
-    webgpu: planned('0050', 'flipY and origin are 0050 decisions'),
-    webgl2: gap(6, '0050 names the WebGPU target only (changes/0050-texture-write.md:331)', 637),
+    webgpu: planned(
+      '0050',
+      'an image source, with its flipY and origin, is open work (changes/0050-texture-write.md:242)',
+    ),
+    webgl2: gap(6, 'an image source is open work (changes/0050-texture-write.md:242)', 637),
   },
   {
     table: 'A',
@@ -147,7 +153,10 @@ export const COMPUTE_PASS_AND_EXTERNAL_COPY_ROWS: readonly Row[] = [
     name: '`GPUCopyExternalImageSourceInfo.flipY`',
     covers: ['GPUCopyExternalImageSourceInfo.flipY'],
     evidence: 'changes/0050-texture-write.md:130-168',
-    webgpu: planned('0050', 'flipY and origin are 0050 decisions'),
-    webgl2: gap(6, '0050 names the WebGPU target only (changes/0050-texture-write.md:331)', 637),
+    webgpu: planned(
+      '0050',
+      'an image source, with its flipY and origin, is open work (changes/0050-texture-write.md:242)',
+    ),
+    webgl2: gap(6, 'an image source is open work (changes/0050-texture-write.md:242)', 637),
   },
 ];

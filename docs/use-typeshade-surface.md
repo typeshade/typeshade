@@ -2267,6 +2267,30 @@ declaration; the WGSL was always fine, which is exactly why nothing caught it.
 refused rather than emitted: WGSL rejects it and GLSL ES 3.00 silently rounds, so the two
 targets would disagree about the same source. That is the rule the EDSL raises `SD0015` for.
 
+**A host fills the layers of a texture, and a shader loads them** (change 0050). A texture that a
+shader loads or samples gets its texels from the host with `texture.write(data, { layer, origin, size })`
+of `typeshade/runtime` (§69). The call copies bytes into one layer and one region of the texture. A
+later call that reads the texture sees them: `textureLoad(atlas, p, layer, 0)` reads the layer the
+host wrote, and the two layer numbers count from 0 in the same way. The shader names no new thing, and
+the host options are `layer`, `origin` and `size`.
+
+```ts
+"use typeshade";
+
+declare const atlas: texture_2d_array<f32>;
+declare const out: storage<array<f32>, "read_write">;
+
+@compute([1])
+export function probe(): void {
+  out[0] = textureLoad(atlas, vec2u(1, 1), 2, 0).x; // the texel that the host wrote
+}
+```
+
+```ts
+const atlas = device.texture({ size: [4, 4, 3], format: 'rgba8unorm' });
+atlas.write(bytes, { layer: 2, origin: [1, 1], size: [1, 1] }); // 4 bytes: one texel of layer 2
+```
+
 **A function you declare with one of these names keeps winning the call**, as §10 states for
 every builtin name: `textureSample`, `textureSampleLevel`, `textureLoad`, `textureDimensions`
 and `textureNumLayers` declared in the file are the author's functions. Each writer emits one
@@ -11074,8 +11098,8 @@ await frame.submit(); // console lines print here
   fragment's `position` is WebGPU's, a stored depth is the value WebGPU stores, and
   `frontFace: 'ccw'` culls what WebGPU culls. `device.texture()` makes a 2D texture of one layer in
   any format WebGL2 has (a float target needs `EXT_color_buffer_float`, which the runtime turns on
-  where the context has it), and `read()` and `readFloats()` read it back as on WebGPU, depth32float
-  included. A colour target is a runtime texture, or the runtime's context for its canvas: the
+  where the context has it), `write()` writes a region of it as `texSubImage2D`, and `read()` and
+  `readFloats()` read it back as on WebGPU, depth32float included. A colour target is a runtime texture, or the runtime's context for its canvas: the
   pass draws into a texture of the drawing buffer's size and turns it over onto the screen, and
   `load: 'load'` starts from what the screen shows. A uniform binding is a block, a read-only
   storage array the data texture its binding names (`dataTexture`), a texture a runtime texture or
@@ -11437,7 +11461,11 @@ await frame.submit(); // console lines print here
   `rg11b10ufloat` and `rgb9e5ufloat`), a `unorm` format 0 to 1, an `snorm` format -1 to 1, and
   `depth32float` its depth. An sRGB format gives the numbers it stores, as its bytes hold them,
   and not the linear values a shader reads. An integer format rejects with a `TypeError` that
-  names `read()`, which gives its bytes. An array or a 3D texture gives its first layer or slice.
+  names `read()`, which gives its bytes. An array texture gives the layer that the option `layer` names,
+  layer 0 when it is omitted, and level 0 unless `mipLevel` says another (change 0050). A 3D texture
+  gives its first slice, and a `layer` past 0 of a 3D texture rejects with a `TypeError`. A texture
+  has one level, so a `mipLevel` past 0 rejects. The WebGL2 tier makes a texture of one layer, so a
+  `layer` past 0 rejects there.
 
   A read reads what was submitted before the call. Its copy is recorded and submitted before the
   read awaits anything, so the queue runs it after every submit made before the call and before
@@ -11453,6 +11481,52 @@ await frame.submit(); // console lines print here
   // …a frame draws into it, and is submitted…
   const radiance = await hdr.readFloats(); // r, g, b, a of each texel, row by row
   const halves = await hdr.read(); // the same texels' bytes, 8 to a texel
+  ```
+
+- **A host writes bytes into a texture, and a write is ordered as a read is** (change 0050).
+  `texture.write(data, { layer, mipLevel, origin, size })` copies bytes into a rectangle of one
+  layer and one mip level of a 2D or 2D-array texture, on all three tiers. `layer` and `mipLevel` are
+  0 when omitted. `origin` is `[x, y]` in the texels of that level, `[0, 0]` when omitted. `size` is
+  `[width, height]`, and when omitted it is the rest of the level from `origin`.
+
+  `data` is an `ArrayBufferView`. Its bytes have the layout that `read()` gives: rows tightly packed,
+  the top row first, as many bytes to a texel as the format has, and the channels in the format's
+  order. A `bgra8unorm` texel is blue, green, red, alpha. A half-float format takes the half-float
+  bits, and the host converts its numbers first. `byteLength` is `width × height × the bytes of a
+  texel`, exactly. The runtime reads the bytes from the `byteOffset` of the view for its
+  `byteLength`, and ignores the element type. It copies them at the call, so the host may reuse its
+  array when `write()` returns.
+
+  `write()` takes the uncompressed colour formats. These are refused with a `TypeError`, before the
+  call reaches the tier, and the refused call leaves the texture as it was:
+
+  - `data` that is no `ArrayBufferView`, or that has another length than the region takes;
+  - a `layer` or a `mipLevel` that is no whole number in range, an `origin` or a `size` that is no
+    pair of whole numbers, and a region that passes the level;
+  - a 3D texture, a multisampled texture and `depth32float` (`write() cannot write a depth32float
+    texture`);
+  - a compressed format and the other depth and stencil formats, as "not supported yet", since they
+    have no byte layout here;
+  - an `snorm` format on the WebGL2 tier, which its read-back refuses too;
+  - a texture that was destroyed, and a texture of the host's own whose `GPUTexture` lacks
+    `COPY_DST`.
+
+  The WebGL2 tier makes a texture of one layer, and a texture has one level, so a `layer` or a
+  `mipLevel` past 0 is refused there with the layer or level text. The words of each refusal are
+  pinned by `src/runtime/host-texture-write.test.ts`.
+
+  A write is ordered as a read is ordered. A frame or a call that is submitted after `write()` sees
+  the bytes. One that is submitted before it sees what the texture held. A `read()` or `readFloats()`
+  that starts after the call reads the bytes, and one that starts before it reads what was there.
+  On WebGPU the write is on the queue when `write()` returns, unless a kernel call waits in the
+  queue: then the write waits behind it, as on WebGL2. A write that waits and then fails leaves its
+  error on the texture, and the next `read()` or `readFloats()` of the texture rejects with it once.
+
+  ```ts
+  const atlas = device.texture({ size: [256, 256, 4], format: 'rgba8unorm' });
+  atlas.write(layer2Bytes, { layer: 2 }); // the whole of layer 2: 256 × 256 × 4 bytes
+  atlas.write(tile, { layer: 2, origin: [64, 64], size: [32, 32] }); // a 32 × 32 tile of layer 2
+  const layer2 = await atlas.read({ layer: 2 }); // layer 2, tightly packed
   ```
 - **What a host writes, and what it may leave out.** The JSDoc of `RenderState`, `PassTargets`,
   `Geometry`, `TextureOptions` and `SamplerOptions` gives each field's default, which the API

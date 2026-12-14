@@ -58,7 +58,12 @@ export interface Texture {
    * A write is ordered as a read is: a frame or a call submitted after it sees the bytes, one
    * submitted before it sees what the texture held, and a `read()` started after it reads them.
    * It writes the uncompressed colour formats of a 2D or 2D-array texture. A 3D texture, a
-   * multisampled texture, `depth32float` and a format with no byte layout here reject.
+   * multisampled texture, `depth32float` and a format with no byte layout here reject. The
+   * WebGL2 tier makes a texture of one layer, so a `layer` past 0 rejects there, and a texture
+   * has one mip level, so a `mipLevel` past 0 rejects on every tier.
+   *
+   * A write that waits in the queue behind earlier calls, and then fails, leaves its error on
+   * the texture: the next `read()` or `readFloats()` of the texture rejects with it, once.
    * @throws `TypeError` for a region, a layer, a level or data that does not fit, and for a
    *   texture that was destroyed.
    */
@@ -77,7 +82,8 @@ export interface Texture {
    * Any uncompressed colour format is read, and `depth32float`; a compressed format and the other
    * depth and stencil formats reject with a `TypeError`. `layer` is the layer of an array texture
    * and `mipLevel` the level; both are 0 when omitted. A 3D texture gives its first slice, and a
-   * `layer` past 0 of a 3D texture rejects with a `TypeError`.
+   * `layer` past 0 of a 3D texture rejects with a `TypeError`. A texture has one level and, on the
+   * WebGL2 tier, one layer, so a `mipLevel` past 0 rejects, and so does a `layer` past 0 there.
    *
    * A read reads what was submitted before the call. Its copy is recorded and submitted before
    * `read()` awaits anything, so the queue runs it after every submit made before the call and
