@@ -18,7 +18,7 @@ export interface ConsoleEvent {
   /** The arguments as the author wrote them: a value for each value, and the text of each
    *  string literal, which is a label the host keeps (surface §66). */
   readonly args: readonly (CpuValue | string)[];
-  readonly span?: SourceSpan;
+  readonly span?: SourceSpan | undefined;
   /** Which invocation made the call, as three numbers: `global_invocation_id` for a compute entry, the pixel for
    *  a fragment entry (`[x, y, 0]`). Present on an event decoded from the GPU, on one the
    *  CPU delivers while running an entry that takes that builtin, as a parameter or as a field
@@ -135,7 +135,7 @@ export type ConsoleShape =
  *  order written (a label's text, or a value's shape), and the words its entry takes. */
 export interface ConsoleSite {
   readonly method: ConsoleMethod;
-  readonly span?: SourceSpan;
+  readonly span?: SourceSpan | undefined;
   readonly args: readonly ({ readonly label: string } | { readonly shape: ConsoleShape })[];
   readonly words: number;
 }

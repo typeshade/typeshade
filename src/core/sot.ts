@@ -104,11 +104,11 @@ export interface FieldSpec<T extends ShaderType = ShaderType> {
   /** The attribute as WGSL text. The structured fields below are what the backends read. */
   readonly attr: string;
   /** The `@location(n)` slot, when the field is location-attributed. */
-  readonly location?: number;
+  readonly location?: number | undefined;
   /** The `@builtin(name)` id, when the field is builtin-attributed. */
-  readonly builtin?: string;
+  readonly builtin?: string | undefined;
   /** The `@interpolate(mode)` mode, when one was given. */
-  readonly interpolate?: string;
+  readonly interpolate?: string | undefined;
 }
 
 /** Every `@builtin(<name>)` id WGSL defines. The builtin vocabulary is WGSL's, and each

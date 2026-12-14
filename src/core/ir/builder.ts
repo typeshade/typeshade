@@ -56,9 +56,9 @@ export type ParamSpec = Record<string, ShaderType>;
 type ParamAttr = {
   readonly type: ShaderType;
   readonly attr: string;
-  readonly location?: number;
-  readonly builtin?: string;
-  readonly interpolate?: string;
+  readonly location?: number | undefined;
+  readonly builtin?: string | undefined;
+  readonly interpolate?: string | undefined;
 };
 type StructParamHandle = { readonly type: ShaderType; of(node: ReadonlyNode): object };
 /** The parameter record `fn()` accepts. Each key is a parameter name and each value is one
@@ -514,7 +514,7 @@ type FnOpts = {
   stage?: 'vertex' | 'fragment' | 'compute';
   workgroupSize?: number | readonly [number, number?, number?];
   portable?: boolean;
-  retAttr?: string | { readonly attr: string; readonly builtin?: string };
+  retAttr?: string | { readonly attr: string; readonly builtin?: string | undefined };
 };
 type FnBody<P extends FnParamSpec, R extends string> = (
   p: ParamNodes<P>,

@@ -13,8 +13,8 @@ export type Interpolation = readonly [
 
 export function interpolationOf(field: {
   readonly type: ShaderType;
-  readonly interpolate?: string;
-  readonly location?: number;
+  readonly interpolate?: string | undefined;
+  readonly location?: number | undefined;
 }): Interpolation {
   return canonicalInterpolation(emittedInterpolation(field)).split(
     ', ',

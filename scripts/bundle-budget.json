@@ -1,11 +1,11 @@
 {
   "typeshade/runtime": {
-    "bytes": 203697,
+    "bytes": 203693,
     "floor": 17600,
     "split": {
-      "initial": 67658,
+      "initial": 67662,
       "floor": 18000,
-      "total": 205574
+      "total": 205585
     }
   },
   "typeshade/emit": {
@@ -18,7 +18,7 @@
     }
   },
   "typeshade/fuse": {
-    "bytes": 129811,
+    "bytes": 129814,
     "floor": 35700,
     "split": {
       "initial": 17873,

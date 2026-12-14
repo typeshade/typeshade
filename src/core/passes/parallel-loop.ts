@@ -120,9 +120,9 @@ function proveKernel(f: FuncDecl, m: ModuleDecl, opts?: ProofOptions): KernelPro
 function firstRead(
   loop: ForStmt,
   reduced: ReadonlyMap<string, SourceSpan | undefined>,
-): { name: string; at?: SourceSpan } | undefined {
+): { name: string; at?: SourceSpan | undefined } | undefined {
   if (reduced.size === 0) return undefined;
-  let found: { name: string; at?: SourceSpan } | undefined;
+  let found: { name: string; at?: SourceSpan | undefined } | undefined;
   walk(loop.body, (st) => {
     if (found !== undefined) return;
     exprsOf(st, (e) =>

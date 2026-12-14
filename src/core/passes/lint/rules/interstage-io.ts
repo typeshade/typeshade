@@ -7,7 +7,7 @@ import { canonicalInterpolation, emittedInterpolation } from '../../varying-inte
 interface Varying {
   readonly location: number;
   readonly type: ShaderType;
-  readonly interpolate?: string;
+  readonly interpolate?: string | undefined;
   /** The name the varying is EMITTED under: a struct field's name, or a bare parameter's. */
   readonly name: string;
   readonly where: string;
@@ -29,7 +29,7 @@ const irSpelling: Spell = (t) => (t.kind === 'struct' ? t.name : typeKey(t));
 function varyings(
   structs: readonly StructDecl[],
   type: ShaderType,
-  own: { location?: number; interpolate?: string; name: string },
+  own: { location?: number | undefined; interpolate?: string | undefined; name: string },
   where: string,
   spell: Spell,
 ): Varying[] {

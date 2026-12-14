@@ -18,13 +18,13 @@ export interface StructField {
    *  This is the emitted spelling; the structured fields below (`location`,
    *  `builtin`, `interpolate`) are what the backends read. They never re-parse
    *  this string. */
-  readonly attr?: string;
+  readonly attr?: string | undefined;
   /** Structured `@location(n)`. Set by {@link location}. */
-  readonly location?: number;
+  readonly location?: number | undefined;
   /** Structured `@builtin(name)`. Set by {@link builtin}. */
-  readonly builtin?: string;
+  readonly builtin?: string | undefined;
   /** Structured `@interpolate(mode)` (set alongside `location`). */
-  readonly interpolate?: string;
+  readonly interpolate?: string | undefined;
   /** Structured `@blend_src(0|1)` on a fragment output (§53): the two colours a dual-source
    *  blend mixes, which both sit at `@location(0)`. It derives the `dualSourceBlending`
    *  capability. The GLSL writer does not spell a second source yet, so a module that carries

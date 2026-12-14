@@ -739,7 +739,7 @@ export interface EmitPlugin {
 export interface EmitOptions {
   /** Plugins to run around the assembly, in order. See {@link EmitPlugin} for the hook
    *  sequence. */
-  readonly plugins?: readonly EmitPlugin[];
+  readonly plugins?: readonly EmitPlugin[] | undefined;
   /** How many parentheses the emitted expressions carry. `'full'` is the default and wraps
    *  every operator. `'minimal'` omits a paren wherever operator precedence already implies
    *  the same parse. Pair it with `{ plugins: obfuscate() }` for the smallest shipped shader.
@@ -758,7 +758,7 @@ export interface EmitOptions {
    *  injects. `'float'` is the default. `'integer'` writes the primitives in integer bit
    *  arithmetic, which a fast-math compiler pass cannot reassociate, and injects no `_fp64`
    *  guard binding. See {@link Fp64Flavor} for when to choose each. */
-  readonly fp64Flavor?: Fp64Flavor;
+  readonly fp64Flavor?: Fp64Flavor | undefined;
 }
 
 /** Fold every plugin's `transformIR` over the lowered module, in `plugins`
