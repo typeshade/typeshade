@@ -6,13 +6,16 @@ export type GL = WebGL2RenderingContext;
 
 export type GlTextureKind = 'float' | 'uint' | 'sint' | 'depth';
 
+export interface FlatDraw {
+  readonly strip: boolean;
+  readonly count: number;
+  readonly first: number;
+  readonly index: { buffer: GlBuffer; type: number } | undefined;
+}
+
 export interface GlPassHost {
   upload(b: GlBuffer, target: number): void;
-  firstVertexLast(
-    strip: boolean,
-    count: number,
-    index: { buffer: GlBuffer; type: number } | undefined,
-  ): { native: WebGLBuffer; count: number };
+  firstVertexLast(draw: FlatDraw): { native: WebGLBuffer; count: number };
   dataTextureOf(b: GlBuffer, size?: number): WebGLTexture;
 }
 

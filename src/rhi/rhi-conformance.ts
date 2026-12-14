@@ -34,6 +34,8 @@ import { vertexFormats } from './rhi-conformance/cases/vertex-formats.js';
 import { writePastEnd } from './rhi-conformance/cases/write-past-end.js';
 import { copyPastEnd } from './rhi-conformance/cases/copy-past-end.js';
 import { clearValueLength } from './rhi-conformance/cases/clear-value-length.js';
+import { firstVertex } from './rhi-conformance/cases/first-vertex.js';
+import { firstIndex } from './rhi-conformance/cases/first-index.js';
 import { readDestroyed } from './rhi-conformance/cases/read-destroyed.js';
 import { mipChainRead } from './rhi-conformance/cases/mip-chain-read.js';
 import { mipTrilinear } from './rhi-conformance/cases/mip-trilinear.js';
@@ -83,6 +85,8 @@ export const CONFORMANCE: readonly ConformanceCase[] = [
   copyPastEnd,
   clearValueLength,
   readDestroyed,
+  firstVertex,
+  firstIndex,
   mipChainRead,
   mipTrilinear,
   mipLodClamp,

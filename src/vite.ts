@@ -191,7 +191,7 @@ export function typeshade(options: TypeshadeViteOptions = {}): TypeshadeVitePlug
     configureVitest(context) {
       context.defineCacheKeyGenerator(
         shaderCacheKeyGenerator(
-          JSON.stringify([records(), options.ir === true, options.fuse, namespace, root]),
+          JSON.stringify([records(), options.ir === true, options.fuse, namespace, root, !dev]),
         ),
       );
     },
@@ -266,6 +266,7 @@ export function typeshade(options: TypeshadeViteOptions = {}): TypeshadeVitePlug
               ? { console: 'never' as const }
               : {}),
           ...(options.ir === true ? { ir: true } : {}),
+          ...(dev ? {} : { compact: true }),
           ...(options.fuse !== undefined ? { fuse: options.fuse } : {}),
         });
         compiled.set(path, { source: code, reads, face });

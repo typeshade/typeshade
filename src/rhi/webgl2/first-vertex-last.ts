@@ -3,6 +3,7 @@ export function firstVertexLast(
   strip: boolean,
   source?: ArrayLike<number>,
   restart = -1,
+  shift = 0,
 ): Uint32Array {
   const out = new Uint32Array(strip ? Math.max(0, count - 2) * 3 : count - (count % 3));
   let n = 0;
@@ -10,11 +11,12 @@ export function firstVertexLast(
   let a = 0;
   let b = 0;
   for (let i = 0; i < count; i++) {
-    const v = source === undefined ? i : source[i]!;
-    if (v === restart) {
+    const raw = source === undefined ? i : source[i]!;
+    if (raw === restart) {
       k = 0;
       continue;
     }
+    const v = raw + shift;
     k += 1;
     if (strip ? k >= 3 : k % 3 === 0) {
       const odd = strip && k % 2 === 0;

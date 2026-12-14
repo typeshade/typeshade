@@ -232,6 +232,7 @@ import {
   NESTED_FORMS,
   type BoundForm,
 } from '../src/testing/const-bind-sources.js';
+import { compactJobs } from './compile-gate-compact.js';
 import { rhiConformanceBundle, rhiConformanceVerdicts } from './rhi-conformance-arm.js';
 import type { RhiConformanceReport } from './rhi-conformance-page.js';
 
@@ -2350,6 +2351,11 @@ fn main() {
 }
 
 function jobs(): Job[] {
+  const readable = readableJobs();
+  return [...readable, ...compactJobs(readable, CUT)];
+}
+
+function readableJobs(): Job[] {
   return [
     ...ALL_EXAMPLES,
     ...PASS_EXAMPLES,
