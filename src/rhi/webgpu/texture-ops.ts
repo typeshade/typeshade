@@ -75,6 +75,11 @@ export function writeTexture(
   checkMipLevel(levelsOf(texture), mipLevel, 'writeTexture');
   checkLayer(layersOf(texture), layer, 'writeTexture');
   checkRegion(texture, mipLevel, origin, width, height, 'writeTexture');
+  const usage = native<Texture>(texture).usage;
+  if (usage !== undefined && (usage & TEXTURE_USAGE['copy-dst']) === 0)
+    throw new TypeError(
+      "write(): the host's texture has no COPY_DST usage. Add GPUTextureUsage.COPY_DST where the host makes it.",
+    );
   const texel = texelBytesOf(texture.format);
   if (texel !== undefined)
     checkRows(texel, bytesPerRow, width, height, data.byteLength, 'writeTexture');
