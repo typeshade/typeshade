@@ -349,6 +349,33 @@ Classes of sites (P2, item 1):
 
 Deviation: no site took a precise key type. Disposition: open. A later stage that may change the public types can narrow the five documentation records, and S2 leaves `o['k']` there.
 
+#### Stage S3 delivery record (branch `claude/0182-s3`)
+
+Status: S3 delivered by the pull request of that branch. S4 to S7 not started. The checks that ran are in the pull request body.
+
+Measured on `e95057b4` with `tsc` 5.6.3: 21 files and 190 sites under `noUncheckedIndexedAccess` (the text above says 24 files and 195 sites, measured on an older tree). After: 0 files, 0 sites. The list `noUncheckedIndexedAccess` of `scripts/consumer-gate-baseline.json` is empty, so the gate fails on any new error of this option.
+
+Classes of sites (P2, item 2):
+
+1. A documentation record read by a literal key (139 sites, 8 files of `src/language-service`). `docOf(docs, name)` of `src/language-service/docs/doc-of.ts` returns the entry and throws a named error when it is missing.
+2. A tuple or a destructuring that the type follows (the 4-lane pack builtins, `dot`, `cross`, `reflect` and `saturate` of the gradient rules, the sort key of the console events, the `[a, b = a]` of `floatCall`, `enumU32`, `matchEnum`, `when`, the type arguments of `declaredResourceText`, the single store of `portable-kernel.ts`).
+3. A key type made precise: `VEC_FIELD_INDEX` of `src/core/ir/node.ts` is keyed by `'x' | 'y' | 'z' | 'w'`.
+4. A named throw for a path that is wrong today: `fieldIndex(field)` of `src/core/cpu-runtime/values.ts` and `structFieldValues(decl, values)` of `src/core/struct-field-values.ts`.
+5. A cast where an `in` guard stands on the previous line and the code keeps its old result: `ctx.bindings`, `ctx.privates` and `ctx.vars` reads, an array read by index and a record read of the two interpreters (`as CpuValue`). One `!` is kept, next to an existing `!` of the same expression (`args[i]!` of `oracle.ts`).
+
+Sites that gain a throw in place of an `undefined` (the only change of behaviour):
+
+1. `docOf`: a missing documentation entry. Before, `renderJSDoc(undefined)` crashed; the two reads of `MATH_MEMBER_DOCS` (`fround` and `atan2`) stored `undefined` without a word.
+2. `when([], elseVal)` of `src/core/ir/builder.ts`: `typeshade: when needs at least one arm`. Before, `arms[0][0]` crashed.
+3. `fieldIndex` at the swizzle read and write of `src/core/oracle.ts` and `src/core/debug/interp.ts`: a field that is not `x y z w r g b a`. Before, the index was `undefined` and the read gave `undefined`.
+4. `structFieldValues` at both `construct` of `src/core/sot.ts`: a struct value without a field. Before, `undefined` went into `construct`.
+
+No public type, no `surface.md` line and no `exports` row changed. Deviations:
+
+1. The text names the assert helper `defined(x, what)`. S3 has three narrow helpers (`docOf`, `fieldIndex`, `structFieldValues`), each with its own error text. Disposition: accepted.
+2. Bundle budgets rose (OD-18). The text expects 0 bytes. Measured, gzip: `typeshade/runtime` bytes 199132 to 199142; `typeshade/emit` bytes, `split.initial` and `split.total` 132650 to 132657; `typeshade/fuse` bytes 129802 to 129810 and `split.total` 130132 to 130148; `typeshade/random` `split.total` 51378 to 51391. Each is under its ceiling. Disposition: accepted.
+3. `EAGER_SLACK_BYTES` held at 6255 (0 bytes over).
+
 Checks of this proposal text, 2026-12-11, on `c0d330eac` (revision 2 on the merge with `d4ae417`):
 
 - The measurements of Tables 1 to 3: run with `tsc` 5.6.3. Functional.

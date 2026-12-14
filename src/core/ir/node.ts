@@ -241,7 +241,7 @@ function binResultType(a: ShaderType, b: ShaderType, ctx: string): ShaderType {
   throw dslError('SD0004', `${ctx}: ${typeKey(a)} / ${typeKey(b)}`);
 }
 
-const VEC_FIELD_INDEX: Record<string, number> = { x: 0, y: 1, z: 2, w: 3 };
+const VEC_FIELD_INDEX: Record<'x' | 'y' | 'z' | 'w', number> = { x: 0, y: 1, z: 2, w: 3 };
 const SWIZZLE_ALIAS: Record<string, string> = { r: 'x', g: 'y', b: 'z', a: 'w' };
 
 type StrLen<S extends string, A extends readonly unknown[] = []> = S extends `${string}${infer R}`
@@ -2076,7 +2076,7 @@ export interface EnumU32<M extends Record<string, number>> {
  *  arm per member. The values are the integer case labels emitted in the switch. */
 export function enumU32<const M extends Record<string, number>>(values: M): EnumU32<M> {
   const members = {} as { [K in keyof M]: Node<'u32'> };
-  for (const k of Object.keys(values) as (keyof M)[]) members[k] = u32(values[k]);
+  for (const [k, value] of Object.entries(values) as [keyof M, number][]) members[k] = u32(value);
   return { members, values };
 }
 
@@ -2092,11 +2092,11 @@ export function matchEnum<M extends Record<string, number>, R extends string>(
   e: EnumU32<M>,
   arms: { readonly [K in keyof M]: () => ReadonlyNode<R> },
 ): Node<R> {
-  const keys = Object.keys(e.values) as (keyof M & string)[];
-  if (keys.length === 0) throw new Error('typeshade: matchEnum needs at least one member');
-  const last = keys[keys.length - 1]!;
-  const cases = keys.slice(0, -1).map((k) => [e.values[k], arms[k]()] as const);
-  return matchExpr(scrutinee, cases, arms[last]());
+  const entries = Object.entries(e.values) as [keyof M & string, number][];
+  const last = entries.pop();
+  if (last === undefined) throw new Error('typeshade: matchEnum needs at least one member');
+  const cases = entries.map(([k, value]) => [value, arms[k]()] as const);
+  return matchExpr(scrutinee, cases, arms[last[0]]());
 }
 
 /** Convert to f32. On an f64 argument this is the explicit, precision-losing narrow, computed

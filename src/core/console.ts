@@ -171,7 +171,7 @@ export function decodeConsole(
   const dropped = buffer[1] ?? 0;
   const data = buffer.subarray(2);
   const end = Math.min(cursor, data.length);
-  const out: { e: ConsoleEvent; seq: number }[] = [];
+  const out: { e: ConsoleEvent; seq: number; at: readonly [number, number, number] }[] = [];
   let p = 0;
   let q = 0;
   const f32 = (w: number): number => {
@@ -224,12 +224,13 @@ export function decodeConsole(
     out.push({
       e: { method: site.method, args, ...(site.span ? { span: site.span } : {}), invocation },
       seq: out.length,
+      at: invocation,
     });
     p += site.words;
   }
   out.sort((a, b) => {
-    const x = a.e.invocation!;
-    const y = b.e.invocation!;
+    const x = a.at;
+    const y = b.at;
     return x[2] - y[2] || x[1] - y[1] || x[0] - y[0] || a.seq - b.seq;
   });
   return { events: out.map((o) => o.e), dropped };

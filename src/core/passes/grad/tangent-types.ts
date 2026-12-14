@@ -78,14 +78,12 @@ export const RULES: Readonly<Record<string, Rule>> = {
   trunc: flat,
   sign: flat,
   step: flat,
-  saturate: (a, d, T) =>
-    d[0] === null
+  saturate: (a, d, T) => {
+    const [d0] = d as [Expr | null];
+    return d0 === null
       ? null
-      : pick(
-          cmp('>', call('abs', [bin('-', a[0]!, lit(0.5), T)], T), splat(0.5, T)),
-          zero(T),
-          d[0],
-        ),
+      : pick(cmp('>', call('abs', [bin('-', a[0]!, lit(0.5), T)], T), splat(0.5, T)), zero(T), d0);
+  },
   clamp: (a, d, T) => {
     const [x, lo, hi] = a as [Expr, Expr, Expr];
     const inner = pick(cmp('>', x, hi), d[2] ?? zero(T), d[0] ?? zero(T));
@@ -138,17 +136,19 @@ export const RULES: Readonly<Record<string, Rule>> = {
   },
   dot: (a, d, T) => {
     const [x, y] = a as [Expr, Expr];
+    const [d0, d1] = d as [Expr | null, Expr | null];
     return add(
-      d[0] === null ? null : call('dot', [d[0], y], T),
-      d[1] === null ? null : call('dot', [x, d[1]], T),
+      d0 === null ? null : call('dot', [d0, y], T),
+      d1 === null ? null : call('dot', [x, d1], T),
       T,
     );
   },
   cross: (a, d, T) => {
     const [x, y] = a as [Expr, Expr];
+    const [d0, d1] = d as [Expr | null, Expr | null];
     return add(
-      d[0] === null ? null : call('cross', [d[0], y], T),
-      d[1] === null ? null : call('cross', [x, d[1]], T),
+      d0 === null ? null : call('cross', [d0, y], T),
+      d1 === null ? null : call('cross', [x, d1], T),
       T,
     );
   },
@@ -174,9 +174,10 @@ export const RULES: Readonly<Record<string, Rule>> = {
   },
   reflect: (a, d, T) => {
     const [i, n] = a as [Expr, Expr];
+    const [d0, d1] = d as [Expr | null, Expr | null];
     const dDot = add(
-      d[1] === null ? null : call('dot', [d[1], i], F32),
-      d[0] === null ? null : call('dot', [n, d[0]], F32),
+      d1 === null ? null : call('dot', [d1, i], F32),
+      d0 === null ? null : call('dot', [n, d0], F32),
       F32,
     );
     return sub(
