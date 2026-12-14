@@ -200,7 +200,7 @@ export const WGSL_BUILTIN_NAMES: readonly WgslBuiltinName[] = [
  *  | `position` on a vertex output | `gl_Position` |
  *  | `position` on a fragment input | `gl_FragCoord` |
  *  | `vertex_index` | `uint(gl_VertexID)` |
- *  | `instance_index` | `uint(gl_InstanceID)` |
+ *  | `instance_index` | `(uint(gl_InstanceID) + typeshade_first_instance)` |
  *  | `front_facing` | `gl_FrontFacing` |
  *  | `frag_depth` | `gl_FragDepth` |
  *
@@ -209,7 +209,8 @@ export const WGSL_BUILTIN_NAMES: readonly WgslBuiltinName[] = [
  *  window space runs bottom-up and WGSL framebuffer space runs top-down.
  *
  *  `vertex_index` and `instance_index` are `u32` here and `int` in GLSL, which is why the
- *  GLSL read is wrapped in `uint(...)`.
+ *  GLSL read is wrapped in `uint(...)`. The `instance_index` read adds the first instance of the
+ *  draw, which the WebGL2 runtime sets in the `typeshade_first_instance` uniform of the vertex shader.
  *
  *  The type token is optional. WGSL fixes the type of every id but `clip_distances`, so
  *  `builtin('vertex_index')` reads it from {@link WGSL_BUILTIN_TYPES} — and the one-argument

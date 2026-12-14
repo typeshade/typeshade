@@ -88,7 +88,7 @@ describe('the gather local of an entry param is minted around every name in scop
   it('renames the param in a body that reads it through varref nodes', () => {
     const toFloat = (e: Expr): Expr => ({ op: 'call', type: f32T, fn: 'f32', args: [e] });
     const text = emit([vertex([exit(toFloat(ref('seg_id', u32T)))], [segParam])], 'vertex', [seg]);
-    expect(text).toContain('uint seg_id_in = uint(gl_InstanceID);');
+    expect(text).toContain('uint seg_id_in = (uint(gl_InstanceID) + typeshade_first_instance);');
     expect(text).toContain('gl_Position = vec4(float(seg_id_in), 0.0, 0.0, 1.0);');
   });
   it('keeps a body local named like a scatter target off the merged main()', () => {
