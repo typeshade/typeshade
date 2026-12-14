@@ -1,7 +1,7 @@
 ---
 id: '0182'
 title: Every file that an export of package.json reaches type-checks under the five strict options of a consumer
-status: accepted
+status: implemented
 rules: []
 surface: []
 exports:
@@ -73,7 +73,7 @@ downstream:
 
 | Field                         | Record                                                                                                                                                                                                                                                                                      |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Proposal 0182, `status: accepted` (2026-12-11, every question answered by the owner). The front matter is the identity and lifecycle authority.                                                                                                                                             |
+| Identity and status           | Proposal 0182, `status: implemented` (accepted 2026-12-11, every question answered by the owner; implemented 2026-12-14 by stage S7). The front matter is the identity and lifecycle authority.                                                                                             |
 | Date and attribution          | 2026-12-11, UTC. The date is the date of authorship. A Claude Code agent (Sonnet) drafted it from issue #2199 and the owner's decision of 2026-12-11. Revision 2 (2026-12-11, Opus 5.5 session) records the owner's answers and applies the independent review. Authorship is not approval. |
 | Applicability / Effectivity   | `tsconfig.base.json`, `tsconfig.json`, a new consumer tsconfig, `package.json` (`exports`), `src/` (types only), the CI job `typecheck + unit`, `examples/`. Targets: TypeScript 5.6.3 to 6.0.3. No release is assigned (OD-6).                                                             |
 | Review baseline               | `origin/main` at `c0d330eac` (`c0d330eaceaee44420ef42931dbdd8c731db5615`). TypeScript 5.6.3, Bun 1.4.x. Every measurement below ran on this commit. Revision 2 merged `origin/main` at `d4ae417` into the branch (2 files of `src/core/testing`); it re-measured nothing.                   |
@@ -476,7 +476,7 @@ Measured on `d1936b85` with `tsc` 5.6.3 and the TypeScript API (`scripts/consume
 
 #### Stage S7 delivery record (pull requests #2278 and #2279)
 
-Status: S7 delivered by those pull requests. #2278 is the `src/` part; #2279 moves the options and changes the examples, and it waits for the owner's "merge" (OD-14).
+Status: S7 delivered. #2278 (`90335808`, 2026-12-14) is the `src/` part. #2279 (`561369b2`, 2026-12-14) moves the options and changes the examples; the owner approved it ("승인") under OD-14. Checks that ran on the merged tree of #2279 with `main` at `5087433a`: 46 tests, `tsc` for `tsconfig.json` and `tsconfig.tests.json`, the consumer gate, `bundle-boundary` (6384 over, of 6390 allowed). With S7 the stages S1 to S7 are delivered and the proposal is `implemented`. The open items are in this record: the precise key types of the documentation records (S2, deviation), the omitted keys of `completions.ts` and `capability-probes.ts` (S7, deviation 1), and the move-purity text (S7, deviation 3). The downstream rows stay pending.
 
 Measured on `d69ade8` with `tsc` 5.6.3: with the five options together `tsconfig.json` reports 20 errors in 11 files (the gate runs each option alone, so it misses errors that arise from two options together, for example `documentation: ATTRIBUTE_DOCS[name]`, which is `string | undefined` under `noUncheckedIndexedAccess` and then refused by `exactOptionalPropertyTypes`). The files are `src/cli/init.ts`, `src/cli/run.ts`, `src/core/compute/runner-webgl2-contract-fixtures.ts`, `src/core/passes/parallel-loop/types.ts`, `src/core/testing/capability-probes.ts`, `src/language-service/completions.ts`, `src/rhi/webgl2-fake-gl.ts`, `src/runtime/testing/fake-device.ts`, `src/testing/cpu-entries.ts` and `src/testing/direct-form.ts`. The text of Table 3 (142 files) was measured on an older tree; the other files that it names were already clean. After #2278: 0. The examples gave 13 errors in `examples/gallery/_reference.ts` (10), `examples/hosts/loop-fuse/check.ts` (2) and `host.ts` (1), and 11 in `examples/*.test.ts` and `_goldens.ts`; after #2279: 0 new errors in the four example tsconfigs (their errors from missing host views are unchanged). `tsconfig.tests.json` overrides the five options to `false`; `tsc -p tsconfig.tests.json` and `tsc -p tsconfig.json` give 0 errors.
 
