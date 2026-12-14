@@ -8,78 +8,176 @@
 // here, since a kernel function cannot carry a builtin's name (proposal 0072, Amendment 1); the
 // host face `../index.ts` exports it under the builtin's name.
 
-/** `out[i] = x[i]`. */
+/**
+ * Copies `x` into `out`: `out[i] = x[i]`.
+ *
+ * @param out - Receives the results. Its length decides how many elements are computed, and it
+ * needs no clearing first.
+ * @param x - The values to copy, at least as long as `out`.
+ */
 export function copy(out: array<f32>, x: array<f32>): void {
   for (let i: u32 = 0; i < out.length; i++) out[i] = x[i];
 }
 
-/** `out[i] = value`. */
+/**
+ * Sets every element of `out` to `value`: `out[i] = value`.
+ *
+ * @param out - Receives the results. Its length decides how many elements are computed, and it
+ * needs no clearing first.
+ * @param value - The number to write.
+ */
 export function fill(out: array<f32>, value: f32): void {
   for (let i: u32 = 0; i < out.length; i++) out[i] = value;
 }
 
-/** `out[i] = start + i * step`, with `i` converted to `f32` first. */
+/**
+ * Fills `out` with an arithmetic sequence: `out[i] = start + i * step`.
+ *
+ * @param out - Receives the results. Its length decides how many elements are computed, and it
+ * needs no clearing first.
+ * @param start - The value of the first element.
+ * @param step - The difference between neighbouring elements.
+ * @remarks The index `i` is converted to a 32-bit float before it is multiplied by `step`.
+ */
 export function sequence(out: array<f32>, start: f32, step: f32): void {
   for (let i: u32 = 0; i < out.length; i++) out[i] = start + f32(i) * step;
 }
 
-/** `out[i] = a[i] + b[i]`. */
+/**
+ * Adds two arrays element by element: `out[i] = a[i] + b[i]`.
+ *
+ * @param out - Receives the results. Its length decides how many elements are computed, and it
+ * needs no clearing first.
+ * @param a - The left operands, at least as long as `out`.
+ * @param b - The right operands, at least as long as `out`.
+ */
 export function add(out: array<f32>, a: array<f32>, b: array<f32>): void {
   for (let i: u32 = 0; i < out.length; i++) out[i] = a[i] + b[i];
 }
 
-/** `out[i] = a[i] - b[i]`. */
+/**
+ * Subtracts two arrays element by element: `out[i] = a[i] - b[i]`.
+ *
+ * @param out - Receives the results. Its length decides how many elements are computed, and it
+ * needs no clearing first.
+ * @param a - The left operands, at least as long as `out`.
+ * @param b - The right operands, at least as long as `out`.
+ */
 export function sub(out: array<f32>, a: array<f32>, b: array<f32>): void {
   for (let i: u32 = 0; i < out.length; i++) out[i] = a[i] - b[i];
 }
 
-/** `out[i] = a[i] * b[i]`. */
+/**
+ * Multiplies two arrays element by element: `out[i] = a[i] * b[i]`.
+ *
+ * @param out - Receives the results. Its length decides how many elements are computed, and it
+ * needs no clearing first.
+ * @param a - The left operands, at least as long as `out`.
+ * @param b - The right operands, at least as long as `out`.
+ */
 export function mul(out: array<f32>, a: array<f32>, b: array<f32>): void {
   for (let i: u32 = 0; i < out.length; i++) out[i] = a[i] * b[i];
 }
 
-/** `out[i] = a[i] / b[i]`. */
+/**
+ * Divides two arrays element by element: `out[i] = a[i] / b[i]`.
+ *
+ * @param out - Receives the results. Its length decides how many elements are computed, and it
+ * needs no clearing first.
+ * @param a - The left operands, at least as long as `out`.
+ * @param b - The right operands, at least as long as `out`.
+ */
 export function div(out: array<f32>, a: array<f32>, b: array<f32>): void {
   for (let i: u32 = 0; i < out.length; i++) out[i] = a[i] / b[i];
 }
 
-/** `out[i] = x[i] * k`. */
+/**
+ * Multiplies every element of `x` by a constant: `out[i] = x[i] * k`.
+ *
+ * @param out - Receives the results. Its length decides how many elements are computed, and it
+ * needs no clearing first.
+ * @param x - The input values, at least as long as `out`.
+ * @param k - The factor.
+ */
 export function scale(out: array<f32>, x: array<f32>, k: f32): void {
   for (let i: u32 = 0; i < out.length; i++) out[i] = x[i] * k;
 }
 
-/** `out[i] = abs(x[i])`. The host face exports it as `abs`. */
+/**
+ * Takes the absolute value of every element: `out[i] = abs(x[i])`.
+ *
+ * @param out - Receives the results. Its length decides how many elements are computed, and it
+ * needs no clearing first.
+ * @param x - The input values, at least as long as `out`.
+ */
 export function absMap(out: array<f32>, x: array<f32>): void {
   for (let i: u32 = 0; i < out.length; i++) out[i] = abs(x[i]);
 }
 
-/** `out[i] = -x[i]`. The host face exports it as `neg`. */
+/**
+ * Negates every element: `out[i] = -x[i]`.
+ *
+ * @param out - Receives the results. Its length decides how many elements are computed, and it
+ * needs no clearing first.
+ * @param x - The input values, at least as long as `out`.
+ */
 export function negMap(out: array<f32>, x: array<f32>): void {
   for (let i: u32 = 0; i < out.length; i++) out[i] = -x[i];
 }
 
-/** `out[i] = sqrt(x[i])`. The host face exports it as `sqrt`. */
+/**
+ * Takes the square root of every element: `out[i] = sqrt(x[i])`.
+ *
+ * @param out - Receives the results. Its length decides how many elements are computed, and it
+ * needs no clearing first.
+ * @param x - The input values, at least as long as `out`.
+ */
 export function sqrtMap(out: array<f32>, x: array<f32>): void {
   for (let i: u32 = 0; i < out.length; i++) out[i] = sqrt(x[i]);
 }
 
-/** `out[i] = 1 / sqrt(x[i])`, the builtin `inverseSqrt`. The host face exports it as `rsqrt`. */
+/**
+ * Takes the reciprocal square root of every element: `out[i] = 1 / sqrt(x[i])`.
+ *
+ * @param out - Receives the results. Its length decides how many elements are computed, and it
+ * needs no clearing first.
+ * @param x - The input values, at least as long as `out`.
+ */
 export function rsqrtMap(out: array<f32>, x: array<f32>): void {
   for (let i: u32 = 0; i < out.length; i++) out[i] = inverseSqrt(x[i]);
 }
 
-/** `out[i] = exp(x[i])`. The host face exports it as `exp`. */
+/**
+ * Raises e to the power of every element: `out[i] = exp(x[i])`.
+ *
+ * @param out - Receives the results. Its length decides how many elements are computed, and it
+ * needs no clearing first.
+ * @param x - The input values, at least as long as `out`.
+ */
 export function expMap(out: array<f32>, x: array<f32>): void {
   for (let i: u32 = 0; i < out.length; i++) out[i] = exp(x[i]);
 }
 
-/** `out[i] = log(x[i])`. The host face exports it as `log`. */
+/**
+ * Takes the natural logarithm of every element: `out[i] = log(x[i])`.
+ *
+ * @param out - Receives the results. Its length decides how many elements are computed, and it
+ * needs no clearing first.
+ * @param x - The input values, at least as long as `out`.
+ */
 export function logMap(out: array<f32>, x: array<f32>): void {
   for (let i: u32 = 0; i < out.length; i++) out[i] = log(x[i]);
 }
 
-/** `out[i] = exp(x[i]) - 1`, with a series where `|x| < 0.01`, where the subtraction would lose
- *  digits (TypeNN's formula). The host face exports it as `expm1`. */
+/**
+ * Computes `exp(x) - 1` for every element: `out[i] = exp(x[i]) - 1`.
+ *
+ * @param out - Receives the results. Its length decides how many elements are computed, and it
+ * needs no clearing first.
+ * @param x - The input values, at least as long as `out`.
+ * @remarks Close to zero (`|x| < 0.01`) the result comes from a series instead of the subtraction,
+ * so it keeps its digits where `exp(x) - 1` would lose them.
+ */
 export function expm1Map(out: array<f32>, x: array<f32>): void {
   for (let i: u32 = 0; i < out.length; i++) {
     const v = x[i];
@@ -94,8 +192,15 @@ export function expm1Map(out: array<f32>, x: array<f32>): void {
   }
 }
 
-/** `out[i] = log(1 + x[i])`, with a series where `|x| < 0.01`, where the addition would lose
- *  digits (TypeNN's formula). The host face exports it as `log1p`. */
+/**
+ * Computes `log(1 + x)` for every element: `out[i] = log(1 + x[i])`.
+ *
+ * @param out - Receives the results. Its length decides how many elements are computed, and it
+ * needs no clearing first.
+ * @param x - The input values, at least as long as `out`.
+ * @remarks Close to zero (`|x| < 0.01`) the result comes from a series instead of the addition, so
+ * it keeps its digits where `log(1 + x)` would lose them.
+ */
 export function log1pMap(out: array<f32>, x: array<f32>): void {
   for (let i: u32 = 0; i < out.length; i++) {
     const v = x[i];
@@ -110,49 +215,106 @@ export function log1pMap(out: array<f32>, x: array<f32>): void {
   }
 }
 
-/** `out[i] = floor(x[i])`. The host face exports it as `floor`. */
+/**
+ * Rounds every element down to a whole number: `out[i] = floor(x[i])`.
+ *
+ * @param out - Receives the results. Its length decides how many elements are computed, and it
+ * needs no clearing first.
+ * @param x - The input values, at least as long as `out`.
+ */
 export function floorMap(out: array<f32>, x: array<f32>): void {
   for (let i: u32 = 0; i < out.length; i++) out[i] = floor(x[i]);
 }
 
-/** `out[i] = ceil(x[i])`. The host face exports it as `ceil`. */
+/**
+ * Rounds every element up to a whole number: `out[i] = ceil(x[i])`.
+ *
+ * @param out - Receives the results. Its length decides how many elements are computed, and it
+ * needs no clearing first.
+ * @param x - The input values, at least as long as `out`.
+ */
 export function ceilMap(out: array<f32>, x: array<f32>): void {
   for (let i: u32 = 0; i < out.length; i++) out[i] = ceil(x[i]);
 }
 
-/** `out[i] = round(x[i])`, to the nearest even at a half on every tier. The host face exports it
- *  as `round`. */
+/**
+ * Rounds every element to the nearest whole number: `out[i] = round(x[i])`.
+ *
+ * @param out - Receives the results. Its length decides how many elements are computed, and it
+ * needs no clearing first.
+ * @param x - The input values, at least as long as `out`.
+ * @remarks A value halfway between two whole numbers goes to the even one (`0.5` gives `0`, `1.5`
+ * gives `2`, `2.5` gives `2`), on the GPU and on the CPU alike.
+ */
 export function roundMap(out: array<f32>, x: array<f32>): void {
   for (let i: u32 = 0; i < out.length; i++) out[i] = round(x[i]);
 }
 
-/** `out[i] = sign(x[i])`: -1, 0 or 1. The host face exports it as `sign`. */
+/**
+ * Takes the sign of every element: `out[i]` is `-1` for a negative `x[i]`, `0` for zero and `1` for
+ * a positive one.
+ *
+ * @param out - Receives the results. Its length decides how many elements are computed, and it
+ * needs no clearing first.
+ * @param x - The input values, at least as long as `out`.
+ */
 export function signMap(out: array<f32>, x: array<f32>): void {
   for (let i: u32 = 0; i < out.length; i++) out[i] = sign(x[i]);
 }
 
-/** `out[i] = sin(x[i])`. The host face exports it as `sin`. */
+/**
+ * Takes the sine of every element, in radians: `out[i] = sin(x[i])`.
+ *
+ * @param out - Receives the results. Its length decides how many elements are computed, and it
+ * needs no clearing first.
+ * @param x - The input values, at least as long as `out`.
+ */
 export function sinMap(out: array<f32>, x: array<f32>): void {
   for (let i: u32 = 0; i < out.length; i++) out[i] = sin(x[i]);
 }
 
-/** `out[i] = cos(x[i])`. The host face exports it as `cos`. */
+/**
+ * Takes the cosine of every element, in radians: `out[i] = cos(x[i])`.
+ *
+ * @param out - Receives the results. Its length decides how many elements are computed, and it
+ * needs no clearing first.
+ * @param x - The input values, at least as long as `out`.
+ */
 export function cosMap(out: array<f32>, x: array<f32>): void {
   for (let i: u32 = 0; i < out.length; i++) out[i] = cos(x[i]);
 }
 
-/** `out[i] = tan(x[i])`. The host face exports it as `tan`. */
+/**
+ * Takes the tangent of every element, in radians: `out[i] = tan(x[i])`.
+ *
+ * @param out - Receives the results. Its length decides how many elements are computed, and it
+ * needs no clearing first.
+ * @param x - The input values, at least as long as `out`.
+ */
 export function tanMap(out: array<f32>, x: array<f32>): void {
   for (let i: u32 = 0; i < out.length; i++) out[i] = tan(x[i]);
 }
 
-/** `out[i] = tanh(x[i])`. The host face exports it as `tanh`. */
+/**
+ * Takes the hyperbolic tangent of every element: `out[i] = tanh(x[i])`.
+ *
+ * @param out - Receives the results. Its length decides how many elements are computed, and it
+ * needs no clearing first.
+ * @param x - The input values, at least as long as `out`.
+ */
 export function tanhMap(out: array<f32>, x: array<f32>): void {
   for (let i: u32 = 0; i < out.length; i++) out[i] = tanh(x[i]);
 }
 
-/** `out[i] = 1 / (1 + exp(-x[i]))`, computed through `exp` of the non-positive side so that `exp`
- *  never overflows (TypeNN's formula). The host face exports it as `sigmoid`. */
+/**
+ * Applies the logistic function to every element: `out[i] = 1 / (1 + exp(-x[i]))`.
+ *
+ * @param out - Receives the results. Its length decides how many elements are computed, and it
+ * needs no clearing first.
+ * @param x - The input values, at least as long as `out`.
+ * @remarks The result stays finite for a large positive or negative `x[i]`: the function never
+ * takes the exponential of a large positive number.
+ */
 export function sigmoidMap(out: array<f32>, x: array<f32>): void {
   for (let i: u32 = 0; i < out.length; i++) {
     const v = x[i];
@@ -167,12 +329,26 @@ export function sigmoidMap(out: array<f32>, x: array<f32>): void {
   }
 }
 
-/** `out[i] = max(x[i], 0)`. The host face exports it as `relu`. */
+/**
+ * Applies the rectifier to every element: `out[i] = max(x[i], 0)`.
+ *
+ * @param out - Receives the results. Its length decides how many elements are computed, and it
+ * needs no clearing first.
+ * @param x - The input values, at least as long as `out`.
+ */
 export function reluMap(out: array<f32>, x: array<f32>): void {
   for (let i: u32 = 0; i < out.length; i++) out[i] = max(x[i], 0.0);
 }
 
-/** `out[i] = clamp(x[i], lo, hi)`. The host face exports it as `clip`. */
+/**
+ * Limits every element to a range: `out[i] = clamp(x[i], lo, hi)`.
+ *
+ * @param out - Receives the results. Its length decides how many elements are computed, and it
+ * needs no clearing first.
+ * @param x - The input values, at least as long as `out`.
+ * @param lo - The smallest value allowed; it must not be larger than `hi`.
+ * @param hi - The largest value allowed.
+ */
 export function clipMap(out: array<f32>, x: array<f32>, lo: f32, hi: f32): void {
   for (let i: u32 = 0; i < out.length; i++) out[i] = clamp(x[i], lo, hi);
 }

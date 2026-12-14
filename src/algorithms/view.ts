@@ -4,299 +4,576 @@
 import type { f32, u32 } from "typeshade/runtime/internal";
 import type { Pack } from "typeshade/runtime/internal";
 import type { Buffer } from "typeshade/runtime/internal";
-/** `out[i] = x[i]`.
+/**
+ * Copies `x` into `out`: `out[i] = x[i]`.
+ *
+ * @param out - Receives the results. Its length decides how many elements are computed, and it
+ * needs no clearing first.
+ * @param x - The values to copy, at least as long as `out`.
  *
  * A kernel function (Rule 8.22). Each of its loops runs on the GPU, one invocation per iteration, where there is WebGPU, and on the CPU otherwise. Called with plain data, the call is awaited and writes back each array it writes (Rule 8.21). Called on a resource (a Buffer, a Uniform, or a binding the module exports), it does not block: the runtime submits it when the current microtask checkpoint ends or at the next read() or call, each call sees the values of its own call, and its error is thrown at the next read() or call with the line of the call (change 0138, R2). A call on a resource that writes a plain array waits, fills it, and gives its result as plain data (Amendment A11, Q7).
  */
 export declare function copy(out: Float32Array, x: Float32Array): Promise<void>;
 export declare function copy(out: Buffer<f32>, x: Float32Array | Buffer<f32>): void;
 export declare function copy(out: Float32Array | Buffer<f32>, x: Float32Array | Buffer<f32>): Promise<void>;
-/** `out[i] = value`.
+/**
+ * Sets every element of `out` to `value`: `out[i] = value`.
+ *
+ * @param out - Receives the results. Its length decides how many elements are computed, and it
+ * needs no clearing first.
+ * @param value - The number to write.
  *
  * A kernel function (Rule 8.22). Each of its loops runs on the GPU, one invocation per iteration, where there is WebGPU, and on the CPU otherwise. Called with plain data, the call is awaited and writes back each array it writes (Rule 8.21). Called on a resource (a Buffer, a Uniform, or a binding the module exports), it does not block: the runtime submits it when the current microtask checkpoint ends or at the next read() or call, each call sees the values of its own call, and its error is thrown at the next read() or call with the line of the call (change 0138, R2). A call on a resource that writes a plain array waits, fills it, and gives its result as plain data (Amendment A11, Q7).
  */
 export declare function fill(out: Float32Array, value: f32): Promise<void>;
 export declare function fill(out: Buffer<f32>, value: f32 | Buffer<f32>): void;
 export declare function fill(out: Float32Array | Buffer<f32>, value: f32 | Buffer<f32>): Promise<void>;
-/** `out[i] = start + i * step`, with `i` converted to `f32` first.
+/**
+ * Fills `out` with an arithmetic sequence: `out[i] = start + i * step`.
+ *
+ * @param out - Receives the results. Its length decides how many elements are computed, and it
+ * needs no clearing first.
+ * @param start - The value of the first element.
+ * @param step - The difference between neighbouring elements.
+ * @remarks The index `i` is converted to a 32-bit float before it is multiplied by `step`.
  *
  * A kernel function (Rule 8.22). Each of its loops runs on the GPU, one invocation per iteration, where there is WebGPU, and on the CPU otherwise. Called with plain data, the call is awaited and writes back each array it writes (Rule 8.21). Called on a resource (a Buffer, a Uniform, or a binding the module exports), it does not block: the runtime submits it when the current microtask checkpoint ends or at the next read() or call, each call sees the values of its own call, and its error is thrown at the next read() or call with the line of the call (change 0138, R2). A call on a resource that writes a plain array waits, fills it, and gives its result as plain data (Amendment A11, Q7).
  */
 export declare function sequence(out: Float32Array, start: f32, step: f32): Promise<void>;
 export declare function sequence(out: Buffer<f32>, start: f32 | Buffer<f32>, step: f32 | Buffer<f32>): void;
 export declare function sequence(out: Float32Array | Buffer<f32>, start: f32 | Buffer<f32>, step: f32 | Buffer<f32>): Promise<void>;
-/** `out[i] = a[i] + b[i]`.
+/**
+ * Adds two arrays element by element: `out[i] = a[i] + b[i]`.
+ *
+ * @param out - Receives the results. Its length decides how many elements are computed, and it
+ * needs no clearing first.
+ * @param a - The left operands, at least as long as `out`.
+ * @param b - The right operands, at least as long as `out`.
  *
  * A kernel function (Rule 8.22). Each of its loops runs on the GPU, one invocation per iteration, where there is WebGPU, and on the CPU otherwise. Called with plain data, the call is awaited and writes back each array it writes (Rule 8.21). Called on a resource (a Buffer, a Uniform, or a binding the module exports), it does not block: the runtime submits it when the current microtask checkpoint ends or at the next read() or call, each call sees the values of its own call, and its error is thrown at the next read() or call with the line of the call (change 0138, R2). A call on a resource that writes a plain array waits, fills it, and gives its result as plain data (Amendment A11, Q7).
  */
 export declare function add(out: Float32Array, a: Float32Array, b: Float32Array): Promise<void>;
 export declare function add(out: Buffer<f32>, a: Float32Array | Buffer<f32>, b: Float32Array | Buffer<f32>): void;
 export declare function add(out: Float32Array | Buffer<f32>, a: Float32Array | Buffer<f32>, b: Float32Array | Buffer<f32>): Promise<void>;
-/** `out[i] = a[i] - b[i]`.
+/**
+ * Subtracts two arrays element by element: `out[i] = a[i] - b[i]`.
+ *
+ * @param out - Receives the results. Its length decides how many elements are computed, and it
+ * needs no clearing first.
+ * @param a - The left operands, at least as long as `out`.
+ * @param b - The right operands, at least as long as `out`.
  *
  * A kernel function (Rule 8.22). Each of its loops runs on the GPU, one invocation per iteration, where there is WebGPU, and on the CPU otherwise. Called with plain data, the call is awaited and writes back each array it writes (Rule 8.21). Called on a resource (a Buffer, a Uniform, or a binding the module exports), it does not block: the runtime submits it when the current microtask checkpoint ends or at the next read() or call, each call sees the values of its own call, and its error is thrown at the next read() or call with the line of the call (change 0138, R2). A call on a resource that writes a plain array waits, fills it, and gives its result as plain data (Amendment A11, Q7).
  */
 export declare function sub(out: Float32Array, a: Float32Array, b: Float32Array): Promise<void>;
 export declare function sub(out: Buffer<f32>, a: Float32Array | Buffer<f32>, b: Float32Array | Buffer<f32>): void;
 export declare function sub(out: Float32Array | Buffer<f32>, a: Float32Array | Buffer<f32>, b: Float32Array | Buffer<f32>): Promise<void>;
-/** `out[i] = a[i] * b[i]`.
+/**
+ * Multiplies two arrays element by element: `out[i] = a[i] * b[i]`.
+ *
+ * @param out - Receives the results. Its length decides how many elements are computed, and it
+ * needs no clearing first.
+ * @param a - The left operands, at least as long as `out`.
+ * @param b - The right operands, at least as long as `out`.
  *
  * A kernel function (Rule 8.22). Each of its loops runs on the GPU, one invocation per iteration, where there is WebGPU, and on the CPU otherwise. Called with plain data, the call is awaited and writes back each array it writes (Rule 8.21). Called on a resource (a Buffer, a Uniform, or a binding the module exports), it does not block: the runtime submits it when the current microtask checkpoint ends or at the next read() or call, each call sees the values of its own call, and its error is thrown at the next read() or call with the line of the call (change 0138, R2). A call on a resource that writes a plain array waits, fills it, and gives its result as plain data (Amendment A11, Q7).
  */
 export declare function mul(out: Float32Array, a: Float32Array, b: Float32Array): Promise<void>;
 export declare function mul(out: Buffer<f32>, a: Float32Array | Buffer<f32>, b: Float32Array | Buffer<f32>): void;
 export declare function mul(out: Float32Array | Buffer<f32>, a: Float32Array | Buffer<f32>, b: Float32Array | Buffer<f32>): Promise<void>;
-/** `out[i] = a[i] / b[i]`.
+/**
+ * Divides two arrays element by element: `out[i] = a[i] / b[i]`.
+ *
+ * @param out - Receives the results. Its length decides how many elements are computed, and it
+ * needs no clearing first.
+ * @param a - The left operands, at least as long as `out`.
+ * @param b - The right operands, at least as long as `out`.
  *
  * A kernel function (Rule 8.22). Each of its loops runs on the GPU, one invocation per iteration, where there is WebGPU, and on the CPU otherwise. Called with plain data, the call is awaited and writes back each array it writes (Rule 8.21). Called on a resource (a Buffer, a Uniform, or a binding the module exports), it does not block: the runtime submits it when the current microtask checkpoint ends or at the next read() or call, each call sees the values of its own call, and its error is thrown at the next read() or call with the line of the call (change 0138, R2). A call on a resource that writes a plain array waits, fills it, and gives its result as plain data (Amendment A11, Q7).
  */
 export declare function div(out: Float32Array, a: Float32Array, b: Float32Array): Promise<void>;
 export declare function div(out: Buffer<f32>, a: Float32Array | Buffer<f32>, b: Float32Array | Buffer<f32>): void;
 export declare function div(out: Float32Array | Buffer<f32>, a: Float32Array | Buffer<f32>, b: Float32Array | Buffer<f32>): Promise<void>;
-/** `out[i] = x[i] * k`.
+/**
+ * Multiplies every element of `x` by a constant: `out[i] = x[i] * k`.
+ *
+ * @param out - Receives the results. Its length decides how many elements are computed, and it
+ * needs no clearing first.
+ * @param x - The input values, at least as long as `out`.
+ * @param k - The factor.
  *
  * A kernel function (Rule 8.22). Each of its loops runs on the GPU, one invocation per iteration, where there is WebGPU, and on the CPU otherwise. Called with plain data, the call is awaited and writes back each array it writes (Rule 8.21). Called on a resource (a Buffer, a Uniform, or a binding the module exports), it does not block: the runtime submits it when the current microtask checkpoint ends or at the next read() or call, each call sees the values of its own call, and its error is thrown at the next read() or call with the line of the call (change 0138, R2). A call on a resource that writes a plain array waits, fills it, and gives its result as plain data (Amendment A11, Q7).
  */
 export declare function scale(out: Float32Array, x: Float32Array, k: f32): Promise<void>;
 export declare function scale(out: Buffer<f32>, x: Float32Array | Buffer<f32>, k: f32 | Buffer<f32>): void;
 export declare function scale(out: Float32Array | Buffer<f32>, x: Float32Array | Buffer<f32>, k: f32 | Buffer<f32>): Promise<void>;
-/** `out[i] = abs(x[i])`. The host face exports it as `abs`.
+/**
+ * Takes the absolute value of every element: `out[i] = abs(x[i])`.
+ *
+ * @param out - Receives the results. Its length decides how many elements are computed, and it
+ * needs no clearing first.
+ * @param x - The input values, at least as long as `out`.
  *
  * A kernel function (Rule 8.22). Each of its loops runs on the GPU, one invocation per iteration, where there is WebGPU, and on the CPU otherwise. Called with plain data, the call is awaited and writes back each array it writes (Rule 8.21). Called on a resource (a Buffer, a Uniform, or a binding the module exports), it does not block: the runtime submits it when the current microtask checkpoint ends or at the next read() or call, each call sees the values of its own call, and its error is thrown at the next read() or call with the line of the call (change 0138, R2). A call on a resource that writes a plain array waits, fills it, and gives its result as plain data (Amendment A11, Q7).
  */
 export declare function absMap(out: Float32Array, x: Float32Array): Promise<void>;
 export declare function absMap(out: Buffer<f32>, x: Float32Array | Buffer<f32>): void;
 export declare function absMap(out: Float32Array | Buffer<f32>, x: Float32Array | Buffer<f32>): Promise<void>;
-/** `out[i] = -x[i]`. The host face exports it as `neg`.
+/**
+ * Negates every element: `out[i] = -x[i]`.
+ *
+ * @param out - Receives the results. Its length decides how many elements are computed, and it
+ * needs no clearing first.
+ * @param x - The input values, at least as long as `out`.
  *
  * A kernel function (Rule 8.22). Each of its loops runs on the GPU, one invocation per iteration, where there is WebGPU, and on the CPU otherwise. Called with plain data, the call is awaited and writes back each array it writes (Rule 8.21). Called on a resource (a Buffer, a Uniform, or a binding the module exports), it does not block: the runtime submits it when the current microtask checkpoint ends or at the next read() or call, each call sees the values of its own call, and its error is thrown at the next read() or call with the line of the call (change 0138, R2). A call on a resource that writes a plain array waits, fills it, and gives its result as plain data (Amendment A11, Q7).
  */
 export declare function negMap(out: Float32Array, x: Float32Array): Promise<void>;
 export declare function negMap(out: Buffer<f32>, x: Float32Array | Buffer<f32>): void;
 export declare function negMap(out: Float32Array | Buffer<f32>, x: Float32Array | Buffer<f32>): Promise<void>;
-/** `out[i] = sqrt(x[i])`. The host face exports it as `sqrt`.
+/**
+ * Takes the square root of every element: `out[i] = sqrt(x[i])`.
+ *
+ * @param out - Receives the results. Its length decides how many elements are computed, and it
+ * needs no clearing first.
+ * @param x - The input values, at least as long as `out`.
  *
  * A kernel function (Rule 8.22). Each of its loops runs on the GPU, one invocation per iteration, where there is WebGPU, and on the CPU otherwise. Called with plain data, the call is awaited and writes back each array it writes (Rule 8.21). Called on a resource (a Buffer, a Uniform, or a binding the module exports), it does not block: the runtime submits it when the current microtask checkpoint ends or at the next read() or call, each call sees the values of its own call, and its error is thrown at the next read() or call with the line of the call (change 0138, R2). A call on a resource that writes a plain array waits, fills it, and gives its result as plain data (Amendment A11, Q7).
  */
 export declare function sqrtMap(out: Float32Array, x: Float32Array): Promise<void>;
 export declare function sqrtMap(out: Buffer<f32>, x: Float32Array | Buffer<f32>): void;
 export declare function sqrtMap(out: Float32Array | Buffer<f32>, x: Float32Array | Buffer<f32>): Promise<void>;
-/** `out[i] = 1 / sqrt(x[i])`, the builtin `inverseSqrt`. The host face exports it as `rsqrt`.
+/**
+ * Takes the reciprocal square root of every element: `out[i] = 1 / sqrt(x[i])`.
+ *
+ * @param out - Receives the results. Its length decides how many elements are computed, and it
+ * needs no clearing first.
+ * @param x - The input values, at least as long as `out`.
  *
  * A kernel function (Rule 8.22). Each of its loops runs on the GPU, one invocation per iteration, where there is WebGPU, and on the CPU otherwise. Called with plain data, the call is awaited and writes back each array it writes (Rule 8.21). Called on a resource (a Buffer, a Uniform, or a binding the module exports), it does not block: the runtime submits it when the current microtask checkpoint ends or at the next read() or call, each call sees the values of its own call, and its error is thrown at the next read() or call with the line of the call (change 0138, R2). A call on a resource that writes a plain array waits, fills it, and gives its result as plain data (Amendment A11, Q7).
  */
 export declare function rsqrtMap(out: Float32Array, x: Float32Array): Promise<void>;
 export declare function rsqrtMap(out: Buffer<f32>, x: Float32Array | Buffer<f32>): void;
 export declare function rsqrtMap(out: Float32Array | Buffer<f32>, x: Float32Array | Buffer<f32>): Promise<void>;
-/** `out[i] = exp(x[i])`. The host face exports it as `exp`.
+/**
+ * Raises e to the power of every element: `out[i] = exp(x[i])`.
+ *
+ * @param out - Receives the results. Its length decides how many elements are computed, and it
+ * needs no clearing first.
+ * @param x - The input values, at least as long as `out`.
  *
  * A kernel function (Rule 8.22). Each of its loops runs on the GPU, one invocation per iteration, where there is WebGPU, and on the CPU otherwise. Called with plain data, the call is awaited and writes back each array it writes (Rule 8.21). Called on a resource (a Buffer, a Uniform, or a binding the module exports), it does not block: the runtime submits it when the current microtask checkpoint ends or at the next read() or call, each call sees the values of its own call, and its error is thrown at the next read() or call with the line of the call (change 0138, R2). A call on a resource that writes a plain array waits, fills it, and gives its result as plain data (Amendment A11, Q7).
  */
 export declare function expMap(out: Float32Array, x: Float32Array): Promise<void>;
 export declare function expMap(out: Buffer<f32>, x: Float32Array | Buffer<f32>): void;
 export declare function expMap(out: Float32Array | Buffer<f32>, x: Float32Array | Buffer<f32>): Promise<void>;
-/** `out[i] = log(x[i])`. The host face exports it as `log`.
+/**
+ * Takes the natural logarithm of every element: `out[i] = log(x[i])`.
+ *
+ * @param out - Receives the results. Its length decides how many elements are computed, and it
+ * needs no clearing first.
+ * @param x - The input values, at least as long as `out`.
  *
  * A kernel function (Rule 8.22). Each of its loops runs on the GPU, one invocation per iteration, where there is WebGPU, and on the CPU otherwise. Called with plain data, the call is awaited and writes back each array it writes (Rule 8.21). Called on a resource (a Buffer, a Uniform, or a binding the module exports), it does not block: the runtime submits it when the current microtask checkpoint ends or at the next read() or call, each call sees the values of its own call, and its error is thrown at the next read() or call with the line of the call (change 0138, R2). A call on a resource that writes a plain array waits, fills it, and gives its result as plain data (Amendment A11, Q7).
  */
 export declare function logMap(out: Float32Array, x: Float32Array): Promise<void>;
 export declare function logMap(out: Buffer<f32>, x: Float32Array | Buffer<f32>): void;
 export declare function logMap(out: Float32Array | Buffer<f32>, x: Float32Array | Buffer<f32>): Promise<void>;
-/** `out[i] = exp(x[i]) - 1`, with a series where `|x| < 0.01`, where the subtraction would lose
- *  digits (TypeNN's formula). The host face exports it as `expm1`.
+/**
+ * Computes `exp(x) - 1` for every element: `out[i] = exp(x[i]) - 1`.
+ *
+ * @param out - Receives the results. Its length decides how many elements are computed, and it
+ * needs no clearing first.
+ * @param x - The input values, at least as long as `out`.
+ * @remarks Close to zero (`|x| < 0.01`) the result comes from a series instead of the subtraction,
+ * so it keeps its digits where `exp(x) - 1` would lose them.
  *
  * A kernel function (Rule 8.22). Each of its loops runs on the GPU, one invocation per iteration, where there is WebGPU, and on the CPU otherwise. Called with plain data, the call is awaited and writes back each array it writes (Rule 8.21). Called on a resource (a Buffer, a Uniform, or a binding the module exports), it does not block: the runtime submits it when the current microtask checkpoint ends or at the next read() or call, each call sees the values of its own call, and its error is thrown at the next read() or call with the line of the call (change 0138, R2). A call on a resource that writes a plain array waits, fills it, and gives its result as plain data (Amendment A11, Q7).
  */
 export declare function expm1Map(out: Float32Array, x: Float32Array): Promise<void>;
 export declare function expm1Map(out: Buffer<f32>, x: Float32Array | Buffer<f32>): void;
 export declare function expm1Map(out: Float32Array | Buffer<f32>, x: Float32Array | Buffer<f32>): Promise<void>;
-/** `out[i] = log(1 + x[i])`, with a series where `|x| < 0.01`, where the addition would lose
- *  digits (TypeNN's formula). The host face exports it as `log1p`.
+/**
+ * Computes `log(1 + x)` for every element: `out[i] = log(1 + x[i])`.
+ *
+ * @param out - Receives the results. Its length decides how many elements are computed, and it
+ * needs no clearing first.
+ * @param x - The input values, at least as long as `out`.
+ * @remarks Close to zero (`|x| < 0.01`) the result comes from a series instead of the addition, so
+ * it keeps its digits where `log(1 + x)` would lose them.
  *
  * A kernel function (Rule 8.22). Each of its loops runs on the GPU, one invocation per iteration, where there is WebGPU, and on the CPU otherwise. Called with plain data, the call is awaited and writes back each array it writes (Rule 8.21). Called on a resource (a Buffer, a Uniform, or a binding the module exports), it does not block: the runtime submits it when the current microtask checkpoint ends or at the next read() or call, each call sees the values of its own call, and its error is thrown at the next read() or call with the line of the call (change 0138, R2). A call on a resource that writes a plain array waits, fills it, and gives its result as plain data (Amendment A11, Q7).
  */
 export declare function log1pMap(out: Float32Array, x: Float32Array): Promise<void>;
 export declare function log1pMap(out: Buffer<f32>, x: Float32Array | Buffer<f32>): void;
 export declare function log1pMap(out: Float32Array | Buffer<f32>, x: Float32Array | Buffer<f32>): Promise<void>;
-/** `out[i] = floor(x[i])`. The host face exports it as `floor`.
+/**
+ * Rounds every element down to a whole number: `out[i] = floor(x[i])`.
+ *
+ * @param out - Receives the results. Its length decides how many elements are computed, and it
+ * needs no clearing first.
+ * @param x - The input values, at least as long as `out`.
  *
  * A kernel function (Rule 8.22). Each of its loops runs on the GPU, one invocation per iteration, where there is WebGPU, and on the CPU otherwise. Called with plain data, the call is awaited and writes back each array it writes (Rule 8.21). Called on a resource (a Buffer, a Uniform, or a binding the module exports), it does not block: the runtime submits it when the current microtask checkpoint ends or at the next read() or call, each call sees the values of its own call, and its error is thrown at the next read() or call with the line of the call (change 0138, R2). A call on a resource that writes a plain array waits, fills it, and gives its result as plain data (Amendment A11, Q7).
  */
 export declare function floorMap(out: Float32Array, x: Float32Array): Promise<void>;
 export declare function floorMap(out: Buffer<f32>, x: Float32Array | Buffer<f32>): void;
 export declare function floorMap(out: Float32Array | Buffer<f32>, x: Float32Array | Buffer<f32>): Promise<void>;
-/** `out[i] = ceil(x[i])`. The host face exports it as `ceil`.
+/**
+ * Rounds every element up to a whole number: `out[i] = ceil(x[i])`.
+ *
+ * @param out - Receives the results. Its length decides how many elements are computed, and it
+ * needs no clearing first.
+ * @param x - The input values, at least as long as `out`.
  *
  * A kernel function (Rule 8.22). Each of its loops runs on the GPU, one invocation per iteration, where there is WebGPU, and on the CPU otherwise. Called with plain data, the call is awaited and writes back each array it writes (Rule 8.21). Called on a resource (a Buffer, a Uniform, or a binding the module exports), it does not block: the runtime submits it when the current microtask checkpoint ends or at the next read() or call, each call sees the values of its own call, and its error is thrown at the next read() or call with the line of the call (change 0138, R2). A call on a resource that writes a plain array waits, fills it, and gives its result as plain data (Amendment A11, Q7).
  */
 export declare function ceilMap(out: Float32Array, x: Float32Array): Promise<void>;
 export declare function ceilMap(out: Buffer<f32>, x: Float32Array | Buffer<f32>): void;
 export declare function ceilMap(out: Float32Array | Buffer<f32>, x: Float32Array | Buffer<f32>): Promise<void>;
-/** `out[i] = round(x[i])`, to the nearest even at a half on every tier. The host face exports it
- *  as `round`.
+/**
+ * Rounds every element to the nearest whole number: `out[i] = round(x[i])`.
+ *
+ * @param out - Receives the results. Its length decides how many elements are computed, and it
+ * needs no clearing first.
+ * @param x - The input values, at least as long as `out`.
+ * @remarks A value halfway between two whole numbers goes to the even one (`0.5` gives `0`, `1.5`
+ * gives `2`, `2.5` gives `2`), on the GPU and on the CPU alike.
  *
  * A kernel function (Rule 8.22). Each of its loops runs on the GPU, one invocation per iteration, where there is WebGPU, and on the CPU otherwise. Called with plain data, the call is awaited and writes back each array it writes (Rule 8.21). Called on a resource (a Buffer, a Uniform, or a binding the module exports), it does not block: the runtime submits it when the current microtask checkpoint ends or at the next read() or call, each call sees the values of its own call, and its error is thrown at the next read() or call with the line of the call (change 0138, R2). A call on a resource that writes a plain array waits, fills it, and gives its result as plain data (Amendment A11, Q7).
  */
 export declare function roundMap(out: Float32Array, x: Float32Array): Promise<void>;
 export declare function roundMap(out: Buffer<f32>, x: Float32Array | Buffer<f32>): void;
 export declare function roundMap(out: Float32Array | Buffer<f32>, x: Float32Array | Buffer<f32>): Promise<void>;
-/** `out[i] = sign(x[i])`: -1, 0 or 1. The host face exports it as `sign`.
+/**
+ * Takes the sign of every element: `out[i]` is `-1` for a negative `x[i]`, `0` for zero and `1` for
+ * a positive one.
+ *
+ * @param out - Receives the results. Its length decides how many elements are computed, and it
+ * needs no clearing first.
+ * @param x - The input values, at least as long as `out`.
  *
  * A kernel function (Rule 8.22). Each of its loops runs on the GPU, one invocation per iteration, where there is WebGPU, and on the CPU otherwise. Called with plain data, the call is awaited and writes back each array it writes (Rule 8.21). Called on a resource (a Buffer, a Uniform, or a binding the module exports), it does not block: the runtime submits it when the current microtask checkpoint ends or at the next read() or call, each call sees the values of its own call, and its error is thrown at the next read() or call with the line of the call (change 0138, R2). A call on a resource that writes a plain array waits, fills it, and gives its result as plain data (Amendment A11, Q7).
  */
 export declare function signMap(out: Float32Array, x: Float32Array): Promise<void>;
 export declare function signMap(out: Buffer<f32>, x: Float32Array | Buffer<f32>): void;
 export declare function signMap(out: Float32Array | Buffer<f32>, x: Float32Array | Buffer<f32>): Promise<void>;
-/** `out[i] = sin(x[i])`. The host face exports it as `sin`.
+/**
+ * Takes the sine of every element, in radians: `out[i] = sin(x[i])`.
+ *
+ * @param out - Receives the results. Its length decides how many elements are computed, and it
+ * needs no clearing first.
+ * @param x - The input values, at least as long as `out`.
  *
  * A kernel function (Rule 8.22). Each of its loops runs on the GPU, one invocation per iteration, where there is WebGPU, and on the CPU otherwise. Called with plain data, the call is awaited and writes back each array it writes (Rule 8.21). Called on a resource (a Buffer, a Uniform, or a binding the module exports), it does not block: the runtime submits it when the current microtask checkpoint ends or at the next read() or call, each call sees the values of its own call, and its error is thrown at the next read() or call with the line of the call (change 0138, R2). A call on a resource that writes a plain array waits, fills it, and gives its result as plain data (Amendment A11, Q7).
  */
 export declare function sinMap(out: Float32Array, x: Float32Array): Promise<void>;
 export declare function sinMap(out: Buffer<f32>, x: Float32Array | Buffer<f32>): void;
 export declare function sinMap(out: Float32Array | Buffer<f32>, x: Float32Array | Buffer<f32>): Promise<void>;
-/** `out[i] = cos(x[i])`. The host face exports it as `cos`.
+/**
+ * Takes the cosine of every element, in radians: `out[i] = cos(x[i])`.
+ *
+ * @param out - Receives the results. Its length decides how many elements are computed, and it
+ * needs no clearing first.
+ * @param x - The input values, at least as long as `out`.
  *
  * A kernel function (Rule 8.22). Each of its loops runs on the GPU, one invocation per iteration, where there is WebGPU, and on the CPU otherwise. Called with plain data, the call is awaited and writes back each array it writes (Rule 8.21). Called on a resource (a Buffer, a Uniform, or a binding the module exports), it does not block: the runtime submits it when the current microtask checkpoint ends or at the next read() or call, each call sees the values of its own call, and its error is thrown at the next read() or call with the line of the call (change 0138, R2). A call on a resource that writes a plain array waits, fills it, and gives its result as plain data (Amendment A11, Q7).
  */
 export declare function cosMap(out: Float32Array, x: Float32Array): Promise<void>;
 export declare function cosMap(out: Buffer<f32>, x: Float32Array | Buffer<f32>): void;
 export declare function cosMap(out: Float32Array | Buffer<f32>, x: Float32Array | Buffer<f32>): Promise<void>;
-/** `out[i] = tan(x[i])`. The host face exports it as `tan`.
+/**
+ * Takes the tangent of every element, in radians: `out[i] = tan(x[i])`.
+ *
+ * @param out - Receives the results. Its length decides how many elements are computed, and it
+ * needs no clearing first.
+ * @param x - The input values, at least as long as `out`.
  *
  * A kernel function (Rule 8.22). Each of its loops runs on the GPU, one invocation per iteration, where there is WebGPU, and on the CPU otherwise. Called with plain data, the call is awaited and writes back each array it writes (Rule 8.21). Called on a resource (a Buffer, a Uniform, or a binding the module exports), it does not block: the runtime submits it when the current microtask checkpoint ends or at the next read() or call, each call sees the values of its own call, and its error is thrown at the next read() or call with the line of the call (change 0138, R2). A call on a resource that writes a plain array waits, fills it, and gives its result as plain data (Amendment A11, Q7).
  */
 export declare function tanMap(out: Float32Array, x: Float32Array): Promise<void>;
 export declare function tanMap(out: Buffer<f32>, x: Float32Array | Buffer<f32>): void;
 export declare function tanMap(out: Float32Array | Buffer<f32>, x: Float32Array | Buffer<f32>): Promise<void>;
-/** `out[i] = tanh(x[i])`. The host face exports it as `tanh`.
+/**
+ * Takes the hyperbolic tangent of every element: `out[i] = tanh(x[i])`.
+ *
+ * @param out - Receives the results. Its length decides how many elements are computed, and it
+ * needs no clearing first.
+ * @param x - The input values, at least as long as `out`.
  *
  * A kernel function (Rule 8.22). Each of its loops runs on the GPU, one invocation per iteration, where there is WebGPU, and on the CPU otherwise. Called with plain data, the call is awaited and writes back each array it writes (Rule 8.21). Called on a resource (a Buffer, a Uniform, or a binding the module exports), it does not block: the runtime submits it when the current microtask checkpoint ends or at the next read() or call, each call sees the values of its own call, and its error is thrown at the next read() or call with the line of the call (change 0138, R2). A call on a resource that writes a plain array waits, fills it, and gives its result as plain data (Amendment A11, Q7).
  */
 export declare function tanhMap(out: Float32Array, x: Float32Array): Promise<void>;
 export declare function tanhMap(out: Buffer<f32>, x: Float32Array | Buffer<f32>): void;
 export declare function tanhMap(out: Float32Array | Buffer<f32>, x: Float32Array | Buffer<f32>): Promise<void>;
-/** `out[i] = 1 / (1 + exp(-x[i]))`, computed through `exp` of the non-positive side so that `exp`
- *  never overflows (TypeNN's formula). The host face exports it as `sigmoid`.
+/**
+ * Applies the logistic function to every element: `out[i] = 1 / (1 + exp(-x[i]))`.
+ *
+ * @param out - Receives the results. Its length decides how many elements are computed, and it
+ * needs no clearing first.
+ * @param x - The input values, at least as long as `out`.
+ * @remarks The result stays finite for a large positive or negative `x[i]`: the function never
+ * takes the exponential of a large positive number.
  *
  * A kernel function (Rule 8.22). Each of its loops runs on the GPU, one invocation per iteration, where there is WebGPU, and on the CPU otherwise. Called with plain data, the call is awaited and writes back each array it writes (Rule 8.21). Called on a resource (a Buffer, a Uniform, or a binding the module exports), it does not block: the runtime submits it when the current microtask checkpoint ends or at the next read() or call, each call sees the values of its own call, and its error is thrown at the next read() or call with the line of the call (change 0138, R2). A call on a resource that writes a plain array waits, fills it, and gives its result as plain data (Amendment A11, Q7).
  */
 export declare function sigmoidMap(out: Float32Array, x: Float32Array): Promise<void>;
 export declare function sigmoidMap(out: Buffer<f32>, x: Float32Array | Buffer<f32>): void;
 export declare function sigmoidMap(out: Float32Array | Buffer<f32>, x: Float32Array | Buffer<f32>): Promise<void>;
-/** `out[i] = max(x[i], 0)`. The host face exports it as `relu`.
+/**
+ * Applies the rectifier to every element: `out[i] = max(x[i], 0)`.
+ *
+ * @param out - Receives the results. Its length decides how many elements are computed, and it
+ * needs no clearing first.
+ * @param x - The input values, at least as long as `out`.
  *
  * A kernel function (Rule 8.22). Each of its loops runs on the GPU, one invocation per iteration, where there is WebGPU, and on the CPU otherwise. Called with plain data, the call is awaited and writes back each array it writes (Rule 8.21). Called on a resource (a Buffer, a Uniform, or a binding the module exports), it does not block: the runtime submits it when the current microtask checkpoint ends or at the next read() or call, each call sees the values of its own call, and its error is thrown at the next read() or call with the line of the call (change 0138, R2). A call on a resource that writes a plain array waits, fills it, and gives its result as plain data (Amendment A11, Q7).
  */
 export declare function reluMap(out: Float32Array, x: Float32Array): Promise<void>;
 export declare function reluMap(out: Buffer<f32>, x: Float32Array | Buffer<f32>): void;
 export declare function reluMap(out: Float32Array | Buffer<f32>, x: Float32Array | Buffer<f32>): Promise<void>;
-/** `out[i] = clamp(x[i], lo, hi)`. The host face exports it as `clip`.
+/**
+ * Limits every element to a range: `out[i] = clamp(x[i], lo, hi)`.
+ *
+ * @param out - Receives the results. Its length decides how many elements are computed, and it
+ * needs no clearing first.
+ * @param x - The input values, at least as long as `out`.
+ * @param lo - The smallest value allowed; it must not be larger than `hi`.
+ * @param hi - The largest value allowed.
  *
  * A kernel function (Rule 8.22). Each of its loops runs on the GPU, one invocation per iteration, where there is WebGPU, and on the CPU otherwise. Called with plain data, the call is awaited and writes back each array it writes (Rule 8.21). Called on a resource (a Buffer, a Uniform, or a binding the module exports), it does not block: the runtime submits it when the current microtask checkpoint ends or at the next read() or call, each call sees the values of its own call, and its error is thrown at the next read() or call with the line of the call (change 0138, R2). A call on a resource that writes a plain array waits, fills it, and gives its result as plain data (Amendment A11, Q7).
  */
 export declare function clipMap(out: Float32Array, x: Float32Array, lo: f32, hi: f32): Promise<void>;
 export declare function clipMap(out: Buffer<f32>, x: Float32Array | Buffer<f32>, lo: f32 | Buffer<f32>, hi: f32 | Buffer<f32>): void;
 export declare function clipMap(out: Float32Array | Buffer<f32>, x: Float32Array | Buffer<f32>, lo: f32 | Buffer<f32>, hi: f32 | Buffer<f32>): Promise<void>;
-/** The sum of `x`, folded in the tree order (Rule 7.2).
+/**
+ * Adds up every element of `x`.
+ *
+ * @param x - The values to add. It must not be empty.
+ * @returns The sum.
+ * @remarks The elements are added in one fixed order, so the result is the same on the GPU and on
+ * the CPU.
  *
  * A kernel function (Rule 8.22). Each of its loops runs on the GPU, one invocation per iteration, where there is WebGPU, and on the CPU otherwise. Called with plain data, the call is awaited and writes back each array it writes (Rule 8.21). Called on a resource (a Buffer, a Uniform, or a binding the module exports), it does not block: the runtime submits it when the current microtask checkpoint ends or at the next read() or call, each call sees the values of its own call, and its error is thrown at the next read() or call with the line of the call (change 0138, R2). A call on a resource that writes a plain array waits, fills it, and gives its result as plain data (Amendment A11, Q7). Called on a resource, it returns its result at once as Buffers: one element for a number, a vector, a bool, a key or a matrix, N for an array<T, N>, and for a struct or a Record an object of them by field; another call takes each as an argument, and read() gives its values (Amendment A10, Q-C; Amendment A12, decision 4).
  */
 export declare function sum(x: Float32Array): Promise<f32>;
 export declare function sum(x: Float32Array | Buffer<f32>): Buffer<f32>;
-/** The largest element of `x`, folded in the tree order; `-Infinity` for an empty array is not a
- *  value the tiers share, so the fold starts at the lowest finite `f32`. The host face exports it
- *  as `max`.
+/**
+ * Finds the largest element of `x`.
+ *
+ * @param x - The values to compare. It must not be empty.
+ * @returns The largest element.
+ * @remarks The comparison runs in a fixed order, so the result is the same on the GPU and on the
+ * CPU.
  *
  * A kernel function (Rule 8.22). Each of its loops runs on the GPU, one invocation per iteration, where there is WebGPU, and on the CPU otherwise. Called with plain data, the call is awaited and writes back each array it writes (Rule 8.21). Called on a resource (a Buffer, a Uniform, or a binding the module exports), it does not block: the runtime submits it when the current microtask checkpoint ends or at the next read() or call, each call sees the values of its own call, and its error is thrown at the next read() or call with the line of the call (change 0138, R2). A call on a resource that writes a plain array waits, fills it, and gives its result as plain data (Amendment A11, Q7). Called on a resource, it returns its result at once as Buffers: one element for a number, a vector, a bool, a key or a matrix, N for an array<T, N>, and for a struct or a Record an object of them by field; another call takes each as an argument, and read() gives its values (Amendment A10, Q-C; Amendment A12, decision 4).
  */
 export declare function maxAll(x: Float32Array): Promise<f32>;
 export declare function maxAll(x: Float32Array | Buffer<f32>): Buffer<f32>;
-/** The smallest element of `x`, folded in the tree order from the highest finite `f32`. The host
- *  face exports it as `min`.
+/**
+ * Finds the smallest element of `x`.
+ *
+ * @param x - The values to compare. It must not be empty.
+ * @returns The smallest element.
+ * @remarks The comparison runs in a fixed order, so the result is the same on the GPU and on the
+ * CPU.
  *
  * A kernel function (Rule 8.22). Each of its loops runs on the GPU, one invocation per iteration, where there is WebGPU, and on the CPU otherwise. Called with plain data, the call is awaited and writes back each array it writes (Rule 8.21). Called on a resource (a Buffer, a Uniform, or a binding the module exports), it does not block: the runtime submits it when the current microtask checkpoint ends or at the next read() or call, each call sees the values of its own call, and its error is thrown at the next read() or call with the line of the call (change 0138, R2). A call on a resource that writes a plain array waits, fills it, and gives its result as plain data (Amendment A11, Q7). Called on a resource, it returns its result at once as Buffers: one element for a number, a vector, a bool, a key or a matrix, N for an array<T, N>, and for a struct or a Record an object of them by field; another call takes each as an argument, and read() gives its values (Amendment A10, Q-C; Amendment A12, decision 4).
  */
 export declare function minAll(x: Float32Array): Promise<f32>;
 export declare function minAll(x: Float32Array | Buffer<f32>): Buffer<f32>;
-/** `out[o * inner + n] = Σ_k x[(o * axis + k) * inner + n]`, in ascending `k`.
+/**
+ * Adds the elements along one axis of `x`: `out[o * inner + n] = x[o, 0, n] + x[o, 1, n] + ... +
+ * x[o, axis - 1, n]`.
+ *
+ * @param out - Receives one result for each position outside the axis, `outer * inner` in all. It
+ * needs no clearing first.
+ * @param x - The input, read as an array of shape `[outer, axis, inner]` (`inner` varies fastest),
+ * `outer * axis * inner` elements long.
+ * @param axis - The length of the axis to reduce.
+ * @param inner - The product of the lengths of the dimensions after the axis (1 when the axis is
+ * the last). It must be at least 1.
+ * @remarks Each sum adds its elements from the first to the last along the axis.
  *
  * A kernel function (Rule 8.22). Each of its loops runs on the GPU, one invocation per iteration, where there is WebGPU, and on the CPU otherwise. Called with plain data, the call is awaited and writes back each array it writes (Rule 8.21). Called on a resource (a Buffer, a Uniform, or a binding the module exports), it does not block: the runtime submits it when the current microtask checkpoint ends or at the next read() or call, each call sees the values of its own call, and its error is thrown at the next read() or call with the line of the call (change 0138, R2). A call on a resource that writes a plain array waits, fills it, and gives its result as plain data (Amendment A11, Q7).
  */
 export declare function sumAxis(out: Float32Array, x: Float32Array, axis: u32, inner: u32): Promise<void>;
 export declare function sumAxis(out: Buffer<f32>, x: Float32Array | Buffer<f32>, axis: u32 | Buffer<u32>, inner: u32 | Buffer<u32>): void;
 export declare function sumAxis(out: Float32Array | Buffer<f32>, x: Float32Array | Buffer<f32>, axis: u32 | Buffer<u32>, inner: u32 | Buffer<u32>): Promise<void>;
-/** The sum along the axis divided by `axis`.
+/**
+ * Averages the elements along one axis of `x`: the sum along the axis, divided by `axis`.
+ *
+ * @param out - Receives one result for each position outside the axis, `outer * inner` in all. It
+ * needs no clearing first.
+ * @param x - The input, read as an array of shape `[outer, axis, inner]` (`inner` varies fastest),
+ * `outer * axis * inner` elements long.
+ * @param axis - The length of the axis to reduce.
+ * @param inner - The product of the lengths of the dimensions after the axis (1 when the axis is
+ * the last). It must be at least 1.
+ * @remarks Each sum adds its elements from the first to the last along the axis. `axis` must be at
+ * least 1: with `0` every result is `NaN`.
  *
  * A kernel function (Rule 8.22). Each of its loops runs on the GPU, one invocation per iteration, where there is WebGPU, and on the CPU otherwise. Called with plain data, the call is awaited and writes back each array it writes (Rule 8.21). Called on a resource (a Buffer, a Uniform, or a binding the module exports), it does not block: the runtime submits it when the current microtask checkpoint ends or at the next read() or call, each call sees the values of its own call, and its error is thrown at the next read() or call with the line of the call (change 0138, R2). A call on a resource that writes a plain array waits, fills it, and gives its result as plain data (Amendment A11, Q7).
  */
 export declare function meanAxis(out: Float32Array, x: Float32Array, axis: u32, inner: u32): Promise<void>;
 export declare function meanAxis(out: Buffer<f32>, x: Float32Array | Buffer<f32>, axis: u32 | Buffer<u32>, inner: u32 | Buffer<u32>): void;
 export declare function meanAxis(out: Float32Array | Buffer<f32>, x: Float32Array | Buffer<f32>, axis: u32 | Buffer<u32>, inner: u32 | Buffer<u32>): Promise<void>;
-/** The product along the axis, in ascending `k`.
+/**
+ * Multiplies the elements along one axis of `x`: `out[o * inner + n] = x[o, 0, n] * x[o, 1, n] *
+ * ... * x[o, axis - 1, n]`.
+ *
+ * @param out - Receives one result for each position outside the axis, `outer * inner` in all. It
+ * needs no clearing first.
+ * @param x - The input, read as an array of shape `[outer, axis, inner]` (`inner` varies fastest),
+ * `outer * axis * inner` elements long.
+ * @param axis - The length of the axis to reduce.
+ * @param inner - The product of the lengths of the dimensions after the axis (1 when the axis is
+ * the last). It must be at least 1.
+ * @remarks Each product multiplies its elements from the first to the last along the axis.
  *
  * A kernel function (Rule 8.22). Each of its loops runs on the GPU, one invocation per iteration, where there is WebGPU, and on the CPU otherwise. Called with plain data, the call is awaited and writes back each array it writes (Rule 8.21). Called on a resource (a Buffer, a Uniform, or a binding the module exports), it does not block: the runtime submits it when the current microtask checkpoint ends or at the next read() or call, each call sees the values of its own call, and its error is thrown at the next read() or call with the line of the call (change 0138, R2). A call on a resource that writes a plain array waits, fills it, and gives its result as plain data (Amendment A11, Q7).
  */
 export declare function prodAxis(out: Float32Array, x: Float32Array, axis: u32, inner: u32): Promise<void>;
 export declare function prodAxis(out: Buffer<f32>, x: Float32Array | Buffer<f32>, axis: u32 | Buffer<u32>, inner: u32 | Buffer<u32>): void;
 export declare function prodAxis(out: Float32Array | Buffer<f32>, x: Float32Array | Buffer<f32>, axis: u32 | Buffer<u32>, inner: u32 | Buffer<u32>): Promise<void>;
-/** The largest element along the axis.
+/**
+ * Finds the largest element along one axis of `x`.
+ *
+ * @param out - Receives one result for each position outside the axis, `outer * inner` in all. It
+ * needs no clearing first.
+ * @param x - The input, read as an array of shape `[outer, axis, inner]` (`inner` varies fastest),
+ * `outer * axis * inner` elements long.
+ * @param axis - The length of the axis to reduce.
+ * @param inner - The product of the lengths of the dimensions after the axis (1 when the axis is
+ * the last). It must be at least 1.
+ * @remarks `axis` must be at least 1.
  *
  * A kernel function (Rule 8.22). Each of its loops runs on the GPU, one invocation per iteration, where there is WebGPU, and on the CPU otherwise. Called with plain data, the call is awaited and writes back each array it writes (Rule 8.21). Called on a resource (a Buffer, a Uniform, or a binding the module exports), it does not block: the runtime submits it when the current microtask checkpoint ends or at the next read() or call, each call sees the values of its own call, and its error is thrown at the next read() or call with the line of the call (change 0138, R2). A call on a resource that writes a plain array waits, fills it, and gives its result as plain data (Amendment A11, Q7).
  */
 export declare function maxAxis(out: Float32Array, x: Float32Array, axis: u32, inner: u32): Promise<void>;
 export declare function maxAxis(out: Buffer<f32>, x: Float32Array | Buffer<f32>, axis: u32 | Buffer<u32>, inner: u32 | Buffer<u32>): void;
 export declare function maxAxis(out: Float32Array | Buffer<f32>, x: Float32Array | Buffer<f32>, axis: u32 | Buffer<u32>, inner: u32 | Buffer<u32>): Promise<void>;
-/** The smallest element along the axis.
+/**
+ * Finds the smallest element along one axis of `x`.
+ *
+ * @param out - Receives one result for each position outside the axis, `outer * inner` in all. It
+ * needs no clearing first.
+ * @param x - The input, read as an array of shape `[outer, axis, inner]` (`inner` varies fastest),
+ * `outer * axis * inner` elements long.
+ * @param axis - The length of the axis to reduce.
+ * @param inner - The product of the lengths of the dimensions after the axis (1 when the axis is
+ * the last). It must be at least 1.
+ * @remarks `axis` must be at least 1.
  *
  * A kernel function (Rule 8.22). Each of its loops runs on the GPU, one invocation per iteration, where there is WebGPU, and on the CPU otherwise. Called with plain data, the call is awaited and writes back each array it writes (Rule 8.21). Called on a resource (a Buffer, a Uniform, or a binding the module exports), it does not block: the runtime submits it when the current microtask checkpoint ends or at the next read() or call, each call sees the values of its own call, and its error is thrown at the next read() or call with the line of the call (change 0138, R2). A call on a resource that writes a plain array waits, fills it, and gives its result as plain data (Amendment A11, Q7).
  */
 export declare function minAxis(out: Float32Array, x: Float32Array, axis: u32, inner: u32): Promise<void>;
 export declare function minAxis(out: Buffer<f32>, x: Float32Array | Buffer<f32>, axis: u32 | Buffer<u32>, inner: u32 | Buffer<u32>): void;
 export declare function minAxis(out: Float32Array | Buffer<f32>, x: Float32Array | Buffer<f32>, axis: u32 | Buffer<u32>, inner: u32 | Buffer<u32>): Promise<void>;
-/** The index along the axis of the largest element, as an `f32`; the first largest wins a tie.
+/**
+ * Finds the position of the largest element along one axis of `x`. `out` holds that position,
+ * counted from 0, as a 32-bit float.
+ *
+ * @param out - Receives one result for each position outside the axis, `outer * inner` in all. It
+ * needs no clearing first.
+ * @param x - The input, read as an array of shape `[outer, axis, inner]` (`inner` varies fastest),
+ * `outer * axis * inner` elements long.
+ * @param axis - The length of the axis to reduce.
+ * @param inner - The product of the lengths of the dimensions after the axis (1 when the axis is
+ * the last). It must be at least 1.
+ * @remarks When several elements tie for the largest, `out` holds the first one. `axis` must be at
+ * least 1.
  *
  * A kernel function (Rule 8.22). Each of its loops runs on the GPU, one invocation per iteration, where there is WebGPU, and on the CPU otherwise. Called with plain data, the call is awaited and writes back each array it writes (Rule 8.21). Called on a resource (a Buffer, a Uniform, or a binding the module exports), it does not block: the runtime submits it when the current microtask checkpoint ends or at the next read() or call, each call sees the values of its own call, and its error is thrown at the next read() or call with the line of the call (change 0138, R2). A call on a resource that writes a plain array waits, fills it, and gives its result as plain data (Amendment A11, Q7).
  */
 export declare function argMaxAxis(out: Float32Array, x: Float32Array, axis: u32, inner: u32): Promise<void>;
 export declare function argMaxAxis(out: Buffer<f32>, x: Float32Array | Buffer<f32>, axis: u32 | Buffer<u32>, inner: u32 | Buffer<u32>): void;
 export declare function argMaxAxis(out: Float32Array | Buffer<f32>, x: Float32Array | Buffer<f32>, axis: u32 | Buffer<u32>, inner: u32 | Buffer<u32>): Promise<void>;
-/** The index along the axis of the smallest element, as an `f32`; the first smallest wins a
- *  tie.
+/**
+ * Finds the position of the smallest element along one axis of `x`. `out` holds that position,
+ * counted from 0, as a 32-bit float.
+ *
+ * @param out - Receives one result for each position outside the axis, `outer * inner` in all. It
+ * needs no clearing first.
+ * @param x - The input, read as an array of shape `[outer, axis, inner]` (`inner` varies fastest),
+ * `outer * axis * inner` elements long.
+ * @param axis - The length of the axis to reduce.
+ * @param inner - The product of the lengths of the dimensions after the axis (1 when the axis is
+ * the last). It must be at least 1.
+ * @remarks When several elements tie for the smallest, `out` holds the first one. `axis` must be at
+ * least 1.
  *
  * A kernel function (Rule 8.22). Each of its loops runs on the GPU, one invocation per iteration, where there is WebGPU, and on the CPU otherwise. Called with plain data, the call is awaited and writes back each array it writes (Rule 8.21). Called on a resource (a Buffer, a Uniform, or a binding the module exports), it does not block: the runtime submits it when the current microtask checkpoint ends or at the next read() or call, each call sees the values of its own call, and its error is thrown at the next read() or call with the line of the call (change 0138, R2). A call on a resource that writes a plain array waits, fills it, and gives its result as plain data (Amendment A11, Q7).
  */
 export declare function argMinAxis(out: Float32Array, x: Float32Array, axis: u32, inner: u32): Promise<void>;
 export declare function argMinAxis(out: Buffer<f32>, x: Float32Array | Buffer<f32>, axis: u32 | Buffer<u32>, inner: u32 | Buffer<u32>): void;
 export declare function argMinAxis(out: Float32Array | Buffer<f32>, x: Float32Array | Buffer<f32>, axis: u32 | Buffer<u32>, inner: u32 | Buffer<u32>): Promise<void>;
-/** `out[i] = Σ_{t < i} x[t]`, the exclusive prefix sum. `sums` is the caller's scratch of at least
- *  one element, one block sum each; the block is `ceil(x.length / sums.length)`.
+/**
+ * Computes the exclusive prefix sum of `x`: `out[i]` is the sum of `x[0]` to `x[i - 1]`, so
+ * `out[0]` is `0`.
+ *
+ * @param out - Receives the sums; it must be as long as `x`.
+ * @param x - The numbers to add up.
+ * @param sums - Scratch space for the block sums. It must have at least one element. About
+ * `sqrt(x.length)` elements is a good size. Each output element reads about `sums.length + block`
+ * values, where `block` is `ceil(x.length / sums.length)`. A larger `sums` takes more memory and
+ * makes the scan slower, and a smaller one makes each block longer.
+ * @remarks `sums` is overwritten, and its contents after the call have no meaning for the caller.
+ * Sums that pass `2^32` wrap around.
  *
  * A kernel function (Rule 8.22). Each of its loops runs on the GPU, one invocation per iteration, where there is WebGPU, and on the CPU otherwise. Called with plain data, the call is awaited and writes back each array it writes (Rule 8.21). Called on a resource (a Buffer, a Uniform, or a binding the module exports), it does not block: the runtime submits it when the current microtask checkpoint ends or at the next read() or call, each call sees the values of its own call, and its error is thrown at the next read() or call with the line of the call (change 0138, R2). A call on a resource that writes a plain array waits, fills it, and gives its result as plain data (Amendment A11, Q7).
  */
 export declare function exclusiveScan(out: Uint32Array, x: Uint32Array, sums: Uint32Array): Promise<void>;
 export declare function exclusiveScan(out: Buffer<u32>, x: Uint32Array | Buffer<u32>, sums: Buffer<u32>): void;
 export declare function exclusiveScan(out: Uint32Array | Buffer<u32>, x: Uint32Array | Buffer<u32>, sums: Uint32Array | Buffer<u32>): Promise<void>;
-/** `out[i] = Σ_{t <= i} x[t]`, the inclusive prefix sum, with `sums` as `exclusiveScan` takes
- *  it.
+/**
+ * Computes the inclusive prefix sum of `x`: `out[i]` is the sum of `x[0]` to `x[i]`.
+ *
+ * @param out - Receives the sums; it must be as long as `x`.
+ * @param x - The numbers to add up.
+ * @param sums - Scratch space for the block sums. It must have at least one element. About
+ * `sqrt(x.length)` elements is a good size. Each output element reads about `sums.length + block`
+ * values, where `block` is `ceil(x.length / sums.length)`. A larger `sums` takes more memory and
+ * makes the scan slower, and a smaller one makes each block longer.
+ * @remarks `sums` is overwritten, and its contents after the call have no meaning for the caller.
+ * Sums that pass `2^32` wrap around.
  *
  * A kernel function (Rule 8.22). Each of its loops runs on the GPU, one invocation per iteration, where there is WebGPU, and on the CPU otherwise. Called with plain data, the call is awaited and writes back each array it writes (Rule 8.21). Called on a resource (a Buffer, a Uniform, or a binding the module exports), it does not block: the runtime submits it when the current microtask checkpoint ends or at the next read() or call, each call sees the values of its own call, and its error is thrown at the next read() or call with the line of the call (change 0138, R2). A call on a resource that writes a plain array waits, fills it, and gives its result as plain data (Amendment A11, Q7).
  */
 export declare function inclusiveScan(out: Uint32Array, x: Uint32Array, sums: Uint32Array): Promise<void>;
 export declare function inclusiveScan(out: Buffer<u32>, x: Uint32Array | Buffer<u32>, sums: Buffer<u32>): void;
 export declare function inclusiveScan(out: Uint32Array | Buffer<u32>, x: Uint32Array | Buffer<u32>, sums: Uint32Array | Buffer<u32>): Promise<void>;
-/** The elements of `x` whose flag is 1, in their order, where `offsets` is the exclusive scan of
- *  `flags`: `out[offsets[k]] = x[k]` for each flagged `k`, and 0 past the count of kept elements.
- *  Written as a gather at `i`: the source of `out[i]` is the first `k` whose inclusive count
- *  `offsets[k] + flags[k]` exceeds `i`, found by a binary search.
+/**
+ * Packs the flagged elements of `x` to the front of `out`, in their original order, and fills the
+ * rest of `out` with `0`.
+ *
+ * @param out - Receives the kept elements; it should be at least as long as the number of flags set
+ * to 1. Positions after the last kept element are set to `0`.
+ * @param x - The values to select from.
+ * @param flags - One entry for each element of `x`: `1` keeps it, `0` drops it. It must be as long
+ * as `x`.
+ * @param offsets - The exclusive prefix sum of `flags`, for instance from `exclusiveScan`. It must
+ * be as long as `x`.
+ * @remarks `out[offsets[k]] = x[k]` for every `k` whose flag is `1`.
  *
  * A kernel function (Rule 8.22). Each of its loops runs on the GPU, one invocation per iteration, where there is WebGPU, and on the CPU otherwise. Called with plain data, the call is awaited and writes back each array it writes (Rule 8.21). Called on a resource (a Buffer, a Uniform, or a binding the module exports), it does not block: the runtime submits it when the current microtask checkpoint ends or at the next read() or call, each call sees the values of its own call, and its error is thrown at the next read() or call with the line of the call (change 0138, R2). A call on a resource that writes a plain array waits, fills it, and gives its result as plain data (Amendment A11, Q7).
  */
 export declare function compact(out: Float32Array, x: Float32Array, flags: Uint32Array, offsets: Uint32Array): Promise<void>;
 export declare function compact(out: Buffer<f32>, x: Float32Array | Buffer<f32>, flags: Uint32Array | Buffer<u32>, offsets: Uint32Array | Buffer<u32>): void;
 export declare function compact(out: Float32Array | Buffer<f32>, x: Float32Array | Buffer<f32>, flags: Uint32Array | Buffer<u32>, offsets: Uint32Array | Buffer<u32>): Promise<void>;
-/** Adds the count of `x` in each of `bins.length` equal bins over `[lo, hi)` into `bins`; a value
- *  below `lo` counts in the first bin and one at or above `hi` in the last. Each add is an atomic
- *  on a GPU and a plain add on the CPU tier, in iteration order. The caller zeroes `bins`.
+/**
+ * Counts how many elements of `x` fall in each of `bins.length` equal-width bins over `[lo, hi)`,
+ * and adds the counts to `bins`.
+ *
+ * @param bins - The counters, at least one. The call adds to them, so the caller must zero them
+ * first.
+ * @param x - The values to count.
+ * @param lo - The lower edge of the first bin.
+ * @param hi - The upper edge of the last bin; it must be larger than `lo`.
+ * @remarks A value below `lo` counts in the first bin, and a value at or above `hi` counts in the
+ * last. The bin of a value comes from
+ * `f32(bins.length) / (hi - lo)` and a multiplication, so a value on or very near a bin edge can
+ * fall in the neighbouring bin on another device. The counts always add up to `x.length`.
  *
  * A kernel function (Rule 8.22). Each of its loops runs on the GPU, one invocation per iteration, where there is WebGPU, and on the CPU otherwise. Called with plain data, the call is awaited and writes back each array it writes (Rule 8.21). Called on a resource (a Buffer, a Uniform, or a binding the module exports), it does not block: the runtime submits it when the current microtask checkpoint ends or at the next read() or call, each call sees the values of its own call, and its error is thrown at the next read() or call with the line of the call (change 0138, R2). A call on a resource that writes a plain array waits, fills it, and gives its result as plain data (Amendment A11, Q7).
  */
