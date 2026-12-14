@@ -556,6 +556,23 @@ and every person reads this file before any other document of this repository.
   - What it means: the amendment no longer holds. A pull request never edits
     `scripts/bundle-ceiling.json` to fit a budget. When a number would pass its ceiling, the
     agent stops and reports to the owner, as `CLAUDE.md` (Merging) says.
+- Amended, 2026-12-14: inside the feature milestone of changes 0188, 0050, 0177, 0186 and 0185,
+  a ceiling with no room is raised in the pull request that meets it, as the amendment of
+  2026-12-08 said for its milestone.
+  - The question: the ceilings were re-measured on 2026-12-14 (#2258, reference `07371df2`).
+    After 0188 D4 (#2265), `typeshade/runtime` `split.initial` is 67663 against the ceiling 68261. 0050 W2 (#2262) passes it by about 116 bytes, and 0177 adds an estimated 3,100 to
+    5,200 bytes. The agent recommended to suspend the ceiling until this milestone ends, to set
+    each budget to the measured number, and to re-measure and report at the end of the milestone.
+  - The owner's words: "네".
+  - What it means: until this milestone ends, a pull request whose number would pass its ceiling
+    runs `bun run bake:bundle-ceiling` itself. It sets each budget to the measured number, and no
+    more. Its body and its `CHANGELOG.md` entry give each budget and each ceiling before and
+    after. The change is written in its plain form.
+  - The rule of `CLAUDE.md` (Merging) that a pull request never edits
+    `scripts/bundle-ceiling.json` does not hold for this milestone. When the milestone ends, the
+    orchestrating agent re-measures the ceilings on `main` and reports them to the owner.
+  - Cost recorded: inside this milestone a bundle can grow by more than 3%, and nobody asks. The
+    review of the milestone (OD-16) reports the cumulative rise and its causes.
 
 ### OD-19. Fused WGSL is baked at build time, and a page does not plan its fusion in the browser
 
