@@ -274,8 +274,6 @@ describe('the WebGPU backend of the RHI', () => {
     const { native, args } = recording();
     const rhi = webgpuDevice(native);
     const t = rhi.createTexture({ size: [8, 4, 3], format: 'rgba8unorm', usage: ['copy-dst'] });
-    const flat = rhi.createTexture({ size: [8, 4, 1], format: 'rgba8unorm', usage: ['copy-dst'] });
-
     const px = new Uint8Array(64);
     rhi.writeTexture(t, px, { bytesPerRow: 16, width: 4, height: 2, layer: 2 });
     rhi.writeTexture(t, px, { bytesPerRow: 16, width: 4, height: 2, origin: [4, 2] });
