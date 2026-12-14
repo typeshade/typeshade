@@ -113,8 +113,8 @@ const freeMath = FREE_MATH_NAMES.map((name) => {
     .join('\n');
 }).join('\n');
 
-const randomDeclaration = FUNCTION_DOCS.random
-  ? `${renderJSDoc(FUNCTION_DOCS.random)}\ndeclare function random(seed: f32 | vec2 | vec3): f32`
+const randomDeclaration = FUNCTION_DOCS['random']
+  ? `${renderJSDoc(FUNCTION_DOCS['random'])}\ndeclare function random(seed: f32 | vec2 | vec3): f32`
   : 'declare function random(seed: f32 | vec2 | vec3): f32';
 
 const langConsts = LANG_CONST_NAMES.map((name) => {

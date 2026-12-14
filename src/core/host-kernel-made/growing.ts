@@ -29,7 +29,7 @@ export function onCpuTier(k: KernelFace, made: KernelMade): KernelFace {
   if (face === undefined) {
     const own: Record<string, unknown> = { ...k };
     for (const key of ['gpu', 'gl', 'noWebgl2']) delete own[key];
-    own.noGpu =
+    own['noGpu'] =
       `its capacity for "${made.shown}" is more than the host can reserve, and only the CPU ` +
       `tier grows an array while it runs`;
     face = own as unknown as KernelFace;

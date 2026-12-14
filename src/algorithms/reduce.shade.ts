@@ -10,31 +10,61 @@
 // at `i` over `out`, each element a serial fold in ascending `k`, so it fuses with the maps before
 // it as far as fact F3 allows and runs apart otherwise.
 
-/** The sum of `x`, folded in the tree order (Rule 7.2). */
+/**
+ * Adds up every element of `x`.
+ *
+ * @param x - The values to add. It must not be empty.
+ * @returns The sum.
+ * @remarks The elements are added in one fixed order, so the result is the same on the GPU and on
+ * the CPU.
+ */
 export function sum(x: array<f32>): f32 {
   let s: f32 = 0.0;
   for (let i: u32 = 0; i < x.length; i++) s += x[i];
   return s;
 }
 
-/** The largest element of `x`, folded in the tree order; `-Infinity` for an empty array is not a
- *  value the tiers share, so the fold starts at the lowest finite `f32`. The host face exports it
- *  as `max`. */
+/**
+ * Finds the largest element of `x`.
+ *
+ * @param x - The values to compare. It must not be empty.
+ * @returns The largest element.
+ * @remarks The comparison runs in a fixed order, so the result is the same on the GPU and on the
+ * CPU.
+ */
 export function maxAll(x: array<f32>): f32 {
   let m: f32 = -3.4028234663852886e38;
   for (let i: u32 = 0; i < x.length; i++) m = max(m, x[i]);
   return m;
 }
 
-/** The smallest element of `x`, folded in the tree order from the highest finite `f32`. The host
- *  face exports it as `min`. */
+/**
+ * Finds the smallest element of `x`.
+ *
+ * @param x - The values to compare. It must not be empty.
+ * @returns The smallest element.
+ * @remarks The comparison runs in a fixed order, so the result is the same on the GPU and on the
+ * CPU.
+ */
 export function minAll(x: array<f32>): f32 {
   let m: f32 = 3.4028234663852886e38;
   for (let i: u32 = 0; i < x.length; i++) m = min(m, x[i]);
   return m;
 }
 
-/** `out[o * inner + n] = Σ_k x[(o * axis + k) * inner + n]`, in ascending `k`. */
+/**
+ * Adds the elements along one axis of `x`: `out[o * inner + n] = x[o, 0, n] + x[o, 1, n] + ... +
+ * x[o, axis - 1, n]`.
+ *
+ * @param out - Receives one result for each position outside the axis, `outer * inner` in all. It
+ * needs no clearing first.
+ * @param x - The input, read as an array of shape `[outer, axis, inner]` (`inner` varies fastest),
+ * `outer * axis * inner` elements long.
+ * @param axis - The length of the axis to reduce.
+ * @param inner - The product of the lengths of the dimensions after the axis (1 when the axis is
+ * the last). It must be at least 1.
+ * @remarks Each sum adds its elements from the first to the last along the axis.
+ */
 export function sumAxis(out: array<f32>, x: array<f32>, axis: u32, inner: u32): void {
   for (let i: u32 = 0; i < out.length; i++) {
     const o = i / inner;
@@ -45,7 +75,19 @@ export function sumAxis(out: array<f32>, x: array<f32>, axis: u32, inner: u32): 
   }
 }
 
-/** The sum along the axis divided by `axis`. */
+/**
+ * Averages the elements along one axis of `x`: the sum along the axis, divided by `axis`.
+ *
+ * @param out - Receives one result for each position outside the axis, `outer * inner` in all. It
+ * needs no clearing first.
+ * @param x - The input, read as an array of shape `[outer, axis, inner]` (`inner` varies fastest),
+ * `outer * axis * inner` elements long.
+ * @param axis - The length of the axis to reduce.
+ * @param inner - The product of the lengths of the dimensions after the axis (1 when the axis is
+ * the last). It must be at least 1.
+ * @remarks Each sum adds its elements from the first to the last along the axis. `axis` must be at
+ * least 1: with `0` every result is `NaN`.
+ */
 export function meanAxis(out: array<f32>, x: array<f32>, axis: u32, inner: u32): void {
   for (let i: u32 = 0; i < out.length; i++) {
     const o = i / inner;
@@ -56,7 +98,19 @@ export function meanAxis(out: array<f32>, x: array<f32>, axis: u32, inner: u32):
   }
 }
 
-/** The product along the axis, in ascending `k`. */
+/**
+ * Multiplies the elements along one axis of `x`: `out[o * inner + n] = x[o, 0, n] * x[o, 1, n] *
+ * ... * x[o, axis - 1, n]`.
+ *
+ * @param out - Receives one result for each position outside the axis, `outer * inner` in all. It
+ * needs no clearing first.
+ * @param x - The input, read as an array of shape `[outer, axis, inner]` (`inner` varies fastest),
+ * `outer * axis * inner` elements long.
+ * @param axis - The length of the axis to reduce.
+ * @param inner - The product of the lengths of the dimensions after the axis (1 when the axis is
+ * the last). It must be at least 1.
+ * @remarks Each product multiplies its elements from the first to the last along the axis.
+ */
 export function prodAxis(out: array<f32>, x: array<f32>, axis: u32, inner: u32): void {
   for (let i: u32 = 0; i < out.length; i++) {
     const o = i / inner;
@@ -67,7 +121,18 @@ export function prodAxis(out: array<f32>, x: array<f32>, axis: u32, inner: u32):
   }
 }
 
-/** The largest element along the axis. */
+/**
+ * Finds the largest element along one axis of `x`.
+ *
+ * @param out - Receives one result for each position outside the axis, `outer * inner` in all. It
+ * needs no clearing first.
+ * @param x - The input, read as an array of shape `[outer, axis, inner]` (`inner` varies fastest),
+ * `outer * axis * inner` elements long.
+ * @param axis - The length of the axis to reduce.
+ * @param inner - The product of the lengths of the dimensions after the axis (1 when the axis is
+ * the last). It must be at least 1.
+ * @remarks `axis` must be at least 1.
+ */
 export function maxAxis(out: array<f32>, x: array<f32>, axis: u32, inner: u32): void {
   for (let i: u32 = 0; i < out.length; i++) {
     const o = i / inner;
@@ -78,7 +143,18 @@ export function maxAxis(out: array<f32>, x: array<f32>, axis: u32, inner: u32): 
   }
 }
 
-/** The smallest element along the axis. */
+/**
+ * Finds the smallest element along one axis of `x`.
+ *
+ * @param out - Receives one result for each position outside the axis, `outer * inner` in all. It
+ * needs no clearing first.
+ * @param x - The input, read as an array of shape `[outer, axis, inner]` (`inner` varies fastest),
+ * `outer * axis * inner` elements long.
+ * @param axis - The length of the axis to reduce.
+ * @param inner - The product of the lengths of the dimensions after the axis (1 when the axis is
+ * the last). It must be at least 1.
+ * @remarks `axis` must be at least 1.
+ */
 export function minAxis(out: array<f32>, x: array<f32>, axis: u32, inner: u32): void {
   for (let i: u32 = 0; i < out.length; i++) {
     const o = i / inner;
@@ -89,7 +165,20 @@ export function minAxis(out: array<f32>, x: array<f32>, axis: u32, inner: u32): 
   }
 }
 
-/** The index along the axis of the largest element, as an `f32`; the first largest wins a tie. */
+/**
+ * Finds the position of the largest element along one axis of `x`. `out` holds that position,
+ * counted from 0, as a 32-bit float.
+ *
+ * @param out - Receives one result for each position outside the axis, `outer * inner` in all. It
+ * needs no clearing first.
+ * @param x - The input, read as an array of shape `[outer, axis, inner]` (`inner` varies fastest),
+ * `outer * axis * inner` elements long.
+ * @param axis - The length of the axis to reduce.
+ * @param inner - The product of the lengths of the dimensions after the axis (1 when the axis is
+ * the last). It must be at least 1.
+ * @remarks When several elements tie for the largest, `out` holds the first one. `axis` must be at
+ * least 1.
+ */
 export function argMaxAxis(out: array<f32>, x: array<f32>, axis: u32, inner: u32): void {
   for (let i: u32 = 0; i < out.length; i++) {
     const o = i / inner;
@@ -107,8 +196,20 @@ export function argMaxAxis(out: array<f32>, x: array<f32>, axis: u32, inner: u32
   }
 }
 
-/** The index along the axis of the smallest element, as an `f32`; the first smallest wins a
- *  tie. */
+/**
+ * Finds the position of the smallest element along one axis of `x`. `out` holds that position,
+ * counted from 0, as a 32-bit float.
+ *
+ * @param out - Receives one result for each position outside the axis, `outer * inner` in all. It
+ * needs no clearing first.
+ * @param x - The input, read as an array of shape `[outer, axis, inner]` (`inner` varies fastest),
+ * `outer * axis * inner` elements long.
+ * @param axis - The length of the axis to reduce.
+ * @param inner - The product of the lengths of the dimensions after the axis (1 when the axis is
+ * the last). It must be at least 1.
+ * @remarks When several elements tie for the smallest, `out` holds the first one. `axis` must be at
+ * least 1.
+ */
 export function argMinAxis(out: array<f32>, x: array<f32>, axis: u32, inner: u32): void {
   for (let i: u32 = 0; i < out.length; i++) {
     const o = i / inner;

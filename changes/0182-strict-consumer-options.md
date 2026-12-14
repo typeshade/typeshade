@@ -336,6 +336,19 @@ Deviations from the approved text. Each has a disposition:
 
 Open items: none beyond the accepted costs above.
 
+#### Stage S2 delivery record (branch `claude/0182-s2`)
+
+Status: S2 delivered by the pull request of that branch. S3 to S7 not started. The checks that ran are in the pull request body.
+
+Measured on `35bd524f` with `tsc` 5.6.3: 30 files and 270 sites under `noPropertyAccessFromIndexSignature` (the text above says 33 files and 275 sites, measured on an older tree). After: 0 files, 0 sites. The list `noPropertyAccessFromIndexSignature` of `scripts/consumer-gate-baseline.json` is empty, so the gate fails on any new error of this option.
+
+Classes of sites (P2, item 1):
+
+1. A record keyed by a runtime string: `limits`, `need`, `values` (`Record<string, number>`), `face` of `made.ts`, `RULES[e.fn]`, `process.env`, the image source `Record<string, unknown>`, lint rule options. The fix is `o['k']`.
+2. A record with known keys whose type is a public export: `FUNCTION_DOCS`, `ATTRIBUTE_DOCS`, `BUILTIN_DOCS`, `CONSTANT_DOCS`, `MATH_MEMBER_DOCS` and the read of them in `src/language-service/docs.ts` and `src/language-service/ambient/*.ts`. A precise key type would change a line of `src/__api__/surface.md` (`Readonly<Record<string, string>>`). S2 changes no public type, so the fix is `o['k']` here too.
+
+Deviation: no site took a precise key type. Disposition: open. A later stage that may change the public types can narrow the five documentation records, and S2 leaves `o['k']` there.
+
 Checks of this proposal text, 2026-12-11, on `c0d330eac` (revision 2 on the merge with `d4ae417`):
 
 - The measurements of Tables 1 to 3: run with `tsc` 5.6.3. Functional.

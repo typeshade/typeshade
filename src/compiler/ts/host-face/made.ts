@@ -76,7 +76,7 @@ export function cpuOnly(
 ): void {
   const why = reasons.find((r) => r !== undefined);
   for (const key of ['gpu', 'gl', 'noWebgl2']) delete face[key];
-  if (why !== undefined) face.noGpu = why;
+  if (why !== undefined) face['noGpu'] = why;
 }
 
 export type CheckedKernelPlan = KernelPlan & { readonly errors?: KernelErrors };
@@ -193,10 +193,10 @@ export function madeFace(
     ...(sites.length > 0 ? { checks: sites } : {}),
   };
   const face: Record<string, unknown> = { ...e.face };
-  delete face.fuse;
+  delete face['fuse'];
   if (made.growing === true || sites.length > 0)
     cpuOnly(face, [
-      typeof face.noGpu === 'string' ? face.noGpu : undefined,
+      typeof face['noGpu'] === 'string' ? face['noGpu'] : undefined,
       made.growing === true ? growingReason(made.shown) : undefined,
       sites.length > 0 ? checkReason(made.shown, sites[0]!) : undefined,
     ]);

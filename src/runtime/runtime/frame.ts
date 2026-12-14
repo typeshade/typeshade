@@ -69,7 +69,7 @@ export class FrameImpl implements Frame {
           ? { depthStencilAttachment: depthStencilAttachmentOf(depthView.view, d) }
           : {}),
       });
-      const limit = this.rt.limits.maxTextureDimension2D ?? 8192;
+      const limit = this.rt.limits['maxTextureDimension2D'] ?? 8192;
       const pass = new FramePass(raw, rhi.toNative(raw), limit, size, {
         depthFormat: d?.format,
         depthReadOnly: d?.depth.readOnly ?? false,

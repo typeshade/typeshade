@@ -20,7 +20,7 @@ import { hostUrl } from '../host-globals.js';
 // via globalThis — present under node/bun, absent in the browser build (→ tracing off).
 const _env = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process
   ?.env;
-let tracing = _env?.TYPESHADE_TRACE === '1';
+let tracing = _env?.['TYPESHADE_TRACE'] === '1';
 
 /** Turn authored-source tracing on or off. With it on, each authored statement and function
  *  is stamped with the TypeScript line that produced it, so a diagnostic can print

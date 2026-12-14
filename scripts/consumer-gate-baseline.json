@@ -119,36 +119,5 @@
     "src/runtime/gl-draw/record-pass.ts",
     "src/runtime/runtime/frame.ts"
   ],
-  "noPropertyAccessFromIndexSignature": [
-    "src/compiler/ts/abstract-const.ts",
-    "src/compiler/ts/host-face/made.ts",
-    "src/core/diagnostics/loc.ts",
-    "src/core/fuse-plan.ts",
-    "src/core/host-entry/image-source.ts",
-    "src/core/host-kernel-made/growing.ts",
-    "src/core/host-overrides.ts",
-    "src/core/overrides.ts",
-    "src/core/passes/grad-reverse.ts",
-    "src/core/passes/lint/rules/cyclomatic-complexity.ts",
-    "src/core/passes/lint/rules/max-function-length.ts",
-    "src/core/passes/lint/rules/max-nesting-depth.ts",
-    "src/core/passes/lint/rules/param-count.ts",
-    "src/debug/config/invocation.ts",
-    "src/language-service/ambient/array-types.ts",
-    "src/language-service/ambient/attributes.ts",
-    "src/language-service/ambient/binding-types.ts",
-    "src/language-service/ambient/data-packing.ts",
-    "src/language-service/ambient/hand-spellings.ts",
-    "src/language-service/ambient/math-functions.ts",
-    "src/language-service/ambient/texture-access.ts",
-    "src/language-service/ambient/texture-sampling.ts",
-    "src/language-service/docs.ts",
-    "src/runtime/device/request.ts",
-    "src/runtime/gl-draw/pass.ts",
-    "src/runtime/limits.ts",
-    "src/runtime/program.ts",
-    "src/runtime/program/dispatch-size.ts",
-    "src/runtime/runtime/device-limits.ts",
-    "src/runtime/runtime/frame.ts"
-  ]
+  "noPropertyAccessFromIndexSignature": []
 }

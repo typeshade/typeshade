@@ -122,8 +122,8 @@ Each directory below has its own `AGENTS.md`. Read the nearest one before you ch
 - `bun run build`: `tsc --build --force` (dist and `.d.ts`), then `tsc -p tsconfig.tests.json`, the
   noEmit pass over tests, examples and scripts, then `bun scripts/consumer-gate.ts` (change 0182):
   the entries of `package.json` `exports`, each in the setting of a consumer with `strict`,
-  `verbatimModuleSyntax` and `isolatedModules` (0 errors), and with each of
-  `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes` and `noPropertyAccessFromIndexSignature`
+  `verbatimModuleSyntax`, `isolatedModules` and `noPropertyAccessFromIndexSignature` (0 errors), and
+  with each of `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes`
   held by the per-file baseline `scripts/consumer-gate-baseline.json`, which a stage only shrinks
   (`bun scripts/consumer-gate.ts --bake` writes it). A successful build records its source revision
   and emitted-tree fingerprint for packaging (`scripts/build-info.ts`, change 0083). Forced
