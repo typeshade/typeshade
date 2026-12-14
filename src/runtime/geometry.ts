@@ -155,19 +155,23 @@ export function checkGeometry(entry: PackEntry, geometry: Geometry, vertexStride
 }
 
 export function snapshotGeometry(geometry: Geometry): Geometry {
-  const { count, instances, vertices, indices } = geometry;
-  const { firstVertex, firstIndex, baseVertex, firstInstance } = geometry;
-  return Object.freeze({
-    count,
-    instances,
-    vertices,
-    indices,
-    firstVertex,
-    firstIndex,
-    baseVertex,
-    firstInstance,
-  });
+  const snapshot: { -readonly [K in keyof Geometry]: Geometry[K] } = { count: geometry.count };
+  for (const key of SNAPSHOT_KEYS) {
+    const value = geometry[key];
+    if (value !== undefined) Object.assign(snapshot, { [key]: value });
+  }
+  return Object.freeze(snapshot);
 }
+
+const SNAPSHOT_KEYS = [
+  'instances',
+  'vertices',
+  'indices',
+  'firstVertex',
+  'firstIndex',
+  'baseVertex',
+  'firstInstance',
+] as const satisfies readonly (keyof Geometry)[];
 
 export function drawGeometry(pass: RhiRenderPass, geometry: Geometry): void {
   const { count, firstVertex, firstIndex, baseVertex, firstInstance } = geometry;
