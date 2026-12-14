@@ -15,6 +15,7 @@
 // Like the rest of `typeshade/runtime` it imports no compiler.
 
 import type { CpuValue } from './cpu-runtime.js';
+import { planWrite, textureTarget, type TextureShape } from './texture-write.js';
 
 /** How a format holds a channel. */
 type Element =
@@ -79,6 +80,12 @@ export function cpuFormatGap(format: string): string | undefined {
     : `a ${format} texture is not supported yet on the CPU tier (Rule 11.7); the CPU tier holds ${cpuFormatNames()}`;
 }
 
+type CpuReadOptions = { readonly layer?: number; readonly mipLevel?: number };
+type CpuWriteOptions = CpuReadOptions & {
+  readonly origin?: readonly [number, number];
+  readonly size?: readonly [number, number];
+};
+
 export interface CpuImageData {
   readonly width: number;
   readonly height: number;
@@ -131,16 +138,18 @@ export class CpuTexture {
   }
 
   /** Every texel as bytes, rows tightly packed, as a WebGPU texture's `read()` gives them. */
-  read(): Promise<Uint8Array> {
+  read(options?: CpuReadOptions): Promise<Uint8Array> {
     const t = this.texels;
+    textureTarget('read', this.#shape(), options);
     return Promise.resolve(
       new Uint8Array(t.buffer.slice(t.byteOffset, t.byteOffset + t.byteLength)),
     );
   }
 
   /** Every channel as a number: a float format as it holds it, `unorm` 0 to 1, `snorm` -1 to 1. */
-  readFloats(): Promise<Float32Array> {
+  readFloats(options?: CpuReadOptions): Promise<Float32Array> {
     const e = this.#e;
+    textureTarget('readFloats', this.#shape(), options);
     if (e !== 'f32' && e !== 'unorm8' && e !== 'snorm8')
       return Promise.reject(
         new TypeError(
@@ -150,6 +159,35 @@ export class CpuTexture {
     return Promise.resolve(
       Float32Array.from(this.texels as ArrayLike<number>, (v) => decode(e, v)),
     );
+  }
+
+  write(data: ArrayBufferView, options?: CpuWriteOptions): void {
+    const { bytes, region } = planWrite(this.#shape(), data, options);
+    const texel = this.#n * BYTES[this.#e];
+    const memory = new Uint8Array(
+      this.texels.buffer,
+      this.texels.byteOffset,
+      this.texels.byteLength,
+    );
+    const row = region.width * texel;
+    for (let y = 0; y < region.height; y++)
+      memory.set(
+        bytes.subarray(y * row, (y + 1) * row),
+        ((region.origin[1] + y) * this.width + region.origin[0]) * texel,
+      );
+  }
+
+  #shape(): TextureShape {
+    return {
+      format: this.format,
+      width: this.width,
+      height: this.height,
+      levels: 1,
+      layers: 1,
+      kind: undefined,
+      texel: this.#n * BYTES[this.#e],
+      snormRefused: false,
+    };
   }
 
   destroy(): void {

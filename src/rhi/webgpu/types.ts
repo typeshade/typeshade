@@ -12,6 +12,7 @@ export interface Texture {
   readonly format: string;
   readonly mipLevelCount?: number;
   readonly depthOrArrayLayers?: number;
+  readonly usage?: number;
   createView(d?: object): object;
   destroy(): void;
 }

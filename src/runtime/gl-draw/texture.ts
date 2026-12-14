@@ -1,5 +1,6 @@
 import { CPU_MEMORY, CpuTexture, type CpuMemory } from '../../core/cpu-texture.js';
 import { describe } from '../../core/host-entry.js';
+import { planWrite, textureTarget, type TextureShape } from '../../core/texture-write.js';
 import { kernelQueue } from '../../core/resident.js';
 import { refuseUnknownTextureKey } from '../option-keys.js';
 import type { Texture, TextureOptions } from '../resources.js';
@@ -9,8 +10,11 @@ import { textureKindOf } from '../../rhi/webgl2/format.js';
 import type { GlTextureKind } from '../../rhi/webgl2/types.js';
 import type { GlDrawing } from './drawing.js';
 
+type TextureReadOptions = Parameters<Texture['read']>[0];
+
 export class GlTextureImpl implements Texture {
   #tex: RhiTexture;
+  #failure: { readonly error: unknown } | undefined;
   #destroyed = false;
   #w: number;
   #h: number;
@@ -100,15 +104,45 @@ export class GlTextureImpl implements Texture {
     } else kernelQueue.whenIdle(() => this.d.rhi.destroyTexture(old));
   }
 
-  read(): Promise<Uint8Array> {
+  write(data: ArrayBufferView, options?: Parameters<Texture['write']>[1]): void {
+    if (this.#destroyed)
+      throw new TypeError(
+        'write(): the texture was destroyed; make a new one with device.texture().',
+      );
+    const { bytes, region } = planWrite(this.#shape(), data, options);
+    const copy = bytes.slice();
+    const tex = this.#tex;
+    void kernelQueue.run(async () => {
+      try {
+        this.d.rhi.writeTexture(tex, copy, region);
+      } catch (err) {
+        this.#failure ??= { error: err };
+      }
+    });
+  }
+
+  #shape(): TextureShape {
+    return {
+      format: this.format,
+      width: this.#w,
+      height: this.#h,
+      levels: this.#tex.mipLevelCount,
+      layers: 1,
+      kind: undefined,
+      texel: layoutOf(this.format)?.bytes,
+      snormRefused: /snorm$/.test(this.format),
+    };
+  }
+
+  read(options?: TextureReadOptions): Promise<Uint8Array> {
     try {
-      return this.#read('read');
+      return this.#read('read', options);
     } catch (err) {
       return Promise.reject(err as Error);
     }
   }
 
-  readFloats(): Promise<Float32Array> {
+  readFloats(options?: TextureReadOptions): Promise<Float32Array> {
     try {
       const layout = layoutOf(this.format);
       if (layout?.floats === undefined)
@@ -118,13 +152,13 @@ export class GlTextureImpl implements Texture {
             : `readFloats() takes a float, unorm or snorm format and depth32float; a ${this.format} texture holds integers, which read() gives as bytes.`,
         );
       const floats = layout.floats;
-      return this.#read('readFloats').then((bytes) => floats(bytes));
+      return this.#read('readFloats', options).then((bytes) => floats(bytes));
     } catch (err) {
       return Promise.reject(err as Error);
     }
   }
 
-  #read(who: string): Promise<Uint8Array> {
+  #read(who: string, options: TextureReadOptions): Promise<Uint8Array> {
     const layout = layoutOf(this.format);
     if (layout === undefined || (this.#kind === 'depth' && this.format !== 'depth32float'))
       throw new TypeError(
@@ -135,7 +169,13 @@ export class GlTextureImpl implements Texture {
         `${who}(): a ${this.format} texture is not supported yet on the WebGL2 tier, as a target or as a read-back (Rule 11.11).`,
       );
     const tex = this.#tex;
-    return kernelQueue.run(() => this.d.rhi.readTexture(tex, layout.bytes));
+    const target = textureTarget(who, this.#shape(), options);
+    return kernelQueue.run(() => {
+      const failed = this.#failure;
+      this.#failure = undefined;
+      if (failed !== undefined) return Promise.reject(failed.error as Error);
+      return this.d.rhi.readTexture(tex, layout.bytes, target);
+    });
   }
 
   async [CPU_MEMORY](): Promise<CpuMemory> {

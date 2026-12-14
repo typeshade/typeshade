@@ -11,6 +11,7 @@ import type {
   RhiTextureView,
 } from '../rhi/rhi.js';
 import { DEVICE_VIEW } from '../core/host-entry.js';
+import { planWrite, textureTarget, type TextureShape } from '../core/texture-write.js';
 import { refuseUnknownSamplerKey, refuseUnknownTextureKey } from './option-keys.js';
 import { layoutOf, type Layout } from './texture-layout.js';
 
@@ -43,11 +44,39 @@ export interface Texture {
   /** Replace the texture with one of this size. What it held is gone. */
   resize(width: number, height: number): void;
   /**
+   * Write texels into one layer and one mip level. `layer` and `mipLevel` are 0 when omitted.
+   * `origin` is `[x, y]` in texels of that level, `[0, 0]` when omitted. `size` is `[width, height]`,
+   * and when omitted it is the rest of the level from `origin`.
+   *
+   * `data` is the texels' bytes in the layout `read()` gives: rows tightly packed, the top row
+   * first, as many bytes to a texel as the format has, channels in the format's order. Its
+   * `byteLength` is `width × height × bytes of a texel`, exactly. The runtime reads a typed array
+   * from its `byteOffset` for its `byteLength` and ignores its element type. It copies `data` at
+   * the call, so the host may reuse its array when `write()` returns.
+   *
+   * A write is ordered as a read is: a frame or a call submitted after it sees the bytes, one
+   * submitted before it sees what the texture held, and a `read()` started after it reads them.
+   * It writes the uncompressed colour formats of a 2D or 2D-array texture. A 3D texture, a
+   * multisampled texture, `depth32float` and a format with no byte layout here reject.
+   * @throws `TypeError` for a region, a layer, a level or data that does not fit, and for a
+   *   texture that was destroyed.
+   */
+  write(
+    data: ArrayBufferView,
+    options?: {
+      readonly layer?: number;
+      readonly mipLevel?: number;
+      readonly origin?: readonly [number, number];
+      readonly size?: readonly [number, number];
+    },
+  ): void;
+  /**
    * Read every texel back as bytes: rows tightly packed, as many bytes to a texel as the format
    * has, its channels in the format's order (a `bgra8unorm` texel is blue, green, red, alpha).
    * Any uncompressed colour format is read, and `depth32float`; a compressed format and the other
-   * depth and stencil formats reject with a `TypeError`. An array or a 3D texture gives its first
-   * layer or slice.
+   * depth and stencil formats reject with a `TypeError`. `layer` is the layer of an array texture
+   * and `mipLevel` the level; both are 0 when omitted. A 3D texture gives its first slice, and a
+   * `layer` past 0 of a 3D texture rejects with a `TypeError`.
    *
    * A read reads what was submitted before the call. Its copy is recorded and submitted before
    * `read()` awaits anything, so the queue runs it after every submit made before the call and
@@ -57,7 +86,7 @@ export interface Texture {
    * call and not from the moment its promise resolves; a frame recorded and not yet submitted is
    * not read.
    */
-  read(): Promise<Uint8Array>;
+  read(options?: { readonly layer?: number; readonly mipLevel?: number }): Promise<Uint8Array>;
   /**
    * Read every texel back as numbers: a `Float32Array` of the texels' channels in the order and
    * with the packing `read()` gives, one number to each channel of each texel. A float format is
@@ -67,9 +96,12 @@ export interface Texture {
    * that names `read()`, which gives its bytes.
    *
    * It reads what `read()` reads, and when: the copy is recorded and submitted before
-   * `readFloats()` awaits anything.
+   * `readFloats()` awaits anything. `layer` and `mipLevel` are those of `read()`.
    */
-  readFloats(): Promise<Float32Array>;
+  readFloats(options?: {
+    readonly layer?: number;
+    readonly mipLevel?: number;
+  }): Promise<Float32Array>;
   destroy(): void;
 }
 
@@ -93,6 +125,8 @@ export interface Sampler {
 }
 
 const ADDRESS = { clamp: 'clamp-to-edge', repeat: 'repeat', mirror: 'mirror-repeat' } as const;
+
+type TextureReadOptions = Parameters<Texture['read']>[0];
 
 export class TextureImpl implements Texture {
   /** The view the call layer binds when a call takes this texture as an image (change 0025). */
@@ -179,18 +213,46 @@ export class TextureImpl implements Texture {
     }
   }
 
-  async read(): Promise<Uint8Array> {
-    return this.device.readTexture(this.#gpu, this.#layout('read').bytes);
+  async read(options?: TextureReadOptions): Promise<Uint8Array> {
+    return this.device.readTexture(
+      this.#gpu,
+      this.#layout('read').bytes,
+      textureTarget('read', this.#shape(), options),
+    );
   }
 
-  async readFloats(): Promise<Float32Array> {
+  write(data: ArrayBufferView, options?: Parameters<Texture['write']>[1]): void {
+    if (this.#destroyed)
+      throw new TypeError(
+        'write(): the texture was destroyed; make a new one with device.texture().',
+      );
+    const { bytes, region } = planWrite(this.#shape(), data, options);
+    this.device.writeTexture(this.#gpu, bytes, region);
+  }
+
+  #shape(): TextureShape {
+    const o = this.#options;
+    return {
+      format: this.format,
+      width: this.width,
+      height: this.height,
+      levels: this.#gpu.mipLevelCount,
+      layers: o === undefined ? undefined : (o.size[2] ?? 1),
+      kind: o?.dimension === '3d' ? '3d' : (o?.sampleCount ?? 1) > 1 ? 'multisampled' : undefined,
+      texel: layoutOf(this.format)?.bytes,
+      snormRefused: false,
+    };
+  }
+
+  async readFloats(options?: TextureReadOptions): Promise<Float32Array> {
     const layout = this.#layout('readFloats');
     if (layout.floats === undefined)
       throw new TypeError(
         `readFloats() takes a float, unorm or snorm format and depth32float; a ${this.format} texture holds integers, which read() gives as bytes.`,
       );
     // The copy is recorded and submitted by the call, before this awaits anything.
-    return layout.floats(await this.device.readTexture(this.#gpu, layout.bytes));
+    const target = textureTarget('readFloats', this.#shape(), options);
+    return layout.floats(await this.device.readTexture(this.#gpu, layout.bytes, target));
   }
 
   /** How the texture's format reads back; `who` is the method that asks. */
