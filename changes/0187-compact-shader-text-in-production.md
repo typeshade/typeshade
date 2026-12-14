@@ -1,7 +1,7 @@
 ---
 id: '0187'
 title: A production build ships WGSL and GLSL with no comments, no trailing commas and only the whitespace that separates tokens
-status: draft
+status: accepted
 rules: []
 surface: []
 exports:
@@ -29,7 +29,7 @@ downstream:
 
 | Field                         | Record                                                                                                                                                                                                                                                                                                                            |
 | ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Change proposal `0187`, `status: draft`. The front matter is the lifecycle authority.                                                                                                                                                                                                                                             |
+| Identity and status           | Change proposal `0187`, `status: accepted`. The front matter is the lifecycle authority.                                                                                                                                                                                                                                          |
 | Date and attribution          | Drafted 2026-12-11 UTC by a Claude agent for the orchestrating session. The idea is the owner's, stated the same day in the orchestrating session. The date records authorship. It is not an approval date. The agent verified file and line facts on `main` at `7b2682c8`. It did not repeat the measurements of "The evidence". |
 | Applicability / Effectivity   | The Vite plugin (`src/vite.ts`), the host face (`src/compiler/ts/host-face.ts`, `src/compiler/ts/host-face/`, `src/compiler/ts/host-module.ts`), the bake of prebuilt faces (`scripts/bake-common-modules.ts`), the text compactor (`src/core/emit-minify.ts`). No release version is assigned (OD-6).                            |
 | Review baseline               | `origin/main` at `35bd524fb`. Proposal `0183` is accepted on it, and its stage 1 (pull request #2237) is merged. The first draft stood on `7b2682c82`. It was numbered `0184`; pull request #2244 took that number, and `0185` and `0186` belong to pull requests #2242 and #2243.                                                |
@@ -113,12 +113,25 @@ The recommendation comes first. No entry of `docs/owner-decisions.md` answers th
    - Undo: possible. A later proposal can record a `compact` fact in `emit` and let `repack` compact. It changes Rule 11.10 and schema 4.
    - The other choice is that this proposal records `compact` in the manifest now. It is larger, and it changes Rule 11.10.
 
+   **Answered (2026-12-14): readable text.** The owner answered "네" to the recommendation. `compact` has no effect when `ir` is `true` (Rule 11.10).
+
 2. **Spelling of numbers and trailing commas.**
    - Recommended: `numbers: false`, and accept the one token that `minifyShaderText` removes, the trailing comma of WGSL.
    - Reason: the owner asked for "only the whitespace that separates tokens". `numbers: false` keeps every literal as emitted. The trailing comma is optional in WGSL everywhere the backend writes one (`src/core/emit-minify.ts`, `CLOSERS`). Validation item 3 is the first check of this function on a real driver (Tint and ANGLE). `scripts/compile-gate.ts` never calls it, and the gate that two comments name (the spec `_emit-obfuscate-gate` of the playground, in `src/core/emit-minify.ts` and `src/emit-prod.ts`) does not exist. Those stale comments are a separate cleanup, an open item and not part of this proposal.
    - Risk: the token-stream test must say "equal except trailing commas before a closer". Re-spelling a number would be a smaller text again, but it is a claim about the context of the literal (`'f32'`) or a re-spelling of the text (`true`), and the owner did not ask for it.
    - Undo: possible. The option `numbers` already exists.
    - Another choice: add an option to `MinifyOptions` that keeps trailing commas. It reshapes an export of `typeshade/emit-prod`. The agent does not recommend it (OD-3).
+
+   **Answered (2026-12-14): `numbers: false`.** The owner answered "네" to the recommendation. The compactor drops the optional trailing comma of WGSL and keeps every literal as emitted.
+
+3. **The bake of prebuilt faces: compacted or readable.**
+   - Recommended: (a) compact the bake. Action: `scripts/bake-common-modules.ts` sets `compact`, so `src/algorithms/face.ts` and `src/random/face.ts` hold compacted text.
+   - Reason: the common modules are TypeShade's own tested code. A driver error in them is a bug of TypeShade, not of the author. `typeshade/algorithms` and `typeshade/random` get smaller, and the gate of Validation item 3 covers them.
+   - Risk: every consumer of those two subpaths reads compacted text, in `vite dev` too. This goes against Alternative D for these two files. The baked `face.ts` is less readable in a diff.
+   - Undo: possible. Run the bake with `compact` off and commit the diff.
+   - (b) keep the bake readable. Action: the bake sets nothing. Reason: the dev text of every face stays readable. Risk: the two subpaths ship the larger text. Undo: possible, the same way.
+
+   **Answered (2026-12-14): (a).** The owner answered "네" to the recommendation. The bake compacts the faces of `typeshade/algorithms` and `typeshade/random`.
 
 ## Why the compiler cannot do it
 
@@ -135,13 +148,6 @@ Not applicable: the proposal adds no author-facing name, rule, diagnostic code o
 - Bundle budgets (OD-18): the compactor runs in the plugin and the bake, not in a runtime bundle. Under the recommended designs no budget of `scripts/bundle-budget.json` rises. Under (a) of Question 3 the baked faces make `typeshade/algorithms` and `typeshade/random` smaller. A floor never changes. The implementation measures, and states any rise with the bytes in `CHANGELOG.md`.
 - Codes: none declared. A driver-error text may gain a word (see "Risks"). The agent chooses it (OD-14, change 3) and a test pins it.
 - Tests of both halves (`CLAUDE.md`, A test reads both halves): no program an author writes changes, so the language service half is unchanged. The tests are below.
-
-3. **The bake of prebuilt faces: compacted or readable.**
-   - Recommended: (a) compact the bake. Action: `scripts/bake-common-modules.ts` sets `compact`, so `src/algorithms/face.ts` and `src/random/face.ts` hold compacted text.
-   - Reason: the common modules are TypeShade's own tested code. A driver error in them is a bug of TypeShade, not of the author. `typeshade/algorithms` and `typeshade/random` get smaller, and the gate of Validation item 3 covers them.
-   - Risk: every consumer of those two subpaths reads compacted text, in `vite dev` too. This goes against Alternative D for these two files. The baked `face.ts` is less readable in a diff.
-   - Undo: possible. Run the bake with `compact` off and commit the diff.
-   - (b) keep the bake readable. Action: the bake sets nothing. Reason: the dev text of every face stays readable. Risk: the two subpaths ship the larger text. Undo: possible, the same way.
 
 ### Validation the implementation must run
 
@@ -170,7 +176,7 @@ The agent that implements this proposal records each result with its command, da
 - Known: no manifest schema changes under the recommended answers.
 - Unknown: the bytes of the page that the ocean demo ships, and the gain on Tint and ANGLE. The orchestrating session measured the readable-versus-compacted size of 564 texts. It did not measure a built page.
 - Unknown: time and cost. The basis for an estimate does not exist.
-- Decisions to settle before acceptance: Questions 1, 2 and 3.
+- Decisions settled before acceptance: Questions 1, 2 and 3, answered on 2026-12-14.
 - Dependencies: none. 0183 stage 1 is merged, and the proposal builds on it. Stage 2 of 0183 is not merged.
 
 ### Independent review record
@@ -189,7 +195,11 @@ One independent review ran on 2026-12-14. The orchestrating session relayed it t
 
 ### Approval and plan record
 
-This record does not yet apply. Acceptance will require the owner's answers to Questions 1, 2 and 3, the independent review, the actual pull request reference and the merge as `accepted`. No approver, date or schedule is recorded here. The pull request that carries this proposal is #2239.
+- Decision: accepted. The owner answered Questions 1 to 3 on 2026-12-14 with "네" to the recommendations: Q1 readable text for `ir: true`, Q2 `numbers: false` with the trailing comma of WGSL dropped, Q3 (a) compact the bake.
+- Approved revision: the revision of pull request #2239 that carries this record. The merge reference is the merge commit of #2239.
+- Approved scope: "The proposal", items 1 to 7, under the three answers.
+- Responsibility: the orchestrating session records the answers, splits the implementation and merges it (OD-14, change 4; OD-17).
+- Milestones: one implementing pull request. It runs "Validation the implementation must run" and fills the configuration and validation record.
 
 ### Configuration and validation record
 
