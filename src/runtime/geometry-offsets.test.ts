@@ -1,7 +1,3 @@
-// The four draw offsets of `Geometry` (change 0188, step D4): the checks, and what each tier gets.
-// The offsets are host members, so no `"use typeshade"` program carries them; the editor reads the
-// `Geometry` type through TypeScript, and `expectTypeOf` below holds that half.
-
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import { compile } from '../compiler/ts/compile.js';
 import { packModule } from '../compiler/ts/pack.js';
