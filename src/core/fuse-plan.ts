@@ -136,7 +136,7 @@ async function settle(
   // from the device the await gave, so the plan takes no step its await sequence did not take.
   const device = tiers.includes('webgpu') ? await owner.device() : null;
   const limit =
-    (device === null ? undefined : reportOf(device).limits.maxStorageBuffersPerShaderStage) ??
+    (device === null ? undefined : reportOf(device).limits['maxStorageBuffersPerShaderStage']) ??
     DEFAULT_STORAGE_BUFFERS;
   const seen: PlannedCall[] = calls.map((c, i): PlannedCall => {
     if (c.kind === 'entry') return { entry: c.e.name, tier: tiers[i]! };

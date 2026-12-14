@@ -35,29 +35,29 @@ const BUILTIN_VALUE_TYPE: string =
  */
 export const ATTRIBUTE_NAMES: readonly string[] = COMPILER_ATTRIBUTE_NAMES;
 
-export const ATTRIBUTES_DTS = `${renderJSDoc(ATTRIBUTE_DOCS.builtin)}
+export const ATTRIBUTES_DTS = `${renderJSDoc(ATTRIBUTE_DOCS['builtin'])}
 declare function builtin(name: string): (target: unknown, context?: unknown) => void
-${renderJSDoc(ATTRIBUTE_DOCS.location)}
+${renderJSDoc(ATTRIBUTE_DOCS['location'])}
 declare function location(n: number): (target: unknown, context?: unknown) => void
-${renderJSDoc(ATTRIBUTE_DOCS.interpolate)}
+${renderJSDoc(ATTRIBUTE_DOCS['interpolate'])}
 declare function interpolate(type: string, sampling?: string): (target: unknown, context?: unknown) => void
-${renderJSDoc(ATTRIBUTE_DOCS.invariant)}
+${renderJSDoc(ATTRIBUTE_DOCS['invariant'])}
 declare function invariant(target: unknown, context?: unknown): void
-${renderJSDoc(ATTRIBUTE_DOCS.blend_src)}
+${renderJSDoc(ATTRIBUTE_DOCS['blend_src'])}
 declare function blend_src(n: number): (target: unknown, context?: unknown) => void
-${renderJSDoc(ATTRIBUTE_TYPE_DOCS.builtin!)}
+${renderJSDoc(ATTRIBUTE_TYPE_DOCS['builtin']!)}
 type builtin<N extends ${WGSL_BUILTIN_NAMES.map((n) => `'${n}'`).join(' | ')}, T = ${BUILTIN_VALUE_TYPE}, O extends { readonly invariant?: boolean; readonly interpolate?: unknown; readonly blend_src?: unknown } = {}> = T extends boolean ? T : T extends { readonly invariant?: boolean; readonly interpolate?: unknown; readonly blend_src?: unknown } ? ${BUILTIN_VALUE_TYPE} : [keyof T & (typeof vecTag | typeof vec64Tag | typeof arrayTag | typeof matTag | typeof textureTag | typeof storageTextureTag | typeof depthTextureTag | typeof samplerTag | typeof samplerComparisonTag | typeof atomicTag)] extends [never] ? (T extends (...args: never[]) => unknown ? T : T extends number ? T : T extends object ? ${BUILTIN_VALUE_TYPE} : T) : T
-${renderJSDoc(ATTRIBUTE_TYPE_DOCS.location!)}
+${renderJSDoc(ATTRIBUTE_TYPE_DOCS['location']!)}
 type location<I extends number, T, O extends { readonly invariant?: boolean; readonly interpolate?: 'perspective' | 'linear' | 'flat' | readonly [type: 'perspective' | 'linear' | 'flat', sampling: 'center' | 'centroid' | 'sample' | 'first' | 'either']; readonly blend_src?: 0 | 1 } = {}> = T
-${renderJSDoc(ATTRIBUTE_DOCS.vertex)}
+${renderJSDoc(ATTRIBUTE_DOCS['vertex'])}
 declare function vertex(target: Function, context?: unknown): void
-${renderJSDoc(ATTRIBUTE_DOCS.fragment)}
+${renderJSDoc(ATTRIBUTE_DOCS['fragment'])}
 declare function fragment(target: Function, context?: unknown): void
-${renderJSDoc(ATTRIBUTE_DOCS.compute)}
+${renderJSDoc(ATTRIBUTE_DOCS['compute'])}
 declare function compute(workgroupSize: readonly number[]): (target: Function, context?: unknown) => void
-${renderJSDoc(ATTRIBUTE_DOCS.compute)}
+${renderJSDoc(ATTRIBUTE_DOCS['compute'])}
 declare function compute(target: Function, context?: unknown): void
-${renderJSDoc(ATTRIBUTE_DOCS.workgroup_size)}
+${renderJSDoc(ATTRIBUTE_DOCS['workgroup_size'])}
 declare function workgroup_size(size: readonly [x: number]): (target: Function, context?: unknown) => void
 
 `;

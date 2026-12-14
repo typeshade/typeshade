@@ -97,15 +97,15 @@ export function needOfEntry(
     need[kind] = (need[kind] ?? 0) + 1;
   }
   if (maxGroup >= 0) {
-    need.maxBindGroups = maxGroup + 1;
-    need.maxBindingsPerBindGroup = maxBinding + 1;
+    need['maxBindGroups'] = maxGroup + 1;
+    need['maxBindingsPerBindGroup'] = maxBinding + 1;
   }
   if (entry.stage === 'compute' && entry.workgroupSize !== undefined) {
     const [x, y, z] = entry.workgroupSize;
-    need.maxComputeWorkgroupSizeX = x;
-    need.maxComputeWorkgroupSizeY = y;
-    need.maxComputeWorkgroupSizeZ = z;
-    need.maxComputeInvocationsPerWorkgroup = x * y * z;
+    need['maxComputeWorkgroupSizeX'] = x;
+    need['maxComputeWorkgroupSizeY'] = y;
+    need['maxComputeWorkgroupSizeZ'] = z;
+    need['maxComputeInvocationsPerWorkgroup'] = x * y * z;
   }
   return { need, console: visibility.has('_console') };
 }

@@ -97,9 +97,9 @@ export function checkWorkgroupShape(
   shape: readonly [number, number, number],
 ): void {
   const maxima = [
-    limits.maxComputeWorkgroupSizeX ?? 256,
-    limits.maxComputeWorkgroupSizeY ?? 256,
-    limits.maxComputeWorkgroupSizeZ ?? 64,
+    limits['maxComputeWorkgroupSizeX'] ?? 256,
+    limits['maxComputeWorkgroupSizeY'] ?? 256,
+    limits['maxComputeWorkgroupSizeZ'] ?? 64,
   ];
   for (let axis = 0; axis < 3; axis++) {
     const value = shape[axis]!;
@@ -109,7 +109,7 @@ export function checkWorkgroupShape(
       );
   }
   const invocations = shape[0] * shape[1] * shape[2];
-  const maxInvocations = limits.maxComputeInvocationsPerWorkgroup ?? 256;
+  const maxInvocations = limits['maxComputeInvocationsPerWorkgroup'] ?? 256;
   if (invocations > maxInvocations)
     throw new TypeError(
       `"${e.name}"${at(e)}: workgroup shape [${shape.join(', ')}] has ${invocations} invocations; this device allows ${maxInvocations}.`,

@@ -1225,7 +1225,7 @@ export function reportAbstractDivisions(
     const named = SHIFT_EDIT.exec(d.message) ?? VALUE_EDIT.exec(d.message);
     if (d.category !== 'error' || named === null || d.start === undefined) continue;
     let current = d;
-    const edit = named.groups!.edit!;
+    const edit = named.groups!['edit']!;
     const restate = (message: string): void => {
       const next = { ...current, message };
       const i = diagnostics.indexOf(current);

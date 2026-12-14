@@ -73,7 +73,7 @@ export class GlPass implements RenderPass, PassFit {
     minDepth?: number,
     maxDepth?: number,
   ): void {
-    const limit = this.info.rhi.caps.limits.maxViewportDimension!;
+    const limit = this.info.rhi.caps.limits['maxViewportDimension']!;
     const v = viewportOf(x, y, width, height, minDepth, maxDepth, limit);
     this.range = [v.minDepth, v.maxDepth];
     this.add({
