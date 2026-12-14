@@ -1,0 +1,2 @@
+shimmer S33t: 1920x1080, 32 frames after 24, sea running, each step 16 samples, water pixels 1720860; luminance 0..255 of the displayed frame
+skip 0 near 0.5 filter 2.29: variance 295.64, second difference 2.450, pixels with deviation above 6 50.16%, mean 170.54

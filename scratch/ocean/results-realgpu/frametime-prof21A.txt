@@ -1,0 +1,31 @@
+frametime prof21A: 1920x1080, 400 frames, post taa, 3 submissions per frame (their sum, so 3 submit floors), adapter nvidia / turing
+submit to done (GPU, with the submit floor): median 11.10 ms, p95 14.00 ms, max 16.40 ms
+submission 1: median 3.80 ms, p95 5.90 ms, max 6.30 ms
+submission 2: median 2.70 ms, p95 4.10 ms, max 5.80 ms
+submission 3: median 3.60 ms, p95 5.70 ms, max 6.20 ms
+host work before submit: median 0.70 ms, p95 1.00 ms, max 1.60 ms
+host + submit to done: median 11.70 ms, p95 14.60 ms, max 17.10 ms
+floor: a frame that only clears: median 4.20 ms, p95 9.10 ms, max 9.40 ms
+frames above 8 ms 400, above 10 ms 275; host + submit above 16.6 ms 1
+queue submissions in the frame phase: 1200 for 400 frames
+skip 0, frame: median 12.10 ms, p95 14.80 ms, max 14.80 ms
+skip 1, frame: median 12.00 ms, p95 14.80 ms, max 14.90 ms
+skip 2, frame: median 12.10 ms, p95 15.10 ms, max 16.40 ms
+skip 4, frame: median 9.90 ms, p95 12.40 ms, max 13.10 ms
+skip 8, frame: median 11.10 ms, p95 13.30 ms, max 14.30 ms
+skip 16, frame: median 9.60 ms, p95 13.10 ms, max 13.50 ms
+skip 32, frame: median 9.60 ms, p95 12.20 ms, max 12.40 ms
+skip 64, frame: median 10.90 ms, p95 13.40 ms, max 14.00 ms
+skip 128, frame: median 11.60 ms, p95 14.00 ms, max 14.20 ms
+skip 384, frame: median 10.30 ms, p95 12.80 ms, max 13.40 ms
+render passes of a frame: 5, in order: scene (sky, terrain), water bands, resolve
+GPU skip 0: passes median 1.52 0.92 2.16 2.18 0.30 ms; sum median 7.09, p95 7.15, max 7.20 ms (40 frames)
+GPU skip 1: passes median 1.52 0.90 2.09 2.08 0.30 ms; sum median 6.88, p95 6.93, max 7.25 ms (40 frames)
+GPU skip 2: passes median 1.52 0.90 2.12 2.10 0.30 ms; sum median 6.93, p95 6.98, max 7.01 ms (40 frames)
+GPU skip 4: passes median 1.52 0.80 1.53 1.40 0.30 ms; sum median 5.54, p95 5.58, max 5.59 ms (40 frames)
+GPU skip 8: passes median 1.52 0.82 1.93 1.97 0.30 ms; sum median 6.54, p95 6.99, max 7.09 ms (40 frames)
+GPU skip 16: passes median 1.52 0.68 1.63 1.65 0.30 ms; sum median 5.79, p95 5.85, max 5.85 ms (40 frames)
+GPU skip 32: passes median 1.52 0.69 1.65 1.69 0.30 ms; sum median 5.85, p95 5.90, max 5.92 ms (40 frames)
+GPU skip 64: passes median 1.52 0.81 1.91 1.95 0.30 ms; sum median 6.49, p95 6.54, max 6.55 ms (40 frames)
+GPU skip 128: passes median 1.52 0.83 1.97 1.99 0.30 ms; sum median 6.60, p95 6.64, max 6.65 ms (40 frames)
+GPU skip 384: passes median 1.52 1.11 1.82 1.87 0.30 ms; sum median 6.62, p95 6.67, max 6.67 ms (40 frames)

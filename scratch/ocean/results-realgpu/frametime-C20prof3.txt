@@ -1,0 +1,11 @@
+frametime C20prof3: 1920x1080, 600 frames, post taa, 3 submissions per frame (their sum, so 3 submit floors), adapter nvidia / turing
+submit to done (GPU, with the submit floor): median 11.00 ms, p95 15.00 ms, max 17.30 ms
+host work before submit: median 0.60 ms, p95 0.90 ms, max 1.30 ms
+host + submit to done: median 11.60 ms, p95 15.50 ms, max 17.90 ms
+floor: a frame that only clears: median 6.00 ms, p95 7.30 ms, max 8.00 ms
+frames above 8 ms 598, above 10 ms 356; host + submit above 16.6 ms 3
+queue submissions in the frame phase: 1800 for 600 frames
+skip 0, frame: median 13.70 ms, p95 15.40 ms, max 17.30 ms; water bands: median 10.60 ms, p95 12.50 ms, max 13.30 ms
+skip 128, frame: median 13.20 ms, p95 15.00 ms, max 16.00 ms; water bands: median 10.00 ms, p95 11.70 ms, max 12.70 ms
+skip 4, frame: median 9.30 ms, p95 10.70 ms, max 12.00 ms; water bands: median 5.80 ms, p95 7.20 ms, max 7.70 ms
+skip 132, frame: median 9.30 ms, p95 10.80 ms, max 12.10 ms; water bands: median 5.70 ms, p95 7.20 ms, max 8.80 ms

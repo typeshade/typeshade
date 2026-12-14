@@ -1,0 +1,7 @@
+frametime B18: 1920x1080, 600 frames, post taa, 2 submission(s) per frame (their sum, so 2 submit floor(s)), adapter nvidia / turing
+submit to done (GPU, with the submit floor): median 8.60 ms, p95 10.60 ms, max 11.80 ms
+host work before submit: median 0.50 ms, p95 0.70 ms, max 0.90 ms
+host + submit to done: median 9.00 ms, p95 11.10 ms, max 12.50 ms
+floor: a frame that only clears: median 5.70 ms, p95 7.40 ms, max 7.70 ms
+frames above 8 ms 470, above 10 ms 64; host + submit above 16.6 ms 0
+queue submissions in the frame phase: 1200 for 600 frames

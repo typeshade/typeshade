@@ -1,0 +1,9 @@
+frametime gafter-S1: 1920x1080, 600 frames, post taa, 2 submissions per frame (their sum, so 2 submit floors), adapter nvidia / turing
+submit to done (GPU, with the submit floor): median 10.20 ms, p95 13.00 ms, max 16.00 ms
+submission 1: median 5.50 ms, p95 7.30 ms, max 9.20 ms
+submission 2: median 4.50 ms, p95 6.90 ms, max 8.60 ms
+host work before submit: median 0.80 ms, p95 1.10 ms, max 2.40 ms
+host + submit to done: median 11.00 ms, p95 13.70 ms, max 17.30 ms
+floor: a frame that only clears: median 4.10 ms, p95 5.70 ms, max 6.20 ms
+frames above 8 ms 577, above 10 ms 332; host + submit above 16.6 ms 1
+queue submissions in the frame phase: 1200 for 600 frames

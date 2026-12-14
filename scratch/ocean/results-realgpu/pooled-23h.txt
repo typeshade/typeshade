@@ -1,0 +1,2 @@
+error-table-23h full p0 block: n 720 | R 3.16 / 2.95 | G 4.41 / 4.19 | B 3.45 / 2.88 | noise 0.37 / 1.45 / 2.05
+error-table-23h full p0 pixel: n 50543 | R 4.35 / 2.77 | G 8.67 / 4.31 | B 10.00 / 3.54 | noise 1.84 / 9.09 / 12.17

@@ -1,0 +1,19 @@
+frametime ft30-control600: 1920x1080, 600 frames, post taa, 4 submissions per frame (their sum, so 4 submit floors), adapter nvidia / turing
+submit to done (GPU, with the submit floor): median 12.90 ms, p95 15.20 ms, max 16.80 ms
+submission 1: median 3.60 ms, p95 5.80 ms, max 6.00 ms
+submission 2: median 2.90 ms, p95 3.90 ms, max 4.60 ms
+submission 3: median 2.90 ms, p95 3.90 ms, max 4.70 ms
+submission 4: median 2.90 ms, p95 3.90 ms, max 4.70 ms
+host work before submit: median 0.70 ms, p95 1.10 ms, max 2.60 ms
+host + submit to done: median 13.70 ms, p95 15.90 ms, max 18.00 ms
+floor: a frame that only clears: median 3.60 ms, p95 4.70 ms, max 4.80 ms
+frames above 8 ms 600, above 10 ms 600; host + submit above 16.6 ms 8
+queue submissions in the frame phase: 2400 for 600 frames
+frame 69: 17.0 = host 0.7 + 5.6 + 3.9 + 2.9 + 3.9
+frame 76: 17.1 = host 0.9 + 5.8 + 2.8 + 3.0 + 4.6
+frame 108: 17.2 = host 0.9 + 4.5 + 3.9 + 4.2 + 3.7
+frame 181: 17.1 = host 2.6 + 2.7 + 4.0 + 3.1 + 4.7
+frame 308: 16.9 = host 0.7 + 5.6 + 3.8 + 3.9 + 2.9
+frame 314: 17.0 = host 0.6 + 5.8 + 3.8 + 3.2 + 3.6
+frame 424: 17.5 = host 0.7 + 4.6 + 4.0 + 4.4 + 3.8
+frame 467: 18.0 = host 2.1 + 3.8 + 4.5 + 4.7 + 2.9

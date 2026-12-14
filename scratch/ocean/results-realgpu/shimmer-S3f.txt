@@ -1,0 +1,7 @@
+shimmer S3f: 1920x1080, 32 frames after 24, sea frozen, water pixels 1721397; luminance 0..255 of the displayed frame
+skip 0 near 0.5: variance 10.75, second difference 4.269, pixels with deviation above 6 6.69%, mean 169.73
+skip 4096 near 0.5: variance 9.77, second difference 3.521, pixels with deviation above 6 5.89%, mean 146.46
+skip 2 near 0.5: variance 7.26, second difference 2.231, pixels with deviation above 6 4.16%, mean 171.00
+skip 12 near 0.5: variance 5.32, second difference 3.220, pixels with deviation above 6 3.92%, mean 162.64
+skip 16384 near 0.5: variance 10.76, second difference 4.276, pixels with deviation above 6 6.68%, mean 170.05
+skip 0 near 0.1: variance 0.90, second difference 0.845, pixels with deviation above 6 0.39%, mean 169.73

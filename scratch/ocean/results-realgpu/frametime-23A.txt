@@ -1,0 +1,9 @@
+frametime 23A: 1920x1080, 600 frames, post taa, 2 submissions per frame (their sum, so 2 submit floors), adapter nvidia / turing
+submit to done (GPU, with the submit floor): median 8.00 ms, p95 9.60 ms, max 12.50 ms
+submission 1: median 3.50 ms, p95 4.50 ms, max 6.10 ms
+submission 2: median 4.70 ms, p95 6.00 ms, max 7.50 ms
+host work before submit: median 0.50 ms, p95 0.80 ms, max 1.60 ms
+host + submit to done: median 8.50 ms, p95 10.20 ms, max 12.90 ms
+floor: a frame that only clears: median 3.30 ms, p95 4.50 ms, max 5.10 ms
+frames above 8 ms 282, above 10 ms 18; host + submit above 16.6 ms 0
+queue submissions in the frame phase: 1200 for 600 frames

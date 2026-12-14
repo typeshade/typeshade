@@ -1,0 +1,11 @@
+shimmer A0f: 1920x1080, 32 frames after 24, sea frozen, water pixels 1260009; luminance 0..255 of the displayed frame
+skip 0 near 0.5: variance 10.13, second difference 4.518, pixels with deviation above 6 3.51%, mean 119.61
+skip 4096 near 0.5: variance 10.13, second difference 4.517, pixels with deviation above 6 3.51%, mean 119.60
+skip 2 near 0.5: variance 6.61, second difference 2.144, pixels with deviation above 6 2.49%, mean 118.21
+skip 16384 near 0.5: variance 10.20, second difference 4.514, pixels with deviation above 6 3.43%, mean 120.72
+skip 32768 near 0.5: variance 10.08, second difference 4.490, pixels with deviation above 6 3.48%, mean 119.52
+skip 65536 near 0.5: variance 10.09, second difference 4.484, pixels with deviation above 6 3.49%, mean 119.46
+skip 12 near 0.5: variance 4.96, second difference 3.879, pixels with deviation above 6 1.57%, mean 116.64
+skip 131072 near 0.5: variance 10.06, second difference 4.487, pixels with deviation above 6 3.45%, mean 119.49
+skip 0 near 0.1: variance 2.15, second difference 1.051, pixels with deviation above 6 0.65%, mean 119.47
+skip 0 near 0.5: variance 10.13, second difference 4.518, pixels with deviation above 6 3.51%, mean 119.61

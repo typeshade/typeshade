@@ -1,0 +1,484 @@
+FULL variant: reference includes every sun disc path.
+error-table: error of the present analytic path (scratch/ocean water.shade.ts fs) against the reference path tracer (pathtrace.shade.ts), 4 scenes
+commit 9c7a770ca, branch claude/scratch-ocean-measurement, analysis 2026-12-10
+adapter: nvidia / turing / ; HeadlessChrome/158.0.0.0
+wind 12 m/s, wave time 10 s, sun elevation 0.5 rad azimuth 2.9 rad, chlorophyll 0.2, exposure 4, medium rule 0 (a = Kd - bb, c = a + b), present water mesh 320x180
+units: 8-bit sRGB (0..255) after display(); signed = present - reference; mean|e|, p95|e|, max|e| are of the absolute error
+block variant: 8x8 blocks, mean in linear light then display; reference = mean of two seeds; noise = seed A vs seed B in the same units (the noise of the two-seed mean is about half of it: inference)
+water mask: camera ray (pixel centre) hits the water surface before the bed/land/sky, hit distance <= 8000 m, refracted ray not lost, reference lost+stuck fraction <= 0.005
+tau_c = c_c x path; path = length of the refracted ray from the surface hit to the bed (cap 300 m, no bed within the cap = deep, tau = inf); table 'rule': c = (Kd - bb) + b (reference medium rule 0); table 'att': c = O.attenuation (present)
+
+== scenes
+A17: 192x108, 2000 spp x 2 seeds 1,7920; camera -468.0,3.4,416.1; water-valid pixels 12521/20736 (not water 8215, beyond 8000 m 0, refracted lost 0, lost rays 0); blocks 168; distance m min/p5/med/p95/max 6/7/12/93/544; vertical depth m -0.01/1.78/2.07/2.77/31.49; refracted ray ends: bed 12521, deep 0, surface 0
+B17: 192x108, 2000 spp x 2 seeds 1,7920; camera -916.5,4.0,-911.3; water-valid pixels 13248/20736 (not water 7434, beyond 8000 m 0, refracted lost 0, lost rays 54); blocks 192; distance m min/p5/med/p95/max 7/8/14/114/462; vertical depth m 3.81/44.15/46.53/47.30/47.56; refracted ray ends: bed 13248, deep 0, surface 0
+C17: 192x108, 2000 spp x 2 seeds 1,7920; camera -916.5,4.0,-911.3; water-valid pixels 13248/20736 (not water 7434, beyond 8000 m 0, refracted lost 0, lost rays 54); blocks 192; distance m min/p5/med/p95/max 6/7/14/102/444; vertical depth m 4.64/43.72/46.74/47.58/47.87; refracted ray ends: bed 13248, deep 0, surface 0
+D17: 192x108, 2000 spp x 2 seeds 1,7920; camera -916.5,2.0,-911.3; water-valid pixels 11526/20736 (not water 9162, beyond 8000 m 0, refracted lost 0, lost rays 48); blocks 168; distance m min/p5/med/p95/max 4/4/8/65/559; vertical depth m 3.93/45.22/46.48/47.09/47.26; refracted ray ends: bed 11526, deep 0, surface 0
+
+== per-scene statistics, variant p0: foam off, analytic sun on (primary)
+ scene A17
+  pixel                     R mean 3.23 | mean|e| 4.49 | p95 12.56 | max 86.57   G mean 4.86 | mean|e| 10.62 | p95 27.03 | max 89.27   B mean 3.84 | mean|e| 8.11 | p95 20.32 | max 62.99
+  block 8x8                 R mean 2.85 | mean|e| 2.87 | p95 7.09 | max 13.50   G mean 4.79 | mean|e| 5.04 | p95 10.03 | max 13.74   B mean 3.78 | mean|e| 4.01 | p95 8.42 | max 11.34
+  noise A-B pixel           R mean -0.07 | mean|e| 3.06 | p95 11.31 | max 77.95   G mean -0.18 | mean|e| 13.69 | p95 34.86 | max 79.40   B mean -0.18 | mean|e| 10.33 | p95 27.98 | max 76.36
+  noise A-B block 8x8       R mean -0.05 | mean|e| 0.51 | p95 1.41 | max 2.22   G mean -0.22 | mean|e| 1.74 | p95 4.95 | max 6.65   B mean -0.21 | mean|e| 1.40 | p95 3.85 | max 5.12
+ scene B17
+  pixel                     R mean 1.84 | mean|e| 3.68 | p95 12.59 | max 35.13   G mean 2.12 | mean|e| 7.61 | p95 19.86 | max 48.65   B mean 2.12 | mean|e| 10.96 | p95 24.72 | max 74.91
+  block 8x8                 R mean 2.12 | mean|e| 2.61 | p95 11.42 | max 13.08   G mean 2.10 | mean|e| 3.62 | p95 11.40 | max 15.76   B mean 1.50 | mean|e| 3.55 | p95 9.19 | max 13.33
+  noise A-B pixel           R mean -0.01 | mean|e| 1.34 | p95 8.77 | max 35.67   G mean -0.07 | mean|e| 8.06 | p95 28.88 | max 73.45   B mean -0.13 | mean|e| 13.30 | p95 45.59 | max 99.78
+  noise A-B block 8x8       R mean 0.01 | mean|e| 0.34 | p95 0.82 | max 1.28   G mean -0.10 | mean|e| 1.59 | p95 3.83 | max 5.34   B mean -0.19 | mean|e| 2.61 | p95 6.00 | max 8.41
+ scene C17
+  pixel                     R mean 1.76 | mean|e| 3.82 | p95 10.72 | max 64.50   G mean 2.25 | mean|e| 9.58 | p95 22.02 | max 60.30   B mean 2.65 | mean|e| 15.62 | p95 32.96 | max 88.37
+  block 8x8                 R mean 1.97 | mean|e| 2.42 | p95 8.50 | max 11.07   G mean 1.62 | mean|e| 3.17 | p95 8.86 | max 10.92   B mean 1.09 | mean|e| 3.32 | p95 8.70 | max 11.36
+  noise A-B pixel           R mean 0.03 | mean|e| 2.46 | p95 14.93 | max 104.24   G mean -0.05 | mean|e| 12.89 | p95 39.58 | max 103.25   B mean -0.13 | mean|e| 22.85 | p95 66.87 | max 138.62
+  noise A-B block 8x8       R mean 0.03 | mean|e| 0.51 | p95 1.40 | max 2.57   G mean -0.04 | mean|e| 2.11 | p95 5.21 | max 8.90   B mean -0.17 | mean|e| 3.77 | p95 8.93 | max 13.85
+ scene D17
+  pixel                     R mean 1.88 | mean|e| 3.76 | p95 14.45 | max 31.20   G mean 1.64 | mean|e| 4.06 | p95 13.35 | max 30.41   B mean 0.67 | mean|e| 2.22 | p95 6.21 | max 15.55
+  block 8x8                 R mean 2.07 | mean|e| 2.76 | p95 11.24 | max 16.80   G mean 1.84 | mean|e| 2.90 | p95 9.93 | max 14.87   B mean 0.75 | mean|e| 1.41 | p95 3.95 | max 5.48
+  noise A-B pixel           R mean -0.01 | mean|e| 0.39 | p95 1.08 | max 13.58   G mean -0.01 | mean|e| 0.92 | p95 6.11 | max 21.45   B mean -0.00 | mean|e| 0.60 | p95 3.27 | max 19.19
+  noise A-B block 8x8       R mean -0.01 | mean|e| 0.09 | p95 0.26 | max 0.44   G mean -0.01 | mean|e| 0.24 | p95 0.55 | max 1.15   B mean -0.00 | mean|e| 0.12 | p95 0.27 | max 0.51
+
+== per-scene statistics, variant p1: foam off, analytic sun off
+ scene A17
+  pixel                     R mean 3.06 | mean|e| 4.46 | p95 12.56 | max 86.57   G mean 4.76 | mean|e| 10.62 | p95 27.03 | max 89.27   B mean 3.76 | mean|e| 8.10 | p95 20.40 | max 62.99
+  block 8x8                 R mean 2.73 | mean|e| 2.83 | p95 7.09 | max 13.50   G mean 4.72 | mean|e| 4.99 | p95 10.03 | max 13.74   B mean 3.73 | mean|e| 3.97 | p95 8.42 | max 11.34
+ scene B17
+  pixel                     R mean 1.84 | mean|e| 3.68 | p95 12.59 | max 35.13   G mean 2.12 | mean|e| 7.61 | p95 19.86 | max 48.65   B mean 2.12 | mean|e| 10.96 | p95 24.72 | max 74.91
+  block 8x8                 R mean 2.12 | mean|e| 2.61 | p95 11.42 | max 13.08   G mean 2.10 | mean|e| 3.62 | p95 11.40 | max 15.76   B mean 1.50 | mean|e| 3.55 | p95 9.19 | max 13.33
+ scene C17
+  pixel                     R mean 1.08 | mean|e| 3.86 | p95 10.77 | max 69.01   G mean 1.61 | mean|e| 9.68 | p95 22.45 | max 68.47   B mean 2.18 | mean|e| 15.66 | p95 33.52 | max 88.37
+  block 8x8                 R mean 1.57 | mean|e| 2.40 | p95 8.35 | max 14.63   G mean 1.24 | mean|e| 3.27 | p95 8.89 | max 13.31   B mean 0.82 | mean|e| 3.46 | p95 9.04 | max 11.63
+ scene D17
+  pixel                     R mean 1.88 | mean|e| 3.76 | p95 14.45 | max 31.20   G mean 1.64 | mean|e| 4.06 | p95 13.35 | max 30.41   B mean 0.67 | mean|e| 2.22 | p95 6.21 | max 15.55
+  block 8x8                 R mean 2.07 | mean|e| 2.76 | p95 11.24 | max 16.80   G mean 1.84 | mean|e| 2.90 | p95 9.93 | max 14.87   B mean 0.75 | mean|e| 1.41 | p95 3.95 | max 5.48
+
+== per-scene statistics, variant p2: foam on, analytic sun on (full present)
+ scene A17
+  pixel                     R mean 12.37 | mean|e| 13.46 | p95 63.95 | max 149.28   G mean 10.56 | mean|e| 15.46 | p95 48.48 | max 119.20   B mean 8.42 | mean|e| 12.08 | p95 37.25 | max 102.55
+  block 8x8                 R mean 14.82 | mean|e| 14.84 | p95 60.61 | max 116.03   G mean 11.93 | mean|e| 12.18 | p95 40.69 | max 73.97   B mean 9.43 | mean|e| 9.65 | p95 31.85 | max 67.73
+ scene B17
+  pixel                     R mean 2.42 | mean|e| 4.22 | p95 13.39 | max 153.73   G mean 2.58 | mean|e| 8.05 | p95 20.74 | max 141.12   B mean 2.46 | mean|e| 11.24 | p95 25.56 | max 117.67
+  block 8x8                 R mean 2.95 | mean|e| 3.44 | p95 18.61 | max 26.64   G mean 2.74 | mean|e| 4.21 | p95 16.95 | max 24.84   B mean 1.94 | mean|e| 3.92 | p95 11.18 | max 18.13
+ scene C17
+  pixel                     R mean 5.41 | mean|e| 7.33 | p95 23.89 | max 195.22   G mean 5.33 | mean|e| 12.34 | p95 30.25 | max 189.43   B mean 5.11 | mean|e| 17.57 | p95 38.92 | max 176.87
+  block 8x8                 R mean 7.86 | mean|e| 8.28 | p95 33.86 | max 118.55   G mean 6.48 | mean|e| 7.89 | p95 29.95 | max 104.84   B mean 4.74 | mean|e| 6.76 | p95 21.60 | max 86.03
+ scene D17
+  pixel                     R mean 1.89 | mean|e| 3.77 | p95 14.47 | max 31.20   G mean 1.64 | mean|e| 4.06 | p95 13.35 | max 30.41   B mean 0.67 | mean|e| 2.22 | p95 6.21 | max 15.55
+  block 8x8                 R mean 2.08 | mean|e| 2.77 | p95 11.32 | max 16.80   G mean 1.84 | mean|e| 2.91 | p95 9.93 | max 14.87   B mean 0.76 | mean|e| 1.41 | p95 3.96 | max 5.48
+
+== per-scene statistics, variant n0: foam off, analytic sun on, no sub-grid slope
+ scene A17
+  pixel                     R mean 10.43 | mean|e| 11.63 | p95 40.34 | max 106.68   G mean 11.59 | mean|e| 16.22 | p95 42.97 | max 95.98   B mean 12.73 | mean|e| 15.62 | p95 40.24 | max 70.82
+  block 8x8                 R mean 8.53 | mean|e| 8.68 | p95 29.71 | max 48.22   G mean 10.04 | mean|e| 10.35 | p95 29.51 | max 45.87   B mean 11.61 | mean|e| 11.82 | p95 31.88 | max 44.12
+ scene B17
+  pixel                     R mean 6.68 | mean|e| 7.47 | p95 24.61 | max 45.76   G mean 8.76 | mean|e| 12.43 | p95 32.31 | max 63.16   B mean 9.27 | mean|e| 15.33 | p95 33.67 | max 75.50
+  block 8x8                 R mean 7.22 | mean|e| 7.41 | p95 23.17 | max 26.03   G mean 9.18 | mean|e| 10.10 | p95 28.24 | max 31.82   B mean 9.06 | mean|e| 10.36 | p95 25.33 | max 29.03
+ scene C17
+  pixel                     R mean 6.96 | mean|e| 8.64 | p95 23.52 | max 69.55   G mean 9.41 | mean|e| 14.69 | p95 34.34 | max 69.67   B mean 10.58 | mean|e| 19.78 | p95 41.53 | max 89.56
+  block 8x8                 R mean 7.68 | mean|e| 8.18 | p95 19.72 | max 22.04   G mean 9.53 | mean|e| 10.87 | p95 24.03 | max 27.62   B mean 9.64 | mean|e| 11.40 | p95 23.50 | max 28.96
+ scene D17
+  pixel                     R mean 6.58 | mean|e| 7.37 | p95 25.82 | max 47.22   G mean 7.01 | mean|e| 8.10 | p95 24.88 | max 43.64   B mean 4.21 | mean|e| 4.70 | p95 12.70 | max 23.30
+  block 8x8                 R mean 7.23 | mean|e| 7.41 | p95 23.27 | max 28.88   G mean 7.71 | mean|e| 8.00 | p95 21.45 | max 27.45   B mean 4.56 | mean|e| 4.72 | p95 9.96 | max 12.88
+
+== per-scene statistics, variant v0: p0 plus the slope change inside a pixel
+ scene A17
+  pixel                     R mean 3.23 | mean|e| 4.49 | p95 12.57 | max 86.57   G mean 4.86 | mean|e| 10.62 | p95 27.03 | max 89.27   B mean 3.84 | mean|e| 8.10 | p95 20.32 | max 62.99
+  block 8x8                 R mean 2.85 | mean|e| 2.87 | p95 7.08 | max 13.50   G mean 4.79 | mean|e| 5.04 | p95 10.03 | max 13.74   B mean 3.78 | mean|e| 4.00 | p95 8.41 | max 11.34
+ scene B17
+  pixel                     R mean 1.84 | mean|e| 3.68 | p95 12.57 | max 35.13   G mean 2.11 | mean|e| 7.61 | p95 19.86 | max 48.66   B mean 2.11 | mean|e| 10.95 | p95 24.73 | max 74.91
+  block 8x8                 R mean 2.11 | mean|e| 2.61 | p95 11.42 | max 13.08   G mean 2.09 | mean|e| 3.61 | p95 11.40 | max 15.76   B mean 1.50 | mean|e| 3.55 | p95 9.19 | max 13.33
+ scene C17
+  pixel                     R mean 1.76 | mean|e| 3.81 | p95 10.71 | max 64.49   G mean 2.25 | mean|e| 9.58 | p95 22.02 | max 60.30   B mean 2.64 | mean|e| 15.62 | p95 32.96 | max 88.37
+  block 8x8                 R mean 1.97 | mean|e| 2.42 | p95 8.50 | max 11.11   G mean 1.62 | mean|e| 3.17 | p95 8.86 | max 10.92   B mean 1.08 | mean|e| 3.32 | p95 8.70 | max 11.36
+ scene D17
+  pixel                     R mean 1.86 | mean|e| 3.75 | p95 14.43 | max 30.97   G mean 1.62 | mean|e| 4.05 | p95 13.33 | max 30.41   B mean 0.66 | mean|e| 2.22 | p95 6.19 | max 15.55
+  block 8x8                 R mean 2.06 | mean|e| 2.75 | p95 11.24 | max 16.80   G mean 1.82 | mean|e| 2.90 | p95 9.92 | max 14.87   B mean 0.74 | mean|e| 1.40 | p95 3.95 | max 5.47
+
+== variant p0 (foam off, analytic sun on (primary)), all scenes pooled, binned by tau = c(rule) x path
+ channel R: bin | blocks: n, signed, mean|e|, p95 | noise(A-B) block mean|e| | verdict | pixels: n, signed, mean|e|, p95
+  [   0,0.25) |     0      -      -      - |     - | few                |      6 -34.87  34.87  43.95
+  [0.25, 0.5) |     0      -      -      - |     - | few                |     32  -2.08  20.56  83.34
+  [ 0.5,   1) |     0      -      -      - |     - | few                |    116   8.44  13.63  39.75
+  [   1,   2) |   101   1.67   1.70   3.14 |  0.61 | over by 0.399      |   7873   2.11   3.68  11.37
+  [   2,   4) |    67   4.62   4.62   9.67 |  0.37 | over by 3.438      |   4378   5.08   5.46  13.22
+  [   4,   8) |     0      -      -      - |     - | few                |    230   0.42   9.09  23.91
+  [   8, inf) |   552   2.06   2.59   9.87 |  0.32 | over by 1.427      |  37908   1.85   3.73  12.20
+ channel G: bin | blocks: n, signed, mean|e|, p95 | noise(A-B) block mean|e| | verdict | pixels: n, signed, mean|e|, p95
+  [   0,0.25) |     0      -      -      - |     - | few                |    107   0.07  12.96  30.06
+  [0.25, 0.5) |    10   2.50   2.97   5.08 |  2.17 | over by 0.885      |   1556   2.73  10.84  27.63
+  [ 0.5,   1) |   158   4.93   5.17  10.13 |  1.72 | over by 3.315      |  10590   5.13  10.56  26.98
+  [   1,   2) |     0      -      -      - |     - | few                |    320   9.75  11.77  27.42
+  [   2,   4) |     0      -      -      - |     - | few                |    167  13.64  14.98  33.94
+  [   4,   8) |     0      -      -      - |     - | few                |    141  14.60  15.73  33.76
+  [   8, inf) |   552   1.85   3.24   9.78 |  1.36 | over by 1.564      |  37662   1.90   7.14  19.25
+ channel B: bin | blocks: n, signed, mean|e|, p95 | noise(A-B) block mean|e| | verdict | pixels: n, signed, mean|e|, p95
+  [   0,0.25) |     0      -      -      - |     - | few                |    109   1.66  10.06  29.61
+  [0.25, 0.5) |    33   1.51   2.20   6.04 |  1.64 | over by 0.379      |   3017   1.62   7.77  19.89
+  [ 0.5,   1) |   135   4.34   4.45   8.45 |  1.34 | over by 2.779      |   9173   4.51   8.14  20.47
+  [   1,   2) |     0      -      -      - |     - | few                |    289   8.66  10.89  23.23
+  [   2,   4) |     0      -      -      - |     - | few                |    160  11.36  13.91  31.49
+  [   4,   8) |     0      -      -      - |     - | few                |    145  10.96  14.34  31.05
+  [   8, inf) |   552   1.13   2.82   7.77 |  2.26 | over by 0.692      |  37650   1.77   9.89  26.90
+
+== variant p0, all scenes pooled, binned by tau = O.attenuation x path
+ channel R: bin | blocks: n, signed, mean|e|, p95 | noise(A-B) block mean|e| | verdict | pixels: n, signed, mean|e|, p95
+  [   0,0.25) |     0      -      -      - |     - | few                |      9 -47.13  47.13  86.57
+  [0.25, 0.5) |     0      -      -      - |     - | few                |     51   4.97  16.71  52.41
+  [ 0.5,   1) |     0      -      -      - |     - | few                |    113   8.44  11.66  35.08
+  [   1,   2) |   157   2.75   2.77   7.15 |  0.53 | over by 1.508      |  10881   2.75   4.00  11.70
+  [   2,   4) |    11   4.24   4.24   7.09 |  0.31 | over by 3.08       |   1429   6.20   6.95  14.08
+  [   4,   8) |     0      -      -      - |     - | few                |    215   1.55   7.81  20.84
+  [   8, inf) |   552   2.06   2.59   9.87 |  0.32 | over by 1.427      |  37845   1.85   3.73  12.20
+ channel G: bin | blocks: n, signed, mean|e|, p95 | noise(A-B) block mean|e| | verdict | pixels: n, signed, mean|e|, p95
+  [   0,0.25) |   104   3.26   3.67   8.37 |  1.98 | over by 1.68       |   8376   3.47  10.54  26.95
+  [0.25, 0.5) |    64   7.27   7.27  10.37 |  1.36 | over by 5.591      |   4036   7.71  10.83  27.91
+  [ 0.5,   1) |     0      -      -      - |     - | few                |    230  10.30  12.44  26.22
+  [   1,   2) |     0      -      -      - |     - | few                |    183  15.89  16.95  34.59
+  [   2,   4) |     0      -      -      - |     - | few                |    492   8.74  11.26  29.20
+  [   4,   8) |   552   1.85   3.24   9.78 |  1.36 | over by 1.564      |  37226   1.83   7.09  19.20
+  [   8, inf) |     0      -      -      - |     - | few                |      0      -      -      -
+ channel B: bin | blocks: n, signed, mean|e|, p95 | noise(A-B) block mean|e| | verdict | pixels: n, signed, mean|e|, p95
+  [   0,0.25) |   168   3.78   4.01   8.42 |  1.40 | over by 2.308      |  12287   3.77   8.07  20.34
+  [0.25, 0.5) |     0      -      -      - |     - | few                |    295   8.62  10.86  23.23
+  [ 0.5,   1) |     0      -      -      - |     - | few                |    166  11.46  13.93  31.47
+  [   1,   2) |     0      -      -      - |     - | few                |    140  10.96  14.45  31.22
+  [   2,   4) |   552   1.13   2.82   7.77 |  2.26 | over by 0.692      |  37413   1.70   9.84  26.61
+  [   4,   8) |     0      -      -      - |     - | few                |    242  13.26  18.80  36.21
+  [   8, inf) |     0      -      -      - |     - | few                |      0      -      -      -
+
+== variant p0, all scenes pooled, binned by camera distance (m)
+ channel R: bin | blocks: n, signed, mean|e|, p95 | noise(A-B) block mean|e| | verdict | pixels: n, signed, mean|e|, p95
+  [   0,  50) |   639   1.39   1.85   5.86 |  0.36 | over by 0.671      |  43568   1.12   3.03   9.72
+  [  50, 100) |    58   8.95   8.95  15.14 |  0.33 | over by 7.783      |   4686   9.70   9.81  18.66
+  [ 100, 200) |    23   9.05   9.05  12.83 |  0.52 | over by 7.792      |   1473   8.67   9.29  14.42
+  [ 200, 400) |     0      -      -      - |     - | few                |    650   4.68   8.54  14.12
+  [ 400, 800) |     0      -      -      - |     - | few                |    166  -0.53  10.16  27.65
+  [ 800,1600) |     0      -      -      - |     - | few                |      0      -      -      -
+  [1600, inf) |     0      -      -      - |     - | few                |      0      -      -      -
+ channel G: bin | blocks: n, signed, mean|e|, p95 | noise(A-B) block mean|e| | verdict | pixels: n, signed, mean|e|, p95
+  [   0,  50) |   639   1.78   3.05   8.30 |  1.46 | over by 1.322      |  43568   1.60   7.50  20.55
+  [  50, 100) |    58   8.23   8.23  14.87 |  1.37 | over by 6.547      |   4686  10.02  11.75  24.10
+  [ 100, 200) |    23   9.13   9.13  14.15 |  1.40 | over by 7.425      |   1473   7.91   9.87  19.86
+  [ 200, 400) |     0      -      -      - |     - | few                |    650  12.56  14.50  34.80
+  [ 400, 800) |     0      -      -      - |     - | few                |    166   6.09   9.88  23.20
+  [ 800,1600) |     0      -      -      - |     - | few                |      0      -      -      -
+  [1600, inf) |     0      -      -      - |     - | few                |      0      -      -      -
+ channel B: bin | blocks: n, signed, mean|e|, p95 | noise(A-B) block mean|e| | verdict | pixels: n, signed, mean|e|, p95
+  [   0,  50) |   639   1.32   2.83   7.08 |  2.04 | over by 0.808      |  43568   1.57   9.13  24.53
+  [  50, 100) |    58   4.49   4.58  11.44 |  1.98 | over by 2.585      |   4686   7.25  11.90  28.85
+  [ 100, 200) |    23   6.84   6.84  10.79 |  2.67 | over by 4.509      |   1473   5.69  10.35  24.71
+  [ 200, 400) |     0      -      -      - |     - | few                |    650  10.54  13.54  31.47
+  [ 400, 800) |     0      -      -      - |     - | few                |    166   7.30  10.32  20.68
+  [ 800,1600) |     0      -      -      - |     - | few                |      0      -      -      -
+  [1600, inf) |     0      -      -      - |     - | few                |      0      -      -      -
+
+== variant p0, scene A17, binned by tau = c(rule) x path
+ channel R: bin | blocks: n, signed, mean|e|, p95 | noise(A-B) block mean|e| | verdict | pixels: n, signed, mean|e|, p95
+  [   0,0.25) |     0      -      -      - |     - |                    |      6 -34.87  34.87  43.95
+  [0.25, 0.5) |     0      -      -      - |     - |                    |     32  -2.08  20.56  83.34
+  [ 0.5,   1) |     0      -      -      - |     - |                    |    116   8.44  13.63  39.75
+  [   1,   2) |   101   1.67   1.70   3.14 |  0.61 |                    |   7873   2.11   3.68  11.37
+  [   2,   4) |    67   4.62   4.62   9.67 |  0.37 |                    |   4374   5.09   5.46  13.22
+  [   4,   8) |     0      -      -      - |     - |                    |     84   7.17   7.28   9.32
+  [   8, inf) |     0      -      -      - |     - |                    |     36   7.55   7.55   9.24
+ channel G: bin | blocks: n, signed, mean|e|, p95 | noise(A-B) block mean|e| | verdict | pixels: n, signed, mean|e|, p95
+  [   0,0.25) |     0      -      -      - |     - |                    |    107   0.07  12.96  30.06
+  [0.25, 0.5) |    10   2.50   2.97   5.08 |  2.17 |                    |   1556   2.73  10.84  27.63
+  [ 0.5,   1) |   158   4.93   5.17  10.13 |  1.72 |                    |  10590   5.13  10.56  26.98
+  [   1,   2) |     0      -      -      - |     - |                    |    211   9.79  11.44  27.42
+  [   2,   4) |     0      -      -      - |     - |                    |     33   3.62   7.90  14.85
+  [   4,   8) |     0      -      -      - |     - |                    |      8   3.37   6.89  13.79
+  [   8, inf) |     0      -      -      - |     - |                    |     16   6.71   8.23  13.31
+ channel B: bin | blocks: n, signed, mean|e|, p95 | noise(A-B) block mean|e| | verdict | pixels: n, signed, mean|e|, p95
+  [   0,0.25) |     0      -      -      - |     - |                    |    109   1.66  10.06  29.61
+  [0.25, 0.5) |    33   1.51   2.20   6.04 |  1.64 |                    |   3017   1.62   7.77  19.89
+  [ 0.5,   1) |   135   4.34   4.45   8.45 |  1.34 |                    |   9173   4.51   8.14  20.47
+  [   1,   2) |     0      -      -      - |     - |                    |    168   7.45   9.71  19.88
+  [   2,   4) |     0      -      -      - |     - |                    |     30   6.61  11.10  17.81
+  [   4,   8) |     0      -      -      - |     - |                    |     10   7.80  11.04  17.97
+  [   8, inf) |     0      -      -      - |     - |                    |     14   9.17  11.33  17.25
+
+== variant p0, scene A17, binned by camera distance (m)
+ channel R: bin | blocks: n, signed, mean|e|, p95 | noise(A-B) block mean|e| | verdict | pixels: n, signed, mean|e|, p95
+  [   0,  50) |   168   2.85   2.87   7.09 |  0.51 |                    |  11071   2.38   3.63   9.39
+  [  50, 100) |     0      -      -      - |     - |                    |    866  11.28  11.30  17.96
+  [ 100, 200) |     0      -      -      - |     - |                    |    330   8.81  11.34  23.17
+  [ 200, 400) |     0      -      -      - |     - |                    |    158   5.70  10.34  14.67
+  [ 400, 800) |     0      -      -      - |     - |                    |     96   5.09   7.98   9.54
+  [ 800,1600) |     0      -      -      - |     - |                    |      0      -      -      -
+  [1600, inf) |     0      -      -      - |     - |                    |      0      -      -      -
+ channel G: bin | blocks: n, signed, mean|e|, p95 | noise(A-B) block mean|e| | verdict | pixels: n, signed, mean|e|, p95
+  [   0,  50) |   168   4.79   5.04  10.03 |  1.74 |                    |  11071   4.36  10.56  27.12
+  [  50, 100) |     0      -      -      - |     - |                    |    866  10.60  11.79  27.83
+  [ 100, 200) |     0      -      -      - |     - |                    |    330   6.31  10.19  24.33
+  [ 200, 400) |     0      -      -      - |     - |                    |    158   5.64  10.84  26.13
+  [ 400, 800) |     0      -      -      - |     - |                    |     96   4.58   8.41  20.32
+  [ 800,1600) |     0      -      -      - |     - |                    |      0      -      -      -
+  [1600, inf) |     0      -      -      - |     - |                    |      0      -      -      -
+ channel B: bin | blocks: n, signed, mean|e|, p95 | noise(A-B) block mean|e| | verdict | pixels: n, signed, mean|e|, p95
+  [   0,  50) |   168   3.78   4.01   8.42 |  1.40 |                    |  11071   3.48   7.99  20.31
+  [  50, 100) |     0      -      -      - |     - |                    |    866   7.88   9.02  20.24
+  [ 100, 200) |     0      -      -      - |     - |                    |    330   3.97   8.66  24.75
+  [ 200, 400) |     0      -      -      - |     - |                    |    158   5.40   9.04  19.88
+  [ 400, 800) |     0      -      -      - |     - |                    |     96   6.39   9.47  17.97
+  [ 800,1600) |     0      -      -      - |     - |                    |      0      -      -      -
+  [1600, inf) |     0      -      -      - |     - |                    |      0      -      -      -
+
+== variant p0, scene B17, binned by tau = c(rule) x path
+ channel R: bin | blocks: n, signed, mean|e|, p95 | noise(A-B) block mean|e| | verdict | pixels: n, signed, mean|e|, p95
+  [   0,0.25) |     0      -      -      - |     - |                    |      0      -      -      -
+  [0.25, 0.5) |     0      -      -      - |     - |                    |      0      -      -      -
+  [ 0.5,   1) |     0      -      -      - |     - |                    |      0      -      -      -
+  [   1,   2) |     0      -      -      - |     - |                    |      0      -      -      -
+  [   2,   4) |     0      -      -      - |     - |                    |      3   0.83   7.72  10.34
+  [   4,   8) |     0      -      -      - |     - |                    |     92  -4.56  10.68  26.45
+  [   8, inf) |   192   2.12   2.61  11.42 |  0.34 |                    |  13153   1.89   3.63  12.49
+ channel G: bin | blocks: n, signed, mean|e|, p95 | noise(A-B) block mean|e| | verdict | pixels: n, signed, mean|e|, p95
+  [   0,0.25) |     0      -      -      - |     - |                    |      0      -      -      -
+  [0.25, 0.5) |     0      -      -      - |     - |                    |      0      -      -      -
+  [ 0.5,   1) |     0      -      -      - |     - |                    |      0      -      -      -
+  [   1,   2) |     0      -      -      - |     - |                    |     66   6.19   9.84  20.38
+  [   2,   4) |     0      -      -      - |     - |                    |     80  12.18  13.13  23.95
+  [   4,   8) |     0      -      -      - |     - |                    |     61  11.36  12.67  24.81
+  [   8, inf) |   192   2.10   3.62  11.40 |  1.59 |                    |  13041   2.00   7.54  19.75
+ channel B: bin | blocks: n, signed, mean|e|, p95 | noise(A-B) block mean|e| | verdict | pixels: n, signed, mean|e|, p95
+  [   0,0.25) |     0      -      -      - |     - |                    |      0      -      -      -
+  [0.25, 0.5) |     0      -      -      - |     - |                    |      0      -      -      -
+  [ 0.5,   1) |     0      -      -      - |     - |                    |      0      -      -      -
+  [   1,   2) |     0      -      -      - |     - |                    |     71   9.12  10.98  20.87
+  [   2,   4) |     0      -      -      - |     - |                    |     77   9.94  12.30  22.87
+  [   4,   8) |     0      -      -      - |     - |                    |     65   7.38  11.26  23.38
+  [   8, inf) |   192   1.50   3.55   9.19 |  2.61 |                    |  13035   2.01  10.95  24.79
+
+== variant p0, scene B17, binned by camera distance (m)
+ channel R: bin | blocks: n, signed, mean|e|, p95 | noise(A-B) block mean|e| | verdict | pixels: n, signed, mean|e|, p95
+  [   0,  50) |   167   0.90   1.46   5.08 |  0.33 |                    |  11135   0.48   2.51   9.14
+  [  50, 100) |    12  10.31  10.31  12.96 |  0.26 |                    |   1339   9.99  10.03  16.40
+  [ 100, 200) |    13  10.27  10.27  13.08 |  0.48 |                    |    472  10.05  10.06  13.88
+  [ 200, 400) |     0      -      -      - |     - |                    |    264   5.36   7.57  12.25
+  [ 400, 800) |     0      -      -      - |     - |                    |     38 -12.10  16.39  29.95
+  [ 800,1600) |     0      -      -      - |     - |                    |      0      -      -      -
+  [1600, inf) |     0      -      -      - |     - |                    |      0      -      -      -
+ channel G: bin | blocks: n, signed, mean|e|, p95 | noise(A-B) block mean|e| | verdict | pixels: n, signed, mean|e|, p95
+  [   0,  50) |   167   0.77   2.52   6.00 |  1.62 |                    |  11135   0.40   6.76  17.04
+  [  50, 100) |    12  11.42  11.42  15.76 |  1.42 |                    |   1339  11.78  12.63  25.16
+  [ 100, 200) |    13  10.55  10.55  14.45 |  1.34 |                    |    472  10.28  10.87  19.69
+  [ 200, 400) |     0      -      -      - |     - |                    |    264  10.95  11.92  23.53
+  [ 400, 800) |     0      -      -      - |     - |                    |     38   3.65   9.00  22.25
+  [ 800,1600) |     0      -      -      - |     - |                    |      0      -      -      -
+  [1600, inf) |     0      -      -      - |     - |                    |      0      -      -      -
+ channel B: bin | blocks: n, signed, mean|e|, p95 | noise(A-B) block mean|e| | verdict | pixels: n, signed, mean|e|, p95
+  [   0,  50) |   167   0.53   2.89   6.28 |  2.63 |                    |  11135   0.85  10.70  23.95
+  [  50, 100) |    12   8.40   8.40  13.33 |  2.35 |                    |   1339   9.30  12.88  27.17
+  [ 100, 200) |    13   7.63   7.63  11.01 |  2.61 |                    |    472   7.29  11.09  21.59
+  [ 200, 400) |     0      -      -      - |     - |                    |    264   9.13  12.01  22.87
+  [ 400, 800) |     0      -      -      - |     - |                    |     38   6.65   9.27  19.93
+  [ 800,1600) |     0      -      -      - |     - |                    |      0      -      -      -
+  [1600, inf) |     0      -      -      - |     - |                    |      0      -      -      -
+
+== variant p0, scene C17, binned by tau = c(rule) x path
+ channel R: bin | blocks: n, signed, mean|e|, p95 | noise(A-B) block mean|e| | verdict | pixels: n, signed, mean|e|, p95
+  [   0,0.25) |     0      -      -      - |     - |                    |      0      -      -      -
+  [0.25, 0.5) |     0      -      -      - |     - |                    |      0      -      -      -
+  [ 0.5,   1) |     0      -      -      - |     - |                    |      0      -      -      -
+  [   1,   2) |     0      -      -      - |     - |                    |      0      -      -      -
+  [   2,   4) |     0      -      -      - |     - |                    |      0      -      -      -
+  [   4,   8) |     0      -      -      - |     - |                    |     49  -2.29   9.46  30.51
+  [   8, inf) |   192   1.97   2.42   8.50 |  0.51 |                    |  13199   1.78   3.79  10.71
+ channel G: bin | blocks: n, signed, mean|e|, p95 | noise(A-B) block mean|e| | verdict | pixels: n, signed, mean|e|, p95
+  [   0,0.25) |     0      -      -      - |     - |                    |      0      -      -      -
+  [0.25, 0.5) |     0      -      -      - |     - |                    |      0      -      -      -
+  [ 0.5,   1) |     0      -      -      - |     - |                    |      0      -      -      -
+  [   1,   2) |     0      -      -      - |     - |                    |     37  17.37  18.36  37.15
+  [   2,   4) |     0      -      -      - |     - |                    |     54  21.93  22.04  36.43
+  [   4,   8) |     0      -      -      - |     - |                    |     72  18.60  19.31  37.14
+  [   8, inf) |   192   1.62   3.17   8.86 |  2.11 |                    |  13085   2.04   9.45  21.55
+ channel B: bin | blocks: n, signed, mean|e|, p95 | noise(A-B) block mean|e| | verdict | pixels: n, signed, mean|e|, p95
+  [   0,0.25) |     0      -      -      - |     - |                    |      0      -      -      -
+  [0.25, 0.5) |     0      -      -      - |     - |                    |      0      -      -      -
+  [ 0.5,   1) |     0      -      -      - |     - |                    |      0      -      -      -
+  [   1,   2) |     0      -      -      - |     - |                    |     44  14.09  16.43  28.95
+  [   2,   4) |     0      -      -      - |     - |                    |     53  16.11  17.84  36.09
+  [   4,   8) |     0      -      -      - |     - |                    |     70  14.73  17.66  33.31
+  [   8, inf) |   192   1.09   3.32   8.70 |  3.77 |                    |  13081   2.49  15.60  32.95
+
+== variant p0, scene C17, binned by camera distance (m)
+ channel R: bin | blocks: n, signed, mean|e|, p95 | noise(A-B) block mean|e| | verdict | pixels: n, signed, mean|e|, p95
+  [   0,  50) |   160   1.02   1.55   5.03 |  0.50 |                    |  10805   0.69   3.01   9.86
+  [  50, 100) |    22   6.44   6.44   8.58 |  0.58 |                    |   1757   6.92   7.20  11.65
+  [ 100, 200) |    10   7.47   7.47   9.12 |  0.58 |                    |    435   7.24   7.43  11.02
+  [ 200, 400) |     0      -      -      - |     - |                    |    225   3.15   8.42  25.03
+  [ 400, 800) |     0      -      -      - |     - |                    |     26  -5.31   9.91  30.70
+  [ 800,1600) |     0      -      -      - |     - |                    |      0      -      -      -
+  [1600, inf) |     0      -      -      - |     - |                    |      0      -      -      -
+ channel G: bin | blocks: n, signed, mean|e|, p95 | noise(A-B) block mean|e| | verdict | pixels: n, signed, mean|e|, p95
+  [   0,  50) |   160   0.55   2.41   6.20 |  2.09 |                    |  10805   0.70   9.00  20.65
+  [  50, 100) |    22   6.84   6.84   9.65 |  2.55 |                    |   1757   8.09  11.43  22.69
+  [ 100, 200) |    10   7.27   7.27  10.92 |  1.47 |                    |    435   7.46  10.47  20.16
+  [ 200, 400) |     0      -      -      - |     - |                    |    225  19.40  20.19  43.15
+  [ 400, 800) |     0      -      -      - |     - |                    |     26  16.53  17.93  33.32
+  [ 800,1600) |     0      -      -      - |     - |                    |      0      -      -      -
+  [1600, inf) |     0      -      -      - |     - |                    |      0      -      -      -
+ channel B: bin | blocks: n, signed, mean|e|, p95 | noise(A-B) block mean|e| | verdict | pixels: n, signed, mean|e|, p95
+  [   0,  50) |   160   0.21   2.89   7.87 |  3.83 |                    |  10805   1.49  15.59  33.26
+  [  50, 100) |    22   5.34   5.34   8.83 |  3.81 |                    |   1757   7.04  15.75  31.76
+  [ 100, 200) |    10   5.82   5.82  10.55 |  2.73 |                    |    435   6.18  14.25  27.74
+  [ 200, 400) |     0      -      -      - |     - |                    |    225  15.88  18.61  39.81
+  [ 400, 800) |     0      -      -      - |     - |                    |     26  13.88  16.78  28.95
+  [ 800,1600) |     0      -      -      - |     - |                    |      0      -      -      -
+  [1600, inf) |     0      -      -      - |     - |                    |      0      -      -      -
+
+== variant p0, scene D17, binned by tau = c(rule) x path
+ channel R: bin | blocks: n, signed, mean|e|, p95 | noise(A-B) block mean|e| | verdict | pixels: n, signed, mean|e|, p95
+  [   0,0.25) |     0      -      -      - |     - |                    |      0      -      -      -
+  [0.25, 0.5) |     0      -      -      - |     - |                    |      0      -      -      -
+  [ 0.5,   1) |     0      -      -      - |     - |                    |      0      -      -      -
+  [   1,   2) |     0      -      -      - |     - |                    |      0      -      -      -
+  [   2,   4) |     0      -      -      - |     - |                    |      1  -4.91   4.91   4.91
+  [   4,   8) |     0      -      -      - |     - |                    |      5   5.16   6.85  27.84
+  [   8, inf) |   168   2.07   2.76  11.24 |  0.09 |                    |  11520   1.88   3.76  14.45
+ channel G: bin | blocks: n, signed, mean|e|, p95 | noise(A-B) block mean|e| | verdict | pixels: n, signed, mean|e|, p95
+  [   0,0.25) |     0      -      -      - |     - |                    |      0      -      -      -
+  [0.25, 0.5) |     0      -      -      - |     - |                    |      0      -      -      -
+  [ 0.5,   1) |     0      -      -      - |     - |                    |      0      -      -      -
+  [   1,   2) |     0      -      -      - |     - |                    |      6   0.48   4.09  12.94
+  [   2,   4) |     0      -      -      - |     - |                    |      0      -      -      -
+  [   4,   8) |     0      -      -      - |     - |                    |      0      -      -      -
+  [   8, inf) |   168   1.84   2.90   9.93 |  0.24 |                    |  11520   1.64   4.06  13.36
+ channel B: bin | blocks: n, signed, mean|e|, p95 | noise(A-B) block mean|e| | verdict | pixels: n, signed, mean|e|, p95
+  [   0,0.25) |     0      -      -      - |     - |                    |      0      -      -      -
+  [0.25, 0.5) |     0      -      -      - |     - |                    |      0      -      -      -
+  [ 0.5,   1) |     0      -      -      - |     - |                    |      0      -      -      -
+  [   1,   2) |     0      -      -      - |     - |                    |      6  -2.53   2.53   4.20
+  [   2,   4) |     0      -      -      - |     - |                    |      0      -      -      -
+  [   4,   8) |     0      -      -      - |     - |                    |      0      -      -      -
+  [   8, inf) |   168   0.75   1.41   3.95 |  0.12 |                    |  11520   0.67   2.22   6.21
+
+== variant p0, scene D17, binned by camera distance (m)
+ channel R: bin | blocks: n, signed, mean|e|, p95 | noise(A-B) block mean|e| | verdict | pixels: n, signed, mean|e|, p95
+  [   0,  50) |   144   0.66   1.46   6.01 |  0.09 |                    |  10557   0.90   2.95  10.64
+  [  50, 100) |    24  10.56  10.56  15.51 |  0.13 |                    |    724  13.99  13.99  25.11
+  [ 100, 200) |     0      -      -      - |     - |                    |    236   8.32   8.33  14.17
+  [ 200, 400) |     0      -      -      - |     - |                    |      3   7.50   7.50   8.22
+  [ 400, 800) |     0      -      -      - |     - |                    |      6   3.48   6.52  27.84
+  [ 800,1600) |     0      -      -      - |     - |                    |      0      -      -      -
+  [1600, inf) |     0      -      -      - |     - |                    |      0      -      -      -
+ channel G: bin | blocks: n, signed, mean|e|, p95 | noise(A-B) block mean|e| | verdict | pixels: n, signed, mean|e|, p95
+  [   0,  50) |   144   0.83   2.07   6.39 |  0.24 |                    |  10557   0.91   3.54  11.29
+  [  50, 100) |    24   7.91   7.91  13.62 |  0.26 |                    |    724  10.74  10.87  22.95
+  [ 100, 200) |     0      -      -      - |     - |                    |    236   6.22   6.30  12.09
+  [ 200, 400) |     0      -      -      - |     - |                    |      3   6.61   6.61   7.46
+  [ 400, 800) |     0      -      -      - |     - |                    |      6   0.48   4.09  12.94
+  [ 800,1600) |     0      -      -      - |     - |                    |      0      -      -      -
+  [1600, inf) |     0      -      -      - |     - |                    |      0      -      -      -
+ channel B: bin | blocks: n, signed, mean|e|, p95 | noise(A-B) block mean|e| | verdict | pixels: n, signed, mean|e|, p95
+  [   0,  50) |   144   0.59   1.31   3.59 |  0.12 |                    |  10557   0.42   2.04   5.64
+  [  50, 100) |    24   1.76   1.96   4.81 |  0.13 |                    |    724   3.25   4.17  11.48
+  [ 100, 200) |     0      -      -      - |     - |                    |    236   4.00   4.08   7.64
+  [ 200, 400) |     0      -      -      - |     - |                    |      3   5.39   5.39   5.77
+  [ 400, 800) |     0      -      -      - |     - |                    |      6  -2.53   2.53   4.20
+  [ 800,1600) |     0      -      -      - |     - |                    |      0      -      -      -
+  [1600, inf) |     0      -      -      - |     - |                    |      0      -      -      -
+
+== variant p1 (foam off, analytic sun off), all scenes pooled, binned by tau = c(rule) x path
+ channel R: bin | blocks: n, signed, mean|e|, p95 | noise(A-B) block mean|e| | verdict | pixels: n, signed, mean|e|, p95
+  [   0,0.25) |     0      -      -      - |     - | few                |      6 -34.87  34.87  43.95
+  [0.25, 0.5) |     0      -      -      - |     - | few                |     32  -2.08  20.56  83.34
+  [ 0.5,   1) |     0      -      -      - |     - | few                |    116   8.44  13.63  39.75
+  [   1,   2) |   101   1.48   1.64   2.96 |  0.61 | over by 0.333      |   7873   1.84   3.64  11.25
+  [   2,   4) |    67   4.62   4.62   9.67 |  0.37 | over by 3.436      |   4378   5.08   5.46  13.22
+  [   4,   8) |     0      -      -      - |     - | few                |    230   0.42   9.09  23.91
+  [   8, inf) |   552   1.92   2.58   9.83 |  0.32 | over by 1.422      |  37908   1.61   3.74  12.24
+ channel G: bin | blocks: n, signed, mean|e|, p95 | noise(A-B) block mean|e| | verdict | pixels: n, signed, mean|e|, p95
+  [   0,0.25) |     0      -      -      - |     - | few                |    107   0.07  12.96  30.06
+  [0.25, 0.5) |    10   1.91   2.60   5.08 |  2.17 | over by 0.516      |   1556   2.15  10.90  28.08
+  [ 0.5,   1) |   158   4.90   5.14  10.13 |  1.72 | over by 3.279      |  10590   5.09  10.55  26.93
+  [   1,   2) |     0      -      -      - |     - | few                |    320   9.75  11.77  27.42
+  [   2,   4) |     0      -      -      - |     - | few                |    167  13.64  14.98  33.94
+  [   4,   8) |     0      -      -      - |     - | few                |    141  14.60  15.73  33.76
+  [   8, inf) |   552   1.72   3.28   9.93 |  1.36 | over by 1.598      |  37662   1.68   7.17  19.39
+ channel B: bin | blocks: n, signed, mean|e|, p95 | noise(A-B) block mean|e| | verdict | pixels: n, signed, mean|e|, p95
+  [   0,0.25) |     0      -      -      - |     - | few                |    109   1.66  10.06  29.61
+  [0.25, 0.5) |    33   1.33   2.08   6.04 |  1.64 | over by 0.259      |   3017   1.35   7.78  20.03
+  [ 0.5,   1) |   135   4.32   4.43   8.45 |  1.34 | over by 2.76       |   9173   4.49   8.14  20.49
+  [   1,   2) |     0      -      -      - |     - | few                |    289   8.66  10.89  23.23
+  [   2,   4) |     0      -      -      - |     - | few                |    160  11.36  13.91  31.49
+  [   4,   8) |     0      -      -      - |     - | few                |    145  10.95  14.33  31.05
+  [   8, inf) |   552   1.04   2.87   7.87 |  2.26 | over by 0.739      |  37650   1.60   9.91  26.97
+
+== variant p2 (foam on, analytic sun on (full present)), all scenes pooled, binned by tau = c(rule) x path
+ channel R: bin | blocks: n, signed, mean|e|, p95 | noise(A-B) block mean|e| | verdict | pixels: n, signed, mean|e|, p95
+  [   0,0.25) |     0      -      -      - |     - | few                |      6 -24.51  33.72  43.95
+  [0.25, 0.5) |     0      -      -      - |     - | few                |     32   1.12  23.77  83.34
+  [ 0.5,   1) |     0      -      -      - |     - | few                |    116  16.19  19.76  60.12
+  [   1,   2) |   101   4.75   4.78  22.12 |  0.61 | over by 3.473      |   7873   5.07   6.52  25.22
+  [   2,   4) |    67  30.01  30.01  63.98 |  0.37 | over by 28.824     |   4378  25.63  25.80 110.65
+  [   4,   8) |     0      -      -      - |     - | few                |    230   8.32  14.56  41.49
+  [   8, inf) |   552   4.40   4.92  23.94 |  0.32 | over by 3.757      |  37908   3.29   5.12  14.80
+ channel G: bin | blocks: n, signed, mean|e|, p95 | noise(A-B) block mean|e| | verdict | pixels: n, signed, mean|e|, p95
+  [   0,0.25) |     0      -      -      - |     - | few                |    107   4.15  15.89  36.29
+  [0.25, 0.5) |    10   2.50   2.97   5.08 |  2.17 | over by 0.885      |   1556   3.37  11.35  29.20
+  [ 0.5,   1) |   158  12.53  12.76  41.73 |  1.72 | over by 10.906     |  10590  11.65  16.11  54.60
+  [   1,   2) |     0      -      -      - |     - | few                |    320  15.19  16.76  52.23
+  [   2,   4) |     0      -      -      - |     - | few                |    167  16.96  18.28  47.06
+  [   4,   8) |     0      -      -      - |     - | few                |    141  18.35  19.42  43.15
+  [   8, inf) |   552   3.77   5.09  20.63 |  1.36 | over by 3.414      |  37662   3.10   8.22  21.23
+ channel B: bin | blocks: n, signed, mean|e|, p95 | noise(A-B) block mean|e| | verdict | pixels: n, signed, mean|e|, p95
+  [   0,0.25) |     0      -      -      - |     - | few                |    109   4.59  12.54  29.62
+  [0.25, 0.5) |    33   1.54   2.23   6.04 |  1.64 | over by 0.404      |   3017   1.91   7.99  20.46
+  [ 0.5,   1) |   135  11.36  11.47  33.66 |  1.34 | over by 9.804      |   9173  10.58  13.43  47.97
+  [   1,   2) |     0      -      -      - |     - | few                |    289  12.54  14.34  35.95
+  [   2,   4) |     0      -      -      - |     - | few                |    160  13.90  16.31  42.08
+  [   4,   8) |     0      -      -      - |     - | few                |    145  15.22  18.49  40.82
+  [   8, inf) |   552   2.55   4.15  15.59 |  2.26 | over by 2.018      |  37650   2.71  10.64  28.88
+
+== variant n0 (foam off, analytic sun on, no sub-grid slope), all scenes pooled, binned by tau = c(rule) x path
+ channel R: bin | blocks: n, signed, mean|e|, p95 | noise(A-B) block mean|e| | verdict | pixels: n, signed, mean|e|, p95
+  [   0,0.25) |     0      -      -      - |     - | few                |      6  26.40  33.55  42.85
+  [0.25, 0.5) |     0      -      -      - |     - | few                |     32  58.55  63.35  97.17
+  [ 0.5,   1) |     0      -      -      - |     - | few                |    116  62.03  62.63  96.54
+  [   1,   2) |   101   2.23   2.49   6.43 |  0.61 | over by 1.184      |   7873   4.71   6.55  34.26
+  [   2,   4) |    67  18.02  18.02  39.33 |  0.37 | over by 16.836     |   4378  18.73  18.79  39.66
+  [   4,   8) |     0      -      -      - |     - | few                |    230  15.57  16.95  25.94
+  [   8, inf) |   552   7.38   7.68  21.96 |  0.32 | over by 6.515      |  37908   6.73   7.83  24.36
+ channel G: bin | blocks: n, signed, mean|e|, p95 | noise(A-B) block mean|e| | verdict | pixels: n, signed, mean|e|, p95
+  [   0,0.25) |     0      -      -      - |     - | few                |    107  57.30  61.19  86.42
+  [0.25, 0.5) |    10   1.39   2.50   4.61 |  2.17 | over by 0.412      |   1556   7.39  16.27  52.95
+  [ 0.5,   1) |   158  10.59  10.85  30.16 |  1.72 | over by 8.993      |  10590  11.43  15.57  39.92
+  [   1,   2) |     0      -      -      - |     - | few                |    320  24.49  24.56  41.74
+  [   2,   4) |     0      -      -      - |     - | few                |    167  26.34  26.40  44.54
+  [   4,   8) |     0      -      -      - |     - | few                |    141  28.33  28.33  43.73
+  [   8, inf) |   552   8.85   9.73  24.57 |  1.36 | over by 8.048      |  37662   8.28  11.75  31.39
+ channel B: bin | blocks: n, signed, mean|e|, p95 | noise(A-B) block mean|e| | verdict | pixels: n, signed, mean|e|, p95
+  [   0,0.25) |     0      -      -      - |     - | few                |    109  46.65  52.57  65.13
+  [0.25, 0.5) |    33   1.83   2.60   6.75 |  1.64 | over by 0.782      |   3017   4.77  11.03  41.22
+  [ 0.5,   1) |   135  14.01  14.07  33.54 |  1.34 | over by 12.403     |   9173  14.66  16.47  38.79
+  [   1,   2) |     0      -      -      - |     - | few                |    289  26.70  26.83  44.28
+  [   2,   4) |     0      -      -      - |     - | few                |    160  27.57  27.84  49.46
+  [   4,   8) |     0      -      -      - |     - | few                |    145  27.84  28.15  46.78
+  [   8, inf) |   552   7.89   9.01  22.48 |  2.26 | over by 6.877      |  37650   7.99  13.51  35.83
+
+== variant v0 (p0 plus the slope change inside a pixel), all scenes pooled, binned by tau = c(rule) x path
+ channel R: bin | blocks: n, signed, mean|e|, p95 | noise(A-B) block mean|e| | verdict | pixels: n, signed, mean|e|, p95
+  [   0,0.25) |     0      -      -      - |     - | few                |      6 -34.87  34.87  43.95
+  [0.25, 0.5) |     0      -      -      - |     - | few                |     32  -2.08  20.56  83.34
+  [ 0.5,   1) |     0      -      -      - |     - | few                |    116   8.44  13.63  39.75
+  [   1,   2) |   101   1.67   1.70   3.15 |  0.61 | over by 0.399      |   7873   2.11   3.68  11.39
+  [   2,   4) |    67   4.62   4.62   9.67 |  0.37 | over by 3.435      |   4378   5.08   5.46  13.22
+  [   4,   8) |     0      -      -      - |     - | few                |    230   0.42   9.09  23.91
+  [   8, inf) |   552   2.05   2.58   9.86 |  0.32 | over by 1.423      |  37908   1.84   3.73  12.19
+ channel G: bin | blocks: n, signed, mean|e|, p95 | noise(A-B) block mean|e| | verdict | pixels: n, signed, mean|e|, p95
+  [   0,0.25) |     0      -      -      - |     - | few                |    107   0.07  12.96  30.06
+  [0.25, 0.5) |    10   2.50   2.97   5.08 |  2.17 | over by 0.885      |   1556   2.73  10.84  27.64
+  [ 0.5,   1) |   158   4.93   5.17  10.13 |  1.72 | over by 3.314      |  10590   5.12  10.56  26.98
+  [   1,   2) |     0      -      -      - |     - | few                |    320   9.75  11.77  27.42
+  [   2,   4) |     0      -      -      - |     - | few                |    167  13.64  14.98  33.94
+  [   4,   8) |     0      -      -      - |     - | few                |    141  14.60  15.73  33.76
+  [   8, inf) |   552   1.84   3.24   9.78 |  1.36 | over by 1.56       |  37662   1.89   7.14  19.24
+ channel B: bin | blocks: n, signed, mean|e|, p95 | noise(A-B) block mean|e| | verdict | pixels: n, signed, mean|e|, p95
+  [   0,0.25) |     0      -      -      - |     - | few                |    109   1.66  10.06  29.61
+  [0.25, 0.5) |    33   1.51   2.20   6.04 |  1.64 | over by 0.379      |   3017   1.62   7.77  19.89
+  [ 0.5,   1) |   135   4.33   4.45   8.44 |  1.34 | over by 2.777      |   9173   4.51   8.14  20.47
+  [   1,   2) |     0      -      -      - |     - | few                |    289   8.66  10.89  23.23
+  [   2,   4) |     0      -      -      - |     - | few                |    160  11.36  13.91  31.49
+  [   4,   8) |     0      -      -      - |     - | few                |    145  10.96  14.34  31.05
+  [   8, inf) |   552   1.12   2.82   7.77 |  2.26 | over by 0.688      |  37650   1.76   9.89  26.90
+

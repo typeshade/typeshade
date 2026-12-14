@@ -1,0 +1,7 @@
+frametime B17split: 1920x1080, 600 frames, two submissions per frame (their sum, so two submit floors), adapter nvidia / turing
+submit to done (GPU, with the submit floor): median 8.50 ms, p95 9.80 ms, max 11.70 ms
+host work before submit: median 0.40 ms, p95 0.60 ms, max 1.00 ms
+host + submit to done: median 8.90 ms, p95 10.40 ms, max 12.10 ms
+floor: a frame that only clears: median 5.30 ms, p95 7.00 ms, max 7.90 ms
+frames above 8 ms 392, above 10 ms 23; host + submit above 16.6 ms 0
+queue submissions in the frame phase: 1200 for 600 frames

@@ -1,0 +1,36 @@
+== scene A: linear radiance, present / glitter-free reference (ratio), 12439 water-valid pixels
+  all           mean distance 26 m | R: refl 4.31e-3/5.48e-3 (0.79) water 7.80e-4/1.24e-3 (0.63) refl share of ref 0.82 | G: refl 9.90e-3/1.19e-2 (0.83) water 1.10e-2/1.35e-2 (0.82) refl share of ref 0.47 | B: refl 1.50e-2/1.59e-2 (0.95) water 9.69e-3/1.03e-2 (0.94) refl share of ref 0.61
+  near third    mean distance 8 m | R: refl 8.08e-4/9.60e-4 (0.84) water 1.11e-3/1.89e-3 (0.58) refl share of ref 0.34 | G: refl 2.01e-3/2.36e-3 (0.85) water 1.63e-2/1.70e-2 (0.96) refl share of ref 0.12 | B: refl 3.65e-3/4.15e-3 (0.88) water 1.29e-2/1.27e-2 (1.01) refl share of ref 0.25
+  middle third  mean distance 12 m | R: refl 2.24e-3/2.93e-3 (0.76) water 8.87e-4/1.27e-3 (0.70) refl share of ref 0.70 | G: refl 5.45e-3/6.97e-3 (0.78) water 1.29e-2/1.44e-2 (0.90) refl share of ref 0.33 | B: refl 9.48e-3/1.13e-2 (0.84) water 1.11e-2/1.10e-2 (1.01) refl share of ref 0.51
+  far third     mean distance 59 m | R: refl 9.87e-3/1.25e-2 (0.79) water 3.44e-4/5.51e-4 (0.62) refl share of ref 0.96 | G: refl 2.22e-2/2.62e-2 (0.85) water 3.79e-3/9.00e-3 (0.42) refl share of ref 0.74 | B: refl 3.19e-2/3.22e-2 (0.99) water 5.08e-3/7.21e-3 (0.70) refl share of ref 0.82
+  pixel signed mean, 8-bit, present - glitter-free reference: p0 of section 13 -3.81 / 7.25 / 4.73; p0 now (off-screen guard) -5.10 / 6.30 / 4.65
+  pixels-channels that the off-screen guard changed: 13237 of 62208
+== scene B: linear radiance, present / glitter-free reference (ratio), 13249 water-valid pixels
+  all           mean distance 32 m | R: refl 3.74e-3/3.80e-3 (0.98) water 1.77e-4/1.53e-4 (1.16) refl share of ref 0.96 | G: refl 8.72e-3/8.55e-3 (1.02) water 1.64e-3/1.61e-3 (1.02) refl share of ref 0.84 | B: refl 1.35e-2/1.25e-2 (1.08) water 3.34e-3/3.12e-3 (1.07) refl share of ref 0.80
+  near third    mean distance 10 m | R: refl 7.43e-4/1.07e-3 (0.69) water 1.85e-4/1.51e-4 (1.22) refl share of ref 0.88 | G: refl 1.81e-3/2.46e-3 (0.74) water 1.84e-3/1.66e-3 (1.11) refl share of ref 0.60 | B: refl 3.21e-3/3.91e-3 (0.82) water 3.77e-3/3.21e-3 (1.17) refl share of ref 0.55
+  middle third  mean distance 16 m | R: refl 2.57e-3/3.59e-3 (0.72) water 1.68e-4/1.50e-4 (1.12) refl share of ref 0.96 | G: refl 6.17e-3/8.03e-3 (0.77) water 1.65e-3/1.62e-3 (1.02) refl share of ref 0.83 | B: refl 1.02e-2/1.17e-2 (0.88) water 3.39e-3/3.10e-3 (1.09) refl share of ref 0.79
+  far third     mean distance 70 m | R: refl 7.90e-3/6.75e-3 (1.17) water 1.78e-4/1.57e-4 (1.14) refl share of ref 0.98 | G: refl 1.82e-2/1.52e-2 (1.20) water 1.43e-3/1.55e-3 (0.92) refl share of ref 0.91 | B: refl 2.71e-2/2.20e-2 (1.24) water 2.85e-3/3.05e-3 (0.93) refl share of ref 0.88
+  reflection ratio R/G/B, all           as shipped 0.98 / 1.02 / 1.08 ; no sky-lookup offset 1.71 / 1.49 / 1.23 ; no offset and no nv floor 2.37 / 1.97 / 1.53
+  reflection ratio R/G/B, near third    as shipped 0.69 / 0.74 / 0.82 ; no sky-lookup offset 0.88 / 0.90 / 0.94 ; no offset and no nv floor 0.88 / 0.90 / 0.94
+  reflection ratio R/G/B, middle third  as shipped 0.72 / 0.77 / 0.88 ; no sky-lookup offset 1.04 / 1.03 / 1.03 ; no offset and no nv floor 1.04 / 1.03 / 1.03
+  reflection ratio R/G/B, far third     as shipped 1.17 / 1.20 / 1.24 ; no sky-lookup offset 2.20 / 1.83 / 1.39 ; no offset and no nv floor 3.31 / 2.64 / 1.90
+  pixel signed mean, 8-bit, present - glitter-free reference: p0 of section 13 -0.38 / 0.54 / 3.90; p0 now (off-screen guard) -0.38 / 0.54 / 3.88
+  pixels-channels that the off-screen guard changed: 9641 of 62208
+== scene C: linear radiance, present / glitter-free reference (ratio), 13248 water-valid pixels
+  all           mean distance 31 m | R: refl 2.64e-3/2.84e-3 (0.93) water 2.59e-4/2.35e-4 (1.10) refl share of ref 0.92 | G: refl 6.55e-3/6.88e-3 (0.95) water 2.68e-3/2.92e-3 (0.92) refl share of ref 0.70 | B: refl 1.15e-2/1.15e-2 (1.00) water 6.27e-3/7.03e-3 (0.89) refl share of ref 0.62
+  near third    mean distance 11 m | R: refl 6.52e-4/8.27e-4 (0.79) water 2.72e-4/2.43e-4 (1.12) refl share of ref 0.77 | G: refl 1.64e-3/2.05e-3 (0.80) water 2.95e-3/2.76e-3 (1.07) refl share of ref 0.43 | B: refl 3.19e-3/3.70e-3 (0.86) water 6.94e-3/6.13e-3 (1.13) refl share of ref 0.38
+  middle third  mean distance 18 m | R: refl 1.89e-3/2.55e-3 (0.74) water 2.54e-4/2.46e-4 (1.03) refl share of ref 0.91 | G: refl 4.80e-3/6.20e-3 (0.77) water 2.72e-3/3.36e-3 (0.81) refl share of ref 0.65 | B: refl 9.00e-3/1.04e-2 (0.86) water 6.39e-3/8.82e-3 (0.72) refl share of ref 0.54
+  far third     mean distance 65 m | R: refl 5.38e-3/5.15e-3 (1.04) water 2.51e-4/2.15e-4 (1.17) refl share of ref 0.96 | G: refl 1.32e-2/1.24e-2 (1.07) water 2.39e-3/2.65e-3 (0.90) refl share of ref 0.82 | B: refl 2.25e-2/2.04e-2 (1.10) water 5.48e-3/6.15e-3 (0.89) refl share of ref 0.77
+  pixel signed mean, 8-bit, present - glitter-free reference: p0 of section 13 -0.82 / 0.31 / 5.52; p0 now (off-screen guard) -0.82 / 0.31 / 5.47
+  pixels-channels that the off-screen guard changed: 14404 of 62208
+== scene D: linear radiance, present / glitter-free reference (ratio), 11520 water-valid pixels
+  all           mean distance 17 m | R: refl 8.22e-3/9.23e-3 (0.89) water 5.34e-5/1.46e-5 (3.65) refl share of ref 1.00 | G: refl 1.15e-2/1.19e-2 (0.96) water 1.93e-4/1.94e-4 (0.99) refl share of ref 0.98 | B: refl 8.37e-3/7.73e-3 (1.08) water 2.88e-4/3.24e-4 (0.89) refl share of ref 0.96
+  near third    mean distance 6 m | R: refl 1.54e-3/2.56e-3 (0.60) water 3.09e-5/1.39e-5 (2.23) refl share of ref 0.99 | G: refl 2.63e-3/3.79e-3 (0.69) water 1.85e-4/2.02e-4 (0.92) refl share of ref 0.95 | B: refl 2.58e-3/3.11e-3 (0.83) water 3.26e-4/3.78e-4 (0.86) refl share of ref 0.89
+  middle third  mean distance 9 m | R: refl 2.97e-3/5.30e-3 (0.56) water 3.70e-5/6.76e-6 (5.48) refl share of ref 1.00 | G: refl 5.11e-3/7.64e-3 (0.67) water 1.87e-4/2.07e-4 (0.90) refl share of ref 0.97 | B: refl 4.89e-3/5.72e-3 (0.86) water 3.05e-4/3.28e-4 (0.93) refl share of ref 0.95
+  far third     mean distance 37 m | R: refl 2.01e-2/1.98e-2 (1.02) water 9.22e-5/2.32e-5 (3.98) refl share of ref 1.00 | G: refl 2.67e-2/2.43e-2 (1.10) water 2.07e-4/1.73e-4 (1.19) refl share of ref 0.99 | B: refl 1.76e-2/1.43e-2 (1.23) water 2.33e-4/2.65e-4 (0.88) refl share of ref 0.98
+  reflection ratio R/G/B, all           as shipped 0.89 / 0.96 / 1.08 ; no sky-lookup offset 1.89 / 1.50 / 1.08 ; no offset and no nv floor 2.51 / 1.88 / 1.21
+  reflection ratio R/G/B, near third    as shipped 0.60 / 0.69 / 0.83 ; no sky-lookup offset 0.86 / 0.90 / 0.96 ; no offset and no nv floor 0.86 / 0.90 / 0.96
+  reflection ratio R/G/B, middle third  as shipped 0.56 / 0.67 / 0.86 ; no sky-lookup offset 0.82 / 0.88 / 0.98 ; no offset and no nv floor 0.82 / 0.88 / 0.98
+  reflection ratio R/G/B, far third     as shipped 1.02 / 1.10 / 1.23 ; no sky-lookup offset 2.31 / 1.79 / 1.14 ; no offset and no nv floor 3.18 / 2.35 / 1.36
+  pixel signed mean, 8-bit, present - glitter-free reference: p0 of section 13 -3.10 / -1.80 / 1.04; p0 now (off-screen guard) -3.10 / -1.80 / 1.03
+  pixels-channels that the off-screen guard changed: 4498 of 62208

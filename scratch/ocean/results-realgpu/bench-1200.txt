@@ -1,0 +1,6 @@
+[page] Failed to load resource: the server responded with a status of 404 (Not Found)
+{"tier":"webgpu","terrainMs":691.7999999970198,"simMsPerStep":4.5,"pass.evolve":3.8200000017881393,"pass.fftRows":3.9,"pass.fftColumns":3.1599999994039534,"pass.resolve":2.279999998211861,"pass.foam":3.6,"sim.step.all":3.6,"draw.frame":35.9,"empty.frame":0.2199999988079071,"adapter":"nvidia / turing / ","size":[640,360],"grid":[320,180],"done":true}
+
+real	0m12.533s
+user	0m0.030s
+sys	0m0.015s
