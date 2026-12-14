@@ -77,7 +77,7 @@ describe('mip levels of a CPU RHI texture', () => {
       }),
     ).toThrow(TypeError);
     await expect(device.readTexture(t, 1, { mipLevel: 3 })).rejects.toThrow(
-      'outside a texture of 3 levels',
+      'readTexture: mip level 3 is not one of the 3 levels of this texture.',
     );
     expect(() => device.createTexture(desc(5, 3, 0))).toThrow(TypeError);
     expect(() => device.createTexture(desc(5, 3, 4))).toThrow('outside 1..3');

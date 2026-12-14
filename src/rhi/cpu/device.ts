@@ -29,6 +29,7 @@ import { FORMATS } from './format.js';
 import { CpuBuffer } from './buffer.js';
 import { CpuTexture, isContext2d, CpuCanvas, present } from './canvas.js';
 import { maxMipLevelCount } from './mip.js';
+import { checkLayer, checkMipLevel, checkRegion } from '../texture-region.js';
 import { CpuView, CpuSampler, CpuModule, CpuBindLayout, CpuBindGroup } from './handles.js';
 import { stageOf } from './stage.js';
 import { CpuComputePipeline, CpuRenderPipeline } from './pipelines.js';
@@ -129,32 +130,24 @@ class CpuDevice implements RhiDevice {
       );
     return new CpuTexture(width, height, layers, desc.format, undefined, count);
   }
-  #level(t: CpuTexture, level: number, what: string): void {
-    if (!Number.isInteger(level) || level < 0 || level >= t.mipLevelCount)
-      this.#fail(`${what}: mip level ${level} is outside a texture of ${t.mipLevelCount} levels.`);
-  }
-  #layer(t: CpuTexture, layer: number, what: string): void {
-    if (!Number.isInteger(layer) || layer < 0 || layer >= t.layers)
-      this.#fail(`${what}: layer ${layer} is outside a texture of ${t.layers} layers.`);
+  #checked(check: () => void): void {
+    try {
+      check();
+    } catch (error) {
+      this.#fail((error as Error).message);
+    }
   }
   writeTexture(texture: RhiTexture, data: ArrayBufferView, region: RhiTextureWrite): void {
     const t = texture as CpuTexture;
     const { bytesPerRow, width, height, mipLevel = 0, layer = 0, origin = [0, 0] } = region;
-    const [x, y] = origin;
-    this.#level(t, mipLevel, 'writeTexture');
-    this.#layer(t, layer, 'writeTexture');
+    const [x, y] = origin as [number, number];
+    this.#checked(() => {
+      checkMipLevel(t.mipLevelCount, mipLevel, 'writeTexture');
+      checkLayer(t.layers, layer, 'writeTexture');
+      checkRegion(t, mipLevel, origin, width, height, 'writeTexture');
+    });
     const levelWidth = t.levelWidth(mipLevel);
     const levelHeight = t.levelHeight(mipLevel);
-    if (!Number.isInteger(x!) || !Number.isInteger(y!) || x! < 0 || y! < 0)
-      throw new TypeError(
-        `writeTexture: the origin ${x}, ${y} is not a pair of whole numbers from 0.`,
-      );
-    if (width < 1 || height < 1)
-      throw new TypeError(`writeTexture: the region size ${width}x${height} is smaller than 1x1.`);
-    if (x! + width > levelWidth || y! + height > levelHeight)
-      throw new TypeError(
-        `writeTexture: the region ${x}, ${y}, ${width}x${height} is outside level ${mipLevel}, which is ${levelWidth}x${levelHeight}.`,
-      );
     const src = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
     const texelBytes = t.kind.bytes;
     const row = width * texelBytes;
@@ -163,7 +156,7 @@ class CpuDevice implements RhiDevice {
     for (let r = 0; r < height; r++)
       t.bytes.set(
         src.subarray(r * bytesPerRow, r * bytesPerRow + row),
-        base + (y! + r) * stride + x! * texelBytes,
+        base + (y + r) * stride + x * texelBytes,
       );
   }
   readTexture(
@@ -173,16 +166,12 @@ class CpuDevice implements RhiDevice {
   ): Promise<Uint8Array> {
     const t = texture as CpuTexture;
     const { mipLevel = 0, layer = 0 } = target;
-    if (!Number.isInteger(mipLevel) || mipLevel < 0 || mipLevel >= t.mipLevelCount)
-      return Promise.reject(
-        new TypeError(
-          `readTexture: mip level ${mipLevel} is outside a texture of ${t.mipLevelCount} levels.`,
-        ),
-      );
-    if (!Number.isInteger(layer) || layer < 0 || layer >= t.layers)
-      return Promise.reject(
-        new TypeError(`readTexture: layer ${layer} is outside a texture of ${t.layers} layers.`),
-      );
+    try {
+      checkMipLevel(t.mipLevelCount, mipLevel, 'readTexture');
+      checkLayer(t.layers, layer, 'readTexture');
+    } catch (error) {
+      return Promise.reject(error as Error);
+    }
     if (bytesPerTexel !== t.kind.bytes)
       return Promise.reject(
         new TypeError(

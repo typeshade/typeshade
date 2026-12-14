@@ -89,18 +89,32 @@ describe('a region write of the CPU RHI', () => {
     const t = make(device, 4, 4, 2, 1);
     const w = (region: Partial<RhiTextureWrite>) => () =>
       write(device, t, new Array(16).fill(9), { bytesPerRow: 4, width: 2, height: 2, ...region });
-    expect(w({ origin: [-1, 0] })).toThrow('the origin -1, 0 is not a pair of whole numbers');
-    expect(w({ origin: [0.5, 0] })).toThrow('the origin 0.5, 0 is not a pair of whole numbers');
-    expect(w({ width: 0 })).toThrow('the region size 0x2 is smaller than 1x1');
-    expect(w({ height: 0 })).toThrow('the region size 2x0 is smaller than 1x1');
-    expect(w({ layer: 2 })).toThrow('writeTexture: layer 2 is outside a texture of 2 layers.');
+    expect(w({ origin: [-1, 0] })).toThrow(
+      'the origin -1, 0 is not a pair of whole numbers of 0 or more.',
+    );
+    expect(w({ origin: [0.5, 0] })).toThrow(
+      'the origin 0.5, 0 is not a pair of whole numbers of 0 or more.',
+    );
+    expect(w({ width: 0 })).toThrow(
+      'writeTexture: a 0x2 region has no texels: each side is a whole number of 1 or more.',
+    );
+    expect(w({ height: 0 })).toThrow(
+      'writeTexture: a 2x0 region has no texels: each side is a whole number of 1 or more.',
+    );
+    expect(w({ layer: 2 })).toThrow(
+      'writeTexture: layer 2 is not one of the 2 layers of this texture.',
+    );
     expect(w({ layer: -1 })).toThrow(TypeError);
     expect(w({ layer: 0.5 })).toThrow(TypeError);
-    expect(w({ mipLevel: 1 })).toThrow('mip level 1 is outside a texture of 1 levels');
+    expect(w({ mipLevel: 1 })).toThrow(
+      'writeTexture: mip level 1 is not one of the 1 levels of this texture.',
+    );
     await expect(read(device, t, { layer: 2 })).rejects.toThrow(
-      'readTexture: layer 2 is outside a texture of 2 layers.',
+      'readTexture: layer 2 is not one of the 2 layers of this texture.',
     );
     await expect(read(device, t, { layer: 1.5 })).rejects.toThrow(TypeError);
-    await expect(read(device, t, { mipLevel: 1 })).rejects.toThrow('outside a texture of 1 levels');
+    await expect(read(device, t, { mipLevel: 1 })).rejects.toThrow(
+      'readTexture: mip level 1 is not one of the 1 levels of this texture.',
+    );
   });
 });

@@ -10,6 +10,7 @@ import type {
   RhiTextureWrite,
 } from '../rhi.js';
 import type { Device, Texture } from './types.js';
+import { checkLayer, checkMipLevel, checkRegion, levelSize } from '../texture-region.js';
 
 const MAP_READ = 0x0001;
 const COPY_DST = 0x0008;
@@ -26,50 +27,6 @@ const handle = <H>(native: object): H => native as unknown as H;
 const native = <N>(h: object): N => h as unknown as N;
 
 const levelsOf = (texture: RhiTexture): number => native<Texture>(texture).mipLevelCount ?? 1;
-
-const levelSize = (size: number, level: number): number =>
-  Math.max(1, Math.floor(size / 2 ** level));
-
-function checkLevel(texture: RhiTexture, mipLevel: number): void {
-  const count = levelsOf(texture);
-  if (!Number.isInteger(mipLevel) || mipLevel < 0 || mipLevel >= count)
-    throw new TypeError(
-      `The mip level ${mipLevel} is not in this texture, which has ${count} mip ${count === 1 ? 'level' : 'levels'}.`,
-    );
-}
-
-function checkLayer(texture: RhiTexture, layer: number): void {
-  const count = texture.layers;
-  if (!Number.isInteger(layer) || layer < 0 || layer >= count)
-    throw new TypeError(
-      `The layer ${layer} is not in this texture, which has ${count} ${count === 1 ? 'layer' : 'layers'}.`,
-    );
-}
-
-const isWhole = (n: number, least: number): boolean => Number.isInteger(n) && n >= least;
-
-function checkRegion(
-  texture: RhiTexture,
-  mipLevel: number,
-  [x, y]: readonly [number, number],
-  width: number,
-  height: number,
-): void {
-  if (!isWhole(width, 1) || !isWhole(height, 1))
-    throw new TypeError(
-      `writeTexture: the size ${width}x${height} is not a pair of whole numbers from 1.`,
-    );
-  if (!isWhole(x, 0) || !isWhole(y, 0))
-    throw new TypeError(
-      `writeTexture: the origin ${x}, ${y} is not a pair of whole numbers from 0.`,
-    );
-  const levelWidth = levelSize(texture.width, mipLevel);
-  const levelHeight = levelSize(texture.height, mipLevel);
-  if (x + width > levelWidth || y + height > levelHeight)
-    throw new TypeError(
-      `writeTexture: the region ${x}, ${y}, ${width}x${height} is outside level ${mipLevel}, which is ${levelWidth}x${levelHeight}.`,
-    );
-}
 
 function checkMipLevelCount(desc: RhiTextureDesc, count: number): void {
   const [width, height, depth = 1] = desc.size;
@@ -122,9 +79,9 @@ export function writeTexture(
   region: RhiTextureWrite,
 ): void {
   const { bytesPerRow, width, height, mipLevel = 0, layer = 0, origin = [0, 0] } = region;
-  checkLevel(texture, mipLevel);
-  checkLayer(texture, layer);
-  checkRegion(texture, mipLevel, origin, width, height);
+  checkMipLevel(levelsOf(texture), mipLevel, 'writeTexture');
+  checkLayer(texture.layers, layer, 'writeTexture');
+  checkRegion(texture, mipLevel, origin, width, height, 'writeTexture');
   device.queue.writeTexture(
     {
       texture: native(texture),
@@ -144,8 +101,8 @@ export async function readTexture(
   target: RhiTextureTarget = {},
 ): Promise<Uint8Array> {
   const { mipLevel = 0, layer = 0 } = target;
-  checkLevel(texture, mipLevel);
-  checkLayer(texture, layer);
+  checkMipLevel(levelsOf(texture), mipLevel, 'readTexture');
+  checkLayer(texture.layers, layer, 'readTexture');
   const { format } = texture;
   const width = levelSize(texture.width, mipLevel);
   const height = levelSize(texture.height, mipLevel);

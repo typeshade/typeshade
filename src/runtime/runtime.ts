@@ -26,6 +26,7 @@ import type {
   RhiTextureView,
 } from '../rhi/rhi.js';
 import { webgpuDevice } from '../rhi/webgpu.js';
+import { whiteTexture } from '../rhi/white-texture.js';
 import { cpuProgramOf } from './cpu-program.js';
 import { FrameImpl } from './runtime/frame.js';
 import { textureOf } from './runtime/cpu-memory-texture.js';
@@ -384,16 +385,7 @@ export class RuntimeImpl implements Runtime {
   /** The `_fp64` guard's view: a 1 × 1 texture that holds 1.0. */
   guardView(): RhiTextureView {
     if (this.#guard === undefined) {
-      const t = this.rhi.createTexture({
-        size: [1, 1, 1],
-        format: 'rgba8unorm',
-        usage: ['sampled', 'copy-dst'],
-      });
-      this.rhi.writeTexture(t, new Uint8Array([255, 255, 255, 255]), {
-        bytesPerRow: 4,
-        width: 1,
-        height: 1,
-      });
+      const t = whiteTexture(this.rhi);
       this.#guard = { texture: t, view: this.rhi.createView(t) };
     }
     return this.#guard.view;

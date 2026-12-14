@@ -81,7 +81,7 @@ describe('the mip levels of a WebGL2 texture', () => {
   it('refuses a texture with no texels, and a region larger than its level', () => {
     const { device, calls } = setup();
     expect(() => texture(device, [0, 4])).toThrow(
-      new TypeError('A 0x4 texture has no texels: each side is 1 or more.'),
+      new TypeError('A 0x4 texture has no texels: each side is a whole number of 1 or more.'),
     );
     expect(calls.filter((c) => c.startsWith('texStorage2D('))).toEqual([]);
     const t = texture(device, [4, 4], 3);

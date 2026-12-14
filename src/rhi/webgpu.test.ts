@@ -213,9 +213,9 @@ describe('the WebGPU backend of the RHI', () => {
     const px = new Uint8Array(4);
     expect(() =>
       rhi.writeTexture(t, px, { bytesPerRow: 4, width: 1, height: 1, mipLevel: 4 }),
-    ).toThrow('The mip level 4 is not in this texture, which has 4 mip levels.');
+    ).toThrow('writeTexture: mip level 4 is not one of the 4 levels of this texture.');
     await expect(rhi.readTexture(t, 4, { mipLevel: -1 })).rejects.toThrow(
-      'The mip level -1 is not in this texture, which has 4 mip levels.',
+      'readTexture: mip level -1 is not one of the 4 levels of this texture.',
     );
     expect(() => rhi.createView(t, { baseMipLevel: 3, mipLevelCount: 2 })).toThrow(
       'The view of mip levels 3 to 4 is not in this texture, which has 4 mip levels.',
@@ -303,23 +303,31 @@ describe('the WebGPU backend of the RHI', () => {
     const write = (region: object) => () =>
       rhi.writeTexture(t, px, { bytesPerRow: 16, width: 2, height: 2, ...region });
     expect(write({ layer: 2 })).toThrow(
-      new TypeError('The layer 2 is not in this texture, which has 2 layers.'),
+      new TypeError('writeTexture: layer 2 is not one of the 2 layers of this texture.'),
     );
-    expect(write({ layer: -1 })).toThrow('The layer -1 is not in this texture');
-    expect(write({ layer: 0.5 })).toThrow('The layer 0.5 is not in this texture');
+    expect(write({ layer: -1 })).toThrow(
+      'writeTexture: layer -1 is not one of the 2 layers of this texture.',
+    );
+    expect(write({ layer: 0.5 })).toThrow(
+      'writeTexture: layer 0.5 is not one of the 2 layers of this texture.',
+    );
     expect(write({ origin: [3, 3] })).toThrow(
       new TypeError('writeTexture: the region 3, 3, 2x2 is outside level 0, which is 4x4.'),
     );
     expect(write({ origin: [-1, 0] })).toThrow(
-      new TypeError('writeTexture: the origin -1, 0 is not a pair of whole numbers from 0.'),
+      new TypeError('writeTexture: the origin -1, 0 is not a pair of whole numbers of 0 or more.'),
     );
-    expect(write({ origin: [0, 1.5] })).toThrow('the origin 0, 1.5 is not a pair');
+    expect(write({ origin: [0, 1.5] })).toThrow(
+      'writeTexture: the origin 0, 1.5 is not a pair of whole numbers of 0 or more.',
+    );
     expect(write({ width: 0 })).toThrow(
-      new TypeError('writeTexture: the size 0x2 is not a pair of whole numbers from 1.'),
+      new TypeError(
+        'writeTexture: a 0x2 region has no texels: each side is a whole number of 1 or more.',
+      ),
     );
-    expect(write({ height: 1.5 })).toThrow('the size 2x1.5 is not a pair');
+    expect(write({ height: 0 })).toThrow('writeTexture: a 2x0 region has no texels');
     await expect(rhi.readTexture(t, 4, { layer: 5 })).rejects.toThrow(
-      'The layer 5 is not in this texture, which has 2 layers.',
+      'readTexture: layer 5 is not one of the 2 layers of this texture.',
     );
     expect(args('writeTexture')).toEqual([]);
     expect(args('copyTextureToBuffer')).toEqual([]);

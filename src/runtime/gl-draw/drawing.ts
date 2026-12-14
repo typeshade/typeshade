@@ -2,6 +2,7 @@
 
 import type { ResidentArrayState } from '../../core/resident.js';
 import type { RhiBuffer, RhiDevice, RhiTextureView } from '../../rhi/rhi.js';
+import { whiteTexture } from '../../rhi/white-texture.js';
 
 export class GlDrawing {
   #guard: RhiTextureView | undefined;
@@ -14,16 +15,7 @@ export class GlDrawing {
 
   guard(): RhiTextureView {
     if (this.#guard === undefined) {
-      const t = this.rhi.createTexture({
-        size: [1, 1, 1],
-        format: 'rgba8unorm',
-        usage: ['sampled', 'copy-dst'],
-      });
-      this.rhi.writeTexture(t, new Uint8Array([255, 255, 255, 255]), {
-        bytesPerRow: 4,
-        width: 1,
-        height: 1,
-      });
+      const t = whiteTexture(this.rhi);
       this.#guard = this.rhi.createView(t);
     }
     return this.#guard;
