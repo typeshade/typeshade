@@ -88,6 +88,8 @@ export interface FrameParts {
   foamAa?: number;
   /** The frame without jitter (a check of the motion). */
   noJitter?: boolean;
+  /** A frame straight to the screen with the jitter of this sample of the accumulation (a check of the foam edges). */
+  sample?: number;
   /** Motion of the camera only: the sea is taken as still between the two frames. */
   cameraOnly?: boolean;
 }
@@ -114,7 +116,7 @@ export function waterBands(horizon: number) {
 export const frameSubmissions = (horizon: number) => waterBands(horizon).map((band, i, all) => ({ ...band, scenePass: i === 0, postPass: i === all.length - 1 }));
 export const TAA_BLEND = 0.1;
 /** Weight of the new frame for near water when the water carries its motion (REPORT.md section 31). */
-export const MOTION_NEAR = 0.2;
+export const MOTION_NEAR = 0.5;
 
 const halton = (i: number, base: number) => {
   let f = 1, r = 0;
@@ -383,7 +385,7 @@ export async function createScene(device: Device, context: unknown | null, width
       const wantMotion = mode === 'taa' && (parts.motion ?? SWITCHES.motion);
       const seaMoved = previousTime !== undefined && Math.abs(time - previousTime) > 1e-9 && (textures as { dispPrev?: unknown }).dispPrev !== undefined;
       currentTime = time;
-      const jitter = mode && !parts.noJitter ? jitterOf(mode, index, phases) : [0, 0] as [number, number];
+      const jitter = parts.noJitter ? [0, 0] as [number, number] : mode ? jitterOf(mode, index, phases) : parts.sample !== undefined ? jitterOf('accum', parts.sample) : [0, 0] as [number, number];
       const V = view(cam, mode ? { ...st, debug: 29 } as SceneState : st, ocean, time, 0, jitter, mode ? inner : [width, height], { motion: wantMotion ? (seaMoved && !parts.cameraOnly ? 1 : 2) : 0, foamAa: parts.foamAa ?? SWITCHES.foamAa });
       const S = mode ? { color: sceneColorIn, range: sceneDepthIn, depthBuffer: sceneDepthBufferIn, screenDepth: depthIn } : { color: sceneColor, range: sceneDepth, depthBuffer: sceneDepthBuffer, screenDepth: depth };
       const [blitMotion, waterMotion] = wantMotion ? await taaPipelines() : [];

@@ -261,6 +261,29 @@ export async function taaCheck(ctx: Ctx) {
     const mask: number[] = [];
     for (let i = 0; i < W * H; i++) if (cover[i * 4]! > 5) mask.push(i);
     say(`foam: ${W}x${H}, foam pixels ${mask.length} of ${W * H}, ${samples} samples for the mean`);
+    const coverSamples = async (foamAa: number) => {
+      const sum = new Float64Array(W * H);
+      let single = new Float64Array(0);
+      for (let k = 0; k < samples; k++) {
+        const f = await scene.frameParts(w.cam, { ...w.st, debug: 30 } as SceneState, w.ocean, w.time, { disp: w.sim.disp, dispPrev: w.sim.dispPrev, slope: w.sim.slope, foam: w.sim.foamTexture }, { foamAa, sample: k });
+        await f.submit();
+        const px = (await read(scene)) as Uint8Array;
+        const c = new Float64Array(W * H);
+        for (let i = 0; i < W * H; i++) { c[i] = px[i * 4]! / 255; sum[i]! += c[i]!; }
+        if (k === 0) single = c;
+      }
+      let error = 0, n = 0, mean = 0;
+      const errors = new Float64Array(samples);
+      for (let i = 0; i < W * H; i++) {
+        const m = sum[i]! / samples;
+        if (m > 0.02 || single[i]! > 0.02) { error += Math.abs(single[i]! - m); n++; mean += m; }
+      }
+      return { error: error / Math.max(1, n), n, mean: mean / Math.max(1, n), errors };
+    };
+    for (const aa of strengths) {
+      const r = await coverSamples(aa);
+      say(`foam cover aa ${aa}: pixels with foam ${r.n}; error of one jittered sample of the foam cover against the mean of ${samples} samples ${r.error.toFixed(4)} (0..1); mean cover there ${r.mean.toFixed(4)}`);
+    }
     let first: Uint8Array | undefined, firstCover: Uint8Array | undefined;
     for (const aa of strengths) {
       const one = await still(aa);

@@ -36,6 +36,7 @@ const SEDIMENT_BACKSCATTER: f32 = 0.0095;
 // Depth under a pixel at which the thickness of its wave is taken, m. A choice, from no source.
 const CHORD_DEPTH: f32 = 0.25;
 const SURF_TAKEOVER: f32 = 0.4;
+const NOISE_SLOPE: f32 = 1.5;
 // Seconds that a foam has lived, from the two amounts that every foam source writes: active decays
 // with SURF_ACTIVE_DECAY and residual with SURF_RESIDUAL_DECAY, so their ratio gives the time
 // (REPORT.md section 25). The films of an old foam burst: its holes open and join between
@@ -191,9 +192,12 @@ function cellular(p: vec2): vec2 {
 // Fractal noise as a number that is near uniform in [0, 1], so that a threshold at 1 - s covers
 // the share s of the surface. Octaves finer than the footprint drop out; y is the share of the
 // variance that dropped, over which the cover goes to its mean.
-function foamNoise(p: vec2, footprint: f32): vec2 {
+// z is the change of that number across one pixel, from the slope of the octaves that the pixel sees
+// (the gradient of the noise is about NOISE_SLOPE per cell; a choice, from the look of wnoise).
+function foamNoise(p: vec2, footprint: f32): vec3 {
   let sum = 0.0;
   let kept = 0.0;
+  let moved = 0.0;
   let size = 1.6;
   let amplitude = 0.5;
   for (let o = 0; o < 5; o++) {
@@ -202,12 +206,14 @@ function foamNoise(p: vec2, footprint: f32): vec2 {
       sum += amplitude * see * wnoise(p / size + vec2(f32(o) * 5.3, f32(o) * 2.9));
     }
     kept += amplitude * amplitude * see * see;
+    moved += amplitude * amplitude * see * see * footprint * footprint / (size * size);
     size *= 0.47;
     amplitude *= 0.68;
   }
   const total = 0.461;
   const gain = 9.5 * sqrt(total / max(kept, 0.002));
-  return vec2(1 / (1 + exp(-gain * sum)), 1 - kept / total);
+  const value = 1 / (1 + exp(-gain * sum));
+  return vec3(value, 1 - kept / total, gain * value * (1 - value) * NOISE_SLOPE * sqrt(moved));
 }
 
 // One age of foam: how much of the pixel it covers and how thick it is. The cover is a soft
@@ -220,7 +226,8 @@ class FoamLayer {
 function foamPatch(p: vec2, share: f32, footprint: f32, soft: f32): FoamLayer {
   const n = foamNoise(p, footprint);
   const depth = n.x - (1 - share);
-  const inside = smoothstep(-soft, soft, depth) * clamp(share / max(soft, 1e-3), 0, 1);
+  const wide = soft + V.foamAa * 0.5 * n.z;
+  const inside = smoothstep(-wide, wide, depth) * clamp(share / max(soft, 1e-3), 0, 1);
   const thick = clamp(depth * 3.0 + 0.2, 0, 1);
   return { cover: mix(inside, share, n.y), thick: mix(thick, 0.45, n.y) };
 }
@@ -250,6 +257,7 @@ class Cells {
   see: f32;
   bend: vec2;
   size: f32;
+  pixel: f32;
 }
 
 function fineCells(q: vec2, footprint: f32): Cells {
@@ -271,7 +279,7 @@ function fineCells(q: vec2, footprint: f32): Cells {
     }
     found = vec2(mix(small.x, wide.x, large), mix(small.y - small.x, wide.y - wide.x, large));
   }
-  return { nearest: found.x, gap: found.y, see: see, bend: bend, size: size };
+  return { nearest: found.x, gap: found.y, see: see, bend: bend, size: size, pixel: footprint / size };
 }
 
 // Foam of two ages. Fresh foam is a dense patch whose thin rim breaks into lace. Old foam is
@@ -310,7 +318,7 @@ function foamLook(label: vec2, active: f32, residual: f32, footprint: f32): Foam
   const vary = wnoise(q / 0.55 + vec2(4.4, 1.7));
   const strength = clamp(0.75 + 1.3 * vary, 0.15, 1.2);
   const thickness = clamp(1 - 1.4 * vary, 0.45, 1.8);
-  const wall = 1 - smoothstep(0.03, 0.4 * thickness, fine.gap);
+  const wall = 1 - smoothstep(0.03, 0.4 * thickness + V.foamAa * fine.pixel, fine.gap);
   const lace = clamp(0.62 + strength * seeFine * (0.25 + 0.75 * wall - 0.62), 0, 1);
   // Each age is computed only where the pixel holds it.
   let freshCover = 0.0;
@@ -336,8 +344,10 @@ function foamLook(label: vec2, active: f32, residual: f32, footprint: f32): Foam
       const open = smoothstep(-0.35, 0.35, wnoise(q / 0.9 + vec2(2.2, 7.7)));
       const burst = ripe * max(wnoise(q / 0.45 + vec2(4.9, 0.6)) + 0.05, 0) * HOLE_BURST;
       const rim = mix(HOLE_RIM.x, HOLE_RIM.y, ripe);
-      const large = smoothstep(rim - HOLE_EDGE, rim + HOLE_EDGE, cell.y - cell.x + burst) * smoothstep(-0.2, 0.1, wnoise(q / 1.1 + vec2(6.6, 3.3)));
-      const small = mix(1 - rim, smoothstep(rim - HOLE_EDGE, rim + HOLE_EDGE, fine.gap + burst + 0.8 * vary), seeFine);
+      const edgeLarge = HOLE_EDGE + V.foamAa * footprint / 0.34;
+      const edgeSmall = HOLE_EDGE + V.foamAa * fine.pixel;
+      const large = smoothstep(rim - edgeLarge, rim + edgeLarge, cell.y - cell.x + burst) * smoothstep(-0.2 - V.foamAa * NOISE_SLOPE * 0.5 * footprint / 1.1, 0.1 + V.foamAa * NOISE_SLOPE * 0.5 * footprint / 1.1, wnoise(q / 1.1 + vec2(6.6, 3.3)));
+      const small = mix(1 - rim, smoothstep(rim - edgeSmall, rim + edgeSmall, fine.gap + burst + 0.8 * vary), seeFine);
       const hole = max(large, HOLE_SMALL_SHARE * small);
       holes = mix(far, max(1 - (mix(HOLE_CLEAR.x, HOLE_CLEAR.y, ripe) + HOLE_PATCHY * open) * hole, 0), seeCell);
     }
@@ -386,7 +396,7 @@ function streakCover(label: vec2, footprint: f32): f32 {
     grain = wnoise(plain / vec2(0.34, 0.16) + vec2(2.4, 9.9)) + 0.5 * wnoise(plain / 0.07);
   }
   const dots = mix(0.5, smoothstep(-0.3, 0.35, grain), seeGrain);
-  const line = smoothstep(0.45, 0.8, value) * broken * dots;
+  const line = smoothstep(0.45 - V.foamAa * footprint, 0.8 + V.foamAa * footprint, value) * broken * dots;
   const see = 1 - smoothstep(0.2, 0.9, footprint / 0.75);
   return mix(0.03, line, see) * patchy * strength * 0.7;
 }
@@ -647,7 +657,8 @@ function shade(w: WaterVarying): WaterOut {
   const thickness = max(w.world.y - terrainSample(w.world.xz).x, sheet);
   let edgeFoam = (1 - smoothstep(0.02, 0.16, thickness)) * (1 - smoothstep(12, 30, -still.z)) * step(-0.5, still.z);
   if (edgeFoam > 0) {
-    edgeFoam *= smoothstep(-0.35, 0.3, wnoise(w.ground / 1.3 + vec2(2.0, 8.0)));
+    const reach = V.foamAa * NOISE_SLOPE * 0.5 * footprint / 1.3;
+    edgeFoam *= smoothstep(-0.35 - reach, 0.3 + reach, wnoise(w.ground / 1.3 + vec2(2.0, 8.0)));
   }
   const uprush = 1 - smoothstep(0.3, 0.55, swash.y);
   const drained = exp(-max(swash.y - 0.35, 0) * 0.5 * V.swashPeriod / 3.53);
