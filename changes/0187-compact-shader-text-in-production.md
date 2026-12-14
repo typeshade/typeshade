@@ -1,6 +1,6 @@
 ---
 id: '0187'
-title: A production build ships WGSL and GLSL with no comments and only the whitespace that separates tokens
+title: A production build ships WGSL and GLSL with no comments, no trailing commas and only the whitespace that separates tokens
 status: draft
 rules: []
 surface: []
@@ -43,7 +43,7 @@ This proposal changes the text of the shaders that a production build writes. It
 
 - `minifyShaderText` (`src/core/emit-minify.ts:191`) already compacts an emitted WGSL or GLSL string. It lexes the text with `lexShader`, drops comments and blank lines, keeps `#` directive lines on their own line, and writes a separator only where maximal munch would otherwise merge two tokens. It renames nothing.
 - It is public as `typeshade/emit-prod` (`src/emit-prod.ts`, surface rows `minifyShaderText` and `MinifyOptions`). The `minify()` plugin and `obfuscate()` use it.
-- No build path uses it. `hostFace` writes the readable text of `emitModule` (`src/compiler/ts/host-face.ts:229` and `:353`) into the generated module as `const __ts_wgsl = "…"` (`src/compiler/ts/host-module.ts:52` and after). `kernel-gl.ts:21` and `stage-faces.ts:105` do the same for GLSL. A bundler cannot touch a string literal, so the readable text reaches the page.
+- No build path uses it. `hostFace` writes the readable text of `emitModule` (`src/compiler/ts/host-face.ts:229` and `:353`) into the generated module as `const __ts_wgsl = "…"` (`src/compiler/ts/host-module.ts:66` and after). `kernel-gl.ts:21` and `stage-faces.ts:101` do the same for GLSL. A bundler cannot touch a string literal, so the readable text reaches the page.
 
 Two defaults of `minifyShaderText` go past "comments and whitespace": `numbers: true` re-spells a number (`0.500` → `.5`), and the pass drops a trailing comma before `)`, `}` or `]`. Question 2 asks about them.
 
@@ -51,12 +51,12 @@ Two defaults of `minifyShaderText` go past "comments and whitespace": `numbers: 
 
 In a production build, the compiler writes the WGSL and the GLSL of a face through `minifyShaderText(text, { numbers: false })`.
 
-1. A production build is `vite build` (the plugin's `configResolved` reads `command !== 'serve'`, `src/vite.ts:158-159`) and the bake of prebuilt faces (`scripts/bake-common-modules.ts:79`).
+1. A production build is `vite build` (the plugin's `configResolved` reads `command !== 'serve'`, `src/vite.ts:187-188`) and the bake of prebuilt faces (`scripts/bake-common-modules.ts:81`).
 2. The compacted text holds no comment. It holds one space only where two tokens would merge. A preprocessor line (`#version`, `#extension`) stays on its own line.
 3. No identifier is renamed. A uniform, an attribute, a uniform block, an entry point and an override keep the name that a host looks up. A rename stays out of scope. `obfuscate()` is the existing tool for it, and a later proposal can ask for it.
-4. `vite dev`, `tshc` output, the emit goldens and every compiler diagnostic keep today's readable text. `tshc run` and the tools that run a generated module with no bundler leave the new option absent.
-5. The new option is `compact?: boolean` of `HostFaceOptions` (`src/compiler/ts/host-face/contracts.ts:5-37`). The plugin and the bake set it. It is a type of the compiler, not a name an author writes. It is not an option of `TypeshadeViteOptions` (OD-3, OD-9).
-6. Compaction applies to every string that `hostFace` writes into the generated module: the WGSL, the recorded console variant, the integer-flavor WGSL, `loops[].glsl`, `entry.gl`, and the strings of the manifest (`Pack.glsl`, `Pack.gl`). With 0183 stage 1 merged, the GLSL of `loops[].glsl` and `entry.gl.frag` sits in the module `<name>.gl.js` (`splitGlsl` and `glModuleText`, `src/compiler/ts/host-module-gl.ts`), and the manifest's `Pack.glsl` and `Pack.gl` stay inline in the default export.
+4. `vite dev`, `tshc` output, the emit goldens and every compiler diagnostic keep today's readable text. The one exception is a prebuilt face that the bake writes, if the owner chooses (a) in Question 3: that file holds compacted text, so every consumer reads it compacted, in `vite dev` too. `tshc run` and the tools that run a generated module with no bundler leave the new option absent.
+5. The new option is `compact?: boolean` of `HostFaceOptions` (`src/compiler/ts/host-face/contracts.ts:4-44`; surface subpath `typeshade/language-service`). The plugin and the bake set it. It is a type of the compiler, not a name an author writes. It is not an option of `TypeshadeViteOptions` (OD-3, OD-9).
+6. Compaction applies to every string-valued shader field of the face and of the `Pack`: each `wgsl*` field (`wgsl`, `wgslInteger`, `wgslSubgroup`, `wgslSubgroupInteger`, the per-part `wgsl` of `KernelFace`, `src/core/host-kernel.ts`, the `projected` texts of `host-face.ts`, and the recorded console variant), and each `glsl`, `frag`, `vertex` and `fragment` field (`loops[].glsl`, `entry.gl`, `Pack.glsl`, `Pack.gl`). With 0183 stage 1 merged, the GLSL of `loops[].glsl` and `entry.gl.frag` sits in the module `<name>.gl.js` (`splitGlsl` and `glModuleText`, `src/compiler/ts/host-module-gl.ts`), and the manifest's `Pack.glsl` and `Pack.gl` stay inline in the default export. The implementation lists the fields from the types (`src/compiler/ts/host-face-contracts.ts`, `src/core/manifest-types.ts`) and a test fails on a shader field that stays readable.
 7. A face built with `ir: true` keeps readable text (Question 1).
 
 ### The evidence
@@ -104,10 +104,10 @@ This proposal rests on these entries of `docs/owner-decisions.md`. It reverses n
 
 ## Questions for the owner
 
-The recommendation comes first. No entry answers either question.
+The recommendation comes first. No entry of `docs/owner-decisions.md` answers these questions. Rule 11.10 decides Question 1.
 
 1. **A face built with `ir: true`: readable text or compacted text.**
-   - Recommended: readable text. Action: `compact` has no effect when `ir` is `true`.
+   - Recommended: readable text. Action: `compact` has no effect when `ir` is `true`. Rule 11.10 (`docs/language-design.md:1588`) decides this question, and the recommendation follows the rule. The owner can still choose otherwise by changing the rule.
    - Reason: Rule 11.10 says that `ir`, emitted again, gives every other field of the manifest byte for byte. The load-time emitter (`repack`) writes readable text and records no compaction. Compacted fields would then differ from the emitted-again fields, and the rule would be false.
    - Risk: a page that ships `ir: true` ships readable text and gets none of the gain. That page ships the IR, which weighs about three times the WGSL in gzip (doc comment of `ir` in `src/vite.ts`), so the loss is small by comparison.
    - Undo: possible. A later proposal can record a `compact` fact in `emit` and let `repack` compact. It changes Rule 11.10 and schema 4.
@@ -115,7 +115,7 @@ The recommendation comes first. No entry answers either question.
 
 2. **Spelling of numbers and trailing commas.**
    - Recommended: `numbers: false`, and accept the one token that `minifyShaderText` removes, the trailing comma of WGSL.
-   - Reason: the owner asked for "only the whitespace that separates tokens". `numbers: false` keeps every literal as emitted. The trailing comma is optional in WGSL everywhere the backend writes one (`src/core/emit-minify.ts`, `CLOSERS`), and the existing compile gate already runs the function.
+   - Reason: the owner asked for "only the whitespace that separates tokens". `numbers: false` keeps every literal as emitted. The trailing comma is optional in WGSL everywhere the backend writes one (`src/core/emit-minify.ts`, `CLOSERS`). Validation item 3 is the first check of this function on a real driver (Tint and ANGLE). `scripts/compile-gate.ts` never calls it, and the gate that two comments name (the spec `_emit-obfuscate-gate` of the playground, in `src/core/emit-minify.ts` and `src/emit-prod.ts`) does not exist. Those stale comments are a separate cleanup, an open item and not part of this proposal.
    - Risk: the token-stream test must say "equal except trailing commas before a closer". Re-spelling a number would be a smaller text again, but it is a claim about the context of the literal (`'f32'`) or a re-spelling of the text (`true`), and the owner did not ask for it.
    - Undo: possible. The option `numbers` already exists.
    - Another choice: add an option to `MinifyOptions` that keeps trailing commas. It reshapes an export of `typeshade/emit-prod`. The agent does not recommend it (OD-3).
@@ -128,17 +128,24 @@ Not applicable: the proposal adds no author-facing name, rule, diagnostic code o
 
 - `exports: HostFaceOptions`: new optional `compact`. Baked in `src/__api__/surface.md` (`bun run bake:api-surface`). `TypeshadeViteOptions` does not change. `MinifyOptions` does not change under the recommended answer to Question 2.
 - Writers: `src/compiler/ts/host-face.ts` and `src/compiler/ts/host-module.ts` call `minifyShaderText` on each shader string before they embed it. `src/compiler/ts/host-face/kernel-gl.ts` and `src/compiler/ts/host-face/stage-faces.ts` do the same for GLSL. The GLSL call sits where `splitGlsl` holds each text (`src/compiler/ts/host-module-gl.ts`), so the text of `<name>.gl.js` is compacted.
-- Plugin: `src/vite.ts` sets `compact` when `command` is not `serve`. The cache key at `src/vite.ts:164` (`JSON.stringify([records(), options.ir === true, options.fuse, namespace, root])`) gains the value, since it changes the output.
+- Plugin: `src/vite.ts` sets `compact` when `command` is not `serve`. The cache key at `src/vite.ts:194` (`JSON.stringify([records(), options.ir === true, options.fuse, namespace, root])`) gains the value, since it changes the output.
 - Bake: `scripts/bake-common-modules.ts` sets `compact`. The baked `face.ts` of each common module then holds compacted text, and the drift test of the bake reads it. The baked faces are less readable in a diff. This is a cost.
 - Rule 11.10 and surface §69 are checked and not changed, under the recommended answer to Question 1.
 - Goldens: the emit goldens (`examples/emit-goldens.test.ts`) read the readable text and do not change.
-- Bundle budgets (OD-18): the compactor runs in the plugin and the bake, not in a runtime bundle. Under the recommended designs no budget of `scripts/bundle-budget.json` rises. The implementation measures, and states any rise with the bytes in `CHANGELOG.md`.
+- Bundle budgets (OD-18): the compactor runs in the plugin and the bake, not in a runtime bundle. Under the recommended designs no budget of `scripts/bundle-budget.json` rises. Under (a) of Question 3 the baked faces make `typeshade/algorithms` and `typeshade/random` smaller. A floor never changes. The implementation measures, and states any rise with the bytes in `CHANGELOG.md`.
 - Codes: none declared. A driver-error text may gain a word (see "Risks"). The agent chooses it (OD-14, change 3) and a test pins it.
 - Tests of both halves (`CLAUDE.md`, A test reads both halves): no program an author writes changes, so the language service half is unchanged. The tests are below.
 
+3. **The bake of prebuilt faces: compacted or readable.**
+   - Recommended: (a) compact the bake. Action: `scripts/bake-common-modules.ts` sets `compact`, so `src/algorithms/face.ts` and `src/random/face.ts` hold compacted text.
+   - Reason: the common modules are TypeShade's own tested code. A driver error in them is a bug of TypeShade, not of the author. `typeshade/algorithms` and `typeshade/random` get smaller, and the gate of Validation item 3 covers them.
+   - Risk: every consumer of those two subpaths reads compacted text, in `vite dev` too. This goes against Alternative D for these two files. The baked `face.ts` is less readable in a diff.
+   - Undo: possible. Run the bake with `compact` off and commit the diff.
+   - (b) keep the bake readable. Action: the bake sets nothing. Reason: the dev text of every face stays readable. Risk: the two subpaths ship the larger text. Undo: possible, the same way.
+
 ### Validation the implementation must run
 
-1. A test that, for every example and every `journeys/` shader, lexes the readable text and the compacted text with `lexShader` and finds the same token sequence, except a trailing comma before `)`, `}` or `]`.
+1. A test that extends `examples/minify-safety.test.ts`, which already holds token and value preservation, idempotence and the exclusion of trailing commas, over every example with the default `numbers: true`. The extension runs it with `numbers: false` and over every `journeys/` shader. It lexes the readable text and the compacted text with `lexShader` and finds the same token sequence, except a trailing comma before `)`, `}` or `]`.
 2. A test that the compacted text holds no comment, that a `#` line stays on its own line, and that an entry-point name, a uniform, an attribute and a block name of the manifest each occur in the compacted text.
 3. The compile gate (`scripts/compile-gate.ts`) with a leg that feeds the compacted WGSL to Tint through `createShaderModule` and the compacted GLSL to ANGLE through `compileShader` and `linkProgram`. The leg covers every example, as the readable legs do.
 4. The entry-call leg and the user journeys (`AGENTS.md`, tests) on the packed tarball, on WebGPU and on WebGL2, built in production mode. The result must equal the result of the readable build.
@@ -151,7 +158,7 @@ The agent that implements this proposal records each result with its command, da
 
 - **A driver error loses its line structure.** A compacted WGSL text is one line, and a compacted GLSL text is its directive lines and one body line. Two paths read a driver's position today: `entry-program.ts` (`line ${lineNum}:${linePos} ${message}`, `src/runtime/host/entry-program.ts`, `moduleOn`) and `draw-painters.ts` (`src/runtime/host/draw-painters.ts`, `pipelineOf`), plus the GLSL log read at `src/core/compute/runner/webgl2.ts:30`. In a production build they report line 1 and a column of the compacted text. No code of `src/` maps a driver line back to a source line. The agent checked with `grep` for a line map and found none. `decodeShaderLog` (`typeshade/emit-prod`) maps renames only, and 0187 renames nothing.
   - What keeps working: every diagnostic of `compile()` and of the language service carries a position in the TypeScript source, not in the emitted text. Compaction does not touch them. `vite dev` and `tshc` keep the readable text, so a driver error reproduces there with its lines.
-  - What does not: a driver error that happens only in a production build names a column, not a line. The text of the thrown error says that the text is compacted and names the module and the entry, so the author knows to rebuild without compaction. The implementation chooses the words.
+  - What does not: a driver error that happens only in a production build names a column, not a line. The thrown error names the module and the entry. It can say that the text is compacted only if the runtime gets that fact. No manifest field carries it today (`entry-program.ts`, `draw-painters.ts`). The implementation either writes a module-level constant in the generated module (`host-module.ts`), or drops the sentence. A manifest field would touch Rule 11.10 and is not proposed. The implementation chooses the words.
   - A map from a column back to a line would put the readable text, or a table of line starts, in the page. That costs the bytes this proposal removes, so the proposal does not add it. A driver refusal of compiler-emitted text is a bug of the front end (Rule 12.6). The fix is to refuse it at compile time, not to read it better at run time.
 - **A compiler that reads `//` differently.** Neither language has string literals, so no `//` or `/*` hides in a string. The gates in "Validation" run Tint and ANGLE. The risk stays open until they run.
 - **A raw statement.** A hand-written `raw` or `rawGlsl` text goes through the same lexer. The lexer reads every token it knows. A form it cannot lex must fail the build and not pass unchanged. The implementation checks `lexShader` for this and records the result.
@@ -163,16 +170,26 @@ The agent that implements this proposal records each result with its command, da
 - Known: no manifest schema changes under the recommended answers.
 - Unknown: the bytes of the page that the ocean demo ships, and the gain on Tint and ANGLE. The orchestrating session measured the readable-versus-compacted size of 564 texts. It did not measure a built page.
 - Unknown: time and cost. The basis for an estimate does not exist.
-- Decisions to settle before acceptance: Questions 1 and 2.
+- Decisions to settle before acceptance: Questions 1, 2 and 3.
 - Dependencies: none. 0183 stage 1 is merged, and the proposal builds on it. Stage 2 of 0183 is not merged.
 
 ### Independent review record
 
-This record does not yet apply. An agent or a person that did not write this proposal reviews it against `changes/README.md` (Independent review) before the owner decides. The review is not run.
+One independent review ran on 2026-12-14. The orchestrating session relayed it to the author, and the reviewer's identity and model were not given. Revision reviewed: `284faf03`, against `origin/main` at `f1717472`. No finding blocks. The author answered each finding in this revision.
+
+| #   | Finding                                                                                                                                 | Disposition                                                                                                   |
+| --- | --------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| 1   | Question 2 said the compile gate already runs the function. It does not, and the gate file that two comments name does not exist.       | Fixed. Question 2 says Validation item 3 is the first real-driver check. The stale comments are an open item. |
+| 2   | Item 4 was false for baked faces: the bake writes `face.ts` of `algorithms` and `random` compacted, which conflicts with Alternative D. | Fixed. Item 4 names the exception. Question 3 asks the owner. The downstream section names the effect.        |
+| 3   | The risk text said the runtime error says the text is compacted, but no mechanism gives it that fact.                                   | Fixed. The text names a module-level constant, or drops the sentence. A manifest field is not proposed.       |
+| 4   | The list of strings in item 6 was incomplete.                                                                                           | Fixed. Item 6 defines the scope as every string-valued shader field and requires a test for it.               |
+| 5   | Stale line references.                                                                                                                  | Fixed, against `35bd524f`.                                                                                    |
+| 6   | Validation item 1 exists as `examples/minify-safety.test.ts`.                                                                           | Fixed. Item 1 extends it.                                                                                     |
+| N   | Title, Question 1 decided by Rule 11.10, subpath name, OD-18 effect of the bake.                                                        | Fixed.                                                                                                        |
 
 ### Approval and plan record
 
-This record does not yet apply. Acceptance will require the owner's answers to Questions 1 and 2, the independent review, the actual pull request reference and the merge as `accepted`. No approver, date or schedule is recorded here. The pull request that carries this proposal is #2239.
+This record does not yet apply. Acceptance will require the owner's answers to Questions 1, 2 and 3, the independent review, the actual pull request reference and the merge as `accepted`. No approver, date or schedule is recorded here. The pull request that carries this proposal is #2239.
 
 ### Configuration and validation record
 
@@ -182,5 +199,5 @@ This record does not yet apply. Delivery will require the accepted revision, the
 
 - `typeshade.github.io` (the site, and typeshade/web for the ocean demo): the bundle notes move to the new sizes. A page that quotes the text of a built face shows one line. Expected, not searched. Responsibility is unassigned.
 - `vscode-typeshade`: expected to owe nothing, since the editor never reads emitted text. Not searched. Responsibility is unassigned.
-- `radiance`, `typenn`, `typecv`, `typeaudio`: not searched. Each may read a driver error from a production build, and then it reads a column and not a line. Responsibility is unassigned.
+- `radiance`, `typenn`, `typecv`, `typeaudio`: not searched. Each may read a driver error from a production build, and then it reads a column and not a line. Under (a) of Question 3, each consumer of `typeshade/algorithms` or `typeshade/random` gets compacted faces in `vite dev` too. Responsibility is unassigned.
 - After the compiler implements the proposal, each downstream pin records `0187` in its `compiler-changes.md` (`scripts/downstream-impact.ts`). That work stays pending.
