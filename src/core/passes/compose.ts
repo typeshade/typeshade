@@ -26,7 +26,7 @@ export interface ComposeOptions {
   /** Let a placeholder with no matching swap stay in the module. The WGSL emitter writes it as
    *  the comment `// __placeholder: <tag>`; the GLSL emitter and {@link compileModule} throw when
    *  they reach it. Off by default, where an un-swapped placeholder is a compose-time error. */
-  readonly allowUnswapped?: boolean;
+  readonly allowUnswapped?: boolean | undefined;
 }
 
 /** Replace every `placeholder(tag)` Stmt in `stmts` with `swaps[tag]`, recursing into nested bodies.

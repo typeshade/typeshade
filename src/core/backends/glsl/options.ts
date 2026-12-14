@@ -19,14 +19,14 @@ export interface GlslEmitOptions extends EmitOptions {
    *  check the kernel's gather-only shape (`SD0111`) at every emit, at the place where the
    *  kernel is written. This option remains as the equivalent for an undeclared kernel, on
    *  the same code path with the same output. */
-  emulateCompute?: boolean;
+  emulateCompute?: boolean | undefined;
   /** Pin `override` values for this emit. GLSL ES 3.00 has no pipeline-time specialization
    *  constants, so each specialization is its own emit: every override named here becomes a
    *  hard `#define NAME <value>` after the `#version` and precision lines, spelled as a GLSL
    *  literal (a `u` suffix for `u32`, a `.0` for `f32`). An override not named here keeps
    *  its `#ifndef` default. {@link reflect} lists the module's overrides under `overrides`;
    *  the WGSL equivalent is `createRenderPipeline({ constants })`. */
-  overrideValues?: Readonly<Record<string, number | boolean>>;
+  overrideValues?: Readonly<Record<string, number | boolean>> | undefined;
   /** The default float precision qualifier for the emitted stage, the
    *  `precision <p> float;` line. `'highp'` is the default and leaves the emitted bytes
    *  unchanged. It applies to floating-point declarations without an explicit precision
@@ -51,5 +51,5 @@ export interface GlslEmitOptions extends EmitOptions {
    *  Measure numeric errors and performance on the target implementations. Reduced precision
    *  can improve performance or power use on some devices; this option guarantees neither.
    *  Numeric differences are not restricted to mobile hardware. */
-  floatPrecision?: 'highp' | 'mediump';
+  floatPrecision?: 'highp' | 'mediump' | undefined;
 }

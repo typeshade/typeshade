@@ -39,25 +39,25 @@ export interface BuildRegistryOptions {
   /** The curated id order. When given, it must name every discovered id and no others:
    *  a new module nobody registered, or a registered id whose module was deleted, both make
    *  {@link buildRegistry} throw. Omit to use discovery order. */
-  readonly order?: readonly string[];
+  readonly order?: readonly string[] | undefined;
   /** Name of the generated union type. Default `RegistryKey`. */
-  readonly typeName?: string;
+  readonly typeName?: string | undefined;
   /** Name of the generated id → module record. Default `REGISTRY`. */
-  readonly recordName?: string;
+  readonly recordName?: string | undefined;
   /** Type annotation for a registry value, e.g. `ShaderExample`. Default `unknown`. */
-  readonly valueType?: string;
+  readonly valueType?: string | undefined;
   /** Extra import line(s) placed above the generated ones, where `valueType` comes from. */
-  readonly imports?: readonly string[];
+  readonly imports?: readonly string[] | undefined;
   /** The command that regenerates this file. It is named in the generated file's banner and
    *  in the error message when `order` and the discovered set disagree, so a reader who hits
    *  that failure knows what to run. */
-  readonly regenerateWith?: string;
+  readonly regenerateWith?: string | undefined;
   /** The emit identity the registry's shader artifacts were produced with; pass the string
    *  returned by {@link emitIdentity}. It is recorded in the generated file's banner, so a
    *  committed registry says which emit configuration wrote it. When two builds produce
    *  different output from the same modules, the first line of the diff then names the
    *  difference. */
-  readonly stamp?: string;
+  readonly stamp?: string | undefined;
 }
 
 /** What {@link buildRegistry} produced. */

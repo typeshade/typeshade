@@ -21,11 +21,11 @@ export interface TextureOptions {
   readonly format: string;
   /** `'2d'` (the default) or `'3d'`. A texture is a render target and a sampled texture at once,
    *  and one with a single sample can be copied to and from. */
-  readonly dimension?: '2d' | '3d';
+  readonly dimension?: '2d' | '3d' | undefined;
   /** 4 for a multisampled render target; 1, the default, otherwise. */
-  readonly sampleCount?: number;
+  readonly sampleCount?: number | undefined;
   /** Add `STORAGE_BINDING`, for a storage texture an entry writes. */
-  readonly storage?: boolean;
+  readonly storage?: boolean | undefined;
 }
 
 /**
@@ -75,11 +75,11 @@ export interface Texture {
 /** What `rt.sampler()` makes. */
 export interface SamplerOptions {
   /** How it magnifies, minifies and picks between mip levels: `'linear'` when omitted. */
-  readonly filter?: 'nearest' | 'linear';
+  readonly filter?: 'nearest' | 'linear' | undefined;
   /** What it reads past an edge, on every axis: `'clamp'` (clamp to the edge) when omitted. */
-  readonly address?: 'clamp' | 'repeat' | 'mirror';
+  readonly address?: 'clamp' | 'repeat' | 'mirror' | undefined;
   /** A comparison sampler, for a depth texture a shadow pass wrote: the comparison it makes. */
-  readonly compare?: CompareFunction;
+  readonly compare?: CompareFunction | undefined;
 }
 
 export type SamplerSource =

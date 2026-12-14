@@ -66,35 +66,35 @@ export interface RuntimeOptions<D extends object = object> {
    *  need, or making a WebGL2 context of its own.
    *  Escape hatch (Rule 11.17): the host's own device or context, which it keeps and calls
    *  beside the runtime. */
-  readonly device?: D;
+  readonly device?: D | undefined;
   /** The tiers `createRuntime` tries when it is given no device, in order: `['webgpu',
    *  'webgl2']` by default. A list of one tier makes it required. On WebGL2 the runtime runs
    *  compute entries and draws from the GLSL programs the manifest carries (change 0054). */
-  readonly prefer?: readonly RuntimeTier[];
+  readonly prefer?: readonly RuntimeTier[] | undefined;
   /** The programs the requested device must be able to run. */
-  readonly programs?: readonly Pack[];
+  readonly programs?: readonly Pack[] | undefined;
   /** WebGPU limits the device must have, by their names in `GPUSupportedLimits` (change 0051):
    *  `{ maxStorageBufferBindingSize: 1 << 30 }`. Without `device`, the runtime requests each, with
    *  the limits `programs` need, and the larger of the two where both name one. A binding size
    *  named here raises `maxBufferSize` with it, up to the adapter's. With `device`, the runtime
    *  checks the device against each. A WebGL2 `device` has no WebGPU limits, so it refuses this
    *  option. Omitted: none. */
-  readonly limits?: Readonly<Record<string, number>>;
+  readonly limits?: Readonly<Record<string, number>> | undefined;
   /** Where the events of an entry's `console.*` calls go: printed to the host's console, with a
    *  warning for the calls that did not fit the buffer (`'print'`, the default), or handed to a
    *  sink, which takes the lines and the count and prints nothing. The count of each buffer's
    *  lines and dropped calls is what `submit()` resolves to, either way. */
-  readonly console?: 'print' | ConsoleSink;
+  readonly console?: 'print' | ConsoleSink | undefined;
   /** The console buffer's size for each dispatch and draw that records, in bytes. 1 MiB. A call
    *  the buffer has no room for is dropped whole, and counted in the `dropped` of `submit()`'s
    *  row for that dispatch or draw. */
-  readonly consoleBytes?: number;
+  readonly consoleBytes?: number | undefined;
   /** The load-time emitter, `repack` from `typeshade/emit`, which emits a manifest again from
    *  the portable IR it carries when a load asks for a variant the build did not write
    *  (`load(m, { console: true })`), under the options the manifest was packed under
    *  (`packModule(m, { emit })`). The runtime never imports it itself, so a host that does
    *  not pass it ships no emitter. Normal builds need none for console variants. */
-  readonly emit?: (manifest: Pack, options: { readonly console?: boolean }) => Pack;
+  readonly emit?: ((manifest: Pack, options: { readonly console?: boolean }) => Pack) | undefined;
 }
 
 /** The tier a program runtime runs on (change 0054). This is the program runtime's own list. It
@@ -107,7 +107,7 @@ export interface LoadOptions {
   /** Record the entries' `console.*` calls. Defaults to the legacy enabled `console` variant
    *  (`vite dev`); an optional `variants.console` stays disabled until requested. Either needs
    *  no emitter. Without one, the runtime's `emit` can use retained IR. */
-  readonly console?: boolean;
+  readonly console?: boolean | undefined;
 }
 
 /** A render pass's attachments: textures, or a canvas context the host configured. A colour target
