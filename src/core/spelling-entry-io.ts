@@ -22,7 +22,7 @@ export function entryInterfaceGlobals(
   };
   const addAll = (
     type: { readonly kind: string; readonly name?: string },
-    bare: { readonly name: string; readonly builtin?: string } | undefined,
+    bare: { readonly name: string; readonly builtin?: string | undefined } | undefined,
     vertexInput: boolean,
   ): void => {
     const decl = type.kind === 'struct' ? structs.get(type.name!) : undefined;

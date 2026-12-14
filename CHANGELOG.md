@@ -19,6 +19,19 @@ OD-6).
 
 ### Added
 
+- **A host starts a direct draw at a first vertex, a first index, a base vertex and a first
+  instance** (change 0188, step D4). `Geometry` gains four members of WebGPU's own spelling:
+  `firstVertex`, `firstIndex`, `baseVertex` and `firstInstance`. Each is a count of elements, and
+  each is 0 when omitted. The WebGPU, CPU and WebGL2 draws pass them to the RHI. On WebGL2 a
+  `baseVertex` other than 0 stays refused until D5. `draw()` refuses a bad offset before it records. A WebGL2 draw copies its
+  offsets when `draw()` runs, and `draw()` refuses a `baseVertex` other than 0 and a `firstVertex`
+  above 2147483647 there. A slice check counts the bytes of a buffer.
+  - Before: `pass.draw(rocks, bindings, { vertices: pool, count: 6 })` always starts at vertex 0.
+  - After: `pass.draw(rocks, bindings, { vertices: pool, count: 6, firstVertex: 3 })` starts at
+    vertex 3 of the pooled buffer.
+  - Bundle budgets set to the measured size (OD-18, ceilings hold): `typeshade/runtime` bytes
+    203054 to 203719, split initial 67026 to 67663, split total 204780 to 205580 (ceilings 207952,
+    68261, 209866). `EAGER_SLACK_BYTES` rises from 6386 to 6388, the measured number.
 - **The RHI writes a texture region** (change 0050, step W1). `writeTexture(texture, data, region)` takes a layer, a level, an origin and a size, on the WebGPU, WebGL2 and CPU backends. Conformance cases cover a region, a level, a layer and a BGRA write. No author-facing name changes. `EAGER_SLACK_BYTES` 6255 to 6262, the measured number (the owner chose on 2026-12-14 to re-measure the ceilings and to raise it here, "네"). Bundle budgets set to the measured size (OD-18, ceilings hold): `typeshade/runtime` bytes 202099 to 202809, split initial 66294 to 67026, split total 203929 to 204618 (ceilings 207952, 68261, 209866).
 - **A host writes bytes into a texture** (change 0050, step W2). `Texture.write(data, { layer, mipLevel, origin, size })` writes a region of one layer and one mip level on the WebGPU, WebGL2 and CPU tiers, and `read()` and `readFloats()` take `{ layer, mipLevel }`. Before: `atlas.read()` gave layer 0 only, and a host had no way to write a texture region (on WebGPU it called `atlas.texture` itself). After: `atlas.write(tile, { layer: 2, origin: [64, 64], size: [32, 32] })` then `await atlas.read({ layer: 2 })`. A refusal is a `TypeError` with a pinned text. Not done in this step: a compressed format is refused as "not supported yet" (change 0186 is not implemented); the coverage rows, surface sections and API reference text belong to W3. `EAGER_SLACK_BYTES` 6326 to 6328, the measured number. Bundle budgets set to the measured size (OD-18, ceilings hold): `typeshade/runtime` bytes 203054 to 204295, split initial 67026 to 68078, split total 204776 to 206067 (ceilings 207952, 68261, 209866); `typeshade/fuse` bytes 129811 to 130776, split total 130176 to 131125 (ceilings 133704, 134052); `typeshade/algorithms` bytes 71234 to 71824, split initial 68001 to 69227, split total 70343 to 70966 (ceilings 72859, 70041, 71832); `typeshade/random` bytes 52166 to 53027, split initial 51101 to 52124, split total 51391 to 52535 (ceilings 53528, 52421, 52845).
 - **A draw on the WebGL2 tier can start at a first instance** (change 0188, step D3). A GLSL vertex
@@ -186,7 +199,18 @@ format: 'rgba8unorm' }, smooth: { magFilter: 'linear' } } })`. Bundle budgets se
 
 ### Changed
 
+- **The consumer gate holds `exactOptionalPropertyTypes` at 0 errors in `src/core`** (change 0182,
+  stage S5). The optional members that the IR, its passes and the emit and reflect options assign
+  `undefined` to now say `x?: T | undefined`. No key changes its presence and no behaviour changes.
+  `Stmt`, `Expr`, `FuncDecl`, `ModuleDecl`, `StructField`, `EmitOptions`, `ReflectOptions` and
+  `TypeShadeError` are among the widened definitions. Bundle budgets set to the measured numbers
+  (the module boundaries of `core/ir/nodes.ts` changed): `typeshade/runtime` split total 204776 to
+  204780, `typeshade/emit` 132794 to 132805, `typeshade/fuse` 129811 to 129814, and the eager slack
+  6326 to 6386 raw bytes.
+
 - **The bundle ceilings are re-measured on `main` at `07371df2`** (2026-12-14). Change 0050 step W1 (#2257) measures `typeshade/runtime` split initial 66962 bytes, 80 over its ceiling of 66882. The owner chose the recommended way on 2026-12-14 ("네"): `bun run bake:bundle-ceiling` re-measures every ceiling on `main` now, ahead of the end of the milestone, as on 2026-12-11. Reference `7b2682c8` (2026-12-11) to `07371df2` (2026-12-14). Ceilings before and after, gzip bytes: `typeshade/runtime` bytes 204830 to 207952, split initial 66882 to 68261, split total 206846 to 209866; `typeshade/emit` bytes, split initial and split total 136613 to 136636; `typeshade/fuse` bytes 133328 to 133704, split initial 18406 to 18403, split total 133872 to 134052; `typeshade/algorithms` bytes 72411 to 72859, split initial 71296 to 70041, split total 71296 to 71832; `typeshade/random` bytes 53337 to 53528, split initial 52157 to 52421, split total 52157 to 52845. One budget goes down: change 0187 made the initial chunk of `typeshade/algorithms` 68001 bytes, so its new ceiling of 70041 is under its budget of 70343, and the budget is set to the measured 68001. No budget rises. Risk the owner accepted: every bundle gets 3% of room again from its size on `07371df2`.
+
+- **The consumer gate fails on any error, and `scripts/consumer-gate-baseline.json` is deleted** (change 0182, stage S6). The last 4 files under `exactOptionalPropertyTypes` (`src/debug/config.ts`, `src/language-service/signature.ts`, `src/runtime/gl-draw/record-pass.ts`, `src/runtime/runtime/frame.ts`) type-check by widening `x?: T` to `x?: T | undefined`. The public input `*Options` types are not all widened yet; that is stage S6b (deviation B1 of 0182). Widened here: `DebugSessionOptions`, `TypeshadeSignatureHelp`, `Fp64FlavorSignals.rendererString`, and the internal `LowerOptions`, `Recording.scope` and the constructor parameter of `GlPass`. No key changes its presence, and each reader treats `undefined` as absent. No bundle budget changes (OD-18): the types leave no byte.
 
 - **The consumer gate holds `noUncheckedIndexedAccess` at 0 errors** (change 0182, stage S3).
   190 sites in 21 files read an index or a destructured element without proving it, and each now
@@ -327,6 +351,8 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
   | `typeshade/random`     | `split.total`   |          52353 |    52252 |         53819 |
 
 ### Fixed
+
+- **A vertex shader that reads `instance_index` has a WebGL2 program again** (bug fix, change 0188 step D3). The manifest check of the WebGL2 stage refused each program whose GLSL declares `typeshade_first_instance`, so the manifest held no WebGL2 program for such a vertex entry. The check now skips that one name, which the RHI sets before each draw. Bundle budget set to the measured size (OD-18, ceiling holds): `typeshade/emit` bytes, split initial and split total 132805 to 132812 (ceiling 136636).
 
 - The GLSL vertex text of a module with a fragment entry and no vertex entry no longer holds the helpers of the fragment stage, among them a helper that holds `discard` (Rule 7.7). `typeshade/emit` grows from 132634 to 132650 bytes gzipped (`bytes`, `split.initial`, `split.total`; +16).
 

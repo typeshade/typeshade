@@ -115,7 +115,11 @@ export function lit(value: number | boolean, t: ShaderType): string {
   return f32Lit(value);
 }
 
-export function paramAttr(p: { builtin?: string; location?: number; attr?: string }): string {
+export function paramAttr(p: {
+  builtin?: string | undefined;
+  location?: number | undefined;
+  attr?: string | undefined;
+}): string {
   if (p.attr) return `${p.attr} `;
   if (p.builtin) return `@builtin(${p.builtin}) `;
   if (p.location !== undefined) return `@location(${p.location}) `;

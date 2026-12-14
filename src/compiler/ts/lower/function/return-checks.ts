@@ -9,7 +9,7 @@ export function decidedResultMismatch(
   node: FunctionNode,
   shown: string | undefined,
   stub: FuncDecl,
-  r: { readonly expr?: Expr; readonly span?: SourceSpan },
+  r: { readonly expr?: Expr | undefined; readonly span?: SourceSpan | undefined },
   captures: readonly CaptureBinding[] | undefined,
   sourceFile: ts.SourceFile,
 ): string {
@@ -72,8 +72,10 @@ export function newlineReturnRemedy(
   return remedy;
 }
 
-export function collectReturns(stmts: readonly Stmt[]): { expr?: Expr; span?: SourceSpan }[] {
-  const out: { expr?: Expr; span?: SourceSpan }[] = [];
+export function collectReturns(
+  stmts: readonly Stmt[],
+): { expr?: Expr | undefined; span?: SourceSpan | undefined }[] {
+  const out: { expr?: Expr | undefined; span?: SourceSpan | undefined }[] = [];
   const walk = (list: readonly Stmt[]) => {
     for (const s of list) {
       if (s.s === 'return') out.push(s);

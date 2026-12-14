@@ -28,7 +28,7 @@ import {
 import { cacheUnlessRejected } from './program/rejection-free-cache.js';
 import { decide, geometryKind, layoutKind, residentState, tentatively } from '../core/resident.js';
 import { hostSite } from '../core/submission.js';
-import { checkGeometryCount, type Geometry } from './geometry.js';
+import { checkGeometry, drawGeometry, type Geometry } from './geometry.js';
 import { layoutEntry } from './program/layout-entry.js';
 import { VERSION } from '../core/version.js';
 import {
@@ -1818,7 +1818,7 @@ export class RenderPipelineImpl implements RenderPipeline {
         `draw() records into a GPURenderPassEncoder or a frame's pass; got ${describe(target)}.`,
       );
     const entry = this.fs ?? this.vs;
-    checkGeometryCount(entry, geometry);
+    checkGeometry(entry, geometry, this.vs.vertex?.arrayStride);
     // The pass must fit the pipeline's stencil (F6(a)). A host's own encoder has no pass state: no check.
     if (state !== undefined) checkPassFit(entry.name, this.depth, this.writes, state);
     this.program.checkBindingSizes(this.shape, entry, bindings);
@@ -1852,10 +1852,9 @@ export class RenderPipelineImpl implements RenderPipeline {
         this.#resident(v, 'vertices', this.vs) ?? this.#upload(v, 'vertex', this.vs),
       );
     }
-    const instances = geometry.instances ?? 1;
     const idx = geometry.indices;
     if (idx === undefined) {
-      pass.draw(geometry.count, instances);
+      drawGeometry(pass, geometry);
       return;
     }
     const resident = this.#resident(idx, 'indices', entry);
@@ -1869,7 +1868,7 @@ export class RenderPipelineImpl implements RenderPipeline {
       const host = idx as { readonly buffer: object; readonly format: 'uint16' | 'uint32' };
       pass.setIndexBuffer(this.#upload(host.buffer, 'index', entry), host.format);
     }
-    pass.drawIndexed(geometry.count, instances);
+    drawGeometry(pass, geometry);
   }
 
   /** The device buffer of a `Resident` the geometry gives as its `field` (change 0053): the one
