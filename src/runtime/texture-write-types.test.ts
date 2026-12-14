@@ -1,4 +1,3 @@
-// The host option types of Texture.write(), read() and readFloats(), checked by build (change 0050).
 // Verifies: Rule 11.11.
 import { expectTypeOf, it } from 'vitest';
 import type { Texture } from './resources.js';
