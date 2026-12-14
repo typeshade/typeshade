@@ -152,6 +152,7 @@ format: 'rgba8unorm' }, smooth: { magFilter: 'linear' } } })`. Bundle budgets se
 
 ### Changed
 
+- Change 0177 M1 (RHI mip levels on WebGPU, WebGL2 and the CPU tier) raises the `typeshade/runtime` budget to its measured size: `bytes` 199132 to 201900, `split.initial` 64934 to 66273, `split.total` 201027 to 203743 (ceilings 204830, 66882, 206846). `scripts/rhi-mip-measure.ts` is the kept re-measurement of the proposal's facts F20 to F32.
 - **The consumer gate holds `noPropertyAccessFromIndexSignature` at 0 errors** (change 0182, stage
   S2). 270 sites in 30 files read a property of an index signature as `o.k`, and they now read
   `o['k']`; the emitted code is the same. The list of that option in
