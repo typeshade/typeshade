@@ -23,7 +23,13 @@ function recording(options: { error?: string } = {}) {
       destroy: record('buffer.destroy'),
     };
   };
-  const pass = { setPipeline() {}, draw() {}, dispatchWorkgroups() {}, end() {} };
+  const pass = {
+    setPipeline() {},
+    draw: record('draw'),
+    drawIndexed: record('drawIndexed'),
+    dispatchWorkgroups() {},
+    end() {},
+  };
   const encoder = {
     beginRenderPass: record('beginRenderPass', () => pass),
     beginComputePass: record('beginComputePass', () => pass),
@@ -354,6 +360,15 @@ describe('the WebGPU backend of the RHI', () => {
     expect(args('submit')).toEqual([[[{ finished: true }]]]);
     await done;
     expect(calls.map((c) => c.name)).toContain('onSubmittedWorkDone');
+  });
+
+  it('hands the offsets of a draw to the native pass as they are', () => {
+    const { native, args } = recording();
+    const p = webgpuDevice(native).createCommandEncoder().beginRenderPass({ colorAttachments: [] });
+    p.draw(3, 2, 4, 5);
+    p.drawIndexed(6, 2, 3, 4, 5);
+    expect(args('draw')).toEqual([[3, 2, 4, 5]]);
+    expect(args('drawIndexed')).toEqual([[6, 2, 3, 4, 5]]);
   });
 
   it('gives the native encoder for the escape hatch, and takes a host encoder back', () => {

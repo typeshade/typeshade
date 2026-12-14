@@ -243,8 +243,19 @@ export interface RhiRenderPass {
   setBindGroup(index: number, group: RhiBindGroup): void;
   setVertexBuffer(slot: number, buffer: RhiBuffer): void;
   setIndexBuffer(buffer: RhiBuffer, format: 'uint16' | 'uint32'): void;
-  draw(vertexCount: number, instanceCount?: number): void;
-  drawIndexed(indexCount: number, instanceCount?: number): void;
+  draw(
+    vertexCount: number,
+    instanceCount?: number,
+    firstVertex?: number,
+    firstInstance?: number,
+  ): void;
+  drawIndexed(
+    indexCount: number,
+    instanceCount?: number,
+    firstIndex?: number,
+    baseVertex?: number,
+    firstInstance?: number,
+  ): void;
   setViewport(
     x: number,
     y: number,
