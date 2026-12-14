@@ -107,10 +107,10 @@ export interface InlineOpaqueOpts {
    *  +40%). The default here is deliberately the opposite — unbounded — because
    *  the goal is OBFUSCATION, where flattening everything is the point rather
    *  than a cost to be contained. */
-  readonly maxGrowth?: number;
+  readonly maxGrowth?: number | undefined;
   /** Out-param: push a {@link InlineDecision} per helper considered. Same
    *  idiom as `mangle({ renames })`. */
-  readonly report?: InlineDecision[];
+  readonly report?: InlineDecision[] | undefined;
 }
 
 /** Call sites of `name` across every fn body in the module. */

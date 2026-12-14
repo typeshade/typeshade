@@ -378,7 +378,7 @@ export function lowerDeclarationKind(
     const stmt = withSpan({ s: 'let', name: ir, expr: init } as Stmt, sourceFile, spanNode);
     if (isComposite(bindingType) && decl.initializer && buildsFreshValue(decl.initializer, init)) {
       (bound as { toVar?: () => void }).toVar = (): void => {
-        const st = stmt as { s: string; type?: ShaderType; init?: Expr; expr?: Expr };
+        const st = stmt as { s: string; type?: ShaderType; init?: Expr | undefined; expr?: Expr };
         if (st.s === 'var') return;
         st.s = 'var';
         st.type = bindingType;

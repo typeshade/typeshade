@@ -51,7 +51,7 @@ export interface CompileResult {
    * no functions (a file of consts or structs emits their declarations), and kept when only
    * the GLSL emitter failed: the WGSL is the program, GLSL a second target of it.
    */
-  readonly wgsl?: string;
+  readonly wgsl?: string | undefined;
   /**
    * The module's GLSL ES 3.00 vertex and fragment programs. Present when no diagnostic has
    * category `error` and the GLSL emitter took the module; a module with only one render
@@ -76,11 +76,13 @@ export interface CompileResult {
    * scope, use `emitGlslFragment(module)`. `vertex` and `fragment` of a module with no entry stay
    * the whole-module text, which is not a program.
    */
-  readonly glsl?: {
-    readonly vertex: string;
-    readonly fragment: string;
-    readonly library?: string;
-  };
+  readonly glsl?:
+    | {
+        readonly vertex: string;
+        readonly fragment: string;
+        readonly library?: string;
+      }
+    | undefined;
   /**
    * The operations in `module` whose result may differ by driver: a builtin WGSL §15.7.4 gives
    * a ULP or absolute bound (`sin`, `exp`, `atan2`, `/`), one inherited from a formula the

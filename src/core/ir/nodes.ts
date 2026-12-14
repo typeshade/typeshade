@@ -213,7 +213,7 @@ export type Stmt =
   | {
       readonly s: 'if';
       readonly arms: ReadonlyArray<{ readonly cond: Expr; readonly body: readonly Stmt[] }>;
-      readonly elseBody?: readonly Stmt[];
+      readonly elseBody?: readonly Stmt[] | undefined;
       /** Where this statement came from in its authored `"use typeshade"` source; absent on
        *  an EDSL-authored or pass-synthesised statement. Read it with {@link sourceSpanOf}. */
       readonly span?: SourceSpan;
@@ -262,7 +262,7 @@ export type Stmt =
         readonly values: readonly number[];
         readonly body: readonly Stmt[];
       }>;
-      readonly defaultBody?: readonly Stmt[];
+      readonly defaultBody?: readonly Stmt[] | undefined;
       /** Where this statement came from in its authored `"use typeshade"` source; absent on
        *  an EDSL-authored or pass-synthesised statement. Read it with {@link sourceSpanOf}. */
       readonly span?: SourceSpan;

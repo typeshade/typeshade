@@ -779,7 +779,7 @@ export function compileModule(
   opts?: {
     gpuStubs?: boolean;
     precision?: CpuPrecision;
-    consoleSink?: ConsoleSink;
+    consoleSink?: ConsoleSink | undefined;
     overrides?: Readonly<Record<string, CpuValue>>;
   },
 ): CpuModule {

@@ -99,7 +99,7 @@ export interface LoopReduction {
 
 export interface LoopAccess {
   readonly place: Expr;
-  readonly at?: SourceSpan;
+  readonly at?: SourceSpan | undefined;
 }
 
 export interface LoopGuard {

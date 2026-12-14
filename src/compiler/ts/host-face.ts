@@ -404,7 +404,7 @@ function kernelFace(name: string, f: FuncDecl, c: FaceCtx): HostExport {
       if ('none' in layout)
         return { kind: 'kernel', name, face: { ...face, noGpu: layout.none }, ranges: [] };
       loops.push({
-        ...(l as KernelLoop),
+        ...(l as Omit<KernelLoop, 'push' | 'reduce'>),
         push: {
           count: l.push.count,
           scan: l.push.scan,
@@ -423,7 +423,7 @@ function kernelFace(name: string, f: FuncDecl, c: FaceCtx): HostExport {
       continue;
     }
     if (l.reduce === undefined) {
-      loops.push(l as KernelLoop);
+      loops.push(l as Omit<KernelLoop, 'push' | 'reduce'>);
       continue;
     }
     const vars: NonNullable<KernelLoop['reduce']>['vars'][number][] = [];
