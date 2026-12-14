@@ -4,6 +4,7 @@ import { cpuDevice } from './cpu.js';
 import type { RhiDevice } from './rhi.js';
 import { STAGE } from './rhi.js';
 import { webgl2Device } from './webgl2.js';
+import { fakeGl } from './webgl2-fake-gl.js';
 
 const VERTEX = `@vertex export function vs(i: builtin<"vertex_index">): builtin<"position"> {
   const p = vec2(f32((i << u32(1)) & u32(2)), f32(i & u32(2)));
@@ -241,5 +242,33 @@ describe('descriptor defaults', () => {
     const device = cpuDevice();
     expect(() => device.createTexture(TEXTURE)).not.toThrow();
     expect(() => device.createTexture({ ...TEXTURE, sampleCount: 4 })).toThrow('multisampled');
+  });
+});
+
+describe('RhiRenderPass.drawIndirect and drawIndexedIndirect', () => {
+  const REFUSAL = 'not supported yet: the runtime reads the record on the host on this tier';
+
+  it('is refused by the WebGL2 backend, which reads the record on the host', () => {
+    const device = webgl2Device(fakeGl().gl);
+    const record = device.createBuffer({ size: 20, usage: ['indirect', 'copy-dst'] });
+    const target = device.createView(
+      device.createTexture({ size: [2, 2, 1], format: 'rgba8unorm', usage: ['render'] }),
+    );
+    const pass = device.createCommandEncoder().beginRenderPass({
+      colorAttachments: [
+        { view: target, loadOp: 'load', storeOp: 'store', clearValue: [0, 0, 0, 0] },
+      ],
+    });
+    expect(() => pass.drawIndirect(record, 0)).toThrow(TypeError);
+    expect(() => pass.drawIndirect(record, 0)).toThrow(REFUSAL);
+    expect(() => pass.drawIndexedIndirect(record, 0)).toThrow(TypeError);
+    expect(() => pass.drawIndexedIndirect(record, 0)).toThrow(REFUSAL);
+  });
+
+  it('is a member of the CPU backend, whose draw runs when the encoder is submitted', () => {
+    const device = cpuDevice();
+    const pass = device.createCommandEncoder().beginRenderPass({ colorAttachments: [] });
+    expect(typeof pass.drawIndirect).toBe('function');
+    expect(typeof pass.drawIndexedIndirect).toBe('function');
   });
 });

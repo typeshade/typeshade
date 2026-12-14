@@ -95,3 +95,112 @@ describe('the draw of the CPU render pass with offsets', () => {
     );
   });
 });
+
+function records(device: ReturnType<typeof compilingDevice>, words: readonly number[]) {
+  const buffer = device.createBuffer({ size: words.length * 4, usage: ['indirect', 'copy-dst'] });
+  device.writeBuffer(buffer, 0, new Uint32Array(words));
+  return buffer;
+}
+
+describe('the indirect draw of the CPU render pass', () => {
+  it('draws the pixels of the direct draw with the same counts', async () => {
+    const direct = await frame((pass) => pass.draw(3, 1, 3));
+    const indirect = await frame((pass, _v, device) =>
+      pass.drawIndirect(records(device, [3, 1, 3, 0]), 0),
+    );
+    expect(indirect).toEqual(direct);
+    expect(indirect.slice(0, 4)).toEqual([3, 0, 0, 255]);
+    const indexed = await frame((pass, _v, device) => {
+      pass.setIndexBuffer(indexBuffer(device, [5, 5, 5, 0, 1, 2]), 'uint16');
+      pass.drawIndexed(3, 1, 3, 3);
+    });
+    const fromRecord = await frame((pass, _v, device) => {
+      pass.setIndexBuffer(indexBuffer(device, [5, 5, 5, 0, 1, 2]), 'uint16');
+      pass.drawIndexedIndirect(records(device, [9, 9, 9, 9, 9, 3, 1, 3, 3, 0]), 20);
+    });
+    expect(fromRecord).toEqual(indexed);
+    expect(fromRecord.slice(0, 4)).toEqual([3, 0, 0, 255]);
+  });
+
+  it('reads the record when the pass runs, not when the draw is recorded', async () => {
+    const got = await frame((pass, _v, device) => {
+      const record = records(device, [0, 0, 0, 0]);
+      pass.drawIndirect(record, 0);
+      device.writeBuffer(record, 0, new Uint32Array([3, 1, 3, 0]));
+    });
+    expect(got.slice(0, 4)).toEqual([3, 0, 0, 255]);
+  });
+
+  it('draws nothing for a count or an instance count of 0', async () => {
+    const none = Array(16).fill(0);
+    await expect(
+      frame((pass, _v, device) => pass.drawIndirect(records(device, [0, 1, 3, 0]), 0)),
+    ).resolves.toEqual(none);
+    await expect(
+      frame((pass, _v, device) => pass.drawIndirect(records(device, [3, 0, 3, 0]), 0)),
+    ).resolves.toEqual(none);
+    await expect(
+      frame((pass, _v, device) => {
+        pass.setIndexBuffer(indexBuffer(device, [3, 4, 5]), 'uint16');
+        pass.drawIndexedIndirect(records(device, [0, 1, 0, 0, 0]), 0);
+      }),
+    ).resolves.toEqual(none);
+  });
+
+  it('refuses a first instance other than 0, and takes 0 as its valid neighbour', async () => {
+    await expect(
+      frame((pass, _v, device) => pass.drawIndirect(records(device, [3, 1, 3, 7]), 0)),
+    ).rejects.toThrow(
+      'not supported yet on the CPU tier (Rule 11.11): the record gives a first instance of 7.',
+    );
+    await expect(
+      frame((pass, _v, device) => {
+        pass.setIndexBuffer(indexBuffer(device, [3, 4, 5]), 'uint16');
+        pass.drawIndexedIndirect(records(device, [3, 1, 0, 0, 7]), 0);
+      }),
+    ).rejects.toThrow(
+      'not supported yet on the CPU tier (Rule 11.11): the record gives a first instance of 7.',
+    );
+    await expect(
+      frame((pass, _v, device) => pass.drawIndirect(records(device, [3, 1, 3, 0]), 0)),
+    ).resolves.toHaveLength(16);
+  });
+
+  it('reads a base vertex of 0xffffffff as -1', async () => {
+    const got = await frame((pass, _v, device) => {
+      pass.setIndexBuffer(indexBuffer(device, [4, 5, 6]), 'uint16');
+      pass.drawIndexedIndirect(records(device, [3, 1, 0, 0xffffffff, 0]), 0);
+    });
+    expect(got.slice(0, 4)).toEqual([3, 0, 0, 255]);
+    await expect(
+      frame((pass, _v, device) => {
+        pass.setIndexBuffer(indexBuffer(device, [0, 1, 2]), 'uint16');
+        pass.drawIndexedIndirect(records(device, [3, 1, 0, 0xffffffff, 0]), 0);
+      }),
+    ).rejects.toThrow('geometry.baseVertex -1 gives the index 0 a value below 0.');
+  });
+
+  it('refuses counts past the index buffer, and a record past its buffer', async () => {
+    await expect(
+      frame((pass, _v, device) => {
+        pass.setIndexBuffer(indexBuffer(device, [3, 4, 5, 3, 4, 5]), 'uint16');
+        pass.drawIndexedIndirect(records(device, [3, 1, 4, 0, 0]), 0);
+      }),
+    ).rejects.toThrow("The indexed draw reads 3 indices from 4, past the index buffer's 6.");
+    await expect(
+      frame((pass, _v, device) => pass.drawIndirect(records(device, [6, 1, 3, 0]), 0)),
+    ).rejects.toThrow("The draw reads vertex 6 of slot 0 at byte 48, past the buffer's 48 bytes.");
+    await expect(
+      frame((pass, _v, device) => pass.drawIndirect(records(device, [3, 1, 3, 0]), 4)),
+    ).rejects.toThrow('drawIndirect: 4 words from byte 4 do not fit a buffer of 16.');
+    await expect(
+      frame((pass, _v, device) => pass.drawIndirect(records(device, [3, 1, 3, 0, 0]), 2)),
+    ).rejects.toThrow('drawIndirect: 4 words from byte 2 do not fit a buffer of 20.');
+    await expect(
+      frame((pass, _v, device) => {
+        pass.setIndexBuffer(indexBuffer(device, [3, 4, 5]), 'uint16');
+        pass.drawIndexedIndirect(records(device, [3, 1, 0, 0]), 0);
+      }),
+    ).rejects.toThrow('drawIndexedIndirect: 5 words from byte 0 do not fit a buffer of 16.');
+  });
+});
