@@ -18,7 +18,11 @@ export const GLSL_BIT_HELPERS = [
 
 export const GLSL_STORAGE_FETCH_HELPERS = ['_sfetch', '_sfetchU', '_sfetchI'] as const;
 
-export const GLSL_KERNEL_AND_STAGE_GLOBALS = [GL_START, GL_FIRST_INSTANCE, 'typeshade_frag_pos'] as const;
+export const GLSL_KERNEL_AND_STAGE_GLOBALS = [
+  GL_START,
+  GL_FIRST_INSTANCE,
+  'typeshade_frag_pos',
+] as const;
 
 export const GLSL_WRITER_DECLARED: readonly string[] = [
   ...GLSL_INT_HELPERS,
