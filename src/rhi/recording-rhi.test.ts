@@ -22,7 +22,7 @@ describe('recordingRhi readTexture', () => {
       format: 'r8unorm',
       usage: ['sampled', 'copy-dst', 'copy-src'],
     });
-    expect(t.layers).toBe(3);
+    expect((t as unknown as { layers: number }).layers).toBe(3);
     const region = { bytesPerRow: 2, width: 2, height: 1, layer: 2, origin: [1, 3] } as const;
     rec.rhi.writeTexture(t, Uint8Array.of(7, 8), region);
     rec.rhi.writeTexture(t, Uint8Array.of(1), { bytesPerRow: 1, width: 1, height: 1 });

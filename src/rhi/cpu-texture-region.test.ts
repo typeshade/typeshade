@@ -38,7 +38,7 @@ describe('a region write of the CPU RHI', () => {
   it('writes one layer of a 3-layer texture and reads that layer', async () => {
     const device = cpuDevice();
     const t = make(device, 2, 2, 3);
-    expect(t.layers).toBe(3);
+    expect((t as CpuTexture).layers).toBe(3);
     write(device, t, [5, 6, 7, 8], { bytesPerRow: 2, width: 2, height: 2, layer: 1 });
     expect(await read(device, t, { layer: 0 })).toEqual([0, 0, 0, 0]);
     expect(await read(device, t, { layer: 1 })).toEqual([5, 6, 7, 8]);

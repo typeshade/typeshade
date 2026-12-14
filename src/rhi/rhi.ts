@@ -28,7 +28,6 @@ export interface RhiTexture {
   readonly height: number;
   readonly format: string;
   readonly mipLevelCount: number;
-  readonly layers: number;
 }
 
 export interface RhiTextureView {

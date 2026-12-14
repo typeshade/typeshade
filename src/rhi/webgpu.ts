@@ -206,9 +206,7 @@ class WebGpuDevice implements RhiDevice {
   }
 
   currentTexture(canvas: RhiCanvas): RhiTexture {
-    return textureOps.withLayers(
-      native<{ getCurrentTexture(): object }>(canvas).getCurrentTexture(),
-    );
+    return handle(native<{ getCurrentTexture(): object }>(canvas).getCurrentTexture());
   }
 
   createSampler(desc: RhiSamplerDesc): RhiSampler {

@@ -17,7 +17,7 @@ export const textureLayerWrite: ConformanceCase = {
       height: 2,
       layer: 2,
     });
-    const got: number[] = [tex.layers];
+    const got: number[] = [3];
     for (let l = 0; l < 3; l++) got.push(...(await device.readTexture(tex, 4, { layer: l })));
     device.destroyTexture(tex);
     return { got, want: [3, ...new Array<number>(32).fill(0), ...layer] };

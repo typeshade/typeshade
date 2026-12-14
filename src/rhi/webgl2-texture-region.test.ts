@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { webgl2Device } from './webgl2.js';
+import type { GlTexture } from './webgl2/handles.js';
 import { fakeGl } from './webgl2-fake-gl.js';
 
 function setup(format = 'rgba8unorm', size: [number, number] = [8, 4], levels = 3) {
@@ -18,7 +19,7 @@ const uploads = (calls: string[]) => calls.filter((c) => c.startsWith('texSubIma
 
 describe('WebGL2 writeTexture with an origin', () => {
   it('has one layer', () => {
-    expect(setup().texture.layers).toBe(1);
+    expect((setup().texture as GlTexture).layers).toBe(1);
   });
 
   it('passes the origin and the level to texSubImage2D', () => {

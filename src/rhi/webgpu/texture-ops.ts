@@ -27,6 +27,8 @@ const handle = <H>(native: object): H => native as unknown as H;
 const native = <N>(h: object): N => h as unknown as N;
 
 const levelsOf = (texture: RhiTexture): number => native<Texture>(texture).mipLevelCount ?? 1;
+const layersOf = (texture: RhiTexture): number =>
+  native<Texture>(texture).depthOrArrayLayers ?? 1;
 
 function checkMipLevelCount(desc: RhiTextureDesc, count: number): void {
   const [width, height, depth = 1] = desc.size;
@@ -44,18 +46,9 @@ function checkMipLevelCount(desc: RhiTextureDesc, count: number): void {
     throw new TypeError('A multisampled texture has one mip level, got ' + count + '.');
 }
 
-export function withLayers(texture: object): RhiTexture {
-  const layered = texture as { depthOrArrayLayers?: number };
-  Object.defineProperty(texture, 'layers', {
-    get: () => layered.depthOrArrayLayers ?? 1,
-    configurable: true,
-  });
-  return handle(texture);
-}
-
 export function createTexture(device: Device, desc: RhiTextureDesc): RhiTexture {
   if (desc.mipLevelCount !== undefined) checkMipLevelCount(desc, desc.mipLevelCount);
-  return withLayers(
+  return handle(
     device.createTexture({
       size: desc.size,
       format: desc.format,
@@ -80,7 +73,7 @@ export function writeTexture(
 ): void {
   const { bytesPerRow, width, height, mipLevel = 0, layer = 0, origin = [0, 0] } = region;
   checkMipLevel(levelsOf(texture), mipLevel, 'writeTexture');
-  checkLayer(texture.layers, layer, 'writeTexture');
+  checkLayer(layersOf(texture), layer, 'writeTexture');
   checkRegion(texture, mipLevel, origin, width, height, 'writeTexture');
   device.queue.writeTexture(
     {
@@ -102,7 +95,7 @@ export async function readTexture(
 ): Promise<Uint8Array> {
   const { mipLevel = 0, layer = 0 } = target;
   checkMipLevel(levelsOf(texture), mipLevel, 'readTexture');
-  checkLayer(texture.layers, layer, 'readTexture');
+  checkLayer(layersOf(texture), layer, 'readTexture');
   const { format } = texture;
   const width = levelSize(texture.width, mipLevel);
   const height = levelSize(texture.height, mipLevel);
