@@ -44,6 +44,6 @@ export function destroyGlBuffer(gl: GL, buffer: RhiBuffer): void {
   dropDataTextures(gl, b);
   if (b.first !== undefined) gl.deleteBuffer(b.first.native);
   b.first = undefined;
-  if (b.rebased !== undefined) gl.deleteBuffer(b.rebased.native);
-  b.rebased = undefined;
+  for (const entry of b.rebased.values()) gl.deleteBuffer(entry.native);
+  b.rebased.clear();
 }

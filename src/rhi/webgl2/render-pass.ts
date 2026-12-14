@@ -15,6 +15,7 @@ import { blitScreen } from './screen-blit.js';
 import type { GlPipeline, Slot } from './pipeline.js';
 import type { GlBuffer, GlView, GlSampler, GlGroup, GlTexture } from './handles.js';
 import { drawWithBaseVertex } from './base-vertex.js';
+import { rebasedIndices } from './rebased-indices.js';
 import { setFirstInstance } from './first-instance.js';
 import { glVertexFormat } from './vertex-format.js';
 import { levelSize } from './texture-ops.js';
@@ -214,6 +215,22 @@ export class GlRenderPass implements RhiRenderPass {
       throw new Error('webgl2: drawIndexed() with no index buffer');
     for (const b of this.#vertices) if (b !== undefined) this.device.upload(b, gl.ARRAY_BUFFER);
     if (index !== undefined) this.device.upload(index.buffer, gl.ELEMENT_ARRAY_BUFFER);
+    const ext = this.s.provokingVertex;
+    const mode = p.state.mode;
+    const flat =
+      p.flat && ext === null && (mode === gl.TRIANGLES || mode === gl.TRIANGLE_STRIP)
+        ? this.device.firstVertexLast({
+            strip: mode === gl.TRIANGLE_STRIP,
+            count,
+            first,
+            baseVertex,
+            index,
+          })
+        : undefined;
+    const rebased =
+      flat === undefined && index !== undefined && baseVertex !== 0 && this.s.baseVertex === null
+        ? rebasedIndices(this.s, { count, first, baseVertex, index })
+        : undefined;
     gl.bindVertexArray(p.vao);
     p.buffers.forEach((layout, slot) => {
       const b = this.#vertices[slot];
@@ -240,25 +257,16 @@ export class GlRenderPass implements RhiRenderPass {
     if (index !== undefined) gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, index.buffer.native!);
     setState(gl, p.state, this.#reference, this.s.polygonOffsetClamp);
     // Why: WebGPU takes a flat value from the first vertex of a primitive and GLSL ES 3.00 from the last.
-    const ext = this.s.provokingVertex;
-    const mode = p.state.mode;
     if (p.flat && ext !== null && this.#provoking === undefined) {
       this.#provoking = gl.getParameter(ext.PROVOKING_VERTEX_WEBGL) as number;
       ext.provokingVertexWEBGL(ext.FIRST_VERTEX_CONVENTION_WEBGL);
     }
-    if (p.flat && ext === null && (mode === gl.TRIANGLES || mode === gl.TRIANGLE_STRIP)) {
-      const flat = this.device.firstVertexLast({
-        strip: mode === gl.TRIANGLE_STRIP,
-        count,
-        first,
-        baseVertex,
-        index,
-      });
+    if (flat !== undefined) {
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, flat.native);
       gl.drawElementsInstanced(gl.TRIANGLES, flat.count, gl.UNSIGNED_INT, 0, instances);
     } else if (index === undefined) gl.drawArraysInstanced(mode, first, count, instances);
     else if (baseVertex !== 0)
-      drawWithBaseVertex(this.s, mode, instances, { count, first, baseVertex, index });
+      drawWithBaseVertex(this.s, mode, instances, { count, first, baseVertex, index }, rebased);
     else {
       const width = index.type === gl.UNSIGNED_INT ? 4 : 2;
       gl.drawElementsInstanced(mode, count, index.type, first * width, instances);

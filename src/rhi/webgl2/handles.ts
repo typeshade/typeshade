@@ -13,6 +13,13 @@ import type {
 } from '../rhi.js';
 import type { GlFormat } from './format.js';
 
+export interface RebasedEntry {
+  readonly native: WebGLBuffer;
+  count: number;
+  type: number;
+  valid: boolean;
+}
+
 export class GlBuffer implements RhiBuffer {
   readonly __rhi = 'buffer' as const;
   destroyed = false;
@@ -21,7 +28,7 @@ export class GlBuffer implements RhiBuffer {
   padded = -1;
   readonly textures = new Map<number, WebGLTexture>();
   first: { readonly native: WebGLBuffer; key: string; count: number } | undefined;
-  rebased: { readonly native: WebGLBuffer; key: string; count: number; type: number } | undefined;
+  readonly rebased = new Map<string, RebasedEntry>();
 
   constructor(
     readonly size: number,
@@ -35,7 +42,7 @@ export class GlBuffer implements RhiBuffer {
   markChanged(): void {
     this.staleBuffer = this.staleTexture = true;
     if (this.first !== undefined) this.first.key = '';
-    if (this.rebased !== undefined) this.rebased.key = '';
+    for (const entry of this.rebased.values()) entry.valid = false;
   }
 }
 

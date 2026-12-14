@@ -117,6 +117,30 @@ describe('a base vertex on the WebGL2 tier, without the extension', () => {
     expect(rebuilt(uploads).at(-1)).toEqual([8, 8, 8]);
   });
 
+  it('keeps one rebased copy for each base vertex of a packed buffer, and drops the oldest past 8', async () => {
+    const { device, uploads } = setup();
+    const pipeline = await pipelineOf(device);
+    const indices = device.createBuffer({ size: 12, usage: ['index', 'copy-dst'] });
+    device.writeBuffer(indices, 0, new Uint16Array([0, 1, 2, 2, 1, 3]));
+    const draw = (base: number) =>
+      colourPass(device, {}, (p) => {
+        p.setPipeline(pipeline);
+        p.setIndexBuffer(indices, 'uint16');
+        p.drawIndexed(3, 1, 0, base);
+      });
+    for (const base of [4, 5, 4, 5, 4, 5]) draw(base);
+    expect(rebuilt(uploads)).toEqual([
+      [4, 5, 6],
+      [5, 6, 7],
+    ]);
+    for (let base = 6; base < 13; base++) draw(base);
+    expect(rebuilt(uploads)).toHaveLength(9);
+    draw(5);
+    expect(rebuilt(uploads)).toHaveLength(9);
+    draw(4);
+    expect(rebuilt(uploads)).toHaveLength(10);
+  });
+
   it('widens a uint16 buffer whose rebased value reaches 65535, and moves the restart value with it', async () => {
     const { device, uploads, of } = setup();
     const pipeline = await pipelineOf(device);
@@ -205,6 +229,28 @@ describe('a base vertex on the WebGL2 tier, without the extension', () => {
     expect(of('drawElementsInstanced')).toEqual([]);
     expect(draw(-1)).not.toThrow();
     expect(of('drawElementsInstanced')).toHaveLength(1);
+  });
+});
+
+describe('a refused base vertex leaves no vertex array bound', () => {
+  const lastVertexArray = (calls: readonly string[]): string | undefined =>
+    calls.filter((c) => c.startsWith('bindVertexArray(')).at(-1);
+
+  it('refuses before the pipeline vertex array is bound, on the rebased path and the flat-input path', async () => {
+    for (const vertex of [undefined, VERTEX('flat out float v;')]) {
+      const { device, calls } = setup();
+      const pipeline = await pipelineOf(device, vertex === undefined ? {} : { vertex });
+      const indices = device.createBuffer({ size: 6, usage: ['index', 'copy-dst'] });
+      device.writeBuffer(indices, 0, new Uint16Array([0, 1, 2]));
+      expect(() =>
+        colourPass(device, {}, (p) => {
+          p.setPipeline(pipeline);
+          p.setIndexBuffer(indices, 'uint16');
+          p.drawIndexed(3, 1, 0, -1);
+        }),
+      ).toThrow('a value below 0');
+      expect(lastVertexArray(calls)).toBeUndefined();
+    }
   });
 });
 

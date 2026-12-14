@@ -1,4 +1,6 @@
 import type { GlState } from './state.js';
+import type { GL } from './types.js';
+import type { RebasedEntry } from './handles.js';
 import type { IndexSource } from './index-source.js';
 import { readIndices } from './index-source.js';
 import { belowZero } from '../base-vertex-text.js';
@@ -16,6 +18,7 @@ export interface Rebased {
   readonly type: number;
 }
 
+const MOST_REBASED = 8;
 const RESTART_32 = 0xffffffff;
 const RESTART_16 = 0xffff;
 
@@ -47,17 +50,35 @@ export function rebasedIndices(s: GlState, draw: BaseVertexDraw): Rebased {
   const b = index.buffer;
   const wide = index.type === gl.UNSIGNED_INT;
   const key = `${String(wide)} ${String(count)} ${String(first)} ${String(baseVertex)}`;
-  if (b.rebased?.key === key) return b.rebased;
+  const cached = b.rebased.get(key);
+  if (cached?.valid === true) return cached;
   const source = readIndices(gl, index, first, count);
   const indices = rebase(source, wide ? RESTART_32 : RESTART_16, baseVertex, wide);
-  const native =
-    b.bytes === undefined
-      ? (s.scratchIndices ??= gl.createBuffer()!)
-      : (b.rebased?.native ?? gl.createBuffer()!);
+  const type = indices instanceof Uint32Array ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT;
+  if (b.bytes === undefined) {
+    const scratch = (s.scratchIndices ??= gl.createBuffer()!);
+    upload(gl, scratch, indices);
+    return { native: scratch, count: indices.length, type };
+  }
+  const entry = cached ?? { native: makeRoom(gl, b.rebased), count: 0, type, valid: true };
+  upload(gl, entry.native, indices);
+  entry.count = indices.length;
+  entry.type = type;
+  entry.valid = true;
+  b.rebased.set(key, entry);
+  return entry;
+}
+
+function upload(gl: GL, native: WebGLBuffer, indices: Uint16Array | Uint32Array): void {
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, native);
   gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, indices, gl.STATIC_DRAW);
-  const type = indices instanceof Uint32Array ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT;
-  const built = { native, key, count: indices.length, type };
-  if (b.bytes !== undefined) b.rebased = built;
-  return built;
+}
+
+function makeRoom(gl: GL, entries: Map<string, RebasedEntry>): WebGLBuffer {
+  if (entries.size >= MOST_REBASED) {
+    const [oldest, entry] = entries.entries().next().value!;
+    gl.deleteBuffer(entry.native);
+    entries.delete(oldest);
+  }
+  return gl.createBuffer()!;
 }

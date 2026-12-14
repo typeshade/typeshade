@@ -29,7 +29,7 @@ ${n} gives the index ${i} a value below 0.` The flat-input path adds the base ve
 baseVertex 100 is not supported yet on the WebGL2 tier (Rule 11.11).`
   - After: the same draw runs on WebGL2, and reads vertex `100 + index`, as on WebGPU.
   - Bundle budgets set to the measured size (OD-18, ceilings hold): `typeshade/runtime` bytes
-    203719 to 204276, split initial 67663 to 67722, split total 205580 to 206054 (ceilings 207952,
+    203719 to 204394, split initial 67663 to 67722, split total 205580 to 206173 (ceilings 207952,
     68261, 209866).
 - **A host starts a direct draw at a first vertex, a first index, a base vertex and a first
   instance** (change 0188, step D4). `Geometry` gains four members of WebGPU's own spelling:
