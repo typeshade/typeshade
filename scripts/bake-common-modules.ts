@@ -87,6 +87,7 @@ export async function bakeCommonModule(
     fuse: true,
     readDocument: reading,
     glModule: './face.gl.js',
+    compact: true,
   });
   const errors = g.diagnostics.filter((d) => d.category === 'error');
   if (errors.length > 0 || g.code === undefined || g.view === undefined || g.exports === undefined)
