@@ -19,6 +19,7 @@ OD-6).
 
 ### Added
 
+- **The five strict options are in `tsconfig.base.json`** (change 0182, stage S7). `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `noPropertyAccessFromIndexSignature`, `verbatimModuleSyntax` and `isolatedModules` now hold for `tsconfig.json` and the four `examples/*/tsconfig.json`. `tsconfig.tests.json` turns them off for tests and scripts. The examples `loop-fuse` (`host.ts`, `check.ts`) and `_reference.ts` change how they index. No bundle budget changes (0 bytes). `README.md` no longer tells a strict consumer to build declarations.
 - **The texts of the draw offsets** (change 0188, step D6). Surface §69 and Rule 11.11 now say how
   `firstVertex`, `firstIndex`, `baseVertex` and `firstInstance` of `Geometry` work on the three
   tiers and what `draw()` refuses. The coverage rows of `GPURenderCommandsMixin.draw()`,

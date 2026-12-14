@@ -28,7 +28,9 @@ export async function run(
 ): Promise<{ chain: Fused; split: Fused; reduce: Summed }> {
   const n = a.length;
   // The calls in a scope take `Buffer`s: the inputs, and `out`, which the host reads.
-  const [ra, rb, rc] = [a, b, c].map((xs) => array(xs));
+  const ra = array(a);
+  const rb = array(b);
+  const rc = array(c);
   const out = array(new Float32Array(n));
 
   // add, mul and relu: one dispatch on WebGPU. `t` and `u` are scratch arrays the host never
