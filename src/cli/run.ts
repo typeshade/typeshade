@@ -122,13 +122,13 @@ function walk(
 }
 
 interface ParsedArgs {
-  readonly command?: string;
+  readonly command?: string | undefined;
   readonly paths: readonly string[];
   readonly format: CheckFormat;
   readonly deprecations: boolean;
   readonly check: boolean;
   readonly allowEmpty: boolean;
-  readonly project?: string;
+  readonly project?: string | undefined;
   readonly help: boolean;
   readonly version: boolean;
   readonly error?: string;

@@ -150,7 +150,7 @@ export function fakeDevice(
         copyBufferToBuffer: (
           from: { bytes?: ArrayBuffer },
           _at: number,
-          to: { words?: Uint32Array; bytes?: ArrayBuffer },
+          to: { words?: Uint32Array | undefined; bytes?: ArrayBuffer },
           _toAt: number,
           size: number,
         ) => {

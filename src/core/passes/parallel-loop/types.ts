@@ -178,7 +178,7 @@ export interface Write {
   readonly root: string;
   readonly combine?: { readonly op: LoopReduction['op']; readonly with: Expr };
   readonly atomic?: string;
-  readonly texel?: Expr;
+  readonly texel?: Expr | undefined;
   readonly push?: true;
   readonly at?: SourceSpan | undefined;
 }
