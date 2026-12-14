@@ -49,9 +49,10 @@ export class FirstVertexLastBuffers {
     const key = `${String(strip)} ${String(wide)} ${String(count)} ${String(first)}`;
     if (b.first?.key === key) return b.first;
     const n = Math.max(0, Math.min(count, Math.floor(b.size / width) - first));
+    const at = n > 0 ? first * width : 0;
     const source = wide
-      ? new Uint32Array(b.bytes.buffer, first * width, n)
-      : new Uint16Array(b.bytes.buffer, first * width, n);
+      ? new Uint32Array(b.bytes.buffer, at, n)
+      : new Uint16Array(b.bytes.buffer, at, n);
     const indices = firstVertexLast(n, strip, source, restart);
     const built = (b.first ??= { native: gl.createBuffer()!, key, count: 0 });
     fill(built.native, indices);
