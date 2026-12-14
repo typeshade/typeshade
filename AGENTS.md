@@ -124,7 +124,9 @@ Each directory below has its own `AGENTS.md`. Read the nearest one before you ch
   the entries of `package.json` `exports`, each in the setting of a consumer with `strict`,
   `verbatimModuleSyntax`, `isolatedModules`, `noPropertyAccessFromIndexSignature`,
   `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes`. The gate has no baseline: it fails
-  on any error. A successful build records its source revision
+  on any error. The same five options are in `tsconfig.base.json`, so `tsconfig.json` and the
+  examples hold them. `tsconfig.tests.json` turns them off for tests and scripts (change 0182,
+  Question 4). A successful build records its source revision
   and emitted-tree fingerprint for packaging (`scripts/build-info.ts`, change 0083). Forced
   emission prevents modified incremental output from acquiring a clean source revision.
 - `bun run lint` (ESLint) and `bun run format:check` (Prettier, then the shader-source `;`).

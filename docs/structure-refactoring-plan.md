@@ -999,14 +999,14 @@ the affected set took 11 minutes for one comment-removal slice, and CI runs the 
      An `import` with bindings is an edge only when TypeScript keeps it, that is, when at least one
      binding is referenced in a value position of the file.
      An `export ... from` is an edge when it re-exports at least one value, and `export *` is an edge.
-     The repository sets no `verbatimModuleSyntax`.
+     `tsconfig.base.json` sets `verbatimModuleSyntax` (change 0182, stage S7) together with `noUnusedLocals`, so no unused value import survives to be kept; the checker models the elision with `verbatimModuleSyntax: false`.
      TypeScript, esbuild and Bun agree on these forms: a side-effect import loads the module,
      an import with a binding that is used as a value loads it, and an import whose bindings are
      unused or used only as types is dropped.
      They disagree on `import {} from` and `export {} from` (Bun keeps them, tsc and esbuild drop them)
      and on `export { Type } from` (Bun fails at load).
      The check refuses the disputed forms (see the further refusals).
-     A test reads the `tsconfig` files and fails when such an option appears.
+     A test reads the `tsconfig` files and fails when `preserveValueImports` or `importsNotUsedAsValues` appears, or when `verbatimModuleSyntax` appears without `noUnusedLocals`.
      Cycles (P4) and order (P5) use this one edge definition.
      The classifier is an allow-list by syntax kind, in `scripts/move-purity/accepted-kinds.ts`.
      A kind that is not in the list is active, and the reason is the kind name.

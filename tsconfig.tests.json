@@ -8,6 +8,11 @@
     "moduleResolution": "nodenext",
     "declaration": false,
     "sourceMap": false,
+    "noUncheckedIndexedAccess": false,
+    "exactOptionalPropertyTypes": false,
+    "noPropertyAccessFromIndexSignature": false,
+    "verbatimModuleSyntax": false,
+    "isolatedModules": false,
     "rootDir": ".",
     "types": ["node", "@webgpu/types"]
   },

@@ -23,7 +23,7 @@ OD-6).
   §69 and Rule 11.11 now say how `write(data, { layer, mipLevel, origin, size })` and the `layer`
   option of `read()` and `readFloats()` work on the three tiers, what they refuse and how a write is
   ordered. The API reference text of `Texture.write()` and `read()` names the one layer of the WebGL2
-  tier and the one level of every tier, and the error that a queued write leaves on the texture.
+  tier and the one level of a texture that `device.texture()` makes, and the error that a queued write leaves on the texture.
   The coverage rows of `GPUQueue.writeTexture()`, the origin members, the texel-copy members and the
   `Textures 2D`, `Textures 3D / array` and pixel store rows of WebGL2 no longer say "planned (0050)" or
   "not supported yet on the WebGL2 tier", and `docs/capability-coverage.md` is regenerated. The
@@ -33,6 +33,7 @@ OD-6).
   `atlas.write(tile, { layer: 2, origin: [64, 64], size: [32, 32] })`, then `await atlas.read({ layer: 2 })`.
   No behaviour of `src/` changes, and no bundle budget changes: `typeshade/runtime` bytes 205969, split
   initial 69153 and split total 207735 stay as step W2 left them.
+- **The five strict options are in `tsconfig.base.json`** (change 0182, stage S7). `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `noPropertyAccessFromIndexSignature`, `verbatimModuleSyntax` and `isolatedModules` now hold for `tsconfig.json` and the four `examples/*/tsconfig.json`. `tsconfig.tests.json` turns them off for tests and scripts. The examples `loop-fuse` (`host.ts`, `check.ts`) and `_reference.ts` change how they index. No bundle budget changes: on the tree merged with `main` the eager chunk is 6384 bytes over the runtime alone, under the 6390 allowed. `README.md` no longer tells a strict consumer to build declarations.
 - **The texts of the draw offsets** (change 0188, step D6). Surface §69 and Rule 11.11 now say how
   `firstVertex`, `firstIndex`, `baseVertex` and `firstInstance` of `Geometry` work on the three
   tiers and what `draw()` refuses. The coverage rows of `GPURenderCommandsMixin.draw()`,

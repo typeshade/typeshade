@@ -52,7 +52,7 @@ export async function check(result: Outputs, tier: Tier): Promise<void> {
     'chain',
     a.dispatches === 1 &&
       calls(a) === JSON.stringify([['add', 'mul', 'relu']]) &&
-      a.groups[0].fused,
+      a.groups[0]?.fused === true,
     a,
   );
   want(
@@ -73,7 +73,7 @@ export async function check(result: Outputs, tier: Tier): Promise<void> {
     c.dispatches === 1 + foldLevels(Math.ceil(n / KERNEL_TREE)) &&
       c.submissions === 1 &&
       calls(c) === JSON.stringify([['add', 'mul', 'total']]) &&
-      c.groups[0].fused,
+      c.groups[0]?.fused === true,
     c,
   );
 }

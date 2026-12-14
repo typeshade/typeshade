@@ -22,7 +22,7 @@ const GOLDEN_DIR = join(dirname(fileURLToPath(import.meta.url)), '__emit-goldens
 
 /** Re-bake protocol, unchanged from X-GIS #763 V3: `bun run bake:goldens` sets this, and the
  *  refreshed `__emit-goldens__/` is committed alongside the emitter change. */
-const UPDATE = process.env.UPDATE_EMIT_GOLDENS === '1';
+const UPDATE = process.env['UPDATE_EMIT_GOLDENS'] === '1';
 
 // CRLF note: goldens are committed text; git autocrlf checks them out with CRLF on Windows
 // while the emitters only ever produce LF — normalise before comparing (masks line-ending

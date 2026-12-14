@@ -25,7 +25,7 @@ describe('normal-matrix computes what its shapes say', () => {
     // Column-major, every entry distinct, so a transposed or mis-strided read cannot
     // coincide with the right answer.
     const m4 = Array.from({ length: 16 }, (_, i) => i + 1);
-    expect(compileModule(module).fns.normalMatrix!(m4)).toEqual([1, 2, 3, 5, 6, 7, 9, 10, 11]);
+    expect(compileModule(module).fns['normalMatrix']!(m4)).toEqual([1, 2, 3, 5, 6, 7, 9, 10, 11]);
   });
 
   it('the fragment stage holds v * M == transpose(M) * v, component for component', () => {
@@ -52,7 +52,7 @@ describe('normal-matrix computes what its shapes say', () => {
       ],
     ];
     for (const [normal, uv] of cases) {
-      const rgba = cpu.fns.fs!({ pos: [0, 0, 0, 1], uv, normal }) as number[];
+      const rgba = cpu.fns['fs']!({ pos: [0, 0, 0, 1], uv, normal }) as number[];
       expect(rgba[2], `residual for normal ${normal.join(',')}`).toBe(0);
     }
   });
@@ -72,8 +72,8 @@ describe('normal-matrix computes what its shapes say', () => {
     const codegen = compileModuleJs(module);
     bind(interp);
     bind(codegen as unknown as ReturnType<typeof compileModule>);
-    expect(codegen.fns.fs!(...args)).toEqual(interp.fns.fs!(...args));
+    expect(codegen.fns['fs']!(...args)).toEqual(interp.fns['fs']!(...args));
     const m4 = Array.from({ length: 16 }, (_, i) => i + 1);
-    expect(codegen.fns.normalMatrix!(m4)).toEqual(interp.fns.normalMatrix!(m4));
+    expect(codegen.fns['normalMatrix']!(m4)).toEqual(interp.fns['normalMatrix']!(m4));
   });
 });

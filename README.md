@@ -90,7 +90,7 @@ A build script that calls `compile()` and `reflect()` imports them from `typesha
 import { compile, reflect } from 'typeshade/compiler'; // from a submodule: './vendor/typeshade/src/compiler.ts'
 ```
 
-The `.` entry (`typeshade`) also exports `createDevice`, so a program that type-checks it needs the DOM lib. A consumer that type-checks the TypeScript source needs the compiler options of this repository (`tsconfig.base.json`). A consumer with stricter options (`noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `noPropertyAccessFromIndexSignature`) builds the declarations once, with `tsc --declaration --emitDeclarationOnly`, and type-checks against them with `skipLibCheck`.
+The `.` entry (`typeshade`) also exports `createDevice`, so a program that type-checks it needs the DOM lib. A consumer that type-checks the TypeScript source needs the compiler options of this repository (`tsconfig.base.json`). The source type-checks under `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `noPropertyAccessFromIndexSignature`, `verbatimModuleSyntax` and `isolatedModules` (change 0182), so a consumer with these options needs no built declarations.
 
 ## Language example
 
