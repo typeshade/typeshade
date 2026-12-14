@@ -55,6 +55,12 @@ field, each a value `f32` does not hold, with tolerance 0. A double run reads `c
 `K / 3` and `const M = K / 3` beside an `f64` with tolerance `1e-12`, which their `f32`
 roundings do not meet, on WebGPU, on WebGL2 (required) and on the CPU oracle.
 
+`draw-offsets/` checks the four draw offsets of `Geometry` against a plain-JavaScript reference
+(change 0188). One vertex entry reads `vertex_index` and `instance_index` and no vertex buffer, and
+each run draws a slice of its quads and bands with `firstVertex`, `firstInstance`, `firstIndex` and
+`baseVertex`, alone and together, on WebGPU and on WebGL2. The CPU oracle does not run it: it draws
+one entry, not a pass. Its GLSL reads `instance_index` through `typeshade_first_instance`.
+
 ## A journey
 
 The import journey also checks private kernel input projection (change 0082): helper reads
