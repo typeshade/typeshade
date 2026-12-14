@@ -135,8 +135,8 @@ export function fakeGl(options: FakeGlOptions = {}): FakeGl {
   const of = (...wanted: string[]): string[] =>
     calls.filter((c) => wanted.some((w) => c.startsWith(`${w}(`)));
   const resize = (w: number, h: number): void => {
-    props.drawingBufferWidth = w;
-    props.drawingBufferHeight = h;
+    props['drawingBufferWidth'] = w;
+    props['drawingBufferHeight'] = h;
   };
   const lose = (): void => {
     lost = true;

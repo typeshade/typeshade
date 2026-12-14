@@ -27,7 +27,11 @@ function isInteger(t: ShaderType): boolean {
 function fieldOf(
   name: string,
   type: ShaderType,
-  attr: { location?: number; builtin?: string; interpolate?: string },
+  attr: {
+    location?: number | undefined;
+    builtin?: string | undefined;
+    interpolate?: string | undefined;
+  },
 ): CpuIoField {
   return {
     name,
@@ -42,7 +46,11 @@ function fieldOf(
 /** One side of an entry's signature as the CPU backend fills or reads it. */
 function ioOf(
   type: ShaderType,
-  attr: { location?: number; builtin?: string; interpolate?: string },
+  attr: {
+    location?: number | undefined;
+    builtin?: string | undefined;
+    interpolate?: string | undefined;
+  },
   name: string,
   structs: ReadonlyMap<string, StructDecl>,
 ): CpuIo {
