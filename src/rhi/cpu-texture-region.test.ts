@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { cpuDevice } from './cpu.js';
+import type { CpuTexture } from './cpu/canvas.js';
 import type { RhiDevice, RhiTexture, RhiTextureWrite } from './rhi.js';
 
 const make = (device: RhiDevice, w: number, h: number, layers: number, mips = 1): RhiTexture =>
@@ -116,5 +117,19 @@ describe('a region write of the CPU RHI', () => {
     await expect(read(device, t, { mipLevel: 1 })).rejects.toThrow(
       'readTexture: mip level 1 is not one of the 1 levels of this texture.',
     );
+  });
+});
+
+describe('the row checks of a CPU write', () => {
+  it('refuses a short row and short data, and writes nothing', async () => {
+    const device = cpuDevice();
+    const t = make(device, 4, 4, 1);
+    expect(() => write(device, t, [1, 2, 3, 4], { bytesPerRow: 1, width: 2, height: 2 })).toThrow(
+      'writeTexture: a row of 2 texels takes at least 2 bytes; bytesPerRow is 1.',
+    );
+    expect(() => write(device, t, [1, 2, 3], { bytesPerRow: 2, width: 2, height: 2 })).toThrow(
+      'writeTexture: a 2x2 region of 1-byte texels takes at least 4 bytes in rows of 2 bytes; got 3 bytes.',
+    );
+    expect(await read(device, t)).toEqual(new Array(16).fill(0));
   });
 });

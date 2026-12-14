@@ -29,7 +29,7 @@ import { FORMATS } from './format.js';
 import { CpuBuffer } from './buffer.js';
 import { CpuTexture, isContext2d, CpuCanvas, present } from './canvas.js';
 import { maxMipLevelCount } from './mip.js';
-import { checkLayer, checkMipLevel, checkRegion } from '../texture-region.js';
+import { checkLayer, checkMipLevel, checkRegion, checkRows } from '../texture-region.js';
 import { CpuView, CpuSampler, CpuModule, CpuBindLayout, CpuBindGroup } from './handles.js';
 import { stageOf } from './stage.js';
 import { CpuComputePipeline, CpuRenderPipeline } from './pipelines.js';
@@ -145,6 +145,7 @@ class CpuDevice implements RhiDevice {
       checkMipLevel(t.mipLevelCount, mipLevel, 'writeTexture');
       checkLayer(t.layers, layer, 'writeTexture');
       checkRegion(t, mipLevel, origin, width, height, 'writeTexture');
+      checkRows(t.kind.bytes, bytesPerRow, width, height, data.byteLength, 'writeTexture');
     });
     const levelWidth = t.levelWidth(mipLevel);
     const levelHeight = t.levelHeight(mipLevel);

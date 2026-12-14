@@ -113,3 +113,30 @@ describe('WebGL2 readTexture with a target', () => {
     );
   });
 });
+
+describe('WebGL2 writeTexture rows', () => {
+  it('takes the row length from the format for a padded row', () => {
+    const { device, texture, calls } = setup('rgba8unorm', [8, 4], 1);
+    device.writeTexture(texture, new Uint8Array(256 + 12), {
+      bytesPerRow: 256,
+      width: 3,
+      height: 2,
+    });
+    expect(calls).toContain('pixelStorei(UNPACK_ROW_LENGTH,64)');
+    expect(calls.at(-2)).toBe('pixelStorei(UNPACK_ROW_LENGTH,0)');
+  });
+
+  it('refuses a row that is not a multiple of the texel, a short row and short data', () => {
+    const { device, texture, calls } = setup('rgba8unorm', [8, 4], 1);
+    const write = (bytes: number, bytesPerRow: number) => () =>
+      device.writeTexture(texture, new Uint8Array(bytes), { bytesPerRow, width: 3, height: 2 });
+    expect(write(64, 13)).toThrow(
+      'writeTexture: bytesPerRow 13 is not a multiple of the 4-byte texel.',
+    );
+    expect(write(64, 8)).toThrow('writeTexture: a row of 3 texels takes at least 12 bytes');
+    expect(write(20, 16)).toThrow(
+      'writeTexture: a 3x2 region of 4-byte texels takes at least 28 bytes',
+    );
+    expect(uploads(calls)).toEqual([]);
+  });
+});

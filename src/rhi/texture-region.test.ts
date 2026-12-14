@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkLayer, checkMipLevel, checkRegion, levelSize } from './texture-region.js';
+import { checkLayer, checkMipLevel, checkRegion, checkRows, levelSize } from './texture-region.js';
 
 const base = { width: 8, height: 4 };
 
@@ -60,6 +60,27 @@ describe('a fractional region size', () => {
   it('is refused like a size of 0', () => {
     expect(() => checkRegion({ width: 4, height: 4 }, 0, [0, 0], 1.5, 2, 'writeTexture')).toThrow(
       'writeTexture: a 1.5x2 region has no texels: each side is a whole number of 1 or more.',
+    );
+  });
+});
+
+describe('the shared row checks of a texture write', () => {
+  it('accepts a tight and a padded layout', () => {
+    expect(() => checkRows(4, 8, 2, 2, 16, 'writeTexture')).not.toThrow();
+    expect(() => checkRows(4, 256, 3, 2, 256 + 12, 'writeTexture')).not.toThrow();
+  });
+
+  it('refuses a row that is shorter than the texels', () => {
+    expect(() => checkRows(4, 7, 2, 2, 64, 'writeTexture')).toThrow(
+      new TypeError('writeTexture: a row of 2 texels takes at least 8 bytes; bytesPerRow is 7.'),
+    );
+  });
+
+  it('refuses data that is shorter than the region', () => {
+    expect(() => checkRows(4, 256, 3, 2, 267, 'writeTexture')).toThrow(
+      new TypeError(
+        'writeTexture: a 3x2 region of 4-byte texels takes at least 268 bytes in rows of 256 bytes; got 267 bytes.',
+      ),
     );
   });
 });

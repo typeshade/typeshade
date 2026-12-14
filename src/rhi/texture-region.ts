@@ -39,3 +39,23 @@ export function checkRegion(
       `${who}: the region ${String(x)}, ${String(y)}, ${String(w)}x${String(h)} is outside level ${String(level)}, which is ${String(lw)}x${String(lh)}.`,
     );
 }
+
+export function checkRows(
+  texelBytes: number,
+  bytesPerRow: number,
+  width: number,
+  height: number,
+  dataBytes: number,
+  who: TextureOp,
+): void {
+  const row = width * texelBytes;
+  if (!(bytesPerRow >= row))
+    throw new TypeError(
+      `${who}: a row of ${String(width)} texels takes at least ${String(row)} bytes; bytesPerRow is ${String(bytesPerRow)}.`,
+    );
+  const total = bytesPerRow * (height - 1) + row;
+  if (!(dataBytes >= total))
+    throw new TypeError(
+      `${who}: a ${String(width)}x${String(height)} region of ${String(texelBytes)}-byte texels takes at least ${String(total)} bytes in rows of ${String(bytesPerRow)} bytes; got ${String(dataBytes)} bytes.`,
+    );
+}

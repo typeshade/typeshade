@@ -15,7 +15,8 @@ import type { GlState } from './state.js';
 import { readTexels } from './texel-readback.js';
 import { swappedRedBlue, texelView } from './texel-view.js';
 import { GlTexture, GlView } from './handles.js';
-import { checkLayer, checkMipLevel, checkRegion, levelSize } from '../texture-region.js';
+import { texelBytes } from './texel-bytes.js';
+import { checkLayer, checkMipLevel, checkRegion, checkRows, levelSize } from '../texture-region.js';
 
 type Handles = WeakMap<object, RhiBuffer | RhiTexture | RhiSampler>;
 
@@ -66,12 +67,18 @@ export function writeGlTexture(
   checkMipLevel(t.mipLevelCount, level, 'writeTexture');
   checkLayer(t.layers, layer, 'writeTexture');
   checkRegion(t, level, origin, width, height, 'writeTexture');
+  const texel = texelBytes(t.format, fmt);
+  checkRows(texel, bytesPerRow, width, height, data.byteLength, 'writeTexture');
+  if (bytesPerRow % texel !== 0)
+    throw new TypeError(
+      `writeTexture: bytesPerRow ${String(bytesPerRow)} is not a multiple of the ${String(texel)}-byte texel.`,
+    );
   const raw = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
   const bytes = fmt.bgra === true ? swappedRedBlue(raw) : raw;
-  const texel = (bytesPerRow / width) | 0;
+  const padded = bytesPerRow !== width * texel;
   gl.bindTexture(gl.TEXTURE_2D, t.native);
   pixelState(gl, 1);
-  if (texel * width !== bytesPerRow) gl.pixelStorei(gl.UNPACK_ROW_LENGTH, bytesPerRow / texel);
+  if (padded) gl.pixelStorei(gl.UNPACK_ROW_LENGTH, bytesPerRow / texel);
   gl.texSubImage2D(
     gl.TEXTURE_2D,
     level,
@@ -83,7 +90,7 @@ export function writeGlTexture(
     fmt.type,
     texelView(gl, fmt.type, bytes),
   );
-  if (texel * width !== bytesPerRow) gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0);
+  if (padded) gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0);
   gl.bindTexture(gl.TEXTURE_2D, null);
 }
 

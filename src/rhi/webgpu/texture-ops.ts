@@ -10,7 +10,8 @@ import type {
   RhiTextureWrite,
 } from '../rhi.js';
 import type { Device, Texture } from './types.js';
-import { checkLayer, checkMipLevel, checkRegion, levelSize } from '../texture-region.js';
+import { checkLayer, checkMipLevel, checkRegion, checkRows, levelSize } from '../texture-region.js';
+import { texelBytesOf } from './texel-bytes.js';
 
 const MAP_READ = 0x0001;
 const COPY_DST = 0x0008;
@@ -27,8 +28,7 @@ const handle = <H>(native: object): H => native as unknown as H;
 const native = <N>(h: object): N => h as unknown as N;
 
 const levelsOf = (texture: RhiTexture): number => native<Texture>(texture).mipLevelCount ?? 1;
-const layersOf = (texture: RhiTexture): number =>
-  native<Texture>(texture).depthOrArrayLayers ?? 1;
+const layersOf = (texture: RhiTexture): number => native<Texture>(texture).depthOrArrayLayers ?? 1;
 
 function checkMipLevelCount(desc: RhiTextureDesc, count: number): void {
   const [width, height, depth = 1] = desc.size;
@@ -75,6 +75,9 @@ export function writeTexture(
   checkMipLevel(levelsOf(texture), mipLevel, 'writeTexture');
   checkLayer(layersOf(texture), layer, 'writeTexture');
   checkRegion(texture, mipLevel, origin, width, height, 'writeTexture');
+  const texel = texelBytesOf(texture.format);
+  if (texel !== undefined)
+    checkRows(texel, bytesPerRow, width, height, data.byteLength, 'writeTexture');
   device.queue.writeTexture(
     {
       texture: native(texture),
