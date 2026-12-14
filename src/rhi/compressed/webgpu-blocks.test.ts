@@ -49,17 +49,17 @@ describe('a compressed texture on the WebGPU RHI', () => {
     const desc = { format: 'bc7-rgba-unorm', usage: ['sampled', 'copy-dst'] } as const;
     expect(() => f.rhi.createTexture({ ...desc, size: [7, 8, 1] })).toThrow(
       new TypeError(
-        'createTexture: a bc7-rgba-unorm texture takes a size in multiples of 4x4. Got 7x8.',
+        'createTexture: a bc7-rgba-unorm texture takes a size in multiples of 4 × 4. Got 7 × 8.',
       ),
     );
-    expect(() => f.rhi.createTexture({ ...desc, size: [8, 6, 1] })).toThrow('Got 8x6.');
+    expect(() => f.rhi.createTexture({ ...desc, size: [8, 6, 1] })).toThrow('Got 8 × 6.');
     expect(() => f.rhi.createTexture({ ...desc, size: [4, 4, 1] })).not.toThrow();
     expect(() =>
       f.rhi.createTexture({ ...desc, format: 'astc-10x5-unorm', size: [20, 10, 1] }),
     ).not.toThrow();
     expect(() =>
       f.rhi.createTexture({ ...desc, format: 'astc-10x5-unorm', size: [20, 12, 1] }),
-    ).toThrow('multiples of 10x5. Got 20x12.');
+    ).toThrow('multiples of 10 × 5. Got 20 × 12.');
   });
 
   it.each(['render', 'storage', 'copy-src'] as const)('refuses the usage %s', (usage) => {
@@ -72,7 +72,7 @@ describe('a compressed texture on the WebGPU RHI', () => {
       }),
     ).toThrow(
       new TypeError(
-        `createTexture: a etc2-rgb8unorm texture is sampled and written only. It takes no ${usage} usage.`,
+        `createTexture: an etc2-rgb8unorm texture is sampled only. It takes no ${usage === 'storage' ? 'storage' : `${usage} usage`}.`,
       ),
     );
   });
@@ -84,7 +84,7 @@ describe('a compressed texture on the WebGPU RHI', () => {
       'createTexture: a bc1-rgba-unorm texture is sampled only. It takes no sampleCount.',
     );
     expect(() => f.rhi.createTexture({ ...desc, dimension: '3d' })).toThrow(
-      'createTexture: a bc1-rgba-unorm texture is sampled only. It takes no 3d dimension.',
+      'createTexture: a bc1-rgba-unorm texture is sampled only. It takes no dimension.',
     );
     expect(() => f.rhi.createTexture({ ...desc, sampleCount: 1, dimension: '2d' })).not.toThrow();
   });
@@ -119,10 +119,10 @@ describe('a compressed texture on the WebGPU RHI', () => {
       rhi.writeTexture(t, data, { bytesPerRow: 8, width: 4, height: 4, origin });
     expect(() => write([1, 0])).toThrow(
       new TypeError(
-        'writeTexture: a bc1-rgba-unorm texture is written in blocks of 4x4. The region 1, 0, 4x4 cuts a block.',
+        'writeTexture: a bc1-rgba-unorm texture is written in blocks of 4 × 4. The region 1, 0, 4 × 4 cuts a block.',
       ),
     );
-    expect(() => write([0, 5])).toThrow('The region 0, 5, 4x4 cuts a block.');
+    expect(() => write([0, 5])).toThrow('The region 0, 5, 4 × 4 cuts a block.');
     expect(() => write([4, 4])).not.toThrow();
   });
 
@@ -135,8 +135,8 @@ describe('a compressed texture on the WebGPU RHI', () => {
         height,
         origin,
       });
-    expect(() => write(5, 6)).toThrow('The region 0, 0, 5x6 cuts a block.');
-    expect(() => write(6, 7)).toThrow('The region 0, 0, 6x7 cuts a block.');
+    expect(() => write(5, 6)).toThrow('The region 0, 0, 5 × 6 cuts a block.');
+    expect(() => write(6, 7)).toThrow('The region 0, 0, 6 × 7 cuts a block.');
     expect(() => write(6, 6)).not.toThrow();
     expect(() => write(12, 12)).not.toThrow();
   });
@@ -190,6 +190,65 @@ describe('a compressed texture on the WebGPU RHI', () => {
         origin: [8, 0],
       }),
     ).toThrow('is outside level 0');
+  });
+});
+
+describe('the edge of a level and the layers of a compressed texture', () => {
+  it('takes a partial block at the edge of a level, also at a non-zero origin', () => {
+    const { rhi, t, writes } = make('bc1-rgba-unorm', [12, 12], { mipLevelCount: 2 });
+    const block = new Uint8Array(8);
+    const write = (width: number, height: number) =>
+      rhi.writeTexture(t, block, {
+        bytesPerRow: 8,
+        width,
+        height,
+        mipLevel: 1,
+        origin: [4, 4],
+      });
+    write(2, 2);
+    expect(writes).toEqual([
+      [
+        { texture: t, mipLevel: 1, origin: [4, 4, 0] },
+        block,
+        { bytesPerRow: 8, rowsPerImage: 1 },
+        [4, 4, 1],
+      ],
+    ]);
+    expect(() => write(1, 1)).toThrow(
+      'writeTexture: a bc1-rgba-unorm texture is written in blocks of 4 × 4. The region 4, 4, 1 × 1 cuts a block.',
+    );
+    expect(() => write(2, 1)).toThrow('The region 4, 4, 2 × 1 cuts a block.');
+  });
+
+  it('writes layer 1 of a 2-layer texture with the layer in the origin and rowsPerImage in block rows', () => {
+    const f = fake();
+    const t = f.rhi.createTexture({
+      size: [8, 8, 2],
+      format: 'bc1-rgba-unorm',
+      usage: ['sampled', 'copy-dst'],
+    });
+    const data = new Uint8Array(2 * 2 * 8);
+    f.rhi.writeTexture(t, data, { bytesPerRow: 16, width: 8, height: 8, layer: 1 });
+    expect(f.writes).toEqual([
+      [{ texture: t, origin: [0, 0, 1] }, data, { bytesPerRow: 16, rowsPerImage: 2 }, [8, 8, 1]],
+    ]);
+  });
+
+  it('checks the mip level, then the layer, then the region, then the blocks', () => {
+    const { rhi, t } = make('bc1-rgba-unorm', [4, 4], { mipLevelCount: 3 });
+    const block = new Uint8Array(8);
+    const write = (region: object) =>
+      rhi.writeTexture(t, block, { bytesPerRow: 8, width: 1, height: 1, ...region });
+    expect(() => write({ mipLevel: 3, layer: 1, origin: [9, 9] })).toThrow(
+      'writeTexture: mip level 3 is not one of the 3 levels of this texture.',
+    );
+    expect(() => write({ mipLevel: 2, layer: 1, origin: [9, 9] })).toThrow(
+      'writeTexture: layer 1 is not one of the 1 layers of this texture.',
+    );
+    expect(() => write({ mipLevel: 2, origin: [1, 0] })).toThrow(
+      'writeTexture: the region 1, 0, 1x1 is outside level 2, which is 1x1.',
+    );
+    expect(() => write({ mipLevel: 2 })).not.toThrow();
   });
 });
 

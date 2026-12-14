@@ -30,8 +30,9 @@ import { gzipSync } from 'node:zlib';
  *  Raised to 6388 on 2026-12-14 (change 0188, D4), the measured number of the merge with S5.
  *  Raised to 6390 on 2026-12-14 (change 0050, W2), the measured number.
  *  Raised to 6391 on 2026-12-14 (change 0186, C1), the measured number: the compressed format table.
+ *  Raised to 6392 on 2026-12-14 (change 0186, C1), the measured number: the texts of the refusals.
  *  The bytes were not measured for each module. Lower it when a change brings the number down. */
-export const EAGER_SLACK_BYTES = 6391;
+export const EAGER_SLACK_BYTES = 6392;
 
 /** The most bytes of a module that only the eager chunk with the compiler holds. A module a
  *  runtime helper imports and the compiler uses more of brings a few hundred bytes. */

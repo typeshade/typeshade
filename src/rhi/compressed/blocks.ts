@@ -2,6 +2,8 @@ import type { RhiTextureDesc, RhiTextureWrite } from '../rhi.js';
 import { levelSize } from '../texture-region.js';
 import type { CompressedFormat } from './formats.js';
 
+const article = (name: string): string => (/^[aeiou]/.test(name) ? 'an' : 'a');
+
 export const blocksAcross = (texels: number, block: number): number => Math.ceil(texels / block);
 
 export function checkCompressedDesc(format: CompressedFormat, desc: RhiTextureDesc): void {
@@ -9,20 +11,20 @@ export function checkCompressedDesc(format: CompressedFormat, desc: RhiTextureDe
   const { name, blockWidth: bw, blockHeight: bh } = format;
   if (width % bw !== 0 || height % bh !== 0)
     throw new TypeError(
-      `createTexture: a ${name} texture takes a size in multiples of ${bw}x${bh}. Got ${width}x${height}.`,
+      `createTexture: ${article(name)} ${name} texture takes a size in multiples of ${bw} × ${bh}. Got ${width} × ${height}.`,
     );
   if ((desc.sampleCount ?? 1) > 1)
     throw new TypeError(
-      `createTexture: a ${name} texture is sampled only. It takes no sampleCount.`,
+      `createTexture: ${article(name)} ${name} texture is sampled only. It takes no sampleCount.`,
     );
   if ((desc.dimension ?? '2d') === '3d')
     throw new TypeError(
-      `createTexture: a ${name} texture is sampled only. It takes no 3d dimension.`,
+      `createTexture: ${article(name)} ${name} texture is sampled only. It takes no dimension.`,
     );
   for (const usage of desc.usage)
     if (usage !== 'sampled' && usage !== 'copy-dst')
       throw new TypeError(
-        `createTexture: a ${name} texture is sampled and written only. It takes no ${usage} usage.`,
+        `createTexture: ${article(name)} ${name} texture is sampled only. It takes no ${usage === 'storage' ? 'storage' : `${usage} usage`}.`,
       );
 }
 
@@ -50,7 +52,7 @@ export function checkBlockWrite(
     (height % bh !== 0 && !reachesBottom)
   )
     throw new TypeError(
-      `writeTexture: a ${name} texture is written in blocks of ${bw}x${bh}. The region ${x}, ${y}, ${width}x${height} cuts a block.`,
+      `writeTexture: ${article(name)} ${name} texture is written in blocks of ${bw} × ${bh}. The region ${x}, ${y}, ${width} × ${height} cuts a block.`,
     );
   const cols = blocksAcross(width, bw);
   const rows = blocksAcross(height, bh);
