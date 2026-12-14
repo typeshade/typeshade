@@ -9,41 +9,42 @@ export interface HostFaceOptions {
    *  an empty string is an explicit identity. Distinct modules that can share a fusion scope
    *  need distinct identities. This does not change source paths, imports, diagnostics or
    *  views, and has no effect with `fuse: false`. */
-  readonly origin?: string;
+  readonly origin?: string | undefined;
   /** The specifier the generated module imports its runtime from. Defaults to
    *  `typeshade/runtime/internal`; a test points it at the source file. A tool that runs the
    *  generated module without a bundler (change 0062) maps `typeshade/runtime/internal` to the
    *  package's own copy, as a bundler does: it is what a generated module imports, not API for
    *  a host to import. */
-  readonly runtime?: string;
+  readonly runtime?: string | undefined;
   /** `'gpu'` records each `console.*` call a GPU entry reaches into the `_console` buffer
    *  (change 0014). The Vite plugin sets it in `vite dev`. Production retains an optional
    *  manifest variant without recording; `'never'` omits that variant too. */
-  readonly console?: 'gpu' | 'never';
+  readonly console?: 'gpu' | 'never' | undefined;
   /** Put the program's portable IR in the manifest, the default export, so the load-time
    *  emitter (`typeshade/emit`) can emit it again (change 0025). */
-  readonly ir?: boolean;
+  readonly ir?: boolean | undefined;
   /** Write into the face of each kernel function that lowers the facts of its loops and the
    *  lowered module they name as portable IR, which the planner of `typeshade/fuse` fuses a
    *  chain of its calls from (change 0058). Enabled by default (change 0085); `false` omits
    *  these facts to reduce generated size. Ordinary input projection remains independent. */
-  readonly fuse?: boolean;
+  readonly fuse?: boolean | undefined;
   /** Reads a shader file the module imports (Rule 3.9), and a package's `package.json`: the
    *  module and what it imports are one program, and its face is the module's own exports and
    *  re-exports. The Vite plugin reads from disk. */
-  readonly readDocument?: (fileName: string) => string | undefined;
+  readonly readDocument?: ((fileName: string) => string | undefined) | undefined;
   /** The specifier the generated module imports its GLSL from, when it has GLSL: the WebGL2
    *  tier awaits that module before its first program of the module, so a page on WebGPU never
    *  loads it (change 0183). Absent, the GLSL stays in the generated module. */
-  readonly glModule?: string;
+  readonly glModule?: string | undefined;
   /** Write every shader text of the face and of its manifest through `minifyShaderText`: no
    *  comment, and a space only where two tokens would merge (change 0187). The Vite plugin sets
    *  it in a build and the bake of the prebuilt faces sets it; `vite dev` and `tshc` leave it
    *  off. It has no effect with `ir: true`, whose manifest must emit again byte for byte
    *  (Rule 11.10). */
-  readonly compact?: boolean;
+  readonly compact?: boolean | undefined;
   /** The file a specifier written in `fromFile` names; defaults to the rule `compile()` uses. */
-  readonly resolveImport?: (fromFile: string, specifier: string) => string | undefined;
+  readonly resolveImport?:
+    ((fromFile: string, specifier: string) => string | undefined) | undefined;
 }
 
 /** The host face of one shader module. */

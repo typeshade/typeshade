@@ -46,9 +46,9 @@ export interface EmitIdentityInput extends EmitOptions {
    *  because this option was passed or because the module declares a `portable` compute entry,
    *  which takes the same path with no option. Pass the module as {@link emitIdentity}'s third
    *  argument and the marker is derived from either source. */
-  readonly emulateCompute?: boolean;
+  readonly emulateCompute?: boolean | undefined;
   /** GLSL only. Pinned `override` values become `#define`s, which changes the emitted text. */
-  readonly overrideValues?: Readonly<Record<string, number | boolean>>;
+  readonly overrideValues?: Readonly<Record<string, number | boolean>> | undefined;
 }
 
 /**

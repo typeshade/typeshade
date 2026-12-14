@@ -136,9 +136,9 @@ export interface CompileOptions {
    * as `C:/shaders/a.ts`. An adapter does not have to care: a `DebugBreakpoint`'s path is
    * normalized the same way before it is compared, so either spelling matches.
    */
-  readonly fileName?: string;
+  readonly fileName?: string | undefined;
   /** Host sink for `console.*` calls made by CPU/debug evaluation. */
-  readonly consoleSink?: ConsoleSink;
+  readonly consoleSink?: ConsoleSink | undefined;
   /**
    * Report DEPRECATION warnings for spellings whose meaning is scheduled to change (Rule
    * 13.10). No window is open today, so the option reports nothing.
@@ -148,7 +148,7 @@ export interface CompileOptions {
    * byte-identical with it on and with it off. It is how a build finds the lines a change of
    * meaning will move, one release ahead of it.
    */
-  readonly deprecations?: boolean;
+  readonly deprecations?: boolean | undefined;
   /**
    * Where a `console` call is recorded. `'cpu'`, the default, is what `compile()` always did: the
    * CPU run delivers each call to {@link CompileOptions.consoleSink}, and the WGSL and GLSL
@@ -159,7 +159,7 @@ export interface CompileOptions {
    * events. A call the WGSL cannot record is a `TS8071` warning. GLSL ES 3.00 records nothing
    * either way. Surface §66, Rule 11.9.
    */
-  readonly console?: 'cpu' | 'gpu';
+  readonly console?: 'cpu' | 'gpu' | undefined;
   /**
    * Reads a file this source imports (Rule 3.9, surface §68): its text, or `undefined` when
    * there is none. The source and every shader file it imports, directly or through another,
@@ -171,7 +171,7 @@ export interface CompileOptions {
    * language service's `TypeshadeLanguageServiceHost.readDocument`, so both halves read one
    * program.
    */
-  readonly readDocument?: (fileName: string) => string | undefined;
+  readonly readDocument?: ((fileName: string) => string | undefined) | undefined;
   /**
    * The file a specifier written in `fromFile` names, or `undefined` when it names none. The
    * default, which the language service applies too, resolves a relative specifier against the
@@ -181,7 +181,8 @@ export interface CompileOptions {
    * `readDocument`, and the file its `exports` publishes under the `typeshade` condition
    * (surface §68, change 0024). A hook passed here replaces the rule for every specifier.
    */
-  readonly resolveImport?: (fromFile: string, specifier: string) => string | undefined;
+  readonly resolveImport?:
+    ((fromFile: string, specifier: string) => string | undefined) | undefined;
   /**
    * What the host declares about its textures and samplers, by binding name (change 0181): the
    * `GPUTextureFormat` of a sampled texture, and the state of a sampler. `compile()` checks
@@ -190,7 +191,7 @@ export interface CompileOptions {
    * declaration, and `reflect()` and `packModule()` report it as `BindEntry.textureFormat` and
    * `BindEntry.samplerState`. The emitted WGSL and GLSL do not change.
    */
-  readonly resources?: Readonly<Record<string, ResourceDeclaration>>;
+  readonly resources?: Readonly<Record<string, ResourceDeclaration>> | undefined;
 }
 
 /**

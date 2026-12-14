@@ -32,10 +32,10 @@ export interface CheckOptions {
   /** Reads an imported file the caller did not hand in, by the uri an import resolves to, and
    *  a package's `package.json`, which the resolution reads to find a package. Omitted, an
    *  import of a file outside the checked set is reported as unresolved. */
-  readonly readDocument?: (uri: string) => string | undefined;
+  readonly readDocument?: ((uri: string) => string | undefined) | undefined;
   /** Also report the deprecation warnings `compile({ deprecations: true })` reports (Rule
    *  13.10). No window is open today, so it adds nothing. */
-  readonly deprecations?: boolean;
+  readonly deprecations?: boolean | undefined;
 }
 
 /** One diagnostic as the command reports it: one-based lines and columns, as `tsc` and
