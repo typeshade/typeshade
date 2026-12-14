@@ -88,7 +88,7 @@ export async function stills(ctx: Ctx) {
   const { sim, scene, ocean, time, meanResidual } = await loadCachedState(ctx, W, H, coverage || dots.length || params.has('terms') ? 'rgba32float' : 'rgba8unorm', st, { map: false, open: 0 });
   st.foamScale = num('foam', foamScaleFor(ocean.wind, meanResidual));
   console.log(`foam: mean residual ${meanResidual.toFixed(5)}, scale ${st.foamScale.toFixed(3)}`);
-  const textures = () => ({ disp: sim.disp, slope: sim.slope, foam: sim.foamTexture });
+  const textures = () => ({ disp: sim.disp, dispPrev: sim.dispPrev, slope: sim.slope, foam: sim.foamTexture });
   // tshift moves the clock of the shore waves; the cached open sea does not change with it.
   const clock = time + num('tshift', 0);
   // wet=1 rebuilds the wet sand of the cache with the swash of this build, over its last 24 s.

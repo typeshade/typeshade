@@ -20,6 +20,16 @@ export async function createSim(device: Device) {
   const layers = (format: string) =>
     device.texture({ size: [N, N, CASCADE_COUNT], format, storage: true });
   const disp = layers('rgba16float');
+  // The displacement of the step before, for the motion of the water (REPORT.md section 31).
+  const dispPrev = layers('rgba16float');
+  let steps = 0;
+  const keepPrevious = async () => {
+    if (device.tier !== 'webgpu') return;
+    const native = (device as any).native;
+    const encoder = native.createCommandEncoder();
+    encoder.copyTextureToTexture({ texture: (disp as any).texture }, { texture: (dispPrev as any).texture }, [N, N, CASCADE_COUNT]);
+    native.queue.submit([encoder.finish()]);
+  };
   const slope = layers('rgba16float');
   const foams = [0, 1].map(() => device.texture({ size: [FOAM_N, FOAM_N], format: 'rgba16float', storage: true }));
   const wrap = device.sampler({ filter: 'linear', address: 'repeat' });
@@ -30,7 +40,12 @@ export async function createSim(device: Device) {
     h0,
     spec,
     disp,
+    dispPrev,
     slope,
+    /** Steps taken so far: the texture dispPrev is the sea of the step before once this is 2 or more. */
+    get steps() {
+      return steps;
+    },
     get foamTexture() {
       return foams[flip]!;
     },
@@ -57,6 +72,8 @@ export async function createSim(device: Device) {
     },
     async step(s: OceanSettings, time: number, dt: number) {
       const P = paramsFor(s, time, dt) as never;
+      await keepPrevious();
+      steps++;
       const parts: ((f: ReturnType<Device['frame']>) => void)[] = [
         (f) => f.dispatch(evolve, { P, h0, spec }, [N / 8, N / 8, CASCADE_COUNT]),
         (f) => f.dispatch(rows, { spec }, [N, 4, CASCADE_COUNT]),

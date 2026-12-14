@@ -56,6 +56,7 @@ const HOLE_BURST: f32 = 0.6;
 const HOLE_MEAN: vec2 = vec2(0.72, 0.3);
 
 declare const disp: texture_2d_array<f32>;
+declare const dispPrev: texture_2d_array<f32>;
 declare const foam: texture_2d<f32>;
 declare const surfPrev: texture_2d<f32>;
 declare const surfNext: texture_storage_2d<"rgba16float", "write">;
@@ -67,6 +68,16 @@ interface WaterVarying {
   ground: vec2;
   world: vec3;
   amplitude: f32;
+  motion: vec2;
+}
+
+interface WaterOut {
+  color: vec4;
+  motion: vec4;
+}
+
+function plain(color: vec4): WaterOut {
+  return { color: color, motion: vec4(0, 0, 0, 0) };
 }
 
 function noSurf(): Surf {
@@ -114,8 +125,24 @@ export function vs(vi: builtin<"vertex_index">): WaterVarying {
   }
   // In the surf zone the shore waves take over from the waves of the open sea.
   const a = waveFactor(-t.x) * (1 - SURF_TAKEOVER * surf.weight);
-  const world = vec3(g.x + offset.x * a, offset.y * a + shoreLevel(g.xz, max(-t.z, 0)) + surf.height, g.z + offset.z * a);
-  return { pos: V.viewProj * vec4(world, 1), ground: g.xz, world, amplitude: a };
+  const rest = vec3(g.x, shoreLevel(g.xz, max(-t.z, 0)) + surf.height, g.z);
+  const world = rest + offset * a;
+  // The motion of the point with this label over the last step of the sea, on the screen (REPORT.md
+  // section 31). The shore waves and the swash level are not moved: their motion is not in it.
+  let motion = vec2(0, 0);
+  if (V.motion > 0.5) {
+    let before = offset;
+    if (V.motion < 1.5) {
+      before = vec3(0, 0, 0);
+      for (let c: u32 = 0; c < 3; c++) {
+        before += textureSampleLevel(dispPrev, smp, g.xz / V.cascades[c].length, c, 0).xyz * keep(c, spacing);
+      }
+    }
+    const now = V.viewProj0 * vec4(world, 1);
+    const then = V.prevViewProj0 * vec4(rest + before * a, 1);
+    motion = select(vec2(0, 0), (then.xy / then.w - now.xy / now.w) * vec2(0.5, -0.5), now.w > 0 && then.w > 0);
+  }
+  return { pos: V.viewProj * vec4(world, 1), ground: g.xz, world, amplitude: a, motion };
 }
 
 @vertex
@@ -124,7 +151,16 @@ export function screenVs(vi: builtin<"vertex_index">): vec4 {
 }
 
 @fragment
+export function blitFsTaa(p: builtin<"position">): WaterOut {
+  return plain(blitColor(p));
+}
+
+@fragment
 export function blitFs(p: builtin<"position">): vec4 {
+  return blitColor(p);
+}
+
+function blitColor(p: vec4): vec4 {
   const px = vec2i(p.xy);
   const linear = textureLoad(sceneColor, px, 0).rgb;
   const depth = textureLoad(sceneDepth, px, 0).x;
@@ -504,10 +540,9 @@ function rippleSlope(ground: vec2, longAxis: vec2, scale: f32, turn: f32): vec2 
   return vec2(c * sum.x - s * sum.y, s * sum.x + c * sum.y);
 }
 
-@fragment
-export function fs(w: WaterVarying): vec4 {
-  const gx = dpdx(w.ground);
-  const gy = dpdy(w.ground);
+function shade(w: WaterVarying): WaterOut {
+  const gx = dpdx(w.ground) * V.footprintScale;
+  const gy = dpdy(w.ground) * V.footprintScale;
   const footprint = max(length(gx), length(gy));
   const longAxis = select(gy, gx, length(gx) > length(gy));
   const narrow = max(min(length(gx), length(gy)), footprint / f32(ANISOTROPY));
@@ -586,16 +621,16 @@ export function fs(w: WaterVarying): vec4 {
   const straightSky = straightDepth > 0.99999;
   // V.debug 40 to 43 give the inputs of one pixel to the CPU run of tools/dotcpu.ts (section 21).
   if (V.debug == 40) {
-    return vec4(w.world, 1 + f32(!straightSky && distance(straightBed, V.camera) < range));
+    return plain(vec4(w.world, 1 + f32(!straightSky && distance(straightBed, V.camera) < range)));
   }
   if (V.debug == 41) {
-    return vec4(w.ground, w.amplitude, range);
+    return plain(vec4(w.ground, w.amplitude, range));
   }
   if (V.debug == 42) {
-    return vec4(straightBed, straightDepth);
+    return plain(vec4(straightBed, straightDepth));
   }
   if (V.debug == 43) {
-    return vec4(gx, gy);
+    return plain(vec4(gx, gy));
   }
   // A far triangle of the grid spans metres along the view, so it cannot follow the swash level at
   // the water line, and the bed shows through the interpolated surface (REPORT.md section 21). Where
@@ -646,10 +681,10 @@ export function fs(w: WaterVarying): vec4 {
   const riseY = dpdy(froth.height);
   if (V.waterOff > 0 || (nearer && sheet <= 0)) {
     if (V.debug == 34) {
-      return vec4(-1, 0, 0, 1);
+      return plain(vec4(-1, 0, 0, 1));
     }
     const there = select(distance(straightBed, V.camera), 60000.0, straightSky);
-    return vec4(select(display(straight, V.exposure), straight, V.debug > 19.5), select(1.0, there, V.debug == 29));
+    return plain(vec4(select(display(straight, V.exposure), straight, V.debug > 19.5), select(1.0, there, V.debug == 29)));
   }
   const inWater = refract(-toEye, n, 1 / O.index);
   let reach = 1000.0;
@@ -659,7 +694,7 @@ export function fs(w: WaterVarying): vec4 {
   const open = inWater.y > -0.02 || reach >= 999;
   const path = select(reach, 1000, open);
   if (V.debug == 44) {
-    return vec4(path, reach, bedHeight(w.world.xz), shoreLevel(w.ground, max(-still.z, 0)));
+    return plain(vec4(path, reach, bedHeight(w.world.xz), shoreLevel(w.ground, max(-still.z, 0))));
   }
   let through = vec3(0, 0, 0);
   if (!open && reach < 200 && !skipped(32)) {
@@ -780,39 +815,50 @@ export function fs(w: WaterVarying): vec4 {
     color = leaving;
   }
   if (V.debug == 27) {
-    return vec4(chord.x, select(0.0, 1.0, crossing), lift + 1000, 1);
+    return plain(vec4(chord.x, select(0.0, 1.0, crossing), lift + 1000, 1));
   }
   if (V.debug == 26) {
     color = wave * ((1 - reflectance) / (O.index * O.index));
   }
   if (V.debug == 30) {
-    return vec4(cover, cover, cover, 1);
+    return plain(vec4(cover, cover, cover, 1));
   }
   // V.debug 31 to 34 are the terms of the water for tools/shoreterms.py, without the air (section 24).
   if (V.debug == 31) {
-    return vec4(through * ((1 - reflectance) / (O.index * O.index)), 1);
+    return plain(vec4(through * ((1 - reflectance) / (O.index * O.index)), 1));
   }
   if (V.debug == 32) {
-    return vec4(sky * reflectance, 1);
+    return plain(vec4(sky * reflectance, 1));
   }
   if (V.debug == 33) {
-    return vec4(sparkle, 1);
+    return plain(vec4(sparkle, 1));
   }
   if (V.debug == 34) {
-    return vec4(path, cover, w.world.y - bedHeight(w.world.xz), 1);
+    return plain(vec4(path, cover, w.world.y - bedHeight(w.world.xz), 1));
   }
   // V.debug 35 is the input of tools/foamage.mjs: the opacity, the age and the amount of the foam
   // (REPORT.md section 25). The last channel marks a water pixel.
   if (V.debug == 35) {
-    return vec4(opacity, froth.age, max(active, residual), 7);
+    return plain(vec4(opacity, froth.age, max(active, residual), 7));
   }
   // V.debug 36 is the input of motion.ts (REPORT.md section 26): the opacity of the foam, the water
   // label at which the pattern is drawn (ground plus the shift of the shore waves), and in the last channel 5 for water, or 10 plus the surf weight where there is foam.
   if (V.debug == 36) {
-    return vec4(opacity, w.ground + surf.shift, select(5.0, 10 + surf.weight, max(active, residual) > FOAM_TRACE));
+    return plain(vec4(opacity, w.ground + surf.shift, select(5.0, 10 + surf.weight, max(active, residual) > FOAM_TRACE)));
   }
   color = aerial(color, -toEye, range);
   const edge = max(smoothstep(0.0, 0.03, path), smoothstep(0.0, 0.01, sheet));
   color = mix(straight, color, edge);
-  return vec4(select(display(color, V.exposure), color, V.debug > 19.5), select(1.0, range, V.debug == 29));
+  const shown = vec4(select(display(color, V.exposure), color, V.debug > 19.5), select(1.0, range, V.debug == 29));
+  return { color: shown, motion: select(vec4(0, 0, 0, 0), vec4(w.motion.x, w.motion.y, 1, 0), edge > 0.5) };
+}
+
+@fragment
+export function fs(w: WaterVarying): vec4 {
+  return shade(w).color;
+}
+
+@fragment
+export function fsTaa(w: WaterVarying): WaterOut {
+  return shade(w);
 }

@@ -12,6 +12,7 @@ import { prepare } from './prepare.ts';
 import { frameTime } from './frametime.ts';
 import { motion } from './motion.ts';
 import { shimmer } from './shimmer.ts';
+import { taaCheck } from './taacheck.ts';
 import { askForTimestamps } from './gputime.ts';
 import { exposureFor, hazeFor, liveFoamScale, stills, VISIBILITY_KM, warmFrames } from './stills.ts';
 import { loadCachedState } from './cacheworld.ts';
@@ -277,7 +278,7 @@ async function interactive() {
   const limit = num('frames', 0);
   setPhase('sim');
   await sim.step(s, 1 / 60, 1 / 60);
-  const textures = () => ({ disp: sim.disp, slope: sim.slope, foam: sim.foamTexture });
+  const textures = () => ({ disp: sim.disp, dispPrev: sim.dispPrev, slope: sim.slope, foam: sim.foamTexture });
   await warmFrames((parts) => scene.frameParts(cam, st, s, 0, textures(), parts), scene.horizonOf(cam, st, s), { post: 'taa', postPass: false });
   await (await scene.frameParts(cam, st, s, 0, textures(), { post: 'taa', scenePass: false, screenPass: false })).submit();
   scene.resetHistory();
@@ -319,6 +320,7 @@ async function interactive() {
     else if (mode === 'errormap') await errorMap({ params, out, num, setup, warmUp, findBeach, settingsFromQuery } as never);
     else if (mode === 'frametime') await frameTime({ params, out, num, setup, warmUp, findBeach, settingsFromQuery } as never);
     else if (mode === 'shimmer') await shimmer({ params, out, num, setup, warmUp, findBeach, settingsFromQuery } as never);
+    else if (mode === 'taacheck') await taaCheck({ params, out, num, setup, warmUp, findBeach, settingsFromQuery } as never);
     else if (mode === 'motion') await motion({ params, out, num, setup, warmUp, findBeach, settingsFromQuery } as never);
     // The upload of a cached state with its map, and nothing else (REPORT.md section 28).
     else if (mode === 'upload') { await loadCachedState({ params, out, num, setup, warmUp, findBeach, settingsFromQuery } as never, 640, 360, undefined, { sunElevation: num('sun', 0.5), sunAzimuth: num('saz', 2.9) }, { map: true, open: 0 }); out.done = true; }

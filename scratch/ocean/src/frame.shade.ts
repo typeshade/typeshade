@@ -44,6 +44,13 @@ export class View {
   tile: vec2;
   skip: f32;
   surfSediment: f32;
+  viewProj0: mat4;
+  prevViewProj0: mat4;
+  // 0 off. 1 the water carries its own motion (sea and camera). 2 the camera only (REPORT.md section 31).
+  motion: f32;
+  // Factor on the pixel footprint of the water: the internal pixel is larger than the output pixel when the frame is upscaled.
+  footprintScale: f32;
+  foamAa: f32;
 }
 
 export declare const V: uniform<View>;

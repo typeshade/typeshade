@@ -41,6 +41,18 @@ export interface SceneState {
   haze?: number;
 }
 
+/**
+ * Switches of REPORT.md section 31, each off by default so that the runs of the earlier sections hold:
+ * mv=1 gives the water its own screen motion and the resolve a Catmull-Rom history and a rejection by
+ * the clamp; foamaa=1 filters the foam edges by the pixel footprint; scale=0.67 renders at that
+ * fraction of the output resolution and reconstructs the rest from the jittered history.
+ */
+export const SWITCHES = {
+  motion: Number(q.get('mv') ?? 0) === 1,
+  foamAa: Number(q.get('foamaa') ?? 0),
+  scale: Math.min(1, Math.max(0.25, Number(q.get('scale') ?? 1))),
+};
+
 export const GRID: [number, number] = [Number(q.get('gx') ?? 320), Number(q.get('gy') ?? 180)];
 const FAR = 12000;
 const TERRAIN_GRID: [number, number] = [Number(q.get('tg') ?? 384), Number(q.get('tg') ?? 384)];
@@ -70,6 +82,14 @@ export interface FrameParts {
   near?: number;
   /** Falloff of the reconstruction of the current frame at the pixel centre; 0 takes the one sample. */
   filter?: number;
+  /** The water carries its own motion vectors (switch mv). */
+  motion?: boolean;
+  /** Strength of the filter of the foam edges by the pixel footprint (switch foamaa). */
+  foamAa?: number;
+  /** The frame without jitter (a check of the motion). */
+  noJitter?: boolean;
+  /** Motion of the camera only: the sea is taken as still between the two frames. */
+  cameraOnly?: boolean;
 }
 
 export type PostMode = 'none' | 'fxaa' | 'taa' | 'accum';
@@ -93,6 +113,8 @@ export function waterBands(horizon: number) {
 /** The submissions of one frame: sky and terrain go with the first band of water, the resolve with the last. */
 export const frameSubmissions = (horizon: number) => waterBands(horizon).map((band, i, all) => ({ ...band, scenePass: i === 0, postPass: i === all.length - 1 }));
 export const TAA_BLEND = 0.1;
+/** Weight of the new frame for near water when the water carries its motion (REPORT.md section 31). */
+export const MOTION_NEAR = 0.2;
 
 const halton = (i: number, base: number) => {
   let f = 1, r = 0;
@@ -100,9 +122,9 @@ const halton = (i: number, base: number) => {
   return r;
 };
 /** Offset of the sample from the pixel centre, in pixels. */
-export function jitterOf(mode: PostMode, index: number): [number, number] {
+export function jitterOf(mode: PostMode, index: number, phases: number = TAA_PHASES): [number, number] {
   if (mode !== 'taa' && mode !== 'accum') return [0, 0];
-  const i = (mode === 'taa' ? index % TAA_PHASES : index) + 1;
+  const i = (mode === 'taa' ? index % phases : index) + 1;
   return [halton(i, 2) - 0.5, halton(i, 3) - 0.5];
 }
 
@@ -112,7 +134,7 @@ const rebuildWeights = (jitter: [number, number], filter: number) => {
   return { across: across!, down: down!, filter };
 };
 
-export async function createScene(device: Device, context: unknown | null, width: number, height: number, format: string, terrainTex: unknown, modules?: { scene: typeof sceneModule; water: typeof waterModule }) {
+export async function createScene(device: Device, context: unknown | null, width: number, height: number, format: string, terrainTex: unknown, modules?: { scene: typeof sceneModule; water: typeof waterModule }, options: { scale?: number } = {}) {
   const scene = device.load(modules?.scene ?? sceneModule);
   const waterProgram = device.load(modules?.water ?? waterModule);
   const shore = device.load(shoreModule);
@@ -145,10 +167,28 @@ export async function createScene(device: Device, context: unknown | null, width
     waterProgram.render({ vertex: 'vs', fragment: 'fs', targets: [HDR], depth: { format: 'depth24plus', compare: 'less' } }),
     postProgram.render({ vertex: 'postVs', fragment: 'postFs', targets: [format, HDR] }),
   ]);
-  const hdr = device.texture({ size: [width, height], format: HDR });
+  const scale = options.scale ?? SWITCHES.scale;
+  const inner: [number, number] = scale < 1 ? [Math.max(8, Math.round(width * scale)), Math.max(8, Math.round(height * scale))] : [width, height];
+  const upscaling = scale < 1;
+  const phases = upscaling ? Math.ceil(TAA_PHASES / (scale * scale)) : TAA_PHASES;
+  const sceneColorIn = upscaling ? device.texture({ size: inner, format: HDR }) : sceneColor;
+  const sceneDepthIn = upscaling ? device.texture({ size: inner, format: 'r32float' }) : sceneDepth;
+  const sceneDepthBufferIn = upscaling ? device.texture({ size: inner, format: 'depth24plus' }) : sceneDepthBuffer;
+  const depthIn = upscaling ? device.texture({ size: inner, format: 'depth24plus' }) : depth;
+  const hdr = device.texture({ size: inner, format: HDR });
+  const motionTex = device.texture({ size: inner, format: HDR });
+  const taaPipelines = (() => {
+    let made: Promise<[any, any]> | undefined;
+    return () => (made ??= Promise.all([
+      waterProgram.render({ vertex: 'screenVs', fragment: 'blitFsTaa', targets: [HDR, HDR], depth: { format: 'depth24plus', compare: 'always', write: false } }),
+      waterProgram.render({ vertex: 'vs', fragment: 'fsTaa', targets: [HDR, HDR], depth: { format: 'depth24plus', compare: 'less' } }),
+    ]));
+  })();
   const histories = [0, 1].map(() => device.texture({ size: [width, height], format: HDR }));
   let historyFlip = 0;
   let previous: number[] | undefined;
+  let previousTime: number | undefined;
+  let currentTime = 0;
   const smp = device.sampler({ filter: 'linear', address: 'repeat' });
   const noiseTex = device.texture({ size: [NOISE_SIZE, NOISE_SIZE], format: 'r16float' });
   (device as any).native.queue.writeTexture({ texture: (noiseTex as any).texture }, new (globalThis as any).Float16Array(noiseTexels()), { bytesPerRow: NOISE_SIZE * 2 }, [NOISE_SIZE, NOISE_SIZE]);
@@ -211,7 +251,7 @@ export async function createScene(device: Device, context: unknown | null, width
     return light;
   }
 
-  function view(cam: CameraState, st: SceneState, ocean: OceanSettings, time: number, dt: number, jitter: [number, number] = [0, 0]) {
+  function view(cam: CameraState, st: SceneState, ocean: OceanSettings, time: number, dt: number, jitter: [number, number] = [0, 0], size: [number, number] = [width, height], extra: { motion?: number; foamAa?: number } = {}) {
     const tx = cam.tx ?? 0, tz = cam.tz ?? 0;
     const eye: Vec3 = [
       tx + Math.sin(cam.azimuth) * Math.cos(cam.elevation) * cam.radius,
@@ -222,9 +262,10 @@ export async function createScene(device: Device, context: unknown | null, width
     const fovY = cam.fov ?? 0.9;
     const proj = perspective(fovY, width / height, 0.5, FAR);
     // A shift of the projection by (-jx, -jy) pixels puts the sample of a pixel at its centre plus the jitter.
-    proj[8] = (2 * jitter[0]) / width;
-    proj[9] = (-2 * jitter[1]) / height;
+    proj[8] = (2 * jitter[0]) / size[0];
+    proj[9] = (-2 * jitter[1]) / size[1];
     const vp = mul(proj, lookAt(eye, target));
+    const vp0 = jitter[0] === 0 && jitter[1] === 0 ? vp : mul(perspective(fovY, width / height, 0.5, FAR), lookAt(eye, target));
     const fwd = [target[0] - eye[0], target[1] - eye[1], target[2] - eye[2]];
     const pitch = Math.asin(fwd[1]! / Math.hypot(...fwd));
     const horizonY = Math.tan(-pitch) / Math.tan(fovY / 2);
@@ -240,7 +281,7 @@ export async function createScene(device: Device, context: unknown | null, width
       skyIrradiance: light.sky,
       debug: st.debug ?? 0,
       grid: GRID,
-      screen: [width, height],
+      screen: size,
       terrainGrid: [TERRAIN_N, TERRAIN_N],
       terrainMesh: TERRAIN_GRID,
       terrainSize: TERRAIN_N * TERRAIN.cell,
@@ -256,6 +297,11 @@ export async function createScene(device: Device, context: unknown | null, width
       tile: [0, 0],
       skip: st.skip ?? 0,
       surfSediment: st.surfSediment ?? 0,
+      viewProj0: vp0,
+      prevViewProj0: previous ?? vp0,
+      motion: extra.motion ?? 0,
+      footprintScale: size[0] / width,
+      foamAa: extra.foamAa ?? 0,
     };
   }
   const still: CameraState = { azimuth: 0, elevation: 0.3, radius: 10, height: 1 };
@@ -266,6 +312,10 @@ export async function createScene(device: Device, context: unknown | null, width
     readColorFloats: () => colorTex.readFloats(),
     colorTexture: () => colorTex as any,
     readHdr: () => sceneColor.readFloats(),
+    readFrame: () => hdr.readFloats(),
+    readMotion: () => motionTex.readFloats(),
+    inner,
+    phases,
     view,
     horizonOf: (cam: CameraState, st: SceneState, ocean: OceanSettings) => view(cam, st, ocean, 0, 0).horizon,
     skyTex,
@@ -315,10 +365,12 @@ export async function createScene(device: Device, context: unknown | null, width
     /** Call after the post pass of a frame: the frame becomes the history of the next one. */
     endFrame(cam: CameraState, st: SceneState, ocean: OceanSettings) {
       previous = view(cam, st, ocean, 0, 0).viewProj;
+      previousTime = currentTime;
       historyFlip = 1 - historyFlip;
     },
     resetHistory() {
       previous = undefined;
+      previousTime = undefined;
     },
     async frameParts(cam: CameraState, st: SceneState, ocean: OceanSettings, time: number, textures: { disp: unknown; slope: unknown; foam: unknown }, parts: FrameParts, optics?: ReturnType<typeof opticsFor>) {
       const T = parts.timings;
@@ -328,17 +380,24 @@ export async function createScene(device: Device, context: unknown | null, width
       lap('lightFor');
       const mode = parts.post;
       const index = parts.index ?? 0;
-      const V = view(cam, mode ? { ...st, debug: 29 } as SceneState : st, ocean, time, 0, mode ? jitterOf(mode, index) : [0, 0]);
+      const wantMotion = mode === 'taa' && (parts.motion ?? SWITCHES.motion);
+      const seaMoved = previousTime !== undefined && Math.abs(time - previousTime) > 1e-9 && (textures as { dispPrev?: unknown }).dispPrev !== undefined;
+      currentTime = time;
+      const jitter = mode && !parts.noJitter ? jitterOf(mode, index, phases) : [0, 0] as [number, number];
+      const V = view(cam, mode ? { ...st, debug: 29 } as SceneState : st, ocean, time, 0, jitter, mode ? inner : [width, height], { motion: wantMotion ? (seaMoved && !parts.cameraOnly ? 1 : 2) : 0, foamAa: parts.foamAa ?? SWITCHES.foamAa });
+      const S = mode ? { color: sceneColorIn, range: sceneDepthIn, depthBuffer: sceneDepthBufferIn, screenDepth: depthIn } : { color: sceneColor, range: sceneDepth, depthBuffer: sceneDepthBuffer, screenDepth: depth };
+      const [blitMotion, waterMotion] = wantMotion ? await taaPipelines() : [];
       lap('view');
       const A = { ...atmosphereFor(sunOf(st)), haze: st.haze ?? 0 };
       lap('atmosphereFor');
       const O = optics ?? opticsOf([st.chlorophyll ?? 0.2, ocean, st.sediment ?? 0]);
       lap('opticsFor');
       const shared = { V, A, O, skyTex, skySmp, terrainTex, clampSmp, smp };
+      const bound = { dispPrev: (textures as { dispPrev?: unknown }).dispPrev ?? textures.disp };
       const f = device.frame();
       lap('device.frame');
       if (parts.scenePass ?? true) f.pass(
-        { color: [{ target: sceneColor, clear: [0, 0, 0, 1] }, { target: sceneDepth, clear: [1, 0, 0, 0] }], depth: { target: sceneDepthBuffer, clear: 1 } },
+        { color: [{ target: S.color, clear: [0, 0, 0, 1] }, { target: S.range, clear: [1, 0, 0, 0] }], depth: { target: S.depthBuffer, clear: 1 } },
         (p) => {
           if (parts.sky ?? true) { p.draw(sky, { V, A, skyTex, skySmp } as never, { count: 3 }); lap('draw.sky'); }
           if (parts.terrain ?? true) p.draw(terrain, { ...shared, M, wetTex: wets[wetFlip]!, slope: textures.slope } as never, { count: parts.terrainCount ?? TERRAIN_GRID[0] * TERRAIN_GRID[1] * 6 });
@@ -347,9 +406,10 @@ export async function createScene(device: Device, context: unknown | null, width
       );
       const screen = (context ?? colorTex) as never;
       const load = parts.keep ? 'load' as const : 'clear' as const;
-      if (parts.screenPass ?? true) f.pass({ color: [{ target: mode ? hdr : screen, clear: mode ? [0, 0, 0, 60000] : [0, 0, 0, 1], load }], depth: { target: depth, clear: 1, load } }, (p) => {
-        if (parts.blit ?? true) { p.draw(mode ? blitHdr : blit, { V, O, sceneColor, sceneDepth } as never, { count: 3 }); lap('draw.blit'); }
-        if (parts.water ?? true) p.draw(mode ? waterHdr : water, { ...shared, V: { ...V, tile: [parts.waterFirst ?? 0, 0] }, ...textures, M, wetTex: wets[wetFlip]!, sceneColor, sceneDepth, noiseTex, noiseSmp: smp, slabLut } as never, { count: parts.waterCount ?? GRID[0] * GRID[1] * 6 });
+      const targets = [{ target: mode ? hdr : screen, clear: mode ? [0, 0, 0, 60000] : [0, 0, 0, 1], load }, ...(wantMotion ? [{ target: motionTex, clear: [0, 0, 0, 0], load }] : [])];
+      if (parts.screenPass ?? true) f.pass({ color: targets as never, depth: { target: S.screenDepth, clear: 1, load } }, (p) => {
+        if (parts.blit ?? true) { p.draw(wantMotion ? blitMotion : mode ? blitHdr : blit, { V, O, sceneColor: S.color, sceneDepth: S.range } as never, { count: 3 }); lap('draw.blit'); }
+        if (parts.water ?? true) p.draw(wantMotion ? waterMotion : mode ? waterHdr : water, { ...shared, V: { ...V, tile: [parts.waterFirst ?? 0, 0] }, ...textures, ...bound, M, wetTex: wets[wetFlip]!, sceneColor: S.color, sceneDepth: S.range, noiseTex, noiseSmp: smp, slabLut } as never, { count: parts.waterCount ?? GRID[0] * GRID[1] * 6 });
         lap('draw.water');
       });
       if (mode && (parts.postPass ?? true)) {
@@ -357,9 +417,10 @@ export async function createScene(device: Device, context: unknown | null, width
         // The first frame of a history has nothing to blend with.
         const first = previous === undefined;
         const blend = mode === 'accum' ? 1 / (index + 1) : first ? 1 : parts.blend ?? TAA_BLEND;
-        const P = { invViewProj: V.invViewProj, viewProj0: still.viewProj, prevViewProj0: previous ?? still.viewProj, camera: V.camera, mode: POST_MODE[mode], screen: [width, height], blend, exposure: st.exposure, near: parts.near ?? 0.5, ...rebuildWeights(jitterOf(mode, index), parts.filter ?? 2.29) };
+        const near = parts.near ?? (wantMotion ? MOTION_NEAR : 0.5);
+        const P = { invViewProj: V.invViewProj, viewProj0: still.viewProj, prevViewProj0: previous ?? still.viewProj, camera: V.camera, mode: POST_MODE[mode], screen: [width, height], inner, blend, exposure: st.exposure, near, jitter, upscale: upscaling ? 1 : 0, motion: wantMotion ? 1 : 0, ...rebuildWeights(jitter, parts.filter ?? 2.29) };
         f.pass({ color: [{ target: screen, clear: [0, 0, 0, 1] }, { target: histories[1 - historyFlip]!, clear: [0, 0, 0, 1] }] }, (p) => {
-          p.draw(post, { P, O, current: hdr, history: histories[historyFlip]!, linearSmp: clampSmp } as never, { count: 3 });
+          p.draw(post, { P, O, current: hdr, motionTex, history: histories[historyFlip]!, linearSmp: clampSmp } as never, { count: 3 });
         });
         lap('draw.post');
       }

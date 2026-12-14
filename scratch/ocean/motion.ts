@@ -27,7 +27,7 @@ export async function motion(ctx: Ctx) {
   const { st, cam } = viewFromQuery(num);
   const { device, sim, scene, ocean, time, meanResidual } = await loadCachedState(ctx, W, H, 'rgba32float', st, { map: false, open: 0 });
   st.foamScale = foamScaleFor(ocean.wind, meanResidual);
-  const textures = () => ({ disp: sim.disp, slope: sim.slope, foam: sim.foamTexture });
+  const textures = () => ({ disp: sim.disp, dispPrev: sim.dispPrev, slope: sim.slope, foam: sim.foamTexture });
   if (num('wet', 0) === 1) {
     setPhase('wet');
     await scene.wetInit(ocean);
