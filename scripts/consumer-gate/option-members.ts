@@ -10,10 +10,17 @@ export interface OptionMember {
   readonly widened: boolean;
 }
 
-const isOptionsName = (name: string): boolean =>
+export const isOptionsName = (name: string): boolean =>
   /Options$/.test(name) || name === 'EmitIdentityInput';
 
-function constituents(type: ts.Type): ts.Type[] {
+export function namesUndefined(type: ts.Type): boolean {
+  return (
+    (type.flags & ts.TypeFlags.Undefined) !== 0 ||
+    (type.isUnion() && type.types.some((t) => (t.flags & ts.TypeFlags.Undefined) !== 0))
+  );
+}
+
+export function constituents(type: ts.Type): ts.Type[] {
   const parts = type.isUnion() ? type.types : [type];
   return parts.flatMap((part) => (part.isIntersection() ? part.types : [part]));
 }
@@ -32,11 +39,7 @@ function membersOf(
     const propType = checker.getTypeOfSymbolAtLocation(prop, at);
     const here = [...path, prop.name];
     if ((prop.flags & ts.SymbolFlags.Optional) !== 0) {
-      const widened =
-        (propType.flags & ts.TypeFlags.Undefined) !== 0 ||
-        (propType.isUnion() &&
-          propType.types.some((t) => (t.flags & ts.TypeFlags.Undefined) !== 0));
-      into.push({ path: here, widened });
+      into.push({ path: here, widened: namesUndefined(propType) });
     }
     for (const part of constituents(propType)) {
       const symbol = part.getSymbol();

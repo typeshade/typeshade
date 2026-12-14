@@ -119,7 +119,7 @@ export interface LintRule {
  */
 export interface LintConfig {
   /** Per-rule severity override (e.g. demote a rule to 'warning' or 'off'). */
-  readonly severity?: Readonly<Record<string, Severity>>;
+  readonly severity?: Readonly<Record<string, Severity>> | undefined;
   /** Per-rule options, keyed by rule id (e.g. `{ 'param-count': { max: 8 } }`). */
   readonly options?: Readonly<Record<string, Readonly<Record<string, unknown>>>> | undefined;
 }
