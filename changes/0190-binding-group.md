@@ -1,7 +1,7 @@
 ---
 id: '0190'
 title: An author puts a `declare` binding in a bind group of their choice with `group<G, T>`, on all three tiers
-status: draft
+status: accepted
 rules:
   - '1.8'
   - '6.1'
@@ -29,7 +29,7 @@ downstream:
 
 | Field                         | Record                                                                                                                                                                                                                                                                                                                                               |
 | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Change proposal `0190`, `status: draft`. The front matter is the identity and lifecycle authority. At the baseline, the highest number on `main` is `0188`. No open pull request held `0189` or `0190` when this draft was written.                                                                                                                  |
+| Identity and status           | Change proposal `0190`, `status: accepted`. The front matter is the identity and lifecycle authority. At the baseline, the highest number on `main` is `0188`. No open pull request held `0189` or `0190` when this draft was written.                                                                                                               |
 | Date and attribution          | Written 2026-12-14 (Asia/Seoul) by a Claude Code session that the orchestrating session started. The owner approved the drafting on 2026-12-14 ("네"), after a user of the compiler reported that every binding lands in group 0. This row is attribution, not approval.                                                                             |
 | Applicability / Effectivity   | The front end (`src/compiler/ts/bindings.ts`, `src/compiler/ts/builtin-check.ts`), the ambient library (`src/language-service/ambient/binding-types.ts`), the program runtime (`src/runtime/program.ts`), the portable kernel runner (`src/core/compute/runner.ts`), surface §1 and the rules named in the front matter. Release version unassigned. |
 | Review baseline               | `origin/main` at `5087433a4c661fe7d9ddce3f132da6fae38ffb6f` (merge of #2262). Every "Fact" was read at that commit on 2026-12-14. Every "Measured" line is the output of `compile()` of that tree, run with Bun on 2026-12-14.                                                                                                                       |
@@ -260,7 +260,7 @@ The compiler reads the wrapper in `bindings.ts`. The language service reads `typ
 
 ### Draft impact estimate
 
-Known: one front-end reader, one ambient alias, one runner change, one surface section, one author name and about ten tests. Unknown: the effort of the portable runner change, and whether any downstream program has slot numbers that Decision 3 moves. No duration or cost is estimated. The questions below must be answered before acceptance.
+Known: one front-end reader, one ambient alias, one runner change, one surface section, one author name and about ten tests. Unknown: the effort of the portable runner change, and whether any downstream program has slot numbers that Decision 3 moves. No duration or cost is estimated. The owner answered every question below on 2026-12-14. No decision remains to resolve before acceptance.
 
 ## Questions for the owner
 
@@ -301,7 +301,7 @@ Known: one front-end reader, one ambient alias, one runner change, one surface s
    - Undo: possible.
    - **Decision (2026-12-14).** A skip of a repeated `setBindGroup` is out of scope.
 
-**The owner's answer.** On 2026-12-14 the owner answered all six questions with "추천대로 진행해주세요" ("proceed as recommended"), in the orchestrating session's conversation. Each decision above is the recommendation of its question. This approves the name `group` and the form `group<G, T>` (OD-14). The implementing pull request still shows one example before and after, and waits for the owner's "merge", because it adds an author-facing name (`CLAUDE.md`, Merging). The status stays `draft` until this proposal merges as `accepted`.
+**The owner's answer.** On 2026-12-14 the owner answered all six questions with "추천대로 진행해주세요" ("proceed as recommended"), in the orchestrating session's conversation. Each decision above is the recommendation of its question. This approves the name `group` and the form `group<G, T>` (OD-14). The implementing pull request still shows one example before and after, and waits for the owner's "merge", because it adds an author-facing name (`CLAUDE.md`, Merging). This revision sets `status: accepted`. The merge of this proposal is the agreement (`changes/README.md`, Accepted).
 
 ### Independent review record
 
@@ -334,11 +334,17 @@ The five questions of `changes/README.md`:
 
 Checked and found true: the counter lines of `bindings.ts`, `group: 0` at `:247` and `:362`, the runner's refusal, `getBindGroupLayout(0)`, Facts 1, 3, 4 and 5, Decision 5 (`console-buffer.ts:300` takes group 0 only), the GLSL and WebGL2 facts, `changes/0051-device-limits.md:240-241`, and the measured texts of `TS8028` and `TS8099`. `compileLinked` keeps working under a per-group counter ("What it touches", Linked programs).
 
-No finding needs the owner. R13 is a documentation fix outside this proposal.
+No finding needs the owner. R13 is a follow-up: a `Change: none` documentation fix of Rule 2.1(a), in its own pull request.
 
 ### Approval and plan record
 
-This record does not yet apply. Acceptance will require the review above, the owner's answers to the questions, and the merge of this proposal as `accepted`.
+- Decision. On 2026-12-14 the owner answered all six questions with "추천대로 진행해주세요". "Questions for the owner" records each answer. No decision remains to resolve before acceptance.
+- PR evidence. Pull request #2284, branch `claude/proposal-0190-binding-group`. Merging it with `status: accepted` is the agreement (`changes/README.md`, Accepted). Git records the approved revision. This document does not name its own commit hash.
+- Scope. This document as merged: Rules 1.8, 6.1, 6.7, 6.11 and 11.11, surface §1, the author-facing name `group`, no new code, no export, no example.
+- Independent review. One review ran (above). No finding is open for the owner.
+- Follow-up. R13: a `Change: none` documentation fix of Rule 2.1(a), so that it covers a WGSL attribute reached as a type. Its own pull request. Status: not started.
+- Owner's merge. The implementing pull request adds the author-facing name `group`. It shows one example before and after, and waits for the owner's "merge" (`CLAUDE.md`, Merging).
+- Validation required. The tests of "Tests (Proposal)", the gates of `AGENTS.md#tests` that the change reaches, `bun run docs:impact`, `bun run docs:refs`, the golden and API-surface bakes and the compile gate.
 
 ### Configuration and validation record
 
