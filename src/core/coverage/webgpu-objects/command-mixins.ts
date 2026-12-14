@@ -117,7 +117,7 @@ export const COMMAND_MIXINS_ROWS: readonly Row[] = [
     name: '`GPURenderCommandsMixin.draw()`',
     covers: ['GPURenderCommandsMixin.draw'],
     evidence:
-      'src/runtime/geometry.ts#Geometry.count|Geometry.instances; src/runtime/gl-draw/render-pipeline.ts#GlRenderPipelineImpl~"p.draw(count"',
+      'src/runtime/geometry.ts#Geometry.count|Geometry.instances; src/runtime/gl-draw/render-pipeline.ts#GlRenderPipelineImpl~"drawGeometry(p, geometry)"',
     webgpu: andGap(
       typed('src/runtime/runtime.test.ts', 'count and instances'),
       2,
@@ -137,7 +137,7 @@ export const COMMAND_MIXINS_ROWS: readonly Row[] = [
     name: '`GPURenderCommandsMixin.drawIndexed()`',
     covers: ['GPURenderCommandsMixin.drawIndexed'],
     evidence:
-      'src/runtime/geometry.ts#Geometry.count|Geometry.instances|Geometry.indices; src/runtime/gl-draw/render-pipeline.ts#GlRenderPipelineImpl~"p.drawIndexed(count"',
+      'src/runtime/geometry.ts#Geometry.count|Geometry.instances|Geometry.indices; src/runtime/gl-draw/render-pipeline.ts#GlRenderPipelineImpl~"drawGeometry(p, geometry)"',
     webgpu: andGap(
       typed('src/runtime/runtime.test.ts', 'count and instances'),
       2,
