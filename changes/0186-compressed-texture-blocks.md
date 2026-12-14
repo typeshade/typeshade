@@ -267,7 +267,7 @@ Change 0050 is accepted and not implemented at this baseline. If its implementat
 4. `changes/0050-texture-write.md:213`: the refusal row names `depth32float` only.
 5. `docs/capability-coverage.md:935` cites 0050 lines 165 and 187. Its cell follows.
 
-Disposition: open. A documentation pull request of its own amends those places before C3 (`Change: none, a proposal`). It closes the deviation.
+Disposition: closed by pull request #2246 (`Change: none, a proposal`), which amends items 1 to 4 in 0050 as its amendment A1. Item 5 is in a generated file (`scripts/bake-capability-coverage.ts`), so its cell follows when the bake source is changed.
 
 **Question 5. Which families get the status `typed` first?**
 
