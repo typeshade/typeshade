@@ -16,6 +16,7 @@ const rest = refSub ? [...rest0, `sub=${refSub[1]}`] : pixelMode ? [...rest0, 'w
 const shot = rest.find((a) => a.startsWith('shot='))?.slice(5);
 const dsf = Number(rest.find((a) => a.startsWith('dsf='))?.slice(4) ?? 1);
 const qs = rest.filter((a) => !a.startsWith('shot=') && !a.startsWith('dsf='));
+if (!process.env.REALGPU) qs.push('software=1');
 await build({ configFile: join(here, 'vite.config.mjs') });
 const dist = join(here, 'dist');
 const cacheRoot = join(here, 'cache');

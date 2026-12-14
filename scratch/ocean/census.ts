@@ -2,7 +2,9 @@ export interface CensusRow { count: number; maxMs: number; over8: number; over10
 
 // stopms raises the stop above 10 ms, to at most 25, for a desktop whose owner runs a game and
 // allowed it (REPORT.md section 21). Submissions above 10 ms are still counted.
-export const STOP_MS = Math.min(25, Number(new URLSearchParams(globalThis.location?.search ?? '').get('stopms') ?? 10));
+// software=1 (set by run.ts when REALGPU is not set) is a CPU rasteriser with no desktop to protect: no stop.
+const query = new URLSearchParams(globalThis.location?.search ?? '');
+export const STOP_MS = query.get('software') === '1' ? Infinity : Math.min(25, Number(query.get('stopms') ?? 10));
 
 const rows: Record<string, CensusRow> = {};
 const slow: { phase: string; ms: number }[] = [];

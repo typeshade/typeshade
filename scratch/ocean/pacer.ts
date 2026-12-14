@@ -39,7 +39,7 @@ export function pacerOptions(num: (k: string, d: number) => number): PacerOption
     duty: Math.min(1, Math.max(0.05, num('duty', 0.7))),
     maxSeconds: num('maxsec', 60),
     tile: num('tile', 64),
-    hardMs: num('hardms', 10),
+    hardMs: num('software', 0) === 1 ? 1e9 : num('hardms', 10),
   };
 }
 
