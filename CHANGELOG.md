@@ -19,6 +19,13 @@ OD-6).
 
 ### Added
 
+- **The RHI render pass takes the draw offsets** (change 0188, step D2). `RhiRenderPass.draw` gains
+  trailing `firstVertex` and `firstInstance`, and `drawIndexed` gains `firstIndex`, `baseVertex` and
+  `firstInstance`. The CPU RHI draws with all of them. The WebGL2 RHI draws with `firstVertex` and
+  `firstIndex`, including its flat-input path, and refuses a `baseVertex` or `firstInstance` other
+  than 0 when the pass runs. No author-facing name changes. Bundle budgets set to the measured size
+  (OD-18, ceilings hold): `typeshade/runtime` bytes 199196 to 199451, split total 201027 to 201155.
+
 - **`compile()` takes the format of each sampled texture and the state of each sampler, and
   `reflect()` reports them** (change 0181, issue #2214). `CompileOptions.resources` maps a binding
   name to `{ format }` for a sampled texture, a `GPUTextureFormat` string, or to the members of
