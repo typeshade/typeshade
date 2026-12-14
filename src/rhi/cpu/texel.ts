@@ -6,7 +6,7 @@ const unorm8 = (v: number): number =>
 export function writeTexel(t: CpuTexture, i: number, c: readonly number[], mask = 0xf): void {
   const f = t.kind;
   const at = i * f.bytes;
-  const dv = new DataView(t.bytes.buffer);
+  const dv = new DataView(t.bytes.buffer, t.bytes.byteOffset, t.bytes.byteLength);
   f.channels.forEach((ch, k) => {
     if ((mask & (1 << ch)) === 0) return;
     const v = c[ch] ?? (ch === 3 ? 1 : 0);
@@ -38,6 +38,6 @@ export function clearTexture(t: CpuTexture, value: readonly number[]): void {
 }
 
 export function clearDepth(t: CpuTexture, depth: number): void {
-  const f = new Float32Array(t.bytes.buffer, 0, t.width * t.height);
+  const f = new Float32Array(t.bytes.buffer, t.bytes.byteOffset, t.width * t.height);
   f.fill(depth);
 }

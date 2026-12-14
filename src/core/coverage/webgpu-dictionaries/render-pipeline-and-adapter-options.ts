@@ -44,7 +44,7 @@ export const RENDER_PIPELINE_AND_ADAPTER_OPTIONS_ROWS: readonly Row[] = [
     name: '`GPURenderPipelineDescriptor.multisample`',
     covers: ['GPURenderPipelineDescriptor.multisample'],
     evidence:
-      'src/runtime/program.ts#RenderState.multisample|planOf~"const count"|ProgramImpl~"multisample: plan.multisample"; src/runtime/gl-draw/render-programs.ts#GlRenderPrograms~"multisample: plan.multisample"; src/rhi/webgl2.ts#GlDevice.createTexture~"sampleCount"|drawStateOf (drawStateOf reads no multisample member)',
+      'src/runtime/program.ts#RenderState.multisample|planOf~"const count"|ProgramImpl~"multisample: plan.multisample"; src/runtime/gl-draw/render-programs.ts#GlRenderPrograms~"multisample: plan.multisample"; src/rhi/webgl2/texture-ops.ts#createGlTexture~"sampleCount"; src/rhi/webgl2.ts#drawStateOf (drawStateOf reads no multisample member)',
     webgpu: gap(
       15,
       'typed in code; no test reads it on this target (Rule 11.18): no test creates a multisampled render pipeline on WebGPU (src/runtime/program.ts:1217); program.render(state)',

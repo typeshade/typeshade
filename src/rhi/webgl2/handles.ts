@@ -46,17 +46,32 @@ export class GlTexture implements RhiTexture {
     readonly format: string,
     readonly fmt: GlFormat | undefined,
     readonly screen = false,
+    readonly mipLevelCount = 1,
   ) {}
 }
 
 export class GlView implements RhiTextureView {
   readonly __rhi = 'view' as const;
-  constructor(readonly texture: GlTexture) {}
+  constructor(
+    readonly texture: GlTexture,
+    readonly baseMipLevel = 0,
+    readonly mipLevelCount = 1,
+  ) {}
 }
 
 export class GlSampler implements RhiSampler {
   readonly __rhi = 'sampler' as const;
-  constructor(readonly native: WebGLSampler) {}
+  #mip: WebGLSampler | undefined;
+
+  constructor(
+    readonly native: WebGLSampler,
+    private readonly makeMip: (() => WebGLSampler) | undefined = undefined,
+  ) {}
+
+  forLevels(levels: number): WebGLSampler {
+    if (levels < 2 || this.makeMip === undefined) return this.native;
+    return (this.#mip ??= this.makeMip());
+  }
 }
 
 export class GlModule implements RhiShaderModule {

@@ -24,7 +24,7 @@ OD-6).
   `firstInstance`. The CPU RHI draws with all of them. The WebGL2 RHI draws with `firstVertex` and
   `firstIndex`, including its flat-input path, and refuses a `baseVertex` or `firstInstance` other
   than 0 when the pass runs. No author-facing name changes. Bundle budgets set to the measured size
-  (OD-18, ceilings hold): `typeshade/runtime` bytes 199196 to 199464, split total 201027 to 201168.
+  (OD-18, ceilings hold): `typeshade/runtime` bytes 201896 to 202099, split initial 66273 to 66294, split total 203754 to 203929 (ceilings 204830, 66882, 206846).
 
 - **`compile()` takes the format of each sampled texture and the state of each sampler, and
   `reflect()` reports them** (change 0181, issue #2214). `CompileOptions.resources` maps a binding
@@ -172,6 +172,8 @@ format: 'rgba8unorm' }, smooth: { magFilter: 'linear' } } })`. Bundle budgets se
   (`scripts/bundle-ceiling.json`).
 
 - **`Geometry` and the first-vertex-last buffers move to files of their own** (change 0188, step D0). `typeshade/runtime` `bytes` rises from 199142 to 199196 (+54), under the ceiling of 204830. No author-facing change.
+
+- Change 0177 M1 (RHI mip levels on WebGPU, WebGL2 and the CPU tier) raises the `typeshade/runtime` budget to its measured size: `bytes` 199196 to 201896, `split.initial` 64934 to 66273, `split.total` 201027 to 203754 (ceilings 204830, 66882, 206846). `scripts/rhi-mip-measure.ts` is the kept re-measurement of the proposal's facts F20 to F32.
 
 - **The consumer gate holds `noPropertyAccessFromIndexSignature` at 0 errors** (change 0182, stage
   S2). 270 sites in 30 files read a property of an index signature as `o.k`, and they now read

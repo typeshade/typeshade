@@ -13,8 +13,9 @@ import type { GlState } from './state.js';
 import { setState } from './draw-state.js';
 import { blitScreen } from './screen-blit.js';
 import type { GlPipeline, Slot } from './pipeline.js';
-import type { GlBuffer, GlView, GlSampler, GlGroup } from './handles.js';
+import type { GlBuffer, GlView, GlSampler, GlGroup, GlTexture } from './handles.js';
 import { glVertexFormat } from './vertex-format.js';
+import { levelSize } from './texture-ops.js';
 
 function bindTexture(gl: GL, unit: number, tex: WebGLTexture, sampler: WebGLSampler): void {
   gl.activeTexture(gl.TEXTURE0 + unit);
@@ -29,10 +30,27 @@ function refuseOffset(name: string, value: number): void {
     );
 }
 
+function bindView(gl: GL, unit: number, view: GlView, sampler: WebGLSampler): void {
+  bindTexture(gl, unit, view.texture.native!, sampler);
+  const t = view.texture;
+  if (t.fmt === undefined || t.mipLevelCount < 2) return;
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_BASE_LEVEL, view.baseMipLevel);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, view.baseMipLevel + view.mipLevelCount - 1);
+}
+
 interface Attachment {
   readonly tex: WebGLTexture | 'screen';
   readonly kind: GlTextureKind;
   readonly a: RhiColorAttachment;
+  readonly level: number;
+}
+
+function attachedLevel(view: GlView, role: string): number {
+  if (view.texture.mipLevelCount > 1 && view.mipLevelCount !== 1)
+    throw new TypeError(
+      `A ${role} attachment of ${String(view.mipLevelCount)} mip levels is not supported yet on the WebGL2 tier: it renders into one level. Make the view with view({ baseMipLevel, mipLevelCount: 1 }).`,
+    );
+  return view.baseMipLevel;
 }
 
 export class GlRenderPass implements RhiRenderPass {
@@ -47,6 +65,7 @@ export class GlRenderPass implements RhiRenderPass {
   #index: { buffer: GlBuffer; type: number } | undefined;
   #reference = 0;
   #provoking: number | undefined;
+  readonly #attached: { texture: GlTexture; level: number }[];
 
   constructor(
     private readonly device: GlPassHost,
@@ -56,8 +75,26 @@ export class GlRenderPass implements RhiRenderPass {
     const gl = (this.#gl = s.gl);
     this.#colour = desc.colorAttachments.map((a) => {
       const t = (a.view as GlView).texture;
-      return { tex: t.screen ? 'screen' : t.native!, kind: t.fmt?.kind ?? 'float', a };
+      return {
+        tex: t.screen ? 'screen' : t.native!,
+        kind: t.fmt?.kind ?? 'float',
+        a,
+        level: attachedLevel(a.view as GlView, 'colour'),
+      };
     });
+    const depthLevel =
+      desc.depthStencilAttachment === undefined
+        ? 0
+        : attachedLevel(desc.depthStencilAttachment.view as GlView, 'depth');
+    this.#attached = [
+      ...desc.colorAttachments.map((a, i) => ({
+        texture: (a.view as GlView).texture,
+        level: this.#colour[i]!.level,
+      })),
+      ...(desc.depthStencilAttachment === undefined
+        ? []
+        : [{ texture: (desc.depthStencilAttachment.view as GlView).texture, level: depthLevel }]),
+    ];
     const d = (this.#depth = desc.depthStencilAttachment);
     this.#stencil =
       d !== undefined && (d.stencilReadOnly === true || d.stencilLoadOp !== undefined);
@@ -68,16 +105,25 @@ export class GlRenderPass implements RhiRenderPass {
         ? [gl.drawingBufferWidth, gl.drawingBufferHeight]
         : first !== undefined
           ? [
-              (desc.colorAttachments[0]!.view as GlView).texture.width,
-              (desc.colorAttachments[0]!.view as GlView).texture.height,
+              levelSize((desc.colorAttachments[0]!.view as GlView).texture.width, first.level),
+              levelSize((desc.colorAttachments[0]!.view as GlView).texture.height, first.level),
             ]
-          : [depthTex?.width ?? 0, depthTex?.height ?? 0];
+          : [
+              levelSize(depthTex?.width ?? 0, depthLevel),
+              levelSize(depthTex?.height ?? 0, depthLevel),
+            ];
     const screen = this.#colour.some((c) => c.tex === 'screen') ? s.screen() : undefined;
     gl.bindFramebuffer(gl.FRAMEBUFFER, s.fbo);
     const buffers: number[] = [];
     this.#colour.forEach((c, i) => {
       const tex = c.tex === 'screen' ? screen!.tex : c.tex;
-      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, tex, 0);
+      gl.framebufferTexture2D(
+        gl.FRAMEBUFFER,
+        gl.COLOR_ATTACHMENT0 + i,
+        gl.TEXTURE_2D,
+        tex,
+        c.level,
+      );
       buffers.push(gl.COLOR_ATTACHMENT0 + i);
     });
     for (let i = this.#colour.length; i < s.maxColorAttachments; i++)
@@ -89,7 +135,7 @@ export class GlRenderPass implements RhiRenderPass {
         this.#stencil ? gl.DEPTH_STENCIL_ATTACHMENT : gl.DEPTH_ATTACHMENT,
         gl.TEXTURE_2D,
         depthTex.native!,
-        0,
+        depthLevel,
       );
     gl.disable(gl.SCISSOR_TEST);
     this.#colour.forEach((c, i) => {
@@ -161,7 +207,8 @@ export class GlRenderPass implements RhiRenderPass {
     const gl = this.#gl;
     const p = this.#pipeline;
     if (p === undefined) throw new Error('webgl2: a draw before setPipeline()');
-    p.slots.forEach((slots, g) => this.#bind(slots, this.#groups[g]));
+    const ranges = new Map<GlTexture, GlView>();
+    p.slots.forEach((slots, g) => this.#bind(slots, this.#groups[g], ranges));
     const index = indexed ? this.#index : undefined;
     if (indexed && index === undefined)
       throw new Error('webgl2: drawIndexed() with no index buffer');
@@ -216,22 +263,50 @@ export class GlRenderPass implements RhiRenderPass {
     gl.bindVertexArray(null);
   }
 
-  #bind(slots: readonly Slot[], group: GlGroup | undefined): void {
+  #refuseFeedback(view: GlView): void {
+    for (const a of this.#attached)
+      if (
+        a.texture === view.texture &&
+        a.level >= view.baseMipLevel &&
+        a.level < view.baseMipLevel + view.mipLevelCount
+      )
+        throw new TypeError(
+          `A draw samples level ${String(a.level)} of a texture that it renders into: not supported yet on the WebGL2 tier (a feedback loop). Sample a view that leaves out the attached level.`,
+        );
+  }
+
+  #refuseTwoRanges(view: GlView, ranges: Map<GlTexture, GlView>): void {
+    const t = view.texture;
+    if (t.fmt === undefined || t.mipLevelCount < 2) return;
+    const first = ranges.get(t);
+    if (first === undefined) ranges.set(t, view);
+    else if (first.baseMipLevel !== view.baseMipLevel || first.mipLevelCount !== view.mipLevelCount)
+      throw new TypeError(
+        `A draw binds two different level ranges of one texture (levels ${String(first.baseMipLevel)}+${String(first.mipLevelCount)} and ${String(view.baseMipLevel)}+${String(view.mipLevelCount)}): not supported yet on the WebGL2 tier, because one texture has one level range.`,
+      );
+  }
+
+  #bind(slots: readonly Slot[], group: GlGroup | undefined, ranges: Map<GlTexture, GlView>): void {
     const gl = this.#gl;
     for (const slot of slots) {
       const r = group?.entries.get(slot.binding);
       if (r === undefined) throw new Error(`webgl2: binding ${slot.binding} is not bound`);
       if (slot.kind === 'texture') {
-        const tex =
-          'view' in r ? (r.view as GlView).texture.native! : (r as { native: object }).native;
+        const view = 'view' in r ? (r.view as GlView) : undefined;
+        if (view !== undefined) {
+          this.#refuseFeedback(view);
+          this.#refuseTwoRanges(view, ranges);
+        }
         const sr = slot.sampler === undefined ? undefined : group!.entries.get(slot.sampler);
+        const levels = view?.texture.mipLevelCount ?? 1;
         const sampler =
           sr === undefined
             ? this.s.nearest
             : 'sampler' in sr
-              ? (sr.sampler as GlSampler).native
+              ? (sr.sampler as GlSampler).forLevels(levels)
               : ((sr as { native: object }).native as WebGLSampler);
-        bindTexture(gl, slot.unit, tex as WebGLTexture, sampler);
+        if (view !== undefined) bindView(gl, slot.unit, view, sampler);
+        else bindTexture(gl, slot.unit, (r as { native: WebGLTexture }).native, sampler);
         continue;
       }
       const b = (r as { buffer: RhiBuffer }).buffer as GlBuffer;

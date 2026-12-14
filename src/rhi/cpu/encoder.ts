@@ -21,11 +21,11 @@ export class CpuEncoder implements RhiCommandEncoder {
   beginRenderPass(desc: RhiRenderPassDesc): RhiRenderPass {
     checkClearValues(desc);
     return new CpuRenderPass(this.commands, () => {
-      const targets = desc.colorAttachments.map(
-        (a: RhiColorAttachment) => (a.view as CpuView).texture,
+      const targets = desc.colorAttachments.map((a: RhiColorAttachment) =>
+        (a.view as CpuView).target(),
       );
       const ds = desc.depthStencilAttachment;
-      const depth = ds === undefined ? undefined : (ds.view as CpuView).texture;
+      const depth = ds === undefined ? undefined : (ds.view as CpuView).target();
       const first = targets[0] ?? depth;
       if (first === undefined) throw new TypeError('The render pass has no attachment.');
       for (const [i, a] of desc.colorAttachments.entries()) {

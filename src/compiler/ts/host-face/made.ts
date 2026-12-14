@@ -227,17 +227,8 @@ export interface MadeView {
   readonly note: string;
 }
 
-function madeResult(made: KernelMade, print: (t: HostType) => string): readonly [string, string] {
-  if (made.struct !== undefined) {
-    const type = `${print(made.struct)}[]`;
-    return [type, `a new ${type}`];
-  }
-  const typed = TYPED_NAME[made.array!];
-  if (made.width === undefined) return [typed, `a new ${typed}`];
-  return [
-    typed,
-    `a new ${typed} of the ${made.width} components of each element, one after another,`,
-  ];
+function madeResult(made: KernelMade, print: (t: HostType) => string): string {
+  return made.struct !== undefined ? `${print(made.struct)}[]` : TYPED_NAME[made.array!];
 }
 
 function madeBuffer(
@@ -251,10 +242,12 @@ function madeBuffer(
   return isClass(name) ? `Buffer<${name}>` : undefined;
 }
 
-function onResourceNote(onResource: string | undefined): string {
-  if (onResource === undefined)
-    return 'a call on a resource, or inside fuse(), is not supported yet (Rules 8.21 and 8.23).';
-  return `called on a resource, it returns a new ${onResource} at once, of the scalars for a vector, which the caller disposes, and a length of 0 throws a RangeError, since a Buffer of length 0 is not supported yet; a call inside fuse() is not supported yet (Rules 8.21 and 8.23).`;
+function madeNote(onResource: string | undefined): string {
+  const resource =
+    onResource === undefined
+      ? 'A call on a resource is not supported yet.'
+      : 'A call on a resource returns a new Buffer, which the caller disposes. A length of 0 throws a RangeError.';
+  return `The caller owns the array it returns. ${resource} A call inside fuse() is not supported yet.`;
 }
 
 export function madeView(
@@ -264,8 +257,7 @@ export function madeView(
 ): MadeView {
   const made = madeOf(face);
   if (made === undefined) return { face, plain: new Set(), note: '' };
-  const length = made.grown === true ? 'is the number of elements it pushes' : 'its arguments give';
-  const [result, what] = madeResult(made, print);
+  const result = madeResult(made, print);
   const onResource = madeBuffer(made, print, isClass);
   return {
     face: {
@@ -276,6 +268,6 @@ export function madeView(
     result,
     ...(onResource !== undefined ? { onResource } : {}),
     plain: new Set(made.reads),
-    note: ` It makes the array it returns, "${made.shown}", ${what} whose ${made.width === undefined ? 'length' : 'element count'} ${length}, and the caller owns it; ${onResourceNote(onResource)}`,
+    note: madeNote(onResource),
   };
 }

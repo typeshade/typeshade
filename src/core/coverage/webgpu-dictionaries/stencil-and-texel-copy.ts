@@ -138,7 +138,7 @@ export const STENCIL_AND_TEXEL_COPY_ROWS: readonly Row[] = [
     ),
     webgl2: gap(
       15,
-      'typed in code; no test reads it on this target (Rule 11.18): the WebGL2 read passes a literal 0 offset (`readTexels` of `src/rhi/webgl2.ts`); rows tightly packed on read(); write: not supported yet on the WebGL2 tier, change 0050 covers WebGPU (changes/0050-texture-write.md:331)',
+      'typed in code; no test reads it on this target (Rule 11.18): the WebGL2 read passes a literal 0 offset (`readTexels` of `src/rhi/webgl2/texel-readback.ts`); rows tightly packed on read(); write: not supported yet on the WebGL2 tier, change 0050 covers WebGPU (changes/0050-texture-write.md:331)',
       645,
     ),
   },
@@ -211,7 +211,7 @@ export const STENCIL_AND_TEXEL_COPY_ROWS: readonly Row[] = [
     ),
     webgl2: gap(
       15,
-      'typed in code; no test reads it on this target (Rule 11.18): the WebGL2 read binds level 0 as a literal (`readTexels` of `src/rhi/webgl2.ts`); read() copies level 0 of layer 0; a read of another mip level has no typed spelling',
+      'typed in code; no test reads it on this target (Rule 11.18): the RHI readTexture takes a level (`readGlTexture` of `src/rhi/webgl2/texture-ops.ts`, change 0177 M1), but the host Texture.read still reads level 0 of layer 0 until M2; a read of another mip level has no typed spelling',
       645,
     ),
   },
@@ -229,7 +229,7 @@ export const STENCIL_AND_TEXEL_COPY_ROWS: readonly Row[] = [
     ),
     webgl2: gap(
       15,
-      'typed in code; no test reads it on this target (Rule 11.18): readPixels starts at (0, 0) as a literal (`readTexels` of `src/rhi/webgl2.ts`); read() copies level 0 of layer 0; a read at another origin has no typed spelling',
+      'typed in code; no test reads it on this target (Rule 11.18): readPixels starts at (0, 0) as a literal (`readTexels` of `src/rhi/webgl2/texel-readback.ts`); read() copies level 0 of layer 0; a read at another origin has no typed spelling',
       645,
     ),
   },

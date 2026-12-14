@@ -22,7 +22,6 @@
 // one sampler (`samplerBinding`). The pipeline gives each binding its block binding point or texture unit
 // once, when it is linked; a draw binds the bind groups set on the pass to those units.
 
-import { pixelState } from '../core/gl-default-state.js';
 import { compile } from '../core/gl-compute.js';
 import type {
   RhiBindEntry,
@@ -45,18 +44,26 @@ import type {
   RhiTexture,
   RhiTextureDesc,
   RhiTextureView,
+  RhiTextureViewDesc,
 } from './rhi.js';
 import type { FlatDraw, GL } from './webgl2/types.js';
-import { formatOf } from './webgl2/format.js';
 import { GlState } from './webgl2/state.js';
-import { compareOf, drawStateOf } from './webgl2/draw-state.js';
+import { drawStateOf } from './webgl2/draw-state.js';
 import { boundDataTexture } from './webgl2/data-texture.js';
 import { GlValidation } from './webgl2/validation.js';
 import { destroyGlBuffer, readGlBuffer, writeGlBuffer } from './webgl2/buffer-ops.js';
-import { readTexels } from './webgl2/texel-readback.js';
-import { swappedRedBlue, texelView } from './webgl2/texel-view.js';
+import {
+  createGlTexture,
+  destroyGlTexture,
+  glViewOf,
+  readGlTexture,
+  writeGlTexture,
+  type GlViews,
+} from './webgl2/texture-ops.js';
+import { createGlSampler } from './webgl2/sampler-ops.js';
 import { FirstVertexLastBuffers } from './webgl2/first-vertex-last-buffers.js';
-import { GlPipeline, type Slot } from './webgl2/pipeline.js';
+import { GlPipeline } from './webgl2/pipeline.js';
+import { pipelineSlots } from './webgl2/pipeline-slots.js';
 import {
   GlBuffer,
   GlTexture,
@@ -98,7 +105,7 @@ class GlDevice implements RhiDevice {
   readonly #canvas = new GlCanvas();
   readonly validation = new GlValidation();
   readonly #firstVertexLast = new FirstVertexLastBuffers();
-  readonly #views = new WeakMap<GlTexture, GlView>();
+  readonly #views: GlViews = new WeakMap();
   readonly #handles = new WeakMap<object, RhiBuffer | RhiTexture | RhiSampler>();
 
   constructor(readonly native: GL) {
@@ -174,24 +181,8 @@ class GlDevice implements RhiDevice {
   }
 
   createTexture(desc: RhiTextureDesc): RhiTexture {
-    const gl = this.native;
     this.state();
-    if ((desc.dimension ?? '2d') !== '2d' || desc.size[2] !== 1)
-      throw new TypeError('A 3D or layered texture is not supported yet on the WebGL2 tier.');
-    if ((desc.sampleCount ?? 1) !== 1)
-      throw new TypeError(
-        'A multisampled texture is not supported yet on the WebGL2 tier (Rule 10.5, Rule 11.11).',
-      );
-    const fmt = formatOf(gl, desc.format);
-    if (fmt === undefined) throw new TypeError(`${desc.format} is not supported yet on WebGL2.`);
-    const [w, h] = desc.size;
-    const t = gl.createTexture()!;
-    gl.bindTexture(gl.TEXTURE_2D, t);
-    gl.texStorage2D(gl.TEXTURE_2D, 1, fmt.internal, w, h);
-    gl.bindTexture(gl.TEXTURE_2D, null);
-    const handle = new GlTexture(t, w, h, desc.format, fmt);
-    this.#handles.set(t, handle);
-    return handle;
+    return createGlTexture(this.native, this.#handles, desc);
   }
 
   writeTexture(
@@ -200,54 +191,21 @@ class GlDevice implements RhiDevice {
     bytesPerRow: number,
     width: number,
     height: number,
+    mipLevel = 0,
   ): void {
-    const gl = this.native;
-    const t = texture as GlTexture;
-    const fmt = t.fmt;
-    if (fmt === undefined || t.native === undefined)
-      throw new TypeError('writeTexture on WebGL2 writes a texture the device made.');
-    const raw = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
-    const bytes = fmt.bgra === true ? swappedRedBlue(raw) : raw;
-    const texel = (bytesPerRow / width) | 0;
-    gl.bindTexture(gl.TEXTURE_2D, t.native);
-    pixelState(gl, 1);
-    if (texel * width !== bytesPerRow) gl.pixelStorei(gl.UNPACK_ROW_LENGTH, bytesPerRow / texel);
-    gl.texSubImage2D(
-      gl.TEXTURE_2D,
-      0,
-      0,
-      0,
-      width,
-      height,
-      fmt.format,
-      fmt.type,
-      texelView(gl, fmt.type, bytes),
-    );
-    if (texel * width !== bytesPerRow) gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0);
-    gl.bindTexture(gl.TEXTURE_2D, null);
+    writeGlTexture(this.native, texture, data, bytesPerRow, width, height, mipLevel);
   }
 
-  readTexture(texture: RhiTexture, bytesPerTexel: number): Promise<Uint8Array> {
-    try {
-      const t = texture as GlTexture;
-      if (t.fmt === undefined || t.native === undefined)
-        throw new TypeError('readTexture on WebGL2 reads a texture the device made.');
-      return readTexels(this.state(), t.native, t.format, t.fmt, t.width, t.height, bytesPerTexel);
-    } catch (err) {
-      return Promise.reject(err as Error);
-    }
+  readTexture(texture: RhiTexture, bytesPerTexel: number, mipLevel = 0): Promise<Uint8Array> {
+    return readGlTexture(() => this.state(), texture, bytesPerTexel, mipLevel);
   }
 
   destroyTexture(texture: RhiTexture): void {
-    const t = texture as GlTexture;
-    if (t.native !== undefined && t.fmt !== undefined) this.native.deleteTexture(t.native);
+    destroyGlTexture(this.native, texture);
   }
 
-  createView(texture: RhiTexture): RhiTextureView {
-    const t = texture as GlTexture;
-    let v = this.#views.get(t);
-    if (v === undefined) this.#views.set(t, (v = new GlView(t)));
-    return v;
+  createView(texture: RhiTexture, desc?: RhiTextureViewDesc): RhiTextureView {
+    return glViewOf(this.#views, texture, desc);
   }
 
   currentTexture(_canvas: RhiCanvas): RhiTexture {
@@ -263,23 +221,7 @@ class GlDevice implements RhiDevice {
   }
 
   createSampler(desc: RhiSamplerDesc): RhiSampler {
-    const gl = this.native;
-    const s = gl.createSampler()!;
-    const filter = (f: string): number => (f === 'nearest' ? gl.NEAREST : gl.LINEAR);
-    const wrap = (a: string): number =>
-      a === 'repeat' ? gl.REPEAT : a === 'mirror-repeat' ? gl.MIRRORED_REPEAT : gl.CLAMP_TO_EDGE;
-    gl.samplerParameteri(s, gl.TEXTURE_MIN_FILTER, filter(desc.minFilter));
-    gl.samplerParameteri(s, gl.TEXTURE_MAG_FILTER, filter(desc.magFilter));
-    gl.samplerParameteri(s, gl.TEXTURE_WRAP_S, wrap(desc.addressModeU));
-    gl.samplerParameteri(s, gl.TEXTURE_WRAP_T, wrap(desc.addressModeV));
-    gl.samplerParameteri(s, gl.TEXTURE_WRAP_R, wrap(desc.addressModeW));
-    if (desc.compare !== undefined) {
-      gl.samplerParameteri(s, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
-      gl.samplerParameteri(s, gl.TEXTURE_COMPARE_FUNC, compareOf(gl, desc.compare));
-    }
-    const handle = new GlSampler(s);
-    this.#handles.set(s, handle);
-    return handle;
+    return createGlSampler(this.native, this.#handles, desc);
   }
 
   createShaderModule(code: string | object): RhiShaderModule {
@@ -326,7 +268,7 @@ class GlDevice implements RhiDevice {
         `${desc.label ?? 'A render pipeline'}: a flat interstage value on a ${topology} is not supported yet on the WebGL2 tier without WEBGL_provoking_vertex (Rule 11.11), and this context lacks it. WebGPU takes a flat value from the first vertex of a line and GLSL ES 3.00 from the last, and a line turned round covers other pixels at its ends.`,
       );
     const program = compile(gl, vertex, fragment, desc.label ?? 'a render pipeline');
-    const slots = this.#slots(program, desc.layouts as readonly GlLayout[]);
+    const slots = pipelineSlots(gl, program, desc.layouts as readonly GlLayout[]);
     return new GlPipeline(
       program,
       slots,
@@ -335,48 +277,6 @@ class GlDevice implements RhiDevice {
       desc.vertex.buffers,
       flat,
     );
-  }
-
-  #slots(program: WebGLProgram, layouts: readonly GlLayout[]): Slot[][] {
-    const gl = this.native;
-    const slots: Slot[][] = layouts.map(() => []);
-    const sampled: { group: number; entry: RhiBindLayoutEntry; kind: 'texture' | 'data' }[] = [];
-    let blocks = 0;
-    gl.useProgram(program);
-    layouts.forEach((layout, group) => {
-      for (const e of layout.entries) {
-        if ('buffer' in e && e.buffer.type === 'uniform') {
-          const index = gl.getUniformBlockIndex(program, e.name ?? '');
-          if (index === gl.INVALID_INDEX) continue;
-          const minimum: unknown = gl.getActiveUniformBlockParameter(
-            program,
-            index,
-            gl.UNIFORM_BLOCK_DATA_SIZE,
-          );
-          if (typeof minimum !== 'number' || !Number.isSafeInteger(minimum) || minimum < 1)
-            throw new Error(
-              `WebGL2 reports an invalid uniform block size for "${e.label ?? e.name ?? ''}".`,
-            );
-          const unit = blocks++;
-          gl.uniformBlockBinding(program, index, unit);
-          slots[group]!.push({ binding: e.binding, kind: 'block', unit, minimum });
-        } else if ('texture' in e) sampled.push({ group, entry: e, kind: 'texture' });
-        else if ('buffer' in e) sampled.push({ group, entry: e, kind: 'data' });
-      }
-    });
-    sampled.forEach(({ group, entry, kind }, unit) => {
-      gl.uniform1i(gl.getUniformLocation(program, entry.name ?? ''), unit);
-      slots[group]!.push({
-        binding: entry.binding,
-        kind,
-        unit,
-        ...(kind === 'texture' && entry.samplerBinding !== undefined
-          ? { sampler: entry.samplerBinding }
-          : {}),
-      });
-    });
-    gl.useProgram(null);
-    return slots;
   }
 
   createCommandEncoder(): RhiCommandEncoder {

@@ -17,7 +17,7 @@ export const DEVICE_CREATORS_ROWS: readonly Row[] = [
     name: '`GPUDevice.createTexture()`',
     covers: ['GPUDevice.createTexture'],
     evidence:
-      'src/runtime/resources.ts#TextureImpl~"createTexture"; src/runtime/gl.ts#GlRuntimeImpl.texture; src/rhi/webgl2.ts#GlDevice.createTexture',
+      'src/runtime/resources.ts#TextureImpl~"createTexture"; src/runtime/gl.ts#GlRuntimeImpl.texture; src/rhi/webgl2/texture-ops.ts#createGlTexture',
     webgpu: typed('journeys/engine/engine.mjs', 'rt.texture()'),
     webgl2: typed('scripts/compile-gate.ts', 'rt.texture()'),
   },
@@ -27,7 +27,7 @@ export const DEVICE_CREATORS_ROWS: readonly Row[] = [
     name: '`GPUDevice.createSampler()`',
     covers: ['GPUDevice.createSampler'],
     evidence:
-      'src/runtime/resources.ts#SamplerImpl; src/rhi/webgpu.ts#WebGpuDevice.createSampler; src/runtime/gl.ts#GlRuntimeImpl.sampler; src/runtime/gl-draw/sampler.ts#GlSamplerImpl',
+      'src/runtime/resources.ts#SamplerImpl; src/rhi/webgpu/texture-ops.ts#createSampler; src/runtime/gl.ts#GlRuntimeImpl.sampler; src/runtime/gl-draw/sampler.ts#GlSamplerImpl',
     webgpu: typed('journeys/engine/engine.mjs', 'rt.sampler()'),
     webgl2: typed('scripts/compile-gate.ts', 'rt.sampler()'),
   },

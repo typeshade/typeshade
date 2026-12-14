@@ -37,6 +37,11 @@ import { clearValueLength } from './rhi-conformance/cases/clear-value-length.js'
 import { firstVertex } from './rhi-conformance/cases/first-vertex.js';
 import { firstIndex } from './rhi-conformance/cases/first-index.js';
 import { readDestroyed } from './rhi-conformance/cases/read-destroyed.js';
+import { mipChainRead } from './rhi-conformance/cases/mip-chain-read.js';
+import { mipTrilinear } from './rhi-conformance/cases/mip-trilinear.js';
+import { mipLodClamp } from './rhi-conformance/cases/mip-lod-clamp.js';
+import { mipRenderLevel } from './rhi-conformance/cases/mip-render-level.js';
+import { mipDefaultSamplerOneLevel } from './rhi-conformance/cases/mip-default-sampler-one-level.js';
 import type { CaseResult, ConformanceCase } from './rhi-conformance/types.js';
 
 export const CONFORMANCE: readonly ConformanceCase[] = [
@@ -78,6 +83,11 @@ export const CONFORMANCE: readonly ConformanceCase[] = [
   readDestroyed,
   firstVertex,
   firstIndex,
+  mipChainRead,
+  mipTrilinear,
+  mipLodClamp,
+  mipRenderLevel,
+  mipDefaultSamplerOneLevel,
 ];
 
 export const NOT_REACHED: Readonly<Record<string, string>> = {

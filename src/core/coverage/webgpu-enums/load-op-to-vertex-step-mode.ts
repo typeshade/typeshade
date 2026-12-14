@@ -17,7 +17,7 @@ export const LOAD_OP_TO_VERTEX_STEP_MODE_ROWS: readonly Row[] = [
     name: '`GPUMipmapFilterMode`',
     covers: ['GPUMipmapFilterMode'],
     evidence:
-      'src/runtime/resources.ts#SamplerImpl.constructor; src/rhi/webgl2.ts#GlDevice.createTexture~"texStorage2D"|GlDevice.createSampler~"TEXTURE_MIN_FILTER"; changes/0050-texture-write.md:323-325, 331',
+      'src/runtime/resources.ts#SamplerImpl.constructor; src/rhi/webgl2/texture-ops.ts#createGlTexture~"texStorage2D"; src/rhi/webgl2/sampler-ops.ts#fill~"TEXTURE_MIN_FILTER"; changes/0050-texture-write.md:323-325, 331',
     note: '2 members. follows filter; a chain to filter over is 0050 (WebGPU)',
     webgpu: gap(
       15,
@@ -117,7 +117,7 @@ export const LOAD_OP_TO_VERTEX_STEP_MODE_ROWS: readonly Row[] = [
     name: '`GPUSamplerBindingType`',
     covers: ['GPUSamplerBindingType'],
     evidence:
-      'src/runtime/program.ts#layoutEntry~"comparison"; src/rhi/webgl2.ts#GlDevice.createSampler~"TEXTURE_COMPARE_MODE"',
+      'src/runtime/program.ts#layoutEntry~"comparison"; src/rhi/webgl2/sampler-ops.ts#fill~"TEXTURE_COMPARE_MODE"',
     note: '3 members. filtering and comparison; non-filtering is not spellable (surface §69)',
     webgpu: andGap(
       typed('src/runtime/runtime.test.ts'),
