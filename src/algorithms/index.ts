@@ -7,102 +7,417 @@
 import * as face from './face.js';
 import type * as view from './view.js';
 
-/** `out[i] = x[i]`. */
+/**
+ * Copies `x` into `out`: `out[i] = x[i]`.
+ *
+ * @param out - Receives the results. Its length decides how many elements are computed, and it
+ * needs no clearing first.
+ * @param x - The values to copy, at least as long as `out`.
+ */
 export const copy: typeof view.copy = face.copy as typeof view.copy;
-/** `out[i] = value`. */
+/**
+ * Sets every element of `out` to `value`: `out[i] = value`.
+ *
+ * @param out - Receives the results. Its length decides how many elements are computed, and it
+ * needs no clearing first.
+ * @param value - The number to write.
+ */
 export const fill: typeof view.fill = face.fill as typeof view.fill;
-/** `out[i] = start + i * step`, with `i` converted to `f32` first. */
+/**
+ * Fills `out` with an arithmetic sequence: `out[i] = start + i * step`.
+ *
+ * @param out - Receives the results. Its length decides how many elements are computed, and it
+ * needs no clearing first.
+ * @param start - The value of the first element.
+ * @param step - The difference between neighbouring elements.
+ * @remarks The index `i` is converted to a 32-bit float before it is multiplied by `step`.
+ */
 export const sequence: typeof view.sequence = face.sequence as typeof view.sequence;
-/** `out[i] = a[i] + b[i]`. */
+/**
+ * Adds two arrays element by element: `out[i] = a[i] + b[i]`.
+ *
+ * @param out - Receives the results. Its length decides how many elements are computed, and it
+ * needs no clearing first.
+ * @param a - The left operands, at least as long as `out`.
+ * @param b - The right operands, at least as long as `out`.
+ */
 export const add: typeof view.add = face.add as typeof view.add;
-/** `out[i] = a[i] - b[i]`. */
+/**
+ * Subtracts two arrays element by element: `out[i] = a[i] - b[i]`.
+ *
+ * @param out - Receives the results. Its length decides how many elements are computed, and it
+ * needs no clearing first.
+ * @param a - The left operands, at least as long as `out`.
+ * @param b - The right operands, at least as long as `out`.
+ */
 export const sub: typeof view.sub = face.sub as typeof view.sub;
-/** `out[i] = a[i] * b[i]`. */
+/**
+ * Multiplies two arrays element by element: `out[i] = a[i] * b[i]`.
+ *
+ * @param out - Receives the results. Its length decides how many elements are computed, and it
+ * needs no clearing first.
+ * @param a - The left operands, at least as long as `out`.
+ * @param b - The right operands, at least as long as `out`.
+ */
 export const mul: typeof view.mul = face.mul as typeof view.mul;
-/** `out[i] = a[i] / b[i]`. */
+/**
+ * Divides two arrays element by element: `out[i] = a[i] / b[i]`.
+ *
+ * @param out - Receives the results. Its length decides how many elements are computed, and it
+ * needs no clearing first.
+ * @param a - The left operands, at least as long as `out`.
+ * @param b - The right operands, at least as long as `out`.
+ */
 export const div: typeof view.div = face.div as typeof view.div;
-/** `out[i] = x[i] * k`. */
+/**
+ * Multiplies every element of `x` by a constant: `out[i] = x[i] * k`.
+ *
+ * @param out - Receives the results. Its length decides how many elements are computed, and it
+ * needs no clearing first.
+ * @param x - The input values, at least as long as `out`.
+ * @param k - The factor.
+ */
 export const scale: typeof view.scale = face.scale as typeof view.scale;
-/** `out[i] = abs(x[i])`. The host face exports it as `abs`. */
+/**
+ * Takes the absolute value of every element: `out[i] = abs(x[i])`.
+ *
+ * @param out - Receives the results. Its length decides how many elements are computed, and it
+ * needs no clearing first.
+ * @param x - The input values, at least as long as `out`.
+ */
 export const abs: typeof view.absMap = face.absMap as typeof view.absMap;
-/** `out[i] = -x[i]`. The host face exports it as `neg`. */
+/**
+ * Negates every element: `out[i] = -x[i]`.
+ *
+ * @param out - Receives the results. Its length decides how many elements are computed, and it
+ * needs no clearing first.
+ * @param x - The input values, at least as long as `out`.
+ */
 export const neg: typeof view.negMap = face.negMap as typeof view.negMap;
-/** `out[i] = sqrt(x[i])`. The host face exports it as `sqrt`. */
+/**
+ * Takes the square root of every element: `out[i] = sqrt(x[i])`.
+ *
+ * @param out - Receives the results. Its length decides how many elements are computed, and it
+ * needs no clearing first.
+ * @param x - The input values, at least as long as `out`.
+ */
 export const sqrt: typeof view.sqrtMap = face.sqrtMap as typeof view.sqrtMap;
-/** `out[i] = 1 / sqrt(x[i])`, the builtin `inverseSqrt`. The host face exports it as `rsqrt`. */
+/**
+ * Takes the reciprocal square root of every element: `out[i] = 1 / sqrt(x[i])`.
+ *
+ * @param out - Receives the results. Its length decides how many elements are computed, and it
+ * needs no clearing first.
+ * @param x - The input values, at least as long as `out`.
+ */
 export const rsqrt: typeof view.rsqrtMap = face.rsqrtMap as typeof view.rsqrtMap;
-/** `out[i] = exp(x[i])`. The host face exports it as `exp`. */
+/**
+ * Raises e to the power of every element: `out[i] = exp(x[i])`.
+ *
+ * @param out - Receives the results. Its length decides how many elements are computed, and it
+ * needs no clearing first.
+ * @param x - The input values, at least as long as `out`.
+ */
 export const exp: typeof view.expMap = face.expMap as typeof view.expMap;
-/** `out[i] = log(x[i])`. The host face exports it as `log`. */
+/**
+ * Takes the natural logarithm of every element: `out[i] = log(x[i])`.
+ *
+ * @param out - Receives the results. Its length decides how many elements are computed, and it
+ * needs no clearing first.
+ * @param x - The input values, at least as long as `out`.
+ */
 export const log: typeof view.logMap = face.logMap as typeof view.logMap;
-/** `out[i] = exp(x[i]) - 1`, with a series where `|x| < 0.01`, where the subtraction would lose
- *  digits (TypeNN's formula). The host face exports it as `expm1`. */
+/**
+ * Computes `exp(x) - 1` for every element: `out[i] = exp(x[i]) - 1`.
+ *
+ * @param out - Receives the results. Its length decides how many elements are computed, and it
+ * needs no clearing first.
+ * @param x - The input values, at least as long as `out`.
+ * @remarks Close to zero (`|x| < 0.01`) the result comes from a series instead of the subtraction,
+ * so it keeps its digits where `exp(x) - 1` would lose them.
+ */
 export const expm1: typeof view.expm1Map = face.expm1Map as typeof view.expm1Map;
-/** `out[i] = log(1 + x[i])`, with a series where `|x| < 0.01`, where the addition would lose
- *  digits (TypeNN's formula). The host face exports it as `log1p`. */
+/**
+ * Computes `log(1 + x)` for every element: `out[i] = log(1 + x[i])`.
+ *
+ * @param out - Receives the results. Its length decides how many elements are computed, and it
+ * needs no clearing first.
+ * @param x - The input values, at least as long as `out`.
+ * @remarks Close to zero (`|x| < 0.01`) the result comes from a series instead of the addition, so
+ * it keeps its digits where `log(1 + x)` would lose them.
+ */
 export const log1p: typeof view.log1pMap = face.log1pMap as typeof view.log1pMap;
-/** `out[i] = floor(x[i])`. The host face exports it as `floor`. */
+/**
+ * Rounds every element down to a whole number: `out[i] = floor(x[i])`.
+ *
+ * @param out - Receives the results. Its length decides how many elements are computed, and it
+ * needs no clearing first.
+ * @param x - The input values, at least as long as `out`.
+ */
 export const floor: typeof view.floorMap = face.floorMap as typeof view.floorMap;
-/** `out[i] = ceil(x[i])`. The host face exports it as `ceil`. */
+/**
+ * Rounds every element up to a whole number: `out[i] = ceil(x[i])`.
+ *
+ * @param out - Receives the results. Its length decides how many elements are computed, and it
+ * needs no clearing first.
+ * @param x - The input values, at least as long as `out`.
+ */
 export const ceil: typeof view.ceilMap = face.ceilMap as typeof view.ceilMap;
-/** `out[i] = round(x[i])`, to the nearest even at a half on every tier. The host face exports it
- *  as `round`. */
+/**
+ * Rounds every element to the nearest whole number: `out[i] = round(x[i])`.
+ *
+ * @param out - Receives the results. Its length decides how many elements are computed, and it
+ * needs no clearing first.
+ * @param x - The input values, at least as long as `out`.
+ * @remarks A value halfway between two whole numbers goes to the even one (`0.5` gives `0`, `1.5`
+ * gives `2`, `2.5` gives `2`), on the GPU and on the CPU alike.
+ */
 export const round: typeof view.roundMap = face.roundMap as typeof view.roundMap;
-/** `out[i] = sign(x[i])`: -1, 0 or 1. The host face exports it as `sign`. */
+/**
+ * Takes the sign of every element: `out[i]` is `-1` for a negative `x[i]`, `0` for zero and `1` for
+ * a positive one.
+ *
+ * @param out - Receives the results. Its length decides how many elements are computed, and it
+ * needs no clearing first.
+ * @param x - The input values, at least as long as `out`.
+ */
 export const sign: typeof view.signMap = face.signMap as typeof view.signMap;
-/** `out[i] = sin(x[i])`. The host face exports it as `sin`. */
+/**
+ * Takes the sine of every element, in radians: `out[i] = sin(x[i])`.
+ *
+ * @param out - Receives the results. Its length decides how many elements are computed, and it
+ * needs no clearing first.
+ * @param x - The input values, at least as long as `out`.
+ */
 export const sin: typeof view.sinMap = face.sinMap as typeof view.sinMap;
-/** `out[i] = cos(x[i])`. The host face exports it as `cos`. */
+/**
+ * Takes the cosine of every element, in radians: `out[i] = cos(x[i])`.
+ *
+ * @param out - Receives the results. Its length decides how many elements are computed, and it
+ * needs no clearing first.
+ * @param x - The input values, at least as long as `out`.
+ */
 export const cos: typeof view.cosMap = face.cosMap as typeof view.cosMap;
-/** `out[i] = tan(x[i])`. The host face exports it as `tan`. */
+/**
+ * Takes the tangent of every element, in radians: `out[i] = tan(x[i])`.
+ *
+ * @param out - Receives the results. Its length decides how many elements are computed, and it
+ * needs no clearing first.
+ * @param x - The input values, at least as long as `out`.
+ */
 export const tan: typeof view.tanMap = face.tanMap as typeof view.tanMap;
-/** `out[i] = tanh(x[i])`. The host face exports it as `tanh`. */
+/**
+ * Takes the hyperbolic tangent of every element: `out[i] = tanh(x[i])`.
+ *
+ * @param out - Receives the results. Its length decides how many elements are computed, and it
+ * needs no clearing first.
+ * @param x - The input values, at least as long as `out`.
+ */
 export const tanh: typeof view.tanhMap = face.tanhMap as typeof view.tanhMap;
-/** `out[i] = 1 / (1 + exp(-x[i]))`, computed through `exp` of the non-positive side so that `exp`
- *  never overflows (TypeNN's formula). The host face exports it as `sigmoid`. */
+/**
+ * Applies the logistic function to every element: `out[i] = 1 / (1 + exp(-x[i]))`.
+ *
+ * @param out - Receives the results. Its length decides how many elements are computed, and it
+ * needs no clearing first.
+ * @param x - The input values, at least as long as `out`.
+ * @remarks The result stays finite for a large positive or negative `x[i]`: the function never
+ * takes the exponential of a large positive number.
+ */
 export const sigmoid: typeof view.sigmoidMap = face.sigmoidMap as typeof view.sigmoidMap;
-/** `out[i] = max(x[i], 0)`. The host face exports it as `relu`. */
+/**
+ * Applies the rectifier to every element: `out[i] = max(x[i], 0)`.
+ *
+ * @param out - Receives the results. Its length decides how many elements are computed, and it
+ * needs no clearing first.
+ * @param x - The input values, at least as long as `out`.
+ */
 export const relu: typeof view.reluMap = face.reluMap as typeof view.reluMap;
-/** `out[i] = clamp(x[i], lo, hi)`. The host face exports it as `clip`. */
+/**
+ * Limits every element to a range: `out[i] = clamp(x[i], lo, hi)`.
+ *
+ * @param out - Receives the results. Its length decides how many elements are computed, and it
+ * needs no clearing first.
+ * @param x - The input values, at least as long as `out`.
+ * @param lo - The smallest value allowed; it must not be larger than `hi`.
+ * @param hi - The largest value allowed.
+ */
 export const clip: typeof view.clipMap = face.clipMap as typeof view.clipMap;
-/** The sum of `x`, folded in the tree order (Rule 7.2). */
+/**
+ * Adds up every element of `x`.
+ *
+ * @param x - The values to add.
+ * @returns The sum, `0` for an empty array.
+ * @remarks The elements are added in a fixed order, so the result is the same on the GPU and on the
+ * CPU, bit for bit.
+ */
 export const sum: typeof view.sum = face.sum as typeof view.sum;
-/** The largest element of `x`, folded in the tree order; `-Infinity` for an empty array is not a
- *  value the tiers share, so the fold starts at the lowest finite `f32`. The host face exports it
- *  as `max`. */
+/**
+ * Finds the largest element of `x`.
+ *
+ * @param x - The values to compare.
+ * @returns The largest element. For an empty array it is the lowest finite 32-bit float,
+ * `-3.4028234663852886e38`.
+ * @remarks The comparison runs in a fixed order, so the result is the same on the GPU and on the
+ * CPU.
+ */
 export const max: typeof view.maxAll = face.maxAll as typeof view.maxAll;
-/** The smallest element of `x`, folded in the tree order from the highest finite `f32`. The host
- *  face exports it as `min`. */
+/**
+ * Finds the smallest element of `x`.
+ *
+ * @param x - The values to compare.
+ * @returns The smallest element. For an empty array it is the highest finite 32-bit float,
+ * `3.4028234663852886e38`.
+ * @remarks The comparison runs in a fixed order, so the result is the same on the GPU and on the
+ * CPU.
+ */
 export const min: typeof view.minAll = face.minAll as typeof view.minAll;
-/** `out[o * inner + n] = Σ_k x[(o * axis + k) * inner + n]`, in ascending `k`. */
+/**
+ * Adds the elements along one axis of `x`: `out[o * inner + n] = x[o, 0, n] + x[o, 1, n] + ... +
+ * x[o, axis - 1, n]`.
+ *
+ * @param out - Receives one result for each position outside the axis, `outer * inner` in all. It
+ * needs no clearing first.
+ * @param x - The input, read as an array of shape `[outer, axis, inner]` (`inner` varies fastest),
+ * `outer * axis * inner` elements long.
+ * @param axis - The length of the axis to reduce.
+ * @param inner - The product of the lengths of the dimensions after the axis (1 when the axis is
+ * the last).
+ * @remarks Each sum adds its elements from the first to the last along the axis.
+ */
 export const sumAxis: typeof view.sumAxis = face.sumAxis as typeof view.sumAxis;
-/** The sum along the axis divided by `axis`. */
+/**
+ * Averages the elements along one axis of `x`: the sum along the axis, divided by `axis`.
+ *
+ * @param out - Receives one result for each position outside the axis, `outer * inner` in all. It
+ * needs no clearing first.
+ * @param x - The input, read as an array of shape `[outer, axis, inner]` (`inner` varies fastest),
+ * `outer * axis * inner` elements long.
+ * @param axis - The length of the axis to reduce.
+ * @param inner - The product of the lengths of the dimensions after the axis (1 when the axis is
+ * the last).
+ * @remarks Each sum adds its elements from the first to the last along the axis.
+ */
 export const meanAxis: typeof view.meanAxis = face.meanAxis as typeof view.meanAxis;
-/** The product along the axis, in ascending `k`. */
+/**
+ * Multiplies the elements along one axis of `x`: `out[o * inner + n] = x[o, 0, n] * x[o, 1, n] *
+ * ... * x[o, axis - 1, n]`.
+ *
+ * @param out - Receives one result for each position outside the axis, `outer * inner` in all. It
+ * needs no clearing first.
+ * @param x - The input, read as an array of shape `[outer, axis, inner]` (`inner` varies fastest),
+ * `outer * axis * inner` elements long.
+ * @param axis - The length of the axis to reduce.
+ * @param inner - The product of the lengths of the dimensions after the axis (1 when the axis is
+ * the last).
+ * @remarks Each product multiplies its elements from the first to the last along the axis.
+ */
 export const prodAxis: typeof view.prodAxis = face.prodAxis as typeof view.prodAxis;
-/** The largest element along the axis. */
+/**
+ * Finds the largest element along one axis of `x`.
+ *
+ * @param out - Receives one result for each position outside the axis, `outer * inner` in all. It
+ * needs no clearing first.
+ * @param x - The input, read as an array of shape `[outer, axis, inner]` (`inner` varies fastest),
+ * `outer * axis * inner` elements long.
+ * @param axis - The length of the axis to reduce.
+ * @param inner - The product of the lengths of the dimensions after the axis (1 when the axis is
+ * the last).
+ * @remarks `axis` must be at least 1.
+ */
 export const maxAxis: typeof view.maxAxis = face.maxAxis as typeof view.maxAxis;
-/** The smallest element along the axis. */
+/**
+ * Finds the smallest element along one axis of `x`.
+ *
+ * @param out - Receives one result for each position outside the axis, `outer * inner` in all. It
+ * needs no clearing first.
+ * @param x - The input, read as an array of shape `[outer, axis, inner]` (`inner` varies fastest),
+ * `outer * axis * inner` elements long.
+ * @param axis - The length of the axis to reduce.
+ * @param inner - The product of the lengths of the dimensions after the axis (1 when the axis is
+ * the last).
+ * @remarks `axis` must be at least 1.
+ */
 export const minAxis: typeof view.minAxis = face.minAxis as typeof view.minAxis;
-/** The index along the axis of the largest element, as an `f32`; the first largest wins a tie. */
+/**
+ * Finds the position of the largest element along one axis of `x`. `out` holds that position,
+ * counted from 0, as a 32-bit float.
+ *
+ * @param out - Receives one result for each position outside the axis, `outer * inner` in all. It
+ * needs no clearing first.
+ * @param x - The input, read as an array of shape `[outer, axis, inner]` (`inner` varies fastest),
+ * `outer * axis * inner` elements long.
+ * @param axis - The length of the axis to reduce.
+ * @param inner - The product of the lengths of the dimensions after the axis (1 when the axis is
+ * the last).
+ * @remarks When several elements tie for the largest, `out` holds the first one. `axis` must be at
+ * least 1.
+ */
 export const argMaxAxis: typeof view.argMaxAxis = face.argMaxAxis as typeof view.argMaxAxis;
-/** The index along the axis of the smallest element, as an `f32`; the first smallest wins a
- *  tie. */
+/**
+ * Finds the position of the smallest element along one axis of `x`. `out` holds that position,
+ * counted from 0, as a 32-bit float.
+ *
+ * @param out - Receives one result for each position outside the axis, `outer * inner` in all. It
+ * needs no clearing first.
+ * @param x - The input, read as an array of shape `[outer, axis, inner]` (`inner` varies fastest),
+ * `outer * axis * inner` elements long.
+ * @param axis - The length of the axis to reduce.
+ * @param inner - The product of the lengths of the dimensions after the axis (1 when the axis is
+ * the last).
+ * @remarks When several elements tie for the smallest, `out` holds the first one. `axis` must be at
+ * least 1.
+ */
 export const argMinAxis: typeof view.argMinAxis = face.argMinAxis as typeof view.argMinAxis;
-/** `out[i] = Σ_{t < i} x[t]`, the exclusive prefix sum. `sums` is the caller's scratch of at least
- *  one element, one block sum each; the block is `ceil(x.length / sums.length)`. */
+/**
+ * Computes the exclusive prefix sum of `x`: `out[i]` is the sum of `x[0]` to `x[i - 1]`, so
+ * `out[0]` is `0`.
+ *
+ * @param out - Receives the sums; it must be as long as `x`.
+ * @param x - The numbers to add up.
+ * @param sums - Scratch space for the block sums. It must have at least one element. About
+ * `sqrt(x.length)` elements is a good size: a larger one costs memory, and a smaller one makes each
+ * block longer and the scan slower.
+ * @remarks `sums` is overwritten, and its contents after the call have no meaning for the caller.
+ * Sums that pass `2^32` wrap around.
+ */
 export const exclusiveScan: typeof view.exclusiveScan =
   face.exclusiveScan as typeof view.exclusiveScan;
-/** `out[i] = Σ_{t <= i} x[t]`, the inclusive prefix sum, with `sums` as `exclusiveScan` takes
- *  it. */
+/**
+ * Computes the inclusive prefix sum of `x`: `out[i]` is the sum of `x[0]` to `x[i]`.
+ *
+ * @param out - Receives the sums; it must be as long as `x`.
+ * @param x - The numbers to add up.
+ * @param sums - Scratch space for the block sums. It must have at least one element. About
+ * `sqrt(x.length)` elements is a good size: a larger one costs memory, and a smaller one makes each
+ * block longer and the scan slower.
+ * @remarks `sums` is overwritten, and its contents after the call have no meaning for the caller.
+ * Sums that pass `2^32` wrap around.
+ */
 export const inclusiveScan: typeof view.inclusiveScan =
   face.inclusiveScan as typeof view.inclusiveScan;
-/** The elements of `x` whose flag is 1, in their order, where `offsets` is the exclusive scan of
- *  `flags`: `out[offsets[k]] = x[k]` for each flagged `k`, and 0 past the count of kept elements.
- *  Written as a gather at `i`: the source of `out[i]` is the first `k` whose inclusive count
- *  `offsets[k] + flags[k]` exceeds `i`, found by a binary search. */
+/**
+ * Packs the flagged elements of `x` to the front of `out`, in their original order, and fills the
+ * rest of `out` with `0`.
+ *
+ * @param out - Receives the kept elements; it should be at least as long as the number of flags set
+ * to 1. Positions after the last kept element are set to `0`.
+ * @param x - The values to select from.
+ * @param flags - One entry for each element of `x`: `1` keeps it, `0` drops it. It must be as long
+ * as `x`.
+ * @param offsets - The exclusive prefix sum of `flags`, for instance from `exclusiveScan`. It must
+ * be as long as `x`.
+ * @remarks `out[offsets[k]] = x[k]` for every `k` whose flag is `1`.
+ */
 export const compact: typeof view.compact = face.compact as typeof view.compact;
-/** Adds the count of `x` in each of `bins.length` equal bins over `[lo, hi)` into `bins`; a value
- *  below `lo` counts in the first bin and one at or above `hi` in the last. Each add is an atomic
- *  on a GPU and a plain add on the CPU tier, in iteration order. The caller zeroes `bins`. */
+/**
+ * Counts how many elements of `x` fall in each of `bins.length` equal-width bins over `[lo, hi)`,
+ * and adds the counts to `bins`.
+ *
+ * @param bins - The counters, at least one. The call adds to them, so the caller must zero them
+ * first.
+ * @param x - The values to count.
+ * @param lo - The lower edge of the first bin.
+ * @param hi - The upper edge of the last bin; it must be larger than `lo`.
+ * @remarks A value below `lo` counts in the first bin, and a value at or above `hi` counts in the
+ * last. Counts are whole numbers, so the result is the same on the GPU and on the CPU.
+ */
 export const histogram: typeof view.histogram = face.histogram as typeof view.histogram;
