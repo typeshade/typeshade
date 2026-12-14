@@ -861,8 +861,8 @@ class PageEncoder {
 // Runs in a browser and in Node (tests).
 
 const BLOCK = 65536, PART_BLOCKS = 256, PROBE_BLOCKS = 3, VSTRIDE = 16, MORPH_MS = 160;
-const PREFETCH = 0.4;
-const CANCEL_FRAMES = 15, AHEAD_MAX = 512;   // a request nobody has listed for this many frames is cancelled; most tiles asked for ahead of their parents per frame   // children are fetched once a tile's screen error passes this share of the limit
+const PREFETCH = 0.4, HEADER_GUESS = 2 * 65536;
+const CANCEL_MS = 120, AHEAD_MAX = 512;   // a request nobody has listed for this long is cancelled (time, not frames: frame rates differ 10x between devices); most tiles asked for ahead of their parents per frame   // children are fetched once a tile's screen error passes this share of the limit
 const NONE = 0, INFLATING = 1, INFLATED = 2, READY = 3, FAILED = 4;
 const STATE = { NONE, INFLATING, INFLATED, READY, FAILED };
 
@@ -1013,7 +1013,7 @@ class BlockStore {
   }
   // need: block indices in priority order; needSet: same as a Set (for merging neighbours).
   // frame: the call carries the whole current list (once per frame). It is kept, so that a finished request starts the next
-  // one at once instead of at the next frame, and requests whose blocks have dropped off the list for CANCEL_FRAMES frames
+  // one at once instead of at the next frame, and requests whose blocks have dropped off the list for CANCEL_MS
   // in a row are cancelled (3D Tiles renderers do the same: a priority queue re-sorted per frame, unused requests aborted).
   pump(need, needSet, frame) {
     if (this.mode === 'probe') return;
@@ -1021,8 +1021,8 @@ class BlockStore {
       this.queue = need; this.queueSet = needSet; this.pumpN++;
       for (const r of this.reqs) {
         let listed = false; for (let i = r.b; i <= r.e; i++) if (needSet.has(i)) { listed = true; break; }
-        if (listed) r.seen = this.pumpN;
-        else if (!r.again && this.pumpN - r.seen >= CANCEL_FRAMES && this.now() - r.t0 < 0.7 * this.typicalMs()) r.cancel();   // nearly done, or cancelled once already and wanted back: let it land
+        if (listed) r.seen = this.now();
+        else if (!r.again && this.now() - r.seen >= CANCEL_MS && this.now() - r.t0 < 0.7 * this.typicalMs()) r.cancel();   // nearly done, or cancelled once already and wanted back: let it land
       }
     }
     this._start(need, needSet);
@@ -1043,7 +1043,7 @@ class BlockStore {
   }
   async _fetch(b, e, again) {
     const gen = this.gen, t0 = this.now(), ctrl = typeof AbortController === 'function' ? new AbortController() : null;
-    const req = { b, e, t0, again: !!again, seen: this.pumpN, cancelled: false, cancel: () => { if (req.cancelled) return; req.cancelled = true; if (ctrl) ctrl.abort(); } };
+    const req = { b, e, t0, again: !!again, seen: t0, cancelled: false, cancel: () => { if (req.cancelled) return; req.cancelled = true; if (ctrl) ctrl.abort(); } };
     this.reqs.add(req);
     this.active++; if (this.active > this.stats.peakActive) this.stats.peakActive = this.active; for (let i = b; i <= e; i++) this.inflight.add(i);
     try {
@@ -1154,7 +1154,7 @@ function parseHeader(raw) {
 }
 async function loadScene(store) {
   if (store.mode === 'probe') await store.probe();
-  await store.ensure(0, 16);
+  await store.ensure(0, HEADER_GUESS);   // the index is about 125 KB: ask for its likely blocks at once, not the first 16 bytes and then the rest
   const pre = store.slice(0, 16), magic = new TextDecoder().decode(pre.subarray(0, 8));
   if (magic !== 'TSGW0002') throw new Error('장면 파일 머리말이 다릅니다: ' + magic);
   const dv = new DataView(pre.buffer), zlen = dv.getUint32(8, true), rawLen = dv.getUint32(12, true);
@@ -1175,6 +1175,53 @@ function splitTile(raw) {
 function decodeTileInto(body, vcount, tcount, vbytes, vdst, idst) {
   MeshoptDecoder.decodeVertexBuffer(vdst, vcount, VSTRIDE, body.subarray(0, vbytes));
   MeshoptDecoder.decodeIndexBuffer(idst, tcount * 3, 2, body.subarray(vbytes));
+}
+
+// ---------------------------------------------------------------- page lists known up front
+// Each tile's list of texture pages, shipped with the page (deflated, base64) so that the pages a view needs are known from the
+// index in the same frame as its tiles, the way a 3D Tiles renderer knows a tile's content from tileset.json before fetching it.
+async function applyLists(scene, b64) {
+  if (!b64) return false;
+  const t = atob(b64), z = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) z[i] = t.charCodeAt(i);
+  const u = await inflateRaw(z); let p = 0;
+  for (const A of scene.assets) for (let k = 0; k < A.n; k++) {
+    const n = u[p + 2] | (u[p + 3] << 8), ids = new Uint16Array(n);
+    for (let i = 0; i < n; i++) ids[i] = u[p + 4 + 2 * i] | (u[p + 5 + 2 * i] << 8);
+    A.mt[k] = u[p]; A.plist[k] = ids; p += 4 + 2 * n;
+  }
+  if (p !== u.length) throw new Error('page lists do not match the index');
+  return true;
+}
+// Measurement without a GPU: stands in for Textures with the same request rules (coarse mips pinned, pages from the lists),
+// marks a page resident once its bytes are here. No decode, no atlas, no feedback.
+class PageProbe {
+  constructor({ scene, store, slots }) {
+    this.scene = scene; this.store = store; const T = scene.tex; this.T = T; this.NM = T.mips; this.G0 = T.size / T.page; this.nslots = slots;
+    this.frame = 0; this.wants = []; this.disabled = false; this.busy = false; this.quiet = 0;
+    this.stats = { resident: 0, missing: 0, needed: 0, full: false, peakNeeded: 0, bytes: 0 };
+    for (const A of scene.assets) { A.pstate = new Uint8Array(A.np); A.pwant = new Int32Array(A.np).fill(-1); A.plast = new Int32Array(A.np).fill(-1e9); A.pprio = new Float32Array(A.np); }
+  }
+  begin(frame) {
+    this.frame = frame; this.wants.length = 0; this.stats.missing = 0;
+    const top = Math.max(0, Math.round(Math.log2(this.T.size / 512)));
+    for (const A of this.scene.assets) for (let o = 0; o < A.np; o++) if (A.pmip[o] >= top) this.predict(A, o, true);
+  }
+  predict(A, o, pinned) {
+    if (A.pwant[o] === this.frame) return; A.pwant[o] = this.frame;
+    if (A.pstate[o] === P_RESIDENT) return;
+    if (!pinned && this.stats.resident + this.stats.missing >= 0.75 * this.nslots) return;
+    this.stats.missing++; A.pprio[o] = (pinned ? 1e9 : 0) + A.pmip[o] * 1e6; this.wants.push(A.index * 65536 + o);
+  }
+  request(need, needSet) {
+    const assets = this.scene.assets, store = this.store;
+    this.wants.sort((a, b) => assets[b >> 16].pprio[b & 65535] - assets[a >> 16].pprio[a & 65535]);
+    for (const k of this.wants) {
+      const A = assets[k >> 16], o = k & 65535, off = A.poff[o], len = A.plen[o];
+      if (store.hasRange(off, len)) { store.slice(off, len); A.pstate[o] = P_RESIDENT; this.stats.resident++; this.stats.bytes += len; continue; }
+      for (let b = Math.floor(off / BLOCK), e = Math.floor((off + len - 1) / BLOCK); b <= e; b++) if (!store.has(b) && !needSet.has(b)) { needSet.add(b); need.push(b); }
+    }
+  }
+  upload() { return 0; }
 }
 
 // ---------------------------------------------------------------- virtual texture
@@ -1260,6 +1307,15 @@ class Textures {
       const A = this.scene.assets[k >> 16], o = k & 65535; A.plast[o] = frame;
       if (A.pstate[o] !== P_RESIDENT && A.pstate[o] !== P_FAILED) { st.missing++; if (A.pstate[o] === P_NONE) this.wants.push(k); }
     }
+  }
+  // A page the drawn geometry will sample, from the tile's own page list and its distance (no feedback image needed yet).
+  // Asked for in the same round as the tile, so a new view does not wait for feedback to find its pages a few at a time.
+  predict(A, o) {
+    if (A.pwant[o] === this.frame) return; A.pwant[o] = this.frame;
+    if (A.pstate[o] === P_RESIDENT || A.pstate[o] === P_FAILED) { A.plast[o] = this.frame; return; }
+    if (this.stats.resident + this.stats.missing >= 0.75 * this.nslots) return;   // keep room for what the screen asks for
+    A.plast[o] = this.frame; this.stats.missing++;
+    if (A.pstate[o] === P_NONE) { A.pprio[o] = A.pmip[o] * 1e6; this.wants.push(A.index * 65536 + o); }
   }
   // Add the blocks of wanted pages to the request list (coarse mips first); start decoding pages whose bytes are here.
   request(need, needSet) {
@@ -1400,19 +1456,43 @@ class World {
     const i = t * 3, dx = Math.max(A.lo[i] - c[0], 0, c[0] - A.hi[i]), dy = Math.max(A.lo[i + 1] - c[1], 0, c[1] - A.hi[i + 1]), dz = Math.max(A.lo[i + 2] - c[2], 0, c[2] - A.hi[i + 2]);
     return Math.hypot(dx, dy, dz);
   }
-  _want(A, t, prio, wants) {
+  _want(A, t, prio, wants, pre) {
     if (A.state[t] === READY || A.state[t] === FAILED) return;
     if (A.wantFrame[t] !== this.frame) { A.wantFrame[t] = this.frame; A.wantPrio[t] = prio; wants.push(A.index * 65536 + t); } else if (prio > A.wantPrio[t]) A.wantPrio[t] = prio;
+    // the tile's texture pages go into the same round of requests (not prefetches: those may never be drawn)
+    if (!pre && this._pc && this.tex && !this.tex.disabled) this._pages(A, t, this._pc, this._pK);
+  }
+  // Texture pages a tile will sample at this distance, from its page list (known from the start when the lists ship with the page).
+  _pages(A, t, c, K) {
+    const pl = A.plist[t], tex = this.tex; if (!pl) return;
+    const NM = tex.NM, G0 = tex.G0, mt = A.mt[t];
+    const nm = Math.round(Math.log2(Math.max(this._dist(A, t, c), 1e-6) / (K * A.texel)));   // texels per pixel, as a mip
+    const m = Math.min(NM - 1, Math.max(mt, nm)), sh = m - mt, wl = G0 >> mt, wm = G0 >> m, grid = A.pgrid[m];
+    for (let i = 0; i < pl.length; i++) { const id = pl[i], o = grid[((((id / wl) | 0) >> sh) * wm) + ((id % wl) >> sh)] - 1; if (o >= 0) tex.predict(A, o); }
   }
   _ahead(A, t, P, c, K, tau, prio, wants, budget) {
     const nch = A.childCount[t]; if (!nch || budget <= 0) return budget;
     const sse = A.error[t] / Math.max(this._dist(A, t, c), 1e-6) * K; if (sse <= tau) return budget;
     for (let ch = A.firstChild[t], f = ch + nch; ch < f && budget > 0; ch++) {
-      if (this._frustum(A, ch, P, 0.25) !== 2) continue;
+      if (this._frustum(A, ch, P, 0) === 0) continue;   // partly visible tiles too: at close range most of the cut touches the screen edge
       if (A.state[ch] === NONE) { this._want(A, ch, prio * 0.25 * Math.min(1, sse / prio), wants); budget--; }
       budget = this._ahead(A, ch, P, c, K, tau, prio * 0.25, wants, budget);
     }
     return budget;
+  }
+  // Request only: the cut another camera would draw, from the index alone (nothing is drawn, no state changes but wants).
+  _wantView(cam, tau, wants, scale) {
+    const ahead = this._aheadState;
+    for (const inst of this.scene.instances) {
+      const A = inst.asset, P = this._planes(inst, cam);
+      if (this._frustum(A, 0, P, 0) === 0) continue;
+      const dx = (cam.eye[0] - inst.pos[0]) / inst.scale, dy = (cam.eye[1] - inst.pos[1]) / inst.scale, dz = (cam.eye[2] - inst.pos[2]) / inst.scale;
+      const c = [inst.cos * dx - inst.sin * dz, dy, inst.sin * dx + inst.cos * dz]; this._pc = c; this._pK = cam.K;
+      if (A.state[0] === NONE) this._want(A, 0, 1e6 * scale, wants);
+      ahead.budget = this._ahead(A, 0, P, c, cam.K, tau, 1e6 * scale, wants, ahead.budget);
+      if (ahead.budget <= 0) break;
+    }
+    this._pc = null;
   }
   _draw(m, ds, level) {
     let n = this.drawCount++;
@@ -1435,11 +1515,12 @@ class World {
       const P = this._planes(inst, cam);
       if (this._frustum(A, 0, P, 0) === 0) continue;
       inst.visible = true; st.visibleInstances++;
-      if (A.state[0] !== READY) { this._want(A, 0, 1e30, wants); st.fallback++; continue; }
       // camera in the asset's own space; screen error = error / distance * K (scale cancels)
       const dx = (cam.eye[0] - inst.pos[0]) / inst.scale, dy = (cam.eye[1] - inst.pos[1]) / inst.scale, dz = (cam.eye[2] - inst.pos[2]) / inst.scale;
       const c = [inst.cos * dx - inst.sin * dz, dy, inst.sin * dx + inst.cos * dz];
-      const G = inst.g, GF = inst.gf, ahead = this._aheadState;
+      const G = inst.g, GF = inst.gf, ahead = this._aheadState; this._pc = c; this._pK = cam.K;
+      // root missing: ask for it and, in the same round, for the tiles below it that this view needs (their bounds and errors are in the header)
+      if (A.state[0] !== READY) { this._want(A, 0, 1e30, wants); st.fallback++; ahead.budget = this._ahead(A, 0, P, c, cam.K, tau, 1e29, wants, ahead.budget); continue; }
       const visit = (t, m, ds, allow) => {   // m, ds: morph value and morph scale this tile is drawn with (set by its parent)
         const nch = A.childCount[t], dist = Math.max(this._dist(A, t, c), 1e-6); let late = false;
         if (nch) {
@@ -1452,13 +1533,13 @@ class World {
                 this._want(A, ch, vis === 2 ? sse : sse * 0.25, wants); if (vis === 2) { if (allow) late = true; want = false; }
                 // skip ahead: the tree's bounds and errors are all in the header, so the tiles below a missing one that this view
                 // will also need are known now. Ask for them in the same round (lower priority, coarse first) instead of one level per round trip.
-                if (vis === 2) ahead.budget = this._ahead(A, ch, P, c, cam.K, tau, sse, wants, ahead.budget);
+                ahead.budget = this._ahead(A, ch, P, c, cam.K, tau, sse, wants, ahead.budget);
               }
             }
           } else if (sse > tau * PREFETCH && allow) {
             // prefetch: fetch the children before the error reaches the limit, so that refining never waits for the network
             // (they are asked for after everything that is needed now, and are not drawn until the error asks for them)
-            for (let ch = f; ch < f + nch; ch++) if (A.state[ch] === NONE && this._frustum(A, ch, P, 0.25)) { this._want(A, ch, sse * 1e-3, wants); st.prefetch++; }
+            for (let ch = f; ch < f + nch; ch++) if (A.state[ch] === NONE && this._frustum(A, ch, P, 0.25)) { this._want(A, ch, sse * 1e-3, wants, true); st.prefetch++; }
           }
           let g = G[t];
           if (GF[t] !== frame - 1) g = want ? 1 : 0;                       // was not on screen in the last frame: nothing to animate
@@ -1485,7 +1566,12 @@ class World {
         if (late) { inst.fallback++; st.fallback++; }
       };
       visit(0, 1, 0, true);
+      if (tex && !tex.disabled) for (const t of inst.draws) this._pages(A, t, c, cam.K);
+      this._pc = null;
     }
+    // where the camera is going (a fly-to's end, or the current motion carried on): ask for that cut too, below what this view needs.
+    // CesiumJS does the same for flights (preloadFlightDestinations); games stream ahead of the player's motion.
+    if (opts && opts.ahead) this._wantView(opts.ahead, tau, wants, 1e-3);
     // requests: highest screen error first, then texture pages (coarse mips first)
     const assets = this.scene.assets;
     wants.sort((a, b) => assets[b >> 16].wantPrio[b & 65535] - assets[a >> 16].wantPrio[a & 65535]);
@@ -1524,10 +1610,13 @@ class World {
         const w = this.ready.pop(), A = assets[w >> 16], t = w & 65535, raw = A.raw[t]; A.raw[t] = undefined;
         try {
           const vc = A.vcount[t], tc = A.tcount[t], isz = (tc * 6 + 3) & ~3, sp = splitTile(raw);
-          const vb = this.device.createBuffer({ size: vc * VSTRIDE, usage: GPUBufferUsage.VERTEX, mappedAtCreation: true });
-          const ib = this.device.createBuffer({ size: isz, usage: GPUBufferUsage.INDEX, mappedAtCreation: true });
-          decodeTileInto(sp.body, vc, tc, A.vbytes[t], new Uint8Array(vb.getMappedRange()), new Uint8Array(ib.getMappedRange()));
-          vb.unmap(); ib.unmap();
+          let vb = null, ib = null;
+          if (this.device) {
+            vb = this.device.createBuffer({ size: vc * VSTRIDE, usage: GPUBufferUsage.VERTEX, mappedAtCreation: true });
+            ib = this.device.createBuffer({ size: isz, usage: GPUBufferUsage.INDEX, mappedAtCreation: true });
+            decodeTileInto(sp.body, vc, tc, A.vbytes[t], new Uint8Array(vb.getMappedRange()), new Uint8Array(ib.getMappedRange()));
+            vb.unmap(); ib.unmap();
+          } else decodeTileInto(sp.body, vc, tc, A.vbytes[t], new Uint8Array(vc * VSTRIDE), new Uint8Array(isz));   // measurement: same CPU work, no GPU
           A.vbuf[t] = vb; A.ibuf[t] = ib; A.mt[t] = sp.mt; A.plist[t] = sp.pages; A.state[t] = READY; A.loaded++; A.gpuBytes += vc * VSTRIDE + isz;
           this.stats.tilesLoaded++; this.stats.gpuBytes += vc * VSTRIDE + isz; this.stats.payloadBytes += A.length[t]; this.stats.decodeCount++;
         } catch (e) { A.state[t] = FAILED; this.onError('타일 디코드 실패 (' + A.name + ' #' + t + '): ' + (e && e.message || e)); }
@@ -1576,7 +1665,7 @@ class World {
   reset() {
     this.gen++; this.inflating = 0; this.ready.length = 0;
     for (const A of this.scene.assets) {
-      for (let t = 0; t < A.n; t++) { if (A.vbuf[t]) { A.vbuf[t].destroy(); A.ibuf[t].destroy(); A.vbuf[t] = A.ibuf[t] = undefined; } A.raw[t] = undefined; A.plist[t] = undefined; }
+      for (let t = 0; t < A.n; t++) { if (A.vbuf[t]) { A.vbuf[t].destroy(); A.ibuf[t].destroy(); A.vbuf[t] = A.ibuf[t] = undefined; } A.raw[t] = undefined; if (!this.scene.listsShipped) A.plist[t] = undefined; }
       A.state.fill(0); A.wantFrame.fill(-1); A.loaded = 0; A.gpuBytes = 0;
     }
     for (const inst of this.scene.instances) { inst.g.fill(0); inst.gf.fill(-9); }
@@ -2002,7 +2091,9 @@ const fmtTris = (n) => n >= 1e6 ? (n / 1e6).toFixed(2) + 'M' : n >= 1e3 ? (n / 1
 const showError = window.__showError;
 const setMsg = (t) => { const m = $('msg'); m.textContent = t || ''; m.hidden = !t; };
 
-const DATA_BIN = true;   // set by the build for a host that serves binary files (64 KiB block files, no Range)
+const DATA_BIN = true;
+const PAGE_LISTS = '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';   // every tile's texture-page list (deflated, base64), set by the build
+const MEASURE = /[?&]measure(=|&|$)/.test(location.search);   // set by the build for a host that serves binary files (64 KiB block files, no Range)
 const canvas = $('view');
 const app = { tau: 1, lodColor: false, mipColor: false, texMode: 2, morph: true, grain: true, latency: 0, dragPans: false, dirty: true, lost: false };
 window.__app = app;
@@ -2010,7 +2101,7 @@ window.__app = app;
 function allDist() { const a = (canvas.clientWidth || 16) / (canvas.clientHeight || 9); return Math.min(60, 15 * Math.max(1, 1.25 / a)); }
 const cam = { target: [0, 0.3, 0.6], yaw: 0.6, pitch: 0.45, dist: allDist(), fovy: 50 * Math.PI / 180 };
 app.cam = cam;
-let tween = null;
+let tween = null, camPrev = null;
 function flyTo(v) {
   const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   let dy = v.yaw - cam.yaw; dy = ((dy + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI;
@@ -2191,7 +2282,7 @@ function hud(now, st) {
 }
 function frame(now) {
   requestAnimationFrame(frame);
-  if (app.lost || !app.world) return;
+  if (app.lost || !app.world || app.measuring) return;
   try {
     const dt = Math.min(100, now - lastT); lastT = now;
     resize(); stepTween(now); stepKeys(dt);
@@ -2206,7 +2297,17 @@ function frame(now) {
     const T = app.tex && !app.tex.disabled ? app.tex : null;
     const key = cam.target[0] + ',' + cam.target[1] + ',' + cam.target[2] + ',' + cam.yaw + ',' + cam.pitch + ',' + cam.dist + ',' + canvas.width + ',' + canvas.height;
     if (key !== camKey) { camKey = key; if (T) T.quiet = 0; }   // the view changed: ask the screen again which texture pages it uses
-    const st = app.world.update(c, app.tau, dt, { morph: app.morph });
+    // the camera a moment from now: a fly-to's end, or the current drag or key motion carried on for about two round trips
+    let ahead = null;
+    if (tween) ahead = cameraMatrices(Object.assign({}, cam, tween.to), canvas.width, canvas.height);
+    else if (camPrev && dt > 0 && now - camPrev.t < 100) {
+      const k = Math.min(400, 2 * (app.store && app.store.typicalMs() < 1e8 ? app.store.typicalMs() : 150)) / (now - camPrev.t);
+      const f = { fovy: cam.fovy, yaw: cam.yaw + (cam.yaw - camPrev.yaw) * k, pitch: Math.max(0.04, Math.min(1.5, cam.pitch + (cam.pitch - camPrev.pitch) * k)), dist: Math.max(0.35, cam.dist * Math.pow(cam.dist / camPrev.dist, k)),
+        target: cam.target.map((v, i) => v + (v - camPrev.target[i]) * k) };
+      if (f.yaw !== cam.yaw || f.pitch !== cam.pitch || f.dist !== cam.dist || f.target.some((v, i) => v !== cam.target[i])) ahead = cameraMatrices(f, canvas.width, canvas.height);
+    }
+    camPrev = { t: now, yaw: cam.yaw, pitch: cam.pitch, dist: cam.dist, target: cam.target.slice() };
+    const st = app.world.update(c, app.tau, dt, { morph: app.morph, ahead });
     const up = app.world.upload(5);
     app.renderer.render(ctx.getCurrentTexture().createView(), c, app.world, { lodColor: app.lodColor, texMode: app.texMode, mipColor: app.mipColor, grain: app.grain });
     cpuMs += (performance.now() - t0 - cpuMs) * 0.15; if (dt < 100 && dt > 0) rafMs += (dt - rafMs) * 0.1;
@@ -2224,12 +2325,86 @@ function frame(now) {
     if (errCount++ < 5) showError('그리는 중 오류: ' + (e && e.message || e));
   }
 }
+// ---------------------------------------------------------------- measure mode (?measure, or no WebGPU adapter)
+// Same traversal and request path, drawing off, along a fixed camera path. Output is plain text in the page.
+async function measure(why) {
+  const out = document.createElement('pre'); out.id = 'measure';
+  out.style.cssText = 'position:fixed;inset:0;margin:0;padding:8px;overflow:auto;background:#000;color:#ddd;font:11px/1.35 ui-monospace,Menlo,Consolas,monospace;z-index:99;white-space:pre';
+  document.body.appendChild(out); setMsg(''); app.measuring = true;
+  const log = (t) => { out.textContent += t + '\n'; };
+  try { performance.setResourceTimingBufferSize(100000); } catch (e) { /* not available */ }
+  let proto = ''; try { const nav = performance.getEntriesByType('navigation')[0]; proto = nav && nav.nextHopProtocol || ''; } catch (e) { proto = ''; }
+  app.proto = proto; app.maxInFlight = proto === 'http/1.1' || proto === 'http/1.0' ? 6 : 16;
+  const W0 = 1280, H0 = 720;
+  log('measure ' + why + ' · nav ' + (proto || '?') + ' · cap ' + app.maxInFlight + ' · view ' + W0 + 'x' + H0 + ' · ' + navigator.userAgent);
+  const T0 = performance.now(), err = (e) => log('error ' + (e && e.message || e));
+  const store = new BlockStore({ base: '', dir: /*__DIR__*/'b/', bin: DATA_BIN, noRange: DATA_BIN, fileBlocks: DATA_BIN ? 1 : /*__FB__*/2, maxInFlight: app.maxInFlight, fetchFn: (u, o) => fetch(u, o), latency: () => 0, onChange: () => {}, onError: err });
+  app.store = store;
+  const scene = await loadScene(store); app.scene = scene;
+  try { if (await applyLists(scene, PAGE_LISTS)) scene.listsShipped = true; } catch (e) { err(e); }
+  const probe = new PageProbe({ scene, store, slots: 1296 });
+  const world = new World({ scene, store, device: null, tex: probe, onError: err });
+  app.world = world; app.tex = null;
+  log('header ' + fmtMs(performance.now() - T0) + ' · tiles ' + scene.tiles + ' · page lists ' + (scene.listsShipped ? 'in page' : 'in tiles'));
+  const phases = [], tick = () => new Promise((r) => setTimeout(r, 16));
+  const run = async (name, view) => {
+    const p = { name, t0: performance.now() - T0, req0: store.stats.requests };
+    if (view) flyTo(view);
+    let last = performance.now(), calm = 0;
+    for (;;) {
+      await tick(); const now = performance.now(), dt = now - last; last = now;
+      stepTween(now);
+      const c = cameraMatrices(cam, W0, H0), ahead = tween ? cameraMatrices(Object.assign({}, cam, tween.to), W0, H0) : null;
+      const st = world.update(c, app.tau, dt, { morph: app.morph, ahead }); world.upload(5);
+      const quiet = !tween && st.wanted === 0 && st.fallback === 0 && st.morphing === 0 && !world.busy && probe.stats.missing === 0 && store.active === 0;
+      calm = quiet ? calm + dt : 0;
+      if (calm >= 300) { p.result = 'settled'; break; }
+      if (now - T0 - p.t0 > 20000) { p.result = 'timeout · wanted ' + st.wanted + ' · fallback ' + st.fallback + ' · pages missing ' + probe.stats.missing; break; }
+    }
+    p.t1 = performance.now() - T0; p.req = store.stats.requests - p.req0; phases.push(p);
+  };
+  await run('start', null);
+  for (const v of ['shelf', 'boulder', 'surface', 'all']) await run(v, VIEWS[v]());
+  // resource timing of the data files only
+  const rx = /(?:^|\/)((?:[a-z]+\/)?\d+\.(?:bin|txt))(?:\?|$)/;
+  const rows = [];
+  for (const e of performance.getEntriesByType('resource')) {
+    const m = rx.exec(e.name.split('#')[0]); if (!m) continue;
+    rows.push({ f: m[1], s: e.startTime - T0, e: (e.responseEnd || e.startTime + e.duration) - T0, p: e.nextHopProtocol || '', b: e.encodedBodySize || 0 });
+  }
+  rows.sort((a, b) => a.s - b.s);
+  const stats = (rs, a, b) => {
+    if (!rs.length) return 'req 0';
+    const ev = []; for (const r of rs) { ev.push([r.s, 1], [Math.max(r.e, r.s), -1]); }
+    ev.sort((x, y) => x[0] - y[0] || x[1] - y[1]);
+    let n = 0, max = 0, t = ev[0][0], busy = 0, one = 0, area = 0, gaps = 0, gapMs = 0, gapMax = 0;
+    for (const [x, d] of ev) {
+      const dt = x - t; if (dt > 0) { if (n > 0) { busy += dt; area += n * dt; if (n === 1) one += dt; } else { gaps++; gapMs += dt; if (dt > gapMax) gapMax = dt; } }
+      t = x; n += d; if (n > max) max = n;
+    }
+    const span = ev[ev.length - 1][0] - ev[0][0];
+    return 'req ' + rs.length + ' · span ' + span.toFixed(0) + ' ms · in flight max ' + max + ' mean ' + (busy ? area / busy : 0).toFixed(1) + ' · one in flight ' + (busy ? 100 * one / busy : 0).toFixed(0) + '% · idle gaps ' + gaps + ' total ' + gapMs.toFixed(0) + ' ms max ' + gapMax.toFixed(0) + ' ms';
+  };
+  log('');
+  log('summary total   ' + stats(rows));
+  for (const p of phases) log('summary ' + (p.name + '     ').slice(0, 8) + stats(rows.filter((r) => r.s >= p.t0 && r.s < p.t1)) + ' · ' + p.result + ' ' + fmtMs(p.t1 - p.t0));
+  log('store requests ' + store.stats.requests + ' · cancelled ' + (store.stats.cancelled || 0) + ' · refetched ' + (store.stats.refetched || 0) + ' · peak ' + (store.stats.peakActive || 0) + ' · bytes ' + fmtBytes(store.stats.bytes) + ' · pages ' + probe.stats.resident + ' (' + fmtBytes(probe.stats.bytes) + ')');
+  log('');
+  log('phase    t0 ms   t1 ms');
+  for (const p of phases) log((p.name + '        ').slice(0, 8) + ' ' + p.t0.toFixed(0).padStart(6) + '  ' + p.t1.toFixed(0).padStart(6));
+  log('');
+  log('file          start ms   end ms  dur ms  protocol  bytes');
+  for (const r of rows) log((r.f + '              ').slice(0, 13) + ' ' + r.s.toFixed(1).padStart(8) + ' ' + r.e.toFixed(1).padStart(8) + ' ' + (r.e - r.s).toFixed(1).padStart(7) + '  ' + (r.p + '        ').slice(0, 8) + '  ' + r.b);
+  log('end');
+  document.title = 'measure done';
+}
 async function start() {
-  if (!navigator.gpu) { setMsg('WebGPU not available'); return; }
+  if (MEASURE) return measure('flag');
+  if (!navigator.gpu) return measure('no WebGPU');
   setMsg('init');
   const adapter = await navigator.gpu.requestAdapter();
   try { const ai = adapter && (adapter.info || (adapter.requestAdapterInfo && await adapter.requestAdapterInfo())); app.device = ai ? [ai.vendor, ai.architecture, ai.device, ai.description].filter(Boolean).join(' ') : ''; } catch (e) { app.device = ''; }
-  if (!adapter) { setMsg('no WebGPU adapter'); return; }
+  if (!adapter) return measure('no WebGPU adapter');
   const feats = ['timestamp-query', 'texture-compression-bc', 'texture-compression-etc2'].filter((f) => adapter.features.has(f));
   device = await adapter.requestDevice({ requiredFeatures: feats });
   device.addEventListener('uncapturederror', (e) => { if (errCount++ < 5) showError('GPU 오류: ' + (e.error && e.error.message || e.error)); });
@@ -2247,6 +2422,7 @@ async function start() {
   const store = new BlockStore({ base: '', dir: /*__DIR__*/'b/', bin: DATA_BIN, noRange: DATA_BIN, fileBlocks: DATA_BIN ? 1 : /*__FB__*/2, maxInFlight: app.maxInFlight, fetchFn: (u, o) => fetch(u, o), latency: () => app.latency, onChange: () => { app.dirty = true; }, onError: showError });
   app.store = store;
   const scene = await loadScene(store); app.scene = scene;
+  try { if (await applyLists(scene, PAGE_LISTS)) scene.listsShipped = true; } catch (e) { showError('page lists: ' + (e && e.message || e)); }
   // Texture pages are WebP images: the browser decodes them off the main thread and copies them straight into the atlas.
   let tex = null;
   try {
@@ -2265,6 +2441,8 @@ async function start() {
   app.tex = tex;
   const world = new World({ scene, store, device, tex, onError: showError });
   const renderer = new Renderer({ device, format, scene, tex, onError: showError });
+  // first round of requests now: the tiles and pages this view needs are known from the index, so they need not wait for the shaders
+  try { resize(); if (canvas.width > 1 && canvas.height > 1) world.update(cameraMatrices(cam, canvas.width, canvas.height), app.tau, 0, { morph: app.morph }); } catch (e) { /* the first frame asks again */ }
   await renderer.init();
   renderer.onGpuMs = () => { app.hudDirty = true; };
   app.renderer = renderer; app.world = world;

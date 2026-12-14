@@ -1,21 +1,16 @@
-# cloudflare: 바위 타일 둘러보기 6차 빌드 (Cloudflare Workers 정적 자산)
+# rock-walk: 바위 타일 둘러보기, Cloudflare Workers 정적 자산 (7차)
 
-Dec 14 2026 17:45 KST, `SCENE=data4/scene.bin node build6.mjs` (round6/build/build6.mjs). 배포하지 않았고, 어떤 브랜치에도 올리지 않았고, Cloudflare 계정에 아무것도 만들지 않았음.
+`node build6.mjs` 출력. 장면 151,835,160 B를 64 KiB씩 자른 `public/b/000.bin` ... `2316.bin` (2,317개), `public/index.html`, `wrangler.jsonc` (정적 자산만, 이름 `rock-walk`).
 
-## 들어 있는 것
-- `public/index.html` (141,835 B): 아티팩트 6차와 같은 페이지 코드. 데이터를 바이너리 64 KiB 블록 파일로 받는 스위치가 켜져 있음 (Range 안 씀).
-- `public/b/000.bin` ... `2316.bin`: 장면 파일 151,835,160 B를 64 KiB씩 자른 2,317개 파일.
-- `wrangler.jsonc`: 정적 자산만 있는 Worker, 이름 `rock-walk` (지금 공개된 2차와 같은 이름이라 배포하면 덮어씀).
-- 데이터는 Poly Haven CC0 스캔 두 개(coast_rocks_05, namaqualand_boulder_05)의 8K 원본에서 구운 것뿐.
+## 6차와 다른 점
+- 헤더 2블록을 처음부터 병렬로 요청.
+- 타일마다의 텍스처 페이지 목록(15,559개, deflate 20 KB)을 index.html에 넣음. 원하는 타일과 그 타일의 페이지를 같은 차례에 요청하고, 피드백은 나중의 보정에만 씀.
+- 화면에 일부만 걸친 타일도 미리 요청, 카메라 도착 지점(이동 중이면 연장선) 미리 요청, 시간 기준 취소(120 ms).
 
-## 올리는 법 (직접 하실 일)
-이 폴더에서 `npx wrangler deploy`.
+## 측정 모드
+- `?measure`를 붙이거나 WebGPU 어댑터가 없으면 켜짐. 그리기 없이 같은 선택과 요청 경로를 고정 경로(start, shelf, boulder, surface, all; 1280x720)로 돌림.
+- 결과는 페이지에 글로 나옴: 요약 줄(요청 수, 동시 요청 최대와 평균, 1개만 나가 있던 시간 비율, 빈 구간), 단계 시간, 요청표(파일, 시작 ms, 끝 ms, 걸린 ms, 프로토콜, 바이트; `performance.getEntriesByType('resource')`). 끝나면 문서 제목이 `measure done`.
+- 일반 모드 화면과 통계판은 6차와 같음.
 
-## 검사한 것 (Node + jsdom + Dawn 소프트웨어 GPU, 지연 80 ms, 요청당 6 MB/s 흉내, 실제 브라우저 아님)
-- 같은 경로(시작, 선반, 작은 바위, 표면, 빠른 이동): 모든 단계 정착, 페이지 오류 0.
-- 첫 화면 911 ms, 1.3 MB, 20 요청. 전체 33.8 MB, 515 요청, 쓰지 않은 바이트 0.9 MB.
-- 같은 경로의 아티팩트판: 47.2 MB, 143 요청 (base64에 5블록 묶음이라 안 쓰는 이웃 블록 14.9 MB).
-- 텍스처 GPU 메모리 26.0 MB (BC 압축), 화면에서 선명 100%.
-
-## 검사 안 한 것
-실제 Cloudflare 배포, 실제 GPU, 휴대폰(ETC2 경로), 실제 네트워크와 HTTP/2 다중화.
+## 검사한 것과 안 한 것
+- jsdom + Dawn(소프트웨어 GPU)과 모의 지연 80 ms에서만 돌림. 실제 브라우저, 실제 GPU, 휴대폰, 실제 Cloudflare 네트워크에서는 아직 안 돌림.
