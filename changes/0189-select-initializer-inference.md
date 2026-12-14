@@ -4,6 +4,7 @@ title: An unannotated `let` or `const` initialized by a `select` or a conditiona
 status: draft
 rules:
   - '5.1'
+  - '8.19'
 surface:
   - 13
   - 24
@@ -29,7 +30,7 @@ downstream:
 | Date and attribution          | Written 2026-12-14 by a Claude Code session that the orchestrating session started. The owner approved drafting it on 2026-12-14 ("네"). A user of the compiler reported the case (`select(0, 1, cond)` is `f32`). This row is attribution, not approval.                                                                                  |
 | Applicability / Effectivity   | `src/compiler/ts/local-numeric-inference.ts` (`candidate`), `src/compiler/ts/integer-literal-tree.ts`, `src/compiler/ts/use-inference.ts`, `src/compiler/ts/abstract-const.ts`, the editor hover of an inferred `let`, Rule 5.1, surface §13 and §24. Targets: all three backends and the language service. No release is assigned (OD-6). |
 | Review baseline               | `origin/main` at `5087433a4c661fe7d9ddce3f132da6fae38ffb6f`. Every "Measured" line below was run on that commit on 2026-12-14.                                                                                                                                                                                                             |
-| Review and revision authority | No pull request is assigned yet. Git records revisions. PR review and merge records establish decisions. This document does not name the hash of the commit that will contain it. No independent review has run.                                                                                                                           |
+| Review and revision authority | No pull request is assigned yet. Git records revisions. PR review and merge records establish decisions. This document does not name the hash of the commit that will contain it. One independent review ran on 2026-12-14 (record below).                                                                                                 |
 
 Labels. **Measured** is a result that the drafter observed with a scratch script that calls `bothHalves` of `src/testing/both-halves.ts` (compiler diagnostics and editor diagnostics and hover of one source). **Fact** is read in the tree at the baseline. **Proposal** is not implemented.
 
@@ -65,7 +66,20 @@ export function f(c: boolean, n: i32): i32 {
 
 In every row the two halves agreed. The cause is Fact: `candidate` in `src/compiler/ts/local-numeric-inference.ts` accepts a declaration only when `isIntegerLiteralNode(decl.initializer)` holds, and Rule 5.1 names, as initializers, integer-written literals, a constant of no fixed type that is one, and `+`, `-`, `*` and `/` over those. A `select` call and a `?:` are in neither.
 
-The same gap holds for the result of a function with no written result type: `function g(c: boolean) { return select(0, 1, c); }` read as `const i: i32 = g(c)` gives TS8003, and `return 0;` in its place compiles (Measured).
+The same gap holds for the result of a function with no written result type: `function g(c: boolean) { return select(0, 1, c); }` read as `const i: i32 = g(c)` gives TS8003, and `return 0;` in its place compiles (Measured). `function g(c: boolean) { let a = select(0, 1, c); return a; }` gives the same TS8003 (Measured by the independent review).
+
+Other initializers of Rule 5.1 (Measured by the independent review, both halves agree in each row):
+
+| Source                                                        | Today                                                                             |
+| ------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `const xs = [select(0, 1, c), 2]; return xs[0] + n;`          | TS8002: element 0 is `f32` and element 1 is an integer-written number             |
+| `let m = select(0, 1, true)` at module scope                  | TS8033: `"m" needs a constant initializer …; "select(0, 1, true)" is not one`     |
+| `let m = true ? 0 : 1` at module scope                        | TS8033, the same sentence                                                         |
+| `class S { static v = select(0, 1, true); }`, written by code | TS8033: `"S.v" needs a constant initializer …`                                    |
+| `class S { v = select(0, 1, true); }`                         | TS8010: `Field "v" on "S" needs a type, which "select(0, 1, true)" does not name` |
+| `for (let i = select(0, 1, c); i < 10; i++) { … xs[i] … }`    | compiles: Rule 7.5 already reads the start as an integer and the counter is `i32` |
+
+The module variable, the static field and the class field are refused by TS8033 and TS8010 before Rule 5.1 is read. A change of Rule 5.1 alone does not make them compile (independent review, finding R2).
 
 ### After (Proposal)
 
@@ -103,9 +117,9 @@ export function f(c: boolean, n: i32): i32 {
 
 ### The `/` refusals
 
-A `/` whose operands are all integers by inference is refused (Rule 5.1, OD-7 sentence 3). A select value is such an operand once its uses make it an integer. So `let a = select(4, 8, c); const i: i32 = a / 2;` is refused with the same refusal, text and edit as `let a = 8; const i: i32 = a / 2;`. The proposal adds no refusal sentence and no code. Where no use makes `a` an integer, `a / 2` is an `f32` division, as it is today.
+A `/` whose operands are all integers by inference is refused (Rule 5.1, OD-7 sentence 3). A select value is such an operand once its uses make it an integer. So `let a = select(4, 8, c); const i: i32 = a / 2;` is refused with the same refusal sentence as `let a = 8; const i: i32 = a / 2;`, and its edit names its own initializer (`let a: i32 = select(4, 8, c)` where the literal form names `let a: i32 = 8`). The proposal adds no refusal sentence and no code. Where no use makes `a` an integer, `a / 2` is an `f32` division, as it is today.
 
-The tree refusal for a `/` over "a tree of written integers whose quotient is no integer" (`(1 | 2) / 2`) is about bit operators over literals. `select` and `?:` are not bit operators. The proposal does not extend that refusal to them. Which refusal fires on `select(1, 2, c) / 2` read through a position that states `i32` is an open question (below).
+The tree refusal for a `/` over "a tree of written integers whose quotient is no integer" (`(1 | 2) / 2`) is about bit operators over literals. `select` and `?:` are not bit operators. The proposal does not extend that refusal to them. A `select(1, 2, c) / 2` written directly in a position that states `i32` is not an initializer of this rule, so the change leaves it: today it is TS8003 (`cannot let/const i i32 and f32`), as `(1 + 2) / 2` in the same position is (Measured by the independent review). Question 3 records the decision.
 
 ### Constants of no fixed type
 
@@ -116,7 +130,9 @@ Rule 5.1 already carries the origin of a constant of no fixed type "through ever
 - A `select` or `?:` in a position that states a type (`const a: i32 = select(0, 1, c)`). It compiles today.
 - A conversion in an arm (`select(i32(0), 1, c)`), which states a type.
 - An arm that is a call, a member read, a parameter or a typed variable. Such an arm has a type, or it has none that the compiler can read without the call. The expression takes the arm's type, as today.
-- The function result of `return select(0, 1, c)` (the Measured row above): see open question 2.
+- A `select` or `?:` written directly in a position that states a type, under a `/` (`const i: i32 = select(1, 2, c) / 2`). It stays as `(1 + 2) / 2` in the same position (question 3).
+
+The function result of `return select(0, 1, c)` is included (question 2): Rule 8.19 reads it as it reads `return 0`.
 
 ## Why
 
@@ -143,7 +159,7 @@ Not applicable: the proposal adds no author-facing name, no diagnostic code and 
 
 ## What it touches
 
-- `rules: 5.1`. The first sentence and the array sentence of Rule 5.1 gain "integer-written value" as the name of an initializer. The new definition is above. After the edit of `docs/language-design.md`, `bun run reqs:sync` and `python scripts/doorstop-check.py -C` run, and a person or an agent that read the item runs `doorstop review RULE-0501` (`reqs/README.md`). The rule is the only one whose text changes. Rule 12.7 is a constraint, not an edit: the two halves must give the same type (below).
+- `rules: 5.1, 8.19`. The first sentence and the array sentence of Rule 5.1 gain "integer-written value" as the name of an initializer. The new definition is above. After the edit of `docs/language-design.md`, `bun run reqs:sync` and `python scripts/doorstop-check.py -C` run, and a person or an agent that read the item runs `doorstop review RULE-0501` (`reqs/README.md`). The function-result sentence of Rule 8.19 ("is an integer-written number, or a value whose type its uses decide (Rule 5.1)") says "is an integer-written value (Rule 5.1), or a value whose type its uses decide" (question 2), and `doorstop review` runs for its item too. No other rule text changes. Rule 12.7 is a constraint, not an edit: the two halves must give the same type (below).
 - `surface: 13, 24`. §13 (the paragraph "A local integer literal can take its type from declared uses") and §24 (the paragraph on a module variable's integer-written initializer) say what initializers take a type from their uses. Each gains the `select` and `?:` form and one example.
 - `exports`, `exports-removed`, `codes`, `examples`, `names`: none. No example of `examples/*.shade.ts` changes. If one of them writes an annotation or a cast only to avoid this case, it may be simplified, but it need not be.
 - Implementation. Fact: `candidate` of `local-numeric-inference.ts` is the gate for the function-local `let` or `const`. The module variable, the static field and the class field have their own gates, which read the same `isIntegerLiteralNode` or `isIntegerLiteralTree`. The extension is one shared predicate (`isIntegerWrittenValue`) that `integer-literal-tree.ts` exports and that these gates call. The compiler and the editor already share the use-inference tables, so the hover follows the type without a second edit. The implementer confirms that with the tests below. A reader of `abstract-const.ts` finds the origin carried through `select` at lines near 617 and 3135 and through a conditional. The extension reuses those paths and adds none.
@@ -151,7 +167,7 @@ Not applicable: the proposal adds no author-facing name, no diagnostic code and 
 
 ### Effect on existing programs
 
-Claim (Inference, to be checked by the gates): no program that compiles today changes type. A program with a `select` or `?:` initializer is `f32` today. It compiles today only when no use asks an integer, because an integer use is refused (the Measured rows). After the change, no use that asks an integer exists in such a program, so the value stays `f32`. A program that was refused moves from refused to compiled, or, where an integer use stands beside a float use, stays refused with the Rule 5.1 sentence for that pair.
+Claim (Inference, to be checked by the gates): no program that compiles today changes type. The independent review looked for a counter-example and found none (finding R5): each use of the Rule 5.1 list that it measured refuses an `f32` today (a vector or `array<u32, N>` constructor, a `textureLoad` level, a `switch` selector, a bitwise operand, an index, `max` and a comparison beside a typed `i32`, an assignment to a typed field), a `mat2x2f` argument is a float use, a conversion `u32(a)` decides nothing for a literal either, and an untyped generic (`id(a) + n`) is refused for a literal and a select alike. A function whose result its callers will decide (Rule 8.19) and whose calls are only float uses (`y * g(c) + g(c) / 2`) compiles today and stays `f32`; an exported function keeps the `f32` the host reads. A program with a `select` or `?:` initializer is `f32` today. It compiles today only when no use asks an integer, because an integer use is refused (the Measured rows). After the change, no use that asks an integer exists in such a program, so the value stays `f32`. A program that was refused moves from refused to compiled, or, where an integer use stands beside a float use, stays refused with the Rule 5.1 sentence for that pair.
 
 Two kinds of program can still change:
 
@@ -190,10 +206,19 @@ The compiler and the editor read the same program. The tests below use `bothTake
 
 ## Open questions
 
-1. Scope of the extension. Recommendation: every initializer that Rule 5.1 lists for a literal (function-local, module variable, static field, class field, list element). Reason: one rule, no spelling that works in one place only. Risk: a gate that reads the old predicate is missed. Undoable: yes.
+1. Scope of the extension. Recommendation (as drafted): every initializer that Rule 5.1 lists for a literal (function-local, module variable, static field, class field, list element). Reason: one rule, no spelling that works in one place only. Risk: a gate that reads the old predicate is missed. Undoable: yes.
 2. The function result. Recommendation: include `return select(0, 1, c)` of a function with no written result type, so that the callers decide it as they decide `return 0` (Rule 8.19). Reason: it is the same gap (Measured). Risk: Rule 8.19 is read only through one probe in this draft. If the owner prefers, it is a second proposal. Undoable: yes.
 3. A `/` over a select value such as `select(1, 2, c) / 2` read where a position states `i32`. Recommendation: the refusal of a `/` over integer-by-inference operands, with no new tree rule. Reason: no new sentence. Risk: a quotient that is no integer is refused later than for `(1 | 2) / 2`. Undoable: yes.
 4. Arms that are an unannotated `let` of this kind (`select(a0, 1, c)`). Recommendation: include them, as Rule 5.1 includes "another such value". Reason: source order must not decide. Risk: none beyond question 1. Undoable: yes.
+
+### Owner's decision
+
+The owner answered all four questions on 2026-12-14 with the recommended options, in the words "추천대로 진행해주세요" (English: "proceed as recommended"). The owner gave them in the orchestrating session's conversation.
+
+1. **Decision (2026-12-14):** the extension covers every initializer Rule 5.1 lists: the function-local `let` and `const`, the module variable, the static field, the class field and the list element. The independent review found after the decision that TS8033 and TS8010 refuse the module variable, the static field and the class field before Rule 5.1 is read (finding R2, open). The decision of how to deliver those three is shown to the owner again.
+2. **Decision (2026-12-14):** the unannotated function result `return select(0, 1, c)` is included. Its callers decide it, as Rule 8.19 decides `return 0`. Rule 8.19's sentence changes with Rule 5.1 (finding R1).
+3. **Decision (2026-12-14):** a `/` over such a value uses the existing refusal of a `/` whose operands are integers by inference. No new tree rule and no new sentence. A `select` under a `/` written directly in a typed position is unchanged (finding R3).
+4. **Decision (2026-12-14):** arms that are another such `let` are included.
 
 ## Draft impact estimate
 
@@ -201,11 +226,28 @@ Known: one shared predicate, three or four call sites, the Rule 5.1 text, two su
 
 Unknown: the number of call sites that gate the module variable, the static field and the class field. The drafter read `candidate` only. The implementer lists the rest with `trace_path`. Unknown: the number of downstream programs with the form. A downstream search is owed.
 
-Decisions to resolve before acceptance: the open questions of the pull request that holds this draft (scope of the extension, the function result, the quotient refusal).
+Decisions to resolve before acceptance: the four questions are answered (Owner's decision). Finding R2 of the independent review is open.
 
 ### Independent review record
 
-None yet. Before the owner decides, an agent or a person that did not write this proposal reviews it against `README.md` (Independent review). The reviewer, the date, the revision, each finding and the author's answer go here.
+Reviewer: a Claude Code agent (Opus) that did not write this proposal, 2026-12-14, on revision `eca83796e` of `claude/proposal-0189-select-inference`, with the tree at `origin/main` `5087433a4`. Measurements: a scratch script outside the repository that calls `bothHalves` of `src/testing/both-halves.ts`. In every measured row the compiler and the editor gave the same diagnostics.
+
+The five questions of `changes/README.md` (Independent review):
+
+- What an author learns. Nothing new. One exception goes: `select(0, 1, c)` and `c ? 0 : 1` no longer differ from `0`. The boundary that stays is the boundary of the literal: an arm with a written type, a call or a member decides the type. After finding R2, a module variable, static field or class field initialized by a `select` is still refused, by another rule.
+- Can the compiler do it. Yes, and the proposal is that work. Rule 7.5 already reads `select(0, 1, c)` as an integer start of a `for` counter (Measured), so the compiler reads the form as an integer in one place and as an `f32` in another today.
+- Conflicts. With Rule 8.19 (finding R1, fixed), with Rule 6.5, Rule 8.13 and Rule 8.14 through TS8033 and TS8010 (finding R2, open). OD-7 holds: the `f32` choice stays where no use decides. OD-12 reads the TS8033 and TS8010 refusals of a `select` initializer as gaps, which is why R2 goes to the owner and is not narrowed by the reviewer. No name is added (`docs/language-design.md` §2.1, §9): "integer-written value" is a term of the rule text, not a name an author writes.
+- Example. The "Before" and "After" tables hold it.
+- What it removes. The annotation or the conversion written only to make such a value an integer, and the TS8003 refusals of the "Before" table.
+
+Findings:
+
+- **R1 (should-fix).** Question 2 includes the function result, but the front matter listed only Rule 5.1, and Rule 8.19 (`docs/language-design.md:1066`) names "an integer-written number, or a value whose type its uses decide (Rule 5.1)". `return select(0, 1, c)` is neither under the drafted text. Answer: fixed. `rules` lists `8.19`, and "What it touches" names the sentence and its new words. `function g(c) { let a = select(0, 1, c); return a; }` reaches Rule 8.19 through "a value whose type its uses decide" once `a` is one; it is added to "Before". Such a function then takes copies per result type (Amendment A5 of change 0134) and counts toward the 16 lowerings, as a literal function does; tests owed 8 and 10 cover it with a call that asks `i32` and one that asks `f32`.
+- **R2 (blocking for question 1, open).** The module variable and the static field written by code are refused by TS8033 (`"m" needs a constant initializer …`, Rule 6.5, `TS8033 MODULE_VAR`), and the class field by TS8010 (Rule 8.14, `docs/language-design.md:992`), before Rule 5.1 is read (Measured, the table under "Before"). The drafted change of Rule 5.1 makes none of them compile, so the accepted reason of question 1, "no spelling that works in one place only", does not hold for them. Delivering them changes the initializer set of Rule 6.5 and the field sentence of Rule 8.14, which this proposal does not declare. Answer: open — it needs the owner, because the owner accepted question 1 on the drafted premise. Options: (a, recommended) this proposal changes Rule 5.1 and Rule 8.19 only, with the uniform words "integer-written values" in every initializer sentence; the TS8033 and TS8010 refusals of a `select` or `?:` initializer are recorded as OD-12 gaps and get their own proposal (one change per record); (b) widen this proposal to Rules 6.5, 8.13 and 8.14 before acceptance. Undoable: yes, both.
+- **R3 (should-fix).** Question 3 asked about `select(1, 2, c) / 2` in a position that states `i32`, but "Excluded" excludes a `select` in such a position, so the recommended answer named a refusal that cannot fire there. Measured: it is TS8003 today, as `(1 + 2) / 2` is, while `(1 | 2) / 2` compiles to 1. Answer: fixed. "The `/` refusals" and "Excluded" say that this form is unchanged, and the owner's answer applies to a `/` over a `let` or other initializer of this rule.
+- **R4 (nit).** The drafted gap analysis did not say that Rule 7.5 already reads a `select` start as an integer (Measured: `i * y` in the body is `cannot * i32 and f32`, `xs[i]` compiles). Answer: fixed, a row of "Before". It is not touched by the change.
+- **R5 (should-fix).** "Effect on existing programs" claimed no compiling program changes type, with no attempt at a counter-example. The reviewer tried each use of the Rule 5.1 list it could write, an untyped generic, a select result through Rule 8.19 with only float uses, and an exported function. None compiles today and changes type after the change. Answer: fixed, the attempts are listed there. The claim stays an Inference: tests owed 2 and the golden run are the check.
+- **R6 (nit).** "The `/` refusals" said the select form gets "the same refusal, text and edit" as `let a = 8`. The measured literal edit is `Write "let a: i32 = 8" for the integer division.`, which names the initializer. Answer: fixed, the edit names its own initializer.
 
 ### Approval and plan record
 
