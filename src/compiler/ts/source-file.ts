@@ -137,8 +137,7 @@ export interface CompileTsSourceOptions {
    *  default is the rule the language service resolves an import by: relative to the importing
    *  file, `.js` and `.mjs` read as `.ts`, and `.ts` appended to any other path; any other
    *  specifier a package, found in `node_modules` through `readDocument` (surface §68). */
-  readonly resolveImport?:
-    ((fromFile: string, specifier: string) => string | undefined) | undefined;
+  readonly resolveImport?: ImportHooks['resolveImport'] | undefined;
 }
 
 /** The result of compiling a TypeShade TypeScript source string, including IR and optional WGSL. */
@@ -208,9 +207,7 @@ export function compileTsProgram(source: string, options: ProgramOptions = {}): 
   return withWrittenStructs(() => compileOneSource(source, options));
 }
 
-type ProgramOptions = CompileTsSourceOptions & {
-  readonly roots?: readonly LinkRoot[] | undefined;
-};
+type ProgramOptions = CompileTsSourceOptions & { roots?: readonly LinkRoot[] | undefined };
 type ProgramCompile = { readonly result: CompileTsSourceResult; readonly linked?: LinkedCompile };
 
 const MAX_INFERENCE_PASSES = 16;
