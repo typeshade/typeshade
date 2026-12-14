@@ -337,23 +337,11 @@ describe('the first vertex and the first index of a draw on WebGL2', () => {
     ]);
   });
 
-  it('refuses a base vertex that is not 0, and draws nothing', async () => {
+  it('draws a base vertex of 0 as it draws a draw with none', async () => {
     const { gl, calls } = fakeGl(true);
     const device = webgl2Device(gl);
     const smooth = await pipelineOf(device, 'out float v;');
     const indices = device.createBuffer({ size: 12, usage: ['index', 'copy-dst'] });
-    expect(() =>
-      pass(device, (p) => {
-        p.setPipeline(smooth);
-        p.setIndexBuffer(indices, 'uint16');
-        p.drawIndexed(3, 1, 0, 4);
-      }),
-    ).toThrow(
-      new TypeError(
-        'A draw with baseVertex 4 is not supported yet on the WebGL2 tier (Rule 11.11).',
-      ),
-    );
-    expect(drawn(calls)).toEqual([]);
     pass(device, (p) => {
       p.setPipeline(smooth);
       p.setIndexBuffer(indices, 'uint16');

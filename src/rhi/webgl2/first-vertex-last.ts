@@ -1,3 +1,5 @@
+import { belowZero } from '../base-vertex-text.js';
+
 export function firstVertexLast(
   count: number,
   strip: boolean,
@@ -17,6 +19,7 @@ export function firstVertexLast(
       continue;
     }
     const v = raw + shift;
+    if (v < 0) throw new TypeError(belowZero(shift, raw));
     k += 1;
     if (strip ? k >= 3 : k % 3 === 0) {
       const odd = strip && k % 2 === 0;

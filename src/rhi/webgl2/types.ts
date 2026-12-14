@@ -10,6 +10,7 @@ export interface FlatDraw {
   readonly strip: boolean;
   readonly count: number;
   readonly first: number;
+  readonly baseVertex: number;
   readonly index: { buffer: GlBuffer; type: number } | undefined;
 }
 

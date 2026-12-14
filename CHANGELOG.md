@@ -19,11 +19,23 @@ OD-6).
 
 ### Added
 
+- **A draw on the WebGL2 tier can start at a base vertex** (change 0188, step D5). The WebGL2 RHI
+  calls `drawElementsInstancedBaseVertexBaseInstanceWEBGL` with a base instance of 0 when the
+  context has `WEBGL_draw_instanced_base_vertex_base_instance`. Without it, the RHI draws a rebased
+  copy of the indices, widened to `uint32` when a value reaches 65535. An index that the base vertex
+  takes below 0 is refused when the frame runs, on WebGL2 and on the CPU tier: `geometry.baseVertex
+${n} gives the index ${i} a value below 0.` The flat-input path adds the base vertex too.
+  - Before: `pass.draw(rocks, bindings, { indices, count: 6, baseVertex: 100 })` threw `A draw with
+baseVertex 100 is not supported yet on the WebGL2 tier (Rule 11.11).`
+  - After: the same draw runs on WebGL2, and reads vertex `100 + index`, as on WebGPU.
+  - Bundle budgets set to the measured size (OD-18, ceilings hold): `typeshade/runtime` bytes
+    203719 to 204394, split initial 67663 to 67722, split total 205580 to 206173 (ceilings 207952,
+    68261, 209866).
 - **A host starts a direct draw at a first vertex, a first index, a base vertex and a first
   instance** (change 0188, step D4). `Geometry` gains four members of WebGPU's own spelling:
   `firstVertex`, `firstIndex`, `baseVertex` and `firstInstance`. Each is a count of elements, and
   each is 0 when omitted. The WebGPU, CPU and WebGL2 draws pass them to the RHI. On WebGL2 a
-  `baseVertex` other than 0 stays refused until D5. `draw()` refuses a bad offset before it records. A WebGL2 draw copies its
+  `baseVertex` other than 0 stays refused until D5 (lifted by D5, above). `draw()` refuses a bad offset before it records. A WebGL2 draw copies its
   offsets when `draw()` runs, and `draw()` refuses a `baseVertex` other than 0 and a `firstVertex`
   above 2147483647 there. A slice check counts the bytes of a buffer.
   - Before: `pass.draw(rocks, bindings, { vertices: pool, count: 6 })` always starts at vertex 0.
