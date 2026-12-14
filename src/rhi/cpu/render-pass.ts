@@ -3,6 +3,7 @@ import type { CpuBuffer } from './buffer.js';
 import type { CpuBindGroup } from './handles.js';
 import type { CpuRenderPipeline } from './pipelines.js';
 import type { Command } from './types.js';
+import { belowZero } from '../base-vertex-text.js';
 import { draw, type PassState } from './execute.js';
 
 export class CpuRenderPass implements RhiRenderPass {
@@ -53,11 +54,14 @@ export class CpuRenderPass implements RhiRenderPass {
       const dv = new DataView(buffer.bytes.buffer);
       draw(
         s,
-        (k) =>
-          baseVertex +
-          (size === 2
-            ? dv.getUint16(2 * (firstIndex + k), true)
-            : dv.getUint32(4 * (firstIndex + k), true)),
+        (k) => {
+          const raw =
+            size === 2
+              ? dv.getUint16(2 * (firstIndex + k), true)
+              : dv.getUint32(4 * (firstIndex + k), true);
+          if (raw + baseVertex < 0) throw new TypeError(belowZero(baseVertex, raw));
+          return raw + baseVertex;
+        },
         indexCount,
         instanceCount,
         firstInstance,

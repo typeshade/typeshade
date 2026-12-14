@@ -14,6 +14,7 @@ import { setState } from './draw-state.js';
 import { blitScreen } from './screen-blit.js';
 import type { GlPipeline, Slot } from './pipeline.js';
 import type { GlBuffer, GlView, GlSampler, GlGroup, GlTexture } from './handles.js';
+import { drawWithBaseVertex } from './base-vertex.js';
 import { setFirstInstance } from './first-instance.js';
 import { glVertexFormat } from './vertex-format.js';
 import { levelSize } from './texture-ops.js';
@@ -22,13 +23,6 @@ function bindTexture(gl: GL, unit: number, tex: WebGLTexture, sampler: WebGLSamp
   gl.activeTexture(gl.TEXTURE0 + unit);
   gl.bindTexture(gl.TEXTURE_2D, tex);
   gl.bindSampler(unit, sampler);
-}
-
-function refuseOffset(name: string, value: number): void {
-  if (value !== 0)
-    throw new TypeError(
-      `A draw with ${name} ${value} is not supported yet on the WebGL2 tier (Rule 11.11).`,
-    );
 }
 
 function bindView(gl: GL, unit: number, view: GlView, sampler: WebGLSampler): void {
@@ -188,7 +182,7 @@ export class GlRenderPass implements RhiRenderPass {
   }
 
   draw(vertexCount: number, instanceCount = 1, firstVertex = 0, firstInstance = 0): void {
-    this.#draw(vertexCount, instanceCount, false, firstVertex, firstInstance);
+    this.#draw(vertexCount, instanceCount, false, firstVertex, firstInstance, 0);
   }
 
   drawIndexed(
@@ -198,8 +192,7 @@ export class GlRenderPass implements RhiRenderPass {
     baseVertex = 0,
     firstInstance = 0,
   ): void {
-    refuseOffset('baseVertex', baseVertex);
-    this.#draw(indexCount, instanceCount, true, firstIndex, firstInstance);
+    this.#draw(indexCount, instanceCount, true, firstIndex, firstInstance, baseVertex);
   }
 
   #draw(
@@ -208,6 +201,7 @@ export class GlRenderPass implements RhiRenderPass {
     indexed: boolean,
     first: number,
     firstInstance: number,
+    baseVertex: number,
   ): void {
     const gl = this.#gl;
     const p = this.#pipeline;
@@ -257,11 +251,14 @@ export class GlRenderPass implements RhiRenderPass {
         strip: mode === gl.TRIANGLE_STRIP,
         count,
         first,
+        baseVertex,
         index,
       });
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, flat.native);
       gl.drawElementsInstanced(gl.TRIANGLES, flat.count, gl.UNSIGNED_INT, 0, instances);
     } else if (index === undefined) gl.drawArraysInstanced(mode, first, count, instances);
+    else if (baseVertex !== 0)
+      drawWithBaseVertex(this.s, mode, instances, { count, first, baseVertex, index });
     else {
       const width = index.type === gl.UNSIGNED_INT ? 4 : 2;
       gl.drawElementsInstanced(mode, count, index.type, first * width, instances);

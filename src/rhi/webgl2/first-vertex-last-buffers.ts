@@ -1,5 +1,6 @@
 import type { FlatDraw, GL } from './types.js';
 import { firstVertexLast } from './first-vertex-last.js';
+import { readIndices } from './index-source.js';
 
 export class FirstVertexLastBuffers {
   readonly #plain: ({ native: WebGLBuffer; count: number; first: number } | undefined)[] = [];
@@ -7,7 +8,7 @@ export class FirstVertexLastBuffers {
 
   of(
     gl: GL,
-    { strip, count, first, index }: FlatDraw,
+    { strip, count, first, baseVertex, index }: FlatDraw,
   ): {
     native: WebGLBuffer;
     count: number;
@@ -34,26 +35,17 @@ export class FirstVertexLastBuffers {
     }
     const b = index.buffer;
     const wide = index.type === gl.UNSIGNED_INT;
-    const width = wide ? 4 : 2;
     const restart = wide ? 0xffffffff : 0xffff;
     if (b.bytes === undefined) {
-      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, b.native!);
-      const size = gl.getBufferParameter(gl.ELEMENT_ARRAY_BUFFER, gl.BUFFER_SIZE) as number;
-      const n = Math.max(0, Math.min(count, Math.floor(size / width) - first));
-      const source = wide ? new Uint32Array(n) : new Uint16Array(n);
-      if (n > 0) gl.getBufferSubData(gl.ELEMENT_ARRAY_BUFFER, first * width, source);
-      const indices = firstVertexLast(n, strip, source, restart);
+      const source = readIndices(gl, index, first, count);
+      const indices = firstVertexLast(source.length, strip, source, restart, baseVertex);
       fill((this.#hosts ??= gl.createBuffer()!), indices);
       return { native: this.#hosts, count: indices.length };
     }
-    const key = `${String(strip)} ${String(wide)} ${String(count)} ${String(first)}`;
+    const key = `${String(strip)} ${String(wide)} ${String(count)} ${String(first)} ${String(baseVertex)}`;
     if (b.first?.key === key) return b.first;
-    const n = Math.max(0, Math.min(count, Math.floor(b.size / width) - first));
-    const at = n > 0 ? first * width : 0;
-    const source = wide
-      ? new Uint32Array(b.bytes.buffer, at, n)
-      : new Uint16Array(b.bytes.buffer, at, n);
-    const indices = firstVertexLast(n, strip, source, restart);
+    const source = readIndices(gl, index, first, count);
+    const indices = firstVertexLast(source.length, strip, source, restart, baseVertex);
     const built = (b.first ??= { native: gl.createBuffer()!, key, count: 0 });
     fill(built.native, indices);
     built.key = key;

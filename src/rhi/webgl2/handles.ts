@@ -21,6 +21,7 @@ export class GlBuffer implements RhiBuffer {
   padded = -1;
   readonly textures = new Map<number, WebGLTexture>();
   first: { readonly native: WebGLBuffer; key: string; count: number } | undefined;
+  rebased: { readonly native: WebGLBuffer; key: string; count: number; type: number } | undefined;
 
   constructor(
     readonly size: number,
@@ -34,6 +35,7 @@ export class GlBuffer implements RhiBuffer {
   markChanged(): void {
     this.staleBuffer = this.staleTexture = true;
     if (this.first !== undefined) this.first.key = '';
+    if (this.rebased !== undefined) this.rebased.key = '';
   }
 }
 

@@ -15,6 +15,7 @@ const PROBED = [
   'OES_texture_float_linear',
   'EXT_polygon_offset_clamp',
   'WEBGL_provoking_vertex',
+  'WEBGL_draw_instanced_base_vertex_base_instance',
 ];
 
 const everything = Object.fromEntries(
@@ -97,7 +98,7 @@ describe('the state of one context of the WebGL2 backend', () => {
     expect(has('nonsense')).toBe(false);
   });
 
-  it('lists all five when the context has them', () => {
+  it('lists all six when the context has them', () => {
     const { device } = setup({ extensions: everything });
     expect(PROBED.every((n) => device.caps.hasFeature(n))).toBe(true);
   });
