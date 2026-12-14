@@ -6,6 +6,9 @@
 // any ambient dependency).
 
 import { copyLimits } from '../core/device-limits.js';
+import type { Adapter, Buffer, CommandEncoder, Device, Queue } from './webgpu/types.js';
+import { depthStencilOf, multisampleOf } from './webgpu/pipeline-state.js';
+import * as textureOps from './webgpu/texture-ops.js';
 import type {
   RhiBindEntry,
   RhiBindGroup,
@@ -20,7 +23,6 @@ import type {
   RhiComputePass,
   RhiComputePipeline,
   RhiComputePipelineDesc,
-  RhiDepthStencilState,
   RhiDevice,
   RhiNativeKinds,
   RhiRenderPass,
@@ -32,77 +34,8 @@ import type {
   RhiShaderModule,
   RhiTexture,
   RhiTextureDesc,
-  RhiTextureUsage,
   RhiTextureView,
 } from './rhi.js';
-
-export interface Buffer {
-  readonly size: number;
-  mapAsync(mode: number): Promise<void>;
-  getMappedRange(): ArrayBuffer;
-  unmap(): void;
-  destroy(): void;
-}
-
-export interface Texture {
-  readonly width: number;
-  readonly height: number;
-  readonly format: string;
-  createView(d?: object): object;
-  destroy(): void;
-}
-
-export interface ComputePassEncoder {
-  setPipeline(p: object): void;
-  setBindGroup(i: number, g: object): void;
-  dispatchWorkgroups(x: number, y?: number, z?: number): void;
-  dispatchWorkgroupsIndirect(b: object, offset: number): void;
-  end(): void;
-}
-
-export interface CommandEncoder {
-  beginComputePass(d?: object): ComputePassEncoder;
-  beginRenderPass(d: object): object;
-  copyBufferToBuffer(s: Buffer, so: number, d: Buffer, dO: number, n: number): void;
-  copyTextureToBuffer(s: object, d: object, size: readonly number[]): void;
-  finish(): object;
-}
-
-export interface Queue {
-  submit(buffers: readonly object[]): void;
-  writeBuffer(b: Buffer, offset: number, data: ArrayBuffer | ArrayBufferView): void;
-  writeTexture(d: object, data: ArrayBufferView, l: object, s: readonly number[]): void;
-  onSubmittedWorkDone(): Promise<void>;
-}
-
-export interface Device {
-  readonly queue: Queue;
-  readonly features: { has(name: string): boolean };
-  /** The device's limits, by WebGPU's names; its attributes are accessors (change 0051). */
-  readonly limits?: object;
-  createBuffer(d: { size: number; usage: number; mappedAtCreation?: boolean }): Buffer;
-  createTexture(d: object): Texture;
-  createSampler(d?: object): object;
-  createShaderModule(d: { code: string }): object;
-  createBindGroupLayout(d: { entries: readonly object[] }): object;
-  createPipelineLayout(d: { bindGroupLayouts: readonly object[] }): object;
-  createBindGroup(d: { layout: object; entries: readonly object[] }): object;
-  createComputePipelineAsync(d: object): Promise<object>;
-  /** The synchronous form, for a device that offers no asynchronous one. */
-  createComputePipeline?(d: object): object;
-  createRenderPipelineAsync(d: object): Promise<object>;
-  createCommandEncoder(): CommandEncoder;
-  pushErrorScope(filter: 'validation' | 'out-of-memory' | 'internal'): void;
-  popErrorScope(): Promise<{ message: string } | null>;
-  destroy?(): void;
-}
-
-export interface Adapter {
-  readonly features: { has(name: string): boolean };
-  /** The adapter's limits, by WebGPU's names: accessors on the prototype (change 0051). */
-  readonly limits?: object;
-  requestDevice(d?: object): Promise<Device>;
-}
 
 /** `GPUBufferUsage`. */
 export const BUFFER = {
@@ -138,15 +71,6 @@ const BUFFER_USAGE: Readonly<Record<RhiBufferUsage, number>> = {
   uniform: BUFFER.UNIFORM,
   storage: BUFFER.STORAGE,
   indirect: BUFFER.INDIRECT,
-};
-
-/** The `GPUTextureUsage` flag of each of the RHI's texture usage names. */
-const TEXTURE_USAGE: Readonly<Record<RhiTextureUsage, number>> = {
-  'copy-src': TEXTURE.COPY_SRC,
-  'copy-dst': TEXTURE.COPY_DST,
-  sampled: TEXTURE.TEXTURE_BINDING,
-  storage: TEXTURE.STORAGE_BINDING,
-  render: TEXTURE.RENDER_ATTACHMENT,
 };
 
 const flags = <K extends string>(table: Readonly<Record<K, number>>, names: readonly K[]): number =>
@@ -198,41 +122,6 @@ class WebGpuEncoder implements RhiCommandEncoder {
     this.native.copyBufferToBuffer(native(src), srcOffset, native(dst), dstOffset, size);
   }
 }
-
-/** The WebGPU `depthStencil` of a pipeline. A bias key appears only when its value is not 0, and
- *  the four stencil fields whenever the state has a stencil test (proposal 0064). */
-function depthStencilOf(d: RhiDepthStencilState): object {
-  const b = d.bias;
-  const s = d.stencil;
-  return {
-    format: d.format,
-    depthCompare: d.compare,
-    depthWriteEnabled: d.write,
-    ...(b.constant !== 0 ? { depthBias: b.constant } : {}),
-    ...(b.slopeScale !== 0 ? { depthBiasSlopeScale: b.slopeScale } : {}),
-    ...(b.clamp !== 0 ? { depthBiasClamp: b.clamp } : {}),
-    ...(s !== undefined
-      ? {
-          stencilFront: { ...s.front },
-          stencilBack: { ...s.back },
-          stencilReadMask: s.readMask,
-          stencilWriteMask: s.writeMask,
-        }
-      : {}),
-  };
-}
-
-/** The WebGPU `multisample` entries of a pipeline: none for the default count 1 and mask, and
- *  each field only when it differs from its default (proposal 0064). */
-const multisampleOf = (m: RhiRenderPipelineDesc['multisample']): object =>
-  m.count === 1 && m.mask === 0xffffffff
-    ? {}
-    : {
-        multisample: {
-          ...(m.count !== 1 ? { count: m.count } : {}),
-          ...(m.mask !== 0xffffffff ? { mask: m.mask } : {}),
-        },
-      };
 
 /** Whether `o` has a function named `name`. */
 const has = (o: object, name: string): boolean =>
@@ -290,15 +179,7 @@ class WebGpuDevice implements RhiDevice {
   }
 
   createTexture(desc: RhiTextureDesc): RhiTexture {
-    return handle(
-      this.native.createTexture({
-        size: desc.size,
-        format: desc.format,
-        ...(desc.dimension !== undefined ? { dimension: desc.dimension } : {}),
-        ...(desc.sampleCount !== undefined ? { sampleCount: desc.sampleCount } : {}),
-        usage: flags(TEXTURE_USAGE, desc.usage),
-      }),
-    );
+    return textureOps.createTexture(this.native, desc);
   }
 
   writeTexture(
@@ -308,45 +189,19 @@ class WebGpuDevice implements RhiDevice {
     width: number,
     height: number,
   ): void {
-    this.native.queue.writeTexture({ texture: native(texture) }, data, { bytesPerRow }, [
-      width,
-      height,
-      1,
-    ]);
+    textureOps.writeTexture(this.native, texture, data, bytesPerRow, width, height);
   }
 
-  async readTexture(texture: RhiTexture, bytesPerTexel: number): Promise<Uint8Array> {
-    const { width, height, format } = texture;
-    const row = width * bytesPerTexel;
-    // WebGPU copies rows to a multiple of 256 bytes.
-    const stride = Math.ceil(row / 256) * 256;
-    const staging = this.native.createBuffer({
-      size: stride * height,
-      usage: BUFFER_USAGE['map-read'] | BUFFER_USAGE['copy-dst'],
-    });
-    const encoder = this.native.createCommandEncoder();
-    encoder.copyTextureToBuffer(
-      { texture: native(texture), ...(format === 'depth32float' ? { aspect: 'depth-only' } : {}) },
-      { buffer: staging, bytesPerRow: stride },
-      [width, height, 1],
-    );
-    this.native.queue.submit([encoder.finish()]);
-    await staging.mapAsync(MAP_READ);
-    const mapped = new Uint8Array(staging.getMappedRange());
-    const out = new Uint8Array(row * height);
-    for (let y = 0; y < height; y++)
-      out.set(mapped.subarray(y * stride, y * stride + row), y * row);
-    staging.unmap();
-    staging.destroy();
-    return out;
+  readTexture(texture: RhiTexture, bytesPerTexel: number): Promise<Uint8Array> {
+    return textureOps.readTexture(this.native, texture, bytesPerTexel);
   }
 
   destroyTexture(texture: RhiTexture): void {
-    native<Texture>(texture).destroy();
+    textureOps.destroyTexture(texture);
   }
 
   createView(texture: RhiTexture): RhiTextureView {
-    return handle(native<Texture>(texture).createView());
+    return textureOps.createView(texture);
   }
 
   currentTexture(canvas: RhiCanvas): RhiTexture {
@@ -354,7 +209,7 @@ class WebGpuDevice implements RhiDevice {
   }
 
   createSampler(desc: RhiSamplerDesc): RhiSampler {
-    return handle(this.native.createSampler({ ...desc }));
+    return textureOps.createSampler(this.native, desc);
   }
 
   createShaderModule(code: string | object): RhiShaderModule {
