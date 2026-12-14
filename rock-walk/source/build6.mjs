@@ -1,0 +1,25 @@
+// Round 6 build: artifact copy (base64 files of FB blocks under b/) and Cloudflare copy (binary 64 KiB block files).
+import fs from 'node:fs';
+const dir = new URL('./src/', import.meta.url);
+const read = (n) => fs.readFileSync(new URL(n, dir), 'utf8');
+const strip = (s) => s.split('\n').filter((l) => !/^import\s/.test(l) && !/^export\s*\{/.test(l)).join('\n').replace(/^export\s+/gm, '');
+const js = [read('meshopt_decoder_reference.js'), read('enc.js'), read('core.js'), read('ui.js')].map(strip).join('\n');
+if (js.includes('</script')) throw new Error('script end tag inside the script');
+import { execFileSync } from 'node:child_process';
+const lists = JSON.parse(execFileSync('node', [new URL('./tools/lists.mjs', import.meta.url).pathname, process.env.SCENE, new URL('./src/core.js', import.meta.url).pathname], { maxBuffer: 1 << 26 }).toString());
+if (!js.includes("/*__LISTS__*/''")) throw new Error('lists switch not found');
+const html = read('page.html').replace('/*__JS__*/', () => js.replace("/*__LISTS__*/''", () => "'" + lists.b64 + "'"));
+console.log('page lists:', lists.ids, 'ids,', lists.deflated, 'B deflated,', lists.b64.length, 'B base64');
+if (!html.includes("/*__DIR__*/'b/'") || !html.includes('/*__FB__*/2') || !html.includes('noRange: DATA_BIN') || !html.includes('/*__BIN__*/false')) throw new Error('switches not found');
+const scene = fs.readFileSync(process.env.SCENE), BLOCK = 65536, NB = Math.ceil(scene.length / BLOCK);
+const FBN = Math.ceil(NB / 500), FB = FBN * BLOCK;
+const art = process.argv[2], cf = process.argv[3], DIR = process.env.DIR || 'b';
+fs.rmSync(art, { recursive: true, force: true }); fs.mkdirSync(art + DIR, { recursive: true });
+fs.writeFileSync(art + 'index.html', html.replaceAll('/*__FB__*/2', String(FBN)).replaceAll('noRange: DATA_BIN', 'noRange: true').replaceAll("/*__DIR__*/'b/'", "'" + DIR + "/'"));
+let nb = 0; for (let o = 0; o < scene.length; o += FB, nb++) fs.writeFileSync(art + DIR + '/' + String(nb).padStart(3, '0') + '.txt', scene.subarray(o, o + FB).toString('base64'));
+fs.rmSync(cf, { recursive: true, force: true }); fs.mkdirSync(cf + 'public/b', { recursive: true });
+fs.writeFileSync(cf + 'public/index.html', html.replaceAll('/*__BIN__*/false', 'true'));
+let nq = 0; for (let o = 0; o < scene.length; o += BLOCK, nq++) fs.writeFileSync(cf + 'public/b/' + String(nq).padStart(3, '0') + '.bin', scene.subarray(o, o + BLOCK));
+fs.writeFileSync(cf + 'wrangler.jsonc', JSON.stringify({ name: 'rock-walk', compatibility_date: '2026-12-01', assets: { directory: './public' } }, null, 2) + '\n');
+fs.copyFileSync(new URL('./cf-README.md', import.meta.url), cf + 'README.md');
+console.log('artifact:', nb, 'files of', FBN, 'blocks; cloudflare:', nq, 'block files;', scene.length, 'bytes');

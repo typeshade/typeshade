@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>바위 타일 둘러보기</title>
+<meta name="claude:search" content="Streaming test: two Poly Haven rock scans as geometry tiles and 8K virtual-texture pages, fetched per view and drawn with WebGPU. Stats overlay: FPS, draw calls, tris, requests in flight, bytes, VRAM.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<style>
+:root { --bg: rgba(0, 0, 0, 0.72); --line: rgba(255, 255, 255, 0.12); --fg: #e6e6e6; --dim: #8c8c8c; --acc: #0ff; --hi: #0f0; --warn: #ff0; --alert: #ff6b5e;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace; color-scheme: dark; }
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: #a9c7e0; color: var(--fg); font: 11px/1.35 var(--mono); overflow: hidden; -webkit-text-size-adjust: 100%; }
+#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; outline: none; }
+#view:active { cursor: grabbing; }
+/* stats: stats.js-style box, tap to expand */
+#stats { position: fixed; top: env(safe-area-inset-top); left: env(safe-area-inset-left); background: var(--bg); cursor: pointer; user-select: none; -webkit-user-select: none; max-height: calc(100% - 20px); overflow: auto; }
+#stats .mini { display: block; padding: 3px 4px 2px; width: 96px; }
+#stats .mini b { color: var(--acc); font-weight: 400; }
+#stats canvas { display: block; width: 88px; height: 26px; margin-top: 2px; }
+#stats table { border-collapse: collapse; margin: 0 4px 4px; white-space: nowrap; }
+#stats td { padding: 0 6px 0 0; vertical-align: top; }
+#stats td:first-child { color: var(--dim); }
+#stats td:last-child { font-variant-numeric: tabular-nums; }
+#stats tr.h td { color: var(--acc); padding-top: 4px; }
+#stats #net { width: 220px; height: 34px; margin: 2px 4px 4px; }
+#stats:not(.open) table, #stats:not(.open) #net { display: none; }
+#legend { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 4px 4px; }
+#legend[hidden] { display: none; }
+#legend i { width: 9px; height: 9px; display: inline-block; margin-right: 2px; vertical-align: -1px; }
+/* controls: lil-gui-style panel, closed by default */
+#gui { position: fixed; top: env(safe-area-inset-top); right: env(safe-area-inset-right); width: 230px; background: #1f1f1f; color: #ebebeb; max-height: calc(100% - 10px); overflow: auto; }
+#gui summary { list-style: none; padding: 4px 8px; background: #111; cursor: pointer; user-select: none; -webkit-user-select: none; }
+#gui summary::-webkit-details-marker { display: none; }
+#gui summary::after { content: " \25B8"; color: var(--dim); }
+#gui[open] summary::after { content: " \25BE"; }
+#gui .r { display: grid; grid-template-columns: 92px 1fr; align-items: center; gap: 6px; padding: 2px 8px; min-height: 26px; border-top: 1px solid #2c2c2c; }
+#gui .r > span { color: #bdbdbd; }
+#gui select, #gui button { font: inherit; color: #ebebeb; background: #424242; border: 0; border-radius: 2px; padding: 3px 4px; min-height: 22px; width: 100%; }
+#gui button { cursor: pointer; }
+#gui button:hover, #gui select:hover { background: #4f4f4f; }
+#gui input[type=checkbox] { accent-color: #2cc9ff; width: 15px; height: 15px; margin: 0; }
+#msg { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); background: var(--bg); padding: 6px 10px; }
+#msg[hidden] { display: none; }
+#err { position: fixed; left: max(10px, env(safe-area-inset-left)); right: max(10px, env(safe-area-inset-right)); bottom: max(10px, env(safe-area-inset-bottom)); z-index: 5; max-height: 45%; overflow: auto;
+  background: rgba(60, 10, 8, 0.94); border: 1px solid var(--alert); color: #ffe9e4; padding: 8px 10px; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+#err[hidden] { display: none; }
+#err strong { display: block; color: var(--alert); font-weight: 600; margin-bottom: 2px; }
+</style>
+</head>
+<body>
+<canvas id="view" tabindex="0" aria-label="scene"></canvas>
+<section id="stats" aria-label="stats" title="stats">
+  <div class="mini"><b id="s-fps">-</b> FPS <span id="s-ms">-</span> ms<canvas id="graph" width="176" height="52"></canvas></div>
+  <canvas id="net" width="440" height="68"></canvas>
+  <div id="legend" hidden></div>
+  <table><tbody id="s-rows"></tbody></table>
+</section>
+<details id="gui"><summary>Controls</summary>
+  <label class="r"><span>view</span><select id="g-view"><option value="">-</option><option value="all">all</option><option value="shelf">small rock</option><option value="boulder">large rock</option><option value="surface">surface</option></select></label>
+  <label class="r"><span>textures</span><select id="g-tex"><option value="2">albedo + normal</option><option value="1">albedo</option><option value="0">off</option></select></label>
+  <label class="r"><span>debug view</span><select id="g-dbg"><option value="">none</option><option value="lod">LOD level</option><option value="mip">mip</option></select></label>
+  <label class="r"><span>LOD error px</span><select id="g-tau"><option>1</option><option>2</option><option>4</option></select></label>
+  <label class="r"><span>geomorph</span><input type="checkbox" id="g-morph" checked></label>
+  <label class="r"><span>detail grain</span><input type="checkbox" id="g-grain" checked></label>
+  <label class="r"><span>1-finger drag</span><select id="g-drag"><option value="orbit">orbit</option><option value="pan">pan</option></select></label>
+  <label class="r"><span>added RTT ms</span><select id="g-lat"><option>0</option><option>100</option><option>300</option></select></label>
+  <div class="r"><span>cache</span><button type="button" id="g-again">reload all</button></div>
+</details>
+<div id="msg" role="status">loading</div>
+<div id="err" role="alert" hidden></div>
+<script>
+// Errors stay on the page: this runs before anything else so that even a broken main script is reported.
+(function () {
+  var box = document.getElementById('err'), lines = [];
+  window.__showError = function (m) {
+    m = String(m); if (lines.indexOf(m) >= 0) return; lines.push(m); if (lines.length > 8) lines.shift();
+    box.hidden = false; box.innerHTML = ''; var s = document.createElement('strong'); s.textContent = 'error'; box.appendChild(s);
+    box.appendChild(document.createTextNode(lines.join('\n')));
+  };
+  window.addEventListener('error', function (e) { window.__showError((e.message || '오류') + (e.lineno ? ' (줄 ' + e.lineno + ')' : '')); });
+  window.addEventListener('unhandledrejection', function (e) { window.__showError('처리되지 않은 오류: ' + (e.reason && e.reason.message || e.reason)); });
+})();
+</script>
+<script>
+(function () {
+"use strict";
+/*__JS__*/
+})();
+</script>
+</body>
+</html>
