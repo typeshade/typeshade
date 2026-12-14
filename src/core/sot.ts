@@ -32,6 +32,7 @@ import {
   type AddressSpace,
 } from './ir/index.js';
 import { dslError } from './diagnostics/error.js';
+import { structFieldValues } from './struct-field-values.js';
 
 /** The handle {@link constDecl} returns: a module-level constant and its typed reference,
  *  declared together so the name is written once.
@@ -468,10 +469,7 @@ export function ioStruct<F extends Record<string, FieldSpec>, N extends string>(
       return this.of(varName !== undefined ? Var(varName, this.type) : Var(this.type));
     },
     construct(values: Record<string, ReadonlyNode>) {
-      return construct(
-        structT(name),
-        decl.fields.map((f) => values[f.name]),
-      );
+      return construct(structT(name), structFieldValues(decl, values));
     },
   };
 }
@@ -569,16 +567,13 @@ export function structDecl<F extends Record<string, ShaderType>, N extends strin
     decl,
     type,
     get<K extends keyof F & string>(node: ReadonlyNode, field: K): ReadonlyNode<KeyOf<F[K]>> {
-      return member(node, field, fields[field]);
+      return member(node, field, fields[field] as F[K]);
     },
     var(varName?: string) {
       return this.of(varName !== undefined ? Var(varName, this.type) : Var(this.type));
     },
     construct(values: Record<string, ReadonlyNode>) {
-      return construct(
-        structT(name),
-        decl.fields.map((f) => values[f.name]),
-      );
+      return construct(structT(name), structFieldValues(decl, values));
     },
     of(node: ReadonlyNode) {
       return new Proxy({} as Record<string, Node>, {

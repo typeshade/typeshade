@@ -5,7 +5,7 @@ import type { SourceSpan } from '../ir/span.js';
 import { parameterLocalsOf } from '../ir/parameter-locals.js';
 import {
   type CpuValue,
-  FIELD_IDX,
+  fieldIndex,
   isArr,
   applyBin,
   BUILTINS,
@@ -80,9 +80,9 @@ export function* evalExpr(e: Expr, env: Map<string, CpuValue>, ctx: StepCtx): St
         if (ctx.frames[ctx.frames.length - 1]?.stubbed.has(e.name)) ctx.stubHits++;
         return env.get(e.name) as CpuValue;
       }
-      if (e.name in ctx.bindings) return ctx.bindings[e.name];
-      if (e.name in ctx.privates) return ctx.privates[e.name];
-      if (e.name in ctx.vars) return ctx.vars[e.name];
+      if (e.name in ctx.bindings) return ctx.bindings[e.name] as CpuValue;
+      if (e.name in ctx.privates) return ctx.privates[e.name] as CpuValue;
+      if (e.name in ctx.vars) return ctx.vars[e.name] as CpuValue;
       if (ctx.bindingNames.has(e.name)) throw noValueFor(e.name);
       throw new Error(`typeshade/debug: unbound ${e.name}`);
     }
@@ -212,10 +212,10 @@ export function* evalExpr(e: Expr, env: Map<string, CpuValue>, ctx: StepCtx): St
     case 'member': {
       const base = yield* evalExpr(e.base, env, ctx);
       if (isArr(base)) {
-        if (e.field.length > 1) return [...e.field].map((c) => base[FIELD_IDX[c]!] as number);
-        return base[FIELD_IDX[e.field]] as CpuValue;
+        if (e.field.length > 1) return [...e.field].map((c) => base[fieldIndex(c)] as number);
+        return base[fieldIndex(e.field)] as CpuValue;
       }
-      return (base as Record<string, CpuValue>)[e.field];
+      return (base as Record<string, CpuValue>)[e.field] as CpuValue;
     }
     case 'construct': {
       if (e.type.kind === 'array') {
@@ -263,7 +263,7 @@ export function* evalExpr(e: Expr, env: Map<string, CpuValue>, ctx: StepCtx): St
       const base = (yield* evalExpr(e.base, env, ctx)) as CpuValue[];
       const idx = (yield* evalExpr(e.idx, env, ctx)) as number;
       if (e.base.type.kind === 'mat') return matColumn(base as number[], idx, e.base.type.rows);
-      return base[idx];
+      return base[idx] as CpuValue;
     }
     case 'matchExpr': {
       const sv = (yield* evalExpr(e.scrutinee, env, ctx)) as number;
@@ -342,7 +342,7 @@ function* refOf(
   }
   if (target.op === 'member') {
     const base = yield* evalExpr(target.base, env, ctx);
-    const key: string | number = isArr(base) ? FIELD_IDX[target.field]! : target.field;
+    const key: string | number = isArr(base) ? fieldIndex(target.field) : target.field;
     const obj = base as unknown as Record<string | number, CpuValue>;
     const logged = isMemoryRoot(rootName(target), env, ctx);
     return {
@@ -413,7 +413,7 @@ function* setLValue(
     if (isArr(base)) {
       setSlot(
         base as unknown as Record<number, CpuValue>,
-        FIELD_IDX[target.field]!,
+        fieldIndex(target.field),
         value,
         ctx,
         logged,
