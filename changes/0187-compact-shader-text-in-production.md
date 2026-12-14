@@ -250,10 +250,15 @@ Findings:
 - Risk "A driver error loses its line structure". The implementation took the second choice of the proposal: it adds no module-level constant and no sentence. The text of every runtime error is unchanged. A driver error from a production build names a column of one line.
 - A trailing comma before `)`, `}` or `]` of WGSL is the one token removed. The test of check 1 holds that.
 
+Deviations:
+
+- D1. `src/vite.ts` starts with `let dev = false`, so a plugin used without `configResolved` (a direct programmatic `transform`) now compacts, where it wrote readable text before. Disposition: accepted. A real Vite run always calls `configResolved` before `transform`, so `vite dev` stays readable. Two tests that used the plugin without the hook now call `configResolved({ command: 'serve' })` (`src/language-service/host-face-export.test.ts`) or expect compacted text (`src/vite-gl-module.test.ts`).
+
 Open items:
 
 - Check 4 (the entry-call leg and the user journeys on WebGPU and WebGL2, built in production mode) did not run. It needs a GPU. CI runs it on the ready pull request.
 - The gate run of this branch shows two more `FAIL` lines than `main` (`bare uniforms: vectorInt3 float host webgl2`, "host draw did not run on webgl2"). Ten sibling cases of that leg fail on `main` with the same text, because the container's WebGL2 canvas gives no context. The run was repeated once and gave the same two lines. The agent did not find a cause in the compacted text, because the leg reads only the manifest and the host draw, and no compile check of the compacted text fails. The cause stays unconfirmed until the leg runs on a GPU.
+- Gap of check 3. The compile gate leg compacts `job.wgsl`, `job.glsl.vertex`, `job.glsl.fragment` and `job.pipelineWgsl`. The jobs of the kernel functions already hold the GLSL of each loop as `emitGlslModule` writes it, which is the text of `gl.loops[].glsl`, so that text reaches ANGLE in compacted form. The texts of `Pack.gl.vertices`, `Pack.gl.draws` and `Pack.gl.computes` are not jobs of the gate, and no real-driver check reads them compacted. Adding them needs a job per example built from `packModule`, which is more than a small change. The unit test of check 2 holds each of those texts to its compaction, and the token test of check 1 holds the compaction itself.
 - Downstream: unchanged from "What it owes downstream".
 
 ## What it owes downstream
