@@ -65,7 +65,7 @@ describe('edges are what really loads (A3)', () => {
     expect(report.cycles).toHaveLength(1);
   });
 
-  it('holds while no tsconfig sets an option that keeps unused imports', () => {
+  it('holds while no tsconfig keeps an unused import: verbatimModuleSyntax only with noUnusedLocals', () => {
     const configs = readdirSync(root('.')).filter((name) => /^tsconfig.*\.json$/.test(name));
     expect(configs).toContain('tsconfig.base.json');
     for (const name of configs) {
@@ -74,7 +74,11 @@ describe('edges are what really loads (A3)', () => {
         expect(text).toMatch(/"noEmit":\s*true/);
         continue;
       }
-      expect(text).not.toMatch(/verbatimModuleSyntax|preserveValueImports|importsNotUsedAsValues/);
+      const keeps = /preserveValueImports|importsNotUsedAsValues/;
+      expect(text).not.toMatch(keeps);
+      if (name === 'tsconfig.base.json') expect(text).toMatch(/"noUnusedLocals":\s*true/);
+      else if (!/"verbatimModuleSyntax":\s*false/.test(text))
+        expect(text).not.toMatch(/verbatimModuleSyntax/);
     }
   });
 });

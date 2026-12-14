@@ -45,9 +45,9 @@ describe('fp64-lane-stripes computes the same stripe on both precisions', () => 
   ];
 
   it.each(cases)('stripeAt(%f, %f) agrees between the double and the lowered pair', (o, t) => {
-    const double = compileModule(module).fns.stripeAt!(o, t) as number;
+    const double = compileModule(module).fns['stripeAt']!(o, t) as number;
     const emulated = val(
-      compileModule(fp64Lower(module), { precision: 'f32' }).fns.stripeAt!(splitF64(o), t),
+      compileModule(fp64Lower(module), { precision: 'f32' }).fns['stripeAt']!(splitF64(o), t),
     );
     // The pair carries ~48 significand bits against the double's 53, so the comparison is a
     // tolerance and not an equality — but a thousand times tighter than one f32 ulp at 1e7,
@@ -62,13 +62,13 @@ describe('fp64-lane-stripes computes the same stripe on both precisions', () => 
     // agreement above would be satisfied by an implementation that quietly narrowed
     // everything to f32 and agreed with itself.
     const [o, t] = [1e7 + 0.0625, 0] as const;
-    const double = compileModule(module).fns.stripeAt!(o, t) as number;
+    const double = compileModule(module).fns['stripeAt']!(o, t) as number;
     expect(double).toBeCloseTo(0.5, 10);
     const asF32 = Math.fround(Math.fround(Math.fround(o) + Math.fround(t)) / 0.125);
     expect(asF32 - Math.floor(asF32)).toBe(0);
     // And the emulation lands on the double's answer, not f32's.
     const emulated = val(
-      compileModule(fp64Lower(module), { precision: 'f32' }).fns.stripeAt!(splitF64(o), t),
+      compileModule(fp64Lower(module), { precision: 'f32' }).fns['stripeAt']!(splitF64(o), t),
     );
     expect(Math.abs(emulated - double)).toBeLessThan(1e-6);
   });
