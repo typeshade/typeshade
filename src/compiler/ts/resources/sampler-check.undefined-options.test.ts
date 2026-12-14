@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { reflect } from '../../../core/reflect.js';
 import { compile, type CompileOptions } from '../compile.js';
 
 const SOURCE = `"use typeshade";
@@ -60,5 +61,19 @@ describe('a resource member that is present with the value undefined reads as ab
   it('a texture with an undefined format gives the outcome of the texture without it', () => {
     const given: Resources = { tex: { format: undefined }, smooth: {} };
     expect(outcome(given)).toEqual(outcome({ tex: {}, smooth: {} }));
+  });
+
+  it('reflects the sampler state of the declaration without its undefined members, key for key', () => {
+    const stateOf = (resources: Resources): unknown =>
+      reflect(compile(SOURCE, { resources }).module).bindGroups[0]!.entries.find(
+        (e) => e.name === 'smooth',
+      )?.samplerState;
+    const absent = stateOf({ tex: { format: 'rgba8unorm' }, smooth: { minFilter: 'linear' } });
+    const given = stateOf({
+      tex: { format: 'rgba8unorm' },
+      smooth: { minFilter: 'linear', magFilter: undefined, compare: undefined },
+    });
+    expect(absent).toBeDefined();
+    expect(given).toStrictEqual(absent);
   });
 });

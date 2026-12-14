@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 import { readEntries } from './entries.js';
-import { OUTPUT_TYPES, namedMembers } from './named-members.js';
+import { OUTPUT_TYPES, namedMembers, namedMembersOf } from './named-members.js';
 import { optionMembers, optionMembersOf, type OptionMember } from './option-members.js';
 import { diagnosticsOf, optionsFor } from './run.js';
 
@@ -141,6 +141,40 @@ describe('every optional member of an exported input Options type accepts undefi
     },
     TIMEOUT,
   );
+
+  it('walks named types through Readonly, Record, Map and an anonymous literal of a planted option', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'option-members-'));
+    try {
+      const file = join(dir, 'planted.ts');
+      writeFileSync(
+        file,
+        'export interface Inner { a?: string; n?: { z?: number } | undefined }\n' +
+          'export interface Other { b?: string | undefined }\n' +
+          'export interface Third { c?: number }\n' +
+          'export interface PlantedOptions {\n' +
+          '  r?: Readonly<Record<string, Inner>> | undefined;\n' +
+          '  m?: Map<string, Other> | undefined;\n' +
+          '  l?: { deep?: { t: Third } | undefined } | undefined;\n' +
+          '}\n',
+      );
+      const program = ts.createProgram({
+        rootNames: [file],
+        options: optionsFor(ROOT, 'plain', 'exactOptionalPropertyTypes'),
+      });
+      const read = namedMembersOf(program, [{ name: '.', file }], `${dir}/`)
+        .map((m) => `${m.type}.${m.path}:${String(m.widened)}`)
+        .sort();
+      expect(read).toEqual([
+        'Inner.a:false',
+        'Inner.n.z:false',
+        'Inner.n:true',
+        'Other.b:true',
+        'Third.c:false',
+      ]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 
   it('reads widened and unwidened members of a planted type, and refuses an entry that does not resolve', () => {
     const dir = mkdtempSync(join(tmpdir(), 'option-members-'));

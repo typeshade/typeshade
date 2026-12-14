@@ -16,12 +16,12 @@ describe('a sampler member that is present with the value undefined reads as abs
       compare: undefined,
       format: undefined,
     });
-    expect(state).toEqual(SAMPLER_DEFAULTS);
+    expect(state).toStrictEqual(SAMPLER_DEFAULTS);
     expect(Object.keys(state)).toEqual(Object.keys(SAMPLER_DEFAULTS));
   });
 
   it('keeps a member that is set, over an undefined one', () => {
-    expect(samplerStateOf({ magFilter: 'linear', minFilter: undefined })).toEqual({
+    expect(samplerStateOf({ magFilter: 'linear', minFilter: undefined })).toStrictEqual({
       ...SAMPLER_DEFAULTS,
       magFilter: 'linear',
     });

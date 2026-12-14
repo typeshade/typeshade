@@ -130,7 +130,7 @@ export function applyResources(
       );
       continue;
     }
-    const keys = Object.keys(d);
+    const keys = Object.keys(d).filter((k) => (d as Record<string, unknown>)[k] !== undefined);
     const known = isTexture ? ['format'] : [...SAMPLER_KEYS];
     const strange = keys.filter((k) => !known.includes(k));
     if (strange.length > 0) {

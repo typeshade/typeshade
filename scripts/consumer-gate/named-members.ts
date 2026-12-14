@@ -24,6 +24,7 @@ export const OUTPUT_TYPES: readonly string[] = [
   'GpuVertexAttr',
   'FieldLayout',
   'Backend',
+  'CapSupport',
 ];
 
 const MAX_DEPTH = 14;
@@ -47,44 +48,68 @@ export function namedMembersOf(
   const declaredInSource = (symbol: ts.Symbol): boolean =>
     symbol.declarations?.some((d) => d.getSourceFile().fileName.startsWith(sourceRoot)) === true;
 
-  function reach(type: ts.Type, at: ts.Node, depth: number): void {
+  interface Owner {
+    readonly type: string;
+    readonly file: string;
+    readonly rows: NamedMember[];
+    readonly prefix: readonly string[];
+  }
+
+  function walkProperties(part: ts.Type, at: ts.Node, depth: number, owner?: Owner): void {
+    for (const prop of checker.getPropertiesOfType(part)) {
+      const propType = checker.getTypeOfSymbolAtLocation(prop, at);
+      const path = [...(owner?.prefix ?? []), prop.name];
+      if (owner !== undefined && (prop.flags & ts.SymbolFlags.Optional) !== 0) {
+        owner.rows.push({
+          type: owner.type,
+          file: owner.file,
+          path: path.join('.'),
+          widened: namesUndefined(propType),
+        });
+      }
+      reach(propType, at, depth + 1, owner === undefined ? undefined : { ...owner, prefix: path });
+    }
+  }
+
+  function reach(type: ts.Type, at: ts.Node, depth: number, owner?: Owner): void {
     if (depth > MAX_DEPTH) return;
     for (const part of constituents(type)) {
       if ((part.flags & ts.TypeFlags.Object) === 0 || visited.has(part)) continue;
       visited.add(part);
       if (checker.isArrayType(part) || checker.isTupleType(part)) {
         for (const arg of checker.getTypeArguments(part as ts.TypeReference)) {
-          reach(arg, at, depth + 1);
+          reach(arg, at, depth + 1, owner);
         }
         continue;
       }
-      for (const info of checker.getIndexInfosOfType(part)) reach(info.type, at, depth + 1);
+      for (const info of checker.getIndexInfosOfType(part)) reach(info.type, at, depth + 1, owner);
       if (checker.getSignaturesOfType(part, ts.SignatureKind.Call).length > 0) continue;
       const symbol = part.aliasSymbol ?? part.getSymbol();
       if (symbol === undefined) continue;
       const anonymous =
         (symbol.flags & ts.SymbolFlags.TypeLiteral) !== 0 || symbol.name.startsWith('__');
-      if (
-        !anonymous &&
-        (!declaredInSource(symbol) || (symbol.flags & ts.SymbolFlags.Class) !== 0)
-      ) {
+      if (anonymous) {
+        walkProperties(part, at, depth, owner);
         continue;
       }
-      const rows: NamedMember[] = [];
-      for (const prop of checker.getPropertiesOfType(part)) {
-        const propType = checker.getTypeOfSymbolAtLocation(prop, at);
-        if (!anonymous && (prop.flags & ts.SymbolFlags.Optional) !== 0) {
-          const file = symbol.declarations![0]!.getSourceFile().fileName;
-          rows.push({
-            type: symbol.name,
-            file: file.slice(sourceRoot.length - 'src/'.length),
-            path: prop.name,
-            widened: namesUndefined(propType),
-          });
-        }
-        reach(propType, at, depth + 1);
+      if (!declaredInSource(symbol) || (symbol.flags & ts.SymbolFlags.Class) !== 0) {
+        const args =
+          part.aliasTypeArguments ??
+          ((part as ts.TypeReference).target === undefined
+            ? []
+            : checker.getTypeArguments(part as ts.TypeReference));
+        for (const arg of args) reach(arg, at, depth + 1, owner);
+        continue;
       }
-      if (!anonymous) found.set(symbol.name, rows);
+      const rows = found.get(symbol.name) ?? [];
+      found.set(symbol.name, rows);
+      const file = symbol.declarations![0]!.getSourceFile().fileName;
+      walkProperties(part, at, depth, {
+        type: symbol.name,
+        file: file.slice(sourceRoot.length - 'src/'.length),
+        rows,
+        prefix: [],
+      });
     }
   }
 
