@@ -9,9 +9,28 @@ exports:
   - CompileResult
   - CompileTsSourceOptions
   - CompileTsSourceResult
+  - ConsoleEvent
+  - ConsoleSite
+  - Diagnostic
+  - EmitOptions
+  - EntryParam
+  - Expr
+  - FieldSpec
+  - Fp64FlavorSignals
+  - FuncDecl
+  - LintConfig
+  - ModuleDecl
+  - ModuleVarDecl
+  - Pack
+  - PackEntry
+  - ReflectOptions
   - ShaderType
   - Stmt
+  - StructField
+  - TypeShadeError
   - compileModule
+  - compileModuleJs
+  - dslError
   - inline
 exports-removed: []
 codes: []
@@ -264,6 +283,7 @@ Not applicable: this proposal adds no author-facing name, rule, diagnostic code 
 
 - `rules`, `surface`, `codes`, `examples`, `names`, `exports-removed` are empty. No `**Rule N.M.**` paragraph, no diagnostic code, no example and no author-facing name changes.
 - `exports` lists the exported definitions that stage S4 widens (`x?: T` to `x?: T | undefined`): `BindingDecl`, `CompileResult`, `CompileTsSourceOptions`, `CompileTsSourceResult`, `ShaderType`, `Stmt`, `compileModule` and `inline`. The amendment of 2026-12-14 measured them on `76f1470` with `tsc` 5.6.3: the consumer gate lists 45 errors of `exactOptionalPropertyTypes` in 31 files of `src/compiler` and `src/emit-prod.ts`, and the fixes widen eight exported definitions (and the internal types that the same errors name). `src/__api__/surface.md` prints the types with `strict: false` (`src/api-surface.test.ts`), so a widened member does not change a line of it and `scripts/changes.ts` does not flag it. The list is therefore the record of the widening, and the stage's pull request names each widened member. S5 and S6 add the names that they widen in their own amendments.
+- `exports` also lists the exported definitions that stage S5 widens: `ConsoleEvent`, `ConsoleSite`, `Diagnostic` (of `passes/lint/engine.ts`), `EmitOptions`, `EntryParam`, `Expr`, `FieldSpec`, `Fp64FlavorSignals`, `FuncDecl`, `LintConfig`, `ModuleDecl`, `ModuleVarDecl`, `Pack`, `PackEntry`, `ReflectOptions`, `StructField`, `TypeShadeError`, `compileModuleJs` and `dslError`; `Stmt` was listed for S4 and S5 widens its `span`, `init` and `expr`. The amendment of 2026-12-14 measured them on `1a9ff52` with `tsc` 5.6.3: the consumer gate lists 114 error sites of `exactOptionalPropertyTypes` in 36 files of `src/core`, and the fixes widen these definitions and the internal types that the same errors name. As for S4, `src/__api__/surface.md` does not show the widening.
 
 ### Work owed
 
