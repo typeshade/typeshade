@@ -270,15 +270,15 @@ interface Js {
   readonly js: string;
   /** Costs nothing and has no effect: a literal, a constant, a local, a parameter, a temporary,
    *  or one of their components at a fixed index. It may be written more than once. */
-  readonly atom?: boolean;
+  readonly atom?: boolean | undefined;
   /** Holds one value for the whole call: a literal, a module constant or override, a parameter
    *  rounded at entry, or a component of one. */
-  readonly stable?: boolean;
+  readonly stable?: boolean | undefined;
   /** A new array or object, nested ones included, that nothing else holds: a store keeps it
    *  without the copy it makes of a shared one. */
   readonly fresh?: boolean;
   /** A number `Math.fround` returns unchanged, so rounding it again is left out. */
-  readonly rounded?: boolean;
+  readonly rounded?: boolean | undefined;
   /** The number a literal holds, which a rounding of it folds. */
   readonly num?: number;
 }
@@ -1954,7 +1954,7 @@ export function compileModuleJs(
   opts?: {
     gpuStubs?: boolean;
     precision?: CpuPrecision;
-    consoleSink?: ConsoleSink;
+    consoleSink?: ConsoleSink | undefined;
     overrides?: Readonly<Record<string, CpuValue>>;
   },
 ): CpuModule {

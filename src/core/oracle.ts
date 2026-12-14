@@ -79,7 +79,7 @@ interface Ctx {
    *  instead of throwing. OFF by default — plausible-wrong is the worst failure
    *  mode for a reference backend. */
   gpuStubs: boolean;
-  consoleSink?: ConsoleSink;
+  consoleSink?: ConsoleSink | undefined;
   /** The loops a kernel function's reduction is combined in the tree order by (Rule 7.2),
    *  and whether an `f32` combine rounds. */
   trees?: ReadonlyMap<Stmt, TreeLoop>;
