@@ -15,6 +15,7 @@ import { kernelQueue } from '../core/resident.js';
 import { planWrite, textureTarget, type TextureShape } from '../core/texture-write.js';
 import { refuseUnknownSamplerKey, refuseUnknownTextureKey } from './option-keys.js';
 import { layoutOf, type Layout } from './texture-layout.js';
+import { shapeOf } from './texture-shape.js';
 
 /** What `rt.texture()` makes. `format` is any `GPUTextureFormat` the device can render to or
  *  sample: `rgba8unorm`, `rgba16float`, `depth24plus`, `r32float`. */
@@ -260,25 +261,8 @@ export class TextureImpl implements Texture {
     });
   }
 
-  #kind(): TextureShape['kind'] {
-    const o = this.#options;
-    const dimension = o === undefined ? this.#gpu.dimension : o.dimension;
-    const samples = o === undefined ? this.#gpu.sampleCount : o.sampleCount;
-    return dimension === '3d' ? '3d' : (samples ?? 1) > 1 ? 'multisampled' : undefined;
-  }
-
   #shape(): TextureShape {
-    const o = this.#options;
-    return {
-      format: this.format,
-      width: this.width,
-      height: this.height,
-      levels: this.#gpu.mipLevelCount,
-      layers: o === undefined ? undefined : (o.size[2] ?? 1),
-      kind: this.#kind(),
-      texel: layoutOf(this.format)?.bytes,
-      snormRefused: false,
-    };
+    return shapeOf(this.#gpu, this.#options);
   }
 
   async readFloats(options?: TextureReadOptions): Promise<Float32Array> {
