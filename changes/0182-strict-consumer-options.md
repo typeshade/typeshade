@@ -372,7 +372,7 @@ Open items: none beyond the accepted costs above.
 
 Status: S2 delivered by the pull request of that branch. S3 to S7 not started. The checks that ran are in the pull request body.
 
-Measured on `35bd524f` with `tsc` 5.6.3: 30 files and 270 sites under `noPropertyAccessFromIndexSignature` (the text above says 33 files and 275 sites, measured on an older tree). After: 0 files, 0 sites. The list `noPropertyAccessFromIndexSignature` of `scripts/consumer-gate-baseline.json` is empty, so the gate fails on any new error of this option.
+Measured on `35bd524f` with `tsc` 5.6.3: 30 files and 270 sites under `noPropertyAccessFromIndexSignature` (the text above says 33 files and 275 sites, measured on an older tree). After: 0 files, 0 sites. The list `noPropertyAccessFromIndexSignature` of the per-file baseline of the gate (deleted in S6) is empty, so the gate fails on any new error of this option.
 
 Classes of sites (P2, item 1):
 
@@ -385,7 +385,7 @@ Deviation: no site took a precise key type. Disposition: open. A later stage tha
 
 Status: S3 delivered by the pull request of that branch. S4 to S7 not started. The checks that ran are in the pull request body.
 
-Measured on `e95057b4` with `tsc` 5.6.3: 21 files and 190 sites under `noUncheckedIndexedAccess` (the text above says 24 files and 195 sites, measured on an older tree). After: 0 files, 0 sites. The list `noUncheckedIndexedAccess` of `scripts/consumer-gate-baseline.json` is empty, so the gate fails on any new error of this option.
+Measured on `e95057b4` with `tsc` 5.6.3: 21 files and 190 sites under `noUncheckedIndexedAccess` (the text above says 24 files and 195 sites, measured on an older tree). After: 0 files, 0 sites. The list `noUncheckedIndexedAccess` of the per-file baseline of the gate (deleted in S6) is empty, so the gate fails on any new error of this option.
 
 Classes of sites (P2, item 2):
 
