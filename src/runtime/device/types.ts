@@ -25,14 +25,14 @@ export type DeviceOptions = {
   /** WebGPU limits required by this owner, independent of configure(). Requested devices
    * negotiate them with their adapter; supplied devices and runtimes must already enable them.
    * WebGL2 and CPU fallbacks have no WebGPU limits. */
-  readonly limits?: Readonly<Record<string, number>>;
+  readonly limits?: Readonly<Record<string, number>> | undefined;
   /** WebGPU features required by this owner, independent of configure(). Supplied devices
    * and runtimes must already enable them. Unsupported requirements skip WebGPU when the
    * owner's preference permits another tier. */
-  readonly features?: readonly string[];
+  readonly features?: readonly string[] | undefined;
   /** The most bytes of released arrays the device keeps for a later `array()` of the same
    *  element and length. 64 MiB by default. `0` keeps none. */
-  readonly poolBytes?: number;
+  readonly poolBytes?: number | undefined;
   /** The flavor setting of the emulated double (change 0085). Omission or `'auto'` selects
    *  `'integer'` from Apple or Metal signals on the actual device, otherwise `'float'`; CPU
    *  selects `'float'`. Explicit `'float'` and `'integer'` override selection. Unknown GPU
@@ -40,51 +40,51 @@ export type DeviceOptions = {
    *  call, an entry call and a `fuse()` plan of the device dispatch the WGSL of that flavor for a
    *  module that emulates `f64`, the `_fp64` guard bound under `'float'` and absent under
    *  `'integer'`. A module that emulates no `f64` is unchanged. */
-  readonly fp64Flavor?: 'auto' | Fp64Flavor;
+  readonly fp64Flavor?: 'auto' | Fp64Flavor | undefined;
   /** Whether a kernel call of the device dispatches the subgroup variant of a function's WGSL
    *  (change 0119, Rule 11.23). `'auto'`, the default, runs the subgroup probe when a WebGPU device that has
    *  the `subgroups` feature opens, and dispatches the variant where the probe passed;
    *  `info.subgroups` holds what it saw. `'off'` runs no probe and keeps every call on the
    *  tree, for a measurement of the two texts on one device. There is no `'on'`: a device
    *  without the feature cannot compile the variant. */
-  readonly subgroups?: 'auto' | 'off';
+  readonly subgroups?: 'auto' | 'off' | undefined;
   /** The time one chunk of a long kernel may take, in milliseconds (change 0074): 250 by default.
    *  `device.chunkSize()` sizes each chunk of a key to fit eight tenths of it. A value that is not
    *  a finite number from 1 to 60000 is a `RangeError`. */
-  readonly timeBudgetMs?: number;
+  readonly timeBudgetMs?: number | undefined;
   /** The programs the requested device must be able to run (change 0174): their features and
    *  the limits they need join `features` and `limits`, the larger limit winning where both name
    *  one. A supplied `device` is not checked at open; `load()` refuses a missing feature. */
-  readonly programs?: readonly Pack[];
+  readonly programs?: readonly Pack[] | undefined;
   /** Where the events of an entry's `console.*` calls go in the frames and the `submit()` of this
    *  device: printed (`'print'`, the default), or handed to a sink (change 0174). Entry calls and
    *  kernel calls keep their own print path. */
-  readonly console?: 'print' | ConsoleSink;
+  readonly console?: 'print' | ConsoleSink | undefined;
   /** The console buffer of each dispatch and draw that a frame records, in bytes. 1 MiB. */
-  readonly consoleBytes?: number;
+  readonly consoleBytes?: number | undefined;
   /** The load-time emitter, `repack` from `typeshade/emit`, for `load(m, { console: true })`. */
-  readonly emit?: (manifest: Pack, options: { readonly console?: boolean }) => Pack;
+  readonly emit?: ((manifest: Pack, options: { readonly console?: boolean }) => Pack) | undefined;
 } & (
   | {
       /** The tiers to try, in order, `['webgpu', 'webgl2', 'cpu']` by default. One tier makes it
        * required. Tiers after the one that opens stay a call's fallback (Rule 11.8). */
-      readonly prefer?: readonly Tier[];
-      readonly device?: never;
-      readonly runtime?: never;
+      readonly prefer?: readonly Tier[] | undefined;
+      readonly device?: never | undefined;
+      readonly runtime?: never | undefined;
     }
   | {
       /** A `GPUDevice` or a WebGL2 context the host already has. The device uses it and never
        * destroys it. A WebGL2 context takes no `limits` and no `features` (change 0174). */
       readonly device: object;
-      readonly prefer?: never;
-      readonly runtime?: never;
+      readonly prefer?: never | undefined;
+      readonly runtime?: never | undefined;
     }
   | {
       /** A program runtime of `createRuntime()` whose device the owner never destroys.
        * A WebGL2 runtime is refused: calls use a context of their own there (Rule 11.11). */
-      readonly runtime: { readonly device: object; readonly tier?: string };
-      readonly prefer?: never;
-      readonly device?: never;
+      readonly runtime: { readonly device: object; readonly tier?: string | undefined };
+      readonly prefer?: never | undefined;
+      readonly device?: never | undefined;
     }
 );
 

@@ -753,7 +753,7 @@ export interface EmitOptions {
    *
    *  It never reassociates. `a + (b + c)` keeps its parens, because in floating point that is
    *  a different number from `a + b + c`. */
-  readonly parens?: ParenMode;
+  readonly parens?: ParenMode | undefined;
   /** Which arithmetic primitives back the emulated-double helper functions that f64 lowering
    *  injects. `'float'` is the default. `'integer'` writes the primitives in integer bit
    *  arithmetic, which a fast-math compiler pass cannot reassociate, and injects no `_fp64`

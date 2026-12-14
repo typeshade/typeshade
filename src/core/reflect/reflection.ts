@@ -130,5 +130,5 @@ export interface ReflectOptions {
   /** Where a `console` call is recorded: `'gpu'` reports the `_console` buffer the WGSL then
    *  binds (Rule 6.11, surface §66), as `_fp64` is reported. Pass the same value `compile()`
    *  got. Defaults to `'cpu'`, which adds no binding. */
-  readonly console?: 'cpu' | 'gpu';
+  readonly console?: 'cpu' | 'gpu' | undefined;
 }

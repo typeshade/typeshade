@@ -1,0 +1,82 @@
+import { resolve } from 'node:path';
+import ts from 'typescript';
+import { readEntries } from './entries.js';
+import { optionsFor } from './run.js';
+
+export interface OptionMember {
+  readonly entry: string;
+  readonly type: string;
+  readonly path: readonly string[];
+  readonly widened: boolean;
+}
+
+const isOptionsName = (name: string): boolean =>
+  /Options$/.test(name) || name === 'EmitIdentityInput';
+
+function constituents(type: ts.Type): ts.Type[] {
+  const parts = type.isUnion() ? type.types : [type];
+  return parts.flatMap((part) => (part.isIntersection() ? part.types : [part]));
+}
+
+function membersOf(
+  checker: ts.TypeChecker,
+  type: ts.Type,
+  at: ts.Node,
+  path: readonly string[],
+  seen: Set<ts.Type>,
+  into: { path: readonly string[]; widened: boolean }[],
+): void {
+  if (seen.has(type) || path.length > 4) return;
+  seen.add(type);
+  for (const prop of checker.getPropertiesOfType(type)) {
+    const propType = checker.getTypeOfSymbolAtLocation(prop, at);
+    const here = [...path, prop.name];
+    if ((prop.flags & ts.SymbolFlags.Optional) !== 0) {
+      const widened =
+        (propType.flags & ts.TypeFlags.Undefined) !== 0 ||
+        (propType.isUnion() &&
+          propType.types.some((t) => (t.flags & ts.TypeFlags.Undefined) !== 0));
+      into.push({ path: here, widened });
+    }
+    for (const part of constituents(propType)) {
+      const symbol = part.getSymbol();
+      const anonymous = symbol !== undefined && (symbol.flags & ts.SymbolFlags.TypeLiteral) !== 0;
+      if (anonymous && checker.getSignaturesOfType(part, ts.SignatureKind.Call).length === 0) {
+        membersOf(checker, part, at, here, seen, into);
+      }
+    }
+  }
+}
+
+export function optionMembers(root: string): OptionMember[] {
+  const options = optionsFor(root, 'dom', 'exactOptionalPropertyTypes');
+  const entries = readEntries(root);
+  const program = ts.createProgram({
+    rootNames: entries.map((e) => resolve(root, e.file)),
+    options,
+  });
+  const checker = program.getTypeChecker();
+  const found: OptionMember[] = [];
+  const done = new Set<string>();
+  for (const entry of entries) {
+    const file = program.getSourceFile(resolve(root, entry.file));
+    const moduleSymbol = file === undefined ? undefined : checker.getSymbolAtLocation(file);
+    if (file === undefined || moduleSymbol === undefined) continue;
+    for (const exported of checker.getExportsOfModule(moduleSymbol)) {
+      if (!isOptionsName(exported.name)) continue;
+      const symbol =
+        exported.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(exported) : exported;
+      if ((symbol.flags & (ts.SymbolFlags.Interface | ts.SymbolFlags.TypeAlias)) === 0) continue;
+      const key = `${symbol.name}@${symbol.declarations?.[0]?.getSourceFile().fileName}`;
+      if (done.has(key)) continue;
+      done.add(key);
+      const type = checker.getDeclaredTypeOfSymbol(symbol);
+      const into: { path: readonly string[]; widened: boolean }[] = [];
+      for (const branch of type.isUnion() ? type.types : [type]) {
+        membersOf(checker, branch, symbol.declarations![0]!, [], new Set(), into);
+      }
+      for (const m of into) found.push({ entry: entry.name, type: exported.name, ...m });
+    }
+  }
+  return found;
+}

@@ -30,11 +30,11 @@ import { formatLoc } from './error.js';
  */
 export interface DiagnoseOptions {
   /** Which ruleset to run — 'all' (full RULES, default) or 'core' (emit-time CORE_RULES). */
-  readonly rules?: 'core' | 'all';
+  readonly rules?: 'core' | 'all' | undefined;
   /** When given, also report any capability the backend cannot cover (non-throwing). */
-  readonly backend?: Backend;
+  readonly backend?: Backend | undefined;
   /** Per-rule severity / options overrides, forwarded to the lint engine. */
-  readonly config?: LintConfig;
+  readonly config?: LintConfig | undefined;
 }
 
 /** What {@link diagnose} returns: every {@link Diagnostic} it found, plus the {@link LintSummary}

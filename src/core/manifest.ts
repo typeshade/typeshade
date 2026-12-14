@@ -72,10 +72,10 @@ export {
 export interface PackOptions {
   /** Retain reachable console calls as an optional variant. `true` enables it by default;
    *  `false` leaves it off; `'never'` omits it. */
-  readonly console?: boolean | 'never';
+  readonly console?: boolean | 'never' | undefined;
   /** Add the program as portable IR, `ir`, which the load-time emitter (`typeshade/emit`) emits
    *  again without the front end. About three times the WGSL gzipped, so on request only. */
-  readonly ir?: boolean;
+  readonly ir?: boolean | undefined;
   /** Emit the program under other options than the defaults: the WGSL writer's own
    *  ({@link EmitOptions}: `parens`, `fp64Flavor` and `plugins`) and an optimization `level`,
    *  `'O0'`, `'O1'` or `'O2'` (the default; {@link OptLevel} says what each runs). The
@@ -88,7 +88,7 @@ export interface PackOptions {
    *  which the load-time emitter emits the program again under. A plugin is a function, which a
    *  manifest cannot record, so `ir: true` with a plugin is a `TypeError`: the load-time emitter
    *  could not emit the program again. A word an option does not take is a `TypeError` too. */
-  readonly emit?: EmitOptions & { readonly level?: OptLevel };
+  readonly emit?: (EmitOptions & { readonly level?: OptLevel | undefined }) | undefined;
 }
 
 /** What the WebGL2 tier draws a fragment entry with: its GLSL ES 3.00 fragment program, the block
