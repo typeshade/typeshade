@@ -63,7 +63,7 @@ export type ShaderType =
   | {
       readonly kind: 'array';
       readonly elem: ShaderType;
-      readonly size?: number;
+      readonly size?: number | undefined;
       /** Pipeline override used as this array's symbolic outer extent. `size` remains the
        *  positive default extent for reflection and the CPU oracle. */
       readonly sizeOverride?: string;

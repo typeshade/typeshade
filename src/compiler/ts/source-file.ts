@@ -99,45 +99,46 @@ export type { TsCompilerDiagnostic } from './diagnostic.js';
 
 /** Options controlling compilation of a TypeShade TypeScript source string. */
 export interface CompileTsSourceOptions {
-  readonly fileName?: string;
+  readonly fileName?: string | undefined;
   /** When `true` (the default), a file without the `"use typeshade"` directive gets one
    * `MISSING_DIRECTIVE` error diagnostic and an otherwise empty result, so a caller cannot
    * mistake a file that never opted in for a program that compiled to nothing. Pass `false`
    * for a probe that only wants `hasDirective` (the language service's navigation and semantic
    * tokens do): the same empty result comes back with no diagnostic. */
-  readonly requireDirective?: boolean;
+  readonly requireDirective?: boolean | undefined;
   /** When `false`, skips `packModule`/WGSL emission entirely: the front end still parses,
    * analyzes and lowers to IR, but `CompileTsSourceResult.wgsl` is always `undefined`. The
    * language service's diagnostics analysis uses this so `getDiagnostics` never produces
    * shader text (design doc §8). Defaults to `true`, the pre-existing behavior. */
-  readonly emit?: boolean;
+  readonly emit?: boolean | undefined;
   /** A pre-parsed source file to analyze instead of parsing `source` again — the language
    * service passes its own TypeScript program's `SourceFile` here so `getDiagnostics` runs on
    * the exact node identities the program already built, never a second parse (design doc §5,
    * §8). `source` must still be given (some callers, and every existing one, use it as the
    * text and never set this); when set, `source` is not re-parsed and `options.fileName` is
    * ignored in favor of `sourceFile.fileName`. */
-  readonly sourceFile?: ts.SourceFile;
+  readonly sourceFile?: ts.SourceFile | undefined;
   /** When `true`, report the DEPRECATION warnings for spellings whose meaning is scheduled to
    * change (Rule 13.10). No window is open today, so the flag reports nothing: change 0134
    * retired the one warning it had. Off by default, and off is the whole of the compiler's
    * behaviour: the flag adds warnings and moves no emitted byte, so a build that turns it on
    * and a build that does not produce the same shader. */
-  readonly deprecations?: boolean;
+  readonly deprecations?: boolean | undefined;
   /** No effect since change 0070, which spells a name a target reserves afresh instead of refusing
    *  it. Kept so that a caller that passes it still compiles. */
-  readonly checkReservedNames?: boolean;
+  readonly checkReservedNames?: boolean | undefined;
   /** Reads a file this source imports (Rule 3.9, surface §68): its text, or `undefined` when
    *  there is none, and a package's `package.json`, which the default `resolveImport` reads.
    *  The source and every shader file it imports, directly or through another, are compiled as
    *  one program into one module. Without it nothing is read, a source with no import compiles
    *  as it always has, and an import is `TS8072`. */
-  readonly readDocument?: (fileName: string) => string | undefined;
+  readonly readDocument?: ((fileName: string) => string | undefined) | undefined;
   /** The file a specifier written in `fromFile` names, or `undefined` when it names none. The
    *  default is the rule the language service resolves an import by: relative to the importing
    *  file, `.js` and `.mjs` read as `.ts`, and `.ts` appended to any other path; any other
    *  specifier a package, found in `node_modules` through `readDocument` (surface §68). */
-  readonly resolveImport?: (fromFile: string, specifier: string) => string | undefined;
+  readonly resolveImport?:
+    ((fromFile: string, specifier: string) => string | undefined) | undefined;
 }
 
 /** The result of compiling a TypeShade TypeScript source string, including IR and optional WGSL. */
@@ -172,7 +173,7 @@ export interface CompileTsSourceResult {
    *  expression records nothing. Empty when nothing was lowered. A side output, like `symbols`:
    *  nothing here feeds lowering, the IR or emitted text. See `LoweredExpression`. */
   readonly expressions: readonly LoweredExpression[];
-  readonly wgsl?: string;
+  readonly wgsl?: string | undefined;
 }
 
 /**
@@ -207,7 +208,9 @@ export function compileTsProgram(source: string, options: ProgramOptions = {}): 
   return withWrittenStructs(() => compileOneSource(source, options));
 }
 
-type ProgramOptions = CompileTsSourceOptions & { readonly roots?: readonly LinkRoot[] };
+type ProgramOptions = CompileTsSourceOptions & {
+  readonly roots?: readonly LinkRoot[] | undefined;
+};
 type ProgramCompile = { readonly result: CompileTsSourceResult; readonly linked?: LinkedCompile };
 
 const MAX_INFERENCE_PASSES = 16;

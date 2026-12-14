@@ -45,7 +45,7 @@ export interface BindingDecl {
   readonly name: string;
   readonly space: AddressSpace;
   /** Storage access, `read` or `read_write`. Ignored for `uniform`. */
-  readonly access?: 'read' | 'read_write';
+  readonly access?: 'read' | 'read_write' | undefined;
   readonly type: ShaderType;
   /** Who owns this resource. `'module'` (the default) means the module declares it and
    *  describes its layout, and a host builds its bind group from {@link reflect}.

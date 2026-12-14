@@ -8,7 +8,10 @@ import type { DeclaredSymbol } from '../symbols.js';
 import { countSentence, firstOverBytes, firstOverCount, structBytesSentence } from './limits.js';
 import { Sizer, type Structs } from './sizer.js';
 
-type Where = { readonly span?: SourceSpan; readonly symbol?: DeclaredSymbol };
+type Where = {
+  readonly span?: SourceSpan | undefined;
+  readonly symbol?: DeclaredSymbol | undefined;
+};
 
 export function arrayLimitDiagnostics(
   m: ModuleDecl,

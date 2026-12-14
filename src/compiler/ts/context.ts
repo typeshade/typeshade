@@ -166,11 +166,11 @@ export interface Binding {
   readonly name: string;
   readonly type: ShaderType;
   readonly mutable: boolean;
-  readonly constValue?: number | boolean;
-  readonly abstract?: AbstractConst;
+  readonly constValue?: number | boolean | undefined;
+  readonly abstract?: AbstractConst | undefined;
   readonly inferred?: InferredValue;
   readonly carries?: Carried;
-  readonly indexConstValue?: number;
+  readonly indexConstValue?: number | undefined;
   readonly space?: AddressSpace | 'workgroup' | 'private';
   readonly aliasOf?: string;
   readonly toVar?: () => void;

@@ -47,7 +47,7 @@ export function checkDefiniteAssignment(
     diagnostics.push(makeDiagnostic(sourceFile, node, message, TS_CODES.UNASSIGNED_READ));
   };
 
-  const walkFunction = (fn: ts.SignatureDeclaration & { body?: ts.Node }): void => {
+  const walkFunction = (fn: ts.SignatureDeclaration & { body?: ts.Node | undefined }): void => {
     const body = fn.body;
     if (body === undefined) return;
     const scopes: Map<string, Tracked | null>[] = [new Map()];

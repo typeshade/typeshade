@@ -98,7 +98,7 @@ const warn = (sf: ts.SourceFile, span: SourceSpan | undefined, message: string) 
 
 export function describeRead(
   f: FuncDecl,
-  read: { readonly first?: LoopAccess },
+  read: { readonly first?: LoopAccess | undefined },
 ): { readonly text: string; readonly line?: number } | undefined {
   const { first } = read;
   if (first === undefined) return undefined;

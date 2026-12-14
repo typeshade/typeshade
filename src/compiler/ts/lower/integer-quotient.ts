@@ -50,7 +50,7 @@ export interface QuotientSite {
   readonly node: ts.BinaryExpression;
   readonly sourceFile: ts.SourceFile;
   readonly diagnostics: TsCompilerDiagnostic[];
-  held?: ReadingsRefusal;
+  held?: ReadingsRefusal | undefined;
   heldPastI32?: boolean;
   heldU32?: boolean;
 }
