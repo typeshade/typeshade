@@ -1,0 +1,1910 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>바위 타일 둘러보기</title>
+<meta name="claude:search" content="바위 스캔 두 개의 지오메트리와 8K 텍스처를 타일과 페이지로 나눠 한 파일에 담고, 카메라가 필요로 하는 부분만 받아 WebGPU로 그리는 스트리밍 데모. 직접 카메라를 움직이며 받은 바이트, 요청 수, 삼각형 수, 텍스처 해상도, 프레임 시간을 봅니다. 가상 텍스처와 LOD 지오모프 실험 페이지.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<style>
+:root {
+  /* one visual world: a bright outdoor scene with dark instrument panels laid over it */
+  --panel: rgba(22, 26, 30, 0.80);
+  --panel-solid: #161a1e;
+  --line: rgba(255, 255, 255, 0.14);
+  --ink: #f1ede4;
+  --ink-dim: #b3b6b4;
+  --accent: #e3b86a;      /* dry sand */
+  --alert: #ff8f7a;
+  --alert-bg: rgba(74, 18, 12, 0.94);
+  --font: system-ui, -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
+  --num: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: #a9c7e0; color: var(--ink); font: 13px/1.45 var(--font); overflow: hidden; -webkit-text-size-adjust: 100%; }
+#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; outline: none; }
+#view:active { cursor: grabbing; }
+#hud { position: fixed; top: max(10px, env(safe-area-inset-top)); left: max(10px, env(safe-area-inset-left)); width: min(420px, calc(100% - 20px)); max-height: calc(100% - 190px); overflow: auto;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 10px; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+#hud header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 8px 8px 12px; }
+#hud h1 { margin: 0; font-size: 14px; font-weight: 650; letter-spacing: -0.01em; }
+#hud dl { margin: 0; padding: 0 12px 10px; display: grid; grid-template-columns: max-content 1fr; gap: 3px 10px; }
+#hud dt { color: var(--ink-dim); white-space: nowrap; }
+#hud dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+#hud.closed dl, #hud.closed #legend { display: none; }
+#legend { display: flex; gap: 8px; flex-wrap: wrap; padding: 0 12px 10px; color: var(--ink-dim); font-family: var(--num); font-size: 12px; }
+#legend[hidden] { display: none; }
+#legend span { display: inline-flex; align-items: center; gap: 4px; }
+#legend i { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+#legend::before { content: attr(data-what); font-family: var(--font); flex-basis: 100%; }
+button { font: inherit; color: var(--ink); background: rgba(255, 255, 255, 0.08); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; min-height: 36px; cursor: pointer; white-space: nowrap; }
+button:hover { background: rgba(255, 255, 255, 0.15); }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #221a0a; font-weight: 600; }
+button[hidden] { display: none; }
+#hudToggle { min-height: 30px; padding: 4px 9px; color: var(--ink-dim); }
+#bar { position: fixed; left: 0; right: 0; bottom: 0; padding: 8px max(10px, env(safe-area-inset-left)) max(10px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-right));
+  display: flex; flex-direction: column; gap: 6px; background: linear-gradient(to top, rgba(12, 14, 16, 0.72), rgba(12, 14, 16, 0)); pointer-events: none; }
+#bar .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; pointer-events: auto; }
+#bar .row > span { color: var(--ink); text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7); font-size: 12px; margin-right: 2px; }
+#bar button { background: var(--panel); }
+#bar button[aria-pressed="true"] { background: var(--accent); }
+#help { margin: 0; color: var(--ink); text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8); font-size: 12px; pointer-events: none; max-width: 70ch; }
+#msg { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); max-width: min(420px, calc(100% - 32px)); background: var(--panel-solid); border: 1px solid var(--line);
+  border-radius: 10px; padding: 14px 16px; font-size: 14px; text-align: center; }
+#msg[hidden] { display: none; }
+#err { position: fixed; left: max(10px, env(safe-area-inset-left)); right: max(10px, env(safe-area-inset-right)); top: 50%; transform: translateY(-50%); z-index: 5; max-height: 45%; overflow: auto;
+  background: var(--alert-bg); border: 1px solid var(--alert); color: #ffe9e4; border-radius: 10px; padding: 10px 12px; font: 12px/1.5 var(--num); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+#err[hidden] { display: none; }
+#err strong { display: block; font: 600 13px/1.4 var(--font); color: var(--alert); margin-bottom: 4px; }
+@media (max-width: 480px) {
+  body { font-size: 12px; }
+  #hud dl { gap: 2px 8px; }
+  button { padding: 6px 9px; }
+}
+</style>
+</head>
+<body>
+<canvas id="view" tabindex="0" aria-label="바위 장면. 드래그해서 돌리고, 두 손가락이나 휠로 확대합니다."></canvas>
+<section id="hud" aria-label="스트리밍 숫자">
+  <header><h1>바위 타일 둘러보기</h1><button id="hudToggle" type="button" aria-expanded="true">숫자 접기</button></header>
+  <dl>
+    <dt>받는 방식</dt><dd id="h-mode">확인 중</dd>
+    <dt>받은 양</dt><dd id="h-net">0</dd>
+    <dt>쓴 데이터</dt><dd id="h-split">0</dd>
+    <dt>전송</dt><dd id="h-wire">0</dd>
+    <dt>첫 화면</dt><dd id="h-first">기다리는 중</dd>
+    <dt>이 화면</dt><dd id="h-sharp">기다리는 중</dd>
+    <dt>화면 가운데</dt><dd id="h-centre">확인 중</dd>
+    <dt>텍스처</dt><dd id="h-tex">확인 중</dd>
+    <dt>타일</dt><dd id="h-tiles">0</dd>
+    <dt>삼각형</dt><dd id="h-tris">0</dd>
+    <dt>LOD 전환</dt><dd id="h-morph">0</dd>
+    <dt>프레임</dt><dd id="h-frame">0</dd>
+    <dt>풀기</dt><dd id="h-decode">아직 없음</dd>
+    <dt>메모리</dt><dd id="h-mem">0</dd>
+  </dl>
+  <div id="legend" hidden></div>
+</section>
+<div id="msg" role="status">페이지를 준비하는 중</div>
+<div id="err" role="alert" hidden></div>
+<nav id="bar" aria-label="조작">
+  <p id="help">드래그: 돌리기 · 두 손가락 벌리기나 휠: 확대 · 두 손가락 끌기나 오른쪽 버튼 끌기: 이동 · 두 번 누르기: 그 지점으로 다가가기 · 키보드 WASD, Q, E</p>
+  <div class="row"><span>보기</span>
+    <button type="button" data-view="all">전체</button>
+    <button type="button" data-view="shelf">암반</button>
+    <button type="button" data-view="boulder">바위 앞</button>
+    <button type="button" data-view="surface">표면 가까이</button>
+    <button type="button" id="drag">한 손가락: 돌리기</button>
+  </div>
+  <div class="row"><span>실험</span>
+    <button type="button" id="tex">텍스처: 색과 노멀</button>
+    <button type="button" id="morph" aria-pressed="true">전환 다듬기: 켬</button>
+    <button type="button" id="tau">허용 오차 1 px</button>
+    <button type="button" id="lod" aria-pressed="false">LOD 단계 색</button>
+    <button type="button" id="mip" aria-pressed="false">텍스처 단계 색</button>
+    <button type="button" id="lat">요청 지연 +0 ms</button>
+    <button type="button" id="again">처음부터 다시 받기</button>
+    <button type="button" id="mode" hidden>받는 방식 바꿔서 다시 받기</button>
+  </div>
+</nav>
+<script>
+// Errors stay on the page: this runs before anything else so that even a broken main script is reported.
+(function () {
+  var box = document.getElementById('err'), lines = [];
+  window.__showError = function (m) {
+    m = String(m); if (lines.indexOf(m) >= 0) return; lines.push(m); if (lines.length > 8) lines.shift();
+    box.hidden = false; box.innerHTML = ''; var s = document.createElement('strong'); s.textContent = '문제가 생겼어요. 아래 글을 그대로 알려 주세요.'; box.appendChild(s);
+    box.appendChild(document.createTextNode(lines.join('\n')));
+  };
+  window.addEventListener('error', function (e) { window.__showError((e.message || '오류') + (e.lineno ? ' (줄 ' + e.lineno + ')' : '')); });
+  window.addEventListener('unhandledrejection', function (e) { window.__showError('처리되지 않은 오류: ' + (e.reason && e.reason.message || e.reason)); });
+})();
+</script>
+<script>
+(function () {
+"use strict";
+// This file is part of meshoptimizer library and is distributed under the terms of MIT License.
+// Copyright (C) 2016-2026, by Arseny Kapoulkine (arseny.kapoulkine@gmail.com)
+
+// This is the reference decoder implementation by Jasper St. Pierre.
+// It follows the decoder interface and should be a drop-in replacement for the actual decoder from meshopt_decoder module
+// It is provided for educational value and is not recommended for use in production because it's not performance-optimized.
+
+const MeshoptDecoder = {};
+MeshoptDecoder.supported = true;
+MeshoptDecoder.ready = Promise.resolve();
+
+function assert(cond) {
+	if (!cond) {
+		throw new Error('Assertion failed');
+	}
+}
+
+function dezig(v) {
+	// Equivalent to (v & 1) !== 0 ? ~(v >>> 1) : v >>> 1
+	return (v >>> 1) ^ -(v & 1);
+}
+
+MeshoptDecoder.decodeVertexBuffer = (target, elementCount, byteStride, source, filter) => {
+	assert(source[0] === 0xa0 || source[0] === 0xa1);
+	const version = source[0] & 0x0f;
+
+	const maxBlockElements = Math.min((0x2000 / byteStride) & ~0x000f, 0x100);
+
+	const deltas = new Uint8Array(maxBlockElements * byteStride);
+
+	const tailSize = version === 0 ? byteStride : byteStride + byteStride / 4;
+	const tailDataOffs = source.length - tailSize;
+
+	// What deltas are stored relative to
+	const tempData = source.slice(tailDataOffs, tailDataOffs + byteStride);
+
+	// Channel modes for v1
+	const channels = version === 0 ? null : source.slice(tailDataOffs + byteStride, tailDataOffs + tailSize);
+
+	let srcOffs = 1; // Skip header byte
+
+	const headerModes = [
+		[0, 2, 4, 8], // v0
+		[0, 1, 2, 4], // v1, when control is 0
+		[1, 2, 4, 8], // v1, when control is 1
+	];
+
+	// Attribute blocks
+	for (let dstElemBase = 0; dstElemBase < elementCount; dstElemBase += maxBlockElements) {
+		const attrBlockElementCount = Math.min(elementCount - dstElemBase, maxBlockElements);
+		const groupCount = ((attrBlockElementCount + 0x0f) & ~0x0f) >>> 4;
+		const headerByteCount = ((groupCount + 0x03) & ~0x03) >>> 2;
+
+		// Control modes for v1
+		const controlBitsOffs = srcOffs;
+		srcOffs += version === 0 ? 0 : byteStride / 4;
+
+		// Zero out deltas to simplify logic
+		deltas.fill(0x00);
+
+		// Data blocks
+		for (let byte = 0; byte < byteStride; byte++) {
+			const deltaBase = byte * attrBlockElementCount;
+
+			// Control mode for current byte for v1
+			const controlMode = version === 0 ? 0 : (source[controlBitsOffs + (byte >>> 2)] >>> ((byte & 0x03) << 1)) & 0x03;
+
+			if (controlMode === 2) {
+				// All byte deltas are 0; no data is stored for this byte
+				continue;
+			} else if (controlMode === 3) {
+				// Byte deltas are stored uncompressed with no header bits
+				deltas.set(source.subarray(srcOffs, srcOffs + attrBlockElementCount), deltaBase);
+				srcOffs += attrBlockElementCount;
+				continue;
+			}
+
+			// Header bits are omitted for v1 when using control modes 2/3
+			const headerBitsOffs = srcOffs;
+			srcOffs += headerByteCount;
+
+			for (let group = 0; group < groupCount; group++) {
+				const mode = (source[headerBitsOffs + (group >>> 2)] >>> ((group & 0x03) << 1)) & 0x03;
+				const modeBits = headerModes[version === 0 ? 0 : controlMode + 1][mode];
+
+				const deltaOffs = deltaBase + (group << 4);
+
+				if (modeBits === 0) {
+					// All 16 byte deltas are 0; the size of the encoded block is 0 bytes
+				} else if (modeBits === 1) {
+					// Deltas are using 1-bit sentinel encoding; the size of the encoded block is [2..18] bytes
+					const srcBase = srcOffs;
+					srcOffs += 0x02;
+					for (let m = 0; m < 0x10; m++) {
+						// Bits are stored from least significant to most significant for 1-bit encoding
+						const shift = m & 0x07;
+						let delta = (source[srcBase + (m >>> 3)] >>> shift) & 0x01;
+						if (delta === 1) delta = source[srcOffs++];
+						deltas[deltaOffs + m] = delta;
+					}
+				} else if (modeBits === 2) {
+					// Deltas are using 2-bit sentinel encoding; the size of the encoded block is [4..20] bytes
+					const srcBase = srcOffs;
+					srcOffs += 0x04;
+					for (let m = 0; m < 0x10; m++) {
+						// 0 = >>> 6, 1 = >>> 4, 2 = >>> 2, 3 = >>> 0
+						const shift = 6 - ((m & 0x03) << 1);
+						let delta = (source[srcBase + (m >>> 2)] >>> shift) & 0x03;
+						if (delta === 3) delta = source[srcOffs++];
+						deltas[deltaOffs + m] = delta;
+					}
+				} else if (modeBits === 4) {
+					// Deltas are using 4-bit sentinel encoding; the size of the encoded block is [8..24] bytes
+					const srcBase = srcOffs;
+					srcOffs += 0x08;
+					for (let m = 0; m < 0x10; m++) {
+						// 0 = >>> 6, 1 = >>> 4, 2 = >>> 2, 3 = >>> 0
+						const shift = 4 - ((m & 0x01) << 2);
+						let delta = (source[srcBase + (m >>> 1)] >>> shift) & 0x0f;
+						if (delta === 0xf) delta = source[srcOffs++];
+						deltas[deltaOffs + m] = delta;
+					}
+				} else {
+					// All 16 byte deltas are stored verbatim; the size of the encoded block is 16 bytes
+					deltas.set(source.subarray(srcOffs, srcOffs + 0x10), deltaOffs);
+					srcOffs += 0x10;
+				}
+			}
+		}
+
+		// Go through and apply deltas to data
+		for (let elem = 0; elem < attrBlockElementCount; elem++) {
+			const dstElem = dstElemBase + elem;
+
+			for (let byteGroup = 0; byteGroup < byteStride; byteGroup += 4) {
+				let channelMode = version === 0 ? 0 : channels[byteGroup >>> 2] & 0x03;
+				assert(channelMode !== 0x03);
+
+				if (channelMode === 0) {
+					// Channel 0 (byte deltas): Byte deltas are stored as zigzag-encoded differences between the byte values of the element and the byte values of the previous element in the same position.
+					for (let byte = byteGroup; byte < byteGroup + 4; byte++) {
+						const delta = dezig(deltas[byte * attrBlockElementCount + elem]);
+						const temp = (tempData[byte] + delta) & 0xff; // wrap around
+
+						const dstOffs = dstElem * byteStride + byte;
+						target[dstOffs] = tempData[byte] = temp;
+					}
+				} else if (channelMode === 1) {
+					// Channel 1 (2-byte deltas): 2-byte deltas are computed as zigzag-encoded differences between 16-bit values of the element and the previous element in the same position.
+					for (let byte = byteGroup; byte < byteGroup + 4; byte += 2) {
+						const delta = dezig(deltas[byte * attrBlockElementCount + elem] + (deltas[(byte + 1) * attrBlockElementCount + elem] << 8));
+						let temp = tempData[byte] + (tempData[byte + 1] << 8);
+
+						temp = (temp + delta) & 0xffff; // wrap around
+
+						const dstOffs = dstElem * byteStride + byte;
+						target[dstOffs] = tempData[byte] = temp & 0xff;
+						target[dstOffs + 1] = tempData[byte + 1] = temp >>> 8;
+					}
+				} else if (channelMode === 2) {
+					// Channel 2 (4-byte XOR deltas): 4-byte deltas are computed as XOR between 32-bit values of the element and the previous element in the same position, with an additional rotation applied based on the high 4 bits of the channel mode byte.
+					const byte = byteGroup;
+					const delta =
+						deltas[byte * attrBlockElementCount + elem] +
+						(deltas[(byte + 1) * attrBlockElementCount + elem] << 8) +
+						(deltas[(byte + 2) * attrBlockElementCount + elem] << 16) +
+						(deltas[(byte + 3) * attrBlockElementCount + elem] << 24);
+					let temp = tempData[byte] + (tempData[byte + 1] << 8) + (tempData[byte + 2] << 16) + (tempData[byte + 3] << 24);
+
+					const rot = channels[byteGroup >>> 2] >>> 4;
+					temp = temp ^ ((delta >>> rot) | (delta << (32 - rot))); // rotate and XOR
+
+					const dstOffs = dstElem * byteStride + byte;
+					target[dstOffs] = tempData[byte] = temp & 0xff;
+					target[dstOffs + 1] = tempData[byte + 1] = (temp >>> 8) & 0xff;
+					target[dstOffs + 2] = tempData[byte + 2] = (temp >>> 16) & 0xff;
+					target[dstOffs + 3] = tempData[byte + 3] = temp >>> 24;
+				}
+			}
+		}
+	}
+
+	const tailSizePadded = Math.max(tailSize, version === 0 ? 32 : 24);
+	assert(srcOffs == source.length - tailSizePadded);
+
+	// Filters - only applied if filter isn't undefined or NONE
+	if (filter === 'OCTAHEDRAL') {
+		assert(byteStride === 4 || byteStride === 8);
+
+		const dst = new (byteStride === 4 ? Int8Array : Int16Array)(target.buffer, target.byteOffset, elementCount * 4);
+		const maxInt = byteStride === 4 ? 127 : 32767;
+
+		for (let i = 0; i < elementCount * 4; i += 4) {
+			let x = dst[i + 0],
+				y = dst[i + 1],
+				one = dst[i + 2];
+			x /= one;
+			y /= one;
+			const z = 1.0 - Math.abs(x) - Math.abs(y);
+			const t = Math.max(-z, 0.0);
+			x -= x >= 0 ? t : -t;
+			y -= y >= 0 ? t : -t;
+			const h = maxInt / Math.sqrt(x * x + y * y + z * z);
+			dst[i + 0] = Math.round(x * h);
+			dst[i + 1] = Math.round(y * h);
+			dst[i + 2] = Math.round(z * h);
+			// keep dst[i + 3] as is
+		}
+	} else if (filter === 'QUATERNION') {
+		assert(byteStride === 8);
+
+		const dst = new Int16Array(target.buffer, target.byteOffset, elementCount * 4);
+
+		for (let i = 0; i < elementCount * 4; i += 4) {
+			const inputW = dst[i + 3];
+			const maxComponent = inputW & 0x03;
+			const s = Math.SQRT1_2 / (inputW | 0x03);
+			let x = dst[i + 0] * s;
+			let y = dst[i + 1] * s;
+			let z = dst[i + 2] * s;
+			let w = Math.sqrt(Math.max(0.0, 1.0 - x * x - y * y - z * z));
+			dst[i + ((maxComponent + 1) % 4)] = Math.round(x * 32767);
+			dst[i + ((maxComponent + 2) % 4)] = Math.round(y * 32767);
+			dst[i + ((maxComponent + 3) % 4)] = Math.round(z * 32767);
+			dst[i + ((maxComponent + 0) % 4)] = Math.round(w * 32767);
+		}
+	} else if (filter === 'EXPONENTIAL') {
+		assert((byteStride & 0x03) === 0x00);
+
+		const expBits = new Uint32Array(1);
+		const expFloat = new Float32Array(expBits.buffer);
+
+		const src = new Int32Array(target.buffer, target.byteOffset, elementCount * (byteStride / 4));
+		const dst = new Float32Array(target.buffer, target.byteOffset, elementCount * (byteStride / 4));
+		for (let i = 0; i < elementCount * (byteStride / 4); i++) {
+			const v = src[i];
+			const exp = v >> 24,
+				mantissa = (v << 8) >> 8;
+			expBits[0] = (exp + 127) << 23; // Equivalent to 2**exp
+			dst[i] = expFloat[0] * mantissa;
+		}
+	} else if (filter === 'COLOR') {
+		assert(byteStride === 4 || byteStride === 8);
+
+		const maxInt = (1 << (byteStride * 2)) - 1;
+
+		const data = new (byteStride === 4 ? Uint8Array : Uint16Array)(target.buffer, target.byteOffset, elementCount * 4);
+		const dataSigned = new (byteStride === 4 ? Int8Array : Int16Array)(target.buffer, target.byteOffset, elementCount * 4);
+
+		for (let i = 0; i < elementCount * 4; i += 4) {
+			const y = data[i + 0];
+			const co = dataSigned[i + 1];
+			const cg = dataSigned[i + 2];
+			const alphaInput = data[i + 3];
+
+			// Recover scale from alpha high bit - find highest bit set
+			const alphaBit = 31 - Math.clz32(alphaInput);
+			const as = (1 << (alphaBit + 1)) - 1;
+
+			// YCoCg to RGB conversion
+			const r = y + co - cg;
+			const g = y + cg;
+			const b = y - co - cg;
+
+			// Expand alpha by one bit, replicating last bit
+			let a = alphaInput & (as >> 1);
+			a = (a << 1) | (a & 1);
+
+			// Scale to full range
+			const ss = maxInt / as;
+
+			// Store result
+			data[i + 0] = Math.round(r * ss);
+			data[i + 1] = Math.round(g * ss);
+			data[i + 2] = Math.round(b * ss);
+			data[i + 3] = Math.round(a * ss);
+		}
+	}
+};
+
+function readfifo(fifo, n) {
+	return fifo[(fifo.offset - 1 - n) & (fifo.length - 1)];
+}
+
+function pushfifo(fifo, n) {
+	const offset = fifo.offset;
+	fifo[offset] = n;
+	fifo.offset = (offset + 1) & (fifo.length - 1);
+}
+
+MeshoptDecoder.decodeIndexBuffer = (target, count, byteStride, source) => {
+	assert(source[0] === 0xe1);
+	assert(count % 3 === 0);
+	assert(byteStride === 2 || byteStride === 4);
+
+	let dst;
+	if (byteStride === 2) dst = new Uint16Array(target.buffer);
+	else dst = new Uint32Array(target.buffer);
+
+	const triCount = count / 3;
+
+	let codeOffs = 0x01;
+	let dataOffs = codeOffs + triCount;
+	let codeauxOffs = source.length - 0x10;
+
+	function readLEB128() {
+		let n = 0;
+		for (let i = 0; ; i += 7) {
+			const b = source[dataOffs++];
+			n |= (b & 0x7f) << i;
+
+			if (b < 0x80) return n;
+		}
+	}
+
+	let next = 0,
+		last = 0;
+	const edgefifo = new Uint32Array(32);
+	const vertexfifo = new Uint32Array(16);
+	edgefifo.offset = 0;
+	vertexfifo.offset = 0;
+
+	function decodeIndex(v) {
+		return (last += dezig(v));
+	}
+
+	let dstOffs = 0;
+	for (let i = 0; i < triCount; i++) {
+		const code = source[codeOffs++];
+		const b0 = code >>> 4,
+			b1 = code & 0x0f;
+
+		if (b0 < 0x0f) {
+			const a = readfifo(edgefifo, (b0 << 1) + 0),
+				b = readfifo(edgefifo, (b0 << 1) + 1);
+			let c = -1;
+
+			if (b1 === 0x00) {
+				c = next++;
+				pushfifo(vertexfifo, c);
+			} else if (b1 < 0x0d) {
+				c = readfifo(vertexfifo, b1);
+			} else if (b1 === 0x0d) {
+				c = --last;
+				pushfifo(vertexfifo, c);
+			} else if (b1 === 0x0e) {
+				c = ++last;
+				pushfifo(vertexfifo, c);
+			} else if (b1 === 0x0f) {
+				const v = readLEB128();
+				c = decodeIndex(v);
+				pushfifo(vertexfifo, c);
+			}
+
+			// fifo pushes happen backwards
+			pushfifo(edgefifo, b);
+			pushfifo(edgefifo, c);
+			pushfifo(edgefifo, c);
+			pushfifo(edgefifo, a);
+
+			dst[dstOffs++] = a;
+			dst[dstOffs++] = b;
+			dst[dstOffs++] = c;
+		} else {
+			// b0 === 0x0F
+			let a = -1,
+				b = -1,
+				c = -1;
+
+			if (b1 < 0x0e) {
+				const e = source[codeauxOffs + b1];
+				const z = e >>> 4,
+					w = e & 0x0f;
+
+				a = next++;
+
+				if (z === 0x00) b = next++;
+				else b = readfifo(vertexfifo, z - 1);
+
+				if (w === 0x00) c = next++;
+				else c = readfifo(vertexfifo, w - 1);
+
+				pushfifo(vertexfifo, a);
+				if (z === 0x00) pushfifo(vertexfifo, b);
+				if (w === 0x00) pushfifo(vertexfifo, c);
+			} else {
+				const e = source[dataOffs++];
+				if (e === 0x00) next = 0;
+
+				const z = e >>> 4,
+					w = e & 0x0f;
+
+				if (b1 === 0x0e) a = next++;
+				else a = decodeIndex(readLEB128());
+
+				if (z === 0x00) b = next++;
+				else if (z === 0x0f) b = decodeIndex(readLEB128());
+				else b = readfifo(vertexfifo, z - 1);
+
+				if (w === 0x00) c = next++;
+				else if (w === 0x0f) c = decodeIndex(readLEB128());
+				else c = readfifo(vertexfifo, w - 1);
+
+				pushfifo(vertexfifo, a);
+				if (z === 0x00 || z === 0x0f) pushfifo(vertexfifo, b);
+				if (w === 0x00 || w === 0x0f) pushfifo(vertexfifo, c);
+			}
+
+			pushfifo(edgefifo, a);
+			pushfifo(edgefifo, b);
+			pushfifo(edgefifo, b);
+			pushfifo(edgefifo, c);
+			pushfifo(edgefifo, c);
+			pushfifo(edgefifo, a);
+
+			dst[dstOffs++] = a;
+			dst[dstOffs++] = b;
+			dst[dstOffs++] = c;
+		}
+	}
+};
+
+MeshoptDecoder.decodeIndexSequence = (target, count, byteStride, source) => {
+	assert(source[0] === 0xd1);
+	assert(byteStride === 2 || byteStride === 4);
+
+	let dst;
+	if (byteStride === 2) dst = new Uint16Array(target.buffer);
+	else dst = new Uint32Array(target.buffer);
+
+	let dataOffs = 0x01;
+
+	function readLEB128() {
+		let n = 0;
+		for (let i = 0; ; i += 7) {
+			const b = source[dataOffs++];
+			n |= (b & 0x7f) << i;
+
+			if (b < 0x80) return n;
+		}
+	}
+
+	const last = new Uint32Array(2);
+
+	for (let i = 0; i < count; i++) {
+		const v = readLEB128();
+		const b = v & 0x01;
+		const delta = dezig(v >>> 1);
+		dst[i] = last[b] += delta;
+	}
+};
+
+MeshoptDecoder.decodeGltfBuffer = (target, count, size, source, mode, filter) => {
+	const table = {
+		ATTRIBUTES: MeshoptDecoder.decodeVertexBuffer,
+		TRIANGLES: MeshoptDecoder.decodeIndexBuffer,
+		INDICES: MeshoptDecoder.decodeIndexSequence,
+	};
+	assert(table[mode] !== undefined);
+	table[mode](target, count, size, source, filter);
+};
+
+MeshoptDecoder.decodeGltfBufferAsync = (count, size, source, mode, filter) => {
+	const target = new Uint8Array(count * size);
+	MeshoptDecoder.decodeGltfBuffer(target, count, size, source, mode, filter);
+	return Promise.resolve(target);
+};
+
+// node.js interface:
+// for (let k in MeshoptDecoder) exports[k] = MeshoptDecoder[k];
+
+
+// Rock tile streaming core: block store (HTTP Range with block-file fallback), scene header,
+// tile decode, LOD selection with geomorph, a virtual texture (page table + atlas) and a small WebGPU renderer.
+// Runs in a browser and in Node (tests).
+
+const BLOCK = 65536, PART_BLOCKS = 256, PROBE_BLOCKS = 3, VSTRIDE = 16, MORPH_MS = 160;
+const NONE = 0, INFLATING = 1, INFLATED = 2, READY = 3, FAILED = 4;
+const STATE = { NONE, INFLATING, INFLATED, READY, FAILED };
+
+// ---------------------------------------------------------------- math (column-major 4x4)
+function mul4(a, b) {
+  const o = new Float32Array(16);
+  for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) {
+    o[c * 4 + r] = a[r] * b[c * 4] + a[4 + r] * b[c * 4 + 1] + a[8 + r] * b[c * 4 + 2] + a[12 + r] * b[c * 4 + 3];
+  }
+  return o;
+}
+// Reversed-Z, infinite far plane: depth is 1 at the near plane and falls to 0 far away.
+function perspectiveRevZ(fovy, aspect, near) {
+  const f = 1 / Math.tan(fovy / 2), o = new Float32Array(16);
+  o[0] = f / aspect; o[5] = f; o[11] = -1; o[14] = near;
+  return o;
+}
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const norm = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+function lookAt(eye, target) {
+  const f = norm(sub(target, eye)), r = norm(cross(f, [0, 1, 0])), u = cross(r, f);
+  const o = new Float32Array(16);
+  o[0] = r[0]; o[4] = r[1]; o[8] = r[2]; o[12] = -dot(r, eye);
+  o[1] = u[0]; o[5] = u[1]; o[9] = u[2]; o[13] = -dot(u, eye);
+  o[2] = -f[0]; o[6] = -f[1]; o[10] = -f[2]; o[14] = dot(f, eye);
+  o[15] = 1;
+  return { view: o, right: r, up: u, fwd: f };
+}
+function modelMat(pos, rot, s) {
+  const c = Math.cos(rot), n = Math.sin(rot), o = new Float32Array(16);
+  o[0] = c * s; o[2] = -n * s; o[5] = s; o[8] = n * s; o[10] = c * s;
+  o[12] = pos[0]; o[13] = pos[1]; o[14] = pos[2]; o[15] = 1;
+  return o;
+}
+// Orbit camera state -> matrices. cam = {target:[x,y,z], yaw, pitch, dist, fovy}
+function cameraMatrices(cam, width, height) {
+  const cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
+  const eye = [cam.target[0] + cam.dist * cp * Math.sin(cam.yaw), cam.target[1] + cam.dist * sp, cam.target[2] + cam.dist * cp * Math.cos(cam.yaw)];
+  const la = lookAt(eye, cam.target), near = Math.max(0.02, Math.min(0.5, cam.dist * 0.02));
+  const proj = perspectiveRevZ(cam.fovy, width / height, near);
+  const tanY = Math.tan(cam.fovy / 2);
+  return { eye, view: la.view, proj, viewProj: mul4(proj, la.view), right: la.right, up: la.up, fwd: la.fwd, tanY, tanX: tanY * width / height,
+    K: height / (2 * tanY), width, height };
+}
+
+// ---------------------------------------------------------------- base64 (the host serves text, not binary files)
+const B64 = new Uint8Array(256);
+for (let i = 0; i < 64; i++) B64['ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'.charCodeAt(i)] = i;
+// a: ASCII codes of base64 text whose length is a multiple of 4 (padding only at the very end)
+function b64decode(a) {
+  let n = a.length; while (n > 0 && (a[n - 1] === 61 || a[n - 1] === 10 || a[n - 1] === 13)) n--;
+  const out = new Uint8Array(Math.floor(n * 3 / 4)); let o = 0, i = 0;
+  for (; i + 4 <= n; i += 4) {
+    const v = (B64[a[i]] << 18) | (B64[a[i + 1]] << 12) | (B64[a[i + 2]] << 6) | B64[a[i + 3]];
+    out[o++] = v >> 16; out[o++] = (v >> 8) & 255; out[o++] = v & 255;
+  }
+  if (n - i === 3) { const v = (B64[a[i]] << 18) | (B64[a[i + 1]] << 12) | (B64[a[i + 2]] << 6); out[o++] = v >> 16; out[o++] = (v >> 8) & 255; }
+  else if (n - i === 2) { const v = (B64[a[i]] << 18) | (B64[a[i + 1]] << 12); out[o++] = v >> 16; }
+  return out;
+}
+// characters [cs, ce) of the base64 text hold bytes [s, e) (plus up to two spare bytes on each side)
+function b64span(s, e, fileSize) {
+  const cs = Math.floor(s / 3) * 4; let ce = Math.ceil(e / 3) * 4;
+  if (fileSize !== Infinity) ce = Math.min(ce, Math.ceil(fileSize / 3) * 4);
+  return { cs, ce, skip: s - Math.floor(s / 3) * 3 };
+}
+
+
+// ---------------------------------------------------------------- block store
+// The scene is one static file read in fixed 64 KiB blocks, the way GDAL reads a cloud-optimized GeoTIFF.
+// 'range' : HTTP Range, neighbouring blocks merged into one request. The file is stored in parts of 16 MiB (s0.txt, s1.txt, ...).
+// 'blocks': the same bytes pre-split into one file per block, for hosts that ignore Range.
+// Both are stored as base64 text: 4 characters carry 3 bytes, so a byte range maps to a character range.
+class BlockStore {
+  // bin: the host serves binary files, so parts (s0.bin, ...) and blocks (b/000.bin, ...) are plain bytes; without it, base64 text.
+  // noRange: the host is known to answer Range with the whole file (Cloudflare Workers static assets do), so go straight to block files.
+  constructor({ base, bin, noRange, fileBlocks, fetchFn, latency, maxInFlight = 6, maxMerge = 4, onChange, onError, now }) {
+    this.base = base; this.bin = !!bin; this.noRange = !!noRange; this.fileBlocks = fileBlocks || 1; /* blocks held by one fallback file */ this.fetchFn = fetchFn; this.latency = latency || (() => 0);
+    this.maxInFlight = maxInFlight; this.maxMerge = maxMerge; this.onChange = onChange || (() => {}); this.onError = onError || (() => {});
+    this.now = now || (() => performance.now());
+    this.mode = 'probe'; this.rangeOk = null; this.probeNote = ''; this.rangeFails = 0;
+    this.blocks = new Map(); this.inflight = new Set(); this.active = 0; this.failed = new Map();
+    this.fileSize = Infinity; this.nblocks = Infinity; this.cacheMode = undefined;
+    this.stats = { requests: 0, bytes: 0, chars: 0, rangeRequests: 0, blockRequests: 0, mergedBlocks: 0, lastMs: 0, sumMs: 0 };
+    this.gen = 0;
+  }
+  setFileSize(n) { this.fileSize = n; this.nblocks = Math.ceil(n / BLOCK); }
+  has(b) { return this.blocks.has(b); }
+  hasRange(off, len) { for (let b = Math.floor(off / BLOCK), e = Math.floor((off + len - 1) / BLOCK); b <= e; b++) if (!this.blocks.has(b)) return false; return true; }
+  slice(off, len) {
+    const out = new Uint8Array(len); let p = 0;
+    while (p < len) {
+      const b = Math.floor((off + p) / BLOCK), o = (off + p) % BLOCK, blk = this.blocks.get(b);
+      const n = Math.min(len - p, blk.length - o);
+      if (n <= 0) throw new Error('블록 ' + b + '이 짧습니다');
+      out.set(blk.subarray(o, o + n), p); p += n;
+    }
+    return out;
+  }
+  async _delay() { const ms = this.latency(); if (ms > 0) await new Promise((r) => setTimeout(r, ms)); }
+  _opts(extra) { const o = Object.assign({}, extra); if (this.cacheMode) o.cache = this.cacheMode; return o; }
+  // First read: ask for the first blocks with Range. 206 with the right length means Range works here.
+  async probe() {
+    if (this.noRange) { this.mode = 'blocks'; this.rangeOk = false; this.probeNote = '이 호스트는 Range에 파일 전체로 답함'; return; }
+    const want = PROBE_BLOCKS * BLOCK, t0 = this.now(), gen = this.gen;
+    this.active++; for (let i = 0; i < PROBE_BLOCKS; i++) this.inflight.add(i);
+    try {
+      await this._delay();
+      const sp = this.bin ? { ce: want } : b64span(0, want, Infinity);
+      const res = await this.fetchFn(this.base + (this.bin ? 's0.bin' : 's0.txt'), this._opts({ headers: { Range: 'bytes=0-' + (sp.ce - 1) } }));
+      if (res.status === 206) {
+        const txt = new Uint8Array(await res.arrayBuffer());
+        if (gen !== this.gen) return;
+        this.stats.requests++; this.stats.rangeRequests++; if (!this.bin) this.stats.chars += txt.length;
+        if (txt.length === sp.ce) {
+          const buf = this.bin ? txt : b64decode(txt).subarray(0, want); this.stats.bytes += buf.length;
+          for (let i = 0; i < PROBE_BLOCKS; i++) this.blocks.set(i, buf.subarray(i * BLOCK, (i + 1) * BLOCK)); this.stats.mergedBlocks += PROBE_BLOCKS;
+          this.mode = 'range'; this.rangeOk = true; this.probeNote = '206';
+        } else { this.mode = 'blocks'; this.rangeOk = false; this.probeNote = '206인데 길이가 ' + txt.length; }
+      } else {
+        // 200 means the host ignored Range and is sending the whole part: stop reading it.
+        this.stats.requests++; this.stats.rangeRequests++;
+        this.probeNote = 'HTTP ' + res.status;
+        try { if (res.body && res.body.cancel) await res.body.cancel(); } catch (e) { /* ignore */ }
+        this.mode = 'blocks'; this.rangeOk = false;
+      }
+    } catch (e) {
+      if (gen !== this.gen) return;
+      this.mode = 'blocks'; this.rangeOk = false; this.probeNote = String(e && e.message || e);
+    } finally {
+      if (gen === this.gen) { this.active--; for (let i = 0; i < PROBE_BLOCKS; i++) this.inflight.delete(i); this.stats.lastMs = this.now() - t0; this.stats.sumMs += this.stats.lastMs; this.onChange(); }
+    }
+  }
+  // Wait until bytes [off, off+len) are present (used for the header only).
+  async ensure(off, len) {
+    for (;;) {
+      const need = [];
+      for (let b = Math.floor(off / BLOCK), e = Math.floor((off + len - 1) / BLOCK); b <= e; b++) if (!this.blocks.has(b)) need.push(b);
+      if (!need.length) return;
+      for (const b of need) if (this.failed.get(b) >= 3) throw new Error('블록 ' + b + '을 받지 못했습니다');
+      this.pump(need, new Set(need));
+      await new Promise((r) => { const prev = this.onChange; this.onChange = () => { this.onChange = prev; prev(); r(); }; });
+    }
+  }
+  // need: block indices in priority order; needSet: same as a Set (for merging neighbours).
+  pump(need, needSet) {
+    if (this.mode === 'probe') return;
+    for (let i = 0; i < need.length && this.active < this.maxInFlight; i++) {
+      const b = need[i];
+      if (b >= this.nblocks || this.blocks.has(b) || this.inflight.has(b) || (this.failed.get(b) || 0) >= 3) continue;
+      let e = b, b0 = b;
+      if (this.mode !== 'range') { b0 = b - b % this.fileBlocks; e = Math.min(b0 + this.fileBlocks, this.nblocks) - 1; }
+      if (this.mode === 'range') {
+        while (e - b + 1 < this.maxMerge && e + 1 < this.nblocks && (e + 1) % PART_BLOCKS !== 0 && needSet.has(e + 1) && !this.blocks.has(e + 1) && !this.inflight.has(e + 1)) e++;
+      }
+      this._fetch(b0, e);
+    }
+  }
+  async _fetch(b, e) {
+    const gen = this.gen, t0 = this.now();
+    this.active++; for (let i = b; i <= e; i++) this.inflight.add(i);
+    try {
+      await this._delay();
+      let buf;
+      if (this.mode === 'range' && this.bin) {
+        const part = Math.floor(b / PART_BLOCKS), p0 = part * PART_BLOCKS * BLOCK, s0 = b * BLOCK - p0, e0 = Math.min((e + 1) * BLOCK, this.fileSize) - p0;
+        const res = await this.fetchFn(this.base + 's' + part + '.bin', this._opts({ headers: { Range: 'bytes=' + s0 + '-' + (e0 - 1) } }));
+        if (res.status !== 206) { try { if (res.body && res.body.cancel) await res.body.cancel(); } catch (x) { /* ignore */ } throw new Error('Range 응답이 HTTP ' + res.status); }
+        buf = new Uint8Array(await res.arrayBuffer());
+        if (buf.length !== e0 - s0) throw new Error('Range 응답 길이가 다릅니다');
+        if (gen !== this.gen) return;
+        this.stats.rangeRequests++; this.stats.mergedBlocks += e - b + 1;
+        for (let i = b; i <= e; i++) this.blocks.set(i, buf.subarray((i - b) * BLOCK, Math.min((i - b + 1) * BLOCK, buf.length)));
+      } else if (this.mode === 'range') {
+        const part = Math.floor(b / PART_BLOCKS), p0 = part * PART_BLOCKS * BLOCK, psize = Math.min(this.fileSize - p0, PART_BLOCKS * BLOCK);
+        const s0 = b * BLOCK - p0, e0 = Math.min((e + 1) * BLOCK, this.fileSize) - p0, sp = b64span(s0, e0, psize);
+        const res = await this.fetchFn(this.base + 's' + part + '.txt', this._opts({ headers: { Range: 'bytes=' + sp.cs + '-' + (sp.ce - 1) } }));
+        if (res.status !== 206) { try { if (res.body && res.body.cancel) await res.body.cancel(); } catch (x) { /* ignore */ } throw new Error('Range 응답이 HTTP ' + res.status); }
+        const txt = new Uint8Array(await res.arrayBuffer());
+        if (txt.length !== sp.ce - sp.cs) throw new Error('Range 응답 길이가 다릅니다');
+        if (gen !== this.gen) return;
+        buf = b64decode(txt).subarray(sp.skip, sp.skip + e0 - s0);
+        if (buf.length !== e0 - s0) throw new Error('Range 응답을 풀고 보니 길이가 다릅니다');
+        this.stats.chars += txt.length; this.stats.rangeRequests++; this.stats.mergedBlocks += e - b + 1;
+        for (let i = b; i <= e; i++) this.blocks.set(i, buf.subarray((i - b) * BLOCK, Math.min((i - b + 1) * BLOCK, buf.length)));
+      } else {
+        const res = await this.fetchFn(this.base + 'b/' + String(b / this.fileBlocks).padStart(3, '0') + (this.bin ? '.bin' : '.txt'), this._opts({}));
+        if (!res.ok) throw new Error('블록 파일 응답이 HTTP ' + res.status);
+        const txt = new Uint8Array(await res.arrayBuffer());
+        if (gen !== this.gen) return;
+        buf = this.bin ? txt : b64decode(txt);
+        if (buf.length !== Math.min((e + 1) * BLOCK, this.fileSize || Infinity) - b * BLOCK && (e + 1 < this.nblocks || this.fileSize)) throw new Error('블록 파일 길이가 다릅니다 (' + buf.length + ')');
+        if (!this.bin) this.stats.chars += txt.length; this.stats.blockRequests++;
+        for (let i = b; i <= e; i++) this.blocks.set(i, buf.subarray((i - b) * BLOCK, Math.min((i - b + 1) * BLOCK, buf.length)));
+      }
+      this.stats.requests++; this.stats.bytes += buf.length;
+    } catch (err) {
+      if (gen !== this.gen) return;
+      if (this.mode === 'range' && !this.bin && ++this.rangeFails >= 2) {
+        // Range worked for the first read but not now: carry on with the block files
+        this.mode = 'blocks'; this.rangeOk = false; this.probeNote = String(err && err.message || err); this.failed.clear();
+      } else
+      for (let i = b; i <= e; i++) { const n = (this.failed.get(i) || 0) + 1; this.failed.set(i, n); if (n === 3) this.onError('블록 ' + i + ' 받기 실패: ' + (err && err.message || err)); }
+    } finally {
+      if (gen === this.gen) { this.active--; for (let i = b; i <= e; i++) this.inflight.delete(i); this.stats.lastMs = this.now() - t0; this.stats.sumMs += this.stats.lastMs; this.onChange(); }
+    }
+  }
+  // Forget everything that was fetched (for watching the stream again). Responses still in flight are dropped.
+  reset(mode, cacheMode) {
+    this.gen++; this.blocks.clear(); this.inflight.clear(); this.failed.clear(); this.active = 0;
+    this.stats = { requests: 0, bytes: 0, chars: 0, rangeRequests: 0, blockRequests: 0, mergedBlocks: 0, lastMs: 0, sumMs: 0 };
+    if (mode) this.mode = mode; this.cacheMode = cacheMode;
+  }
+}
+
+// ---------------------------------------------------------------- deflate and header
+async function inflateRaw(u8) {
+  const ds = new DecompressionStream('deflate-raw');
+  return new Uint8Array(await new Response(new Blob([u8]).stream().pipeThrough(ds)).arrayBuffer());
+}
+function parseHeader(raw) {
+  const dv = new DataView(raw.buffer, raw.byteOffset, raw.byteLength);
+  const jl = dv.getUint32(0, true), meta = JSON.parse(new TextDecoder().decode(raw.subarray(4, 4 + jl)));
+  let p = 4 + jl, fileSize = 0;
+  const take = (Type, n) => { const bytes = n * Type.BYTES_PER_ELEMENT, a = new Type(raw.slice(p, p + bytes).buffer); p += bytes; return a; };
+  const TX = meta.tex, NM = TX.mips, G0 = TX.size / TX.page;
+  const assets = meta.assets.map((m, ai) => {
+    const n = m.tiles, offset = take(Uint32Array, n), length = take(Uint32Array, n), error = take(Float32Array, n), cds = take(Float32Array, n), u16 = take(Uint16Array, n * 10), u8 = take(Uint8Array, n * 2);
+    p += (-(n * 2)) & 3;
+    const pgrid = []; let cells = 0;
+    for (let k = 0; k < NM; k++) { const w = G0 >> k; pgrid.push(take(Uint16Array, w * w)); cells += w * w; }
+    p += (-(cells * 2)) & 3;
+    const np = m.pages, poff = take(Uint32Array, np), plen = take(Uint32Array, np);
+    const A = { index: ai, name: m.name, n, min: m.min, step: m.step, tris: m.tris, verts: m.verts, texel: m.texel, offset, length, error, cds,
+      firstChild: new Uint16Array(n), vcount: new Uint16Array(n), tcount: new Uint16Array(n), vbytes: new Uint16Array(n),
+      lo: new Float32Array(n * 3), hi: new Float32Array(n * 3), childCount: new Uint8Array(n), level: new Uint8Array(n),
+      state: new Uint8Array(n), wantFrame: new Int32Array(n).fill(-1), wantPrio: new Float32Array(n), vbuf: new Array(n), ibuf: new Array(n), raw: new Array(n),
+      mt: new Uint8Array(n), plist: new Array(n),
+      loaded: 0, gpuBytes: 0, maxLevel: 0, payloadBytes: 0,
+      // texture pages
+      np, pgrid, poff, plen, pmip: new Uint8Array(np), px: new Uint8Array(np), py: new Uint8Array(np) };
+    for (let i = 0; i < n; i++) {
+      A.firstChild[i] = u16[i * 10]; A.vcount[i] = u16[i * 10 + 1]; A.tcount[i] = u16[i * 10 + 2]; A.vbytes[i] = u16[i * 10 + 3];
+      for (let k = 0; k < 3; k++) { A.lo[i * 3 + k] = m.min[k] + u16[i * 10 + 4 + k] * m.step[k]; A.hi[i * 3 + k] = m.min[k] + u16[i * 10 + 7 + k] * m.step[k]; }
+      A.childCount[i] = u8[i * 2]; A.level[i] = u8[i * 2 + 1]; if (A.level[i] > A.maxLevel) A.maxLevel = A.level[i];
+      fileSize = Math.max(fileSize, offset[i] + length[i]);
+    }
+    for (let k = 0; k < NM; k++) { const w = G0 >> k, g = pgrid[k]; for (let c = 0; c < w * w; c++) if (g[c]) { const o = g[c] - 1; A.pmip[o] = k; A.px[o] = c % w; A.py[o] = (c / w) | 0; } }
+    for (let o = 0; o < np; o++) fileSize = Math.max(fileSize, poff[o] + plen[o]);
+    return A;
+  });
+  const instances = meta.instances.map((it, i) => { const A = assets[it.asset]; return { index: i, asset: A, pos: it.pos, rot: it.rot, scale: it.scale,
+    model: modelMat(it.pos, it.rot, it.scale), cos: Math.cos(it.rot), sin: Math.sin(it.rot), draws: [], drawStart: 0, fallback: 0, visible: false,
+    g: new Float32Array(A.n), gf: new Int32Array(A.n).fill(-9) }; });
+  let fullTris = 0, tiles = 0, pages = 0; for (const it of instances) fullTris += it.asset.tris; for (const a of assets) { tiles += a.n; pages += a.np; }
+  return { meta, assets, instances, fileSize, ground: meta.ground, fullTris, tiles, pages, tex: TX };
+}
+async function loadScene(store) {
+  if (store.mode === 'probe') await store.probe();
+  await store.ensure(0, 16);
+  const pre = store.slice(0, 16), magic = new TextDecoder().decode(pre.subarray(0, 8));
+  if (magic !== 'TSGW0002') throw new Error('장면 파일 머리말이 다릅니다: ' + magic);
+  const dv = new DataView(pre.buffer), zlen = dv.getUint32(8, true), rawLen = dv.getUint32(12, true);
+  await store.ensure(16, zlen);
+  const raw = await inflateRaw(store.slice(16, zlen));
+  if (raw.length !== rawLen) throw new Error('장면 색인 길이가 다릅니다');
+  const scene = parseHeader(raw); scene.headerBytes = 16 + zlen;
+  store.setFileSize(scene.fileSize);
+  return scene;
+}
+// A tile's inflated bytes: [u16 list length][u8 list mip][u8 0][u16 n][n x u16 page id] then the two codec streams.
+function splitTile(raw) {
+  const tl = raw[0] | (raw[1] << 8), n = raw[4] | (raw[5] << 8), pages = new Uint16Array(n);
+  for (let i = 0; i < n; i++) pages[i] = raw[6 + 2 * i] | (raw[7 + 2 * i] << 8);
+  return { mt: raw[2], pages, body: raw.subarray(2 + tl) };
+}
+// Decode one tile's codec bytes into the two (GPU-mapped or plain) byte arrays.
+function decodeTileInto(body, vcount, tcount, vbytes, vdst, idst) {
+  MeshoptDecoder.decodeVertexBuffer(vdst, vcount, VSTRIDE, body.subarray(0, vbytes));
+  MeshoptDecoder.decodeIndexBuffer(idst, tcount * 3, 2, body.subarray(vbytes));
+}
+
+// ---------------------------------------------------------------- virtual texture
+// Every scan keeps its 8K atlas as 256 px pages in mips 0..5. A page is one WebP image (colour on top, quarter-size normal x|y below).
+// Pages live in two shared atlas textures; a small page table per scan (32x32 with mips) says where the best loaded page for a cell is.
+// Which pages are needed comes from the geometry: every tile carries the list of pages it touches.
+const P_NONE = 0, P_DECODING = 1, P_DECODED = 2, P_RESIDENT = 3, P_FAILED = 4;
+const FB_KEEP = 32, FB_SCALE = 8, FB_QUIET = 16;   // feedback: images a page stays wanted for, size reduction, images without news before the view counts as settled
+class Textures {
+  constructor({ device, scene, store, slots = 14, decode, copy, release, now, onError }) {
+    this.device = device; this.scene = scene; this.store = store; this.S = slots; this.nslots = slots * slots;
+    this.decode = decode; this.copy = copy; this.release = release || (() => {}); this.now = now || (() => performance.now()); this.onError = onError || (() => {});
+    const T = scene.tex; this.T = T; this.NM = T.mips; this.G0 = T.size / T.page;
+    this.cw = T.w; this.ch = T.page + 2 * T.gutter; this.nw = T.nx2 + T.np + 2; this.nh = T.np + 2;
+    const use = GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT;
+    this.color = device.createTexture({ size: [slots * this.cw, slots * this.ch], format: 'rgba8unorm-srgb', usage: use });
+    this.normal = device.createTexture({ size: [slots * this.nw, slots * this.nh], format: 'rgba8unorm', usage: use });
+    this.gpuBytes = slots * slots * (this.cw * this.ch + this.nw * this.nh) * 4;
+    this.slotPage = new Int32Array(this.nslots).fill(-1); this.free = []; for (let i = this.nslots - 1; i >= 0; i--) this.free.push(i);
+    for (const A of scene.assets) {
+      A.pstate = new Uint8Array(A.np); A.pslot = new Int16Array(A.np).fill(-1); A.plast = new Int32Array(A.np).fill(-1e9); A.pwant = new Int32Array(A.np).fill(-1);
+      A.pprio = new Float32Array(A.np); A.psel = new Float32Array(A.np); A.pimg = new Array(A.np); A.pfail = new Uint8Array(A.np); A.pseen = new Int32Array(A.np).fill(-1e9); A.pcount = new Float32Array(A.np); A.pavg = new Float32Array(A.np); A.pever = new Uint8Array(A.np);
+      A.table = device.createTexture({ size: [this.G0, this.G0], mipLevelCount: this.NM, format: 'rgba8uint', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
+      A.tcpu = []; for (let m = 0; m < this.NM; m++) A.tcpu.push(new Uint8Array((this.G0 >> m) * (this.G0 >> m) * 4));
+      A.tableDirty = true; this.gpuBytes += this.G0 * this.G0 * 4 * 4 / 3;
+    }
+    this.frame = 0; this.gen = 0; this.fbGen = 0; this.quiet = 0; this.centre = null; this.wants = []; this.cand = []; this.ready = []; this.decoding = 0; this.maxDecode = 6; this.disabled = false; this.failures = 0;
+    this.stats = { resident: 0, pagesLoaded: 0, bytes: 0, decodeMs: 0, uploadMs: 0, uploads: 0, evictions: 0, missing: 0, needed: 0, full: false, peakNeeded: 0, samples: 0, sharpShare: 1, magShare: 0 };
+    this._tables();
+  }
+  // What the screen asked for: a small image read back from the GPU. Each sample names the page and mip its pixel wanted:
+  // r = page x | code << 5 (code 0..5 mip, 6 mip 0 with texels already larger than a pixel, 7 nothing),
+  // g = page y | scan << 5 | 128 when the next coarser page is blended in as well.
+  // Occluded surfaces, back faces and the mip of every pixel are accounted for, which a per-tile estimate cannot do.
+  feedback(d, w, h, bpr) {
+    const gen = ++this.fbGen, assets = this.scene.assets, NM = this.NM, G0 = this.G0, old = gen - FB_KEEP;
+    let samples = 0, sharp = 0, mag = 0, fresh = 0;
+    for (let y = 0; y < h; y++) {
+      let i = y * bpr;
+      for (let x = 0; x < w; x++, i += 2) {
+        const r = d[i], code = r >> 5; if (code === 7) continue;
+        const g = d[i + 1], A = assets[(g >> 5) & 3], m = code === 6 ? 0 : code; if (!A) continue;
+        const wm = G0 >> m, px = r & 31 & (wm - 1), py = g & 31 & (wm - 1); samples++; if (code === 6) mag++;
+        const j = (py * wm + px) * 4, e = A.tcpu[m]; if (e[j + 3] && e[j + 2] === m) sharp++;
+        let o = A.pgrid[m][py * wm + px] - 1;
+        if (o >= 0) { if (A.pseen[o] !== gen) { if (A.pseen[o] <= old) fresh++; A.pseen[o] = gen; A.pcount[o] = 0; } A.pcount[o]++; }
+        if ((g & 128) && m + 1 < NM) {
+          o = A.pgrid[m + 1][(py >> 1) * (wm >> 1) + (px >> 1)] - 1;
+          if (o >= 0) { if (A.pseen[o] !== gen) { if (A.pseen[o] <= old) fresh++; A.pseen[o] = gen; A.pcount[o] = 0; } A.pcount[o]++; }
+        }
+      }
+    }
+    const ci = (h >> 1) * bpr + (w >> 1) * 2, cc = d[ci] >> 5;
+    this.centre = cc !== 7 ? { asset: (d[ci + 1] >> 5) & 3, mip: cc === 6 ? 0 : cc, x: d[ci] & 31, y: d[ci + 1] & 31, mag: cc === 6 } : null;
+    const st = this.stats; st.samples = samples; st.sharpShare = samples ? sharp / samples : 1; st.magShare = samples ? mag / samples : 0;
+    this.quiet = fresh ? 0 : this.quiet + 1;
+    // screen share of each page, smoothed over the jittered images: this decides who keeps a slot when the atlas is full
+    for (const A of assets) { const seen = A.pseen, cnt = A.pcount, avg = A.pavg; for (let o = 0; o < A.np; o++) avg[o] += ((seen[o] === gen ? cnt[o] : 0) - avg[o]) * 0.25; }
+  }
+  // Pages wanted now: what a recent feedback image asked for, and the two coarsest mips of every scan (5 pages), which are
+  // what a surface shows until its own page has arrived. Nothing in between is fetched: that would be bytes for a moment's use.
+  begin(frame) {
+    this.frame = frame; this.wants.length = 0; const st = this.stats; st.missing = 0;
+    const old = this.fbGen - FB_KEEP, top = this.NM - 2, cand = this.cand; cand.length = 0;
+    for (const A of this.scene.assets) for (let o = 0; o < A.np; o++) {
+      const pinned = A.pmip[o] >= top;
+      if (A.pseen[o] <= old && !pinned) continue;
+      // a page that already has a slot keeps it unless another covers clearly more of the screen: twice the samples and 1.5 more.
+      // Without that margin, pages that only a pixel or two touch trade places for ever at the limit (seen: 933 decodes for a 169-page view).
+      const held = A.pstate[o] !== P_NONE && A.pstate[o] !== P_FAILED;   // has a slot or is on its way to one
+      A.psel[o] = pinned ? 1e9 : A.pavg[o] * (1 + 0.25 * A.pmip[o]) * (held ? 2 : 1) + (held ? 1.5 : 0);
+      A.pprio[o] = (pinned ? 1e9 : 0) + A.pmip[o] * 1e6 + A.pavg[o];   // fetch and upload order: coarse first
+      cand.push(A.index * 65536 + o);
+    }
+    st.needed = cand.length; st.full = cand.length > this.nslots;
+    if (st.full) { const as = this.scene.assets; cand.sort((a, b) => as[b >> 16].psel[b & 65535] - as[a >> 16].psel[a & 65535]); cand.length = this.nslots; }
+    for (const k of cand) {
+      const A = this.scene.assets[k >> 16], o = k & 65535; A.plast[o] = frame;
+      if (A.pstate[o] !== P_RESIDENT && A.pstate[o] !== P_FAILED) { st.missing++; if (A.pstate[o] === P_NONE) this.wants.push(k); }
+    }
+  }
+  // Add the blocks of wanted pages to the request list (coarse mips first); start decoding pages whose bytes are here.
+  request(need, needSet) {
+    const st = this.stats; if (st.needed > st.peakNeeded) st.peakNeeded = st.needed;
+    if (this.disabled || !this.wants.length) return;
+    const assets = this.scene.assets, store = this.store;
+    this.wants.sort((a, b) => assets[b >> 16].pprio[b & 65535] - assets[a >> 16].pprio[a & 65535]);
+    for (const k of this.wants) {
+      const A = assets[k >> 16], o = k & 65535; if (A.pstate[o] !== P_NONE) continue;
+      const off = A.poff[o], len = A.plen[o];
+      if (store.hasRange(off, len)) { if (this.decoding < this.maxDecode) this._decode(A, o); continue; }
+      for (let b = Math.floor(off / BLOCK), e = Math.floor((off + len - 1) / BLOCK); b <= e; b++) if (!store.has(b) && !needSet.has(b)) { needSet.add(b); need.push(b); }
+    }
+  }
+  async _decode(A, o) {
+    const gen = this.gen, t0 = this.now(); A.pstate[o] = P_DECODING; this.decoding++;
+    try {
+      const img = await this.decode(this.store.slice(A.poff[o], A.plen[o]));
+      if (gen !== this.gen) { this.release(img); return; }
+      A.pimg[o] = img; A.pstate[o] = P_DECODED; this.ready.push(A.index * 65536 + o); this.stats.decodeMs += this.now() - t0;
+    } catch (e) {
+      if (gen !== this.gen) return;
+      A.pstate[o] = ++A.pfail[o] >= 2 ? P_FAILED : P_NONE;
+      if (++this.failures === 3) { this.disabled = true; this.onError('텍스처 페이지를 풀지 못해서 텍스처 없이 그립니다: ' + (e && e.message || e)); }
+    } finally { if (gen === this.gen) { this.decoding--; this.store.onChange(); } }
+  }
+  _slot() {
+    if (this.free.length) return this.free.pop();
+    // evict the page that has gone unused the longest; never one that this view needs
+    const assets = this.scene.assets; let best = -1, bestLast = this.frame - 1;
+    for (let s = 0; s < this.nslots; s++) { const k = this.slotPage[s]; if (k < 0) continue; const last = assets[k >> 16].plast[k & 65535]; if (last < bestLast) { bestLast = last; best = s; } }
+    if (best < 0) return -1;
+    const k = this.slotPage[best], A = assets[k >> 16], o = k & 65535;
+    A.pstate[o] = P_NONE; A.pslot[o] = -1; A.tableDirty = true; this.slotPage[best] = -1; this.stats.evictions++; this.stats.resident--;
+    return best;
+  }
+  // Copy decoded pages into the atlases, at most budgetMs of main-thread time per call, then refresh the page tables.
+  upload(budgetMs) {
+    const assets = this.scene.assets, t0 = this.now(); let n = 0;
+    if (this.ready.length) {
+      this.ready.sort((a, b) => assets[a >> 16].pprio[a & 65535] - assets[b >> 16].pprio[b & 65535]);
+      while (this.ready.length) {
+        const k = this.ready.pop(), A = assets[k >> 16], o = k & 65535, img = A.pimg[o]; A.pimg[o] = undefined;
+        const s = A.plast[o] >= this.frame - 30 ? this._slot() : -1;   // a page nobody has wanted for a while is dropped
+        if (s < 0) { this.release(img); A.pstate[o] = P_NONE; if (A.plast[o] >= this.frame - 30) this.stats.full = true; continue; }
+        try {
+          const sx = s % this.S, sy = (s / this.S) | 0;
+          this.copy(img, 0, 0, this.color, sx * this.cw, sy * this.ch, this.cw, this.ch);
+          this.copy(img, 0, this.T.ny, this.normal, sx * this.nw, sy * this.nh, this.nw, this.nh);
+          A.pstate[o] = P_RESIDENT; A.pslot[o] = s; this.slotPage[s] = k; A.tableDirty = true;
+          this.stats.resident++; this.stats.uploads++; if (!A.pever[o]) { A.pever[o] = 1; this.stats.pagesLoaded++; this.stats.bytes += A.plen[o]; }
+        } catch (e) {
+          this.free.push(s); A.pstate[o] = P_FAILED;
+          if (++this.failures === 3) { this.disabled = true; this.onError('텍스처 페이지를 GPU에 올리지 못해서 텍스처 없이 그립니다: ' + (e && e.message || e)); }
+        }
+        this.release(img); n++;
+        if (this.now() - t0 > budgetMs) break;
+      }
+      this.stats.uploadMs += this.now() - t0;
+    }
+    this._tables();
+    return n;
+  }
+  // Page table entry for a cell at mip m: [slot x, slot y, mip of the page found there, 255], falling back to coarser mips.
+  _tables() {
+    for (const A of this.scene.assets) {
+      if (!A.tableDirty) continue; A.tableDirty = false;
+      for (let m = this.NM - 1; m >= 0; m--) {
+        const w = this.G0 >> m, a = A.tcpu[m], g = A.pgrid[m], up = m + 1 < this.NM ? A.tcpu[m + 1] : null;
+        for (let y = 0; y < w; y++) for (let x = 0; x < w; x++) {
+          const i = (y * w + x) * 4, o = g[y * w + x] - 1;
+          if (o >= 0 && A.pstate[o] === P_RESIDENT) { const s = A.pslot[o]; a[i] = s % this.S; a[i + 1] = (s / this.S) | 0; a[i + 2] = m; a[i + 3] = 255; }
+          else if (up) { const j = ((y >> 1) * (w >> 1) + (x >> 1)) * 4; a[i] = up[j]; a[i + 1] = up[j + 1]; a[i + 2] = up[j + 2]; a[i + 3] = up[j + 3]; }
+          else { a[i] = a[i + 1] = a[i + 2] = a[i + 3] = 0; }
+        }
+        this.device.queue.writeTexture({ texture: A.table, mipLevel: m }, a, { bytesPerRow: w * 4 }, [w, w]);
+      }
+    }
+  }
+  // Mip of the page that is shown where mip m of cell (x, y) was wanted (-1: nothing loaded yet).
+  shownMip(A, m, x, y) { const j = (y * (this.G0 >> m) + x) * 4, a = A.tcpu[m]; return a[j + 3] ? a[j + 2] : -1; }
+  // still learning what the view needs: the feedback images have not gone a full round without naming a new page
+  get learning() { return !this.disabled && this.quiet < FB_QUIET; }
+  get busy() { return this.decoding > 0 || this.ready.length > 0; }
+  reset() {
+    this.gen++; for (const A of this.scene.assets) {
+      for (let o = 0; o < A.np; o++) if (A.pimg[o]) { this.release(A.pimg[o]); A.pimg[o] = undefined; }
+      A.pstate.fill(0); A.pslot.fill(-1); A.plast.fill(-1e9); A.pwant.fill(-1); A.pfail.fill(0); A.pseen.fill(-1e9); A.pavg.fill(0); A.pcount.fill(0); A.pever.fill(0); A.tableDirty = true;
+    }
+    this.slotPage.fill(-1); this.free.length = 0; for (let i = this.nslots - 1; i >= 0; i--) this.free.push(i);
+    this.ready.length = 0; this.decoding = 0; this.disabled = false; this.failures = 0;
+    Object.assign(this.stats, { resident: 0, pagesLoaded: 0, bytes: 0, decodeMs: 0, uploadMs: 0, uploads: 0, evictions: 0, missing: 0, needed: 0, full: false, peakNeeded: 0, samples: 0, sharpShare: 1, magShare: 0 });
+    this.quiet = 0; this.centre = null;
+    this._tables();
+  }
+}
+
+// ---------------------------------------------------------------- streaming world (LOD cut with geomorph, requests, decode)
+class World {
+  constructor({ scene, store, device, tex, now, onError }) {
+    this.scene = scene; this.store = store; this.device = device; this.tex = tex || null; this.now = now || (() => performance.now()); this.onError = onError || (() => {});
+    this.frame = 0; this.inflating = 0; this.maxInflate = 8; this.ready = []; this.gen = 0;
+    this.drawData = new Float32Array(4 * 1024); this.drawCount = 1;
+    this.stats = { tilesLoaded: 0, gpuBytes: 0, payloadBytes: 0, decodeMs: 0, decodeCount: 0, inflateMs: 0, trisDrawn: 0, leafTris: 0, draws: 0, fallback: 0, wanted: 0, visibleInstances: 0, cutTiles: 0, maxLevelDrawn: 0, morphing: 0, texMissing: 0 };
+  }
+  _planes(inst, cam) {
+    const m = mul4(cam.viewProj, inst.model), P = new Float32Array(20);
+    const row = (i) => [m[i], m[4 + i], m[8 + i], m[12 + i]];
+    const r0 = row(0), r1 = row(1), r2 = row(2), r3 = row(3);
+    const set = (k, a, b, s) => { const x = a[0] + s * b[0], y = a[1] + s * b[1], z = a[2] + s * b[2], w = a[3] + s * b[3], l = Math.hypot(x, y, z) || 1; P[k * 4] = x / l; P[k * 4 + 1] = y / l; P[k * 4 + 2] = z / l; P[k * 4 + 3] = w / l; };
+    set(0, r3, r0, 1); set(1, r3, r0, -1); set(2, r3, r1, 1); set(3, r3, r1, -1); set(4, r3, r2, -1);
+    return P;
+  }
+  // 0: outside even with the margin, 1: only inside the margin, 2: inside the frustum
+  _frustum(A, t, P, marginK) {
+    const lo = A.lo, hi = A.hi, i = t * 3; let res = 2;
+    const diag = marginK * Math.hypot(hi[i] - lo[i], hi[i + 1] - lo[i + 1], hi[i + 2] - lo[i + 2]);
+    for (let k = 0; k < 20; k += 4) {
+      const d = P[k] * (P[k] > 0 ? hi[i] : lo[i]) + P[k + 1] * (P[k + 1] > 0 ? hi[i + 1] : lo[i + 1]) + P[k + 2] * (P[k + 2] > 0 ? hi[i + 2] : lo[i + 2]) + P[k + 3];
+      if (d < -diag) return 0; if (d < 0) res = 1;
+    }
+    return res;
+  }
+  _dist(A, t, c) {
+    const i = t * 3, dx = Math.max(A.lo[i] - c[0], 0, c[0] - A.hi[i]), dy = Math.max(A.lo[i + 1] - c[1], 0, c[1] - A.hi[i + 1]), dz = Math.max(A.lo[i + 2] - c[2], 0, c[2] - A.hi[i + 2]);
+    return Math.hypot(dx, dy, dz);
+  }
+  _want(A, t, prio, wants) {
+    if (A.state[t] === READY || A.state[t] === FAILED) return;
+    if (A.wantFrame[t] !== this.frame) { A.wantFrame[t] = this.frame; A.wantPrio[t] = prio; wants.push(A.index * 65536 + t); } else if (prio > A.wantPrio[t]) A.wantPrio[t] = prio;
+  }
+  _draw(m, ds, level) {
+    let n = this.drawCount++;
+    if (n * 4 + 4 > this.drawData.length) { const a = new Float32Array(this.drawData.length * 2); a.set(this.drawData); this.drawData = a; }
+    this.drawData[n * 4] = m; this.drawData[n * 4 + 1] = ds; this.drawData[n * 4 + 2] = level; this.drawData[n * 4 + 3] = 0;
+  }
+  // Choose what to draw for this camera and what to fetch next. tau is the allowed error in pixels, dtMs the time since the last call.
+  // Geomorph: a tile's children first appear lying on the tile's own surface (morph 0) and slide to their own shape (morph 1) in
+  // MORPH_MS; they may refine further only when that has finished. Coarsening runs the same thing backwards, finest level first.
+  update(cam, tau, dtMs, opts) {
+    this.frame++;
+    const frame = this.frame, wants = [], st = this.stats, tex = this.tex, morphOn = !opts || opts.morph !== false, step = Math.max(0, Math.min(100, dtMs || 0)) / MORPH_MS;
+    const hold = opts && opts.hold !== undefined ? opts.hold : -1;   // tests only: draw every tile at this morph value
+    st.trisDrawn = 0; st.leafTris = 0; st.draws = 0; st.fallback = 0; st.visibleInstances = 0; st.cutTiles = 0; st.maxLevelDrawn = 0; st.morphing = 0;
+    this.drawCount = 0; this._draw(1, 0, 0);   // record 0: the ground
+    if (tex) tex.begin(frame);
+    for (const inst of this.scene.instances) {
+      const A = inst.asset; inst.draws.length = 0; inst.drawStart = this.drawCount; inst.fallback = 0; inst.visible = false;
+      const P = this._planes(inst, cam);
+      if (this._frustum(A, 0, P, 0) === 0) continue;
+      inst.visible = true; st.visibleInstances++;
+      if (A.state[0] !== READY) { this._want(A, 0, 1e30, wants); st.fallback++; continue; }
+      // camera in the asset's own space; screen error = error / distance * K (scale cancels)
+      const dx = (cam.eye[0] - inst.pos[0]) / inst.scale, dy = (cam.eye[1] - inst.pos[1]) / inst.scale, dz = (cam.eye[2] - inst.pos[2]) / inst.scale;
+      const c = [inst.cos * dx - inst.sin * dz, dy, inst.sin * dx + inst.cos * dz];
+      const G = inst.g, GF = inst.gf;
+      const visit = (t, m, ds, allow) => {   // m, ds: morph value and morph scale this tile is drawn with (set by its parent)
+        const nch = A.childCount[t], dist = Math.max(this._dist(A, t, c), 1e-6); let late = false;
+        if (nch) {
+          const sse = A.error[t] / dist * cam.K, f = A.firstChild[t]; let want = false;
+          if (sse > tau) {
+            want = allow;
+            for (let ch = f; ch < f + nch; ch++) {
+              const vis = this._frustum(A, ch, P, 0.25);
+              if (vis && A.state[ch] !== READY) { this._want(A, ch, vis === 2 ? sse : sse * 0.25, wants); if (vis === 2) { if (allow) late = true; want = false; } }
+            }
+          }
+          let g = G[t];
+          if (GF[t] !== frame - 1) g = want ? 1 : 0;                       // was not on screen in the last frame: nothing to animate
+          else if (want) g = morphOn && sse <= 8 * tau ? Math.min(1, g + step * Math.max(1, sse / (2 * tau))) : 1;
+          else if (g > 0) {
+            let hold = false;
+            for (let ch = f; ch < f + nch; ch++) {
+              if (A.state[ch] !== READY) { if (this._frustum(A, ch, P, 0) === 2) { g = 0; break; } continue; }
+              if (A.childCount[ch] && G[ch] > 0 && GF[ch] === frame - 1) hold = true;   // finer levels fold back first
+            }
+            if (g > 0 && !hold) g = morphOn ? Math.max(0, g - step) : 0;
+          }
+          G[t] = g; GF[t] = frame;
+          if (g > 0) {
+            if (g < 1 || !want) st.morphing++;
+            const deeper = want && g >= 1, cs = A.cds[t];
+            for (let ch = f; ch < f + nch; ch++) if (A.state[ch] === READY && this._frustum(A, ch, P, 0) === 2) visit(ch, g, cs, deeper);
+            return;
+          }
+        }
+        inst.draws.push(t); this._draw(hold >= 0 && A.level[t] > 0 ? hold : m, ds, A.level[t]);
+        const tc = A.tcount[t]; st.trisDrawn += tc; st.draws++; st.cutTiles++; if (!nch) st.leafTris += tc;
+        if (A.level[t] > st.maxLevelDrawn) st.maxLevelDrawn = A.level[t];
+        if (late) { inst.fallback++; st.fallback++; }
+      };
+      visit(0, 1, 0, true);
+    }
+    // requests: highest screen error first, then texture pages (coarse mips first)
+    const assets = this.scene.assets;
+    wants.sort((a, b) => assets[b >> 16].wantPrio[b & 65535] - assets[a >> 16].wantPrio[a & 65535]);
+    st.wanted = wants.length;
+    const need = [], needSet = new Set();
+    for (const w of wants) {
+      const A = assets[w >> 16], t = w & 65535;
+      if (A.state[t] !== NONE) continue;
+      const off = A.offset[t], len = A.length[t];
+      if (this.store.hasRange(off, len)) { if (this.inflating < this.maxInflate) this._inflate(A, t); continue; }
+      for (let b = Math.floor(off / BLOCK), e = Math.floor((off + len - 1) / BLOCK); b <= e; b++) if (!this.store.has(b) && !needSet.has(b)) { needSet.add(b); need.push(b); }
+    }
+    if (tex) { tex.request(need, needSet); st.texMissing = tex.disabled ? 0 : tex.stats.missing; }
+    this.store.pump(need, needSet);
+    return st;
+  }
+  async _inflate(A, t) {
+    const gen = this.gen; A.state[t] = INFLATING; this.inflating++;
+    try {
+      const t0 = this.now(), raw = await inflateRaw(this.store.slice(A.offset[t], A.length[t]));
+      if (gen !== this.gen) return;
+      this.stats.inflateMs += this.now() - t0;
+      A.raw[t] = raw; A.state[t] = INFLATED; this.ready.push(A.index * 65536 + t);
+    } catch (e) {
+      if (gen !== this.gen) return;
+      A.state[t] = FAILED; this.onError('타일 풀기 실패 (' + A.name + ' #' + t + '): ' + (e && e.message || e));
+    } finally { if (gen === this.gen) { this.inflating--; this.store.onChange(); } }
+  }
+  // Decode inflated tiles straight into mapped GPU buffers, then copy decoded texture pages; at most budgetMs of main-thread time per call.
+  upload(budgetMs) {
+    const t0 = this.now(); let n = 0;
+    if (this.ready.length) {
+      const assets = this.scene.assets;
+      this.ready.sort((a, b) => assets[a >> 16].wantPrio[a & 65535] - assets[b >> 16].wantPrio[b & 65535]);
+      while (this.ready.length) {
+        const w = this.ready.pop(), A = assets[w >> 16], t = w & 65535, raw = A.raw[t]; A.raw[t] = undefined;
+        try {
+          const vc = A.vcount[t], tc = A.tcount[t], isz = (tc * 6 + 3) & ~3, sp = splitTile(raw);
+          const vb = this.device.createBuffer({ size: vc * VSTRIDE, usage: GPUBufferUsage.VERTEX, mappedAtCreation: true });
+          const ib = this.device.createBuffer({ size: isz, usage: GPUBufferUsage.INDEX, mappedAtCreation: true });
+          decodeTileInto(sp.body, vc, tc, A.vbytes[t], new Uint8Array(vb.getMappedRange()), new Uint8Array(ib.getMappedRange()));
+          vb.unmap(); ib.unmap();
+          A.vbuf[t] = vb; A.ibuf[t] = ib; A.mt[t] = sp.mt; A.plist[t] = sp.pages; A.state[t] = READY; A.loaded++; A.gpuBytes += vc * VSTRIDE + isz;
+          this.stats.tilesLoaded++; this.stats.gpuBytes += vc * VSTRIDE + isz; this.stats.payloadBytes += A.length[t]; this.stats.decodeCount++;
+        } catch (e) { A.state[t] = FAILED; this.onError('타일 디코드 실패 (' + A.name + ' #' + t + '): ' + (e && e.message || e)); }
+        n++;
+        if (this.now() - t0 > budgetMs) break;
+      }
+      this.stats.decodeMs += this.now() - t0;
+    }
+    if (this.tex) n += this.tex.upload(Math.max(1, budgetMs - (this.now() - t0)));
+    return n;
+  }
+  get busy() { return this.inflating > 0 || this.ready.length > 0 || this.store.active > 0 || (!!this.tex && this.tex.busy); }
+  // Nearest drawn tile box hit by a world-space ray: { point, inst, tile, t } or null. Tile-box accuracy.
+  hit(o, d) {
+    let best = Infinity, res = null;
+    for (const inst of this.scene.instances) {
+      const A = inst.asset, s = inst.scale, c = inst.cos, n = inst.sin;
+      const ox = o[0] - inst.pos[0], oy = o[1] - inst.pos[1], oz = o[2] - inst.pos[2];
+      const lo = [(c * ox - n * oz) / s, oy / s, (n * ox + c * oz) / s], ld = [(c * d[0] - n * d[2]) / s, d[1] / s, (n * d[0] + c * d[2]) / s];
+      for (const t of inst.draws) {
+        let t0 = 0, t1 = Infinity;
+        for (let k = 0; k < 3; k++) {
+          const a = A.lo[t * 3 + k], b = A.hi[t * 3 + k];
+          if (Math.abs(ld[k]) < 1e-9) { if (lo[k] < a || lo[k] > b) { t0 = Infinity; break; } continue; }
+          let x0 = (a - lo[k]) / ld[k], x1 = (b - lo[k]) / ld[k]; if (x0 > x1) { const y = x0; x0 = x1; x1 = y; }
+          if (x0 > t0) t0 = x0; if (x1 < t1) t1 = x1; if (t0 > t1) break;
+        }
+        if (t0 <= t1 && t0 < best) { best = t0; res = { inst, tile: t, t: (t0 + t1) / 2 }; }
+      }
+    }
+    if (res) res.point = [o[0] + d[0] * res.t, o[1] + d[1] * res.t, o[2] + d[2] * res.t];
+    return res;
+  }
+  pick(o, d) { const h = this.hit(o, d); return h ? h.point : null; }
+  // What the middle of the screen shows, for the readout: is the picture limited by the stream or by the scan itself?
+  centre(cam) {
+    const h = this.hit(cam.eye, cam.fwd); if (!h) return null;
+    const A = h.inst.asset, t = h.tile, s = h.inst.scale, px = h.t / cam.K, texel = A.texel * s, tex = this.tex;
+    const r = { name: A.name, level: A.level[t], maxLevel: A.maxLevel, leaf: !A.childCount[t], dist: h.t, pixel: px, texel, needMip: 0, haveMip: -1,
+      edge: Math.sqrt(2 * (A.hi[t * 3] - A.lo[t * 3]) * (A.hi[t * 3 + 2] - A.lo[t * 3 + 2]) / Math.max(1, A.tcount[t])) * s };
+    const c = tex && !tex.disabled ? tex.centre : null;
+    if (c && c.asset === A.index) { r.needMip = c.mip; r.haveMip = tex.shownMip(A, c.mip, c.x, c.y); r.mag = c.mag; r.fb = true; }
+    return r;
+  }
+  // Drop every loaded tile (to watch the stream again).
+  reset() {
+    this.gen++; this.inflating = 0; this.ready.length = 0;
+    for (const A of this.scene.assets) {
+      for (let t = 0; t < A.n; t++) { if (A.vbuf[t]) { A.vbuf[t].destroy(); A.ibuf[t].destroy(); A.vbuf[t] = A.ibuf[t] = undefined; } A.raw[t] = undefined; A.plist[t] = undefined; }
+      A.state.fill(0); A.wantFrame.fill(-1); A.loaded = 0; A.gpuBytes = 0;
+    }
+    for (const inst of this.scene.instances) { inst.g.fill(0); inst.gf.fill(-9); }
+    if (this.tex) this.tex.reset();
+    Object.assign(this.stats, { tilesLoaded: 0, gpuBytes: 0, payloadBytes: 0, decodeMs: 0, decodeCount: 0, inflateMs: 0 });
+  }
+}
+
+// ---------------------------------------------------------------- renderer
+const LOD_COLORS = [[0.86, 0.25, 0.22], [0.93, 0.55, 0.16], [0.90, 0.80, 0.22], [0.42, 0.74, 0.30], [0.20, 0.68, 0.66], [0.26, 0.48, 0.86], [0.60, 0.38, 0.84]];
+const LOD_COLORS_CSS = LOD_COLORS.map((c) => 'rgb(' + c.map((v) => Math.round(Math.pow(v, 1 / 2.2) * 255)).join(',') + ')');
+const MIP_BIAS_DEFAULT = 0;
+const WGSL = /* wgsl */`
+struct Frame {
+  viewProj : mat4x4f,
+  eye : vec4f,      // xyz camera, w ground height
+  right : vec4f,    // camera right * tan(half fov x)
+  up : vec4f,       // camera up * tan(half fov y)
+  fwd : vec4f,
+  sun : vec4f,      // xyz direction to the sun, w fog density
+  opts : vec4f,     // x: 1 = colour by LOD level, y: texture 0 off / 1 colour / 2 colour and normal map, z: 1 = show texture mip
+  atlas : vec4f,    // 1 / size of the colour atlas (xy) and of the normal atlas (zw), in texels
+};
+struct Draw {
+  model : mat4x4f,
+  qmin : vec4f,     // xyz lattice origin, w kind (0 rock, 1 ground)
+  qstep : vec4f,    // xyz lattice step, w scan index
+  tint : vec4f,
+};
+@group(0) @binding(0) var<uniform> F : Frame;
+@group(0) @binding(1) var samp : sampler;
+@group(0) @binding(2) var colorAtlas : texture_2d<f32>;
+@group(0) @binding(3) var normalAtlas : texture_2d<f32>;
+@group(1) @binding(0) var<uniform> D : Draw;
+@group(2) @binding(0) var pageTable : texture_2d<u32>;
+struct FOut {
+  @location(0) color : vec4f,
+  @location(1) want : vec4u,    // which texture page and mip this pixel asked for (read back at 1/8 size); see Textures.feedback
+};
+
+const SKY_TOP = vec3f(0.20, 0.42, 0.74);
+const SKY_HORIZON = vec3f(0.66, 0.78, 0.88);
+const SUN_COL = vec3f(1.0, 0.94, 0.84);
+const TEX_SIZE = __SIZE__.0;      // texels across the scan's atlas at mip 0
+const GRID0 = __GRID__;           // pages across at mip 0
+const TOP_MIP = __TOP__;
+const MIP_BIAS = __BIAS__;   // 0.5 picks the mip half a step finer than plain trilinear would
+const PAGE = __PAGE__.0;
+const GUT = __GUT__.0;
+const CSLOT = vec2f(__CW__.0, __CH__.0);   // one colour slot in the atlas
+const NSLOT = vec2f(__NW__.0, __NH__.0);   // one normal slot: x and y side by side as grey
+const NPAGE = __NP__.0;
+const NX2 = __NX2__.0;
+const LODC = array<vec3f, 7>(${LOD_COLORS.map((c) => 'vec3f(' + c.join(', ') + ')').join(', ')});
+
+fn skyColor(dir : vec3f) -> vec3f {
+  let h = clamp(dir.y, 0.0, 1.0);
+  var c = mix(SKY_HORIZON, SKY_TOP, pow(h, 0.55));
+  let s = max(dot(dir, F.sun.xyz), 0.0);
+  c += SUN_COL * (pow(s, 600.0) * 3.0 + pow(s, 12.0) * 0.12);
+  return c;
+}
+fn encode(c : vec3f) -> vec4f {
+  let m = c / (vec3f(1.0) + c * 0.25);
+  return vec4f(pow(m, vec3f(1.0 / 2.2)), 1.0);
+}
+fn octDecode(q : u32) -> vec3f {
+  let e = vec2f(f32(q & 255u), f32(q >> 8u)) / 255.0 * 2.0 - 1.0;
+  let z = 1.0 - abs(e.x) - abs(e.y);
+  let t = max(-z, 0.0);
+  let xy = e - select(vec2f(-t), vec2f(t), e >= vec2f(0.0));
+  return normalize(vec3f(xy, z));
+}
+
+struct VOut {
+  @builtin(position) pos : vec4f,
+  @location(0) world : vec3f,
+  @location(1) normal : vec3f,
+  @location(2) uv : vec2f,
+  @location(3) rec : vec4f,     // morph, level, spare, spare
+};
+// q: lattice position and packed normal. uv: texture coordinate. dz.x: distance along the normal to the parent tile's surface.
+// rec (one per draw): morph 0..1, scale of dz, LOD level.
+@vertex fn vsMesh(@location(0) q : vec4u, @location(1) uv : vec2f, @location(2) dz : vec2i, @location(3) rec : vec4f) -> VOut {
+  var o : VOut;
+  let n = octDecode(q.w);
+  // geomorph: at morph 0 the vertex lies on the surface of the coarser tile it replaces, at 1 in its own place
+  let local = D.qmin.xyz + vec3f(q.xyz) * D.qstep.xyz + n * (f32(dz.x) * rec.y * (1.0 - rec.x));
+  let world = D.model * vec4f(local, 1.0);
+  o.world = world.xyz;
+  o.normal = (D.model * vec4f(n, 0.0)).xyz;
+  o.uv = uv;
+  o.rec = vec4f(rec.x, rec.z, 0.0, 0.0);
+  o.pos = F.viewProj * world;
+  return o;
+}
+fn gridLine(p : vec2f, cell : f32) -> f32 {
+  let g = p / cell;
+  let w = fwidth(g);
+  let a = abs(fract(g - 0.5) - 0.5) / max(w, vec2f(1e-5));
+  let fade = clamp(1.0 - max(w.x, w.y) * 1.5, 0.0, 1.0);
+  return (1.0 - clamp(min(a.x, a.y), 0.0, 1.0)) * fade;
+}
+// Page table: which atlas slot holds the best loaded page for this place at this mip. xy slot, z mip of that page, w 255 when there is one.
+fn pageEntry(uv : vec2f, mip : i32) -> vec4u {
+  let w = GRID0 >> u32(mip);
+  let c = clamp(vec2i(uv * f32(w)), vec2i(0), vec2i(i32(w) - 1));
+  return textureLoad(pageTable, c, mip);
+}
+fn pageLocal(uv : vec2f, e : vec4u) -> vec2f {   // 0..1 inside the page the entry points to
+  let w = f32(GRID0 >> e.z);
+  let c = clamp(floor(uv * w), vec2f(0.0), vec2f(w - 1.0));
+  return uv * w - c;
+}
+fn pageColor(uv : vec2f, e : vec4u) -> vec3f {
+  let p = pageLocal(uv, e) * PAGE;
+  return textureSampleLevel(colorAtlas, samp, (vec2f(e.xy) * CSLOT + vec2f(GUT) + p) * F.atlas.xy, 0.0).rgb;
+}
+fn pageNormal(uv : vec2f, e : vec4u) -> vec2f {
+  let p = vec2f(e.xy) * NSLOT + vec2f(1.0) + pageLocal(uv, e) * NPAGE;
+  let x = textureSampleLevel(normalAtlas, samp, p * F.atlas.zw, 0.0).r;
+  let y = textureSampleLevel(normalAtlas, samp, (p + vec2f(NX2, 0.0)) * F.atlas.zw, 0.0).r;
+  return vec2f(x, y) * 2.0 - 1.0;
+}
+@fragment fn fsMesh(v : VOut) -> FOut {
+  // every screen derivative is taken here, before any branch
+  let dp1 = dpdx(v.world);
+  let dp2 = dpdy(v.world);
+  let uvt = v.uv * TEX_SIZE;
+  let du1 = dpdx(uvt);
+  let du2 = dpdy(uvt);
+  let l1 = gridLine(v.world.xz, 1.0);
+  let l10 = gridLine(v.world.xz, 10.0);
+
+  let toEye = F.eye.xyz - v.world;
+  let dist = length(toEye);
+  let V = toEye / max(dist, 1e-5);
+  var n = vec3f(0.0, 1.0, 0.0);
+  var albedo = D.tint.rgb;
+  var want = vec4u(224u, 0u, 0u, 0u);   // nothing wanted
+  if (D.qmin.w < 0.5) {
+    // the face normal only decides which side we look at; shading uses the scan's own vertex normal, the same at every LOD level
+    var fn_ = normalize(cross(dp1, dp2));
+    if (dot(fn_, V) < 0.0) { fn_ = -fn_; }
+    n = normalize(v.normal);
+    if (dot(n, fn_) < 0.0) { n = -n; }
+    let up = clamp(n.y, 0.0, 1.0);
+    var shown = 5.0;
+    if (F.opts.y > 0.5) {
+      let rho = log2(max(max(length(du1), length(du2)), 1e-8));   // texels per pixel, as a power of two
+      let rawLod = rho - MIP_BIAS;
+      let lod = clamp(rawLod, 0.0, f32(TOP_MIP));
+      let m0 = i32(floor(lod));
+      let f = lod - f32(m0);
+      // the next coarser mip is blended in only over the outer half of each mip's range, so only that half asks for its page
+      let fb = clamp(f * 2.0 - 1.0, 0.0, 1.0);
+      let cell = min(vec2u(v.uv * f32(GRID0 >> u32(m0))), vec2u((GRID0 >> u32(m0)) - 1u));
+      want = vec4u(cell.x | (select(u32(m0), 6u, rho < 0.0) << 5u), cell.y | (u32(D.qstep.w) << 5u) | select(0u, 128u, fb > 0.0 && m0 < i32(TOP_MIP)), 0u, 0u);
+      let e0 = pageEntry(v.uv, m0);
+      let e1 = pageEntry(v.uv, min(m0 + 1, i32(TOP_MIP)));
+      if (e0.w > 0u && e1.w > 0u) {
+        albedo = pageColor(v.uv, e0);
+        if (fb > 0.0) { albedo = mix(albedo, pageColor(v.uv, e1), fb); }
+        shown = mix(f32(e0.z), f32(e1.z), fb);
+        if (F.opts.y > 1.5) {
+          // tangent frame from screen derivatives (no tangents are sent); the map is OpenGL style, v runs down the image
+          var ev = e0;
+          if (fb > 0.5) { ev = e1; }
+          let t = pageNormal(v.uv, ev);
+          let dp2perp = cross(dp2, n);
+          let dp1perp = cross(n, dp1);
+          let s = sign(dot(dp1, dp2perp));
+          let T = (dp2perp * du1.x + dp1perp * du2.x) * s;
+          let B = (dp2perp * du1.y + dp1perp * du2.y) * s;
+          let inv = inverseSqrt(max(max(dot(T, T), dot(B, B)), 1e-20));
+          let z = sqrt(max(1.0 - dot(t, t), 0.0));
+          n = normalize(T * (inv * t.x) - B * (inv * t.y) + n * z);
+        }
+      } else {
+        albedo = mix(albedo * 0.66, albedo * 1.08, up);
+      }
+    } else {
+      albedo = mix(albedo * 0.66, albedo * 1.08, up);
+    }
+    if (F.opts.x > 0.5) { albedo = LODC[min(u32(v.rec.y + 0.5), 6u)] * mix(0.55, 0.8, up) * mix(0.6, 1.0, v.rec.x); }
+    if (F.opts.z > 0.5) { albedo = mix(LODC[min(u32(shown), 6u)], LODC[min(u32(shown) + 1u, 6u)], fract(shown)) * 0.7; }
+  } else {
+    albedo = mix(albedo, albedo * 0.86, l1 * 0.5);
+    albedo = mix(albedo, albedo * 0.66, l10);
+  }
+  let ndl = max(dot(n, F.sun.xyz), 0.0);
+  let hemi = mix(vec3f(0.20, 0.17, 0.14), vec3f(0.36, 0.44, 0.56), n.y * 0.5 + 0.5);
+  var c = albedo * (SUN_COL * ndl * 1.9 + hemi * 0.6);
+  let fog = 1.0 - exp(-dist * F.sun.w);
+  c = mix(c, skyColor(normalize(vec3f(-V.x, 0.03, -V.z))), fog);
+  return FOut(encode(c), want);
+}
+
+struct SkyOut {
+  @builtin(position) pos : vec4f,
+  @location(0) ndc : vec2f,
+};
+@vertex fn vsSky(@builtin(vertex_index) i : u32) -> SkyOut {
+  var o : SkyOut;
+  let p = vec2f(f32((i << 1u) & 2u), f32(i & 2u)) * 2.0 - 1.0;
+  o.pos = vec4f(p, 0.0, 1.0);
+  o.ndc = p;
+  return o;
+}
+@fragment fn fsSky(v : SkyOut) -> @location(0) vec4f {
+  let dir = normalize(F.fwd.xyz + v.ndc.x * F.right.xyz + v.ndc.y * F.up.xyz);
+  var c = skyColor(dir);
+  if (dir.y < 0.0) { c = mix(SKY_HORIZON, vec3f(0.55, 0.60, 0.62), clamp(-dir.y * 4.0, 0.0, 1.0)); }
+  return encode(c);
+}`;
+// Second, tiny pass: keep one pixel in 8x8 of the page requests (a different one each frame) so the read-back stays small.
+const WGSL_FB = /* wgsl */`
+@group(0) @binding(0) var src : texture_2d<u32>;
+@group(0) @binding(1) var<uniform> J : vec4u;   // xy offset inside the 8x8 block, z block size
+@vertex fn vs(@builtin(vertex_index) i : u32) -> @builtin(position) vec4f {
+  return vec4f(vec2f(f32((i << 1u) & 2u), f32(i & 2u)) * 2.0 - 1.0, 0.0, 1.0);
+}
+@fragment fn fs(@builtin(position) p : vec4f) -> @location(0) vec4u {
+  let size = vec2i(textureDimensions(src));
+  return textureLoad(src, min(vec2i(p.xy) * i32(J.z) + vec2i(J.xy), size - vec2i(1)), 0);
+}`;
+const FB_JX = [0, 4, 2, 6, 1, 5, 3, 7, 0, 4, 2, 6, 1, 5, 3, 7], FB_JY = [0, 4, 6, 2, 3, 7, 5, 1, 4, 0, 2, 6, 7, 3, 1, 5];
+
+const SLOT = 256;
+class Renderer {
+  // tex: the Textures object, or null to draw without textures
+  constructor({ device, format, scene, tex, onError }) {
+    this.device = device; this.format = format; this.scene = scene; this.tex = tex || null; this.onError = onError || (() => {});
+    this.depth = null; this.depthW = 0; this.depthH = 0; this.gpuMs = null; this.tsBusy = false; this.ts = null; this.recBuf = null; this.recCap = 0;
+    this.fb = null; this.fbBusy = false; this.fbCount = 0; this.fbBytes = 0;
+  }
+  async init() {
+    const d = this.device, scene = this.scene, T = scene.tex, tex = this.tex;
+    const code = WGSL.replace('__BIAS__', (this.mipBias != null ? this.mipBias : MIP_BIAS_DEFAULT).toFixed(2)).replace('__SIZE__', T.size).replace('__GRID__', (T.size / T.page) + 'u').replace('__TOP__', (T.mips - 1) + 'u').replace('__PAGE__', T.page).replace('__GUT__', T.gutter)
+      .replace('__CW__', T.w).replace('__CH__', T.page + 2 * T.gutter).replace('__NW__', T.nx2 + T.np + 2).replace('__NH__', T.np + 2).replace('__NP__', T.np).replace('__NX2__', T.nx2);
+    const module = d.createShaderModule({ code });
+    if (module.getCompilationInfo) {
+      const info = await module.getCompilationInfo();
+      const errs = info.messages.filter((m) => m.type === 'error');
+      if (errs.length) throw new Error('셰이더 오류: ' + errs.map((m) => m.lineNum + ':' + m.linePos + ' ' + m.message).join(' / '));
+    }
+    const VF = GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, FR = GPUShaderStage.FRAGMENT;
+    const bgl0 = d.createBindGroupLayout({ entries: [{ binding: 0, visibility: VF, buffer: { type: 'uniform' } }, { binding: 1, visibility: FR, sampler: { type: 'filtering' } },
+      { binding: 2, visibility: FR, texture: { sampleType: 'float' } }, { binding: 3, visibility: FR, texture: { sampleType: 'float' } }] });
+    const bgl1 = d.createBindGroupLayout({ entries: [{ binding: 0, visibility: VF, buffer: { type: 'uniform', hasDynamicOffset: true, minBindingSize: 112 } }] });
+    const bgl2 = d.createBindGroupLayout({ entries: [{ binding: 0, visibility: FR, texture: { sampleType: 'uint' } }] });
+    const layout = d.createPipelineLayout({ bindGroupLayouts: [bgl0, bgl1, bgl2] });
+    const depthStencil = { format: 'depth32float', depthWriteEnabled: true, depthCompare: 'greater' };
+    this.meshPipe = await d.createRenderPipelineAsync({ layout,
+      vertex: { module, entryPoint: 'vsMesh', buffers: [
+        { arrayStride: VSTRIDE, attributes: [{ shaderLocation: 0, offset: 0, format: 'uint16x4' }, { shaderLocation: 1, offset: 8, format: 'unorm16x2' }, { shaderLocation: 2, offset: 12, format: 'sint16x2' }] },
+        { arrayStride: 16, stepMode: 'instance', attributes: [{ shaderLocation: 3, offset: 0, format: 'float32x4' }] }] },
+      fragment: { module, entryPoint: 'fsMesh', targets: [{ format: this.format }, { format: 'rg8uint' }] },
+      primitive: { topology: 'triangle-list', cullMode: 'none' }, depthStencil });
+    this.skyPipe = await d.createRenderPipelineAsync({ layout,
+      vertex: { module, entryPoint: 'vsSky' }, fragment: { module, entryPoint: 'fsSky', targets: [{ format: this.format }, { format: 'rg8uint', writeMask: 0 }] },
+      primitive: { topology: 'triangle-list' }, depthStencil: { format: 'depth32float', depthWriteEnabled: false, depthCompare: 'always' } });
+    this.frameBuf = d.createBuffer({ size: 176, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    this.frameData = new Float32Array(44);
+    const nslots = scene.instances.length + 1;
+    this.groundSlot = nslots - 1;
+    this.drawBuf = d.createBuffer({ size: nslots * SLOT, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    const data = new Float32Array(nslots * SLOT / 4);
+    let seed = 12345; const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+    for (const inst of scene.instances) {
+      const A = inst.asset, v = 0.85 + rnd() * 0.3, warm = rnd() * 0.06;
+      const base = A.index === 0 ? [0.33, 0.30, 0.26] : [(0.35 + warm) * v, 0.30 * v, (0.25 - warm) * v];
+      const o = inst.index * SLOT / 4;
+      data.set(inst.model, o); data.set([A.min[0], A.min[1], A.min[2], 0], o + 16); data.set([A.step[0], A.step[1], A.step[2], A.index], o + 20); data.set([base[0], base[1], base[2], 1], o + 24);
+    }
+    const G = 600, go = this.groundSlot * SLOT / 4;
+    data.set(modelMat([0, 0, 0], 0, 1), go); data.set([-G, scene.ground, -G, 1], go + 16); data.set([2 * G / 65535, 0, 2 * G / 65535, 0], go + 20); data.set([0.60, 0.49, 0.33, 1], go + 24);
+    d.queue.writeBuffer(this.drawBuf, 0, data);
+    // without textures: 1x1 stand-ins, and the shader is told not to sample
+    const stand = (format, usage) => d.createTexture({ size: [1, 1], format, usage: usage || GPUTextureUsage.TEXTURE_BINDING });
+    const color = tex ? tex.color : stand('rgba8unorm-srgb'), normal = tex ? tex.normal : stand('rgba8unorm');
+    this.atlasInv = [1 / color.width, 1 / color.height, 1 / normal.width, 1 / normal.height];
+    this.sampler = d.createSampler({ magFilter: 'linear', minFilter: 'linear', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' });
+    this.bg0 = d.createBindGroup({ layout: bgl0, entries: [{ binding: 0, resource: { buffer: this.frameBuf } }, { binding: 1, resource: this.sampler },
+      { binding: 2, resource: color.createView() }, { binding: 3, resource: normal.createView() }] });
+    this.bg1 = d.createBindGroup({ layout: bgl1, entries: [{ binding: 0, resource: { buffer: this.drawBuf, offset: 0, size: 112 } }] });
+    this.bg2 = scene.assets.map((A) => d.createBindGroup({ layout: bgl2, entries: [{ binding: 0, resource: (tex ? A.table : stand('rgba8uint')).createView() }] }));
+    this.groundV = d.createBuffer({ size: 64, usage: GPUBufferUsage.VERTEX, mappedAtCreation: true });
+    const gv = new Uint16Array(this.groundV.getMappedRange()), up = 127 | (255 << 8);   // normal straight up
+    [[0, 0], [65535, 0], [0, 65535], [65535, 65535]].forEach((p, i) => gv.set([p[0], 0, p[1], up, 0, 0, 0, 0], i * 8)); this.groundV.unmap();
+    this.groundI = d.createBuffer({ size: 12, usage: GPUBufferUsage.INDEX, mappedAtCreation: true });
+    new Uint16Array(this.groundI.getMappedRange()).set([0, 2, 1, 1, 2, 3]); this.groundI.unmap();
+    const fbModule = d.createShaderModule({ code: WGSL_FB });
+    this.fbLayout = d.createBindGroupLayout({ entries: [{ binding: 0, visibility: FR, texture: { sampleType: 'uint' } }, { binding: 1, visibility: FR, buffer: { type: 'uniform' } }] });
+    this.fbPipe = await d.createRenderPipelineAsync({ layout: d.createPipelineLayout({ bindGroupLayouts: [this.fbLayout] }),
+      vertex: { module: fbModule, entryPoint: 'vs' }, fragment: { module: fbModule, entryPoint: 'fs', targets: [{ format: 'rg8uint' }] }, primitive: { topology: 'triangle-list' } });
+    this.fbUniform = d.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    if (d.features.has('timestamp-query')) {
+      try {
+        this.ts = { set: d.createQuerySet({ type: 'timestamp', count: 2 }),
+          resolve: d.createBuffer({ size: 16, usage: GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC }),
+          read: d.createBuffer({ size: 16, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST }) };
+      } catch (e) { this.ts = null; }
+    }
+  }
+  _depthView(w, h) {
+    if (!this.depth || this.depthW !== w || this.depthH !== h) {
+      if (this.depth) this.depth.destroy();
+      this.depth = this.device.createTexture({ size: [w, h], format: 'depth32float', usage: GPUTextureUsage.RENDER_ATTACHMENT });
+      this.depthView = this.depth.createView(); this.depthW = w; this.depthH = h;
+    }
+    return this.depthView;
+  }
+  // Targets for the page requests: full size next to the colour target, and the 1/8 size copy that is read back.
+  _fbTargets(w, h) {
+    let f = this.fb;
+    if (!f || f.w !== w || f.h !== h) {
+      if (f) { f.full.destroy(); f.small.destroy(); if (!f.busy) f.read.destroy(); else f.dead = true; }
+      const d = this.device, sw = Math.ceil(w / FB_SCALE), sh = Math.ceil(h / FB_SCALE), bpr = (sw * 2 + 255) & ~255;
+      f = this.fb = { w, h, sw, sh, bpr, busy: false, dead: false,
+        full: d.createTexture({ size: [w, h], format: 'rg8uint', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING }),
+        small: d.createTexture({ size: [sw, sh], format: 'rg8uint', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC }),
+        read: d.createBuffer({ size: bpr * sh, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST }) };
+      f.fullView = f.full.createView(); f.smallView = f.small.createView();
+      f.bind = d.createBindGroup({ layout: this.fbLayout, entries: [{ binding: 0, resource: f.fullView }, { binding: 1, resource: { buffer: this.fbUniform } }] });
+      this.fbBytes = w * h * 2 + sw * sh * 2 + bpr * sh;
+    }
+    return f;
+  }
+  // colorView: the canvas (or test) texture view for this frame. world: what World.update chose. Everything is encoded and submitted here, once.
+  // opts: lodColor, texMode (0 off, 1 colour, 2 colour and normal map), mipColor
+  render(colorView, cam, world, opts) {
+    const d = this.device, f = this.frameData, sun = norm([0.45, 0.62, 0.35]);
+    const texMode = this.tex && !this.tex.disabled ? (opts.texMode === undefined ? 2 : opts.texMode) : 0;
+    f.set(cam.viewProj, 0); f.set([cam.eye[0], cam.eye[1], cam.eye[2], this.scene.ground], 16);
+    f.set([cam.right[0] * cam.tanX, cam.right[1] * cam.tanX, cam.right[2] * cam.tanX, 0], 20);
+    f.set([cam.up[0] * cam.tanY, cam.up[1] * cam.tanY, cam.up[2] * cam.tanY, 0], 24);
+    f.set([cam.fwd[0], cam.fwd[1], cam.fwd[2], 0], 28); f.set([sun[0], sun[1], sun[2], 0.0016], 32); f.set([opts.lodColor ? 1 : 0, texMode, opts.mipColor ? 1 : 0, 0], 36); f.set(this.atlasInv, 40);
+    d.queue.writeBuffer(this.frameBuf, 0, f);
+    // one small record per draw (morph, morph scale, level), read as per-instance vertex data
+    const nrec = world.drawCount;
+    if (nrec > this.recCap) { if (this.recBuf) this.recBuf.destroy(); this.recCap = Math.max(1024, nrec * 2); this.recBuf = d.createBuffer({ size: this.recCap * 16, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST }); }
+    d.queue.writeBuffer(this.recBuf, 0, world.drawData, 0, nrec * 4);
+    const useTs = !!this.ts && !this.tsBusy;
+    const fb = this._fbTargets(cam.width, cam.height), readFb = texMode > 0 && !fb.busy;
+    const enc = d.createCommandEncoder();
+    const desc = { colorAttachments: [{ view: colorView, clearValue: { r: 0.66, g: 0.78, b: 0.88, a: 1 }, loadOp: 'clear', storeOp: 'store' },
+      { view: fb.fullView, clearValue: { r: 224, g: 0, b: 0, a: 0 }, loadOp: 'clear', storeOp: readFb ? 'store' : 'discard' }],
+      depthStencilAttachment: { view: this._depthView(cam.width, cam.height), depthClearValue: 0, depthLoadOp: 'clear', depthStoreOp: 'store' } };
+    if (useTs) desc.timestampWrites = { querySet: this.ts.set, beginningOfPassWriteIndex: 0, endOfPassWriteIndex: 1 };
+    const pass = enc.beginRenderPass(desc);
+    pass.setBindGroup(0, this.bg0);
+    pass.setBindGroup(1, this.bg1, [this.groundSlot * SLOT]);
+    pass.setBindGroup(2, this.bg2[0]);
+    pass.setPipeline(this.skyPipe); pass.draw(3);
+    pass.setPipeline(this.meshPipe);
+    pass.setVertexBuffer(1, this.recBuf);
+    pass.setVertexBuffer(0, this.groundV); pass.setIndexBuffer(this.groundI, 'uint16'); pass.drawIndexed(6, 1, 0, 0, 0);
+    for (const inst of this.scene.instances) {
+      const n = inst.draws.length; if (!n) continue;
+      const A = inst.asset;
+      pass.setBindGroup(1, this.bg1, [inst.index * SLOT]); pass.setBindGroup(2, this.bg2[A.index]);
+      for (let i = 0; i < n; i++) {
+        const t = inst.draws[i];
+        pass.setVertexBuffer(0, A.vbuf[t]); pass.setIndexBuffer(A.ibuf[t], 'uint16'); pass.drawIndexed(A.tcount[t] * 3, 1, 0, 0, inst.drawStart + i);
+      }
+    }
+    pass.end();
+    if (readFb) {
+      const k = this.fbCount++ & 15;
+      d.queue.writeBuffer(this.fbUniform, 0, new Uint32Array([FB_JX[k], FB_JY[k], FB_SCALE, 0]));
+      const p2 = enc.beginRenderPass({ colorAttachments: [{ view: fb.smallView, clearValue: { r: 0, g: 0, b: 0, a: 0 }, loadOp: 'clear', storeOp: 'store' }] });
+      p2.setPipeline(this.fbPipe); p2.setBindGroup(0, fb.bind); p2.draw(3); p2.end();
+      enc.copyTextureToBuffer({ texture: fb.small }, { buffer: fb.read, bytesPerRow: fb.bpr }, [fb.sw, fb.sh]);
+    }
+    if (useTs) { enc.resolveQuerySet(this.ts.set, 0, 2, this.ts.resolve, 0); enc.copyBufferToBuffer(this.ts.resolve, 0, this.ts.read, 0, 16); }
+    d.queue.submit([enc.finish()]);
+    if (readFb) {
+      fb.busy = true; const tex = this.tex, gen = tex.gen;
+      fb.read.mapAsync(GPUMapMode.READ).then(() => {
+        if (!fb.dead && gen === tex.gen) tex.feedback(new Uint8Array(fb.read.getMappedRange()), fb.sw, fb.sh, fb.bpr);
+        fb.read.unmap(); fb.busy = false; if (fb.dead) fb.read.destroy(); else if (this.onFeedback) this.onFeedback();
+      }).catch(() => { fb.busy = false; });
+    }
+    if (useTs) {
+      this.tsBusy = true; const ts = this.ts;
+      ts.read.mapAsync(GPUMapMode.READ).then(() => {
+        const a = new BigInt64Array(ts.read.getMappedRange()), ns = Number(a[1] - a[0]); ts.read.unmap();
+        if (ns >= 0 && ns < 1e9) { this.gpuMs = ns / 1e6; if (this.onGpuMs) this.onGpuMs(); } this.tsBusy = false;
+      }).catch(() => { this.ts = null; this.tsBusy = false; });
+    }
+  }
+}
+
+// Browser part: WebGPU setup, camera input, frame loop, readout. Uses the globals from core.js (inlined above it).
+const $ = (id) => document.getElementById(id);
+const nf = new Intl.NumberFormat('ko-KR');
+const fmtBytes = (n) => n >= 1e6 ? (n / 1e6).toFixed(2) + ' MB' : Math.round(n / 1024) + ' KiB';
+const fmtMs = (ms) => ms >= 1000 ? (ms / 1000).toFixed(2) + '초' : Math.round(ms) + ' ms';
+const fmtTris = (n) => n >= 10000 ? (n / 10000).toFixed(n >= 1000000 ? 0 : 1) + '만' : nf.format(n);
+const showError = window.__showError;
+const setMsg = (t) => { const m = $('msg'); m.textContent = t || ''; m.hidden = !t; };
+
+const DATA_BIN = true;   // set by the build for a host that serves binary files (64 KiB block files, no Range)
+const canvas = $('view');
+const app = { tau: 1, lodColor: false, mipColor: false, texMode: 2, morph: true, latency: 0, dragPans: false, dirty: true, lost: false };
+window.__app = app;
+// far enough to see the whole rock shelf, also on a tall phone screen
+function allDist() { const a = (canvas.clientWidth || 16) / (canvas.clientHeight || 9); return Math.min(165, 56 * Math.max(1, 1.25 / a)); }
+const cam = { target: [-2, 0.2, -5], yaw: 0.6, pitch: 0.5, dist: allDist(), fovy: 50 * Math.PI / 180 };
+app.cam = cam;
+let tween = null;
+function flyTo(v) {
+  const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let dy = v.yaw - cam.yaw; dy = ((dy + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI;
+  tween = { t0: performance.now(), ms: reduce ? 1 : 900, from: { target: cam.target.slice(), yaw: cam.yaw, pitch: cam.pitch, dist: cam.dist }, to: { target: v.target, yaw: cam.yaw + dy, pitch: v.pitch, dist: v.dist } };
+  app.dirty = true;
+}
+function stepTween(now) {
+  if (!tween) return;
+  let k = Math.min(1, (now - tween.t0) / tween.ms); const e = k * k * (3 - 2 * k), a = tween.from, b = tween.to;
+  for (let i = 0; i < 3; i++) cam.target[i] = a.target[i] + (b.target[i] - a.target[i]) * e;
+  cam.yaw = a.yaw + (b.yaw - a.yaw) * e; cam.pitch = a.pitch + (b.pitch - a.pitch) * e;
+  cam.dist = Math.exp(Math.log(a.dist) + (Math.log(b.dist) - Math.log(a.dist)) * e);
+  if (k >= 1) tween = null; app.dirty = true;
+}
+function clampCam() {
+  cam.pitch = Math.max(0.04, Math.min(1.5, cam.pitch)); cam.dist = Math.max(0.35, Math.min(170, cam.dist));
+  cam.target[0] = Math.max(-80, Math.min(80, cam.target[0])); cam.target[2] = Math.max(-80, Math.min(80, cam.target[2])); cam.target[1] = Math.max(-0.25, Math.min(6, cam.target[1]));
+}
+function rotate(dx, dy) { cam.yaw -= dx * 0.006; cam.pitch += dy * 0.006; tween = null; clampCam(); app.dirty = true; }
+function pan(dx, dy) {
+  const wpp = 2 * cam.dist * Math.tan(cam.fovy / 2) / Math.max(1, canvas.clientHeight);
+  const rx = Math.cos(cam.yaw), rz = -Math.sin(cam.yaw), fx = -Math.sin(cam.yaw), fz = -Math.cos(cam.yaw);
+  const fy = wpp / Math.max(Math.sin(cam.pitch), 0.35);
+  cam.target[0] += -dx * wpp * rx + dy * fy * fx; cam.target[2] += -dx * wpp * rz + dy * fy * fz;
+  tween = null; clampCam(); app.dirty = true;
+}
+function zoom(f) { cam.dist *= f; tween = null; clampCam(); app.dirty = true; }
+
+// ---- pointer input (mouse, touch and pen through Pointer Events)
+const ptrs = new Map(); let pinch = null, lastTap = 0, lastTapXY = [0, 0], moved = 0;
+canvas.addEventListener('pointerdown', (e) => {
+  canvas.setPointerCapture && canvas.setPointerCapture(e.pointerId);
+  ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, button: e.button, shift: e.shiftKey }); moved = 0; pinch = null; e.preventDefault();
+});
+canvas.addEventListener('pointermove', (e) => {
+  const p = ptrs.get(e.pointerId); if (!p) return;
+  const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY; moved += Math.abs(dx) + Math.abs(dy);
+  if (ptrs.size === 1) {
+    const panMode = p.button === 2 || p.button === 1 || p.shift || app.dragPans;
+    if (panMode) pan(dx, dy); else rotate(dx, dy);
+  } else if (ptrs.size === 2) {
+    const [a, b] = [...ptrs.values()], d = Math.hypot(a.x - b.x, a.y - b.y), mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+    if (pinch) { if (d > 1 && pinch.d > 1) zoom(pinch.d / d); pan(mx - pinch.mx, my - pinch.my); }
+    pinch = { d, mx, my };
+  }
+  e.preventDefault();
+});
+function pointerEnd(e) {
+  const p = ptrs.get(e.pointerId); if (!p) return; ptrs.delete(e.pointerId); pinch = null;
+  if (e.type === 'pointerup' && moved < 8 && ptrs.size === 0) {
+    const now = performance.now();
+    if (now - lastTap < 350 && Math.hypot(e.clientX - lastTapXY[0], e.clientY - lastTapXY[1]) < 30) { focusAt(e.clientX, e.clientY); lastTap = 0; }
+    else { lastTap = now; lastTapXY = [e.clientX, e.clientY]; }
+  }
+}
+canvas.addEventListener('pointerup', pointerEnd); canvas.addEventListener('pointercancel', pointerEnd);
+canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+canvas.addEventListener('wheel', (e) => { zoom(Math.exp((e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY) * (e.ctrlKey ? 0.01 : 0.0015))); e.preventDefault(); }, { passive: false });
+const keys = new Set();
+window.addEventListener('keydown', (e) => { if (e.target && /^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(e.target.tagName)) return; keys.add(e.key.toLowerCase()); app.dirty = true; });
+window.addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
+window.addEventListener('blur', () => keys.clear());
+function stepKeys(dt) {
+  if (!keys.size) return;
+  const s = dt * 0.6; let dx = 0, dy = 0;
+  if (keys.has('a') || keys.has('arrowleft')) dx += s; if (keys.has('d') || keys.has('arrowright')) dx -= s;
+  if (keys.has('w') || keys.has('arrowup')) dy += s; if (keys.has('s') || keys.has('arrowdown')) dy -= s;
+  if (dx || dy) pan(dx, dy);
+  if (keys.has('q') || keys.has('-')) zoom(1 + dt * 0.0015); if (keys.has('e') || keys.has('=') || keys.has('+')) zoom(1 - dt * 0.0015);
+}
+// Double tap or double click: orbit around what is under the pointer (tile-box accuracy).
+function focusAt(cx, cy) {
+  if (!app.world || !app.lastCam) return;
+  const r = canvas.getBoundingClientRect(), c = app.lastCam;
+  const nx = ((cx - r.left) / r.width) * 2 - 1, ny = 1 - ((cy - r.top) / r.height) * 2;
+  let d = [c.fwd[0] + nx * c.tanX * c.right[0] + ny * c.tanY * c.up[0], c.fwd[1] + nx * c.tanX * c.right[1] + ny * c.tanY * c.up[1], c.fwd[2] + nx * c.tanX * c.right[2] + ny * c.tanY * c.up[2]];
+  const l = Math.hypot(d[0], d[1], d[2]); d = [d[0] / l, d[1] / l, d[2] / l];
+  let hit = app.world.pick(c.eye, d);
+  if (!hit && d[1] < -1e-3) { const t = (app.scene.ground - c.eye[1]) / d[1]; hit = [c.eye[0] + d[0] * t, app.scene.ground, c.eye[2] + d[2] * t]; }
+  if (!hit) return;
+  const dist = Math.hypot(hit[0] - c.eye[0], hit[1] - c.eye[1], hit[2] - c.eye[2]);
+  flyTo({ target: hit, yaw: cam.yaw, pitch: cam.pitch, dist: Math.max(0.6, dist * 0.45) });
+}
+
+// ---- controls
+function setPressed(el, on) { el.setAttribute('aria-pressed', on ? 'true' : 'false'); }
+const VIEWS = {
+  all: () => ({ target: [-2, 0.2, -5], yaw: 0.6, pitch: 0.5, dist: allDist() }),
+  shelf: () => ({ target: [-2, 0.3, -5], yaw: 0.6, pitch: 0.33, dist: 20 }),
+  boulder: () => ({ target: [-0.49, 1.15, -3.79], yaw: 1.2, pitch: 0.22, dist: 5.5 }),
+  surface: () => ({ target: [-0.56, 1.8, -4.55], yaw: 2.3, pitch: 0.62, dist: 0.7 }),
+};
+for (const b of document.querySelectorAll('[data-view]')) b.addEventListener('click', () => flyTo(VIEWS[b.dataset.view]()));
+function legend() {
+  const on = app.lodColor || app.mipColor; $('legend').hidden = !on;
+  $('legend').dataset.what = app.lodColor ? '지오메트리 단계 (0이 가장 거침)' : '텍스처 단계 (0이 가장 선명)';
+}
+$('lod').addEventListener('click', () => { app.lodColor = !app.lodColor; if (app.lodColor) { app.mipColor = false; setPressed($('mip'), false); } setPressed($('lod'), app.lodColor); legend(); app.dirty = true; });
+$('mip').addEventListener('click', () => { app.mipColor = !app.mipColor; if (app.mipColor) { app.lodColor = false; setPressed($('lod'), false); } setPressed($('mip'), app.mipColor); legend(); app.dirty = true; });
+const TEX_NAMES = ['텍스처: 끔', '텍스처: 색만', '텍스처: 색과 노멀'];
+$('tex').addEventListener('click', () => { app.texMode = (app.texMode + 2) % 3; $('tex').textContent = TEX_NAMES[app.texMode]; if (app.tex) app.tex.quiet = 0; app.dirty = true; });
+$('morph').addEventListener('click', () => { app.morph = !app.morph; setPressed($('morph'), app.morph); $('morph').textContent = app.morph ? '전환 다듬기: 켬' : '전환 다듬기: 끔'; app.dirty = true; });
+$('drag').addEventListener('click', () => { app.dragPans = !app.dragPans; $('drag').textContent = app.dragPans ? '한 손가락: 이동' : '한 손가락: 돌리기'; });
+$('tau').addEventListener('click', () => { app.tau = app.tau === 1 ? 2 : app.tau === 2 ? 4 : 1; $('tau').textContent = '허용 오차 ' + app.tau + ' px'; if (app.tex) app.tex.quiet = 0; app.dirty = true; });
+$('lat').addEventListener('click', () => { app.latency = app.latency === 0 ? 100 : app.latency === 100 ? 300 : 0; $('lat').textContent = '요청 지연 +' + app.latency + ' ms'; });
+$('again').addEventListener('click', () => restart(null));
+$('mode').addEventListener('click', () => restart(app.store.mode === 'range' ? 'blocks' : 'range'));
+$('hudToggle').addEventListener('click', () => { const h = $('hud'); const c = h.classList.toggle('closed'); $('hudToggle').textContent = c ? '숫자 펴기' : '숫자 접기'; $('hudToggle').setAttribute('aria-expanded', c ? 'false' : 'true'); });
+$('legend').innerHTML = LOD_COLORS_CSS.map((c, i) => '<span><i style="background:' + c + '"></i>' + i + '</span>').join('');
+
+// ---- start
+const first = { done: false, ms: 0, bytes: 0, requests: 0 };
+const sharp = { since: performance.now(), settled: false, last: null };
+let camKey = '';
+let ctx = null, device = null, format = null, lastHud = 0, lastT = 0, cpuMs = 0, rafMs = 0, errCount = 0;
+function restart(mode) {
+  if (!app.world) return;
+  app.world.reset(); app.store.reset(mode || app.store.mode, 'reload');
+  wireMark = performance.now(); first.done = false; first.t0 = performance.now(); sharp.settled = false; sharp.since = performance.now(); sharp.last = null; app.dirty = true;
+}
+const MAX_PIXELS = 2.4e6;
+function resize() {
+  // at most 2x, and at most about 2.4 million pixels: triangles, texture pages and memory all grow with the pixel count
+  const cw = Math.max(1, canvas.clientWidth), ch = Math.max(1, canvas.clientHeight);
+  const dpr = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(MAX_PIXELS / (cw * ch))), w = Math.max(1, Math.round(cw * dpr)), h = Math.max(1, Math.round(ch * dpr));
+  if (canvas.width !== w || canvas.height !== h) {
+    canvas.width = w; canvas.height = h; app.dirty = true;
+    if (ctx && device) ctx.configure({ device, format, alphaMode: 'opaque' });
+  }
+}
+// What actually crossed the network for the data files, when the browser reports it (after any compression by the host).
+let wireMark = 0;
+function wireBytes() {
+  try {
+    let sum = 0;
+    for (const e of performance.getEntriesByType('resource')) if (e.startTime >= wireMark && /(s\d+|b\/\d+)\.txt(\?|$)|b\/\d+\.bin(\?|$)/.test(e.name)) sum += e.encodedBodySize || 0;
+    return sum;
+  } catch (e) { return 0; }
+}
+try { performance.setResourceTimingBufferSize(4000); } catch (e) { /* not available */ }
+function hud(now, st) {
+  if (now - lastHud < 200) return; lastHud = now;
+  const S = app.store, W = app.world, sc = app.scene, T = app.tex && !app.tex.disabled ? app.tex : null;
+  $('h-mode').textContent = S.mode === 'range' ? (S.bin ? '바이너리 파일에 Range 요청' : 'Range 요청') + ' (이웃 블록은 한 요청으로)' : S.mode === 'blocks' ? (64 * S.fileBlocks) + ' KiB 블록 파일' + (S.bin ? ', 바이너리' : '') + (S.rangeOk === false ? ' (Range 안 씀: ' + S.probeNote + ')' : '') : '확인 중';
+  $('h-net').textContent = fmtBytes(S.stats.bytes) + ' / ' + fmtBytes(sc.fileSize) + ' (' + (S.stats.bytes / sc.fileSize * 100).toFixed(1) + '%) · 요청 ' + nf.format(S.stats.requests) + '회' + (S.active ? ' · 받는 중 ' + S.active : '');
+  $('h-split').textContent = '지오메트리 ' + fmtBytes(W.stats.payloadBytes) + ' · 텍스처 ' + (T ? fmtBytes(T.stats.bytes) + ' (' + nf.format(T.stats.pagesLoaded) + '쪽)' : '없음') + ' · 색인 ' + fmtBytes(sc.headerBytes || 0);
+  const wire = wireBytes();
+  $('h-wire').textContent = (S.stats.chars ? 'base64 글자 ' + fmtBytes(S.stats.chars) : '바이너리 그대로') + (wire ? ' · 실제 전송 ' + fmtBytes(wire) : ' · 실제 전송량은 이 브라우저가 알려 주지 않음');
+  $('h-first').textContent = first.done ? fmtBytes(first.bytes) + ' · 요청 ' + first.requests + '회 · ' + fmtMs(first.ms) : '기다리는 중';
+  $('h-sharp').textContent = sharp.settled ? (sharp.last == null ? '다 받음' : fmtMs(sharp.last) + ' 만에 다 받음') : '받는 중 · 거친 타일로 대신 그린 곳 ' + st.fallback + (T ? ' · 아직 없는 텍스처 ' + T.stats.missing + '쪽' : '');
+  const c = app.lastCam ? W.centre(app.lastCam) : null;
+  if (!c) $('h-centre').textContent = '바위가 없음';
+  else {
+    const mm = (v) => v >= 0.1 ? (v >= 1 ? v.toFixed(2) + ' m' : (v * 100).toFixed(1) + ' cm') : (v * 1000).toFixed(1) + ' mm';
+    let t = '지오메트리 ' + c.level + '/' + c.maxLevel + '단계' + (c.leaf ? ' (원본 끝)' : '') + ' · 1 px = ' + mm(c.pixel) + ', 삼각형 변 약 ' + mm(c.edge);
+    if (T && app.texMode > 0) t += ' · 텍스처 ' + (c.fb ? '필요 ' + c.needMip + '단계, 표시 ' + (c.haveMip < 0 ? '없음' : c.haveMip + '단계') + (c.mag ? ' (원본 끝: 텍셀 ' + mm(c.texel) + '이 1 px보다 큼)' : ', 텍셀 ' + mm(c.texel * Math.pow(2, c.needMip))) : '확인 중');
+    $('h-centre').textContent = t;
+  }
+  $('h-tex').textContent = !T ? '텍스처 없이 그리는 중' : app.texMode === 0 ? '끔' :
+    '화면의 ' + (T.stats.sharpShare * 100).toFixed(1) + '%가 필요한 해상도' + (T.stats.magShare > 0.005 ? ' · ' + (T.stats.magShare * 100).toFixed(0) + '%는 원본보다 확대됨' : '') +
+    ' · 올림 ' + T.stats.resident + ' / 자리 ' + T.nslots + '쪽' + (T.stats.full ? ' · 이 화면은 ' + T.stats.needed + '쪽을 원해서 많이 보이는 쪽만 둠' : '');
+  $('h-tiles').textContent = '올림 ' + nf.format(W.stats.tilesLoaded) + ' / ' + nf.format(sc.tiles) + ' · 그림 ' + nf.format(st.cutTiles) + ' (가장 세밀한 단계 ' + st.maxLevelDrawn + ')';
+  $('h-tris').textContent = fmtTris(st.trisDrawn) + ' / ' + fmtTris(sc.fullTris) + ' (' + (st.trisDrawn / sc.fullTris * 100).toFixed(1) + '%)' + (st.trisDrawn ? ' · 원본 끝 타일이 ' + (st.leafTris / st.trisDrawn * 100).toFixed(0) + '%' : '');
+  $('h-morph').textContent = (app.morph ? '다듬는 중 ' + st.morphing + '곳' : '끔 (바로 바뀜)') + ' · 허용 오차 ' + app.tau + ' px';
+  const g = app.renderer.gpuMs;
+  $('h-frame').textContent = 'CPU ' + cpuMs.toFixed(1) + ' ms' + (g != null ? ' · GPU ' + g.toFixed(2) + ' ms' : ' · GPU 시간은 이 브라우저에서 못 잼') + (rafMs ? ' · 간격 ' + rafMs.toFixed(1) + ' ms' : '') + ' · ' + canvas.width + 'x' + canvas.height;
+  const dc = Math.max(1, W.stats.decodeCount);
+  $('h-decode').textContent = (W.stats.decodeCount ? '타일당 ' + (W.stats.decodeMs / dc).toFixed(2) + ' ms (압축 풀기 대기 ' + (W.stats.inflateMs / dc).toFixed(1) + ' ms)' : '타일 아직 없음') +
+    (T && T.stats.uploads ? ' · 텍스처 쪽당 디코드 ' + (T.stats.decodeMs / T.stats.uploads).toFixed(1) + ' ms, 올리기 ' + (T.stats.uploadMs / T.stats.uploads).toFixed(2) + ' ms' : '');
+  $('h-mem').textContent = 'GPU: 지오메트리 ' + fmtBytes(W.stats.gpuBytes) + (T ? ' · 텍스처 ' + fmtBytes(T.gpuBytes) + ' (압축 없는 RGBA)' : '') + ' · 화면 되읽기 ' + fmtBytes(app.renderer.fbBytes || 0) + ' · 받은 블록 ' + fmtBytes(S.blocks.size * BLOCK);
+}
+function frame(now) {
+  requestAnimationFrame(frame);
+  if (app.lost || !app.world) return;
+  try {
+    const dt = Math.min(100, now - lastT); lastT = now;
+    resize(); stepTween(now); stepKeys(dt);
+    if (!app.dirty && !app.world.busy) { if (app.hudDirty && app.lastStats) { app.hudDirty = false; lastHud = 0; hud(now, app.lastStats); } return; }
+    if (canvas.width < 2 || canvas.height < 2) return;
+    app.dirty = false;
+    const t0 = performance.now();
+    const c = cameraMatrices(cam, canvas.width, canvas.height); app.lastCam = c;
+    const T = app.tex && !app.tex.disabled ? app.tex : null;
+    const key = cam.target[0] + ',' + cam.target[1] + ',' + cam.target[2] + ',' + cam.yaw + ',' + cam.pitch + ',' + cam.dist + ',' + canvas.width + ',' + canvas.height;
+    if (key !== camKey) { camKey = key; if (T) T.quiet = 0; }   // the view changed: ask the screen again which texture pages it uses
+    const st = app.world.update(c, app.tau, dt, { morph: app.morph });
+    const up = app.world.upload(5);
+    app.renderer.render(ctx.getCurrentTexture().createView(), c, app.world, { lodColor: app.lodColor, texMode: app.texMode, mipColor: app.mipColor });
+    cpuMs += (performance.now() - t0 - cpuMs) * 0.15; if (dt < 100 && dt > 0) rafMs += (dt - rafMs) * 0.1;
+    const texWait = !!T && app.texMode > 0 && (T.stats.missing > 0 || T.learning);
+    const settled = st.wanted === 0 && st.fallback === 0 && st.morphing === 0 && !app.world.busy && !texWait;
+    if (!first.done && st.visibleInstances > 0 && app.scene.instances.every((i) => !i.visible || i.draws.length > 0)) {
+      first.done = true; first.ms = performance.now() - (first.t0 || 0); first.bytes = app.store.stats.bytes; first.requests = app.store.stats.requests;
+    }
+    if (settled && !sharp.settled) { sharp.settled = true; sharp.last = performance.now() - sharp.since; }
+    else if (!settled && sharp.settled) { sharp.settled = false; sharp.since = performance.now(); }
+    if (up > 0 || st.wanted > 0 || st.fallback > 0 || st.morphing > 0 || texWait) app.dirty = true;
+    if (!app.dirty && !tween && !keys.size && ptrs.size === 0) lastHud = 0;   // last frame before going idle: show final numbers
+    hud(now, st); app.lastStats = st;
+  } catch (e) {
+    if (errCount++ < 5) showError('그리는 중 오류: ' + (e && e.message || e));
+  }
+}
+async function start() {
+  if (!navigator.gpu) { setMsg('이 브라우저에서는 WebGPU를 쓸 수 없어요. iOS 26 이상의 Safari나 최신 Chrome, Edge에서 열어 주세요.'); return; }
+  setMsg('GPU를 준비하는 중');
+  const adapter = await navigator.gpu.requestAdapter();
+  if (!adapter) { setMsg('WebGPU 어댑터를 얻지 못했어요. 브라우저 설정에서 WebGPU가 꺼져 있을 수 있어요.'); return; }
+  const feats = adapter.features.has('timestamp-query') ? ['timestamp-query'] : [];
+  device = await adapter.requestDevice({ requiredFeatures: feats });
+  device.addEventListener('uncapturederror', (e) => { if (errCount++ < 5) showError('GPU 오류: ' + (e.error && e.error.message || e.error)); });
+  device.lost.then((info) => { app.lost = true; showError('GPU 장치를 잃었어요 (' + (info && info.reason || '이유 모름') + '): ' + (info && info.message || '') + ' 페이지를 새로 고쳐 주세요.'); });
+  ctx = canvas.getContext('webgpu');
+  if (!ctx) { setMsg('캔버스에서 WebGPU 문맥을 얻지 못했어요.'); return; }
+  format = navigator.gpu.getPreferredCanvasFormat();
+  resize(); ctx.configure({ device, format, alphaMode: 'opaque' });
+  setMsg('장면 색인을 받는 중');
+  // plain relative addresses: the page's own files sit next to it, wherever the host puts the page
+  const store = new BlockStore({ base: '', bin: DATA_BIN, noRange: DATA_BIN, fileBlocks: DATA_BIN ? 1 : 2, fetchFn: (u, o) => fetch(u, o), latency: () => app.latency, onChange: () => { app.dirty = true; }, onError: showError });
+  app.store = store;
+  const scene = await loadScene(store); app.scene = scene;
+  // Texture pages are WebP images: the browser decodes them off the main thread and copies them straight into the atlas.
+  let tex = null;
+  try {
+    if (typeof createImageBitmap !== 'function') throw new Error('createImageBitmap이 없음');
+    const plain = { colorSpaceConversion: 'none', premultiplyAlpha: 'none' };
+    const decode = async (bytes) => { const b = new Blob([bytes], { type: 'image/webp' }); try { return await createImageBitmap(b, plain); } catch (e) { return await createImageBitmap(b); } };
+    const copy = (img, sx, sy, dst, dx, dy, w, h) => device.queue.copyExternalImageToTexture({ source: img, origin: [sx, sy] }, { texture: dst, origin: [dx, dy] }, [w, h]);
+    const slots = canvas.width * canvas.height <= 1.0e6 ? 12 : 14;   // 44.5 MB or 60.6 MB of uncompressed atlas
+    tex = new Textures({ device, scene, store, slots, decode, copy, release: (img) => { try { img.close(); } catch (e) { /* already closed */ } }, onError: showError });
+  } catch (e) { tex = null; showError('텍스처를 준비하지 못해서 텍스처 없이 그립니다: ' + (e && e.message || e)); }
+  app.tex = tex;
+  const world = new World({ scene, store, device, tex, onError: showError });
+  const renderer = new Renderer({ device, format, scene, tex, onError: showError });
+  await renderer.init();
+  renderer.onGpuMs = () => { app.hudDirty = true; };
+  app.renderer = renderer; app.world = world;
+  $('mode').hidden = store.rangeOk !== true || !!DATA_BIN;
+  setMsg(''); document.body.classList.add('ready'); app.dirty = true;
+}
+first.t0 = 0;
+requestAnimationFrame(frame);
+start().catch((e) => { setMsg(''); showError('시작하지 못했어요: ' + (e && e.message || e)); });
+
+})();
+</script>
+</body>
+</html>
