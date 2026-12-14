@@ -11508,20 +11508,33 @@ await frame.submit(); // console lines print here
   });
   ```
 
-  `draw()` refuses with a `TypeError`, before it records, a member that is not a whole number
-  in its range, `firstVertex` with `indices`, `firstIndex` or `baseVertex` without `indices`, and
-  a slice that passes the end of a typed array or a `Buffer`, whose length the runtime knows. A
-  host `GPUBuffer` or `WebGLBuffer` is not checked. On WebGL2, `firstVertex` above
-  2147483647 is refused, `firstInstance` reaches a vertex entry that reads `instance_index`
-  through the uniform `typeshade_first_instance` that the GLSL backend declares, and a manifest
-  from a compiler without the uniform refuses a `firstInstance` other than 0 when the frame runs.
-  `baseVertex` calls `WEBGL_draw_instanced_base_vertex_base_instance` where the context has it
-  (the driver owns an index that the base vertex takes below 0). Where it does not, WebGL2 draws
-  a rebased copy of the indices, and the CPU tier reads the indices itself. Both refuse an index
-  plus `baseVertex` below 0 when the pass runs, with the text `geometry.baseVertex ${n} gives the
-  index ${i} a value below 0.` Nothing checks the `vertices` of an indexed draw against its
-  largest index. Rule 11.11 holds the rule. The offsets inside an indirect record belong to
-  change 0185.
+  `draw()` refuses with a `TypeError`, before it records:
+
+  - a member that is not a whole number in its range;
+  - `firstVertex` with `indices`;
+  - `firstIndex` or `baseVertex` without `indices`;
+  - a slice that passes the end of a typed array or a `Buffer`, whose length the runtime knows.
+
+  A host `GPUBuffer` or `WebGLBuffer` is not checked. Nothing checks the `vertices` of an indexed
+  draw against its largest index.
+
+  On WebGL2, three more cases apply:
+
+  - `draw()` refuses a `firstVertex` above 2147483647.
+  - `firstInstance` reaches a vertex entry through the uniform `typeshade_first_instance`. The
+    GLSL backend declares it where the entry reads `instance_index`.
+  - A program whose vertex entry reads `instance_index` and lacks the uniform refuses a
+    `firstInstance` other than 0 when the frame runs. A program that does not read it ignores
+    the value.
+
+  `baseVertex` on WebGL2 calls `WEBGL_draw_instanced_base_vertex_base_instance` where the context
+  has it. Without it, WebGL2 draws a rebased copy of the indices. The CPU tier reads the indices
+  itself. The rebased copy, the CPU tier and the flat-input path refuse an index plus `baseVertex`
+  below 0 when the pass runs. They use the text `geometry.baseVertex ${n} gives the index ${i} a
+  value below 0.` The flat-input path is the one without `WEBGL_provoking_vertex`, and it turns
+  the indices also when the extension exists. With the extension and no flat-input path, the
+  driver owns an index below 0. Rule 11.11 holds the rule. The offsets inside an indirect record
+  belong to change 0185.
 - **The console.** `load(m, { console: true })` selects `m.console` or `m.variants.console` without
   an emitter or IR. Only `m.console` enables recording by default; an optional variant remains
   quiet. `console: false` disables recording in either form. A program loaded to record binds a console buffer for each dispatch and draw, and
