@@ -152,6 +152,7 @@ format: 'rgba8unorm' }, smooth: { magFilter: 'linear' } } })`. Bundle budgets se
 
 ### Changed
 
+- **`Geometry` and the first-vertex-last buffers move to files of their own** (change 0188, step D0). `typeshade/runtime` `bytes` rises from 199132 to 199188 (+56), under the ceiling of 204830. No author-facing change.
 - **The consumer gate holds `noPropertyAccessFromIndexSignature` at 0 errors** (change 0182, stage
   S2). 270 sites in 30 files read a property of an index signature as `o.k`, and they now read
   `o['k']`; the emitted code is the same. The list of that option in
