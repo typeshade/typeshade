@@ -64,6 +64,7 @@ import { createGlSampler } from './webgl2/sampler-ops.js';
 import { FirstVertexLastBuffers } from './webgl2/first-vertex-last-buffers.js';
 import { GlPipeline } from './webgl2/pipeline.js';
 import { pipelineSlots } from './webgl2/pipeline-slots.js';
+import { firstInstanceOf } from './webgl2/first-instance.js';
 import {
   GlBuffer,
   GlTexture,
@@ -276,6 +277,7 @@ class GlDevice implements RhiDevice {
       gl.createVertexArray()!,
       desc.vertex.buffers,
       flat,
+      firstInstanceOf(gl, program, vertex, desc.label ?? 'a render pipeline'),
     );
   }
 

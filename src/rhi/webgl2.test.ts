@@ -7,7 +7,7 @@ const FIRST = 0x8e4d;
 const LAST = 0x8e4e;
 const PROVOKING = 0x8e4f;
 
-function fakeGl(extension: boolean, hostIndices: readonly number[] = []) {
+function fakeGl(extension: boolean, hostIndices: readonly number[] = [], uniform = true) {
   const calls: string[] = [];
   const uploads: number[][] = [];
   const names = new Map<number, string>([[PROVOKING, 'PROVOKING_VERTEX_WEBGL']]);
@@ -33,6 +33,7 @@ function fakeGl(extension: boolean, hostIndices: readonly number[] = []) {
   const host: Record<string, (...a: unknown[]) => unknown> = {
     getParameter: (p) => (p === PROVOKING ? convention : 4),
     getShaderParameter: () => true,
+    getUniformLocation: (_p, name) => (uniform ? { __name: `location:${String(name)}` } : null),
     getProgramParameter: () => true,
     isProgram: () => true,
     createShader: () => ({ __name: 'shader' }),
@@ -80,9 +81,9 @@ function fakeGl(extension: boolean, hostIndices: readonly number[] = []) {
   return { gl, calls, uploads, convention: () => convention };
 }
 
-const VERTEX = (varying: string): string => `#version 300 es
+const VERTEX = (varying: string, read: string): string => `#version 300 es
 ${varying}
-void main() { gl_Position = vec4(0.0); v = 1.0; }
+void main() { gl_Position = vec4(0.0); v = ${read}; }
 `;
 const FRAGMENT = `#version 300 es
 precision highp float;
@@ -90,11 +91,11 @@ layout(location = 0) out vec4 o;
 void main() { o = vec4(1.0); }
 `;
 
-const pipelineOf = (device: RhiDevice, varying: string, topology = 'triangle-list') =>
+const pipelineOf = (device: RhiDevice, varying: string, topology = 'triangle-list', read = '1.0') =>
   device.createRenderPipeline({
     label: 'the pipeline of the test',
     layouts: [],
-    module: device.createShaderModule(VERTEX(varying)),
+    module: device.createShaderModule(VERTEX(varying, read)),
     vertex: { entryPoint: 'main', buffers: [] },
     fragment: {
       entryPoint: 'main',
@@ -336,35 +337,32 @@ describe('the first vertex and the first index of a draw on WebGL2', () => {
     ]);
   });
 
-  it('refuses a base vertex and a first instance that are not 0, and draws nothing', async () => {
+  it('refuses a base vertex that is not 0, and draws nothing', async () => {
     const { gl, calls } = fakeGl(true);
     const device = webgl2Device(gl);
     const smooth = await pipelineOf(device, 'out float v;');
     const indices = device.createBuffer({ size: 12, usage: ['index', 'copy-dst'] });
-    const refusal = (name: string, value: number): TypeError =>
+    expect(() =>
+      pass(device, (p) => {
+        p.setPipeline(smooth);
+        p.setIndexBuffer(indices, 'uint16');
+        p.drawIndexed(3, 1, 0, 4);
+      }),
+    ).toThrow(
       new TypeError(
-        `A draw with ${name} ${String(value)} is not supported yet on the WebGL2 tier (Rule 11.11).`,
-      );
-    const draws: [(p: RhiRenderPass) => void, TypeError][] = [
-      [(p) => p.draw(3, 1, 0, 2), refusal('firstInstance', 2)],
-      [(p) => p.drawIndexed(3, 1, 0, 0, 3), refusal('firstInstance', 3)],
-      [(p) => p.drawIndexed(3, 1, 0, 4), refusal('baseVertex', 4)],
-    ];
-    for (const [draw, error] of draws)
-      expect(() =>
-        pass(device, (p) => {
-          p.setPipeline(smooth);
-          p.setIndexBuffer(indices, 'uint16');
-          draw(p);
-        }),
-      ).toThrow(error);
+        'A draw with baseVertex 4 is not supported yet on the WebGL2 tier (Rule 11.11).',
+      ),
+    );
     expect(drawn(calls)).toEqual([]);
     pass(device, (p) => {
       p.setPipeline(smooth);
       p.setIndexBuffer(indices, 'uint16');
       p.drawIndexed(3, 1, 1, 0, 0);
     });
-    expect(drawn(calls)).toEqual(['drawElementsInstanced(TRIANGLES,3,UNSIGNED_SHORT,2,1)']);
+    expect(drawnWithUniform(calls)).toEqual([
+      'uniform1ui(location:typeshade_first_instance,0)',
+      'drawElementsInstanced(TRIANGLES,3,UNSIGNED_SHORT,2,1)',
+    ]);
   });
 
   it('builds the flat-input indices of a list and a strip from the first vertex', async () => {
@@ -484,3 +482,71 @@ describe('the first vertex and the first index of a draw on WebGL2', () => {
     ]);
   });
 });
+
+describe('the first instance of a draw on WebGL2', () => {
+  const READ = 'float(gl_InstanceID)';
+  const refusal = new TypeError(
+    'not supported yet on the WebGL2 tier (Rule 11.11): the program of "the pipeline of the test" was built without the first-instance uniform.',
+  );
+
+  it('sets the first-instance uniform before each draw, 0 when the draw gives none', async () => {
+    const { gl, calls } = fakeGl(false);
+    const device = webgl2Device(gl);
+    const reads = await pipelineOf(device, 'out float v;', 'triangle-list', READ);
+    const indices = device.createBuffer({ size: 12, usage: ['index', 'copy-dst'] });
+    pass(device, (p) => {
+      p.setPipeline(reads);
+      p.setIndexBuffer(indices, 'uint16');
+      p.draw(3, 4, 0, 7);
+      p.drawIndexed(3, 2, 0, 0, 9);
+      p.draw(3);
+    });
+    expect(drawnWithUniform(calls)).toEqual([
+      'uniform1ui(location:typeshade_first_instance,7)',
+      'drawArraysInstanced(TRIANGLES,0,3,4)',
+      'uniform1ui(location:typeshade_first_instance,9)',
+      'drawElementsInstanced(TRIANGLES,3,UNSIGNED_SHORT,0,2)',
+      'uniform1ui(location:typeshade_first_instance,0)',
+      'drawArraysInstanced(TRIANGLES,0,3,1)',
+    ]);
+  });
+
+  it('refuses a first instance that is not 0 when the program has no uniform, and draws nothing', async () => {
+    const { gl, calls } = fakeGl(false, [], false);
+    const device = webgl2Device(gl);
+    const reads = await pipelineOf(device, 'out float v;', 'triangle-list', READ);
+    const indices = device.createBuffer({ size: 12, usage: ['index', 'copy-dst'] });
+    const draws: ((p: RhiRenderPass) => void)[] = [
+      (p) => p.draw(3, 1, 0, 2),
+      (p) => p.drawIndexed(3, 1, 0, 0, 3),
+    ];
+    for (const draw of draws)
+      expect(() =>
+        pass(device, (p) => {
+          p.setPipeline(reads);
+          p.setIndexBuffer(indices, 'uint16');
+          draw(p);
+        }),
+      ).toThrow(refusal);
+    expect(drawnWithUniform(calls)).toEqual([]);
+    pass(device, (p) => {
+      p.setPipeline(reads);
+      p.draw(3, 1, 0, 0);
+    });
+    expect(drawnWithUniform(calls)).toEqual(['drawArraysInstanced(TRIANGLES,0,3,1)']);
+  });
+
+  it('ignores a first instance when the program has no read of instance_index', async () => {
+    const { gl, calls } = fakeGl(false, [], false);
+    const device = webgl2Device(gl);
+    const plain = await pipelineOf(device, 'out float v;');
+    pass(device, (p) => {
+      p.setPipeline(plain);
+      p.draw(3, 1, 0, 5);
+    });
+    expect(drawnWithUniform(calls)).toEqual(['drawArraysInstanced(TRIANGLES,0,3,1)']);
+  });
+});
+
+const drawnWithUniform = (calls: readonly string[]): string[] =>
+  calls.filter((c) => /^(draw(Arrays|Elements)Instanced|uniform1ui)\(/.test(c));

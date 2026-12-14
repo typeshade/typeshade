@@ -14,6 +14,7 @@ import { setState } from './draw-state.js';
 import { blitScreen } from './screen-blit.js';
 import type { GlPipeline, Slot } from './pipeline.js';
 import type { GlBuffer, GlView, GlSampler, GlGroup, GlTexture } from './handles.js';
+import { setFirstInstance } from './first-instance.js';
 import { glVertexFormat } from './vertex-format.js';
 import { levelSize } from './texture-ops.js';
 
@@ -187,8 +188,7 @@ export class GlRenderPass implements RhiRenderPass {
   }
 
   draw(vertexCount: number, instanceCount = 1, firstVertex = 0, firstInstance = 0): void {
-    refuseOffset('firstInstance', firstInstance);
-    this.#draw(vertexCount, instanceCount, false, firstVertex);
+    this.#draw(vertexCount, instanceCount, false, firstVertex, firstInstance);
   }
 
   drawIndexed(
@@ -199,14 +199,20 @@ export class GlRenderPass implements RhiRenderPass {
     firstInstance = 0,
   ): void {
     refuseOffset('baseVertex', baseVertex);
-    refuseOffset('firstInstance', firstInstance);
-    this.#draw(indexCount, instanceCount, true, firstIndex);
+    this.#draw(indexCount, instanceCount, true, firstIndex, firstInstance);
   }
 
-  #draw(count: number, instances: number, indexed: boolean, first: number): void {
+  #draw(
+    count: number,
+    instances: number,
+    indexed: boolean,
+    first: number,
+    firstInstance: number,
+  ): void {
     const gl = this.#gl;
     const p = this.#pipeline;
     if (p === undefined) throw new Error('webgl2: a draw before setPipeline()');
+    setFirstInstance(gl, p.firstInstance, firstInstance);
     const ranges = new Map<GlTexture, GlView>();
     p.slots.forEach((slots, g) => this.#bind(slots, this.#groups[g], ranges));
     const index = indexed ? this.#index : undefined;
