@@ -157,7 +157,9 @@ describe('the host view of an entry', () => {
     expect(f.view).toContain(
       'export declare function scale(bindings: { readonly k: f32; readonly xs: Float32Array; readonly ys: Float32Array; readonly pts: Float32Array }, workgroups: number | readonly [number, number?, number?] | { readonly indirect: Buffer<u32>; readonly offset?: number }, options?: { readonly constants?: Readonly<Record<string, number | boolean>> }): Promise<void>;',
     );
-    expect(f.view).toContain('An `@compute([8, 1, 1])` entry:');
+    expect(f.view).toContain(
+      '/** The workgroup size is [8, 1, 1]; the `offset` of `{ indirect, offset? }` counts elements, not bytes. */',
+    );
   });
 
   it('takes a Buffer for a storage array with no size on a call on a resource, which does not block, or waits for a written plain array (Rule 11.8; change 0138, Amendments A10 and A11)', () => {

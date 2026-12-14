@@ -141,7 +141,7 @@ describe('the face of a loop whose range the device holds (change 0094)', () => 
     expect(wgsl).toContain('if ((j < arrayLength(&out))) {');
     expect(k.fuse).toBeUndefined();
     expect(face(RANGES).view).toContain(
-      "A loop whose trip count it reads from an array runs from a count the GPU computes, with nothing read back, and its writes past an array's end are dropped (Rule 8.21).",
+      'A loop whose trip count comes from an array runs from a count that the GPU computes. A write past the end of an array is dropped.',
     );
   });
 
@@ -342,6 +342,6 @@ export function inc(count: array<u32>, out: array<Cell>) {
     service.openDocument('m.shade.ts', source);
     expect(service.getDiagnostics('m.shade.ts')).toEqual([]);
     expect(kernelOf(source, fn).noGpu).toBe(why);
-    expect(face(source).view).toContain(`It runs on the CPU: ${why}.`);
+    expect(face(source).view).toContain(`It runs on the CPU only: ${why}.`);
   });
 });

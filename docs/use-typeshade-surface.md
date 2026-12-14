@@ -8710,7 +8710,7 @@ export declare const EPS: f32;
 /** The height of the terrain at `p`, from the four wave constants `k`. */
 export declare function height(p: vec2, k: vec4): f32;
 export declare function normal(p: vec2, k: vec4): vec3;
-/** A full-screen `@fragment` entry: draws one frame into `target`, filling its width by height, on WebGPU, then WebGL2, then the CPU. The first draw into a canvas decides its tier. The promise resolves when the frame is submitted; nothing is read back (Rule 8.24). */
+/** Draws one frame into target. The first draw into a canvas decides its tier: WebGPU, then WebGL2, then the CPU. The promise resolves when the frame is submitted; nothing is read back. */
 export declare function fs(target: HTMLCanvasElement | OffscreenCanvas, bindings: {}): Promise<void>;
 ```
 
@@ -8766,16 +8766,21 @@ full-screen `@fragment` entry and an export that is `never`. What the module re-
 shader file it imports (§68) carries the comment of the file that declares it. A `//` comment, a
 `/* */` comment and a comment inside a body are not copied. The tags are copied and are not checked.
 
-Where the view writes a sentence of its own, that sentence stands at the end of the last block, after
-one empty comment line. The editor shows the last block of a declaration, so a hover shows the
-author's words first and the contract second. An export with no JSDoc has the sentence alone. A
-class stands over several lines, so the comment of a field is on the line of the field. So is the
-comment of each member the view declares: the constructor, a method, each half of an accessor and a
-static method. A member declared `never` (Rule 8.20) has the author's blocks first and the sentence
-of the view at the end of the last block, as an export has. An `interface`, a `type` and an `enum`
-stand on one line, and over several lines when one of their fields or members has a comment. A
-field that an `interface`, or a class whose base is not exported as a class, takes from its base
-carries the comment of the base's field, as TypeScript's hover shows it.
+The view documents an export as a library does: with the author's words and nothing else. An export
+with no JSDoc has no comment. The view writes a sentence of its own only where the export behaves
+unlike the default, and the sentence says what an author must know and the types do not show. It is
+plain words and names no rule, change, issue or diagnostic code. It stands after the author's
+summary and before the first block tag (`@param`, `@returns`, `@remarks`), after one empty comment
+line, so a hover shows it with the summary and not under a tag. When the author has no block tag, it
+follows the whole text. An export with no JSDoc and such a sentence has the sentence alone. The
+continuation lines of an author's block are written with ` * `, and the indent that the author gave
+them under the first line is dropped. A class stands over several lines, so the comment of a field
+is on the line of the field. So is the comment of each member the view declares: the constructor, a
+method, each half of an accessor and a static method. A member declared `never` (Rule 8.20) has the
+author's blocks and, after the summary, the sentence of the view, as an export has. An `interface`,
+a `type` and an `enum` stand on one line, and over several lines when one of their fields or members
+has a comment. A field that an `interface`, or a class whose base is not exported as a class, takes
+from its base carries the comment of the base's field, as TypeScript's hover shows it.
 
 The comment of a class member follows four more rules. A member that a class takes from an exported
 base class stands in the base, with its comment. A class that the view declares without `extends`
@@ -8783,17 +8788,41 @@ carries the comment of each member it takes from its base. An overload signature
 copied, because the view is written from the implementation. A static field is a constant of the
 module (§26) and not a member of the host class, so its comment has no line in the view.
 
-The sentence of a kernel function and of a `@compute` entry also says how a call is made (Rule 11.8,
-§65, §67). The view has three signatures of each (change 0138, Amendments A10 and A11): a call with
-plain data, which returns a promise; a call on a resource, which takes a `Buffer` or a `Uniform`,
-an exported binding among them, and returns nothing, or for a kernel function's result its
-`Buffer`s; and a call on a resource that writes a plain array, which returns a promise of plain
-data. The sentence says what a call on a resource does (below).
+A kernel function and a `@compute` entry have three signatures (Rule 11.8, §65, §67; change 0138,
+Amendments A10 and A11): a call with plain data, which returns a promise; a call on a resource, which
+takes a `Buffer` or a `Uniform`, an exported binding among them, and returns nothing, or for a kernel
+function's result its `Buffer`s; and a call on a resource that writes a plain array, which returns a
+promise of plain data. The signatures show these forms, and the comment does not repeat them.
+
+The view writes a sentence for these exports and no others (change 0184):
+
+- A kernel function that runs on the CPU only: `It runs on the CPU only: <reason>.`, or
+  `It runs on the CPU only.` when the compiler has no reason to give. For a loop the sentence is
+  `It runs on the CPU only, because a loop in it cannot run on the GPU; the compiler reports which loop and why.`
+  The thrown message and the fuse reason of the same case keep their own text
+  (`a loop of it runs on the CPU (TS8070)`).
+- A kernel function with a loop whose trip count comes from an array: the loop runs from a count
+  that the GPU computes, and a write past the end of an array is dropped.
+- A kernel function that pushes onto an array: the array may be passed as
+  `{ array, length, offset? }`, and the pushes start at the length that the `Buffer<u32>` holds at
+  `offset`.
+- A kernel function whose result no `Buffer` holds: a call on a resource that does not wait is
+  refused.
+- A kernel function that makes the array it returns: the caller owns the array, a call on a resource
+  returns a new `Buffer` that the caller disposes, and a length of 0 throws a `RangeError`.
+- A `@compute` entry: its workgroup size, and that the `offset` of `{ indirect, offset? }` counts
+  elements, not bytes. When an `override` sets a size, the sentence says `by default` after the
+  size, since the host's `constants` can set the size of the entry.
+- A resource whose length the shader does not give: `at` and `read` throw a `TypeError` until the
+  host calls `resize(n)` or `set(data)`.
+- A full-screen `@fragment` entry, another resource that a module exports, a type with no host
+  value, an export that is `never` and the compiled program.
 
 The plugin rewrites a view when its module changes, in `vite dev` and in `vite build`. On a clean
 checkout `tsc` often runs before Vite (create-vite's `build` script is `tsc && vite build`), so
 `tshc sync` writes every view first; `tshc sync --check` fails on one that is missing or
-stale. A change to a comment alone makes the view stale. The views are generated files, and git-ignored.
+stale. A change to a comment alone makes the view stale. The views are generated files, and
+git-ignored.
 
 **The default export is the program.** A module's host import has one more export than the module
 writes: its default export is the compiled program's manifest (§69), which the view types as
@@ -8860,10 +8889,11 @@ runtime-sized array parameter belongs to roadmap item 15, and a binding is what 
 (§67). An optional value, `T | undefined` (§76), has no host value yet either, as a parameter
 or as a result, and neither has a struct with an optional field, an array of optionals or an
 optional parameter `x?: T` (change 0093, decision D7): the host view declares such an export
-`never` with the reason
-`parameter "v": an optional value, f32 | undefined, has no host value yet (Rule 8.21)` (or
-`its result: …`), which names the field through a struct, `its result: field R.w: an optional
-value, f32 | undefined, has no host value yet (Rule 8.21)`, and a host mapping
+`never`. Its comment gives the sentence
+`Not callable from host code: parameter "v": an optional value, f32 | undefined, has no host value yet.`
+(or `its result: …`), which names the field through a struct, `its result: field R.w: an optional
+value, f32 | undefined, has no host value yet`. The `reason` of the face and the thrown message
+add `(Rule 8.21)` to those words. A host mapping
 such as `number | undefined` waits for a later proposal (change 0088, decision D4).
 
 **A class** (change 0109). An exported class is a value of the host face. A shader module
@@ -9653,7 +9683,7 @@ arrays' `.length` and the scalars keeps the check below. In this version a loop 
 that pushes or reduces, stores into a texture, writes an array through an argument that a function writes, or
 writes an array the statements before it read, and such a range in a function that takes a `Map`
 or a `Set`, run the whole function on the CPU, and the view's comment says why:
-`It runs on the CPU: loop 1 reduces "s" over a trip count it reads from an array, and the call
+`It runs on the CPU only: loop 1 reduces "s" over a trip count it reads from an array, and the call
 sizes the partials of a reduction from a trip count the host knows.`
 
 **Private input layout** (change 0082, Rules 8.21 and 8.23). A read-only array of flat objects
@@ -13011,7 +13041,7 @@ optional parameter to the compiler's `TS8020` (change 0093), and a hover is
 has a struct with an optional field, an array of optionals or an optional parameter (change
 0093, decision D7): an exported helper that takes or returns one is declared `never` in the
 host view, with the reason naming the parameter or the field (`its result: field R.w: an
-optional value, f32 | undefined, has no host value yet (Rule 8.21)`). `reflect()` is
+optional value, f32 | undefined, has no host value yet`). `reflect()` is
 unchanged, since no binding may hold one. A host mapping such as `number | undefined` is a
 later proposal (change 0088, decision D4).
 

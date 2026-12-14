@@ -15,6 +15,7 @@ vi.mock('../../core/cpu-codegen.js', async (original) => {
 });
 
 const FALLBACK = 'the CPU tier does not generate code for a function it reaches yet (Rule 11.7)';
+const SHOWN = 'the CPU tier does not generate code for a function it reaches yet';
 
 function faceOf(source: string) {
   generator.refused = new Set(['broken']);
@@ -73,13 +74,15 @@ export function kept(gid: builtin<"global_invocation_id">) { ys[gid.x] = 2.; }
     expect(acc).toMatch(/\bstep: never;/);
     expect(acc).toMatch(/\btwice: never;/);
     expect(acc).toMatch(/\bplain\(x: f32\): f32;/);
-    expect(acc.split(FALLBACK)).toHaveLength(3);
+    expect(acc.split(SHOWN)).toHaveLength(3);
+    expect(acc).not.toContain('Rule 11.7');
   });
 
   it('is declared never for the constructor of a class', () => {
     const whole = declaration(viewOf(SOURCE), 'Whole');
     expect(whole).toContain('protected constructor();');
-    expect(whole).toContain(FALLBACK);
+    expect(whole).toContain(SHOWN);
+    expect(whole).not.toContain('Rule 11.7');
   });
 
   it('leaves an entry on the GPU, with no CPU tier', () => {
