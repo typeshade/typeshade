@@ -46,8 +46,9 @@ function fakeGl(extension: boolean, hostIndices: readonly number[] = []) {
       if (ArrayBuffer.isView(data)) uploads.push(Array.from(data as unknown as ArrayLike<number>));
     },
     getBufferParameter: () => hostIndices.length * 2,
-    getBufferSubData: (_target, _offset, into) => {
-      (into as Uint16Array).set(hostIndices.slice(0, (into as Uint16Array).length));
+    getBufferSubData: (_target, offset, into) => {
+      const from = (offset as number) / 2;
+      (into as Uint16Array).set(hostIndices.slice(from, from + (into as Uint16Array).length));
     },
     getExtension: (name) =>
       extension && name === 'WEBGL_provoking_vertex'
@@ -293,5 +294,193 @@ describe('a flat value on a context with WEBGL_provoking_vertex', () => {
     });
     expect(drawn(calls)).toEqual(['drawArraysInstanced(TRIANGLES,0,3,1)']);
     expect(calls).not.toContain('getParameter(PROVOKING_VERTEX_WEBGL)');
+  });
+});
+
+describe('the first vertex and the first index of a draw on WebGL2', () => {
+  it('passes the first vertex to drawArraysInstanced, with or without WEBGL_provoking_vertex', async () => {
+    for (const extension of [false, true]) {
+      const { gl, calls } = fakeGl(extension);
+      const device = webgl2Device(gl);
+      const smooth = await pipelineOf(device, 'out float v;');
+      pass(device, (p) => {
+        p.setPipeline(smooth);
+        p.draw(3, 2, 5);
+        p.draw(3);
+      });
+      expect(drawn(calls)).toEqual([
+        'drawArraysInstanced(TRIANGLES,5,3,2)',
+        'drawArraysInstanced(TRIANGLES,0,3,1)',
+      ]);
+    }
+  });
+
+  it('passes the first index to drawElementsInstanced as a byte offset of the index width', async () => {
+    const { gl, calls } = fakeGl(false);
+    const device = webgl2Device(gl);
+    const smooth = await pipelineOf(device, 'out float v;');
+    const narrow = device.createBuffer({ size: 24, usage: ['index', 'copy-dst'] });
+    const wide = device.createBuffer({ size: 48, usage: ['index', 'copy-dst'] });
+    pass(device, (p) => {
+      p.setPipeline(smooth);
+      p.setIndexBuffer(narrow, 'uint16');
+      p.drawIndexed(3, 2, 4);
+      p.setIndexBuffer(wide, 'uint32');
+      p.drawIndexed(3, 1, 4);
+      p.drawIndexed(3);
+    });
+    expect(drawn(calls)).toEqual([
+      'drawElementsInstanced(TRIANGLES,3,UNSIGNED_SHORT,8,2)',
+      'drawElementsInstanced(TRIANGLES,3,UNSIGNED_INT,16,1)',
+      'drawElementsInstanced(TRIANGLES,3,UNSIGNED_INT,0,1)',
+    ]);
+  });
+
+  it('refuses a base vertex and a first instance that are not 0, and draws nothing', async () => {
+    const { gl, calls } = fakeGl(true);
+    const device = webgl2Device(gl);
+    const smooth = await pipelineOf(device, 'out float v;');
+    const indices = device.createBuffer({ size: 12, usage: ['index', 'copy-dst'] });
+    const refusal = (name: string, value: number): TypeError =>
+      new TypeError(
+        `A draw with ${name} ${String(value)} is not supported yet on the WebGL2 tier (Rule 11.11).`,
+      );
+    const draws: [(p: RhiRenderPass) => void, TypeError][] = [
+      [(p) => p.draw(3, 1, 0, 2), refusal('firstInstance', 2)],
+      [(p) => p.drawIndexed(3, 1, 0, 0, 3), refusal('firstInstance', 3)],
+      [(p) => p.drawIndexed(3, 1, 0, 4), refusal('baseVertex', 4)],
+    ];
+    for (const [draw, error] of draws)
+      expect(() =>
+        pass(device, (p) => {
+          p.setPipeline(smooth);
+          p.setIndexBuffer(indices, 'uint16');
+          draw(p);
+        }),
+      ).toThrow(error);
+    expect(drawn(calls)).toEqual([]);
+    pass(device, (p) => {
+      p.setPipeline(smooth);
+      p.setIndexBuffer(indices, 'uint16');
+      p.drawIndexed(3, 1, 1, 0, 0);
+    });
+    expect(drawn(calls)).toEqual(['drawElementsInstanced(TRIANGLES,3,UNSIGNED_SHORT,2,1)']);
+  });
+
+  it('builds the flat-input indices of a list and a strip from the first vertex', async () => {
+    const { gl, calls, uploads } = fakeGl(false);
+    const device = webgl2Device(gl);
+    const list = await pipelineOf(device, 'flat out float v;');
+    const strip = await pipelineOf(device, 'flat out float v;', 'triangle-strip');
+    pass(device, (p) => {
+      p.setPipeline(list);
+      p.draw(6, 1, 2);
+      p.draw(3, 1, 2);
+      p.draw(3);
+      p.setPipeline(strip);
+      p.draw(4, 1, 10);
+    });
+    expect(uploads).toEqual([
+      [3, 4, 2, 6, 7, 5],
+      [1, 2, 0],
+      [11, 12, 10, 13, 12, 11],
+    ]);
+    expect(drawn(calls)).toEqual([
+      'drawElementsInstanced(TRIANGLES,6,UNSIGNED_INT,0,1)',
+      'drawElementsInstanced(TRIANGLES,3,UNSIGNED_INT,0,1)',
+      'drawElementsInstanced(TRIANGLES,3,UNSIGNED_INT,0,1)',
+      'drawElementsInstanced(TRIANGLES,6,UNSIGNED_INT,0,1)',
+    ]);
+  });
+
+  it('turns the indices of a host copy from the first index, keyed by the first index', async () => {
+    const { gl, calls, uploads } = fakeGl(false);
+    const device = webgl2Device(gl);
+    const pipeline = await pipelineOf(device, 'flat out float v;');
+    const indices = device.createBuffer({ size: 18, usage: ['index', 'copy-dst'] });
+    device.writeBuffer(indices, 0, new Uint16Array([0, 1, 2, 2, 1, 3, 4, 5, 6]));
+    pass(device, (p) => {
+      p.setPipeline(pipeline);
+      p.setIndexBuffer(indices, 'uint16');
+      p.drawIndexed(3, 1, 6);
+      p.drawIndexed(3, 1, 6);
+      p.drawIndexed(3, 1, 3);
+      p.drawIndexed(6, 1, 6);
+    });
+    expect(uploads.filter((u) => u.length > 0 && u.length <= 6)).toEqual([
+      [5, 6, 4],
+      [1, 3, 2],
+      [5, 6, 4],
+    ]);
+    expect(drawn(calls)).toEqual([
+      'drawElementsInstanced(TRIANGLES,3,UNSIGNED_INT,0,1)',
+      'drawElementsInstanced(TRIANGLES,3,UNSIGNED_INT,0,1)',
+      'drawElementsInstanced(TRIANGLES,3,UNSIGNED_INT,0,1)',
+      'drawElementsInstanced(TRIANGLES,3,UNSIGNED_INT,0,1)',
+    ]);
+  });
+
+  it('draws nothing for a first index past the end of a host copy on the flat-input path', async () => {
+    const { gl, calls } = fakeGl(false);
+    const device = webgl2Device(gl);
+    const pipeline = await pipelineOf(device, 'flat out float v;');
+    const indices = device.createBuffer({ size: 18, usage: ['index', 'copy-dst'] });
+    device.writeBuffer(indices, 0, new Uint16Array([0, 1, 2, 2, 1, 3, 4, 5, 6]));
+    expect(() =>
+      pass(device, (p) => {
+        p.setPipeline(pipeline);
+        p.setIndexBuffer(indices, 'uint16');
+        p.drawIndexed(3, 1, 10);
+      }),
+    ).not.toThrow();
+    expect(drawn(calls)).toEqual(['drawElementsInstanced(TRIANGLES,0,UNSIGNED_INT,0,1)']);
+  });
+
+  it("reads a host's own index buffer back from the first index", async () => {
+    const { gl, calls, uploads } = fakeGl(false, [0, 1, 2, 2, 1, 3, 4, 5, 6]);
+    const device = webgl2Device(gl);
+    const pipeline = await pipelineOf(device, 'flat out float v;');
+    class WebGLBuffer {}
+    const scope = globalThis as { WebGLBuffer?: unknown };
+    const before = scope.WebGLBuffer;
+    scope.WebGLBuffer = WebGLBuffer;
+    try {
+      const indices = device.fromNative('buffer', new WebGLBuffer())!;
+      pass(device, (p) => {
+        p.setPipeline(pipeline);
+        p.setIndexBuffer(indices, 'uint16');
+        p.drawIndexed(3, 1, 3);
+        p.drawIndexed(6, 1, 6);
+      });
+    } finally {
+      scope.WebGLBuffer = before;
+    }
+    expect(calls.filter((c) => c.startsWith('getBufferSubData('))).toEqual([
+      'getBufferSubData(ELEMENT_ARRAY_BUFFER,6,[0,0,0])',
+      'getBufferSubData(ELEMENT_ARRAY_BUFFER,12,[0,0,0])',
+    ]);
+    expect(uploads).toEqual([
+      [1, 3, 2],
+      [5, 6, 4],
+    ]);
+  });
+
+  it('draws the first vertex and the first index straight on a context with WEBGL_provoking_vertex', async () => {
+    const { gl, calls } = fakeGl(true);
+    const device = webgl2Device(gl);
+    const flat = await pipelineOf(device, 'flat out float v;');
+    const indices = device.createBuffer({ size: 24, usage: ['index', 'copy-dst'] });
+    pass(device, (p) => {
+      p.setPipeline(flat);
+      p.draw(6, 1, 4);
+      p.setIndexBuffer(indices, 'uint32');
+      p.drawIndexed(3, 1, 2);
+    });
+    expect(drawn(calls)).toEqual([
+      'provokingVertexWEBGL(FIRST)',
+      'drawArraysInstanced(TRIANGLES,4,6,1)',
+      'drawElementsInstanced(TRIANGLES,3,UNSIGNED_INT,8,1)',
+      'provokingVertexWEBGL(LAST)',
+    ]);
   });
 });
