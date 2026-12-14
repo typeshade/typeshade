@@ -45,7 +45,7 @@ export interface Fp64FlavorSignals {
   /** The WebGL `UNMASKED_RENDERER_WEBGL` (or RENDERER) string. Apple devices
    *  read like 'ANGLE (Apple, ANGLE Metal Renderer: Apple M1, Unspecified
    *  Version)' or 'Apple GPU'. */
-  readonly rendererString?: string | null;
+  readonly rendererString?: string | null | undefined;
   /** `navigator.userAgent`, the fallback when the GPU strings are masked
    *  (iOS Safari always runs Metal underneath). */
   readonly userAgent?: string | null | undefined;

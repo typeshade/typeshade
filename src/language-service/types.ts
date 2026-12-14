@@ -140,9 +140,9 @@ export interface TypeshadeSignatureHelp {
     /** The signature rendered as source text. */
     readonly label: string;
     /** Markdown documentation for the signature as a whole. */
-    readonly documentation?: string;
+    readonly documentation?: string | undefined;
     /** Each parameter's own label and documentation. */
-    readonly parameters: readonly { label: string; documentation?: string }[];
+    readonly parameters: readonly { label: string; documentation?: string | undefined }[];
   }[];
   /** Index into `signatures` of the overload currently selected. */
   readonly activeSignature: number;

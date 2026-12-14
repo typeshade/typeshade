@@ -80,9 +80,9 @@ export interface KernelLookup {
 }
 
 export interface LowerOptions {
-  readonly held?: boolean;
-  readonly exactTotal?: boolean;
-  readonly reservedNames?: ReadonlySet<string>;
+  readonly held?: boolean | undefined;
+  readonly exactTotal?: boolean | undefined;
+  readonly reservedNames?: ReadonlySet<string> | undefined;
 }
 
 export type KernelLowering = (

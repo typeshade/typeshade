@@ -21,11 +21,11 @@ export class GlPass implements RenderPass, PassFit {
       readonly rhi: RhiDevice;
       readonly width: number;
       readonly height: number;
-      readonly depthFormat?: string;
+      readonly depthFormat?: string | undefined;
       readonly depthReadOnly: boolean;
       readonly stencilReadOnly: boolean;
-      readonly depthTarget?: object;
-      readonly depthTexture?: RhiTexture;
+      readonly depthTarget?: object | undefined;
+      readonly depthTexture?: RhiTexture | undefined;
     },
   ) {}
 
