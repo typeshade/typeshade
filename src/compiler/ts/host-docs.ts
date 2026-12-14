@@ -176,11 +176,53 @@ export function exportDocs(
   return blocks.length === 0 && members.size === 0 ? undefined : { blocks, members };
 }
 
+const END = /\s*\*\/$/;
+const FENCE = /^\s*(`{3,}|~{3,})/;
+const TAG = /^\s*@\w/;
+
+function normalized(block: DocBlock): DocBlock {
+  if (block.length === 1) return block;
+  const tail = block[block.length - 1]!.replace(END, '');
+  const inner = [...block.slice(1, -1), ...(tail.trim() === '' ? [] : [tail])];
+  const stripped = inner.map((line) => line.replace(/^\s*\*/, ''));
+  const indent = Math.min(
+    ...stripped.filter((line) => line.trim() !== '').map((line) => /^ */.exec(line)![0].length),
+  );
+  const common = Number.isFinite(indent) ? indent : 0;
+  return [
+    block[0]!,
+    ...stripped.map((line) => (line.trim() === '' ? ' *' : ` * ${line.slice(common).trimEnd()}`)),
+    ' */',
+  ];
+}
+
+function firstTag(body: readonly string[]): number {
+  let fenced = false;
+  for (let i = 0; i < body.length; i++) {
+    if (FENCE.test(body[i]!)) fenced = !fenced;
+    else if (!fenced && TAG.test(body[i]!.replace(/^\s*\*/, ''))) return i;
+  }
+  return body.length;
+}
+
 function withSentence(block: DocBlock, sentence: string): DocBlock {
-  const kept = [...block.slice(0, -1), block[block.length - 1]!.replace(/\s*\*\/$/, '')];
-  if (kept[kept.length - 1]!.trim() === '') kept.pop();
-  const separated = /^\s*(\/\*\*|\*)?\s*$/.test(kept[kept.length - 1]!);
-  return [...kept, ...(separated ? [] : [' *']), ` * ${sentence}`, ' */'];
+  const single = block.length === 1;
+  const flat = single ? [block[0]!.replace(END, ''), ' */'] : normalized(block);
+  const body = flat.slice(1, -1);
+  const at = firstTag(body);
+  const free = body.slice(0, at);
+  while (free.length > 0 && free[free.length - 1]!.trim() === '*') free.pop();
+  const tags = body.slice(at);
+  const separated = free.length > 0 || flat[0]!.trim() !== '/**';
+  return [
+    flat[0]!,
+    ...free,
+    ...(separated ? [' *'] : []),
+    ` * ${sentence}`,
+    ...(tags.length > 0 ? [' *'] : []),
+    ...tags,
+    ' */',
+  ];
 }
 
 export function commentLines(
@@ -191,6 +233,8 @@ export function commentLines(
   if (blocks.length === 0) return sentence === undefined ? [] : [`${indent}/** ${sentence} */`];
   const last = blocks[blocks.length - 1]!;
   const shown =
-    sentence === undefined ? blocks : [...blocks.slice(0, -1), withSentence(last, sentence)];
+    sentence === undefined
+      ? blocks.map(normalized)
+      : [...blocks.slice(0, -1).map(normalized), withSentence(last, sentence)];
   return shown.flatMap((block) => block.map((line) => indent + line));
 }

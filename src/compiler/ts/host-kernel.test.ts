@@ -111,16 +111,13 @@ describe('the host view of a kernel function (Rule 8.21)', () => {
     expect(f.view).toContain('export declare function height(p: vec2, k: vec4): f32;');
   });
 
-  it('says where it runs', () => {
+  it('says where it runs only when it runs on the CPU only', () => {
+    expect(f.view).not.toMatch(/\*\/\nexport declare function render/);
+    expect(f.view).not.toMatch(/\*\/\nexport declare function total/);
     expect(f.view).toMatch(
-      /Each of its loops runs on the GPU, one invocation per iteration.*\n.*function render/,
+      /\/\*\* It runs on the CPU only: a loop of it runs on the CPU\. \*\/\nexport declare function prefix/,
     );
-    expect(f.view).toMatch(
-      /Each of its loops runs on the GPU, one invocation per iteration.*\n.*function total/,
-    );
-    expect(f.view).toMatch(
-      /It runs on the CPU: a loop of it runs on the CPU \(TS8070\)\..*\n.*function prefix/,
-    );
+    expect(f.view).not.toContain('TS8070');
   });
 
   it('type-checks a host program with plain tsc, and a wrong array at the host line (no overload takes it)', async () => {

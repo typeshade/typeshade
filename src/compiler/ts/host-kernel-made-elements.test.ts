@@ -182,7 +182,8 @@ describe('a kernel function that makes an array of vectors (change 0114, S5, sli
     expect(f.view).toContain(
       'export declare function counts(n: u32, k: vec2u): Promise<Uint32Array>;',
     );
-    expect(f.view).toContain('a new Float32Array of the 4 components of each element');
+    expect(f.view).toContain('The caller owns the array it returns.');
+    expect(f.view).not.toContain('components of each element');
   });
 });
 

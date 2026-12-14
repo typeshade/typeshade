@@ -344,7 +344,7 @@ describe('a push after a held length, read by both halves (change 0094)', () => 
       `export declare function keepStore(xs: Float32Array | Buffer<f32>, list: Buffer<u32> | ${held('Buffer<u32>')}, count: Buffer<u32>): void;`,
     );
     expect(f.view).toContain(
-      'An array it pushes onto may come as { array, length, offset? }: its pushes start at the length the Buffer<u32> length holds at offset, and the call leaves the new length there (Rule 8.23).',
+      'An array that the function pushes onto may be passed as { array, length, offset? }. The pushes start at the length that the Buffer<u32> holds at offset, and the call leaves the new length there.',
     );
     const dir = mkdtempSync(join(tmpdir(), 'typeshade-kernel-held-'));
     dirs.push(dir);

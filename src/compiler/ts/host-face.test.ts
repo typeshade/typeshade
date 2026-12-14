@@ -397,7 +397,7 @@ export function step(@builtin("global_invocation_id") gid: vec3u) {
 @fragment export function fs(uv: location<0, vec2>): vec4 { return vec4(uv, 0., 1.); }
 `);
     expect(f.view).toContain(
-      '/** Not callable from host code (Rule 8.20): parameter "uv" is what a vertex entry writes, and a draw has no vertex entry but its full-screen triangle; #204, the rendering design, adds a mesh. */\nexport declare const fs: never;',
+      '/** Not callable from host code: parameter "uv" is what a vertex entry writes, and a draw has no vertex entry but its full-screen triangle. */\nexport declare const fs: never;',
     );
   });
 
@@ -460,18 +460,12 @@ export function step(@builtin("global_invocation_id") gid: vec3u) {
 });
 
 describe("the host view carries the author's JSDoc (change 0108)", () => {
-  const KERNEL =
-    'A kernel function (Rule 8.22). Each of its loops runs on the GPU, one invocation per iteration, where there is WebGPU, and on the CPU otherwise.';
   const compute = (shape: string): string =>
-    `An \`@compute([${shape}])\` entry: \`workgroups\` counts workgroups, dispatched as written, or is \`{ indirect, offset? }\`, the three counts at element \`offset\` of a Buffer<u32> a call wrote (change 0075). The shape shown is its default; options.constants selects declared overrides without changing workgroups (Rules 8.24 and 11.8).`;
-  const RETURNS =
-    'Called on a resource, it returns its result at once as Buffers: one element for a number, a vector, a bool, a key or a matrix, N for an array<T, N>, and for a struct or a Record an object of them by field; another call takes each as an argument, and read() gives its values (Amendment A10, Q-C; Amendment A12, decision 4).';
+    `The workgroup size is [${shape}]; offset of { indirect, offset? } counts elements, not bytes.`;
   const FRAGMENT =
-    'A full-screen `@fragment` entry: draws one frame into `target`, filling its width by height, on WebGPU, then WebGL2, then the CPU. The first draw into a canvas decides its tier. The promise resolves when the frame is submitted; nothing is read back (Rule 8.24).';
+    'Draws one frame into target. The first draw into a canvas decides its tier: WebGPU, then WebGL2, then the CPU. The promise resolves when the frame is submitted; nothing is read back.';
   const GENERIC =
-    'Not callable from host code (Rule 8.20): it is generic, and a generic function exists only as the instances the module uses; no proposal adds it yet.';
-  const queued = (_written: 'arrays' | 'bindings'): string =>
-    'Called with plain data, the call is awaited and writes back each array it writes (Rule 8.21). Called on a resource (a Buffer, a Uniform, or a binding the module exports), it does not block: the runtime submits it when the current microtask checkpoint ends or at the next read() or call, each call sees the values of its own call, and its error is thrown at the next read() or call with the line of the call (change 0138, R2). A call on a resource that writes a plain array waits, fills it, and gives its result as plain data (Amendment A11, Q7).';
+    'Not callable from host code: it is generic, and a generic function exists only as the instances the module uses.';
 
   it('writes the JSDoc of a helper above it, verbatim, and no other comment', () => {
     const f = face(`"use typeshade";
@@ -743,9 +737,7 @@ export class OnePole {
       '  /** Reads a binding, so a host cannot call it.',
     ]);
     expect(lines[at + 9]).toBe('   *');
-    expect(lines[at + 10]).toMatch(
-      /^ {3}\* Not callable from host code \(Rule 8\.20\): it reaches/,
-    );
+    expect(lines[at + 10]).toMatch(/^ {3}\* Not callable from host code: it reaches/);
     expect(lines.slice(at + 11, at + 14)).toEqual(['   */', '  scaled: never;', '}']);
     expect(f.view).not.toMatch(/static field|LIMIT/);
   });
@@ -762,7 +754,7 @@ export class Holder {
 `);
     const above = commentAbove(f.view, 'export interface Holder');
     expect(above.slice(0, 2)).toEqual(['/** Holds a count and an optional value.', ' *']);
-    expect(above[2]).toMatch(/^ \* A type with no host value \(Rule 8\.21\): /);
+    expect(above[2]).toMatch(/^ \* A type with no host value: /);
     expect(above[3]).toBe(' */');
     expect(f.view).toContain(`export interface Holder {
   /** The count. */
@@ -804,12 +796,12 @@ declare const out: storage<array<u32>, "read_write">;
     expect(commentAbove(f.view, 'export declare function fill(')).toEqual([
       '/** Fills `out` with the index of each invocation.',
       ' *',
-      ` * ${compute('64, 1, 1')} ${queued('bindings')}`,
+      ` * ${compute('64, 1, 1')}`,
       ' */',
     ]);
   });
 
-  it('writes the JSDoc of a kernel function before the compiler’s sentence, in one block', () => {
+  it('writes the JSDoc of a kernel function alone, and no sentence of the compiler', () => {
     const f = face(`"use typeshade";
 
 /**
@@ -824,8 +816,6 @@ export function scale(a: array<f32>, s: f32): void {
       '/**',
       ' * Scales `a` in place.',
       ' * @param s the factor',
-      ' *',
-      ` * ${KERNEL} ${queued('arrays')}`,
       ' */',
     ]);
   });
@@ -1097,20 +1087,14 @@ export function ident<T>(x: T): T {
     ]);
     expect(lines).toContain('export interface Holder { n: u32; v: never }');
     expect(commentAbove(f.view, 'export interface Holder')).toEqual([
-      expect.stringMatching(/^\/\*\* A type with no host value \(Rule 8\.21\): .* \*\/$/),
+      expect.stringMatching(/^\/\*\* A type with no host value: .* \*\/$/),
     ]);
     expect(lines).toContain('export declare function twice(x: f32): f32;');
     const one = (declaration: string): string[] => commentAbove(f.view, declaration);
-    expect(one('export declare function scale(')).toEqual([`/** ${KERNEL} ${queued('arrays')} */`]);
-    expect(one('export declare function total(')).toEqual([
-      `/** ${KERNEL} ${queued('arrays')} ${RETURNS} */`,
-    ]);
-    expect(one('export declare function fill(')).toEqual([
-      `/** ${compute('64, 1, 1')} ${queued('bindings')} */`,
-    ]);
-    expect(one('export declare function sized(')).toEqual([
-      `/** ${compute('8, 1, 1')} ${queued('bindings')} */`,
-    ]);
+    expect(one('export declare function scale(')).toEqual([]);
+    expect(one('export declare function total(')).toEqual([]);
+    expect(one('export declare function fill(')).toEqual([`/** ${compute('64, 1, 1')} */`]);
+    expect(one('export declare function sized(')).toEqual([`/** ${compute('8, 1, 1')} */`]);
     expect(one('export declare function fs(')).toEqual([`/** ${FRAGMENT} */`]);
     expect(one('export declare const ident: never')).toEqual([`/** ${GENERIC} */`]);
   });
@@ -1169,9 +1153,7 @@ export { h, s, p };
     expect(read('Flat;').documentation).toBe('Flat colours.');
     expect(read('pos: [1').documentation).toBe('Where it is.');
     const scaled = read('scale(new').documentation;
-    expect(scaled.startsWith('Scales `a` in place.')).toBe(true);
-    expect(scaled).toContain(KERNEL);
-    expect(scaled).toContain(queued('arrays'));
+    expect(scaled).toBe('Scales `a` in place.');
     const never = read('ident;').documentation;
     expect(never.startsWith('Returns what it is given.')).toBe(true);
     expect(never).toContain(GENERIC);
@@ -1181,10 +1163,10 @@ export { h, s, p };
 
 describe('the view carries the comments of the members of an exported class (change 0108, item 4)', () => {
   const BINDING =
-    'it reaches a resource binding, which a helper call passes none of; call the entry that uses it (Rule 8.24)';
+    'it reaches a resource binding, which a helper call passes none of; call the entry that uses it';
   const TAKES_FUNCTION =
-    'it takes a function, and such a function exists only as the copies the module uses; no proposal adds it yet';
-  const refused = (reason: string): string => `Not callable from host code (Rule 8.20): ${reason}.`;
+    'it takes a function, and such a function exists only as the copies the module uses';
+  const refused = (reason: string): string => `Not callable from host code: ${reason}.`;
 
   function bothHalvesTake(files: Readonly<Record<string, string>>): void {
     const compiled = compile(files['/app/m.shade.ts']!, {
@@ -1564,9 +1546,10 @@ export class Bare {
   k: f32;
   /**
    * Scales by the uniform.
-   * @param x the sample
    *
    * ${refused(BINDING)}
+   *
+   * @param x the sample
    */
   lit: never;
   /** The first block, which the editor does not show. */
@@ -2222,7 +2205,7 @@ export class Box<T> extends Shape {}
 }
 `);
       expect(f.view).toContain(
-        'Not callable from host code (Rule 8.20): it is generic, and its struct exists only as the instances the module uses.',
+        'Not callable from host code: it is generic, and its struct exists only as the instances the module uses.',
       );
     });
 

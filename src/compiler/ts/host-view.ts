@@ -23,6 +23,14 @@ import {
   type HostExport,
   type MemberCall,
 } from './host-face-contracts.js';
+import { hoverReason } from './host-view/hover-reason.js';
+import {
+  FRAGMENT_SENTENCE,
+  PROGRAM_SENTENCE,
+  computeSentence,
+  kernelSentence,
+  resourceSentence,
+} from './host-view/sentences.js';
 import { baseClass, exportIdentifier, header, propName, sameField } from './host-face-shared.js';
 import { madeView, TYPED_NAME } from './host-face/made.js';
 import { bufferArgument } from './host-view/buffer-argument.js';
@@ -384,10 +392,7 @@ const WORKGROUPS =
   'number | readonly [number, number?, number?] | { readonly indirect: Buffer<u32>; readonly offset?: number }';
 
 const notCallable = (reason: string): string =>
-  `Not callable from host code (Rule 8.20): ${reason}.`;
-
-const callForms =
-  ' Called with plain data, the call is awaited and writes back each array it writes (Rule 8.21). Called on a resource (a Buffer, a Uniform, or a binding the module exports), it does not block: the runtime submits it when the current microtask checkpoint ends or at the next read() or call, each call sees the values of its own call, and its error is thrown at the next read() or call with the line of the call (change 0138, R2). A call on a resource that writes a plain array waits, fills it, and gives its result as plain data (Amendment A11, Q7).';
+  `Not callable from host code: ${hoverReason(reason)}.`;
 
 function resourceTypes(
   exports: readonly FaceExport[],
@@ -493,7 +498,7 @@ export function viewText(
         break;
       case 'shape':
         out.push(
-          ...above(`A type with no host value (Rule 8.21): ${e.reason}.`),
+          ...above(`A type with no host value: ${hoverReason(e.reason)}.`),
           `export interface ${e.name} ${fieldsBody(
             e.fields.map(
               ([n, t]) => [n, t === undefined ? 'never' : resultType(t, named)] as const,
@@ -503,13 +508,10 @@ export function viewText(
         );
         break;
       case 'compute': {
-        const [x, y, z] = e.entry.wg;
         const constants =
           'options?: { readonly constants?: Readonly<Record<string, number | boolean>> }';
         out.push(
-          ...above(
-            `An \`@compute([${x}, ${y}, ${z}])\` entry: \`workgroups\` counts workgroups, dispatched as written, or is \`{ indirect, offset? }\`, the three counts at element \`offset\` of a Buffer<u32> a call wrote (change 0075). The shape shown is its default; options.constants selects declared overrides without changing workgroups (Rules 8.24 and 11.8).${callForms}`,
-          ),
+          ...above(computeSentence(e.entry.wg)),
           `export declare function ${e.name}(bindings: ${e.bindingsType}, workgroups: ${WORKGROUPS}, ${constants}): Promise<void>;`,
         );
         if (e.queuedType !== undefined) {
@@ -580,30 +582,9 @@ export function viewText(
                 : `${p.name}: ${array}`;
             })
             .join(', ');
-        const where =
-          f.gpu === undefined
-            ? `It runs on the CPU: ${f.noGpu ?? 'unknown'}`
-            : f.gpu.loops.length === 0
-              ? 'Its stores run on the GPU in one invocation where there is WebGPU, and on the CPU otherwise'
-              : 'Each of its loops runs on the GPU, one invocation per iteration, where there is WebGPU, and on the CPU otherwise';
-        const pushes = f.params.some((p) => p.k === 'array' && p.pushed === true)
-          ? ' An array it pushes onto may come as { array, length, offset? }: its pushes start at the length the Buffer<u32> length holds at offset, and the call leaves the new length there (Rule 8.23).'
-          : '';
-        const counted =
-          f.gpu?.loops.some((l) => l.device !== undefined) === true
-            ? " A loop whose trip count it reads from an array runs from a count the GPU computes, with nothing read back, and its writes past an array's end are dropped (Rule 8.21)."
-            : '';
         const buffers = f.result.k === 'void' ? 'void' : bufferResult(f.result, named);
-        const returns =
-          f.result.k === 'void'
-            ? ''
-            : buffers === undefined
-              ? ` Its result is ${f.result.s}, which no Buffer holds, so a call on a resource that does not wait is refused.`
-              : ' Called on a resource, it returns its result at once as Buffers: one element for a number, a vector, a bool, a key or a matrix, N for an array<T, N>, and for a struct or a Record an object of them by field; another call takes each as an argument, and read() gives its values (Amendment A10, Q-C; Amendment A12, decision 4).';
         out.push(
-          ...above(
-            `A kernel function (Rule 8.22). ${where}.${counted}${pushes}${callForms}${returns}${shown.note}${gapSentence(e.fill) === undefined ? '' : ` ${gapSentence(e.fill)}`}`,
-          ),
+          ...above(kernelSentence(f, buffers, shown.note, gapSentence(e.fill))),
           `export declare function ${e.name}(${params('plain')}): Promise<${shown.result ?? resultType(f.result, named)}>;`,
         );
         const noBuffer = f.params.some(
@@ -623,20 +604,13 @@ export function viewText(
       }
       case 'fragment':
         out.push(
-          ...above(
-            `A full-screen \`@fragment\` entry: draws one frame into \`target\`, filling its width by height, on WebGPU, then WebGL2, then the CPU. The first draw into a canvas decides its tier. The promise resolves when the frame is submitted; nothing is read back (Rule 8.24).`,
-          ),
+          ...above(FRAGMENT_SENTENCE),
           `export declare function ${e.name}(target: HTMLCanvasElement | OffscreenCanvas, bindings${e.entry.bindings.every(isGuard) ? '?' : ''}: ${e.bindingsType}): Promise<void>;`,
         );
         break;
       case 'resource': {
         const type = `Omit<${e.length === undefined ? 'Uniform' : 'Buffer'}<${e.cls}>, 'dispose' | keyof Disposable>`;
-        out.push(
-          ...above(
-            `A binding of the module, a host resource (Rule 6.1, change 0138): set its fields with \`set\` and read them with \`get\`; each \`set\` writes only what changed and marks its bytes dirty. It lives as long as the module, so it has no \`dispose()\`.${e.length === null ? ' The shader states no size for this storage array, so the host sets its length: call \`resize(n)\` or \`set(data)\` before \`at\` or \`read\`, which throw a \`TypeError\` until then.' : ''}${typeof e.length === 'number' ? ' A kernel function takes it as an argument, and such a call does not block; an entry call refuses it with a TypeError and takes a plain array of its elements, as before (Rules 8.21 and 8.24).' : ' An entry call takes it in its bindings object, and a kernel function as an argument; such a call does not block (Rules 8.21 and 8.24).'}`,
-          ),
-          `export declare const ${e.name}: ${type};`,
-        );
+        out.push(...above(resourceSentence(e.length)), `export declare const ${e.name}: ${type};`);
         break;
       }
       case 'never': {
@@ -648,7 +622,7 @@ export function viewText(
     }
   }
   out.push(
-    '/** The compiled program, its manifest: the shader text, each binding with its byte layout and each entry with the bindings it reaches, which the program runtime loads (Rule 11.10). */',
+    `/** ${PROGRAM_SENTENCE} */`,
     `declare const program: Pack<${program}>;`,
     'export default program;',
   );

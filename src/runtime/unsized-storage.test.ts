@@ -118,7 +118,7 @@ describe('an exported storage array with no size is read by both halves (Rule 6.
       "export declare const four: Omit<Buffer<Particle>, 'dispose' | keyof Disposable>;",
     );
     expect(view).toContain(
-      'The shader states no size for this storage array, so the host sets its length: call `resize(n)` or `set(data)` before `at` or `read`, which throw a `TypeError` until then.',
+      'The shader gives no size, so the host sets the length: call resize(n) or set(data) before at or read, or they throw a TypeError.',
     );
     // A scalar, a vector, a struct no exported class declares, one `storage<T>`, an array of
     // scalars, a texture and a sampler stay bindings with their reason.

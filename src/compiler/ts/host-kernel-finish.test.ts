@@ -145,9 +145,10 @@ describe('the face of a kernel function that stores after its loops (change 0094
       'if ((0u < arrayLength(&wg))) {\n    wg[0] = ((count[0] + 63u) / 64u);',
     );
     expect(k.noWebgl2).toBe('it has no loop to draw');
-    expect(face(STORES).view).toContain(
-      '/** A kernel function (Rule 8.22). Its stores run on the GPU in one invocation where there is WebGPU, and on the CPU otherwise.',
-    );
+    const lines = face(STORES).view.split('\n');
+    const plan = lines.findIndex((l) => l.startsWith('export declare function plan('));
+    expect(plan).toBeGreaterThan(-1);
+    expect(lines[plan - 1]).not.toMatch(/\*\/$/);
   });
 
   it('draws a map on WebGL2 and runs its stores on the CPU tier after the draw', () => {
