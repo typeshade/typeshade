@@ -1,5 +1,5 @@
 ---
-id: '0184'
+id: '0187'
 title: A production build ships WGSL and GLSL with no comments and only the whitespace that separates tokens
 status: draft
 rules: []
@@ -29,10 +29,10 @@ downstream:
 
 | Field                         | Record                                                                                                                                                                                                                                                                                                                            |
 | ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Change proposal `0184`, `status: draft`. The front matter is the lifecycle authority.                                                                                                                                                                                                                                             |
+| Identity and status           | Change proposal `0187`, `status: draft`. The front matter is the lifecycle authority.                                                                                                                                                                                                                                             |
 | Date and attribution          | Drafted 2026-12-11 UTC by a Claude agent for the orchestrating session. The idea is the owner's, stated the same day in the orchestrating session. The date records authorship. It is not an approval date. The agent verified file and line facts on `main` at `7b2682c8`. It did not repeat the measurements of "The evidence". |
 | Applicability / Effectivity   | The Vite plugin (`src/vite.ts`), the host face (`src/compiler/ts/host-face.ts`, `src/compiler/ts/host-face/`, `src/compiler/ts/host-module.ts`), the bake of prebuilt faces (`scripts/bake-common-modules.ts`), the text compactor (`src/core/emit-minify.ts`). No release version is assigned (OD-6).                            |
-| Review baseline               | `origin/main` at `7b2682c82`. Proposal `0183` is accepted on it. Its stage 1 (pull request #2237) is not merged.                                                                                                                                                                                                                  |
+| Review baseline               | `origin/main` at `35bd524fb`. Proposal `0183` is accepted on it, and its stage 1 (pull request #2237) is merged. The first draft stood on `7b2682c82`. It was numbered `0184`; pull request #2244 took that number, and `0185` and `0186` belong to pull requests #2242 and #2243.                                                |
 | Review and revision authority | Git records revisions. PR review and merge records establish decisions. This draft is pull request #2239.                                                                                                                                                                                                                         |
 
 ## What changes
@@ -56,7 +56,7 @@ In a production build, the compiler writes the WGSL and the GLSL of a face throu
 3. No identifier is renamed. A uniform, an attribute, a uniform block, an entry point and an override keep the name that a host looks up. A rename stays out of scope. `obfuscate()` is the existing tool for it, and a later proposal can ask for it.
 4. `vite dev`, `tshc` output, the emit goldens and every compiler diagnostic keep today's readable text. `tshc run` and the tools that run a generated module with no bundler leave the new option absent.
 5. The new option is `compact?: boolean` of `HostFaceOptions` (`src/compiler/ts/host-face/contracts.ts:5-37`). The plugin and the bake set it. It is a type of the compiler, not a name an author writes. It is not an option of `TypeshadeViteOptions` (OD-3, OD-9).
-6. Compaction applies to every string that `hostFace` writes into the generated module: the WGSL, the recorded console variant, the integer-flavor WGSL, `loops[].glsl`, `entry.gl`, and the strings of the manifest (`Pack.glsl`, `Pack.gl`). When 0183 stage 1 merges, the same strings sit in `<name>.gl.js`.
+6. Compaction applies to every string that `hostFace` writes into the generated module: the WGSL, the recorded console variant, the integer-flavor WGSL, `loops[].glsl`, `entry.gl`, and the strings of the manifest (`Pack.glsl`, `Pack.gl`). With 0183 stage 1 merged, the GLSL of `loops[].glsl` and `entry.gl.frag` sits in the module `<name>.gl.js` (`splitGlsl` and `glModuleText`, `src/compiler/ts/host-module-gl.ts`), and the manifest's `Pack.glsl` and `Pack.gl` stay inline in the default export.
 7. A face built with `ir: true` keeps readable text (Question 1).
 
 ### The evidence
@@ -100,7 +100,7 @@ This proposal rests on these entries of `docs/owner-decisions.md`. It reverses n
 - OD-11 and OD-15: both tiers get the same treatment. The proposal compacts the GLSL of the WebGL2 tier as it does the WGSL.
 - OD-14, change 3: the agent chooses the words of a diagnostic. A test pins each text (Rule 12.5).
 - OD-18: bundle budgets follow it (see "What it touches").
-- OD-19 and proposal 0183: 0184 does not change them. It compacts the strings that 0183 stage 1 moves into `<name>.gl.js`, and it does not wait for stage 1.
+- OD-19 and proposal 0183: 0187 does not change them. It compacts the strings that 0183 stage 1 moved into `<name>.gl.js`.
 
 ## Questions for the owner
 
@@ -127,7 +127,7 @@ Not applicable: the proposal adds no author-facing name, rule, diagnostic code o
 ## What it touches
 
 - `exports: HostFaceOptions`: new optional `compact`. Baked in `src/__api__/surface.md` (`bun run bake:api-surface`). `TypeshadeViteOptions` does not change. `MinifyOptions` does not change under the recommended answer to Question 2.
-- Writers: `src/compiler/ts/host-face.ts` and `src/compiler/ts/host-module.ts` call `minifyShaderText` on each shader string before they embed it. `src/compiler/ts/host-face/kernel-gl.ts` and `src/compiler/ts/host-face/stage-faces.ts` do the same for GLSL. After 0183 stage 1 the same call sits where `<name>.gl.js` is written.
+- Writers: `src/compiler/ts/host-face.ts` and `src/compiler/ts/host-module.ts` call `minifyShaderText` on each shader string before they embed it. `src/compiler/ts/host-face/kernel-gl.ts` and `src/compiler/ts/host-face/stage-faces.ts` do the same for GLSL. The GLSL call sits where `splitGlsl` holds each text (`src/compiler/ts/host-module-gl.ts`), so the text of `<name>.gl.js` is compacted.
 - Plugin: `src/vite.ts` sets `compact` when `command` is not `serve`. The cache key at `src/vite.ts:164` (`JSON.stringify([records(), options.ir === true, options.fuse, namespace, root])`) gains the value, since it changes the output.
 - Bake: `scripts/bake-common-modules.ts` sets `compact`. The baked `face.ts` of each common module then holds compacted text, and the drift test of the bake reads it. The baked faces are less readable in a diff. This is a cost.
 - Rule 11.10 and surface §69 are checked and not changed, under the recommended answer to Question 1.
@@ -149,7 +149,7 @@ The agent that implements this proposal records each result with its command, da
 
 ### Risks
 
-- **A driver error loses its line structure.** A compacted WGSL text is one line, and a compacted GLSL text is its directive lines and one body line. Two paths read a driver's position today: `entry-program.ts` (`line ${lineNum}:${linePos} ${message}`, `src/runtime/host/entry-program.ts`, `moduleOn`) and `draw-painters.ts` (`src/runtime/host/draw-painters.ts`, `pipelineOf`), plus the GLSL log read at `src/core/compute/runner/webgl2.ts:30`. In a production build they report line 1 and a column of the compacted text. No code of `src/` maps a driver line back to a source line. The agent checked with `grep` for a line map and found none. `decodeShaderLog` (`typeshade/emit-prod`) maps renames only, and 0184 renames nothing.
+- **A driver error loses its line structure.** A compacted WGSL text is one line, and a compacted GLSL text is its directive lines and one body line. Two paths read a driver's position today: `entry-program.ts` (`line ${lineNum}:${linePos} ${message}`, `src/runtime/host/entry-program.ts`, `moduleOn`) and `draw-painters.ts` (`src/runtime/host/draw-painters.ts`, `pipelineOf`), plus the GLSL log read at `src/core/compute/runner/webgl2.ts:30`. In a production build they report line 1 and a column of the compacted text. No code of `src/` maps a driver line back to a source line. The agent checked with `grep` for a line map and found none. `decodeShaderLog` (`typeshade/emit-prod`) maps renames only, and 0187 renames nothing.
   - What keeps working: every diagnostic of `compile()` and of the language service carries a position in the TypeScript source, not in the emitted text. Compaction does not touch them. `vite dev` and `tshc` keep the readable text, so a driver error reproduces there with its lines.
   - What does not: a driver error that happens only in a production build names a column, not a line. The text of the thrown error says that the text is compacted and names the module and the entry, so the author knows to rebuild without compaction. The implementation chooses the words.
   - A map from a column back to a line would put the readable text, or a table of line starts, in the page. That costs the bytes this proposal removes, so the proposal does not add it. A driver refusal of compiler-emitted text is a bug of the front end (Rule 12.6). The fix is to refuse it at compile time, not to read it better at run time.
@@ -164,7 +164,7 @@ The agent that implements this proposal records each result with its command, da
 - Unknown: the bytes of the page that the ocean demo ships, and the gain on Tint and ANGLE. The orchestrating session measured the readable-versus-compacted size of 564 texts. It did not measure a built page.
 - Unknown: time and cost. The basis for an estimate does not exist.
 - Decisions to settle before acceptance: Questions 1 and 2.
-- Dependencies: none. The proposal does not need 0183 stage 1 and works with it.
+- Dependencies: none. 0183 stage 1 is merged, and the proposal builds on it. Stage 2 of 0183 is not merged.
 
 ### Independent review record
 
@@ -183,4 +183,4 @@ This record does not yet apply. Delivery will require the accepted revision, the
 - `typeshade.github.io` (the site, and typeshade/web for the ocean demo): the bundle notes move to the new sizes. A page that quotes the text of a built face shows one line. Expected, not searched. Responsibility is unassigned.
 - `vscode-typeshade`: expected to owe nothing, since the editor never reads emitted text. Not searched. Responsibility is unassigned.
 - `radiance`, `typenn`, `typecv`, `typeaudio`: not searched. Each may read a driver error from a production build, and then it reads a column and not a line. Responsibility is unassigned.
-- After the compiler implements the proposal, each downstream pin records `0184` in its `compiler-changes.md` (`scripts/downstream-impact.ts`). That work stays pending.
+- After the compiler implements the proposal, each downstream pin records `0187` in its `compiler-changes.md` (`scripts/downstream-impact.ts`). That work stays pending.
