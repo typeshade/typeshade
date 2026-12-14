@@ -136,7 +136,8 @@ function inferredParameterOf(
   const parameter =
     parameters[position.index] ??
     (last !== undefined && last.dotDotDotToken !== undefined ? last : undefined);
-  const declared = parameter?.type;
+  if (parameter === undefined) return undefined;
+  const declared = parameter.type;
   if (declared === undefined) return undefined;
   const node =
     parameter.dotDotDotToken !== undefined && ts.isArrayTypeNode(declared)

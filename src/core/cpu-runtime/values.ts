@@ -29,6 +29,12 @@ export interface CpuStruct {
 
 export const FIELD_IDX: Record<string, number> = { x: 0, y: 1, z: 2, w: 3, r: 0, g: 1, b: 2, a: 3 };
 
+export function fieldIndex(field: string): number {
+  const index = FIELD_IDX[field];
+  if (index === undefined) throw new Error(`typeshade/cpu: no component named '${field}'`);
+  return index;
+}
+
 export function isArr(value: unknown): value is unknown[] {
   return Array.isArray(value);
 }

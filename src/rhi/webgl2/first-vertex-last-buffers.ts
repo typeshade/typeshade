@@ -2,7 +2,7 @@ import type { GL } from './types.js';
 import type { GlBuffer } from './handles.js';
 import { firstVertexLast } from './first-vertex-last.js';
 
-export class FirstVertexBuffers {
+export class FirstVertexLastBuffers {
   readonly #plain: ({ native: WebGLBuffer; count: number } | undefined)[] = [];
   #hosts: WebGLBuffer | undefined;
 

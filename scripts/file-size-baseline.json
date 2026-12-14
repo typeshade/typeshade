@@ -43,11 +43,11 @@
   "src/core/passes/phase-split.ts": 926,
   "src/core/resident.ts": 1276,
   "src/core/semantic-diff.ts": 570,
-  "src/core/sot.ts": 1144,
+  "src/core/sot.ts": 1139,
   "src/core/testing/draw-harness.ts": 409,
   "src/core/testing/random-ir.ts": 1728,
   "src/runtime/device.ts": 619,
-  "src/runtime/program.ts": 1971,
+  "src/runtime/program.ts": 1932,
   "src/runtime/resource.ts": 1234,
   "src/runtime/runtime.ts": 534,
   "src/testing/fuse-chain.ts": 683

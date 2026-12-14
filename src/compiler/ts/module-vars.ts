@@ -378,11 +378,11 @@ function symbolicArraySizes(type: ShaderType): string[] {
 function declaredResourceText(type: ts.TypeNode, sourceFile: ts.SourceFile): string {
   const written = type.getText(sourceFile);
   if (!ts.isTypeReferenceNode(type) || !ts.isIdentifier(type.typeName)) return written;
-  const args = type.typeArguments;
-  if (args === undefined || args.length === 0) return `${type.typeName.text}<...>`;
+  const [only, ...more] = type.typeArguments ?? [];
+  if (only === undefined) return `${type.typeName.text}<...>`;
   if (type.typeName.text !== 'storage') return written;
-  if (args.length !== 1) return written;
-  return `storage<${args[0].getText(sourceFile)}, "read_write">`;
+  if (more.length > 0) return written;
+  return `storage<${only.getText(sourceFile)}, "read_write">`;
 }
 
 function spreadRefused(

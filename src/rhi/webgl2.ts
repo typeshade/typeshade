@@ -61,7 +61,7 @@ import {
   type GlViews,
 } from './webgl2/texture-ops.js';
 import { createGlSampler } from './webgl2/sampler-ops.js';
-import { FirstVertexBuffers } from './webgl2/first-vertex-buffers.js';
+import { FirstVertexLastBuffers } from './webgl2/first-vertex-last-buffers.js';
 import { GlPipeline } from './webgl2/pipeline.js';
 import { pipelineSlots } from './webgl2/pipeline-slots.js';
 import {
@@ -104,7 +104,7 @@ class GlDevice implements RhiDevice {
   #limits: Readonly<Record<string, number>> | undefined;
   readonly #canvas = new GlCanvas();
   readonly validation = new GlValidation();
-  readonly #first = new FirstVertexBuffers();
+  readonly #firstVertexLast = new FirstVertexLastBuffers();
   readonly #views: GlViews = new WeakMap();
   readonly #handles = new WeakMap<object, RhiBuffer | RhiTexture | RhiSampler>();
 
@@ -148,7 +148,7 @@ class GlDevice implements RhiDevice {
     count: number,
     index: { buffer: GlBuffer; type: number } | undefined,
   ): { native: WebGLBuffer; count: number } {
-    return this.#first.of(this.native, strip, count, index);
+    return this.#firstVertexLast.of(this.native, strip, count, index);
   }
 
   dataTextureOf(b: GlBuffer, size?: number): WebGLTexture {
