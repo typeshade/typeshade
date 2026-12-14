@@ -495,7 +495,7 @@
   "src/runtime/resource-call.test.ts": 30,
   "src/runtime/resource-device.test.ts": 22,
   "src/runtime/resource.test.ts": 20,
-  "src/runtime/resources.ts": 23,
+  "src/runtime/resources.ts": 9,
   "src/runtime/runtime-rhi.test.ts": 14,
   "src/runtime/runtime.test.ts": 259,
   "src/runtime/runtime.ts": 40,

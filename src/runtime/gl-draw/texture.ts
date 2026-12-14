@@ -2,7 +2,8 @@ import { CPU_MEMORY, CpuTexture, type CpuMemory } from '../../core/cpu-texture.j
 import { describe } from '../../core/host-entry.js';
 import { kernelQueue } from '../../core/resident.js';
 import { refuseUnknownTextureKey } from '../option-keys.js';
-import { layoutOf, type Texture, type TextureOptions } from '../resources.js';
+import type { Texture, TextureOptions } from '../resources.js';
+import { layoutOf } from '../texture-layout.js';
 import type { RhiTexture } from '../../rhi/rhi.js';
 import { textureKindOf } from '../../rhi/webgl2/format.js';
 import type { GlTextureKind } from '../../rhi/webgl2/types.js';
