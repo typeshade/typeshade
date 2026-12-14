@@ -193,8 +193,9 @@ function floatCall(
   env: Env,
 ): Components | undefined {
   const args = e.args.map((a) => constValue(a, env));
-  const [a, b = a] = args as Components[];
+  const [a, second] = args as Components[];
   if (!a || args.includes(undefined)) return undefined;
+  const b = second ?? a;
   const { fn } = e;
   const d = OUTSIDE_DOMAIN[fn] as ((a: number, b: number) => boolean) | undefined;
   const f =

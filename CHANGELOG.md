@@ -152,6 +152,18 @@ format: 'rgba8unorm' }, smooth: { magFilter: 'linear' } } })`. Bundle budgets se
 
 ### Changed
 
+- **The consumer gate holds `noUncheckedIndexedAccess` at 0 errors** (change 0182, stage S3).
+  190 sites in 21 files read an index or a destructured element without proving it, and each now
+  proves it by a guard, a tuple, `for…of` or a named throw. The documentation records of the
+  language service are read through `docOf`, and a struct constructor reads its field values
+  through `structFieldValues`; both throw a named error for a missing entry, where the code
+  crashed later. The list of that option in `scripts/consumer-gate-baseline.json` is empty, so the
+  gate fails on any new error. Bundle (OD-18): the budgets rise to the measured sizes (gzip):
+  `typeshade/runtime` bytes 199132 to 199142, `typeshade/emit` bytes, `split.initial` and
+  `split.total` 132650 to 132657, `typeshade/fuse` bytes 129802 to 129810 and `split.total` 130132
+  to 130148, `typeshade/random` `split.total` 51378 to 51391. Each is under its ceiling
+  (`scripts/bundle-ceiling.json`).
+
 - **The consumer gate holds `noPropertyAccessFromIndexSignature` at 0 errors** (change 0182, stage
   S2). 270 sites in 30 files read a property of an index signature as `o.k`, and they now read
   `o['k']`; the emitted code is the same. The list of that option in

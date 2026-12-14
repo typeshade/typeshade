@@ -1,27 +1,5 @@
 {
-  "noUncheckedIndexedAccess": [
-    "src/compiler/ts/module-vars.ts",
-    "src/core/console.ts",
-    "src/core/cpu-runtime/non-math-builtins.ts",
-    "src/core/debug/interp.ts",
-    "src/core/ir/builder.ts",
-    "src/core/ir/node.ts",
-    "src/core/oracle.ts",
-    "src/core/passes/const-value.ts",
-    "src/core/passes/grad/tangent-types.ts",
-    "src/core/passes/portable-kernel.ts",
-    "src/core/sot.ts",
-    "src/language-service/ambient/array-types.ts",
-    "src/language-service/ambient/attributes.ts",
-    "src/language-service/ambient/binding-types.ts",
-    "src/language-service/ambient/data-packing.ts",
-    "src/language-service/ambient/hand-spellings.ts",
-    "src/language-service/ambient/math-functions.ts",
-    "src/language-service/ambient/texture-access.ts",
-    "src/language-service/ambient/texture-sampling.ts",
-    "src/language-service/diagnostics/gpu-arithmetic.ts",
-    "src/language-service/docs.ts"
-  ],
+  "noUncheckedIndexedAccess": [],
   "exactOptionalPropertyTypes": [
     "src/compiler/ts/array-limits/module-check.ts",
     "src/compiler/ts/bindings.ts",
