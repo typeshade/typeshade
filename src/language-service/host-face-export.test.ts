@@ -15,7 +15,9 @@ describe('hostFace from typeshade/language-service', () => {
   it('gives the code and the view the Vite plugin gives for examples/hosts/host-compute', async () => {
     const file = join(dir, 'host-compute.shade.ts');
     writeFileSync(file, SOURCE);
-    const plugin = await typeshade().transform(SOURCE, file);
+    const served = typeshade();
+    served.configResolved({ command: 'serve', root: dir });
+    const plugin = await served.transform(SOURCE, file);
     const pluginView = readFileSync(join(dir, 'host-compute.shade.typeshade.ts'), 'utf8');
 
     const files = new Map([[file, SOURCE]]);

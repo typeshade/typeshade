@@ -40,11 +40,15 @@ describe('the GLSL module of a shader file, through the plugin', () => {
     plugin.configResolved({ command: 'build', root: dir });
     const main = (await plugin.transform(SHADER, file))!.code;
     const gl = (await plugin.transform(SHADER, `${file}?typeshade-gl`))!.code;
-    const inline = hostFace(SHADER, { fileName: file }).code!;
+    const inline = hostFace(SHADER, { fileName: file, compact: true }).code!;
     expect(main.split(VERSION).length).toBe(inline.split(VERSION).length - 2);
     expect(main).toContain('import("./lights.shade.ts?typeshade-gl")');
     expect(gl).toBe(
-      hostFace(SHADER, { fileName: file, glModule: './lights.shade.ts?typeshade-gl' }).gl,
+      hostFace(SHADER, {
+        fileName: file,
+        glModule: './lights.shade.ts?typeshade-gl',
+        compact: true,
+      }).gl,
     );
     expect(gl.split(VERSION).length - 1).toBe(2);
   });

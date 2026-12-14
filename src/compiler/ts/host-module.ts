@@ -4,8 +4,10 @@ import type { HostType } from '../../core/host-values.js';
 import { isMadeParam, madeOf } from '../../core/kernel-made-face.js';
 import { type Pack } from '../../core/manifest.js';
 import { hostContentReads } from './host-content-access.js';
+import type { HostFaceOptions } from './host-face/contracts.js';
 import type { HostFill } from './host-face/param-fill.js';
 import { type ClassExport, type FaceExport, type MemberCall } from './host-face-contracts.js';
+import { compactExport, compactPack, compactText } from './compact-shader-text.js';
 import { glLoaderLines, glModuleText, jsonWithGlsl, splitGlsl } from './host-module-gl.js';
 import { REASON, baseClass, exportIdentifier, header, isRefused } from './host-face-shared.js';
 
@@ -24,19 +26,36 @@ export interface ModuleExtras {
   readonly log?: ConsoleLog | undefined;
   readonly glModule?: string | undefined;
   readonly glScope?: string | undefined;
+  readonly compact?: boolean | undefined;
+}
+
+export function moduleExtras(options: HostFaceOptions, log: ConsoleLog | undefined): ModuleExtras {
+  return {
+    log,
+    glModule: options.glModule,
+    glScope: options.origin ?? options.fileName,
+    compact: options.compact === true && options.ir !== true,
+  };
 }
 
 export function moduleText(
   stem: string,
-  unsplit: readonly FaceExport[],
+  readable: readonly FaceExport[],
   gen: ReturnType<typeof generateModuleJs>,
   runtime: string,
-  wgsl: string,
-  wgslInteger: string | undefined,
-  pack: Pack,
+  plainWgsl: string,
+  plainWgslInteger: string | undefined,
+  plainPack: Pack,
   contentReads: ReturnType<typeof hostContentReads>,
-  { log, glModule, glScope }: ModuleExtras = {},
+  { log, glModule, glScope, compact }: ModuleExtras = {},
 ): { readonly code: string; readonly gl?: string } {
+  const unsplit = compact === true ? readable.map(compactExport) : readable;
+  const wgsl = compact === true ? compactText(plainWgsl) : plainWgsl;
+  const wgslInteger =
+    compact === true && plainWgslInteger !== undefined
+      ? compactText(plainWgslInteger)
+      : plainWgslInteger;
+  const pack = compact === true ? compactPack(plainPack) : plainPack;
   const split = glModule === undefined ? undefined : splitGlsl(unsplit, glScope ?? stem);
   const lazy = split !== undefined && split.texts.size > 0;
   const exports = lazy ? split.exports : unsplit;

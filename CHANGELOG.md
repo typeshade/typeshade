@@ -19,6 +19,18 @@ OD-6).
 
 ### Added
 
+- **A production build writes WGSL and GLSL with no comment and only the whitespace that
+  separates tokens** (change 0187). `HostFaceOptions.compact` writes every shader text of a face and
+  of its manifest through `minifyShaderText(text, { numbers: false })`: no comment, no trailing
+  comma before a closer, a space only where two tokens would merge, and a preprocessor line on its
+  own line. No identifier is renamed and no literal is re-spelled. The Vite plugin sets it in
+  `vite build`. `vite dev`, `tshc` and a face built with `ir: true` keep the readable text (Rule
+  11.10). The bake of `typeshade/algorithms` and `typeshade/random` sets it, so both baked faces
+  hold compacted text. Measured on the packed bundles: `typeshade/algorithms` 71,140 to 70,737
+  bytes, split total 70,125 to 69,740; `typeshade/random` 52,064 to 51,969 bytes, split total
+  51,391 to 51,306. No budget of `scripts/bundle-budget.json` rises. A driver error in a production
+  build names a column of one line, and no longer a line.
+
 - **`compile()` takes the format of each sampled texture and the state of each sampler, and
   `reflect()` reports them** (change 0181, issue #2214). `CompileOptions.resources` maps a binding
   name to `{ format }` for a sampled texture, a `GPUTextureFormat` string, or to the members of
