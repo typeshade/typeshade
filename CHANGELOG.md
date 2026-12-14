@@ -164,6 +164,8 @@ format: 'rgba8unorm' }, smooth: { magFilter: 'linear' } } })`. Bundle budgets se
   to 130148, `typeshade/random` `split.total` 51378 to 51391. Each is under its ceiling
   (`scripts/bundle-ceiling.json`).
 
+- **`Geometry` and the first-vertex-last buffers move to files of their own** (change 0188, step D0). `typeshade/runtime` `bytes` rises from 199142 to 199196 (+54), under the ceiling of 204830. No author-facing change.
+
 - **The consumer gate holds `noPropertyAccessFromIndexSignature` at 0 errors** (change 0182, stage
   S2). 270 sites in 30 files read a property of an index signature as `o.k`, and they now read
   `o['k']`; the emitted code is the same. The list of that option in
