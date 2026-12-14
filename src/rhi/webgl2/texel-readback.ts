@@ -20,8 +20,15 @@ void main() {
 }
 `;
 
-function depthToColour(s: GlState, tex: WebGLTexture, w: number, h: number): WebGLTexture {
+export interface ReadSource {
+  readonly tex: WebGLTexture;
+  readonly level: number;
+  readonly levels: number;
+}
+
+function depthToColour(s: GlState, src: ReadSource, w: number, h: number): WebGLTexture {
   const gl = s.gl;
+  const tex = src.tex;
   const out = gl.createTexture()!;
   gl.bindTexture(gl.TEXTURE_2D, out);
   gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R32F, w, h);
@@ -44,7 +51,15 @@ function depthToColour(s: GlState, tex: WebGLTexture, w: number, h: number): Web
   gl.bindSampler(0, s.nearest);
   gl.uniform1i(gl.getUniformLocation(program, 'd'), 0);
   gl.bindVertexArray(null);
+  if (src.levels > 1) {
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_BASE_LEVEL, src.level);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, src.level);
+  }
   gl.drawArrays(gl.TRIANGLES, 0, 3);
+  if (src.levels > 1) {
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_BASE_LEVEL, 0);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, src.levels - 1);
+  }
   gl.bindTexture(gl.TEXTURE_2D, null);
   gl.framebufferTexture2D(gl.DRAW_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, null, 0);
   gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
@@ -53,7 +68,7 @@ function depthToColour(s: GlState, tex: WebGLTexture, w: number, h: number): Web
 
 export async function readTexels(
   s: GlState,
-  tex: WebGLTexture,
+  from: ReadSource,
   format: string,
   fmt: GlFormat,
   w: number,
@@ -64,12 +79,14 @@ export async function readTexels(
   if (bytes !== expected)
     throw new TypeError(`readTexture: a "${format}" texel is ${expected} bytes, not ${bytes}.`);
   const gl = s.gl;
-  let source = tex;
+  let source = from.tex;
+  let level = from.level;
   let scratch: WebGLTexture | undefined;
   if (fmt.kind === 'depth') {
     // Why: WebGL2 reads no depth back, so a pass copies it into an r32float texture first.
-    scratch = depthToColour(s, tex, w, h);
+    scratch = depthToColour(s, from, w, h);
     source = scratch;
+    level = 0;
   }
   const cls: 'bytes' | 'float' | 'uint' | 'sint' | 'packed' =
     fmt.kind === 'depth'
@@ -91,7 +108,7 @@ export async function readTexels(
   gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buffer);
   gl.bufferData(gl.PIXEL_PACK_BUFFER, size, gl.STREAM_READ);
   gl.bindFramebuffer(gl.READ_FRAMEBUFFER, s.blitFbo);
-  gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, source, 0);
+  gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, source, level);
   gl.readBuffer(gl.COLOR_ATTACHMENT0);
   gl.pixelStorei(gl.PACK_ALIGNMENT, 1);
   const [f, t] =

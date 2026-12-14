@@ -10,6 +10,7 @@ export interface Texture {
   readonly width: number;
   readonly height: number;
   readonly format: string;
+  readonly mipLevelCount?: number;
   createView(d?: object): object;
   destroy(): void;
 }
@@ -40,7 +41,6 @@ export interface Queue {
 export interface Device {
   readonly queue: Queue;
   readonly features: { has(name: string): boolean };
-  /** The device's limits, by WebGPU's names; its attributes are accessors (change 0051). */
   readonly limits?: object;
   createBuffer(d: { size: number; usage: number; mappedAtCreation?: boolean }): Buffer;
   createTexture(d: object): Texture;
@@ -50,7 +50,6 @@ export interface Device {
   createPipelineLayout(d: { bindGroupLayouts: readonly object[] }): object;
   createBindGroup(d: { layout: object; entries: readonly object[] }): object;
   createComputePipelineAsync(d: object): Promise<object>;
-  /** The synchronous form, for a device that offers no asynchronous one. */
   createComputePipeline?(d: object): object;
   createRenderPipelineAsync(d: object): Promise<object>;
   createCommandEncoder(): CommandEncoder;
@@ -61,7 +60,6 @@ export interface Device {
 
 export interface Adapter {
   readonly features: { has(name: string): boolean };
-  /** The adapter's limits, by WebGPU's names: accessors on the prototype (change 0051). */
   readonly limits?: object;
   requestDevice(d?: object): Promise<Device>;
 }

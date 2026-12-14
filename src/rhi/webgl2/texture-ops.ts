@@ -2,20 +2,39 @@ import { pixelState } from '../../core/gl-default-state.js';
 import type {
   RhiBuffer,
   RhiSampler,
-  RhiSamplerDesc,
   RhiTexture,
   RhiTextureDesc,
   RhiTextureView,
+  RhiTextureViewDesc,
 } from '../rhi.js';
 import type { GL } from './types.js';
 import { formatOf } from './format.js';
 import type { GlState } from './state.js';
-import { compareOf } from './draw-state.js';
 import { readTexels } from './texel-readback.js';
 import { swappedRedBlue, texelView } from './texel-view.js';
-import { GlTexture, GlView, GlSampler } from './handles.js';
+import { GlTexture, GlView } from './handles.js';
 
 type Handles = WeakMap<object, RhiBuffer | RhiTexture | RhiSampler>;
+
+export type GlViews = WeakMap<GlTexture, Map<string, GlView>>;
+
+export const levelSize = (size: number, level: number): number => Math.max(1, size >> level);
+
+function checkedLevel(t: GlTexture, level: number, who: string): void {
+  if (!Number.isInteger(level) || level < 0 || level >= t.mipLevelCount)
+    throw new TypeError(
+      `${who}: mip level ${String(level)} is not one of the ${String(t.mipLevelCount)} levels of this texture.`,
+    );
+}
+
+function checkedRegion(t: GlTexture, level: number, w: number, h: number, who: string): void {
+  const lw = levelSize(t.width, level);
+  const lh = levelSize(t.height, level);
+  if (w > lw || h > lh)
+    throw new TypeError(
+      `${who}: a ${String(w)}x${String(h)} region does not fit level ${String(level)}, which is ${String(lw)}x${String(lh)}.`,
+    );
+}
 
 export function createGlTexture(gl: GL, handles: Handles, desc: RhiTextureDesc): RhiTexture {
   if ((desc.dimension ?? '2d') !== '2d' || desc.size[2] !== 1)
@@ -27,11 +46,21 @@ export function createGlTexture(gl: GL, handles: Handles, desc: RhiTextureDesc):
   const fmt = formatOf(gl, desc.format);
   if (fmt === undefined) throw new TypeError(`${desc.format} is not supported yet on WebGL2.`);
   const [w, h] = desc.size;
+  if (!(w >= 1) || !(h >= 1))
+    throw new TypeError(
+      `A ${String(w)}x${String(h)} texture has no texels: each side is 1 or more.`,
+    );
+  const levels = desc.mipLevelCount ?? 1;
+  const most = Math.floor(Math.log2(Math.max(w, h))) + 1;
+  if (!Number.isInteger(levels) || levels < 1 || levels > most)
+    throw new TypeError(
+      `A ${String(w)}x${String(h)} texture has 1 to ${String(most)} mip levels, not ${String(levels)}.`,
+    );
   const t = gl.createTexture()!;
   gl.bindTexture(gl.TEXTURE_2D, t);
-  gl.texStorage2D(gl.TEXTURE_2D, 1, fmt.internal, w, h);
+  gl.texStorage2D(gl.TEXTURE_2D, levels, fmt.internal, w, h);
   gl.bindTexture(gl.TEXTURE_2D, null);
-  const handle = new GlTexture(t, w, h, desc.format, fmt);
+  const handle = new GlTexture(t, w, h, desc.format, fmt, false, levels);
   handles.set(t, handle);
   return handle;
 }
@@ -43,11 +72,14 @@ export function writeGlTexture(
   bytesPerRow: number,
   width: number,
   height: number,
+  level: number,
 ): void {
   const t = texture as GlTexture;
   const fmt = t.fmt;
   if (fmt === undefined || t.native === undefined)
     throw new TypeError('writeTexture on WebGL2 writes a texture the device made.');
+  checkedLevel(t, level, 'writeTexture');
+  checkedRegion(t, level, width, height, 'writeTexture');
   const raw = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
   const bytes = fmt.bgra === true ? swappedRedBlue(raw) : raw;
   const texel = (bytesPerRow / width) | 0;
@@ -56,7 +88,7 @@ export function writeGlTexture(
   if (texel * width !== bytesPerRow) gl.pixelStorei(gl.UNPACK_ROW_LENGTH, bytesPerRow / texel);
   gl.texSubImage2D(
     gl.TEXTURE_2D,
-    0,
+    level,
     0,
     0,
     width,
@@ -73,12 +105,22 @@ export function readGlTexture(
   state: () => GlState,
   texture: RhiTexture,
   bytesPerTexel: number,
+  level: number,
 ): Promise<Uint8Array> {
   try {
     const t = texture as GlTexture;
     if (t.fmt === undefined || t.native === undefined)
       throw new TypeError('readTexture on WebGL2 reads a texture the device made.');
-    return readTexels(state(), t.native, t.format, t.fmt, t.width, t.height, bytesPerTexel);
+    checkedLevel(t, level, 'readTexture');
+    return readTexels(
+      state(),
+      { tex: t.native, level, levels: t.mipLevelCount },
+      t.format,
+      t.fmt,
+      levelSize(t.width, level),
+      levelSize(t.height, level),
+      bytesPerTexel,
+    );
   } catch (err) {
     return Promise.reject(err as Error);
   }
@@ -89,28 +131,28 @@ export function destroyGlTexture(gl: GL, texture: RhiTexture): void {
   if (t.native !== undefined && t.fmt !== undefined) gl.deleteTexture(t.native);
 }
 
-export function glViewOf(views: WeakMap<GlTexture, GlView>, texture: RhiTexture): RhiTextureView {
+export function glViewOf(
+  views: GlViews,
+  texture: RhiTexture,
+  desc: RhiTextureViewDesc = {},
+): RhiTextureView {
   const t = texture as GlTexture;
-  let v = views.get(t);
-  if (v === undefined) views.set(t, (v = new GlView(t)));
+  const base = desc.baseMipLevel ?? 0;
+  const count = desc.mipLevelCount ?? t.mipLevelCount - base;
+  if (
+    !Number.isInteger(base) ||
+    !Number.isInteger(count) ||
+    base < 0 ||
+    count < 1 ||
+    base + count > t.mipLevelCount
+  )
+    throw new TypeError(
+      `A view of ${String(count)} mip levels from level ${String(base)} is outside the ${String(t.mipLevelCount)} levels of this texture.`,
+    );
+  let ranges = views.get(t);
+  if (ranges === undefined) views.set(t, (ranges = new Map()));
+  const key = `${String(base)} ${String(count)}`;
+  let v = ranges.get(key);
+  if (v === undefined) ranges.set(key, (v = new GlView(t, base, count)));
   return v;
-}
-
-export function createGlSampler(gl: GL, handles: Handles, desc: RhiSamplerDesc): RhiSampler {
-  const s = gl.createSampler()!;
-  const filter = (f: string): number => (f === 'nearest' ? gl.NEAREST : gl.LINEAR);
-  const wrap = (a: string): number =>
-    a === 'repeat' ? gl.REPEAT : a === 'mirror-repeat' ? gl.MIRRORED_REPEAT : gl.CLAMP_TO_EDGE;
-  gl.samplerParameteri(s, gl.TEXTURE_MIN_FILTER, filter(desc.minFilter));
-  gl.samplerParameteri(s, gl.TEXTURE_MAG_FILTER, filter(desc.magFilter));
-  gl.samplerParameteri(s, gl.TEXTURE_WRAP_S, wrap(desc.addressModeU));
-  gl.samplerParameteri(s, gl.TEXTURE_WRAP_T, wrap(desc.addressModeV));
-  gl.samplerParameteri(s, gl.TEXTURE_WRAP_R, wrap(desc.addressModeW));
-  if (desc.compare !== undefined) {
-    gl.samplerParameteri(s, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
-    gl.samplerParameteri(s, gl.TEXTURE_COMPARE_FUNC, compareOf(gl, desc.compare));
-  }
-  const handle = new GlSampler(s);
-  handles.set(s, handle);
-  return handle;
 }

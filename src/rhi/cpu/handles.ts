@@ -8,17 +8,35 @@ import type {
   RhiSamplerDesc,
   RhiShaderModule,
   RhiTextureView,
+  RhiTextureViewDesc,
 } from '../rhi.js';
 import type { CpuTexture } from './canvas.js';
 
 export class CpuView implements RhiTextureView {
   readonly __rhi = 'view';
-  constructor(readonly texture: CpuTexture) {}
+  readonly baseMipLevel: number;
+  readonly mipLevelCount: number;
+  constructor(
+    readonly texture: CpuTexture,
+    desc: RhiTextureViewDesc = {},
+  ) {
+    this.baseMipLevel = desc.baseMipLevel ?? 0;
+    this.mipLevelCount = desc.mipLevelCount ?? texture.mipLevelCount - this.baseMipLevel;
+  }
+
+  target(): CpuTexture {
+    return this.texture.levelTarget(this);
+  }
 }
 
 export class CpuSampler implements RhiSampler {
   readonly __rhi = 'sampler';
-  constructor(readonly desc: RhiSamplerDesc) {}
+  readonly lodMinClamp: number;
+  readonly lodMaxClamp: number;
+  constructor(readonly desc: RhiSamplerDesc) {
+    this.lodMinClamp = desc.lodMinClamp ?? 0;
+    this.lodMaxClamp = desc.lodMaxClamp ?? 32;
+  }
 }
 
 export class CpuModule implements RhiShaderModule {

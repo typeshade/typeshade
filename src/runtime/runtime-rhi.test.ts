@@ -81,6 +81,15 @@ const webgl2Parts = (): string[] => {
 const named = (source: string, among: readonly string[] = NATIVE): string[] =>
   among.filter((name) => new RegExp(`\\.${name}\\b`).test(source));
 
+const webgpuCode = (): string => {
+  const directory = new URL('../rhi/webgpu/', import.meta.url);
+  const parts = readdirSync(directory)
+    .filter((file) => file.endsWith('.ts') && !file.endsWith('.test.ts'))
+    .sort()
+    .map((file) => code(`../rhi/webgpu/${file}`));
+  return [code('../rhi/webgpu.ts'), ...parts].join('\n');
+};
+
 const glDrawCode = (): string => {
   const folder = new URL('./gl-draw/', import.meta.url);
   const parts = existsSync(folder)
@@ -102,7 +111,7 @@ describe('the program runtime on the RHI', () => {
 
   it('finds a native member where the code names one', () => {
     // The instrument's known positive: the backend names them, the runtime does not.
-    expect(named(code('../rhi/webgpu.ts'))).toEqual(NATIVE);
+    expect(named(webgpuCode())).toEqual(NATIVE);
   });
 
   for (const file of ['gl.ts', 'gl-draw/'])

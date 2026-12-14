@@ -35,6 +35,7 @@ import type {
   RhiTexture,
   RhiTextureDesc,
   RhiTextureView,
+  RhiTextureViewDesc,
 } from './rhi.js';
 
 /** `GPUBufferUsage`. */
@@ -188,20 +189,21 @@ class WebGpuDevice implements RhiDevice {
     bytesPerRow: number,
     width: number,
     height: number,
+    mipLevel?: number,
   ): void {
-    textureOps.writeTexture(this.native, texture, data, bytesPerRow, width, height);
+    textureOps.writeTexture(this.native, texture, data, bytesPerRow, width, height, mipLevel);
   }
 
-  readTexture(texture: RhiTexture, bytesPerTexel: number): Promise<Uint8Array> {
-    return textureOps.readTexture(this.native, texture, bytesPerTexel);
+  readTexture(texture: RhiTexture, bytesPerTexel: number, mipLevel?: number): Promise<Uint8Array> {
+    return textureOps.readTexture(this.native, texture, bytesPerTexel, mipLevel);
   }
 
   destroyTexture(texture: RhiTexture): void {
     textureOps.destroyTexture(texture);
   }
 
-  createView(texture: RhiTexture): RhiTextureView {
-    return textureOps.createView(texture);
+  createView(texture: RhiTexture, desc?: RhiTextureViewDesc): RhiTextureView {
+    return textureOps.createView(texture, desc);
   }
 
   currentTexture(canvas: RhiCanvas): RhiTexture {

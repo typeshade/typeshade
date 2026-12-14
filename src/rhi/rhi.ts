@@ -27,10 +27,16 @@ export interface RhiTexture {
   readonly width: number;
   readonly height: number;
   readonly format: string;
+  readonly mipLevelCount: number;
 }
 
 export interface RhiTextureView {
   readonly __rhi: 'view';
+}
+
+export interface RhiTextureViewDesc {
+  readonly baseMipLevel?: number;
+  readonly mipLevelCount?: number;
 }
 
 export interface RhiSampler {
@@ -78,6 +84,7 @@ export interface RhiTextureDesc {
   readonly format: string;
   readonly dimension?: '2d' | '3d';
   readonly sampleCount?: number;
+  readonly mipLevelCount?: number;
   readonly usage: readonly RhiTextureUsage[];
 }
 
@@ -105,6 +112,8 @@ export interface RhiSamplerDesc {
   readonly addressModeV: RhiAddressMode;
   readonly addressModeW: RhiAddressMode;
   readonly compare?: RhiCompareFunction;
+  readonly lodMinClamp?: number;
+  readonly lodMaxClamp?: number;
 }
 
 export const STAGE = { vertex: 0x1, fragment: 0x2, compute: 0x4 } as const;
@@ -317,10 +326,11 @@ export interface RhiDevice {
     bytesPerRow: number,
     width: number,
     height: number,
+    mipLevel?: number,
   ): void;
-  readTexture(texture: RhiTexture, bytesPerTexel: number): Promise<Uint8Array>;
+  readTexture(texture: RhiTexture, bytesPerTexel: number, mipLevel?: number): Promise<Uint8Array>;
   destroyTexture(texture: RhiTexture): void;
-  createView(texture: RhiTexture): RhiTextureView;
+  createView(texture: RhiTexture, desc?: RhiTextureViewDesc): RhiTextureView;
   currentTexture(canvas: RhiCanvas): RhiTexture;
 
   createSampler(desc: RhiSamplerDesc): RhiSampler;
