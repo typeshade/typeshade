@@ -152,6 +152,15 @@ format: 'rgba8unorm' }, smooth: { magFilter: 'linear' } } })`. Bundle budgets se
 
 ### Changed
 
+- **The consumer gate holds `noPropertyAccessFromIndexSignature` at 0 errors** (change 0182, stage
+  S2). 270 sites in 30 files read a property of an index signature as `o.k`, and they now read
+  `o['k']`; the emitted code is the same. The list of that option in
+  `scripts/consumer-gate-baseline.json` is empty, so the gate fails on any new error. `layoutEntry`
+  moves from `src/runtime/program.ts` to `src/runtime/program/layout-entry.ts` to keep
+  `program.ts` under its file-size baseline. Bundle (OD-18): the budget of `typeshade/runtime`
+  `bytes` rises from 199104 to 199132 bytes (gzip), the measured size, under its ceiling of 204830
+  (`scripts/bundle-ceiling.json`). The other budgets hold.
+
 - **A WebGPU page loads no GLSL of a face, and a build that mentions no `fuse` carries no fuse
   planner** (change 0183, stage 1, OD-19). The generated module of a shader file holds the GLSL of
   each kernel loop and each fragment entry in a second module, which the Vite plugin serves as the

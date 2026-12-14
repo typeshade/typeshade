@@ -75,9 +75,9 @@ type storage<T, A extends StorageBufferAccess = 'read_write'> = A extends 'read_
  * including the line the retired-\`{ access }\` refusal quotes back. The parameters are written
  * inline rather than as a named type, because a name here is a name an author can write
  * (\`surface-names.test.ts\`) and this is a shape, not a vocabulary word. */
-${renderJSDoc(FUNCTION_DOCS.uniform)}
+${renderJSDoc(FUNCTION_DOCS['uniform'])}
 declare function uniform<T>(slot?: number | { group?: number; binding?: number }, binding?: number): ReadView<T>
-${renderJSDoc(FUNCTION_DOCS.storage)}
+${renderJSDoc(FUNCTION_DOCS['storage'])}
 declare function storage<T, A extends StorageBufferAccess = 'read_write'>(slot?: number | { group?: number; binding?: number }, binding?: number): A extends 'read_write' ? T : ReadView<T>
 
 /** Specialization constants (#8 A7). TRANSPARENT, which \`uniform<T>\` no longer is: an

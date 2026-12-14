@@ -10,7 +10,8 @@ export function requestFor(request: CallRequest, frames: FrameOptions): CallRequ
   const derived = derivedLimits(frames);
   for (const name of BINDING_SIZE_LIMITS) {
     const size = request.limits[name];
-    if (size !== undefined) derived.maxBufferSize = Math.max(derived.maxBufferSize ?? 0, size);
+    if (size !== undefined)
+      derived['maxBufferSize'] = Math.max(derived['maxBufferSize'] ?? 0, size);
   }
   return {
     ...request,

@@ -25,7 +25,7 @@ export const maxNesting: LintRule = {
   category: 'perf',
   create: (ctx) => ({
     Func(f) {
-      const max = (ctx.options?.max as number) ?? 5;
+      const max = (ctx.options?.['max'] as number) ?? 5;
       const d = nestingDepth(f.body, 0);
       if (d > max) ctx.report(`fn '${f.name}' nesting depth ${d} > ${max}`, { fn: f.name });
     },

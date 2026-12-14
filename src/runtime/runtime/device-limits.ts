@@ -42,9 +42,9 @@ export function namedAndDerived(
   for (const name of ['maxStorageBufferBindingSize', 'maxUniformBufferBindingSize']) {
     const size = named?.[name];
     if (size === undefined || !Object.hasOwn(supported, 'maxBufferSize')) continue;
-    merged.maxBufferSize = Math.max(
-      merged.maxBufferSize ?? 0,
-      Math.min(size, supported.maxBufferSize!),
+    merged['maxBufferSize'] = Math.max(
+      merged['maxBufferSize'] ?? 0,
+      Math.min(size, supported['maxBufferSize']!),
     );
   }
   return merged;
