@@ -10,6 +10,8 @@
 //   face.ts   the generated module (`hostFace().code`): the CPU twin of each function, each
 //             kernel's face with the facts the planner reads, and the manifest. Checked by no
 //             type (`@ts-nocheck`), as the plugin's output is checked by none.
+//   face.gl.ts  the GLSL that the face loads when the WebGL2 tier first runs one of its programs
+//             (`hostFace().gl`, change 0183); written only for a module that has GLSL.
 //   view.ts   the declarations (`hostFace().view`), the types of each export.
 //   index.ts  what the subpath exports: each export of the face under its public name, typed by
 //             the view, with the doc comment of its shader source; a map or a reduction named
@@ -62,7 +64,7 @@ function docsOf(sources: readonly string[]): Map<string, string> {
 export async function bakeCommonModule(
   module: CommonModule,
   read: (file: string) => string | undefined,
-): Promise<{ face: string; view: string; index: string }> {
+): Promise<{ face: string; view: string; index: string; gl: string | undefined }> {
   // The compiler is given the entry by its path from the repository root, and reads the files
   // it imports by the same kind of path: the face carries the entry's name (`fuse.origin`), and
   // a name that held the checkout's absolute path made the bake differ between two machines.
@@ -76,7 +78,12 @@ export async function bakeCommonModule(
     if (t !== undefined) seen.add(path);
     return t;
   };
-  const g = hostFace(text, { fileName: entry, fuse: true, readDocument: reading });
+  const g = hostFace(text, {
+    fileName: entry,
+    fuse: true,
+    readDocument: reading,
+    glModule: './face.gl.js',
+  });
   const errors = g.diagnostics.filter((d) => d.category === 'error');
   if (errors.length > 0 || g.code === undefined || g.view === undefined || g.exports === undefined)
     throw new Error(
@@ -113,13 +120,14 @@ export async function bakeCommonModule(
     ...(await resolveConfig(indexFile)),
     filepath: indexFile,
   });
-  return { face, view, index };
+  return { face, view, index, gl: g.gl === undefined ? undefined : `${HEADER(from)}${g.gl}` };
 }
 
 /** The files a module bakes to, by name. */
-export function bakedFiles(module: CommonModule): Record<'face' | 'view' | 'index', string> {
+export function bakedFiles(module: CommonModule): Record<'face' | 'gl' | 'view' | 'index', string> {
   return {
     face: join(ROOT, module.dir, 'face.ts'),
+    gl: join(ROOT, module.dir, 'face.gl.ts'),
     view: join(ROOT, module.dir, 'view.ts'),
     index: join(ROOT, module.dir, 'index.ts'),
   };
@@ -134,7 +142,7 @@ if (import.meta.main) {
   for (const module of COMMON_MODULES) {
     const baked = await bakeCommonModule(module, readDisk);
     const files = bakedFiles(module);
-    for (const key of ['face', 'view', 'index'] as const) {
+    for (const key of ['face', 'gl', 'view', 'index'] as const) {
       const current = readDisk(files[key]);
       if (current === baked[key]) continue;
       if (check) {
@@ -143,7 +151,7 @@ if (import.meta.main) {
         );
         status = 1;
       } else {
-        writeFileSync(files[key], baked[key]);
+        writeFileSync(files[key], baked[key] ?? '');
         process.stdout.write(`wrote ${files[key]}\n`);
       }
     }

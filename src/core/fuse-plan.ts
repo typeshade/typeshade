@@ -13,41 +13,38 @@ import {
   assignSlots,
   DEFAULT_STORAGE_BUFFERS,
   groupCalls,
-  onLaterTier,
   type GroupCall,
   type PlannedCall,
 } from './fuse-group.js';
-import { RecordedBatch } from './host-entry/recorded-batch.js';
-import { reportOf, packed, type GpuBuffer, type GpuCounts, type Layout } from './host-entry.js';
+import { reportOf, packed, type GpuBuffer, type Layout } from './host-entry.js';
 import type { CheckedEntry } from './host-compute.js';
-import { checkIncoming } from './host-failure.js';
 import {
-  checkCall,
-  kernelInputs,
   grid,
   reduceOnGpu,
-  runChecked,
   tailResult,
-  tierFit,
   type CheckedCall,
   type Finish,
   type Folded,
-  type KernelFace,
   type PlanRun,
 } from './host-kernel.js';
 import type { CallOwner } from './owner.js';
 import { ResidentArrayState } from './resident.js';
-import { TIERS, type Tier } from './tiers.js';
+import {
+  aloneShapes,
+  execute,
+  laterTierReasons,
+  tiersOfCalls,
+  type Settled,
+  type SettledGroup,
+} from './fuse-run.js';
 
 import {
   kernelOf,
   nameOf,
-  writtenBy,
   ScratchState,
   type Plan,
   type PlanGroup,
   type RecordedCall,
-  type RecordedEntry,
   type RecordedKernel,
 } from './fuse-record.js';
 export { buildPlan, runScope, ScratchState } from './fuse-record.js';
@@ -115,65 +112,10 @@ export interface FuseScope {
   scratch(length: number, element: 'vec4f'): ScratchBuffer<'vec4f'>;
 }
 
-// ─── grouping ────────────────────────────────────────────────────────────────────────────────
-
-/** A tier of the plan's owner, and the reason of each tier of `configure({ prefer })` before it,
- *  in that order, as the call layer words them (change 0118). */
-interface Choice {
-  readonly tier: Tier;
-  readonly why: readonly string[];
-}
-
-/** The first tier of `owner` that `fit` says can run a call, and the reason `fit` gives for each
- *  tier before it. The CPU tier when no tier can: such a call fails when it runs, and its `Error`
- *  names each reason. */
-async function firstTier(
-  owner: CallOwner,
-  fit: (tier: Tier) => Promise<{ readonly why?: string | undefined }>,
-): Promise<Choice> {
-  const why: string[] = [];
-  for (const tier of owner.tiers()) {
-    const no = (await fit(tier)).why;
-    if (no === undefined) return { tier, why };
-    why.push(no);
-  }
-  return { tier: 'cpu', why };
-}
-
-/** The tier a checked call runs on: the first tier of `configure({ prefer })` that can run it,
- *  which is the choice `runChecked` makes, made before anything runs, from the same `tierFit`.
- *  `tierFit` compiles each WebGL2 program of the call, so a program that a driver refuses is
- *  seen here too: the call runs on a later tier, which fuses nothing. */
-function tierOf(k: KernelFace, c: CheckedCall, owner: CallOwner): Promise<Choice> {
-  return firstTier(owner, (tier) => tierFit(k, c, owner, tier));
-}
-
-/** The tier an entry call runs on: the first of `configure({ prefer })` that can run it, as
- *  `runEntry` chooses it (Rule 11.8), from the same `entryTierFit`, which the call layer lends
- *  the scope with the call. */
-function tierOfEntry(c: RecordedEntry, owner: CallOwner): Promise<Choice> {
-  return firstTier(owner, (tier) => c.host.entryTierFit(c.e, owner, tier));
-}
-
 /** What a group of more than one call runs as: its entry, and the array each slot binds. */
 interface FusedRun {
   readonly fused: Fused;
   readonly arrays: readonly object[];
-}
-
-/** A group the planner settled, with the tier its calls run on (change 0118): the one tier of
- *  every call of a fused group, which is WebGPU, and the tier of the one call of any other group. */
-interface SettledGroup extends PlanGroup {
-  readonly tier: Tier;
-}
-
-/** The plan with the groups the planner settled. */
-type SettledPlan = Omit<Plan, 'groups'> & { readonly groups: readonly SettledGroup[] };
-
-/** The groups of a plan, and for each the fused entry it runs as, if it is more than one call. */
-interface Settled {
-  readonly groups: readonly SettledGroup[];
-  readonly runs: readonly (FusedRun | undefined)[];
 }
 
 /**
@@ -187,14 +129,8 @@ async function settle(
   calls: readonly RecordedCall[],
   checked: readonly (CheckedCall | CheckedEntry)[],
   owner: CallOwner,
-): Promise<Settled> {
-  const choices: Choice[] = [];
-  for (const [i, c] of calls.entries())
-    choices.push(
-      c.kind === 'kernel'
-        ? await tierOf(c.k, checked[i] as CheckedCall, owner)
-        : await tierOfEntry(c, owner),
-    );
+): Promise<Settled<FusedRun>> {
+  const choices = await tiersOfCalls(calls, checked, owner);
   const tiers = choices.map((c) => c.tier);
   // The limit is read from the device's report (change 0051, Rule 11.13 F5). The report is read
   // from the device the await gave, so the plan takes no step its await sequence did not take.
@@ -224,13 +160,7 @@ async function settle(
   const scratch = new Set<object>(
     seen.flatMap((c) => ('entry' in c ? [] : c.arrays)).filter((a) => a instanceof ScratchState),
   );
-  // The workgroup of each loop of one call that runs on WebGPU alone, in loop order.
-  const alone = (i: number): (readonly [number, number, number])[] | undefined => {
-    const c = calls[i]!;
-    if (tiers[i] !== 'webgpu') return undefined;
-    if (c.kind === 'entry') return [c.e.wg];
-    return c.k.gpu !== undefined ? c.k.gpu.loops.map((l) => [l.wg, 1, 1] as const) : undefined;
-  };
+  const alone = (i: number) => aloneShapes(calls, tiers, i);
   for (const planned of groupCalls(seen, limit, scratch)) {
     // The calls of a group run on one tier: only WebGPU fuses, and any other group is one call.
     const g: SettledGroup = {
@@ -274,28 +204,8 @@ async function settle(
       runs.push(undefined);
     });
   }
-  // The best tier of the plan: the report's `tier`, since each call runs on the tier settled here.
-  const best = TIERS.find((t) => tiers.includes(t));
-  return {
-    groups: groups.map((g) => {
-      const i = g.calls[0]!;
-      const why = choices[i]!.why;
-      return g.why === undefined && g.tier !== best && why.length > 0
-        ? { ...g, why: onLaterTier(nameOf(calls[i]!), g.tier, why) }
-        : g;
-    }),
-    runs,
-  };
+  return { groups: laterTierReasons(calls, choices, groups), runs };
 }
-
-/** The plan with the groups the planner settled, and a barrier before each group but the first. */
-const regroup = (plan: Plan, groups: readonly SettledGroup[]): SettledPlan => ({
-  ...plan,
-  groups,
-  barriers: groups.slice(1).map((g) => g.calls[0]!),
-});
-
-// ─── running ─────────────────────────────────────────────────────────────────────────────────
 
 /**
  * Run the calls of a group as one dispatch: each distinct array is bound once, a `Resident` as
@@ -389,138 +299,9 @@ async function runFused(
   );
 }
 
-/**
- * Run the plan's calls in order, each as it runs outside a scope, except that on WebGPU all their
- * dispatches reach the queue together, and the calls of a group the planner fused are one
- * dispatch. Every call is checked before any runs, and the groups are settled before the first
- * dispatch. The dispatches are submitted when the last call has run, and before a call that must
- * see what they wrote: a call that runs on WebGL2 or the CPU, which reads its arrays from the
- * host. A reduction is no such call: its levels are dispatches of the batch like the rest, and
- * what it folded to is copied in the submission that holds them, so the result of a call that
- * reduces is computed after the last submission.
- *
- * The plan is one unit. If it fails, the error stays on every `Resident` any of its calls writes,
- * for `read()` to throw, as a failed call leaves it on the ones it writes, and every call of it
- * rejects. A call that ran before the failure may have changed what it wrote, and a call after it
- * did not run, so none of those arrays can be trusted. Whatever the outcome, the scratch arrays
- * of the scope are freed when the plan has run.
- */
-export async function runPlan(
+export const runPlan = (
   calls: readonly RecordedCall[],
   planned: Plan,
   scratch: readonly ScratchState[],
   owner: CallOwner,
-): Promise<FuseReport> {
-  let plan: SettledPlan;
-  const counts: GpuCounts = { dispatches: 0, submissions: 0, groupDispatches: [] };
-  const tiers = new Set<Tier>();
-  let batch: RecordedBatch | undefined;
-  const gpuTimes = new Map<number, number | null>();
-  const run: PlanRun = {
-    owner,
-    counts,
-    tiers,
-    group: undefined,
-    gpuTimes,
-    batchOn(d) {
-      batch ??= new RecordedBatch(d, counts, gpuTimes);
-      if (batch.device !== d) throw new Error('fuse(): the device changed while the scope ran.');
-      batch.group = run.group;
-      return batch;
-    },
-    flush: async () => batch?.flush(),
-  };
-  // How to get the result of each call, in the order of the calls, and the results.
-  const finishes: Finish[] = [];
-  const results: unknown[] = [];
-  // From here the scratch arrays are usable, by the calls of this plan and by nothing else.
-  for (const s of scratch) s.phase = 'running';
-  try {
-    // Every call is checked before any runs (an entry call's bindings too, as a kernel call's).
-    const checked = calls.map((c) =>
-      c.kind === 'kernel'
-        ? checkCall(c.cpu, c.k, c.argc, c.args)
-        : c.host.checkEntryCall(c.e, c.argc, c.bindings, c.workgroups),
-    );
-    // Validate every argument before admitting contents. Earlier approved writers supply later
-    // readers virtually; real errors remain until the entire plan succeeds (0129).
-    const supplied = new Set<ResidentArrayState>();
-    calls.forEach((c, i) => {
-      checkIncoming(
-        c.kind === 'kernel'
-          ? kernelInputs(c.k, checked[i] as CheckedCall, c.incoming)
-          : c.host.entryInputs(c.e, checked[i] as CheckedEntry, c.incoming),
-        supplied,
-      );
-      for (const s of writtenBy(c)) supplied.add(s);
-    });
-    const settled = await settle(calls, checked, owner);
-    plan = regroup(planned, settled.groups);
-    for (const [gi, g] of settled.groups.entries()) {
-      run.group = gi;
-      const fused = settled.runs[gi];
-      if (fused !== undefined) {
-        const done = await runFused(g, fused, calls, checked, run);
-        g.calls.forEach((i, m) => (finishes[i] = done[m]!));
-        continue;
-      }
-      for (const i of g.calls) {
-        const c = calls[i]!;
-        if (c.kind === 'entry') {
-          // An entry call is a group of its own (F8): its dispatch joins the batch, or a tier
-          // that reads the host submits the batch first.
-          await c.host.runEntry(c.cpu, c.e, checked[i] as CheckedEntry, run);
-          finishes[i] = async () => undefined;
-        } else finishes[i] = await runChecked(c.cpu, c.k, checked[i] as CheckedCall, run);
-      }
-    }
-    await run.flush();
-    // The device held what a reduction folded to until its submission.
-    for (const [i, finish] of finishes.entries()) results[i] = await finish();
-  } catch (error) {
-    // What the batch holds was never submitted.
-    batch?.discard();
-    for (const c of calls) {
-      for (const s of writtenBy(c)) {
-        s.error = error;
-        // The values it holds are no newer on the device (A7, decision b).
-        s.ahead = false;
-      }
-      c.settle.reject(error);
-    }
-    throw error;
-  } finally {
-    for (const s of scratch) s.release();
-  }
-  calls.forEach((c, i) => {
-    for (const s of writtenBy(c)) s.error = undefined;
-    if (c.kind === 'kernel') c.settle.resolve(results[i]);
-    else c.settle.resolve();
-  });
-  const webgpuScratch = { allocations: 0, allocatedBytes: 0, reuses: 0, reusedBytes: 0 };
-  for (const s of scratch) {
-    webgpuScratch.allocations += s.webgpuScratch.allocations;
-    webgpuScratch.allocatedBytes += s.webgpuScratch.allocatedBytes;
-    webgpuScratch.reuses += s.webgpuScratch.reuses;
-    webgpuScratch.reusedBytes += s.webgpuScratch.reusedBytes;
-  }
-  return {
-    tier: TIERS.find((t) => tiers.has(t)) ?? 'cpu',
-    dispatches: counts.dispatches,
-    submissions: counts.submissions,
-    webgpuScratch,
-    groups: plan.groups.map((g, gi) => {
-      const ns = gpuTimes.get(gi);
-      return {
-        calls: g.calls.map((i) => plan.calls[i]!.name),
-        fused: g.fused,
-        tier: g.tier,
-        dispatches: counts.groupDispatches![gi] ?? 0,
-        ...(g.why !== undefined ? { why: g.why } : {}),
-        ...(g.workgroupShapes !== undefined ? { workgroupShapes: g.workgroupShapes } : {}),
-        ...(typeof ns === 'number' ? { gpuTime: ns } : {}),
-        ...(g.calls.some((i) => plan.calls[i]!.indirect) ? { indirect: true as const } : {}),
-      };
-    }),
-  };
-}
+): Promise<FuseReport> => execute(calls, planned, scratch, owner, { settle, runFused });

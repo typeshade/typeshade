@@ -63,7 +63,7 @@ import { KERNEL_TREE, type TreeOp } from './kernel-tree.js';
 import { entriesOf, finishOf, variantOf } from './host-kernel/entries.js';
 import { RecordedBatch } from './host-entry/recorded-batch.js';
 import type { Fp64Flavor } from './passes/fp64-lower.js';
-import { onWebgl2, programOf as compileGl, type KernelGlLoop } from './host-kernel-gl.js';
+import { onWebgl2, compileLoops, type KernelGlLoop } from './host-kernel-gl.js';
 import {
   decide,
   handleOf,
@@ -1337,7 +1337,7 @@ export async function tierFit(
     // Every program first, so that one WebGL2 refuses leaves no array half written. A program is
     // compiled once for each loop, so a plan that settled the tier compiles nothing again.
     try {
-      for (const loop of k.gl.loops) compileGl(gl, loop);
+      await compileLoops(gl, k.gl.loops);
     } catch (e) {
       return { why: e instanceof Error ? e.message : String(e) };
     }

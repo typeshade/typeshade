@@ -13,6 +13,7 @@
 import { packed, type EntryBinding, type Layout } from './host-entry.js';
 import { GL_DISPATCH, GL_START } from './gl-host-uniforms.js';
 import { kernelState } from './gl-default-state.js';
+import { glslOf, loadGlsl, type GlText } from './gl-source.js';
 import type {
   WebGL2RenderingContext,
   WebGLProgram,
@@ -23,7 +24,7 @@ import type {
 /** One loop's program and what it reads, as the generated module writes it. */
 export interface KernelGlLoop {
   /** The fragment program; the vertex stage is the runtime's fullscreen triangle. */
-  readonly glsl: string;
+  readonly glsl: GlText;
   /** The array the loop writes at `i`, and its element's scalar. */
   readonly out: string;
   readonly outScalar: 'f32' | 'i32' | 'u32';
@@ -73,12 +74,20 @@ export function programOf(gl: WebGL2RenderingContext, loop: KernelGlLoop): WebGL
   };
   const p = gl.createProgram()!;
   gl.attachShader(p, shader(gl.VERTEX_SHADER, FULLSCREEN_VS));
-  gl.attachShader(p, shader(gl.FRAGMENT_SHADER, loop.glsl));
+  gl.attachShader(p, shader(gl.FRAGMENT_SHADER, glslOf(loop.glsl)));
   gl.linkProgram(p);
   if (!gl.getProgramParameter(p, gl.LINK_STATUS))
     throw new Error(`WebGL2 refused the program: ${gl.getProgramInfoLog(p) ?? ''}`);
   own.set(loop, p);
   return p;
+}
+
+export async function compileLoops(
+  gl: WebGL2RenderingContext,
+  loops: readonly KernelGlLoop[],
+): Promise<void> {
+  await Promise.all(loops.map((l) => loadGlsl(l.glsl)));
+  for (const loop of loops) programOf(gl, loop);
 }
 
 /** A 2D-tiled data texture of `lanes`, texel `i` at `(i % W, i / W)`, as `_sfetch` reads it. */

@@ -110,22 +110,7 @@ export interface Group {
  *  but the first. */
 export const WEBGL2_APART = 'WebGL2 runs the calls apart';
 
-/** How a sentence of the report names a tier. */
-const TIER_WORDS: Readonly<Record<Tier, string>> = {
-  webgpu: 'WebGPU',
-  webgl2: 'WebGL2',
-  cpu: 'the CPU',
-};
-
-/**
- * The reason of a group that runs on a later tier than the best tier of its plan, when the facts
- * give the group no reason (change 0118): `b runs on the CPU, ` or `b runs on WebGL2, `, then the
- * reason of each tier of the owner's policy before the group's own, in the policy's order, joined
- * by `; `. Each reason is the call layer's (`tierFit`, `entryTierFit`), the one the `Error` of a
- * call that no tier can run gives that tier, without its `webgpu: `, `webgl2: ` or `cpu: `.
- */
-export const onLaterTier = (name: string, tier: Tier, why: readonly string[]): string =>
-  `${name} runs on ${TIER_WORDS[tier]}, ${why.join('; ')}`;
+export { onLaterTier } from './fuse-tier-reason.js';
 
 /** The default of `maxStorageBuffersPerShaderStage`, for a device that reports none. */
 export const DEFAULT_STORAGE_BUFFERS = 8;

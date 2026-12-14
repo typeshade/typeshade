@@ -121,6 +121,7 @@ Loading failures reject the queued plan and reach its written residents as exist
 The implementation must not move body execution behind an `await`.
 
 The heavy executor uses a cached import of a package-owned, static module path.
+Change 0183 adds one case: a production build with no mention of `fuse` outside the package imports the in-order executor, a second package-owned static path, in its place. The import stays cached, and no application configures it.
 Bundlers may emit it as a local chunk or inline it in a single bundle.
 Applications configure no loader and supply no URL.
 `typeshade/fuse` remains supported for existing named imports and registration-only imports.

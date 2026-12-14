@@ -7,7 +7,7 @@ import {
 import { relatedSitesOf } from '../compiler/ts/diagnostic.js';
 import ts from 'typescript';
 import { emitModule } from '../core/backends/wgsl.js';
-import { emitGlslModule } from '../core/backends/glsl.js';
+import { emitGlslModule, emitGlslStages } from '../core/backends/glsl.js';
 import { compileTsSource, type CompileTsSourceResult } from '../compiler/ts/source-file.js';
 import type { ImportHooks } from '../compiler/ts/link.js';
 import { AMBIENT_LIB_URI, TypeshadeHost, type TypeshadeLanguageServiceHost } from './host.js';
@@ -340,10 +340,10 @@ export function createTypeshadeLanguageServiceWith(
               (f) => f.stage === 'vertex' || f.stage === 'fragment',
             );
             try {
-              outputText = emitGlslModule(
-                hasRenderEntry ? renderPart(moduleDecl) : moduleDecl,
-                target === 'glsl-vertex' ? 'vertex' : 'fragment',
-              );
+              const stage = target === 'glsl-vertex' ? 'vertex' : 'fragment';
+              outputText = hasRenderEntry
+                ? emitGlslStages(renderPart(moduleDecl))[stage]
+                : emitGlslModule(moduleDecl, stage);
             } catch (e) {
               if (hasRenderEntry)
                 diagnostics.push(

@@ -21,7 +21,7 @@ const textOf = (name: string): string =>
     undefined,
     PACK,
     new Map(),
-  );
+  ).code;
 
 describe('the generated module', () => {
   it.each([['a b'], ['a }; globalThis.__X = 1; export { __ts_x0 as b'], ['']])(

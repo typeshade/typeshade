@@ -146,7 +146,7 @@ export function addK(out: array<f32>, x: array<f32>): void {
       { fileName: '/app/m.shade.ts', runtime: RUNTIME, fuse: true },
     );
     const face = g.exports?.find((e) => e.kind === 'kernel')?.face;
-    for (const text of [face!.gpu!.wgsl, face!.gl!.loops[0]!.glsl]) {
+    for (const text of [face!.gpu!.wgsl, face!.gl!.loops[0]!.glsl as string]) {
       const at = text.search(/\b(?:let|var|float) sqrt\b/);
       expect(calls(text.slice(0, at), 'sqrt'), text).toBe(true);
     }

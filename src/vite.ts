@@ -33,6 +33,22 @@ import {
   hostViewPath,
   isShaderModulePath,
 } from './compiler/ts/host-face.js';
+import type { HostFace } from './compiler/ts/host-face/contracts.js';
+import { GL_QUERY, resolveGlModule } from './vite-gl-module.js';
+import {
+  dropFusePlanner,
+  isOwnModule,
+  mentionsFuse,
+  packageDirectory,
+  withInOrderExecutor,
+  type BundleEntry,
+} from './vite-planner.js';
+
+interface Compiled {
+  readonly source: string;
+  readonly reads: ReadonlyMap<string, string | undefined>;
+  readonly face: HostFace;
+}
 import { hostConsole } from './core/host-globals.js';
 
 interface NodeFs {
@@ -95,6 +111,16 @@ export interface TypeshadeVitePlugin {
   configResolved(config: { readonly command: string; readonly root?: string }): void;
   /** Says in one line, when a production build starts, that it records the console. */
   buildStart(): void;
+  /** Resolves the query module that holds the GLSL of a shader file (change 0183), for a bundler
+   *  that does not resolve a file with a query as Vite does. */
+  resolveId(source: string, importer: string | undefined): string | undefined;
+  /** Reads the shader file for that query module; its transform makes the GLSL module. */
+  load(id: string): Promise<string | null>;
+  /** Drops the fuse planner from a production build in which no module outside this package
+   *  mentions `fuse`: the lazy import of the planner then names the in-order executor, which
+   *  gives the same bits (Rule 11.13), and the planner chunk and the chunks only it reached
+   *  are not emitted (change 0183). */
+  generateBundle(options: unknown, bundle: Record<string, BundleEntry>): void;
   /** The module the bundle reads for `id`: the generated host module for a `*.shade.ts`,
    *  nothing for any other file, and a thrown error for a module that does not compile or a
    *  shader module under another name (Rule 3.8). A module that imports another shader module
@@ -139,6 +165,9 @@ export function typeshade(options: TypeshadeViteOptions = {}): TypeshadeVitePlug
     );
   let dev = false;
   let root: string | undefined;
+  const compiled = new Map<string, Compiled>();
+  const packageSources = packageDirectory((import.meta as unknown as { readonly url: string }).url);
+  let scoped = false;
   /** Whether this build's WGSL records the console. */
   const records = (): boolean => when === 'always' || (when === 'dev' && dev);
   const plugin: TypeshadeVitePlugin & { configureVitest(context: VitestPluginContext): void } = {
@@ -172,9 +201,24 @@ export function typeshade(options: TypeshadeViteOptions = {}): TypeshadeVitePlug
           "typeshade: console: 'always' records each GPU entry's console.* calls in this build; a dispatch or draw of an entry that logs binds a console buffer and reads it back.",
         );
     },
+    resolveId(source, importer) {
+      return resolveGlModule(source, importer);
+    },
+    async load(id) {
+      if (!GL_QUERY.test(id)) return null;
+      return (await nodeFs()).readFileSync(id.split('?')[0]!, 'utf8');
+    },
+    generateBundle(_options, bundle) {
+      if (!scoped) dropFusePlanner(bundle);
+    },
     async transform(code, id) {
       const path = id.split('?')[0]!.replace(/\\/g, '/');
       if (!isShaderModulePath(path)) {
+        if (!dev) {
+          const dual = withInOrderExecutor(path, code);
+          if (dual !== undefined) return { code: dual, map: null };
+        }
+        if (!scoped && !isOwnModule(packageSources, path) && mentionsFuse(code)) scoped = true;
         if (isProjectTs(path) && code.includes('use typeshade') && isTypeshadeSource(code, path)) {
           const renamed = path.replace(/(\.[cm]?tsx?)$/, '.shade.ts');
           throw new Error(
@@ -195,18 +239,37 @@ export function typeshade(options: TypeshadeViteOptions = {}): TypeshadeVitePlug
           return undefined;
         }
       };
-      const face = hostFace(code, {
-        fileName: path,
-        ...(origin !== undefined ? { origin } : {}),
-        readDocument,
-        ...(records()
-          ? { console: 'gpu' as const }
-          : when === 'never'
-            ? { console: 'never' as const }
-            : {}),
-        ...(options.ir === true ? { ir: true } : {}),
-        ...(options.fuse !== undefined ? { fuse: options.fuse } : {}),
-      });
+      const wantsGl = GL_QUERY.test(id);
+      const known = compiled.get(path);
+      let face: HostFace;
+      if (
+        wantsGl &&
+        known !== undefined &&
+        known.source === code &&
+        [...known.reads].every(([file, text]) => readDocument(file) === text)
+      )
+        face = known.face;
+      else {
+        const reads = new Map<string, string | undefined>();
+        face = hostFace(code, {
+          fileName: path,
+          ...(origin !== undefined ? { origin } : {}),
+          readDocument: (fileName) => {
+            const text = readDocument(fileName);
+            reads.set(fileName, text);
+            return text;
+          },
+          glModule: `./${path.split('/').pop()!}?typeshade-gl`,
+          ...(records()
+            ? { console: 'gpu' as const }
+            : when === 'never'
+              ? { console: 'never' as const }
+              : {}),
+          ...(options.ir === true ? { ir: true } : {}),
+          ...(options.fuse !== undefined ? { fuse: options.fuse } : {}),
+        });
+        compiled.set(path, { source: code, reads, face });
+      }
       // The files the module imports, so an edit to one rebuilds this module (Rule 3.9). Rollup
       // and Vite call a plugin hook with their context as `this`; a direct call has none.
       const context = this as unknown as { addWatchFile?: (id: string) => void } | undefined;
@@ -214,6 +277,7 @@ export function typeshade(options: TypeshadeViteOptions = {}): TypeshadeVitePlug
       if (face.code === undefined || face.view === undefined) {
         throw new Error(`${path} does not compile:\n${formatBuildErrors(face.diagnostics)}`);
       }
+      if (wantsGl) return { code: face.gl ?? 'export {};\n', map: null };
       const viewPath = hostViewPath(path);
       let current: string | undefined;
       try {

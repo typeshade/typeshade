@@ -23,6 +23,7 @@ import {
 } from '../../rhi/cpu-program.js';
 import { slotOf, packBindingOf } from '../../core/host-pack-binding.js';
 import type { FragmentEntry } from '../../core/fragment-entry.js';
+import { glslOf } from '../../core/gl-source.js';
 import { ERROR_SLOT, errorSlot } from './error-slot.js';
 
 export const VERTEX = FULLSCREEN_VERTEX_NAME;
@@ -125,7 +126,12 @@ export function drawManifestOf(e: FragmentEntry, cpu: GeneratedCpu, tier: DrawTi
     gl = {
       vertices: { [VERTEX]: { vertex: FULLSCREEN_VERTEX_GLSL, blocks: {}, samplers: {} } },
       draws: {
-        [e.name]: { fragment: e.gl.frag, blocks, samplers, ...(data.length > 0 ? { data } : {}) },
+        [e.name]: {
+          fragment: glslOf(e.gl.frag),
+          blocks,
+          samplers,
+          ...(data.length > 0 ? { data } : {}),
+        },
       },
     };
   }

@@ -32,6 +32,10 @@ export interface HostFaceOptions {
    *  module and what it imports are one program, and its face is the module's own exports and
    *  re-exports. The Vite plugin reads from disk. */
   readonly readDocument?: (fileName: string) => string | undefined;
+  /** The specifier the generated module imports its GLSL from, when it has GLSL: the WebGL2
+   *  tier awaits that module before its first program of the module, so a page on WebGPU never
+   *  loads it (change 0183). Absent, the GLSL stays in the generated module. */
+  readonly glModule?: string;
   /** The file a specifier written in `fromFile` names; defaults to the rule `compile()` uses. */
   readonly resolveImport?: (fromFile: string, specifier: string) => string | undefined;
 }
@@ -46,6 +50,8 @@ export interface HostFace {
   readonly view?: string;
   /** The generated module's JavaScript. */
   readonly code?: string;
+  /** The JavaScript of the module `glModule` names, present when `code` imports it. */
+  readonly gl?: string;
   /** Every file the compile read, the module first: what a bundler watches, so an edit to a
    *  file the module imports rebuilds it. */
   readonly files: readonly string[];

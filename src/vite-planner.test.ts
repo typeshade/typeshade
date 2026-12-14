@@ -1,0 +1,169 @@
+// Verifies: Rule 11.13 (docs/language-design.md; traced in reqs/).
+import { afterAll, describe, expect, it } from 'vitest';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { typeshade } from './vite.js';
+import {
+  dropFusePlanner,
+  isOwnModule,
+  mentionsFuse,
+  packageDirectory,
+  withInOrderExecutor,
+  type BundleEntry,
+} from './vite-planner.js';
+
+const dirs: string[] = [];
+afterAll(() => {
+  for (const d of dirs) rmSync(d, { recursive: true, force: true });
+});
+const TEMP_ROOT = join(import.meta.dirname, '..', '.vitest');
+const tempDir = (): string => {
+  mkdirSync(TEMP_ROOT, { recursive: true });
+  const d = mkdtempSync(join(TEMP_ROOT, 'typeshade-vite-planner-'));
+  dirs.push(d);
+  return d;
+};
+
+interface Chunk extends BundleEntry {
+  code: string;
+  facadeModuleId: string | null;
+  isEntry: boolean;
+  imports: string[];
+  dynamicImports: string[];
+}
+
+const chunk = (fileName: string, facade: string | null, more: Partial<Chunk> = {}): Chunk => ({
+  type: 'chunk',
+  fileName,
+  code: '',
+  facadeModuleId: facade,
+  isEntry: false,
+  imports: [],
+  dynamicImports: [],
+  ...more,
+});
+
+describe('a build in which no module outside the package mentions fuse', () => {
+  it('reads a mention in the host and not in the package itself', () => {
+    const own = packageDirectory(import.meta.url);
+    expect(isOwnModule(own, `${own}core/fuse-plan.ts`)).toBe(true);
+    expect(isOwnModule(own, '/app/src/main.ts')).toBe(false);
+    expect(mentionsFuse('await device.fuse((scope) => {})')).toBe(true);
+    expect(mentionsFuse("import { fuse } from 'typeshade/fuse'")).toBe(true);
+    expect(mentionsFuse('const fused = defuse(x)')).toBe(false);
+  });
+
+  it('gives the lazy executor module a second import, which only a build with a scope drops', () => {
+    const source = readFileSync(join(import.meta.dirname, 'core/fuse-executors.ts'), 'utf8');
+    const dual = withInOrderExecutor('/pkg/src/core/fuse-executors.ts', source)!;
+    expect(dual).toContain("import('./fuse-inorder.js')");
+    expect(dual).toContain("import('./fuse-plan.js')");
+    expect(withInOrderExecutor('/pkg/src/core/fuse-record.ts', source)).toBeUndefined();
+    expect(withInOrderExecutor('/pkg/src/core/fuse-executors.ts', 'export {}')).toBeUndefined();
+  });
+
+  it('points the import of the planner at the in-order executor and drops what only the planner reached', () => {
+    const bundle: Record<string, BundleEntry> = {
+      'main.js': chunk('main.js', '/app/main.ts', {
+        isEntry: true,
+        code: 'import("./fuse-plan-A.js"); import("./fuse-inorder-B.js"); import("./gl-C.js");',
+        imports: ['shared-D.js'],
+        dynamicImports: ['fuse-plan-A.js', 'fuse-inorder-B.js', 'gl-C.js'],
+      }),
+      'fuse-plan-A.js': chunk('fuse-plan-A.js', '/pkg/src/core/fuse-plan.ts', {
+        imports: ['shared-D.js', 'emit-E.js'],
+      }),
+      'fuse-plan-A.js.map': { type: 'asset', fileName: 'fuse-plan-A.js.map' },
+      'fuse-inorder-B.js': chunk('fuse-inorder-B.js', '/pkg/src/core/fuse-inorder.ts', {
+        imports: ['shared-D.js'],
+      }),
+      'gl-C.js': chunk('gl-C.js', '/pkg/src/runtime/gl.ts'),
+      'shared-D.js': chunk('shared-D.js', null),
+      'emit-E.js': chunk('emit-E.js', null),
+    };
+    expect(dropFusePlanner(bundle)).toBe(true);
+    expect(Object.keys(bundle).sort()).toEqual([
+      'fuse-inorder-B.js',
+      'gl-C.js',
+      'main.js',
+      'shared-D.js',
+    ]);
+    const main = bundle['main.js'] as Chunk;
+    expect(main.code).not.toContain('fuse-plan');
+    expect(main.dynamicImports).toEqual(['fuse-inorder-B.js', 'gl-C.js']);
+  });
+
+  it('keeps the bundle as it is when it holds no in-order executor or no planner', () => {
+    const only: Record<string, Chunk> = {
+      'main.js': chunk('main.js', '/app/main.ts', {
+        isEntry: true,
+        dynamicImports: ['fuse-plan-A.js'],
+      }),
+      'fuse-plan-A.js': chunk('fuse-plan-A.js', '/pkg/src/core/fuse-plan.ts'),
+    };
+    expect(dropFusePlanner(only)).toBe(false);
+    expect(Object.keys(only)).toEqual(['main.js', 'fuse-plan-A.js']);
+  });
+});
+
+interface Output {
+  readonly output: readonly {
+    readonly type: string;
+    readonly fileName: string;
+    readonly code?: string;
+    readonly dynamicImports?: readonly string[];
+  }[];
+}
+
+async function builtWith(source: string): Promise<Output['output']> {
+  const { build } = await import('vite');
+  const dir = tempDir();
+  writeFileSync(join(dir, 'main.ts'), source);
+  const out = (await build({
+    root: dir,
+    configFile: false,
+    logLevel: 'silent',
+    plugins: [typeshade()],
+    resolve: {
+      alias: {
+        'typeshade/runtime/internal': join(import.meta.dirname, 'runtime-internal.ts'),
+        'typeshade/runtime': join(import.meta.dirname, 'runtime.ts'),
+        'typeshade/fuse': join(import.meta.dirname, 'fuse.ts'),
+      },
+    },
+    build: { write: false, rollupOptions: { input: join(dir, 'main.ts') } },
+  })) as unknown as Output | Output[];
+  return (Array.isArray(out) ? out[0]! : out).output;
+}
+
+const HOST_WITHOUT_SCOPE = `import { createDevice } from 'typeshade/runtime';
+console.log(createDevice());
+`;
+
+const HOST_WITH_SCOPE = `import { createDevice } from 'typeshade/runtime';
+const device = createDevice();
+console.log(await device.fuse(() => undefined));
+`;
+
+const DEFERRED = /import\(["']\.\/([^"']+\.js)["']\)/g;
+
+describe('a Vite build of a host that imports the runtime', () => {
+  it('ships no planner chunk when the host never mentions fuse, and every deferred import resolves', async () => {
+    const files = await builtWith(HOST_WITHOUT_SCOPE);
+    const names = files.map((f) => f.fileName.split('/').pop()!);
+    expect(names.some((n) => n.startsWith('fuse-plan'))).toBe(false);
+    expect(names.some((n) => n.startsWith('fuse-inorder'))).toBe(true);
+    for (const f of files)
+      for (const m of (f.code ?? '').matchAll(DEFERRED))
+        expect(names, `${f.fileName} imports ${m[1]}`).toContain(m[1]);
+  });
+
+  it('keeps the planner chunk when the host calls fuse', async () => {
+    const files = await builtWith(HOST_WITH_SCOPE);
+    const names = files.map((f) => f.fileName.split('/').pop()!);
+    expect(names.some((n) => n.startsWith('fuse-plan'))).toBe(true);
+    for (const f of files)
+      for (const m of (f.code ?? '').matchAll(DEFERRED))
+        expect(names, `${f.fileName} imports ${m[1]}`).toContain(m[1]);
+  });
+});
