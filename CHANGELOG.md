@@ -24,7 +24,7 @@ OD-6).
   `firstInstance`. The CPU RHI draws with all of them. The WebGL2 RHI draws with `firstVertex` and
   `firstIndex`, including its flat-input path, and refuses a `baseVertex` or `firstInstance` other
   than 0 when the pass runs. No author-facing name changes. Bundle budgets set to the measured size
-  (OD-18, ceilings hold): `typeshade/runtime` bytes 199196 to 199451, split total 201027 to 201155.
+  (OD-18, ceilings hold): `typeshade/runtime` bytes 199196 to 199464, split total 201027 to 201168.
 
 - **`compile()` takes the format of each sampled texture and the state of each sampler, and
   `reflect()` reports them** (change 0181, issue #2214). `CompileOptions.resources` maps a binding
