@@ -345,7 +345,9 @@ describe('the WebGL2 tier passes the offsets it has a call for', () => {
   it('draws a rebased copy of the indices when the context has no extension', async () => {
     const indices = new Uint16Array([0, 1, 2]);
     const fake = await run(QUAD, { vertices, indices, count: 3, baseVertex: 3 });
-    const rebased = fake.uploads.filter((u) => !(u instanceof Uint8Array)).map((u) => Array.from(u));
+    const rebased = fake.uploads
+      .filter((u) => !(u instanceof Uint8Array))
+      .map((u) => Array.from(u));
     expect(rebased).toContainEqual([3, 4, 5]);
     expect(fake.of('drawElementsInstanced')).toEqual([
       'drawElementsInstanced(TRIANGLES,3,UNSIGNED_SHORT,0,1)',
