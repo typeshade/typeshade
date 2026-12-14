@@ -2295,3 +2295,171 @@ S3, four submissions.
 - TypeShade: no new finding. `check.ts` passes on `post.shade.ts` in both halves.
 - Not run: tests, lint, format, `refcheck`, `errormap`, `motion`, frame time of A, B, C and S1, the demo page, WebGL2. The public demo is not rebuilt.
 - Open: the shimmer that is left is mostly foam (S3 frozen, after: 3.84, without foam and streaks 0.32). Open: the resolve has no wave motion.
+
+## 31. Motion vectors, filtered foam edges and a temporal upscale (cloud part)
+
+Configuration: start `dc995368` (end of 30); code `61d7063`, `26f8686`, `6710702`, with `7cb6623` for the harness. 2026-12-14. **This part ran on a software rasteriser** (headless Chromium, SwiftShader, `tier webgpu`, Linux, no desktop GPU). It checks that each switch is correct. It gives **no frame time and no claim about speed or about what a real GPU shows**. The desktop part is in 31.7. Labels as in 29.
+
+### 31.1 The three switches
+
+All three are off by default, so the numbers of 29 and 30 hold. Each is a URL parameter, and each of the first two has a per-frame field in `FrameParts` for a script (`motion`, `foamAa`).
+
+| switch | what it does | file |
+| --- | --- | --- |
+| `mv=1` | The water writes its own screen motion into a second target; the resolve reprojects with it. | `water.shade.ts`, `post.shade.ts`, `scene.ts`, `sim.ts` |
+| `foamaa=S` | The foam thresholds widen by the change that their noise has across one pixel. S is the strength: 1 is the width of the pixel, 0 is off. | `water.shade.ts` |
+| `scale=F` (0.25 to 1) | The frame is drawn at F of the output size and the output is rebuilt from the jittered history. 1 is native. | `scene.ts`, `post.shade.ts`, `water.shade.ts` |
+
+`mv=1` in detail:
+
+- `sim.ts` keeps `dispPrev`, the displacement texture of the step before. `step` copies `disp` into it before the new step (`copyTextureToTexture` on `device.native`, so WebGPU only).
+- The vertex shader of the water takes the point with its label `g` and projects it twice: now with `disp(g, t)` and `viewProj0`, and before with `dispPrev(g)` (the same `keep` and amplitude) and `prevViewProj0`. The difference is the motion, in uv. It is the motion of the water particle, with the camera motion in it. The shore waves and the swash level are not moved (`surf.height` is the same in both).
+- `fsTaa` and `blitFsTaa` write `(motion.xy, 1, 0)` to a second `rgba16float` target. The flag is 0 where the pixel shows the scene behind the water (the early return, and an edge value under 0.5). `fs` and `blitFs` are the entries of the old single-target pipelines and are unchanged in output. The compiler emits one `shade` function for both (2 calls of `foamLook`, as in 29).
+- `V.motion` is 1 when the sea moved between the two frames, and 2 when it did not (a frozen sea, a repeated time): the shader then gives the camera motion only. The host decides it from the time of the last `endFrame`.
+- The resolve takes the motion of the pixel with the nearest range of the 3 x 3 neighbourhood, where there is a flag. Terrain and sky keep the reprojection of 18.
+- With `mv=1` the history is also sampled by a five-tap Catmull-Rom filter (Jimenez 2016, from memory), and the new frame takes a larger share where the clamp had to move the history far: `max(weight, 0.5 * clamp(4 |history - clamped|, 0, 1))`. Both are CHOICE, from no source. The clamp is the colour box that 18 and 30 already have (minimum and maximum of the nine, cut to one standard deviation, in YCoCg).
+- `MOTION_NEAR` is 0.5, the near weight of 18.3 (31.4).
+
+`foamaa` widens these edges. `foamNoise` returns a third number, the change of the logistic value across a pixel, from the octaves that the pixel sees (the gradient of the noise taken as 1.5 per cell, a CHOICE).
+
+| term | before | with `foamaa=S` |
+| --- | --- | --- |
+| patch edge, young and worn (`foamPatch`) | half width 0.09 and 0.16 | plus S x 0.5 x the change |
+| walls of the cells (`wall`) | ramp to 0.4 x thickness | plus S x footprint / cell size |
+| holes, large and small (`HOLE_EDGE`) | 0.12 | plus S x footprint / 0.34 and S x footprint / cell size |
+| the lane noise of the large holes | -0.2 to 0.1 | plus S x 0.75 x footprint / 1.1 |
+| windrow line | 0.45 to 0.8 | plus S x footprint |
+| noise of the swash edge | -0.35 to 0.3 | plus S x 0.75 x footprint / 1.3 |
+
+`scale=F` in detail:
+
+- The textures of the scene pass, the depth, the frame and the motion have the internal size. The history and the screen have the output size. The projection keeps the aspect of the output, so one NDC maps the same at both sizes. `V.screen` is the internal size in the post path, and the jitter is in internal pixels.
+- `V.footprintScale = F` multiplies `dpdx` and `dpdy` of the ground in `fs`. The detail of the water therefore fades by the output pixel (a mip bias), and the temporal sum rebuilds it.
+- The resolve finds, for each output pixel, the internal pixel that holds its centre, and weights the 3 x 3 internal samples around it by `exp(-filter d^2 / F^2)`, with `d` the distance between the sample (pixel centre plus jitter) and the output pixel centre in internal pixels. The kernel has the width of the native kernel in output pixels. The new frame is always the rebuilt one.
+- The jitter sequence has `ceil(8 / F^2)` phases (18 at 0.67).
+- It applies to the temporal mode only. The modes `none`, `fxaa` and `accum` and the straight path keep the output size.
+
+### 31.2 How it was checked
+
+Driver: `taacheck.ts` (`mode=taacheck`, `part=oracle|warp|taa|foam`); `run.ts` sets `software=1` unless `REALGPU` is set, and `software=1` lifts the 10 ms stop of `census.ts` and the hard limit of the pacer (a CPU rasteriser has no desktop to protect). Size 320 x 180 unless noted, no cache, `iterations=10` terrain, wind 12, `t=4`. These scenes are not the cached scenes A to F of 13.3, so no number here compares with 29 or 30.
+
+**Motion against its definition** (`part=oracle`, `fadeoff=1` and `skip=256` so that the vertex has no fade and no shore wave). The label and the world position of each flagged pixel are read from the shader (`V.debug` 41 and 40, float target), the two displacement textures are read back and sampled on the CPU with repeat and bilinear taps, and the label is projected with the two cameras.
+
+| sea step, pan | pixels | motion, mean | difference to the CPU: mean / median / p99 / max |
+| --- | --- | --- | --- |
+| 1/60 s, 0.003 rad | 3959 | 0.93 px | 0.0100 / 0.0073 / 0.038 / 0.051 px |
+| 0.1 s, 0.01 rad | 3959 | 3.78 px | 0.056 / 0.039 / 0.22 / 0.36 px |
+| 0.25 s, 0.03 rad | 3959 | 10.57 px | 0.104 / 0.063 / 0.51 / 0.81 px |
+
+- FACT: the difference is about 1% of the motion. INFERENCE: it is the half-float target and the linear interpolation of the motion between vertices against the exact value at the pixel.
+- FACT: this checks the shader against its definition. It does not check that the definition is the right one (31.4).
+
+**Warp** (`part=warp`): the frame at t is drawn without jitter, the sea steps, the camera pans, the frame at t + dt is drawn. The earlier frame is read at `uv + motion` and compared with the later one, on the pixels below the horizon where the water is flagged. Mean error, tone-mapped luma 0 to 255:
+
+| | no motion | camera only | water motion |
+| --- | --- | --- | --- |
+| pan 0.01, step 0.1 s | 0.242 | 0.213 | **0.167** |
+| the same, ripples, foam, streaks and glitter off (`skip=4110`) | 0.208 | 0.184 | **0.144** |
+| pan 0, step 0.2 s, same skip | 0.248 | 0.248 | **0.228** |
+
+FACT: the order is right in all three. The gain is small because the shading of a wave moves with the wave and not with the particle (31.4).
+
+**Resolve against a reference** (`part=taa`): 10 frames after 20 of the displayed frame, scored against the mean of 12 jittered samples of the same instant (the `accum` mode in a second scene), mean absolute luma difference over the pixels under the horizon, 0 to 255. The sea runs at 1/60 s. "d2" is the mean second difference over time of the displayed luma; the reference has its own (the sea's motion), 1.973 for the still camera and 5.513 for the pan 0.003 rad per frame.
+
+| setting | still camera: error / d2 | pan 0.003: error / d2 |
+| --- | --- | --- |
+| `mv=0`, near 0.5 (the code of 30) | 3.113 / 2.766 | 3.160 / 4.464 |
+| `mv=1`, near 0.5 | **2.773** / 2.826 | **2.772** / 4.891 |
+| `mv=1`, near 0.35 | 3.142 / 2.557 | |
+| `mv=1`, near 0.2 | 4.018 / 2.314 | 3.993 / 4.096 |
+| `mv=1`, near 0.1 | 5.210 / 1.825 | |
+
+- FACT: at the same near weight, `mv=1` has 11% (still) and 12% (pan) less error than the resolve of 30, and the same flicker (2.83 against 2.77) on the still camera.
+- FACT: a smaller near weight lowers the flicker and raises the error at once, steeply. At 0.1 the flicker is below the reference's own (1.83 against 1.97): the sea is smoothed, with ghosts.
+- INFERENCE: the motion of the particle does not follow what moves in the picture. The foam and the ripples are fixed to the label and follow the particle. The shading of the long waves is a pattern that travels with the phase speed, and the history of it ghosts. So `mv=1` does not let the near weight go down (31.4). `MOTION_NEAR` is 0.5 for that reason; the first value, 0.2, was changed after these runs.
+- One run each, 10 frames: no spread was measured. The differences of 0.3 between 0.5 and 0.35, and the 11%, are one measurement.
+
+**Foam edges** (`part=foam`). Two scores. The first is the foam cover (`V.debug` 30) of one jittered sample against the mean of 16 samples, over the pixels where either is above 0.02. The second is the displayed colour, one sample against the mean of 16 samples of its own setting, over the pixels with foam.
+
+| scene | `foamaa` | cover error | mean cover there |
+| --- | --- | --- | --- |
+| beach, offshore 250 m, wind 16, `foamscale=4` | 0 | 0.0257 | 0.0924 |
+| | 1 | 0.0239 | 0.0910 |
+| | 2 | 0.0223 | 0.0893 |
+| | 3 | 0.0212 | 0.0881 |
+| | 6 | 0.0192 | 0.0861 |
+| | 12 | 0.0178 | 0.0855 |
+| beach, 350 m, hgt 5, wind 12 (colour, 0 to 255) | 0 / 1 / 2 | 2.151 / 1.949 / 1.860 | |
+| beach, 150 m, 160 x 90 (colour) | 0 / 1 / 2 | 1.958 / 1.849 / 1.802 | |
+| beach, 150 m (colour) | 0 / 1 | 1.457 / 1.370 | |
+
+- FACT: the error of one sample falls with the strength, by 7%, 13% and 18% at 1, 2 and 3. The mean cover changes by 1.5%, 3.4% and 4.6% (it goes down), and the mean of the colour moves 0.25 to 0.5 of 255 (`taacheck-foam`, the "mean of this setting against the mean of the first"). The foam is not blurred away, and the coverage moves a little.
+- FACT: at strength 12 the error is still 69% of the first. INFERENCE: most of the error of one sample is not a threshold. It is the octaves that are just above the footprint (they fade at footprint / size 0.25 to 0.7 and still change across a pixel), and a threshold cannot filter them. Only a longer fade or the history takes that part. Which of the six widenings gives the gain was not separated.
+- INFERENCE, from the code: the edges alias when the change of their noise across a pixel is larger than their fixed width. The widths were fixed in noise units (0.09, 0.16, 0.12, 0.35) and the fade of the octaves is by footprint / size, so the pixel can span a whole edge long before its pattern fades. The hole edge is the clearest case: width 0.24 cell, and the cell fades only at 0.2 to 0.8 of the pixel.
+- Not measured here: the look of the foam at the real scenes F and S3 and its flicker (31.7).
+
+**Upscale** (`part=taa`, `scale=0.67`: internal 214 x 121 for 320 x 180), frozen sea, converged after 24 to 40 frames, error against 12 native samples:
+
+| | error |
+| --- | --- |
+| native, temporal AA | 1.872 |
+| 0.67, one frame with the same kernel (`blend=1`, no history) | 4.574 |
+| 0.67, temporal, 24 frames | 3.139 |
+| 0.67, temporal, 40 frames, filter 2.29 (default) | 3.102 |
+| the same, filter 1.2 | 3.546 |
+| the same, filter 4.6 | 3.101 |
+
+Moving sea, pan 0.003, `foamaa=1`, 8 frames after 24: 0.67 with `mv=1` 3.768 against 4.048 without. Native `mv=1` gave 2.772 and `mv=0` 3.160 in the table above, without `foamaa`, so the two sets are not one comparison.
+
+- FACT: the temporal sum recovers a third of the error of the spatial rebuild and does not reach native. A crop at 3 x (`results-realgpu/raw/tc-f4.6-shown.png` against `tc-n1-shown.png`, not committed) shows a slightly softer sea and fewer glints. The default stays native.
+- FACT: the first kernel (width in internal pixels) gave 3.79 at 16 frames; the width in output pixels (`26f8686`) gave 3.14.
+
+### 31.3 Compiler findings (TypeShade)
+
+- No diagnostic gap and no disagreement of the two halves in the three changed files: `check.ts` passes `water.shade.ts` and `post.shade.ts` in both halves, with the GLSL warning TS8015 that 29.6 already names (the vertex stage has two entries).
+- FACT, good: an entry that calls another entry is refused in both halves with TS8099, and the text names the remedy (a plain function that both call). `shade()` was written that way, and the emitted WGSL holds it once (494 lines, 2 calls of `foamLook`, 4 `dpdx`), with `fs` and `fsTaa` of 3 lines each.
+- Missing feature: the runtime has no texture-to-texture copy in a frame. `dispPrev` needed `device.native.createCommandEncoder().copyTextureToTexture`, which exists on the WebGPU tier only. The WebGL2 tier has no path, and with it `mv=1` has no previous displacement. A feature of the runtime, or a ping-pong of the textures with a `disp` that changes by step, would fix it.
+- Missing feature, documented: `readFloats()` of an array texture gives layer 0 only (`docs/use-typeshade-surface.md`, texture read-back). The oracle needed all three layers and read them with the native API.
+- Not a compiler finding but a cost: a struct output with a second target needs a second pipeline for each entry (`fsTaa`), because one entry has one output type. The water therefore has two entries with one body.
+
+### 31.4 Choices and what is not settled
+
+- CHOICE: `mv`, `foamaa` and `scale` are off by default. The desktop decides.
+- CHOICE: the motion is the motion of the particle (the displacement over the frame), as the task said. It fixes the foam and the ripples, which follow the label. It does not fix the shading of the long waves, which travels with the phase speed. The results of 31.2 (error down 11%, a smaller near weight not usable) are this. Open: a motion that follows the phase of the long cascades for their shading, which the FFT gives (the phase advance `omega dt` of each wave), against the foam and ripples that keep the particle motion.
+- CHOICE: the shore waves and the swash have no motion (`surf.height` is the same in both positions). In the surf zone `mv=1` is the camera motion plus the sea displacement only.
+- Not done: motion for the terrain and the sky beyond the camera (they have none).
+- Not done: a separate switch for the Catmull-Rom filter and for the clamp rejection. They go with `mv`. Which of the three parts of `mv` gives the 11% was not separated.
+- Not settled: the Unreal-style rejection by velocity (a larger new-frame weight for fast pixels) was not added; the rejection is by the distance of the clamp only.
+
+### 31.5 Deviations from the task
+
+- The task asked for "stills before / after at small size". The stills are in `results-realgpu/raw/tc-*.png`, not committed; the numbers above are from them.
+- The task asked for the CPU oracle "where the pipeline supports it". It supports the motion check (31.2) and not the foam or the resolve.
+- `interactive` mode (the canvas) does not start on this machine, with or without the switches (`Instance dropped in popErrorScope`; the unchanged code of 30 fails the same way). The loop of the page was therefore run by `taacheck part=taa`, which calls the same `sim.step`, `frameSubmissions`, `frameParts` and `endFrame`.
+- `mv=0` with the other switches off was compared with the code of 30 for the straight (not temporal) path only: 10 pixel points of `bun run.ts pixels` equal the points of `dc995368`. The temporal path with `mv=0` was not compared pixel for pixel with the code of 30.
+
+### 31.6 Runs, not run
+
+- About 30 runs on the software rasteriser; each is one browser, one render. No timing was taken.
+- Not run: the repository tests, lint and format, the WebGL2 tier, `check.ts` on the other `.shade.ts` files (unchanged), `refcheck`, `errormap`, `shimmer` and `motion` (they need the cache of the desktop), a still with temporal AA at the scenes A to F.
+
+### 31.7 What the desktop must measure next
+
+Rules: one render at a time; at most 10 ms a submission, 4 submissions a frame (`bands=4`); the stop rule stays; the default `tools/runlow.ps1` limits. Scene S3 and the camera of `tools/still.sh` as in 29 and 30. Each run below names its switches; drop `mv`, `foamaa`, `scale` for the control.
+
+1. Control: `tools/ft.sh` and `tools/shimmer.sh` on S3 with no switch. This must equal 30.5 (all passes about 7.1 ms, resolve 0.35 ms). It shows that the second target and the new fields cost nothing when off (the water pipelines of the temporal path have one target when `mv=0`).
+2. `mv=1`: frame time (all passes, water, resolve, host and submit; 600 frames), and `tools/shimmer.sh` S3 and A, frozen and running: the variance and d2 of 30.1. The cost is a second target write, 3 samples in the vertex shader, and a 5-tap history filter. Expect the passes and the host time to change; the measurement says by how much.
+3. `mv=1` with `near` 0.5, 0.35 and 0.2 (`near=` in `shimmer.ts`): the running variance against the sea itself (30.1, last column). 31.2 says the error rises when `near` falls. Look at the picture for ghosts on the long waves.
+4. `foamaa=1`, 2, 3 on S3, F and C: `shimmer.sh` frozen (foam was the largest part of what is left, 30.6), a still of F, and the colour of the foam against the still of 30. The cost of the widened thresholds in the water pass.
+5. `scale=0.67` and `scale=0.77` with `mv=1`: frame time (the water pass is the part that should fall), `shimmer.sh`, and a 3 x crop of A and F against native. The question is whether the picture equals native. 31.2 says the error is 1.7 times native on this software scene, so expect a visible difference in glints and in the fine foam.
+6. `scale=0.67` with `foamaa=2`: the foam at a lower internal size, where the footprint is larger.
+7. Only if 4 to 6 are clean: the sweep of `filter` (`filter=` in `parts`) at `scale=0.67`: 2.29 against 4.6.
+
+Do not run 5 and 6 before 1 to 3 pass.
+
+### 31.8 Open
+
+- The motion that follows the phase of the long waves (31.4), which decides whether the near weight can go below 0.5.
+- The source of the remaining foam error (31.2, the floor of 69%).
+- A WebGL2 path for `dispPrev` (31.3), and the `mv` effect in the surf zone.
+- The items of 30.6 that are not touched here: the resolve has no wave motion for the surf waves; the frame times of A, B, C and S1.
