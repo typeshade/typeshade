@@ -536,6 +536,22 @@ describe('the first instance of a draw on WebGL2', () => {
     expect(drawnWithUniform(calls)).toEqual(['drawArraysInstanced(TRIANGLES,0,3,1)']);
   });
 
+  it('ignores a first instance when the program declares the uniform and the linker left it inactive', async () => {
+    const { gl, calls } = fakeGl(false, [], false);
+    const device = webgl2Device(gl);
+    const declared = await pipelineOf(
+      device,
+      'uniform highp uint typeshade_first_instance;\nout float v;',
+      'triangle-list',
+      READ,
+    );
+    pass(device, (p) => {
+      p.setPipeline(declared);
+      p.draw(3, 1, 0, 5);
+    });
+    expect(drawnWithUniform(calls)).toEqual(['drawArraysInstanced(TRIANGLES,0,3,1)']);
+  });
+
   it('ignores a first instance when the program has no read of instance_index', async () => {
     const { gl, calls } = fakeGl(false, [], false);
     const device = webgl2Device(gl);

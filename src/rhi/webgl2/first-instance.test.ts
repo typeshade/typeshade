@@ -24,10 +24,12 @@ describe('firstInstanceOf', () => {
     expect(calls).toEqual([['getUniformLocation', GL_FIRST_INSTANCE]]);
   });
 
-  it('reads gl_InstanceID in the vertex text as a read of the instance index', () => {
+  it('marks a read of gl_InstanceID in a vertex text that does not declare the uniform', () => {
     const { gl } = context(null);
-    expect(firstInstanceOf(gl, PROGRAM, 'int k = gl_InstanceID;', 'a').reads).toBe(true);
-    expect(firstInstanceOf(gl, PROGRAM, 'int k = gl_VertexID;', 'a').reads).toBe(false);
+    const marked = (text: string) => firstInstanceOf(gl, PROGRAM, text, 'a').readsWithoutUniform;
+    expect(marked('int k = gl_InstanceID;')).toBe(true);
+    expect(marked('int k = gl_VertexID;')).toBe(false);
+    expect(marked(`uniform highp uint ${GL_FIRST_INSTANCE};\nint k = gl_InstanceID;`)).toBe(false);
   });
 });
 
@@ -52,6 +54,15 @@ describe('setFirstInstance', () => {
       'not supported yet on the WebGL2 tier (Rule 11.11): the program of "the quad" was built without the first-instance uniform.',
     );
     expect(() => setFirstInstance(gl, first, 0)).not.toThrow();
+  });
+
+  it('ignores the value when the program declares the uniform and the linker left it inactive', () => {
+    const { gl, calls } = context(null);
+    const text = `uniform highp uint ${GL_FIRST_INSTANCE};\nuint ii = (uint(gl_InstanceID) + ${GL_FIRST_INSTANCE});`;
+    const first = firstInstanceOf(gl, PROGRAM, text, 'a');
+    calls.length = 0;
+    expect(() => setFirstInstance(gl, first, 4)).not.toThrow();
+    expect(calls).toEqual([]);
   });
 
   it('ignores the value when the program does not read gl_InstanceID', () => {
