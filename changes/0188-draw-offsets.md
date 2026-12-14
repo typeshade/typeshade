@@ -3,6 +3,7 @@ id: '0188'
 title: A host starts a direct draw of a `Geometry` at a first vertex, a first index, a base vertex and a first instance, on all three tiers of `Device`
 status: accepted
 rules:
+  - '3.2'
   - '11.11'
   - '11.14'
   - '11.18'
@@ -455,6 +456,10 @@ Status stays `accepted`.
 | D6-5 | The journey `journeys/draw-offsets` (`journey.mjs`, `offsets.shade.ts`) holds six runs to a plain-JavaScript reference, and `journeys/_harness.mjs` passes the `geometry` of a draws item to `draw()`. A scratch test on the CPU tier gave every pixel of every run within 1.5/255 of the reference, and `compile()` and the language service gave no diagnostic.           | Open until `gate:journeys` runs it on WebGPU and WebGL2 in Chromium. It did not run here (no Chromium): **not run**.                                                                                                                                                  |
 | D6-6 | D3-9 asks for the emitted `instance_index` form through the compile gate. The compile gate runs `examples/`, and a new example needs its own proposal. The journey reads `instance_index` and runs the emitted GLSL on WebGL2 in `gate:journeys`.                                                                                                                           | Open. D3-9 closes when the journey is green in CI. The compile gate stays unable to reach the form (`gate:compile` not run here).                                                                                                                                     |
 | D6-7 | D4-8 (D3-9 stays open) and D5-12 (the conformance case `base-vertex` on WebGL2 and WebGPU runs only in `gate:compile`) are the same open facts.                                                                                                                                                                                                                             | Open, with D6-5 and D6-6. Nobody ran `gate:compile` or `gate:journeys` for this step.                                                                                                                                                                                 |
+
+### Amendment (2026-12-14): Rule 3.2
+
+The front matter gains Rule 3.2. D3 made the GLSL writer declare the uniform `typeshade_first_instance` in a vertex program that reads `instance_index`, and the Rule 3.2 list of names that the GLSL writer declares does not name it (D3-6, D6-3). The amendment lets a later commit of this change add the name to that list. It adds no rule, no name and no surface section, and it changes no behaviour.
 
 ### Configuration and validation record
 
