@@ -6,7 +6,7 @@
 
 import { runConformance } from '../src/rhi/rhi-conformance.js';
 import type { CaseResult } from '../src/rhi/rhi-conformance/types.js';
-import type { RhiDevice } from '../src/rhi/rhi.js';
+import type { RhiDevice, RhiTextureTarget } from '../src/rhi/rhi.js';
 import { webgl2Device } from '../src/rhi/webgl2.js';
 import { webgpuDevice } from '../src/rhi/webgpu.js';
 
@@ -30,7 +30,8 @@ function perturbed(device: RhiDevice): RhiDevice {
   return new Proxy(device, {
     get(target, key) {
       if (key === 'readTexture')
-        return async (t: never, n: number) => bump(await target.readTexture(t, n));
+        return async (t: never, n: number, tg?: RhiTextureTarget) =>
+          bump(await target.readTexture(t, n, tg));
       if (key === 'readBuffer')
         return async (b: never) => bump(new Uint8Array(await target.readBuffer(b))).buffer;
       if (key === 'popValidationScope')

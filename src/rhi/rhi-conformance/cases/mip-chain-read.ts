@@ -25,11 +25,16 @@ export const mipChainRead: ConformanceCase = {
         l.width,
         255,
       ]).flat();
-      device.writeTexture(tex, new Uint8Array(texels), l.width * 4, l.width, l.height, level);
+      device.writeTexture(tex, new Uint8Array(texels), {
+        bytesPerRow: l.width * 4,
+        width: l.width,
+        height: l.height,
+        mipLevel: level,
+      });
       want.push(...texels);
     });
     for (let level = 0; level < LEVELS.length; level++)
-      got.push(...(await device.readTexture(tex, 4, level)));
+      got.push(...(await device.readTexture(tex, 4, { mipLevel: level })));
     device.destroyTexture(tex);
     return { got, want };
   },

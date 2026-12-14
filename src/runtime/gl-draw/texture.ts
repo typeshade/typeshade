@@ -148,7 +148,11 @@ export class GlTextureImpl implements Texture {
     }
     const flush = (): Promise<void> => {
       const texels = new Uint8Array(texture.texels.buffer);
-      this.d.rhi.writeTexture(tex, texels, w * (layout?.bytes ?? 4), w, h);
+      this.d.rhi.writeTexture(tex, texels, {
+        bytesPerRow: w * (layout?.bytes ?? 4),
+        width: w,
+        height: h,
+      });
       return Promise.resolve();
     };
     return { texture, flush };

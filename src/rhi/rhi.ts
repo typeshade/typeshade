@@ -34,6 +34,20 @@ export interface RhiTextureView {
   readonly __rhi: 'view';
 }
 
+export interface RhiTextureWrite {
+  readonly bytesPerRow: number;
+  readonly width: number;
+  readonly height: number;
+  readonly mipLevel?: number;
+  readonly layer?: number;
+  readonly origin?: readonly [number, number];
+}
+
+export interface RhiTextureTarget {
+  readonly mipLevel?: number;
+  readonly layer?: number;
+}
+
 export interface RhiTextureViewDesc {
   readonly baseMipLevel?: number;
   readonly mipLevelCount?: number;
@@ -331,15 +345,12 @@ export interface RhiDevice {
   destroyBuffer(buffer: RhiBuffer): void;
 
   createTexture(desc: RhiTextureDesc): RhiTexture;
-  writeTexture(
+  writeTexture(texture: RhiTexture, data: ArrayBufferView, region: RhiTextureWrite): void;
+  readTexture(
     texture: RhiTexture,
-    data: ArrayBufferView,
-    bytesPerRow: number,
-    width: number,
-    height: number,
-    mipLevel?: number,
-  ): void;
-  readTexture(texture: RhiTexture, bytesPerTexel: number, mipLevel?: number): Promise<Uint8Array>;
+    bytesPerTexel: number,
+    target?: RhiTextureTarget,
+  ): Promise<Uint8Array>;
   destroyTexture(texture: RhiTexture): void;
   createView(texture: RhiTexture, desc?: RhiTextureViewDesc): RhiTextureView;
   currentTexture(canvas: RhiCanvas): RhiTexture;

@@ -20,7 +20,7 @@ export const mipRenderLevel: ConformanceCase = {
       mipLevelCount: 2,
     });
     const written = image(4, 4, (x, y) => [x * 10, y * 10, 7, 255]);
-    device.writeTexture(tex, new Uint8Array(written), 16, 4, 4);
+    device.writeTexture(tex, new Uint8Array(written), { bytesPerRow: 16, width: 4, height: 4 });
     const { pipeline, layout } = await pipelineOf(device, UNIFORM_COLOUR, [UNIFORM_ENTRY]);
     const colour = [0.2, 0.6, 1, 0.4];
     const group = bind(device, layout, { buffer: uniform(device, colour) });
@@ -40,8 +40,8 @@ export const mipRenderLevel: ConformanceCase = {
     pass.draw(3);
     pass.end();
     await device.submit([encoder]);
-    const level1 = [...(await device.readTexture(tex, 4, 1))];
-    const level0 = [...(await device.readTexture(tex, 4, 0))];
+    const level1 = [...(await device.readTexture(tex, 4, { mipLevel: 1 }))];
+    const level0 = [...(await device.readTexture(tex, 4, { mipLevel: 0 }))];
     device.destroyTexture(tex);
     return {
       got: [...level1, ...level0],

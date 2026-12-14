@@ -3,11 +3,15 @@ import type {
   RhiSamplerDesc,
   RhiTexture,
   RhiTextureDesc,
+  RhiTextureTarget,
   RhiTextureUsage,
   RhiTextureView,
   RhiTextureViewDesc,
+  RhiTextureWrite,
 } from '../rhi.js';
 import type { Device, Texture } from './types.js';
+import { checkLayer, checkMipLevel, checkRegion, checkRows, levelSize } from '../texture-region.js';
+import { texelBytesOf } from './texel-bytes.js';
 
 const MAP_READ = 0x0001;
 const COPY_DST = 0x0008;
@@ -24,26 +28,7 @@ const handle = <H>(native: object): H => native as unknown as H;
 const native = <N>(h: object): N => h as unknown as N;
 
 const levelsOf = (texture: RhiTexture): number => native<Texture>(texture).mipLevelCount ?? 1;
-
-const levelSize = (size: number, level: number): number =>
-  Math.max(1, Math.floor(size / 2 ** level));
-
-function checkLevel(texture: RhiTexture, mipLevel: number): void {
-  const count = levelsOf(texture);
-  if (!Number.isInteger(mipLevel) || mipLevel < 0 || mipLevel >= count)
-    throw new TypeError(
-      `The mip level ${mipLevel} is not in this texture, which has ${count} mip ${count === 1 ? 'level' : 'levels'}.`,
-    );
-}
-
-function checkRegion(texture: RhiTexture, mipLevel: number, width: number, height: number): void {
-  const levelWidth = levelSize(texture.width, mipLevel);
-  const levelHeight = levelSize(texture.height, mipLevel);
-  if (width > levelWidth || height > levelHeight)
-    throw new TypeError(
-      `writeTexture: a ${width}x${height} region does not fit level ${mipLevel}, which is ${levelWidth}x${levelHeight}.`,
-    );
-}
+const layersOf = (texture: RhiTexture): number => native<Texture>(texture).depthOrArrayLayers ?? 1;
 
 function checkMipLevelCount(desc: RhiTextureDesc, count: number): void {
   const [width, height, depth = 1] = desc.size;
@@ -75,19 +60,30 @@ export function createTexture(device: Device, desc: RhiTextureDesc): RhiTexture 
   );
 }
 
+const textureCopyOrigin = (
+  [x, y]: readonly [number, number],
+  layer: number,
+): { origin?: readonly number[] } => (x > 0 || y > 0 || layer > 0 ? { origin: [x, y, layer] } : {});
+
 export function writeTexture(
   device: Device,
   texture: RhiTexture,
   data: ArrayBufferView,
-  bytesPerRow: number,
-  width: number,
-  height: number,
-  mipLevel = 0,
+  region: RhiTextureWrite,
 ): void {
-  checkLevel(texture, mipLevel);
-  checkRegion(texture, mipLevel, width, height);
+  const { bytesPerRow, width, height, mipLevel = 0, layer = 0, origin = [0, 0] } = region;
+  checkMipLevel(levelsOf(texture), mipLevel, 'writeTexture');
+  checkLayer(layersOf(texture), layer, 'writeTexture');
+  checkRegion(texture, mipLevel, origin, width, height, 'writeTexture');
+  const texel = texelBytesOf(texture.format);
+  if (texel !== undefined)
+    checkRows(texel, bytesPerRow, width, height, data.byteLength, 'writeTexture');
   device.queue.writeTexture(
-    { texture: native(texture), ...(mipLevel > 0 ? { mipLevel } : {}) },
+    {
+      texture: native(texture),
+      ...(mipLevel > 0 ? { mipLevel } : {}),
+      ...textureCopyOrigin(origin, layer),
+    },
     data,
     { bytesPerRow },
     [width, height, 1],
@@ -98,9 +94,11 @@ export async function readTexture(
   device: Device,
   texture: RhiTexture,
   bytesPerTexel: number,
-  mipLevel = 0,
+  target: RhiTextureTarget = {},
 ): Promise<Uint8Array> {
-  checkLevel(texture, mipLevel);
+  const { mipLevel = 0, layer = 0 } = target;
+  checkMipLevel(levelsOf(texture), mipLevel, 'readTexture');
+  checkLayer(layersOf(texture), layer, 'readTexture');
   const { format } = texture;
   const width = levelSize(texture.width, mipLevel);
   const height = levelSize(texture.height, mipLevel);
@@ -116,6 +114,7 @@ export async function readTexture(
     {
       texture: native(texture),
       ...(mipLevel > 0 ? { mipLevel } : {}),
+      ...textureCopyOrigin([0, 0], layer),
       ...(format === 'depth32float' ? { aspect: 'depth-only' } : {}),
     },
     { buffer: staging, bytesPerRow: stride },

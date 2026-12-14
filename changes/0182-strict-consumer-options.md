@@ -4,7 +4,15 @@ title: Every file that an export of package.json reaches type-checks under the f
 status: accepted
 rules: []
 surface: []
-exports: []
+exports:
+  - BindingDecl
+  - CompileResult
+  - CompileTsSourceOptions
+  - CompileTsSourceResult
+  - ShaderType
+  - Stmt
+  - compileModule
+  - inline
 exports-removed: []
 codes: []
 examples: []
@@ -255,7 +263,7 @@ Not applicable: this proposal adds no author-facing name, rule, diagnostic code 
 ### Front matter
 
 - `rules`, `surface`, `codes`, `examples`, `names`, `exports-removed` are empty. No `**Rule N.M.**` paragraph, no diagnostic code, no example and no author-facing name changes.
-- `exports` is empty in this draft. `scripts/changes.ts` reads a widened member as a reshaped export, so S6 (and any earlier stage that widens a public type) needs each reshaped name in `exports`. The set is known after the owner answers Questions 1 to 3 and S4 starts. The proposal is amended in its own pull request, with the names, before the first stage that widens a public type. This is an open item, not a hidden one.
+- `exports` lists the exported definitions that stage S4 widens (`x?: T` to `x?: T | undefined`): `BindingDecl`, `CompileResult`, `CompileTsSourceOptions`, `CompileTsSourceResult`, `ShaderType`, `Stmt`, `compileModule` and `inline`. The amendment of 2026-12-14 measured them on `76f1470` with `tsc` 5.6.3: the consumer gate lists 45 errors of `exactOptionalPropertyTypes` in 31 files of `src/compiler` and `src/emit-prod.ts`, and the fixes widen eight exported definitions (and the internal types that the same errors name). `src/__api__/surface.md` prints the types with `strict: false` (`src/api-surface.test.ts`), so a widened member does not change a line of it and `scripts/changes.ts` does not flag it. The list is therefore the record of the widening, and the stage's pull request names each widened member. S5 and S6 add the names that they widen in their own amendments.
 
 ### Work owed
 

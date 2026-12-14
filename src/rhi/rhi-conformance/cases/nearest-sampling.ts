@@ -21,7 +21,7 @@ export const nearestSampling: ConformanceCase = {
       format: 'rgba8unorm',
       usage: ['sampled', 'copy-dst'],
     });
-    device.writeTexture(tex, new Uint8Array(texels), 8, 2, 2);
+    device.writeTexture(tex, new Uint8Array(texels), { bytesPerRow: 8, width: 2, height: 2 });
     const sampler = device.createSampler({
       magFilter: 'nearest',
       minFilter: 'nearest',

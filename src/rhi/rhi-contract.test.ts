@@ -146,7 +146,7 @@ describe('RhiDevice.writeTexture and readTexture', () => {
     const padded = new Uint8Array(24);
     padded.set([1, 2, 3, 4, 5, 6, 7, 8], 0);
     padded.set([9, 10, 11, 12, 13, 14, 15, 16], 12);
-    device.writeTexture(t, padded, 12, 2, 2);
+    device.writeTexture(t, padded, { bytesPerRow: 12, width: 2, height: 2 });
     expect([...(await device.readTexture(t, 4))]).toEqual([
       1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16,
     ]);

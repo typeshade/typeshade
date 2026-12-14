@@ -19,6 +19,7 @@ OD-6).
 
 ### Added
 
+- **The RHI writes a texture region** (change 0050, step W1). `writeTexture(texture, data, region)` takes a layer, a level, an origin and a size, on the WebGPU, WebGL2 and CPU backends. Conformance cases cover a region, a level, a layer and a BGRA write. No author-facing name changes. `EAGER_SLACK_BYTES` 6255 to 6262, the measured number (the owner chose on 2026-12-14 to re-measure the ceilings and to raise it here, "네"). Bundle budgets set to the measured size (OD-18, ceilings hold): `typeshade/runtime` bytes 202099 to 202809, split initial 66294 to 67026, split total 203929 to 204618 (ceilings 207952, 68261, 209866).
 - **A draw on the WebGL2 tier can start at a first instance** (change 0188, step D3). A GLSL vertex
   shader that reads `instance_index` declares `uniform highp uint typeshade_first_instance` and
   reads the built-in as `(uint(gl_InstanceID) + typeshade_first_instance)`. The WebGL2 RHI sets the
@@ -182,6 +183,8 @@ format: 'rgba8unorm' }, smooth: { magFilter: 'linear' } } })`. Bundle budgets se
   `writeMask`, `colorMask`, `magFilter`, `minFilter`, `GPUFilterMode`) are `typed` now.
 
 ### Changed
+
+- **The bundle ceilings are re-measured on `main` at `07371df2`** (2026-12-14). Change 0050 step W1 (#2257) measures `typeshade/runtime` split initial 66962 bytes, 80 over its ceiling of 66882. The owner chose the recommended way on 2026-12-14 ("네"): `bun run bake:bundle-ceiling` re-measures every ceiling on `main` now, ahead of the end of the milestone, as on 2026-12-11. Reference `7b2682c8` (2026-12-11) to `07371df2` (2026-12-14). Ceilings before and after, gzip bytes: `typeshade/runtime` bytes 204830 to 207952, split initial 66882 to 68261, split total 206846 to 209866; `typeshade/emit` bytes, split initial and split total 136613 to 136636; `typeshade/fuse` bytes 133328 to 133704, split initial 18406 to 18403, split total 133872 to 134052; `typeshade/algorithms` bytes 72411 to 72859, split initial 71296 to 70041, split total 71296 to 71832; `typeshade/random` bytes 53337 to 53528, split initial 52157 to 52421, split total 52157 to 52845. One budget goes down: change 0187 made the initial chunk of `typeshade/algorithms` 68001 bytes, so its new ceiling of 70041 is under its budget of 70343, and the budget is set to the measured 68001. No budget rises. Risk the owner accepted: every bundle gets 3% of room again from its size on `07371df2`.
 
 - **The consumer gate holds `noUncheckedIndexedAccess` at 0 errors** (change 0182, stage S3).
   190 sites in 21 files read an index or a destructured element without proving it, and each now

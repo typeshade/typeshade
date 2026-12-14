@@ -48,6 +48,7 @@ export class GlTexture implements RhiTexture {
     readonly screen = false,
     readonly mipLevelCount = 1,
   ) {}
+  readonly layers = 1;
 }
 
 export class GlView implements RhiTextureView {
