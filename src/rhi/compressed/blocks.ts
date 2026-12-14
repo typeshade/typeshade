@@ -1,0 +1,68 @@
+import type { RhiTextureDesc, RhiTextureWrite } from '../rhi.js';
+import { levelSize } from '../texture-region.js';
+import type { CompressedFormat } from './formats.js';
+
+export const blocksAcross = (texels: number, block: number): number => Math.ceil(texels / block);
+
+export function checkCompressedDesc(format: CompressedFormat, desc: RhiTextureDesc): void {
+  const [width, height] = desc.size;
+  const { name, blockWidth: bw, blockHeight: bh } = format;
+  if (width % bw !== 0 || height % bh !== 0)
+    throw new TypeError(
+      `createTexture: a ${name} texture takes a size in multiples of ${bw}x${bh}. Got ${width}x${height}.`,
+    );
+  if ((desc.sampleCount ?? 1) > 1)
+    throw new TypeError(
+      `createTexture: a ${name} texture is sampled only. It takes no sampleCount.`,
+    );
+  if ((desc.dimension ?? '2d') === '3d')
+    throw new TypeError(
+      `createTexture: a ${name} texture is sampled only. It takes no 3d dimension.`,
+    );
+  for (const usage of desc.usage)
+    if (usage !== 'sampled' && usage !== 'copy-dst')
+      throw new TypeError(
+        `createTexture: a ${name} texture is sampled and written only. It takes no ${usage} usage.`,
+      );
+}
+
+export interface BlockWrite {
+  readonly width: number;
+  readonly height: number;
+  readonly rowsPerImage: number;
+}
+
+export function checkBlockWrite(
+  format: CompressedFormat,
+  texture: { readonly width: number; readonly height: number },
+  region: RhiTextureWrite,
+  dataBytes: number,
+): BlockWrite {
+  const { name, blockWidth: bw, blockHeight: bh, blockBytes } = format;
+  const { bytesPerRow, width, height, mipLevel = 0, origin = [0, 0] } = region;
+  const [x, y] = origin;
+  const reachesRight = x + width === levelSize(texture.width, mipLevel);
+  const reachesBottom = y + height === levelSize(texture.height, mipLevel);
+  if (
+    x % bw !== 0 ||
+    y % bh !== 0 ||
+    (width % bw !== 0 && !reachesRight) ||
+    (height % bh !== 0 && !reachesBottom)
+  )
+    throw new TypeError(
+      `writeTexture: a ${name} texture is written in blocks of ${bw}x${bh}. The region ${x}, ${y}, ${width}x${height} cuts a block.`,
+    );
+  const cols = blocksAcross(width, bw);
+  const rows = blocksAcross(height, bh);
+  const row = cols * blockBytes;
+  if (bytesPerRow !== row)
+    throw new TypeError(
+      `writeTexture: a row of ${cols} blocks of ${blockBytes} bytes takes ${row} bytes. bytesPerRow is ${bytesPerRow}.`,
+    );
+  const bytes = rows * row;
+  if (dataBytes !== bytes)
+    throw new TypeError(
+      `writeTexture: the region takes ${bytes} bytes: ${rows} rows of ${cols} blocks of ${blockBytes} bytes. Got ${dataBytes}.`,
+    );
+  return { width: cols * bw, height: rows * bh, rowsPerImage: rows };
+}
