@@ -11489,6 +11489,39 @@ await frame.submit(); // console lines print here
   });
   await frame.submit();
   ```
+- **Where a draw starts (change 0188).** A `Geometry` of a direct draw takes four optional
+  whole numbers, each 0 when omitted. `firstVertex` is the vertex of `vertices` where a draw
+  without `indices` starts, counted in vertices of the vertex entry's layout. `firstIndex` is the
+  index of `indices` where an indexed draw starts, counted in indices. `baseVertex` is a whole
+  number from -2147483648 to 2147483647 that an indexed draw adds to each index it reads.
+  `firstInstance` is the instance number of the first instance. `instance_index` is
+  `firstInstance + j`, `vertex_index` is `firstVertex + k` or the index plus `baseVertex`, and
+  an attribute is read at that vertex, on WebGPU, on WebGL2 and on the CPU tier. A pooled buffer
+  holds many meshes, and a draw names its slice:
+
+  ```ts
+  pass.draw(rocks, bindings, {
+    vertices: pool,
+    count: 3 * tile.triangles,
+    firstVertex: tile.firstVertex,
+    firstInstance: tile.instance,
+  });
+  ```
+
+  `draw()` refuses with a `TypeError`, before it records, a member that is not a whole number
+  in its range, `firstVertex` with `indices`, `firstIndex` or `baseVertex` without `indices`, and
+  a slice that passes the end of a typed array or a `Buffer`, whose length the runtime knows. A
+  host `GPUBuffer` or `WebGLBuffer` is not checked. On WebGL2, `firstVertex` above
+  2147483647 is refused, `firstInstance` reaches a vertex entry that reads `instance_index`
+  through the uniform `typeshade_first_instance` that the GLSL backend declares, and a manifest
+  from a compiler without the uniform refuses a `firstInstance` other than 0 when the frame runs.
+  `baseVertex` calls `WEBGL_draw_instanced_base_vertex_base_instance` where the context has it
+  (the driver owns an index that the base vertex takes below 0). Where it does not, WebGL2 draws
+  a rebased copy of the indices, and the CPU tier reads the indices itself. Both refuse an index
+  plus `baseVertex` below 0 when the pass runs, with the text `geometry.baseVertex ${n} gives the
+  index ${i} a value below 0.` Nothing checks the `vertices` of an indexed draw against its
+  largest index. Rule 11.11 holds the rule. The offsets inside an indirect record belong to
+  change 0185.
 - **The console.** `load(m, { console: true })` selects `m.console` or `m.variants.console` without
   an emitter or IR. Only `m.console` enables recording by default; an optional variant remains
   quiet. `console: false` disables recording in either form. A program loaded to record binds a console buffer for each dispatch and draw, and

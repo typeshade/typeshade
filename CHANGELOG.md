@@ -19,6 +19,13 @@ OD-6).
 
 ### Added
 
+- **The texts of the draw offsets** (change 0188, step D6). Surface §69 and Rule 11.11 now say how
+  `firstVertex`, `firstIndex`, `baseVertex` and `firstInstance` of `Geometry` work on the three
+  tiers and what `draw()` refuses. The coverage rows of `GPURenderCommandsMixin.draw()`,
+  `drawIndexed()`, the WebGL2 draw calls and `WEBGL_draw_instanced_base_vertex_base_instance` no
+  longer carry "gap inside: group 2 (#633)", and `docs/capability-coverage.md` is regenerated. The
+  journey `journeys/draw-offsets` holds the four offsets, alone and together, to a plain-JavaScript
+  reference on WebGPU and WebGL2. No code of `src/` changes, and no bundle budget changes.
 - **A draw on the WebGL2 tier can start at a base vertex** (change 0188, step D5). The WebGL2 RHI
   calls `drawElementsInstancedBaseVertexBaseInstanceWEBGL` with a base instance of 0 when the
   context has `WEBGL_draw_instanced_base_vertex_base_instance`. Without it, the RHI draws a rebased
