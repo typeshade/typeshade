@@ -4,6 +4,8 @@ import type {
   RhiSampler,
   RhiTexture,
   RhiTextureDesc,
+  RhiTextureTarget,
+  RhiTextureWrite,
   RhiTextureView,
   RhiTextureViewDesc,
 } from '../rhi.js';
@@ -27,12 +29,34 @@ function checkedLevel(t: GlTexture, level: number, who: string): void {
     );
 }
 
-function checkedRegion(t: GlTexture, level: number, w: number, h: number, who: string): void {
+function checkedLayer(t: GlTexture, layer: number, who: string): void {
+  if (!Number.isInteger(layer) || layer < 0 || layer >= t.layers)
+    throw new TypeError(
+      `${who}: layer ${String(layer)} is not one of the ${String(t.layers)} layers of this texture.`,
+    );
+}
+
+function checkedRegion(
+  t: GlTexture,
+  level: number,
+  [x, y]: readonly [number, number],
+  w: number,
+  h: number,
+  who: string,
+): void {
+  if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0)
+    throw new TypeError(
+      `${who}: the origin ${String(x)}, ${String(y)} is not a pair of whole numbers of 0 or more.`,
+    );
+  if (!(w >= 1) || !(h >= 1))
+    throw new TypeError(
+      `${who}: a ${String(w)}x${String(h)} region has no texels: each side is 1 or more.`,
+    );
   const lw = levelSize(t.width, level);
   const lh = levelSize(t.height, level);
-  if (w > lw || h > lh)
+  if (x + w > lw || y + h > lh)
     throw new TypeError(
-      `${who}: a ${String(w)}x${String(h)} region does not fit level ${String(level)}, which is ${String(lw)}x${String(lh)}.`,
+      `${who}: the region ${String(x)}, ${String(y)}, ${String(w)}x${String(h)} is outside level ${String(level)}, which is ${String(lw)}x${String(lh)}.`,
     );
 }
 
@@ -69,17 +93,16 @@ export function writeGlTexture(
   gl: GL,
   texture: RhiTexture,
   data: ArrayBufferView,
-  bytesPerRow: number,
-  width: number,
-  height: number,
-  level: number,
+  region: RhiTextureWrite,
 ): void {
+  const { bytesPerRow, width, height, mipLevel: level = 0, layer = 0, origin = [0, 0] } = region;
   const t = texture as GlTexture;
   const fmt = t.fmt;
   if (fmt === undefined || t.native === undefined)
     throw new TypeError('writeTexture on WebGL2 writes a texture the device made.');
   checkedLevel(t, level, 'writeTexture');
-  checkedRegion(t, level, width, height, 'writeTexture');
+  checkedLayer(t, layer, 'writeTexture');
+  checkedRegion(t, level, origin, width, height, 'writeTexture');
   const raw = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
   const bytes = fmt.bgra === true ? swappedRedBlue(raw) : raw;
   const texel = (bytesPerRow / width) | 0;
@@ -89,8 +112,8 @@ export function writeGlTexture(
   gl.texSubImage2D(
     gl.TEXTURE_2D,
     level,
-    0,
-    0,
+    origin[0],
+    origin[1],
     width,
     height,
     fmt.format,
@@ -105,13 +128,15 @@ export function readGlTexture(
   state: () => GlState,
   texture: RhiTexture,
   bytesPerTexel: number,
-  level: number,
+  target: RhiTextureTarget = {},
 ): Promise<Uint8Array> {
   try {
+    const { mipLevel: level = 0, layer = 0 } = target;
     const t = texture as GlTexture;
     if (t.fmt === undefined || t.native === undefined)
       throw new TypeError('readTexture on WebGL2 reads a texture the device made.');
     checkedLevel(t, level, 'readTexture');
+    checkedLayer(t, layer, 'readTexture');
     return readTexels(
       state(),
       { tex: t.native, level, levels: t.mipLevelCount },

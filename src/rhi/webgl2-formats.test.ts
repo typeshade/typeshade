@@ -76,7 +76,7 @@ describe('the formats of the WebGL2 backend', () => {
   it.each(SUPPORTED)('%s is written as %s of %s', (format, _kind, _internal, upload, type) => {
     const { device, calls } = make();
     const texture = device.createTexture({ size: [1, 1, 1], format, usage: ['render'] });
-    device.writeTexture(texture, new Uint8Array(16), 16, 1, 1);
+    device.writeTexture(texture, new Uint8Array(16), { bytesPerRow: 16, width: 1, height: 1 });
     const call = calls.find((c) => c.startsWith('texSubImage2D('))!;
     expect(call.startsWith(`texSubImage2D(TEXTURE_2D,0,0,0,1,1,${upload},${type},`)).toBe(true);
   });
@@ -112,7 +112,7 @@ describe('the formats of the WebGL2 backend', () => {
     const { device, calls } = make();
     const texture = device.createTexture({ size: [2, 1, 1], format: 'bgra8unorm', usage: [] });
     const bytes = new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8]);
-    device.writeTexture(texture, bytes, 8, 2, 1);
+    device.writeTexture(texture, bytes, { bytesPerRow: 8, width: 2, height: 1 });
     expect(calls.find((c) => c.startsWith('texSubImage2D('))).toContain(',[3,2,1,4,7,6,5,8])');
     expect(Array.from(bytes)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
     expect(calls.filter((c) => c.startsWith('blitFramebuffer('))).toEqual([]);
@@ -121,14 +121,14 @@ describe('the formats of the WebGL2 backend', () => {
   it('writes a red-first texel as it is', () => {
     const { device, calls } = make();
     const texture = device.createTexture({ size: [1, 1, 1], format: 'rgba8unorm', usage: [] });
-    device.writeTexture(texture, new Uint8Array([1, 2, 3, 4]), 4, 1, 1);
+    device.writeTexture(texture, new Uint8Array([1, 2, 3, 4]), { bytesPerRow: 4, width: 1, height: 1 });
     expect(calls.find((c) => c.startsWith('texSubImage2D('))).toContain(',[1,2,3,4])');
   });
 
   it('sets the row length when a row has padding, and sets it back', () => {
     const { device, calls } = make();
     const texture = device.createTexture({ size: [3, 2, 1], format: 'rgba8unorm', usage: [] });
-    device.writeTexture(texture, new Uint8Array(512), 256, 3, 2);
+    device.writeTexture(texture, new Uint8Array(512), { bytesPerRow: 256, width: 3, height: 2 });
     const rows = calls.filter((c) => c.startsWith('pixelStorei(UNPACK_ROW_LENGTH'));
     expect(rows).toHaveLength(3);
     expect(rows[0]).toBe('pixelStorei(UNPACK_ROW_LENGTH,0)');
@@ -140,7 +140,7 @@ describe('the formats of the WebGL2 backend', () => {
   it('sets no row length for a tight row', () => {
     const { device, calls } = make();
     const texture = device.createTexture({ size: [2, 2, 1], format: 'rgba8unorm', usage: [] });
-    device.writeTexture(texture, new Uint8Array(16), 8, 2, 2);
+    device.writeTexture(texture, new Uint8Array(16), { bytesPerRow: 8, width: 2, height: 2 });
     expect(calls.filter((c) => c.startsWith('pixelStorei(UNPACK_ROW_LENGTH'))).toEqual([
       'pixelStorei(UNPACK_ROW_LENGTH,0)',
     ]);
@@ -159,7 +159,7 @@ describe('the formats of the WebGL2 backend', () => {
   ])('hands %s texels to the context as the typed array of its type', (format, data, shown) => {
     const { device, calls } = make();
     const texture = device.createTexture({ size: [data.length, 1, 1], format, usage: [] });
-    device.writeTexture(texture, data, data.byteLength, data.length, 1);
+    device.writeTexture(texture, data, { bytesPerRow: data.byteLength, width: data.length, height: 1 });
     expect(calls.find((c) => c.startsWith('texSubImage2D('))).toContain(`,${shown})`);
   });
 });

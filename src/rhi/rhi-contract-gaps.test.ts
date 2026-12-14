@@ -85,7 +85,7 @@ describe('RhiDevice.writeTexture of a region', () => {
       usage: ['copy-dst', 'copy-src'],
     });
     const data = new Uint8Array(32).fill(7);
-    device.writeTexture(texture, data, 4, 2, 2);
+    device.writeTexture(texture, data, { bytesPerRow: 4, width: 2, height: 2 });
     const bytes = await device.readTexture(texture, 1);
     expect(Array.from(bytes)).toEqual([7, 7, 0, 0, 7, 7, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
   });
@@ -94,7 +94,7 @@ describe('RhiDevice.writeTexture of a region', () => {
     const fake = fakeGl();
     const device = webgl2Device(fake.gl);
     const texture = device.createTexture({ size: [4, 4, 1], format: 'rgba8unorm', usage: [] });
-    device.writeTexture(texture, new Uint8Array(4 * 2 * 3), 8, 2, 3);
+    device.writeTexture(texture, new Uint8Array(4 * 2 * 3), { bytesPerRow: 8, width: 2, height: 3 });
     const upload = fake.calls.find((c) => c.startsWith('texSubImage2D('));
     expect(upload).toContain('texSubImage2D(TEXTURE_2D,0,0,0,2,3,RGBA,UNSIGNED_BYTE');
   });
@@ -109,7 +109,7 @@ describe('RhiDevice.readTexture of a depth32float texture', () => {
       usage: ['copy-dst', 'copy-src'],
     });
     const depth = new Float32Array([0.25, 0.75]);
-    device.writeTexture(texture, depth, depth.byteLength, 2, 1);
+    device.writeTexture(texture, depth, { bytesPerRow: depth.byteLength, width: 2, height: 1 });
     const bytes = await device.readTexture(texture, 4);
     expect(bytes).toHaveLength(8);
     expect([...new Float32Array(bytes.buffer, bytes.byteOffset, 2)]).toEqual([0.25, 0.75]);

@@ -389,7 +389,11 @@ export class RuntimeImpl implements Runtime {
         format: 'rgba8unorm',
         usage: ['sampled', 'copy-dst'],
       });
-      this.rhi.writeTexture(t, new Uint8Array([255, 255, 255, 255]), 4, 1, 1);
+      this.rhi.writeTexture(t, new Uint8Array([255, 255, 255, 255]), {
+        bytesPerRow: 4,
+        width: 1,
+        height: 1,
+      });
       this.#guard = { texture: t, view: this.rhi.createView(t) };
     }
     return this.#guard.view;

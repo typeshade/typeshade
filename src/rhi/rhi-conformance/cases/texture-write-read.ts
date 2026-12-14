@@ -11,14 +11,14 @@ export const textureWriteRead: ConformanceCase = {
       usage: ['sampled', 'copy-src', 'copy-dst'],
     });
     const bytes = image(4, 3, (x, y) => [x * 40, y * 80, (x + y) * 20, 255]);
-    device.writeTexture(colour, new Uint8Array(bytes), 16, 4, 3);
+    device.writeTexture(colour, new Uint8Array(bytes), { bytesPerRow: 16, width: 4, height: 3 });
     const floats = device.createTexture({
       size: [3, 2, 1],
       format: 'r32float',
       usage: ['render', 'sampled', 'copy-src', 'copy-dst'],
     });
     const values = [0.5, -2, 1024.25, 3e-3, -0, 7];
-    device.writeTexture(floats, new Float32Array(values), 12, 3, 2);
+    device.writeTexture(floats, new Float32Array(values), { bytesPerRow: 12, width: 3, height: 2 });
     const a = [...(await device.readTexture(colour, 4))];
     const b = [...new Float32Array((await device.readTexture(floats, 4)).buffer)];
     device.destroyTexture(colour);
