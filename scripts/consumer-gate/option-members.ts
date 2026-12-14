@@ -50,18 +50,24 @@ function membersOf(
 
 export function optionMembers(root: string): OptionMember[] {
   const options = optionsFor(root, 'dom', 'exactOptionalPropertyTypes');
-  const entries = readEntries(root);
-  const program = ts.createProgram({
-    rootNames: entries.map((e) => resolve(root, e.file)),
-    options,
-  });
+  const entries = readEntries(root).map((e) => ({ name: e.name, file: resolve(root, e.file) }));
+  const program = ts.createProgram({ rootNames: entries.map((e) => e.file), options });
+  return optionMembersOf(program, entries);
+}
+
+export function optionMembersOf(
+  program: ts.Program,
+  entries: readonly { readonly name: string; readonly file: string }[],
+): OptionMember[] {
   const checker = program.getTypeChecker();
   const found: OptionMember[] = [];
   const done = new Set<string>();
   for (const entry of entries) {
-    const file = program.getSourceFile(resolve(root, entry.file));
+    const file = program.getSourceFile(entry.file);
     const moduleSymbol = file === undefined ? undefined : checker.getSymbolAtLocation(file);
-    if (file === undefined || moduleSymbol === undefined) continue;
+    if (file === undefined || moduleSymbol === undefined) {
+      throw new Error(`export ${entry.name} (${entry.file}) does not resolve to a module`);
+    }
     for (const exported of checker.getExportsOfModule(moduleSymbol)) {
       if (!isOptionsName(exported.name)) continue;
       const symbol =

@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 import { readEntries } from './entries.js';
-import { optionMembers, type OptionMember } from './option-members.js';
+import { optionMembers, optionMembersOf, type OptionMember } from './option-members.js';
 import { diagnosticsOf, optionsFor } from './run.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -87,6 +87,38 @@ describe('every optional member of an exported input Options type accepts undefi
     },
     TIMEOUT,
   );
+
+  it('reads widened and unwidened members of a planted type, and refuses an entry that does not resolve', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'option-members-'));
+    try {
+      const file = join(dir, 'planted.ts');
+      writeFileSync(
+        file,
+        'export interface POptions { x?: string; y?: string | undefined; n?: { z?: number } | undefined; r: number }\n' +
+          'export type QOptions = { u?: boolean } | { v?: never };\n',
+      );
+      const program = ts.createProgram({
+        rootNames: [file],
+        options: optionsFor(ROOT, 'plain', 'exactOptionalPropertyTypes'),
+      });
+      const read = optionMembersOf(program, [{ name: '.', file }]).map(
+        (m) => `${m.type}.${m.path.join('.')}:${String(m.widened)}`,
+      );
+      expect(read.sort()).toEqual([
+        'POptions.n.z:false',
+        'POptions.n:true',
+        'POptions.x:false',
+        'POptions.y:true',
+        'QOptions.u:false',
+        'QOptions.v:false',
+      ]);
+      expect(() =>
+        optionMembersOf(program, [{ name: './gone', file: join(dir, 'gone.ts') }]),
+      ).toThrow(/does not resolve/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 
   it('fails on a member that does not name undefined, so the instrument can fail', () => {
     const dir = mkdtempSync(join(tmpdir(), 'option-members-'));
