@@ -7,7 +7,14 @@ import { singleExitBody } from '../../passes/single-exit.js';
 import { mapExpr, mapStmt } from '../../passes/opt/ir-transform.js';
 import { emitBody, emitExpr as emitExprNeutral, type ParenMode } from '../../emit.js';
 import { glslType, isIntType } from './spelling.js';
-import { builtinOut, builtinInRead, structByName, glslInterpolation } from './entry-builtins.js';
+import {
+  builtinOut,
+  builtinInRead,
+  structByName,
+  glslInterpolation,
+  readsInstanceIndex,
+  FIRST_INSTANCE_DECLARATION,
+} from './entry-builtins.js';
 import { glslEs300Backend } from './backend.js';
 import { GLSL_FRAGMENT_OUTPUT } from '../../spelling-entry-io.js';
 import { freshLocal } from './fresh-local.js';
@@ -178,6 +185,8 @@ export function emitGlslEntry(
       inNames.add(spelled);
     }
   }
+  if (stage === 'vertex' && readsInstanceIndex(f.params, structs))
+    lines.push(FIRST_INSTANCE_DECLARATION);
   if (stage === 'vertex') {
     const io = f.ret.kind === 'struct' ? structs.get(f.ret.name)?.fields : undefined;
     const steady =

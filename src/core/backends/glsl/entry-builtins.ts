@@ -1,5 +1,7 @@
-import type { ShaderType, StructDecl } from '../../ir/index.js';
+import type { FuncDecl, ShaderType, StructDecl } from '../../ir/index.js';
 import { UnsupportedFeatureError } from '../../backend.js';
+import { ioAttrOf } from '../../ir/entry-io.js';
+import { GL_FIRST_INSTANCE } from '../../gl-host-uniforms.js';
 import { glslType } from './spelling.js';
 
 const BUILTIN_IN: Readonly<Record<string, string>> = {
@@ -48,6 +50,11 @@ const INT_INPUT_BUILTINS: ReadonlySet<string> = new Set(['vertex_index', 'instan
 
 export function builtinInRead(b: string, target: ShaderType): string {
   const g = builtinIn(b);
+  if (b === 'instance_index') {
+    return target.kind === 'scalar' && target.scalar === 'i32'
+      ? `(${g} + int(${GL_FIRST_INSTANCE}))`
+      : `(${glslType(target)}(${g}) + ${GL_FIRST_INSTANCE})`;
+  }
   if (INT_INPUT_BUILTINS.has(b) && target.kind === 'scalar' && target.scalar !== 'i32') {
     return `${glslType(target)}(${g})`;
   }
@@ -80,3 +87,18 @@ export function glslInterpolation(interpolate: string | undefined, isInt: boolea
   const head = type === 'flat' ? 'flat ' : 'smooth ';
   return sampling === 'centroid' ? `${head}centroid ` : head;
 }
+
+export function readsInstanceIndex(
+  params: readonly FuncDecl['params'][number][],
+  structs: ReadonlyMap<string, StructDecl>,
+): boolean {
+  return params.some((p) =>
+    p.type.kind === 'struct'
+      ? structByName(structs, p.type.name).fields.some(
+          (f) => ioAttrOf(f).builtin === 'instance_index',
+        )
+      : ioAttrOf(p).builtin === 'instance_index',
+  );
+}
+
+export const FIRST_INSTANCE_DECLARATION = `uniform highp uint ${GL_FIRST_INSTANCE};`;

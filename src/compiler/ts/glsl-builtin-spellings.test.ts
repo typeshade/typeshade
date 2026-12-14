@@ -38,8 +38,8 @@ describe('the GLSL ES 3.00 spelling of each built-in a draw reads or writes on W
     expect(fragment).toContain('#version 300 es');
   });
 
-  it('instance_index is gl_InstanceID as a u32', () => {
-    expect(vertex).toContain('uint ii = uint(gl_InstanceID);');
+  it('instance_index is gl_InstanceID plus the first instance, as a u32', () => {
+    expect(vertex).toContain('uint ii = (uint(gl_InstanceID) + typeshade_first_instance);');
   });
 
   it('front_facing is gl_FrontFacing', () => {
