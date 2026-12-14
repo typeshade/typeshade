@@ -16,5 +16,8 @@ export const SAMPLER_MEMBERS = [...Object.keys(SAMPLER_DEFAULTS), 'compare'] as 
 
 export function samplerStateOf(d: ResourceDeclaration): SamplerState {
   const { format: _format, ...given } = d;
-  return { ...SAMPLER_DEFAULTS, ...given };
+  const present = Object.fromEntries(
+    Object.entries(given).filter(([, value]) => value !== undefined),
+  );
+  return { ...SAMPLER_DEFAULTS, ...present };
 }

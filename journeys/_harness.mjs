@@ -482,7 +482,12 @@ async function runOnGpu(job) {
             if (item.viewport) p.setViewport(...item.viewport);
             if (item.passBlend) p.setBlendConstant(item.passBlend);
             if (item.passStencil !== undefined) p.setStencilReference(item.passStencil);
-            p.draw(built[i], bindings, { count: item.count ?? 3 });
+            const { indices, ...offsets } = item.geometry ?? {};
+            p.draw(built[i], bindings, {
+              count: item.count ?? 3,
+              ...offsets,
+              ...(indices === undefined ? {} : { indices: new Uint16Array(indices) }),
+            });
           }
         });
       });

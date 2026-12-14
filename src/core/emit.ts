@@ -718,13 +718,13 @@ export interface EmitPlugin {
    *  change the emitted bytes, so that two configurations of the same plugin produce different
    *  identities: `minify({a})` and `minify({b})` would otherwise be the same string. None of the
    *  plugins shipped with the package set it. */
-  readonly identity?: string;
+  readonly identity?: string | undefined;
   /** Rewrites the module after every lowering and optimisation pass. The result must be
    *  deterministic for a given module: the GLSL vertex and fragment stages are emitted by
    *  separate calls that must agree on every shared name. */
-  readonly transformIR?: (lowered: ModuleDecl) => ModuleDecl;
+  readonly transformIR?: ((lowered: ModuleDecl) => ModuleDecl) | undefined;
   /** Rewrites the assembled source string. */
-  readonly transformText?: (code: string) => string;
+  readonly transformText?: ((code: string) => string) | undefined;
 }
 
 /** Options accepted by `emitModule` and `emitGlslModule`. Every field is optional; an
