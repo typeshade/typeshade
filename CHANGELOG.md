@@ -24,14 +24,15 @@ OD-6).
   shader that reads `instance_index` declares `uniform highp uint typeshade_first_instance` and
   reads the built-in as `(uint(gl_InstanceID) + typeshade_first_instance)`. The WebGL2 RHI sets the
   uniform before each draw, to the `firstInstance` of the draw or to 0. It refuses a `firstInstance`
-  other than 0 when the program reads `gl_InstanceID` and has no such uniform (a manifest from an
-  older compiler, a hand-written program), and it ignores the value when the program does not read
-  it. The CPU and WebGPU tiers already draw with `firstInstance` (D2). No author-facing name
-  changes, and no `Geometry` member is added yet (D4). Bundle budgets set to the measured size
-  (OD-18, ceilings hold): `typeshade/runtime` bytes 202099 to 202309, split total 203929 to 204087;
-  `typeshade/emit` bytes, split initial and split total 132657 to 132794; `typeshade/fuse` bytes
-  129810 to 129811, split total 130148 to 130176 (ceilings 204830, 206846, 136613, 133328, 133872).
-  `EAGER_SLACK_BYTES` rises from 6255 to 6319: the eager chunk with the compiler holds 64 more
+  other than 0 when the vertex text reads `gl_InstanceID` and does not declare the uniform (a
+  manifest from an older compiler, a hand-written program), and it ignores the value when the
+  program does not read it, or declares the uniform and the linker left it inactive. The CPU and
+  WebGPU tiers already draw with `firstInstance` (D2). No author-facing name changes, and no
+  `Geometry` member is added yet (D4). Bundle budgets set to the measured size (OD-18, ceilings
+  hold): `typeshade/runtime` bytes 202809 to 203054, split total 204618 to 204776; `typeshade/emit`
+  bytes, split initial and split total 132657 to 132794; `typeshade/fuse` bytes 129810 to 129811,
+  split total 130148 to 130176 (ceilings 207952, 209866, 136636, 133704, 134052).
+  `EAGER_SLACK_BYTES` rises from 6262 to 6326: the eager chunk with the compiler holds 64 more
   bytes than the runtime alone.
 - **The RHI render pass takes the draw offsets** (change 0188, step D2). `RhiRenderPass.draw` gains
   trailing `firstVertex` and `firstInstance`, and `drawIndexed` gains `firstIndex`, `baseVertex` and
