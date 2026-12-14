@@ -15,7 +15,13 @@
 // Like the rest of `typeshade/runtime` it imports no compiler.
 
 import type { CpuValue } from './cpu-runtime.js';
-import { planWrite, textureTarget, type TextureShape } from './texture-write.js';
+import { kernelQueue } from './submission.js';
+import {
+  planWrite,
+  textureTarget,
+  type TextureRegion,
+  type TextureShape,
+} from './texture-write.js';
 
 /** How a format holds a channel. */
 type Element =
@@ -139,30 +145,45 @@ export class CpuTexture {
 
   /** Every texel as bytes, rows tightly packed, as a WebGPU texture's `read()` gives them. */
   read(options?: CpuReadOptions): Promise<Uint8Array> {
-    const t = this.texels;
-    textureTarget('read', this.#shape(), options);
-    return Promise.resolve(
-      new Uint8Array(t.buffer.slice(t.byteOffset, t.byteOffset + t.byteLength)),
-    );
+    return this.#ordered('read', options, () => {
+      const t = this.texels;
+      return new Uint8Array(t.buffer.slice(t.byteOffset, t.byteOffset + t.byteLength));
+    });
   }
 
   /** Every channel as a number: a float format as it holds it, `unorm` 0 to 1, `snorm` -1 to 1. */
   readFloats(options?: CpuReadOptions): Promise<Float32Array> {
     const e = this.#e;
-    textureTarget('readFloats', this.#shape(), options);
-    if (e !== 'f32' && e !== 'unorm8' && e !== 'snorm8')
-      return Promise.reject(
-        new TypeError(
+    return this.#ordered('readFloats', options, () => {
+      if (e !== 'f32' && e !== 'unorm8' && e !== 'snorm8')
+        throw new TypeError(
           `readFloats() takes a float, unorm or snorm format; a ${this.format} texture holds integers, which read() gives as bytes.`,
-        ),
-      );
-    return Promise.resolve(
-      Float32Array.from(this.texels as ArrayLike<number>, (v) => decode(e, v)),
-    );
+        );
+      return Float32Array.from(this.texels as ArrayLike<number>, (v) => decode(e, v));
+    });
+  }
+
+  #ordered<T>(call: string, options: CpuReadOptions | undefined, take: () => T): Promise<T> {
+    try {
+      textureTarget(call, this.#shape(), options);
+      if (!kernelQueue.busy()) return Promise.resolve(take());
+      return kernelQueue.run(async () => take());
+    } catch (err) {
+      return Promise.reject(err as Error);
+    }
   }
 
   write(data: ArrayBufferView, options?: CpuWriteOptions): void {
     const { bytes, region } = planWrite(this.#shape(), data, options);
+    if (!kernelQueue.busy()) {
+      this.#put(bytes, region);
+      return;
+    }
+    const copy = bytes.slice();
+    void kernelQueue.run(async () => this.#put(copy, region));
+  }
+
+  #put(bytes: Uint8Array, region: TextureRegion): void {
     const texel = this.#n * BYTES[this.#e];
     const memory = new Uint8Array(
       this.texels.buffer,

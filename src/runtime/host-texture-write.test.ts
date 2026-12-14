@@ -73,11 +73,11 @@ const refusals = (t: Texture): readonly (readonly [string, () => unknown])[] => 
     () => t.write(new Uint8Array(4), { origin: [1] as never }),
   ],
   [
-    'write(): origin takes [x, y] of whole numbers. Got an array of length 2.',
+    'write(): origin takes [x, y] of whole numbers. Got [-1, 0].',
     () => t.write(new Uint8Array(4), { origin: [-1, 0] }),
   ],
   [
-    'write(): size takes [x, y] of whole numbers of 1 or more. Got an array of length 2.',
+    'write(): size takes [x, y] of whole numbers of 1 or more. Got [0, 1].',
     () => t.write(new Uint8Array(0), { size: [0, 1] }),
   ],
   [
@@ -192,6 +192,40 @@ describe('Texture.write() names the layers, the formats and the forms it does no
     const rejected = new TextureImpl(rhi, host);
     expect(() => rejected.write(new Uint8Array(16))).toThrow(
       "write(): the host's texture has no COPY_DST usage. Add GPUTextureUsage.COPY_DST where the host makes it.",
+    );
+  });
+
+  it('refuses a host texture that is 3D or multisampled, before its usage', async () => {
+    const native = {
+      features: new Set<string>(),
+      limits: {},
+      queue: { writeTexture: () => undefined },
+      createTexture: () => ({}),
+    };
+    const wrap = (extra: object) =>
+      new TextureImpl(webgpuDevice(native), {
+        width: 2,
+        height: 2,
+        format: 'rgba8unorm',
+        mipLevelCount: 1,
+        depthOrArrayLayers: 2,
+        usage: 0x04,
+        createView: () => ({}),
+        destroy: () => undefined,
+        ...extra,
+      });
+    const volume = wrap({ dimension: '3d' });
+    expect(() => volume.write(new Uint8Array(16))).toThrow(
+      'write(): a 3D texture is not supported yet. A layer of a 3D texture is a depth slice, which this slice does not write.',
+    );
+    await expect(volume.read({ layer: 1 })).rejects.toThrow(
+      'read(): a layer of a 3D texture is not supported yet. A layer of a 3D texture is a depth slice, which this slice does not read.',
+    );
+    await expect(volume.readFloats({ layer: 1 })).rejects.toThrow(
+      'readFloats(): a layer of a 3D texture is not supported yet. A layer of a 3D texture is a depth slice, which this slice does not read.',
+    );
+    expect(() => wrap({ sampleCount: 4 }).write(new Uint8Array(16))).toThrow(
+      'write(): a multisampled texture is drawn into, not written.',
     );
   });
 
@@ -436,5 +470,113 @@ describe('Texture.write() on the CPU tier', () => {
     } finally {
       await dev.dispose();
     }
+  });
+});
+
+describe('Texture.write() keeps the order of the calls on each tier', () => {
+  const held = () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolveGate) => (release = resolveGate));
+    return { release, earlier: kernelQueue.run(() => gate) };
+  };
+
+  it('TextureImpl writes after the call queued before it and before the read after it', async () => {
+    const rec = recordingRhi();
+    const t = new TextureImpl(rec.rhi, { size: [2, 2], format: 'rgba8unorm' });
+    const { release, earlier } = held();
+    const data = counting(4, 4);
+    t.write(data);
+    data.fill(0);
+    const read = t.read();
+    expect(rec.textureWrites).toEqual([]);
+    release();
+    await Promise.all([earlier, read]);
+    expect(rec.log.filter((e) => /^(writeTexture|readTexture)/.test(e))).toEqual([
+      'writeTexture#0',
+      'readTexture#0',
+    ]);
+    expect([...rec.textureWrites[0]!.bytes]).toEqual([...counting(4, 4)]);
+  });
+
+  it('TextureImpl writes at once when no call is queued', () => {
+    const rec = recordingRhi();
+    new TextureImpl(rec.rhi, { size: [2, 2], format: 'rgba8unorm' }).write(new Uint8Array(16));
+    expect(rec.textureWrites).toHaveLength(1);
+  });
+
+  it('TextureImpl gives the error of a queued write to the next read once', async () => {
+    const rec = recordingRhi();
+    const t = new TextureImpl(rec.rhi, { size: [2, 2], format: 'rgba8unorm' });
+    const failing = new Error('the device call failed');
+    const original = rec.rhi.writeTexture.bind(rec.rhi);
+    rec.rhi.writeTexture = () => {
+      throw failing;
+    };
+    const { release, earlier } = held();
+    t.write(new Uint8Array(16));
+    release();
+    await earlier;
+    await kernelQueue.idle();
+    rec.rhi.writeTexture = original;
+    await expect(t.read()).rejects.toBe(failing);
+    await expect(t.read()).resolves.toBeInstanceOf(Uint8Array);
+  });
+
+  it('CpuTexture reads what it held before a write and after it, in the order of the calls', async () => {
+    const t = new CpuTexture(2, 2, 'rgba8unorm');
+    const { release, earlier } = held();
+    const before = t.read();
+    const data = new Uint8Array(16).fill(9);
+    t.write(data);
+    data.fill(0);
+    const after = t.read();
+    const floats = t.readFloats();
+    expect([...t.texels]).toEqual(new Array(16).fill(0));
+    release();
+    await earlier;
+    expect([...(await before)]).toEqual(new Array(16).fill(0));
+    expect([...(await after)]).toEqual(new Array(16).fill(9));
+    expect([...(await floats)]).toEqual(new Array(16).fill(Math.fround(9 / 255)));
+  });
+
+  it('a kernel call made before write() sees the old texels, and one after it the new ones', async () => {
+    const copy = await loadCopy();
+    const dev = await createDevice({ prefer: ['cpu'] });
+    try {
+      const src = dev.texture({ size: [2, 2], format: 'rgba8unorm' });
+      const dst = dev.texture({ size: [2, 2], format: 'rgba8unorm', storage: true });
+      src.write(new Uint8Array(16).fill(1));
+      const before = copy(src, dst, 2, 2);
+      src.write(new Uint8Array(16).fill(9));
+      await before;
+      expect([...(await dst.read())]).toEqual(new Array(16).fill(1));
+      await copy(src, dst, 2, 2);
+      expect([...(await dst.read())]).toEqual(new Array(16).fill(9));
+    } finally {
+      await dev.dispose();
+    }
+  });
+});
+
+describe('CpuTexture write(), read() and readFloats() in detail', () => {
+  it('writes rows at the width of the texture from an origin, not at the width of the region', () => {
+    const t = new CpuTexture(4, 3, 'rgba8unorm');
+    t.write(counting(2 * 2, 4), { origin: [1, 1], size: [2, 2] });
+    const row = (y: number) => [...t.texels.subarray(y * 16, (y + 1) * 16)];
+    expect(row(0)).toEqual(new Array(16).fill(0));
+    expect(row(1)).toEqual([0, 0, 0, 0, ...counting(8, 1), 0, 0, 0, 0]);
+    expect(row(2)).toEqual([0, 0, 0, 0, ...counting(16, 1).slice(8), 0, 0, 0, 0]);
+  });
+
+  it('rejects a refused layer and does not throw', async () => {
+    const t = new CpuTexture(2, 2, 'rgba8unorm');
+    let read: Promise<unknown> | undefined;
+    expect(() => (read = t.read({ layer: 1 }))).not.toThrow();
+    await expect(read).rejects.toThrow(
+      'read(): layer 1 is not a whole number from 0 to 0. This texture has 1 layer.',
+    );
+    await expect(t.readFloats({ mipLevel: 1 })).rejects.toThrow(
+      'readFloats(): mipLevel 1 is not a whole number from 0 to 0. This texture has 1 mip level.',
+    );
   });
 });

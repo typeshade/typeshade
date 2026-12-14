@@ -59,6 +59,11 @@ export function textureTarget(
   return { layer, mipLevel };
 }
 
+const pairText = (value: unknown): string =>
+  Array.isArray(value) && value.length === 2 && value.every((n) => typeof n === 'number')
+    ? `[${String(value[0])}, ${String(value[1])}]`
+    : describe(value);
+
 function pairOf(
   key: 'origin' | 'size',
   value: readonly [number, number],
@@ -66,7 +71,7 @@ function pairOf(
 ): readonly [number, number] {
   if (!Array.isArray(value) || value.length !== 2 || !whole(value[0], min) || !whole(value[1], min))
     throw new TypeError(
-      `write(): ${key} takes [x, y] of whole numbers${key === 'size' ? ' of 1 or more' : ''}. Got ${describe(value)}.`,
+      `write(): ${key} takes [x, y] of whole numbers${key === 'size' ? ' of 1 or more' : ''}. Got ${pairText(value)}.`,
     );
   return value;
 }

@@ -11,6 +11,7 @@ import type {
   RhiTextureView,
 } from '../rhi/rhi.js';
 import { DEVICE_VIEW } from '../core/host-entry.js';
+import { kernelQueue } from '../core/resident.js';
 import { planWrite, textureTarget, type TextureShape } from '../core/texture-write.js';
 import { refuseUnknownSamplerKey, refuseUnknownTextureKey } from './option-keys.js';
 import { layoutOf, type Layout } from './texture-layout.js';
@@ -139,6 +140,7 @@ export class TextureImpl implements Texture {
   readonly #owned: boolean;
   readonly #options: TextureOptions | undefined;
   #destroyed = false;
+  #failure: { error: unknown } | undefined;
 
   constructor(
     private readonly device: RhiDevice,
@@ -214,11 +216,19 @@ export class TextureImpl implements Texture {
   }
 
   async read(options?: TextureReadOptions): Promise<Uint8Array> {
-    return this.device.readTexture(
-      this.#gpu,
-      this.#layout('read').bytes,
-      textureTarget('read', this.#shape(), options),
-    );
+    const bytes = this.#layout('read').bytes;
+    const target = textureTarget('read', this.#shape(), options);
+    return this.#ordered(() => this.device.readTexture(this.#gpu, bytes, target));
+  }
+
+  #ordered<T>(run: () => Promise<T>): Promise<T> {
+    const failing = async (): Promise<T> => {
+      const failed = this.#failure;
+      this.#failure = undefined;
+      if (failed !== undefined) throw failed.error as Error;
+      return run();
+    };
+    return kernelQueue.busy() ? kernelQueue.run(failing) : failing();
   }
 
   write(data: ArrayBufferView, options?: Parameters<Texture['write']>[1]): void {
@@ -227,7 +237,26 @@ export class TextureImpl implements Texture {
         'write(): the texture was destroyed; make a new one with device.texture().',
       );
     const { bytes, region } = planWrite(this.#shape(), data, options);
-    this.device.writeTexture(this.#gpu, bytes, region);
+    const gpu = this.#gpu;
+    if (!kernelQueue.busy()) {
+      this.device.writeTexture(gpu, bytes, region);
+      return;
+    }
+    const copy = bytes.slice();
+    void kernelQueue.run(async () => {
+      try {
+        this.device.writeTexture(gpu, copy, region);
+      } catch (err) {
+        this.#failure ??= { error: err };
+      }
+    });
+  }
+
+  #kind(): TextureShape['kind'] {
+    const o = this.#options;
+    const dimension = o === undefined ? this.#gpu.dimension : o.dimension;
+    const samples = o === undefined ? this.#gpu.sampleCount : o.sampleCount;
+    return dimension === '3d' ? '3d' : (samples ?? 1) > 1 ? 'multisampled' : undefined;
   }
 
   #shape(): TextureShape {
@@ -238,7 +267,7 @@ export class TextureImpl implements Texture {
       height: this.height,
       levels: this.#gpu.mipLevelCount,
       layers: o === undefined ? undefined : (o.size[2] ?? 1),
-      kind: o?.dimension === '3d' ? '3d' : (o?.sampleCount ?? 1) > 1 ? 'multisampled' : undefined,
+      kind: this.#kind(),
       texel: layoutOf(this.format)?.bytes,
       snormRefused: false,
     };
@@ -252,7 +281,10 @@ export class TextureImpl implements Texture {
       );
     // The copy is recorded and submitted by the call, before this awaits anything.
     const target = textureTarget('readFloats', this.#shape(), options);
-    return layout.floats(await this.device.readTexture(this.#gpu, layout.bytes, target));
+    const bytes = await this.#ordered(() =>
+      this.device.readTexture(this.#gpu, layout.bytes, target),
+    );
+    return layout.floats(bytes);
   }
 
   /** How the texture's format reads back; `who` is the method that asks. */
