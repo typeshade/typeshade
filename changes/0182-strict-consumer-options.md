@@ -78,7 +78,7 @@ A second example, for a public type that stage S6 may widen (Questions 1 to 3):
 ```ts
 // before, and after under the recommended answer: CompileOptions has `fileName?: string`.
 // A consumer with exactOptionalPropertyTypes writes `compile(src, { fileName: undefined })`.
-// before: error TS2379. after: accepted, since the type says `fileName?: string | undefined`.
+// before: error TS2379. after stage S6b (not S6, see deviation B1): accepted, since the type says `fileName?: string | undefined`.
 ```
 
 ## Facts at the baseline
@@ -412,6 +412,26 @@ Checks of this proposal text, 2026-12-11, on `c0d330eac` (revision 2 on the merg
 
 - The measurements of Tables 1 to 3: run with `tsc` 5.6.3. Functional.
 - `bun scripts/changes.ts` and `bun run docs:refs`: see the pull request. Document.
+
+#### Stage S4 delivery record (pull requests #2260 and #2261)
+
+Status: S4 delivered. #2260 (`1a2cae57`) amended `exports`; #2261 (`1e82ec86`) is the stage.
+
+Measured on `76f1470` with `tsc` 5.6.3: 45 errors of `exactOptionalPropertyTypes` in 31 files of `src/compiler` and `src/emit-prod.ts`. After: 0 in those files; 55 files left the list of the gate (the 31 and 24 files of `src/core` whose errors came from the same target types). The fixes widen `x?: T` to `x?: T | undefined`. No key changes its presence. The merge sites of `source-file.ts` are held by `src/compiler/ts/source-file.undefined-options.test.ts`. `src/__api__/surface.md` did not change, because it prints with `strict: false`. No bundle budget changed.
+
+#### Stage S5 delivery record (pull requests #2263 and #2264)
+
+Status: S5 delivered. #2263 (`605d326e`) amended `exports`; #2264 (`92faf4af`) is the stage.
+
+Measured on `1a9ff52` with `tsc` 5.6.3: 114 error sites of `exactOptionalPropertyTypes` in 36 files of `src/core`. After: 0; the gate listed 4 files, all outside `src/core`. The merge site `src/core/backends/glsl.ts:102` is held by `src/core/backends/glsl.undefined-options.test.ts`, and `emitModule` and `reflectModule` by `src/core/emit.undefined-options.test.ts`. Two moves kept `src/core/ir/nodes.ts` and `src/core/host-kernel.ts` under their file-size baselines. Bundle budgets rose by the measured bytes (OD-18, each under its ceiling).
+
+#### Stage S6 delivery record (pull request #2268)
+
+Status: S6 delivered by the pull request, and the baseline of the gate is deleted (P1, item 6). The gap below stays open.
+
+Measured on `92faf4a` with `tsc` 5.6.3: 4 files of `exactOptionalPropertyTypes` (`src/debug/config.ts`, `src/language-service/signature.ts`, `src/runtime/gl-draw/record-pass.ts`, `src/runtime/runtime/frame.ts`). After: 0 files. `scripts/consumer-gate.ts` fails on any error and has no baseline. The widened members are `DebugSessionOptions`, `TypeshadeSignatureHelp`, `Fp64FlavorSignals.rendererString`, and the internal `LowerOptions`, `Recording.scope` and the constructor parameter of `GlPass`. The merge site `src/compiler/ts/host-face/made.ts:105` is held by `src/compiler/ts/host-face/made.undefined-options.test.ts`. No bundle budget changed.
+
+Deviation B1 (open, owner: stage S6b). Question 1 (answered "yes", 2026-12-11) widens every optional member of the input `*Options` types, and "What changes" promises that `compile(src, { fileName: undefined })` is accepted after S6. It is not: `CompileOptions.fileName?: string` still refuses it (TS2379 in a consumer probe). The gate reports only what the source of this repository assigns, so S4 to S6 widened only those members. About 60 members remain: `CompileOptions` (`fileName`, `consoleSink`, `deprecations`, `console`, `resources`), `PackOptions`, `TypeshadeLanguageServiceOptions.fileName`, `DeviceOptions`, `ReflectOptions.console`, `EmitOptions.parens`, `GlslEmitOptions`, `TypeshadeViteOptions`, `LoadOptions`, `GradOptions`, `GradCheckOptions`, `DiagnoseOptions`, `ComputeRunnerOptions`, `SemanticDiffOptions`, `BuildRegistryOptions`, `MinifyOptions`, `ComposeOptions` and `Fp64LowerOptions`. S6b owes: an amendment of `exports`; one pull request that widens every optional member of every exported input `*Options` type reachable from `package.json` `exports` (listed with the TypeScript API, not by the gate); each reader and merge site read under P2 item 4, with a test for each merge site; and a consumer test that compiles a file with `exactOptionalPropertyTypes` and passes `undefined` to each widened option, so the gap cannot reopen. Until S6b merges, the example "after stage S6" of "What changes" does not hold for `CompileOptions`.
 
 ## What it owes downstream
 
