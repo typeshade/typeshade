@@ -47,7 +47,7 @@ export const TEXTURE_DESCRIPTOR_ROWS: readonly Row[] = [
     name: '`GPUTextureDescriptor.size`',
     covers: ['GPUTextureDescriptor.size'],
     evidence:
-      'src/runtime/resources.ts#TextureOptions.size|TextureImpl~"size: [width, height, o.size[2] ?? 1]"; src/rhi/webgpu.ts#WebGpuDevice.createTexture~"size: desc.size"; src/runtime/gl-draw/texture.ts#GlTextureImpl.constructor; src/rhi/webgl2.ts#GlDevice.createTexture~"texStorage2D"',
+      'src/runtime/resources.ts#TextureOptions.size|TextureImpl~"size: [width, height, o.size[2] ?? 1]"; src/rhi/webgpu/texture-ops.ts#createTexture~"size: desc.size"; src/runtime/gl-draw/texture.ts#GlTextureImpl.constructor; src/rhi/webgl2/texture-ops.ts#createGlTexture~"texStorage2D"',
     webgpu: typed(
       'src/runtime/runtime.test.ts',
       'size, format, dimension (2d, 3d), sampleCount and storage usage',
@@ -112,7 +112,7 @@ export const TEXTURE_DESCRIPTOR_ROWS: readonly Row[] = [
     name: '`GPUTextureDescriptor.format`',
     covers: ['GPUTextureDescriptor.format'],
     evidence:
-      'src/runtime/resources.ts#TextureOptions.format|TextureImpl~"format: o.format"; src/runtime/gl-draw/texture.ts#GlTextureImpl.constructor; src/rhi/webgl2.ts#GlDevice.createTexture~"formatOf"; src/rhi/webgl2.ts#formatOf|textureKindOf',
+      'src/runtime/resources.ts#TextureOptions.format|TextureImpl~"format: o.format"; src/runtime/gl-draw/texture.ts#GlTextureImpl.constructor; src/rhi/webgl2/texture-ops.ts#createGlTexture~"formatOf"; src/rhi/webgl2.ts#formatOf|textureKindOf',
     webgpu: andGap(
       typed(
         'src/runtime/runtime.test.ts',

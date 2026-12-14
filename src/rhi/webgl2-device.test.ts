@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { RhiCompareFunction } from './rhi.js';
 import { webgl2Device } from './webgl2.js';
+import type { GlSampler } from './webgl2/handles.js';
 import { colourPass, fakeGl, pipelineOf, type FakeGlOptions } from './webgl2-fake-gl.js';
 
 function setup(options?: FakeGlOptions) {
@@ -197,7 +198,7 @@ describe('a sampler of the WebGL2 backend', () => {
   const parameters = (calls: readonly string[]): string[] =>
     calls.filter((c) => c.startsWith('samplerParameteri(')).map((c) => c.replace(/^[^,]*,/, ''));
 
-  it('sets the filters and the three wraps', () => {
+  it('sets the filters and the three wraps on the plain sampler first', () => {
     const { device, calls } = setup();
     device.createSampler(
       desc({
@@ -206,7 +207,7 @@ describe('a sampler of the WebGL2 backend', () => {
         addressModeV: 'mirror-repeat',
       }),
     );
-    expect(parameters(calls)).toEqual([
+    expect(parameters(calls).slice(0, 5)).toEqual([
       'TEXTURE_MIN_FILTER,NEAREST)',
       'TEXTURE_MAG_FILTER,LINEAR)',
       'TEXTURE_WRAP_S,REPEAT)',
@@ -215,15 +216,57 @@ describe('a sampler of the WebGL2 backend', () => {
     ]);
   });
 
-  it('takes no mipmap filter for the minification, whatever the mipmap filter says', () => {
-    for (const mipmapFilter of ['nearest', 'linear'] as const)
-      for (const minFilter of ['nearest', 'linear'] as const) {
-        const { device, calls } = setup();
-        device.createSampler(desc({ minFilter, mipmapFilter }));
-        const min = parameters(calls)[0]!;
-        expect(min).toBe(`TEXTURE_MIN_FILTER,${minFilter === 'linear' ? 'LINEAR' : 'NEAREST'})`);
-        expect(calls.some((c) => c.includes('MIPMAP'))).toBe(false);
-      }
+  it.each([
+    ['nearest', 'nearest', 'NEAREST_MIPMAP_NEAREST'],
+    ['linear', 'nearest', 'LINEAR_MIPMAP_NEAREST'],
+    ['nearest', 'linear', 'NEAREST_MIPMAP_LINEAR'],
+    ['linear', 'linear', 'LINEAR_MIPMAP_LINEAR'],
+  ] as const)(
+    'makes a plain sampler of %s and a mip sampler of the pair (%s, %s) as %s',
+    (minFilter, mipmapFilter, mip) => {
+      const { device, calls } = setup();
+      (device.createSampler(desc({ minFilter, mipmapFilter })) as GlSampler).forLevels(2);
+      const mins = parameters(calls).filter((c) => c.startsWith('TEXTURE_MIN_FILTER'));
+      expect(mins).toEqual([
+        `TEXTURE_MIN_FILTER,${minFilter === 'linear' ? 'LINEAR' : 'NEAREST'})`,
+        `TEXTURE_MIN_FILTER,${mip})`,
+      ]);
+      expect(calls.filter((c) => c === 'createSampler()')).toHaveLength(2);
+    },
+  );
+
+  it('sets the LOD clamps on both samplers once the mip sampler is made, 0 and 32 by default', () => {
+    const { device, calls } = setup();
+    (device.createSampler(desc()) as GlSampler).forLevels(2);
+    (device.createSampler(desc({ lodMinClamp: 1.5, lodMaxClamp: 3 })) as GlSampler).forLevels(2);
+    expect(
+      calls.filter((c) => c.startsWith('samplerParameterf(')).map((c) => c.replace(/^[^,]*,/, '')),
+    ).toEqual([
+      'TEXTURE_MIN_LOD,0)',
+      'TEXTURE_MAX_LOD,32)',
+      'TEXTURE_MIN_LOD,0)',
+      'TEXTURE_MAX_LOD,32)',
+      'TEXTURE_MIN_LOD,1.5)',
+      'TEXTURE_MAX_LOD,3)',
+      'TEXTURE_MIN_LOD,1.5)',
+      'TEXTURE_MAX_LOD,3)',
+    ]);
+  });
+
+  it.each([
+    [{ lodMinClamp: 4, lodMaxClamp: 2 }, 4, 2],
+    [{ lodMinClamp: -1 }, -1, 32],
+    [{ lodMaxClamp: -2 }, 0, -2],
+    [{ lodMinClamp: Number.NaN }, Number.NaN, 32],
+    [{ lodMaxClamp: Number.NaN }, 0, Number.NaN],
+  ])('refuses the sampler clamps %j, and makes no sampler', (clamps, min, max) => {
+    const { device, calls } = setup();
+    expect(() => device.createSampler(desc(clamps))).toThrow(
+      new TypeError(
+        `A sampler's lodMinClamp (${String(min)}) and lodMaxClamp (${String(max)}) must be numbers from 0 up, with the minimum not above the maximum.`,
+      ),
+    );
+    expect(calls.filter((c) => c === 'createSampler()')).toEqual([]);
   });
 
   it.each([
@@ -376,5 +419,25 @@ describe('the native objects of the WebGL2 device', () => {
     expect(Array.from(new Uint8Array(await device.readBuffer(dst)))).toEqual([
       10, 20, 30, 40, 50, 60, 70, 80,
     ]);
+  });
+});
+
+describe('the mip sampler of the WebGL2 backend', () => {
+  it('is made on the first use with levels, and once', () => {
+    const { device, calls } = setup();
+    const sampler = device.createSampler({
+      magFilter: 'linear',
+      minFilter: 'linear',
+      mipmapFilter: 'linear',
+      addressModeU: 'repeat',
+      addressModeV: 'repeat',
+      addressModeW: 'repeat',
+    }) as GlSampler;
+    expect(sampler.forLevels(1)).toBe(sampler.native);
+    expect(calls.filter((c) => c === 'createSampler()')).toHaveLength(1);
+    const mip = sampler.forLevels(3);
+    expect(mip).not.toBe(sampler.native);
+    expect(sampler.forLevels(2)).toBe(mip);
+    expect(calls.filter((c) => c === 'createSampler()')).toHaveLength(2);
   });
 });

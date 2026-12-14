@@ -5,7 +5,12 @@ import { TextureImpl, type TextureOptions } from '../resources.js';
 
 export class CpuMemoryTexture extends TextureImpl {
   [CPU_MEMORY](): Promise<CpuMemory> {
-    const { buffer } = (this.handle as BackendTexture).bytes;
+    const backend = this.handle as BackendTexture;
+    if (backend.mipLevelCount > 1)
+      throw new TypeError(
+        'A texture with more than one mip level is not supported yet as kernel memory.',
+      );
+    const { buffer } = backend.bytes;
     const texture = new CpuTexture(this.width, this.height, this.format, buffer as ArrayBuffer);
     return Promise.resolve({ texture, flush: () => Promise.resolve() });
   }

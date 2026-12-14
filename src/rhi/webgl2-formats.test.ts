@@ -127,7 +127,7 @@ describe('the formats of the WebGL2 backend', () => {
 
   it('sets the row length when a row has padding, and sets it back', () => {
     const { device, calls } = make();
-    const texture = device.createTexture({ size: [2, 2, 1], format: 'rgba8unorm', usage: [] });
+    const texture = device.createTexture({ size: [3, 2, 1], format: 'rgba8unorm', usage: [] });
     device.writeTexture(texture, new Uint8Array(512), 256, 3, 2);
     const rows = calls.filter((c) => c.startsWith('pixelStorei(UNPACK_ROW_LENGTH'));
     expect(rows).toHaveLength(3);

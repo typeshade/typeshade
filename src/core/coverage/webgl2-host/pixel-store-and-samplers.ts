@@ -7,7 +7,7 @@ export const PIXEL_STORE_AND_SAMPLERS_ROWS: readonly Row[] = [
     name: 'Pixel store: `pixelStorei` (`UNPACK_FLIP_Y_WEBGL`, `UNPACK_PREMULTIPLY_ALPHA_WEBGL`, alignments)',
     covers: ['webgl:WebGLRenderingContextBase.pixelStorei'],
     evidence:
-      'changes/0050-texture-write.md:148-152 (the call layer sets both for an image upload); src/core/gl-image.ts#uploadImage; src/rhi/webgl2.ts#GlDevice.writeTexture~"pixelStorei"',
+      'changes/0050-texture-write.md:148-152 (the call layer sets both for an image upload); src/core/gl-image.ts#uploadImage; src/rhi/webgl2/texture-ops.ts#writeGlTexture~"pixelStorei"',
     note: 'WebGPU spells flipY and premultipliedAlpha on copyExternalImageToTexture, a copy member of table A; the typed route here is the call-layer image upload',
     webgpu: typed('scripts/user-journey.ts', 'call layer; also: planned (0050)'),
     webgl2: andGap(

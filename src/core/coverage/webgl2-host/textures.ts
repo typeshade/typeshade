@@ -20,7 +20,7 @@ export const TEXTURES_ROWS: readonly Row[] = [
       'webgl:WebGL2RenderingContextOverloads.texSubImage2D',
     ],
     evidence:
-      'src/rhi/webgl2.ts#bindTexture~"activeTexture"|dataTexture~"texSubImage2D"|GlDevice.writeTexture~"texSubImage2D"|GlDevice.createTexture; src/runtime/gl-draw/texture.ts#GlTextureImpl~"createTexture"; src/runtime/gl-draw/drawing.ts#GlDrawing.guard~"writeTexture" (the _fp64 guard texture, written once); changes/0050-texture-write.md',
+      'src/rhi/webgl2.ts#bindTexture~"activeTexture"|dataTexture~"texSubImage2D"; src/runtime/gl-draw/texture.ts#GlTextureImpl~"createTexture"; src/runtime/gl-draw/drawing.ts#GlDrawing.guard~"writeTexture" (the _fp64 guard texture, written once); changes/0050-texture-write.md',
     note: 'rt.texture() makes a 2D texture in any WebGPU-named format WebGL2 has; an upload from the host and mipmaps are not supported yet on the WebGL2 tier (change 0050 covers WebGPU); copies between textures and texParameter (LOD, compare) have no typed form. The sRGB formats (EXT_sRGB is core in WebGL2; `specOf` of `src/rhi/webgl2.ts`) and the cube faces are covered by this row; the WebGL2 route to a cube texture is in the Textures 3D / array row',
     webgpu: andGap(
       typed(
