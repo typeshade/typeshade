@@ -151,7 +151,7 @@ export const TEXTURES_ROWS: readonly Row[] = [
       'webgl:WebGL2RenderingContextOverloads.compressedTexSubImage2D',
     ],
     evidence:
-      'src/runtime/resources.ts#layoutOf (read cannot copy a compressed format); changes/0050-texture-write.md:165, 187 (write refuses a compressed format, and no write of compressed blocks)',
+      'src/runtime/texture-layout.ts#layoutOf (read cannot copy a compressed format); changes/0050-texture-write.md:165, 187 (write refuses a compressed format, and no write of compressed blocks)',
     note: 'the runtime makes no compressed texture and uploads none; a texture the host makes is bound as is (src/runtime/resources.ts:208-212; `GlDevice.fromNative` of `src/rhi/webgl2.ts`)',
     webgpu: andGap(
       raw(

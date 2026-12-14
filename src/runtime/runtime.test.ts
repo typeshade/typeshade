@@ -2198,9 +2198,12 @@ describe("a texture's bytes and numbers (change 0028 item 5, Rule 11.11)", () =>
     });
   });
 
-  it('is typed as bytes for read() and numbers for readFloats()', () => {
-    expectTypeOf<Texture['read']>().toEqualTypeOf<() => Promise<Uint8Array>>();
-    expectTypeOf<Texture['readFloats']>().toEqualTypeOf<() => Promise<Float32Array>>();
+  it('is typed as bytes for read() and numbers for readFloats(), each of a layer and a mip level', () => {
+    type ReadOptions = { readonly layer?: number; readonly mipLevel?: number };
+    expectTypeOf<Texture['read']>().toEqualTypeOf<(options?: ReadOptions) => Promise<Uint8Array>>();
+    expectTypeOf<Texture['readFloats']>().toEqualTypeOf<
+      (options?: ReadOptions) => Promise<Float32Array>
+    >();
   });
 });
 

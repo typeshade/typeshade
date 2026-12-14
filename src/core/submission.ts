@@ -197,6 +197,9 @@ export const kernelQueue = {
       }
     });
   },
+  busy(): boolean {
+    return this.pending > 0 || this.held.length > 0;
+  },
   submit(): void {
     if (this.held.length === 0) return;
     for (const join of this.held.splice(0)) join();
