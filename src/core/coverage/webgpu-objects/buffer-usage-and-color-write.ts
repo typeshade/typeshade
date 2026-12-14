@@ -45,7 +45,7 @@ export const BUFFER_USAGE_AND_COLOR_WRITE_ROWS: readonly Row[] = [
     name: '`GPUBufferUsage.INDEX`',
     covers: ['GPUBufferUsage.INDEX'],
     evidence:
-      'src/rhi/webgpu.ts#BUFFER.INDEX; src/core/host-entry.ts#USAGE; src/runtime/program.ts#RenderPipelineImpl~"#upload(idx"',
+      'src/rhi/webgpu.ts#BUFFER.INDEX; src/core/host-entry.ts#USAGE; src/runtime/program.ts#RenderPipelineImpl~"uploadedGeometryBuffer(this.program, idx"',
     webgpu: typed('scripts/compile-gate.ts', 'chosen by the runtime for each buffer'),
     webgl2: na('a WebGPU API object, not a capability: WebGL2 has no GPUBufferUsage flags'),
   },
@@ -55,7 +55,7 @@ export const BUFFER_USAGE_AND_COLOR_WRITE_ROWS: readonly Row[] = [
     name: '`GPUBufferUsage.VERTEX`',
     covers: ['GPUBufferUsage.VERTEX'],
     evidence:
-      'src/rhi/webgpu.ts#BUFFER.VERTEX; src/core/host-entry.ts#USAGE; src/runtime/program.ts#RenderPipelineImpl~"#upload(v, "',
+      'src/rhi/webgpu.ts#BUFFER.VERTEX; src/core/host-entry.ts#USAGE; src/runtime/program.ts#RenderPipelineImpl~"uploadedGeometryBuffer(this.program, v, "',
     webgpu: typed('journeys/engine/engine.mjs', 'chosen by the runtime for each buffer'),
     webgl2: na('a WebGPU API object, not a capability: WebGL2 has no GPUBufferUsage flags'),
   },
