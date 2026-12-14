@@ -29,8 +29,9 @@ import { gzipSync } from 'node:zlib';
  *  `core/ir/nodes/function-readers.ts` and `core/ir/nodes/raw-stmt.ts` change the module boundaries.
  *  Raised to 6388 on 2026-12-14 (change 0188, D4), the measured number of the merge with S5.
  *  Raised to 6390 on 2026-12-14 (change 0050, W2), the measured number.
+ *  Raised to 6391 on 2026-12-14 (change 0186, C1), the measured number: the compressed format table.
  *  The bytes were not measured for each module. Lower it when a change brings the number down. */
-export const EAGER_SLACK_BYTES = 6390;
+export const EAGER_SLACK_BYTES = 6391;
 
 /** The most bytes of a module that only the eager chunk with the compiler holds. A module a
  *  runtime helper imports and the compiler uses more of brings a few hundred bytes. */
