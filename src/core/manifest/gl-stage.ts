@@ -4,6 +4,7 @@ import type { FuncDecl, ModuleDecl } from '../ir/nodes.js';
 import { texturePairs } from '../passes/texture-pairs.js';
 import type { EmitOptions } from '../emit.js';
 import type { DrawBinding } from '../host-entry.js';
+import { GL_FIRST_INSTANCE } from '../gl-host-uniforms.js';
 import { ownGlsl, type GlslSources } from './glsl-entries.js';
 
 export function glStageOf(
@@ -108,7 +109,7 @@ export function glStageOf(
     /^(?:layout\([^)]*\) )?uniform (?:\w+ )*?(\w+)(?: \{[^}]*\} (\w+))?;/gm,
   )) {
     const n = u[2] ?? u[1]!;
-    if (!declared.has(n))
+    if (!declared.has(n) && n !== GL_FIRST_INSTANCE)
       return { none: `its GLSL declares a uniform "${n}" the draw does not bind` };
   }
   for (const u of text.matchAll(/^layout\([^)]*\) uniform (\w+) \{[^}]*\};/gm))
