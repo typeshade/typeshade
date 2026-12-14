@@ -224,7 +224,7 @@ export function dispatchCompute(
   opts?: {
     readonly gpuStubs?: boolean;
     readonly precision?: CpuPrecision;
-    readonly consoleSink?: ConsoleSink;
+    readonly consoleSink?: ConsoleSink | undefined;
     /** `'lockstep'` runs the scheduler below whatever the entry is: the differential tests
      *  hold the phased order to it. */
     readonly order?: 'phased' | 'lockstep';

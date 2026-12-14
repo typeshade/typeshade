@@ -60,7 +60,9 @@ function varyingStructs(f: FuncDecl, out: Set<string>): void {
 /** The `attr` string with `@interpolate(flat)` appended, keeping whatever was there. Written
  *  for a struct field and for a bare entry parameter alike: the two carry the same three
  *  fields, and WGSL spells the attribute the same way in both places. */
-function withFlat<T extends { type: ShaderType; attr?: string; location?: number }>(field: T): T {
+function withFlat<
+  T extends { type: ShaderType; attr?: string | undefined; location?: number | undefined },
+>(field: T): T {
   const attr = field.attr ?? `@location(${String(field.location ?? 0)})`;
   return { ...field, interpolate: 'flat', attr: `${attr} @interpolate(flat)` };
 }
@@ -70,9 +72,9 @@ function withFlat<T extends { type: ShaderType; attr?: string; location?: number
  *  attribute; one the author already spelled is left exactly as written. */
 function needsFlat(f: {
   type: ShaderType;
-  location?: number;
-  interpolate?: string;
-  builtin?: string;
+  location?: number | undefined;
+  interpolate?: string | undefined;
+  builtin?: string | undefined;
 }): boolean {
   if (f.location === undefined || f.interpolate !== undefined) return false;
   return isIntegerVarying(f.type);
@@ -126,8 +128,8 @@ export function flatIntegerVaryings(m: ModuleDecl): ModuleDecl {
  *  authored text. `undefined` means the target's own default (`smooth` / perspective). */
 export function emittedInterpolation(field: {
   readonly type: ShaderType;
-  readonly interpolate?: string;
-  readonly location?: number;
+  readonly interpolate?: string | undefined;
+  readonly location?: number | undefined;
 }): string | undefined {
   if (field.interpolate !== undefined) return field.interpolate;
   if (field.location !== undefined && isIntegerVarying(field.type)) return 'flat';

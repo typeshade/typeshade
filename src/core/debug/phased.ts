@@ -57,7 +57,7 @@ interface Invocation extends Scheduled {
 export interface PhasedOptions {
   readonly gpuStubs?: boolean;
   readonly precision?: CpuPrecision;
-  readonly consoleSink?: ConsoleSink;
+  readonly consoleSink?: ConsoleSink | undefined;
   /** The write log's size; four by default (change 0054, decision 4). */
   readonly logEntries?: number;
   readonly overrides?: Readonly<Record<string, CpuValue>>;

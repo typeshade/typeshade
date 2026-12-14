@@ -185,6 +185,15 @@ format: 'rgba8unorm' }, smooth: { magFilter: 'linear' } } })`. Bundle budgets se
 
 ### Changed
 
+- **The consumer gate holds `exactOptionalPropertyTypes` at 0 errors in `src/core`** (change 0182,
+  stage S5). The optional members that the IR, its passes and the emit and reflect options assign
+  `undefined` to now say `x?: T | undefined`. No key changes its presence and no behaviour changes.
+  `Stmt`, `Expr`, `FuncDecl`, `ModuleDecl`, `StructField`, `EmitOptions`, `ReflectOptions` and
+  `TypeShadeError` are among the widened definitions. Bundle budgets set to the measured numbers
+  (the module boundaries of `core/ir/nodes.ts` changed): `typeshade/runtime` split total 204776 to
+  204780, `typeshade/emit` 132794 to 132805, `typeshade/fuse` 129811 to 129814, and the eager slack
+  6326 to 6386 raw bytes.
+
 - **The bundle ceilings are re-measured on `main` at `07371df2`** (2026-12-14). Change 0050 step W1 (#2257) measures `typeshade/runtime` split initial 66962 bytes, 80 over its ceiling of 66882. The owner chose the recommended way on 2026-12-14 ("네"): `bun run bake:bundle-ceiling` re-measures every ceiling on `main` now, ahead of the end of the milestone, as on 2026-12-11. Reference `7b2682c8` (2026-12-11) to `07371df2` (2026-12-14). Ceilings before and after, gzip bytes: `typeshade/runtime` bytes 204830 to 207952, split initial 66882 to 68261, split total 206846 to 209866; `typeshade/emit` bytes, split initial and split total 136613 to 136636; `typeshade/fuse` bytes 133328 to 133704, split initial 18406 to 18403, split total 133872 to 134052; `typeshade/algorithms` bytes 72411 to 72859, split initial 71296 to 70041, split total 71296 to 71832; `typeshade/random` bytes 53337 to 53528, split initial 52157 to 52421, split total 52157 to 52845. One budget goes down: change 0187 made the initial chunk of `typeshade/algorithms` 68001 bytes, so its new ceiling of 70041 is under its budget of 70343, and the budget is set to the measured 68001. No budget rises. Risk the owner accepted: every bundle gets 3% of room again from its size on `07371df2`.
 
 - **The consumer gate holds `noUncheckedIndexedAccess` at 0 errors** (change 0182, stage S3).
@@ -327,7 +336,7 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
 
 ### Fixed
 
-- **A vertex shader that reads `instance_index` has a WebGL2 program again** (bug fix, change 0188 step D3). The manifest check of the WebGL2 stage refused each program whose GLSL declares `typeshade_first_instance`, so the manifest held no WebGL2 program for such a vertex entry. The check now skips that one name, which the RHI sets before each draw. Bundle budget set to the measured size (OD-18, ceiling holds): `typeshade/emit` bytes, split initial and split total 132794 to 132812 (ceiling 136636).
+- **A vertex shader that reads `instance_index` has a WebGL2 program again** (bug fix, change 0188 step D3). The manifest check of the WebGL2 stage refused each program whose GLSL declares `typeshade_first_instance`, so the manifest held no WebGL2 program for such a vertex entry. The check now skips that one name, which the RHI sets before each draw. Bundle budget set to the measured size (OD-18, ceiling holds): `typeshade/emit` bytes, split initial and split total 132805 to 132812 (ceiling 136636).
 
 - The GLSL vertex text of a module with a fragment entry and no vertex entry no longer holds the helpers of the fragment stage, among them a helper that holds `discard` (Rule 7.7). `typeshade/emit` grows from 132634 to 132650 bytes gzipped (`bytes`, `split.initial`, `split.total`; +16).
 

@@ -118,7 +118,7 @@ export function restructureCalls(m: ModuleDecl): ModuleDecl {
     const body: Stmt[] = [];
     let nodes = 0,
       producers = 0;
-    const snapshot = (f: FuncDecl, actual: Expr[]): { body: Stmt[]; ret?: Expr } => {
+    const snapshot = (f: FuncDecl, actual: Expr[]): { body: Stmt[]; ret?: Expr | undefined } => {
       const rename = new Map<string, string>();
       const locals = new Set<string>();
       collectLocals(f.body, locals);

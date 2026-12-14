@@ -30,7 +30,7 @@ export const CONSOLE_ENTRY_HEADER = 4;
 export const DEFAULT_STORAGE_BUFFERS_PER_STAGE = 8;
 
 export interface ConsoleNotRecorded {
-  readonly span?: SourceSpan;
+  readonly span?: SourceSpan | undefined;
   readonly method: string;
   readonly reason: string;
 }
