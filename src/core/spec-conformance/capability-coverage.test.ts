@@ -154,7 +154,7 @@ const DECLARED_HATCHES: readonly {
   {
     hatch: 'createRuntime({ device })',
     file: 'src/runtime/runtime.ts',
-    anchor: 'readonly device?: D;',
+    anchor: 'readonly device?: D | undefined;',
   },
   {
     hatch: 'Runtime.submit(…encoders)',
