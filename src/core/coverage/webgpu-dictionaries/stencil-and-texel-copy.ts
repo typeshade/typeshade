@@ -133,12 +133,12 @@ export const STENCIL_AND_TEXEL_COPY_ROWS: readonly Row[] = [
       'src/runtime/resources.ts#Texture.read|TextureImpl.read; src/rhi/webgpu.ts#WebGpuDevice.readTexture; src/rhi/webgl2.ts#GlDevice.readTexture|readTexels~"gl.readPixels(0, 0, w, h, f, t, 0)"',
     webgpu: gap(
       15,
-      'typed in code; no test reads it on this target (Rule 11.18): no test sets or reads an offset on read() (src/rhi/webgpu.ts:322-326); rows tightly packed on read(); also: write is planned (0050)',
+      'typed in code; no test reads it on this target (Rule 11.18): no test sets or reads an offset on read() (src/rhi/webgpu.ts:322-326); rows tightly packed on read(); write() derives its layout from the format and takes no offset (changes/0050-texture-write.md:168)',
       645,
     ),
     webgl2: gap(
       15,
-      'typed in code; no test reads it on this target (Rule 11.18): the WebGL2 read passes a literal 0 offset (`readTexels` of `src/rhi/webgl2/texel-readback.ts`); rows tightly packed on read(); write: not supported yet on the WebGL2 tier, change 0050 covers WebGPU (changes/0050-texture-write.md:331)',
+      'typed in code; no test reads it on this target (Rule 11.18): the WebGL2 read passes a literal 0 offset (`readTexels` of `src/rhi/webgl2/texel-readback.ts`); rows tightly packed on read(); write() derives its layout from the format and takes no host stride (changes/0050-texture-write.md:168)',
       645,
     ),
   },
@@ -151,11 +151,11 @@ export const STENCIL_AND_TEXEL_COPY_ROWS: readonly Row[] = [
       'src/runtime/resources.ts#Texture.read|TextureImpl.read; src/rhi/webgpu.ts#WebGpuDevice.readTexture; src/rhi/webgl2.ts#GlDevice.readTexture|readTexels~"PACK_ALIGNMENT"',
     webgpu: typed(
       'src/runtime/runtime.test.ts',
-      'rows tightly packed on read(); also: write is planned (0050)',
+      'rows tightly packed on read(); write() derives bytesPerRow from the format and takes no host stride (changes/0050-texture-write.md:168)',
     ),
     webgl2: gap(
       15,
-      'typed in code; no test reads it on this target (Rule 11.18): the WebGL2 read has no row stride; readPixels packs the rows (`readTexels` of `src/rhi/webgl2.ts`); rows tightly packed on read(); write: not supported yet on the WebGL2 tier, change 0050 covers WebGPU (changes/0050-texture-write.md:331)',
+      'typed in code; no test reads it on this target (Rule 11.18): the WebGL2 read has no row stride; readPixels packs the rows (`readTexels` of `src/rhi/webgl2.ts`); rows tightly packed on read(); write() derives its layout from the format and takes no host stride (changes/0050-texture-write.md:168)',
       645,
     ),
   },
@@ -168,12 +168,12 @@ export const STENCIL_AND_TEXEL_COPY_ROWS: readonly Row[] = [
       'src/runtime/resources.ts#Texture.read|TextureImpl.read; src/rhi/webgpu.ts#WebGpuDevice.readTexture; src/rhi/webgl2.ts#GlDevice.readTexture|readTexels~"gl.readPixels(0, 0, w, h, f, t, 0)"',
     webgpu: gap(
       15,
-      'typed in code; no test reads it on this target (Rule 11.18): the one-layer read sets no rowsPerImage (src/runtime/resources.ts:286); rows tightly packed on read(); also: write is planned (0050)',
+      'typed in code; no test reads it on this target (Rule 11.18): the one-layer read sets no rowsPerImage (src/runtime/resources.ts:286); rows tightly packed on read(); write() derives its layout from the format and takes no offset (changes/0050-texture-write.md:168)',
       645,
     ),
     webgl2: gap(
       15,
-      'typed in code; no test reads it on this target (Rule 11.18): the WebGL2 read has no image height (`readTexels` of `src/rhi/webgl2.ts`); rows tightly packed on read(); write: not supported yet on the WebGL2 tier, change 0050 covers WebGPU (changes/0050-texture-write.md:331)',
+      'typed in code; no test reads it on this target (Rule 11.18): the WebGL2 read has no image height (`readTexels` of `src/rhi/webgl2.ts`); rows tightly packed on read(); write() derives its layout from the format and takes no host stride (changes/0050-texture-write.md:168)',
       645,
     ),
   },
@@ -184,16 +184,17 @@ export const STENCIL_AND_TEXEL_COPY_ROWS: readonly Row[] = [
     covers: ['GPUTexelCopyTextureInfo.texture'],
     evidence:
       'src/runtime/resources.ts#TextureImpl.destroy; src/rhi/webgl2.ts#GlDevice.readTexture|readTexels~"gl.readPixels("',
-    webgpu: andGap(
-      typed('journeys/plasma/journey.mjs', 'read() copies level 0 of layer 0'),
-      6,
-      'a layer read has no typed spelling',
-      637,
+    webgpu: typed(
+      'src/runtime/host-texture-write.test.ts',
+      'read({ layer }) and write(data, { layer }) copy one layer of level 0; also journeys/texture-write',
     ),
     webgl2: andGap(
-      typed('journeys/plasma/journey.mjs', 'read() copies level 0 of layer 0'),
+      typed(
+        'src/rhi/webgl2-texture-region.test.ts',
+        'read({ layer }) and write(data, { layer }) copy layer 0; also journeys/texture-write',
+      ),
       6,
-      'a layer read has no typed spelling',
+      'a layer past 0: the tier makes no layered texture yet (changes/0050-texture-write.md:243)',
       637,
     ),
   },
@@ -205,14 +206,14 @@ export const STENCIL_AND_TEXEL_COPY_ROWS: readonly Row[] = [
     evidence:
       'src/runtime/resources.ts#TextureImpl.destroy; src/rhi/webgl2.ts#GlDevice.readTexture|readTexels~"gl.framebufferTexture2D(gl.READ_FRAMEBUFFER"',
     webgpu: gap(
-      15,
-      'typed in code; no test reads it on this target (Rule 11.18): no test sets or reads a mip level (src/runtime/resources.ts:286); read() copies level 0 of layer 0; a read of another mip level has no typed spelling',
-      645,
+      6,
+      'read() and write() take mipLevel and refuse a level past 0, since a Texture that device.texture() makes has one level until change 0177 M2 (changes/0050-texture-write.md:388)',
+      637,
     ),
     webgl2: gap(
-      15,
-      'typed in code; no test reads it on this target (Rule 11.18): the RHI readTexture takes a level (`readGlTexture` of `src/rhi/webgl2/texture-ops.ts`, change 0177 M1), but the host Texture.read still reads level 0 of layer 0 until M2; a read of another mip level has no typed spelling',
-      645,
+      6,
+      'read() and write() take mipLevel and refuse a level past 0, since a Texture that device.texture() makes has one level until change 0177 M2; the RHI takes a level (`readGlTexture` and `writeGlTexture` of `src/rhi/webgl2/texture-ops.ts`, change 0177 M1) (changes/0050-texture-write.md:388)',
+      637,
     ),
   },
   {
@@ -222,15 +223,17 @@ export const STENCIL_AND_TEXEL_COPY_ROWS: readonly Row[] = [
     covers: ['GPUTexelCopyTextureInfo.origin'],
     evidence:
       'src/runtime/resources.ts#TextureImpl.destroy; src/rhi/webgl2.ts#GlDevice.readTexture|readTexels~"gl.readPixels(0, 0, w, h, f, t, 0)"',
-    webgpu: gap(
-      15,
-      'typed in code; no test reads it on this target (Rule 11.18): the read copy takes the default origin (src/runtime/resources.ts:286); read() copies level 0 of layer 0; a read at another origin has no typed spelling',
-      645,
+    webgpu: andGap(
+      typed('src/runtime/host-texture-write.test.ts', 'the origin option of Texture.write()'),
+      6,
+      'a read at another origin has no typed spelling: read() copies the whole level (changes/0050-texture-write.md:245)',
+      637,
     ),
-    webgl2: gap(
-      15,
-      'typed in code; no test reads it on this target (Rule 11.18): readPixels starts at (0, 0) as a literal (`readTexels` of `src/rhi/webgl2/texel-readback.ts`); read() copies level 0 of layer 0; a read at another origin has no typed spelling',
-      645,
+    webgl2: andGap(
+      typed('src/rhi/webgl2-texture-region.test.ts', 'the origin option of Texture.write()'),
+      6,
+      'a read at another origin has no typed spelling: readPixels starts at (0, 0) as a literal (`readTexels` of `src/rhi/webgl2/texel-readback.ts`) (changes/0050-texture-write.md:245)',
+      637,
     ),
   },
   {
@@ -241,13 +244,13 @@ export const STENCIL_AND_TEXEL_COPY_ROWS: readonly Row[] = [
     evidence:
       'src/runtime/resources.ts#TextureImpl.destroy; src/runtime/gl-draw/texture.ts#GlTextureImpl.readFloats; src/rhi/webgl2.ts#BLIT_VS|depthToColour',
     webgpu: andGap(
-      typed('src/runtime/runtime.test.ts', 'read() copies level 0 of layer 0'),
+      typed('src/runtime/runtime.test.ts', 'read() copies level 0 of one layer'),
       6,
       'the stencil-only aspect has no typed spelling; the runtime copies only the depth-only aspect of depth32float (src/rhi/webgpu.ts:323)',
       637,
     ),
     webgl2: andGap(
-      typed('scripts/compile-gate.ts', 'read() copies level 0 of layer 0'),
+      typed('scripts/compile-gate.ts', 'read() copies level 0 of one layer'),
       6,
       'the stencil-only aspect has no typed spelling; WebGL2 reads depth through a copy to r32float and refuses other depth formats (`GlTextureImpl.readFloats` of `src/runtime/gl-draw/texture.ts`; `depthToColour` of `src/rhi/webgl2.ts`)',
       637,

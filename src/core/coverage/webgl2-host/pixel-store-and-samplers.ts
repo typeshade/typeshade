@@ -9,11 +9,17 @@ export const PIXEL_STORE_AND_SAMPLERS_ROWS: readonly Row[] = [
     evidence:
       'changes/0050-texture-write.md:148-152 (the call layer sets both for an image upload); src/core/gl-image.ts#uploadImage; src/rhi/webgl2/texture-ops.ts#writeGlTexture~"pixelStorei"',
     note: 'WebGPU spells flipY and premultipliedAlpha on copyExternalImageToTexture, a copy member of table A; the typed route here is the call-layer image upload',
-    webgpu: typed('scripts/user-journey.ts', 'call layer; also: planned (0050)'),
+    webgpu: typed(
+      'scripts/user-journey.ts',
+      'call layer; also: planned (0050: an image source for Texture.write())',
+    ),
     webgl2: andGap(
-      typed('scripts/user-journey.ts', 'call-layer image upload'),
+      typed(
+        'scripts/user-journey.ts',
+        'call-layer image upload; the RHI write sets the unpack alignment (src/rhi/webgl2-formats.test.ts, change 0050)',
+      ),
       6,
-      'write and mipmaps: not supported yet on the WebGL2 tier, change 0050 covers WebGPU (changes/0050-texture-write.md:323-325, 331)',
+      'mipmaps: not supported yet on the WebGL2 tier, change 0177 (changes/0177-mip-levels-of-a-runtime-texture.md); an image source for Texture.write() is open work (changes/0050-texture-write.md:242)',
       637,
     ),
   },

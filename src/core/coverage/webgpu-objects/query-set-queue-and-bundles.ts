@@ -107,11 +107,24 @@ export const QUERY_SET_QUEUE_AND_BUNDLES_ROWS: readonly Row[] = [
     kind: 'WebGPU interface member',
     name: '`GPUQueue.writeTexture()`',
     covers: ['GPUQueue.writeTexture'],
-    evidence: 'changes/0050-texture-write.md:37-38; changes/0050-texture-write.md:331',
-    webgpu: planned('0050', 'Texture.write(bytes)'),
-    webgl2: gap(
+    evidence:
+      'src/runtime/resources.ts#Texture.write|TextureImpl.write; src/rhi/webgpu/texture-ops.ts#writeTexture; src/runtime/gl-draw/texture.ts#GlTextureImpl.write; src/rhi/webgl2/texture-ops.ts#writeGlTexture',
+    webgpu: andGap(
+      typed(
+        'src/runtime/host-texture-write.test.ts',
+        'Texture.write(data, { layer, origin, size }); also journeys/texture-write',
+      ),
       6,
-      'a host write of bytes into a texture: not supported yet on the WebGL2 tier; the typed form is not written (Rule 11.11); 0050 leaves the WebGL2 tier unchanged (changes/0050-texture-write.md:331)',
+      'an image source is not written: Texture.write() takes bytes (changes/0050-texture-write.md:242)',
+      637,
+    ),
+    webgl2: andGap(
+      typed(
+        'src/rhi/webgl2-texture-region.test.ts',
+        'Texture.write(data, { origin, size }) as texSubImage2D; also journeys/texture-write',
+      ),
+      6,
+      'a layer past 0: the tier makes no layered texture yet (changes/0050-texture-write.md:243)',
       637,
     ),
   },
@@ -122,10 +135,13 @@ export const QUERY_SET_QUEUE_AND_BUNDLES_ROWS: readonly Row[] = [
     covers: ['GPUQueue.copyExternalImageToTexture'],
     evidence:
       'changes/0050-texture-write.md:64; changes/0050-texture-write.md:147; changes/0050-texture-write.md:331; docs/language-design.md:857; src/core/gl-image.ts#uploadImage',
-    webgpu: planned('0050', 'the call layer uploads an image source at a call today (Rule 8.21)'),
+    webgpu: planned(
+      '0050',
+      'the call layer uploads an image source at a call today (Rule 8.21); Texture.write() takes bytes, and an image source is open work (changes/0050-texture-write.md:242)',
+    ),
     webgl2: gap(
       6,
-      'a copy of an image into a texture: no typed copy exists on WebGL2, though the call layer uploads an image source at each call (src/core/gl-image.ts:54-74); 0050 leaves the WebGL2 tier unchanged (changes/0050-texture-write.md:331)',
+      'a copy of an image into a texture: no typed copy exists on WebGL2, though the call layer uploads an image source at each call (src/core/gl-image.ts:54-74); Texture.write() takes bytes, and an image source is open work (changes/0050-texture-write.md:242)',
       637,
     ),
   },
