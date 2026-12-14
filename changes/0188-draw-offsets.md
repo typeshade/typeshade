@@ -1,7 +1,7 @@
 ---
 id: '0188'
 title: A host starts a direct draw of a `Geometry` at a first vertex, a first index, a base vertex and a first instance, on all three tiers of `Device`
-status: draft
+status: accepted
 rules:
   - '11.11'
   - '11.14'
@@ -234,6 +234,7 @@ The rebase reads the host copy of the index buffer, or reads the GPU buffer back
 1. **The spelling of the four members (new names, OD-14).**
    - **Recommendation: Option A.** Four flat members of `Geometry`: `firstVertex`, `firstIndex`, `baseVertex`, `firstInstance`. Reason: they are the parameter names of WebGPU's `draw` and `drawIndexed` and the names of issue #633 (drafter's inference: no entry or rule says that a host's vocabulary is WebGPU's). They do not collide with 0185's `indirect` and `offset`. Risk: `Geometry` has four more optional members, and `count` and `instances` are not WebGPU's spellings, so the type mixes two vocabularies. Each new member applies to one of the two forms (the refusals table). Undoable: yes. Nothing is released (OD-6), and a rename is one pull request.
    - Option B: one nested member, `start: { vertex?, index?, instance?, baseVertex? }`. Reason: one new word. Risk: it is not WebGPU's spelling, `baseVertex` does not fit under "start", and a reader learns a second vocabulary. Undoable: yes.
+   - **Decision (2026-12-14).** The owner chose Option A: the four flat members `firstVertex`, `firstIndex`, `baseVertex`, `firstInstance`. The owner's words were "네" (yes). The owner gave them in the orchestrating session's conversation, after Options A and B were shown with A recommended. This approves the four names (OD-14). The implementing pull request still shows one example before and after and waits for the owner's "merge", because it adds author-facing host members (`CLAUDE.md`, Merging).
    - Option C: reuse `offset` for the first index or the first vertex. Not offered. 0185 uses `offset` for the element of the record (0185, Decision 1A, review finding A7), and two meanings for one word are the ambiguity that A7 recorded.
 
 The first instance on WebGL2 is not a question. OD-11 and OD-15 require its fallback, so it is part of this change (step D2). The base vertex is not a question either: OD-15 gives the order (the extension, then the emulation) and 0185 names the emulation.
@@ -334,13 +335,17 @@ No finding is open. Open items 1, 2 and 4 are facts that D1 settles, and none ch
 
 ### Approval and plan record
 
-This record does not yet apply. Acceptance will require the actual decision of the owner on Question 1, the pull request evidence, the approved revision and scope, finalized impact declarations, agreed steps and the validation evidence below. No approver, date or schedule is invented here.
-
-Validation required at acceptance of the implementation: the tests in "Tests, both halves", the gates of `AGENTS.md#tests` that the change reaches, `bun run docs:impact`, `bun run docs:refs`, the golden and API-surface bakes, the compile gate and the bundle boundary check.
+- Decision. On 2026-12-14 the owner answered Question 1 with Option A. The words were "네". "Questions for the owner" records it.
+- PR evidence. Pull request #2247, branch `claude/proposal-0188-draw-offsets`. Merging it with `status: accepted` is the agreement (`changes/README.md`, Accepted). Git records the approved revision. This document does not name its own commit hash.
+- Scope. This document as merged. The impact declarations in the front matter are final: Rules 11.11, 11.14 and 11.18, surface 69, the export `Geometry`, no code, no example, no name.
+- Independent review. Two reviews ran (above). No finding is open.
+- Milestones. D0 to D6 in "The plan". No date and no assignee is set.
+- Validation required. The tests in "Tests, both halves", the gates of `AGENTS.md#tests` that the change reaches, `bun run docs:impact`, `bun run docs:refs`, the golden and API-surface bakes, the compile gate and the bundle boundary check.
+- Resources. Not estimated. See "Draft impact estimate".
 
 ### Configuration and validation record
 
-This record does not yet apply. Nothing is implemented. Delivery will require the accepted revision, the implementing commits and pull requests, the delivered configuration and the observed results.
+This record does not yet apply. Nothing is implemented. Acceptance of the plan is not execution of the plan.
 
 ## What it owes downstream
 
