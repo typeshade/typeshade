@@ -76,7 +76,8 @@ import {
 } from './diagnostic.js';
 import { collectEnables } from './enables.js';
 import { hasModuleReference, linkProgram } from './link.js';
-import type { ImportHooks, LinkedProgram, LinkRoot } from './link/types.js';
+import type { ImportHooks, LinkedProgram } from './link/types.js';
+import type { ProgramCompile, ProgramOptions } from './source-file/program-types.js';
 import { normalizeSourcePath, resolveSpecifierFile } from './specifier.js';
 import { uniformityViolations } from '../../core/passes/uniformity.js';
 import { reasonKey, rewriteDerivatives } from '../../core/passes/derivative-rewrite.js';
@@ -137,7 +138,8 @@ export interface CompileTsSourceOptions {
    *  default is the rule the language service resolves an import by: relative to the importing
    *  file, `.js` and `.mjs` read as `.ts`, and `.ts` appended to any other path; any other
    *  specifier a package, found in `node_modules` through `readDocument` (surface §68). */
-  readonly resolveImport?: ImportHooks['resolveImport'] | undefined;
+  readonly resolveImport?:
+    ((fromFile: string, specifier: string) => string | undefined) | undefined;
 }
 
 /** The result of compiling a TypeShade TypeScript source string, including IR and optional WGSL. */
@@ -206,9 +208,6 @@ export function linkedCompileOf(result: CompileTsSourceResult): LinkedCompile | 
 export function compileTsProgram(source: string, options: ProgramOptions = {}): ProgramCompile {
   return withWrittenStructs(() => compileOneSource(source, options));
 }
-
-type ProgramOptions = CompileTsSourceOptions & { roots?: readonly LinkRoot[] | undefined };
-type ProgramCompile = { readonly result: CompileTsSourceResult; readonly linked?: LinkedCompile };
 
 const MAX_INFERENCE_PASSES = 16;
 
