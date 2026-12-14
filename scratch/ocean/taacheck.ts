@@ -203,7 +203,7 @@ export async function taaCheck(ctx: Ctx) {
         await w.sim.step(w.ocean, at, dt);
         setPhase('check');
       }
-      await drawFrame(w, scene, cam, at, { post: 'taa', index, motion, near });
+      await drawFrame(w, scene, cam, at, { post: 'taa', index, motion, near, blend: params.has('blend') ? num('blend', 0.1) : undefined, filter: params.has('filter') ? num('filter', 2.29) : undefined });
       scene.endFrame(cam, w.st, w.ocean);
       index++;
       if (k < warm) continue;

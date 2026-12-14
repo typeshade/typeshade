@@ -129,6 +129,8 @@ function pastColor(past: vec2): vec3 {
 function temporal(px: vec2i, uv: vec2): vec3 {
   const limit = vec2i(P.inner) - vec2i(1, 1);
   const upscaled = P.upscale > 0.5;
+  // The width of the kernel is that of the native one in output pixels, so an upscaled frame is not softer than a native one.
+  const scaleIn = P.inner.x / P.screen.x;
   const centre = (vec2(px) + vec2(0.5, 0.5)) * P.inner / P.screen;
   const base = select(px, vec2i(floor(centre)), upscaled);
   let low = vec3(1e9, 1e9, 1e9);
@@ -149,7 +151,7 @@ function temporal(px: vec2i, uv: vec2): vec3 {
       sum += c;
       squares += c * c;
       const away = vec2(base + vec2i(i, j)) + vec2(0.5, 0.5) + P.jitter - centre;
-      const gauss = select(P.across[i + 1] * P.down[j + 1], exp(-P.filter * dot(away, away)), upscaled);
+      const gauss = select(P.across[i + 1] * P.down[j + 1], exp(-P.filter * dot(away, away) / (scaleIn * scaleIn)), upscaled);
       centred += c * gauss;
       share += gauss;
       nearestAt = select(nearestAt, at, t.a < nearest);
