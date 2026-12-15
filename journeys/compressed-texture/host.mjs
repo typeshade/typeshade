@@ -27,7 +27,8 @@ const BC1 = new Map([
   [WHITE, bc1(0xffff)],
 ]);
 
-const etc2 = ([r, g, b]) => Uint8Array.of(r & 0xf0 | r >> 4, g & 0xf0 | g >> 4, b & 0xf0 | b >> 4, 0, 0, 0, 0, 0);
+const etc2 = ([r, g, b]) =>
+  Uint8Array.of((r & 0xf0) | (r >> 4), (g & 0xf0) | (g >> 4), (b & 0xf0) | (b >> 4), 0, 0, 0, 0, 0);
 const ETC2 = new Map([RED, GREEN, BLUE, WHITE].map((c) => [c, etc2(c)]));
 
 const astcVoid = ([r, g, b]) => {
@@ -45,7 +46,11 @@ const ASTC = new Map([RED, GREEN, BLUE, WHITE].map((c) => [c, astcVoid(c)]));
 /** `modifier` is what an ETC2 block with index 0 and table 0 adds to a channel: +2, clamped. */
 const FAMILIES = {
   bc: { format: 'bc1-rgba-unorm', blocks: BC1, decode: (c) => c },
-  etc2: { format: 'etc2-rgb8unorm', blocks: ETC2, decode: (c) => c.map((v) => Math.min(255, v + 2)) },
+  etc2: {
+    format: 'etc2-rgb8unorm',
+    blocks: ETC2,
+    decode: (c) => c.map((v) => Math.min(255, v + 2)),
+  },
   astc: { format: 'astc-4x4-unorm', blocks: ASTC, decode: (c) => c },
 };
 
@@ -72,7 +77,9 @@ const differences = (texels, want) => {
   for (let i = 0; i < want.length; i++)
     for (let k = 0; k < 4; k++)
       if (Math.abs(texels[i * 4 + k] - want[i][k]) > TOLERANCE)
-        wrong.push(`texel (${i % SIZE}, ${(i / SIZE) | 0}) is ${[...texels.subarray(i * 4, i * 4 + 4)]}`);
+        wrong.push(
+          `texel (${i % SIZE}, ${(i / SIZE) | 0}) is ${[...texels.subarray(i * 4, i * 4 + 4)]}`,
+        );
   return [...new Set(wrong)];
 };
 
@@ -81,7 +88,10 @@ export async function run({ tier, program }) {
   const held = dev.textureCompression;
   if (dev.tier !== tier) return { tier: dev.tier, outcome: `the device is on ${dev.tier}` };
   if (held.length === 0)
-    return { tier, skipped: `the ${tier} device holds no compressed family (textureCompression is [])` };
+    return {
+      tier,
+      skipped: `the ${tier} device holds no compressed family (textureCompression is [])`,
+    };
 
   const show = await dev.load(program).render({ targets: ['rgba8unorm'] });
   const problems = [];

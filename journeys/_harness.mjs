@@ -51,6 +51,8 @@
 // `tier` and the packed program, once for each tier of `tiers` (WebGPU and WebGL2), and holds
 // what `run` returns to `expected(tier)`, key by key and byte for byte. The returned `tier` must
 // be the tier asked for: a run never passes on another tier.
+// A host that cannot run on a device returns `skipped`, a reason: the tier is printed as skipped and is
+// not a pass. A host may return `info`, a text that is printed and not compared.
 //
 // A run of a fuse scope (`kind: 'fuse'`, change 0058) is a host module that calls kernel functions
 // inside `fuse()` from `typeshade/fuse`. The harness gives the page the shader modules the Vite
