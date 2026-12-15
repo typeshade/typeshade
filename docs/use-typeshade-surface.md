@@ -2224,8 +2224,12 @@ or `u32`; the element decides both the WGSL spelling and which reads apply.
 which WGSL spells with the layer as its own argument and GLSL ES 3.00 folds into a `vec3`
 coordinate, which is the same choice the EDSL's overloads make. A **layer** is an `i32` and a
 `textureLoad` **level** is a `u32`, so `textureLoad(t, c, 0)` emits `textureLoad(t, c, 0u)`
-rather than the `0.0` that no backend accepts. That is where a bare number lands; a layer or a
-level written as a variable may be either integer type (§42).
+rather than the `0.0` that no backend accepts. That is where a bare number lands, and the
+integer-written arms of a conditional or a `select` written directly there land the same way:
+`textureSample(atlas, smp, uv, far ? 1 : 0)` takes `i32` arms. A negative literal arm of a layer
+gets the refusal of a bare negative layer, "a whole number of 0 or more", and an arm outside the
+`u32` of a level or the `i32` of a layer gets the §13 range refusal.
+A layer or a level written as a variable may be either integer type (§42).
 
 Sampling is float-only: an integer texture has no filtering, so `textureSample` on one is
 refused and names `textureLoad` instead. On GLSL ES 3.00 the texture and the sampler fuse into
@@ -2322,8 +2326,9 @@ sampler's `samplerState`, every member present with WebGPU's default filled in (
 a comparison sampler), so a consumer passes the state to `createSampler` unchanged. A binding with
 no declaration carries neither field, and the emitted WGSL and GLSL do not change. A WebGL2 host
 reads the format from the texture row and the state from the sampler row, and joins them through
-`samplerPairs`. The runtime has no WebGL2 mapping yet for `mipmapFilter` and `maxAnisotropy`, though WebGL2
-itself has `TEXTURE_MIN_FILTER` and `EXT_texture_filter_anisotropic` (OD-11).
+`samplerPairs`. The RHI of the WebGL2 tier maps `mipmapFilter`, `lodMinClamp` and `lodMaxClamp` (change 0177,
+milestone 1), and `device.sampler()` takes them (milestone 2). The runtime has no WebGL2 mapping
+yet for `maxAnisotropy`, though WebGL2 itself has `EXT_texture_filter_anisotropic` (OD-11).
 
 `compile()` refuses a declaration that does not fit its program, with `TS8022` or `TS8003`, and
 returns no `wgsl`: a name that is no binding; `format` on a sampler, sampler state on a texture,
@@ -6498,7 +6503,12 @@ WGSL materialises an AbstractInt:
 const bits = countOneBits(5); // was "takes an i32 or u32 … got f32"
 ```
 
-`countOneBits(5.)` keeps its refusal: a float-written literal has no integer meaning.
+The arms of a conditional or a `select` written there are typed the same way, so
+`countOneBits(far ? 1 : 0)` takes `i32` arms like `countOneBits(1)`, in every builtin that has no
+float form (`countOneBits`, `countLeadingZeros`, `countTrailingZeros`, `reverseBits`,
+`firstLeadingBit`, `firstTrailingBit`, and the value of `extractBits` and `insertBits`).
+`countOneBits(5.)` and `countOneBits(far ? 1. : 0.)` keep their refusal: a float-written literal
+has no integer meaning.
 
 ### What the oracle answers
 
@@ -11464,8 +11474,8 @@ await frame.submit(); // console lines print here
   names `read()`, which gives its bytes. An array texture gives the layer that the option `layer` names,
   layer 0 when it is omitted, and level 0 unless `mipLevel` says another (change 0050). A 3D texture
   gives its first slice, and a `layer` past 0 of a 3D texture rejects with a `TypeError`. A texture
-  that `device.texture()` makes has one level, so a `mipLevel` past 0 rejects; a texture that wraps the
-  host's own `GPUTexture` has the levels of that object. The WebGL2 tier makes a texture of one layer,
+  that `device.texture()` makes has `mipLevelCount` levels, so a `mipLevel` past the last rejects; a
+  texture that wraps the host's own `GPUTexture` has the levels of that object. The WebGL2 tier makes a texture of one layer,
   so a `layer` past 0 rejects there.
 
   A read reads what was submitted before the call. Its copy is recorded and submitted before the
@@ -11518,8 +11528,9 @@ await frame.submit(); // console lines print here
   these two reach the texture's failure slot and not `write()`: the next `read()` or `readFloats()`
   rejects with them, as the next paragraph says.
 
-  The WebGL2 tier makes a texture of one layer, and a texture that `device.texture()` makes has one
-  level, so a `layer` or a `mipLevel` past 0 is refused there with the layer or level text. The words of each refusal are
+  The WebGL2 tier makes a texture of one layer, so a `layer` past 0 is refused there with the layer
+  text, and a `mipLevel` past the `mipLevelCount` of the texture is refused on every tier with the
+  level text. The words of each refusal are
   pinned by `src/runtime/host-texture-write.test.ts`.
 
   A write is ordered as a read is ordered. A frame or a call that is submitted after `write()` sees

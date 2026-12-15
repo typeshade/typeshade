@@ -16,6 +16,13 @@ import { readTexels } from './texel-readback.js';
 import { swappedRedBlue, texelView } from './texel-view.js';
 import { GlTexture, GlView } from './handles.js';
 import { texelBytes } from './texel-bytes.js';
+import {
+  checkBlockWrite,
+  checkCompressedDesc,
+  refuseCompressedRead,
+} from '../compressed/blocks.js';
+import { compressedFormatOf } from '../compressed/formats.js';
+import { glCompressedOf } from '../compressed/gl-internal-formats.js';
 import { checkLayer, checkMipLevel, checkRegion, checkRows, levelSize } from '../texture-region.js';
 
 type Handles = WeakMap<object, RhiBuffer | RhiTexture | RhiSampler>;
@@ -24,7 +31,24 @@ export type GlViews = WeakMap<GlTexture, Map<string, GlView>>;
 
 export { levelSize };
 
-export function createGlTexture(gl: GL, handles: Handles, desc: RhiTextureDesc): RhiTexture {
+function checkCompressedCreate(desc: RhiTextureDesc, extensions: ReadonlySet<string>): void {
+  const block = compressedFormatOf(desc.format);
+  const gl = glCompressedOf(desc.format);
+  if (block === undefined || gl === undefined) return;
+  if (!extensions.has(gl.extension))
+    throw new TypeError(
+      `createTexture: ${desc.format} is not supported yet on this WebGL2 context (Rule 11.11). It needs the ${gl.extension} extension.`,
+    );
+  checkCompressedDesc(block, desc);
+}
+
+export function createGlTexture(
+  gl: GL,
+  handles: Handles,
+  desc: RhiTextureDesc,
+  extensions: ReadonlySet<string>,
+): RhiTexture {
+  checkCompressedCreate(desc, extensions);
   if ((desc.dimension ?? '2d') !== '2d' || desc.size[2] !== 1)
     throw new TypeError('A 3D or layered texture is not supported yet on the WebGL2 tier.');
   if ((desc.sampleCount ?? 1) !== 1)
@@ -67,13 +91,30 @@ export function writeGlTexture(
   checkMipLevel(t.mipLevelCount, level, 'writeTexture');
   checkLayer(t.layers, layer, 'writeTexture');
   checkRegion(t, level, origin, width, height, 'writeTexture');
+  const raw = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+  if (fmt.block !== undefined) {
+    checkBlockWrite(fmt.block, t, region, data.byteLength);
+    gl.bindTexture(gl.TEXTURE_2D, t.native);
+    pixelState(gl, 1);
+    gl.compressedTexSubImage2D(
+      gl.TEXTURE_2D,
+      level,
+      origin[0],
+      origin[1],
+      width,
+      height,
+      fmt.internal,
+      raw,
+    );
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    return;
+  }
   const texel = texelBytes(t.format, fmt);
   checkRows(texel, bytesPerRow, width, height, data.byteLength, 'writeTexture');
   if (bytesPerRow % texel !== 0)
     throw new TypeError(
       `writeTexture: bytesPerRow ${String(bytesPerRow)} is not a multiple of the ${String(texel)}-byte texel.`,
     );
-  const raw = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
   const bytes = fmt.bgra === true ? swappedRedBlue(raw) : raw;
   const padded = bytesPerRow !== width * texel;
   gl.bindTexture(gl.TEXTURE_2D, t.native);
@@ -105,6 +146,7 @@ export function readGlTexture(
     const t = texture as GlTexture;
     if (t.fmt === undefined || t.native === undefined)
       throw new TypeError('readTexture on WebGL2 reads a texture the device made.');
+    refuseCompressedRead(t.format);
     checkMipLevel(t.mipLevelCount, level, 'readTexture');
     checkLayer(t.layers, layer, 'readTexture');
     return readTexels(

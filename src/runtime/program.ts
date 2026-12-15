@@ -55,7 +55,7 @@ import type {
   RhiTextureView,
 } from '../rhi/rhi.js';
 import { needOfEntry, PIPELINE_LIMITS, selectBindings } from './limits.js';
-import { SamplerImpl, TextureImpl } from './resources.js';
+import { boundResource } from './bound-resource.js';
 import { cpuProgramOf } from './cpu-program.js';
 import type { DepthAttachment, PassTargets, RuntimeImpl } from './runtime.js';
 
@@ -1633,8 +1633,8 @@ export class ProgramImpl implements Program {
         );
       return this.#packed(s.layout, v, b, where);
     }
-    if (v instanceof TextureImpl) return { view: v.view() };
-    if (v instanceof SamplerImpl) return { sampler: v.handle };
+    const known = boundResource(v, where, b);
+    if (known !== undefined) return known;
     if (typeof v === 'object' && v !== null) {
       const texture = this.device.fromNative('texture', v);
       if (texture !== undefined) return { view: this.device.createView(texture) };

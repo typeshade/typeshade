@@ -1,3 +1,4 @@
+import { COMPRESSION_EXTENSIONS } from '../compressed/gl-internal-formats.js';
 import type { GL } from './types.js';
 
 export interface PolygonOffsetClamp {
@@ -21,6 +22,7 @@ export class GlState {
       'EXT_color_buffer_float',
       'EXT_color_buffer_half_float',
       'OES_texture_float_linear',
+      ...COMPRESSION_EXTENSIONS,
     ])
       if (gl.getExtension(ext) !== null) this.extensions.add(ext);
     this.fbo = gl.createFramebuffer()!;

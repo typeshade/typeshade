@@ -1,8 +1,8 @@
 import type { RhiTextureDesc, RhiTextureWrite } from '../rhi.js';
 import { levelSize } from '../texture-region.js';
-import type { CompressedFormat } from './formats.js';
+import { compressedFormatOf, type CompressedFormat } from './formats.js';
 
-const article = (name: string): string => (/^[aeiou]/.test(name) ? 'an' : 'a');
+export const article = (name: string): string => (/^[aeiou]/.test(name) ? 'an' : 'a');
 
 export const blocksAcross = (texels: number, block: number): number => Math.ceil(texels / block);
 
@@ -67,4 +67,25 @@ export function checkBlockWrite(
       `writeTexture: the region takes ${bytes} bytes: ${rows} rows of ${cols} blocks of ${blockBytes} bytes. Got ${dataBytes}.`,
     );
   return { width: cols * bw, height: rows * bh, rowsPerImage: rows };
+}
+
+export function refuseCompressedTarget(name: string): void {
+  if (compressedFormatOf(name) !== undefined)
+    throw new TypeError(
+      `beginRenderPass: ${article(name)} ${name} texture is not a target. It is sampled only.`,
+    );
+}
+
+export function refuseCompressedRead(name: string): void {
+  if (compressedFormatOf(name) !== undefined)
+    throw new TypeError(
+      `readTexture: ${article(name)} ${name} texture is sampled only. It cannot be read back.`,
+    );
+}
+
+export function refuseCompressedPassTarget(name: string): void {
+  if (compressedFormatOf(name) !== undefined)
+    throw new TypeError(
+      `pass(): ${article(name)} ${name} texture is not a target. It is sampled only.`,
+    );
 }
