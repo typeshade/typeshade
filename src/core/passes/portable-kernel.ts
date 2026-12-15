@@ -318,12 +318,12 @@ export function analyzePortableKernel(
     const writes: Stmt[] = [];
     collectWrites(entry.body, outBinding.name, writes);
     const idx = `${gid?.name ?? 'gid'}.x`;
-    if (writes.length !== 1) {
+    const store = writes[0];
+    if (writes.length !== 1 || store === undefined) {
       violations.push(
         `'${entry.name}' writes to '${outBinding.name}' ${writes.length} time${writes.length === 1 ? '' : 's'} — the portable tier stores exactly once, \`${outBinding.name}[${idx}] = f(reads)\`, so fold the branches into a single value and store it once`,
       );
     } else {
-      const store = writes[0];
       if (
         store.s !== 'assign' ||
         store.target.op !== 'index' ||

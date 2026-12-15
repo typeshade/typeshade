@@ -2,7 +2,7 @@ import { module, fn, vec4, u32T, type DeclarableCapability, type ModuleDecl } fr
 
 export const fragProbe = (enables?: readonly DeclarableCapability[]): ModuleDecl =>
   module({
-    enables,
+    ...(enables === undefined ? {} : { enables }),
     funcs: [
       fn('fs_probe', {}, () => vec4(1, 0, 0, 1), { stage: 'fragment', retAttr: '@location(0)' }),
     ],

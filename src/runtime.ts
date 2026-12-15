@@ -30,7 +30,13 @@ export type {
   StencilOperation,
   StencilState,
 } from './runtime/program.js';
-export type { Sampler, SamplerOptions, Texture, TextureOptions } from './runtime/resources.js';
+export type {
+  Sampler,
+  SamplerOptions,
+  Texture,
+  TextureOptions,
+  TextureView,
+} from './runtime/resources.js';
 export type { Pack } from './core/manifest-types.js';
 // The host type family (change 0116): each authorable value type of Appendix A of
 // `docs/language-design.md` spelled as the shader spells it, a name for the host value of Rule

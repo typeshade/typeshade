@@ -6,7 +6,7 @@ export function checkDispatchSize(
   e: PackEntry,
   wg: readonly [number, number, number],
 ): void {
-  const max = limits.maxComputeWorkgroupsPerDimension;
+  const max = limits['maxComputeWorkgroupsPerDimension'];
   if (max === undefined) return;
   for (let axis = 0; axis < 3; axis++)
     if (wg[axis]! > max)

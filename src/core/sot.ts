@@ -32,6 +32,7 @@ import {
   type AddressSpace,
 } from './ir/index.js';
 import { dslError } from './diagnostics/error.js';
+import { structFieldValues } from './struct-field-values.js';
 
 /** The handle {@link constDecl} returns: a module-level constant and its typed reference,
  *  declared together so the name is written once.
@@ -103,11 +104,11 @@ export interface FieldSpec<T extends ShaderType = ShaderType> {
   /** The attribute as WGSL text. The structured fields below are what the backends read. */
   readonly attr: string;
   /** The `@location(n)` slot, when the field is location-attributed. */
-  readonly location?: number;
+  readonly location?: number | undefined;
   /** The `@builtin(name)` id, when the field is builtin-attributed. */
-  readonly builtin?: string;
+  readonly builtin?: string | undefined;
   /** The `@interpolate(mode)` mode, when one was given. */
-  readonly interpolate?: string;
+  readonly interpolate?: string | undefined;
 }
 
 /** Every `@builtin(<name>)` id WGSL defines. The builtin vocabulary is WGSL's, and each
@@ -199,7 +200,7 @@ export const WGSL_BUILTIN_NAMES: readonly WgslBuiltinName[] = [
  *  | `position` on a vertex output | `gl_Position` |
  *  | `position` on a fragment input | `gl_FragCoord` |
  *  | `vertex_index` | `uint(gl_VertexID)` |
- *  | `instance_index` | `uint(gl_InstanceID)` |
+ *  | `instance_index` | `(uint(gl_InstanceID) + typeshade_first_instance)` |
  *  | `front_facing` | `gl_FrontFacing` |
  *  | `frag_depth` | `gl_FragDepth` |
  *
@@ -208,7 +209,7 @@ export const WGSL_BUILTIN_NAMES: readonly WgslBuiltinName[] = [
  *  window space runs bottom-up and WGSL framebuffer space runs top-down.
  *
  *  `vertex_index` and `instance_index` are `u32` here and `int` in GLSL, which is why the
- *  GLSL read is wrapped in `uint(...)`.
+ *  GLSL read is wrapped in `uint(...)`. The `instance_index` read adds the first instance of the draw.
  *
  *  The type token is optional. WGSL fixes the type of every id but `clip_distances`, so
  *  `builtin('vertex_index')` reads it from {@link WGSL_BUILTIN_TYPES} — and the one-argument
@@ -468,10 +469,7 @@ export function ioStruct<F extends Record<string, FieldSpec>, N extends string>(
       return this.of(varName !== undefined ? Var(varName, this.type) : Var(this.type));
     },
     construct(values: Record<string, ReadonlyNode>) {
-      return construct(
-        structT(name),
-        decl.fields.map((f) => values[f.name]),
-      );
+      return construct(structT(name), structFieldValues(decl, values));
     },
   };
 }
@@ -569,16 +567,13 @@ export function structDecl<F extends Record<string, ShaderType>, N extends strin
     decl,
     type,
     get<K extends keyof F & string>(node: ReadonlyNode, field: K): ReadonlyNode<KeyOf<F[K]>> {
-      return member(node, field, fields[field]);
+      return member(node, field, fields[field] as F[K]);
     },
     var(varName?: string) {
       return this.of(varName !== undefined ? Var(varName, this.type) : Var(this.type));
     },
     construct(values: Record<string, ReadonlyNode>) {
-      return construct(
-        structT(name),
-        decl.fields.map((f) => values[f.name]),
-      );
+      return construct(structT(name), structFieldValues(decl, values));
     },
     of(node: ReadonlyNode) {
       return new Proxy({} as Record<string, Node>, {

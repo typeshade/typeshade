@@ -152,7 +152,7 @@ describe('hello.shade.ts — stepping a vertex entry', () => {
     for (const i of [0, 1, 2]) {
       const s = startDebugSession(module, 'vs', [i], { precision: 'f64' });
       s.continue();
-      expect(s.result).toEqual(compileModule(module).fns.vs!(i));
+      expect(s.result).toEqual(compileModule(module).fns['vs']!(i));
     }
   });
 

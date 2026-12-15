@@ -7,18 +7,20 @@ Render hardware interface. Score 17: 113 files, own module boundary, distinct do
 
 ## Where to look
 
-| Task                                    | Location                                                           |
-| --------------------------------------- | ------------------------------------------------------------------ |
-| Interface and descriptors (`RhiDevice`) | `rhi.ts`                                                           |
-| CPU device                              | `cpu.ts` (barrel), `cpu/device.ts` (`cpuDevice`), `cpu/execute.ts` |
-| CPU raster and program                  | `cpu-raster.ts`, `cpu-program.ts`                                  |
-| WebGL2 device                           | `webgl2.ts` (`webgl2Device`), `webgl2/`                            |
-| WebGPU adapter                          | `webgpu.ts`                                                        |
-| Recording wrapper                       | `recording-rhi.ts`                                                 |
-| Conformance suite                       | `rhi-conformance.ts` (`runConformance`), `rhi-conformance/cases/`  |
+| Task                                    | Location                                                            |
+| --------------------------------------- | ------------------------------------------------------------------- |
+| Interface and descriptors (`RhiDevice`) | `rhi.ts`                                                            |
+| CPU device                              | `cpu.ts` (barrel), `cpu/device.ts` (`cpuDevice`), `cpu/execute.ts`  |
+| CPU raster and program                  | `cpu-raster.ts`, `cpu-program.ts`                                   |
+| WebGL2 device                           | `webgl2.ts` (`webgl2Device`), `webgl2/`                             |
+| WebGPU adapter                          | `webgpu.ts`, `webgpu/` (texture and sampler ops, mip levels)        |
+| Compressed formats                      | `compressed/` (format table, block checks, WebGL2 internal formats) |
+| Recording wrapper                       | `recording-rhi.ts`                                                  |
+| Conformance suite                       | `rhi-conformance.ts` (`runConformance`), `rhi-conformance/cases/`   |
 
 ## Conventions
 
+- A texture has `mipLevelCount` levels (change 0177). `createView` takes a level range, a sampler takes LOD clamps, and `writeTexture` and `readTexture` take a level. A render attachment is a view of one level.
 - Interface names mirror the X-GIS `RhiDevice`, so the two can converge.
 - Descriptors use WebGPU words (`'uint32'`, `'clear'`, `'less-equal'`). Each non-WebGPU backend maps them.
 - A handle is opaque. Only the backend that made it reads it.

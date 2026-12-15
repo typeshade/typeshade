@@ -174,15 +174,15 @@ export const nonMathBuiltins: Record<string, Builtin> = {
     (v as number[]).reduce((acc, x, i) => acc | ((clampNum(x, -128, 127) & 0xff) << (8 * i)), 0) >>>
     0,
   pack4x8unorm: (v) => {
-    const a = v as number[];
+    const [a0, a1, a2, a3] = v as [number, number, number, number];
     const q = (x: number): number =>
       Math.round(Math.fround(Math.max(0, Math.min(1, x)) * 255)) & 0xff;
-    return (q(a[0]) | (q(a[1]) << 8) | (q(a[2]) << 16) | (q(a[3]) << 24)) >>> 0;
+    return (q(a0) | (q(a1) << 8) | (q(a2) << 16) | (q(a3) << 24)) >>> 0;
   },
   pack4x8snorm: (v) => {
-    const a = v as number[];
+    const [a0, a1, a2, a3] = v as [number, number, number, number];
     const q = (x: number): number => Math.round(Math.fround(maxNum(-1, minNum(1, x)) * 127)) & 0xff;
-    return (q(a[0]) | (q(a[1]) << 8) | (q(a[2]) << 16) | (q(a[3]) << 24)) >>> 0;
+    return (q(a0) | (q(a1) << 8) | (q(a2) << 16) | (q(a3) << 24)) >>> 0;
   },
   unpack4x8snorm: (u) => {
     const n = (u as number) >>> 0;

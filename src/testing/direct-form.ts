@@ -29,8 +29,8 @@ export interface EngineValues {
 
 export function valueAt(halves: BothHalves, x: number): EngineValues {
   const read = (out: unknown): number => (out as number[])[0]!;
-  const tree = compileModule(halves.result.module, { gpuStubs: true }).fns.fs!([x, 0.5]);
-  const js = compileModuleJs(halves.result.module, { gpuStubs: true }).fns.fs!([x, 0.5]);
+  const tree = compileModule(halves.result.module, { gpuStubs: true }).fns['fs']!([x, 0.5]);
+  const js = compileModuleJs(halves.result.module, { gpuStubs: true }).fns['fs']!([x, 0.5]);
   return { tree: read(tree), js: read(js) };
 }
 

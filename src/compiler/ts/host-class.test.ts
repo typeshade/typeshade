@@ -346,19 +346,20 @@ export function lit(k: f32): Lit {
 describe('a member a host cannot call (Rule 8.20, D3)', () => {
   it('declares it never with the reason, and the class stays a value', async () => {
     const v = face(PROBE).view;
-    const binding =
+    const thrown =
       'it reaches a resource binding, which a helper call passes none of; call the entry that uses it (Rule 8.24)';
+    const binding = thrown.replace(' (Rule 8.24)', '');
     expect(v).toContain(
       [
         'export declare class Probe {',
         '  constructor();',
         '  k: f32;',
         '  scaled(x: f32): f32;',
-        `  /** Not callable from host code (Rule 8.20): ${binding}. */`,
+        `  /** Not callable from host code: ${binding}. */`,
         '  lit: never;',
-        '  /** Not callable from host code (Rule 8.20): it takes a function, and such a function exists only as the copies the module uses; no proposal adds it yet. */',
+        '  /** Not callable from host code: it takes a function, and such a function exists only as the copies the module uses. */',
         '  apply: never;',
-        `  /** Not callable from host code (Rule 8.20): ${binding}. */`,
+        `  /** Not callable from host code: ${binding}. */`,
         '  static bright: never;',
         '}',
       ].join('\n'),
@@ -366,7 +367,7 @@ describe('a member a host cannot call (Rule 8.20, D3)', () => {
     expect(v).toContain(
       [
         'export declare class Lit {',
-        `  /** Not callable from host code (Rule 8.20): ${binding}. */`,
+        `  /** Not callable from host code: ${binding}. */`,
         '  protected constructor();',
         '  k: f32;',
         '}',
@@ -379,16 +380,14 @@ describe('a member a host cannot call (Rule 8.20, D3)', () => {
     const p = new Probe();
     expect(p.scaled!(2)).toBe(2);
     expect(() => p.lit!(1)).toThrow(
-      new TypeError(`Probe.lit cannot be called from host code: ${binding}`),
+      new TypeError(`Probe.lit cannot be called from host code: ${thrown}`),
     );
     expect(() => p.apply!(1)).toThrow(
       /^Probe\.apply cannot be called from host code: it takes a function/,
     );
-    expect(() => Probe.bright()).toThrow(
-      `Probe.bright cannot be called from host code: ${binding}`,
-    );
+    expect(() => Probe.bright()).toThrow(`Probe.bright cannot be called from host code: ${thrown}`);
     const Lit = m.Lit as new () => object;
-    expect(() => new Lit()).toThrow(`new Lit cannot be called from host code: ${binding}`);
+    expect(() => new Lit()).toThrow(`new Lit cannot be called from host code: ${thrown}`);
     const l = (m.lit as (k: number) => object)(2);
     expect(l).toBeInstanceOf(Lit);
     expect({ ...l }).toEqual({ k: 2 });
@@ -404,7 +403,7 @@ export function sum(x: f32): f32 { const p = new Pair<f32>(); p.a = x; p.b = x; 
       'never: it is generic, and its struct exists only as the instances the module uses',
     );
     expect(g.view).toContain(
-      '/** Not callable from host code (Rule 8.20): it is generic, and its struct exists only as the instances the module uses. */\nexport declare const Pair: never;',
+      '/** Not callable from host code: it is generic, and its struct exists only as the instances the module uses. */\nexport declare const Pair: never;',
     );
     const m = await load(source);
     expect(() => (m.Pair as () => unknown)()).toThrow('Pair cannot be called from host code');
@@ -425,7 +424,7 @@ export function first(x: f32): f32 { const r = new Reading(); r.w = x; return r.
       typeOnly: true,
     });
     expect(g.view).toContain(
-      `/** A type with no host value (Rule 8.21): ${why}. */\nexport interface Reading { a: f32; w: never }`,
+      '/** A type with no host value: field Reading.w: an optional value, f32 | undefined, has no host value yet. */\nexport interface Reading { a: f32; w: never }',
     );
     expect(g.code).not.toMatch(/ as Reading\b/);
     const m = await load(source);

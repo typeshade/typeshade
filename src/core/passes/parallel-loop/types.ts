@@ -5,24 +5,29 @@ import type { SourceSpan } from '../../ir/span.js';
 export type ForStmt = Stmt & { s: 'for' };
 
 export type LoopRefusal =
-  | { readonly rule: 'R1'; readonly why: 'while'; readonly at?: SourceSpan }
-  | { readonly rule: 'R1'; readonly why: 'step'; readonly at?: SourceSpan }
-  | { readonly rule: 'R2'; readonly why: 'return' | 'break'; readonly at?: SourceSpan }
+  | { readonly rule: 'R1'; readonly why: 'while'; readonly at?: SourceSpan | undefined }
+  | { readonly rule: 'R1'; readonly why: 'step'; readonly at?: SourceSpan | undefined }
+  | { readonly rule: 'R2'; readonly why: 'return' | 'break'; readonly at?: SourceSpan | undefined }
   /** `name` is written and read by another iteration. */
   | {
       readonly rule: 'R3';
       readonly why: 'carried';
       readonly name: string;
-      readonly at?: SourceSpan;
+      readonly at?: SourceSpan | undefined;
     }
   /** `target` is an element two iterations can share. */
-  | { readonly rule: 'R3'; readonly why: 'shared'; readonly target: Expr; readonly at?: SourceSpan }
+  | {
+      readonly rule: 'R3';
+      readonly why: 'shared';
+      readonly target: Expr;
+      readonly at?: SourceSpan | undefined;
+    }
   /** `name` is pushed onto, and written another way too (change 0078). */
   | {
       readonly rule: 'R3';
       readonly why: 'push-mixed';
       readonly name: string;
-      readonly at?: SourceSpan;
+      readonly at?: SourceSpan | undefined;
     }
   /** `read` reads an array the loop pushes onto: an element or its `.length` (change 0078). */
   | {
@@ -30,35 +35,35 @@ export type LoopRefusal =
       readonly why: 'reads-pushed';
       readonly name: string;
       readonly read: Expr;
-      readonly at?: SourceSpan;
+      readonly at?: SourceSpan | undefined;
     }
   /** The value a `push` returns is read: the count before it (change 0078). */
-  | { readonly rule: 'R4'; readonly why: 'push-result'; readonly at?: SourceSpan }
+  | { readonly rule: 'R4'; readonly why: 'push-result'; readonly at?: SourceSpan | undefined }
   /** `read` reads an element another iteration writes. */
   | {
       readonly rule: 'R4';
       readonly why: 'reads-written';
       readonly read: Expr;
-      readonly at?: SourceSpan;
+      readonly at?: SourceSpan | undefined;
     }
   /** The value `fn` returns is read, and depends on the order of the iterations. */
   | {
       readonly rule: 'R4';
       readonly why: 'atomic-result';
       readonly fn: string;
-      readonly at?: SourceSpan;
+      readonly at?: SourceSpan | undefined;
     }
   | {
       readonly rule: 'R5';
       readonly callee: string;
       readonly writes: string;
-      readonly at?: SourceSpan;
+      readonly at?: SourceSpan | undefined;
     }
   | {
       readonly rule: 'R6';
       readonly why: 'console' | 'barrier' | 'workgroup';
       readonly name: string;
-      readonly at?: SourceSpan;
+      readonly at?: SourceSpan | undefined;
     };
 
 export type LoopWrite =
@@ -99,7 +104,7 @@ export interface LoopReduction {
 
 export interface LoopAccess {
   readonly place: Expr;
-  readonly at?: SourceSpan;
+  readonly at?: SourceSpan | undefined;
 }
 
 export interface LoopGuard {
@@ -137,13 +142,17 @@ export type LoopVerdict =
   | { readonly ok: false; readonly loop: ForStmt; readonly refusal: LoopRefusal };
 
 export type ShapeRefusal =
-  | { readonly why: 'outside'; readonly what?: string; readonly at?: SourceSpan }
+  | {
+      readonly why: 'outside';
+      readonly what?: string | undefined;
+      readonly at?: SourceSpan | undefined;
+    }
   /** A later loop reads `name`, which an earlier loop reduces. */
   | {
       readonly why: 'split';
       readonly name: string;
-      readonly reducedAt?: SourceSpan;
-      readonly at?: SourceSpan;
+      readonly reducedAt?: SourceSpan | undefined;
+      readonly at?: SourceSpan | undefined;
     };
 
 export interface KernelProof {
@@ -169,9 +178,9 @@ export interface Write {
   readonly root: string;
   readonly combine?: { readonly op: LoopReduction['op']; readonly with: Expr };
   readonly atomic?: string;
-  readonly texel?: Expr;
+  readonly texel?: Expr | undefined;
   readonly push?: true;
-  readonly at?: SourceSpan;
+  readonly at?: SourceSpan | undefined;
 }
 
 export type IndexForm =

@@ -43,7 +43,7 @@ export type Fp64Flavor = 'float' | 'integer';
 export interface Fp64LowerOptions {
   /** Which primitives back the injected `df64_*` helper functions. Omitting it selects
    *  `'float'`; see {@link Fp64Flavor} for when `'integer'` is the right choice. */
-  readonly flavor?: Fp64Flavor;
+  readonly flavor?: Fp64Flavor | undefined;
 }
 import { containsF64, moduleUsesF64, helperClosure } from './fp64-lower/usage.js';
 import { guardFetch, passGuard, bodyHas, guardPlan, injectGuard } from './fp64-lower/guard.js';

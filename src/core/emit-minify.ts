@@ -173,7 +173,7 @@ export interface MinifyOptions {
    *    mentioning `f16`. What `obfuscate()` uses.
    *  - `false` — leave literals exactly as emitted, for diffing against a
    *    hand-checked baseline. */
-  readonly numbers?: boolean | 'f32';
+  readonly numbers?: boolean | 'f32' | undefined;
 }
 
 /** Closes a comma list — a `,` immediately before one of these is TRAILING, and

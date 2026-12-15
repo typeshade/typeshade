@@ -12,7 +12,7 @@ export interface PendingConsole {
 export interface Recording {
   readonly taken: Taken[];
   pending: PendingConsole[];
-  scope?: <T>(record: () => T) => T;
+  scope?: (<T>(record: () => T) => T) | undefined;
 }
 
 export interface FrameScope {

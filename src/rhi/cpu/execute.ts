@@ -112,6 +112,7 @@ export function draw(
   first: (k: number) => number,
   count: number,
   instances: number,
+  firstInstance = 0,
 ): void {
   const pipeline = state.pipeline;
   if (pipeline === undefined)
@@ -228,7 +229,7 @@ export function draw(
     const vertex = (k: number): RasterVertex => {
       const index = first(k);
       let v = cache.get(index);
-      if (v === undefined) cache.set(index, (v = runVertex(index, inst)));
+      if (v === undefined) cache.set(index, (v = runVertex(index, firstInstance + inst)));
       return v;
     };
     for (let k = 0; k + 2 < count; k += 3)

@@ -10,7 +10,7 @@ export const nativeTexture: ConformanceCase = {
       usage: ['sampled', 'copy-src', 'copy-dst'],
     });
     const bytes = [1, 2, 3, 4, 250, 251, 252, 253];
-    device.writeTexture(tex, new Uint8Array(bytes), 8, 2, 1);
+    device.writeTexture(tex, new Uint8Array(bytes), { bytesPerRow: 8, width: 2, height: 1 });
     const again = device.fromNative('texture', device.toNative(tex));
     if (again === undefined) return { got: [], want: bytes };
     return { got: [...(await device.readTexture(again, 4))], want: bytes };

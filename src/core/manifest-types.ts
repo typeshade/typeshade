@@ -222,7 +222,8 @@ export interface PackEntry {
   readonly workgroupSize?: readonly [number, number, number];
   /** The override name for each specialized workgroup axis; `null` axes use `workgroupSize`.
    *  `null` keeps this optional metadata stable through JSON serialization. */
-  readonly workgroupSizeOverrides?: readonly [string | null, string | null, string | null];
+  readonly workgroupSizeOverrides?:
+    readonly [string | null, string | null, string | null] | undefined;
   readonly inputs?: readonly PackIo[];
   readonly outputs?: readonly PackIo[];
   /** The bindings the emitted entry reaches through its calls, and whether it writes each. */
@@ -302,7 +303,7 @@ export interface Pack<E extends PackBindings = PackBindings> {
   readonly glsl?: { readonly vertex: string; readonly fragment: string };
   readonly bindings: readonly PackBinding[];
   /** The first vertex entry's vertex buffer, as `entries[].vertex` gives each. */
-  readonly vertexLayout?: GpuVertexLayout;
+  readonly vertexLayout?: GpuVertexLayout | undefined;
   readonly entries: readonly PackEntry[];
   readonly structs: readonly {
     readonly name: string;
@@ -326,15 +327,17 @@ export interface Pack<E extends PackBindings = PackBindings> {
    *  the package version that wrote it reads it. */
   readonly ir?: PortableIr;
   /** What the WebGL2 tier uses: each full-screen fragment entry's draw, or why it has none. */
-  readonly gl?: {
-    /** Each vertex entry's vertex program on WebGL2 (change 0054), or why it has none. */
-    readonly vertices?: Readonly<Record<string, PackGlVertex | { readonly none: string }>>;
-    /** Each fragment entry's fragment program on WebGL2, or why it has none: a render
-     *  pipeline links it with a vertex entry's, and a full-screen draw with the tier's own. */
-    readonly draws?: Readonly<Record<string, PackGlDraw | { readonly none: string }>>;
-    /** Each compute entry's pass program on WebGL2 (change 0054), or why it has none. */
-    readonly computes?: Readonly<Record<string, PackGlCompute | { readonly none: string }>>;
-  };
+  readonly gl?:
+    | {
+        /** Each vertex entry's vertex program on WebGL2 (change 0054), or why it has none. */
+        readonly vertices?: Readonly<Record<string, PackGlVertex | { readonly none: string }>>;
+        /** Each fragment entry's fragment program on WebGL2, or why it has none: a render
+         *  pipeline links it with a vertex entry's, and a full-screen draw with the tier's own. */
+        readonly draws?: Readonly<Record<string, PackGlDraw | { readonly none: string }>>;
+        /** Each compute entry's pass program on WebGL2 (change 0054), or why it has none. */
+        readonly computes?: Readonly<Record<string, PackGlCompute | { readonly none: string }>>;
+      }
+    | undefined;
   /** The type of the bindings each entry reaches, which only the type checker reads. */
   readonly [entryBindings]?: E;
 }

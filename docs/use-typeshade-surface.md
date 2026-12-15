@@ -2224,8 +2224,12 @@ or `u32`; the element decides both the WGSL spelling and which reads apply.
 which WGSL spells with the layer as its own argument and GLSL ES 3.00 folds into a `vec3`
 coordinate, which is the same choice the EDSL's overloads make. A **layer** is an `i32` and a
 `textureLoad` **level** is a `u32`, so `textureLoad(t, c, 0)` emits `textureLoad(t, c, 0u)`
-rather than the `0.0` that no backend accepts. That is where a bare number lands; a layer or a
-level written as a variable may be either integer type (§42).
+rather than the `0.0` that no backend accepts. That is where a bare number lands, and the
+integer-written arms of a conditional or a `select` written directly there land the same way:
+`textureSample(atlas, smp, uv, far ? 1 : 0)` takes `i32` arms. A negative literal arm of a layer
+gets the refusal of a bare negative layer, "a whole number of 0 or more", and an arm outside the
+`u32` of a level or the `i32` of a layer gets the §13 range refusal.
+A layer or a level written as a variable may be either integer type (§42).
 
 Sampling is float-only: an integer texture has no filtering, so `textureSample` on one is
 refused and names `textureLoad` instead. On GLSL ES 3.00 the texture and the sampler fuse into
@@ -2267,6 +2271,30 @@ declaration; the WGSL was always fine, which is exactly why nothing caught it.
 refused rather than emitted: WGSL rejects it and GLSL ES 3.00 silently rounds, so the two
 targets would disagree about the same source. That is the rule the EDSL raises `SD0015` for.
 
+**A host fills the layers of a texture, and a shader loads them** (change 0050). A texture that a
+shader loads or samples gets its texels from the host with `texture.write(data, { layer, origin, size })`
+of `typeshade/runtime` (§69). The call copies bytes into one layer and one region of the texture. A
+later call that reads the texture sees them: `textureLoad(atlas, p, layer, 0)` reads the layer the
+host wrote, and the two layer numbers count from 0 in the same way. The shader names no new thing, and
+the host options are `layer`, `origin` and `size`.
+
+```ts
+"use typeshade";
+
+declare const atlas: texture_2d_array<f32>;
+declare const out: storage<array<f32>, "read_write">;
+
+@compute([1])
+export function probe(): void {
+  out[0] = textureLoad(atlas, vec2u(1, 1), 2, 0).x; // the texel that the host wrote
+}
+```
+
+```ts
+const atlas = device.texture({ size: [4, 4, 3], format: 'rgba8unorm' });
+atlas.write(bytes, { layer: 2, origin: [1, 1], size: [1, 1] }); // 4 bytes: one texel of layer 2
+```
+
 **A function you declare with one of these names keeps winning the call**, as §10 states for
 every builtin name: `textureSample`, `textureSampleLevel`, `textureLoad`, `textureDimensions`
 and `textureNumLayers` declared in the file are the author's functions. Each writer emits one
@@ -2298,8 +2326,9 @@ sampler's `samplerState`, every member present with WebGPU's default filled in (
 a comparison sampler), so a consumer passes the state to `createSampler` unchanged. A binding with
 no declaration carries neither field, and the emitted WGSL and GLSL do not change. A WebGL2 host
 reads the format from the texture row and the state from the sampler row, and joins them through
-`samplerPairs`. The runtime has no WebGL2 mapping yet for `mipmapFilter` and `maxAnisotropy`, though WebGL2
-itself has `TEXTURE_MIN_FILTER` and `EXT_texture_filter_anisotropic` (OD-11).
+`samplerPairs`. The RHI of the WebGL2 tier maps `mipmapFilter`, `lodMinClamp` and `lodMaxClamp` (change 0177,
+milestone 1), and `device.sampler()` takes them (milestone 2). The runtime has no WebGL2 mapping
+yet for `maxAnisotropy`, though WebGL2 itself has `EXT_texture_filter_anisotropic` (OD-11).
 
 `compile()` refuses a declaration that does not fit its program, with `TS8022` or `TS8003`, and
 returns no `wgsl`: a name that is no binding; `format` on a sampler, sampler state on a texture,
@@ -6474,7 +6503,12 @@ WGSL materialises an AbstractInt:
 const bits = countOneBits(5); // was "takes an i32 or u32 … got f32"
 ```
 
-`countOneBits(5.)` keeps its refusal: a float-written literal has no integer meaning.
+The arms of a conditional or a `select` written there are typed the same way, so
+`countOneBits(far ? 1 : 0)` takes `i32` arms like `countOneBits(1)`, in every builtin that has no
+float form (`countOneBits`, `countLeadingZeros`, `countTrailingZeros`, `reverseBits`,
+`firstLeadingBit`, `firstTrailingBit`, and the value of `extractBits` and `insertBits`).
+`countOneBits(5.)` and `countOneBits(far ? 1. : 0.)` keep their refusal: a float-written literal
+has no integer meaning.
 
 ### What the oracle answers
 
@@ -8710,7 +8744,7 @@ export declare const EPS: f32;
 /** The height of the terrain at `p`, from the four wave constants `k`. */
 export declare function height(p: vec2, k: vec4): f32;
 export declare function normal(p: vec2, k: vec4): vec3;
-/** A full-screen `@fragment` entry: draws one frame into `target`, filling its width by height, on WebGPU, then WebGL2, then the CPU. The first draw into a canvas decides its tier. The promise resolves when the frame is submitted; nothing is read back (Rule 8.24). */
+/** Draws one frame into target. The first draw into a canvas decides its tier: WebGPU, then WebGL2, then the CPU. The promise resolves when the frame is submitted; nothing is read back. */
 export declare function fs(target: HTMLCanvasElement | OffscreenCanvas, bindings: {}): Promise<void>;
 ```
 
@@ -8766,16 +8800,21 @@ full-screen `@fragment` entry and an export that is `never`. What the module re-
 shader file it imports (§68) carries the comment of the file that declares it. A `//` comment, a
 `/* */` comment and a comment inside a body are not copied. The tags are copied and are not checked.
 
-Where the view writes a sentence of its own, that sentence stands at the end of the last block, after
-one empty comment line. The editor shows the last block of a declaration, so a hover shows the
-author's words first and the contract second. An export with no JSDoc has the sentence alone. A
-class stands over several lines, so the comment of a field is on the line of the field. So is the
-comment of each member the view declares: the constructor, a method, each half of an accessor and a
-static method. A member declared `never` (Rule 8.20) has the author's blocks first and the sentence
-of the view at the end of the last block, as an export has. An `interface`, a `type` and an `enum`
-stand on one line, and over several lines when one of their fields or members has a comment. A
-field that an `interface`, or a class whose base is not exported as a class, takes from its base
-carries the comment of the base's field, as TypeScript's hover shows it.
+The view documents an export as a library does: with the author's words and nothing else. An export
+with no JSDoc has no comment. The view writes a sentence of its own only where the export behaves
+unlike the default, and the sentence says what an author must know and the types do not show. It is
+plain words and names no rule, change, issue or diagnostic code. It stands after the author's
+summary and before the first block tag (`@param`, `@returns`, `@remarks`), after one empty comment
+line, so a hover shows it with the summary and not under a tag. When the author has no block tag, it
+follows the whole text. An export with no JSDoc and such a sentence has the sentence alone. The
+continuation lines of an author's block are written with ` * `, and the indent that the author gave
+them under the first line is dropped. A class stands over several lines, so the comment of a field
+is on the line of the field. So is the comment of each member the view declares: the constructor, a
+method, each half of an accessor and a static method. A member declared `never` (Rule 8.20) has the
+author's blocks and, after the summary, the sentence of the view, as an export has. An `interface`,
+a `type` and an `enum` stand on one line, and over several lines when one of their fields or members
+has a comment. A field that an `interface`, or a class whose base is not exported as a class, takes
+from its base carries the comment of the base's field, as TypeScript's hover shows it.
 
 The comment of a class member follows four more rules. A member that a class takes from an exported
 base class stands in the base, with its comment. A class that the view declares without `extends`
@@ -8783,17 +8822,41 @@ carries the comment of each member it takes from its base. An overload signature
 copied, because the view is written from the implementation. A static field is a constant of the
 module (§26) and not a member of the host class, so its comment has no line in the view.
 
-The sentence of a kernel function and of a `@compute` entry also says how a call is made (Rule 11.8,
-§65, §67). The view has three signatures of each (change 0138, Amendments A10 and A11): a call with
-plain data, which returns a promise; a call on a resource, which takes a `Buffer` or a `Uniform`,
-an exported binding among them, and returns nothing, or for a kernel function's result its
-`Buffer`s; and a call on a resource that writes a plain array, which returns a promise of plain
-data. The sentence says what a call on a resource does (below).
+A kernel function and a `@compute` entry have three signatures (Rule 11.8, §65, §67; change 0138,
+Amendments A10 and A11): a call with plain data, which returns a promise; a call on a resource, which
+takes a `Buffer` or a `Uniform`, an exported binding among them, and returns nothing, or for a kernel
+function's result its `Buffer`s; and a call on a resource that writes a plain array, which returns a
+promise of plain data. The signatures show these forms, and the comment does not repeat them.
+
+The view writes a sentence for these exports and no others (change 0184):
+
+- A kernel function that runs on the CPU only: `It runs on the CPU only: <reason>.`, or
+  `It runs on the CPU only.` when the compiler has no reason to give. For a loop the sentence is
+  `It runs on the CPU only, because a loop in it cannot run on the GPU; the compiler reports which loop and why.`
+  The thrown message and the fuse reason of the same case keep their own text
+  (`a loop of it runs on the CPU (TS8070)`).
+- A kernel function with a loop whose trip count comes from an array: the loop runs from a count
+  that the GPU computes, and a write past the end of an array is dropped.
+- A kernel function that pushes onto an array: the array may be passed as
+  `{ array, length, offset? }`, and the pushes start at the length that the `Buffer<u32>` holds at
+  `offset`.
+- A kernel function whose result no `Buffer` holds: a call on a resource that does not wait is
+  refused.
+- A kernel function that makes the array it returns: the caller owns the array, a call on a resource
+  returns a new `Buffer` that the caller disposes, and a length of 0 throws a `RangeError`.
+- A `@compute` entry: its workgroup size, and that the `offset` of `{ indirect, offset? }` counts
+  elements, not bytes. When an `override` sets a size, the sentence says `by default` after the
+  size, since the host's `constants` can set the size of the entry.
+- A resource whose length the shader does not give: `at` and `read` throw a `TypeError` until the
+  host calls `resize(n)` or `set(data)`.
+- A full-screen `@fragment` entry, another resource that a module exports, a type with no host
+  value, an export that is `never` and the compiled program.
 
 The plugin rewrites a view when its module changes, in `vite dev` and in `vite build`. On a clean
 checkout `tsc` often runs before Vite (create-vite's `build` script is `tsc && vite build`), so
 `tshc sync` writes every view first; `tshc sync --check` fails on one that is missing or
-stale. A change to a comment alone makes the view stale. The views are generated files, and git-ignored.
+stale. A change to a comment alone makes the view stale. The views are generated files, and
+git-ignored.
 
 **The default export is the program.** A module's host import has one more export than the module
 writes: its default export is the compiled program's manifest (§69), which the view types as
@@ -8860,10 +8923,11 @@ runtime-sized array parameter belongs to roadmap item 15, and a binding is what 
 (§67). An optional value, `T | undefined` (§76), has no host value yet either, as a parameter
 or as a result, and neither has a struct with an optional field, an array of optionals or an
 optional parameter `x?: T` (change 0093, decision D7): the host view declares such an export
-`never` with the reason
-`parameter "v": an optional value, f32 | undefined, has no host value yet (Rule 8.21)` (or
-`its result: …`), which names the field through a struct, `its result: field R.w: an optional
-value, f32 | undefined, has no host value yet (Rule 8.21)`, and a host mapping
+`never`. Its comment gives the sentence
+`Not callable from host code: parameter "v": an optional value, f32 | undefined, has no host value yet.`
+(or `its result: …`), which names the field through a struct, `its result: field R.w: an optional
+value, f32 | undefined, has no host value yet`. The `reason` of the face and the thrown message
+add `(Rule 8.21)` to those words. A host mapping
 such as `number | undefined` waits for a later proposal (change 0088, decision D4).
 
 **A class** (change 0109). An exported class is a value of the host face. A shader module
@@ -9653,7 +9717,7 @@ arrays' `.length` and the scalars keeps the check below. In this version a loop 
 that pushes or reduces, stores into a texture, writes an array through an argument that a function writes, or
 writes an array the statements before it read, and such a range in a function that takes a `Map`
 or a `Set`, run the whole function on the CPU, and the view's comment says why:
-`It runs on the CPU: loop 1 reduces "s" over a trip count it reads from an array, and the call
+`It runs on the CPU only: loop 1 reduces "s" over a trip count it reads from an array, and the call
 sizes the partials of a reduction from a trip count the host knows.`
 
 **Private input layout** (change 0082, Rules 8.21 and 8.23). A read-only array of flat objects
@@ -11044,8 +11108,8 @@ await frame.submit(); // console lines print here
   fragment's `position` is WebGPU's, a stored depth is the value WebGPU stores, and
   `frontFace: 'ccw'` culls what WebGPU culls. `device.texture()` makes a 2D texture of one layer in
   any format WebGL2 has (a float target needs `EXT_color_buffer_float`, which the runtime turns on
-  where the context has it), and `read()` and `readFloats()` read it back as on WebGPU, depth32float
-  included. A colour target is a runtime texture, or the runtime's context for its canvas: the
+  where the context has it), `write()` writes a region of it as `texSubImage2D`, and `read()` and
+  `readFloats()` read it back as on WebGPU, depth32float included. A colour target is a runtime texture, or the runtime's context for its canvas: the
   pass draws into a texture of the drawing buffer's size and turns it over onto the screen, and
   `load: 'load'` starts from what the screen shows. A uniform binding is a block, a read-only
   storage array the data texture its binding names (`dataTexture`), a texture a runtime texture or
@@ -11407,7 +11471,12 @@ await frame.submit(); // console lines print here
   `rg11b10ufloat` and `rgb9e5ufloat`), a `unorm` format 0 to 1, an `snorm` format -1 to 1, and
   `depth32float` its depth. An sRGB format gives the numbers it stores, as its bytes hold them,
   and not the linear values a shader reads. An integer format rejects with a `TypeError` that
-  names `read()`, which gives its bytes. An array or a 3D texture gives its first layer or slice.
+  names `read()`, which gives its bytes. An array texture gives the layer that the option `layer` names,
+  layer 0 when it is omitted, and level 0 unless `mipLevel` says another (change 0050). A 3D texture
+  gives its first slice, and a `layer` past 0 of a 3D texture rejects with a `TypeError`. A texture
+  that `device.texture()` makes has `mipLevelCount` levels, so a `mipLevel` past the last rejects; a
+  texture that wraps the host's own `GPUTexture` has the levels of that object. The WebGL2 tier makes a texture of one layer,
+  so a `layer` past 0 rejects there.
 
   A read reads what was submitted before the call. Its copy is recorded and submitted before the
   read awaits anything, so the queue runs it after every submit made before the call and before
@@ -11423,6 +11492,59 @@ await frame.submit(); // console lines print here
   // …a frame draws into it, and is submitted…
   const radiance = await hdr.readFloats(); // r, g, b, a of each texel, row by row
   const halves = await hdr.read(); // the same texels' bytes, 8 to a texel
+  ```
+
+- **A host writes bytes into a texture, and a write is ordered as a read is** (change 0050).
+  `texture.write(data, { layer, mipLevel, origin, size })` copies bytes into a rectangle of one
+  layer and one mip level of a 2D or 2D-array texture, on all three tiers. `layer` and `mipLevel` are
+  0 when omitted. `origin` is `[x, y]` in the texels of that level, `[0, 0]` when omitted. `size` is
+  `[width, height]`, and when omitted it is the rest of the level from `origin`.
+
+  `data` is an `ArrayBufferView`. Its bytes have the layout that `read()` gives: rows tightly packed,
+  the top row first, as many bytes to a texel as the format has, and the channels in the format's
+  order. A `bgra8unorm` texel is blue, green, red, alpha. A half-float format takes the half-float
+  bits, and the host converts its numbers first. `byteLength` is `width × height × the bytes of a
+  texel`, exactly. The runtime reads the bytes from the `byteOffset` of the view for its
+  `byteLength`, and ignores the element type. It copies them at the call, so the host may reuse its
+  array when `write()` returns.
+
+  `write()` takes the uncompressed colour formats. These are refused with a `TypeError`, before the
+  call reaches the tier, and the refused call leaves the texture as it was:
+
+  - `data` that is no `ArrayBufferView`, or that has another length than the region takes;
+  - a `layer` or a `mipLevel` that is no whole number in range, an `origin` or a `size` that is no
+    pair of whole numbers, and a region that passes the level;
+  - a 3D texture, a multisampled texture and `depth32float` (`write() cannot write a depth32float
+    texture`);
+  - a compressed format and the other depth and stencil formats, as "not supported yet", since they
+    have no byte layout here;
+  - an `snorm` format on the WebGL2 tier, which its read-back refuses too;
+  - a texture that was destroyed.
+
+  Two refusals come from the RHI of the tier and not from the front check. A texture that wraps the
+  host's own `GPUTexture` has no layer count that the runtime knows, so a `layer` past its layers is
+  refused as `writeTexture: layer N is not one of the M layers of this texture.` And a host texture
+  without `COPY_DST` is refused with the `COPY_DST` text. While a kernel call waits in the queue,
+  these two reach the texture's failure slot and not `write()`: the next `read()` or `readFloats()`
+  rejects with them, as the next paragraph says.
+
+  The WebGL2 tier makes a texture of one layer, so a `layer` past 0 is refused there with the layer
+  text, and a `mipLevel` past the `mipLevelCount` of the texture is refused on every tier with the
+  level text. The words of each refusal are
+  pinned by `src/runtime/host-texture-write.test.ts`.
+
+  A write is ordered as a read is ordered. A frame or a call that is submitted after `write()` sees
+  the bytes. One that is submitted before it sees what the texture held. A `read()` or `readFloats()`
+  that starts after the call reads the bytes, and one that starts before it reads what was there.
+  On WebGPU the write is on the queue when `write()` returns, unless a kernel call waits in the
+  queue: then the write waits behind it. On WebGL2 a write always goes through the queue. A write that waits and then fails leaves its
+  error on the texture, and the next `read()` or `readFloats()` of the texture rejects with it once.
+
+  ```ts
+  const atlas = device.texture({ size: [256, 256, 4], format: 'rgba8unorm' });
+  atlas.write(layer2Bytes, { layer: 2 }); // the whole of layer 2: 256 × 256 × 4 bytes
+  atlas.write(tile, { layer: 2, origin: [64, 64], size: [32, 32] }); // a 32 × 32 tile of layer 2
+  const layer2 = await atlas.read({ layer: 2 }); // layer 2, tightly packed
   ```
 - **What a host writes, and what it may leave out.** The JSDoc of `RenderState`, `PassTargets`,
   `Geometry`, `TextureOptions` and `SamplerOptions` gives each field's default, which the API
@@ -11459,6 +11581,52 @@ await frame.submit(); // console lines print here
   });
   await frame.submit();
   ```
+- **Where a draw starts (change 0188).** A `Geometry` of a direct draw takes four optional
+  whole numbers, each 0 when omitted. `firstVertex` is the vertex of `vertices` where a draw
+  without `indices` starts, counted in vertices of the vertex entry's layout. `firstIndex` is the
+  index of `indices` where an indexed draw starts, counted in indices. `baseVertex` is a whole
+  number from -2147483648 to 2147483647 that an indexed draw adds to each index it reads.
+  `firstInstance` is the instance number of the first instance. `instance_index` is
+  `firstInstance + j`, `vertex_index` is `firstVertex + k` or the index plus `baseVertex`, and
+  an attribute is read at that vertex, on WebGPU, on WebGL2 and on the CPU tier. A pooled buffer
+  holds many meshes, and a draw names its slice:
+
+  ```ts
+  pass.draw(rocks, bindings, {
+    vertices: pool,
+    count: 3 * tile.triangles,
+    firstVertex: tile.firstVertex,
+    firstInstance: tile.instance,
+  });
+  ```
+
+  `draw()` refuses with a `TypeError`, before it records:
+
+  - a member that is not a whole number in its range;
+  - `firstVertex` with `indices`;
+  - `firstIndex` or `baseVertex` without `indices`;
+  - a slice that passes the end of a typed array or a `Buffer`, whose length the runtime knows.
+
+  A host `GPUBuffer` or `WebGLBuffer` is not checked. Nothing checks the `vertices` of an indexed
+  draw against its largest index.
+
+  On WebGL2, three more cases apply:
+
+  - `draw()` refuses a `firstVertex` above 2147483647.
+  - `firstInstance` reaches a vertex entry through the uniform `typeshade_first_instance`. The
+    GLSL backend declares it where the entry reads `instance_index`.
+  - A program whose vertex entry reads `instance_index` and lacks the uniform refuses a
+    `firstInstance` other than 0 when the frame runs. A program that does not read it ignores
+    the value.
+
+  `baseVertex` on WebGL2 calls `WEBGL_draw_instanced_base_vertex_base_instance` where the context
+  has it. Without it, WebGL2 draws a rebased copy of the indices. The CPU tier reads the indices
+  itself. The rebased copy, the CPU tier and the flat-input path refuse an index plus `baseVertex`
+  below 0 when the pass runs. They use the text `geometry.baseVertex ${n} gives the index ${i} a
+  value below 0.` The flat-input path is the one without `WEBGL_provoking_vertex`, and it turns
+  the indices also when the extension exists. With the extension and no flat-input path, the
+  driver owns an index below 0. Rule 11.11 holds the rule. The offsets inside an indirect record
+  belong to change 0185.
 - **The console.** `load(m, { console: true })` selects `m.console` or `m.variants.console` without
   an emitter or IR. Only `m.console` enables recording by default; an optional variant remains
   quiet. `console: false` disables recording in either form. A program loaded to record binds a console buffer for each dispatch and draw, and
@@ -12189,7 +12357,7 @@ The facts read a method call's accesses through the object it is called on (Rule
 | F7                    | `workgroup size 128 of scale() differs from the tree size 256 of total()`                         |
 | the fused entry       | `the fused entry could not be built: ` and the reason                                             |
 
-Three reasons are whole sentences, with no `a and b run as two dispatches because` before them. `WebGL2 runs the calls apart` is the reason of each group but the first on WebGL2. `b runs on the CPU, ` and the reason that the host view's comment gives (`prefix runs on the CPU, a loop of it runs on the CPU (TS8070)`) is the reason of a function that runs on the CPU. `b runs apart from a, which runs on the CPU` (or `on WebGL2`) is the reason of a call that would join a group on WebGPU after a call that ran on another tier. The first group has none of these reasons, and neither has a group on the CPU tier whose function lowers.
+Three reasons are whole sentences, with no `a and b run as two dispatches because` before them. `WebGL2 runs the calls apart` is the reason of each group but the first on WebGL2. `b runs on the CPU, ` followed by the function's own reason (`prefix runs on the CPU, a loop of it runs on the CPU (TS8070)`) is the reason of a function that runs on the CPU. The host view's comment of that function gives a plain sentence in its place, with no code (§64). `b runs apart from a, which runs on the CPU` (or `on WebGL2`) is the reason of a call that would join a group on WebGPU after a call that ran on another tier. The first group has none of these reasons, and neither has a group on the CPU tier whose function lowers.
 
 The last row is the fall-back. The runtime builds the entry of a group from the loop IR in the faces of its calls. When it cannot (the IR was written by another version of the compiler, one name is declared differently in two files, an iteration returns), the calls of the group run apart, and each call after the first says why.
 
@@ -13011,7 +13179,7 @@ optional parameter to the compiler's `TS8020` (change 0093), and a hover is
 has a struct with an optional field, an array of optionals or an optional parameter (change
 0093, decision D7): an exported helper that takes or returns one is declared `never` in the
 host view, with the reason naming the parameter or the field (`its result: field R.w: an
-optional value, f32 | undefined, has no host value yet (Rule 8.21)`). `reflect()` is
+optional value, f32 | undefined, has no host value yet`). `reflect()` is
 unchanged, since no binding may hold one. A host mapping such as `number | undefined` is a
 later proposal (change 0088, decision D4).
 

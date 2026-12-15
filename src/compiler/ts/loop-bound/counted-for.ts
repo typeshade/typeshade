@@ -29,10 +29,10 @@ export function cmpHolds(cop: CmpOp, v: number, bound: number): boolean {
 export interface CountedLoop {
   readonly name: string;
   readonly op: 'add' | 'mul' | 'div';
-  readonly start?: number;
-  readonly bound?: number;
+  readonly start?: number | undefined;
+  readonly bound?: number | undefined;
   readonly step: number;
-  readonly trips?: number;
+  readonly trips?: number | undefined;
 }
 
 type Refusal = { ok: false; message: string; code: TsCode; endless: boolean };

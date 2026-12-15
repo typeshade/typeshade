@@ -3,7 +3,7 @@
 // Before change 0077 the CPU oracle had no texture memory: a texture read gave opaque black under
 // `gpuStubs`, and a store went nowhere (`GPU_STUBS` in `core/cpu-runtime.ts`). A kernel function
 // that takes a texture runs on the CPU tier through this file: a `CpuTexture` holds the texels of a
-// 2D texture in row order, as the bytes of its format, and the three builtins a kernel function
+// 2D texture, level by level in row order, as the bytes of its format, and the three builtins a kernel function
 // reaches it with, `textureLoad`, `textureStore` and `textureDimensions`, read and write them.
 //
 // A store converts the value as WebGPU converts it for the format: a float format keeps an `f32`, a
@@ -15,6 +15,14 @@
 // Like the rest of `typeshade/runtime` it imports no compiler.
 
 import type { CpuValue } from './cpu-runtime.js';
+import { kernelQueue } from './submission.js';
+import {
+  levelSize,
+  planWrite,
+  textureTarget,
+  type TextureRegion,
+  type TextureShape,
+} from './texture-write.js';
 
 /** How a format holds a channel. */
 type Element =
@@ -79,6 +87,12 @@ export function cpuFormatGap(format: string): string | undefined {
     : `a ${format} texture is not supported yet on the CPU tier (Rule 11.7); the CPU tier holds ${cpuFormatNames()}`;
 }
 
+type CpuReadOptions = { readonly layer?: number; readonly mipLevel?: number };
+type CpuWriteOptions = CpuReadOptions & {
+  readonly origin?: readonly [number, number];
+  readonly size?: readonly [number, number];
+};
+
 export interface CpuImageData {
   readonly width: number;
   readonly height: number;
@@ -86,32 +100,47 @@ export interface CpuImageData {
 }
 
 /**
- * A 2D texture in the CPU tier's memory (change 0077): its texels in row order, each the bytes of
- * its format. It has the shape of a program runtime's `Texture`: `width`, `height`, `format`,
+ * A 2D texture in the CPU tier's memory (change 0077): its levels, each in row order, each texel the
+ * bytes of its format. It has the shape of a program runtime's `Texture`: `width`, `height`, `format`,
  * `read()`, `readFloats()` and `destroy()`.
  */
 export class CpuTexture {
   readonly format: string;
   readonly width: number;
   readonly height: number;
-  /** The texels, `n` channels to a texel, in row order. */
+  /** The texels of every level, level by level, `n` channels to a texel. */
   readonly texels: Texels;
+  readonly levels: number;
+  readonly #offsets: readonly number[];
   readonly #n: number;
   readonly #e: Element;
 
-  constructor(width: number, height: number, format: string, memory?: ArrayBuffer) {
+  constructor(
+    width: number,
+    height: number,
+    format: string,
+    memory?: ArrayBuffer,
+    levels: number = 1,
+  ) {
     const f = FORMATS[format];
     if (f === undefined) throw new TypeError(cpuFormatGap(format));
+    const most = Math.floor(Math.log2(Math.max(width, height, 1))) + 1;
+    if (!Number.isInteger(levels) || levels < 1 || levels > most)
+      throw new TypeError(
+        `A ${width} x ${height} CPU texture has 1 to ${most} mip levels; got ${String(levels)}.`,
+      );
     this.format = format;
     this.width = width;
     this.height = height;
     this.#n = f.n;
     this.#e = f.e;
-    this.texels = new ARRAYS[f.e](
-      memory ?? new ArrayBuffer(width * height * f.n * BYTES[f.e]),
-      0,
-      width * height * f.n,
-    );
+    this.levels = levels;
+    const offsets = [0];
+    for (let l = 0; l < levels; l++)
+      offsets.push(offsets[l]! + levelSize(width, l) * levelSize(height, l) * f.n);
+    this.#offsets = offsets;
+    const total = offsets[levels]!;
+    this.texels = new ARRAYS[f.e](memory ?? new ArrayBuffer(total * BYTES[f.e]), 0, total);
   }
 
   /** The CPU tier's copy of an `ImageData`: an `rgba8unorm` texture of its bytes. */
@@ -131,43 +160,102 @@ export class CpuTexture {
   }
 
   /** Every texel as bytes, rows tightly packed, as a WebGPU texture's `read()` gives them. */
-  read(): Promise<Uint8Array> {
-    const t = this.texels;
-    return Promise.resolve(
-      new Uint8Array(t.buffer.slice(t.byteOffset, t.byteOffset + t.byteLength)),
-    );
+  read(options?: CpuReadOptions): Promise<Uint8Array> {
+    return this.#ordered('read', options, () => {
+      const t = this.#level(options?.mipLevel ?? 0);
+      return new Uint8Array(t.buffer.slice(t.byteOffset, t.byteOffset + t.byteLength));
+    });
   }
 
   /** Every channel as a number: a float format as it holds it, `unorm` 0 to 1, `snorm` -1 to 1. */
-  readFloats(): Promise<Float32Array> {
+  readFloats(options?: CpuReadOptions): Promise<Float32Array> {
     const e = this.#e;
-    if (e !== 'f32' && e !== 'unorm8' && e !== 'snorm8')
-      return Promise.reject(
-        new TypeError(
+    return this.#ordered('readFloats', options, () => {
+      if (e !== 'f32' && e !== 'unorm8' && e !== 'snorm8')
+        throw new TypeError(
           `readFloats() takes a float, unorm or snorm format; a ${this.format} texture holds integers, which read() gives as bytes.`,
-        ),
+        );
+      return Float32Array.from(this.#level(options?.mipLevel ?? 0) as ArrayLike<number>, (v) =>
+        decode(e, v),
       );
-    return Promise.resolve(
-      Float32Array.from(this.texels as ArrayLike<number>, (v) => decode(e, v)),
-    );
+    });
+  }
+
+  #ordered<T>(call: string, options: CpuReadOptions | undefined, take: () => T): Promise<T> {
+    try {
+      textureTarget(call, this.#shape(), options);
+      if (!kernelQueue.busy()) return Promise.resolve(take());
+      return kernelQueue.run(async () => take());
+    } catch (err) {
+      return Promise.reject(err as Error);
+    }
+  }
+
+  write(data: ArrayBufferView, options?: CpuWriteOptions): void {
+    const { bytes, region } = planWrite(this.#shape(), data, options);
+    if (!kernelQueue.busy()) {
+      this.#put(bytes, region);
+      return;
+    }
+    const copy = bytes.slice();
+    void kernelQueue.run(async () => this.#put(copy, region));
+  }
+
+  #put(bytes: Uint8Array, region: TextureRegion): void {
+    const texel = this.#n * BYTES[this.#e];
+    const level = this.#level(region.mipLevel);
+    const memory = new Uint8Array(level.buffer, level.byteOffset, level.byteLength);
+    const row = region.width * texel;
+    for (let y = 0; y < region.height; y++)
+      memory.set(
+        bytes.subarray(y * row, (y + 1) * row),
+        ((region.origin[1] + y) * levelSize(this.width, region.mipLevel) + region.origin[0]) *
+          texel,
+      );
+  }
+
+  #shape(): TextureShape {
+    return {
+      format: this.format,
+      width: this.width,
+      height: this.height,
+      levels: this.levels,
+      layers: 1,
+      kind: undefined,
+      texel: this.#n * BYTES[this.#e],
+      snormRefused: false,
+    };
   }
 
   destroy(): void {
     // Its memory is the garbage collector's.
   }
 
-  /** The texel at `[x, y]` as a `vec4`, the nearest texel inside for a coordinate outside. */
-  load(at: readonly number[]): number[] {
-    const x = Math.min(Math.max(Math.trunc(at[0]!), 0), this.width - 1);
-    const y = Math.min(Math.max(Math.trunc(at[1]!), 0), this.height - 1);
+  #level(level: number): Texels {
+    return this.texels.subarray(this.#offsets[level]!, this.#offsets[level + 1]!);
+  }
+
+  dimensions(level = 0): [number, number] {
+    const l = this.#clamp(level);
+    return [levelSize(this.width, l), levelSize(this.height, l)];
+  }
+
+  #clamp(level: number): number {
+    return Math.min(Math.max(Math.trunc(level) || 0, 0), this.levels - 1);
+  }
+
+  load(at: readonly number[], level = 0): number[] {
+    const l = this.#clamp(level);
+    const [w, h] = this.dimensions(l);
+    const x = Math.min(Math.max(Math.trunc(at[0]!), 0), w - 1);
+    const y = Math.min(Math.max(Math.trunc(at[1]!), 0), h - 1);
     const out = [0, 0, 0, 1];
-    const base = (y * this.width + x) * this.#n;
+    const base = this.#offsets[l]! + (y * w + x) * this.#n;
     for (let c = 0; c < this.#n; c++)
       out[this.#channel(c)] = decode(this.#e, this.texels[base + c]!);
     return out;
   }
 
-  /** Store `value` at `[x, y]`, converted for the format; a coordinate outside is dropped. */
   store(at: readonly number[], value: readonly number[]): void {
     const x = Math.trunc(at[0]!);
     const y = Math.trunc(at[1]!);
@@ -230,8 +318,9 @@ function encode(e: Element, v: number): number {
 export function cpuTextureCall(name: string, args: readonly CpuValue[]): CpuValue | undefined {
   const t = args[0];
   if (!isCpuTexture(t)) return undefined;
-  if (name === 'textureDimensions') return [t.width, t.height];
-  if (name === 'textureLoad' || name === 'textureLoadU') return t.load(args[1] as number[]);
+  if (name === 'textureDimensions') return t.dimensions((args[1] as number | undefined) ?? 0);
+  if (name === 'textureLoad' || name === 'textureLoadU')
+    return t.load(args[1] as number[], (args[2] as number | undefined) ?? 0);
   if (name === 'textureStore') {
     t.store(args[1] as number[], args[2] as number[]);
     return 0;

@@ -6974,7 +6974,7 @@ describe('a trip count the device holds, on a recording device (change 0094, Rul
     expect(await m.sumTo!(words(2), Float32Array.of(1, 2, 4))).toBe(3);
     expect(gpu.flow).toEqual([]);
     expect(rangeGenerated.view).toContain(
-      'It runs on the CPU: loop 1 reduces "s" over a trip count it reads from an array',
+      'It runs on the CPU only: loop 1 reduces "s" over a trip count it reads from an array',
     );
   });
 

@@ -18,6 +18,8 @@ import {
 } from '../program.js';
 import type { RhiBindResource, RhiBuffer, RhiRenderPass } from '../../rhi/rhi.js';
 import type { GlDrawing } from './drawing.js';
+import { checkGeometry, drawGeometry, snapshotGeometry } from '../geometry.js';
+import { checkGlGeometryLimits } from './geometry-limits.js';
 import { notPassRefusal } from '../program/host-pass-encoder.js';
 import type { Built, DrawRun } from './pipeline-types.js';
 import { textureOf, samplerOf } from './draw-handles.js';
@@ -62,15 +64,8 @@ export class GlRenderPipelineImpl implements RenderPipeline {
     if (!(target instanceof GlPass))
       throw new TypeError(`draw() on WebGL2 records into a frame's pass; got ${describe(target)}.`);
     const entry = this.fs ?? this.vs;
-    if (
-      typeof geometry !== 'object' ||
-      geometry === null ||
-      !Number.isInteger(geometry.count) ||
-      geometry.count < 0
-    )
-      throw new TypeError(
-        `"${entry.name}"${at(entry)}: the geometry needs a whole-number count; got ${describe(geometry)}.`,
-      );
+    checkGeometry(entry, geometry, this.vs.vertex?.arrayStride);
+    checkGlGeometryLimits(geometry);
     checkPassFit(entry.name, this.depth, this.writes, target);
     const [near, far] = target.range;
     if (this.writesFragDepth && (near !== 0 || far !== 1))
@@ -84,7 +79,7 @@ export class GlRenderPipelineImpl implements RenderPipeline {
       this.depth?.stencil === undefined
         ? undefined
         : (this.stencilReference ?? target.stencilReference);
-    const run = this.#record(entry, bindings, geometry, blend, reference, target);
+    const run = this.#record(entry, bindings, snapshotGeometry(geometry), blend, reference, target);
     if ((this.sampleMask & 1) === 0) return;
     target.declared = this.blendConstant !== undefined;
     target.add(run);
@@ -191,8 +186,6 @@ export class GlRenderPipelineImpl implements RenderPipeline {
       const state = residentState(g);
       if (state !== undefined) residents.push(state);
     }
-    const count = geometry.count;
-    const instances = geometry.instances ?? 1;
     const { pipeline, layout } = this.built;
     const run = (p: RhiRenderPass): void => {
       const made: RhiBuffer[] = [];
@@ -210,8 +203,7 @@ export class GlRenderPipelineImpl implements RenderPipeline {
       if (ib !== undefined) p.setIndexBuffer(ib.buffer, ib.format);
       if (blend !== undefined) p.setBlendConstant(blend);
       if (reference !== undefined) p.setStencilReference(reference);
-      if (ib === undefined) p.draw(count, instances);
-      else p.drawIndexed(count, instances);
+      drawGeometry(p, geometry);
       for (const o of made) rhi.destroyBuffer(o);
     };
     return { run, residents };

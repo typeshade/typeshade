@@ -5,8 +5,15 @@ import { TextureImpl, type TextureOptions } from '../resources.js';
 
 export class CpuMemoryTexture extends TextureImpl {
   [CPU_MEMORY](): Promise<CpuMemory> {
-    const { buffer } = (this.handle as BackendTexture).bytes;
-    const texture = new CpuTexture(this.width, this.height, this.format, buffer as ArrayBuffer);
+    const backend = this.handle as BackendTexture;
+    const { buffer } = backend.bytes;
+    const texture = new CpuTexture(
+      this.width,
+      this.height,
+      this.format,
+      buffer as ArrayBuffer,
+      backend.mipLevelCount,
+    );
     return Promise.resolve({ texture, flush: () => Promise.resolve() });
   }
 }

@@ -13,6 +13,13 @@ import type {
 } from '../rhi.js';
 import type { GlFormat } from './format.js';
 
+export interface RebasedEntry {
+  readonly native: WebGLBuffer;
+  count: number;
+  type: number;
+  valid: boolean;
+}
+
 export class GlBuffer implements RhiBuffer {
   readonly __rhi = 'buffer' as const;
   destroyed = false;
@@ -21,6 +28,7 @@ export class GlBuffer implements RhiBuffer {
   padded = -1;
   readonly textures = new Map<number, WebGLTexture>();
   first: { readonly native: WebGLBuffer; key: string; count: number } | undefined;
+  readonly rebased = new Map<string, RebasedEntry>();
 
   constructor(
     readonly size: number,
@@ -34,6 +42,7 @@ export class GlBuffer implements RhiBuffer {
   markChanged(): void {
     this.staleBuffer = this.staleTexture = true;
     if (this.first !== undefined) this.first.key = '';
+    for (const entry of this.rebased.values()) entry.valid = false;
   }
 }
 
@@ -46,17 +55,33 @@ export class GlTexture implements RhiTexture {
     readonly format: string,
     readonly fmt: GlFormat | undefined,
     readonly screen = false,
+    readonly mipLevelCount = 1,
   ) {}
+  readonly layers = 1;
 }
 
 export class GlView implements RhiTextureView {
   readonly __rhi = 'view' as const;
-  constructor(readonly texture: GlTexture) {}
+  constructor(
+    readonly texture: GlTexture,
+    readonly baseMipLevel = 0,
+    readonly mipLevelCount = 1,
+  ) {}
 }
 
 export class GlSampler implements RhiSampler {
   readonly __rhi = 'sampler' as const;
-  constructor(readonly native: WebGLSampler) {}
+  #mip: WebGLSampler | undefined;
+
+  constructor(
+    readonly native: WebGLSampler,
+    private readonly makeMip: (() => WebGLSampler) | undefined = undefined,
+  ) {}
+
+  forLevels(levels: number): WebGLSampler {
+    if (levels < 2 || this.makeMip === undefined) return this.native;
+    return (this.#mip ??= this.makeMip());
+  }
 }
 
 export class GlModule implements RhiShaderModule {

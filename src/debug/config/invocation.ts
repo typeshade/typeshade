@@ -27,9 +27,9 @@ export function resolveInvocation(
 ): CpuValue[] {
   const declared = declaredBuiltins(decl, structs);
   const supplied = { ...invocation };
-  delete (supplied as Record<string, unknown>).inputs;
+  delete (supplied as Record<string, unknown>)['inputs'];
   const dispatch = invocation.dispatch;
-  delete (supplied as Record<string, unknown>).dispatch;
+  delete (supplied as Record<string, unknown>)['dispatch'];
   if (dispatch !== undefined) {
     const bad =
       !Array.isArray(dispatch) || dispatch.length !== 3 || dispatch.some((n) => !Number.isFinite(n))

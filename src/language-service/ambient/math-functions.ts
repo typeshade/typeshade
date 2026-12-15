@@ -104,17 +104,17 @@ const freeMath = FREE_MATH_NAMES.map((name) => {
   return sig
     .split('\n')
     .map((line) => {
-      const match = line.match(/^declare function (\w+)/);
-      if (!match) return line;
-      const doc = FUNCTION_DOCS[match[1]];
+      const declared = line.match(/^declare function (\w+)/)?.[1];
+      if (declared === undefined) return line;
+      const doc = FUNCTION_DOCS[declared];
       if (!doc) return line;
       return `${renderJSDoc(doc)}\n${line}`;
     })
     .join('\n');
 }).join('\n');
 
-const randomDeclaration = FUNCTION_DOCS.random
-  ? `${renderJSDoc(FUNCTION_DOCS.random)}\ndeclare function random(seed: f32 | vec2 | vec3): f32`
+const randomDeclaration = FUNCTION_DOCS['random']
+  ? `${renderJSDoc(FUNCTION_DOCS['random'])}\ndeclare function random(seed: f32 | vec2 | vec3): f32`
   : 'declare function random(seed: f32 | vec2 | vec3): f32';
 
 const langConsts = LANG_CONST_NAMES.map((name) => {

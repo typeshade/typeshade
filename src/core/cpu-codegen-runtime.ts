@@ -135,7 +135,7 @@ export interface CodegenRuntime {
  *  `gpuStubs` of `compileModule`) and where a `console.*` call goes. */
 export interface CodegenRuntimeOptions {
   readonly gpuStubs?: boolean;
-  readonly consoleSink?: ConsoleSink;
+  readonly consoleSink?: ConsoleSink | undefined;
   readonly overrides?: Readonly<Record<string, CpuValue>>;
 }
 

@@ -142,7 +142,9 @@ describe('a gather local is minted off every module-scope name', () => {
       const compiled = compile(source);
       expect(compiled.diagnostics).toEqual([]);
       const { vertex } = preserved(() => emitGlslStages(compiled.module));
-      expect(vertex).toContain('uint seg_id_in0 = uint(gl_InstanceID);');
+      expect(vertex).toContain(
+        'uint seg_id_in0 = (uint(gl_InstanceID) + typeshade_first_instance);',
+      );
       expect(vertex).toContain('seg_id = seg_id_in0;');
     });
   }

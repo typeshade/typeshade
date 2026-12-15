@@ -16,7 +16,7 @@ import { kernelTree, reductionIdentity, ScatterRun } from './kernel-tree.js';
 import { cpuTextureCall } from './cpu-texture.js';
 import {
   type CpuValue,
-  FIELD_IDX,
+  fieldIndex,
   isArr,
   applyBin,
   BUILTINS,
@@ -79,7 +79,7 @@ interface Ctx {
    *  instead of throwing. OFF by default — plausible-wrong is the worst failure
    *  mode for a reference backend. */
   gpuStubs: boolean;
-  consoleSink?: ConsoleSink;
+  consoleSink?: ConsoleSink | undefined;
   /** The loops a kernel function's reduction is combined in the tree order by (Rule 7.2),
    *  and whether an `f32` combine rounds. */
   trees?: ReadonlyMap<Stmt, TreeLoop>;
@@ -147,8 +147,8 @@ function evalExpr(e: Expr, env: Map<string, CpuValue>, ctx: Ctx): CpuValue {
     case 'param':
     case 'varref': {
       if (env.has(e.name)) return env.get(e.name) as CpuValue;
-      if (e.name in ctx.bindings) return ctx.bindings[e.name];
-      if (e.name in ctx.vars) return ctx.vars[e.name];
+      if (e.name in ctx.bindings) return ctx.bindings[e.name] as CpuValue;
+      if (e.name in ctx.vars) return ctx.vars[e.name] as CpuValue;
       throw new Error(`typeshade/cpu: unbound ${e.name}`);
     }
     case 'binop': {
@@ -300,10 +300,10 @@ function evalExpr(e: Expr, env: Map<string, CpuValue>, ctx: Ctx): CpuValue {
       const base = evalExpr(e.base, env, ctx);
       if (isArr(base)) {
         // Multi-char swizzle (.rgb / .xy) → a new vector; single → a scalar.
-        if (e.field.length > 1) return [...e.field].map((c) => base[FIELD_IDX[c]!] as number);
-        return base[FIELD_IDX[e.field]] as CpuValue;
+        if (e.field.length > 1) return [...e.field].map((c) => base[fieldIndex(c)] as number);
+        return base[fieldIndex(e.field)] as CpuValue;
       }
-      return (base as Record<string, CpuValue>)[e.field];
+      return (base as Record<string, CpuValue>)[e.field] as CpuValue;
     }
     case 'construct': {
       // Array literal: keep each element intact (array<vec2,N> → [[x,y],…]).
@@ -355,7 +355,7 @@ function evalExpr(e: Expr, env: Map<string, CpuValue>, ctx: Ctx): CpuValue {
       const i = evalExpr(e.idx, env, ctx) as number;
       // `m[j]` is COLUMN j, which is `rows` components of a flat list — not `base[j]`.
       if (e.base.type.kind === 'mat') return matColumn(base as number[], i, e.base.type.rows);
-      return base[i];
+      return base[i] as CpuValue;
     }
     case 'matchExpr': {
       // CPU semantics mirror the WGSL pre-emit lowering: evaluate the
@@ -398,7 +398,7 @@ function refOf(target: Expr, env: Map<string, CpuValue>, ctx: Ctx): Place {
   }
   if (target.op === 'member') {
     const base = evalExpr(target.base, env, ctx);
-    const key: string | number = isArr(base) ? FIELD_IDX[target.field]! : target.field;
+    const key: string | number = isArr(base) ? fieldIndex(target.field) : target.field;
     const obj = base as unknown as Record<string | number, CpuValue>;
     return {
       get: () => obj[key] as CpuValue,
@@ -494,7 +494,7 @@ function setLValue(target: Expr, value: CpuValue, env: Map<string, CpuValue>, ct
   }
   if (target.op === 'member') {
     const base = evalExpr(target.base, env, ctx);
-    if (isArr(base)) base[FIELD_IDX[target.field]] = value as number;
+    if (isArr(base)) base[fieldIndex(target.field)] = value as number;
     else (base as Record<string, CpuValue>)[target.field] = value;
     return;
   }
@@ -779,7 +779,7 @@ export function compileModule(
   opts?: {
     gpuStubs?: boolean;
     precision?: CpuPrecision;
-    consoleSink?: ConsoleSink;
+    consoleSink?: ConsoleSink | undefined;
     overrides?: Readonly<Record<string, CpuValue>>;
   },
 ): CpuModule {
@@ -832,7 +832,7 @@ export function compileModule(
     const inout = f.params.some((p) => p.mode === 'inout');
     ctx.fns[f.name] = (...args: CpuValue[]): CpuValue => {
       const env = new Map<string, CpuValue>();
-      f.params.forEach((p, i) => env.set(p.name, copies[i] ? cloneValue(args[i]!) : args[i]));
+      f.params.forEach((p, i) => env.set(p.name, copies[i] ? cloneValue(args[i]!) : args[i]!));
       const r = execBody(f.body, env, ctx);
       if (inout) inoutReturn.values = f.params.map((p) => env.get(p.name) as CpuValue);
       // Unread placeholder: a void (ret: voidT) fn is invoked as a STATEMENT — its value

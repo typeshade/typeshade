@@ -44,29 +44,34 @@ export interface Diagnostic {
   readonly message: string;
   /** Name of the function the problem was found in, when the rule reported one. Module-level
    *  problems leave it unset. */
-  readonly fn?: string;
+  readonly fn?: string | undefined;
   /** Stable diagnostic code (`SD####`) from {@link CODES}, for tooling and documentation
    *  links. */
-  readonly code?: string;
+  readonly code?: string | undefined;
   /** Where in the authored TypeScript the offending node was built. Present only when source
    *  tracing ({@link setSourceTracing}) was on at the time. */
-  readonly loc?: SourceLoc;
+  readonly loc?: SourceLoc | undefined;
   /** One-line suggestion for how to fix the problem. */
-  readonly hint?: string;
+  readonly hint?: string | undefined;
 }
 
 /** What a rule is handed: the module under analysis, a `report` bound to this rule,
  *  and this rule's options (from LintConfig.options[ruleId]) — e.g. a threshold. */
 export interface RuleContext {
   readonly module: ModuleDecl;
-  readonly options?: Readonly<Record<string, unknown>>;
+  readonly options?: Readonly<Record<string, unknown>> | undefined;
   /** Report a diagnostic. `node` (the offending Stmt/Expr/FuncDecl) lets the engine
    *  resolve a source `loc` via the authored-location side-table; `code`/`hint` enrich
    *  the diagnostic for `diagnose()`/`formatReport`. All optional — existing rules that
    *  pass only `{ fn }` (or nothing) are unaffected. */
   report(
     message: string,
-    opts?: { fn?: string; node?: object; code?: string; hint?: string },
+    opts?: {
+      fn?: string | undefined;
+      node?: object;
+      code?: string | undefined;
+      hint?: string | undefined;
+    },
   ): void;
 }
 
@@ -114,9 +119,9 @@ export interface LintRule {
  */
 export interface LintConfig {
   /** Per-rule severity override (e.g. demote a rule to 'warning' or 'off'). */
-  readonly severity?: Readonly<Record<string, Severity>>;
+  readonly severity?: Readonly<Record<string, Severity>> | undefined;
   /** Per-rule options, keyed by rule id (e.g. `{ 'param-count': { max: 8 } }`). */
-  readonly options?: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
+  readonly options?: Readonly<Record<string, Readonly<Record<string, unknown>>>> | undefined;
 }
 
 // ── Single-pass IR traversal (depth-first; statements then their sub-expressions) ──

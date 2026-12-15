@@ -23,7 +23,13 @@ function recording(options: { error?: string } = {}) {
       destroy: record('buffer.destroy'),
     };
   };
-  const pass = { setPipeline() {}, draw() {}, dispatchWorkgroups() {}, end() {} };
+  const pass = {
+    setPipeline() {},
+    draw: record('draw'),
+    drawIndexed: record('drawIndexed'),
+    dispatchWorkgroups() {},
+    end() {},
+  };
   const encoder = {
     beginRenderPass: record('beginRenderPass', () => pass),
     beginComputePass: record('beginComputePass', () => pass),
@@ -45,6 +51,8 @@ function recording(options: { error?: string } = {}) {
       width: (d as { size: number[] }).size[0],
       height: (d as { size: number[] }).size[1],
       format: (d as { format: string }).format,
+      mipLevelCount: (d as { mipLevelCount?: number }).mipLevelCount ?? 1,
+      depthOrArrayLayers: (d as { size: number[] }).size[2],
       createView: record('createView', () => ({ view: true })),
       destroy: record('texture.destroy'),
     })),
@@ -135,9 +143,9 @@ describe('the WebGPU backend of the RHI', () => {
       [{ size: [1, 1, 1], format: 'rgba8unorm', usage: 0x04 | 0x02 }],
     ]);
     expect([t.width, t.height, t.format]).toEqual([4, 2, 'rgba16float']);
-    const pixel = new Uint8Array([255, 255, 255, 255]);
-    rhi.writeTexture(t, pixel, 4, 1, 1);
-    expect(args('writeTexture')).toEqual([[{ texture: t }, pixel, { bytesPerRow: 4 }, [1, 1, 1]]]);
+    const pixel = new Uint8Array(8).fill(255);
+    rhi.writeTexture(t, pixel, { bytesPerRow: 8, width: 1, height: 1 });
+    expect(args('writeTexture')).toEqual([[{ texture: t }, pixel, { bytesPerRow: 8 }, [1, 1, 1]]]);
     expect(rhi.createView(t)).toEqual({ view: true });
     rhi.destroyTexture(t);
     expect(args('texture.destroy')).toHaveLength(1);
@@ -161,6 +169,210 @@ describe('the WebGPU backend of the RHI', () => {
     expect(out).toHaveLength(3 * 4 * 2);
     expect([...out.subarray(0, 8)]).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
     expect(args('buffer.destroy')).toHaveLength(1);
+  });
+
+  it('makes a texture of mip levels, and views, writes and reads one level of it', async () => {
+    const { native, args } = recording();
+    const rhi = webgpuDevice(native);
+    const t = rhi.createTexture({
+      size: [8, 4, 1],
+      format: 'rgba8unorm',
+      mipLevelCount: 4,
+      usage: ['sampled', 'copy-dst', 'copy-src'],
+    });
+    expect(args('createTexture')).toEqual([
+      [{ size: [8, 4, 1], format: 'rgba8unorm', mipLevelCount: 4, usage: 0x04 | 0x02 | 0x01 }],
+    ]);
+    expect(t.mipLevelCount).toBe(4);
+    rhi.createView(t);
+    rhi.createView(t, { baseMipLevel: 1 });
+    rhi.createView(t, { baseMipLevel: 2, mipLevelCount: 2 });
+    expect(args('createView')).toEqual([
+      [],
+      [{ baseMipLevel: 1, mipLevelCount: 3 }],
+      [{ baseMipLevel: 2, mipLevelCount: 2 }],
+    ]);
+    const texel = new Uint8Array(32 * 4);
+    rhi.writeTexture(t, texel, { bytesPerRow: 8, width: 2, height: 1, mipLevel: 2 });
+    rhi.writeTexture(t, texel, { bytesPerRow: 32, width: 8, height: 4 });
+    expect(args('writeTexture')).toEqual([
+      [{ texture: t, mipLevel: 2 }, texel, { bytesPerRow: 8 }, [2, 1, 1]],
+      [{ texture: t }, texel, { bytesPerRow: 32 }, [8, 4, 1]],
+    ]);
+    await rhi.readTexture(t, 4, { mipLevel: 1 });
+    expect(args('copyTextureToBuffer')).toEqual([
+      [{ texture: t, mipLevel: 1 }, { buffer: expect.anything(), bytesPerRow: 256 }, [4, 2, 1]],
+    ]);
+    await rhi.readTexture(t, 4, { mipLevel: 3 });
+    expect(args('copyTextureToBuffer')[1]![2]).toEqual([1, 1, 1]);
+  });
+
+  it('refuses a mip level, a view range and a mip count that the texture cannot have', async () => {
+    const { native } = recording();
+    const rhi = webgpuDevice(native);
+    const t = rhi.createTexture({
+      size: [8, 4, 1],
+      format: 'rgba8unorm',
+      mipLevelCount: 4,
+      usage: ['sampled'],
+    });
+    const px = new Uint8Array(4);
+    expect(() =>
+      rhi.writeTexture(t, px, { bytesPerRow: 4, width: 1, height: 1, mipLevel: 4 }),
+    ).toThrow('writeTexture: mip level 4 is not one of the 4 levels of this texture.');
+    await expect(rhi.readTexture(t, 4, { mipLevel: -1 })).rejects.toThrow(
+      'readTexture: mip level -1 is not one of the 4 levels of this texture.',
+    );
+    expect(() => rhi.createView(t, { baseMipLevel: 3, mipLevelCount: 2 })).toThrow(
+      'The view of mip levels 3 to 4 is not in this texture, which has 4 mip levels.',
+    );
+    expect(() => rhi.createView(t, { mipLevelCount: 0 })).toThrow(TypeError);
+    const make =
+      (mipLevelCount: number, extra: object = {}) =>
+      () =>
+        rhi.createTexture({
+          size: [8, 4, 1],
+          format: 'rgba8unorm',
+          mipLevelCount,
+          usage: ['sampled'],
+          ...extra,
+        });
+    expect(make(0)).toThrow('A texture of 8x4 has 1 to 4 mip levels, got 0.');
+    expect(make(5)).toThrow('A texture of 8x4 has 1 to 4 mip levels, got 5.');
+    expect(make(2, { sampleCount: 4 })).toThrow('A multisampled texture has one mip level, got 2.');
+    expect(make(2, { size: [8, 4, 2] })).toThrow(
+      'A 3D or layered texture with more than one mip level is not supported yet.',
+    );
+    expect(make(2, { dimension: '3d' })).toThrow(
+      'A 3D or layered texture with more than one mip level is not supported yet.',
+    );
+  });
+
+  it('passes the LOD clamps and the mip filter to the sampler, and refuses an inverted clamp', () => {
+    const { native, args } = recording();
+    const rhi = webgpuDevice(native);
+    const base = {
+      magFilter: 'linear',
+      minFilter: 'linear',
+      mipmapFilter: 'linear',
+      addressModeU: 'repeat',
+      addressModeV: 'repeat',
+      addressModeW: 'repeat',
+    } as const;
+    rhi.createSampler({ ...base, lodMinClamp: 1, lodMaxClamp: 3 });
+    expect(args('createSampler')).toEqual([[{ ...base, lodMinClamp: 1, lodMaxClamp: 3 }]]);
+    expect(() => rhi.createSampler({ ...base, lodMinClamp: 4, lodMaxClamp: 3 })).toThrow(
+      'createSampler: the lod clamps 4..3 are not a range from 0.',
+    );
+    expect(() => rhi.createSampler({ ...base, lodMinClamp: 33 })).toThrow(
+      'createSampler: the lod clamps 33..32 are not a range from 0.',
+    );
+    expect(() => rhi.createSampler({ ...base, lodMinClamp: -1 })).toThrow(
+      'createSampler: the lod clamps -1..32 are not a range from 0.',
+    );
+    expect(() => rhi.createSampler({ ...base, lodMaxClamp: Number.NaN })).toThrow(
+      'createSampler: the lod clamps 0..NaN are not a range from 0.',
+    );
+    expect(() => rhi.createSampler({ ...base, lodMinClamp: Number.NaN })).toThrow(TypeError);
+  });
+
+  it('writes and reads one layer, origin and level with the exact native calls', async () => {
+    const { native, args } = recording();
+    const rhi = webgpuDevice(native);
+    const t = rhi.createTexture({ size: [8, 4, 3], format: 'rgba8unorm', usage: ['copy-dst'] });
+    const px = new Uint8Array(64);
+    rhi.writeTexture(t, px, { bytesPerRow: 16, width: 4, height: 2, layer: 2 });
+    rhi.writeTexture(t, px, { bytesPerRow: 16, width: 4, height: 2, origin: [4, 2] });
+    rhi.writeTexture(t, px, { bytesPerRow: 16, width: 2, height: 2, layer: 1, origin: [1, 0] });
+    expect(args('writeTexture')).toEqual([
+      [{ texture: t, origin: [0, 0, 2] }, px, { bytesPerRow: 16 }, [4, 2, 1]],
+      [{ texture: t, origin: [4, 2, 0] }, px, { bytesPerRow: 16 }, [4, 2, 1]],
+      [{ texture: t, origin: [1, 0, 1] }, px, { bytesPerRow: 16 }, [2, 2, 1]],
+    ]);
+    await rhi.readTexture(t, 4, { layer: 2 });
+    expect(args('copyTextureToBuffer')).toEqual([
+      [
+        { texture: t, origin: [0, 0, 2] },
+        { buffer: expect.anything(), bytesPerRow: 256 },
+        [8, 4, 1],
+      ],
+    ]);
+  });
+
+  it('refuses a layer, an origin and a size that the texture cannot take', async () => {
+    const { native, args } = recording();
+    const rhi = webgpuDevice(native);
+    const t = rhi.createTexture({ size: [4, 4, 2], format: 'rgba8unorm', usage: ['copy-dst'] });
+    const px = new Uint8Array(64);
+    const write = (region: object) => () =>
+      rhi.writeTexture(t, px, { bytesPerRow: 16, width: 2, height: 2, ...region });
+    expect(write({ layer: 2 })).toThrow(
+      new TypeError('writeTexture: layer 2 is not one of the 2 layers of this texture.'),
+    );
+    expect(write({ layer: -1 })).toThrow(
+      'writeTexture: layer -1 is not one of the 2 layers of this texture.',
+    );
+    expect(write({ layer: 0.5 })).toThrow(
+      'writeTexture: layer 0.5 is not one of the 2 layers of this texture.',
+    );
+    expect(write({ origin: [3, 3] })).toThrow(
+      new TypeError('writeTexture: the region 3, 3, 2x2 is outside level 0, which is 4x4.'),
+    );
+    expect(write({ origin: [-1, 0] })).toThrow(
+      new TypeError('writeTexture: the origin -1, 0 is not a pair of whole numbers of 0 or more.'),
+    );
+    expect(write({ origin: [0, 1.5] })).toThrow(
+      'writeTexture: the origin 0, 1.5 is not a pair of whole numbers of 0 or more.',
+    );
+    expect(write({ width: 0 })).toThrow(
+      new TypeError(
+        'writeTexture: a 0x2 region has no texels: each side is a whole number of 1 or more.',
+      ),
+    );
+    expect(write({ height: 0 })).toThrow('writeTexture: a 2x0 region has no texels');
+    await expect(rhi.readTexture(t, 4, { layer: 5 })).rejects.toThrow(
+      'readTexture: layer 5 is not one of the 2 layers of this texture.',
+    );
+    expect(args('writeTexture')).toEqual([]);
+    expect(args('copyTextureToBuffer')).toEqual([]);
+  });
+
+  it('refuses a write region larger than its level, and a zero-size texture, with plain words', () => {
+    const { native } = recording();
+    const rhi = webgpuDevice(native);
+    const t = rhi.createTexture({
+      size: [4, 4, 1],
+      format: 'rgba8unorm',
+      mipLevelCount: 3,
+      usage: ['sampled', 'copy-dst'],
+    });
+    const px = new Uint8Array(64);
+    expect(() =>
+      rhi.writeTexture(t, px, { bytesPerRow: 16, width: 4, height: 4, mipLevel: 1 }),
+    ).toThrow('writeTexture: the region 0, 0, 4x4 is outside level 1, which is 2x2.');
+    expect(() => rhi.writeTexture(t, px, { bytesPerRow: 16, width: 2, height: 5 })).toThrow(
+      TypeError,
+    );
+    expect(() =>
+      rhi.writeTexture(t, px, { bytesPerRow: 8, width: 2, height: 2, mipLevel: 1 }),
+    ).not.toThrow();
+    expect(() =>
+      rhi.createTexture({
+        size: [0, 0, 1],
+        format: 'rgba8unorm',
+        mipLevelCount: 2,
+        usage: ['sampled'],
+      }),
+    ).toThrow('A texture of 0x0 has 1 to 1 mip levels, got 2.');
+  });
+
+  it('reads the mip count of a host texture, and one of a texture of the canvas', () => {
+    const { native } = recording();
+    const rhi = webgpuDevice(native);
+    const host = { createView() {}, mipLevelCount: 5 };
+    expect(rhi.fromNative('texture', host)?.mipLevelCount).toBe(5);
+    const canvas = { getCurrentTexture: () => ({ mipLevelCount: 1 }) };
+    expect(rhi.currentTexture(canvas as never).mipLevelCount).toBe(1);
   });
 
   it('turns a render pipeline into the descriptor WebGPU takes', async () => {
@@ -356,6 +568,15 @@ describe('the WebGPU backend of the RHI', () => {
     expect(calls.map((c) => c.name)).toContain('onSubmittedWorkDone');
   });
 
+  it('hands the offsets of a draw to the native pass as they are', () => {
+    const { native, args } = recording();
+    const p = webgpuDevice(native).createCommandEncoder().beginRenderPass({ colorAttachments: [] });
+    p.draw(3, 2, 4, 5);
+    p.drawIndexed(6, 2, 3, 4, 5);
+    expect(args('draw')).toEqual([[3, 2, 4, 5]]);
+    expect(args('drawIndexed')).toEqual([[6, 2, 3, 4, 5]]);
+  });
+
   it('gives the native encoder for the escape hatch, and takes a host encoder back', () => {
     const { native, encoder } = recording();
     const rhi = webgpuDevice(native);
@@ -410,5 +631,61 @@ describe('the WebGPU backend of the RHI', () => {
     const bare = recording().native as { destroy?: unknown };
     delete bare.destroy;
     expect(() => webgpuDevice(bare).destroy()).not.toThrow();
+  });
+});
+
+describe('the WebGPU backend with a host texture', () => {
+  const host = (layers: number, freeze = false) => {
+    const t = {
+      width: 4,
+      height: 4,
+      format: 'rgba8unorm',
+      mipLevelCount: 1,
+      depthOrArrayLayers: layers,
+      createView: () => ({}),
+      destroy: () => {},
+    };
+    return freeze ? Object.freeze(t) : t;
+  };
+
+  it('reads the layer count of the host texture and refuses layer 5 of 2', async () => {
+    const { native, args } = recording();
+    const rhi = webgpuDevice(native);
+    const t = rhi.fromNative('texture', host(2, true))!;
+    expect(() =>
+      rhi.writeTexture(t, new Uint8Array(16), { bytesPerRow: 8, width: 2, height: 1, layer: 5 }),
+    ).toThrow('writeTexture: layer 5 is not one of the 2 layers of this texture.');
+    await expect(rhi.readTexture(t, 4, { layer: 5 })).rejects.toThrow(
+      'readTexture: layer 5 is not one of the 2 layers of this texture.',
+    );
+    expect(() =>
+      rhi.writeTexture(t, new Uint8Array(16), { bytesPerRow: 8, width: 2, height: 1, layer: 1 }),
+    ).not.toThrow();
+    expect(args('writeTexture')).toHaveLength(1);
+  });
+
+  it('takes a host texture without layers as one layer', () => {
+    const { native } = recording();
+    const rhi = webgpuDevice(native);
+    const { depthOrArrayLayers: _, ...flat } = host(1);
+    const t = rhi.fromNative('texture', flat)!;
+    expect(() =>
+      rhi.writeTexture(t, new Uint8Array(16), { bytesPerRow: 8, width: 2, height: 1, layer: 1 }),
+    ).toThrow('writeTexture: layer 1 is not one of the 1 layers of this texture.');
+  });
+
+  it('refuses a short row and short data, and calls nothing', () => {
+    const { native, args } = recording();
+    const rhi = webgpuDevice(native);
+    const t = rhi.createTexture({ size: [4, 4, 1], format: 'rgba8unorm', usage: ['copy-dst'] });
+    expect(() =>
+      rhi.writeTexture(t, new Uint8Array(64), { bytesPerRow: 7, width: 2, height: 2 }),
+    ).toThrow('writeTexture: a row of 2 texels takes at least 8 bytes; bytesPerRow is 7.');
+    expect(() =>
+      rhi.writeTexture(t, new Uint8Array(15), { bytesPerRow: 8, width: 2, height: 2 }),
+    ).toThrow(
+      'writeTexture: a 2x2 region of 4-byte texels takes at least 16 bytes in rows of 8 bytes; got 15 bytes.',
+    );
+    expect(args('writeTexture')).toEqual([]);
   });
 });

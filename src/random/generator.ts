@@ -10,10 +10,14 @@ const hash32 = face.hash32 as (x: number) => number;
 const uniform = face.uniform as (word: number) => number;
 
 /**
- * A generator seeded with `seed`: each call returns the next number of `fillUniform(out, seed)`,
- * `uniform(hash32(seed ^ i))` for `i` from 0, so the host and the device draw the same sequence.
- * The seed is read as a 32-bit word. The counter wraps at 2^32, where `fillUniform` has no
- * element.
+ * Makes a generator that returns the numbers of `fillUniform(out, seed)` one by one, so the host
+ * and the device draw the same sequence.
+ *
+ * @param seed - A whole number from 0 to 4294967295, read as a 32-bit word. Any other value throws a
+ * `RangeError`. As in `fillUniform`, hash a seed to get independent sequences.
+ * @returns A function. Call number `i`, counted from 0, returns `uniform(hash32(seed ^ i))`, a
+ * number in `[0, 1)`.
+ * @remarks The counter wraps at 2^32, where `fillUniform` has no element.
  */
 export function generator(seed: number): () => number {
   if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff)

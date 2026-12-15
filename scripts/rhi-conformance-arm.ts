@@ -41,7 +41,9 @@ export async function rhiConformanceBundle(): Promise<string> {
  * not have (`caps.compute` is not `'native'`). The pass program runs a dispatch on WebGL2, and
  * other gates measure it.
  */
-const NOT_ON_WEBGL2 = CONFORMANCE.filter((c) => c.covers.includes('beginComputePass')).length;
+const NOT_ON_WEBGL2 = CONFORMANCE.filter(
+  (c) => c.covers.includes('beginComputePass') || c.refusedOnWebgl2 !== undefined,
+).length;
 
 /**
  * A case that needs `EXT_polygon_offset_clamp` returns skipped on a WebGL2 context without it. The

@@ -238,7 +238,7 @@ export function parseSignature(
     attrs.push(
       `@compute ${workgroupSizeAttr(shape ?? [64, 1, 1], stageInfo.workgroupSizeExpressions)}`,
     );
-  if (attrs.length) (decl as { attrs?: string[] }).attrs = attrs;
+  if (attrs.length) (decl as { attrs?: readonly string[] }).attrs = attrs;
   const written = returnBuiltinOf(node.type);
   if (refusedResult) {
     return decl;

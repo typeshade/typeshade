@@ -29,10 +29,10 @@ export interface LiftedThis {
   readonly receiver?: {
     readonly type: ShaderType;
     readonly mode: 'param' | 'inout';
-    readonly superMethods?: ReadonlyMap<string, string>;
+    readonly superMethods?: ReadonlyMap<string, string> | undefined;
   };
   readonly staticOwner?: string;
-  readonly staticSuper?: ReadonlyMap<string, string>;
+  readonly staticSuper?: ReadonlyMap<string, string> | undefined;
   readonly bindsThis: boolean;
   readonly shown: string;
 }

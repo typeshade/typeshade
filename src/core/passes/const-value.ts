@@ -11,7 +11,7 @@ export interface Env {
   readonly consts: ReadonlyMap<string, Components>;
   readonly locals?: ReadonlyMap<string, Components>;
   readonly memo?: WeakMap<Expr, Components | null>;
-  readonly round?: (x: number) => number;
+  readonly round?: ((x: number) => number) | undefined;
 }
 
 const SAME =
@@ -193,8 +193,9 @@ function floatCall(
   env: Env,
 ): Components | undefined {
   const args = e.args.map((a) => constValue(a, env));
-  const [a, b = a] = args as Components[];
+  const [a, second] = args as Components[];
   if (!a || args.includes(undefined)) return undefined;
+  const b = second ?? a;
   const { fn } = e;
   const d = OUTSIDE_DOMAIN[fn] as ((a: number, b: number) => boolean) | undefined;
   const f =

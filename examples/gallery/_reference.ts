@@ -168,6 +168,12 @@ function looped(): Record<string, Expected> {
   };
 }
 
+function at(xs: readonly number[], i: number): number {
+  const x = xs[i];
+  if (x === undefined) throw new Error(`reference: no element ${i}`);
+  return x;
+}
+
 function fallen(): Record<string, Expected> {
   const { count, dt } = INPUTS.fall;
   const pos: number[] = [];
@@ -176,10 +182,10 @@ function fallen(): Record<string, Expected> {
     const p = [i, 0.0625 * (i % 4), 0.5 * i, 1];
     const v = [0.5, i % 2 === 0 ? -2 : 3, 0.25 * i, 0];
     const w = v.map((x, axis) => x + (axis === 1 ? -9.8 * dt : 0));
-    const q = p.map((x, axis) => x + w[axis] * dt);
-    if (q[1] < 0) {
-      q[1] = -q[1];
-      w[1] = -w[1] * 0.8;
+    const q = p.map((x, axis) => x + at(w, axis) * dt);
+    if (at(q, 1) < 0) {
+      q[1] = -at(q, 1);
+      w[1] = -at(w, 1) * 0.8;
     }
     pos.push(...q);
     vel.push(...w);
@@ -194,12 +200,12 @@ function ticked(): Record<string, Expected> {
   for (let i = 0; i < count; i++) {
     const slow = i % 7 === 6;
     const v = [slow ? 0.002 : 0.5 + 0.25 * (i % 3), slow ? 0.004 : i % 3 === 0 ? -2 : 1];
-    const p = [0.5 * i + v[0] * delta, 0.125 + 0.25 * (i % 4) + v[1] * delta];
-    if (p[1] < 0) {
-      p[1] = -p[1];
-      v[1] = -v[1] * 0.8;
+    const p = [0.5 * i + at(v, 0) * delta, 0.125 + 0.25 * (i % 4) + at(v, 1) * delta];
+    if (at(p, 1) < 0) {
+      p[1] = -at(p, 1);
+      v[1] = -at(v, 1) * 0.8;
     }
-    if (Math.hypot(v[0], v[1]) < 0.01) v.fill(0);
+    if (Math.hypot(at(v, 0), at(v, 1)) < 0.01) v.fill(0);
     pos.push(...p);
     vel.push(...v);
   }

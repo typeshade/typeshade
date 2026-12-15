@@ -22,7 +22,7 @@ export interface UniformityViolation {
   readonly isDerivativeBuiltin: boolean;
   readonly cause: string;
   readonly via: Via;
-  readonly span?: SourceSpan;
+  readonly span?: SourceSpan | undefined;
   readonly call: Extract<Expr, { op: 'call' }>;
 }
 
@@ -34,7 +34,7 @@ export interface UniformityObservation {
 export interface Known {
   readonly at: Uniformity;
   readonly why: string;
-  readonly via?: Via;
+  readonly via?: Via | undefined;
 }
 
 export type Env = Map<string, Known>;
@@ -70,12 +70,12 @@ export interface Flow {
   env: Env;
   at: Uniformity;
   why: string;
-  via?: Via;
+  via?: Via | undefined;
   // Why: Tint accepts a `discard` under a non-uniform condition above a derivative, since the
   // invocation is demoted to a helper, so only a `return` diverges (measured).
   diverged: Known | undefined;
-  broke?: Exit;
-  continued?: Exit;
+  broke?: Exit | undefined;
+  continued?: Exit | undefined;
 }
 
 export interface Exit {

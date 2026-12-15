@@ -46,6 +46,12 @@
 // the limit the entry needs, where the adapter allows it, and holds the result to the journey's
 // numbers. Where the adapter allows fewer, the run reports the second half as skipped.
 //
+// A run of a tiers host (`kind: 'tiers'`, change 0050) is a host module that calls the runtime
+// alone, as an engine does, and names one program of its journey. The harness gives its `run` a
+// `tier` and the packed program, once for each tier of `tiers` (WebGPU and WebGL2), and holds
+// what `run` returns to `expected(tier)`, key by key and byte for byte. The returned `tier` must
+// be the tier asked for: a run never passes on another tier.
+//
 // A run of a fuse scope (`kind: 'fuse'`, change 0058) is a host module that calls kernel functions
 // inside `fuse()` from `typeshade/fuse`. The harness gives the page the shader modules the Vite
 // plugin generates under `typeshade({ fuse: true })`, runs the host on WebGPU, WebGL2 and the CPU
@@ -184,6 +190,7 @@ const kernels = [];
 const engines = [];
 const fuses = [];
 const limitsRuns = [];
+const tierRuns = [];
 /** The shader modules a fuse host imports, as the plugin generates them, by the URL the page
  *  asks for. */
 const hostModules = new Map();
@@ -236,6 +243,21 @@ for (const id of journeys) {
       const r = compiled.get(join(ROOT, id, run.program));
       if (r?.module)
         limitsRuns.push({
+          id: `${id}#${n}`,
+          spec,
+          run,
+          url: `/journeys/${id}/${run.host}`,
+          program: packModule(r.module),
+          offence,
+        });
+      continue;
+    }
+    if (run.kind === 'tiers') {
+      const offence = engineOffence(readFileSync(join(ROOT, id, run.host), 'utf8'));
+      if (offence) fail(`${id}#${n}`, `${run.host} ${offence}`);
+      const r = compiled.get(join(ROOT, id, run.program));
+      if (r?.module)
+        tierRuns.push({
           id: `${id}#${n}`,
           spec,
           run,
@@ -482,7 +504,12 @@ async function runOnGpu(job) {
             if (item.viewport) p.setViewport(...item.viewport);
             if (item.passBlend) p.setBlendConstant(item.passBlend);
             if (item.passStencil !== undefined) p.setStencilReference(item.passStencil);
-            p.draw(built[i], bindings, { count: item.count ?? 3 });
+            const { indices, ...offsets } = item.geometry ?? {};
+            p.draw(built[i], bindings, {
+              count: item.count ?? 3,
+              ...offsets,
+              ...(indices === undefined ? {} : { indices: new Uint16Array(indices) }),
+            });
           }
         });
       });
@@ -661,6 +688,16 @@ async function runLimits(job) {
     if (adapterHas < job.need) return { refusal, have, adapterHas, values: null };
     const values = await host.requested({ program: job.program, size: job.size });
     return { refusal, have, adapterHas, values };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+/** Runs INSIDE the page: a tiers host's run on one tier (change 0050). */
+async function runTiers(job) {
+  try {
+    const host = await import(job.url);
+    return { seen: await host.run({ tier: job.tier, program: job.program }) };
   } catch (e) {
     return { error: e instanceof Error ? e.message : String(e) };
   }
@@ -1290,6 +1327,36 @@ for (const job of limitsRuns) {
     `${bad < 0 ? 'ok  ' : 'FAIL'} ${job.id.padEnd(16)} ${job.spec.title}: the default device, ${got.have} storage buffers per stage, refuses the entry by name (R4); the adapter's ${got.adapterHas} runs it on the requested device, ${want.length} values exact`,
   );
 }
+/** The first key, in the order of `want`, whose value differs from `got`'s, as text; '' when none does. */
+function tierDifference(got, want) {
+  for (const key of new Set([...Object.keys(want), ...Object.keys(got)]))
+    if (JSON.stringify(got[key]) !== JSON.stringify(want[key]))
+      return `${key} is ${JSON.stringify(got[key])}, want ${JSON.stringify(want[key])}`;
+  return '';
+}
+for (const job of tierRuns) {
+  const { run } = job;
+  const failed = failures.length;
+  for (const tier of run.tiers) {
+    const at = `${job.id} on ${tier}`;
+    let got;
+    try {
+      got = await page.evaluate(runTiers, { url: job.url, program: job.program, tier });
+    } catch (e) {
+      fail(at, `the host threw: ${e.message.split('\n')[0]}`);
+      continue;
+    }
+    if (got.error) {
+      fail(at, `the host, on typeshade/runtime: ${got.error}`);
+      continue;
+    }
+    const off = tierDifference(got.seen, run.expected(tier));
+    if (off) fail(at, `the host saw ${off}`);
+  }
+  console.log(
+    `${failures.length === failed && !job.offence ? 'ok  ' : 'FAIL'} ${job.id.padEnd(16)} ${job.spec.title}: ${run.tiers.join(', ')}, every value exact`,
+  );
+}
 for (const job of fuses) {
   const { run } = job;
   const expected = run.expected();
@@ -1419,5 +1486,5 @@ if (failures.length > 0) {
   process.exit(1);
 }
 console.log(
-  `\n${journeys.length} journeys, ${jobs.length + kernels.length + engines.length + fuses.length + limitsRuns.length} runs: every check passed.`,
+  `\n${journeys.length} journeys, ${jobs.length + kernels.length + engines.length + fuses.length + limitsRuns.length + tierRuns.length} runs: every check passed.`,
 );

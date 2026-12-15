@@ -107,7 +107,7 @@ describe('an exported binding is read by both halves (Rule 6.1)', () => {
       "export declare const all: Omit<Buffer<Particle>, 'dispose' | keyof Disposable>;",
     );
     expect(f.view).toContain(
-      'it is a resource binding, and only a uniform of a class and a storage array of a class are host resources at milestone 1 of change 0138, so it is no host resource yet',
+      'it is a resource binding, and only a uniform of a class and a storage array of a class are host resources, so it is no host resource yet',
     );
     expect(f.view).toContain('export declare const scale: never;');
     // The entry's view still types the binding's value here. A call that takes the resource

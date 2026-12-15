@@ -27,7 +27,7 @@ export const cyclomaticComplexity: LintRule = {
   category: 'perf',
   create: (ctx) => ({
     Func(f) {
-      const max = (ctx.options?.max as number) ?? 20;
+      const max = (ctx.options?.['max'] as number) ?? 20;
       const c = decisionPoints(f.body) + 1;
       if (c > max) ctx.report(`fn '${f.name}' cyclomatic complexity ${c} > ${max}`, { fn: f.name });
     },

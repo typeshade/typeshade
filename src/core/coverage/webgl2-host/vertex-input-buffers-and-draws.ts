@@ -120,19 +120,14 @@ export const VERTEX_INPUT_BUFFERS_AND_DRAWS_ROWS: readonly Row[] = [
       'webgl:WebGLRenderingContextBase.drawElements',
     ],
     evidence:
-      'src/runtime/program.ts#Geometry; src/rhi/webgl2.ts (drawArraysInstanced, drawElementsInstanced)',
-    note: 'Geometry: count, instances, indices (uint16/uint32); a first vertex, index or instance has no form; drawRangeElements has no caller in src/',
-    webgpu: andGap(
-      typed('scripts/compile-gate.ts'),
-      2,
-      'firstVertex, baseVertex and firstInstance have no typed form',
-      633,
-    ),
+      'src/runtime/geometry.ts#Geometry; src/rhi/webgl2.ts (drawArraysInstanced, drawElementsInstanced)',
+    note: 'Geometry: count, instances, indices (uint16/uint32), firstVertex, firstIndex, baseVertex, firstInstance; drawRangeElements has no caller in src/',
+    webgpu: typed('src/runtime/geometry-offsets.test.ts', 'the four offsets'),
     webgl2: andGap(
-      typed('scripts/compile-gate.ts'),
-      2,
-      'first and base offsets (WEBGL_draw_instanced_base_vertex_base_instance) have no typed form',
-      633,
+      typed('src/runtime/geometry-offsets.test.ts', 'the four offsets'),
+      5,
+      'drawRangeElements has no caller in src/',
+      636,
     ),
   },
   {

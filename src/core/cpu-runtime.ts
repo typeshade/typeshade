@@ -5,6 +5,7 @@ export {
   type CpuValue,
   type CpuStruct,
   FIELD_IDX,
+  fieldIndex,
   isArr,
   type ElemKind,
   isAggregateType,

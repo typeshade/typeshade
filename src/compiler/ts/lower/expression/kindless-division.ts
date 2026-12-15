@@ -77,7 +77,11 @@ export function foldKindlessOrRefuse(
       );
     case 'quotient': {
       const root = node as ts.Expression;
-      const state: { peer?: ShaderType; edit?: string | null; allowed?: readonly string[] } = {};
+      const state: {
+        peer?: ShaderType | undefined;
+        edit?: string | null | undefined;
+        allowed?: readonly string[] | undefined;
+      } = {};
       const known = new Map<string, string>();
       const editIn = (type: ShaderType | undefined): string => {
         const key = type === undefined ? '' : typeKey(type);

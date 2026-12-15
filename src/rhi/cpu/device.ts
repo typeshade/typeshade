@@ -21,10 +21,15 @@ import type {
   RhiTexture,
   RhiTextureDesc,
   RhiTextureView,
+  RhiTextureTarget,
+  RhiTextureViewDesc,
+  RhiTextureWrite,
 } from '../rhi.js';
 import { FORMATS } from './format.js';
 import { CpuBuffer } from './buffer.js';
 import { CpuTexture, isContext2d, CpuCanvas, present } from './canvas.js';
+import { maxMipLevelCount } from './mip.js';
+import { checkLayer, checkMipLevel, checkRegion, checkRows } from '../texture-region.js';
 import { CpuView, CpuSampler, CpuModule, CpuBindLayout, CpuBindGroup } from './handles.js';
 import { stageOf } from './stage.js';
 import { CpuComputePipeline, CpuRenderPipeline } from './pipelines.js';
@@ -113,36 +118,85 @@ class CpuDevice implements RhiDevice {
   createTexture(desc: RhiTextureDesc): RhiTexture {
     if ((desc.sampleCount ?? 1) !== 1)
       this.#fail('A multisampled texture is not supported yet on the CPU tier (Rule 11.7).');
-    return new CpuTexture(desc.size[0], desc.size[1], desc.size[2], desc.format);
+    const [width, height, layers] = desc.size;
+    const count = desc.mipLevelCount ?? 1;
+    if (!Number.isInteger(count) || count < 1 || count > maxMipLevelCount(width, height))
+      this.#fail(
+        `createTexture: mipLevelCount ${count} is outside 1..${maxMipLevelCount(width, height)} for a ${width}x${height} texture.`,
+      );
+    if (count > 1 && (layers !== 1 || desc.dimension === '3d'))
+      this.#fail(
+        'A layered or 3D texture with more than one mip level is not supported yet on the CPU tier.',
+      );
+    return new CpuTexture(width, height, layers, desc.format, undefined, count);
   }
-  writeTexture(
-    texture: RhiTexture,
-    data: ArrayBufferView,
-    bytesPerRow: number,
-    width: number,
-    height: number,
-  ): void {
+  #checked(check: () => void): void {
+    try {
+      check();
+    } catch (error) {
+      this.#fail((error as Error).message);
+    }
+  }
+  writeTexture(texture: RhiTexture, data: ArrayBufferView, region: RhiTextureWrite): void {
     const t = texture as CpuTexture;
+    const { bytesPerRow, width, height, mipLevel = 0, layer = 0, origin = [0, 0] } = region;
+    const [x, y] = origin as [number, number];
+    this.#checked(() => {
+      checkMipLevel(t.mipLevelCount, mipLevel, 'writeTexture');
+      checkLayer(t.layers, layer, 'writeTexture');
+      checkRegion(t, mipLevel, origin, width, height, 'writeTexture');
+      checkRows(t.kind.bytes, bytesPerRow, width, height, data.byteLength, 'writeTexture');
+    });
+    const levelWidth = t.levelWidth(mipLevel);
+    const levelHeight = t.levelHeight(mipLevel);
     const src = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
-    const row = width * t.kind.bytes;
-    for (let y = 0; y < height; y++)
-      t.bytes.set(src.subarray(y * bytesPerRow, y * bytesPerRow + row), y * t.width * t.kind.bytes);
+    const texelBytes = t.kind.bytes;
+    const row = width * texelBytes;
+    const base = t.levelOffsets[mipLevel]! + layer * levelWidth * levelHeight * texelBytes;
+    const stride = levelWidth * texelBytes;
+    for (let r = 0; r < height; r++)
+      t.bytes.set(
+        src.subarray(r * bytesPerRow, r * bytesPerRow + row),
+        base + (y + r) * stride + x * texelBytes,
+      );
   }
-  readTexture(texture: RhiTexture, bytesPerTexel: number): Promise<Uint8Array> {
+  readTexture(
+    texture: RhiTexture,
+    bytesPerTexel: number,
+    target: RhiTextureTarget = {},
+  ): Promise<Uint8Array> {
     const t = texture as CpuTexture;
+    const { mipLevel = 0, layer = 0 } = target;
+    try {
+      checkMipLevel(t.mipLevelCount, mipLevel, 'readTexture');
+      checkLayer(t.layers, layer, 'readTexture');
+    } catch (error) {
+      return Promise.reject(error as Error);
+    }
     if (bytesPerTexel !== t.kind.bytes)
       return Promise.reject(
         new TypeError(
           `readTexture: a "${t.format}" texel is ${t.kind.bytes} bytes, not ${bytesPerTexel}.`,
         ),
       );
-    return Promise.resolve(t.bytes.slice(0, t.width * t.height * t.kind.bytes));
+    const size = t.levelWidth(mipLevel) * t.levelHeight(mipLevel) * t.kind.bytes;
+    const start = t.levelOffsets[mipLevel]! + layer * size;
+    return Promise.resolve(t.bytes.slice(start, start + size));
   }
   destroyTexture(texture: RhiTexture): void {
     (texture as CpuTexture).destroyed = true;
   }
-  createView(texture: RhiTexture): RhiTextureView {
-    return new CpuView(texture as CpuTexture);
+  createView(texture: RhiTexture, desc: RhiTextureViewDesc = {}): RhiTextureView {
+    const t = texture as CpuTexture;
+    const base = desc.baseMipLevel ?? 0;
+    const count = desc.mipLevelCount ?? t.mipLevelCount - base;
+    if (!Number.isInteger(base) || !Number.isInteger(count) || base < 0 || count < 1)
+      this.#fail(`createView: the mip range ${base}+${count} is not valid.`);
+    if (base + count > t.mipLevelCount)
+      this.#fail(
+        `createView: the mip range ${base}+${count} is outside a texture of ${t.mipLevelCount} levels.`,
+      );
+    return new CpuView(t, desc);
   }
   currentTexture(canvas: RhiCanvas): RhiTexture {
     const c = canvas as CpuCanvas;
@@ -153,6 +207,10 @@ class CpuDevice implements RhiDevice {
   }
 
   createSampler(desc: RhiSamplerDesc): RhiSampler {
+    const min = desc.lodMinClamp ?? 0;
+    const max = desc.lodMaxClamp ?? 32;
+    if (!(min >= 0) || !(max >= 0) || min > max)
+      this.#fail(`createSampler: the lod clamps ${min}..${max} are not a range from 0.`);
     return new CpuSampler(desc);
   }
   createShaderModule(code: string | CpuProgram): RhiShaderModule {

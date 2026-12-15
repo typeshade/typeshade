@@ -56,9 +56,9 @@ export type ParamSpec = Record<string, ShaderType>;
 type ParamAttr = {
   readonly type: ShaderType;
   readonly attr: string;
-  readonly location?: number;
-  readonly builtin?: string;
-  readonly interpolate?: string;
+  readonly location?: number | undefined;
+  readonly builtin?: string | undefined;
+  readonly interpolate?: string | undefined;
 };
 type StructParamHandle = { readonly type: ShaderType; of(node: ReadonlyNode): object };
 /** The parameter record `fn()` accepts. Each key is a parameter name and each value is one
@@ -514,7 +514,7 @@ type FnOpts = {
   stage?: 'vertex' | 'fragment' | 'compute';
   workgroupSize?: number | readonly [number, number?, number?];
   portable?: boolean;
-  retAttr?: string | { readonly attr: string; readonly builtin?: string };
+  retAttr?: string | { readonly attr: string; readonly builtin?: string | undefined };
 };
 type FnBody<P extends FnParamSpec, R extends string> = (
   p: ParamNodes<P>,
@@ -1733,11 +1733,9 @@ export function when<K extends string>(
   b: () => ReadonlyNode<K>,
   c?: () => ReadonlyNode<K>,
 ): Node<K> {
-  const arms: ReadonlyArray<readonly [ReadonlyNode<'bool'>, () => ReadonlyNode<K>]> = Array.isArray(
-    a,
-  )
-    ? a
-    : [[a as ReadonlyNode<'bool'>, b]];
+  const arms = (Array.isArray(a) ? a : [[a, b]]) as ReadonlyArray<
+    readonly [ReadonlyNode<'bool'>, () => ReadonlyNode<K>]
+  >;
   const elseVal = (Array.isArray(a) ? b : c) as () => ReadonlyNode<K>;
   const bld = currentBuilder();
   const iv = bld.inferredVar();
@@ -1747,8 +1745,10 @@ export function when<K extends string>(
     vt ??= val.type;
     currentBuilder().assign(iv.ref(val.type) as Node<K>, val);
   };
-  let chain = bld.if(arms[0][0], arm(arms[0][1]));
-  for (let k = 1; k < arms.length; k++) chain = chain.elif(arms[k][0], arm(arms[k][1]));
+  const [first, ...rest] = arms;
+  if (first === undefined) throw new Error('typeshade: when needs at least one arm');
+  let chain = bld.if(first[0], arm(first[1]));
+  for (const [cond, body] of rest) chain = chain.elif(cond, arm(body));
   chain.else(arm(elseVal));
   iv.commit(vt!);
   return iv.ref(vt!) as Node<K>;

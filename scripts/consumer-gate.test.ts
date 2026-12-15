@@ -1,9 +1,9 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path, { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { baselineOf, failuresOf } from './consumer-gate/compare.js';
+import { failuresOf } from './consumer-gate/compare.js';
 import {
   CLASS_CONFIG,
   ENTRY_CLASS,
@@ -12,20 +12,17 @@ import {
   readEntries,
 } from './consumer-gate/entries.js';
 import {
-  RATCHETED_OPTIONS,
+  SETTINGS,
   countByFile,
   diagnosticsOf,
   fileKey,
   optionsFor,
+  type Setting,
 } from './consumer-gate/run.js';
-import { readConsumerBaseline } from './consumer-gate.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
-function plantedErrors(
-  setting: 'strict' | (typeof RATCHETED_OPTIONS)[number],
-  source: string,
-): number {
+function plantedErrors(setting: Setting, source: string): number {
   const dir = mkdtempSync(join(tmpdir(), 'consumer-gate-'));
   try {
     writeFileSync(join(dir, 'planted.ts'), source);
@@ -110,67 +107,35 @@ describe('consumer gate instrument', () => {
   });
 });
 
-describe('consumer gate ratchet', () => {
+describe('consumer gate failures', () => {
   const empty = {
     strict: {},
     noUncheckedIndexedAccess: {},
     exactOptionalPropertyTypes: {},
     noPropertyAccessFromIndexSignature: {},
   };
-  const listed = {
-    noUncheckedIndexedAccess: ['src/a.ts'],
-    exactOptionalPropertyTypes: [],
-    noPropertyAccessFromIndexSignature: [],
-  };
 
-  it('passes when the failing files equal the baseline', () => {
-    expect(failuresOf({ ...empty, noUncheckedIndexedAccess: { 'src/a.ts': 2 } }, listed)).toEqual(
-      [],
-    );
+  it('passes when no file has an error', () => {
+    expect(failuresOf(empty)).toEqual([]);
   });
 
-  it('fails on a file that is not in the baseline', () => {
-    const failures = failuresOf(
-      { ...empty, noUncheckedIndexedAccess: { 'src/a.ts': 1, 'src/b.ts': 1 } },
-      listed,
-    );
-    expect(failures).toHaveLength(1);
-    expect(failures[0]).toContain('src/b.ts');
+  it.each(SETTINGS)('fails on a file with an error under %s', (setting) => {
+    const failures = failuresOf({ ...empty, [setting]: { 'src/a.ts': 1 } });
+    expect(failures).toEqual([`src/a.ts: errors under ${setting}`]);
   });
 
-  it('fails on a file in the baseline that has no error, so the list must shrink', () => {
-    const failures = failuresOf(empty, listed);
-    expect(failures).toHaveLength(1);
-    expect(failures[0]).toContain('remove it from the baseline');
-  });
-
-  it('skips the stale check on a TypeScript that is not the pinned one', () => {
-    expect(failuresOf(empty, listed, false)).toEqual([]);
-  });
-
-  it('fails on any error under strict, verbatimModuleSyntax and isolatedModules', () => {
+  it('names each file once for each setting', () => {
     expect(
-      failuresOf(
-        { ...empty, strict: { 'src/c.ts': 1 }, noUncheckedIndexedAccess: { 'src/a.ts': 1 } },
-        listed,
-      ),
-    ).toHaveLength(1);
+      failuresOf({
+        ...empty,
+        strict: { 'src/c.ts': 1 },
+        exactOptionalPropertyTypes: { 'src/a.ts': 2, 'src/b.ts': 1 },
+      }),
+    ).toHaveLength(3);
   });
 
-  it('bakes sorted file lists', () => {
-    const baseline = baselineOf({
-      ...empty,
-      exactOptionalPropertyTypes: { 'src/z.ts': 1, 'src/a.ts': 3 },
-    });
-    expect(baseline.exactOptionalPropertyTypes).toEqual(['src/a.ts', 'src/z.ts']);
-  });
-
-  it('keeps the recorded baseline sorted, with a list for each option, and no file twice', () => {
-    const baseline = readConsumerBaseline(ROOT);
-    for (const option of RATCHETED_OPTIONS) {
-      const files = baseline[option];
-      expect(files).toEqual([...new Set(files)].sort());
-    }
+  it('has no baseline file', () => {
+    expect(existsSync(join(ROOT, 'scripts/consumer-gate-baseline.json'))).toBe(false);
   });
 });
 

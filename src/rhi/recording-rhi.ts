@@ -9,7 +9,11 @@ import type {
   RhiRenderPassDesc,
   RhiRenderPipelineDesc,
   RhiTexture,
+  RhiSamplerDesc,
   RhiTextureDesc,
+  RhiTextureTarget,
+  RhiTextureViewDesc,
+  RhiTextureWrite,
 } from './rhi.js';
 
 export interface RecordingOptions {
@@ -29,8 +33,19 @@ export interface Recording {
   readonly textureDescs: RhiTextureDesc[];
   readonly bufferDescs: RhiBufferDesc[];
   readonly writes: { readonly buffer: RhiBuffer; readonly bytes: Uint8Array }[];
-  readonly textureWrites: { readonly texture: RhiTexture; readonly bytes: Uint8Array }[];
-  readonly reads: { readonly texture: RhiTexture; readonly bytesPerTexel: number }[];
+  readonly textureWrites: {
+    readonly texture: RhiTexture;
+    readonly bytes: Uint8Array;
+    readonly mipLevel: number;
+    readonly layer: number;
+    readonly region: RhiTextureWrite;
+  }[];
+  readonly reads: {
+    readonly texture: RhiTexture;
+    readonly bytesPerTexel: number;
+    readonly mipLevel: number;
+    readonly layer: number;
+  }[];
   readonly passes: RhiRenderPass[];
   readonly passDescs: RhiRenderPassDesc[];
   pipelines: number;
@@ -124,28 +139,41 @@ export function recordingRhi(options: RecordingOptions = {}): Recording {
       log.push(`destroyBuffer${id(b)}`);
     },
     createTexture(desc: RhiTextureDesc) {
-      const [width, height] = desc.size;
-      const t = handle('texture', { width, height, format: desc.format }) as unknown as RhiTexture;
+      const [width, height, layers = 1] = desc.size;
+      const t = handle('texture', {
+        width,
+        height,
+        layers,
+        format: desc.format,
+        mipLevelCount: desc.mipLevelCount ?? 1,
+      }) as unknown as RhiTexture;
       rec.textures.push(t);
       rec.textureDescs.push(desc);
       log.push(`createTexture${id(t)}(${width}x${height},${desc.format})`);
       return t;
     },
-    writeTexture(t: RhiTexture, data: ArrayBufferView) {
-      rec.textureWrites.push({ texture: t, bytes: bytesOf(data) });
+    writeTexture(t: RhiTexture, data: ArrayBufferView, region: RhiTextureWrite) {
+      const { mipLevel = 0, layer = 0 } = region;
+      rec.textureWrites.push({ texture: t, bytes: bytesOf(data), mipLevel, layer, region });
       log.push(`writeTexture${id(t)}`);
     },
-    readTexture(t: RhiTexture, bytesPerTexel: number) {
-      rec.reads.push({ texture: t, bytesPerTexel });
+    readTexture(t: RhiTexture, bytesPerTexel: number, target: RhiTextureTarget = {}) {
+      const { mipLevel = 0, layer = 0 } = target;
+      rec.reads.push({ texture: t, bytesPerTexel, mipLevel, layer });
       log.push(`readTexture${id(t)}`);
-      return Promise.resolve(new Uint8Array(t.width * t.height * bytesPerTexel));
+      return Promise.resolve(
+        new Uint8Array(
+          Math.max(1, t.width >> mipLevel) * Math.max(1, t.height >> mipLevel) * bytesPerTexel,
+        ),
+      );
     },
     destroyTexture(t: RhiTexture) {
       log.push(`destroyTexture${id(t)}`);
     },
-    createView: (t: RhiTexture) => handle('view', { of: t }),
-    currentTexture: () => handle('texture', { width: 1, height: 1, format: 'rgba8unorm' }),
-    createSampler: () => handle('sampler'),
+    createView: (t: RhiTexture, desc?: RhiTextureViewDesc) => handle('view', { of: t, desc }),
+    currentTexture: () =>
+      handle('texture', { width: 1, height: 1, format: 'rgba8unorm', mipLevelCount: 1 }),
+    createSampler: (desc: RhiSamplerDesc) => handle('sampler', { desc }),
     createShaderModule: () => handle('module'),
     createBindGroupLayout(entries: readonly RhiBindLayoutEntry[]) {
       rec.layouts.push([...entries]);

@@ -103,7 +103,7 @@ export const INTROSPECTION_AND_EXTENSIONS_ROWS: readonly Row[] = [
       'webgl:WEBGL_multi_draw.multiDrawElementsInstancedWEBGL',
       'webgl:WEBGL_multi_draw.multiDrawElementsWEBGL',
     ],
-    evidence: 'src/runtime/program.ts#Geometry (one draw per call, from a Geometry)',
+    evidence: 'src/runtime/geometry.ts#Geometry (one draw per call, from a Geometry)',
     note: 'WebGPU has no multi-draw; the nearest form is indirect draw',
     webgpu: gap(
       5,
@@ -124,10 +124,19 @@ export const INTROSPECTION_AND_EXTENSIONS_ROWS: readonly Row[] = [
       'webgl:WEBGL_draw_instanced_base_vertex_base_instance',
       'webgl:WEBGL_multi_draw_instanced_base_vertex_base_instance',
     ],
-    evidence: 'src/runtime/program.ts#Geometry',
-    note: 'first and base offsets have no typed form',
-    webgpu: gap(2, 'firstInstance needs indirect-first-instance (group 5) for indirect draws', 633),
-    webgl2: gap(2, 'first and base offsets have no typed form', 633),
+    evidence: 'src/runtime/geometry.ts#Geometry',
+    note: 'the base vertex of a direct draw uses the extension, then a rebased index buffer (OD-15); the extension is a draft that no CI browser has, so a fake context is the only test of its call',
+    webgpu: gap(
+      5,
+      'firstInstance in an indirect draw needs indirect-first-instance, and a multi-draw has no WebGPU form',
+      636,
+    ),
+    webgl2: andGap(
+      typed('src/rhi/webgl2-base-vertex.test.ts', 'the extension call on a fake context'),
+      5,
+      'WEBGL_multi_draw_instanced_base_vertex_base_instance has no caller in src/',
+      636,
+    ),
   },
   {
     table: 'D',

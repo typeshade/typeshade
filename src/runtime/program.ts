@@ -3,6 +3,7 @@
 // manifest's layouts. It automates what the compiler knows and nothing else: fixed-function
 // state is the host's, written in `RenderState`.
 
+export type { Geometry } from './geometry.js';
 import { checkDispatchSize } from './program/dispatch-size.js';
 import { shown } from './program/pass-calls.js';
 import { checkDrawnPair, targetsOf, workgroupsOf } from './program/entry-checks.js';
@@ -27,8 +28,8 @@ import {
 import { cacheUnlessRejected } from './program/rejection-free-cache.js';
 import { decide, geometryKind, layoutKind, residentState, tentatively } from '../core/resident.js';
 import { hostSite } from '../core/submission.js';
-import type { Buffer } from './resource.js';
-import type { f32, i32, u32 } from './host-types.js';
+import { checkGeometry, drawGeometry, type Geometry } from './geometry.js';
+import { layoutEntry } from './program/layout-entry.js';
 import { VERSION } from '../core/version.js';
 import {
   PACK_SCHEMA,
@@ -41,7 +42,6 @@ import {
 import type {
   RhiBindGroup,
   RhiBindGroupLayout,
-  RhiBindLayoutEntry,
   RhiBindResource,
   RhiBuffer,
   RhiComputePass,
@@ -54,7 +54,7 @@ import type {
   RhiTextureView,
 } from '../rhi/rhi.js';
 import { needOfEntry, PIPELINE_LIMITS, selectBindings } from './limits.js';
-import { SamplerImpl, TextureImpl } from './resources.js';
+import { boundResource } from './bound-resource.js';
 import { cpuProgramOf } from './cpu-program.js';
 import type { DepthAttachment, PassTargets, RuntimeImpl } from './runtime.js';
 
@@ -334,37 +334,6 @@ export interface RenderState {
   readonly constants?: Constants;
 }
 
-/** What a draw draws: `count` vertices (or indices), `instances` times, from the vertex buffer
- *  the manifest lays out. A typed array is uploaded at the draw; a `Buffer` is uploaded on its
- *  first use and bound as it is after (change 0053); a `GPUBuffer` is bound as is. */
-export interface Geometry {
-  /** How many vertices, or indices when `indices` is given. */
-  readonly count: number;
-  /** How many instances: 1 when omitted. */
-  readonly instances?: number;
-  /** The vertex buffer, laid out as the manifest's vertex entry reads it (its `@location`
-   *  inputs, tightly packed): a typed array, uploaded at each draw; a `Buffer<f32>`, `Buffer<i32>`
-   *  or `Buffer<u32>`, uploaded once (change 0138, Amendment A11, Q3), a `Buffer<number>` among
-   *  them, whose element the attributes' scalar fixes (Amendment A12, D3); or the host's
-   *  `GPUBuffer`.
-   *  Omitted for a vertex entry with no `@location` input, such as a full-screen triangle drawn
-   *  from `vertex_index`.
-   *  Escape hatch (Rule 11.17): a host `GPUBuffer`, or on WebGL2 a `WebGLBuffer`, bound
-   *  as it is. */
-  readonly vertices?: ArrayBufferView | Buffer<f32> | Buffer<i32> | Buffer<u32> | object;
-  /** The index buffer: a `Uint16Array` or `Uint32Array`, uploaded at each draw; a `Buffer<u32>`,
-   *  uploaded once, its format `uint32`, a `Buffer<number>` among them, which it fixes as `u32`
-   *  (Amendment A12, D3); or `{ buffer, format }`, the host's
-   *  `GPUBuffer` bound as it is.
-   *  Escape hatch (Rule 11.17): a host `GPUBuffer`, or on WebGL2 a `WebGLBuffer`, as the
-   *  `buffer` of `{ buffer, format }`. */
-  readonly indices?:
-    | Uint16Array
-    | Uint32Array
-    | Buffer<u32>
-    | { readonly buffer: object; readonly format: 'uint16' | 'uint32' };
-}
-
 /** The entry names a `RenderState` may give for the program whose entries are `E`. */
 type EntryNames<E extends PackBindings> = {
   readonly vertex?: keyof E & string;
@@ -633,10 +602,10 @@ const wholeOf = (prefix: string, path: string, v: unknown, lo: number, hi: numbe
 
 /** The four operations of a face, checked in their order. `path` is the object's path. */
 const faceChecks = (prefix: string, path: string, f: Record<string, unknown>): void => {
-  choiceOf(prefix, `${path}.compare`, f.compare, COMPARE_FUNCTIONS);
-  choiceOf(prefix, `${path}.failOp`, f.failOp, STENCIL_OPERATIONS);
-  choiceOf(prefix, `${path}.depthFailOp`, f.depthFailOp, STENCIL_OPERATIONS);
-  choiceOf(prefix, `${path}.passOp`, f.passOp, STENCIL_OPERATIONS);
+  choiceOf(prefix, `${path}.compare`, f['compare'], COMPARE_FUNCTIONS);
+  choiceOf(prefix, `${path}.failOp`, f['failOp'], STENCIL_OPERATIONS);
+  choiceOf(prefix, `${path}.depthFailOp`, f['depthFailOp'], STENCIL_OPERATIONS);
+  choiceOf(prefix, `${path}.passOp`, f['passOp'], STENCIL_OPERATIONS);
 };
 
 /** The depth bias of a depth object, checked and normalised: `v + 0` turns -0 into 0. */
@@ -646,9 +615,9 @@ function biasOf(prefix: string, b: unknown): PlanBias {
   const key = unknownKey(b, STATE_KEYS.bias);
   if (key !== undefined)
     throw new TypeError(keyRefusal(prefix, `depth.bias.${key}`, 'depth.bias', STATE_KEYS.bias));
-  if (b.constant !== undefined && !isWhole(b.constant, -2147483648, 2147483647))
+  if (b['constant'] !== undefined && !isWhole(b['constant'], -2147483648, 2147483647))
     throw new TypeError(
-      `${prefix} sets depth.bias.constant to ${shown(b.constant)}; it takes a whole number in the int32 range.`,
+      `${prefix} sets depth.bias.constant to ${shown(b['constant'])}; it takes a whole number in the int32 range.`,
     );
   for (const f of ['slopeScale', 'clamp'] as const) {
     const v = b[f];
@@ -658,9 +627,9 @@ function biasOf(prefix: string, b: unknown): PlanBias {
       );
   }
   return {
-    constant: ((b.constant as number | undefined) ?? 0) + 0,
-    slopeScale: ((b.slopeScale as number | undefined) ?? 0) + 0,
-    clamp: ((b.clamp as number | undefined) ?? 0) + 0,
+    constant: ((b['constant'] as number | undefined) ?? 0) + 0,
+    slopeScale: ((b['slopeScale'] as number | undefined) ?? 0) + 0,
+    clamp: ((b['clamp'] as number | undefined) ?? 0) + 0,
   };
 }
 
@@ -693,24 +662,24 @@ function stencilOf(prefix: string, format: string, s: unknown): PlanStencil {
       );
     faceChecks(prefix, `depth.stencil.${side}`, f);
   }
-  wholeOf(prefix, 'depth.stencil.readMask', s.readMask, 0, 0xffffffff);
-  wholeOf(prefix, 'depth.stencil.writeMask', s.writeMask, 0, 0xffffffff);
-  wholeOf(prefix, 'depth.stencil.reference', s.reference, 0, 255);
+  wholeOf(prefix, 'depth.stencil.readMask', s['readMask'], 0, 0xffffffff);
+  wholeOf(prefix, 'depth.stencil.writeMask', s['writeMask'], 0, 0xffffffff);
+  wholeOf(prefix, 'depth.stencil.reference', s['reference'], 0, 255);
   const face = (own: unknown): PlanFace => {
     const o = (own ?? {}) as Record<string, unknown>;
     return {
-      compare: pick(o.compare, s.compare, 'always') as CompareFunction,
-      failOp: pick(o.failOp, s.failOp, 'keep') as StencilOperation,
-      depthFailOp: pick(o.depthFailOp, s.depthFailOp, 'keep') as StencilOperation,
-      passOp: pick(o.passOp, s.passOp, 'keep') as StencilOperation,
+      compare: pick(o['compare'], s['compare'], 'always') as CompareFunction,
+      failOp: pick(o['failOp'], s['failOp'], 'keep') as StencilOperation,
+      depthFailOp: pick(o['depthFailOp'], s['depthFailOp'], 'keep') as StencilOperation,
+      passOp: pick(o['passOp'], s['passOp'], 'keep') as StencilOperation,
     };
   };
   return {
-    front: face(s.front),
-    back: face(s.back),
-    readMask: (((s.readMask as number | undefined) ?? 0xffffffff) & 0xff) + 0,
-    writeMask: (((s.writeMask as number | undefined) ?? 0xffffffff) & 0xff) + 0,
-    ...(s.reference !== undefined ? { reference: (s.reference as number) + 0 } : {}),
+    front: face(s['front']),
+    back: face(s['back']),
+    readMask: (((s['readMask'] as number | undefined) ?? 0xffffffff) & 0xff) + 0,
+    writeMask: (((s['writeMask'] as number | undefined) ?? 0xffffffff) & 0xff) + 0,
+    ...(s['reference'] !== undefined ? { reference: (s['reference'] as number) + 0 } : {}),
   };
 }
 
@@ -749,23 +718,23 @@ export function planOf(
         );
       throw new TypeError(keyRefusal(prefix, `depth.${key}`, 'depth', STATE_KEYS.depth));
     }
-    if (d.format === 'stencil8')
+    if (d['format'] === 'stencil8')
       throw new TypeError(
         `${prefix} sets depth.format stencil8, which the runtime does not take on either tier; use depth24plus-stencil8.`,
       );
-    const compare = d.compare ?? 'less';
+    const compare = d['compare'] ?? 'less';
     if (!(COMPARE_FUNCTIONS as readonly unknown[]).includes(compare))
       throw new TypeError(
         `${prefix} sets depth.compare to ${JSON.stringify(compare)}; it takes ${or(COMPARE_FUNCTIONS)}.`,
       );
-    const bias = d.bias === undefined ? biasOf(prefix, {}) : biasOf(prefix, d.bias);
+    const bias = d['bias'] === undefined ? biasOf(prefix, {}) : biasOf(prefix, d['bias']);
     depth = {
-      format: d.format as string,
+      format: d['format'] as string,
       compare: compare as CompareFunction,
-      write: (d.write as boolean | undefined) ?? true,
+      write: (d['write'] as boolean | undefined) ?? true,
       bias,
-      ...(d.stencil !== undefined
-        ? { stencil: stencilOf(prefix, d.format as string, d.stencil) }
+      ...(d['stencil'] !== undefined
+        ? { stencil: stencilOf(prefix, d['format'] as string, d['stencil']) }
         : {}),
     };
   }
@@ -781,9 +750,9 @@ export function planOf(
         keyRefusal(prefix, `primitive.${key}`, 'primitive', STATE_KEYS.primitive),
       );
     primitive = {
-      topology: (p.topology as string | undefined) ?? 'triangle-list',
-      cullMode: (p.cullMode as RenderPlan['primitive']['cullMode'] | undefined) ?? 'none',
-      frontFace: (p.frontFace as RenderPlan['primitive']['frontFace'] | undefined) ?? 'ccw',
+      topology: (p['topology'] as string | undefined) ?? 'triangle-list',
+      cullMode: (p['cullMode'] as RenderPlan['primitive']['cullMode'] | undefined) ?? 'none',
+      frontFace: (p['frontFace'] as RenderPlan['primitive']['frontFace'] | undefined) ?? 'ccw',
     };
   }
   // A bias offsets triangles only: the first field that is not 0 names the refusal.
@@ -813,13 +782,13 @@ export function planOf(
       throw new TypeError(
         keyRefusal(prefix, `multisample.${key}`, 'multisample', STATE_KEYS.multisample),
       );
-    const count = (m.count as number | undefined) ?? 1;
-    wholeOf(prefix, 'multisample.mask', m.mask, 0, 0xffffffff);
-    if (m.mask !== undefined && m.mask !== 0xffffffff && count !== 1)
+    const count = (m['count'] as number | undefined) ?? 1;
+    wholeOf(prefix, 'multisample.mask', m['mask'], 0, 0xffffffff);
+    if (m['mask'] !== undefined && m['mask'] !== 0xffffffff && count !== 1)
       throw new TypeError(
         `${prefix} sets multisample.mask with count ${count}; the mask takes count 1 only; remove the mask or set count 1.`,
       );
-    multisample = { count, mask: ((m.mask as number | undefined) ?? 0xffffffff) + 0 };
+    multisample = { count, mask: ((m['mask'] as number | undefined) ?? 0xffffffff) + 0 };
   }
 
   let blendConstant: RenderPlan['blendConstant'];
@@ -1044,7 +1013,7 @@ export function passOf(targets: unknown, host: PassHost): PassPlan {
   const top = unknownKey(t, PASS_KEYS.targets);
   if (top !== undefined)
     throw new TypeError(keyRefusal('pass()', top, 'PassTargets', PASS_KEYS.targets));
-  const color = ((t.color ?? []) as readonly unknown[]).map((c, i): PassColour => {
+  const color = ((t['color'] ?? []) as readonly unknown[]).map((c, i): PassColour => {
     const prefix = `The colour target ${i}`;
     if (!isObject(c) || host.isTexture(c) || !('target' in c))
       return { target: c as object, clear: [0, 0, 0, 0], load: 'clear', store: 'store' };
@@ -1052,21 +1021,21 @@ export function passOf(targets: unknown, host: PassHost): PassPlan {
     const key = unknownKey(c, PASS_KEYS.color);
     if (key !== undefined)
       throw new TypeError(keyRefusal(prefix, key, 'a colour target', PASS_KEYS.color));
-    choiceOf(prefix, 'load', c.load, LOADS);
-    choiceOf(prefix, 'store', c.store, STORES);
-    const store = (c.store as PassColour['store'] | undefined) ?? 'store';
-    if (store === 'discard' && host.isCanvas(c.target as object))
+    choiceOf(prefix, 'load', c['load'], LOADS);
+    choiceOf(prefix, 'store', c['store'], STORES);
+    const store = (c['store'] as PassColour['store'] | undefined) ?? 'store';
+    if (store === 'discard' && host.isCanvas(c['target'] as object))
       throw new TypeError(
         `${prefix} is the canvas: store 'discard' is refused; give store 'store'.`,
       );
     return {
-      target: c.target as object,
-      clear: (c.clear as readonly number[] | undefined) ?? [0, 0, 0, 0],
-      load: (c.load as PassColour['load'] | undefined) ?? 'clear',
+      target: c['target'] as object,
+      clear: (c['clear'] as readonly number[] | undefined) ?? [0, 0, 0, 0],
+      load: (c['load'] as PassColour['load'] | undefined) ?? 'clear',
       store,
     };
   });
-  const d = t.depth;
+  const d = t['depth'];
   if (d === undefined) return { color };
   const prefix = 'The depth attachment';
   let target: object;
@@ -1079,7 +1048,7 @@ export function passOf(targets: unknown, host: PassHost): PassPlan {
     const key = unknownKey(d, PASS_KEYS.depth);
     if (key !== undefined)
       throw new TypeError(keyRefusal(prefix, key, 'a depth attachment', PASS_KEYS.depth));
-    target = d.target as object;
+    target = d['target'] as object;
     spec = d;
   }
   const format = host.formatOf(target) ?? 'unknown';
@@ -1087,66 +1056,73 @@ export function passOf(targets: unknown, host: PassHost): PassPlan {
     throw new TypeError(
       `${prefix} has stencil8, which the runtime does not take on either tier; use depth24plus-stencil8.`,
     );
-  if (spec.stencil !== undefined && !hasStencilAspect(format))
+  if (spec['stencil'] !== undefined && !hasStencilAspect(format))
     throw new TypeError(
       `${prefix} has ${format}, which has no stencil aspect; stencil takes a stencil format; use depth24plus-stencil8.`,
     );
-  booleanOf(prefix, 'readOnly', spec.readOnly);
-  const readOnly = spec.readOnly === true;
+  booleanOf(prefix, 'readOnly', spec['readOnly']);
+  const readOnly = spec['readOnly'] === true;
   const given = readOnly ? setFieldOf(spec) : undefined;
   if (given !== undefined)
     throw new TypeError(
       `${prefix} is readOnly: it takes no clear, load or store; got ${given[0]} ${shown(given[1])}.`,
     );
-  choiceOf(prefix, 'load', spec.load, LOADS);
-  choiceOf(prefix, 'store', spec.store, STORES);
+  choiceOf(prefix, 'load', spec['load'], LOADS);
+  choiceOf(prefix, 'store', spec['store'], STORES);
   if (
-    spec.clear !== undefined &&
-    !(typeof spec.clear === 'number' && spec.clear >= 0 && spec.clear <= 1)
+    spec['clear'] !== undefined &&
+    !(typeof spec['clear'] === 'number' && spec['clear'] >= 0 && spec['clear'] <= 1)
   )
     throw new TypeError(
-      `${prefix} sets clear to ${shown(spec.clear)}; a depth clear takes a number from 0 to 1.`,
+      `${prefix} sets clear to ${shown(spec['clear'])}; a depth clear takes a number from 0 to 1.`,
     );
   const depth: PassAspect = {
     readOnly,
-    load: readOnly ? 'load' : ((spec.load as PassAspect['load'] | undefined) ?? 'clear'),
-    store: readOnly ? 'store' : ((spec.store as PassAspect['store'] | undefined) ?? 'store'),
-    clear: readOnly ? 1 : ((spec.clear as number | undefined) ?? 1) + 0,
+    load: readOnly ? 'load' : ((spec['load'] as PassAspect['load'] | undefined) ?? 'clear'),
+    store: readOnly ? 'store' : ((spec['store'] as PassAspect['store'] | undefined) ?? 'store'),
+    clear: readOnly ? 1 : ((spec['clear'] as number | undefined) ?? 1) + 0,
   };
   if (!hasStencilAspect(format)) return { color, depth: { target, format, depth } };
   // The stencil object follows the depth aspect for each field it omits.
   let s: Record<string, unknown> = {};
-  if (spec.stencil !== undefined) {
-    if (!isObject(spec.stencil))
-      throw new TypeError(`${prefix} sets stencil to ${shown(spec.stencil)}; it takes an object.`);
-    const k = unknownKey(spec.stencil, PASS_KEYS.stencil);
+  if (spec['stencil'] !== undefined) {
+    if (!isObject(spec['stencil']))
+      throw new TypeError(
+        `${prefix} sets stencil to ${shown(spec['stencil'])}; it takes an object.`,
+      );
+    const k = unknownKey(spec['stencil'], PASS_KEYS.stencil);
     if (k !== undefined)
       throw new TypeError(keyRefusal(prefix, `stencil.${k}`, 'stencil', PASS_KEYS.stencil));
-    s = spec.stencil;
+    s = spec['stencil'];
   }
-  booleanOf(prefix, 'stencil.readOnly', s.readOnly);
-  const stencilReadOnly = (s.readOnly as boolean | undefined) ?? depth.readOnly;
+  booleanOf(prefix, 'stencil.readOnly', s['readOnly']);
+  const stencilReadOnly = (s['readOnly'] as boolean | undefined) ?? depth.readOnly;
   const set = stencilReadOnly ? setFieldOf(s) : undefined;
   if (set !== undefined)
     throw new TypeError(
-      s.readOnly === true
+      s['readOnly'] === true
         ? `${prefix} sets stencil.readOnly to true; the stencil object takes no clear, load or store; got stencil.${set[0]} ${shown(set[1])}.`
         : `${prefix} is readOnly, so stencil.load is inherited as load because the depth aspect is read-only, and the stencil object takes no ${set[0]}; got stencil.${set[0]} ${shown(set[1])}.`,
     );
-  choiceOf(prefix, 'stencil.load', s.load, LOADS);
-  choiceOf(prefix, 'stencil.store', s.store, STORES);
-  wholeOf(prefix, 'stencil.clear', s.clear, 0, 255);
-  if (!stencilReadOnly && s.clear !== undefined && s.load === undefined && depth.load === 'load')
+  choiceOf(prefix, 'stencil.load', s['load'], LOADS);
+  choiceOf(prefix, 'stencil.store', s['store'], STORES);
+  wholeOf(prefix, 'stencil.clear', s['clear'], 0, 255);
+  if (
+    !stencilReadOnly &&
+    s['clear'] !== undefined &&
+    s['load'] === undefined &&
+    depth.load === 'load'
+  )
     throw new TypeError(
       "The stencil clear needs stencil.load 'clear'; stencil.load follows the depth load, which is 'load' here; give stencil.load 'clear'.",
     );
   const stencil: PassAspect = {
     readOnly: stencilReadOnly,
-    load: stencilReadOnly ? 'load' : ((s.load as PassAspect['load'] | undefined) ?? depth.load),
+    load: stencilReadOnly ? 'load' : ((s['load'] as PassAspect['load'] | undefined) ?? depth.load),
     store: stencilReadOnly
       ? 'store'
-      : ((s.store as PassAspect['store'] | undefined) ?? depth.store),
-    clear: stencilReadOnly ? 0 : ((s.clear as number | undefined) ?? 0) + 0,
+      : ((s['store'] as PassAspect['store'] | undefined) ?? depth.store),
+    clear: stencilReadOnly ? 0 : ((s['clear'] as number | undefined) ?? 0) + 0,
   };
   return { color, depth: { target, format, depth, stencil } };
 }
@@ -1183,61 +1159,6 @@ export function depthStencilAttachmentOf(
         ? { stencilReadOnly: true }
         : { stencilLoadOp: s.load, stencilStoreOp: s.store, stencilClearValue: s.clear }),
   };
-}
-
-/** The bind group layout entry of a manifest binding, visible to `visibility` (`STAGE` bits). */
-function layoutEntry(b: PackBinding, visibility: number): RhiBindLayoutEntry {
-  const r = b.resource;
-  const base = { binding: b.binding, visibility };
-  switch (r.resourceKind) {
-    case 'uniform-buffer':
-      return { ...base, buffer: { type: 'uniform' } };
-    case 'storage-buffer':
-      return {
-        ...base,
-        buffer: { type: b.access === 'read_write' ? 'storage' : 'read-only-storage' },
-      };
-    case 'sampler':
-      return {
-        ...base,
-        sampler: { type: r.samplerComparison === true ? 'comparison' : 'filtering' },
-      };
-    case 'storage-texture':
-      return {
-        ...base,
-        storageTexture: {
-          access: r.storageAccess ?? 'write-only',
-          format: r.storageFormat,
-          viewDimension: r.textureDim === '2d-ms' ? '2d' : (r.textureDim ?? '2d'),
-        },
-      };
-    case 'texture': {
-      // The sample type the manifest gives, from the calls that read the texture (Rule 11.10): an
-      // `f32` texture no call pairs with a sampler is 'unfilterable-float', which takes every
-      // format 'float' takes and the 32-bit float ones it refuses. A manifest written before it
-      // gave one lays a texture out from its element, and a multisampled one 'unfilterable-float',
-      // which WebGPU requires since no sampler filters one (#414).
-      const sampleType =
-        r.sampleType ??
-        (r.textureDepth === true
-          ? 'depth'
-          : r.textureElem === 'u32'
-            ? 'uint'
-            : r.textureElem === 'i32'
-              ? 'sint'
-              : r.textureDim === '2d-ms'
-                ? 'unfilterable-float'
-                : 'float');
-      return {
-        ...base,
-        texture: {
-          sampleType,
-          viewDimension: r.textureDim === '2d-ms' ? '2d' : (r.textureDim ?? '2d'),
-          multisampled: r.textureDim === '2d-ms',
-        },
-      };
-    }
-  }
 }
 
 /** A stable id per resource object, for the bind group cache's key. */
@@ -1577,7 +1498,7 @@ export class ProgramImpl implements Program {
           throw new RangeError(
             `${where} is ${sizes.bound} bytes; this device binds at most ${bound} bytes in one ${uniform ? 'uniform' : 'storage'} binding (${bind}).`,
           );
-        const max = limits.maxBufferSize;
+        const max = limits['maxBufferSize'];
         if (sizes.made !== undefined && max !== undefined && sizes.made > max)
           throw new RangeError(
             `${where} is ${sizes.made} bytes; this device makes at most ${max} bytes in one buffer (maxBufferSize).`,
@@ -1711,8 +1632,8 @@ export class ProgramImpl implements Program {
         );
       return this.#packed(s.layout, v, b, where);
     }
-    if (v instanceof TextureImpl) return { view: v.view() };
-    if (v instanceof SamplerImpl) return { sampler: v.handle };
+    const known = boundResource(v, where, b);
+    if (known !== undefined) return known;
     if (typeof v === 'object' && v !== null) {
       const texture = this.device.fromNative('texture', v);
       if (texture !== undefined) return { view: this.device.createView(texture) };
@@ -1897,15 +1818,7 @@ export class RenderPipelineImpl implements RenderPipeline {
         `draw() records into a GPURenderPassEncoder or a frame's pass; got ${describe(target)}.`,
       );
     const entry = this.fs ?? this.vs;
-    if (
-      typeof geometry !== 'object' ||
-      geometry === null ||
-      !Number.isInteger(geometry.count) ||
-      geometry.count < 0
-    )
-      throw new TypeError(
-        `"${entry.name}"${at(entry)}: the geometry needs a whole-number count; got ${describe(geometry)}.`,
-      );
+    checkGeometry(entry, geometry, this.vs.vertex?.arrayStride);
     // The pass must fit the pipeline's stencil (F6(a)). A host's own encoder has no pass state: no check.
     if (state !== undefined) checkPassFit(entry.name, this.depth, this.writes, state);
     this.program.checkBindingSizes(this.shape, entry, bindings);
@@ -1939,10 +1852,9 @@ export class RenderPipelineImpl implements RenderPipeline {
         this.#resident(v, 'vertices', this.vs) ?? this.#upload(v, 'vertex', this.vs),
       );
     }
-    const instances = geometry.instances ?? 1;
     const idx = geometry.indices;
     if (idx === undefined) {
-      pass.draw(geometry.count, instances);
+      drawGeometry(pass, geometry);
       return;
     }
     const resident = this.#resident(idx, 'indices', entry);
@@ -1956,7 +1868,7 @@ export class RenderPipelineImpl implements RenderPipeline {
       const host = idx as { readonly buffer: object; readonly format: 'uint16' | 'uint32' };
       pass.setIndexBuffer(this.#upload(host.buffer, 'index', entry), host.format);
     }
-    pass.drawIndexed(geometry.count, instances);
+    drawGeometry(pass, geometry);
   }
 
   /** The device buffer of a `Resident` the geometry gives as its `field` (change 0053): the one
