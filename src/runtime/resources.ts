@@ -63,7 +63,8 @@ export interface Texture {
   /**
    * A range of this texture's mip levels: `baseMipLevel` (0 when omitted) and `mipLevelCount` (the
    * levels from `baseMipLevel` to the last, when omitted). A range that passes the texture's levels
-   * throws a `TypeError`. A view is not yet a binding or a pass target: those take the `Texture`.
+   * throws a `TypeError`. A sampled binding takes a view of any range. A storage binding and a pass
+   * target take a view of exactly one level, and the pass has the size of that level.
    */
   view(options?: { readonly baseMipLevel?: number; readonly mipLevelCount?: number }): TextureView;
   /** Replace the texture with one of this size, keeping its format and its `mipLevelCount`. What it
