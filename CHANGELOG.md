@@ -19,6 +19,26 @@ OD-6).
 
 ### Added
 
+- **`atomic<vec2u>`, `atomicStoreMax` and `atomicStoreMin`, native form** (change 0194, milestone a).
+  An `atomic<vec2u>` in a `"read_write"` storage binding holds a 64-bit unsigned value, `x` the low
+  word and `y` the high word. `atomicStoreMax(p, v)` and `atomicStoreMin(p, v)` store the larger or
+  the smaller of the element and a `vec2u`, comparing the two words as one 64-bit number, in a compute
+  or a fragment entry. The type derives the capability `atomicVec2uMinMax`, so the WGSL begins
+  `enable atomic_vec2u_min_max;`; the string directive stays `TS8050`. The device feature
+  `atomic-vec2u-min-max` is an optional feature: `reflect().optionalFeatures` and the manifest's
+  `optionalFeatures` list it apart from `requiredFeatures` and `features`, the runtime asks the
+  adapter for it where the adapter has it and refuses no device for lacking it, and `load()` on a
+  WebGPU device without it says the form for such a device is not supported yet. `compile()` takes
+  `atomicFallback: true`, which is `TS8099` for a program with the type until the fallback form
+  lands. The CPU oracle, the CPU codegen and the debug stepper compare the two words, `y` first.
+  The editor declares the type and the two functions and reports the compiler's own sentences. WebGL2
+  has no pass-program form of the type yet: its manifest entry says so (`gl.computes`). Bundle
+  budgets rise to the measured gzip bytes (OD-18): `typeshade/runtime` split initial 69199 to 69365
+  and split total 218688 to 219175; `typeshade/emit` 132834 to 133187 (all three numbers);
+  `typeshade/fuse` 131558 to 131786, split initial 17963 to 17978, split total 132086 to 132326;
+  `typeshade/algorithms` 72672 to 72778, split initial 70157 to 70255, split total 71896 to 71994;
+  `typeshade/random` 53898 to 54005, split initial 53026 to 53134, split total 53437 to 53545.
+
 - **The texts of an indirect draw and a journey for it** (change 0185, step I3). Surface §69 and
   Rule 11.11 now say how `{ indirect, offset? }` of `Geometry` works on the three tiers: the record
   layout (four `u32` elements, five with `indices`, the base vertex an `i32` in a `Buffer<u32>`),
