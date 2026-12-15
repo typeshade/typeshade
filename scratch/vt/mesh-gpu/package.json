@@ -1,0 +1,1 @@
+{"name":"vt-mesh-gpu","private":true,"type":"module","description":"Scratch stage 2b. meshoptimizer is MIT.","dependencies":{"draco3d":"^1.5.7","meshoptimizer":"0.22.0"}}

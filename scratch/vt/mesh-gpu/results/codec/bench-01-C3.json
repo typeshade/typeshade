@@ -1,0 +1,91 @@
+{
+ "codec": 3,
+ "hdrCodec": 3,
+ "tiles": 707,
+ "bytesIn": 4031545,
+ "startup": {
+  "meshoptMs": 0,
+  "dracoMainMs": 13.599999964237213
+ },
+ "syncDecode": {
+  "medianMs": 0.34500000178813933,
+  "p95Ms": 1.075,
+  "meanMs": 0.4349504950528768,
+  "totalMs": 307.5100000023839,
+  "perMBIn": 76.275968642886,
+  "perMBRaw": 25.61512194337267,
+  "perTileOverLevel": [
+   {
+    "level": 0,
+    "meanMs": 1.2049999982118607
+   },
+   {
+    "level": 1,
+    "meanMs": 1.15625
+   },
+   {
+    "level": 2,
+    "meanMs": 1.0245000001788138
+   },
+   {
+    "level": 3,
+    "meanMs": 0.8707352940650549
+   },
+   {
+    "level": 4,
+    "meanMs": 0.754838709709465
+   },
+   {
+    "level": 5,
+    "meanMs": 0.40854166665902536
+   },
+   {
+    "level": 6,
+    "meanMs": 0.2536166008046494
+   }
+  ]
+ },
+ "pools": [
+  {
+   "workers": 2,
+   "readyMs": 29.700000047683716,
+   "workerReadyMs": [
+    29.600000023841858,
+    29.600000023841858
+   ],
+   "totalMs": 540.7000000476837,
+   "tilesPerS": 3922.6928052764038,
+   "mbPerS": 22.36847604759273,
+   "availabilityDuring": 0.7993209679624482,
+   "mainPostMs": 65.30000066757202,
+   "handlerMs": 1.3999999165534973,
+   "inWorkerMedianMs": 0.3999999761581421,
+   "inWorkerP95Ms": 1.100000023841858,
+   "inWorkerMeanMs": 0.45469118316799667,
+   "roundTripMedianMs": 1.699999988079071,
+   "roundTripP95Ms": 4.300000011920929
+  },
+  {
+   "workers": 4,
+   "readyMs": 52.59999996423721,
+   "workerReadyMs": [
+    52.39999997615814,
+    52.59999996423721,
+    52,
+    52.30000001192093
+   ],
+   "totalMs": 288.30000001192093,
+   "tilesPerS": 7356.919874825871,
+   "mbPerS": 41.95156087235484,
+   "availabilityDuring": 0.5733590733590733,
+   "mainPostMs": 66.09999996423721,
+   "handlerMs": 1.6999999284744263,
+   "inWorkerMedianMs": 0.3999999761581421,
+   "inWorkerP95Ms": 1.100000023841858,
+   "inWorkerMeanMs": 0.47090994814329135,
+   "roundTripMedianMs": 1.800000011920929,
+   "roundTripP95Ms": 4.699999988079071
+  }
+ ],
+ "chrome": "158.0.8127.108"
+}

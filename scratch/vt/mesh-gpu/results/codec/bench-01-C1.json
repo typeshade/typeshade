@@ -1,0 +1,103 @@
+{
+ "codec": 1,
+ "hdrCodec": 1,
+ "tiles": 707,
+ "bytesIn": 4906330,
+ "startup": {
+  "meshoptMs": 0
+ },
+ "inflateWallMs": {
+  "median": 0.5,
+  "p95": 0.699999988079071,
+  "mean": 0.5251768034957929,
+  "perMBIn": 75.67774692520184,
+  "perMBOut": 70.0448415401047
+ },
+ "inflateBurst": {
+  "totalMs": 594.3000000119209,
+  "tilesPerS": 2379.269729045325,
+  "availabilityDuring": 0.016813684877430676,
+  "baseLoopsPerMs": 136.79333333333332
+ },
+ "syncDecode": {
+  "medianMs": 0.034999999403953555,
+  "p95Ms": 0.09000000059604644,
+  "meanMs": 0.0454031117355301,
+  "totalMs": 32.09999999701978,
+  "perMBIn": 6.542568477256887,
+  "perMBRaw": 2.6769590876439557,
+  "perTileOverLevel": [
+   {
+    "level": 0,
+    "meanMs": 0.075
+   },
+   {
+    "level": 1,
+    "meanMs": 0.09375
+   },
+   {
+    "level": 2,
+    "meanMs": 0.07799999982118606
+   },
+   {
+    "level": 3,
+    "meanMs": 0.07220588238800274
+   },
+   {
+    "level": 4,
+    "meanMs": 0.07618279569251564
+   },
+   {
+    "level": 5,
+    "meanMs": 0.04660256409492251
+   },
+   {
+    "level": 6,
+    "meanMs": 0.026837944666387514
+   }
+  ]
+ },
+ "pools": [
+  {
+   "workers": 2,
+   "readyMs": 30.5,
+   "workerReadyMs": [
+    29.80000001192093,
+    30.400000035762787
+   ],
+   "totalMs": 604.5,
+   "tilesPerS": 3508.684863523573,
+   "mbPerS": 24.349032258064515,
+   "availabilityDuring": 0.6137680848323531,
+   "mainPostMs": 70.20000070333481,
+   "handlerMs": 2.5000001788139343,
+   "inWorkerMedianMs": 1.800000011920929,
+   "inWorkerP95Ms": 2.699999988079071,
+   "inWorkerMeanMs": 1.9021216410052826,
+   "roundTripMedianMs": 2.199999988079071,
+   "roundTripP95Ms": 3.200000047683716
+  },
+  {
+   "workers": 4,
+   "readyMs": 24.80000001192093,
+   "workerReadyMs": [
+    18.30000001192093,
+    19.69999998807907,
+    21.399999976158142,
+    24.80000001192093
+   ],
+   "totalMs": 538.3999999761581,
+   "tilesPerS": 3939.4502230570647,
+   "mbPerS": 27.338391531671242,
+   "availabilityDuring": 0.5420465703464721,
+   "mainPostMs": 65.99999928474426,
+   "handlerMs": 0.8000000715255737,
+   "inWorkerMedianMs": 3.5,
+   "inWorkerP95Ms": 4.600000023841858,
+   "inWorkerMeanMs": 3.5287128717536245,
+   "roundTripMedianMs": 3.800000011920929,
+   "roundTripP95Ms": 6.699999988079071
+  }
+ ],
+ "chrome": "158.0.8127.108"
+}
