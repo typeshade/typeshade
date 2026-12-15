@@ -161,6 +161,8 @@ describe('intrinsic registry coverage (the spelling agreement surface)', () => {
         "atomicMin",
         "atomicOr",
         "atomicStore",
+        "atomicStoreMax",
+        "atomicStoreMin",
         "atomicSub",
         "atomicXor",
         "bitcastF32",

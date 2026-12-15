@@ -160,7 +160,7 @@ describe('what a static member still does not do', () => {
     ).toBe(`${TS_CODES.UNKNOWN_NAME} "K" has no static field "TAU".`);
   });
 
-  it('a static function named as a value says to call it', () => {
+  it('a static function named as a value is a function value, not a number', () => {
     expect(
       errorsOf(
         file(
@@ -168,6 +168,6 @@ describe('what a static member still does not do', () => {
           `  return vec4(K.twice, 0., 0., 1.)`,
         ),
       )[0],
-    ).toBe(`${TS_CODES.UNKNOWN_NAME} "K.twice" is a function; call it: K.twice(...).`);
+    ).toBe(`${TS_CODES.TYPE_MISMATCH} Vector constructor element type mismatch: expected f32.`);
   });
 });

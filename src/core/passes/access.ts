@@ -46,7 +46,7 @@ export type Access =
 const ARGUMENTS: ReadonlyMap<string, readonly Access[]> = new Map<string, readonly Access[]>([
   ...Object.entries(ATOMIC_INTRINSICS).map(([name, sig]): [string, readonly Access[]] => [
     name,
-    [sig.returns === 'void' ? 'atomic-store' : sig.arity === 1 ? 'atomic-load' : 'atomic-update'],
+    [name === 'atomicStore' ? 'atomic-store' : sig.arity === 1 ? 'atomic-load' : 'atomic-update'],
   ]),
   ['arrayLength', ['length']],
   ['textureStore', ['texel-write']],

@@ -16,6 +16,7 @@ export type { PackResource };
 import type { PortableIr } from './ir/portable.js';
 import type { Interpolation } from './reflect/interpolation.js';
 import type { StructLayout } from './reflect/layout.js';
+import type { PackAtomicFallback } from './manifest/atomic-fallback-types.js';
 
 /** A compute entry as the WebGL2 executor runs it (change 0054): its pass program, a vertex
  *  stage whose records transform feedback captures, and what the executor needs to run it.
@@ -69,7 +70,7 @@ export interface PackGlCompute {
       {
         readonly fn: string;
         readonly root: number;
-        readonly elem: 'i32' | 'u32';
+        readonly elem: 'i32' | 'u32' | 'vec2u';
         readonly result?: number;
         readonly pair: boolean;
       }
@@ -319,6 +320,13 @@ export interface Pack<E extends PackBindings = PackBindings> {
   readonly overrides: readonly PackOverride[];
   /** The `GPUFeatureName`s a device must have to create the program's pipelines. */
   readonly features: readonly string[];
+  /** The `GPUFeatureName`s the program uses when the device has them and runs without when it
+   *  has not: the `optionalFeatures` of `reflect()` in a target's words. Absent when the program
+   *  has none. The runtime asks the adapter for each and never refuses a device for one. */
+  readonly optionalFeatures?: readonly string[];
+  /** The form of the program for a WebGPU device that lacks an optional feature, when it has one
+   *  (change 0194). Absent when the program has no `atomic<vec2u>`. */
+  readonly atomicFallback?: PackAtomicFallback;
   /** Recorded variant enabled by default. Retained for legacy recorded builds. */
   readonly console?: PackConsole;
   /** Available variants, selected explicitly at load time. Their presence enables nothing. */

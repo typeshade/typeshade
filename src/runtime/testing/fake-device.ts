@@ -16,6 +16,7 @@ export function fakeDevice(
     maxComputeWorkgroupSizeY?: number;
     maxComputeWorkgroupSizeZ?: number;
     maxTextureDimension2D?: number;
+    maxStorageBufferBindingSize?: number;
   } = {},
 ) {
   const made: Record<string, number> = {};

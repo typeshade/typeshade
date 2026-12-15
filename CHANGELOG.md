@@ -19,6 +19,28 @@ OD-6).
 
 ### Added
 
+- **`atomic<vec2u>`: the WebGL2 pass program** (change 0194, milestone c). On the WebGL2 tier each `atomicStoreMax` and `atomicStoreMin` in a `@compute` entry is a cut of the pass program of change 0054. The request record already holds the element's word and two operand words, so it is not wider; the resolve folds the requests of one phase element by element, by the order of the 64-bit value, so the result equals the CPU oracle's. A request in a loop is one pass for each iteration, and is not refused. A fragment entry that stores to an `atomic<vec2u>` is not supported yet on WebGL2, as every atomic in a fragment entry is (#2338); its `gl.draws` entry names the stage and never the feature. The coverage rows of `atomicStoreMax`, `atomicStoreMin` and the extension leave `planned` on WebGL2. Bundle budgets (OD-18) rise to the measured gzip bytes: `typeshade/runtime` bytes 217015 to 217121, split initial 69912 to 69917 and split total 219713 to 219840; `typeshade/fuse` bytes 131786 to 131795 and split total 132329 to 132341; `typeshade/algorithms` bytes 72778 to 72795, split initial 70255 to 70267, split total 71994 to 72006; `typeshade/random` bytes 54005 to 54007, split initial 53134 to 53139, split total 53545 to 53550. `typeshade/emit` measures 136190 against its budget of 136195, so it does not rise.
+- **`atomic<vec2u>`: the WebGPU fallback form** (change 0194, milestone b). A device without the `atomic-vec2u-min-max` feature runs the second module of the program (`Pack.atomicFallback`): each `atomicStoreMax` and `atomicStoreMin` appends a request to a log that the runtime owns, and a resolve entry for each compute entry folds the requests into the elements in the one submission of the call. `compile({ atomicFallback: true })` returns that form. Not supported yet, each with its issue: a fragment entry (#2338), a request in a loop with no compile-time bound (#2339), an indirect dispatch (#2345), a log past the device buffer limit (#2346). Bundle budgets (OD-18) rise to the measured gzip bytes: `typeshade/runtime` bytes 216432 to 217015, split initial 69365 to 69912, split total 219175 to 219713; `typeshade/emit` bytes, split initial and split total 133187 to 136195; `typeshade/fuse` split initial 17978 to 17981 and split total 132326 to 132329. The eager-runtime slack of `scripts/bundle-boundary/eager-runtime.ts` rises from 6505 to 6685.
+- **`atomic<vec2u>`, `atomicStoreMax` and `atomicStoreMin`, native form** (change 0194, milestone a).
+  An `atomic<vec2u>` in a `"read_write"` storage binding holds a 64-bit unsigned value, `x` the low
+  word and `y` the high word. `atomicStoreMax(p, v)` and `atomicStoreMin(p, v)` store the larger or
+  the smaller of the element and a `vec2u`, comparing the two words as one 64-bit number, in a compute
+  or a fragment entry. The type derives the capability `atomicVec2uMinMax`, so the WGSL begins
+  `enable atomic_vec2u_min_max;`; the string directive stays `TS8050`. The device feature
+  `atomic-vec2u-min-max` is an optional feature: `reflect().optionalFeatures` and the manifest's
+  `optionalFeatures` list it apart from `requiredFeatures` and `features`, the runtime asks the
+  adapter for it where the adapter has it and refuses no device for lacking it, and `load()` on a
+  WebGPU device without it says the form for such a device is not supported yet. `compile()` takes
+  `atomicFallback: true`, which is `TS8099` for a program with the type until the fallback form
+  lands. The CPU oracle, the CPU codegen and the debug stepper compare the two words, `y` first.
+  The editor declares the type and the two functions and reports the compiler's own sentences. WebGL2
+  has no pass-program form of the type yet: its manifest entry says so (`gl.computes`). Bundle
+  budgets rise to the measured gzip bytes (OD-18): `typeshade/runtime` split initial 69199 to 69365
+  and split total 218688 to 219175; `typeshade/emit` 132834 to 133187 (all three numbers);
+  `typeshade/fuse` 131558 to 131786, split initial 17963 to 17978, split total 132086 to 132326;
+  `typeshade/algorithms` 72672 to 72778, split initial 70157 to 70255, split total 71896 to 71994;
+  `typeshade/random` 53898 to 54005, split initial 53026 to 53134, split total 53437 to 53545.
+
 - **The texts of an indirect draw and a journey for it** (change 0185, step I3). Surface §69 and
   Rule 11.11 now say how `{ indirect, offset? }` of `Geometry` works on the three tiers: the record
   layout (four `u32` elements, five with `indices`, the base vertex an `i32` in a `Buffer<u32>`),
@@ -550,13 +572,13 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
   layer that runs on another device throws one too. A `Device` made with `createDevice({ runtime })`
   and the call layer of `configure({ runtime })` still take them. The batched kernel path, the entry
   calls and a `Texture` bound in a runtime's draw refuse a texture of another device in the same way.
-  The bundle budgets rise to the measured numbers (OD-18), in gzip bytes: `typeshade/runtime`
-  `split.initial` 69199 to 69652 and `split.total` 218688 to 219144; `typeshade/fuse` `bytes` 131558
-  to 131795, `split.initial` 17963 to 18161 and `split.total` 132086 to 132285;
-  `typeshade/algorithms` `bytes` 72672 to 72948, `split.initial` 70157 to 70373 and `split.total`
-  71896 to 72112; `typeshade/random` `bytes` 53898 to 54147, `split.initial` 53026 to 53231 and
-  `split.total` 53437 to 53642; and the eager slack of `scripts/bundle-boundary/eager-runtime.ts` from
-  6505 to 6523 bytes.
+  The bundle budgets rise to the measured numbers (OD-18), in gzip bytes, from the numbers of `main`
+  at 7913c1ea: `typeshade/runtime` `bytes` 217121 to 217656, `split.initial` 69917 to 70430 and
+  `split.total` 219840 to 220353; `typeshade/fuse` `bytes` 131795 to 132038, `split.initial` 17981 to
+  18173 and `split.total` 132341 to 132535; `typeshade/algorithms` `bytes` 72795 to 73061,
+  `split.initial` 70267 to 70476 and `split.total` 72006 to 72215; `typeshade/random` `bytes` 54007
+  to 54258, `split.initial` 53139 to 53336 and `split.total` 53550 to 53747; and the eager slack of
+  `scripts/bundle-boundary/eager-runtime.ts` from 6685 to 6703 bytes.
 
 - **A WebGL2 draw reads every resident `Buffer` as the host held it when `draw()` recorded** (bug fix,
   OD-15 and OD-11; H1, V1 of the I1 record of change 0185). A host `set()` of a resident `Buffer`

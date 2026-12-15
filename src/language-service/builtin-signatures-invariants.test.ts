@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { COREDEF } from '../core/builtins/coredef.js';
+import { OVERLAID_COREDEF } from '../core/builtins/overlay.js';
 import { generatedOverloads, overloadOf } from './builtin-signatures.js';
 import { createTypeshadeLanguageService } from './service.js';
 
@@ -32,7 +32,7 @@ describe('generatedOverloads order', () => {
   it('lists the names and the overloads of each name in core.def row order', () => {
     const generated = generatedOverloads();
     const expected = new Map<string, string[]>();
-    for (const row of COREDEF.rows) {
+    for (const row of OVERLAID_COREDEF.rows) {
       if (row.kind !== 'fn' || !generated.has(row.name)) continue;
       const overload = overloadOf(row);
       if (overload !== undefined && generated.get(row.name)!.includes(overload)) {

@@ -4,9 +4,8 @@
 // state is the host's, written in `RenderState`.
 
 export type { Geometry } from './geometry.js';
-import { checkDispatchSize } from './program/dispatch-size.js';
 import { shown } from './program/pass-calls.js';
-import { checkDrawnPair, targetsOf, workgroupsOf } from './program/entry-checks.js';
+import { checkDrawnPair, targetsOf } from './program/entry-checks.js';
 import {
   at,
   constantsOf,
@@ -47,8 +46,6 @@ import type {
   RhiBindGroupLayout,
   RhiBindResource,
   RhiBuffer,
-  RhiComputePass,
-  RhiComputePipeline,
   RhiDepthStencilAttachment,
   RhiDevice,
   RhiRenderPass,
@@ -1238,7 +1235,7 @@ export class ProgramImpl implements Program {
   }
 
   /** Refuse a pipeline whose entries need more of a limit than the device has (change 0051, R4).
-   *  Each entry's need comes from the bindings `#shape` lays out, so the check and the layout
+   *  Each entry's need comes from the bindings `shapeOf` lays out, so the check and the layout
    *  agree. The workgroup limits are `checkWorkgroupShape`'s. Rejects with a `TypeError`. */
   #checkPipelineLimits(entries: readonly PackEntry[]): void {
     const records = this.#log !== undefined;
@@ -1267,7 +1264,7 @@ export class ProgramImpl implements Program {
 
   /** The layout a pipeline of `entries` binds: each binding they reach, visible to the stages
    *  that reach it, the console buffer too when the program records. */
-  #shape(entries: readonly PackEntry[]): PipelineShape {
+  shapeOf(entries: readonly PackEntry[]): PipelineShape {
     // The selection is `selectBindings` (change 0051), which the limits derivation also calls.
     const { visibility, recorder } = selectBindings(
       entries,
@@ -1329,7 +1326,7 @@ export class ProgramImpl implements Program {
     let p = this.#pipelines.get(key);
     if (p === undefined) {
       this.#checkPipelineLimits([e]);
-      const shape = this.#shape([e]);
+      const shape = this.shapeOf([e]);
       p = this.device
         .createComputePipeline({
           layouts: shape.layouts,
@@ -1340,7 +1337,7 @@ export class ProgramImpl implements Program {
             : {}),
         })
         .then(
-          (gpu) => new ComputePipelineImpl(this, e, shape, gpu, workgroupShape),
+          (gpu) => withResolve(this, e, shape, gpu, workgroupShape),
           (err: unknown) => {
             throw new Error(
               `The compute pipeline of "${e.name}"${at(e)} could not be created: ${messageOf(err)}`,
@@ -1367,7 +1364,7 @@ export class ProgramImpl implements Program {
     const key = `call:${e.name}:${constants === undefined ? '' : JSON.stringify(constants)}`;
     let p = this.#pipelines.get(key) as Promise<ComputePipelineImpl> | undefined;
     if (p === undefined) {
-      const shape = this.#shape([e]);
+      const shape = this.shapeOf([e]);
       p = this.device
         .createComputePipeline({
           layouts: shape.layouts,
@@ -1375,7 +1372,7 @@ export class ProgramImpl implements Program {
           entryPoint: e.emitted,
           ...(constants !== undefined ? { constants } : {}),
         })
-        .then((gpu) => new ComputePipelineImpl(this, e, shape, gpu, e.workgroupSize ?? [1, 1, 1]));
+        .then((gpu) => withResolve(this, e, shape, gpu, e.workgroupSize ?? [1, 1, 1]));
       p = cacheUnlessRejected(this.#pipelines, key, p);
     }
     return p;
@@ -1431,7 +1428,7 @@ export class ProgramImpl implements Program {
     plan: RenderPlan,
   ): Promise<{ readonly gpu: RhiRenderPipeline; readonly shape: PipelineShape }> {
     this.#checkPipelineLimits(fs === undefined ? [vs] : [vs, fs]);
-    const shape = this.#shape(fs === undefined ? [vs] : [vs, fs]);
+    const shape = this.shapeOf(fs === undefined ? [vs] : [vs, fs]);
     const vertex = vs.vertex;
     return this.device
       .createRenderPipeline({
@@ -1624,84 +1621,10 @@ export class ProgramImpl implements Program {
 
 const messageOf = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
-/** A compute pass the dispatch records into: the host's, or one it begins in the host's
- *  encoder, a frame's, or the encoder a frame hands it. */
-function computePass(rhi: RhiDevice, target: object): { pass: RhiComputePass; end: boolean } {
-  const pass = rhi.fromNative('compute-pass', target);
-  if (pass !== undefined) return { pass, end: false };
-  const encoder =
-    'encoder' in target && 'pass' in target
-      ? rhi.fromNative('encoder', (target as { encoder: object }).encoder)
-      : 'beginComputePass' in target
-        ? rhi.fromNative('encoder', target)
-        : undefined;
-  if (encoder !== undefined) return { pass: encoder.beginComputePass(), end: true };
-  throw new TypeError(
-    `dispatch() records into a GPUCommandEncoder, a GPUComputePassEncoder or a Frame; got ${describe(target)}.`,
-  );
-}
-
-export class ComputePipelineImpl implements ComputePipeline {
-  constructor(
-    private readonly program: ProgramImpl,
-    private readonly e: PackEntry,
-    private readonly shape: PipelineShape,
-    private readonly gpu: RhiComputePipeline,
-    readonly workgroupShape: readonly [number, number, number],
-  ) {}
-
-  get entry(): string {
-    return this.e.name;
-  }
-
-  dispatch(
-    target: object,
-    bindings: Bindings,
-    workgroups: number | readonly number[],
-    host?: { readonly encoder: object },
-  ): void {
-    // A dispatch the checks refuse fixes no open element (change 0138, Amendment A12, D2).
-    const rt = this.program.rt;
-    const call = { verb: 'dispatch', host } as const;
-    tentatively(() =>
-      rt.recordingInto(target, () => this.#dispatch(target, bindings, workgroups), call),
-    );
-  }
-
-  #dispatch(target: object, bindings: Bindings, workgroups: number | readonly number[]): void {
-    const wg = workgroupsOf(this.e, workgroups);
-    const rt = this.program.rt;
-    checkBindingSizes(this.program, this.shape, this.e, bindings);
-    checkDispatchSize(rt.limits, this.e, wg);
-    const groups = this.program.bindGroups(this.shape, this.e, bindings);
-    const { pass, end } = computePass(rt.rhi, target);
-    pass.setPipeline(this.gpu);
-    groups.forEach((g, i) => pass.setBindGroup(i, g));
-    pass.dispatchWorkgroups(...wg);
-    if (end) pass.end();
-  }
-
-  /**
-   * Record one dispatch of the call layer's entry call into `pass` (change 0120, M4): the counts,
-   * or the buffer that holds them and the byte offset they start at. The call layer has checked
-   * the call and its counts with its own refusals (Rules 8.24 and 11.8), so this checks no size;
-   * the console buffer is taken where the program records.
-   */
-  record(
-    pass: RhiComputePass,
-    bindings: Bindings,
-    grid:
-      readonly [number, number, number] | { readonly buffer: RhiBuffer; readonly offset: number },
-  ): void {
-    const groups = this.program.bindGroups(this.shape, this.e, bindings);
-    pass.setPipeline(this.gpu);
-    groups.forEach((g, i) => pass.setBindGroup(i, g));
-    if ('buffer' in grid) pass.dispatchWorkgroupsIndirect(grid.buffer, grid.offset);
-    else pass.dispatchWorkgroups(grid[0], grid[1], grid[2]);
-  }
-}
-
 import { CallBuffer, CallWords } from './program/call-values.js';
+import { ComputePipelineImpl, withResolve } from './program/compute-pipeline.js';
+
+export { ComputePipelineImpl };
 
 export { CallBuffer, CallWords };
 

@@ -58,6 +58,7 @@ import {
 } from './resources.js';
 import { checkLimitValues } from './limits.js';
 import { limitRemedy, type DeviceOrigin } from './runtime/limit-remedy.js';
+import { checkDeviceFeatures } from './runtime/device-features.js';
 
 /** How `createRuntime()` makes a runtime. */
 export interface RuntimeOptions<D extends object = object> {
@@ -333,11 +334,7 @@ export class RuntimeImpl implements Runtime {
       if (cpuProgramOf(program) === undefined) throw new TypeError(NO_CPU_PROGRAM);
       return new ProgramImpl(this, program, false) as unknown as Program<E>;
     }
-    for (const f of program.features)
-      if (!this.rhi.caps.hasFeature(f))
-        throw new TypeError(
-          `The program needs the "${f}" feature, which this device lacks; request it, or pass the program in createDevice({ programs }).`,
-        );
+    program = checkDeviceFeatures(program, this.rhi);
     const record = options.console ?? program.console !== undefined;
     if (record && program.console === undefined && program.variants?.console === undefined) {
       if (this.#emit === undefined || program.ir === undefined)

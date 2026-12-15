@@ -2,8 +2,9 @@
 // to WebGPU by the compile gate's program cases (`scripts/compute-case.ts`), not by this model.
 
 import { atomicStep, zeroOf, type CpuValue } from '../cpu-runtime.js';
-import { stageOf, type ModuleDecl, type ShaderType, type StructDecl } from '../ir/index.js';
-import { typeLayout, wgslLayout } from '../reflect.js';
+import { stageOf, type ModuleDecl } from '../ir/index.js';
+import { Packer } from './gl-model/packer.js';
+import { storeWide, type WideWord } from '../scalar-arith.js';
 import { validate } from '../passes/validate.js';
 import { autoVars } from '../passes/opt/index.js';
 import { froundF32 } from '../passes/precision.js';
@@ -13,7 +14,6 @@ import { lowerMemoryWords, type WordPlan } from '../passes/memory-words.js';
 import { drain, evalExpr, makeCtx, runFunction, type StepCtx } from '../debug/interp.js';
 import { dispatchEach, type WorkgroupCount } from '../debug/dispatch.js';
 import { schedulePasses, type Scheduled, type Vec3 } from '../debug/phased.js';
-import { splitF64 } from '../fp64/df64-lib.js';
 
 /** What a run of the model did. */
 export interface GlModelReport {
@@ -21,190 +21,6 @@ export interface GlModelReport {
   readonly barrierPhases: number;
   /** The most words one invocation's log held in one pass. */
   readonly maxLogWords: number;
-}
-
-const view = new DataView(new ArrayBuffer(4));
-const f32Bits = (x: number): number => {
-  view.setFloat32(0, x, true);
-  return view.getUint32(0, true);
-};
-const bitsF32 = (b: number): number => {
-  view.setUint32(0, b >>> 0, true);
-  return view.getFloat32(0, true);
-};
-
-/** std430 words for host values: the same rules the lowering reads offsets from. */
-class Packer {
-  constructor(private readonly structs: ReadonlyMap<string, StructDecl>) {}
-
-  stride(t: ShaderType): number {
-    const { size, align } = typeLayout(t, 'std430', this.structs);
-    return (Math.ceil(size / align) * align) / 4;
-  }
-
-  words(t: ShaderType, v: CpuValue): number {
-    if (t.kind === 'array') {
-      const n = t.size ?? (v as CpuValue[]).length;
-      return n * this.stride(t.elem);
-    }
-    if (t.kind === 'struct') {
-      const decl = this.structs.get(t.name)!;
-      const last = decl.fields.at(-1);
-      if (last !== undefined && last.type.kind === 'array' && last.type.size === undefined) {
-        const off = wgslLayout(decl, 'std430', this.structs).fields.at(-1)!.offset / 4;
-        const rec = v as Record<string, CpuValue>;
-        return off + this.words(last.type, rec[last.name]!);
-      }
-    }
-    return typeLayout(t, 'std430', this.structs).size / 4;
-  }
-
-  pack(t: ShaderType, v: CpuValue, out: Uint32Array, at: number): void {
-    switch (t.kind) {
-      case 'f64': {
-        const [hi, lo] = splitF64(v as number);
-        out[at] = f32Bits(hi);
-        out[at + 1] = f32Bits(lo);
-        return;
-      }
-      case 'vec64': {
-        const plane = this.stride({ kind: 'vec', n: t.n, elem: 'f32' });
-        (v as number[]).forEach((x, k) => {
-          const [hi, lo] = splitF64(x);
-          out[at + k] = f32Bits(hi);
-          out[at + plane + k] = f32Bits(lo);
-        });
-        return;
-      }
-      case 'scalar':
-      case 'atomic': {
-        const s = t.kind === 'scalar' ? t.scalar : t.elem;
-        out[at] = s === 'f32' ? f32Bits(v as number) : (v as number) >>> 0;
-        return;
-      }
-      case 'vec':
-        (v as number[]).forEach((x, k) =>
-          this.pack({ kind: 'scalar', scalar: t.elem }, x, out, at + k),
-        );
-        return;
-      case 'mat': {
-        const cs = this.stride({ kind: 'vec', n: t.rows, elem: 'f32' });
-        const flat = v as number[];
-        for (let c = 0; c < t.cols; c++) {
-          for (let r = 0; r < t.rows; r++) out[at + c * cs + r] = f32Bits(flat[c * t.rows + r]!);
-        }
-        return;
-      }
-      case 'struct': {
-        const decl = this.structs.get(t.name)!;
-        const layout = wgslLayout(decl, 'std430', this.structs);
-        const rec = v as Record<string, CpuValue>;
-        decl.fields.forEach((f, i) =>
-          this.pack(f.type, rec[f.name]!, out, at + layout.fields[i]!.offset / 4),
-        );
-        return;
-      }
-      case 'array': {
-        const st = this.stride(t.elem);
-        (v as CpuValue[]).forEach((x, i) => this.pack(t.elem, x, out, at + i * st));
-        return;
-      }
-      default:
-        throw new Error(`gl-model: a ${t.kind} has no storage layout`);
-    }
-  }
-
-  /** Mark in `out` each word of a value of `t` at `at` that holds an `f32`. */
-  floats(t: ShaderType, v: CpuValue, out: Uint8Array, at: number): void {
-    switch (t.kind) {
-      case 'f64':
-        out[at] = out[at + 1] = 1;
-        return;
-      case 'vec64': {
-        const plane = this.stride({ kind: 'vec', n: t.n, elem: 'f32' });
-        for (let k = 0; k < t.n; k++) out[at + k] = out[at + plane + k] = 1;
-        return;
-      }
-      case 'scalar':
-        if (t.scalar === 'f32') out[at] = 1;
-        return;
-      case 'vec':
-        if (t.elem === 'f32') for (let k = 0; k < t.n; k++) out[at + k] = 1;
-        return;
-      case 'mat': {
-        const cs = this.stride({ kind: 'vec', n: t.rows, elem: 'f32' });
-        for (let c = 0; c < t.cols; c++) for (let r = 0; r < t.rows; r++) out[at + c * cs + r] = 1;
-        return;
-      }
-      case 'struct': {
-        const decl = this.structs.get(t.name)!;
-        const layout = wgslLayout(decl, 'std430', this.structs);
-        const rec = v as Record<string, CpuValue>;
-        decl.fields.forEach((f, i) =>
-          this.floats(f.type, rec[f.name]!, out, at + layout.fields[i]!.offset / 4),
-        );
-        return;
-      }
-      case 'array': {
-        const st = this.stride(t.elem);
-        (v as CpuValue[]).forEach((x, i) => this.floats(t.elem, x, out, at + i * st));
-        return;
-      }
-      default:
-        return;
-    }
-  }
-
-  unpack(t: ShaderType, words: Uint32Array, at: number, like: CpuValue): CpuValue {
-    switch (t.kind) {
-      case 'f64':
-        return bitsF32(words[at]!) + bitsF32(words[at + 1]!);
-      case 'vec64': {
-        const plane = this.stride({ kind: 'vec', n: t.n, elem: 'f32' });
-        return Array.from(
-          { length: t.n },
-          (_, k) => bitsF32(words[at + k]!) + bitsF32(words[at + plane + k]!),
-        );
-      }
-      case 'scalar':
-      case 'atomic': {
-        const s = t.kind === 'scalar' ? t.scalar : t.elem;
-        const b = words[at]!;
-        return s === 'f32' ? bitsF32(b) : s === 'i32' ? b | 0 : b;
-      }
-      case 'vec':
-        return Array.from({ length: t.n }, (_, k) =>
-          this.unpack({ kind: 'scalar', scalar: t.elem }, words, at + k, 0),
-        ) as CpuValue;
-      case 'mat': {
-        const cs = this.stride({ kind: 'vec', n: t.rows, elem: 'f32' });
-        const out: number[] = [];
-        for (let c = 0; c < t.cols; c++) {
-          for (let r = 0; r < t.rows; r++) out.push(bitsF32(words[at + c * cs + r]!));
-        }
-        return out;
-      }
-      case 'struct': {
-        const decl = this.structs.get(t.name)!;
-        const layout = wgslLayout(decl, 'std430', this.structs);
-        const rec = like as Record<string, CpuValue>;
-        return Object.fromEntries(
-          decl.fields.map((f, i) => [
-            f.name,
-            this.unpack(f.type, words, at + layout.fields[i]!.offset / 4, rec[f.name]!),
-          ]),
-        ) as CpuValue;
-      }
-      case 'array': {
-        const st = this.stride(t.elem);
-        return (like as CpuValue[]).map((x, i) =>
-          this.unpack(t.elem, words, at + i * st, x),
-        ) as CpuValue;
-      }
-      default:
-        throw new Error(`gl-model: a ${t.kind} has no storage layout`);
-    }
-  }
 }
 
 interface ModelInvocation extends Scheduled {
@@ -342,6 +158,7 @@ export function runGlModel(
       const word = drain(evalExpr(req.word, new Map(), ctx)) as number;
       const ops = req.operands.map((o) => drain(evalExpr(o, new Map(), ctx)) as number);
       const cell = mem(req.root, inv.workgroup);
+      if (req.elem === 'vec2u') return storeWide(cell, word, req.fn, ops[0] as unknown as WideWord);
       const old = req.elem === 'i32' ? cell[word]! | 0 : cell[word]!;
       const step = atomicStep(req.fn, old, ops[0] ?? 0, req.elem, ops[1]);
       if (req.fn !== 'atomicLoad') cell[word] = step.next >>> 0;

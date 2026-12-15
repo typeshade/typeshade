@@ -185,9 +185,9 @@ export function functionArgument(
     diagnostics,
     sourceFile,
     arg,
-    `"${pname}" of "${owner}" takes a function, which a call hands over by its name or as an ` +
-      `arrow function written there; "${arg.getText(sourceFile)}" would choose one at run time, ` +
-      `and a shader has no function value to choose with.`,
+    `"${pname}" of "${owner}" takes a function, and "${arg.getText(sourceFile)}" is no form it ` +
+      `reads one from: hand over a name, an arrow function written there, a function value that a ` +
+      `variable, a field, an element or a call holds, or a choice among those.`,
     TS_CODES.UNSUPPORTED,
   );
   return undefined;

@@ -9,7 +9,7 @@ import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { authorTypeText, type LoweringScope } from '../context.js';
 import { reportIntLitRange, retargetIntLitCtx } from '../lit-coerce.js';
 import { readonlyClassUpcast } from '../class-upcasts.js';
-import { withoutValueArguments } from '../function-values/arguments.js';
+import { functionContextOf, withoutValueArguments } from '../function-values/arguments.js';
 import { isFunctionValue } from '../function-values/registry.js';
 import { captureArguments } from './local-functions/captures.js';
 import { lowerReferenceArgument } from './references.js';
@@ -239,12 +239,8 @@ export function lowerGenericCall(
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
-  const takesFunction = withoutValueArguments(
-    scope.functionParamsOf(name),
-    node,
-    sourceFile,
-    scope,
-  );
+  const functionParams = scope.functionParamsOf(name);
+  const takesFunction = withoutValueArguments(functionParams, node, sourceFile, scope);
   const lowered: (Expr | undefined)[] = [];
   const written: ts.Expression[] = [];
   const argTypes: (ShaderType | undefined)[] = [];
@@ -257,7 +253,13 @@ export function lowerGenericCall(
     const one = deferred
       ? undefined
       : (lowerOptionalInitializer(arg, sourceFile, scope) ??
-        scope.lower.expression(arg, sourceFile, scope, diagnostics));
+        scope.lower.expression(
+          arg,
+          sourceFile,
+          scope,
+          diagnostics,
+          functionContextOf(functionParams, i, sourceFile),
+        ));
     if (!deferred && !one) return undefined;
     lowered.push(one);
     written.push(arg);
