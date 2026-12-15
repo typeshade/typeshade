@@ -41,8 +41,10 @@ import { gzipSync } from 'node:zlib';
  *  Set to 6452 on 2026-12-15 (change 0177, M4), the measured number after generateMipmaps and the merge of 0185 I3.
  *  Raised to 6505 on 2026-12-15 (#1259), the measured number: the CPU tier is a lazy chunk, so its
  *  entry moves behind a dynamic import.
+ *  Raised to 6685 on 2026-12-15 (change 0194, milestone b), the measured number: the request-log
+ *  names that the runtime and the fallback pass share.
  *  The bytes were not measured for each module. Lower it when a change brings the number down. */
-export const EAGER_SLACK_BYTES = 6505;
+export const EAGER_SLACK_BYTES = 6685;
 
 /** The most bytes of a module that only the eager chunk with the compiler holds. A module a
  *  runtime helper imports and the compiler uses more of brings a few hundred bytes. */

@@ -19,6 +19,7 @@ OD-6).
 
 ### Added
 
+- **`atomic<vec2u>`: the WebGPU fallback form** (change 0194, milestone b). A device without the `atomic-vec2u-min-max` feature runs the second module of the program (`Pack.atomicFallback`): each `atomicStoreMax` and `atomicStoreMin` appends a request to a log that the runtime owns, and a resolve entry for each compute entry folds the requests into the elements in the one submission of the call. `compile({ atomicFallback: true })` returns that form. Not supported yet, each with its issue: a fragment entry (#2338), a request in a loop with no compile-time bound (#2339), an indirect dispatch (#2345), a log past the device buffer limit (#2346). Bundle budgets (OD-18) rise to the measured gzip bytes: `typeshade/runtime` bytes 216432 to 217015, split initial 69365 to 69912, split total 219175 to 219713; `typeshade/emit` bytes, split initial and split total 133187 to 136195; `typeshade/fuse` split initial 17978 to 17981 and split total 132326 to 132329. The eager-runtime slack of `scripts/bundle-boundary/eager-runtime.ts` rises from 6505 to 6685.
 - **`atomic<vec2u>`, `atomicStoreMax` and `atomicStoreMin`, native form** (change 0194, milestone a).
   An `atomic<vec2u>` in a `"read_write"` storage binding holds a 64-bit unsigned value, `x` the low
   word and `y` the high word. `atomicStoreMax(p, v)` and `atomicStoreMin(p, v)` store the larger or
