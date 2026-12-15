@@ -11590,6 +11590,21 @@ await frame.submit(); // console lines print here
   level. A call's image still binds every level. `src/runtime/texture-view-targets.test.ts` pins
   the words.
 
+  `texture.generateMipmaps()` and `frame.generateMipmaps(texture)` fill levels 1 and up from level 0
+  (change 0177). A texel of a level is the mean of the texels of the level before it that it covers,
+  taken on each axis alone: 1 texel where the level before has 1, 2 where it is even, 3 where it is
+  odd, so every texel is read. `r8unorm`, `rg8unorm`, `rgba8unorm`, `bgra8unorm` and `rgb10a2unorm`
+  give the same bytes on every tier (the integer mean, rounded half up). The other colour formats
+  give the mean of the values a shader reads, which can differ in the last bit. An snorm, integer,
+  depth, stencil or compressed format, a 32-bit float format or `rg11b10ufloat` on a WebGL2
+  context that lacks `EXT_color_buffer_float`, a 16-bit float format on one with neither that nor
+  `EXT_color_buffer_half_float`, `rg11b10ufloat` on a WebGPU device without
+  `rg11b10ufloat-renderable`, and a texture of another device are refused with a `TypeError`. A
+  texture of one level has nothing to fill: after the format check the call does nothing, so a
+  one-level snorm texture is still refused. `frame.generateMipmaps()` is ordered
+  with the passes of its frame. `texture.generateMipmaps()` makes its own frame and submits it, so a
+  frame that is not yet submitted is not seen. `src/runtime/generate-mipmaps.test.ts` pins the words.
+
   A write is ordered as a read is ordered. A frame or a call that is submitted after `write()` sees
   the bytes. One that is submitted before it sees what the texture held. A `read()` or `readFloats()`
   that starts after the call reads the bytes, and one that starts before it reads what was there.
@@ -11729,8 +11744,93 @@ await frame.submit(); // console lines print here
   below 0 when the pass runs. They use the text `geometry.baseVertex ${n} gives the index ${i} a
   value below 0.` The flat-input path is the one without `WEBGL_provoking_vertex`, and it turns
   the indices also when the extension exists. With the extension and no flat-input path, the
-  driver owns an index below 0. Rule 11.11 holds the rule. The offsets inside an indirect record
-  belong to change 0185.
+  driver owns an index below 0. Rule 11.11 holds the rule. An indirect record gives the same
+  four members (next item).
+- **A draw that reads its counts from a record (change 0185).** A `Geometry` may give
+  `{ indirect, offset? }` in place of `count` and `instances`. `indirect` is a `Buffer<u32>` that
+  holds one draw record, and `offset` is the element of `indirect` where the record starts (0 when
+  omitted). `offset` counts elements, not bytes, as in change 0075. A compute entry of the same
+  frame can write the record, and the pass reads it after that dispatch, with no read between them:
+
+  ```ts
+  frame.dispatch(cull, { clusters, view, record }, groups);
+  frame.pass(targets, (pass) => pass.draw(rocks, bindings, { indirect: record }));
+  await frame.submit();
+  ```
+
+  The record has the layout of WebGPU. It is four `u32` elements, or five when `indices` is given:
+
+  | Element | Without `indices` | With `indices`       |
+  | ------- | ----------------- | -------------------- |
+  | 0       | vertex count      | index count          |
+  | 1       | instance count    | instance count       |
+  | 2       | first vertex      | first index          |
+  | 3       | first instance    | base vertex (signed) |
+  | 4       |                   | first instance       |
+
+  The base vertex is an `i32` that a `Buffer<u32>` holds as its two's-complement bits: the host
+  writes -1 as `0xffffffff`. A record with a vertex count or an instance count of 0 draws nothing, after the same refusals as a direct draw with those numbers.
+  `vertices` and `indices` are the same members as in a direct draw. A `Geometry` with `indirect`
+  takes none of `count`, `instances`, `firstVertex`, `firstIndex`, `baseVertex` or `firstInstance`:
+  the record holds them. The type of `Geometry` refuses the mix.
+
+  `draw()` refuses with a `TypeError`, before it records:
+
+  - `indirect` with `count`, `instances` or one of the four offsets of a direct draw:
+    `the geometry gives indirect and ${key}. An indirect draw reads its counts from the record.`
+  - an `indirect` that is not a `Buffer<u32>`:
+    `geometry.indirect takes a Buffer<u32>. Got ${value}.` or `Got a Buffer of ${element}.`
+  - a `Buffer` of another owner: `geometry.indirect belongs to ${a}, and a draw of ${b} takes the
+    Buffers of ${b}.` A `Device` takes the `Buffer`s of `device.array()`, and a draw of
+    `createRuntime()` takes those of `array()`.
+  - a disposed `Buffer`: `geometry.indirect: this Buffer was disposed; make a new one with array().`
+  - an `offset` that is not a whole number of 0 or more:
+    `geometry.offset takes a whole number of elements. Got ${value}.`
+  - a record that passes the end of the `Buffer`:
+    `geometry.offset ${offset}: the record takes ${n} elements, and the Buffer has ${length}.`
+  - a record `Buffer` that the same draw binds as a storage `Buffer` that its fragment entry writes:
+    `geometry.indirect is also binding "${name}". WebGPU cannot read a record from a buffer that the
+    same draw binds as storage, so pass another Buffer.` A read-only storage or uniform binding of
+    the same `Buffer` is not refused. Another draw of the same pass that binds the record as
+    `read_write` storage is a WebGPU validation error that this check does not see.
+
+  `draw()` does not read the contents of the record. What each tier does with them:
+
+  - **WebGPU** records `drawIndirect` or `drawIndexedIndirect` on the resident `GPUBuffer` of the
+    `Buffer`, with the byte offset 4 × `offset`. The GPU reads the record, and nothing comes back to
+    the host. A `Buffer` that an earlier `frame.dispatch` wrote is the same `GPUBuffer`, and the draw
+    does not upload over it. A host copy that is newer goes to the device with `queue.writeBuffer`
+    when `draw()` records. So a host `set()` between `draw()` and `submit()` is not seen. A record
+    whose first instance is not 0 needs the device feature `indirect-first-instance`, which
+    `createDevice({ features: ['indirect-first-instance'] })` requests. A device without it draws
+    nothing for that record. WebGPU gives the host no way to see the record, so the runtime cannot
+    say so. This is a divergence between devices of WebGPU. No `target` row exists for it yet: a
+    separate proposal adds a row kind for a host member (change 0185, V13). What a record whose
+    counts pass the vertex buffer or the index buffer does on WebGPU is not measured yet.
+  - **The CPU tier** calls the same two members of its RHI. `draw()` writes the host copy into a
+    pooled buffer, so the CPU tier matches WebGPU: a host `set()` between `draw()` and `submit()` is
+    not seen. It draws the first vertex, first index, base vertex and first instance of the record.
+    It refuses the counts past the vertex buffer or the index buffer when the pass runs, with the
+    text of the CPU tier for a direct draw, for example `The indexed draw reads 3 indices from 4,
+    past the index buffer's 6.` The pool rounds up the size of its buffer, so a slice of an index
+    buffer that passes the end by less than the rounding is not seen.
+  - **WebGL2** reads the host copy of the `Buffer` when the pass runs, after it brings that copy up
+    to date from the device, and then draws as the direct draw does with the same numbers: the same
+    uniform for the first instance, the same extension or rebased copy of the indices for the base
+    vertex, and the same refusals. A host `set()` between `draw()` and `submit()` is seen. When a
+    pass program wrote the record, the copy comes from a read of pixels, which waits for the GPU.
+    So the draw keeps its meaning and loses the gain. A record whose counts pass the buffers is
+    refused when the pass runs: `the record asks for ${n} ${what}, and the ${buffer} has ${length}.`
+    `${n}` is the end of the range (the first vertex or first index plus the count), `${what}` is
+    `vertices` or `indices`, `${buffer}` is `vertex buffer` or `index buffer`, and the length counts
+    elements.
+
+  The order differs between the tiers, and this is defined. A draw sees the record as `draw()`
+  uploaded it on WebGPU and on the CPU tier, and as the host holds it when the pass runs on WebGL2.
+  Write the record before `draw()` and do not change it from the host before `submit()`, and the
+  three tiers agree. The escape hatch `RenderPipeline.draw` takes the same `Geometry`, with and
+  without `host.encoder`. This form has no run of records in one call, and it takes no host
+  `GPUBuffer` as `indirect`: `RenderPass.raw` (Rule 11.17) is the escape hatch.
 - **The console.** `load(m, { console: true })` selects `m.console` or `m.variants.console` without
   an emitter or IR. Only `m.console` enables recording by default; an optional variant remains
   quiet. `console: false` disables recording in either form. A program loaded to record binds a console buffer for each dispatch and draw, and

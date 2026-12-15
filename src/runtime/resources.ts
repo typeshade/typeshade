@@ -3,21 +3,15 @@
 // WebGPU beside the runtime binds the same texture both ways.
 
 import type { CompareFunction } from './program.js';
-import type {
-  RhiDevice,
-  RhiSampler,
-  RhiTexture,
-  RhiTextureUsage,
-  RhiTextureView,
-} from '../rhi/rhi.js';
+import type { RhiDevice, RhiTexture, RhiTextureUsage, RhiTextureView } from '../rhi/rhi.js';
 import { DEVICE_VIEW } from '../core/host-entry.js';
 import { kernelQueue } from '../core/resident.js';
 import { planWrite, textureTarget, type TextureShape } from '../core/texture-write.js';
-import { refuseUnknownSamplerKey, refuseUnknownTextureKey } from './option-keys.js';
-import { mipStateOf } from './sampler-options.js';
+import { refuseUnknownTextureKey } from './option-keys.js';
 import { layoutOf, type Layout } from './texture-layout.js';
 import { checkResize, mipLevelCountOf } from './texture-mips.js';
 import { shapeOf } from './texture-shape.js';
+import { generateMipmapsNow } from './texture-mipmaps.js';
 import { textureView } from './texture-view.js';
 import { refuseOnProgramRuntime } from './compressed-texture.js';
 import { compressedFormatOf } from '../rhi/compressed/formats.js';
@@ -140,6 +134,27 @@ export interface Texture {
     readonly layer?: number;
     readonly mipLevel?: number;
   }): Promise<Float32Array>;
+  /**
+   * Fill mip levels 1 and up from level 0, each level from the one before it, on every tier. A
+   * level has `max(1, floor(size / 2))` texels on each side. Each texel of a level is the mean of
+   * the texels of the level before it that it covers, taken on each axis alone: 1 texel where the
+   * level before has 1, 2 where it is even, and 3 where it is odd, so that every texel is read. An
+   * `r8unorm`, `rg8unorm`, `rgba8unorm`, `bgra8unorm` or `rgb10a2unorm` texture gets the same
+   * bytes on every tier: the mean of the stored integers, rounded half up. The other colour
+   * formats (sRGB, 16-bit and 32-bit float, `rg11b10ufloat`) get the mean of the values a shader
+   * reads, which can differ in the last bit between tiers.
+   *
+   * It makes its own frame and submits it, as `read()` submits its copy: a frame that draws level
+   * 0 and is not yet submitted is not seen. To order it with a frame's passes, call
+   * `frame.generateMipmaps(texture)`. A texture of one level has nothing to fill, and after the
+   * format check the call does nothing.
+   * @throws `TypeError` for a texture that was destroyed, and for a format the blit cannot draw
+   *   into: snorm, integer, depth, stencil and compressed formats; a 16-bit float format on a WebGL2
+   *   context that has neither `EXT_color_buffer_float` nor `EXT_color_buffer_half_float`; a 32-bit
+   *   float format or `rg11b10ufloat` on a WebGL2 context without `EXT_color_buffer_float`; and
+   *   `rg11b10ufloat` on a WebGPU device without the feature `rg11b10ufloat-renderable`.
+   */
+  generateMipmaps(): void;
   destroy(): void;
 }
 
@@ -170,8 +185,6 @@ export interface Sampler {
   /** Escape hatch (Rule 11.17): the `GPUSampler` or `WebGLSampler` the sampler holds. */
   readonly sampler: object;
 }
-
-const ADDRESS = { clamp: 'clamp-to-edge', repeat: 'repeat', mirror: 'mirror-repeat' } as const;
 
 type TextureReadOptions = Parameters<Texture['read']>[0];
 
@@ -286,6 +299,18 @@ export class TextureImpl implements Texture {
     }
   }
 
+  generateMipmaps(): void {
+    if (this.#destroyed)
+      throw new TypeError(
+        'generateMipmaps(): the texture was destroyed; make a new one with device.texture().',
+      );
+    generateMipmapsNow(
+      this.device,
+      () => this.#gpu,
+      (error) => (this.#failure ??= { error }),
+    );
+  }
+
   async read(options?: TextureReadOptions): Promise<Uint8Array> {
     const bytes = this.#layout('read').bytes;
     const target = textureTarget('read', this.#shape(), options);
@@ -359,38 +384,4 @@ export class TextureImpl implements Texture {
   }
 }
 
-export class SamplerImpl implements Sampler {
-  /** The sampler a binding binds. */
-  readonly handle: RhiSampler;
-  constructor(
-    private readonly device: RhiDevice,
-    source: SamplerSource | undefined,
-  ) {
-    if (source !== undefined && !isSamplerOptions(source)) {
-      this.handle = device.fromNative('sampler', source)!;
-      return;
-    }
-    const o = (source ?? {}) as SamplerOptions;
-    refuseUnknownSamplerKey(o);
-    const filter = o.filter ?? 'linear';
-    const address = ADDRESS[o.address ?? 'clamp'];
-    this.handle = device.createSampler({
-      magFilter: filter,
-      minFilter: filter,
-      ...mipStateOf(o, filter),
-      addressModeU: address,
-      addressModeV: address,
-      addressModeW: address,
-      ...(o.compare !== undefined ? { compare: o.compare } : {}),
-    });
-  }
-  get sampler(): object {
-    return this.device.toNative(this.handle);
-  }
-}
-
-/** A plain object is options; a `GPUSampler` is an instance of its own class. */
-function isSamplerOptions(o: object): boolean {
-  const proto = Object.getPrototypeOf(o) as unknown;
-  return proto === Object.prototype || proto === null;
-}
+export { SamplerImpl } from './sampler-impl.js';

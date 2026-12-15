@@ -87,7 +87,7 @@ export const BUFFER_USAGE_AND_COLOR_WRITE_ROWS: readonly Row[] = [
     evidence: 'src/core/host-entry.ts#USAGE.INDIRECT',
     webgpu: typed(
       'scripts/user-journey.ts',
-      'every Buffer has the usage, so an entry call reads its counts from one (change 0075); a host cannot issue an indirect draw or dispatch of a runtime program yet (#540)',
+      'every Buffer has the usage, so an entry call reads its counts from one (change 0075); a draw reads its record from one with Geometry { indirect } (change 0185); a host cannot issue an indirect dispatch of a runtime program yet (#540)',
     ),
     webgl2: na('a WebGPU API object, not a capability: WebGL2 has no GPUBufferUsage flags'),
   },

@@ -50,7 +50,7 @@ export const PIXEL_STORE_AND_SAMPLERS_ROWS: readonly Row[] = [
       'webgl:WebGL2RenderingContextBase.samplerParameteri',
     ],
     evidence:
-      'src/runtime/resources.ts#SamplerOptions|Sampler|ADDRESS; src/rhi/webgl2.ts (samplerParameteri)',
+      'src/runtime/resources.ts#SamplerOptions|Sampler; src/runtime/sampler-impl.ts#ADDRESS; src/rhi/webgl2.ts (samplerParameteri)',
     note: 'filter, address and compare are typed; the LOD clamps have no typed form; anisotropy is its own row',
     webgpu: andGap(
       typed(
