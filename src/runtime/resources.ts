@@ -85,11 +85,11 @@ export interface Texture {
    * submitted before it sees what the texture held, and a `read()` started after it reads them.
    * It writes the uncompressed colour formats of a 2D or 2D-array texture, and the blocks of a
    * compressed format (change 0186): `origin` and `size` are multiples of the block, or the region
-   * reaches the edge of the level, and `data` holds the whole blocks of the region, row by row. A 3D texture, a
-   * multisampled texture, `depth32float` and a format with no byte layout here reject. The
-   * WebGL2 tier makes a texture of one layer, so a `layer` past 0 rejects there, and a `mipLevel`
-   * past the texture's `mipLevelCount` rejects; a texture that wraps the host's own `GPUTexture`
-   * has the levels of that object.
+   * reaches the edge of the level, and `data` holds the whole blocks of the region, row by row.
+   * A 3D texture, a multisampled texture, `depth32float` and a format with no byte layout here
+   * reject. The WebGL2 tier makes a texture of one layer, so a `layer` past 0 rejects there, and
+   * a `mipLevel` past the texture's `mipLevelCount` rejects; a texture that wraps the host's own
+   * `GPUTexture` has the levels of that object.
    *
    * A write that waits in the queue behind earlier calls, and then fails, leaves its error on
    * the texture: the next `read()` or `readFloats()` of the texture rejects with it, once.

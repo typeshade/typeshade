@@ -29,11 +29,10 @@ OD-6).
   blocks and levels. A family the device lacks, a size that is not whole blocks, `storage`,
   `sampleCount` and `dimension: '3d'`, a cut block and a data length are refused with pinned
   texts, and `Runtime.texture()` refuses a compressed format. The WebGPU frame `pass()` refuses a
-  compressed target at the call. `typeshade/runtime` rises by 988 bytes (`bytes` 209719 to 210707),
-  1117 in `split.initial` (72490 to 73607) and 1153 in `split.total` (211465 to 212618);
-  `typeshade/fuse` by 301, 50 and 332; `typeshade/algorithms` by 322, 289 and 289;
-  `typeshade/random` by 339, 305 and 305. The slack of the eager chunk rises by 1427 bytes (6411
-  to 7838).
+  compressed target at the call. `typeshade/runtime` rises by 1100 bytes (`bytes` 209719 to
+  210819), 1166 in `split.initial` (72490 to 73656) and 1195 in `split.total` (211465 to
+  212660); `typeshade/fuse`, `algorithms` and `random` rise by 50 to 339 bytes (see
+  `scripts/bundle-budget.json`). The slack of the eager chunk rises by 42 bytes (6411 to 6453).
 - **Compressed blocks on the WebGL2 RHI** (change 0186, step C2). The WebGL2 RHI asks for the six
   compression extensions (`WEBGL_compressed_texture_s3tc`, `_s3tc_srgb`,
   `EXT_texture_compression_bptc`, `_rgtc`, `WEBGL_compressed_texture_etc`, `_astc`), makes a

@@ -30,6 +30,8 @@ function entry(
   return { name, family, blockWidth, blockHeight, blockBytes, feature: FEATURE[family] };
 }
 
+export const COMPRESSION_FEATURES: readonly string[] = FAMILIES.map((f) => FEATURE[f]);
+
 const withSrgb = (base: string, srgb = `${base}-srgb`): readonly string[] => [base, srgb];
 
 const BC: readonly CompressedFormat[] = [

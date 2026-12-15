@@ -1,7 +1,7 @@
 import { retainAdapter } from '../../core/device-info.js';
 import type { RhiDevice } from '../../rhi/rhi.js';
 import { gpuOf, webgpuDevice } from '../../rhi/webgpu.js';
-import { COMPRESSION_FEATURES } from '../../core/host-entry/request-device.js';
+import { COMPRESSION_FEATURES } from '../../rhi/compressed/formats.js';
 import { copyLimits } from '../limits.js';
 import type { RuntimeOptions } from '../runtime.js';
 import { namedAndDerived, requestLimits } from './device-limits.js';

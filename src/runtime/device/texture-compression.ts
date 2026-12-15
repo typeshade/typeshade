@@ -1,5 +1,9 @@
 import { article } from '../../rhi/compressed/blocks.js';
-import { compressedFormatOf, type CompressionFamily } from '../../rhi/compressed/formats.js';
+import {
+  COMPRESSED_FORMATS,
+  compressedFormatOf,
+  type CompressionFamily,
+} from '../../rhi/compressed/formats.js';
 import { heldFamilies, holdsFormat } from '../../rhi/compressed/held.js';
 import type { RhiDevice } from '../../rhi/rhi.js';
 import { madeByDevice } from '../compressed-texture.js';
@@ -19,15 +23,23 @@ export function compressionOf(runtime: Runtime): CompressionReport {
 const joined = (names: readonly string[]): string =>
   names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)!}`;
 
+function heldText(rhi: RhiDevice): string {
+  const families = heldFamilies(rhi);
+  const part = families.includes('bc')
+    ? []
+    : COMPRESSED_FORMATS.filter((f) => f.family === 'bc' && holdsFormat(rhi, f)).map((f) => f.name);
+  const held = [...families, ...(part.length === 0 ? [] : [`part of bc (${part.join(', ')})`])];
+  return held.length === 0 ? 'It holds no compressed format.' : `It holds ${joined(held)}.`;
+}
+
 export function checkCompressedTexture(options: TextureOptions, rhiOf: () => RhiDevice): void {
   const { format: name, size, storage, sampleCount, dimension } = options;
   const format = compressedFormatOf(name);
   if (format === undefined) return;
   const rhi = rhiOf();
   if (!holdsFormat(rhi, format)) {
-    const held = heldFamilies(rhi);
     throw new TypeError(
-      `texture(): ${name} is not supported yet on this device (Rule 11.11). ${held.length === 0 ? 'It holds no compressed format.' : `It holds ${joined(held)}.`}`,
+      `texture(): ${name} is not supported yet on this device (Rule 11.11). ${heldText(rhi)}`,
     );
   }
   const { blockWidth: bw, blockHeight: bh } = format;

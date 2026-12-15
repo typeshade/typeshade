@@ -273,15 +273,27 @@ describe('device.texture() of a compressed format on a device that lacks the fam
     );
   });
 
-  it('takes BC1 on a WebGL2 context that holds S3TC only, and refuses BC7', async () => {
+  it('takes BC1 to BC3 on a WebGL2 context that holds S3TC only, and names them in the refusal', async () => {
     const gl = await glDevice(['WEBGL_compressed_texture_s3tc']).open();
     expect(gl.textureCompression).toEqual([]);
-    expect(() => gl.texture({ size: [8, 8], format: 'bc1-rgba-unorm' })).not.toThrow();
-    expect(() => gl.texture({ size: [8, 8], format: 'bc1-rgba-unorm-srgb' })).toThrow(
-      'is not supported yet on this device',
-    );
-    expect(() => gl.texture({ size: [8, 8], format: 'bc7-rgba-unorm' })).toThrow(
-      'is not supported yet on this device',
+    for (const f of ['bc1-rgba-unorm', 'bc2-rgba-unorm', 'bc3-rgba-unorm'])
+      expect(() => gl.texture({ size: [8, 8], format: f })).not.toThrow();
+    const held = 'part of bc (bc1-rgba-unorm, bc2-rgba-unorm, bc3-rgba-unorm)';
+    for (const f of ['bc1-rgba-unorm-srgb', 'bc7-rgba-unorm'])
+      expect(() => gl.texture({ size: [8, 8], format: f })).toThrow(
+        new TypeError(
+          `texture(): ${f} is not supported yet on this device (Rule 11.11). It holds ${held}.`,
+        ),
+      );
+  });
+
+  it('names a whole family and a part of BC together', async () => {
+    const gl = await glDevice([
+      'WEBGL_compressed_texture_s3tc',
+      'WEBGL_compressed_texture_etc',
+    ]).open();
+    expect(() => gl.texture({ size: [8, 8], format: 'astc-4x4-unorm' })).toThrow(
+      'It holds etc2 and part of bc (bc1-rgba-unorm, bc2-rgba-unorm, bc3-rgba-unorm).',
     );
   });
 });
