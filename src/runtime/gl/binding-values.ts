@@ -4,20 +4,28 @@ import type { RhiDevice, RhiSampler } from '../../rhi/rhi.js';
 import type { ResidentArrayState } from '../../core/resident.js';
 import { GlTextureImpl } from '../gl-draw/texture.js';
 import { oneMip } from '../../core/one-mip.js';
-import { refuseTextureView } from '../texture-view.js';
+import { TextureViewImpl, foreignView } from '../texture-view.js';
+import { levelSize } from '../../core/texture-write.js';
 import type { GlDrawing } from '../gl-draw/drawing.js';
 
 export type Given =
   | { readonly kind: 'words'; readonly words: Uint32Array; readonly inPlace?: true }
   | { readonly kind: 'uniform'; readonly value: unknown }
-  | { readonly kind: 'texture'; readonly texture: object }
+  | {
+      readonly kind: 'texture';
+      readonly texture: object;
+      readonly levels: number;
+      readonly range?: { readonly base: number; readonly count: number };
+    }
   | {
       readonly kind: 'storage';
       readonly texture: object;
       readonly width: number;
       readonly height: number;
+      readonly level: number;
+      readonly levels: number;
     }
-  | { readonly kind: 'sampler'; readonly sampler: object }
+  | { readonly kind: 'sampler'; readonly sampler: object; readonly handle: RhiSampler }
   | {
       readonly kind: 'resident';
       readonly state: ResidentArrayState;
@@ -41,25 +49,30 @@ export function storageOf(
   v: unknown,
   b: PackBinding,
   where: string,
-): { kind: 'storage'; texture: object; width: number; height: number } {
+): Extract<Given, { kind: 'storage' }> {
   if (b.resource.textureDim === '2d-array')
     throw new TypeError(
       `${where} is an array, and a Texture of the WebGL2 runtime is 2D: the WebGL2 tier binds a texture_storage_2d_array to no texture yet.`,
     );
-  refuseTextureView(v, where);
-  if (!(v instanceof GlTextureImpl))
+  foreignView(v, (t) => t instanceof GlTextureImpl, where);
+  const view = v instanceof TextureViewImpl ? v : undefined;
+  const texture = view === undefined ? v : view.texture;
+  if (!(texture instanceof GlTextureImpl))
     throw new TypeError(
       `${where} takes a Texture of the runtime, made with { format: '${b.resource.storageFormat ?? '?'}' }; got ${describe(v)}. A host's own texture is not supported yet on the WebGL2 tier (Rule 11.8); the dispatch needs the size that a Texture of the runtime carries.`,
     );
-  if (v.format !== b.resource.storageFormat)
+  if (texture.format !== b.resource.storageFormat)
     throw new TypeError(
-      `${where} takes a ${b.resource.storageFormat ?? '?'} texture; this one is ${v.format}.`,
+      `${where} takes a ${b.resource.storageFormat ?? '?'} texture; this one is ${texture.format}.`,
     );
-  return oneMip(where, v, {
+  const level = view?.baseMipLevel ?? 0;
+  return oneMip(where, view ?? texture, {
     kind: 'storage',
-    texture: v.texture,
-    width: v.width,
-    height: v.height,
+    texture: texture.texture,
+    width: levelSize(texture.width, level),
+    height: levelSize(texture.height, level),
+    level,
+    levels: texture.mipLevelCount,
   });
 }
 

@@ -179,6 +179,7 @@ export class TextureImpl implements Texture {
 
   #gpu: RhiTexture;
   #view: RhiTextureView | undefined;
+  readonly #ranges = new Map<string, RhiTextureView>();
   readonly #owned: boolean;
   readonly #options: TextureOptions | undefined;
   readonly #levels: number;
@@ -250,8 +251,14 @@ export class TextureImpl implements Texture {
   }
 
   /** The view a bind group or a pass attaches. */
-  rhiView(): RhiTextureView {
-    return (this.#view ??= this.device.createView(this.#gpu));
+  rhiView(range?: { baseMipLevel: number; mipLevelCount: number }): RhiTextureView {
+    if (range === undefined || (range.baseMipLevel === 0 && range.mipLevelCount === this.#levels))
+      return (this.#view ??= this.device.createView(this.#gpu));
+    const key = `${range.baseMipLevel}+${range.mipLevelCount}`;
+    let view = this.#ranges.get(key);
+    if (view === undefined)
+      this.#ranges.set(key, (view = this.device.createView(this.#gpu, range)));
+    return view;
   }
 
   resize(width: number, height: number): void {
@@ -264,6 +271,7 @@ export class TextureImpl implements Texture {
     if (!this.#destroyed) this.device.destroyTexture(this.#gpu);
     this.#gpu = this.#make(width, height);
     this.#view = undefined;
+    this.#ranges.clear();
     if (this.#destroyed) {
       this.#destroyed = false;
       this.track?.(this, true);

@@ -43,6 +43,7 @@ import { mipChainRead } from './rhi-conformance/cases/mip-chain-read.js';
 import { mipTrilinear } from './rhi-conformance/cases/mip-trilinear.js';
 import { mipLodClamp } from './rhi-conformance/cases/mip-lod-clamp.js';
 import { mipRenderLevel } from './rhi-conformance/cases/mip-render-level.js';
+import { mipSampleWhileRendering } from './rhi-conformance/cases/mip-sample-while-rendering.js';
 import { mipDefaultSamplerOneLevel } from './rhi-conformance/cases/mip-default-sampler-one-level.js';
 import { textureRegionWrite } from './rhi-conformance/cases/texture-region-write.js';
 import { textureLayerWrite } from './rhi-conformance/cases/texture-layer-write.js';
@@ -95,6 +96,7 @@ export const CONFORMANCE: readonly ConformanceCase[] = [
   mipTrilinear,
   mipLodClamp,
   mipRenderLevel,
+  mipSampleWhileRendering,
   mipDefaultSamplerOneLevel,
   textureRegionWrite,
   textureLayerWrite,

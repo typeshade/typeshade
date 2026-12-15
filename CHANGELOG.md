@@ -19,6 +19,22 @@ OD-6).
 
 ### Added
 
+- **A `TextureView` is a pass target and a binding** (change 0177, milestone 3). `PassTargets.color`
+  and `DepthAttachment.target` take a `Texture` or a `TextureView` of exactly one level, and the pass
+  has the size of that level. A sampled binding takes a view of any range, and a storage binding
+  takes a view of one level, on WebGPU and WebGL2. On WebGL2 the runtime sets `TEXTURE_BASE_LEVEL`
+  and `TEXTURE_MAX_LEVEL` of a texture it made before each draw and each pass program, picks the mip
+  sampler for a texture of more than one level, and refuses a draw that samples two ranges of one
+  texture. The storage texture of a pass program reads and writes the level of its view. A view of
+  more than one level as a pass target or a storage binding, and a `Texture` of more than one level
+  there, are refused with texts that name `view({ baseMipLevel, mipLevelCount: 1 })` (Decision 6;
+  deviation D4 of milestone 2 is closed). Bundle (OD-18), measured on 2026-12-15 on `50eb5d2d0` plus
+  this change: `typeshade/runtime` `bytes` 209719 to 210504 (+785), `split.initial` 72490 to 72719
+  (+229), `split.total` 211465 to 212243 (+778). `typeshade/fuse` `bytes` 131244 to 131263 (+19),
+  `split.total` 131747 to 131753 (+6). `typeshade/algorithms` `bytes` 72344 to 72353 (+9),
+  `split.initial` 69836 to 69863 (+27), `split.total` 71575 to 71602 (+27). `typeshade/random`
+  `bytes` 53552 to 53558 (+6), `split.initial` 52692 to 52719 (+27), `split.total` 53103 to 53130
+  (+27). No ceiling is passed.
 - **Compressed blocks on the WebGL2 RHI** (change 0186, step C2). The WebGL2 RHI asks for the six
   compression extensions (`WEBGL_compressed_texture_s3tc`, `_s3tc_srgb`,
   `EXT_texture_compression_bptc`, `_rgtc`, `WEBGL_compressed_texture_etc`, `_astc`), makes a

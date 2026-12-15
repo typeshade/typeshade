@@ -3,10 +3,15 @@ import { depthStencilAttachmentOf, passOf } from '../program.js';
 import type { PassTargets, RenderPass } from '../runtime.js';
 import type { RhiColorAttachment, RhiTexture } from '../../rhi/rhi.js';
 import type { GlDrawing } from './drawing.js';
-import { refuseViewTargets } from '../texture-view.js';
+import { TextureViewImpl, checkViewTargets } from '../texture-view.js';
+import { levelSize } from '../../core/texture-write.js';
 import { refuseCompressedPassTarget } from '../../rhi/compressed/blocks.js';
 import { GlTextureImpl } from './texture.js';
 import { GlPass } from './pass.js';
+
+const attached = (t: object): object => (t instanceof TextureViewImpl ? t.texture : t);
+const levelAttached = (t: object): number => (t instanceof TextureViewImpl ? t.baseMipLevel : 0);
+const rangeOf = (level: number) => ({ baseMipLevel: level, mipLevelCount: 1 });
 
 export function recordPass(
   d: GlDrawing,
@@ -14,15 +19,17 @@ export function recordPass(
   record: (pass: RenderPass) => void,
 ): () => Promise<void> {
   const rhi = d.rhi;
-  refuseViewTargets(targets, (t) => t instanceof GlTextureImpl);
+  checkViewTargets(targets, (t) => t instanceof GlTextureImpl);
   const plan = passOf(targets, {
-    isTexture: (t) => t instanceof GlTextureImpl,
+    isTexture: (t) => t instanceof GlTextureImpl || t instanceof TextureViewImpl,
     isCanvas: (t) => rhi.fromNative('canvas', t) !== undefined,
-    formatOf: (t) => (t instanceof GlTextureImpl ? t.format : undefined),
+    formatOf: (t) =>
+      attached(t) instanceof GlTextureImpl ? (attached(t) as GlTextureImpl).format : undefined,
   });
   const colour: { attachment: RhiColorAttachment; w: number; h: number }[] = plan.color.map(
     (c, i) => {
-      const t = c.target;
+      const t = attached(c.target);
+      const level = levelAttached(c.target);
       const common = { clearValue: c.clear, loadOp: c.load, storeOp: c.store } as const;
       if (t instanceof GlTextureImpl) {
         refuseCompressedPassTarget(t.format);
@@ -31,9 +38,9 @@ export function recordPass(
             `pass(): colour target ${i} is a ${t.format} texture, which holds depth.`,
           );
         return {
-          attachment: { view: rhi.createView(t.handle), ...common },
-          w: t.width,
-          h: t.height,
+          attachment: { view: rhi.createView(t.handle, rangeOf(level)), ...common },
+          w: levelSize(t.width, level),
+          h: levelSize(t.height, level),
         };
       }
       const canvas = rhi.fromNative('canvas', t);
@@ -51,15 +58,22 @@ export function recordPass(
     },
   );
   const pd = plan.depth;
-  let depth: { tex: RhiTexture; target: object; w: number; h: number } | undefined;
+  let depth: { tex: RhiTexture; target: object; w: number; h: number; level: number } | undefined;
   if (pd !== undefined) {
-    const t = pd.target;
+    const t = attached(pd.target);
     if (t instanceof GlTextureImpl) refuseCompressedPassTarget(t.format);
     if (!(t instanceof GlTextureImpl) || t.kind !== 'depth')
       throw new TypeError(
         `pass(): the depth target on WebGL2 is a depth Texture of the runtime; got ${describe(t)}.`,
       );
-    depth = { tex: t.handle, target: t, w: t.width, h: t.height };
+    const level = levelAttached(pd.target);
+    depth = {
+      tex: t.handle,
+      target: pd.target,
+      w: levelSize(t.width, level),
+      h: levelSize(t.height, level),
+      level,
+    };
   }
   const sizes = [...colour, ...(depth === undefined ? [] : [depth])];
   const w = sizes[0]?.w ?? 0;
@@ -75,6 +89,7 @@ export function recordPass(
     stencilReadOnly: pd?.stencil?.readOnly ?? false,
     depthTarget: depth?.target,
     depthTexture: depth?.tex,
+    depthLevel: depth?.level,
   });
   record(pass);
   const steps = pass.steps;
@@ -82,7 +97,7 @@ export function recordPass(
   const depthStencilAttachment =
     pd === undefined || depth === undefined
       ? undefined
-      : depthStencilAttachmentOf(rhi.createView(depth.tex), pd);
+      : depthStencilAttachmentOf(rhi.createView(depth.tex, rangeOf(depth.level)), pd);
   return async () => {
     for (const step of steps)
       for (const state of step.residents)

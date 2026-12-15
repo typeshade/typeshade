@@ -174,3 +174,75 @@ declare const img: texture_storage_2d_array<"r32float", "write">;
     );
   });
 });
+
+describe('a TextureView of a dispatch on the WebGL2 tier (change 0177, M3)', () => {
+  const LEVELS = { size: [8, 8], format: 'rgba8unorm', mipLevelCount: 4 } as const;
+  const TWO = compiled(`"use typeshade";
+declare const a: texture_2d<f32>;
+declare const b: texture_2d<f32>;
+declare const smp: sampler;
+declare const out: storage<array<f32>, "read_write">;
+@compute([1]) export function main(gid: builtin<"global_invocation_id">) {
+  out[gid.x] = textureSampleLevel(a, smp, vec2f(0.5), 0.).y + textureSampleLevel(b, smp, vec2f(0.5), 0.).y;
+}
+`);
+
+  const submit = async (
+    s: Awaited<ReturnType<typeof setup>>,
+    bindings: Record<string, unknown>,
+  ): Promise<void> => {
+    const f = s.rt.frame();
+    f.dispatch(s.pipeline, bindings as never, 1);
+    await f.submit();
+  };
+
+  it('is sampled over its range, through the mip sampler of a sampler that has one', async () => {
+    const s = await setup(SAMPLED);
+    const photo = s.rt.texture(LEVELS);
+    const smp = s.rt.sampler({ filter: 'linear', mipmapFilter: 'linear' });
+    const out = new Float32Array(1);
+    await submit(s, { photo: photo.view({ baseMipLevel: 1, mipLevelCount: 2 }), smp, out });
+    const given = sampledArgs()['photo']!;
+    expect(given.range).toEqual({ base: 1, count: 2 });
+    expect(given.sampler).not.toBe(s.rt.rhi.toNative(smp.sampler as never));
+    await submit(s, { photo, smp, out });
+    expect(sampledArgs()['photo']!.range).toEqual({ base: 0, count: 4 });
+  });
+
+  it('gives a texture of one level the non-mip sampler and no range', async () => {
+    const s = await setup(SAMPLED);
+    const photo = s.rt.texture({ size: [8, 8], format: 'rgba8unorm' });
+    const smp = s.rt.sampler({ filter: 'linear', mipmapFilter: 'linear' });
+    await submit(s, { photo: photo.view(), smp, out: new Float32Array(1) });
+    const given = sampledArgs()['photo']!;
+    expect(given.range).toBeUndefined();
+    expect(given.sampler).toBe(s.rt.rhi.toNative(smp.sampler as never));
+  });
+
+  it('refuses two different ranges of one texture, and takes the same range twice', async () => {
+    const s = await setup(TWO);
+    const t = s.rt.texture(LEVELS);
+    const smp = s.rt.sampler({});
+    const out = new Float32Array(1);
+    const first = t.view({ baseMipLevel: 0, mipLevelCount: 2 });
+    await submit(s, { a: first, b: t.view({ baseMipLevel: 0, mipLevelCount: 2 }), smp, out });
+    await expect(
+      submit(s, { a: first, b: t.view({ baseMipLevel: 2, mipLevelCount: 1 }), smp, out }),
+    ).rejects.toThrow(
+      'binds levels 0+2 and 2+1 of one texture: two different level ranges of one texture are not supported yet on the WebGL2 tier, because one texture has one level range.',
+    );
+    await submit(s, { a: first, b: s.rt.texture(LEVELS).view({ baseMipLevel: 2 }), smp, out });
+  });
+
+  it('is a storage texture of one level, with the size of that level', async () => {
+    const s = await setup(STORED);
+    const img = s.rt.texture({ ...LEVELS, format: 'r32float', storage: true });
+    await submit(s, { img: img.view({ baseMipLevel: 2, mipLevelCount: 1 }) });
+    expect(storedArgs()['img']).toMatchObject({ width: 2, height: 2, level: 2, levels: 4 });
+    await submit(s, { img: s.rt.texture({ size: [3, 2], format: 'r32float', storage: true }) });
+    expect(storedArgs()['img']).toMatchObject({ width: 3, height: 2, level: 0, levels: 1 });
+    await expect(submit(s, { img: img.view({ mipLevelCount: 2 }) })).rejects.toThrow(
+      'binding "img" (texture_storage_2d<r32float, write>) takes a view of one mip level; this TextureView has 2 mip levels. Make it with view({ baseMipLevel, mipLevelCount: 1 }) (Rule 11.11).',
+    );
+  });
+});
