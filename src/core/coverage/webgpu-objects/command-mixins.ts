@@ -148,16 +148,15 @@ export const COMMAND_MIXINS_ROWS: readonly Row[] = [
     kind: 'WebGPU interface member',
     name: '`GPURenderCommandsMixin.drawIndirect()`',
     covers: ['GPURenderCommandsMixin.drawIndirect'],
-    evidence: 'src/runtime/runtime.ts#StencilAspect|RenderPass',
-    webgpu: gap(
-      5,
-      'the runtime pipeline is internal, so a host cannot issue an indirect draw of a runtime program; a non-zero firstInstance in the indirect buffer also needs the feature indirect-first-instance',
-      636,
+    evidence:
+      'src/runtime/indirect-geometry.ts#drawRecord~"pass.drawIndirect"; src/runtime/gl-draw/host-record.ts#drawHostRecord~"pass.draw(count"',
+    webgpu: typed(
+      'src/runtime/draw-record.host.test.ts',
+      'Geometry { indirect, offset }: the byte offset is 4 × offset; also journeys/indirect-draw; a record whose first instance is not 0 needs the device feature indirect-first-instance, and a device without it draws nothing (unmeasured, V16); src/runtime/draw-record.order.test.ts pins the same call with and without the feature',
     ),
-    webgl2: gap(
-      5,
-      'not supported yet on the WebGL2 tier: the runtime can read the draw arguments and issue the draw',
-      636,
+    webgl2: typed(
+      'src/runtime/draw-record.host.test.ts',
+      'the runtime reads the host copy of the record when the pass runs and issues the plain draw; also journeys/indirect-draw',
     ),
   },
   {
@@ -165,16 +164,15 @@ export const COMMAND_MIXINS_ROWS: readonly Row[] = [
     kind: 'WebGPU interface member',
     name: '`GPURenderCommandsMixin.drawIndexedIndirect()`',
     covers: ['GPURenderCommandsMixin.drawIndexedIndirect'],
-    evidence: 'src/runtime/runtime.ts#StencilAspect|RenderPass',
-    webgpu: gap(
-      5,
-      'the runtime pipeline is internal, so a host cannot issue an indirect draw of a runtime program; a non-zero firstInstance in the indirect buffer also needs the feature indirect-first-instance',
-      636,
+    evidence:
+      'src/runtime/indirect-geometry.ts#drawRecord~"pass.drawIndexedIndirect"; src/runtime/gl-draw/host-record.ts#drawHostRecord~"pass.drawIndexed(count"',
+    webgpu: typed(
+      'src/runtime/draw-record.host.test.ts',
+      'Geometry { indirect, offset }: the byte offset is 4 × offset; also journeys/indirect-draw; a record whose first instance is not 0 needs the device feature indirect-first-instance, and a device without it draws nothing (unmeasured, V16); src/runtime/draw-record.order.test.ts pins the same call with and without the feature',
     ),
-    webgl2: gap(
-      5,
-      'not supported yet on the WebGL2 tier: the runtime can read the draw arguments and issue the draw',
-      636,
+    webgl2: typed(
+      'src/runtime/draw-record.host.test.ts',
+      'the runtime reads the host copy of the record when the pass runs and issues the plain draw; also journeys/indirect-draw',
     ),
   },
 ];

@@ -61,6 +61,13 @@ each run draws a slice of its quads and bands with `firstVertex`, `firstInstance
 `baseVertex`, alone and together, on WebGPU and on WebGL2. The CPU oracle does not run it: it draws
 one entry, not a pass. Its GLSL reads `instance_index` through `typeshade_first_instance`.
 
+`indirect-draw/` checks an indirect draw against a plain-JavaScript reference (change 0185, step I3).
+A `tiers` run: a compute entry writes a draw record, with and without `indices`, and a pass of the
+same frame draws from it with `{ indirect }`, on WebGPU and on WebGL2. The pixels of each draw equal
+the pixels of the direct draw with the same numbers, and the record that the entry wrote is read
+back. The WebGL2 run checks the result only: the read of the host copy waits for the GPU, and a
+device measures that wait. The CPU oracle does not run it: the run is a host, not an entry.
+
 `texture-write/` checks `Texture.write()` and the `layer` option of `read()` against a plain-JavaScript
 reference (change 0050). A 4 x 4 texture of three layers takes a whole layer and a 2 x 2 region on
 WebGPU, and WebGL2 refuses a layered texture and a layer past 0 with the pinned texts. Both tiers
