@@ -173,7 +173,7 @@ export const BLEND_AND_BUFFER_ROWS: readonly Row[] = [
     name: '`GPUBufferDescriptor.size`',
     covers: ['GPUBufferDescriptor.size'],
     evidence:
-      'src/core/resident.ts#makeResident; src/runtime/program.ts#BufferPool.take~"createBuffer({ size: rounded, usage })"|RenderPipelineImpl~"rt.pool.take(size, [usage"; src/rhi/webgpu.ts#WebGpuDevice.constructor; src/runtime/gl-draw/buffer-data.ts#fresh; src/runtime/gl-draw/drawing.ts#GlDrawing.uploaded',
+      'src/core/resident.ts#makeResident; src/runtime/program.ts#BufferPool.take~"createBuffer({ size: rounded, usage })"; src/runtime/program/geometry-buffers.ts#uploadedGeometryBuffer~"rt.pool.take(size, [usage"; src/rhi/webgpu.ts#WebGpuDevice.constructor; src/runtime/gl-draw/buffer-data.ts#fresh; src/runtime/gl-draw/drawing.ts#GlDrawing.uploaded',
     webgpu: typed(
       'src/runtime/runtime.test.ts',
       'array() and plain host values make the buffers (Rules 8.21, 11.8)',
@@ -189,7 +189,7 @@ export const BLEND_AND_BUFFER_ROWS: readonly Row[] = [
     name: '`GPUBufferDescriptor.usage`',
     covers: ['GPUBufferDescriptor.usage'],
     evidence:
-      'src/core/resident.ts#makeResident; src/runtime/program.ts#BufferPool.take~"createBuffer({ size: rounded, usage })"|RenderPipelineImpl~"rt.pool.take(size, [usage"; src/rhi/webgpu.ts#WebGpuDevice.constructor; src/runtime/gl-draw/buffer-data.ts#fresh~"usage"; src/runtime/gl-draw/render-pipeline.ts#GlRenderPipelineImpl~"usage"',
+      'src/core/resident.ts#makeResident; src/runtime/program.ts#BufferPool.take~"createBuffer({ size: rounded, usage })"; src/runtime/program/geometry-buffers.ts#uploadedGeometryBuffer~"rt.pool.take(size, [usage"; src/rhi/webgpu.ts#WebGpuDevice.constructor; src/runtime/gl-draw/buffer-data.ts#fresh~"usage"; src/runtime/gl-draw/render-pipeline.ts#GlRenderPipelineImpl~"usage"',
     webgpu: typed(
       'src/runtime/runtime.test.ts',
       'array() and plain host values make the buffers (Rules 8.21, 11.8)',
@@ -204,7 +204,7 @@ export const BLEND_AND_BUFFER_ROWS: readonly Row[] = [
     name: '`GPUBufferDescriptor.mappedAtCreation`',
     covers: ['GPUBufferDescriptor.mappedAtCreation'],
     evidence:
-      'src/core/resident.ts#makeResident; src/runtime/program.ts#BufferPool.take~"createBuffer({ size: rounded, usage })"|ProgramImpl~"return { buffer: host }"|RenderPipelineImpl~"return host"',
+      'src/core/resident.ts#makeResident; src/runtime/program.ts#BufferPool.take~"createBuffer({ size: rounded, usage })"|ProgramImpl~"return { buffer: host }"; src/runtime/program/geometry-buffers.ts#uploadedGeometryBuffer~"return host"',
     webgpu: raw('GPUBuffer', 'a host GPUBuffer made with mappedAtCreation is bound as is'),
     webgl2: na('WebGL2 has no mapping at creation; a buffer is written with bufferSubData'),
   },
