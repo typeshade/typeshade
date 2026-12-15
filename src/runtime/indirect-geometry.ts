@@ -86,13 +86,26 @@ export function checkIndirectGeometry(
         );
 }
 
-function recordBuffer(program: ProgramImpl, state: ResidentArrayState): RhiBuffer {
-  if (program.device.native === null || program.device.native === undefined) {
-    const host = state.view() as Uint32Array;
-    const buffer = program.rt.pool.take(host.byteLength, ['indirect', 'copy-dst']);
-    program.device.writeBuffer(buffer, 0, host);
-    return buffer;
+const cpuRecords = new WeakMap<ResidentArrayState, { device: object; buffer: RhiBuffer }>();
+
+function cpuRecordBuffer(program: ProgramImpl, state: ResidentArrayState): RhiBuffer {
+  const host = state.view() as Uint32Array;
+  const held = cpuRecords.get(state);
+  let buffer = held?.device === program.device ? held.buffer : undefined;
+  if (buffer === undefined || buffer.size !== host.byteLength) {
+    buffer = program.device.createBuffer({
+      size: host.byteLength,
+      usage: ['indirect', 'copy-dst'],
+    });
+    cpuRecords.set(state, { device: program.device, buffer });
   }
+  program.device.writeBuffer(buffer, 0, host);
+  return buffer;
+}
+
+function recordBuffer(program: ProgramImpl, state: ResidentArrayState): RhiBuffer {
+  if (program.device.native === null || program.device.native === undefined)
+    return cpuRecordBuffer(program, state);
   return program.residentBuffer(
     state.bufferFor(
       program.device.native as GpuDevice,

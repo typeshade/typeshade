@@ -11,6 +11,8 @@ export class GlDrawing {
     Map<string, { buffer: RhiBuffer; version: number }>
   >();
 
+  readonly records = new WeakMap<ResidentArrayState, { host: ArrayLike<number> }>();
+
   readonly #writing = new Map<ResidentArrayState, number>();
 
   constructor(readonly rhi: RhiDevice) {}
@@ -48,6 +50,15 @@ export class GlDrawing {
   ): () => RhiBuffer {
     this.uploaded(state, as, pack, make);
     return () => this.uploads.get(state)!.get(as)!.buffer;
+  }
+
+  recordedNow(state: ResidentArrayState): () => ArrayLike<number> {
+    const host = Uint32Array.from(state.view() as ArrayLike<number>);
+    let cell = this.records.get(state);
+    if (cell === undefined) this.records.set(state, (cell = { host }));
+    else cell.host = host;
+    const shared = cell;
+    return () => shared.host;
   }
 
   guard(): RhiTextureView {
