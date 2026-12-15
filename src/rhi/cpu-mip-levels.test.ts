@@ -158,7 +158,7 @@ describe('mip levels of a CPU RHI texture', () => {
     );
   });
 
-  it('refuses a multi-level texture as kernel memory', async () => {
+  it('exposes every level of a multi-level texture as kernel memory', async () => {
     const device = cpuDevice();
     const withLevels = (count: number): RhiDevice =>
       Object.assign(Object.create(device) as RhiDevice, {
@@ -166,7 +166,12 @@ describe('mip levels of a CPU RHI texture', () => {
       });
     const options = { size: [4, 4] as [number, number], format: 'rgba8unorm' };
     const multi = new CpuMemoryTexture(withLevels(3), options, () => undefined);
-    expect(() => multi[CPU_MEMORY]()).toThrow('not supported yet');
+    const { texture } = await multi[CPU_MEMORY]();
+    expect(texture.levels).toBe(3);
+    texture.store([0, 0], [1, 0, 0, 0]);
+    expect(texture.dimensions(1)).toEqual([2, 2]);
+    expect(texture.load([0, 0], 2)).toEqual([0, 0, 0, 0]);
+    expect(texture.texels.length).toBe((16 + 4 + 1) * 4);
     const single = new CpuMemoryTexture(withLevels(1), options, () => undefined);
     expect((await single[CPU_MEMORY]()).texture.width).toBe(4);
   });

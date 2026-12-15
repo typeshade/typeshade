@@ -25,15 +25,24 @@ OD-6).
   compressed texture with `texStorage2D` and writes whole blocks with `compressedTexSubImage2D`.
   A format whose extension the context lacks is refused with a pinned text. A compressed texture is
   not a pass target and is not read back. No host member is added yet. `typeshade/runtime` rises
-  by 1099 bytes (`bytes` 206968 to 208067), 641 in `split.initial` (70084 to 70725) and 826 in
-  `split.total` (208698 to 209524). The slack of the eager chunk rises by 4 bytes (6392 to 6396).
+  by 1135 bytes (`bytes` 207208 to 208343), 636 in `split.initial` (70375 to 71011) and 826 in
+  `split.total` (209021 to 209847). The slack of the eager chunk rises by 6 bytes (6404 to 6410).
 - **The table of compressed texture formats and a block write on the WebGPU RHI** (change 0186,
   step C1). `src/rhi/compressed/formats.ts` lists the 52 BC, ETC2 and ASTC names with their block
   and feature. The WebGPU RHI makes such a texture (sampled and written only) and writes whole
   blocks. A texture that `device.texture()` makes in a compressed format takes the sampled and
-  copy-dst usages only. No host member is added yet. `typeshade/runtime` rises by 999 bytes
-  (`bytes` 205969 to 206968), 931 in `split.initial` (69153 to 70084) and 963 in `split.total`
+  copy-dst usages only. No host member is added yet. `typeshade/runtime` rises by 949 bytes
+  (`bytes` 206019 to 206968), 931 in `split.initial` (69153 to 70084) and 963 in `split.total`
   (207735 to 208698). The slack of the eager chunk rises by 2 bytes (6390 to 6392).
+- **A CPU texture has mip levels in kernels and the oracle** (change 0177, M5). `CpuTexture` takes a
+  level count. `textureLoad(t, c, level)` reads that level and `textureDimensions(t, level)` gives
+  `max(1, size >> level)`, where both dropped the level before. A level past the last one reads the
+  last level. `CpuMemoryTexture` exposes every level as kernel memory. Bundle budgets set to the
+  measured numbers, against `main` after change 0186 C1: `typeshade/runtime` `bytes` +240,
+  `split.initial` +291, `split.total` +323; `typeshade/fuse` `bytes` +246, `split.initial` +1,
+  `split.total` +228; `typeshade/algorithms` `bytes` +232, `split.initial` +217, `split.total` +217;
+  `typeshade/random` `bytes` +234, `split.initial` +217, `split.total` +217. `EAGER_SLACK_BYTES`
+  6392 to 6404.
 - **The texts of `Texture.write()` and a journey for it** (change 0050, step W3). Surface §15 and
   §69 and Rule 11.11 now say how `write(data, { layer, mipLevel, origin, size })` and the `layer`
   option of `read()` and `readFloats()` work on the three tiers, what they refuse and how a write is

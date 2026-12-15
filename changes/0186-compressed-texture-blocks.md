@@ -399,7 +399,7 @@ Each one: disposition open; next action: C3 writes the host-level texts and alig
 5. No CI job runs the device test of row order (`scripts/compressed-row-order.ts`, the software backend, WebGL2 and WebGPU). Disposition: open. Next action: the orchestrator decides in C4 whether a CI job or a `package.json` script runs it. It was run once, in the container, with SwiftShader: 8 of 8 cases ran and passed; it was not run on a hardware GPU. The ASTC blocks are void-extent, so they prove the order of blocks and not the rows inside a block.
 6. The upload-time measurement (Open item 1) was not made in C2. Disposition: open. Next action: C3 or later, once `typeshade/runtime` has an upload path.
 7. `bun run gate:compile` in the container reported 312 example failures (shader compilation of `bare uniforms: matrixNxN`, unbuilt kernel pipelines) with the RHI conformance at 0 failures. It was not compared with an unchanged `main` here. Disposition: open. The compile gate of CI is the verdict.
-8. Bundle budgets of `typeshade/runtime` were set to the measured numbers (`bytes` +1098, `split.initial` +641, `split.total` +822) and `EAGER_SLACK_BYTES` 6392 to 6396. All are under the ceilings of `scripts/bundle-ceiling.json`. Disposition: closed.
+8. Bundle budgets of `typeshade/runtime` were set to the measured numbers (`bytes` +1135, `split.initial` +636, `split.total` +826, against `main` after change 0177 M5) and `EAGER_SLACK_BYTES` 6404 to 6410. All are under the ceilings of `scripts/bundle-ceiling.json`. Disposition: closed.
 
 ## Open items
 

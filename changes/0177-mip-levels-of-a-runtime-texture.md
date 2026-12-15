@@ -448,6 +448,20 @@ This record does not yet apply. Delivery requires the accepted revision, the imp
 
 Checks run for this draft: see the pull request body.
 
+#### Deviations of milestone M5 (pull request #2289)
+
+Each row is a difference between the approved text above and the delivered work. The approved design text is not changed.
+
+| #   | Deviation                                                                                                                                                                                                                                                                                                                          | Disposition                            |
+| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| D1  | The oracle clamps a level past the last level to the last level, and a negative or NaN level to level 0, for `textureLoad` and `textureDimensions`. The approved table says that WGSL forces no result there. The clamp is one of the results WGSL allows and follows the rule for a coordinate outside the texture (surface §33). | Closed by this record (Rule 11.5)      |
+| D2  | `GlTextureImpl[CPU_MEMORY]` still builds one level. A texture with more than one level is refused as kernel memory with "not supported yet", as `CpuMemoryTexture` was before M5. The approved text says that after M5 both expose the levels.                                                                                     | Open until a follow-up after M2 merges |
+| D3  | A texture of more than one level as a CPU storage binding is refused by the `oneMip` check of M2 (Decision 6). M5 adds no refusal for it.                                                                                                                                                                                          | Closed                                 |
+| D4  | `kernelOnlyTexture` (`src/runtime/device/texture-options.ts`) still builds one level and refuses `mipLevelCount > 1` (M2 D3). A kernel-only texture made by `device.texture()` has no levels in kernel memory.                                                                                                                     | Open until the follow-up of D2         |
+| D5  | `EAGER_SLACK_BYTES` and the bundle budgets rise to the measured numbers (CHANGELOG entry).                                                                                                                                                                                                                                         | Closed                                 |
+
+Reviews of pull request #2289: an Opus review (merge after the guard of `GlTextureImpl[CPU_MEMORY]`) and a Sonnet review (approve after this record). Both findings are applied: the guard and its test, the end-to-end kernel test, the pinned negative and NaN level, the level-count assert of `CpuTexture`, and this section.
+
 ## What it owes downstream
 
 - `typeshade.github.io`: the API reference pages of `Texture`, `TextureOptions`, `SamplerOptions`, `Frame`, `PassTargets`, `DepthAttachment` and the new `TextureView`, in English and Korean, read from the JSDoc at the pin. The pages that quote surface §15, §46 and §69. Not searched. The pin pull request checks them. `compiler-changes.md` records 0177.
