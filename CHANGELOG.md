@@ -17,6 +17,16 @@ OD-6).
 
 ## [Unreleased]
 
+### Changed
+
+- **A page that opens only GPU tiers no longer loads the CPU tier with `createDevice`** (#1259).
+  `src/runtime/device/runtimes.ts` loads `src/rhi/cpu.ts` behind a dynamic import, as it does for the
+  WebGL2 tier, so a split build leaves the CPU device in a chunk that a page loads only when
+  `prefer` reaches `'cpu'`. The static closure of `createDevice` falls from 221,987 to 197,760 bytes
+  minified. Budgets of `typeshade/runtime` (gzip): `split.initial` 77,563 to 69,199, `split.total`
+  218,102 to 218,688 (a chunk boundary), eager slack 6,452 to 6,505. A bundler that does not split
+  still inlines the chunk. The CPU runtime, `intrinsics` and the fuse planner are still to move (#1259).
+
 ### Added
 
 - **The texts of an indirect draw and a journey for it** (change 0185, step I3). Surface §69 and
