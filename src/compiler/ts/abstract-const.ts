@@ -53,6 +53,7 @@ import {
 } from './abstract-const/syntax-lookup.js';
 import { carriedParts, genericArgument } from './abstract-const/carried-parts.js';
 import { calleeAt } from './abstract-const/callee-at.js';
+import { TYPED_BUILTIN, writtenConversion } from './abstract-const/written-conversion.js';
 import { exportedConstant, exportedFunction } from './abstract-const/exported.js';
 export {
   exportedConstant,
@@ -2474,13 +2475,6 @@ function accessTainted(
     : taint.memberNames.has(p.name.text);
 }
 
-const writtenConversion = (n: ts.Node): boolean =>
-  ts.isCallExpression(n) &&
-  ts.isIdentifier(n.expression) &&
-  (WRITTEN_CONVERSION.test(n.expression.text) ||
-    (n.typeArguments !== undefined && TYPED_BUILTIN.test(n.expression.text))) &&
-  calleeAt(n.expression.text, n) === undefined;
-
 function fileTaint(sourceFile: ts.SourceFile): FileTaint {
   const memo = readingMemo(sourceFile);
   if (memo.taint !== undefined) return memo.taint;
@@ -3005,8 +2999,6 @@ function storedReadings(
 }
 
 const VALUE_BUILTINS = new Set(['abs', 'min', 'max', 'clamp', 'sign']);
-const WRITTEN_CONVERSION = /^(f32|f16|f64|i32|u32|bool|vec[234][fiuh]|mat[234](x[234])?[fh])$/;
-const TYPED_BUILTIN = /^(f32|f16|f64|i32|u32|bool|vec[234][fiuh]?|mat[234](x[234])?[fh]?|array)$/;
 
 function readingsAt(n: ts.Expression, sourceFile: ts.SourceFile, w: ReadingWalk): Reading[] {
   const of = (e: ts.Expression): Reading[] => readingsOfNode(e, sourceFile, w);
