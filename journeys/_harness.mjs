@@ -124,6 +124,7 @@ const isDocumentedTsc = (code, line) =>
       line,
     ));
 
+const SOFTWARE = (process.env.TYPESHADE_GPU_BACKEND ?? 'software') === 'software';
 const failures = [];
 const fail = (where, what) => failures.push(`${where}: ${what}`);
 
@@ -1354,15 +1355,24 @@ for (const job of tierRuns) {
       fail(at, `the host, on typeshade/runtime: ${got.error}`);
       continue;
     }
-    const { skipped, info, ...seen } = got.seen;
+    const { skipped, info, held, ...seen } = got.seen;
     if (typeof skipped === 'string') {
       skippedTiers.push(`${tier}: ${skipped}`);
+      if (SOFTWARE && run.requireFamilies) fail(at, `skipped on the software gate GPU: ${skipped}`);
       continue;
     }
     if (typeof info === 'string') notes.push(`${tier}: ${info}`);
+    if (SOFTWARE && run.requireFamilies)
+      for (const f of run.requireFamilies)
+        if (!held?.includes(f))
+          fail(
+            at,
+            `the software gate GPU must hold ${f}; the device reports ${JSON.stringify(held)}`,
+          );
     const off = tierDifference(seen, run.expected(tier));
     if (off) fail(at, `the host saw ${off}`);
   }
+  if (skippedTiers.length === run.tiers.length) fail(job.id, 'every tier skipped, so nothing ran');
   const ranTiers = run.tiers.filter((t) => !skippedTiers.some((s) => s.startsWith(`${t}:`)));
   console.log(
     `${failures.length === failed && !job.offence ? 'ok  ' : 'FAIL'} ${job.id.padEnd(16)} ${job.spec.title}: ${ranTiers.join(', ') || 'no tier'}, every value exact${notes.length > 0 ? ` (${notes.join('; ')})` : ''}`,

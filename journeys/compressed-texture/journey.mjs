@@ -18,6 +18,8 @@ export default {
       host: 'host.mjs',
       program: 'show.shade.ts',
       tiers: ['webgpu', 'webgl2'],
+      // The software gate GPU (SwiftShader) holds all three families on both tiers; it must not skip.
+      requireFamilies: ['bc', 'etc2', 'astc'],
       expected: (tier) => ({ tier, outcome: 'every held family reads back as written' }),
     },
   ],

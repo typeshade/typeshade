@@ -11617,7 +11617,7 @@ await frame.submit(); // console lines print here
   (52 names, with the `-srgb` form where there is one) for a held family. The width and the height of
   level 0 are multiples of the block. The texture is sampled and written, and nothing else. It takes
   no `storage`, no `sampleCount` above 1 and no `dimension: '3d'`. A pass refuses it as a target,
-  and `read()`, `readFloats()` and `generateMipmaps()` refuse it. The host writes each level.
+  and `read()` and `readFloats()` refuse it. The host writes each level.
 
   `write(data, { mipLevel, origin, size })` takes whole blocks, row by row, the top row first on both
   GPU tiers: `ceil(width / blockWidth) × ceil(height / blockHeight) × the bytes of a block`, exactly.
@@ -11642,7 +11642,9 @@ await frame.submit(); // console lines print here
 
   ```ts
   const family = ['astc', 'bc', 'etc2'].find((f) => device.textureCompression.includes(f));
-  const format = { astc: 'astc-8x8-unorm', bc: 'bc7-rgba-unorm', etc2: 'etc2-rgb8unorm' }[family];
+  const format = family
+    ? { astc: 'astc-8x8-unorm', bc: 'bc7-rgba-unorm', etc2: 'etc2-rgb8unorm' }[family]
+    : 'rgba8unorm'; // no family: fetch an uncompressed file
   const rock = device.texture({ size: [2048, 2048], format, mipLevelCount: 12 });
   rock.write(await fetchBlocks(`rock.${family}.0`)); // level 0, whole
   rock.write(await fetchBlocks(`rock.${family}.3`), { mipLevel: 3 });

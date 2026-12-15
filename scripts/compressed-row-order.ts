@@ -41,6 +41,10 @@ try {
   const ran = outcomes.filter((o) => o.status !== 'skip').length;
   console.log(`${ran} of ${outcomes.length} cases ran on the ${settings.backend} backend`);
   if (outcomes.some((o) => o.status === 'fail')) process.exitCode = 1;
+  if (settings.backend === 'software' && ran < outcomes.length) {
+    console.log('FAIL  the software gate GPU must run every case, and a case was skipped');
+    process.exitCode = 1;
+  }
 } finally {
   await browser.close();
 }

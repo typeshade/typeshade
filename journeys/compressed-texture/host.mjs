@@ -114,6 +114,7 @@ export async function run({ tier, program }) {
   return {
     tier,
     outcome: 'every held family reads back as written',
+    held: [...held],
     info: `ran ${held.join(', ')}`,
   };
 }

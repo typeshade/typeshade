@@ -445,7 +445,7 @@ Items 1 to 4: closed by step C3, which writes the host-level texts before the RH
 4. The row of group 6 for compressed textures is `typed` on both targets, with the journey as its test, and the gap that remains names issue #637 (the 3D and sliced-3D calls, `texture-compression-unaligned`, ETC1 and PVRTC). The other rows that said "no upload path" (the format rows of the texture descriptor, the colour target, the depth-stencil state and the two enums) lost that sentence. The `GPUFeatureName` row lists `texture-compression-bc`, `-etc2` and `-astc` as no longer a sub-gap. Disposition: closed.
 5. Rule 11.11 gains two sentences of the request and one paragraph of the compressed texture, and its Enforced-by line names the files and tests. Rules 11.14 and 11.18 have no new text (The members). Surface section 15 gains one paragraph and one example, and section 69 gains the bullet of the compressed texture. Disposition: closed.
 6. The proposal says "an issue is opened with the implementing pull request" (Open item 4). Issue #2309 is that issue. Disposition: closed.
-7. The status of this proposal is `implemented`, set by this pull request (`changes/README.md`, lifecycle step 4). Open items 1, 2, 4, 5, 6 and 9 stay open as work that this proposal does not declare. Downstream records of `typeshade.github.io` and `vscode-typeshade` are made by their pin pull requests.
+7. The status of this proposal is `implemented`, set by this pull request (`changes/README.md`, lifecycle step 4). Open items 1, 2, 4, 5, 6, 8 and 9 stay open as work that this proposal does not declare. Downstream records of `typeshade.github.io` and `vscode-typeshade` are made by their pin pull requests.
 8. The record of change 0050 (W2a) said that the compressed refusal stays open until change 0186 is implemented. The row is closed in that file by this pull request, since the block write exists.
 
 ## Open items
@@ -454,8 +454,8 @@ Items 1 to 4: closed by step C3, which writes the host-level texts before the RH
 2. The platform lines S1 to S5 are from knowledge. The size rule of level 0 and the edge rule of a small level are held by the tests of C1 and C2 and by the device runs, which ran on SwiftShader only. The WebGPU and WebGL extension texts were not read again for C4. Status: open, low risk. Next action: a reviewer reads the extension texts.
 3. The bundle cost of the table. Closed: each step set the budgets to the measured numbers (Configuration and validation record).
 4. Decode to `rgba8unorm` on a device that lacks the family is open work (OD-11). Issue #2309.
-5. A compressed texture for a program runtime (`Runtime.texture()`) is open work (OD-11).
-6. Sliced 3D compressed textures and `texture-compression-unaligned` are open work (Scope).
+5. A compressed texture for a program runtime (`Runtime.texture()`) is open work (OD-11). Status: open. Next action: a proposal that widens this one with a `Runtime` member, decided by the owner (OD-14).
+6. Sliced 3D compressed textures and `texture-compression-unaligned` are open work (Scope). Status: open. Next action: a proposal when a host needs them.
 7. Deviation D1 against change 0050. Closed: pull request #2246 merged on 2026-12-14.
 8. A kernel call that takes a compressed `Texture` is not tested and the proposal does not say what it does (Deviations of step C3, item 9). Status: open. Next action: a decision of what the call does, with a test of each tier.
 9. The journey holds one format of each family (Deviations of step C4, item 1). Status: open. Next action: write a reference decode for BC4, BC5, BC6H, BC7, EAC and the other ASTC block sizes, or hold them by a published conformance sample.
