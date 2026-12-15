@@ -42,6 +42,12 @@ import { readSettings } from './device/settings.js';
 import { checkHostGl, HOST_GL_TIERS, hostGl, lostOf, type HostGl } from './device/host-gl.js';
 import { checkTextureOptions, kernelOnlyTexture } from './device/texture-options.js';
 import {
+  checkCompressedTexture,
+  compressionOf,
+  madeOnDevice,
+  type CompressionReport,
+} from './device/texture-compression.js';
+import {
   forgetOwner,
   type AnyBuffer,
   type Buffer,
@@ -92,6 +98,7 @@ class DeviceImpl implements Device {
   readonly #variants = new Map<string, 'tree' | 'subgroup'>();
   #disposing: Promise<void> | undefined;
   readonly #frames: FrameLayer;
+  #compression: CompressionReport | undefined;
 
   constructor(
     tier: Tier,
@@ -202,16 +209,27 @@ class DeviceImpl implements Device {
     return this.#handleOf(slot);
   }
 
+  get textureCompression(): Device['textureCompression'] {
+    return this.#disposing === undefined || this.#compression !== undefined
+      ? this.#report().families
+      : Object.freeze([]);
+  }
+
+  #report(): CompressionReport {
+    return (this.#compression ??= compressionOf(this.#frames.runtime));
+  }
+
   texture(options: TextureOptions | object): Texture {
     this.#usable('texture()');
     const at = `${this.label}.texture()`;
     const plain = checkTextureOptions(at, options);
+    if (plain) checkCompressedTexture(options as TextureOptions, () => this.#report().rhi);
     const memory = plain ? kernelOnlyTexture(at, this.tier, options as TextureOptions) : undefined;
     if (memory !== undefined) {
       textureOwners.set(memory, this.owner);
       return memory as unknown as Texture;
     }
-    const texture = this.#frames.texture(options);
+    const texture = madeOnDevice(options, () => this.#frames.texture(options));
     textureOwners.set(texture, this.owner);
     return texture;
   }

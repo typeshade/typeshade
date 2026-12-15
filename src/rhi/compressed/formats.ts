@@ -12,7 +12,9 @@ export interface CompressedFormat {
   readonly feature: CompressionFeature;
 }
 
-const FEATURE: Readonly<Record<CompressionFamily, CompressionFeature>> = {
+export const FAMILIES: readonly CompressionFamily[] = ['bc', 'etc2', 'astc'];
+
+export const FEATURE: Readonly<Record<CompressionFamily, CompressionFeature>> = {
   bc: 'texture-compression-bc',
   etc2: 'texture-compression-etc2',
   astc: 'texture-compression-astc',

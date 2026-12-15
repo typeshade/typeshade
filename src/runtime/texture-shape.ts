@@ -1,7 +1,15 @@
 import type { TextureShape } from '../core/texture-write.js';
 import type { RhiTexture } from '../rhi/rhi.js';
 import type { TextureOptions } from './resources.js';
+import { compressedFormatOf } from '../rhi/compressed/formats.js';
 import { layoutOf } from './texture-layout.js';
+
+export function blockOf(format: string): TextureShape['block'] {
+  const block = compressedFormatOf(format);
+  return block === undefined
+    ? undefined
+    : { width: block.blockWidth, height: block.blockHeight, bytes: block.blockBytes };
+}
 
 export function shapeOf(gpu: RhiTexture, options: TextureOptions | undefined): TextureShape {
   const dimension = options === undefined ? gpu.dimension : options.dimension;
@@ -15,5 +23,6 @@ export function shapeOf(gpu: RhiTexture, options: TextureOptions | undefined): T
     kind: dimension === '3d' ? '3d' : (samples ?? 1) > 1 ? 'multisampled' : undefined,
     texel: layoutOf(gpu.format)?.bytes,
     snormRefused: false,
+    block: blockOf(gpu.format),
   };
 }

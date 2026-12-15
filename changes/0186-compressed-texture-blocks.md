@@ -382,7 +382,7 @@ This record does not yet apply. Nothing is implemented and nothing was run for t
 
 ### Deviations of step C1 (pull request #2290)
 
-Each one: disposition open; next action: C3 writes the host-level texts and aligns them.
+Items 1 to 4: closed by step C3, which writes the host-level texts before the RHI (Deviations of step C3, item 1). Item 5: closed (the usage part was done in C1).
 
 1. The refusal texts start with `createTexture:` and `writeTexture:` (the RHI style), not `texture():` and `write():`.
 2. Added refusal: a usage of `render`, `copy-src` or `storage` on a compressed texture. The table has refusals for host options only.
@@ -392,18 +392,31 @@ Each one: disposition open; next action: C3 writes the host-level texts and alig
 
 ### Deviations of step C2 (pull request #2298)
 
-1. Host texts. The refusals of a missing extension, of a read-back (`readTexture:`), of a pass target (`beginRenderPass:`) and the size, usage, cut-block, data-length and bytesPerRow texts are in the RHI style. Disposition: open. Next action: C3 writes the host texts of the Refusals table and aligns them.
-2. The `pass()` refusal of `src/runtime/gl-draw/record-pass.ts` is not reachable from a host yet: `textureKindOf` still gives `undefined` for a compressed name, so `device.texture()` gives today's WebGL2 text. The test uses a stand-in made with `Object.create(GlTextureImpl.prototype)`. The RHI pass refuses a compressed colour or depth attachment, and that refusal is tested on the fake context. Disposition: open. Next action: C3 changes `textureKindOf` and `framesHold`, and the test then makes a real texture.
-3. The WebGL2 RHI refuses a read-back of a compressed texture (`readTexture:`). The WebGPU RHI has no such check: the host `read()` refuses (F3). Disposition: open. Next action: C3 aligns the two.
+1. Host texts. The refusals of a missing extension, of a read-back (`readTexture:`), of a pass target (`beginRenderPass:`) and the size, usage, cut-block, data-length and bytesPerRow texts are in the RHI style. Disposition: closed by C3 (Deviations of step C3, item 1).
+2. The `pass()` refusal of `src/runtime/gl-draw/record-pass.ts` is not reachable from a host yet: `textureKindOf` still gives `undefined` for a compressed name, so `device.texture()` gives today's WebGL2 text. The test uses a stand-in made with `Object.create(GlTextureImpl.prototype)`. The RHI pass refuses a compressed colour or depth attachment, and that refusal is tested on the fake context. Disposition: closed by C3: `textureKindOf` gives `'float'` for a compressed name, and `device-texture-compression.test.ts` refuses a pass target of a real texture on WebGL2 and on WebGPU.
+3. The WebGL2 RHI refuses a read-back of a compressed texture (`readTexture:`). The WebGPU RHI has no such check: the host `read()` refuses (F3). Disposition: closed by C3: the host `read()` and `readFloats()` refuse first with the text of F3 on both tiers.
 4. WebGL2 has one layer. No 2D-array upload call exists, and a layered compressed texture gets the generic text "A 3D or layered texture is not supported yet on the WebGL2 tier." Disposition: closed (Scope: layers only where change 0050 has them; the order of refusals is pinned by a test).
 5. No CI job runs the device test of row order (`scripts/compressed-row-order.ts`, the software backend, WebGL2 and WebGPU). Disposition: open. Next action: the orchestrator decides in C4 whether a CI job or a `package.json` script runs it. It was run once, in the container, with SwiftShader: 8 of 8 cases ran and passed; it was not run on a hardware GPU. The ASTC blocks are void-extent, so they prove the order of blocks and not the rows inside a block.
-6. The upload-time measurement (Open item 1) was not made in C2. Disposition: open. Next action: C3 or later, once `typeshade/runtime` has an upload path.
+6. The upload-time measurement (Open item 1) was not made in C2. Disposition: open, carried to C3 item 8.
 7. `bun run gate:compile` in the container reported 312 example failures (shader compilation of `bare uniforms: matrixNxN`, unbuilt kernel pipelines) with the RHI conformance at 0 failures. It was not compared with an unchanged `main` here. Disposition: open. The compile gate of CI is the verdict.
 8. Bundle budgets of `typeshade/runtime` were set to the measured numbers (`bytes` +1135, `split.initial` +636, `split.total` +826, against `main` after change 0177 M5) and `EAGER_SLACK_BYTES` 6404 to 6410. All are under the ceilings of `scripts/bundle-ceiling.json`. Disposition: closed.
 
+### Deviations of step C3 (pull request #2303)
+
+1. The host texts. `device.texture()`, `texture.write()`, `Runtime.texture()` and the WebGPU frame `pass()` refuse in the words of the Refusals table, with the articles of the format name ("an astc-8x8-unorm texture"). They run before `framesHold` and before the RHI, so a host never reads an RHI text (`createTexture:`, `writeTexture:`, `readTexture:`, `beginRenderPass:`). The RHI texts stay as the second line of defence for a caller of the RHI. This closes deviations 1 to 4 of C1 and deviations 1 and 3 of C2 for the host. Disposition: closed.
+2. `${held}` of the first row is the families in the order `bc`, `etc2`, `astc`, joined as "bc", "bc and astc", "bc, etc2 and astc". The table gives no form. Disposition: open, for the owner to confirm the words.
+3. A WebGL2 context that holds S3TC only (a part of BC) makes `bc1-rgba-unorm` (OD-15), while `textureCompression` lacks `'bc'`. A refusal of `bc7-rgba-unorm` there says "It holds no compressed format.", which is not true for BC1. The table says nothing about this case. Disposition: open. Next action: the owner decides whether the sentence names the formats that the context holds.
+4. `Device.textureCompression` is read from the first runtime of the device (`rhi.caps.hasFeature`), made on the first read or the first `texture()`, not in `createDevice()` (a minimal fake context of the tests has no framebuffer). A host reads the same list at any time before `dispose()`. After `dispose()`, a list that was never read is empty. Disposition: closed.
+5. The WebGPU frame `pass()` now refuses a compressed target at the call with the table's `pass():` text. C1 left that to the browser at submit. Added in `src/runtime/runtime/frame.ts`. Disposition: closed.
+6. The feature request is in `src/core/host-entry/request-device.ts` (the device that `createDevice()` and `configure()` request, beside `timestamp-query` and `subgroups`) and in `src/runtime/runtime/request-own-device.ts` (the device of `createRuntime()`). `lacks` still runs over the features of the programs only. Disposition: closed.
+7. `src/runtime/device.ts` is in the file-size baseline. The chunked plan of `fuse()` moved out first (commit `b99ffa3a6`, `Change: none`), so the baseline falls from 619 to 618 lines after the new member.
+8. Upload time (Open item 1) was not measured in C3. The container has a software backend only, and its numbers say nothing of a device (Rule 13.3). Disposition: open. Next action: a measurement on a phone and a desktop GPU by the owner or a later step.
+9. A kernel call that takes a compressed `Texture` (`CPU_MEMORY` of `GlTextureImpl`, a CPU-memory copy) is not tested. The proposal does not say what it does, and a compressed texture has no byte layout here. Disposition: open.
+10. The test double `fakeDevice()` (`src/runtime/testing/fake-device.ts`) records `queue.writeTexture` calls (`textureWrites`) and gives its textures `mipLevelCount`.
+
 ## Open items
 
-1. No upload was measured through `typeshade/runtime`, because the path does not exist. The downstream numbers are from a hand-written page, one iPhone, single runs. An Android device and a desktop GPU are not measured. Next action: C2 and C3 measure it.
+1. No upload was measured through `typeshade/runtime`. The path exists since C3, but the container has a software backend only (Deviations of step C3, item 8). The downstream numbers are from a hand-written page, one iPhone, single runs. An Android device and a desktop GPU are not measured. Next action: a measurement on a device.
 2. The platform lines S1 to S5 are from knowledge. The implementing author reads the WebGPU and WebGL extension texts again, above all the size rule of level 0 and the rule for a region at the edge of a small level.
 3. The bundle cost of the table is not measured. The implementing agent measures it (Bundle budget).
 4. Decode to `rgba8unorm` on a device that lacks the family is open work (OD-11). An issue is opened with the implementing pull request.

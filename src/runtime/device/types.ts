@@ -136,6 +136,13 @@ export interface Device {
   readonly fp64Flavor: Fp64Flavor;
   /** Each tier of `prefer` before the one that opened, with the reason it did not open. */
   readonly skipped: readonly { readonly tier: Tier; readonly reason: string }[];
+  /** The families of compressed texture formats this device holds, in the order `'bc'`, `'etc2'`,
+   *  `'astc'`, frozen (change 0186). Known when `createDevice()` resolves. `texture()` makes a
+   *  texture of a format of a held family; a host reads the list before it chooses which blocks to
+   *  fetch. It is empty on the CPU tier and on a device made without the compression features. On
+   *  WebGL2, `'bc'` needs all four BC extensions; a context that holds only S3TC still makes the
+   *  texture of a format that S3TC has. */
+  readonly textureCompression: readonly ('bc' | 'etc2' | 'astc')[];
   /** The device's WebGPU limits, by their names in `GPUSupportedLimits`, frozen (change 0051).
    *  Empty on a tier that has none. */
   readonly limits: Readonly<Record<string, number>>;
@@ -159,7 +166,9 @@ export interface Device {
    *  numbers or three, and `dimension`, `sampleCount` and `storage` are those of `TextureOptions`.
    *  A call takes it as a texture parameter and a frame binds it; a call of another owner refuses
    *  it. An object that is not an options object is a host texture, which the device wraps and
-   *  never destroys. `dispose()` destroys what the device made. On the CPU tier the texture is
+   *  never destroys. A format of a family in `textureCompression` makes a texture that is sampled and
+   *  written in blocks, and is no target and no copy source (change 0186). `dispose()` destroys what
+   *  the device made. On the CPU tier the texture is
    *  the CPU backend's, of a format that tier holds.
    *  @throws `TypeError` for options that do not fit, and for a format the tier does not hold. */
   texture(options: TextureOptions | object): Texture;

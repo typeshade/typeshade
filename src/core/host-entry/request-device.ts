@@ -4,6 +4,11 @@ import type { CallRequest, GpuDevice } from '../host-entry.js';
 
 export const TIMESTAMP_QUERY = 'timestamp-query';
 export const SUBGROUPS = 'subgroups';
+export const COMPRESSION_FEATURES: readonly string[] = [
+  'texture-compression-bc',
+  'texture-compression-etc2',
+  'texture-compression-astc',
+];
 
 const adapterLimits = new WeakMap<object, Readonly<Record<string, number>>>();
 
@@ -57,6 +62,8 @@ export async function requestCallDevice(
     features.push(TIMESTAMP_QUERY);
   if (adapter.features?.has(SUBGROUPS) === true && !features.includes(SUBGROUPS))
     features.push(SUBGROUPS);
+  for (const name of COMPRESSION_FEATURES)
+    if (adapter.features?.has(name) === true && !features.includes(name)) features.push(name);
   const descriptor: { requiredFeatures?: string[]; requiredLimits?: Record<string, number> } = {};
   if (features.length > 0) descriptor.requiredFeatures = features;
   const limits: Record<string, number> = {};

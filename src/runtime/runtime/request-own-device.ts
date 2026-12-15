@@ -1,6 +1,7 @@
 import { retainAdapter } from '../../core/device-info.js';
 import type { RhiDevice } from '../../rhi/rhi.js';
 import { gpuOf, webgpuDevice } from '../../rhi/webgpu.js';
+import { COMPRESSION_FEATURES } from '../../core/host-entry/request-device.js';
 import { copyLimits } from '../limits.js';
 import type { RuntimeOptions } from '../runtime.js';
 import { namedAndDerived, requestLimits } from './device-limits.js';
@@ -30,8 +31,9 @@ export async function requestOwnDevice(
     options.limits === undefined ? undefined : requestLimits(options.limits, supported, why);
   if (named === 'refused') return undefined;
   const requiredLimits = namedAndDerived(options, supported, named);
+  const compression = COMPRESSION_FEATURES.filter((name) => adapter.features.has(name));
   const device = await adapter.requestDevice({
-    requiredFeatures: [...wanted],
+    requiredFeatures: [...new Set([...wanted, ...compression])],
     ...(Object.keys(requiredLimits).length > 0 ? { requiredLimits } : {}),
   });
   retainAdapter(device, adapter);
