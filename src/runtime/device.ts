@@ -33,6 +33,7 @@ import type { Pack, PackBindings } from '../core/manifest-types.js';
 import type { Frame, LoadOptions, Runtime } from './runtime.js';
 import type { Program } from './program.js';
 import { checkKey, chunkOf } from './device/chunk-option.js';
+import { chunkedPlan } from './device/chunk-plan.js';
 import { FrameLayer } from './device/frame-layer.js';
 import { BYTES, elementOf, rezero, type PooledElement, type Slot } from './device/pooled.js';
 import { checkCapabilities, requestFor } from './device/request.js';
@@ -48,7 +49,7 @@ import {
   type ScalarArray,
   type ZeroedBufferElement,
 } from './resource.js';
-import { fitChunk, learnRate, type ChunkRate } from './chunk.js';
+import { fitChunk, type ChunkRate } from './chunk.js';
 import { FreePool } from './free-pool.js';
 import { defaultDevice, endUse, pushUse } from './default-device.js';
 import { isWebGl2 } from './runtime/is-webgl2.js';
@@ -281,27 +282,7 @@ class DeviceImpl implements Device {
       return Promise.reject(error);
     }
     if (chunk === undefined) return runScope(body, this.owner);
-    return this.#chunk(runScope, body, chunk);
-  }
-
-  #chunk(
-    open: (body: (scope: FuseScope) => void, owner: CallOwner) => Promise<FuseReport>,
-    body: (scope: FuseScope) => void,
-    chunk: { readonly key: string; readonly units: number },
-  ): Promise<FuseReport> {
-    let started: Promise<number>;
-    try {
-      started = kernelQueue.run(() => this.#fence());
-    } catch (error) {
-      return Promise.reject(error);
-    }
-    const plan = open(body, this.owner) as Promise<FuseReport>;
-    const stopped = kernelQueue.run(() => this.#fence());
-    return Promise.all([started, plan, stopped]).then(([from, report, to]) => {
-      const elapsedMs = to - from;
-      this.#rates.set(chunk.key, learnRate(this.#rates.get(chunk.key), chunk.units, elapsedMs));
-      return { ...report, chunk: Object.freeze({ key: chunk.key, units: chunk.units, elapsedMs }) };
-    });
+    return chunkedPlan(body, chunk, this.owner, this.#rates, () => this.#fence());
   }
 
   async #fence(): Promise<number> {
