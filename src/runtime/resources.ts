@@ -3,18 +3,11 @@
 // WebGPU beside the runtime binds the same texture both ways.
 
 import type { CompareFunction } from './program.js';
-import type {
-  RhiDevice,
-  RhiSampler,
-  RhiTexture,
-  RhiTextureUsage,
-  RhiTextureView,
-} from '../rhi/rhi.js';
+import type { RhiDevice, RhiTexture, RhiTextureUsage, RhiTextureView } from '../rhi/rhi.js';
 import { DEVICE_VIEW } from '../core/host-entry.js';
 import { kernelQueue } from '../core/resident.js';
 import { planWrite, textureTarget, type TextureShape } from '../core/texture-write.js';
-import { refuseUnknownSamplerKey, refuseUnknownTextureKey } from './option-keys.js';
-import { mipStateOf } from './sampler-options.js';
+import { refuseUnknownTextureKey } from './option-keys.js';
 import { layoutOf, type Layout } from './texture-layout.js';
 import { checkResize, mipLevelCountOf } from './texture-mips.js';
 import { shapeOf } from './texture-shape.js';
@@ -167,8 +160,6 @@ export interface Sampler {
   /** Escape hatch (Rule 11.17): the `GPUSampler` or `WebGLSampler` the sampler holds. */
   readonly sampler: object;
 }
-
-const ADDRESS = { clamp: 'clamp-to-edge', repeat: 'repeat', mirror: 'mirror-repeat' } as const;
 
 type TextureReadOptions = Parameters<Texture['read']>[0];
 
@@ -355,38 +346,4 @@ export class TextureImpl implements Texture {
   }
 }
 
-export class SamplerImpl implements Sampler {
-  /** The sampler a binding binds. */
-  readonly handle: RhiSampler;
-  constructor(
-    private readonly device: RhiDevice,
-    source: SamplerSource | undefined,
-  ) {
-    if (source !== undefined && !isSamplerOptions(source)) {
-      this.handle = device.fromNative('sampler', source)!;
-      return;
-    }
-    const o = (source ?? {}) as SamplerOptions;
-    refuseUnknownSamplerKey(o);
-    const filter = o.filter ?? 'linear';
-    const address = ADDRESS[o.address ?? 'clamp'];
-    this.handle = device.createSampler({
-      magFilter: filter,
-      minFilter: filter,
-      ...mipStateOf(o, filter),
-      addressModeU: address,
-      addressModeV: address,
-      addressModeW: address,
-      ...(o.compare !== undefined ? { compare: o.compare } : {}),
-    });
-  }
-  get sampler(): object {
-    return this.device.toNative(this.handle);
-  }
-}
-
-/** A plain object is options; a `GPUSampler` is an instance of its own class. */
-function isSamplerOptions(o: object): boolean {
-  const proto = Object.getPrototypeOf(o) as unknown;
-  return proto === Object.prototype || proto === null;
-}
+export { SamplerImpl } from './sampler-impl.js';
