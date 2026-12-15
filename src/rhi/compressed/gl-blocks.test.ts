@@ -179,9 +179,9 @@ describe('a compressed texture on the WebGL2 RHI: write', () => {
     calls.length = 0;
     device.writeTexture(t, block(8), { bytesPerRow: 8, width: 2, height: 2, mipLevel: 1 });
     device.writeTexture(t, block(8), { bytesPerRow: 8, width: 1, height: 1, mipLevel: 2 });
-    expect(only(calls, 'compressedTexSubImage2D').map((c) => c.slice(0, 40))).toEqual([
-      `compressedTexSubImage2D(TEXTURE_2D,1,0,0,2,2,${num(0x83f1)}`.slice(0, 40),
-      `compressedTexSubImage2D(TEXTURE_2D,2,0,0,1,1,${num(0x83f1)}`.slice(0, 40),
+    expect(only(calls, 'compressedTexSubImage2D')).toEqual([
+      `compressedTexSubImage2D(TEXTURE_2D,1,0,0,2,2,${num(0x83f1)},[1,2,3,4,5,6,7,8])`,
+      `compressedTexSubImage2D(TEXTURE_2D,2,0,0,1,1,${num(0x83f1)},[1,2,3,4,5,6,7,8])`,
     ]);
   });
 
@@ -270,6 +270,38 @@ describe('a compressed texture on the WebGL2 RHI: it is not a target and not rea
       ),
     );
     expect(() => pass(plain)).not.toThrow();
+  });
+
+  it('refuses a compressed texture as a depth attachment, and takes a depth texture', () => {
+    const { create, device } = make('bc1-rgba-unorm', [4, 4]);
+    const depth = device.createTexture({
+      size: [4, 4, 1],
+      format: 'depth24plus',
+      usage: ['render'],
+    });
+    const pass = (texture: RhiTexture) =>
+      device.createCommandEncoder().beginRenderPass({
+        colorAttachments: [],
+        depthStencilAttachment: {
+          view: device.createView(texture),
+          depthLoadOp: 'clear',
+          depthStoreOp: 'store',
+          depthClearValue: 1,
+        },
+      });
+    expect(() => pass(create())).toThrow(
+      new TypeError(
+        'beginRenderPass: a bc1-rgba-unorm texture is not a target. It is sampled only.',
+      ),
+    );
+    expect(() => pass(depth)).not.toThrow();
+  });
+
+  it('gives a layered compressed texture the generic layered text of the tier', () => {
+    const { device } = make('bc1-rgba-unorm', [4, 4]);
+    expect(() =>
+      device.createTexture({ size: [4, 4, 2], format: 'bc1-rgba-unorm', usage: ['sampled'] }),
+    ).toThrow(new TypeError('A 3D or layered texture is not supported yet on the WebGL2 tier.'));
   });
 
   it('refuses a read-back', async () => {

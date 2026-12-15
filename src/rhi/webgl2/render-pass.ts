@@ -43,6 +43,7 @@ interface Attachment {
 }
 
 function attachedLevel(view: GlView, role: string): number {
+  refuseCompressedTarget(view.texture.format);
   if (view.texture.mipLevelCount > 1 && view.mipLevelCount !== 1)
     throw new TypeError(
       `A ${role} attachment of ${String(view.mipLevelCount)} mip levels is not supported yet on the WebGL2 tier: it renders into one level. Make the view with view({ baseMipLevel, mipLevelCount: 1 }).`,
@@ -72,7 +73,6 @@ export class GlRenderPass implements RhiRenderPass {
     const gl = (this.#gl = s.gl);
     this.#colour = desc.colorAttachments.map((a) => {
       const t = (a.view as GlView).texture;
-      refuseCompressedTarget(t.format);
       return {
         tex: t.screen ? 'screen' : t.native!,
         kind: t.fmt?.kind ?? 'float',
