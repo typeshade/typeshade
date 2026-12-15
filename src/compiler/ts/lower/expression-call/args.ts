@@ -6,7 +6,8 @@ import type { ShaderType } from '../../../../core/ir/types.js';
 import { f32T, u32T } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { authorTypeText, type LoweringScope } from '../../context.js';
-import { foldNumericLit, isKindlessBitwise } from '../../lit-coerce.js';
+import { foldNumericLit, isKindlessBitwise, retargetIntLit } from '../../lit-coerce.js';
+import { selectArmNodes, stripParens } from '../../select-arms.js';
 import { TS_CODES } from '../../codes.js';
 import { pushDiag } from '../push-diag.js';
 
@@ -116,15 +117,28 @@ export function floatArg(
   return undefined;
 }
 
+function hasNegativeArm(expr: Expr): boolean {
+  if (expr.op === 'select') return hasNegativeArm(expr.ifTrue) || hasNegativeArm(expr.ifFalse);
+  return expr.op === 'lit' && typeof expr.value === 'number' && expr.value < 0;
+}
+
+function retargetPositionArms(arg: Expr, node: ts.Expression, want: ShaderType): Expr {
+  const inner = stripParens(node);
+  if (arg.op !== 'select' || selectArmNodes(arg, inner) === undefined) return arg;
+  const retargeted = retargetIntLit(arg, inner, want);
+  return hasNegativeArm(retargeted) ? arg : retargeted;
+}
+
 export function intArg(
   id: string,
-  arg: Expr,
+  argWritten: Expr,
   node: ts.Expression,
   want: ShaderType,
   what: string,
   sourceFile: ts.SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
+  const arg = retargetPositionArms(argWritten, node, want);
   if (arg.type.kind === 'f64' || arg.type.kind === 'vec64') {
     pushDiag(
       diagnostics,
