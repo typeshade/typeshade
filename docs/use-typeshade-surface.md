@@ -2271,6 +2271,28 @@ declaration; the WGSL was always fine, which is exactly why nothing caught it.
 refused rather than emitted: WGSL rejects it and GLSL ES 3.00 silently rounds, so the two
 targets would disagree about the same source. That is the rule the EDSL raises `SD0015` for.
 
+**A compressed texture binds as a float texture** (change 0186). A host makes it with `device.texture()`
+and writes its blocks with `texture.write()` (§69). The module declares the same `texture_2d<f32>` as for
+any filterable float texture, and names no format. A sample or a load returns the decoded texel, the
+colour of an sRGB format in linear space, as for `rgba8unorm-srgb`.
+
+```ts
+"use typeshade";
+
+declare const rock: texture_2d<f32>;
+declare const smp: sampler;
+
+@fragment
+export function fs(uv: location<0, vec2>): vec4 {
+  return textureSample(rock, smp, uv);
+}
+```
+
+```ts
+const rock = device.texture({ size: [256, 256], format: 'astc-8x8-unorm' });
+rock.write(blocks); // 32 × 32 blocks of 16 bytes
+```
+
 **A host fills the layers of a texture, and a shader loads them** (change 0050). A texture that a
 shader loads or samples gets its texels from the host with `texture.write(data, { layer, origin, size })`
 of `typeshade/runtime` (§69). The call copies bytes into one layer and one region of the texture. A
@@ -11074,8 +11096,9 @@ await frame.submit(); // console lines print here
 - **The device** is the host's (`createDevice({ device })`, never destroyed), or one the Device
   requests with the features and limits `programs` need and the limits `createDevice({ limits })` names
   (change 0051); `device.native` is it either way (`null` on the CPU tier), and `device.limits`
-  reports its limits. `createRuntime()` and `runtime()` are deprecated (change 0174): open a device
-  with `createDevice()` and keep the object.
+  reports its limits. `device.textureCompression` lists the families of compressed texture formats
+  that it holds (below). `createRuntime()` and `runtime()` are deprecated (change 0174): open a
+  device with `createDevice()` and keep the object.
 - **The tier** is `device.tier`, `'webgpu'`, `'webgl2'` or `'cpu'` (change 0054). Given a device, the Device
   runs on the tier it belongs to: a `GPUDevice` or a `WebGL2RenderingContext`. Given none, it
   tries the tiers of `createDevice({ prefer })` in order, `['webgpu', 'webgl2', 'cpu']` by default;
@@ -11508,7 +11531,8 @@ await frame.submit(); // console lines print here
   `byteLength`, and ignores the element type. It copies them at the call, so the host may reuse its
   array when `write()` returns.
 
-  `write()` takes the uncompressed colour formats. These are refused with a `TypeError`, before the
+  `write()` takes the uncompressed colour formats, and the compressed formats as blocks (below). These are
+  refused with a `TypeError`, before the
   call reaches the tier, and the refused call leaves the texture as it was:
 
   - `data` that is no `ArrayBufferView`, or that has another length than the region takes;
@@ -11556,6 +11580,51 @@ await frame.submit(); // console lines print here
   atlas.write(layer2Bytes, { layer: 2 }); // the whole of layer 2: 256 × 256 × 4 bytes
   atlas.write(tile, { layer: 2, origin: [64, 64], size: [32, 32] }); // a 32 × 32 tile of layer 2
   const layer2 = await atlas.read({ layer: 2 }); // layer 2, tightly packed
+  ```
+- **A host makes a texture of compressed blocks, and chooses its files before it fetches** (change
+  0186). `device.textureCompression` is a read-only list of the families that the device holds, in
+  the order `'bc'`, `'etc2'`, `'astc'`, and it is known when `createDevice()` resolves. A family is
+  held on WebGPU when the device has `texture-compression-bc`, `-etc2` or `-astc`. On WebGL2,
+  `'etc2'` and `'astc'` each come from one extension, and `'bc'` only when `WEBGL_compressed_texture_s3tc`,
+  `WEBGL_compressed_texture_s3tc_srgb`, `EXT_texture_compression_rgtc` and `EXT_texture_compression_bptc`
+  are all present, so that the word means the same on both GPU tiers. The CPU tier reports `[]`.
+  A device that the runtime requests asks for each of the three features its adapter has, and never
+  requires one. A `GPUDevice` or a context that the host hands in reports what it was made with.
+
+  `device.texture({ size, format, mipLevelCount })` takes the BC, ETC2, EAC and ASTC names of WebGPU
+  (52 names, with the `-srgb` form where there is one) for a held family. The width and the height of
+  level 0 are multiples of the block. The texture is sampled and written, and nothing else. It takes
+  no `storage`, no `sampleCount` above 1 and no `dimension: '3d'`. A pass refuses it as a target,
+  and `read()`, `readFloats()` and `generateMipmaps()` refuse it. The host writes each level.
+
+  `write(data, { mipLevel, origin, size })` takes whole blocks, row by row, the top row first on both
+  GPU tiers: `ceil(width / blockWidth) × ceil(height / blockHeight) × the bytes of a block`, exactly.
+  `origin` falls on a block edge. `size` falls on a block edge or reaches the edge of the level, so a
+  level of 2 × 2 texels of a 4 × 4 format is one block. The shader does not change: the texture binds
+  where a module declares a `texture_2d<f32>`, and a sampler filters it.
+
+  Each refusal is a `TypeError` before the tier is called, and `src/runtime/device-texture-compression.test.ts`
+  pins its words:
+
+  - a format of a family the device does not hold: `texture(): bc7-rgba-unorm is not supported yet on this
+    device (Rule 11.11). It holds astc.` The last sentence names the families that the device holds,
+    or says `It holds no compressed format.`, which is all the CPU tier says. A WebGL2 context that has S3TC
+    and not the other BC extensions makes BC1 to BC3 and says `It holds part of bc (bc1-rgba-unorm, bc2-rgba-unorm, bc3-rgba-unorm).`;
+  - a size that is not in multiples of the block, `storage`, `sampleCount` and `dimension: '3d'`;
+  - `Runtime.texture()` of a compressed format, as "not supported yet" on a program runtime, since only
+    `device.texture()` makes one;
+  - a `write()` whose region cuts a block, or whose data has another length than the region takes.
+
+  A decode to `rgba8unorm` on a device that lacks the family is later work (OD-11). A host
+  that lacks the family fetches an uncompressed format, which takes 16 times the memory of ASTC 8x8.
+
+  ```ts
+  const family = ['astc', 'bc', 'etc2'].find((f) => device.textureCompression.includes(f));
+  const format = { astc: 'astc-8x8-unorm', bc: 'bc7-rgba-unorm', etc2: 'etc2-rgb8unorm' }[family];
+  const rock = device.texture({ size: [2048, 2048], format, mipLevelCount: 12 });
+  rock.write(await fetchBlocks(`rock.${family}.0`)); // level 0, whole
+  rock.write(await fetchBlocks(`rock.${family}.3`), { mipLevel: 3 });
+  rock.write(page, { origin: [512, 256], size: [136, 136] }); // one page of blocks
   ```
 - **What a host writes, and what it may leave out.** The JSDoc of `RenderState`, `PassTargets`,
   `Geometry`, `TextureOptions` and `SamplerOptions` gives each field's default, which the API

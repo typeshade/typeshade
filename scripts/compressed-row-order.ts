@@ -1,4 +1,4 @@
-// The row order of a compressed write on WebGL2 and WebGPU (change 0186, C2; Rule 13.3).
+// The row order of a compressed write on WebGL2 and WebGPU (change 0186, C2; Rule 11.11; Rule 13.3).
 //
 // WHAT IT PROVES. The real `webgl2Device` and `webgpuDevice` of Chromium write the same known BC1
 // and ASTC 4x4 blocks in two ways: block by block with an origin, and in one write of 8 x 8 texels

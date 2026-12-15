@@ -1,4 +1,4 @@
-// The compressed-texture journey (change 0186, step C4). A host reads `device.textureCompression`,
+// The compressed-texture journey (change 0186, step C4; Rule 11.11). A host reads `device.textureCompression`,
 // makes a compressed texture of each family the device holds, writes known blocks into it (the
 // whole level, then one block in a region), draws it into an `rgba8unorm` target with a fragment
 // entry that loads each texel, reads the target back, and compares every texel with a reference

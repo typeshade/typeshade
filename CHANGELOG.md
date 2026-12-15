@@ -19,6 +19,16 @@ OD-6).
 
 ### Added
 
+- **The texts, the coverage rows and a journey of compressed textures** (change 0186, step C4).
+  Rule 11.11, surface sections 15 and 69 and the coverage rows say what a compressed texture is on
+  each tier: `device.textureCompression`, the features the runtime requests, the sampled-and-written
+  texture, the block write and each refusal. The compressed texture row is `typed` on WebGPU and on
+  WebGL2 with the journey `journeys/compressed-texture`, which writes known BC1, ETC2 and ASTC blocks
+  of each held family, draws them into an `rgba8unorm` target and reads them back within 8 in 255. A
+  tiers host of the journey harness may return `skipped`, with a reason, and the harness prints the tier as
+  skipped and not run. `bun run gate:compressed-rows` runs `scripts/compressed-row-order.ts`, and the
+  compile gate job of CI runs it. The proposal's record is written and its status is `implemented`.
+  No code of `src/` changed, so no budget changed. Issue #2309 holds the decode to `rgba8unorm`.
 - **A `TextureView` is a pass target and a binding** (change 0177, milestone 3). `PassTargets.color`
   and `DepthAttachment.target` take a `Texture` or a `TextureView` of exactly one level, and the pass
   has the size of that level. A sampled binding takes a view of any range, and a storage binding
