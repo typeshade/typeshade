@@ -33,6 +33,12 @@ export function fakeDevice(
   let texels: Uint8Array = new Uint8Array(0);
   const copies: { aspect?: string; bytesPerRow: number; size: readonly number[] }[] = [];
   const uploaded = { bytes: 0 };
+  const textureWrites: {
+    destination: object;
+    bytes: number;
+    layout: object;
+    size: readonly number[];
+  }[] = [];
   let consoleWords: readonly Uint32Array[] = [];
   let copied = 0;
   const buffer = (d: { size: number; usage: number }) => {
@@ -117,16 +123,24 @@ export function fakeDevice(
         uploaded.bytes += src.byteLength;
         if (to.bytes !== undefined) new Uint8Array(to.bytes).set(src, at);
       },
-      writeTexture: () => {},
+      writeTexture: (
+        destination: object,
+        data: ArrayBufferView,
+        layout: object,
+        size: readonly number[],
+      ) => {
+        textureWrites.push({ destination, bytes: data.byteLength, layout, size });
+      },
       onSubmittedWorkDone: async () => {},
     },
     createBuffer: buffer,
-    createTexture: (d: { size: number[]; format: string }) => {
+    createTexture: (d: { size: number[]; format: string; mipLevelCount?: number }) => {
       count('texture');
       return {
         width: d.size[0],
         height: d.size[1],
         format: d.format,
+        mipLevelCount: d.mipLevelCount ?? 1,
         createView: () => ({}),
         destroy() {},
       };
@@ -209,6 +223,7 @@ export function fakeDevice(
     passes,
     submitted,
     copies,
+    textureWrites,
     setTexels: (bytes: ArrayLike<number>) => {
       texels = Uint8Array.from(bytes);
     },

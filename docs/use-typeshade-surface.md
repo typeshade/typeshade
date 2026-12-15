@@ -11516,8 +11516,8 @@ await frame.submit(); // console lines print here
     pair of whole numbers, and a region that passes the level;
   - a 3D texture, a multisampled texture and `depth32float` (`write() cannot write a depth32float
     texture`);
-  - a compressed format and the other depth and stencil formats, as "not supported yet", since they
-    have no byte layout here;
+  - the other depth and stencil formats, as "not supported yet", since they have no byte layout
+    here (a compressed format takes blocks, change 0186);
   - an `snorm` format on the WebGL2 tier, which its read-back refuses too;
   - a texture that was destroyed.
 

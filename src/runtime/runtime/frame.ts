@@ -1,3 +1,4 @@
+import { refuseCompressedPassTarget } from '../../rhi/compressed/blocks.js';
 import type { RhiCommandEncoder, RhiDevice, RhiTextureView } from '../../rhi/rhi.js';
 import { depthStencilAttachmentOf, passOf, type ComputePipeline } from '../program.js';
 import { TextureImpl } from '../resources.js';
@@ -126,11 +127,14 @@ function viewOf(
   rhi: RhiDevice,
   t: object,
 ): { view: RhiTextureView; size?: { width: number; height: number } } {
-  if (t instanceof TextureImpl)
+  if (t instanceof TextureImpl) {
+    refuseCompressedPassTarget(t.format);
     return { view: t.rhiView(), size: { width: t.width, height: t.height } };
+  }
   if (t instanceof TextureViewImpl) {
     const level = t.baseMipLevel;
     const texture = t.texture as TextureImpl;
+    refuseCompressedPassTarget(texture.format);
     return {
       view: texture.rhiView({ baseMipLevel: level, mipLevelCount: 1 }),
       size: { width: levelSize(texture.width, level), height: levelSize(texture.height, level) },

@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { COMPRESSED_FORMATS, compressedFormatOf } from './formats.js';
+import { COMPRESSION_FEATURES as CALL_FEATURES } from '../../core/host-entry/request-device.js';
+import { COMPRESSED_FORMATS, COMPRESSION_FEATURES, compressedFormatOf } from './formats.js';
 
 describe('the compressed format table', () => {
+  it('names the three features that the call layer requests', () => {
+    expect([...CALL_FEATURES]).toEqual([...COMPRESSION_FEATURES]);
+  });
+
   it('holds the 52 names of WebGPU, each once, with its family and feature', () => {
     expect(COMPRESSED_FORMATS).toHaveLength(52);
     expect(new Set(COMPRESSED_FORMATS.map((f) => f.name)).size).toBe(52);

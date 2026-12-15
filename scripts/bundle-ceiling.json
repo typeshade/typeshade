@@ -1,13 +1,13 @@
 {
-  "reference": "0dab7d822f9056a52a354220f85753b40805477f",
+  "reference": "d030c3be4dce41184ca61af0e9de8f08eb46888a",
   "date": "2026-12-15",
   "factor": 1.03,
   "measured": {
     "typeshade/runtime": {
-      "bytes": 208662,
+      "bytes": 211764,
       "split": {
-        "initial": 71591,
-        "total": 210365
+        "initial": 73896,
+        "total": 213457
       }
     },
     "typeshade/emit": {
@@ -18,33 +18,33 @@
       }
     },
     "typeshade/fuse": {
-      "bytes": 131244,
+      "bytes": 131558,
       "split": {
-        "initial": 17914,
-        "total": 131747
+        "initial": 17963,
+        "total": 132086
       }
     },
     "typeshade/algorithms": {
-      "bytes": 72344,
+      "bytes": 72672,
       "split": {
-        "initial": 69836,
-        "total": 71575
+        "initial": 70157,
+        "total": 71896
       }
     },
     "typeshade/random": {
-      "bytes": 53552,
+      "bytes": 53898,
       "split": {
-        "initial": 52692,
-        "total": 53103
+        "initial": 53026,
+        "total": 53437
       }
     }
   },
   "ceilings": {
     "typeshade/runtime": {
-      "bytes": 214921,
+      "bytes": 218116,
       "split": {
-        "initial": 73738,
-        "total": 216675
+        "initial": 76112,
+        "total": 219860
       }
     },
     "typeshade/emit": {
@@ -55,24 +55,24 @@
       }
     },
     "typeshade/fuse": {
-      "bytes": 135181,
+      "bytes": 135504,
       "split": {
-        "initial": 18451,
-        "total": 135699
+        "initial": 18501,
+        "total": 136048
       }
     },
     "typeshade/algorithms": {
-      "bytes": 74514,
+      "bytes": 74852,
       "split": {
-        "initial": 71931,
-        "total": 73722
+        "initial": 72261,
+        "total": 74052
       }
     },
     "typeshade/random": {
-      "bytes": 55158,
+      "bytes": 55514,
       "split": {
-        "initial": 54272,
-        "total": 54696
+        "initial": 54616,
+        "total": 55040
       }
     }
   }
