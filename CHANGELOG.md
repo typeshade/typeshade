@@ -35,8 +35,8 @@ OD-6).
   `createRenderPipelineSync`, because a frame records into an encoder that cannot wait for a
   pipeline, and the WebGL2 render pass restores the level range of a ranged view when it ends.
   `SamplerImpl` moves to `src/runtime/sampler-impl.ts`. Bundle (OD-18), measured on 2026-12-15 on
-  the merge of the M3 branch with `origin/main` `dbecd5d7d`: `typeshade/runtime` `bytes` 210565 to 213715 (+3150), `split.initial` 72715 to 75469 (+2754),
-  `split.total` 212256 to 215224 (+2968). The eager-chunk slack rises from 6411 to 6419.
+  the merge of the M3 branch with `origin/main` `dbecd5d7d`: `typeshade/runtime` `bytes` 210565 to 213726 (+3161), `split.initial` 72715 to 75434 (+2719),
+  `split.total` 212256 to 215178 (+2922). The eager-chunk slack is set from 6411 to 6397, the measured number.
 - **A `TextureView` is a pass target and a binding** (change 0177, milestone 3). `PassTargets.color`
   and `DepthAttachment.target` take a `Texture` or a `TextureView` of exactly one level, and the pass
   has the size of that level. A sampled binding takes a view of any range, and a storage binding

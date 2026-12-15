@@ -69,7 +69,12 @@ export function kernelOnlyTexture(
     },
     generateMipmaps: {
       value: () => {
-        throw new TypeError(mipPlanOf(made.format) as string);
+        const plan = mipPlanOf(made.format);
+        throw new TypeError(
+          typeof plan === 'string'
+            ? plan
+            : `generateMipmaps(): a ${made.format} texture is not supported yet on the ${tier} tier (Rule 11.11).`,
+        );
       },
     },
   });

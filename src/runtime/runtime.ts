@@ -215,7 +215,7 @@ export interface Frame {
     workgroups: number | readonly number[],
   ): void;
   pass(targets: PassTargets, record: (pass: RenderPass) => void): void;
-  /** Fill the mip levels of `texture` from level 0, ordered with this frame's passes (`Texture.generateMipmaps`). */
+  /** Fill the mip levels of `texture` from level 0, ordered with this frame's passes; a texture of one level does nothing after the format check, and the refusals are those of `Texture.generateMipmaps` plus a texture of another device (a texture destroyed after the call is not checked again when the frame runs). */
   generateMipmaps(texture: Texture): void;
   /** Submit the frame. The queue is given its commands before `submit()` returns its promise, so
    *  a texture read started right after it, while the promise is pending, reads the frame

@@ -11550,9 +11550,12 @@ await frame.submit(); // console lines print here
   odd, so every texel is read. `r8unorm`, `rg8unorm`, `rgba8unorm`, `bgra8unorm` and `rgb10a2unorm`
   give the same bytes on every tier (the integer mean, rounded half up). The other colour formats
   give the mean of the values a shader reads, which can differ in the last bit. An snorm, integer,
-  depth, stencil or compressed format, a float format on a WebGL2 context that lacks
-  `EXT_color_buffer_float`, and a texture of another device are refused with a `TypeError`. A texture
-  of one level has nothing to fill, and the call does nothing. `frame.generateMipmaps()` is ordered
+  depth, stencil or compressed format, a 32-bit float format or `rg11b10ufloat` on a WebGL2
+  context that lacks `EXT_color_buffer_float`, a 16-bit float format on one with neither that nor
+  `EXT_color_buffer_half_float`, `rg11b10ufloat` on a WebGPU device without
+  `rg11b10ufloat-renderable`, and a texture of another device are refused with a `TypeError`. A
+  texture of one level has nothing to fill: after the format check the call does nothing, so a
+  one-level snorm texture is still refused. `frame.generateMipmaps()` is ordered
   with the passes of its frame. `texture.generateMipmaps()` makes its own frame and submits it, so a
   frame that is not yet submitted is not seen. `src/runtime/generate-mipmaps.test.ts` pins the words.
 

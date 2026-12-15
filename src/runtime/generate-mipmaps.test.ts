@@ -116,8 +116,7 @@ describe('generateMipmaps on the CPU tier, the reference of the other two', () =
     try {
       const t = device.texture({ size: [4, 4], format, mipLevelCount: 2 });
       expect(() => t.generateMipmaps()).toThrow(new TypeError(text));
-      if (format !== 'rgba8snorm' && format !== 'rgba8uint')
-        expect(() => device.frame().generateMipmaps(t)).toThrow(new TypeError(text));
+      expect(() => device.frame().generateMipmaps(t)).toThrow(new TypeError(text));
     } finally {
       await device.dispose();
     }
@@ -131,6 +130,14 @@ describe('generateMipmaps on the CPU tier, the reference of the other two', () =
       const theirs = other.texture({ size: [4, 4], format: 'rgba8unorm', mipLevelCount: 2 });
       expect(() => device.frame().generateMipmaps(theirs)).toThrow(
         /^generateMipmaps\(\) takes a Texture that this device made with device\.texture\(\); got /,
+      );
+      const taken =
+        'generateMipmaps() takes a Texture that this device made with device.texture(); got ';
+      expect(() => device.frame().generateMipmaps(t.view() as never)).toThrow(
+        new TypeError(`${taken}an object.`),
+      );
+      expect(() => device.frame().generateMipmaps({} as never)).toThrow(
+        new TypeError(`${taken}an object.`),
       );
       t.destroy();
       expect(() => t.generateMipmaps()).toThrow(
@@ -252,6 +259,39 @@ async function webgl2(extensions: Record<string, object> = {}) {
   const fake = fakeGl({ extensions });
   return { fake, device: await createDevice({ device: fake.gl }) };
 }
+
+describe('the validation scope of texture.generateMipmaps() on the WebGPU tier', () => {
+  it('holds each call to its own scope, so two calls in a row keep their own errors', async () => {
+    const { fake, device } = await webgpu();
+    const scopes: (string | null)[] = [];
+    let submits = 0;
+    Object.assign(fake.device, {
+      pushErrorScope: () => scopes.push(null),
+      popErrorScope: async () => {
+        const message = scopes.pop();
+        return message === null || message === undefined ? null : { message };
+      },
+    });
+    const submit = fake.device.queue.submit;
+    fake.device.queue.submit = (buffers) => {
+      submits += 1;
+      scopes[scopes.length - 1] = `bad submit ${submits}`;
+      submit(buffers);
+    };
+    try {
+      const options = { size: [4, 4], format: 'rgba8unorm', mipLevelCount: 2 } as const;
+      const a = device.texture(options);
+      const b = device.texture(options);
+      a.generateMipmaps();
+      b.generateMipmaps();
+      await new Promise((resolve) => setTimeout(resolve));
+      await expect(a.read()).rejects.toThrow('generateMipmaps() did not validate: bad submit 1');
+      await expect(b.read()).rejects.toThrow('generateMipmaps() did not validate: bad submit 2');
+    } finally {
+      await device.dispose();
+    }
+  });
+});
 
 describe('generateMipmaps on the WebGL2 tier', () => {
   it('draws into each level 1 and up through the framebuffer, reading the level before it', async () => {

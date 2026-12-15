@@ -143,11 +143,13 @@ export interface Texture {
    *
    * It makes its own frame and submits it, as `read()` submits its copy: a frame that draws level
    * 0 and is not yet submitted is not seen. To order it with a frame's passes, call
-   * `frame.generateMipmaps(texture)`. A texture of one level has nothing to fill, and the call
-   * does nothing.
+   * `frame.generateMipmaps(texture)`. A texture of one level has nothing to fill, and after the
+   * format check the call does nothing.
    * @throws `TypeError` for a texture that was destroyed, and for a format the blit cannot draw
-   *   into: snorm, integer, depth, stencil and compressed formats, and a float format on a WebGL2
-   *   context without `EXT_color_buffer_float` or `EXT_color_buffer_half_float`.
+   *   into: snorm, integer, depth, stencil and compressed formats; a 16-bit float format on a WebGL2
+   *   context that has neither `EXT_color_buffer_float` nor `EXT_color_buffer_half_float`; a 32-bit
+   *   float format or `rg11b10ufloat` on a WebGL2 context without `EXT_color_buffer_float`; and
+   *   `rg11b10ufloat` on a WebGPU device without the feature `rg11b10ufloat-renderable`.
    */
   generateMipmaps(): void;
   destroy(): void;
