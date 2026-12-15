@@ -46,6 +46,25 @@ OD-6).
   `split.initial` 69836 to 69863 (+27), `split.total` 71575 to 71602 (+27). `typeshade/random`
   `bytes` 53552 to 53558 (+6), `split.initial` 52692 to 52719 (+27), `split.total` 53103 to 53130
   (+27). No ceiling is passed.
+- **The bundle ceilings are set again** (change 0186, step C3; OD-18, amended 2026-12-14). `bun run bake:bundle-ceiling` ran on the merge commit `d030c3be4` of 2026-12-15 (reference of `scripts/bundle-ceiling.json`), because the `typeshade/runtime` `split.initial` of 73896 passed its ceiling of 73738. Ceilings, before to after: `typeshade/runtime` bytes 214921 to 218116, split.initial 73738 to 76112, split.total 216675 to 219860; `typeshade/emit` unchanged; `typeshade/fuse` bytes 135181 to 135504, split.initial 18451 to 18501, split.total 135699 to 136048; `typeshade/algorithms` bytes 74514 to 74852, split.initial 71931 to 72261, split.total 73722 to 74052; `typeshade/random` bytes 55158 to 55514, split.initial 54272 to 54616, split.total 54696 to 55040.
+- **`device.textureCompression` and compressed textures on the host** (change 0186, step C3). A
+  `Device` reports the families of compressed formats it holds (`'bc'`, `'etc2'`, `'astc'`), from
+  `rhi.caps.hasFeature`: the three `texture-compression-*` features on WebGPU, the extensions on
+  WebGL2 (`'bc'` needs all four BC extensions), and `[]` on the CPU tier and on a device made
+  without the features. The device that `createDevice()`, `configure()` and `createRuntime()`
+  request asks for each compression feature its adapter offers. `device.texture()` makes a
+  compressed texture of a held family, sampled and written only, and `texture.write()` writes whole
+  blocks and levels. A family the device lacks, a size that is not whole blocks, `storage`,
+  `sampleCount` and `dimension: '3d'`, a cut block and a data length are refused with pinned
+  texts, and `Runtime.texture()` refuses a compressed format. The WebGPU frame `pass()` refuses a
+  compressed target at the call. Measured on 2026-12-15 on the merge with `main` at `e5b0c851`
+  (changes 0177 M3 and 0185 I1): `typeshade/runtime` rises by 1209 bytes (`bytes` 210855 to 212064),
+  1193 in `split.initial` (72933 to 74126) and 1225 in `split.total` (212508 to 213733); `typeshade/fuse`
+  by 295, 49 and 333 (to 131558, 17963, 132086), `typeshade/algorithms` by 319, 294 and 294 (to
+  72672, 70157, 71896), `typeshade/random` by 340, 307 and 307 (to 53898, 53026, 53437). The
+  slack of the eager chunk rises by 42 bytes (6411 to 6453). The `split.initial` of 73896 on the merge with `955e9674` passed
+  its ceiling of 73738, so the ceilings are set again (the entry below; OD-18, amended
+  2026-12-14).
 - **Compressed blocks on the WebGL2 RHI** (change 0186, step C2). The WebGL2 RHI asks for the six
   compression extensions (`WEBGL_compressed_texture_s3tc`, `_s3tc_srgb`,
   `EXT_texture_compression_bptc`, `_rgtc`, `WEBGL_compressed_texture_etc`, `_astc`), makes a
@@ -66,8 +85,8 @@ OD-6).
   the same refusals. The CPU tier draws the record's first instance too. Both refuse counts past the
   vertex or index buffer. `draw()` refuses a bad `indirect` before it
   records. Bundle budgets set to the measured size (OD-18, ceilings hold): `typeshade/runtime`
-  bytes 211851, split initial 73654, split total 213460 on `main` `e5b0c85` with steps I1 and I2.
-  `EAGER_SLACK_BYTES` is 6414, the measured number.
+  bytes 212954, split initial 74795, split total 214645 on `main` `f9b3cac` with steps I1 and I2.
+  `EAGER_SLACK_BYTES` is 6464, the measured number.
 - **The table of compressed texture formats and a block write on the WebGPU RHI** (change 0186,
   step C1). `src/rhi/compressed/formats.ts` lists the 52 BC, ETC2 and ASTC names with their block
   and feature. The WebGPU RHI makes such a texture (sampled and written only) and writes whole

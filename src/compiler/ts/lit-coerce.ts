@@ -20,10 +20,9 @@ import {
 } from './abstract-const.js';
 import { foldNumericLit } from './fold-numeric-lit.js';
 import { selectArmNodes, stripParens } from './select-arms.js';
-
+import { outOfRangeInArithmetic } from './out-of-range-arithmetic.js';
 import { fitsTarget, intLiteralRangeMessage, isIntScalar } from './int-range.js';
 import { retargetF64DeclaredLit, statesType } from './written-literal.js';
-
 export {
   fitsTarget,
   foldNumericLit,
@@ -34,7 +33,6 @@ export {
 };
 
 const kindlessBitwise = new WeakMap<Expr, Expr>();
-
 const kindlessDivisions = new WeakMap<Expr, object>();
 
 export function noteKindlessDivision(tree: Expr, info: object): void {
@@ -617,7 +615,9 @@ export function outOfRangeIntLit(
     retractKindlessRefusal(expr);
     return { value: v, node: inner };
   }
-  if (!isIntegerLiteralTree(inner, true)) return undefined;
+  if (!isIntegerLiteralTree(inner, true)) {
+    return outOfRangeInArithmetic(expr, inner, target, outOfRangeIntLit);
+  }
   const folded = foldNumericLit(abstractLiteralOf(expr) ?? expr);
   if (folded.op !== 'lit' || typeof folded.value !== 'number') return undefined;
   if (!Number.isInteger(folded.value) || fitsTarget(folded.value, target)) return undefined;

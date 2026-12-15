@@ -2,7 +2,7 @@
 import ts from 'typescript';
 import type { ShaderType } from '../../core/ir/types.js';
 import { i32T, u32T } from '../../core/ir/types.js';
-import { isIntegerLiteralNode } from './lit-coerce.js';
+import { isIntegerLiteralNode, isIntegerSelection } from './integer-literal-tree.js';
 import { declarationOf, functionAround } from './lower/closures.js';
 import { newTargetOf } from './lower/new-target.js';
 import { scopedDeclaration } from './lower/new-target/scope.js';
@@ -30,7 +30,11 @@ function candidate(decl: ts.VariableDeclaration): boolean {
     !ts.isIdentifier(decl.name)
   )
     return false;
-  if (!isIntegerLiteralNode(decl.initializer) || functionAround(decl) === undefined) return false;
+  if (
+    !(isIntegerLiteralNode(decl.initializer) || isIntegerSelection(decl.initializer)) ||
+    functionAround(decl) === undefined
+  )
+    return false;
   const list = decl.parent;
   return (
     ts.isVariableDeclarationList(list) &&

@@ -112,7 +112,7 @@ export { m, createDevice, residentState };`,
                     'void states; void supplied;',
                   ],
                   [
-                    /[/\\]host-record\.ts$/,
+                    /[/\\]core[/\\]host-record\.ts$/,
                     'if (failed !== undefined) throw failed;',
                     'void failed;',
                   ],

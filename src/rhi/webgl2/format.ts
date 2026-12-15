@@ -134,7 +134,7 @@ function specOf(name: string): FormatSpec | undefined {
 }
 
 export function textureKindOf(format: string): GlTextureKind | undefined {
-  return specOf(format)?.kind;
+  return compressedFormatOf(format) === undefined ? specOf(format)?.kind : 'float';
 }
 
 export function formatOf(gl: GL, name: string): GlFormat | undefined {

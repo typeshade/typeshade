@@ -12,7 +12,9 @@ export interface CompressedFormat {
   readonly feature: CompressionFeature;
 }
 
-const FEATURE: Readonly<Record<CompressionFamily, CompressionFeature>> = {
+export const FAMILIES: readonly CompressionFamily[] = ['bc', 'etc2', 'astc'];
+
+export const FEATURE: Readonly<Record<CompressionFamily, CompressionFeature>> = {
   bc: 'texture-compression-bc',
   etc2: 'texture-compression-etc2',
   astc: 'texture-compression-astc',
@@ -27,6 +29,8 @@ function entry(
 ): CompressedFormat {
   return { name, family, blockWidth, blockHeight, blockBytes, feature: FEATURE[family] };
 }
+
+export const COMPRESSION_FEATURES: readonly string[] = FAMILIES.map((f) => FEATURE[f]);
 
 const withSrgb = (base: string, srgb = `${base}-srgb`): readonly string[] => [base, srgb];
 

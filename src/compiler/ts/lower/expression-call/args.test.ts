@@ -58,14 +58,13 @@ describe('integer-written arms take the integer type of a builtin position (Rule
     expect(glsl?.fragment).toContain('float((far ? 1 : 0))');
   });
 
-  it('keeps an unannotated const initializer refused until change 0189 owns it', () => {
-    bothRefuse(
+  it('takes an unannotated const initializer from its use (change 0189)', () => {
+    const both = bothTake(
       program(
         `const layer = select(0, 1, far);\n  const s = textureSampleCompareLevel(shadowMap, shadowSmp, uv, layer, 0.5);\n  return vec4(s);`,
       ),
-      'TS8041',
-      TS8041('layer'),
     );
+    expect(both.hover('layer =')).toContain('const layer: i32');
   });
 
   it('takes a declared i32 const initializer', () => {
