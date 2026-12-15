@@ -52,6 +52,7 @@ import {
   skipParenUp,
 } from './abstract-const/syntax-lookup.js';
 import { carriedParts, genericArgument } from './abstract-const/carried-parts.js';
+import { calleeAt } from './abstract-const/callee-at.js';
 import { groupExecutions } from './abstract-const/trip-count.js';
 import { absOfI32Minimum, readingsSentenceOf } from './abstract-const/readings-sentence.js';
 import { provesI32Minimum } from './abstract-const/i32-minimum.js';
@@ -3487,29 +3488,6 @@ export function reassignedAnywhere(d: ts.VariableDeclaration): boolean {
           parent.operator === ts.SyntaxKind.MinusMinusToken));
     return target && declarationOf(name, id) === d;
   });
-}
-
-function calleeAt(
-  name: string,
-  at: ts.Node,
-): ts.FunctionDeclaration | ts.ArrowFunction | ts.FunctionExpression | undefined {
-  for (let n: ts.Node | undefined = at.parent; n !== undefined; n = n.parent) {
-    if (ts.isBlock(n) || ts.isSourceFile(n)) {
-      for (const st of n.statements) {
-        if (ts.isFunctionDeclaration(st) && st.name?.text === name) return st;
-      }
-    }
-  }
-  const d = declarationOf(name, at);
-  if (
-    d !== undefined &&
-    ts.isVariableDeclaration(d) &&
-    d.initializer !== undefined &&
-    (ts.isArrowFunction(d.initializer) || ts.isFunctionExpression(d.initializer))
-  ) {
-    return d.initializer;
-  }
-  return undefined;
 }
 
 function writesResult(f: ts.SignatureDeclaration): boolean {
