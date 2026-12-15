@@ -229,6 +229,8 @@ describe('the bind of a texture with levels on WebGL2', () => {
       'texParameteri(TEXTURE_2D,TEXTURE_MAX_LEVEL,3)',
       'texParameteri(TEXTURE_2D,TEXTURE_BASE_LEVEL,1)',
       'texParameteri(TEXTURE_2D,TEXTURE_MAX_LEVEL,2)',
+      'texParameteri(TEXTURE_2D,TEXTURE_BASE_LEVEL,0)',
+      'texParameteri(TEXTURE_2D,TEXTURE_MAX_LEVEL,3)',
     ]);
   });
 

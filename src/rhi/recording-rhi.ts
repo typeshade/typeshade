@@ -195,6 +195,12 @@ export function recordingRhi(options: RecordingOptions = {}): Recording {
         .filter((b) => !(options.inactive ?? []).includes(b));
       return Promise.resolve(handle('pipeline', { slots: [read.map((binding) => ({ binding }))] }));
     },
+    createRenderPipelineSync(desc: RhiRenderPipelineDesc) {
+      rec.pipelines++;
+      log.push('createRenderPipelineSync');
+      const layout = desc.layouts[0] as unknown as { entries: readonly RhiBindLayoutEntry[] };
+      return handle('pipeline', { slots: [layout.entries.map((e) => ({ binding: e.binding }))] });
+    },
     createCommandEncoder: (): RhiCommandEncoder => ({
       beginRenderPass: (desc: RhiRenderPassDesc) => {
         rec.passDescs.push(desc);

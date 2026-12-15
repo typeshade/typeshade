@@ -248,25 +248,28 @@ class CpuDevice implements RhiDevice {
   }
   createRenderPipeline(desc: RhiRenderPipelineDesc): Promise<RhiRenderPipeline> {
     try {
-      const why = refusalOf(desc);
-      if (why !== undefined)
-        throw new TypeError(
-          `The CPU tier does not support ${why} yet in ${desc.label ?? 'the render pipeline'} (Rule 11.7).`,
-        );
-      const vertex = stageOf(desc.module, desc.vertex.entryPoint, 'vertex', desc.constants);
-      const fragment =
-        desc.fragment === undefined
-          ? undefined
-          : stageOf(
-              desc.fragment.module ?? desc.module,
-              desc.fragment.entryPoint,
-              'fragment',
-              desc.constants,
-            );
-      return Promise.resolve(new CpuRenderPipeline(vertex, fragment, desc));
+      return Promise.resolve(this.createRenderPipelineSync(desc));
     } catch (err) {
       return Promise.reject(err as Error);
     }
+  }
+  createRenderPipelineSync(desc: RhiRenderPipelineDesc): RhiRenderPipeline {
+    const why = refusalOf(desc);
+    if (why !== undefined)
+      throw new TypeError(
+        `The CPU tier does not support ${why} yet in ${desc.label ?? 'the render pipeline'} (Rule 11.7).`,
+      );
+    const vertex = stageOf(desc.module, desc.vertex.entryPoint, 'vertex', desc.constants);
+    const fragment =
+      desc.fragment === undefined
+        ? undefined
+        : stageOf(
+            desc.fragment.module ?? desc.module,
+            desc.fragment.entryPoint,
+            'fragment',
+            desc.constants,
+          );
+    return new CpuRenderPipeline(vertex, fragment, desc);
   }
 
   readonly #drawn = new Set<CpuCanvas>();

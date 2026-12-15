@@ -54,6 +54,7 @@ export interface Device {
   createComputePipelineAsync(d: object): Promise<object>;
   createComputePipeline?(d: object): object;
   createRenderPipelineAsync(d: object): Promise<object>;
+  createRenderPipeline?(d: object): object;
   createCommandEncoder(): CommandEncoder;
   pushErrorScope(filter: 'validation' | 'out-of-memory' | 'internal'): void;
   popErrorScope(): Promise<{ message: string } | null>;

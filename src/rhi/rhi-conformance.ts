@@ -45,6 +45,10 @@ import { mipLodClamp } from './rhi-conformance/cases/mip-lod-clamp.js';
 import { mipRenderLevel } from './rhi-conformance/cases/mip-render-level.js';
 import { mipSampleWhileRendering } from './rhi-conformance/cases/mip-sample-while-rendering.js';
 import { mipDefaultSamplerOneLevel } from './rhi-conformance/cases/mip-default-sampler-one-level.js';
+import { mipGenerateUnorm8 } from './rhi-conformance/cases/mip-generate-unorm8.js';
+import { mipGenerateWorkedCases } from './rhi-conformance/cases/mip-generate-worked-cases.js';
+import { mipGenerateRgb10a2 } from './rhi-conformance/cases/mip-generate-rgb10a2.js';
+import { mipGenerateFloatEven } from './rhi-conformance/cases/mip-generate-float-even.js';
 import { textureRegionWrite } from './rhi-conformance/cases/texture-region-write.js';
 import { textureLayerWrite } from './rhi-conformance/cases/texture-layer-write.js';
 import { textureLevelWrite } from './rhi-conformance/cases/texture-level-write.js';
@@ -98,6 +102,10 @@ export const CONFORMANCE: readonly ConformanceCase[] = [
   mipRenderLevel,
   mipSampleWhileRendering,
   mipDefaultSamplerOneLevel,
+  mipGenerateUnorm8,
+  mipGenerateWorkedCases,
+  mipGenerateRgb10a2,
+  mipGenerateFloatEven,
   textureRegionWrite,
   textureLayerWrite,
   textureLevelWrite,

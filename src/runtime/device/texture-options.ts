@@ -4,6 +4,7 @@ import { CpuTexture, cpuFormatGap, cpuFormatNames } from '../../core/cpu-texture
 import type { Texture, TextureOptions } from '../resources.js';
 import { textureView } from '../texture-view.js';
 import { mipLevelCountOf } from '../texture-mips.js';
+import { mipPlanOf } from '../../core/mip-format.js';
 import type { Tier } from '../../core/tiers.js';
 
 export function checkTextureOptions(at: string, options: unknown): boolean {
@@ -65,6 +66,11 @@ export function kernelOnlyTexture(
     mipLevelCount: { value: texture.levels },
     view: {
       value: (options?: Parameters<Texture['view']>[0]) => textureView(texture as never, options),
+    },
+    generateMipmaps: {
+      value: () => {
+        throw new TypeError(mipPlanOf(made.format) as string);
+      },
     },
   });
   return texture;

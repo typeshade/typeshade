@@ -11,6 +11,7 @@ import { refuseUnknownTextureKey } from './option-keys.js';
 import { layoutOf, type Layout } from './texture-layout.js';
 import { checkResize, mipLevelCountOf } from './texture-mips.js';
 import { shapeOf } from './texture-shape.js';
+import { generateMipmapsNow } from './texture-mipmaps.js';
 import { textureView } from './texture-view.js';
 import { compressedFormatOf } from '../rhi/compressed/formats.js';
 
@@ -130,6 +131,25 @@ export interface Texture {
     readonly layer?: number;
     readonly mipLevel?: number;
   }): Promise<Float32Array>;
+  /**
+   * Fill mip levels 1 and up from level 0, each level from the one before it, on every tier. A
+   * level has `max(1, floor(size / 2))` texels on each side. Each texel of a level is the mean of
+   * the texels of the level before it that it covers, taken on each axis alone: 1 texel where the
+   * level before has 1, 2 where it is even, and 3 where it is odd, so that every texel is read. An
+   * `r8unorm`, `rg8unorm`, `rgba8unorm`, `bgra8unorm` or `rgb10a2unorm` texture gets the same
+   * bytes on every tier: the mean of the stored integers, rounded half up. The other colour
+   * formats (sRGB, 16-bit and 32-bit float, `rg11b10ufloat`) get the mean of the values a shader
+   * reads, which can differ in the last bit between tiers.
+   *
+   * It makes its own frame and submits it, as `read()` submits its copy: a frame that draws level
+   * 0 and is not yet submitted is not seen. To order it with a frame's passes, call
+   * `frame.generateMipmaps(texture)`. A texture of one level has nothing to fill, and the call
+   * does nothing.
+   * @throws `TypeError` for a texture that was destroyed, and for a format the blit cannot draw
+   *   into: snorm, integer, depth, stencil and compressed formats, and a float format on a WebGL2
+   *   context without `EXT_color_buffer_float` or `EXT_color_buffer_half_float`.
+   */
+  generateMipmaps(): void;
   destroy(): void;
 }
 
@@ -271,6 +291,18 @@ export class TextureImpl implements Texture {
       this.#destroyed = false;
       this.track?.(this, true);
     }
+  }
+
+  generateMipmaps(): void {
+    if (this.#destroyed)
+      throw new TypeError(
+        'generateMipmaps(): the texture was destroyed; make a new one with device.texture().',
+      );
+    generateMipmapsNow(
+      this.device,
+      () => this.#gpu,
+      (error) => (this.#failure ??= { error }),
+    );
   }
 
   async read(options?: TextureReadOptions): Promise<Uint8Array> {

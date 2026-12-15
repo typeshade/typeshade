@@ -19,21 +19,8 @@ import { rebasedIndices } from './rebased-indices.js';
 import { setFirstInstance } from './first-instance.js';
 import { glVertexFormat } from './vertex-format.js';
 import { levelSize } from './texture-ops.js';
+import { bindTexture, bindView, restoreRanges, type PartialRange } from './texture-binding.js';
 import { refuseCompressedTarget } from '../compressed/blocks.js';
-
-function bindTexture(gl: GL, unit: number, tex: WebGLTexture, sampler: WebGLSampler): void {
-  gl.activeTexture(gl.TEXTURE0 + unit);
-  gl.bindTexture(gl.TEXTURE_2D, tex);
-  gl.bindSampler(unit, sampler);
-}
-
-function bindView(gl: GL, unit: number, view: GlView, sampler: WebGLSampler): void {
-  bindTexture(gl, unit, view.texture.native!, sampler);
-  const t = view.texture;
-  if (t.fmt === undefined || t.mipLevelCount < 2) return;
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_BASE_LEVEL, view.baseMipLevel);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, view.baseMipLevel + view.mipLevelCount - 1);
-}
 
 interface Attachment {
   readonly tex: WebGLTexture | 'screen';
@@ -64,6 +51,7 @@ export class GlRenderPass implements RhiRenderPass {
   #reference = 0;
   #provoking: number | undefined;
   readonly #attached: { texture: GlTexture; level: number }[];
+  readonly #ranged: PartialRange[] = [];
 
   constructor(
     private readonly device: GlPassHost,
@@ -318,7 +306,7 @@ export class GlRenderPass implements RhiRenderPass {
             : 'sampler' in sr
               ? (sr.sampler as GlSampler).forLevels(levels)
               : ((sr as { native: object }).native as WebGLSampler);
-        if (view !== undefined) bindView(gl, slot.unit, view, sampler);
+        if (view !== undefined) this.#ranged.push(...bindView(gl, slot.unit, view, sampler));
         else bindTexture(gl, slot.unit, (r as { native: WebGLTexture }).native, sampler);
         continue;
       }
@@ -394,6 +382,7 @@ export class GlRenderPass implements RhiRenderPass {
     gl.viewport(host.viewport[0]!, host.viewport[1]!, host.viewport[2]!, host.viewport[3]!);
     gl.depthRange(host.range[0]!, host.range[1]!);
     gl.blendColor(host.blend[0]!, host.blend[1]!, host.blend[2]!, host.blend[3]!);
+    restoreRanges(gl, this.#ranged);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
 }

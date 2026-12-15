@@ -3,6 +3,10 @@ import type { ComputePipeline } from '../program.js';
 import type { Frame, PassTargets, RenderPass } from '../runtime.js';
 import { GlDrawing } from '../gl-draw/drawing.js';
 import { recordPass } from '../gl-draw/record-pass.js';
+import { GlTextureImpl } from '../gl-draw/texture.js';
+import type { Texture } from '../resources.js';
+import { mipmapTexture } from '../texture-mipmaps.js';
+import { checkMipmaps, recordMipmaps } from '../../rhi/mipmaps/generate.js';
 
 export class GlFrameImpl implements Frame {
   readonly #runs: (() => Promise<void> | void)[] = [];
@@ -32,6 +36,22 @@ export class GlFrameImpl implements Frame {
 
   pass(targets: PassTargets, record: (pass: RenderPass) => void): void {
     this.record(recordPass(this.drawing, targets, record), []);
+  }
+
+  generateMipmaps(texture: Texture): void {
+    const rhi = this.drawing.rhi;
+    const own = mipmapTexture(
+      'generateMipmaps()',
+      texture,
+      rhi,
+      (t): t is GlTextureImpl => t instanceof GlTextureImpl,
+    );
+    checkMipmaps(rhi, own.handle);
+    this.record(async () => {
+      const encoder = rhi.createCommandEncoder();
+      recordMipmaps(rhi, encoder, own.handle);
+      await rhi.submit([encoder]);
+    }, []);
   }
 
   async runNow(): Promise<void> {

@@ -11,6 +11,7 @@ import { refuseUnknownTextureKey } from '../option-keys.js';
 import type { Texture, TextureOptions, TextureView } from '../resources.js';
 import { layoutOf } from '../texture-layout.js';
 import { checkResize, mipLevelCountOf } from '../texture-mips.js';
+import { generateMipmapsNow } from '../texture-mipmaps.js';
 import { textureView } from '../texture-view.js';
 import type { RhiDevice, RhiTexture } from '../../rhi/rhi.js';
 import { textureKindOf } from '../../rhi/webgl2/format.js';
@@ -153,6 +154,18 @@ export class GlTextureImpl implements Texture {
       texel: layoutOf(this.format)?.bytes,
       snormRefused: /snorm$/.test(this.format),
     };
+  }
+
+  generateMipmaps(): void {
+    if (this.#destroyed)
+      throw new TypeError(
+        'generateMipmaps(): the texture was destroyed; make a new one with device.texture().',
+      );
+    generateMipmapsNow(
+      this.d.rhi,
+      () => this.#tex,
+      (error) => (this.#failure ??= { error }),
+    );
   }
 
   read(options?: TextureReadOptions): Promise<Uint8Array> {

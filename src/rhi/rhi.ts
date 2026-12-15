@@ -363,6 +363,8 @@ export interface RhiDevice {
   createBindGroup(layout: RhiBindGroupLayout, entries: readonly RhiBindEntry[]): RhiBindGroup;
   createComputePipeline(desc: RhiComputePipelineDesc): Promise<RhiComputePipeline>;
   createRenderPipeline(desc: RhiRenderPipelineDesc): Promise<RhiRenderPipeline>;
+  // Why: `generateMipmaps` records into a command encoder that cannot wait for a pipeline.
+  createRenderPipelineSync(desc: RhiRenderPipelineDesc): RhiRenderPipeline;
 
   createCommandEncoder(): RhiCommandEncoder;
   submit(encoders: readonly RhiCommandEncoder[]): Promise<void>;
