@@ -323,6 +323,8 @@ Deviations, each with its disposition:
 
 Other functional checks: `bunx vitest run` over the rest of the tree (every file outside `src/compiler/ts`, `src/language-service` and `examples`) at `87b1b496f`: 1,443 of 1,448 files pass (26,292 tests). The three files that fail, `scripts/affected-tests.test.ts` (5 tests), `scripts/doc-test-selection.test.ts` (4) and `scripts/publish-manifest.test.ts` (2, no `dist/`), also fail on `main` in this container and are no tests of this change. `examples/mnist-training.test.ts` was left out for the same reason.
 
+After the merge of `main` at `1e999b0a` (change for #2293, PR #2300) into the branch (merge commit `8f7ab9ef1`), the checks were run again on the merged tree: `bunx tsc -p .`, `bunx tsc -p tsconfig.tests.json`, lint, format, the policy tests, `src/compiler/ts` in two shards (4,793 and 6,676 tests), `src/language-service` and `examples` (3,936 tests), `bundle-boundary`, `docs:refs`, `docs:impact`, `reqs:sync`, `doorstop-check -C -e -F` and `scripts/changes.ts`, all passing. The earlier results above were measured before that merge. The test `args.test.ts` of #2300 that kept `const layer = select(0, 1, far)` refused "until change 0189" now takes it, as 0189 owes.
+
 Open items: the compile gate (Tint, WebGL2) and the user journeys did not run (no GPU in this container). Deviation 1 is open. The downstream searches of "What it owes downstream" were not done.
 
 ## What it owes downstream
