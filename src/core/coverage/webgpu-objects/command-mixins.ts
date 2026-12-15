@@ -152,7 +152,7 @@ export const COMMAND_MIXINS_ROWS: readonly Row[] = [
       'src/runtime/indirect-geometry.ts#drawRecord~"pass.drawIndirect"; src/runtime/gl-draw/host-record.ts#drawHostRecord~"pass.draw(count"',
     webgpu: typed(
       'src/runtime/draw-record.host.test.ts',
-      'Geometry { indirect, offset }: the byte offset is 4 × offset; also journeys/indirect-draw; a record whose first instance is not 0 needs the device feature indirect-first-instance, and a device without it draws nothing (src/runtime/draw-record.order.test.ts)',
+      'Geometry { indirect, offset }: the byte offset is 4 × offset; also journeys/indirect-draw; a record whose first instance is not 0 needs the device feature indirect-first-instance, and a device without it draws nothing (unmeasured, V16); src/runtime/draw-record.order.test.ts pins the same call with and without the feature',
     ),
     webgl2: typed(
       'src/runtime/draw-record.host.test.ts',
@@ -168,7 +168,7 @@ export const COMMAND_MIXINS_ROWS: readonly Row[] = [
       'src/runtime/indirect-geometry.ts#drawRecord~"pass.drawIndexedIndirect"; src/runtime/gl-draw/host-record.ts#drawHostRecord~"pass.drawIndexed(count"',
     webgpu: typed(
       'src/runtime/draw-record.host.test.ts',
-      'Geometry { indirect, offset }: the byte offset is 4 × offset; also journeys/indirect-draw; a record whose first instance is not 0 needs the device feature indirect-first-instance, and a device without it draws nothing (src/runtime/draw-record.order.test.ts)',
+      'Geometry { indirect, offset }: the byte offset is 4 × offset; also journeys/indirect-draw; a record whose first instance is not 0 needs the device feature indirect-first-instance, and a device without it draws nothing (unmeasured, V16); src/runtime/draw-record.order.test.ts pins the same call with and without the feature',
     ),
     webgl2: typed(
       'src/runtime/draw-record.host.test.ts',

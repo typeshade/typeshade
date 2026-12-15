@@ -11639,7 +11639,7 @@ await frame.submit(); // console lines print here
   | 4       |                   | first instance       |
 
   The base vertex is an `i32` that a `Buffer<u32>` holds as its two's-complement bits: the host
-  writes -1 as `0xffffffff`. A record with a vertex count or an instance count of 0 draws nothing.
+  writes -1 as `0xffffffff`. A record with a vertex count or an instance count of 0 draws nothing, after the same refusals as a direct draw with those numbers.
   `vertices` and `indices` are the same members as in a direct draw. A `Geometry` with `indirect`
   takes none of `count`, `instances`, `firstVertex`, `firstIndex`, `baseVertex` or `firstInstance`:
   the record holds them. The type of `Geometry` refuses the mix.
@@ -11670,17 +11670,17 @@ await frame.submit(); // console lines print here
     `Buffer`, with the byte offset 4 × `offset`. The GPU reads the record, and nothing comes back to
     the host. A `Buffer` that an earlier `frame.dispatch` wrote is the same `GPUBuffer`, and the draw
     does not upload over it. A host copy that is newer goes to the device with `queue.writeBuffer`
-    when `draw()` records, so a host `set()` between `draw()` and `submit()` is not seen. A record
+    when `draw()` records. So a host `set()` between `draw()` and `submit()` is not seen. A record
     whose first instance is not 0 needs the device feature `indirect-first-instance`, which
     `createDevice({ features: ['indirect-first-instance'] })` requests. A device without it draws
-    nothing for that record, and WebGPU gives the host no way to see the record, so the runtime
-    cannot say so. This is a divergence between devices of WebGPU. The determinism report (§38)
-    names the operations of a module and holds no row for a host member. What a record whose counts
-    pass the vertex buffer or the index buffer does on WebGPU is not measured yet.
+    nothing for that record. WebGPU gives the host no way to see the record, so the runtime cannot
+    say so. This is a divergence between devices of WebGPU. No `target` row exists for it yet: a
+    separate proposal adds a row kind for a host member (change 0185, V13). What a record whose
+    counts pass the vertex buffer or the index buffer does on WebGPU is not measured yet.
   - **The CPU tier** calls the same two members of its RHI. `draw()` writes the host copy into a
     pooled buffer, so the CPU tier matches WebGPU: a host `set()` between `draw()` and `submit()` is
     not seen. It draws the first vertex, first index, base vertex and first instance of the record.
-    It refuses the counts past the vertex buffer or the index buffer when the frame runs, with the
+    It refuses the counts past the vertex buffer or the index buffer when the pass runs, with the
     text of the CPU tier for a direct draw, for example `The indexed draw reads 3 indices from 4,
     past the index buffer's 6.` The pool rounds up the size of its buffer, so a slice of an index
     buffer that passes the end by less than the rounding is not seen.
