@@ -1,6 +1,11 @@
 import { CPU_MEMORY, CpuTexture, type CpuMemory } from '../../core/cpu-texture.js';
 import { describe } from '../../core/host-entry.js';
-import { planWrite, textureTarget, type TextureShape } from '../../core/texture-write.js';
+import {
+  levelSize,
+  planWrite,
+  textureTarget,
+  type TextureShape,
+} from '../../core/texture-write.js';
 import { kernelQueue } from '../../core/resident.js';
 import { refuseUnknownTextureKey } from '../option-keys.js';
 import type { Texture, TextureOptions, TextureView } from '../resources.js';
@@ -192,25 +197,34 @@ export class GlTextureImpl implements Texture {
   }
 
   async [CPU_MEMORY](): Promise<CpuMemory> {
-    if (this.#levels > 1)
-      throw new TypeError(
-        'A texture with more than one mip level is not supported yet as kernel memory.',
-      );
     const layout = layoutOf(this.format);
     const tex = this.#tex;
     const [w, h] = [this.#w, this.#h];
-    const texture = new CpuTexture(w, h, this.format);
-    if (layout !== undefined) {
-      const bytes = await this.d.rhi.readTexture(tex, layout.bytes);
-      new Uint8Array(texture.texels.buffer).set(bytes);
-    }
+    const levels = tex.mipLevelCount;
+    const texture = new CpuTexture(w, h, this.format, undefined, levels);
+    const texel = layout?.bytes ?? 4;
+    const at = (level: number): number => {
+      let offset = 0;
+      for (let l = 0; l < level; l++) offset += levelSize(w, l) * levelSize(h, l) * texel;
+      return offset;
+    };
+    const memory = new Uint8Array(texture.texels.buffer);
+    if (layout !== undefined)
+      for (let l = 0; l < levels; l++)
+        memory.set(
+          await this.d.rhi.readTexture(tex, layout.bytes, { layer: 0, mipLevel: l }),
+          at(l),
+        );
     const flush = (): Promise<void> => {
-      const texels = new Uint8Array(texture.texels.buffer);
-      this.d.rhi.writeTexture(tex, texels, {
-        bytesPerRow: w * (layout?.bytes ?? 4),
-        width: w,
-        height: h,
-      });
+      for (let l = 0; l < levels; l++) {
+        const [lw, lh] = [levelSize(w, l), levelSize(h, l)];
+        this.d.rhi.writeTexture(tex, memory.subarray(at(l), at(l) + lw * lh * texel), {
+          bytesPerRow: lw * texel,
+          width: lw,
+          height: lh,
+          mipLevel: l,
+        });
+      }
       return Promise.resolve();
     };
     return { texture, flush };

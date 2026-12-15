@@ -36,7 +36,7 @@ interface WriteOptions extends TargetOptions {
 const whole = (n: unknown, min: number): n is number =>
   Number.isSafeInteger(n) && (n as number) >= min;
 
-const levelSize = (size: number, level: number): number => Math.max(1, size >> level);
+export const levelSize = (size: number, level: number): number => Math.max(1, size >> level);
 
 export function textureTarget(
   call: string,

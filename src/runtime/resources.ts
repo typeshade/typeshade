@@ -19,6 +19,7 @@ import { layoutOf, type Layout } from './texture-layout.js';
 import { checkResize, mipLevelCountOf } from './texture-mips.js';
 import { shapeOf } from './texture-shape.js';
 import { textureView } from './texture-view.js';
+import { compressedFormatOf } from '../rhi/compressed/formats.js';
 
 /** What `rt.texture()` makes. `format` is any `GPUTextureFormat` the device can render to or
  *  sample: `rgba8unorm`, `rgba16float`, `depth24plus`, `r32float`. */
@@ -208,8 +209,9 @@ export class TextureImpl implements Texture {
   #make(width: number, height: number): RhiTexture {
     const o = this.#options!;
     const samples = o.sampleCount ?? 1;
-    const usage: RhiTextureUsage[] = ['render', 'sampled'];
-    if (samples === 1) usage.push('copy-src', 'copy-dst');
+    const compressed = compressedFormatOf(o.format) !== undefined;
+    const usage: RhiTextureUsage[] = compressed ? ['sampled', 'copy-dst'] : ['render', 'sampled'];
+    if (!compressed && samples === 1) usage.push('copy-src', 'copy-dst');
     if (o.storage === true) usage.push('storage');
     return this.device.createTexture({
       size: [width, height, o.size[2] ?? 1],

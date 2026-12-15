@@ -29,11 +29,14 @@ import { gzipSync } from 'node:zlib';
  *  `core/ir/nodes/function-readers.ts` and `core/ir/nodes/raw-stmt.ts` change the module boundaries.
  *  Raised to 6388 on 2026-12-14 (change 0188, D4), the measured number of the merge with S5.
  *  Raised to 6390 on 2026-12-14 (change 0050, W2), the measured number.
- *  Raised to 6394 on 2026-12-14 (change 0177, M2), the measured number: `texture-view.ts`,
- *  `texture-mips.ts` and `sampler-options.ts` are new modules that the compiler-shared
- *  `resources.ts` imports.
+ *  Raised to 6391 on 2026-12-14 (change 0186, C1), the measured number: the compressed format table.
+ *  Raised to 6392 on 2026-12-14 (change 0186, C1), the measured number: the texts of the refusals.
+ *  Raised to 6401 on 2026-12-14 (change 0177, M5), the measured number: `CpuTexture` holds levels.
+ *  Raised to 6404 on 2026-12-15 (change 0177, M5), the measured number of the merge with C1 of change 0186.
+ *  Raised to 6410 on 2026-12-15 (change 0177, M2), the measured number of the merge with M5: `texture-view.ts`, `texture-mips.ts` and
+ *  `sampler-options.ts` are new modules that the compiler-shared `resources.ts` imports.
  *  The bytes were not measured for each module. Lower it when a change brings the number down. */
-export const EAGER_SLACK_BYTES = 6394;
+export const EAGER_SLACK_BYTES = 6410;
 
 /** The most bytes of a module that only the eager chunk with the compiler holds. A module a
  *  runtime helper imports and the compiler uses more of brings a few hundred bytes. */

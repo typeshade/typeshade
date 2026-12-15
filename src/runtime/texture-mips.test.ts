@@ -6,6 +6,7 @@ import { recordingRhi } from '../rhi/recording-rhi.js';
 import { fakeGl } from '../rhi/webgl2-fake-gl.js';
 import type { Texture as RootTexture, TextureView as RootView } from '../runtime.js';
 import { createDevice } from './device.js';
+import { kernelOnlyTexture } from './device/texture-options.js';
 import { oneMip } from '../core/one-mip.js';
 import { boundResource } from './bound-resource.js';
 import { textureOf } from './gl-draw/draw-handles.js';
@@ -157,21 +158,20 @@ describe('mipLevelCount of device.texture() on the WebGL2 tier', () => {
     );
   });
 
-  it('is not kernel memory while it holds more than one level', async () => {
-    const { gl } = fakeGl();
-    const device = await createDevice({ device: gl });
-    try {
-      const mips = device.texture({ ...BASE, mipLevelCount: 4 }) as unknown as HasCpuMemory;
-      await expect(mips[CPU_MEMORY]()).rejects.toThrow(
-        new TypeError(
-          'A texture with more than one mip level is not supported yet as kernel memory.',
-        ),
-      );
-      const plain = device.texture(BASE) as unknown as HasCpuMemory;
-      await expect(plain[CPU_MEMORY]()).resolves.toHaveProperty('texture');
-    } finally {
-      await device.dispose();
-    }
+  it('is kernel memory with every level: it reads each level and writes each level back', async () => {
+    const rec = recordingRhi();
+    const t = new GlTextureImpl(new GlDrawing(rec.rhi), { ...BASE, mipLevelCount: 4 });
+    const { texture, flush } = await (t as unknown as HasCpuMemory)[CPU_MEMORY]();
+    expect(texture.levels).toBe(4);
+    expect(texture.texels.length).toBe((64 + 16 + 4 + 1) * 4);
+    expect(rec.reads.map((r) => r.mipLevel)).toEqual([0, 1, 2, 3]);
+    await flush();
+    expect(rec.textureWrites.map((w) => [w.mipLevel, w.region.width, w.bytes.byteLength])).toEqual([
+      [0, 8, 256],
+      [1, 4, 64],
+      [2, 2, 16],
+      [3, 1, 4],
+    ]);
   });
 });
 
@@ -204,6 +204,24 @@ describe('mipLevelCount of device.texture() on the CPU tier', () => {
     } finally {
       await device.dispose();
     }
+  });
+});
+
+describe('a kernel-only texture takes mipLevelCount too', () => {
+  it('holds the levels in kernel memory, and refuses a count it cannot hold', () => {
+    const made = kernelOnlyTexture('device.texture()', 'cpu', {
+      size: [8, 8],
+      format: 'rgba8snorm',
+      mipLevelCount: 4,
+    });
+    expect(made?.levels).toBe(4);
+    expect(() =>
+      kernelOnlyTexture('device.texture()', 'cpu', {
+        size: [8, 8],
+        format: 'rgba8snorm',
+        mipLevelCount: 5,
+      }),
+    ).toThrow(new TypeError(TEXTURE_REFUSALS[3]![2]));
   });
 });
 

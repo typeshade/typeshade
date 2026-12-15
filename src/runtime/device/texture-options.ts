@@ -49,13 +49,9 @@ export function kernelOnlyTexture(
         ? `${at}: ${gap}.`
         : `${at}: a ${made.format} texture is not supported yet on the ${tier} tier (Rule 11.11); a kernel call holds it in CPU memory, which holds ${cpuFormatNames()}.`,
     );
-  if (mipLevelCountOf(made) > 1)
-    throw new TypeError(
-      `${at}: a ${made.format} texture with more than one mip level is not supported yet on the ${tier} tier.`,
-    );
   if (made.size.length === 3 || made.dimension === '3d' || (made.sampleCount ?? 1) !== 1)
     throw new TypeError(
       `${at}: a layered, 3D or multisampled texture is not supported yet on the ${tier} tier.`,
     );
-  return new CpuTexture(made.size[0], made.size[1], made.format);
+  return new CpuTexture(made.size[0], made.size[1], made.format, undefined, mipLevelCountOf(made));
 }
