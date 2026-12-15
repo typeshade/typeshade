@@ -1,7 +1,7 @@
 ---
 id: '0050'
 title: A host writes bytes into a region of one layer and one mip level of a `Texture`, and reads one layer back, on all three tiers of `Device`
-status: accepted
+status: implemented
 rules:
   - '11.11'
   - '11.14'
@@ -28,7 +28,7 @@ downstream:
 
 | Field                         | Record                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Identity and status           | Change proposal `0050`, `status: accepted`. The front matter is the identity and lifecycle authority.                                                                                                                                                                                                                                                                                                                                            |
+| Identity and status           | Change proposal `0050`, `status: implemented` from amendment A3 (2026-12-15); it was `accepted` before. The front matter is the identity and lifecycle authority.                                                                                                                                                                                                                                                                                |
 | Date and attribution          | First written 2026-10-05 (UTC) for the engine typeshade/radiance. Revised 2026-12-09 (UTC) by a Claude Code session that the orchestrating session assigned. The need of this revision comes from the scratch ocean (draft pull request #2146, `scratch/ocean/FINDINGS-4a.md`, finding 6, read on branch `claude/scratch-ocean-measurement` at `7cc9ec4d4`). The first text is replaced. This row is attribution, not approval.                  |
 | Applicability / Effectivity   | `src/runtime/resources.ts`, `src/runtime/gl-draw/texture.ts`, `src/core/cpu-texture.ts` (`CpuTexture`), `src/rhi/rhi.ts`, `src/rhi/webgpu.ts`, `src/rhi/webgl2.ts`, `src/rhi/webgl2/`, `src/rhi/cpu/`, `src/runtime/option-keys.ts`, `src/core/coverage/` (the rows that cite 0050), surface §15 and §69, Rule 11.11 and the coverage table. Targets: the WebGPU, WebGL2 and CPU tiers of `Device` (change 0174). No release is assigned (OD-6). |
 | Review baseline               | `origin/main` at `0924397726f7fe76f6a9be2bc665ab5fc6ada326`. Every "Fact" was read at that commit on 2026-12-09.                                                                                                                                                                                                                                                                                                                                 |
@@ -383,6 +383,8 @@ Deviation. The owner answered the five questions before the review ran. The orde
 
   The line numbers of the text before this section do not change, because coverage rows cite them (`changes/0050-texture-write.md:64`, `:183`, `:242`, `:243`, `:245` and `:331`).
 
+- **A3 (2026-12-15).** The status becomes `implemented`. The orchestrating session asked for it in the same pull request as A2, after reading the `implemented` row of `changes/README.md`. The five cells that named `planned('0050')` in `src/core/coverage/webgpu-dictionaries/compute-pass-and-external-copy.ts` (colorSpace, premultipliedAlpha, source, origin, flipY), the one in `src/core/coverage/webgpu-objects/query-set-queue-and-bundles.ts` (`GPUQueue.copyExternalImageToTexture()`) and the one in `src/core/coverage/webgl2-host/pixel-store-and-samplers.ts` (colour-space conversion) are now `gap(6, ..., 637)`, because `checkPlanned` refuses a planned cell for an `implemented` proposal. The pixel-store row's WebGPU note says the image source is open work. `bun run bake:capability-coverage` re-baked `docs/capability-coverage.md` and the Appendix C block of `docs/language-design.md`. No rule sentence changed. Document validation of A3 is in the pull request body.
+
 ### Deviation record (W2, 2026-12-14)
 
 Milestone W2 (the host members) delivers `Texture.write()` and the `layer` option of `read()` and `readFloats()` on `TextureImpl`, `GlTextureImpl` and the core `CpuTexture`. The shared checks are in `src/core/texture-write.ts`. Each line is a difference between this text and the delivered work.
@@ -429,13 +431,15 @@ Milestone W3 (records) delivers the coverage rows, `CHANGELOG.md`, the API refer
 
 ### Configuration and validation record
 
-This record is partial. The status stays `accepted` after A2 (2026-12-15). "Verification record of W3" holds the delivered configuration and the evidence of W2 and W3. A2 closed W2a, W2f, W3e and W3f, and W3c for WebGPU. Three things still block `implemented`:
+This record applies from A3 (2026-12-15). "Verification record of W3" holds the delivered configuration and the evidence of W2 and W3, and "Measurement of W3c" holds the layer load. The compiler repository's work of this proposal is done, so the front matter says `status: implemented` (`changes/README.md`, The lifecycle, step 4). The `implemented` row of the evidence table lets a deviation stay open with a recorded disposition, and pending work remains pending. Open items after A3:
 
-1. The rows `GPUCopyExternalImageDestInfo.colorSpace`, `premultipliedAlpha`, `GPUCopyExternalImageSourceInfo.source`, `origin` and `flipY`, `GPUQueue.copyExternalImageToTexture()` and the WebGL2 pixel-store rows name `planned('0050')`. `checkPlanned` (`scripts/bake-capability-coverage.ts`) accepts a planned cell only for a `draft` or `accepted` proposal, so `status: implemented` fails `src/core/spec-conformance/capability-coverage.test.ts` until each cell names another record. That edit is in `src/core/coverage/` and in `docs/capability-coverage.md`. A2 does not make it, because A2 changes no file of `src/`. Next action: a pull request that moves the image-source cells to a gap that names the open work (Question 2) or to a proposal of its own, then re-bakes the table, then sets `implemented`.
-2. W2b stays open (the layer bound of a wrapped host texture). Its disposition is recorded. Whether an open deviation blocks `implemented` is the owner's decision, and `changes/README.md` (the `implemented` row) lets a deviation stay open with its disposition.
-3. The WebGL2 part of W3c is open work that "What it leaves open" lists. It does not block.
+1. W2b (the layer bound of a wrapped host texture). Disposition: open. The RHI refuses the layer, with its own text. Next action: a layer count on `RhiTexture`, when a host asks.
+2. The WebGL2 part of W3c, a layered write on WebGL2 (F5, Question 3). Disposition: open work that "What it leaves open" lists. Next action: a layered texture on the WebGL2 tier, in a later proposal.
+3. An image source for `write()` (Question 2). Disposition: open work. The coverage cells that named `planned('0050')` are now `gap` cells of group 6 with issue #637. Next action: a proposal for an image source.
+4. The kept layer-load case of W3c in `journeys/texture-write`. Next action: its own pull request.
+5. Site and editor delivery and the compiler pins are tracked separately, as the `implemented` row says.
 
-A pull request that makes item 1 sets `implemented` and finishes this record. Delivery requires the accepted revision, the implementing commits (each `Change: 0050`), the delivered configuration, the functional validation (the gates of `AGENTS.md#tests` that the change reaches, the RHI conformance on the WebGL2 driver, the journey) and the document validation (`bun run docs:refs`, `bun run docs:impact`, `bun run reqs:sync`), each with date and tested configuration.
+Delivery requires the accepted revision, the implementing commits (each `Change: 0050`), the delivered configuration, the functional validation (the gates of `AGENTS.md#tests` that the change reaches, the RHI conformance on the WebGL2 driver, the journey) and the document validation (`bun run docs:refs`, `bun run docs:impact`, `bun run reqs:sync`), each with date and tested configuration.
 
 Checks run for this draft: see the pull request body.
 
