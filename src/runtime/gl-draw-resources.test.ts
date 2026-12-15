@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { CPU_MEMORY } from '../core/cpu-texture.js';
 import { kernelQueue } from '../core/resident.js';
 import type { ResidentArrayState } from '../core/resident.js';
 import { GlDrawing } from './gl-draw/drawing.js';
@@ -144,5 +145,17 @@ describe('the drawing state of one runtime', () => {
       const indices = d.uploaded(state, 'indices', () => bytes(8), make);
       expect(indices).not.toBe(vertices);
     });
+  });
+});
+
+describe('a texture of the WebGL2 tier with levels as kernel memory', () => {
+  it('is refused until the kernel reads its levels', async () => {
+    const t = texture(new GlDrawing(recordingRhi().rhi));
+    Object.assign(t.handle, { mipLevelCount: 3 });
+    await expect(t[CPU_MEMORY]()).rejects.toThrow(
+      'A texture with more than one mip level is not supported yet as kernel memory.',
+    );
+    Object.assign(t.handle, { mipLevelCount: 1 });
+    expect((await t[CPU_MEMORY]()).texture.levels).toBe(1);
   });
 });
