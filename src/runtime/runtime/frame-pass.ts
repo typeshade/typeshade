@@ -9,12 +9,13 @@ import {
 } from '../program.js';
 import { blendConstantOf, scissorOf, viewportOf } from '../program/pass-calls.js';
 import { TextureImpl } from '../resources.js';
+import { TextureViewImpl } from '../texture-view.js';
 import type { RenderPass } from '../runtime.js';
 
 export const passHost = (rhi: RhiDevice): PassHost => ({
-  isTexture: (t) => t instanceof TextureImpl,
+  isTexture: (t) => t instanceof TextureImpl || t instanceof TextureViewImpl,
   isCanvas: (t) => rhi.fromNative('canvas', t) !== undefined,
-  formatOf: (t) => (t as { format?: string }).format,
+  formatOf: (t) => (t as { format?: string }).format ?? (t as TextureViewImpl).texture?.format,
 });
 
 export class FramePass implements RenderPass {

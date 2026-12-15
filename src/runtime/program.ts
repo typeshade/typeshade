@@ -1633,7 +1633,7 @@ export class ProgramImpl implements Program {
         );
       return this.#packed(s.layout, v, b, where);
     }
-    const known = boundResource(v, where, b);
+    const known = boundResource(v, where, b, this.device);
     if (known !== undefined) return known;
     if (typeof v === 'object' && v !== null) {
       const texture = this.device.fromNative('texture', v);
