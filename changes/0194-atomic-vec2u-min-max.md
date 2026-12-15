@@ -1,7 +1,7 @@
 ---
 id: '0194'
 title: An author can keep a 64-bit atomic maximum or minimum in an `atomic<vec2u>`, and the compiler turns on the WGSL extension and the device feature
-status: accepted
+status: draft
 rules:
   - '6.2'
   - '8.21'
@@ -94,14 +94,19 @@ Each part of the change, in order:
    - The author spells no `enable` (Rule 10.1, OD-3). `"enable atomic_vec2u_min_max"` as a string directive stays outside the profile's declarable set, so it is `TS8050` as for any non-declarable id. (Question 3.)
    - `reflect(m).requiredFeatures` lists the capability, and `hostFeaturesFor(wgslBackend, ...)` turns it into the feature string. `createDevice` and the program runtime request it by the path they use for `shader-f16` today. The feature must not be requested when the program does not use the type (Rule 10.1 rationale: a directive or feature the shape does not use can fail on a device that lacks it).
 
-4. **A device without the feature (Proposal).** The program does not fail at pipeline creation.
-   - On `createDevice({ features })` the existing refusal of `src/core/host-entry/request-device.ts` applies and its sentence names the feature: `The adapter lacks the "atomic-vec2u-min-max" feature that createDevice({ features }) asks for.`
-   - In the tier policy of the program runtime (`src/runtime/runtime/request-own-device.ts`), the WebGPU tier is refused with `webgpu: the adapter lacks the "atomic-vec2u-min-max" feature a program needs`, and the call runs on the next tier of the owner's policy, which says why (Rule 11.8). A policy that names WebGPU alone gets the refusal.
-   - A test pins each text (Rule 12.5, OD-14 change 3). The proposal adds no new error class: the refusal is a sentence of an existing class (Question 6).
+4. **A device without the feature falls back; it is not refused (Proposal, owner's answer of 2026-12-15, below).** The author writes no feature request and gets no diagnostic for a missing feature.
+   - Where the device has `atomic-vec2u-min-max`, the runtime requests it (item 3) and the WGSL uses the native form.
+   - Where it has not (a WebGPU device without the feature, and WebGL2), the compiler emits a form that gives the same result (item 6). The tier policy of Rule 11.8 does not pass over a WebGPU device that lacks the feature, and `request-own-device.ts` no longer treats the feature as one a program needs: it asks for the feature when the adapter has it.
+   - `createDevice({ features: ['atomic-vec2u-min-max'] })` written by a host still gets the existing sentence of `request-device.ts`, since the host asked for it by name.
+   - The device, not the source, decides between the two forms. Both forms are one meaning (item 2), so the same source gives the same values on every device (OD-9).
 
 5. **The CPU oracle (Proposal).** The oracle holds an `atomic<vec2u>` element as two words and compares them as the 64-bit number above. It needs no 64-bit integer type in the IR: it compares `y` first, then `x`. Its result equals the WGSL result for every program, because the operations do not depend on order. The host value of a binding of `atomic<vec2u>` is a `vec2u` tuple `[x, y]` (Rule 8.21 says "an atomic takes its integer's"; here its vector's). The byte layout of an element is that of `vec2<u32>`: 8 bytes, `x` first (Rule 6.8 holds it).
 
-6. **The WebGL2 tier (Proposal).** Per OD-11 and OD-15, the tier runs the form. WebGL2 has no 64-bit atomic and no extension for one, so the tier uses the emulation of change 0054: an atomic operation ends a phase, each invocation that reaches it writes an atomic request, and a resolve pass applies the requests (change 0054, decision 5). For `atomicStoreMax` and `atomicStoreMin` the request carries two words, and the resolve pass compares `y` first and `x` second. The operation returns no value, so no order is observable. Inference: the request record of change 0054 has room for one operand word; the work is to widen it by one word for this operation. The implementing step reads `src/core/passes/` and the pass program to size it. If that work proves larger than one change should carry, the WebGL2 tier refuses the form as "not supported yet on the WebGL2 tier (Rule 10.5)" with its own issue (OD-11), never as impossible. This proposal does not choose the refusal.
+6. **The fallback form (Proposal).** The max of `(y << 32) | x` is lexicographic: the high word first, the low word second. The operation returns nothing, and no invocation can read the element in the same dispatch (`atomicLoad` is not admitted, Question 4). So the compiler may apply all requests of a dispatch after the entry's code, in any order, with one result.
+   - **Candidate A, two 32-bit phases, as the orchestrating session proposed:** phase 1, `atomicMax` on the high word; a dispatch boundary; phase 2, where the stored high word equals the operand's high word, `atomicMax` on the low word. **Inference, a flaw:** the element already holds a pair from an earlier call. If phase 1 raises the high word, the old low word belongs to the old high word and must not take part. Candidate A therefore needs four steps for an element: (1) keep the old high word in a scratch word; (2) `atomicMax` on the high word; (3) where the new high word differs from the kept one, store 0 into the low word, and where an operand's high word equals the new high word, run step 4 only after step 3 ended on every invocation; (4) `atomicMax` on the low word. Steps 1 to 4 need three dispatch boundaries and one scratch `u32` for each element. `atomicStoreMin` is the same with `atomicMin` and an initial value of `0xFFFFFFFF` in step 3. No spin lock is used: WGSL gives no forward-progress guarantee between invocations.
+   - **Candidate B, a request log and a resolve pass, which is the model of change 0054.** The entry appends each request (element, two words) to a log instead of touching the element. After the entry, one resolve step applies the requests: for each element it folds the requests by the lexicographic order and compares the result with the element once. This needs no atomic and no scratch word on the element, and no four steps. Its cost: log memory of requests for each invocation, and one extra pass. On WebGL2 this is the model the tier already has (`change 0054, decision 5`): the request record widens by one word.
+   - **Recommendation: B on WebGL2 and B on WebGPU without the feature.** Reason: A needs three dispatch boundaries inside one entry, which splits the entry's other code on WebGPU too, and an element-sized scratch. B splits the entry once, at its end. Cost of B: the log's size must be known before the dispatch. A request in a loop with no known bound has no known size. A case with no bound, or a log past the device's buffer limit, is the one that stays "not supported yet on this device" with its own issue (OD-11), and the diagnostic then names the unbounded loop, never the feature.
+   - Neither candidate has been measured. The implementation measures both on one device before it picks (cost: an extra pass and the log's memory; not estimated here, unknown rather than zero). Equality with the CPU oracle is tested on every route (test 6 below).
 
 7. **The language service (Proposal).** The ambient library declares `atomic<T extends u32 | i32 | vec2u>` (working form), declares `atomicStoreMax` and `atomicStoreMin` over `atomic<vec2u>` and `vec2u`, and refuses the same programs as the compiler: `atomicAdd` on an `atomic<vec2u>`, an `atomic<vec2u>` in `workgroup` memory, and a vertex entry (Rule 12.7). `getHover` on `atomicStoreMax` shows both parameter types. The refusal sentences come from one source for both halves.
 
@@ -130,7 +135,7 @@ The proposal rests on these entries of `docs/owner-decisions.md`. It reverses no
 
 - **OD-3.** No author-written directive. The compiler derives the capability and the device feature from the type.
 - **OD-9.** The tiers need not translate the form one to one. The CPU oracle compares two words and the WebGL2 tier resolves a two-word request. WebGPU alone has the 64-bit atomic.
-- **OD-11.** WebGL2 has no 64-bit atomic. That is a fact of its API and not a reason to drop the tier. The proposal gives an emulation, or "not supported yet" with an issue.
+- **OD-11.** WebGL2, and a WebGPU device without the feature, have no 64-bit atomic. That is a fact of its API and not a reason to drop the tier. The proposal gives an emulation, or "not supported yet" with an issue.
 - **OD-12.** A form that WGSL and the running browser accept is not refused for the compiler's convenience.
 - **OD-13.** Each other atomic function on an `atomic<vec2u>` has no meaning; it is refused with its reason.
 - **OD-14.** Each new author-facing name is a question (Question 1). The words of the diagnostics are the agent's.
@@ -156,7 +161,7 @@ The new author-facing names are `atomicStoreMax` and `atomicStoreMin`, both WGSL
   - Rule 11.8: the pass program resolves a two-word request.
   - Rule 12.7: the editor and the compiler agree on the form.
   - The rule text is written in the implementing pull request. Doorstop items follow `reqs/README.md`.
-- `surface`: §23 (the type and the two functions), §50 (the derived extension), §69 (the tier fallthrough and its sentence).
+- `surface`: §23 (the type and the two functions), §50 (the derived extension), §69 (the device-dependent form of one meaning).
 - `exports`: `Capability` gains the id `atomicVec2uMinMax`. This changes `src/__api__/surface.md` (a union member). No other export changes.
 - `codes`: none new. The refusals reuse existing codes: `TS8003` for a wrong operand or location type (`atomicAdd` on an `atomic<vec2u>`), `TS8099` for an `atomic<vec2u>` as a local, a parameter or a return type and for the call in a vertex entry, `TS8050` for the string directive. The code of an `atomic<vec2u>` in `workgroup` memory is chosen by the implementation among these and is pinned by a test (OD-14, change 3). The reviewer's reading of surface §23 is the basis; the implementation re-reads it.
 - `examples`: none in this proposal. A gallery example of a visibility buffer is a separate question (Question 7).
@@ -168,7 +173,7 @@ The new author-facing names are `atomicStoreMax` and `atomicStoreMin`, both WGSL
   4. The CPU oracle: a table of operands, including pairs that differ in the high word only, in the low word only, and a high word larger with a low word smaller; both functions; an order test (a permutation of the invocations gives one result).
   5. The compile gate against Tint (Rule 13.3): the valid program passes Tint, and each front-end refusal that stands in for a Tint error is measured once with its valid neighbours.
   6. The differential gate: the WebGPU result equals the oracle on a device with the feature (the observation of #2329, item 4, as a test); the WebGL2 result equals the oracle, or the form is refused with the sentence and the issue.
-  7. A device without the feature: the sentence of `createDevice` and the tier fallthrough sentence, with a recording or fake adapter that lacks the feature.
+  7. A device without the feature: a recording or fake adapter that lacks it gets the fallback form, the same values as the oracle, and no refusal; a `createDevice({ features })` that names the feature still gets the existing sentence.
   8. The coverage table: the rows of `src/core/coverage/wgsl/atomic-functions.ts` and the extension rows leave `gap (group 9, #640)`, and `docs/capability-coverage.md` is rebaked.
 - Documents that follow the code: `docs/roadmap.md` (the After 1.0 row for `atomic<vec2<u32>>`), `docs/capability-coverage.md`, `docs/gap-register.md` if it names the gap, the surface document, `docs/language-design.md`, the site and the editor skill.
 
@@ -199,6 +204,8 @@ Not yet done. This record does not yet apply. An agent that did not write this p
 
 ### Approval and plan record
 
+Second answer of the owner, 2026-12-15, relayed by the orchestrating session: "근데 아토믹쪽은 저거 꼭 켜야지 쓸 수 있는거야? 그냥 지원하면 해주고 안되면 폴백처리하도록 해야하는거 아닌가?" (English: must the extension be turned on to use it; should it not be used where supported and fall back where not). This matches OD-3, OD-11 and OD-15 ("확장 우선, 없으면 에뮬레이션"). It narrows the first answer: there is no diagnostic for a missing feature, and a WebGPU device without the feature gets a fallback too. Items 4 and 6 and Decisions 6 and 8 follow it. The status is `draft` again, because items 4 and 6 changed after the review below and need a second look.
+
 Owner's decision, 2026-12-15, in the orchestrating session's conversation. The agent asked: "PR #2332의 질문 1~8에 대해 추천대로 결정할까요?" The owner answered "네". Each of Questions 1 to 8 is decided as recommended:
 
 1. **Decision (2026-12-15):** `atomicStoreMax` and `atomicStoreMin` become author-facing, with the WGSL spelling.
@@ -206,9 +213,9 @@ Owner's decision, 2026-12-15, in the orchestrating session's conversation. The a
 3. **Decision (2026-12-15):** `"enable atomic_vec2u_min_max"` stays refused.
 4. **Decision (2026-12-15):** only the two functions take an `atomic<vec2u>`; `atomicLoad` is settled by the extension text and Tint before implementation, and a finding that WGSL admits it is a gap under OD-12.
 5. **Decision (2026-12-15):** the overlay rewrites the `u64` rows; `coredef.ts` stays generated.
-6. **Decision (2026-12-15):** no new error class for a missing device feature.
+6. **Decision (2026-12-15), changed by the owner's later answer below:** no refusal for a missing device feature; the device falls back.
 7. **Decision (2026-12-15):** no gallery example in this change.
-8. **Decision (2026-12-15):** the WebGL2 emulation is part of the implementation; if it proves too large, the tier refuses with "not supported yet" and its own issue.
+8. **Decision (2026-12-15):** the fallback is part of the implementation, on WebGL2 and on a WebGPU device without the feature; "not supported yet" stays only where no fallback gives the same result, with its issue.
 
 Question 9 (review finding 1: the code of each refusal) is answered by the `codes` line above and is not a new decision of the owner. The earlier text of this record follows.
 
@@ -227,9 +234,9 @@ Each question gives its action, reason, risk and whether it can be undone. The r
 3. **Does `"enable atomic_vec2u_min_max"` stay refused?** Recommendation: yes, derived only. Reason: OD-3, and the type implies the extension, as Rule 10.1 requires for a derivable one. Risk: none for a program that uses the type. Undoable: yes.
 4. **Which functions take an `atomic<vec2u>`?** Recommendation: `atomicStoreMax` and `atomicStoreMin` only, and decide `atomicLoad` from the extension text and Tint before acceptance. Reason: this draft did not read that text. Risk: a wrong guess refuses a form that WGSL accepts (OD-12). The measurement against Tint settles it. Undoable: yes.
 5. **Where do the two rows come from?** Recommendation: the overlay rewrites the `u64` rows of `coredef.ts` (generated from Tint) into the `vec2<u32>` form, and keeps `coredef.ts` generated. Reason: the file must not be edited by hand. Risk: a later re-bake changes the rows, which a conformance test catches. Undoable: yes.
-6. **Is the refusal on a device without the feature a new error class?** Recommendation: no. Reason: the existing sentence of `request-device.ts` and the tier fallthrough already name the feature. Risk: a host cannot tell this refusal by type. If the owner wants a type, that is a new export. Undoable: yes.
+6. **(Answered by the owner's second answer, 2026-12-15.)** There is no refusal for a missing feature, so no new error class. The only remaining refusal is an unbounded request log (item 6), as "not supported yet" with its issue.
 7. **Does the implementation add a gallery example of a visibility buffer?** Recommendation: no, not in this change. Reason: an example changes the set of examples that the site shows (`examples` criterion) and the proposal needs no example to be verified. Risk: no public example of the form. Undoable: yes.
-8. **Does the WebGL2 tier get the emulation in the same implementation?** Recommendation: yes, with the two-word request of change 0054. Reason: OD-11 and OD-15. Risk: the record width is unmeasured; the work may be larger than one change. If so the tier refuses the form as "not supported yet" with its own issue, and the extension still ships on WebGPU and the CPU tier. Undoable: yes.
+8. **(Widened by the owner's second answer, 2026-12-15.)** The fallback covers WebGL2 and a WebGPU device without the feature. Open for the implementation: Candidate A or B of item 6. Recommendation: B, measured against A on one device first. Risk: the log's size. Undoable: yes.
 
 ## What it owes downstream
 
