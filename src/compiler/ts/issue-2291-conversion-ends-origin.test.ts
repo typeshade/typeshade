@@ -22,10 +22,7 @@ export function vs(vi: builtin<"vertex_index">): builtin<"position"> {
 const MASKED = 'vec2(f32(rec.x & 255), f32(rec.y & 255)) / 255.';
 const MAX = 'const m = max(hq.x, hq.y);';
 
-const DEFENDED = (
-  extra: string,
-  rnd: string,
-): string => `${USE}declare const cards: storage<array<vec4u>>;
+const ISSUE_2292 = `${USE}declare const cards: storage<array<vec4u>>;
 function hashU(x: u32): f32 {
   return f32(x >> 8) / 16777216.;
 }
@@ -34,17 +31,19 @@ export function vs(vi: builtin<"vertex_index">): builtin<"position"> {
   const rec = cards[vi];
   const half = vec2(0.5, 0.25) * f32(vi);
   const rnd = hashU(vi);
-  ${extra}
+  const reps = max(half + rnd, vec2(1.));
+  const mean = f32(rec.x & 15) / 16.;
   const per = reps / (half * 2.);
   let k = 1.;
-  if (${rnd}) { k = 0.; }
+  if (rnd >= mean) { k = 0.; }
   return vec4(per * k, 0., 1.);
 }
 `;
 
-const reps = (declaration = 'const reps = max(half + rnd, vec2(1.));'): string => declaration;
-const issue2292 = (mean: string, repsLine = reps(), compare = 'rnd >= mean'): string =>
-  DEFENDED(`${repsLine}\n  const mean${mean};`, compare).replace('  const per', '  const per');
+const change = (from: string, to: string): string => {
+  if (!ISSUE_2292.includes(from)) throw new Error(`"${from}" is not in the issue program`);
+  return ISSUE_2292.replace(from, to);
+};
 
 describe('a written conversion ends the origin of its bits (Rule 5.1, #2291)', () => {
   const rows: readonly (readonly [string, string])[] = [
@@ -62,7 +61,7 @@ describe('a written conversion ends the origin of its bits (Rule 5.1, #2291)', (
     ['no mask', unpack('vec2(f32(rec.x), f32(rec.y)) / 255.', MAX)],
     ['no scale', unpack('vec2(f32(rec.x & 255), f32(rec.y & 255))', MAX)],
     ['the sum in place of max', unpack(MASKED, 'const m = hq.x + hq.y;')],
-    ['a typed vec2u constructor', unpack('vec2f(f32(rec.x & 255), f32(rec.y & 255)) / 255.', MAX)],
+    ['a typed vec2f constructor', unpack('vec2f(f32(rec.x & 255), f32(rec.y & 255)) / 255.', MAX)],
     [
       'a typed constructor with an argument',
       unpack('vec2<f32>(f32(rec.x & 255), f32(rec.y & 255)) / 255.', MAX),
@@ -74,7 +73,7 @@ describe('a written conversion ends the origin of its bits (Rule 5.1, #2291)', (
   });
 
   it('takes the annotated form', () => {
-    bothTake(unpack(MASKED.replace('const', ''), MAX).replace('const hq =', 'const hq: vec2 ='));
+    bothTake(unpack(MASKED, MAX).replace('const hq =', 'const hq: vec2 ='));
   });
 
   it('compiles the issue program on the CPU oracle with the float values', () => {
@@ -95,31 +94,29 @@ describe('a written conversion ends the origin of its bits (Rule 5.1, #2291)', (
 });
 
 describe('a written conversion ends the origin of its bits (Rule 5.1, #2292)', () => {
+  const MEAN = 'const mean = f32(rec.x & 15) / 16.;';
+  const REPS = 'const reps = max(half + rnd, vec2(1.));';
   const rows: readonly (readonly [string, string])[] = [
-    ['as written', issue2292(' = f32(rec.x & 15) / 16.')],
-    ['no division', issue2292(' = f32(rec.x & 15)')],
-    ['a scale in place of the division', issue2292(' = f32(rec.x & 15) * 0.0625')],
-    ['mean annotated', issue2292(': f32 = f32(rec.x & 15) / 16.')],
+    ['as written', ISSUE_2292],
+    ['no division', change(MEAN, 'const mean = f32(rec.x & 15);')],
+    ['a scale in place of the division', change(MEAN, 'const mean = f32(rec.x & 15) * 0.0625;')],
+    ['mean annotated', change(MEAN, 'const mean: f32 = f32(rec.x & 15) / 16.;')],
+    ['reps annotated', change(REPS, 'const reps: vec2 = max(half + rnd, vec2(1.));')],
+    ['rnd annotated', change('const rnd = hashU(vi);', 'const rnd: f32 = hashU(vi);')],
+    ['no mask', change(MEAN, 'const mean = f32(rec.x) / 16.;')],
+    ['the bits come from the parameter', change(MEAN, 'const mean = f32(vi & 15) / 16.;')],
+    ['no max', change(REPS, 'const reps = half + rnd;')],
     [
-      'reps annotated',
-      issue2292(' = f32(rec.x & 15) / 16.', 'const reps: vec2 = max(half + rnd, vec2(1.));'),
-    ],
-    ['no mask', issue2292(' = f32(rec.x) / 16.')],
-    ['the bits come from the parameter', issue2292(' = f32(vi & 15) / 16.')],
-    ['no max', issue2292(' = f32(rec.x & 15) / 16.', 'const reps = half + rnd;')],
-    ['the comparison removed', issue2292(' = f32(rec.x & 15) / 16.', reps(), 'rnd > 2.')],
-  ];
-  it.each(rows)('both halves take: %s', (_name, source) => {
-    bothTake(source);
-  });
-
-  it('takes select in place of the if', () => {
-    bothTake(
-      issue2292(' = f32(rec.x & 15) / 16.').replace(
+      'select in place of the if',
+      change(
         'let k = 1.;\n  if (rnd >= mean) { k = 0.; }',
         'const k = select(1., 0., rnd >= mean);',
       ),
-    );
+    ],
+    ['the comparison removed', change('if (rnd >= mean) { k = 0.; }', '')],
+  ];
+  it.each(rows)('both halves take: %s', (_name, source) => {
+    bothTake(source);
   });
 });
 
@@ -135,6 +132,45 @@ describe('a conversion of a tree whose readings differ stays refused (Rule 5.1)'
 }
 `;
     bothRefuse(source, 'TS8003', sentence('a + 1', '4026531841', '-268435455'));
+  });
+});
+
+describe('a list form that converts nothing ends no origin (Rule 5.1)', () => {
+  const unproved = (position: string, spelling: string, kind: string): string =>
+    `The compiler cannot prove that the u32 bits and the TypeScript value of "r[0]" agree, so the "${position}" does not say which value it means. Write "${spelling}(r[0])" for the ${kind} value.`;
+  const program = (use: string, element = 'array<u32, 2>(a, 1)', a = '0xF0000000 | 0'): string =>
+    `${USE}export function t(vi: u32): f32 {
+  const a = ${a};
+  const r = ${element};
+  ${use}
+}
+`;
+
+  it('refuses a comparison of the first element of an array<u32, 2>', () => {
+    bothRefuse(
+      program('let k = 1.;\n  if (r[0] > vi) { k = 0.; }\n  return k;'),
+      'TS8003',
+      unproved('>', 'u32', 'u32'),
+    );
+  });
+
+  it('refuses a division of the first element, under an f32()', () => {
+    bothRefuse(program('return f32(r[0] / 7);'), 'TS8003', unproved('/', 'i32', 'i32'));
+  });
+
+  it('refuses a max() over the first element', () => {
+    bothRefuse(program('return f32(max(r[0], vi));'), 'TS8003', unproved('max', 'u32', 'u32'));
+  });
+
+  it('refuses an array<i32, 2> over a signed tree under an f32()', () => {
+    bothRefuse(
+      program('return f32(r[0]);', 'array<i32, 2>(a0 + a0, 1)', '5 | 0').replace(
+        'const a =',
+        'const a0 =',
+      ),
+      'TS8003',
+      unproved('f32()', 'i32', 'i32'),
+    );
   });
 });
 
