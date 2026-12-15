@@ -158,19 +158,45 @@ describe('mipLevelCount of device.texture() on the WebGL2 tier', () => {
     );
   });
 
-  it('is kernel memory with every level: it reads each level and writes each level back', async () => {
+  it('is kernel memory with every level of a texture that is not square', async () => {
     const rec = recordingRhi();
-    const t = new GlTextureImpl(new GlDrawing(rec.rhi), { ...BASE, mipLevelCount: 4 });
+    const t = new GlTextureImpl(new GlDrawing(rec.rhi), {
+      size: [8, 4],
+      format: 'rgba8unorm',
+      mipLevelCount: 4,
+    });
+    const sizes = [
+      [8, 4],
+      [4, 2],
+      [2, 1],
+      [1, 1],
+    ];
     const { texture, flush } = await (t as unknown as HasCpuMemory)[CPU_MEMORY]();
     expect(texture.levels).toBe(4);
-    expect(texture.texels.length).toBe((64 + 16 + 4 + 1) * 4);
+    expect(texture.texels.length).toBe((32 + 8 + 2 + 1) * 4);
     expect(rec.reads.map((r) => r.mipLevel)).toEqual([0, 1, 2, 3]);
+    let at = 0;
+    const starts: number[] = [];
+    for (const [w, h] of sizes) {
+      starts.push(at);
+      texture.texels.fill(starts.length * 10, at, at + w! * h! * 4);
+      at += w! * h! * 4;
+    }
     await flush();
-    expect(rec.textureWrites.map((w) => [w.mipLevel, w.region.width, w.bytes.byteLength])).toEqual([
-      [0, 8, 256],
-      [1, 4, 64],
-      [2, 2, 16],
-      [3, 1, 4],
+    expect(
+      rec.textureWrites.map((w) => [
+        w.mipLevel,
+        w.region.width,
+        w.region.height,
+        w.bytes.byteLength,
+        w.bytes[0],
+        w.bytes[w.bytes.byteLength - 1],
+      ]),
+    ).toEqual([
+      [0, 8, 4, 128, 10, 10],
+      [1, 4, 2, 32, 20, 20],
+      [2, 2, 1, 8, 30, 30],
+      [3, 1, 1, 4, 40, 40],
     ]);
   });
 });
@@ -208,6 +234,29 @@ describe('mipLevelCount of device.texture() on the CPU tier', () => {
 });
 
 describe('a kernel-only texture takes mipLevelCount too', () => {
+  it('has the members of Texture on the CPU tier: mipLevelCount and view()', async () => {
+    const device = await createDevice({ prefer: ['cpu'] });
+    try {
+      const t = device.texture({ size: [8, 8], format: 'rgba8snorm', mipLevelCount: 4 });
+      expect(t.mipLevelCount).toBe(4);
+      expect(t.view({ baseMipLevel: 1 })).toEqual({
+        texture: t,
+        baseMipLevel: 1,
+        mipLevelCount: 3,
+      });
+      expect(() => t.view({ baseMipLevel: 4 })).toThrow(
+        new TypeError(
+          'view(): baseMipLevel 4 is not a whole number from 0 to 3. This texture has 4 mip levels.',
+        ),
+      );
+      const one = device.texture({ size: [8, 8], format: 'rgba8snorm' });
+      expect(one.mipLevelCount).toBe(1);
+      expect(one.view()).toMatchObject({ baseMipLevel: 0, mipLevelCount: 1 });
+    } finally {
+      await device.dispose();
+    }
+  });
+
   it('holds the levels in kernel memory, and refuses a count it cannot hold', () => {
     const made = kernelOnlyTexture('device.texture()', 'cpu', {
       size: [8, 8],
