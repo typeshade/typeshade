@@ -2,6 +2,7 @@
 // (issue 1300). A bit operator makes it in `let a = (-7 | 0)`. Inference makes it in
 // `let a = ii` and `let n = xs.length`, which have no bit operator to name.
 import ts from 'typescript';
+import { functionNamed } from './callee-at.js';
 import { declarationOf } from './declaration-of.js';
 import { returnsOf, skipParenNodes, writtenBitTree, writtenNumber } from './written-syntax.js';
 
@@ -24,15 +25,6 @@ const ARITHMETIC: ReadonlySet<ts.SyntaxKind> = new Set([
   ts.SyntaxKind.AsteriskToken,
   ts.SyntaxKind.PercentToken,
 ]);
-
-function functionNamed(
-  sourceFile: ts.SourceFile,
-  name: string,
-): ts.FunctionDeclaration | undefined {
-  return sourceFile.statements.find(
-    (s): s is ts.FunctionDeclaration => ts.isFunctionDeclaration(s) && s.name?.text === name,
-  );
-}
 
 type NoWrittenResult = (fn: ts.SignatureDeclaration, sourceFile: ts.SourceFile) => boolean;
 

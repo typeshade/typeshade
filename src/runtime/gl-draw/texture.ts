@@ -14,7 +14,7 @@ import { layoutOf } from '../texture-layout.js';
 import { checkResize, mipLevelCountOf } from '../texture-mips.js';
 import { blockOf } from '../texture-shape.js';
 import { textureView } from '../texture-view.js';
-import type { RhiTexture } from '../../rhi/rhi.js';
+import type { RhiDevice, RhiTexture } from '../../rhi/rhi.js';
 import { textureKindOf } from '../../rhi/webgl2/format.js';
 import type { GlTextureKind } from '../../rhi/webgl2/types.js';
 import type { GlDrawing } from './drawing.js';
@@ -94,6 +94,9 @@ export class GlTextureImpl implements Texture {
   }
   get handle(): RhiTexture {
     return this.#tex;
+  }
+  get rhi(): RhiDevice {
+    return this.d.rhi;
   }
   get width(): number {
     return this.#w;

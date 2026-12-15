@@ -90,9 +90,11 @@ interface GlContext {
   readonly TEXTURE_2D: number;
   readonly TEXTURE_2D_ARRAY: number;
   readonly TEXTURE_3D: number;
+  readonly TEXTURE_BASE_LEVEL: number;
   readonly TEXTURE_BINDING_2D: number;
   readonly TEXTURE_CUBE_MAP: number;
   readonly TEXTURE_MAG_FILTER: number;
+  readonly TEXTURE_MAX_LEVEL: number;
   readonly TEXTURE_MIN_FILTER: number;
   readonly TEXTURE_WRAP_S: number;
   readonly TEXTURE_WRAP_T: number;

@@ -64,7 +64,8 @@ export interface Texture {
   /**
    * A range of this texture's mip levels: `baseMipLevel` (0 when omitted) and `mipLevelCount` (the
    * levels from `baseMipLevel` to the last, when omitted). A range that passes the texture's levels
-   * throws a `TypeError`. A view is not yet a binding or a pass target: those take the `Texture`.
+   * throws a `TypeError`. A sampled binding takes a view of any range. A storage binding and a pass
+   * target take a view of exactly one level, and the pass has the size of that level.
    */
   view(options?: { readonly baseMipLevel?: number; readonly mipLevelCount?: number }): TextureView;
   /** Replace the texture with one of this size, keeping its format and its `mipLevelCount`. What it
@@ -182,6 +183,7 @@ export class TextureImpl implements Texture {
 
   #gpu: RhiTexture;
   #view: RhiTextureView | undefined;
+  readonly #ranges = new Map<string, RhiTextureView>();
   readonly #owned: boolean;
   readonly #options: TextureOptions | undefined;
   readonly #levels: number;
@@ -233,6 +235,9 @@ export class TextureImpl implements Texture {
   get handle(): RhiTexture {
     return this.#gpu;
   }
+  get rhi(): RhiDevice {
+    return this.device;
+  }
   get destroyed(): boolean {
     return this.#destroyed;
   }
@@ -254,8 +259,14 @@ export class TextureImpl implements Texture {
   }
 
   /** The view a bind group or a pass attaches. */
-  rhiView(): RhiTextureView {
-    return (this.#view ??= this.device.createView(this.#gpu));
+  rhiView(range?: { baseMipLevel: number; mipLevelCount: number }): RhiTextureView {
+    if (range === undefined || (range.baseMipLevel === 0 && range.mipLevelCount === this.#levels))
+      return (this.#view ??= this.device.createView(this.#gpu));
+    const key = `${range.baseMipLevel}+${range.mipLevelCount}`;
+    let view = this.#ranges.get(key);
+    if (view === undefined)
+      this.#ranges.set(key, (view = this.device.createView(this.#gpu, range)));
+    return view;
   }
 
   resize(width: number, height: number): void {
@@ -268,6 +279,7 @@ export class TextureImpl implements Texture {
     if (!this.#destroyed) this.device.destroyTexture(this.#gpu);
     this.#gpu = this.#make(width, height);
     this.#view = undefined;
+    this.#ranges.clear();
     if (this.#destroyed) {
       this.#destroyed = false;
       this.track?.(this, true);

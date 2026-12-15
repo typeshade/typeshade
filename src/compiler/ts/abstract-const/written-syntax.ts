@@ -1,4 +1,5 @@
 import ts from 'typescript';
+import { hasNoWrittenResult, hasNoWrittenType } from '../written-annotation.js';
 
 type Scalar = 'f32' | 'i32' | 'u32';
 
@@ -367,4 +368,18 @@ export function reachedBy(
 export function i32Argument(arg: ts.Expression): ts.Expression | undefined {
   const n = skipParenNodes(arg);
   return ts.isCallExpression(n) && n.expression.getText() === 'i32' ? n.arguments[0] : undefined;
+}
+
+export function writtenTypeText(
+  decl: { readonly type?: ts.TypeNode; readonly name: ts.Node },
+  sourceFile: ts.SourceFile,
+): string | undefined {
+  return hasNoWrittenType(decl, sourceFile) ? undefined : decl.type!.getText(sourceFile);
+}
+
+export function writtenResultText(
+  fn: ts.SignatureDeclaration,
+  sourceFile: ts.SourceFile,
+): string | undefined {
+  return hasNoWrittenResult(fn, sourceFile) ? undefined : fn.type!.getText(sourceFile);
 }

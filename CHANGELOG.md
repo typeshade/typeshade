@@ -19,6 +19,22 @@ OD-6).
 
 ### Added
 
+- **A `TextureView` is a pass target and a binding** (change 0177, milestone 3). `PassTargets.color`
+  and `DepthAttachment.target` take a `Texture` or a `TextureView` of exactly one level, and the pass
+  has the size of that level. A sampled binding takes a view of any range, and a storage binding
+  takes a view of one level, on WebGPU and WebGL2. On WebGL2 the runtime sets `TEXTURE_BASE_LEVEL`
+  and `TEXTURE_MAX_LEVEL` of a texture it made before each draw and each pass program, picks the mip
+  sampler for a texture of more than one level, and refuses a draw that samples two ranges of one
+  texture. The storage texture of a pass program reads and writes the level of its view. A view of
+  more than one level as a pass target or a storage binding, and a `Texture` of more than one level
+  there, are refused with texts that name `view({ baseMipLevel, mipLevelCount: 1 })` (Decision 6;
+  deviation D4 of milestone 2 is closed). Bundle (OD-18), measured on 2026-12-15 on `main` at `dbecd5d7`
+  plus this change: `typeshade/runtime` `bytes` 209727 to 210565 (+838), `split.initial` 72490 to
+  72715 (+225), `split.total` 211465 to 212256 (+791). `typeshade/fuse` `bytes` 131244 to 131263 (+19),
+  `split.total` 131747 to 131753 (+6). `typeshade/algorithms` `bytes` 72344 to 72353 (+9),
+  `split.initial` 69836 to 69863 (+27), `split.total` 71575 to 71602 (+27). `typeshade/random`
+  `bytes` 53552 to 53558 (+6), `split.initial` 52692 to 52719 (+27), `split.total` 53103 to 53130
+  (+27). No ceiling is passed.
 - **`device.textureCompression` and compressed textures on the host** (change 0186, step C3). A
   `Device` reports the families of compressed formats it holds (`'bc'`, `'etc2'`, `'astc'`), from
   `rhi.caps.hasFeature`: the three `texture-compression-*` features on WebGPU, the extensions on
@@ -29,10 +45,14 @@ OD-6).
   blocks and levels. A family the device lacks, a size that is not whole blocks, `storage`,
   `sampleCount` and `dimension: '3d'`, a cut block and a data length are refused with pinned
   texts, and `Runtime.texture()` refuses a compressed format. The WebGPU frame `pass()` refuses a
-  compressed target at the call. `typeshade/runtime` rises by 1100 bytes (`bytes` 209719 to
-  210819), 1166 in `split.initial` (72490 to 73656) and 1195 in `split.total` (211465 to
-  212660); `typeshade/fuse`, `algorithms` and `random` rise by 50 to 339 bytes (see
-  `scripts/bundle-budget.json`). The slack of the eager chunk rises by 42 bytes (6411 to 6453).
+  compressed target at the call. Measured on 2026-12-15 on the merge with `main` at `955e9674`
+  (change 0177 M3): `typeshade/runtime` rises by 1199 bytes (`bytes` 210565 to 211764), 1181 in
+  `split.initial` (72715 to 73896) and 1201 in `split.total` (212256 to 213457); `typeshade/fuse`
+  by 295, 49 and 333 (to 131558, 17963, 132086), `typeshade/algorithms` by 319, 294 and 294 (to
+  72672, 70157, 71896), `typeshade/random` by 340, 307 and 307 (to 53898, 53026, 53437). The
+  slack of the eager chunk rises by 42 bytes (6411 to 6453). The `split.initial` of 73896 passes
+  its ceiling of 73738, so the ceilings are set again (the entry below; OD-18, amended
+  2026-12-14).
 - **Compressed blocks on the WebGL2 RHI** (change 0186, step C2). The WebGL2 RHI asks for the six
   compression extensions (`WEBGL_compressed_texture_s3tc`, `_s3tc_srgb`,
   `EXT_texture_compression_bptc`, `_rgtc`, `WEBGL_compressed_texture_etc`, `_astc`), makes a
@@ -273,6 +293,9 @@ format: 'rgba8unorm' }, smooth: { magFilter: 'linear' } } })`. Bundle budgets se
 
 ### Changed
 
+- **The `typeshade/runtime` bytes budget is 209727** (change 0185, step I0, #2297). On `main` `4110311`
+  the moves of step I0 measure 209727 bytes, 8 over the budget of 209719. The budget is set to the
+  measured size (OD-18), under the ceiling of 211389. `split.initial` and `split.total` keep their budgets.
 - **The `typeshade/runtime` bytes budget is 206019** (change 0185, room for step I0). Step I0 moves
   the geometry buffer binding out of `src/runtime/program.ts` and the texture binding helpers out of
   `src/rhi/webgl2/render-pass.ts` (#2288). The move changes the module boundaries, and

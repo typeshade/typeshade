@@ -26,10 +26,11 @@ import {
   type Layout,
 } from '../core/host-entry.js';
 import { cacheUnlessRejected } from './program/rejection-free-cache.js';
-import { decide, geometryKind, layoutKind, residentState, tentatively } from '../core/resident.js';
+import { decide, layoutKind, residentState, tentatively } from '../core/resident.js';
 import { hostSite } from '../core/submission.js';
 import { checkGeometry, drawGeometry, type Geometry } from './geometry.js';
 import { layoutEntry } from './program/layout-entry.js';
+import { residentGeometryBuffer, uploadedGeometryBuffer } from './program/geometry-buffers.js';
 import { VERSION } from '../core/version.js';
 import {
   PACK_SCHEMA,
@@ -1632,7 +1633,7 @@ export class ProgramImpl implements Program {
         );
       return this.#packed(s.layout, v, b, where);
     }
-    const known = boundResource(v, where, b);
+    const known = boundResource(v, where, b, this.device);
     if (known !== undefined) return known;
     if (typeof v === 'object' && v !== null) {
       const texture = this.device.fromNative('texture', v);
@@ -1849,7 +1850,8 @@ export class RenderPipelineImpl implements RenderPipeline {
         );
       pass.setVertexBuffer(
         0,
-        this.#resident(v, 'vertices', this.vs) ?? this.#upload(v, 'vertex', this.vs),
+        residentGeometryBuffer(this.program, v, 'vertices', this.vs) ??
+          uploadedGeometryBuffer(this.program, v, 'vertex', this.vs),
       );
     }
     const idx = geometry.indices;
@@ -1857,75 +1859,20 @@ export class RenderPipelineImpl implements RenderPipeline {
       drawGeometry(pass, geometry);
       return;
     }
-    const resident = this.#resident(idx, 'indices', entry);
+    const resident = residentGeometryBuffer(this.program, idx, 'indices', entry);
     if (resident !== undefined) pass.setIndexBuffer(resident, 'uint32');
     else if (ArrayBuffer.isView(idx)) {
       pass.setIndexBuffer(
-        this.#upload(idx, 'index', entry),
+        uploadedGeometryBuffer(this.program, idx, 'index', entry),
         idx instanceof Uint16Array ? 'uint16' : 'uint32',
       );
     } else {
       const host = idx as { readonly buffer: object; readonly format: 'uint16' | 'uint32' };
-      pass.setIndexBuffer(this.#upload(host.buffer, 'index', entry), host.format);
+      pass.setIndexBuffer(
+        uploadedGeometryBuffer(this.program, host.buffer, 'index', entry),
+        host.format,
+      );
     }
     drawGeometry(pass, geometry);
-  }
-
-  /** The device buffer of a `Resident` the geometry gives as its `field` (change 0053): the one
-   *  every binding of the handle shares, uploaded on its first use and when `write()` changed
-   *  it, and bound as it is otherwise. Undefined for a value that is no `Resident`. A `Resident`
-   *  of anything but the typed arrays the field takes is a `TypeError` naming the field. */
-  #resident(v: unknown, field: 'indices' | 'vertices', entry: PackEntry): RhiBuffer | undefined {
-    const state = residentState(v);
-    if (state === undefined) return undefined;
-    // The geometry fixes an open element (change 0138, Amendment A12, D3).
-    decide(
-      state,
-      geometryKind(field, entry.vertex?.attributes),
-      `"${entry.name}"${at(entry)}: the geometry's ${field}`,
-      hostSite,
-    );
-    const host = state.view();
-    const takes =
-      field === 'indices'
-        ? host instanceof Uint32Array
-        : host instanceof Float32Array || host instanceof Int32Array || host instanceof Uint32Array;
-    if (!takes)
-      throw new TypeError(
-        `"${entry.name}"${at(entry)}: the geometry's ${field} is a Buffer of ${describe(host)}; ${
-          field === 'indices'
-            ? 'indices take a Buffer<u32>'
-            : 'vertices take a Buffer<f32>, a Buffer<i32> or a Buffer<u32>'
-        }.`,
-      );
-    const t = host instanceof Float32Array ? 'f32' : host instanceof Int32Array ? 'i32' : 'u32';
-    const layout: Layout = { k: 'a', n: null, st: 4, e: { k: 's', t } };
-    const bytes = (): ArrayBuffer => {
-      const a = state.host as Uint32Array;
-      return a.buffer.slice(a.byteOffset, a.byteOffset + a.byteLength) as ArrayBuffer;
-    };
-    return this.program.residentBuffer(
-      state.bufferFor(this.program.device.native as GpuDevice, layout, bytes, false),
-    );
-  }
-
-  /** A typed array uploaded into a buffer the pool hands out, or the host's own buffer. */
-  #upload(v: ArrayBufferView | object, usage: 'vertex' | 'index', entry: PackEntry): RhiBuffer {
-    const rt = this.program.rt;
-    if (!ArrayBuffer.isView(v)) {
-      const host = rt.rhi.fromNative('buffer', v);
-      if (host === undefined)
-        throw new TypeError(
-          `"${entry.name}"${at(entry)}: the geometry's ${usage === 'vertex' ? 'vertices' : 'indices'} ${describe(v)} is no buffer of this device.`,
-        );
-      return host;
-    }
-    // Index data is padded to 4 bytes, which writeBuffer needs.
-    const size = Math.ceil(v.byteLength / 4) * 4;
-    const buffer = rt.pool.take(size, [usage, 'copy-dst']);
-    const bytes = new Uint8Array(size);
-    bytes.set(new Uint8Array(v.buffer, v.byteOffset, v.byteLength));
-    rt.rhi.writeBuffer(buffer, 0, bytes);
-    return buffer;
   }
 }

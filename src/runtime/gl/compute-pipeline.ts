@@ -19,6 +19,8 @@ import { workgroupsOf } from '../program/entry-checks.js';
 import { notPassRefusal } from '../program/host-pass-encoder.js';
 import { GlTextureImpl } from '../gl-draw/texture.js';
 import { samplerOf, textureOf } from '../gl-draw/draw-handles.js';
+import { TextureViewImpl } from '../texture-view.js';
+import { GlSampler } from '../../rhi/webgl2/handles.js';
 import { storageOf, packWords, type Given, type GlPipelineOwner } from './binding-values.js';
 import { GlFrameImpl } from './frame.js';
 
@@ -66,16 +68,21 @@ export class GlComputePipelineImpl implements ComputePipeline {
         const tex = given.get(t.name);
         const smp = t.sampler === null ? undefined : given.get(t.sampler);
         if (tex?.kind !== 'texture') continue;
+        const sampler =
+          smp?.kind === 'sampler' && smp.handle instanceof GlSampler
+            ? smp.handle.forLevels(tex.levels)
+            : smp?.kind === 'sampler'
+              ? smp.sampler
+              : rt.rhi.toNative(rt.nearest);
         textures[t.name] = {
           texture: tex.texture as WebGLTexture,
-          sampler: (smp?.kind === 'sampler'
-            ? smp.sampler
-            : rt.rhi.toNative(rt.nearest)) as WebGLSampler,
+          sampler: sampler as WebGLSampler,
+          ...(tex.range === undefined ? {} : { range: tex.range }),
         };
       }
       const storageTextures: Record<
         string,
-        { texture: WebGLTexture; width: number; height: number }
+        { texture: WebGLTexture; width: number; height: number; level: number; levels: number }
       > = {};
       for (const t of this.gl.storageTextures ?? []) {
         const g = given.get(t.name);
@@ -130,6 +137,7 @@ export class GlComputePipelineImpl implements ComputePipeline {
           }.`,
         );
     const out = new Map<string, Given>();
+    const ranges = new Map<object, { base: number; count: number }>();
     const states = new Map<ResidentArrayState, string>();
     for (const { b, writes } of reached) {
       if (b.name === '_fp64') continue;
@@ -138,21 +146,44 @@ export class GlComputePipelineImpl implements ComputePipeline {
       if (v === undefined) throw new TypeError(`${where} is not given.`);
       if (b.resource.resourceKind === 'texture') {
         const dim = b.resource.textureDim ?? '2d';
-        if (dim !== '2d' && v instanceof GlTextureImpl)
+        if (dim !== '2d' && (v instanceof GlTextureImpl || v instanceof TextureViewImpl))
           throw new TypeError(
             `${where} takes a WebGLTexture made for ${GL_TARGET[dim] ?? dim}: a Texture of the WebGL2 runtime is 2D.`,
           );
         const rhi = this.program.rt.rhi;
-        out.set(b.name, { kind: 'texture', texture: rhi.toNative(textureOf(rhi, v, where)) });
+        const tex = textureOf(rhi, v, where);
+        const view = v instanceof TextureViewImpl ? v : undefined;
+        const runtime = view !== undefined || v instanceof GlTextureImpl;
+        const range =
+          runtime && tex.mipLevelCount > 1
+            ? { base: view?.baseMipLevel ?? 0, count: view?.mipLevelCount ?? tex.mipLevelCount }
+            : undefined;
+        const first = ranges.get(tex);
+        if (
+          range !== undefined &&
+          first !== undefined &&
+          (first.base !== range.base || first.count !== range.count)
+        )
+          throw new TypeError(
+            `${where} binds levels ${first.base}+${first.count} and ${range.base}+${range.count} of one texture: two different level ranges of one texture are not supported yet on the WebGL2 tier, because one texture has one level range.`,
+          );
+        if (range !== undefined) ranges.set(tex, range);
+        out.set(b.name, {
+          kind: 'texture',
+          texture: rhi.toNative(tex),
+          levels: tex.mipLevelCount,
+          ...(range === undefined ? {} : { range }),
+        });
         continue;
       }
       if (b.resource.resourceKind === 'storage-texture') {
-        out.set(b.name, storageOf(v, b, where));
+        out.set(b.name, storageOf(v, b, where, this.program.rt.rhi));
         continue;
       }
       if (b.resource.resourceKind === 'sampler') {
         const rhi = this.program.rt.rhi;
-        out.set(b.name, { kind: 'sampler', sampler: rhi.toNative(samplerOf(rhi, v, where)) });
+        const handle = samplerOf(rhi, v, where);
+        out.set(b.name, { kind: 'sampler', sampler: rhi.toNative(handle), handle });
         continue;
       }
       if (v instanceof CallWords) {
