@@ -6,7 +6,13 @@ import type { ShaderType } from '../../../../core/ir/types.js';
 import { boolT, f32T, i32T, u32T } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { authorTypeText, type LoweringScope } from '../../context.js';
-import { foldNumericLit, isIntScalar, retargetDeclaredIntLit } from '../../lit-coerce.js';
+import { isIntegerSelection } from '../../integer-literal-tree.js';
+import {
+  foldNumericLit,
+  isIntScalar,
+  reportIntLitRange,
+  retargetDeclaredIntLit,
+} from '../../lit-coerce.js';
 import { retargetIntegerSelection } from '../../retarget-integer-selection.js';
 import { TS_CODES } from '../../codes.js';
 import { pushDiag } from '../push-diag.js';
@@ -21,6 +27,12 @@ export function typeArrayElement(
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
   let out = retargetDeclaredIntLit(retargetIntegerSelection(lowered, node, elem), node, elem);
+  if (
+    isIntegerSelection(node) &&
+    reportIntLitRange(out, node, elem, sourceFile, diagnostics) !== undefined
+  ) {
+    return undefined;
+  }
   if (isBareNumericLiteral(node) && isNumericScalar(elem)) {
     const folded = foldNumericLit(out);
     if (folded.op === 'lit' && typeof folded.value === 'number' && !isIntScalar(elem)) {

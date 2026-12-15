@@ -473,6 +473,31 @@ ${use}
     });
   });
 
+  describe('a negative arm that reaches a u32 through arithmetic', () => {
+    const FIT = 'The value has to fit: -1 is outside u32, which holds 0 to 4294967295 (§13).';
+    const u32Program = (statements: string): string => program(statements, 'u32');
+
+    it.each([
+      ['let a = select(-1, 3, c) + 0;\nconst k: u32 = a;\nreturn k + u;'],
+      ['let a = select(-1, 3, c) * 2;\nconst k: u32 = a;\nreturn k;'],
+      ['let a = (c ? -1 : 3) + 0;\nconst k: u32 = a;\nreturn k;'],
+      ['const k: u32 = select(-1, 3, c) + 0;\nreturn k;'],
+      ['return select(-1, 3, c) + 0;'],
+      ['return select(-1, 3, c);'],
+      ['const zs: array<u32, 2> = [select(-1, 3, c), 1];\nreturn zs[0];'],
+      ['const zs: array<u32, 2> = [(c ? -1 : 3) + 0, 1];\nreturn zs[0];'],
+    ])('gets the fit sentence of Rule 5.4 in both halves: %s', (statements) => {
+      bothRefuse(u32Program(statements), 'TS8003', FIT);
+    });
+
+    it('keeps the run-time wrap of arms that are not negative', () => {
+      const halves = bothTake(
+        u32Program('let a = select(1, 3, c) - 2;\nconst k: u32 = a;\nreturn k;'),
+      );
+      expect(typeOf(halves)).toBe('let a: u32');
+    });
+  });
+
   describe('an array layer of a texture builtin', () => {
     const shadow = (statements: string): string => `"use typeshade";
 declare const shadowMap: texture_depth_2d_array;
