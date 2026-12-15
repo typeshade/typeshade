@@ -1,7 +1,8 @@
 import type { RhiCommandEncoder, RhiDevice, RhiTextureView } from '../../rhi/rhi.js';
 import { depthStencilAttachmentOf, passOf, type ComputePipeline } from '../program.js';
 import { TextureImpl } from '../resources.js';
-import { refuseViewTargets } from '../texture-view.js';
+import { TextureViewImpl, checkViewTargets } from '../texture-view.js';
+import { levelSize } from '../../core/texture-write.js';
 import type { Frame, PassTargets, RenderPass, RuntimeImpl } from '../runtime.js';
 import { frameScopes, type Recording } from './recording.js';
 import { activeFramePasses, submittedEncoders } from '../program/host-pass-encoder.js';
@@ -54,7 +55,11 @@ export class FrameImpl implements Frame {
   pass(targets: PassTargets, record: (pass: RenderPass) => void): void {
     this.scoped(() => {
       const rhi = this.rt.rhi;
-      refuseViewTargets(targets, (t) => t instanceof TextureImpl);
+      checkViewTargets(
+        targets,
+        (t) => t instanceof TextureImpl,
+        (t) => t instanceof TextureImpl && t.rhi === rhi,
+      );
       const plan = passOf(targets, passHost(rhi));
       let size: { width: number; height: number } | undefined;
       const colorAttachments = plan.color.map((c) => {
@@ -123,6 +128,14 @@ function viewOf(
 ): { view: RhiTextureView; size?: { width: number; height: number } } {
   if (t instanceof TextureImpl)
     return { view: t.rhiView(), size: { width: t.width, height: t.height } };
+  if (t instanceof TextureViewImpl) {
+    const level = t.baseMipLevel;
+    const texture = t.texture as TextureImpl;
+    return {
+      view: texture.rhiView({ baseMipLevel: level, mipLevelCount: 1 }),
+      size: { width: levelSize(texture.width, level), height: levelSize(texture.height, level) },
+    };
+  }
   const canvas = rhi.fromNative('canvas', t);
   if (canvas !== undefined) {
     const tex = rhi.currentTexture(canvas);

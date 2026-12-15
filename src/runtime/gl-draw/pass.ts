@@ -26,6 +26,7 @@ export class GlPass implements RenderPass, PassFit {
       readonly stencilReadOnly: boolean;
       readonly depthTarget?: object | undefined;
       readonly depthTexture?: RhiTexture | undefined;
+      readonly depthLevel?: number | undefined;
     },
   ) {}
 
@@ -45,11 +46,19 @@ export class GlPass implements RenderPass, PassFit {
     return this.info.stencilReadOnly;
   }
 
-  readsOwnDepth(value: unknown, texture: RhiTexture): boolean {
+  readsOwnDepth(
+    value: unknown,
+    texture: RhiTexture,
+    range?: { readonly baseMipLevel: number; readonly mipLevelCount: number },
+  ): boolean {
     const own = this.info.depthTexture;
+    if (value === this.info.depthTarget) return true;
+    if (own === undefined || this.info.rhi.toNative(texture) !== this.info.rhi.toNative(own))
+      return false;
+    const level = this.info.depthLevel ?? 0;
     return (
-      value === this.info.depthTarget ||
-      (own !== undefined && this.info.rhi.toNative(texture) === this.info.rhi.toNative(own))
+      range === undefined ||
+      (level >= range.baseMipLevel && level < range.baseMipLevel + range.mipLevelCount)
     );
   }
 

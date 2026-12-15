@@ -43,14 +43,26 @@ export function textureView(
   return new TextureViewImpl(texture, base, count);
 }
 
-export function refuseTextureView(v: unknown, where: string): void {
-  if (v instanceof TextureViewImpl)
-    throw new TypeError(
-      `${where} takes a Texture; a TextureView is not supported yet as a binding or a pass target (Rule 11.11). Pass the Texture itself.`,
-    );
+export function foreignView(v: unknown, own: (t: unknown) => boolean, where: string): void {
+  if (v instanceof TextureViewImpl && !own(v.texture))
+    throw new TypeError(`${where} takes a TextureView of a Texture that this device made.`);
 }
 
-export function refuseViewTargets(targets: unknown, isTexture: (t: unknown) => boolean): void {
+function checkTarget(
+  where: string,
+  target: unknown,
+  isTexture: (t: unknown) => boolean,
+  own: (t: unknown) => boolean,
+): void {
+  foreignView(target, own, where);
+  oneMip(where, target instanceof TextureViewImpl || isTexture(target) ? target : undefined, 0);
+}
+
+export function checkViewTargets(
+  targets: unknown,
+  isTexture: (t: unknown) => boolean,
+  own: (t: unknown) => boolean,
+): void {
   const t = (typeof targets === 'object' && targets !== null ? targets : {}) as Record<
     string,
     unknown
@@ -58,11 +70,15 @@ export function refuseViewTargets(targets: unknown, isTexture: (t: unknown) => b
   const color = Array.isArray(t['color']) ? (t['color'] as unknown[]) : [];
   color.forEach((c, i) => {
     const target = typeof c === 'object' && c !== null && 'target' in c ? c['target'] : c;
-    refuseTextureView(target, `pass(): colour target ${i}`);
-    oneMip(`pass(): colour target ${i}`, isTexture(target) ? target : undefined, 0);
+    checkTarget(`pass(): colour target ${i}`, target, isTexture, own);
   });
   const d = t['depth'];
   const depth = typeof d === 'object' && d !== null && 'target' in d ? d['target'] : d;
-  refuseTextureView(depth, 'pass(): the depth target');
-  oneMip('pass(): the depth target', isTexture(depth) ? depth : undefined, 0);
+  checkTarget('pass(): the depth target', depth, isTexture, own);
+}
+
+export function levelOf(v: unknown): { baseMipLevel: number; mipLevelCount: number } | undefined {
+  return v instanceof TextureViewImpl
+    ? { baseMipLevel: v.baseMipLevel, mipLevelCount: v.mipLevelCount }
+    : undefined;
 }

@@ -54,6 +54,7 @@ import {
   type SamplerSource,
   type Texture,
   type TextureOptions,
+  type TextureView,
 } from './resources.js';
 import { checkLimitValues } from './limits.js';
 import { limitRemedy, type DeviceOrigin } from './runtime/limit-remedy.js';
@@ -111,17 +112,17 @@ export interface LoadOptions {
 }
 
 /** A render pass's attachments: textures, or a canvas context the host configured. A colour target
- *  is a `Texture`, a context, or `{ target, clear, load, store }`. `load` defaults to `'clear'`,
- *  `clear` to transparent black, `[0, 0, 0, 0]`, and `store` to `'store'`. The depth target is a
- *  `Texture` or a `DepthAttachment`. Its `clear` defaults to 1, which a reversed projection sets to
- *  0, its `load` to `'clear'` and its `store` to `'store'`. */
+ *  is a `Texture`, a one-level `TextureView`, a context, or `{ target, clear, load, store }`. `load`
+ *  defaults to `'clear'`, `clear` to `[0, 0, 0, 0]` and `store` to `'store'`. The depth target is a
+ *  `Texture`, a `TextureView` or a `DepthAttachment`; its `clear` defaults to 1 (0 for a reversed
+ *  projection), its `load` to `'clear'`, its `store` to `'store'`. A view's level sets the pass size. */
 export interface PassTargets {
   /** Escape hatch (Rule 11.17): a host `GPUTexture` or `GPUTextureView`. A canvas context is also a target (WebGPU; on WebGL2 only the runtime's own context or canvas). */
   readonly color?: readonly (
     | Texture
     | (object & { readonly target?: never })
     | {
-        readonly target: Texture | object;
+        readonly target: Texture | TextureView | object;
         /** clearValue. The colour a `'clear'` load writes. Default `[0, 0, 0, 0]`. */
         readonly clear?: readonly [number, number, number, number];
         /** loadOp. Default `'clear'`. */
@@ -130,14 +131,14 @@ export interface PassTargets {
         readonly store?: 'store' | 'discard';
       }
   )[];
-  readonly depth?: Texture | DepthAttachment;
+  readonly depth?: Texture | TextureView | DepthAttachment;
 }
 
 /** A depth attachment: the depth aspect of one texture, and its `stencil` object when the format has a
  *  stencil aspect. A depth format with no stencil aspect takes no `stencil`. The `stencil` object
  *  follows the depth aspect for each field it omits. A read-only depth makes the stencil object
  *  read-only with load `'load'`. `stencil: { readOnly: false }` differs from `stencil: {}`. */
-export type DepthAttachment = { readonly target: Texture } & DepthAspect & {
+export type DepthAttachment = { readonly target: Texture | TextureView } & DepthAspect & {
     readonly stencil?: StencilAspect;
   };
 
@@ -161,8 +162,7 @@ type DepthAspect =
       readonly store?: never;
     };
 
-/** Not exported by name. The stencil object of a depth attachment. Each field it omits follows the
- *  depth aspect. */
+/** Not exported by name. The stencil object of a depth attachment; a field it omits follows depth. */
 type StencilAspect =
   | {
       readonly readOnly?: false;

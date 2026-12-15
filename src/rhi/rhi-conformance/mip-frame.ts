@@ -54,8 +54,23 @@ export async function mipFrame(device: RhiDevice, spec: MipFrame): Promise<numbe
     addressModeW: 'clamp-to-edge',
     ...spec.sampler,
   });
-  const uv = `p.xy / ${spec.uvDivisor.toFixed(1)}`;
-  const lod = spec.lod === undefined ? undefined : spec.lod.toFixed(2);
+  const { pipeline, layout } = await mipPipeline(device, spec.uvDivisor, spec.lod);
+  const got = await renderFrame(
+    device,
+    { size: [spec.frame, spec.frame], clear: [0, 0, 0, 0] },
+    (pass) => {
+      pass.setPipeline(pipeline);
+      pass.setBindGroup(0, bind(device, layout, { view: device.createView(tex) }, { sampler }));
+      pass.draw(3);
+    },
+  );
+  device.destroyTexture(tex);
+  return got;
+}
+
+export async function mipPipeline(device: RhiDevice, uvDivisor: number, lodAt?: number) {
+  const uv = `p.xy / ${uvDivisor.toFixed(1)}`;
+  const lod = lodAt === undefined ? undefined : lodAt.toFixed(2);
   const wgslCall =
     lod === undefined
       ? `textureSample(tex, smp, ${uv})`
@@ -63,7 +78,7 @@ export async function mipFrame(device: RhiDevice, spec: MipFrame): Promise<numbe
   const glslUv = uv.replace('p.xy', 'gl_FragCoord.xy');
   const glslCall =
     lod === undefined ? `texture(tex, ${glslUv})` : `textureLod(tex, ${glslUv}, ${lod})`;
-  const { pipeline, layout } = await pipelineOf(
+  return pipelineOf(
     device,
     {
       wgsl: `@group(0) @binding(0) var tex: texture_2d<f32>;
@@ -100,15 +115,4 @@ ${FULL_SCREEN_SHADE}
       { binding: 1, visibility: STAGE.fragment, label: 'smp', sampler: { type: 'filtering' } },
     ],
   );
-  const got = await renderFrame(
-    device,
-    { size: [spec.frame, spec.frame], clear: [0, 0, 0, 0] },
-    (pass) => {
-      pass.setPipeline(pipeline);
-      pass.setBindGroup(0, bind(device, layout, { view: device.createView(tex) }, { sampler }));
-      pass.draw(3);
-    },
-  );
-  device.destroyTexture(tex);
-  return got;
 }
