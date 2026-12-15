@@ -9,7 +9,7 @@
 //
 // Implements: Rule 1.2, Rule 9.3 (docs/language-design.md; traced in reqs/).
 
-import { stageOf, type ModuleDecl, type Capability } from '../ir/index.js';
+import { stageOf, type ModuleDecl, type Capability, type ShaderType } from '../ir/index.js';
 import { Capabilities, type Backend, UnsupportedFeatureError } from '../backend.js';
 import { collectFnRefs } from '../ir/collect-refs.js';
 import {
@@ -140,6 +140,21 @@ export function usesSubgroups(m: ModuleDecl): boolean {
   return false;
 }
 
+export function usesAtomicVec2u(m: ModuleDecl): boolean {
+  const structs = new Map(m.structs.map((s) => [s.name, s]));
+  const seen = new Set<string>();
+  const holds = (t: ShaderType): boolean => {
+    if (t.kind === 'atomic') return t.elem === 'vec2u';
+    if (t.kind === 'array') return holds(t.elem);
+    if (t.kind !== 'struct' || seen.has(t.name)) return false;
+    seen.add(t.name);
+    return (structs.get(t.name)?.fields ?? []).some((f) => holds(f.type));
+  };
+  return m.bindings.some((b) => holds(b.type));
+}
+
+export const OPTIONAL_CAPABILITIES: ReadonlySet<Capability> = new Set(['atomicVec2uMinMax']);
+
 /** The capabilities a module's emit requires. */
 export function requiredCaps(m: ModuleDecl): Capability[] {
   const caps = new Set<Capability>();
@@ -185,6 +200,7 @@ export function requiredCaps(m: ModuleDecl): Capability[] {
   if (usesPacked4x8(m)) caps.add('packed4x8Dot');
   // A subgroup function derives the extension from the call (change 0117, §50).
   if (usesSubgroups(m)) caps.add('subgroups');
+  if (usesAtomicVec2u(m)) caps.add('atomicVec2uMinMax');
   for (const f of m.funcs) {
     // stageOf reads structured `stage` first (X-GIS #763 S2) — a hand-built
     // `{ stage: 'compute' }` decl without attrs must NOT slip past the gate.

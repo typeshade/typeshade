@@ -58,7 +58,8 @@ export type Capability =
   | 'float32Filterable'
   | 'multiview'
   | 'bgra8unormStorage'
-  | 'packed4x8Dot';
+  | 'packed4x8Dot'
+  | 'atomicVec2uMinMax';
 
 /** Every {@link Capability}, as a runtime value: the list a capability matrix, a doc
  *  generator or a coverage check iterates. A union type has no runtime form, so the list
@@ -82,13 +83,14 @@ export const ALL_CAPABILITIES = [
   'multiview',
   'bgra8unormStorage',
   'packed4x8Dot',
+  'atomicVec2uMinMax',
 ] as const satisfies readonly Capability[];
 
 /** The capabilities a module may name in `ModuleDecl.enables`: {@link Capability} minus
- *  the nine capabilities DERIVED from the module's shape. `requiredCaps` infers each of
+ *  the ten capabilities DERIVED from the module's shape. `requiredCaps` infers each of
  *  those from what the module already says (a storage binding means `storageBuffer`, a
  *  `@compute` entry means `compute`, a multisampled texture means `msaaTextureLoad`, and so
- *  on through the texture ids, a `bgra8unorm` storage format and the packed 4x8 calls), so
+ *  on through the texture ids, a `bgra8unorm` storage format, an `atomic<vec2u>` and the packed 4x8 calls), so
  *  declaring one would at best restate the shape and at worst assert a feature the module
  *  does not use. This type makes that a compile error. The excluded list is the private
  *  `DERIVED_CAPABILITIES` (`derived-capabilities.ts`), the same list

@@ -6,6 +6,7 @@ const LITERAL_ELEMENTS = 16;
 
 export function zeroLit(t: ShaderType, structs: ReadonlyMap<string, StructDecl>): string {
   if (t.kind === 'vec' || t.kind === 'vec64') return `new Array(${t.n}).fill(0)`;
+  if (t.kind === 'atomic' && t.elem === 'vec2u') return 'new Array(2).fill(0)';
   if (t.kind === 'mat') return `new Array(${t.cols * t.rows}).fill(0)`;
   if (t.kind === 'struct') {
     const decl = structs.get(t.name);

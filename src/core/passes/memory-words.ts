@@ -4,6 +4,7 @@ import { mapChildren } from '../ir/visit.js';
 import { collectLocals } from './opt/expr-utils.js';
 import { typeLayout, wgslLayout } from '../reflect/layout.js';
 import type { PhaseCut, PhasePlan } from './phase-split.js';
+import { MemoryWordsError, wordKindOf } from './memory-words/word-kind.js';
 
 export interface WordRoot {
   readonly name: string;
@@ -26,8 +27,6 @@ export interface WordPlan extends PhasePlan {
   readonly roots: readonly WordRoot[];
   readonly requests: ReadonlyMap<number, WordRequest>;
 }
-
-export class MemoryWordsError extends Error {}
 
 export const LOAD = '_phLoad';
 export const STORE = '_phStore';
@@ -110,7 +109,7 @@ export function lowerMemoryWords(plan: PhasePlan): WordPlan {
       fn: cut.request.fn,
       root: place.root,
       word: place.word,
-      elem: t.kind === 'atomic' ? t.elem : 'u32',
+      elem: wordKindOf(cut.request.fn, t),
       operands: cut.request.args.slice(1),
       result: cut.result,
     });

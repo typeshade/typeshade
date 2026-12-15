@@ -16,9 +16,13 @@ export function adapterLimitsOf(device: object): Readonly<Record<string, number>
   return adapterLimits.get(device) ?? Object.freeze({});
 }
 
+export interface OptionalFeatures {
+  readonly optional?: readonly string[];
+}
+
 // Implements: Rule 10.2
 export async function requestCallDevice(
-  want: CallRequest,
+  want: CallRequest & OptionalFeatures,
   who = 'configure',
 ): Promise<GpuDevice | null> {
   const gpu = (
@@ -62,6 +66,8 @@ export async function requestCallDevice(
     features.push(TIMESTAMP_QUERY);
   if (adapter.features?.has(SUBGROUPS) === true && !features.includes(SUBGROUPS))
     features.push(SUBGROUPS);
+  for (const name of want.optional ?? [])
+    if (adapter.features?.has(name) === true && !features.includes(name)) features.push(name);
   for (const name of COMPRESSION_FEATURES)
     if (adapter.features?.has(name) === true && !features.includes(name)) features.push(name);
   const descriptor: { requiredFeatures?: string[]; requiredLimits?: Record<string, number> } = {};

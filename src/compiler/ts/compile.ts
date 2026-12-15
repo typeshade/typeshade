@@ -19,6 +19,8 @@ import { glslLibrary } from './glsl-library.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import type { ResourceDeclaration } from '../../core/sampler-declaration.js';
 import { applyResources } from './resources/check.js';
+import { atomicFallbackNotSupported } from './atomic-fallback.js';
+import { usesAtomicVec2u } from '../../core/passes/required-caps.js';
 
 /**
  * What `compile()` returns. The one rule behind every optional field: shader text and a
@@ -192,6 +194,15 @@ export interface CompileOptions {
    * `BindEntry.samplerState`. The emitted WGSL and GLSL do not change.
    */
   readonly resources?: Readonly<Record<string, ResourceDeclaration>> | undefined;
+  /**
+   * Ask for the form of an `atomic<vec2u>` program that runs on a WebGPU device without the
+   * `atomic-vec2u-min-max` feature (change 0194). Without it, `wgsl` is the native form: it
+   * begins `enable atomic_vec2u_min_max;`, and `reflect()` lists the feature in
+   * `optionalFeatures`. The fallback form is not supported yet: with the option on, a module
+   * that holds an `atomic<vec2u>` is one `TS8099` error. A module without the type compiles as
+   * it does without the option.
+   */
+  readonly atomicFallback?: boolean | undefined;
 }
 
 /**
@@ -237,6 +248,8 @@ export function compile(source: string, options: CompileOptions = {}): CompileRe
     module = applied.module;
     diagnostics.push(...applied.diagnostics);
   }
+  if (options.atomicFallback === true && usesAtomicVec2u(module))
+    diagnostics.push(atomicFallbackNotSupported(r.sourceFile));
   const firstError = (): TsCompilerDiagnostic | undefined =>
     diagnostics.find((d) => d.category === 'error');
 

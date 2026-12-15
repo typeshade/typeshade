@@ -144,6 +144,9 @@ export function atomicStep(
   readonly result: number | { readonly old_value: number; readonly exchanged: boolean };
 } {
   switch (fn) {
+    case 'atomicStoreMax':
+    case 'atomicStoreMin':
+      return wideStep(fn, old as unknown as WideWord, arg as unknown as WideWord);
     // `atomicCompareExchangeWeak(&x, cmp, val)` stores `val` only when the location holds
     // `cmp`, and answers the contents it held BEFORE the call plus whether the store happened
     // (wgsl.txt:25584). The field names are WGSL's own, in snake_case: measured on Tint,
@@ -182,4 +185,18 @@ export function atomicStep(
     default:
       throw new Error(`typeshade/cpu: '${fn}' is not an atomic builtin`);
   }
+}
+
+export type WideWord = readonly [number, number];
+
+function wideStep(
+  fn: 'atomicStoreMax' | 'atomicStoreMin',
+  old: WideWord,
+  arg: WideWord,
+): ReturnType<typeof atomicStep> {
+  const argIsLarger = arg[1] !== old[1] ? arg[1] > old[1] : arg[0] > old[0];
+  const same = arg[1] === old[1] && arg[0] === old[0];
+  const takeArg = fn === 'atomicStoreMax' ? argIsLarger : !argIsLarger && !same;
+  const next: WideWord = takeArg ? [arg[0] >>> 0, arg[1] >>> 0] : [old[0], old[1]];
+  return { next: next as unknown as number, result: old as unknown as number };
 }

@@ -1,6 +1,6 @@
 import { COREDEF } from '../core/builtins/coredef.js';
 import type { CoreDefRow } from '../core/builtins/coredef-types.js';
-import { claimOf } from '../core/builtins/overlay.js';
+import { claimOf, OVERLAID_COREDEF } from '../core/builtins/overlay.js';
 import {
   isValueType,
   namesOf,
@@ -75,6 +75,8 @@ const sameLength = (s: TypeshadeScalar): string =>
 
 const NAMED: Readonly<Record<string, readonly string[]>> = {
   atomicCompareExchangeWeak: ['location', 'compare', 'value'],
+  atomicStoreMax: ['location', 'value'],
+  atomicStoreMin: ['location', 'value'],
   arrayLength: ['xs'],
   ...Object.fromEntries(
     ['Load', 'Store', 'Add', 'Sub', 'Min', 'Max', 'And', 'Or', 'Xor', 'Exchange'].map((op) => [
@@ -116,7 +118,7 @@ function locationOverloadOf(
       case 'casResult':
         return `{ old_value: ${t.s}; exchanged: bool }`;
       case 'vec':
-        return undefined;
+        return /^[234]$/.test(t.n) && t.s === 'u32' ? `vec${t.n}u` : undefined;
     }
   };
   const params = types.params.map((t, i) => {
@@ -205,7 +207,7 @@ export function overloadOf(
 
 export function generatedOverloads(): ReadonlyMap<string, readonly string[]> {
   const out = new Map<string, string[]>();
-  for (const row of COREDEF.rows) {
+  for (const row of OVERLAID_COREDEF.rows) {
     if (row.kind !== 'fn' || claimOf(row, COREDEF.matchers)?.status !== 'SUPPORTED') continue;
     const overload = overloadOf(row);
     if (overload !== undefined) out.set(row.name, [...(out.get(row.name) ?? []), overload]);

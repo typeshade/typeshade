@@ -28,7 +28,7 @@ export { calleesOf, closureOf };
 import { wgslBackend } from './backends/wgsl.js';
 import { glslNamesOf, glslSourcesOf, type GlslSources } from './manifest/glsl-entries.js';
 import { emitModuleLowered, loweredWithPlugins, type EmitOptions, type ParenMode } from './emit.js';
-import { hostFeaturesFor } from './backend.js';
+import { featuresOf } from './manifest/features.js';
 import { reflect, type BindEntry, type BindGroup } from './reflect.js';
 import { reflectModule } from './reflect/module.js';
 import {
@@ -42,7 +42,7 @@ import {
   type PackGlVertex,
 } from './manifest-types.js';
 import { consoleBuffer, hasConsoleCall } from './passes/console-buffer.js';
-import { buildGlCompute } from './passes/gl-compute.js';
+import { glComputeOf } from './manifest/gl-compute.js';
 import type { Fp64Flavor } from './passes/fp64-lower.js';
 import type { OptLevel } from './passes/opt/index.js';
 import { toPortable } from './ir/portable.js';
@@ -345,7 +345,7 @@ const emittedWgsl = (
  * program again under them. A plugin is a function, which a manifest cannot record, so `ir` with
  * `plugins` is a `TypeError`.
  */
-// Implements: Rule 11.10
+// Implements: Rule 11.10, Rule 11.11
 // explicit emit configuration always runs its own pipeline, including validation/plugins.
 export function buildManifest(
   m: ModuleDecl,
@@ -515,7 +515,7 @@ export function buildManifest(
       type: o.type,
       default: o.default,
     })),
-    features: [...hostFeaturesFor(wgslBackend, r.requiredFeatures)],
+    ...featuresOf(r),
     ...recorded,
     ...(Object.keys(draws).length > 0 ||
     Object.keys(vertices).length > 0 ||
@@ -531,15 +531,6 @@ export function buildManifest(
     // The IR last, as `repack` adds it after the manifest it emits again.
     ...(options.ir === true ? { ir: toPortable(m, VERSION) } : {}),
   };
-}
-
-// Implements: Rule 11.11
-function glComputeOf(m: ModuleDecl, f: FuncDecl): PackGlCompute | { none: string } {
-  try {
-    return buildGlCompute(m, f.name);
-  } catch (e) {
-    return { none: e instanceof Error ? e.message : String(e) };
-  }
 }
 
 /** A manifest binding as the WebGL2 draw reads it. */

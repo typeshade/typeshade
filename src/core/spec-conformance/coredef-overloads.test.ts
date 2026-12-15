@@ -24,8 +24,13 @@ import { fileURLToPath } from 'node:url';
 import { SHADE_DTS } from '../../language-service/ambient.js';
 import { ATOMIC_INTRINSICS, BARRIER_INTRINSICS } from '../intrinsics.js';
 import { rowTypes } from '../builtins/row-types.js';
-import { NOT_WGSL, claimOf as claimOfRow, familyOf, type Claim } from '../builtins/overlay.js';
-import { COREDEF } from '../builtins/coredef.js';
+import {
+  NOT_WGSL,
+  OVERLAID_COREDEF,
+  claimOf as claimOfRow,
+  familyOf,
+  type Claim,
+} from '../builtins/overlay.js';
 import type { CoreDefRow } from '../builtins/coredef-types.js';
 import ts from 'typescript';
 import {
@@ -39,7 +44,7 @@ import {
 } from '../../testing/coredef-witness.js';
 
 const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), 'fixtures');
-const fixture = COREDEF;
+const fixture = OVERLAID_COREDEF;
 const textures = JSON.parse(readFileSync(join(FIXTURES, 'coredef-textures.json'), 'utf8')) as {
   sha256: string;
   rows: { fn: string; params: { type: string }[]; ret: string }[];

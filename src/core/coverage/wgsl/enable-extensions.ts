@@ -1,4 +1,4 @@
-import { gap, refused, type Row, typed } from '../model.js';
+import { gap, planned, refused, type Row, typed } from '../model.js';
 
 export const ENABLE_EXTENSIONS_ROWS: readonly Row[] = [
   {
@@ -6,9 +6,12 @@ export const ENABLE_EXTENSIONS_ROWS: readonly Row[] = [
     kind: 'WGSL enable extension',
     name: '`atomic_vec2u_min_max`',
     covers: ['wgsl:enableExtensions:atomic_vec2u_min_max'],
-    evidence: 'docs/roadmap.md:304',
-    webgpu: gap(9, 'roadmap After 1.0, docs/roadmap.md:304; no proposal names it', 640),
-    webgl2: gap(9, 'not supported yet on any tier; the WebGPU row is the open work', 640),
+    evidence: 'src/core/backends/wgsl.ts#WGSL_CAP_PROFILE.atomicVec2uMinMax',
+    webgpu: typed(
+      'src/compiler/ts/atomic-vec2u.test.ts',
+      'derived from atomic<vec2u>; surface §50; change 0194',
+    ),
+    webgl2: planned('0194', 'the pass-program form is milestone b of change 0194 (Rule 11.8)'),
   },
   {
     table: 'B',
