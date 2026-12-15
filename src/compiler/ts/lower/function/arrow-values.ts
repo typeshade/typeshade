@@ -3,7 +3,8 @@ import { type FuncDecl, type Stmt } from '../../../../core/ir/nodes.js';
 import { voidT, type ShaderType } from '../../../../core/ir/types.js';
 import { isIntegerWrittenRead } from '../../abstract-const.js';
 import { LoweringScope } from '../../context.js';
-import { isIntegerLiteralTree, reportIntLitRange, retargetIntLitCtx } from '../../lit-coerce.js';
+import { reportIntLitRange, retargetIntLitCtx } from '../../lit-coerce.js';
+import { isIntegerWrittenValue } from '../../integer-literal-tree.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import { type TsCompilerDiagnostic } from '../../diagnostic.js';
 import { withSpan } from '../../span.js';
@@ -36,7 +37,7 @@ export function inferredArrowValue(
   if (!lowered) return [];
   if (
     ts.isArrowFunction(expr.parent) &&
-    (isIntegerLiteralTree(expr) || isIntegerWrittenRead(expr) || readsUndecided(lowered))
+    (isIntegerWrittenValue(expr) || isIntegerWrittenRead(expr) || readsUndecided(lowered))
   ) {
     noteCallerDecided(sourceFile, expr.parent);
   }
