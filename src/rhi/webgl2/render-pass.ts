@@ -19,6 +19,7 @@ import { rebasedIndices } from './rebased-indices.js';
 import { setFirstInstance } from './first-instance.js';
 import { glVertexFormat } from './vertex-format.js';
 import { levelSize } from './texture-ops.js';
+import { refuseCompressedTarget } from '../compressed/blocks.js';
 
 function bindTexture(gl: GL, unit: number, tex: WebGLTexture, sampler: WebGLSampler): void {
   gl.activeTexture(gl.TEXTURE0 + unit);
@@ -42,6 +43,7 @@ interface Attachment {
 }
 
 function attachedLevel(view: GlView, role: string): number {
+  refuseCompressedTarget(view.texture.format);
   if (view.texture.mipLevelCount > 1 && view.mipLevelCount !== 1)
     throw new TypeError(
       `A ${role} attachment of ${String(view.mipLevelCount)} mip levels is not supported yet on the WebGL2 tier: it renders into one level. Make the view with view({ baseMipLevel, mipLevelCount: 1 }).`,

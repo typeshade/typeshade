@@ -4,6 +4,7 @@ import type { PassTargets, RenderPass } from '../runtime.js';
 import type { RhiColorAttachment, RhiTexture } from '../../rhi/rhi.js';
 import type { GlDrawing } from './drawing.js';
 import { refuseViewTargets } from '../texture-view.js';
+import { refuseCompressedPassTarget } from '../../rhi/compressed/blocks.js';
 import { GlTextureImpl } from './texture.js';
 import { GlPass } from './pass.js';
 
@@ -24,6 +25,7 @@ export function recordPass(
       const t = c.target;
       const common = { clearValue: c.clear, loadOp: c.load, storeOp: c.store } as const;
       if (t instanceof GlTextureImpl) {
+        refuseCompressedPassTarget(t.format);
         if (t.kind === 'depth')
           throw new TypeError(
             `pass(): colour target ${i} is a ${t.format} texture, which holds depth.`,
@@ -52,6 +54,7 @@ export function recordPass(
   let depth: { tex: RhiTexture; target: object; w: number; h: number } | undefined;
   if (pd !== undefined) {
     const t = pd.target;
+    if (t instanceof GlTextureImpl) refuseCompressedPassTarget(t.format);
     if (!(t instanceof GlTextureImpl) || t.kind !== 'depth')
       throw new TypeError(
         `pass(): the depth target on WebGL2 is a depth Texture of the runtime; got ${describe(t)}.`,
