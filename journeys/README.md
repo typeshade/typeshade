@@ -68,6 +68,14 @@ write an `rgba8uint` texture whole and then in a region, read it back, and load 
 compute entry. No value is held to a tolerance, since a write is a copy. The CPU oracle does not run
 it: the run is a host, not an entry.
 
+`mip-chain/` checks a texture of several mip levels against a plain-JavaScript reference (change
+0177). A host makes a 4 x 4 `rgba8unorm` texture of three levels, writes level 0, fills the others
+with `generateMipmaps()` and reads each level back: the filter rule keeps this format bit-exact, so
+WebGPU and WebGL2 give the same bytes. It reads the level count of a one-level `view()`, and samples
+a texture with a trilinear sampler (`mipmapFilter: 'linear'`) at the levels of detail 0 to 2. The
+sample at level 2 is exact (one texel). The mixes of two flat levels are held to one byte of 255.
+The CPU oracle does not run it: the run is a host, not an entry.
+
 ## A journey
 
 The import journey also checks private kernel input projection (change 0082): helper reads
