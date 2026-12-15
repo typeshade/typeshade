@@ -230,7 +230,6 @@ export class CpuTexture {
     return this.texels.subarray(this.#offsets[level]!, this.#offsets[level + 1]!);
   }
 
-  /** The size of level `level`; a level past the last one is the last level. */
   dimensions(level = 0): [number, number] {
     const l = this.#clamp(level);
     return [levelSize(this.width, l), levelSize(this.height, l)];
@@ -240,8 +239,6 @@ export class CpuTexture {
     return Math.min(Math.max(Math.trunc(level) || 0, 0), this.levels - 1);
   }
 
-  /** The texel at `[x, y]` of `level` as a `vec4`, the nearest texel inside for a coordinate
-   *  outside, and the last level for a level past it. */
   load(at: readonly number[], level = 0): number[] {
     const l = this.#clamp(level);
     const [w, h] = this.dimensions(l);
@@ -254,8 +251,6 @@ export class CpuTexture {
     return out;
   }
 
-  /** Store `value` at `[x, y]` of level 0, converted for the format; a coordinate outside is
-   *  dropped. */
   store(at: readonly number[], value: readonly number[]): void {
     const x = Math.trunc(at[0]!);
     const y = Math.trunc(at[1]!);

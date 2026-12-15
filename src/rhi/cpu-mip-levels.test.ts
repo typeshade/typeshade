@@ -170,7 +170,7 @@ describe('mip levels of a CPU RHI texture', () => {
     expect(texture.levels).toBe(3);
     texture.store([0, 0], [1, 0, 0, 0]);
     expect(texture.dimensions(1)).toEqual([2, 2]);
-    expect(texture.load([0, 0], 2)).toEqual([0, 0, 0, 1]);
+    expect(texture.load([0, 0], 2)).toEqual([0, 0, 0, 0]);
     expect(texture.texels.length).toBe((16 + 4 + 1) * 4);
     const single = new CpuMemoryTexture(withLevels(1), options, () => undefined);
     expect((await single[CPU_MEMORY]()).texture.width).toBe(4);

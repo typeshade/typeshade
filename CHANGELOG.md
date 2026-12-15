@@ -19,6 +19,15 @@ OD-6).
 
 ### Added
 
+- **A CPU texture has mip levels in kernels and the oracle** (change 0177, M5). `CpuTexture` takes a
+  level count. `textureLoad(t, c, level)` reads that level and `textureDimensions(t, level)` gives
+  `max(1, size >> level)`, where both dropped the level before. A level past the last one reads the
+  last level. `CpuMemoryTexture` exposes every level as kernel memory. Bundle budgets set to the
+  measured numbers: `typeshade/runtime` `bytes` +143, `split.initial` +210, `split.total` +210;
+  `typeshade/fuse` `bytes` +197, `split.initial` +4, `split.total` +182; `typeshade/algorithms`
+  `bytes` +169, `split.initial` +159, `split.total` +159; `typeshade/random` `bytes` +176,
+  `split.initial` +158, `split.total` +158. `EAGER_SLACK_BYTES` 6390 to 6401.
+
 - **The texts of `Texture.write()` and a journey for it** (change 0050, step W3). Surface §15 and
   §69 and Rule 11.11 now say how `write(data, { layer, mipLevel, origin, size })` and the `layer`
   option of `read()` and `readFloats()` work on the three tiers, what they refuse and how a write is
