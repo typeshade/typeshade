@@ -6,6 +6,8 @@ rules:
   - '6.2'
   - '8.21'
   - '10.1'
+  - '10.2'
+  - '10.3'
   - '10.5'
   - '11.8'
   - '11.10'
@@ -16,9 +18,14 @@ surface:
   - 50
   - 69
 exports:
+  - ALL_CAPABILITIES
+  - CapProfile
   - Capability
+  - CompileOptions
   - Pack
+  - PackGlCompute
   - Reflection
+  - ShaderType
 exports-removed: []
 codes: []
 examples: []
