@@ -19,14 +19,15 @@ import {
 import type { RhiBindResource, RhiBuffer, RhiRenderPass } from '../../rhi/rhi.js';
 import type { GlDrawing } from './drawing.js';
 import { checkGeometry, drawDirect, isIndirect, snapshotGeometry } from '../geometry.js';
-import { drawHostRecord } from './host-record.js';
+import { drawHostRecord, readHostRecord } from './host-record.js';
+import { indirectState } from '../indirect-geometry.js';
 import { checkGlGeometryLimits } from './geometry-limits.js';
 import { notPassRefusal } from '../program/host-pass-encoder.js';
 import type { Built, DrawRun } from './pipeline-types.js';
 import { textureOf, viewOf, samplerOf } from './draw-handles.js';
 import { levelOf } from '../texture-view.js';
 import { GlPass } from './pass.js';
-import { dataElemOf, fresh, bufferSource, packed } from './buffer-data.js';
+import { dataElemOf, fresh, bufferSource, once, packed } from './buffer-data.js';
 
 interface Bind {
   readonly index: number;
@@ -163,18 +164,22 @@ export class GlRenderPipelineImpl implements RenderPipeline {
           throw new TypeError('This Buffer was disposed; make a new one with array().');
         decide(state, layoutKind(layout), where, hostSite);
         residents.push(state);
-        binds.push({
-          index: s.index,
-          resource: (made) => {
-            const pack = () => packed(layout, state.host, b.name, where);
-            if (s.kind === 'block') return { buffer: fresh(rhi, made, 'uniform', pack()) };
-            return {
-              buffer: d.uploaded(state, 'data', pack, (size) =>
-                rhi.createBuffer({ size, usage: ['storage', 'copy-dst'], elem }),
-              ),
-            };
-          },
-        });
+        const pack = () => packed(layout, state.host, b.name, where);
+        const upload = () =>
+          d.uploaded(state, 'data', pack, (size) =>
+            rhi.createBuffer({ size, usage: ['storage', 'copy-dst'], elem }),
+          );
+        const settled = d.settled(state);
+        if (s.kind === 'block') {
+          const bytes = settled ? once(pack) : pack;
+          binds.push({
+            index: s.index,
+            resource: (made) => ({ buffer: fresh(rhi, made, 'uniform', bytes()) }),
+          });
+        } else {
+          const buffer = settled ? once(upload) : upload;
+          binds.push({ index: s.index, resource: () => ({ buffer: buffer() }) });
+        }
         continue;
       }
       const bytes = packed(layout, v, b.name, where);
@@ -191,6 +196,11 @@ export class GlRenderPipelineImpl implements RenderPipeline {
       const state = residentState(g);
       if (state !== undefined) residents.push(state);
     }
+    const stride = this.vs.vertex?.arrayStride;
+    const record =
+      isIndirect(geometry) && d.settled(indirectState(geometry))
+        ? readHostRecord(geometry, stride)
+        : undefined;
     const { pipeline, layout } = this.built;
     const run = (p: RhiRenderPass): void => {
       const made: RhiBuffer[] = [];
@@ -208,7 +218,8 @@ export class GlRenderPipelineImpl implements RenderPipeline {
       if (ib !== undefined) p.setIndexBuffer(ib.buffer, ib.format);
       if (blend !== undefined) p.setBlendConstant(blend);
       if (reference !== undefined) p.setStencilReference(reference);
-      if (isIndirect(geometry)) drawHostRecord(p, geometry, this.vs.vertex?.arrayStride);
+      if (isIndirect(geometry))
+        drawHostRecord(p, geometry, record ?? readHostRecord(geometry, stride));
       else drawDirect(p, geometry);
       for (const o of made) rhi.destroyBuffer(o);
     };

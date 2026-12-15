@@ -22,7 +22,7 @@ export class GlFrameImpl implements Frame {
   record(run: () => Promise<void> | void, written: readonly ResidentArrayState[]): void {
     if (this.#submitted)
       throw new TypeError('This frame was submitted already; make a new one with rt.frame().');
-    this.#runs.push(run);
+    this.#runs.push(written.length === 0 ? run : this.drawing.guarded(written, run));
     for (const s of written) this.#written.add(s);
   }
 

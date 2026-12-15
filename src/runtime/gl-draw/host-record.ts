@@ -8,24 +8,41 @@ function checkSpan(n: number, what: string, buffer: string, length: number | und
     throw new TypeError(`the record asks for ${n} ${what}, and the ${buffer} has ${length}.`);
 }
 
+export interface HostRecord {
+  readonly words: readonly number[];
+  readonly vertices: number | undefined;
+  readonly indices: number | undefined;
+}
+
+export function readHostRecord(
+  geometry: IndirectGeometry,
+  vertexStride: number | undefined,
+): HostRecord {
+  const at = recordOffset(geometry);
+  const view = indirectState(geometry).view() as ArrayLike<number>;
+  return {
+    words: Array.from({ length: recordWords(geometry) }, (_, i) => view[at + i]!),
+    vertices: vertexLength(geometry, vertexStride),
+    indices: indexLength(geometry),
+  };
+}
+
 export function drawHostRecord(
   pass: RhiRenderPass,
   geometry: IndirectGeometry,
-  vertexStride: number | undefined,
+  record: HostRecord,
 ): void {
   const indexed = geometry.indices !== undefined;
-  const words = recordWords(geometry);
-  const record = indirectState(geometry).view() as ArrayLike<number>;
-  const at = recordOffset(geometry);
-  const [count, instances, first] = [record[at]!, record[at + 1]!, record[at + 2]!];
-  const baseVertex = indexed ? record[at + 3]! | 0 : 0;
-  const firstInstance = record[at + words - 1]!;
+  const { words } = record;
+  const [count, instances, first] = [words[0]!, words[1]!, words[2]!];
+  const baseVertex = indexed ? words[3]! | 0 : 0;
+  const firstInstance = words[words.length - 1]!;
   if (indexed) {
-    checkSpan(first + count, 'indices', 'index buffer', indexLength(geometry));
+    checkSpan(first + count, 'indices', 'index buffer', record.indices);
     pass.drawIndexed(count, instances, first, baseVertex, firstInstance);
   } else {
     checkGlFirstVertex(first);
-    checkSpan(first + count, 'vertices', 'vertex buffer', vertexLength(geometry, vertexStride));
+    checkSpan(first + count, 'vertices', 'vertex buffer', record.vertices);
     pass.draw(count, instances, first, firstInstance);
   }
 }
