@@ -1,3 +1,4 @@
+import { COMPRESSION_EXTENSIONS } from './compressed/gl-internal-formats.js';
 import { describe, expect, it } from 'vitest';
 import type { RhiCompareFunction } from './rhi.js';
 import { webgl2Device } from './webgl2.js';
@@ -16,6 +17,7 @@ const PROBED = [
   'EXT_polygon_offset_clamp',
   'WEBGL_provoking_vertex',
   'WEBGL_draw_instanced_base_vertex_base_instance',
+  ...COMPRESSION_EXTENSIONS,
 ];
 
 const everything = Object.fromEntries(

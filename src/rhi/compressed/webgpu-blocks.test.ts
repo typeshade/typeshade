@@ -1,7 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { cpuDevice } from '../cpu.js';
-import { webgl2Device } from '../webgl2.js';
-import { fakeGl } from '../webgl2-fake-gl.js';
 import { webgpuDevice } from '../webgpu.js';
 
 function fake() {
@@ -252,19 +250,12 @@ describe('the edge of a level and the layers of a compressed texture', () => {
   });
 });
 
-describe('a compressed format on the tiers that do not hold it yet', () => {
+describe('a compressed format on the CPU tier', () => {
   const desc = {
     size: [4, 4, 1],
     format: 'bc1-rgba-unorm',
     usage: ['sampled', 'copy-dst'],
   } as const;
-
-  it('is refused on WebGL2 with the text "not supported yet"', () => {
-    const device = webgl2Device(fakeGl().gl);
-    expect(() => device.createTexture(desc)).toThrow(
-      new TypeError('bc1-rgba-unorm is not supported yet on WebGL2.'),
-    );
-  });
 
   it('is refused on the CPU tier with the text "not supported yet"', () => {
     expect(() => cpuDevice().createTexture(desc)).toThrow(
