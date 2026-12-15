@@ -3,7 +3,8 @@ import ts from 'typescript';
 import type { Expr } from '../../core/ir/nodes.js';
 import type { ShaderType } from '../../core/ir/types.js';
 import { isIntegerSelection, isIntegerWrittenValue } from './integer-literal-tree.js';
-import { fitsTarget, isIntScalar, retargetIntLitCtx } from './lit-coerce.js';
+import { foldNumericLit } from './fold-numeric-lit.js';
+import { isIntScalar, retargetIntLitCtx } from './lit-coerce.js';
 import { logicalTypeKey as typeKey } from './optional.js';
 import { selectArmNodes, stripParens } from './select-arms.js';
 
@@ -23,15 +24,21 @@ export function retargetIntegerSelection(
   return retypeStructure(expr, inner, target) ?? expr;
 }
 
+function literalValue(part: Expr): number | undefined {
+  if (part.op === 'unop' && part.a.op !== 'lit') {
+    const inner = literalValue(part.a);
+    return inner === undefined ? undefined : -inner;
+  }
+  const folded = foldNumericLit(part);
+  return folded.op === 'lit' && typeof folded.value === 'number' ? folded.value : undefined;
+}
+
 function retypeLeaf(part: Expr, partNode: ts.Expression, target: ShaderType): Expr {
   const typed = retargetIntLitCtx(part, partNode, target);
   if (typeKey(typed.type) === typeKey(target)) return typed;
-  return part.op === 'lit' &&
-    typeof part.value === 'number' &&
-    Number.isInteger(part.value) &&
-    fitsTarget(part.value, target) &&
-    isIntegerWrittenValue(partNode)
-    ? { op: 'lit', type: target, value: part.value }
+  const value = literalValue(part);
+  return value !== undefined && Number.isInteger(value) && isIntegerWrittenValue(partNode)
+    ? { op: 'lit', type: target, value }
     : typed;
 }
 

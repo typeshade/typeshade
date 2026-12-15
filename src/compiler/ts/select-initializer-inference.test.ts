@@ -436,6 +436,43 @@ ${use}
     });
   });
 
+  describe('a list of a select or a conditional beside a float', () => {
+    const LIST = 'TS8002';
+    const refusal =
+      '"const ys" takes its type from its list, whose elements must share one type: element 0 is an integer-written number and element 1 is f32. Declare the type: const ys: array<f32, 2> = [...].';
+
+    it.each([['[select(0, 1, c), y]'], ['[c ? 0 : 1, 1.5]']])(
+      'is refused as the literal list [0, 1.5] is (Rule 5.1): const ys = %s',
+      (list) => {
+        bothRefuse(program(`const ys = ${list};\nreturn ys[0] * y;`, 'f32'), LIST, refusal);
+      },
+    );
+  });
+
+  describe('a minus over a group, as the arm of a select that a u32 use decides', () => {
+    it.each([
+      ['select(-(1 + 2), 3, c)', '-3'],
+      ['select(1 - 4, 3, c)', '-3'],
+      ['select(-1, 3, c)', '-1'],
+    ])('gives the fit sentence of the folded value: let a = %s', (init, folded) => {
+      const halves = bothRefuse(
+        program(`let a = ${init};\nconst k: u32 = a;\nreturn k;`, 'u32'),
+        'TS8003',
+        `The value has to fit: ${folded} is outside u32, which holds 0 to 4294967295 (§13).`,
+      );
+      expect(typeOf(halves)).toBe('let a: u32');
+    });
+
+    it('takes a double minus over a group, whose value fits', () => {
+      const halves = bothTake(
+        program('let a = select(-(-(1 + 2)), 3, c);\nconst k: u32 = a;\nreturn k;', 'u32'),
+      );
+      expect(typeOf(halves)).toBe('let a: u32');
+      bothOracles(halves, true, 3);
+      bothOracles(halves, false, 3);
+    });
+  });
+
   describe('an array layer of a texture builtin', () => {
     const shadow = (statements: string): string => `"use typeshade";
 declare const shadowMap: texture_depth_2d_array;
