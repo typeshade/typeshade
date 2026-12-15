@@ -19,23 +19,19 @@ import { rebasedIndices } from './rebased-indices.js';
 import { setFirstInstance } from './first-instance.js';
 import { glVertexFormat } from './vertex-format.js';
 import { levelSize } from './texture-ops.js';
-import { bindTexture, bindView, restoreRanges, type PartialRange } from './texture-binding.js';
-import { refuseCompressedTarget } from '../compressed/blocks.js';
+import {
+  attachedLevel,
+  bindTexture,
+  bindView,
+  restoreRanges,
+  type PartialRange,
+} from './pass-textures.js';
 
 interface Attachment {
   readonly tex: WebGLTexture | 'screen';
   readonly kind: GlTextureKind;
   readonly a: RhiColorAttachment;
   readonly level: number;
-}
-
-function attachedLevel(view: GlView, role: string): number {
-  refuseCompressedTarget(view.texture.format);
-  if (view.texture.mipLevelCount > 1 && view.mipLevelCount !== 1)
-    throw new TypeError(
-      `A ${role} attachment of ${String(view.mipLevelCount)} mip levels is not supported yet on the WebGL2 tier: it renders into one level. Make the view with view({ baseMipLevel, mipLevelCount: 1 }).`,
-    );
-  return view.baseMipLevel;
 }
 
 export class GlRenderPass implements RhiRenderPass {

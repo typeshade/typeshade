@@ -34,8 +34,8 @@ OD-6).
   `createRenderPipelineSync`, because a frame records into an encoder that cannot wait for a
   pipeline, and the WebGL2 render pass restores the level range of a ranged view when it ends.
   `SamplerImpl` moves to `src/runtime/sampler-impl.ts`. Bundle (OD-18), measured on 2026-12-15 on
-  the merge with the M3 branch: `typeshade/runtime` `bytes` 210570 to 213722 (+3152), `split.initial` 72767 to 75503 (+2736),
-  `split.total` 212328 to 215244 (+2916). The eager-chunk slack rises from 6411 to 6419.
+  the merge of the M3 branch with `origin/main` `dbecd5d7d`: `typeshade/runtime` `bytes` 210565 to 213715 (+3150), `split.initial` 72715 to 75469 (+2754),
+  `split.total` 212256 to 215224 (+2968). The eager-chunk slack rises from 6411 to 6419.
 - **A `TextureView` is a pass target and a binding** (change 0177, milestone 3). `PassTargets.color`
   and `DepthAttachment.target` take a `Texture` or a `TextureView` of exactly one level, and the pass
   has the size of that level. A sampled binding takes a view of any range, and a storage binding
@@ -292,6 +292,9 @@ format: 'rgba8unorm' }, smooth: { magFilter: 'linear' } } })`. Bundle budgets se
 
 ### Changed
 
+- **The `typeshade/runtime` bytes budget is 209727** (change 0185, step I0, #2297). On `main` `4110311`
+  the moves of step I0 measure 209727 bytes, 8 over the budget of 209719. The budget is set to the
+  measured size (OD-18), under the ceiling of 211389. `split.initial` and `split.total` keep their budgets.
 - **The `typeshade/runtime` bytes budget is 206019** (change 0185, room for step I0). Step I0 moves
   the geometry buffer binding out of `src/runtime/program.ts` and the texture binding helpers out of
   `src/rhi/webgl2/render-pass.ts` (#2288). The move changes the module boundaries, and
