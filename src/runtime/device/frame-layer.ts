@@ -57,7 +57,7 @@ export class FrameLayer {
   frame(): Frame {
     const frame = this.#usable('frame()').frame();
     const submit = frame.submit.bind(frame);
-    this.#guard(frame, ['dispatch', 'pass'], 'a Frame');
+    this.#guard(frame, ['dispatch', 'pass', 'generateMipmaps'], 'a Frame');
     frame.submit = () => this.#submit(submit, 'a Frame');
     return frame;
   }

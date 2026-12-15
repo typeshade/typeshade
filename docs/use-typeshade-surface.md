@@ -11566,6 +11566,21 @@ await frame.submit(); // console lines print here
   level. A call's image still binds every level. `src/runtime/texture-view-targets.test.ts` pins
   the words.
 
+  `texture.generateMipmaps()` and `frame.generateMipmaps(texture)` fill levels 1 and up from level 0
+  (change 0177). A texel of a level is the mean of the texels of the level before it that it covers,
+  taken on each axis alone: 1 texel where the level before has 1, 2 where it is even, 3 where it is
+  odd, so every texel is read. `r8unorm`, `rg8unorm`, `rgba8unorm`, `bgra8unorm` and `rgb10a2unorm`
+  give the same bytes on every tier (the integer mean, rounded half up). The other colour formats
+  give the mean of the values a shader reads, which can differ in the last bit. An snorm, integer,
+  depth, stencil or compressed format, a 32-bit float format or `rg11b10ufloat` on a WebGL2
+  context that lacks `EXT_color_buffer_float`, a 16-bit float format on one with neither that nor
+  `EXT_color_buffer_half_float`, `rg11b10ufloat` on a WebGPU device without
+  `rg11b10ufloat-renderable`, and a texture of another device are refused with a `TypeError`. A
+  texture of one level has nothing to fill: after the format check the call does nothing, so a
+  one-level snorm texture is still refused. `frame.generateMipmaps()` is ordered
+  with the passes of its frame. `texture.generateMipmaps()` makes its own frame and submits it, so a
+  frame that is not yet submitted is not seen. `src/runtime/generate-mipmaps.test.ts` pins the words.
+
   A write is ordered as a read is ordered. A frame or a call that is submitted after `write()` sees
   the bytes. One that is submitted before it sees what the texture held. A `read()` or `readFloats()`
   that starts after the call reads the bytes, and one that starts before it reads what was there.

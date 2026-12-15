@@ -6,7 +6,8 @@ export const ADDRESS_MODE_TO_INDEX_FORMAT_ROWS: readonly Row[] = [
     kind: 'WebGPU enum',
     name: '`GPUAddressMode`',
     covers: ['GPUAddressMode'],
-    evidence: 'src/runtime/resources.ts#SamplerOptions|Sampler|ADDRESS',
+    evidence:
+      'src/runtime/resources.ts#SamplerOptions|Sampler; src/runtime/sampler-impl.ts#ADDRESS',
     note: '3 members. clamp, repeat, mirror',
     webgpu: typed('scripts/user-journey.ts'),
     webgl2: typed('scripts/user-journey.ts'),
@@ -129,7 +130,7 @@ export const ADDRESS_MODE_TO_INDEX_FORMAT_ROWS: readonly Row[] = [
     name: '`GPUCompareFunction`',
     covers: ['GPUCompareFunction'],
     evidence:
-      'src/runtime/program.ts#RenderState.depth|COMPARE_FUNCTIONS; src/runtime/resources.ts#SamplerOptions.compare|Sampler|ADDRESS',
+      'src/runtime/program.ts#RenderState.depth|COMPARE_FUNCTIONS; src/runtime/resources.ts#SamplerOptions.compare|Sampler; src/runtime/sampler-impl.ts#ADDRESS',
     note: '8 members. depth compare and sampler compare',
     webgpu: typed('scripts/compile-gate.ts'),
     webgl2: typed('scripts/compile-gate.ts'),
@@ -234,7 +235,8 @@ export const ADDRESS_MODE_TO_INDEX_FORMAT_ROWS: readonly Row[] = [
     kind: 'WebGPU enum',
     name: '`GPUFilterMode`',
     covers: ['GPUFilterMode'],
-    evidence: 'src/runtime/resources.ts#SamplerOptions|Sampler|ADDRESS',
+    evidence:
+      'src/runtime/resources.ts#SamplerOptions|Sampler; src/runtime/sampler-impl.ts#ADDRESS',
     note: '2 members.',
     webgpu: gap(
       15,

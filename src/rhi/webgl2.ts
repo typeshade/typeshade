@@ -251,6 +251,10 @@ class GlDevice implements RhiDevice {
     }
   }
 
+  createRenderPipelineSync(desc: RhiRenderPipelineDesc): RhiRenderPipeline {
+    return this.#pipeline(desc);
+  }
+
   #pipeline(desc: RhiRenderPipelineDesc): GlPipeline {
     const gl = this.native;
     this.state();

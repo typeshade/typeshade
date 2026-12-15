@@ -98,9 +98,8 @@ export interface RuntimeOptions<D extends object = object> {
   readonly emit?: ((manifest: Pack, options: { readonly console?: boolean }) => Pack) | undefined;
 }
 
-/** The tier a program runtime runs on (change 0054). This is the program runtime's own list. It
- *  is not `TIERS` (`../core/tiers.ts`), the tiers a call may run on, and it is written here on
- *  purpose: a tier that the call layer gains does not join this list with it (change 0042). */
+/** The tier a program runtime runs on (change 0054): its own list, not `TIERS` (`../core/tiers.ts`),
+ *  so a tier that the call layer gains does not join it (change 0042). */
 type RuntimeTier = 'webgpu' | 'webgl2';
 
 /** How `rt.load()` loads a program. */
@@ -216,6 +215,8 @@ export interface Frame {
     workgroups: number | readonly number[],
   ): void;
   pass(targets: PassTargets, record: (pass: RenderPass) => void): void;
+  /** Fill the mip levels of `texture` from level 0, ordered with this frame's passes; a texture of one level does nothing after the format check, and the refusals are those of `Texture.generateMipmaps` plus a texture of another device (a texture destroyed after the call is not checked again when the frame runs). */
+  generateMipmaps(texture: Texture): void;
   /** Submit the frame. The queue is given its commands before `submit()` returns its promise, so
    *  a texture read started right after it, while the promise is pending, reads the frame
    *  (`Texture.read`). It resolves once the queue has run the frame and the console lines of its
@@ -313,8 +314,7 @@ export class RuntimeImpl implements Runtime {
     return limitRemedy(this.#origin, this.#adapter, name, have);
   }
 
-  /** `'webgpu'`; on the CPU backend (change 0120, M3) `'cpu'`, which `Runtime.tier` names from
-   *  milestone M4, when a `Device` reaches this tier. */
+  /** `'webgpu'`; on the CPU backend (change 0120) `'cpu'`, which a `Device` names. */
   get tier(): RuntimeTier {
     return (this.rhi.backend === 'cpu' ? 'cpu' : 'webgpu') as RuntimeTier;
   }
