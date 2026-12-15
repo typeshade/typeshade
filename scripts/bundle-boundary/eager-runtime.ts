@@ -36,8 +36,10 @@ import { gzipSync } from 'node:zlib';
  *  Raised to 6410 on 2026-12-15 (change 0186, C2), the measured number: the WebGL2 compressed blocks.
  *  Raised to 6411 on 2026-12-15 (change 0177, M2), the measured number: the mip options and views.
  *  Raised to 6453 on 2026-12-15 (change 0186, C3), the measured number: the compression report and refusals of the device.
+ *  Raised to 6464 on 2026-12-15 (change 0185, I2), the measured number: the indirect form of a draw
+ *  and its new modules change the module boundaries.
  *  The bytes were not measured for each module. Lower it when a change brings the number down. */
-export const EAGER_SLACK_BYTES = 6453;
+export const EAGER_SLACK_BYTES = 6464;
 
 /** The most bytes of a module that only the eager chunk with the compiler holds. A module a
  *  runtime helper imports and the compiler uses more of brings a few hundred bytes. */

@@ -83,13 +83,13 @@ export class CpuRenderPass implements RhiRenderPass {
   drawIndirect(buffer: RhiBuffer, byteOffset: number): void {
     this.#push((s) => {
       const r = readDrawRecord(buffer, byteOffset, false);
-      draw(s, (k) => r.first + k, r.count, r.instances);
+      draw(s, (k) => r.first + k, r.count, r.instances, r.firstInstance);
     });
   }
   drawIndexedIndirect(buffer: RhiBuffer, byteOffset: number): void {
     this.#push((s) => {
       const r = readDrawRecord(buffer, byteOffset, true);
-      drawIndexedFrom(s, r.count, r.instances, r.first, r.baseVertex, 0);
+      drawIndexedFrom(s, r.count, r.instances, r.first, r.baseVertex, r.firstInstance);
     });
   }
   setViewport(
