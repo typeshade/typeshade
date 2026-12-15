@@ -17,17 +17,15 @@ export const LOAD_OP_TO_VERTEX_STEP_MODE_ROWS: readonly Row[] = [
     name: '`GPUMipmapFilterMode`',
     covers: ['GPUMipmapFilterMode'],
     evidence:
-      'src/runtime/resources.ts#SamplerImpl.constructor; src/rhi/webgl2/texture-ops.ts#createGlTexture~"texStorage2D"; src/rhi/webgl2/sampler-ops.ts#fill~"TEXTURE_MIN_FILTER"; changes/0050-texture-write.md:323-325, 331',
-    note: '2 members. follows filter; a chain to filter over is 0050 (WebGPU)',
-    webgpu: gap(
-      15,
-      'typed in code; no test reads it on this target (Rule 11.18): no test sets or reads a mipmap filter (src/runtime/resources.ts:313); also: planned (0050, draft): a mip chain to filter over',
-      645,
+      'src/runtime/resources.ts#SamplerOptions|Sampler; src/runtime/sampler-impl.ts#SamplerImpl; src/runtime/gl-draw/sampler.ts#GlSamplerImpl; src/rhi/webgpu/texture-ops.ts#createSampler; src/rhi/webgl2/sampler-ops.ts#createGlSampler; src/core/sampler-declaration.ts#SamplerState; src/core/reflect/sampler-state.ts#samplerStateOf',
+    note: '2 members. mipmapFilter is its own option; omitted, it follows filter (change 0177)',
+    webgpu: typed(
+      'src/rhi/rhi-conformance.runner.test.ts',
+      'SamplerOptions.mipmapFilter takes both members (change 0177 M1 and M2); the RHI conformance case "trilinear sampling at lod 0.5 blends two flat levels"; journeys/mip-chain',
     ),
-    webgl2: gap(
-      15,
-      'typed in code; no test reads it on this target (Rule 11.18): no test reads a mip filter on WebGL2 (`createSampler` of `GlDevice` in `src/rhi/webgl2.ts`); the sampler sets one filter for min and mag; a WebGL2 texture has one level (`createTexture` and `createSampler` of `GlDevice` in `src/rhi/webgl2.ts`); a mip chain to filter over: not supported yet on the WebGL2 tier, change 0050 covers WebGPU (changes/0050-texture-write.md:323-325, 331)',
-      645,
+    webgl2: typed(
+      'scripts/compile-gate.ts',
+      'SamplerOptions.mipmapFilter takes both members (change 0177 M1 and M2); the RHI leg (scripts/rhi-conformance-arm.ts): the RHI conformance case "trilinear sampling at lod 0.5 blends two flat levels" on WebGL2; journeys/mip-chain',
     ),
   },
   {

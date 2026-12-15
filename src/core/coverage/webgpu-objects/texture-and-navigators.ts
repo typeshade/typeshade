@@ -1,4 +1,4 @@
-import { andGap, gap, na, planned, raw, refused, type Row, typed } from '../model.js';
+import { andGap, gap, na, raw, refused, type Row, typed } from '../model.js';
 
 export const TEXTURE_AND_NAVIGATORS_ROWS: readonly Row[] = [
   {
@@ -6,16 +6,23 @@ export const TEXTURE_AND_NAVIGATORS_ROWS: readonly Row[] = [
     kind: 'WebGPU interface member',
     name: '`GPUTexture.createView()`',
     covers: ['GPUTexture.createView'],
-    evidence: 'src/runtime/resources.ts#Texture.texture',
+    evidence: 'src/runtime/resources.ts#Texture.texture|Texture.view|TextureView',
     webgpu: andGap(
-      raw('Texture.texture', 'Texture.texture.createView()'),
+      typed(
+        'src/runtime/texture-view-targets.test.ts',
+        'texture.view({ baseMipLevel, mipLevelCount }) is a range of mip levels (change 0177 M2 and M3); also: raw (Texture.texture.createView())',
+      ),
       6,
-      'no typed spelling makes a layered or mip view',
+      'no typed spelling makes a layered view',
       637,
     ),
-    webgl2: gap(
+    webgl2: andGap(
+      typed(
+        'src/runtime/texture-view-targets.test.ts',
+        'texture.view({ baseMipLevel, mipLevelCount }) is a range of mip levels, as the level range of one texture (change 0177 M2 and M3)',
+      ),
       6,
-      "not supported yet on the WebGL2 tier: a view of a mip or layer range can be given by the texture's base and max level and the layer index",
+      'no typed spelling makes a layered view; one texture has one level range, so a draw takes one range of it (change 0177)',
       637,
     ),
   },
@@ -90,12 +97,14 @@ export const TEXTURE_AND_NAVIGATORS_ROWS: readonly Row[] = [
     name: '`GPUTexture.mipLevelCount`',
     covers: ['GPUTexture.mipLevelCount'],
     evidence:
-      'changes/0050-texture-write.md:38; changes/0050-texture-write.md:58; changes/0050-texture-write.md:331',
-    webgpu: planned('0050'),
-    webgl2: gap(
-      6,
-      'the mip level count of a texture: not supported yet on the WebGL2 tier; the typed form is not written (Rule 11.11); 0050 leaves the WebGL2 tier unchanged (changes/0050-texture-write.md:331)',
-      637,
+      'src/runtime/resources.ts#Texture.mipLevelCount|TextureImpl.mipLevelCount; src/runtime/gl-draw/texture.ts#GlTextureImpl.mipLevelCount',
+    webgpu: typed(
+      'scripts/user-journey.ts',
+      'Texture.mipLevelCount; journeys/mip-chain (change 0177)',
+    ),
+    webgl2: typed(
+      'scripts/user-journey.ts',
+      'Texture.mipLevelCount; journeys/mip-chain (change 0177)',
     ),
   },
   {
@@ -189,7 +198,7 @@ export const TEXTURE_AND_NAVIGATORS_ROWS: readonly Row[] = [
     ),
     webgl2: gap(
       6,
-      "not supported yet on the WebGL2 tier: a view of a mip or layer range can be given by the texture's base and max level and the layer index",
+      'not supported yet on the WebGL2 tier: a view with this member (a range of mip levels is texture.view(), change 0177)',
       637,
     ),
   },
@@ -201,14 +210,21 @@ export const TEXTURE_AND_NAVIGATORS_ROWS: readonly Row[] = [
     evidence:
       'src/runtime/runtime.ts#PassTargets.color; src/runtime/program.ts#ProgramImpl~"{ native: v }"; src/runtime/runtime/frame.ts#viewOf',
     webgpu: andGap(
-      raw('GPUTextureView', 'a view the host made binds and attaches'),
+      typed(
+        'src/runtime/texture-view-targets.test.ts',
+        'a TextureView of one level is a pass target and a storage binding, and a range is a sampled binding (change 0177 M3); also: raw (GPUTextureView): a view the host made binds and attaches',
+      ),
       6,
-      'no typed view with this member',
+      'a TextureView holds a range of mip levels only: no format, dimension, aspect or layer range',
       637,
     ),
-    webgl2: gap(
+    webgl2: andGap(
+      typed(
+        'src/runtime/texture-view-targets.test.ts',
+        'a TextureView of one level is a pass target and a storage binding, and a range is a sampled binding (change 0177 M3)',
+      ),
       6,
-      "not supported yet on the WebGL2 tier: a view of a mip or layer range can be given by the texture's base and max level and the layer index",
+      'a TextureView holds a range of mip levels only: no format, dimension, aspect or layer range',
       637,
     ),
   },

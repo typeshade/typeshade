@@ -21,11 +21,11 @@ export const TEXTURES_ROWS: readonly Row[] = [
     ],
     evidence:
       'src/rhi/webgl2.ts#bindTexture~"activeTexture"|dataTexture~"texSubImage2D"; src/runtime/gl-draw/texture.ts#GlTextureImpl~"createTexture"; src/rhi/white-texture.ts#whiteTexture~"writeTexture" (the _fp64 guard texture, written once); changes/0050-texture-write.md',
-    note: 'rt.texture() makes a 2D texture in any WebGPU-named format WebGL2 has; the host writes bytes into a region of it with Texture.write() as texSubImage2D (change 0050), and mipmaps are not supported yet on the WebGL2 tier (change 0177); copies between textures and texParameter (LOD, compare) have no typed form. The sRGB formats (EXT_sRGB is core in WebGL2; `specOf` of `src/rhi/webgl2.ts`) and the cube faces are covered by this row; the WebGL2 route to a cube texture is in the Textures 3D / array row',
+    note: 'rt.texture() makes a 2D texture in any WebGPU-named format WebGL2 has; the host writes bytes into a region of it with Texture.write() as texSubImage2D (change 0050), and a texture of several levels (mipLevelCount) is filled by generateMipmaps(), which draws the chain and calls no generateMipmap (change 0177); copies between textures and texParameter (compare) have no typed form. The sRGB formats (EXT_sRGB is core in WebGL2; `specOf` of `src/rhi/webgl2.ts`) and the cube faces are covered by this row; the WebGL2 route to a cube texture is in the Textures 3D / array row',
     webgpu: andGap(
       typed(
         'scripts/compile-gate.ts',
-        'Texture.write() writes a region (src/runtime/host-texture-write.test.ts, change 0050); also: planned (0177: mipmaps); raw (copyTextureToTexture on Frame.encoder)',
+        'Texture.write() writes a region (src/runtime/host-texture-write.test.ts, change 0050); Texture.generateMipmaps() fills the levels (change 0177 M4, src/runtime/generate-mipmaps.test.ts, journeys/mip-chain); raw (copyTextureToTexture on Frame.encoder)',
       ),
       6,
       'rt.texture() has no cube option; roadmap row 12 names texture_cube (docs/roadmap.md:225)',
@@ -34,10 +34,10 @@ export const TEXTURES_ROWS: readonly Row[] = [
     webgl2: andGap(
       typed(
         'scripts/compile-gate.ts',
-        'Texture.write() writes a region as texSubImage2D (src/rhi/webgl2-texture-region.test.ts, change 0050)',
+        'Texture.write() writes a region as texSubImage2D (src/rhi/webgl2-texture-region.test.ts, change 0050); Texture.generateMipmaps() fills the levels (change 0177 M4, src/rhi/webgl2-mip.test.ts, journeys/mip-chain)',
       ),
       6,
-      'copyTexSubImage2D and texParameter have no typed form; mipmaps: not supported yet on the WebGL2 tier, change 0177 (changes/0177-mip-levels-of-a-runtime-texture.md)',
+      'copyTexSubImage2D and texParameter have no typed form',
       637,
     ),
   },

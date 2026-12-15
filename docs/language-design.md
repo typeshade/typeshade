@@ -2022,16 +2022,16 @@ The counts below cover all four tables. A sub-gap is not counted here; the gap r
 
 | Table | Target | typed | raw | refused | planned | gap | n/a | rows |
 | ----- | ------ | ----- | --- | ------- | ------- | --- | --- | ---- |
-| A     | WebGPU | 184   | 106 | 0       | 47      | 72  | 21  | 430  |
-| A     | WebGL2 | 142   | 13  | 9       | 0       | 135 | 131 | 430  |
+| A     | WebGPU | 195   | 100 | 0       | 45      | 69  | 21  | 430  |
+| A     | WebGL2 | 153   | 11  | 9       | 0       | 126 | 131 | 430  |
 | B     | WebGPU | 240   | 0   | 12      | 0       | 39  | 3   | 294  |
 | B     | WebGL2 | 220   | 0   | 18      | 0       | 41  | 15  | 294  |
 | C     | WebGPU | 96    | 0   | 0       | 1       | 23  | 14  | 134  |
 | C     | WebGL2 | 102   | 0   | 0       | 0       | 23  | 9   | 134  |
 | D     | WebGPU | 29    | 12  | 0       | 2       | 14  | 22  | 79   |
 | D     | WebGL2 | 28    | 11  | 4       | 0       | 25  | 11  | 79   |
-| all   | WebGPU | 549   | 118 | 12      | 50      | 148 | 60  | 937  |
-| all   | WebGL2 | 492   | 24  | 31      | 0       | 224 | 166 | 937  |
+| all   | WebGPU | 560   | 112 | 12      | 48      | 145 | 60  | 937  |
+| all   | WebGL2 | 503   | 22  | 31      | 0       | 215 | 166 | 937  |
 
 17 capabilities are flagged WebGL2-only. Each enters the surface by the door it names (Rule 11.16).
 

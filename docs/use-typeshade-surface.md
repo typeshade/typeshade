@@ -6593,6 +6593,12 @@ A storage texture and a multisampled one have exactly one level, so there is no 
 for, and the extra argument is refused where it is written rather than emitted for Tint to
 reject.
 
+On the CPU oracle a `CpuTexture` holds the mip levels of the texture it stands for (change 0177),
+and `textureLoad(t, c, level)` and `textureDimensions(t, level)` read that level. WGSL forces no
+result for a level outside the texture, so the oracle takes one of the results it allows, as it
+does for a coordinate outside the texture (§33): a level past the last reads the last level, and
+a negative or NaN level reads level 0.
+
 ### The storage format that is not core
 
 The format list is the set a device stores to with NOTHING requested, because a format outside
