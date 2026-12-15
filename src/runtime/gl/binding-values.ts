@@ -3,6 +3,8 @@ import type { Pack, PackBinding } from '../../core/manifest-types.js';
 import type { RhiDevice, RhiSampler } from '../../rhi/rhi.js';
 import type { ResidentArrayState } from '../../core/resident.js';
 import { GlTextureImpl } from '../gl-draw/texture.js';
+import { oneMip } from '../../core/one-mip.js';
+import { refuseTextureView } from '../texture-view.js';
 import type { GlDrawing } from '../gl-draw/drawing.js';
 
 export type Given =
@@ -44,6 +46,7 @@ export function storageOf(
     throw new TypeError(
       `${where} is an array, and a Texture of the WebGL2 runtime is 2D: the WebGL2 tier binds a texture_storage_2d_array to no texture yet.`,
     );
+  refuseTextureView(v, where);
   if (!(v instanceof GlTextureImpl))
     throw new TypeError(
       `${where} takes a Texture of the runtime, made with { format: '${b.resource.storageFormat ?? '?'}' }; got ${describe(v)}. A host's own texture is not supported yet on the WebGL2 tier (Rule 11.8); the dispatch needs the size that a Texture of the runtime carries.`,
@@ -52,7 +55,12 @@ export function storageOf(
     throw new TypeError(
       `${where} takes a ${b.resource.storageFormat ?? '?'} texture; this one is ${v.format}.`,
     );
-  return { kind: 'storage', texture: v.texture, width: v.width, height: v.height };
+  return oneMip(where, v, {
+    kind: 'storage',
+    texture: v.texture,
+    width: v.width,
+    height: v.height,
+  });
 }
 
 export function packWords(layout: Layout, v: unknown, name: string): Uint32Array {

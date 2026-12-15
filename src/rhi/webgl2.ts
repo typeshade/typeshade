@@ -184,8 +184,7 @@ class GlDevice implements RhiDevice {
   }
 
   createTexture(desc: RhiTextureDesc): RhiTexture {
-    this.state();
-    return createGlTexture(this.native, this.#handles, desc);
+    return createGlTexture(this.native, this.#handles, desc, this.state().extensions);
   }
 
   writeTexture(texture: RhiTexture, data: ArrayBufferView, region: RhiTextureWrite): void {
