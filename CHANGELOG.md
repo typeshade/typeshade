@@ -35,6 +35,7 @@ OD-6).
   `split.initial` 69836 to 69863 (+27), `split.total` 71575 to 71602 (+27). `typeshade/random`
   `bytes` 53552 to 53558 (+6), `split.initial` 52692 to 52719 (+27), `split.total` 53103 to 53130
   (+27). No ceiling is passed.
+- **The bundle ceilings are set again** (change 0186, step C3; OD-18, amended 2026-12-14). `bun run bake:bundle-ceiling` ran on the merge commit `d030c3be4` of 2026-12-15 (reference of `scripts/bundle-ceiling.json`), because the `typeshade/runtime` `split.initial` of 73896 passed its ceiling of 73738. Ceilings, before to after: `typeshade/runtime` bytes 214921 to 218116, split.initial 73738 to 76112, split.total 216675 to 219860; `typeshade/emit` unchanged; `typeshade/fuse` bytes 135181 to 135504, split.initial 18451 to 18501, split.total 135699 to 136048; `typeshade/algorithms` bytes 74514 to 74852, split.initial 71931 to 72261, split.total 73722 to 74052; `typeshade/random` bytes 55158 to 55514, split.initial 54272 to 54616, split.total 54696 to 55040.
 - **`device.textureCompression` and compressed textures on the host** (change 0186, step C3). A
   `Device` reports the families of compressed formats it holds (`'bc'`, `'etc2'`, `'astc'`), from
   `rhi.caps.hasFeature`: the three `texture-compression-*` features on WebGPU, the extensions on
