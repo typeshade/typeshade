@@ -186,12 +186,12 @@ export const STENCIL_AND_TEXEL_COPY_ROWS: readonly Row[] = [
       'src/runtime/resources.ts#TextureImpl.destroy; src/rhi/webgl2.ts#GlDevice.readTexture|readTexels~"gl.readPixels("',
     webgpu: typed(
       'src/runtime/host-texture-write.test.ts',
-      'read({ layer }) and write(data, { layer }) copy one layer of level 0; also journeys/texture-write',
+      'read({ layer }) and write(data, { layer }) copy one layer of one level; also journeys/texture-write',
     ),
     webgl2: andGap(
       typed(
         'src/rhi/webgl2-texture-region.test.ts',
-        'read({ layer }) and write(data, { layer }) copy layer 0; also journeys/texture-write',
+        'read({ layer }) and write(data, { layer }) copy layer 0 of one level; also journeys/texture-write',
       ),
       6,
       'a layer past 0: the tier makes no layered texture yet (changes/0050-texture-write.md:243)',
@@ -204,16 +204,14 @@ export const STENCIL_AND_TEXEL_COPY_ROWS: readonly Row[] = [
     name: '`GPUTexelCopyTextureInfo.mipLevel`',
     covers: ['GPUTexelCopyTextureInfo.mipLevel'],
     evidence:
-      'src/runtime/resources.ts#TextureImpl.destroy; src/rhi/webgl2.ts#GlDevice.readTexture|readTexels~"gl.framebufferTexture2D(gl.READ_FRAMEBUFFER"',
-    webgpu: gap(
-      6,
-      'read() and write() take mipLevel, 0 when omitted, and refuse a level past the mipLevelCount of the texture (change 0177 M2) (changes/0050-texture-write.md:388)',
-      637,
+      'src/runtime/resources.ts#TextureImpl.read|TextureImpl.write; src/runtime/gl-draw/texture.ts#GlTextureImpl.read|GlTextureImpl.write; src/rhi/webgl2/texture-ops.ts#readGlTexture|writeGlTexture',
+    webgpu: typed(
+      'scripts/user-journey.ts',
+      'read() and write() take mipLevel, 0 when omitted, and refuse a level past the mipLevelCount of the texture (change 0177 M2); journeys/mip-chain',
     ),
-    webgl2: gap(
-      6,
-      'read() and write() take mipLevel, 0 when omitted, and refuse a level past the mipLevelCount of the texture (change 0177 M2); the RHI takes a level (`readGlTexture` and `writeGlTexture` of `src/rhi/webgl2/texture-ops.ts`, change 0177 M1) (changes/0050-texture-write.md:388)',
-      637,
+    webgl2: typed(
+      'scripts/user-journey.ts',
+      'read() and write() take mipLevel, 0 when omitted, and refuse a level past the mipLevelCount of the texture (change 0177 M1 and M2); journeys/mip-chain',
     ),
   },
   {
@@ -244,13 +242,13 @@ export const STENCIL_AND_TEXEL_COPY_ROWS: readonly Row[] = [
     evidence:
       'src/runtime/resources.ts#TextureImpl.destroy; src/runtime/gl-draw/texture.ts#GlTextureImpl.readFloats; src/rhi/webgl2.ts#BLIT_VS|depthToColour',
     webgpu: andGap(
-      typed('src/runtime/runtime.test.ts', 'read() copies level 0 of one layer'),
+      typed('src/runtime/runtime.test.ts', 'read() copies one level of one layer'),
       6,
       'the stencil-only aspect has no typed spelling; the runtime copies only the depth-only aspect of depth32float (src/rhi/webgpu.ts:323)',
       637,
     ),
     webgl2: andGap(
-      typed('scripts/compile-gate.ts', 'read() copies level 0 of one layer'),
+      typed('scripts/compile-gate.ts', 'read() copies one level of one layer'),
       6,
       'the stencil-only aspect has no typed spelling; WebGL2 reads depth through a copy to r32float and refuses other depth formats (`GlTextureImpl.readFloats` of `src/runtime/gl-draw/texture.ts`; `depthToColour` of `src/rhi/webgl2.ts`)',
       637,

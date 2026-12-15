@@ -19,7 +19,7 @@ export const PIXEL_STORE_AND_SAMPLERS_ROWS: readonly Row[] = [
         'call-layer image upload; the RHI write sets the unpack alignment (src/rhi/webgl2-formats.test.ts, change 0050)',
       ),
       6,
-      'mipmaps: not supported yet on the WebGL2 tier, change 0177 (changes/0177-mip-levels-of-a-runtime-texture.md); an image source for Texture.write() is open work (changes/0050-texture-write.md:242)',
+      'an image source for Texture.write() is open work (changes/0050-texture-write.md:242)',
       637,
     ),
   },
@@ -50,25 +50,15 @@ export const PIXEL_STORE_AND_SAMPLERS_ROWS: readonly Row[] = [
       'webgl:WebGL2RenderingContextBase.samplerParameteri',
     ],
     evidence:
-      'src/runtime/resources.ts#SamplerOptions|Sampler; src/runtime/sampler-impl.ts#ADDRESS; src/rhi/webgl2.ts (samplerParameteri)',
-    note: 'filter, address and compare are typed; the LOD clamps have no typed form; anisotropy is its own row',
-    webgpu: andGap(
-      typed(
-        'journeys/engine/engine.mjs',
-        'also: raw (GPUSampler): a host GPUSampler that carries the clamps is bound as is',
-      ),
-      6,
-      'lodMinClamp and lodMaxClamp have no typed form',
-      637,
+      'src/runtime/resources.ts#SamplerOptions|Sampler; src/runtime/sampler-impl.ts#ADDRESS|SamplerImpl; src/rhi/webgl2/sampler-ops.ts#createGlSampler',
+    note: 'filter, mipmapFilter, address, compare and the LOD clamps are typed (change 0177); anisotropy is its own row',
+    webgpu: typed(
+      'journeys/engine/engine.mjs',
+      'also: mipmapFilter, lodMinClamp and lodMaxClamp (change 0177, src/rhi/rhi-conformance.runner.test.ts; journeys/mip-chain for mipmapFilter); raw (GPUSampler): a host GPUSampler is bound as is',
     ),
-    webgl2: andGap(
-      typed(
-        'src/core/gl-compute.test.ts',
-        'also: raw (WebGLSampler): a host WebGLSampler that carries the clamps is bound as is',
-      ),
-      6,
-      'the LOD clamps have no typed form',
-      637,
+    webgl2: typed(
+      'src/core/gl-compute.test.ts',
+      'also: mipmapFilter, lodMinClamp and lodMaxClamp as samplerParameteri and samplerParameterf (change 0177, scripts/compile-gate.ts; journeys/mip-chain for mipmapFilter); raw (WebGLSampler): a host WebGLSampler is bound as is',
     ),
   },
   {

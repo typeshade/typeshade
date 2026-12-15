@@ -31,6 +31,17 @@ OD-6).
   `src/runtime/draw-record.order.test.ts` pins the order on the three tiers. Proposal 0185 gets its
   Amendment A1 and the records of steps I0 to I4. No change to code that ships, so no budget changes.
 - **The bundle ceilings are set again** (change 0177, milestone 4; OD-18, amended 2026-12-14). `bun run bake:bundle-ceiling` ran on the merge commit `4fba1160c` of 2026-12-15 (reference of `scripts/bundle-ceiling.json`), because the `typeshade/runtime` `split.initial` of 76813 passed its ceiling of 76112 on that merge. Ceilings, before to after: `typeshade/runtime` bytes 218116 to 221482, split.initial 76112 to 79117, split.total 219860 to 223122; `typeshade/emit`, `typeshade/fuse`, `typeshade/algorithms` and `typeshade/random` are unchanged.
+- **The records of change 0177** (milestone 6). The coverage rows of F18 are `typed` on both targets:
+  `GPUTextureDescriptor.mipLevelCount`, `GPUTexture.mipLevelCount`, the `baseMipLevel` and
+  `mipLevelCount` of a view, `GPUSamplerDescriptor.mipmapFilter`, `lodMinClamp` and `lodMaxClamp`,
+  `GPUMipmapFilterMode` and `GPUTexelCopyTextureInfo.mipLevel`, with the sub-gap that a view has no
+  format, dimension, aspect or layer range. The journey `journeys/mip-chain` makes a chain,
+  generates it, reads each level and samples it trilinear on WebGPU and WebGL2. Surface §46 states
+  the level of `textureLoad` and `textureDimensions` on the CPU oracle. The proposal records the
+  implementing pull requests, the validation, the deviations of M1 to M5 with their disposition and
+  the open items, and its status is `implemented`. No bundle number changes (no file of the bundles is
+  edited; `bun scripts/bundle-boundary.ts` passes).
+- **The bundle ceilings are set again** (change 0177, milestone 4; OD-18, amended 2026-12-14). `bun run bake:bundle-ceiling` ran on the merge commit `4fba1160c` of 2026-12-15 (reference of `scripts/bundle-ceiling.json`), because the `typeshade/runtime` `split.initial` of 76813 passed its ceiling of 76112. Ceilings, before to after: `typeshade/runtime` bytes 218116 to 221482, split.initial 76112 to 79117, split.total 219860 to 223122; `typeshade/emit`, `typeshade/fuse`, `typeshade/algorithms` and `typeshade/random` are unchanged.
 - **A texture fills its mip levels** (change 0177, milestone 4). `texture.generateMipmaps()` and
   `frame.generateMipmaps(texture)` fill levels 1 and up from level 0 on the three tiers. A texel of a
   level is the mean of the texels of the level before it that it covers, taken on each axis alone,

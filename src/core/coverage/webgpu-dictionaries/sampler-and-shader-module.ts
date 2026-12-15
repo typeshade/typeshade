@@ -68,7 +68,7 @@ export const SAMPLER_AND_SHADER_MODULE_ROWS: readonly Row[] = [
       'src/runtime/resources.ts#SamplerOptions|Sampler; src/runtime/sampler-impl.ts#ADDRESS|SamplerImpl; src/rhi/webgpu/texture-ops.ts#createSampler; src/rhi/webgl2/sampler-ops.ts#fill~"magFilter"; src/core/sampler-declaration.ts#SamplerState; src/core/reflect/sampler-state.ts#samplerStateOf',
     webgpu: gap(
       15,
-      'typed in code; no test reads it on this target (Rule 11.18): every sample is at a texel centre or a uniform clear, so nearest and linear give one frame; filter, address (one word for U, V and W), compare; one filter for mag, min and mip; separate filters have no spelling (src/runtime/resources.ts:308-313)',
+      'typed in code; no test reads it on this target (Rule 11.18): every sample is at a texel centre or a uniform clear, so nearest and linear give one frame; filter, address (one word for U, V and W), compare; one filter for mag and min, and mipmapFilter of its own (change 0177); separate mag and min filters have no spelling (src/runtime/resources.ts:308-313)',
       645,
     ),
     webgl2: typed(
@@ -85,7 +85,7 @@ export const SAMPLER_AND_SHADER_MODULE_ROWS: readonly Row[] = [
       'src/runtime/resources.ts#SamplerOptions|Sampler; src/runtime/sampler-impl.ts#ADDRESS|SamplerImpl; src/rhi/webgpu/texture-ops.ts#createSampler; src/rhi/webgl2/sampler-ops.ts#createGlSampler~"minFilter"; src/core/sampler-declaration.ts#SamplerState; src/core/reflect/sampler-state.ts#samplerStateOf',
     webgpu: gap(
       15,
-      'typed in code; no test reads it on this target (Rule 11.18): every sample is at a texel centre or a uniform clear, so nearest and linear give one frame; filter, address (one word for U, V and W), compare; one filter for mag, min and mip; separate filters have no spelling (src/runtime/resources.ts:308-313)',
+      'typed in code; no test reads it on this target (Rule 11.18): every sample is at a texel centre or a uniform clear, so nearest and linear give one frame; filter, address (one word for U, V and W), compare; one filter for mag and min, and mipmapFilter of its own (change 0177); separate mag and min filters have no spelling (src/runtime/resources.ts:308-313)',
       645,
     ),
     webgl2: typed(
@@ -99,16 +99,14 @@ export const SAMPLER_AND_SHADER_MODULE_ROWS: readonly Row[] = [
     name: '`GPUSamplerDescriptor.mipmapFilter`',
     covers: ['GPUSamplerDescriptor.mipmapFilter'],
     evidence:
-      'src/runtime/resources.ts#SamplerOptions|Sampler; src/runtime/sampler-impl.ts#ADDRESS|SamplerImpl; src/rhi/webgl2/sampler-ops.ts#createGlSampler (the RHI sampler reads mipmapFilter since change 0177 M1); changes/0050-texture-write.md:323-325, 331; src/core/sampler-declaration.ts#SamplerState; src/core/reflect/sampler-state.ts#samplerStateOf',
-    webgpu: gap(
-      15,
-      'typed in code; no test reads it on this target (Rule 11.18): rt.texture makes one level, so the mip filter cannot change a frame (src/runtime/resources.ts:313); filter, address (one word for U, V and W), compare; one filter for mag, min and mip; separate filters have no spelling (src/runtime/resources.ts:308-313)',
-      645,
+      'src/runtime/resources.ts#SamplerOptions|Sampler; src/runtime/sampler-impl.ts#SamplerImpl; src/runtime/gl-draw/sampler.ts#GlSamplerImpl; src/rhi/webgpu/texture-ops.ts#createSampler; src/rhi/webgl2/sampler-ops.ts#createGlSampler; src/core/sampler-declaration.ts#SamplerState; src/core/reflect/sampler-state.ts#samplerStateOf',
+    webgpu: typed(
+      'src/rhi/rhi-conformance.runner.test.ts',
+      'SamplerOptions.mipmapFilter (change 0177 M1 and M2); the RHI conformance case "trilinear sampling at lod 0.5 blends two flat levels"; journeys/mip-chain',
     ),
-    webgl2: gap(
-      15,
-      'typed in code; no test reads it on this target (Rule 11.18): no WebGL2 texture a test samples has mip levels (`createSampler` of `GlDevice` in `src/rhi/webgl2.ts`); filter, address (one word for U, V and W), compare; a mip chain to filter over: not supported yet on the WebGL2 tier, change 0050 covers WebGPU (changes/0050-texture-write.md:323-325, 331)',
-      645,
+    webgl2: typed(
+      'scripts/compile-gate.ts',
+      'SamplerOptions.mipmapFilter (change 0177 M1 and M2); the RHI leg (scripts/rhi-conformance-arm.ts): the RHI conformance case "trilinear sampling at lod 0.5 blends two flat levels" on WebGL2; journeys/mip-chain',
     ),
   },
   {
@@ -117,24 +115,14 @@ export const SAMPLER_AND_SHADER_MODULE_ROWS: readonly Row[] = [
     name: '`GPUSamplerDescriptor.lodMinClamp`',
     covers: ['GPUSamplerDescriptor.lodMinClamp'],
     evidence:
-      'src/runtime/resources.ts#SamplerImpl; src/rhi/webgl2.ts#GlDevice.fromNative~"WebGLSampler"; src/core/sampler-declaration.ts#SamplerState; src/core/reflect/sampler-state.ts#samplerStateOf',
-    webgpu: andGap(
-      raw(
-        'GPUSampler',
-        'the host makes a GPUSampler with the clamp; a host GPUSampler is bound as is',
-      ),
-      6,
-      'lodMinClamp has no typed sampler option; SamplerOptions has none',
-      637,
+      'src/runtime/resources.ts#SamplerOptions|Sampler; src/runtime/sampler-impl.ts#SamplerImpl; src/runtime/gl-draw/sampler.ts#GlSamplerImpl; src/rhi/webgpu/texture-ops.ts#createSampler; src/rhi/webgl2/sampler-ops.ts#createGlSampler; src/core/sampler-declaration.ts#SamplerState; src/core/reflect/sampler-state.ts#samplerStateOf',
+    webgpu: typed(
+      'src/rhi/rhi-conformance.runner.test.ts',
+      'SamplerOptions.lodMinClamp (change 0177 M1 and M2); the RHI conformance case "lodMinClamp and lodMaxClamp pick the level whatever the lod"',
     ),
-    webgl2: andGap(
-      raw(
-        'WebGLSampler',
-        'the host sets the clamp on a WebGLSampler; a host WebGLSampler is bound as is',
-      ),
-      6,
-      'lodMinClamp has no typed sampler option',
-      637,
+    webgl2: typed(
+      'scripts/compile-gate.ts',
+      'SamplerOptions.lodMinClamp (change 0177 M1 and M2); the RHI leg (scripts/rhi-conformance-arm.ts): the RHI conformance case "lodMinClamp and lodMaxClamp pick the level whatever the lod" on WebGL2',
     ),
   },
   {
@@ -143,24 +131,14 @@ export const SAMPLER_AND_SHADER_MODULE_ROWS: readonly Row[] = [
     name: '`GPUSamplerDescriptor.lodMaxClamp`',
     covers: ['GPUSamplerDescriptor.lodMaxClamp'],
     evidence:
-      'src/runtime/resources.ts#SamplerImpl; src/rhi/webgl2.ts#GlDevice.fromNative~"WebGLSampler"; src/core/sampler-declaration.ts#SamplerState; src/core/reflect/sampler-state.ts#samplerStateOf',
-    webgpu: andGap(
-      raw(
-        'GPUSampler',
-        'the host makes a GPUSampler with the clamp; a host GPUSampler is bound as is',
-      ),
-      6,
-      'lodMaxClamp has no typed sampler option; SamplerOptions has none',
-      637,
+      'src/runtime/resources.ts#SamplerOptions|Sampler; src/runtime/sampler-impl.ts#SamplerImpl; src/runtime/gl-draw/sampler.ts#GlSamplerImpl; src/rhi/webgpu/texture-ops.ts#createSampler; src/rhi/webgl2/sampler-ops.ts#createGlSampler; src/core/sampler-declaration.ts#SamplerState; src/core/reflect/sampler-state.ts#samplerStateOf',
+    webgpu: typed(
+      'src/rhi/rhi-conformance.runner.test.ts',
+      'SamplerOptions.lodMaxClamp (change 0177 M1 and M2); the RHI conformance case "lodMinClamp and lodMaxClamp pick the level whatever the lod"',
     ),
-    webgl2: andGap(
-      raw(
-        'WebGLSampler',
-        'the host sets the clamp on a WebGLSampler; a host WebGLSampler is bound as is',
-      ),
-      6,
-      'lodMaxClamp has no typed sampler option',
-      637,
+    webgl2: typed(
+      'scripts/compile-gate.ts',
+      'SamplerOptions.lodMaxClamp (change 0177 M1 and M2); the RHI leg (scripts/rhi-conformance-arm.ts): the RHI conformance case "lodMinClamp and lodMaxClamp pick the level whatever the lod" on WebGL2',
     ),
   },
   {

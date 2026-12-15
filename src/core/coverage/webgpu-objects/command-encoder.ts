@@ -62,15 +62,15 @@ export const COMMAND_ENCODER_ROWS: readonly Row[] = [
     evidence:
       'src/runtime/resources.ts#TextureImpl.destroy; src/rhi/webgl2.ts#GlDevice.readTexture|readTexels~"gl.readPixels("',
     webgpu: andGap(
-      typed('src/runtime/runtime.test.ts', 'Texture.read() copies level 0 of layer 0'),
+      typed('src/runtime/runtime.test.ts', 'Texture.read() copies one level of layer 0'),
       6,
-      'a read of another layer or mip level has no typed spelling',
+      'a read of another layer has no typed spelling',
       637,
     ),
     webgl2: andGap(
-      typed('scripts/compile-gate.ts', 'Texture.read() copies level 0 of layer 0'),
+      typed('scripts/compile-gate.ts', 'Texture.read() copies one level of layer 0'),
       6,
-      'a read of another layer or mip level has no typed spelling; a readback into a PIXEL_PACK_BUFFER has no typed form',
+      'a read of another layer has no typed spelling; a readback into a PIXEL_PACK_BUFFER has no typed form',
       637,
     ),
   },

@@ -83,6 +83,14 @@ target back, on WebGPU and on WebGL2. Each channel is held to 8 in 255. A tier w
 family is reported as `skip`, with its reason, and is not a pass: the software backend of the gate
 holds the families that SwiftShader reports and no more.
 
+`mip-chain/` checks a texture of several mip levels against a plain-JavaScript reference (change
+0177). A host makes a 4 x 4 `rgba8unorm` texture of three levels, writes level 0, fills the others
+with `generateMipmaps()` and reads each level back: the filter rule keeps this format bit-exact, so
+WebGPU and WebGL2 give the same bytes. It reads the level count of a one-level `view()`, and samples
+a texture with a trilinear sampler (`mipmapFilter: 'linear'`) at the levels of detail 0 to 2. The
+sample at level 2 is exact (one texel). The mixes of two flat levels are held to one byte of 255.
+The CPU oracle does not run it: the run is a host, not an entry.
+
 ## A journey
 
 The import journey also checks private kernel input projection (change 0082): helper reads

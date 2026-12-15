@@ -1,4 +1,4 @@
-import { andGap, gap, na, planned, raw, refused, type Row, typed } from '../model.js';
+import { andGap, gap, na, raw, refused, type Row, typed } from '../model.js';
 
 export const TEXTURE_DESCRIPTOR_ROWS: readonly Row[] = [
   {
@@ -62,12 +62,15 @@ export const TEXTURE_DESCRIPTOR_ROWS: readonly Row[] = [
     kind: 'WebGPU dictionary member',
     name: '`GPUTextureDescriptor.mipLevelCount`',
     covers: ['GPUTextureDescriptor.mipLevelCount'],
-    evidence: 'changes/0050-texture-write.md:38, 58, 79',
-    webgpu: planned('0050'),
-    webgl2: gap(
-      6,
-      'texture() on WebGL2 takes size and format only (`GlTextureImpl` constructor of `src/runtime/gl-draw/texture.ts`); 0050 names the WebGPU target only (changes/0050-texture-write.md:331)',
-      637,
+    evidence:
+      'src/runtime/resources.ts#TextureOptions.mipLevelCount|TextureImpl; src/runtime/texture-mips.ts#mipLevelCountOf; src/runtime/gl-draw/texture.ts#GlTextureImpl',
+    webgpu: typed(
+      'scripts/user-journey.ts',
+      'device.texture({ mipLevelCount }) makes the levels, and a count past the full chain is refused (change 0177 M2, src/runtime/texture-mips.test.ts); journeys/mip-chain',
+    ),
+    webgl2: typed(
+      'scripts/user-journey.ts',
+      'device.texture({ mipLevelCount }) makes the levels with texStorage2D (change 0177 M1 and M2, src/runtime/texture-mips.test.ts); journeys/mip-chain',
     ),
   },
   {
