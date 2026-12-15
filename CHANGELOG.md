@@ -19,7 +19,18 @@ OD-6).
 
 ### Added
 
-- **The bundle ceilings are set again** (change 0177, milestone 4; OD-18, amended 2026-12-14). `bun run bake:bundle-ceiling` ran on the merge commit `4fba1160c` of 2026-12-15 (reference of `scripts/bundle-ceiling.json`), because the `typeshade/runtime` `split.initial` of 76813 passed its ceiling of 76112. Ceilings, before to after: `typeshade/runtime` bytes 218116 to 221482, split.initial 76112 to 79117, split.total 219860 to 223122; `typeshade/emit`, `typeshade/fuse`, `typeshade/algorithms` and `typeshade/random` are unchanged.
+- **The texts of an indirect draw and a journey for it** (change 0185, step I3). Surface §69 and
+  Rule 11.11 now say how `{ indirect, offset? }` of `Geometry` works on the three tiers: the record
+  layout (four `u32` elements, five with `indices`, the base vertex an `i32` in a `Buffer<u32>`),
+  the refusals of `draw()` and of the pass, and the order of a host `set()` and the pass. WebGPU and
+  the CPU tier see the record as `draw()` uploaded it, and WebGL2 reads the host copy when the pass
+  runs. A record whose first instance is not 0 needs the device feature `indirect-first-instance` on
+  WebGPU. The coverage rows `drawIndirect()` and `drawIndexedIndirect()` are `typed` on both
+  targets, and `docs/capability-coverage.md` is regenerated. `journeys/indirect-draw` runs a compute
+  entry that writes a record and a pass that draws it in the same frame, on WebGPU and WebGL2.
+  `src/runtime/draw-record.order.test.ts` pins the order on the three tiers. Proposal 0185 gets its
+  Amendment A1 and the records of steps I0 to I4. No change to code that ships, so no budget changes.
+- **The bundle ceilings are set again** (change 0177, milestone 4; OD-18, amended 2026-12-14). `bun run bake:bundle-ceiling` ran on the merge commit `4fba1160c` of 2026-12-15 (reference of `scripts/bundle-ceiling.json`), because the `typeshade/runtime` `split.initial` of 76813 passed its ceiling of 76112 on that merge. Ceilings, before to after: `typeshade/runtime` bytes 218116 to 221482, split.initial 76112 to 79117, split.total 219860 to 223122; `typeshade/emit`, `typeshade/fuse`, `typeshade/algorithms` and `typeshade/random` are unchanged.
 - **A texture fills its mip levels** (change 0177, milestone 4). `texture.generateMipmaps()` and
   `frame.generateMipmaps(texture)` fill levels 1 and up from level 0 on the three tiers. A texel of a
   level is the mean of the texels of the level before it that it covers, taken on each axis alone,
@@ -35,8 +46,8 @@ OD-6).
   `createRenderPipelineSync`, because a frame records into an encoder that cannot wait for a
   pipeline, and the WebGL2 render pass restores the level range of a ranged view when it ends.
   `SamplerImpl` moves to `src/runtime/sampler-impl.ts`. Bundle (OD-18), measured on 2026-12-15 on
-  the merge with `main` at `0341263e` (changes 0186 C3 and 0185 I1): `typeshade/runtime` `bytes` 212064 to 215032 (+2968), `split.initial` 74126 to 76813 (+2687),
-  `split.total` 213733 to 216624 (+2891). The eager-chunk slack is set from 6453 to 6441, the measured number.
+  the merge with `main` at `ee58aae4` (changes 0186 C3 and 0185 I2, I3): `typeshade/runtime` `bytes` 212954 to 215934 (+2980), `split.initial` 74795 to 77527 (+2732),
+  `split.total` 214645 to 217566 (+2921). The eager-chunk slack is set from 6464 to 6452, the measured number.
 - **A `TextureView` is a pass target and a binding** (change 0177, milestone 3). `PassTargets.color`
   and `DepthAttachment.target` take a `Texture` or a `TextureView` of exactly one level, and the pass
   has the size of that level. A sampled binding takes a view of any range, and a storage binding
@@ -82,6 +93,18 @@ OD-6).
   `split.total` (209021 to 209847). The slack of the eager chunk rises by 6 bytes (6404 to 6410).
 - **The bundle ceilings are set again** (change 0177, milestone 2; OD-18, amended 2026-12-14). `bun run bake:bundle-ceiling` ran on the merge commit `0dab7d822` of 2026-12-15 (reference of `scripts/bundle-ceiling.json`), because the `typeshade/runtime` `split.initial` of 71591 passed its ceiling of 71192. Ceilings, before to after: `typeshade/runtime` bytes 211389 to 214921, split.initial 71192 to 73738, split.total 213336 to 216675; `typeshade/emit` bytes, split.initial and split.total 136796 to 136819; `typeshade/fuse` bytes 134827 to 135181, split.initial 18448 to 18451, split.total 135354 to 135699; `typeshade/algorithms` bytes 74137 to 74514, split.initial 71573 to 71931, split.total 73364 to 73722; `typeshade/random` bytes 54800 to 55158, split.initial 53925 to 54272, split.total 54348 to 54696.
 - **A texture takes a mip level count, a sampler takes mip options, and a texture gives a view of its levels** (change 0177, milestone 2). `device.texture({ mipLevelCount })` makes a 2D texture of one layer with that many levels on the three tiers, and `texture.mipLevelCount` reads them; `device.sampler({ mipmapFilter, lodMinClamp, lodMaxClamp })` sets the mip filter (the value of `filter` when omitted) and the level clamps; `texture.view({ baseMipLevel, mipLevelCount })` gives a `TextureView`, which a binding and a pass target refuse until milestone 3. `resize()` keeps the count, and `read({ mipLevel })` refuses a level past it. `TextureImpl` reads its `RhiTexture` for the shape by `shapeOf` (`src/runtime/texture-shape.ts`). A `Texture` of more than one level is refused as a pass target and as a storage binding with one text that names `view({ baseMipLevel, mipLevelCount: 1 })` (Decision 6). Bundle (OD-18), measured on 2026-12-15 on the merge with `origin/main` `a4753eec` (changes 0186 C1 and C2, 0177 M5): the budgets rise to the measured sizes. `typeshade/runtime` `bytes` 208343 to 209719 (+1376), `split.initial` 71011 to 72490 (+1479), `split.total` 209847 to 211465 (+1618). `typeshade/fuse` `bytes` 131146 to 131244 (+98), `split.initial` 17912 to 17914 (+2), `split.total` 131640 to 131747 (+107). `typeshade/algorithms` `bytes` 72210 to 72344 (+134), `split.initial` 69706 to 69836 (+130), `split.total` 71445 to 71575 (+130). `typeshade/random` `bytes` 53438 to 53552 (+114), `split.initial` 52572 to 52692 (+120), `split.total` 52983 to 53103 (+120). The `typeshade/runtime` `split.initial` passed its ceiling of 71192 on the earlier merge (the ceilings are set again in the entry below) (OD-18, amended 2026-12-14). The eager-chunk slack of `scripts/bundle-boundary/eager-runtime.ts` rises from 6410 to 6411, the measured number.
+- **A draw takes its counts from a `Buffer<u32>`** (change 0185, step I2). `Geometry` is now
+  a type alias of `DirectGeometry | IndirectGeometry` and no longer an interface, so `extends Geometry`
+  and declaration merging no longer compile. `{ indirect: buffer, offset? }` replaces `count` and
+  `instances`: the record is four `u32` elements, or five with `indices`. WebGPU and the CPU tier
+  record `drawIndirect` or `drawIndexedIndirect` with the resident buffer. WebGL2 reads the host copy
+  of the `Buffer` when the frame runs and draws the record's first vertex, first index, base vertex
+  and first instance as a direct draw does: the same uniform, extension and rebased-index calls, and
+  the same refusals. The CPU tier draws the record's first instance too. Both refuse counts past the
+  vertex or index buffer. `draw()` refuses a bad `indirect` before it
+  records. Bundle budgets set to the measured size (OD-18, ceilings hold): `typeshade/runtime`
+  bytes 212954, split initial 74795, split total 214645 on `main` `f9b3cac` with steps I1 and I2.
+  `EAGER_SLACK_BYTES` is 6464, the measured number.
 - **The table of compressed texture formats and a block write on the WebGPU RHI** (change 0186,
   step C1). `src/rhi/compressed/formats.ts` lists the 52 BC, ETC2 and ASTC names with their block
   and feature. The WebGPU RHI makes such a texture (sampled and written only) and writes whole
@@ -98,6 +121,7 @@ OD-6).
   `split.total` +228; `typeshade/algorithms` `bytes` +232, `split.initial` +217, `split.total` +217;
   `typeshade/random` `bytes` +234, `split.initial` +217, `split.total` +217. `EAGER_SLACK_BYTES`
   6392 to 6404.
+
 - **The texts of `Texture.write()` and a journey for it** (change 0050, step W3). Surface §15 and
   §69 and Rule 11.11 now say how `write(data, { layer, mipLevel, origin, size })` and the `layer`
   option of `read()` and `readFloats()` work on the three tiers, what they refuse and how a write is

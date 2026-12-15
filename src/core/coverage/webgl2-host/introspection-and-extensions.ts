@@ -105,15 +105,15 @@ export const INTROSPECTION_AND_EXTENSIONS_ROWS: readonly Row[] = [
       'webgl:WEBGL_multi_draw.multiDrawElementsWEBGL',
     ],
     evidence: 'src/runtime/geometry.ts#Geometry (one draw per call, from a Geometry)',
-    note: 'WebGPU has no multi-draw; the nearest form is indirect draw',
+    note: 'WebGPU has no multi-draw; the nearest form is Geometry { indirect }, which draws one record (change 0185)',
     webgpu: gap(
       5,
-      'no multi-draw in WebGPU; the nearest form is indirect draw (group 5); issue 540 tracks indirect dispatch',
+      'no multi-draw in WebGPU; the nearest form is Geometry { indirect }, which draws one record (change 0185); issue 540 tracks indirect dispatch',
       636,
     ),
     webgl2: gap(
       5,
-      'no typed form; the nearest form is indirect draw (group 5); issue 540 tracks indirect dispatch',
+      'no typed form; the nearest form is Geometry { indirect }, which draws one record (change 0185); issue 540 tracks indirect dispatch',
       636,
     ),
   },
@@ -129,7 +129,7 @@ export const INTROSPECTION_AND_EXTENSIONS_ROWS: readonly Row[] = [
     note: 'the base vertex of a direct draw uses the extension, then a rebased index buffer (OD-15); the extension is a draft that no CI browser has, so a fake context is the only test of its call',
     webgpu: gap(
       5,
-      'firstInstance in an indirect draw needs indirect-first-instance, and a multi-draw has no WebGPU form',
+      'a multi-draw has no WebGPU form; the firstInstance of an indirect record is covered by drawIndirect() and needs indirect-first-instance',
       636,
     ),
     webgl2: andGap(

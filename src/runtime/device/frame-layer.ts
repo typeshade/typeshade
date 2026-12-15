@@ -1,5 +1,7 @@
 import type { Pack, PackBindings } from '../../core/manifest-types.js';
 import type { Frame, LoadOptions, Runtime } from '../runtime.js';
+import { deviceOwners } from '../device-owners.js';
+import type { CallOwner } from '../../core/owner.js';
 import type { Program } from '../program.js';
 import type { Sampler, SamplerOptions, Texture, TextureOptions } from '../resources.js';
 
@@ -13,21 +15,26 @@ export class FrameLayer {
   readonly #submits = new Set<Promise<unknown>>();
 
   constructor(
-    private readonly label: string,
+    private readonly device: { readonly label: string; readonly owner: CallOwner },
     private readonly make: () => Runtime,
     private readonly refuse?: (what: string) => void,
   ) {}
 
   get runtime(): Runtime {
-    return (this.#runtime ??= this.make());
+    if (this.#runtime === undefined) {
+      this.#runtime = this.make();
+      const rhi = (this.#runtime as { rhi?: object }).rhi;
+      if (rhi !== undefined) deviceOwners.set(rhi, this.device.owner);
+    }
+    return this.#runtime;
   }
 
   #usable(at: string): Runtime {
     if (this.#disposed)
       throw new TypeError(
-        `${this.label}.${at}: this Device was disposed. Make a new one with createDevice().`,
+        `${this.device.label}.${at}: this Device was disposed. Make a new one with createDevice().`,
       );
-    this.refuse?.(`${this.label}.${at}`);
+    this.refuse?.(`${this.device.label}.${at}`);
     return this.runtime;
   }
 
@@ -75,7 +82,7 @@ export class FrameLayer {
 
   #refusal(what: string): TypeError {
     return new TypeError(
-      `${this.label}: ${what} was made by a Device that was disposed. Make a new one with createDevice().`,
+      `${this.device.label}: ${what} was made by a Device that was disposed. Make a new one with createDevice().`,
     );
   }
 

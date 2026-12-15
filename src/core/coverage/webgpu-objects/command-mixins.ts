@@ -87,7 +87,7 @@ export const COMMAND_MIXINS_ROWS: readonly Row[] = [
     name: '`GPURenderCommandsMixin.setIndexBuffer()`',
     covers: ['GPURenderCommandsMixin.setIndexBuffer'],
     evidence:
-      'src/runtime/geometry.ts#Geometry.indices; src/rhi/webgl2.ts#GlRenderPass.setIndexBuffer',
+      'src/runtime/geometry.ts#Geometry~"readonly indices?:"; src/rhi/webgl2.ts#GlRenderPass.setIndexBuffer',
     webgpu: typed('src/runtime/runtime.test.ts', 'Geometry.indices'),
     webgl2: typed('scripts/compile-gate.ts', 'Geometry.indices'),
   },
@@ -97,7 +97,7 @@ export const COMMAND_MIXINS_ROWS: readonly Row[] = [
     name: '`GPURenderCommandsMixin.setVertexBuffer()`',
     covers: ['GPURenderCommandsMixin.setVertexBuffer'],
     evidence:
-      'src/runtime/geometry.ts#Geometry.vertices; src/rhi/webgl2.ts#GlRenderPass.setVertexBuffer|GlRenderPass~"vertexAttribPointer"',
+      'src/runtime/geometry.ts#Geometry~"readonly vertices?:"; src/rhi/webgl2.ts#GlRenderPass.setVertexBuffer|GlRenderPass~"vertexAttribPointer"',
     webgpu: andGap(
       typed('src/runtime/runtime.test.ts', 'Geometry.vertices: one buffer'),
       2,
@@ -117,7 +117,7 @@ export const COMMAND_MIXINS_ROWS: readonly Row[] = [
     name: '`GPURenderCommandsMixin.draw()`',
     covers: ['GPURenderCommandsMixin.draw'],
     evidence:
-      'src/runtime/geometry.ts#Geometry.count|Geometry.instances|Geometry.firstVertex|Geometry.firstInstance; src/runtime/gl-draw/render-pipeline.ts#GlRenderPipelineImpl~"drawGeometry(p, geometry)"',
+      'src/runtime/geometry.ts#Geometry~"readonly count: number"|Geometry~"readonly instances?: number"|Geometry~"readonly firstVertex?: number"|Geometry~"readonly firstInstance?: number"; src/runtime/gl-draw/render-pipeline.ts#GlRenderPipelineImpl~"drawDirect(p, geometry)"',
     webgpu: typed(
       'src/runtime/geometry-offsets.test.ts',
       'firstVertex and firstInstance; also journeys/draw-offsets',
@@ -133,7 +133,7 @@ export const COMMAND_MIXINS_ROWS: readonly Row[] = [
     name: '`GPURenderCommandsMixin.drawIndexed()`',
     covers: ['GPURenderCommandsMixin.drawIndexed'],
     evidence:
-      'src/runtime/geometry.ts#Geometry.count|Geometry.instances|Geometry.indices|Geometry.firstIndex|Geometry.baseVertex|Geometry.firstInstance; src/runtime/gl-draw/render-pipeline.ts#GlRenderPipelineImpl~"drawGeometry(p, geometry)"',
+      'src/runtime/geometry.ts#Geometry~"readonly count: number"|Geometry~"readonly instances?: number"|Geometry~"readonly indices?:"|Geometry~"readonly firstIndex?: number"|Geometry~"readonly baseVertex?: number"|Geometry~"readonly firstInstance?: number"; src/runtime/gl-draw/render-pipeline.ts#GlRenderPipelineImpl~"drawDirect(p, geometry)"',
     webgpu: typed(
       'src/runtime/geometry-offsets.test.ts',
       'firstIndex, baseVertex and firstInstance',
@@ -148,16 +148,15 @@ export const COMMAND_MIXINS_ROWS: readonly Row[] = [
     kind: 'WebGPU interface member',
     name: '`GPURenderCommandsMixin.drawIndirect()`',
     covers: ['GPURenderCommandsMixin.drawIndirect'],
-    evidence: 'src/runtime/runtime.ts#StencilAspect|RenderPass',
-    webgpu: gap(
-      5,
-      'the runtime pipeline is internal, so a host cannot issue an indirect draw of a runtime program; a non-zero firstInstance in the indirect buffer also needs the feature indirect-first-instance',
-      636,
+    evidence:
+      'src/runtime/indirect-geometry.ts#drawRecord~"pass.drawIndirect"; src/runtime/gl-draw/host-record.ts#drawHostRecord~"pass.draw(count"',
+    webgpu: typed(
+      'src/runtime/draw-record.host.test.ts',
+      'Geometry { indirect, offset }: the byte offset is 4 × offset; also journeys/indirect-draw; a record whose first instance is not 0 needs the device feature indirect-first-instance, and a device without it draws nothing (unmeasured, V16); src/runtime/draw-record.order.test.ts pins the same call with and without the feature',
     ),
-    webgl2: gap(
-      5,
-      'not supported yet on the WebGL2 tier: the runtime can read the draw arguments and issue the draw',
-      636,
+    webgl2: typed(
+      'src/runtime/draw-record.host.test.ts',
+      'the runtime reads the host copy of the record when the pass runs and issues the plain draw; also journeys/indirect-draw',
     ),
   },
   {
@@ -165,16 +164,15 @@ export const COMMAND_MIXINS_ROWS: readonly Row[] = [
     kind: 'WebGPU interface member',
     name: '`GPURenderCommandsMixin.drawIndexedIndirect()`',
     covers: ['GPURenderCommandsMixin.drawIndexedIndirect'],
-    evidence: 'src/runtime/runtime.ts#StencilAspect|RenderPass',
-    webgpu: gap(
-      5,
-      'the runtime pipeline is internal, so a host cannot issue an indirect draw of a runtime program; a non-zero firstInstance in the indirect buffer also needs the feature indirect-first-instance',
-      636,
+    evidence:
+      'src/runtime/indirect-geometry.ts#drawRecord~"pass.drawIndexedIndirect"; src/runtime/gl-draw/host-record.ts#drawHostRecord~"pass.drawIndexed(count"',
+    webgpu: typed(
+      'src/runtime/draw-record.host.test.ts',
+      'Geometry { indirect, offset }: the byte offset is 4 × offset; also journeys/indirect-draw; a record whose first instance is not 0 needs the device feature indirect-first-instance, and a device without it draws nothing (unmeasured, V16); src/runtime/draw-record.order.test.ts pins the same call with and without the feature',
     ),
-    webgl2: gap(
-      5,
-      'not supported yet on the WebGL2 tier: the runtime can read the draw arguments and issue the draw',
-      636,
+    webgl2: typed(
+      'src/runtime/draw-record.host.test.ts',
+      'the runtime reads the host copy of the record when the pass runs and issues the plain draw; also journeys/indirect-draw',
     ),
   },
 ];

@@ -18,7 +18,8 @@ import {
 } from '../program.js';
 import type { RhiBindResource, RhiBuffer, RhiRenderPass } from '../../rhi/rhi.js';
 import type { GlDrawing } from './drawing.js';
-import { checkGeometry, drawGeometry, snapshotGeometry } from '../geometry.js';
+import { checkGeometry, drawDirect, isIndirect, snapshotGeometry } from '../geometry.js';
+import { drawHostRecord } from './host-record.js';
 import { checkGlGeometryLimits } from './geometry-limits.js';
 import { notPassRefusal } from '../program/host-pass-encoder.js';
 import type { Built, DrawRun } from './pipeline-types.js';
@@ -65,7 +66,10 @@ export class GlRenderPipelineImpl implements RenderPipeline {
     if (!(target instanceof GlPass))
       throw new TypeError(`draw() on WebGL2 records into a frame's pass; got ${describe(target)}.`);
     const entry = this.fs ?? this.vs;
-    checkGeometry(entry, geometry, this.vs.vertex?.arrayStride);
+    checkGeometry(entry, geometry, this.vs.vertex?.arrayStride, {
+      rhi: this.d.rhi,
+      bindings,
+    });
     checkGlGeometryLimits(geometry);
     checkPassFit(entry.name, this.depth, this.writes, target);
     const [near, far] = target.range;
@@ -183,7 +187,7 @@ export class GlRenderPipelineImpl implements RenderPipeline {
     }
     const vertices = this.#vertices(geometry, entry);
     const indices = this.#indices(geometry, entry);
-    for (const g of [geometry.vertices, geometry.indices]) {
+    for (const g of [geometry.vertices, geometry.indices, geometry.indirect]) {
       const state = residentState(g);
       if (state !== undefined) residents.push(state);
     }
@@ -204,7 +208,8 @@ export class GlRenderPipelineImpl implements RenderPipeline {
       if (ib !== undefined) p.setIndexBuffer(ib.buffer, ib.format);
       if (blend !== undefined) p.setBlendConstant(blend);
       if (reference !== undefined) p.setStencilReference(reference);
-      drawGeometry(p, geometry);
+      if (isIndirect(geometry)) drawHostRecord(p, geometry, this.vs.vertex?.arrayStride);
+      else drawDirect(p, geometry);
       for (const o of made) rhi.destroyBuffer(o);
     };
     return { run, residents };
