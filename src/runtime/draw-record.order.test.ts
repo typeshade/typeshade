@@ -147,6 +147,26 @@ describe('a host set() of the record between two draws on each tier (change 0185
       rt.destroy();
     }
   });
+
+  it('keeps the copy of a submitted frame when a later frame draws the record on WebGL2', async () => {
+    const fake = fakeGl();
+    const device = await createDevice({ device: fake.gl });
+    const pipeline = await device.load(manifestOf()).render(TARGETS);
+    const target = device.texture({ size: [2, 2], format: 'rgba8unorm' });
+    const indirect = device.array(new Uint32Array(DRAWS));
+    const first = device.frame();
+    first.pass({ color: [target] }, (p) => p.draw(pipeline, RED, { vertices, indirect }));
+    indirect.set(NOTHING);
+    const done = first.submit();
+    const second = device.frame();
+    second.pass({ color: [target] }, (p) => p.draw(pipeline, RED, { vertices, indirect }));
+    await done;
+    await second.submit();
+    expect(fake.of('drawArraysInstanced')).toEqual([
+      'drawArraysInstanced(TRIANGLES,0,3,1)',
+      'drawArraysInstanced(TRIANGLES,0,0,1)',
+    ]);
+  });
 });
 
 const floatsUploaded = (uploads: ArrayLike<number>[]): number[][] =>
