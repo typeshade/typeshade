@@ -3301,7 +3301,8 @@ TS8003 and a wrong operand type is TS8003. The writer begins the module with
 `enable atomic_vec2u_min_max;` where the type appears, and nowhere else (§50). A host reads and
 writes an element as a `vec2u` tuple `[x, y]` (8 bytes, `x` first). The CPU oracle, the CPU
 codegen and the debug stepper compare the two words, `y` first, then `x`; the result does not
-depend on the order of the invocations.
+depend on the order of the invocations. A WebGPU device that lacks the `atomic-vec2u-min-max`
+feature runs the program as a request log and a resolve pass with the same result (§69).
 
 ```ts
 "use typeshade";
@@ -11086,12 +11087,23 @@ adapter for each entry of `optionalFeatures` that the adapter has, and a device 
 not refused at `createDevice()`, as it is for a `features` entry. `createDevice({ features })` that
 names an optional feature itself keeps its refusal, since the host asked for it by name. The native
 WGSL of an `atomic<vec2u>` program begins `enable atomic_vec2u_min_max;`, which a device without
-the feature refuses at shader creation, so `load()` on such a device throws a `TypeError` saying
-that the form of the program for a device without the feature is not supported yet; the CPU tier
-runs the program as it runs any other. A host that drives WebGPU itself reads
+the feature refuses at shader creation, so the manifest carries a second module, `atomicFallback`,
+and `load()` on a device without the feature runs that one: it has no `enable`, holds each
+`atomic<vec2u>` as a `vec2<u32>` of the same layout, and each `atomicStoreMax` and `atomicStoreMin`
+appends a request to a log that the runtime owns, which a resolve pass folds into the elements
+after the entry, in the one submission of the call. The result is the same as the native form's.
+The CPU tier runs the program as it runs any other. A host that drives WebGPU itself reads
 `reflect().optionalFeatures` and `packModule().optionalFeatures`, and `compile()` takes the option
-`atomicFallback: true` for the form without the feature, which is not supported yet and is
-TS8099 for a program with the type.
+`atomicFallback: true` for the second module's WGSL (the resolve entries are named
+`<entry>__resolve`, and the host binds the log, `_atomicLog`, before it dispatches both). A form
+the second module does not cover is not supported yet, with its issue: a request in a fragment
+entry (#2338), a request in a loop with no compile-time bound (#2339), a dispatch with indirect
+counts (#2345) and a request log past the device's buffer limit (#2346); `compile()` gives one
+TS8099 for the first two with the option on, and `load()` throws a `TypeError` with the same
+sentence, which names the case and never the feature. The log holds one request for each store of
+each invocation, so its size is the invocations times the stores of one invocation, and the resolve
+pass reads the whole log for each element: its cost grows with the elements times the requests (not
+measured).
 
 **The rest.** `overrides` with their types and defaults; `features`, the `GPUFeatureName`s a device
 needs; `optionalFeatures`, present when the program has one, the features the program uses where

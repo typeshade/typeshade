@@ -29,7 +29,7 @@ import { wgslBackend } from './backends/wgsl.js';
 import { glslNamesOf, glslSourcesOf, type GlslSources } from './manifest/glsl-entries.js';
 import { emitModuleLowered, loweredWithPlugins, type EmitOptions, type ParenMode } from './emit.js';
 import { featuresOf } from './manifest/features.js';
-import { reflect, type BindEntry, type BindGroup } from './reflect.js';
+import { reflect, type BindGroup } from './reflect.js';
 import { reflectModule } from './reflect/module.js';
 import {
   PACK_SCHEMA,
@@ -44,6 +44,8 @@ import {
 import { consoleBuffer, hasConsoleCall } from './passes/console-buffer.js';
 import { glComputeOf } from './manifest/gl-compute.js';
 import { toDrawBinding } from './manifest/draw-binding.js';
+import { typeOfInjected } from './manifest/injected-type.js';
+import { atomicFallbackOf } from './manifest/atomic-fallback.js';
 import type { Fp64Flavor } from './passes/fp64-lower.js';
 import type { OptLevel } from './passes/opt/index.js';
 import { toPortable } from './ir/portable.js';
@@ -223,13 +225,6 @@ function packBindings(m: ModuleDecl, bindGroups: readonly BindGroup[]): PackBind
       });
     }
   return out;
-}
-
-/** The type of a binding the emit adds, which the module does not declare. */
-function typeOfInjected(e: BindEntry): string {
-  if (e.resourceKind === 'texture') return `texture_2d<${e.textureElem ?? 'f32'}>`;
-  if (e.resourceKind === 'storage-buffer') return e.structName ?? 'storage';
-  return e.resourceKind;
 }
 
 // ─── the emit options (change 0028) ──────────────────────────────────────────────────────────
@@ -517,6 +512,7 @@ export function buildManifest(
       default: o.default,
     })),
     ...featuresOf(r),
+    ...atomicFallbackOf(m, (f) => buildManifest(f, { ...options, ir: false, console: 'never' })),
     ...recorded,
     ...(Object.keys(draws).length > 0 ||
     Object.keys(vertices).length > 0 ||

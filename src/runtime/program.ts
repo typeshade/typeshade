@@ -1233,7 +1233,7 @@ export class ProgramImpl implements Program {
   }
 
   /** Refuse a pipeline whose entries need more of a limit than the device has (change 0051, R4).
-   *  Each entry's need comes from the bindings `#shape` lays out, so the check and the layout
+   *  Each entry's need comes from the bindings `shapeOf` lays out, so the check and the layout
    *  agree. The workgroup limits are `checkWorkgroupShape`'s. Rejects with a `TypeError`. */
   #checkPipelineLimits(entries: readonly PackEntry[]): void {
     const records = this.#log !== undefined;
@@ -1262,7 +1262,7 @@ export class ProgramImpl implements Program {
 
   /** The layout a pipeline of `entries` binds: each binding they reach, visible to the stages
    *  that reach it, the console buffer too when the program records. */
-  #shape(entries: readonly PackEntry[]): PipelineShape {
+  shapeOf(entries: readonly PackEntry[]): PipelineShape {
     // The selection is `selectBindings` (change 0051), which the limits derivation also calls.
     const { visibility, recorder } = selectBindings(
       entries,
@@ -1324,7 +1324,7 @@ export class ProgramImpl implements Program {
     let p = this.#pipelines.get(key);
     if (p === undefined) {
       this.#checkPipelineLimits([e]);
-      const shape = this.#shape([e]);
+      const shape = this.shapeOf([e]);
       p = this.device
         .createComputePipeline({
           layouts: shape.layouts,
@@ -1335,7 +1335,7 @@ export class ProgramImpl implements Program {
             : {}),
         })
         .then(
-          (gpu) => new ComputePipelineImpl(this, e, shape, gpu, workgroupShape),
+          (gpu) => withResolve(this, e, shape, gpu, workgroupShape),
           (err: unknown) => {
             throw new Error(
               `The compute pipeline of "${e.name}"${at(e)} could not be created: ${messageOf(err)}`,
@@ -1362,7 +1362,7 @@ export class ProgramImpl implements Program {
     const key = `call:${e.name}:${constants === undefined ? '' : JSON.stringify(constants)}`;
     let p = this.#pipelines.get(key) as Promise<ComputePipelineImpl> | undefined;
     if (p === undefined) {
-      const shape = this.#shape([e]);
+      const shape = this.shapeOf([e]);
       p = this.device
         .createComputePipeline({
           layouts: shape.layouts,
@@ -1370,7 +1370,7 @@ export class ProgramImpl implements Program {
           entryPoint: e.emitted,
           ...(constants !== undefined ? { constants } : {}),
         })
-        .then((gpu) => new ComputePipelineImpl(this, e, shape, gpu, e.workgroupSize ?? [1, 1, 1]));
+        .then((gpu) => withResolve(this, e, shape, gpu, e.workgroupSize ?? [1, 1, 1]));
       p = cacheUnlessRejected(this.#pipelines, key, p);
     }
     return p;
@@ -1426,7 +1426,7 @@ export class ProgramImpl implements Program {
     plan: RenderPlan,
   ): Promise<{ readonly gpu: RhiRenderPipeline; readonly shape: PipelineShape }> {
     this.#checkPipelineLimits(fs === undefined ? [vs] : [vs, fs]);
-    const shape = this.#shape(fs === undefined ? [vs] : [vs, fs]);
+    const shape = this.shapeOf(fs === undefined ? [vs] : [vs, fs]);
     const vertex = vs.vertex;
     return this.device
       .createRenderPipeline({
@@ -1680,7 +1680,7 @@ export class ProgramImpl implements Program {
 const messageOf = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
 import { CallBuffer, CallWords } from './program/call-values.js';
-import { ComputePipelineImpl } from './program/compute-pipeline.js';
+import { ComputePipelineImpl, withResolve } from './program/compute-pipeline.js';
 
 export { ComputePipelineImpl };
 

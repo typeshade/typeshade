@@ -4,8 +4,8 @@ derived: false
 level: 23
 links:
 - RULE-0602: sfi3ikN8cRKUlDwfNRsxySZN9BMHuR2a8kDsz6MhYj8=
-- RULE-1005: ZqStCq1hF53gLSq3728r_l7-hoRplpwiY5WiEHLF0pU=
-- RULE-1108: HDTXp-1A2-Oshqs7MadIVWlHSedtn0EL-uTcR9OaCWs=
+- RULE-1005: yQYbccZzgoBllWVyWYxgiQEQU4SgCnHks-TF3AsVGoU=
+- RULE-1108: AmGYKfuf0jmFMEt2rMyR40v6FtAA_ZWaeYlPpmvKniQ=
 normative: true
 ref: ''
 reviewed: feArmBU5ccQcTWJyoyIPpepClVHnW5tUVJoHwcb_Y94=

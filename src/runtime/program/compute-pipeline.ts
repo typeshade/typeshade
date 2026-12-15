@@ -3,11 +3,12 @@ import { workgroupsOf } from './entry-checks.js';
 import { describe } from '../../core/host-entry.js';
 import { tentatively } from '../../core/resident.js';
 import type { PackEntry } from '../../core/manifest-types.js';
+import type { PackAtomicFallbackEntry } from '../../core/manifest/atomic-fallback-types.js';
+import { RESOLVE_GROUPS, RESOLVE_WORKGROUP } from '../../core/passes/atomic-fallback/names.js';
+import { bindLog, logPlanOf, refuseIndirect, workgroupSizeOf } from './atomic-log.js';
 import type { RhiBuffer, RhiComputePass, RhiComputePipeline, RhiDevice } from '../../rhi/rhi.js';
 import type { Bindings, ComputePipeline, PipelineShape, ProgramImpl } from '../program.js';
 
-/** A compute pass the dispatch records into: the host's, or one it begins in the host's
- *  encoder, a frame's, or the encoder a frame hands it. */
 function computePass(rhi: RhiDevice, target: object): { pass: RhiComputePass; end: boolean } {
   const pass = rhi.fromNative('compute-pass', target);
   if (pass !== undefined) return { pass, end: false };
@@ -24,6 +25,9 @@ function computePass(rhi: RhiDevice, target: object): { pass: RhiComputePass; en
 }
 
 export class ComputePipelineImpl implements ComputePipeline {
+  logPlan: PackAtomicFallbackEntry | undefined;
+  resolver: ComputePipelineImpl | undefined;
+
   constructor(
     private readonly program: ProgramImpl,
     private readonly e: PackEntry,
@@ -36,13 +40,16 @@ export class ComputePipelineImpl implements ComputePipeline {
     return this.e.name;
   }
 
+  get packEntry(): PackEntry {
+    return this.e;
+  }
+
   dispatch(
     target: object,
     bindings: Bindings,
     workgroups: number | readonly number[],
     host?: { readonly encoder: object },
   ): void {
-    // A dispatch the checks refuse fixes no open element (change 0138, Amendment A12, D2).
     const rt = this.program.rt;
     const call = { verb: 'dispatch', host } as const;
     tentatively(() =>
@@ -55,21 +62,27 @@ export class ComputePipelineImpl implements ComputePipeline {
     const rt = this.program.rt;
     this.program.checkBindingSizes(this.shape, this.e, bindings);
     checkDispatchSize(rt.limits, this.e, wg);
-    const groups = this.program.bindGroups(this.shape, this.e, bindings);
     const { pass, end } = computePass(rt.rhi, target);
-    pass.setPipeline(this.gpu);
-    groups.forEach((g, i) => pass.setBindGroup(i, g));
-    pass.dispatchWorkgroups(...wg);
+    this.record(pass, bindings, wg);
     if (end) pass.end();
   }
 
-  /**
-   * Record one dispatch of the call layer's entry call into `pass` (change 0120, M4): the counts,
-   * or the buffer that holds them and the byte offset they start at. The call layer has checked
-   * the call and its counts with its own refusals (Rules 8.24 and 11.8), so this checks no size;
-   * the console buffer is taken where the program records.
-   */
   record(
+    pass: RhiComputePass,
+    bindings: Bindings,
+    grid:
+      readonly [number, number, number] | { readonly buffer: RhiBuffer; readonly offset: number },
+  ): void {
+    if (this.logPlan === undefined || this.resolver === undefined)
+      return this.recordPlain(pass, bindings, grid);
+    if ('buffer' in grid) refuseIndirect(this.e);
+    const invocations = grid[0] * grid[1] * grid[2] * workgroupSizeOf(this.workgroupShape);
+    const given = bindLog(this.program.rt, this.e, this.logPlan, invocations, bindings);
+    this.recordPlain(pass, given, grid);
+    this.resolver.recordPlain(pass, given, [RESOLVE_GROUPS, 1, 1]);
+  }
+
+  recordPlain(
     pass: RhiComputePass,
     bindings: Bindings,
     grid:
@@ -81,4 +94,29 @@ export class ComputePipelineImpl implements ComputePipeline {
     if ('buffer' in grid) pass.dispatchWorkgroupsIndirect(grid.buffer, grid.offset);
     else pass.dispatchWorkgroups(grid[0], grid[1], grid[2]);
   }
+}
+
+export async function withResolve(
+  program: ProgramImpl,
+  e: PackEntry,
+  shape: PipelineShape,
+  gpu: RhiComputePipeline,
+  workgroupShape: readonly [number, number, number],
+): Promise<ComputePipelineImpl> {
+  const p = new ComputePipelineImpl(program, e, shape, gpu, workgroupShape);
+  const plan = logPlanOf(program.manifest, e);
+  if (plan === undefined) return p;
+  const own = program.shapeOf([plan.resolve]);
+  const resolve = await program.device.createComputePipeline({
+    layouts: own.layouts,
+    module: program.shaderModule(),
+    entryPoint: plan.resolve.emitted,
+  });
+  p.logPlan = plan;
+  p.resolver = new ComputePipelineImpl(program, plan.resolve, own, resolve, [
+    RESOLVE_WORKGROUP,
+    1,
+    1,
+  ]);
+  return p;
 }

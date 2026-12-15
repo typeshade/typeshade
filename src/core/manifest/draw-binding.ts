@@ -1,7 +1,6 @@
 import type { DrawBinding } from '../host-entry.js';
 import type { PackBinding } from '../manifest-types.js';
 
-/** A manifest binding as the WebGL2 draw reads it. */
 export function toDrawBinding(b: PackBinding): DrawBinding {
   const at = {
     name: b.name,

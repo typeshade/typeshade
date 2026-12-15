@@ -60,12 +60,10 @@ describe('the feature of an atomic<vec2u> is requested where the adapter has it 
     await device.dispose();
   });
 
-  it('refuses load on a device without it with a sentence that says the form is not supported yet', async () => {
+  it('loads on a device without it, in the fallback form, and refuses nothing', async () => {
     adapterWith([]);
     const device = await createDevice({ prefer: ['webgpu'], programs: [manifest()] });
-    expect(() => device.load(manifest())).toThrow(
-      `The program uses the "${FEATURE}" feature where a device has it. This device lacks it, and the form of the program for a device without it is not supported yet; run the program on a device that requests the feature (createDevice({ programs }) does).`,
-    );
+    expect(() => device.load(manifest())).not.toThrow();
     await device.dispose();
   });
 

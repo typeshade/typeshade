@@ -20,6 +20,7 @@ import type { TsCompilerDiagnostic } from './diagnostic.js';
 import type { ResourceDeclaration } from '../../core/sampler-declaration.js';
 import { applyResources } from './resources/check.js';
 import { atomicFallbackNotSupported } from './atomic-fallback.js';
+import { atomicFallback } from '../../core/passes/atomic-fallback.js';
 import { usesAtomicVec2u } from '../../core/passes/required-caps.js';
 
 /**
@@ -198,9 +199,12 @@ export interface CompileOptions {
    * Ask for the form of an `atomic<vec2u>` program that runs on a WebGPU device without the
    * `atomic-vec2u-min-max` feature (change 0194). Without it, `wgsl` is the native form: it
    * begins `enable atomic_vec2u_min_max;`, and `reflect()` lists the feature in
-   * `optionalFeatures`. The fallback form is not supported yet: with the option on, a module
-   * that holds an `atomic<vec2u>` is one `TS8099` error. A module without the type compiles as
-   * it does without the option.
+   * `optionalFeatures`. With the option on, `wgsl` is the fallback form: it has no `enable`, holds
+   * each `atomic<vec2u>` as a `vec2<u32>`, appends each `atomicStoreMax` and `atomicStoreMin` to a
+   * request log, and has one resolve entry for each compute entry that stores (`packModule` carries
+   * both forms, and `load` picks one). A module whose fallback is not supported yet (a fragment
+   * entry that stores, an unbounded loop that stores) is one `TS8099` error. A module without the
+   * type compiles as it does without the option.
    */
   readonly atomicFallback?: boolean | undefined;
 }
@@ -248,8 +252,15 @@ export function compile(source: string, options: CompileOptions = {}): CompileRe
     module = applied.module;
     diagnostics.push(...applied.diagnostics);
   }
-  if (options.atomicFallback === true && usesAtomicVec2u(module))
-    diagnostics.push(atomicFallbackNotSupported(r.sourceFile));
+  let fallback: ModuleDecl | undefined;
+  if (options.atomicFallback === true && usesAtomicVec2u(module)) {
+    const made = atomicFallback(module);
+    if ('none' in made) diagnostics.push(atomicFallbackNotSupported(r.sourceFile, made.none));
+    else {
+      inheritSpellings(made.module, module);
+      fallback = made.module;
+    }
+  }
   const firstError = (): TsCompilerDiagnostic | undefined =>
     diagnostics.find((d) => d.category === 'error');
 
@@ -259,14 +270,14 @@ export function compile(source: string, options: CompileOptions = {}): CompileRe
   if (!firstError()) {
     try {
       if (options.console === 'gpu') {
-        const recorded = consoleBuffer(module);
+        const recorded = consoleBuffer(fallback ?? module);
         inheritSpellings(recorded.module, module);
         consoleLog = recorded.log;
         for (const n of recorded.notRecorded)
           diagnostics.push(notRecordedDiagnostic(n, r.sourceFile.fileName));
         wgsl = emitModule(recorded.module);
       } else {
-        wgsl = r.wgsl ?? emitModule(module);
+        wgsl = fallback !== undefined ? emitModule(fallback) : (r.wgsl ?? emitModule(module));
       }
     } catch (e) {
       diagnostics.push(backendDiagnostic(r.sourceFile, e));
