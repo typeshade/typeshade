@@ -6,6 +6,7 @@ export interface DrawRecord {
   readonly instances: number;
   readonly first: number;
   readonly baseVertex: number;
+  readonly firstInstance: number;
 }
 
 export function readDrawRecord(
@@ -21,15 +22,11 @@ export function readDrawRecord(
       `${verb}: ${words} words from byte ${byteOffset} do not fit a buffer of ${b.size}.`,
     );
   const dv = new DataView(b.bytes.buffer, b.bytes.byteOffset + byteOffset, 4 * words);
-  const firstInstance = dv.getUint32(4 * (words - 1), true);
-  if (firstInstance !== 0)
-    throw new TypeError(
-      `not supported yet on the CPU tier (Rule 11.11): the record gives a first instance of ${firstInstance}.`,
-    );
   return {
     count: dv.getUint32(0, true),
     instances: dv.getUint32(4, true),
     first: dv.getUint32(8, true),
     baseVertex: indexed ? dv.getInt32(12, true) : 0,
+    firstInstance: dv.getUint32(4 * (words - 1), true),
   };
 }

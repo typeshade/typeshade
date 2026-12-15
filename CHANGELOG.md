@@ -20,17 +20,20 @@ OD-6).
 ### Added
 
 <<<<<<< HEAD
+
 - **A draw takes its counts from a `Buffer<u32>`** (change 0185, step I2). `Geometry` is now
   a type alias of `DirectGeometry | IndirectGeometry` and no longer an interface, so `extends Geometry`
   and declaration merging no longer compile. `{ indirect: buffer, offset? }` replaces `count` and
   `instances`: the record is four `u32` elements, or five with `indices`. WebGPU and the CPU tier
   record `drawIndirect` or `drawIndexedIndirect` with the resident buffer. WebGL2 reads the host copy
-  of the `Buffer` when the frame runs, refuses a first instance or a base vertex other than 0, and
-  refuses counts past the vertex or index buffer. `draw()` refuses a bad `indirect` before it
+  of the `Buffer` when the frame runs and draws the record's first vertex, first index, base vertex
+  and first instance as a direct draw does: the same uniform, extension and rebased-index calls, and
+  the same refusals. The CPU tier draws the record's first instance too. Both refuse counts past the
+  vertex or index buffer. `draw()` refuses a bad `indirect` before it
   records. Bundle budgets set to the measured size (OD-18, ceilings hold): `typeshade/runtime`
-  bytes 207321, split initial 70010, split total 208863. `EAGER_SLACK_BYTES` is 6403, the measured
+  bytes 208174, split initial 70953, split total 209769. `EAGER_SLACK_BYTES` is 6415, the measured
   number.
-=======
+  \=======
 - **The table of compressed texture formats and a block write on the WebGPU RHI** (change 0186,
   step C1). `src/rhi/compressed/formats.ts` lists the 52 BC, ETC2 and ASTC names with their block
   and feature. The WebGPU RHI makes such a texture (sampled and written only) and writes whole
@@ -38,7 +41,9 @@ OD-6).
   copy-dst usages only. No host member is added yet. `typeshade/runtime` rises by 999 bytes
   (`bytes` 205969 to 206968), 931 in `split.initial` (69153 to 70084) and 963 in `split.total`
   (207735 to 208698). The slack of the eager chunk rises by 2 bytes (6390 to 6392).
->>>>>>> origin/claude/0185-i1-rhi-v2
+
+> > > > > > > origin/claude/0185-i1-rhi-v2
+
 - **The texts of `Texture.write()` and a journey for it** (change 0050, step W3). Surface §15 and
   §69 and Rule 11.11 now say how `write(data, { layer, mipLevel, origin, size })` and the `layer`
   option of `read()` and `readFloats()` work on the three tiers, what they refuse and how a write is

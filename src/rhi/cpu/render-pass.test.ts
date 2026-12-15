@@ -147,23 +147,22 @@ describe('the indirect draw of the CPU render pass', () => {
     ).resolves.toEqual(none);
   });
 
-  it('refuses a first instance other than 0, and takes 0 as its valid neighbour', async () => {
-    await expect(
-      frame((pass, _v, device) => pass.drawIndirect(records(device, [3, 1, 3, 7]), 0)),
-    ).rejects.toThrow(
-      'not supported yet on the CPU tier (Rule 11.11): the record gives a first instance of 7.',
-    );
-    await expect(
-      frame((pass, _v, device) => {
+  it('draws a record with the first instance, as the direct draw does', async () => {
+    const direct = await frame((pass) => pass.draw(3, 1, 3, 7));
+    expect(direct.slice(0, 4)).toEqual([3, 7, 0, 255]);
+    expect(
+      await frame((pass, _v, device) => pass.drawIndirect(records(device, [3, 1, 3, 7]), 0)),
+    ).toEqual(direct);
+    const directIndexed = await frame((pass, _v, device) => {
+      pass.setIndexBuffer(indexBuffer(device, [3, 4, 5]), 'uint16');
+      pass.drawIndexed(3, 1, 0, 0, 7);
+    });
+    expect(
+      await frame((pass, _v, device) => {
         pass.setIndexBuffer(indexBuffer(device, [3, 4, 5]), 'uint16');
         pass.drawIndexedIndirect(records(device, [3, 1, 0, 0, 7]), 0);
       }),
-    ).rejects.toThrow(
-      'not supported yet on the CPU tier (Rule 11.11): the record gives a first instance of 7.',
-    );
-    await expect(
-      frame((pass, _v, device) => pass.drawIndirect(records(device, [3, 1, 3, 0]), 0)),
-    ).resolves.toHaveLength(16);
+    ).toEqual(directIndexed);
   });
 
   it('reads a base vertex of 0xffffffff as -1', async () => {
