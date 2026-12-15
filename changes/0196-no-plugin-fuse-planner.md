@@ -1,7 +1,7 @@
 ---
 id: '0196'
 title: A page that imports only createDevice carries no fuse planner
-status: draft
+status: accepted
 rules:
   - '11.11'
   - '11.13'
@@ -27,7 +27,7 @@ downstream:
 
 | Field                         | Record                                                                                                                                                                               |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Identity and status           | Change proposal `0196`, `status: draft`. The front matter is the lifecycle authority.                                                                                                |
+| Identity and status           | Change proposal `0196`, `status: accepted`. The front matter is the lifecycle authority.                                                                                             |
 | Date and attribution          | Drafted 2026-12-15 UTC by a Claude agent (Sonnet) for the orchestrating session. The date records authorship. It records no approval.                                                |
 | Applicability / Effectivity   | The fuse call path (`src/core/fuse-record.ts`, `src/core/fuse-executors.ts`, `src/core/fuse-plan.ts`, `src/runtime/device/chunk-plan.ts`, `src/fuse.ts`). No release version (OD-6). |
 | Review baseline               | `origin/main` at `5c0d6b5f`.                                                                                                                                                         |
@@ -99,7 +99,7 @@ Not applicable: this proposal adds no name, rule, code or surface form. The comp
 
 ## Questions for the owner
 
-Each item gives the action, the reason, the risk and whether it can be undone. The recommendation is first.
+Each item gives the action, the reason, the risk and whether it can be undone. The recommendation is first. The owner answered "승인" to both on 2026-12-15 (see "Approval and plan record").
 
 1. **Take Design 1, and let `Device.chunk` follow `Device.fuse`.**
    - Action: a page with no installed planner runs a scope in order, for `device.fuse` and for `device.chunk`. Importing `typeshade/fuse` installs the planner.
@@ -130,7 +130,7 @@ Each item gives the action, the reason, the risk and whether it can be undone. T
 - Known: the planner is 347,732 bytes of 658,624 in a no-split bun build.
 - Unknown: the bytes of the shared module and of the in-order runner, the Vite no-split and split numbers after the change, the time of the work.
 - Dependency: this proposal depends on proposal 0183, design 2A, which builds the shared module and the in-order runner. The implementation of this proposal starts after it. The only overlap is the default executor, which 0183 builds and this proposal makes the default.
-- Decision before acceptance: Questions 1 and 2.
+- Decisions before acceptance: Questions 1 and 2, answered on 2026-12-15.
 
 ### Independent review record
 
@@ -150,9 +150,15 @@ Reviewer: a Claude agent (Sonnet) that did not write the text, 2026-12-15, on th
 
 ### Approval and plan record
 
-This record does not yet apply. The owner answered "승인" in the conversation on 2026-12-15, after the first text of this draft. The review below then changed the text (the plugin no longer installs the planner, Question 3 is folded into Question 1, the field of Question 2 is required). The owner has not yet read the revised text. Acceptance requires the owner to confirm it.
-
-Amendment record: this proposal reverses the sentence of change 0085 that says `Device.fuse` works without an import of `typeshade/fuse`. Change 0085 is an accepted proposal, not an entry of `docs/owner-decisions.md`.
+- Decision: accepted. The owner answered Questions 1 and 2 on 2026-12-15 in the orchestrating session with "승인", to the recommendations: Question 1 take Design 1 (a page with no installed planner runs a scope in order, and `Device.chunk` follows `Device.fuse`); Question 2 `FuseReport` says the scope ran in order, with a field name that the owner sees at implementation (OD-14). The orchestrating session relayed the answer to the author of this proposal.
+- OD-3 cost, as the orchestrating session put it to the owner: a host that wants the planner writes one import, `import 'typeshade/fuse'`.
+- Deviation: the owner answered on the first text of this draft. That text let the plugin install the planner and held `Device.chunk` as Question 3. The independent review found that the plugin install contradicts OD-19 and proposal 0183 (Question 4), so the plugin installs nothing in this text, and Question 3 is part of Question 1. The second independent review, by the orchestrating session, and the owner's report after the merge cover this difference. Its disposition is open until that report.
+- Amendment: this proposal reverses a sentence of change 0085 (see above). Change 0085 is an accepted proposal and not an entry.
+- Approved revision: the revision of pull request #2342 that carries this record. The merge reference is the merge commit of #2342.
+- Approved scope: Design 1. Designs 2 and 3 are not approved.
+- Responsibility: the orchestrating session splits the work and merges it (OD-17). The implementation is its own pull request and starts after proposal 0183, design 2A.
+- Milestones: 0183 design 2A first, then this proposal. No duration or cost is estimated.
+- Required validation: the tests and journeys named in "What it touches", `bun run docs:impact`, `bun run docs:refs`, `bun scripts/changes.ts`, `bun run reqs:sync`.
 
 ### Configuration and validation record
 
