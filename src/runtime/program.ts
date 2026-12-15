@@ -31,6 +31,7 @@ import { hostSite } from '../core/submission.js';
 import { checkGeometry, drawGeometry, type Geometry } from './geometry.js';
 import { layoutEntry } from './program/layout-entry.js';
 import { checkBindingSizes } from './program/binding-sizes.js';
+import { refuseBufferOfOtherDevice } from './device-mismatch.js';
 import { residentGeometryBuffer, uploadedGeometryBuffer } from './program/geometry-buffers.js';
 import { VERSION } from '../core/version.js';
 import {
@@ -1472,10 +1473,6 @@ export class ProgramImpl implements Program {
       );
   }
 
-  checkBindingSizes(shape: PipelineShape, entry: PackEntry, values: Bindings): void {
-    checkBindingSizes(this, shape, entry, values);
-  }
-
   /** The bind groups for `values` under `shape`, the console buffer bound where it records. */
   bindGroups(shape: PipelineShape, entry: PackEntry, values: Bindings): RhiBindGroup[] {
     if (typeof values !== 'object' || values === null)
@@ -1542,6 +1539,7 @@ export class ProgramImpl implements Program {
           `${where} is a Buffer, which the CPU tier of a program runtime does not support yet; pass its host value (Rule 11.7).`,
         );
       if (state !== undefined) {
+        refuseBufferOfOtherDevice(where, state, this.device.native);
         // The binding fixes an open element as its scalar (Amendment A12, D-l).
         decide(state, s.layout === undefined ? undefined : layoutKind(s.layout), where, hostSite);
         // One buffer of both layers (change 0025): the Resident's, uploaded on its first use.
@@ -1673,7 +1671,7 @@ export class ComputePipelineImpl implements ComputePipeline {
   #dispatch(target: object, bindings: Bindings, workgroups: number | readonly number[]): void {
     const wg = workgroupsOf(this.e, workgroups);
     const rt = this.program.rt;
-    this.program.checkBindingSizes(this.shape, this.e, bindings);
+    checkBindingSizes(this.program, this.shape, this.e, bindings);
     checkDispatchSize(rt.limits, this.e, wg);
     const groups = this.program.bindGroups(this.shape, this.e, bindings);
     const { pass, end } = computePass(rt.rhi, target);
@@ -1766,7 +1764,7 @@ export class RenderPipelineImpl implements RenderPipeline {
     checkGeometry(entry, geometry, this.vs.vertex?.arrayStride, { rhi, bindings });
     // The pass must fit the pipeline's stencil (F6(a)). A host's own encoder has no pass state: no check.
     if (state !== undefined) checkPassFit(entry.name, this.depth, this.writes, state);
-    this.program.checkBindingSizes(this.shape, entry, bindings);
+    checkBindingSizes(this.program, this.shape, entry, bindings);
     const groups = this.program.bindGroups(this.shape, entry, bindings);
     pass.setPipeline(this.gpu);
     groups.forEach((g, i) => pass.setBindGroup(i, g));

@@ -542,6 +542,17 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
 
 ### Fixed
 
+- **A `Buffer` or a texture of one GPU device given to a draw or an entry of another is refused,
+  where it drew nothing** (#1267, Rule 11.8, Rule 12.5). A `Buffer` of `device.array()` bound in a
+  `draw()` or a `dispatch()` of a runtime on another GPU device (a `Device` opened before `runtime()`,
+  or a `Device` that `createDevice({ runtime })` did not make) throws a `TypeError` that names the
+  binding, the `Device` and the remedy. A texture of `rt.texture()` given to an entry of the call
+  layer that runs on another device throws one too. A `Device` made with `createDevice({ runtime })`
+  and the call layer of `configure({ runtime })` still take them. The bundle budgets of
+  `typeshade/runtime` rise to the measured numbers: `split.initial` 69199 to 69430 and `split.total`
+  218688 to 218921, and the eager slack of `scripts/bundle-boundary/eager-runtime.ts` from 6505 to
+  6514 bytes (OD-18).
+
 - **A WebGL2 draw reads every resident `Buffer` as the host held it when `draw()` recorded** (bug fix,
   OD-15 and OD-11; H1, V1 of the I1 record of change 0185). A host `set()` of a resident `Buffer`
   between `draw()` and `submit()` was seen by the WebGL2 draw, and not by WebGPU or the CPU tier. It
