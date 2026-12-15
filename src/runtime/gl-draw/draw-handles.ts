@@ -1,15 +1,27 @@
 import { describe } from '../../core/host-entry.js';
-import type { RhiDevice, RhiSampler, RhiTexture } from '../../rhi/rhi.js';
+import type { RhiDevice, RhiSampler, RhiTexture, RhiTextureView } from '../../rhi/rhi.js';
+import { TextureViewImpl, foreignView } from '../texture-view.js';
 import { GlTextureImpl } from './texture.js';
 import { GlSamplerImpl } from './sampler.js';
 
 export function textureOf(rhi: RhiDevice, v: unknown, where: string): RhiTexture {
   if (v instanceof GlTextureImpl) return v.handle;
+  if (v instanceof TextureViewImpl) {
+    foreignView(v, (t) => t instanceof GlTextureImpl && t.rhi === rhi, where);
+    return (v.texture as GlTextureImpl).handle;
+  }
   const host = typeof v === 'object' && v !== null ? rhi.fromNative('texture', v) : undefined;
   if (host !== undefined) return host;
   throw new TypeError(
     `${where} takes a Texture of the runtime or a WebGLTexture; got ${describe(v)}.`,
   );
+}
+
+export function viewOf(rhi: RhiDevice, v: unknown, where: string): RhiTextureView {
+  const texture = textureOf(rhi, v, where);
+  return v instanceof TextureViewImpl
+    ? rhi.createView(texture, { baseMipLevel: v.baseMipLevel, mipLevelCount: v.mipLevelCount })
+    : rhi.createView(texture);
 }
 
 export function samplerOf(rhi: RhiDevice, v: unknown, where: string): RhiSampler {

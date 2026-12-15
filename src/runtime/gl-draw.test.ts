@@ -1681,6 +1681,31 @@ declare const photo: texture_2d<f32>;
     ).toEqual([]);
   });
 
+  it('compares the level of the depth attachment with the level a draw samples (change 0177, M3)', async () => {
+    const e = env();
+    const rt = await createDevice({ device: e.gl });
+    const sampled = await rt
+      .load(manifest(SAMPLED))
+      .render({ depth: { format: 'depth24plus' } } as never);
+    const levels = { size: [16, 12], mipLevelCount: 3 } as const;
+    const colour = rt.texture({ ...levels, format: 'rgba8unorm' });
+    const D = rt.texture({ ...levels, format: 'depth24plus' });
+    const level = (n: number) => ({ baseMipLevel: n, mipLevelCount: 1 });
+    const refusedIn = (binding: object) =>
+      refusalOf(() =>
+        rt
+          .frame()
+          .pass({ color: [colour.view(level(1))], depth: D.view(level(1)) } as never, (p) =>
+            p.draw(sampled, binding as never, geometry),
+          ),
+      );
+    expect(refusedIn({ photo: D.view(level(0)) })).toBe('no refusal');
+    expect(refusedIn({ photo: D.view(level(2)) })).toBe('no refusal');
+    expect(refusedIn({ photo: D })).toBe(SAME_PASS);
+    expect(refusedIn({ photo: D.view(level(1)) })).toBe(SAME_PASS);
+    expect(refusedIn({ photo: D.view({ baseMipLevel: 0, mipLevelCount: 2 }) })).toBe(SAME_PASS);
+  });
+
   it('takes the WebGLTexture of a depth attachment as the same texture, read by the pass (G7, direct)', async () => {
     const e = env();
     const D = e.tex('depth24plus');

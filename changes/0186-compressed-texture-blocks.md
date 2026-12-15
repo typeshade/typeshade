@@ -380,6 +380,27 @@ Answers to the five review questions.
 
 This record does not yet apply. Nothing is implemented and nothing was run for the code. Delivery requires the implementing commits (each `Change: 0186`), the gates of `AGENTS.md#tests` that the change reaches, the device test of Row order on WebGL2, and the document validation, each with date and tested configuration.
 
+### Deviations of step C1 (pull request #2290)
+
+Each one: disposition open; next action: C3 writes the host-level texts and aligns them.
+
+1. The refusal texts start with `createTexture:` and `writeTexture:` (the RHI style), not `texture():` and `write():`.
+2. Added refusal: a usage of `render`, `copy-src` or `storage` on a compressed texture. The table has refusals for host options only.
+3. Added refusal: a `bytesPerRow` that is not the row of blocks. WebGPU itself would accept a larger value.
+4. The dimension refusal says "It takes no dimension.".
+5. Commit `c8b624be5` changed `src/runtime/resources.ts`: a texture of a compressed format takes the usages `sampled` and `copy-dst` only. This is the usage part of C3, done in C1 because the RHI check needs it. It adds no host member.
+
+### Deviations of step C2 (pull request #2298)
+
+1. Host texts. The refusals of a missing extension, of a read-back (`readTexture:`), of a pass target (`beginRenderPass:`) and the size, usage, cut-block, data-length and bytesPerRow texts are in the RHI style. Disposition: open. Next action: C3 writes the host texts of the Refusals table and aligns them.
+2. The `pass()` refusal of `src/runtime/gl-draw/record-pass.ts` is not reachable from a host yet: `textureKindOf` still gives `undefined` for a compressed name, so `device.texture()` gives today's WebGL2 text. The test uses a stand-in made with `Object.create(GlTextureImpl.prototype)`. The RHI pass refuses a compressed colour or depth attachment, and that refusal is tested on the fake context. Disposition: open. Next action: C3 changes `textureKindOf` and `framesHold`, and the test then makes a real texture.
+3. The WebGL2 RHI refuses a read-back of a compressed texture (`readTexture:`). The WebGPU RHI has no such check: the host `read()` refuses (F3). Disposition: open. Next action: C3 aligns the two.
+4. WebGL2 has one layer. No 2D-array upload call exists, and a layered compressed texture gets the generic text "A 3D or layered texture is not supported yet on the WebGL2 tier." Disposition: closed (Scope: layers only where change 0050 has them; the order of refusals is pinned by a test).
+5. No CI job runs the device test of row order (`scripts/compressed-row-order.ts`, the software backend, WebGL2 and WebGPU). Disposition: open. Next action: the orchestrator decides in C4 whether a CI job or a `package.json` script runs it. It was run once, in the container, with SwiftShader: 8 of 8 cases ran and passed; it was not run on a hardware GPU. The ASTC blocks are void-extent, so they prove the order of blocks and not the rows inside a block.
+6. The upload-time measurement (Open item 1) was not made in C2. Disposition: open. Next action: C3 or later, once `typeshade/runtime` has an upload path.
+7. `bun run gate:compile` in the container reported 312 example failures (shader compilation of `bare uniforms: matrixNxN`, unbuilt kernel pipelines) with the RHI conformance at 0 failures. It was not compared with an unchanged `main` here. Disposition: open. The compile gate of CI is the verdict.
+8. Bundle budgets of `typeshade/runtime` were set to the measured numbers (`bytes` +1135, `split.initial` +636, `split.total` +826, against `main` after change 0177 M5) and `EAGER_SLACK_BYTES` 6404 to 6410. All are under the ceilings of `scripts/bundle-ceiling.json`. Disposition: closed.
+
 ## Open items
 
 1. No upload was measured through `typeshade/runtime`, because the path does not exist. The downstream numbers are from a hand-written page, one iPhone, single runs. An Android device and a desktop GPU are not measured. Next action: C2 and C3 measure it.

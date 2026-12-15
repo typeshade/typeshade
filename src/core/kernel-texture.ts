@@ -60,3 +60,5 @@ export function destroyedTexture(
   }
   return undefined;
 }
+
+export { oneMip } from './one-mip.js';

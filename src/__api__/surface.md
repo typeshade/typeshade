@@ -429,7 +429,7 @@ TypeshadeViteOptions
 TypeshadeVitePlugin
 ```
 
-## `./runtime` — 94 exports
+## `./runtime` — 95 exports
 
 ```
 array
@@ -500,6 +500,7 @@ StencilState
 texture
 Texture
 TextureOptions
+TextureView
 TypeShadeBuildInfo
 u32
 uniform
@@ -971,7 +972,7 @@ uniform
 xorshift32
 ```
 
-## Shapes — 751 definitions
+## Shapes — 752 definitions
 
 ```
 src/algorithms/index.ts#abs  const  { (out: Float32Array, x: Float32Array): Promise<void>; (out: Buffer<f32>, x: Float32Array | Buffer<f32>): void; (out: Float32Array | Buffer<f32>, x: Float32Array | Buffer<f32>): Promise<void>; }
@@ -1710,13 +1711,14 @@ src/runtime/resource.ts#texture  function  (options: { readonly size: readonly [
 src/runtime/resource.ts#uniform  function  <T extends object>(cls: ResourceClass<T, "set" | "needsUpdate" | "dispose">, init?: Some<T>) => Uniform<T>
 src/runtime/resource.ts#zeros  function  <T extends object>(cls: ResourceClass<T, "set">, length: number) => Buffer<T>
 src/runtime/resources.ts#Sampler  interface  { sampler: object }
-src/runtime/resources.ts#SamplerOptions  interface  { address?: "clamp" | "mirror" | "repeat"; compare?: "always" | "equal" | "greater" | "greater-equal" | "less" | "less-equal" | "never" | "not-equal"; filter?: "linear" | "nearest" }
-src/runtime/resources.ts#Texture  interface  { destroy: () => void; format: string; height: number; read: (options?: { readonly layer?: number; readonly mipLevel?: number; }) => Promise<Uint8Array>; readFloats: (options?: { readonly layer?: number; readonly mipLevel?: number; }) => Promise<Float32Array>; resize: (width: number, height: number) => void; texture: object; width: number; write: (data: ArrayBufferView, options?: { readonly layer?: number; readonly mipLevel?: number; readonly origin?: readonly [number, number]; readonly size?: readonly [number, number]; }) => void }
-src/runtime/resources.ts#TextureOptions  interface  { dimension?: "2d" | "3d"; format: string; sampleCount?: number; size: readonly [number, number, number] | readonly [number, number]; storage?: boolean }
-src/runtime/runtime.ts#DepthAttachment  type  { readonly target: Texture; } & (DepthAspect & { readonly stencil?: StencilAspect; })
+src/runtime/resources.ts#SamplerOptions  interface  { address?: "clamp" | "mirror" | "repeat"; compare?: "always" | "equal" | "greater" | "greater-equal" | "less" | "less-equal" | "never" | "not-equal"; filter?: "linear" | "nearest"; lodMaxClamp?: number; lodMinClamp?: number; mipmapFilter?: "linear" | "nearest" }
+src/runtime/resources.ts#Texture  interface  { destroy: () => void; format: string; height: number; mipLevelCount: number; read: (options?: { readonly layer?: number; readonly mipLevel?: number; }) => Promise<Uint8Array>; readFloats: (options?: { readonly layer?: number; readonly mipLevel?: number; }) => Promise<Float32Array>; resize: (width: number, height: number) => void; texture: object; view: (options?: { readonly baseMipLevel?: number; readonly mipLevelCount?: number; }) => TextureView; width: number; write: (data: ArrayBufferView, options?: { readonly layer?: number; readonly mipLevel?: number; readonly origin?: readonly [number, number]; readonly size?: readonly [number, number]; }) => void }
+src/runtime/resources.ts#TextureOptions  interface  { dimension?: "2d" | "3d"; format: string; mipLevelCount?: number; sampleCount?: number; size: readonly [number, number, number] | readonly [number, number]; storage?: boolean }
+src/runtime/resources.ts#TextureView  interface  { baseMipLevel: number; mipLevelCount: number; texture: Texture }
+src/runtime/runtime.ts#DepthAttachment  type  { readonly target: Texture | TextureView; } & (DepthAspect & { readonly stencil?: StencilAspect; })
 src/runtime/runtime.ts#Frame  interface  { dispatch: <B>(pipeline: ComputePipeline<B>, bindings: NoInfer<B>, workgroups: number | readonly number[]) => void; encoder: object; pass: (targets: PassTargets, record: (pass: RenderPass) => void) => void; submit: () => Promise<{ readonly console: readonly { readonly entry: string; readonly lines: number; readonly dropped: number; }[]; }> }
 src/runtime/runtime.ts#LoadOptions  interface  { console?: boolean }
-src/runtime/runtime.ts#PassTargets  interface  { color?: readonly (Texture | (object & { readonly target?: never; }) | { readonly target: object | Texture; readonly clear?: readonly [number, number, number, number]; readonly load?: "clear" | "load"; readonly store?: "discard" | "store"; })[]; depth?: DepthAttachment | Texture }
+src/runtime/runtime.ts#PassTargets  interface  { color?: readonly (Texture | (object & { readonly target?: never; }) | { readonly target: object | Texture | TextureView; readonly clear?: readonly [number, number, number, number]; readonly load?: "clear" | "load"; readonly store?: "discard" | "store"; })[]; depth?: DepthAttachment | Texture | TextureView }
 src/runtime/runtime.ts#RenderPass  interface  { draw: <B>(pipeline: RenderPipeline<B>, bindings: NoInfer<B>, geometry: Geometry) => void; raw: object; setBlendConstant: (color: ArrayLike<number>) => void; setScissorRect: (x: number, y: number, width: number, height: number) => void; setStencilReference: (reference: number) => void; setViewport: (x: number, y: number, width: number, height: number, minDepth?: number, maxDepth?: number) => void }
 src/runtime/runtime.ts#Runtime  interface  { destroy: () => void; device: D; frame: () => Frame; info: DeviceInfo; limits: Readonly<Record<string, number>>; load: <E extends PackBindings>(program: Pack<E>, options?: LoadOptions) => Program<E>; sampler: (options?: SamplerSource) => Sampler; submit: (...encoders: readonly object[]) => Promise<{ readonly console: readonly { readonly entry: string; readonly lines: number; readonly dropped: number; }[]; }>; texture: (options: object | TextureOptions) => Texture; tier: RuntimeTier }
 src/runtime/runtime.ts#RuntimeOptions  interface  { console?: "print" | ConsoleSink; consoleBytes?: number; device?: D; emit?: (manifest: Pack<Readonly<Record<string, Readonly<Record<string, unknown>>>>>, options: { readonly console?: boolean; }) => Pack<Readonly<Record<string, Readonly<Record<string, unknown>>>>>; limits?: Readonly<Record<string, number>>; prefer?: readonly RuntimeTier[]; programs?: readonly Pack<Readonly<Record<string, Readonly<Record<string, unknown>>>>>[] }

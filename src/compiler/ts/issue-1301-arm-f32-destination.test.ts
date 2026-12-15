@@ -42,7 +42,11 @@ const CASES: readonly Case[] = [
     sentence: named('K'),
     edited: 'let x = 0.0;\n  x = select(f, f32(K), f > 1.0);\n  return x;',
   },
-  { body: 'let x = 0.0;\n  x /= f > 1.0 ? K : f;\n  return x;', sentence: bare('K') },
+  {
+    body: 'let x = 0.0;\n  x /= f > 1.0 ? K : f;\n  return x;',
+    sentence: named('K'),
+    edited: 'let x = 0.0;\n  x /= f > 1.0 ? f32(K) : f;\n  return x;',
+  },
   {
     body: 'return h(f > 1.0 ? K : f);',
     before: HELPER_F32,

@@ -1,11 +1,18 @@
 import { CPU_MEMORY, CpuTexture, type CpuMemory } from '../../core/cpu-texture.js';
 import { describe } from '../../core/host-entry.js';
-import { planWrite, textureTarget, type TextureShape } from '../../core/texture-write.js';
+import {
+  levelSize,
+  planWrite,
+  textureTarget,
+  type TextureShape,
+} from '../../core/texture-write.js';
 import { kernelQueue } from '../../core/resident.js';
 import { refuseUnknownTextureKey } from '../option-keys.js';
-import type { Texture, TextureOptions } from '../resources.js';
+import type { Texture, TextureOptions, TextureView } from '../resources.js';
 import { layoutOf } from '../texture-layout.js';
-import type { RhiTexture } from '../../rhi/rhi.js';
+import { checkResize, mipLevelCountOf } from '../texture-mips.js';
+import { textureView } from '../texture-view.js';
+import type { RhiDevice, RhiTexture } from '../../rhi/rhi.js';
 import { textureKindOf } from '../../rhi/webgl2/format.js';
 import type { GlTextureKind } from '../../rhi/webgl2/types.js';
 import type { GlDrawing } from './drawing.js';
@@ -20,6 +27,7 @@ export class GlTextureImpl implements Texture {
   #h: number;
   readonly #kind: GlTextureKind;
   readonly #storage: boolean;
+  readonly #levels: number;
 
   constructor(
     private readonly d: GlDrawing,
@@ -48,6 +56,7 @@ export class GlTextureImpl implements Texture {
     const kind = textureKindOf(o.format);
     if (kind === undefined)
       throw new TypeError(`texture(): ${o.format} is not supported yet on WebGL2 (Rule 11.11).`);
+    this.#levels = mipLevelCountOf(o);
     this.format = o.format;
     this.#kind = kind;
     this.#storage = o.storage === true;
@@ -63,6 +72,7 @@ export class GlTextureImpl implements Texture {
     return this.d.rhi.createTexture({
       size: [this.#w, this.#h, 1],
       format: this.format,
+      mipLevelCount: this.#levels,
       usage: [
         'render',
         'sampled',
@@ -79,6 +89,9 @@ export class GlTextureImpl implements Texture {
   get handle(): RhiTexture {
     return this.#tex;
   }
+  get rhi(): RhiDevice {
+    return this.d.rhi;
+  }
   get width(): number {
     return this.#w;
   }
@@ -91,9 +104,17 @@ export class GlTextureImpl implements Texture {
   get kind(): GlTextureKind {
     return this.#kind;
   }
+  get mipLevelCount(): number {
+    return this.#tex.mipLevelCount;
+  }
+
+  view(options?: Parameters<Texture['view']>[0]): TextureView {
+    return textureView(this, options);
+  }
 
   resize(width: number, height: number): void {
     if (width === this.#w && height === this.#h) return;
+    checkResize(width, height, this.#levels);
     const old = this.#tex;
     this.#w = width;
     this.#h = height;
@@ -182,18 +203,31 @@ export class GlTextureImpl implements Texture {
     const layout = layoutOf(this.format);
     const tex = this.#tex;
     const [w, h] = [this.#w, this.#h];
-    const texture = new CpuTexture(w, h, this.format);
-    if (layout !== undefined) {
-      const bytes = await this.d.rhi.readTexture(tex, layout.bytes);
-      new Uint8Array(texture.texels.buffer).set(bytes);
-    }
+    const levels = tex.mipLevelCount;
+    const texture = new CpuTexture(w, h, this.format, undefined, levels);
+    const texel = layout?.bytes ?? 4;
+    const at = (level: number): number => {
+      let offset = 0;
+      for (let l = 0; l < level; l++) offset += levelSize(w, l) * levelSize(h, l) * texel;
+      return offset;
+    };
+    const memory = new Uint8Array(texture.texels.buffer);
+    if (layout !== undefined)
+      for (let l = 0; l < levels; l++)
+        memory.set(
+          await this.d.rhi.readTexture(tex, layout.bytes, { layer: 0, mipLevel: l }),
+          at(l),
+        );
     const flush = (): Promise<void> => {
-      const texels = new Uint8Array(texture.texels.buffer);
-      this.d.rhi.writeTexture(tex, texels, {
-        bytesPerRow: w * (layout?.bytes ?? 4),
-        width: w,
-        height: h,
-      });
+      for (let l = 0; l < levels; l++) {
+        const [lw, lh] = [levelSize(w, l), levelSize(h, l)];
+        this.d.rhi.writeTexture(tex, memory.subarray(at(l), at(l) + lw * lh * texel), {
+          bytesPerRow: lw * texel,
+          width: lw,
+          height: lh,
+          mipLevel: l,
+        });
+      }
       return Promise.resolve();
     };
     return { texture, flush };

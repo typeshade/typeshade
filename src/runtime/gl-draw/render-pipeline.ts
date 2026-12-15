@@ -23,7 +23,8 @@ import { drawHostRecord } from './host-record.js';
 import { checkGlGeometryLimits } from './geometry-limits.js';
 import { notPassRefusal } from '../program/host-pass-encoder.js';
 import type { Built, DrawRun } from './pipeline-types.js';
-import { textureOf, samplerOf } from './draw-handles.js';
+import { textureOf, viewOf, samplerOf } from './draw-handles.js';
+import { levelOf } from '../texture-view.js';
 import { GlPass } from './pass.js';
 import { dataElemOf, fresh, bufferSource, packed } from './buffer-data.js';
 
@@ -128,8 +129,8 @@ export class GlRenderPipelineImpl implements RenderPipeline {
       if (v === undefined) throw new TypeError(`${where} is not given.`);
       if (s.kind === 'texture') {
         const tex = textureOf(rhi, v, where);
-        if (pass.readsOwnDepth(v, tex)) throw new TypeError(SAMPLES_OWN_DEPTH);
-        const view = rhi.createView(tex);
+        if (pass.readsOwnDepth(v, tex, levelOf(v))) throw new TypeError(SAMPLES_OWN_DEPTH);
+        const view = viewOf(rhi, v, where);
         binds.push({ index: s.index, resource: () => ({ view }) });
         const sv = s.sampler === undefined ? undefined : values[s.sampler.name];
         if (sv !== undefined) {

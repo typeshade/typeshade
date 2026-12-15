@@ -1,3 +1,5 @@
+import { compressedFormatOf, type CompressedFormat } from '../compressed/formats.js';
+import { glCompressedOf } from '../compressed/gl-internal-formats.js';
 import type { GL, GlTextureKind } from './types.js';
 
 interface FormatSpec {
@@ -16,6 +18,7 @@ export interface GlFormat {
   readonly channels: number;
   readonly kind: GlTextureKind;
   readonly bgra?: boolean;
+  readonly block?: CompressedFormat;
 }
 
 const NAMED = /^(r|rg|rgba|bgra)(8|16|32)(unorm|snorm|uint|sint|float)(-srgb)?$/;
@@ -135,6 +138,10 @@ export function textureKindOf(format: string): GlTextureKind | undefined {
 }
 
 export function formatOf(gl: GL, name: string): GlFormat | undefined {
+  const block = compressedFormatOf(name);
+  const compressed = glCompressedOf(name);
+  if (block !== undefined && compressed !== undefined)
+    return { internal: compressed.internal, format: 0, type: 0, channels: 4, kind: 'float', block };
   const spec = specOf(name);
   if (spec === undefined) return undefined;
   const g = gl as unknown as Record<string, number | undefined>;
