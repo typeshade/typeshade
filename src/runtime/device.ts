@@ -486,14 +486,6 @@ ownerInUse.of = () => {
  */
 export async function createDevice(options: DeviceOptions = {}): Promise<Device> {
   const { frames, request, poolBytes, timeBudgetMs, fp64Flavor } = readSettings(options);
-  if (
-    options.subgroups !== undefined &&
-    options.subgroups !== 'auto' &&
-    options.subgroups !== 'off'
-  )
-    throw new TypeError(
-      `createDevice({ subgroups }): ${JSON.stringify(options.subgroups)} is not a setting; the choices are 'auto' and 'off'.`,
-    );
   const onHost = (
     gpu: GpuDevice | null,
     run: () => Runtime,

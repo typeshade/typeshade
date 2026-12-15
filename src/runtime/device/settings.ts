@@ -25,6 +25,14 @@ export function readSettings(options: DeviceOptions): Settings {
     throw new TypeError(
       `createDevice(): ${given.map((o) => `"${o}"`).join(' and ')} are exclusive; pass one of prefer, device and runtime.`,
     );
+  if (
+    options.subgroups !== undefined &&
+    options.subgroups !== 'auto' &&
+    options.subgroups !== 'off'
+  )
+    throw new TypeError(
+      `createDevice({ subgroups }): ${JSON.stringify(options.subgroups)} is not a setting; the choices are 'auto' and 'off'.`,
+    );
   const frames = frameOptionsOf(options);
   const request = instanceRequest(options);
   const poolBytes = options.poolBytes ?? DEFAULT_POOL_BYTES;
