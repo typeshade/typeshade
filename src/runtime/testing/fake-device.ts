@@ -82,6 +82,14 @@ export function fakeDevice(
       commands.push(`drawIndexed ${n}`);
       drawCalls.push(['drawIndexed', n, ...rest]);
     },
+    drawIndirect: (_b: unknown, offset: number) => {
+      commands.push(`drawIndirect at ${offset}`);
+      drawCalls.push(['drawIndirect', offset]);
+    },
+    drawIndexedIndirect: (_b: unknown, offset: number) => {
+      commands.push(`drawIndexedIndirect at ${offset}`);
+      drawCalls.push(['drawIndexedIndirect', offset]);
+    },
     end: () => commands.push('end'),
   };
   const device = {

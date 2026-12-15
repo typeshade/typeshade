@@ -278,6 +278,15 @@ format: 'rgba8unorm' }, smooth: { magFilter: 'linear' } } })`. Bundle budgets se
 - **The `typeshade/runtime` bytes budget is 209727** (change 0185, step I0, #2297). On `main` `4110311`
   the moves of step I0 measure 209727 bytes, 8 over the budget of 209719. The budget is set to the
   measured size (OD-18), under the ceiling of 211389. `split.initial` and `split.total` keep their budgets.
+- **The `typeshade/runtime` budgets for the RHI members of an indirect draw** (change 0185, step I1).
+  `RhiRenderPass` gains `drawIndirect` and `drawIndexedIndirect`, and the CPU RHI reads the record when
+  its pass runs. Measured on 2026-12-15 on `main` `955e967` with step I1: `bytes` 210855 (budget 210565
+  before), `split.initial` 72933 (72715), `split.total` 212508 (212256). Each budget is set to the
+  measured size (OD-18), under the ceilings 214921, 73738 and 216675.
+- **The `typeshade/runtime` bytes budget is 206999** (change 0185, step I0, #2297). On `main` `730d709`
+  (after change 0186 C1) the moves of step I0 measure 206999 bytes, 31 over the budget of 206968. The
+  budget is set to the measured size (OD-18), under the ceiling of 211389. `split.initial` and
+  `split.total` keep their budgets.
 - **The `typeshade/runtime` bytes budget is 206019** (change 0185, room for step I0). Step I0 moves
   the geometry buffer binding out of `src/runtime/program.ts` and the texture binding helpers out of
   `src/rhi/webgl2/render-pass.ts` (#2288). The move changes the module boundaries, and

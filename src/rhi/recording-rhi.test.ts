@@ -14,6 +14,18 @@ describe('the recording double of the RHI', () => {
       'drawIndexed(6)',
     ]);
   });
+
+  it('records the buffer and the byte offset of an indirect draw', () => {
+    const { rhi, log } = recordingRhi();
+    const record = rhi.createBuffer({ size: 32, usage: ['indirect', 'copy-dst'] });
+    const pass = rhi.createCommandEncoder().beginRenderPass({ colorAttachments: [] });
+    pass.drawIndirect(record, 0);
+    pass.drawIndexedIndirect(record, 16);
+    expect(log.filter((e) => e.includes('Indirect'))).toEqual([
+      'drawIndirect(buffer#0,0)',
+      'drawIndexedIndirect(buffer#0,16)',
+    ]);
+  });
 });
 
 describe('recordingRhi readTexture', () => {

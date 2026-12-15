@@ -104,6 +104,8 @@ export function recordingRhi(options: RecordingOptions = {}): Recording {
       setIndexBuffer: call('setIndexBuffer'),
       draw: call('draw'),
       drawIndexed: call('drawIndexed'),
+      drawIndirect: call('drawIndirect'),
+      drawIndexedIndirect: call('drawIndexedIndirect'),
       setViewport: call('setViewport'),
       setScissorRect: call('setScissorRect'),
       setBlendConstant: call('setBlendConstant'),

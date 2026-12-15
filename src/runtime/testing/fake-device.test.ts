@@ -16,4 +16,19 @@ describe('the fake device', () => {
     ]);
     expect(fake.commands).toEqual(['draw 3', 'drawIndexed 6']);
   });
+
+  it('records the byte offset of an indirect draw and of an indexed one', () => {
+    const fake = fakeDevice();
+    const pass = fake.device.createCommandEncoder().beginRenderPass({}) as unknown as {
+      drawIndirect(buffer: unknown, offset: number): void;
+      drawIndexedIndirect(buffer: unknown, offset: number): void;
+    };
+    pass.drawIndirect({}, 16);
+    pass.drawIndexedIndirect({}, 36);
+    expect(fake.drawCalls).toEqual([
+      ['drawIndirect', 16],
+      ['drawIndexedIndirect', 36],
+    ]);
+    expect(fake.commands).toEqual(['drawIndirect at 16', 'drawIndexedIndirect at 36']);
+  });
 });
