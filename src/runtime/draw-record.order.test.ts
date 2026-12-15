@@ -11,6 +11,7 @@ import { fakeGl } from '../rhi/webgl2-fake-gl.js';
 import { cpuProgramOf } from '../testing/cpu-program.js';
 import { cpuRuntime } from './cpu.js';
 import { createDevice } from './device.js';
+import type { RenderPass, RenderPipeline } from './program.js';
 import { fakeDevice } from './testing/fake-device.js';
 
 const QUAD = `"use typeshade";
@@ -34,7 +35,7 @@ const TARGETS = { targets: [{ format: 'rgba8unorm' }] };
 const BEFORE = [0, 1, 0, 0];
 const AFTER = [3, 1, 0, 0];
 
-describe('a host set() between draw() and submit() on each tier (change 0185, OD-13)', () => {
+describe('a host set() of the record between draw() and submit() on each tier (change 0185, OD-15)', () => {
   it('is not seen by the draw on WebGPU: the device holds the record as draw() uploaded it', async () => {
     const fake = fakeDevice();
     const device = await createDevice({ device: fake.device });
@@ -69,7 +70,7 @@ describe('a host set() between draw() and submit() on each tier (change 0185, OD
     }
   });
 
-  it('is seen by the draw on WebGL2: the host copy is read when the pass runs', async () => {
+  it('is not seen by the draw on WebGL2: the draw reads the host copy as of draw()', async () => {
     const fake = fakeGl();
     const device = await createDevice({ device: fake.gl });
     const pipeline = await device.load(manifestOf()).render(TARGETS);
@@ -79,7 +80,61 @@ describe('a host set() between draw() and submit() on each tier (change 0185, OD
     frame.pass({ color: [target] }, (p) => p.draw(pipeline, RED, { vertices, indirect }));
     indirect.set(AFTER);
     await frame.submit();
-    expect(fake.of('drawArraysInstanced')).toEqual(['drawArraysInstanced(TRIANGLES,0,3,1)']);
+    expect(fake.of('drawArraysInstanced')).toEqual(['drawArraysInstanced(TRIANGLES,0,0,1)']);
+  });
+});
+
+const floatsUploaded = (uploads: ArrayLike<number>[]): number[][] =>
+  uploads
+    .filter((u): u is Uint8Array => u instanceof Uint8Array && u.byteLength === 24)
+    .map((u) => Array.from(new Float32Array(u.buffer, u.byteOffset, 6)));
+
+describe('a host set() of the vertices between draw() and submit() on WebGPU and WebGL2 (OD-15)', () => {
+  const draw = (p: RenderPass, pipeline: RenderPipeline, buffer: object) =>
+    p.draw(pipeline, RED, { count: 3, vertices: buffer as never });
+  const moved = new Float32Array(6);
+
+  it('is not seen by the draw on WebGPU: the device holds the vertices as draw() uploaded them', async () => {
+    const fake = fakeDevice();
+    const device = await createDevice({ device: fake.device });
+    const pipeline = await device.load(manifestOf()).render(TARGETS);
+    const target = device.texture({ size: [2, 2], format: 'rgba8unorm' });
+    const buffer = device.array(new Float32Array(vertices));
+    const frame = device.frame();
+    frame.pass({ color: [target] }, (p) => draw(p, pipeline, buffer));
+    buffer.set(moved);
+    await frame.submit();
+    const gpu = residentState(buffer)!.gpu!.buffer as unknown as { bytes: ArrayBuffer };
+    expect(Array.from(new Float32Array(gpu.bytes, 0, 6))).toEqual(Array.from(vertices));
+  });
+
+  it('is not seen by the draw on WebGL2: the vertex buffer holds the host copy as of draw()', async () => {
+    const fake = fakeGl();
+    const device = await createDevice({ device: fake.gl });
+    const pipeline = await device.load(manifestOf()).render(TARGETS);
+    const target = device.texture({ size: [2, 2], format: 'rgba8unorm' });
+    const buffer = device.array(new Float32Array(vertices));
+    const frame = device.frame();
+    frame.pass({ color: [target] }, (p) => draw(p, pipeline, buffer));
+    buffer.set(moved);
+    await frame.submit();
+    const floats = floatsUploaded(fake.uploads);
+    expect(floats).toContainEqual(Array.from(vertices));
+    expect(floats).not.toContainEqual(Array.from(moved));
+  });
+
+  it('is seen by the draw on every tier when the host writes before draw()', async () => {
+    const fake = fakeGl();
+    const device = await createDevice({ device: fake.gl });
+    const pipeline = await device.load(manifestOf()).render(TARGETS);
+    const target = device.texture({ size: [2, 2], format: 'rgba8unorm' });
+    const buffer = device.array(new Float32Array(vertices));
+    buffer.set(moved);
+    const frame = device.frame();
+    frame.pass({ color: [target] }, (p) => draw(p, pipeline, buffer));
+    await frame.submit();
+    const floats = floatsUploaded(fake.uploads);
+    expect(floats).toContainEqual(Array.from(moved));
   });
 });
 
@@ -103,5 +158,36 @@ describe('a record with a first instance other than 0 on WebGPU, with and withou
     expect(without.calls).toEqual([['drawIndirect', 0]]);
     expect(without.record).toEqual([3, 1, 0, 1]);
     expect(withFeature).toEqual(without);
+  });
+});
+
+const STORAGE = `"use typeshade";
+interface VsOut { p: builtin<"position">; }
+interface Color { c: location<0, vec4>; }
+declare const ids: storage<array<u32>>;
+@vertex export function vs(vi: builtin<"vertex_index">): VsOut { return { p: vec4(f32(ids[vi]), 0., 0., 1.) }; }
+@fragment export function fs(v: VsOut): Color { return { c: vec4(1., 0., 0., 1.) }; }
+`;
+
+describe('a host set() of a storage Buffer between draw() and submit() on WebGL2 (OD-15)', () => {
+  const textureWrites = (fake: ReturnType<typeof fakeGl>): string =>
+    fake.of('texImage2D', 'texSubImage2D').join('\n');
+
+  it('is not seen by the draw: the data texture holds the host copy as of draw()', async () => {
+    const r = compile(STORAGE);
+    expect(r.diagnostics.filter((d) => d.category === 'error')).toEqual([]);
+    const fake = fakeGl();
+    const device = await createDevice({ device: fake.gl });
+    const pipeline = await device
+      .load(packModule(r.module, { console: false }))
+      .render({ vertex: 'vs', fragment: 'fs' });
+    const target = device.texture({ size: [2, 2], format: 'rgba8unorm' });
+    const ids = device.array(new Uint32Array([1, 2, 3]));
+    const frame = device.frame();
+    frame.pass({ color: [target] }, (p) => p.draw(pipeline, { ids }, { count: 3 }));
+    ids.set(new Uint32Array([7, 8, 9]));
+    await frame.submit();
+    expect(textureWrites(fake)).toContain('[1,2,3]');
+    expect(textureWrites(fake)).not.toContain('[7,8,9]');
   });
 });
