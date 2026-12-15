@@ -9,6 +9,7 @@ export const WGSL_CAP_PROFILE = {
   // Why: Tint refuses `enable packed_4x8_integer_dot_product;` as not an extension. It is a WGSL
   // language feature, so the row carries no directive and no device feature.
   packed4x8Dot: {},
+  atomicVec2uMinMax: { directive: 'atomic_vec2u_min_max', hostFeature: 'atomic-vec2u-min-max' },
   texture1d: {},
   textureCubeArray: {},
   textureGather: {},

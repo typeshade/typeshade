@@ -8,6 +8,7 @@ import { mapFunctionTypeNode } from './function-values/written-type.js';
 import ts from 'typescript';
 import { ATTRIBUTE_TYPES, attributeArgumentsOf, builtinNameOf } from './attribute-types.js';
 import { type ShaderType } from '../../core/ir/types.js';
+import { mapAtomic } from './type-map/atomic.js';
 import { WGSL_BUILTIN_TYPES, type FixedTypeBuiltinName } from '../../core/sot.js';
 import {
   f32T,
@@ -870,12 +871,7 @@ function mapGeneric(
     );
     return undefined;
   }
-  if (name === 'atomic') {
-    const elemName = typeNameOfArg(args[0]);
-    if (elemName === 'u32' || elemName === 'i32') return { kind: 'atomic', elem: elemName };
-    pushDiag(diagnostics, sourceFile, typeNode, `atomic<T> T must be u32 or i32.`);
-    return undefined;
-  }
+  if (name === 'atomic') return mapAtomic(typeNode, args[0], sourceFile, diagnostics);
   if (name === 'vec2' || name === 'vec3' || name === 'vec4') {
     const n = Number(name.slice(3)) as 2 | 3 | 4;
     const elemName = typeNameOfArg(args[0]);

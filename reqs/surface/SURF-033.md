@@ -3,8 +3,8 @@ active: true
 derived: false
 level: 33
 links:
-- RULE-1005: uO9qcqOBG1eDeEpFHrEA3-uj-UmF0-zvNm_jqqHAmOI=
-- RULE-1111: 9NGuCVnRbqFgihyts4NBWJCMWIHMSlNYy0JtrIxXEmg=
+- RULE-1005: ZqStCq1hF53gLSq3728r_l7-hoRplpwiY5WiEHLF0pU=
+- RULE-1111: US5WA_zTBH3RU5ZtB2GrdnkEmXviXcPYb8Da6pa7Uvs=
 normative: true
 ref: ''
 reviewed: q3YEUrx6sQT4yWl0s3wHgWVI5-JJlvKHY3VCcTVlMgU=

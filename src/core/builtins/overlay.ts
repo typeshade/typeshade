@@ -16,7 +16,8 @@
 //   DEFERRED   to the family that will take it over, or, for an extension TypeShade does not
 //              spell yet, with the reason.
 
-import type { CoreDefRow } from './coredef-types.js';
+import { COREDEF } from './coredef.js';
+import type { CoreDefRow, CoreDefTable } from './coredef-types.js';
 import { rowTypes } from './row-types.js';
 
 /** The pull requests of 0017, in the order they land. */
@@ -134,6 +135,8 @@ const ATOMICS_BARRIERS = [
   'atomicMin',
   'atomicOr',
   'atomicStore',
+  'atomicStoreMax',
+  'atomicStoreMin',
   'atomicSub',
   'atomicXor',
   'storageBarrier',
@@ -205,6 +208,29 @@ export function extensionOf(name: string): string | undefined {
 /** Types in `core.def` that TypeShade has no spelling for. A row that names one outside a
  *  constraint, or whose constraint admits nothing TypeShade has, has no instance to claim. */
 export const ABSENT_TYPES = ['f16', 'u16', 'u64', 'i8', 'u8', 'subgroup_matrix'] as const;
+
+export const WIDE_ATOMIC_FUNCTIONS = ['atomicStoreMax', 'atomicStoreMin'] as const;
+
+export function overlayRow(row: CoreDefRow): CoreDefRow {
+  if (row.kind !== 'fn' || !(WIDE_ATOMIC_FUNCTIONS as readonly string[]).includes(row.name))
+    return row;
+  const wide = (t: string): string =>
+    t.replace('atomic<u64>', 'atomic<vec2<u32>>').replace(/^u64$/, 'vec2<u32>');
+  return {
+    ...row,
+    params: row.params.map((p) => ({ ...p, type: wide(p.type) })),
+    ret: wide(row.ret),
+    signature: row.signature
+      .replace('atomic<u64>', 'atomic<vec2<u32>>')
+      .replace(', u64', ', vec2<u32>'),
+    capability: 'atomicVec2uMinMax',
+  };
+}
+
+export const OVERLAID_COREDEF: CoreDefTable = {
+  ...COREDEF,
+  rows: COREDEF.rows.map(overlayRow),
+};
 
 /** The families whose rows are SUPPORTED: generated into the editor's declarations and held
  *  to both halves. A family's pull request adds itself here. Within a supported family, a row

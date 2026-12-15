@@ -16,7 +16,7 @@ export function layoutOf(
       if (t.scalar === 'bool') return { none: 'a bool is not host-shareable' };
       return { k: 's', t: t.scalar };
     case 'atomic':
-      return { k: 's', t: t.elem };
+      return t.elem === 'vec2u' ? { k: 'v', n: 2, t: 'u32' } : { k: 's', t: t.elem };
     case 'vec':
       if (t.elem === 'bool') return { none: `a ${spell(t)} is not host-shareable` };
       return { k: 'v', n: t.n, t: t.elem };

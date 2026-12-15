@@ -1,11 +1,15 @@
 import { checkLimitValues, isMinimumLimit } from '../../core/device-limits.js';
 import { reportOf, type CallRequest, type GpuDevice } from '../../core/host-entry.js';
+import type { OptionalFeatures } from '../../core/host-entry/request-device.js';
 import { derivedLimits, type FrameOptions } from './runtimes.js';
 import type { DeviceOptions } from './types.js';
 
 const BINDING_SIZE_LIMITS = ['maxStorageBufferBindingSize', 'maxUniformBufferBindingSize'];
 
-export function requestFor(request: CallRequest, frames: FrameOptions): CallRequest {
+export function requestFor(
+  request: CallRequest,
+  frames: FrameOptions,
+): CallRequest & OptionalFeatures {
   const wanted = (frames.programs ?? []).flatMap((p) => p.features);
   const derived = derivedLimits(frames);
   for (const name of BINDING_SIZE_LIMITS) {
@@ -16,6 +20,9 @@ export function requestFor(request: CallRequest, frames: FrameOptions): CallRequ
   return {
     ...request,
     features: Object.freeze([...new Set([...request.features, ...wanted])]),
+    optional: Object.freeze([
+      ...new Set((frames.programs ?? []).flatMap((p) => p.optionalFeatures ?? [])),
+    ]),
     derived: Object.freeze(derived),
   };
 }

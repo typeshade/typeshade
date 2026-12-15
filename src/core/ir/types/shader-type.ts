@@ -73,7 +73,7 @@ export type ShaderType =
   // kind, not a flag on `scalar`, so it never reaches the arithmetic, the constant folder or
   // an assignment: the only things that take one are the atomic builtins, which take it as a
   // location rather than a value.
-  | { readonly kind: 'atomic'; readonly elem: 'u32' | 'i32' }
+  | { readonly kind: 'atomic'; readonly elem: 'u32' | 'i32' | 'vec2u' }
   // A sampled texture. '2d-array' (X-GIS #1651) is CORE in both targets — WGSL
   // texture_2d_array<f32>, GLSL ES 3.00 sampler2DArray — so it needs no Capability
   // (pinned by required-caps.test.ts); '2d-ms' still fails closed on GLSL.

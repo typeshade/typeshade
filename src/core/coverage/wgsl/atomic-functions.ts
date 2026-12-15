@@ -1,4 +1,4 @@
-import { gap, type Row, typed } from '../model.js';
+import { gap, planned, type Row, typed } from '../model.js';
 
 export const ATOMIC_FUNCTIONS_ROWS: readonly Row[] = [
   {
@@ -115,12 +115,14 @@ export const ATOMIC_FUNCTIONS_ROWS: readonly Row[] = [
     covers: ['wgsl:builtinFunctions:atomicStoreMax'],
     evidence:
       'src/core/intrinsics.ts#ATOMIC_INTRINSICS; src/core/builtins/overlay.ts#ATOMICS_BARRIERS',
-    note: 'a WGSL name of the `atomic_vec2u_min_max` language extension (spec section atomic-store-max, over `atomic<vec2<u32>>`); `core.def` also carries a `u64` overload of the name, which the overlay refuses as an absent type',
-    webgpu: gap(9, 'atomic_vec2u_min_max; roadmap After 1.0; no proposal names it', 640),
-    webgl2: gap(
-      9,
-      'atomic_vec2u_min_max; no pass-program form for a vector atomic yet (Rule 11.8); roadmap After 1.0; no proposal names it',
-      640,
+    note: 'a WGSL name of the `atomic_vec2u_min_max` language extension (spec section atomic-store-max, over `atomic<vec2<u32>>`); the overlay rewrites the `u64` overload of `core.def` to `atomic<vec2<u32>>` and `vec2<u32>`, and an `atomic<vec2u>` takes these two functions only',
+    webgpu: typed(
+      'src/compiler/ts/atomic-vec2u.test.ts',
+      'native form, derived from the type; change 0194',
+    ),
+    webgl2: planned(
+      '0194',
+      'the pass-program form of a 64-bit request, and the form for a device without the feature, are milestone b of change 0194 (Rule 11.8)',
     ),
   },
   {
@@ -130,12 +132,14 @@ export const ATOMIC_FUNCTIONS_ROWS: readonly Row[] = [
     covers: ['wgsl:builtinFunctions:atomicStoreMin'],
     evidence:
       'src/core/intrinsics.ts#ATOMIC_INTRINSICS; src/core/builtins/overlay.ts#ATOMICS_BARRIERS',
-    note: 'a WGSL name of the `atomic_vec2u_min_max` language extension (spec section atomic-store-min, over `atomic<vec2<u32>>`); `core.def` also carries a `u64` overload of the name, which the overlay refuses as an absent type',
-    webgpu: gap(9, 'atomic_vec2u_min_max; roadmap After 1.0; no proposal names it', 640),
-    webgl2: gap(
-      9,
-      'atomic_vec2u_min_max; no pass-program form for a vector atomic yet (Rule 11.8); roadmap After 1.0; no proposal names it',
-      640,
+    note: 'a WGSL name of the `atomic_vec2u_min_max` language extension (spec section atomic-store-min, over `atomic<vec2<u32>>`); the overlay rewrites the `u64` overload of `core.def` to `atomic<vec2<u32>>` and `vec2<u32>`, and an `atomic<vec2u>` takes these two functions only',
+    webgpu: typed(
+      'src/compiler/ts/atomic-vec2u.test.ts',
+      'native form, derived from the type; change 0194',
+    ),
+    webgl2: planned(
+      '0194',
+      'the pass-program form of a 64-bit request, and the form for a device without the feature, are milestone b of change 0194 (Rule 11.8)',
     ),
   },
   {

@@ -45,7 +45,8 @@ import { shadowedStaticFields } from './class-names/static-fields.js';
 import type { ScopedConst } from './lower/function-signature/workgroup.js';
 import { refuseOptionalAt, type StructLookup } from './optional.js';
 import type { VarSite } from './module-vars/var-site.js';
-import { holdsAtomic } from './module-vars/atomic-holders.js';
+import { holdsAtomic, wideAtomicInWorkgroup } from './module-vars/atomic-holders.js';
+import { typeRefusal } from './module-vars/type-refusal.js';
 
 const WRAPPERS: Readonly<Record<string, ModuleVarDecl['space']>> = {
   workgroup: 'workgroup',
@@ -60,34 +61,6 @@ export function moduleVarSpace(type: ts.TypeNode | undefined): ModuleVarDecl['sp
 
 const diag = (sourceFile: ts.SourceFile, node: ts.Node, message: string): TsCompilerDiagnostic =>
   makeDiagnostic(sourceFile, node, message, TS_CODES.MODULE_VAR);
-
-function typeRefusal(t: ShaderType, space: ModuleVarDecl['space']): string | undefined {
-  if (
-    t.kind === 'texture' ||
-    t.kind === 'sampler' ||
-    t.kind === 'storage-texture' ||
-    t.kind === 'depth-texture' ||
-    t.kind === 'sampler-comparison'
-  ) {
-    const shown =
-      t.kind === 'storage-texture'
-        ? 'storage texture'
-        : t.kind === 'depth-texture'
-          ? 'depth texture'
-          : t.kind === 'sampler-comparison'
-            ? 'comparison sampler'
-            : t.kind;
-    return `a ${shown} is a resource, declared bare with "declare const"`;
-  }
-  if (t.kind === 'array' && t.size === undefined) {
-    return 'a runtime-sized array lives in a storage binding only; give this one a size, array<f32, 64>';
-  }
-  if (t.kind === 'array') return typeRefusal(t.elem, space);
-  if (space === 'private' && holdsAtomic(t, structsHere)) {
-    return 'an atomic lives in storage or workgroup memory, not in a per-invocation variable';
-  }
-  return undefined;
-}
 
 let structsHere: StructLookup = () => undefined;
 
@@ -341,7 +314,7 @@ function lowerWrapped(
     return undefined;
   }
   const asPrivate =
-    typeRefusal(type, 'private') === undefined ? inner.getText(sourceFile) : undefined;
+    typeRefusal(type, 'private', structsHere) === undefined ? inner.getText(sourceFile) : undefined;
   return finish(
     decl,
     inner,
@@ -545,7 +518,12 @@ function finish(
   diagnostics: TsCompilerDiagnostic[],
   lowered?: Expr,
 ): ModuleVarDecl | undefined {
-  const refusal = typeRefusal(type, space);
+  if (space === 'workgroup' && holdsAtomic(type, structsHere, new Set(), true)) {
+    diagnostics.push(wideAtomicInWorkgroup(sourceFile, typeNode, name, shown));
+    refuse(name, sourceFile, scope);
+    return undefined;
+  }
+  const refusal = typeRefusal(type, space, structsHere);
   if (refusal !== undefined) {
     diagnostics.push(diag(sourceFile, typeNode, `"${name}" cannot be ${shown}: ${refusal}.`));
     refuse(name, sourceFile, scope);

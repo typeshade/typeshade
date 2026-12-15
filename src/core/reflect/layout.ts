@@ -68,7 +68,9 @@ function placeType(
         ...(t.scalar !== 'bool' ? { shape: { kind: 'scalar', type: t.scalar } as const } : {}),
       };
     case 'atomic':
-      return { size: 4, align: 4, shape: { kind: 'atomic', type: t.elem } };
+      return t.elem === 'vec2u'
+        ? { size: 8, align: 8, shape: { kind: 'vector', type: 'u32', size: 2 } }
+        : { size: 4, align: 4, shape: { kind: 'atomic', type: t.elem } };
     case 'f64':
       return { size: 8, align: 8 };
     case 'vec64': {

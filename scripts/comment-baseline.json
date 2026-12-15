@@ -411,7 +411,7 @@
   "src/core/spec-conformance/coredef-texture-overloads.test.ts": 126,
   "src/core/spec-conformance/glsl-es300-names.test.ts": 57,
   "src/core/spec-conformance/predeclared-names.test.ts": 19,
-  "src/core/spec-conformance/stage-rules.test.ts": 76,
+  "src/core/spec-conformance/stage-rules.test.ts": 73,
   "src/core/spec-conformance/surface-names.test.ts": 198,
   "src/core/spelling-plan.test.ts": 17,
   "src/core/spelling-plan.ts": 70,

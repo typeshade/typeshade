@@ -55,6 +55,12 @@ interface V {
   return vec4(f32(d), 0., 0., 1.);
 }
 `,
+  atomicVec2uMinMax: `"use typeshade";
+declare const vis: storage<array<atomic<vec2u>>, "read_write">;
+@compute([64]) export function cs(gid: builtin<"global_invocation_id">): void {
+  atomicStoreMax(vis[gid.x % 64], vec2u(gid.x, gid.x * 7));
+}
+`,
   bgra8unormStorage: `"use typeshade";
 declare const dst: texture_storage_2d<"bgra8unorm", "write">;
 @compute([64, 1, 1]) export function cs(gid: builtin<"global_invocation_id">): void {

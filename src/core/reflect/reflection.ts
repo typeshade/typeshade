@@ -81,6 +81,19 @@ export interface Reflection {
    *  `hostFeaturesFor` skips every capability the backend has no host feature for, so the
    *  loop above is correct either way. */
   readonly requiredFeatures: readonly Capability[];
+  /** The capabilities this module uses that a device may lack, because the program has a form
+   *  that runs without them: `atomicVec2uMinMax` for an `atomic<vec2u>` (change 0194). Sorted and
+   *  deduplicated, and always present. A capability is in this list or in
+   *  {@link requiredFeatures}, never in both. Translate them with {@link hostFeaturesFor}, and
+   *  ask the adapter for each one that it has; a host that lacks one does not refuse the program.
+   *
+   *  ```ts
+   *  const wanted = hostFeaturesFor(wgslBackend, reflect(m).optionalFeatures)
+   *  const optional = wanted.filter((f) => adapter.features.has(f))
+   *  // requestDevice({ requiredFeatures: [...required, ...optional] })
+   *  ```
+   */
+  readonly optionalFeatures: readonly Capability[];
   /** Every WGSL *language* extension this module needs (§50), sorted and deduplicated. Always
    *  present; empty for a module that needs none, which is most.
    *

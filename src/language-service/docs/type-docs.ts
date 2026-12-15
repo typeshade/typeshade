@@ -8,7 +8,7 @@ export const TYPE_DOCS: Readonly<Record<string, string>> = {
   workgroup:
     "A module variable one workgroup shares, `let tile: workgroup<array<f32, 64>>`: zero at the start of each workgroup, read and written by every invocation of the workgroup, and a compute entry's alone. WGSL `var<workgroup>`; its GLSL lowering in a render entry is not supported yet (Rule 10.5), and a `@compute` entry that reaches no texture runs on WebGL2 as its pass program, which holds the workgroup memory as layers (Rule 8.24, Rule 11.8).",
   atomic:
-    'An `atomic<u32>` or `atomic<i32>`: an integer location in a read-write storage binding that many invocations update at once through `atomicAdd`, `atomicLoad` and the other atomic builtins. It is never read or assigned directly, and it is declared only inside a storage binding, as `declare const bins: storage<array<atomic<u32>>, "read_write">`.',
+    'An `atomic<u32>` or `atomic<i32>`: an integer location in a read-write storage binding that many invocations update at once through `atomicAdd`, `atomicLoad` and the other atomic builtins. It is never read or assigned directly, and it is declared only inside a storage binding, as `declare const bins: storage<array<atomic<u32>>, "read_write">`. An `atomic<vec2u>` holds a 64-bit unsigned value (`x` the low word, `y` the high word) and takes `atomicStoreMax` and `atomicStoreMin` only.',
   vec2: 'A two-component vector of `f32`.',
   vec3: 'A three-component vector of `f32`.',
   vec4: 'A four-component vector of `f32`.',

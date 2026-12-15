@@ -2472,26 +2472,29 @@ ahead of the declarations on WGSL.
 
 A capability can need either half, both halves, or neither.
 
-| `enables` id         | WebGL2 and GLSL ES 3.00                                         | WebGPU and WGSL                                                          |
-| -------------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| `floatRenderTarget`  | host feature `EXT_color_buffer_float`                           | core, nothing to request                                                 |
-| `float32Blend`       | host feature `EXT_float_blend`                                  | host feature `float32-blendable`                                         |
-| `float32Filterable`  | host feature `OES_texture_float_linear`                         | host feature `float32-filterable`                                        |
-| `multiview`          | directive `GL_OVR_multiview2` and host feature `OVR_multiview2` | unsupported, fails closed                                                |
-| `f16`                | not authorable yet (Rule 4.7), fails closed (Rule 10.3)         | directive `f16` and host feature `shader-f16`                            |
-| `subgroups`          | one invocation per subgroup (Rule 11.21), nothing to request    | directive `subgroups` and host feature `subgroups`                       |
-| `clipDistances`      | not supported yet, fails closed (Rule 10.3)                     | directive `clip_distances` and host feature `clip-distances`             |
-| `primitiveIndex`     | not supported yet, fails closed (Rule 10.3)                     | directive `primitive_index` and host feature `primitive-index`           |
-| `dualSourceBlending` | not supported yet, fails closed (Rule 10.3)                     | directive `dual_source_blending` and host feature `dual-source-blending` |
-| `bgra8unormStorage`  | not supported yet, fails closed (Rule 10.3)                     | host feature `bgra8unorm-storage`, derived                               |
-| `packed4x8Dot`       | not supported yet, fails closed (Rule 10.3)                     | core, derived; a language feature to check                               |
+| `enables` id         | WebGL2 and GLSL ES 3.00                                         | WebGPU and WGSL                                                                                                    |
+| -------------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `floatRenderTarget`  | host feature `EXT_color_buffer_float`                           | core, nothing to request                                                                                           |
+| `float32Blend`       | host feature `EXT_float_blend`                                  | host feature `float32-blendable`                                                                                   |
+| `float32Filterable`  | host feature `OES_texture_float_linear`                         | host feature `float32-filterable`                                                                                  |
+| `multiview`          | directive `GL_OVR_multiview2` and host feature `OVR_multiview2` | unsupported, fails closed                                                                                          |
+| `f16`                | not authorable yet (Rule 4.7), fails closed (Rule 10.3)         | directive `f16` and host feature `shader-f16`                                                                      |
+| `subgroups`          | one invocation per subgroup (Rule 11.21), nothing to request    | directive `subgroups` and host feature `subgroups`                                                                 |
+| `clipDistances`      | not supported yet, fails closed (Rule 10.3)                     | directive `clip_distances` and host feature `clip-distances`                                                       |
+| `primitiveIndex`     | not supported yet, fails closed (Rule 10.3)                     | directive `primitive_index` and host feature `primitive-index`                                                     |
+| `dualSourceBlending` | not supported yet, fails closed (Rule 10.3)                     | directive `dual_source_blending` and host feature `dual-source-blending`                                           |
+| `bgra8unormStorage`  | not supported yet, fails closed (Rule 10.3)                     | host feature `bgra8unorm-storage`, derived                                                                         |
+| `packed4x8Dot`       | not supported yet, fails closed (Rule 10.3)                     | core, derived; a language feature to check                                                                         |
+| `atomicVec2uMinMax`  | not supported yet, fails closed (Rule 10.3)                     | directive `atomic_vec2u_min_max` and optional host feature `atomic-vec2u-min-max`, derived from an `atomic<vec2u>` |
 
-The bottom six rows are the ones nothing declares by hand. Writing
+The bottom seven rows are the ones nothing declares by hand. Writing
 `builtin<"clip_distances", T>`, `builtin<"primitive_index">`, `builtin<"subgroup_id">`
 or a `blend_src` option derives the capability, because WGSL refuses each of those without the matching
 `enable`; a `"bgra8unorm"` storage texture, a call into the packed 4x8 family and a call to a
 subgroup built-in function (`subgroupAdd(x)`, change 0117) derive theirs from the binding and
-from the call. `f16`, which no use can derive, is spelled as the string directive above, and so
+from the call, and an `atomic<vec2u>` in a storage binding derives `atomicVec2uMinMax` (change 0194): the
+feature is optional, so `reflect().optionalFeatures` lists it apart from `requiredFeatures` and the
+runtime asks for it where the adapter has it. `f16`, which no use can derive, is spelled as the string directive above, and so
 is `subgroups` for a file that reads no subgroup built-in value and calls no subgroup function.
 
 A capability with a host half and no source half costs zero emitted bytes: declaring it

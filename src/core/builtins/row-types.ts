@@ -33,8 +33,8 @@ export const namesOf = (t: RowType): readonly string[] =>
   t.k === 'void' ? [] : t.k === 'vec' ? [t.s, t.n] : [t.s];
 
 export function parseRowType(t: string): RowType | undefined {
-  let m = /^ptr<\w+,\s*atomic<(\w+)>,\s*read_write>$/.exec(t);
-  if (m) return { k: 'atomic', s: m[1]! };
+  let m = /^ptr<\w+,\s*atomic<(\w+(?:<\w+>)?)>,\s*read_write>$/.exec(t);
+  if (m) return { k: 'atomic', s: m[1] === 'vec2<u32>' ? WIDE_ATOMIC_ELEM : m[1]! };
   m = /^ptr<\w+,\s*runtime_array<(\w+)>,\s*\w+>$/.exec(t);
   if (m) return { k: 'runtimeArray', s: m[1]! };
   m = /^__atomic_compare_exchange_result<(\w+)>$/.exec(t);
@@ -46,6 +46,8 @@ export function parseRowType(t: string): RowType | undefined {
   if (/^\w+$/.test(t)) return { k: 'scalar', s: t };
   return undefined;
 }
+
+export const WIDE_ATOMIC_ELEM = 'vec2u';
 
 export const isTypeshadeScalar = (s: string): s is TypeshadeScalar =>
   (TYPESHADE_SCALARS as readonly string[]).includes(s);
@@ -62,7 +64,7 @@ export function rowTypes(
   const ret: RowType | undefined = row.ret === '' ? { k: 'void' } : parseRowType(row.ret);
   if (ret === undefined || params.some((p) => p === undefined)) return undefined;
   for (const t of [...(params as RowType[]), ret]) {
-    if (t.k === 'void') continue;
+    if (t.k === 'void' || (t.k === 'atomic' && t.s === WIDE_ATOMIC_ELEM)) continue;
     // A matcher written as the type itself (`iu32`, the lane of a subgroup broadcast or
     // shuffle, change 0117) is read as a scalar constrained by it, where it admits one.
     if (

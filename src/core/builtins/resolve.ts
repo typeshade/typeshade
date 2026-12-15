@@ -13,13 +13,13 @@
 import { casResultT, typeKey, voidT, type ShaderType } from '../ir/types.js';
 import { COREDEF } from './coredef.js';
 import type { CoreDefRow } from './coredef-types.js';
-import { claimOf } from './overlay.js';
+import { claimOf, OVERLAID_COREDEF } from './overlay.js';
 import { rowTypes, scalarDomain, type RowType, type TypeshadeScalar } from './row-types.js';
 
 /** Every SUPPORTED builtin function row, by name. */
 const SUPPORTED_ROWS: ReadonlyMap<string, readonly CoreDefRow[]> = (() => {
   const out = new Map<string, CoreDefRow[]>();
-  for (const row of COREDEF.rows) {
+  for (const row of OVERLAID_COREDEF.rows) {
     if (row.kind !== 'fn' || claimOf(row, COREDEF.matchers)?.status !== 'SUPPORTED') continue;
     out.set(row.name, [...(out.get(row.name) ?? []), row]);
   }

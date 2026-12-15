@@ -28,7 +28,7 @@ export { calleesOf, closureOf };
 import { wgslBackend } from './backends/wgsl.js';
 import { glslNamesOf, glslSourcesOf, type GlslSources } from './manifest/glsl-entries.js';
 import { emitModuleLowered, loweredWithPlugins, type EmitOptions, type ParenMode } from './emit.js';
-import { hostFeaturesFor } from './backend.js';
+import { featuresOf } from './manifest/features.js';
 import { reflect, type BindEntry, type BindGroup } from './reflect.js';
 import { reflectModule } from './reflect/module.js';
 import {
@@ -515,7 +515,7 @@ export function buildManifest(
       type: o.type,
       default: o.default,
     })),
-    features: [...hostFeaturesFor(wgslBackend, r.requiredFeatures)],
+    ...featuresOf(r),
     ...recorded,
     ...(Object.keys(draws).length > 0 ||
     Object.keys(vertices).length > 0 ||

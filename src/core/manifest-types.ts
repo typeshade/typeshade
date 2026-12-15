@@ -319,6 +319,10 @@ export interface Pack<E extends PackBindings = PackBindings> {
   readonly overrides: readonly PackOverride[];
   /** The `GPUFeatureName`s a device must have to create the program's pipelines. */
   readonly features: readonly string[];
+  /** The `GPUFeatureName`s the program uses when the device has them and runs without when it
+   *  has not: the `optionalFeatures` of `reflect()` in a target's words. Absent when the program
+   *  has none. The runtime asks the adapter for each and never refuses a device for one. */
+  readonly optionalFeatures?: readonly string[];
   /** Recorded variant enabled by default. Retained for legacy recorded builds. */
   readonly console?: PackConsole;
   /** Available variants, selected explicitly at load time. Their presence enables nothing. */

@@ -4,7 +4,7 @@ import { logicalTypeKey as typeKey } from '../optional.js';
 import ts from 'typescript';
 import type { Expr } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
-import { i32T, u32T } from '../../../core/ir/types.js';
+import { i32T, u32T, vec2uT } from '../../../core/ir/types.js';
 import { ATOMIC_INTRINSICS } from '../../../core/intrinsics.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { authorTypeText, readOnlyPhrase, writableRemedy, type LoweringScope } from '../context.js';
@@ -44,10 +44,14 @@ export function refuseAtomicDeclaration(
     diagnostics,
     sourceFile,
     node,
-    `${authorTypeText(atomic)} lives in storage or workgroup memory only: declare it inside a storage ` +
-      `binding (declare const counters: storage<array<${authorTypeText(atomic)}>, "read_write">) or a ` +
-      `workgroup variable (let tile: workgroup<array<${authorTypeText(atomic)}, 64>>), not as ` +
-      `${where}.`,
+    atomic.elem === 'vec2u'
+      ? `${authorTypeText(atomic)} lives in storage memory only: declare it inside a storage ` +
+          `binding (declare const keys: storage<array<${authorTypeText(atomic)}>, "read_write">), ` +
+          `not as ${where}.`
+      : `${authorTypeText(atomic)} lives in storage or workgroup memory only: declare it inside a storage ` +
+          `binding (declare const counters: storage<array<${authorTypeText(atomic)}>, "read_write">) or a ` +
+          `workgroup variable (let tile: workgroup<array<${authorTypeText(atomic)}, 64>>), not as ` +
+          `${where}.`,
     TS_CODES.UNSUPPORTED,
   );
   return true;
@@ -116,6 +120,22 @@ export function lowerAtomicCall(
     );
     return undefined;
   }
+  const wideCall = name === 'atomicStoreMax' || name === 'atomicStoreMin';
+  if ((loc.type.elem === 'vec2u') !== wideCall) {
+    pushDiag(
+      diagnostics,
+      sourceFile,
+      locNode,
+      wideCall
+        ? `${name} takes an atomic<vec2u> location (an element of a ` +
+            `storage<array<atomic<vec2u>>>, a field of a storage struct, or a storage<atomic<vec2u>> ` +
+            `binding), got ${authorTypeText(loc.type)}.`
+        : `${name} takes an atomic<u32> or atomic<i32> location, got ${authorTypeText(loc.type)}: ` +
+            `an atomic<vec2u> takes atomicStoreMax and atomicStoreMin only.`,
+      TS_CODES.TYPE_MISMATCH,
+    );
+    return undefined;
+  }
   const root = locationRoot(loc);
   const binding =
     root.op === 'varref' || root.op === 'param' ? scope.resolveIr(root.name) : undefined;
@@ -144,7 +164,7 @@ export function lowerAtomicCall(
     );
     return undefined;
   }
-  const elemT = loc.type.elem === 'u32' ? u32T : i32T;
+  const elemT = loc.type.elem === 'vec2u' ? vec2uT : loc.type.elem === 'u32' ? u32T : i32T;
   const args: Expr[] = [loc];
   if (sig.arity === 3) {
     for (const [i, what] of [

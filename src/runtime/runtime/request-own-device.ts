@@ -26,6 +26,9 @@ export async function requestOwnDevice(
     why.push(`webgpu: the adapter lacks the "${lacks}" feature a program needs`);
     return undefined;
   }
+  const optional = (options.programs ?? [])
+    .flatMap((p) => p.optionalFeatures ?? [])
+    .filter((f) => adapter.features.has(f));
   const supported = copyLimits(adapter.limits);
   const named =
     options.limits === undefined ? undefined : requestLimits(options.limits, supported, why);
@@ -33,7 +36,7 @@ export async function requestOwnDevice(
   const requiredLimits = namedAndDerived(options, supported, named);
   const compression = COMPRESSION_FEATURES.filter((name) => adapter.features.has(name));
   const device = await adapter.requestDevice({
-    requiredFeatures: [...new Set([...wanted, ...compression])],
+    requiredFeatures: [...new Set([...wanted, ...optional, ...compression])],
     ...(Object.keys(requiredLimits).length > 0 ? { requiredLimits } : {}),
   });
   retainAdapter(device, adapter);

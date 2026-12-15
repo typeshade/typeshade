@@ -3288,6 +3288,32 @@ GLSL ES 3.00 writer has no form of an atomic, so a module carrying one emits WGS
 Tint. A `@compute` entry that carries one and reaches no texture runs on the WebGL2 tier as its
 pass program, in the phased order above (change 0054, Rule 11.8).
 
+**`atomic<vec2u>` and the 64-bit maximum (change 0194).** An `atomic<vec2u>` holds a 64-bit
+unsigned value: `x` is the low word and `y` the high word. It lives in a `storage<...>` binding
+with access `"read_write"`, as an array element, a struct field or a bare binding, and nowhere
+else: in `workgroup` memory, as a local, as a parameter, as a return type and inside a
+`uniform<...>` it is TS8099. `atomicStoreMax(x, v)` stores the larger of the element and the
+`vec2u` operand `v`, comparing `(y << 32) | x` as an unsigned 64-bit number, and
+`atomicStoreMin(x, v)` stores the smaller. Both return nothing, and a vertex entry that calls one
+is TS8099. They are the only atomic builtins that take an `atomic<vec2u>`: `atomicAdd(x, v)`,
+`atomicLoad(x)` and the rest are TS8003 saying so, as `atomicStoreMax` on an `atomic<u32>` is
+TS8003 and a wrong operand type is TS8003. The writer begins the module with
+`enable atomic_vec2u_min_max;` where the type appears, and nowhere else (§50). A host reads and
+writes an element as a `vec2u` tuple `[x, y]` (8 bytes, `x` first). The CPU oracle, the CPU
+codegen and the debug stepper compare the two words, `y` first, then `x`; the result does not
+depend on the order of the invocations.
+
+```ts
+"use typeshade";
+declare const vis: storage<array<atomic<vec2u>>, "read_write">;
+
+@compute([64])
+export function main(g: builtin<"global_invocation_id">): void {
+  const id = g.x;
+  atomicStoreMax(vis[id % 64], vec2u(id, id * 7));
+}
+```
+
 A function you declare with an atomic builtin's name keeps winning the call, the way the names
 §10 added do, so no program that compiled before this section compiles differently.
 
@@ -7214,6 +7240,16 @@ profile, so it is exactly the list the writer can emit a directive for: `clip_di
 naming them, and enables nothing — a typo does not also fail the module closed on a capability
 it never asked for. A file with no directive emits the same bytes it always did.
 
+**A type derives an extension too (change 0194).** An `atomic<vec2u>` in a storage binding (§23)
+derives the capability `atomicVec2uMinMax`, and the WGSL writer begins the module with
+`enable atomic_vec2u_min_max;`. The capability is derived only: `capabilityMatrix` reports it
+`declarable: false`, and the string directive `"enable atomic_vec2u_min_max"` is TS8050, naming
+the type, since the type already says what the directive would. The device feature the extension
+needs, `atomic-vec2u-min-max`, is an optional feature of the program: `reflect().optionalFeatures`
+lists it apart from `requiredFeatures`, the manifest carries it as `optionalFeatures`, and the
+runtime asks the adapter for it where the adapter has it (§69). A module without the type has
+neither the directive nor the feature.
+
 **The `requires` axis.** A WGSL *language* extension changes what the text may say and is
 checked by the host against `navigator.gpu.wgslLanguageFeatures`, not requested at
 `requestDevice`. `reflect().requiredLanguageFeatures` reports it and the WGSL writer emits the
@@ -7244,15 +7280,8 @@ Tint of the Chromium the compile gate runs (2026-09-21):
   implementation lacks is itself a shader-creation error, so emitting it could only NARROW
   where a module runs. §51 pads the uniform array instead, which needs nothing of the device.
 
-And four by design, with no measurement to take:
+And three by design, with no measurement to take:
 
-- One more WGSL name still has no capability of its own: `atomic_vec2u_min_max` waits on
-  `atomic<vec2<u32>>`, an After-1.0 row, an extension whose whole surface is a feature this
-  compiler cannot spell yet, so a capability for it would gate nothing.
-  (`dual_source_blending` was another; §53 gives it one, derived from the `blend_src` option. And
-  `packed_4x8_integer_dot_product` was listed here as a third until §47 measured it to be a
-  language feature rather than an extension — Tint refuses `enable` on it — and gave its eight
-  builtins the derived `packed4x8Dot` capability.)
 - `var<immediate>`, `const_assert` and `@must_use` on a user function have no spelling here.
   The first two have no TypeScript shape to hang on; `@must_use` is an emit decision the
   writer makes, not an author one.
@@ -7262,7 +7291,7 @@ And four by design, with no measurement to take:
   IR builder (`typeshade/core/ir`) can still carry `diagnostics` on its `ModuleDecl`.
 - Four declarable capabilities — `floatRenderTarget`, `float32Blend`, `float32Filterable` and
   `multiview` — are still unspellable from a `"use typeshade"` source. (`capabilityMatrix`
-  reports nine of its eighteen rows `declarable`; the other five are the extensions above.) `"enable ..."` takes the
+  reports nine of its nineteen rows `declarable`; the other five are the extensions above.) `"enable ..."` takes the
   WGSL extension names, and none of those four is one: three are activated by the host at
   `requestDevice` or `gl.getExtension` and cost the shader no token at all, and the fourth is a
   GLSL `#extension`. A module that needs one is assembled with `module({ enables: [...] })`.
@@ -11052,8 +11081,21 @@ layout has a `shape` (`FieldLayout.shape` of `reflect()`), which says the elemen
 and the stride of an array and the column stride of a matrix, and has none for a field of an
 emulated-double type.
 
+**An optional feature** is one the program uses where the device has it. The runtime asks the
+adapter for each entry of `optionalFeatures` that the adapter has, and a device that lacks one is
+not refused at `createDevice()`, as it is for a `features` entry. `createDevice({ features })` that
+names an optional feature itself keeps its refusal, since the host asked for it by name. The native
+WGSL of an `atomic<vec2u>` program begins `enable atomic_vec2u_min_max;`, which a device without
+the feature refuses at shader creation, so `load()` on such a device throws a `TypeError` saying
+that the form of the program for a device without the feature is not supported yet; the CPU tier
+runs the program as it runs any other. A host that drives WebGPU itself reads
+`reflect().optionalFeatures` and `packModule().optionalFeatures`, and `compile()` takes the option
+`atomicFallback: true` for the form without the feature, which is not supported yet and is
+TS8099 for a program with the type.
+
 **The rest.** `overrides` with their types and defaults; `features`, the `GPUFeatureName`s a device
-needs; `console`, on request, the recorded variant's WGSL, its log table and its bindings, where
+needs; `optionalFeatures`, present when the program has one, the features the program uses where
+a device has them (`atomic-vec2u-min-max`, for an `atomic<vec2u>`, §23, change 0194); `console`, on request, the recorded variant's WGSL, its log table and its bindings, where
 `_console` is added and recording is enabled by default; `variants.console`, the same shape but
 disabled until requested, retained by normal builds only for reachable, recordable calls;
 `ir`, on request, the program as portable IR, which the load-time emitter
