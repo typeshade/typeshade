@@ -17,16 +17,6 @@ OD-6).
 
 ## [Unreleased]
 
-### Changed
-
-- **A page that opens only GPU tiers no longer loads the CPU tier with `createDevice`** (#1259).
-  `src/runtime/device/runtimes.ts` loads `src/rhi/cpu.ts` behind a dynamic import, as it does for the
-  WebGL2 tier, so a split build leaves the CPU device in a chunk that a page loads only when
-  `prefer` reaches `'cpu'`. The static closure of `createDevice` falls from 221,987 to 197,760 bytes
-  minified. Budgets of `typeshade/runtime` (gzip): `split.initial` 77,563 to 69,199, `split.total`
-  218,102 to 218,688 (a chunk boundary), eager slack 6,452 to 6,505. A bundler that does not split
-  still inlines the chunk. The CPU runtime, `intrinsics` and the fuse planner are still to move (#1259).
-
 ### Added
 
 - **The texts of an indirect draw and a journey for it** (change 0185, step I3). Surface §69 and
@@ -366,6 +356,14 @@ format: 'rgba8unorm' }, smooth: { magFilter: 'linear' } } })`. Bundle budgets se
   `writeMask`, `colorMask`, `magFilter`, `minFilter`, `GPUFilterMode`) are `typed` now.
 
 ### Changed
+
+- **A page that opens only GPU tiers no longer loads the CPU tier with `createDevice`** (#1259).
+  `src/runtime/device/runtimes.ts` loads `src/rhi/cpu.ts` behind a dynamic import, as it does for the
+  WebGL2 tier, so a split build leaves the CPU device in a chunk that a page loads only when
+  `prefer` reaches `'cpu'`. The static closure of `createDevice` falls from 221,987 to 197,760 bytes
+  minified. Budgets of `typeshade/runtime` (gzip): `split.initial` 77,563 to 69,199, `split.total`
+  218,102 to 218,688 (a chunk boundary), eager slack 6,452 to 6,505. A bundler that does not split
+  still inlines the chunk. The CPU runtime, `intrinsics` and the fuse planner are still to move (#1259).
 
 - **The bundle ceilings are set again at the end of the milestone of changes 0188, 0050, 0177, 0186 and 0185** (2026-12-15, OD-18 and its amendment of 2026-12-14). The amendment suspended the ceilings in that milestone, and it ends with this entry. `bun run bake:bundle-ceiling` measures `main` at `49404d93` (after #2324). Reference `4fba1160` to `49404d93`. Ceilings before and after, gzip bytes: `typeshade/runtime` bytes 221482 to 222924, split initial 79117 to 79889, split total 223122 to 224645. The ceilings of `typeshade/emit`, `typeshade/fuse`, `typeshade/algorithms` and `typeshade/random` do not change. No budget changes. Cumulative rise of the milestone, from its reference `07371df2` (2026-12-14) to `49404d93`: `typeshade/runtime` bytes 201896 to 216432 (+14536, +7.2%), split initial 66273 to 77563 (+11290, +17.0%), split total 203754 to 218102 (+14348, +7.0%); `typeshade/emit` bytes 132657 to 132834 (+177); `typeshade/fuse` bytes 129810 to 131558 (+1748, +1.3%); `typeshade/algorithms` bytes 70737 to 72672 (+1935, +2.7%), split initial 68001 to 70157 (+2156, +3.2%); `typeshade/random` bytes 51969 to 53898 (+1929, +3.7%), split initial 50895 to 53026 (+2131, +4.2%). Causes of the rise of `typeshade/runtime` split initial, from the budget of each merge: change 0177 +4727 (M2 #2287 +1479, M3 #2304 +225, M4 #2307 +2732, M5 #2289 +291); change 0186 +2760 (C1 #2290 +931, C2 #2298 +636, C3 #2303 +1193); change 0050 +2163 (W1 #2257 +732, W2 #2262 +1431); change 0185 +887 (I1 #2299 +218, I2 #2302 +669); change 0188 +717 (#2254, #2259, #2265, #2274); the H1 fix #2324 +36. Risk the owner accepted: every bundle gets 3% of room again from its size on `49404d93`.
 
