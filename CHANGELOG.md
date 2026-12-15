@@ -22,9 +22,10 @@ OD-6).
 - **The table of compressed texture formats and a block write on the WebGPU RHI** (change 0186,
   step C1). `src/rhi/compressed/formats.ts` lists the 52 BC, ETC2 and ASTC names with their block
   and feature. The WebGPU RHI makes such a texture (sampled and written only) and writes whole
-  blocks. No host member is added yet. `typeshade/runtime` rises by 852 bytes (`bytes` 205969 to
-  206821), 914 in `split.initial` (69153 to 70067) and 944 in `split.total` (207735 to 208679). The
-  slack of the eager chunk rises by 2 bytes (6390 to 6392).
+  blocks. A texture that `device.texture()` makes in a compressed format takes the sampled and
+  copy-dst usages only. No host member is added yet. `typeshade/runtime` rises by 999 bytes
+  (`bytes` 205969 to 206968), 931 in `split.initial` (69153 to 70084) and 963 in `split.total`
+  (207735 to 208698). The slack of the eager chunk rises by 2 bytes (6390 to 6392).
 - **The texts of `Texture.write()` and a journey for it** (change 0050, step W3). Surface §15 and
   §69 and Rule 11.11 now say how `write(data, { layer, mipLevel, origin, size })` and the `layer`
   option of `read()` and `readFloats()` work on the three tiers, what they refuse and how a write is
