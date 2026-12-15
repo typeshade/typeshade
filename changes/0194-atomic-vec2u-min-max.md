@@ -1,7 +1,7 @@
 ---
 id: '0194'
 title: An author can keep a 64-bit atomic maximum or minimum in an `atomic<vec2u>`, and the compiler turns on the WGSL extension and the device feature
-status: draft
+status: accepted
 rules:
   - '6.2'
   - '8.21'
@@ -32,13 +32,13 @@ downstream:
 
 **Document control**
 
-| Field                         | Record                                                                                                                                                                                                                                                                                                                                                                                                        |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Change proposal `0194`, `status: draft`. The front matter is the identity and lifecycle authority.                                                                                                                                                                                                                                                                                                            |
-| Date and attribution          | Written 2026-12-15 (Asia/Seoul) by a Claude Code child session of the orchestrating session. The owner approved starting the draft on 2026-12-15 ("네"). This row is attribution, not approval of the proposal. Source: issue #2329.                                                                                                                                                                          |
-| Applicability / Effectivity   | `src/core/builtins/` (`coredef.ts`, `overlay.ts`), `src/core/backends/wgsl/capability-profile.ts`, `src/core/ir/nodes/capabilities.ts`, `src/compiler/ts/lower/atomics.ts`, `src/core/oracle.ts`, the pass program of change 0054, `src/language-service/ambient/binding-types.ts`, `src/core/host-entry/request-device.ts`. Targets: WebGPU, WebGL2 and the CPU tier. No release version is assigned (OD-6). |
-| Review baseline               | `origin/main` at `4498dcf`. Every "Fact" below was read at that commit on 2026-12-15, except where it says it was not.                                                                                                                                                                                                                                                                                        |
-| Review and revision authority | No pull request is assigned when this file is written; the pull request that holds it is its review record. Git records revisions. The pull request review and merge record the decisions. This document does not name the hash of the commit that will contain it.                                                                                                                                           |
+| Field                         | Record                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Identity and status           | Change proposal `0194`, `status: draft`. The front matter is the identity and lifecycle authority.                                                                                                                                                                                                                                                                                                                                                                                                          |
+| Date and attribution          | Written 2026-12-15 (Asia/Seoul) by a Claude Code child session of the orchestrating session. The owner approved starting the draft on 2026-12-15 ("네"). This row is attribution, not approval of the proposal. Source: issue #2329.                                                                                                                                                                                                                                                                        |
+| Applicability / Effectivity   | `src/core/builtins/` (`coredef.ts`, `overlay.ts`), `src/core/backends/wgsl/capability-profile.ts`, `src/core/ir/nodes/capabilities.ts`, `src/core/ir/derived-capabilities.ts` (`DERIVED_CAPABILITIES`, where "nine ids" becomes ten), `src/compiler/ts/lower/atomics.ts`, `src/core/oracle.ts`, the pass program of change 0054, `src/language-service/ambient/binding-types.ts`, `src/core/host-entry/request-device.ts`. Targets: WebGPU, WebGL2 and the CPU tier. No release version is assigned (OD-6). |
+| Review baseline               | `origin/main` at `4498dcf`. Every "Fact" below was read at that commit on 2026-12-15, except where it says it was not.                                                                                                                                                                                                                                                                                                                                                                                      |
+| Review and revision authority | No pull request is assigned when this file is written; the pull request that holds it is its review record. Git records revisions. The pull request review and merge record the decisions. This document does not name the hash of the commit that will contain it.                                                                                                                                                                                                                                         |
 
 Labels. **Fact** is read in the tree or in issue #2329 at the baseline. **Inference** is the drafter's reading. **Proposal** is not implemented. **Question** waits for the owner.
 
@@ -46,7 +46,7 @@ Labels. **Fact** is read in the tree or in issue #2329 at the baseline. **Infere
 
 ### Before (Fact)
 
-1. No author can store a 64-bit maximum. `atomic<T>` takes `u32` or `i32` only (`src/language-service/ambient/binding-types.ts`, the `atomic<T extends u32 | i32>` alias; surface §23).
+1. No author can store a 64-bit maximum. `atomic<T>` takes `u32` or `i32` only (`src/language-service/ambient/binding-types.ts`, the `atomic<T extends u32 | i32 = u32>` alias; surface §23).
 2. `src/core/builtins/coredef.ts:191-192` lists `atomicStoreMax` and `atomicStoreMin` with the types `atomic<u64>` and `u64`. The file is generated by `scripts/bake-coredef.ts` from Tint's `core.def` (source, sha256 and bake date are in its header: baked 2026-09-24). The overlay refuses `u64` as an absent type (`ABSENT_TYPES` in `src/core/builtins/overlay.ts`). So an author cannot reach these rows.
 3. Chrome 158 ships the form `atomic<vec2u>` with `vec2u` operands, under the WGSL `enable` extension `atomic_vec2u_min_max` and the device feature `atomic-vec2u-min-max` (issue #2329, observation 1 to 5).
 4. `src/core/backends/wgsl/capability-profile.ts` has no row that pairs the directive with the feature. `f16` has one: `{ directive: 'f16', hostFeature: 'shader-f16' }`.
@@ -83,7 +83,7 @@ Each part of the change, in order:
 1. **The type and the two functions (Proposal).**
    - `atomic<vec2u>` is admitted in a `storage` binding with access `"read_write"`, as an array element, a struct field or a bare binding, as `atomic<u32>` is. Not in `workgroup` memory: WGSL gives the extension storage buffers only (Inference from the gpuweb proposal named in #2329; to be checked against Tint under Rule 13.3 before acceptance).
    - `atomicStoreMax(p, v)` and `atomicStoreMin(p, v)` take an `atomic<vec2u>` location and a `vec2u`, return nothing, and are admitted in a compute or fragment entry (Rule 6.2, the stage rule of surface §23).
-   - No other atomic function takes an `atomic<vec2u>`. Each refusal says so, in the words of the existing atomic refusals (`TS8099`). Whether `atomicLoad` is admitted is decided by the extension's text, which this draft did not read (see Question 4).
+   - No other atomic function takes an `atomic<vec2u>`. Each refusal says so, in the words of the existing atomic refusals (the code of each refusal is Question 9). Whether `atomicLoad` is admitted is decided by the extension's text, which this draft did not read (see Question 4).
    - The overlay rewrites the two `coredef.ts` rows: `atomic<u64>` and `u64` become `atomic<vec2<u32>>` and `vec2<u32>`, with the capability. `coredef.ts` stays generated. If Tint's `core.def` has no such row, the overlay adds it, and the fixture `src/core/spec-conformance/` holds it (Question 5).
 
 2. **The meaning (Proposal).** An element holds a 64-bit unsigned value. The component `x` is the low word and `y` is the high word. `atomicStoreMax` stores the larger of the element and the operand, comparing `(y << 32) | x` as an unsigned 64-bit number. `atomicStoreMin` stores the smaller. Both operations are commutative and associative, so the final value does not depend on the order of the invocations. This is the meaning observed on Chrome 158 (issue #2329, observation 4). This meaning holds on every tier (OD-9: the tiers produce the same result by their own means).
@@ -149,7 +149,7 @@ The new author-facing names are `atomicStoreMax` and `atomicStoreMin`, both WGSL
 ## What it touches
 
 - `rules`:
-  - Rule 6.2: an atomic builtin on an `atomic<vec2u>` makes the binding `read_write`.
+  - Rule 6.2: its text already says an atomic builtin makes a binding `read_write`; the implementation adds the `atomic<vec2u>` case to its enforced-by list and tests only, with no new sentence, unless the review of the rule says otherwise.
   - Rule 8.21: the host value of an `atomic<vec2u>` binding.
   - Rule 10.1: the list of derived capabilities gains one.
   - Rule 10.5: the lifted deferral covers the two functions, or the refusal names its issue.
@@ -158,7 +158,7 @@ The new author-facing names are `atomicStoreMax` and `atomicStoreMin`, both WGSL
   - The rule text is written in the implementing pull request. Doorstop items follow `reqs/README.md`.
 - `surface`: §23 (the type and the two functions), §50 (the derived extension), §69 (the tier fallthrough and its sentence).
 - `exports`: `Capability` gains the id `atomicVec2uMinMax`. This changes `src/__api__/surface.md` (a union member). No other export changes.
-- `codes`: none. The refusals use `TS8099` and `TS8050`.
+- `codes`: none new. The refusals reuse existing codes: `TS8003` for a wrong operand or location type (`atomicAdd` on an `atomic<vec2u>`), `TS8099` for an `atomic<vec2u>` as a local, a parameter or a return type and for the call in a vertex entry, `TS8050` for the string directive. The code of an `atomic<vec2u>` in `workgroup` memory is chosen by the implementation among these and is pinned by a test (OD-14, change 3). The reviewer's reading of surface §23 is the basis; the implementation re-reads it.
 - `examples`: none in this proposal. A gallery example of a visibility buffer is a separate question (Question 7).
 - `names`: `atomicStoreMax`, `atomicStoreMin`. `bun run bake:author-names` runs in the implementing pull request.
 - Tests the implementation owes, each with a `Verifies: Rule N.M` tag where a rule has one:
@@ -185,9 +185,32 @@ To resolve before acceptance: Questions 1 to 7 below.
 
 ### Independent review record
 
+Reviewer: a Sonnet sub-agent that did not write this proposal, on 2026-12-15, at the revision of the first commit of pull request #2332. Verdict: the Facts hold, no owner decision is reversed, the WebGL2 section never says "impossible". Findings and answers:
+
+1. Wrong code `TS8099` for the refusals. Fixed: the `codes` line names the codes by case; Question 9 asks the owner nothing more than the pinned words.
+2. `src/core/ir/derived-capabilities.ts` missing. Fixed: added to Applicability.
+3. Rule 6.2 lists no changed sentence. Fixed: its bullet says what changes (tests and enforced-by only).
+4. Review baseline said to be stale. Kept: `origin/main` was `4498dcf` when read on 2026-12-15 (`git fetch`), so the baseline holds. The cited paths are read again if the base moves.
+5. Fact 3 rests on issue #2329, and `docs/capability-coverage.md` cites `roadmap.md:304`, now line 311. Kept: Fact 3 is labelled as outside the tree; the line cite is fixed in the implementing pull request.
+6. The `atomic` alias has a default. Fixed. The no-GLSL exclusion is kept as written: the WebGL2 tier runs the form as cuts of the pass program.
+7. Derived only, unlike `clipDistances`. Fixed: Question 2 says it is deliberate.
+
 Not yet done. This record does not yet apply. An agent that did not write this proposal reviews it against `changes/README.md` (Independent review), and the review is recorded here with each finding and its answer.
 
 ### Approval and plan record
+
+Owner's decision, 2026-12-15, in the orchestrating session's conversation. The agent asked: "PR #2332의 질문 1~8에 대해 추천대로 결정할까요?" The owner answered "네". Each of Questions 1 to 8 is decided as recommended:
+
+1. **Decision (2026-12-15):** `atomicStoreMax` and `atomicStoreMin` become author-facing, with the WGSL spelling.
+2. **Decision (2026-12-15):** the capability id is `atomicVec2uMinMax`, derived only.
+3. **Decision (2026-12-15):** `"enable atomic_vec2u_min_max"` stays refused.
+4. **Decision (2026-12-15):** only the two functions take an `atomic<vec2u>`; `atomicLoad` is settled by the extension text and Tint before implementation, and a finding that WGSL admits it is a gap under OD-12.
+5. **Decision (2026-12-15):** the overlay rewrites the `u64` rows; `coredef.ts` stays generated.
+6. **Decision (2026-12-15):** no new error class for a missing device feature.
+7. **Decision (2026-12-15):** no gallery example in this change.
+8. **Decision (2026-12-15):** the WebGL2 emulation is part of the implementation; if it proves too large, the tier refuses with "not supported yet" and its own issue.
+
+Question 9 (review finding 1: the code of each refusal) is answered by the `codes` line above and is not a new decision of the owner. The earlier text of this record follows.
 
 This record does not yet apply; acceptance will require the evidence below. At acceptance, the record gives the decision and its review or merge reference, the approved revision and scope, the assigned responsibilities and the milestones. It lists the required functional validation (the tests above) and document validation (`bun run docs:refs`, `bun run docs:impact`, `bun run reqs:sync`, `python scripts/doorstop-check.py -C`). The proposal must be merged as `accepted` before implementation.
 
@@ -200,7 +223,7 @@ This record does not yet apply; delivery will require the evidence below. At imp
 Each question gives its action, reason, risk and whether it can be undone. The recommendation is first.
 
 1. **Do the names `atomicStoreMax` and `atomicStoreMin` become author-facing?** Recommendation: yes, with the WGSL spelling. Reason: Rule 12.7 and §2.1 take a name from WGSL, and #2329 needs them. Risk: two names enter the language (OD-14: the owner decides each new name). Undoable: yes before a release (OD-6).
-2. **What is the capability id?** Recommendation: `atomicVec2uMinMax`. Reason: it follows the WGSL extension name and the style of `clipDistances`. Risk: a new member of the exported `Capability` union. Undoable: yes before a release.
+2. **What is the capability id?** Recommendation: `atomicVec2uMinMax`. Reason: it follows the WGSL extension name and the style of `clipDistances`. Unlike `clipDistances`, it is derived only, not declarable, by design. Risk: a new member of the exported `Capability` union. Undoable: yes before a release.
 3. **Does `"enable atomic_vec2u_min_max"` stay refused?** Recommendation: yes, derived only. Reason: OD-3, and the type implies the extension, as Rule 10.1 requires for a derivable one. Risk: none for a program that uses the type. Undoable: yes.
 4. **Which functions take an `atomic<vec2u>`?** Recommendation: `atomicStoreMax` and `atomicStoreMin` only, and decide `atomicLoad` from the extension text and Tint before acceptance. Reason: this draft did not read that text. Risk: a wrong guess refuses a form that WGSL accepts (OD-12). The measurement against Tint settles it. Undoable: yes.
 5. **Where do the two rows come from?** Recommendation: the overlay rewrites the `u64` rows of `coredef.ts` (generated from Tint) into the `vec2<u32>` form, and keeps `coredef.ts` generated. Reason: the file must not be edited by hand. Risk: a later re-bake changes the rows, which a conformance test catches. Undoable: yes.
