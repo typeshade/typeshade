@@ -75,6 +75,14 @@ write an `rgba8uint` texture whole and then in a region, read it back, and load 
 compute entry. No value is held to a tolerance, since a write is a copy. The CPU oracle does not run
 it: the run is a host, not an entry.
 
+`compressed-texture/` checks a compressed texture against a plain-JavaScript reference decode
+(change 0186). The host reads `device.textureCompression`, and for each family the device holds it
+makes an 8 x 8 texture (`bc1-rgba-unorm`, `etc2-rgb8unorm` or `astc-4x4-unorm`), writes four known
+blocks and then one block in a region, draws the texture into an `rgba8unorm` target and reads the
+target back, on WebGPU and on WebGL2. Each channel is held to 8 in 255. A tier whose device holds no
+family is reported as `skip`, with its reason, and is not a pass: the software backend of the gate
+holds the families that SwiftShader reports and no more.
+
 ## A journey
 
 The import journey also checks private kernel input projection (change 0082): helper reads
@@ -155,7 +163,7 @@ A fifth kind, `kind: 'fuse'` (change 0058), is a host that calls kernel function
 
 A sixth kind, `kind: 'limits'` (change 0051), is a host that runs one program on the runtime's public exports and holds the device's limits to the runtime's words. `host` names a module that exports `refused({ device, program })`, which resolves to the runtime's refusal of the program's entry on the device the page gives (WebGPU's default device, of eight storage buffers per stage), or `null` where it runs, and `requested({ program, size })`, which runs the entry on a device that `createDevice({ programs })` requests. `program` names the `.shade.ts` the harness packs. The harness runs the second call only where the adapter allows the `need` the entry needs, and reports it as skipped where it does not. `journeys/limits/` holds the first half and the second, with the nine storage buffers of one entry, and its refusal is held to the text of R4 by name.
 
-A seventh kind, `kind: 'tiers'` (change 0050), is a host that runs one program on the runtime's public exports once for each tier of `tiers`. `host` names a module that exports `run({ tier, program })`, which makes a device with `createDevice({ prefer: [tier] })` and resolves to plain data. `program` names the `.shade.ts` the harness packs. The harness holds the data, key by key and byte for byte, to `expected(tier)`, and the data names the tier the device reports, so a run never passes on another tier. `journeys/texture-write/` (change 0050, step W3) writes a layer and a region with `Texture.write()`, reads them back with `read({ layer })` and loads a written texel in a compute entry, on WebGPU and WebGL2.
+A seventh kind, `kind: 'tiers'` (change 0050), is a host that runs one program on the runtime's public exports once for each tier of `tiers`. `host` names a module that exports `run({ tier, program })`, which makes a device with `createDevice({ prefer: [tier] })` and resolves to plain data. `program` names the `.shade.ts` the harness packs. The harness holds the data, key by key and byte for byte, to `expected(tier)`, and the data names the tier the device reports, so a run never passes on another tier. `journeys/texture-write/` (change 0050, step W3) writes a layer and a region with `Texture.write()`, reads them back with `read({ layer })` and loads a written texel in a compute entry, on WebGPU and WebGL2. A host may return `skipped`, a reason, in place of its data: the harness prints it as a skipped tier and does not count the tier as run. A host may also return `info`, a text that the harness prints beside the result and does not compare. `journeys/compressed-texture/` (change 0186, step C4) uses both.
 
 ## The import path
 
