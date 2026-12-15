@@ -7,16 +7,16 @@ Render hardware interface. Score 17: 113 files, own module boundary, distinct do
 
 ## Where to look
 
-| Task                                    | Location                                                            |
-| --------------------------------------- | ------------------------------------------------------------------- |
-| Interface and descriptors (`RhiDevice`) | `rhi.ts`                                                            |
-| CPU device                              | `cpu.ts` (barrel), `cpu/device.ts` (`cpuDevice`), `cpu/execute.ts`  |
-| CPU raster and program                  | `cpu-raster.ts`, `cpu-program.ts`                                   |
-| WebGL2 device                           | `webgl2.ts` (`webgl2Device`), `webgl2/`                             |
-| WebGPU adapter                          | `webgpu.ts`, `webgpu/` (texture and sampler ops, mip levels)        |
-| Compressed formats                      | `compressed/` (format table, block checks, WebGL2 internal formats) |
-| Recording wrapper                       | `recording-rhi.ts`                                                  |
-| Conformance suite                       | `rhi-conformance.ts` (`runConformance`), `rhi-conformance/cases/`   |
+| Task                                    | Location                                                                                                                |
+| --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Interface and descriptors (`RhiDevice`) | `rhi.ts`                                                                                                                |
+| CPU device                              | `cpu.ts` (barrel), `cpu/device.ts` (`cpuDevice`), `cpu/execute.ts`                                                      |
+| CPU raster and program                  | `cpu-raster.ts`, `cpu-program.ts`                                                                                       |
+| WebGL2 device                           | `webgl2.ts` (`webgl2Device`), `webgl2/`                                                                                 |
+| WebGPU adapter                          | `webgpu.ts`, `webgpu/` (texture and sampler ops, mip levels)                                                            |
+| Compressed formats                      | `compressed/` (format table, block checks, WebGL2 internal formats, `held.ts`: the families and formats a device holds) |
+| Recording wrapper                       | `recording-rhi.ts`                                                                                                      |
+| Conformance suite                       | `rhi-conformance.ts` (`runConformance`), `rhi-conformance/cases/`                                                       |
 
 ## Conventions
 

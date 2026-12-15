@@ -9,6 +9,8 @@ export interface TextureShape {
   readonly kind: '3d' | 'multisampled' | undefined;
   readonly texel: number | undefined;
   readonly snormRefused: boolean;
+  readonly block?:
+    { readonly width: number; readonly height: number; readonly bytes: number } | undefined;
 }
 
 export interface TextureTarget {
@@ -92,7 +94,7 @@ export function planWrite(
     throw new TypeError(
       `write() cannot write a ${format} texture. It writes the uncompressed colour formats.`,
     );
-  if (texel === undefined)
+  if (texel === undefined && t.block === undefined)
     throw new TypeError(
       `write(): a ${format} texture is not supported yet, as it has no byte layout here (Rule 11.11). It writes the uncompressed colour formats.`,
     );
@@ -111,7 +113,8 @@ export function planWrite(
     throw new TypeError(
       `write(): the region ${x}, ${y}, ${w} × ${h} is outside level ${target.mipLevel}, which is ${lw} × ${lh}.`,
     );
-  const row = w * texel;
+  if (t.block !== undefined) return writeBlocks(t, t.block, data, target, { x, y, w, h, lw, lh });
+  const row = w * texel!;
   if (data.byteLength !== row * h)
     throw new TypeError(
       `write(): a ${w} × ${h} region of a ${format} texture takes ${row * h} bytes, ${h} rows of ${row}. Got ${data.byteLength}.`,
@@ -119,5 +122,44 @@ export function planWrite(
   return {
     bytes: new Uint8Array(data.buffer, data.byteOffset, data.byteLength),
     region: { ...target, bytesPerRow: row, width: w, height: h, origin: [x, y] },
+  };
+}
+
+interface Region {
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
+  readonly lw: number;
+  readonly lh: number;
+}
+
+function writeBlocks(
+  t: TextureShape,
+  block: NonNullable<TextureShape['block']>,
+  data: ArrayBufferView,
+  target: TextureTarget,
+  { x, y, w, h, lw, lh }: Region,
+): { readonly bytes: Uint8Array; readonly region: TextureRegion } {
+  const { width: bw, height: bh, bytes: blockBytes } = block;
+  if (
+    x % bw !== 0 ||
+    y % bh !== 0 ||
+    (w % bw !== 0 && x + w !== lw) ||
+    (h % bh !== 0 && y + h !== lh)
+  )
+    throw new TypeError(
+      `write(): ${/^[aeiou]/.test(t.format) ? 'an' : 'a'} ${t.format} texture is written in blocks of ${bw} × ${bh}. The region ${x}, ${y}, ${w} × ${h} cuts a block.`,
+    );
+  const cols = Math.ceil(w / bw);
+  const rows = Math.ceil(h / bh);
+  const bytes = rows * cols * blockBytes;
+  if (data.byteLength !== bytes)
+    throw new TypeError(
+      `write(): the region takes ${bytes} bytes: ${rows} rows of ${cols} blocks of ${blockBytes} bytes. Got ${data.byteLength}.`,
+    );
+  return {
+    bytes: new Uint8Array(data.buffer, data.byteOffset, data.byteLength),
+    region: { ...target, bytesPerRow: cols * blockBytes, width: w, height: h, origin: [x, y] },
   };
 }

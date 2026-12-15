@@ -12,7 +12,7 @@ import {
   kindlessSource,
 } from '../../abstract-const.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
-import { writtenIntegerTree, writtenTypeOf } from '../written-type.js';
+import { writtenIntegerSelection, writtenIntegerTree, writtenTypeOf } from '../written-type.js';
 import ts from 'typescript';
 import type { Expr, Stmt } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
@@ -32,6 +32,7 @@ import {
   retargetDeclaredIntLit,
   reportIntLitRange,
 } from '../../lit-coerce.js';
+import { integerTypeOfArms, retargetIntegerSelection } from '../../retarget-integer-selection.js';
 import { lowerExpression } from '../expression.js';
 import { withSpan } from '../../span.js';
 import { TS_CODES } from '../../codes.js';
@@ -111,9 +112,10 @@ export function lowerDeclarationKind(
       pushDiag(diagnostics, sourceFile, decl.name, inferred.conflict, TS_CODES.TYPE_MISMATCH);
     }
     const candidate =
-      !isConst &&
       decl.initializer !== undefined &&
-      writtenIntegerTree(decl.initializer, scope) &&
+      (isConst
+        ? writtenIntegerSelection(decl.initializer, scope)
+        : writtenIntegerTree(decl.initializer, scope)) &&
       useInferenceActive(sourceFile);
     if (candidate && inferred?.conflict === undefined) {
       if (annotated === undefined) {
@@ -303,9 +305,13 @@ export function lowerDeclarationKind(
     if (init.op === 'lit' && typeof init.value === 'boolean' && typeKey(annotated) === 'bool') {
       init = { op: 'lit', type: annotated, value: init.value };
     } else {
+      init = retargetIntegerSelection(init, decl.initializer, annotated);
       init = retargetDeclaredIntLit(init, decl.initializer, annotated);
       init = reportIntLitRange(init, decl.initializer, annotated, sourceFile, diagnostics) ?? init;
     }
+  }
+  if (annotated && inferredValue !== undefined) {
+    annotated = integerTypeOfArms(annotated, init.type);
   }
   if (annotated && typeKey(annotated) !== typeKey(init.type)) {
     pushDiag(
