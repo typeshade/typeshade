@@ -1,4 +1,3 @@
-import { cpuDevice } from '../../rhi/cpu.js';
 import { adapterLimitsOf } from '../../core/host-entry/request-device.js';
 import { webgpuDevice } from '../../rhi/webgpu.js';
 import { deriveLimits } from '../limits.js';
@@ -34,8 +33,10 @@ export const webgpuRuntime =
   (): Runtime =>
     new RuntimeImpl(webgpuDevice(gpu), options, false, adapterLimitsOf(gpu), openedByDevice);
 
-export const cpuRuntime = (options: FrameOptions) => (): Runtime =>
-  new RuntimeImpl(cpuDevice(), options, true);
+export async function cpuRuntime(options: FrameOptions): Promise<() => Runtime> {
+  const { cpuDevice } = await import('../../rhi/cpu.js');
+  return () => new RuntimeImpl(cpuDevice(), options, true);
+}
 
 export async function webgl2Runtime(
   gl: WebGL2RenderingContext,

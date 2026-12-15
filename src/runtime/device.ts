@@ -609,7 +609,7 @@ export async function createDevice(options: DeviceOptions = {}): Promise<Device>
         poolBytes,
         fp64Flavor,
         timeBudgetMs,
-        cpuRuntime(frames),
+        await cpuRuntime(frames),
       );
   }
   throw new Error(
