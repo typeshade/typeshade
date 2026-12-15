@@ -1,4 +1,4 @@
-import { atomicStep } from '../scalar-arith.js';
+import { atomicStep, storeWide } from '../scalar-arith.js';
 import { readMemory } from './memory-io.js';
 import type { Inv, RunState } from './run-state.js';
 
@@ -14,7 +14,10 @@ export async function resolveAtomic(s: RunState, inv: Inv, pc: number): Promise<
   const word = s.requests[o]!;
   const signed = (b: number): number => (rq.elem === 'i32' ? b | 0 : b >>> 0);
   let result: unknown = rq.pair ? { old_value: 0, exchanged: false } : 0;
-  if (word < words) {
+  if (rq.elem === 'vec2u') {
+    const view = m.subarray(copy, copy + words);
+    storeWide(view, word, rq.fn, [s.requests[o + 1]!, s.requests[o + 2]!]);
+  } else if (word < words) {
     const step = atomicStep(
       rq.fn,
       signed(m[copy + word]!),

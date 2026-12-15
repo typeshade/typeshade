@@ -1,4 +1,4 @@
-import { andGap, gap, na, planned, refused, type Row, typed } from '../model.js';
+import { andGap, gap, na, refused, type Row, typed } from '../model.js';
 
 export const LANGUAGE_EXTENSIONS_ROWS: readonly Row[] = [
   {
@@ -11,7 +11,10 @@ export const LANGUAGE_EXTENSIONS_ROWS: readonly Row[] = [
       'src/runtime/atomic-vec2u-fallback.test.ts',
       'derived from atomic<vec2u>; surface §50; change 0194; a device without the feature runs the fallback form, with #2338, #2339, #2345 and #2346 not supported yet',
     ),
-    webgl2: planned('0194', 'the pass-program form is milestone c of change 0194 (Rule 11.8)'),
+    webgl2: typed(
+      'src/core/gl-compute-atomic-vec2u.test.ts',
+      'derived from atomic<vec2u>; surface §50; change 0194; the pass program runs it in a compute entry, and the fragment stage is not supported yet (#2338)',
+    ),
   },
   {
     table: 'B',

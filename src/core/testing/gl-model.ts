@@ -4,6 +4,7 @@
 import { atomicStep, zeroOf, type CpuValue } from '../cpu-runtime.js';
 import { stageOf, type ModuleDecl } from '../ir/index.js';
 import { Packer } from './gl-model/packer.js';
+import { storeWide, type WideWord } from '../scalar-arith.js';
 import { validate } from '../passes/validate.js';
 import { autoVars } from '../passes/opt/index.js';
 import { froundF32 } from '../passes/precision.js';
@@ -157,6 +158,7 @@ export function runGlModel(
       const word = drain(evalExpr(req.word, new Map(), ctx)) as number;
       const ops = req.operands.map((o) => drain(evalExpr(o, new Map(), ctx)) as number);
       const cell = mem(req.root, inv.workgroup);
+      if (req.elem === 'vec2u') return storeWide(cell, word, req.fn, ops[0] as unknown as WideWord);
       const old = req.elem === 'i32' ? cell[word]! | 0 : cell[word]!;
       const step = atomicStep(req.fn, old, ops[0] ?? 0, req.elem, ops[1]);
       if (req.fn !== 'atomicLoad') cell[word] = step.next >>> 0;

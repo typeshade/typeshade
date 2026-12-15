@@ -18,7 +18,7 @@ export interface WordRequest {
   readonly fn: string;
   readonly root: number;
   readonly word: Expr;
-  readonly elem: 'u32' | 'i32';
+  readonly elem: 'u32' | 'i32' | 'vec2u';
   readonly operands: readonly Expr[];
   readonly result: string | undefined;
 }
@@ -109,7 +109,7 @@ export function lowerMemoryWords(plan: PhasePlan): WordPlan {
       fn: cut.request.fn,
       root: place.root,
       word: place.word,
-      elem: wordKindOf(cut.request.fn, t),
+      elem: wordKindOf(t),
       operands: cut.request.args.slice(1),
       result: cut.result,
     });

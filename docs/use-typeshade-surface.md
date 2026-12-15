@@ -3302,7 +3302,12 @@ TS8003 and a wrong operand type is TS8003. The writer begins the module with
 writes an element as a `vec2u` tuple `[x, y]` (8 bytes, `x` first). The CPU oracle, the CPU
 codegen and the debug stepper compare the two words, `y` first, then `x`; the result does not
 depend on the order of the invocations. A WebGPU device that lacks the `atomic-vec2u-min-max`
-feature runs the program as a request log and a resolve pass with the same result (§69).
+feature runs the program as a request log and a resolve pass with the same result (§69). On WebGL2 a
+`@compute` entry that carries one runs as its pass program: each `atomicStoreMax` and `atomicStoreMin`
+is a cut of the phased order, its request is the element's word and the two words of the operand, and
+the resolve folds the requests of one phase element by element, by the same order of the 64-bit value,
+so the result is the same on every tier; a request in a loop is one pass for each iteration. In a
+`@fragment` entry it is not supported yet on WebGL2, as every atomic is not (Rule 10.3, #2338).
 
 ```ts
 "use typeshade";
@@ -11092,7 +11097,8 @@ and `load()` on a device without the feature runs that one: it has no `enable`, 
 `atomic<vec2u>` as a `vec2<u32>` of the same layout, and each `atomicStoreMax` and `atomicStoreMin`
 appends a request to a log that the runtime owns, which a resolve pass folds into the elements
 after the entry, in the one submission of the call. The result is the same as the native form's.
-The CPU tier runs the program as it runs any other. A host that drives WebGPU itself reads
+The CPU tier runs the program as it runs any other, and the WebGL2 tier runs a `@compute` entry
+through its pass program, with no second module (§23, change 0194). A host that drives WebGPU itself reads
 `reflect().optionalFeatures` and `packModule().optionalFeatures`, and `compile()` takes the option
 `atomicFallback: true` for the second module's WGSL (the resolve entries are named
 `<entry>__resolve`, and the host binds the log, `_atomicLog`, before it dispatches both). A form

@@ -13,6 +13,8 @@ const bitsF32 = (b: number): number => {
   return view.getFloat32(0, true);
 };
 
+const PAIR: ShaderType = { kind: 'vec', n: 2, elem: 'u32' };
+
 export class Packer {
   constructor(private readonly structs: ReadonlyMap<string, StructDecl>) {}
 
@@ -39,6 +41,7 @@ export class Packer {
   }
 
   pack(t: ShaderType, v: CpuValue, out: Uint32Array, at: number): void {
+    if (t.kind === 'atomic' && t.elem === 'vec2u') return this.pack(PAIR, v, out, at);
     switch (t.kind) {
       case 'f64': {
         const [hi, lo] = splitF64(v as number);
@@ -134,6 +137,7 @@ export class Packer {
   }
 
   unpack(t: ShaderType, words: Uint32Array, at: number, like: CpuValue): CpuValue {
+    if (t.kind === 'atomic' && t.elem === 'vec2u') return this.unpack(PAIR, words, at, like);
     switch (t.kind) {
       case 'f64':
         return bitsF32(words[at]!) + bitsF32(words[at + 1]!);
