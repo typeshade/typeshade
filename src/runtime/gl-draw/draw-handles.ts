@@ -1,10 +1,12 @@
 import { describe } from '../../core/host-entry.js';
 import type { RhiDevice, RhiSampler, RhiTexture } from '../../rhi/rhi.js';
+import { refuseTextureView } from '../texture-view.js';
 import { GlTextureImpl } from './texture.js';
 import { GlSamplerImpl } from './sampler.js';
 
 export function textureOf(rhi: RhiDevice, v: unknown, where: string): RhiTexture {
   if (v instanceof GlTextureImpl) return v.handle;
+  refuseTextureView(v, where);
   const host = typeof v === 'object' && v !== null ? rhi.fromNative('texture', v) : undefined;
   if (host !== undefined) return host;
   throw new TypeError(

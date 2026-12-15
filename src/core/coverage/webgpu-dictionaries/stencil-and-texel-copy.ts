@@ -207,12 +207,12 @@ export const STENCIL_AND_TEXEL_COPY_ROWS: readonly Row[] = [
       'src/runtime/resources.ts#TextureImpl.destroy; src/rhi/webgl2.ts#GlDevice.readTexture|readTexels~"gl.framebufferTexture2D(gl.READ_FRAMEBUFFER"',
     webgpu: gap(
       6,
-      'read() and write() take mipLevel and refuse a level past 0, since a Texture that device.texture() makes has one level until change 0177 M2 (changes/0050-texture-write.md:388)',
+      'read() and write() take mipLevel, 0 when omitted, and refuse a level past the mipLevelCount of the texture (change 0177 M2) (changes/0050-texture-write.md:388)',
       637,
     ),
     webgl2: gap(
       6,
-      'read() and write() take mipLevel and refuse a level past 0, since a Texture that device.texture() makes has one level until change 0177 M2; the RHI takes a level (`readGlTexture` and `writeGlTexture` of `src/rhi/webgl2/texture-ops.ts`, change 0177 M1) (changes/0050-texture-write.md:388)',
+      'read() and write() take mipLevel, 0 when omitted, and refuse a level past the mipLevelCount of the texture (change 0177 M2); the RHI takes a level (`readGlTexture` and `writeGlTexture` of `src/rhi/webgl2/texture-ops.ts`, change 0177 M1) (changes/0050-texture-write.md:388)',
       637,
     ),
   },

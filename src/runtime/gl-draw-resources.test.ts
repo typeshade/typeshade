@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { CPU_MEMORY } from '../core/cpu-texture.js';
 import { kernelQueue } from '../core/resident.js';
 import type { ResidentArrayState } from '../core/resident.js';
 import { GlDrawing } from './gl-draw/drawing.js';
@@ -144,5 +145,12 @@ describe('the drawing state of one runtime', () => {
       const indices = d.uploaded(state, 'indices', () => bytes(8), make);
       expect(indices).not.toBe(vertices);
     });
+  });
+});
+
+describe('a texture of the WebGL2 tier with levels as kernel memory', () => {
+  it('holds one level for a texture of one level', async () => {
+    const t = texture(new GlDrawing(recordingRhi().rhi));
+    expect((await t[CPU_MEMORY]()).texture.levels).toBe(1);
   });
 });

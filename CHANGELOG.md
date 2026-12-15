@@ -19,6 +19,16 @@ OD-6).
 
 ### Added
 
+- **Compressed blocks on the WebGL2 RHI** (change 0186, step C2). The WebGL2 RHI asks for the six
+  compression extensions (`WEBGL_compressed_texture_s3tc`, `_s3tc_srgb`,
+  `EXT_texture_compression_bptc`, `_rgtc`, `WEBGL_compressed_texture_etc`, `_astc`), makes a
+  compressed texture with `texStorage2D` and writes whole blocks with `compressedTexSubImage2D`.
+  A format whose extension the context lacks is refused with a pinned text. A compressed texture is
+  not a pass target and is not read back. No host member is added yet. `typeshade/runtime` rises
+  by 1135 bytes (`bytes` 207208 to 208343), 636 in `split.initial` (70375 to 71011) and 826 in
+  `split.total` (209021 to 209847). The slack of the eager chunk rises by 6 bytes (6404 to 6410).
+- **The bundle ceilings are set again** (change 0177, milestone 2; OD-18, amended 2026-12-14). `bun run bake:bundle-ceiling` ran on the merge commit `0dab7d822` of 2026-12-15 (reference of `scripts/bundle-ceiling.json`), because the `typeshade/runtime` `split.initial` of 71591 passed its ceiling of 71192. Ceilings, before to after: `typeshade/runtime` bytes 211389 to 214921, split.initial 71192 to 73738, split.total 213336 to 216675; `typeshade/emit` bytes, split.initial and split.total 136796 to 136819; `typeshade/fuse` bytes 134827 to 135181, split.initial 18448 to 18451, split.total 135354 to 135699; `typeshade/algorithms` bytes 74137 to 74514, split.initial 71573 to 71931, split.total 73364 to 73722; `typeshade/random` bytes 54800 to 55158, split.initial 53925 to 54272, split.total 54348 to 54696.
+- **A texture takes a mip level count, a sampler takes mip options, and a texture gives a view of its levels** (change 0177, milestone 2). `device.texture({ mipLevelCount })` makes a 2D texture of one layer with that many levels on the three tiers, and `texture.mipLevelCount` reads them; `device.sampler({ mipmapFilter, lodMinClamp, lodMaxClamp })` sets the mip filter (the value of `filter` when omitted) and the level clamps; `texture.view({ baseMipLevel, mipLevelCount })` gives a `TextureView`, which a binding and a pass target refuse until milestone 3. `resize()` keeps the count, and `read({ mipLevel })` refuses a level past it. `TextureImpl` reads its `RhiTexture` for the shape by `shapeOf` (`src/runtime/texture-shape.ts`). A `Texture` of more than one level is refused as a pass target and as a storage binding with one text that names `view({ baseMipLevel, mipLevelCount: 1 })` (Decision 6). Bundle (OD-18), measured on 2026-12-15 on the merge with `origin/main` `a4753eec` (changes 0186 C1 and C2, 0177 M5): the budgets rise to the measured sizes. `typeshade/runtime` `bytes` 208343 to 209719 (+1376), `split.initial` 71011 to 72490 (+1479), `split.total` 209847 to 211465 (+1618). `typeshade/fuse` `bytes` 131146 to 131244 (+98), `split.initial` 17912 to 17914 (+2), `split.total` 131640 to 131747 (+107). `typeshade/algorithms` `bytes` 72210 to 72344 (+134), `split.initial` 69706 to 69836 (+130), `split.total` 71445 to 71575 (+130). `typeshade/random` `bytes` 53438 to 53552 (+114), `split.initial` 52572 to 52692 (+120), `split.total` 52983 to 53103 (+120). The `typeshade/runtime` `split.initial` passed its ceiling of 71192 on the earlier merge (the ceilings are set again in the entry below) (OD-18, amended 2026-12-14). The eager-chunk slack of `scripts/bundle-boundary/eager-runtime.ts` rises from 6410 to 6411, the measured number.
 - **A draw takes its counts from a `Buffer<u32>`** (change 0185, step I2). `Geometry` is now
   a type alias of `DirectGeometry | IndirectGeometry` and no longer an interface, so `extends Geometry`
   and declaration merging no longer compile. `{ indirect: buffer, offset? }` replaces `count` and
@@ -29,15 +39,24 @@ OD-6).
   the same refusals. The CPU tier draws the record's first instance too. Both refuse counts past the
   vertex or index buffer. `draw()` refuses a bad `indirect` before it
   records. Bundle budgets set to the measured size (OD-18, ceilings hold): `typeshade/runtime`
-  bytes 208174, split initial 70955, split total 209769. `EAGER_SLACK_BYTES` is 6415, the measured
-  number.
+  bytes 210912, split initial 73326, split total 212603 on `main` `dbecd5d` with steps I1 and I2.
+  `EAGER_SLACK_BYTES` is 6420, the measured number.
 - **The table of compressed texture formats and a block write on the WebGPU RHI** (change 0186,
   step C1). `src/rhi/compressed/formats.ts` lists the 52 BC, ETC2 and ASTC names with their block
   and feature. The WebGPU RHI makes such a texture (sampled and written only) and writes whole
   blocks. A texture that `device.texture()` makes in a compressed format takes the sampled and
-  copy-dst usages only. No host member is added yet. `typeshade/runtime` rises by 999 bytes
-  (`bytes` 205969 to 206968), 931 in `split.initial` (69153 to 70084) and 963 in `split.total`
+  copy-dst usages only. No host member is added yet. `typeshade/runtime` rises by 949 bytes
+  (`bytes` 206019 to 206968), 931 in `split.initial` (69153 to 70084) and 963 in `split.total`
   (207735 to 208698). The slack of the eager chunk rises by 2 bytes (6390 to 6392).
+- **A CPU texture has mip levels in kernels and the oracle** (change 0177, M5). `CpuTexture` takes a
+  level count. `textureLoad(t, c, level)` reads that level and `textureDimensions(t, level)` gives
+  `max(1, size >> level)`, where both dropped the level before. A level past the last one reads the
+  last level. `CpuMemoryTexture` exposes every level as kernel memory. Bundle budgets set to the
+  measured numbers, against `main` after change 0186 C1: `typeshade/runtime` `bytes` +240,
+  `split.initial` +291, `split.total` +323; `typeshade/fuse` `bytes` +246, `split.initial` +1,
+  `split.total` +228; `typeshade/algorithms` `bytes` +232, `split.initial` +217, `split.total` +217;
+  `typeshade/random` `bytes` +234, `split.initial` +217, `split.total` +217. `EAGER_SLACK_BYTES`
+  6392 to 6404.
 
 - **The texts of `Texture.write()` and a journey for it** (change 0050, step W3). Surface §15 and
   §69 and Rule 11.11 now say how `write(data, { layer, mipLevel, origin, size })` and the `layer`
@@ -253,11 +272,14 @@ format: 'rgba8unorm' }, smooth: { magFilter: 'linear' } } })`. Bundle budgets se
 
 ### Changed
 
+- **The `typeshade/runtime` bytes budget is 209727** (change 0185, step I0, #2297). On `main` `4110311`
+  the moves of step I0 measure 209727 bytes, 8 over the budget of 209719. The budget is set to the
+  measured size (OD-18), under the ceiling of 211389. `split.initial` and `split.total` keep their budgets.
 - **The `typeshade/runtime` budgets for the RHI members of an indirect draw** (change 0185, step I1).
   `RhiRenderPass` gains `drawIndirect` and `drawIndexedIndirect`, and the CPU RHI reads the record when
-  its pass runs. Measured on 2026-12-15 on `main` `730d709` with steps I0 and I1: `bytes` 207295 (budget
-  206999 before), `split.initial` 70273 (70084), `split.total` 208930 (208698). Each budget is set to the
-  measured size (OD-18), under the ceilings 211389, 71192 and 213336.
+  its pass runs. Measured on 2026-12-15 on `main` `dbecd5d` with step I1: `bytes` 210014 (budget 209727
+  before), `split.initial` 72620 (72490), `split.total` 211686 (211465). Each budget is set to the
+  measured size (OD-18), under the ceilings 214921, 73738 and 216675.
 - **The `typeshade/runtime` bytes budget is 206999** (change 0185, step I0, #2297). On `main` `730d709`
   (after change 0186 C1) the moves of step I0 measure 206999 bytes, 31 over the budget of 206968. The
   budget is set to the measured size (OD-18), under the ceiling of 211389. `split.initial` and
