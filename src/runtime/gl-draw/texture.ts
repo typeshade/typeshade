@@ -179,6 +179,10 @@ export class GlTextureImpl implements Texture {
   }
 
   async [CPU_MEMORY](): Promise<CpuMemory> {
+    if (((this.#tex as { mipLevelCount?: number }).mipLevelCount ?? 1) > 1)
+      throw new TypeError(
+        'A texture with more than one mip level is not supported yet as kernel memory.',
+      );
     const layout = layoutOf(this.format);
     const tex = this.#tex;
     const [w, h] = [this.#w, this.#h];

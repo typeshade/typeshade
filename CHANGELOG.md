@@ -23,9 +23,18 @@ OD-6).
   step C1). `src/rhi/compressed/formats.ts` lists the 52 BC, ETC2 and ASTC names with their block
   and feature. The WebGPU RHI makes such a texture (sampled and written only) and writes whole
   blocks. A texture that `device.texture()` makes in a compressed format takes the sampled and
-  copy-dst usages only. No host member is added yet. `typeshade/runtime` rises by 999 bytes
-  (`bytes` 205969 to 206968), 931 in `split.initial` (69153 to 70084) and 963 in `split.total`
+  copy-dst usages only. No host member is added yet. `typeshade/runtime` rises by 949 bytes
+  (`bytes` 206019 to 206968), 931 in `split.initial` (69153 to 70084) and 963 in `split.total`
   (207735 to 208698). The slack of the eager chunk rises by 2 bytes (6390 to 6392).
+- **A CPU texture has mip levels in kernels and the oracle** (change 0177, M5). `CpuTexture` takes a
+  level count. `textureLoad(t, c, level)` reads that level and `textureDimensions(t, level)` gives
+  `max(1, size >> level)`, where both dropped the level before. A level past the last one reads the
+  last level. `CpuMemoryTexture` exposes every level as kernel memory. Bundle budgets set to the
+  measured numbers, against `main` after change 0186 C1: `typeshade/runtime` `bytes` +240,
+  `split.initial` +291, `split.total` +323; `typeshade/fuse` `bytes` +246, `split.initial` +1,
+  `split.total` +228; `typeshade/algorithms` `bytes` +232, `split.initial` +217, `split.total` +217;
+  `typeshade/random` `bytes` +234, `split.initial` +217, `split.total` +217. `EAGER_SLACK_BYTES`
+  6392 to 6404.
 - **The texts of `Texture.write()` and a journey for it** (change 0050, step W3). Surface §15 and
   §69 and Rule 11.11 now say how `write(data, { layer, mipLevel, origin, size })` and the `layer`
   option of `read()` and `readFloats()` work on the three tiers, what they refuse and how a write is
@@ -240,10 +249,9 @@ format: 'rgba8unorm' }, smooth: { magFilter: 'linear' } } })`. Bundle budgets se
 
 ### Changed
 
-- **The `typeshade/runtime` bytes budget is 206999** (change 0185, step I0, #2297). On `main` `730d709`
-  (after change 0186 C1) the moves of step I0 measure 206999 bytes, 31 over the budget of 206968. The
-  budget is set to the measured size (OD-18), under the ceiling of 211389. `split.initial` and
-  `split.total` keep their budgets.
+- **The `typeshade/runtime` bytes budget is 207267** (change 0185, step I0, #2297). On `main` `747a3f5`
+  the moves of step I0 measure 207267 bytes, 59 over the budget of 207208. The budget is set to the
+  measured size (OD-18), under the ceiling of 211389. `split.initial` and `split.total` keep their budgets.
 - **The `typeshade/runtime` bytes budget is 206019** (change 0185, room for step I0). Step I0 moves
   the geometry buffer binding out of `src/runtime/program.ts` and the texture binding helpers out of
   `src/rhi/webgl2/render-pass.ts` (#2288). The move changes the module boundaries, and
