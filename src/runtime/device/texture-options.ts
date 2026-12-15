@@ -1,7 +1,9 @@
 import { FORMATS as CPU_BACKEND_FORMATS } from '../../rhi/cpu/format.js';
 import { textureKindOf } from '../../rhi/webgl2/format.js';
 import { CpuTexture, cpuFormatGap, cpuFormatNames } from '../../core/cpu-texture.js';
-import type { TextureOptions } from '../resources.js';
+import type { Texture, TextureOptions } from '../resources.js';
+import { textureView } from '../texture-view.js';
+import { mipLevelCountOf } from '../texture-mips.js';
 import type { Tier } from '../../core/tiers.js';
 
 export function checkTextureOptions(at: string, options: unknown): boolean {
@@ -52,5 +54,18 @@ export function kernelOnlyTexture(
     throw new TypeError(
       `${at}: a layered, 3D or multisampled texture is not supported yet on the ${tier} tier.`,
     );
-  return new CpuTexture(made.size[0], made.size[1], made.format);
+  const texture = new CpuTexture(
+    made.size[0],
+    made.size[1],
+    made.format,
+    undefined,
+    mipLevelCountOf(made),
+  );
+  Object.defineProperties(texture, {
+    mipLevelCount: { value: texture.levels },
+    view: {
+      value: (options?: Parameters<Texture['view']>[0]) => textureView(texture as never, options),
+    },
+  });
+  return texture;
 }

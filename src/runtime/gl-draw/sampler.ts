@@ -1,5 +1,6 @@
 import type { CompareFunction } from '../program.js';
 import { refuseUnknownSamplerKey } from '../option-keys.js';
+import { mipStateOf } from '../sampler-options.js';
 import type { Sampler, SamplerOptions, SamplerSource } from '../resources.js';
 import type { RhiDevice, RhiSampler } from '../../rhi/rhi.js';
 
@@ -41,7 +42,7 @@ export class GlSamplerImpl implements Sampler {
     this.handle = rhi.createSampler({
       magFilter: filter,
       minFilter: filter,
-      mipmapFilter: filter,
+      ...mipStateOf(o, filter),
       addressModeU: address,
       addressModeV: address,
       addressModeW: address,

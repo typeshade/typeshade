@@ -6,7 +6,10 @@ import { recordPass } from './record-pass.js';
 import { GlTextureImpl } from './texture.js';
 
 const standIn = (format: string): GlTextureImpl =>
-  Object.assign(Object.create(GlTextureImpl.prototype) as GlTextureImpl, { format });
+  Object.defineProperties(Object.create(GlTextureImpl.prototype) as GlTextureImpl, {
+    format: { value: format },
+    mipLevelCount: { value: 1 },
+  });
 
 describe('a pass of the WebGL2 runtime and a compressed texture', () => {
   const drawing = () => new GlDrawing(webgl2Device(fakeGl().gl));

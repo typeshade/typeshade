@@ -149,13 +149,8 @@ describe('the drawing state of one runtime', () => {
 });
 
 describe('a texture of the WebGL2 tier with levels as kernel memory', () => {
-  it('is refused until the kernel reads its levels', async () => {
+  it('holds one level for a texture of one level', async () => {
     const t = texture(new GlDrawing(recordingRhi().rhi));
-    Object.assign(t.handle, { mipLevelCount: 3 });
-    await expect(t[CPU_MEMORY]()).rejects.toThrow(
-      'A texture with more than one mip level is not supported yet as kernel memory.',
-    );
-    Object.assign(t.handle, { mipLevelCount: 1 });
     expect((await t[CPU_MEMORY]()).texture.levels).toBe(1);
   });
 });
