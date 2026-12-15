@@ -1337,6 +1337,8 @@ function tierDifference(got, want) {
 for (const job of tierRuns) {
   const { run } = job;
   const failed = failures.length;
+  const skippedTiers = [];
+  const notes = [];
   for (const tier of run.tiers) {
     const at = `${job.id} on ${tier}`;
     let got;
@@ -1350,12 +1352,20 @@ for (const job of tierRuns) {
       fail(at, `the host, on typeshade/runtime: ${got.error}`);
       continue;
     }
-    const off = tierDifference(got.seen, run.expected(tier));
+    const { skipped, info, ...seen } = got.seen;
+    if (typeof skipped === 'string') {
+      skippedTiers.push(`${tier}: ${skipped}`);
+      continue;
+    }
+    if (typeof info === 'string') notes.push(`${tier}: ${info}`);
+    const off = tierDifference(seen, run.expected(tier));
     if (off) fail(at, `the host saw ${off}`);
   }
+  const ranTiers = run.tiers.filter((t) => !skippedTiers.some((s) => s.startsWith(`${t}:`)));
   console.log(
-    `${failures.length === failed && !job.offence ? 'ok  ' : 'FAIL'} ${job.id.padEnd(16)} ${job.spec.title}: ${run.tiers.join(', ')}, every value exact`,
+    `${failures.length === failed && !job.offence ? 'ok  ' : 'FAIL'} ${job.id.padEnd(16)} ${job.spec.title}: ${ranTiers.join(', ') || 'no tier'}, every value exact${notes.length > 0 ? ` (${notes.join('; ')})` : ''}`,
   );
+  for (const s of skippedTiers) console.log(`skip ${job.id.padEnd(16)} ${s}; that tier is not run`);
 }
 for (const job of fuses) {
   const { run } = job;
