@@ -8,10 +8,10 @@ export const ENABLE_EXTENSIONS_ROWS: readonly Row[] = [
     covers: ['wgsl:enableExtensions:atomic_vec2u_min_max'],
     evidence: 'src/core/backends/wgsl.ts#WGSL_CAP_PROFILE.atomicVec2uMinMax',
     webgpu: typed(
-      'src/compiler/ts/atomic-vec2u.test.ts',
-      'derived from atomic<vec2u>; surface §50; change 0194',
+      'src/runtime/atomic-vec2u-fallback.test.ts',
+      'derived from atomic<vec2u>; surface §50; change 0194; a device without the feature runs the fallback form, with #2338, #2339, #2345 and #2346 not supported yet',
     ),
-    webgl2: planned('0194', 'the pass-program form is milestone b of change 0194 (Rule 11.8)'),
+    webgl2: planned('0194', 'the pass-program form is milestone c of change 0194 (Rule 11.8)'),
   },
   {
     table: 'B',

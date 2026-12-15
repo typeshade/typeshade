@@ -258,18 +258,13 @@ describe('the WebGL2 pass program of an atomic<vec2u> (not supported yet, change
   });
 });
 
-describe('the compile() option for the fallback form (change 0194, not supported yet)', () => {
-  it('refuses a module with an atomic<vec2u> once, with its own sentence', () => {
+describe('the compile() option for the fallback form (change 0194)', () => {
+  it('gives the fallback form of a module with an atomic<vec2u>, which the editor takes as it takes the source', () => {
+    bothTake(MAX);
     const r = compile(MAX, { atomicFallback: true });
-    expect(r.wgsl).toBeUndefined();
-    expect(
-      r.diagnostics.filter((d) => d.category === 'error').map((d) => [d.code, d.message]),
-    ).toEqual([
-      [
-        'TS8099',
-        'atomicFallback: the form of an atomic<vec2u> program for a device without the "atomic-vec2u-min-max" feature is not supported yet. Compile without the option for the native form, and run it on a device that has the feature.',
-      ],
-    ]);
+    expect(r.diagnostics).toEqual([]);
+    expect(r.wgsl).not.toContain('enable');
+    expect(r.wgsl).not.toContain('atomic<vec2');
   });
 
   it('leaves a module without the type as it was', () => {

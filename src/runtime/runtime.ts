@@ -334,7 +334,7 @@ export class RuntimeImpl implements Runtime {
       if (cpuProgramOf(program) === undefined) throw new TypeError(NO_CPU_PROGRAM);
       return new ProgramImpl(this, program, false) as unknown as Program<E>;
     }
-    checkDeviceFeatures(program, this.rhi);
+    program = checkDeviceFeatures(program, this.rhi);
     const record = options.console ?? program.console !== undefined;
     if (record && program.console === undefined && program.variants?.console === undefined) {
       if (this.#emit === undefined || program.ir === undefined)
