@@ -23,3 +23,13 @@ export function calleeAt(
   }
   return undefined;
 }
+
+export function functionNamed(
+  sourceFile: ts.SourceFile,
+  name: string,
+): ts.FunctionDeclaration | undefined {
+  for (const st of sourceFile.statements) {
+    if (ts.isFunctionDeclaration(st) && st.name?.text === name) return st;
+  }
+  return undefined;
+}

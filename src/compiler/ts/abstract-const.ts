@@ -52,7 +52,7 @@ import {
   skipParenUp,
 } from './abstract-const/syntax-lookup.js';
 import { carriedParts, genericArgument } from './abstract-const/carried-parts.js';
-import { calleeAt } from './abstract-const/callee-at.js';
+import { calleeAt, functionNamed } from './abstract-const/callee-at.js';
 import { TYPED_BUILTIN, writtenConversion } from './abstract-const/written-conversion.js';
 import { exportedConstant, exportedFunction } from './abstract-const/exported.js';
 export {
@@ -1309,16 +1309,6 @@ function scalarOfType(t: ShaderType | undefined): Scalar | undefined {
   if (t === undefined) return undefined;
   const s = t.kind === 'scalar' ? t.scalar : t.kind === 'vec' ? t.elem : undefined;
   return s === 'f32' || s === 'i32' || s === 'u32' ? s : undefined;
-}
-
-function functionNamed(
-  sourceFile: ts.SourceFile,
-  name: string,
-): ts.FunctionDeclaration | undefined {
-  for (const st of sourceFile.statements) {
-    if (ts.isFunctionDeclaration(st) && st.name?.text === name) return st;
-  }
-  return undefined;
 }
 
 function propertyScalar(sourceFile: ts.SourceFile, name: string): Scalar | undefined {
