@@ -118,6 +118,7 @@ export class GlRenderPipelineImpl implements RenderPipeline {
           }.`,
         );
     const binds: Bind[] = [];
+    const held: RhiBuffer[] = [];
     const residents: ResidentArrayState[] = [];
     for (const s of this.built.slots) {
       const b = s.binding;
@@ -177,7 +178,7 @@ export class GlRenderPipelineImpl implements RenderPipeline {
             resource: (made) => ({ buffer: fresh(rhi, made, 'uniform', bytes()) }),
           });
         } else {
-          const buffer = settled ? once(upload) : upload;
+          const buffer = settled ? d.taking(upload, held) : upload;
           binds.push({ index: s.index, resource: () => ({ buffer: buffer() }) });
         }
         continue;
@@ -190,8 +191,8 @@ export class GlRenderPipelineImpl implements RenderPipeline {
         }),
       });
     }
-    const vertices = this.#vertices(geometry, entry);
-    const indices = this.#indices(geometry, entry);
+    const vertices = this.#vertices(geometry, entry, held);
+    const indices = this.#indices(geometry, entry, held);
     for (const g of [geometry.vertices, geometry.indices, geometry.indirect]) {
       const state = residentState(g);
       if (state !== undefined) residents.push(state);
@@ -199,11 +200,23 @@ export class GlRenderPipelineImpl implements RenderPipeline {
     const stride = this.vs.vertex?.arrayStride;
     const record =
       isIndirect(geometry) && d.settled(indirectState(geometry))
-        ? readHostRecord(geometry, stride)
+        ? readHostRecord(
+            geometry,
+            stride,
+            (g) => residentState(g) === undefined || d.settled(residentState(g)!),
+          )
         : undefined;
     const { pipeline, layout } = this.built;
     const run = (p: RhiRenderPass): void => {
       const made: RhiBuffer[] = [];
+      try {
+        drawOnce(p, made);
+      } finally {
+        for (const o of made) rhi.destroyBuffer(o);
+        d.release(held);
+      }
+    };
+    const drawOnce = (p: RhiRenderPass, made: RhiBuffer[]): void => {
       p.setPipeline(pipeline);
       p.setBindGroup(
         0,
@@ -219,26 +232,30 @@ export class GlRenderPipelineImpl implements RenderPipeline {
       if (blend !== undefined) p.setBlendConstant(blend);
       if (reference !== undefined) p.setStencilReference(reference);
       if (isIndirect(geometry))
-        drawHostRecord(p, geometry, record ?? readHostRecord(geometry, stride));
+        drawHostRecord(p, geometry, record ?? readHostRecord(geometry, stride, () => false));
       else drawDirect(p, geometry);
-      for (const o of made) rhi.destroyBuffer(o);
     };
     return { run, residents };
   }
 
-  #vertices(geometry: Geometry, entry: PackEntry): ((made: RhiBuffer[]) => RhiBuffer) | undefined {
+  #vertices(
+    geometry: Geometry,
+    entry: PackEntry,
+    held: RhiBuffer[],
+  ): ((made: RhiBuffer[]) => RhiBuffer) | undefined {
     if (this.vs.vertex === undefined) return undefined;
     const v = geometry.vertices;
     if (v === undefined)
       throw new TypeError(
         `"${this.vs.name}"${at(this.vs)} reads vertex attributes; the geometry gives no vertices.`,
       );
-    return bufferSource(this.d, v, 'vertices', entry);
+    return bufferSource(this.d, v, 'vertices', entry, held);
   }
 
   #indices(
     geometry: Geometry,
     entry: PackEntry,
+    held: RhiBuffer[],
   ): ((made: RhiBuffer[]) => { buffer: RhiBuffer; format: 'uint16' | 'uint32' }) | undefined {
     const idx = geometry.indices;
     if (idx === undefined) return undefined;
@@ -246,7 +263,7 @@ export class GlRenderPipelineImpl implements RenderPipeline {
     if (residentState(idx) !== undefined || ArrayBuffer.isView(idx)) {
       const format =
         residentState(idx) !== undefined || idx instanceof Uint32Array ? 'uint32' : 'uint16';
-      const source = bufferSource(d, idx, 'indices', entry);
+      const source = bufferSource(d, idx, 'indices', entry, held);
       return (made) => ({ buffer: source(made), format });
     }
     const host = idx as { readonly buffer: object; readonly format: 'uint16' | 'uint32' };

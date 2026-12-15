@@ -38,6 +38,7 @@ export function bufferSource(
   v: unknown,
   field: 'vertices' | 'indices',
   entry: PackEntry,
+  held: RhiBuffer[],
 ): (made: RhiBuffer[]) => RhiBuffer {
   const usage = field === 'indices' ? 'index' : 'vertex';
   const state = residentState(v);
@@ -68,7 +69,7 @@ export function bufferSource(
         () => state.host as ArrayBufferView,
         (size) => d.rhi.createBuffer({ size, usage: [usage, 'copy-dst'] }),
       );
-    return d.settled(state) ? once(upload) : upload;
+    return d.settled(state) ? d.taking(upload, held) : upload;
   }
   if (ArrayBuffer.isView(v)) {
     const copy = new Uint8Array(v.buffer.slice(v.byteOffset, v.byteOffset + v.byteLength));

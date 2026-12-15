@@ -124,7 +124,7 @@ describe('a host set() of the vertices between draw() and submit() on WebGPU and
     expect(floats).not.toContainEqual(Array.from(moved));
   });
 
-  it('is seen by the draw on every tier when the host writes before draw()', async () => {
+  it('is seen by the draw on WebGL2 when the host writes before draw()', async () => {
     const fake = fakeGl();
     const device = await createDevice({ device: fake.gl });
     const pipeline = await device.load(manifestOf()).render(TARGETS);
@@ -190,5 +190,98 @@ describe('a host set() of a storage Buffer between draw() and submit() on WebGL2
     await frame.submit();
     expect(textureWrites(fake)).toContain('[1,2,3]');
     expect(textureWrites(fake)).not.toContain('[7,8,9]');
+  });
+});
+
+describe('the device buffers that WebGL2 draws take when draw() records (OD-15)', () => {
+  const MORE = new Float32Array(12);
+  const setup = async () => {
+    const fake = fakeGl();
+    const device = await createDevice({ device: fake.gl });
+    const pipeline = await device.load(manifestOf()).render(TARGETS);
+    const target = device.texture({ size: [2, 2], format: 'rgba8unorm' });
+    return { fake, device, pipeline, target };
+  };
+  const boundAfterDelete = (calls: readonly string[]): string[] => {
+    const deleted = new Set<string>();
+    const bad: string[] = [];
+    for (const c of calls) {
+      const del = /^deleteBuffer\((.+)\)$/.exec(c);
+      if (del !== null) deleted.add(del[1]!);
+      const bind = /^bindBuffer\([A-Z_]+,(buffer\d+)\)$/.exec(c);
+      if (bind !== null && deleted.has(bind[1]!)) bad.push(c);
+    }
+    return bad;
+  };
+
+  it('keeps the buffer of an earlier draw when a later set() changes the length', async () => {
+    const { fake, device, pipeline, target } = await setup();
+    const buffer = device.array(new Float32Array(vertices));
+    const frame = device.frame();
+    frame.pass({ color: [target] }, (p) => {
+      p.draw(pipeline, RED, { count: 3, vertices: buffer });
+      buffer.set(MORE);
+      p.draw(pipeline, RED, { count: 3, vertices: buffer });
+    });
+    await frame.submit();
+    expect(boundAfterDelete(fake.calls)).toEqual([]);
+    expect(fake.of('drawArraysInstanced')).toHaveLength(2);
+  });
+
+  it('gives a draw of an earlier frame the host copy as of its draw() after a later frame took another', async () => {
+    const { fake, device, pipeline, target } = await setup();
+    const buffer = device.array(new Float32Array(vertices));
+    const first = device.frame();
+    first.pass({ color: [target] }, (p) => p.draw(pipeline, RED, { count: 3, vertices: buffer }));
+    const next = new Float32Array([5, 5, 5, 5, 5, 5]);
+    buffer.set(next);
+    const second = device.frame();
+    second.pass({ color: [target] }, (p) => p.draw(pipeline, RED, { count: 3, vertices: buffer }));
+    await first.submit();
+    await second.submit();
+    const floats = floatsUploaded(fake.uploads);
+    expect(floats).toContainEqual(Array.from(vertices));
+    expect(floats).toContainEqual(Array.from(next));
+  });
+
+  it('takes the indices as draw() recorded them', async () => {
+    const { fake, device, pipeline, target } = await setup();
+    const indices = device.array(new Uint32Array([0, 1, 2]));
+    const frame = device.frame();
+    frame.pass({ color: [target] }, (p) => p.draw(pipeline, RED, { count: 3, vertices, indices }));
+    indices.set(new Uint32Array([2, 2, 2]));
+    await frame.submit();
+    const words = fake.uploads
+      .filter((u): u is Uint8Array => u instanceof Uint8Array && u.byteLength === 12)
+      .map((u) => Array.from(new Uint32Array(u.buffer, u.byteOffset, 3)));
+    expect(words).toContainEqual([0, 1, 2]);
+    expect(words).not.toContainEqual([2, 2, 2]);
+  });
+});
+
+const UNIFORM = `"use typeshade";
+declare const tint: uniform<vec4>;
+@vertex export function vs(q: location<0, vec2>): builtin<"position"> { return vec4(q, 0., 1.); }
+@fragment export function fs(): vec4 { return tint; }
+`;
+
+describe('a host set() of a uniform Buffer between draw() and submit() on WebGL2 (OD-15)', () => {
+  it('is not seen by the draw: the uniform buffer holds the host copy as of draw()', async () => {
+    const r = compile(UNIFORM);
+    expect(r.diagnostics.filter((d) => d.category === 'error')).toEqual([]);
+    const fake = fakeGl();
+    const device = await createDevice({ device: fake.gl });
+    const pipeline = await device.load(packModule(r.module, { console: false })).render(TARGETS);
+    const target = device.texture({ size: [2, 2], format: 'rgba8unorm' });
+    const tint = device.array(new Float32Array([1, 0, 0, 1]));
+    const frame = device.frame();
+    frame.pass({ color: [target] }, (p) => p.draw(pipeline, { tint }, { count: 3, vertices }));
+    tint.set(new Float32Array([9, 9, 9, 9]));
+    await frame.submit();
+    const words = fake.uploads
+      .filter((u): u is Uint8Array => u instanceof Uint8Array)
+      .map((u) => Array.from(new Float32Array(u.buffer, u.byteOffset, 4)));
+    expect(words).toContainEqual([1, 0, 0, 1]);
+    expect(words).not.toContainEqual([9, 9, 9, 9]);
   });
 });

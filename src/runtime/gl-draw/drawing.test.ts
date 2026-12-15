@@ -38,24 +38,23 @@ describe('the host copy of a Buffer that a WebGL2 draw can take when draw() reco
     expect(drawing().settled(state())).toBe(true);
   });
 
-  it('is not the newest while a recorded call that writes the Buffer has not run', async () => {
+  it('is not the newest while a recorded call that writes the Buffer has not run', () => {
     const d = drawing();
     const s = state();
-    let release: () => void = () => undefined;
-    const run = d.guarded([s], () => new Promise<void>((resolve) => (release = resolve)));
-    const running = run();
+    const release = d.mark([s]);
     expect(d.settled(s)).toBe(false);
     release();
-    await running;
+    release();
     expect(d.settled(s)).toBe(true);
   });
 
-  it('is the newest again after a call that failed', async () => {
+  it('is the newest again when two calls that write it release one after the other', () => {
     const d = drawing();
     const s = state();
-    const run = d.guarded([s], () => Promise.reject(new TypeError('failed')));
+    const [first, second] = [d.mark([s]), d.mark([s])];
+    first();
     expect(d.settled(s)).toBe(false);
-    await expect(run()).rejects.toThrow('failed');
+    second();
     expect(d.settled(s)).toBe(true);
   });
 

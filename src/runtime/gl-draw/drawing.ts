@@ -12,6 +12,8 @@ export class GlDrawing {
   >();
 
   readonly #writing = new Map<ResidentArrayState, number>();
+  readonly #users = new Map<RhiBuffer, number>();
+  readonly #retired = new Set<RhiBuffer>();
 
   constructor(readonly rhi: RhiDevice) {}
 
@@ -26,22 +28,37 @@ export class GlDrawing {
     );
   }
 
-  guarded(
-    written: readonly ResidentArrayState[],
-    run: () => Promise<void> | void,
-  ): () => Promise<void> {
+  mark(written: readonly ResidentArrayState[]): () => void {
     for (const s of written) this.#writing.set(s, (this.#writing.get(s) ?? 0) + 1);
-    return async () => {
-      try {
-        await run();
-      } finally {
-        for (const s of written) {
-          const left = this.#writing.get(s)! - 1;
-          if (left === 0) this.#writing.delete(s);
-          else this.#writing.set(s, left);
-        }
+    let open = true;
+    return () => {
+      if (!open) return;
+      open = false;
+      for (const s of written) {
+        const left = this.#writing.get(s)! - 1;
+        if (left === 0) this.#writing.delete(s);
+        else this.#writing.set(s, left);
       }
     };
+  }
+
+  taking(upload: () => RhiBuffer, held: RhiBuffer[]): () => RhiBuffer {
+    const buffer = upload();
+    this.#users.set(buffer, (this.#users.get(buffer) ?? 0) + 1);
+    held.push(buffer);
+    return () => buffer;
+  }
+
+  release(held: readonly RhiBuffer[]): void {
+    for (const buffer of held) {
+      const left = this.#users.get(buffer)! - 1;
+      if (left > 0) {
+        this.#users.set(buffer, left);
+        continue;
+      }
+      this.#users.delete(buffer);
+      if (this.#retired.delete(buffer)) this.rhi.destroyBuffer(buffer);
+    }
   }
 
   guard(): RhiTextureView {
@@ -64,10 +81,14 @@ export class GlDrawing {
     if (hit !== undefined && hit.version === state.version) return hit.buffer;
     const bytes = pack();
     let buffer = hit?.buffer;
-    if (buffer === undefined || buffer.size !== bytes.byteLength) {
-      if (buffer !== undefined) this.rhi.destroyBuffer(buffer);
-      buffer = make(bytes.byteLength);
+    if (buffer !== undefined && this.#users.has(buffer)) {
+      this.#retired.add(buffer);
+      buffer = undefined;
+    } else if (buffer !== undefined && buffer.size !== bytes.byteLength) {
+      this.rhi.destroyBuffer(buffer);
+      buffer = undefined;
     }
+    buffer ??= make(bytes.byteLength);
     this.rhi.writeBuffer(buffer, 0, bytes);
     byKind.set(as, { buffer, version: state.version });
     return buffer;
