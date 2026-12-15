@@ -54,11 +54,11 @@ export const PIXEL_STORE_AND_SAMPLERS_ROWS: readonly Row[] = [
     note: 'filter, mipmapFilter, address, compare and the LOD clamps are typed (change 0177); anisotropy is its own row',
     webgpu: typed(
       'journeys/engine/engine.mjs',
-      'also: mipmapFilter, lodMinClamp and lodMaxClamp (change 0177, src/rhi/rhi-conformance.runner.test.ts, journeys/mip-chain); raw (GPUSampler): a host GPUSampler is bound as is',
+      'also: mipmapFilter, lodMinClamp and lodMaxClamp (change 0177, src/rhi/rhi-conformance.runner.test.ts; journeys/mip-chain for mipmapFilter); raw (GPUSampler): a host GPUSampler is bound as is',
     ),
     webgl2: typed(
       'src/core/gl-compute.test.ts',
-      'also: mipmapFilter, lodMinClamp and lodMaxClamp as samplerParameteri and samplerParameterf (change 0177, scripts/compile-gate.ts, journeys/mip-chain); raw (WebGLSampler): a host WebGLSampler is bound as is',
+      'also: mipmapFilter, lodMinClamp and lodMaxClamp as samplerParameteri and samplerParameterf (change 0177, scripts/compile-gate.ts; journeys/mip-chain for mipmapFilter); raw (WebGLSampler): a host WebGLSampler is bound as is',
     ),
   },
   {

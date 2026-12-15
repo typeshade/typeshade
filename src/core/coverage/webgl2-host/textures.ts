@@ -34,7 +34,7 @@ export const TEXTURES_ROWS: readonly Row[] = [
     webgl2: andGap(
       typed(
         'scripts/compile-gate.ts',
-        'Texture.write() writes a region as texSubImage2D (src/rhi/webgl2-texture-region.test.ts, change 0050); Texture.generateMipmaps() fills the levels (change 0177 M4, src/rhi/webgl2-mip.test.ts, journeys/mip-chain)',
+        'Texture.write() writes a region as texSubImage2D (src/rhi/webgl2-texture-region.test.ts, change 0050); Texture.generateMipmaps() fills the levels (change 0177 M4, src/runtime/generate-mipmaps.test.ts, journeys/mip-chain)',
       ),
       6,
       'copyTexSubImage2D and texParameter have no typed form',

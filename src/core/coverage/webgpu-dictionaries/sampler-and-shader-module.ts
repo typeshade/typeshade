@@ -118,11 +118,11 @@ export const SAMPLER_AND_SHADER_MODULE_ROWS: readonly Row[] = [
       'src/runtime/resources.ts#SamplerOptions|Sampler; src/runtime/sampler-impl.ts#SamplerImpl; src/runtime/gl-draw/sampler.ts#GlSamplerImpl; src/rhi/webgpu/texture-ops.ts#createSampler; src/rhi/webgl2/sampler-ops.ts#createGlSampler; src/core/sampler-declaration.ts#SamplerState; src/core/reflect/sampler-state.ts#samplerStateOf',
     webgpu: typed(
       'src/rhi/rhi-conformance.runner.test.ts',
-      'SamplerOptions.lodMinClamp (change 0177 M1 and M2); the RHI conformance case "lodMinClamp and lodMaxClamp pick the level whatever the lod"; journeys/mip-chain',
+      'SamplerOptions.lodMinClamp (change 0177 M1 and M2); the RHI conformance case "lodMinClamp and lodMaxClamp pick the level whatever the lod"',
     ),
     webgl2: typed(
       'scripts/compile-gate.ts',
-      'SamplerOptions.lodMinClamp (change 0177 M1 and M2); the RHI leg (scripts/rhi-conformance-arm.ts): the RHI conformance case "lodMinClamp and lodMaxClamp pick the level whatever the lod" on WebGL2; journeys/mip-chain',
+      'SamplerOptions.lodMinClamp (change 0177 M1 and M2); the RHI leg (scripts/rhi-conformance-arm.ts): the RHI conformance case "lodMinClamp and lodMaxClamp pick the level whatever the lod" on WebGL2',
     ),
   },
   {
@@ -134,11 +134,11 @@ export const SAMPLER_AND_SHADER_MODULE_ROWS: readonly Row[] = [
       'src/runtime/resources.ts#SamplerOptions|Sampler; src/runtime/sampler-impl.ts#SamplerImpl; src/runtime/gl-draw/sampler.ts#GlSamplerImpl; src/rhi/webgpu/texture-ops.ts#createSampler; src/rhi/webgl2/sampler-ops.ts#createGlSampler; src/core/sampler-declaration.ts#SamplerState; src/core/reflect/sampler-state.ts#samplerStateOf',
     webgpu: typed(
       'src/rhi/rhi-conformance.runner.test.ts',
-      'SamplerOptions.lodMaxClamp (change 0177 M1 and M2); the RHI conformance case "lodMinClamp and lodMaxClamp pick the level whatever the lod"; journeys/mip-chain',
+      'SamplerOptions.lodMaxClamp (change 0177 M1 and M2); the RHI conformance case "lodMinClamp and lodMaxClamp pick the level whatever the lod"',
     ),
     webgl2: typed(
       'scripts/compile-gate.ts',
-      'SamplerOptions.lodMaxClamp (change 0177 M1 and M2); the RHI leg (scripts/rhi-conformance-arm.ts): the RHI conformance case "lodMinClamp and lodMaxClamp pick the level whatever the lod" on WebGL2; journeys/mip-chain',
+      'SamplerOptions.lodMaxClamp (change 0177 M1 and M2); the RHI leg (scripts/rhi-conformance-arm.ts): the RHI conformance case "lodMinClamp and lodMaxClamp pick the level whatever the lod" on WebGL2',
     ),
   },
   {
