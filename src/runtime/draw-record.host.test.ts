@@ -102,6 +102,10 @@ describe('the CPU tier draws the record as it draws the direct counts', () => {
     expect(await paint({ vertices, indices, indirect: record(3, 1, 0, 0, 0) })).toEqual(empty);
   });
 
+  it('takes an open Buffer<number>', async () => {
+    expect(await paint({ vertices: full, indirect: array([3, 1, 0, 0]) })).toEqual(filled);
+  });
+
   it('draws nothing for a count of 0 or an instance count of 0', async () => {
     expect(await paint({ vertices: full, indirect: record(0, 1, 0, 0) })).toEqual(empty);
     expect(await paint({ vertices: full, indirect: record(3, 0, 0, 0) })).toEqual(empty);
@@ -117,7 +121,7 @@ describe('the CPU tier draws the record as it draws the direct counts', () => {
 
   it('refuses counts past the vertex buffer when the frame runs', async () => {
     await expect(paint({ vertices: full, indirect: record(7, 1, 0, 0) })).rejects.toThrow(
-      /past the|passes|reads/,
+      "The draw reads vertex 4 of slot 0 at byte 32, past the buffer's 32 bytes.",
     );
     const indices = new Uint16Array(6);
     await expect(
@@ -293,6 +297,9 @@ describe('the WebGL2 tier resolves the record when the frame runs', () => {
     const fake = await run(FLAT, { vertices, indirect: [3, 1, 3, 0] });
     expect(fake.of('drawElementsInstanced')).toHaveLength(1);
     expect(fake.of('drawArraysInstanced')).toHaveLength(0);
+    expect(fake.uploads.filter((u) => u instanceof Uint32Array).map((u) => Array.from(u))).toEqual([
+      [4, 5, 3],
+    ]);
   });
 
   it('draws a flat input with the resolved count, with WEBGL_provoking_vertex', async () => {
@@ -306,18 +313,44 @@ describe('the WebGL2 tier resolves the record when the frame runs', () => {
     expect(fake.of('drawArraysInstanced')).toEqual(['drawArraysInstanced(TRIANGLES,3,3,1)']);
   });
 
-  it('brings the host copy up to date before the closure runs', async () => {
+  it('takes an open Buffer<number>', async () => {
     const fake = fakeGl();
     const device = await createDevice({ device: fake.gl });
     const pipeline = await device.load(manifestOf(QUAD)).render(TARGETS);
     const target = device.texture({ size: [2, 2], format: 'rgba8unorm' });
-    const indirect = device.array(new Uint32Array([3, 1, 0, 0]));
+    const f = device.frame();
+    f.pass({ color: [target] }, (p) =>
+      p.draw(pipeline, RED, { vertices, indirect: device.array([3, 1, 0, 0]) }),
+    );
+    await f.submit();
+    expect(fake.of('drawArraysInstanced')).toEqual(['drawArraysInstanced(TRIANGLES,0,3,1)']);
+  });
+
+  it('refuses a first vertex above the GLint', async () => {
+    await expect(run(QUAD, { vertices, indirect: [3, 1, 2147483648, 0] })).rejects.toThrow(
+      new TypeError(
+        'not supported yet on the WebGL2 tier (Rule 11.11): firstVertex 2147483648 passes 2147483647.',
+      ),
+    );
+  });
+
+  it('draws what a stale host copy gets from the device when the frame runs', async () => {
+    const fake = fakeGl();
+    const device = await createDevice({ device: fake.gl });
+    const pipeline = await device.load(manifestOf(QUAD)).render(TARGETS);
+    const target = device.texture({ size: [2, 2], format: 'rgba8unorm' });
+    const indirect = device.array(new Uint32Array([0, 1, 0, 0]));
     const state = residentState(indirect)!;
-    const sync = vi.spyOn(state, 'sync');
+    const sync = vi.spyOn(state, 'sync').mockImplementation(async () => {
+      (state.host as Uint32Array).set([3, 2, 1, 0]);
+      state.fresh = 'host';
+      return true;
+    });
     state.fresh = 'device';
     const f = device.frame();
     f.pass({ color: [target] }, (p) => p.draw(pipeline, RED, { vertices, indirect }));
     await f.submit();
     expect(sync).toHaveBeenCalled();
+    expect(fake.of('drawArraysInstanced')).toEqual(['drawArraysInstanced(TRIANGLES,1,3,2)']);
   });
 });

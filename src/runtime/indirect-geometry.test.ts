@@ -1,6 +1,7 @@
 // Verifies: Rule 11.11.
 
 import { describe, expect, expectTypeOf, it } from 'vitest';
+import { residentState } from '../core/resident.js';
 import { array } from '../runtime.js';
 import { compile } from '../compiler/ts/compile.js';
 import { packModule } from '../compiler/ts/pack.js';
@@ -21,6 +22,14 @@ declare const data: storage<array<u32>>;
 @fragment export function fs(): vec4 { return tint.c; }
 `;
 
+const WRITES = `"use typeshade";
+class Tint { c: vec4; }
+declare const tint: uniform<Tint>;
+declare const sink: storage<array<u32>, "read_write">;
+@vertex export function vs(q: location<0, vec2>): builtin<"position"> { return vec4(q, 0., 1.); }
+@fragment export function fs(): vec4 { sink[0] = 1; return tint.c; }
+`;
+
 const manifest = (source: string): Pack => {
   const r = compile(source);
   expect(r.diagnostics.filter((d) => d.category === 'error')).toEqual([]);
@@ -32,10 +41,10 @@ const labelOf = (device: object): string => (device as { label: string }).label;
 const RED = { c: [1, 0, 0, 1] };
 const vertices = new Float32Array([-1, -1, 3, -1, -1, 3]);
 
-async function setup() {
+async function setup(source = QUAD) {
   const fake = fakeDevice();
   const device = await createDevice({ device: fake.device });
-  const pipeline = await device.load(manifest(QUAD)).render({
+  const pipeline = await device.load(manifest(source)).render({
     targets: [{ format: 'rgba8unorm' }],
   });
   const target = device.texture({ size: [2, 2], format: 'rgba8unorm' });
@@ -43,10 +52,20 @@ async function setup() {
   const draw = async (geometry: object, bindings: object = {}) => {
     const frame = device.frame();
     frame.pass({ color: [target] }, (p) =>
-      p.draw(pipeline, { tint: RED, data: device.array(new Uint32Array(1)), ...bindings }, {
-        vertices,
-        ...geometry,
-      } as Geometry),
+      p.draw(
+        pipeline,
+        {
+          tint: RED,
+          ...(source === WRITES
+            ? { sink: device.array(new Uint32Array(1)) }
+            : { data: device.array(new Uint32Array(1)) }),
+          ...bindings,
+        },
+        {
+          vertices,
+          ...geometry,
+        } as Geometry,
+      ),
     );
     return await frame.submit();
   };
@@ -94,6 +113,7 @@ describe('the shape refusals of an indirect draw (proposal 0185)', () => {
         `geometry.indirect belongs to the default owner (array()), and a draw of ${labelOf(device)} takes the Buffers of ${labelOf(device)}.`,
       ),
     );
+    await expect(draw({ indirect: device.array(new Uint32Array(4)) })).resolves.toBeDefined();
   });
 
   it('refuses a disposed Buffer', async () => {
@@ -128,18 +148,33 @@ describe('the shape refusals of an indirect draw (proposal 0185)', () => {
     await expect(draw({ indirect, indices, offset: 3 })).resolves.toBeDefined();
   });
 
-  it('refuses a record Buffer that the same draw binds as storage', async () => {
-    const { device, draw, fake } = await setup();
+  it('refuses a record Buffer that the same draw can write as storage', async () => {
+    const { device, draw, fake } = await setup(WRITES);
     const indirect = device.array(new Uint32Array(4));
-    await expect(draw({ indirect }, { data: indirect })).rejects.toThrow(
+    await expect(draw({ indirect }, { sink: indirect })).rejects.toThrow(
       new TypeError(
-        'geometry.indirect is also binding "data". WebGPU cannot read a record from a buffer that the same draw binds as storage, so pass another Buffer.',
+        'geometry.indirect is also binding "sink". WebGPU cannot read a record from a buffer that the same draw binds as storage, so pass another Buffer.',
       ),
     );
     expect(fake.commands).not.toContain('setPipeline');
     await expect(
-      draw({ indirect }, { data: device.array(new Uint32Array(1)) }),
+      draw({ indirect }, { sink: device.array(new Uint32Array(1)) }),
     ).resolves.toBeDefined();
+  });
+
+  it('draws a record that the same draw binds as read-only storage', async () => {
+    const { device, draw, fake } = await setup();
+    const indirect = device.array(new Uint32Array(4));
+    await expect(draw({ indirect }, { data: indirect })).resolves.toBeDefined();
+    expect(fake.drawCalls).toEqual([['drawIndirect', 0]]);
+  });
+
+  it('takes an open Buffer<number> and fixes its element as u32', async () => {
+    const { device, draw, fake } = await setup();
+    const indirect = device.array([3, 1, 0, 0]);
+    await expect(draw({ indirect })).resolves.toBeDefined();
+    expect(fake.drawCalls).toEqual([['drawIndirect', 0]]);
+    expect(residentState(indirect)!.fixed?.kind).toBe('u32');
   });
 });
 
