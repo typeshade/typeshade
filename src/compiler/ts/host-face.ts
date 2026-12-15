@@ -39,7 +39,7 @@ import { exportDocs, type ExportDocs } from './host-docs.js';
 import { topLevelDeclarations } from './host-exports.js';
 import { type FaceExport, type HostExport } from './host-face-contracts.js';
 import { REASON } from './host-face-shared.js';
-import { moduleText } from './host-module.js';
+import { moduleExtras, moduleText } from './host-module.js';
 import { hostTypeOf, kernelArrayLayout } from './host-types.js';
 import { structNames, viewText, type Naming, type ViewTypes } from './host-view.js';
 import { collectionKeyOf, keyTypeText, keysOf } from './key-types.js';
@@ -274,7 +274,7 @@ export function hostFace(source: string, options: HostFaceOptions): HostFace {
       wgslInteger,
       pack,
       hostContentReads(m),
-      { log, glModule: options.glModule, glScope: options.origin ?? options.fileName },
+      moduleExtras(options, log),
     ),
     files,
   };
@@ -404,7 +404,7 @@ function kernelFace(name: string, f: FuncDecl, c: FaceCtx): HostExport {
       if ('none' in layout)
         return { kind: 'kernel', name, face: { ...face, noGpu: layout.none }, ranges: [] };
       loops.push({
-        ...(l as KernelLoop),
+        ...(l as Omit<KernelLoop, 'push' | 'reduce'>),
         push: {
           count: l.push.count,
           scan: l.push.scan,
@@ -423,7 +423,7 @@ function kernelFace(name: string, f: FuncDecl, c: FaceCtx): HostExport {
       continue;
     }
     if (l.reduce === undefined) {
-      loops.push(l as KernelLoop);
+      loops.push(l as Omit<KernelLoop, 'push' | 'reduce'>);
       continue;
     }
     const vars: NonNullable<KernelLoop['reduce']>['vars'][number][] = [];

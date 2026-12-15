@@ -248,9 +248,8 @@ describe('the host view of a kernel function that grows its result, under tsc', 
     expect(f.view).toContain(
       'export declare function render(k: vec4, size: u32): Promise<Float32Array>;',
     );
-    expect(f.view).toContain(
-      'It makes the array it returns, "out", a new Float32Array whose length is the number of elements it pushes, and the caller owns it;',
-    );
+    expect(f.view).toContain('The caller owns the array it returns.');
+    expect(f.view).not.toContain('whose length is the number of elements it pushes');
     expect(f.view.match(/export declare function render\(/g)?.length).toBe(1);
     const dir = tempDir();
     writeFileSync(join(dir, 'm.shade.ts'), GROWN);

@@ -20,14 +20,14 @@ export interface GradCheckOptions {
    *  vector or a matrix as an array of numbers. */
   readonly at: readonly (readonly unknown[])[];
   /** The mode of the derivative under check. Defaults to `'forward'`. */
-  readonly mode?: 'forward' | 'reverse';
+  readonly mode?: 'forward' | 'reverse' | undefined;
   /** Reverse mode: the author-written adjoints to hold, as `custom` of {@link grad}'s options. */
-  readonly custom?: Readonly<Record<string, string>>;
+  readonly custom?: Readonly<Record<string, string>> | undefined;
   /** The step of the central difference. Defaults to `1e-5`. */
-  readonly h?: number;
+  readonly h?: number | undefined;
   /** The relative tolerance: a partial derivative passes when it is within
    *  `tolerance * max(1, |difference|)` of the central difference. Defaults to `1e-4`. */
-  readonly tolerance?: number;
+  readonly tolerance?: number | undefined;
 }
 
 /** What {@link gradCheck} returns.

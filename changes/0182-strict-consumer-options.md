@@ -1,10 +1,65 @@
 ---
 id: '0182'
 title: Every file that an export of package.json reaches type-checks under the five strict options of a consumer
-status: accepted
+status: implemented
 rules: []
 surface: []
-exports: []
+exports:
+  - BindingDecl
+  - BuildRegistryOptions
+  - CheckOptions
+  - CompileOptions
+  - CompileResult
+  - CompileTsSourceOptions
+  - CompileTsSourceResult
+  - ComposeOptions
+  - ComputeRunnerOptions
+  - ConsoleEvent
+  - ConsoleSite
+  - DebugBreakpoint
+  - DebugSessionOptions
+  - DeviceOptions
+  - DiagnoseOptions
+  - Diagnostic
+  - EmitIdentityInput
+  - EmitOptions
+  - EmitPlugin
+  - EntryParam
+  - Expr
+  - FieldSpec
+  - Fp64FlavorSignals
+  - Fp64LowerOptions
+  - FuncDecl
+  - GlslEmitOptions
+  - GradCheckOptions
+  - GradOptions
+  - HostFaceOptions
+  - LintConfig
+  - LoadOptions
+  - MinifyOptions
+  - ModuleDecl
+  - ModuleVarDecl
+  - Pack
+  - PackEntry
+  - PackOptions
+  - RawStmt
+  - ReflectOptions
+  - ResourceDeclaration
+  - RuntimeOptions
+  - SamplerOptions
+  - SemanticDiffOptions
+  - ShaderType
+  - Stmt
+  - StructField
+  - TextureOptions
+  - TypeShadeError
+  - TypeshadeLanguageServiceOptions
+  - TypeshadeSignatureHelp
+  - TypeshadeViteOptions
+  - compileModule
+  - compileModuleJs
+  - dslError
+  - inline
 exports-removed: []
 codes: []
 examples: []
@@ -18,7 +73,7 @@ downstream:
 
 | Field                         | Record                                                                                                                                                                                                                                                                                      |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Proposal 0182, `status: accepted` (2026-12-11, every question answered by the owner). The front matter is the identity and lifecycle authority.                                                                                                                                             |
+| Identity and status           | Proposal 0182, `status: implemented` (accepted 2026-12-11, every question answered by the owner; implemented 2026-12-14 by stage S7). The front matter is the identity and lifecycle authority.                                                                                             |
 | Date and attribution          | 2026-12-11, UTC. The date is the date of authorship. A Claude Code agent (Sonnet) drafted it from issue #2199 and the owner's decision of 2026-12-11. Revision 2 (2026-12-11, Opus 5.5 session) records the owner's answers and applies the independent review. Authorship is not approval. |
 | Applicability / Effectivity   | `tsconfig.base.json`, `tsconfig.json`, a new consumer tsconfig, `package.json` (`exports`), `src/` (types only), the CI job `typecheck + unit`, `examples/`. Targets: TypeScript 5.6.3 to 6.0.3. No release is assigned (OD-6).                                                             |
 | Review baseline               | `origin/main` at `c0d330eac` (`c0d330eaceaee44420ef42931dbdd8c731db5615`). TypeScript 5.6.3, Bun 1.4.x. Every measurement below ran on this commit. Revision 2 merged `origin/main` at `d4ae417` into the branch (2 files of `src/core/testing`); it re-measured nothing.                   |
@@ -48,7 +103,7 @@ A second example, for a public type that stage S6 may widen (Questions 1 to 3):
 ```ts
 // before, and after under the recommended answer: CompileOptions has `fileName?: string`.
 // A consumer with exactOptionalPropertyTypes writes `compile(src, { fileName: undefined })`.
-// before: error TS2379. after: accepted, since the type says `fileName?: string | undefined`.
+// before: error TS2379. after stage S6b (deviation B1): accepted, since the type says `fileName?: string | undefined`.
 ```
 
 ## Facts at the baseline
@@ -255,7 +310,11 @@ Not applicable: this proposal adds no author-facing name, rule, diagnostic code 
 ### Front matter
 
 - `rules`, `surface`, `codes`, `examples`, `names`, `exports-removed` are empty. No `**Rule N.M.**` paragraph, no diagnostic code, no example and no author-facing name changes.
-- `exports` is empty in this draft. `scripts/changes.ts` reads a widened member as a reshaped export, so S6 (and any earlier stage that widens a public type) needs each reshaped name in `exports`. The set is known after the owner answers Questions 1 to 3 and S4 starts. The proposal is amended in its own pull request, with the names, before the first stage that widens a public type. This is an open item, not a hidden one.
+- `exports` lists the exported definitions that stage S4 widens (`x?: T` to `x?: T | undefined`): `BindingDecl`, `CompileResult`, `CompileTsSourceOptions`, `CompileTsSourceResult`, `ShaderType`, `Stmt`, `compileModule` and `inline`. The amendment of 2026-12-14 measured them on `76f1470` with `tsc` 5.6.3: the consumer gate lists 45 errors of `exactOptionalPropertyTypes` in 31 files of `src/compiler` and `src/emit-prod.ts`, and the fixes widen eight exported definitions (and the internal types that the same errors name). `src/__api__/surface.md` prints the types with `strict: false` (`src/api-surface.test.ts`), so a widened member does not change a line of it and `scripts/changes.ts` does not flag it. The list is therefore the record of the widening, and the stage's pull request names each widened member. S5 and S6 add the names that they widen in their own amendments.
+- `exports` also lists the exported definitions that stage S5 widens: `ConsoleEvent`, `ConsoleSite`, `Diagnostic` (of `passes/lint/engine.ts`), `EmitOptions`, `EntryParam`, `Expr`, `FieldSpec`, `Fp64FlavorSignals`, `FuncDecl`, `LintConfig`, `ModuleDecl`, `ModuleVarDecl`, `Pack`, `PackEntry`, `ReflectOptions`, `StructField`, `TypeShadeError`, `compileModuleJs` and `dslError`; `Stmt` was listed for S4 and S5 widens its `span`, `init` and `expr`. The amendment of 2026-12-14 measured them on `1a9ff52` with `tsc` 5.6.3: the consumer gate lists 114 error sites of `exactOptionalPropertyTypes` in 36 files of `src/core`, and the fixes widen these definitions and the internal types that the same errors name. As for S4, `src/__api__/surface.md` does not show the widening.
+- `exports` also lists the exported definitions that stage S6 widens: `DebugSessionOptions`, `Fp64FlavorSignals`, `RawStmt` and `TypeshadeSignatureHelp`. `Fp64FlavorSignals` was listed for S5, and S6 widens its `rendererString`. `RawStmt` was widened through `Stmt` in S5 and was not listed. The amendment of 2026-12-14 measured them on `92faf4a` with `tsc` 5.6.3: the consumer gate lists 4 files of `exactOptionalPropertyTypes` (`src/debug/config.ts`, `src/language-service/signature.ts`, `src/runtime/gl-draw/record-pass.ts`, `src/runtime/runtime/frame.ts`), and the fixes widen these definitions and the internal types that the same errors name (the constructor parameter of `GlPass`, `Recording.scope`). As for S4 and S5, `src/__api__/surface.md` does not show the widening. The stage's pull request names each widened member.
+- `exports` also lists the exported definitions that stage S6b widens (deviation B1): `BuildRegistryOptions`, `CheckOptions`, `CompileOptions`, `ComposeOptions`, `ComputeRunnerOptions`, `DeviceOptions`, `DiagnoseOptions`, `Fp64LowerOptions`, `GlslEmitOptions`, `GradCheckOptions`, `GradOptions`, `HostFaceOptions`, `LoadOptions`, `MinifyOptions`, `PackOptions`, `RuntimeOptions`, `SamplerOptions`, `SemanticDiffOptions`, `TextureOptions`, `TypeshadeLanguageServiceOptions`, `TypeshadeViteOptions`, and `EmitIdentityInput` (it extends `EmitOptions` and is the options object of `emitIdentity`; its two members `emulateCompute` and `overrideValues` must accept what `GlslEmitOptions` accepts). The amendment of 2026-12-14 enumerated the exported input `*Options` types with the TypeScript API on `6be7c91f` (`tsc` 5.6.3, the DOM setting of the consumer gate, `exactOptionalPropertyTypes` on, every entry of `package.json` `exports`): a first enumeration, which read only the top-level and the inline object members of each type, found 107 optional members in 25 types, of which 87 members in 23 types (these 21 and `EmitOptions` and `ReflectOptions`, already listed) name no `undefined`. The delivery record of S6b gives the final enumeration, which reads more and gives larger numbers. The stage widens each of them, including the members of an inline object type (`DeviceOptions.runtime.tier`). As for S4 and S5, `src/__api__/surface.md` does not show the widening. The stage's pull request names each widened member.
+- `exports` also lists the exported definitions that stage S6c widens (deviation B2): `DebugBreakpoint` (`file`), `EmitPlugin` (`identity`, `transformIR`, `transformText`) and `ResourceDeclaration` (the members of its base `Partial<SamplerState>` and `format`). `LintConfig` was listed for S5, and S6c widens its `severity`. The amendment of 2026-12-14 walked the named object types that the members of the exported `*Options` types reach (a cycle guard, types declared in `src/`, no class, no function type) on `d1936b85` with `tsc` 5.6.3: 29 named types and 83 optional members, of which 16 types and 75 members name no `undefined`. Of the 16 types, 4 are inputs that a consumer writes and S6c widens (`ResourceDeclaration`, `EmitPlugin`, `LintConfig`, `DebugBreakpoint`). The other 12 are output types or host objects, which Question 2 keeps as `x?: T` where the producer omits the key: `Pack`, `PackBinding`, `PackResource`, `PackEntry`, `PackIo`, `PackGlVertex`, `PackGlDraw`, `PackGlCompute`, `SamplerState`, `GpuVertexAttr`, `FieldLayout` and `Backend` (a backend that `DiagnoseOptions.backend` receives from the compiler, not one that a consumer writes). The consumer test of S6c holds the split: a named type that is neither widened nor on the list of outputs fails. As for S4 to S6b, `src/__api__/surface.md` does not show the widening. The stage's pull request names each widened member.
 
 ### Work owed
 
@@ -336,10 +395,100 @@ Deviations from the approved text. Each has a disposition:
 
 Open items: none beyond the accepted costs above.
 
+#### Stage S2 delivery record (branch `claude/0182-s2`)
+
+Status: S2 delivered by the pull request of that branch. S3 to S7 not started. The checks that ran are in the pull request body.
+
+Measured on `35bd524f` with `tsc` 5.6.3: 30 files and 270 sites under `noPropertyAccessFromIndexSignature` (the text above says 33 files and 275 sites, measured on an older tree). After: 0 files, 0 sites. The list `noPropertyAccessFromIndexSignature` of the per-file baseline of the gate (deleted in S6) is empty, so the gate fails on any new error of this option.
+
+Classes of sites (P2, item 1):
+
+1. A record keyed by a runtime string: `limits`, `need`, `values` (`Record<string, number>`), `face` of `made.ts`, `RULES[e.fn]`, `process.env`, the image source `Record<string, unknown>`, lint rule options. The fix is `o['k']`.
+2. A record with known keys whose type is a public export: `FUNCTION_DOCS`, `ATTRIBUTE_DOCS`, `BUILTIN_DOCS`, `CONSTANT_DOCS`, `MATH_MEMBER_DOCS` and the read of them in `src/language-service/docs.ts` and `src/language-service/ambient/*.ts`. A precise key type would change a line of `src/__api__/surface.md` (`Readonly<Record<string, string>>`). S2 changes no public type, so the fix is `o['k']` here too.
+
+Deviation: no site took a precise key type. Disposition: open. A later stage that may change the public types can narrow the five documentation records, and S2 leaves `o['k']` there.
+
+#### Stage S3 delivery record (branch `claude/0182-s3`)
+
+Status: S3 delivered by the pull request of that branch. S4 to S7 not started. The checks that ran are in the pull request body.
+
+Measured on `e95057b4` with `tsc` 5.6.3: 21 files and 190 sites under `noUncheckedIndexedAccess` (the text above says 24 files and 195 sites, measured on an older tree). After: 0 files, 0 sites. The list `noUncheckedIndexedAccess` of the per-file baseline of the gate (deleted in S6) is empty, so the gate fails on any new error of this option.
+
+Classes of sites (P2, item 2):
+
+1. A documentation record read by a literal key (139 sites, 8 files of `src/language-service`). `docOf(docs, name)` of `src/language-service/docs/doc-of.ts` returns the entry and throws a named error when it is missing.
+2. A tuple or a destructuring that the type follows (the 4-lane pack builtins, `dot`, `cross`, `reflect` and `saturate` of the gradient rules, the sort key of the console events, the `[a, b = a]` of `floatCall`, `enumU32`, `matchEnum`, `when`, the type arguments of `declaredResourceText`, the single store of `portable-kernel.ts`).
+3. A key type made precise: `VEC_FIELD_INDEX` of `src/core/ir/node.ts` is keyed by `'x' | 'y' | 'z' | 'w'`.
+4. A named throw for a path that is wrong today: `fieldIndex(field)` of `src/core/cpu-runtime/values.ts` and `structFieldValues(decl, values)` of `src/core/struct-field-values.ts`.
+5. A cast where an `in` guard stands on the previous line and the code keeps its old result: `ctx.bindings`, `ctx.privates` and `ctx.vars` reads, an array read by index and a record read of the two interpreters (`as CpuValue`). One `!` is kept, next to an existing `!` of the same expression (`args[i]!` of `oracle.ts`).
+
+Sites that gain a throw in place of an `undefined` (the only change of behaviour):
+
+1. `docOf`: a missing documentation entry. Before, `renderJSDoc(undefined)` crashed; the two reads of `MATH_MEMBER_DOCS` (`fround` and `atan2`) stored `undefined` without a word.
+2. `when([], elseVal)` of `src/core/ir/builder.ts`: `typeshade: when needs at least one arm`. Before, `arms[0][0]` crashed.
+3. `fieldIndex` at the swizzle read and write of `src/core/oracle.ts` and `src/core/debug/interp.ts`: a field that is not `x y z w r g b a`. Before, the index was `undefined` and the read gave `undefined`.
+4. `structFieldValues` at both `construct` of `src/core/sot.ts`: a struct value without a field. Before, `undefined` went into `construct`.
+
+No public type, no `surface.md` line and no `exports` row changed. Deviations:
+
+1. The text names the assert helper `defined(x, what)`. S3 has three narrow helpers (`docOf`, `fieldIndex`, `structFieldValues`), each with its own error text. Disposition: accepted.
+2. Bundle budgets rose (OD-18). The text expects 0 bytes. Measured, gzip: `typeshade/runtime` bytes 199132 to 199142; `typeshade/emit` bytes, `split.initial` and `split.total` 132650 to 132657; `typeshade/fuse` bytes 129802 to 129810 and `split.total` 130132 to 130148; `typeshade/random` `split.total` 51378 to 51391. Each is under its ceiling. Disposition: accepted.
+3. `EAGER_SLACK_BYTES` held at 6255 (0 bytes over).
+
 Checks of this proposal text, 2026-12-11, on `c0d330eac` (revision 2 on the merge with `d4ae417`):
 
 - The measurements of Tables 1 to 3: run with `tsc` 5.6.3. Functional.
 - `bun scripts/changes.ts` and `bun run docs:refs`: see the pull request. Document.
+
+#### Stage S4 delivery record (pull requests #2260 and #2261)
+
+Status: S4 delivered. #2260 (`1a2cae57`) amended `exports`; #2261 (`1e82ec86`) is the stage.
+
+Measured on `76f1470` with `tsc` 5.6.3: 45 errors of `exactOptionalPropertyTypes` in 31 files of `src/compiler` and `src/emit-prod.ts`. After: 0 in those files; 55 files left the list of the gate (the 31 and 24 files of `src/core` whose errors came from the same target types). The fixes widen `x?: T` to `x?: T | undefined`. No key changes its presence. The merge sites of `source-file.ts` are held by `src/compiler/ts/source-file.undefined-options.test.ts`. `src/__api__/surface.md` did not change, because it prints with `strict: false`. No bundle budget changed.
+
+#### Stage S5 delivery record (pull requests #2263 and #2264)
+
+Status: S5 delivered. #2263 (`605d326e`) amended `exports`; #2264 (`92faf4af`) is the stage.
+
+Measured on `1a9ff52` with `tsc` 5.6.3: 114 error sites of `exactOptionalPropertyTypes` in 36 files of `src/core`. After: 0; the gate listed 4 files, all outside `src/core`. The merge site `src/core/backends/glsl.ts:102` is held by `src/core/backends/glsl.undefined-options.test.ts`, and `emitModule` and `reflectModule` by `src/core/emit.undefined-options.test.ts`. Two moves kept `src/core/ir/nodes.ts` and `src/core/host-kernel.ts` under their file-size baselines. Bundle budgets rose by the measured bytes (OD-18, each under its ceiling).
+
+#### Stage S6 delivery record (pull request #2268)
+
+Status: S6 delivered by the pull request, and the baseline of the gate is deleted (P1, item 6). Deviation B1 below was open at delivery and S6b closed it.
+
+Measured on `92faf4a` with `tsc` 5.6.3: 4 files of `exactOptionalPropertyTypes` (`src/debug/config.ts`, `src/language-service/signature.ts`, `src/runtime/gl-draw/record-pass.ts`, `src/runtime/runtime/frame.ts`). After: 0 files. `scripts/consumer-gate.ts` fails on any error and has no baseline. The widened members are `DebugSessionOptions`, `TypeshadeSignatureHelp`, `Fp64FlavorSignals.rendererString`, and the internal `LowerOptions`, `Recording.scope` and the constructor parameter of `GlPass`. The merge site `src/compiler/ts/host-face/made.ts:105` is held by `src/compiler/ts/host-face/made.undefined-options.test.ts`. No bundle budget changed.
+
+Deviation B1 (open, owner: stage S6b). Question 1 (answered "yes", 2026-12-11) widens every optional member of the input `*Options` types, and "What changes" promises that `compile(src, { fileName: undefined })` is accepted after S6. It is not: `CompileOptions.fileName?: string` still refuses it (TS2379 in a consumer probe). The gate reports only what the source of this repository assigns, so S4 to S6 widened only those members. About 60 members remain: `CompileOptions` (`fileName`, `consoleSink`, `deprecations`, `console`, `resources`), `PackOptions`, `TypeshadeLanguageServiceOptions.fileName`, `DeviceOptions`, `ReflectOptions.console`, `EmitOptions.parens`, `GlslEmitOptions`, `TypeshadeViteOptions`, `LoadOptions`, `GradOptions`, `GradCheckOptions`, `DiagnoseOptions`, `ComputeRunnerOptions`, `SemanticDiffOptions`, `BuildRegistryOptions`, `MinifyOptions`, `ComposeOptions` and `Fp64LowerOptions`. S6b owes: an amendment of `exports`; one pull request that widens every optional member of every exported input `*Options` type reachable from `package.json` `exports` (listed with the TypeScript API, not by the gate); each reader and merge site read under P2 item 4, with a test for each merge site; and a consumer test that compiles a file with `exactOptionalPropertyTypes` and passes `undefined` to each widened option, so the gap cannot reopen. Disposition: closed by S6b (see the S6b delivery record).
+
+#### Stage S6b delivery record (pull requests #2269 and the pull request of branch `claude/0182-s6b`)
+
+Status: S6b delivered by the pull request of that branch. Deviation B1 is closed. #2269 amended `exports` (21 `*Options` types and `EmitIdentityInput`).
+
+Measured on `6be7c91f` with `tsc` 5.6.3 and the TypeScript API (`scripts/consumer-gate/option-members.ts`). One row is one optional member of one union branch of one type, so a member that two branches share is two rows. The first enumeration (the amendment #2269) found 107 rows in 25 `*Options` types, 87 of them without `undefined`. The final enumeration also reads the members of an intersection and every union branch, and adds `EmitIdentityInput`. It finds 137 rows in 26 types; 115 rows in 24 types name no `undefined` before the stage, and 0 after it. The stage edits 92 lines of `src/`: The edits cover the members of the first enumeration, the six members of the exclusive branches of `DeviceOptions` (`prefer`, `device`, `runtime`, which stay `never` in the other branches, now `never | undefined`), `PackOptions.emit.level` and the two members of `EmitIdentityInput`. No key changes its presence; each reader treats `undefined` as absent (an audit of the readers found no site where it differs). The merge sites of `GlslEmitOptions` and `ReflectOptions` are held by `src/core/backends/glsl/lowering.undefined-options.test.ts` and `src/core/reflect/module.undefined-options.test.ts`. `scripts/consumer-gate/option-members.test.ts` fails when a member is not widened, and compiles a consumer file that passes `undefined` to each member under `exactOptionalPropertyTypes`, so the gap cannot reopen. Its scope is the types whose name ends in `Options` and `EmitIdentityInput`; an inline options parameter of a method is outside it. `src/__api__/surface.md` shows one change: the `DeviceOptions` branches print `undefined` for `never | undefined`. That line rests on Rule 11.8 (`createDevice({ prefer })`, `device` and `runtime` choose the owner of a host call); no rule changes.
+
+Deviation B2 (closed by S6c, see its delivery record). The enumeration of S6b walks the optional members of the `*Options` types and of their anonymous object types. It does not walk the named types that those members reach, so a named input type keeps a member that refuses `undefined`. Found by the independent review of S6b: `ResourceDeclaration` (the value type of `CompileOptions.resources`; it extends `Partial<SamplerState>`, `src/core/sampler-declaration.ts:39`; `resources: { s: { magFilter: x ? 'linear' : undefined } }` is still TS2375), `EmitPlugin` (`identity`, `transformIR`, `transformText`), `LintConfig.severity` and `DebugBreakpoint.file`. B1 is closed for the `*Options` types themselves; B2 stays open. S6c owes: an amendment of `exports` with the new names; the enumeration extended to the named input types that the options reach; the widening of each such member, with the readers and merge sites read under P2 item 4; and the consumer test over the extended set.
+
+#### Stage S6c delivery record (pull requests #2272 and the pull request of branch `claude/0182-s6c`)
+
+Status: S6c delivered by the pull request of that branch. Deviation B2 is closed. #2272 amended `exports` (`DebugBreakpoint`, `EmitPlugin`, `ResourceDeclaration`).
+
+Measured on `d1936b85` with `tsc` 5.6.3 and the TypeScript API (`scripts/consumer-gate/named-members.ts`): the walk from the members of the exported `*Options` types reaches 18 named object types of `src/` with 96 optional members (rows). A first walk found 17 types and 80 rows; it did not enter a lib wrapper (`Readonly`, `Partial`, `Map`) or the members of an anonymous literal inside a named type, and the independent review found that. (The amendment #2272 counted 29 types and 83 rows, because it also counted the `*Options` types that the walk reaches; the final walk leaves them out, since the `*Options` test covers them.) 13 of the 18 are output types or host objects, listed in `OUTPUT_TYPES` of that file (Question 2 keeps `x?: T` where the producer omits the key): `Pack`, `PackBinding`, `PackResource`, `PackEntry`, `PackIo`, `PackGlVertex`, `PackGlDraw`, `PackGlCompute`, `SamplerState`, `GpuVertexAttr`, `FieldLayout`, `Backend` and `CapSupport` (a member of `Backend.capProfile`). The other 5 are inputs: `ResourceDeclaration`, `EmitPlugin`, `LintConfig`, `DebugBreakpoint` and `ConsoleSite` (already widened in S5). Before the stage 4 of the 5 had members without `undefined` (`ResourceDeclaration` 11, `EmitPlugin` 3, `LintConfig` 1, `DebugBreakpoint` 1); after it, none. `ResourceDeclaration` extended `Partial<SamplerState>`, which under `exactOptionalPropertyTypes` refuses `undefined`; it extends `OptionalSamplerState` now, a mapped type that adds `| undefined`. Reading under P2 item 4: `samplerStateOf` (`src/core/reflect/sampler-state.ts`) merged `{ ...SAMPLER_DEFAULTS, ...given }`, so a present `magFilter: undefined` would have replaced a default, and `compare: undefined` would have made a key; it drops each `undefined` member before the merge, and `checkSamplerState` reads the state through it. The `Object.keys(d)` of `check.ts` (the refusal of a key that the declaration does not take) counted a key whose value is `undefined`, so `{ tex: { magFilter: undefined } }` was refused; it counts the keys whose value is not `undefined`. The other readers are value tests (`!== undefined`, `??`, `p.transformIR`, `config?.severity?.[id]`, `b.file === undefined`). Each site has a test beside its source. `scripts/consumer-gate/option-members.test.ts` fails when a named type that an option reaches is neither widened nor listed as an output, when a listed output is not reached any more, and when a consumer file that passes `undefined` to each member of a named input type does not compile. `src/__api__/surface.md` did not change. The budget of `typeshade/emit` rose from 132812 to 132834 bytes (OD-18; the ceiling is 136636), because `samplerStateOf` filters its members. Disposition of B2: closed.
+
+#### Stage S7 delivery record (pull requests #2278 and #2279)
+
+Status: S7 delivered. #2278 (`90335808`, 2026-12-14) is the `src/` part. #2279 (`561369b2`, 2026-12-14) moves the options and changes the examples; the owner approved it ("승인") under OD-14. Checks that ran on the merged tree of #2279 with `main` at `5087433a`: 46 tests, `tsc` for `tsconfig.json` and `tsconfig.tests.json`, the consumer gate, `bundle-boundary` (6384 over, of 6390 allowed). With S7 the stages S1 to S7 are delivered and the proposal is `implemented`. The open items are in this record: the precise key types of the documentation records (S2, deviation), the omitted keys of `completions.ts` and `capability-probes.ts` (S7, deviation 1), and the move-purity text (S7, deviation 3). The downstream rows stay pending.
+
+Measured on `d69ade8` with `tsc` 5.6.3: with the five options together `tsconfig.json` reports 20 errors in 11 files (the gate runs each option alone, so it misses errors that arise from two options together, for example `documentation: ATTRIBUTE_DOCS[name]`, which is `string | undefined` under `noUncheckedIndexedAccess` and then refused by `exactOptionalPropertyTypes`). The files are `src/cli/init.ts`, `src/cli/run.ts`, `src/core/compute/runner-webgl2-contract-fixtures.ts`, `src/core/passes/parallel-loop/types.ts`, `src/core/testing/capability-probes.ts`, `src/language-service/completions.ts`, `src/rhi/webgl2-fake-gl.ts`, `src/runtime/testing/fake-device.ts`, `src/testing/cpu-entries.ts` and `src/testing/direct-form.ts`. The text of Table 3 (142 files) was measured on an older tree; the other files that it names were already clean. After #2278: 0. The examples gave 13 errors in `examples/gallery/_reference.ts` (10), `examples/hosts/loop-fuse/check.ts` (2) and `host.ts` (1), and 11 in `examples/*.test.ts` and `_goldens.ts`; after #2279: 0 new errors in the four example tsconfigs (their errors from missing host views are unchanged). `tsconfig.tests.json` overrides the five options to `false`; `tsc -p tsconfig.tests.json` and `tsc -p tsconfig.json` give 0 errors.
+
+Deviations:
+
+1. `completions.ts` and `capability-probes.ts` omit a key when the value is `undefined` (a spread), where P3 says never to change a producer to omit a key. The alternative widens `TypeshadeCompletionItem.documentation` and `ModuleParts.enables`, which the `exports` list does not name. Disposition: open. The owner or a later amendment may widen them; no consumer-visible difference exists for `toEqual` or for `module()`.
+2. On the first tree, the eager runtime chunk was 1 byte over its budget with the options in the base, and `EAGER_SLACK_BYTES` rose from 6388 to 6389. After the merge with `main` (change 0050, W2: 6390) the measured number is 6384 over, so the stage keeps no rise of its own. Disposition: closed.
+3. Three things that the base change reached and the text did not name (found by CI of the second pull request). Each has a disposition:
+   - `src/move-purity-rules.test.ts` and `docs/structure-refactoring-plan.md` (A3) said that the repository sets no `verbatimModuleSyntax`. The base sets it now. The test accepts it in `tsconfig.base.json` only with `noUnusedLocals`, which leaves no unused value import to keep, and in a project that turns it off. The checker still models elision with `verbatimModuleSyntax: false`. Disposition: open, for the orchestrating session to confirm, since the A3 text is a design rule of another document.
+   - `journeys/mnist/tsconfig.json` extends the base. It is a test journey, so it turns the five options off as `tsconfig.tests.json` does (Question 4). Disposition: accepted.
+   - `examples/hosts/index.ts` embeds the text of the host examples, so it is regenerated (`bun examples/hosts/_registry.ts`). Disposition: closed.
+4. `examples/gallery/_reference.ts` gains a local helper `at(xs, i)` that throws on a missing element (P2, item 2, step 3). Disposition: accepted.
 
 ## What it owes downstream
 

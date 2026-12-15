@@ -16,5 +16,5 @@ export interface ModuleVarDecl {
   readonly type: ShaderType;
   /** The initial value, a constant expression over literals and module consts. Only a
    *  `private` variable carries one; WGSL forbids an initializer on `workgroup` memory. */
-  readonly init?: Expr;
+  readonly init?: Expr | undefined;
 }

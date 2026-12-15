@@ -47,6 +47,14 @@ interface VsOut { pos: builtin<"position">; }
 @fragment export function fs(): vec4 { return vec4(frame.t, 0., 0., 1.); }
 `;
 
+const INSTANCE_INDEX_READ = `"use typeshade";
+interface VsOut { pos: builtin<"position">; }
+@vertex export function vs(ii: builtin<"instance_index">): VsOut {
+  return { pos: vec4(f32(ii), 0., 0., 1.) };
+}
+@fragment export function fs(): vec4 { return vec4(1., 0., 0., 1.); }
+`;
+
 const RESPELLED_NAMES = `"use typeshade";
 class Frame { t: f32; }
 declare const buffer: uniform<Frame>;
@@ -260,6 +268,26 @@ describe('the WebGL2 programs of a module whose writer refuses it whole', () => 
       undefined,
     );
     expect('none' in vertex).toBe(false);
+  });
+});
+
+describe('the WebGL2 program of a vertex entry that reads instance_index', () => {
+  it('has a program, and its GLSL declares the first-instance uniform the RHI sets', () => {
+    const p = buildManifest(moduleOf(INSTANCE_INDEX_READ));
+    const vertex = p.gl?.vertices?.['vs'];
+    expect(vertex).toBeDefined();
+    expect(vertex).not.toHaveProperty('none');
+    expect((vertex as { vertex: string }).vertex).toContain(
+      'uniform highp uint typeshade_first_instance;',
+    );
+  });
+
+  it('still refuses another uniform that the draw does not bind', () => {
+    const m = moduleOf(DRAW_AND_STORING_KERNEL);
+    const { f, closure, byName, declared } = entryArguments(m, 'fs');
+    expect(glDrawOf(m, f, [], closure, byName, declared)).toEqual({
+      none: 'its GLSL declares a uniform "frame" the draw does not bind',
+    });
   });
 });
 

@@ -718,13 +718,13 @@ export interface EmitPlugin {
    *  change the emitted bytes, so that two configurations of the same plugin produce different
    *  identities: `minify({a})` and `minify({b})` would otherwise be the same string. None of the
    *  plugins shipped with the package set it. */
-  readonly identity?: string;
+  readonly identity?: string | undefined;
   /** Rewrites the module after every lowering and optimisation pass. The result must be
    *  deterministic for a given module: the GLSL vertex and fragment stages are emitted by
    *  separate calls that must agree on every shared name. */
-  readonly transformIR?: (lowered: ModuleDecl) => ModuleDecl;
+  readonly transformIR?: ((lowered: ModuleDecl) => ModuleDecl) | undefined;
   /** Rewrites the assembled source string. */
-  readonly transformText?: (code: string) => string;
+  readonly transformText?: ((code: string) => string) | undefined;
 }
 
 /** Options accepted by `emitModule` and `emitGlslModule`. Every field is optional; an
@@ -739,7 +739,7 @@ export interface EmitPlugin {
 export interface EmitOptions {
   /** Plugins to run around the assembly, in order. See {@link EmitPlugin} for the hook
    *  sequence. */
-  readonly plugins?: readonly EmitPlugin[];
+  readonly plugins?: readonly EmitPlugin[] | undefined;
   /** How many parentheses the emitted expressions carry. `'full'` is the default and wraps
    *  every operator. `'minimal'` omits a paren wherever operator precedence already implies
    *  the same parse. Pair it with `{ plugins: obfuscate() }` for the smallest shipped shader.
@@ -753,12 +753,12 @@ export interface EmitOptions {
    *
    *  It never reassociates. `a + (b + c)` keeps its parens, because in floating point that is
    *  a different number from `a + b + c`. */
-  readonly parens?: ParenMode;
+  readonly parens?: ParenMode | undefined;
   /** Which arithmetic primitives back the emulated-double helper functions that f64 lowering
    *  injects. `'float'` is the default. `'integer'` writes the primitives in integer bit
    *  arithmetic, which a fast-math compiler pass cannot reassociate, and injects no `_fp64`
    *  guard binding. See {@link Fp64Flavor} for when to choose each. */
-  readonly fp64Flavor?: Fp64Flavor;
+  readonly fp64Flavor?: Fp64Flavor | undefined;
 }
 
 /** Fold every plugin's `transformIR` over the lowered module, in `plugins`

@@ -210,12 +210,16 @@ const VEC_SNIPPETS: readonly { readonly label: string; readonly insertText: stri
   { label: 'vec4', insertText: 'vec4(${1:x}, ${2:y}, ${3:z}, ${4:w})' },
 ];
 
+function documentationOf(text: string | undefined): { readonly documentation?: string } {
+  return text === undefined ? {} : { documentation: text };
+}
+
 function attributeItem(name: string): TypeshadeCompletionItem {
   return {
     label: `@${name}`,
     kind: 'attribute',
     detail: `TypeShade attribute`,
-    documentation: ATTRIBUTE_DOCS[name],
+    ...documentationOf(ATTRIBUTE_DOCS[name]),
   };
 }
 
@@ -224,7 +228,7 @@ function builtinItem(name: string): TypeshadeCompletionItem {
     label: name,
     kind: 'builtin',
     detail: 'WGSL builtin',
-    documentation: BUILTIN_DOCS[name],
+    ...documentationOf(BUILTIN_DOCS[name]),
   };
 }
 

@@ -90,7 +90,10 @@ export function initializeProject(root: string, host: CliHost, project?: string)
         `Multiple Vite configurations: ${existingVite.join(', ')}. Select one before running tshc init.`,
       );
     const dependencies = [pkg.get(['dependencies']), pkg.get(['devDependencies'])];
-    if (!existingVite.length && !dependencies.some((d) => record(d) && typeof d.vite === 'string'))
+    if (
+      !existingVite.length &&
+      !dependencies.some((d) => record(d) && typeof d['vite'] === 'string')
+    )
       throw new Error(
         'package.json: tshc init supports Vite projects. Install Vite before running it.',
       );
@@ -118,12 +121,12 @@ export function initializeProject(root: string, host: CliHost, project?: string)
       if (refs !== undefined) {
         if (
           !Array.isArray(refs) ||
-          refs.some((r: unknown) => !record(r) || typeof r.path !== 'string')
+          refs.some((r: unknown) => !record(r) || typeof r['path'] !== 'string')
         )
           throw new Error('tsconfig.json: references must name project paths.');
         if (refs.length) {
           const apps = refs.filter((r: Record<string, unknown>) =>
-            /(?:^|\/)tsconfig\.app\.json$/.test(r.path as string),
+            /(?:^|\/)tsconfig\.app\.json$/.test(r['path'] as string),
           );
           if (apps.length !== 1)
             throw new Error(

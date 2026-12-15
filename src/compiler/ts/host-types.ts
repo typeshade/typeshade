@@ -7,11 +7,11 @@ import { authorTypeText } from './context.js';
 import { keyTypeText, keysOf, recordKeyText, recordOf } from './key-types.js';
 import { optionalInner } from './optional.js';
 
-const GPU_HALF = 'an entry takes it as a binding instead (Rule 8.24)';
+export const GPU_HALF = 'an entry takes it as a binding instead (Rule 8.24)';
 
-const ITEM_15 = 'roadmap item 15 adds it';
+export const ITEM_15 = 'roadmap item 15 adds it';
 
-const JAGGED_ARRAY_REASON =
+export const JAGGED_ARRAY_REASON =
   'a jagged array, an array of arrays with no inner size, is not supported yet (issue #1560)';
 
 function isJaggedArray(t: ShaderType): boolean {

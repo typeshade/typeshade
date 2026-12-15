@@ -42,7 +42,7 @@ export const DEVICE_EXTENT_FRAGMENT_AND_MULTISAMPLE_ROWS: readonly Row[] = [
     name: '`GPUExtent3DDict.width`',
     covers: ['GPUExtent3DDict.width'],
     evidence:
-      'src/runtime/resources.ts#TextureOptions; src/rhi/webgl2.ts#GlDevice.createTexture~"texStorage2D"',
+      'src/runtime/resources.ts#TextureOptions; src/rhi/webgl2/texture-ops.ts#createGlTexture~"texStorage2D"',
     webgpu: typed('src/runtime/runtime.test.ts', 'TextureOptions.size'),
     webgl2: typed('journeys/emit-options/journey.mjs', 'TextureOptions.size'),
   },
@@ -52,7 +52,7 @@ export const DEVICE_EXTENT_FRAGMENT_AND_MULTISAMPLE_ROWS: readonly Row[] = [
     name: '`GPUExtent3DDict.height`',
     covers: ['GPUExtent3DDict.height'],
     evidence:
-      'src/runtime/resources.ts#TextureOptions; src/rhi/webgl2.ts#GlDevice.createTexture~"texStorage2D"',
+      'src/runtime/resources.ts#TextureOptions; src/rhi/webgl2/texture-ops.ts#createGlTexture~"texStorage2D"',
     webgpu: typed('src/runtime/runtime.test.ts', 'TextureOptions.size'),
     webgl2: typed('journeys/emit-options/journey.mjs', 'TextureOptions.size'),
   },

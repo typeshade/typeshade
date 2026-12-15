@@ -1461,7 +1461,7 @@ class Reverse {
       }
       case 'normalize': {
         const [v] = args as [Expr];
-        this.acc(v, RULES.normalize!([v], [a], T)!, out);
+        this.acc(v, RULES['normalize']!([v], [a], T)!, out);
         return;
       }
       case 'reflect': {

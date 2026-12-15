@@ -1,5 +1,6 @@
 import type { RhiRenderPipeline, RhiVertexBufferLayout } from '../rhi.js';
 import type { DrawState } from './draw-state.js';
+import type { FirstInstance } from './first-instance.js';
 
 export interface Slot {
   readonly binding: number;
@@ -18,6 +19,7 @@ export class GlPipeline implements RhiRenderPipeline {
     readonly vao: WebGLVertexArrayObject,
     readonly buffers: readonly RhiVertexBufferLayout[],
     readonly flat: boolean,
+    readonly firstInstance: FirstInstance,
   ) {}
 }
 

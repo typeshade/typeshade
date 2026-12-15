@@ -61,7 +61,7 @@ let failed: unknown;
  * where the runtime gives no stack.
  */
 export function callSite(entry: (...args: never) => unknown, between = 0): string | undefined {
-  const holder: { stack?: string } = {};
+  const holder: { stack?: string | undefined } = {};
   const capture = (
     Error as { captureStackTrace?: (o: object, f: (...args: never) => unknown) => void }
   ).captureStackTrace;
@@ -88,10 +88,10 @@ export function callSite(entry: (...args: never) => unknown, between = 0): strin
  */
 export function hostSite(): string | undefined {
   // The runtime's own frames can outnumber the default limit of ten.
-  const limit = (Error as { stackTraceLimit?: number }).stackTraceLimit;
-  (Error as { stackTraceLimit?: number }).stackTraceLimit = 64;
+  const limit = (Error as { stackTraceLimit?: number | undefined }).stackTraceLimit;
+  (Error as { stackTraceLimit?: number | undefined }).stackTraceLimit = 64;
   const stack = new Error().stack;
-  (Error as { stackTraceLimit?: number }).stackTraceLimit = limit;
+  (Error as { stackTraceLimit?: number | undefined }).stackTraceLimit = limit;
   const frames = (stack ?? '')
     .split('\n')
     .map((l) => l.trim())
@@ -196,6 +196,9 @@ export const kernelQueue = {
         });
       }
     });
+  },
+  busy(): boolean {
+    return this.pending > 0 || this.held.length > 0;
   },
   submit(): void {
     if (this.held.length === 0) return;

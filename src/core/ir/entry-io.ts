@@ -29,9 +29,9 @@ const INTERPOLATE_RE = /@interpolate\((\w+)\)/;
  *  (a WGSL field carries one or the other), plus `interpolate` which only ever rides
  *  along with a `location`. */
 export interface IoAttr {
-  location?: number;
-  builtin?: string;
-  interpolate?: string;
+  location?: number | undefined;
+  builtin?: string | undefined;
+  interpolate?: string | undefined;
 }
 
 /** String fallback ONLY (X-GIS #740 R3): sot-authored fields carry structured
@@ -55,10 +55,10 @@ export function parseIoAttrString(attr: string | undefined): IoAttr {
 export function ioAttrOf(
   src:
     | {
-        readonly location?: number;
-        readonly builtin?: string;
-        readonly interpolate?: string;
-        readonly attr?: string;
+        readonly location?: number | undefined;
+        readonly builtin?: string | undefined;
+        readonly interpolate?: string | undefined;
+        readonly attr?: string | undefined;
       }
     | undefined,
 ): IoAttr {

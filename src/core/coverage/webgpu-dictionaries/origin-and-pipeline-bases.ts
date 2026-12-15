@@ -1,4 +1,4 @@
-import { andGap, gap, na, planned, type Row, typed } from '../model.js';
+import { andGap, gap, na, type Row, typed } from '../model.js';
 
 export const ORIGIN_AND_PIPELINE_BASES_ROWS: readonly Row[] = [
   {
@@ -15,61 +15,103 @@ export const ORIGIN_AND_PIPELINE_BASES_ROWS: readonly Row[] = [
     kind: 'WebGPU dictionary member',
     name: '`GPUOrigin2DDict.x`',
     covers: ['GPUOrigin2DDict.x'],
-    evidence: 'changes/0050-texture-write.md:132, 149, 383',
-    webgpu: gap(
+    evidence:
+      'src/runtime/resources.ts#Texture.write|TextureImpl.write; src/rhi/webgpu/texture-ops.ts#writeTexture; src/rhi/webgl2/texture-ops.ts#writeGlTexture',
+    webgpu: andGap(
+      typed('src/runtime/host-texture-write.test.ts', 'the origin option of Texture.write()'),
       6,
-      'a copy at an x or y origin has no spelling: 0050 fixes the origin to [0, 0, layer] and excludes a write of part of a level (changes/0050-texture-write.md:132, 149, 383)',
+      'a read at another origin has no typed spelling: read() copies the whole level (changes/0050-texture-write.md:245)',
       637,
     ),
-    webgl2: gap(6, '0050 names the WebGPU target only (changes/0050-texture-write.md:331)', 637),
+    webgl2: andGap(
+      typed('src/rhi/webgl2-texture-region.test.ts', 'the origin option of Texture.write()'),
+      6,
+      'a read at another origin has no typed spelling: read() copies the whole level (changes/0050-texture-write.md:245)',
+      637,
+    ),
   },
   {
     table: 'A',
     kind: 'WebGPU dictionary member',
     name: '`GPUOrigin2DDict.y`',
     covers: ['GPUOrigin2DDict.y'],
-    evidence: 'changes/0050-texture-write.md:132, 149, 383',
-    webgpu: gap(
+    evidence:
+      'src/runtime/resources.ts#Texture.write|TextureImpl.write; src/rhi/webgpu/texture-ops.ts#writeTexture; src/rhi/webgl2/texture-ops.ts#writeGlTexture',
+    webgpu: andGap(
+      typed('src/runtime/host-texture-write.test.ts', 'the origin option of Texture.write()'),
       6,
-      'a copy at an x or y origin has no spelling: 0050 fixes the origin to [0, 0, layer] and excludes a write of part of a level (changes/0050-texture-write.md:132, 149, 383)',
+      'a read at another origin has no typed spelling: read() copies the whole level (changes/0050-texture-write.md:245)',
       637,
     ),
-    webgl2: gap(6, '0050 names the WebGPU target only (changes/0050-texture-write.md:331)', 637),
+    webgl2: andGap(
+      typed('src/rhi/webgl2-texture-region.test.ts', 'the origin option of Texture.write()'),
+      6,
+      'a read at another origin has no typed spelling: read() copies the whole level (changes/0050-texture-write.md:245)',
+      637,
+    ),
   },
   {
     table: 'A',
     kind: 'WebGPU dictionary member',
     name: '`GPUOrigin3DDict.x`',
     covers: ['GPUOrigin3DDict.x'],
-    evidence: 'changes/0050-texture-write.md:132, 149, 383',
-    webgpu: gap(
+    evidence:
+      'src/runtime/resources.ts#Texture.write|TextureImpl.write; src/rhi/webgpu/texture-ops.ts#writeTexture; src/rhi/webgl2/texture-ops.ts#writeGlTexture',
+    webgpu: andGap(
+      typed('src/runtime/host-texture-write.test.ts', 'the origin option of Texture.write()'),
       6,
-      'a copy at an x or y origin has no spelling: 0050 fixes the origin to [0, 0, layer] and excludes a write of part of a level (changes/0050-texture-write.md:132, 149, 383)',
+      'a read at another origin has no typed spelling: read() copies the whole level (changes/0050-texture-write.md:245)',
       637,
     ),
-    webgl2: gap(6, '0050 names the WebGPU target only (changes/0050-texture-write.md:331)', 637),
+    webgl2: andGap(
+      typed('src/rhi/webgl2-texture-region.test.ts', 'the origin option of Texture.write()'),
+      6,
+      'a read at another origin has no typed spelling: read() copies the whole level (changes/0050-texture-write.md:245)',
+      637,
+    ),
   },
   {
     table: 'A',
     kind: 'WebGPU dictionary member',
     name: '`GPUOrigin3DDict.y`',
     covers: ['GPUOrigin3DDict.y'],
-    evidence: 'changes/0050-texture-write.md:132, 149, 383',
-    webgpu: gap(
+    evidence:
+      'src/runtime/resources.ts#Texture.write|TextureImpl.write; src/rhi/webgpu/texture-ops.ts#writeTexture; src/rhi/webgl2/texture-ops.ts#writeGlTexture',
+    webgpu: andGap(
+      typed('src/runtime/host-texture-write.test.ts', 'the origin option of Texture.write()'),
       6,
-      'a copy at an x or y origin has no spelling: 0050 fixes the origin to [0, 0, layer] and excludes a write of part of a level (changes/0050-texture-write.md:132, 149, 383)',
+      'a read at another origin has no typed spelling: read() copies the whole level (changes/0050-texture-write.md:245)',
       637,
     ),
-    webgl2: gap(6, '0050 names the WebGPU target only (changes/0050-texture-write.md:331)', 637),
+    webgl2: andGap(
+      typed('src/rhi/webgl2-texture-region.test.ts', 'the origin option of Texture.write()'),
+      6,
+      'a read at another origin has no typed spelling: read() copies the whole level (changes/0050-texture-write.md:245)',
+      637,
+    ),
   },
   {
     table: 'A',
     kind: 'WebGPU dictionary member',
     name: '`GPUOrigin3DDict.z`',
     covers: ['GPUOrigin3DDict.z'],
-    evidence: 'changes/0050-texture-write.md:132, 149',
-    webgpu: planned('0050', 'copy origin'),
-    webgl2: gap(6, '0050 names the WebGPU target only (changes/0050-texture-write.md:331)', 637),
+    evidence:
+      'src/runtime/resources.ts#Texture.write|TextureImpl.write; src/rhi/webgpu/texture-ops.ts#writeTexture; src/runtime/gl-draw/texture.ts#GlTextureImpl.write',
+    webgpu: andGap(
+      typed('src/runtime/host-texture-write.test.ts', 'the layer option of Texture.write()'),
+      6,
+      'a layer of a 3D texture is a depth slice, which write() and read() do not take (changes/0050-texture-write.md:183)',
+      637,
+    ),
+    webgl2: andGap(
+      typed(
+        'src/rhi/webgl2-texture-region.test.ts',
+        'the layer option of Texture.write(), layer 0',
+      ),
+      6,
+      'a layer past 0: the tier makes no layered texture yet (changes/0050-texture-write.md:243)',
+      637,
+    ),
   },
   {
     table: 'A',

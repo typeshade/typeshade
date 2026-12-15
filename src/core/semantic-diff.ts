@@ -37,7 +37,7 @@ export type SemanticAspect = 'names' | 'declOrder';
 export interface SemanticDiffOptions {
   /** Axes to disregard. Defaults to `['names', 'declOrder']`. Pass `[]` to compare
    *  identifier spelling and declaration order too. */
-  readonly ignore?: readonly SemanticAspect[];
+  readonly ignore?: readonly SemanticAspect[] | undefined;
   /** Plugins declared as intentionally applied to `b`. Pass the same plugin array your
    *  production emit call uses, for example `[inline(), ...obfuscate()]`. Each plugin's
    *  `transformIR` is applied to `a` in order, and every diff line the applied transform
@@ -46,7 +46,7 @@ export interface SemanticDiffOptions {
    *  no declared transform explains stay in the buckets, so a regression cannot hide
    *  behind a declaration. Text-stage plugins (`minify`, `aliasTypes`, `prune`)
    *  contribute nothing here, because the comparison never sees emitted text. */
-  readonly transforms?: readonly EmitPlugin[];
+  readonly transforms?: readonly EmitPlugin[] | undefined;
 }
 
 /** The four buckets of difference. Each entry is a fact line prefixed `-` (present in

@@ -9,7 +9,7 @@ import { makeDiagnostic } from '../diagnostic.js';
 
 interface ReadonlyPromise {
   readonly written: string;
-  readonly writable?: string;
+  readonly writable?: string | undefined;
 }
 
 export const READONLY_WRITE_PREFIX = 'Cannot write to "';

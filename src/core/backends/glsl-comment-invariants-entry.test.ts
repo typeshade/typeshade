@@ -21,7 +21,7 @@ describe('main() gathers, runs the body and scatters in one scope', () => {
 @vertex export function vs(seg_id: builtin<"instance_index">, x: location<1, f32>): Out {
   return { pos: vec4(f32(seg_id) + x, 0., 0., 1.), seg_id: seg_id }
 }`);
-    expect(vertex).toContain('uint seg_id_in = uint(gl_InstanceID);');
+    expect(vertex).toContain('uint seg_id_in = (uint(gl_InstanceID) + typeshade_first_instance);');
     expect(vertex).toContain('float x = a_x;');
     expect(vertex).toContain('seg_id = seg_id_in;');
     expect(vertex).toContain('flat out uint seg_id;');
@@ -32,7 +32,7 @@ describe('main() gathers, runs the body and scatters in one scope', () => {
 @vertex export function vs(seg_id: builtin<"instance_index">, seg_id_in: builtin<"vertex_index">): Out {
   return { pos: vec4(f32(seg_id) + f32(seg_id_in), 0., 0., 1.), seg_id: seg_id }
 }`);
-    expect(vertex).toContain('uint seg_id_in = uint(gl_InstanceID);');
+    expect(vertex).toContain('uint seg_id_in = (uint(gl_InstanceID) + typeshade_first_instance);');
     expect(vertex).toContain('uint seg_id_in_in = uint(gl_VertexID);');
   });
   it('binds no local to itself when a fragment input keeps its field name', () => {
@@ -117,7 +117,7 @@ describe('a minted name stays off every name the entry already uses', () => {
   return { pos: vec4(x + f32(a_x)), uv: vec2(0.) }
 }`);
     expect(vertex).toContain('layout(location = 1) in float a_x;');
-    expect(vertex).toContain('uint a_x_in = uint(gl_InstanceID);');
+    expect(vertex).toContain('uint a_x_in = (uint(gl_InstanceID) + typeshade_first_instance);');
   });
   it('keeps the wrapper of an early return off a param and a nested local of its own name', () => {
     const param =
@@ -175,7 +175,7 @@ describe('the stage IO of an entry', () => {
 @fragment export function fs(ff: builtin<"front_facing">, uv: location<0, vec2>): vec4 {
   return vec4(uv, f32(ff), 1.)
 }`);
-    expect(vertex).toContain('uint vi = uint(gl_InstanceID);');
+    expect(vertex).toContain('uint vi = (uint(gl_InstanceID) + typeshade_first_instance);');
     expect(fragment).toContain('bool ff = gl_FrontFacing;');
   });
   it('writes a depth output to gl_FragDepth', () => {

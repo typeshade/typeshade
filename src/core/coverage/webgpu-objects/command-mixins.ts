@@ -87,7 +87,7 @@ export const COMMAND_MIXINS_ROWS: readonly Row[] = [
     name: '`GPURenderCommandsMixin.setIndexBuffer()`',
     covers: ['GPURenderCommandsMixin.setIndexBuffer'],
     evidence:
-      'src/runtime/program.ts#Geometry.indices; src/rhi/webgl2.ts#GlRenderPass.setIndexBuffer',
+      'src/runtime/geometry.ts#Geometry.indices; src/rhi/webgl2.ts#GlRenderPass.setIndexBuffer',
     webgpu: typed('src/runtime/runtime.test.ts', 'Geometry.indices'),
     webgl2: typed('scripts/compile-gate.ts', 'Geometry.indices'),
   },
@@ -97,7 +97,7 @@ export const COMMAND_MIXINS_ROWS: readonly Row[] = [
     name: '`GPURenderCommandsMixin.setVertexBuffer()`',
     covers: ['GPURenderCommandsMixin.setVertexBuffer'],
     evidence:
-      'src/runtime/program.ts#Geometry.vertices; src/rhi/webgl2.ts#GlRenderPass.setVertexBuffer|GlRenderPass~"vertexAttribPointer"',
+      'src/runtime/geometry.ts#Geometry.vertices; src/rhi/webgl2.ts#GlRenderPass.setVertexBuffer|GlRenderPass~"vertexAttribPointer"',
     webgpu: andGap(
       typed('src/runtime/runtime.test.ts', 'Geometry.vertices: one buffer'),
       2,
@@ -117,18 +117,14 @@ export const COMMAND_MIXINS_ROWS: readonly Row[] = [
     name: '`GPURenderCommandsMixin.draw()`',
     covers: ['GPURenderCommandsMixin.draw'],
     evidence:
-      'src/runtime/program.ts#Geometry.count|Geometry.instances; src/runtime/gl-draw/render-pipeline.ts#GlRenderPipelineImpl~"p.draw(count"',
-    webgpu: andGap(
-      typed('src/runtime/runtime.test.ts', 'count and instances'),
-      2,
-      'firstVertex and firstInstance have no typed spelling',
-      633,
+      'src/runtime/geometry.ts#Geometry.count|Geometry.instances|Geometry.firstVertex|Geometry.firstInstance; src/runtime/gl-draw/render-pipeline.ts#GlRenderPipelineImpl~"drawGeometry(p, geometry)"',
+    webgpu: typed(
+      'src/runtime/geometry-offsets.test.ts',
+      'firstVertex and firstInstance; also journeys/draw-offsets',
     ),
-    webgl2: andGap(
-      typed('scripts/compile-gate.ts', 'count and instances'),
-      2,
-      'firstVertex and firstInstance have no typed spelling',
-      633,
+    webgl2: typed(
+      'src/runtime/geometry-offsets.test.ts',
+      'firstVertex and firstInstance; also journeys/draw-offsets',
     ),
   },
   {
@@ -137,18 +133,14 @@ export const COMMAND_MIXINS_ROWS: readonly Row[] = [
     name: '`GPURenderCommandsMixin.drawIndexed()`',
     covers: ['GPURenderCommandsMixin.drawIndexed'],
     evidence:
-      'src/runtime/program.ts#Geometry.count|Geometry.instances|Geometry.indices; src/runtime/gl-draw/render-pipeline.ts#GlRenderPipelineImpl~"p.drawIndexed(count"',
-    webgpu: andGap(
-      typed('src/runtime/runtime.test.ts', 'count and instances'),
-      2,
-      'firstIndex, baseVertex and firstInstance have no typed spelling',
-      633,
+      'src/runtime/geometry.ts#Geometry.count|Geometry.instances|Geometry.indices|Geometry.firstIndex|Geometry.baseVertex|Geometry.firstInstance; src/runtime/gl-draw/render-pipeline.ts#GlRenderPipelineImpl~"drawGeometry(p, geometry)"',
+    webgpu: typed(
+      'src/runtime/geometry-offsets.test.ts',
+      'firstIndex, baseVertex and firstInstance',
     ),
-    webgl2: andGap(
-      typed('scripts/compile-gate.ts', 'count and instances'),
-      2,
-      'firstIndex, baseVertex and firstInstance have no typed spelling',
-      633,
+    webgl2: typed(
+      'src/runtime/geometry-offsets.test.ts',
+      'firstIndex, baseVertex and firstInstance',
     ),
   },
   {

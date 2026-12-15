@@ -104,12 +104,13 @@ export function glStub(init: StubOptions = {}) {
     disable: (...a: never[]) => enabled.delete(a[0] as unknown as number),
     isEnabled: (...a: never[]) => enabled.has(a[0] as unknown as number),
     useProgram: (...a: never[]) => {
-      program = (a[0] as object | null) ?? null;
+      program = (a[0] as object | null | undefined) ?? null;
     },
     activeTexture: (...a: never[]) => {
       activeUnit = a[0] as unknown as number;
     },
-    bindTexture: (...a: never[]) => bindings.set(activeUnit, (a[1] as object | null) ?? null),
+    bindTexture: (...a: never[]) =>
+      bindings.set(activeUnit, (a[1] as object | null | undefined) ?? null),
     deleteTexture: (...a: never[]) => {
       for (const [unit, t] of bindings) if (t === a[0]) bindings.set(unit, null);
     },

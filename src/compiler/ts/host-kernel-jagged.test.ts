@@ -47,7 +47,9 @@ describe('a kernel function with a jagged parameter (#1557)', () => {
         name: 'first',
         reason: REASON,
       });
-      expect(f.view).toContain(`Not callable from host code (Rule 8.20): ${REASON}.`);
+      expect(f.view).toContain(
+        'Not callable from host code: parameter "xs": a jagged array, an array of arrays with no inner size, is not supported yet.',
+      );
       expect(f.view).toContain('export declare const first: never;');
     });
   }

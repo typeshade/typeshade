@@ -18,7 +18,7 @@ export interface ConsoleEvent {
   /** The arguments as the author wrote them: a value for each value, and the text of each
    *  string literal, which is a label the host keeps (surface §66). */
   readonly args: readonly (CpuValue | string)[];
-  readonly span?: SourceSpan;
+  readonly span?: SourceSpan | undefined;
   /** Which invocation made the call, as three numbers: `global_invocation_id` for a compute entry, the pixel for
    *  a fragment entry (`[x, y, 0]`). Present on an event decoded from the GPU, on one the
    *  CPU delivers while running an entry that takes that builtin, as a parameter or as a field
@@ -135,7 +135,7 @@ export type ConsoleShape =
  *  order written (a label's text, or a value's shape), and the words its entry takes. */
 export interface ConsoleSite {
   readonly method: ConsoleMethod;
-  readonly span?: SourceSpan;
+  readonly span?: SourceSpan | undefined;
   readonly args: readonly ({ readonly label: string } | { readonly shape: ConsoleShape })[];
   readonly words: number;
 }
@@ -171,7 +171,7 @@ export function decodeConsole(
   const dropped = buffer[1] ?? 0;
   const data = buffer.subarray(2);
   const end = Math.min(cursor, data.length);
-  const out: { e: ConsoleEvent; seq: number }[] = [];
+  const out: { e: ConsoleEvent; seq: number; at: readonly [number, number, number] }[] = [];
   let p = 0;
   let q = 0;
   const f32 = (w: number): number => {
@@ -224,12 +224,13 @@ export function decodeConsole(
     out.push({
       e: { method: site.method, args, ...(site.span ? { span: site.span } : {}), invocation },
       seq: out.length,
+      at: invocation,
     });
     p += site.words;
   }
   out.sort((a, b) => {
-    const x = a.e.invocation!;
-    const y = b.e.invocation!;
+    const x = a.at;
+    const y = b.at;
     return x[2] - y[2] || x[1] - y[1] || x[0] - y[0] || a.seq - b.seq;
   });
   return { events: out.map((o) => o.e), dropped };

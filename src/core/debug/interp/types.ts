@@ -10,7 +10,7 @@ export interface StepFrame {
   readonly callSpan: SourceSpan | undefined;
   readonly env: Map<string, CpuValue>;
   readonly types: ReadonlyMap<string, ShaderType>;
-  readonly parameterLocals?: ReadonlyMap<string, string>;
+  readonly parameterLocals?: ReadonlyMap<string, string> | undefined;
   readonly stubbed: Set<string>;
   current: Stmt | undefined;
 }

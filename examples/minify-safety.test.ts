@@ -21,7 +21,10 @@
 // The independent authority above these is _emit-obfuscate-gate.spec.ts, which
 // compiles the minified output on real Tint + ANGLE.
 
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, it, expect } from 'vitest';
+import { compile } from '../src/compiler/ts/compile.js';
 import { examples } from './index.js';
 import { emitModule, emitGlslModule } from '../src/index.js';
 import { minifyShaderText } from '../src/emit-prod.js';
@@ -132,4 +135,47 @@ describe('minifyShaderText over the whole example corpus', () => {
     const min = corpus.reduce((n, c) => n + minifyShaderText(c.code).length, 0);
     expect(min / plain).toBeLessThan(0.82);
   });
+});
+
+// Change 0187: a production build writes every shader text through
+// `minifyShaderText(text, { numbers: false })`. The claim there is the one the owner asked
+// for: the token stream is the emitted one, spelled byte for byte, except a trailing comma
+// before a closer.
+const JOURNEYS = join(import.meta.dirname, '..', 'journeys');
+
+const journeyCorpus: Corpus[] = readdirSync(JOURNEYS, { withFileTypes: true, recursive: true })
+  .filter((e) => e.isFile() && e.name.endsWith('.shade.ts'))
+  .flatMap((e) => {
+    const file = join(e.parentPath, e.name);
+    const result = compile(readFileSync(file, 'utf8'), {
+      fileName: file,
+      readDocument: (f) => {
+        try {
+          return readFileSync(f, 'utf8');
+        } catch {
+          return undefined;
+        }
+      },
+    });
+    if (result.module === undefined) return [];
+    try {
+      return [{ name: `${file.slice(JOURNEYS.length + 1)}.wgsl`, code: emitModule(result.module) }];
+    } catch {
+      return [];
+    }
+  });
+
+describe('minifyShaderText with numbers: false (change 0187)', () => {
+  it('has a journeys corpus worth gating', () => {
+    expect(journeyCorpus.length).toBeGreaterThan(50);
+  });
+
+  for (const { name, code } of [...corpus, ...journeyCorpus]) {
+    it(`${name}: keeps every token as emitted, except a trailing comma`, () => {
+      const min = minifyShaderText(code, { numbers: false });
+      expect(shaderTokens(min)).toEqual(dropTrailingCommas(shaderTokens(code)));
+      expect(minifyShaderText(min, { numbers: false })).toBe(min);
+      expect(min.length).toBeLessThanOrEqual(code.length);
+    });
+  }
 });

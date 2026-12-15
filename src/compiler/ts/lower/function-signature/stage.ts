@@ -19,10 +19,12 @@ export function parseStage(
   overrides: readonly OverrideDecl[] = [],
 ): {
   stage?: FuncDecl['stage'];
-  workgroupShape?: WorkgroupShape;
-  workgroupSizeOverrides?: readonly [string | undefined, string | undefined, string | undefined];
-  workgroupSizeExpressions?: readonly [string | undefined, string | undefined, string | undefined];
-  kernelWorkgroup?: KernelWorkgroupAttr;
+  workgroupShape?: WorkgroupShape | undefined;
+  workgroupSizeOverrides?:
+    readonly [string | undefined, string | undefined, string | undefined] | undefined;
+  workgroupSizeExpressions?:
+    readonly [string | undefined, string | undefined, string | undefined] | undefined;
+  kernelWorkgroup?: KernelWorkgroupAttr | undefined;
   stageRefused?: true;
 } {
   const decos = decoratorsOf(node);

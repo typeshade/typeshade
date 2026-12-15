@@ -33,15 +33,15 @@ export type StructToAdd = {
   fields: StructField[];
   spelling: StructSpelling;
   before: number;
-  members?: ClassMembers;
-  isNamespace?: true;
-  bases?: readonly string[];
-  isAbstract?: true;
-  binding?: ReadonlyMap<string, ShaderType>;
-  klass?: ClassOrigin;
-  withheld?: ReadonlySet<string>;
-  contract?: readonly ContractMethod[];
-  readonlyFields?: ReadonlyMap<string, ReadonlyOwner>;
+  members?: ClassMembers | undefined;
+  isNamespace?: true | undefined;
+  bases?: readonly string[] | undefined;
+  isAbstract?: true | undefined;
+  binding?: ReadonlyMap<string, ShaderType> | undefined;
+  klass?: ClassOrigin | undefined;
+  withheld?: ReadonlySet<string> | undefined;
+  contract?: readonly ContractMethod[] | undefined;
+  readonlyFields?: ReadonlyMap<string, ReadonlyOwner> | undefined;
 };
 
 export function duplicateStructMessage(name: string): string {

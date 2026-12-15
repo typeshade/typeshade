@@ -15,8 +15,8 @@ export interface StageCall {
   readonly statement: ts.VariableStatement;
   readonly declaration: ts.VariableDeclaration & { readonly name: ts.Identifier };
   readonly fn: ts.FunctionExpression | ts.ArrowFunction;
-  readonly size?: ts.Expression;
-  readonly options?: ts.Expression;
+  readonly size?: ts.Expression | undefined;
+  readonly options?: ts.Expression | undefined;
   readonly exported: boolean;
 }
 
@@ -56,8 +56,8 @@ function partsOf(expr: ts.Expression):
       callee: StageCallee;
       call: ts.CallExpression;
       fn: ts.FunctionExpression | ts.ArrowFunction;
-      size?: ts.Expression;
-      options?: ts.Expression;
+      size?: ts.Expression | undefined;
+      options?: ts.Expression | undefined;
     }
   | undefined {
   if (!ts.isCallExpression(expr) || !ts.isIdentifier(expr.expression)) return undefined;
@@ -173,8 +173,8 @@ function optionsSentence(options: ts.Expression, sf: ts.SourceFile): string {
 function stageCallRefusal(
   call: {
     readonly callee: StageCallee;
-    readonly size?: ts.Expression;
-    readonly options?: ts.Expression;
+    readonly size?: ts.Expression | undefined;
+    readonly options?: ts.Expression | undefined;
   },
   name: string,
   exported: boolean,

@@ -257,7 +257,7 @@ function walkFile(sourceFile: ts.SourceFile): ReadonlyMap<ts.Node, Narrowing> {
   const writers = writingMethods(sourceFile);
 
   const walkFunction = (
-    fn: ts.SignatureDeclaration & { body?: ts.Node },
+    fn: ts.FunctionLikeDeclaration,
     outerScopes: readonly Map<string, Tracked | null>[],
     outer: ReadonlyMap<Tracked, Narrowing>,
   ): void => {
@@ -285,7 +285,7 @@ function walkFile(sourceFile: ts.SourceFile): ReadonlyMap<ts.Node, Narrowing> {
       scopes[scopes.length - 1]!.set(name, tracked);
     };
 
-    const closure = (node: ts.SignatureDeclaration & { body?: ts.Node }, s: State): void => {
+    const closure = (node: ts.FunctionLikeDeclaration, s: State): void => {
       const kept = new Map<Tracked, Narrowing>();
       if (s !== null) {
         const later = assignedNames(body, node.getStart());

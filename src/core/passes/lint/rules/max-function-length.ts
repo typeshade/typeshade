@@ -26,7 +26,7 @@ export const maxFunctionLength: LintRule = {
   category: 'style',
   create: (ctx) => ({
     Func(f) {
-      const max = (ctx.options?.max as number) ?? 60;
+      const max = (ctx.options?.['max'] as number) ?? 60;
       const n = countStmts(f.body);
       if (n > max) ctx.report(`fn '${f.name}' has ${n} statements > ${max}`, { fn: f.name });
     },

@@ -23,7 +23,7 @@ export interface DebugBreakpoint {
    *  given (`C:\shaders\a.ts` is stored as `C:/shaders/a.ts`) while a breakpoint's path
    *  arrives exactly as the editor spelled it. Neither side is resolved against a directory
    *  or looked up on disk, so a relative path and an absolute one are still two files. */
-  readonly file?: string;
+  readonly file?: string | undefined;
   /** Zero-based line, the same convention `SourceSpan` and the language service use. */
   readonly line: number;
 }
@@ -127,28 +127,28 @@ export interface DebugSessionOptions {
    *  GPU computes, while the f64 mode answers a different question. It is the algebra
    *  reference, blind by construction to the rounding that produces most "it looks wrong on
    *  the GPU" reports. `docs/debugging.md` §5 decision 6 settles this. */
-  readonly precision?: CpuPrecision;
+  readonly precision?: CpuPrecision | undefined;
   /** Accept placeholder values at the GPU-only intrinsics (a texture read, a screen-space
    *  derivative) instead of throwing. Off by default, as on the oracle, because a plausible
    *  wrong number is the worst failure mode for a reference. When on,
    *  {@link DebugSession.stubbedIntrinsics} names every one that stood in, and
    *  {@link DebugStackFrame.stubbedLocals} names the values each pause is showing that came
    *  from one. */
-  readonly gpuStubs?: boolean;
+  readonly gpuStubs?: boolean | undefined;
   /** Uniform and storage values by declared name, in the CPU value model: a number for a
    *  scalar, a flat array for a vector or matrix, an object keyed by field name for a
    *  struct, an array for an array. */
-  readonly bindings?: Readonly<Record<string, CpuValue>>;
+  readonly bindings?: Readonly<Record<string, CpuValue>> | undefined;
   /** Breakpoints to arm before the run starts. {@link DebugSession.setBreakpoints} replaces
    *  them later. */
-  readonly breakpoints?: readonly DebugBreakpoint[];
+  readonly breakpoints?: readonly DebugBreakpoint[] | undefined;
   /** Stop before the entry's first statement. Default `true`; `false` runs to the first
    *  breakpoint instead.
    *
    *  Either way a breakpoint on the entry's own first statement fires: the entry pause is
    *  examined against the armed breakpoints like any other stop, and reports `'breakpoint'`
    *  when one matches. */
-  readonly stopOnEntry?: boolean;
+  readonly stopOnEntry?: boolean | undefined;
   /** Stop the run after this many statement events, as a guard against a shader that cannot
    *  finish.
    *
@@ -160,14 +160,14 @@ export interface DebugSessionOptions {
    *
    *  Counted in statements reached, not in statements stopped at, so it bounds the work one
    *  `continue()` can do rather than the number of pauses it reports. */
-  readonly maxSteps?: number;
+  readonly maxSteps?: number | undefined;
   /** Where the `console.*` calls the run steps over go (surface §66). Each call delivers one
    *  event when it runs, so a step that runs one delivers it before the step returns its
    *  pause, and a step that does not reach it delivers nothing. The event is the one
    *  `compile().eval` delivers for the same call: its labels, its span and, for an entry that
    *  takes `global_invocation_id` or `position`, the `invocation` the run was started as.
    *  Absent, a call delivers nothing. */
-  readonly consoleSink?: ConsoleSink;
+  readonly consoleSink?: ConsoleSink | undefined;
 }
 
 /** A run of one invocation, stopped at a statement and steppable from there.

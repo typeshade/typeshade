@@ -87,7 +87,7 @@ export interface TypeshadeHover {
 /** Configuration for a Typeshade language-service instance. */
 export interface TypeshadeLanguageServiceOptions {
   /** File name used when parsing source text; carries no filesystem meaning. */
-  readonly fileName?: string;
+  readonly fileName?: string | undefined;
 }
 
 /** Maps the real service's `TypeshadeSeverity` (which adds `'information'`/`'hint'`) onto PR

@@ -219,8 +219,8 @@ export function minify(opts?: MinifyOptions): EmitPlugin {
  */
 export function inline(opts?: {
   opaque?: InlineOpaque;
-  maxGrowth?: number;
-  report?: InlineDecision[];
+  maxGrowth?: number | undefined;
+  report?: InlineDecision[] | undefined;
 }): EmitPlugin {
   const opaque = opts?.opaque ?? 'keep';
   return {

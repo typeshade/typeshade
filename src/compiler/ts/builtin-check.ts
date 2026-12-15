@@ -202,8 +202,8 @@ export function readIoAttributes(
   sourceFile: ts.SourceFile,
   decorators: readonly ts.Decorator[],
 ): {
-  readonly builtin?: { readonly name: string; readonly argNode: ts.StringLiteralLike };
-  readonly location?: number;
+  readonly builtin?: { readonly name: string; readonly argNode: ts.StringLiteralLike } | undefined;
+  readonly location?: number | undefined;
   readonly invalid: boolean;
 } {
   let builtin: { name: string; argNode: ts.StringLiteralLike } | undefined;

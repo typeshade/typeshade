@@ -29,17 +29,17 @@ export function imageOf(v: unknown): Image | string {
   const o = v as Record<string, unknown>;
   const [width, height] =
     kind === 'HTMLImageElement'
-      ? [o.naturalWidth, o.naturalHeight]
+      ? [o['naturalWidth'], o['naturalHeight']]
       : kind === 'HTMLVideoElement'
-        ? [o.videoWidth, o.videoHeight]
-        : [o.width, o.height];
+        ? [o['videoWidth'], o['videoHeight']]
+        : [o['width'], o['height']];
   if (typeof width !== 'number' || typeof height !== 'number' || width === 0 || height === 0)
     return `got a ${kind} of no pixels (${String(width)}x${String(height)}); an image draws once it has loaded`;
   return {
     source: v as object,
     width,
     height,
-    ...(kind === 'ImageData' ? { data: o.data as Uint8ClampedArray } : {}),
+    ...(kind === 'ImageData' ? { data: o['data'] as Uint8ClampedArray } : {}),
   };
 }
 
@@ -56,8 +56,8 @@ export function samplingOf(v: unknown): Sampling | string {
   for (const k of Object.keys(o))
     if (k !== 'filter' && k !== 'address')
       return `got a property "${k}"; a sampler is { filter?, address? }`;
-  const filter = o.filter ?? 'linear';
-  const address = o.address ?? 'clamp';
+  const filter = o['filter'] ?? 'linear';
+  const address = o['address'] ?? 'clamp';
   if (filter !== 'nearest' && filter !== 'linear')
     return `got filter ${describe(filter)}; it is 'nearest' or 'linear'`;
   if (address !== 'clamp' && address !== 'repeat' && address !== 'mirror')

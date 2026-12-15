@@ -27,10 +27,32 @@ export interface RhiTexture {
   readonly width: number;
   readonly height: number;
   readonly format: string;
+  readonly mipLevelCount: number;
+  readonly dimension?: string;
+  readonly sampleCount?: number;
 }
 
 export interface RhiTextureView {
   readonly __rhi: 'view';
+}
+
+export interface RhiTextureWrite {
+  readonly bytesPerRow: number;
+  readonly width: number;
+  readonly height: number;
+  readonly mipLevel?: number;
+  readonly layer?: number;
+  readonly origin?: readonly [number, number];
+}
+
+export interface RhiTextureTarget {
+  readonly mipLevel?: number;
+  readonly layer?: number;
+}
+
+export interface RhiTextureViewDesc {
+  readonly baseMipLevel?: number;
+  readonly mipLevelCount?: number;
 }
 
 export interface RhiSampler {
@@ -78,6 +100,7 @@ export interface RhiTextureDesc {
   readonly format: string;
   readonly dimension?: '2d' | '3d';
   readonly sampleCount?: number;
+  readonly mipLevelCount?: number;
   readonly usage: readonly RhiTextureUsage[];
 }
 
@@ -105,6 +128,8 @@ export interface RhiSamplerDesc {
   readonly addressModeV: RhiAddressMode;
   readonly addressModeW: RhiAddressMode;
   readonly compare?: RhiCompareFunction;
+  readonly lodMinClamp?: number;
+  readonly lodMaxClamp?: number;
 }
 
 export const STAGE = { vertex: 0x1, fragment: 0x2, compute: 0x4 } as const;
@@ -243,8 +268,19 @@ export interface RhiRenderPass {
   setBindGroup(index: number, group: RhiBindGroup): void;
   setVertexBuffer(slot: number, buffer: RhiBuffer): void;
   setIndexBuffer(buffer: RhiBuffer, format: 'uint16' | 'uint32'): void;
-  draw(vertexCount: number, instanceCount?: number): void;
-  drawIndexed(indexCount: number, instanceCount?: number): void;
+  draw(
+    vertexCount: number,
+    instanceCount?: number,
+    firstVertex?: number,
+    firstInstance?: number,
+  ): void;
+  drawIndexed(
+    indexCount: number,
+    instanceCount?: number,
+    firstIndex?: number,
+    baseVertex?: number,
+    firstInstance?: number,
+  ): void;
   setViewport(
     x: number,
     y: number,
@@ -311,16 +347,14 @@ export interface RhiDevice {
   destroyBuffer(buffer: RhiBuffer): void;
 
   createTexture(desc: RhiTextureDesc): RhiTexture;
-  writeTexture(
+  writeTexture(texture: RhiTexture, data: ArrayBufferView, region: RhiTextureWrite): void;
+  readTexture(
     texture: RhiTexture,
-    data: ArrayBufferView,
-    bytesPerRow: number,
-    width: number,
-    height: number,
-  ): void;
-  readTexture(texture: RhiTexture, bytesPerTexel: number): Promise<Uint8Array>;
+    bytesPerTexel: number,
+    target?: RhiTextureTarget,
+  ): Promise<Uint8Array>;
   destroyTexture(texture: RhiTexture): void;
-  createView(texture: RhiTexture): RhiTextureView;
+  createView(texture: RhiTexture, desc?: RhiTextureViewDesc): RhiTextureView;
   currentTexture(canvas: RhiCanvas): RhiTexture;
 
   createSampler(desc: RhiSamplerDesc): RhiSampler;

@@ -126,9 +126,9 @@ export interface ReflectOptions {
    *  not. Pass the same value the emit will get; a host that builds a bind group from a
    *  reflection computed with a different flavour is describing a different program than the
    *  one it runs. */
-  readonly fp64Flavor?: Fp64Flavor;
+  readonly fp64Flavor?: Fp64Flavor | undefined;
   /** Where a `console` call is recorded: `'gpu'` reports the `_console` buffer the WGSL then
    *  binds (Rule 6.11, surface §66), as `_fp64` is reported. Pass the same value `compile()`
    *  got. Defaults to `'cpu'`, which adds no binding. */
-  readonly console?: 'cpu' | 'gpu';
+  readonly console?: 'cpu' | 'gpu' | undefined;
 }

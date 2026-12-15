@@ -3,6 +3,7 @@ import type { CpuBuffer } from './buffer.js';
 import type { CpuBindGroup } from './handles.js';
 import type { CpuRenderPipeline } from './pipelines.js';
 import type { Command } from './types.js';
+import { belowZero } from '../base-vertex-text.js';
 import { draw, type PassState } from './execute.js';
 
 export class CpuRenderPass implements RhiRenderPass {
@@ -31,25 +32,39 @@ export class CpuRenderPass implements RhiRenderPass {
   setIndexBuffer(buffer: RhiBuffer, format: 'uint16' | 'uint32'): void {
     this.#push((s) => (s.index = { buffer: buffer as CpuBuffer, format }));
   }
-  draw(vertexCount: number, instanceCount = 1): void {
-    this.#push((s) => draw(s, (k) => k, vertexCount, instanceCount));
+  draw(vertexCount: number, instanceCount = 1, firstVertex = 0, firstInstance = 0): void {
+    this.#push((s) => draw(s, (k) => firstVertex + k, vertexCount, instanceCount, firstInstance));
   }
-  drawIndexed(indexCount: number, instanceCount = 1): void {
+  drawIndexed(
+    indexCount: number,
+    instanceCount = 1,
+    firstIndex = 0,
+    baseVertex = 0,
+    firstInstance = 0,
+  ): void {
     this.#push((s) => {
       if (s.index === undefined)
         throw new TypeError('The indexed draw has no index buffer: call setIndexBuffer first.');
       const { buffer, format } = s.index;
       const size = format === 'uint16' ? 2 : 4;
-      if (indexCount * size > buffer.size)
+      if ((firstIndex + indexCount) * size > buffer.size)
         throw new TypeError(
-          `The indexed draw reads ${indexCount} indices, past the index buffer's ${buffer.size / size}.`,
+          `The indexed draw reads ${indexCount} indices from ${firstIndex}, past the index buffer's ${buffer.size / size}.`,
         );
       const dv = new DataView(buffer.bytes.buffer);
       draw(
         s,
-        (k) => (size === 2 ? dv.getUint16(2 * k, true) : dv.getUint32(4 * k, true)),
+        (k) => {
+          const raw =
+            size === 2
+              ? dv.getUint16(2 * (firstIndex + k), true)
+              : dv.getUint32(4 * (firstIndex + k), true);
+          if (raw + baseVertex < 0) throw new TypeError(belowZero(baseVertex, raw));
+          return raw + baseVertex;
+        },
         indexCount,
         instanceCount,
+        firstInstance,
       );
     });
   }

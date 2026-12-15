@@ -115,7 +115,7 @@ export function checkEntryLimits(
 ): void {
   checkWorkgroupShape(limits, e, e.wg);
   const bytes = workgroupBytes(e),
-    most = limits.maxComputeWorkgroupStorageSize ?? 16384;
+    most = limits['maxComputeWorkgroupStorageSize'] ?? 16384;
   if (bytes > most)
     throw new TypeError(
       `${e.name}(): workgroup storage needs ${bytes} bytes; this device allows ${most}.`,

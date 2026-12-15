@@ -30,11 +30,11 @@ export interface ComputeRunnerOptions {
    *  Pin it to a single entry to make a tier REQUIRED — `prefer: ['webgl2']` throws
    *  rather than quietly running 200k invocations on the CPU (21 ms) or 1M (~105 ms).
    *  That cliff is the reason this list is declared instead of inferred. */
-  readonly prefer?: readonly ComputeBackend[];
+  readonly prefer?: readonly ComputeBackend[] | undefined;
   /** A live WebGL2 context. Its absence is why `webgl2` is skipped. */
-  readonly gl?: WebGL2RenderingContext;
+  readonly gl?: WebGL2RenderingContext | undefined;
   /** A live WebGPU device. Its absence is why `webgpu` is skipped. */
-  readonly device?: GpuDeviceLike;
+  readonly device?: GpuDeviceLike | undefined;
 }
 
 /** A kernel bound to one resolved backend. Build it with {@link createComputeRunner},

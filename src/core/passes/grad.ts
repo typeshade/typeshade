@@ -14,26 +14,26 @@ export { refuse };
 export interface GradOptions {
   /** The name of the generated function. Defaults to `<fn>_d_<param>` in forward mode and
    *  `<fn>_vjp` in reverse mode. */
-  readonly name?: string;
+  readonly name?: string | undefined;
   /** The direction to differentiate along when the parameter is a vector: the generated
    *  function returns the directional derivative, the Jacobian times this vector. Required
    *  for a vector parameter in forward mode, refused for a scalar one and in reverse mode. */
-  readonly direction?: readonly number[];
+  readonly direction?: readonly number[] | undefined;
   /** `'forward'` (the default) adds the derivative along one parameter, the Jacobian times a
    *  tangent. `'reverse'` adds the vector-Jacobian product with respect to every name of
    *  `wrt` at once: a function of the primal parameters and a seed `dy` of the result's type,
    *  which returns a struct with one field for each name. */
-  readonly mode?: 'forward' | 'reverse';
+  readonly mode?: 'forward' | 'reverse' | undefined;
   /** Reverse mode: the number of checkpoint slots `C` each loop keeps in function memory.
    *  Defaults to 32. A loop of `N` iterations is saved every `ceil(N / C)` iterations, and
    *  for `N` up to `C²` its body runs about three times forward and once backward. */
-  readonly checkpoints?: number;
+  readonly checkpoints?: number | undefined;
   /** Reverse mode: author-written adjoints, by function. `{ g: 'g_adjoint' }` makes every
    *  call to `g` take its adjoint from `g_adjoint(g's parameters…, dy)`, which returns a struct
    *  with a field of the same name and type for each float parameter of `g`. It is the escape
    *  hatch for a recurrence the author can invert. {@link gradCheck} holds it as it holds a
    *  generated adjoint. */
-  readonly custom?: Readonly<Record<string, string>>;
+  readonly custom?: Readonly<Record<string, string>> | undefined;
 }
 
 /** What {@link grad} returns: the module with the derivative function added, and its name.

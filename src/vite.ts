@@ -69,7 +69,7 @@ export interface TypeshadeViteOptions {
    *  independently built package that can share a fusion scope. Paths must be absolute and
    *  on the same drive or UNC share; outside-root paths retain `../`. Omitting this option
    *  preserves the file-name origin. Other source metadata can still contain absolute paths. */
-  readonly originNamespace?: string;
+  readonly originNamespace?: string | undefined;
   /**
    * When a GPU entry's WGSL records its `console.*` calls, which the runtime prints after the
    * dispatch or draw (surface §66): `'dev'` in `vite dev` and not in `vite build`, the default;
@@ -77,14 +77,14 @@ export interface TypeshadeViteOptions {
    * of an entry that logs and reads it back; `'never'` in neither, so `vite dev`'s WGSL is the
    * production WGSL.
    */
-  readonly console?: 'dev' | 'always' | 'never';
+  readonly console?: 'dev' | 'always' | 'never' | undefined;
   /**
    * Put each module's portable IR in its manifest, the default export, so the load-time emitter
    * (`repack` from `typeshade/emit`) can emit the program again where it runs: with the console
    * recorded in a deployed build, for one. About three times the WGSL gzipped, so off by
    * default.
    */
-  readonly ir?: boolean;
+  readonly ir?: boolean | undefined;
   /**
    * Write into the face of each kernel function that lowers the facts of its loops and the
    * lowered module they name, as portable IR, so that the planner of `typeshade/fuse` can fuse a
@@ -92,7 +92,7 @@ export interface TypeshadeViteOptions {
    * 0085). `false` omits this metadata to reduce generated size; scopes still run in order.
    * Eligible ordinary calls can use private input projection with these facts present.
    */
-  readonly fuse?: boolean;
+  readonly fuse?: boolean | undefined;
 }
 
 /** The plugin {@link typeshade} returns: a Vite and Rollup plugin object, typed structurally so
@@ -191,7 +191,7 @@ export function typeshade(options: TypeshadeViteOptions = {}): TypeshadeVitePlug
     configureVitest(context) {
       context.defineCacheKeyGenerator(
         shaderCacheKeyGenerator(
-          JSON.stringify([records(), options.ir === true, options.fuse, namespace, root]),
+          JSON.stringify([records(), options.ir === true, options.fuse, namespace, root, !dev]),
         ),
       );
     },
@@ -266,6 +266,7 @@ export function typeshade(options: TypeshadeViteOptions = {}): TypeshadeVitePlug
               ? { console: 'never' as const }
               : {}),
           ...(options.ir === true ? { ir: true } : {}),
+          ...(dev ? {} : { compact: true }),
           ...(options.fuse !== undefined ? { fuse: options.fuse } : {}),
         });
         compiled.set(path, { source: code, reads, face });

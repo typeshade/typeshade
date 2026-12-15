@@ -61,6 +61,7 @@ import {
 import type { PortableIr } from './ir/portable.js';
 import { KERNEL_TREE, type TreeOp } from './kernel-tree.js';
 import { entriesOf, finishOf, variantOf } from './host-kernel/entries.js';
+import type { KernelProjection } from './host-kernel/projection.js';
 import { RecordedBatch } from './host-entry/recorded-batch.js';
 import type { Fp64Flavor } from './passes/fp64-lower.js';
 import { onWebgl2, compileLoops, type KernelGlLoop } from './host-kernel-gl.js';
@@ -358,13 +359,7 @@ export interface KernelFace {
     /** Each array parameter's storage binding. */
     readonly arrays: readonly EntryBinding[];
     /** Private compact inputs (change 0082). Logical params and the full variant stay intact. */
-    readonly projected?: {
-      readonly wgsl: string;
-      readonly wgslInteger?: string;
-      readonly wgslSubgroup?: string;
-      readonly wgslSubgroupInteger?: string;
-      readonly arrays: readonly EntryBinding[];
-    };
+    readonly projected?: KernelProjection | undefined;
     /** Each texture parameter's binding (change 0077). */
     readonly textures?: readonly HandleBinding[];
     readonly loops: readonly KernelLoop[];

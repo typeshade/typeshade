@@ -17,7 +17,7 @@ export async function filteredFrame(device: RhiDevice, w: number): Promise<numbe
     format: 'rgba8unorm',
     usage: ['sampled', 'copy-dst'],
   });
-  device.writeTexture(tex, new Uint8Array(texels), 8, 2, 1);
+  device.writeTexture(tex, new Uint8Array(texels), { bytesPerRow: 8, width: 2, height: 1 });
   const sampler = device.createSampler({
     magFilter: 'linear',
     minFilter: 'linear',
