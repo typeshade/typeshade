@@ -1,7 +1,7 @@
 ---
 id: '0194'
 title: An author can keep a 64-bit atomic maximum or minimum in an `atomic<vec2u>`, and the compiler turns on the WGSL extension and the device feature
-status: draft
+status: accepted
 rules:
   - '6.2'
   - '8.21'
@@ -198,7 +198,7 @@ Known impacts (Fact or Inference as labelled above):
 - Bundle budgets (OD-18) may rise for the `typeshade` bundle and the runtime bundle. The size is unknown. It stays inside the ceiling of `scripts/bundle-ceiling.json`, or the work stops and reports (CLAUDE.md, Merging).
 - Compatibility: no existing program changes. `atomic<T>` with `u32` or `i32` keeps its meaning. `Capability` gains a member, which is a change of a union type that a host may switch over exhaustively.
 
-To resolve before acceptance: Questions 1 to 9 below.
+Questions 1 to 9 below are answered by the owner (Approval and plan record).
 
 ### Independent review record
 
@@ -236,7 +236,7 @@ Third review, by a stronger model (Opus) run by the orchestrating session, read-
 
 The owner confirmed the answer above in the orchestrating session on 2026-12-15, relayed by that session, in the owner's words: "아니 이거 있는데도 결정이 왜 실수하는거예요?" (English: the decision exists; why did you get it wrong). Decisions 1 to 8 stand.
 
-Second answer of the owner, 2026-12-15, relayed by the orchestrating session: "근데 아토믹쪽은 저거 꼭 켜야지 쓸 수 있는거야? 그냥 지원하면 해주고 안되면 폴백처리하도록 해야하는거 아닌가?" (English: must the extension be turned on to use it; should it not be used where supported and fall back where not). This matches OD-3, OD-11 and OD-15 ("확장 우선, 없으면 에뮬레이션"). It narrows the first answer: there is no diagnostic for a missing feature, and a WebGPU device without the feature gets a fallback too. Items 4 and 6 and Decisions 6 and 8 follow it. The status is `draft`. The acceptance record below is filled when the status becomes `accepted`, with the review and merge reference, the approved revision, the owner's decision and the responsibilities (`changes/README.md`).
+Second answer of the owner, 2026-12-15, relayed by the orchestrating session: "근데 아토믹쪽은 저거 꼭 켜야지 쓸 수 있는거야? 그냥 지원하면 해주고 안되면 폴백처리하도록 해야하는거 아닌가?" (English: must the extension be turned on to use it; should it not be used where supported and fall back where not). This matches OD-3, OD-11 and OD-15 ("확장 우선, 없으면 에뮬레이션"). It narrows the first answer: there is no diagnostic for a missing feature, and a WebGPU device without the feature gets a fallback too. Items 4 and 6 and Decisions 6 and 8 follow it. 
 
 Owner's decision, 2026-12-15, in this drafting session's conversation (session_017fz53PV1Xnt7bcPCcPHar5). The drafting agent asked: "PR #2332의 질문 1~8에 대해 추천대로 결정할까요?" The owner answered "네". Each of Questions 1 to 8 is decided as recommended:
 
@@ -249,9 +249,15 @@ Owner's decision, 2026-12-15, in this drafting session's conversation (session_0
 7. **Decision (2026-12-15):** no gallery example in this change.
 8. **Decision (2026-12-15):** the fallback is part of the implementation, on WebGL2 and on a WebGPU device without the feature; "not supported yet" stays only where no fallback gives the same result, with its issue.
 
-The codes of the refusals (review finding 1) are in the `codes` line above and are not a decision of the owner. Question 9 below is new and open. The earlier text of this record follows.
+The codes of the refusals (review finding 1) are in the `codes` line above and are not a decision of the owner. Owner's answer to Question 9, 2026-12-15, in the orchestrating session's conversation. The orchestrating session asked: "질문 9를 1번 추천대로 할까요? compile()은 네이티브 WGSL을 돌려주고, 폴백은 옵션 하나로 받는 방식이에요." The owner answered: "추천으로". **Decision (2026-12-15):** `compile()` returns the native WGSL; `packModule` carries both modules and the optional feature; `Reflection` lists the optional feature apart from `requiredFeatures`; a host that drives WebGPU itself asks `compile()` for the fallback with one option. The name of that option and of the new fields of `Pack` and `Reflection` are chosen at implementation and shown to the owner before the implementing merge (OD-14).
 
-This record does not yet apply; acceptance will require the evidence below. At acceptance, the record gives the decision and its review or merge reference, the approved revision and scope, the assigned responsibilities and the milestones. It lists the required functional validation (the tests above) and document validation (`bun run docs:refs`, `bun run docs:impact`, `bun run reqs:sync`, `python scripts/doorstop-check.py -C`). The proposal must be merged as `accepted` before implementation.
+- Decision. The owner answered Questions 1 to 8 ("네", in the drafting session, confirmed in the orchestrating session) and Question 9 ("추천으로"), and gave the fallback principle (second answer). No decision remains to resolve before acceptance.
+- PR evidence. Pull request #2332, branch `claude/proposal-0194-atomic-vec2u-min-max`. Merging it with `status: accepted` is the agreement (`changes/README.md`, Accepted). Git records the approved revision. This document does not name its own commit hash.
+- Scope. This document as merged: the rules, surface sections, exports and names of the front matter, and the files of Applicability.
+- Independent review. Three reviews ran (above): two by a Sonnet sub-agent and one by a stronger model (Opus). No finding is open.
+- Owner's merge. The implementing pull request adds the author-facing names `atomicStoreMax` and `atomicStoreMin`, the capability id `atomicVec2uMinMax`, the `compile()` option and the new fields of `Pack` and `Reflection`. It shows one example before and after, and waits for the owner's "merge" (`CLAUDE.md`, Merging).
+- Open work recorded as such (OD-11). The fragment stage without the feature, and a request in an unbounded loop on the WebGPU fallback, stay "not supported yet", each with its issue, opened by the implementing pull request.
+- Validation required. The tests of this proposal, both halves (`src/testing/both-halves.ts`), the gates of `AGENTS.md#tests` that the change reaches, the compile gate against Tint, `bun run docs:impact`, `bun run docs:refs`, `bun run reqs:sync`, `python scripts/doorstop-check.py -C`, and the API-surface bake.
 
 ### Configuration and validation record
 
@@ -269,7 +275,7 @@ Each question gives its action, reason, risk and whether it can be undone. The r
 6. **(Answered by the owner's second answer, 2026-12-15.)** There is no refusal for a missing feature, so no new error class. The only remaining refusal is an unbounded request log (item 6), as "not supported yet" with its issue.
 7. **Does the implementation add a gallery example of a visibility buffer?** Recommendation: no, not in this change. Reason: an example changes the set of examples that the site shows (`examples` criterion) and the proposal needs no example to be verified. Risk: no public example of the form. Undoable: yes.
 8. **(Widened by the owner's second answer, 2026-12-15.)** The fallback covers WebGL2 and a WebGPU device without the feature, and holds only if `atomicLoad` is not admitted (the gate of item 6). Open for the implementation: Candidate A or B of item 6. Recommendation: B, measured against A on one device first. Risk: the log's size. Undoable: yes.
-9. **What do `compile()`, `Pack` and `Reflection` expose for the two forms?** Recommendation: `compile()` returns the native WGSL (the canonical emit, with the directive); `packModule` carries both modules and the optional feature; `Reflection` lists the optional feature apart from `requiredFeatures`; a host that drives WebGPU itself reads the optional feature and asks `compile()` for the fallback with one option. Reason: a host with no `load` has to pick the form itself. Risk: the option is a new API name (OD-14), and a field of `Pack` and `Reflection` bumps the manifest schema if Rule 11.10 says so. The names are chosen at implementation and shown to the owner. Undoable: yes before a release (OD-6).
+9. **(Answered by the owner, 2026-12-15: "추천으로".)** **What do `compile()`, `Pack` and `Reflection` expose for the two forms?** Recommendation: `compile()` returns the native WGSL (the canonical emit, with the directive); `packModule` carries both modules and the optional feature; `Reflection` lists the optional feature apart from `requiredFeatures`; a host that drives WebGPU itself reads the optional feature and asks `compile()` for the fallback with one option. Reason: a host with no `load` has to pick the form itself. Risk: the option is a new API name (OD-14), and a field of `Pack` and `Reflection` bumps the manifest schema if Rule 11.10 says so. The names are chosen at implementation and shown to the owner. Undoable: yes before a release (OD-6).
 
 ## What it owes downstream
 
