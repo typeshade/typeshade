@@ -27,6 +27,7 @@ export function fakeDevice(
   const groups: { entries: { binding: number; resource: { size?: number } }[] }[] = [];
   const commands: string[] = [];
   const drawCalls: (string | number)[][] = [];
+  const indirectBuffers: unknown[] = [];
   const pipelines: { kind: 'compute' | 'render'; descriptor: PipelineDescriptor }[] = [];
   const passes: Record<string, unknown>[] = [];
   const submitted: FakeEncoder[] = [];
@@ -82,11 +83,13 @@ export function fakeDevice(
       commands.push(`drawIndexed ${n}`);
       drawCalls.push(['drawIndexed', n, ...rest]);
     },
-    drawIndirect: (_b: unknown, offset: number) => {
+    drawIndirect: (b: unknown, offset: number) => {
+      indirectBuffers.push(b);
       commands.push(`drawIndirect at ${offset}`);
       drawCalls.push(['drawIndirect', offset]);
     },
-    drawIndexedIndirect: (_b: unknown, offset: number) => {
+    drawIndexedIndirect: (b: unknown, offset: number) => {
+      indirectBuffers.push(b);
       commands.push(`drawIndexedIndirect at ${offset}`);
       drawCalls.push(['drawIndexedIndirect', offset]);
     },
@@ -205,6 +208,7 @@ export function fakeDevice(
     groups,
     commands,
     drawCalls,
+    indirectBuffers,
     pipelines,
     passes,
     submitted,

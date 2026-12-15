@@ -19,6 +19,15 @@ OD-6).
 
 ### Added
 
+- **A draw takes its counts from a `Buffer<u32>`** (change 0185, step I2). `Geometry` is now
+  `DirectGeometry | IndirectGeometry`. `{ indirect: buffer, offset? }` replaces `count` and
+  `instances`: the record is four `u32` elements, or five with `indices`. WebGPU and the CPU tier
+  record `drawIndirect` or `drawIndexedIndirect` with the resident buffer. WebGL2 reads the host copy
+  of the `Buffer` when the frame runs, refuses a first instance or a base vertex other than 0, and
+  refuses counts past the vertex or index buffer. `draw()` refuses a bad `indirect` before it
+  records. Bundle budgets set to the measured size (OD-18, ceilings hold): `typeshade/runtime`
+  bytes 207281, split initial 69986, split total 208827. `EAGER_SLACK_BYTES` is 6403, the measured
+  number.
 - **The texts of `Texture.write()` and a journey for it** (change 0050, step W3). Surface §15 and
   §69 and Rule 11.11 now say how `write(data, { layer, mipLevel, origin, size })` and the `layer`
   option of `read()` and `readFloats()` work on the three tiers, what they refuse and how a write is

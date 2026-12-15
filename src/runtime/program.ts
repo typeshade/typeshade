@@ -1819,7 +1819,7 @@ export class RenderPipelineImpl implements RenderPipeline {
         `draw() records into a GPURenderPassEncoder or a frame's pass; got ${describe(target)}.`,
       );
     const entry = this.fs ?? this.vs;
-    checkGeometry(entry, geometry, this.vs.vertex?.arrayStride);
+    checkGeometry(entry, geometry, this.vs.vertex?.arrayStride, { rhi, bindings });
     // The pass must fit the pipeline's stencil (F6(a)). A host's own encoder has no pass state: no check.
     if (state !== undefined) checkPassFit(entry.name, this.depth, this.writes, state);
     this.program.checkBindingSizes(this.shape, entry, bindings);
@@ -1856,7 +1856,7 @@ export class RenderPipelineImpl implements RenderPipeline {
     }
     const idx = geometry.indices;
     if (idx === undefined) {
-      drawGeometry(pass, geometry);
+      drawGeometry(pass, geometry, this.program);
       return;
     }
     const resident = residentGeometryBuffer(this.program, idx, 'indices', entry);
@@ -1873,6 +1873,6 @@ export class RenderPipelineImpl implements RenderPipeline {
         host.format,
       );
     }
-    drawGeometry(pass, geometry);
+    drawGeometry(pass, geometry, this.program);
   }
 }
