@@ -380,7 +380,7 @@ Delivered configuration. Each pull request is open at the time of writing and ha
 | I0   | #2297        | `f24001c0f732120175e1ef42a1255b5a3477ab2d` | The file-size moves out of `src/runtime/program.ts` and `src/rhi/webgl2/render-pass.ts`.                                                             |
 | I1   | #2299        | `e6652d53c6fa411863a91a0b4246d5650ccd297f` | `drawIndirect` and `drawIndexedIndirect` on `RhiRenderPass`, the RHI conformance case `indirect-draw`.                                               |
 | I2   | #2302        | `308d765c66c89f6dcc6252a68b7b8fc69b67cd78` | The two forms of `Geometry`, the refusals, the draws of the three tiers.                                                                             |
-| I3   | this PR      | see the pull request                       | Surface §69, Rule 11.11, the coverage rows and `docs/capability-coverage.md`, this amendment, `journeys/indirect-draw`, `draw-record.order.test.ts`. |
+| I3   | #2306        | see the pull request                       | Surface §69, Rule 11.11, the coverage rows and `docs/capability-coverage.md`, this amendment, `journeys/indirect-draw`, `draw-record.order.test.ts`. |
 
 I4 (Decision 4A). Change 0188 merged its steps D4 to D6 (the `Geometry` members, the base vertex on WebGL2 and the texts) into `main` before step I2 started: the base of step I2 is `730d70947bc9f1bb03ff8ce57dda09b052cf28ef`, and its CHANGELOG holds the entries of D4, D5 and D6. The order of Decision 4A therefore held, and I4 needs no pull request.
 
