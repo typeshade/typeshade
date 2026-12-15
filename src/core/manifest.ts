@@ -43,6 +43,7 @@ import {
 } from './manifest-types.js';
 import { consoleBuffer, hasConsoleCall } from './passes/console-buffer.js';
 import { glComputeOf } from './manifest/gl-compute.js';
+import { toDrawBinding } from './manifest/draw-binding.js';
 import type { Fp64Flavor } from './passes/fp64-lower.js';
 import type { OptLevel } from './passes/opt/index.js';
 import { toPortable } from './ir/portable.js';
@@ -530,25 +531,5 @@ export function buildManifest(
       : {}),
     // The IR last, as `repack` adds it after the manifest it emits again.
     ...(options.ir === true ? { ir: toPortable(m, VERSION) } : {}),
-  };
-}
-
-/** A manifest binding as the WebGL2 draw reads it. */
-function toDrawBinding(b: PackBinding): DrawBinding {
-  const at = {
-    name: b.name,
-    group: b.group,
-    binding: b.binding,
-    s: b.type,
-  };
-  if (b.injected) return { ...at, space: 'texture', guard: true } as DrawBinding;
-  if (b.resource.resourceKind === 'texture') return { ...at, space: 'texture' };
-  if (b.resource.resourceKind === 'sampler') return { ...at, space: 'sampler' };
-  if (b.resource.resourceKind === 'storage-texture') return { ...at, space: 'texture' };
-  return {
-    ...at,
-    space: b.space === 'storage' ? 'storage' : 'uniform',
-    writes: false,
-    layout: { k: 's', t: 'u32' },
   };
 }
