@@ -3,10 +3,15 @@ import ts from 'typescript';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
-import { f32T, u32T } from '../../../../core/ir/types.js';
+import { f32T, i32T, u32T } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { authorTypeText, type LoweringScope } from '../../context.js';
-import { foldNumericLit, isKindlessBitwise, retargetIntLit } from '../../lit-coerce.js';
+import {
+  foldNumericLit,
+  isKindlessBitwise,
+  reportIntLitRange,
+  retargetIntLit,
+} from '../../lit-coerce.js';
 import { selectArmNodes, stripParens } from '../../select-arms.js';
 import { TS_CODES } from '../../codes.js';
 import { pushDiag } from '../push-diag.js';
@@ -69,7 +74,7 @@ export function vecArg(
     return false;
   }
   const wantInt = what === 'coordinate' && (id === 'textureLoad' || id === 'textureStore');
-  const elem = elemNameOf(arg.type);
+  const elem = elemNameOf(wantInt ? retargetPositionArms(arg, node, i32T).type : arg.type);
   const ok = wantInt ? elem === 'i32' || elem === 'u32' : elem === 'f32';
   if (ok || (wantInt && isBareNumber(node))) return true;
   pushDiag(
@@ -117,16 +122,56 @@ export function floatArg(
   return undefined;
 }
 
-function hasNegativeArm(expr: Expr): boolean {
-  if (expr.op === 'select') return hasNegativeArm(expr.ifTrue) || hasNegativeArm(expr.ifFalse);
-  return expr.op === 'lit' && typeof expr.value === 'number' && expr.value < 0;
+function negativeLiteralArm(expr: Expr): number | undefined {
+  if (expr.op === 'select')
+    return negativeLiteralArm(expr.ifTrue) ?? negativeLiteralArm(expr.ifFalse);
+  return expr.op === 'lit' && typeof expr.value === 'number' && expr.value < 0
+    ? expr.value
+    : undefined;
 }
 
-function retargetPositionArms(arg: Expr, node: ts.Expression, want: ShaderType): Expr {
+function wholeNumberMessage(what: string, value: number): string {
+  return (
+    `A texture ${what} must be a whole number of 0 or more, got ${String(value)}. ` +
+    `WGSL rejects a fractional or negative one and GLSL ES 3.00 silently rounds it, ` +
+    `so the two targets would disagree.`
+  );
+}
+
+function armsOf(arg: Expr, node: ts.Expression): ts.Expression | undefined {
   const inner = stripParens(node);
-  if (arg.op !== 'select' || selectArmNodes(arg, inner) === undefined) return arg;
+  return arg.op === 'select' && selectArmNodes(arg, inner) !== undefined ? inner : undefined;
+}
+
+export function retargetPositionArms(arg: Expr, node: ts.Expression, want: ShaderType): Expr {
+  const inner = armsOf(arg, node);
+  return inner === undefined ? arg : retargetIntLit(arg, inner, want);
+}
+
+function takePositionArms(
+  arg: Expr,
+  node: ts.Expression,
+  want: ShaderType,
+  what: string,
+  sourceFile: ts.SourceFile,
+  diagnostics: TsCompilerDiagnostic[],
+): Expr | undefined {
+  const inner = armsOf(arg, node);
+  if (inner === undefined) return arg;
+  if (reportIntLitRange(arg, inner, want, sourceFile, diagnostics)) return undefined;
   const retargeted = retargetIntLit(arg, inner, want);
-  return hasNegativeArm(retargeted) ? arg : retargeted;
+  const key = typeKey(retargeted.type);
+  if (key !== 'i32' && key !== 'u32') return arg;
+  const negative = negativeLiteralArm(retargeted);
+  if (negative === undefined) return retargeted;
+  pushDiag(
+    diagnostics,
+    sourceFile,
+    node,
+    wholeNumberMessage(what, negative),
+    TS_CODES.TEXTURE_ARGUMENT,
+  );
+  return undefined;
 }
 
 export function intArg(
@@ -138,7 +183,8 @@ export function intArg(
   sourceFile: ts.SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
-  const arg = retargetPositionArms(argWritten, node, want);
+  const arg = takePositionArms(argWritten, node, want, what, sourceFile, diagnostics);
+  if (arg === undefined) return undefined;
   if (arg.type.kind === 'f64' || arg.type.kind === 'vec64') {
     pushDiag(
       diagnostics,
@@ -167,15 +213,7 @@ export function intArg(
   const v = lit.value;
   noteIntegerRead(node, typeKey(want) === 'u32' ? 'u32' : 'i32');
   if (!Number.isInteger(v) || v < 0) {
-    pushDiag(
-      diagnostics,
-      sourceFile,
-      node,
-      `A texture ${what} must be a whole number of 0 or more, got ${String(v)}. ` +
-        `WGSL rejects a fractional or negative one and GLSL ES 3.00 silently rounds it, ` +
-        `so the two targets would disagree.`,
-      TS_CODES.TEXTURE_ARGUMENT,
-    );
+    pushDiag(diagnostics, sourceFile, node, wholeNumberMessage(what, v), TS_CODES.TEXTURE_ARGUMENT);
     return undefined;
   }
   if (typeKey(lit.type) === 'i32' || typeKey(lit.type) === 'u32') return lit;

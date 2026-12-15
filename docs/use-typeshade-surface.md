@@ -2226,8 +2226,10 @@ coordinate, which is the same choice the EDSL's overloads make. A **layer** is a
 `textureLoad` **level** is a `u32`, so `textureLoad(t, c, 0)` emits `textureLoad(t, c, 0u)`
 rather than the `0.0` that no backend accepts. That is where a bare number lands, and the
 integer-written arms of a conditional or a `select` written directly there land the same way:
-`textureSample(atlas, smp, uv, far ? 1 : 0)` takes `i32` arms. A layer or a level written as a
-variable may be either integer type (§42).
+`textureSample(atlas, smp, uv, far ? 1 : 0)` takes `i32` arms. Each literal arm then gets the
+refusal that a bare number there gets: a negative arm of a layer is "a whole number of 0 or
+more", and an arm outside the `u32` of a level or the `i32` of a layer is the §13 range refusal.
+A layer or a level written as a variable may be either integer type (§42).
 
 Sampling is float-only: an integer texture has no filtering, so `textureSample` on one is
 refused and names `textureLoad` instead. On GLSL ES 3.00 the texture and the sampler fuse into
@@ -6500,7 +6502,12 @@ WGSL materialises an AbstractInt:
 const bits = countOneBits(5); // was "takes an i32 or u32 … got f32"
 ```
 
-`countOneBits(5.)` keeps its refusal: a float-written literal has no integer meaning.
+The arms of a conditional or a `select` written there are typed the same way, so
+`countOneBits(far ? 1 : 0)` takes `i32` arms like `countOneBits(1)`, in every builtin that has no
+float form (`countOneBits`, `countLeadingZeros`, `countTrailingZeros`, `reverseBits`,
+`firstLeadingBit`, `firstTrailingBit`, and the value of `extractBits` and `insertBits`).
+`countOneBits(5.)` and `countOneBits(far ? 1. : 0.)` keep their refusal: a float-written literal
+has no integer meaning.
 
 ### What the oracle answers
 

@@ -121,9 +121,83 @@ export function f(x: u32, far: bool): u32 {
     expect(both.result.wgsl).toMatch(/select\(0u, 1u, far\)/);
   });
 
-  it('still refuses a negative arm (Rule 5.4)', () => {
-    bothRefuse(layerProgram('far ? -1 : 0'), 'TS8041', TS8041('far ? -1 : 0'));
-    bothRefuse(layerProgram('select(-1, 1, far)'), 'TS8041', TS8041('select(-1, 1, far)'));
+  it('refuses a negative arm of a layer as a bare negative number is refused', () => {
+    const whole =
+      'A texture layer must be a whole number of 0 or more, got -1. WGSL rejects a fractional or ' +
+      'negative one and GLSL ES 3.00 silently rounds it, so the two targets would disagree.';
+    bothRefuse(layerProgram('-1'), 'TS8041', whole);
+    bothRefuse(layerProgram('far ? -1 : 0'), 'TS8041', whole);
+    bothRefuse(layerProgram('select(-1, 1, far)'), 'TS8041', whole);
+  });
+
+  it('refuses an arm outside the integer type of the position (Rule 5.4)', () => {
+    const level = (e: string): string => program(`return textureLoad(t2, vec2<i32>(1, 2), ${e});`);
+    bothRefuse(
+      level('far ? -1 : 0'),
+      'TS8003',
+      'The value has to fit: -1 is outside u32, which holds 0 to 4294967295 (§13).',
+    );
+    bothRefuse(
+      level('far ? 5000000000 : 0'),
+      'TS8003',
+      'The value has to fit: 5000000000 is outside u32, which holds 0 to 4294967295 (§13).',
+    );
+    bothRefuse(
+      layerProgram('far ? 3000000000 : 0'),
+      'TS8003',
+      'The value has to fit: 3000000000 is outside i32, which holds -2147483648 to 2147483647 (§13).',
+    );
+  });
+
+  it('takes the 1d coordinate and the other integer positions of a texture builtin', () => {
+    const coordinate = bothTake(
+      program('return textureLoad(t1, far ? 1 : 0, 0);').replace(
+        'declare const smp',
+        'declare const t1: texture_1d<f32>;\ndeclare const smp',
+      ),
+      { allowedWarnings: ['Backend emit failed'] },
+    );
+    expect(coordinate.result.wgsl).toContain('textureLoad(t1, select(0, 1, far), 0u)');
+    bothRefuse(
+      program('return textureLoad(t1, far ? -1 : 0, 0);').replace(
+        'declare const smp',
+        'declare const t1: texture_1d<f32>;\ndeclare const smp',
+      ),
+      'TS8041',
+      'A texture coordinate must be a whole number of 0 or more, got -1. WGSL rejects a ' +
+        'fractional or negative one and GLSL ES 3.00 silently rounds it, so the two targets ' +
+        'would disagree.',
+    );
+    const gather = bothTake(program('return textureGather(0, t2a, smp, uv, far ? 1 : 0);'), {
+      allowedWarnings: ['Backend emit failed'],
+    });
+    expect(gather.result.wgsl).toContain('uv, select(0, 1, far))');
+    const level = bothTake(program('return textureSampleLevel(t2a, smp, uv, far ? 1 : 0, 0.);'));
+    expect(level.result.wgsl).toContain('uv, select(0, 1, far), 0.0)');
+    const nested = bothTake(layerProgram('far ? (d > 60. ? 2 : 1) : 0'));
+    expect(nested.result.wgsl).toContain('select(0, select(1, 2, (d > 60.0)), far)');
+    const nestedSelect = bothTake(layerProgram('select(0, select(1, 2, d > 60.), far)'));
+    expect(nestedSelect.result.wgsl).toContain('select(0, select(1, 2, (d > 60.0)), far)');
+  });
+
+  it('takes the layer and the coordinate component of textureStore', () => {
+    const store = (call: string): string => `"use typeshade";
+declare const s2: texture_storage_2d<"rgba8unorm", "write">;
+declare const s2a: texture_storage_2d_array<"rgba8unorm", "write">;
+@compute([1]) export function cs(g: builtin<"global_invocation_id">): void {
+  const far = g.x > 3;
+  ${call}
+}`;
+    const layer = bothTake(store('textureStore(s2a, vec2<i32>(1, 2), far ? 1 : 0, vec4(1.));'));
+    expect(layer.result.wgsl).toContain('textureStore(s2a, vec2<i32>(1, 2), select(0, 1, far),');
+    const component = bothTake(store('textureStore(s2, vec2<i32>(far ? 1 : 0, 2), vec4(1.));'));
+    expect(component.result.wgsl).toContain('vec2<i32>(select(0, 1, far), 2)');
+    bothRefuse(
+      store('textureStore(s2a, vec2<i32>(1, 2), far ? -1 : 0, vec4(1.));'),
+      'TS8041',
+      'A texture layer must be a whole number of 0 or more, got -1. WGSL rejects a fractional or ' +
+        'negative one and GLSL ES 3.00 silently rounds it, so the two targets would disagree.',
+    );
   });
 
   it('still refuses an arm written as a float', () => {

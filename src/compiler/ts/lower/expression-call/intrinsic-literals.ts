@@ -11,6 +11,7 @@ import {
 import { literalPeerType } from '../../numeric.js';
 import { isUndecidedRead } from '../../use-inference.js';
 import { mathTakesElem } from '../math-args.js';
+import { retargetPositionArms } from './args.js';
 
 function isBareNumericLiteral(node: ts.Expression): boolean {
   if (ts.isParenthesizedExpression(node)) return isBareNumericLiteral(node.expression);
@@ -37,6 +38,14 @@ export function retargetIntrinsicLiterals(
     const i = Number(index);
     const argNode = node.arguments[i];
     if (argNode && args[i]) args[i] = retargetIntLitCtx(args[i]!, argNode, kind);
+  }
+  if (!mathTakesElem(intrinsicId, 'f32') && mathTakesElem(intrinsicId, 'i32')) {
+    for (let i = 0; i < args.length; i++) {
+      const argNode = node.arguments[i];
+      if (fixed[i] === undefined && argNode && args[i]?.op === 'select') {
+        args[i] = retargetPositionArms(args[i]!, argNode, i32T);
+      }
+    }
   }
   const typedIndex = node.arguments.findIndex(
     (a, i) => !isBareNumericLiteral(a) && !(args[i] !== undefined && isKindlessBitwise(args[i]!)),
