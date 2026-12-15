@@ -193,3 +193,49 @@ describe('the amount of a shift assignment asks an integer (Rule 5.1, #2301)', (
     ]);
   });
 });
+
+describe('a float peer of a refused comparison takes no origin (Rule 5.1, Rule 12.4, #2292)', () => {
+  const program = (mean: string, rnd = 'f * 2.'): string => `${USE}function hashU(x: f32): f32 {
+  return x * 0.5;
+}
+export function t(f: f32): f32 {
+  const half = vec2(0.5, 0.25) * f;
+  const rnd = ${rnd};
+  const reps = max(half + rnd, vec2(1.));
+  ${mean}
+  const per = reps / (half * 2.);
+  let k = 1.;
+  if (rnd >= mean) { k = 0.; }
+  return per.x * k;
+}
+`;
+  const BIT =
+    '"mean" is an integer by its bit operator, and this position takes an f32. Write "f32(mean)" for the float value.';
+
+  it.each(['f * 2.', 'f', 'hashU(f)', 'f32(3)', 'max(f, 2.)'])(
+    'refuses the integer at the comparison only, with rnd = %s',
+    (rnd) => {
+      bothRefuse(program('const mean = 1 | 2;', rnd), 'TS8003', BIT);
+    },
+  );
+
+  it('refuses the division of a tree once', () => {
+    bothRefuse(
+      program('const mean = (3 | 4) / 2;'),
+      'TS8003',
+      '"3 | 4" is an integer by its bit operator, and no operand of "(3 | 4) / 2" has a declared type, so the "/" does not say which division it is. Write "f32(3 | 4) / 2" for the float division.',
+    );
+  });
+
+  it('refuses a bit operator over a let once', () => {
+    bothRefuse(
+      program('let a = 3;\n  let mean = a | 4;'),
+      'TS8003',
+      'Type mismatch: cannot compare f32 and i32 — no implicit int/float conversion. Cast explicitly: f32(intVal) or i32(floatVal) / u32(floatVal).',
+    );
+  });
+
+  it('takes the program with the integer converted', () => {
+    bothTake(program('const mean = f32(1 | 2);'));
+  });
+});

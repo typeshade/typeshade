@@ -61,6 +61,7 @@ export {
   markExportedConstants,
 } from './abstract-const/exported.js';
 import { saysDivisionAgain } from './abstract-const/division-repeat.js';
+import { floatStored } from './abstract-const/float-valued.js';
 import { groupExecutions } from './abstract-const/trip-count.js';
 import { absOfI32Minimum, readingsSentenceOf } from './abstract-const/readings-sentence.js';
 import { provesI32Minimum } from './abstract-const/i32-minimum.js';
@@ -2643,13 +2644,15 @@ function fileTaint(sourceFile: ts.SourceFile): FileTaint {
     return true;
   };
   const looseTainted = new Set<string>();
+  const floats = floatStored(vars);
   for (let changed = true; changed;) {
     changed = false;
     for (const [id, other] of peers) {
       const d = declarationAt(id, sourceFile);
       if (d === undefined || !ts.isVariableDeclaration(d) || taint.pulled.get(d)?.includes(other))
         continue;
-      if (writtenTypeText(d, sourceFile) !== undefined || !reaches(other)) continue;
+      if (writtenTypeText(d, sourceFile) !== undefined || floats.has(d) || !reaches(other))
+        continue;
       taint.pulled.set(d, [...(taint.pulled.get(d) ?? []), other]);
       changed = !taint.vars.has(d) || changed;
       taint.vars.add(d);
