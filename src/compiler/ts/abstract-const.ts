@@ -1339,6 +1339,9 @@ const SHIFTS = new Set([
   ts.SyntaxKind.LessThanLessThanToken,
   ts.SyntaxKind.GreaterThanGreaterThanToken,
   ts.SyntaxKind.GreaterThanGreaterThanGreaterThanToken,
+  ts.SyntaxKind.LessThanLessThanEqualsToken,
+  ts.SyntaxKind.GreaterThanGreaterThanEqualsToken,
+  ts.SyntaxKind.GreaterThanGreaterThanGreaterThanEqualsToken,
 ]);
 
 interface FlowContext {
@@ -1504,7 +1507,7 @@ function flowScalars(
       op === ts.SyntaxKind.EqualsToken ||
       (op >= ts.SyntaxKind.FirstCompoundAssignment && op <= ts.SyntaxKind.LastCompoundAssignment)
     ) {
-      if (p.right === n) add(peerScalar(p.left, cx));
+      if (p.right === n) add(SHIFTS.has(op) ? 'int' : peerScalar(p.left, cx));
       return;
     }
     const other = p.left === n ? p.right : p.left;

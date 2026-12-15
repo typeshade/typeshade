@@ -178,3 +178,18 @@ export function t(ii: i32, vi: u32): f32 {
     );
   });
 });
+
+describe('the amount of a shift assignment asks an integer (Rule 5.1, #2301)', () => {
+  it('names the integer edit of a quotient that a >>= reads, and offers no f32 wrap', () => {
+    const source = `${USE}export function t(ii: i32): i32 {
+  let a = ii;
+  a >>= (5 | 0) / 2;
+  return a;
+}
+`;
+    bothRefuse(source, 'TS8003', [
+      'The compiler cannot prove that the u32 bits and the TypeScript value of "a" agree, so the ">>=" does not say which value it means. Write "let a: i32 = ii" for the i32 value.',
+      '"5 | 0" is an integer by its bit operator, and no operand of "(5 | 0) / 2" has a declared type, so the "/" does not say which division it is. Write "i32(5 | 0) / 2" for the integer division.',
+    ]);
+  });
+});
