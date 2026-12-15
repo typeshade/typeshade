@@ -14,6 +14,7 @@ export {
   type DeterminismEntry,
   type DeterminismKind,
 } from './core/passes/determinism.js';
+export { hostDeterminism, type HostDeterminismEntry } from './core/passes/determinism/host.js';
 export {
   compileTsSource,
   isTypeshadeSource,
