@@ -38,6 +38,8 @@ import {
   typeScriptBitOp,
   writtenBitTree,
   writtenNumber,
+  writtenResultText,
+  writtenTypeText,
 } from './abstract-const/written-syntax.js';
 import {
   floatPositionOperands,
@@ -49,6 +51,17 @@ import {
   regionOf,
   skipParenUp,
 } from './abstract-const/syntax-lookup.js';
+import { carriedParts, genericArgument } from './abstract-const/carried-parts.js';
+import { calleeAt, functionNamed } from './abstract-const/callee-at.js';
+import { TYPED_BUILTIN, writtenConversion } from './abstract-const/written-conversion.js';
+import { exportedConstant, exportedFunction } from './abstract-const/exported.js';
+export {
+  exportedConstant,
+  exportedConstantNames,
+  markExportedConstants,
+} from './abstract-const/exported.js';
+import { saysDivisionAgain } from './abstract-const/division-repeat.js';
+import { floatStored } from './abstract-const/float-valued.js';
 import { groupExecutions } from './abstract-const/trip-count.js';
 import { absOfI32Minimum, readingsSentenceOf } from './abstract-const/readings-sentence.js';
 import { provesI32Minimum } from './abstract-const/i32-minimum.js';
@@ -885,18 +898,8 @@ export function reportAbstractDivisions(
     return to;
   };
   const dropRepeats = (node: ts.Node): void => {
-    const [start, end] = [node.getStart(sourceFile), node.getEnd()];
     for (let i = diagnostics.length - 1; i >= 0; i--) {
-      const d = diagnostics[i]!;
-      if (
-        d.code === TS_CODES.TYPE_MISMATCH &&
-        d.category === 'error' &&
-        d.start <= start &&
-        d.start + d.length >= end &&
-        !d.message.includes(NO_DIVISION)
-      ) {
-        diagnostics.splice(i, 1);
-      }
+      if (saysDivisionAgain(diagnostics[i]!, node, sourceFile)) diagnostics.splice(i, 1);
     }
   };
   for (const { division, info, read } of outer) {
@@ -1303,34 +1306,10 @@ function constantBitRoot(e: ts.Expression): boolean {
   return BITWISE.has(k) && constNumber(n) !== undefined;
 }
 
-function writtenTypeText(
-  decl: { readonly type?: ts.TypeNode; readonly name: ts.Node },
-  sourceFile: ts.SourceFile,
-): string | undefined {
-  return hasNoWrittenType(decl, sourceFile) ? undefined : decl.type!.getText(sourceFile);
-}
-
-function writtenResultText(
-  fn: ts.SignatureDeclaration,
-  sourceFile: ts.SourceFile,
-): string | undefined {
-  return hasNoWrittenResult(fn, sourceFile) ? undefined : fn.type!.getText(sourceFile);
-}
-
 function scalarOfType(t: ShaderType | undefined): Scalar | undefined {
   if (t === undefined) return undefined;
   const s = t.kind === 'scalar' ? t.scalar : t.kind === 'vec' ? t.elem : undefined;
   return s === 'f32' || s === 'i32' || s === 'u32' ? s : undefined;
-}
-
-function functionNamed(
-  sourceFile: ts.SourceFile,
-  name: string,
-): ts.FunctionDeclaration | undefined {
-  for (const st of sourceFile.statements) {
-    if (ts.isFunctionDeclaration(st) && st.name?.text === name) return st;
-  }
-  return undefined;
 }
 
 function propertyScalar(sourceFile: ts.SourceFile, name: string): Scalar | undefined {
@@ -1358,6 +1337,9 @@ const SHIFTS = new Set([
   ts.SyntaxKind.LessThanLessThanToken,
   ts.SyntaxKind.GreaterThanGreaterThanToken,
   ts.SyntaxKind.GreaterThanGreaterThanGreaterThanToken,
+  ts.SyntaxKind.LessThanLessThanEqualsToken,
+  ts.SyntaxKind.GreaterThanGreaterThanEqualsToken,
+  ts.SyntaxKind.GreaterThanGreaterThanGreaterThanEqualsToken,
 ]);
 
 interface FlowContext {
@@ -1523,7 +1505,7 @@ function flowScalars(
       op === ts.SyntaxKind.EqualsToken ||
       (op >= ts.SyntaxKind.FirstCompoundAssignment && op <= ts.SyntaxKind.LastCompoundAssignment)
     ) {
-      if (p.right === n) add(peerScalar(p.left, cx));
+      if (p.right === n) add(SHIFTS.has(op) ? 'int' : peerScalar(p.left, cx));
       return;
     }
     const other = p.left === n ? p.right : p.left;
@@ -1549,48 +1531,6 @@ function flowScalars(
     add(peerScalar(p.whenTrue === n ? p.whenFalse : p.whenTrue, cx));
     return on(p);
   }
-}
-
-export function exportedConstant(d: ts.VariableDeclaration): boolean {
-  const statement = d.parent.parent;
-  if (!ts.isVariableStatement(statement) || !ts.isSourceFile(statement.parent)) return false;
-  return (
-    statement.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword) === true ||
-    programFileOf(d) !== 0 ||
-    (ts.isIdentifier(d.name) && exportedInProgram.get(statement.parent)?.has(d.name.text) === true)
-  );
-}
-
-const exportedInProgram = new WeakMap<ts.SourceFile, ReadonlySet<string>>();
-
-export function exportedConstantNames(sourceFile: ts.SourceFile): ReadonlySet<string> {
-  const out = new Set<string>();
-  for (const st of sourceFile.statements) {
-    if (!ts.isVariableStatement(st)) continue;
-    for (const d of st.declarationList.declarations) {
-      if (ts.isIdentifier(d.name) && exportedConstant(d)) out.add(d.name.text);
-    }
-  }
-  return out;
-}
-
-export function markExportedConstants(edited: ts.SourceFile, names: ReadonlySet<string>): void {
-  if (names.size > 0) exportedInProgram.set(edited, names);
-}
-
-function exportedFunction(f: ts.SignatureDeclaration, sourceFile: ts.SourceFile): boolean {
-  if (ts.getCombinedModifierFlags(f as ts.Declaration) & ts.ModifierFlags.Export) return true;
-  if (!ts.isFunctionDeclaration(f) || f.name === undefined) return false;
-  const name = f.name.text;
-  for (const st of sourceFile.statements) {
-    if (!ts.isExportDeclaration(st) || st.moduleSpecifier !== undefined) continue;
-    const clause = st.exportClause;
-    if (clause === undefined || !ts.isNamedExports(clause)) continue;
-    for (const spec of clause.elements) {
-      if ((spec.propertyName ?? spec.name).getText(sourceFile) === name) return true;
-    }
-  }
-  return false;
 }
 
 function typesFromUse(
@@ -2684,6 +2624,7 @@ function fileTaint(sourceFile: ts.SourceFile): FileTaint {
   visit(sourceFile);
   const reaches = (e: ts.Node): boolean => {
     if (untypedTreeSource(e)) return true;
+    if (writtenConversion(e)) return false;
     if (ts.isIdentifier(e)) {
       const d = declarationAt(e, sourceFile);
       if (d !== undefined && taint.vars.has(d)) return true;
@@ -2703,13 +2644,15 @@ function fileTaint(sourceFile: ts.SourceFile): FileTaint {
     return true;
   };
   const looseTainted = new Set<string>();
+  const floats = floatStored(vars);
   for (let changed = true; changed;) {
     changed = false;
     for (const [id, other] of peers) {
       const d = declarationAt(id, sourceFile);
       if (d === undefined || !ts.isVariableDeclaration(d) || taint.pulled.get(d)?.includes(other))
         continue;
-      if (writtenTypeText(d, sourceFile) !== undefined || !reaches(other)) continue;
+      if (writtenTypeText(d, sourceFile) !== undefined || floats.has(d) || !reaches(other))
+        continue;
       taint.pulled.set(d, [...(taint.pulled.get(d) ?? []), other]);
       changed = !taint.vars.has(d) || changed;
       taint.vars.add(d);
@@ -2871,7 +2814,7 @@ function taintedNode(node: ts.Node, sourceFile: ts.SourceFile): boolean {
   const taint = fileTaint(sourceFile);
   let result: boolean;
   if (untypedTreeSource(node)) result = true;
-  else if (ts.isNumericLiteral(node)) result = false;
+  else if (ts.isNumericLiteral(node) || writtenConversion(node)) result = false;
   else if (ts.isIdentifier(node)) {
     const d = declarationAt(node, sourceFile);
     const p = node.parent;
@@ -3049,7 +2992,6 @@ function storedReadings(
 }
 
 const VALUE_BUILTINS = new Set(['abs', 'min', 'max', 'clamp', 'sign']);
-const TYPED_BUILTIN = /^(f32|f16|f64|i32|u32|bool|vec[234][fiuh]?|mat[234](x[234])?[fh]?|array)$/;
 
 function readingsAt(n: ts.Expression, sourceFile: ts.SourceFile, w: ReadingWalk): Reading[] {
   const of = (e: ts.Expression): Reading[] => readingsOfNode(e, sourceFile, w);
@@ -3491,29 +3433,6 @@ export function reassignedAnywhere(d: ts.VariableDeclaration): boolean {
   });
 }
 
-function calleeAt(
-  name: string,
-  at: ts.Node,
-): ts.FunctionDeclaration | ts.ArrowFunction | ts.FunctionExpression | undefined {
-  for (let n: ts.Node | undefined = at.parent; n !== undefined; n = n.parent) {
-    if (ts.isBlock(n) || ts.isSourceFile(n)) {
-      for (const st of n.statements) {
-        if (ts.isFunctionDeclaration(st) && st.name?.text === name) return st;
-      }
-    }
-  }
-  const d = declarationOf(name, at);
-  if (
-    d !== undefined &&
-    ts.isVariableDeclaration(d) &&
-    d.initializer !== undefined &&
-    (ts.isArrowFunction(d.initializer) || ts.isFunctionExpression(d.initializer))
-  ) {
-    return d.initializer;
-  }
-  return undefined;
-}
-
 function writesResult(f: ts.SignatureDeclaration): boolean {
   const result = writtenResultText(f, f.getSourceFile());
   return result !== undefined && !(f.typeParameters ?? []).some((t) => t.name.text === result);
@@ -3606,49 +3525,6 @@ function memberNameTyped(name: string, sourceFile: ts.SourceFile): boolean {
     .map((id) => id.parent)
     .filter((p): p is ts.GetAccessorDeclaration => ts.isGetAccessorDeclaration(p))
     .every(writesResult);
-}
-
-function carriedParts(n: ts.Expression): readonly ts.Expression[] | undefined {
-  if (ts.isConditionalExpression(n)) return [n.whenTrue, n.whenFalse];
-  if (!ts.isCallExpression(n) || !ts.isIdentifier(n.expression)) return undefined;
-  const name = n.expression.text;
-  if (name === 'select' && n.arguments.length === 3) return n.arguments.slice(0, 2);
-  if (['abs', 'sign', 'min', 'max', 'clamp'].includes(name) && n.arguments.length > 0) {
-    return n.arguments;
-  }
-  return undefined;
-}
-
-function genericArgument(
-  f: ts.FunctionDeclaration,
-  call: ts.CallExpression,
-  sourceFile: ts.SourceFile,
-): ts.Expression | null | undefined {
-  const result = writtenResultText(f, sourceFile);
-  if (result === undefined || !(f.typeParameters ?? []).some((t) => t.name.text === result)) {
-    return undefined;
-  }
-  const at = f.parameters.findIndex(
-    (p) => p.type !== undefined && p.type.getText(sourceFile) === result,
-  );
-  const returns: ts.ReturnStatement[] = [...(f.body?.statements ?? [])].filter(
-    ts.isReturnStatement,
-  );
-  const param = f.parameters[at];
-  if (
-    param === undefined ||
-    !ts.isIdentifier(param.name) ||
-    returns.length === 0 ||
-    !returns.every(
-      (r) =>
-        r.expression !== undefined &&
-        ts.isIdentifier(skipParenNodes(r.expression)) &&
-        (skipParenNodes(r.expression) as ts.Identifier).text === (param.name as ts.Identifier).text,
-    )
-  ) {
-    return null;
-  }
-  return call.arguments[at] ?? null;
 }
 
 function inferredInteger(node: ts.Expression, depth: number): boolean {
