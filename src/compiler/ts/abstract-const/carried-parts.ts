@@ -1,6 +1,5 @@
 import ts from 'typescript';
-import { hasNoWrittenResult } from '../written-annotation.js';
-import { skipParenNodes } from './written-syntax.js';
+import { skipParenNodes, writtenResultText } from './written-syntax.js';
 
 export function carriedParts(n: ts.Expression): readonly ts.Expression[] | undefined {
   if (ts.isConditionalExpression(n)) return [n.whenTrue, n.whenFalse];
@@ -18,7 +17,7 @@ export function genericArgument(
   call: ts.CallExpression,
   sourceFile: ts.SourceFile,
 ): ts.Expression | null | undefined {
-  const result = hasNoWrittenResult(f, sourceFile) ? undefined : f.type!.getText(sourceFile);
+  const result = writtenResultText(f, sourceFile);
   if (result === undefined || !(f.typeParameters ?? []).some((t) => t.name.text === result)) {
     return undefined;
   }

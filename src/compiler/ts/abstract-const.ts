@@ -38,6 +38,8 @@ import {
   typeScriptBitOp,
   writtenBitTree,
   writtenNumber,
+  writtenResultText,
+  writtenTypeText,
 } from './abstract-const/written-syntax.js';
 import {
   floatPositionOperands,
@@ -1304,20 +1306,6 @@ function constantBitRoot(e: ts.Expression): boolean {
   return BITWISE.has(k) && constNumber(n) !== undefined;
 }
 
-function writtenTypeText(
-  decl: { readonly type?: ts.TypeNode; readonly name: ts.Node },
-  sourceFile: ts.SourceFile,
-): string | undefined {
-  return hasNoWrittenType(decl, sourceFile) ? undefined : decl.type!.getText(sourceFile);
-}
-
-function writtenResultText(
-  fn: ts.SignatureDeclaration,
-  sourceFile: ts.SourceFile,
-): string | undefined {
-  return hasNoWrittenResult(fn, sourceFile) ? undefined : fn.type!.getText(sourceFile);
-}
-
 function scalarOfType(t: ShaderType | undefined): Scalar | undefined {
   if (t === undefined) return undefined;
   const s = t.kind === 'scalar' ? t.scalar : t.kind === 'vec' ? t.elem : undefined;
@@ -2527,6 +2515,13 @@ function accessTainted(
     : taint.memberNames.has(p.name.text);
 }
 
+const writtenConversion = (n: ts.Node): boolean =>
+  ts.isCallExpression(n) &&
+  ts.isIdentifier(n.expression) &&
+  (WRITTEN_CONVERSION.test(n.expression.text) ||
+    (n.typeArguments !== undefined && TYPED_BUILTIN.test(n.expression.text))) &&
+  calleeAt(n.expression.text, n) === undefined;
+
 function fileTaint(sourceFile: ts.SourceFile): FileTaint {
   const memo = readingMemo(sourceFile);
   if (memo.taint !== undefined) return memo.taint;
@@ -2685,6 +2680,7 @@ function fileTaint(sourceFile: ts.SourceFile): FileTaint {
   visit(sourceFile);
   const reaches = (e: ts.Node): boolean => {
     if (untypedTreeSource(e)) return true;
+    if (writtenConversion(e)) return false;
     if (ts.isIdentifier(e)) {
       const d = declarationAt(e, sourceFile);
       if (d !== undefined && taint.vars.has(d)) return true;
@@ -2872,7 +2868,7 @@ function taintedNode(node: ts.Node, sourceFile: ts.SourceFile): boolean {
   const taint = fileTaint(sourceFile);
   let result: boolean;
   if (untypedTreeSource(node)) result = true;
-  else if (ts.isNumericLiteral(node)) result = false;
+  else if (ts.isNumericLiteral(node) || writtenConversion(node)) result = false;
   else if (ts.isIdentifier(node)) {
     const d = declarationAt(node, sourceFile);
     const p = node.parent;
@@ -3050,6 +3046,7 @@ function storedReadings(
 }
 
 const VALUE_BUILTINS = new Set(['abs', 'min', 'max', 'clamp', 'sign']);
+const WRITTEN_CONVERSION = /^(f32|f16|f64|i32|u32|bool|vec[234][fiuh]|mat[234](x[234])?[fh])$/;
 const TYPED_BUILTIN = /^(f32|f16|f64|i32|u32|bool|vec[234][fiuh]?|mat[234](x[234])?[fh]?|array)$/;
 
 function readingsAt(n: ts.Expression, sourceFile: ts.SourceFile, w: ReadingWalk): Reading[] {

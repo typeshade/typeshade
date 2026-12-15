@@ -1,0 +1,139 @@
+// Verifies: Rule 5.1 (docs/language-design.md; traced in reqs/).
+
+import { describe, expect, it } from 'vitest';
+import { bothRefuse, bothTake } from '../../testing/both-halves.js';
+import { compileModule } from '../../core/oracle.js';
+
+const USE = '"use typeshade";\n';
+
+const unpack = (
+  hq: string,
+  use: string,
+): string => `${USE}declare const cards: storage<array<vec4u>>;
+@vertex
+export function vs(vi: builtin<"vertex_index">): builtin<"position"> {
+  const rec = cards[vi];
+  const hq = ${hq};
+  ${use}
+  return vec4(hq * m, 0., 1.);
+}
+`;
+
+const MASKED = 'vec2(f32(rec.x & 255), f32(rec.y & 255)) / 255.';
+const MAX = 'const m = max(hq.x, hq.y);';
+
+const DEFENDED = (
+  extra: string,
+  rnd: string,
+): string => `${USE}declare const cards: storage<array<vec4u>>;
+function hashU(x: u32): f32 {
+  return f32(x >> 8) / 16777216.;
+}
+@vertex
+export function vs(vi: builtin<"vertex_index">): builtin<"position"> {
+  const rec = cards[vi];
+  const half = vec2(0.5, 0.25) * f32(vi);
+  const rnd = hashU(vi);
+  ${extra}
+  const per = reps / (half * 2.);
+  let k = 1.;
+  if (${rnd}) { k = 0.; }
+  return vec4(per * k, 0., 1.);
+}
+`;
+
+const reps = (declaration = 'const reps = max(half + rnd, vec2(1.));'): string => declaration;
+const issue2292 = (mean: string, repsLine = reps(), compare = 'rnd >= mean'): string =>
+  DEFENDED(`${repsLine}\n  const mean${mean};`, compare).replace('  const per', '  const per');
+
+describe('a written conversion ends the origin of its bits (Rule 5.1, #2291)', () => {
+  const rows: readonly (readonly [string, string])[] = [
+    ['as written', unpack(MASKED, MAX)],
+    ['min in place of max', unpack(MASKED, 'const m = min(hq.x, hq.y);')],
+    [
+      'a scale by 0.5 in place of the division',
+      unpack('vec2(f32(rec.x & 255), f32(rec.y & 255)) * 0.5', MAX),
+    ],
+    [
+      'the bits come from the parameter',
+      unpack('vec2(f32(vi & 255), f32((vi >> 8) & 255)) / 255.', MAX),
+    ],
+    ['a shift in place of the mask', unpack('vec2(f32(rec.x >> 8), f32(rec.y >> 8)) / 255.', MAX)],
+    ['no mask', unpack('vec2(f32(rec.x), f32(rec.y)) / 255.', MAX)],
+    ['no scale', unpack('vec2(f32(rec.x & 255), f32(rec.y & 255))', MAX)],
+    ['the sum in place of max', unpack(MASKED, 'const m = hq.x + hq.y;')],
+    ['a typed vec2u constructor', unpack('vec2f(f32(rec.x & 255), f32(rec.y & 255)) / 255.', MAX)],
+    [
+      'a typed constructor with an argument',
+      unpack('vec2<f32>(f32(rec.x & 255), f32(rec.y & 255)) / 255.', MAX),
+    ],
+    ['i32 conversions', unpack('vec2(f32(i32(rec.x & 255)), f32(i32(rec.y >> 8))) / 255.', MAX)],
+  ];
+  it.each(rows)('both halves take: %s', (_name, source) => {
+    bothTake(source);
+  });
+
+  it('takes the annotated form', () => {
+    bothTake(unpack(MASKED.replace('const', ''), MAX).replace('const hq =', 'const hq: vec2 ='));
+  });
+
+  it('compiles the issue program on the CPU oracle with the float values', () => {
+    const source = `${USE}export function t(x: u32, y: u32): f32 {
+  const hq = vec2(f32(x & 255), f32(y & 255)) / 255.;
+  const m = max(hq.x, hq.y);
+  return m + hq.x;
+}
+`;
+    const { result } = bothTake(source);
+    const cpu = compileModule(result.module, { precision: 'f32' });
+    const t = cpu.fns['t'] as (x: number, y: number) => number;
+    const unit = (n: number): number => Math.fround(n / 255);
+    expect(t(0x1ff, 7)).toBe(Math.fround(Math.max(unit(255), unit(7)) + unit(255)));
+    expect(t(3, 0x2fa)).toBe(Math.fround(Math.max(unit(3), unit(250)) + unit(3)));
+    expect(result.wgsl).toContain('f32((x & 255u))');
+  });
+});
+
+describe('a written conversion ends the origin of its bits (Rule 5.1, #2292)', () => {
+  const rows: readonly (readonly [string, string])[] = [
+    ['as written', issue2292(' = f32(rec.x & 15) / 16.')],
+    ['no division', issue2292(' = f32(rec.x & 15)')],
+    ['a scale in place of the division', issue2292(' = f32(rec.x & 15) * 0.0625')],
+    ['mean annotated', issue2292(': f32 = f32(rec.x & 15) / 16.')],
+    [
+      'reps annotated',
+      issue2292(' = f32(rec.x & 15) / 16.', 'const reps: vec2 = max(half + rnd, vec2(1.));'),
+    ],
+    ['no mask', issue2292(' = f32(rec.x) / 16.')],
+    ['the bits come from the parameter', issue2292(' = f32(vi & 15) / 16.')],
+    ['no max', issue2292(' = f32(rec.x & 15) / 16.', 'const reps = half + rnd;')],
+    ['the comparison removed', issue2292(' = f32(rec.x & 15) / 16.', reps(), 'rnd > 2.')],
+  ];
+  it.each(rows)('both halves take: %s', (_name, source) => {
+    bothTake(source);
+  });
+
+  it('takes select in place of the if', () => {
+    bothTake(
+      issue2292(' = f32(rec.x & 15) / 16.').replace(
+        'let k = 1.;\n  if (rnd >= mean) { k = 0.; }',
+        'const k = select(1., 0., rnd >= mean);',
+      ),
+    );
+  });
+});
+
+describe('a conversion of a tree whose readings differ stays refused (Rule 5.1)', () => {
+  const sentence = (text: string, bits: string, value: string): string =>
+    `"${text}" is ${bits} on its u32 bits and ${value} in TypeScript, so the "f32()" does not say which value it means. Write "i32(${text})" for the i32 value.`;
+
+  it('refuses the f32() of a signed tree, and the taint past a conversion does not hide it', () => {
+    const source = `${USE}export function t(vi: u32): f32 {
+  const a = 0xF0000000 | 0;
+  const b = f32(a + 1) / 16.;
+  return b;
+}
+`;
+    bothRefuse(source, 'TS8003', sentence('a + 1', '4026531841', '-268435455'));
+  });
+});
