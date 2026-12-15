@@ -3,7 +3,7 @@
 // Before change 0077 the CPU oracle had no texture memory: a texture read gave opaque black under
 // `gpuStubs`, and a store went nowhere (`GPU_STUBS` in `core/cpu-runtime.ts`). A kernel function
 // that takes a texture runs on the CPU tier through this file: a `CpuTexture` holds the texels of a
-// 2D texture in row order, as the bytes of its format, and the three builtins a kernel function
+// 2D texture, level by level in row order, as the bytes of its format, and the three builtins a kernel function
 // reaches it with, `textureLoad`, `textureStore` and `textureDimensions`, read and write them.
 //
 // A store converts the value as WebGPU converts it for the format: a float format keeps an `f32`, a
@@ -100,15 +100,15 @@ export interface CpuImageData {
 }
 
 /**
- * A 2D texture in the CPU tier's memory (change 0077): its texels in row order, each the bytes of
- * its format. It has the shape of a program runtime's `Texture`: `width`, `height`, `format`,
+ * A 2D texture in the CPU tier's memory (change 0077): its levels, each in row order, each texel the
+ * bytes of its format. It has the shape of a program runtime's `Texture`: `width`, `height`, `format`,
  * `read()`, `readFloats()` and `destroy()`.
  */
 export class CpuTexture {
   readonly format: string;
   readonly width: number;
   readonly height: number;
-  /** The texels, `n` channels to a texel, in row order. */
+  /** The texels of every level, level by level, `n` channels to a texel. */
   readonly texels: Texels;
   readonly levels: number;
   readonly #offsets: readonly number[];
@@ -124,6 +124,11 @@ export class CpuTexture {
   ) {
     const f = FORMATS[format];
     if (f === undefined) throw new TypeError(cpuFormatGap(format));
+    const most = Math.floor(Math.log2(Math.max(width, height, 1))) + 1;
+    if (!Number.isInteger(levels) || levels < 1 || levels > most)
+      throw new TypeError(
+        `A ${width} x ${height} CPU texture has 1 to ${most} mip levels; got ${String(levels)}.`,
+      );
     this.format = format;
     this.width = width;
     this.height = height;

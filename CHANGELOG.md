@@ -23,10 +23,7 @@ OD-6).
   level count. `textureLoad(t, c, level)` reads that level and `textureDimensions(t, level)` gives
   `max(1, size >> level)`, where both dropped the level before. A level past the last one reads the
   last level. `CpuMemoryTexture` exposes every level as kernel memory. Bundle budgets set to the
-  measured numbers: `typeshade/runtime` `bytes` +93, `split.initial` +210, `split.total` +210;
-  `typeshade/fuse` `bytes` +197, `split.initial` +4, `split.total` +182; `typeshade/algorithms`
-  `bytes` +169, `split.initial` +159, `split.total` +159; `typeshade/random` `bytes` +176,
-  `split.initial` +158, `split.total` +158. `EAGER_SLACK_BYTES` 6390 to 6401.
+  measured numbers, against `main`: `typeshade/runtime` `bytes` +190, `split.initial` +272, `split.total` +308; `typeshade/fuse` `bytes` +246, `split.total` +228; `typeshade/algorithms` `bytes` +232, `split.initial` +217, `split.total` +217; `typeshade/random` `bytes` +234, `split.initial` +217, `split.total` +217. `EAGER_SLACK_BYTES` 6390 to 6401.
 
 - **The texts of `Texture.write()` and a journey for it** (change 0050, step W3). Surface §15 and
   §69 and Rule 11.11 now say how `write(data, { layer, mipLevel, origin, size })` and the `layer`
