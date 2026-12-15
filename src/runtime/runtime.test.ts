@@ -1866,7 +1866,7 @@ describe("a texture's bytes and numbers (change 0028 item 5, Rule 11.11)", () =>
       expect(refusedFormats).toContain('bc1-rgba-unorm');
       expect(refusedFormats).toContain('depth24plus');
       for (const format of refusedFormats) {
-        const { fake, texture } = await setup(format);
+        const { fake, texture } = await setup(format, [120, 120]);
         expect(await refused(texture.read()), format).toBe(
           `read() cannot copy a ${format} texture back; it copies every uncompressed colour format and depth32float.`,
         );

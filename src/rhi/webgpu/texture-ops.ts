@@ -12,6 +12,8 @@ import type {
 import type { Device, Texture } from './types.js';
 import { checkLayer, checkMipLevel, checkRegion, checkRows, levelSize } from '../texture-region.js';
 import { texelBytesOf } from './texel-bytes.js';
+import { checkBlockWrite, checkCompressedDesc } from '../compressed/blocks.js';
+import { compressedFormatOf } from '../compressed/formats.js';
 
 const MAP_READ = 0x0001;
 const COPY_DST = 0x0008;
@@ -47,6 +49,8 @@ function checkMipLevelCount(desc: RhiTextureDesc, count: number): void {
 }
 
 export function createTexture(device: Device, desc: RhiTextureDesc): RhiTexture {
+  const compressed = compressedFormatOf(desc.format);
+  if (compressed !== undefined) checkCompressedDesc(compressed, desc);
   if (desc.mipLevelCount !== undefined) checkMipLevelCount(desc, desc.mipLevelCount);
   return handle(
     device.createTexture({
@@ -80,6 +84,11 @@ export function writeTexture(
     throw new TypeError(
       "write(): the host's texture has no COPY_DST usage. Add GPUTextureUsage.COPY_DST where the host makes it.",
     );
+  const compressed = compressedFormatOf(texture.format);
+  const blocks =
+    compressed === undefined
+      ? undefined
+      : checkBlockWrite(compressed, texture, region, data.byteLength);
   const texel = texelBytesOf(texture.format);
   if (texel !== undefined)
     checkRows(texel, bytesPerRow, width, height, data.byteLength, 'writeTexture');
@@ -90,8 +99,8 @@ export function writeTexture(
       ...textureCopyOrigin(origin, layer),
     },
     data,
-    { bytesPerRow },
-    [width, height, 1],
+    blocks === undefined ? { bytesPerRow } : { bytesPerRow, rowsPerImage: blocks.rowsPerImage },
+    blocks === undefined ? [width, height, 1] : [blocks.width, blocks.height, 1],
   );
 }
 
