@@ -231,6 +231,9 @@ export class TextureImpl implements Texture {
   get handle(): RhiTexture {
     return this.#gpu;
   }
+  get rhi(): RhiDevice {
+    return this.device;
+  }
   get destroyed(): boolean {
     return this.#destroyed;
   }

@@ -19,7 +19,7 @@ export function recordPass(
   record: (pass: RenderPass) => void,
 ): () => Promise<void> {
   const rhi = d.rhi;
-  checkViewTargets(targets, (t) => t instanceof GlTextureImpl);
+  checkViewTargets(targets, (t) => t instanceof GlTextureImpl && t.rhi === rhi);
   const plan = passOf(targets, {
     isTexture: (t) => t instanceof GlTextureImpl || t instanceof TextureViewImpl,
     isCanvas: (t) => rhi.fromNative('canvas', t) !== undefined,

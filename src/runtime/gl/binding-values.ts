@@ -49,12 +49,13 @@ export function storageOf(
   v: unknown,
   b: PackBinding,
   where: string,
+  rhi?: RhiDevice,
 ): Extract<Given, { kind: 'storage' }> {
   if (b.resource.textureDim === '2d-array')
     throw new TypeError(
       `${where} is an array, and a Texture of the WebGL2 runtime is 2D: the WebGL2 tier binds a texture_storage_2d_array to no texture yet.`,
     );
-  foreignView(v, (t) => t instanceof GlTextureImpl, where);
+  foreignView(v, (t) => t instanceof GlTextureImpl && (rhi === undefined || t.rhi === rhi), where);
   const view = v instanceof TextureViewImpl ? v : undefined;
   const texture = view === undefined ? v : view.texture;
   if (!(texture instanceof GlTextureImpl))

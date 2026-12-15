@@ -177,7 +177,7 @@ export class GlComputePipelineImpl implements ComputePipeline {
         continue;
       }
       if (b.resource.resourceKind === 'storage-texture') {
-        out.set(b.name, storageOf(v, b, where));
+        out.set(b.name, storageOf(v, b, where, this.program.rt.rhi));
         continue;
       }
       if (b.resource.resourceKind === 'sampler') {

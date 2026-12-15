@@ -293,3 +293,65 @@ describe('a TextureView as a pass target on the CPU tier, read back by level', (
     }
   });
 });
+
+describe('a TextureView of a texture of another device of the same tier is refused', () => {
+  it('on two WebGPU devices, as a pass target and as a binding', async () => {
+    const mine = await webgpu();
+    const other = await webgpu();
+    try {
+      const theirs = other.device.texture(BASE).view(LEVEL(1));
+      expect(() => mine.device.frame().pass({ color: [theirs] }, noop)).toThrow(
+        new TypeError(FOREIGN('pass(): colour target 0')),
+      );
+      const own = mine.device.texture(BASE).view(LEVEL(1));
+      expect(() => mine.device.frame().pass({ color: [own] }, noop)).not.toThrow();
+      const rhi = recordingRhi().rhi;
+      const t = new TextureImpl(rhi, BASE);
+      const view = t.view(LEVEL(1));
+      const sampled = { resource: {} } as never;
+      expect(() => boundResource(view, 'Binding tex', sampled, recordingRhi().rhi)).toThrow(
+        new TypeError(FOREIGN('Binding tex')),
+      );
+      expect(boundResource(view, 'Binding tex', sampled, rhi)).toHaveProperty('view');
+    } finally {
+      await mine.device.dispose();
+      await other.device.dispose();
+    }
+  });
+
+  it('on two WebGL2 contexts, as a pass target, a texture and a storage texture', async () => {
+    const mine = await createDevice({ device: fakeGl().gl });
+    const other = await createDevice({ device: fakeGl().gl });
+    try {
+      const theirs = other.texture(BASE).view(LEVEL(1));
+      expect(() => mine.frame().pass({ color: [theirs] }, noop)).toThrow(
+        new TypeError(FOREIGN('pass(): colour target 0')),
+      );
+      expect(() =>
+        mine.frame().pass({ color: [mine.texture(BASE).view(LEVEL(1))] }, noop),
+      ).not.toThrow();
+    } finally {
+      await mine.dispose();
+      await other.dispose();
+    }
+    const a = recordingRhi().rhi;
+    const b = recordingRhi().rhi;
+    const t = new GlTextureImpl(new GlDrawing(a), { ...BASE, storage: true });
+    const view = t.view(LEVEL(1));
+    const binding = { resource: { textureDim: '2d', storageFormat: 'rgba8unorm' } } as never;
+    expect(() => textureOf(b, view, 'Binding tex')).toThrow(new TypeError(FOREIGN('Binding tex')));
+    expect(textureOf(a, view, 'Binding tex')).toBe(t.handle);
+    expect(() => storageOf(view, binding, 'Binding dst', b)).toThrow(
+      new TypeError(FOREIGN('Binding dst')),
+    );
+    expect(storageOf(view, binding, 'Binding dst', a)).toMatchObject({ level: 1 });
+  });
+});
+
+describe('a value that is no texture passes through boundResource', () => {
+  it('is left to the caller', () => {
+    const sampled = { resource: {} } as never;
+    expect(boundResource({}, 'Binding tex', sampled)).toBeUndefined();
+    expect(boundResource(7, 'Binding tex', sampled)).toBeUndefined();
+  });
+});

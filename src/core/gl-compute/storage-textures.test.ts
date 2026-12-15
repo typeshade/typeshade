@@ -59,4 +59,20 @@ describe('the storage texture of a pass program, by level (change 0177, M3)', ()
     imageIn(gl as never, {} as never, PROGRAM, image({}), MEMORY);
     expect(calls.filter((c) => c.startsWith('texParameteri('))).toEqual([]);
   });
+
+  it('sets the whole range again before it unbinds the texture, also when the draw fails', () => {
+    const fake = fakeGl({ returns: { getError: () => 1282 } });
+    expect(() =>
+      imageIn(fake.gl as never, {} as never, PROGRAM, image({ level: 2, levels: 4 }), MEMORY),
+    ).toThrow();
+    const sets = fake.calls.filter((c) => c.startsWith('texParameteri('));
+    expect(sets.slice(-2)).toEqual([
+      'texParameteri(TEXTURE_2D,TEXTURE_BASE_LEVEL,0)',
+      'texParameteri(TEXTURE_2D,TEXTURE_MAX_LEVEL,3)',
+    ]);
+    const restore = fake.calls.indexOf(sets.at(-1)!);
+    expect(
+      fake.calls.findIndex((c, i) => i > restore && c === 'bindTexture(TEXTURE_2D,null)'),
+    ).toBeGreaterThan(restore);
+  });
 });

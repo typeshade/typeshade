@@ -7,7 +7,7 @@ import { GlSamplerImpl } from './sampler.js';
 export function textureOf(rhi: RhiDevice, v: unknown, where: string): RhiTexture {
   if (v instanceof GlTextureImpl) return v.handle;
   if (v instanceof TextureViewImpl) {
-    foreignView(v, (t) => t instanceof GlTextureImpl, where);
+    foreignView(v, (t) => t instanceof GlTextureImpl && t.rhi === rhi, where);
     return (v.texture as GlTextureImpl).handle;
   }
   const host = typeof v === 'object' && v !== null ? rhi.fromNative('texture', v) : undefined;

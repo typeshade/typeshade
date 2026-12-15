@@ -99,6 +99,7 @@ void main() {
   gl.samplerParameteri(nearest, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
   gl.samplerParameteri(nearest, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
   const target = arr ? gl.TEXTURE_2D_ARRAY : gl.TEXTURE_2D;
+  const levels = t.levels ?? 1;
   try {
     gl.useProgram(program);
     plainState(gl);
@@ -112,7 +113,6 @@ void main() {
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
     gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
     gl.viewport(0, 0, W, mem.h);
-    const levels = t.levels ?? 1;
     if (levels > 1) {
       gl.texParameteri(target, gl.TEXTURE_BASE_LEVEL, t.level ?? 0);
       gl.texParameteri(target, gl.TEXTURE_MAX_LEVEL, t.level ?? 0);
@@ -122,12 +122,12 @@ void main() {
       gl.uniform1ui(gl.getUniformLocation(program, 'u_layer'), l);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
+    drawn(gl, `${p.entry}'s read of storage texture '${t.name}'`);
+  } finally {
     if (levels > 1) {
       gl.texParameteri(target, gl.TEXTURE_BASE_LEVEL, 0);
       gl.texParameteri(target, gl.TEXTURE_MAX_LEVEL, levels - 1);
     }
-    drawn(gl, `${p.entry}'s read of storage texture '${t.name}'`);
-  } finally {
     gl.bindSampler(0, null);
     gl.bindTexture(target, null);
     gl.deleteSampler(nearest);
