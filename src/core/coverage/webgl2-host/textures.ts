@@ -158,24 +158,24 @@ export const TEXTURES_ROWS: readonly Row[] = [
       'webgl:WebGL2RenderingContextOverloads.compressedTexSubImage2D',
     ],
     evidence:
-      'src/runtime/texture-layout.ts#layoutOf (read cannot copy a compressed format); changes/0050-texture-write.md:165, 187 (write refuses a compressed format, and no write of compressed blocks)',
-    note: 'the runtime makes no compressed texture and uploads none; a texture the host makes is bound as is (src/runtime/resources.ts:208-212; `GlDevice.fromNative` of `src/rhi/webgl2.ts`)',
+      'src/rhi/compressed/formats.ts#COMPRESSED_FORMATS; src/rhi/compressed/held.ts#heldFamilies; src/runtime/device/texture-compression.ts#checkCompressedTexture; src/core/texture-write.ts#writeBlocks',
+    note: 'device.textureCompression lists the families the device holds, device.texture() makes a sampled texture of a BC, ETC2, EAC or ASTC name of a held family and texture.write() writes whole blocks into a region of one level (change 0186); read() refuses a compressed format (src/runtime/texture-layout.ts#layoutOf); a texture the host makes is still bound as is',
     webgpu: andGap(
-      raw(
-        'GPUTexture',
-        'a BC, ETC2 or ASTC texture the host makes is bound as is (src/runtime/resources.ts:211)',
+      typed(
+        'journeys/compressed-texture/journey.mjs',
+        'the runtime requests texture-compression-bc, -etc2 and -astc when the adapter has them; known blocks of each held family are written, drawn into an rgba8unorm target and read back within 8 in 255; the refusals and the report are pinned by src/runtime/device-texture-compression.test.ts',
       ),
       6,
-      'no upload path; changes/0050-texture-write.md:187 excludes a write of compressed blocks',
+      'texture-compression-bc-sliced-3d, texture-compression-astc-sliced-3d and texture-compression-unaligned are not requested, a compressed texture is not 3D, layered or a target, and a decode to rgba8unorm on a device without the family is later work (change 0186, Scope; OD-11)',
       637,
     ),
     webgl2: andGap(
-      raw(
-        'WebGLTexture',
-        'a compressed texture the host makes is bound as is (`GlDevice.fromNative` of `src/rhi/webgl2.ts`)',
+      typed(
+        'journeys/compressed-texture/journey.mjs',
+        'texStorage2D with the compressed internal format and compressedTexSubImage2D of the six extensions; known blocks of each held family are written, drawn into an rgba8unorm target and read back within 8 in 255, and scripts/compressed-row-order.ts holds the row order of BC1 and ASTC blocks',
       ),
       6,
-      'no upload path; changes/0050-texture-write.md:187 excludes a write of compressed blocks',
+      'compressedTexImage3D, compressedTexSubImage3D, WEBGL_compressed_texture_etc1 and WEBGL_compressed_texture_pvrtc are not here, a layered or 3D compressed texture is not here, and a context that holds part of BC reports no bc (change 0186, Scope; OD-15)',
       637,
     ),
   },

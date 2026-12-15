@@ -2293,6 +2293,28 @@ declaration; the WGSL was always fine, which is exactly why nothing caught it.
 refused rather than emitted: WGSL rejects it and GLSL ES 3.00 silently rounds, so the two
 targets would disagree about the same source. That is the rule the EDSL raises `SD0015` for.
 
+**A compressed texture binds as a float texture** (change 0186). A host makes it with `device.texture()`
+and writes its blocks with `texture.write()` (§69). The module declares the same `texture_2d<f32>` as for
+any filterable float texture, and names no format. A sample or a load returns the decoded texel, the
+colour of an sRGB format in linear space, as for `rgba8unorm-srgb`.
+
+```ts
+"use typeshade";
+
+declare const rock: texture_2d<f32>;
+declare const smp: sampler;
+
+@fragment
+export function fs(uv: location<0, vec2>): vec4 {
+  return textureSample(rock, smp, uv);
+}
+```
+
+```ts
+const rock = device.texture({ size: [256, 256], format: 'astc-8x8-unorm' });
+rock.write(blocks); // 32 × 32 blocks of 16 bytes
+```
+
 **A host fills the layers of a texture, and a shader loads them** (change 0050). A texture that a
 shader loads or samples gets its texels from the host with `texture.write(data, { layer, origin, size })`
 of `typeshade/runtime` (§69). The call copies bytes into one layer and one region of the texture. A
@@ -11102,8 +11124,9 @@ await frame.submit(); // console lines print here
 - **The device** is the host's (`createDevice({ device })`, never destroyed), or one the Device
   requests with the features and limits `programs` need and the limits `createDevice({ limits })` names
   (change 0051); `device.native` is it either way (`null` on the CPU tier), and `device.limits`
-  reports its limits. `createRuntime()` and `runtime()` are deprecated (change 0174): open a device
-  with `createDevice()` and keep the object.
+  reports its limits. `device.textureCompression` lists the families of compressed texture formats
+  that it holds (below). `createRuntime()` and `runtime()` are deprecated (change 0174): open a
+  device with `createDevice()` and keep the object.
 - **The tier** is `device.tier`, `'webgpu'`, `'webgl2'` or `'cpu'` (change 0054). Given a device, the Device
   runs on the tier it belongs to: a `GPUDevice` or a `WebGL2RenderingContext`. Given none, it
   tries the tiers of `createDevice({ prefer })` in order, `['webgpu', 'webgl2', 'cpu']` by default;
@@ -11536,7 +11559,8 @@ await frame.submit(); // console lines print here
   `byteLength`, and ignores the element type. It copies them at the call, so the host may reuse its
   array when `write()` returns.
 
-  `write()` takes the uncompressed colour formats. These are refused with a `TypeError`, before the
+  `write()` takes the uncompressed colour formats, and the compressed formats as blocks (below). These are
+  refused with a `TypeError`, before the
   call reaches the tier, and the refused call leaves the texture as it was:
 
   - `data` that is no `ArrayBufferView`, or that has another length than the region takes;
@@ -11599,6 +11623,53 @@ await frame.submit(); // console lines print here
   atlas.write(layer2Bytes, { layer: 2 }); // the whole of layer 2: 256 × 256 × 4 bytes
   atlas.write(tile, { layer: 2, origin: [64, 64], size: [32, 32] }); // a 32 × 32 tile of layer 2
   const layer2 = await atlas.read({ layer: 2 }); // layer 2, tightly packed
+  ```
+- **A host makes a texture of compressed blocks, and chooses its files before it fetches** (change
+  0186). `device.textureCompression` is a read-only list of the families that the device holds, in
+  the order `'bc'`, `'etc2'`, `'astc'`, and it is known when `createDevice()` resolves. A family is
+  held on WebGPU when the device has `texture-compression-bc`, `-etc2` or `-astc`. On WebGL2,
+  `'etc2'` and `'astc'` each come from one extension, and `'bc'` only when `WEBGL_compressed_texture_s3tc`,
+  `WEBGL_compressed_texture_s3tc_srgb`, `EXT_texture_compression_rgtc` and `EXT_texture_compression_bptc`
+  are all present, so that the word means the same on both GPU tiers. The CPU tier reports `[]`.
+  A device that the runtime requests asks for each of the three features its adapter has, and never
+  requires one. A `GPUDevice` or a context that the host hands in reports what it was made with.
+
+  `device.texture({ size, format, mipLevelCount })` takes the BC, ETC2, EAC and ASTC names of WebGPU
+  (52 names, with the `-srgb` form where there is one) for a held family. The width and the height of
+  level 0 are multiples of the block. The texture is sampled and written, and nothing else. It takes
+  no `storage`, no `sampleCount` above 1 and no `dimension: '3d'`. A pass refuses it as a target,
+  and `read()` and `readFloats()` refuse it. The host writes each level.
+
+  `write(data, { mipLevel, origin, size })` takes whole blocks, row by row, the top row first on both
+  GPU tiers: `ceil(width / blockWidth) × ceil(height / blockHeight) × the bytes of a block`, exactly.
+  `origin` falls on a block edge. `size` falls on a block edge or reaches the edge of the level, so a
+  level of 2 × 2 texels of a 4 × 4 format is one block. The shader does not change: the texture binds
+  where a module declares a `texture_2d<f32>`, and a sampler filters it.
+
+  Each refusal is a `TypeError` before the tier is called, and `src/runtime/device-texture-compression.test.ts`
+  pins its words:
+
+  - a format of a family the device does not hold: `texture(): bc7-rgba-unorm is not supported yet on this
+    device (Rule 11.11). It holds astc.` The last sentence names the families that the device holds,
+    or says `It holds no compressed format.`, which is all the CPU tier says. A WebGL2 context that has S3TC
+    and not the other BC extensions makes BC1 to BC3 and says `It holds part of bc (bc1-rgba-unorm, bc2-rgba-unorm, bc3-rgba-unorm).`;
+  - a size that is not in multiples of the block, `storage`, `sampleCount` and `dimension: '3d'`;
+  - `Runtime.texture()` of a compressed format, as "not supported yet" on a program runtime, since only
+    `device.texture()` makes one;
+  - a `write()` whose region cuts a block, or whose data has another length than the region takes.
+
+  A decode to `rgba8unorm` on a device that lacks the family is later work (OD-11). A host
+  that lacks the family fetches an uncompressed format, which takes 16 times the memory of ASTC 8x8.
+
+  ```ts
+  const family = ['astc', 'bc', 'etc2'].find((f) => device.textureCompression.includes(f));
+  const format = family
+    ? { astc: 'astc-8x8-unorm', bc: 'bc7-rgba-unorm', etc2: 'etc2-rgb8unorm' }[family]
+    : 'rgba8unorm'; // no family: fetch an uncompressed file
+  const rock = device.texture({ size: [2048, 2048], format, mipLevelCount: 12 });
+  rock.write(await fetchBlocks(`rock.${family}.0`)); // level 0, whole
+  rock.write(await fetchBlocks(`rock.${family}.3`), { mipLevel: 3 });
+  rock.write(page, { origin: [512, 256], size: [136, 136] }); // one page of blocks
   ```
 - **What a host writes, and what it may leave out.** The JSDoc of `RenderState`, `PassTargets`,
   `Geometry`, `TextureOptions` and `SamplerOptions` gives each field's default, which the API
@@ -11679,8 +11750,93 @@ await frame.submit(); // console lines print here
   below 0 when the pass runs. They use the text `geometry.baseVertex ${n} gives the index ${i} a
   value below 0.` The flat-input path is the one without `WEBGL_provoking_vertex`, and it turns
   the indices also when the extension exists. With the extension and no flat-input path, the
-  driver owns an index below 0. Rule 11.11 holds the rule. The offsets inside an indirect record
-  belong to change 0185.
+  driver owns an index below 0. Rule 11.11 holds the rule. An indirect record gives the same
+  four members (next item).
+- **A draw that reads its counts from a record (change 0185).** A `Geometry` may give
+  `{ indirect, offset? }` in place of `count` and `instances`. `indirect` is a `Buffer<u32>` that
+  holds one draw record, and `offset` is the element of `indirect` where the record starts (0 when
+  omitted). `offset` counts elements, not bytes, as in change 0075. A compute entry of the same
+  frame can write the record, and the pass reads it after that dispatch, with no read between them:
+
+  ```ts
+  frame.dispatch(cull, { clusters, view, record }, groups);
+  frame.pass(targets, (pass) => pass.draw(rocks, bindings, { indirect: record }));
+  await frame.submit();
+  ```
+
+  The record has the layout of WebGPU. It is four `u32` elements, or five when `indices` is given:
+
+  | Element | Without `indices` | With `indices`       |
+  | ------- | ----------------- | -------------------- |
+  | 0       | vertex count      | index count          |
+  | 1       | instance count    | instance count       |
+  | 2       | first vertex      | first index          |
+  | 3       | first instance    | base vertex (signed) |
+  | 4       |                   | first instance       |
+
+  The base vertex is an `i32` that a `Buffer<u32>` holds as its two's-complement bits: the host
+  writes -1 as `0xffffffff`. A record with a vertex count or an instance count of 0 draws nothing, after the same refusals as a direct draw with those numbers.
+  `vertices` and `indices` are the same members as in a direct draw. A `Geometry` with `indirect`
+  takes none of `count`, `instances`, `firstVertex`, `firstIndex`, `baseVertex` or `firstInstance`:
+  the record holds them. The type of `Geometry` refuses the mix.
+
+  `draw()` refuses with a `TypeError`, before it records:
+
+  - `indirect` with `count`, `instances` or one of the four offsets of a direct draw:
+    `the geometry gives indirect and ${key}. An indirect draw reads its counts from the record.`
+  - an `indirect` that is not a `Buffer<u32>`:
+    `geometry.indirect takes a Buffer<u32>. Got ${value}.` or `Got a Buffer of ${element}.`
+  - a `Buffer` of another owner: `geometry.indirect belongs to ${a}, and a draw of ${b} takes the
+    Buffers of ${b}.` A `Device` takes the `Buffer`s of `device.array()`, and a draw of
+    `createRuntime()` takes those of `array()`.
+  - a disposed `Buffer`: `geometry.indirect: this Buffer was disposed; make a new one with array().`
+  - an `offset` that is not a whole number of 0 or more:
+    `geometry.offset takes a whole number of elements. Got ${value}.`
+  - a record that passes the end of the `Buffer`:
+    `geometry.offset ${offset}: the record takes ${n} elements, and the Buffer has ${length}.`
+  - a record `Buffer` that the same draw binds as a storage `Buffer` that its fragment entry writes:
+    `geometry.indirect is also binding "${name}". WebGPU cannot read a record from a buffer that the
+    same draw binds as storage, so pass another Buffer.` A read-only storage or uniform binding of
+    the same `Buffer` is not refused. Another draw of the same pass that binds the record as
+    `read_write` storage is a WebGPU validation error that this check does not see.
+
+  `draw()` does not read the contents of the record. What each tier does with them:
+
+  - **WebGPU** records `drawIndirect` or `drawIndexedIndirect` on the resident `GPUBuffer` of the
+    `Buffer`, with the byte offset 4 × `offset`. The GPU reads the record, and nothing comes back to
+    the host. A `Buffer` that an earlier `frame.dispatch` wrote is the same `GPUBuffer`, and the draw
+    does not upload over it. A host copy that is newer goes to the device with `queue.writeBuffer`
+    when `draw()` records. So a host `set()` between `draw()` and `submit()` is not seen. A record
+    whose first instance is not 0 needs the device feature `indirect-first-instance`, which
+    `createDevice({ features: ['indirect-first-instance'] })` requests. A device without it draws
+    nothing for that record. WebGPU gives the host no way to see the record, so the runtime cannot
+    say so. This is a divergence between devices of WebGPU. No `target` row exists for it yet: a
+    separate proposal adds a row kind for a host member (change 0185, V13). What a record whose
+    counts pass the vertex buffer or the index buffer does on WebGPU is not measured yet.
+  - **The CPU tier** calls the same two members of its RHI. `draw()` writes the host copy into a
+    pooled buffer, so the CPU tier matches WebGPU: a host `set()` between `draw()` and `submit()` is
+    not seen. It draws the first vertex, first index, base vertex and first instance of the record.
+    It refuses the counts past the vertex buffer or the index buffer when the pass runs, with the
+    text of the CPU tier for a direct draw, for example `The indexed draw reads 3 indices from 4,
+    past the index buffer's 6.` The pool rounds up the size of its buffer, so a slice of an index
+    buffer that passes the end by less than the rounding is not seen.
+  - **WebGL2** reads the host copy of the `Buffer` when the pass runs, after it brings that copy up
+    to date from the device, and then draws as the direct draw does with the same numbers: the same
+    uniform for the first instance, the same extension or rebased copy of the indices for the base
+    vertex, and the same refusals. A host `set()` between `draw()` and `submit()` is seen. When a
+    pass program wrote the record, the copy comes from a read of pixels, which waits for the GPU.
+    So the draw keeps its meaning and loses the gain. A record whose counts pass the buffers is
+    refused when the pass runs: `the record asks for ${n} ${what}, and the ${buffer} has ${length}.`
+    `${n}` is the end of the range (the first vertex or first index plus the count), `${what}` is
+    `vertices` or `indices`, `${buffer}` is `vertex buffer` or `index buffer`, and the length counts
+    elements.
+
+  The order differs between the tiers, and this is defined. A draw sees the record as `draw()`
+  uploaded it on WebGPU and on the CPU tier, and as the host holds it when the pass runs on WebGL2.
+  Write the record before `draw()` and do not change it from the host before `submit()`, and the
+  three tiers agree. The escape hatch `RenderPipeline.draw` takes the same `Geometry`, with and
+  without `host.encoder`. This form has no run of records in one call, and it takes no host
+  `GPUBuffer` as `indirect`: `RenderPass.raw` (Rule 11.17) is the escape hatch.
 - **The console.** `load(m, { console: true })` selects `m.console` or `m.variants.console` without
   an emitter or IR. Only `m.console` enables recording by default; an optional variant remains
   quiet. `console: false` disables recording in either form. A program loaded to record binds a console buffer for each dispatch and draw, and

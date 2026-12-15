@@ -125,7 +125,7 @@ class DeviceImpl implements Device {
     this.#own = own;
     this.#free = new FreePool(poolBytes, (slot) => this.#drop(slot));
     this.label = `Device #${++count}`;
-    this.#frames = new FrameLayer(this.label, makeRuntime, this.#host?.refuse);
+    this.#frames = new FrameLayer(this, makeRuntime, this.#host?.refuse);
     this.limits = gpu === null ? Object.freeze({}) : reportOf(gpu).limits;
     this.lost = lostOf(gpu, this.#host);
     this.owner = Object.freeze({
