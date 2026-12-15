@@ -118,7 +118,6 @@ export class GlRenderPipelineImpl implements RenderPipeline {
           }.`,
         );
     const binds: Bind[] = [];
-    const held: RhiBuffer[] = [];
     const residents: ResidentArrayState[] = [];
     for (const s of this.built.slots) {
       const b = s.binding;
@@ -166,10 +165,8 @@ export class GlRenderPipelineImpl implements RenderPipeline {
         decide(state, layoutKind(layout), where, hostSite);
         residents.push(state);
         const pack = () => packed(layout, state.host, b.name, where);
-        const upload = () =>
-          d.uploaded(state, 'data', pack, (size) =>
-            rhi.createBuffer({ size, usage: ['storage', 'copy-dst'], elem }),
-          );
+        const makeStorage = (size: number) =>
+          rhi.createBuffer({ size, usage: ['storage', 'copy-dst'], elem });
         const settled = d.settled(state);
         if (s.kind === 'block') {
           const bytes = settled ? once(pack) : pack;
@@ -178,7 +175,9 @@ export class GlRenderPipelineImpl implements RenderPipeline {
             resource: (made) => ({ buffer: fresh(rhi, made, 'uniform', bytes()) }),
           });
         } else {
-          const buffer = settled ? d.taking(upload, held) : upload;
+          const buffer = settled
+            ? d.uploadedNow(state, 'data', pack, makeStorage)
+            : () => d.uploaded(state, 'data', pack, makeStorage);
           binds.push({ index: s.index, resource: () => ({ buffer: buffer() }) });
         }
         continue;
@@ -191,8 +190,8 @@ export class GlRenderPipelineImpl implements RenderPipeline {
         }),
       });
     }
-    const vertices = this.#vertices(geometry, entry, held);
-    const indices = this.#indices(geometry, entry, held);
+    const vertices = this.#vertices(geometry, entry);
+    const indices = this.#indices(geometry, entry);
     for (const g of [geometry.vertices, geometry.indices, geometry.indirect]) {
       const state = residentState(g);
       if (state !== undefined) residents.push(state);
@@ -209,14 +208,6 @@ export class GlRenderPipelineImpl implements RenderPipeline {
     const { pipeline, layout } = this.built;
     const run = (p: RhiRenderPass): void => {
       const made: RhiBuffer[] = [];
-      try {
-        drawOnce(p, made);
-      } finally {
-        for (const o of made) rhi.destroyBuffer(o);
-        d.release(held);
-      }
-    };
-    const drawOnce = (p: RhiRenderPass, made: RhiBuffer[]): void => {
       p.setPipeline(pipeline);
       p.setBindGroup(
         0,
@@ -234,28 +225,24 @@ export class GlRenderPipelineImpl implements RenderPipeline {
       if (isIndirect(geometry))
         drawHostRecord(p, geometry, record ?? readHostRecord(geometry, stride, () => false));
       else drawDirect(p, geometry);
+      for (const o of made) rhi.destroyBuffer(o);
     };
     return { run, residents };
   }
 
-  #vertices(
-    geometry: Geometry,
-    entry: PackEntry,
-    held: RhiBuffer[],
-  ): ((made: RhiBuffer[]) => RhiBuffer) | undefined {
+  #vertices(geometry: Geometry, entry: PackEntry): ((made: RhiBuffer[]) => RhiBuffer) | undefined {
     if (this.vs.vertex === undefined) return undefined;
     const v = geometry.vertices;
     if (v === undefined)
       throw new TypeError(
         `"${this.vs.name}"${at(this.vs)} reads vertex attributes; the geometry gives no vertices.`,
       );
-    return bufferSource(this.d, v, 'vertices', entry, held);
+    return bufferSource(this.d, v, 'vertices', entry);
   }
 
   #indices(
     geometry: Geometry,
     entry: PackEntry,
-    held: RhiBuffer[],
   ): ((made: RhiBuffer[]) => { buffer: RhiBuffer; format: 'uint16' | 'uint32' }) | undefined {
     const idx = geometry.indices;
     if (idx === undefined) return undefined;
@@ -263,7 +250,7 @@ export class GlRenderPipelineImpl implements RenderPipeline {
     if (residentState(idx) !== undefined || ArrayBuffer.isView(idx)) {
       const format =
         residentState(idx) !== undefined || idx instanceof Uint32Array ? 'uint32' : 'uint16';
-      const source = bufferSource(d, idx, 'indices', entry, held);
+      const source = bufferSource(d, idx, 'indices', entry);
       return (made) => ({ buffer: source(made), format });
     }
     const host = idx as { readonly buffer: object; readonly format: 'uint16' | 'uint32' };

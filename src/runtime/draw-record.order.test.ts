@@ -228,7 +228,7 @@ describe('the device buffers that WebGL2 draws take when draw() records (OD-15)'
     expect(fake.of('drawArraysInstanced')).toHaveLength(2);
   });
 
-  it('gives a draw of an earlier frame the host copy as of its draw() after a later frame took another', async () => {
+  it('shares the device buffer of a Buffer between two frames, as WebGPU does', async () => {
     const { fake, device, pipeline, target } = await setup();
     const buffer = device.array(new Float32Array(vertices));
     const first = device.frame();
@@ -240,8 +240,43 @@ describe('the device buffers that WebGL2 draws take when draw() records (OD-15)'
     await first.submit();
     await second.submit();
     const floats = floatsUploaded(fake.uploads);
-    expect(floats).toContainEqual(Array.from(vertices));
     expect(floats).toContainEqual(Array.from(next));
+    expect(floats).not.toContainEqual(Array.from(vertices));
+  });
+
+  it('destroys the replaced buffer when the draw that recorded it was skipped by a sample mask', async () => {
+    const { fake, device, target } = await setup();
+    const masked = await device
+      .load(manifestOf())
+      .render({ ...TARGETS, multisample: { mask: 0 } } as never);
+    const buffer = device.array(new Float32Array(vertices));
+    const frame = device.frame();
+    frame.pass({ color: [target] }, (p) => {
+      p.draw(masked, RED, { count: 3, vertices: buffer });
+      buffer.set(MORE);
+      p.draw(masked, RED, { count: 3, vertices: buffer });
+    });
+    await frame.submit();
+    expect(fake.of('deleteBuffer')).toHaveLength(1);
+  });
+
+  it('destroys the replaced buffer when a draw is refused after the buffer was taken', async () => {
+    const deletions = async (refused: boolean) => {
+      const { fake, device, pipeline, target } = await setup();
+      const buffer = device.array(new Float32Array(vertices));
+      const indices = { buffer: 'not a buffer', format: 'uint32' } as never;
+      const frame = device.frame();
+      frame.pass({ color: [target] }, (p) => {
+        if (refused)
+          expect(() => p.draw(pipeline, RED, { count: 3, vertices: buffer, indices })).toThrow();
+        else p.draw(pipeline, RED, { count: 3, vertices: buffer });
+        buffer.set(MORE);
+        p.draw(pipeline, RED, { count: 3, vertices: buffer });
+      });
+      await frame.submit();
+      return fake.of('deleteBuffer').length;
+    };
+    expect(await deletions(true)).toBe((await deletions(false)) - 1);
   });
 
   it('takes the indices as draw() recorded them', async () => {
@@ -283,5 +318,40 @@ describe('a host set() of a uniform Buffer between draw() and submit() on WebGL2
       .map((u) => Array.from(new Float32Array(u.buffer, u.byteOffset, 4)));
     expect(words).toContainEqual([1, 0, 0, 1]);
     expect(words).not.toContainEqual([9, 9, 9, 9]);
+  });
+});
+
+describe('the length that an indirect record is checked against on WebGL2 (OD-15)', () => {
+  it('follows a vertex Buffer that a call of the frame writes before the pass runs', async () => {
+    const fake = fakeGl();
+    const device = await createDevice({ device: fake.gl });
+    const pipeline = await device.load(manifestOf()).render(TARGETS);
+    const target = device.texture({ size: [2, 2], format: 'rgba8unorm' });
+    const buffer = device.array(new Float32Array(vertices));
+    const indirect = device.array(new Uint32Array([6, 1, 0, 0]));
+    const frame = device.frame() as unknown as {
+      record(run: () => void, written: object[]): void;
+      pass: (t: object, r: (p: RenderPass) => void) => void;
+      submit(): Promise<unknown>;
+    };
+    frame.record(() => {
+      residentState(buffer)!.host = new Float32Array(12);
+    }, [residentState(buffer)!]);
+    frame.pass({ color: [target] }, (p) => p.draw(pipeline, RED, { vertices: buffer, indirect }));
+    await frame.submit();
+    expect(fake.of('drawArraysInstanced')).toEqual(['drawArraysInstanced(TRIANGLES,0,6,1)']);
+  });
+
+  it('is the length when draw() recorded, for a vertex Buffer that only the host writes', async () => {
+    const fake = fakeGl();
+    const device = await createDevice({ device: fake.gl });
+    const pipeline = await device.load(manifestOf()).render(TARGETS);
+    const target = device.texture({ size: [2, 2], format: 'rgba8unorm' });
+    const buffer = device.array(new Float32Array(vertices));
+    const indirect = device.array(new Uint32Array([6, 1, 0, 0]));
+    const frame = device.frame();
+    frame.pass({ color: [target] }, (p) => p.draw(pipeline, RED, { vertices: buffer, indirect }));
+    buffer.set(new Float32Array(12));
+    await expect(frame.submit()).rejects.toThrow('the record asks for 6 vertices');
   });
 });

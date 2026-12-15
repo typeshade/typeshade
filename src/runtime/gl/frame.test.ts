@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { residentState } from '../../core/resident.js';
 import { fakeGl } from '../../rhi/webgl2-fake-gl.js';
 import { array } from '../../runtime.js';
@@ -28,5 +28,24 @@ describe('a frame of the WebGL2 runtime and the Buffers that its calls write (OD
     expect(rt.drawing.settled(state)).toBe(false);
     await expect(frame.submit()).rejects.toThrow('failed');
     expect(rt.drawing.settled(state)).toBe(true);
+  });
+
+  it('keeps the marks of a submitted frame until its calls have run', async () => {
+    const { rt, state } = setup();
+    const unregister = vi.spyOn(FinalizationRegistry.prototype, 'unregister');
+    try {
+      const frame = new GlFrameImpl(rt.drawing);
+      let finish: () => void = () => undefined;
+      frame.record(() => new Promise<void>((resolve) => (finish = resolve)), [state]);
+      const done = frame.submit();
+      expect(unregister).toHaveBeenCalledWith(frame);
+      expect(rt.drawing.settled(state)).toBe(false);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      finish();
+      await done;
+      expect(rt.drawing.settled(state)).toBe(true);
+    } finally {
+      unregister.mockRestore();
+    }
   });
 });

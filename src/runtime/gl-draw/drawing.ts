@@ -12,8 +12,6 @@ export class GlDrawing {
   >();
 
   readonly #writing = new Map<ResidentArrayState, number>();
-  readonly #users = new Map<RhiBuffer, number>();
-  readonly #retired = new Set<RhiBuffer>();
 
   constructor(readonly rhi: RhiDevice) {}
 
@@ -42,23 +40,14 @@ export class GlDrawing {
     };
   }
 
-  taking(upload: () => RhiBuffer, held: RhiBuffer[]): () => RhiBuffer {
-    const buffer = upload();
-    this.#users.set(buffer, (this.#users.get(buffer) ?? 0) + 1);
-    held.push(buffer);
-    return () => buffer;
-  }
-
-  release(held: readonly RhiBuffer[]): void {
-    for (const buffer of held) {
-      const left = this.#users.get(buffer)! - 1;
-      if (left > 0) {
-        this.#users.set(buffer, left);
-        continue;
-      }
-      this.#users.delete(buffer);
-      if (this.#retired.delete(buffer)) this.rhi.destroyBuffer(buffer);
-    }
+  uploadedNow(
+    state: ResidentArrayState,
+    as: string,
+    pack: () => ArrayBufferView,
+    make: (size: number) => RhiBuffer,
+  ): () => RhiBuffer {
+    this.uploaded(state, as, pack, make);
+    return () => this.uploads.get(state)!.get(as)!.buffer;
   }
 
   guard(): RhiTextureView {
@@ -81,14 +70,10 @@ export class GlDrawing {
     if (hit !== undefined && hit.version === state.version) return hit.buffer;
     const bytes = pack();
     let buffer = hit?.buffer;
-    if (buffer !== undefined && this.#users.has(buffer)) {
-      this.#retired.add(buffer);
-      buffer = undefined;
-    } else if (buffer !== undefined && buffer.size !== bytes.byteLength) {
-      this.rhi.destroyBuffer(buffer);
-      buffer = undefined;
+    if (buffer === undefined || buffer.size !== bytes.byteLength) {
+      if (buffer !== undefined) this.rhi.destroyBuffer(buffer);
+      buffer = make(bytes.byteLength);
     }
-    buffer ??= make(bytes.byteLength);
     this.rhi.writeBuffer(buffer, 0, bytes);
     byKind.set(as, { buffer, version: state.version });
     return buffer;

@@ -11846,12 +11846,14 @@ await frame.submit(); // console lines print here
   The order of a host write and the draw is the same on the three tiers for a `Buffer` that the host
   alone writes. A draw sees every such `Buffer` that it reads, the record included, as the host held
   it when `draw()` recorded. A host `set()` between `draw()` and `submit()` is not seen by that draw.
-  A `Buffer` that a call writes before the draw is the exception: the draw sees what that call wrote.
-  On WebGL2 three more cases keep the read when the pass runs, so a host `set()` is still seen
-  there: a `set()` that waits behind queued calls, a `Buffer` that a call wrote and `read()` has not
-  brought back, and a `Buffer` whose newest contents are on the device. On WebGL2 and on the CPU
-  tier each draw keeps its own copy. On WebGPU two draws that read one `Buffer` share its device
-  buffer, so a `set()` between the two `draw()` calls shows the later copy to both. The escape hatch `RenderPipeline.draw` takes the same `Geometry`, with and
+  Two cases keep the read when the pass runs on WebGL2, and a host `set()` is seen in them: a
+  `Buffer` that a call of the same frame writes before the draw (the draw sees what that call
+  wrote), and a `set()` that waits behind queued calls. In the other cases that make WebGL2 read
+  when the pass runs (a call wrote the `Buffer` and `read()` has not brought it back, or its newest
+  contents are on the device) `set()` throws, so no host write reaches the draw. Draws that read
+  one `Buffer` share its device buffer on WebGPU and on WebGL2: when a `set()` comes between two
+  `draw()` calls, in one pass or in two frames, both draws show the later copy. The CPU tier takes a
+  pooled buffer for each `draw()`, so each draw there shows its own copy of the record. The escape hatch `RenderPipeline.draw` takes the same `Geometry`, with and
   without `host.encoder`. This form has no run of records in one call, and it takes no host
   `GPUBuffer` as `indirect`: `RenderPass.raw` (Rule 11.17) is the escape hatch.
 - **The console.** `load(m, { console: true })` selects `m.console` or `m.variants.console` without

@@ -19,7 +19,7 @@ export class GlFrameImpl implements Frame {
   #submitted = false;
 
   constructor(private readonly drawing: GlDrawing) {
-    abandoned.register(this, this.#releases);
+    abandoned.register(this, this.#releases, this);
   }
 
   get encoder(): object {
@@ -74,6 +74,7 @@ export class GlFrameImpl implements Frame {
 
   async runNow(): Promise<void> {
     this.#submitted = true;
+    abandoned.unregister(this);
     try {
       for (const run of this.#runs) await run();
     } finally {
@@ -87,6 +88,7 @@ export class GlFrameImpl implements Frame {
         new TypeError('This frame was submitted already; make a new one with rt.frame().'),
       );
     this.#submitted = true;
+    abandoned.unregister(this);
     const runs = this.#runs;
     const releases = this.#releases;
     const written = [...this.#written];

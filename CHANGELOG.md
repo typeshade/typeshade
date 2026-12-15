@@ -536,11 +536,11 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
   OD-15 and OD-11; H1, V1 of the I1 record of change 0185). A host `set()` of a resident `Buffer`
   between `draw()` and `submit()` was seen by the WebGL2 draw, and not by WebGPU or the CPU tier. It
   holds for the indirect record, the vertices, the indices and the storage and uniform bindings. The
-  three tiers now agree for a `Buffer` that the host alone writes. A `Buffer` that a
-  `frame.dispatch` of the frame or a queued call writes, a `set()` that waits behind queued calls,
-  and a `Buffer` with a call written and not read back are still read when the pass runs. Each
-  WebGL2 draw keeps its own device buffer when the contents differ (a lease count in `GlDrawing`);
-  WebGPU shares one buffer per `Buffer`. Surface §69 and Rule 11.11 say so. Bundle budgets
+  three tiers now agree for a `Buffer` that the host alone writes. A `Buffer` that a call of the
+  frame writes before the draw, and a `set()` that waits behind queued calls, are still read when
+  the pass runs. WebGL2 and WebGPU share one device buffer per `Buffer`, so two draws with a `set()`
+  between their `draw()` calls both show the later copy; a resize between them no longer binds a
+  deleted buffer. Surface §69 and Rule 11.11 say so. Bundle budgets
   set to the measured size (OD-18, ceilings hold, reference `4fba116`): `typeshade/runtime` bytes
   215934 to 216478 (+544, ceiling 221482), split initial 77527 to 77559 (+32, ceiling 79117), split
   total 217566 to 218172 (+606, ceiling 223122), measured on `main` `a5503d3` and on this change.
