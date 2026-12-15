@@ -19,6 +19,7 @@ import { rebasedIndices } from './rebased-indices.js';
 import { setFirstInstance } from './first-instance.js';
 import { glVertexFormat } from './vertex-format.js';
 import { levelSize } from './texture-ops.js';
+import { refuseCompressedTarget } from '../compressed/blocks.js';
 
 function bindTexture(gl: GL, unit: number, tex: WebGLTexture, sampler: WebGLSampler): void {
   gl.activeTexture(gl.TEXTURE0 + unit);
@@ -71,6 +72,7 @@ export class GlRenderPass implements RhiRenderPass {
     const gl = (this.#gl = s.gl);
     this.#colour = desc.colorAttachments.map((a) => {
       const t = (a.view as GlView).texture;
+      refuseCompressedTarget(t.format);
       return {
         tex: t.screen ? 'screen' : t.native!,
         kind: t.fmt?.kind ?? 'float',

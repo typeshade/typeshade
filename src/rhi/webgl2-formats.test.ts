@@ -50,7 +50,6 @@ const UNSUPPORTED = [
   'r32unorm',
   'r8float',
   'rgba8snorm-srgb',
-  'bc1-rgba-unorm',
   'rgb9e5ufloat',
   'stencil8',
   'nonsense',
