@@ -354,4 +354,51 @@ describe('the length that an indirect record is checked against on WebGL2 (OD-15
     buffer.set(new Float32Array(12));
     await expect(frame.submit()).rejects.toThrow('the record asks for 6 vertices');
   });
+
+  const lengths = async (words: number[], first: number, second: number, onIndices: boolean) => {
+    const fake = fakeGl();
+    const device = await createDevice({ device: fake.gl });
+    const pipeline = await device.load(manifestOf()).render(TARGETS);
+    const target = device.texture({ size: [2, 2], format: 'rgba8unorm' });
+    const buffer = onIndices
+      ? device.array(new Uint32Array(first))
+      : device.array(new Float32Array(first));
+    const indirect = device.array(new Uint32Array(words));
+    const frame = device.frame();
+    const geometry = onIndices
+      ? { vertices: new Float32Array(12), indices: buffer, indirect }
+      : { vertices: buffer, indirect };
+    frame.pass({ color: [target] }, (p) => {
+      p.draw(pipeline, RED, geometry as never);
+      buffer.set((onIndices ? new Uint32Array(second) : new Float32Array(second)) as never);
+      p.draw(pipeline, RED, { ...geometry, indirect: undefined, count: 1 } as never);
+    });
+    return { fake, done: frame.submit() };
+  };
+
+  it('is the length of the vertex buffer that the pass binds when a later draw shrinks it', async () => {
+    const { done } = await lengths([6, 1, 0, 0], 12, 2, false);
+    await expect(done).rejects.toThrow(
+      'the record asks for 6 vertices, and the vertex buffer has 1.',
+    );
+  });
+
+  it('is the length of the vertex buffer that the pass binds when a later draw grows it', async () => {
+    const { fake, done } = await lengths([6, 1, 0, 0], 6, 12, false);
+    await done;
+    expect(fake.of('drawArraysInstanced')).toContain('drawArraysInstanced(TRIANGLES,0,6,1)');
+  });
+
+  it('is the length of the index buffer that the pass binds when a later draw shrinks it', async () => {
+    const { done } = await lengths([6, 1, 0, 0, 0], 6, 2, true);
+    await expect(done).rejects.toThrow(
+      'the record asks for 6 indices, and the index buffer has 2.',
+    );
+  });
+
+  it('is the length of the index buffer that the pass binds when a later draw grows it', async () => {
+    const { fake, done } = await lengths([6, 1, 0, 0, 0], 3, 12, true);
+    await done;
+    expect(fake.of('drawElementsInstanced')[0]).toContain('TRIANGLES,6,');
+  });
 });

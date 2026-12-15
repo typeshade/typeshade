@@ -11841,7 +11841,8 @@ await frame.submit(); // console lines print here
     refused when the pass runs: `the record asks for ${n} ${what}, and the ${buffer} has ${length}.`
     `${n}` is the end of the range (the first vertex or first index plus the count), `${what}` is
     `vertices` or `indices`, `${buffer}` is `vertex buffer` or `index buffer`, and the length counts
-    elements.
+    elements of the buffer that the pass binds: the `Buffer` as the last `draw()` that reads it
+    recorded it.
 
   The order of a host write and the draw is the same on the three tiers for a `Buffer` that the host
   alone writes. A draw sees every such `Buffer` that it reads, the record included, as the host held
@@ -11853,7 +11854,9 @@ await frame.submit(); // console lines print here
   contents are on the device) `set()` throws, so no host write reaches the draw. Draws that read
   one `Buffer` share its device buffer on WebGPU and on WebGL2: when a `set()` comes between two
   `draw()` calls, in one pass or in two frames, both draws show the later copy. The CPU tier takes a
-  pooled buffer for each `draw()`, so each draw there shows its own copy of the record. The escape hatch `RenderPipeline.draw` takes the same `Geometry`, with and
+  pooled buffer of the record for each `draw()`, so each draw there shows its own copy of the
+  record. It takes no other resident `Buffer` yet: a vertex, index or binding `Buffer` of a draw on
+  the CPU tier throws (V2 of the I2 record of change 0185). The escape hatch `RenderPipeline.draw` takes the same `Geometry`, with and
   without `host.encoder`. This form has no run of records in one call, and it takes no host
   `GPUBuffer` as `indirect`: `RenderPass.raw` (Rule 11.17) is the escape hatch.
 - **The console.** `load(m, { console: true })` selects `m.console` or `m.variants.console` without

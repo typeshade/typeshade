@@ -540,10 +540,10 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
   frame writes before the draw, and a `set()` that waits behind queued calls, are still read when
   the pass runs. WebGL2 and WebGPU share one device buffer per `Buffer`, so two draws with a `set()`
   between their `draw()` calls both show the later copy; a resize between them no longer binds a
-  deleted buffer. Surface §69 and Rule 11.11 say so. Bundle budgets
+  deleted buffer. The counts of an indirect record are checked against the buffer that the pass binds. Surface §69 and Rule 11.11 say so. Bundle budgets
   set to the measured size (OD-18, ceilings hold, reference `4fba116`): `typeshade/runtime` bytes
-  215934 to 216478 (+544, ceiling 221482), split initial 77527 to 77559 (+32, ceiling 79117), split
-  total 217566 to 218172 (+606, ceiling 223122), measured on `main` `a5503d3` and on this change.
+  215934 to 216432 (+498, ceiling 221482), split initial 77527 to 77563 (+36, ceiling 79117), split
+  total 217566 to 218102 (+536, ceiling 223122), measured on `main` `a5503d3` and on this change.
 
 - **A vertex shader that reads `instance_index` has a WebGL2 program again** (bug fix, change 0188 step D3). The manifest check of the WebGL2 stage refused each program whose GLSL declares `typeshade_first_instance`, so the manifest held no WebGL2 program for such a vertex entry. The check now skips that one name, which the RHI sets before each draw. Bundle budget set to the measured size (OD-18, ceiling holds): `typeshade/emit` bytes, split initial and split total 132805 to 132812 (ceiling 136636).
 

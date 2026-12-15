@@ -92,14 +92,20 @@ export class GlFrameImpl implements Frame {
     const runs = this.#runs;
     const releases = this.#releases;
     const written = [...this.#written];
-    const done = kernelQueue.run(async () => {
-      try {
-        for (const run of runs) await run();
-      } finally {
-        for (const release of releases) release();
-      }
-      return { console: [] };
-    });
+    let done: ReturnType<typeof kernelQueue.run<{ console: never[] }>>;
+    try {
+      done = kernelQueue.run(async () => {
+        try {
+          for (const run of runs) await run();
+        } finally {
+          for (const release of releases) release();
+        }
+        return { console: [] };
+      });
+    } catch (err) {
+      for (const release of releases) release();
+      throw err;
+    }
     done.then(
       () => written.forEach((s) => (s.error = undefined)),
       (err: unknown) => written.forEach((s) => (s.error = err)),

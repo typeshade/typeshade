@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { residentState } from '../../core/resident.js';
+import { kernelQueue, residentState } from '../../core/resident.js';
 import { fakeGl } from '../../rhi/webgl2-fake-gl.js';
 import { array } from '../../runtime.js';
 import { GlRuntimeImpl } from '../gl.js';
@@ -46,6 +46,21 @@ describe('a frame of the WebGL2 runtime and the Buffers that its calls write (OD
       expect(rt.drawing.settled(state)).toBe(true);
     } finally {
       unregister.mockRestore();
+    }
+  });
+
+  it('releases the marks when submit() throws before the frame is queued', () => {
+    const { rt, state } = setup();
+    const run = vi.spyOn(kernelQueue, 'run').mockImplementation(() => {
+      throw new TypeError('refused');
+    });
+    try {
+      const frame = new GlFrameImpl(rt.drawing);
+      frame.record(() => undefined, [state]);
+      expect(() => frame.submit()).toThrow('refused');
+      expect(rt.drawing.settled(state)).toBe(true);
+    } finally {
+      run.mockRestore();
     }
   });
 });

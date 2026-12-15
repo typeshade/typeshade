@@ -19,7 +19,7 @@ import {
 import type { RhiBindResource, RhiBuffer, RhiRenderPass } from '../../rhi/rhi.js';
 import type { GlDrawing } from './drawing.js';
 import { checkGeometry, drawDirect, isIndirect, snapshotGeometry } from '../geometry.js';
-import { drawHostRecord, readHostRecord } from './host-record.js';
+import { boundLengths, drawHostRecord, readHostRecord } from './host-record.js';
 import { indirectState } from '../indirect-geometry.js';
 import { checkGlGeometryLimits } from './geometry-limits.js';
 import { notPassRefusal } from '../program/host-pass-encoder.js';
@@ -197,13 +197,9 @@ export class GlRenderPipelineImpl implements RenderPipeline {
       if (state !== undefined) residents.push(state);
     }
     const stride = this.vs.vertex?.arrayStride;
-    const record =
+    const words =
       isIndirect(geometry) && d.settled(indirectState(geometry))
-        ? readHostRecord(
-            geometry,
-            stride,
-            (g) => residentState(g) === undefined || d.settled(residentState(g)!),
-          )
+        ? readHostRecord(geometry)
         : undefined;
     const { pipeline, layout } = this.built;
     const run = (p: RhiRenderPass): void => {
@@ -223,7 +219,12 @@ export class GlRenderPipelineImpl implements RenderPipeline {
       if (blend !== undefined) p.setBlendConstant(blend);
       if (reference !== undefined) p.setStencilReference(reference);
       if (isIndirect(geometry))
-        drawHostRecord(p, geometry, record ?? readHostRecord(geometry, stride, () => false));
+        drawHostRecord(
+          p,
+          geometry,
+          words ?? readHostRecord(geometry),
+          boundLengths(geometry, stride, { vertices: vb, indices: ib?.buffer }),
+        );
       else drawDirect(p, geometry);
       for (const o of made) rhi.destroyBuffer(o);
     };
