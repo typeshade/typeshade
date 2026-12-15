@@ -19,7 +19,6 @@ OD-6).
 
 ### Added
 
-- **The bundle ceilings are set again** (change 0177, milestone 4; OD-18, amended 2026-12-14). `bun run bake:bundle-ceiling` ran on the merge commit `1e68445d6` of 2026-12-15 (reference of `scripts/bundle-ceiling.json`), because the `typeshade/runtime` `split.initial` of 75469 passed its ceiling of 73738. Ceilings, before to after: `typeshade/runtime` bytes 214921 to 220126, split.initial 73738 to 77733, split.total 216675 to 221680; `typeshade/fuse` bytes 135181 to 135200, split.initial 18451 to 18449, split.total 135699 to 135705; `typeshade/algorithms` bytes 74514 to 74523, split.initial 71931 to 71958, split.total 73722 to 73750; `typeshade/random` bytes 55158 to 55164, split.initial 54272 to 54300, split.total 54696 to 54723; `typeshade/emit` is unchanged.
 - **A texture fills its mip levels** (change 0177, milestone 4). `texture.generateMipmaps()` and
   `frame.generateMipmaps(texture)` fill levels 1 and up from level 0 on the three tiers. A texel of a
   level is the mean of the texels of the level before it that it covers, taken on each axis alone,
@@ -35,8 +34,8 @@ OD-6).
   `createRenderPipelineSync`, because a frame records into an encoder that cannot wait for a
   pipeline, and the WebGL2 render pass restores the level range of a ranged view when it ends.
   `SamplerImpl` moves to `src/runtime/sampler-impl.ts`. Bundle (OD-18), measured on 2026-12-15 on
-  the merge of the M3 branch with `origin/main` `dbecd5d7d`: `typeshade/runtime` `bytes` 210565 to 213726 (+3161), `split.initial` 72715 to 75434 (+2719),
-  `split.total` 212256 to 215178 (+2922). The eager-chunk slack is set from 6411 to 6397, the measured number.
+  the merge with `main` at `0341263e` (changes 0186 C3 and 0185 I1): `typeshade/runtime` `bytes` 212064 to 215032 (+2968), `split.initial` 74126 to 76813 (+2687),
+  `split.total` 213733 to 216624 (+2891). The eager-chunk slack is set from 6453 to 6441, the measured number.
 - **A `TextureView` is a pass target and a binding** (change 0177, milestone 3). `PassTargets.color`
   and `DepthAttachment.target` take a `Texture` or a `TextureView` of exactly one level, and the pass
   has the size of that level. A sampled binding takes a view of any range, and a storage binding
@@ -53,6 +52,25 @@ OD-6).
   `split.initial` 69836 to 69863 (+27), `split.total` 71575 to 71602 (+27). `typeshade/random`
   `bytes` 53552 to 53558 (+6), `split.initial` 52692 to 52719 (+27), `split.total` 53103 to 53130
   (+27). No ceiling is passed.
+- **The bundle ceilings are set again** (change 0186, step C3; OD-18, amended 2026-12-14). `bun run bake:bundle-ceiling` ran on the merge commit `d030c3be4` of 2026-12-15 (reference of `scripts/bundle-ceiling.json`), because the `typeshade/runtime` `split.initial` of 73896 passed its ceiling of 73738. Ceilings, before to after: `typeshade/runtime` bytes 214921 to 218116, split.initial 73738 to 76112, split.total 216675 to 219860; `typeshade/emit` unchanged; `typeshade/fuse` bytes 135181 to 135504, split.initial 18451 to 18501, split.total 135699 to 136048; `typeshade/algorithms` bytes 74514 to 74852, split.initial 71931 to 72261, split.total 73722 to 74052; `typeshade/random` bytes 55158 to 55514, split.initial 54272 to 54616, split.total 54696 to 55040.
+- **`device.textureCompression` and compressed textures on the host** (change 0186, step C3). A
+  `Device` reports the families of compressed formats it holds (`'bc'`, `'etc2'`, `'astc'`), from
+  `rhi.caps.hasFeature`: the three `texture-compression-*` features on WebGPU, the extensions on
+  WebGL2 (`'bc'` needs all four BC extensions), and `[]` on the CPU tier and on a device made
+  without the features. The device that `createDevice()`, `configure()` and `createRuntime()`
+  request asks for each compression feature its adapter offers. `device.texture()` makes a
+  compressed texture of a held family, sampled and written only, and `texture.write()` writes whole
+  blocks and levels. A family the device lacks, a size that is not whole blocks, `storage`,
+  `sampleCount` and `dimension: '3d'`, a cut block and a data length are refused with pinned
+  texts, and `Runtime.texture()` refuses a compressed format. The WebGPU frame `pass()` refuses a
+  compressed target at the call. Measured on 2026-12-15 on the merge with `main` at `e5b0c851`
+  (changes 0177 M3 and 0185 I1): `typeshade/runtime` rises by 1209 bytes (`bytes` 210855 to 212064),
+  1193 in `split.initial` (72933 to 74126) and 1225 in `split.total` (212508 to 213733); `typeshade/fuse`
+  by 295, 49 and 333 (to 131558, 17963, 132086), `typeshade/algorithms` by 319, 294 and 294 (to
+  72672, 70157, 71896), `typeshade/random` by 340, 307 and 307 (to 53898, 53026, 53437). The
+  slack of the eager chunk rises by 42 bytes (6411 to 6453). The `split.initial` of 73896 on the merge with `955e9674` passed
+  its ceiling of 73738, so the ceilings are set again (the entry below; OD-18, amended
+  2026-12-14).
 - **Compressed blocks on the WebGL2 RHI** (change 0186, step C2). The WebGL2 RHI asks for the six
   compression extensions (`WEBGL_compressed_texture_s3tc`, `_s3tc_srgb`,
   `EXT_texture_compression_bptc`, `_rgtc`, `WEBGL_compressed_texture_etc`, `_astc`), makes a
@@ -296,6 +314,15 @@ format: 'rgba8unorm' }, smooth: { magFilter: 'linear' } } })`. Bundle budgets se
 - **The `typeshade/runtime` bytes budget is 209727** (change 0185, step I0, #2297). On `main` `4110311`
   the moves of step I0 measure 209727 bytes, 8 over the budget of 209719. The budget is set to the
   measured size (OD-18), under the ceiling of 211389. `split.initial` and `split.total` keep their budgets.
+- **The `typeshade/runtime` budgets for the RHI members of an indirect draw** (change 0185, step I1).
+  `RhiRenderPass` gains `drawIndirect` and `drawIndexedIndirect`, and the CPU RHI reads the record when
+  its pass runs. Measured on 2026-12-15 on `main` `955e967` with step I1: `bytes` 210855 (budget 210565
+  before), `split.initial` 72933 (72715), `split.total` 212508 (212256). Each budget is set to the
+  measured size (OD-18), under the ceilings 214921, 73738 and 216675.
+- **The `typeshade/runtime` bytes budget is 206999** (change 0185, step I0, #2297). On `main` `730d709`
+  (after change 0186 C1) the moves of step I0 measure 206999 bytes, 31 over the budget of 206968. The
+  budget is set to the measured size (OD-18), under the ceiling of 211389. `split.initial` and
+  `split.total` keep their budgets.
 - **The `typeshade/runtime` bytes budget is 206019** (change 0185, room for step I0). Step I0 moves
   the geometry buffer binding out of `src/runtime/program.ts` and the texture binding helpers out of
   `src/rhi/webgl2/render-pass.ts` (#2288). The move changes the module boundaries, and

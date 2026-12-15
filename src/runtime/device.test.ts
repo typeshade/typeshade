@@ -1346,7 +1346,7 @@ describe('textures (change 0077)', () => {
     expect([memory.width, memory.height, memory.format]).toEqual([2, 3, 'r32float']);
     expect([...(await memory.readFloats())]).toEqual([0, 0, 0, 0, 0, 0]);
     expect(() => cpu.texture({ size: [2, 2], format: 'bc1-rgba-unorm' })).toThrow(
-      'a bc1-rgba-unorm texture is not supported yet on the CPU tier (Rule 11.7)',
+      'texture(): bc1-rgba-unorm is not supported yet on this device (Rule 11.11). It holds no compressed format.',
     );
     await cpu.dispose();
   });

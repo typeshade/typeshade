@@ -23,7 +23,6 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, expectTypeOf, it, vi } from 'vitest';
 import { compile } from '../compiler/ts/compile.js';
 import { packModule } from '../compiler/ts/pack.js';
-import { cpuFormatNames } from '../core/cpu-texture.js';
 import type { ConsoleEvent } from '../core/console.js';
 import { configure, copyOf, residentState } from '../core/resident.js';
 import { array } from '../runtime.js';
@@ -1803,10 +1802,16 @@ const bytesOf = (
   values: readonly number[],
 ): Uint8Array => new Uint8Array(Array.from(values).buffer);
 
+const COMPRESSION_FEATURES = [
+  'texture-compression-bc',
+  'texture-compression-etc2',
+  'texture-compression-astc',
+];
+
 describe("a texture's bytes and numbers (change 0028 item 5, Rule 11.11)", () => {
   /** A runtime on the recording device and a texture of `format`, `size` texels. */
   const setup = async (format: string, size: [number, number] = [3, 2]) => {
-    const fake = fakeDevice();
+    const fake = fakeDevice(COMPRESSION_FEATURES);
     const device = await createDevice({ device: fake.device });
     return { fake, device, texture: device.texture({ size, format }) };
   };
@@ -2321,9 +2326,7 @@ declare const img: texture_storage_2d<"rgba8snorm", "write">;
     // A storage texture is a texture like any: a dispatch holds its texels as a memory root.
     expect(texture({ size: [4, 4], format: 'rgba8unorm', storage: true })).not.toThrow();
     expect(texture({ size: [4, 4], format: 'bc1-rgba-unorm' })).toThrow(
-      'texture(): a bc1-rgba-unorm texture is not supported yet on the webgl2 tier (Rule 11.11); a kernel call holds it in CPU memory, which holds ' +
-        cpuFormatNames() +
-        '.',
+      'texture(): bc1-rgba-unorm is not supported yet on this device (Rule 11.11). It holds no compressed format.',
     );
     const f = device.frame();
     expect(() => f.pass({ color: [{} as never] }, () => {})).toThrow(

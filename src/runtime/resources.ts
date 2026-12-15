@@ -13,6 +13,7 @@ import { checkResize, mipLevelCountOf } from './texture-mips.js';
 import { shapeOf } from './texture-shape.js';
 import { generateMipmapsNow } from './texture-mipmaps.js';
 import { textureView } from './texture-view.js';
+import { refuseOnProgramRuntime } from './compressed-texture.js';
 import { compressedFormatOf } from '../rhi/compressed/formats.js';
 
 /** What `rt.texture()` makes. `format` is any `GPUTextureFormat` the device can render to or
@@ -77,11 +78,13 @@ export interface Texture {
    *
    * A write is ordered as a read is: a frame or a call submitted after it sees the bytes, one
    * submitted before it sees what the texture held, and a `read()` started after it reads them.
-   * It writes the uncompressed colour formats of a 2D or 2D-array texture. A 3D texture, a
-   * multisampled texture, `depth32float` and a format with no byte layout here reject. The
-   * WebGL2 tier makes a texture of one layer, so a `layer` past 0 rejects there, and a `mipLevel`
-   * past the texture's `mipLevelCount` rejects; a texture that wraps the host's own `GPUTexture`
-   * has the levels of that object.
+   * It writes the uncompressed colour formats of a 2D or 2D-array texture, and the blocks of a
+   * compressed format (change 0186): `origin` and `size` are multiples of the block, or the region
+   * reaches the edge of the level, and `data` holds the whole blocks of the region, row by row.
+   * A 3D texture, a multisampled texture, `depth32float` and a format with no byte layout here
+   * reject. The WebGL2 tier makes a texture of one layer, so a `layer` past 0 rejects there, and
+   * a `mipLevel` past the texture's `mipLevelCount` rejects; a texture that wraps the host's own
+   * `GPUTexture` has the levels of that object.
    *
    * A write that waits in the queue behind earlier calls, and then fails, leaves its error on
    * the texture: the next `read()` or `readFloats()` of the texture rejects with it, once.
@@ -212,6 +215,7 @@ export class TextureImpl implements Texture {
       this.#options = undefined;
       this.#levels = 1;
     } else {
+      refuseOnProgramRuntime(source as TextureOptions);
       refuseUnknownTextureKey(source);
       this.#options = source as TextureOptions;
       this.#levels = mipLevelCountOf(this.#options);

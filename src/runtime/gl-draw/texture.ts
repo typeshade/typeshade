@@ -7,11 +7,13 @@ import {
   type TextureShape,
 } from '../../core/texture-write.js';
 import { kernelQueue } from '../../core/resident.js';
+import { refuseOnProgramRuntime } from '../compressed-texture.js';
 import { refuseUnknownTextureKey } from '../option-keys.js';
 import type { Texture, TextureOptions, TextureView } from '../resources.js';
 import { layoutOf } from '../texture-layout.js';
 import { checkResize, mipLevelCountOf } from '../texture-mips.js';
 import { generateMipmapsNow } from '../texture-mipmaps.js';
+import { blockOf } from '../texture-shape.js';
 import { textureView } from '../texture-view.js';
 import type { RhiDevice, RhiTexture } from '../../rhi/rhi.js';
 import { textureKindOf } from '../../rhi/webgl2/format.js';
@@ -45,6 +47,7 @@ export class GlTextureImpl implements Texture {
       throw new TypeError(
         `texture() on WebGL2 takes { size, format }; got ${describe(options)}. A host's own texture is bound as it is, not wrapped.`,
       );
+    refuseOnProgramRuntime(o);
     refuseUnknownTextureKey(o);
     if ((o.dimension ?? '2d') !== '2d' || (o.size[2] ?? 1) !== 1)
       throw new TypeError(
@@ -74,13 +77,16 @@ export class GlTextureImpl implements Texture {
       size: [this.#w, this.#h, 1],
       format: this.format,
       mipLevelCount: this.#levels,
-      usage: [
-        'render',
-        'sampled',
-        'copy-src',
-        'copy-dst',
-        ...(this.#storage ? ['storage' as const] : []),
-      ],
+      usage:
+        blockOf(this.format) !== undefined
+          ? ['sampled', 'copy-dst']
+          : [
+              'render',
+              'sampled',
+              'copy-src',
+              'copy-dst',
+              ...(this.#storage ? ['storage' as const] : []),
+            ],
     });
   }
 
@@ -152,7 +158,8 @@ export class GlTextureImpl implements Texture {
       layers: 1,
       kind: undefined,
       texel: layoutOf(this.format)?.bytes,
-      snormRefused: /snorm$/.test(this.format),
+      snormRefused: blockOf(this.format) === undefined && /snorm$/.test(this.format),
+      block: blockOf(this.format),
     };
   }
 

@@ -142,7 +142,7 @@ describe('Texture.write() names the layers, the formats and the forms it does no
     expect(() => make({ format: 'depth32float' }).t.write(new Uint8Array(16))).toThrow(
       'write() cannot write a depth32float texture. It writes the uncompressed colour formats.',
     );
-    for (const format of ['depth16unorm', 'stencil8', 'bc1-rgba-unorm'])
+    for (const format of ['depth16unorm', 'stencil8'])
       expect(() => make({ format }).t.write(new Uint8Array(16))).toThrow(
         `write(): a ${format} texture is not supported yet, as it has no byte layout here (Rule 11.11). It writes the uncompressed colour formats.`,
       );
