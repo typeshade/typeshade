@@ -3,6 +3,7 @@ import type { Pack, PackBinding } from '../../core/manifest-types.js';
 import type { RhiDevice, RhiSampler } from '../../rhi/rhi.js';
 import type { ResidentArrayState } from '../../core/resident.js';
 import { GlTextureImpl } from '../gl-draw/texture.js';
+import { oneMip } from '../../core/one-mip.js';
 import { refuseTextureView } from '../texture-view.js';
 import type { GlDrawing } from '../gl-draw/drawing.js';
 
@@ -54,7 +55,12 @@ export function storageOf(
     throw new TypeError(
       `${where} takes a ${b.resource.storageFormat ?? '?'} texture; this one is ${v.format}.`,
     );
-  return { kind: 'storage', texture: v.texture, width: v.width, height: v.height };
+  return oneMip(where, v, {
+    kind: 'storage',
+    texture: v.texture,
+    width: v.width,
+    height: v.height,
+  });
 }
 
 export function packWords(layout: Layout, v: unknown, name: string): Uint32Array {

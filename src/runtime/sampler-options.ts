@@ -22,7 +22,7 @@ export function mipStateOf(
   const mip = o.mipmapFilter ?? filter;
   if (mip !== 'nearest' && mip !== 'linear')
     throw new TypeError(
-      `device.sampler() takes mipmapFilter "nearest" or "linear"; got ${valueText(mip)}.`,
+      `device.sampler() takes ${o.mipmapFilter === undefined ? 'filter' : 'mipmapFilter'} "nearest" or "linear"; got ${valueText(mip)}.`,
     );
   const min = lod('lodMinClamp', o.lodMinClamp);
   const max = lod('lodMaxClamp', o.lodMaxClamp);

@@ -31,6 +31,7 @@ export function mipLevelCountOf(o: TextureOptions): number {
 }
 
 export function checkResize(width: number, height: number, levels: number): void {
+  if (levels === 1) return;
   const most = mipLevelsOf(width, height);
   if (levels > most)
     throw new TypeError(

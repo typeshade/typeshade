@@ -46,7 +46,7 @@ import { pushedLength, startPushesAt } from './push-count.js';
 import { dispatchPush } from './host-kernel-push.js';
 import { identityValue } from './host-kernel-identity.js';
 import { CpuTexture, hasCpuMemory, isCpuTexture } from './cpu-texture.js';
-import { cpuMemories, cpuReads, destroyedTexture, isCpuMemory } from './kernel-texture.js';
+import { cpuMemories, cpuReads, destroyedTexture, isCpuMemory, oneMip } from './kernel-texture.js';
 import { fuseSlot } from './fuse-scope.js';
 import { checkIncoming, type IncomingReads } from './host-failure.js';
 import {
@@ -1546,7 +1546,7 @@ function checkTexture(k: KernelFace, p: KernelParam & { k: 'texture' }, v: unkno
   const usage = t.texture?.usage;
   if (typeof usage === 'number' && (usage & 0x08) === 0)
     throw new TypeError(`${at}: the texture was made without storage: true.`);
-  return img;
+  return oneMip(at, v, img);
 }
 
 /** Whether `k` is a key of the type `key`: an integer in its range, or a number an f32 holds

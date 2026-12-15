@@ -19,7 +19,7 @@ OD-6).
 
 ### Added
 
-- **A texture takes a mip level count, a sampler takes mip options, and a texture gives a view of its levels** (change 0177, milestone 2). `device.texture({ mipLevelCount })` makes a 2D texture of one layer with that many levels on the three tiers, and `texture.mipLevelCount` reads them; `device.sampler({ mipmapFilter, lodMinClamp, lodMaxClamp })` sets the mip filter (the value of `filter` when omitted) and the level clamps; `texture.view({ baseMipLevel, mipLevelCount })` gives a `TextureView`, which a binding and a pass target refuse until milestone 3. `resize()` keeps the count, and `read({ mipLevel })` refuses a level past it. `TextureImpl` and `GlTextureImpl` read their `RhiTexture` for the shape by `shapeOf` (`src/runtime/texture-shape.ts`). Bundle (OD-18): the budget of `typeshade/runtime` rises to its measured size, `bytes` 205969 to 207170 (+1201), `split.initial` 69153 to 70088 (+935), `split.total` 207735 to 208777 (+1042), each under its ceiling (211389, 71192, 213336). The eager-chunk slack of `scripts/bundle-boundary/eager-runtime.ts` rises from 6390 to 6394, the measured number.
+- **A texture takes a mip level count, a sampler takes mip options, and a texture gives a view of its levels** (change 0177, milestone 2). `device.texture({ mipLevelCount })` makes a 2D texture of one layer with that many levels on the three tiers, and `texture.mipLevelCount` reads them; `device.sampler({ mipmapFilter, lodMinClamp, lodMaxClamp })` sets the mip filter (the value of `filter` when omitted) and the level clamps; `texture.view({ baseMipLevel, mipLevelCount })` gives a `TextureView`, which a binding and a pass target refuse until milestone 3. `resize()` keeps the count, and `read({ mipLevel })` refuses a level past it. `TextureImpl` reads its `RhiTexture` for the shape by `shapeOf` (`src/runtime/texture-shape.ts`). A `Texture` of more than one level is refused as a pass target and as a storage binding with one text that names `view({ baseMipLevel, mipLevelCount: 1 })` (Decision 6). Bundle (OD-18), measured on 2026-12-15 after the merge of `origin/main` `47d7a8bb8`: the budgets rise to the measured sizes, each under its ceiling. `typeshade/runtime` `bytes` 206019 to 207328 (+1309), `split.initial` 69153 to 70253 (+1100), `split.total` 207735 to 208949 (+1214). `typeshade/fuse` `bytes` 130900 to 131014 (+114), `split.initial` 17911 to 17913 (+2), `split.total` 131412 to 131505 (+93). `typeshade/algorithms` `bytes` 71978 to 72124 (+146), `split.initial` 69489 to 69618 (+129), `split.total` 71228 to 71357 (+129). `typeshade/random` `bytes` 53204 to 53356 (+152), `split.initial` 52355 to 52475 (+120), `split.total` 52766 to 52886 (+120). The eager-chunk slack of `scripts/bundle-boundary/eager-runtime.ts` rises from 6390 to 6394, the measured number.
 
 - **The texts of `Texture.write()` and a journey for it** (change 0050, step W3). Surface §15 and
   §69 and Rule 11.11 now say how `write(data, { layer, mipLevel, origin, size })` and the `layer`
@@ -235,6 +235,12 @@ format: 'rgba8unorm' }, smooth: { magFilter: 'linear' } } })`. Bundle budgets se
 
 ### Changed
 
+- **The `typeshade/runtime` bytes budget is 206019** (change 0185, room for step I0). Step I0 moves
+  the geometry buffer binding out of `src/runtime/program.ts` and the texture binding helpers out of
+  `src/rhi/webgl2/render-pass.ts` (#2288). The move changes the module boundaries, and
+  `typeshade/runtime` measures 206019 bytes on `main` merged with that pull request, 50 over the
+  budget of 205969. The budget is set to the measured size (OD-18), under the ceiling of 211389.
+  `split.initial` (69088) and `split.total` (207640) fall and keep their budgets.
 - **The consumer gate holds `exactOptionalPropertyTypes` at 0 errors in `src/core`** (change 0182,
   stage S5). The optional members that the IR, its passes and the emit and reflect options assign
   `undefined` to now say `x?: T | undefined`. No key changes its presence and no behaviour changes.

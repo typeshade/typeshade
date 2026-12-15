@@ -6,6 +6,7 @@ import { recordingRhi } from '../rhi/recording-rhi.js';
 import { fakeGl } from '../rhi/webgl2-fake-gl.js';
 import type { Texture as RootTexture, TextureView as RootView } from '../runtime.js';
 import { createDevice } from './device.js';
+import { oneMip } from '../core/one-mip.js';
 import { boundResource } from './bound-resource.js';
 import { textureOf } from './gl-draw/draw-handles.js';
 import { storageOf } from './gl/binding-values.js';
@@ -317,11 +318,11 @@ describe('a TextureView is refused as a binding', () => {
 
   it('on the WebGPU tier', () => {
     const t = new TextureImpl(recordingRhi().rhi, { ...BASE, mipLevelCount: 4 });
-    expect(() => boundResource(t.view(), 'Binding tex')).toThrow(
+    expect(() => boundResource(t.view(), 'Binding tex', { resource: {} } as never)).toThrow(
       new TypeError(text('Binding tex')),
     );
-    expect(boundResource(t, 'Binding tex')).toHaveProperty('view');
-    expect(boundResource({}, 'Binding tex')).toBeUndefined();
+    expect(boundResource(t, 'Binding tex', { resource: {} } as never)).toHaveProperty('view');
+    expect(boundResource({}, 'Binding tex', { resource: {} } as never)).toBeUndefined();
   });
 
   it('on the WebGL2 tier, as a sampled texture and as a storage texture', () => {
@@ -334,6 +335,121 @@ describe('a TextureView is refused as a binding', () => {
     const binding = { resource: { textureDim: '2d', storageFormat: 'rgba8unorm' } } as never;
     expect(() => storageOf(t.view(), binding, 'Binding dst')).toThrow(
       new TypeError(text('Binding dst')),
+    );
+  });
+});
+
+const MULTI = (where: string) =>
+  `${where} takes a texture of one mip level; a Texture of 4 mip levels is not supported yet as a pass target or a storage binding (Rule 11.11). Change 0177 makes view({ baseMipLevel, mipLevelCount: 1 }) one.`;
+
+describe('a Texture of several levels is refused as a pass target and as a storage binding (Decision 6)', () => {
+  const noop = () => undefined;
+
+  it('as a colour and a depth target on the WebGPU tier', async () => {
+    const fake = fakeDevice();
+    Object.assign(fake.device, {
+      createTexture: (d: { size: number[]; format: string; mipLevelCount?: number }) => ({
+        width: d.size[0],
+        height: d.size[1],
+        format: d.format,
+        mipLevelCount: d.mipLevelCount ?? 1,
+        createView: () => ({}),
+        destroy() {},
+      }),
+    });
+    const device = await createDevice({ device: fake.device });
+    try {
+      const t = device.texture({ ...BASE, mipLevelCount: 4 });
+      const frame = device.frame();
+      expect(() => frame.pass({ color: [t] }, noop)).toThrow(
+        new TypeError(MULTI('pass(): colour target 0')),
+      );
+      expect(() => frame.pass({ color: [{ target: t }] }, noop)).toThrow(
+        new TypeError(MULTI('pass(): colour target 0')),
+      );
+      expect(() => frame.pass({ color: [], depth: t }, noop)).toThrow(
+        new TypeError(MULTI('pass(): the depth target')),
+      );
+      const one = device.texture(BASE);
+      expect(() => frame.pass({ color: [one] }, noop)).not.toThrow();
+    } finally {
+      await device.dispose();
+    }
+  });
+
+  it('as a colour target on the WebGL2 tier', async () => {
+    const { gl } = fakeGl();
+    const device = await createDevice({ device: gl });
+    try {
+      const t = device.texture({ ...BASE, mipLevelCount: 4 });
+      const frame = device.frame();
+      expect(() => frame.pass({ color: [t] }, noop)).toThrow(
+        new TypeError(MULTI('pass(): colour target 0')),
+      );
+      expect(() => frame.pass({ color: [], depth: t }, noop)).toThrow(
+        new TypeError(MULTI('pass(): the depth target')),
+      );
+    } finally {
+      await device.dispose();
+    }
+  });
+
+  it('as a colour target on the CPU tier', async () => {
+    const device = await createDevice({ prefer: ['cpu'] });
+    try {
+      const t = device.texture({ ...BASE, mipLevelCount: 4 });
+      expect(() => device.frame().pass({ color: [t] }, noop)).toThrow(
+        new TypeError(MULTI('pass(): colour target 0')),
+      );
+    } finally {
+      await device.dispose();
+    }
+  });
+
+  it('as a storage binding on the WebGPU tier, and as a sampled binding it is taken', () => {
+    const t = new TextureImpl(recordingRhi().rhi, { ...BASE, mipLevelCount: 4, storage: true });
+    const storage = { resource: { storageFormat: 'rgba8unorm' } } as never;
+    const sampled = { resource: {} } as never;
+    expect(() => boundResource(t, 'Binding dst', storage)).toThrow(
+      new TypeError(MULTI('Binding dst')),
+    );
+    expect(boundResource(t, 'Binding src', sampled)).toHaveProperty('view');
+    const one = new TextureImpl(recordingRhi().rhi, { ...BASE, storage: true });
+    expect(boundResource(one, 'Binding dst', storage)).toHaveProperty('view');
+  });
+
+  it('as a storage binding on the WebGL2 tier', () => {
+    const t = new GlTextureImpl(new GlDrawing(recordingRhi().rhi), { ...BASE, mipLevelCount: 4 });
+    const binding = { resource: { textureDim: '2d', storageFormat: 'rgba8unorm' } } as never;
+    expect(() => storageOf(t, binding, 'Binding dst')).toThrow(new TypeError(MULTI('Binding dst')));
+  });
+
+  it('as the storage image of a kernel call, and as a sampled image it is taken', () => {
+    const levels = { mipLevelCount: 4 };
+    expect(() => oneMip('f(): parameter "dst"', levels, 1)).toThrow(
+      new TypeError(MULTI('f(): parameter "dst"')),
+    );
+    expect(oneMip('f()', { mipLevelCount: 1 }, 7)).toBe(7);
+    expect(oneMip('f()', undefined, 7)).toBe(7);
+  });
+});
+
+describe('resize() and filter keep the behaviour of a texture of one level', () => {
+  it('resize(0, 0) of a texture of one level reaches the device, on both tiers', () => {
+    const rec = recordingRhi();
+    expect(() => new TextureImpl(rec.rhi, BASE).resize(0, 0)).not.toThrow();
+    expect(() => new GlTextureImpl(new GlDrawing(rec.rhi), BASE).resize(0, 0)).not.toThrow();
+  });
+
+  it('a filter that is no filter is named as filter when mipmapFilter is omitted', () => {
+    const rec = recordingRhi();
+    expect(() => new SamplerImpl(rec.rhi, { filter: 'cubic' } as object)).toThrow(
+      new TypeError('device.sampler() takes filter "nearest" or "linear"; got the string "cubic".'),
+    );
+    expect(() => new SamplerImpl(rec.rhi, { mipmapFilter: 'cubic' } as object)).toThrow(
+      new TypeError(
+        'device.sampler() takes mipmapFilter "nearest" or "linear"; got the string "cubic".',
+      ),
     );
   });
 });

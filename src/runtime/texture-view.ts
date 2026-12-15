@@ -1,4 +1,5 @@
 import { describe } from '../core/host-entry.js';
+import { oneMip } from '../core/one-mip.js';
 import { valueText } from './value-text.js';
 import type { Texture, TextureView } from './resources.js';
 import { keyRefusal } from './program.js';
@@ -49,7 +50,7 @@ export function refuseTextureView(v: unknown, where: string): void {
     );
 }
 
-export function refuseViewTargets(targets: unknown): void {
+export function refuseViewTargets(targets: unknown, isTexture: (t: unknown) => boolean): void {
   const t = (typeof targets === 'object' && targets !== null ? targets : {}) as Record<
     string,
     unknown
@@ -58,8 +59,10 @@ export function refuseViewTargets(targets: unknown): void {
   color.forEach((c, i) => {
     const target = typeof c === 'object' && c !== null && 'target' in c ? c['target'] : c;
     refuseTextureView(target, `pass(): colour target ${i}`);
+    oneMip(`pass(): colour target ${i}`, isTexture(target) ? target : undefined, 0);
   });
   const d = t['depth'];
   const depth = typeof d === 'object' && d !== null && 'target' in d ? d['target'] : d;
   refuseTextureView(depth, 'pass(): the depth target');
+  oneMip('pass(): the depth target', isTexture(depth) ? depth : undefined, 0);
 }

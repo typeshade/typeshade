@@ -54,7 +54,7 @@ export class FrameImpl implements Frame {
   pass(targets: PassTargets, record: (pass: RenderPass) => void): void {
     this.scoped(() => {
       const rhi = this.rt.rhi;
-      refuseViewTargets(targets);
+      refuseViewTargets(targets, (t) => t instanceof TextureImpl);
       const plan = passOf(targets, passHost(rhi));
       let size: { width: number; height: number } | undefined;
       const colorAttachments = plan.color.map((c) => {
