@@ -7,6 +7,10 @@ rules:
   - '8.19'
 surface:
   - 13
+  - 14
+  - 18
+  - 24
+  - 26
 exports: []
 exports-removed: []
 codes: []
@@ -14,17 +18,17 @@ examples: []
 names: []
 downstream:
   - repo: typeshade.github.io
-    what: The language reference text that lists which initializers take their type from their uses. Not searched.
+    what: The language reference text that lists which initializers take their type from their uses. Searched on 2026-12-15 (Amendment A1): `src/i18n/en.ts` line 3474 gains the form.
   - repo: vscode-typeshade
-    what: The skill's references/language.md bullets on literal typing gain the `select` and `?:` initializers. Not searched.
+    what: The skill's references/language.md bullets on literal typing gain the `select` and `?:` initializers. Searched on 2026-12-15 (Amendment A1): `references/language.md` lines 200 to 211 gain the form.
   - repo: radiance
-    what: An optional cleanup of casts written only for this case, and a line in `compiler-changes.md` when its pin moves. Not searched.
+    what: An optional cleanup of casts written only for this case, and a line in `compiler-changes.md` when its pin moves. Searched on 2026-12-15 (Amendment A1): no cast to clean up.
   - repo: typenn
-    what: An optional cleanup of casts written only for this case, and a line in `compiler-changes.md` when its pin moves. Not searched.
+    what: An optional cleanup of casts written only for this case, and a line in `compiler-changes.md` when its pin moves. Searched on 2026-12-15 (Amendment A1): no cast to clean up.
   - repo: typecv
-    what: An optional cleanup of casts written only for this case, and a line in `compiler-changes.md` when its pin moves. Not searched.
+    what: An optional cleanup of casts written only for this case, and a line in `compiler-changes.md` when its pin moves. Searched on 2026-12-15 (Amendment A1): no cast to clean up.
   - repo: typeaudio
-    what: An optional cleanup of casts written only for this case, and a line in `compiler-changes.md` when its pin moves. Not searched.
+    what: An optional cleanup of casts written only for this case, and a line in `compiler-changes.md` when its pin moves. Searched on 2026-12-15 (Amendment A1): no cast to clean up.
 ---
 
 <!-- doc-refs: skip-file — a proposal names members and files that it will add -->
@@ -273,6 +277,28 @@ The `select` or `?:` initializer of a module variable, of a static field that co
 
 It is recorded here, not in `docs/gap-register.md`. A row of that register needs a probe in `src/testing/gap-register-probes.ts` and an entry in `scripts/gap-register-baseline.json`, which `src/gap-register-ratchet.test.ts` checks. That is a change of code and a test, not a record. The follow-up proposal, or the pull request that adds the register row with its probe, carries it.
 
+### Amendment A1. The surface text names the `select` form, and the downstream searches (2026-12-15)
+
+Status stays `implemented`. This amendment closes deviation 1 and records the downstream searches that "Effect on existing programs" (step 3) and "What it owes downstream" owed. It adds no decision and changes no rule. Where this amendment and an older passage disagree, this amendment holds. Date: 2026-12-15. Author: a Claude Code child session of the orchestrating session, which the owner approved on 2026-12-15 ("네"). Baseline: `origin/main` at `2b2430d`. No PR number is recorded in this text; Git and the PR record it.
+
+1. **The declared surface widens** (deviation 1). The front matter `surface` lists 13, 14, 18, 24 and 26. The approved text says that the function-local `let` or `const`, the list element and the unannotated function result take the form (Rule 5.1, Rule 8.19), and that the module variable, the static field and the class field stay refused. The surface document now says the same in each section:
+   - §14, the sentence on the result of a function with no return type: `return select(0, 1, c)` and `return c ? 0 : 1` are a written integer there.
+   - §18, the list of integer-written numbers: an element that is a `select` or a `?:` of written numbers is one. Beside a float element it is refused as `[1, 2.5]` is. At module scope the list stays refused.
+   - §24, the module variable: `let n = select(0, 1, true)` stays `TS8033`.
+   - §26, a field's type from its initializer: a class field with such an initializer stays `TS8010`, and a static field stays `TS8033`.
+2. **No behaviour changes.** Each new sentence states what the delivered code does. Each of the four statements is pinned by a test that exists on `origin/main` at `2b2430d`: §14 by `select-result-inference.test.ts`, §18 by "a list at module scope" and "a list of a select or a conditional beside a float", and §24 and §26 by "where it stays refused", all of `select-initializer-inference.test.ts`.
+3. **Downstream searches.** Method: a shallow clone of each repository on 2026-12-15 and a search of every file for an unannotated `let` or `const` that a `select(` or a `?:` of written numbers initializes. Results, by repository and commit:
+   - `typeshade.github.io` at `bca2134`. No program has the form. The hits are host TypeScript (`cond ? 1 : 0`), not shader source. The reference text owes a change: `src/i18n/en.ts` line 3474 ("An integer-written local initializer can take the `i32` or `u32` …") lists the initializers. It gains the `select` and `?:` form. Open. The downstream pull request carries it.
+   - `vscode-typeshade` at `db3f417`. No program has the form. The skill owes a change: `plugins/typeshade/skills/typeshade/references/language.md` lines 200 to 211 (the bullets on literal typing) gain the same sentence. Open.
+   - `typenn` at `794aa46`. Every `select` over written numbers in a `.shade.ts` file has a typed arm or a typed position (`dataset.shade.ts` lines 60 and 96: `select(0, sample - first, inShard)`, the arm `sample - first` has a type), so the type does not change. No cast written only for this case.
+   - `typecv` at `bf9f37e`. Every such `select` or `?:` sits in a position that states a type (`const k: u32 = select(0, gid.x, active)`, `const step: i32 = c < 4 ? 1 : 5`). Nothing changes. No cast to clean up.
+   - `typeaudio` at `714ecbf`. The one hit, `select(-1, 1, …)` in `src/graph/compiler/emitGraphSource.ts` line 33, is an assignment inside generated source, not an initializer. Nothing changes.
+   - `radiance` at `a17fd62`. No shader source has the form. The hits are host TypeScript.
+   - Limit: the search reads source text. It does not compile each program. The statement "no program changes type" stays an Inference for programs that the text search cannot see. Each repository's own pin pull request compiles them.
+4. **Open after this amendment.** The two downstream text changes above (site and skill). A line in each `compiler-changes.md` when its pin moves. The compile gate (Tint, WebGL2) and the user journeys, which did not run in a container with no GPU.
+
+Verification of this amendment: `bun scripts/changes.ts --base origin/main`, `bun run docs:refs`, `bun run docs:impact`, `bun run reqs:sync`, `python scripts/doorstop-check.py -C -e -F`, `bun run format:check`. The results are in the pull request.
+
 ### Configuration and validation record
 
 Implementation: branch `claude/0189-select-initializer-inference`, on `main` at `47d7a8bb8`. Commits of the pull request, in order: `87b1b496f` (the predicate, the gates, the tests, Rules 5.1 and 8.19, surface §13 and the reqs files; implementation), `27afaece0` (this record: status `implemented` and the validation; record), `8f7ab9ef1` (merge of `origin/main` at `1e999b0a`; merge), `a365f3a87` (the const layer row and the merge named in this record; implementation of `intArg` and record), `643ec2ce2` (the review fixes: the retarget at a `return`, at an arrow body and at a list element, the minus over a group, the chain sentence, the module `let` arm; implementation), `a193b174a` (merge of `origin/main` at `d383e13e4`, the reqs hashes, and the word "function-local" in surface §13; merge) and the record commit that holds this text and is the head of the pull request (record). Tool versions: bun 1.4.4, vitest 5.0.5, doorstop 3.2. Date of every check below: 2026-12-15, unless a row says otherwise. The implementing agent was a Claude Code sub-agent; the orchestrating session opens the pull request. A check named "at `87b1b496f`" ran before the later commits and is superseded by the rows of "Results at the review-fix commit".
@@ -322,7 +348,7 @@ Measured effect on existing programs ("Effect on existing programs", kind 1): no
 
 Deviations, each with its disposition:
 
-1. Surface §14 (the sentence on the result of a function: "a written integer (`return 1`) or a value no use has decided"), §18 (the list sentence), §24 and §26 do not name the `select` and `?:` form. The proposal declares surface §13 only, and `scripts/changes.ts` stops a commit that edits §14 or §18. Disposition: open. §13 says that the function result and the list element take the form, and no sentence of §14 or §18 is false. A follow-up proposal or an amendment widens the declared surface and adds the words.
+1. Surface §14 (the sentence on the result of a function: "a written integer (`return 1`) or a value no use has decided"), §18 (the list sentence), §24 and §26 did not name the `select` and `?:` form. The proposal declared surface §13 only, and `scripts/changes.ts` stops a commit that edits §14 or §18. Disposition: closed by Amendment A1 (2026-12-15), which widens `surface` to 13, 14, 18, 24 and 26 and adds the words.
 2. `src/compiler/ts/retarget-integer-selection.ts` is a file that the plan does not list. Without it, `let a = select(0, 1, c) + 1` (a row of the "After" table) did not compile, because the arms of a select, and the arithmetic around one, are not retyped to the type that a position states. The file acts at a declaration (`declaration-kind.ts`), at a `return` and at the body of an arrow function whose result type is decided (`lower/statement.ts`, `lower/function/arrow-values.ts`) and at a list element (`lower/expression-array/element.ts`). It reads a `select`, `+`, `-`, `*` and a unary minus over integer-written values, as the predicate does. It also lets `const a: i32 = select(1 + 2, 3, c)` and `const a: i32 = select(0, 1, c) + 1` compile, which were refused before (issue #2206 names the arithmetic arm). Disposition: closed. This is no change of the approved text. It is the first sentence of Rule 5.1 ("an integer-written literal must take the integer type the position around it declares") applied to a position that states a type, and it needs no proposal (`Change: none, Rule 5.1` kind, OD-14 change 2). The text of Rule 5.1 and Rule 8.19 already says that these forms compile, so the earlier wording "not done at a return" is withdrawn.
 3. `intArg` of `lower/expression-call/args.ts` (an integer argument of a texture builtin: the array layer, a mip level) asks an integer of no kind from an inferred `let` or `const`. The plan does not list it; the row `const layer = select(0, 1, far)` needs it. It also lets `let layer = 1` compile, which was refused with TS8041 before. Disposition: closed. This is no change of the approved text. It follows Rule 5.1, "an argument of a builtin beside a typed argument": the layer of a texture builtin is a typed argument, and a literal there takes its type. It needs no proposal (`Change: none, Rule 5.1` kind).
 4. `candidate` of `local-numeric-inference.ts` keeps its narrow test for a literal (`isIntegerLiteralNode`) and adds `isIntegerSelection`. It does not take the wider tree of the shared predicate, so a program of literals only keeps its path. Disposition: closed.
@@ -374,7 +400,7 @@ Results at the third review-fix commit. These rows replace the rows above for ea
 | 9   | `bun scripts/changes.ts --base origin/main`                                                         | Pass.                                                                 |
 | 10  | The compile gate (Tint, WebGL2) and the user journeys on the packed tarball                         | Not run. This container has no GPU.                                   |
 
-Open items: the compile gate (Tint, WebGL2) and the user journeys did not run (no GPU in this container). Deviation 1 is open: surface §14, §18, §24 and §26 do not name the `select` form, and a follow-up proposal or an amendment widens the declared surface. The downstream searches of "What it owes downstream" were not done.
+Open items: the compile gate (Tint, WebGL2) and the user journeys did not run (no GPU in this container). Deviation 1 is closed by Amendment A1. The downstream searches ran (Amendment A1); the downstream text changes that they found stay owed.
 
 ## What it owes downstream
 
