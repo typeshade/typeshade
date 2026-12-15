@@ -1,8 +1,12 @@
 export function oneMip<T>(where: string, texture: unknown, passed: T): T {
-  const levels = (texture as { mipLevelCount?: unknown } | null)?.mipLevelCount;
-  if (typeof levels === 'number' && levels > 1)
+  const held = texture as { mipLevelCount?: unknown; baseMipLevel?: unknown } | null | undefined;
+  const levels = held?.mipLevelCount;
+  if (typeof levels !== 'number' || levels < 2) return passed;
+  if (typeof held?.baseMipLevel === 'number')
     throw new TypeError(
-      `${where} takes a texture of one mip level; a Texture of ${levels} mip levels is not supported yet as a pass target or a storage binding (Rule 11.11). Change 0177 makes view({ baseMipLevel, mipLevelCount: 1 }) one.`,
+      `${where} takes a view of one mip level; this TextureView has ${levels} mip levels. Make it with view({ baseMipLevel, mipLevelCount: 1 }) (Rule 11.11).`,
     );
-  return passed;
+  throw new TypeError(
+    `${where} takes one mip level; this Texture has ${levels} mip levels. Pass texture.view({ baseMipLevel, mipLevelCount: 1 }) for the level (Rule 11.11).`,
+  );
 }

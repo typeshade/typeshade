@@ -9,7 +9,6 @@ import { createDevice } from './device.js';
 import { kernelOnlyTexture } from './device/texture-options.js';
 import { oneMip } from '../core/one-mip.js';
 import { boundResource } from './bound-resource.js';
-import { textureOf } from './gl-draw/draw-handles.js';
 import { storageOf } from './gl/binding-values.js';
 import { GlDrawing } from './gl-draw/drawing.js';
 import { GlSamplerImpl } from './gl-draw/sampler.js';
@@ -328,86 +327,8 @@ describe('Texture.view() of a texture of several levels', () => {
   });
 });
 
-const VIEW_PASS =
-  'pass(): colour target 0 takes a Texture; a TextureView is not supported yet as a binding or a pass target (Rule 11.11). Pass the Texture itself.';
-
-describe('a TextureView is refused where M3 has not made it work', () => {
-  it('as a colour target and a depth target on the WebGPU tier', async () => {
-    const fake = fakeDevice();
-    Object.assign(fake.device, {
-      createTexture: (d: { size: number[]; format: string; mipLevelCount?: number }) => ({
-        width: d.size[0],
-        height: d.size[1],
-        format: d.format,
-        mipLevelCount: d.mipLevelCount ?? 1,
-        createView: () => ({}),
-        destroy() {},
-      }),
-    });
-    const device = await createDevice({ device: fake.device });
-    try {
-      const t = device.texture({ ...BASE, mipLevelCount: 4 });
-      const frame = device.frame();
-      expect(() => frame.pass({ color: [t.view()] } as never, () => undefined)).toThrow(
-        new TypeError(VIEW_PASS),
-      );
-      expect(() => frame.pass({ color: [{ target: t.view() }] } as never, () => undefined)).toThrow(
-        new TypeError(VIEW_PASS),
-      );
-      expect(() => frame.pass({ color: [], depth: t.view() } as never, () => undefined)).toThrow(
-        new TypeError(
-          'pass(): the depth target takes a Texture; a TextureView is not supported yet as a binding or a pass target (Rule 11.11). Pass the Texture itself.',
-        ),
-      );
-    } finally {
-      await device.dispose();
-    }
-  });
-
-  it('as a colour target on the WebGL2 tier', async () => {
-    const { gl } = fakeGl();
-    const device = await createDevice({ device: gl });
-    try {
-      const t = device.texture({ ...BASE, mipLevelCount: 4 });
-      const frame = device.frame();
-      expect(() => frame.pass({ color: [t.view()] } as never, () => undefined)).toThrow(
-        new TypeError(VIEW_PASS),
-      );
-    } finally {
-      await device.dispose();
-    }
-  });
-});
-
-describe('a TextureView is refused as a binding', () => {
-  const text = (where: string) =>
-    `${where} takes a Texture; a TextureView is not supported yet as a binding or a pass target (Rule 11.11). Pass the Texture itself.`;
-
-  it('on the WebGPU tier', () => {
-    const t = new TextureImpl(recordingRhi().rhi, { ...BASE, mipLevelCount: 4 });
-    expect(() => boundResource(t.view(), 'Binding tex', { resource: {} } as never)).toThrow(
-      new TypeError(text('Binding tex')),
-    );
-    expect(boundResource(t, 'Binding tex', { resource: {} } as never)).toHaveProperty('view');
-    expect(boundResource({}, 'Binding tex', { resource: {} } as never)).toBeUndefined();
-  });
-
-  it('on the WebGL2 tier, as a sampled texture and as a storage texture', () => {
-    const rec = recordingRhi();
-    const t = new GlTextureImpl(new GlDrawing(rec.rhi), { ...BASE, mipLevelCount: 4 });
-    expect(() => textureOf(rec.rhi, t.view(), 'Binding tex')).toThrow(
-      new TypeError(text('Binding tex')),
-    );
-    expect(textureOf(rec.rhi, t, 'Binding tex')).toBe(t.handle);
-    const binding = { resource: { textureDim: '2d', storageFormat: 'rgba8unorm' } } as never;
-    expect(() => storageOf(t.view(), binding, 'Binding dst')).toThrow(
-      new TypeError(text('Binding dst')),
-    );
-  });
-});
-
 const MULTI = (where: string) =>
-  `${where} takes a texture of one mip level; a Texture of 4 mip levels is not supported yet as a pass target or a storage binding (Rule 11.11). Change 0177 makes view({ baseMipLevel, mipLevelCount: 1 }) one.`;
+  `${where} takes one mip level; this Texture has 4 mip levels. Pass texture.view({ baseMipLevel, mipLevelCount: 1 }) for the level (Rule 11.11).`;
 
 describe('a Texture of several levels is refused as a pass target and as a storage binding (Decision 6)', () => {
   const noop = () => undefined;

@@ -10,6 +10,8 @@ type Image = NonNullable<GlComputeProgram['storageTextures']>[number] & {
   readonly height: number;
   readonly layers: number;
   readonly root: number;
+  readonly level?: number;
+  readonly levels?: number;
 };
 
 const TRIANGLE_VS = `#version 300 es
@@ -25,7 +27,14 @@ function attach(gl: WebGL2RenderingContext, fbo: WebGLFramebuffer, t: Image, lay
   gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
   if (t.dim === '2d-array')
     gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, t.texture, 0, layer);
-  else gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t.texture, 0);
+  else
+    gl.framebufferTexture2D(
+      gl.FRAMEBUFFER,
+      gl.COLOR_ATTACHMENT0,
+      gl.TEXTURE_2D,
+      t.texture,
+      t.level ?? 0,
+    );
   gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
 }
 
@@ -90,6 +99,7 @@ void main() {
   gl.samplerParameteri(nearest, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
   gl.samplerParameteri(nearest, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
   const target = arr ? gl.TEXTURE_2D_ARRAY : gl.TEXTURE_2D;
+  const levels = t.levels ?? 1;
   try {
     gl.useProgram(program);
     plainState(gl);
@@ -103,6 +113,10 @@ void main() {
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
     gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
     gl.viewport(0, 0, W, mem.h);
+    if (levels > 1) {
+      gl.texParameteri(target, gl.TEXTURE_BASE_LEVEL, t.level ?? 0);
+      gl.texParameteri(target, gl.TEXTURE_MAX_LEVEL, t.level ?? 0);
+    }
     for (let l = 0; l < mem.layers; l++) {
       gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, mem.tex, 0, l);
       gl.uniform1ui(gl.getUniformLocation(program, 'u_layer'), l);
@@ -110,6 +124,10 @@ void main() {
     }
     drawn(gl, `${p.entry}'s read of storage texture '${t.name}'`);
   } finally {
+    if (levels > 1) {
+      gl.texParameteri(target, gl.TEXTURE_BASE_LEVEL, 0);
+      gl.texParameteri(target, gl.TEXTURE_MAX_LEVEL, levels - 1);
+    }
     gl.bindSampler(0, null);
     gl.bindTexture(target, null);
     gl.deleteSampler(nearest);
