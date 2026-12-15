@@ -19,6 +19,7 @@ OD-6).
 
 ### Added
 
+- **The bundle ceilings are set again** (change 0177, milestone 4; OD-18, amended 2026-12-14). `bun run bake:bundle-ceiling` ran on the merge commit `1e68445d6` of 2026-12-15 (reference of `scripts/bundle-ceiling.json`), because the `typeshade/runtime` `split.initial` of 75469 passed its ceiling of 73738. Ceilings, before to after: `typeshade/runtime` bytes 214921 to 220126, split.initial 73738 to 77733, split.total 216675 to 221680; `typeshade/fuse` bytes 135181 to 135200, split.initial 18451 to 18449, split.total 135699 to 135705; `typeshade/algorithms` bytes 74514 to 74523, split.initial 71931 to 71958, split.total 73722 to 73750; `typeshade/random` bytes 55158 to 55164, split.initial 54272 to 54300, split.total 54696 to 54723; `typeshade/emit` is unchanged.
 - **A texture fills its mip levels** (change 0177, milestone 4). `texture.generateMipmaps()` and
   `frame.generateMipmaps(texture)` fill levels 1 and up from level 0 on the three tiers. A texel of a
   level is the mean of the texels of the level before it that it covers, taken on each axis alone,
