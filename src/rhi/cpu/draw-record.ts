@@ -16,7 +16,7 @@ export function readDrawRecord(
   const b = buffer as CpuBuffer;
   const verb = indexed ? 'drawIndexedIndirect' : 'drawIndirect';
   const words = indexed ? 5 : 4;
-  if (byteOffset % 4 !== 0 || byteOffset + 4 * words > b.size)
+  if (byteOffset < 0 || byteOffset % 4 !== 0 || byteOffset + 4 * words > b.size)
     throw new TypeError(
       `${verb}: ${words} words from byte ${byteOffset} do not fit a buffer of ${b.size}.`,
     );

@@ -197,6 +197,9 @@ describe('the indirect draw of the CPU render pass', () => {
       frame((pass, _v, device) => pass.drawIndirect(records(device, [3, 1, 3, 0, 0]), 2)),
     ).rejects.toThrow('drawIndirect: 4 words from byte 2 do not fit a buffer of 20.');
     await expect(
+      frame((pass, _v, device) => pass.drawIndirect(records(device, [3, 1, 3, 0, 0]), -4)),
+    ).rejects.toThrow('drawIndirect: 4 words from byte -4 do not fit a buffer of 20.');
+    await expect(
       frame((pass, _v, device) => {
         pass.setIndexBuffer(indexBuffer(device, [3, 4, 5]), 'uint16');
         pass.drawIndexedIndirect(records(device, [3, 1, 0, 0]), 0);
