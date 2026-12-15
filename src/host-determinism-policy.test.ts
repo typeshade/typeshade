@@ -15,12 +15,15 @@ const HELD_BY: Readonly<Record<string, { readonly file: string; readonly title: 
 };
 
 function bodyOfTest(text: string, title: string): string | undefined {
-  const at = text.indexOf(`it('${title}'`);
-  if (at < 0) return undefined;
-  const next = text.indexOf('\n  it(', at + 1);
-  const close = text.indexOf('\n});', at);
-  const end = [next, close].filter((n) => n > 0).reduce((a, b) => Math.min(a, b), text.length);
-  return text.slice(at, end);
+  const start = new RegExp(
+    `^( *)(?:it|test)\\('${title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}'`,
+    'm',
+  ).exec(text);
+  if (!start) return undefined;
+  const indent = start[1]!;
+  const rest = text.slice(start.index);
+  const close = rest.search(new RegExp(`\\n${indent}\\}\\);`));
+  return close < 0 ? undefined : rest.slice(0, close);
 }
 
 describe('hostDeterminism holds each row with a test (Rule 11.5)', () => {
@@ -46,7 +49,9 @@ describe('hostDeterminism holds each row with a test (Rule 11.5)', () => {
 
   for (const row of hostDeterminism) {
     it(`names, for ${row.id}, a test that exists and has an expect`, () => {
-      const held = HELD_BY[row.id]!;
+      const held = HELD_BY[row.id];
+      expect(held, `${row.id} has no map entry`).toBeDefined();
+      if (!held) return;
       const path = SRC + held.file;
       expect(existsSync(path)).toBe(true);
       const body = bodyOfTest(readFileSync(path, 'utf8'), held.title);

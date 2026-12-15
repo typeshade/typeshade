@@ -8,7 +8,7 @@
 export interface HostDeterminismEntry {
   /** A stable identifier, in kebab-case. */
   readonly id: string;
-  /** Why the rows differ. Only `target` exists: a rule settles the answer, and one tier
+  /** The class of divergence. Only `target` exists: a rule settles the answer, and one tier
    *  answers differently on some input (§38). */
   readonly kind: 'target';
   /** The host members as the API names them, for example `RenderPass.draw`. */
@@ -23,7 +23,7 @@ export interface HostDeterminismEntry {
   };
   /** Why, where that matters. */
   readonly note?: string;
-  /** `held` where a test shows the behaviour of every tier. `open` where the row records a
+  /** `held` where a test shows the behaviour. `open` where the row records a
    *  behaviour that only a real device can show. */
   readonly status: 'held' | 'open';
 }
