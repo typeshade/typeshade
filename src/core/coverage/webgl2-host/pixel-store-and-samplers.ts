@@ -1,4 +1,4 @@
-import { andGap, gap, planned, raw, type Row, typed } from '../model.js';
+import { andGap, gap, raw, type Row, typed } from '../model.js';
 
 export const PIXEL_STORE_AND_SAMPLERS_ROWS: readonly Row[] = [
   {
@@ -11,7 +11,7 @@ export const PIXEL_STORE_AND_SAMPLERS_ROWS: readonly Row[] = [
     note: 'WebGPU spells flipY and premultipliedAlpha on copyExternalImageToTexture, a copy member of table A; the typed route here is the call-layer image upload',
     webgpu: typed(
       'scripts/user-journey.ts',
-      'call layer; also: planned (0050: an image source for Texture.write())',
+      'call layer; an image source for Texture.write() is open work (changes/0050-texture-write.md:242)',
     ),
     webgl2: andGap(
       typed(
@@ -31,9 +31,10 @@ export const PIXEL_STORE_AND_SAMPLERS_ROWS: readonly Row[] = [
     evidence:
       'changes/0050-texture-write.md:148-152 (the call layer sets flipY and premultiplyAlpha for an image upload, not the colour-space conversion); node_modules/@webgpu/types/dist/index.d.ts:864-886 (GPUCopyExternalImageDestInfo.colorSpace); src/core/host-entry.ts#gpuHandle (the copy passes no colorSpace)',
     note: "declared on WebGLRenderingContextBase (WebGL 1.0); flagged WebGL2-only by changes/0059-capability-coverage.md:221-226, item 4; table A's GPUCopyExternalImageDestInfo.colorSpace (a WebGPU member) has WebGL2 gap group 6, a different key",
-    webgpu: planned(
-      '0050',
+    webgpu: gap(
+      6,
       'GPUCopyExternalImageDestInfo.colorSpace: changes/0050-texture-write.md:150 fixes "srgb" in the image copy and exposes no choice',
+      637,
     ),
     webgl2: gap(11, 'no typed spelling; WebGL2-only capability; no door yet (Rule 11.16)', 642),
     webgl2Only: { door: 'none' },

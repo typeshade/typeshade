@@ -1,4 +1,4 @@
-import { andGap, gap, planned, raw, type Row, typed } from '../model.js';
+import { andGap, gap, raw, type Row, typed } from '../model.js';
 
 export const QUERY_SET_QUEUE_AND_BUNDLES_ROWS: readonly Row[] = [
   {
@@ -135,9 +135,10 @@ export const QUERY_SET_QUEUE_AND_BUNDLES_ROWS: readonly Row[] = [
     covers: ['GPUQueue.copyExternalImageToTexture'],
     evidence:
       'changes/0050-texture-write.md:64; changes/0050-texture-write.md:147; changes/0050-texture-write.md:331; docs/language-design.md:857; src/core/gl-image.ts#uploadImage',
-    webgpu: planned(
-      '0050',
+    webgpu: gap(
+      6,
       'the call layer uploads an image source at a call today (Rule 8.21); Texture.write() takes bytes, and an image source is open work (changes/0050-texture-write.md:242)',
+      637,
     ),
     webgl2: gap(
       6,
