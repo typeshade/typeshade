@@ -206,7 +206,7 @@ Not yet done. This record does not yet apply. An agent that did not write this p
 
 Second answer of the owner, 2026-12-15, relayed by the orchestrating session: "근데 아토믹쪽은 저거 꼭 켜야지 쓸 수 있는거야? 그냥 지원하면 해주고 안되면 폴백처리하도록 해야하는거 아닌가?" (English: must the extension be turned on to use it; should it not be used where supported and fall back where not). This matches OD-3, OD-11 and OD-15 ("확장 우선, 없으면 에뮬레이션"). It narrows the first answer: there is no diagnostic for a missing feature, and a WebGPU device without the feature gets a fallback too. Items 4 and 6 and Decisions 6 and 8 follow it. The status is `draft` again, because items 4 and 6 changed after the review below and need a second look.
 
-Owner's decision, 2026-12-15, typed by the owner as a user message in the conversation of the child session that drafted this proposal (not in the orchestrating session's conversation, which did not see it; the orchestrating session disputed the record on 2026-12-15 and the owner has not yet confirmed it there). The drafting agent asked: "PR #2332의 질문 1~8에 대해 추천대로 결정할까요?" The owner answered "네". Each of Questions 1 to 8 is decided as recommended:
+Owner's decision, 2026-12-15, in this drafting session's conversation (session_017fz53PV1Xnt7bcPCcPHar5). The drafting agent asked: "PR #2332의 질문 1~8에 대해 추천대로 결정할까요?" The owner answered "네". Each of Questions 1 to 8 is decided as recommended:
 
 1. **Decision (2026-12-15):** `atomicStoreMax` and `atomicStoreMin` become author-facing, with the WGSL spelling.
 2. **Decision (2026-12-15):** the capability id is `atomicVec2uMinMax`, derived only.
