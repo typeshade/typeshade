@@ -227,9 +227,9 @@ export function lowerArrayMethod(
       diagnostics,
       sourceFile,
       args[0]!,
-      `"${hint}" of "${shown}" takes a function, which a call hands over by its name or as an ` +
-        `arrow function written there; "${args[0]!.getText(sourceFile)}" would choose one at run ` +
-        `time, and a shader has no function value to choose with.`,
+      `"${hint}" of "${shown}" takes a function, and "${args[0]!.getText(sourceFile)}" is no form ` +
+        `it reads one from: hand over a name, an arrow function written there, a function value ` +
+        `that a variable, a field, an element or a call holds, or a choice among those.`,
       TS_CODES.UNSUPPORTED,
     );
   }

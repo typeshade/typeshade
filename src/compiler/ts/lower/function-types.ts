@@ -41,8 +41,14 @@ export function functionTypeOf(type: ts.TypeNode | undefined): ts.FunctionTypeNo
   return undefined;
 }
 
+export class FunctionParams extends Set<number> {
+  constructor(readonly parameters: readonly ts.ParameterDeclaration[]) {
+    super();
+  }
+}
+
 export function functionParams(fn: ts.SignatureDeclarationBase): ReadonlySet<number> {
-  const out = new Set<number>();
+  const out = new FunctionParams(fn.parameters);
   fn.parameters.forEach((p, i) => {
     if (functionTypeOf(p.type) !== undefined) out.add(i);
   });

@@ -4306,8 +4306,8 @@ instance member on a fieldless class uses the same receiver convention as any ot
 `const K_N: i32 = 4;`, and `K.N` reads it. It follows the rules §12 already states, so it may
 name a constant declared earlier and may bound a `for` loop, and it takes the same types a
 top-level const does. A static field with no initializer is refused: it is a constant, and a
-constant has a value. Reading a name the class does not declare says so, and naming a static
-function without calling it says to call it.
+constant has a value. Reading a name the class does not declare says so, and a static function
+named without a call is a function value, as a method read as a value is (change 0162).
 
 **A static field the program writes is a module variable** (Rule 8.13). `Stats.hits += 1`
 anywhere in the program, in a file it imports too (§68), or `this.hits += 1` in a static member,
