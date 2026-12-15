@@ -43,8 +43,10 @@ import { gzipSync } from 'node:zlib';
  *  entry moves behind a dynamic import.
  *  Raised to 6514 on 2026-12-15 (#1267), the measured number: the refusals of a Buffer or a
  *  texture of another GPU device add a module and two registries.
+ *  Raised to 6523 on 2026-12-15 (#1267), the measured number: the batched kernel path and the
+ *  runtime binding refuse a texture of another device, and gpuHandle moves to its own module.
  *  The bytes were not measured for each module. Lower it when a change brings the number down. */
-export const EAGER_SLACK_BYTES = 6514;
+export const EAGER_SLACK_BYTES = 6523;
 
 /** The most bytes of a module that only the eager chunk with the compiler holds. A module a
  *  runtime helper imports and the compiler uses more of brings a few hundred bytes. */

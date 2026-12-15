@@ -33,6 +33,22 @@ declare const tex: texture_2d<f32>;
 }
 `;
 
+const LOOK = `"use typeshade";
+declare const tex: texture_2d<f32>;
+@vertex export function vs(i: builtin<"vertex_index">): builtin<"position"> {
+  return vec4(f32(i % 2) * 4. - 1., f32(i / 2) * 4. - 1., 0., 1.);
+}
+@fragment export function fs(p: builtin<"position">): vec4 { return textureLoad(tex, vec2u(0, 0), 0); }
+`;
+
+const SCALE = `"use typeshade";
+declare const xs: storage<array<f32>>;
+declare const out: storage<array<f32>, "read_write">;
+@compute([4, 1, 1]) export function scale(g: builtin<"global_invocation_id">) {
+  out[g.x] = xs[g.x];
+}
+`;
+
 const manifest = (source: string): Pack => {
   const r = compile(source);
   expect(r.diagnostics.filter((d) => d.category === 'error')).toEqual([]);
@@ -81,6 +97,65 @@ describe('a Buffer of a Device bound in a draw of a runtime on another GPU devic
     const rt = await createRuntime({ device: native });
     await drawRows(rt, device.array(new Uint32Array(1)));
     await drawRows(await createRuntime({ device: gpu() }), new Uint32Array(1));
+    await device.dispose();
+  });
+});
+
+describe('a Buffer of a Device bound in a dispatch of a runtime on another GPU device (#1267)', () => {
+  it('is refused at the binding, with the fact and the remedy', async () => {
+    const device = await createDevice({ device: gpu() });
+    const rt = await createRuntime({ device: gpu() });
+    const pipeline = await rt.load(manifest(SCALE)).compute();
+    const frame = rt.frame();
+    expect(() =>
+      frame.dispatch(
+        pipeline,
+        { xs: device.array(new Float32Array(4)), out: new Float32Array(4) },
+        1,
+      ),
+    ).toThrow(
+      new TypeError(
+        `"scale" (typeshade-input.ts:4), binding "xs" (array<f32>) is a Buffer of ${labelOf(device)}, which is on another GPU device than this runtime. A Buffer lives on one device. Make the Device from this runtime with createDevice({ runtime }), or bind the Buffer in a frame of that Device (${labelOf(device)}.frame()).`,
+      ),
+    );
+    await device.dispose();
+  });
+});
+
+describe('a texture of one GPU device bound in a draw of a runtime on another (#1267)', () => {
+  async function drawWith(rt: Awaited<ReturnType<typeof createRuntime>>, tex: unknown) {
+    const pipeline = await rt.load(manifest(LOOK)).render({ targets: [{ format: 'rgba8unorm' }] });
+    const target = rt.texture({ size: [2, 2], format: 'rgba8unorm' });
+    const frame = rt.frame();
+    frame.pass({ color: [target] }, (p) => p.draw(pipeline, { tex }, { count: 3 }));
+    return frame.submit();
+  }
+  const refusal = () =>
+    new TypeError(
+      '"fs" (typeshade-input.ts:6), binding "tex" (texture_2d<f32>) is a Texture of another GPU device than this runtime. A Texture lives on one device. Make the texture with this runtime (texture()), or make a Device from this runtime with createDevice({ runtime }) and use its device.texture().',
+    );
+
+  it('refuses a texture of another runtime', async () => {
+    const other = await createRuntime({ device: gpu() });
+    const rt = await createRuntime({ device: gpu() });
+    await expect(
+      drawWith(rt, other.texture({ size: [2, 2], format: 'rgba8unorm' })),
+    ).rejects.toThrow(refusal());
+  });
+
+  it('refuses a texture of another Device', async () => {
+    const device = await createDevice({ device: gpu() });
+    const rt = await createRuntime({ device: gpu() });
+    await expect(
+      drawWith(rt, device.texture({ size: [2, 2], format: 'rgba8unorm' })),
+    ).rejects.toThrow(refusal());
+    await device.dispose();
+  });
+
+  it('takes a texture of the Device made from the runtime', async () => {
+    const rt = await createRuntime({ device: gpu() });
+    const device = await createDevice({ runtime: rt });
+    await drawWith(rt, device.texture({ size: [2, 2], format: 'rgba8unorm' }));
     await device.dispose();
   });
 });

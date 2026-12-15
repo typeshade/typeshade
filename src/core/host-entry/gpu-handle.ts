@@ -1,4 +1,10 @@
-import { ADDRESS, isGuard, type Checked, type DrawBinding } from '../host-entry.js';
+import { isGuard, type Checked, type DrawBinding } from '../host-entry.js';
+
+const ADDRESS = {
+  clamp: 'clamp-to-edge',
+  repeat: 'repeat',
+  mirror: 'mirror-repeat',
+} as const;
 
 const TEXTURE_USAGE = { COPY_DST: 2, TEXTURE_BINDING: 4, RENDER_ATTACHMENT: 16 } as const;
 

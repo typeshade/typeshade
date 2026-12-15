@@ -1,3 +1,4 @@
+import { refuseTextureOfOtherDevice } from '../core/device-mismatch.js';
 import { oneMip } from '../core/one-mip.js';
 import type { PackBinding } from '../core/manifest-types.js';
 import type { RhiBindResource, RhiDevice } from '../rhi/rhi.js';
@@ -11,8 +12,10 @@ export function boundResource(
   device?: RhiDevice,
 ): RhiBindResource | undefined {
   const storage = binding.resource.storageFormat !== undefined;
-  if (v instanceof TextureImpl)
+  if (v instanceof TextureImpl) {
+    refuseTextureOfOtherDevice(where, v, device?.native, true);
     return oneMip(where, storage ? v : undefined, { view: v.rhiView() });
+  }
   if (v instanceof TextureViewImpl) {
     foreignView(
       v,

@@ -548,10 +548,15 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
   or a `Device` that `createDevice({ runtime })` did not make) throws a `TypeError` that names the
   binding, the `Device` and the remedy. A texture of `rt.texture()` given to an entry of the call
   layer that runs on another device throws one too. A `Device` made with `createDevice({ runtime })`
-  and the call layer of `configure({ runtime })` still take them. The bundle budgets of
-  `typeshade/runtime` rise to the measured numbers: `split.initial` 69199 to 69430 and `split.total`
-  218688 to 218921, and the eager slack of `scripts/bundle-boundary/eager-runtime.ts` from 6505 to
-  6514 bytes (OD-18).
+  and the call layer of `configure({ runtime })` still take them. The batched kernel path, the entry
+  calls and a `Texture` bound in a runtime's draw refuse a texture of another device in the same way.
+  The bundle budgets rise to the measured numbers (OD-18), in gzip bytes: `typeshade/runtime`
+  `split.initial` 69199 to 69652 and `split.total` 218688 to 219144; `typeshade/fuse` `bytes` 131558
+  to 131795, `split.initial` 17963 to 18161 and `split.total` 132086 to 132285;
+  `typeshade/algorithms` `bytes` 72672 to 72948, `split.initial` 70157 to 70373 and `split.total`
+  71896 to 72112; `typeshade/random` `bytes` 53898 to 54147, `split.initial` 53026 to 53231 and
+  `split.total` 53437 to 53642; and the eager slack of `scripts/bundle-boundary/eager-runtime.ts` from
+  6505 to 6523 bytes.
 
 - **A WebGL2 draw reads every resident `Buffer` as the host held it when `draw()` recorded** (bug fix,
   OD-15 and OD-11; H1, V1 of the I1 record of change 0185). A host `set()` of a resident `Buffer`

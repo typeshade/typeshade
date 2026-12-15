@@ -18,7 +18,7 @@ import { slotOf } from '../../core/host-pack-binding.js';
 import type { FragmentEntry } from '../../core/fragment-entry.js';
 import { loadGlsl } from '../../core/gl-source.js';
 import type { Texture } from '../resources.js';
-import { refuseTextureOfOtherDevice } from '../device-mismatch.js';
+import { refuseTextureOfOtherDevice } from '../../core/device-mismatch.js';
 import { VERTEX, drawManifestOf } from './draw-manifest.js';
 import {
   LINEAR_CLAMP,

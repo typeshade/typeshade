@@ -38,7 +38,7 @@ import {
   webgpuRuntimeOf,
 } from './draw-runtimes.js';
 import { slotOf } from '../../core/host-pack-binding.js';
-import { refuseTextureOfOtherDevice } from '../device-mismatch.js';
+import { refuseTextureOfOtherDevice } from '../../core/device-mismatch.js';
 import { holdValue } from '../../rhi/cpu.js';
 import type { RhiBuffer, RhiShaderModule, RhiTexture } from '../../rhi/rhi.js';
 import {
