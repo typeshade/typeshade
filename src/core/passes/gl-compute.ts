@@ -294,12 +294,9 @@ export function buildGlCompute(
     scrut: pc,
     cases: [...plan.requests].map(([p, rq]) => ({
       values: [p],
-      body: [
-        put(REQUEST_WORD, rq.word),
-        ...rq.operands
-          .slice(0, 2)
-          .map((o, i) => put(REQUEST_WORD + 1 + i, lanes.words(o.type, o)[0]!)),
-      ],
+      body: [rq.word, ...rq.operands.flatMap((o) => lanes.words(o.type, o))]
+        .slice(0, 3)
+        .map((w, i) => put(REQUEST_WORD + i, w)),
     })),
     defaultBody: [],
   };

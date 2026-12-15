@@ -189,14 +189,27 @@ export function atomicStep(
 
 export type WideWord = readonly [number, number];
 
+export function wideAtomicNext(fn: string, old: WideWord, arg: WideWord): WideWord {
+  const argIsLarger = arg[1] !== old[1] ? arg[1] > old[1] : arg[0] > old[0];
+  const same = arg[1] === old[1] && arg[0] === old[0];
+  const takeArg = fn === 'atomicStoreMax' ? argIsLarger : !argIsLarger && !same;
+  return takeArg ? [arg[0] >>> 0, arg[1] >>> 0] : [old[0], old[1]];
+}
+
+export function storeWide(cell: Uint32Array, at: number, fn: string, arg: WideWord): void {
+  if (at + 1 >= cell.length) return;
+  const next = wideAtomicNext(fn, [cell[at]!, cell[at + 1]!], arg);
+  cell[at] = next[0];
+  cell[at + 1] = next[1];
+}
+
 function wideStep(
   fn: 'atomicStoreMax' | 'atomicStoreMin',
   old: WideWord,
   arg: WideWord,
 ): ReturnType<typeof atomicStep> {
-  const argIsLarger = arg[1] !== old[1] ? arg[1] > old[1] : arg[0] > old[0];
-  const same = arg[1] === old[1] && arg[0] === old[0];
-  const takeArg = fn === 'atomicStoreMax' ? argIsLarger : !argIsLarger && !same;
-  const next: WideWord = takeArg ? [arg[0] >>> 0, arg[1] >>> 0] : [old[0], old[1]];
-  return { next: next as unknown as number, result: old as unknown as number };
+  return {
+    next: wideAtomicNext(fn, old, arg) as unknown as number,
+    result: old as unknown as number,
+  };
 }

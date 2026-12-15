@@ -140,7 +140,7 @@ export function usesSubgroups(m: ModuleDecl): boolean {
   return false;
 }
 
-export function usesAtomicVec2u(m: ModuleDecl): boolean {
+export function holdsAtomicVec2u(m: ModuleDecl, type: ShaderType): boolean {
   const structs = new Map(m.structs.map((s) => [s.name, s]));
   const seen = new Set<string>();
   const holds = (t: ShaderType): boolean => {
@@ -150,8 +150,11 @@ export function usesAtomicVec2u(m: ModuleDecl): boolean {
     seen.add(t.name);
     return (structs.get(t.name)?.fields ?? []).some((f) => holds(f.type));
   };
-  return m.bindings.some((b) => holds(b.type));
+  return holds(type);
 }
+
+export const usesAtomicVec2u = (m: ModuleDecl): boolean =>
+  m.bindings.some((b) => holdsAtomicVec2u(m, b.type));
 
 export const OPTIONAL_CAPABILITIES: ReadonlySet<Capability> = new Set(['atomicVec2uMinMax']);
 

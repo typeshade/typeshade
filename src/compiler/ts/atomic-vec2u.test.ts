@@ -249,12 +249,34 @@ describe('the emit and the capability of an atomic<vec2u> (Rule 10.1)', () => {
   });
 });
 
-describe('the WebGL2 pass program of an atomic<vec2u> (not supported yet, change 0194)', () => {
-  it('has none, and the manifest says why instead of running a 32-bit atomic on the element', () => {
+describe('the WebGL2 pass program of an atomic<vec2u> (change 0194, milestone c)', () => {
+  it('has a pass program whose request is of the element kind vec2u', () => {
     const pack = packModule(compile(MAX).module);
-    expect(pack.gl?.computes?.['main']).toEqual({
-      none: 'atomicStoreMax on an atomic<vec2u> has no WebGL2 pass-program form yet (Rule 11.8, change 0194); it runs on WebGPU where the device has the atomic-vec2u-min-max feature',
-    });
+    const program = pack.gl?.computes?.['main'];
+    expect(program).toBeDefined();
+    expect(program).not.toHaveProperty('none');
+    expect(
+      Object.values((program as { requests: Record<number, { elem: string }> }).requests),
+    ).toEqual([expect.objectContaining({ elem: 'vec2u', fn: 'atomicStoreMax' })]);
+  });
+
+  it('has a pass program for a request in a loop, as it has for any atomic in a loop', () => {
+    const loop = compute(
+      '  for (let i = 0; i < 3; i++) {\n    atomicStoreMin(vis[g.x % 4], vec2u(g.x, u32(i)));\n  }',
+      'declare const vis: storage<array<atomic<vec2u>>, "read_write">;\n',
+    );
+    const pack = packModule(compile(loop).module);
+    expect(pack.gl?.computes?.['main']).not.toHaveProperty('none');
+  });
+
+  it('is not supported yet in a fragment entry, and the sentence names the stage and #2338', () => {
+    const fragment = `"use typeshade";\n${KEYS}@fragment export function fs(): vec4 {\n  atomicStoreMin(vis[0], vec2u(1, 2));\n  return vec4(0.);\n}\n`;
+    const pack = packModule(compile(fragment).module);
+    const none = (pack.gl?.draws?.['fs'] as { none: string }).none;
+    expect(none).toBe(
+      'an atomic<vec2u> store in the fragment entry "fs" is not supported yet on the WebGL2 tier: the fragment stage has no request log (issue #2338)',
+    );
+    expect(none).not.toContain('atomic-vec2u-min-max');
   });
 });
 

@@ -70,7 +70,7 @@ export interface PackGlCompute {
       {
         readonly fn: string;
         readonly root: number;
-        readonly elem: 'i32' | 'u32';
+        readonly elem: 'i32' | 'u32' | 'vec2u';
         readonly result?: number;
         readonly pair: boolean;
       }

@@ -428,7 +428,7 @@
   "src/core/testing/draw-harness.ts": 39,
   "src/core/testing/engine-math.ts": 10,
   "src/core/testing/gl-model.test.ts": 7,
-  "src/core/testing/gl-model.ts": 11,
+  "src/core/testing/gl-model.ts": 9,
   "src/core/testing/kernel-plan.ts": 79,
   "src/core/testing/libm-gate.ts": 51,
   "src/core/testing/random-ir-differential.test.ts": 46,
