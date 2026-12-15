@@ -32,7 +32,7 @@ import {
   retargetDeclaredIntLit,
   reportIntLitRange,
 } from '../../lit-coerce.js';
-import { retargetIntegerSelection } from '../../retarget-integer-selection.js';
+import { integerTypeOfArms, retargetIntegerSelection } from '../../retarget-integer-selection.js';
 import { lowerExpression } from '../expression.js';
 import { withSpan } from '../../span.js';
 import { TS_CODES } from '../../codes.js';
@@ -309,6 +309,9 @@ export function lowerDeclarationKind(
       init = retargetDeclaredIntLit(init, decl.initializer, annotated);
       init = reportIntLitRange(init, decl.initializer, annotated, sourceFile, diagnostics) ?? init;
     }
+  }
+  if (annotated && inferredValue !== undefined) {
+    annotated = integerTypeOfArms(annotated, init.type);
   }
   if (annotated && typeKey(annotated) !== typeKey(init.type)) {
     pushDiag(

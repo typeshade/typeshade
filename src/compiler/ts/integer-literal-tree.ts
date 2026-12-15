@@ -2,7 +2,7 @@
 import ts from 'typescript';
 import { isIntegerWritten } from './integer-written.js';
 import { isIntegerWrittenRead } from './abstract-const.js';
-import { declarationOf } from './lower/closures.js';
+import { declarationOf, functionAround } from './lower/closures.js';
 
 export function isIntegerLiteralNode(node: ts.Expression): boolean {
   if (ts.isParenthesizedExpression(node)) return isIntegerLiteralNode(node.expression);
@@ -59,6 +59,7 @@ function isWrittenNumberName(id: ts.Identifier, seen: Set<ts.Node>, named: Named
     (list.flags & (ts.NodeFlags.Let | ts.NodeFlags.Const)) === 0
   )
     return false;
+  if ((list.flags & ts.NodeFlags.Const) === 0 && functionAround(decl) === undefined) return false;
   seen.add(decl);
   const holds = integerWrittenValue(decl.initializer, true, seen, named);
   seen.delete(decl);

@@ -34,6 +34,19 @@ describe('Rule 8.19: a function that writes no result type and returns a select 
     bothOracles(halves, false, 7);
   });
 
+  it.each([
+    ['arithmetic over a select', 'function g(c: boolean) { return select(0, 1, c) + 1; }', 9, 8],
+    ['a group in an arm', 'function g(c: boolean) { return select(1 + 2, 3, c); }', 10, 10],
+    ['an arrow function with arithmetic', 'const g = (c: boolean) => select(0, 1, c) + 1;', 9, 8],
+  ])('returns an i32 for %s where a call asks an i32', (_name, definition, whenTrue, whenFalse) => {
+    const halves = bothTake(
+      program(definition, entry('i32', 'const i: i32 = g(c);\nreturn i + n;')),
+    );
+    expect(halves.result.wgsl).toMatch(/fn g\(c: bool\) -> i32 \{/);
+    bothOracles(halves, true, whenTrue);
+    bothOracles(halves, false, whenFalse);
+  });
+
   it('returns a u32 where a call asks a u32', () => {
     const halves = bothTake(program(G, entry('i32', 'const k: u32 = g(c);\nreturn n + i32(k);')));
     expect(halves.result.wgsl).toMatch(/fn g\(c: bool\) -> u32 \{/);

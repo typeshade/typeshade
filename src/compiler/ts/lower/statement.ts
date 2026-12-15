@@ -36,6 +36,7 @@ import {
   retargetIntLitCtx,
   reportIntLitRange,
 } from '../lit-coerce.js';
+import { retargetIntegerSelection } from '../retarget-integer-selection.js';
 import { lowerExpression } from './expression.js';
 import { lowerFor } from './control.js';
 import { lowerForOf } from './control/for-of.js';
@@ -268,7 +269,11 @@ function lowerStatementKind(
       }
       return { s: 'return', expr };
     }
-    const retargeted = retargetIntLitCtx(expr, node.expression, ret);
+    const retargeted = retargetIntLitCtx(
+      retargetIntegerSelection(expr, node.expression, ret),
+      node.expression,
+      ret,
+    );
     return {
       s: 'return',
       expr:

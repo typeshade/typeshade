@@ -334,13 +334,105 @@ ${use}
   });
 
   describe('a list at module scope', () => {
-    it('stays refused with a select element', () => {
-      const halves = bothHalves(
-        '"use typeshade";\nconst l = [select(0, 1, true), 2];\nexport function f(n: i32): i32 { return l[0] + n; }\n',
+    it('stays refused with a select element, with the sentence of a list that is no constant', () => {
+      bothRefuse(
+        '"use typeshade";\nconst L = [select(0, 1, true), 2];\nexport function f(n: i32): i32 { return L[0] + n; }\n',
+        'TS8003',
+        'Module const "L" must be constant: a literal, a whole earlier module const, a constructor over those, or arithmetic over those. It may call a math builtin over those, but not a declared function or a derivative, and it cannot read a resource or take a component, field or element.',
       );
-      expect(halves.editor).toEqual(halves.compiler);
-      expect(halves.compiler).toHaveLength(1);
-      expect(halves.compiler[0]).toContain('Module const "l" must be constant');
+    });
+  });
+
+  describe('a select that holds arithmetic over a group, a minus or a name, at a position that states a type', () => {
+    it.each([
+      [
+        'a minus over a group, in a let',
+        'let a = select(-(1 + 2), 3, c);\nconst i: i32 = a;\nreturn i + n;',
+        10,
+        4,
+      ],
+      [
+        'a minus over a group, in a typed const',
+        'const a: i32 = select(-(1 + 2), 3, c);\nreturn a + n;',
+        10,
+        4,
+      ],
+      [
+        'a group, in a list',
+        'const ys = [select(1 + 2, 1, c), 2];\nconst i: i32 = ys[0];\nreturn i + n;',
+        8,
+        10,
+      ],
+      [
+        'arithmetic, in a list',
+        'const ys = [select(0, 1, c) + 1, 2];\nconst i: i32 = ys[0];\nreturn i + n;',
+        9,
+        8,
+      ],
+    ])('compiles as the literal form does: %s', (_name, statements, whenTrue, whenFalse) => {
+      const halves = bothTake(program(statements));
+      bothOracles(halves, true, whenTrue as number);
+      bothOracles(halves, false, whenFalse as number);
+    });
+
+    it('gives the list the type of its uses in the hover', () => {
+      const halves = bothTake(
+        program('const ys = [select(0, 1, c) + 1, 2];\nconst i: i32 = ys[0];\nreturn i + n;'),
+      );
+      expect(typeOf(halves, 'ys')).toBe('const ys: array<i32, 2>');
+    });
+  });
+
+  describe('a name that holds a number as an arm', () => {
+    const PAIR = 'let b = 2;\nconst k: u32 = b;\n';
+    it('refuses an i32 use beside a u32 name with the sentence of the literal form', () => {
+      const literal = bothHalves(program(`${PAIR}let a = b;\nconst i: i32 = a;\nreturn i + n;`));
+      const sentence =
+        'Type mismatch: cannot let/const i i32 and u32 — WGSL has no implicit integer conversion. Cast one side: i32(…) or u32(…), e.g. a + i32(b).';
+      expect(literal.compiler).toEqual([`typeshade TS8003: ${sentence}`]);
+      bothRefuse(
+        program(`${PAIR}let a = select(b, 1, c);\nconst i: i32 = a;\nreturn i + n;`),
+        'TS8003',
+        sentence,
+      );
+    });
+
+    it('reads a module let as an f32 arm, as before, and makes no module let an i32', () => {
+      bothRefuse(
+        program('let a = select(m, 1, c);\nconst i: i32 = a;\nreturn i + n;', 'i32', 'let m = 2;'),
+        'TS8003',
+        'Type mismatch: cannot let/const i i32 and f32 — no implicit int/float conversion. Cast explicitly: f32(intVal) or i32(floatVal) / u32(floatVal).',
+      );
+    });
+
+    it('reads a module const of no fixed type as an arm', () => {
+      const halves = bothTake(
+        program(
+          'let a = select(m, 1, c);\nconst i: i32 = a;\nreturn i + n;',
+          'i32',
+          'const m = 2;',
+        ),
+      );
+      expect(typeOf(halves)).toBe('let a: i32');
+      bothOracles(halves, true, 8);
+      bothOracles(halves, false, 9);
+    });
+  });
+
+  describe('a u32 select that its arithmetic takes below zero', () => {
+    it('wraps at run time, as WGSL does, where the literal form is refused for its range', () => {
+      bothRefuse(
+        program('let a = 1 - 2;\nconst k: u32 = a;\nreturn k;', 'u32'),
+        'TS8003',
+        'The value has to fit: -1 is outside u32, which holds 0 to 4294967295 (§13).',
+      );
+      const halves = bothTake(
+        program('let a = select(0, 1, c) - 2;\nconst k: u32 = a;\nreturn k;', 'u32'),
+      );
+      expect(typeOf(halves)).toBe('let a: u32');
+      expect(halves.result.wgsl).toContain('let a = (select(0u, 1u, c) - 2u);');
+      bothOracles(halves, true, 4294967295);
+      bothOracles(halves, false, 4294967294);
     });
   });
 
