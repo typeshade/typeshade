@@ -8,12 +8,19 @@ import type { Texture } from '../resources.js';
 import { mipmapTexture } from '../texture-mipmaps.js';
 import { checkMipmaps, recordMipmaps } from '../../rhi/mipmaps/generate.js';
 
+const abandoned = new FinalizationRegistry<(() => void)[]>((releases) => {
+  for (const release of releases) release();
+});
+
 export class GlFrameImpl implements Frame {
   readonly #runs: (() => Promise<void> | void)[] = [];
   readonly #written = new Set<ResidentArrayState>();
+  readonly #releases: (() => void)[] = [];
   #submitted = false;
 
-  constructor(private readonly drawing: GlDrawing) {}
+  constructor(private readonly drawing: GlDrawing) {
+    abandoned.register(this, this.#releases, this);
+  }
 
   get encoder(): object {
     throw new TypeError('A frame on WebGL2 has no GPUCommandEncoder.');
@@ -22,7 +29,18 @@ export class GlFrameImpl implements Frame {
   record(run: () => Promise<void> | void, written: readonly ResidentArrayState[]): void {
     if (this.#submitted)
       throw new TypeError('This frame was submitted already; make a new one with rt.frame().');
-    this.#runs.push(run);
+    if (written.length === 0) this.#runs.push(run);
+    else {
+      const release = this.drawing.mark(written);
+      this.#releases.push(release);
+      this.#runs.push(async () => {
+        try {
+          await run();
+        } finally {
+          release();
+        }
+      });
+    }
     for (const s of written) this.#written.add(s);
   }
 
@@ -56,7 +74,12 @@ export class GlFrameImpl implements Frame {
 
   async runNow(): Promise<void> {
     this.#submitted = true;
-    for (const run of this.#runs) await run();
+    abandoned.unregister(this);
+    try {
+      for (const run of this.#runs) await run();
+    } finally {
+      for (const release of this.#releases) release();
+    }
   }
 
   submit(): ReturnType<Frame['submit']> {
@@ -65,12 +88,24 @@ export class GlFrameImpl implements Frame {
         new TypeError('This frame was submitted already; make a new one with rt.frame().'),
       );
     this.#submitted = true;
+    abandoned.unregister(this);
     const runs = this.#runs;
+    const releases = this.#releases;
     const written = [...this.#written];
-    const done = kernelQueue.run(async () => {
-      for (const run of runs) await run();
-      return { console: [] };
-    });
+    let done: ReturnType<typeof kernelQueue.run<{ console: never[] }>>;
+    try {
+      done = kernelQueue.run(async () => {
+        try {
+          for (const run of runs) await run();
+        } finally {
+          for (const release of releases) release();
+        }
+        return { console: [] };
+      });
+    } catch (err) {
+      for (const release of releases) release();
+      throw err;
+    }
     done.then(
       () => written.forEach((s) => (s.error = undefined)),
       (err: unknown) => written.forEach((s) => (s.error = err)),

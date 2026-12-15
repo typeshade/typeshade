@@ -11830,21 +11830,33 @@ await frame.submit(); // console lines print here
     text of the CPU tier for a direct draw, for example `The indexed draw reads 3 indices from 4,
     past the index buffer's 6.` The pool rounds up the size of its buffer, so a slice of an index
     buffer that passes the end by less than the rounding is not seen.
-  - **WebGL2** reads the host copy of the `Buffer` when the pass runs, after it brings that copy up
-    to date from the device, and then draws as the direct draw does with the same numbers: the same
-    uniform for the first instance, the same extension or rebased copy of the indices for the base
-    vertex, and the same refusals. A host `set()` between `draw()` and `submit()` is seen. When a
-    pass program wrote the record, the copy comes from a read of pixels, which waits for the GPU.
-    So the draw keeps its meaning and loses the gain. A record whose counts pass the buffers is
+  - **WebGL2** takes the host copy of the `Buffer` when `draw()` records, and then draws, when the
+    pass runs, as the direct draw does with the same numbers: the same uniform for the first
+    instance, the same extension or rebased copy of the indices for the base vertex, and the same
+    refusals. A host `set()` between `draw()` and `submit()` is not seen. A `Buffer` that a call
+    writes before the draw (a `frame.dispatch` of the same frame, or a call that has not run) is
+    read when the pass runs, after that call brings the host copy up to date. When a pass program
+    wrote the record, the copy comes from a read of pixels, which waits for the GPU. So the draw
+    keeps its meaning and loses the gain. A record whose counts pass the buffers is
     refused when the pass runs: `the record asks for ${n} ${what}, and the ${buffer} has ${length}.`
     `${n}` is the end of the range (the first vertex or first index plus the count), `${what}` is
     `vertices` or `indices`, `${buffer}` is `vertex buffer` or `index buffer`, and the length counts
-    elements.
+    elements of the buffer that the pass binds: the `Buffer` as the last `draw()` that reads it
+    recorded it.
 
-  The order differs between the tiers, and this is defined. A draw sees the record as `draw()`
-  uploaded it on WebGPU and on the CPU tier, and as the host holds it when the pass runs on WebGL2.
-  Write the record before `draw()` and do not change it from the host before `submit()`, and the
-  three tiers agree. The escape hatch `RenderPipeline.draw` takes the same `Geometry`, with and
+  The order of a host write and the draw is the same on the three tiers for a `Buffer` that the host
+  alone writes. A draw sees every such `Buffer` that it reads, the record included, as the host held
+  it when `draw()` recorded. A host `set()` between `draw()` and `submit()` is not seen by that draw.
+  Two cases keep the read when the pass runs on WebGL2, and a host `set()` is seen in them: a
+  `Buffer` that a call of the same frame writes before the draw (the draw sees what that call
+  wrote), and a `set()` that waits behind queued calls. In the other cases that make WebGL2 read
+  when the pass runs (a call wrote the `Buffer` and `read()` has not brought it back, or its newest
+  contents are on the device) `set()` throws, so no host write reaches the draw. Draws that read
+  one `Buffer` share its device buffer on WebGPU and on WebGL2: when a `set()` comes between two
+  `draw()` calls, in one pass or in two frames, both draws show the later copy. The CPU tier takes a
+  pooled buffer of the record for each `draw()`, so each draw there shows its own copy of the
+  record. It takes no other resident `Buffer` yet: a vertex, index or binding `Buffer` of a draw on
+  the CPU tier throws (V2 of the I2 record of change 0185). The escape hatch `RenderPipeline.draw` takes the same `Geometry`, with and
   without `host.encoder`. This form has no run of records in one call, and it takes no host
   `GPUBuffer` as `indirect`: `RenderPass.raw` (Rule 11.17) is the escape hatch.
 - **The console.** `load(m, { console: true })` selects `m.console` or `m.variants.console` without

@@ -6,6 +6,11 @@ import { at } from '../program.js';
 import type { RhiBuffer, RhiDevice } from '../../rhi/rhi.js';
 import type { GlDrawing } from './drawing.js';
 
+export function once<T>(f: () => T): () => T {
+  const value = f();
+  return () => value;
+}
+
 export const dataElemOf = (b: PackBinding): 'f32' | 'i32' | 'u32' => {
   const format = b.dataTexture?.format ?? 'r32float';
   return format === 'r32uint' ? 'u32' : format === 'r32sint' ? 'i32' : 'f32';
@@ -56,13 +61,11 @@ export function bufferSource(
             : 'vertices take a Buffer<f32>, a Buffer<i32> or a Buffer<u32>'
         }.`,
       );
-    return () =>
-      d.uploaded(
-        state,
-        field,
-        () => state.host as ArrayBufferView,
-        (size) => d.rhi.createBuffer({ size, usage: [usage, 'copy-dst'] }),
-      );
+    const pack = () => state.host as ArrayBufferView;
+    const make = (size: number) => d.rhi.createBuffer({ size, usage: [usage, 'copy-dst'] });
+    return d.settled(state)
+      ? d.uploadedNow(state, field, pack, make)
+      : () => d.uploaded(state, field, pack, make);
   }
   if (ArrayBuffer.isView(v)) {
     const copy = new Uint8Array(v.buffer.slice(v.byteOffset, v.byteOffset + v.byteLength));

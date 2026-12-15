@@ -11,7 +11,44 @@ export class GlDrawing {
     Map<string, { buffer: RhiBuffer; version: number }>
   >();
 
+  readonly #writing = new Map<ResidentArrayState, number>();
+
   constructor(readonly rhi: RhiDevice) {}
+
+  settled(state: ResidentArrayState): boolean {
+    return (
+      state.host !== undefined &&
+      state.fresh !== 'device' &&
+      state.next === undefined &&
+      !state.clearPending &&
+      !state.ahead &&
+      !this.#writing.has(state)
+    );
+  }
+
+  mark(written: readonly ResidentArrayState[]): () => void {
+    for (const s of written) this.#writing.set(s, (this.#writing.get(s) ?? 0) + 1);
+    let open = true;
+    return () => {
+      if (!open) return;
+      open = false;
+      for (const s of written) {
+        const left = this.#writing.get(s)! - 1;
+        if (left === 0) this.#writing.delete(s);
+        else this.#writing.set(s, left);
+      }
+    };
+  }
+
+  uploadedNow(
+    state: ResidentArrayState,
+    as: string,
+    pack: () => ArrayBufferView,
+    make: (size: number) => RhiBuffer,
+  ): () => RhiBuffer {
+    this.uploaded(state, as, pack, make);
+    return () => this.uploads.get(state)!.get(as)!.buffer;
+  }
 
   guard(): RhiTextureView {
     if (this.#guard === undefined) {
