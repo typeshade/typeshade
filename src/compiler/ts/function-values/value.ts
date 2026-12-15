@@ -7,7 +7,7 @@ import type { LoweringScope } from '../context.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { resultCopyOf } from '../use-inference.js';
 import { lowerUserCall } from '../lower/expression-misc.js';
-import { functionValueSignature, functionValueT } from './registry.js';
+import { functionValueSignature, functionValueT, type FunctionSignature } from './registry.js';
 import { zeroOfInner } from '../optional/values.js';
 import { heldCaptureValues } from './captured.js';
 import { lowerInvokedFunction } from './invoked.js';
@@ -53,6 +53,22 @@ export function lowerFunctionValue(
   return { op: 'construct', type, args };
 }
 
+function forwardDeclaration(
+  name: string,
+  captures: readonly { readonly type: ShaderType }[],
+  signature: FunctionSignature,
+): FuncDecl {
+  return {
+    name,
+    params: [
+      ...captures.map((c, i) => ({ name: `captured_${String(i)}`, type: c.type })),
+      ...signature.params.map((type, i) => ({ name: `a${String(i)}`, type })),
+    ],
+    ret: signature.ret,
+    body: [],
+  };
+}
+
 export function heldMemberCalls(
   node: ts.CallExpression,
   held: Expr,
@@ -62,11 +78,13 @@ export function heldMemberCalls(
 ): Expr[] | undefined {
   const signature = functionValueSignature(held.type)!;
   const structName = (held.type as { name: string }).name;
-  const decls = functionValueMembers(sourceFile, structName).map((name) =>
-    scope.resolveCallee(name),
-  );
   const layout = slotLayoutOf(sourceFile, structName);
   const names = functionValueMembers(sourceFile, structName);
+  const decls = names.map(
+    (name) =>
+      scope.resolveCallee(name) ??
+      forwardDeclaration(name, functionValueCaptures(sourceFile, structName, name), signature),
+  );
   const calls: Expr[] = [];
   for (const [i, decl] of decls.entries()) {
     if (decl === undefined) return undefined;
