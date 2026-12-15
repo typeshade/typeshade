@@ -2093,7 +2093,8 @@ declaration.
 A function, a method, a getter, a local or arrow function bound to a name, or a generic
 function's instance, that writes no return type and whose first `return` (or expression body) is a written integer
 (`return 1`) or a value no use has decided (`let k = 0; k += 1; return k;`), takes its result
-from its calls (Rule 8.19, change 0134): `function g() { return 1; }` returns a `u32` where
+from its calls (Rule 8.19, change 0134). A `return` of a `select` or a `?:` of written numbers
+(`return select(0, 1, c)`, §13, change 0189) is a written integer here: `function g() { return 1; }` returns a `u32` where
 `vi + g()` is its only call. A call that asks another type takes a copy of the function for that
 type, named as a generic instance is (`g_u32`), and the function itself keeps the `f32` result
 under its own name. A function the host calls (an export or an `export { … }` clause names it, or
@@ -2846,6 +2847,10 @@ one type, and a list that does not says which types it found, one sentence on th
   an element that its uses make an integer is refused as the `/` over a `let` is: `"a" is a u32
   where another line reads it, and no operand of "a[0] / 2" has a declared type, so the "/" does
   not say which division it is. Write "u32(a[0]) / 2" for the integer division.`
+- An element that is a `select` or a `?:` of written numbers (`[select(0, 1, c), 2]`, §13, change
+  0189) is an integer-written number in this list: the elements take their type from the uses as
+  `[0, 2]` does. Beside a float element it is refused as `[1, 2.5]` is. A list at module scope
+  that holds one stays refused (§24).
 
 A constructor with a constant length gives the size too, with no list: `new Array(16).fill(0.)`,
 `new Float32Array(4)` and `Array.from({ length: 8 }, (_, i) => f32(i))` (§63, change 0114, S2).
@@ -3313,7 +3318,10 @@ export function k(
   an f32. An integer-written initializer (`let n = 7`, `let n = 2 * 3`) gives the variable the
   type its uses give it, as a function's `let` takes one (§13, change 0134): `let n = 0;` with
   `n += gid.x` makes `n` a `u32`, and where no use decides it is an f32. A static field that
-  code writes is such a variable too (§26). `let n: u32 = 7` writes the type. Any stage may use it. The space itself is never written out, and WGSL's own name for
+  code writes is such a variable too (§26). A `select` or a `?:` of written numbers is no constant
+  initializer here: `let n = select(0, 1, true)` stays refused with `TS8033`, as the form in a
+  function takes a type from its uses (§13, change 0189) and the module variable does not.
+  `let n: u32 = 7` writes the type. Any stage may use it. The space itself is never written out, and WGSL's own name for
   it could not be written anyway: `private` is a word TypeScript reserves in strict mode, and
   every module is strict.
 - `workgroup<T>` emits `var<workgroup> tile: array<f32, 64>;`. It takes no initializer (WGSL
@@ -3998,8 +4006,10 @@ written without a type takes the one its initializer names: `true` and `false` a
 the struct `P`, `vec3(0.)` or `u32(1)` that type, and a float-written number an `f32`. An
 integer-written number (`hits = 0`, `n = 2 * 3`) gives the field the type its uses give it, as a
 `let` takes one (Rule 5.1, §13, change 0134): `this.hits += vi` makes it a `u32`, and where no use
-decides it is an `f32`. A static field that code writes is a module variable and takes its type
-the same way (§24). One
+decides it is an `f32`. A field initialized by a `select` or a `?:` of written numbers
+(`hits = select(0, 1, true)`) is not read this way: it stays `TS8010`, and so does such a static
+field with `TS8033` (§13, change 0189). A static field that code writes is a module variable and
+takes its type the same way (§24). One
 whose initializer names no type, `a = f(x)`, is TS8010 with the fix, `a: T = ...`; before this
 it was dropped from the struct with nothing said where it was declared, and every use of it read
 as an unknown field.
