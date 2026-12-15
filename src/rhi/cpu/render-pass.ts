@@ -4,7 +4,41 @@ import type { CpuBindGroup } from './handles.js';
 import type { CpuRenderPipeline } from './pipelines.js';
 import type { Command } from './types.js';
 import { belowZero } from '../base-vertex-text.js';
+import { readDrawRecord } from './draw-record.js';
 import { draw, type PassState } from './execute.js';
+
+function drawIndexedFrom(
+  s: PassState,
+  indexCount: number,
+  instanceCount: number,
+  firstIndex: number,
+  baseVertex: number,
+  firstInstance: number,
+): void {
+  if (s.index === undefined)
+    throw new TypeError('The indexed draw has no index buffer: call setIndexBuffer first.');
+  const { buffer, format } = s.index;
+  const size = format === 'uint16' ? 2 : 4;
+  if ((firstIndex + indexCount) * size > buffer.size)
+    throw new TypeError(
+      `The indexed draw reads ${indexCount} indices from ${firstIndex}, past the index buffer's ${buffer.size / size}.`,
+    );
+  const dv = new DataView(buffer.bytes.buffer);
+  draw(
+    s,
+    (k) => {
+      const raw =
+        size === 2
+          ? dv.getUint16(2 * (firstIndex + k), true)
+          : dv.getUint32(4 * (firstIndex + k), true);
+      if (raw + baseVertex < 0) throw new TypeError(belowZero(baseVertex, raw));
+      return raw + baseVertex;
+    },
+    indexCount,
+    instanceCount,
+    firstInstance,
+  );
+}
 
 export class CpuRenderPass implements RhiRenderPass {
   readonly #commands: Command[];
@@ -42,30 +76,20 @@ export class CpuRenderPass implements RhiRenderPass {
     baseVertex = 0,
     firstInstance = 0,
   ): void {
+    this.#push((s) =>
+      drawIndexedFrom(s, indexCount, instanceCount, firstIndex, baseVertex, firstInstance),
+    );
+  }
+  drawIndirect(buffer: RhiBuffer, byteOffset: number): void {
     this.#push((s) => {
-      if (s.index === undefined)
-        throw new TypeError('The indexed draw has no index buffer: call setIndexBuffer first.');
-      const { buffer, format } = s.index;
-      const size = format === 'uint16' ? 2 : 4;
-      if ((firstIndex + indexCount) * size > buffer.size)
-        throw new TypeError(
-          `The indexed draw reads ${indexCount} indices from ${firstIndex}, past the index buffer's ${buffer.size / size}.`,
-        );
-      const dv = new DataView(buffer.bytes.buffer);
-      draw(
-        s,
-        (k) => {
-          const raw =
-            size === 2
-              ? dv.getUint16(2 * (firstIndex + k), true)
-              : dv.getUint32(4 * (firstIndex + k), true);
-          if (raw + baseVertex < 0) throw new TypeError(belowZero(baseVertex, raw));
-          return raw + baseVertex;
-        },
-        indexCount,
-        instanceCount,
-        firstInstance,
-      );
+      const r = readDrawRecord(buffer, byteOffset, false);
+      draw(s, (k) => r.first + k, r.count, r.instances);
+    });
+  }
+  drawIndexedIndirect(buffer: RhiBuffer, byteOffset: number): void {
+    this.#push((s) => {
+      const r = readDrawRecord(buffer, byteOffset, true);
+      drawIndexedFrom(s, r.count, r.instances, r.first, r.baseVertex, 0);
     });
   }
   setViewport(

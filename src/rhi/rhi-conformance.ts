@@ -15,6 +15,7 @@ import { nativeTexture } from './rhi-conformance/cases/native-texture.js';
 import { validationScope } from './rhi-conformance/cases/validation-scope.js';
 import { computeDispatch } from './rhi-conformance/cases/compute-dispatch.js';
 import { indirectDispatch } from './rhi-conformance/cases/indirect-dispatch.js';
+import { indirectDraw } from './rhi-conformance/cases/indirect-draw.js';
 import { perspectiveInterpolation } from './rhi-conformance/cases/perspective-interpolation.js';
 import { flatInterpolation } from './rhi-conformance/cases/flat-interpolation.js';
 import { flatIndexed } from './rhi-conformance/cases/flat-indexed.js';
@@ -68,6 +69,7 @@ export const CONFORMANCE: readonly ConformanceCase[] = [
   validationScope,
   computeDispatch,
   indirectDispatch,
+  indirectDraw,
   perspectiveInterpolation,
   flatInterpolation,
   flatIndexed,

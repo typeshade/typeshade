@@ -27,6 +27,8 @@ function recording(options: { error?: string } = {}) {
     setPipeline() {},
     draw: record('draw'),
     drawIndexed: record('drawIndexed'),
+    drawIndirect: record('drawIndirect'),
+    drawIndexedIndirect: record('drawIndexedIndirect'),
     dispatchWorkgroups() {},
     end() {},
   };
@@ -575,6 +577,17 @@ describe('the WebGPU backend of the RHI', () => {
     p.drawIndexed(6, 2, 3, 4, 5);
     expect(args('draw')).toEqual([[3, 2, 4, 5]]);
     expect(args('drawIndexed')).toEqual([[6, 2, 3, 4, 5]]);
+  });
+
+  it('hands the buffer and the byte offset of an indirect draw to the native pass as they are', () => {
+    const { native, args } = recording();
+    const rhi = webgpuDevice(native);
+    const record = rhi.createBuffer({ size: 64, usage: ['indirect', 'copy-dst'] });
+    const p = rhi.createCommandEncoder().beginRenderPass({ colorAttachments: [] });
+    p.drawIndirect(record, 16);
+    p.drawIndexedIndirect(record, 36);
+    expect(args('drawIndirect')).toEqual([[record, 16]]);
+    expect(args('drawIndexedIndirect')).toEqual([[record, 36]]);
   });
 
   it('gives the native encoder for the escape hatch, and takes a host encoder back', () => {

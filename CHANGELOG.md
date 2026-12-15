@@ -46,12 +46,12 @@ OD-6).
   blocks and levels. A family the device lacks, a size that is not whole blocks, `storage`,
   `sampleCount` and `dimension: '3d'`, a cut block and a data length are refused with pinned
   texts, and `Runtime.texture()` refuses a compressed format. The WebGPU frame `pass()` refuses a
-  compressed target at the call. Measured on 2026-12-15 on the merge with `main` at `955e9674`
-  (change 0177 M3): `typeshade/runtime` rises by 1199 bytes (`bytes` 210565 to 211764), 1181 in
-  `split.initial` (72715 to 73896) and 1201 in `split.total` (212256 to 213457); `typeshade/fuse`
+  compressed target at the call. Measured on 2026-12-15 on the merge with `main` at `e5b0c851`
+  (changes 0177 M3 and 0185 I1): `typeshade/runtime` rises by 1209 bytes (`bytes` 210855 to 212064),
+  1193 in `split.initial` (72933 to 74126) and 1225 in `split.total` (212508 to 213733); `typeshade/fuse`
   by 295, 49 and 333 (to 131558, 17963, 132086), `typeshade/algorithms` by 319, 294 and 294 (to
   72672, 70157, 71896), `typeshade/random` by 340, 307 and 307 (to 53898, 53026, 53437). The
-  slack of the eager chunk rises by 42 bytes (6411 to 6453). The `split.initial` of 73896 passes
+  slack of the eager chunk rises by 42 bytes (6411 to 6453). The `split.initial` of 73896 on the merge with `955e9674` passed
   its ceiling of 73738, so the ceilings are set again (the entry below; OD-18, amended
   2026-12-14).
 - **Compressed blocks on the WebGL2 RHI** (change 0186, step C2). The WebGL2 RHI asks for the six
@@ -297,6 +297,15 @@ format: 'rgba8unorm' }, smooth: { magFilter: 'linear' } } })`. Bundle budgets se
 - **The `typeshade/runtime` bytes budget is 209727** (change 0185, step I0, #2297). On `main` `4110311`
   the moves of step I0 measure 209727 bytes, 8 over the budget of 209719. The budget is set to the
   measured size (OD-18), under the ceiling of 211389. `split.initial` and `split.total` keep their budgets.
+- **The `typeshade/runtime` budgets for the RHI members of an indirect draw** (change 0185, step I1).
+  `RhiRenderPass` gains `drawIndirect` and `drawIndexedIndirect`, and the CPU RHI reads the record when
+  its pass runs. Measured on 2026-12-15 on `main` `955e967` with step I1: `bytes` 210855 (budget 210565
+  before), `split.initial` 72933 (72715), `split.total` 212508 (212256). Each budget is set to the
+  measured size (OD-18), under the ceilings 214921, 73738 and 216675.
+- **The `typeshade/runtime` bytes budget is 206999** (change 0185, step I0, #2297). On `main` `730d709`
+  (after change 0186 C1) the moves of step I0 measure 206999 bytes, 31 over the budget of 206968. The
+  budget is set to the measured size (OD-18), under the ceiling of 211389. `split.initial` and
+  `split.total` keep their budgets.
 - **The `typeshade/runtime` bytes budget is 206019** (change 0185, room for step I0). Step I0 moves
   the geometry buffer binding out of `src/runtime/program.ts` and the texture binding helpers out of
   `src/rhi/webgl2/render-pass.ts` (#2288). The move changes the module boundaries, and
