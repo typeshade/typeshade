@@ -1,5 +1,6 @@
 import type { GL } from './types.js';
 import type { GlView } from './handles.js';
+import { refuseCompressedTarget } from '../compressed/blocks.js';
 
 export function bindTexture(gl: GL, unit: number, tex: WebGLTexture, sampler: WebGLSampler): void {
   gl.activeTexture(gl.TEXTURE0 + unit);
@@ -16,6 +17,7 @@ export function bindView(gl: GL, unit: number, view: GlView, sampler: WebGLSampl
 }
 
 export function attachedLevel(view: GlView, role: string): number {
+  refuseCompressedTarget(view.texture.format);
   if (view.texture.mipLevelCount > 1 && view.mipLevelCount !== 1)
     throw new TypeError(
       `A ${role} attachment of ${String(view.mipLevelCount)} mip levels is not supported yet on the WebGL2 tier: it renders into one level. Make the view with view({ baseMipLevel, mipLevelCount: 1 }).`,

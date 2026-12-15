@@ -19,6 +19,14 @@ OD-6).
 
 ### Added
 
+- **Compressed blocks on the WebGL2 RHI** (change 0186, step C2). The WebGL2 RHI asks for the six
+  compression extensions (`WEBGL_compressed_texture_s3tc`, `_s3tc_srgb`,
+  `EXT_texture_compression_bptc`, `_rgtc`, `WEBGL_compressed_texture_etc`, `_astc`), makes a
+  compressed texture with `texStorage2D` and writes whole blocks with `compressedTexSubImage2D`.
+  A format whose extension the context lacks is refused with a pinned text. A compressed texture is
+  not a pass target and is not read back. No host member is added yet. `typeshade/runtime` rises
+  by 1135 bytes (`bytes` 207208 to 208343), 636 in `split.initial` (70375 to 71011) and 826 in
+  `split.total` (209021 to 209847). The slack of the eager chunk rises by 6 bytes (6404 to 6410).
 - **The table of compressed texture formats and a block write on the WebGPU RHI** (change 0186,
   step C1). `src/rhi/compressed/formats.ts` lists the 52 BC, ETC2 and ASTC names with their block
   and feature. The WebGPU RHI makes such a texture (sampled and written only) and writes whole
@@ -249,9 +257,6 @@ format: 'rgba8unorm' }, smooth: { magFilter: 'linear' } } })`. Bundle budgets se
 
 ### Changed
 
-- **The `typeshade/runtime` bytes budget is 207267** (change 0185, step I0, #2297). On `main` `747a3f5`
-  the moves of step I0 measure 207267 bytes, 59 over the budget of 207208. The budget is set to the
-  measured size (OD-18), under the ceiling of 211389. `split.initial` and `split.total` keep their budgets.
 - **The `typeshade/runtime` bytes budget is 206019** (change 0185, room for step I0). Step I0 moves
   the geometry buffer binding out of `src/runtime/program.ts` and the texture binding helpers out of
   `src/rhi/webgl2/render-pass.ts` (#2288). The move changes the module boundaries, and
