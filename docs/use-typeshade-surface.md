@@ -1567,7 +1567,7 @@ language: an author writes a number as a number.
 
 **A `select` or a conditional of written numbers is such a value too** (Rule 5.1, change 0189).
 `select(0, 1, c)` and `c ? 0 : 1` are written numbers where both arms are: an integer-written
-literal, a constant of no fixed type, another such `let`, `+`, `-`, `*` and `/` over those, or
+literal, a constant of no fixed type, another such function-local `let` or `const`, `+`, `-`, `*` and `/` over those, or
 another `select` or `?:`. The condition is no part of it. An unannotated function-local `let` or
 `const` that one of them initializes, an element of a list in a function, and the result of a
 function that writes no result type (§14) take their type from their uses, as `let k = 0` does:

@@ -1,5 +1,5 @@
 {
-  "src/compiler/ts/abstract-const.ts": 3694,
+  "src/compiler/ts/abstract-const.ts": 3570,
   "src/compiler/ts/bindings.ts": 611,
   "src/compiler/ts/builtin-check.ts": 493,
   "src/compiler/ts/context.ts": 981,
@@ -47,7 +47,7 @@
   "src/core/testing/draw-harness.ts": 409,
   "src/core/testing/random-ir.ts": 1728,
   "src/runtime/device.ts": 619,
-  "src/runtime/program.ts": 1931,
+  "src/runtime/program.ts": 1878,
   "src/runtime/resource.ts": 1234,
   "src/runtime/runtime.ts": 530,
   "src/testing/fuse-chain.ts": 683

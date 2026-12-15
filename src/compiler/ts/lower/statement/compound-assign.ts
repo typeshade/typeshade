@@ -1,4 +1,4 @@
-import { noteStoredType } from '../../use-inference.js';
+import { inferredOfExpr, noteStoredType } from '../../use-inference.js';
 import {
   abstractLiteralOf,
   markCarriedRead,
@@ -15,7 +15,7 @@ import { logicalTypeKey as typeKey } from '../../optional.js';
 import { takesIntLiteral, writesFloatLiteral } from '../written-type.js';
 import ts from 'typescript';
 import { statesType } from '../../written-literal.js';
-import type { BinOp, Stmt } from '../../../../core/ir/nodes.js';
+import type { BinOp, Expr, Stmt } from '../../../../core/ir/nodes.js';
 import { isF64, isVec, isVec64, type ShaderType } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { LoweringScope, authorTypeText } from '../../context.js';
@@ -175,7 +175,8 @@ function lowerAssignOpTo(
       (untyped !== undefined &&
       (kindlessSource(right) ||
         kindlessOrigin(value, (n) => scope.resolveIr(n), sourceFile) === 'kindless' ||
-        ((isIntScalar(value.type) || isIntScalar(target.type)) && !provenTyped(right)))
+        ((isIntScalar(value.type) || (isIntScalar(target.type) && !fixedFloatCall(value))) &&
+          !provenTyped(right)))
         ? untyped
         : undefined);
     if (
@@ -306,3 +307,11 @@ function isNumericScalar(t: ShaderType): boolean {
   const k = typeKey(t);
   return k === 'f32' || k === 'i32' || k === 'u32';
 }
+
+const FLOAT_KEYS = new Set(['f16', 'f32', 'f64']);
+
+const fixedFloatCall = (value: Expr): boolean =>
+  value.op === 'call' &&
+  value.declRef !== undefined &&
+  FLOAT_KEYS.has(typeKey(value.type)) &&
+  inferredOfExpr(value) === undefined;
