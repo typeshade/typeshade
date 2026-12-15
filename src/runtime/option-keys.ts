@@ -5,6 +5,9 @@ const SAMPLER_KEYS: Record<keyof SamplerOptions, true> = {
   filter: true,
   address: true,
   compare: true,
+  mipmapFilter: true,
+  lodMinClamp: true,
+  lodMaxClamp: true,
 };
 
 const TEXTURE_KEYS: Record<keyof TextureOptions, true> = {
@@ -13,6 +16,7 @@ const TEXTURE_KEYS: Record<keyof TextureOptions, true> = {
   dimension: true,
   sampleCount: true,
   storage: true,
+  mipLevelCount: true,
 };
 
 function refuseUnknownKey(
