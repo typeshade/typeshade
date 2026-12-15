@@ -19,6 +19,13 @@ OD-6).
 
 ### Added
 
+- **The table of compressed texture formats and a block write on the WebGPU RHI** (change 0186,
+  step C1). `src/rhi/compressed/formats.ts` lists the 52 BC, ETC2 and ASTC names with their block
+  and feature. The WebGPU RHI makes such a texture (sampled and written only) and writes whole
+  blocks. A texture that `device.texture()` makes in a compressed format takes the sampled and
+  copy-dst usages only. No host member is added yet. `typeshade/runtime` rises by 999 bytes
+  (`bytes` 205969 to 206968), 931 in `split.initial` (69153 to 70084) and 963 in `split.total`
+  (207735 to 208698). The slack of the eager chunk rises by 2 bytes (6390 to 6392).
 - **The texts of `Texture.write()` and a journey for it** (change 0050, step W3). Surface §15 and
   §69 and Rule 11.11 now say how `write(data, { layer, mipLevel, origin, size })` and the `layer`
   option of `read()` and `readFloats()` work on the three tiers, what they refuse and how a write is
@@ -235,9 +242,13 @@ format: 'rgba8unorm' }, smooth: { magFilter: 'linear' } } })`. Bundle budgets se
 
 - **The `typeshade/runtime` budgets for the RHI members of an indirect draw** (change 0185, step I1).
   `RhiRenderPass` gains `drawIndirect` and `drawIndexedIndirect`, and the CPU RHI reads the record when
-  its pass runs. Measured on 2026-12-15 on `main` `47d7a8b` with steps I0 and I1: `bytes` 206290 (budget
-  206019 before), `split.initial` 69316 (69153), `split.total` 207914 (207735). Each budget is set to the
+  its pass runs. Measured on 2026-12-15 on `main` `730d709` with steps I0 and I1: `bytes` 207295 (budget
+  206999 before), `split.initial` 70273 (70084), `split.total` 208930 (208698). Each budget is set to the
   measured size (OD-18), under the ceilings 211389, 71192 and 213336.
+- **The `typeshade/runtime` bytes budget is 206999** (change 0185, step I0, #2297). On `main` `730d709`
+  (after change 0186 C1) the moves of step I0 measure 206999 bytes, 31 over the budget of 206968. The
+  budget is set to the measured size (OD-18), under the ceiling of 211389. `split.initial` and
+  `split.total` keep their budgets.
 - **The `typeshade/runtime` bytes budget is 206019** (change 0185, room for step I0). Step I0 moves
   the geometry buffer binding out of `src/runtime/program.ts` and the texture binding helpers out of
   `src/rhi/webgl2/render-pass.ts` (#2288). The move changes the module boundaries, and
