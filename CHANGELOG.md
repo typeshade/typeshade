@@ -19,6 +19,22 @@ OD-6).
 
 ### Added
 
+- **A `TextureView` is a pass target and a binding** (change 0177, milestone 3). `PassTargets.color`
+  and `DepthAttachment.target` take a `Texture` or a `TextureView` of exactly one level, and the pass
+  has the size of that level. A sampled binding takes a view of any range, and a storage binding
+  takes a view of one level, on WebGPU and WebGL2. On WebGL2 the runtime sets `TEXTURE_BASE_LEVEL`
+  and `TEXTURE_MAX_LEVEL` of a texture it made before each draw and each pass program, picks the mip
+  sampler for a texture of more than one level, and refuses a draw that samples two ranges of one
+  texture. The storage texture of a pass program reads and writes the level of its view. A view of
+  more than one level as a pass target or a storage binding, and a `Texture` of more than one level
+  there, are refused with texts that name `view({ baseMipLevel, mipLevelCount: 1 })` (Decision 6;
+  deviation D4 of milestone 2 is closed). Bundle (OD-18), measured on 2026-12-15 on `main` at `dbecd5d7`
+  plus this change: `typeshade/runtime` `bytes` 209727 to 210565 (+838), `split.initial` 72490 to
+  72715 (+225), `split.total` 211465 to 212256 (+791). `typeshade/fuse` `bytes` 131244 to 131263 (+19),
+  `split.total` 131747 to 131753 (+6). `typeshade/algorithms` `bytes` 72344 to 72353 (+9),
+  `split.initial` 69836 to 69863 (+27), `split.total` 71575 to 71602 (+27). `typeshade/random`
+  `bytes` 53552 to 53558 (+6), `split.initial` 52692 to 52719 (+27), `split.total` 53103 to 53130
+  (+27). No ceiling is passed.
 - **Compressed blocks on the WebGL2 RHI** (change 0186, step C2). The WebGL2 RHI asks for the six
   compression extensions (`WEBGL_compressed_texture_s3tc`, `_s3tc_srgb`,
   `EXT_texture_compression_bptc`, `_rgtc`, `WEBGL_compressed_texture_etc`, `_astc`), makes a
@@ -39,8 +55,8 @@ OD-6).
   the same refusals. The CPU tier draws the record's first instance too. Both refuse counts past the
   vertex or index buffer. `draw()` refuses a bad `indirect` before it
   records. Bundle budgets set to the measured size (OD-18, ceilings hold): `typeshade/runtime`
-  bytes 210912, split initial 73326, split total 212603 on `main` `dbecd5d` with steps I1 and I2.
-  `EAGER_SLACK_BYTES` is 6420, the measured number.
+  bytes 211851, split initial 73654, split total 213460 on `main` `e5b0c85` with steps I1 and I2.
+  `EAGER_SLACK_BYTES` is 6414, the measured number.
 - **The table of compressed texture formats and a block write on the WebGPU RHI** (change 0186,
   step C1). `src/rhi/compressed/formats.ts` lists the 52 BC, ETC2 and ASTC names with their block
   and feature. The WebGPU RHI makes such a texture (sampled and written only) and writes whole
@@ -277,8 +293,8 @@ format: 'rgba8unorm' }, smooth: { magFilter: 'linear' } } })`. Bundle budgets se
   measured size (OD-18), under the ceiling of 211389. `split.initial` and `split.total` keep their budgets.
 - **The `typeshade/runtime` budgets for the RHI members of an indirect draw** (change 0185, step I1).
   `RhiRenderPass` gains `drawIndirect` and `drawIndexedIndirect`, and the CPU RHI reads the record when
-  its pass runs. Measured on 2026-12-15 on `main` `dbecd5d` with step I1: `bytes` 210014 (budget 209727
-  before), `split.initial` 72620 (72490), `split.total` 211686 (211465). Each budget is set to the
+  its pass runs. Measured on 2026-12-15 on `main` `955e967` with step I1: `bytes` 210855 (budget 210565
+  before), `split.initial` 72933 (72715), `split.total` 212508 (212256). Each budget is set to the
   measured size (OD-18), under the ceilings 214921, 73738 and 216675.
 - **The `typeshade/runtime` bytes budget is 206999** (change 0185, step I0, #2297). On `main` `730d709`
   (after change 0186 C1) the moves of step I0 measure 206999 bytes, 31 over the budget of 206968. The

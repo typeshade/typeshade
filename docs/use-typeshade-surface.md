@@ -11533,6 +11533,17 @@ await frame.submit(); // console lines print here
   level text. The words of each refusal are
   pinned by `src/runtime/host-texture-write.test.ts`.
 
+  A `TextureView` from `texture.view({ baseMipLevel, mipLevelCount })` is a binding and a pass
+  target (change 0177). A sampled binding takes a view of any range. A storage binding and a
+  colour or depth target of `frame.pass()` take a view of exactly one level, and the pass has the
+  size of that level, which the viewport and the scissor default to. A view of more than one
+  level there, and a `Texture` of more than one level, are refused with a `TypeError` that names
+  `view({ baseMipLevel, mipLevelCount: 1 })`. On WebGL2 the runtime sets the level range of a
+  texture it made before each draw, never that of a host texture, and refuses as "not supported
+  yet" a draw that samples two different ranges of one texture or a range that meets the attached
+  level. A call's image still binds every level. `src/runtime/texture-view-targets.test.ts` pins
+  the words.
+
   A write is ordered as a read is ordered. A frame or a call that is submitted after `write()` sees
   the bytes. One that is submitted before it sees what the texture held. A `read()` or `readFloats()`
   that starts after the call reads the bytes, and one that starts before it reads what was there.

@@ -38,6 +38,10 @@ export function drawPass(s: RunState, passFlags: number): void {
       gl.activeTexture(gl.TEXTURE0 + unit);
       gl.bindTexture(t.target, t.texture);
       gl.bindSampler(unit, t.sampler ?? null);
+      if (t.range !== undefined) {
+        gl.texParameteri(t.target, gl.TEXTURE_BASE_LEVEL, t.range.base);
+        gl.texParameteri(t.target, gl.TEXTURE_MAX_LEVEL, t.range.base + t.range.count - 1);
+      }
       gl.uniform1i(gl.getUniformLocation(pass, `_phx_tex${String(k)}`), unit++);
     });
     s.uniformBuffers.forEach((b, k) => gl.bindBufferBase(gl.UNIFORM_BUFFER, 2 + k, b));

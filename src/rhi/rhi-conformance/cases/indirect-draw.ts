@@ -25,7 +25,7 @@ export const indirectDraw: ConformanceCase = {
       device,
       [-1, -1, 0, -1, 0, 1, -1, -1, 0, 1, -1, 1, 0, -1, 1, -1, 1, 1, 0, 1],
     );
-    const indices = indexBuffer(device, [0, 0, 0, 0, 1, 2, 0, 2, 3]);
+    const indices = indexBuffer(device, [0, 0, 0, 0, 1, 2, 0, 2, 3, 0]);
     const records = device.createBuffer({ size: 36, usage: ['indirect', 'copy-dst'] });
     device.writeBuffer(records, 0, new Uint32Array([6, 1, 0, 0, 6, 1, 3, 6, 0]));
     const got = await renderFrame(device, { size: [4, 4], clear: [0, 0, 0, 1] }, (pass) => {
