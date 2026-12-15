@@ -3,6 +3,7 @@ import type { Layout } from '../core/host-entry.js';
 import { DEFAULT_OWNER_LABEL, deviceOwners } from './device-owners.js';
 import { decide, residentState, type ResidentArrayState } from '../core/resident.js';
 import { hostSite } from '../core/submission.js';
+import type { PackEntry } from '../core/manifest-types.js';
 import type { RhiBuffer, RhiRenderPass } from '../rhi/rhi.js';
 import type { Geometry, IndirectGeometry } from './geometry.js';
 import type { GpuDevice } from '../core/host-entry.js';
@@ -34,7 +35,11 @@ export function recordOffset(geometry: IndirectGeometry): number {
   return geometry.offset ?? 0;
 }
 
-export function checkIndirectGeometry(geometry: IndirectGeometry, draw?: DrawSite): void {
+export function checkIndirectGeometry(
+  geometry: IndirectGeometry,
+  entry: PackEntry,
+  draw?: DrawSite,
+): void {
   for (const key of DIRECT_KEYS)
     if (geometry[key] !== undefined)
       throw new TypeError(
@@ -56,12 +61,12 @@ export function checkIndirectGeometry(geometry: IndirectGeometry, draw?: DrawSit
       `geometry.indirect belongs to ${theirs}, and a draw of ${ours} takes the Buffers of ${ours}.`,
     );
   }
+  decide(state, 'u32', 'geometry.indirect', hostSite);
   const view = state.view();
   if (ArrayBuffer.isView(view) && !(view instanceof Uint32Array))
     throw new TypeError(
       `geometry.indirect takes a Buffer<u32>. Got a Buffer of ${describe(view)}.`,
     );
-  decide(state, 'u32', 'geometry.indirect', hostSite);
   const at = geometry.offset;
   if (at !== undefined && !(Number.isInteger(at) && at >= 0))
     throw new TypeError(`geometry.offset takes a whole number of elements. Got ${describe(at)}.`);
@@ -72,9 +77,10 @@ export function checkIndirectGeometry(geometry: IndirectGeometry, draw?: DrawSit
       `geometry.offset ${recordOffset(geometry)}: the record takes ${words} elements, and the Buffer has ${length}.`,
     );
   const bindings = draw?.bindings;
+  const written = new Set(entry.bindings?.filter((b) => b.writes).map((b) => b.name));
   if (typeof bindings === 'object' && bindings !== null)
     for (const [name, bound] of Object.entries(bindings))
-      if (residentState(bound) === state)
+      if (residentState(bound) === state && written.has(name))
         throw new TypeError(
           `geometry.indirect is also binding "${name}". WebGPU cannot read a record from a buffer that the same draw binds as storage, so pass another Buffer.`,
         );

@@ -1,5 +1,6 @@
 import type { RhiRenderPass } from '../../rhi/rhi.js';
 import { indexLength, vertexLength, type IndirectGeometry } from '../geometry.js';
+import { checkGlFirstVertex } from './geometry-limits.js';
 import { indirectState, recordOffset, recordWords } from '../indirect-geometry.js';
 
 function refuse(what: string, n: number): never {
@@ -32,6 +33,7 @@ export function drawHostRecord(
     checkSpan(first + count, 'indices', 'index buffer', indexLength(geometry));
     pass.drawIndexed(count, instances, first, 0, 0);
   } else {
+    checkGlFirstVertex(first);
     checkSpan(first + count, 'vertices', 'vertex buffer', vertexLength(geometry, vertexStride));
     pass.draw(count, instances, first, 0);
   }

@@ -199,7 +199,7 @@ export function checkGeometry(
   vertexStride?: number,
   draw?: DrawSite,
 ): void {
-  if (isIndirect(geometry)) return checkIndirectGeometry(geometry, draw);
+  if (isIndirect(geometry)) return checkIndirectGeometry(geometry, entry, draw);
   checkGeometryCount(entry, geometry);
   const direct = geometry as DirectGeometry;
   checkOffsets(direct);
