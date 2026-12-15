@@ -45,6 +45,7 @@ import { shadowedStaticFields } from './class-names/static-fields.js';
 import type { ScopedConst } from './lower/function-signature/workgroup.js';
 import { refuseOptionalAt, type StructLookup } from './optional.js';
 import type { VarSite } from './module-vars/var-site.js';
+import { holdsAtomic } from './module-vars/atomic-holders.js';
 
 const WRAPPERS: Readonly<Record<string, ModuleVarDecl['space']>> = {
   workgroup: 'workgroup',
@@ -59,18 +60,6 @@ export function moduleVarSpace(type: ts.TypeNode | undefined): ModuleVarDecl['sp
 
 const diag = (sourceFile: ts.SourceFile, node: ts.Node, message: string): TsCompilerDiagnostic =>
   makeDiagnostic(sourceFile, node, message, TS_CODES.MODULE_VAR);
-
-function holdsAtomic(
-  type: ShaderType,
-  structs: StructLookup,
-  seen: Set<string> = new Set(),
-): boolean {
-  if (type.kind === 'atomic') return true;
-  if (type.kind === 'array') return holdsAtomic(type.elem, structs, seen);
-  if (type.kind !== 'struct' || seen.has(type.name)) return false;
-  seen.add(type.name);
-  return (structs(type.name)?.fields ?? []).some((field) => holdsAtomic(field.type, structs, seen));
-}
 
 function typeRefusal(t: ShaderType, space: ModuleVarDecl['space']): string | undefined {
   if (
