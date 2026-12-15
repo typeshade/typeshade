@@ -281,6 +281,8 @@ export interface RhiRenderPass {
     baseVertex?: number,
     firstInstance?: number,
   ): void;
+  drawIndirect(buffer: RhiBuffer, byteOffset: number): void;
+  drawIndexedIndirect(buffer: RhiBuffer, byteOffset: number): void;
   setViewport(
     x: number,
     y: number,
