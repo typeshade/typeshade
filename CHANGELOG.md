@@ -240,6 +240,12 @@ format: 'rgba8unorm' }, smooth: { magFilter: 'linear' } } })`. Bundle budgets se
 
 ### Changed
 
+- **The `typeshade/runtime` bytes budget is 206019** (change 0185, room for step I0). Step I0 moves
+  the geometry buffer binding out of `src/runtime/program.ts` and the texture binding helpers out of
+  `src/rhi/webgl2/render-pass.ts` (#2288). The move changes the module boundaries, and
+  `typeshade/runtime` measures 206019 bytes on `main` merged with that pull request, 50 over the
+  budget of 205969. The budget is set to the measured size (OD-18), under the ceiling of 211389.
+  `split.initial` (69088) and `split.total` (207640) fall and keep their budgets.
 - **The consumer gate holds `exactOptionalPropertyTypes` at 0 errors in `src/core`** (change 0182,
   stage S5). The optional members that the IR, its passes and the emit and reflect options assign
   `undefined` to now say `x?: T | undefined`. No key changes its presence and no behaviour changes.
