@@ -532,6 +532,16 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
 
 ### Fixed
 
+- **A WebGL2 draw reads every resident `Buffer` as the host held it when `draw()` recorded** (bug fix,
+  OD-15 and OD-11; H1, V1 of the I1 record of change 0185). A host `set()` of a resident `Buffer`
+  between `draw()` and `submit()` was seen by the WebGL2 draw, and not by WebGPU or the CPU tier. It
+  holds for the indirect record, the vertices, the indices and the storage and uniform bindings. The
+  three tiers now agree. A `Buffer` that a `frame.dispatch` of the frame or a queued call writes is
+  still read when the pass runs, after that call. Surface §69 and Rule 11.11 say so. Bundle budgets
+  set to the measured size (OD-18, ceilings hold, reference `4fba116`): `typeshade/runtime` bytes
+  215934 to 216204 (+270, ceiling 221482), split initial 77527 to 77565 (+38, ceiling 79117), split
+  total 217566 to 217882 (+316, ceiling 223122), measured on `main` `a5503d3` and on this change.
+
 - **A vertex shader that reads `instance_index` has a WebGL2 program again** (bug fix, change 0188 step D3). The manifest check of the WebGL2 stage refused each program whose GLSL declares `typeshade_first_instance`, so the manifest held no WebGL2 program for such a vertex entry. The check now skips that one name, which the RHI sets before each draw. Bundle budget set to the measured size (OD-18, ceiling holds): `typeshade/emit` bytes, split initial and split total 132805 to 132812 (ceiling 136636).
 
 - The GLSL vertex text of a module with a fragment entry and no vertex entry no longer holds the helpers of the fragment stage, among them a helper that holds `discard` (Rule 7.7). `typeshade/emit` grows from 132634 to 132650 bytes gzipped (`bytes`, `split.initial`, `split.total`; +16).

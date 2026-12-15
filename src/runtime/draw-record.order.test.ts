@@ -11,7 +11,8 @@ import { fakeGl } from '../rhi/webgl2-fake-gl.js';
 import { cpuProgramOf } from '../testing/cpu-program.js';
 import { cpuRuntime } from './cpu.js';
 import { createDevice } from './device.js';
-import type { RenderPass, RenderPipeline } from './program.js';
+import type { RenderPipeline } from './program.js';
+import type { RenderPass } from './runtime.js';
 import { fakeDevice } from './testing/fake-device.js';
 
 const QUAD = `"use typeshade";
