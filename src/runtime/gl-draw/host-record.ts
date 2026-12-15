@@ -20,7 +20,6 @@ export function drawHostRecord(
   const [count, instances, first] = [record[at]!, record[at + 1]!, record[at + 2]!];
   const baseVertex = indexed ? record[at + 3]! | 0 : 0;
   const firstInstance = record[at + words - 1]!;
-  if (count === 0 || instances === 0) return;
   if (indexed) {
     checkSpan(first + count, 'indices', 'index buffer', indexLength(geometry));
     pass.drawIndexed(count, instances, first, baseVertex, firstInstance);

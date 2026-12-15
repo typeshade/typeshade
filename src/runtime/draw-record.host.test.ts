@@ -30,6 +30,13 @@ declare const tint: uniform<Tint>;
 @fragment export function fs(): vec4 { return tint.c; }
 `;
 
+const BY_INDEX = `"use typeshade";
+class Tint { c: vec4; }
+declare const tint: uniform<Tint>;
+@vertex export function vs(vi: builtin<"vertex_index">): builtin<"position"> { return vec4(f32(vi), 0., 0., 1.); }
+@fragment export function fs(): vec4 { return tint.c; }
+`;
+
 const FLAT = `"use typeshade";
 class Tint { c: vec4; }
 declare const tint: uniform<Tint>;
@@ -219,7 +226,7 @@ describe('the WebGPU tier gives the pass the buffer and the byte offset', () => 
 });
 
 describe('the WebGL2 tier resolves the record when the frame runs', () => {
-  const record_ = async (source: string, geometry: object, fake = fakeGl()) => {
+  const run = async (source: string, geometry: object, fake = fakeGl()) => {
     const device = await createDevice({ device: fake.gl });
     const pipeline = await device.load(manifestOf(source)).render(TARGETS);
     const target = device.texture({ size: [2, 2], format: 'rgba8unorm' });
@@ -236,7 +243,6 @@ describe('the WebGL2 tier resolves the record when the frame runs', () => {
     if (indirect === undefined) return geometry as Geometry;
     return { ...geometry, indirect: device.array(new Uint32Array(indirect)) } as Geometry;
   };
-  const run = record_;
   const vertices = new Float32Array([...FULL, ...FULL]);
 
   it('draws arrays with the count, the instances and the first vertex of the record', async () => {
@@ -257,14 +263,26 @@ describe('the WebGL2 tier resolves the record when the frame runs', () => {
     expect(fake.of('drawArraysInstanced')).toEqual(['drawArraysInstanced(TRIANGLES,0,3,1)']);
   });
 
-  it('draws nothing for a count of 0 or an instance count of 0', async () => {
-    for (const indirect of [
-      [0, 1, 0, 0],
-      [3, 0, 0, 0],
-    ]) {
+  it('draws a count of 0 or an instance count of 0 as the direct draw does', async () => {
+    for (const [indirect, direct] of [
+      [[0, 1, 0, 0], { count: 0 }],
+      [[3, 0, 0, 0], { count: 3, instances: 0 }],
+    ] as const) {
       const fake = await run(QUAD, { vertices, indirect });
-      expect(fake.of('drawArraysInstanced', 'drawElementsInstanced')).toEqual([]);
+      const plain = await run(QUAD, { vertices, ...direct });
+      expect(fake.of('drawArraysInstanced', 'drawElementsInstanced')).toEqual(
+        plain.of('drawArraysInstanced', 'drawElementsInstanced'),
+      );
     }
+  });
+
+  it('refuses a first vertex above the GLint for a count of 0, as the direct draw does', async () => {
+    const text =
+      'not supported yet on the WebGL2 tier (Rule 11.11): firstVertex 2147483648 passes 2147483647.';
+    await expect(run(BY_INDEX, { count: 0, firstVertex: 2147483648 })).rejects.toThrow(text);
+    await expect(run(BY_INDEX, { indirect: [0, 1, 2147483648, 0] })).rejects.toThrow(
+      new TypeError(text),
+    );
   });
 
   it('sets the first-instance uniform the direct draw sets', async () => {
