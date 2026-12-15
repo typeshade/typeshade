@@ -17,15 +17,15 @@ const program = (body: string, declarations = BUFFER, stage = '@compute([64])'):
 const STORE = '  atomicStoreMax(vis[g.x % 64], vec2u(g.x, g.x * 7));';
 const manifest = (source: string): Pack => packModule(compile(source).module);
 
-function adapterWith(features: readonly string[]) {
+function adapterWith(features: readonly string[], limits: Record<string, number> = {}) {
   const made: ReturnType<typeof fakeDevice>[] = [];
   vi.stubGlobal('navigator', {
     gpu: {
       requestAdapter: async () => ({
         features: new Set(features),
-        limits: {},
+        limits,
         requestDevice: async (d: { requiredFeatures?: string[] } = {}) => {
-          const fake = fakeDevice(d.requiredFeatures ?? []);
+          const fake = fakeDevice(d.requiredFeatures ?? [], limits);
           Object.assign(fake.device, { lost: new Promise(() => undefined) });
           made.push(fake);
           return fake.device;
@@ -110,6 +110,18 @@ describe('the cases of the fallback that are not supported yet name their issue'
     expect(refusal.message).not.toContain(FEATURE);
     const device = await createDevice({ prefer: ['webgpu'], programs: [manifest(source)] });
     expect(() => device.load(manifest(source))).toThrow('#2338');
+    await device.dispose();
+  });
+
+  it('refuses a log past the buffer limit as not supported yet, with its issue', async () => {
+    adapterWith([], { maxStorageBufferBindingSize: 1024 });
+    const pack = manifest(program(STORE));
+    const device = await createDevice({ prefer: ['webgpu'], programs: [pack] });
+    const pipeline = await device.load(pack).compute();
+    const frame = device.frame();
+    expect(() =>
+      frame.dispatch(pipeline, { vis: device.array(new Array<number>(128).fill(0)) }, 1),
+    ).toThrow(/not supported yet \(issue #2346\)/);
     await device.dispose();
   });
 
