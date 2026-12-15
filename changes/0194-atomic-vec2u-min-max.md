@@ -204,7 +204,7 @@ To resolve before acceptance: Questions 1 to 9 below.
 
 Reviewer: a Sonnet sub-agent that did not write this proposal, on 2026-12-15, at the revision of the first commit of pull request #2332. Verdict: the Facts hold, no owner decision is reversed, the WebGL2 section never says "impossible". Findings and answers:
 
-1. Wrong code `TS8099` for the refusals. Fixed: the `codes` line names the codes by case; Question 9 asks the owner nothing more than the pinned words.
+1. Wrong code `TS8099` for the refusals. Fixed: the `codes` line names the codes by case; a test pins the words.
 2. `src/core/ir/derived-capabilities.ts` missing. Fixed: added to Applicability.
 3. Rule 6.2 lists no changed sentence. Fixed: its bullet says what changes (tests and enforced-by only).
 4. Review baseline said to be stale. Kept: `origin/main` was `4498dcf` when read on 2026-12-15 (`git fetch`), so the baseline holds. The cited paths are read again if the base moves.
@@ -223,6 +223,15 @@ Second review, same reviewer type, 2026-12-15, of items 4 and 6, Decisions 6 and
 7. `request-own-device.ts`, `runtime.ts` `load` and `request.ts` treat every program feature as required. Fixed: item 4 gives the before and the after, and says the form is chosen at load; the three files are in Applicability.
 8. Test 6 wording and the review record. Fixed.
 
+Third review, by a stronger model (Opus) run by the orchestrating session, read-only, at `507dc81`, 2026-12-15. Verdict: not ready to accept; Candidate B and the `atomicLoad` gate are correct; Decisions 1 to 8 stand. Findings and answers:
+
+1. Items 3 and 4 contradicted each other on required and optional. Fixed: item 4 governs, and test 3 follows it.
+2. The scope of the optional feature was not declared. Fixed: Rules 11.10 and 11.11, `manifest.ts`, `Pack` and `Reflection` are in the front matter and Applicability; what `compile()` returns is Question 9.
+3. The fragment stage has no fallback. Fixed: item 1 gives the disposition (native where the feature exists; otherwise "not supported yet" with an issue).
+4. Test 6 refused an unbounded loop on WebGL2, which change 0054 already runs. Fixed: no refusal on WebGL2.
+5. Log size under an indirect dispatch and the order of the resolve step. Fixed in item 6.
+6. The WGSL text as Fact, and the refusal as a Tint stand-in. Fixed in item 1 and Question 4; the count of questions is 9. The Fact was read by that reviewer, not by the drafter.
+
 ### Approval and plan record
 
 The owner confirmed the answer above in the orchestrating session on 2026-12-15, relayed by that session, in the owner's words: "아니 이거 있는데도 결정이 왜 실수하는거예요?" (English: the decision exists; why did you get it wrong). Decisions 1 to 8 stand.
@@ -240,7 +249,7 @@ Owner's decision, 2026-12-15, in this drafting session's conversation (session_0
 7. **Decision (2026-12-15):** no gallery example in this change.
 8. **Decision (2026-12-15):** the fallback is part of the implementation, on WebGL2 and on a WebGPU device without the feature; "not supported yet" stays only where no fallback gives the same result, with its issue.
 
-Question 9 (review finding 1: the code of each refusal) is answered by the `codes` line above and is not a new decision of the owner. The earlier text of this record follows.
+The codes of the refusals (review finding 1) are in the `codes` line above and are not a decision of the owner. Question 9 below is new and open. The earlier text of this record follows.
 
 This record does not yet apply; acceptance will require the evidence below. At acceptance, the record gives the decision and its review or merge reference, the approved revision and scope, the assigned responsibilities and the milestones. It lists the required functional validation (the tests above) and document validation (`bun run docs:refs`, `bun run docs:impact`, `bun run reqs:sync`, `python scripts/doorstop-check.py -C`). The proposal must be merged as `accepted` before implementation.
 
