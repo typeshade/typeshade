@@ -1061,7 +1061,11 @@ describe('the written-integer rules hold over a generated corpus (issue 1261, D1
             `edit #${String(i)}: an edit names no place in the source\n${show(program)}`,
           );
         }
-        const addedBy = (fixed: Program2, others: readonly Line[]): [string, Line[]][] => {
+        const addedBy = (
+          fixed: Program2,
+          others: readonly Line[],
+          touched?: ReadonlySet<string>,
+        ): [string, Line[]][] => {
           const out: [string, Line[]][] = [];
           for (const [half, after] of [
             ['compile', compiled(fixed)],
@@ -1075,7 +1079,20 @@ describe('the written-integer rules hold over a generated corpus (issue 1261, D1
               left.set(key(d), n - 1);
               return false;
             });
-            out.push([half, added]);
+            const unmatched = others.filter((d) => {
+              const n = left.get(key(d)) ?? 0;
+              if (n === 0) return false;
+              left.set(key(d), n - 1);
+              return true;
+            });
+            const restated = (d: Line): boolean => {
+              if (touched === undefined || touched.has(d.file)) return false;
+              const at = unmatched.findIndex((o) => o.file === d.file && o.line === d.line);
+              if (at < 0) return false;
+              unmatched.splice(at, 1);
+              return true;
+            };
+            out.push([half, added.filter((d) => !restated(d))]);
           }
           return out;
         };
@@ -1088,6 +1105,7 @@ describe('the written-integer rules hold over a generated corpus (issue 1261, D1
             for (const [half, added] of addedBy(
               fixed,
               ours.filter((_, j) => !named.has(j)),
+              new Set(changes.map((c) => c.file)),
             )) {
               if (added.length > 0) {
                 failures.push(

@@ -137,3 +137,44 @@ describe('a conversion of a tree whose readings differ stays refused (Rule 5.1)'
     bothRefuse(source, 'TS8003', sentence('a + 1', '4026531841', '-268435455'));
   });
 });
+
+describe('a /= says its mistake once (Rule 5.1, Rule 12.4, #2301)', () => {
+  const MISMATCH =
+    'Type mismatch: cannot /= u32 and f32 — no implicit int/float conversion. Cast explicitly: f32(intVal) or i32(floatVal) / u32(floatVal).';
+  const divide = (helper: string, call: string): string => `${USE}${helper}
+export function t(ii: i32, vi: u32): f32 {
+  let s = vi;
+  s /= ${call};
+  return f32(s);
+}
+`;
+
+  it('refuses an integer divided by a call whose result is a fixed f32 as a mismatch only', () => {
+    bothRefuse(divide('function lh() {\n  return f32(5 | 0) / 2;\n}', 'lh()'), 'TS8003', MISMATCH);
+  });
+
+  it('refuses it so when the function is imported', () => {
+    const lib = `${USE}export function lh() {\n  return f32(5 | 0) / 2;\n}\n`;
+    const options = {
+      fileName: 'main.shade.ts',
+      compile: { readDocument: (uri: string) => (uri.includes('lib.shade') ? lib : undefined) },
+    };
+    bothRefuse(divide('import { lh } from "./lib.shade";', 'lh()'), 'TS8003', MISMATCH, options);
+  });
+
+  it('keeps the refusal of a call whose callers decide its result', () => {
+    bothRefuse(
+      divide('function g() {\n  return 2;\n}', 'g()'),
+      'TS8003',
+      '"s" is an integer by inference, and no operand of "s /= g()" has a declared type, so the "/=" does not say which division it is. Declare "s" with i32 or u32 to choose the division.',
+    );
+  });
+
+  it('says the /= of two integers by inference once, without the mismatch of the operator', () => {
+    bothRefuse(
+      divide('function g(a: i32) {\n  return a;\n}', 'g(ii)'),
+      'TS8003',
+      '"s" is an integer by inference, and no operand of "s /= g(ii)" has a declared type, so the "/=" does not say which division it is. Declare "s" with i32 or u32 to choose the division.',
+    );
+  });
+});

@@ -53,6 +53,7 @@ import {
 } from './abstract-const/syntax-lookup.js';
 import { carriedParts, genericArgument } from './abstract-const/carried-parts.js';
 import { calleeAt } from './abstract-const/callee-at.js';
+import { saysDivisionAgain } from './abstract-const/division-repeat.js';
 import { groupExecutions } from './abstract-const/trip-count.js';
 import { absOfI32Minimum, readingsSentenceOf } from './abstract-const/readings-sentence.js';
 import { provesI32Minimum } from './abstract-const/i32-minimum.js';
@@ -889,18 +890,8 @@ export function reportAbstractDivisions(
     return to;
   };
   const dropRepeats = (node: ts.Node): void => {
-    const [start, end] = [node.getStart(sourceFile), node.getEnd()];
     for (let i = diagnostics.length - 1; i >= 0; i--) {
-      const d = diagnostics[i]!;
-      if (
-        d.code === TS_CODES.TYPE_MISMATCH &&
-        d.category === 'error' &&
-        d.start <= start &&
-        d.start + d.length >= end &&
-        !d.message.includes(NO_DIVISION)
-      ) {
-        diagnostics.splice(i, 1);
-      }
+      if (saysDivisionAgain(diagnostics[i]!, node, sourceFile)) diagnostics.splice(i, 1);
     }
   };
   for (const { division, info, read } of outer) {
