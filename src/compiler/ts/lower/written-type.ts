@@ -2,28 +2,21 @@ import ts from 'typescript';
 import type { Expr } from '../../../core/ir/nodes.js';
 import type { LoweringScope } from '../context.js';
 import { hasNoWrittenType } from '../abstract-const.js';
-import { isIntegerLiteralTree } from '../lit-coerce.js';
+import { isIntegerSelection, isIntegerWrittenValue } from '../integer-literal-tree.js';
 import { untypedListOf } from './expression-array/untyped-list.js';
 import { isIntegerWritten } from '../integer-written.js';
 
+const namesAbstractInteger =
+  (scope: LoweringScope) =>
+  (id: ts.Identifier): boolean =>
+    scope.resolve(id.text)?.abstract?.integerWritten === true;
+
 export function writtenIntegerTree(node: ts.Expression, scope: LoweringScope): boolean {
-  if (ts.isParenthesizedExpression(node)) return writtenIntegerTree(node.expression, scope);
-  if (ts.isPrefixUnaryExpression(node) && node.operator === ts.SyntaxKind.MinusToken) {
-    return writtenIntegerTree(node.operand, scope);
-  }
-  if (ts.isIdentifier(node)) return scope.resolve(node.text)?.abstract?.integerWritten === true;
-  if (ts.isBinaryExpression(node)) {
-    const k = node.operatorToken.kind;
-    return (
-      (k === ts.SyntaxKind.PlusToken ||
-        k === ts.SyntaxKind.MinusToken ||
-        k === ts.SyntaxKind.AsteriskToken ||
-        k === ts.SyntaxKind.SlashToken) &&
-      writtenIntegerTree(node.left, scope) &&
-      writtenIntegerTree(node.right, scope)
-    );
-  }
-  return isIntegerLiteralTree(node);
+  return isIntegerWrittenValue(node, namesAbstractInteger(scope));
+}
+
+export function writtenIntegerSelection(node: ts.Expression, scope: LoweringScope): boolean {
+  return isIntegerSelection(node, namesAbstractInteger(scope));
 }
 
 export function writtenTypeOf(

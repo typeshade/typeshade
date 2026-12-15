@@ -1565,6 +1565,28 @@ Where no use decides (`let k = 7; let h = k / 2;`, a value read only through a c
 value no line reads), the compiler chooses `f32` by itself. No default type is part of the
 language: an author writes a number as a number.
 
+**A `select` or a conditional of written numbers is such a value too** (Rule 5.1, change 0189).
+`select(0, 1, c)` and `c ? 0 : 1` are written numbers where both arms are: an integer-written
+literal, a constant of no fixed type, another such function-local `let` or `const`, `+`, `-`, `*` and `/` over those, or
+another `select` or `?:`. The condition is no part of it. An unannotated function-local `let` or
+`const` that one of them initializes, an element of a list in a function, and the result of a
+function that writes no result type (§14) take their type from their uses, as `let k = 0` does:
+
+```ts
+"use typeshade";
+
+export function layer(far: boolean, n: i32): i32 {
+  let a = select(0, 1, far); // an i32: it is read as one below
+  const i: i32 = a;
+  return i + n;
+}
+```
+
+An arm that has a written type (`select(0, n, c)`), a float-written arm (`select(0, 1.5, c)`)
+and an arm that is a call or a conversion make the value as it was: the type of the arm. Where no
+use decides, the value is an `f32`. A module variable, a static field that code writes and a
+class field initialized by a `select` or a `?:` stay refused (`TS8033`, `TS8010`).
+
 A `/` or a `/=` is an integer division only when one operand has an integer type the author
 wrote. Where every operand is an integer by inference, it is refused, with the one edit that
 compiles, as for a constant above:

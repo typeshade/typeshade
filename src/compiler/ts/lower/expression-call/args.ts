@@ -14,6 +14,7 @@ import {
 } from '../../lit-coerce.js';
 import { selectArmNodes, stripParens } from '../../select-arms.js';
 import { TS_CODES } from '../../codes.js';
+import { noteDemand } from '../../use-inference.js';
 import { pushDiag } from '../push-diag.js';
 
 export function foldConstComponent(arg: Expr, scope: LoweringScope): Expr {
@@ -196,6 +197,7 @@ export function intArg(
     );
     return undefined;
   }
+  noteDemand(arg, 'int');
   const lit = foldNumericLit(abstractLiteralOf(arg) ?? arg);
   if (!isBareNumber(node) || lit.op !== 'lit' || typeof lit.value !== 'number') {
     const key = typeKey(arg.type);
