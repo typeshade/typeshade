@@ -29,8 +29,8 @@ OD-6).
   more than one level as a pass target or a storage binding, and a `Texture` of more than one level
   there, are refused with texts that name `view({ baseMipLevel, mipLevelCount: 1 })` (Decision 6;
   deviation D4 of milestone 2 is closed). Bundle (OD-18), measured on 2026-12-15 on `50eb5d2d0` plus
-  this change: `typeshade/runtime` `bytes` 209719 to 210562 (+843), `split.initial` 72490 to 72757
-  (+267), `split.total` 211465 to 212309 (+844). `typeshade/fuse` `bytes` 131244 to 131263 (+19),
+  this change: `typeshade/runtime` `bytes` 209719 to 210570 (+851), `split.initial` 72490 to 72767
+  (+277), `split.total` 211465 to 212328 (+863). `typeshade/fuse` `bytes` 131244 to 131263 (+19),
   `split.total` 131747 to 131753 (+6). `typeshade/algorithms` `bytes` 72344 to 72353 (+9),
   `split.initial` 69836 to 69863 (+27), `split.total` 71575 to 71602 (+27). `typeshade/random`
   `bytes` 53552 to 53558 (+6), `split.initial` 52692 to 52719 (+27), `split.total` 53103 to 53130

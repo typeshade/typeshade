@@ -48,12 +48,21 @@ export function foreignView(v: unknown, own: (t: unknown) => boolean, where: str
     throw new TypeError(`${where} takes a TextureView of a Texture that this device made.`);
 }
 
-function checkTarget(where: string, target: unknown, isTexture: (t: unknown) => boolean): void {
-  foreignView(target, isTexture, where);
+function checkTarget(
+  where: string,
+  target: unknown,
+  isTexture: (t: unknown) => boolean,
+  own: (t: unknown) => boolean,
+): void {
+  foreignView(target, own, where);
   oneMip(where, target instanceof TextureViewImpl || isTexture(target) ? target : undefined, 0);
 }
 
-export function checkViewTargets(targets: unknown, isTexture: (t: unknown) => boolean): void {
+export function checkViewTargets(
+  targets: unknown,
+  isTexture: (t: unknown) => boolean,
+  own: (t: unknown) => boolean,
+): void {
   const t = (typeof targets === 'object' && targets !== null ? targets : {}) as Record<
     string,
     unknown
@@ -61,11 +70,11 @@ export function checkViewTargets(targets: unknown, isTexture: (t: unknown) => bo
   const color = Array.isArray(t['color']) ? (t['color'] as unknown[]) : [];
   color.forEach((c, i) => {
     const target = typeof c === 'object' && c !== null && 'target' in c ? c['target'] : c;
-    checkTarget(`pass(): colour target ${i}`, target, isTexture);
+    checkTarget(`pass(): colour target ${i}`, target, isTexture, own);
   });
   const d = t['depth'];
   const depth = typeof d === 'object' && d !== null && 'target' in d ? d['target'] : d;
-  checkTarget('pass(): the depth target', depth, isTexture);
+  checkTarget('pass(): the depth target', depth, isTexture, own);
 }
 
 export function levelOf(v: unknown): { baseMipLevel: number; mipLevelCount: number } | undefined {
