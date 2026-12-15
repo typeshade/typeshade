@@ -19,6 +19,17 @@ OD-6).
 
 ### Added
 
+- **The texts of an indirect draw and a journey for it** (change 0185, step I3). Surface §69 and
+  Rule 11.11 now say how `{ indirect, offset? }` of `Geometry` works on the three tiers: the record
+  layout (four `u32` elements, five with `indices`, the base vertex an `i32` in a `Buffer<u32>`),
+  the refusals of `draw()` and of the pass, and the order of a host `set()` and the pass. WebGPU and
+  the CPU tier see the record as `draw()` uploaded it, and WebGL2 reads the host copy when the pass
+  runs. A record whose first instance is not 0 needs the device feature `indirect-first-instance` on
+  WebGPU. The coverage rows `drawIndirect()` and `drawIndexedIndirect()` are `typed` on both
+  targets, and `docs/capability-coverage.md` is regenerated. `journeys/indirect-draw` runs a compute
+  entry that writes a record and a pass that draws it in the same frame, on WebGPU and WebGL2.
+  `src/runtime/draw-record.order.test.ts` pins the order on the three tiers. Proposal 0185 gets its
+  Amendment A1 and the records of steps I0 to I4. No code changes, so no budget changes.
 - **A draw takes its counts from a `Buffer<u32>`** (change 0185, step I2). `Geometry` is now
   a type alias of `DirectGeometry | IndirectGeometry` and no longer an interface, so `extends Geometry`
   and declaration merging no longer compile. `{ indirect: buffer, offset? }` replaces `count` and
