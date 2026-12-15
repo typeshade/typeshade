@@ -1,13 +1,13 @@
 {
-  "reference": "4fba1160ce8c6fc5ae0a18ffe12174a8f70568b7",
+  "reference": "49404d93bd99261f58e1091a7fabca1d0162ab80",
   "date": "2026-12-15",
   "factor": 1.03,
   "measured": {
     "typeshade/runtime": {
-      "bytes": 215032,
+      "bytes": 216432,
       "split": {
-        "initial": 76813,
-        "total": 216624
+        "initial": 77563,
+        "total": 218102
       }
     },
     "typeshade/emit": {
@@ -41,10 +41,10 @@
   },
   "ceilings": {
     "typeshade/runtime": {
-      "bytes": 221482,
+      "bytes": 222924,
       "split": {
-        "initial": 79117,
-        "total": 223122
+        "initial": 79889,
+        "total": 224645
       }
     },
     "typeshade/emit": {
