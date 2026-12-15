@@ -11,7 +11,7 @@ export class GlDrawing {
     Map<string, { buffer: RhiBuffer; version: number }>
   >();
 
-  readonly records = new WeakMap<ResidentArrayState, { host: ArrayLike<number> }>();
+  readonly #records = new WeakMap<ResidentArrayState, { host: ArrayLike<number> }>();
 
   readonly #writing = new Map<ResidentArrayState, number>();
 
@@ -54,8 +54,8 @@ export class GlDrawing {
 
   recordedNow(state: ResidentArrayState): () => ArrayLike<number> {
     const host = Uint32Array.from(state.view() as ArrayLike<number>);
-    let cell = this.records.get(state);
-    if (cell === undefined) this.records.set(state, (cell = { host }));
+    let cell = this.#records.get(state);
+    if (cell === undefined) this.#records.set(state, (cell = { host }));
     else cell.host = host;
     const shared = cell;
     return () => shared.host;

@@ -542,7 +542,7 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
   copy of it (`GlDrawing.recordedNow`). A `set()` that changes the length of the record is the open
   deviation V20. Bundle (OD-18), measured on 2026-12-15 at `49404d93`: `typeshade/runtime` `bytes`
   216432 to 216586 (+154), `split.initial` 77563 to 77605 (+42), `split.total` 218102 to 218251
-  (+149); each stays under its ceiling (221482, 79117, 223122).
+  (+149); each stays under its ceiling (222924, 79889, 224645).
 
 - **A WebGL2 draw reads every resident `Buffer` as the host held it when `draw()` recorded** (bug fix,
   OD-15 and OD-11; H1, V1 of the I1 record of change 0185). A host `set()` of a resident `Buffer`
