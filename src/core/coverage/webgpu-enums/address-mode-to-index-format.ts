@@ -6,7 +6,8 @@ export const ADDRESS_MODE_TO_INDEX_FORMAT_ROWS: readonly Row[] = [
     kind: 'WebGPU enum',
     name: '`GPUAddressMode`',
     covers: ['GPUAddressMode'],
-    evidence: 'src/runtime/resources.ts#SamplerOptions|Sampler|ADDRESS',
+    evidence:
+      'src/runtime/resources.ts#SamplerOptions|Sampler; src/runtime/sampler-impl.ts#ADDRESS',
     note: '3 members. clamp, repeat, mirror',
     webgpu: typed('scripts/user-journey.ts'),
     webgl2: typed('scripts/user-journey.ts'),
@@ -129,7 +130,7 @@ export const ADDRESS_MODE_TO_INDEX_FORMAT_ROWS: readonly Row[] = [
     name: '`GPUCompareFunction`',
     covers: ['GPUCompareFunction'],
     evidence:
-      'src/runtime/program.ts#RenderState.depth|COMPARE_FUNCTIONS; src/runtime/resources.ts#SamplerOptions.compare|Sampler|ADDRESS',
+      'src/runtime/program.ts#RenderState.depth|COMPARE_FUNCTIONS; src/runtime/resources.ts#SamplerOptions.compare|Sampler; src/runtime/sampler-impl.ts#ADDRESS',
     note: '8 members. depth compare and sampler compare',
     webgpu: typed('scripts/compile-gate.ts'),
     webgl2: typed('scripts/compile-gate.ts'),
@@ -213,14 +214,14 @@ export const ADDRESS_MODE_TO_INDEX_FORMAT_ROWS: readonly Row[] = [
     covers: ['GPUFeatureName'],
     evidence:
       'src/core/backends/wgsl.ts#WGSL_CAP_PROFILE.f16|WGSL_CAP_PROFILE.subgroups|WGSL_CAP_PROFILE.clipDistances|WGSL_CAP_PROFILE.primitiveIndex|WGSL_CAP_PROFILE.dualSourceBlending|WGSL_CAP_PROFILE.bgra8unormStorage|WGSL_CAP_PROFILE.float32Blend|WGSL_CAP_PROFILE.float32Filterable; src/core/ir/nodes.ts#Capability|ALL_CAPABILITIES; src/compiler/ts/builtin-check.ts#WGSL_ATTRIBUTES_ELSEWHERE; docs/language-design.md:314; node_modules/@webgpu/types/dist/index.d.ts:1472-1483',
-    note: '25 members. grouped: shader-f16 refused (Rule 4.7); subgroups typed directive, functions sub-gap; clip-distances, dual-source-blending, primitive-index, bgra8unorm-storage typed; float32-filterable, float32-blendable declarable with no "use typeshade" spelling (sub-gap, surface §50); depth-clip-control, depth32float-stencil8, timestamp-query, indirect-first-instance, texture-compression-bc/etc2/astc (+sliced-3d), rg11b10ufloat-renderable, texture-component-swizzle, texture-compression-unaligned, texture-formats-tier1, texture-formats-tier2: sub-gap; core-features-and-limits n/a. rg11b10ufloat-renderable as a render target: not measured',
+    note: '25 members. grouped: shader-f16 refused (Rule 4.7); subgroups typed directive, functions sub-gap; clip-distances, dual-source-blending, primitive-index, bgra8unorm-storage typed; float32-filterable, float32-blendable declarable with no "use typeshade" spelling (sub-gap, surface §50); depth-clip-control, depth32float-stencil8, timestamp-query, indirect-first-instance, texture-compression-bc-sliced-3d and texture-compression-astc-sliced-3d, rg11b10ufloat-renderable, texture-component-swizzle, texture-compression-unaligned, texture-formats-tier1, texture-formats-tier2: sub-gap; core-features-and-limits n/a. rg11b10ufloat-renderable as a render target: not measured',
     webgpu: andGap(
       typed(
         'src/compiler/ts/builtin-values.test.ts',
         'also: refused (Rule 4.7) for shader-f16; n/a for core-features-and-limits, which names the core feature level, not a feature (node_modules/@webgpu/types/dist/index.d.ts:1472-1483)',
       ),
       6,
-      'float32-filterable and float32-blendable have no "use typeshade" spelling (surface §50); depth32float-stencil8, texture-compression-bc, texture-compression-bc-sliced-3d, texture-compression-etc2, texture-compression-astc, texture-compression-astc-sliced-3d, rg11b10ufloat-renderable, texture-component-swizzle and texture-compression-unaligned have no typed spelling; ' +
+      'float32-filterable and float32-blendable have no "use typeshade" spelling (surface §50); depth32float-stencil8, texture-compression-bc-sliced-3d, texture-compression-astc-sliced-3d, rg11b10ufloat-renderable, texture-component-swizzle and texture-compression-unaligned have no typed spelling; ' +
         'no adapter reachable from this repository reports texture-formats-tier1, and both Chromium builds refuse every tiered format at every storage access mode (docs/use-typeshade-surface.md:5377-5381); ' +
         'texture-formats-tier2 is not measured. Roadmap 13b names the tier-1 formats as shipped (docs/roadmap.md:228). ' +
         '§14 asks whether read_write storage formats are a host-feature capability or refused (docs/language-design.md:1504), and the surface text places them in the same position (docs/use-typeshade-surface.md:5377-5381). ' +
@@ -234,7 +235,8 @@ export const ADDRESS_MODE_TO_INDEX_FORMAT_ROWS: readonly Row[] = [
     kind: 'WebGPU enum',
     name: '`GPUFilterMode`',
     covers: ['GPUFilterMode'],
-    evidence: 'src/runtime/resources.ts#SamplerOptions|Sampler|ADDRESS',
+    evidence:
+      'src/runtime/resources.ts#SamplerOptions|Sampler; src/runtime/sampler-impl.ts#ADDRESS',
     note: '2 members.',
     webgpu: gap(
       15,

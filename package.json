@@ -95,6 +95,7 @@
     "gate:render": "bun scripts/render-rt-golden.ts",
     "gate:boundary": "bun scripts/bundle-boundary.ts",
     "gate:differential": "bun scripts/gpu-differential.ts",
+    "gate:compressed-rows": "bun scripts/compressed-row-order.ts",
     "bake:goldens": "UPDATE_EMIT_GOLDENS=1 vitest run examples/emit-goldens.test.ts examples/shade-examples.test.ts examples/shade-twins.test.ts",
     "bake:api-surface": "bun scripts/bake-api-surface.ts",
     "bake:comment-baseline": "bun scripts/bake-comment-baseline.ts",

@@ -345,6 +345,8 @@ jobs:
       - run: bun run gate:compile
       # Includes current/disabled-admission Resident failure controls on supported browser tiers.
       - run: bun run gate:differential
+      # Known BC1 and ASTC blocks on the WebGPU and WebGL2 tiers, read back (change 0186, Rule 13.3).
+      - run: bun run gate:compressed-rows
 
   user-journeys:
     name: user journeys (packed tarball, WebGPU)

@@ -271,35 +271,46 @@ class WebGpuDevice implements RhiDevice {
     );
   }
 
-  async createRenderPipeline(desc: RhiRenderPipelineDesc): Promise<RhiRenderPipeline> {
+  #renderPipelineDescriptor(desc: RhiRenderPipelineDesc): object {
     const module = native(desc.module);
     // Every stage is made with the same values: WebGPU takes a name any stage's module declares,
     // whether or not that stage's entry reads it.
     const stage = desc.constants === undefined ? {} : { constants: desc.constants };
     const { vertex, fragment, primitive, depthStencil } = desc;
+    return {
+      layout: this.#layout(desc.layouts),
+      vertex: { module, entryPoint: vertex.entryPoint, buffers: vertex.buffers, ...stage },
+      ...(fragment !== undefined
+        ? {
+            fragment: {
+              module: fragment.module === undefined ? module : native(fragment.module),
+              entryPoint: fragment.entryPoint,
+              targets: fragment.targets,
+              ...stage,
+            },
+          }
+        : {}),
+      primitive: {
+        topology: primitive.topology,
+        cullMode: primitive.cullMode,
+        frontFace: primitive.frontFace,
+      },
+      ...(depthStencil !== undefined ? { depthStencil: depthStencilOf(depthStencil) } : {}),
+      ...multisampleOf(desc.multisample),
+    };
+  }
+
+  async createRenderPipeline(desc: RhiRenderPipelineDesc): Promise<RhiRenderPipeline> {
     return handle(
-      await this.native.createRenderPipelineAsync({
-        layout: this.#layout(desc.layouts),
-        vertex: { module, entryPoint: vertex.entryPoint, buffers: vertex.buffers, ...stage },
-        ...(fragment !== undefined
-          ? {
-              fragment: {
-                module: fragment.module === undefined ? module : native(fragment.module),
-                entryPoint: fragment.entryPoint,
-                targets: fragment.targets,
-                ...stage,
-              },
-            }
-          : {}),
-        primitive: {
-          topology: primitive.topology,
-          cullMode: primitive.cullMode,
-          frontFace: primitive.frontFace,
-        },
-        ...(depthStencil !== undefined ? { depthStencil: depthStencilOf(depthStencil) } : {}),
-        ...multisampleOf(desc.multisample),
-      }),
+      await this.native.createRenderPipelineAsync(this.#renderPipelineDescriptor(desc)),
     );
+  }
+
+  createRenderPipelineSync(desc: RhiRenderPipelineDesc): RhiRenderPipeline {
+    const make = this.native.createRenderPipeline;
+    if (make === undefined)
+      throw new TypeError('This WebGPU device has no synchronous createRenderPipeline.');
+    return handle(make.call(this.native, this.#renderPipelineDescriptor(desc)));
   }
 
   createCommandEncoder(): RhiCommandEncoder {

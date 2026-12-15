@@ -87,7 +87,8 @@ export const INTROSPECTION_AND_EXTENSIONS_ROWS: readonly Row[] = [
     kind: 'WebGL2 capability',
     name: '`EXT_texture_mirror_clamp_to_edge`',
     covers: ['webgl:EXT_texture_mirror_clamp_to_edge'],
-    evidence: 'src/runtime/resources.ts#SamplerOptions|Sampler|ADDRESS',
+    evidence:
+      'src/runtime/resources.ts#SamplerOptions|Sampler; src/runtime/sampler-impl.ts#ADDRESS',
     note: 'WebGPU has no mirror-clamp mode',
     webgpu: na('WebGPU has no mirror-clamp mode'),
     webgl2: gap(11, 'WebGL2-only, no portable meaning; no door yet (Rule 11.16)', 642),

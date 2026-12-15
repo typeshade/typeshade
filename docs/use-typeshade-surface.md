@@ -2093,7 +2093,8 @@ declaration.
 A function, a method, a getter, a local or arrow function bound to a name, or a generic
 function's instance, that writes no return type and whose first `return` (or expression body) is a written integer
 (`return 1`) or a value no use has decided (`let k = 0; k += 1; return k;`), takes its result
-from its calls (Rule 8.19, change 0134): `function g() { return 1; }` returns a `u32` where
+from its calls (Rule 8.19, change 0134). A `return` of a `select` or a `?:` of written numbers
+(`return select(0, 1, c)`, §13, change 0189) is a written integer here: `function g() { return 1; }` returns a `u32` where
 `vi + g()` is its only call. A call that asks another type takes a copy of the function for that
 type, named as a generic instance is (`g_u32`), and the function itself keeps the `f32` result
 under its own name. A function the host calls (an export or an `export { … }` clause names it, or
@@ -2292,6 +2293,28 @@ declaration; the WGSL was always fine, which is exactly why nothing caught it.
 **A layer and a mip level are whole numbers of 0 or more.** A fractional or negative one is
 refused rather than emitted: WGSL rejects it and GLSL ES 3.00 silently rounds, so the two
 targets would disagree about the same source. That is the rule the EDSL raises `SD0015` for.
+
+**A compressed texture binds as a float texture** (change 0186). A host makes it with `device.texture()`
+and writes its blocks with `texture.write()` (§69). The module declares the same `texture_2d<f32>` as for
+any filterable float texture, and names no format. A sample or a load returns the decoded texel, the
+colour of an sRGB format in linear space, as for `rgba8unorm-srgb`.
+
+```ts
+"use typeshade";
+
+declare const rock: texture_2d<f32>;
+declare const smp: sampler;
+
+@fragment
+export function fs(uv: location<0, vec2>): vec4 {
+  return textureSample(rock, smp, uv);
+}
+```
+
+```ts
+const rock = device.texture({ size: [256, 256], format: 'astc-8x8-unorm' });
+rock.write(blocks); // 32 × 32 blocks of 16 bytes
+```
 
 **A host fills the layers of a texture, and a shader loads them** (change 0050). A texture that a
 shader loads or samples gets its texels from the host with `texture.write(data, { layer, origin, size })`
@@ -2846,6 +2869,10 @@ one type, and a list that does not says which types it found, one sentence on th
   an element that its uses make an integer is refused as the `/` over a `let` is: `"a" is a u32
   where another line reads it, and no operand of "a[0] / 2" has a declared type, so the "/" does
   not say which division it is. Write "u32(a[0]) / 2" for the integer division.`
+- An element that is a `select` or a `?:` of written numbers (`[select(0, 1, c), 2]`, §13, change
+  0189) is an integer-written number in this list: the elements take their type from the uses as
+  `[0, 2]` does. Beside a float element it is refused as `[1, 2.5]` is. A list at module scope
+  that holds one stays refused (§24).
 
 A constructor with a constant length gives the size too, with no list: `new Array(16).fill(0.)`,
 `new Float32Array(4)` and `Array.from({ length: 8 }, (_, i) => f32(i))` (§63, change 0114, S2).
@@ -3313,7 +3340,10 @@ export function k(
   an f32. An integer-written initializer (`let n = 7`, `let n = 2 * 3`) gives the variable the
   type its uses give it, as a function's `let` takes one (§13, change 0134): `let n = 0;` with
   `n += gid.x` makes `n` a `u32`, and where no use decides it is an f32. A static field that
-  code writes is such a variable too (§26). `let n: u32 = 7` writes the type. Any stage may use it. The space itself is never written out, and WGSL's own name for
+  code writes is such a variable too (§26). A `select` or a `?:` of written numbers is no constant
+  initializer here: `let n = select(0, 1, true)` stays refused with `TS8033`, as the form in a
+  function takes a type from its uses (§13, change 0189) and the module variable does not.
+  `let n: u32 = 7` writes the type. Any stage may use it. The space itself is never written out, and WGSL's own name for
   it could not be written anyway: `private` is a word TypeScript reserves in strict mode, and
   every module is strict.
 - `workgroup<T>` emits `var<workgroup> tile: array<f32, 64>;`. It takes no initializer (WGSL
@@ -3998,8 +4028,10 @@ written without a type takes the one its initializer names: `true` and `false` a
 the struct `P`, `vec3(0.)` or `u32(1)` that type, and a float-written number an `f32`. An
 integer-written number (`hits = 0`, `n = 2 * 3`) gives the field the type its uses give it, as a
 `let` takes one (Rule 5.1, §13, change 0134): `this.hits += vi` makes it a `u32`, and where no use
-decides it is an `f32`. A static field that code writes is a module variable and takes its type
-the same way (§24). One
+decides it is an `f32`. A field initialized by a `select` or a `?:` of written numbers
+(`hits = select(0, 1, true)`) is not read this way: it stays `TS8010`, and so does such a static
+field with `TS8033` (§13, change 0189). A static field that code writes is a module variable and
+takes its type the same way (§24). One
 whose initializer names no type, `a = f(x)`, is TS8010 with the fix, `a: T = ...`; before this
 it was dropped from the struct with nothing said where it was declared, and every use of it read
 as an unknown field.
@@ -11096,8 +11128,9 @@ await frame.submit(); // console lines print here
 - **The device** is the host's (`createDevice({ device })`, never destroyed), or one the Device
   requests with the features and limits `programs` need and the limits `createDevice({ limits })` names
   (change 0051); `device.native` is it either way (`null` on the CPU tier), and `device.limits`
-  reports its limits. `createRuntime()` and `runtime()` are deprecated (change 0174): open a device
-  with `createDevice()` and keep the object.
+  reports its limits. `device.textureCompression` lists the families of compressed texture formats
+  that it holds (below). `createRuntime()` and `runtime()` are deprecated (change 0174): open a
+  device with `createDevice()` and keep the object.
 - **The tier** is `device.tier`, `'webgpu'`, `'webgl2'` or `'cpu'` (change 0054). Given a device, the Device
   runs on the tier it belongs to: a `GPUDevice` or a `WebGL2RenderingContext`. Given none, it
   tries the tiers of `createDevice({ prefer })` in order, `['webgpu', 'webgl2', 'cpu']` by default;
@@ -11530,7 +11563,8 @@ await frame.submit(); // console lines print here
   `byteLength`, and ignores the element type. It copies them at the call, so the host may reuse its
   array when `write()` returns.
 
-  `write()` takes the uncompressed colour formats. These are refused with a `TypeError`, before the
+  `write()` takes the uncompressed colour formats, and the compressed formats as blocks (below). These are
+  refused with a `TypeError`, before the
   call reaches the tier, and the refused call leaves the texture as it was:
 
   - `data` that is no `ArrayBufferView`, or that has another length than the region takes;
@@ -11566,6 +11600,21 @@ await frame.submit(); // console lines print here
   level. A call's image still binds every level. `src/runtime/texture-view-targets.test.ts` pins
   the words.
 
+  `texture.generateMipmaps()` and `frame.generateMipmaps(texture)` fill levels 1 and up from level 0
+  (change 0177). A texel of a level is the mean of the texels of the level before it that it covers,
+  taken on each axis alone: 1 texel where the level before has 1, 2 where it is even, 3 where it is
+  odd, so every texel is read. `r8unorm`, `rg8unorm`, `rgba8unorm`, `bgra8unorm` and `rgb10a2unorm`
+  give the same bytes on every tier (the integer mean, rounded half up). The other colour formats
+  give the mean of the values a shader reads, which can differ in the last bit. An snorm, integer,
+  depth, stencil or compressed format, a 32-bit float format or `rg11b10ufloat` on a WebGL2
+  context that lacks `EXT_color_buffer_float`, a 16-bit float format on one with neither that nor
+  `EXT_color_buffer_half_float`, `rg11b10ufloat` on a WebGPU device without
+  `rg11b10ufloat-renderable`, and a texture of another device are refused with a `TypeError`. A
+  texture of one level has nothing to fill: after the format check the call does nothing, so a
+  one-level snorm texture is still refused. `frame.generateMipmaps()` is ordered
+  with the passes of its frame. `texture.generateMipmaps()` makes its own frame and submits it, so a
+  frame that is not yet submitted is not seen. `src/runtime/generate-mipmaps.test.ts` pins the words.
+
   A write is ordered as a read is ordered. A frame or a call that is submitted after `write()` sees
   the bytes. One that is submitted before it sees what the texture held. A `read()` or `readFloats()`
   that starts after the call reads the bytes, and one that starts before it reads what was there.
@@ -11578,6 +11627,53 @@ await frame.submit(); // console lines print here
   atlas.write(layer2Bytes, { layer: 2 }); // the whole of layer 2: 256 × 256 × 4 bytes
   atlas.write(tile, { layer: 2, origin: [64, 64], size: [32, 32] }); // a 32 × 32 tile of layer 2
   const layer2 = await atlas.read({ layer: 2 }); // layer 2, tightly packed
+  ```
+- **A host makes a texture of compressed blocks, and chooses its files before it fetches** (change
+  0186). `device.textureCompression` is a read-only list of the families that the device holds, in
+  the order `'bc'`, `'etc2'`, `'astc'`, and it is known when `createDevice()` resolves. A family is
+  held on WebGPU when the device has `texture-compression-bc`, `-etc2` or `-astc`. On WebGL2,
+  `'etc2'` and `'astc'` each come from one extension, and `'bc'` only when `WEBGL_compressed_texture_s3tc`,
+  `WEBGL_compressed_texture_s3tc_srgb`, `EXT_texture_compression_rgtc` and `EXT_texture_compression_bptc`
+  are all present, so that the word means the same on both GPU tiers. The CPU tier reports `[]`.
+  A device that the runtime requests asks for each of the three features its adapter has, and never
+  requires one. A `GPUDevice` or a context that the host hands in reports what it was made with.
+
+  `device.texture({ size, format, mipLevelCount })` takes the BC, ETC2, EAC and ASTC names of WebGPU
+  (52 names, with the `-srgb` form where there is one) for a held family. The width and the height of
+  level 0 are multiples of the block. The texture is sampled and written, and nothing else. It takes
+  no `storage`, no `sampleCount` above 1 and no `dimension: '3d'`. A pass refuses it as a target,
+  and `read()` and `readFloats()` refuse it. The host writes each level.
+
+  `write(data, { mipLevel, origin, size })` takes whole blocks, row by row, the top row first on both
+  GPU tiers: `ceil(width / blockWidth) × ceil(height / blockHeight) × the bytes of a block`, exactly.
+  `origin` falls on a block edge. `size` falls on a block edge or reaches the edge of the level, so a
+  level of 2 × 2 texels of a 4 × 4 format is one block. The shader does not change: the texture binds
+  where a module declares a `texture_2d<f32>`, and a sampler filters it.
+
+  Each refusal is a `TypeError` before the tier is called, and `src/runtime/device-texture-compression.test.ts`
+  pins its words:
+
+  - a format of a family the device does not hold: `texture(): bc7-rgba-unorm is not supported yet on this
+    device (Rule 11.11). It holds astc.` The last sentence names the families that the device holds,
+    or says `It holds no compressed format.`, which is all the CPU tier says. A WebGL2 context that has S3TC
+    and not the other BC extensions makes BC1 to BC3 and says `It holds part of bc (bc1-rgba-unorm, bc2-rgba-unorm, bc3-rgba-unorm).`;
+  - a size that is not in multiples of the block, `storage`, `sampleCount` and `dimension: '3d'`;
+  - `Runtime.texture()` of a compressed format, as "not supported yet" on a program runtime, since only
+    `device.texture()` makes one;
+  - a `write()` whose region cuts a block, or whose data has another length than the region takes.
+
+  A decode to `rgba8unorm` on a device that lacks the family is later work (OD-11). A host
+  that lacks the family fetches an uncompressed format, which takes 16 times the memory of ASTC 8x8.
+
+  ```ts
+  const family = ['astc', 'bc', 'etc2'].find((f) => device.textureCompression.includes(f));
+  const format = family
+    ? { astc: 'astc-8x8-unorm', bc: 'bc7-rgba-unorm', etc2: 'etc2-rgb8unorm' }[family]
+    : 'rgba8unorm'; // no family: fetch an uncompressed file
+  const rock = device.texture({ size: [2048, 2048], format, mipLevelCount: 12 });
+  rock.write(await fetchBlocks(`rock.${family}.0`)); // level 0, whole
+  rock.write(await fetchBlocks(`rock.${family}.3`), { mipLevel: 3 });
+  rock.write(page, { origin: [512, 256], size: [136, 136] }); // one page of blocks
   ```
 - **What a host writes, and what it may leave out.** The JSDoc of `RenderState`, `PassTargets`,
   `Geometry`, `TextureOptions` and `SamplerOptions` gives each field's default, which the API

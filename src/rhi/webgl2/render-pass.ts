@@ -19,7 +19,13 @@ import { rebasedIndices } from './rebased-indices.js';
 import { setFirstInstance } from './first-instance.js';
 import { glVertexFormat } from './vertex-format.js';
 import { levelSize } from './texture-ops.js';
-import { attachedLevel, bindTexture, bindView } from './pass-textures.js';
+import {
+  attachedLevel,
+  bindTexture,
+  bindView,
+  restoreRanges,
+  type PartialRange,
+} from './pass-textures.js';
 
 interface Attachment {
   readonly tex: WebGLTexture | 'screen';
@@ -43,6 +49,7 @@ export class GlRenderPass implements RhiRenderPass {
   #reference = 0;
   #provoking: number | undefined;
   readonly #attached: { texture: GlTexture; level: number }[];
+  readonly #ranged: PartialRange[] = [];
 
   constructor(
     private readonly device: GlPassHost,
@@ -305,7 +312,7 @@ export class GlRenderPass implements RhiRenderPass {
             : 'sampler' in sr
               ? (sr.sampler as GlSampler).forLevels(levels)
               : ((sr as { native: object }).native as WebGLSampler);
-        if (view !== undefined) bindView(gl, slot.unit, view, sampler);
+        if (view !== undefined) this.#ranged.push(...bindView(gl, slot.unit, view, sampler));
         else bindTexture(gl, slot.unit, (r as { native: WebGLTexture }).native, sampler);
         continue;
       }
@@ -381,6 +388,7 @@ export class GlRenderPass implements RhiRenderPass {
     gl.viewport(host.viewport[0]!, host.viewport[1]!, host.viewport[2]!, host.viewport[3]!);
     gl.depthRange(host.range[0]!, host.range[1]!);
     gl.blendColor(host.blend[0]!, host.blend[1]!, host.blend[2]!, host.blend[3]!);
+    restoreRanges(gl, this.#ranged);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
 }
