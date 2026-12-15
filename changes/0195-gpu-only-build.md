@@ -1,7 +1,7 @@
 ---
 id: '0195'
 title: A build that targets only GPU tiers leaves out the CPU runtime, the intrinsics, the libm and the CPU form of each kernel and entry
-status: draft
+status: accepted
 rules:
   - '11.7'
   - '11.11'
@@ -10,6 +10,7 @@ surface:
 exports:
   - TypeshadeViteOptions
   - HostFaceOptions
+  - TypeshadeTiers
 exports-removed: []
 codes: []
 examples: []
@@ -27,13 +28,13 @@ downstream:
 
 **Document control**
 
-| Field                         | Record                                                                                                                                                                                                                                  |
-| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Change proposal `0195`, `status: draft`. The front matter is the lifecycle authority.                                                                                                                                                   |
-| Date and attribution          | Drafted 2026-12-15 UTC by a Claude agent (Sonnet) for the orchestrating session, which approved the draft the same day. The date records authorship. It is not an approval of the proposal.                                             |
-| Applicability / Effectivity   | The Vite plugin (`src/vite.ts`), the generated module (`src/compiler/ts/host-module.ts`), the host runtime edges to the CPU tier (`src/runtime/host/`, `src/core/host-kernel.ts`, `src/core/host-entry.ts`). No release version (OD-6). |
-| Review baseline               | `origin/main` at `8ab96caf`, after pull request #2335 (`760a4cf2`).                                                                                                                                                                     |
-| Review and revision authority | Git records revisions. PR review and merge records establish decisions. No PR number is assigned when this text is written. The need is issue #1259.                                                                                    |
+| Field                         | Record                                                                                                                                                                                                                                       |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Identity and status           | Change proposal `0195`, `status: draft`. The front matter is the lifecycle authority.                                                                                                                                                        |
+| Date and attribution          | Drafted 2026-12-15 UTC by a Claude agent (Sonnet) for the orchestrating session. Revised the same day after an independent review and after the owner's answers. The date records authorship. The approval is in "Approval and plan record". |
+| Applicability / Effectivity   | The Vite plugin (`src/vite.ts`), the generated module (`src/compiler/ts/host-module.ts`), the host runtime edges to the CPU tier (`src/runtime/host/`, `src/core/host-kernel.ts`, `src/core/host-entry.ts`). No release version (OD-6).      |
+| Review baseline               | `origin/main` at `8ab96caf`, after pull request #2335 (`760a4cf2`).                                                                                                                                                                          |
+| Review and revision authority | Git records revisions. PR review and merge records establish decisions. No PR number is assigned when this text is written. The need is issue #1259.                                                                                         |
 
 ## What changes
 
@@ -80,6 +81,8 @@ export default defineConfig({ plugins: [typeshade({ tiers: ['webgpu', 'webgl2'] 
 const device = await createDevice({ prefer: ['webgpu', 'webgl2'] });
 ```
 
+A list without `'webgl2'`, such as `tiers: ['webgpu']`, does not type-check, and the plugin refuses it with "tiers must keep 'webgl2'".
+
 The host writes the tier list twice: in `tiers` and in `prefer`.
 
 A host that calls an exported helper or reads an exported constant keeps working after (the host form stays in every build). A host that calls an entry or kernel that only the CPU tier can run (Question 3) fails to build with a message that names the call.
@@ -98,15 +101,18 @@ The designs are cumulative: 1 is the base. Designs 2, 3 and 4 are alternatives f
 
 Gain: a splitting bundler leaves the CPU tier out of the eager closure. Limit: a bundler that does not split inlines the modules, so the bytes stay. Design 1 alone does not meet the need of #1259 for such a bundler.
 
-**Design 2. The plugin names the tiers (recommended, stage 2; adds one name).** `TypeshadeViteOptions` gains `tiers?: readonly Tier[]`. The default is all tiers, so nothing changes for a host that omits it.
+**Design 2. The plugin names the tiers; the list can leave out the CPU tier only (recommended, stage 2; adds one name; the owner chose this shape on 2026-12-15).** `TypeshadeViteOptions` gains `tiers`. The default is all tiers, so nothing changes for a host that omits it. The list must keep `'webgpu'` and `'webgl2'` (OD-11, OD-15). Two things enforce this:
+
+- The type is `TypeshadeTiers`: a list that starts with `'webgpu'`, `'webgl2'` and may add `'cpu'` and `'wasm'` after them. A list without the first two does not type-check.
+- The plugin throws at the start of the build for any other list, with a message that names the missing tier. A host that does not use TypeScript gets the same refusal.
 
 - When `'cpu'` is absent, the plugin writes no CPU-tier form. It replaces each heavy CPU module (`rhi/cpu.js`, the `cpuDevice` barrel, `cpu-runtime`'s heavy parts) with a stub that has the same exports and throws "the cpu tier is not in this build". An empty module would fail in Rollup with "is not exported". A test builds a page in a splitting and in a non-splitting build and checks that no CPU module remains.
 - `prefer` stays a run-time list. When it names a tier that the build left out, `createDevice` skips it with a `SkippedTier` whose reason is "not in this build". A `prefer` that leaves no tier throws today's error with that reason. `configure({ prefer })` and a kernel call with no device do the same: with no CPU tier in the build, a call with no device and no GPU throws the same error.
-- When `'webgl2'` is absent, the plugin writes no GLSL module (the face keeps none). This is design 1A of proposal 0183 under the name `tiers`. See Question 1.
+- The plugin never writes less GLSL than today. This is not design 1A of proposal 0183: no tier of the GPU pair can leave a build, so the part of 0183 Question 3 that guarded OD-11 and OD-15 stands.
 - A build that omits `'cpu'` omits `'wasm'` too (proposal 0042). A list that names `'wasm'` and no `'cpu'` still needs `rhi/cpu` and the CPU program, because the wasm tier holds the software `RhiDevice`. The implementation of 0042 settles that case. This proposal does not.
 - The host form stays in every build. Exported helpers, constants and classes keep working. The build refuses only a call that no GPU tier can run (Question 3).
 
-Cost: a new option (OD-14), and a host that lists tiers removes the other tiers from its build. OD-11 and OD-15 make the tiers part of TypeShade, and the default keeps all of them. Proposal 0183 (Question 3, answered 2026-12-11) declined a `targets` option for the GLSL. [inference] That answer covered the GLSL and stage 1 of 0183, not this need.
+Cost: a new option (OD-14), and a host that lists tiers removes the CPU tier from its build. OD-11 and OD-15 make the tiers part of TypeShade, and the default keeps all of them. Proposal 0183 (Question 3, answered 2026-12-11) declined a `targets` option that could leave out WebGL2. This proposal revisits that answer in part (OD-16): the option may leave out the CPU tier only, and it never leaves out WebGL2. The cost that 0183 recorded stays: a host that lists tiers must keep the list in step with `prefer`.
 
 **Design 3. A separate runtime entry** (for the bun case, which has no plugin)**.** `typeshade/runtime/gpu` exports `createDevice` with no CPU tier, and the emitted modules import it when the plugin knows the build. It needs no option for the runtime half. The emitted modules still need the plugin to omit the CPU form, so the plugin needs a value anyway. A name would exist in two places (the entry and the option). Not recommended. A bundler with no plugin, such as the bun build of the issue, would use this entry. See Question 2.
 
@@ -144,15 +150,18 @@ This proposal rests on these entries of `docs/owner-decisions.md`. It reverses n
 
 ## Questions for the owner
 
+The orchestrating session asked these questions in Korean on 2026-12-15, with the recommendations above. It asked a fifth thing in the same message: a separate issue for `createDevice` pulling the compiler (`core/passes`, `core`) into a non-splitting bundle. The owner closed the message "이렇게 진행할까요?" and answered: "네". The orchestrating session opens that issue. This proposal does not cover it.
+
 Each item gives the action, the reason, the risk and whether it can be undone. The recommendation is first.
 
-1. **Add the option `tiers` to `TypeshadeViteOptions`, after design 1 ships.**
+1. **Add the option `tiers` to `TypeshadeViteOptions`, after design 1 ships, in alternative (c): it can leave out the CPU tier only.**
    - Action: yes. Reason: a non-splitting bundler cannot drop the CPU code any other way that adds no host-side name (design 4).
-   - Risk: proposal 0183 (Question 3) declined a `targets` option on 2026-12-11, and `tiers` without `'webgl2'` is that option under another name. OD-16 lets the owner revisit the answer. The cost that 0183 recorded stays: a host that lists tiers removes a tier from its build (OD-11, OD-15).
-   - Undo: remove the option in a later proposal (OD-6). Alternatives: (b) design 1 only; (c) `tiers` that removes the CPU tier only and never the GLSL.
-2. **The name.** Action: `tiers`. Reason: it matches `prefer`, `TIERS` and `Tier`, so the host learns no new word. Risk: the host keeps two lists in step. Undo: a rename before release (OD-6). Alternatives: `targets` (0183), `backends` (the name of `RhiDevice`'s list, a different list).
-3. **A call that only the CPU tier can run, in a build with no CPU tier.** Action: the build refuses it, with a message that names the call. Reason: OD-13 reads against silence, and the author learns it at the build. Risk: a downstream module fails to build. Undo: the alternative, a throw at run time, is a small change. Exported helpers, constants and classes are not refused (the host form stays).
-4. **A non-plugin entry (design 3).** Action: not now. Reason: the bun case of #1259 has no emitted module, so its CPU part is small (about 25 KB of 658 KB) and its large part is out of scope. Risk: that downstream gets nothing from this proposal. Undo: a later proposal adds the entry.
+   - Risk: 0183 (Question 3) declined a `targets` option on 2026-12-11. This answer revisits it in part (OD-16), and the cost 0183 recorded stays (OD-11, OD-15).
+   - Undo: remove the option in a later proposal (OD-6). Alternatives: (b) design 1 only; (a) a list that can also leave out WebGL2 (not recommended: it reverses the guard of OD-11 and OD-15).
+   - **Answered (2026-12-15): yes, alternative (c).**
+2. **The name.** Action: `tiers`. Reason: it matches `prefer`, `TIERS` and `Tier`, so the host learns no new word. Risk: the host keeps two lists in step. Undo: a rename before release (OD-6). Alternatives: `targets` (0183), `backends` (the name of `RhiDevice`'s list, a different list). **Answered (2026-12-15): `tiers`.**
+3. **A call that only the CPU tier can run, in a build with no CPU tier.** Action: the build refuses it, with a message that names the call. Reason: OD-13 reads against silence, and the author learns it at the build. Risk: a downstream module fails to build. Undo: the alternative, a throw at run time, is a small change. Exported helpers, constants and classes are not refused (the host form stays). **Answered (2026-12-15): the build refuses it, naming the call.**
+4. **A non-plugin entry (design 3).** Action: not now. Reason: the bun case of #1259 has no emitted module, so its CPU part is small (about 25 KB of 658 KB) and its large part is out of scope. Risk: that downstream gets nothing from this proposal. Undo: a later proposal adds the entry. **Answered (2026-12-15): no entry now.**
 
 ## Why the compiler cannot do it
 
@@ -178,7 +187,7 @@ Design 1 adds no author-facing name. Design 2 adds the option `tiers`. The compi
 - Known: the files named above.
 - Known: no manifest schema change.
 - Unknown: the bytes after each stage, the number of modules that call a synchronous helper (Question 3), the time of the work. No duration or cost is estimated, since the basis does not exist before the measurement of stage 1.
-- Decisions to settle before acceptance: Questions 1 to 4.
+- Decisions settled before acceptance: Questions 1 to 4, answered on 2026-12-15.
 - Dependencies: proposal 0183 (the lazy-module mechanism of its design 1B). Proposal 0042 (the `'wasm'` tier name). Neither is changed.
 
 ### Independent review record
@@ -206,7 +215,12 @@ One independent review ran. Reviewer: an Opus agent. Date: 2026-12-15. Revision 
 
 ### Approval and plan record
 
-This record does not yet apply. Acceptance will require the owner's answers to the questions above, the review record and the merge of this proposal as `accepted`.
+- Decision: accepted. The owner answered Questions 1 to 4 on 2026-12-15 with "네" to the recommendations: Q1 yes, in alternative (c) (the option leaves out the CPU tier only); Q2 `tiers`; Q3 the build refuses a call that only the CPU tier can run and names the call; Q4 no non-plugin entry now. The orchestrating session relayed the answer to the author of this proposal.
+- Approved revision: the revision of pull request #2340 that carries this record. The merge reference is the merge commit of #2340.
+- Approved scope: design 1 (stage 1), then design 2 in alternative (c) (stage 2). Designs 3 and 4 are not approved.
+- Responsibility: the orchestrating session splits the work and merges it (OD-17). Each stage is its own pull request.
+- Milestones: stage 1 first, then the measurement of the host form (the `libm` question), then stage 2. No duration or cost is estimated.
+- Required validation: the tests and journeys named in "What it touches", `bun run docs:impact`, `bun run docs:refs`, `bun scripts/changes.ts`, `bun run reqs:sync`.
 
 ### Configuration and validation record
 
