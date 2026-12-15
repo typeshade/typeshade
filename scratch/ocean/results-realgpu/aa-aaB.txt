@@ -1,0 +1,8 @@
+aascore aaB: mean absolute difference to truth (8-bit units, mean of R G B) / percent of pixels with a channel off by more than 16
+none: all 0.61 / 0.71% | horizon 2.64 / 6.04% | island 1.15 / 1.59% | near 0.39 / 0.10%
+fxaa: all 0.54 / 0.57% | horizon 2.33 / 5.39% | island 0.94 / 1.18% | near 0.37 / 0.07%
+taa: all 1.70 / 1.30% | horizon 2.04 / 4.71% | island 0.45 / 0.42% | near 2.22 / 1.49%
+clip10: all 1.33 / 0.85% | horizon 2.01 / 4.69% | island 0.50 / 0.46% | near 1.58 / 0.68%
+clip30: all 1.05 / 0.61% | horizon 2.06 / 4.45% | island 0.77 / 0.63% | near 1.13 / 0.30%
+dist: all 0.85 / 0.52% | horizon 1.92 / 4.48% | island 0.50 / 0.46% | near 0.85 / 0.16%
+distpan: all 0.92 / 0.61% | horizon 2.06 / 4.52% | island 1.01 / 1.23% | near 0.85 / 0.15%

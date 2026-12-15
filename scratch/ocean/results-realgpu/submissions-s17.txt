@@ -1,0 +1,36 @@
+per run: phase count/max ms/above 8 ms/above 10 ms
+s17-frameA.log: warm 39/7.7/0/0, upload 244/5.5/0/0, floor 60/4.2/0/0, frame 600/8.7/13/0
+s17-frameAsplit.log: warm 39/8.4/1/0, upload 254/5/0/0, floor 120/4.8/0/0, frame 1200/7.4/0/0
+s17-frameB-abort.log: no census
+s17-frameB.log: warm 39/7.9/0/0, upload 255/4.1/0/0, floor 120/4.5/0/0, frame 1200/7.5/0/0
+s17-frameBsplitTrial.log: warm 39/8.4/1/0, upload 253/7.1/0/0, floor 120/4.4/0/0, frame 120/7.8/0/0
+s17-frameTrial.log: warm 39/7.9/0/0, upload 259/5.1/0/0, floor 60/3.9/0/0, frame 60/9.2/9/0
+s17-preA.log: warm 32/8.3/1/0, upload 259/5.2/0/0, present 10/6.1/0/0
+s17-preB.log: warm 32/7.6/0/0, upload 267/4.6/0/0, present 10/7.3/0/0
+s17-preC.log: warm 32/8.1/1/0, upload 249/6.6/0/0, present 10/5.3/0/0
+s17-preD.log: warm 32/7.6/0/0, upload 265/5.3/0/0, present 10/6.9/0/0
+s17-preDup.log: warm 32/8.6/1/0, upload 249/5.3/0/0, present 10/5.7/0/0
+s17-refA-abort.log: no census
+s17-refA.log: warm 52/9.3/1/0, upload 488/6.9/0/0, aux 16/4.1/0/0, wave 29776/7.9/0/0, read 2/6.4/0/0
+s17-refB.log: warm 52/8.5/1/0, upload 488/9.9/1/0, aux 16/5.1/0/0, wave 24196/8.3/1/0, read 2/5.2/0/0
+s17-refC.log: warm 52/8.5/2/0, upload 489/6.2/0/0, aux 16/3.9/0/0, wave 24646/7.8/0/0, read 2/4.3/0/0
+s17-refD.log: warm 52/8/0/0, upload 509/7.7/0/0, aux 16/4.1/0/0, wave 20956/7.8/0/0, read 2/5.6/0/0
+s17-refDup.log: warm 52/8.1/1/0, upload 524/7.2/0/0, aux 16/4.4/0/0, wave 17122/8.8/3/0, read 2/4.4/0/0
+s17-rough.log: warm 33/8.1/1/0, upload 290/4.7/0/0, probe 68/3.9/0/0
+s17-trialMap.log: warm 34/9.1/2/0, upload 516/7.7/0/0, aux 16/4.4/0/0, wave 1331/7.9/0/0, read 2/6.6/0/0
+s17-trialMap2.log: warm 43/9.5/2/0, upload 516/7.5/0/0, aux 16/4.2/0/0, wave 1298/7/0/0, read 2/5.3/0/0
+s17-trialMap3.log: warm 52/8.2/1/0, upload 512/7.8/0/0, aux 16/4.2/0/0, wave 1312/7.5/0/0, read 2/6.3/0/0
+s17-trialRough.log: warm 52/8.3/1/0, upload 496/7.1/0/0, aux 16/3.8/0/0, wave 1294/7.3/0/0, read 2/4.4/0/0
+runs 20
+total warm: submissions 829, max 9.5 ms, above 8 ms 17, above 10 ms 0, above 25 ms 0
+total upload: submissions 7382, max 9.9 ms, above 8 ms 1, above 10 ms 0, above 25 ms 0
+total floor: submissions 480, max 4.8 ms, above 8 ms 0, above 10 ms 0, above 25 ms 0
+total frame: submissions 3180, max 9.2 ms, above 8 ms 22, above 10 ms 0, above 25 ms 0
+total present: submissions 50, max 7.3 ms, above 8 ms 0, above 10 ms 0, above 25 ms 0
+total aux: submissions 144, max 5.1 ms, above 8 ms 0, above 10 ms 0, above 25 ms 0
+total wave: submissions 121931, max 8.8 ms, above 8 ms 4, above 10 ms 0, above 25 ms 0
+total read: submissions 18, max 6.6 ms, above 8 ms 0, above 10 ms 0, above 25 ms 0
+total probe: submissions 68, max 3.9 ms, above 8 ms 0, above 10 ms 0, above 25 ms 0
+s17-refA-abort.log (stopped, census from its error text): warm 52/8.9/2/0, upload 530/7.6/0/0, aux 16/3.8/0/0, wave 12890/10.9/2/1
+s17-frameB-abort.log (stopped, census from its error text): warm 39/8.4/1/0, upload 258/5.5/0/0, floor 60/4.6/0/0, frame 10/10.1/4/1
+all runs, stopped ones included: submissions 147937, max 10.9 ms, above 8 ms 53, above 10 ms 2, above 25 ms 0

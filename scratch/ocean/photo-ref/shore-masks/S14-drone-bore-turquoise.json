@@ -1,0 +1,1 @@
+{"oblique": false, "regions": {"surf": [[[0, 0.4], [1, 0.4], [1, 0.6], [0, 0.6]]], "shallow": [[[0, 0.62], [1, 0.62], [1, 0.98], [0, 0.98]]], "wet": [[[0, 0.3], [1, 0.3], [1, 0.42], [0, 0.42]]], "dry": [[[0, 0.02], [1, 0.02], [1, 0.2], [0, 0.2]]]}, "note": "hand-drawn polygons, fractions of image width and height, origin top left"}
