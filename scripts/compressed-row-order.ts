@@ -1,12 +1,15 @@
-// The row order of a compressed write on WebGL2 (change 0186, C2; Rule 13.3).
+// The row order of a compressed write on WebGL2 and WebGPU (change 0186, C2; Rule 13.3).
 //
-// WHAT IT PROVES. The WebGL2 RHI writes known BC1 and ASTC blocks with `compressedTexSubImage2D`,
-// and a shader samples the texels where WebGPU `writeTexture` would put them: the data of row 0
-// is texel row 0, the first block of a row is the left one, and the rows inside a BC1 block run
-// top down. It runs the real `webgl2Device` in Chromium and reads the sampled texels back.
+// WHAT IT PROVES. The real `webgl2Device` and `webgpuDevice` of Chromium write the same known BC1
+// and ASTC 4x4 blocks in two ways: block by block with an origin, and in one write of 8 x 8 texels
+// with two blocks per row. A shader samples the texture and the script reads the texels back.
+// Both tiers must give the same texels: block (0, 0) is at the top left, the first block of a row
+// is the left one, and the rows inside a BC1 block run top down. The ASTC blocks are void-extent
+// (one colour each), so they prove the order of blocks, not the rows inside a block.
 //
-// WHAT IT SKIPS. A context without the extension of a case skips that case and says so. A skip is
-// "not run", never a pass. The gate fails only on a texel that differs or a GL error.
+// WHAT IT SKIPS. A context without the extension, or an adapter without the feature, skips that
+// case and says so. A skip is "not run", never a pass. The gate fails only on a texel that differs
+// or a GL error. The software backend (SwiftShader) is no hardware GPU.
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { chromium } from 'playwright';
@@ -26,7 +29,10 @@ const settings = gateBrowserSettings(process.env);
 const browser = await chromium.launch(settings.launch);
 try {
   const page = await browser.newPage();
-  await page.setContent('<!doctype html><title>rows</title>');
+  await page.route('http://localhost/', (r) =>
+    r.fulfill({ contentType: 'text/html', body: '<!doctype html><title>rows</title>' }),
+  );
+  await page.goto('http://localhost/');
   await page.addScriptTag({ content: script });
   const outcomes = (await page.evaluate(() =>
     (globalThis as unknown as { runAll(): unknown }).runAll(),

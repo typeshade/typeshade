@@ -1,4 +1,6 @@
+import type { RhiDevice } from '../../src/rhi/rhi.js';
 import { webgl2Device } from '../../src/rhi/webgl2.js';
+import { webgpuDevice } from '../../src/rhi/webgpu.js';
 
 type Rgba = readonly [number, number, number, number];
 
@@ -6,6 +8,7 @@ interface Case {
   readonly name: string;
   readonly format: string;
   readonly extension: string;
+  readonly feature: string;
   readonly blocks: readonly Uint8Array[];
   readonly expect: readonly { readonly at: readonly [number, number]; readonly rgba: Rgba }[];
 }
@@ -41,6 +44,7 @@ const CASES: readonly Case[] = [
     name: 'bc1-rgba-unorm 8 x 8: block order and the rows inside a block',
     format: 'bc1-rgba-unorm',
     extension: 'WEBGL_compressed_texture_s3tc',
+    feature: 'texture-compression-bc',
     blocks: [
       bc1(0xf800, 0x001f, [0x00, 0x55, 0x00, 0x55]),
       solid(0x07e0),
@@ -62,6 +66,7 @@ const CASES: readonly Case[] = [
     name: 'astc-4x4-unorm 8 x 8: block order',
     format: 'astc-4x4-unorm',
     extension: 'WEBGL_compressed_texture_astc',
+    feature: 'texture-compression-astc',
     blocks: [
       astcVoid(255, 0, 0),
       astcVoid(0, 255, 0),
@@ -103,41 +108,67 @@ function program(gl: WebGL2RenderingContext): WebGLProgram {
   return p;
 }
 
-function run(
-  gl: WebGL2RenderingContext,
-  device: ReturnType<typeof webgl2Device>,
+const GRID: readonly (readonly [number, number])[] = [
+  [0, 0],
+  [4, 0],
+  [0, 4],
+  [4, 4],
+];
+
+type Mode = 'block by block' | 'one write of 2 blocks per row';
+
+function write(
+  device: RhiDevice,
+  texture: ReturnType<RhiDevice['createTexture']>,
   c: Case,
-): Outcome {
+  mode: Mode,
+): void {
+  if (mode === 'block by block') {
+    c.blocks.forEach((block, k) =>
+      device.writeTexture(texture, block, {
+        bytesPerRow: block.byteLength,
+        width: 4,
+        height: 4,
+        origin: GRID[k]!,
+      }),
+    );
+    return;
+  }
+  const bytes = c.blocks[0]!.byteLength;
+  const all = new Uint8Array(bytes * 4);
+  c.blocks.forEach((block, k) => all.set(block, k * bytes));
+  device.writeTexture(texture, all, { bytesPerRow: bytes * 2, width: 8, height: 8 });
+}
+
+function verdict(name: string, pixels: Uint8Array, errors: string, c: Case): Outcome {
+  const wrong = c.expect.flatMap(({ at: [x, y], rgba }) => {
+    const got = Array.from(pixels.subarray((y * 8 + x) * 4, (y * 8 + x) * 4 + 4));
+    const off = got.some((v, i) => Math.abs(v - rgba[i]!) > 8);
+    return off ? [`(${x}, ${y}) is ${got.join(',')}, expected ${rgba.join(',')}`] : [];
+  });
+  if (errors !== '' || wrong.length > 0)
+    return { name, status: 'fail', detail: [errors, ...wrong].filter((e) => e !== '').join('; ') };
+  return { name, status: 'pass', detail: `${c.expect.length} texels read back as written` };
+}
+
+function runGl(gl: WebGL2RenderingContext, device: RhiDevice, c: Case, mode: Mode): Outcome {
+  const name = `WebGL2 ${c.name}, ${mode}`;
   if (!device.caps.hasFeature(c.extension))
-    return { name: c.name, status: 'skip', detail: `this context lacks ${c.extension}` };
+    return { name, status: 'skip', detail: `this context lacks ${c.extension}` };
   const texture = device.createTexture({
     size: [8, 8, 1],
     format: c.format,
     usage: ['sampled', 'copy-dst'],
   });
-  const grid: readonly (readonly [number, number])[] = [
-    [0, 0],
-    [4, 0],
-    [0, 4],
-    [4, 4],
-  ];
-  c.blocks.forEach((block, k) =>
-    device.writeTexture(texture, block, {
-      bytesPerRow: block.byteLength,
-      width: 4,
-      height: 4,
-      origin: grid[k]!,
-    }),
-  );
+  write(device, texture, c, mode);
   const target = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, target);
   gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, 8, 8);
   const fbo = gl.createFramebuffer();
   gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
   gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, target, 0);
-  const sampled = device.toNative(texture) as WebGLTexture;
   gl.activeTexture(gl.TEXTURE0);
-  gl.bindTexture(gl.TEXTURE_2D, sampled);
+  gl.bindTexture(gl.TEXTURE_2D, device.toNative(texture) as WebGLTexture);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
   const p = program(gl);
@@ -147,23 +178,87 @@ function run(
   gl.drawArrays(gl.TRIANGLES, 0, 3);
   const pixels = new Uint8Array(8 * 8 * 4);
   gl.readPixels(0, 0, 8, 8, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
-  const errors = gl.getError();
-  const wrong = c.expect.flatMap(({ at: [x, y], rgba }) => {
-    const got = Array.from(pixels.subarray((y * 8 + x) * 4, (y * 8 + x) * 4 + 4));
-    const off = got.some((v, i) => Math.abs(v - rgba[i]!) > 8);
-    return off ? [`(${x}, ${y}) is ${got.join(',')}, expected ${rgba.join(',')}`] : [];
-  });
-  if (errors !== gl.NO_ERROR || wrong.length > 0)
-    return { name: c.name, status: 'fail', detail: [`getError ${errors}`, ...wrong].join('; ') };
-  return { name: c.name, status: 'pass', detail: `${c.expect.length} texels read back as written` };
+  const error = gl.getError();
+  return verdict(name, pixels, error === gl.NO_ERROR ? '' : `getError ${error}`, c);
 }
 
-export function runAll(): readonly Outcome[] {
+const WGSL = `
+@group(0) @binding(0) var t: texture_2d<f32>;
+@vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
+  let p = vec2f(f32((i << 1u) & 2u), f32(i & 2u));
+  return vec4f(p * 2.0 - 1.0, 0.0, 1.0);
+}
+@fragment fn fs(@builtin(position) p: vec4f) -> @location(0) vec4f {
+  return textureLoad(t, vec2i(p.xy), 0);
+}`;
+
+async function runGpu(gpu: GPUDevice, device: RhiDevice, c: Case, mode: Mode): Promise<Outcome> {
+  const name = `WebGPU ${c.name}, ${mode}`;
+  if (!gpu.features.has(c.feature))
+    return { name, status: 'skip', detail: `this adapter lacks ${c.feature}` };
+  const texture = device.createTexture({
+    size: [8, 8, 1],
+    format: c.format,
+    usage: ['sampled', 'copy-dst'],
+  });
+  write(device, texture, c, mode);
+  const target = gpu.createTexture({
+    size: [8, 8],
+    format: 'rgba8unorm',
+    usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC,
+  });
+  const module = gpu.createShaderModule({ code: WGSL });
+  const pipeline = gpu.createRenderPipeline({
+    layout: 'auto',
+    vertex: { module, entryPoint: 'vs' },
+    fragment: { module, entryPoint: 'fs', targets: [{ format: 'rgba8unorm' }] },
+  });
+  const group = gpu.createBindGroup({
+    layout: pipeline.getBindGroupLayout(0),
+    entries: [{ binding: 0, resource: (device.toNative(texture) as GPUTexture).createView() }],
+  });
+  const readback = gpu.createBuffer({
+    size: 256 * 8,
+    usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
+  });
+  const encoder = gpu.createCommandEncoder();
+  const pass = encoder.beginRenderPass({
+    colorAttachments: [{ view: target.createView(), loadOp: 'clear', storeOp: 'store' }],
+  });
+  pass.setPipeline(pipeline);
+  pass.setBindGroup(0, group);
+  pass.draw(3);
+  pass.end();
+  encoder.copyTextureToBuffer({ texture: target }, { buffer: readback, bytesPerRow: 256 }, [8, 8]);
+  gpu.queue.submit([encoder.finish()]);
+  await readback.mapAsync(GPUMapMode.READ);
+  const mapped = new Uint8Array(readback.getMappedRange());
+  const pixels = new Uint8Array(8 * 8 * 4);
+  for (let y = 0; y < 8; y++) pixels.set(mapped.subarray(y * 256, y * 256 + 32), y * 32);
+  readback.unmap();
+  return verdict(name, pixels, '', c);
+}
+
+export async function runAll(): Promise<readonly Outcome[]> {
+  const modes: readonly Mode[] = ['block by block', 'one write of 2 blocks per row'];
+  const out: Outcome[] = [];
   const canvas = document.createElement('canvas');
   const gl = canvas.getContext('webgl2', { antialias: false, preserveDrawingBuffer: true });
-  if (gl === null) return [{ name: 'webgl2', status: 'skip', detail: 'no WebGL2 context' }];
-  const device = webgl2Device(gl);
-  return CASES.map((c) => run(gl, device, c));
+  if (gl === null) out.push({ name: 'WebGL2', status: 'skip', detail: 'no WebGL2 context' });
+  else {
+    const device = webgl2Device(gl);
+    for (const c of CASES) for (const m of modes) out.push(runGl(gl, device, c, m));
+  }
+  const adapter = await navigator.gpu?.requestAdapter();
+  if (adapter === null || adapter === undefined)
+    out.push({ name: 'WebGPU', status: 'skip', detail: 'no WebGPU adapter in this browser' });
+  else {
+    const wanted = [...adapter.features].filter((f) => f.startsWith('texture-compression-'));
+    const gpu = await adapter.requestDevice({ requiredFeatures: wanted as GPUFeatureName[] });
+    const device = webgpuDevice(gpu);
+    for (const c of CASES) for (const m of modes) out.push(await runGpu(gpu, device, c, m));
+  }
+  return out;
 }
 
 (globalThis as unknown as { runAll: typeof runAll }).runAll = runAll;
