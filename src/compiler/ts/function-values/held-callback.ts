@@ -193,6 +193,7 @@ export function arrowCalling(
   count: number,
   scope: LoweringScope,
   sourceFile?: ts.SourceFile,
+  passes: number = count,
 ): ts.ArrowFunction | undefined {
   const names = Array.from({ length: count }, (_, i) => `callback_arg_${String(i)}`);
   const arrow = at(
@@ -224,7 +225,9 @@ export function arrowCalling(
   );
   const callee = repeated(callback, call, scope);
   if (callee === undefined) return undefined;
-  const args = names.map((n) => at(ts.factory.createIdentifier(n), callback, call));
+  const args = names
+    .slice(0, passes)
+    .map((n) => at(ts.factory.createIdentifier(n), callback, call));
   (call as { expression: ts.Expression }).expression = callee;
   (call as { arguments: ts.NodeArray<ts.Expression> }).arguments = ts.factory.createNodeArray(args);
   (arrow as { body: ts.ConciseBody }).body = call;
