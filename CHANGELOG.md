@@ -25,8 +25,8 @@ OD-6).
   compressed texture with `texStorage2D` and writes whole blocks with `compressedTexSubImage2D`.
   A format whose extension the context lacks is refused with a pinned text. A compressed texture is
   not a pass target and is not read back. No host member is added yet. `typeshade/runtime` rises
-  by 1098 bytes (`bytes` 206968 to 208066), 641 in `split.initial` (70084 to 70725) and 822 in
-  `split.total` (208698 to 209520). The slack of the eager chunk rises by 4 bytes (6392 to 6396).
+  by 1099 bytes (`bytes` 206968 to 208067), 641 in `split.initial` (70084 to 70725) and 826 in
+  `split.total` (208698 to 209524). The slack of the eager chunk rises by 4 bytes (6392 to 6396).
 - **The table of compressed texture formats and a block write on the WebGPU RHI** (change 0186,
   step C1). `src/rhi/compressed/formats.ts` lists the 52 BC, ETC2 and ASTC names with their block
   and feature. The WebGPU RHI makes such a texture (sampled and written only) and writes whole
