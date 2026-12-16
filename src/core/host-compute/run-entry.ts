@@ -104,6 +104,7 @@ export async function runEntry(
     await hostCopies(states, checked.values, run);
     if (e.overrideValues !== undefined) checkEntryLimits(e);
     const selected = cpuSpecialization(cpu, e);
+    await selected.cpu.load?.();
     if (run === undefined && entryPrograms.run !== undefined)
       return entryPrograms.run.cpu(selected.cpu, selected.entry, checked.values, grid);
     onCpu(selected.cpu, selected.entry, checked.values, grid);

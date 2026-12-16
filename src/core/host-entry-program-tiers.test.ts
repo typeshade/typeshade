@@ -107,7 +107,7 @@ describe('the CPU tier of an entry call', () => {
     const a = args();
     await m.scale(args(), 1);
     seen.holds.length = 0;
-    vi.spyOn(cpuRuntimeOf().rhi, 'createCommandEncoder').mockImplementationOnce(() => {
+    vi.spyOn((await cpuRuntimeOf()).rhi, 'createCommandEncoder').mockImplementationOnce(() => {
       throw new Error('no encoder');
     });
     await expect(m.scale(a, 1)).rejects.toThrow('no encoder');
@@ -125,7 +125,7 @@ describe('the CPU tier of an entry call', () => {
   it('gives its buffers back to the pool when the call ends', async () => {
     const m = await onCpu();
     await m.scale(args(), 1);
-    const make = vi.spyOn(cpuRuntimeOf().rhi, 'createBuffer');
+    const make = vi.spyOn((await cpuRuntimeOf()).rhi, 'createBuffer');
     await m.scale(args(), 1);
     expect(make).not.toHaveBeenCalled();
   });

@@ -9515,6 +9515,15 @@ module as the same file with the query `typeshade-gl`, and a call keeps its cont
 WebGL2 tier already loads its own code before it runs. The default export, the program's manifest,
 holds its GLSL as it did.
 
+The body of each kernel function and each entry, the CPU-tier form, is not in that module either
+in a build. It is in another module of the same file, with the query `typeshade-cpu`, which the
+module imports when the CPU tier first runs a call of the module, and the CPU tier awaits it
+before that call (change 0195). The functions that every tier needs stay in the module and stay
+synchronous: a helper, a constant, a class member, a parameter default and the range of a kernel
+(Rules 8.20, 8.21). A page on WebGPU or WebGL2 never loads the CPU-tier form, and a call on those
+tiers never waits for it. In a bundler that splits, the CPU runtime, the libm and the CPU device
+load with it, not with the page. `vite dev` keeps the whole form in the module.
+
 **Without Vite** (change 0062). A tool that runs host code without Vite, such as a playground in a
 browser, computes the face with `hostFace` from `typeshade/language-service`:
 `hostFace(source, { fileName, readDocument })` returns the host view a type checker reads

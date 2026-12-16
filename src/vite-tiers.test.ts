@@ -54,8 +54,11 @@ describe('the tiers option of the plugin (change 0195)', () => {
   it('writes no CPU form of a kernel in a build, and the same module as before with no option', async () => {
     const whole = await generated({}, 'build');
     const gpu = await generated({ tiers: GPU }, 'build');
-    expect(whole).toContain('"scale": function');
+    expect(whole).toContain('"helper": function');
+    expect(whole).not.toContain('"scale": function');
+    expect(whole).toContain('typeshade-cpu');
     expect(gpu).not.toContain('"scale": function');
+    expect(gpu).not.toContain('typeshade-cpu');
     expect(gpu).toContain('"helper": function');
     expect(await generated({ tiers: ['webgpu', 'webgl2', 'cpu'] }, 'build')).toBe(whole);
   });
