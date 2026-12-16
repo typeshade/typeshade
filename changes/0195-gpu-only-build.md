@@ -10,6 +10,7 @@ surface:
 exports:
   - TypeshadeViteOptions
   - HostFaceOptions
+  - HostFace
   - TypeshadeTiers
 exports-removed: []
 codes: []
@@ -173,7 +174,7 @@ Design 1 adds no author-facing name. Design 2 adds the option `tiers`. The compi
 - Rule 11.7 defines the CPU tier as the code that runs a host call, written into the module as module code. Design 1 moves part of that code to a second module. The rule is read again and its wording follows.
 - Rules 8.20 and 8.21 are read again. They hold: the host form stays synchronous.
 - Surface §64 (calling a module from host code): the plugin options row gains `tiers`.
-- Exports: `TypeshadeViteOptions` gains `tiers`. `HostFaceOptions` gains the matching value, since the face writer omits the CPU form. Each is baked in `src/__api__/surface.md` (`bun run bake:api-surface`).
+- Exports: `TypeshadeViteOptions` gains `tiers`. `HostFaceOptions` gains the matching value, since the face writer omits the CPU form. Stage 1 adds `cpuModule` to `HostFaceOptions` and `cpu` to `HostFace`, the text of the second module, as `gl` is the text of the GLSL module (change 0183). Each is baked in `src/__api__/surface.md` (`bun run bake:api-surface`).
 - The generated module and the face: `src/compiler/ts/host-module.ts`, `src/compiler/ts/host-face/`, `src/vite.ts`, `src/vite-planner.ts`.
 - The runtime edges: `src/runtime/host/draw-runtimes.ts`, `src/runtime/host/entry-manifest.ts`, `src/runtime/host/entry-program.ts`, `src/core/host-kernel.ts`, `src/core/host-entry.ts`.
 - `vite dev` and the plugin cache key (`src/vite.ts`, the `JSON.stringify([...])` key) gain the new value.
