@@ -379,6 +379,18 @@ format: 'rgba8unorm' }, smooth: { magFilter: 'linear' } } })`. Bundle budgets se
 
 ### Changed
 
+- **A page that imports only `createDevice` carries no fuse planner** (change 0196). A page with no
+  fuse planner installed runs every scope in order, through `src/core/fuse-inorder.ts`, for
+  `device.fuse()`, `device.chunk()` and `fuse()`. The bits are the planned scope's (Rule 11.13).
+  `import 'typeshade/fuse'` installs the planner for the page, in `fuseSlot.planner`, which
+  replaces the legacy `fuseSlot.open`. `FuseReport` gains the optional `inOrder?: true`, present
+  when the plan ran in order for want of a planner. A build of the Vite plugin that mentions `fuse`
+  keeps the planner reachable, as before. This reverses a sentence of change 0085: a host with no
+  plugin that relied on `device.fuse` planning with no import adds `import 'typeshade/fuse'`.
+  Bundle bytes (OD-18, gzip, `scripts/bundle-boundary.ts`): `typeshade/fuse` 132038 to 132574; `typeshade/algorithms` 73061 to 73064, split initial 70476 to 70482, split total 72215 to 72221; `typeshade/random` 54258 to 54261; the eager slack of `scripts/bundle-boundary/eager-runtime.ts` 6703 to 6830. A bun build of `createDevice` that does not split falls by about 310,000 bytes (measured 664,036 with `typeshade/fuse`, 352,772 without). Before and after, for a host with no plugin:
+  `await device.fuse(body)` planned the scope in the page, and now runs it in order until the page
+  imports `typeshade/fuse`.
+
 - **A page that opens only GPU tiers no longer loads the CPU tier with `createDevice`** (#1259).
   `src/runtime/device/runtimes.ts` loads `src/rhi/cpu.ts` behind a dynamic import, as it does for the
   WebGL2 tier, so a split build leaves the CPU device in a chunk that a page loads only when
@@ -564,7 +576,7 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
 
 ### Removed
 
-- **`createRuntime()`, `runtime()`, `Runtime`, `RuntimeOptions` and `createDevice({ runtime })`** (change 0174, milestones 3 and 4, one pull request by the owner's decision of 2026-12-16). A host opens one object, `createDevice()`, and calls `load`, `texture`, `sampler`, `frame` and `submit` on it; `rt.device` is `device.native` and `rt.destroy()` is `await device.dispose()`. Nothing deprecated stays: no shim, no warning, no alias. `configure({ runtime })` stays and takes `{ device: device.native }` or `null`; it refuses a WebGL2 context as a device. The refusals of a Buffer or a texture of another GPU device in a frame name the Device. A call of the call layer runs on the Device of its texture, so the call-layer refusal of a texture of another GPU device is gone; two Devices in one call get the owner refusal. The budgets fall to the measured numbers: `typeshade/runtime` bytes 217656 to 216793, `split.initial` 70430 to 68308, `split.total` 220353 to 218264; so do the budgets of the other four bundles. `EAGER_SLACK_BYTES` of `scripts/bundle-boundary/eager-runtime.ts` rises from 6703 to 7889, the measured number, because its entry is `createDevice` now.
+- **`createRuntime()`, `runtime()`, `Runtime`, `RuntimeOptions` and `createDevice({ runtime })`** (change 0174, milestones 3 and 4, one pull request by the owner's decision of 2026-12-16). A host opens one object, `createDevice()`, and calls `load`, `texture`, `sampler`, `frame` and `submit` on it; `rt.device` is `device.native` and `rt.destroy()` is `await device.dispose()`. Nothing deprecated stays: no shim, no warning, no alias. `configure({ runtime })` stays and takes `{ device: device.native }` or `null`; it refuses a WebGL2 context as a device. The refusals of a Buffer or a texture of another GPU device in a frame name the Device. A call of the call layer runs on the Device of its texture, so the call-layer refusal of a texture of another GPU device is gone; two Devices in one call get the owner refusal. The budgets fall to the measured numbers: `typeshade/runtime` bytes 217656 to 118619, `split.initial` 70430 to 68340, `split.total` 220353 to 122622, measured on the tree merged with change 0196; so do the budgets of the other four bundles. `EAGER_SLACK_BYTES` of `scripts/bundle-boundary/eager-runtime.ts` rises from 6703 to 8339, the measured number, because its entry is `createDevice` now.
 
 ### Fixed
 

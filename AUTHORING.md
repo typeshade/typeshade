@@ -1883,7 +1883,7 @@ in both texts, since its bits depend on the order (Rule 7.2).
 A host that calls several kernel functions over the same data pays a dispatch, and a submission,
 for each call. `fuse` from `typeshade/fuse` records the calls its body makes and runs them
 together: in one submission, and, when each call reads what the one before it wrote at the same
-index, as one dispatch. `device.fuse()` needs no registration import; the named `fuse` remains available.
+index, as one dispatch. `device.fuse()` needs no registration import and runs in order until the page imports `typeshade/fuse`, which installs the planner (change 0196); the named `fuse` remains available.
 The Vite plugin and `hostFace()` write eligible kernels' fusion facts by default.
 `fuse: false` omits them to reduce generated size; `fuse: true` keeps the default.
 An ordinary call can still use private input projection with those facts present. Calls on a `Buffer` and fused calls retain the full layout.
@@ -1928,7 +1928,7 @@ report.dispatches // 1
 const y = await out.read()
 ```
 
-A device owner's `device.fuse()` uses the same recorder without a registration import (change 0085).
+A device owner's `device.fuse()` uses the same recorder without a registration import (change 0085). It plans only when the page imports `typeshade/fuse`; with no such import it runs in order and the report has `inOrder: true` (change 0196).
 It runs the body synchronously and loads its local executor after reserving the queue position.
 Deploy all emitted chunks. The named `fuse` import remains supported for default-owner arrays.
 

@@ -32,6 +32,7 @@ import * as runtime from './runtime.js';
 import { fuse, type FuseReport, type FuseScope } from './fuse.js';
 import { buildPlan, ScratchState } from './core/fuse-plan.js';
 import { configure, kernelQueue, residentState } from './core/resident.js';
+import { fuseSlot } from './core/fuse-scope.js';
 import type { Resident } from './core/resident.js';
 import type { Buffer } from './runtime/resource.js';
 import type { f32, i32, vec4f } from './runtime/host-types.js';
@@ -7083,6 +7084,129 @@ describe('a call that takes a resource in the body of fuse() (Rule 11.13, change
       await expect(fuse(() => m.mark(bindings(), [1]))).rejects.toThrow(entryRefusal);
     } finally {
       configure({ prefer: ['webgpu', 'webgl2', 'cpu'] });
+    }
+  });
+});
+
+describe('a scope run in order against the planned scope (change 0196, Rule 11.13)', () => {
+  const runChain = async (m: Ops, inputs: readonly Float32Array[], out: Buffer<f32>) => {
+    const [a, b, c] = inputs.map((x) => array(x.slice()));
+    return fuse((scope) => {
+      const t = scope.scratch(out.length);
+      const u = scope.scratch(out.length);
+      void m.add(t, a!, b!);
+      void m.mul(u, t, c!);
+      void m.relu(out, u);
+    });
+  };
+  const randoms = (n: number): Float32Array[] =>
+    [1, 2, 3].map((seed) => {
+      let x = seed >>> 0;
+      return Float32Array.from({ length: n }, () =>
+        Math.fround(((x = (Math.imul(x, 1664525) + 1013904223) >>> 0) / 2 ** 32 - 0.5) * 8),
+      );
+    });
+  const unplanned = async <T>(body: () => Promise<T>): Promise<T> => {
+    const planner = fuseSlot.planner;
+    fuseSlot.planner = undefined;
+    try {
+      return await body();
+    } finally {
+      fuseSlot.planner = planner;
+    }
+  };
+  const bitsOf = (xs: Float32Array): number[] => [...new Uint32Array(xs.buffer)];
+
+  it('gives the bits of the planned scope on the CPU tier, over inputs whose sum depends on order', async () => {
+    const m = await loadFused();
+    const inputs = randoms(257);
+    const planned = zeros(257);
+    const inOrder = zeros(257);
+    configure({ prefer: ['cpu'] });
+    try {
+      const plannedReport = await runChain(m, inputs, planned);
+      const inOrderReport = await unplanned(() => runChain(m, inputs, inOrder));
+      expect(bitsOf(await inOrder.read())).toEqual(bitsOf(await planned.read()));
+      expect(plannedReport.inOrder).toBeUndefined();
+      expect(plannedReport).not.toHaveProperty('inOrder');
+      expect(inOrderReport.inOrder).toBe(true);
+      expect(inOrderReport.groups.every((g) => !g.fused)).toBe(true);
+    } finally {
+      configure({});
+    }
+  });
+
+  it('gives the tree sum of a reduction in order as in the plan, bit for bit', async () => {
+    const m = await loadFused();
+    const [xs] = randoms(3000);
+    const sum = async (): Promise<number> => {
+      let result: unknown;
+      await fuse(() => {
+        result = m.total(array(xs!.slice()));
+      });
+      return Math.fround((await (result as Promise<number>)) as number);
+    };
+    configure({ prefer: ['cpu'] });
+    try {
+      const planned = await sum();
+      const inOrder = await unplanned(sum);
+      expect(planned).not.toBe(0);
+      expect(Object.is(inOrder, planned)).toBe(true);
+    } finally {
+      configure({});
+    }
+  });
+
+  it('runs the calls on the WebGPU device in order, one dispatch each, in the one submission of the plan', async () => {
+    const m = await loadFused();
+    const inputs = randoms(64);
+    const plannedGpu = fakeGpu();
+    const planned = await runChain(m, inputs, zeros(64));
+    await kernelQueue.idle();
+    const inOrderGpu = fakeGpu();
+    const inOrder = await unplanned(() => runChain(m, inputs, zeros(64)));
+    await kernelQueue.idle();
+    expect(planned.tier).toBe('webgpu');
+    expect(inOrder.tier).toBe('webgpu');
+    expect(planned.dispatches).toBe(1);
+    expect(inOrder.dispatches).toBe(3);
+    expect(inOrder.submissions).toBe(1);
+    expect(inOrder.groups.map((g) => [g.calls, g.fused, g.tier])).toEqual([
+      [['add'], false, 'webgpu'],
+      [['mul'], false, 'webgpu'],
+      [['relu'], false, 'webgpu'],
+    ]);
+    expect(inOrder.inOrder).toBe(true);
+    expect(planned).not.toHaveProperty('inOrder');
+    expect(inOrderGpu.flow.filter((c) => c.startsWith('dispatch'))).toHaveLength(3);
+    expect(plannedGpu.flow.filter((c) => c.startsWith('dispatch'))).toHaveLength(1);
+    expect(inOrderGpu.flow.at(-1)).toBe('submit');
+    const uploaded = (g: ReturnType<typeof fakeGpu>): number[][] =>
+      g.made.filter((b) => b.written).map((b) => bitsOf(new Float32Array(b.contents!)));
+    expect(uploaded(plannedGpu).length).toBeGreaterThanOrEqual(3);
+    expect(uploaded(inOrderGpu).slice(0, 3)).toEqual(uploaded(plannedGpu).slice(0, 3));
+  });
+
+  it('runs the calls on the WebGL2 tier apart, with the same groups, tiers and draws as the plan', async () => {
+    const m = await loadFused();
+    const inputs = randoms(64);
+    webgl.context = stubGl();
+    configure({ prefer: ['webgl2'] });
+    try {
+      const planned = await runChain(m, inputs, zeros(64));
+      const inOrder = await unplanned(() => runChain(m, inputs, zeros(64)));
+      expect(planned.tier).toBe('webgl2');
+      expect(inOrder.tier).toBe('webgl2');
+      expect(inOrder.dispatches).toBe(planned.dispatches);
+      expect(inOrder.submissions).toBe(planned.submissions);
+      expect(inOrder.groups.map((g) => [g.calls, g.fused, g.tier, g.dispatches])).toEqual(
+        planned.groups.map((g) => [g.calls, g.fused, g.tier, g.dispatches]),
+      );
+      expect(inOrder.inOrder).toBe(true);
+      expect(planned).not.toHaveProperty('inOrder');
+    } finally {
+      webgl.context = null;
+      configure({});
     }
   });
 });
