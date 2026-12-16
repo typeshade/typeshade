@@ -368,6 +368,22 @@ async function hostImport(
     glsl.length > 0 && glsl.every(([name]) => name !== 'plain.js'),
     'the face GLSL of a module is in a chunk of its own, not in the entry',
   );
+  // A build that lists the GPU tiers leaves the CPU tier out, in a splitting and in a single-chunk
+  // build, and the same build with no list holds it (change 0195, Rules 11.7, 11.11).
+  const tiersBuilt = JSON.parse(sh('node', ['tiers-build.mjs'], app)) as Record<
+    string,
+    Record<'default' | 'gpu', { modules: number; held: Record<string, number> }>
+  >;
+  for (const [form, built] of Object.entries(tiersBuilt)) {
+    for (const [module, count] of Object.entries(built.default.held))
+      check(count > 0, `${form} build with no tiers holds ${module} (${count} modules)`);
+    for (const [module, count] of Object.entries(built.gpu.held))
+      check(count === 0, `${form} build with tiers webgpu, webgl2 holds no ${module} (${count})`);
+    check(
+      built.gpu.modules < built.default.modules,
+      `${form} build with tiers webgpu, webgl2 has fewer modules (${built.gpu.modules} of ${built.default.modules})`,
+    );
+  }
   // Each copied journey's own starting data and reference (its `journey.mjs`).
   const journeyOf = async (id: string): Promise<Record<string, unknown>> =>
     (
