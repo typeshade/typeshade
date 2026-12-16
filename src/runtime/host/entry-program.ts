@@ -38,6 +38,7 @@ import {
   webgpuRuntimeOf,
 } from './draw-runtimes.js';
 import { slotOf } from '../../core/host-pack-binding.js';
+import { refuseTextureOfOtherDevice } from '../../core/device-mismatch.js';
 import { holdValue } from '../../rhi/cpu.js';
 import type { RhiBuffer, RhiShaderModule, RhiTexture } from '../../rhi/rhi.js';
 import {
@@ -164,6 +165,11 @@ async function onGpuProgram(
     for (const b of e.bindings) {
       if (isGuard(b)) continue;
       if (!isBuffer(b)) {
+        refuseTextureOfOtherDevice(
+          `${e.name}(): binding "${b.name}"`,
+          checked.images.get(b.name)?.source,
+          d,
+        );
         values[slotOf(b)] = gpuHandle(
           d as unknown as Parameters<typeof gpuHandle>[0],
           b,

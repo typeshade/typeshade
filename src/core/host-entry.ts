@@ -51,6 +51,8 @@ import {
   readInto,
   writableList,
 } from './host-entry/layout.js';
+import { refuseTextureOfOtherDevice } from './device-mismatch.js';
+import { gpuHandle, type HandleDevice } from './host-entry/gpu-handle.js';
 import { imageOf, samplingOf, type Image, type Sampling } from './host-entry/image-source.js';
 import {
   restorePendingClears,
@@ -71,7 +73,7 @@ export {
   readInto,
 } from './host-entry/layout.js';
 export { DEVICE_VIEW } from './host-entry/device-view.js';
-export { imageOf, samplingOf, type Image, type Sampling };
+export { imageOf, samplingOf, gpuHandle, type Image, type Sampling };
 export type { LayoutNumber, Layout } from './host-entry/layout-types.js';
 export { projectInputLayout } from './host-input-projection.js';
 
@@ -212,15 +214,6 @@ export interface GeneratedCpu {
     invocation?: readonly number[] | undefined;
   };
 }
-
-// ─── textures and samplers ───────────────────────────────────────────────────────────────────
-
-/** A sampler's address mode, as WebGPU spells it. */
-export const ADDRESS = {
-  clamp: 'clamp-to-edge',
-  repeat: 'repeat',
-  mirror: 'mirror-repeat',
-} as const;
 
 // ─── the CPU tier's values ───────────────────────────────────────────────────────────────────
 
@@ -1030,78 +1023,6 @@ export function packed(b: EntryBinding, v: unknown): ArrayBuffer {
   return bytes;
 }
 
-/** `GPUTextureUsage`, whose values the WebGPU specification fixes. */
-const TEXTURE_USAGE = { COPY_DST: 2, TEXTURE_BINDING: 4, RENDER_ATTACHMENT: 16 } as const;
-
-/** The part of a WebGPU device a texture or sampler binding needs. */
-interface HandleDevice {
-  createTexture(d: object): { createView(): unknown; destroy(): void };
-  createSampler(d: object): unknown;
-  readonly queue: {
-    writeTexture(dst: object, data: ArrayBufferView, layout: object, size: object): void;
-    copyExternalImageToTexture(src: object, dst: object, size: object): void;
-  };
-}
-
-/** A texture binding's image, uploaded to a new `rgba8unorm` texture, or a sampler binding's
- *  sampler. The texture is pushed onto `owned`, to destroy once the work is submitted. */
-export function gpuHandle(
-  d: HandleDevice,
-  b: DrawBinding,
-  c: Checked,
-  owned: { destroy(): void }[],
-): unknown {
-  if (isGuard(b)) {
-    // One texel of 1.0: the value the emulation's guard multiplies by (`fp64Lower`).
-    const texture = d.createTexture({
-      size: [1, 1],
-      format: 'rgba8unorm',
-      usage: TEXTURE_USAGE.TEXTURE_BINDING | TEXTURE_USAGE.COPY_DST,
-    });
-    d.queue.writeTexture(
-      { texture },
-      new Uint8Array([255, 255, 255, 255]),
-      { bytesPerRow: 4 },
-      [1, 1],
-    );
-    owned.push(texture);
-    return texture.createView();
-  }
-  // A storage texture is a device's texture, bound as its view (change 0077).
-  if (b.space === 'storage-texture') return c.images.get(b.name)!.view!;
-  if (b.space === 'texture') {
-    const img = c.images.get(b.name)!;
-    if (img.view !== undefined) return img.view;
-    const texture = d.createTexture({
-      size: [img.width, img.height],
-      format: 'rgba8unorm',
-      usage:
-        TEXTURE_USAGE.TEXTURE_BINDING | TEXTURE_USAGE.COPY_DST | TEXTURE_USAGE.RENDER_ATTACHMENT,
-    });
-    if (img.data !== undefined)
-      d.queue.writeTexture(
-        { texture },
-        img.data,
-        { bytesPerRow: 4 * img.width, rowsPerImage: img.height },
-        [img.width, img.height],
-      );
-    else
-      d.queue.copyExternalImageToTexture({ source: img.source }, { texture }, [
-        img.width,
-        img.height,
-      ]);
-    owned.push(texture);
-    return texture.createView();
-  }
-  const s = c.samplers.get(b.name)!;
-  return d.createSampler({
-    magFilter: s.filter,
-    minFilter: s.filter,
-    addressModeU: ADDRESS[s.address],
-    addressModeV: ADDRESS[s.address],
-  });
-}
-
 // ─── console.* from the GPU, in `vite dev` (change 0014) ───────────────────────────────────
 
 /** The `_console` buffer's size: room for a debugging session's calls. A call that does not
@@ -1334,6 +1255,11 @@ export class DispatchBatch {
           const at = new Map<DrawBinding, number>();
           for (const b of e.bindings) {
             if (!isBuffer(b)) {
+              refuseTextureOfOtherDevice(
+                `${e.name}(): binding "${b.name}"`,
+                checked.images.get(b.name)?.source,
+                d,
+              );
               resources.set(b, gpuHandle(d as unknown as HandleDevice, b, checked, owned));
               continue;
             }

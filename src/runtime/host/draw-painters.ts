@@ -18,6 +18,7 @@ import { slotOf } from '../../core/host-pack-binding.js';
 import type { FragmentEntry } from '../../core/fragment-entry.js';
 import { loadGlsl } from '../../core/gl-source.js';
 import type { Texture } from '../resources.js';
+import { refuseTextureOfOtherDevice } from '../../core/device-mismatch.js';
 import { VERTEX, drawManifestOf } from './draw-manifest.js';
 import {
   LINEAR_CLAMP,
@@ -127,14 +128,19 @@ function programPainter(
               : wordsOf(f.bytes.get(b.name)!);
         } else if (b.space === 'sampler')
           values[slotOf(b)] = samplerOn(d.rt, f.samplers.get(b.name) ?? LINEAR_CLAMP);
-        else if (gpu !== undefined)
+        else if (gpu !== undefined) {
+          refuseTextureOfOtherDevice(
+            `${e.name}(): binding "${b.name}"`,
+            f.images.get(b.name)?.source,
+            gpu,
+          );
           values[slotOf(b)] = gpuHandle(
             gpu as unknown as Parameters<typeof gpuHandle>[0],
             b,
             f,
             owned,
           );
-        else {
+        } else {
           const img = f.images.get(b.name)!;
           if (img.view !== undefined)
             throw new TypeError(

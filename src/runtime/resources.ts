@@ -8,6 +8,7 @@ import { DEVICE_VIEW } from '../core/host-entry.js';
 import { kernelQueue } from '../core/resident.js';
 import { planWrite, textureTarget, type TextureShape } from '../core/texture-write.js';
 import { refuseUnknownTextureKey } from './option-keys.js';
+import { textureGpus } from '../core/device-mismatch.js';
 import { layoutOf, type Layout } from './texture-layout.js';
 import { checkResize, mipLevelCountOf } from './texture-mips.js';
 import { shapeOf } from './texture-shape.js';
@@ -208,6 +209,7 @@ export class TextureImpl implements Texture {
     source: TextureOptions | object,
     private readonly track?: (texture: TextureImpl, live: boolean) => void,
   ) {
+    if (device.native !== null) textureGpus.set(this, device.native);
     const host = device.fromNative('texture', source);
     if (host !== undefined) {
       this.#gpu = host;

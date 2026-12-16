@@ -59,6 +59,7 @@ import { fitChunk, type ChunkRate } from './chunk.js';
 import { FreePool } from './free-pool.js';
 import { defaultDevice, endUse, pushUse } from './default-device.js';
 import { isWebGl2 } from './runtime/is-webgl2.js';
+import { ownerGpus } from './device-owners.js';
 
 export type { ChunkRate } from './chunk.js';
 
@@ -144,6 +145,7 @@ class DeviceImpl implements Device {
       releaseScratch: (state: ZeroedState) => this.#releaseScratch(state),
       result: (state: ResidentArrayState) => this.#result(state),
     });
+    if (gpu !== null) ownerGpus.set(this.owner, gpu);
   }
 
   get statistics(): DeviceStatistics {
@@ -486,14 +488,6 @@ ownerInUse.of = () => {
  */
 export async function createDevice(options: DeviceOptions = {}): Promise<Device> {
   const { frames, request, poolBytes, timeBudgetMs, fp64Flavor } = readSettings(options);
-  if (
-    options.subgroups !== undefined &&
-    options.subgroups !== 'auto' &&
-    options.subgroups !== 'off'
-  )
-    throw new TypeError(
-      `createDevice({ subgroups }): ${JSON.stringify(options.subgroups)} is not a setting; the choices are 'auto' and 'off'.`,
-    );
   const onHost = (
     gpu: GpuDevice | null,
     run: () => Runtime,

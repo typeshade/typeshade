@@ -44,5 +44,13 @@ export function readSettings(options: DeviceOptions): Settings {
     options.fp64Flavor === undefined
       ? 'auto'
       : checkFp64Flavor('createDevice({ fp64Flavor })', options.fp64Flavor);
+  if (
+    options.subgroups !== undefined &&
+    options.subgroups !== 'auto' &&
+    options.subgroups !== 'off'
+  )
+    throw new TypeError(
+      `createDevice({ subgroups }): ${JSON.stringify(options.subgroups)} is not a setting; the choices are 'auto' and 'off'.`,
+    );
   return { frames, request, poolBytes, timeBudgetMs, fp64Flavor };
 }

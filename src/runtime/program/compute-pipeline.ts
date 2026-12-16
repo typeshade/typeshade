@@ -8,6 +8,7 @@ import { RESOLVE_GROUPS, RESOLVE_WORKGROUP } from '../../core/passes/atomic-fall
 import { bindLog, logPlanOf, refuseIndirect, workgroupSizeOf } from './atomic-log.js';
 import type { RhiBuffer, RhiComputePass, RhiComputePipeline, RhiDevice } from '../../rhi/rhi.js';
 import type { Bindings, ComputePipeline, PipelineShape, ProgramImpl } from '../program.js';
+import { checkBindingSizes } from './binding-sizes.js';
 
 function computePass(rhi: RhiDevice, target: object): { pass: RhiComputePass; end: boolean } {
   const pass = rhi.fromNative('compute-pass', target);
@@ -60,7 +61,7 @@ export class ComputePipelineImpl implements ComputePipeline {
   #dispatch(target: object, bindings: Bindings, workgroups: number | readonly number[]): void {
     const wg = workgroupsOf(this.e, workgroups);
     const rt = this.program.rt;
-    this.program.checkBindingSizes(this.shape, this.e, bindings);
+    checkBindingSizes(this.program, this.shape, this.e, bindings);
     checkDispatchSize(rt.limits, this.e, wg);
     const { pass, end } = computePass(rt.rhi, target);
     this.record(pass, bindings, wg);
