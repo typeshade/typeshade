@@ -430,7 +430,7 @@ TypeshadeViteOptions
 TypeshadeVitePlugin
 ```
 
-## `./runtime` — 95 exports
+## `./runtime` — 91 exports
 
 ```
 array
@@ -445,7 +445,6 @@ CompareFunction
 ComputePipeline
 configure
 createDevice
-createRuntime
 DepthAttachment
 Device
 DeviceInfo
@@ -490,9 +489,6 @@ recommendFp64Flavor
 RenderPass
 RenderPipeline
 RenderState
-runtime
-Runtime
-RuntimeOptions
 Sampler
 SamplerOptions
 StencilFaceState
@@ -973,7 +969,7 @@ uniform
 xorshift32
 ```
 
-## Shapes — 753 definitions
+## Shapes — 749 definitions
 
 ```
 src/algorithms/index.ts#abs  const  { (out: Float32Array, x: Float32Array): Promise<void>; (out: Buffer<f32>, x: Float32Array | Buffer<f32>): void; (out: Float32Array | Buffer<f32>, x: Float32Array | Buffer<f32>): Promise<void>; }
@@ -1646,7 +1642,7 @@ src/random/index.ts#xorshift32  const  (state: u32) => u32
 src/runtime/chunk.ts#ChunkRate  interface  { chunks: number; lastUnits: number; longestMs: number; msPerUnit: number }
 src/runtime/device.ts#createDevice  function  (options?: DeviceOptions) => Promise<Device>
 src/runtime/device/types.ts#Device  interface  { array: { <T extends ScalarArray>(value: T): Buffer<ElementOfTyped<T>>; (value: readonly number[]): Buffer<number>; <E extends ZeroedElement>(length: number, element: E): Buffer<ZeroedBufferElement<E>>; }; chunkRates: Readonly<Record<string, ChunkRate>>; chunkSize: (key: string, max: number, min?: number) => number; dispose: () => Promise<void>; fp64Flavor: Fp64Flavor; frame: () => Frame; fuse: (body: (scope: FuseScope) => void, options?: { readonly chunk?: { readonly key: string; readonly units: number; }; }) => Promise<FuseReport>; info: DeviceInfo; limits: Readonly<Record<string, number>>; load: <E extends PackBindings>(program: Pack<E>, options?: LoadOptions) => Program<E>; lost: Promise<{ readonly reason: string; readonly message: string; }>; native: object; release: (array: AnyBuffer) => void; sampler: (options?: object | SamplerOptions) => Sampler; skipped: readonly { readonly tier: "cpu" | "webgpu" | "webgl2"; readonly reason: string; }[]; statistics: DeviceStatistics; submit: (...encoders: readonly object[]) => Promise<{ readonly console: readonly { readonly entry: string; readonly lines: number; readonly dropped: number; }[]; }>; texture: (options: object | TextureOptions) => Texture; textureCompression: readonly ("bc" | "etc2" | "astc")[]; tier: "cpu" | "webgl2" | "webgpu"; timeBudgetMs: number; use: () => DeviceUse; wait: () => Promise<void> }
-src/runtime/device/types.ts#DeviceOptions  type  { readonly limits?: Readonly<Record<string, number>>; readonly features?: readonly string[]; readonly poolBytes?: number; readonly fp64Flavor?: Fp64Flavor | "auto"; readonly subgroups?: "auto" | "off"; readonly timeBudgetMs?: number; readonly programs?: readonly Pack<Readonly<Record<string, Readonly<Record<string, unknown>>>>>[]; readonly console?: ConsoleSink | "print"; readonly consoleBytes?: number; readonly emit?: (manifest: Pack<Readonly<Record<string, Readonly<Record<string, unknown>>>>>, options: { readonly console?: boolean; }) => Pack<Readonly<Record<string, Readonly<Record<string, unknown>>>>>; } & ({ readonly prefer?: readonly ("cpu" | "webgpu" | "webgl2")[]; readonly device?: undefined; readonly runtime?: undefined; } | { readonly device: object; readonly prefer?: undefined; readonly runtime?: undefined; } | { readonly runtime: { readonly device: object; readonly tier?: string; }; readonly prefer?: undefined; readonly device?: undefined; })
+src/runtime/device/types.ts#DeviceOptions  type  { readonly limits?: Readonly<Record<string, number>>; readonly features?: readonly string[]; readonly poolBytes?: number; readonly fp64Flavor?: Fp64Flavor | "auto"; readonly subgroups?: "auto" | "off"; readonly timeBudgetMs?: number; readonly programs?: readonly Pack<Readonly<Record<string, Readonly<Record<string, unknown>>>>>[]; readonly console?: ConsoleSink | "print"; readonly consoleBytes?: number; readonly emit?: (manifest: Pack<Readonly<Record<string, Readonly<Record<string, unknown>>>>>, options: { readonly console?: boolean; }) => Pack<Readonly<Record<string, Readonly<Record<string, unknown>>>>>; } & ({ readonly prefer?: readonly ("cpu" | "webgpu" | "webgl2")[]; readonly device?: undefined; } | { readonly device: object; readonly prefer?: undefined; })
 src/runtime/device/types.ts#DeviceStatistics  interface  { allocations: number; live: number; liveBytes: number; pooledBytes: number; readBytes: number; reuses: number; uploadBytes: number; variants: Readonly<Record<string, "tree" | "subgroup">> }
 src/runtime/geometry.ts#Geometry  type  { readonly count: number; readonly instances?: number; readonly vertices?: object | Buffer<f32> | Buffer<i32> | Buffer<u32> | ArrayBufferView; readonly indices?: Uint32Array | Buffer<u32> | Uint16Array | { readonly buffer: object; readonly format: "uint16" | "uint32"; }; readonly firstVertex?: number; readonly firstIndex?: number; readonly baseVertex?: number; readonly firstInstance?: number; readonly indirect?: never; readonly offset?: never; } | { readonly indirect: Buffer<u32>; readonly offset?: number; readonly vertices?: object | Buffer<f32> | Buffer<i32> | Buffer<u32> | ArrayBufferView; readonly indices?: Uint32Array | Buffer<u32> | Uint16Array | { readonly buffer: object; readonly format: "uint16" | "uint32"; }; readonly count?: never; readonly instances?: never; readonly firstVertex?: never; readonly firstIndex?: never; readonly baseVertex?: never; readonly firstInstance?: never; }
 src/runtime/host-types.ts#bool  type  boolean & { readonly [tag]?: "bool"; }
@@ -1722,10 +1718,6 @@ src/runtime/runtime.ts#Frame  interface  { dispatch: <B>(pipeline: ComputePipeli
 src/runtime/runtime.ts#LoadOptions  interface  { console?: boolean }
 src/runtime/runtime.ts#PassTargets  interface  { color?: readonly (Texture | (object & { readonly target?: never; }) | { readonly target: object | Texture | TextureView; readonly clear?: readonly [number, number, number, number]; readonly load?: "clear" | "load"; readonly store?: "discard" | "store"; })[]; depth?: DepthAttachment | Texture | TextureView }
 src/runtime/runtime.ts#RenderPass  interface  { draw: <B>(pipeline: RenderPipeline<B>, bindings: NoInfer<B>, geometry: Geometry) => void; raw: object; setBlendConstant: (color: ArrayLike<number>) => void; setScissorRect: (x: number, y: number, width: number, height: number) => void; setStencilReference: (reference: number) => void; setViewport: (x: number, y: number, width: number, height: number, minDepth?: number, maxDepth?: number) => void }
-src/runtime/runtime.ts#Runtime  interface  { destroy: () => void; device: D; frame: () => Frame; info: DeviceInfo; limits: Readonly<Record<string, number>>; load: <E extends PackBindings>(program: Pack<E>, options?: LoadOptions) => Program<E>; sampler: (options?: SamplerSource) => Sampler; submit: (...encoders: readonly object[]) => Promise<{ readonly console: readonly { readonly entry: string; readonly lines: number; readonly dropped: number; }[]; }>; texture: (options: object | TextureOptions) => Texture; tier: RuntimeTier }
-src/runtime/runtime.ts#RuntimeOptions  interface  { console?: "print" | ConsoleSink; consoleBytes?: number; device?: D; emit?: (manifest: Pack<Readonly<Record<string, Readonly<Record<string, unknown>>>>>, options: { readonly console?: boolean; }) => Pack<Readonly<Record<string, Readonly<Record<string, unknown>>>>>; limits?: Readonly<Record<string, number>>; prefer?: readonly RuntimeTier[]; programs?: readonly Pack<Readonly<Record<string, Readonly<Record<string, unknown>>>>>[] }
-src/runtime/runtime.ts#createRuntime  function  <D extends object = object>(options?: RuntimeOptions<D>) => Promise<Runtime<D>>
-src/runtime/runtime.ts#runtime  function  () => Promise<Runtime<object>>
 src/vite.ts#TypeshadeViteOptions  interface  { console?: "always" | "dev" | "never"; fuse?: boolean; ir?: boolean; originNamespace?: string; tiers?: TypeshadeTiers }
 src/vite.ts#TypeshadeVitePlugin  interface  { buildStart: () => void; config: () => { optimizeDeps: { include: string[]; }; }; configResolved: (config: { readonly command: string; readonly root?: string; }) => void; enforce: "pre"; generateBundle: (options: unknown, bundle: Record<string, BundleEntry>) => void; load: (id: string) => Promise<string>; name: "typeshade"; resolveId: (source: string, importer: string) => string; transform: (code: string, id: string) => Promise<{ code: string; map: null; }> }
 src/vite.ts#typeshade  function  (options?: TypeshadeViteOptions) => TypeshadeVitePlugin

@@ -178,12 +178,11 @@ describe('supplied capabilities', () => {
     [{ missingLimit: 1 }, [], 'not a limit this device reports'],
     [{}, ['supported-but-not-enabled'], 'has not enabled "supported-but-not-enabled"'],
   ] as const)(
-    'refuses missing capabilities in either supplied source: %j %j',
+    'refuses missing capabilities of a supplied device: %j %j',
     async (limits, features, reason) => {
       const gpu = adapter();
       const device = native({ maxBufferSize: 1024, minStorageBufferOffsetAlignment: 64 });
-      for (const source of [{ device }, { runtime: { device } }])
-        await expect(createDevice({ ...source, limits, features })).rejects.toThrow(reason);
+      await expect(createDevice({ device, limits, features })).rejects.toThrow(reason);
       expect(gpu.requestAdapter).not.toHaveBeenCalled();
       expect(device.destroy).not.toHaveBeenCalled();
     },

@@ -27,7 +27,7 @@
   "src/core/fuse-entry.ts": 889,
   "src/core/fuse-group.ts": 498,
   "src/core/fuse-record.ts": 583,
-  "src/core/host-entry.ts": 1479,
+  "src/core/host-entry.ts": 1473,
   "src/core/host-kernel.ts": 2355,
   "src/core/host-values.ts": 452,
   "src/core/intrinsics.ts": 1279,
@@ -46,9 +46,9 @@
   "src/core/sot.ts": 1139,
   "src/core/testing/draw-harness.ts": 409,
   "src/core/testing/random-ir.ts": 1728,
-  "src/runtime/device.ts": 612,
+  "src/runtime/device.ts": 589,
   "src/runtime/program.ts": 1743,
   "src/runtime/resource.ts": 1234,
-  "src/runtime/runtime.ts": 527,
+  "src/runtime/runtime.ts": 418,
   "src/testing/fuse-chain.ts": 683
 }

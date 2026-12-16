@@ -10210,7 +10210,7 @@ before it. From a call that writes a `Buffer` until `read()` brings its values b
 await `read()` first. The `Buffer` is a buffer of the program runtime too, for a geometry's
 vertices and indices (§69) and for a buffer binding. This version binds it to any buffer binding,
 a uniform and a sized storage binding among them, where change 0138, Amendment A11, Q3 takes the
-plain value: deviation D-l, recorded on #1257 and open. And `configure({ runtime })` puts the calls on that runtime's
+plain value: deviation D-l, recorded on #1257 and open. And `configure({ runtime: { device: device.native } })` puts the calls on that
 device, so one `Buffer` serves both:
 
 ```ts
@@ -10701,10 +10701,10 @@ anything runs, with a `TypeError` that names `workgroups.indirect` or `workgroup
 An object with another key, or with no `indirect`, is refused as a wrong count is. The program
 runtime's `dispatch` (§69) takes no indirect count yet (#540).
 
-**Where it runs.** On WebGPU where there is a device: the device of the runtime
-`configure({ runtime })` names (§69), or else one the call requests on first use, with the limits
+**Where it runs.** On WebGPU where there is a device: the device
+`configure({ runtime: { device } })` names (§69), or else one the call requests on first use, with the limits
 and features `configure({ limits, features })` names; `callDevice()` reports that device's limits
-and features (change 0051). Every later call and the default program runtime share it. Where there is none but there is a WebGL2
+and features (change 0051). Every later call shares it. Where there is none but there is a WebGL2
 context, it runs on WebGL2 (change 0054): the entry runs as a pass
 program, its storage and workgroup memory as textures of 32-bit words, a pass at a time, with its
 barriers and atomic operations giving the results WGSL defines (§23, §25). Its storage bindings
@@ -11214,8 +11214,7 @@ await frame.submit(); // console lines print here
   requests with the features and limits `programs` need and the limits `createDevice({ limits })` names
   (change 0051); `device.native` is it either way (`null` on the CPU tier), and `device.limits`
   reports its limits. `device.textureCompression` lists the families of compressed texture formats
-  that it holds (below). `createRuntime()` and `runtime()` are deprecated (change 0174): open a
-  device with `createDevice()` and keep the object.
+  that it holds (below).
 - **The tier** is `device.tier`, `'webgpu'`, `'webgl2'` or `'cpu'` (change 0054). Given a device, the Device
   runs on the tier it belongs to: a `GPUDevice` or a `WebGL2RenderingContext`. Given none, it
   tries the tiers of `createDevice({ prefer })` in order, `['webgpu', 'webgl2', 'cpu']` by default;
@@ -11241,7 +11240,7 @@ await frame.submit(); // console lines print here
   (Rule 11.11), since the runtime has no way to learn its size, and so is a `texture_storage_2d_array`, since a runtime texture is 2D. The
   WebGL2 tier does not support recording a console yet (Rule 11.11):
   `load(m, { console: true })` is refused, and
-  `configure({ runtime })` takes no WebGL2 runtime.
+  `configure({ runtime })` takes no WebGL2 context.
 
   A draw on WebGL2 links the vertex and fragment programs the manifest carries (`gl.vertices`,
   `gl.draws`), and keeps WebGPU's conventions: a texture's row 0 is the top row a pass draws, a
@@ -11743,8 +11742,6 @@ await frame.submit(); // console lines print here
     or says `It holds no compressed format.`, which is all the CPU tier says. A WebGL2 context that has S3TC
     and not the other BC extensions makes BC1 to BC3 and says `It holds part of bc (bc1-rgba-unorm, bc2-rgba-unorm, bc3-rgba-unorm).`;
   - a size that is not in multiples of the block, `storage`, `sampleCount` and `dimension: '3d'`;
-  - `Runtime.texture()` of a compressed format, as "not supported yet" on a program runtime, since only
-    `device.texture()` makes one;
   - a `write()` whose region cuts a block, or whose data has another length than the region takes.
 
   A decode to `rgba8unorm` on a device that lacks the family is later work (OD-11). A host
@@ -11876,8 +11873,8 @@ await frame.submit(); // console lines print here
   - an `indirect` that is not a `Buffer<u32>`:
     `geometry.indirect takes a Buffer<u32>. Got ${value}.` or `Got a Buffer of ${element}.`
   - a `Buffer` of another owner: `geometry.indirect belongs to ${a}, and a draw of ${b} takes the
-    Buffers of ${b}.` A `Device` takes the `Buffer`s of `device.array()`, and a draw of
-    `createRuntime()` takes those of `array()`.
+    Buffers of ${b}.` A `Device` takes the `Buffer`s of `device.array()`, and the default
+    owner takes those of `array()`.
   - a disposed `Buffer`: `geometry.indirect: this Buffer was disposed; make a new one with array().`
   - an `offset` that is not a whole number of 0 or more:
     `geometry.offset takes a whole number of elements. Got ${value}.`
@@ -11962,10 +11959,9 @@ await frame.submit(); // console lines print here
 **One device for both layers.** `configure({ runtime: { device: device.native } })` puts the calls
 of §64, §65 and §67 on that device. A `Device` runs its frames and its kernel calls on one device,
 so a `Buffer` or a `Texture` made on either layer is used on the other; a call that takes an image
-takes a device's `Texture` as it is, and a draw that falls to WebGL2 refuses one. `runtime()`, the
-deprecated default runtime, is on the device the calls use.
+takes a device's `Texture` as it is, and a draw that falls to WebGL2 refuses one.
 
-**Runtime information.** `device.info` uses the same frozen `DeviceInfo` snapshot as a device
+**Device information.** `device.info` uses the same frozen `DeviceInfo` snapshot as a device
 owner (§65; change 0083, Rules 11.11 and 11.17). It describes `device.native`, including a supplied
 WebGPU device or WebGL2 context. Identity remains unavailable when that object cannot report it.
 It remains readable after `await device.dispose()` or device loss as historical information. Native
@@ -11980,13 +11976,11 @@ await device.dispose(); // information still describes the device that opened
 ```
 
 **A device owner.** `createDevice(options)` opens the owner of your kernel calls and entry calls
-(Rule 11.8, change 0071), beside the program runtime. `createDevice({ prefer: ['webgpu',
+(Rule 11.8, change 0071). `createDevice({ prefer: ['webgpu',
 'webgl2', 'cpu'] })` tries the tiers in order and opens on the first that does, reporting it as
 `dev.tier` and each earlier tier's reason in `dev.skipped`, and the tiers after it stay the
 fallback of a call it cannot run. `createDevice({ device })` takes a `GPUDevice` or a WebGL2 context you have, and never destroys it.
-`createDevice({ runtime: rt })` is deprecated with `createRuntime()` (change 0174): it takes a
-runtime of `createRuntime()`, whose device the owner uses. Pass `{ device }` or nothing instead.
-The three are exclusive. `dev.limits` is the device's limits, as `device.limits` is, and empty on a tier with none.
+The two are exclusive. `dev.limits` is the device's limits, as `device.limits` is, and empty on a tier with none.
 `dev.lost` resolves with `{ reason, message }` when the browser invalidates the WebGPU device.
 `dev.wait()` resolves when the device has completed every plan submitted so far
 (`queue.onSubmittedWorkDone()` on WebGPU). `createDevice({ timeBudgetMs })` sets the time one
@@ -12075,7 +12069,7 @@ const program = device.load(brick, { console: true }); // recorded, though the b
 members of a program runtime: `device.load(manifest)`, `device.texture(options)`,
 `device.sampler(options)`, `device.frame()` and `device.submit(...encoders)`, and `device.native`,
 the `GPUDevice`, the `WebGL2RenderingContext` or `null` on the CPU tier. `createDevice` takes
-`programs`, `console`, `consoleBytes` and `emit` with the meaning they had in `createRuntime`, which `createDevice` replaces. A
+`programs`, `console`, `consoleBytes` and `emit` for the frames and the `submit` of the Device. A
 frame, a pass and a draw are as the program runtime has them. They are a transitional layer.
 
 ```ts

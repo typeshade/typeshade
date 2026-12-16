@@ -10,12 +10,11 @@ import type { CompareFunction, Program, RenderPipeline, RenderState } from './pr
 import type { StencilFaceState, StencilOperation, StencilState } from '../runtime.js';
 import type { SamplerOptions } from './resources.js';
 import type { DepthAttachment } from '../runtime.js';
-import type { Frame, RenderPass, Runtime } from './runtime.js';
+import type { Frame, RenderPass } from './runtime.js';
 
 declare const program: Program;
 declare const pass: RenderPass;
 declare const frame: Frame;
-declare const rt: Runtime;
 declare const colour: import('./resources.js').Texture;
 declare const format: string;
 declare const width: number;
@@ -129,7 +128,6 @@ const probes = (): void => {
       pass.draw(glow, sceneBindings, geometry);
     });
   };
-  void rt;
   void scissorUi;
   void twoViews;
   void blendConstantPass;
