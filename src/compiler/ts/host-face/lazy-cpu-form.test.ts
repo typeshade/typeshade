@@ -77,8 +77,8 @@ describe('the face of a module whose CPU-tier form is a second module (change 01
     expect(split.code).toContain('createHostRuntime');
     expect(split.code).not.toContain('createCodegenRuntime');
     expect(split.cpu).toContain('__ts_rt.withFullTables($);');
-    expect(split.cpu).toContain('$.B["sin"]');
-    expect(split.code).not.toContain('$.B["sin"]');
+    expect(split.cpu).toContain('$.L["sin"]');
+    expect(split.code).not.toContain('$.L["sin"]');
   });
 
   it('keeps the full runtime when the host form itself calls a builtin that reads libm', () => {
@@ -140,9 +140,7 @@ async function load(source: string, split: boolean, block = false): Promise<Load
       join(dir, 'm.cpu.mjs'),
       `globalThis.${key} = (globalThis.${key} ?? 0) + 1;\n${block ? 'await new Promise(() => {});\n' : ''}${generated.cpu}`,
     );
-  const m = (await import(
-    /* @vite-ignore */ pathToFileURL(join(dir, 'm.shade.mjs')).href
-  )) as Record<string, unknown>;
+  const m = (await import(pathToFileURL(join(dir, 'm.shade.mjs')).href)) as Record<string, unknown>;
   return { m, loads: () => (globalThis as unknown as Record<string, number>)[key] ?? 0 };
 }
 
