@@ -685,3 +685,15 @@ The two key refusals are one code path for the Runtime and the Device (`refuseUn
 | `device.texture({ format: 'bc1-rgba-unorm' })` on a WebGL2 Device (D49) | `texture(): a bc1-rgba-unorm texture is not supported yet on the webgl2 tier (Rule 11.7).` | `texture(): a bc1-rgba-unorm texture is not supported yet on the webgl2 tier (Rule 11.11); a kernel call holds it in CPU memory, which holds <CPU formats>.` | `src/runtime/runtime.test.ts`, WebGL2 tier |
 
 **Deviations.** D59 is closed: the sentence and the marker now name the file that holds the code.
+
+## Milestone 3 rest and milestone 4 record
+
+**Decision (owner, 2026-12-16, in the orchestrating session).** The owner said: "사용하는 사람이 없는데 왜 자꾸 이상하게 복잡한 방식으로 하려해 한번에 끝내" (nobody uses it; stop the complicated staging; finish it in one go). This replaces the plan of "Plan", milestone 3 (one pull request for each directory group, with a deprecation first) and milestone 4 (a separate removal pull request). One pull request migrates every remaining in-tree call site and removes `createRuntime`, `runtime`, `Runtime`, `RuntimeOptions` and `DeviceOptions.runtime`. Nothing deprecated stays behind: no shim, no warning and no alias.
+
+**Deviation from the approved plan.**
+
+| #   | Deviation                                                                                                                                                      | Disposition                                                                 |
+| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| D60 | Milestones 3 (rest) and 4 are one pull request, not one pull request for each directory group and a removal pull request after them. No warning release lies between them (OD-6). | Closed: the owner decided it on 2026-12-16 (the words are above).           |
+
+The sections below this line are filled as the work lands in this pull request.
