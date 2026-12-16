@@ -4,8 +4,7 @@
 // The named API for default-owner scopes. Device.fuse() uses the same synchronous recorder.
 // Importing this module installs the fuse planner of core/fuse-plan.ts for the page (change
 // 0196): without the import, every scope runs in order through core/fuse-inorder.ts and gives
-// the same bits (Rule 11.13). The recorder reserves the plan's queue position before a cached
-// import loads the executor. Bundlers may split the planner into a local asset or inline it;
+// the same bits (Rule 11.13). Bundlers may split the planner into a local asset or inline it;
 // every asset is checked for compiler and package boundaries, CSP and size by
 // scripts/bundle-boundary.ts (Rule 11.11).
 
@@ -44,7 +43,8 @@ fuseSlot.planner = () => import('./core/fuse-plan.js');
  * and the report says why in the author's words: "mul and blur run as two dispatches because blur
  * reads `t[i - 1]` (line 9)". A module built with `fuse: false` carries no facts, and its calls
  * run apart. WebGL2 runs the calls apart, and the CPU tier never fuses. A call outside a scope is
- * not changed.
+ * not changed. A page that has not imported `typeshade/fuse` runs every scope in order and
+ * gives the same bits, and its report has `inOrder: true` (change 0196).
  *
  * Failed incoming `Buffer` contents reject the whole plan before execution (change 0129).
  * An earlier approved write-only call can recover a handle for a later call in the same plan.

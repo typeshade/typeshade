@@ -170,7 +170,13 @@ Reviewer: a Claude agent (Sonnet) that did not write the text, 2026-12-15, on th
 
 ### Configuration and validation record
 
-This record does not yet apply. Delivery requires the tests and the bundle measurements named in "What it touches".
+Delivery state: the code is delivered in pull request #2351, commit `6de38ce2`, and the text in the same pull request. The record below says what was delivered. The check results are not recorded here yet.
+
+- **Delivered.** `fuseSlot.planner` replaces `fuseSlot.open` (`src/core/fuse-scope.ts`). `import 'typeshade/fuse'` installs the planner (`src/fuse.ts`). With no planner installed, `loadExecutor` loads `src/core/fuse-inorder.ts` (`src/core/fuse-executors.ts`). The plugin step keeps the planner for a build that mentions `fuse` (`withPlannerExecutor` in `src/vite-planner.ts`, used by `src/vite.ts`).
+- **Question 2, the field.** `FuseReport` gains `readonly inOrder?: true` (`src/core/fuse-report.ts`). It is optional, and `mergeReports` sets it when every merged report has it. The owner sees the name in pull request #2351 (OD-14).
+- **Text.** Rules 11.11 and 11.13 of `docs/language-design.md`, the surface text of `docs/use-typeshade-surface.md` and `AUTHORING.md`, `src/AGENTS.md`, the baked `src/__api__/surface.md` and change 0085 (marked as amended by 0196).
+- **Open: check results.** Functional checks, the bundle measurements (OD-18), the document audit and the Doorstop review of the changed items are not recorded here. The orchestrating session records them.
+- **Open: Doorstop.** The items of Rules 11.11 and 11.13 need a person's `doorstop review`.
 
 ## What it owes downstream
 

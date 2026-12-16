@@ -18,7 +18,7 @@
     }
   },
   "typeshade/fuse": {
-    "bytes": 132038,
+    "bytes": 132574,
     "floor": 35700,
     "split": {
       "initial": 18173,
@@ -27,16 +27,16 @@
     }
   },
   "typeshade/algorithms": {
-    "bytes": 73061,
+    "bytes": 73064,
     "floor": 19000,
     "split": {
-      "initial": 70476,
+      "initial": 70482,
       "floor": 21700,
-      "total": 72215
+      "total": 72221
     }
   },
   "typeshade/random": {
-    "bytes": 54258,
+    "bytes": 54261,
     "floor": 11500,
     "split": {
       "initial": 53336,

@@ -50,9 +50,8 @@ export interface FuseRecorder {
   refuse(call: string, what: string): never;
 }
 
-/** The active synchronous recorder, and the planner that a host installs. `planner` is set by
- * `import 'typeshade/fuse'` (change 0196) and is global to the page: with it unset, every scope
- * runs in order. */
+/** The active recorder, and the planner that `import 'typeshade/fuse'` installs for the page
+ * (change 0196). With no planner, every scope runs in order. */
 export const fuseSlot: {
   active: FuseRecorder | undefined;
   planner: (() => Promise<Executor>) | undefined;

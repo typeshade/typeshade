@@ -145,6 +145,12 @@ const device = createDevice();
 console.log(await device.fuse(() => undefined));
 `;
 
+const HOST_IMPORTING_FUSE = `import { createDevice } from 'typeshade/runtime';
+import { fuse } from 'typeshade/fuse';
+const device = createDevice();
+console.log(await fuse(() => undefined), device);
+`;
+
 const DEFERRED = /import\(["']\.\/([^"']+\.js)["']\)/g;
 
 describe('a Vite build of a host that imports the runtime', () => {
@@ -165,5 +171,21 @@ describe('a Vite build of a host that imports the runtime', () => {
     for (const f of files)
       for (const m of (f.code ?? '').matchAll(DEFERRED))
         expect(names, `${f.fileName} imports ${m[1]}`).toContain(m[1]);
+  });
+
+  it('keeps the planner chunk, with every deferred import resolved, when the host imports typeshade/fuse (change 0196)', async () => {
+    const files = await builtWith(HOST_IMPORTING_FUSE);
+    const names = files.map((f) => f.fileName.split('/').pop()!);
+    expect(names.some((n) => n.startsWith('fuse-plan'))).toBe(true);
+    for (const f of files)
+      for (const m of (f.code ?? '').matchAll(DEFERRED))
+        expect(names, `${f.fileName} imports ${m[1]}`).toContain(m[1]);
+  });
+
+  it('points every load of a scope of a host with no mention of fuse at the in-order runner alone (change 0196)', async () => {
+    const files = await builtWith(HOST_WITHOUT_SCOPE);
+    const code = files.map((f) => f.code ?? '').join('\n');
+    expect(code).not.toMatch(/fuse-plan/);
+    expect(code).toMatch(/fuse-inorder/);
   });
 });

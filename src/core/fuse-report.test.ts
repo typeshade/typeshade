@@ -187,3 +187,16 @@ describe('mergeReports (change 0071, Amendment 2)', () => {
     expect(viaFuse).toBe(gpu);
   });
 });
+
+describe('mergeReports and the in-order mark (change 0196, Rule 11.13)', () => {
+  const ordered: FuseReport = { ...cpu, inOrder: true };
+
+  it('marks the merged report in order only when every report is', () => {
+    expect(mergeReports([ordered, ordered]).inOrder).toBe(true);
+    expect(mergeReports([ordered])).toHaveProperty('inOrder', true);
+    expect(mergeReports([ordered, cpu])).not.toHaveProperty('inOrder');
+    expect(mergeReports([cpu, ordered])).not.toHaveProperty('inOrder');
+    expect(mergeReports([cpu, cpu])).not.toHaveProperty('inOrder');
+    expect(mergeReports([])).not.toHaveProperty('inOrder');
+  });
+});

@@ -12514,7 +12514,7 @@ follows, since no GPU target has it.
 
 ## 71. A chain of kernel calls in one dispatch: `fuse`
 
-A host that calls several kernel functions (§65) one after another pays a submission for each call and a dispatch for each loop. `fuse` from `typeshade/fuse` (Rule 11.13, change 0058) records the calls its body makes and runs them together when the body returns. On WebGPU the calls reach the queue in one submission, and calls that follow each other become one dispatch when the compiler's facts allow it. Every array the calls write, and every result, holds the bits the calls give one after another, up to the room a single call leaves to the driver (§38).
+A host that calls several kernel functions (§65) one after another pays a submission for each call and a dispatch for each loop. `fuse` from `typeshade/fuse` (Rule 11.13, change 0058) records the calls its body makes and runs them together when the body returns. On WebGPU the calls reach the queue in one submission, and calls that follow each other become one dispatch when the compiler's facts allow it. The page runs the planner only after `import 'typeshade/fuse'` (change 0196). A page with no such import runs every scope in order, and `device.fuse()` and `device.chunk()` with it. Every array the calls write, and every result, holds the bits the calls give one after another, up to the room a single call leaves to the driver (§38).
 
 The kernel functions are written as before. These three, in `ops.shade.ts`, are the ones the samples below call:
 
@@ -12540,7 +12540,7 @@ export function relu(out: array<f32>, x: array<f32>): void {
 }
 ```
 
-Use `device.fuse()` for a device owner (§69), with no registration import. The named `fuse` API remains available for default-owner arrays:
+Use `device.fuse()` for a device owner (§69). It needs no registration import, and it runs in order until the page runs `import 'typeshade/fuse'`, which installs the planner (change 0196). The named `fuse` API remains available for default-owner arrays:
 
 ```ts
 import { array } from 'typeshade/runtime';
@@ -12686,9 +12686,12 @@ interface FuseReport {
     readonly gpuTime?: number;
     readonly indirect?: true;
   }[];
+  readonly inOrder?: true;
   readonly chunk?: { readonly key: string; readonly units: number; readonly elapsedMs: number };
 }
 ```
+
+`inOrder` is `true` when the plan ran in order for want of an installed planner (change 0196), and absent when the planner ran. A merged report has it when every report merged has it.
 
 `tier` is the best tier that any call of the plan ran on, which is the best `tier` of its groups: WebGPU, then WebGL2, then the CPU tier. `dispatches` counts the dispatches the plan made on WebGPU, or the draws on WebGL2, including each reduction fold after a fused loop. `submissions` counts the `queue.submit` calls of the plan and the reads of a `Buffer` from the device that a call on the host needed. The copy of what a reduction folded to is in a submission that is counted already, and adds none. Both are counted where the calls to the device are made. `groups` lists the groups in order, each with the names of its kernel functions, whether it is `fused`, the `tier` its calls ran on (change 0118), and its `why`. Every group has `tier`: a fused group ran on WebGPU, and any other group is one call, on the tier that call ran on. `workgroupShapes` lists, in dispatch order, the triple `[x, y, z]` of each dispatch the group made on WebGPU. A compute-entry group has one triple, the resolved shape of its call (§67), which may have more than one non-unit dimension. Kernel-loop dispatches have the form `[n, 1, 1]`. The entry that stores after a function's loops (§65, change 0094) adds no triple, so a function with no loop has none. A fused group or a single-loop call has one entry: the size its calls declare (F7), 64 when none does, or 256 for a group that reduces. A lone call of a function with more than one loop has one entry for each loop, so a map loop then a reducing loop gives `[[64,1,1],[256,1,1]]`. The fold levels of a reduction are not entries; they run at the size of their reducing loop. The field is absent exactly when the group does not run on WebGPU. `indirect` is `true` for the group of an entry call with an indirect count (change 0075), and absent otherwise. On WebGPU `dispatches` counts its dispatch once, whatever the counts hold, since the plan does not read them. On the CPU tier and WebGL2 the call reads the counts from the host copy when it runs, and a read of the device that this needs is a submission. The host example reports these three scopes on WebGPU for 1,000 elements:
 
@@ -12762,7 +12765,7 @@ allocations. This is an illustrative count, not a memory-usage or performance me
 
 - On WebGPU a group of several calls is one compute entry. The runtime builds it from the IR in the faces of the calls, emits it with the WGSL writer that `typeshade/emit` uses, and keeps it for the shape of the group: the faces, the slot each array parameter takes, and the slots that are locals, with no length and no value. A second scope of the same shape builds nothing. The entry is text that the GPU compiles, and the runtime builds no code with `new Function`.
 - On WebGL2 each loop is a draw, as it is outside a scope (§65). `dispatches` counts the draws for each group and the plan, `submissions` is 0, and every group but the first says `WebGL2 runs the calls apart`. A loop that writes an `array<vec4f>` has no WebGL2 program, so that call goes to the next tier in `configure({ prefer })` that runs it, and to the CPU tier when no GPU tier does. A reduction has no WebGL2 program, so with `configure({ prefer: ['webgl2'] })` alone a call to `total` throws, and with the CPU tier after it the call runs there: its group's `tier` is `'cpu'`, and its `why` gives the reason of WebGL2, as above.
-- A production build whose modules outside the package mention no `fuse` ships no planner (change 0183): `vite build` leaves out the chunk of the planner and the chunks only it reached, and the scope that does run there runs every call apart, as it runs outside a scope, with the same arrays and results on every tier. Each of its groups holds one call and has `fused: false`, and each group after the first says `this build carries no fuse planner, so its calls run in order` unless it has another reason. A build that mentions `fuse` keeps the planner.
+- A page that has not imported `typeshade/fuse` has no planner installed (change 0196), and a production build whose modules outside the package mention no `fuse` ships none (change 0183). `vite build` of the second leaves out the chunk of the planner and the chunks only it reached. The scope that runs there runs every call apart, as it runs outside a scope, with the same arrays and results on every tier. Each of its groups holds one call and has `fused: false`, and each group after the first says `this build carries no fuse planner, so its calls run in order` unless it has another reason. The report of such a scope has `inOrder: true`. The import of `typeshade/fuse` installs the planner for the whole page. A plugin build that mentions `fuse` keeps the planner reachable.
 - The CPU tier runs the calls one after another. each group's `dispatches`, the plan's `dispatches` and `submissions` are 0, and the report says nothing of why, unless another call of the plan ran on a better tier: then a group on the CPU tier with no other reason says why it ran there, as above. It is the oracle of a fused group (Rule 11.7).
 - `configure({ prefer })` orders the tiers of each call as it does outside a scope (§65).
 - Each group names the tier its calls ran on (change 0118). The plan settles the tier of each call before any call runs, with the checks the call makes outside a scope, a WebGL2 program that the driver refuses among them, so the group's `tier` is the tier the call ran on.
