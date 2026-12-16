@@ -1,4 +1,5 @@
 import { expect, it, vi } from 'vitest';
+import { fuseSlot } from './fuse-scope.js';
 import { createDevice } from '../runtime/device.js';
 import { callKernel, type KernelFace } from './host-kernel.js';
 import type { GeneratedCpu } from './host-entry.js';
@@ -22,6 +23,8 @@ const copy: KernelFace = {
     layout: { k: 'a', n: null, st: 4, e: { k: 's', t: 'f32' } },
   })),
 };
+
+fuseSlot.planner = () => import('./fuse-plan.js');
 
 it('leaves the host free to read what a plan that failed to load would have written', async () => {
   const owner = await createDevice({ prefer: ['cpu'] });

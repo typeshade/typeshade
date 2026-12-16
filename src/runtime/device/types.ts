@@ -199,7 +199,8 @@ export interface Device {
   readonly statistics: DeviceStatistics;
   /** Record the kernel calls and entry calls `body` makes and run them as one plan on this device
    *  (Rule 11.13). A call inside the body that takes a `Buffer` of another owner is refused with
-   *  a `TypeError` naming both owners. No registration import is needed (change 0085).
+   *  a `TypeError` naming both owners. A page that imports `typeshade/fuse` plans the scope; with no
+   *  planner installed the scope runs in order and the report has `inOrder: true` (change 0196).
    *  The body runs synchronously; the queued plan automatically loads its local executor.
    *  Deploy every emitted chunk. A loading failure reaches each recorded call and written Buffer.
    *  A failed content dependency rejects the whole plan with the same error (0129).

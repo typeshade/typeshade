@@ -47,5 +47,5 @@ export function runPlan(
   return execute<never>(calls, planned, scratch, owner, {
     settle: settleInOrder,
     runFused: () => Promise.reject(new Error('fuse(): an in-order plan holds no fused group.')),
-  });
+  }).then((report) => ({ ...report, inOrder: true as const }));
 }

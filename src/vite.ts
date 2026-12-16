@@ -40,7 +40,7 @@ import {
   isOwnModule,
   mentionsFuse,
   packageDirectory,
-  withInOrderExecutor,
+  withPlannerExecutor,
   type BundleEntry,
 } from './vite-planner.js';
 
@@ -215,7 +215,7 @@ export function typeshade(options: TypeshadeViteOptions = {}): TypeshadeVitePlug
       const path = id.split('?')[0]!.replace(/\\/g, '/');
       if (!isShaderModulePath(path)) {
         if (!dev) {
-          const dual = withInOrderExecutor(path, code);
+          const dual = withPlannerExecutor(path, code);
           if (dual !== undefined) return { code: dual, map: null };
         }
         if (!scoped && !isOwnModule(packageSources, path) && mentionsFuse(code)) scoped = true;
@@ -287,7 +287,7 @@ export function typeshade(options: TypeshadeViteOptions = {}): TypeshadeVitePlug
         current = undefined;
       }
       if (current !== face.view) fs.writeFileSync(viewPath, face.view);
-      return { code: face.code, map: null };
+      return { code: dev ? `import 'typeshade/fuse';\n${face.code}` : face.code, map: null };
     },
   };
   return plugin;

@@ -1,6 +1,7 @@
 // Verifies: Rule 11.13 (docs/language-design.md; traced in reqs/).
 // A failed local executor load must settle the whole reserved plan and its written residents.
 import { expect, it, vi } from 'vitest';
+import { fuseSlot } from './fuse-scope.js';
 import { createDevice } from '../runtime/device.js';
 import { callKernel, type KernelFace } from './host-kernel.js';
 import type { GeneratedCpu } from './host-entry.js';
@@ -24,6 +25,8 @@ const copy: KernelFace = {
     layout: { k: 'a', n: null, st: 4, e: { k: 's', t: 'f32' } },
   })),
 };
+
+fuseSlot.planner = () => import('./fuse-plan.js');
 
 it('propagates a cached load failure after synchronous recording, releases scratch and leaves the queue usable', async () => {
   const owner = await createDevice({ prefer: ['cpu'] });

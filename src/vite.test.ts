@@ -367,6 +367,19 @@ declare const ys: storage<array<f32>, "read_write">;
     expect((await build.transform(src, file))?.code).not.toContain('__ts_console');
   });
 
+  it('installs the fuse planner in the modules of vite dev and not in a build (0196)', async () => {
+    const src = `"use typeshade";
+export function id(out: array<f32>, x: array<f32>) { for (let i: u32 = 0; i < out.length; i++) { out[i] = x[i]; } }
+`;
+    const file = join(tempDir(), 'id.shade.ts');
+    const dev = typeshade();
+    dev.configResolved({ command: 'serve' });
+    const build = typeshade();
+    build.configResolved({ command: 'build' });
+    expect((await dev.transform(src, file))?.code).toContain("import 'typeshade/fuse'");
+    expect((await build.transform(src, file))?.code).not.toContain("import 'typeshade/fuse'");
+  });
+
   it("records in a build with console: 'always', never with 'never', and says so once at the build's start", async () => {
     const src = `"use typeshade";
 declare const ys: storage<array<f32>, "read_write">;

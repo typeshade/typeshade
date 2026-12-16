@@ -170,7 +170,17 @@ Reviewer: a Claude agent (Sonnet) that did not write the text, 2026-12-15, on th
 
 ### Configuration and validation record
 
-This record does not yet apply. Delivery requires the tests and the bundle measurements named in "What it touches".
+Delivery state: the code is delivered in pull request #2351, commit `6de38ce2`, and the text in the same pull request. The record below says what was delivered. The check results are not recorded here yet.
+
+- **Delivered.** `fuseSlot.planner` replaces `fuseSlot.open` (`src/core/fuse-scope.ts`). `import 'typeshade/fuse'` installs the planner (`src/fuse.ts`). With no planner installed, `loadExecutor` loads `src/core/fuse-inorder.ts` (`src/core/fuse-executors.ts`). The plugin step keeps the planner for a build that mentions `fuse` (`withPlannerExecutor` in `src/vite-planner.ts`, used by `src/vite.ts`).
+- **Question 2, the field.** `FuseReport` gains `readonly inOrder?: true` (`src/core/fuse-report.ts`). It is optional, and `mergeReports` sets it when every merged report has it. The owner sees the name in pull request #2351 (OD-14).
+- **Text.** Rules 11.11 and 11.13 of `docs/language-design.md`, the surface text of `docs/use-typeshade-surface.md` and `AUTHORING.md`, `src/AGENTS.md`, the baked `src/__api__/surface.md` and change 0085 (marked as amended by 0196).
+- **Checks run.** On 2026-12-16, at commit `2e49eb7c` and its parent, the implementing session ran `bunx tsc --noEmit -p .` (no errors), the affected tests and the policy tests (652 passed), `bun scripts/bundle-boundary.ts` (no FAIL), `bun run docs:refs` (0 dead), `bun scripts/changes.ts` (passes) and `python scripts/doorstop-check.py -C` (no warnings). Its full `bunx vitest run` before the last commit had 13 failures: 10 in `examples/mnist-training`, `scripts/affected-tests` and `scripts/doc-test-selection` are also red on `main` at `53eccf5`; the others came from a stale `dist/` or passed on re-run. The required checks of pull request #2351 are the CI record.
+- **Bundle measurements (OD-18).** A no-split `bun build` of `createDevice`: 664,036 bytes with the planner, 352,772 bytes without it. The gzip budgets of `typeshade/fuse`, `typeshade/algorithms` and `typeshade/random` rose by 3 to 536 bytes to their measured numbers, under `scripts/bundle-ceiling.json`, which is not edited.
+- **Doorstop.** The implementing session reviewed RULE-1111, RULE-1113 and SURF-071, and cleared the suspect links of SURF-033, SURF-038, SURF-066, SURF-069 and SURF-071 after reading the sections.
+- **Deviation 1, open.** "What it touches" asks for no `src/core/passes` file in a `createDevice` bundle. One remains: `src/core/passes/atomic-fallback/names.ts` (147 bytes), the name table of change 0194's atomic fallback, which the runtime reads. It arrived on `main` after this text was drafted. The planner is gone. `src/bundle-no-planner.test.ts` pins that one file. Disposition: open, until the table moves out of `src/core/passes` or an amendment accepts it.
+- **Deviation 2, open.** "What it touches" asks for bit equality of a fused and an in-order run on WebGPU and WebGL2. The tests compare the bits on the CPU tier, and the dispatches, groups and tiers on the fake WebGPU device and the stub WebGL2 context. No real GPU ran the comparison. Disposition: open.
+- **Deviation 3, open.** Surface §69 keeps the text of change 0085. It is not false, but 0196 does not declare §69, so it is not changed here.
 
 ## What it owes downstream
 

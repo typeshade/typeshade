@@ -99,7 +99,7 @@ const result = await values.read();
 await device.dispose();
 ```
 
-Neither call requires `import 'typeshade/fuse'`.
+Neither call requires `import 'typeshade/fuse'`. Amended by 0196: without that import, `device.fuse` runs the scope in order. The import installs the planner.
 A normal call selects the unique owner of its owned arrays or textures.
 A call with no owned resource retains the default owner.
 Mixing distinct owners, including an explicitly default-owned resource, remains a refusal before execution.
@@ -121,11 +121,11 @@ Loading failures reject the queued plan and reach its written residents as exist
 The implementation must not move body execution behind an `await`.
 
 The heavy executor uses a cached import of a package-owned, static module path.
-Change 0183 adds one case: a production build with no mention of `fuse` outside the package imports the in-order executor, a second package-owned static path, in its place. The import stays cached, and no application configures it.
+Change 0183 adds one case: a production build with no mention of `fuse` outside the package imports the in-order executor, a second package-owned static path, in its place. Amended by 0196: a page that has not imported `typeshade/fuse` loads the in-order executor, and the import installs the planner. A plugin build that mentions `fuse` keeps the planner. The import stays cached, and no application configures it.
 Bundlers may emit it as a local chunk or inline it in a single bundle.
 Applications configure no loader and supply no URL.
 `typeshade/fuse` remains supported for existing named imports and registration-only imports.
-Neither form is required to make a device method work.
+Neither form is required to make a device method work. Amended by 0196: the registration import is not required to run a device method, and it is required to plan it.
 
 ### Compiler facts and private input layouts
 

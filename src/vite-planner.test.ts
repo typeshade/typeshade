@@ -8,7 +8,7 @@ import {
   isOwnModule,
   mentionsFuse,
   packageDirectory,
-  withInOrderExecutor,
+  withPlannerExecutor,
   type BundleEntry,
 } from './vite-planner.js';
 
@@ -55,11 +55,11 @@ describe('a build in which no module outside the package mentions fuse', () => {
 
   it('gives the lazy executor module a second import, which only a build with a scope drops', () => {
     const source = readFileSync(join(import.meta.dirname, 'core/fuse-executors.ts'), 'utf8');
-    const dual = withInOrderExecutor('/pkg/src/core/fuse-executors.ts', source)!;
+    const dual = withPlannerExecutor('/pkg/src/core/fuse-executors.ts', source)!;
     expect(dual).toContain("import('./fuse-inorder.js')");
     expect(dual).toContain("import('./fuse-plan.js')");
-    expect(withInOrderExecutor('/pkg/src/core/fuse-record.ts', source)).toBeUndefined();
-    expect(withInOrderExecutor('/pkg/src/core/fuse-executors.ts', 'export {}')).toBeUndefined();
+    expect(withPlannerExecutor('/pkg/src/core/fuse-record.ts', source)).toBeUndefined();
+    expect(withPlannerExecutor('/pkg/src/core/fuse-executors.ts', 'export {}')).toBeUndefined();
   });
 
   it('points the import of the planner at the in-order executor and drops what only the planner reached', () => {
@@ -145,6 +145,12 @@ const device = createDevice();
 console.log(await device.fuse(() => undefined));
 `;
 
+const HOST_IMPORTING_FUSE = `import { createDevice } from 'typeshade/runtime';
+import { fuse } from 'typeshade/fuse';
+const device = createDevice();
+console.log(await fuse(() => undefined), device);
+`;
+
 const DEFERRED = /import\(["']\.\/([^"']+\.js)["']\)/g;
 
 describe('a Vite build of a host that imports the runtime', () => {
@@ -165,5 +171,21 @@ describe('a Vite build of a host that imports the runtime', () => {
     for (const f of files)
       for (const m of (f.code ?? '').matchAll(DEFERRED))
         expect(names, `${f.fileName} imports ${m[1]}`).toContain(m[1]);
+  });
+
+  it('keeps the planner chunk, with every deferred import resolved, when the host imports typeshade/fuse (change 0196)', async () => {
+    const files = await builtWith(HOST_IMPORTING_FUSE);
+    const names = files.map((f) => f.fileName.split('/').pop()!);
+    expect(names.some((n) => n.startsWith('fuse-plan'))).toBe(true);
+    for (const f of files)
+      for (const m of (f.code ?? '').matchAll(DEFERRED))
+        expect(names, `${f.fileName} imports ${m[1]}`).toContain(m[1]);
+  });
+
+  it('points every load of a scope of a host with no mention of fuse at the in-order runner alone (change 0196)', async () => {
+    const files = await builtWith(HOST_WITHOUT_SCOPE);
+    const code = files.map((f) => f.code ?? '').join('\n');
+    expect(code).not.toMatch(/fuse-plan/);
+    expect(code).toMatch(/fuse-inorder/);
   });
 });
