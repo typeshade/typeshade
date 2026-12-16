@@ -287,7 +287,7 @@ export function typeshade(options: TypeshadeViteOptions = {}): TypeshadeVitePlug
         current = undefined;
       }
       if (current !== face.view) fs.writeFileSync(viewPath, face.view);
-      return { code: face.code, map: null };
+      return { code: dev ? `import 'typeshade/fuse';\n${face.code}` : face.code, map: null };
     },
   };
   return plugin;

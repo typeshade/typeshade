@@ -91,7 +91,7 @@ export interface FuseReport {
   /** Present, and `true`, when the plan ran in order and was not planned: the page carries no
    *  fuse planner (change 0196), so no calls were grouped into one dispatch, and every group has
    *  `fused: false`. Importing `typeshade/fuse` installs the planner. The bits are the planned
-   *  scope's (Rule 11.13). Absent when the planner ran. */
+   *  scope's (Rule 11.13). Absent when the planner ran, and in a merged report that holds a planned one. */
   readonly inOrder?: true;
   /** The chunk of a long kernel the plan ran (change 0074): present exactly when the plan was
    *  `device.fuse(body, { chunk })`. `key` and `units` are the chunk's, and `elapsedMs` is the wall
