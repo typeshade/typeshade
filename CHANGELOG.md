@@ -562,6 +562,10 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
   | `typeshade/random`     | `split.initial` |          52353 |    52252 |         53819 |
   | `typeshade/random`     | `split.total`   |          52353 |    52252 |         53819 |
 
+### Removed
+
+- **`createRuntime()`, `runtime()`, `Runtime`, `RuntimeOptions` and `createDevice({ runtime })`** (change 0174, milestones 3 and 4, one pull request by the owner's decision of 2026-12-16). A host opens one object, `createDevice()`, and calls `load`, `texture`, `sampler`, `frame` and `submit` on it; `rt.device` is `device.native` and `rt.destroy()` is `await device.dispose()`. Nothing deprecated stays: no shim, no warning, no alias. `configure({ runtime })` stays and takes `{ device: device.native }` or `null`; it refuses a WebGL2 context as a device. The refusals of a Buffer or a texture of another GPU device in a frame name the Device. A call of the call layer runs on the Device of its texture, so the call-layer refusal of a texture of another GPU device is gone; two Devices in one call get the owner refusal. The budgets fall to the measured numbers: `typeshade/runtime` bytes 217656 to 216791, `split.initial` 70430 to 68306, `split.total` 220353 to 218265; so do the budgets of the other four bundles. `EAGER_SLACK_BYTES` of `scripts/bundle-boundary/eager-runtime.ts` rises from 6703 to 7904, the measured number, because its entry is `createDevice` now.
+
 ### Fixed
 
 - **A `Buffer` or a texture of one GPU device given to a draw or an entry of another is refused,
