@@ -10,13 +10,12 @@ export function cpuForm(
 ): () => Promise<void> {
   let loaded: Promise<void> | undefined;
   return () =>
-    (loaded ??= load().then(
-      (m) => {
+    (loaded ??= load()
+      .then((m) => {
         Object.assign(runtime.F, m.default(runtime));
-      },
-      (err: unknown) => {
+      })
+      .catch((err: unknown) => {
         loaded = undefined;
         throw err;
-      },
-    ));
+      }));
 }

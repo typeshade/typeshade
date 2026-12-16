@@ -111,4 +111,31 @@ describe('a kernel call through a face whose CPU-tier form is a second module (c
     await expect(m.ramp(2, new Float32Array(2))).rejects.toThrow('chunk 404');
     await expect(m.ramp(2, new Float32Array(2))).rejects.toThrow('chunk 404');
   });
+
+  it('runs the first call of a growing kernel, whose body is in the second module', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'typeshade-lazy-cpu-growing-'));
+    dirs.push(dir);
+    const growing = `"use typeshade";
+export function upTo(n: u32): f32[] {
+  const out: f32[] = [];
+  let i: u32 = 0;
+  while (i < n) { out.push(f32(i)); i++; }
+  return out;
+}
+`;
+    const face = hostFace(growing, {
+      fileName: '/app/g.shade.ts',
+      runtime: RUNTIME,
+      cpuModule: './g.cpu.mjs',
+    });
+    expect(face.diagnostics.filter((d) => d.category === 'error')).toEqual([]);
+    writeFileSync(join(dir, 'g.shade.mjs'), face.code!);
+    writeFileSync(join(dir, 'g.cpu.mjs'), face.cpu!);
+    const m = (await import(/* @vite-ignore */ pathToFileURL(join(dir, 'g.shade.mjs')).href)) as {
+      upTo: (n: number) => Promise<number[]>;
+    };
+    configure({ prefer: ['cpu'] });
+    expect([...(await m.upTo(5))]).toEqual([0, 1, 2, 3, 4]);
+    expect([...(await m.upTo(3))]).toEqual([0, 1, 2]);
+  });
 });

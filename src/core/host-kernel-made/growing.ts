@@ -47,7 +47,7 @@ export function growingRun(
   const store: CpuValue[] = [];
   markGrowing(store, limit);
   const at = k.params.findIndex((p) => p.name === made.param);
-  const run = cpu.F[k.fn]!;
+  const run = (...a: CpuValue[]): CpuValue => cpu.F[k.fn]!(...a);
   const grows = (...a: CpuValue[]): CpuValue => {
     a[at] = store as unknown as CpuValue;
     try {
