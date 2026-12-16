@@ -421,10 +421,11 @@ prune
 pruneRedundantPrototypes
 ```
 
-## `./vite` — 3 exports
+## `./vite` — 4 exports
 
 ```
 typeshade
+TypeshadeTiers
 TypeshadeViteOptions
 TypeshadeVitePlugin
 ```
@@ -972,7 +973,7 @@ uniform
 xorshift32
 ```
 
-## Shapes — 752 definitions
+## Shapes — 753 definitions
 
 ```
 src/algorithms/index.ts#abs  const  { (out: Float32Array, x: Float32Array): Promise<void>; (out: Buffer<f32>, x: Float32Array | Buffer<f32>): void; (out: Float32Array | Buffer<f32>, x: Float32Array | Buffer<f32>): Promise<void>; }
@@ -1030,7 +1031,8 @@ src/compiler/ts/foreign-names.ts#foreignNameRemedy  function  (name: string) => 
 src/compiler/ts/host-face-contracts.ts#HostExport  type  { readonly kind: "function"; readonly name: string; readonly fn: string; readonly params: readonly { readonly name: string; readonly type: HostType; }[]; readonly result: HostType; } | { readonly kind: "const"; readonly name: string; readonly const: string; readonly type: HostType; } | { readonly kind: "enum"; readonly name: string; readonly members: readonly (readonly [string, number])[]; } | { readonly kind: "struct"; readonly name: string; readonly type: { readonly k: "struct"; readonly f: readonly (readonly [string, HostType])[]; readonly s: string; } & { k: "struct"; }; } | { readonly kind: "compute"; readonly name: string; readonly entry: Omit<ComputeEntry, "log" | "wgsl">; readonly bindingsType: string; readonly queuedType?: string; readonly waitingType?: string; } | { readonly kind: "fragment"; readonly name: string; readonly entry: Omit<FragmentEntry, "log" | "wgsl">; readonly bindingsType: string; } | { readonly kind: "kernel"; readonly name: string; readonly face: KernelFace; readonly ranges: readonly FuncDecl[]; } | { readonly kind: "resource"; readonly name: string; readonly cls: string; readonly length?: number; } | { readonly kind: "never"; readonly name: string; readonly reason: string; readonly typeOnly?: true; }
 src/compiler/ts/host-face.ts#hostFace  function  (source: string, options: HostFaceOptions) => HostFace
 src/compiler/ts/host-face/contracts.ts#HostFace  interface  { code?: string; diagnostics: readonly TsCompilerDiagnostic[]; exports?: readonly HostExport[]; files: readonly string[]; gl?: string; view?: string }
-src/compiler/ts/host-face/contracts.ts#HostFaceOptions  interface  { compact?: boolean; console?: "gpu" | "never"; fileName: string; fuse?: boolean; glModule?: string; ir?: boolean; origin?: string; readDocument?: (fileName: string) => string; resolveImport?: (fromFile: string, specifier: string) => string; runtime?: string }
+src/compiler/ts/host-face/contracts.ts#HostFaceOptions  interface  { compact?: boolean; console?: "gpu" | "never"; fileName: string; fuse?: boolean; glModule?: string; ir?: boolean; origin?: string; readDocument?: (fileName: string) => string; resolveImport?: (fromFile: string, specifier: string) => string; runtime?: string; tiers?: TypeshadeTiers }
+src/compiler/ts/host-face/tiers.ts#TypeshadeTiers  type  readonly ["webgpu", "webgl2", "cpu", "wasm"] | readonly ["webgpu", "webgl2", "cpu"] | readonly ["webgpu", "webgl2"]
 src/compiler/ts/pack.ts#packJson  function  (m: ModuleDecl) => string
 src/compiler/ts/pack.ts#packModule  function  (m: ModuleDecl, options?: PackOptions) => Pack<Readonly<Record<string, Readonly<Record<string, unknown>>>>>
 src/compiler/ts/source-file.ts#CompileTsSourceOptions  interface  { checkReservedNames?: boolean; deprecations?: boolean; emit?: boolean; fileName?: string; readDocument?: (fileName: string) => string; requireDirective?: boolean; resolveImport?: (fromFile: string, specifier: string) => string; sourceFile?: SourceFile }
@@ -1724,7 +1726,7 @@ src/runtime/runtime.ts#Runtime  interface  { destroy: () => void; device: D; fra
 src/runtime/runtime.ts#RuntimeOptions  interface  { console?: "print" | ConsoleSink; consoleBytes?: number; device?: D; emit?: (manifest: Pack<Readonly<Record<string, Readonly<Record<string, unknown>>>>>, options: { readonly console?: boolean; }) => Pack<Readonly<Record<string, Readonly<Record<string, unknown>>>>>; limits?: Readonly<Record<string, number>>; prefer?: readonly RuntimeTier[]; programs?: readonly Pack<Readonly<Record<string, Readonly<Record<string, unknown>>>>>[] }
 src/runtime/runtime.ts#createRuntime  function  <D extends object = object>(options?: RuntimeOptions<D>) => Promise<Runtime<D>>
 src/runtime/runtime.ts#runtime  function  () => Promise<Runtime<object>>
-src/vite.ts#TypeshadeViteOptions  interface  { console?: "always" | "dev" | "never"; fuse?: boolean; ir?: boolean; originNamespace?: string }
+src/vite.ts#TypeshadeViteOptions  interface  { console?: "always" | "dev" | "never"; fuse?: boolean; ir?: boolean; originNamespace?: string; tiers?: TypeshadeTiers }
 src/vite.ts#TypeshadeVitePlugin  interface  { buildStart: () => void; config: () => { optimizeDeps: { include: string[]; }; }; configResolved: (config: { readonly command: string; readonly root?: string; }) => void; enforce: "pre"; generateBundle: (options: unknown, bundle: Record<string, BundleEntry>) => void; load: (id: string) => Promise<string>; name: "typeshade"; resolveId: (source: string, importer: string) => string; transform: (code: string, id: string) => Promise<{ code: string; map: null; }> }
 src/vite.ts#typeshade  function  (options?: TypeshadeViteOptions) => TypeshadeVitePlugin
 ```

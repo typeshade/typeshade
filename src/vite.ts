@@ -35,6 +35,14 @@ import {
 } from './compiler/ts/host-face.js';
 import type { HostFace } from './compiler/ts/host-face/contracts.js';
 import { GL_QUERY, resolveGlModule } from './vite-gl-module.js';
+import { cpuStubText, resolveCpuStub } from './vite-cpu-stubs.js';
+import { cpuOnlyCallsOf, cpuOnlyRefusal, type RenderedModules } from './vite-cpu-refusal.js';
+import {
+  checkedTiers,
+  cpuOnlyExports,
+  holdsCpuTier,
+  type TypeshadeTiers,
+} from './compiler/ts/host-face/tiers.js';
 import {
   dropFusePlanner,
   isOwnModule,
@@ -61,6 +69,8 @@ const nodeFs = (): Promise<NodeFs> => {
   const specifier: string = 'node:fs';
   return (fsPromise ??= import(specifier) as Promise<NodeFs>);
 };
+
+export type { TypeshadeTiers };
 
 /** The options of {@link typeshade}. */
 export interface TypeshadeViteOptions {
@@ -93,6 +103,15 @@ export interface TypeshadeViteOptions {
    * Eligible ordinary calls can use private input projection with these facts present.
    */
   readonly fuse?: boolean | undefined;
+  /**
+   * The tiers this `vite build` keeps. Omitted, every tier is kept. A list without `'cpu'`, such
+   * as `['webgpu', 'webgl2']`, leaves out the CPU tier: the generated modules hold no CPU-tier
+   * form of an entry or a kernel, and the CPU runtime stays out of the bundle (change 0195). The
+   * list always starts with `'webgpu'` and `'webgl2'`: no option leaves out a GPU tier. A call
+   * only the CPU tier can run fails the build, and `createDevice({ prefer })` skips a tier the
+   * build left out with the reason "not in this build". `vite dev` keeps every tier.
+   */
+  readonly tiers?: TypeshadeTiers | undefined;
 }
 
 /** The plugin {@link typeshade} returns: a Vite and Rollup plugin object, typed structurally so
@@ -163,8 +182,10 @@ export function typeshade(options: TypeshadeViteOptions = {}): TypeshadeVitePlug
     throw new TypeError(
       `typeshade(): console takes 'dev', 'always' or 'never', not ${JSON.stringify(when)}.`,
     );
+  const tiers = options.tiers === undefined ? undefined : checkedTiers(options.tiers);
   let dev = false;
   let root: string | undefined;
+  const cpuOnly = new Map<string, ReadonlyMap<string, string>>();
   const compiled = new Map<string, Compiled>();
   const packageSources = packageDirectory((import.meta as unknown as { readonly url: string }).url);
   let scoped = false;
@@ -191,7 +212,15 @@ export function typeshade(options: TypeshadeViteOptions = {}): TypeshadeVitePlug
     configureVitest(context) {
       context.defineCacheKeyGenerator(
         shaderCacheKeyGenerator(
-          JSON.stringify([records(), options.ir === true, options.fuse, namespace, root, !dev]),
+          JSON.stringify([
+            records(),
+            options.ir === true,
+            options.fuse,
+            namespace,
+            root,
+            !dev,
+            tiers,
+          ]),
         ),
       );
     },
@@ -202,13 +231,21 @@ export function typeshade(options: TypeshadeViteOptions = {}): TypeshadeVitePlug
         );
     },
     resolveId(source, importer) {
+      if (!dev && !holdsCpuTier(tiers)) {
+        const stub = resolveCpuStub(packageSources, source, importer);
+        if (stub !== undefined) return stub;
+      }
       return resolveGlModule(source, importer);
     },
     async load(id) {
+      const stub = cpuStubText(id);
+      if (stub !== undefined) return stub;
       if (!GL_QUERY.test(id)) return null;
       return (await nodeFs()).readFileSync(id.split('?')[0]!, 'utf8');
     },
     generateBundle(_options, bundle) {
+      const calls = cpuOnlyCallsOf(cpuOnly, bundle as Record<string, RenderedModules>);
+      if (calls.length > 0) throw new Error(cpuOnlyRefusal(calls, tiers ?? []));
       if (!scoped) dropFusePlanner(bundle);
     },
     async transform(code, id) {
@@ -268,6 +305,7 @@ export function typeshade(options: TypeshadeViteOptions = {}): TypeshadeVitePlug
           ...(options.ir === true ? { ir: true } : {}),
           ...(dev ? {} : { compact: true }),
           ...(options.fuse !== undefined ? { fuse: options.fuse } : {}),
+          ...(!dev && tiers !== undefined ? { tiers } : {}),
         });
         compiled.set(path, { source: code, reads, face });
       }
@@ -279,6 +317,7 @@ export function typeshade(options: TypeshadeViteOptions = {}): TypeshadeVitePlug
         throw new Error(`${path} does not compile:\n${formatBuildErrors(face.diagnostics)}`);
       }
       if (wantsGl) return { code: face.gl ?? 'export {};\n', map: null };
+      if (!dev && !holdsCpuTier(tiers)) cpuOnly.set(path, cpuOnlyExports(face.exports ?? []));
       const viewPath = hostViewPath(path);
       let current: string | undefined;
       try {

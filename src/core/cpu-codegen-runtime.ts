@@ -147,8 +147,7 @@ export interface CodegenTables {
   readonly L: Readonly<Record<string, Componentwise>>;
 }
 
-/** A fresh runtime for one generated module: its own binding, variable and function tables, over
- *  the builtin tables it is given. */
+/** A fresh runtime for one generated module: its own binding, variable and function tables. */
 export function createRuntimeOver(
   tables: CodegenTables,
   opts?: CodegenRuntimeOptions,

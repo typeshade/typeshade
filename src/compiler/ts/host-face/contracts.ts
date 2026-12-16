@@ -1,5 +1,6 @@
 import type { HostExport } from '../host-face-contracts.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
+import type { TypeshadeTiers } from './tiers.js';
 
 /** How {@link hostFace} is called. */
 export interface HostFaceOptions {
@@ -42,6 +43,11 @@ export interface HostFaceOptions {
    *  off. It has no effect with `ir: true`, whose manifest must emit again byte for byte
    *  (Rule 11.10). */
   readonly compact?: boolean | undefined;
+  /** The tiers the build keeps (change 0195). Absent means every tier. A list without `'cpu'`
+   *  writes no CPU-tier form: the module holds the host form of each function, which every tier
+   *  needs, and the body of each entry and kernel is left out. A kernel that only the CPU tier
+   *  can run is written as an export that refuses its call. */
+  readonly tiers?: TypeshadeTiers | undefined;
   /** The file a specifier written in `fromFile` names; defaults to the rule `compile()` uses. */
   readonly resolveImport?:
     ((fromFile: string, specifier: string) => string | undefined) | undefined;
