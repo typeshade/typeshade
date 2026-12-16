@@ -93,4 +93,19 @@ describe('the tiers option of the plugin (change 0195)', () => {
     expect(keyFor({ tiers: GPU })).not.toBe(keyFor({}));
     expect(keyFor({ tiers: GPU })).toBe(keyFor({ tiers: GPU }));
   });
+
+  it('fails the build when no CPU module was replaced, so the runtime and the modules would disagree', async () => {
+    const file = join(dir, 'lights.shade.ts');
+    writeFileSync(file, SHADER);
+    const plugin = typeshade({ tiers: GPU });
+    plugin.configResolved({ command: 'build', root: dir });
+    await plugin.transform(SHADER, file);
+    expect(() => plugin.generateBundle({}, {})).toThrow('no import of the package');
+    plugin.resolveId(
+      '../core/cpu-in-build.js',
+      import.meta.dirname.replace(/\\/g, '/') + '/runtime/x.ts',
+    );
+    await plugin.load('\0typeshade-no-cpu:core/cpu-in-build');
+    expect(() => plugin.generateBundle({}, {})).not.toThrow();
+  });
 });

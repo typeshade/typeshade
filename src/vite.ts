@@ -186,6 +186,7 @@ export function typeshade(options: TypeshadeViteOptions = {}): TypeshadeVitePlug
   let dev = false;
   let root: string | undefined;
   const cpuOnly = new Map<string, ReadonlyMap<string, string>>();
+  let flagStubbed = false;
   const compiled = new Map<string, Compiled>();
   const packageSources = packageDirectory((import.meta as unknown as { readonly url: string }).url);
   let scoped = false;
@@ -239,11 +240,18 @@ export function typeshade(options: TypeshadeViteOptions = {}): TypeshadeVitePlug
     },
     async load(id) {
       const stub = cpuStubText(id);
-      if (stub !== undefined) return stub;
+      if (stub !== undefined) {
+        if (id.endsWith('core/cpu-in-build')) flagStubbed = true;
+        return stub;
+      }
       if (!GL_QUERY.test(id)) return null;
       return (await nodeFs()).readFileSync(id.split('?')[0]!, 'utf8');
     },
     generateBundle(_options, bundle) {
+      if (!dev && !holdsCpuTier(tiers) && cpuOnly.size > 0 && !flagStubbed)
+        throw new Error(
+          "typeshade(): tiers has no 'cpu', but no import of the package's CPU modules was replaced, so the runtime would still list the CPU tier while the modules hold no CPU form. A plugin that resolves imports before this one, or a linked package, can cause it.",
+        );
       const calls = cpuOnlyCallsOf(cpuOnly, bundle as Record<string, RenderedModules>);
       if (calls.length > 0) throw new Error(cpuOnlyRefusal(calls, tiers ?? []));
       if (!scoped) dropFusePlanner(bundle);

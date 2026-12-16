@@ -1,5 +1,7 @@
 import type { FaceExport, HostExport } from '../host-face-contracts.js';
 
+/** The tiers a build keeps (the `tiers` option of `typeshade/vite`, change 0195): the two GPU tiers
+ *  in order, then `'cpu'`, then `'wasm'`. A list without `'cpu'` leaves out the CPU tier. */
 export type TypeshadeTiers =
   | readonly ['webgpu', 'webgl2']
   | readonly ['webgpu', 'webgl2', 'cpu']

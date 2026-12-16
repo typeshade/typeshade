@@ -25,4 +25,9 @@ describe('createDevice in a build with no CPU tier (change 0195, Rule 11.11)', (
   it('still refuses a name that is no tier', async () => {
     await expect(createDevice({ prefer: ['gpu' as 'cpu'] })).rejects.toThrow('is not a tier');
   });
+
+  it('lists no CPU tier for a device opened on the context of the host', async () => {
+    const { HOST_GL_TIERS } = await import('./device/host-gl.js');
+    expect(HOST_GL_TIERS).toEqual(['webgl2']);
+  });
 });

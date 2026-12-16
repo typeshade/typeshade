@@ -1,6 +1,6 @@
 import { hostContexts } from '../../core/gl-default-state.js';
 import type { CallRequest, GpuDevice } from '../../core/host-entry.js';
-import type { Tier } from '../../core/tiers.js';
+import { inBuild, type Tier } from '../../core/tiers.js';
 import type { Runtime } from '../runtime.js';
 import { webgl2Runtime, type FrameOptions } from './runtimes.js';
 
@@ -50,7 +50,7 @@ export function lostOf(gpu: GpuDevice | null, host: HostGl | null): DeviceLost {
   });
 }
 
-export const HOST_GL_TIERS: readonly Tier[] = Object.freeze(['webgl2', 'cpu']);
+export const HOST_GL_TIERS: readonly Tier[] = Object.freeze(inBuild(['webgl2', 'cpu']));
 
 export async function checkHostGl(
   gl: WebGL2RenderingContext,

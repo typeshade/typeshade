@@ -69,10 +69,10 @@ describe('the face of a module in a build with no CPU tier (change 0195)', () =>
   });
 
   it('keeps the full runtime when the host form calls a builtin that reads libm', () => {
-    const sine = hostFace(
-      `"use typeshade";\nexport function s(x: f32): f32 { return sin(x); }\n`,
-      { fileName: '/x/s.shade.ts', tiers: GPU_ONLY },
-    );
+    const sine = hostFace(`"use typeshade";\nexport function s(x: f32): f32 { return sin(x); }\n`, {
+      fileName: '/x/s.shade.ts',
+      tiers: GPU_ONLY,
+    });
     expect(sine.code).toContain('createCodegenRuntime');
   });
 
