@@ -19,6 +19,7 @@ import { checkEntryLimits, cpuSpecialization } from '../host-overrides.js';
 import { defaultOwner, inferOwner, ownerOf, resourceOwner, type CallOwner } from '../owner.js';
 import type { ResidentArrayState } from '../resident.js';
 import { usedGl } from '../submission.js';
+import { tierWhy } from '../tiers.js';
 import type { PlanRun } from '../host-kernel.js';
 import { entryPrograms } from './entry-programs.js';
 import { entryTierFit } from './tier-fit.js';
@@ -109,7 +110,7 @@ export async function runEntry(
     return;
   }
   if (noCpu !== undefined) throw new TypeError(`${e.name}() has no tier: ${why.join('; ')}.`);
-  throw new Error(`${e.name}(): no tier it may use can run it (${why.join('; ')}).`);
+  throw new Error(`${e.name}(): no tier it may use can run it (${tierWhy(why)}).`);
 }
 
 const COUNTS = { k: 'a', n: null, st: 4, e: { k: 's', t: 'u32' } } as const;

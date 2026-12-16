@@ -224,7 +224,19 @@ One independent review ran. Reviewer: an Opus agent. Date: 2026-12-15. Revision 
 
 ### Configuration and validation record
 
-This record does not yet apply. Delivery will require the accepted revision, the implementing commits and pull requests, the measured size of each bundle before and after in a splitting and in a non-splitting build, and the checks that ran. Functional validation (tests, compile gate, user journeys) and document validation (`bun run docs:impact`, `bun run docs:refs`, `bun scripts/changes.ts`, `bun run reqs:sync`) stay separate.
+Delivery state: stage 2 (design 2, alternative (c)) is delivered in pull request #2353 on branch `claude/impl-0195-gpu-only-build`. Stage 1 (the lazy second module for the default build) is not delivered. The proposal stays `accepted`. The check results are in the pull request body.
+
+- **Delivered.** The option `tiers` and the type `TypeshadeTiers` (`src/vite.ts`, `src/compiler/ts/host-face/tiers.ts`), `HostFaceOptions.tiers`, the host form and CPU-tier form split (`src/compiler/ts/host-face/keep.ts`), the light runtime (`createHostRuntime`, `src/core/cpu-codegen-host-runtime.ts`, chosen in `src/compiler/ts/host-module.ts`), the stubs (`src/vite-cpu-stubs.ts`), the build refusal of a CPU-only kernel (`src/vite-cpu-refusal.ts`), `CPU_IN_BUILD` (`src/core/cpu-in-build.ts`) and the tier filter (`src/core/tiers.ts`, used by `createDevice`, `configure`, draws and the host WebGL2 device).
+- **Measured.** A page of `createDevice`, one kernel, one helper, one constant and one fragment entry, Vite 7.3.7, minified. Split: 425,728 to 377,381 bytes. Not split: 719,927 to 671,001. No module of `rhi/cpu`, `core/libm`, `cpu-runtime/builtin-tables` or `cpu-codegen-full-runtime` remains in either build (`src/bundle-gpu-only.test.ts`).
+- **Deviation 1, open.** Stage 1 is not delivered: the CPU-tier form is not behind a lazy module in the default build, and the heavy CPU edges are not dynamic imports. The default build is unchanged. Disposition: open, for a later pull request.
+- **Deviation 2, open.** `core/intrinsics.ts` (48,636 bytes before minification) stays in a no-split plugin build. It comes from the fuse planner chain (0183, 0196), which this proposal does not touch. A host that wants it gone owes a separate change.
+- **Deviation 3, open.** `vite dev` ignores `tiers` (Vite pre-bundles the runtime with esbuild, where no stub applies). The text of design 2 does not say so.
+- **Deviation 4, open.** A call with no tier left names `cpu: not in this build` through `tierWhy`, also for an owner whose own list never named `'cpu'`. A device with no `prefer` lists the skipped CPU tier in `skipped`, after the tier it opened on is not reached. Both are cosmetic.
+- **Deviation 5, open.** The build refusal reads `renderedExports`. A namespace import, library mode, `preserveModules` or `treeshake: false` lists every export, so the build can refuse a CPU-only kernel that the host never calls.
+- **Deviation 6, open.** Surface §69 is not edited, since this proposal declares only §64.
+- **Review.** One independent review ran (Opus 5.5, read-only). Two findings were fixed in this pull request: `HOST_GL_TIERS` listed the CPU tier, and a build in which no stub applied gave modules without a CPU form over a runtime that still lists the CPU tier. The build now fails in that case. The other findings are Deviations 3 to 5.
+- **Doorstop.** The implementing session reviewed RULE-1107, RULE-1108 and RULE-1111, and cleared the suspect links of SURF-020, 023, 024, 033, 034, 048, 062, 064, 065, 066, 067, 069, 071, 072 and 074 after reading the tier statements of those sections.
+- **Bundle budgets (OD-18).** Gzip bytes, each set to the measured number, under `scripts/bundle-ceiling.json`, which is not edited: `typeshade/runtime` split initial 70,430 to 70,554; `typeshade/fuse` 132,574 to 132,657 and split initial 18,173 to 18,195; `typeshade/algorithms` 73,064 to 73,414, 70,482 to 70,700 and 72,221 to 72,439; `typeshade/random` 54,261 to 54,508, 53,336 to 53,582 and 53,747 to 53,993.
 
 ## What it owes downstream
 

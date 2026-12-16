@@ -57,7 +57,7 @@ import { fuseSlot } from './fuse-scope.js';
 import { kernelQueue, throwFailure } from './submission.js';
 import { readFence } from './gl-fence.js';
 import { warnDeprecated } from './deprecation.js';
-import { TIERS, tierNames, type Tier } from './tiers.js';
+import { BUILT_TIERS, TIERS, inBuild, tierNames, type Tier } from './tiers.js';
 import type { Fp64Flavor } from './passes/fp64-lower.js';
 import { states, residentState } from './resident/registry.js';
 import { ZEROED_CTOR, fitsInteger } from './resident/kind-decision.js';
@@ -1075,7 +1075,7 @@ export function renew(state: ResidentArrayState): void {
 
 // ─── the tiers ───────────────────────────────────────────────────────────────────────────────
 
-let preferred: readonly Tier[] = TIERS;
+let preferred: readonly Tier[] = BUILT_TIERS;
 
 /** The tiers a kernel call or an entry call tries, in order. */
 export function preferredTiers(): readonly Tier[] {
@@ -1235,7 +1235,7 @@ export function configure(options: {
       limits: Object.freeze({ ...(options.limits ?? request.limits) }),
       features: Object.freeze([...(options.features ?? request.features)]),
     });
-  if (options.prefer !== undefined || restoresDefaults(options)) preferred = [...prefer];
+  if (options.prefer !== undefined || restoresDefaults(options)) preferred = inBuild(prefer);
   if (options.fp64Flavor !== undefined || restoresDefaults(options))
     fp64Flavor = options.fp64Flavor ?? 'auto';
 }

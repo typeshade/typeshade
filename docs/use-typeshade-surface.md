@@ -8818,6 +8818,25 @@ Fusion facts for eligible kernels (§65, §71) are included by default in both `
 `fuse: false` omits those facts to reduce generated size; `fuse: true` keeps the default.
 This option is independent of manifest `ir` and ordinary-call private input projection.
 
+**`tiers`** (change 0195). A page that opens only GPU tiers leaves out the CPU tier of its
+build: `typeshade({ tiers: ['webgpu', 'webgl2'] })`. The default keeps every tier. The list
+starts with `'webgpu'` and `'webgl2'`, and may add `'cpu'` and then `'wasm'` after them; no
+option leaves a GPU tier out (OD-11, OD-15). The plugin throws at the start of the build for any
+other list, and names the missing tier. A list without `'cpu'` has these effects in `vite build`:
+
+- The generated module holds the host form of each function, which every tier needs: a helper,
+  a constant, a class member, a parameter default and the range, tail and stores of a kernel.
+  It holds no CPU-tier form: the body of each kernel and each entry is left out.
+- The CPU tier's code (`rhi/cpu`, the libm and the builtin tables) stays out of the bundle, in a
+  bundler that splits and in one that does not.
+- `createDevice({ prefer })` skips `'cpu'` with the reason "not in this build"
+  (`SkippedTier`), and a call with no device and no GPU throws the same refusal.
+- A call that only the CPU tier can run fails the build, and the message names the call. A
+  kernel is only a CPU kernel when it has neither a WebGPU nor a WebGL2 form (§65).
+- `vite dev` keeps every tier: Vite pre-bundles the runtime there, so no stub applies.
+
+`prefer` stays a run-time list, so a host that lists tiers keeps `tiers` and `prefer` in step.
+
 A module that emulates `f64` (§39) carries its WGSL twice in the generated module, once under
 each flavor of the emulated double, and each kernel function that lowers (§65) carries its own
 twice. The owner of a call picks the flavor at run time (§65). A module that emulates none

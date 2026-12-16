@@ -97,7 +97,7 @@ import {
   type HostNumber,
   type HostType,
 } from './host-values.js';
-import type { Tier } from './tiers.js';
+import { tierWhy, type Tier } from './tiers.js';
 import {
   bulkOf,
   byteSize,
@@ -1483,7 +1483,7 @@ export async function runChecked(
     for (const flush of stored) await flush();
     return result(async () => out);
   }
-  throw new Error(`${k.name}(): no tier it may use can run it (${why.join('; ')}).`);
+  throw new Error(`${k.name}(): no tier it may use can run it (${tierWhy(why)}).`);
 }
 
 const projectedFaces = new WeakMap<KernelFace, KernelFace>();

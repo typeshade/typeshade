@@ -6,7 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { compile } from '../src/compiler/ts/compile.js';
 import { generateModuleJs } from '../src/core/cpu-codegen.js';
-import { createCodegenRuntime } from '../src/core/cpu-codegen-runtime.js';
+import { createCodegenRuntime } from '../src/core/cpu-codegen-full-runtime.js';
 import type { CpuValue } from '../src/core/cpu-runtime.js';
 
 const source = `"use typeshade";

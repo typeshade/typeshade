@@ -4,7 +4,7 @@ import { describe, flavored, isGuard, type GeneratedCpu } from '../../core/host-
 import { fuseSlot } from '../../core/fuse-scope.js';
 import { checkIncoming, type IncomingReads } from '../../core/host-failure.js';
 import { defaultOwner, type CallOwner } from '../../core/owner.js';
-import { TIERS, type Tier } from '../../core/tiers.js';
+import { BUILT_TIERS, type Tier } from '../../core/tiers.js';
 import { kernelQueue, tentatively } from '../../core/resident.js';
 import { callSite, throwFailure } from '../../core/submission.js';
 import type { FragmentEntry } from '../../core/fragment-entry.js';
@@ -103,7 +103,7 @@ async function painterFor(
   owner: CallOwner,
   fixedTier?: Tier,
 ): Promise<Painter> {
-  const tiers = owner === defaultOwner ? TIERS : owner.tiers();
+  const tiers = owner === defaultOwner ? BUILT_TIERS : owner.tiers();
   if (fixedTier !== undefined && !tiers.includes(fixedTier))
     throw new TypeError(
       `${first.name}(): this canvas draws on ${fixedTier}, which ${owner.label} does not allow.`,

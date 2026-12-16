@@ -55,7 +55,9 @@ import { spell } from './host-face/spell.js';
 import { wordBinding, wordBindings, heldVariant } from './host-face/kernel-words.js';
 import { dispatched } from './host-face/kernel-facts.js';
 import { isFunctionType } from './host-face/type-nodes.js';
-import { classCalls, generatedClass } from './host-face/class-calls.js';
+import { generatedClass } from './host-face/class-calls.js';
+import { keptFunctions } from './host-face/keep.js';
+import { holdsCpuTier, withoutCpuOnlyKernels } from './host-face/tiers.js';
 import { never } from './host-face/never-export.js';
 import type { BindingRef } from './host-face/binding-ref.js';
 import { resourceFaces } from './host-face/resource-faces.js';
@@ -96,6 +98,7 @@ export function hostFace(source: string, options: HostFaceOptions): HostFace {
   if (r.diagnostics.some((d) => d.category === 'error')) {
     return { diagnostics: r.diagnostics, files };
   }
+  const cpuTier = holdsCpuTier(options.tiers);
   const faceSource = linked?.sourceFile ?? r.sourceFile;
   const faceSymbols = linked?.symbols ?? r.symbols;
 
@@ -185,18 +188,7 @@ export function hostFace(source: string, options: HostFaceOptions): HostFace {
 
   const exports = resourceFaces(faces, m.bindings);
 
-  const keep = new Set<string>();
-  for (const e of exports) {
-    if (e.kind === 'function') for (const g of closureOf(e.fn, callees)) keep.add(g);
-    if (e.kind === 'class')
-      for (const call of classCalls(e)) for (const g of closureOf(call.fn, callees)) keep.add(g);
-    if ((e.kind === 'compute' || e.kind === 'fragment') && e.entry.noCpu === undefined)
-      for (const g of closureOf(e.entry.fn, callees)) keep.add(g);
-    if (e.kind === 'kernel') {
-      for (const g of closureOf(e.face.fn, callees)) keep.add(g);
-      for (const r of e.ranges) keep.add(r.name);
-    }
-  }
+  const keep = keptFunctions(exports, callees, declared, cpuTier);
   const ranges = exports.flatMap((e) => (e.kind === 'kernel' ? e.ranges : []));
   const gen = generateModuleJs(
     { ...m, funcs: withDefaults([...m.funcs, ...ranges], keep, exports).map(grownChecked) },
@@ -267,7 +259,7 @@ export function hostFace(source: string, options: HostFaceOptions): HostFace {
     ),
     ...moduleText(
       stem,
-      logged,
+      cpuTier ? logged : withoutCpuOnlyKernels(logged),
       gen,
       options.runtime ?? 'typeshade/runtime/internal',
       wgsl,
