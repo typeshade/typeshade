@@ -1,6 +1,8 @@
 import { calleesOf, closureOf } from '../../../core/manifest/reach.js';
 import type { FaceExport } from '../host-face-contracts.js';
+import type { HostFaceOptions } from './contracts.js';
 import { classCalls } from './class-calls.js';
+import { holdsCpuTier } from './tiers.js';
 
 export function keptFunctions(
   exports: readonly FaceExport[],
@@ -30,4 +32,16 @@ export function keptFunctions(
     }
   }
   return kept;
+}
+
+export function cpuFormOf(
+  options: Pick<HostFaceOptions, 'cpuModule' | 'tiers'>,
+  exports: readonly FaceExport[],
+  callees: ReadonlyMap<string, ReadonlySet<string>>,
+  declared: ReadonlySet<string>,
+  kept: ReadonlySet<string>,
+): ReadonlySet<string> | undefined {
+  if (options.cpuModule === undefined || !holdsCpuTier(options.tiers)) return undefined;
+  const host = keptFunctions(exports, callees, declared, false);
+  return new Set([...kept].filter((name) => !host.has(name)));
 }

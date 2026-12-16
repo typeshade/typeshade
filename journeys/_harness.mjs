@@ -231,6 +231,8 @@ for (const id of journeys) {
           hostModules.set(`/${ROOT}/${id}/${file}`, out.code);
           const gl = await plugin.transform(source, `${path}?typeshade-gl`);
           hostModules.set(`/${ROOT}/${id}/${file}?typeshade-gl`, gl.code);
+          const cpu = await plugin.transform(source, `${path}?typeshade-cpu`);
+          hostModules.set(`/${ROOT}/${id}/${file}?typeshade-cpu`, cpu.code);
         } catch (e) {
           fail(`${id}#${n}`, `the host module of ${file}: ${e.message.split('\n')[0]}`);
         }

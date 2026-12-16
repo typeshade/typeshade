@@ -133,7 +133,7 @@ describe('the tier of a canvas', () => {
     const made = ['createShaderModule', 'createRenderPipeline'].map((k) => vi.spyOn(proto, k));
     await show(new FakeCanvas(1, 1), args());
     expect(made.map((s) => s.mock.calls.length)).toEqual([0, 0]);
-    expect(cpuRuntimeOf()).toBe(cpuRuntimeOf());
+    expect(await cpuRuntimeOf()).toBe(await cpuRuntimeOf());
   });
 });
 
@@ -183,8 +183,8 @@ describe('what a draw resolves with on the CPU tier', () => {
 });
 
 describe('the program runtime of a draw', () => {
-  it('gives one sampler for each sampling and each runtime', () => {
-    const rt = cpuRuntimeOf();
+  it('gives one sampler for each sampling and each runtime', async () => {
+    const rt = await cpuRuntimeOf();
     const linear = samplerOn(rt, { filter: 'linear', address: 'clamp' });
     expect(samplerOn(rt, { filter: 'linear', address: 'clamp' })).toBe(linear);
     expect(samplerOn(rt, { filter: 'nearest', address: 'clamp' })).not.toBe(linear);

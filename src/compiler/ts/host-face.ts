@@ -56,7 +56,7 @@ import { wordBinding, wordBindings, heldVariant } from './host-face/kernel-words
 import { dispatched } from './host-face/kernel-facts.js';
 import { isFunctionType } from './host-face/type-nodes.js';
 import { generatedClass } from './host-face/class-calls.js';
-import { keptFunctions } from './host-face/keep.js';
+import { cpuFormOf, keptFunctions } from './host-face/keep.js';
 import { holdsCpuTier, withoutCpuOnlyKernels } from './host-face/tiers.js';
 import { never } from './host-face/never-export.js';
 import type { BindingRef } from './host-face/binding-ref.js';
@@ -266,7 +266,7 @@ export function hostFace(source: string, options: HostFaceOptions): HostFace {
       wgslInteger,
       pack,
       hostContentReads(m),
-      moduleExtras(options, log),
+      moduleExtras(options, log, cpuFormOf(options, exports, callees, declared, keep)),
     ),
     files,
   };

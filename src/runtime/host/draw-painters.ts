@@ -62,6 +62,7 @@ async function pipelineOf(
   format: string,
 ): Promise<RenderPipeline> {
   if (d.tier === 'webgl2' && e.gl !== undefined) await loadGlsl(e.gl.frag);
+  if (d.tier === 'cpu') await cpu.load?.();
   const program = d.rt.load(drawManifestOf(e, cpu, d.tier));
   if (d.tier === 'webgpu') {
     const module = (program as unknown as ProgramImpl).shaderModule();
@@ -276,8 +277,8 @@ export interface Ctx2d {
 
 const contexts2d = new WeakMap<object, object>();
 
-export function cpuPainter(c2d: Ctx2d, canvas: Canvas): Painter {
-  const rt = cpuRuntimeOf();
+export async function cpuPainter(c2d: Ctx2d, canvas: Canvas): Promise<Painter> {
+  const rt = await cpuRuntimeOf();
   let context = contexts2d.get(c2d);
   if (context === undefined)
     contexts2d.set(

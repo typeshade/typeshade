@@ -60,6 +60,7 @@ export const MOCKS = [
   'src/compiler/ts/host-entry-tiers.test.ts',
   'src/compiler/ts/host-kernel-made-gl.test.ts',
   'src/compiler/ts/host-kernel-lazy-gl.test.ts',
+  'src/compiler/ts/host-kernel-lazy-cpu.test.ts',
   'src/compiler/ts/host-kernel-gpu-only.test.ts',
   'src/runtime/device-gpu-only.test.ts',
   'src/core/host-kernel-counted.test.ts',

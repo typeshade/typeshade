@@ -9,7 +9,7 @@ import { countedTotal } from './capacity.js';
 import { filled } from './making.js';
 
 export function saturating(cpu: GeneratedCpu, k: KernelFace): GeneratedCpu {
-  const run = cpu.F[k.fn]!;
+  const run = (...a: Parameters<GeneratedCpu['F'][string]>) => cpu.F[k.fn]!(...a);
   return {
     ...cpu,
     F: { ...cpu.F, [k.fn]: (...a) => withSaturatingPushes(() => run(...a)) },
