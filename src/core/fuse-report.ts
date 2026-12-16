@@ -88,6 +88,11 @@ export interface FuseReport {
      *  the host copy when the call runs, and run nothing for a count with a 0 in it. */
     readonly indirect?: true;
   }[];
+  /** Present, and `true`, when the plan ran in order and was not planned: the page carries no
+   *  fuse planner (change 0196), so no calls were grouped into one dispatch, and every group has
+   *  `fused: false`. Importing `typeshade/fuse` installs the planner. The bits are the planned
+   *  scope's (Rule 11.13). Absent when the planner ran. */
+  readonly inOrder?: true;
   /** The chunk of a long kernel the plan ran (change 0074): present exactly when the plan was
    *  `device.fuse(body, { chunk })`. `key` and `units` are the chunk's, and `elapsedMs` is the wall
    *  time, in milliseconds, from the start of the plan to its fence (`device.wait()`), which the
@@ -145,6 +150,9 @@ export function mergeReports(reports: readonly FuseReport[]): FuseReport {
     dispatches,
     submissions,
     groups,
+    ...(reports.length > 0 && reports.every((r) => r.inOrder === true)
+      ? { inOrder: true as const }
+      : {}),
     ...(webgpuScratch === undefined ? {} : { webgpuScratch }),
   };
 }

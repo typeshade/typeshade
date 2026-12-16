@@ -1,6 +1,6 @@
 // Verifies: Rule 11.13 (docs/language-design.md; traced in reqs/).
 
-import { afterAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { mkdtempSync, readFileSync, existsSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, normalize, resolve } from 'node:path';
@@ -11,13 +11,18 @@ import { array } from '../runtime.js';
 import type { Buffer } from '../runtime/resource.js';
 import type { f32 } from '../runtime/host-types.js';
 import { NO_PLANNER } from './fuse-inorder.js';
+import { fuseSlot } from './fuse-scope.js';
 import { kernelQueue } from './resident.js';
 
-vi.mock('./fuse-plan.js', () => import('./fuse-inorder.js'));
+const installed = fuseSlot.planner;
+beforeAll(() => {
+  fuseSlot.planner = undefined;
+});
 
 const RUNTIME = resolve(__dirname, '../runtime/host/runtime.ts');
 const dirs: string[] = [];
 afterAll(() => {
+  fuseSlot.planner = installed;
   for (const d of dirs) rmSync(d, { recursive: true, force: true });
 });
 
@@ -80,6 +85,7 @@ describe('the executor of a build that carries no fuse planner', () => {
       tier: 'cpu',
       dispatches: 0,
       submissions: 0,
+      inOrder: true,
       groups: [
         { calls: ['add'], fused: false, tier: 'cpu', dispatches: 0 },
         { calls: ['relu'], fused: false, tier: 'cpu', dispatches: 0, why: NO_PLANNER },

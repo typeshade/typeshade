@@ -1,20 +1,20 @@
 // Implements: Rule 11.13 (docs/language-design.md; traced in reqs/).
 // === `typeshade/fuse`: a host runs a chain of kernel-function calls as one plan (change 0058) ===
 //
-// The named API for default-owner scopes. Device.fuse() uses the same synchronous recorder
-// without requiring this import (change 0085). The recorder reserves the plan's queue position
-// before a cached import loads the package-owned executor in core/fuse-plan.ts. Bundlers may
-// split that executor into local assets or inline it; every asset is checked for compiler and
-// package boundaries, CSP and size by scripts/bundle-boundary.ts (Rule 11.11).
+// The named API for default-owner scopes. Device.fuse() uses the same synchronous recorder.
+// Importing this module installs the fuse planner of core/fuse-plan.ts for the page (change
+// 0196): without the import, every scope runs in order through core/fuse-inorder.ts and gives
+// the same bits (Rule 11.13). The recorder reserves the plan's queue position before a cached
+// import loads the executor. Bundlers may split the planner into a local asset or inline it;
+// every asset is checked for compiler and package boundaries, CSP and size by
+// scripts/bundle-boundary.ts (Rule 11.11).
 
 import { fuseSlot } from './core/fuse-scope.js';
 import { runScope, type FuseReport, type FuseScope } from './core/fuse-record.js';
-import type { CallOwner } from './core/owner.js';
 
 export type { FuseReport, FuseScope };
 
-// Retain the legacy registration hook. Current devices call the built-in recorder directly.
-fuseSlot.open = (body, owner) => runScope(body as (scope: FuseScope) => void, owner as CallOwner);
+fuseSlot.planner = () => import('./core/fuse-plan.js');
 
 /**
  * Run a chain of kernel-function calls as one plan, and resolve to a report of what the plan did.

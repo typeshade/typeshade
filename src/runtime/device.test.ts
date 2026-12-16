@@ -1060,13 +1060,13 @@ describe('plans', () => {
     await dev.dispose();
   });
 
-  it('records synchronously and runs in order without legacy registration (0085)', async () => {
+  it('records synchronously and runs in order with no planner installed (0085, 0196)', async () => {
     const m = await load();
     const dev = await createDevice({ prefer: ['cpu'] });
     const a = dev.array(floats(-1, 2));
     const out = dev.array(2, 'f32');
-    const open = fuseSlot.open;
-    fuseSlot.open = undefined;
+    const planner = fuseSlot.planner;
+    fuseSlot.planner = undefined;
     try {
       let calls = 0;
       const plan = dev.fuse(() => {
@@ -1076,10 +1076,12 @@ describe('plans', () => {
       expect(calls).toBe(1);
       // This read is queued immediately, before the asynchronous executor load finishes.
       expect([...(await out.read())]).toEqual([0, 2]);
-      expect((await plan).tier).toBe('cpu');
+      const report = await plan;
+      expect(report.tier).toBe('cpu');
+      expect(report.inOrder).toBe(true);
       expect(calls).toBe(1);
     } finally {
-      fuseSlot.open = open;
+      fuseSlot.planner = planner;
     }
     await dev.dispose();
   });

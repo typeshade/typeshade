@@ -8,7 +8,7 @@ import {
   isOwnModule,
   mentionsFuse,
   packageDirectory,
-  withInOrderExecutor,
+  withPlannerExecutor,
   type BundleEntry,
 } from './vite-planner.js';
 
@@ -55,11 +55,11 @@ describe('a build in which no module outside the package mentions fuse', () => {
 
   it('gives the lazy executor module a second import, which only a build with a scope drops', () => {
     const source = readFileSync(join(import.meta.dirname, 'core/fuse-executors.ts'), 'utf8');
-    const dual = withInOrderExecutor('/pkg/src/core/fuse-executors.ts', source)!;
+    const dual = withPlannerExecutor('/pkg/src/core/fuse-executors.ts', source)!;
     expect(dual).toContain("import('./fuse-inorder.js')");
     expect(dual).toContain("import('./fuse-plan.js')");
-    expect(withInOrderExecutor('/pkg/src/core/fuse-record.ts', source)).toBeUndefined();
-    expect(withInOrderExecutor('/pkg/src/core/fuse-executors.ts', 'export {}')).toBeUndefined();
+    expect(withPlannerExecutor('/pkg/src/core/fuse-record.ts', source)).toBeUndefined();
+    expect(withPlannerExecutor('/pkg/src/core/fuse-executors.ts', 'export {}')).toBeUndefined();
   });
 
   it('points the import of the planner at the in-order executor and drops what only the planner reached', () => {

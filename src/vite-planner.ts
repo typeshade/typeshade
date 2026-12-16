@@ -33,13 +33,13 @@ export const mentionsFuse = (code: string): boolean => MENTIONS_FUSE.test(code);
 
 const EXECUTOR_MODULE = /\/core\/fuse-executors\.[cm]?[jt]s$/;
 
-const PLANNER_IMPORT = /\?\?= import\('\.\/fuse-plan\.js'\)/;
+const IN_ORDER_IMPORT = /=> import\('\.\/fuse-inorder\.js'\)/;
 
-export function withInOrderExecutor(path: string, code: string): string | undefined {
-  if (!EXECUTOR_MODULE.test(normalized(path)) || !PLANNER_IMPORT.test(code)) return undefined;
+export function withPlannerExecutor(path: string, code: string): string | undefined {
+  if (!EXECUTOR_MODULE.test(normalized(path)) || !IN_ORDER_IMPORT.test(code)) return undefined;
   return code.replace(
-    PLANNER_IMPORT,
-    "??= Date.now() < 0 ? import('./fuse-inorder.js') : import('./fuse-plan.js')",
+    IN_ORDER_IMPORT,
+    "=> Date.now() < 0 ? import('./fuse-inorder.js') : import('./fuse-plan.js')",
   );
 }
 
