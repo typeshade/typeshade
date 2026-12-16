@@ -108,7 +108,8 @@ import { compileModule, type CpuModule } from './oracle.js';
 import { isAtomicIntrinsic, isBarrierIntrinsic } from './intrinsics.js';
 import { fnWrites } from './passes/effects.js';
 import { dispatchCompute, dispatchEach, needsLockstep } from './debug/dispatch.js';
-import { createCodegenRuntime, type CodegenRuntime } from './cpu-codegen-runtime.js';
+import { type CodegenRuntime } from './cpu-codegen-runtime.js';
+import { createCodegenRuntime } from './cpu-codegen-full-runtime.js';
 import { unboundBindings, zeroLit } from './cpu-codegen/zero-literal.js';
 import { alwaysReturns, returnsNothing } from './cpu-codegen/returns.js';
 

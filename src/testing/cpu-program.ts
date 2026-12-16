@@ -7,7 +7,8 @@
 
 import { compile } from '../compiler/ts/compile.js';
 import { generateModuleJs } from '../core/cpu-codegen.js';
-import { createCodegenRuntime, type CodegenRuntime } from '../core/cpu-codegen-runtime.js';
+import { type CodegenRuntime } from '../core/cpu-codegen-runtime.js';
+import { createCodegenRuntime } from '../core/cpu-codegen-full-runtime.js';
 import { cpuEntriesOf } from './cpu-entries.js';
 import type { CpuCode, CpuProgram } from '../rhi/cpu-program.js';
 
