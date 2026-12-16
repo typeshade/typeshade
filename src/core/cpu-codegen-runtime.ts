@@ -12,10 +12,10 @@ import { cpuTextureCall } from './cpu-texture.js';
 import type { CmpOp } from './ir/nodes.js';
 import { consoleArgs, type ConsoleMethod, type ConsoleSink } from './console.js';
 import type { SourceSpan } from './ir/span.js';
+import type { Componentwise } from './cpu-runtime/builtin-tables.js';
+import { cloneValue, inoutReturn, type Builtin, type CpuValue } from './cpu-runtime/values.js';
+import { applyBin, compareValues, selectComponents } from './cpu-runtime/operators.js';
 import {
-  type CpuValue,
-  type NumKind,
-  applyBin,
   matVec,
   matMul,
   matVecShaped,
@@ -24,23 +24,17 @@ import {
   matColumn,
   matTransposeShaped,
   setMatColumn,
-  BUILTINS,
-  COMPONENTWISE,
-  GPU_STUBS,
-  f32ToU32Sat,
-  f32ToI32Sat,
-  intDiv,
-  intRem,
-  cloneValue,
-  inoutReturn,
+} from './cpu-runtime/matrix.js';
+import { GPU_STUBS } from './cpu-runtime/gpu-stubs.js';
+import {
   convertComponent,
   convertComponents,
-  atomicStep,
-  compareValues,
-  selectComponents,
-  bitBuiltin,
+  f32ToI32Sat,
+  f32ToU32Sat,
   wrapValue,
-} from './cpu-runtime.js';
+} from './cpu-runtime/convert.js';
+import { bitBuiltin } from './cpu-runtime/bit-builtins.js';
+import { atomicStep, intDiv, intRem, type NumKind } from './scalar-arith.js';
 import { barrierOutsideDispatch } from './barrier-error.js';
 import { kernelTree, ScatterRun } from './kernel-tree.js';
 
@@ -55,10 +49,10 @@ export interface CodegenRuntime {
   setMatColumn: typeof setMatColumn;
   matMulShaped: typeof matMulShaped;
   vecMatShaped: typeof vecMatShaped;
-  B: typeof BUILTINS;
+  B: Readonly<Record<string, Builtin>>;
   /** The per-component builtins, whose `lane` function the generated code calls once per
    *  component of a vector, and once on a scalar (`COMPONENTWISE`, cpu-runtime.ts). */
-  L: typeof COMPONENTWISE;
+  L: Readonly<Record<string, Componentwise>>;
   bindings: Record<string, CpuValue>;
   /** Selected pipeline specialization constants, when the CPU module was built with them. */
   overrides: Readonly<Record<string, CpuValue>>;
@@ -148,8 +142,16 @@ function absentArray(zero: CpuValue): CpuValue {
   }) as unknown as CpuValue;
 }
 
+export interface CodegenTables {
+  readonly B: Readonly<Record<string, Builtin>>;
+  readonly L: Readonly<Record<string, Componentwise>>;
+}
+
 /** A fresh runtime for one generated module: its own binding, variable and function tables. */
-export function createCodegenRuntime(opts?: CodegenRuntimeOptions): CodegenRuntime {
+export function createRuntimeOver(
+  tables: CodegenTables,
+  opts?: CodegenRuntimeOptions,
+): CodegenRuntime {
   return {
     applyBin,
     matVec,
@@ -160,8 +162,8 @@ export function createCodegenRuntime(opts?: CodegenRuntimeOptions): CodegenRunti
     matColumn,
     matTransposeShaped,
     setMatColumn,
-    B: BUILTINS,
-    L: COMPONENTWISE,
+    B: tables.B,
+    L: tables.L,
     bindings: {},
     overrides: opts?.overrides ?? {},
     vars: {},

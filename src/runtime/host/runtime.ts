@@ -3,7 +3,9 @@
 import type { ConsoleEvent } from '../../core/console.js';
 import { printConsole } from '../../core/console-print.js';
 
-export { createCodegenRuntime, type CodegenRuntime } from '../../core/cpu-codegen-runtime.js';
+export { createCodegenRuntime } from '../../core/cpu-codegen-full-runtime.js';
+export { createHostRuntime } from '../../core/cpu-codegen-host-runtime.js';
+export { type CodegenRuntime } from '../../core/cpu-codegen-runtime.js';
 export { callCompute } from './entry-program.js';
 export {
   type ComputeEntry,

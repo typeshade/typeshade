@@ -10,7 +10,7 @@ import { callKernel as kernelCallKernel } from '../../core/host-kernel.js';
 import { callMadeKernel as madeCallMadeKernel } from '../../core/host-kernel-made.js';
 import { configure as residentConfigure } from '../../core/resident.js';
 import { exportedBinding as resourceExportedBinding } from '../resource.js';
-import { createCodegenRuntime } from '../../core/cpu-codegen-runtime.js';
+import { createCodegenRuntime } from '../../core/cpu-codegen-full-runtime.js';
 import type { ConsoleEvent } from '../../core/console.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));

@@ -27,7 +27,7 @@ import {
   type ZeroedElement,
 } from '../core/resident.js';
 import { ownerInUse, textureOwners } from '../core/owner.js';
-import { TIERS, tierNames, type Tier } from '../core/tiers.js';
+import { BUILT_TIERS, TIERS, inBuild, tierNames, tiersLeftOut, type Tier } from '../core/tiers.js';
 import type { Sampler, SamplerOptions, Texture, TextureOptions } from './resources.js';
 import type { Pack, PackBindings } from '../core/manifest-types.js';
 import type { Frame, LoadOptions, Runtime } from './runtime.js';
@@ -496,7 +496,7 @@ export async function createDevice(options: DeviceOptions = {}): Promise<Device>
   ): Device =>
     new DeviceImpl(
       gpu === null ? 'webgl2' : 'webgpu',
-      gpu === null ? HOST_GL_TIERS : TIERS,
+      gpu === null ? HOST_GL_TIERS : BUILT_TIERS,
       [],
       gpu,
       false,
@@ -553,9 +553,9 @@ export async function createDevice(options: DeviceOptions = {}): Promise<Device>
       );
   if (new Set(prefer).size !== prefer.length)
     throw new TypeError('createDevice(): prefer names a tier twice.');
-  const skipped: SkippedTier[] = [];
-  for (const [i, tier] of prefer.entries()) {
-    const tiers = prefer.slice(i);
+  const skipped: SkippedTier[] = tiersLeftOut(prefer);
+  for (const [i, tier] of inBuild(prefer).entries()) {
+    const tiers = inBuild(prefer).slice(i);
     if (tier === 'webgpu') {
       let d: GpuDevice | null;
       try {

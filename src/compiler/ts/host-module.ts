@@ -1,10 +1,12 @@
 import type { ConsoleLog } from '../../core/console.js';
 import { generateModuleJs } from '../../core/cpu-codegen.js';
+import { HOST_BUILTINS } from '../../core/cpu-codegen-host-runtime.js';
 import type { HostType } from '../../core/host-values.js';
 import { isMadeParam, madeOf } from '../../core/kernel-made-face.js';
 import { type Pack } from '../../core/manifest.js';
 import { hostContentReads } from './host-content-access.js';
 import type { HostFaceOptions } from './host-face/contracts.js';
+import { holdsCpuTier } from './host-face/tiers.js';
 import type { HostFill } from './host-face/param-fill.js';
 import { type ClassExport, type FaceExport, type MemberCall } from './host-face-contracts.js';
 import { compactExport, compactPack, compactText } from './compact-shader-text.js';
@@ -27,6 +29,7 @@ export interface ModuleExtras {
   readonly glModule?: string | undefined;
   readonly glScope?: string | undefined;
   readonly compact?: boolean | undefined;
+  readonly cpu?: boolean | undefined;
 }
 
 export function moduleExtras(options: HostFaceOptions, log: ConsoleLog | undefined): ModuleExtras {
@@ -35,7 +38,18 @@ export function moduleExtras(options: HostFaceOptions, log: ConsoleLog | undefin
     glModule: options.glModule,
     glScope: options.origin ?? options.fileName,
     compact: options.compact === true && options.ir !== true,
+    cpu: holdsCpuTier(options.tiers),
   };
+}
+
+const LIBM_TABLE_USE = /\$\.L\b|\$\.B\[("(?:[^"\\]|\\.)*")\]/g;
+
+function runtimeOf(gen: ReturnType<typeof generateModuleJs>, cpu: boolean | undefined): string {
+  if (cpu !== false) return 'createCodegenRuntime';
+  for (const m of `${gen.decls.join('\n')}\n${gen.fns.join('\n')}`.matchAll(LIBM_TABLE_USE))
+    if (m[1] === undefined || !HOST_BUILTINS.has(JSON.parse(m[1]) as string))
+      return 'createCodegenRuntime';
+  return 'createHostRuntime';
 }
 
 export function moduleText(
@@ -47,7 +61,7 @@ export function moduleText(
   plainWgslInteger: string | undefined,
   plainPack: Pack,
   contentReads: ReturnType<typeof hostContentReads>,
-  { log, glModule, glScope, compact }: ModuleExtras = {},
+  { log, glModule, glScope, compact, cpu }: ModuleExtras = {},
 ): { readonly code: string; readonly gl?: string } {
   const unsplit = compact === true ? readable.map(compactExport) : readable;
   const wgsl = compact === true ? compactText(plainWgsl) : plainWgsl;
@@ -76,7 +90,7 @@ export function moduleText(
     ...gen.decls,
     `$.F = {\n${gen.fns.join(',\n')}\n};`,
     `return { F: $.F, C: { ${constTable} }, $: $${specializes ? ', specialize: __ts_cpu' : ''} };`,
-    `})(/*#__PURE__*/ ${RT}.createCodegenRuntime({ consoleSink: ${RT}.hostConsole${specializes ? ', overrides: __ts_overrides' : ''} }));`,
+    `})(/*#__PURE__*/ ${RT}.${runtimeOf(gen, cpu)}({ consoleSink: ${RT}.hostConsole${specializes ? ', overrides: __ts_overrides' : ''} }));`,
     ...(specializes ? ['}', `const ${MOD} = /*#__PURE__*/ __ts_cpu();`] : []),
     `export default ${JSON.stringify(pack)};`,
     ...(lazy ? glLoaderLines(glModule!) : []),
