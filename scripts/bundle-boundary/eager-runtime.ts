@@ -3,7 +3,7 @@
 // The runtime is a small part of the library, and a bundler keeps one copy of each module. A
 // module that both the runtime and the compiler import lands in the chunk the runtime loads at
 // once, with every part of it that the compiler uses. This check builds the way the website does
-// (Vite, Rollup, `createRuntime` of `src/runtime.ts` in the entry, the compiler behind dynamic
+// (Vite, Rollup, `createDevice` of `src/runtime.ts` in the entry, the compiler behind dynamic
 // imports) and builds the runtime alone. It compares the two eager chunks:
 //
 // 1. A module of more than `EXTRA_MODULE_BYTES` bytes in the eager chunk with the compiler, which
@@ -45,8 +45,11 @@ import { gzipSync } from 'node:zlib';
  *  names that the runtime and the fallback pass share.
  *  Raised to 6703 on 2026-12-15 (#1267), the measured number: the refusals of a Buffer or a texture
  *  of another GPU device add a module, two registries and a module for gpuHandle.
+ *  Raised to 7904 on 2026-12-16 (change 0174, milestone 4), the measured number: `createRuntime` left
+ *  the entry, so the standalone runtime is the chunk of `createDevice`, which holds the call layer,
+ *  and what the compiler shares with it counts as extra (scripts/bundle-boundary.ts, D38 of the record).
  *  The bytes were not measured for each module. Lower it when a change brings the number down. */
-export const EAGER_SLACK_BYTES = 6703;
+export const EAGER_SLACK_BYTES = 7904;
 
 /** The most bytes of a module that only the eager chunk with the compiler holds. A module a
  *  runtime helper imports and the compiler uses more of brings a few hundred bytes. */
@@ -224,7 +227,7 @@ export async function measureEagerRuntime(root: string): Promise<EagerMeasure> {
   const dir = join(root, 'dist', '.bundle-boundary-eager');
   mkdirSync(dir, { recursive: true });
   try {
-    const runtime = `import { createRuntime } from ${JSON.stringify(resolve(root, RUNTIME_ENTRY))};\nconsole.log(createRuntime);\n`;
+    const runtime = `import { createDevice } from ${JSON.stringify(resolve(root, RUNTIME_ENTRY))};\nconsole.log(createDevice);\n`;
     const lazy = LAZY_COMPILER_ENTRIES.map(
       (file, i) =>
         `(globalThis as Record<string, unknown>).lazy${i} = () => import(${JSON.stringify(resolve(root, file))});\n`,

@@ -18,10 +18,10 @@
 // have rows of their own. Any other constant is not a key: its capability sits in the row of the
 // method that takes it. Table C holds `gl_PointSize`.
 //
-// RAW ON WEBGL2. `Runtime.device` is the WebGL2 context. A `Runtime.device` cell that sets context
+// RAW ON WEBGL2. `Device.native` is the WebGL2 context. A `Device.native` cell that sets context
 // state is `raw` only where the runtime neither sets nor resets that state before its draws; the
 // row cites the source lines. A cell that names a host object (`WebGLTexture`, `WebGLSampler`), a
-// read (`getError`, `getExtension`) or the host's own context (`createRuntime({ device })`) is
+// read (`getError`, `getExtension`) or the host's own context (`createDevice({ device })`) is
 // `raw` by the hatch it names. Otherwise the cell is `gap`.
 
 import { CONTEXT_AND_EXTENSION_DISCOVERY_ROWS } from './webgl2-host/context-and-extension-discovery.js';

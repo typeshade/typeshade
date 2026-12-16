@@ -152,9 +152,9 @@ export const RENDER_PASS_SAMPLER_AND_SHADER_MODULE_ROWS: readonly Row[] = [
     evidence: 'src/runtime/resources.ts#Sampler; src/runtime/gl-draw/sampler.ts#GlSamplerImpl',
     webgpu: typed(
       'journeys/engine/engine.mjs',
-      'Sampler, made by rt.sampler(); also: Sampler.sampler is the GPUSampler (raw)',
+      'Sampler, made by device.sampler(); also: Sampler.sampler is the GPUSampler (raw)',
     ),
-    webgl2: typed('scripts/compile-gate.ts', 'Sampler, made by rt.sampler()'),
+    webgl2: typed('scripts/compile-gate.ts', 'Sampler, made by device.sampler()'),
   },
   {
     table: 'A',

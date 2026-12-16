@@ -40,6 +40,8 @@ downstream:
     what: Host code that calls `createRuntime`, `runtime()` or `configure({ runtime })` (not searched)
 ---
 
+<!-- doc-refs: skip-file — the records of milestones 1 to 3 name files that the pull request of "Milestone 3 rest and milestone 4 record" removes -->
+
 **Document control**
 
 | Field                         | Record                                                                                                                                                                                                                                                                                                |

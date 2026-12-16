@@ -100,7 +100,6 @@ export default defineConfig({
     setupFiles: [
       './src/core/testing/yield-between-tests.ts',
       './src/core/testing/call-layer-defaults.ts',
-      './src/core/testing/old-runtime-forms-quiet.ts',
     ],
     projects: [
       {
@@ -121,7 +120,6 @@ export default defineConfig({
           setupFiles: [
             './src/core/testing/yield-between-tests.ts',
             './src/core/testing/call-layer-defaults.ts',
-            './src/core/testing/old-runtime-forms-quiet.ts',
             './src/core/testing/no-inlining.ts',
           ],
         },
@@ -135,7 +133,6 @@ export default defineConfig({
           setupFiles: [
             './src/core/testing/yield-between-tests.ts',
             './src/core/testing/call-layer-defaults.ts',
-            './src/core/testing/old-runtime-forms-quiet.ts',
             './src/core/testing/no-inlining.ts',
           ],
         },

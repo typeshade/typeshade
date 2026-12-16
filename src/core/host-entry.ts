@@ -51,7 +51,6 @@ import {
   readInto,
   writableList,
 } from './host-entry/layout.js';
-import { refuseTextureOfOtherDevice } from './device-mismatch.js';
 import { gpuHandle, type HandleDevice } from './host-entry/gpu-handle.js';
 import { imageOf, samplingOf, type Image, type Sampling } from './host-entry/image-source.js';
 import {
@@ -1255,11 +1254,6 @@ export class DispatchBatch {
           const at = new Map<DrawBinding, number>();
           for (const b of e.bindings) {
             if (!isBuffer(b)) {
-              refuseTextureOfOtherDevice(
-                `${e.name}(): binding "${b.name}"`,
-                checked.images.get(b.name)?.source,
-                d,
-              );
               resources.set(b, gpuHandle(d as unknown as HandleDevice, b, checked, owned));
               continue;
             }

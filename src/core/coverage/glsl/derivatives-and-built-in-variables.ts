@@ -172,7 +172,7 @@ export const DERIVATIVES_AND_BUILT_IN_VARIABLES_ROWS: readonly Row[] = [
     ],
     evidence:
       'changes/0051-device-limits.md:4 (status draft); changes/0051-device-limits.md:415-416 (the WebGL2 tier stays as it is)',
-    webgpu: planned('0051', 'rt.limits (changes/0051-device-limits.md)'),
+    webgpu: planned('0051', 'device.limits (changes/0051-device-limits.md)'),
     webgl2: gap(
       8,
       'no proposal names the WebGL2 cell: 0051 (draft) leaves the WebGL2 tier as it is (changes/0051-device-limits.md:415-416), and planned needs a proposal that names it (0059 statuses table)',

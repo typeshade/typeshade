@@ -256,7 +256,7 @@ export function hatchSites(text: string): HatchSite[] {
 }
 
 /** Whether one hatch of ESCAPE_HATCHES is documented: `Owner.member` by a member of that owner,
- *  `createRuntime({ device })` by the option `device` of an interface the createRuntime docs name,
+ *  `createDevice({ device })` by the option `device` of a type the createDevice docs name,
  *  and a host object (`GPUBuffer`) by any such sentence that names it. */
 export function hatchDocumented(hatch: string, sites: readonly HatchSite[]): boolean {
   const dotted = /^(\w+)\.(\w+)/.exec(hatch);

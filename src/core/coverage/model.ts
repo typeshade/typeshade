@@ -30,9 +30,8 @@ export const ESCAPE_HATCHES = [
   'RenderPass.raw',
   'Texture.texture',
   'Sampler.sampler',
-  'Runtime.device',
   'Device.native',
-  'createRuntime({ device })',
+  'createDevice({ device })',
   'GPUBuffer',
   'GPUTexture',
   'GPUTextureView',
@@ -42,7 +41,6 @@ export const ESCAPE_HATCHES = [
   'WebGLSampler',
   'RenderPipeline.draw(pass, …)',
   'ComputePipeline.dispatch(target, …)',
-  'Runtime.submit(…encoders)',
   'Device.submit(…encoders)',
 ] as const;
 export type EscapeHatch = (typeof ESCAPE_HATCHES)[number];
@@ -55,7 +53,7 @@ export const GAP_GROUPS = {
   3: 'Multisampling', // resolve target (the WebGL2 multisampled targets are refused, Rule 11.11)
   4: 'Queries and GPU time', // #542
   5: 'Indirect draw and dispatch', // #540
-  6: 'Textures', // layer read, layered targets, cube from rt.texture(), viewFormats, compressed, copies, sampler LOD/anisotropy
+  6: 'Textures', // layer read, layered targets, cube from device.texture(), viewFormats, compressed, copies, sampler LOD/anisotropy
   7: 'Bindings', // host-placed groups, dynamic offsets, sub-range, immediates (#536)
   8: 'Device', // loss, adapter options; limits are 0051 (#541)
   9: 'WGSL spellings the compiler refuses or lacks', // v.xy =, modf, frexp, offset overloads, textureNumLevels, textureSampleBaseClampToEdge, GLSL-only builtins

@@ -30,7 +30,7 @@ import { ownerInUse, textureOwners } from '../core/owner.js';
 import { TIERS, tierNames, type Tier } from '../core/tiers.js';
 import type { Sampler, SamplerOptions, Texture, TextureOptions } from './resources.js';
 import type { Pack, PackBindings } from '../core/manifest-types.js';
-import type { Frame, LoadOptions, Runtime } from './runtime.js';
+import type { Frame, LoadOptions, ProgramRuntime } from './runtime.js';
 import type { Program } from './program.js';
 import { checkKey, chunkOf } from './device/chunk-option.js';
 import { chunkedPlan } from './device/chunk-plan.js';
@@ -44,7 +44,6 @@ import { checkTextureOptions, kernelOnlyTexture } from './device/texture-options
 import {
   checkCompressedTexture,
   compressionOf,
-  madeOnDevice,
   type CompressionReport,
 } from './device/texture-compression.js';
 import {
@@ -110,7 +109,7 @@ class DeviceImpl implements Device {
     poolBytes: number,
     fp64Flavor: 'auto' | Fp64Flavor,
     timeBudgetMs: number,
-    makeRuntime: () => Runtime,
+    makeRuntime: () => ProgramRuntime,
     subgroups: SubgroupObservation | null = null,
     host: WebGL2RenderingContext | null = null,
   ) {
@@ -231,7 +230,7 @@ class DeviceImpl implements Device {
       textureOwners.set(memory, this.owner);
       return memory as unknown as Texture;
     }
-    const texture = madeOnDevice(options, () => this.#frames.texture(options));
+    const texture = this.#frames.texture(options);
     textureOwners.set(texture, this.owner);
     return texture;
   }
@@ -470,14 +469,14 @@ ownerInUse.of = () => {
 
 /**
  * Open the owner of a host's kernel calls (change 0071): on the first tier of `prefer` that opens,
- * on a `GPUDevice` the host already has, or on the device of a program runtime. The device's
+ * on a `GPUDevice` or WebGL2 context the host already has. The device's
  * `array()` makes the `Buffer`s its calls take, `fuse()` runs a body's calls as one plan
  * on it, and `dispose()` frees what it made. Two devices in one context are independent, and the
  * process-global `configure()`, `array()` and `fuse()` describe the default owner as before.
  *
  * Exported from `typeshade` and `typeshade/runtime`.
  *
- * @param options - `prefer`, `device` or `runtime`, one of them; instance-local WebGPU `limits`
+ * @param options - `prefer` or `device`, one of them; instance-local WebGPU `limits`
  *   and `features`; `poolBytes`, `fp64Flavor` and
  *   `timeBudgetMs`, the time one chunk of a long kernel may take (change 0074). Omitted
  *   `fp64Flavor` means `'auto'`, resolved from this device without requesting an unrelated adapter.
@@ -490,7 +489,7 @@ export async function createDevice(options: DeviceOptions = {}): Promise<Device>
   const { frames, request, poolBytes, timeBudgetMs, fp64Flavor } = readSettings(options);
   const onHost = (
     gpu: GpuDevice | null,
-    run: () => Runtime,
+    run: () => ProgramRuntime,
     observed: SubgroupObservation | null,
     host: WebGL2RenderingContext | null = null,
   ): Device =>
@@ -519,28 +518,6 @@ export async function createDevice(options: DeviceOptions = {}): Promise<Device>
       options.device as GpuDevice,
       webgpuRuntime(options.device, frames),
       await probe(options.device as GpuDevice),
-    );
-  }
-  if (options.runtime !== undefined) {
-    const rt = options.runtime;
-    if (
-      typeof rt !== 'object' ||
-      rt === null ||
-      typeof rt.device !== 'object' ||
-      rt.device === null
-    )
-      throw new TypeError(
-        'createDevice({ runtime }): runtime takes a runtime from createRuntime().',
-      );
-    if (rt.tier === 'webgl2' || isWebGl2(rt.device))
-      throw new TypeError(
-        'createDevice({ runtime }): runtime takes a WebGPU runtime; on WebGL2 the calls use a context of their own.',
-      );
-    checkCapabilities(rt.device as GpuDevice, request);
-    return onHost(
-      rt.device as GpuDevice,
-      webgpuRuntime(rt.device, frames),
-      await probe(rt.device as GpuDevice),
     );
   }
   const prefer = options.prefer ?? TIERS;
