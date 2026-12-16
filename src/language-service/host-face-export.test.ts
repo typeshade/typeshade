@@ -26,7 +26,7 @@ describe('hostFace from typeshade/language-service', () => {
     expect(face.diagnostics).toEqual([]);
     expect(face.code).toBeDefined();
     expect(face.view).toBeDefined();
-    expect(face.code).toBe(plugin?.code);
+    expect(plugin?.code).toBe(`import 'typeshade/fuse';\n${face.code}`);
     expect(face.view).toBe(pluginView);
     expect(face.code).toContain('typeshade/runtime/internal');
     expect(face.exports?.find((e) => e.name === 'scale')?.kind).toBe('compute');
