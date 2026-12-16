@@ -35,6 +35,7 @@ import {
 } from './compiler/ts/host-face.js';
 import type { HostFace } from './compiler/ts/host-face/contracts.js';
 import { GL_QUERY, resolveGlModule } from './vite-gl-module.js';
+import { CPU_QUERY, resolveCpuModule } from './vite-cpu-module.js';
 import { cpuStubText, resolveCpuStub } from './vite-cpu-stubs.js';
 import { cpuOnlyCallsOf, cpuOnlyRefusal, type RenderedModules } from './vite-cpu-refusal.js';
 import {
@@ -236,7 +237,7 @@ export function typeshade(options: TypeshadeViteOptions = {}): TypeshadeVitePlug
         const stub = resolveCpuStub(packageSources, source, importer);
         if (stub !== undefined) return stub;
       }
-      return resolveGlModule(source, importer);
+      return resolveGlModule(source, importer) ?? resolveCpuModule(source, importer);
     },
     async load(id) {
       const stub = cpuStubText(id);
@@ -244,7 +245,7 @@ export function typeshade(options: TypeshadeViteOptions = {}): TypeshadeVitePlug
         if (id.endsWith('core/cpu-in-build')) flagStubbed = true;
         return stub;
       }
-      if (!GL_QUERY.test(id)) return null;
+      if (!GL_QUERY.test(id) && !CPU_QUERY.test(id)) return null;
       return (await nodeFs()).readFileSync(id.split('?')[0]!, 'utf8');
     },
     generateBundle(_options, bundle) {
@@ -285,10 +286,11 @@ export function typeshade(options: TypeshadeViteOptions = {}): TypeshadeVitePlug
         }
       };
       const wantsGl = GL_QUERY.test(id);
+      const wantsCpu = CPU_QUERY.test(id);
       const known = compiled.get(path);
       let face: HostFace;
       if (
-        wantsGl &&
+        (wantsGl || wantsCpu) &&
         known !== undefined &&
         known.source === code &&
         [...known.reads].every(([file, text]) => readDocument(file) === text)
@@ -305,6 +307,7 @@ export function typeshade(options: TypeshadeViteOptions = {}): TypeshadeVitePlug
             return text;
           },
           glModule: `./${path.split('/').pop()!}?typeshade-gl`,
+          ...(dev ? {} : { cpuModule: `./${path.split('/').pop()!}?typeshade-cpu` }),
           ...(records()
             ? { console: 'gpu' as const }
             : when === 'never'
@@ -325,6 +328,7 @@ export function typeshade(options: TypeshadeViteOptions = {}): TypeshadeVitePlug
         throw new Error(`${path} does not compile:\n${formatBuildErrors(face.diagnostics)}`);
       }
       if (wantsGl) return { code: face.gl ?? 'export {};\n', map: null };
+      if (wantsCpu) return { code: face.cpu ?? 'export default () => ({});\n', map: null };
       if (!dev && !holdsCpuTier(tiers)) cpuOnly.set(path, cpuOnlyExports(face.exports ?? []));
       const viewPath = hostViewPath(path);
       let current: string | undefined;

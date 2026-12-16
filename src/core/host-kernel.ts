@@ -1475,7 +1475,7 @@ export async function runChecked(
     // Each texture as the CPU tier's memory: its own, or an ImageData's copy (change 0077).
     // `tierFit` has checked that the CPU tier reads each one.
     const { memory, stored } = await cpuMemories(k.params, hosts);
-    await run?.flush();
+    await Promise.all([run?.flush(), cpu.load?.()]);
     // The words of the held lengths too: the CPU tier reads the length and writes the new one.
     await syncAll([...states, ...words], run);
     run?.tiers.add(tier);

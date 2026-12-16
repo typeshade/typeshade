@@ -10,3 +10,9 @@ export type { CodegenRuntime };
 export function createCodegenRuntime(opts?: CodegenRuntimeOptions): CodegenRuntime {
   return createRuntimeOver({ B: BUILTINS, L: COMPONENTWISE }, opts);
 }
+
+export function withFullTables(runtime: CodegenRuntime): CodegenRuntime {
+  runtime.B = BUILTINS;
+  runtime.L = COMPONENTWISE;
+  return runtime;
+}

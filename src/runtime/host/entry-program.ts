@@ -39,7 +39,6 @@ import {
 } from './draw-runtimes.js';
 import { slotOf } from '../../core/host-pack-binding.js';
 import { refuseTextureOfOtherDevice } from '../../core/device-mismatch.js';
-import { holdValue } from '../../rhi/cpu.js';
 import type { RhiBuffer, RhiShaderModule, RhiTexture } from '../../rhi/rhi.js';
 import {
   CallBuffer,
@@ -319,7 +318,8 @@ async function onCpuProgram(
   values: Record<string, unknown>,
   wg: readonly [number, number, number],
 ): Promise<void> {
-  const rt = cpuRuntimeOf();
+  const rt = await cpuRuntimeOf();
+  const { holdValue } = await import('../../rhi/cpu.js');
   const pipeline = await pipelineOn(rt, e, () =>
     programOn(rt, callManifestOf(e, 'cpu', cpu)).callPipeline(e.name),
   );
