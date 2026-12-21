@@ -80,11 +80,18 @@ const MEMORY_OPTIONS: RawCompilerOptions = {
   types: [],
 };
 
-function assemble(root: string, open: OpenProject, only: readonly string[] | undefined): ShapeContext {
-  const { program, checker } = open.use((held) => ({ program: held.program, checker: held.checker }));
+function assemble(
+  root: string,
+  open: OpenProject,
+  only: readonly string[] | undefined,
+): ShapeContext {
+  const { program, checker } = open.use((held) => ({
+    program: held.program,
+    checker: held.checker,
+  }));
   const rel = (sf: SourceFile): string =>
     sf.fileName.startsWith(`${root}/`) ? sf.fileName.slice(root.length + 1) : sf.fileName;
-  const all = open.use((held) =>
+  const all = open.use(() =>
     program
       .getSourceFileNames()
       .filter((name) => name.startsWith(`${root}/src/`))

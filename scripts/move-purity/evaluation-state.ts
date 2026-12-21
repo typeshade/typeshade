@@ -68,13 +68,16 @@ export function resolvedDeclaration(symbol: Symbol, st: State): Declaration | un
   for (let step = 0; step < 32 && current.flags & SymbolFlags.Alias; step += 1) {
     current = st.ctx.checker.getAliasedSymbol(current);
   }
-  return current.declarations?.[0];
+  return current.declarations[0]?.resolve();
 }
 
 export function isGlobalName(call: CallExpression | NewExpression, st: State): boolean {
   const root = rootIdentifier(call.expression);
   const symbol = root && st.ctx.checker.getSymbolAtLocation(root);
-  return (symbol?.declarations ?? []).every((d) => !st.ctx.isTracked(d.getSourceFile().fileName));
+  const declarations = (symbol?.declarations ?? []).flatMap((handle) => handle.resolve() ?? []);
+  return declarations.every(
+    (declaration) => !st.ctx.isTracked(declaration.getSourceFile().fileName),
+  );
 }
 
 export const OPERATORS_WITH_EFFECTS = new Set<SyntaxKind>([

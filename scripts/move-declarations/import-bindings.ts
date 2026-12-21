@@ -5,6 +5,7 @@ import {
   isNamedImports,
   isNamespaceImport,
   isStringLiteral,
+  isTypeOnlyImportDeclaration,
 } from 'typescript/ast/is';
 import type { SourceAnalysis, Usage } from './references.js';
 
@@ -32,7 +33,7 @@ export function importStatements(source: SourceFile): ImportStatement[] {
     if (!isImportDeclaration(node) || !isStringLiteral(node.moduleSpecifier)) continue;
     const clause = node.importClause;
     if (clause === undefined) continue;
-    const typeOnly = clause.isTypeOnly;
+    const typeOnly = isTypeOnlyImportDeclaration(clause);
     const bindings: Binding[] = [];
     if (clause.name) {
       const local = clause.name.text;
