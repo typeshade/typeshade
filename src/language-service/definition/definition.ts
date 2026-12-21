@@ -1,11 +1,9 @@
-import { getTouchingPropertyName, SyntaxKind } from 'typescript/ast';
 import { rangeForSpan } from '../positions.js';
 import { AMBIENT_LIB_URI } from '../session/program-paths.js';
 import type { ProgramView } from '../session/program-view.js';
 import type { TypeshadeLocation } from '../types.js';
-import { isStageDecoratorAt } from './decorator-target.js';
 import type { DefinitionSite } from './definition-site.js';
-import { definitionSitesOf } from './definition-sites.js';
+import { definitionEntriesAt } from './definition-entries.js';
 
 export function locationOf(view: ProgramView, site: DefinitionSite): TypeshadeLocation | undefined {
   const uri = view.paths.uriOf(site.path);
@@ -25,8 +23,8 @@ export function getDefinition(
   offset: number,
 ): readonly TypeshadeLocation[] {
   const sourceFile = view.sourceFile(uri);
-  if (sourceFile === undefined || isStageDecoratorAt(sourceFile, offset)) return [];
-  const node = getTouchingPropertyName(sourceFile, offset);
-  if (node.kind === SyntaxKind.SourceFile) return [];
-  return definitionSitesOf(view, node).flatMap((site) => locationOf(view, site) ?? []);
+  if (sourceFile === undefined) return [];
+  return definitionEntriesAt(view, sourceFile, offset).flatMap(
+    (site) => locationOf(view, site) ?? [],
+  );
 }

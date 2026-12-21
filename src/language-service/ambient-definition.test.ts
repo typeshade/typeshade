@@ -5,14 +5,17 @@ import { ScriptTarget, getTextOfJSDocComment } from 'typescript/ast';
 import type { CallExpression, FunctionDeclaration, JSDoc, Node } from 'typescript/ast';
 import { isCallExpression, isFunctionDeclaration } from 'typescript/ast/is';
 import { getNameOfDeclaration } from 'typescript/ast/utils';
-import type { CompilerOptions } from 'typescript/sync';
 import { parseSourceFile } from '../compiler/ts/program/source-file.js';
 import { describe, expect, it } from 'vitest';
 import { bothTake } from '../testing/both-halves.js';
 import { AMBIENT_LIB_FILE_TEXT, SHADE_DTS } from './ambient.js';
 import { createTypeshadeLanguageService } from './service.js';
-import { TypeshadeHost } from './host.js';
 import { docOfDeclaration } from '../testing/ambient-function-docs.js';
+import {
+  inAmbientProgram,
+  preEmitDiagnosticTexts,
+  withBareLibrary,
+} from '../testing/ambient-program.js';
 
 const LIB_URI = '/ext/lib.typeshade.d.ts';
 const REFERENCE_LINE = '/// <reference no-default-lib="true"/>';
@@ -92,22 +95,32 @@ describe('F12 in a shipped editor lands in the ambient file, on one declaration'
   });
 
   it('the location at a call is the declaration that getResolvedSignature gives', () => {
-    const host = new TypeshadeHost({ ambientLib: AMBIENT_LIB_FILE_TEXT, ambientLibUri: LIB_URI });
-    host.openDocument(MAIN, PROGRAM);
-    const languageService = ts.createLanguageService(host, ts.createDocumentRegistry());
-    const program = languageService.getProgram()!;
-    const checker = program.getTypeChecker();
-    const sourceFile = program.getSourceFile(MAIN)!;
-    for (const name of ['normalize', 'mix', 'vec3']) {
-      const call = (function find(node: Node): CallExpression | undefined {
-        if (isCallExpression(node) && node.expression.getText(sourceFile) === name) return node;
-        return node.forEachChild(find);
-      })(sourceFile)!;
-      const declaration = checker.getResolvedSignature(call)!.declaration!;
-      const resolvedAt = getNameOfDeclaration(declaration)!.getStart();
+    const resolvedAt = inAmbientProgram(
+      PROGRAM,
+      MAIN,
+      (view) => {
+        const sourceFile = view.sourceFile(MAIN)!;
+        return new Map(
+          ['normalize', 'mix', 'vec3'].map((name) => {
+            const call = (function find(node: Node): CallExpression | undefined {
+              if (isCallExpression(node) && node.expression.getText(sourceFile) === name) {
+                return node;
+              }
+              return node.forEachChild(find);
+            })(sourceFile)!;
+            const declaration = view.checker
+              .getResolvedSignature(call)!
+              .declaration!.resolve(view.project)!;
+            return [name, getNameOfDeclaration(declaration)!.getStart()];
+          }),
+        );
+      },
+      AMBIENT_LIB_FILE_TEXT,
+    );
+    for (const [name, at] of resolvedAt) {
       const defs = definitionsAt(service, MAIN, PROGRAM, `${name}(`);
       expect(defs, name).toHaveLength(1);
-      expect(service.offsetAt(LIB_URI, defs[0]!.range.start), name).toBe(resolvedAt);
+      expect(service.offsetAt(LIB_URI, defs[0]!.range.start), name).toBe(at);
     }
   });
 
@@ -235,25 +248,13 @@ describe('the file that F12 opens', () => {
 
   it('shows no diagnostic to TypeScript with noLib and no type packages', () => {
     const fileName = '/ext/lib.typeshade.d.ts';
-    const options: CompilerOptions = {
-      target: ScriptTarget.ES2020,
-      noLib: true,
-      types: [],
-      noEmit: true,
-    };
-    const host = ts.createCompilerHost(options);
-    const read = host.getSourceFile.bind(host);
-    host.getSourceFile = (name, languageVersion, ...rest) =>
-      name === fileName
-        ? parseSourceFile(name, AMBIENT_LIB_FILE_TEXT)
-        : read(name, languageVersion, ...rest);
-    const fileExists = host.fileExists.bind(host);
-    host.fileExists = (name) => name === fileName || fileExists(name);
-    const program = ts.createProgram([fileName], options, host);
-    const diagnostics = ts.getPreEmitDiagnostics(program);
-    expect(diagnostics.map((d) => ts.flattenDiagnosticMessageText(d.messageText, '\n'))).toEqual(
-      [],
+    const diagnostics = withBareLibrary(
+      fileName,
+      AMBIENT_LIB_FILE_TEXT,
+      { target: ScriptTarget.ES2020 },
+      (project) => preEmitDiagnosticTexts(project, fileName),
     );
+    expect(diagnostics).toEqual([]);
   });
 });
 

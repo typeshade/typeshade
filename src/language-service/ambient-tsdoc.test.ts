@@ -15,9 +15,9 @@ import {
   isVariableStatement,
 } from 'typescript/ast/is';
 import { SymbolFlags } from 'typescript/sync';
-import type { CompilerOptions, Symbol } from 'typescript/sync';
 import { parseSourceFile } from '../compiler/ts/program/source-file.js';
 import { describe, expect, it } from 'vitest';
+import { withBareLibrary } from '../testing/ambient-program.js';
 import { bothTake } from '../testing/both-halves.js';
 import { AMBIENT_LIB_FILE_TEXT, SHADE_DTS, WGSL_BUILTIN_NAMES } from './ambient.js';
 import {
@@ -334,21 +334,14 @@ describe('the notice of the specification at the head of the file', () => {
 
   it('f32Tag has no documentation', () => {
     const fileName = '/shade.d.ts';
-    const options: CompilerOptions = { noLib: true, types: [], noEmit: true };
-    const host = ts.createCompilerHost(options);
-    const read = host.getSourceFile.bind(host);
-    host.getSourceFile = (name, languageVersion, ...rest) =>
-      name === fileName ? parseSourceFile(name, SHADE_DTS) : read(name, languageVersion, ...rest);
-    const fileExists = host.fileExists.bind(host);
-    host.fileExists = (name) => name === fileName || fileExists(name);
-    const program = ts.createProgram([fileName], options, host);
-    const checker = program.getTypeChecker();
-    const file = program.getSourceFile(fileName)!;
-    const symbolOf = (name: string): Symbol =>
-      checker
+    withBareLibrary(fileName, SHADE_DTS, {}, (project) => {
+      const { checker, program } = project;
+      const file = program.getSourceFile(fileName)!;
+      const f32Tag = checker
         .getSymbolsInScope(file, SymbolFlags.Value | SymbolFlags.Type)
-        .find((s) => s.name === name)!;
-    expect(symbolOf('f32Tag').getDocumentationComment(checker)).toEqual([]);
-    expect(symbolOf('f32Tag').getJsDocTags(checker)).toEqual([]);
+        .find((s) => s.name === 'f32Tag')!;
+      expect(checker.getDocumentationCommentOfSymbol(f32Tag)).toBe('');
+      expect(checker.getJsDocTagsOfSymbol(f32Tag)).toEqual([]);
+    });
   });
 });

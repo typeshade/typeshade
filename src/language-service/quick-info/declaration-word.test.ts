@@ -67,6 +67,7 @@ const WORDS: readonly (readonly [string, number, string])[] = [
   ['Exported }', 0, '(alias) const Exported: 0.5\nexport Exported'],
   ['Outer.Inner', 0, 'namespace Outer'],
   ['Named {', 0, '(local class) Named'],
+  ['"shaders"', 1, 'module "shaders"'],
   ['disposable =', 0, 'using disposable: Point'],
 ];
 

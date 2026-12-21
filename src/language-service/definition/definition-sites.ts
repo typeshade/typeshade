@@ -125,6 +125,7 @@ export function definitionSitesOf(
   node: Node,
   located?: Symbol,
 ): readonly DefinitionSite[] {
+  if (node.kind === SyntaxKind.SourceFile) return [];
   if (node.kind === SyntaxKind.ReturnKeyword) {
     const owner = enclosingFunction(node);
     return owner === undefined ? [] : [siteOfDeclaration(owner)];

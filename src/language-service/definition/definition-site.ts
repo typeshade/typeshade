@@ -5,6 +5,7 @@ export interface DefinitionSite {
   readonly path: string;
   readonly start: number;
   readonly length: number;
+  readonly declaration: Node;
 }
 
 export function siteOfDeclaration(declaration: Node): DefinitionSite {
@@ -12,5 +13,5 @@ export function siteOfDeclaration(declaration: Node): DefinitionSite {
   const name = getNameOfDeclaration(declaration as Parameters<typeof getNameOfDeclaration>[0]);
   const target = name ?? declaration;
   const start = target.getStart(sourceFile);
-  return { path: sourceFile.fileName, start, length: target.getEnd() - start };
+  return { path: sourceFile.fileName, start, length: target.getEnd() - start, declaration };
 }

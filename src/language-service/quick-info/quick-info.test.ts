@@ -63,7 +63,9 @@ describe('an imported name', () => {
 
 describe('a call', () => {
   it('shows the first of an overloaded value and how many more there are', () => {
-    expect(quickInfoOf('f32(l')?.display).toBe('function f32(x: number | bool): f32 (+1 overload)');
+    expect(quickInfoOf('f32(l')?.display).toBe(
+      'function f32(value: number | bool): f32 (+1 overload)',
+    );
   });
 });
 
