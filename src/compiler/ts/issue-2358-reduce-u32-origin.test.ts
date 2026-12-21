@@ -13,6 +13,20 @@ export function fs(p: builtin<"position">): location<0, vec4> {
 }
 `;
 
+const typedReceiver = (decl: string): string => `"use typeshade";
+const wrapping = (a: u32, w: u32) => 3000000000 | 0;
+
+function g(ws: array<u32, 3>): f32 {
+	${decl}
+	return f32(acc);
+}
+
+@fragment
+export function fs(p: builtin<"position">): location<0, vec4> {
+	return vec4(g(array<u32, 3>(u32(1), u32(2), u32(3))), 0., 0., 1.);
+}
+`;
+
 const stemsOf = (lines: readonly string[]): string[] =>
   lines.map((l) => l.slice(0, l.indexOf(' Write "') < 0 ? undefined : l.indexOf(' Write "')));
 
@@ -97,5 +111,62 @@ describe('issue 2358 item 4: a reduce result of u32 operands', () => {
     const sentences = [WRAPS('acc', '/'), WRAPS('acc', 'f32()')];
     expect(stemsOf(h.compiler)).toEqual(sentences);
     expect(stemsOf(h.editor)).toEqual(sentences);
+  });
+
+  it.each([
+    [
+      'an element of a wrapping receiver',
+      'const t = 3000000000 | 0; const xs = [t, t]; const acc = xs.reduce((a, x) => x, u32(0));',
+    ],
+    [
+      'an element of a wrapping receiver joined to the accumulator',
+      'const t = 3000000000 | 0; const xs = [t, t]; const acc = xs.reduce((a, x) => a | x, u32(0));',
+    ],
+    [
+      'an element of a wrapping receiver held in let',
+      'let t = 3000000000 | 0; let xs = [t, t]; const acc = xs.reduce((a, x) => x, u32(0));',
+    ],
+    [
+      'the array parameter of a wrapping receiver',
+      'const t = 3000000000 | 0; const xs = [t, t]; const acc = xs.reduce((a, x, i, arr) => arr[i], u32(0));',
+    ],
+  ])('refuses %s in both halves', (_name, decl) => {
+    const h = bothHalves(program(decl));
+    expect(stemsOf(h.compiler)).toEqual([UNPROVEN('acc', 'f32()')]);
+    expect(stemsOf(h.editor)).toEqual([UNPROVEN('acc', 'f32()')]);
+  });
+
+  it.each([
+    [
+      'proven elements',
+      'const xs = [u32(1), u32(2)]; const acc = xs.reduce((a, x) => a | x, u32(0));',
+    ],
+    ['the index parameter', 'const acc = words.list.reduce((a, w, i) => a + u32(i), u32(0));'],
+    ['a typed u32 sum', 'const acc = words.list.reduce((a, w) => a + 3000000000, u32(0));'],
+  ])('takes %s in both halves', (_name, decl) => {
+    expect(bothTake(program(decl)).hover('acc')).toContain('u32');
+  });
+
+  it.each([
+    ['a wrapping return', 'const acc = ws.reduce((a, w) => 3000000000 | 0, u32(0));'],
+    [
+      'a wrapping block return',
+      'const acc = ws.reduce((a, w) => { return 3000000000 | 0; }, u32(0));',
+    ],
+    ['a wrapping return without an initial', 'const acc = ws.reduce((a, w) => 3000000000 | 0);'],
+    ['a named wrapping callback', 'const acc = ws.reduce(wrapping, u32(0));'],
+  ])('refuses %s of a typed receiver in both halves', (_name, decl) => {
+    const h = bothHalves(typedReceiver(decl));
+    expect(stemsOf(h.compiler)).toEqual([WRAPS('acc', 'f32()')]);
+    expect(stemsOf(h.editor)).toEqual([WRAPS('acc', 'f32()')]);
+  });
+
+  it.each([
+    ['a | w', 'const acc = ws.reduce((a, w) => a | w, u32(0));'],
+    ['a + 3000000000', 'const acc = ws.reduce((a, w) => a + 3000000000, u32(0));'],
+    ['a | w without an initial', 'const acc = ws.reduce((a, w) => a | w);'],
+    ['a | arr[i]', 'const acc = ws.reduce((a, w, i, arr) => a | arr[i], u32(0));'],
+  ])('takes %s of a typed receiver in both halves', (_name, decl) => {
+    expect(bothTake(typedReceiver(decl)).hover('acc')).toContain('u32');
   });
 });

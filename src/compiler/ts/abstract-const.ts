@@ -93,7 +93,7 @@ import { builtinReadingsOf } from './abstract-const/builtin-readings.js';
 import * as flow from './abstract-const/reaching.js';
 import { heldWraps, readsNegativeAsWgsl } from './abstract-const/held-use.js';
 import { declarationOf } from './abstract-const/declaration-of.js';
-import { reduceCallbackReturns, typedNode, untypedConstant } from './abstract-const/typed-node.js';
+import { reduceReads, typedNode, untypedConstant } from './abstract-const/typed-node.js';
 export { declaredWithoutType } from './abstract-const/typed-node.js';
 import { divisionEdits as buildDivisionEdits } from './remedies/candidates.js';
 import { NO_DIVISION } from './remedies/contracts.js';
@@ -3080,9 +3080,9 @@ function readingsAt(n: ts.Expression, sourceFile: ts.SourceFile, w: ReadingWalk)
     const name = member.access.name.text;
     const object = skipParenNodes(member.access.expression);
     const m = memberOfAccess(member.access, sourceFile);
-    if (m === 'value') return [];
-    const reduced = reduceCallbackReturns(n, m);
+    const reduced = reduceReads(n, m);
     if (reduced !== undefined) return unpicked(arms(reduced));
+    if (m === 'value') return [];
     if (m !== undefined && !ts.isSetAccessorDeclaration(m)) {
       const callable = ts.isMethodDeclaration(m) || ts.isMethodSignature(m);
       if (member.getter === callable) return unproven();

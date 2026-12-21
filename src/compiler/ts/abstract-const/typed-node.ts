@@ -1,4 +1,5 @@
 import ts from 'typescript';
+import { calleeAt } from './callee-at.js';
 import { declarationOf } from './declaration-of.js';
 import { returnsOf, skipParenNodes, writtenTypeText } from './written-syntax.js';
 
@@ -36,21 +37,29 @@ export function typedNode(node: ts.Expression): boolean {
   return false;
 }
 
-export function reduceCallbackReturns(
+function callbackBodyOf(callback: ts.Expression): ts.ConciseBody | undefined {
+  const f = skipParenNodes(callback);
+  if (ts.isArrowFunction(f) || ts.isFunctionExpression(f)) return f.body;
+  return ts.isIdentifier(f) ? calleeAt(f.text, f)?.body : undefined;
+}
+
+export function reduceReads(
   call: ts.Expression,
-  member: unknown,
+  receiverMember: ts.Node | 'value' | undefined,
 ): readonly ts.Expression[] | undefined {
   if (
-    member !== undefined ||
     !ts.isCallExpression(call) ||
     !ts.isPropertyAccessExpression(call.expression) ||
-    call.expression.name.text !== 'reduce' ||
-    call.arguments.length !== 2 ||
-    !typedNode(call.arguments[1]!)
+    call.expression.name.text !== 'reduce'
   ) {
     return undefined;
   }
-  const callback = skipParenNodes(call.arguments[0]!);
-  if (!ts.isArrowFunction(callback) && !ts.isFunctionExpression(callback)) return undefined;
-  return ts.isBlock(callback.body) ? returnsOf(callback.body) : [callback.body];
+  const [callback, initial, ...rest] = call.arguments;
+  const declaredMethod = typeof receiverMember === 'object';
+  const typedStart = receiverMember === 'value' || (initial !== undefined && typedNode(initial));
+  if (declaredMethod || callback === undefined || rest.length > 0 || !typedStart) return undefined;
+  const body = callbackBodyOf(callback);
+  if (body === undefined) return undefined;
+  const returns = ts.isBlock(body) ? returnsOf(body) : [body];
+  return [...returns, call.expression.expression, ...(initial === undefined ? [] : [initial])];
 }
