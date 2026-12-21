@@ -12,7 +12,7 @@ import {
   isIdentifier,
   isPropertyAccessExpression,
 } from 'typescript/ast/is';
-import { TypeFlags } from 'typescript/sync';
+import { TypeFlags, isUnionType } from 'typescript/sync';
 import type { Checker } from 'typescript/sync';
 import type { Finding, ShapeContext } from '../types.js';
 import { declaredTypeOf, lineOf } from './declared-type.js';
@@ -55,7 +55,7 @@ const isAbsent = (expression: Expression): boolean =>
 
 function isBooleanLike(checker: Checker, expression: Expression): boolean {
   const type = checker.getNonNullableType(checker.getTypeAtLocation(expression));
-  const parts = type.isUnion() ? type.types : [type];
+  const parts = isUnionType(type) ? type.getTypes() : [type];
   return parts.some((part) => (part.flags & TypeFlags.BooleanLike) !== 0);
 }
 

@@ -17,6 +17,7 @@ import {
   isNamedImports,
   isSourceFile,
   isStringLiteral,
+  isTypeOnlyImportDeclaration,
 } from 'typescript/ast/is';
 import type { Checker } from 'typescript/sync';
 
@@ -32,7 +33,7 @@ export interface ImportEdge {
 function importIsTypeOnly(node: ImportDeclaration): boolean {
   const clause = node.importClause;
   if (clause === undefined) return false;
-  if (clause.isTypeOnly) return true;
+  if (isTypeOnlyImportDeclaration(clause)) return true;
   if (clause.name !== undefined) return false;
   const bindings = clause.namedBindings;
   if (bindings === undefined || !isNamedImports(bindings)) return false;
@@ -48,7 +49,9 @@ function exportIsTypeOnly(node: ExportDeclaration): boolean {
 
 function targetOf(checker: Checker, specifier: Expression): SourceFile | undefined {
   const symbol = checker.getSymbolAtLocation(specifier);
-  return symbol?.declarations?.find(isSourceFile);
+  return symbol?.declarations
+    .map((declaration) => declaration.resolve())
+    .find((node) => node !== undefined && isSourceFile(node));
 }
 
 const lineIn = (source: SourceFile, node: Node): number =>

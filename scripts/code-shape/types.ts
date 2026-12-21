@@ -1,5 +1,6 @@
 import type { SourceFile } from 'typescript/ast';
 import type { Checker, Program } from 'typescript/sync';
+import type { OpenProject } from '../../src/compiler/ts/program/open-project.js';
 
 export type SignalName = 'layer' | 'breadth' | 'home' | 'cohesion' | 'ownership';
 
@@ -23,6 +24,7 @@ export interface Finding {
 
 export interface ShapeContext {
   root: string;
+  open: OpenProject;
   program: Program;
   checker: Checker;
   analysed: readonly SourceFile[];
