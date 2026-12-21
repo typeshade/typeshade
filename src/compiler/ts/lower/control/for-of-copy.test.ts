@@ -68,6 +68,16 @@ describe('for-of over xs.slice() iterates a copy (issue #2466, Rule 8.8)', () =>
       'let s = 0.0; for (const v of (g.slice())) { g[1] = u32(9); s += f32(v); } return s;',
     ],
     [
+      'a loop over a copy as the unbraced body of an outer loop',
+      MODULE,
+      'let s = 0.0; for (let k = 0; k < 2; k++) for (const v of g.slice()) { g[1] = g[1] + u32(5); s += f32(v); } return s;',
+    ],
+    [
+      'a field of a local object as the source',
+      'class Q { a: array<f32, 2> = [1.0, 2.0]; }',
+      'const q = new Q(); let s = 0.0; for (const v of q.a.slice()) { q.a[1] = 9.0; s += v; } return s;',
+    ],
+    [
       'a loop too long to unroll',
       '',
       `let a = [${Array.from({ length: 64 }, (_, i) => `${i}.0`).join(', ')}]; let s = 0.0; for (const v of a.slice()) { a[63] = 1000.0; s += v; } return s;`,
@@ -114,7 +124,9 @@ describe('for-of over xs.slice() iterates a copy (issue #2466, Rule 8.8)', () =>
   });
 
   it('takes no copy for the source itself', () => {
-    const { result } = bothTake(program(MODULE, agreeing[10]![2]));
+    const { result } = bothTake(
+      program(MODULE, agreeing.find(([what]) => what.startsWith('the source itself'))![2]),
+    );
     expect(result.wgsl ?? '').not.toContain('_copy');
   });
 
@@ -127,6 +139,31 @@ describe('for-of over xs.slice() iterates a copy (issue #2466, Rule 8.8)', () =>
     );
     expect(result.wgsl ?? '').toMatch(/var _copy\w*: array<u32, 2> = buf;/);
     expect(result.wgsl ?? '').not.toMatch(/= buf\[\w+\];/);
+  });
+
+  it('takes no copy of a read-only storage array, which nothing writes', () => {
+    for (const size of [4, 64]) {
+      const { result } = bothTake(
+        program(
+          `declare const B: storage<array<f32, ${size}>, "read">;`,
+          'let s = 0.0; for (const v of B.slice()) { s += v; } return s;',
+        ),
+      );
+      expect(result.wgsl ?? '').not.toContain('_copy');
+      const glsl = result.glsl?.fragment ?? '';
+      expect(glsl).toContain('_sfetch(B, ');
+      expect(glsl).not.toMatch(/\bB\[/);
+    }
+  });
+
+  it('takes no copy of a uniform array, which nothing writes', () => {
+    const { result } = bothTake(
+      program(
+        'declare const U: uniform<array<vec4f, 4>>;',
+        'let s = 0.0; for (const v of U.slice()) { s += v.x; } return s;',
+      ),
+    );
+    expect(result.wgsl ?? '').not.toContain('_copy');
   });
 
   it('still refuses the other copies in a for-of head', () => {
