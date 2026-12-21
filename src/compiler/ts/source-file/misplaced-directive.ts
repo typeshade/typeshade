@@ -17,18 +17,20 @@ export function reportMisplacedDirective(
   sourceFile: SourceFile,
   directive: ExpressionStatement,
   diagnostics: TsCompilerDiagnostic[],
+  fileName: string = sourceFile.fileName,
 ): void {
   const first = sourceFile.statements[0];
   if (first === undefined || first === directive) return;
-  diagnostics.push(
-    makeDiagnostic(
+  diagnostics.push({
+    ...makeDiagnostic(
       sourceFile,
       directive,
       `"${USE_TYPESHADE}" must be the file's first statement: here it follows ${describeStatement(first)}, ` +
         `so TypeScript reads it as an ordinary string and not as a directive. Move it to the top of the file.`,
       TS_CODES.MISPLACED_DIRECTIVE,
     ),
-  );
+    fileName,
+  });
 }
 
 function describeStatement(stmt: Statement): string {

@@ -131,3 +131,19 @@ describe('touchingNodeAtPosition at the end of a name', () => {
     expect(isIdentifier(node) && node.text).toBe('bc');
   });
 });
+
+describe('the line starts of a text', () => {
+  it('answers 20000 positions of a 3000 line text in well under a second', () => {
+    const text = Array.from({ length: 3000 }, (_, i) => `const v${i} = ${i};`).join('\n');
+    const started = performance.now();
+    for (let i = 0; i < 20000; i++) positionAt(text, (i * 37) % text.length);
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
+
+  it('breaks a line at U+2028 and U+2029 and clamps before them', () => {
+    const text = 'ab\u2028cd\u2029ef';
+    expect(positionAt(text, 3)).toEqual({ line: 1, character: 0 });
+    expect(positionAt(text, 6)).toEqual({ line: 2, character: 0 });
+    expect(clampPosition(text, 0, 99)).toEqual({ line: 0, character: 2 });
+  });
+});

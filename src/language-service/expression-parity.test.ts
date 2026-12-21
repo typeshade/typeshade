@@ -1,6 +1,5 @@
 // Verifies: Rule 12.7 (docs/language-design.md; traced in reqs/).
 
-import { analyzedTreeOf } from '../compiler/ts/source-file/analyzed-tree.js';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
@@ -19,7 +18,7 @@ import {
 import { TypeFlags } from 'typescript/sync';
 import type { Checker, Type, TypeReference } from 'typescript/sync';
 import { SHADE_FILES } from '../../examples/_example-file.js';
-import { compileTsSource } from '../compiler/ts/source-file.js';
+import { compileTsProgram } from '../compiler/ts/source-file.js';
 import type { ShaderType } from '../core/ir/types.js';
 import { SHADE_DTS } from './ambient.js';
 import { optionalInner, optionalAbsence } from '../compiler/ts/optional.js';
@@ -235,8 +234,10 @@ function firstDivergences(
   const divergences: Divergence[] = [];
   let compared = 0;
   for (const { uri, text } of programs) {
-    const result = compileTsSource(text, { fileName: uri, readDocument: readRoot });
-    const written = analyzedTreeOf(result);
+    const { result, sourceFile: written } = compileTsProgram(text, {
+      fileName: uri,
+      readDocument: readRoot,
+    });
     const host = new TypeshadeHost({ ambientLib, readDocument: readRoot });
     host.openDocument(uri, text);
     const program = ts.createLanguageService(host, registry).getProgram()!;

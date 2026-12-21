@@ -10,7 +10,13 @@ export interface LinkedCompile {
   readonly symbols: readonly DeclaredSymbol[];
 }
 
+export interface ProjectedAnnotations {
+  readonly starts: readonly number[];
+  readonly lengths: readonly number[];
+}
+
 export type ProgramOptions = CompileTsSourceOptions & {
+  readonly projection?: ProjectedAnnotations | undefined;
   readonly roots?: readonly LinkRoot[] | undefined;
   readonly unit?: SourceUnit | undefined;
 };

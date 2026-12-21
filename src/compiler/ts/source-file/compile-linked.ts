@@ -57,7 +57,7 @@ export function compileLinked(
     if (!f.kept) continue;
     const late = directiveStatementOf(f.sourceFile);
     if (late !== undefined) {
-      reportMisplacedDirective(f.sourceFile, late, diagnostics);
+      reportMisplacedDirective(f.sourceFile, late, diagnostics, f.name);
     }
   }
 
@@ -96,6 +96,7 @@ function compileLinkedText(
       compileText(linked.source, {
         ...options,
         unit,
+        projection: undefined,
         readDocument: undefined,
         resolveImport: undefined,
         roots: undefined,
@@ -154,6 +155,7 @@ function compileLinkedText(
     optionsKey: JSON.stringify(options, (key, value: unknown) =>
       typeof value === 'function' ||
       key === 'unit' ||
+      key === 'projection' ||
       key === 'roots' ||
       key === 'fileName' ||
       key === 'emit'
@@ -165,6 +167,7 @@ function compileLinkedText(
         ...options,
         fileName: file.name,
         unit: undefined,
+        projection: undefined,
         roots: undefined,
         emit: false,
       }).result.diagnostics,

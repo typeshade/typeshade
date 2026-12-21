@@ -1,15 +1,11 @@
 import { TS_CODES } from '../compiler/ts/codes.js';
-import {
-  isAbstractDivisionRefusal,
-  markProjectedAnnotations,
-  markProjectedReader,
-} from '../compiler/ts/abstract-const.js';
+import { isAbstractDivisionRefusal, markProjectedReader } from '../compiler/ts/abstract-const.js';
 import { relatedSitesOf } from '../compiler/ts/diagnostic.js';
 import type { SourceFile } from 'typescript/ast';
 import type { Program } from 'typescript/sync';
 import { emitModule } from '../core/backends/wgsl.js';
 import { emitGlslModule, emitGlslStages } from '../core/backends/glsl.js';
-import { compileTsSource, type CompileTsSourceResult } from '../compiler/ts/source-file.js';
+import { compileTsProgram, type CompileTsSourceResult } from '../compiler/ts/source-file.js';
 import type { ImportHooks } from '../compiler/ts/link.js';
 import { AMBIENT_LIB_URI, TypeshadeHost, type TypeshadeLanguageServiceHost } from './host.js';
 import { normalizeSourcePath } from '../compiler/ts/specifier.js';
@@ -54,17 +50,19 @@ export type {
 export type { TypeshadeLanguageServiceHost } from './host.js';
 export { AMBIENT_LIB_URI } from './host.js';
 
-export const analyzeSourceFile: AnalyzeSourceFile = (sourceFile, imports) =>
-  compileTsSource(sourceFile.text, {
+export const analyzeSourceFile: AnalyzeSourceFile = (sourceFile, imports, projection) =>
+  compileTsProgram(sourceFile.text, {
     fileName: sourceFile.fileName,
     requireDirective: true,
     emit: false,
+    projection,
     ...imports,
   });
 
 interface DocumentCacheEntry {
   readonly key: string;
   readonly analysis: CompileTsSourceResult;
+  readonly tree: SourceFile;
   diagnostics?: readonly TypeshadeDiagnostic[];
 }
 /**
@@ -138,8 +136,10 @@ export function createTypeshadeLanguageServiceWith(
     for (const open of tsHost.openUris()) {
       if (open === uri || !dependenciesOf(open).includes(declaringUri)) continue;
       const sourceFile = sourceFileOf(open);
-      if (sourceFile !== undefined)
-        out.push({ uri: open, analysis: entryOf(open, sourceFile).analysis });
+      if (sourceFile !== undefined) {
+        const { analysis, tree } = entryOf(open, sourceFile);
+        out.push({ uri: open, analysis, tree });
+      }
     }
     return out;
   }
@@ -149,7 +149,9 @@ export function createTypeshadeLanguageServiceWith(
     const sourceFile = sourceFileOf(uri);
     return sourceFile === undefined
       ? undefined
-      : { uri: sourceFile.fileName, analysis: entryOf(sourceFile.fileName, sourceFile).analysis };
+      : (({ analysis, tree }) => ({ uri: sourceFile.fileName, analysis, tree }))(
+          entryOf(sourceFile.fileName, sourceFile),
+        );
   }
 
   function entryOf(uri: string, sourceFile: SourceFile): DocumentCacheEntry {
@@ -157,13 +159,14 @@ export function createTypeshadeLanguageServiceWith(
     const cached = cache.get(uri);
     if (cached && cached.key === key) return cached;
     const projection = tsHost.projectionOf(uri);
-    if (projection !== undefined)
-      markProjectedAnnotations(
-        sourceFile,
-        projection.insertionStarts(),
-        projection.insertionLengths(),
-      );
-    const entry: DocumentCacheEntry = { key, analysis: analyze(sourceFile, imports) };
+    const analyzed = analyze(
+      sourceFile,
+      imports,
+      projection === undefined
+        ? undefined
+        : { starts: projection.insertionStarts(), lengths: projection.insertionLengths() },
+    );
+    const entry: DocumentCacheEntry = { key, analysis: analyzed.result, tree: analyzed.sourceFile };
     cache.set(uri, entry);
     return entry;
   }
@@ -174,7 +177,7 @@ export function createTypeshadeLanguageServiceWith(
       sourceFile,
       getTypeScriptDiagnostics(languageService, sourceFile, uri),
       getTypeshadeDiagnostics(entry.analysis, sourceFile, uri),
-      options.merge === false ? undefined : entry.analysis,
+      options.merge === false ? undefined : { result: entry.analysis, tree: entry.tree },
       languageService.getProgram()?.getTypeChecker(),
     ).sort(byDocumentOrder);
     const own = entry.diagnostics;
@@ -241,10 +244,18 @@ export function createTypeshadeLanguageServiceWith(
       const sourceFile = sourceFileOf(uri);
       if (!sourceFile) return undefined;
       const offset = offsetAt(sourceFile.text, position);
-      return getHover(languageService, sourceFile, uri, offset, entryOf(uri, sourceFile).analysis, {
-        linking: (declaringUri) => programsLinking(sourceFile.fileName, declaringUri),
-        of: (other) => programOf(other),
-      });
+      return getHover(
+        languageService,
+        sourceFile,
+        uri,
+        offset,
+        entryOf(uri, sourceFile).analysis,
+        entryOf(uri, sourceFile).tree,
+        {
+          linking: (declaringUri) => programsLinking(sourceFile.fileName, declaringUri),
+          of: (other) => programOf(other),
+        },
+      );
     },
 
     getDefinition(uri, position) {

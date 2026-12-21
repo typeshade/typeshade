@@ -1,6 +1,5 @@
 // Implements: Rule 12.7
 
-import { analyzedTreeOf } from '../compiler/ts/source-file/analyzed-tree.js';
 import { SyntaxKind } from 'typescript/ast';
 import type {
   ArrowFunction,
@@ -35,7 +34,7 @@ import {
 } from 'typescript/ast/is';
 import { parseSourceFile } from '../compiler/ts/program/source-file.js';
 import type { ShaderType } from '../core/ir/types.js';
-import { compileTsSource } from '../compiler/ts/source-file.js';
+import { compileTsProgram, type CompileTsSourceResult } from '../compiler/ts/source-file.js';
 import type { ImportHooks } from '../compiler/ts/link.js';
 import { inferredReturnAt } from '../compiler/ts/symbols.js';
 import { authorTypeText } from '../compiler/ts/context.js';
@@ -132,14 +131,15 @@ export function planInsertions(text: string, fileName: string, imports?: ImportH
   ) {
     return [];
   }
-  let analysis: ReturnType<typeof compileTsSource>;
+  let analysis: CompileTsSourceResult;
+  let tree: SourceFile;
   try {
-    analysis = compileTsSource(text, {
+    ({ result: analysis, sourceFile: tree } = compileTsProgram(text, {
       fileName,
       requireDirective: true,
       emit: false,
       ...imports,
-    });
+    }));
   } catch {
     return [];
   }
@@ -155,25 +155,25 @@ export function planInsertions(text: string, fileName: string, imports?: ImportH
       fieldTypes.set(symbol.start, symbol.type);
   }
   const out: Insertion[] = [];
-  for (const name of fieldCandidates(analyzedTreeOf(analysis))) {
-    const type = fieldTypes.get(name.getStart(analyzedTreeOf(analysis)));
+  for (const name of fieldCandidates(tree)) {
+    const type = fieldTypes.get(name.getStart(tree));
     const spelled =
       type === undefined || (type.kind !== 'scalar' && type.kind !== 'f64')
         ? sizedArraySpelling(type, name.parent)
         : memberSpelling(type);
     if (spelled !== undefined) out.push({ at: name.getEnd(), text: `: ${spelled}` });
   }
-  for (const name of candidates(analyzedTreeOf(analysis))) {
-    const type = byNameStart.get(name.getStart(analyzedTreeOf(analysis)));
+  for (const name of candidates(tree)) {
+    const type = byNameStart.get(name.getStart(tree));
     const spelled = type === undefined ? undefined : ambientSpelling(type);
     if (spelled !== undefined) out.push({ at: name.getEnd(), text: `: ${spelled}` });
   }
-  for (const name of listCandidates(analyzedTreeOf(analysis))) {
-    const at = name.getStart(analyzedTreeOf(analysis));
+  for (const name of listCandidates(tree)) {
+    const at = name.getStart(tree);
     const spelled = sizedArraySpelling(byNameStart.get(at) ?? fieldTypes.get(at), undefined);
     if (spelled !== undefined) out.push({ at: name.getEnd(), text: `: ${spelled}` });
   }
-  const sf = analyzedTreeOf(analysis);
+  const sf = tree;
   for (const fn of functionCandidates(sf)) {
     const lowered = stageDeclarationOfFunction(fn) ?? fn;
     const type = inferredReturnAt(sf, lowered.getStart(sf));

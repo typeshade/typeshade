@@ -34,7 +34,6 @@ export function pureAliasSpecifier(sf: SourceFile): string | undefined {
     !star.isTypeOnly &&
     star.exportClause === undefined &&
     star.attributes === undefined &&
-    star.assertClause === undefined &&
     star.moduleSpecifier !== undefined &&
     isStringLiteral(star.moduleSpecifier)
     ? star.moduleSpecifier.text

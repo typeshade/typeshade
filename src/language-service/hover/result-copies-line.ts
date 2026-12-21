@@ -1,5 +1,4 @@
 import type { Node, SignatureDeclaration, SourceFile } from 'typescript/ast';
-import { analyzedTreeOf } from '../../compiler/ts/source-file/analyzed-tree.js';
 import {
   isCallExpression,
   isClassElement,
@@ -38,12 +37,13 @@ export function resultCopiesLine(
   uri: string,
   sourceFile: SourceFile,
   analysis: CompileTsSourceResult,
+  tree: SourceFile,
   struct: StructNames,
 ): string | undefined {
   if (!isIdentifier(node)) return undefined;
   const def = defs.find((d) => d.fileName === uri);
   if (def === undefined) return undefined;
-  const table = analyzedTreeOf(analysis);
+  const table = tree;
   const at = def.textSpan.start;
   const fn = resultCopiesAt(table, at);
   const call = copyCallAt(table, node.getStart(sourceFile));
@@ -126,7 +126,7 @@ export function importedCallLine(
   quickInfo: string,
   defs: readonly ts.DefinitionInfo[],
   uri: string,
-  analysis: CompileTsSourceResult,
+  tree: SourceFile,
   sourceFile: SourceFile,
   struct: StructNames,
 ): string | undefined {
@@ -139,7 +139,7 @@ export function importedCallLine(
     return undefined;
   }
   const at = [node.getStart(sourceFile), call.expression.getStart(sourceFile)];
-  const type = at.map((o) => copyCallAt(analyzedTreeOf(analysis), o)).find((t) => t !== undefined);
+  const type = at.map((o) => copyCallAt(tree, o)).find((t) => t !== undefined);
   if (type === undefined) return undefined;
   const result = spellShaderType(type, struct);
   const base = declared ?? quickInfo;

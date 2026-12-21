@@ -1,9 +1,9 @@
-import type { Identifier, SourceFile } from 'typescript/ast';
+import type { Identifier } from 'typescript/ast';
 import type { ProgramFile, Unit } from './types.js';
 
 export interface ClashSite {
   readonly first: ProgramFile;
-  readonly sf: SourceFile;
+  readonly file: ProgramFile;
   readonly at: Identifier;
 }
 
@@ -23,6 +23,6 @@ export function clashSite(
           .flatMap((u) => u.names)
           .find((n) => n.text === id.text);
   return inEntry === undefined
-    ? { first, sf: later.sf, at: id }
-    : { first, sf: entry.sf, at: inEntry };
+    ? { first, file: later, at: id }
+    : { first, file: entry, at: inEntry };
 }

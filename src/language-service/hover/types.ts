@@ -1,8 +1,10 @@
+import type { SourceFile } from 'typescript/ast';
 import type { CompileTsSourceResult } from '../../compiler/ts/source-file.js';
 
 export interface HoverProgram {
   readonly uri: string;
   readonly analysis: CompileTsSourceResult;
+  readonly tree: SourceFile;
 }
 
 export interface HoverPrograms {

@@ -181,7 +181,13 @@ declare const result: storage<array<u32>, "read_write">;
     });
     const service = createTypeshadeLanguageServiceWith({}, (sf, imports) => {
       const analysis = analyzeSourceFile(sf, imports);
-      return { ...analysis, funcs: analysis.funcs.map((f) => ({ ...f, portable: true })) };
+      return {
+        ...analysis,
+        result: {
+          ...analysis.result,
+          funcs: analysis.result.funcs.map((f) => ({ ...f, portable: true })),
+        },
+      };
     });
     service.openDocument(FILE, text);
     for (const target of GLSL) {

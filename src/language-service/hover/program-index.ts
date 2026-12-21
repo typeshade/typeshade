@@ -1,5 +1,4 @@
 import type { Identifier, Node, SourceFile } from 'typescript/ast';
-import { analyzedTreeOf } from '../../compiler/ts/source-file/analyzed-tree.js';
 import {
   isFunctionDeclaration,
   isIdentifier,
@@ -83,7 +82,7 @@ export function programIndexOf(program: HoverProgram): ProgramIndex {
       else add(symbol, place, undefined, undefined);
     }
   } else {
-    const sourceFile = analyzedTreeOf(program.analysis);
+    const sourceFile = program.tree;
     for (const symbol of program.analysis.symbols) {
       if (symbol.kind !== 'param' && symbol.kind !== 'struct') continue;
       const written = symbol.kind === 'struct' ? declaredName(sourceFile, symbol.start) : undefined;

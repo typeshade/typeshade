@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { compile } from './compile.js';
-import { compileTsSource } from './source-file.js';
+import { compileTsProgram, compileTsSource } from './source-file.js';
 import { relatedSitesOf } from './diagnostic.js';
 import { compileModule } from '../../core/oracle.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
@@ -1093,6 +1093,20 @@ ${H}export function t(xs: array<f32, 8>): f32 { h(K); return xs[K / 2]; }`;
       '"K" is a u32 where another line reads it, and no operand of "K / 2" has a declared ' +
         'type, so the "/" does not say which division it is. Write "u32(K) / 2" for the ' +
         'integer division.',
+    ]);
+  });
+
+  it('a compile forgets the divisions of the projection of the compile before it', () => {
+    const source = `"use typeshade";
+class S { static K: f32 = 7; }
+${H}export function t(): f32 { return f32(h(S.K)) + f32(S.K / 2); }`;
+    const start = source.indexOf(': f32 = 7');
+    const projection = { starts: [start], lengths: [': f32'.length] };
+    const codes = (options: object) =>
+      compileTsProgram(source, { emit: false, ...options }).result.diagnostics.map((d) => d.code);
+    expect(codes({ projection })).toEqual(['TS8003']);
+    expect(compileTsSource(source, { emit: false }).diagnostics.map((d) => d.message)).toEqual([
+      'Argument 1 of "h" type mismatch.',
     ]);
   });
 

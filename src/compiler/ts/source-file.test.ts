@@ -160,6 +160,14 @@ describe('Phase 1 — "use typeshade" directive', () => {
     expect(hasUseTypeshadeDirective(source, 't.ts')).toBe(true);
   });
 
+  it('findUseTypeshadeDirective counts a leading byte order mark in the span', () => {
+    const source = '\uFEFF"use typeshade";\nconst x = 1;';
+    expect(findUseTypeshadeDirective(source, 't.ts')).toEqual({
+      start: 1,
+      length: '"use typeshade";'.length,
+    });
+  });
+
   it('findUseTypeshadeDirective returns undefined when absent', () => {
     expect(findUseTypeshadeDirective('const x = 1;', 't.ts')).toBeUndefined();
     expect(hasUseTypeshadeDirective('const x = 1;', 't.ts')).toBe(false);

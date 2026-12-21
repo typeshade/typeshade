@@ -1,5 +1,9 @@
 import type { SourceFile } from 'typescript/ast';
 import type { CompileTsSourceResult } from '../../compiler/ts/source-file.js';
+import type {
+  HostedCompile,
+  ProjectedAnnotations,
+} from '../../compiler/ts/source-file/program-types.js';
 import type { ImportHooks } from '../../compiler/ts/link.js';
 import type {
   TypeshadeCompiledOutput,
@@ -76,10 +80,16 @@ export interface TypeshadeLanguageService {
   offsetAt(uri: string, position: TypeshadePosition): number;
 }
 
+export interface DocumentAnalysis {
+  readonly result: CompileTsSourceResult;
+  readonly tree: SourceFile;
+}
+
 export type AnalyzeSourceFile = (
   sourceFile: SourceFile,
   imports?: ImportHooks,
-) => CompileTsSourceResult;
+  projection?: ProjectedAnnotations,
+) => HostedCompile;
 
 export interface TypeshadeLanguageServiceTestOptions {
   readonly merge?: boolean;

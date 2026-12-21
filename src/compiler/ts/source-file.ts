@@ -87,7 +87,6 @@ import { uniformityMessage, unreachedMessage } from './source-file/uniformity.js
 import { calleesAsWritten } from './source-file/callees-as-written.js';
 import type { CollectedStruct } from './struct-model.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
-import { recordAnalyzedTree } from './source-file/analyzed-tree.js';
 import { compileLinked } from './source-file/compile-linked.js';
 
 export type { TsCompilerDiagnostic } from './diagnostic.js';
@@ -197,9 +196,14 @@ function compileUnit(unit: SourceUnit, options: ProgramOptions): HostedCompile {
 }
 
 function compileParsed(parsed: ParsedSource, options: ProgramOptions): HostedCompile {
+  if (options.projection !== undefined)
+    markProjectedAnnotations(
+      parsed.sourceFile,
+      options.projection.starts,
+      options.projection.lengths,
+    );
   const compiled = withWrittenStructs(() => compileOneSource(parsed, options));
   giveHostNames(compiled, parsed);
-  recordAnalyzedTree(compiled.result, parsed.sourceFile);
   return { ...compiled, hostName: parsed.hostName, sourceFile: parsed.sourceFile };
 }
 

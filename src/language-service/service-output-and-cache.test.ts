@@ -98,7 +98,10 @@ describe('getCompiledOutput', () => {
         start: 0,
         length: 1,
       };
-      return { ...analysis, diagnostics: [...analysis.diagnostics, elsewhere] };
+      return {
+        ...analysis,
+        result: { ...analysis.result, diagnostics: [...analysis.result.diagnostics, elsewhere] },
+      };
     });
     service.openDocument('hello.ts', HELLO);
     expect(service.getDiagnostics('hello.ts')).toEqual([]);
@@ -132,7 +135,10 @@ describe('getCompiledOutput', () => {
           start,
           length: 4,
         };
-        return { ...analysis, diagnostics: [...analysis.diagnostics, warning] };
+        return {
+          ...analysis,
+          result: { ...analysis.result, diagnostics: [...analysis.result.diagnostics, warning] },
+        };
       },
     );
     service.openDocument('/main.ts', main);

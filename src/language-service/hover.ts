@@ -1,6 +1,5 @@
 // Implements: Rule 6.6, Rule 7.10 (docs/language-design.md; traced in reqs/).
 
-import { analyzedTreeOf } from '../compiler/ts/source-file/analyzed-tree.js';
 import type { Identifier, Node, SourceFile } from 'typescript/ast';
 import { isFunctionLike, isIdentifier } from 'typescript/ast/is';
 import type { Checker, LanguageService } from 'typescript/sync';
@@ -214,6 +213,7 @@ export function getHover(
   uri: string,
   offset: number,
   analysis: CompileTsSourceResult,
+  tree: SourceFile,
   programs: HoverPrograms = { linking: () => [], of: () => undefined },
 ): TypeshadeHover | undefined {
   const node = touchingNodeAtPosition(sourceFile, offset);
@@ -245,7 +245,10 @@ export function getHover(
   const wSpan = wordSpan(sourceFile.text, offset);
   const word = sourceFile.text.slice(wSpan.start, wSpan.start + wSpan.length);
   if (TYPE_DOCS[word] !== undefined && !isIdentifier(node)) {
-    return { contents: `\`${word}\` — ${TYPE_DOCS[word]}`, range: rangeForSpan(sourceFile.text, wSpan) };
+    return {
+      contents: `\`${word}\` — ${TYPE_DOCS[word]}`,
+      range: rangeForSpan(sourceFile.text, wSpan),
+    };
   }
 
   const quickInfo = languageService.getQuickInfoAtPosition(uri, offset);
@@ -260,15 +263,14 @@ export function getHover(
   const linked = isIdentifier(node) && linkedCompile !== undefined;
   const abstract =
     isIdentifier(node) &&
-    ((abstractConstTableOf(analyzedTreeOf(analysis))?.decls.length ?? 0) > 0 ||
-      hasResultCopies(analyzedTreeOf(analysis)));
+    ((abstractConstTableOf(tree)?.decls.length ?? 0) > 0 || hasResultCopies(tree));
   const defs = implementationsOf(
     named || property || linked || abstract
       ? (languageService.getDefinitionAtPosition(uri, offset) ?? [])
       : [],
     (fileName) => languageService.getProgram()?.getSourceFile(fileName),
   );
-  const self: HoverProgram = { uri, analysis };
+  const self: HoverProgram = { uri, analysis, tree };
   const checker = (): Checker | undefined => languageService.getProgram()?.getTypeChecker();
   const own = named ? declaredSymbolAt(analysis, uri, defs, property) : undefined;
   const typescript = languageService.getProgram();
@@ -336,18 +338,18 @@ export function getHover(
       defs,
       uri,
       sourceFile,
-      analysis,
+      tree,
       checker,
-      imported !== undefined && imported.program !== self ? imported.program.analysis : undefined,
+      imported !== undefined && imported.program !== self ? imported.program.tree : undefined,
     ) ??
-    resultCopiesLine(node, defs, uri, sourceFile, analysis, struct) ??
+    resultCopiesLine(node, defs, uri, sourceFile, analysis, tree, struct) ??
     importedCallLine(
       node,
       imported?.symbol.kind === 'function' ? line() : undefined,
       ts.displayPartsToString(quickInfo.displayParts),
       defs,
       uri,
-      analysis,
+      tree,
       sourceFile,
       struct,
     ) ??
@@ -364,5 +366,8 @@ export function getHover(
   const fieldDefs = property || declared !== undefined ? defs : [];
   sections.push(...entryLocationLines(analysis, sourceFile, uri, fieldDefs, declared, programs));
   if (documentation) sections.push(documentation);
-  return { contents: sections.join('\n\n'), range: rangeForSpan(sourceFile.text, quickInfo.textSpan) };
+  return {
+    contents: sections.join('\n\n'),
+    range: rangeForSpan(sourceFile.text, quickInfo.textSpan),
+  };
 }

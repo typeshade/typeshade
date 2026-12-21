@@ -1,6 +1,6 @@
 // Implements: Rule 7.10, Rule 8.25, Rule 12.4, Rule 12.7 (docs/language-design.md; traced in reqs/).
 
-import { analyzedTreeOf } from '../compiler/ts/source-file/analyzed-tree.js';
+import type { DocumentAnalysis } from './service/types.js';
 import { SyntaxKind } from 'typescript/ast';
 import type { Node, SourceFile } from 'typescript/ast';
 import { isCallExpression } from 'typescript/ast/is';
@@ -71,10 +71,10 @@ export function mergeDiagnostics(
   sourceFile: SourceFile,
   typescript: readonly TypeshadeDiagnostic[],
   typeshade: readonly TypeshadeDiagnostic[],
-  analysis: CompileTsSourceResult | undefined,
+  analysis: DocumentAnalysis | undefined,
   checker: Checker | undefined,
 ): TypeshadeDiagnostic[] {
-  if (analysis === undefined || analyzedTreeOf(analysis).text !== sourceFile.text) {
+  if (analysis === undefined || analysis.tree.text !== sourceFile.text) {
     return [...typescript, ...typeshade];
   }
   const context: DiagnosticFilterContext = { sourceFile, checker };
@@ -82,13 +82,13 @@ export function mergeDiagnostics(
   const operatorRefusals = compilerErrors.filter((d) => d.code === TS_CODES.TYPE_MISMATCH);
   const refusals: Refusals = {
     whole: [
-      ...refusedWhole(analyzedTreeOf(analysis)).map((n) => spanOfNode(n, analyzedTreeOf(analysis))),
-      ...namespaceStatementsRefused(analyzedTreeOf(analysis), compilerErrors),
+      ...refusedWhole(analysis.tree).map((n) => spanOfNode(n, analysis.tree)),
+      ...namespaceStatementsRefused(analysis.tree, compilerErrors),
     ],
-    vars: refusedVars(analyzedTreeOf(analysis)).map((n) => spanOfNode(n, analyzedTreeOf(analysis))),
+    vars: refusedVars(analysis.tree).map((n) => spanOfNode(n, analysis.tree)),
   };
   const refusedBuiltins = refusedBuiltinDeclarations(sourceFile, compilerErrors);
-  const importedBuiltinRefusals = analysis.diagnostics.filter(
+  const importedBuiltinRefusals = analysis.result.diagnostics.filter(
     (d) =>
       d.category === 'error' &&
       d.fileName !== sourceFile.fileName &&
@@ -113,7 +113,7 @@ export function mergeDiagnostics(
       isResultOfRefusedCycle(
         context,
         diagnostic,
-        analysis.diagnostics.filter((d) => d.code === TS_CODES.RECURSION),
+        analysis.result.diagnostics.filter((d) => d.code === TS_CODES.RECURSION),
       )
     )
       return false;
@@ -133,8 +133,7 @@ export function mergeDiagnostics(
   });
   return [
     ...keptTypescript.map(
-      (diagnostic) =>
-        foreignNameInRefusal(analyzedTreeOf(analysis), diagnostic, compilerErrors) ?? diagnostic,
+      (diagnostic) => foreignNameInRefusal(analysis.tree, diagnostic, compilerErrors) ?? diagnostic,
     ),
     ...typeshade,
   ];

@@ -1,5 +1,4 @@
 import type { Node, SourceFile } from 'typescript/ast';
-import { analyzedTreeOf } from '../../compiler/ts/source-file/analyzed-tree.js';
 import {
   isExportSpecifier,
   isIdentifier,
@@ -8,7 +7,6 @@ import {
   isPropertyAccessExpression,
 } from 'typescript/ast/is';
 import type { Checker } from 'typescript/sync';
-import type { CompileTsSourceResult } from '../../compiler/ts/source-file.js';
 import { abstractConstTableOf } from '../../compiler/ts/symbols.js';
 import { spellShaderType } from './spell-type.js';
 
@@ -17,17 +15,17 @@ export function abstractConstLine(
   defs: readonly ts.DefinitionInfo[],
   uri: string,
   sourceFile: SourceFile,
-  analysis: CompileTsSourceResult,
+  tree: SourceFile,
   checker: () => Checker | undefined,
-  declaring: CompileTsSourceResult | undefined,
+  declaring: SourceFile | undefined,
 ): string | undefined {
   if (!isIdentifier(node) || defs.length === 0) return undefined;
-  const declaredIn = (result: CompileTsSourceResult | undefined) =>
-    (result === undefined ? undefined : abstractConstTableOf(analyzedTreeOf(result)))?.decls.find((d) =>
-      defs.some((def) => def.fileName === d.fileName && def.textSpan.start === d.start),
+  const declaredIn = (declaringTree: SourceFile | undefined) =>
+    (declaringTree === undefined ? undefined : abstractConstTableOf(declaringTree))?.decls.find(
+      (d) => defs.some((def) => def.fileName === d.fileName && def.textSpan.start === d.start),
     );
-  const table = abstractConstTableOf(analyzedTreeOf(analysis));
-  const decl = declaredIn(analysis) ?? declaredIn(declaring);
+  const table = abstractConstTableOf(tree);
+  const decl = declaredIn(tree) ?? declaredIn(declaring);
   if (decl === undefined) return undefined;
   const name = node.text;
   const start = node.getStart(sourceFile);

@@ -1,3 +1,5 @@
+import type { TextSpan } from '../core/text-span.js';
+
 /** A zero-based editor position: `line` and `character` (a UTF-16 code unit offset) both start
  * at 0, following the Language Server Protocol convention. A Monaco adapter adds 1 to each of
  * these before displaying or accepting a position, since Monaco's own API is one-based. */
@@ -17,12 +19,7 @@ export interface TypeshadeRange {
 }
 
 /** UTF-16 source span used to map TypeShade information back into an editor. */
-export interface TypeshadeTextSpan {
-  /** UTF-16 offset where the span begins. */
-  readonly start: number;
-  /** Length of the span, in UTF-16 code units. */
-  readonly length: number;
-}
+export interface TypeshadeTextSpan extends TextSpan {}
 
 /** A range inside one specific document, identified by its `uri`. */
 export interface TypeshadeLocation {

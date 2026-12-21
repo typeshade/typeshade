@@ -55,7 +55,11 @@ export function declaredNames(stmt: Statement): Identifier[] {
     const out: Identifier[] = [];
     const visit = (name: BindingName): void => {
       if (isIdentifier(name)) out.push(name);
-      else for (const e of name.elements) if (!isOmittedExpression(e)) visit(e.name);
+      else {
+        for (const e of name.elements) {
+          if (!isOmittedExpression(e) && e.name !== undefined) visit(e.name);
+        }
+      }
     };
     for (const d of stmt.declarationList.declarations) visit(d.name);
     return out;

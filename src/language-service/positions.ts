@@ -4,17 +4,23 @@ import type { TsCompilerDiagnostic } from '../compiler/ts/source-file.js';
 import type { TypeshadePosition, TypeshadeRange, TypeshadeTextSpan } from './types.js';
 
 function isLineBreak(code: number): boolean {
-  return code === 10 || code === 13;
+  return code === 10 || code === 13 || code === 0x2028 || code === 0x2029;
 }
 
-function lineStartsOf(text: string): number[] {
+let lastText: string | undefined;
+let lastStarts: readonly number[] = [0];
+
+function lineStartsOf(text: string): readonly number[] {
+  if (text === lastText) return lastStarts;
   const starts = [0];
   for (let i = 0; i < text.length; i++) {
     const code = text.charCodeAt(i);
     if (code === 13 && text.charCodeAt(i + 1) === 10) i++;
-    else if (!isLineBreak(code) && code !== 0x2028 && code !== 0x2029) continue;
+    else if (!isLineBreak(code)) continue;
     starts.push(i + 1);
   }
+  lastText = text;
+  lastStarts = starts;
   return starts;
 }
 
@@ -38,8 +44,7 @@ export function clampPosition(
   const lineCount = lineStarts.length;
   const clampedLine = Math.max(0, Math.min(line, lineCount - 1));
   const lineStart = lineStarts[clampedLine]!;
-  const lineEndWithBreak =
-    clampedLine + 1 < lineCount ? lineStarts[clampedLine + 1]! : text.length;
+  const lineEndWithBreak = clampedLine + 1 < lineCount ? lineStarts[clampedLine + 1]! : text.length;
   let lineEnd = lineEndWithBreak;
   while (lineEnd > lineStart && isLineBreak(text.charCodeAt(lineEnd - 1))) lineEnd--;
   const lineLength = lineEnd - lineStart;
