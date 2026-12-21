@@ -15,12 +15,8 @@ import { TS_CODES } from './codes.js';
 import { makeDiagnostic } from './diagnostic.js';
 import { exportedByList } from './host-resource.js';
 import { checkHostShareable } from './bindings/host-shareable.js';
-import { callArgsText, parseOptions } from './bindings/call-options.js';
-import {
-  isStorageBufferAccess,
-  readStorageAccess,
-  type StorageBufferAccess,
-} from './bindings/storage-access-mode.js';
+import { accessOptionGoneText, callArgsText, parseOptions } from './bindings/call-options.js';
+import { readStorageAccess, type StorageBufferAccess } from './bindings/storage-access-mode.js';
 import { unwrapGroup } from './bindings/group-type.js';
 import { refuseJaggedArray } from './bindings/jagged-array.js';
 import { refuseReservedFields } from './bindings/reserved-fields.js';
@@ -421,24 +417,14 @@ function fromCall(
       .map((prop) => prop.getText(sourceFile))
       .join(', ');
     if (opt.access !== undefined) {
-      const args = keptOptions === '' ? '' : `{ ${keptOptions} }`;
-      const typeText = typeArg.getText(sourceFile);
-      const word =
-        opt.accessWord !== undefined && isStorageBufferAccess(opt.accessWord)
-          ? opt.accessWord
-          : 'read_write';
-      diagnostics.push(
-        diag(
-          sourceFile,
-          opt.access,
-          kind === 'storage'
-            ? `The { access } option is gone: a storage binding's access mode is its second ` +
-                `type argument. Write "const ${name} = storage<${typeText}, ` +
-                `\"${word}\">(${args})".`
-            : `The { access } option is gone, and a uniform buffer is read-only: it has no ` +
-                `access mode to ask for. Write "const ${name} = uniform<${typeText}>(${args})".`,
-        ),
+      const text = accessOptionGoneText(
+        kind,
+        name,
+        typeArg.getText(sourceFile),
+        keptOptions,
+        opt.accessWord,
       );
+      diagnostics.push(diag(sourceFile, opt.access, text));
     }
   }
   recordCallFormBinding(sourceFile, name, callArgsText(call, sourceFile, keptOptions));
