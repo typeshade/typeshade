@@ -122,6 +122,26 @@ describe('issue 2384: an untyped parameter carries the origin of its arguments (
     expect(bothTake(program(top, body)).hover('acc')).toContain('u32');
   });
 
+  it('takes a callback parameter that a written function type declares, in both halves', () => {
+    bothTake(
+      program(
+        'class W { n(step: (i: i32) => void) { for (let i = 0; i < 4; i++) { step(i); } } }',
+        'let q: u32 = 3000000000 | 0; const w = new W(); let acc = f32(q); w.n((i) => { acc = acc + f32(i % 2); });',
+      ),
+    );
+  });
+
+  it('refuses a callback parameter of a generic function type in both halves', () => {
+    bothRefuse(
+      program(
+        'function each<T>(v: T, step: (x: T) => void) { step(v); }',
+        'let acc = 0.; each(3000000000 | 0, (x) => { acc = f32(x); });',
+      ),
+      'TS8003',
+      'The compiler cannot prove that the u32 bits and the TypeScript value of "x" agree, so the "f32()" does not say which value it means. Write "i32(x)" for the i32 value.',
+    );
+  });
+
   it('takes an exported function whose untyped parameter the host passes, in both halves', () => {
     bothTake('"use typeshade";\nexport function k(x) { return x * 2.; }\n');
   });
