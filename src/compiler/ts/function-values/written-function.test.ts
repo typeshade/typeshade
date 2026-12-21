@@ -22,7 +22,7 @@ ${body}
 @fragment export function fs(uv: location<0, vec2>): vec4 { return go(uv.x > 0.5); }
 `;
 
-const UV = [[0.75, 0.25]] as const;
+const UV: number[][] = [[0.75, 0.25]];
 
 function runs(body: string, expected: number[]): void {
   const { result } = bothTake(program(body));

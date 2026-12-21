@@ -21,7 +21,7 @@ ${body}
 @fragment export function fs(uv: location<0, vec2>): vec4 { return go(uv.x > 0.5); }
 `;
 
-const UV = [[0.75, 0.25]] as const;
+const UV: number[][] = [[0.75, 0.25]];
 
 function functionsOf(text: string): Map<string, string> {
   const out = new Map<string, string>();
