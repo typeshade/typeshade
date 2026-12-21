@@ -50,9 +50,6 @@ ${fragment}`);
       `"${shown}" reads the width of a number parameter from the arguments of a call, and a ` +
       'function value has no call: write the type of each parameter, or hand over an arrow ' +
       'function that calls it.';
-    const nothing =
-      'The function "xs.map" is handed returns nothing, so there is no element to build: ' +
-      'return one from it, or call "xs.forEach(…)" to run it for each element.';
     const halves = bothHalves(`"use typeshade";
 class P {
   k: f32;
@@ -65,7 +62,7 @@ function go(k: f32): f32 {
   return a[0];
 }
 ${fragment}`);
-    const want = [`typeshade TS8035: ${width('P.scale')}`, `typeshade TS8003: ${nothing}`];
+    const want = [`typeshade TS8035: ${width('P.scale')}`];
     expect(halves.compiler).toEqual(want);
     expect(halves.editor).toEqual(want);
   });

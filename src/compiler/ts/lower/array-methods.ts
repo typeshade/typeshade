@@ -1,5 +1,5 @@
 import { logicalTypeKey as typeKey } from '../optional.js';
-import type { CallExpression, PropertyAccessExpression, SourceFile } from 'typescript/ast';
+import type { CallExpression, Node, PropertyAccessExpression, SourceFile } from 'typescript/ast';
 import { isArrowFunction, isFunctionExpression, isIdentifier } from 'typescript/ast/is';
 import type { Expr, FuncDecl } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
@@ -32,6 +32,13 @@ const METHODS: ReadonlyMap<string, string> = new Map([
   ['findLastIndex', 'p'],
 ]);
 const VALUE_METHODS: ReadonlySet<string> = new Set(['fill', 'indexOf', 'lastIndexOf', 'includes']);
+
+const refusedAt = (
+  at: Node,
+  sourceFile: SourceFile,
+  diagnostics: readonly TsCompilerDiagnostic[],
+): boolean =>
+  diagnostics.some((d) => d.category === 'error' && d.start === at.getStart(sourceFile));
 
 export const isArrayMethod = (name: string): boolean =>
   METHODS.has(name) || VALUE_METHODS.has(name);
@@ -250,6 +257,7 @@ export function lowerArrayMethod(
   const keys = scope.capturesOf(f.name);
   const own = f.params.length - keys.length - bound.length;
   if (method === 'map' && f.ret.kind === 'void') {
+    if (refusedAt(args[0]!, sourceFile, diagnostics)) return undefined;
     return push(
       diagnostics,
       sourceFile,
