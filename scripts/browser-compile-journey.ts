@@ -23,6 +23,10 @@ const MIME: Readonly<Record<string, string>> = {
 };
 const NOT_INITIALIZED =
   "TS8081 The compiler is not initialized in this host. Call 'await initCompiler()' from 'typeshade/wasm' once before compile().";
+const TOO_DEEP =
+  'TS8081 The source nests too deeply for the wasm build of the compiler. Shorten the nesting.';
+const RESTARTING =
+  "TS8081 The compiler stopped after an internal failure, and it starts again. Compile again after 'await initCompiler()' from 'typeshade/wasm' resolves.";
 const CSP_REFUSED = `initCompiler could not compile the TypeScript wasm build from ${WASM_PACKAGE}: the Content Security Policy of the page refuses WebAssembly. Add 'wasm-unsafe-eval' to script-src.`;
 
 interface Case {
@@ -38,10 +42,15 @@ interface PageResult {
   readonly initMs?: number;
   readonly firstPassMs?: number;
   readonly main?: readonly (string | null)[];
+  readonly deep?: readonly string[];
+  readonly afterDeep?: readonly string[];
+  readonly recovered?: boolean;
   readonly worker?: {
     readonly error?: string;
     readonly initMs?: number;
     readonly outputs?: readonly (string | null)[];
+    readonly deep?: readonly string[];
+    readonly afterDeep?: string | null;
   };
 }
 
@@ -84,11 +93,20 @@ function serve(dir: string, csp: string | undefined): Promise<{ server: Server; 
   );
 }
 
+const PAGE_TIMEOUT_MS = 60_000;
+
 async function pageResult<T>(browser: Browser, url: string, key: string): Promise<T> {
   const page = await browser.newPage();
   try {
+    const failed = new Promise<never>((_, reject) => {
+      page.on('pageerror', (error) => reject(new Error(`${url}: ${error.message}`)));
+    });
+    failed.catch(() => undefined);
     await page.goto(url);
-    await page.waitForFunction((k) => k in window, key, { timeout: 120_000 });
+    await Promise.race([
+      page.waitForFunction((k) => k in window, key, { timeout: PAGE_TIMEOUT_MS }),
+      failed,
+    ]);
     return (await page.evaluate(
       (k) => (window as unknown as Record<string, unknown>)[k],
       key,
@@ -212,6 +230,16 @@ export async function browserCompile(options: {
       check(
         same(result.main),
         `${where}: the main thread compiles ${cases.length} shaders as Node does (init ${result.initMs?.toFixed(0)} ms, first pass ${result.firstPassMs?.toFixed(0)} ms${result.initError === undefined ? '' : `; ${result.initError}`})`,
+      );
+      check(
+        result.deep?.[0] === TOO_DEEP &&
+          result.afterDeep?.[0] === RESTARTING &&
+          result.recovered === true,
+        `${where}: a source that nests too deeply gets its own TS8081, the main thread starts again in the background, and compile() runs after initCompiler() (${JSON.stringify([result.deep, result.afterDeep, result.recovered])})`,
+      );
+      check(
+        result.worker?.deep?.[0] === TOO_DEEP && result.worker.afterDeep === expected[0],
+        `${where}: in a Worker the next compile() after that source runs (${JSON.stringify(result.worker?.deep)})`,
       );
       check(
         same(result.worker?.outputs),

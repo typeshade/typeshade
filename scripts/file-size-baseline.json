@@ -2,7 +2,7 @@
   "src/compiler/ts/abstract-const.ts": 3368,
   "src/compiler/ts/builtin-check.ts": 433,
   "src/compiler/ts/context.ts": 912,
-  "src/compiler/ts/host-face.ts": 723,
+  "src/compiler/ts/host-face.ts": 715,
   "src/compiler/ts/host-view.ts": 706,
   "src/compiler/ts/lit-coerce.ts": 660,
   "src/compiler/ts/lower/expression-call.ts": 826,

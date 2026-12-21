@@ -6,7 +6,7 @@ import type { CompileTsSourceResult } from './source-file.js';
 
 const DEFAULT_FILE_NAME = 'typeshade-input.ts';
 
-const EMPTY_MODULE: ModuleDecl = {
+const emptyModule = (): ModuleDecl => ({
   consts: [],
   structs: [],
   bindings: [],
@@ -14,7 +14,7 @@ const EMPTY_MODULE: ModuleDecl = {
   overrides: [],
   vars: [],
   enables: [],
-};
+});
 
 export function notInitializedDiagnostic(
   error: CompilerNotInitialized,
@@ -41,7 +41,7 @@ export function notInitializedCompile(
   const diagnostic = notInitializedDiagnostic(error, fileName);
   return {
     diagnostics: [diagnostic],
-    module: EMPTY_MODULE,
+    module: emptyModule(),
     wgsl: undefined,
     glsl: undefined,
     determinism: [],

@@ -59,7 +59,7 @@ interface Compiled {
   readonly face: HostFace;
 }
 import { hostConsole } from './core/host-globals.js';
-import { WASM_PACKAGE } from './compiler/ts/program/compiler-host.js';
+import { WASM_PACKAGE } from './compiler/ts/program/wasm-version.js';
 
 interface NodeFs {
   readFileSync(path: string, encoding: 'utf8'): string;

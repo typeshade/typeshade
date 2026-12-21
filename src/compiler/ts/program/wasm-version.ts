@@ -1,4 +1,4 @@
-import { WASM_PACKAGE } from './compiler-host.js';
+export const WASM_PACKAGE = '@typescript/typescript-wasip1-wasm';
 
 export interface WasmVersions {
   readonly version: string;

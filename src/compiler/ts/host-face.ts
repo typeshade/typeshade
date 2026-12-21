@@ -57,7 +57,7 @@ import { structNames, viewText, type Naming, type ViewTypes } from './host-view.
 import { pushedParams } from './lower/kernel-push.js';
 import { classFace } from './host-face/class-face.js';
 import { staticConstName } from './static-const-name.js';
-import { compileTsProgram } from './source-file.js';
+import { compiledForFace } from './host-face/compiled-for-face.js';
 import { emittedStructDecls } from './structs.js';
 import type { FaceCtx } from './host-face/context.js';
 import { gpuOnlyCall } from './host-face/reach.js';
@@ -99,17 +99,9 @@ export { hostTypeOf } from './host-types.js';
  * imports from where the tool keeps it.
  */
 export function hostFace(source: string, options: HostFaceOptions): HostFace {
-  const {
-    result: r,
-    linked,
-    hostName,
-    sourceFile,
-  } = compileTsProgram(source, {
-    fileName: options.fileName,
-    requireDirective: true,
-    ...(options.readDocument ? { readDocument: options.readDocument } : {}),
-    ...(options.resolveImport ? { resolveImport: options.resolveImport } : {}),
-  });
+  const compiled = compiledForFace(source, options);
+  if ('refused' in compiled) return compiled.refused;
+  const { result: r, linked, hostName, sourceFile } = compiled;
   const files = linked?.linked.files.map((f) => f.name) ?? [hostName];
   if (r.diagnostics.some((d) => d.category === 'error')) {
     return { diagnostics: r.diagnostics, files };

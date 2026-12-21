@@ -5,6 +5,7 @@ import { compilerHost } from './compiler-host.js';
 import { CompilerNotInitialized } from './not-initialized.js';
 import {
   reactorPoisoned,
+  reactorRestart,
   runningReactor,
   startReactorFromDisk,
   stopReactor,
@@ -21,7 +22,9 @@ const NEVER_POISONED = (): boolean => false;
 export function openApi(): OpenedApi {
   const instance = runningReactor();
   if (instance !== undefined) return onReactor(instance);
-  if (stoppedReactorModule() !== undefined) throw new CompilerNotInitialized('stopped');
+  if (stoppedReactorModule() !== undefined) {
+    throw new CompilerNotInitialized(reactorRestart() === undefined ? 'stopped' : 'restarting');
+  }
   if (compilerHost().nativeTransportResolves()) return { api: new API(), poisoned: NEVER_POISONED };
   const started = startReactorFromDisk();
   if (started === undefined) throw new CompilerNotInitialized('not-initialized');

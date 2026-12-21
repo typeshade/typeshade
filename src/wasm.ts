@@ -27,10 +27,17 @@ async function packagedWasm(): Promise<PackagedWasm> {
  * `WebAssembly.Module` to load it from elsewhere, for example a `Module` posted to a Worker.
  *
  * On Node with the native binary, `initCompiler()` resolves at once and loads nothing, so one
- * host file serves every host. A call while an earlier call runs returns the same promise. A call
- * after the compiler started resolves at once. A failed call leaves nothing behind, so a later
- * call tries again. After an internal failure of the wasm build, `compile()` reports `TS8081`
- * until `initCompiler()` runs again.
+ * host file serves every host. On Node with the native binary, `initCompiler(wasm)` with an
+ * argument closes the native API and moves the compiler to the wasm build, which uses about 600 to
+ * 800 MB more memory. A call while an earlier call runs returns the same promise. After the start,
+ * a later call resolves at once and ignores its argument. A failed call leaves nothing behind, so
+ * a later call tries again.
+ *
+ * After an internal failure of the wasm build, only the failing `compile()` reports `TS8081`, and
+ * the compiler starts again by itself. On a browser main thread the start runs in the background,
+ * and `compile()` reports `TS8081` until `initCompiler()` resolves. A source that nests too deeply,
+ * such as about 1000 `else if` branches or 500 nested parentheses in Node, exceeds the stack of
+ * the wasm build and gets its own `TS8081` sentence.
  *
  * A page with a Content Security Policy needs `'wasm-unsafe-eval'` in `script-src`.
  *

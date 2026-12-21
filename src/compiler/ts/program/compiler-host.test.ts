@@ -54,6 +54,7 @@ describe('the compiler host', () => {
 
   it('reads the wasm build of the installed package and its version', () => {
     const found = hostOf(node).wasmOnDisk();
+    if (found === undefined || 'missing' in found) throw new Error('no wasm build on disk');
     expect(found?.version).toBe('7.1.2');
     expect(found?.typescriptVersion).toBe('7.1.2');
     expect(found?.bytes.byteLength).toBeGreaterThan(50_000_000);

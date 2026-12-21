@@ -126,6 +126,8 @@ const result = compile(source);
 
 - A `compile()` before the init gives one error, `TS8081`: "The compiler is not initialized in this host. Call 'await initCompiler()' from 'typeshade/wasm' once before compile()."
 - On Node with the native binary, `initCompiler()` resolves at once and loads nothing. One host file serves Node and the browser.
+- On Node with the native binary, `initCompiler(wasm)` with an argument closes the native API and moves the compiler to the wasm build, which uses about 600 to 800 MB more memory.
+- After the start, a later `initCompiler()` call resolves at once and ignores its argument.
 - `initCompiler(wasm)` also takes the build as a URL, a path, a `Response` or a compiled `WebAssembly.Module`. The version check runs only when it loads the package itself.
 - `typeshade/vite` keeps the package out of Vite's dependency optimizer, so `vite dev` serves `tsc.wasm`. Without the plugin, add `optimizeDeps: { exclude: ['@typescript/typescript-wasip1-wasm'] }`.
 - A page that never imports `typeshade/wasm` gets no `tsc.wasm` in its build. Compiling at build time with `typeshade/vite` stays the production default.
@@ -133,7 +135,10 @@ const result = compile(source);
 - The wasm build costs memory. Measured in Node 22 on 2026-12-21: the process grew by about 200 MB at the start and to about 1 GB after 20 gallery compiles. The reactor's own memory stayed at 35 MB; the rest is the machine code that V8 compiles from the 53.7 MB module. Run `compile()` and the language service in one Worker, or compile the `WebAssembly.Module` once and post it to each Worker for `initCompiler(module)`.
 - A synchronous request cannot be interrupted. To stop a long compile, call `worker.terminate()`.
 - A playground awaits `initCompiler()` before the first request of the language service. Before it, `getDiagnostics` reports `TS8081`, and the other requests give no answer.
-- After an internal failure of the wasm build, `compile()` reports `TS8081` with "The compiler stopped after an internal failure. Call 'await initCompiler()' from 'typeshade/wasm' again before compile()." until `initCompiler()` runs again.
+- After an internal failure of the wasm build, only the failing `compile()` reports `TS8081`, and the compiler starts again by itself from the kept module. In a Worker, on Node and on Bun the next `compile()` runs. On a browser main thread the start runs in the background: until `await initCompiler()` resolves, `compile()` reports `TS8081` "The compiler stopped after an internal failure, and it starts again."
+- A source that nests too deeply overflows the stack of the wasm build: in Node, about 1000 `else if` branches or 500 nested parentheses. It gets `TS8081` "The source nests too deeply for the wasm build of the compiler. Shorten the nesting." The next source compiles.
+- On Bun, or on Node without the platform package, a missing or wrong wasm build gives `TS8081` "This host has no native TypeScript binary, and the TypeScript wasm build could not start." with the reason.
+- `isTypeshadeSource`, `hasUseTypeshadeDirective` and `findUseTypeshadeDirective` return no diagnostics. Before the init they throw an `Error` with the `TS8081` sentence and `code: 'TS8081'`. `hostFace` and `checkDocuments` report `TS8081` in their diagnostics.
 
 ## Language example
 

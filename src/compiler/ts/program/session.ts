@@ -1,14 +1,20 @@
 import type { API } from 'typescript/sync';
-import { CompilerNotInitialized } from './not-initialized.js';
+import { CompilerNotInitialized, stackOverflowIn, type CompilerStop } from './not-initialized.js';
 import { openApi, type OpenedApi } from './open-api.js';
 import {
   isCallbackFailure,
   isTransportFailure,
   TypeScriptProcessLost,
 } from './transport-failure.js';
-import { stopReactor } from './wasm-reactor.js';
+import { restartReactor, type Restart } from './wasm-reactor.js';
 
 let open: OpenedApi | undefined;
+
+function stopAfter(error: unknown, restart: Restart): CompilerStop {
+  if (stackOverflowIn(error)) return 'too-deep';
+  if (restart === 'restarted') return 'failed-once';
+  return restart;
+}
 
 export function withSharedApi<T>(use: (api: API) => T): T {
   const opened = (open ??= openApi());
@@ -18,8 +24,7 @@ export function withSharedApi<T>(use: (api: API) => T): T {
   } catch (error) {
     if (opened.poisoned()) {
       abandon(api);
-      stopReactor();
-      throw new CompilerNotInitialized('stopped', error);
+      throw new CompilerNotInitialized(stopAfter(error, restartReactor()), error);
     }
     if (isCallbackFailure(error)) {
       abandon(api);

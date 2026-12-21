@@ -3,6 +3,7 @@
 import { compile } from 'typeshade/compiler';
 import { initCompiler } from 'typeshade/wasm';
 import cases from './cases.json';
+import { deepSource } from './deep.js';
 
 interface Case {
   readonly name: string;
@@ -12,6 +13,9 @@ interface Case {
 const all = cases as readonly Case[];
 const outputs = (): (string | null)[] =>
   all.map((c) => compile(c.source, { fileName: c.name }).wgsl ?? null);
+
+const messages = (source: string): string[] =>
+  compile(source).diagnostics.map((d) => `${d.code} ${d.message}`);
 
 function inWorker(): Promise<unknown> {
   const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
@@ -41,7 +45,21 @@ async function run(): Promise<unknown> {
   const compiled = performance.now();
   const main = outputs();
   const firstPassMs = performance.now() - compiled;
-  return { before, shared, initMs, firstPassMs, main, worker: await inWorker() };
+  const deep = messages(deepSource());
+  const afterDeep = messages(all[0]!.source);
+  await initCompiler();
+  const recovered = compile(all[0]!.source, { fileName: all[0]!.name }).wgsl === main[0];
+  return {
+    before,
+    shared,
+    initMs,
+    firstPassMs,
+    main,
+    deep,
+    afterDeep,
+    recovered,
+    worker: await inWorker(),
+  };
 }
 
 run().then(

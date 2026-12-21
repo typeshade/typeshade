@@ -1,13 +1,11 @@
-export const WASM_PACKAGE = '@typescript/typescript-wasip1-wasm';
-
-export interface WasmOnDisk {
-  readonly bytes: Uint8Array;
-  readonly version: string;
-  readonly typescriptVersion: string;
-}
+import { WASM_PACKAGE, wasmPackageMissing } from './wasm-version.js';
+export type WasmOnDisk =
+  | { readonly bytes: Uint8Array; readonly version: string; readonly typescriptVersion: string }
+  | { readonly missing: Error };
 
 export interface CompilerHost {
   readonly cwd: string | undefined;
+  readonly syncWasmStart: boolean;
   nativeTransportResolves(): boolean;
   wasmOnDisk(): WasmOnDisk | undefined;
   nodeModule<T>(id: string): T | undefined;
@@ -58,8 +56,8 @@ function readWasmOnDisk(process: NodeLikeProcess): WasmOnDisk | undefined {
   let manifest: string;
   try {
     manifest = resolver(process, here()).resolve(`${WASM_PACKAGE}/package.json`);
-  } catch {
-    return undefined;
+  } catch (cause) {
+    return { missing: wasmPackageMissing(cause) };
   }
   const wasm = resolver(process, manifest).resolve(`${WASM_PACKAGE}/lib/tsc.wasm`);
   const versionOf = (path: string): string =>
@@ -75,6 +73,7 @@ export function hostOf(process: NodeLikeProcess | undefined): CompilerHost {
   let native: boolean | undefined;
   return {
     cwd: process?.cwd(),
+    syncWasmStart: process !== undefined || !('document' in globalThis),
     nativeTransportResolves: () =>
       (native ??=
         process !== undefined &&
@@ -87,9 +86,18 @@ export function hostOf(process: NodeLikeProcess | undefined): CompilerHost {
 }
 
 let host: CompilerHost | undefined;
+const detected = new WeakSet<CompilerHost>();
 
 export function compilerHost(): CompilerHost {
-  return (host ??= hostOf(nodeLikeProcess()));
+  if (host === undefined) {
+    host = hostOf(nodeLikeProcess());
+    detected.add(host);
+  }
+  return host;
+}
+
+export function compilerHostReplaced(): boolean {
+  return host !== undefined && !detected.has(host);
 }
 
 export function replaceCompilerHost(replacement: CompilerHost | undefined): () => void {

@@ -5,9 +5,10 @@ import { browserLikeHost } from '../../testing/browser-like-host.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
 import { initCompiler } from '../../wasm.js';
 import { compile } from './compile.js';
-import { replaceCompilerHost } from './program/compiler-host.js';
+import { replaceCompilerHost, type WasmOnDisk } from './program/compiler-host.js';
 import { resetCompilerTransport } from './program/init-compiler.js';
-import { compileTsSource } from './source-file.js';
+import { findUseTypeshadeDirective, hasUseTypeshadeDirective } from './directive.js';
+import { compileTsSource, isTypeshadeSource } from './source-file.js';
 
 const WASM_PATH = createRequire(import.meta.url).resolve(
   '@typescript/typescript-wasip1-wasm/lib/tsc.wasm',
@@ -53,6 +54,7 @@ describe('compile() before initCompiler() in a host with no native binary (TS808
     ]);
     expect(result.wgsl).toBeUndefined();
     expect(result.module.funcs).toEqual([]);
+    expect(compile(SHADER).module).not.toBe(result.module);
     expect(() => result.eval('fs')).toThrow(
       `Cannot evaluate "fs": the module did not compile. red.shade.ts:1:1 TS8081 ${NOT_INITIALIZED}`,
     );
@@ -64,6 +66,17 @@ describe('compile() before initCompiler() in a host with no native binary (TS808
       `TS8081 typeshade-input.ts ${NOT_INITIALIZED}`,
     ]);
     expect(result.hasDirective).toBe(false);
+  });
+
+  it('makes the directive reads, which return no diagnostics, throw the same sentence', () => {
+    for (const read of [
+      () => isTypeshadeSource(SHADER),
+      () => hasUseTypeshadeDirective(SHADER, 'a.shade.ts'),
+      () => findUseTypeshadeDirective(SHADER, 'a.shade.ts'),
+    ]) {
+      expect(read).toThrow(NOT_INITIALIZED);
+      expect(() => read()).toThrow(expect.objectContaining({ code: 'TS8081' }));
+    }
   });
 
   it('gives no answer from the other requests of the language service', () => {
@@ -86,5 +99,45 @@ describe('compile() before initCompiler() in a host with no native binary (TS808
     const service = createTypeshadeLanguageService();
     service.openDocument('a.shade.ts', SHADER);
     expect(service.getDiagnostics('a.shade.ts')).toEqual([]);
+  });
+});
+
+describe('compile() on a host with no native binary whose wasm build cannot start (TS8081)', () => {
+  const onDisk = (found: WasmOnDisk) => {
+    const browser = browserLikeHost();
+    return { ...browser, cwd: '/', wasmOnDisk: () => found };
+  };
+  const NO_BUILD =
+    'This host has no native TypeScript binary, and the TypeScript wasm build could not start.';
+
+  it.each([
+    [
+      'a missing package',
+      {
+        missing: new Error(
+          '@typescript/typescript-wasip1-wasm is not installed. Install it at the version of typescript.',
+        ),
+      },
+      `${NO_BUILD} @typescript/typescript-wasip1-wasm is not installed. Install it at the version of typescript.`,
+    ],
+    [
+      'a package of another version',
+      { bytes: new Uint8Array(), version: '7.1.1', typescriptVersion: '7.1.2' },
+      `${NO_BUILD} The TypeScript wasm build is 7.1.1, and typescript is 7.1.2. Install @typescript/typescript-wasip1-wasm@7.1.2.`,
+    ],
+  ])('names %s in both halves', (_what, found, sentence) => {
+    restore();
+    restore = replaceCompilerHost(onDisk(found));
+    bothRefuse(SHADER, 'TS8081', sentence);
+  });
+
+  it('reports a corrupt tsc.wasm instead of throwing', () => {
+    restore();
+    restore = replaceCompilerHost(
+      onDisk({ bytes: new Uint8Array([1, 2, 3]), version: '7.1.2', typescriptVersion: '7.1.2' }),
+    );
+    const [diagnostic] = compile(SHADER).diagnostics;
+    expect(diagnostic?.code).toBe('TS8081');
+    expect(diagnostic?.message.startsWith(`${NO_BUILD} WebAssembly.Module(): `)).toBe(true);
   });
 });

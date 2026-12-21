@@ -1,14 +1,15 @@
-import { compilerHost, WASM_PACKAGE } from './compiler-host.js';
+import { compilerHost, compilerHostReplaced } from './compiler-host.js';
 import { abandonSharedApi } from './session.js';
 import { describeWasmSource, wasmModuleOf, type WasmSource } from './wasm-module.js';
 import {
   forgetReactor,
+  reactorRestart,
   runningReactor,
   startReactor,
   stoppedReactorModule,
   type WasmModule,
 } from './wasm-reactor.js';
-import { wasmVersionMismatch, type WasmVersions } from './wasm-version.js';
+import { WASM_PACKAGE, wasmVersionMismatch, type WasmVersions } from './wasm-version.js';
 
 export interface PackagedWasm extends WasmVersions {
   readonly wasmURL: URL;
@@ -81,6 +82,8 @@ export function startCompiler(
   packaged: () => Promise<PackagedWasm>,
 ): Promise<void> {
   if (pending !== undefined) return pending;
+  const restart = reactorRestart();
+  if (restart !== undefined) return restart.then(() => startCompiler(source, packaged));
   if (runningReactor() !== undefined) return Promise.resolve();
   const native =
     source === undefined &&
@@ -100,4 +103,13 @@ export function resetCompilerTransport(): void {
   pending = undefined;
   abandonSharedApi();
   forgetReactor();
+}
+
+export function transportLeftChanged(): string[] {
+  const left: string[] = [];
+  if (runningReactor() !== undefined) left.push('a wasm reactor runs');
+  if (stoppedReactorModule() !== undefined) left.push('a stopped wasm module is kept');
+  if (pending !== undefined || reactorRestart() !== undefined) left.push('a start is pending');
+  if (compilerHostReplaced()) left.push('the compiler host is replaced');
+  return left;
 }
