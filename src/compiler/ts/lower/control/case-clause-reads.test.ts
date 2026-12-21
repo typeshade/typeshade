@@ -83,6 +83,16 @@ describe('a let or a const of a case clause read in a later clause (issue #2461)
     );
   });
 
+  it('refuses a case label that reads a const of an earlier clause', () => {
+    bothRefuse(
+      program(
+        `  switch (k) {\ncase 1: const y = 3; acc = x; break;\ncase y: acc = 7.; break;\n  }`,
+      ),
+      TS_CODES.UNKNOWN_NAME,
+      across('y'),
+    );
+  });
+
   const calls: readonly (readonly [string, string, string])[] = [
     [
       'a function declaration of a later clause called in that clause',

@@ -31,6 +31,7 @@ export function refuseReadsAcrossClauses(
       }
       ts.forEachChild(at, visit);
     };
+    if (ts.isCaseClause(clause)) visit(clause.expression);
     for (const statement of clause.statements) visit(statement);
   }
 }
