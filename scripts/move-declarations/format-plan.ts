@@ -2,7 +2,7 @@ import { formatReport } from '../move-purity/format-report.js';
 import type { MovePlan } from './plan.js';
 
 const formattedNote = (formatted: boolean): string =>
-  formatted ? 'formatted' : 'NOT formatted (Prettier would change a unit)';
+  formatted ? 'formatted' : 'NOT formatted (the formatter would change a unit)';
 
 const limitNote = (within: boolean): string => (within ? 'within 400' : 'ABOVE 400');
 

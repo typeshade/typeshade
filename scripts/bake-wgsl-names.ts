@@ -28,8 +28,8 @@
 // modules of `src/language-service/wgsl-spec/` from the same checkout: `anchors.ts` (the commit and
 // the section id of each documented name), `descriptions.ts` and `descriptions/` (the notice
 // `WGSL_SPEC_NOTICE` and, for each built-in function, each overload's signature, parameterization
-// and Description converted to Markdown by `scripts/wgsl-spec/`), and the entries of
-// `.prettierignore`. Check out the commit of the fixture's `specCommit` first
+// and Description converted to Markdown by `scripts/wgsl-spec/`), and the check
+// that `bunfig.toml` ignores them. Check out the commit of the fixture's `specCommit` first
 // (`git -C ../gpuweb checkout <specCommit>`): the same commit gives byte-identical files.
 // An unknown entity or a markup shape the converter cannot read fails the run before it writes.
 //

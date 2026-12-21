@@ -119,9 +119,9 @@ export function writeDescriptionParts(dir: string, parts: readonly Part[]): void
   for (const part of parts) writeFileSync(join(dir, `${part.file}.ts`), part.text);
 }
 
-export function ensureIgnored(file: string, entries: readonly string[], note: string): void {
+export function requireIgnored(file: string, entries: readonly string[]): void {
   const current = readFileSync(file, 'utf8');
-  const missing = entries.filter((e) => !current.split('\n').includes(e));
-  if (missing.length === 0) return;
-  writeFileSync(file, `${current.replace(/\n*$/, '\n')}\n${note}\n${missing.join('\n')}\n`);
+  const missing = entries.filter((e) => !current.includes(`"${e}"`));
+  if (missing.length > 0)
+    throw new Error(`${file} must list in ignorePatterns: ${missing.join(', ')}`);
 }
