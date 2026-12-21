@@ -66,47 +66,19 @@ import {
 import { referenceOf } from './object-reference/written.js';
 import { isUndefinedLiteral, optionalTestOperand, writesUndefinedUnion } from './optional.js';
 import { isShorthandProperty } from './syntax/shorthand-property.js';
-
-export type Narrowing = 'absent' | number | { readonly sources: readonly (Expression | null)[] };
-
-interface Tracked {
-  readonly name: string;
-  readonly isConst: boolean;
-  readonly root?: Tracked;
-  readonly path?: string;
-  readonly paths?: Map<string, Tracked>;
-}
-
-function pathOf(root: Tracked, path: string): Tracked {
-  const base = root.root ?? root;
-  const paths = (base as { paths?: Map<string, Tracked> }).paths ?? new Map<string, Tracked>();
-  (base as { paths?: Map<string, Tracked> }).paths = paths;
-  let t = paths.get(path);
-  if (t === undefined) {
-    t = { name: `${base.name}.${path}`, isConst: false, root: base, path };
-    paths.set(path, t);
-  }
-  return t;
-}
-
-const under = (t: Tracked, root: Tracked, prefix: string): boolean =>
-  t.root === root &&
-  t.path !== undefined &&
-  (prefix === '' || t.path === prefix || t.path.startsWith(`${prefix}.`));
-
-const clearUnder = (s: State, root: Tracked, prefix: string): State => {
-  if (s === null) return s;
-  let out: Map<Tracked, Narrowing> | undefined;
-  for (const t of s.keys()) {
-    if (under(t, root, prefix)) {
-      out ??= new Map(s);
-      out.delete(t);
-    }
-  }
-  return out ?? s;
-};
-
-type State = ReadonlyMap<Tracked, Narrowing> | null;
+import {
+  pathOf,
+  clearUnder,
+  join,
+  joinAll,
+  equal,
+  set,
+  apply,
+  type Narrowing,
+  type Tracked,
+  type State,
+} from './narrowing/state.js';
+export type { Narrowing } from './narrowing/state.js';
 
 interface Facts {
   readonly t: ReadonlyMap<Tracked, number>;
@@ -119,66 +91,6 @@ interface Target {
   readonly breaks: State[];
   readonly continues: State[];
 }
-
-const same = (a: Narrowing, b: Narrowing): boolean =>
-  a === b ||
-  (typeof a === 'object' &&
-    typeof b === 'object' &&
-    a.sources.length === b.sources.length &&
-    a.sources.every((x) => b.sources.includes(x)));
-
-const meet = (a: Narrowing, b: Narrowing): Narrowing | undefined => {
-  if (typeof a === 'number' || typeof b === 'number')
-    return typeof a === 'number' && typeof b === 'number' ? a | b : undefined;
-  if (a === 'absent' || b === 'absent') return a === b ? 'absent' : undefined;
-  const sources = [...a.sources];
-  for (const x of b.sources) if (!sources.includes(x)) sources.push(x);
-  return { sources };
-};
-
-const join = (a: State, b: State): State => {
-  if (a === null) return b;
-  if (b === null) return a;
-  const out = new Map<Tracked, Narrowing>();
-  for (const [t, n] of a) {
-    const m = b.get(t);
-    if (m === undefined) continue;
-    const met = meet(n, m);
-    if (met !== undefined) out.set(t, met);
-  }
-  return out;
-};
-
-const joinAll = (states: readonly State[]): State =>
-  states.reduce<State>((acc, s) => join(acc, s), null);
-
-const equal = (a: State, b: State): boolean => {
-  if (a === null || b === null) return a === b;
-  if (a.size !== b.size) return false;
-  for (const [t, n] of a) {
-    const m = b.get(t);
-    if (m === undefined || !same(n, m)) return false;
-  }
-  return true;
-};
-
-const set = (s: State, t: Tracked, n: Narrowing | undefined): State => {
-  if (s === null) return s;
-  const out = new Map(s);
-  if (n === undefined) out.delete(t);
-  else out.set(t, n);
-  return out;
-};
-
-const apply = (s: State, facts: ReadonlyMap<Tracked, number>): State => {
-  if (s === null || facts.size === 0) return s;
-  const out = new Map(s);
-  for (const [t, n] of facts) {
-    const old = out.get(t);
-    out.set(t, typeof old === 'number' ? old & n : n);
-  }
-  return out;
-};
 
 const NO_FACTS: Facts = { t: new Map(), f: new Map() };
 
