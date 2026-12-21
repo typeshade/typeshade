@@ -7,6 +7,7 @@ import type { ClassFunction } from '../lower/class-methods/model.js';
 import type { LocalFunction } from '../lower/local-functions/model.js';
 import { withWidths, type WidthCopy } from '../lower/function/implicit-copies.js';
 import { parseParams } from '../lower/function-signature/parameters.js';
+import { ownParameters } from '../structs/field-function.js';
 
 interface Site {
   readonly sf: SourceFile;
@@ -46,7 +47,7 @@ export function ownMemberParameters(
     cf.stub.params.slice(receivers),
     cf.takesFunctions,
     copiedAt,
-    cf.node!.parameters,
+    ownParameters(cf.node!),
     widths,
     site,
     cf.shown,

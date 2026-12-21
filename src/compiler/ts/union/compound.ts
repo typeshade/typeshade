@@ -1,26 +1,21 @@
 // Implements: Rule 7.10 (docs/language-design.md; traced in reqs/).
 import { SyntaxKind } from 'typescript/ast';
-import type {
-  BinaryExpression,
-  Expression,
-  ExpressionStatement,
-  Node,
-  NumericLiteral,
-  SourceFile,
-} from 'typescript/ast';
-import { createBinaryExpression, createToken } from 'typescript/ast/factory';
-import { withSourceRange } from '../synthesized-range.js';
-import { parseSourceFile } from '../program/source-file.js';
+import type { Expression, Node, SourceFile } from 'typescript/ast';
 import type { BinOp, Expr, Stmt } from '../../../core/ir/nodes.js';
-import { typeKey } from '../../../core/ir/types.js';
+import { i32T, typeKey } from '../../../core/ir/types.js';
 import type { LoweringScope } from '../context.js';
 import { authorTypeText } from '../context.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
 import { numericMismatch } from '../numeric.js';
 import { pushDiag } from '../lower/push-diag.js';
+import { ONE, isLiteralOne } from '../abstract-const/literal-one.js';
+import { literalPeerType } from '../numeric.js';
+import type { BinaryParts } from '../lower/expression/binary-parts.js';
+import { lowerArithmeticCase } from '../lower/expression/arithmetic.js';
 import { unionOf } from './coerce.js';
 import { isUnion } from './registry.js';
+import { lowerUnionBinaryOf } from './binary.js';
 
 type ArithmeticToken =
   | SyntaxKind.PlusToken
@@ -37,24 +32,23 @@ const OPERATOR_TOKENS: Readonly<Record<string, ArithmeticToken>> = {
   '%': SyntaxKind.PercentToken,
 };
 
-const oneWritten = (): NumericLiteral => {
-  const parsed = parseSourceFile('one.ts', '1');
-  return (parsed.statements[0] as ExpressionStatement).expression as NumericLiteral;
-};
-
 export const takesUnionCompound = (target: Expr, bop: BinOp): boolean =>
   isUnion(target.type) && OPERATOR_TOKENS[bop] !== undefined;
 
-function equivalentBinary(
-  site: Node,
-  operatorAt: Node,
-  left: Expression,
+function caseArithmetic(
+  parts: BinaryParts,
   bop: BinOp,
-  right: Expression,
-): BinaryExpression {
-  const token = withSourceRange(createToken(OPERATOR_TOKENS[bop]!), operatorAt);
-  const binary = createBinaryExpression(left, token, right);
-  return withSourceRange(binary, site);
+  sourceFile: SourceFile,
+  scope: LoweringScope,
+  diagnostics: TsCompilerDiagnostic[],
+): Expr | undefined {
+  const l = scope.lower.expression(parts.left, sourceFile, scope, diagnostics);
+  if (l === undefined) return undefined;
+  const r = isLiteralOne(parts.right)
+    ? { op: 'lit' as const, type: literalPeerType(l.type), value: 1 }
+    : scope.lower.expression(parts.right, sourceFile, scope, diagnostics);
+  if (r === undefined) return undefined;
+  return lowerArithmeticCase(parts, bop, l, r, sourceFile, scope, diagnostics);
 }
 
 export function lowerUnionCompound(
@@ -68,8 +62,30 @@ export function lowerUnionCompound(
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Stmt | undefined {
-  const binary = equivalentBinary(site, operatorAt, left, bop, right ?? oneWritten());
-  const value = scope.lower.expression(binary, sourceFile, scope, diagnostics);
+  const parts: BinaryParts = {
+    site,
+    operator: OPERATOR_TOKENS[bop]!,
+    operatorText: operatorAt.getText(sourceFile),
+    left,
+    right: right ?? ONE,
+  };
+  const leftValue = scope.lower.expression(left, sourceFile, scope, diagnostics);
+  const rightValue =
+    right === undefined
+      ? { op: 'lit' as const, type: i32T, value: 1 }
+      : scope.lower.expression(right, sourceFile, scope, diagnostics);
+  if (leftValue === undefined || rightValue === undefined) return undefined;
+  const value = lowerUnionBinaryOf(
+    { ...parts, lowerCase: (out) => caseArithmetic(parts, bop, sourceFile, scope, out) },
+    leftValue,
+    rightValue,
+    sourceFile,
+    scope,
+    diagnostics,
+  );
+  if (value === 'not-a-union-op') {
+    throw new Error(`a union compound "${parts.operatorText}" reached no union operator`);
+  }
   if (value === undefined) return undefined;
   const stored =
     typeKey(value.type) === typeKey(target.type)

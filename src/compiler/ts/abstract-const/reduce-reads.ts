@@ -37,6 +37,8 @@ import { VALUE_BUILTINS } from './builtin-readings.js';
 import { declarationOf } from './declaration-of.js';
 import { TYPED_BUILTIN } from './written-conversion.js';
 import { COUNTING_BUILTINS } from './written-syntax.js';
+import { optionalMarkOf } from '../structs/optional-mark.js';
+import { declaredNameOf } from '../syntax/declared-name.js';
 
 const BINDINGS = new Set(['uniform', 'storage']);
 const INITIALS = new Set(['u32', 'i32']);
@@ -115,15 +117,16 @@ function fieldType(
       (isClassDeclaration(s) || isInterfaceDeclaration(s)) && s.name?.text === name,
   );
   if (owners.length !== 1 || (owners[0]!.heritageClauses ?? []).length > 0) return undefined;
-  const members = (owners[0]!.members as readonly (ClassElement | TypeElement)[]).filter(
-    (m) => m.name !== undefined && isIdentifier(m.name) && m.name.text === field,
-  );
+  const members = (owners[0]!.members as readonly (ClassElement | TypeElement)[]).filter((m) => {
+    const name = declaredNameOf(m);
+    return name !== undefined && isIdentifier(name) && name.text === field;
+  });
   const m = members[0];
   if (members.length !== 1 || !(isPropertyDeclaration(m!) || isPropertySignatureDeclaration(m!))) {
     return undefined;
   }
   const isStatic = (m.getModifiers() ?? []).some((k) => k.kind === SyntaxKind.StaticKeyword);
-  return isStatic || m.questionToken !== undefined ? undefined : m.type;
+  return isStatic || optionalMarkOf(m) !== undefined ? undefined : m.type;
 }
 
 function bindingArray(receiver: Expression, names: ReadonlySet<string>): boolean {

@@ -5,12 +5,12 @@ import {
   noteAbstractDivision,
   noteWrittenDivision,
   declarationWithType,
-  kindlessSource,
   declaredWithoutType,
   provenTyped,
   refuseTwoReadings,
   twoReadingsOf,
 } from '../../abstract-const.js';
+import { kindlessSource } from '../../abstract-const/kindless-source.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import { takesIntLiteral, writesFloatLiteral } from '../written-type.js';
 import { SyntaxKind } from 'typescript/ast';

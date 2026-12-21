@@ -1,11 +1,6 @@
 // Implements: Rule 8.17, Rule 8.18 (docs/language-design.md; traced in reqs/).
 
-import type {
-  ArrowFunction,
-  FunctionExpression,
-  PropertyAccessExpression,
-  SourceFile,
-} from 'typescript/ast';
+import type { PropertyAccessExpression, SourceFile } from 'typescript/ast';
 import { isIdentifier } from 'typescript/ast/is';
 import type { Expr, FuncDecl } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
@@ -21,16 +16,18 @@ import { emittedMemberName } from '../class-names/member-names.js';
 import { mapTsTypeToShaderType } from '../type-map.js';
 import { makeDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
-import { arrowCalling } from './method-wrapper.js';
+import { methodCalling } from './method-wrapper.js';
+import { isMadeFunction, type FunctionArgument, type MadeFunction } from './made-function.js';
 import { lowerHeldReceiver } from './held-receiver.js';
 import { mutatingReceiver } from '../lower/class-methods/mutating.js';
 import { markValueRefusals } from './value-refusals.js';
 import { containsCall } from '../expression-calls.js';
 import { functionValueEligible, lowerFunctionValue } from './value.js';
 import { functionValueSignature, functionValueT } from './registry.js';
+import { ownParameters } from '../structs/field-function.js';
 
 export function lowerWrittenFunctionValue(
-  node: ArrowFunction | FunctionExpression,
+  node: FunctionArgument,
   contextual: ShaderType | undefined,
   sourceFile: SourceFile,
   scope: LoweringScope,
@@ -41,23 +38,24 @@ export function lowerWrittenFunctionValue(
   const shape = { ...signature, text: authorTypeText(contextual!) };
   const lifted = liftWritten(node, shape, 'value', scope, sourceFile, diagnostics);
   if (lifted === undefined || !functionValueEligible(lifted)) return undefined;
-  return lowerFunctionValue(lifted, node, sourceFile, scope, diagnostics);
+  const site = isMadeFunction(node) ? node.site : node;
+  return lowerFunctionValue(lifted, site, sourceFile, scope, diagnostics);
 }
 
-const wrappers = new WeakMap<PropertyAccessExpression, Map<string, ArrowFunction | null>>();
+const wrappers = new WeakMap<PropertyAccessExpression, Map<string, MadeFunction | null>>();
 
 function wrapperOf(
   node: PropertyAccessExpression,
   count: number,
   passes: number,
   scope: LoweringScope,
-): ArrowFunction | undefined {
-  const byCount = wrappers.get(node) ?? new Map<string, ArrowFunction | null>();
+): MadeFunction | undefined {
+  const byCount = wrappers.get(node) ?? new Map<string, MadeFunction | null>();
   wrappers.set(node, byCount);
   const key = `${String(count)}/${String(passes)}`;
   const had = byCount.get(key);
   if (had !== undefined) return had ?? undefined;
-  const made = arrowCalling(node, count, scope, passes);
+  const made = methodCalling(node, count, scope, passes);
   byCount.set(key, made ?? null);
   return made;
 }
@@ -108,7 +106,7 @@ function parameterTypes(
   sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): ShaderType[] | undefined {
-  const written = method.cf.node?.parameters ?? [];
+  const written = method.cf.node === undefined ? [] : ownParameters(method.cf.node);
   const own = method.decl.params.slice(method.receivers);
   const types: ShaderType[] = [];
   let next = 0;
@@ -135,7 +133,7 @@ export function lowerMethod(
   if (method === undefined || method.cf.node === undefined) {
     return lowerPropertyAccess(node, sourceFile, scope, diagnostics);
   }
-  const written = method.cf.node.parameters;
+  const written = ownParameters(method.cf.node);
   const signature = functionValueSignature(contextual);
   if (
     signature === undefined &&

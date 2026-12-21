@@ -21,7 +21,7 @@ import type { CollectedStruct } from '../struct-model.js';
 import { TS_CODES } from '../codes.js';
 import { spanOf } from '../span.js';
 import { takesWidthCopies } from '../implicit-parameters.js';
-import { isAsyncOrGenerator } from '../semantic.js';
+import { isAsyncOrGenerator } from '../semantic/async-generator.js';
 import { recordLocalFunction, recordNamespaceFunction } from '../namespaces.js';
 import { parseReturnType } from './function-signature.js';
 import { parseParams } from './function-signature/parameters.js';

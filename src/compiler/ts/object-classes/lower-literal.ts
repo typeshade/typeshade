@@ -6,7 +6,6 @@ import {
   isMethodDeclaration,
   isPropertyAssignment,
   isSetAccessorDeclaration,
-  isShorthandPropertyAssignment,
 } from 'typescript/ast/is';
 import type { Expr, StructField } from '../../../core/ir/nodes.js';
 import { structT, u32T } from '../../../core/ir/types.js';
@@ -24,6 +23,7 @@ import { TS_CODES } from '../codes.js';
 import { pushDiag } from '../lower/push-diag.js';
 import { capturesOfLiteral, writesOf, writtenAfter } from './captures.js';
 import { literalClassName, wantLiteralClass, type LiteralCapture } from './registry.js';
+import { isShorthandProperty } from '../syntax/shorthand-property.js';
 
 interface LiteralField {
   readonly name: string;
@@ -64,7 +64,7 @@ function fieldsOf(
       );
       return undefined;
     }
-    if (isShorthandPropertyAssignment(prop) && prop.objectAssignmentInitializer === undefined) {
+    if (isShorthandProperty(prop) && prop.objectAssignmentInitializer === undefined) {
       out.push({ name: prop.name.text, value: prop.name });
       continue;
     }

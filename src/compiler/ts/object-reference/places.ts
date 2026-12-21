@@ -24,7 +24,6 @@ import {
   isForOfStatement,
   isForStatement,
   isFunctionDeclaration,
-  isFunctionLike,
   isIdentifier,
   isInterfaceDeclaration,
   isLiteralTypeNode,
@@ -48,47 +47,54 @@ import {
   isVariableStatement,
 } from 'typescript/ast/is';
 import { isReadonlyArrayOperator } from '../type-map/readonly-array.js';
+import { isCodeSignature } from '../syntax/code-signature.js';
 
 const VALUE_TYPE =
   /^(f16|f32|f64|i32|u32|bool|number|boolean|string|Map|Set|ReadonlyMap|ReadonlySet|vec[234][fiuh]?|mat[234]x[234][fh]?|mat[234][fh]?|atomic|texture\w*|sampler\w*|builtin|location)$/;
 
-export function writesAnObject(type: TypeNode | undefined, sourceFile: SourceFile): boolean {
-  const seen = new Set<string>();
+export function writesAnObject(
+  type: TypeNode | undefined,
+  sourceFile: SourceFile,
+  seen = new Set<string>(),
+): boolean {
   let at = type;
-  while (at !== undefined) {
-    while (isParenthesizedTypeNode(at)) at = at.type;
-    if (isReadonlyArrayOperator(at)) return true;
-    if (isUnionTypeNode(at)) {
-      return at.types.some(
-        (t) =>
-          t.kind !== SyntaxKind.UndefinedKeyword &&
-          !(isLiteralTypeNode(t) && t.literal.kind === SyntaxKind.NullKeyword) &&
-          writesAnObject(t, sourceFile),
-      );
-    }
-    if (isArrayTypeNode(at) || isTypeLiteralNode(at) || isTupleTypeNode(at)) return true;
-    if (!isTypeReferenceNode(at) || !isIdentifier(at.typeName)) return false;
-    const name = at.typeName.text;
-    if (name === 'array' || name === 'Array' || name === 'ReadonlyArray') return true;
-    if (name === 'uniform' || name === 'storage' || name === 'override' || name === 'workgroup') {
-      at = at.typeArguments?.[0];
-      continue;
-    }
-    if (VALUE_TYPE.test(name)) return false;
-    if (seen.has(name)) return false;
-    seen.add(name);
-    let alias: TypeNode | undefined;
-    let declared = false;
-    for (const st of sourceFile.statements) {
-      if (isTypeAliasDeclaration(st) && st.name.text === name) alias = st.type;
-      if ((isClassDeclaration(st) || isInterfaceDeclaration(st)) && st.name?.text === name)
-        declared = true;
-    }
-    if (declared) return true;
-    if (alias === undefined) return true;
-    at = alias;
+  while (at !== undefined && isParenthesizedTypeNode(at)) at = at.type;
+  if (at === undefined) return false;
+  if (isReadonlyArrayOperator(at)) return true;
+  if (isUnionTypeNode(at)) {
+    return at.types.some(
+      (t) =>
+        t.kind !== SyntaxKind.UndefinedKeyword &&
+        !(isLiteralTypeNode(t) && t.literal.kind === SyntaxKind.NullKeyword) &&
+        writesAnObject(t, sourceFile),
+    );
   }
-  return false;
+  if (isArrayTypeNode(at) || isTypeLiteralNode(at) || isTupleTypeNode(at)) return true;
+  if (!isTypeReferenceNode(at) || !isIdentifier(at.typeName)) return false;
+  return namedTypeWritesAnObject(at.typeName.text, at.typeArguments?.[0], sourceFile, seen);
+}
+
+export function namedTypeWritesAnObject(
+  name: string,
+  firstArgument: TypeNode | undefined,
+  sourceFile: SourceFile,
+  seen = new Set<string>(),
+): boolean {
+  if (name === 'array' || name === 'Array' || name === 'ReadonlyArray') return true;
+  if (name === 'uniform' || name === 'storage' || name === 'override' || name === 'workgroup') {
+    return writesAnObject(firstArgument, sourceFile, seen);
+  }
+  if (VALUE_TYPE.test(name) || seen.has(name)) return false;
+  seen.add(name);
+  let alias: TypeNode | undefined;
+  let declared = false;
+  for (const st of sourceFile.statements) {
+    if (isTypeAliasDeclaration(st) && st.name.text === name) alias = st.type;
+    if ((isClassDeclaration(st) || isInterfaceDeclaration(st)) && st.name?.text === name)
+      declared = true;
+  }
+  if (declared) return true;
+  return alias === undefined || writesAnObject(alias, sourceFile, seen);
 }
 
 export function bare(e: Expression): Expression {
@@ -174,7 +180,7 @@ export function declaresAgain(scope: Node, name: string): boolean {
     const init = scope.initializer;
     return init !== undefined && isVariableDeclarationList(init) && named(init);
   }
-  if (isFunctionLike(scope)) {
+  if (isCodeSignature(scope)) {
     return scope.parameters.some((q) => isIdentifier(q.name) && q.name.text === name);
   }
   return false;

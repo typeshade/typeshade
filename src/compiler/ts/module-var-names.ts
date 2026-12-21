@@ -4,6 +4,7 @@ import type { ModuleVarDecl } from '../../core/ir/nodes.js';
 import { emittedMemberName, writtenMemberName } from './class-names/member-names.js';
 import { staticFieldDeclarations } from './class-names/static-fields.js';
 import { staticConstName } from './static-const-name.js';
+import { declaredNameOf } from './syntax/declared-name.js';
 
 const sourceNames = new WeakMap<ModuleVarDecl, string>();
 
@@ -30,7 +31,8 @@ export function separateModuleVars(
     if (isParameterDeclaration(node) && isIdentifier(node.name)) parameters.add(node.name.text);
     if (isClassDeclaration(node) && node.name !== undefined) {
       for (const member of node.members) {
-        const name = member.name === undefined ? undefined : writtenMemberName(member.name);
+        const written = declaredNameOf(member);
+        const name = written === undefined ? undefined : writtenMemberName(written);
         if (name !== undefined) taken.add(staticConstName(node.name.text, emittedMemberName(name)));
       }
     }

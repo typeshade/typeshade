@@ -18,6 +18,8 @@ import {
 import { optionalHelper } from '../../optional/helpers.js';
 import { optionalMethodPresence } from '../../tagged/optional-member.js';
 import { pushDiag } from './diagnostic.js';
+import { isLiteralOne } from '../../abstract-const/literal-one.js';
+import { binaryPartsOf, type BinaryParts } from '../expression/binary-parts.js';
 import { unionAbsence } from '../../union/registry.js';
 import { unionAbsentTest } from '../../union/test.js';
 import { unnarrowedReadSentence, anOf } from './sentences.js';
@@ -90,6 +92,26 @@ export function lowerUndefinedTest(
       );
 }
 
+export function refuseOptionalOperand(
+  parts: BinaryParts,
+  left: Expr,
+  right: Expr,
+  sourceFile: SourceFile,
+  diagnostics: TsCompilerDiagnostic[],
+): boolean {
+  const leftOptional = optionalInner(left.type) !== undefined;
+  if (!leftOptional && optionalInner(right.type) === undefined) return false;
+  const bad = leftOptional ? parts.left : parts.right;
+  if (isLiteralOne(bad)) return false;
+  pushDiag(
+    diagnostics,
+    sourceFile,
+    bad,
+    unnarrowedReadSentence(bad, leftOptional ? left.type : right.type, sourceFile),
+  );
+  return true;
+}
+
 export function lowerOptionalEquality(
   node: BinaryExpression,
   left: Expr,
@@ -102,13 +124,7 @@ export function lowerOptionalEquality(
   const ro = optionalInner(right.type);
   if (lo === undefined && ro === undefined) return 'not-optional';
   if (!isEqualityOp(node.operatorToken.kind)) {
-    const bad = lo !== undefined ? node.left : node.right;
-    pushDiag(
-      diagnostics,
-      sourceFile,
-      bad,
-      unnarrowedReadSentence(bad, lo !== undefined ? left.type : right.type, sourceFile),
-    );
+    refuseOptionalOperand(binaryPartsOf(node, sourceFile), left, right, sourceFile, diagnostics);
     return undefined;
   }
   const inner = lo ?? ro!;

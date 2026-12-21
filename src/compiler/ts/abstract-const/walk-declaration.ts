@@ -12,14 +12,13 @@ import {
   isForInStatement,
   isForOfStatement,
   isForStatement,
-  isFunctionLike,
   isIdentifier,
   isModuleBlock,
-  isOmittedExpression,
   isSourceFile,
   isVariableDeclarationList,
   isVariableStatement,
 } from 'typescript/ast/is';
+import { isCodeSignature } from '../syntax/code-signature.js';
 
 export type WalkDeclaration = ParameterDeclaration | VariableDeclaration | BindingElement;
 
@@ -29,7 +28,7 @@ export function walkDeclarationOf(name: string, at: Node): WalkDeclaration | und
     const find = (p: BindingName): BindingElement | undefined => {
       if (isIdentifier(p)) return undefined;
       for (const e of p.elements) {
-        if (isOmittedExpression(e)) continue;
+        if (e.name === undefined) continue;
         if (isIdentifier(e.name)) {
           if (e.name.text === name) return e;
         } else {
@@ -50,7 +49,7 @@ export function walkDeclarationOf(name: string, at: Node): WalkDeclaration | und
     return undefined;
   };
   for (let n: Node | undefined = at.parent; n !== undefined; n = n.parent) {
-    if (isFunctionLike(n)) {
+    if (isCodeSignature(n)) {
       for (const p of n.parameters) {
         const found = inName(p);
         if (found !== undefined) return found;

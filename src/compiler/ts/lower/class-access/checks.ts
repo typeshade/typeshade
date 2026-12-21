@@ -17,6 +17,8 @@ import { privateOwner } from '../../class-names/private-owner.js';
 import { staticFieldDeclarations } from '../../class-names/static-fields.js';
 import { classFunctionOf, methodFnName } from '../class-methods/model.js';
 import type { ClassFunction } from '../class-methods/model.js';
+import { memberSiteOf } from '../../structs/field-function.js';
+import { declaringClassOf } from '../class-methods/model.js';
 
 export function pushDiag(
   diagnostics: TsCompilerDiagnostic[],
@@ -27,9 +29,6 @@ export function pushDiag(
 ): void {
   diagnostics.push(makeDiagnostic(sourceFile, node, message, code));
 }
-
-export const declaringClass = (cf: ClassFunction): ClassLikeDeclaration | undefined =>
-  cf.node !== undefined && isClassLikeDeclaration(cf.node.parent) ? cf.node.parent : undefined;
 
 export const classLabel = (cls: ClassLikeDeclaration | undefined, fallback: string): string =>
   cls?.name?.text ?? fallback;
@@ -127,8 +126,8 @@ export function checkFunctionAccess(
 ): boolean {
   if (cf.node === undefined || cf.member === undefined) return true;
   return checkKeywordAccess(
-    keywordAccessOf(cf.node),
-    declaringClass(cf),
+    keywordAccessOf(memberSiteOf(cf.node)),
+    declaringClassOf(cf),
     cf.member,
     receiver,
     at,

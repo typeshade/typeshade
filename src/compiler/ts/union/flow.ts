@@ -22,6 +22,7 @@ import {
   isReturnStatement,
   isSourceFile,
   isStringLiteralLikeNode,
+  isSwitchStatement,
   isThrowStatement,
 } from 'typescript/ast/is';
 import {
@@ -54,6 +55,7 @@ function clauseMask(
   reading: Reading,
 ): { readonly mask: number; readonly regions: readonly Node[] } | undefined {
   const switched = clause.parent.parent;
+  if (!isSwitchStatement(switched)) return undefined;
   const scrutinee = switchScrutinee(switched.expression);
   if (scrutinee === undefined || pathKey(scrutinee.operand) !== key) return undefined;
   const all = fullMask(reading.count);

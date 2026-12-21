@@ -1,5 +1,5 @@
 import { SyntaxKind } from 'typescript/ast';
-import type { BinaryExpression, Expression, SourceFile } from 'typescript/ast';
+import type { Expression, SourceFile } from 'typescript/ast';
 import { isBinaryExpression } from 'typescript/ast/is';
 import type { Expr } from '../../../core/ir/nodes.js';
 import { TS_CODES } from '../codes.js';
@@ -15,6 +15,8 @@ import { logicalTypeKey as typeKey } from '../optional.js';
 import type { TsCompilerDiagnostic } from '../source-file.js';
 import { skipParens } from './expression/parentheses.js';
 import { pushDiag } from './push-diag.js';
+import { isLiteralOne } from '../abstract-const/literal-one.js';
+import type { BinaryParts } from './expression/binary-parts.js';
 
 function refusePastRange(
   written: Expr,
@@ -45,15 +47,18 @@ export function refuseNumericMismatch(
   op: string,
   left: Expr,
   right: Expr,
-  at: BinaryExpression,
+  at: BinaryParts,
   sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): void {
-  if (refuseLiteralPastPeer(left, at.left, right, at.right, sourceFile, diagnostics)) return;
+  const pastPeer = isLiteralOne(at.right)
+    ? refusePastRange(left, at.left, right, sourceFile, diagnostics)
+    : refuseLiteralPastPeer(left, at.left, right, at.right, sourceFile, diagnostics);
+  if (pastPeer) return;
   pushDiag(
     diagnostics,
     sourceFile,
-    at,
+    at.site,
     numericMismatch(op, left.type, right.type),
     TS_CODES.TYPE_MISMATCH,
   );

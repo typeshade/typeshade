@@ -7,6 +7,7 @@ import { boolT, i32T, voidT } from '../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { authorTypeText, type LoweringScope } from '../context.js';
 import { TS_CODES } from '../codes.js';
+import { refusedAsValue } from './class-methods/refused-as-value.js';
 import { retargetDeclaredIntLit } from '../lit-coerce.js';
 import { mapTsTypeToShaderType } from '../type-map.js';
 import { spanOf } from '../span.js';
@@ -150,14 +151,14 @@ export function lowerArrayMethod(
     diagnostics.push(...plan.refused);
     return undefined;
   }
-  const arrow = writtenArrow ?? plan?.arrow;
+  const argument = writtenArrow ?? plan?.made;
   const bound = plan?.bound ?? [];
   if (method === 'reduce') {
-    const firstParam = arrow?.parameters[0];
+    const firstParam = writtenArrow?.parameters[0];
     if (firstParam?.type !== undefined) {
       acc = mapTsTypeToShaderType(firstParam.type, sourceFile, diagnostics);
       if (acc === undefined) return undefined;
-    } else if (arrow === undefined && isIdentifier(fnNode)) {
+    } else if (argument === undefined && isIdentifier(fnNode)) {
       const named = scope.resolveCallee(fnNode.text);
       const captured = named === undefined ? 0 : scope.capturesOf(named.name).length;
       acc = named?.params[captured]?.type;
@@ -202,13 +203,13 @@ export function lowerArrayMethod(
   });
 
   let f: FuncDecl | undefined;
-  if (arrow !== undefined) {
-    const n = plan?.parameterCount ?? arrow.parameters.length;
+  if (argument !== undefined) {
+    const n = plan?.parameterCount ?? writtenArrow?.parameters.length ?? 0;
     if (!fixed && n > full.length) {
       return push(
         diagnostics,
         sourceFile,
-        arrow.parameters[full.length]!,
+        writtenArrow?.parameters[full.length] ?? fnNode,
         `"${recvText}" has no size before the host binds it, and a function cannot take an ` +
           `array with none: read "${recvText}" by its name inside the function instead.`,
         TS_CODES.UNSUPPORTED,
@@ -218,8 +219,10 @@ export function lowerArrayMethod(
     diagnostics.push(...(plan?.diagnostics ?? []));
     movePendingShares(plan?.diagnostics ?? [], diagnostics);
     const params = [...shape.params, ...bound.map((b) => b.type)];
-    f = liftWritten(arrow, { ...shape, params }, hint, scope, sourceFile, diagnostics);
-    if (f === undefined || !scope.calleeReady(f, arrow, sourceFile, diagnostics)) return undefined;
+    f = liftWritten(argument, { ...shape, params }, hint, scope, sourceFile, diagnostics);
+    if (f === undefined || !scope.calleeReady(f, writtenArrow ?? fnNode, sourceFile, diagnostics)) {
+      return undefined;
+    }
   } else if (isIdentifier(fnNode)) {
     f = namedFunction(
       fnNode,
@@ -248,6 +251,7 @@ export function lowerArrayMethod(
   const keys = scope.capturesOf(f.name);
   const own = f.params.length - keys.length - bound.length;
   if (method === 'map' && f.ret.kind === 'void') {
+    if (refusedAsValue(args[0]!, sourceFile, diagnostics)) return undefined;
     return push(
       diagnostics,
       sourceFile,

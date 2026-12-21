@@ -116,11 +116,9 @@ export function storeExecutions(store: Node, declaration: Node): number {
   return Infinity;
 }
 
-interface StoreAt {
-  readonly kind: 'value' | 'compound' | 'opaque';
-  readonly id?: Identifier;
-  readonly expr?: Expression;
-}
+type StoreAt =
+  | { readonly kind: 'compound'; readonly id: Identifier }
+  | { readonly kind: 'value' | 'opaque'; readonly expr?: Expression };
 
 export function groupExecutions(
   group: readonly VariableDeclaration[],

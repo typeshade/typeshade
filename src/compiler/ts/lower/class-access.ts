@@ -13,7 +13,12 @@ import { irNameOf, type LoweringScope } from '../context.js';
 import { TS_CODES } from '../codes.js';
 import { withSpan } from '../span.js';
 import { accessorFnName, emittedMemberName } from '../class-names/member-names.js';
-import { classFunctionOf, isCollidedFunction, type ClassFunction } from './class-methods/model.js';
+import {
+  classFunctionOf,
+  declaringClassOf,
+  isCollidedFunction,
+  type ClassFunction,
+} from './class-methods/model.js';
 import { mutatingReceiver } from './class-methods/mutating.js';
 import {
   inheritedPrivateStaticField,
@@ -29,7 +34,6 @@ import {
   checkPrivateAccess,
   checkStaticFieldAccess,
   classLabel,
-  declaringClass,
   memberFunctionOf,
   pushDiag,
   visibleField,
@@ -72,7 +76,7 @@ export function lowerAccessorRead(
   if (
     !checkPrivateAccess(
       written,
-      declaringClass(found.cf),
+      declaringClassOf(found.cf),
       struct,
       node.name,
       sourceFile,
@@ -176,7 +180,7 @@ export function lowerAccessorTarget(
   if (
     !checkPrivateAccess(
       written,
-      declaringClass(either.cf),
+      declaringClassOf(either.cf),
       struct,
       node.name,
       sourceFile,

@@ -4,11 +4,9 @@ import { SyntaxKind } from 'typescript/ast';
 import type {
   ArrowFunction,
   Block,
-  CallExpression,
   Expression,
   FunctionDeclaration,
   FunctionExpression,
-  NewExpression,
   Node,
   ParameterDeclaration,
   SourceFile,
@@ -19,7 +17,6 @@ import {
   isBlock,
   isClassDeclaration,
   isConstructorDeclaration,
-  isEnumDeclaration,
   isFunctionDeclaration,
   isFunctionLike,
   isIdentifier,
@@ -40,12 +37,7 @@ import type {
 import type { SourceSpan } from '../../../core/ir/span.js';
 import { f32T, voidT, type ShaderType } from '../../../core/ir/types.js';
 import { guardKernelBody } from '../../../core/passes/kernel-stores.js';
-import {
-  hasNoWrittenResult,
-  moduleAbstractConst,
-  noteCarriedReturn,
-  unpeekedReads,
-} from '../abstract-const.js';
+import { hasNoWrittenResult, noteCarriedReturn, unpeekedReads } from '../abstract-const.js';
 import { TS_CODES } from '../codes.js';
 import { closeFallThrough } from './fall-through.js';
 import {
@@ -54,17 +46,8 @@ import {
   authorTypeText,
   fileFunctionsOf,
   recoveredUsesDroppedSoFar,
-  refusedDeclarationsOf,
-  refusedModuleNames,
-  writeRules,
   type CaptureKey,
 } from '../context.js';
-import {
-  privateFieldTableOf,
-  readonlyFieldTableOf,
-  restrictedFieldTableOf,
-  withheldTableOf,
-} from '../context/field-tables.js';
 import { checkDefiniteAssignment } from '../definite.js';
 import { diagnosticAtSpan, makeDiagnostic, noteUse } from '../diagnostic.js';
 import { instanceUsesOf } from '../generic-structs.js';
@@ -74,12 +57,8 @@ import { keyId, keyName, placeKey, rootKey } from './function/capture-places.js'
 import { widthCopyFor, type WidthCopy } from './function/implicit-copies.js';
 import { takesTypeArguments, typeParameterOrder } from './inferred-widths.js';
 import { hostExportedDeclarations } from '../host-exports.js';
-import { moduleIndexConst, moduleScalarValue } from '../index-bound.js';
 import { kernelSourceNames } from '../kernel-loops.js';
-import { retargetIntLitCtx } from '../lit-coerce.js';
 import { isMixinDeclaration } from '../mixins.js';
-import { moduleVarSourceName } from '../module-var-names.js';
-import { inferredModuleVar } from '../module-vars.js';
 import {
   eachNamespaceStatement,
   namespaceMemberName,
@@ -90,12 +69,18 @@ import {
   writtenFunctionOf,
 } from '../namespaces.js';
 import { logicalTypeKey as typeKey } from '../optional.js';
-import { isAsyncOrGenerator, isVarStatement, refusalWithin } from '../semantic.js';
+import { isVarStatement, refusalWithin } from '../semantic.js';
+import { isAsyncOrGenerator } from '../semantic/async-generator.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { spanOf } from '../span.js';
-import { stageCallOf, stageCallOfDeclaration, stageDeclarationOf } from '../stage-call.js';
+import { stageCallOf, stageCallOfFunction } from '../stage-call.js';
+import {
+  declaredFunctionName,
+  holderOf,
+  writtenNameOf,
+  type DeclaredFunction,
+} from './declared-function.js';
 import { checkEntryStageUses } from '../stage-restrictions.js';
-import { isInferredStorageAccess } from '../storage-access.js';
 import { type CollectedStruct } from '../struct-model.js';
 import {
   recordDeclaration,
@@ -126,9 +111,20 @@ import { collectClassFunctions } from './class-methods.js';
 import { ctorParts, ctorPrologue } from './class-methods/construct.js';
 import { selfRef } from './class-methods/member-lookup.js';
 import { closureUse } from './closures.js';
-import { valueExprBinding } from './expression-array/list-values.js';
-import { createLoweringScope } from './dispatch.js';
-import { argumentSignature, capturesOfArgument, functionArgument } from './function-args.js';
+import {
+  argumentSignature,
+  capturesOfArgument,
+  capturesOfReads,
+  functionArgument,
+} from './function-args.js';
+import { fillMadeBody } from './function/made-body.js';
+import { argumentSitesOf, writtenArgumentsOf } from '../syntax/written-arguments.js';
+import {
+  isMadeFunction,
+  type FunctionArgument,
+  type MadeFunction,
+} from '../function-values/made-function.js';
+import { argumentCaptures, refuseUnboundCapture } from './function/argument-captures.js';
 import { parseSignature } from './function-signature.js';
 import {
   type FunctionNode,
@@ -143,7 +139,6 @@ import { collectLocalFunctions, declarationsIn } from './local-functions.js';
 import { enterLocalFunctionScope } from './local-functions/enter-scope.js';
 import {
   captureBindings,
-  capturedName,
   liftCaptures,
   propagateCaptureRefs,
   type CaptureBinding,
@@ -156,24 +151,17 @@ import {
   type LocalFunctionDecl,
 } from './local-functions/model.js';
 import { bodyReturnsAbsence } from './optional-values.js';
-import {
-  paramDefaultNodes,
-  recordParamDefaults,
-  setParamDefault,
-  unsupportedDefaultOf,
-} from './param-defaults.js';
+import { recordParamDefaults } from './param-defaults.js';
 import { sayInherited } from './function/say-inherited.js';
-import { isNamespaceConst, namespaceNamesOf } from './function/namespace-names.js';
+import { isNamespaceConst } from './function/namespace-names.js';
 import { errorsOf } from './function/errors-of.js';
-import { lowerLocalDefault } from './local-default-reads.js';
-import { inferredArrowValue, lowerArrowValue } from './function/arrow-values.js';
+import { lowerConciseBody } from './function/concise-body.js';
 import { writtenModuleNames } from './function/written-module-names.js';
 import { checkReferenceAliases } from './references.js';
 import { resolvePendingShares } from './pending-shares.js';
 import { reportSharedObjects } from './function/shared-objects-report.js';
 import { literalCapturePrologue } from '../object-classes/prologue.js';
 import { lowerStatements } from './statement.js';
-import { lowerVoidArrowBody } from './statement/expression-statement.js';
 import {
   decidedResultMismatch,
   newlineReturnRemedy,
@@ -184,8 +172,9 @@ import { settleMadeArray } from './made-array/settle.js';
 import { pushDiag } from './push-diag.js';
 import type { ClassFunction, Receiver } from './class-methods/model.js';
 import { registerClassCopy } from './class-methods/model.js';
-import { resourceStructsOf } from './function/resource-structs.js';
-import { writtenNameOf } from '../syntax/written-name.js';
+import { functionScope, lowerParamDefaults } from './function/function-scope.js';
+import { declaredNameOf } from '../syntax/declared-name.js';
+import { isFieldFunction, memberSiteOf, ownParameters } from '../structs/field-function.js';
 
 export function lowerSourceFunctions(
   sourceFile: SourceFile,
@@ -197,19 +186,10 @@ export function lowerSourceFunctions(
   overrides: readonly OverrideDecl[] = [],
   vars: readonly ModuleVarDecl[] = [],
 ): FuncDecl[] {
-  const decls: { node: FunctionDeclaration; irName: string | undefined; prefix: string }[] = [];
+  const decls: { node: DeclaredFunction; name?: string; irName?: string; prefix: string }[] = [];
   eachNamespaceStatement(sourceFile.statements, sourceFile, diagnostics, (stmt, prefix) => {
-    const sc = stageCallOf(stmt);
-    if (sc !== undefined) {
-      const node = stageDeclarationOf(sc);
-      decls.push({
-        node,
-        irName: prefix === '' ? undefined : namespaceMemberName(prefix, sc.declaration.name.text),
-        prefix,
-      });
-      return;
-    }
-    if (!isFunctionDeclaration(stmt)) {
+    const node = stageCallOf(stmt)?.fn ?? (isFunctionDeclaration(stmt) ? stmt : undefined);
+    if (node === undefined) {
       if (
         prefix !== '' &&
         !isNamespaceConst(stmt) &&
@@ -222,49 +202,45 @@ export function lowerSourceFunctions(
       }
       return;
     }
-    if (isMixinDeclaration(stmt)) return;
-    decls.push({
-      node: stmt,
-      irName: prefix === '' ? undefined : namespaceMemberName(prefix, stmt.name?.text ?? ''),
-      prefix,
-    });
+    if (isFunctionDeclaration(node) && isMixinDeclaration(node)) return;
+    const name = declaredFunctionName(node)?.text;
+    const irName = prefix === '' ? undefined : namespaceMemberName(prefix, name ?? '');
+    decls.push({ node, name, irName, prefix });
   });
   const implemented = new Set<string>();
-  for (const { node, irName } of decls) {
-    if (node.body && node.name) implemented.add(irName ?? node.name.text);
-  }
-  const isAmbient = (node: FunctionDeclaration): boolean =>
-    node.modifiers?.some((m) => m.kind === SyntaxKind.DeclareKeyword) ?? false;
+  for (const { node, name, irName } of decls)
+    if (node.body && name !== undefined) implemented.add(irName ?? name);
   const callees = new Map<string, FuncDecl>();
   const fns = fileFunctionsOf(callees);
   const refused = fns.refused;
-  const generics = new Map<string, { node: FunctionDeclaration; prefix: string }>();
+  const generics = new Map<string, { node: DeclaredFunction; prefix: string }>();
   const hostCopies = new Map<string, FuncDecl>();
-  const ready: { node: FunctionDeclaration; stub: FuncDecl; prefix: string }[] = [];
+  const ready: { node: DeclaredFunction; stub: FuncDecl; prefix: string }[] = [];
   for (const { node: stmt, irName, prefix } of decls) {
+    const written = declaredFunctionName(stmt);
     if (
       !stmt.body &&
-      stmt.name !== undefined &&
-      !isAmbient(stmt) &&
-      implemented.has(irName ?? stmt.name.text)
+      written !== undefined &&
+      !stmt.modifiers?.some((m) => m.kind === SyntaxKind.DeclareKeyword) &&
+      implemented.has(irName ?? written.text)
     ) {
       continue;
     }
     if (isAsyncOrGenerator(stmt)) {
-      refused.add(irName ?? stmt.name?.text ?? '');
+      refused.add(irName ?? written?.text ?? '');
       continue;
     }
     const fnAt = functionParams(stmt);
-    if ((takesTypeArguments(stmt) || fnAt.size > 0) && stmt.body && stmt.name !== undefined) {
-      const base = irName ?? stmt.name.text;
+    if ((takesTypeArguments(stmt) || fnAt.size > 0) && stmt.body && written !== undefined) {
+      const base = irName ?? written.text;
       const isEntry =
-        writtenDecoratorsOf(stmt).length > 0 || stageCallOfDeclaration(stmt) !== undefined;
+        writtenDecoratorsOf(stmt).length > 0 || stageCallOfFunction(stmt) !== undefined;
       if (isEntry && (stmt.typeParameters?.length ?? 0) > 0) {
         pushDiag(
           diagnostics,
           sourceFile,
           stmt.typeParameters![0]!,
-          `"${stmt.name.text}" is an entry, which the pipeline calls with no type arguments, so ` +
+          `"${written.text}" is an entry, which the pipeline calls with no type arguments, so ` +
             `a generic entry has no instance to compile: write its types out, or move the ` +
             `generic code into a helper the entry calls (Rule 8.9).`,
           TS_CODES.FUNCTION_SHAPE,
@@ -290,7 +266,7 @@ export function lowerSourceFunctions(
           diagnostics,
           sourceFile,
           lengths[0]!,
-          `"${stmt.name.text}" uses ${lengths.map((p) => `"${p.name.text}"`).join(' and ')} ` +
+          `"${written.text}" uses ${lengths.map((p) => `"${p.name.text}"`).join(' and ')} ` +
             `as an array length, but generic parameters name types, not lengths (Rule 8.9). ` +
             `Write a helper for each fixed length, or export a kernel taking an unsized array and a separate size argument.`,
           TS_CODES.UNKNOWN_TYPE,
@@ -314,8 +290,8 @@ export function lowerSourceFunctions(
       overrides,
     );
     if (!stub) {
-      refused.add(irName ?? stmt.name?.text ?? '');
-      if (stmt.name !== undefined) refused.add(stmt.name.text);
+      refused.add(irName ?? written?.text ?? '');
+      if (written !== undefined) refused.add(written.text);
       continue;
     }
     if (callees.has(stub.name)) {
@@ -334,7 +310,7 @@ export function lowerSourceFunctions(
       fns.generics.add(stub.name);
       hostCopies.set(stub.name, stub);
     }
-    if (prefix !== '') recordNamespaceFunction(stub, stmt);
+    if (prefix !== '') recordNamespaceFunction(stub, holderOf(stmt));
     ready.push({ node: stmt, stub, prefix });
   }
   const classFns = collectClassFunctions(structs, sourceFile, diagnostics, refused).filter((cf) => {
@@ -696,11 +672,11 @@ export function lowerSourceFunctions(
     planResult({
       stub: r.stub,
       node: r.node,
-      nameNode: r.node.name,
+      nameNode: declaredFunctionName(r.node),
       shown:
         r.prefix === ''
-          ? (r.node.name?.text ?? r.stub.name)
-          : `${r.prefix}.${r.node.name?.text ?? ''}`,
+          ? (declaredFunctionName(r.node)?.text ?? r.stub.name)
+          : `${r.prefix}.${declaredFunctionName(r.node)?.text ?? ''}`,
       exported: hostExportedDeclarations(sourceFile).has(r.node),
       refill: (copy) => {
         const mine = localsOfCopy(r.node, copy, undefined, new Map(), new Map(), diagnostics);
@@ -744,7 +720,7 @@ export function lowerSourceFunctions(
         cf.staticOwner,
         cf.staticSuper,
         undefined,
-        undefined,
+        ownParameters(node),
         infers,
       ),
     );
@@ -765,7 +741,7 @@ export function lowerSourceFunctions(
       planResult({
         stub: cf.stub,
         node,
-        nameNode: (node as { name?: Node }).name,
+        nameNode: isFieldFunction(node) ? undefined : writtenNameOf(node),
         shown: cf.shown,
         exported: hostExportedDeclarations(sourceFile).has(node.parent),
         refill: (copy) =>
@@ -875,7 +851,7 @@ export function lowerSourceFunctions(
     const typeArgs = currentTypeArguments();
     for (const l of list) {
       if (!l.fn.infers) continue;
-      const named = (l.fn.decl as { name?: Node }).name ?? writtenNameOf(l.fn.node);
+      const named = (l.fn.decl as { name?: Node }).name ?? declaredNameOf(l.fn.node);
       if (
         planResult({
           stub: l.fn.stub,
@@ -1081,7 +1057,7 @@ export function lowerSourceFunctions(
             !planResult({
               stub,
               node: generic.node,
-              nameNode: generic.node.name,
+              nameNode: declaredFunctionName(generic.node),
               shown: name,
               exported: false,
               generic: true,
@@ -1118,14 +1094,14 @@ export function lowerSourceFunctions(
   const copyLocal = (
     name: string,
     t: { fn: LocalFunction; self: LiftedThis | undefined },
-    node: CallExpression,
+    node: Expression,
     argTypes: readonly (ShaderType | undefined)[],
     sf: SourceFile,
     diags: TsCompilerDiagnostic[],
     scope: LoweringScope,
   ): FuncDecl | undefined => {
     const widths = takesWidthCopies(t.fn.node)
-      ? widthCopyFor(t.fn.node, node.arguments, argTypes)
+      ? widthCopyFor(t.fn.node, argumentSitesOf(node, argTypes.length), argTypes)
       : undefined;
     return widths?.tag === undefined
       ? makeLocal(name, t, node, widths, sf, diags, scope)
@@ -1134,7 +1110,7 @@ export function lowerSourceFunctions(
   const makeLocal = (
     name: string,
     t: { fn: LocalFunction; self: LiftedThis | undefined },
-    node: CallExpression,
+    node: Expression,
     widths: WidthCopy | undefined,
     sf: SourceFile,
     diags: TsCompilerDiagnostic[],
@@ -1293,14 +1269,14 @@ export function lowerSourceFunctions(
   fns.instantiateMember = (cf, node, on, argTypes, sf, diags, scope) => {
     const widths =
       cf.node !== undefined && cf.accessor === undefined && takesWidthCopies(cf.node)
-        ? widthCopyFor(cf.node, node.arguments ?? [], argTypes)
+        ? widthCopyFor(cf.node, writtenArgumentsOf(node), argTypes)
         : undefined;
     const run = () => makeMember(cf, node, on, widths, sf, diags, scope);
     return widths?.tag === undefined ? run() : inCopy(widths.tag, run);
   };
   const makeMember = (
     cf: ClassFunction,
-    node: CallExpression | NewExpression,
+    node: Expression,
     on: Expression | undefined,
     widths: WidthCopy | undefined,
     sf: SourceFile,
@@ -1312,19 +1288,10 @@ export function lowerSourceFunctions(
     const fnAt = withoutValueArguments(cf.takesFunctions, node, sf, scope);
     const targets: { param: ParameterDeclaration; fn: FuncDecl }[] = [];
     for (const i of [...fnAt].sort((a, b) => a - b)) {
-      const param = member.parameters[i]!;
+      const param = ownParameters(member)[i]!;
       const shape = shapeOf(functionTypeOf(param.type)!, sf, diags);
       if (shape === undefined) return undefined;
-      const fn = functionArgument(
-        node as CallExpression,
-        i,
-        param,
-        shape,
-        cf.shown,
-        scope,
-        sf,
-        diags,
-      );
+      const fn = functionArgument(node, i, param, shape, cf.shown, scope, sf, diags);
       if (fn === undefined) return undefined;
       targets.push({ param, fn });
     }
@@ -1413,14 +1380,14 @@ export function lowerSourceFunctions(
       ret: cf.stub.ret,
       body: [],
     };
-    (stub as { span?: SourceSpan }).span = spanOf(sf, member);
+    (stub as { span?: SourceSpan }).span = spanOf(sf, memberSiteOf(member));
     if (own.length > 0) file.captures.set(emitted, own);
     const made = { decl: stub, writes };
     memberCopies.set(key, made);
     callees.set(emitted, stub);
     recordParamDefaults(
       stub,
-      cf.node!.parameters.filter((_, i) => !fnAt.has(i)),
+      ownParameters(cf.node!).filter((_, i) => !fnAt.has(i)),
       stub.params.length - ownParams.length,
     );
     defaulted.push({ stub, prefix: '' });
@@ -1492,7 +1459,7 @@ export function lowerSourceFunctions(
           cf.staticOwner,
           cf.staticSuper,
           captures,
-          member.parameters.filter((_, i) => !fnAt.has(i)),
+          ownParameters(member).filter((_, i) => !fnAt.has(i)),
           infers,
           shared ? [share] : undefined,
         ),
@@ -1517,18 +1484,62 @@ export function lowerSourceFunctions(
     built.set(key, decl);
     return decl;
   };
-  const liftedArguments = new Map<Node, Map<FuncDecl, FuncDecl>>();
+  const liftedArguments = new Map<FunctionArgument, Map<FuncDecl, FuncDecl>>();
   fns.lift = (node, shape, hint, scope, sf, diags): FuncDecl | undefined => {
     const owner = scope.owner();
     if (owner === undefined) return undefined;
     const had = liftedArguments.get(node)?.get(owner);
     if (had !== undefined) return had;
-    const made = liftArgument(node, shape, hint, owner, scope, sf, diags);
+    const made = isMadeFunction(node)
+      ? liftMade(node, shape, hint, owner, scope, sf, diags)
+      : liftArgument(node, shape, hint, owner, scope, sf, diags);
     if (made === undefined) return undefined;
     let byOwner = liftedArguments.get(node);
     if (byOwner === undefined) liftedArguments.set(node, (byOwner = new Map()));
     byOwner.set(owner, made);
     return made;
+  };
+  const liftMade = (
+    made: MadeFunction,
+    shape: FunctionShape,
+    hint: string,
+    owner: FuncDecl,
+    scope: LoweringScope,
+    sf: SourceFile,
+    diags: TsCompilerDiagnostic[],
+  ): FuncDecl | undefined => {
+    const name = freshName(`${owner.name}_${hint}`);
+    const params = made.parameters.map((p, i) => ({ name: p, type: shape.params[i]! }));
+    const stub: FuncDecl = { name, params, ret: shape.ret ?? voidT, body: [] };
+    (stub as { span?: unknown }).span = spanOf(sf, made.site);
+    callees.set(name, stub);
+    const keys = capturesOfReads(made.site, made.reads, scope);
+    const held = argumentCaptures(keys, stub.params, owner.name, scope);
+    if ('unbound' in held) {
+      refuseUnboundCapture(held.unbound, made.site, sf, diags);
+      callees.delete(name);
+      refused.add(name);
+      return undefined;
+    }
+    (stub as { params: FuncDecl['params'] }).params = [...held.hidden, ...stub.params];
+    if (keys.length > 0) file.captures.set(name, keys);
+    const inner = functionScope(
+      stub,
+      callees,
+      consts,
+      bindings,
+      structs,
+      symbols,
+      overrides,
+      vars,
+      sf,
+      scope.namespaceOf(),
+    );
+    track(stub, shape.ret === undefined, diags, made.site, () =>
+      fillMadeBody(made, stub, inner, held, scope, shape.ret === undefined, sf, diags),
+    );
+    funcs.push(stub);
+    return stub;
   };
   const liftArgument = (
     node: ArrowFunction | FunctionExpression,
@@ -1552,73 +1563,14 @@ export function lowerSourceFunctions(
     recordParamDefaults(stub, node.parameters, 0, true);
     callees.set(name, stub);
     const keys = capturesOfArgument(node, scope);
-    const taken = new Set(stub.params.map((p) => p.name));
-    taken.add('self_');
-    const captures: CaptureBinding[] = [];
-    let receiver: Receiver | undefined;
-    const hidden: FuncDecl['params'][number][] = [];
-    for (const k of keys) {
-      const held =
-        k === THIS_CAPTURE
-          ? (scope.bindingOfDeclaration(k) ?? scope.resolve('this'))
-          : scope.bindingOfDeclaration(k);
-      if (held === undefined) {
-        const shownName = k === THIS_CAPTURE ? 'this' : capturedName(k);
-        pushDiag(
-          diags,
-          sf,
-          node,
-          `The function written here reads "${shownName}", which is not declared yet where it ` +
-            `runs: a let or a const is not there before its declaration, and TypeScript ` +
-            `throws. Declare "${shownName}" above this call.`,
-          TS_CODES.UNKNOWN_NAME,
-        );
-        callees.delete(name);
-        refused.add(name);
-        return undefined;
-      }
-      if (k === THIS_CAPTURE) {
-        const param: FuncDecl['params'][number] = {
-          name: 'self_',
-          type: held.type,
-          ...(held.mutable ? { mode: 'inout' as const } : {}),
-        };
-        hidden.unshift(param);
-        receiver = {
-          type: held.type,
-          mode: held.mutable ? 'inout' : 'param',
-          fieldInits: [],
-          shown: owner.name,
-          ...(scope.superMethods() !== undefined ? { superMethods: scope.superMethods() } : {}),
-        };
-        continue;
-      }
-      const base = capturedName(k);
-      let pname = base;
-      for (let n = 1; taken.has(pname); n++) pname = `${base}_${String(n)}`;
-      taken.add(pname);
-      const param: FuncDecl['params'][number] = { name: pname, type: held.type };
-      hidden.push(param);
-      const of = writeRules(held);
-      captures.push({
-        key: k,
-        byName: true,
-        binding: {
-          kind: 'param',
-          name: base,
-          type: held.type,
-          mutable: of.mutable,
-          ...(of.constValue !== undefined ? { constValue: of.constValue } : {}),
-          irName: pname,
-          capture: {
-            of,
-            byRef: () => {
-              (param as { mode?: 'inout' }).mode = 'inout';
-            },
-          },
-        },
-      });
+    const held = argumentCaptures(keys, stub.params, owner.name, scope);
+    if ('unbound' in held) {
+      refuseUnboundCapture(held.unbound, node, sf, diags);
+      callees.delete(name);
+      refused.add(name);
+      return undefined;
     }
+    const { hidden, captures, receiver } = held;
     (stub as { params: FuncDecl['params'] }).params = [...hidden, ...stub.params];
     if (keys.length > 0) file.captures.set(name, keys);
     const outer = scope.localFunctions() ?? new Map<string, string>();
@@ -1759,161 +1711,6 @@ export function lowerFunctionDeclaration(
   return stub;
 }
 
-export function functionScope(
-  stub: FuncDecl,
-  callees: Map<string, FuncDecl>,
-  consts: readonly ScopedConst[],
-  bindings: readonly BindingDecl[],
-  structs: readonly CollectedStruct[],
-  symbols: DeclaredSymbolSink | undefined,
-  overrides: readonly OverrideDecl[],
-  vars: readonly ModuleVarDecl[],
-  sourceFile?: SourceFile,
-  nsPrefix?: string,
-): LoweringScope {
-  const scope = createLoweringScope(callees, symbols);
-  if (sourceFile) {
-    for (const name of refusedModuleNames(sourceFile)) refusedDeclarationsOf(callees).add(name);
-  }
-  scope.setNamespacePrefix(nsPrefix);
-  scope.setStructs(structs.map((s) => s.decl));
-  scope.setClassStructs(structs);
-  scope.setPrivateFields(privateFieldTableOf(structs));
-  scope.setWithheldFields(withheldTableOf(structs));
-  scope.setReadonlyFields(readonlyFieldTableOf(structs));
-  scope.setRestrictedFields(restrictedFieldTableOf(structs));
-  scope.setBases(new Map(structs.filter((s) => s.bases).map((s) => [s.decl.name, s.bases!])));
-  scope.setAbstractStructs(new Set(structs.filter((s) => s.abstract).map((s) => s.decl.name)));
-  scope.setStaticHolders(
-    new Map(
-      structs
-        .filter((s) => s.staticHolder !== undefined)
-        .map((s) => [s.decl.name, s.staticHolder!] as const),
-    ),
-  );
-  if (sourceFile) {
-    scope.setEnums(sourceFile.statements.filter(isEnumDeclaration).map((e) => e.name.text));
-    scope.setNamespaces(namespaceNamesOf(sourceFile));
-  }
-  scope.setStage(stub.stage);
-  scope.setResourceStructs(resourceStructsOf(bindings, vars));
-  scope.setReturnType(stub.ret);
-
-  const defineOnce = (b: Parameters<LoweringScope['define']>[0]): void => {
-    if (!scope.hasInCurrent(b.name)) scope.define(b);
-  };
-  for (const c of consts) {
-    defineOnce({
-      kind: 'module',
-      name: c.name,
-      type: c.type,
-      mutable: false,
-      constValue: moduleScalarValue(c),
-      indexConstValue: moduleIndexConst(c, scope),
-      ...(moduleAbstractConst(sourceFile, c.name) !== undefined
-        ? { abstract: moduleAbstractConst(sourceFile, c.name) }
-        : {}),
-      ...valueExprBinding(c),
-    });
-  }
-  for (const b of bindings) {
-    defineOnce({
-      kind: 'binding',
-      name: b.name,
-      type: b.type,
-      mutable: b.access === 'read_write' || isInferredStorageAccess(sourceFile, b.name),
-      space: b.space,
-    });
-  }
-  for (const o of overrides)
-    defineOnce({ kind: 'override', name: o.name, type: o.type, mutable: false });
-  for (const v of vars) {
-    const inferred = inferredModuleVar(v);
-    defineOnce({
-      kind: 'modvar',
-      name: moduleVarSourceName(v),
-      irName: v.name,
-      type: v.type,
-      mutable: true,
-      space: v.space,
-      ...(inferred !== undefined ? { inferred } : {}),
-    });
-  }
-  scope.push();
-  return scope;
-}
-
-export function lowerParamDefaults(
-  stub: FuncDecl,
-  sourceFile: SourceFile,
-  diagnostics: TsCompilerDiagnostic[],
-  callees: Map<string, FuncDecl>,
-  consts: readonly ScopedConst[],
-  bindings: readonly BindingDecl[],
-  structs: readonly CollectedStruct[],
-  symbols: DeclaredSymbolSink | undefined,
-  overrides: readonly OverrideDecl[],
-  vars: readonly ModuleVarDecl[],
-  nsPrefix?: string,
-  final = false,
-): boolean {
-  const nodes = paramDefaultNodes(stub);
-  if (nodes.length === 0) return false;
-  let progressed = false;
-  const scope = functionScope(
-    stub,
-    callees,
-    consts,
-    bindings,
-    structs,
-    symbols,
-    overrides,
-    vars,
-    sourceFile,
-    nsPrefix,
-  );
-  for (const [i, node] of nodes) {
-    const want = stub.params[i]!.type;
-    const before = diagnostics.length;
-    const lowered = lowerLocalDefault(stub, i, final, node, diagnostics, (into) =>
-      scope.lower.expression(node, sourceFile, scope, into, want),
-    );
-    if (!lowered) {
-      if (
-        final &&
-        diagnostics.length === before &&
-        !refusalWithin(node) &&
-        unsupportedDefaultOf(stub, i) === undefined
-      ) {
-        pushDiag(
-          diagnostics,
-          sourceFile,
-          node,
-          `The default for "${stub.params[i]!.name}" calls a function whose own default waits ` +
-            `on this one, so neither has a value. Write the value out here.`,
-          TS_CODES.FUNCTION_SHAPE,
-        );
-      }
-      continue;
-    }
-    const fixed = retargetIntLitCtx(lowered, node, want);
-    if (typeKey(fixed.type) !== typeKey(want)) {
-      pushDiag(
-        diagnostics,
-        sourceFile,
-        node,
-        `The default for "${stub.params[i]!.name}" is ${authorTypeText(fixed.type)}, and the ` +
-          `parameter is ${authorTypeText(want)}.`,
-        TS_CODES.TYPE_MISMATCH,
-      );
-      continue;
-    }
-    setParamDefault(stub, i, fixed);
-    progressed = true;
-  }
-  return progressed;
-}
-
 export function fillFunctionBody(
   ...args: Parameters<typeof fillFunctionBodyNow>
 ): ReturnType<typeof fillFunctionBodyNow> {
@@ -2017,13 +1814,9 @@ function fillFunctionBodyNow(
     recordDeclaration(symbols, sourceFile, nameNode, { name: p.name, kind: 'param', type: p.type });
   });
   let body =
-    inferRet === true && isArrowFunction(node) && !isBlock(node.body)
-      ? inferredArrowValue(node.body, stub, sourceFile, scope, diagnostics)
-      : isArrowFunction(node) && !isBlock(node.body)
-        ? typeKey(stub.ret) === 'void'
-          ? lowerVoidArrowBody(node.body, sourceFile, scope, diagnostics)
-          : lowerArrowValue(node.body, stub, sourceFile, scope, diagnostics)
-        : lowerStatements((node.body as Block).statements, sourceFile, scope, diagnostics);
+    isArrowFunction(node) && !isBlock(node.body)
+      ? lowerConciseBody(node, stub, inferRet === true, sourceFile, scope, diagnostics)
+      : lowerStatements((node.body as Block).statements, sourceFile, scope, diagnostics);
   reportSharedObjects(node, sourceFile, diagnostics);
   if (inferRet === true) recordName();
   if (isArrowFunction(node) && !isBlock(node.body) && hasNoWrittenResult(node, sourceFile)) {

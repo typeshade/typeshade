@@ -10,18 +10,17 @@ import {
   isForOfStatement,
   isForStatement,
   isFunctionDeclaration,
-  isFunctionLike,
   isIdentifier,
   isImportDeclaration,
   isInterfaceDeclaration,
   isModuleBlock,
   isModuleDeclaration,
-  isOmittedExpression,
   isSourceFile,
   isTypeAliasDeclaration,
   isVariableDeclarationList,
   isVariableStatement,
 } from 'typescript/ast/is';
+import { isCodeSignature } from '../syntax/code-signature.js';
 
 export function nameAt(name: string, at: Node, space: 'type' | 'value'): Node | null | undefined {
   const binds = (d: Node): boolean =>
@@ -42,7 +41,7 @@ export function nameAt(name: string, at: Node, space: 'type' | 'value'): Node | 
   const bindsIn = (b: BindingName): boolean =>
     isIdentifier(b)
       ? b.text === name
-      : b.elements.some((e) => !isOmittedExpression(e) && bindsIn(e.name));
+      : b.elements.some((e) => e.name !== undefined && bindsIn(e.name));
   for (let n: Node | undefined = at.parent; n !== undefined; n = n.parent) {
     if (space === 'type') {
       const params = (n as { readonly typeParameters?: NodeArray<TypeParameterDeclaration> })
@@ -50,7 +49,7 @@ export function nameAt(name: string, at: Node, space: 'type' | 'value'): Node | 
       const tp = params?.find((p) => p.name.text === name);
       if (tp !== undefined) return tp;
     } else {
-      if (isFunctionLike(n)) {
+      if (isCodeSignature(n)) {
         for (const p of n.parameters) {
           if (bindsIn(p.name)) return p;
         }

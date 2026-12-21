@@ -16,6 +16,7 @@ import {
 } from './class-names.js';
 import { keywordAccessOf } from './class-names/member-modifiers.js';
 import { staticFieldDeclarations } from './class-names/static-fields.js';
+import { declaredNameOf } from './syntax/declared-name.js';
 
 function parse(text: string): SourceFile {
   return parseSourceFile('a.ts', text);
@@ -32,9 +33,10 @@ function classNamed(file: SourceFile, name: string, nth = 0): ClassDeclaration {
 }
 
 function memberNamed(cls: ClassLikeDeclaration, name: string): ClassElement {
-  return cls.members.find(
-    (m) => m.name !== undefined && isIdentifier(m.name) && m.name.text === name,
-  )!;
+  return cls.members.find((m) => {
+    const written = declaredNameOf(m);
+    return written !== undefined && isIdentifier(written) && written.text === name;
+  })!;
 }
 
 describe('keyword access', () => {

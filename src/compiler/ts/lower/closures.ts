@@ -36,7 +36,6 @@ import {
   isModuleBlock,
   isModuleDeclaration,
   isNamedImports,
-  isOmittedExpression,
   isParameterDeclaration,
   isPropertyAccessExpression,
   isPropertyAssignment,
@@ -49,7 +48,7 @@ import {
   isVariableDeclarationList,
   isVariableStatement,
 } from 'typescript/ast/is';
-import { stageDeclarationOfFunction } from '../stage-call.js';
+import { isCodeSignature } from '../syntax/code-signature.js';
 
 export type LocalFunctionLike = ArrowFunction | FunctionExpression | FunctionDeclaration;
 
@@ -67,7 +66,7 @@ export interface ClosureUse {
 function binderOf(pattern: BindingName, name: string): Node | undefined {
   if (isIdentifier(pattern)) return pattern.text === name ? pattern : undefined;
   for (const el of pattern.elements) {
-    if (isOmittedExpression(el)) continue;
+    if (el.name === undefined) continue;
     const hit = binderOf(el.name, name);
     if (hit !== undefined) return isIdentifier(el.name) ? el : hit;
   }
@@ -105,7 +104,7 @@ function declaredIn(statements: readonly Statement[], name: string): Node | unde
 export function declarationOf(id: Identifier): Node | undefined {
   const name = id.text;
   for (let at: Node | undefined = id.parent; at !== undefined; at = at.parent) {
-    if (isFunctionLike(at)) {
+    if (isCodeSignature(at)) {
       for (const p of at.parameters) {
         const hit = binderOf(p.name, name);
         if (hit !== undefined) return isIdentifier(p.name) ? p : hit;
@@ -153,7 +152,7 @@ export function importsName(sourceFile: SourceFile, name: string): boolean {
 
 export function functionAround(node: Node): SignatureDeclaration | undefined {
   for (let at = node.parent; at !== undefined; at = at.parent) {
-    if (isFunctionLike(at)) return stageDeclarationOfFunction(at) ?? at;
+    if (isCodeSignature(at)) return at;
     if (isSourceFile(at) || isModuleBlock(at) || isClassLikeDeclaration(at)) return undefined;
   }
   return undefined;
@@ -192,6 +191,22 @@ export function closureUse(
   fn: LocalFunctionLike,
   isLocalFunction: (decl: Node) => boolean,
 ): ClosureUse {
+  const roots = [...fn.parameters, ...(fn.body === undefined ? [] : [fn.body])];
+  return useWithin(fn, roots, isArrowFunction(fn), isLocalFunction);
+}
+
+export const readsUse = (
+  site: Node,
+  reads: readonly Node[],
+  isLocalFunction: (decl: Node) => boolean,
+): ClosureUse => useWithin(site, reads, true, isLocalFunction);
+
+function useWithin(
+  fn: Node,
+  roots: readonly Node[],
+  own: boolean,
+  isLocalFunction: (decl: Node) => boolean,
+): ClosureUse {
   const captures: CapturedName[] = [];
   const seen = new Set<Node>();
   const calls = new Set<Node>();
@@ -221,8 +236,6 @@ export function closureUse(
     const ours = isFunctionLike(n) && n !== fn ? thisIsOurs && isArrowFunction(n) : thisIsOurs;
     n.forEachChild((c) => walk(c, ours));
   };
-  const own = isArrowFunction(fn);
-  for (const p of fn.parameters) walk(p, own);
-  if (fn.body !== undefined) walk(fn.body, own);
+  for (const root of roots) walk(root, own);
   return { captures, calls, usesThis };
 }

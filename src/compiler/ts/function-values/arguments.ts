@@ -1,10 +1,12 @@
 // Implements: Rule 8.17, Rule 8.18 (docs/language-design.md; traced in reqs/).
 
-import type { CallExpression, Expression, NewExpression, SourceFile } from 'typescript/ast';
+import type { Expression, SourceFile } from 'typescript/ast';
 import {
   isArrowFunction,
+  isCallExpression,
   isFunctionExpression,
   isIdentifier,
+  isNewExpression,
   isParenthesizedExpression,
 } from 'typescript/ast/is';
 import type { LoweringScope } from '../context.js';
@@ -45,10 +47,11 @@ function holdsAValue(
 
 export function withoutValueArguments(
   functionParams: ReadonlySet<number> | undefined,
-  call: CallExpression | NewExpression,
+  call: Expression,
   sourceFile: SourceFile,
   scope: LoweringScope,
 ): ReadonlySet<number> {
+  if (!isCallExpression(call) && !isNewExpression(call)) return new Set();
   const args = call.arguments ?? [];
   return new Set(
     [...(functionParams ?? [])].filter((i) => {

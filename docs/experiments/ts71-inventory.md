@@ -43,8 +43,9 @@ defines it. No module keeps the old names.
   `src/compiler/ts/program/session.ts` (21 uses). The parse diagnostics of a compile come from the
   `Program` of its `SourceUnit` (`src/compiler/ts/program/compile-unit.ts`), as 7.1's `Diagnostic`;
   the linker parses its own files in its own snapshot.
-- A synthesized node takes a source range through `withSourceRange`
-  (`src/compiler/ts/synthesized-range.ts`).
+- The front end makes no node: a stage call and a field function are read as written, and
+  `src/compiler/ts/synthesized-trees-policy.test.ts` fails a factory import or a write of a node's
+  `parent`, `pos` or `end`.
 
 Not rewritten, for a later task: `createProgram` (4), `transpileModule`, `parseConfigFileTextToJson`,
 `parseJsonConfigFileContent`, `CompilerHost`. Each needs an `API` snapshot, not a rename.

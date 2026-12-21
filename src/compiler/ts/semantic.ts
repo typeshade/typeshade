@@ -1,19 +1,16 @@
 import { NodeFlags, SyntaxKind } from 'typescript/ast';
 import type {
   ArrayLiteralExpression,
-  AsteriskToken,
   CallExpression,
   Identifier,
   ModuleBlock,
   Node,
-  SignatureDeclaration,
   SourceFile,
   SpreadElement,
   TemplateExpression,
   VariableStatement,
 } from 'typescript/ast';
 import {
-  canHaveModifiers,
   findAncestor,
   isArrayLiteralExpression,
   isArrowFunction,
@@ -22,7 +19,6 @@ import {
   isBinaryExpression,
   isCallExpression,
   isCaseClause,
-  isClassLikeDeclaration,
   isConditionalExpression,
   isDecorator,
   isDoStatement,
@@ -30,8 +26,6 @@ import {
   isExpressionStatement,
   isForInStatement,
   isForOfStatement,
-  isFunctionDeclaration,
-  isFunctionExpression,
   isFunctionLike,
   isHeritageClause,
   isIdentifier,
@@ -79,7 +73,6 @@ import {
   refuseNamespaceStatement,
   statementRefusal,
 } from './namespaces.js';
-import { mixinAppliedBy } from './mixins.js';
 import { foreignNameRemedy } from './foreign-names.js';
 import {
   LIBRARY_TYPE_NAMES,
@@ -95,6 +88,7 @@ import { unknownFunctionSentence } from './unknown-sentences.js';
 import { internalOpOf } from './internal-ops.js';
 import { ARRAY_CONSTRUCTORS, arrayReadAsConstructor } from './lower/array-constructor/form.js';
 import { builtinValueNames } from './builtin-names.js';
+import { asyncOrGeneratorRefusal, isAsyncOrGenerator } from './semantic/async-generator.js';
 
 function push(
   diagnostics: TsCompilerDiagnostic[],
@@ -325,95 +319,6 @@ function isAssignedPattern(node: ArrayLiteralExpression): boolean {
       holder.operatorToken.kind === SyntaxKind.EqualsToken) ||
     ((isForOfStatement(holder) || isForInStatement(holder)) && holder.initializer === at)
   );
-}
-
-export function isAsyncOrGenerator(node: SignatureDeclaration): boolean {
-  return (
-    (node as { asteriskToken?: AsteriskToken }).asteriskToken !== undefined ||
-    (canHaveModifiers(node) &&
-      (node.getModifiers()?.some((m) => m.kind === SyntaxKind.AsyncKeyword) ?? false))
-  );
-}
-
-function asyncOrGeneratorRefusal(node: Node): { message: string; code: TsCode } | undefined {
-  if (!isFunctionLike(node) || !isAsyncOrGenerator(node)) return undefined;
-  if (isFunctionDeclaration(node)) {
-    return { message: asyncOrGeneratorMessage(node, node.name?.text), code: TS_CODES.HOST_STMT };
-  }
-  const member = isMethodDeclaration(node)
-    ? node
-    : isPropertyDeclaration(node.parent) && node.parent.initializer === node
-      ? node.parent
-      : undefined;
-  if (member !== undefined) {
-    if (!isClassLikeDeclaration(member.parent)) return undefined;
-    const written = member.name.getText();
-    const owner = member.parent.name?.text ?? mixinAppliedBy(member.parent, node.getSourceFile());
-    return {
-      message: asyncOrGeneratorMessage(node, owner === undefined ? written : `${owner}.${written}`),
-      code: TS_CODES.CLASS_MEMBER,
-    };
-  }
-  if (!isArrowFunction(node) && !isFunctionExpression(node)) return undefined;
-  const named =
-    node.name?.text ??
-    (isVariableDeclaration(node.parent) &&
-    node.parent.initializer === node &&
-    isIdentifier(node.parent.name)
-      ? node.parent.name.text
-      : undefined);
-  return { message: asyncOrGeneratorMessage(node, named), code: TS_CODES.FUNCTION_SHAPE };
-}
-
-function asyncOrGeneratorMessage(node: SignatureDeclaration, name: string | undefined): string {
-  const shown = name === undefined ? 'This function' : `"${name}"`;
-  const isGenerator = (node as { asteriskToken?: AsteriskToken }).asteriskToken !== undefined;
-  const isAsync =
-    canHaveModifiers(node) &&
-    (node.getModifiers()?.some((m) => m.kind === SyntaxKind.AsyncKeyword) ?? false);
-  const removed = [
-    ...(isAsync ? ['"async"'] : []),
-    ...(isGenerator ? ['the "*"'] : []),
-    ...(isAsync && !isGenerator ? ['each "await"'] : []),
-  ];
-  const wrapped = wrappedReturn(node);
-  if (wrapped === null) removed.push('its return type');
-  const steps = [
-    `Remove ${removed.slice(0, -1).join(', ')}${removed.length > 1 ? ' and ' : ''}${removed.at(-1)!}`,
-    ...(typeof wrapped === 'string' ? [`write its return type as ${wrapped}`] : []),
-    ...(isGenerator ? ['return one value'] : []),
-  ];
-  const remedy =
-    steps.length === 1
-      ? steps[0]!
-      : steps.length === 2 && removed.length === 1
-        ? `${steps[0]!} and ${steps[1]!}`
-        : `${steps.slice(0, -1).join(', ')}, and ${steps.at(-1)!}`;
-  const reason = isAsync ? 'there is no event loop to wait on' : 'nothing suspends it at a "yield"';
-  const what = isAsync ? (isGenerator ? 'an async generator' : 'async') : 'a generator';
-  return `${shown} is ${what}, and a shader function runs to completion in one call: ${reason}. ${remedy}.`;
-}
-
-const RETURN_WRAPPERS: ReadonlySet<string> = new Set([
-  'Promise',
-  'PromiseLike',
-  'Generator',
-  'Iterator',
-  'Iterable',
-  'IterableIterator',
-  'AsyncGenerator',
-  'AsyncIterator',
-  'AsyncIterable',
-  'AsyncIterableIterator',
-]);
-
-function wrappedReturn(node: SignatureDeclaration): string | null | undefined {
-  const type = node.type;
-  if (type === undefined || !isTypeReferenceNode(type) || !isIdentifier(type.typeName)) {
-    return undefined;
-  }
-  if (!RETURN_WRAPPERS.has(type.typeName.text)) return undefined;
-  return type.typeArguments?.[0]?.getText() ?? null;
 }
 
 const REFUSED = new WeakMap<SourceFile, Set<Node>>();

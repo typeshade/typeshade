@@ -1,16 +1,12 @@
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import { placeOf } from '../place-of.js';
-import type {
-  BinaryExpression,
-  Expression,
-  SourceFile,
-  StringLiteralLikeNode,
-} from 'typescript/ast';
+import type { Expression, SourceFile, StringLiteralLikeNode } from 'typescript/ast';
 import { isBinaryExpression, isNumericLiteral, isPrefixUnaryExpression } from 'typescript/ast/is';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { authorTypeText } from '../../context.js';
+import type { BinaryParts } from './binary-parts.js';
 import { pushDiag } from '../push-diag.js';
 import { TS_CODES } from '../../codes.js';
 import { keyTypeText, keysOf, sameKeys } from '../../key-types.js';
@@ -43,7 +39,7 @@ export function keyLiteral(
 }
 
 export function refuseKeyOperands(
-  node: BinaryExpression,
+  parts: BinaryParts,
   a: ShaderType,
   b: ShaderType,
   sourceFile: SourceFile,
@@ -52,13 +48,13 @@ export function refuseKeyOperands(
   const ka = keysOf(a);
   const kb = keysOf(b);
   if (ka === undefined && kb === undefined) return false;
-  const op = node.operatorToken.getText(sourceFile);
-  if (!isEqualityOperator(node.operatorToken.kind)) {
+  const op = parts.operatorText;
+  if (!isEqualityOperator(parts.operator)) {
     const keys = (ka ?? kb)!;
     pushDiag(
       diagnostics,
       sourceFile,
-      node,
+      parts.site,
       `A value of ${keyTypeText(keys)} is one of its members, and "${op}" has nothing to do ` +
         `with one: compare it with === or !==, or switch over it.`,
       TS_CODES.TYPE_MISMATCH,
@@ -73,7 +69,7 @@ export function refuseKeyOperands(
   pushDiag(
     diagnostics,
     sourceFile,
-    node,
+    parts.site,
     `"${op}" compares ${text(a)} with ${text(b)}, and the two have no value in common. ` +
       `Compare a key with a member of its own union.`,
     TS_CODES.TYPE_MISMATCH,

@@ -129,14 +129,15 @@ describe('withOpenProject', () => {
   });
 
   it('disposes its snapshot after the callback returns and when it throws', () => {
+    const before = withSharedApi(heldSnapshots);
     withOpenProject({ files, compilerOptions: OPTIONS, disk: 'unread' }, () => undefined);
-    expect(withSharedApi(heldSnapshots)).toBe(0);
+    expect(withSharedApi(heldSnapshots)).toBe(before);
     expect(() =>
       withOpenProject({ files, compilerOptions: OPTIONS, disk: 'unread' }, () => {
         throw new Error('the reader failed');
       }),
     ).toThrow('the reader failed');
-    expect(withSharedApi(heldSnapshots)).toBe(0);
+    expect(withSharedApi(heldSnapshots)).toBe(before);
   });
 });
 
@@ -148,12 +149,13 @@ describe('openProject', () => {
   } as const;
 
   it('holds its snapshot until close() and disposes it once', () => {
+    const before = withSharedApi(heldSnapshots);
     const open = openProject(request);
-    expect(withSharedApi(heldSnapshots)).toBe(1);
+    expect(withSharedApi(heldSnapshots)).toBe(before + 1);
     expect(open.use(unresolvedImports)).toEqual([]);
     open.close();
     open.close();
-    expect(withSharedApi(heldSnapshots)).toBe(0);
+    expect(withSharedApi(heldSnapshots)).toBe(before);
   });
 
   it('refuses a use after close()', () => {

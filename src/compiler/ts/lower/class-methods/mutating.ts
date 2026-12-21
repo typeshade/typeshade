@@ -1,7 +1,7 @@
 import { peekingReads } from '../../abstract-const.js';
 import { dispatchOr } from '../../tagged/dispatch.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
-import type { CallExpression, Expression, NewExpression, Node, SourceFile } from 'typescript/ast';
+import type { CallExpression, Expression, Node, SourceFile } from 'typescript/ast';
 import {
   isCallExpression,
   isIdentifier,
@@ -26,7 +26,7 @@ import type { ClassFunction } from './model.js';
 import { unparen, declaringClassOf } from './model.js';
 
 export function lowerCopyCall(
-  node: CallExpression | NewExpression,
+  node: Expression,
   cf: ClassFunction,
   on: Expression | undefined,
   recv: Expr | undefined,
@@ -35,10 +35,24 @@ export function lowerCopyCall(
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
   throughSuper = false,
+  lowered?: readonly Expr[],
 ): Expr | undefined {
-  const byWidth = copiesByWidth(cf)
-    ? lowerWidthArguments(cf, node, sourceFile, scope, diagnostics)
-    : undefined;
+  const call = isCallExpression(node) || isNewExpression(node) ? node : undefined;
+  if (copiesByWidth(cf) && call === undefined) {
+    pushDiag(
+      diagnostics,
+      sourceFile,
+      node,
+      `"${cf.shown}" reads the width of a number parameter from the arguments of a call, and ` +
+        `a function value has no call: write the type of each parameter, or hand over an ` +
+        `arrow function that calls it.`,
+    );
+    return undefined;
+  }
+  const byWidth =
+    call !== undefined && copiesByWidth(cf)
+      ? lowerWidthArguments(cf, call, sourceFile, scope, diagnostics)
+      : undefined;
   if (copiesByWidth(cf) && byWidth === undefined) return undefined;
   const made = scope.instantiateMember(
     cf,
@@ -78,7 +92,15 @@ export function lowerCopyCall(
     }
   }
   const fnAt = withoutValueArguments(cf.takesFunctions, node, sourceFile, scope);
-  const written = (node.arguments ?? []).filter((_, i) => !fnAt.has(i));
+  if (lowered !== undefined) {
+    return lowerUserCall(node, decl, sourceFile, scope, diagnostics, {
+      shown: cf.shown,
+      leading,
+      lowered,
+      written: lowered.map(() => node),
+    });
+  }
+  const written = (call?.arguments ?? []).filter((_, i) => !fnAt.has(i));
   return lowerUserCall(node, decl, sourceFile, scope, diagnostics, {
     shown: cf.shown,
     leading,

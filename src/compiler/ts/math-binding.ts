@@ -144,6 +144,7 @@ export function mathDeclarationOf(
     );
   }
   for (const element of decl.name.elements) {
+    if (element.name === undefined) continue;
     if (isIdentifier(element.name)) names.push(element.name.text);
     if (element.dotDotDotToken !== undefined) {
       refusals.push(
@@ -221,7 +222,9 @@ function boundNamesOf(sourceFile: SourceFile): ReadonlySet<string> {
     if (isVariableDeclaration(node) && node.initializer !== undefined) {
       const init = unwrap(node.initializer);
       if (isObjectBindingPattern(node.name) && isIdentifier(init) && init.text === 'Math') {
-        for (const el of node.name.elements) if (isIdentifier(el.name)) names.add(el.name.text);
+        for (const el of node.name.elements) {
+          if (el.name !== undefined && isIdentifier(el.name)) names.add(el.name.text);
+        }
       } else if (isIdentifier(node.name) && isPropertyAccessExpression(init)) {
         names.add(node.name.text);
       }

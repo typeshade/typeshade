@@ -1,12 +1,6 @@
 import { SyntaxKind } from 'typescript/ast';
-import type {
-  CallExpression,
-  FunctionDeclaration,
-  Node,
-  SourceFile,
-  TypeParameterDeclaration,
-} from 'typescript/ast';
-import { isIdentifier, isTypeReferenceNode } from 'typescript/ast/is';
+import type { Expression, Node, SourceFile, TypeParameterDeclaration } from 'typescript/ast';
+import { isCallExpression, isIdentifier, isTypeReferenceNode } from 'typescript/ast/is';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import { TS_CODES } from '../../codes.js';
 import { inferFrom, typeSuffix } from '../../generics.js';
@@ -15,8 +9,10 @@ import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { mapTsTypeToShaderType } from '../../type-map.js';
 import { functionTypeOf } from '../function-types.js';
 import { pushDiag } from '../push-diag.js';
+import { argumentSitesOf } from '../../syntax/written-arguments.js';
+import { declaredFunctionName, type DeclaredFunction } from '../declared-function.js';
 
-export function arrayLengthParameters(decl: FunctionDeclaration): TypeParameterDeclaration[] {
+export function arrayLengthParameters(decl: DeclaredFunction): TypeParameterDeclaration[] {
   const used = new Set<string>();
   const visit = (node: Node): void => {
     if (
@@ -36,9 +32,9 @@ export function arrayLengthParameters(decl: FunctionDeclaration): TypeParameterD
 }
 
 export function typeArgumentsFor(
-  decl: FunctionDeclaration,
+  decl: DeclaredFunction,
   order: readonly string[],
-  node: CallExpression,
+  node: Expression,
   argTypes: readonly (ShaderType | undefined)[],
   sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
@@ -48,9 +44,9 @@ export function typeArgumentsFor(
   > = new Map(),
 ): Map<string, ShaderType> | undefined {
   if (order.length === 0) return new Map();
-  const shown = decl.name?.text ?? 'this function';
+  const shown = declaredFunctionName(decl)?.text ?? 'this function';
   const out = new Map<string, ShaderType>();
-  const written = node.typeArguments ?? [];
+  const written = isCallExpression(node) ? (node.typeArguments ?? []) : [];
   if (written.length > 0) {
     if (written.length !== order.length) {
       pushDiag(
@@ -88,7 +84,7 @@ export function typeArgumentsFor(
     if (p.type === undefined || actual === undefined || isImplicitParameter(p)) continue;
     inferFrom(p.type, actual, names, out);
   }
-  widthsOfImplicitParameters(decl, node.arguments, argTypes, out);
+  widthsOfImplicitParameters(decl, argumentSitesOf(node, argTypes.length), argTypes, out);
   const missing = order.filter((n) => !out.has(n));
   if (missing.length > 0) {
     pushDiag(

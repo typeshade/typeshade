@@ -13,19 +13,18 @@ import {
   isForInStatement,
   isForOfStatement,
   isForStatement,
-  isFunctionLike,
   isIdentifier,
-  isOmittedExpression,
   isSourceFile,
   isVariableDeclarationList,
   isVariableStatement,
 } from 'typescript/ast/is';
+import { isCodeSignature } from '../syntax/code-signature.js';
 
 type Declared = ParameterDeclaration | VariableDeclaration;
 
 function bindsName(pattern: BindingName, name: string): boolean {
   if (isIdentifier(pattern)) return pattern.text === name;
-  return pattern.elements.some((el) => !isOmittedExpression(el) && bindsName(el.name, name));
+  return pattern.elements.some((el) => el.name !== undefined && bindsName(el.name, name));
 }
 
 function inStatements(
@@ -66,7 +65,7 @@ export function declaredAt(
   name: string,
   before: number,
 ): Declared | 'pattern' | undefined {
-  if (isFunctionLike(n)) return inParameters(n.parameters, name);
+  if (isCodeSignature(n)) return inParameters(n.parameters, name);
   if (isBlock(n) || isSourceFile(n)) return inStatements(n.statements, name, before);
   if (isCaseBlock(n)) {
     for (const clause of n.clauses) {

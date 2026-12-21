@@ -71,10 +71,11 @@ describe('withConfiguredProject', () => {
 
 describe('openConfiguredProject', () => {
   it('holds the project until close()', () => {
+    const before = withSharedApi(heldSnapshots);
     const open = openConfiguredProject(config, { files: [WRONG] });
-    expect(withSharedApi(heldSnapshots)).toBe(1);
+    expect(withSharedApi(heldSnapshots)).toBe(before + 1);
     expect(open.use(fileDiagnostics)).toHaveLength(1);
     open.close();
-    expect(withSharedApi(heldSnapshots)).toBe(0);
+    expect(withSharedApi(heldSnapshots)).toBe(before);
   });
 });

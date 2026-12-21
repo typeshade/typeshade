@@ -6,6 +6,7 @@ import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { isImplicitParameter, takesWidthCopies } from '../../implicit-parameters.js';
 import { lowerReferenceArgument } from '../references.js';
 import type { ClassFunction } from './model.js';
+import { ownParameters } from '../../structs/field-function.js';
 
 export interface WidthArguments {
   readonly argTypes: (ShaderType | undefined)[];
@@ -35,7 +36,7 @@ export function lowerWidthArguments(
       continue;
     }
     const param = cf.stub.params[receiver + own++];
-    const declared = member.parameters[i];
+    const declared = ownParameters(member)[i];
     const implicit = declared !== undefined && isImplicitParameter(declared);
     const value =
       param?.mode === 'inout'

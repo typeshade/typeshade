@@ -3,13 +3,13 @@ import type {
   ClassDeclaration,
   EntityName,
   Expression,
-  ExpressionWithTypeArguments,
   Identifier,
   InterfaceDeclaration,
   NewExpression,
   Node,
   SourceFile,
   Statement,
+  TypeReferenceNode,
   TypeNode,
 } from 'typescript/ast';
 import {
@@ -177,18 +177,18 @@ export function writtenInstances(
     if (isTypeReferenceNode(node)) {
       const written = entityName(node.typeName);
       if (written !== undefined) {
-        record(written, node.typeArguments ?? [], node, node.getText(sourceFile));
+        record(
+          written,
+          node.typeArguments ?? [],
+          node,
+          node.getText(sourceFile),
+          undefined,
+          implemented(node) ? true : undefined,
+        );
       }
     }
     if (isExpressionWithTypeArguments(node) && isIdentifier(node.expression)) {
-      record(
-        node.expression.text,
-        node.typeArguments ?? [],
-        node,
-        node.getText(sourceFile),
-        undefined,
-        implementsClauseOf(node) ? true : undefined,
-      );
+      record(node.expression.text, node.typeArguments ?? [], node, node.getText(sourceFile));
     }
     if (isNewExpression(node)) {
       const written = newTargetName(node.expression);
@@ -209,7 +209,7 @@ export function writtenInstances(
   return out;
 }
 
-function implementsClauseOf(node: ExpressionWithTypeArguments): boolean {
+function implemented(node: TypeReferenceNode): boolean {
   return isHeritageClause(node.parent) && node.parent.token === SyntaxKind.ImplementsKeyword;
 }
 

@@ -1,4 +1,4 @@
-import { NodeFlags } from 'typescript/ast';
+import { SyntaxKind } from 'typescript/ast';
 import type { Identifier, ModuleDeclaration, Statement } from 'typescript/ast';
 import {
   isIdentifier,
@@ -7,6 +7,7 @@ import {
   isModuleDeclaration,
   isTypeAliasDeclaration,
 } from 'typescript/ast/is';
+import { createScanner } from 'typescript/ast/scanner';
 import { writtenFile } from './written-context.js';
 
 function membersOf(declaration: ModuleDeclaration): readonly Statement[] {
@@ -40,8 +41,21 @@ function declaresType(
   );
 }
 
+const spellsKeyword = (stmt: ModuleDeclaration): boolean => {
+  const sourceFile = stmt.getSourceFile();
+  const afterModifiers = stmt.modifiers?.end ?? stmt.getStart(sourceFile);
+  const scanner = createScanner(true);
+  scanner.setText(sourceFile.text.slice(afterModifiers, stmt.name.getStart(sourceFile)));
+  return scanner.scan() !== SyntaxKind.EndOfFile;
+};
+
 const isGlobalAugmentation = (stmt: Statement): stmt is ModuleDeclaration =>
-  isModuleDeclaration(stmt) && (stmt.flags & NodeFlags.GlobalAugmentation) !== 0;
+  isModuleDeclaration(stmt) &&
+  stmt.keyword === SyntaxKind.ModuleKeyword &&
+  (stmt.modifiers?.some((m) => m.kind === SyntaxKind.DeclareKeyword) ?? false) &&
+  isIdentifier(stmt.name) &&
+  stmt.name.text === 'global' &&
+  !spellsKeyword(stmt);
 
 export function declaresNamespacedType(path: readonly Identifier[]): boolean {
   const first = path[0];

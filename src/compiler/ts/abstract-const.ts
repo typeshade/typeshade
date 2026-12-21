@@ -23,7 +23,6 @@ import type {
   PropertyAccessExpression,
   PropertyDeclaration,
   PropertySignatureDeclaration,
-  ReturnStatement,
   SetAccessorDeclaration,
   SignatureDeclaration,
   SourceFile,
@@ -53,7 +52,6 @@ import {
   isForStatement,
   isFunctionDeclaration,
   isFunctionExpression,
-  isFunctionLike,
   isFunctionTypeNode,
   isGetAccessorDeclaration,
   isIdentifier,
@@ -102,7 +100,6 @@ import {
   ARITH,
   reachedBy,
   COUNTING_BUILTINS,
-  ONE,
   constantValue,
   isBitwise,
   maskValue,
@@ -137,7 +134,7 @@ import {
   regionOf,
   skipParenUp,
 } from './abstract-const/syntax-lookup.js';
-import { carriedParts, genericArgument } from './abstract-const/carried-parts.js';
+import { carriedParts } from './abstract-const/carried-parts.js';
 import { calleeAt, functionNamed } from './abstract-const/callee-at.js';
 import { TYPED_BUILTIN, writtenConversion } from './abstract-const/written-conversion.js';
 import { exportedConstant, exportedFunction } from './abstract-const/exported.js';
@@ -179,6 +176,8 @@ import { VALUE_BUILTINS, builtinReadingsOf } from './abstract-const/builtin-read
 import * as flow from './abstract-const/reaching.js';
 import { heldWraps, readsNegativeAsWgsl } from './abstract-const/held-use.js';
 import { declarationOf } from './abstract-const/declaration-of.js';
+import { kindlessSource } from './abstract-const/kindless-source.js';
+import { ONE, isLiteralOne, type LiteralOne } from './abstract-const/literal-one.js';
 import { reduceReads } from './abstract-const/reduce-reads.js';
 import { nameAt } from './abstract-const/name-at.js';
 import { walkDeclarationOf, type WalkDeclaration } from './abstract-const/walk-declaration.js';
@@ -195,6 +194,9 @@ import type {
 } from './remedies/contracts.js';
 import { checkModuleEdits, compilingCheckedEdit } from './remedies/validate.js';
 import { programFileOf, writtenRange, writtenText } from './written-context.js';
+import { heritageTarget } from './syntax/heritage-target.js';
+import { isCodeSignature } from './syntax/code-signature.js';
+import { declaredNameOf } from './syntax/declared-name.js';
 export type { DivisionEditCheck } from './remedies/contracts.js';
 export { checkedEditCompiles, compilingCheckedEdit } from './remedies/validate.js';
 
@@ -1551,8 +1553,8 @@ function flowScalars(
   }
   if (isReturnStatement(p)) {
     let f: Node = p;
-    while (!isFunctionLike(f) && f.parent !== undefined) f = f.parent;
-    if (!isFunctionLike(f)) return add('opaque');
+    while (!isCodeSignature(f) && f.parent !== undefined) f = f.parent;
+    if (!isCodeSignature(f)) return add('opaque');
     const result = writtenResultText(f, cx.sourceFile);
     if (result !== undefined) return add(scalarOfTypeText(result));
     if (f.typeParameters !== undefined && f.typeParameters.length > 0) return add('opaque');
@@ -1912,8 +1914,9 @@ function classAt(name: string, at: Node): ClassLikeDeclaration | undefined {
 
 function baseClassOf(c: ClassLikeDeclaration): ClassLikeDeclaration | undefined {
   const e = c.heritageClauses?.find((h) => h.token === SyntaxKind.ExtendsKeyword)?.types[0];
-  if (e === undefined || !isIdentifier(e.expression)) return undefined;
-  return classAt(e.expression.text, e.expression);
+  const target = e === undefined ? undefined : heritageTarget(e);
+  if (target === undefined || !isIdentifier(target)) return undefined;
+  return classAt(target.text, target);
 }
 
 const VALUE_TYPE = /^(f32|f16|f64|i32|u32|bool|vec[234][fiuh]?|mat[234](x[234])?[fh]?|array)$/;
@@ -1972,7 +1975,8 @@ function memberIn(
         }
         continue;
       }
-      if (m.name === undefined || !isIdentifier(m.name) || m.name.text !== name) continue;
+      const written = declaredNameOf(m);
+      if (written === undefined || !isIdentifier(written) || written.text !== name) continue;
       if (isStaticMember(m) !== owner.static) continue;
       if (
         isPropertyDeclaration(m) ||
@@ -2150,7 +2154,7 @@ function memberOfBinding(be: BindingElement, sourceFile: SourceFile): MemberDecl
   for (; isBindingElement(e); e = e.parent.parent) {
     if (!isObjectBindingPattern(e.parent)) return undefined;
     const key = e.propertyName ?? e.name;
-    if (!(isIdentifier(key) || isStringLiteral(key))) return undefined;
+    if (key === undefined || !(isIdentifier(key) || isStringLiteral(key))) return undefined;
     path.unshift(key.text);
   }
   let owner: MemberOwner | undefined;
@@ -2253,7 +2257,7 @@ type Store =
       readonly at: Node;
       readonly id: Identifier;
       readonly op: BinaryOperator;
-      readonly expr: Expression;
+      readonly expr: Expression | LiteralOne;
     }
   | { readonly kind: 'opaque'; readonly expr?: Expression; readonly at: Node };
 
@@ -2428,7 +2432,9 @@ function fileTaint(sourceFile: SourceFile): FileTaint {
       isIdentifier(n.name) &&
       writtenTypeText(n, sourceFile) === undefined
     ) {
-      const exprs = storesOf(n, sourceFile).flatMap((s) => (s.expr === undefined ? [] : [s.expr]));
+      const exprs = storesOf(n, sourceFile).flatMap((s) =>
+        s.expr === undefined || isLiteralOne(s.expr) ? [] : [s.expr],
+      );
       vars.push({ d: n, exprs });
     }
     if (
@@ -2436,9 +2442,10 @@ function fileTaint(sourceFile: SourceFile): FileTaint {
       n.body !== undefined &&
       writtenResultText(n, sourceFile) === undefined
     ) {
+      const written = declaredNameOf(n);
       const name =
-        n.name !== undefined && isIdentifier(n.name)
-          ? n.name.text
+        written !== undefined && isIdentifier(written)
+          ? written.text
           : isVariableDeclaration(n.parent) && isIdentifier(n.parent.name)
             ? n.parent.name.text
             : undefined;
@@ -2458,10 +2465,12 @@ function fileTaint(sourceFile: SourceFile): FileTaint {
     const sources = p === undefined ? 'declared' : parameterSources(p, sourceFile);
     if (sources === 'escapes') vars.push({ d: p!, exprs: (bigs ??= bigLiteralsOf(sourceFile)) });
     if (Array.isArray(sources)) {
-      const stored = storesOf(p!, sourceFile).flatMap((x) => x.expr ?? []);
+      const stored = storesOf(p!, sourceFile).flatMap((x) =>
+        x.expr === undefined || isLiteralOne(x.expr) ? [] : [x.expr],
+      );
       vars.push({ d: p!, exprs: [...sources, ...stored] });
     }
-    if (isBindingElement(n) && isIdentifier(n.name)) {
+    if (isBindingElement(n) && n.name !== undefined && isIdentifier(n.name)) {
       let root: Node = n;
       while (
         isBindingElement(root) ||
@@ -2495,7 +2504,10 @@ function fileTaint(sourceFile: SourceFile): FileTaint {
           if (!isObjectBindingPattern(e.parent)) continue;
           const key = e.propertyName ?? e.name;
           names.push(
-            isIdentifier(key) || isStringLiteral(key) || isNumericLiteral(key) ? key.text : '*',
+            key !== undefined &&
+              (isIdentifier(key) || isStringLiteral(key) || isNumericLiteral(key))
+              ? key.text
+              : '*',
           );
         }
         vars.push({ d: n, exprs, names });
@@ -3118,7 +3130,7 @@ function binaryReadingsOf(
   node: Node,
   k: SyntaxKind,
   left: Expression,
-  right: Expression,
+  right: Expression | LiteralOne,
   sourceFile: SourceFile,
   w: ReadingWalk,
 ): Reading[] | undefined {
@@ -3127,7 +3139,7 @@ function binaryReadingsOf(
     k === SyntaxKind.PlusToken || k === SyntaxKind.MinusToken || k === SyntaxKind.AsteriskToken;
   if (!bit && !arith) return undefined;
   const lv = writtenNumber(left);
-  const rv = writtenNumber(right);
+  const rv = isLiteralOne(right) ? 1 : writtenNumber(right);
   const rootOf = (ua: number, ub: number): number =>
     k === SyntaxKind.BarToken
       ? (ua | ub) >>> 0
@@ -3142,14 +3154,17 @@ function binaryReadingsOf(
     const u = rootOf(lv >>> 0, rv >>> 0);
     return [{ u32: u, ts: u | 0, tree: true, picks: [] }];
   }
-  if (constantTree(left) && constantTree(right)) {
-    const [x, y] = [constNumber(left), constNumber(right)];
+  if (constantTree(left) && (isLiteralOne(right) || constantTree(right))) {
+    const [x, y] = [constNumber(left), isLiteralOne(right) ? 1 : constNumber(right)];
     return bit && x !== undefined && y !== undefined
       ? [signedReading(typeScriptBitOp(k, x, y))]
       : [];
   }
   const as = lv !== undefined ? [numberReading(lv)] : readingsOfNode(left, sourceFile, w);
-  const bs = rv !== undefined ? [numberReading(rv)] : readingsOfNode(right, sourceFile, w);
+  const bs =
+    isLiteralOne(right) || rv !== undefined
+      ? [numberReading(rv ?? 1)]
+      : readingsOfNode(right, sourceFile, w);
   w.steps += as.length * bs.length;
   if (w.steps > READING_STEP_LIMIT) {
     w.deps.add('steps');
@@ -3178,7 +3193,8 @@ function binaryReadingsOf(
   const typedPart = (e: Expression) =>
     typedNode(e) || isElementAccessExpression(e) || isPropertyAccessExpression(e);
   const shiftByTypedAmount =
-    (bs.length === 0 || (rv === undefined && containsPart(right, typedPart))) &&
+    (bs.length === 0 ||
+      (!isLiteralOne(right) && rv === undefined && containsPart(right, typedPart))) &&
     (k === SyntaxKind.LessThanLessThanToken || k === SyntaxKind.GreaterThanGreaterThanToken);
   const keepsCongruence = k !== SyntaxKind.GreaterThanGreaterThanToken;
   const withoutNumbers = (x: Reading): boolean =>
@@ -3193,7 +3209,8 @@ function binaryReadingsOf(
     const exact = as.every((x) => !x.tree || exactSigned(x));
     return [exact ? AGREEING : keepsCongruence ? CONGRUENT : UNPROVEN];
   }
-  const typedSide = as.length === 0 ? left : bs.length === 0 ? right : undefined;
+  const typedSide =
+    as.length === 0 ? left : bs.length === 0 && !isLiteralOne(right) ? right : undefined;
   const typedShift = k === SyntaxKind.LessThanLessThanToken || !keepsCongruence;
   if (typedSide !== undefined && !typedShift) {
     const besideTyped = typedSide === left ? bs : as;
@@ -3304,72 +3321,6 @@ export function refuseTwoReadings(
   list.push(r);
 }
 
-export function kindlessSource(node: Expression, depth = 0): boolean {
-  const n = skipParenNodes(node);
-  const sourceFile = n.getSourceFile();
-  if (depth > 16) return false;
-  const part = (e: Expression) =>
-    writtenNumber(e) !== undefined || writtenBitTree(e) || inferredInteger(e, depth + 1);
-  if (isBinaryExpression(n)) {
-    const k = n.operatorToken.kind;
-    if (isShift(k)) {
-      return kindlessSource(n.left, depth + 1);
-    }
-    const op =
-      k === SyntaxKind.PlusToken ||
-      k === SyntaxKind.MinusToken ||
-      k === SyntaxKind.AsteriskToken ||
-      k === SyntaxKind.BarToken ||
-      k === SyntaxKind.AmpersandToken ||
-      k === SyntaxKind.CaretToken;
-    return (
-      op &&
-      part(n.left) &&
-      part(n.right) &&
-      (kindlessSource(n.left, depth + 1) || kindlessSource(n.right, depth + 1))
-    );
-  }
-  if (
-    isPrefixUnaryExpression(n) &&
-    (n.operator === SyntaxKind.MinusToken || n.operator === SyntaxKind.TildeToken)
-  ) {
-    return kindlessSource(n.operand, depth + 1);
-  }
-  if (isIdentifier(n)) {
-    const d = declarationOf(n.text, n);
-    return (
-      d !== undefined &&
-      isVariableDeclaration(d) &&
-      isSourceFile(d.parent.parent.parent) &&
-      writtenTypeText(d, sourceFile) === undefined &&
-      d.initializer !== undefined &&
-      writtenBitTree(d.initializer)
-    );
-  }
-  const carried = carriedParts(n);
-  if (carried !== undefined) {
-    return carried.every((e) => part(e)) && carried.some((e) => kindlessSource(e, depth + 1));
-  }
-  if (isCallExpression(n) && isIdentifier(n.expression)) {
-    const f = functionNamed(sourceFile, n.expression.text);
-    if (f?.body === undefined) return false;
-    const generic = genericArgument(f, n, sourceFile);
-    if (generic !== undefined) return generic !== null && inferredInteger(generic, depth + 1);
-    if (writtenResultText(f, sourceFile) !== undefined) return false;
-    const returns: ReturnStatement[] = [];
-    const walk = (x: Node): void => {
-      if (isReturnStatement(x)) returns.push(x);
-      else if (!isFunctionLike(x)) x.forEachChild(walk);
-    };
-    f.body.forEachChild(walk);
-    return (
-      returns.length > 0 &&
-      returns.every((r) => r.expression !== undefined && inferredInteger(r.expression, depth + 1))
-    );
-  }
-  return false;
-}
-
 export function reassignedAnywhere(d: VariableDeclaration): boolean {
   if (!isIdentifier(d.name)) return false;
   const name = d.name.text;
@@ -3447,7 +3398,7 @@ export function provenTyped(node: Expression, depth = 0): boolean {
       if (m !== undefined && !isSetAccessorDeclaration(m)) return memberTyped(m, sourceFile);
       if (!isObjectBindingPattern(element.parent)) return true;
       const key = element.propertyName ?? element.name;
-      return isIdentifier(key) || isStringLiteral(key)
+      return key !== undefined && (isIdentifier(key) || isStringLiteral(key))
         ? memberNameTyped(key.text, sourceFile)
         : false;
     }
@@ -3481,43 +3432,6 @@ function memberNameTyped(name: string, sourceFile: SourceFile): boolean {
     .map((id) => id.parent)
     .filter((p): p is GetAccessorDeclaration => isGetAccessorDeclaration(p))
     .every(writesResult);
-}
-
-function inferredInteger(node: Expression, depth: number): boolean {
-  const n = skipParenNodes(node);
-  if (depth > 16) return false;
-  if (writtenBitTree(n) || kindlessSource(n, depth + 1)) return true;
-  const part = (e: Expression) => writtenNumber(e) !== undefined || inferredInteger(e, depth + 1);
-  const carried = carriedParts(n);
-  if (carried !== undefined) {
-    return carried.every(part) && carried.some((e) => inferredInteger(e, depth + 1));
-  }
-  if (isBinaryExpression(n)) {
-    const k = n.operatorToken.kind;
-    if (isShift(k)) {
-      return inferredInteger(n.left, depth + 1);
-    }
-    const op =
-      k === SyntaxKind.PlusToken ||
-      k === SyntaxKind.MinusToken ||
-      k === SyntaxKind.AsteriskToken ||
-      k === SyntaxKind.PercentToken ||
-      k === SyntaxKind.BarToken ||
-      k === SyntaxKind.AmpersandToken ||
-      k === SyntaxKind.CaretToken;
-    return op && part(n.left) && part(n.right) && (!constantTree(n.left) || !constantTree(n.right));
-  }
-  if (isIdentifier(n)) {
-    const d = declarationOf(n.text, n);
-    return (
-      d !== undefined &&
-      isVariableDeclaration(d) &&
-      writtenTypeText(d, n.getSourceFile()) === undefined &&
-      d.initializer !== undefined &&
-      inferredInteger(d.initializer, depth + 1)
-    );
-  }
-  return false;
 }
 
 export function declarationWithType(name: string, at: Node, type: string): string | undefined {

@@ -73,8 +73,9 @@ describe('what the linker reads (Rule 3.9)', () => {
 
 describe('the trees of a link', () => {
   it('stay readable after the link, after the process that parsed them died, and hold no snapshot', () => {
+    const before = withSharedApi(heldSnapshots);
     const result = linked(DIAMOND, '/w/main.shade.ts');
-    expect(withSharedApi(heldSnapshots)).toBe(0);
+    expect(withSharedApi(heldSnapshots)).toBe(before);
     killApiChildProcesses();
     for (const file of result.files) {
       expect(file.sourceFile.getText()).toBe(DIAMOND[file.name]);

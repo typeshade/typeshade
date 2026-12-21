@@ -1,4 +1,4 @@
-import { ScriptTarget, SyntaxKind } from 'typescript/ast';
+import { SyntaxKind } from 'typescript/ast';
 import { createScanner } from 'typescript/ast/scanner';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { relatedSitesOf } from '../diagnostic.js';
@@ -20,7 +20,7 @@ const samePlace = (a: Span, b: Span, textOf: (fileName: string) => string | unde
 };
 
 function onlyExportBetween(text: string): boolean {
-  const scanner = createScanner(ScriptTarget.Latest, /* skipTrivia */ true);
+  const scanner = createScanner(true);
   scanner.setText(text);
   let exported = false;
   for (let token = scanner.scan(); token !== SyntaxKind.EndOfFile; token = scanner.scan()) {

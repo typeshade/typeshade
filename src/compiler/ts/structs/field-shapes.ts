@@ -1,10 +1,5 @@
 import { SyntaxKind } from 'typescript/ast';
 import type {
-  ArrowFunction,
-  Block,
-  Expression,
-  FunctionExpression,
-  MethodDeclaration,
   Node,
   ParameterDeclaration,
   PropertyDeclaration,
@@ -13,30 +8,16 @@ import type {
 } from 'typescript/ast';
 import {
   canHaveDecorators,
-  isBinaryExpression,
-  isBlock,
   isCallSignatureDeclaration,
   isConstructSignatureDeclaration,
   isDecorator,
-  isFunctionExpression,
   isIdentifier,
   isIndexSignatureDeclaration,
   isMethodSignatureDeclaration,
   isNewExpression,
-  isParenthesizedExpression,
-  isPostfixUnaryExpression,
-  isPrefixUnaryExpression,
   isPropertySignatureDeclaration,
   isTypeReferenceNode,
 } from 'typescript/ast/is';
-import {
-  createBlock,
-  createExpressionStatement,
-  createMethodDeclaration,
-  createNodeArray,
-  createReturnStatement,
-} from 'typescript/ast/factory';
-import { withSourceRange } from '../synthesized-range.js';
 import { typeAttributesOf } from '../attribute-types.js';
 import type { StructField } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
@@ -172,70 +153,6 @@ export function parameterPropertyField(
   if (type === undefined) return undefined;
   if (p.questionToken !== undefined) markOmittableField(sourceFile, owner, name);
   return { name, type };
-}
-
-function runsAsStatement(body: Expression): boolean {
-  let e = body;
-  while (isParenthesizedExpression(e)) e = e.expression;
-  if (isPostfixUnaryExpression(e)) return true;
-  if (isPrefixUnaryExpression(e)) {
-    return e.operator === SyntaxKind.PlusPlusToken || e.operator === SyntaxKind.MinusMinusToken;
-  }
-  return (
-    isBinaryExpression(e) &&
-    e.operatorToken.kind >= SyntaxKind.FirstAssignment &&
-    e.operatorToken.kind <= SyntaxKind.LastAssignment
-  );
-}
-
-export function methodOfField(
-  member: PropertyDeclaration,
-  fn: ArrowFunction | FunctionExpression,
-): MethodDeclaration {
-  const setParent = (node: Node, parent: Node): void => {
-    (node as { parent: Node }).parent = parent;
-  };
-  let body: Block;
-  if (isBlock(fn.body)) body = fn.body;
-  else {
-    const stmt =
-      (fn.type === undefined || fn.type.kind === SyntaxKind.VoidKeyword) && runsAsStatement(fn.body)
-        ? createExpressionStatement(fn.body)
-        : createReturnStatement(fn.body);
-    withSourceRange(stmt, fn.body);
-    body = withSourceRange(createBlock([stmt], true), fn.body);
-    setParent(stmt, body);
-  }
-  const modifiers = [
-    ...(member.getModifiers() ?? []).filter(
-      (m) =>
-        m.kind === SyntaxKind.PublicKeyword ||
-        m.kind === SyntaxKind.PrivateKeyword ||
-        m.kind === SyntaxKind.ProtectedKeyword ||
-        m.kind === SyntaxKind.OverrideKeyword,
-    ),
-    ...(fn.getModifiers() ?? []).filter((m) => m.kind === SyntaxKind.AsyncKeyword),
-  ];
-  const method = withSourceRange(
-    createMethodDeclaration(
-      modifiers,
-      isFunctionExpression(fn) ? fn.asteriskToken : undefined,
-      member.name,
-      undefined,
-      undefined,
-      createNodeArray(
-        fn.parameters.filter(
-          (p, i) => !(i === 0 && isIdentifier(p.name) && p.name.text === 'this'),
-        ),
-      ),
-      fn.type,
-      body,
-    ),
-    member,
-  );
-  setParent(method, member.parent);
-  if (body !== fn.body) setParent(body, method);
-  return method;
 }
 
 export function signatureFields(

@@ -66,9 +66,12 @@ export class FunctionParams extends Set<number> {
   }
 }
 
-export function functionParams(fn: SignatureDeclaration): ReadonlySet<number> {
-  const out = new FunctionParams(fn.parameters);
-  fn.parameters.forEach((p, i) => {
+export function functionParams(
+  fn: SignatureDeclaration,
+  parameters: readonly ParameterDeclaration[] = fn.parameters,
+): ReadonlySet<number> {
+  const out = new FunctionParams(parameters);
+  parameters.forEach((p, i) => {
     if (functionTypeOf(p.type) !== undefined) out.add(i);
   });
   return out;

@@ -1,5 +1,5 @@
 import { SyntaxKind } from 'typescript/ast';
-import type { AccessorDeclaration, Expression, MethodDeclaration, Node } from 'typescript/ast';
+import type { AccessorDeclaration, Expression, Node } from 'typescript/ast';
 import {
   isBinaryExpression,
   isCallExpression,
@@ -14,6 +14,8 @@ import { isStaticMember } from '../../class-names/member-modifiers.js';
 import type { MemberFunction } from './model.js';
 import { superFnName, MISSING_HALF } from './model.js';
 import { accessorHalf } from './member-lookup.js';
+import { memberNameOf } from '../../structs/field-function.js';
+import type { ClassMethod } from '../../struct-model.js';
 
 export function ancestorsOf(
   name: string,
@@ -38,9 +40,9 @@ function ownMethod(
   struct: CollectedStruct | undefined,
   member: string,
   isStatic: boolean,
-): MethodDeclaration | undefined {
+): ClassMethod | undefined {
   for (const m of struct?.members?.methods ?? []) {
-    if (!m.body || writtenMemberName(m.name) !== member) continue;
+    if (!m.body || writtenMemberName(memberNameOf(m)) !== member) continue;
     if (isStaticMember(m) === isStatic) return m;
   }
   return undefined;

@@ -14,16 +14,18 @@ describe('withInMemoryProject', () => {
   });
 
   it('disposes its snapshot after the callback returns', () => {
+    const before = withSharedApi(heldSnapshots);
     withInMemoryProject(FILES, ISOLATED_OPTIONS, () => undefined);
-    expect(withSharedApi(heldSnapshots)).toBe(0);
+    expect(withSharedApi(heldSnapshots)).toBe(before);
   });
 
   it('disposes its snapshot when the callback throws', () => {
+    const before = withSharedApi(heldSnapshots);
     expect(() =>
       withInMemoryProject(FILES, ISOLATED_OPTIONS, () => {
         throw new Error('the reader failed');
       }),
     ).toThrow('the reader failed');
-    expect(withSharedApi(heldSnapshots)).toBe(0);
+    expect(withSharedApi(heldSnapshots)).toBe(before);
   });
 });

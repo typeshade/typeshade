@@ -90,4 +90,36 @@ export function f(x: f32): f32 { let a: M = i32(1); const m: M = u32(2); a += m;
       ],
     );
   });
+
+  it('steps a union with ++ and -- by the literal one of each case', () => {
+    const r = run(`${head}
+export function f(x: f32): f32 {
+  let a: N = x; let b: N = i32(3);
+  a++; b++; b++; a--;
+  return f32(a) + f32(b);
+}`);
+    expect(r.f(1.5)).toBe(1.5 + 5);
+  });
+
+  it('refuses a vector that meets a scalar case, as the binary operator does', () => {
+    bothRefuse(
+      `${head}
+export function f(x: f32): f32 { let b: N = i32(3); b += vec2(1., 2.); return x; }`,
+      'TS8003',
+      [
+        `Type mismatch: cannot += i32 and vec2. A vector takes a scalar of its own element type. Cast the scalar: f32(x). This is the case where "b" is an i32.`,
+      ],
+    );
+  });
+
+  it('refuses a literal past the range of an integer case', () => {
+    bothRefuse(
+      `${head}
+export function f(x: f32): f32 { let b: N = i32(3); b += 3000000000; return x; }`,
+      'TS8003',
+      [
+        `The value has to fit: 3000000000 is outside i32, which holds -2147483648 to 2147483647 (§13). This is the case where "b" is an i32.`,
+      ],
+    );
+  });
 });

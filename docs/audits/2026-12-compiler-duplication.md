@@ -849,8 +849,8 @@ K i32 and f32`.
 - `rawRead` (`lower/optional-values/bindings.ts:67-70`) is written inline at
   `lower/class-access/super-access.ts:24-26`, `lower/class-methods/call.ts:136-138`,
   `lower/class-methods/construct.ts:185-187`, `lower/statement/declaration-forms.ts:67-69`.
-- `declaringClass` (`lower/class-access/checks.ts:30-31`) and `declaringClassOf`
-  (`lower/class-methods/model.ts:80-81`) have one body.
+- Done in change 0198: the copy in `lower/class-access/checks.ts` of `declaringClassOf`
+  (`lower/class-methods/model.ts`) is removed, and the access checks call `declaringClassOf`.
 - The block "changes its object and returns nothing": `lower/class-methods/call.ts:360-373` and
   `lower/class-methods/mutating.ts:53-67`.
 - The sentence "is private to X, and this code is outside its class body" is built at

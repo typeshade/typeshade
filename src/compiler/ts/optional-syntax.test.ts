@@ -35,6 +35,7 @@ import {
   writesUndefinedUnion,
   type StructLookup,
 } from './optional.js';
+import { optionalMarkOf } from './structs/optional-mark.js';
 
 const parse = (text: string): SourceFile => parseSourceFile('a.ts', text);
 const expressionOf = (text: string): Expression =>
@@ -194,10 +195,10 @@ describe('optional positions and declarations', () => {
 
   it('types a question-marked declaration as an optional, and refuses a payload that cannot', () => {
     const sourceFile = parse('let x = 1;');
-    const question = (
+    const question = optionalMarkOf(
       (parse('class A { f?: number }').statements[0] as ClassDeclaration)
-        .members[0] as PropertyDeclaration
-    ).questionToken!;
+        .members[0] as PropertyDeclaration,
+    )!;
     const diagnostics: { message: string }[] = [];
     const run = (mapped: ShaderType | undefined, token?: QuestionToken) =>
       optionalDeclaredType(

@@ -13,14 +13,12 @@ import {
 } from 'typescript/ast/is';
 import type { Expr } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
-import { authorTypeText, type LoweringScope } from '../context.js';
+import type { LoweringScope } from '../context.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
 import { makeDiagnostic } from '../diagnostic.js';
 import { mapTsTypeToShaderType } from '../type-map.js';
-import { lowerUserCall } from '../lower/expression-misc.js';
-import { liftWritten } from '../lower/function-args.js';
-import { captureArguments } from '../lower/local-functions/captures.js';
+import { callWrittenFunction } from './written-call.js';
 
 function writtenFunction(callee: Expression): ArrowFunction | FunctionExpression | undefined {
   let x = callee;
@@ -60,25 +58,7 @@ export function lowerInvokedFunction(
     }
     params.push(type);
   }
-  const text = `(${params.map(authorTypeText).join(', ')}) => …`;
-  const decl = liftWritten(
-    written,
-    { params, ret: undefined, text },
-    'function',
-    scope,
-    sourceFile,
-    diagnostics,
-  );
-  if (decl === undefined || !scope.calleeReady(decl, written, sourceFile, diagnostics)) {
-    return { expr: undefined };
-  }
-  const shown = 'the function called where it is written';
-  const leading = captureArguments(decl, shown, node, sourceFile, scope, diagnostics);
-  if (leading === undefined) return { expr: undefined };
   return {
-    expr: lowerUserCall(node, decl, sourceFile, scope, diagnostics, {
-      shown,
-      ...(leading.length > 0 ? { leading } : {}),
-    }),
+    expr: callWrittenFunction(written, params, node, undefined, sourceFile, scope, diagnostics),
   };
 }

@@ -5,6 +5,7 @@ import { isStaticMember } from '../class-names/member-modifiers.js';
 import { pushTypeArguments } from '../generics.js';
 import type { CollectedStruct, ContractMethod } from '../struct-model.js';
 import { typeOf } from './contract-signature.js';
+import { memberNameOf, ownParameters } from './field-function.js';
 
 function accessorEntry(a: AccessorDeclaration): ContractMethod | undefined {
   if (isStaticMember(a) || !isIdentifier(a.name)) return undefined;
@@ -35,14 +36,14 @@ function classMethods(struct: CollectedStruct): ContractMethod[] {
   const unbind = pushTypeArguments(struct.binding);
   try {
     const methods = (struct.members?.methods ?? [])
-      .filter((m) => !isStaticMember(m) && isIdentifier(m.name))
+      .filter((m) => !isStaticMember(m) && isIdentifier(memberNameOf(m)))
       .map((m) => {
         const sourceFile = m.getSourceFile();
         const ret = typeOf(m.type, sourceFile);
         return {
-          name: (m.name as Identifier).text,
-          arity: m.parameters.length,
-          params: m.parameters.map((p) => typeOf(p.type, sourceFile)),
+          name: (memberNameOf(m) as Identifier).text,
+          arity: ownParameters(m).length,
+          params: ownParameters(m).map((p) => typeOf(p.type, sourceFile)),
           ...(ret !== undefined ? { ret } : {}),
         };
       });

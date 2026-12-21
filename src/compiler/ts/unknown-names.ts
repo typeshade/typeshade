@@ -28,7 +28,6 @@ import {
   isForStatement,
   isFunctionDeclaration,
   isFunctionExpression,
-  isFunctionLike,
   isFunctionTypeNode,
   isIdentifier,
   isImportDeclaration,
@@ -37,7 +36,6 @@ import {
   isModuleBlock,
   isModuleDeclaration,
   isNamespaceImport,
-  isOmittedExpression,
   isParameterDeclaration,
   isPrivateIdentifier,
   isSourceFile,
@@ -47,6 +45,8 @@ import {
   isVariableStatement,
 } from 'typescript/ast/is';
 import { foreignNameRemedy } from './foreign-names.js';
+import { isCodeSignature } from './syntax/code-signature.js';
+import { declaredNameOf } from './syntax/declared-name.js';
 
 export type NameScopes = Iterable<Iterable<string>>;
 
@@ -134,7 +134,7 @@ function boundNames(pattern: BindingName): string[] {
   if (isIdentifier(pattern)) return [pattern.text];
   const out: string[] = [];
   for (const element of pattern.elements) {
-    if (!isOmittedExpression(element)) out.push(...boundNames(element.name));
+    if (element.name !== undefined) out.push(...boundNames(element.name));
   }
   return out;
 }
@@ -253,10 +253,10 @@ export function namesInScope(node: Node, meaning: NameMeaning): string[][] {
     const names: string[] = [];
     if (isBlock(at) || isSourceFile(at) || isModuleBlock(at)) {
       names.push(...declaredNames(at.statements, meaning));
-      if (isBlock(at) && isFunctionLike(at.parent) && meaning !== 'type') {
+      if (isBlock(at) && isCodeSignature(at.parent) && meaning !== 'type') {
         names.push(...parameterNames(at.parent, meaning));
       }
-    } else if (isFunctionLike(at)) {
+    } else if (isCodeSignature(at)) {
       const body = (at as { readonly body?: Node }).body;
       if (meaning === 'type' || body === undefined || !isBlock(body) || from !== body) {
         names.push(...parameterNames(at, meaning));
@@ -322,10 +322,12 @@ function declarationNamed(
 const isStatic = (m: ClassElement): boolean =>
   (m as CanHaveModifiers).getModifiers()?.some((k) => k.kind === SyntaxKind.StaticKeyword) ?? false;
 
-const writtenName = (m: ClassElement): string | undefined =>
-  m.name !== undefined && (isIdentifier(m.name) || isPrivateIdentifier(m.name))
-    ? m.name.text
+const writtenName = (m: ClassElement): string | undefined => {
+  const name = declaredNameOf(m);
+  return name !== undefined && (isIdentifier(name) || isPrivateIdentifier(name))
+    ? name.text
     : undefined;
+};
 
 export function staticMemberNames(cls: string, sourceFile: SourceFile): string[] {
   const decl = declarationNamed(sourceFile, cls);

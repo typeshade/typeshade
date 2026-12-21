@@ -8,6 +8,7 @@ import { makeDiagnostic } from '../diagnostic.js';
 import { authorTypeText } from '../context.js';
 import { TS_CODES } from '../codes.js';
 import { classDeclarationIn, classInFile, hostResourceOf } from '../host-resource.js';
+import { heritageTarget } from '../syntax/heritage-target.js';
 
 const ACCESSOR_OWN = ['set'];
 const UNIFORM_OWN = ['set', 'needsUpdate', 'dispose'];
@@ -27,8 +28,9 @@ function fieldDeclaration(
         isPropertyDeclaration(x) && x.name.getText(sourceFile) === field,
     );
     if (m !== undefined) return { cls: name, node: m.name };
-    const base = decl.heritageClauses?.find((h) => h.token === SyntaxKind.ExtendsKeyword)?.types[0]
-      ?.expression;
+    const first = decl.heritageClauses?.find((h) => h.token === SyntaxKind.ExtendsKeyword)
+      ?.types[0];
+    const base = first === undefined ? undefined : heritageTarget(first);
     name = base !== undefined && isIdentifier(base) ? base.text : undefined;
   }
   return undefined;

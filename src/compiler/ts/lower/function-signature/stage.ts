@@ -1,4 +1,4 @@
-import type { Decorator, Expression, FunctionDeclaration, Node, SourceFile } from 'typescript/ast';
+import type { Decorator, Expression, Node, SourceFile } from 'typescript/ast';
 import {
   isArrayLiteralExpression,
   isAsExpression,
@@ -17,13 +17,18 @@ import { checkAttributeName } from '../../builtin-check.js';
 import { TS_CODES } from '../../codes.js';
 import { makeDiagnostic } from '../../diagnostic.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
-import { stageCallOfDeclaration } from '../../stage-call.js';
+import { stageCallOfFunction } from '../../stage-call.js';
 import { writtenDecoratorsOf } from '../../attribute-types.js';
 import { pushDiag } from '../push-diag.js';
 import { kernelWorkgroupOf, type ScopedConst, type KernelWorkgroupAttr } from './workgroup.js';
+import {
+  declarationSiteOf,
+  declaredFunctionName,
+  type DeclaredFunction,
+} from '../declared-function.js';
 
 export function parseStage(
-  node: FunctionDeclaration,
+  node: DeclaredFunction,
   sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
   consts: readonly ScopedConst[] = [],
@@ -134,7 +139,7 @@ export function parseStage(
       }
     }
   };
-  const sc = stageCallOfDeclaration(node);
+  const sc = stageCallOfFunction(node);
   if (sc !== undefined) {
     if (sc.callee === 'workgroup_size') kernelWorkgroup = kernelWorkgroupOf(sc.call, consts);
     else if (sc.callee === 'compute') readCompute(sc.size === undefined ? [] : [sc.size], sc.call);
@@ -150,7 +155,7 @@ export function parseStage(
       continue;
     }
     const message =
-      `"@${name}" is a second stage attribute on "${node.name?.text ?? 'this function'}", ` +
+      `"@${name}" is a second stage attribute on "${declaredFunctionName(node)?.text ?? 'this function'}", ` +
       `after "@${firstStage}": an entry has exactly one stage, "@vertex", "@fragment" or ` +
       `"@compute([…])" (Rule 8.1).`;
     stageRefused = true;
@@ -199,7 +204,7 @@ export function parseStage(
       diagnostics,
       sourceFile,
       d,
-      isSourceFile(node.parent) ? 'a function' : "a namespace's function",
+      isSourceFile(declarationSiteOf(node).parent) ? 'a function' : "a namespace's function",
     );
     const text = d.getText(sourceFile);
     if (/^@vertex\b/.test(text)) {

@@ -1,13 +1,6 @@
 // Implements: Rule 8.23 (docs/language-design.md; traced in reqs/).
 import { NodeFlags } from 'typescript/ast';
-import type {
-  Expression,
-  FunctionDeclaration,
-  Node,
-  SourceFile,
-  TypeNode,
-  VariableDeclaration,
-} from 'typescript/ast';
+import type { Expression, Node, SourceFile, TypeNode, VariableDeclaration } from 'typescript/ast';
 import {
   isArrayLiteralExpression,
   isCallExpression,
@@ -33,6 +26,7 @@ import {
   isFloat32ArrayNew,
   unparenthesized,
 } from '../array-constructor/form.js';
+import type { DeclaredFunction } from '../declared-function.js';
 
 export const MADE_ELEMENTS: ReadonlySet<string> = new Set(['f32', 'i32', 'u32']);
 
@@ -85,7 +79,7 @@ export type MadeResult =
   | { readonly kind: 'elsewhere'; readonly decl: VariableDeclaration };
 
 export function madeCandidate(
-  node: FunctionDeclaration,
+  node: DeclaredFunction,
   mayBeKernel: boolean,
 ): MadeResult | undefined {
   const body = node.body;

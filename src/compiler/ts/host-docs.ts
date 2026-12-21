@@ -1,5 +1,5 @@
 import { SyntaxKind } from 'typescript/ast';
-import type { Declaration, Node, SourceFile, VariableDeclaration } from 'typescript/ast';
+import type { Node, SourceFile, VariableDeclaration } from 'typescript/ast';
 import {
   isClassDeclaration,
   isConstructorDeclaration,
@@ -21,11 +21,12 @@ import {
   isVariableDeclarationList,
   isVariableStatement,
 } from 'typescript/ast/is';
-import { getNameOfDeclaration } from 'typescript/ast/utils';
 import { getLeadingCommentRanges, getTrailingCommentRanges } from 'typescript/ast/scanner';
 import type { CommentRange } from 'typescript/ast/scanner';
 import { isStaticMember } from './class-names/member-modifiers.js';
 import type { LinkedProgram } from './link/types.js';
+import { heritageTarget } from './syntax/heritage-target.js';
+import { declaredNameOf } from './syntax/declared-name.js';
 
 export type DocBlock = readonly string[];
 
@@ -110,13 +111,13 @@ function basesOf(decl: Node): string[] {
   if (!isClassDeclaration(decl) && !isInterfaceDeclaration(decl)) return [];
   return (decl.heritageClauses ?? [])
     .filter((clause) => clause.token === SyntaxKind.ExtendsKeyword)
-    .flatMap((clause) => clause.types.map((type) => type.expression))
+    .flatMap((clause) => clause.types.map(heritageTarget))
     .filter(isIdentifier)
     .map((name) => name.text);
 }
 
 function memberName(member: Node): string | undefined {
-  const name = getNameOfDeclaration(member as Declaration);
+  const name = declaredNameOf(member);
   if (name === undefined) return undefined;
   if (isIdentifier(name) || isStringLiteral(name) || isNumericLiteral(name)) {
     return name.text;

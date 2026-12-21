@@ -2,7 +2,6 @@ import type { Expression, Node, SignatureDeclaration, SourceFile } from 'typescr
 import {
   isDecorator,
   isFunctionDeclaration,
-  isFunctionLike,
   isIdentifier,
   isModuleBlock,
   isSourceFile,
@@ -28,6 +27,7 @@ import { unknownNameAlreadyReported } from '../../refused-names.js';
 import { isComposite, constCopyWrite } from './composite.js';
 import { pushDiag } from '../push-diag.js';
 import { rootLValueName, staticRootOf, unwrapParens } from './roots.js';
+import { isCodeSignature } from '../../syntax/code-signature.js';
 
 export function checkRootWritable(
   node: Expression,
@@ -142,7 +142,7 @@ export function checkRootNamed(
 function mayTakeReference(node: Node, name: string): boolean {
   for (let at: Node = node; ; at = at.parent) {
     if (isSourceFile(at)) return false;
-    if (!isFunctionLike(at)) continue;
+    if (!isCodeSignature(at)) continue;
     const fn: SignatureDeclaration = at;
     if (!fn.parameters.some((p) => isIdentifier(p.name) && p.name.text === name)) continue;
     return (

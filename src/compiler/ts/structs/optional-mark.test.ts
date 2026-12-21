@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { SyntaxKind } from 'typescript/ast';
-import type { NamedMemberBase } from 'typescript/ast';
+import type { ClassElement, NamedMemberBase, TypeElement } from 'typescript/ast';
 import { isClassDeclaration, isIdentifier, isInterfaceDeclaration } from 'typescript/ast/is';
 import { parseSourceFile } from '../program/source-file.js';
 import { optionalMarkOf } from './optional-mark.js';
+import { declaredNameOf } from '../syntax/declared-name.js';
 
 const TEXT = `interface Shape { size?: f32; area?(): f32; edge: f32 }
 class Frame { time?: f32; scale!: f32; count: f32 = 0; }
@@ -16,10 +17,11 @@ function membersOf(text: string): ReadonlyMap<string, NamedMemberBase> {
   }
   const members = new Map<string, NamedMemberBase>();
   for (const member of [...shape.members, ...frame.members]) {
-    if (member.name === undefined || !isIdentifier(member.name)) {
+    const name = declaredNameOf(member);
+    if (name === undefined || !isIdentifier(name)) {
       throw new Error('Each member of the fixture has an identifier for its name.');
     }
-    members.set(member.name.text, member as NamedMemberBase);
+    members.set(name.text, member as (ClassElement | TypeElement) & NamedMemberBase);
   }
   return members;
 }
