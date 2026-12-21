@@ -149,6 +149,22 @@ function go(): f32 {
     expect(halves.editor).toContain(`typeshade TS8099: ${sentence}`);
   });
 
+  it('pins the emitted shape of xs.map(next()): one call ahead of the loop, its value handed in', () => {
+    const { result } = bothTake(
+      program(`  const ys = xs.map(next());
+  return vec4(f32(calls), ys[0], ys[1], ys[2]);`),
+    );
+    expect(result.wgsl).toContain(
+      '  var _seq0: _fn_f32_f32_;\n  next_into(&_seq0);\n  var ys: array<f32, 3> = array_map_go_f(&xs, &_seq0);',
+    );
+    expect(result.wgsl).toContain(
+      'fn array_map_go_f(xs: ptr<function, array<f32, 3>>, callback: ptr<function, _fn_f32_f32_>) -> array<f32, 3> {',
+    );
+    expect(result.glsl!.fragment).toContain(
+      '  _fn_f32_f32_ _seq0 = next();\n  float[3] ys = array_map_go_f(xs, _seq0);',
+    );
+  });
+
   it('a choice whose arm takes more arguments than the method hands says so', () => {
     const halves = bothHalves(
       program(`  const ys = xs.map(pick ? (a: f32, b: i32, d: array<f32, 3>, e: f32): f32 => a : twice);
