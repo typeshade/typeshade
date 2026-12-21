@@ -19,6 +19,7 @@ export interface Built {
 }
 
 const WORKER = join(import.meta.dirname, 'worker.ts');
+const GZIP_WORKER = join(import.meta.dirname, 'gzip-worker.ts');
 const REPLY_LIMIT_BYTES = 1 << 30;
 
 export async function bunBuild(request: BuildRequest): Promise<Built> {
@@ -37,4 +38,17 @@ export async function bunBuild(request: BuildRequest): Promise<Built> {
     rewrites: reply.rewrites,
     outputs: reply.outputs,
   };
+}
+
+/** The gzip sizes of the texts, level 9, as `bun` deflates them: the unit of the bundle budgets. */
+export function bunGzipSizes(texts: readonly string[]): number[] {
+  const run = spawnSync(process.platform === 'win32' ? 'bun.exe' : 'bun', [GZIP_WORKER], {
+    input: JSON.stringify(texts),
+    encoding: 'utf8',
+    maxBuffer: REPLY_LIMIT_BYTES,
+    stdio: ['pipe', 'pipe', 'inherit'],
+  });
+  if (run.error !== undefined) throw run.error;
+  if (run.status !== 0) throw new Error(`the Bun gzip worker exited with status ${run.status}`);
+  return JSON.parse(run.stdout) as number[];
 }
