@@ -166,7 +166,7 @@ declare const words: uniform<array<vec4u, 3>>;
     expect(result.diagnostics).toEqual([]);
     expect(result.glsl?.fragment).toContain('uvec4[3] _value_;');
     expect(result.glsl?.fragment).toContain('words._value_[0u].x');
-    expect(emitGlslStages(result.module, ['fragment']).fragment).toBe(result.glsl?.fragment);
+    expect(emitGlslStages(result.module).fragment).toBe(result.glsl?.fragment);
   });
 
   it('keeps a list of lists as a real backend shortfall, in both halves', () => {
