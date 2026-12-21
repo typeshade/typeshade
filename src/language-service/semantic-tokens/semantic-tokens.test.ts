@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { createTypeshadeLanguageService } from './service.js';
-import type { TypeshadeSemanticToken } from './types.js';
+import { createTypeshadeLanguageService } from '../service.js';
+import type { TypeshadeSemanticToken } from '../types.js';
 
 const SOURCE =
   '"use typeshade";\n' +

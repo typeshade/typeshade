@@ -1,1 +1,5 @@
-export const ENABLED_FEATURES: readonly string[] = ['diagnostics', 'compiledWgsl'];
+export const ENABLED_FEATURES: readonly string[] = [
+  'diagnostics',
+  'compiledWgsl',
+  'semanticTokens',
+];

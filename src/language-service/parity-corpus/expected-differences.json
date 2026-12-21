@@ -10,6 +10,11 @@
     "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
   },
   {
+    "source": "example/gallery/array-methods/array-methods.shade.ts",
+    "feature": "semanticTokens",
+    "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
+  },
+  {
     "source": "example/gallery/class-parts/class-parts.shade.ts",
     "feature": "compiledWgsl",
     "cause": "compile() of this source throws in compiler/ts/structs/contracts.ts implementsNames (isIdentifier of an undefined name) at this commit; the compiler migration owns it, and the service passes the throw through"
@@ -17,6 +22,11 @@
   {
     "source": "example/gallery/class-parts/class-parts.shade.ts",
     "feature": "diagnostics",
+    "cause": "compile() of this source throws in compiler/ts/structs/contracts.ts implementsNames (isIdentifier of an undefined name) at this commit; the compiler migration owns it, and the service passes the throw through"
+  },
+  {
+    "source": "example/gallery/class-parts/class-parts.shade.ts",
+    "feature": "semanticTokens",
     "cause": "compile() of this source throws in compiler/ts/structs/contracts.ts implementsNames (isIdentifier of an undefined name) at this commit; the compiler migration owns it, and the service passes the throw through"
   },
   {
@@ -30,6 +40,11 @@
     "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
   },
   {
+    "source": "example/gallery/closures/closures.shade.ts",
+    "feature": "semanticTokens",
+    "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
+  },
+  {
     "source": "example/gallery/higher-order/higher-order.shade.ts",
     "feature": "compiledWgsl",
     "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
@@ -37,6 +52,11 @@
   {
     "source": "example/gallery/higher-order/higher-order.shade.ts",
     "feature": "diagnostics",
+    "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
+  },
+  {
+    "source": "example/gallery/higher-order/higher-order.shade.ts",
+    "feature": "semanticTokens",
     "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
   },
   {
@@ -50,6 +70,11 @@
     "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
   },
   {
+    "source": "example/gallery/packing-bitcast/packing-bitcast.shade.ts",
+    "feature": "semanticTokens",
+    "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
+  },
+  {
     "source": "example/gallery/palette-const/palette-const.shade.ts",
     "feature": "compiledWgsl",
     "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
@@ -60,6 +85,11 @@
     "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
   },
   {
+    "source": "example/gallery/palette-const/palette-const.shade.ts",
+    "feature": "semanticTokens",
+    "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
+  },
+  {
     "source": "example/gallery/reference-parameters/reference-parameters.shade.ts",
     "feature": "compiledWgsl",
     "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
@@ -67,6 +97,11 @@
   {
     "source": "example/gallery/reference-parameters/reference-parameters.shade.ts",
     "feature": "diagnostics",
+    "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
+  },
+  {
+    "source": "example/gallery/reference-parameters/reference-parameters.shade.ts",
+    "feature": "semanticTokens",
     "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
   }
 ]
