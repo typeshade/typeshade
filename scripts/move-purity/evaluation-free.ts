@@ -5,6 +5,7 @@ import type {
   ClassLikeDeclaration,
   Declaration,
   Expression,
+  HeritageClauseElement,
   Identifier,
   NewExpression,
   Node,
@@ -48,6 +49,7 @@ import {
   isSatisfiesExpression,
   isShorthandPropertyAssignment,
   isSourceFile,
+  isSpreadAssignment,
   isSpreadElement,
   isStringLiteral,
   isTemplateExpression,
@@ -307,7 +309,7 @@ function memberReason(member: ClassElement, st: State): string | undefined {
   if (isFunctionLike(member) && member.parameters.some(hasDecorators)) {
     return describeNode(member);
   }
-  const named = nameReason(member.name as PropertyName | undefined, st);
+  const named = nameReason((member as { name?: PropertyName }).name, st);
   if (named !== undefined) return named;
   if (isPropertyDeclaration(member) && isStatic(member) && member.initializer) {
     return expressionReason(member.initializer, st);
@@ -322,16 +324,20 @@ function baseReason(base: Identifier | PropertyAccessExpression, st: State): str
   return !declared && isLibConstructor(base.text) ? undefined : reason;
 }
 
+function heritageReason(type: HeritageClauseElement, st: State): string | undefined {
+  if (type.kind !== SyntaxKind.ExpressionWithTypeArguments) return describeNode(type);
+  const base = type.expression;
+  return isIdentifier(base) || isPropertyAccessExpression(base)
+    ? baseReason(base, st)
+    : describeNode(base);
+}
+
 export function classReason(node: ClassLikeDeclaration, st: State): string | undefined {
   if (hasDecorators(node)) return describeNode(node);
   for (const clause of node.heritageClauses ?? []) {
     if (clause.token !== SyntaxKind.ExtendsKeyword) continue;
     for (const type of clause.types) {
-      const base = type.expression;
-      const reason =
-        isIdentifier(base) || isPropertyAccessExpression(base)
-          ? baseReason(base, st)
-          : describeNode(base);
+      const reason = heritageReason(type, st);
       if (reason !== undefined) return reason;
     }
   }
@@ -346,10 +352,11 @@ function objectReason(literal: ObjectLiteralExpression, st: State): string | und
   for (const property of literal.properties) {
     let reason: string | undefined;
     if (!isAccepted(ACCEPTED_OBJECT_MEMBER_KINDS, property)) reason = describeNode(property);
-    else if (isShorthandPropertyAssignment(property)) reason = referenceReason(property.name, st);
-    else if (isPropertyAssignment(property)) {
+    else if (isShorthandPropertyAssignment(property) && isIdentifier(property.name)) {
+      reason = referenceReason(property.name, st);
+    } else if (isPropertyAssignment(property)) {
       reason = nameReason(property.name, st) ?? expressionReason(property.initializer, st);
-    } else reason = nameReason(property.name, st);
+    } else if (!isSpreadAssignment(property)) reason = nameReason(property.name, st);
     if (reason !== undefined) return reason;
   }
   return undefined;

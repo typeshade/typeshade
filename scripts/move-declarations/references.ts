@@ -14,6 +14,7 @@ import {
   isSourceFile,
   isTypeAliasDeclaration,
   isTypeNode,
+  isTypeOnlyExportDeclaration,
   isVariableDeclaration,
   isVariableDeclarationList,
 } from 'typescript/ast/is';
@@ -60,7 +61,7 @@ export function isTypePosition(identifier: Identifier): boolean {
   while (current.parent && !isSourceFile(current.parent)) {
     const parent: Node = current.parent;
     if (isExpressionWithTypeArguments(parent)) return !isHeritageOfClass(parent.parent);
-    if (isExportSpecifier(parent)) return parent.isTypeOnly || parent.parent.parent.isTypeOnly;
+    if (isExportSpecifier(parent)) return isTypeOnlyExportDeclaration(parent);
     if (isTypeNode(parent) || isInterfaceDeclaration(parent)) return true;
     if (isTypeAliasDeclaration(parent)) return true;
     current = parent;
@@ -106,8 +107,9 @@ export function analyzeReferences(side: Side, path: string): SourceAnalysis {
     if (isIdentifier(node)) {
       const symbol = symbolOf(side.checker, node);
       const typeOnly = isTypePosition(node);
-      for (const declaration of symbol?.declarations ?? []) {
-        if (declaration.getSourceFile() !== source) continue;
+      for (const handle of symbol?.declarations ?? []) {
+        const declaration = handle.resolve();
+        if (declaration === undefined || declaration.getSourceFile() !== source) continue;
         if (isImportBinding(declaration)) {
           imports.push({ from, binding: declaration, typeOnly });
           continue;

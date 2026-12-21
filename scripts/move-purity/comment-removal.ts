@@ -11,7 +11,12 @@ import {
   syntaxStream,
   type SyntaxItem,
 } from './syntax-stream.js';
-import { analyzeSource, normalizeLineEndings } from './units.js';
+import {
+  analyzeSource,
+  hasByteOrderMark,
+  normalizeLineEndings,
+  withoutByteOrderMark,
+} from './units.js';
 
 export interface FileCommentReport {
   readonly path: string;
@@ -45,14 +50,16 @@ function codeFindings(path: string, base: string, head: string): Finding[] {
 }
 
 function preambleDifferences(path: string, base: string, head: string): Finding[] {
-  const parse = (text: string) => analyzeSource(parseSourceFile(path, text), path);
+  const parse = (text: string) =>
+    analyzeSource(parseSourceFile(path, withoutByteOrderMark(text)), path);
   const before = parse(base);
   const after = parse(head);
   const findings: Finding[] = [];
   if (before.directives.join('\0') !== after.directives.join('\0')) {
     findings.push(finding('directives changed', path, ''));
   }
-  if (before.bom !== after.bom) findings.push(finding('preamble', path, 'byte order mark'));
+  if (hasByteOrderMark(base) !== hasByteOrderMark(head))
+    findings.push(finding('preamble', path, 'byte order mark'));
   if (before.shebang !== after.shebang) findings.push(finding('preamble', path, 'shebang'));
   return findings;
 }
@@ -67,7 +74,8 @@ export function compareCommentFiles(
   const classes = new Map(
     classifyComments(path, base, publicKeys).map((comment) => [comment.pos, comment.kind]),
   );
-  const parse = (text: string) => fileComments(parseSourceFile(path, text), path);
+  const parse = (text: string) =>
+    fileComments(parseSourceFile(path, withoutByteOrderMark(text)), path);
   const before = parse(base);
   const after = parse(head);
   const baseStarts = leafStarts(path, base);

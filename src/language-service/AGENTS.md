@@ -11,6 +11,9 @@ Editor service over the compiler. Score 19: 193 files, 7 subdirectories, barrel 
 - `ambient.ts`, `docs.ts`: thin barrels over `ambient/` and `docs/`. `service/` holds the implementation behind `service.ts`.
 - `diagnostics/` (31 files) is the largest part. `hover/`, `completions/`, `projection/`: one part each.
 - `ambient/generated-builtins.ts` is generated. Do not edit it by hand.
+- `parity-corpus/` holds the answers of the TypeScript 5.6.3 service (`data/*.json.gz`, gzipped JSON) and the code that captures and compares them (change 0198). Regenerate: extract `origin/main` into a separate folder, run `bun install --frozen-lockfile` there, then `bun src/language-service/parity-corpus/capture-cli.ts --root <that folder> --commit <its sha>`. `compareSource` of `parity-corpus/compare.ts` replays a source against another service.
+  - Deviations from the design: the 4 MB cap is measured on the gzipped bytes (1.81 MB; unzipped 14.4 MB, and labels-only completions do not bring it under 4 MB). The stamp is `1b6baa217` (design: `7f4317a9f`; `src/language-service` and `examples` are identical). `math-call` is never sampled, since no example calls `Math.`. Only 4 of the 9 fixture files export source text.
+  - Each task enables its features in `parity-corpus/enabled-features.ts` and lists accepted differences with a cause in `parity-corpus/expected-differences.json`; a stale entry fails the test.
 
 ## Where to look
 

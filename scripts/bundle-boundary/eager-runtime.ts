@@ -15,7 +15,7 @@
 
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
-import { gzipSync } from 'node:zlib';
+import { bunGzipSizes } from '../bun-build/client.js';
 
 /** The most the eager chunk with the compiler may weigh above the standalone runtime, in raw
  *  bytes. Measured 2026-12-01 at 5,636 (the modules `console`, `device-info`, `manifest-types`
@@ -106,7 +106,7 @@ export function eagerGraph(chunks: readonly Chunk[]): EagerGraph {
     const chunk = byName.get(name);
     if (chunk === undefined) throw new Error(`the entry imports ${name}, which was not emitted`);
     raw += Buffer.byteLength(chunk.code);
-    gzip += gzipSync(chunk.code, { level: 9 }).length;
+    gzip += bunGzipSizes([chunk.code])[0]!;
     for (const [module, bytes] of Object.entries(chunk.modules))
       modules.set(module, (modules.get(module) ?? 0) + bytes);
     for (const next of chunk.imports) visit(next);

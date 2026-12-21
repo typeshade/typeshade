@@ -8,7 +8,7 @@ import type {
   Snapshot,
 } from 'typescript/sync';
 import type { InMemoryFile } from './in-memory-program.js';
-import { isSharedApi, withSharedApi } from './session.js';
+import { isSharedApi, openOnSharedApi, withSharedApi } from './session.js';
 
 export interface ProjectRequest {
   readonly files: readonly InMemoryFile[];
@@ -84,15 +84,20 @@ function releaseWhileShared(api: API, release: () => void): void {
   if (isSharedApi(api)) release();
 }
 
+function readOnApi<Value, T>(api: API, value: Value, read: (value: Value, api: API) => T): T {
+  return withSharedApi((current) => {
+    if (current !== api) throw new Error(ABANDONED);
+    return read(value, current);
+  });
+}
+
 function held<Value>(api: API, value: Value, release: () => void): Held<Value> {
   let closed = false;
   return {
-    use: (read) =>
-      withSharedApi((current) => {
-        if (closed) throw new Error(CLOSED);
-        if (current !== api) throw new Error(ABANDONED);
-        return read(value, current);
-      }),
+    use: (read) => {
+      if (closed) throw new Error(CLOSED);
+      return readOnApi(api, value, read);
+    },
     close() {
       if (closed) return;
       closed = true;
@@ -121,40 +126,40 @@ function attempt(action: () => void): void {
   }
 }
 
+function openedProject(request: ProjectRequest) {
+  return openOnSharedApi((api) => ({ api, ...createProject(api, request) }));
+}
+
+function openedResolver(compilerOptions: RawCompilerOptions) {
+  return openOnSharedApi((api) => ({ api, resolver: api.createModuleResolver(compilerOptions) }));
+}
+
 export function withOpenProject<T>(
   request: ProjectRequest,
   use: (project: Project, api: API) => T,
 ): T {
-  return withSharedApi((api) => {
-    const { project, release } = createProject(api, request);
-    return scoped(api, release, () => use(project, api));
-  });
+  const { api, project, release } = openedProject(request);
+  return scoped(api, release, () => readOnApi(api, project, use));
 }
 
 export function openProject(request: ProjectRequest): OpenProject {
-  return withSharedApi((api) => {
-    const { project, release } = createProject(api, request);
-    return held(api, project, release);
-  });
+  const { api, project, release } = openedProject(request);
+  return held(api, project, release);
 }
 
 export function withResolver<T>(
   compilerOptions: RawCompilerOptions,
   use: (resolver: ModuleResolver, api: API) => T,
 ): T {
-  return withSharedApi((api) => {
-    const resolver = api.createModuleResolver(compilerOptions);
-    return scoped(
-      api,
-      () => resolver.dispose(),
-      () => use(resolver, api),
-    );
-  });
+  const { api, resolver } = openedResolver(compilerOptions);
+  return scoped(
+    api,
+    () => resolver.dispose(),
+    () => readOnApi(api, resolver, use),
+  );
 }
 
 export function openResolver(compilerOptions: RawCompilerOptions): OpenResolver {
-  return withSharedApi((api) => {
-    const resolver = api.createModuleResolver(compilerOptions);
-    return held(api, resolver, () => resolver.dispose());
-  });
+  const { api, resolver } = openedResolver(compilerOptions);
+  return held(api, resolver, () => resolver.dispose());
 }

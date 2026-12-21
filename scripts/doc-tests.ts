@@ -40,7 +40,7 @@ import {
   isStringLiteralLikeNode,
 } from 'typescript/ast/is';
 import { parseSourceFile } from '../src/compiler/ts/program/source-file.js';
-import { testFiles } from './typescript-tests.js';
+import { testFiles } from './test-files.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 

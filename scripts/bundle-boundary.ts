@@ -26,7 +26,6 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs';
 import { dirname, join, posix, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { gzipSync } from 'node:zlib';
 import { ScriptKind, SyntaxKind } from 'typescript/ast';
 import type { Expression, Node } from 'typescript/ast';
 import {
@@ -43,7 +42,7 @@ import {
 } from 'typescript/ast/is';
 import { parseSourceFile } from '../src/compiler/ts/program/source-file.js';
 import { EAGER_SLACK_BYTES, measureEagerRuntime } from './bundle-boundary/eager-runtime.js';
-import { bunBuild } from './bun-build/client.js';
+import { bunBuild, bunGzipSizes } from './bun-build/client.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 /** The package manifest: its name and its `exports`, for the subpaths the package names itself. */
@@ -123,6 +122,14 @@ function ownSubpath(spec: string): string | undefined {
   return file.replace(/^\.\//, '');
 }
 
+/** The specifiers that the file's imports, re-exports and `import()` calls name, as the parser
+ *  collects them: a specifier that a comment shows as an example is no import. */
+export function importSpecifiersOf(file: string): string[] {
+  return parseSourceFile(file, readFileSync(file, 'utf8'))
+    .imports.filter(isStringLiteralLikeNode)
+    .map((specifier) => specifier.text);
+}
+
 /** Directory-prefix checks use canonical source paths on every host. */
 const sourcePath = (file: string): string => relative(ROOT, file).replace(/\\/g, '/');
 
@@ -139,9 +146,7 @@ export function closureOf(entry: string): {
     const file = todo.pop()!;
     if (seen.has(file)) continue;
     seen.add(file);
-    // The imports and re-exports the file makes, read from its syntax tree, and not the ones a
-    // comment shows as an example.
-    for (const spec of importsOf(file, false).specifiers) {
+    for (const spec of importSpecifiersOf(file)) {
       if (!spec.startsWith('.')) {
         // The package's own subpath, named as a consumer's generated module names it (the baked
         // host face of a common module imports `typeshade/runtime/internal`, change 0072): the
@@ -423,7 +428,7 @@ async function main(): Promise<number> {
       failures++;
     }
     const text = single.chunks.get(single.entry)!;
-    const size = gzipSync(text, { level: 9 }).length;
+    const [size] = bunGzipSizes([text]) as [number];
     const budget = budgets[s.name];
     if (update)
       budgets[s.name] = {
@@ -480,8 +485,11 @@ async function main(): Promise<number> {
       console.log(`FAIL  ${s.name}: ${problem}`);
       failures++;
     }
-    for (const [name, code] of split.chunks) {
-      const bytes = gzipSync(code, { level: 9 }).length;
+    const splitNames = [...split.chunks.keys()];
+    const splitSizes = bunGzipSizes([...split.chunks.values()]);
+    for (const [index, name] of splitNames.entries()) {
+      const bytes = splitSizes[index]!;
+      const code = split.chunks.get(name)!;
       totalSize += bytes;
       if (initial.has(name)) initialSize += bytes;
       console.log(

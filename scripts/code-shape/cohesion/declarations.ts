@@ -5,7 +5,6 @@ import {
   isFunctionDeclaration,
   isIdentifier,
   isInterfaceDeclaration,
-  isOmittedExpression,
   isTypeAliasDeclaration,
   isVariableStatement,
 } from 'typescript/ast/is';
@@ -22,7 +21,7 @@ export interface Declaration {
 function bindingNames(name: BindingName): Identifier[] {
   if (isIdentifier(name)) return [name];
   return name.elements.flatMap((element) =>
-    isOmittedExpression(element) ? [] : bindingNames(element.name),
+    element.name === undefined ? [] : bindingNames(element.name),
   );
 }
 

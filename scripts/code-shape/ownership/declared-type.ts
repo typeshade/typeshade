@@ -1,5 +1,5 @@
 import type { Node } from 'typescript/ast';
-import { TypeFlags } from 'typescript/sync';
+import { TypeFlags, isIntersectionType, isUnionType } from 'typescript/sync';
 import type { Checker, Type } from 'typescript/sync';
 import type { ShapeContext } from '../types.js';
 
@@ -17,8 +17,13 @@ export function lineOf(node: Node): number {
   return source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
 }
 
+function constituentsOf(type: Type): readonly Type[] | undefined {
+  return isUnionType(type) || isIntersectionType(type) ? type.getTypes() : undefined;
+}
+
 export function isObjectLike(checker: Checker, type: Type): boolean {
-  if (type.isUnionOrIntersection()) return type.types.every((part) => isObjectLike(checker, part));
+  const parts = constituentsOf(type);
+  if (parts !== undefined) return parts.every((part) => isObjectLike(checker, part));
   if (!(type.flags & TypeFlags.Object)) return false;
   return (
     !checker.isArrayType(type) &&
@@ -28,12 +33,14 @@ export function isObjectLike(checker: Checker, type: Type): boolean {
 }
 
 export function declaredTypeOf(ctx: ShapeContext, type: Type): DeclaredType | undefined {
-  const parts = type.isUnionOrIntersection() ? type.types : [type];
+  const parts = constituentsOf(type) ?? [type];
   const symbol =
-    type.aliasSymbol ??
+    type.getAliasSymbol() ??
     type.getSymbol() ??
-    parts.map((part) => part.aliasSymbol ?? part.getSymbol()).find((found) => found !== undefined);
-  const declaration = symbol?.declarations?.[0];
+    parts
+      .map((part) => part.getAliasSymbol() ?? part.getSymbol())
+      .find((found) => found !== undefined);
+  const declaration = symbol?.declarations[0]?.resolve();
   if (symbol === undefined || declaration === undefined) return undefined;
   const anonymous = ANONYMOUS_SYMBOL_NAMES.has(symbol.name);
   const declaredIn = declaration.getSourceFile();

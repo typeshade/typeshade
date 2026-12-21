@@ -7,7 +7,7 @@ import {
   type OpenProject,
   type ProjectRequest,
 } from './open-project.js';
-import { withSharedApi } from './session.js';
+import { openOnSharedApi } from './session.js';
 
 export interface ConfiguredExtras {
   readonly files?: readonly InMemoryFile[];
@@ -16,7 +16,7 @@ export interface ConfiguredExtras {
 }
 
 function requestOf(configFile: string, extras: ConfiguredExtras): ProjectRequest {
-  const parsed = withSharedApi((api) => api.parseConfigFile(configFile));
+  const parsed = openOnSharedApi((api) => api.parseConfigFile(configFile));
   if (parsed.errors.length > 0) {
     const reasons = parsed.errors.map((error) => flattenDiagnosticMessage(error, ' '));
     throw new Error(`${configFile}: ${reasons.join('; ')}`);

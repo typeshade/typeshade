@@ -24,9 +24,9 @@ export function layerSources(ctx: ShapeContext): SourceFile[] {
 }
 
 export function policyOf(ctx: ShapeContext): LayerPolicy | undefined {
-  const files = ctx.program.getSourceFiles();
-  const source = files.find((sf) => ctx.rel(sf) === LAYER_POLICY_PATH);
-  const orderFile = files.find((sf) => ctx.rel(sf) === LAYER_ORDER_PATH);
+  const { program } = ctx;
+  const source = program.getSourceFile(`${ctx.root}/${LAYER_POLICY_PATH}`);
+  const orderFile = program.getSourceFile(`${ctx.root}/${LAYER_ORDER_PATH}`);
   const order = orderFile === undefined ? undefined : parseLayerOrder(orderFile.text);
   return source === undefined || order === undefined ? undefined : parseLayerPolicy(source, order);
 }

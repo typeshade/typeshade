@@ -75,6 +75,7 @@ import { SyntaxKind } from 'typescript/ast';
 import type {
   ClassDeclaration,
   Expression,
+  HeritageClauseElement,
   Node,
   ParameterDeclaration,
   PropertyName,
@@ -312,9 +313,11 @@ function membersOf(c: ClassCase): Member[] {
         hidden,
       });
     }
-    const base: Expression | undefined = decl.heritageClauses?.find(
+    const extended: HeritageClauseElement | undefined = decl.heritageClauses?.find(
       (h) => h.token === SyntaxKind.ExtendsKeyword,
-    )?.types[0]?.expression;
+    )?.types[0];
+    const base: Expression | undefined =
+      extended?.kind === SyntaxKind.ExpressionWithTypeArguments ? extended.expression : undefined;
     decl = base !== undefined && isIdentifier(base) ? c.classes.get(base.text) : undefined;
     own = false;
   }

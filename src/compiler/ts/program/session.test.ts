@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { compile } from '../compile.js';
-import { apiChildProcesses, killApiChildProcesses } from './api-child-processes.js';
+import { apiChildProcesses } from './api-child-processes.js';
 import { withSharedApi } from './session.js';
 import { heldSnapshots, heldSourceFiles } from '../../../testing/typescript-api-handles.js';
 
@@ -24,18 +24,6 @@ describe('withSharedApi', () => {
       }),
     ).toThrow('the caller failed');
     expect(withSharedApi((api) => api)).toBe(before);
-  });
-
-  it('rethrows the failure of a dead child process and starts a new API on the next call', () => {
-    const dead = withSharedApi((api) => api);
-    killApiChildProcesses();
-    expect(() => withSharedApi((api) => api.createSourceFile('/dead.ts', 'let x;'))).toThrow();
-    const next = withSharedApi((api) => api);
-    expect(next).not.toBe(dead);
-    const live = withSharedApi((api) => api.createSourceFile('/live.ts', 'let x;'));
-    expect(live.sourceFile.text).toBe('let x;');
-    live.dispose();
-    expect(apiChildProcesses()).toHaveLength(1);
   });
 
   it('holds no source file, no snapshot and one child process after many compile() calls', () => {

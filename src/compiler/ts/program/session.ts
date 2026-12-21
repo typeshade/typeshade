@@ -1,4 +1,9 @@
 import { API } from 'typescript/sync';
+import {
+  isCallbackFailure,
+  isTransportFailure,
+  TypeScriptProcessLost,
+} from './transport-failure.js';
 
 let open: API | undefined;
 
@@ -7,8 +12,24 @@ export function withSharedApi<T>(use: (api: API) => T): T {
   try {
     return use(api);
   } catch (error) {
-    if (open === api && !answers(api)) abandon(api);
+    if (isCallbackFailure(error)) {
+      abandon(api);
+      throw error;
+    }
+    if (isTransportFailure(error)) {
+      abandon(api);
+      throw new TypeScriptProcessLost(error);
+    }
     throw error;
+  }
+}
+
+export function openOnSharedApi<T>(opening: (api: API) => T): T {
+  try {
+    return withSharedApi(opening);
+  } catch (error) {
+    if (!(error instanceof TypeScriptProcessLost)) throw error;
+    return withSharedApi(opening);
   }
 }
 
@@ -16,16 +37,12 @@ export function isSharedApi(api: API): boolean {
   return open === api;
 }
 
-function answers(api: API): boolean {
-  try {
-    api.createSourceFile('/answers.ts', '').dispose();
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 function abandon(api: API): void {
+  if (open !== api) return;
   open = undefined;
-  api.close();
+  try {
+    api.close();
+  } catch {
+    return;
+  }
 }

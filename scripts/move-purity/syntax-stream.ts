@@ -1,6 +1,7 @@
 import { SyntaxKind } from 'typescript/ast';
 import type { Node } from 'typescript/ast';
 import { parseSourceFile } from '../../src/compiler/ts/program/source-file.js';
+import { withoutByteOrderMark } from './units.js';
 
 export interface SyntaxItem {
   readonly kind: SyntaxKind;
@@ -14,7 +15,7 @@ const isJSDocNode = (node: Node): boolean =>
   node.kind >= SyntaxKind.FirstJSDocNode && node.kind <= SyntaxKind.LastJSDocNode;
 
 export function syntaxStream(path: string, text: string): SyntaxItem[] {
-  const source = parseSourceFile(path, text);
+  const source = parseSourceFile(path, withoutByteOrderMark(text));
   const items: SyntaxItem[] = [];
   const visit = (node: Node, depth: number): void => {
     if (isJSDocNode(node)) return;
@@ -23,7 +24,7 @@ export function syntaxStream(path: string, text: string): SyntaxItem[] {
     items.push({
       kind: node.kind,
       depth,
-      text: children.length === 0 ? text.slice(start, node.getEnd()) : undefined,
+      text: children.length === 0 ? source.text.slice(start, node.getEnd()) : undefined,
       line: source.getLineAndCharacterOfPosition(start).line + 1,
       start,
     });
