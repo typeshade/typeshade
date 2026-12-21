@@ -25,6 +25,7 @@ export {
   type KernelLoop,
 } from '../../core/host-kernel.js';
 export { callMadeKernel } from '../../core/host-kernel-made.js';
+export { siteWanted, siteWantedFor } from '../../core/host-kernel/site-wanted.js';
 export { configure } from '../../core/resident.js';
 export type { Pack } from '../../core/manifest-types.js';
 export type { Texture } from '../resources.js';

@@ -25,7 +25,8 @@ describe('the remarks of a declaration', () => {
       [
         'WGSL specification, § `clamp`, adapted (parameter names):',
         '`fn clamp(x: T, low: T, high: T) -> T`',
-        'S is AbstractInt, AbstractFloat, i32, u32, f32, or f16\nT is S, or vecN<S>',
+        '`S` is AbstractInt, AbstractFloat, i32, u32, f32, or f16',
+        '`T` is S, or `vecN<S>`',
         'Restricts the value of `x` within a range.',
         'If `T` is an integer type, then the result is `min(max(x, low), high)`.',
         'If `T` is a floating-point type, then the result is either `min(max(x, low), high)`, or the median of the three values `x`, `low`, `high`.',
@@ -40,10 +41,12 @@ describe('the remarks of a declaration', () => {
       [
         'WGSL specification, § `mix`, adapted (parameter names):',
         '`fn mix(a: T, b: T, t: T) -> T`',
-        'S is AbstractFloat, f32, or f16\nT is S or vecN<S>',
+        '`S` is AbstractFloat, f32, or f16',
+        '`T` is S or `vecN<S>`',
         'Returns the linear blend of `a` and `b` (e.g. `a * (T(1) - t) + b * t`). Component-wise when `T` is a vector.',
         '`fn mix(a: T2, b: T2, t: T) -> T2`',
-        '`T` is AbstractFloat, f32, or f16\n`T2` is vecN<T>',
+        '`T` is AbstractFloat, f32, or f16',
+        '`T2` is `vecN<T>`',
         'Returns the component-wise linear blend of `a` and `b`, using scalar blending factor `t` for each component.\nSame as `mix(a, b, T2(t))`.',
       ].join('\n\n'),
     );
@@ -63,7 +66,11 @@ describe('the remarks of a declaration', () => {
       ]),
     ];
     const remarks = remarksOfForms(forms);
-    expect(remarks).toMatchObject({ kind: 'text', adapted: false, refused: ['t'] });
+    expect(remarks).toMatchObject({
+      kind: 'text',
+      adapted: false,
+      refused: ['t'],
+    });
     const text = textOf(forms);
     expect(
       text.startsWith(

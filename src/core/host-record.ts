@@ -25,7 +25,7 @@
 
 import { copyOf, kernelQueue, residentState, type ResidentArrayState } from './resident.js';
 import { resourceOwner, type CallOwner } from './owner.js';
-import { callSite, failedAt, noteFailure } from './submission.js';
+import { failedAt, noteFailure } from './submission.js';
 import type { Layout } from './host-entry.js';
 
 /** What a call takes for a storage array: the hidden handle of its device copy, which the call
@@ -248,5 +248,3 @@ export function joinRecorded<T>(
   if (!waits) settled.catch(() => undefined);
   return settled;
 }
-
-export { callSite };

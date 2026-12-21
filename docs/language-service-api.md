@@ -523,18 +523,42 @@ position that lands in no identifier looks at the one ending exactly there. The 
 where an editor leaves the caret after typing it, so it is the position a reader is most often
 at. `nodeAtPosition` itself is unchanged, for the callers written against its half-open rule.
 
-The documentation under a builtin's signature comes from the ambient lib itself. `ambient.ts`
-writes a JSDoc block above every declaration it generates, from three tables in `docs.ts`:
-`FUNCTION_DOCS` for the free math functions, the scalar casts, the vector
-constructors, `array`, `fill`, `uniform`, `storage` and `random`; `CONSTANT_DOCS` for `TAU`
-and `discard`; `MATH_MEMBER_DOCS` for every member of `Math`. TypeScript's
-quick info carries that block, so a hover on `mix`, `vec3`, `TAU` or `Math.sin` shows one to three
-sentences of semantics under the signature, and a completion item's detail carries the same text.
-`docs.test.ts` asserts that every `declare function`, every declared constant and every `Math`
-member in `SHADE_DTS` has a block, and that the key set of `FUNCTION_DOCS` equals the set of
-declared function names, so a new builtin cannot land undocumented. The GPU types, the attributes
-and the built-in value ids keep their lookup tables (`TYPE_DOCS`, `ATTRIBUTE_DOCS`, `BUILTIN_DOCS`),
-since those names are not declarations TypeScript would carry a JSDoc for.
+One text for one name (change 0201, Rule 12.7). A hover, a signature in signature help and a
+completion item's `detail` and `documentation` read one model of the name, `HoverName`
+(`src/language-service/hover/name-model.ts`), and one renderer (`render-name.ts`). A hover has
+four sections, in this order, with an empty line between two of them, and a section with no
+content is left out:
+
+1. the signature, a `ts` code block with one line;
+2. the compiler's facts (the resource line of a binding, the paragraph of an object parameter that
+   its function writes, the location lines of an entry's input or output);
+3. the summary of the TSDoc of the name's declaration;
+4. the tags of that TSDoc, one paragraph each, in the order they are written: ``*@param* `name` — text``,
+   `*@returns* — text`, `*@see* — [text](the link)` and `*@tag* — text` for every other tag. A
+   builtin's `@remarks`, which holds the specification's text, is not shown: it is for go to
+   definition and the site.
+
+The signature line of a builtin is written in the compiler's types, not TypeScript's. At a call
+the compiler lowered, it is the form of the builtin that the argument types the compiler gave
+select (`resolveBuiltinRow` of `src/core/builtins/resolve.ts`), with the parameter names of the
+declaration: `function normalize(v: vec3): vec3`, `function mix(a: vec3, b: vec3, t: f32): vec3`,
+`(method) Math.sin(x: f32): f32`. Away from a call it is the first form with the first admitted
+type of each type parameter, then `(+N overloads)`. Signature help lists one signature for each
+form, and the active one is the selected form. A type is spelled by the name the ambient library
+declares for it (`vec3`, `vec3i`, `mat4x4`, `vec3f64`). A GPU type, an attribute and a built-in
+value's id hover in the same four sections: `type vec2`, `@fragment`,
+`(builtin value) "position": vec4`.
+
+The documentation, the parameters and the links are the TSDoc of the declaration in the ambient
+library. `ambient.ts` writes that block above every declaration it generates, from the tables in
+`docs.ts` (`FUNCTION_DOCS`, `CONSTANT_DOCS`, `MATH_MEMBER_DOCS`, `TYPE_DOCS`, `ATTRIBUTE_DOCS`,
+`BUILTIN_DOCS`) and the parameter names of `docs/parameter-names/`, so go to definition opens the
+text that the hover shows. `docs.test.ts` asserts that every `declare function`, every declared
+constant and every `Math` member in `SHADE_DTS` has a block, and that the key set of
+`FUNCTION_DOCS` equals the set of declared function names, so a new builtin cannot land
+undocumented. A host-side TypeScript symbol keeps TypeScript's own signature line. The completion
+item's `detail` is the hover's signature line away from a call, and its `documentation` is
+sections 3 and 4 of the hover. Per-form texts for each parameter are a later step of the change.
 
 A name that another `"use typeshade"` file declares reads the type it has in that file. A program is
 a document and the shader files it imports (Rule 3.9), and the cached analysis of a document is
@@ -629,7 +653,7 @@ arguments where it writes them.
      its declared part as the author wrote it, the namespaces around it and its identifier
      (`Stage_VsOut`, where the module emits `lib_Stage_VsOut`).
   2. Where the hovered document imports that declaration under exactly one name, the struct
-     reads by that name, wherever it stands: `(property) L.dir: vec3<f32>`, `let far: L` and
+     reads by that name, wherever it stands: `(property) L.dir: vec3`, `let far: L` and
      `function lum(l: L): f32` for `import { Light as L, lum }`, and `Lamp` for
      `import { Lamp }` where another file has `export { Light as Lamp }`. Otherwise it reads by
      its declared name: a struct the document does not import by name (one it reaches through
@@ -693,7 +717,7 @@ use keeps TypeScript's quick info, which names the instance of that use
 (`twice<vec3>(x: vec3): vec3`), in one file and across an import. A field that the instances
 type alike (a field of a mixin, a field of a generic class whose type is no type parameter)
 keeps the compiler's type, and TypeScript's name for its owner, since no one struct owns it:
-`(property) Box<f32>.n: vec2<f32>`. The name of an imported
+`(property) Box<f32>.n: vec2`. The name of an imported
 struct, class, namespace or enum keeps TypeScript's `(alias)` and `import` lines. One
 the front end could not lower is never recorded
 either, so `for (let j = 0; ...)`, which the loop-induction check rejects, still hovers as

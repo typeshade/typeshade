@@ -143,7 +143,7 @@ export function fs(): vec4 {
       bare('(property) Slot<T extends f32 | vec3>.v: T extends f32 | vec3'),
     );
     expect(hoverAt(service, slot, LIB, 'n: vec2')).toBe(
-      bare('(property) Slot<T extends f32 | vec3>.n: vec2<f32>'),
+      bare('(property) Slot<T extends f32 | vec3>.n: vec2'),
     );
     service.closeDocument(B);
     expect(hoverAt(service, slot, LIB, 'v: T')).toBe(bare('(property) Slot_f32.v: f32'));

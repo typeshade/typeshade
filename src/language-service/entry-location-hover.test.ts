@@ -46,22 +46,19 @@ describe('the hover shows the location of a user-defined input or output (change
     expect(compiled(GIVEN).wgsl).toContain('  @location(0) uv: vec2<f32>,');
     expect(reflected(GIVEN, 'vs', 'outputs', 'uv')).toBe(0);
     expect(hover(GIVEN, 'uv:')).toBe(
-      withLine('(property) VsOut.uv: vec2<f32>', 'value between stages at @location(0)'),
+      withLine('(property) VsOut.uv: vec2', 'value between stages at @location(0)'),
     );
   });
   it('the same struct as a fragment input: the declaration and a use say one thing', () => {
     expect(reflected(GIVEN, 'fs', 'inputs', 'uv')).toBe(0);
-    const expected = withLine(
-      '(property) VsOut.uv: vec2<f32>',
-      'value between stages at @location(0)',
-    );
+    const expected = withLine('(property) VsOut.uv: vec2', 'value between stages at @location(0)');
     expect(hover(GIVEN, 'uv:')).toBe(expected);
     expect(hover(GIVEN, 'v.uv', 2)).toBe(expected);
     expect(hover(GIVEN, 'uv: vec2(x')).toBe(expected);
   });
   it('a helper that reads the struct shows the field as the entries have it', () => {
     expect(hover(GIVEN, 'w.uv', 2)).toBe(
-      withLine('(property) VsOut.uv: vec2<f32>', 'value between stages at @location(0)'),
+      withLine('(property) VsOut.uv: vec2', 'value between stages at @location(0)'),
     );
     expect(hover(GIVEN, 'w:')).toBe(bare('(parameter) w: VsOut'));
   });
@@ -69,13 +66,13 @@ describe('the hover shows the location of a user-defined input or output (change
     expect(compiled(GIVEN).wgsl).toContain('  @location(0) color: vec4<f32>,');
     expect(reflected(GIVEN, 'fs', 'outputs', 'color')).toBe(0);
     expect(hover(GIVEN, 'color:')).toBe(
-      withLine('(property) Color.color: vec4<f32>', 'render target at @location(0)'),
+      withLine('(property) Color.color: vec4', 'render target at @location(0)'),
     );
   });
   it('a built-in value keeps its hover', () => {
     expect(reflected(GIVEN, 'vs', 'outputs', 'pos')).toBeUndefined();
     expect(reflected(GIVEN, 'vs', 'inputs', 'i')).toBeUndefined();
-    expect(hover(GIVEN, 'pos:')).toBe(bare('(property) VsOut.pos: vec4<f32>'));
+    expect(hover(GIVEN, 'pos:')).toBe(bare('(property) VsOut.pos: vec4'));
     expect(hover(GIVEN, 'i:')).toBe(bare('(parameter) i: u32'));
     expect(hover(GIVEN, 'vs(')).toBe(bare('function vs(i: u32): VsOut'));
     expect(hover(GIVEN, 'fs(')).toBe(bare('function fs(v: VsOut): Color'));
@@ -88,13 +85,13 @@ describe('the hover shows the location of a user-defined input or output (change
     expect(reflected(written, 'fs', 'inputs', 'uv')).toBe(2);
     expect(reflected(written, 'fs', 'outputs', 'color')).toBe(1);
     expect(hover(written, 'uv:')).toBe(
-      withLine('(property) VsOut.uv: vec2<f32>', 'value between stages at @location(2)'),
+      withLine('(property) VsOut.uv: vec2', 'value between stages at @location(2)'),
     );
     expect(hover(written, 'v.uv', 2)).toBe(
-      withLine('(property) VsOut.uv: vec2<f32>', 'value between stages at @location(2)'),
+      withLine('(property) VsOut.uv: vec2', 'value between stages at @location(2)'),
     );
     expect(hover(written, 'color:')).toBe(
-      withLine('(property) Color.color: vec4<f32>', 'render target at @location(1)'),
+      withLine('(property) Color.color: vec4', 'render target at @location(1)'),
     );
 
     const option = PROGRAM({
@@ -105,7 +102,7 @@ describe('the hover shows the location of a user-defined input or output (change
     expect(compiled(option).wgsl).toContain('  @location(1) @interpolate(flat) uv: vec2<f32>,');
     expect(reflected(option, 'vs', 'outputs', 'uv')).toBe(1);
     expect(hover(option, 'uv:')).toBe(
-      withLine('(property) VsOut.uv: vec2<f32>', 'value between stages at @location(1)'),
+      withLine('(property) VsOut.uv: vec2', 'value between stages at @location(1)'),
     );
   });
   it('a given location fills the place no written one holds (the mixed case)', () => {
@@ -130,13 +127,13 @@ export function fs(v: VsOut): vec4 {
     expect(reflected(source, 'vs', 'outputs', 'n')).toBe(0);
     expect(reflected(source, 'vs', 'outputs', 't')).toBe(2);
     expect(hover(source, 'uv:')).toBe(
-      withLine('(property) VsOut.uv: vec2<f32>', 'value between stages at @location(1)'),
+      withLine('(property) VsOut.uv: vec2', 'value between stages at @location(1)'),
     );
     expect(hover(source, 'n:')).toBe(
-      withLine('(property) VsOut.n: vec3<f32>', 'value between stages at @location(0)'),
+      withLine('(property) VsOut.n: vec3', 'value between stages at @location(0)'),
     );
     expect(hover(source, 't:')).toBe(
-      withLine('(property) VsOut.t: vec2<f32>', 'value between stages at @location(2)'),
+      withLine('(property) VsOut.t: vec2', 'value between stages at @location(2)'),
     );
   });
   it('an inferred result takes the same line as a written one (Rule 8.19)', () => {
@@ -161,7 +158,7 @@ export function fs()${result} {
       expect(compiled(s).wgsl).toContain('fn fs() -> @location(0) vec4<f32>');
       expect(reflected(s, 'fs', 'outputs', '_ret')).toBe(0);
       expect(hover(s, 'fs(')).toBe(
-        withLine('function fs(): vec4<f32>', 'returns a render target at @location(0)'),
+        withLine('function fs(): vec4', 'returns a render target at @location(0)'),
       );
     }
   });

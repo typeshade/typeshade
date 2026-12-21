@@ -23,15 +23,15 @@ Editor service over the compiler. Score 19: 193 files, 7 subdirectories, barrel 
 
 ## Where to look
 
-| Task                     | Location                                                                                      |
-| ------------------------ | --------------------------------------------------------------------------------------------- |
-| A diagnostic             | `diagnostics/` (`diagnostics/refused-uses.ts`, `diagnostics/gpu-arithmetic.ts`)               |
-| Hover text               | `hover/hover-at.ts`, `quick-info/`, `docs/function-docs.ts`, `docs/type-docs.ts`              |
-| Completions              | `completions/typescript-completions.ts`, `completions/entry-filter.ts`                        |
-| Projection to TypeScript | `projection.ts`, `projection/`                                                                |
-| Built-in signatures      | `builtin-signatures.ts`, `docs/parameter-names/` (the parameter names)                        |
-| Navigation and tokens    | `references/`, `rename/`, `signature-help/`, `navigation/`, `definition/`, `semantic-tokens/` |
-| The program of a service | `session/language-session.ts`, `session/program-snapshot.ts`                                  |
+| Task                     | Location                                                                                                                                                                |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A diagnostic             | `diagnostics/` (`diagnostics/refused-uses.ts`, `diagnostics/gpu-arithmetic.ts`)                                                                                         |
+| Hover text               | `hover/hover-at.ts`, `hover/name-model.ts`, `hover/render-name.ts`, `hover/forms.ts`, `hover/call-line.ts`, `quick-info/`, `docs/function-docs.ts`, `docs/type-docs.ts` |
+| Completions              | `completions/typescript-completions.ts`, `completions/entry-filter.ts`                                                                                                  |
+| Projection to TypeScript | `projection.ts`, `projection/`                                                                                                                                          |
+| Built-in signatures      | `builtin-signatures.ts`, `docs/parameter-names/` (the parameter names)                                                                                                  |
+| Navigation and tokens    | `references/`, `rename/`, `signature-help/`, `navigation/`, `definition/`, `semantic-tokens/`                                                                           |
+| The program of a service | `session/language-session.ts`, `session/program-snapshot.ts`                                                                                                            |
 
 ## Deviations and cautions
 

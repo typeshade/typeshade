@@ -36,6 +36,8 @@ import {
   type LocalFunction,
 } from './local-functions/model.js';
 
+export { aliasAt, bindLocal } from './local-functions/block-names.js';
+
 export function namesLocalFunction(id: Identifier): boolean {
   const declared = declarationOf(id);
   return (
@@ -63,14 +65,16 @@ export function collectLocalFunctions(
   refused?: Set<string>,
 ): LocalFunction[] {
   const out: LocalFunction[] = [];
+  const taken = new Set<string>();
   for (const decl of decls) {
     const node = localFunctionOf(decl);
     if (!node) continue;
     if (decl.name === undefined || !isIdentifier(decl.name)) continue;
     const local = decl.name.text;
     const shown = ownerName === '' ? local : `${local}" in "${ownerName}`;
+    const name = unusedName(localFnName(ownerName, local), taken);
     const refuse = (): void => {
-      refused?.add(localFnName(ownerName, local));
+      refused?.add(name);
     };
     if (isVariableDeclaration(decl) && isVar(decl)) {
       refuse();
@@ -104,7 +108,6 @@ export function collectLocalFunctions(
       refuse();
       continue;
     }
-    const name = localFnName(ownerName, local);
     const fnAt = functionParams(node);
     const params = parseParams(
       node.parameters.filter((_, i) => !fnAt.has(i)),
@@ -175,6 +178,13 @@ export function declarationsIn(body: Node): LocalFunctionDecl[] {
   };
   body.forEachChild(walk);
   return out;
+}
+
+function unusedName(base: string, taken: Set<string>): string {
+  let name = base;
+  for (let n = 1; taken.has(name); n++) name = `${base}_${String(n)}`;
+  taken.add(name);
+  return name;
 }
 
 function isVar(decl: VariableDeclaration): boolean {

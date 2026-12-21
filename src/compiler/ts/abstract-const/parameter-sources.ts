@@ -44,10 +44,11 @@ import {
   isVariableDeclaration,
 } from 'typescript/ast/is';
 import { calleeAt } from './callee-at.js';
+import { callbackSources, type Source } from './callback-sources.js';
 import { identifiersNamed, skipParenUp } from './syntax-lookup.js';
 import { writtenTypeText } from './written-syntax.js';
 
-export type ParameterSources = 'declared' | 'callback' | 'escapes' | Expression[];
+export type ParameterSources = 'declared' | 'callback' | 'escapes' | readonly Source[];
 
 type Callable = FunctionDeclaration | ArrowFunction | FunctionExpression;
 
@@ -137,7 +138,8 @@ function sourcesOfParameter(p: ParameterDeclaration, sourceFile: SourceFile): Pa
   const f = p.parent as SignatureDeclaration;
   if (p.dotDotDotToken !== undefined) return 'escapes';
   if ((isArrowFunction(f) || isFunctionExpression(f)) && isArrayCallback(f)) {
-    return 'callback';
+    const sources = callbackSources(f, f.parameters.indexOf(p));
+    return sources === 'whitelisted' ? 'callback' : sources;
   }
   const name = boundName(f);
   const member = classMember(f);
