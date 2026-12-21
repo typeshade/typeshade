@@ -1,12 +1,12 @@
-import { readdirSync, readFileSync } from 'node:fs';
-import { join, relative, sep } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { describe, expect, it } from 'bun:test';
+import { testFiles } from './test-inventory.js';
 import { FP64, MOCKS, NO_INLINING, NO_INLINING_MOCKS } from './test-groups.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
-const TREES = ['src', 'scripts', 'examples'];
 const VITEST_MOCKS = new Set(['mock', 'doMock']);
 const MOCKING = new Map<string, Map<string, { object: string; members: Set<string> }>>([
   ['vitest', new Map([['vi', { object: 'vi', members: VITEST_MOCKS }]])],
@@ -19,14 +19,6 @@ const MOCKING = new Map<string, Map<string, { object: string; members: Set<strin
     ]),
   ],
 ]);
-
-function testFiles(dir: string): string[] {
-  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-    const path = join(dir, entry.name);
-    if (entry.isDirectory()) return entry.name === 'node_modules' ? [] : testFiles(path);
-    return entry.name.endsWith('.test.ts') ? [path] : [];
-  });
-}
 
 interface Mocking {
   readonly object: string;
@@ -93,9 +85,7 @@ export function mockCalls(path: string, text: string): MockCalls {
   return { viMock, moduleMock };
 }
 
-const files = TREES.flatMap((tree) => testFiles(join(ROOT, tree)))
-  .map((path) => relative(ROOT, path).split(sep).join('/'))
-  .sort();
+const files = testFiles(ROOT);
 
 const read = (path: string): MockCalls => mockCalls(path, readFileSync(join(ROOT, path), 'utf8'));
 
@@ -184,5 +174,28 @@ describe('a test file that mocks a module runs in an isolated group (scripts/tes
     expect(mockCalls('a.test.ts', "import { vi as v } from 'bun:test';\nv.mock('x');\n")).toEqual(
       vi,
     );
+  });
+});
+
+describe('a test file takes its API from bun:test', () => {
+  it('imports nothing from vitest', () => {
+    const importing = files.filter((path) => {
+      const source = ts.createSourceFile(
+        path,
+        readFileSync(join(ROOT, path), 'utf8'),
+        ts.ScriptTarget.Latest,
+        true,
+      );
+      return source.statements.some(
+        (statement) =>
+          ts.isImportDeclaration(statement) &&
+          ts.isStringLiteral(statement.moduleSpecifier) &&
+          statement.moduleSpecifier.text === 'vitest',
+      );
+    });
+    expect(
+      importing,
+      `${importing.join(', ')} import from 'vitest'. Bun provides that module, but the type check (tsc 5.6.3) does not know it: import from 'bun:test'.`,
+    ).toEqual([]);
   });
 });
