@@ -8,7 +8,7 @@
 // (`core/gl-compute.ts`), which change 0120's milestone M4 moves.
 
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 
 /** The members only a native `GPUDevice`, its queue, an encoder or a buffer has. */
 const NATIVE = [

@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'bun:test';
 import { array, createDevice } from '../runtime.js';
 import type { FuseScope } from './fuse-plan.js';
 import { buildPlan, kernelOf, nameOf, runScope, ScratchState } from './fuse-record.js';

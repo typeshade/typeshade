@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { accuracyOf } from './determinism.js';
 
 const PINNED: Readonly<Record<string, unknown>> = JSON.parse(

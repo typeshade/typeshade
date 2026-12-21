@@ -1,7 +1,7 @@
 // Verifies: Rule 11.10, Rule 11.20.
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { bothTake } from '../../testing/both-halves.js';
 import { compactText } from './compact-shader-text.js';
 import { hostFace } from './host-face.js';

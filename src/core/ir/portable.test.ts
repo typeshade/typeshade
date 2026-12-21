@@ -5,7 +5,7 @@
 // Verifies: Rule 11.10.
 
 import { keepHelpers } from '../testing/keep-helpers.js';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { examples } from '../../../examples/index.js';
 import { shadeExamples } from '../../../examples/_shade.js';
 import { compile } from '../../compiler/ts/compile.js';

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from './compile.js';
 import { emitGlslFragment, emitGlslModule, emitGlslStages } from '../../core/backends/glsl.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';

@@ -10,7 +10,7 @@
 
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { configure, array } from 'typeshade/runtime';
 import * as algorithms from 'typeshade/algorithms';
 import * as random from 'typeshade/random';

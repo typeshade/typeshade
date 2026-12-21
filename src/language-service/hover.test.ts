@@ -1,6 +1,6 @@
 // Verifies: Rule 12.7
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { createTypeshadeLanguageService } from './service.js';
 import { TS_CODES } from '../compiler/ts/codes.js';
 

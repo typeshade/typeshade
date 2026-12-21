@@ -1,5 +1,5 @@
 // Verifies: Rule 9.2, Rule 12.1, Rule 12.4, Rule 12.6, Rule 12.7 (docs/language-design.md; traced in reqs/).
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from './compile.js';
 import { compileModule, type CpuValue } from '../../core/oracle.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';

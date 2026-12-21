@@ -1,6 +1,6 @@
 // Verifies: Rule 5.1 (docs/language-design.md; traced in reqs/).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { emitModuleAt } from '../../core/backends/wgsl.js';
 import { compile } from './compile.js';
 import { checkedEditCompiles } from './abstract-const.js';

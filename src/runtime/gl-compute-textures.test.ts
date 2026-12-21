@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'bun:test';
 import { mock } from 'bun:test';
 import * as glComputeModule from '../core/gl-compute.js';
 import { dispatched, lastArgs, setup } from './gl-compute-host-harness.js';

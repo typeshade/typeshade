@@ -15,7 +15,7 @@
 //     refusals that run `readWebGlInterfaces` assert no floor either.
 // The extension rule is held to the fixture through `parseWebGlExtensions`.
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';

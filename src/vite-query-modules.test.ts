@@ -1,5 +1,5 @@
 // Verifies: Rule 11.7, Rule 11.11 (docs/language-design.md; traced in reqs/).
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'bun:test';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { typeshade } from './vite.js';

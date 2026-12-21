@@ -1,5 +1,5 @@
 // Verifies: Rule 8.21 (docs/language-design.md; traced in reqs/).
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from '../compiler/ts/compile.js';
 import { compileModule } from './oracle.js';
 import { compileModuleJs } from './cpu-codegen.js';

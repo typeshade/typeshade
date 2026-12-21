@@ -1,6 +1,6 @@
 // Verifies: Rule 8.18 (docs/language-design.md; traced in reqs/).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from './compile.js';
 import { TS_CODES } from './codes.js';
 import { compileModule } from '../../core/oracle.js';

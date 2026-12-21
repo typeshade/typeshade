@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { mock } from 'bun:test';
 import * as checkMoveModule from '../scripts/move-purity/check-move.js';
 import { planMove } from '../scripts/move-declarations.js';

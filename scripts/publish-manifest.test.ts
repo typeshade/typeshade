@@ -23,7 +23,7 @@
 // fresh clone has no dist/, and failing there would be a gate reporting on something the run
 // never claimed to do — so it skips, visibly, rather than reddening.
 
-import { afterEach, describe, it, expect } from 'vitest';
+import { afterEach, describe, it, expect } from 'bun:test';
 import {
   existsSync,
   mkdirSync,

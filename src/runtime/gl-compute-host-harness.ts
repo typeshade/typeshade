@@ -1,4 +1,4 @@
-import { vi } from 'vitest';
+import { vi } from 'bun:test';
 import type { runGlCompute } from '../core/gl-compute.js';
 import { GlRuntimeImpl } from './gl.js';
 

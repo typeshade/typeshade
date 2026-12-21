@@ -1,4 +1,4 @@
-import { expect } from 'vitest';
+import { expect } from 'bun:test';
 import { bothHalves, type BothHalves, type BothHalvesOptions } from './both-halves.js';
 
 export const USE = '"use typeshade"\n';

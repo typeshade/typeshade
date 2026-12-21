@@ -1,6 +1,6 @@
 // Verifies: Rule 8.23 (docs/language-design.md; traced in reqs/).
 
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'bun:test';
 import { mock } from 'bun:test';
 import type { CpuValue } from './cpu-runtime.js';
 import type { GeneratedCpu } from './host-entry.js';

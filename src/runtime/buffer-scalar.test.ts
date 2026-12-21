@@ -10,7 +10,7 @@
 // plain data (A11, Q7). Both readers of the shader source are read (`compile()` and the language
 // service), the generated module runs on the CPU tier, and `tsc` reads a host program over the view.
 
-import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';

@@ -6,7 +6,7 @@
 // members on each side are held here (AGENTS.md#gate-discipline: the instrument must see what it
 // is known to see).
 
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'bun:test';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

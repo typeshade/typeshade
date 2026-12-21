@@ -1,6 +1,6 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { ALPHA, exported, tree } from './core/testing/move-purity-fixtures.js';
 import { checkMove, type MoveReport } from '../scripts/move-purity.js';
 import {
@@ -103,7 +103,7 @@ describe('a describe is movable only when it holds no collection-time code (A6)'
     const side = createSide('/describe-fixture', tree({ 'src/a.test.ts': body }));
     return activeUnitsOf(side, 'src/a.test.ts').length;
   };
-  const header = "import { describe, it, beforeEach, vi } from 'vitest';\n";
+  const header = "import { describe, it, beforeEach, vi } from 'bun:test';\n";
 
   it.each([
     [
@@ -155,7 +155,7 @@ describe('a describe is movable only when it holds no collection-time code (A6)'
 });
 
 describe('a test moves with its traceability markers (A6)', () => {
-  const header = "import { describe, it } from 'vitest';\n";
+  const header = "import { describe, it } from 'bun:test';\n";
   const one = "describe('one', () => {\n  it('a', () => {});\n});\n";
   const two = "describe('two', () => {\n  it('b', () => {});\n});\n";
   const marker = `// ${['Verifies', 'Rule 1.1'].join(': ')}\n`;
@@ -183,7 +183,7 @@ describe('a test moves with its traceability markers (A6)', () => {
 });
 
 describe('test code does not move without the flag', () => {
-  const header = "import { describe, it } from 'vitest';\n";
+  const header = "import { describe, it } from 'bun:test';\n";
   const one = "describe('one', () => {\n  it('a', () => {});\n});\n";
   const two = "describe('two', () => {\n  it('b', () => {});\n});\n";
   const base = tree({ 'src/a.test.ts': header + one + two });
@@ -249,7 +249,7 @@ describe('where a unit may move (A7)', () => {
 });
 
 describe('the reasons a range is refused, by text', () => {
-  const header = "import { describe, it } from 'vitest';\n";
+  const header = "import { describe, it } from 'bun:test';\n";
   const one = "describe('one', () => {\n  it('a', () => {});\n});\n";
   const two = "describe('two', () => {\n  it('b', () => {});\n});\n";
 

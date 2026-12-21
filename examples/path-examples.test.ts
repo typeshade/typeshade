@@ -14,7 +14,7 @@
 //   4. each host file type-checks as an application's does: `tshc sync` writes the host views, and
 //      `tsc` reads `path/tsconfig.json` with 0 errors.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';

@@ -1,6 +1,6 @@
 // Verifies: Rule 6.1 (docs/language-design.md; traced in reqs/).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { bothHalves, bothTake } from '../../testing/both-halves.js';
 import { compileModule } from '../../core/oracle.js';
 import { emitModule } from '../../core/backends/wgsl.js';

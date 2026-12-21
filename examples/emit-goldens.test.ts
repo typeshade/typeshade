@@ -19,7 +19,7 @@
 //
 // Verifies: Rule 3.2, Rule 7.2, Rule 11.4 (docs/language-design.md; traced in reqs/).
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { examples } from './index.js';
 import { checkGolden } from './_goldens.js';
 import { emitModule, emitGlslModule } from '../src/index.js';

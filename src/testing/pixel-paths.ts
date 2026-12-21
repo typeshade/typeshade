@@ -1,4 +1,4 @@
-import { expect } from 'vitest';
+import { expect } from 'bun:test';
 import type { CpuValue } from '../core/cpu-runtime.js';
 import type { ModuleDecl } from '../core/ir/index.js';
 import { compileModule } from '../core/oracle.js';

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'bun:test';
 import { mock } from 'bun:test';
 import * as glContextModule from './gl-context.js';
 import * as glComputeModule from './gl-compute.js';

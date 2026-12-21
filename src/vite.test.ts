@@ -7,7 +7,7 @@
 // (`vitest.config.ts`), so the first case imports a `.shade.ts` the way a host file does and
 // calls what it exports; the rest drive the plugin's hook and the command directly.
 
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'bun:test';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { typeshade } from './vite.js';

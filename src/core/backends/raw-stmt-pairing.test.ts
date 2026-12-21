@@ -71,7 +71,7 @@
 //     The GLSL side must land the same shape, not a re-indented one.
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { emitGlslModule, emitModule, UnsupportedFeatureError } from 'typeshade';
 import { rawStmt } from 'typeshade/core/ir';
 import { fn, module, voidT } from 'typeshade/core/ir';

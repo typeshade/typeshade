@@ -32,7 +32,7 @@ import { testFiles } from './test-inventory.js';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 // The test API module that Bun's runtime provides to `bun test`; it is no package on disk.
-const BUN_PROVIDED_TEST_MODULE = 'vitest';
+const BUN_PROVIDED_TEST_MODULE = 'bun:test';
 const IO = /^(?:node:)?(?:fs(?:\/promises)?|child_process)$/;
 const DOCUMENT_IMPORT = /(?:\?(?:raw|url)$|\.(?:md|json|txt)$)/;
 const LOADERS = new Set(['require', 'createRequire', 'getBuiltinModule', 'Function', 'eval']);

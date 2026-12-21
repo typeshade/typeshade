@@ -28,7 +28,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { GLSL_ES300_BUILTIN_FUNCTIONS } from '../reserved-words.js';
 
 // ── The GLSL ES 3.00 vocabulary, as transcribed ──

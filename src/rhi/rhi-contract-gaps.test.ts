@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { cpuProgramOf } from '../testing/cpu-program.js';
 import { cpuDevice } from './cpu.js';
 import { STAGE } from './rhi.js';

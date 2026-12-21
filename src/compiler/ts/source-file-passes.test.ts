@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'bun:test';
 import { mock } from 'bun:test';
 import * as useInferenceModule from './use-inference.js';
 import { bothTake } from '../../testing/both-halves.js';

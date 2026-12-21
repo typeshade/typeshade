@@ -21,7 +21,7 @@
 //
 // Verifies: Rule 8.24, Rule 11.8, Rule 11.13 (docs/language-design.md; traced in reqs/).
 
-import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'bun:test';
 import { mock } from 'bun:test';
 import * as glContextModule from './core/gl-context.js';
 import * as glComputeModule from './core/gl-compute.js';

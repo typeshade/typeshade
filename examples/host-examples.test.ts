@@ -18,7 +18,7 @@
 //
 // `bun run gate:journeys` runs the same `run()`s on headless WebGPU against the same reference.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';

@@ -4,7 +4,7 @@
 // WebGL2, so the names the calls receive are the ones the test checks.
 //
 // Verifies: Rule 11.10 (docs/language-design.md; traced in reqs/).
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { packModule } from '../compiler/ts/pack.js';
 import type { ModuleDecl } from '../core/ir/index.js';
 import { GlDrawing } from './gl-draw/drawing.js';

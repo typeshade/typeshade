@@ -4,7 +4,7 @@
 // Verifies: Rule 8.13 (docs/language-design.md; traced in reqs/).
 // Verifies: Rule 9.5 (docs/language-design.md; traced in reqs/).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from './compile.js';
 import { compileTsSources } from './module.js';
 import { linkProgram } from './link.js';

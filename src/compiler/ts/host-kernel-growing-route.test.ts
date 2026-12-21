@@ -1,6 +1,6 @@
 // Verifies: Rule 8.23 (docs/language-design.md; traced in reqs/).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { cpuOnly } from './host-face/made.js';
 import { routeOf } from './lower/made-array/route.js';
 import type { GrownTerm, MadeArray } from './lower/made-array/registry.js';

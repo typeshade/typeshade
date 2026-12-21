@@ -1,7 +1,7 @@
 // Verifies: Rule 8.1 (docs/language-design.md; traced in reqs/).
 // Verifies: Rule 8.9 (docs/language-design.md; traced in reqs/).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from './compile.js';
 import {
   analyzeSourceFile,

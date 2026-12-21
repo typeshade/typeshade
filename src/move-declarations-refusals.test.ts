@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { applied, plan, refusal } from './core/testing/move-declarations-fixtures.js';
 import { checkMove } from '../scripts/move-purity.js';
 

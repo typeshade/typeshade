@@ -11,7 +11,7 @@
 // inside a loop, calls, `select`, `for`, `if`), and the second arm proves the gate can fail
 // by running it against a walk that is deliberately wrong.
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import type { ModuleDecl, ShaderType } from '../ir/index.js';
 import type { CpuValue } from '../cpu-runtime.js';
 import { compileModule } from '../oracle.js';

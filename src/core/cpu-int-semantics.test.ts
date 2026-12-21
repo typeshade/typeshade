@@ -8,7 +8,7 @@
 // the WGSL spec defines; where GLSL ES 3.00 leaves the case undefined the WGSL value
 // is the canonical one (WGSL is the canonical target; GLSL is translated from it).
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { compileModule, compileModuleJs } from '../index.js';
 import {
   fn,

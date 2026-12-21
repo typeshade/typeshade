@@ -1,6 +1,6 @@
 // Prove that selecting a smaller suite still catches defects outside the static import graph.
 // Document plans use the local API; CLI probes still execute their real child processes.
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'bun:test';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -100,10 +100,10 @@ function runShard(
 const receipts = (output: string) =>
   [...output.matchAll(/^SHARD_RECEIPT ([a-z0-9-]+)$/gm)].map((match) => match[1]!);
 
-const unrelated = `import { expect, it } from 'vitest';
+const unrelated = `import { expect, it } from 'bun:test';
 it('unrelated', () => expect(1).toBe(1));\n`;
 
-const receiptTest = (name: string) => `import { it } from 'vitest';
+const receiptTest = (name: string) => `import { it } from 'bun:test';
 it('receipt', () => console.log('SHARD_RECEIPT ${name}'));\n`;
 
 const documentReader = 'src/document reader with spaces.test.ts';
@@ -126,7 +126,7 @@ function documentFixture(
       file.endsWith('.ts') ? 'export {};\n' : file.endsWith('.toml') ? '' : '{}\n',
     ]),
   );
-  const reader = (path: string) => `import { expect, it } from 'vitest';
+  const reader = (path: string) => `import { expect, it } from 'bun:test';
 import { readFileSync } from 'node:fs';
 it('document input', () => expect(readFileSync(${JSON.stringify(path)}, 'utf8').trim()).toBe('valid'));\n`;
   const f = fixture({
@@ -169,7 +169,7 @@ describe('affected test selection', () => {
   it('finds a conditional literal import that the last complete run never loaded', () => {
     const f = fixture({
       'src/optional.ts': 'export const value = 1;\n',
-      'src/conditional path.test.ts': `import { expect, it } from 'vitest';
+      'src/conditional path.test.ts': `import { expect, it } from 'bun:test';
 it('optional branch', async () => {
   if (process.env.USE_OPTIONAL === '1') expect((await import('./optional.js')).value).toBe(1);
 });\n`,
@@ -195,7 +195,7 @@ it('optional branch', async () => {
     });
     f.write(
       'src/new.test.ts',
-      `import { expect, it } from 'vitest'; import { value } from './value.js';
+      `import { expect, it } from 'bun:test'; import { value } from './value.js';
 it('new', () => expect(value).toBe(1));\n`,
     );
     f.commit();
@@ -205,7 +205,7 @@ it('new', () => expect(value).toBe(1));\n`,
   it('keeps a filesystem reader when the changed input is not an imported module', () => {
     const f = fixture({
       'src/payload.ts': 'export const value = 1;\n',
-      'src/reader.test.ts': `import { expect, it } from 'vitest';
+      'src/reader.test.ts': `import { expect, it } from 'bun:test';
 import { readFileSync } from 'node:fs';
 it('file input', () => expect(readFileSync('src/payload.ts', 'utf8')).toContain('value = 1'));\n`,
       'src/unrelated.test.ts': unrelated,
@@ -223,7 +223,7 @@ it('file input', () => expect(readFileSync('src/payload.ts', 'utf8')).toContain(
     const f = fixture({
       'src/value.ts': 'export const value = 1;\n',
       'src/uses-value.test.ts': `import { value } from './value.js';
-import { expect, it } from 'vitest'; it('value', () => expect(value).toBe(1));\n`,
+import { expect, it } from 'bun:test'; it('value', () => expect(value).toBe(1));\n`,
       'src/unrelated.test.ts': unrelated,
     });
     if (operation === 'delete') rmSync(join(f.root, 'src/value.ts'));
@@ -298,7 +298,7 @@ import { expect, it } from 'vitest'; it('value', () => expect(value).toBe(1));\n
     const f = fixture({
       'src/value.ts': 'export const value = 1;\n',
       'src/compiler.test.ts': `import ts from 'typescript';
-import { expect, it } from 'vitest';
+import { expect, it } from 'bun:test';
 it('parser', () => expect(ts.ScriptTarget.Latest).toBeDefined());\n`,
       'src/ordinary.test.ts': "throw new Error('non-TypeScript test must not execute');\n",
     });
@@ -352,7 +352,7 @@ it('parser', () => expect(ts.ScriptTarget.Latest).toBeDefined());\n`,
       'src/setup.ts': 'export {};\n',
       'src/value.ts': 'export const value = 1;\n',
       'src/uses-value.test.ts': `import { value } from './value.js';
-import { expect, it } from 'vitest'; it('value', () => expect(value).toBe(1));\n`,
+import { expect, it } from 'bun:test'; it('value', () => expect(value).toBe(1));\n`,
       'src/unrelated.test.ts': unrelated,
     });
     f.write('src/value.ts', 'export const value = 1; export const extra = 2;\n');
@@ -361,7 +361,7 @@ import { expect, it } from 'vitest'; it('value', () => expect(value).toBe(1));\n
   });
 
   it('keeps every test when a setup file reads the changed input outside the import graph', () => {
-    const reader = `import { expect, it } from 'vitest';
+    const reader = `import { expect, it } from 'bun:test';
 it('setup input', () => expect(globalThis.fixtureInput).toContain('value = 1'));\n`;
     const f = fixture({
       'bunfig.toml': '[test]\npreload = ["./src/setup.ts"]\n',
@@ -387,7 +387,7 @@ describe('affected test execution shards', () => {
   it.each(['full', 'affected'])(
     'executes every file in a %s selection exactly once across shards',
     (mode) => {
-      const source = (name: string) => `import { expect, it } from 'vitest';
+      const source = (name: string) => `import { expect, it } from 'bun:test';
 import { value } from './value.js';
 it('value', () => { expect(value).toBe(2); console.log('SHARD_RECEIPT ${name}'); });\n`;
       const f = fixture({
@@ -470,7 +470,7 @@ it('value', () => { expect(value).toBe(2); console.log('SHARD_RECEIPT ${name}');
     (scope) => {
       const f = fixture({
         'docs/input.md': 'valid\n',
-        'src/selected.test.ts': `import { expect, it } from 'vitest';
+        'src/selected.test.ts': `import { expect, it } from 'bun:test';
 ${scope === 'typescript' ? "import ts from 'typescript';" : "import { readFileSync } from 'node:fs';"}
 it('selected input', () => {
   ${scope === 'typescript' ? 'expect(ts.ScriptTarget.Latest).toBeDefined();' : "expect(readFileSync('docs/input.md', 'utf8').trim()).toBe('valid');"}
@@ -524,7 +524,7 @@ it('selected input', () => {
 
   it('propagates a test failure from the effective shard', () => {
     const f = fixture({
-      'src/fault.test.ts': `import { expect, it } from 'vitest';
+      'src/fault.test.ts': `import { expect, it } from 'bun:test';
 it('planted shard fault', () => expect(1).toBe(2));\n`,
     });
     const result = runShard(f, '1/3');
@@ -538,13 +538,13 @@ it('planted shard fault', () => expect(1).toBe(2));\n`,
     ['collection error', "throw new Error('planted collection fault');"],
     [
       'failing after-all hook',
-      `import { afterAll, it } from 'vitest';
+      `import { afterAll, it } from 'bun:test';
 it('passes', () => {});
 afterAll(() => { throw new Error('planted hook fault'); });`,
     ],
     [
       'unhandled rejection',
-      `import { it } from 'vitest';
+      `import { it } from 'bun:test';
 it('rejection', async () => {
   void Promise.reject(new Error('planted rejection fault'));
   await new Promise(resolve => setTimeout(resolve, 20));
@@ -570,7 +570,7 @@ it('rejection', async () => {
     'ends the run despite a leaked main-process handle and preserves success=%s',
     (passes) => {
       const f = fixture({
-        'src/one.test.ts': `import { expect, it } from 'vitest';
+        'src/one.test.ts': `import { expect, it } from 'bun:test';
 it('handle receipt', () => {
   setInterval(() => {}, 1000);
   console.log('SHARD_RECEIPT handle');

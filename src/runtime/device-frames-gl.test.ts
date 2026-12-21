@@ -1,6 +1,6 @@
 // Verifies: Rule 11.8, Rule 11.11.
 
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'bun:test';
 import { mock } from 'bun:test';
 import * as glContextModule from '../core/gl-context.js';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';

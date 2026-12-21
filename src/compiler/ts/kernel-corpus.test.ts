@@ -1,6 +1,6 @@
 // Verifies: Rule 8.22 (docs/language-design.md; traced in reqs/).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from './compile.js';
 import { hostFace } from './host-face.js';
 import { compileModule } from '../../core/oracle.js';

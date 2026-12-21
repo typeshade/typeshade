@@ -9,7 +9,7 @@
 // The check is textual on purpose. A span that is merely PRESENT proves nothing; a span whose
 // text is the statement it is about to execute is the whole promise.
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';

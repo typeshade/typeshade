@@ -7,7 +7,7 @@
 // source: the generated module runs on the CPU tier, and `tsc` reads a host program over the view
 // (Rule 12.7).
 
-import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';

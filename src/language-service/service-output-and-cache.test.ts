@@ -1,6 +1,6 @@
 // Verifies: Rule 6.7, Rule 7.1
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import {
   createTypeshadeLanguageService,
   createTypeshadeLanguageServiceWith,

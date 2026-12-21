@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import type { Expr } from '../../core/ir/nodes.js';
 import { f32T, i32T, u32T, vec2fT, vec3fT, type ShaderType } from '../../core/ir/types.js';
 import type { Binding, LoweringScope } from './context.js';

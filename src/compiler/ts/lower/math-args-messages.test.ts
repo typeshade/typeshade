@@ -1,5 +1,5 @@
 import ts from 'typescript';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { bothHalves, bothRefuse } from '../../../testing/both-halves.js';
 import type { TsCompilerDiagnostic } from '../source-file.js';
 import { checkMathArgs, mathTakesElem } from './math-args.js';

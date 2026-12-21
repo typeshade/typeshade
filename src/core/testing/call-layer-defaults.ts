@@ -1,4 +1,4 @@
-import { afterEach, expect } from 'vitest';
+import { afterEach, expect } from 'bun:test';
 import { configuredFp64Flavor, preferredTiers } from '../resident.js';
 import { configuredRuntime } from '../host-entry.js';
 import { inBuild, TIERS } from '../tiers.js';

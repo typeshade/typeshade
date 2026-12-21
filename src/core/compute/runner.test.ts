@@ -12,7 +12,7 @@
 // runs, plus the CPU tier's numbers against the interpreter oracle — and those are the
 // parts a consumer's build breaks on, not the raster.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { compileModule, type ModuleDecl } from '../../index.js';
 import {
   fn,

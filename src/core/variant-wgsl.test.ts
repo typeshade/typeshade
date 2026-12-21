@@ -9,7 +9,7 @@
 // on invalid WGSL. A validator written as `try { createShaderModule() } catch {}` passes on
 // every broken shader, silently, forever.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { fn, module, vec4, vec4fT, f32T } from './ir/index.js';
 import { builtin, ioStruct } from './sot.js';
 import { variantFamily } from './variant-family.js';

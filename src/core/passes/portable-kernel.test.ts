@@ -29,7 +29,7 @@
 // declaration has no attrs spelling, so the fn HANDLE that `module()` puts into `funcs[]` is
 // the only place it can be dropped, and a hand-built-decl-only corpus cannot see that.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import {
   fn,
   module,

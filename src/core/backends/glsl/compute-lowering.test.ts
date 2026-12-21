@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { lowerComputeToFragment } from './compute-lowering.js';
 import { f32T, u32T, vec3uT, vec4uT, voidT } from '../../ir/index.js';
 import type { Expr, ModuleDecl, ShaderType, Stmt } from '../../ir/index.js';

@@ -16,7 +16,7 @@
 // runs them (`gallery-hosts.test.ts` holds their refusal on the CPU tier). A new example that is in
 // neither list fails the last test of this file, so a hole is never silent.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';

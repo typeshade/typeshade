@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { emitGlslModule, type ShaderType, type ModuleDecl } from 'typeshade';
 import { vec4fT, f32T, u32T, structT } from 'typeshade/core/ir';
 import { FsOut, varref, lit, v4 } from '../testing/glsl-uniform-module.js';

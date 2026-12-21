@@ -7,7 +7,7 @@
 
 // Verifies: Rule 11.9 (a stepped run delivers each console call, a table of a matrix by column).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from '../compiler/ts/compile.js';
 import type { ConsoleEvent } from '../core/console.js';
 import { startDebugSessionFromConfig } from './config.js';

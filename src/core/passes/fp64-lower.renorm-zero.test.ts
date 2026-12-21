@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { fn, module, f64T, f32T, u32T, type Expr } from '../ir/index.js';
 import { fp64Lower } from './fp64-lower.js';
 

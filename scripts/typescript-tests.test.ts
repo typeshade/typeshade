@@ -5,7 +5,7 @@
 // hide a newer version's break and still look green. The known members on each side are held
 // here (AGENTS.md#gate-discipline: the instrument must see what it is known to see).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { classify } from './typescript-tests.js';
 
 const kinds = new Map(classify().map((t) => [t.file, t.reason?.kind]));

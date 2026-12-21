@@ -4,7 +4,7 @@
 // codegen), so a rule that is wrong, or a tangent that goes missing through a branch, a loop or
 // a call, fails by the number it gets wrong.
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from '../../compiler/ts/compile.js';
 import { compileModule } from '../oracle.js';
 import { compileModuleJs } from '../cpu-codegen.js';

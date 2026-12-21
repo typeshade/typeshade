@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { bothTake } from '../../../testing/both-halves.js';
 import type { Expr, ModuleDecl, ShaderType, Stmt } from '../../ir/index.js';
 import { boolT, f32T } from '../../ir/types.js';

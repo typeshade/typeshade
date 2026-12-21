@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { mock } from 'bun:test';
 import * as typescriptModule from 'typescript';
 import { createTypeshadeLanguageService } from './service.js';

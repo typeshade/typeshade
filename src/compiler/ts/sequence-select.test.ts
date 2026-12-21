@@ -1,5 +1,5 @@
 // Verifies: Rule 7.9
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compileModuleJs } from '../../core/cpu-codegen.js';
 import { startDebugSession } from '../../debug/session.js';
 import { mapChildren } from '../../core/ir/visit.js';

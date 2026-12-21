@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { TypeShadeError, dslError, formatLoc } from './error.js';
 import { ValidationError } from '../passes/validate.js';
 import { UnsupportedFeatureError } from '../backend.js';

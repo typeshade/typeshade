@@ -1,5 +1,5 @@
 import ts from 'typescript';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { f32T, u32T, structT } from '../../core/ir/types.js';
 import {
   authorTypeText,

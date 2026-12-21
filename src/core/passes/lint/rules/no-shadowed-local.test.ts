@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { module, fn, f32, f32T } from '../../../ir/index.js';
 import { lintModule } from '../../validate.js';
 import { compileModule } from '../../../oracle.js';

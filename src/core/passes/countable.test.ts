@@ -1,6 +1,6 @@
 // Verifies: Rule 8.23 (docs/language-design.md; traced in reqs/).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import type { Expr, FuncDecl, Stmt } from '../ir/nodes.js';
 import { u32T, voidT } from '../ir/types.js';
 import { countable, WRITE_COUNTABLE } from './countable.js';

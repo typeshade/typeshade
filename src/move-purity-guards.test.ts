@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { ALPHA, exported, tree } from './core/testing/move-purity-fixtures.js';
 import { checkMove, type MoveReport } from '../scripts/move-purity.js';
 import { activeUnitsOf } from '../scripts/move-purity/clean-files.js';
@@ -38,7 +38,7 @@ describe('a namespace import is keyed by its module, not by its export names', (
 
 describe('a suite call has an inline callback (A2)', () => {
   const countOf = (body: string): number => {
-    const text = `import { describe, it } from 'vitest';\n${body}`;
+    const text = `import { describe, it } from 'bun:test';\n${body}`;
     const side = createSide('/suite-fixture', tree({ 'src/a.test.ts': text }));
     return activeUnitsOf(side, 'src/a.test.ts').length;
   };
@@ -70,7 +70,7 @@ describe('a suite call has an inline callback (A2)', () => {
   it('names a callback that is not inline', () => {
     const side = createSide(
       '/suite-fixture',
-      tree({ 'src/a.test.ts': "import { it } from 'vitest';\nit('x', body);\n" }),
+      tree({ 'src/a.test.ts': "import { it } from 'bun:test';\nit('x', body);\n" }),
     );
     expect(activeUnitsOf(side, 'src/a.test.ts')[0]?.reason).toContain(
       'suite callback is not inline',

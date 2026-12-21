@@ -1,5 +1,5 @@
 import ts from 'typescript';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { markProjectedAnnotations } from '../abstract-const.js';
 import type { TsCompilerDiagnostic } from '../source-file.js';
 import { parseSignature } from './function-signature.js';

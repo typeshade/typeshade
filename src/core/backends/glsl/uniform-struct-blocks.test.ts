@@ -1,5 +1,5 @@
 // Verifies: Rule 3.4, Rule 11.10, Rule 12.7 (docs/language-design.md; traced in reqs/).
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { emitGlslStages } from '../glsl.js';
 import { buildGlCompute } from '../../passes/gl-compute.js';
 import { reflect } from '../../reflect.js';

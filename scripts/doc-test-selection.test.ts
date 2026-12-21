@@ -1,6 +1,6 @@
 // A path contract may exclude a document reader only while its audited code stays the same.
 // The failure arm runs the selected files through scripts/run-tests.ts, so a broken document must still be caught.
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'bun:test';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -23,12 +23,12 @@ afterAll(() => {
 
 const changedControl = 'export const changedControl = 1;\n';
 const reader = `import { readFileSync } from 'node:fs';
-import { expect, it } from 'vitest';
+import { expect, it } from 'bun:test';
 import { expected } from './bridge.js';
 it('reads the document', () => expect(readFileSync('docs/input.md', 'utf8').trim()).toBe(expected));
 `;
 const unknownReader = `import { readFileSync } from 'node:fs';
-import { expect, it } from 'vitest';
+import { expect, it } from 'bun:test';
 it('unregistered document input', () => expect(readFileSync('notes/other.md', 'utf8').trim()).toBe('valid'));
 `;
 
@@ -56,7 +56,7 @@ function fixture(files: Record<string, string> = {}) {
   write('src/unregistered.test.ts', unknownReader);
   write(
     'src/pure.test.ts',
-    "import { expect, it } from 'vitest'; it('pure', () => expect(1).toBe(1));\n",
+    "import { expect, it } from 'bun:test'; it('pure', () => expect(1).toBe(1));\n",
   );
   write('docs/input.md', 'valid\n');
   write('notes/other.md', 'valid\n');
@@ -161,7 +161,7 @@ describe('reviewed document input contracts', () => {
     const contract = f.contract();
     f.write(
       contract.test,
-      `import { expect, it } from 'vitest';
+      `import { expect, it } from 'bun:test';
 const { readFileSync } = process.getBuiltinModule('fs');
 it('reads a new document indirectly', () => expect(readFileSync('notes/other.md', 'utf8').trim()).toBe('valid'));
 `,
@@ -320,7 +320,7 @@ it('reads a new document indirectly', () => expect(readFileSync('notes/other.md'
 
   it('keeps the reader when an imported source gains a symbolic-link ancestor', () => {
     const f = fixture({
-      'src/reader.test.ts': `import { expect, it } from 'vitest';
+      'src/reader.test.ts': `import { expect, it } from 'bun:test';
 import { document } from './case/helper.js';
 it('reads the document relative to its helper', () => expect(document.trim()).toBe('valid'));
 `,

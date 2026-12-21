@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import type { ShaderType, StructDecl } from '../../core/ir/index.js';
 import { boolT, f32T, i32T, matT, u32T, vec2fT, vec3fT } from '../../core/ir/types.js';
 import {

@@ -1,6 +1,6 @@
 // Verifies: Rule 8.23 (docs/language-design.md; traced in reqs/).
 
-import { afterAll, afterEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, describe, expect, it } from 'bun:test';
 import { configure } from '../../runtime.js';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

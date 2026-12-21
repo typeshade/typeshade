@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { mock } from 'bun:test';
 import * as spellingModule from '../../core/backends/wgsl/spelling.js';
 import { dslError } from '../../core/diagnostics/error.js';

@@ -1,6 +1,6 @@
 // Verifies: Rule 11.13 (docs/language-design.md; traced in reqs/).
 // A failed local executor load must settle the whole reserved plan and its written residents.
-import { afterAll, expect, it, vi } from 'vitest';
+import { afterAll, expect, it, vi } from 'bun:test';
 import { fuseSlot } from './fuse-scope.js';
 import { createDevice } from '../runtime/device.js';
 import { callKernel, type KernelFace } from './host-kernel.js';

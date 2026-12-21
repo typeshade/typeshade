@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { fakeGl } from '../../rhi/webgl2-fake-gl.js';
 import { drawPass } from './draw-pass.js';
 import type { RunState } from './run-state.js';

@@ -2,7 +2,7 @@
 // carries its CPU program (O2 (a)), its dispatches and passes run on the CPU backend of the render
 // hardware interface, and the refusal of a manifest that carries none.
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from '../compiler/ts/compile.js';
 import { packModule } from '../compiler/ts/pack.js';
 import type { Pack } from '../core/manifest-types.js';

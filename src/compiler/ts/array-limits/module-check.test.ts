@@ -1,4 +1,4 @@
-import { describe, it } from 'vitest';
+import { describe, it } from 'bun:test';
 import { bothRefuse, bothTake } from '../../../testing/both-halves.js';
 
 const OUT = 'declare const out: storage<array<f32, 4>, "read_write">;';

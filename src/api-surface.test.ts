@@ -64,7 +64,7 @@
 // Verifies: Rule 11.17 (docs/language-design.md; traced in reqs/).
 // Verifies: Rule 11.19 (the arms at the end of this file).
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';

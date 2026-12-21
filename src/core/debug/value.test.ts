@@ -6,7 +6,7 @@
 // reasons the design owns its own presentation layer rather than borrowing one. This is that
 // layer, and these are its claims.
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import {
   boolT,
   f32T,

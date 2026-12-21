@@ -7,7 +7,7 @@
 // finding 1): a call that writes through a reference looks like a read at the call site, and
 // must count as a write there.
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from '../../compiler/ts/compile.js';
 import { proveKernels, type KernelProof, type LoopRead, type LoopStore } from './parallel-loop.js';
 import { lowerKernel } from './kernel-lower.js';

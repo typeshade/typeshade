@@ -20,7 +20,7 @@
 // regression one — the same declaration must NOT drain a difference the pipeline does
 // not account for.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { fn, module, sin, vec2, vec4, f32T, vec2fT, vec4fT } from './ir/index.js';
 import { builtin, ioStruct, location, uniformStruct } from './sot.js';
 import { mangleModule } from './passes/mangle.js';

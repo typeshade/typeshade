@@ -7,7 +7,7 @@
 //     mode equals (Jᵀ w) · v from reverse mode, to rounding. This holds the two modes to each
 //     other where a finite difference is ill-conditioned.
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from '../../compiler/ts/compile.js';
 import { compileModule } from '../oracle.js';
 import { compileModuleJs, generateModuleJs } from '../cpu-codegen.js';

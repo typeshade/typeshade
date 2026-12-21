@@ -1,4 +1,4 @@
-import { expect } from 'vitest';
+import { expect } from 'bun:test';
 import { type CliHost, runCli } from './run.js';
 import {
   short,

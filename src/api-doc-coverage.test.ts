@@ -62,7 +62,7 @@
 // exactly the symbols the reference stops rendering; arm A6 pins that tagged set both ways so
 // a tag can never retire a doc obligation without review.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';

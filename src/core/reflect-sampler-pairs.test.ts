@@ -1,6 +1,6 @@
 // Verifies: Rule 3.4, Rule 11.10.
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from '../compiler/ts/compile.js';
 import { packModule } from '../compiler/ts/pack.js';
 import type { ModuleDecl } from './ir/index.js';

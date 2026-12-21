@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import type { RhiBindGroupLayout, RhiCommandEncoder, RhiDevice, RhiShaderModule } from './rhi.js';
 import { webgpuDevice } from './webgpu.js';
 

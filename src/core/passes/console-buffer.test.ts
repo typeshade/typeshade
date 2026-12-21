@@ -8,7 +8,7 @@
 //
 // Verifies: Rule 6.11, Rule 11.9 (docs/language-design.md; traced in reqs/).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from '../../compiler/ts/compile.js';
 import { compileModule } from '../oracle.js';
 import { decodeConsole, type ConsoleEvent } from '../console.js';

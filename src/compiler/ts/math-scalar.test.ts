@@ -1,6 +1,6 @@
 // Verifies: Rule 9.4 (docs/language-design.md; traced in reqs/).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { bothRefuse, bothTake } from '../../testing/both-halves.js';
 
 const bothResult = (source: string) => bothTake(source).result;

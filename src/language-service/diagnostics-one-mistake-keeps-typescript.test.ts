@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { bothHalves } from '../testing/both-halves.js';
 
 const FS = (declarations: string, body: string): string => `"use typeshade"

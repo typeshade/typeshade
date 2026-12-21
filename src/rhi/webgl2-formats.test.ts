@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import type { RhiDevice } from './rhi.js';
 import { webgl2Device } from './webgl2.js';
 import { textureKindOf } from './webgl2/format.js';

@@ -1,5 +1,5 @@
 // Verifies: Rule 11.11 (docs/language-design.md; traced in reqs/).
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'bun:test';
 import { mock } from 'bun:test';
 
 mock.module('../core/cpu-in-build.js', () => ({ CPU_IN_BUILD: false }));

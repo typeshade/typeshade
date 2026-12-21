@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import type { RhiBindLayoutEntry } from './rhi.js';
 import { webgl2Device } from './webgl2.js';
 import { VERTEX, colourPass, fakeGl, pipelineOf } from './webgl2-fake-gl.js';

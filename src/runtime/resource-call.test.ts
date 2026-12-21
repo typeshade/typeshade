@@ -9,7 +9,7 @@
 //
 // Verifies: Rule 6.1, Rule 8.21, Rule 8.23, Rule 8.24, Rule 11.8
 
-import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';

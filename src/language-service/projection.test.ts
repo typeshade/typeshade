@@ -1,6 +1,6 @@
 // Verifies: Rule 12.7 (docs/language-design.md; traced in reqs/).
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { planInsertions, Projection } from './projection.js';
 import { SOURCE, LINES, at, open } from './projection-fixtures.js';
 

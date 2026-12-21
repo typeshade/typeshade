@@ -1,11 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { tree } from './core/testing/move-purity-fixtures.js';
 import { checkMove, type MoveReport } from '../scripts/move-purity.js';
 
 const ALLOW = { allowTestMoves: true };
 const kinds = (report: MoveReport): string[] => [...new Set(report.findings.map((f) => f.kind))];
 
-const header = "import { describe, it, beforeEach, vi } from 'vitest';\n";
+const header = "import { describe, it, beforeEach, vi } from 'bun:test';\n";
 const one = `describe('one', () => {\n  it('a', () => {});\n});\n`;
 const two = `describe('two', () => {\n  beforeEach(() => {});\n  it('b', () => {});\n});\n`;
 

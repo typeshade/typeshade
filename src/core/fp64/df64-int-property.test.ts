@@ -11,7 +11,7 @@
 // integer flavor's s word must equal fround(exact) EXACTLY (it computes the
 // true sum/product and rounds once).
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { fn, module, f64T, sqrt, abs, min, max, floor, fract } from '../ir/index.js';
 import type { ModuleDecl } from '../ir/index.js';
 import { compileModule, type CpuValue } from '../oracle.js';

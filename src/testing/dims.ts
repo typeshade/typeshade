@@ -1,4 +1,4 @@
-import { expect } from 'vitest';
+import { expect } from 'bun:test';
 import { bothHalves } from './both-halves.js';
 
 export const codedErrorsOf = (src: string) => {

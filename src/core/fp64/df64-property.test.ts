@@ -9,7 +9,7 @@
 //
 // Seeded PRNG (not Math.random): a failure is reproducible and CI is deterministic.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { fn, module, f64T, sqrt, abs, min, max, floor, fract } from '../ir/index.js';
 import type { ModuleDecl, ReadonlyNode } from '../ir/index.js';
 import { eachExpr, eachStmtExpr } from '../ir/visit.js';

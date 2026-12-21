@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { OVERLAID_COREDEF } from '../core/builtins/overlay.js';
 import { generatedOverloads, overloadOf } from './builtin-signatures.js';
 import { createTypeshadeLanguageService } from './service.js';

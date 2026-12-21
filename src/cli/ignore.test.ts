@@ -3,7 +3,7 @@
 // alone. The walk itself is held in run.test.ts; here the matcher stands alone, on paths as the
 // walk spells them.
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

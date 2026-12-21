@@ -1,7 +1,7 @@
 // Verifies: Rule 8.22 (docs/language-design.md; traced in reqs/).
 // Verifies: Rule 8.23 (docs/language-design.md; traced in reqs/).
 
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'bun:test';
 import { bothHalves } from '../../testing/both-halves.js';
 import { callGrowing, onCpuTier } from '../../core/host-kernel-made/growing.js';
 import { tierFit, type CheckedCall } from '../../core/host-kernel.js';

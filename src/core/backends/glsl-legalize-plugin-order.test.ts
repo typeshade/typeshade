@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { emitGlslModule } from 'typeshade';
 import { obfuscate } from 'typeshade/emit-prod';
 import { directDiscardModule } from '../testing/glsl-legalize-fixtures.js';

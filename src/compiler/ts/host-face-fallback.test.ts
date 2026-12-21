@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { mock } from 'bun:test';
 import * as cpuCodegenModule from '../../core/cpu-codegen.js';
 import { hostFace, type HostExport } from './host-face.js';

@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { bothHalves } from './testing/both-halves.js';
 import { GAP_PROBES, probeSource } from './testing/gap-register-probes.js';
 

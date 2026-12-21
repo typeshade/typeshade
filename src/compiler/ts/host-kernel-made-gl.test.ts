@@ -1,7 +1,7 @@
 // Verifies: Rule 8.23 (docs/language-design.md; traced in reqs/).
 // Verifies: Rule 11.8 (docs/language-design.md; traced in reqs/).
 
-import { afterAll, afterEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, describe, expect, it } from 'bun:test';
 import { mock } from 'bun:test';
 import * as glContextModule from '../../core/gl-context.js';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';

@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { FP64, MOCKS, NO_INLINING, NO_INLINING_MOCKS } from './test-groups.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));

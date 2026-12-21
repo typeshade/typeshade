@@ -1,6 +1,6 @@
 // The public host option types, checked by build on each supported TypeScript version (0085).
 // Verifies: Rule 11.8.
-import { expectTypeOf, it } from 'vitest';
+import { expectTypeOf, it } from 'bun:test';
 import { createDevice, type Device, type DeviceOptions } from '../runtime.js';
 import type { DeviceOptions as RootOptions } from '../index.js';
 

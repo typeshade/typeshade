@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { emitModuleAt } from '../../../../core/backends/wgsl.js';
 import { bothHalves, bothRefuse, bothTake } from '../../../../testing/both-halves.js';
 import { uninlined } from '../../../../core/testing/keep-helpers.js';

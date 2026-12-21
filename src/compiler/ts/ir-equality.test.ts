@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compileTsSource } from './source-file.js';
 import { Switch, Var, constExpr, fn, overrideConst } from '../../core/ir/builder.js';
 import { resource, structDecl, uniformStruct } from '../../core/sot.js';

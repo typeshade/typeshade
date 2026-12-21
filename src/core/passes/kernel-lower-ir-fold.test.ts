@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import type { Stmt } from '../ir/nodes.js';
 import { boolT } from '../ir/types.js';
 import { iterationOf } from './kernel-lower-ir.js';

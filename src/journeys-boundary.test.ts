@@ -7,7 +7,7 @@
 
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 
 // The module is plain JavaScript with no types: the path is a variable, so the import is `any`.
 const boundary = '../journeys/engine-boundary.mjs';

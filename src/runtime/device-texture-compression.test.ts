@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
+import { afterEach, describe, expect, expectTypeOf, it, vi } from 'bun:test';
 import { kernelQueue } from '../core/resident.js';
 import { COMPRESSION_EXTENSIONS } from '../rhi/compressed/gl-internal-formats.js';
 import { fakeGl } from '../rhi/webgl2-fake-gl.js';
