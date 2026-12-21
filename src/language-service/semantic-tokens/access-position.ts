@@ -1,9 +1,5 @@
-import type { Node } from "typescript/ast";
-import {
-  isCallExpression,
-  isPropertyAccessExpression,
-  isQualifiedName,
-} from "typescript/ast/is";
+import type { Node } from 'typescript/ast';
+import { isCallExpression, isPropertyAccessExpression, isQualifiedName } from 'typescript/ast/is';
 
 export function isRightSideOfAccess(node: Node): boolean {
   const parent = node.parent;

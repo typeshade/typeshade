@@ -1,10 +1,7 @@
-import type { Expression, Node, SourceFile } from "typescript/ast";
-import { isPropertyAccessExpression } from "typescript/ast/is";
+import type { Expression, Node, SourceFile } from 'typescript/ast';
+import { isPropertyAccessExpression } from 'typescript/ast/is';
 
-export function receiverAt(
-  sourceFile: SourceFile,
-  offset: number,
-): Expression | undefined {
+export function receiverAt(sourceFile: SourceFile, offset: number): Expression | undefined {
   let receiver: Expression | undefined;
   const visit = (node: Node): void => {
     if (node.getFullStart() > offset || node.getEnd() < offset) return;

@@ -7,6 +7,8 @@ export const ENABLED_FEATURES: readonly string[] = [
   'prepareRename',
   'rename',
   'signatureHelp',
+  'hover',
+  'definition',
   'semanticTokens',
   'completions',
 ];

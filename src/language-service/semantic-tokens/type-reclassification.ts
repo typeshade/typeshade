@@ -1,9 +1,9 @@
-import type { Identifier } from "typescript/ast";
-import { isUnionType, SignatureKind, TypeFlags } from "typescript/sync";
-import type { Type } from "typescript/sync";
-import type { ProgramView } from "../session/program-view.js";
-import { isCallee } from "./access-position.js";
-import type { SymbolTokenKind } from "./token-kinds.js";
+import type { Identifier } from 'typescript/ast';
+import { isUnionType, SignatureKind, TypeFlags } from 'typescript/sync';
+import type { Type } from 'typescript/sync';
+import type { ProgramView } from '../session/program-view.js';
+import { isCallee } from './access-position.js';
+import type { SymbolTokenKind } from './token-kinds.js';
 
 const NEVER_CALLABLE =
   TypeFlags.StringLike |
@@ -18,11 +18,7 @@ const NEVER_CALLABLE =
   TypeFlags.Any |
   TypeFlags.Unknown;
 
-const RECLASSIFIED: ReadonlySet<SymbolTokenKind> = new Set([
-  "variable",
-  "property",
-  "parameter",
-]);
+const RECLASSIFIED: ReadonlySet<SymbolTokenKind> = new Set(['variable', 'property', 'parameter']);
 
 interface Shape {
   readonly constructible: boolean;
@@ -34,19 +30,13 @@ function mayHaveSignatures(type: Type): boolean {
   return (type.flags & NEVER_CALLABLE) === 0;
 }
 
-function membersOf(
-  view: ProgramView,
-  types: readonly Type[],
-): Map<number, readonly Type[]> {
+function membersOf(view: ProgramView, types: readonly Type[]): Map<number, readonly Type[]> {
   const unions = types.filter(isUnionType);
   const lists = view.api.batch(...unions.map((union) => union.getTypes.gen()));
   return new Map(unions.map((union, index) => [union.id, lists[index]!]));
 }
 
-function shapesOf(
-  view: ProgramView,
-  types: readonly Type[],
-): Map<number, Shape> {
+function shapesOf(view: ProgramView, types: readonly Type[]): Map<number, Shape> {
   const { checker, api } = view;
   const open = types.filter(mayHaveSignatures);
   const signatures = api.batch(
@@ -55,12 +45,8 @@ function shapesOf(
       checker.getSignaturesOfType.gen(type, SignatureKind.Call),
     ]),
   );
-  const callable = open.filter(
-    (_, index) => signatures[index * 2 + 1]!.length > 0,
-  );
-  const properties = api.batch(
-    ...callable.map((type) => checker.getPropertiesOfType.gen(type)),
-  );
+  const callable = open.filter((_, index) => signatures[index * 2 + 1]!.length > 0);
+  const properties = api.batch(...callable.map((type) => checker.getPropertiesOfType.gen(type)));
   const hasProperties = new Map(
     callable.map((type, index) => [type.id, properties[index]!.length > 0]),
   );
@@ -88,14 +74,12 @@ function reclassified(
       const shape = shapes.get(part.id);
       return shape !== undefined && test(shape);
     });
-  if (kind !== "parameter" && anyPart((shape) => shape.constructible))
-    return "class";
+  if (kind !== 'parameter' && anyPart((shape) => shape.constructible)) return 'class';
   if (
-    (anyPart((shape) => shape.callable) &&
-      !anyPart((shape) => shape.hasProperties)) ||
+    (anyPart((shape) => shape.callable) && !anyPart((shape) => shape.hasProperties)) ||
     isCallee(identifier)
   ) {
-    return kind === "property" ? "method" : "function";
+    return kind === 'property' ? 'method' : 'function';
   }
   return kind;
 }
@@ -109,17 +93,12 @@ export function reclassifyByType(
     const kind = kinds[index];
     return kind !== undefined && RECLASSIFIED.has(kind) ? [index] : [];
   });
-  const types = view.checker.getTypeAtLocation(
-    open.map((index) => identifiers[index]!),
-  );
+  const types = view.checker.getTypeAtLocation(open.map((index) => identifiers[index]!));
   const unique = [...new Map(types.map((type) => [type.id, type])).values()];
   const members = membersOf(view, unique);
   const everyType = [
     ...new Map(
-      [...unique, ...[...members.values()].flat()].map((type) => [
-        type.id,
-        type,
-      ]),
+      [...unique, ...[...members.values()].flat()].map((type) => [type.id, type]),
     ).values(),
   ];
   const shapes = shapesOf(view, everyType);

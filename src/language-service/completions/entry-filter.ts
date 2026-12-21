@@ -1,45 +1,42 @@
-import type { SourceFile } from "typescript/ast";
-import { isIdentifierText } from "typescript/ast/scanner";
-import { SymbolFlags } from "typescript/sync";
-import type { CompletionEntry } from "typescript/sync";
-import { isGpuBrandedType } from "../diagnostics/gpu-brand.js";
-import type { ProgramView } from "../session/program-view.js";
-import { receiverAt } from "./member-receiver.js";
+import type { SourceFile } from 'typescript/ast';
+import { isIdentifierText } from 'typescript/ast/scanner';
+import { SymbolFlags } from 'typescript/sync';
+import type { CompletionEntry } from 'typescript/sync';
+import { isGpuBrandedType } from '../diagnostics/gpu-brand.js';
+import type { ProgramView } from '../session/program-view.js';
+import { receiverAt } from './member-receiver.js';
 
 const LISTED_SWIZZLES: ReadonlySet<string> = new Set([
-  "x",
-  "y",
-  "z",
-  "w",
-  "r",
-  "g",
-  "b",
-  "a",
-  "xy",
-  "xyz",
-  "xyzw",
-  "rg",
-  "rgb",
-  "rgba",
+  'x',
+  'y',
+  'z',
+  'w',
+  'r',
+  'g',
+  'b',
+  'a',
+  'xy',
+  'xyz',
+  'xyzw',
+  'rg',
+  'rgb',
+  'rgba',
 ]);
 
 const SWIZZLE = /^(?:[xyzw]{1,4}|[rgba]{1,4})$/;
 
 // Why: 7.1 adds the names inside computed keys (`[vecTag]`, `[Symbol.iterator]`) to a member list as globals, with this sort text.
-const GLOBALS_OR_KEYWORDS_SORT = "15";
+const GLOBALS_OR_KEYWORDS_SORT = '15';
 
 export function labelOf(entry: CompletionEntry): string {
   const optional = ((entry.symbol?.flags ?? 0) & SymbolFlags.Optional) !== 0;
-  return optional && entry.name.endsWith("?")
-    ? entry.name.slice(0, -1)
-    : entry.name;
+  return optional && entry.name.endsWith('?') ? entry.name.slice(0, -1) : entry.name;
 }
 
 // Why: 7.1 lists the members of the enclosing class, static and instance, in the scope of a method body, and the 5.6 service did not.
 function isClassMember(entry: CompletionEntry): boolean {
   const flags = entry.symbol?.flags ?? 0;
-  const member =
-    (flags & (SymbolFlags.ClassMember | SymbolFlags.Prototype)) !== 0;
+  const member = (flags & (SymbolFlags.ClassMember | SymbolFlags.Prototype)) !== 0;
   return member && (flags & SymbolFlags.Transient) === 0;
 }
 
@@ -49,15 +46,10 @@ function isTypeParameterBeingDeclared(
   offset: number,
 ): boolean {
   const symbol = entry.symbol;
-  if (symbol === undefined || (symbol.flags & SymbolFlags.TypeParameter) === 0)
-    return false;
+  if (symbol === undefined || (symbol.flags & SymbolFlags.TypeParameter) === 0) return false;
   return symbol.declarations.some((handle) => {
     const declaration = handle.resolve(view.project);
-    return (
-      declaration !== undefined &&
-      declaration.pos <= offset &&
-      offset <= declaration.end
-    );
+    return declaration !== undefined && declaration.pos <= offset && offset <= declaration.end;
   });
 }
 
@@ -73,13 +65,9 @@ export function completionEntryFilter(
       (!dropsClassMembers || !isClassMember(entry)) &&
       !isTypeParameterBeingDeclared(view, entry, offset);
   }
-  const completesVectorMembers = isGpuBrandedType(
-    view.checker.getTypeAtLocation(receiver),
-  );
+  const completesVectorMembers = isGpuBrandedType(view.checker.getTypeAtLocation(receiver));
   return (entry) =>
     entry.sortText !== GLOBALS_OR_KEYWORDS_SORT &&
-    isIdentifierText(labelOf(entry).replace(/^#/, "")) &&
-    (!completesVectorMembers ||
-      !SWIZZLE.test(entry.name) ||
-      LISTED_SWIZZLES.has(entry.name));
+    isIdentifierText(labelOf(entry).replace(/^#/, '')) &&
+    (!completesVectorMembers || !SWIZZLE.test(entry.name) || LISTED_SWIZZLES.has(entry.name));
 }

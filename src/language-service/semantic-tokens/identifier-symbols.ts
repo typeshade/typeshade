@@ -1,39 +1,27 @@
-import type { Identifier, Node, SourceFile } from "typescript/ast";
+import type { Identifier, Node, SourceFile } from 'typescript/ast';
 import {
   isIdentifier,
   isImportClause,
   isImportSpecifier,
   isNamespaceImport,
-} from "typescript/ast/is";
-import { SymbolFlags } from "typescript/sync";
-import type { Symbol } from "typescript/sync";
-import type { ProgramView } from "../session/program-view.js";
-import { touchesWindow, type TextWindow } from "./token-draft.js";
+} from 'typescript/ast/is';
+import { SymbolFlags } from 'typescript/sync';
+import type { Symbol } from 'typescript/sync';
+import type { ProgramView } from '../session/program-view.js';
+import { touchesWindow, type TextWindow } from './token-draft.js';
 
-const NUMERIC_GLOBALS: ReadonlySet<string> = new Set(["Infinity", "NaN"]);
+const NUMERIC_GLOBALS: ReadonlySet<string> = new Set(['Infinity', 'NaN']);
 
 function isImportBinding(identifier: Identifier): boolean {
   const parent = identifier.parent;
-  return (
-    isImportClause(parent) ||
-    isImportSpecifier(parent) ||
-    isNamespaceImport(parent)
-  );
+  return isImportClause(parent) || isImportSpecifier(parent) || isNamespaceImport(parent);
 }
 
-export function collectIdentifiers(
-  sourceFile: SourceFile,
-  window: TextWindow,
-): Identifier[] {
+export function collectIdentifiers(sourceFile: SourceFile, window: TextWindow): Identifier[] {
   const identifiers: Identifier[] = [];
   const visit = (node: Node): void => {
-    if (!touchesWindow(node.pos, node.end, window) || node.end === node.pos)
-      return;
-    if (
-      isIdentifier(node) &&
-      !isImportBinding(node) &&
-      !NUMERIC_GLOBALS.has(node.text)
-    ) {
+    if (!touchesWindow(node.pos, node.end, window) || node.end === node.pos) return;
+    if (isIdentifier(node) && !isImportBinding(node) && !NUMERIC_GLOBALS.has(node.text)) {
       identifiers.push(node);
     }
     node.forEachChild(visit);

@@ -1,20 +1,15 @@
-import type {
-  Decorator,
-  Node,
-  SourceFile,
-  StringLiteralLikeNode,
-} from "typescript/ast";
+import type { Decorator, Node, SourceFile, StringLiteralLikeNode } from 'typescript/ast';
 import {
   isCallExpression,
   isDecorator,
   isFunctionDeclaration,
   isIdentifier,
   isStringLiteralLikeNode,
-} from "typescript/ast/is";
-import { isBuiltinTypeLiteral } from "../../compiler/ts/attribute-types.js";
-import { WGSL_BUILTIN_NAMES } from "../ambient.js";
-import { stageOf } from "../navigation/entry-stage.js";
-import type { TokenDraft } from "./token-draft.js";
+} from 'typescript/ast/is';
+import { isBuiltinTypeLiteral } from '../../compiler/ts/attribute-types.js';
+import { WGSL_BUILTIN_NAMES } from '../ambient.js';
+import { stageOf } from '../navigation/entry-stage.js';
+import type { TokenDraft } from './token-draft.js';
 
 export interface Overlay {
   readonly decoratorStarts: ReadonlySet<number>;
@@ -27,17 +22,16 @@ function builtinToken(literal: StringLiteralLikeNode): TokenDraft {
   return {
     start: literal.getStart() + 1,
     length: literal.text.length,
-    type: "builtin",
+    type: 'builtin',
     modifiers: [],
   };
 }
 
 function builtinIdOf(decorator: Decorator): StringLiteralLikeNode | undefined {
   const call = decorator.expression;
-  if (!isCallExpression(call) || !isIdentifier(call.expression))
-    return undefined;
+  if (!isCallExpression(call) || !isIdentifier(call.expression)) return undefined;
   const argument = call.arguments[0];
-  return call.expression.text === "builtin" &&
+  return call.expression.text === 'builtin' &&
     argument !== undefined &&
     isStringLiteralLikeNode(argument) &&
     WGSL_BUILTIN_NAMES.includes(argument.text)
@@ -63,16 +57,9 @@ export function collectOverlay(sourceFile: SourceFile): Overlay {
       if (isIdentifier(callee)) decoratorStarts.add(callee.getStart());
       const literal = builtinIdOf(node);
       if (literal !== undefined) markBuiltin(literal);
-    } else if (
-      isFunctionDeclaration(node) &&
-      node.name &&
-      stageOf(node, sourceFile)
-    ) {
+    } else if (isFunctionDeclaration(node) && node.name && stageOf(node, sourceFile)) {
       entryNameStarts.add(node.name.getStart());
-    } else if (
-      isBuiltinTypeLiteral(node) &&
-      WGSL_BUILTIN_NAMES.includes(node.text)
-    ) {
+    } else if (isBuiltinTypeLiteral(node) && WGSL_BUILTIN_NAMES.includes(node.text)) {
       markBuiltin(node);
     }
     node.forEachChild(visit);

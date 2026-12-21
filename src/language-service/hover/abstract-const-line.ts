@@ -3,26 +3,32 @@ import {
   isExportSpecifier,
   isIdentifier,
   isImportSpecifier,
-  isNamespaceImport,
   isPropertyAccessExpression,
 } from 'typescript/ast/is';
 import type { Checker } from 'typescript/sync';
+import { SyntaxKind } from 'typescript/ast';
+import { programNameOf } from '../../compiler/ts/program/program-name.js';
 import { abstractConstTableOf } from '../../compiler/ts/symbols.js';
+import type { DefinitionPlace } from './types.js';
 import { spellShaderType } from './spell-type.js';
 
 export function abstractConstLine(
   node: Node,
-  defs: readonly ts.DefinitionInfo[],
+  defs: readonly DefinitionPlace[],
   uri: string,
   sourceFile: SourceFile,
   tree: SourceFile,
-  checker: () => Checker | undefined,
+  checker: Checker,
   declaring: SourceFile | undefined,
 ): string | undefined {
   if (!isIdentifier(node) || defs.length === 0) return undefined;
   const declaredIn = (declaringTree: SourceFile | undefined) =>
     (declaringTree === undefined ? undefined : abstractConstTableOf(declaringTree))?.decls.find(
-      (d) => defs.some((def) => def.fileName === d.fileName && def.textSpan.start === d.start),
+      (d) =>
+        defs.some(
+          (def) =>
+            programNameOf(def.fileName) === programNameOf(d.fileName) && def.start === d.start,
+        ),
     );
   const table = abstractConstTableOf(tree);
   const decl = declaredIn(tree) ?? declaredIn(declaring);
@@ -31,7 +37,7 @@ export function abstractConstLine(
   const start = node.getStart(sourceFile);
   const access =
     isPropertyAccessExpression(node.parent) && node.parent.name === node ? node.parent : undefined;
-  if (decl.fileName !== uri || start !== decl.start) {
+  if (programNameOf(decl.fileName) !== programNameOf(uri) || start !== decl.start) {
     const spans = [node, ...(access !== undefined ? [access] : [])].map((n) => {
       const at = n.getStart(sourceFile);
       return { start: at, length: n.getEnd() - at };
@@ -44,9 +50,9 @@ export function abstractConstLine(
       const left = access?.expression;
       const viaImport =
         left !== undefined &&
-        (checker()
-          ?.getSymbolAtLocation(left)
-          ?.declarations?.some((d) => isNamespaceImport(d)) ??
+        (checker
+          .getSymbolAtLocation(left)
+          ?.declarations.some((d) => d.kind === SyntaxKind.NamespaceImport) ??
           false);
       const owner =
         left === undefined || viaImport

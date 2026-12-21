@@ -1,15 +1,12 @@
-import { ModifierFlags, NodeFlags, SyntaxKind } from "typescript/ast";
-import type { Declaration, Identifier } from "typescript/ast";
-import { isBindingElement } from "typescript/ast/is";
-import {
-  getCombinedModifierFlags,
-  getCombinedNodeFlags,
-} from "typescript/ast/utils";
-import { SymbolFlags } from "typescript/sync";
-import type { NodeHandle, Symbol } from "typescript/sync";
-import type { ProgramView } from "../session/program-view.js";
-import type { TypeshadeSemanticTokenModifier } from "../types.js";
-import { kindOfDeclarationKind, type SymbolTokenKind } from "./token-kinds.js";
+import { ModifierFlags, NodeFlags, SyntaxKind } from 'typescript/ast';
+import type { Declaration, Identifier } from 'typescript/ast';
+import { isBindingElement } from 'typescript/ast/is';
+import { getCombinedModifierFlags, getCombinedNodeFlags } from 'typescript/ast/utils';
+import { SymbolFlags } from 'typescript/sync';
+import type { NodeHandle, Symbol } from 'typescript/sync';
+import type { ProgramView } from '../session/program-view.js';
+import type { TypeshadeSemanticTokenModifier } from '../types.js';
+import { kindOfDeclarationKind, type SymbolTokenKind } from './token-kinds.js';
 
 const CAN_BE_READONLY: ReadonlySet<SyntaxKind> = new Set([
   SyntaxKind.VariableDeclaration,
@@ -19,24 +16,13 @@ const CAN_BE_READONLY: ReadonlySet<SyntaxKind> = new Set([
   SyntaxKind.Parameter,
 ]);
 
-function declaresIdentifier(
-  identifier: Identifier,
-  firstKind: SymbolTokenKind,
-): boolean {
+function declaresIdentifier(identifier: Identifier, firstKind: SymbolTokenKind): boolean {
   const parent = identifier.parent;
   const named = (parent as { name?: unknown }).name === identifier;
-  return (
-    named &&
-    (isBindingElement(parent) ||
-      kindOfDeclarationKind(parent.kind) === firstKind)
-  );
+  return named && (isBindingElement(parent) || kindOfDeclarationKind(parent.kind) === firstKind);
 }
 
-function isReadonly(
-  view: ProgramView,
-  symbol: Symbol,
-  handle: NodeHandle<Declaration>,
-): boolean {
+function isReadonly(view: ProgramView, symbol: Symbol, handle: NodeHandle<Declaration>): boolean {
   if (symbol.flags & SymbolFlags.EnumMember) return true;
   if (!CAN_BE_READONLY.has(handle.kind)) return false;
   const declaration = handle.resolve(view.project);
@@ -55,15 +41,15 @@ export function modifiersOf(
   finalKind: SymbolTokenKind,
 ): TypeshadeSemanticTokenModifier[] {
   const modifiers: TypeshadeSemanticTokenModifier[] = [];
-  if (declaresIdentifier(identifier, firstKind)) modifiers.push("declaration");
+  if (declaresIdentifier(identifier, firstKind)) modifiers.push('declaration');
   const handle = symbol.valueDeclaration;
   if (
     handle !== undefined &&
-    finalKind !== "class" &&
-    finalKind !== "interface" &&
+    finalKind !== 'class' &&
+    finalKind !== 'interface' &&
     isReadonly(view, symbol, handle)
   ) {
-    modifiers.push("readonly");
+    modifiers.push('readonly');
   }
   return modifiers;
 }

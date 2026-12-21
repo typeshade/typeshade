@@ -4,7 +4,7 @@ derived: false
 level: 49
 links:
 - RULE-0702: 6Uyi-hi9WG1tu7ax9gh2n6Q-f8q302HzylDMEN84kKI=
-- RULE-0710: 8uBjsh8wiCO_aw1lNLgfGiG7HywcEhUY3cR1WG4Zriw=
+- RULE-0710: EVpc-OR7nwOabj-YINq2SVe5rAPChWxApyzLFrruj5Q=
 - RULE-1207: pMIdwujcNzl0sqgLE8f6PS1BEuH8G4miNBsNllmnPo8=
 normative: true
 ref: ''

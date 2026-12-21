@@ -541,7 +541,7 @@ a document and the shader files it imports (Rule 3.9), and the cached analysis o
 the analysis of its program. This document's table holds this document's spans only, so the
 hover joins by the declaration: TypeScript resolves the hovered name to a file and an offset,
 and the linker's map (`LinkedProgram.map`) gives the symbol the front end declared there
-(`importedSymbolAt`, `src/language-service/hover.ts`).
+(`importedSymbolOf`, `src/language-service/hover/imported-symbol.ts`).
 
 - It serves an imported field, function, module constant, module variable, override and
   binding, read by name, through a re-export or through `import * as`. `HALF` of
@@ -734,7 +734,7 @@ analysis of its program. The number is the one that program has, which `compile(
 - The join is the declaration, not the name. TypeScript resolves the hovered name to a file and
   an offset. The linker kept, for every span of the linked source, the file and the offsets
   the author wrote (`LinkedProgram.map`, `src/compiler/ts/link.ts`). `linkedFieldAt`
-  (`src/language-service/hover.ts`) finds the field the front end declared there, through
+  (`src/language-service/hover/linked-field.ts`) finds the field the front end declared there, through
   `linkedCompileOf` (`src/compiler/ts/source-file.ts`). A renamed import
   (`import { VsOut as V }`), a re-export, a namespace and a second struct of the same name in
   the importing file each reach the right field.

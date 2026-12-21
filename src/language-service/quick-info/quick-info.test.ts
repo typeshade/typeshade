@@ -1,0 +1,90 @@
+import { describe, expect, it } from 'vitest';
+import { LanguageSession } from '../session/language-session.js';
+import { request } from '../session/request.js';
+import { quickInfoAt, type QuickInfo } from './quick-info.js';
+
+const URI = '/p/main.shade.ts';
+const LIB_URI = '/p/lib.shade.ts';
+
+const LIB = `"use typeshade";
+/** Scales a value twice. */
+export function twice(x: f32): f32 { return x * 2.; }
+export class Ray { constructor(o: vec3, d: vec3) {} }
+export interface Light { power: f32 }
+`;
+
+const MAIN = `"use typeshade";
+import { twice, Ray as Beam, Light } from './lib.shade.ts';
+export function f<T extends f32>(x: T, l: Light): f32 {
+  const ray = new Beam(vec3(0.), vec3(1.));
+  const lit: Light = { power: 1. };
+  return twice(x) + f32(l.power) + lit.power;
+}
+`;
+
+const quickInfoOf = (needle: string, skip = 0, from = 0): QuickInfo | undefined => {
+  const session = new LanguageSession({
+    readDocument: (uri) => (uri === LIB_URI ? LIB : undefined),
+  });
+  session.openDocument(URI, MAIN, undefined);
+  try {
+    return request(session, (view) =>
+      quickInfoAt(view, view.sourceFile(URI)!, MAIN.indexOf(needle, from) + skip),
+    );
+  } finally {
+    session.closeDocument(URI);
+  }
+};
+
+describe('an imported name', () => {
+  it('shows the declaration it stands for, its import line and the documentation', () => {
+    const info = quickInfoOf('twice,');
+    expect(info?.display).toBe('(alias) function twice(x: f32): f32\nimport twice');
+    expect(info?.documentation).toBe('Scales a value twice.');
+  });
+
+  it('shows the called signature without a word at a call', () => {
+    expect(quickInfoOf('twice(x)')?.display).toBe('(alias) twice(x: f32): f32\nimport twice');
+  });
+
+  it('shows the constructor of an imported class at a new expression, under the name it has here', () => {
+    expect(quickInfoOf('Beam(vec3')?.display).toBe(
+      '(alias) new Beam(o: vec3, d: vec3): Beam\nimport Beam',
+    );
+    expect(quickInfoOf('new Beam')?.display).toBe(
+      '(alias) new Beam(o: vec3, d: vec3): Beam\nimport Beam',
+    );
+  });
+
+  it('shows an imported interface under its own word', () => {
+    expect(quickInfoOf('Light }')?.display).toBe('(alias) interface Light\nimport Light');
+  });
+});
+
+describe('a call', () => {
+  it('shows the first of an overloaded value and how many more there are', () => {
+    expect(quickInfoOf('f32(l')?.display).toBe('function f32(x: number | bool): f32 (+1 overload)');
+  });
+});
+
+describe('a variable of a type parameter', () => {
+  it('shows the constraint the parameter was written with', () => {
+    expect(quickInfoOf('x: T')?.display).toBe('(parameter) x: T extends f32');
+  });
+});
+
+describe('a property written in an object literal', () => {
+  it('reads the property of the type the literal is given', () => {
+    const info = quickInfoOf('power: 1.');
+    expect(info?.display).toBe('(property) Light.power: f32');
+    expect(info?.property).toBe(true);
+    expect(info?.owner).toBe('Light');
+  });
+});
+
+describe('a position with nothing to show', () => {
+  it('has no quick info at punctuation or in whitespace', () => {
+    expect(quickInfoOf('{ power')).toBeUndefined();
+    expect(quickInfoOf('\n', 0, 1)).toBeUndefined();
+  });
+});

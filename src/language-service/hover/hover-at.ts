@@ -1,15 +1,126 @@
-import { notMigrated } from '../service/not-migrated.js';
+// Implements: Rule 6.6, Rule 7.10 (docs/language-design.md; traced in reqs/).
+
+import type { Identifier } from 'typescript/ast';
+import { getTouchingPropertyName } from 'typescript/ast';
+import { isIdentifier } from 'typescript/ast/is';
+import { linkedCompileOf } from '../../compiler/ts/source-file.js';
+import { abstractConstTableOf, hasResultCopies } from '../../compiler/ts/symbols.js';
+import { definitionPlacesOf } from '../definition/definition-places.js';
+import { rangeForSpan, touchingNodeAtPosition } from '../positions.js';
+import { quickInfoAt } from '../quick-info/quick-info.js';
 import type { DocumentAnalysis } from '../service/types.js';
 import type { ProgramView } from '../session/program-view.js';
 import type { TypeshadeHover } from '../types.js';
-import type { HoverPrograms } from './types.js';
+import { abstractConstLine } from './abstract-const-line.js';
+import { bindingLine, resourceBindingLine } from './binding-line.js';
+import { isReferenceParam, referenceLine, declarationLine } from './declaration-line.js';
+import { documentedWordAt } from './documented-words.js';
+import { entryLocationLines } from './entry-location-lines.js';
+import { importedSymbolOf } from './imported-symbol.js';
+import { structNamesOf, writtenParams } from './program-index.js';
+import { importedCallLine, resultCopiesLine } from './result-copies-line.js';
+import { spellShaderType } from './spell-type.js';
+import { declaredSymbolAt, implementationsOf, type ImportedSymbol } from './symbol-lookup.js';
+import type { HoverProgram, HoverPrograms } from './types.js';
 
 export function getHover(
-  _view: ProgramView,
-  _uri: string,
-  _offset: number,
-  _analysis: DocumentAnalysis,
-  _programs: HoverPrograms,
+  view: ProgramView,
+  uri: string,
+  offset: number,
+  { result: analysis, tree, fileName }: DocumentAnalysis,
+  programs: HoverPrograms,
 ): TypeshadeHover | undefined {
-  return notMigrated('LS-2');
+  const sourceFile = view.sourceFile(uri);
+  if (sourceFile === undefined) return undefined;
+  const node = touchingNodeAtPosition(sourceFile, offset);
+  const documented = documentedWordAt(sourceFile, node, offset);
+  if (documented !== undefined) return documented;
+
+  const quickInfo = quickInfoAt(view, sourceFile, offset);
+  if (quickInfo === undefined) return undefined;
+  const named =
+    isIdentifier(node) &&
+    (analysis.symbols.some((s) => s.name === node.text) ||
+      analysis.bindings.some((b) => b.name === node.text));
+  const property = isIdentifier(node) && quickInfo.property;
+  const linked = isIdentifier(node) && linkedCompileOf(analysis) !== undefined;
+  const abstract =
+    isIdentifier(node) &&
+    ((abstractConstTableOf(tree)?.decls.length ?? 0) > 0 || hasResultCopies(tree));
+  const defs = implementationsOf(
+    named || property || linked || abstract
+      ? definitionPlacesOf(view, getTouchingPropertyName(sourceFile, offset), quickInfo.located)
+      : [],
+    (fileName) => view.sourceFile(fileName),
+  );
+  const self: HoverProgram = { uri: fileName, analysis, tree };
+  const own = named ? declaredSymbolAt(analysis, fileName, defs, property) : undefined;
+  const imported: ImportedSymbol | undefined =
+    own !== undefined || !isIdentifier(node)
+      ? undefined
+      : importedSymbolOf({ view, uri: fileName, sourceFile, self, defs, property, programs });
+  const declared = own?.symbol;
+  const read = own ?? imported;
+  const shown =
+    declared ??
+    (imported === undefined ? undefined : { ...imported.symbol, name: (node as Identifier).text });
+  const moduleVar =
+    declared !== undefined
+      ? analysis.vars.some((v) => v.name === declared.name)
+      : imported?.moduleVar === true;
+  const isReference = declared?.kind === 'param' && isReferenceParam(sourceFile, declared);
+  const program = imported?.program ?? self;
+  const struct = structNamesOf(program, sourceFile, view);
+  const line = (): string | undefined => {
+    if (shown === undefined || read === undefined) return undefined;
+    if (isReference) return `(parameter) ${shown.name}: ${spellShaderType(shown.type, struct)}`;
+    const owner = read.oneOwner ? undefined : quickInfo.owner;
+    if (!read.oneOwner && owner === undefined) return undefined;
+    const params =
+      shown.kind !== 'function'
+        ? []
+        : imported !== undefined
+          ? writtenParams(imported.sourceFile, imported.start, program, shown, struct)
+          : writtenParams(sourceFile, shown.start, program, shown, struct);
+    return declarationLine(shown, moduleVar, struct, params, owner);
+  };
+  const display =
+    abstractConstLine(
+      node,
+      defs,
+      fileName,
+      sourceFile,
+      tree,
+      view.checker,
+      imported !== undefined && imported.program !== self ? imported.program.tree : undefined,
+    ) ??
+    resultCopiesLine(node, defs, fileName, sourceFile, analysis, tree, struct) ??
+    importedCallLine(
+      node,
+      imported?.symbol.kind === 'function' ? line() : undefined,
+      quickInfo.display,
+      defs,
+      fileName,
+      tree,
+      sourceFile,
+      struct,
+    ) ??
+    line() ??
+    quickInfo.display;
+  const resource =
+    imported?.binding !== undefined
+      ? bindingLine(imported.binding)
+      : resourceBindingLine(analysis, sourceFile, fileName, defs, node);
+  const sections = [`\`\`\`ts\n${display}\n\`\`\``];
+  if (isReference) sections.push(referenceLine(declared!));
+  if (resource !== undefined) sections.push(resource);
+  const fieldDefs = property || declared !== undefined ? defs : [];
+  sections.push(
+    ...entryLocationLines(analysis, sourceFile, fileName, fieldDefs, declared, programs),
+  );
+  if (quickInfo.documentation) sections.push(quickInfo.documentation);
+  return {
+    contents: sections.join('\n\n'),
+    range: rangeForSpan(sourceFile.text, quickInfo.span),
+  };
 }

@@ -1,5 +1,5 @@
-import { SyntaxKind } from "typescript/ast";
-import type { Node } from "typescript/ast";
+import { SyntaxKind } from 'typescript/ast';
+import type { Node } from 'typescript/ast';
 import {
   isBindingElement,
   isExportSpecifier,
@@ -11,80 +11,70 @@ import {
   isTypeAliasDeclaration,
   isTypeParameterDeclaration,
   isTypeReferenceNode,
-} from "typescript/ast/is";
-import { SymbolFlags } from "typescript/sync";
-import type { NodeHandle, Symbol } from "typescript/sync";
-import type { ProgramView } from "../session/program-view.js";
-import type { TypeshadeSemanticTokenType } from "../types.js";
+} from 'typescript/ast/is';
+import { SymbolFlags } from 'typescript/sync';
+import type { NodeHandle, Symbol } from 'typescript/sync';
+import type { ProgramView } from '../session/program-view.js';
+import type { TypeshadeSemanticTokenType } from '../types.js';
 
 export type SymbolTokenKind =
-  | "class"
-  | "enum"
-  | "interface"
-  | "namespace"
-  | "typeParameter"
-  | "type"
-  | "parameter"
-  | "variable"
-  | "enumMember"
-  | "property"
-  | "function"
-  | "method";
+  | 'class'
+  | 'enum'
+  | 'interface'
+  | 'namespace'
+  | 'typeParameter'
+  | 'type'
+  | 'parameter'
+  | 'variable'
+  | 'enumMember'
+  | 'property'
+  | 'function'
+  | 'method';
 
-export const TOKEN_TYPE_OF_KIND: Readonly<
-  Record<SymbolTokenKind, TypeshadeSemanticTokenType>
-> = {
-  class: "struct",
-  enum: "type",
-  interface: "struct",
-  namespace: "type",
-  typeParameter: "type",
-  type: "type",
-  parameter: "parameter",
-  variable: "variable",
-  enumMember: "variable",
-  property: "property",
-  function: "function",
-  method: "property",
+export const TOKEN_TYPE_OF_KIND: Readonly<Record<SymbolTokenKind, TypeshadeSemanticTokenType>> = {
+  class: 'struct',
+  enum: 'type',
+  interface: 'struct',
+  namespace: 'type',
+  typeParameter: 'type',
+  type: 'type',
+  parameter: 'parameter',
+  variable: 'variable',
+  enumMember: 'variable',
+  property: 'property',
+  function: 'function',
+  method: 'property',
 };
 
-const KIND_OF_DECLARATION: Readonly<
-  Partial<Record<SyntaxKind, SymbolTokenKind>>
-> = {
-  [SyntaxKind.VariableDeclaration]: "variable",
-  [SyntaxKind.Parameter]: "parameter",
-  [SyntaxKind.PropertyDeclaration]: "property",
-  [SyntaxKind.ModuleDeclaration]: "namespace",
-  [SyntaxKind.EnumDeclaration]: "enum",
-  [SyntaxKind.EnumMember]: "enumMember",
-  [SyntaxKind.ClassDeclaration]: "class",
-  [SyntaxKind.MethodDeclaration]: "method",
-  [SyntaxKind.FunctionDeclaration]: "function",
-  [SyntaxKind.FunctionExpression]: "function",
-  [SyntaxKind.MethodSignature]: "method",
-  [SyntaxKind.GetAccessor]: "property",
-  [SyntaxKind.SetAccessor]: "property",
-  [SyntaxKind.PropertySignature]: "property",
-  [SyntaxKind.InterfaceDeclaration]: "interface",
-  [SyntaxKind.TypeAliasDeclaration]: "type",
-  [SyntaxKind.TypeParameter]: "typeParameter",
-  [SyntaxKind.PropertyAssignment]: "property",
-  [SyntaxKind.ShorthandPropertyAssignment]: "property",
+const KIND_OF_DECLARATION: Readonly<Partial<Record<SyntaxKind, SymbolTokenKind>>> = {
+  [SyntaxKind.VariableDeclaration]: 'variable',
+  [SyntaxKind.Parameter]: 'parameter',
+  [SyntaxKind.PropertyDeclaration]: 'property',
+  [SyntaxKind.ModuleDeclaration]: 'namespace',
+  [SyntaxKind.EnumDeclaration]: 'enum',
+  [SyntaxKind.EnumMember]: 'enumMember',
+  [SyntaxKind.ClassDeclaration]: 'class',
+  [SyntaxKind.MethodDeclaration]: 'method',
+  [SyntaxKind.FunctionDeclaration]: 'function',
+  [SyntaxKind.FunctionExpression]: 'function',
+  [SyntaxKind.MethodSignature]: 'method',
+  [SyntaxKind.GetAccessor]: 'property',
+  [SyntaxKind.SetAccessor]: 'property',
+  [SyntaxKind.PropertySignature]: 'property',
+  [SyntaxKind.InterfaceDeclaration]: 'interface',
+  [SyntaxKind.TypeAliasDeclaration]: 'type',
+  [SyntaxKind.TypeParameter]: 'typeParameter',
+  [SyntaxKind.PropertyAssignment]: 'property',
+  [SyntaxKind.ShorthandPropertyAssignment]: 'property',
 };
 
-export function kindOfDeclarationKind(
-  kind: SyntaxKind,
-): SymbolTokenKind | undefined {
+export function kindOfDeclarationKind(kind: SyntaxKind): SymbolTokenKind | undefined {
   return KIND_OF_DECLARATION[kind];
 }
 
-function kindOfBindingElement(
-  view: ProgramView,
-  handle: NodeHandle,
-): SymbolTokenKind | undefined {
+function kindOfBindingElement(view: ProgramView, handle: NodeHandle): SymbolTokenKind | undefined {
   let root = handle.resolve(view.project);
-  while (root !== undefined && isBindingElement(root))
-    root = root.parent.parent;
+  while (root !== undefined && isBindingElement(root)) root = root.parent.parent;
   return root === undefined ? undefined : KIND_OF_DECLARATION[root.kind];
 }
 
@@ -98,8 +88,7 @@ function inTypePosition(identifier: Node): boolean {
   }
   const parent = node.parent;
   if (isTypeReferenceNode(parent)) return true;
-  if (isExpressionWithTypeArguments(parent))
-    return isHeritageClause(parent.parent);
+  if (isExpressionWithTypeArguments(parent)) return isHeritageClause(parent.parent);
   if (isExportSpecifier(parent)) return true;
   return (
     (isInterfaceDeclaration(parent) ||
@@ -109,16 +98,12 @@ function inTypePosition(identifier: Node): boolean {
   );
 }
 
-function kindOfFlags(
-  flags: SymbolFlags,
-  identifier: Node,
-): SymbolTokenKind | undefined {
-  if (flags & SymbolFlags.Class) return "class";
-  if (flags & SymbolFlags.Enum) return "enum";
-  if (flags & SymbolFlags.TypeAlias) return "type";
-  if (flags & SymbolFlags.Interface)
-    return inTypePosition(identifier) ? "interface" : undefined;
-  if (flags & SymbolFlags.TypeParameter) return "typeParameter";
+function kindOfFlags(flags: SymbolFlags, identifier: Node): SymbolTokenKind | undefined {
+  if (flags & SymbolFlags.Class) return 'class';
+  if (flags & SymbolFlags.Enum) return 'enum';
+  if (flags & SymbolFlags.TypeAlias) return 'type';
+  if (flags & SymbolFlags.Interface) return inTypePosition(identifier) ? 'interface' : undefined;
+  if (flags & SymbolFlags.TypeParameter) return 'typeParameter';
   return undefined;
 }
 

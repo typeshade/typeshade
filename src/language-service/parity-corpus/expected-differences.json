@@ -1,5 +1,15 @@
 [
   {
+    "source": "example/gallery/array-length/array-length.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`; the 7.1 Checker lists a symbol-keyed member of the declared type of the ambient alias `array` before a named one (`[arrayTag]` before `length`); quick-info/ keeps the Checker's order"
+  },
+  {
+    "source": "example/gallery/array-literal-ramp/array-literal-ramp.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`; the 7.1 Checker lists a symbol-keyed member of the declared type of the ambient alias `array` before a named one (`[arrayTag]` before `length`); quick-info/ keeps the Checker's order"
+  },
+  {
     "source": "example/gallery/array-methods/array-methods.shade.ts",
     "feature": "compiledWgsl",
     "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
@@ -11,8 +21,53 @@
   },
   {
     "source": "example/gallery/array-methods/array-methods.shade.ts",
+    "feature": "hover",
+    "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
+  },
+  {
+    "source": "example/gallery/array-methods/array-methods.shade.ts",
     "feature": "semanticTokens",
     "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
+  },
+  {
+    "source": "example/gallery/atomic-histogram/atomic-histogram.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/gallery/bare-position/bare-position.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/gallery/bit-bump/bit-bump.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/gallery/bitfield-bands/bitfield-bands.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/gallery/block-scope/block-scope.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/gallery/bool-select/bool-select.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`; the 7.1 Checker lists a symbol-keyed member of the declared type of the ambient alias `array` before a named one (`[arrayTag]` before `length`); quick-info/ keeps the Checker's order; the 7.1 Checker orders the members of a union of named types by name (`vec2 | vec2i | vec2u | vec3 ...`) where 5.6.3 ordered them by creation (`vec2 | vec3 | vec4 | vec2u ...`) and cut the long union as `... 4 more ...`"
+  },
+  {
+    "source": "example/gallery/class-builder/class-builder.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
   },
   {
     "source": "example/gallery/class-parts/class-parts.shade.ts",
@@ -26,10 +81,25 @@
   },
   {
     "source": "example/gallery/class-parts/class-parts.shade.ts",
+    "feature": "hover",
+    "cause": "compile() of this source throws in compiler/ts/structs/contracts.ts implementsNames (isIdentifier of an undefined name) at this commit; the compiler migration owns it, and the service passes the throw through"
+  },
+  {
+    "source": "example/gallery/class-parts/class-parts.shade.ts",
     "feature": "semanticTokens",
     "cause": "compile() of this source throws in compiler/ts/structs/contracts.ts implementsNames (isIdentifier of an undefined name) at this commit; the compiler migration owns it, and the service passes the throw through"
   },
   {
+    "source": "example/gallery/class-syntax/class-syntax.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/gallery/clip-planes/clip-planes.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
     "source": "example/gallery/closures/closures.shade.ts",
     "feature": "compiledWgsl",
     "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
@@ -41,8 +111,168 @@
   },
   {
     "source": "example/gallery/closures/closures.shade.ts",
+    "feature": "hover",
+    "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
+  },
+  {
+    "source": "example/gallery/closures/closures.shade.ts",
     "feature": "semanticTokens",
     "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
+  },
+  {
+    "source": "example/gallery/compute-reduction-twin/compute-reduction-twin.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/gallery/compute-sync/compute-sync.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/gallery/convert-grid/convert-grid.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/gallery/cube-array-gather/cube-array-gather.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/gallery/cube-env/cube-env.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/gallery/cutout/cutout.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/gallery/default-args/default-args.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/gallery/domain-warp-twin/domain-warp-twin.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/gallery/feedback-trail/feedback-trail.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/gallery/feedback-trail/trail.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/gallery/fp64-burning-ship-twin/fp64-burning-ship-twin.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/gallery/fp64-cancellation-twin/fp64-cancellation-twin.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/gallery/fp64-checker-plane-twin/fp64-checker-plane-twin.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/gallery/fp64-clock-twin/fp64-clock-twin.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/gallery/fp64-deep-zoom-twin/fp64-deep-zoom-twin.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/gallery/fp64-julia-twin/fp64-julia-twin.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/gallery/fp64-lane-stripes/fp64-lane-stripes.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/gallery/fp64-loran-twin/fp64-loran-twin.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/gallery/fp64-mandelbrot-de-twin/fp64-mandelbrot-de-twin.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/gallery/fp64-newton-twin/fp64-newton-twin.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/gallery/fp64-rtc-twin/fp64-rtc-twin.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/gallery/fp64-sine-sweep-twin/fp64-sine-sweep-twin.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/gallery/generic-class/generic-class.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/gallery/generic-helpers/generic-helpers.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/gallery/gpu-console/gpu-console.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/gallery/gradient-twin/gradient-twin.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/gallery/hello-uniform-struct/hello-uniform-struct.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/gallery/hello-uniform/hello-uniform.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/gallery/hello-vsin/hello-vsin.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/gallery/hello-vsout/hello-vsout.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/gallery/hello/hello.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
   },
   {
     "source": "example/gallery/higher-order/higher-order.shade.ts",
@@ -56,8 +286,128 @@
   },
   {
     "source": "example/gallery/higher-order/higher-order.shade.ts",
+    "feature": "hover",
+    "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
+  },
+  {
+    "source": "example/gallery/higher-order/higher-order.shade.ts",
     "feature": "semanticTokens",
     "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
+  },
+  {
+    "source": "example/gallery/hillshade-twin/hillshade-twin.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/gallery/id-pick/id-pick.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/gallery/imported-noise/imported-noise.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/gallery/inferred-returns/inferred-returns.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/gallery/integer-math/integer-math.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/gallery/julia-twin/julia-twin.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/gallery/kaleidoscope-twin/kaleidoscope-twin.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/gallery/kernel-array-methods/kernel-array-methods.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker lists a symbol-keyed member of the declared type of the ambient alias `array` before a named one (`[arrayTag]` before `length`); quick-info/ keeps the Checker's order; the 7.1 Checker prints the `this` type of the method in full (`array<f32, number>`) where 5.6.3 cut it at depth to `array<...>`"
+  },
+  {
+    "source": "example/gallery/kernel-push/kernel-push.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker lists a symbol-keyed member of the declared type of the ambient alias `array` before a named one (`[arrayTag]` before `length`); quick-info/ keeps the Checker's order"
+  },
+  {
+    "source": "example/gallery/kernel-set-unique/kernel-set-unique.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker lists a symbol-keyed member of the declared type of the ambient alias `array` before a named one (`[arrayTag]` before `length`); quick-info/ keeps the Checker's order"
+  },
+  {
+    "source": "example/gallery/loop-reduction/loop-reduction.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker lists a symbol-keyed member of the declared type of the ambient alias `array` before a named one (`[arrayTag]` before `length`); quick-info/ keeps the Checker's order"
+  },
+  {
+    "source": "example/gallery/loops-over-data/loops-over-data.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/gallery/mandelbrot-twin/mandelbrot-twin.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/gallery/mixin-surface/mixin-surface.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`; the 7.1 Checker writes the class expression of a mixin function as `Tinted.(Anonymous class)` where 5.6.3 wrote `Tinted<any>.(Anonymous class)`"
+  },
+  {
+    "source": "example/gallery/module-const/module-const.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/gallery/msaa-resolve/msaa-resolve.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/gallery/normal-matrix/normal-matrix.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/gallery/null-values/null-values.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/gallery/ocean-twin/ocean-twin.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/gallery/optional-fields/optional-fields.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/gallery/optional-values/optional-values.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/gallery/orbit-inout/orbit-inout.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/gallery/packed-bytes/packed-bytes.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
   },
   {
     "source": "example/gallery/packing-bitcast/packing-bitcast.shade.ts",
@@ -67,6 +417,11 @@
   {
     "source": "example/gallery/packing-bitcast/packing-bitcast.shade.ts",
     "feature": "diagnostics",
+    "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
+  },
+  {
+    "source": "example/gallery/packing-bitcast/packing-bitcast.shade.ts",
+    "feature": "hover",
     "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
   },
   {
@@ -86,8 +441,43 @@
   },
   {
     "source": "example/gallery/palette-const/palette-const.shade.ts",
+    "feature": "hover",
+    "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
+  },
+  {
+    "source": "example/gallery/palette-const/palette-const.shade.ts",
     "feature": "semanticTokens",
     "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
+  },
+  {
+    "source": "example/gallery/particle-step/particle-step.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/gallery/path-tracer/path-tracer.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/gallery/pick-composite/pick-composite.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/gallery/plasma-twin/plasma-twin.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/gallery/private-state/private-state.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/gallery/ray-class/ray-class.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
   },
   {
     "source": "example/gallery/reference-parameters/reference-parameters.shade.ts",
@@ -3142,9 +3532,19 @@
   },
   {
     "source": "example/gallery/reference-parameters/reference-parameters.shade.ts",
+    "feature": "hover",
+    "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
+  },
+  {
+    "source": "example/gallery/reference-parameters/reference-parameters.shade.ts",
     "feature": "semanticTokens",
     "at": "1:16 from",
     "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
+  },
+  {
+    "source": "example/gallery/rng-method/rng-method.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
   },
   {
     "source": "example/gallery/rt-renderer-class/rt-renderer-class.shade.ts",
@@ -3157,5 +3557,225 @@
     "feature": "referencesWithoutDeclaration",
     "at": "1:16 from",
     "cause": "TypeScript 5.6 answered the keyword `from` with the module specifier string itself. The keyword has no server node handle in 7.1 and the service does not adjust it to the specifier (a specifier answers with the references of the imported names in 7.1), so the answer is empty"
+  },
+  {
+    "source": "example/gallery/rt-renderer-class/rt-renderer-class.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/gallery/sample-branch/sample-branch.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/gallery/separable-blur/blur-x.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/gallery/separable-blur/separable-blur.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/gallery/shadow-compare/shadow-compare.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/gallery/shape-inheritance/shape-inheritance.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/gallery/starfield-twin/starfield-twin.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/gallery/storage-texture/storage-texture.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/gallery/subgroup-reduce/subgroup-reduce.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/gallery/textured-quad/textured-quad.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/gallery/tunnel-twin/tunnel-twin.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/gallery/tuple-and-brand/tuple-and-brand.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/gallery/twin-structs/twin-structs.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/gallery/uniform-array/uniform-array.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/gallery/voronoi-twin/voronoi-twin.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/gallery/workgroup-override/workgroup-override.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/gallery/workgroup-reduce/workgroup-reduce.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/gallery/workgroup-scratch/workgroup-scratch.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/gallery/workgroup-tile-2d/workgroup-tile-2d.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/hosts/host-compute/host-compute.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/hosts/host-draw/host-draw.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/hosts/host-helper/host-helper.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/hosts/host-program/host-program.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/hosts/host-set-unique/host-set-unique.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker lists a symbol-keyed member of the declared type of the ambient alias `array` before a named one (`[arrayTag]` before `length`); quick-info/ keeps the Checker's order"
+  },
+  {
+    "source": "example/hosts/loop-fuse/loop-fuse.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker lists a symbol-keyed member of the declared type of the ambient alias `array` before a named one (`[arrayTag]` before `length`); quick-info/ keeps the Checker's order"
+  },
+  {
+    "source": "example/hosts/string-keys-record/string-keys-record.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/path/bouncing-balls/bouncing-balls.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/path/double-array/double-array.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker lists a symbol-keyed member of the declared type of the ambient alias `array` before a named one (`[arrayTag]` before `length`); quick-info/ keeps the Checker's order"
+  },
+  {
+    "source": "example/path/fractal/fractal.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/path/histogram/histogram.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/path/moving-wave/moving-wave.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/path/palette/palette.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/path/parallel-sum/parallel-sum.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/path/ray-tracer/ray-tracer.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/path/sdf-shapes/sdf-shapes.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/path/sum-array/sum-array.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker lists a symbol-keyed member of the declared type of the ambient alias `array` before a named one (`[arrayTag]` before `length`); quick-info/ keeps the Checker's order"
+  },
+  {
+    "source": "example/path/tile-pattern/tile-pattern.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "example/path/uv-gradient/uv-gradient.shade.ts",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "fixture/entry-location-hover-imports/SHARED",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "fixture/imported-symbol-hover/DECLARATIONS",
+    "feature": "hover",
+    "cause": "the 7.1 Checker lists a symbol-keyed member of the declared type of the ambient alias `array` before a named one (`[arrayTag]` before `length`); quick-info/ keeps the Checker's order; the 7.1 Checker lists the `[vecTag]` member of a vector type first, where 5.6.3 listed it last, and so leaves other members out of a nested object type at another place"
+  },
+  {
+    "source": "fixture/imported-symbol-hover/FILES",
+    "feature": "hover",
+    "cause": "the 7.1 Checker lists a symbol-keyed member of the declared type of the ambient alias `array` before a named one (`[arrayTag]` before `length`); quick-info/ keeps the Checker's order"
+  },
+  {
+    "source": "fixture/program-refusal-location/ACCEPTS",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "fixture/program-refusal-location/VS",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+  },
+  {
+    "source": "fixture/projection/SOURCE",
+    "feature": "hover",
+    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
   }
 ]

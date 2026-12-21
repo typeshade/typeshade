@@ -1,7 +1,4 @@
-import type {
-  TypeshadeSemanticTokenModifier,
-  TypeshadeSemanticTokenType,
-} from "../types.js";
+import type { TypeshadeSemanticTokenModifier, TypeshadeSemanticTokenType } from '../types.js';
 
 export interface TokenDraft {
   readonly start: number;
@@ -15,10 +12,6 @@ export interface TextWindow {
   readonly hi: number;
 }
 
-export function touchesWindow(
-  pos: number,
-  end: number,
-  window: TextWindow,
-): boolean {
+export function touchesWindow(pos: number, end: number, window: TextWindow): boolean {
   return pos <= window.hi && end >= window.lo;
 }
