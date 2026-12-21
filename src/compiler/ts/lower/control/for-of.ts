@@ -135,6 +135,7 @@ function lowerForOfOver(
       type: elemType,
       mutable,
     });
+    scope.bindDeclaration(decl, element);
     const read: Expr = { op: 'index', type: elemType, base: array, idx: i };
     const through = objectWrites(decl.name.text, node.statement, sourceFile, node);
     const inner = optionalInner(elemType);
