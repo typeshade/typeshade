@@ -7,6 +7,7 @@ import {
   isModuleDeclaration,
   isTypeAliasDeclaration,
 } from 'typescript/ast/is';
+import { createScanner } from 'typescript/ast/scanner';
 import { writtenFile } from './written-context.js';
 
 function membersOf(declaration: ModuleDeclaration): readonly Statement[] {
@@ -43,7 +44,9 @@ function declaresType(
 const spellsKeyword = (stmt: ModuleDeclaration): boolean => {
   const sourceFile = stmt.getSourceFile();
   const afterModifiers = stmt.modifiers?.end ?? stmt.getStart(sourceFile);
-  return sourceFile.text.slice(afterModifiers, stmt.name.getStart(sourceFile)).trim() !== '';
+  const scanner = createScanner(true);
+  scanner.setText(sourceFile.text.slice(afterModifiers, stmt.name.getStart(sourceFile)));
+  return scanner.scan() !== SyntaxKind.EndOfFile;
 };
 
 const isGlobalAugmentation = (stmt: Statement): stmt is ModuleDeclaration =>

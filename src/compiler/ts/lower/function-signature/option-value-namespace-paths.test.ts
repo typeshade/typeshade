@@ -71,6 +71,11 @@ describe('a type in a nested or dotted namespace is the TS8014 alone (Rule 12.4)
     }
   });
 
+  it('a comment between declare and global keeps the block an augmentation', () => {
+    const aliases = 'export const k = 1;\ndeclare /* c */ global { namespace G { type B = 1 } }';
+    bothSay(bothHalves(oneField(aliases, 'blend_src: G.B')), [['TS8014', GLOBAL_TEXT]]);
+  });
+
   it('a type in a declare module global block is no augmentation, so its option is unread', () => {
     const aliases = 'export const k = 1;\ndeclare module global { namespace G { type B = 1 } }';
     bothSay(

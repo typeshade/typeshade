@@ -35,4 +35,10 @@ describe('declaresNamespacedType', () => {
       'export {};\ndeclare module global { namespace N { interface Z {} } }\ntype T = N.Z;';
     expect(declaresNamespacedType(pathOfLastAlias(text))).toBe(false);
   });
+
+  it('reads a namespace that a declare global holds with a comment before global', () => {
+    const text =
+      'export {};\ndeclare /* c */ global { namespace N { interface Z {} } }\ntype T = N.Z;';
+    expect(declaresNamespacedType(pathOfLastAlias(text))).toBe(true);
+  });
 });
