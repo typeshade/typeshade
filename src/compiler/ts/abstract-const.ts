@@ -105,9 +105,6 @@ import { TS_CODES } from './codes.js';
 import type { AbstractConstDecl, AbstractConstRead } from './symbols.js';
 import { loweredTypeOf } from './symbols.js';
 import {
-  ONE,
-  isLiteralOne,
-  type LiteralOne,
   constantTree,
   ARITH,
   reachedBy,
@@ -189,6 +186,7 @@ import * as flow from './abstract-const/reaching.js';
 import { heldWraps, readsNegativeAsWgsl } from './abstract-const/held-use.js';
 import { declarationOf } from './abstract-const/declaration-of.js';
 import { kindlessSource } from './abstract-const/kindless-source.js';
+import { ONE, isLiteralOne, type LiteralOne } from './abstract-const/literal-one.js';
 import { reduceReads } from './abstract-const/reduce-reads.js';
 import { typedNode, untypedConstant } from './abstract-const/typed-node.js';
 export { declaredWithoutType } from './abstract-const/typed-node.js';
