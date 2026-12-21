@@ -54,7 +54,7 @@ import { array } from './runtime.js';
 // The WebGL2 context of the call layer is the one thing a test cannot make in Node. A test that
 // reads the WebGL2 tier of a report sets `webgl.context` to a stand-in for its length; every other
 // test sees what Node has, no context.
-const webgl = vi.hoisted(() => ({ context: null as unknown }));
+const webgl = { context: null as unknown };
 const glContextReal = { ...glContextModule };
 mock.module('./core/gl-context.js', () => ({
   ...glContextReal,
@@ -63,16 +63,15 @@ mock.module('./core/gl-context.js', () => ({
 
 // The pass program of an entry on WebGL2 reads back through a fence that a stand-in context cannot
 // signal. A test of an entry on that tier replaces `runGlCompute` with a count of its passes.
-const glCompute = vi.hoisted(() => ({
+const glCompute = {
   run: null as null | ((...a: unknown[]) => Promise<{ passes: number }>),
-}));
+};
 const glComputeReal = { ...glComputeModule };
 mock.module('./core/gl-compute.js', () => {
-  const real = glComputeReal;
   return {
-    ...real,
-    runGlCompute: (...a: Parameters<typeof real.runGlCompute>) =>
-      glCompute.run === null ? real.runGlCompute(...a) : glCompute.run(...a),
+    ...glComputeReal,
+    runGlCompute: (...a: Parameters<typeof glComputeReal.runGlCompute>) =>
+      glCompute.run === null ? glComputeReal.runGlCompute(...a) : glCompute.run(...a),
   };
 });
 

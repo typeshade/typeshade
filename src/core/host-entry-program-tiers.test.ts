@@ -21,11 +21,11 @@ import { hostFace } from '../compiler/ts/host-face.js';
 const entries = (recordConsole?: boolean, source?: string) =>
   loadEntries(hostFace, recordConsole, source);
 
-const seen = vi.hoisted(() => ({
+const seen = {
   packs: [] as unknown[],
   holds: [] as [object, unknown][],
   context: null as unknown,
-}));
+};
 const glContextReal = { ...glContextModule };
 mock.module('./gl-context.js', () => ({
   ...glContextReal,
@@ -39,25 +39,23 @@ mock.module('./gl-compute.js', () => ({
 }));
 const cpuReal = { ...cpuModule };
 mock.module('../rhi/cpu.js', () => {
-  const real = cpuReal;
   return {
-    ...real,
-    holdValue: (...a: Parameters<typeof real.holdValue>) => {
+    ...cpuReal,
+    holdValue: (...a: Parameters<typeof cpuReal.holdValue>) => {
       seen.holds.push([a[0], a[1]]);
-      return real.holdValue(...a);
+      return cpuReal.holdValue(...a);
     },
   };
 });
 const programReal = { ...programModule };
 mock.module('../runtime/program.js', () => {
-  const real = programReal;
-  class Recording extends real.ProgramImpl {
-    constructor(...a: ConstructorParameters<typeof real.ProgramImpl>) {
+  class Recording extends programReal.ProgramImpl {
+    constructor(...a: ConstructorParameters<typeof programReal.ProgramImpl>) {
       super(...a);
       seen.packs.push(a[1]);
     }
   }
-  return { ...real, ProgramImpl: Recording };
+  return { ...programReal, ProgramImpl: Recording };
 });
 
 let recorded: ReturnType<typeof recordingGl>;

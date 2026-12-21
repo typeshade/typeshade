@@ -15,7 +15,7 @@ import { hostGl } from './device/host-gl.js';
 import { dataTexture } from '../rhi/webgl2/data-texture.js';
 import { GlEncoder } from '../rhi/webgl2/encoder.js';
 
-const own = vi.hoisted(() => ({ context: null as unknown }));
+const own = { context: null as unknown };
 const glContextReal = { ...glContextModule };
 mock.module('../core/gl-context.js', () => ({
   ...glContextReal,

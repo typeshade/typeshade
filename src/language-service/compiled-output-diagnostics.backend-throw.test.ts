@@ -7,9 +7,8 @@ import { createTypeshadeLanguageService } from './service.js';
 
 const spellingReal = { ...spellingModule };
 mock.module('../core/backends/wgsl/spelling.js', () => {
-  const actual = spellingReal;
   return {
-    ...actual,
+    ...spellingReal,
     lit: (): string => {
       throw dslError('SD0017', 'f32 literal Infinity');
     },

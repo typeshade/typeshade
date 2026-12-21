@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { mock } from 'bun:test';
 import * as checkMoveModule from '../scripts/move-purity/check-move.js';
 import { planMove } from '../scripts/move-declarations.js';
@@ -8,16 +8,15 @@ import {
   refusal,
 } from './core/testing/move-declarations-fixtures.js';
 
-const counter = vi.hoisted(() => ({ checks: 0 }));
+const counter = { checks: 0 };
 
 const checkMoveReal = { ...checkMoveModule };
 mock.module('../scripts/move-purity/check-move.js', () => {
-  const real = checkMoveReal;
   return {
-    ...real,
-    checkMove: (...args: Parameters<typeof real.checkMove>) => {
+    ...checkMoveReal,
+    checkMove: (...args: Parameters<typeof checkMoveReal.checkMove>) => {
       counter.checks += 1;
-      return real.checkMove(...args);
+      return checkMoveReal.checkMove(...args);
     },
   };
 });

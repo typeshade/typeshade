@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { mock } from 'bun:test';
 import * as glContextModule from '../../core/gl-context.js';
 import * as glComputeModule from '../../core/gl-compute.js';
@@ -11,14 +11,14 @@ import { hostFace } from './host-face.js';
 import { array } from '../../runtime.js';
 import { configure, kernelQueue, residentState } from '../../core/resident.js';
 
-const webgl = vi.hoisted(() => ({ context: null as unknown }));
+const webgl = { context: null as unknown };
 const glContextReal = { ...glContextModule };
 mock.module('../../core/gl-context.js', () => ({
   ...glContextReal,
   glContext: () => webgl.context,
 }));
 
-const glCompute = vi.hoisted(() => ({ runs: [] as unknown[][] }));
+const glCompute = { runs: [] as unknown[][] };
 const glComputeReal = { ...glComputeModule };
 mock.module('../../core/gl-compute.js', () => ({
   ...glComputeReal,
@@ -28,7 +28,7 @@ mock.module('../../core/gl-compute.js', () => ({
   },
 }));
 
-const uploads = vi.hoisted(() => ({ samplers: [] as unknown[] }));
+const uploads = { samplers: [] as unknown[] };
 const glImageReal = { ...glImageModule };
 mock.module('../../core/gl-image.js', () => ({
   ...glImageReal,

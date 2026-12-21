@@ -5,11 +5,10 @@ import { hostFace } from './host-face.js';
 
 const wgslReal = { ...wgslModule };
 mock.module('../../core/backends/wgsl.js', () => {
-  const real = wgslReal;
   return {
-    ...real,
-    emitModule: (...args: Parameters<typeof real.emitModule>) => {
-      const text = real.emitModule(...args);
+    ...wgslReal,
+    emitModule: (...args: Parameters<typeof wgslReal.emitModule>) => {
+      const text = wgslReal.emitModule(...args);
       if (text.includes('enable subgroups;')) throw new Error('the subgroup text did not emit');
       return text;
     },

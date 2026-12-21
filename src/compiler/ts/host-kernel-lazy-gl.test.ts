@@ -1,6 +1,6 @@
 // Verifies: Rule 11.11 (docs/language-design.md; traced in reqs/).
 
-import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { mock } from 'bun:test';
 import * as glContextModule from '../../core/gl-context.js';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -10,7 +10,7 @@ import { pathToFileURL } from 'node:url';
 import { hostFace } from './host-face.js';
 import { configure } from '../../runtime.js';
 
-const webgl = vi.hoisted(() => ({ context: null as unknown }));
+const webgl = { context: null as unknown };
 const glContextReal = { ...glContextModule };
 mock.module('../../core/gl-context.js', () => ({
   ...glContextReal,

@@ -1,9 +1,7 @@
-import { afterAll, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { mock } from 'bun:test';
 import * as spellingModule from '../../core/backends/wgsl/spelling.js';
 import { dslError } from '../../core/diagnostics/error.js';
-import { wgslBackend } from '../../core/backends/wgsl.js';
-import { compile } from './compile.js';
 import { TS_CODES } from './codes.js';
 
 const spellingReal = { ...spellingModule };
@@ -11,11 +9,8 @@ const throwingLit = (): string => {
   throw dslError('SD0017', 'f32 literal Infinity');
 };
 mock.module('../../core/backends/wgsl/spelling.js', () => ({ ...spellingReal, lit: throwingLit }));
-const realLiteral = wgslBackend.literal;
-wgslBackend.literal = throwingLit;
-afterAll(() => {
-  wgslBackend.literal = realLiteral;
-});
+
+const { compile } = await import('./compile.js');
 
 const BACKEND_THROW = `
 "use typeshade";
