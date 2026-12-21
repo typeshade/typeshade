@@ -465,7 +465,7 @@ function compileLinked(
     hooks,
   );
   diagnostics.push(...linked.diagnostics);
-  const empty: CompileTsSourceResult = {
+  const empty: ProgramCompile['result'] = {
     hasDirective: true,
     funcs: [],
     diagnostics,
@@ -629,7 +629,7 @@ function compileLinked(
   }
   resetResultCopies(entry);
   mapResultCopies(sourceFile, entry, (offset) => inEntry(offset, 1)?.start);
-  const result: CompileTsSourceResult = {
+  const result: ProgramCompile['result'] = {
     ...inner,
     diagnostics,
     sourceFile: entry,
