@@ -149,7 +149,8 @@ declare const vs: storage<array<vec2>, "read_write">;
       [0, 0],
       [0, 0],
     ];
-    for (const x of [0, 1]) steppedToEnd(source, 'k', [[x, 0, 0]], { bindings: { vs: held } });
+    for (const x of [0, 1])
+      steppedToEnd(source, 'k', [[x, 0, 0]], { bindings: { vs: held as never } });
     expect(held).toEqual([
       [0, 5],
       [0, 7],
