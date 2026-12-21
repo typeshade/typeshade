@@ -123,9 +123,7 @@ describe('a kernel function that makes the array it returns (change 0114, S5)', 
     expect(typeAfterName(made.hover('out = new'))).toBe(
       typeAfterName(parameter.hover('out: f32[]')),
     );
-    expect(made.hover('render(k')).toContain(
-      'function render(k: vec4<f32>, size: u32): array<f32>',
-    );
+    expect(made.hover('render(k')).toContain('function render(k: vec4, size: u32): array<f32>');
   });
 
   it('takes the other forms of slice 1 in both halves', () => {

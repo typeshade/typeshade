@@ -116,7 +116,7 @@ export function fs(): vec4 {
       expect(errorsOf(files, name)).toEqual([]);
       expect(compiled(files, name).wgsl).toContain('  center: vec2<f32>,');
       expect(hoverAt(service, files, name, 'ring.center', 5, 'fs()'), name).toBe(
-        bare('(property) Ring.center: vec2<f32>'),
+        bare('(property) Ring.center: vec2'),
       );
       expect(hoverAt(service, files, name, 'ring.r,', 5, 'fs()'), name).toBe(
         bare('(property) Ring.r: f32'),
@@ -152,10 +152,10 @@ export function fs(): vec4 {
       expect(wgsl).toContain('struct Box_vec3 {');
       expect(wgsl).toContain('  n: vec2<f32>,');
       expect(hoverAt(service, files, name, 'bf.n', 3, 'fs()'), name).toBe(
-        bare('(property) Box<f32>.n: vec2<f32>'),
+        bare('(property) Box<f32>.n: vec2'),
       );
       const second = hoverAt(service, files, name, 'bv.n', 3, 'fs()');
-      expect(second, name).toMatch(/^```ts\n\(property\) Box<.*>\.n: vec2<f32>\n```$/);
+      expect(second, name).toMatch(/^```ts\n\(property\) Box<.*>\.n: vec2\n```$/);
       expect(second, name).not.toContain('f32>.n');
       expect(hoverAt(service, files, name, 'bv.v', 3, 'fs()'), name).toBe(
         bare('(property) Box<vec3>.v: vec3'),
@@ -170,7 +170,7 @@ export function fs(): vec4 {
     expect(compiled(files, MIXIN).wgsl!.match(/^ {2}tint: vec3<f32>,$/gm)).toHaveLength(2);
     const service = opened(files);
     expect(hoverAt(service, files, MIXIN, 'this.tint', 5)).toBe(
-      bare('(property) (Anonymous class).tint: vec3<f32>'),
+      bare('(property) (Anonymous class).tint: vec3'),
     );
   });
 
