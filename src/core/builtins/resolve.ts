@@ -14,7 +14,13 @@ import { casResultT, typeKey, voidT, type ShaderType } from '../ir/types.js';
 import { COREDEF } from './coredef.js';
 import type { CoreDefRow } from './coredef-types.js';
 import { claimOf, OVERLAID_COREDEF } from './overlay.js';
-import { rowTypes, scalarDomain, type RowType, type TypeshadeScalar } from './row-types.js';
+import {
+  isTypeshadeScalar,
+  rowTypes,
+  scalarDomain,
+  type RowType,
+  type TypeshadeScalar,
+} from './row-types.js';
 
 /** Every SUPPORTED builtin function row, by name. */
 const SUPPORTED_ROWS: ReadonlyMap<string, readonly CoreDefRow[]> = (() => {
@@ -82,12 +88,51 @@ function bindParam(
   }
 }
 
-function instantiate(t: RowType, bind: Readonly<Record<string, string>>): ShaderType | undefined {
+export function instantiateRowType(
+  t: RowType,
+  bind: Readonly<Record<string, string>>,
+): ShaderType | undefined {
   if (t.k === 'void') return voidT;
   const s = (bind[t.s] ?? t.s) as TypeshadeScalar;
   if (t.k === 'scalar') return { kind: 'scalar', scalar: s };
   if (t.k === 'vec') return { kind: 'vec', n: Number(bind[t.n] ?? t.n) as 2 | 3 | 4, elem: s };
   if (t.k === 'casResult' && (s === 'u32' || s === 'i32')) return casResultT(s);
+  if (t.k === 'atomic' && (s === 'u32' || s === 'i32')) return { kind: 'atomic', elem: s };
+  if (t.k === 'runtimeArray' && isTypeshadeScalar(s)) {
+    return { kind: 'array', elem: { kind: 'scalar', scalar: s } };
+  }
+  return undefined;
+}
+
+export interface ResolvedBuiltinRow {
+  readonly row: CoreDefRow;
+  readonly bind: Readonly<Record<string, string>>;
+  readonly params: readonly ShaderType[];
+  readonly ret: ShaderType | undefined;
+}
+
+export function resolveBuiltinRow(
+  name: string,
+  args: readonly ShaderType[],
+): ResolvedBuiltinRow | undefined {
+  for (const row of supportedRows(name)) {
+    const types = rowTypes(row);
+    if (types === undefined || types.params.length !== args.length) continue;
+    const bind: Record<string, string> = {};
+    if (types.params.every((p, i) => bindParam(row, p, args[i]!, bind))) {
+      return {
+        row,
+        bind,
+        params: types.params.map(
+          (p, i) =>
+            (p.k === 'atomic' || p.k === 'runtimeArray'
+              ? undefined
+              : instantiateRowType(p, bind)) ?? args[i]!,
+        ),
+        ret: instantiateRowType(types.ret, bind),
+      };
+    }
+  }
   return undefined;
 }
 
@@ -100,13 +145,20 @@ export function builtinResultType(
   name: string,
   args: readonly ShaderType[],
 ): ShaderType | undefined {
-  for (const row of supportedRows(name)) {
-    const types = rowTypes(row);
-    if (types === undefined || types.params.length !== args.length) continue;
-    const bind: Record<string, string> = {};
-    if (types.params.every((p, i) => bindParam(row, p, args[i]!, bind))) {
-      return instantiate(types.ret, bind);
-    }
-  }
-  return undefined;
+  return resolveBuiltinRow(name, args)?.ret;
+}
+
+export function admittedTypes(row: CoreDefRow): Readonly<Record<string, readonly string[]>> {
+  return Object.fromEntries(
+    Object.entries(row.implicit).map(([name, constraint]) => [
+      name,
+      constraint === 'num' ? ['2', '3', '4'] : scalarDomain(constraint, COREDEF.matchers),
+    ]),
+  );
+}
+
+export function firstAdmittedBind(row: CoreDefRow): Readonly<Record<string, string>> {
+  return Object.fromEntries(
+    Object.entries(admittedTypes(row)).map(([name, admitted]) => [name, admitted[0] ?? 'f32']),
+  );
 }
