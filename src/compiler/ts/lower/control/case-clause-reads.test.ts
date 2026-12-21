@@ -83,6 +83,17 @@ describe('a let or a const of a case clause read in a later clause (issue #2461)
     );
   });
 
+  it('refuses a function declaration of a nested switch that reads it', () => {
+    bothRefuse(
+      program(
+        `  switch (k) {\ncase 1: const y = x; acc = y; break;\n` +
+          `case 2: switch (k) { case 2: function g(): f32 { return y; } acc = g(); break; } break;\n  }`,
+      ),
+      TS_CODES.UNKNOWN_NAME,
+      across('y'),
+    );
+  });
+
   it('refuses a case label that reads a const of an earlier clause', () => {
     bothRefuse(
       program(
@@ -125,7 +136,7 @@ describe('a let or a const of a case clause read in a later clause (issue #2461)
         program(`  switch (k) {\n${cases}\n  }`),
         TS_CODES.UNKNOWN_NAME,
         `"${fn}" reads "y", which is declared in another clause of this switch. TypeScript ` +
-          `runs one clause, so "y" is not there when this clause calls "${fn}", and TypeScript ` +
+          `runs one clause, so "y" is not there when this clause uses "${fn}", and TypeScript ` +
           `throws. Call "${fn}" in the clause that declares "y".`,
       );
     });

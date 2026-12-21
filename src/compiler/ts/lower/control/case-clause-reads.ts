@@ -23,7 +23,7 @@ export function refuseReadsAcrossClauses(
   const reads = readsOfHoistedFunctions(clauses);
   for (const clause of clauses) {
     const visit = (at: ts.Node): void => {
-      if (ts.isTypeNode(at) || isHoistedToTheCaseBlock(at)) return;
+      if (ts.isTypeNode(at) || isHoistedToTheCaseBlock(at, clauses)) return;
       if (ts.isIdentifier(at) && isRead(at)) {
         const message = refusalOf(at, clause, clauses, reads);
         if (message !== undefined)
@@ -64,13 +64,15 @@ function readSentence(name: string): string {
 function callSentence(fn: string, name: string): string {
   return (
     `"${fn}" reads "${name}", which is declared in another clause of this switch. TypeScript ` +
-    `runs one clause, so "${name}" is not there when this clause calls "${fn}", and TypeScript ` +
+    `runs one clause, so "${name}" is not there when this clause uses "${fn}", and TypeScript ` +
     `throws. Call "${fn}" in the clause that declares "${name}".`
   );
 }
 
 function readsOfHoistedFunctions(clauses: readonly Clause[]): Map<ts.Node, ClauseBinding[]> {
-  const hoisted: ts.Node[] = clauses.flatMap((c) => c.statements.filter(isHoistedToTheCaseBlock));
+  const hoisted: ts.Node[] = clauses.flatMap((c) =>
+    c.statements.filter((st) => isHoistedToTheCaseBlock(st, clauses)),
+  );
   const reads = new Map<ts.Node, ClauseBinding[]>();
   const calls = new Map<ts.Node, ts.Node[]>();
   for (const fn of hoisted) {
@@ -125,8 +127,8 @@ function clauseBindingOf(
   return clause === undefined ? undefined : { name: id.text, clause, end: at.getEnd() };
 }
 
-function isHoistedToTheCaseBlock(at: ts.Node): at is ts.FunctionDeclaration {
-  return ts.isFunctionDeclaration(at) && ts.isCaseOrDefaultClause(at.parent);
+function isHoistedToTheCaseBlock(at: ts.Node, clauses: readonly Clause[]): boolean {
+  return ts.isFunctionDeclaration(at) && (clauses as readonly ts.Node[]).includes(at.parent);
 }
 
 function isRead(id: ts.Identifier): boolean {
@@ -136,6 +138,5 @@ function isRead(id: ts.Identifier): boolean {
   if (ts.isBindingElement(p)) return p.initializer === id;
   if (ts.isBreakOrContinueStatement(p) || ts.isLabeledStatement(p)) return false;
   if ('name' in p && p.name === id) return false;
-  if (ts.isPropertyAssignment(p)) return p.initializer === id;
   return true;
 }
