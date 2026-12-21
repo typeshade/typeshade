@@ -6,11 +6,19 @@ import { TS_CODES } from '../../codes.js';
 
 function typescriptValue(source: string, fn: string, args: readonly number[]): number {
   const js = ts.transpileModule(source, {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    compilerOptions: {
+      module: ts.ModuleKind.CommonJS,
+      target: ts.ScriptTarget.ES2022,
+    },
   }).outputText;
   const exports: Record<string, (...a: number[]) => number> = {};
   const vec2 = (x: number, y: number): { x: number; y: number } => ({ x, y });
-  new Function('exports', 'f32', 'i32', 'vec2', js)(exports, Math.fround, (v: number) => v | 0, vec2);
+  new Function('exports', 'f32', 'i32', 'vec2', js)(
+    exports,
+    Math.fround,
+    (v: number) => v | 0,
+    vec2,
+  );
   return exports[fn]!(...args);
 }
 
@@ -41,7 +49,10 @@ describe('a let or a const of a case clause read in a later clause (issue #2461)
   });
 
   const refused: readonly (readonly [string, string])[] = [
-    ['a folded const read directly', 'case 1: const y = 3.; acc = y; break;\ncase 2: acc = y; break;'],
+    [
+      'a folded const read directly',
+      'case 1: const y = 3.; acc = y; break;\ncase 2: acc = y; break;',
+    ],
     ['a const read directly', 'case 1: const y = x * 2.; acc = y; break;\ncase 2: acc = y; break;'],
     [
       'a const that a local function captures',
@@ -49,10 +60,7 @@ describe('a let or a const of a case clause read in a later clause (issue #2461)
     ],
     ['a let read in the default clause', 'case 1: let y = x; acc = y; break;\ndefault: acc = y;'],
     ['a let written', 'case 1: let y = x; acc = y; break;\ncase 2: y = 1.; acc = x; break;'],
-    [
-      'a destructured const',
-      'case 1: const [y] = [x]; acc = y; break;\ncase 2: acc = y; break;',
-    ],
+    ['a destructured const', 'case 1: const [y] = [x]; acc = y; break;\ncase 2: acc = y; break;'],
     [
       'a const read in a nested switch',
       'case 1: const y = x; acc = y; break;\ncase 2: switch (k) { case 2: acc = y; break; } break;',
@@ -60,10 +68,55 @@ describe('a let or a const of a case clause read in a later clause (issue #2461)
   ];
   for (const [form, cases] of refused) {
     it(`refuses ${form}`, () => {
+      bothRefuse(program(`  switch (k) {\n${cases}\n  }`), TS_CODES.UNKNOWN_NAME, across('y'));
+    });
+  }
+
+  it('refuses a closure of a later clause that reads it, also one that is never called', () => {
+    bothRefuse(
+      program(
+        `  switch (k) {\ncase 1: const y = x; acc = y; break;\n` +
+          `case 2: { const g = (): f32 => y; acc = x; } break;\n  }`,
+      ),
+      TS_CODES.UNKNOWN_NAME,
+      across('y'),
+    );
+  });
+
+  const calls: readonly (readonly [string, string, string])[] = [
+    [
+      'a function declaration of a later clause called in that clause',
+      'case 1: const y = x * 2.; acc = y; break;\n' +
+        'case 2: function g(): f32 { return y; } acc = g(); break;',
+      'g',
+    ],
+    [
+      'a function declaration called in a third clause',
+      'case 1: const y = x * 2.; acc = y; break;\n' +
+        'case 2: function g(): f32 { return y; } acc = x; break;\ncase 3: acc = g(); break;',
+      'g',
+    ],
+    [
+      'a function declaration called in the default clause',
+      'case 1: const y = x * 2.; acc = y; break;\n' +
+        'default: function g(): f32 { return y; } acc = g();',
+      'g',
+    ],
+    [
+      'a function declaration that reads it through another one',
+      'case 1: const y = x * 2.; acc = y; break;\ncase 2: function g(): f32 { return y; }\n' +
+        'function g2(): f32 { return g(); } acc = g2(); break;',
+      'g2',
+    ],
+  ];
+  for (const [form, cases, fn] of calls) {
+    it(`refuses the call of ${form}`, () => {
       bothRefuse(
         program(`  switch (k) {\n${cases}\n  }`),
         TS_CODES.UNKNOWN_NAME,
-        across('y'),
+        `"${fn}" reads "y", which is declared in another clause of this switch. TypeScript ` +
+          `runs one clause, so "y" is not there when this clause calls "${fn}", and TypeScript ` +
+          `throws. Call "${fn}" in the clause that declares "y".`,
       );
     });
   }
@@ -84,6 +137,15 @@ describe('a let or a const of a case clause read in a later clause (issue #2461)
     [
       'a component that has the name of a const of an earlier clause',
       'case 1: const y = x * 2.; acc = y; break;\ncase 2: { const v = vec2(x, 7.); acc = v.y; } break;',
+    ],
+    [
+      'a function declaration of a later clause that the declaring clause calls',
+      'case 1: const y = x * 2.; acc = g(); break;\ncase 2: function g(): f32 { return y; }',
+    ],
+    [
+      'a function declaration that the declaring clause calls through another one',
+      'case 1: const y = x * 2.; acc = g2(); break;\ncase 2: function g(): f32 { return y; }\n' +
+        'function g2(): f32 { return g(); }',
     ],
   ];
   for (const [form, body] of taken) {
