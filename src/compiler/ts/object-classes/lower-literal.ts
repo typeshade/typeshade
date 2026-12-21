@@ -109,7 +109,13 @@ export function lowerLiteralClass(
       const field = `captured_${c.name}`;
       fields.push({ name: field, type: u32T });
       args.push({ op: 'varref', type: u32T, name: cellIndexName(irName) });
-      captures.push({ field, name: c.name, decl: c.decl, cell: own.type });
+      captures.push({
+        field,
+        name: c.name,
+        decl: c.decl,
+        cell: own.type,
+        ...(own.mutable ? {} : { cellOfConst: true as const }),
+      });
       continue;
     }
     if (again !== undefined) {

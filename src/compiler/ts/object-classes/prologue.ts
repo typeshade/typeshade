@@ -27,7 +27,8 @@ export function literalCapturePrologue(
       kind: 'local',
       name: c.name,
       type: c.cell ?? type,
-      mutable: c.cell !== undefined,
+      mutable: c.cell !== undefined && c.cellOfConst !== true,
+      ...(c.cellOfConst === true ? { toVar: () => {} } : {}),
     });
     scope.bindDeclaration(c.decl, stored);
     if (c.cell !== undefined) {
