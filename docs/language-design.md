@@ -471,7 +471,7 @@ A _module constant_ is a value that is the same for every invocation: the compil
 
 ### 6.2. Rules
 
-**Rule 6.1.** A resource must be written `declare const x: uniform<T>`, `declare const x: storage<T>`, `declare const x: storage<T, "read_write">`, or `declare const x: <texture or sampler type>`. Each of these may be wrapped in `group<G, T>`, `declare const x: group<1, uniform<T>>`, which puts the binding in bind group `G`, a whole-number literal from 0 (change 0190); a binding with no `group<…>` is in group 0.
+**Rule 6.1.** A resource must be written `declare const x: uniform<T>`, `declare const x: storage<T>`, `declare const x: storage<T, "read_write">`, or `declare const x: <texture or sampler type>`. Each of these may be wrapped in `group<G, T>`, `declare const x: group<1, uniform<T>>`, which puts the binding in bind group `G`, a whole-number literal from 0 up to 4294967295, the largest `u32` (change 0190); a binding with no `group<…>` is in group 0.
 It must have no initializer, and its binding slot is the source order of `declare` in the file within the binding's group: the compiler keeps one counter for each group.
 `T[]`, `Array<T>`, `readonly T[]` and `ReadonlyArray<T>` are `array<T>` with no size wherever that array is accepted: a storage binding's value type, the last field of a storage struct and a kernel function's parameter (change 0114, S1). `readonly` is a promise that nothing writes the array, and a write through it is refused with `TS8005` in the compiler and the editor.
 A resource is never declared with `let`: `declare let x: storage<T>` and `declare let x: uniform<T>` are both refused, and each refusal names the `declare const` form of the line it is on.

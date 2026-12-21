@@ -61,7 +61,7 @@ export function collectBindings(
           isConst,
           sourceFile,
           diagnostics,
-          nextIn(0),
+          nextIn,
         );
         if (b) {
           checkHostShareable(b, byName, sourceFile, decl, diagnostics);
@@ -107,6 +107,7 @@ export function collectBindings(
           diagnostics,
           nextIn(group),
           group,
+          grouped !== undefined,
         );
         if (b) {
           checkHostShareable(b, byName, sourceFile, decl.type, diagnostics);
@@ -176,6 +177,7 @@ function fromType(
   diagnostics: TsCompilerDiagnostic[],
   autoBinding: number,
   group: number,
+  groupWritten: boolean,
 ): BindingDecl | undefined {
   if (!ts.isTypeReferenceNode(type) || !ts.isIdentifier(type.typeName)) {
     diagnostics.push(
@@ -233,16 +235,16 @@ function fromType(
   }
   if (!isConst) {
     const innerText = inner.getText(sourceFile);
+    const written =
+      kind === 'storage'
+        ? `storage<${innerText}, "${access ?? 'read_write'}">`
+        : `uniform<${innerText}>`;
     diagnostics.push(
       diag(
         sourceFile,
         type,
         `"${name}" is a ${kind} binding, and a binding is declared const: write ` +
-          `"declare const ${name}: ${
-            kind === 'storage'
-              ? `storage<${innerText}, "${access ?? 'read_write'}">`
-              : `uniform<${innerText}>`
-          }". ` +
+          `"declare const ${name}: ${groupWritten ? `group<${group}, ${written}>` : written}". ` +
           (kind === 'storage'
             ? `A storage binding's access mode is its second type argument, not the ` +
               `declaration keyword.`
@@ -327,7 +329,7 @@ function fromCall(
   isConst: boolean,
   sourceFile: ts.SourceFile,
   diagnostics: TsCompilerDiagnostic[],
-  autoBinding: number,
+  nextBindingIn: (group: number) => number,
 ): BindingDecl | undefined {
   const kind = ts.isIdentifier(call.expression) ? call.expression.text : '';
   const typeArg = call.typeArguments?.[0];
@@ -385,7 +387,7 @@ function fromCall(
     return undefined;
   }
   let group = 0;
-  let binding = autoBinding;
+  let binding: number | undefined;
   let access: StorageBufferAccess | undefined;
   if (kind === 'storage') {
     access = readStorageAccess(call.typeArguments?.[1], sourceFile, diagnostics, name);
@@ -428,7 +430,14 @@ function fromCall(
     }
   }
   recordCallFormBinding(sourceFile, name, callArgsText(call, sourceFile, keptOptions));
-  return { group, binding, name, space: kind === 'storage' ? 'storage' : 'uniform', access, type };
+  return {
+    group,
+    binding: binding ?? nextBindingIn(group),
+    name,
+    space: kind === 'storage' ? 'storage' : 'uniform',
+    access,
+    type,
+  };
 }
 
 function diag(sourceFile: ts.SourceFile, node: ts.Node, message: string): TsCompilerDiagnostic {

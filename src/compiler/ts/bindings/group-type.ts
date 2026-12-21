@@ -7,6 +7,12 @@ export const GROUP_ARGUMENT_REFUSAL =
   'group<G, T> takes a whole number from 0 and a binding type. ' +
   'Write "declare const obj: group<1, uniform<Obj>>".';
 
+export const GROUP_LARGEST = 4294967295;
+
+export const GROUP_RANGE_REFUSAL =
+  `group<G, T> takes G up to ${GROUP_LARGEST}, the largest u32. ` +
+  'Write "declare const obj: group<1, uniform<Obj>>".';
+
 export function isGroupType(type: ts.TypeNode | undefined): type is ts.TypeReferenceNode {
   return (
     type !== undefined &&
@@ -54,5 +60,12 @@ export function unwrapGroup(
     );
     return 'refused';
   }
-  return { group: Number(literal.text), type: inner };
+  const group = Number(literal.text);
+  if (group > GROUP_LARGEST) {
+    diagnostics.push(
+      makeDiagnostic(sourceFile, first, GROUP_RANGE_REFUSAL, TS_CODES.ATTRIBUTE_NAME),
+    );
+    return 'refused';
+  }
+  return { group, type: inner };
 }
