@@ -9,7 +9,13 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const TREES = ['src', 'scripts', 'examples'];
 const MOCKING = new Map([
   ['vitest', new Map([['vi', new Set(['mock', 'doMock'])]])],
-  ['bun:test', new Map([['vi', new Set(['mock', 'doMock'])], ['mock', new Set(['module'])]])],
+  [
+    'bun:test',
+    new Map([
+      ['vi', new Set(['mock', 'doMock'])],
+      ['mock', new Set(['module'])],
+    ]),
+  ],
 ]);
 
 function testFiles(dir: string): string[] {

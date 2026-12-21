@@ -610,7 +610,12 @@ and every person reads this file before any other document of this repository.
     `@param` for each parameter, a `@returns`, and a link to its specification.
   - Go-to-definition (F12) on a builtin name, a type or a member of `Math` opens its declaration
     and its TSDoc, in every editor that the project ships.
-  - The hover is TypeScript's rendering of that TSDoc, with the facts that the compiler adds.
+  - The hover's documentation, parameters and links are that TSDoc. Its signature line is
+    written in the compiler's types, since TypeScript's own line shows the internal emulation.
   - Proposal 0201 carries the design.
 - Cost recorded: the declaration file grows with the TSDoc of each overload. Proposal 0201 records
   the measured size.
+- Correction, 2026-12-21: the first text said that the hover is TypeScript's rendering of the
+  TSDoc. The second independent review of proposal 0201 found that this does not match the design,
+  which writes the signature line in the compiler's types. The agent showed the owner the sentence
+  before and after, and the owner answered: "추천안대로". The owner's words above do not change.

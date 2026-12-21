@@ -4,3 +4,87 @@ preload = [
   "./src/core/testing/old-runtime-forms-quiet.ts",
   "./src/testing/bun-typeshade-plugin.ts",
 ]
+
+# `bun lint` (Bun 1.5) runs these rules natively. The rule list is typescript-eslint's
+# `recommended` set (not type-aware) and the ESLint rules it enables.
+# A binding whose name starts with `_` is unused on purpose (an `Exact<...>` type assertion, a
+# parameter a callback signature requires).
+#
+# Formatting is not a lint rule. The `;` in shader source is `bun run format:semicolons`.
+# `*.shade.ts` is shader source, not a TypeScript module (`vec4` is a shader type there, not an
+# import), so it is not linted. The ignores below are generated or shader files.
+#
+# `reportUnusedDisableDirectives` is off because some `eslint-disable` comments name a rule that
+# `bun lint` does not run without `--type-aware` (`@typescript-eslint/no-deprecated` in
+# `src/core/backends/glsl/lowering.ts`). With the report on, those comments would fail the run.
+#
+# The layer order of `src/` (scripts/code-shape/layer-order.json) is the `import/no-restricted-paths`
+# rule: one zone for each layer. `scripts/code-shape/layer-lint.test.ts` keeps the zones equal to
+# the order file. `*.test.ts` files are outside the rule, and so are the files directly in `src/`.
+[lint]
+reportUnusedDisableDirectives = "off"
+ignorePatterns = [
+  "dist/**",
+  "node_modules/**",
+  "coverage/**",
+  ".codebase-memory/**",
+  "examples/**/*.shade.ts",
+  "journeys/**/*.shade.ts",
+  "src/algorithms/**/*.shade.ts",
+  "src/random/**/*.shade.ts",
+  "**/*.shade.typeshade.ts",
+  "src/algorithms/face.ts",
+  "src/algorithms/face.gl.ts",
+  "src/algorithms/view.ts",
+  "src/random/face.ts",
+  "src/random/face.gl.ts",
+  "src/random/view.ts",
+  "src/core/libm/*.generated.ts",
+]
+
+[lint.rules]
+"eslint/*" = "off"
+"@typescript-eslint/*" = "off"
+"bun:test/*" = "off"
+"react/*" = "off"
+"react/jsx-uses-react" = "off"
+"no-var" = "error"
+"prefer-const" = "error"
+"prefer-rest-params" = "error"
+"prefer-spread" = "error"
+"@typescript-eslint/ban-ts-comment" = "error"
+"@typescript-eslint/no-array-constructor" = "error"
+"@typescript-eslint/no-duplicate-enum-values" = "error"
+"@typescript-eslint/no-empty-object-type" = "error"
+"@typescript-eslint/no-explicit-any" = "error"
+"@typescript-eslint/no-extra-non-null-assertion" = "error"
+"@typescript-eslint/no-misused-new" = "error"
+"@typescript-eslint/no-namespace" = "error"
+"@typescript-eslint/no-non-null-asserted-optional-chain" = "error"
+"@typescript-eslint/no-require-imports" = "error"
+"@typescript-eslint/no-this-alias" = "error"
+"@typescript-eslint/no-unnecessary-type-constraint" = "error"
+"@typescript-eslint/no-unsafe-declaration-merging" = "error"
+"@typescript-eslint/no-unsafe-function-type" = "error"
+"@typescript-eslint/no-unused-expressions" = "error"
+"@typescript-eslint/no-unused-vars" = ["error", { argsIgnorePattern = "^_", varsIgnorePattern = "^_", caughtErrorsIgnorePattern = "^_", destructuredArrayIgnorePattern = "^_" }]
+"@typescript-eslint/no-wrapper-object-types" = "error"
+"@typescript-eslint/prefer-as-const" = "error"
+"@typescript-eslint/prefer-namespace-keyword" = "error"
+"@typescript-eslint/triple-slash-reference" = "error"
+
+"import/no-restricted-paths" = ["error", { zones = [
+  { target = "./src/core", from = ["./src/*/**"], except = ["**/src/core/**"], message = "This import goes against the layer order of scripts/code-shape/layer-order.json: `core` may import no other directory. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to." },
+  { target = "./src/rhi", from = ["./src/*/**"], except = ["**/src/rhi/**", "**/src/core/**"], message = "This import goes against the layer order of scripts/code-shape/layer-order.json: `rhi` may import `core`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to." },
+  { target = "./src/compiler", from = ["./src/*/**"], except = ["**/src/compiler/**", "**/src/core/**"], message = "This import goes against the layer order of scripts/code-shape/layer-order.json: `compiler` may import `core`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to." },
+  { target = "./src/runtime", from = ["./src/*/**"], except = ["**/src/runtime/**", "**/src/core/**", "**/src/rhi/**"], message = "This import goes against the layer order of scripts/code-shape/layer-order.json: `runtime` may import `core`, `rhi`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to." },
+  { target = "./src/language-service", from = ["./src/*/**"], except = ["**/src/language-service/**", "**/src/core/**", "**/src/compiler/**"], message = "This import goes against the layer order of scripts/code-shape/layer-order.json: `language-service` may import `core`, `compiler`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to." },
+  { target = "./src/debug", from = ["./src/*/**"], except = ["**/src/debug/**", "**/src/core/**", "**/src/compiler/**"], message = "This import goes against the layer order of scripts/code-shape/layer-order.json: `debug` may import `core`, `compiler`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to." },
+  { target = "./src/algorithms", from = ["./src/*/**"], except = ["**/src/algorithms/**", "**/src/core/**", "**/src/runtime/**"], message = "This import goes against the layer order of scripts/code-shape/layer-order.json: `algorithms` may import `core`, `runtime`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to." },
+  { target = "./src/random", from = ["./src/*/**"], except = ["**/src/random/**", "**/src/core/**", "**/src/runtime/**"], message = "This import goes against the layer order of scripts/code-shape/layer-order.json: `random` may import `core`, `runtime`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to." },
+  { target = "./src/cli", from = ["./src/*/**"], except = ["**/src/cli/**", "**/src/core/**", "**/src/compiler/**", "**/src/language-service/**", "**/src/runtime/**"], message = "This import goes against the layer order of scripts/code-shape/layer-order.json: `cli` may import `core`, `compiler`, `language-service`, `runtime`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to." },
+] }]
+
+[[lint.overrides]]
+files = ["**/*.test.ts"]
+rules = { "import/no-restricted-paths" = "off" }

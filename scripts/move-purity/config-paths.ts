@@ -3,7 +3,7 @@ import { finding, type Finding } from './finding.js';
 import { COMMENT_BASELINE, SIZE_BASELINE } from './outside-move.js';
 import type { Side } from './side-program.js';
 
-const CONFIG_NAMES = new Set(['eslint.config.mjs', 'bunfig.toml', 'package.json']);
+const CONFIG_NAMES = new Set(['bunfig.toml', 'package.json']);
 
 export function isPathKeyedConfig(path: string): boolean {
   const name = path.slice(path.lastIndexOf('/') + 1);

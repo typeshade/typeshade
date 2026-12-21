@@ -1,6 +1,6 @@
 // Verifies: Rule 11.13 (docs/language-design.md; traced in reqs/).
 // A failed local executor load must settle the whole reserved plan and its written residents.
-import { expect, it, vi } from 'vitest';
+import { afterAll, expect, it, vi } from 'vitest';
 import { fuseSlot } from './fuse-scope.js';
 import { createDevice } from '../runtime/device.js';
 import { callKernel, type KernelFace } from './host-kernel.js';
@@ -21,6 +21,11 @@ const copy: KernelFace = {
     layout: { k: 'a', n: null, st: 4, e: { k: 's', t: 'f32' } },
   })),
 };
+
+const installedPlanner = fuseSlot.planner;
+afterAll(() => {
+  fuseSlot.planner = installedPlanner;
+});
 
 let failedImport: Promise<never> | undefined;
 fuseSlot.planner = () =>
@@ -58,7 +63,7 @@ it('propagates a cached load failure after synchronous recording, releases scrat
       ),
     );
     const error = errors[0];
-    // Vitest wraps an import factory's error. Every consumer must receive that same rejection.
+    // Every consumer must receive that same rejection.
     expect(error).toHaveProperty('cause', failure.error);
     expect(errors.every((value) => value === error)).toBe(true);
     expect(await after).toBe('after the failed plan');

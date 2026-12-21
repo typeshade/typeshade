@@ -1,4 +1,4 @@
-import { expect, it, vi } from 'vitest';
+import { afterAll, expect, it, vi } from 'vitest';
 import { fuseSlot } from './fuse-scope.js';
 import { createDevice } from '../runtime/device.js';
 import { callKernel, type KernelFace } from './host-kernel.js';
@@ -20,6 +20,11 @@ const copy: KernelFace = {
     layout: { k: 'a', n: null, st: 4, e: { k: 's', t: 'f32' } },
   })),
 };
+
+const installedPlanner = fuseSlot.planner;
+afterAll(() => {
+  fuseSlot.planner = installedPlanner;
+});
 
 let failedImport: Promise<never> | undefined;
 fuseSlot.planner = () =>

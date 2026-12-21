@@ -263,9 +263,7 @@ describe('the reasons a range is refused, by text', () => {
         'src/a.test.ts': header + one,
         'src/b.test.ts': header + two,
       });
-      expect(kinds(checkMove(base, head, ALLOW))).toContain(
-        'test moved across a test group path',
-      );
+      expect(kinds(checkMove(base, head, ALLOW))).toContain('test moved across a test group path');
     },
   );
 

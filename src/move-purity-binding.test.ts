@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { BETA, tree } from './core/testing/move-purity-fixtures.js';
 import { checkMove, type MoveReport } from '../scripts/move-purity.js';
@@ -152,5 +150,4 @@ describe('the preamble and the file class (P6)', () => {
   it('keeps the runnable test roots equal to the trees that scripts/run-tests.ts runs', () => {
     expect(RUNNABLE_TEST_ROOTS.map((root) => root.replace(/\/$/, ''))).toEqual([...TEST_TREES]);
   });
-});
 });

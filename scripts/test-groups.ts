@@ -9,8 +9,6 @@
 // WebGL2-tier tests read the real `glContext` and failed. List such a file in `MOCKS`.
 export const MOCKS = [
   'src/fuse.test.ts',
-  'src/core/fuse-loading.test.ts',
-  'src/core/fuse-record-loading-invariants.test.ts',
   'src/core/host-entry-program-tiers.test.ts',
   'src/compiler/ts/host-entry-tiers.test.ts',
   'src/compiler/ts/host-kernel-made-gl.test.ts',

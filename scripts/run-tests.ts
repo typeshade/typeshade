@@ -2,7 +2,7 @@
 // Runs the test files of src/, scripts/ and examples/ (or the ones named), one `bun test` process
 // for each group of scripts/test-groups.ts. Exit code: the first failing group's, else 0.
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { testGroups } from './test-groups.js';
@@ -18,6 +18,11 @@ export function allTestFiles(root: string): string[] {
     }
   }
   return found.sort();
+}
+
+export function filesWithoutTests(junit: string): string[] {
+  const suites = junit.matchAll(/<testsuite name="([^"]*)" file="([^"]*)" tests="(\d+)"/g);
+  return [...suites].filter((m) => m[1] === m[2] && m[3] === '0').map((m) => m[1]!);
 }
 
 function option(args: string[], name: string): string | undefined {
@@ -40,8 +45,11 @@ if (import.meta.main) {
     if (files.length === 0) continue;
     const list = join(scratch, `${group.name}.txt`);
     writeFileSync(list, `${files.join('\n')}\n`);
+    const report = join(scratch, `${group.name}.xml`);
     const flags = [
       'test',
+      '--reporter=junit',
+      `--reporter-outfile=${report}`,
       `--timeout=${TIMEOUT_MS}`,
       `--parallel=${navigator.hardwareConcurrency}`,
       ...(group.isolate ? [] : ['--no-isolate']),
@@ -53,6 +61,9 @@ if (import.meta.main) {
     console.error(`run-tests: group ${group.name}, ${files.length} files`);
     const result = spawnSync(process.execPath, flags, { stdio: 'inherit' });
     if (result.status !== 0 && status === 0) status = result.status ?? 1;
+    const empty = filesWithoutTests(readFileSync(report, 'utf8'));
+    for (const file of empty) console.error(`run-tests: ${file} has no test`);
+    if (empty.length > 0 && status === 0) status = 1;
   }
   process.exit(status);
 }

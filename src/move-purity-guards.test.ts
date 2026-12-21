@@ -154,7 +154,7 @@ describe('a range may not change the checks (A6)', () => {
     'vitest.config.ts',
     'tsconfig.json',
     'tsconfig.tests.json',
-    'eslint.config.mjs',
+    'bunfig.toml',
     'package.json',
   ])('names %s as a path of the checks', (path) => {
     const report = checkMove(tree({ [path]: 'a\n' }), tree({ [path]: 'b\n' }));
