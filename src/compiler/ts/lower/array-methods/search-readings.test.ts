@@ -11,6 +11,10 @@ export function t(): f32 {
 `;
 
 const WRAPPED = 'const xs = [3000000000 | 0, 3000000001 | 0];';
+const unprovenOf = (name: string, shown: string): string =>
+  `The compiler cannot prove that the u32 bits and the TypeScript value of the elements of ` +
+  `"${name}" agree, so "${shown}" does not say which value it compares. Write u32(…) or ` +
+  `i32(…) around the elements of "${name}" to choose their value.`;
 const elementsOf = (name: string, shown: string): string =>
   `An element of "${name}" is 3000000000 on its u32 bits and -1294967296 in TypeScript, so ` +
   `"${shown}" does not say which value it compares. Write u32(…) or i32(…) around the ` +
@@ -120,7 +124,7 @@ describe('a search reads the elements that a store wrote, as "===" does', () => 
         const storeRefused = kind === 'i32' && store !== 'fill' ? [OUTSIDE_I32] : [];
         bothRefuse(program(`${declared} ${written}`, `xs.includes(${sought})`), 'TS8003', [
           ...storeRefused,
-          elementsOf('xs', 'xs.includes'),
+          kind === 'i32' ? unprovenOf('xs', 'xs.includes') : elementsOf('xs', 'xs.includes'),
         ]);
       });
     }
@@ -170,6 +174,21 @@ describe('a search reads the elements that a store wrote, as "===" does', () => 
         'const xs = [u32(0), u32(0)]; for (let i = 0; i < 2; i++) { xs[i] = u32(3000000000 | 0); }',
         'xs.indexOf(u32(3000000000)) === 0',
         filled(2, u32(3000000000 | 0)).indexOf(u32(3000000000)) === 0,
+      ],
+      [
+        'const xs = [i32(0), i32(0)]; xs.fill(i32(3000000000 | 0));',
+        'xs.includes(i32(-1294967296))',
+        filled(2, i32(3000000000 | 0)).includes(i32(-1294967296)),
+      ],
+      [
+        'const xs = [u32(0), u32(0)]; xs[1] = u32(3000000000 | 0);',
+        'xs.indexOf(u32(3000000000)) === 1',
+        stored([u32(0), u32(0)], 1, u32(3000000000 | 0)).indexOf(u32(3000000000)) === 1,
+      ],
+      [
+        'const xs = [i32(0), i32(0)]; for (let i = 0; i < 2; i++) { xs[i] = i32(3000000000 | 0); }',
+        'xs.lastIndexOf(i32(-1294967296)) === 1',
+        filled(2, i32(3000000000 | 0)).lastIndexOf(i32(-1294967296)) === 1,
       ],
       [
         'const xs = [u32(0), u32(0)]; xs.fill(u32(7));',

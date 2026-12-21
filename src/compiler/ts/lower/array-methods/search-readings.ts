@@ -27,7 +27,7 @@ export function refuseSearchReadings(
   const elements = elementTwoReadingsOf(site.receiver);
   if (elements !== undefined) {
     const what =
-      elements.unproven === true
+      elements.unproven === true || typeKey(site.value.type) === 'i32'
         ? `The compiler cannot prove that the u32 bits and the TypeScript value of the elements ` +
           `of "${site.recvText}" agree`
         : `An element of "${site.recvText}" is ${String(elements.u32)} on its u32 bits and ` +
