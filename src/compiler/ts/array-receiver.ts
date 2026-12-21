@@ -1,7 +1,11 @@
 import ts from 'typescript';
 import { isArrayConstructorExpression } from './lower/array-constructor/form.js';
-import { bare } from './object-reference/places.js';
+import { bare, fileFunction } from './object-reference/places.js';
 import { Reader, elementType, membersNamed } from './source-types.js';
+
+type Verdict = boolean | undefined;
+
+const ARRAY_RESULTS = new Set(['slice', 'map']);
 
 export function callsArrayMethod(callee: ts.PropertyAccessExpression, reader: Reader): boolean {
   const owns = receiverOwns(callee.name.text, callee.expression, reader, new Set());
@@ -15,7 +19,7 @@ function receiverOwns(
   receiver: ts.Expression,
   reader: Reader,
   seen: Set<ts.Node>,
-): boolean | undefined {
+): Verdict {
   const x = bare(receiver);
   if (seen.has(x)) return undefined;
   seen.add(x);
@@ -23,54 +27,89 @@ function receiverOwns(
     const owner = ts.findAncestor(x, (n) => ts.isClassLike(n));
     return owner === undefined ? undefined : declaresMember(owner, member, reader, new Set());
   }
-  if (arrayValued(x, reader, seen)) return false;
-  const type = reader.typeOf(x);
-  return type === undefined ? undefined : typeOwns(type, member, reader, new Set());
-}
-
-function arrayValued(x: ts.Expression, reader: Reader, seen: Set<ts.Node>): boolean {
-  if (ts.isArrayLiteralExpression(x) || isArrayConstructorExpression(x)) return true;
-  if (
-    ts.isCallExpression(x) &&
-    ts.isPropertyAccessExpression(x.expression) &&
-    x.expression.name.text === 'slice'
-  )
-    return receiverOwns('slice', x.expression.expression, reader, seen) === false;
-  if (!ts.isIdentifier(x)) return false;
+  if (ts.isArrayLiteralExpression(x) || isArrayConstructorExpression(x)) return false;
+  if (ts.isNewExpression(x))
+    return ts.isIdentifier(x.expression)
+      ? typeOwns(ts.factory.createTypeReferenceNode(x.expression.text), member, reader, new Set())
+      : undefined;
+  if (ts.isCallExpression(x)) return callOwns(x, member, reader, seen);
+  if (ts.isPropertyAccessExpression(x)) return fieldOwns(x.name.text, member, reader);
+  if (!ts.isIdentifier(x)) return undefined;
   const d = reader.declOf(x.text, x);
-  if (d === undefined || !ts.isVariableDeclaration(d) || d.type !== undefined) return false;
-  return d.initializer !== undefined && arrayValued(bare(d.initializer), reader, seen);
+  if (d === undefined || ts.isBindingElement(d)) return undefined;
+  if (d.type !== undefined) return typeOwns(d.type, member, reader, new Set());
+  if (!ts.isVariableDeclaration(d) || ts.isForOfStatement(d.parent.parent)) return undefined;
+  return d.initializer === undefined
+    ? undefined
+    : receiverOwns(member, d.initializer, reader, seen);
 }
 
-function typeOwns(
-  type: ts.TypeNode,
+function callOwns(
+  x: ts.CallExpression,
   member: string,
   reader: Reader,
   seen: Set<ts.Node>,
-): boolean | undefined {
+): Verdict {
+  const f = fileFunction(x, reader.sourceFile);
+  if (f !== undefined)
+    return f.type === undefined ? undefined : typeOwns(f.type, member, reader, new Set());
+  const callee = x.expression;
+  if (!ts.isPropertyAccessExpression(callee) || !ARRAY_RESULTS.has(callee.name.text))
+    return undefined;
+  const array = receiverOwns(callee.name.text, callee.expression, reader, seen) === false;
+  return array ? false : undefined;
+}
+
+function fieldOwns(field: string, member: string, reader: Reader): Verdict {
+  const verdicts = membersNamed(field, reader.sourceFile).map((m): Verdict => {
+    if (ts.isMethodDeclaration(m) || ts.isMethodSignature(m)) return undefined;
+    const type = (m as ts.PropertyDeclaration).type;
+    return type === undefined ? undefined : typeOwns(type, member, reader, new Set());
+  });
+  if (verdicts.length === 0 || verdicts.includes(undefined)) return undefined;
+  return verdicts.every((v) => v === verdicts[0]) ? verdicts[0] : undefined;
+}
+
+type Named = ts.ClassLikeDeclaration | ts.InterfaceDeclaration | ts.TypeAliasDeclaration;
+
+function typeOwns(type: ts.TypeNode, member: string, reader: Reader, seen: Set<ts.Node>): Verdict {
   if (elementType(type) !== undefined) return false;
   let at = type;
   while (ts.isParenthesizedTypeNode(at)) at = at.type;
   if (ts.isTypeLiteralNode(at)) return declaresMember(at, member, reader, seen);
   if (!ts.isTypeReferenceNode(at) || !ts.isIdentifier(at.typeName)) return undefined;
   const name = at.typeName.text;
-  const declarations = reader.sourceFile.statements.filter(
-    (st): st is ts.ClassDeclaration | ts.InterfaceDeclaration | ts.TypeAliasDeclaration =>
-      (ts.isClassDeclaration(st) ||
-        ts.isInterfaceDeclaration(st) ||
-        ts.isTypeAliasDeclaration(st)) &&
-      st.name?.text === name,
-  );
-  if (declarations.length === 0) return imports(name, reader.sourceFile) ? undefined : false;
-  const verdicts = declarations.map((d) =>
-    ts.isTypeAliasDeclaration(d)
-      ? seen.has(d)
-        ? undefined
-        : (seen.add(d), typeOwns(d.type, member, reader, seen))
-      : declaresMember(d, member, reader, seen),
-  );
+  const { declarations, other } = declarationsNamed(name, reader.sourceFile);
+  if (other || imports(name, reader.sourceFile)) return undefined;
+  if (declarations.length === 0) return false;
+  const verdicts = declarations.map((d): Verdict => {
+    if (!ts.isTypeAliasDeclaration(d)) return declaresMember(d, member, reader, seen);
+    if (seen.has(d)) return undefined;
+    seen.add(d);
+    return typeOwns(d.type, member, reader, seen);
+  });
   if (verdicts.includes(true)) return true;
   return verdicts.includes(undefined) ? undefined : false;
+}
+
+function declarationsNamed(
+  name: string,
+  sourceFile: ts.SourceFile,
+): { readonly declarations: readonly Named[]; readonly other: boolean } {
+  const declarations: Named[] = [];
+  let other = false;
+  const visit = (n: ts.Node): void => {
+    if (
+      (ts.isClassLike(n) || ts.isInterfaceDeclaration(n) || ts.isTypeAliasDeclaration(n)) &&
+      n.name?.text === name
+    )
+      declarations.push(n);
+    else if ((ts.isTypeParameterDeclaration(n) || ts.isEnumDeclaration(n)) && n.name.text === name)
+      other = true;
+    ts.forEachChild(n, visit);
+  };
+  visit(sourceFile);
+  return { declarations, other };
 }
 
 function declaresMember(
@@ -78,14 +117,14 @@ function declaresMember(
   member: string,
   reader: Reader,
   seen: Set<ts.Node>,
-): boolean | undefined {
+): Verdict {
   if (seen.has(owner)) return undefined;
   seen.add(owner);
   const own = (m: ts.Node): boolean =>
     m.parent === owner || (ts.isParameter(m) && m.parent.parent === owner);
   if (membersNamed(member, reader.sourceFile).some(own)) return true;
   if (ts.isTypeLiteralNode(owner)) return false;
-  let verdict: boolean | undefined = false;
+  let verdict: Verdict = false;
   for (const clause of owner.heritageClauses ?? []) {
     for (const base of clause.types) {
       const inherited = ts.isIdentifier(base.expression)
