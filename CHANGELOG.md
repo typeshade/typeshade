@@ -382,6 +382,8 @@ format: 'rgba8unorm' }, smooth: { magFilter: 'linear' } } })`. Bundle budgets se
 
 ### Changed
 
+- **Bun 1.4.4 to 1.5.0** (`.bun-version`). The toolchain changes only; no source file changes. Bun 1.5.0 compresses with other libraries, so each gzip number of `bun scripts/bundle-boundary.ts` falls on the same tree. Measured on one tree, Linux, gzip bytes, 1.4.4 to 1.5.0: `typeshade/runtime` 119,544 to 118,559, split initial 70,554 to 70,085, split total 124,822 to 124,088; `typeshade/emit` 136,190 to 135,215; `typeshade/fuse` 132,668 to 131,753, split initial 18,200 to 18,164, split total 132,271 to 131,317; `typeshade/algorithms` 73,426 to 72,668, split initial 70,709 to 70,169, split total 72,448 to 71,930; `typeshade/random` 54,505 to 53,717, split initial 53,588 to 53,062, split total 53,999 to 53,478. No budget rises and `scripts/bundle-budget.json` is not edited. Records that name Bun 1.4.4 stay as the measurements of their date.
+
 - **A page that imports only `createDevice` carries no fuse planner** (change 0196). A page with no
   fuse planner installed runs every scope in order, through `src/core/fuse-inorder.ts`, for
   `device.fuse()`, `device.chunk()` and `fuse()`. The bits are the planned scope's (Rule 11.13).
