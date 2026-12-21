@@ -184,6 +184,7 @@ import { settleMadeArray } from './made-array/settle.js';
 import { pushDiag } from './push-diag.js';
 import type { ClassFunction, Receiver } from './class-methods/model.js';
 import { registerClassCopy } from './class-methods/model.js';
+import { resourceStructsOf } from './function/resource-structs.js';
 
 export function lowerSourceFunctions(
   sourceFile: SourceFile,
@@ -2174,18 +2175,4 @@ function fillFunctionBodyNow(
       );
     }
   }
-}
-
-function resourceStructsOf(
-  bindings: readonly BindingDecl[],
-  vars: readonly ModuleVarDecl[],
-): Set<string> {
-  const out = new Set<string>();
-  const see = (t: ShaderType): void => {
-    if (t.kind === 'struct') out.add(t.name);
-    else if (t.kind === 'array') see(t.elem);
-  };
-  for (const b of bindings) see(b.type);
-  for (const v of vars) see(v.type);
-  return out;
 }
