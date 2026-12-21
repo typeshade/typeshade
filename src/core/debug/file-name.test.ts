@@ -67,7 +67,7 @@ describe('normalizeFileName agrees with TypeScript', () => {
     // kept as given on a span: the table is the normal form, and 7.1 resolves it to the same file.
     expect(normalizeFileName(name)).toBe(expected);
     const tsName = parseSourceFile(name, '', ScriptKind.TS).fileName;
-    expect(tsName).toBe(posix.resolve(process.cwd(), expected));
+    expect<unknown>(tsName).toBe(posix.resolve(process.cwd(), expected));
   });
 
   it('is idempotent, so normalizing an already-normalized span name is safe', () => {

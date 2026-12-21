@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createFileSystem } from 'typescript/fs';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from '../compile.js';
 import { apiChildProcesses, killApiChildProcesses } from './api-child-processes.js';
 import { withConfiguredProject } from './configured-project.js';

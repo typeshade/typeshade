@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { packageIdOf } from './package-identity.js';
 
 const manifest = (version?: string): string => JSON.stringify({ name: 'lib', version });

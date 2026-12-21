@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import type { Node } from 'typescript/ast';
 import { parseSourceFile } from '../program/source-file.js';
 import { isShorthandProperty } from './shorthand-property.js';

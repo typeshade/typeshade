@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'bun:test';
 import { exitCodeOf, importSpecifiersOf } from './bundle-boundary.js';
 import { closeParser, parseText } from './bundle-boundary/parse.js';
 

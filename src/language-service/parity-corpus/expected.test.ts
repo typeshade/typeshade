@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import type { ParityDifference } from './compare.js';
 import { staleExpected, subtractExpected, type ExpectedDifference } from './expected.js';
 

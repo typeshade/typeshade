@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { countRequests, requestTotal } from '../../../testing/typescript-api-handles.js';
 import { withSourceUnit } from '../program/compile-unit.js';
 import { withSharedApi } from '../program/session.js';

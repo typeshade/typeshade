@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { apiChildProcesses, killApiChildProcesses } from './api-child-processes.js';
 import { withSharedApi } from './session.js';
 
@@ -18,10 +18,10 @@ describe('killApiChildProcesses', () => {
       withSharedApi((api) => api);
       waitFor(() => apiChildProcesses().includes(decoy.pid!));
       const before = apiChildProcesses();
-      expect(before).toContain(decoy.pid);
+      expect<unknown>(before).toContain(decoy.pid);
       expect(before).toHaveLength(2);
       killApiChildProcesses();
-      expect(apiChildProcesses()).toEqual([decoy.pid]);
+      expect<unknown>(apiChildProcesses()).toEqual([decoy.pid]);
       expect(() => withSharedApi((api) => api.createSourceFile('/dead.ts', 'let x;'))).toThrow();
       const live = withSharedApi((api) => api.createSourceFile('/live.ts', 'let x;'));
       expect(live.sourceFile.text).toBe('let x;');

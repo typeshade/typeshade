@@ -1,5 +1,5 @@
 import type { API } from 'typescript/sync';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { SnapshotPool, type Pooled } from './snapshot-pool.js';
 
 const api = (): API => ({}) as API;

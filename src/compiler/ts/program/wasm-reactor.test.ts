@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { instantiateWasm } from 'typescript/wasm';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'bun:test';
 import { bothHalves } from '../../../testing/both-halves.js';
 import { initCompiler } from '../../../wasm.js';
 import { compile } from '../compile.js';

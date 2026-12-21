@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from '../compile.js';
 import { compileTsProgram } from '../source-file.js';
 import { apiChildProcesses, killApiChildProcesses } from './api-child-processes.js';

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import {
   countRequests,
   heldSnapshots,
@@ -17,7 +17,7 @@ describe('withSourceUnit', () => {
     withSourceUnit('a.shade.ts', SHADER, (unit) => {
       expect(unit.hostName).toBe('a.shade.ts');
       expect(unit.programName).toBe(programNameOf('a.shade.ts'));
-      expect(unit.sourceFile.fileName).toBe(unit.programName);
+      expect<unknown>(unit.sourceFile.fileName).toBe(unit.programName);
       expect(unit.sourceFile.text).toBe(SHADER);
     });
   });
@@ -25,7 +25,7 @@ describe('withSourceUnit', () => {
   it('reads no syntax error from a valid text and one from a broken text', () => {
     expect(withSourceUnit('ok.ts', SHADER, (unit) => unit.syntaxErrors)).toEqual([]);
     const broken = withSourceUnit('bad.ts', 'let x = ;', (unit) => unit.syntaxErrors);
-    expect(broken.map((d) => d.fileName)).toEqual([programNameOf('bad.ts')]);
+    expect<unknown>(broken.map((d) => d.fileName)).toEqual([programNameOf('bad.ts')]);
   });
 
   it('opens one snapshot, reads the tree and the syntax errors, and releases it in four requests', () => {

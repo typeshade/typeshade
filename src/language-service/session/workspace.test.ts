@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { Workspace } from './workspace.js';
 
 const text = (n: number): string => `"use typeshade";\nexport const k = ${String(n)}\n`;

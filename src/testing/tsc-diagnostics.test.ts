@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ModuleKind, ModuleResolutionKind } from 'typescript/sync';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'bun:test';
 import { tscDiagnostics } from './tsc-diagnostics.js';
 
 const dir = mkdtempSync(join(tmpdir(), 'typeshade-tsc-diagnostics-'));

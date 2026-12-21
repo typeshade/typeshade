@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { configureVite } from './vite-config.js';
 
 const CONFIG = `import { defineConfig } from 'vite';

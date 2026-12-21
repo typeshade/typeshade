@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { AMBIENT_LIB_URI, AMBIENT_PROGRAM_PATH, ProgramPaths } from './program-paths.js';
 
 describe('the program paths of a session', () => {

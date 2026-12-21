@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { ISOLATED_OPTIONS, withInMemoryProject } from './in-memory-program.js';
 import { withSharedApi } from './session.js';
 import { heldSnapshots } from '../../../testing/typescript-api-handles.js';
@@ -10,7 +10,7 @@ describe('withInMemoryProject', () => {
     const rootNames = withInMemoryProject(FILES, ISOLATED_OPTIONS, ({ program }) =>
       program.getRootFileNames(),
     );
-    expect(rootNames).toEqual(['/memory/main.ts']);
+    expect<unknown>(rootNames).toEqual(['/memory/main.ts']);
   });
 
   it('disposes its snapshot after the callback returns', () => {

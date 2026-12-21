@@ -96,7 +96,7 @@ describe("TypeScript's readings of the tags of a function declaration", () => {
         '%s gives the @see of every declaration the url and the text of its link node, in order',
         (_, tags) => {
           expect(reading.seeOfDeclarations.length).toBeGreaterThan(0);
-          expect(linksOf(tags)).toEqual(reading.seeOfDeclarations);
+          expect<unknown>(linksOf(tags)).toEqual(reading.seeOfDeclarations);
         },
       );
     });

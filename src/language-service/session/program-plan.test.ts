@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { SHADE_DTS } from '../ambient.js';
 import { LanguageSession } from './language-session.js';
 import { AMBIENT_PROGRAM_PATH } from './program-paths.js';

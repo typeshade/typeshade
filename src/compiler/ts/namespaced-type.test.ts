@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import type { Identifier, TypeReferenceNode } from 'typescript/ast';
 import { isIdentifier, isQualifiedName, isTypeAliasDeclaration } from 'typescript/ast/is';
 import { parseSourceFile } from './program/source-file.js';
