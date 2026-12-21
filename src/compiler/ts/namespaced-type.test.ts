@@ -29,4 +29,10 @@ describe('declaresNamespacedType', () => {
     const text = 'export {};\nmodule global { namespace N { interface Z {} } }\ntype T = N.Z;';
     expect(declaresNamespacedType(pathOfLastAlias(text))).toBe(false);
   });
+
+  it('reads no global augmentation from a declared module that spells its keyword', () => {
+    const text =
+      'export {};\ndeclare module global { namespace N { interface Z {} } }\ntype T = N.Z;';
+    expect(declaresNamespacedType(pathOfLastAlias(text))).toBe(false);
+  });
 });

@@ -40,12 +40,19 @@ function declaresType(
   );
 }
 
+const spellsKeyword = (stmt: ModuleDeclaration): boolean => {
+  const sourceFile = stmt.getSourceFile();
+  const afterModifiers = stmt.modifiers?.end ?? stmt.getStart(sourceFile);
+  return sourceFile.text.slice(afterModifiers, stmt.name.getStart(sourceFile)).trim() !== '';
+};
+
 const isGlobalAugmentation = (stmt: Statement): stmt is ModuleDeclaration =>
   isModuleDeclaration(stmt) &&
   stmt.keyword === SyntaxKind.ModuleKeyword &&
   (stmt.modifiers?.some((m) => m.kind === SyntaxKind.DeclareKeyword) ?? false) &&
   isIdentifier(stmt.name) &&
-  stmt.name.text === 'global';
+  stmt.name.text === 'global' &&
+  !spellsKeyword(stmt);
 
 export function declaresNamespacedType(path: readonly Identifier[]): boolean {
   const first = path[0];
