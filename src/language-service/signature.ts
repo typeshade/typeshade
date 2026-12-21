@@ -1,5 +1,7 @@
 import ts from 'typescript';
 import { STAGE_CALLEES } from '../compiler/ts/stage-call.js';
+import type { CompileTsSourceResult } from '../compiler/ts/source-file.js';
+import { builtinSignatureHelp } from './signature/builtin-help.js';
 import type { TypeshadeSignatureHelp } from './types.js';
 
 function callAround(
@@ -41,10 +43,23 @@ export function getSignatureHelp(
   languageService: ts.LanguageService,
   uri: string,
   offset: number,
+  analysis: CompileTsSourceResult,
 ): TypeshadeSignatureHelp | undefined {
   const items = languageService.getSignatureHelpItems(uri, offset, undefined);
   if (!items) return undefined;
   if (isStageCall(languageService, uri, items.applicableSpan.start)) return undefined;
+  const found = callAround(languageService, uri, items.applicableSpan.start);
+  const checker = languageService.getProgram()?.getTypeChecker();
+  if (found?.symbol !== undefined && checker !== undefined && !ts.isDecorator(found.call.parent)) {
+    const builtin = builtinSignatureHelp(
+      checker,
+      found.sourceFile,
+      analysis,
+      { call: found.call, symbol: found.symbol },
+      items,
+    );
+    if (builtin !== undefined) return builtin;
+  }
   return {
     signatures: items.items.map((item) => {
       const labels = item.parameters.map((p) => ts.displayPartsToString(p.displayParts));
