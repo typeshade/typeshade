@@ -9,7 +9,7 @@ const COMPONENTS = [
 ] as const;
 
 function extremum(name: 'min' | 'max', pick: string): FormTexts {
-  const general = triple(name, 'fiu32_f16', ['a', 'b'], {
+  const { [`${name}(T, T)`]: _generic, ...general } = triple(name, 'fiu32_f16', ['a', 'b'], {
     params: ['The first value to compare.', 'The second value to compare.'],
     returns: `${pick} of \`a\` and \`b\`.`,
   });
