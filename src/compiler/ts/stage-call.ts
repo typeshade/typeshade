@@ -35,6 +35,7 @@ import {
   isNamespaceImport,
   isObjectLiteralExpression,
   isSourceFile,
+  isSpreadAssignment,
   isStringLiteral,
   isVariableDeclaration,
   isVariableStatement,
@@ -154,15 +155,8 @@ function place<T extends Node>(node: T, range: TextRange, parent: Node): T {
 export function stageDeclarationOf(sc: StageCall): FunctionDeclaration {
   const known = declarations.get(sc.statement);
   if (known !== undefined) return known;
-  const modifiers = sc.exported
-    ? [
-        place(
-          ts.factory.createModifier(SyntaxKind.ExportKeyword),
-          sc.statement.modifiers![0]!,
-          sc.statement,
-        ),
-      ]
-    : undefined;
+  const exportKeyword = sc.statement.modifiers?.find((m) => m.kind === SyntaxKind.ExportKeyword);
+  const modifiers = exportKeyword === undefined ? undefined : [exportKeyword];
   let body: Block;
   if (isBlock(sc.fn.body)) body = sc.fn.body;
   else {
@@ -203,7 +197,7 @@ function attributeOf(callee: StageCallee, size: Expression | undefined, sf: Sour
 function optionsSentence(options: Expression, sf: SourceFile): string {
   const props = isObjectLiteralExpression(options) ? options.properties : [];
   const key = (p: ObjectLiteralElementLike): string | undefined =>
-    p.name !== undefined && (isIdentifier(p.name) || isStringLiteral(p.name))
+    !isSpreadAssignment(p) && (isIdentifier(p.name) || isStringLiteral(p.name))
       ? p.name.text
       : undefined;
   const written = props.some((p) => key(p) === 'diagnostic')

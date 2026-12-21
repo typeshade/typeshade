@@ -1,4 +1,5 @@
 import type { ArrowFunction, FunctionExpression, Node, PropertyDeclaration } from 'typescript/ast';
+import { isClassLikeDeclaration } from 'typescript/ast/is';
 import type { StructField } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { structT } from '../../../core/ir/types.js';
@@ -181,17 +182,15 @@ export function collectInstanceField(
   }
   if (!build.claimField(memberName, member.name)) return;
   if (!build.claimKind(memberName, 'field', member.name, memberName)) return;
+  const owner = member.parent;
+  if (!isClassLikeDeclaration(owner)) return;
   if (isPrivateName(memberName)) {
-    build.privateFields.set(emittedMemberName(memberName), {
-      written: memberName,
-      owner: member.parent,
-    });
+    build.privateFields.set(emittedMemberName(memberName), { written: memberName, owner });
   }
-  if (isReadonlyMember(member))
-    build.readonlyFields.set(emittedMemberName(memberName), member.parent);
+  if (isReadonlyMember(member)) build.readonlyFields.set(emittedMemberName(memberName), owner);
   const access = keywordAccessOf(member);
   if (access !== undefined) {
-    build.restrictedFields.set(emittedMemberName(memberName), { access, owner: member.parent });
+    build.restrictedFields.set(emittedMemberName(memberName), { access, owner });
   }
   const field: StructField = { name: emittedMemberName(memberName), type };
   setEntryAttributes(field, member, type, sourceFile, diagnostics, unknownAttribute);
