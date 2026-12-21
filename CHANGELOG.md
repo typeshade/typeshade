@@ -581,6 +581,7 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
 
 ### Fixed
 
+- **No whole struct or array copy from LICM or the small-function inliner** (#2358, item 2; Rule 8.28). LICM no longer hoists a whole struct or fixed-size array out of a loop, and the small-function inliner reads a struct or array argument that is a place (a member or index chain over a parameter or variable, with plain indices) in place, where it copied it into a local. The copy stays where the body assigns the parameter, where an index is any other expression, and where the statement has an effect. `rt-renderer-class` fragment GLSL: 9 whole struct or array copies to 0, 13,279 to 12,998 bytes. These are counts of emitted text, not times; the ANGLE D3D11 link time is not measured. Bundle budgets (OD-18), gzip bytes, each set to the measured number under `scripts/bundle-ceiling.json`, which is not edited: `typeshade/emit` bytes, split initial and split total 136,195 to 136,218.
 - **A `Buffer` or a texture of one GPU device given to a draw or an entry of another is refused,
   where it drew nothing** (#1267, Rule 11.8, Rule 12.5). A `Buffer` of `device.array()` bound in a
   `draw()` or a `dispatch()` of a runtime on another GPU device (a `Device` opened before `runtime()`,
