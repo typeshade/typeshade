@@ -14,7 +14,7 @@
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { format, resolveConfig } from 'prettier';
+import { formatText } from '../../scripts/format-text.js';
 import { exampleText, HOSTS_DIR, SHADE_EXT } from '../_shade.js';
 import type { HostExample } from '../_shared.js';
 import { HOST_ORDER } from './_order.js';
@@ -75,7 +75,7 @@ import type { HostExample } from '../_shared.js';
  *  kernel calls fused into one dispatch. */
 export const hostExamples: readonly HostExample[] = ${JSON.stringify(records, null, 2)};
 `;
-  return format(text, { ...(await resolveConfig(REGISTRY)), filepath: REGISTRY });
+  return formatText(text, REGISTRY);
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

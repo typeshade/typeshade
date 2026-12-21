@@ -8,7 +8,7 @@
 // no real `codebase-memory-mcp`: the graph mode is tested through fake dependencies.
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { check, resolveConfig } from 'prettier';
+import { formatText } from './format-text.js';
 import { execFileSync, spawnSync } from 'node:child_process';
 import {
   copyFileSync,
@@ -969,8 +969,7 @@ describe('scope:backtest --collect writes the corpus as prettier formats it', ()
     await appendCases(file, [appended]);
 
     const next = readFileSync(file, 'utf8');
-    const options = (await resolveConfig(file)) ?? {};
-    expect(await check(next, { ...options, filepath: file })).toBe(true);
+    expect(formatText(next, file) === next).toBe(true);
     const oldCases = (JSON.parse(old) as { cases: Case[] }).cases;
     const newCases = (JSON.parse(next) as { cases: Case[] }).cases;
     expect(newCases).toHaveLength(oldCases.length + 1);

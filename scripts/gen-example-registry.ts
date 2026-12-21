@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { format, resolveConfig } from 'prettier';
+import { formatText } from './format-text.js';
 import { GALLERY_DIR, SHADE_EXT } from '../examples/_example-file.js';
 import { readGroups, readManifest } from '../examples/_manifest.js';
 import { discoverExamples, type DiscoveredExample } from '../examples/_scan.js';
@@ -68,7 +68,7 @@ export const examples: readonly ShaderExample[] = [
 ${names}
 ];
 `;
-  return format(text, { ...(await resolveConfig(ROOT_INDEX)), filepath: ROOT_INDEX });
+  return formatText(text, ROOT_INDEX);
 }
 
 /** The ids of the gallery directories (change 0145, amendment A2), each checked: it holds the

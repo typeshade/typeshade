@@ -1,6 +1,6 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { format, resolveConfig } from 'prettier';
+import { formatText } from '../format-text.js';
 import { encodeLiteral, type EvidenceLiteral } from './literals.js';
 import { SEGMENT_SEPARATOR } from './segments.js';
 import type { SegmentResult } from './types.js';
@@ -61,8 +61,7 @@ export async function applyWrite(
       const original = readFileSync(full, 'utf8');
       originals.set(file, original);
       const rewritten = rewriteText(original, results).text;
-      const config = (await resolveConfig(full)) ?? {};
-      writeFileSync(full, await format(rewritten, { ...config, filepath: full }));
+      writeFileSync(full, formatText(rewritten, full));
     }
     const after = verify(root);
     if (after.length > 0) throw new Error(after.join('\n'));

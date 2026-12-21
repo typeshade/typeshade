@@ -24,7 +24,7 @@
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { format, resolveConfig } from 'prettier';
+import { formatText } from './format-text.js';
 import { hostFace } from '../src/compiler/ts/host-face.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -121,10 +121,7 @@ export async function bakeCommonModule(
   // `index.ts` is checked by `format:check` as every source file is; the generated module and the
   // declarations are not (`.prettierignore`), as a host view is not.
   const indexFile = join(ROOT, module.dir, 'index.ts');
-  const index = await format(lines.join('\n'), {
-    ...(await resolveConfig(indexFile)),
-    filepath: indexFile,
-  });
+  const index = formatText(lines.join('\n'), indexFile);
   return {
     face,
     view,

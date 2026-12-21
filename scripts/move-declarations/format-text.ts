@@ -1,5 +1,4 @@
 import ts from 'typescript';
-import { format } from 'prettier';
 import { analyzeSource } from '../move-purity/units.js';
 import type { Workspace } from './workspace.js';
 
@@ -19,8 +18,7 @@ export async function formatKeepingUnits(
   path: string,
   text: string,
 ): Promise<Formatted> {
-  const options = await workspace.formatOptions(path);
-  const result = await format(text, { ...options, filepath: path });
+  const result = workspace.format(path, text);
   const before = hashesOf(path, text);
   const after = hashesOf(path, result);
   const reflowed = before.flatMap((hash, index) => (after[index] === hash ? [] : [index]));

@@ -44,7 +44,7 @@
 
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
-import { format as prettierFormat, resolveConfig } from 'prettier';
+import { formatText } from './format-text.js';
 import {
   COVERAGE_ROWS,
   ESCAPE_HATCHES,
@@ -1059,8 +1059,7 @@ export function renderAppendix(rows: readonly Row[]): string {
  *  Appendix C block of the design document, which is not in .prettierignore; the generated table is
  *  not formatted (see `render`). */
 export async function format(text: string, file: string = DESIGN): Promise<string> {
-  const config = (await resolveConfig(join(ROOT, file))) ?? {};
-  return prettierFormat(text, { ...config, parser: 'markdown' });
+  return formatText(text, join(ROOT, file.endsWith('.md') ? file : `${file}.md`));
 }
 
 /** The design document with the lines between its two markers replaced. The markers stay byte for byte. */
