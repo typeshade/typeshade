@@ -61,37 +61,7 @@ import { makeDiagnostic } from './diagnostic.js';
 import { TS_CODES } from './codes.js';
 import { writesUndefinedUnion } from './optional.js';
 import { isShorthandProperty } from './syntax/shorthand-property.js';
-
-interface Tracked {
-  readonly name: string;
-}
-
-type State = ReadonlySet<Tracked> | null;
-
-interface Target {
-  readonly label: string | undefined;
-  readonly loop: boolean;
-  readonly breaks: State[];
-  readonly continues: State[];
-}
-
-const join = (a: State, b: State): State => {
-  if (a === null) return b;
-  if (b === null) return a;
-  const out = new Set<Tracked>();
-  for (const t of a) if (b.has(t)) out.add(t);
-  return out;
-};
-
-const joinAll = (states: readonly State[]): State =>
-  states.reduce<State>((acc, s) => join(acc, s), null);
-
-const add = (s: State, t: Tracked): State => {
-  if (s === null) return s;
-  const out = new Set(s);
-  out.add(t);
-  return out;
-};
+import { join, joinAll, add, type Tracked, type State, type Target } from './definite/states.js';
 
 export function checkDefiniteAssignment(
   sourceFile: SourceFile,
