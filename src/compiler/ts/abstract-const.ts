@@ -93,6 +93,7 @@ import { builtinReadingsOf } from './abstract-const/builtin-readings.js';
 import * as flow from './abstract-const/reaching.js';
 import { heldWraps, readsNegativeAsWgsl } from './abstract-const/held-use.js';
 import { declarationOf } from './abstract-const/declaration-of.js';
+import { typedNode } from './abstract-const/typed-node.js';
 import { divisionEdits as buildDivisionEdits } from './remedies/candidates.js';
 import { NO_DIVISION } from './remedies/contracts.js';
 import type {
@@ -1770,18 +1771,6 @@ export function declaredWithoutType(id: ts.Identifier): boolean {
     ts.isVariableDeclaration(d) &&
     writtenTypeText(d, id.getSourceFile()) === undefined
   );
-}
-
-function typedNode(node: ts.Expression): boolean {
-  const n = skipParenNodes(node);
-  if (ts.isCallExpression(n) && ts.isIdentifier(n.expression)) {
-    return /^(i32|u32|f32|vec[234][iuf]?)$/.test(n.expression.text);
-  }
-  if (ts.isIdentifier(n)) {
-    const d = declarationOf(n.text, n);
-    return d !== undefined && writtenTypeText(d, n.getSourceFile()) !== undefined;
-  }
-  return false;
 }
 
 function walkDeclarationOf(name: string, at: ts.Node): WalkDeclaration | undefined {
