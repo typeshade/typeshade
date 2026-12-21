@@ -58,8 +58,10 @@ export const MATH_UNARY_FORM_TEXTS: FormTexts = {
     returns: 'The largest integer that is not greater than `x`. Its type is the type of `x`.',
   },
   'fround(number)': {
-    params: ['The value to round to `f32`. A number of any type.'],
-    returns: 'The `f32` nearest to `x`.',
+    params: [
+      'The value to round to `f32` precision. An `f32`, `f64`, `i32`, `u32` or `bool` scalar.',
+    ],
+    returns: '`x` rounded to `f32` precision. Its type is the type of `x`.',
   },
   'log(number)': {
     params: ['A positive value. An `f32` scalar.'],
