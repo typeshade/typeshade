@@ -3,6 +3,7 @@ import { MATH_FN_ARITY, LANG_CONST } from '../../compiler/ts/math-alias.js';
 import { MATH_ARG_SPECS } from '../../compiler/ts/lower/math-args.js';
 import { isRemovedCall } from '../../compiler/ts/removed-names.js';
 import { FUNCTION_DOCS, CONSTANT_DOCS } from '../docs.js';
+import { parameterList } from '../docs/parameter-names/index.js';
 import { renderJSDoc } from './type-docs.js';
 import { GENERATED } from './generated-builtins.js';
 import { MAT_ARITIES } from './matrix-types.js';
@@ -13,7 +14,7 @@ const FREE_MATH_NAMES = Object.keys(MATH_FN_ARITY).filter(
 );
 
 function vec64Reduction(name: string, arity: 1 | 2): string {
-  const params = Array.from({ length: arity }, (_, i) => `a${i}: T`).join(', ');
+  const params = parameterList(name, Array<string>(arity).fill('T'));
   return (
     `declare function ${name}<T extends Numeric | Vec64Any>(${params}): ` +
     `T extends Vec64Any ? f64 : number`
@@ -28,8 +29,9 @@ function broadcastSignature(name: string): string {
     .flatMap((elem) =>
       VEC_ARITIES.map((n) => {
         const v = vecTypeName(elem, n);
-        const same = elem === 'f64' ? [`declare function ${name}(a: ${v}, b: ${v}): ${v}`] : [];
-        return [...same, `declare function ${name}(a: ${v}, b: number): ${v}`];
+        const same =
+          elem === 'f64' ? [`declare function ${name}(${parameterList(name, [v, v])}): ${v}`] : [];
+        return [...same, `declare function ${name}(${parameterList(name, [v, 'number'])}): ${v}`];
       }),
     )
     .flat()
@@ -38,17 +40,17 @@ function broadcastSignature(name: string): string {
 
 function mixSignature(): string {
   const vectorWithScalar = (v: string): string =>
-    `declare function mix(a: ${v}, b: ${v}, t: number): ${v}`;
+    `declare function mix(${parameterList('mix', [v, v, 'number'])}): ${v}`;
   return [
     ...F32_VEC_TYPE_NAMES.map(vectorWithScalar),
     ...VEC64_TYPE_NAMES.map(vectorWithScalar),
     ...(GENERATED.has('mix') ? [] : [scalarMathOverload('mix', 3)]),
-    'declare function mix<T extends Numeric>(a: T, b: T, t: T): T',
+    `declare function mix<T extends Numeric>(${parameterList('mix', ['T', 'T', 'T'])}): T`,
   ].join('\n');
 }
 
 function scalarMathOverload(name: string, arity: number): string {
-  const params = Array.from({ length: arity }, (_, i) => `a${i}: number`).join(', ');
+  const params = parameterList(name, Array<string>(arity).fill('number'));
   return `declare function ${name}(${params}): number`;
 }
 
@@ -56,42 +58,43 @@ const SPECIAL_MATH_SIGNATURES: Readonly<Record<string, string>> = {
   dot: vec64Reduction('dot', 2),
   distance: vec64Reduction('distance', 2),
   length: vec64Reduction('length', 1),
-  normalize: 'declare function normalize<T extends Numeric | Vec64Any>(a: T): T',
-  cross: 'declare function cross(a: vec3, b: vec3): vec3',
+  normalize: `declare function normalize<T extends Numeric | Vec64Any>(${parameterList('normalize', ['T'])}): T`,
+  cross: `declare function cross(${parameterList('cross', ['vec3', 'vec3'])}): vec3`,
   mix: mixSignature(),
   min: broadcastSignature('min'),
   max: broadcastSignature('max'),
   mod: [
     scalarMathOverload('mod', 2),
     broadcastSignature('mod'),
-    'declare function mod<T extends Numeric>(a0: T, a1: T): T',
+    `declare function mod<T extends Numeric>(${parameterList('mod', ['T', 'T'])}): T`,
   ].join('\n'),
   transpose: [
     ...MAT_ARITIES.flatMap((cols) =>
-      MAT_ARITIES.map(
-        (rows) => `declare function transpose(m: mat${cols}x${rows}): mat${rows}x${cols}`,
-      ),
+      MAT_ARITIES.map((rows) => {
+        const params = parameterList('transpose', [`mat${cols}x${rows}`]);
+        return `declare function transpose(${params}): mat${rows}x${cols}`;
+      }),
     ),
-    ...MAT_ARITIES.map(
-      (n) => `declare function transpose(m: mat${n}x${n}<f64>): mat${n}x${n}<f64>`,
-    ),
+    ...MAT_ARITIES.map((n) => {
+      const params = parameterList('transpose', [`mat${n}x${n}<f64>`]);
+      return `declare function transpose(${params}): mat${n}x${n}<f64>`;
+    }),
   ].join('\n'),
-  determinant: MAT_ARITIES.map((n) => `declare function determinant(m: mat${n}x${n}): number`).join(
-    '\n',
-  ),
-  refract: 'declare function refract<T extends Numeric>(i: T, n: T, eta: number): T',
-  ldexp: 'declare function ldexp<T extends Numeric>(x: T, e: Numeric): T',
-  extractBits:
-    'declare function extractBits<T extends Numeric>(e: T, offset: number, count: number): T',
-  insertBits:
-    'declare function insertBits<T extends Numeric>(e: T, newbits: T, offset: number, count: number): T',
+  determinant: MAT_ARITIES.map(
+    (n) =>
+      `declare function determinant(${parameterList('determinant', [`mat${n}x${n}`])}): number`,
+  ).join('\n'),
+  refract: `declare function refract<T extends Numeric>(${parameterList('refract', ['T', 'T', 'number'])}): T`,
+  ldexp: `declare function ldexp<T extends Numeric>(${parameterList('ldexp', ['T', 'Numeric'])}): T`,
+  extractBits: `declare function extractBits<T extends Numeric>(${parameterList('extractBits', ['T', 'number', 'number'])}): T`,
+  insertBits: `declare function insertBits<T extends Numeric>(${parameterList('insertBits', ['T', 'T', 'number', 'number'])}): T`,
 };
 
 function freeMathSignature(name: string): string {
   const special = SPECIAL_MATH_SIGNATURES[name];
   if (special) return special;
   const arity = MATH_FN_ARITY[name]!;
-  const params = Array.from({ length: arity }, (_, i) => `a${i}: T`).join(', ');
+  const params = parameterList(name, Array<string>(arity).fill('T'));
   const constraint = F64_VEC_TWIN_KIND[name] === undefined ? 'Numeric' : 'Numeric | Vec64Any';
   const scalar = GENERATED.has(name) ? '' : `${scalarMathOverload(name, arity)}\n`;
   return `${scalar}declare function ${name}<T extends ${constraint}>(${params}): T`;
