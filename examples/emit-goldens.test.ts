@@ -9,7 +9,7 @@
 //
 // Re-bake protocol (intentional emit changes): re-run with the env flag set —
 //   bun run bake:goldens        (package.json: the three golden suites under the flag)
-//   (equivalently: UPDATE_EMIT_GOLDENS=1 bunx vitest run examples/emit-goldens.test.ts)
+//   (equivalently: UPDATE_EMIT_GOLDENS=1 bun scripts/run-tests.ts examples/emit-goldens.test.ts)
 // — then commit the refreshed __emit-goldens__/ alongside the emitter change.
 //
 // The bake protocol itself (the env flag, the CRLF normalisation, the two failure messages)

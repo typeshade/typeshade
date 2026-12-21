@@ -8,7 +8,7 @@
 //      text of each file as it is on disk: `path/index.ts` is `_registry.ts`'s output;
 //   2. each module is read by both halves, `compile()` and the language service, on the same
 //      source (Rule 12.7);
-//   3. each host's `run()`, imported through the Vite plugin in Vitest's pipeline, gives on the
+//   3. each host's `run()`, imported through the TypeShade plugin of `bun test`, gives on the
 //      CPU tier what the plain-JavaScript reference computes (`path/_reference.ts`), and the host
 //      is the form of change 0145: `run`, and `animate` only where the step moves;
 //   4. each host file type-checks as an application's does: `tshc sync` writes the host views, and

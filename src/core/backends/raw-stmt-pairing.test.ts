@@ -19,7 +19,7 @@
 // honest about testing the wire rather than the authoring sugar. The NEGATIVE
 // probes (a raw with NO payload) live in the 'type-level contract' block below
 // under `@ts-expect-error`, the repo idiom (dx-sweep.test.ts); tsc exercises
-// them via `bun run build` — vitest does not typecheck.
+// them via `bun run build` — `bun test` does not typecheck.
 //
 // ─────────────────────────────────────────────────────────────────────────────
 // FAIL-BEFORE TRANSCRIPT (X-GIS #1671)
@@ -289,7 +289,7 @@ describe('raw Stmt — paired per-target payloads (X-GIS #1671)', () => {
     expect(emitGlslModule(m(), 'fragment')).toContain(`  ${glslMulti}`);
   });
 
-  // ── (7) the AUTHORING factory — the only vitest coverage rawStmt() has ──
+  // ── (7) the AUTHORING factory — the only `bun test` coverage rawStmt() has ──
   it('rawStmt() builds a paired node both backends emit from', () => {
     const m = (): ModuleDecl =>
       fragEntry('fs_factory', [rawStmt({ wgsl: WGSL_PAYLOAD, glsl: GLSL_PAYLOAD })]);
@@ -334,7 +334,7 @@ describe('raw Stmt — paired per-target payloads (X-GIS #1671)', () => {
     // WILL land in the vertex stage and fail to compile there.
   });
 
-  // ── (9) type-level contract — exercised by tsc (`bun run build`), not vitest ──
+  // ── (9) type-level contract — exercised by tsc (`bun run build`), not `bun test` ──
   it('a raw with NO payload is unrepresentable (X-GIS #1671 at-least-one)', () => {
     // @ts-expect-error — a raw with no payload is unrepresentable (X-GIS #1671 at-least-one)
     const _bare: Stmt = { s: 'raw' };

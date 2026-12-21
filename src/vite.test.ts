@@ -3,8 +3,8 @@
 // Verifies: Rule 8.24 (docs/language-design.md; traced in reqs/).
 //
 // The Vite plugin (`typeshade/vite`, change 0009) and `tshc sync`, the two writers of a
-// shader module's host face. Vitest runs on Vite with the plugin in its pipeline
-// (`vitest.config.ts`), so the first case imports a `.shade.ts` the way a host file does and
+// shader module's host face. `bun test` loads the plugin through
+// `src/testing/bun-typeshade-plugin.ts` (a preload of `bunfig.toml`), so the first case imports a `.shade.ts` the way a host file does and
 // calls what it exports; the rest drive the plugin's hook and the command directly.
 
 import { afterAll, describe, expect, it } from 'bun:test';

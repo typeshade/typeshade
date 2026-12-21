@@ -44,7 +44,7 @@ const VsOut = ioStruct('SdVsOut', {
 // parameter can take the CONCRETE handle type: `ReturnType<typeof fn>` erases the
 // param spec to `FnHandle<FnParamSpec, string>`, which the specific
 // `FnHandle<{ x: f32 }, 'f32'>` is not assignable to (the call signature's args are
-// contravariant). vitest does not typecheck, so only `bun run build` sees that.
+// contravariant). `bun test` does not typecheck, so only `bun run build` sees that.
 //
 // `mul` then `add`, both by 0.5.
 const shadeBase = fn('shade', { x: f32T }, (p) => sin(p.x).mul(0.5).add(0.5));

@@ -45,7 +45,7 @@ is the facade. The directory holds its parts. Other code imports the facade, not
   before a new sentence helper.
 - A module that imports `typescript` at module scope stays in this directory. Code that must
   load without the front end (`runtime`, `emit`, `fuse`) must not import from here.
-- A test sits beside its subject, named with the suffix `.test.ts`. Tests here import from `vitest`, which `bun test` provides, and often
+- A test sits beside its subject, named with the suffix `.test.ts`. Tests here import from `bun:test`, and often
   `src/testing/both-halves.ts` (`bothHalves`) to hold the emitters and the oracle together.
 
 ## Anti-patterns
