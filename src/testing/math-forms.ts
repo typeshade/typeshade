@@ -17,6 +17,7 @@ export function mathForms(): DeclaredForm[] {
       doc: docOfDeclaration(node),
       parameterTypes: types,
       resultType: node.type!.getText(),
+      typeParameters: [],
       row: undefined,
     };
   });

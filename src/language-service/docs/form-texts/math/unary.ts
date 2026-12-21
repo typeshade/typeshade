@@ -118,6 +118,6 @@ export const MATH_UNARY_FORM_TEXTS: FormTexts = {
   'random()': {
     params: [],
     returns:
-      'No value: TypeShade refuses this call (TS8019), because a shader has no random source. `random(seed)` returns an `f32` in [0, 1).',
+      'No value: TypeShade refuses this call (TS8019), because a shader has no random source. `random(seed)` returns an `f32` in [0, 1].',
   },
 };

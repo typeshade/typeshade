@@ -8,6 +8,7 @@ import { EXPAND_ARITY } from '../../compiler/ts/math-expand.js';
 import { MATH_MEMBER_DOCS } from '../docs.js';
 import { docOf } from '../docs/doc-of.js';
 import { formTextOf } from '../docs/form-texts/index.js';
+import { specParameterNames, withSpecName } from '../docs/form-texts/spec-names.js';
 import { declarationForm } from '../docs/parameter-names/index.js';
 import { mathRemarks } from './math-remarks.js';
 import { MATH_INDEX_URL, referenceUrl, seeMdn, seeReference } from './reference-links.js';
@@ -36,10 +37,17 @@ function mathMethod(name: string, form: string, fewest: number, most: number): s
   );
   const texts = formTextOf(formKey);
   if (texts === undefined) throw new Error(`no form texts for '${formKey}'`);
+  const specNames = specParameterNames(
+    { name, typeParameters: [], parameterTypes: names.map(() => 'number') },
+    undefined,
+  );
   const doc = renderTsDoc(
     {
       summary: texts.summary ?? docOf(MATH_MEMBER_DOCS, form),
-      params: names.map((paramName, i) => ({ name: paramName, text: texts.params[i]! })),
+      params: names.map((paramName, i) => ({
+        name: paramName,
+        text: withSpecName(texts.params[i]!, paramName, specNames?.[i]),
+      })),
       returns: texts.returns!,
       ...(remarks === undefined ? {} : { remarks }),
       see: [seeMdn(name), { url: referenceUrl('math', name), text: 'TypeShade reference' }],
