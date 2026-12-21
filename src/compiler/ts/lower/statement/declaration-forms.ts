@@ -19,7 +19,7 @@ import { pushDiag } from '../push-diag.js';
 import { defineLocal } from './define-local.js';
 
 export function buildsFreshValue(init: Expression, lowered: Expr): boolean {
-  return lowered.op === 'construct' || isNewObject(init, init.getSourceFile());
+  return lowered.op === 'construct' || isNewObject(init, init.getSourceFile(), lowered.type);
 }
 
 export function lowerSuperCall(

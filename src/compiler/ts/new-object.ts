@@ -50,7 +50,10 @@ import {
 } from './object-reference/places.js';
 
 export function isNewObject(e: Expression, sourceFile: SourceFile, lowered?: ShaderType): boolean {
-  return newObject(e, new Reader(sourceFile, (x) => (x === e ? lowered : undefined)));
+  return newObject(
+    e,
+    new Reader(sourceFile, (x) => (x === e || x === bare(e) ? lowered : undefined)),
+  );
 }
 
 export function isObjectType(t: ShaderType): boolean {
@@ -94,6 +97,8 @@ export function newObject(e: Expression, reader: Reader): boolean {
     x.arguments.length === 0 &&
     membersNamed('slice', sf).length === 0
   ) {
+    const t = reader.lowered?.(x);
+    if (t?.kind === 'array') return !isObjectType(t.elem);
     const elem = elementType(reader.typeOf(callee.expression));
     return elem !== undefined && !writesAnObject(elem, sf);
   }
