@@ -39,6 +39,7 @@
 // call needs into the generated module at build time.
 
 import { sameKeys, valueKind } from './host-kernel/value-kind.js';
+import { describe, fitsKey } from './host-kernel/argument-text.js';
 import { arityError, heldArgument } from './host-arity.js';
 import type { CpuValue } from './cpu-runtime.js';
 import type { KernelErrors } from './check-sites.js';
@@ -1549,15 +1550,6 @@ function checkTexture(k: KernelFace, p: KernelParam & { k: 'texture' }, v: unkno
   return oneMip(at, v, img);
 }
 
-/** Whether `k` is a key of the type `key`: an integer in its range, or a number an f32 holds
- *  (`NaN` among them). */
-function fitsKey(key: 'u32' | 'i32' | 'f32', k: unknown): boolean {
-  if (typeof k !== 'number') return false;
-  if (key === 'f32') return Number.isNaN(k) || Math.fround(k) === k;
-  if (!Number.isInteger(k)) return false;
-  return key === 'u32' ? k >= 0 && k <= 0xffffffff : k >= -0x80000000 && k <= 0x7fffffff;
-}
-
 /** Check a Map or Set argument (change 0080): a `Map` or a `Set` as the parameter says, each key
  *  of its key type and each value of its value type. A copy in the CPU tier's values, in the
  *  host's order, which the call runs on and writes back from. */
@@ -1590,15 +1582,6 @@ function checkCollection(
     out.set(keyId(key), toShader(k.name, `${p.name}" at key "${String(key)}`, p.value, value));
   }
   return out;
-}
-
-/** A value as a refusal names it. */
-function describe(v: unknown): string {
-  if (v === null) return 'null';
-  if (typeof v === 'number') return Object.is(v, -0) ? '-0' : String(v);
-  if (typeof v === 'string') return JSON.stringify(v);
-  if (typeof v !== 'object') return `a ${typeof v}`;
-  return `a ${(v as object).constructor?.name ?? 'object'}`;
 }
 
 /** Write what the CPU tier left in a Map or Set (change 0080) into the host's: a key it already
