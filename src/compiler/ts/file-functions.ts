@@ -1,4 +1,4 @@
-import type { CallExpression, Expression, Node, SourceFile } from 'typescript/ast';
+import type { Expression, Node, SourceFile } from 'typescript/ast';
 import type { FuncDecl } from '../../core/ir/nodes.js';
 import type { ShaderType } from '../../core/ir/types.js';
 import type { Binding, LoweringScope, THIS_CAPTURE } from './context.js';
@@ -9,7 +9,7 @@ import type { FunctionArgument } from './function-values/made-function.js';
 
 export type Instantiator = (
   name: string,
-  node: CallExpression,
+  node: Expression,
   argTypes: readonly (ShaderType | undefined)[],
   sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],

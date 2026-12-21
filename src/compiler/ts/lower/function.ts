@@ -4,7 +4,6 @@ import { SyntaxKind } from 'typescript/ast';
 import type {
   ArrowFunction,
   Block,
-  CallExpression,
   Expression,
   FunctionDeclaration,
   FunctionExpression,
@@ -113,7 +112,7 @@ import {
   functionArgument,
 } from './function-args.js';
 import { fillMadeBody } from './function/made-body.js';
-import { writtenArgumentsOf } from '../syntax/written-arguments.js';
+import { argumentSitesOf, writtenArgumentsOf } from '../syntax/written-arguments.js';
 import {
   isMadeFunction,
   type FunctionArgument,
@@ -1102,14 +1101,14 @@ export function lowerSourceFunctions(
   const copyLocal = (
     name: string,
     t: { fn: LocalFunction; self: LiftedThis | undefined },
-    node: CallExpression,
+    node: Expression,
     argTypes: readonly (ShaderType | undefined)[],
     sf: SourceFile,
     diags: TsCompilerDiagnostic[],
     scope: LoweringScope,
   ): FuncDecl | undefined => {
     const widths = takesWidthCopies(t.fn.node)
-      ? widthCopyFor(t.fn.node, node.arguments, argTypes)
+      ? widthCopyFor(t.fn.node, argumentSitesOf(node, argTypes.length), argTypes)
       : undefined;
     return widths?.tag === undefined
       ? makeLocal(name, t, node, widths, sf, diags, scope)
@@ -1118,7 +1117,7 @@ export function lowerSourceFunctions(
   const makeLocal = (
     name: string,
     t: { fn: LocalFunction; self: LiftedThis | undefined },
-    node: CallExpression,
+    node: Expression,
     widths: WidthCopy | undefined,
     sf: SourceFile,
     diags: TsCompilerDiagnostic[],
@@ -1299,16 +1298,7 @@ export function lowerSourceFunctions(
       const param = member.parameters[i]!;
       const shape = shapeOf(functionTypeOf(param.type)!, sf, diags);
       if (shape === undefined) return undefined;
-      const fn = functionArgument(
-        node as CallExpression,
-        i,
-        param,
-        shape,
-        cf.shown,
-        scope,
-        sf,
-        diags,
-      );
+      const fn = functionArgument(node, i, param, shape, cf.shown, scope, sf, diags);
       if (fn === undefined) return undefined;
       targets.push({ param, fn });
     }

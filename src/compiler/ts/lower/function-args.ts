@@ -3,7 +3,6 @@ import { logicalTypeKey as typeKey } from '../optional.js';
 import { SyntaxKind } from 'typescript/ast';
 import type {
   ArrowFunction,
-  CallExpression,
   Expression,
   FunctionExpression,
   Node,
@@ -43,6 +42,7 @@ import { optionalDeclaredType, fitsOptional } from '../optional.js';
 import { variableRefused } from '../refused-names.js';
 import type { FunctionShape } from './function-types.js';
 import { isMadeFunction, type FunctionArgument } from '../function-values/made-function.js';
+import { writtenArgumentsOf } from '../syntax/written-arguments.js';
 
 function push(
   diagnostics: TsCompilerDiagnostic[],
@@ -120,7 +120,7 @@ export function liftWritten(
 // lifts nothing and says nothing more, since that refusal is the one diagnostic of the one mistake
 // and "is not declared yet" would point away from it (Rule 12.4, #967).
 export function functionArgument(
-  node: CallExpression,
+  node: Expression,
   index: number,
   param: ParameterDeclaration,
   shape: FunctionShape,
@@ -130,7 +130,7 @@ export function functionArgument(
   diagnostics: TsCompilerDiagnostic[],
 ): FuncDecl | undefined {
   const pname = isIdentifier(param.name) ? param.name.text : `#${String(index + 1)}`;
-  const arg = node.arguments[index];
+  const arg = writtenArgumentsOf(node)[index];
   if (arg === undefined) {
     push(
       diagnostics,

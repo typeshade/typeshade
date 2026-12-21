@@ -3,7 +3,6 @@
 import type { AbstractConst, Carried } from './abstract-const/types.js';
 import type { InferredValue } from './use-inference.js';
 import type {
-  CallExpression,
   Declaration,
   Expression,
   Node,
@@ -272,7 +271,7 @@ export class LoweringScope {
 
   instantiateGeneric(
     name: string,
-    node: CallExpression,
+    node: Expression,
     argTypes: readonly (ShaderType | undefined)[],
     sourceFile: SourceFile,
     diagnostics: TsCompilerDiagnostic[],
