@@ -1,7 +1,7 @@
 ---
 id: '0202'
 title: A tree whose u32 bits and TypeScript value differ is refused where it reaches a written integer type, and the edit is u32(…) or i32(…)
-status: draft
+status: accepted
 rules:
   - '5.1'
 surface:
@@ -22,7 +22,7 @@ downstream:
 
 | Field                         | Record                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Proposal 0202, `status: draft`. The front matter is the identity and lifecycle authority.                                                                                                                                                                                                                                                                                                                                                            |
+| Identity and status           | Proposal 0202, `status: accepted`. The front matter is the identity and lifecycle authority.                                                                                                                                                                                                                                                                                                                                                         |
 | Date and attribution          | Authored 2026-12-21, UTC, by a Claude Code agent, a child session of the orchestrating session `session_017fz53TSWb188dLEb7cns5m`. The date is the authorship date, not an approval date.                                                                                                                                                                                                                                                            |
 | Request source                | Issues [#2471](https://github.com/typeshade/typeshade/issues/2471) and [#2472](https://github.com/typeshade/typeshade/issues/2472) (found by the review of pull request #2470) and the open deviation [#1380](https://github.com/typeshade/typeshade/issues/1380) of change 0134 (Amendment A8). The owner asked for the fix on 2026-12-21 (Owner's decisions).                                                                                      |
 | Applicability / effectivity   | `docs/language-design.md` (Rule 5.1), `reqs/` (its item), `docs/use-typeshade-surface.md` §13, the two-readings walk of `src/compiler/ts/abstract-const/` and its callers in the front end and the language service, the tests that assert the annotation remedy, and the record of change 0134 (the status of #1380). The IR, the three backends, the exports, the diagnostic codes and the examples do not change. No release version is assigned. |
@@ -264,8 +264,17 @@ is the same form with the same cause. Two rules for one form are a thing to lear
      Risk: #2471 and #2472 stay, and the same tree means two values with no word. It can be
      undone.
 
-  The orchestrating session puts this question to the owner before the proposal merges as
-  accepted. The answer covers the merge (OD-14, change 4).
+  The orchestrating session put this question to the owner on 2026-12-21. It showed both options,
+  the example `function mk(): u32 { return 3000000000 | 0; }` and the costs recorded under
+  Values that change.
+
+- [decision, owner, 2026-12-21] The owner's words: "근본적으로 제대로 해결하는 방식으로". English:
+  "in the way that solves it properly at the root". The orchestrating session reads this as
+  option 1: refuse at a written `u32` too, as well as at a written `i32`, with the verified
+  edits. It is a fix at the root, not a narrower one. The answer covers the merge (OD-14,
+  change 4). A root fix that needs more than this proposal declares (the same two-reading leak
+  at another written-type position) amends this proposal first, in its own pull request, and is
+  not narrowed.
 
 ## Why the compiler cannot do it
 
@@ -371,8 +380,8 @@ oracle at O0. It edited no file.
 
 - R1, blocking: the `u32` half reverses D2, an owner decision on this exact form, and is a choice
   of meaning that OD-14 leaves with the owner; the `i32` half rests on the owner's decision of
-  2026-11-18 on #1380, which the draft did not cite. Answer: kept open. Both readings and the
-  owner's question are recorded under Owner's decisions. The `i32` decision is cited.
+  2026-11-18 on #1380, which the draft did not cite. Answer: put to the owner, who chose option 1
+  on 2026-12-21 (Owner's decisions). Closed. The `i32` decision is cited.
 - R2, should-fix: Option C cited OD-1 wrongly. Answer: fixed; the reason is the TypeScript half
   and Rule 12.7.
 - R3, should-fix: `let r: u32 = vi + tree` and `r += tree` are refused, so D2's first bullet ends
@@ -395,13 +404,23 @@ oracle at O0. It edited no file.
   and a constant, and D2's first bullet once a value is stored. No name or export is removed.
   Answer: recorded here.
 
-Open finding for the owner: R1.
+No finding is open. R1 is closed by the owner's decision of 2026-12-21.
 
 ### Approval and plan record
 
-This record does not yet apply. Acceptance requires the merge of this proposal's pull request with
-`status: accepted`, after the independent review. The owner asked for the change on 2026-12-21
-(Owner's decisions). The orchestrating session merges the proposal.
+- Decision: the owner chose option 1 on 2026-12-21, "근본적으로 제대로 해결하는 방식으로"
+  (Owner's decisions), after the independent review. The answer covers the merge (OD-14,
+  change 4).
+- Approved revision: this file with `status: accepted`, merged by pull request #2487. Git records
+  the merge commit.
+- Scope: items 1 to 5 of Proposed, the Rule 5.1 text of "Proposed text of Rule 5.1", surface §13,
+  and the status line of #1380 in the record of change 0134.
+- Responsibilities: the orchestrating session `session_017fz53TSWb188dLEb7cns5m` merges this
+  proposal. The child session that wrote it implements it in a new pull request with commits
+  `Change: 0202`. That pull request changes how an author writes an example, so it waits for the
+  owner's "merge" (`CLAUDE.md`, Merging).
+- Required validation: as the Configuration and validation record states.
+- Milestones and cost: not agreed; unknown.
 
 ### Configuration and validation record
 
