@@ -44,6 +44,6 @@ describe('testFiles', () => {
   });
 
   it('names the same trees that the move-purity checker runs', () => {
-    expect([...TEST_TREES]).toEqual(['src', 'scripts', 'examples']);
+    expect([...TEST_TREES]).toEqual(['src', 'scripts', 'examples', 'packages']);
   });
 });
