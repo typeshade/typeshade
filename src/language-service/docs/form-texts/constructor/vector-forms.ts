@@ -19,22 +19,27 @@ export interface VectorForm {
   readonly types: readonly string[];
 }
 
-const ELEMENT_OF_T = 'The element type of the result: `f32`, `i32`, `u32`, `bool` or `f64`.';
 const NATIVE: readonly Element[] = ['f32', 'i32', 'u32', 'bool'];
 
+const takesVectors = (form: VectorForm): boolean =>
+  form.generic && form.types.some((type) => parseVectorType(type) !== undefined);
+
 const resultNoun = (form: VectorForm): string =>
-  form.generic
+  form.generic && !takesVectors(form)
     ? `A ${String(form.lanes)}-component vector of element type \`T\``
-    : `A \`${vectorTypeName(form.element, form.lanes)}\``;
+    : `A \`${form.generic ? `vec${String(form.lanes)}` : vectorTypeName(form.element, form.lanes)}\``;
 
 const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 
 function scalarDescription(form: VectorForm, argument: string): string {
+  if (takesVectors(form)) return 'an `f32`';
   if (form.generic)
     return argument === 'bool'
       ? 'a `bool`. `T` is `bool`'
-      : 'of the element type `T`. A literal takes that type';
-  return withArticle(form.element);
+      : 'of the element type `T`. A literal takes that type, but an `f64` needs `f64(…)`';
+  return form.element === 'f64'
+    ? 'an `f64`. Widen an `f32` with `f64(…)` first'
+    : withArticle(form.element);
 }
 
 const described = (form: VectorForm, argument: string): string =>
@@ -76,9 +81,15 @@ function resultText(form: VectorForm, names: readonly string[]): string {
 
 function typeParameters(form: VectorForm): FormText['typeParams'] {
   if (form.typeParameter === 'none') return undefined;
-  return {
-    T: form.typeParameter === 'defaulted' ? `${ELEMENT_OF_T} Defaults to \`f32\`.` : ELEMENT_OF_T,
-  };
+  if (takesVectors(form))
+    return {
+      T: 'Leave `T` out. A form with a vector argument takes `f32`. Write `vec3i(…)` for another element type.',
+    };
+  if (form.typeParameter === 'open')
+    return { T: 'The element type of the result. For `bool` arguments it is `bool`.' };
+  const admitted =
+    form.types.length === 0 ? '`f32`, `i32`, `u32` or `bool`' : '`f32`, `i32`, `u32` or `f64`';
+  return { T: `The element type of the result: ${admitted}. Defaults to \`f32\`.` };
 }
 
 export function vectorText(form: VectorForm): FormText {
