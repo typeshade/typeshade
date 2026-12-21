@@ -41,7 +41,7 @@ import { truncate } from './truncate.js';
 import { buildsFreshValue, lowerMathDeclaration } from './declaration-forms.js';
 import { listValueOf } from '../expression-array/list-values.js';
 import { foldIndexConst } from '../../index-bound.js';
-import { refuseCapturedRuntimeArray, secondNameOf } from '../second-name.js';
+import { secondNameOf } from '../second-name.js';
 import { mathDeclarationOf } from '../../math-binding.js';
 import { mapTsTypeToShaderType } from '../../type-map.js';
 import { refuseAtomicDeclaration } from '../atomics.js';
@@ -54,6 +54,7 @@ import { foldConstValue } from '../../loop-bound/fold-const.js';
 import { isComposite } from './composite.js';
 import { defineLocal } from './define-local.js';
 import { lowerBindingPattern } from './binding-pattern.js';
+import { bindRuntimeArrayAlias } from './runtime-array-alias.js';
 import { builtThisType, redeclaresVar } from './declaration-checks.js';
 
 export function lowerDeclarationKind(
@@ -249,25 +250,7 @@ export function lowerDeclarationKind(
   if (holdsRuntimeArray) {
     const target = isConst && init.op === 'varref' ? scope.resolveIr(init.name) : undefined;
     if (target !== undefined) {
-      if (refuseCapturedRuntimeArray(decl, sourceFile, diagnostics)) return undefined;
-      try {
-        scope.defineAlias(name, target);
-      } catch (e) {
-        pushDiag(
-          diagnostics,
-          sourceFile,
-          decl.name,
-          e instanceof Error ? e.message : String(e),
-          TS_CODES.DUPLICATE_SYMBOL,
-        );
-        return undefined;
-      }
-      scope.recordDeclaration(sourceFile, decl.name, {
-        name,
-        kind: 'local',
-        type: target.type,
-        mutable: false,
-      });
+      bindRuntimeArrayAlias(decl, name, target, sourceFile, scope, diagnostics);
       return undefined;
     }
     refuseRuntimeArrayLocal(
