@@ -63,7 +63,7 @@ export function liftCaptures(
     if (mine === undefined) at.set(owner, (mine = new Map()));
     mine.set(l.fn.decl, l);
   }
-  const byDecl = new Map(lifted.map((l) => [l.fn.decl, l]));
+  const byDecl = new Map<ts.Node, Lifted>(lifted.map((l) => [l.fn.decl, l]));
   const keys = new Map<Lifted, CaptureKey[]>();
   const uses = new Map<Lifted, ClosureUse>();
   for (const l of lifted) {
