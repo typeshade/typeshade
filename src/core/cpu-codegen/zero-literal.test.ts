@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import type { StructDecl } from '../ir/index.js';
 import { arrayT, f32T, structT, vec2fT, vec3fT } from '../ir/types.js';
 import { zeroOf } from '../cpu-runtime/values.js';

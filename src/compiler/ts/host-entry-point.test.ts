@@ -1,6 +1,6 @@
 // Verifies: Proposal 0070 (C5, the generated host).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { hostFace } from './host-face.js';
 import { exampleSource } from '../../../examples/_example-file.js';
 

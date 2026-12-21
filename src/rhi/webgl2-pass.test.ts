@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { FULL, at, colour, depth, recorded, setup } from './webgl2-pass-fixtures.js';
 
 describe('the start of a render pass on WebGL2', () => {

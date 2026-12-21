@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compileModule } from './oracle.js';
 import { boolT, f32T, i32T } from './ir/index.js';
 import type { Expr, FuncDecl, ModuleDecl, ShaderType, Stmt } from './ir/index.js';

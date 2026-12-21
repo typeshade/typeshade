@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import * as prettier from 'prettier';
 import { ALL_CASES } from './cases.js';
 import { commentTexts, decoratorCount, typeshadeFormatter } from './testing.js';

@@ -8,7 +8,7 @@
 // third copy of them (#362). The WebGPU tier of the same shapes is held to references by the
 // import journey (`scripts/user-journey.ts`).
 
-import { afterAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'bun:test';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';

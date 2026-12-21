@@ -4,7 +4,7 @@
 // because GLSL links a varying by name and the std140 host offsets come from the field's index.
 //
 // Verifies: Rule 3.2, Rule 3.3, Rule 3.4, Rule 9.5 (docs/language-design.md; traced in reqs/).
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { emitModule } from './wgsl.js';
 import { emitGlslStages } from './glsl.js';
 import { reflect } from '../reflect.js';

@@ -1,6 +1,6 @@
 // ═══ The span stripper must terminate on the graph it actually walks ═══
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { f32T, type FuncDecl } from '../ir/index.js';
 import { stripSpans } from './strip-spans.js';
 

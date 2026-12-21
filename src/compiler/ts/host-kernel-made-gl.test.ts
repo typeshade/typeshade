@@ -1,7 +1,9 @@
 // Verifies: Rule 8.23 (docs/language-design.md; traced in reqs/).
 // Verifies: Rule 11.8 (docs/language-design.md; traced in reqs/).
 
-import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, describe, expect, it } from 'bun:test';
+import { mock } from 'bun:test';
+import * as glContextModule from '../../core/gl-context.js';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -11,9 +13,10 @@ import { bothTake } from '../../testing/both-halves.js';
 import type { KernelFace } from '../../core/host-kernel.js';
 import { configure } from '../../runtime.js';
 
-const webgl = vi.hoisted(() => ({ context: null as unknown }));
-vi.mock('../../core/gl-context.js', async (original) => ({
-  ...(await original<typeof import('../../core/gl-context.js')>()),
+const webgl = { context: null as unknown };
+const glContextReal = { ...glContextModule };
+mock.module('../../core/gl-context.js', () => ({
+  ...glContextReal,
   glContext: () => webgl.context,
 }));
 

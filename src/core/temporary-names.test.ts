@@ -1,6 +1,6 @@
 // Verifies: Rule 3.2.
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { packModule } from '../compiler/ts/pack.js';
 import { bothTake } from '../testing/both-halves.js';
 import { compileModule } from './oracle.js';

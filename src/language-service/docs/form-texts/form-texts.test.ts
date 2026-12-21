@@ -1,6 +1,6 @@
 // Verifies: Rule 12.7 (docs/language-design.md; traced in reqs/).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { declaredForms } from '../../../testing/declared-forms.js';
 import { FORM_TEXT_FAMILIES, formTextOf } from './index.js';
 import { PARAMETER_NAMES, declarationForm } from '../parameter-names/index.js';

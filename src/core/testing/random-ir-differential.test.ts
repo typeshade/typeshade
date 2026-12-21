@@ -19,7 +19,7 @@
 // generator that quietly stopped emitting integer division would report zero divergences
 // forever and read as a clean compiler (AGENTS.md#gate-discipline).
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import type { ShaderType, ModuleDecl } from '../ir/index.js';
 import type { CpuValue } from '../cpu-runtime.js';
 import { compileModule } from '../oracle.js';

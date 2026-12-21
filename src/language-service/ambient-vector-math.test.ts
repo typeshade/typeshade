@@ -1,6 +1,6 @@
 // Verifies: Rule 12.7, Rule 6.2 (docs/language-design.md; traced in reqs/).
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { ambientService } from './ambient-fixtures.js';
 
 describe('vector-with-scalar math shapes: exactly the ones both backends accept', () => {
@@ -244,7 +244,7 @@ describe('mix blend factors the GPU compilers refuse (#57)', () => {
   };
   for (const [name, [body, expected]] of Object.entries(reported)) {
     it(`${name}: TS8036 on the factor`, () => {
-      expect(diagnosticsOf(body)).toEqual(expected);
+      expect<unknown>(diagnosticsOf(body)).toEqual(expected);
     });
   }
 });

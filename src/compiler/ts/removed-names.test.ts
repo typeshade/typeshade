@@ -1,6 +1,6 @@
 // Verifies: Rule 9.9 (docs/language-design.md; traced in reqs/).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
 import { SHADE_DTS } from '../../language-service/ambient.js';
 import { compileModule } from '../../core/oracle.js';

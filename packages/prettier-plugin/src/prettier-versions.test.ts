@@ -2,7 +2,7 @@ import * as prettier35 from 'prettier-3-5';
 import * as estree35 from 'prettier-3-5/plugins/estree';
 import * as typescript35 from 'prettier-3-5/plugins/typescript';
 import * as prettier from 'prettier';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { ALL_CASES } from './cases.js';
 import { createPlugin, type PrettierParts } from './plugin.js';
 import { formatterOf, typeshadeFormatter } from './testing.js';

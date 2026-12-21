@@ -1,5 +1,5 @@
 import ts from 'typescript';
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { SHADE_DTS } from './ambient.js';
 import {
   FUNCTION_DOCS,

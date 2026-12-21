@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import type { RhiDevice, RhiRenderPass } from './rhi.js';
 import { webgl2Device } from './webgl2.js';
 import { firstVertexLast } from './webgl2/first-vertex-last.js';

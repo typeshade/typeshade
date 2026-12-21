@@ -1,5 +1,5 @@
 // Verifies: Rule 7.9 (docs/language-design.md; traced in reqs/).
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { bothRefuse, bothTake } from '../../../testing/both-halves.js';
 import { compileModuleJs } from '../../../core/cpu-codegen.js';
 

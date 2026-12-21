@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { packModule, packJson } from './pack.js';
 import { compile } from './compile.js';
 import { repack } from '../../emit.js';

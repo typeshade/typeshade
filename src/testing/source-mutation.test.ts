@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { MUTATION_KINDS, mutate, mutationKindsOf, type MutationKind } from './source-mutation.js';
 
 const SOURCE = `"use typeshade";

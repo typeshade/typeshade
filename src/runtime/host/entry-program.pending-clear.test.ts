@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'bun:test';
 import { configure, residentState } from '../../core/resident.js';
 import { array } from '../../runtime.js';
 import { pendingClears } from '../../core/host-entry.js';

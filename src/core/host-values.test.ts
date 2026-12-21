@@ -13,7 +13,7 @@
 // wherever they are, so they are compared with `reference`, the conversion as it was written
 // before #410, kept here as it was.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { fromShader, toShader, type HostNumber, type HostType } from './host-values.js';
 import type { CpuValue } from './cpu-runtime.js';
 

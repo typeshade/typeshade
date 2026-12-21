@@ -11,7 +11,7 @@
 // integer flavor's s word must equal fround(exact) EXACTLY (it computes the
 // true sum/product and rounds once).
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { fn, module, f64T, sqrt, abs, min, max, floor, fract } from '../ir/index.js';
 import type { ModuleDecl } from '../ir/index.js';
 import { compileModule, type CpuValue } from '../oracle.js';
@@ -190,7 +190,7 @@ describe('integer-flavor df64 arithmetic tracks f64 across random inputs', () =>
       for (const [name, s] of scales) {
         const got = cpu.fns[name]!(a.pair) as number[];
         expect(val(got)).toBe(a.val * s);
-        expect(got).toEqual(cpu.fns.k_mul!(a.pair, [s, 0]));
+        expect<unknown>(got).toEqual(cpu.fns.k_mul!(a.pair, [s, 0]));
       }
     });
   });

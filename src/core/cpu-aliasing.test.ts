@@ -10,7 +10,7 @@
 // read 5 where both targets read 1. Before the store back, a scalar a local function writes
 // through a capture (Rule 8.17) kept its old value on the CPU paths.
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from '../compiler/ts/compile.js';
 import { compileModule } from './oracle.js';
 import { compileModuleJs } from './cpu-codegen.js';

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from '../../../compiler/ts/compile.js';
 import { emitGlslEntries, emitGlslFragment, emitGlslModule } from '../glsl.js';
 import type { GlslEmitOptions } from './options.js';

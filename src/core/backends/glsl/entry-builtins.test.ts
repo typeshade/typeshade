@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import type { ShaderType } from '../../ir/index.js';
 import { GL_FIRST_INSTANCE } from '../../gl-host-uniforms.js';
 import { builtinInRead, readsInstanceIndex } from './entry-builtins.js';

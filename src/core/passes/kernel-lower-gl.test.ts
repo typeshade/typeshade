@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { resolve } from 'node:path';
 import { hostFace } from '../../compiler/ts/host-face.js';
 import { bothTake } from '../../testing/both-halves.js';

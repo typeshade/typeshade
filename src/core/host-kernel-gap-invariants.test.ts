@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -11,11 +11,13 @@ import type { DispatchBatch, GpuBuffer, GpuDevice } from './host-entry.js';
 
 const RUNTIME = resolve(__dirname, '../runtime/host/runtime.ts');
 const dirs: string[] = [];
-beforeAll(() => {
+beforeEach(() => {
   configure({ prefer: ['cpu'] });
 });
 afterAll(() => {
   for (const d of dirs) rmSync(d, { recursive: true, force: true });
+});
+afterEach(() => {
   configure({ prefer: ['webgpu', 'webgl2', 'cpu'] });
 });
 type Exports = Record<string, (...a: unknown[]) => unknown>;

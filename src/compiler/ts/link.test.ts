@@ -4,7 +4,7 @@
 // Verifies: Rule 8.13 (docs/language-design.md; traced in reqs/).
 // Verifies: Rule 9.5 (docs/language-design.md; traced in reqs/).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from './compile.js';
 import { compileTsSources } from './module.js';
 import { linkProgram } from './link.js';
@@ -815,7 +815,7 @@ export function shaped(): f32 {
     service.openDocument('/leaf.shade.ts', files['/leaf.shade.ts']);
     const output = service.getCompiledOutput('/leaf.shade.ts', 'wgsl')!;
     expect(output.diagnostics).toEqual([]);
-    expect(output.text).toBe(result.wgsl);
+    expect<unknown>(output.text).toBe(result.wgsl);
   });
 
   const TWO = {
@@ -1670,7 +1670,7 @@ describe('a mistake in an imported file holds back the shader text in both halve
     const reference = compiled(program);
     expect(reference.diagnostics).toEqual([]);
     const service = serviceOf(program);
-    expect(service.getCompiledOutput(MAIN_URI, 'wgsl')).toEqual({
+    expect<unknown>(service.getCompiledOutput(MAIN_URI, 'wgsl')).toEqual({
       target: 'wgsl',
       text: reference.wgsl,
       diagnostics: [],

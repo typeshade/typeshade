@@ -1,4 +1,4 @@
-import { beforeAll, vi } from 'vitest';
+import { beforeAll, vi } from 'bun:test';
 import { warnDeprecated } from '../deprecation.js';
 
 beforeAll(() => {

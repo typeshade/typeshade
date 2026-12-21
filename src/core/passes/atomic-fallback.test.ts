@@ -1,5 +1,5 @@
 // Verifies: Rule 11.8, Rule 11.10 (docs/language-design.md; traced in reqs/).
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from '../../compiler/ts/compile.js';
 import { bothTake } from '../../testing/both-halves.js';
 import { packModule } from '../../compiler/ts/pack.js';

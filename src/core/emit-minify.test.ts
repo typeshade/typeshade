@@ -1,6 +1,6 @@
 // ═══ minifyShaderText / emit-prod transformText — token safety, directives, idempotence ═══
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { minifyShaderText, mangle, minify, obfuscate } from '../emit-prod.js';
 import { fn, module, vec2, vec4, sin, u32T, vec2fT, vec4fT } from './ir/index.js';
 import { ioStruct, builtin, location } from './sot.js';

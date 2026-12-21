@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { lint } from '../engine.js';
 import { module, fn, f32T } from '../../../ir/index.js';
 import { noDeadBinding } from './no-dead-binding.js';

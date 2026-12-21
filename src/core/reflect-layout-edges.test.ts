@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { wgslLayout, reflect } from './reflect.js';
 import { emitGlslModule } from './backends/glsl.js';
 import { twoRowStd140Reason } from './std140.js';
