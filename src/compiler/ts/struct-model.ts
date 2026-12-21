@@ -6,6 +6,7 @@ import type {
   Expression,
   InterfaceDeclaration,
   MethodDeclaration,
+  ObjectLiteralExpression,
   TypeLiteralNode,
 } from 'typescript/ast';
 import type { StructDecl } from '../../core/ir/nodes.js';
@@ -61,7 +62,7 @@ export interface FieldInit {
 }
 
 export interface ClassMembers {
-  readonly node: ClassDeclaration;
+  readonly node: ClassDeclaration | ObjectLiteralExpression;
   readonly methods: readonly MethodDeclaration[];
   readonly accessors: readonly AccessorDeclaration[];
   readonly ctor: ConstructorDeclaration | undefined;
