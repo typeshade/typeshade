@@ -3081,7 +3081,7 @@ function readingsAt(n: ts.Expression, sourceFile: ts.SourceFile, w: ReadingWalk)
     const object = skipParenNodes(member.access.expression);
     const m = memberOfAccess(member.access, sourceFile);
     const reduced = reduceReads(n, m);
-    if (reduced !== undefined) return unpicked(arms(reduced));
+    if (reduced !== undefined) return reduced === 'unproven' ? [UNPROVEN] : unpicked(arms(reduced));
     if (m === 'value') return [];
     if (m !== undefined && !ts.isSetAccessorDeclaration(m)) {
       const callable = ts.isMethodDeclaration(m) || ts.isMethodSignature(m);

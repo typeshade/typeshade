@@ -5,6 +5,7 @@ const program = (decl: string): string => `"use typeshade";
 class Words { list: array<vec4u, 3>; }
 declare const words: uniform<Words>;
 declare const big: storage<array<u32>>;
+function id(x) { return x; }
 
 @fragment
 export function fs(p: builtin<"position">): location<0, vec4> {
@@ -15,6 +16,7 @@ export function fs(p: builtin<"position">): location<0, vec4> {
 
 const typedReceiver = (decl: string): string => `"use typeshade";
 const wrapping = (a: u32, w: u32) => 3000000000 | 0;
+function id(x) { return x; }
 
 function g(ws: array<u32, 3>): f32 {
 	${decl}
@@ -168,5 +170,112 @@ describe('issue 2358 item 4: a reduce result of u32 operands', () => {
     ['a | arr[i]', 'const acc = ws.reduce((a, w, i, arr) => a | arr[i], u32(0));'],
   ])('takes %s of a typed receiver in both halves', (_name, decl) => {
     expect(bothTake(typedReceiver(decl)).hover('acc')).toContain('u32');
+  });
+
+  const W = '(3000000000 | 0)';
+
+  it.each([
+    [
+      'a reassigned element parameter',
+      `const acc = words.list.reduce((a, w) => { w = vec4u(${W}); return a | w.x; }, u32(0));`,
+    ],
+    [
+      'a reassigned accumulator parameter',
+      `const acc = words.list.reduce((a, w) => { a = ${W}; return a; }, u32(0));`,
+    ],
+    [
+      'a compound assignment to the accumulator',
+      `const acc = words.list.reduce((a, w) => { a |= ${W}; return a | w.x; }, u32(0));`,
+    ],
+    [
+      'a return through a function with no written result',
+      `const acc = words.list.reduce((a, w) => id(${W}), u32(0));`,
+    ],
+    [
+      'a return through a local function with no written result',
+      `const acc = words.list.reduce((a, w) => { const f = (x) => x; return f(${W}); }, u32(0));`,
+    ],
+    [
+      'a named callback that reassigns its accumulator',
+      `const cb = (a: u32, w: vec4u) => { a = ${W}; return a; }; const acc = words.list.reduce(cb, u32(0));`,
+    ],
+    [
+      'an accumulator reassigned in a closure',
+      `const acc = words.list.reduce((a, w) => { const s = () => { a = ${W}; }; s(); return a; }, u32(0));`,
+    ],
+    [
+      'an outer accumulator reassigned in a nested callback',
+      `const acc = words.list.reduce((a, w) => words.list.reduce((b, c) => { a = ${W}; return b; }, u32(0)) | a, u32(0));`,
+    ],
+    [
+      'a local held from a function with no written result',
+      `const acc = words.list.reduce((a, w) => { const v = id(${W}); return v; }, u32(0));`,
+    ],
+    [
+      'a function expression that reassigns its accumulator',
+      `const acc = words.list.reduce(function (a, w) { a = ${W}; return a; }, u32(0));`,
+    ],
+  ])('refuses %s in both halves', (_name, decl) => {
+    const h = bothHalves(program(decl));
+    expect(stemsOf(h.compiler)).toEqual([UNPROVEN('acc', 'f32()')]);
+    expect(stemsOf(h.editor)).toEqual([UNPROVEN('acc', 'f32()')]);
+  });
+
+  it.each([
+    [
+      'a reassigned element',
+      `const acc = ws.reduce((a, w) => { w = ${W}; return a | w; }, u32(0));`,
+    ],
+    [
+      'a reassigned accumulator',
+      `const acc = ws.reduce((a, w) => { a = ${W}; return a; }, u32(0));`,
+    ],
+    [
+      'a compound assignment to the accumulator',
+      `const acc = ws.reduce((a, w) => { a |= ${W}; return a; }, u32(0));`,
+    ],
+    ['a return through id', `const acc = ws.reduce((a, w) => id(${W}), u32(0));`],
+    ['a conditional callback', 'const acc = ws.reduce(true ? wrapping : wrapping, u32(0));'],
+    [
+      'a callback returned by a call',
+      'function mk() { return wrapping; } const acc = ws.reduce(mk(), u32(0));',
+    ],
+    [
+      'a write to the receiver',
+      `const acc = ws.reduce((a, w) => { ws[0] = ${W}; return a | w; }, u32(0));`,
+    ],
+  ])('refuses %s of a typed receiver in both halves', (_name, decl) => {
+    const h = bothHalves(typedReceiver(decl));
+    expect(stemsOf(h.compiler)).toEqual([UNPROVEN('acc', 'f32()')]);
+    expect(stemsOf(h.editor)).toEqual([UNPROVEN('acc', 'f32()')]);
+  });
+
+  it.each([
+    [
+      'a local that is not a parameter',
+      'const acc = words.list.reduce((a, w) => { let r = a; r = r | w.x; return r; }, u32(0));',
+    ],
+    [
+      'a helper with a written result',
+      'function h(x: u32): u32 { return x; } const acc = words.list.reduce((a, w) => a | h(w.x), u32(0));',
+    ],
+    [
+      'a nested reduce',
+      'const acc = words.list.reduce((a, w) => a | words.list.reduce((b, c) => b | c.y, u32(0)), u32(0));',
+    ],
+    [
+      'a named const callback',
+      'const cb = (a: u32, w: vec4u) => a | w.x; const acc = words.list.reduce(cb, u32(0));',
+    ],
+  ])('takes %s in both halves', (_name, decl) => {
+    expect(bothTake(program(decl)).hover('acc')).toContain('u32');
+  });
+
+  it('refuses an increment of the accumulator in both halves', () => {
+    const h = bothHalves(
+      program('const acc = words.list.reduce((a, w) => { a++; return a | w.x; }, u32(0));'),
+    );
+    expect(stemsOf(h.compiler)).toEqual([UNPROVEN('acc', 'f32()')]);
+    expect(stemsOf(h.editor)).toEqual([UNPROVEN('acc', 'f32()')]);
   });
 });
