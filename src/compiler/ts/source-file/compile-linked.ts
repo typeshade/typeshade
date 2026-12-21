@@ -1,7 +1,6 @@
 import { projectedReaderOf } from '../abstract-const.js';
 import { withSourceUnit } from '../program/compile-unit.js';
 import type { ParsedSource, SourceUnit } from '../program/compile-unit.js';
-import { giveHostNamesToDiagnostics } from './give-host-names.js';
 import { reportMisplacedDirective } from './misplaced-directive.js';
 import { findUseTypeshadeDirective } from '../directive.js';
 import { carryRefusals } from '../semantic.js';
@@ -59,8 +58,7 @@ export function compileLinked(
     if (!f.kept) continue;
     const late = findUseTypeshadeDirective(f.sourceFile);
     if (late !== undefined) {
-      reportMisplacedDirective(f.sourceFile, late, diagnostics);
-      giveHostNamesToDiagnostics(diagnostics, f.sourceFile.fileName, f.name);
+      reportMisplacedDirective(f.sourceFile, late, diagnostics, f.name);
     }
   }
 

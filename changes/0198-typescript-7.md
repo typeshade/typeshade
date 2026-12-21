@@ -334,6 +334,12 @@ This record does not yet apply. Delivery will require the evidence below. No res
 5. Bundles: `bun scripts/bundle-boundary.ts` and the budgets.
 6. Drift: the list of changed goldens with each cause.
 
+### Deviations
+
+1. Import assertions. Before (TypeScript 5.6.3): `export * from "./k.shade.ts" assert { type: "json" };` compiled. After (7.1.2): `compile()` reports `TS8030: Import assertions have been replaced by import attributes. Use 'with' instead of 'assert'.` and the program is fatal, as `tsc` 7.1.2 reports TS2880. TypeScript 7.1 no longer parses the form, so this is not a change of an owner's decision. `src/compiler/ts/pure-alias.test.ts` pins the refusal with `bothRefuse`. Disposition: open until the editor half runs.
+2. `LinkedFile.sourceFile.fileName` is the program name `/link/<i>/file.ts`, because the tree of a program cannot be renamed. `LinkedFile.name` and every diagnostic carry the host name. Disposition: open, to be made part of the approved text by an amendment.
+3. Each linked file is parsed twice: once in discovery and once in the link snapshot. Accepted for the timings measured (about 45 ms per linked compile, the same as on 5.6.3).
+
 ## What it owes downstream
 
 - `typeshade.github.io`. The Playground calls the init and loads the wasm build. A production page compiles at build time. The search for a `ts.SourceFile` passed to the public API is owed. Expected work. Not searched.

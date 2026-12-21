@@ -1,5 +1,6 @@
 import { SyntaxKind } from 'typescript/ast';
 import type { ExportSpecifier, Node, ShorthandPropertyAssignment } from 'typescript/ast';
+import { isExportDeclaration, isImportDeclaration } from 'typescript/ast/is';
 import { escapeLeadingUnderscores } from 'typescript/ast/utils';
 import { SymbolFlags } from 'typescript/sync';
 import type { Symbol } from 'typescript/sync';
@@ -25,8 +26,9 @@ function namesToQuery(files: readonly ProgramFile[]): Node[] {
   for (const file of files) {
     for (const statement of file.sf.statements) {
       nodes.push(...identifiersIn(statement));
-      const specifier = (statement as { moduleSpecifier?: Node }).moduleSpecifier;
-      if (specifier !== undefined) nodes.push(specifier);
+      if (isImportDeclaration(statement) || isExportDeclaration(statement)) {
+        if (statement.moduleSpecifier !== undefined) nodes.push(statement.moduleSpecifier);
+      }
     }
   }
   return nodes;

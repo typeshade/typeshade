@@ -24,11 +24,10 @@ describe('virtualFilesOf', () => {
     ]);
   });
 
-  it('maps each host name to its program name and back', () => {
-    for (const hostName of HOST_NAMES) {
-      const programName = files.programNameOf(hostName)!;
-      expect(files.hostNameOf(programName)).toBe(hostName);
-    }
+  it('maps each host name to the program name of its place in the list', () => {
+    HOST_NAMES.forEach((hostName, index) => {
+      expect(files.programNameOf(hostName)).toBe(files.programNames[index]);
+    });
   });
 
   it('keeps two files with one base name apart', () => {
@@ -39,7 +38,6 @@ describe('virtualFilesOf', () => {
 
   it('answers undefined for a name it does not hold', () => {
     expect(files.programNameOf('/work/other.shade.ts')).toBeUndefined();
-    expect(files.hostNameOf('/link/9/file.ts')).toBeUndefined();
   });
 });
 

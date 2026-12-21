@@ -54,6 +54,7 @@ const shaderModulesUncached: Plugin = {
 // WebGL2-tier tests read the real `glContext` and failed. List such a file in `MOCKS`.
 export const MOCKS = [
   'src/fuse.test.ts',
+  'src/compiler/ts/link-process-loss.test.ts',
   'src/core/fuse-loading.test.ts',
   'src/core/fuse-record-loading-invariants.test.ts',
   'src/core/host-entry-program-tiers.test.ts',

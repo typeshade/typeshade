@@ -1,5 +1,5 @@
 import type { Statement } from 'typescript/ast';
-import type { API, Diagnostic, ModuleResolutionSpec, Project } from 'typescript/sync';
+import type { Diagnostic, ModuleResolutionSpec, Project } from 'typescript/sync';
 import { withInMemoryProject } from '../program/in-memory-program.js';
 import type { Discovery } from './discovery.js';
 import { LINK_COMPILER_OPTIONS } from './link-options.js';
@@ -9,7 +9,6 @@ import type { VirtualFiles } from './virtual-files.js';
 
 export interface LinkProject {
   readonly project: Project;
-  readonly api: API;
   readonly files: readonly ProgramFile[];
   readonly virtualFiles: VirtualFiles;
   readonly refused: ReadonlySet<Statement>;
@@ -49,7 +48,7 @@ export function withLinkProject<T>(discovery: Discovery, use: (link: LinkProject
   return withInMemoryProject(
     sources,
     LINK_COMPILER_OPTIONS,
-    (project, api) => {
+    (project) => {
       const syntaxErrors = syntaxErrorsByFile(project, virtualFiles.programNames);
       const files: ProgramFile[] = discovery.order.map((found, index) => {
         const programName = virtualFiles.programNames[index]!;
@@ -83,7 +82,6 @@ export function withLinkProject<T>(discovery: Discovery, use: (link: LinkProject
       );
       return use({
         project,
-        api,
         files,
         virtualFiles,
         refused,
