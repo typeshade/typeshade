@@ -87,6 +87,7 @@
     "src/compiler/ts/program/process-exit.fixture.ts",
     "src/testing/ambient-form-map.ts",
     "src/testing/ambient-function-docs.ts",
+    "src/testing/declared-forms.ts",
     "src/core/testing/yield-between-tests.ts",
     "src/core/testing/entry-program-harness.ts",
     "src/core/testing/move-purity-fixtures.ts",

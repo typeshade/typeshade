@@ -1,11 +1,13 @@
-import { SyntaxKind } from 'typescript/ast';
-import type { Expression, ObjectLiteralExpression, SourceFile } from 'typescript/ast';
+import { NodeFlags, SyntaxKind } from 'typescript/ast';
+import type { Expression, Node, ObjectLiteralExpression, SourceFile } from 'typescript/ast';
+import { getCombinedNodeFlags } from 'typescript/ast/utils';
 import {
   isGetAccessorDeclaration,
   isIdentifier,
   isMethodDeclaration,
   isPropertyAssignment,
   isSetAccessorDeclaration,
+  isVariableDeclaration,
 } from 'typescript/ast/is';
 import type { Expr, StructField } from '../../../core/ir/nodes.js';
 import { structT, u32T } from '../../../core/ir/types.js';
@@ -85,6 +87,10 @@ function fieldsOf(
   return out;
 }
 
+function declaredConst(decl: Node): boolean {
+  return isVariableDeclaration(decl) && (getCombinedNodeFlags(decl) & NodeFlags.Const) !== 0;
+}
+
 export function lowerLiteralClass(
   node: ObjectLiteralExpression,
   sourceFile: SourceFile,
@@ -118,7 +124,15 @@ export function lowerLiteralClass(
       const field = `captured_${c.name}`;
       fields.push({ name: field, type: u32T });
       args.push({ op: 'varref', type: u32T, name: cellIndexName(irName) });
-      captures.push({ field, name: c.name, decl: c.decl, cell: own.type });
+      captures.push({
+        field,
+        name: c.name,
+        decl: c.decl,
+        cell: own.type,
+        ...(declaredConst(c.decl)
+          ? { cellOfConst: { writableThrough: own.toVar !== undefined } }
+          : {}),
+      });
       continue;
     }
     if (again !== undefined) {
