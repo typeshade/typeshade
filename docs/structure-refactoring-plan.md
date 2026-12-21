@@ -332,7 +332,7 @@ Each item is its own pull request.
 | Item | Status | Content |
 | ---- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --- |
 | a | Done in this pull request | `scripts/move-purity.ts` with a policy test. For a base and a head commit it compares the multiset of top-level declarations of `src/`, by a hash of their text from the TypeScript AST. Only `import` declarations, `export ... from` declarations and an added or removed `export` modifier may differ. It reports each declaration that changed, appeared or vanished. It also compares the multiset of test titles (the first-argument strings of `describe`, `it` and `test`). | |
-| b | Done in this pull request | `scripts/move-declarations.ts` (`bun run move:declarations`). It takes a source file, a new target file and a list of top-level names (`--move`, with `--closure` for the private helpers that only the moved group uses). It moves each unit with the text that the check hashes, writes the imports that the units need into the new file, and leaves a named re-export in the source for each moved export. It adds `export` in the new file to a moved name that the source still uses, and imports it back. It formats both files with Prettier and keeps the unit texts. It runs `checkMove` on the result before it writes, and it writes nothing when the result is not pure (`--keep` writes it for inspection). It creates new files only. It refuses what a pure move cannot do, with the reason: an unclean source, a unit that is not evaluation-free, a moved unit that needs a declaration that stays (an import cycle), a partial multi-declarator statement, a default export, a location-dependent unit, banned comment lines in the moved units, a value import that the move leaves with type uses only, a test, declaration or shade file, a configuration path, and two top-level directories. `--dry-run` prints the plan and the verdict of the check. | |
+| b | Done in this pull request | `scripts/move-declarations.ts` (`bun run move:declarations`). It takes a source file, a new target file and a list of top-level names (`--move`, with `--closure` for the private helpers that only the moved group uses). It moves each unit with the text that the check hashes, writes the imports that the units need into the new file, and leaves a named re-export in the source for each moved export. It adds `export` in the new file to a moved name that the source still uses, and imports it back. It formats both files with `bun fmt` and keeps the unit texts. It runs `checkMove` on the result before it writes, and it writes nothing when the result is not pure (`--keep` writes it for inspection). It creates new files only. It refuses what a pure move cannot do, with the reason: an unclean source, a unit that is not evaluation-free, a moved unit that needs a declaration that stays (an import cycle), a partial multi-declarator statement, a default export, a location-dependent unit, banned comment lines in the moved units, a value import that the move leaves with type uses only, a test, declaration or shade file, a configuration path, and two top-level directories. `--dry-run` prints the plan and the verdict of the check. | |
 | c | Decision | A name policy test. No new file of `src/` is named `utils`, `helpers`, `common`, `misc`, `shared-stuff` or `part-N`, or has a bare numeric suffix. The two existing files (`src/compiler/ts/growing-programs/common.ts` and `src/compiler/ts/optional/helpers.ts`) are its baseline, which only shrinks. |
 | d | Decision | An import-cycle ratchet. The number of file-level import cycles has a baseline that only shrinks. A cycle is a strongly connected component of more than one file. Type-only imports are counted separately. The move-purity check already refuses a slice that makes a cycle or that touches a file of a cycle (P4). |
 | e | Decision | A facade ratchet. A list names the facade files. A facade holds only re-exports. The list only shrinks after S13 begins. A file inside a module's directory never imports its own facade. |
@@ -1070,7 +1070,7 @@ the affected set took 11 minutes for one comment-removal slice, and CI runs the 
      A mode change or a symlink is refused.
      A path of the checks may not change (`a pure move may not change the checks path`): `scripts/move-purity/`,
      `scripts/move-purity.ts`, `.github/`, `scripts/*-policy.ts`, `scripts/*-baseline.json` other than the two baselines,
-     `vitest.config.ts`, `tsconfig*.json`, `eslint.config.mjs` and `package.json`.
+     `vitest.config.ts`, `tsconfig*.json`, `bunfig.toml` and `package.json`.
    - Further refusals, each a finding of the check:
      a changed or added file may not hold an import or an export with an empty binding list and a specifier
      (`empty import or export from path`);
@@ -1085,7 +1085,7 @@ the affected set took 11 minutes for one comment-removal slice, and CI runs the 
      a unit moves only between files under the same top-level directory (`src/` to `src/`);
      a changed, added or deleted `.shade.ts` file is refused, since the check does not model shaders
      (`shade files do not take part in a pure move`);
-     a file whose repository path is written in `tsconfig*.json`, `eslint.config.mjs`, `vitest.config.ts`,
+     a file whose repository path is written in `tsconfig*.json`, `bunfig.toml`, `vitest.config.ts`,
      `package.json` or a `scripts/*.json` that is not a baseline may not gain or lose units
      and may not be added or deleted (`path is named in <config>`).
 
@@ -1117,7 +1117,7 @@ the affected set took 11 minutes for one comment-removal slice, and CI runs the 
      strings of `src/core/coverage/`. A line number kept in another file or document is not found. The check does not cover these cases:
 
    - A package entry (`exports` of `package.json`) that points to a deleted file.
-   - Glob-keyed configuration is not modelled: a new file under an ESLint `ignores` or a tsconfig `exclude` glob,
+   - Glob-keyed configuration is not modelled: a new file under the `ignorePatterns` of `bunfig.toml` or a tsconfig `exclude` glob,
      or under `!**/core/coverage` of the `files` of `package.json`.
    - External packages are not in the graph.
    - Test projects with `isolate: false` share module state.
@@ -1153,7 +1153,7 @@ What a pass proves:
 What a pass does not prove:
 
 - It does not judge whether a removed comment mattered to a reader. The allowed kinds and the review of decision D13 cover that.
-- The check of a line break is a check of the tree. Prettier-clean code is assumed: a file that Prettier would reflow with a changed token (a comma, a parenthesis) fails.
+- The check of a line break is a check of the tree. Code that `bun fmt` leaves unchanged is assumed: a file that `bun fmt` would reflow with a changed token (a comma, a parenthesis) fails.
 - A comment that stays is compared by text and by its place among the code leaves, so a swap of two comments fails. A comment that moves within the same two tokens passes.
 - The checks of the pure mode (evaluation order, import graph, test titles) do not run. They have nothing to read: no declaration moved.
 - The helper `scripts/remove-comments.ts` runs this comparison on its own result, so it proves the same thing and no more.

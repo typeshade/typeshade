@@ -28,7 +28,7 @@
   "src/compiler/ts/span.test.ts": 85,
   "src/compute.ts": 22,
   "src/core/backends/enable-directives.test.ts": 10,
-  "src/core/backends/glsl-bare-uniforms.ts": 5,
+  "src/core/backends/glsl-bare-uniforms.ts": 2,
   "src/core/backends/glsl-bits.ts": 60,
   "src/core/backends/glsl-block-values.ts": 55,
   "src/core/backends/glsl-compute.test.ts": 39,

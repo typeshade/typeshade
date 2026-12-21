@@ -12,8 +12,8 @@ const PROGRAMS: Record<string, string> = {
   unknownName: '"use typeshade";\nexport function f(x: f32): f32 {\n  return sqroot(x)\n}\n',
   mismatch: '"use typeshade";\nexport function f(x: f32): f32 {\n  return true\n}\n',
   glslShortfall:
-    '"use typeshade";\ndeclare const scale: uniform<array<vec4, 2>>;\n\n' +
-    '@fragment export function fs(): vec4 {\n  return scale[0];\n}\n',
+    '"use typeshade";\ndeclare const scale: uniform<array<array<vec4, 2>, 2>>;\n\n' +
+    '@fragment export function fs(): vec4 {\n  return scale[0][0];\n}\n',
 };
 
 const spelled = (code: string | number): string => (typeof code === 'number' ? `TS${code}` : code);

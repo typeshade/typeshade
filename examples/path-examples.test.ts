@@ -62,7 +62,7 @@ describe('pathExamples: the directories, in order, with their text', () => {
   });
 
   it('is the file _registry.ts writes (run `bun examples/path/_registry.ts` after an edit)', async () => {
-    expect(readFileSync(REGISTRY, 'utf8')).toBe(await renderPathRegistry());
+    expect(readFileSync(REGISTRY, 'utf8')).toBe(renderPathRegistry());
   });
 });
 

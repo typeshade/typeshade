@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { format, resolveConfig } from 'prettier';
+import { formatAs } from '../format-text.js';
 import { bannedCommentLines } from '../comment-policy.js';
 import { compareCommentFiles } from '../move-purity/comment-removal.js';
 import { applyRemoval, planRemoval, type Candidate } from './plan-removal.js';
@@ -20,19 +20,16 @@ export interface FileResult {
   readonly text: string;
 }
 
-export async function removeFileComments(
+export function removeFileComments(
   root: string,
   path: string,
   text: string,
   publicKeys: Set<string>,
   options: RemovalOptions,
-): Promise<FileResult> {
+): FileResult {
   const plan = planRemoval(path, text, publicKeys, options.keepInvariants);
   const full = join(root, path);
-  const styled = await format(applyRemoval(text, plan), {
-    ...((await resolveConfig(full)) ?? {}),
-    filepath: full,
-  });
+  const styled = formatAs(full, applyRemoval(text, plan), root);
   const check = compareCommentFiles(path, text, styled, publicKeys);
   return {
     path,
