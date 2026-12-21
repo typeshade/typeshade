@@ -22,11 +22,23 @@ function typedAggregate(d: ts.Node | undefined): boolean {
   );
 }
 
-function rootOf(n: ts.Expression): ts.Identifier | undefined {
-  let root = n;
-  while (ts.isElementAccessExpression(root) || ts.isParenthesizedExpression(root)) {
-    root = root.expression;
+function bare(e: ts.Expression): ts.Expression {
+  let n = e;
+  while (
+    ts.isParenthesizedExpression(n) ||
+    ts.isNonNullExpression(n) ||
+    ts.isAsExpression(n) ||
+    ts.isSatisfiesExpression(n) ||
+    ts.isTypeAssertionExpression(n)
+  ) {
+    n = n.expression;
   }
+  return n;
+}
+
+function rootOf(n: ts.Expression): ts.Identifier | undefined {
+  let root = bare(n);
+  while (ts.isElementAccessExpression(root)) root = bare(root.expression);
   return ts.isIdentifier(root) ? root : undefined;
 }
 
@@ -36,7 +48,7 @@ function filled(n: ts.Node): ElementStore | undefined {
   if (!ts.isPropertyAccessExpression(callee) || callee.name.text !== 'fill') return undefined;
   const root = rootOf(callee.expression);
   if (root === undefined) return undefined;
-  return { root, expr: n.arguments[0]!, exact: skipParenNodes(callee.expression) === root };
+  return { root, expr: n.arguments[0]!, exact: bare(callee.expression) === root };
 }
 
 function storeAt(n: ts.Node): ElementStore | undefined {
@@ -51,7 +63,7 @@ function storeAt(n: ts.Node): ElementStore | undefined {
     p.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
     p.operatorToken.kind <= ts.SyntaxKind.LastAssignment
   ) {
-    const exact = p.operatorToken.kind === ts.SyntaxKind.EqualsToken && n.expression === root;
+    const exact = p.operatorToken.kind === ts.SyntaxKind.EqualsToken && bare(n.expression) === root;
     return { root, expr: p.right, exact };
   }
   const pattern = destructuringSource(up);
@@ -69,7 +81,7 @@ interface Stored {
 }
 
 function sharedNames(e: ts.Expression, declarationOf: DeclarationOf, out: Set<ts.Node>): void {
-  const n = skipParenNodes(e);
+  const n = bare(e);
   if (ts.isIdentifier(n)) {
     const found = declarationOf(n);
     if (found !== undefined) out.add(found);
@@ -124,7 +136,7 @@ export function elementSources(
   declarationOf: DeclarationOf,
   storedOf: (d: ts.VariableDeclaration) => readonly (ts.Expression | undefined)[],
 ): ElementSources | undefined {
-  const root = skipParenNodes(read.expression);
+  const root = bare(read.expression);
   const d = ts.isIdentifier(root) ? declarationOf(root) : undefined;
   if (d === undefined || !ts.isVariableDeclaration(d) || typedAggregate(d)) return undefined;
   const sharers = reads.sharers(d);
@@ -141,7 +153,7 @@ export function elementSources(
       continue;
     }
     for (const stored of storedOf(sharer)) {
-      const e = stored === undefined ? undefined : skipParenNodes(stored);
+      const e = stored === undefined ? undefined : bare(stored);
       if (e !== undefined && ts.isArrayLiteralExpression(e)) {
         if (e.elements.some(ts.isSpreadElement)) opaque = true;
         values.push(...e.elements);

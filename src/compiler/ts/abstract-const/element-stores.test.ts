@@ -38,6 +38,21 @@ describe('issue 2387: a write into an element of an array with no written type (
       UNPROVEN('acc', 'const acc: u32 = xs[0]'),
     ],
     ['fill', 'xs.fill(3000000000 | 0); const acc = xs[1];', WRAPS('acc', 'const acc: u32 = xs[1]')],
+    [
+      'a write through a non-null alias',
+      'const ys = xs!; ys[0] = 3000000000 | 0; const acc = xs[0];',
+      WRAPS('acc', 'const acc: u32 = xs[0]'),
+    ],
+    [
+      'fill through a non-null',
+      'xs!.fill(3000000000 | 0); const acc = xs[0];',
+      WRAPS('acc', 'const acc: u32 = xs[0]'),
+    ],
+    [
+      'a write through an as alias',
+      'const ys = xs as array<u32, 2>; ys[0] = 3000000000 | 0; const acc = xs[0];',
+      WRAPS('acc', 'const acc: u32 = xs[0]'),
+    ],
   ])('refuses %s in both halves', (_name, body, sentence) => {
     bothRefuse(program(`const xs = [u32(1), u32(2)]; ${body}`), 'TS8003', sentence);
   });
