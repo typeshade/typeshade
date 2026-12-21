@@ -41,7 +41,7 @@ import { getCombinedModifierFlags } from 'typescript/ast/utils';
 import type { Expr, Stmt } from '../../../core/ir/nodes.js';
 import { type ShaderType } from '../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
-import { LoweringScope, authorTypeText } from '../context.js';
+import { authorTypeText, type LoweringScope } from '../context.js';
 import { lowerExpressionStatement } from './statement/expression-statement.js';
 import { lowerChainPrelude } from './chains.js';
 import { absentUnion } from '../union/coerce.js';
