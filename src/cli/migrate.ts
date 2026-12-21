@@ -47,7 +47,6 @@
 import { ScriptKind, SyntaxKind } from 'typescript/ast';
 import type {
   Decorator,
-  Expression,
   Identifier,
   ModifierLike,
   Node,

@@ -70,7 +70,8 @@ function createProject(
     }
   };
   try {
-    const project = snapshot.getProject(snapshot.operation.createdPrograms[0].id);
+    const created = snapshot.operation.createdPrograms?.[0];
+    const project = created === undefined ? undefined : snapshot.getProject(created.id);
     if (project === undefined) throw new Error('The snapshot holds no project for its program.');
     return { project, release };
   } catch (error) {
