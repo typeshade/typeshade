@@ -51,7 +51,7 @@ import {
   skipParenUp,
 } from './abstract-const/syntax-lookup.js';
 import { carriedParts } from './abstract-const/carried-parts.js';
-import { calleeAt, functionNamed } from './abstract-const/callee-at.js';
+import { calleeAt, functionNamed, heldCalleeAt } from './abstract-const/callee-at.js';
 import { TYPED_BUILTIN, writtenConversion } from './abstract-const/written-conversion.js';
 import { exportedConstant, exportedFunction } from './abstract-const/exported.js';
 export {
@@ -104,7 +104,7 @@ import {
   numberReading,
   type ReadingWalk,
 } from './abstract-const/reading-walk.js';
-import { bigLiteralsOf, untypedTreeSource } from './abstract-const/tree-sources.js';
+import { bigLiteralsOf, containsTree, untypedTreeSource } from './abstract-const/tree-sources.js';
 import {
   elementSources,
   elementStore,
@@ -1598,11 +1598,6 @@ export const NO_WRAP_REMEDY = "Declare the type of the division's operands to ch
 const constNumber = (node: ts.Expression): number | undefined =>
   constantValue(node, (id) => untypedConstant(id)?.initializer);
 
-function containsTree(node: ts.Node): boolean {
-  if (ts.isExpression(node) && (writtenBitTree(node) || kindlessSource(node))) return true;
-  return ts.forEachChild(node, (c) => (containsTree(c) ? true : undefined)) === true;
-}
-
 export function wrapsCannotChoose(
   at: ts.Expression,
   allowed: readonly string[],
@@ -3017,11 +3012,12 @@ function readingsAt(n: ts.Expression, sourceFile: ts.SourceFile, w: ReadingWalk)
   }
   if (ts.isCallExpression(n) && ts.isIdentifier(n.expression)) {
     const callee = n.expression.text;
-    if (callee === 'select' && n.arguments.length === 3) {
-      return arms([n.arguments[0]!, n.arguments[1]!]);
-    }
-    const f = calleeAt(callee, n);
+    const f = calleeAt(callee, n) ?? heldCalleeAt(callee, n);
+    if (f === undefined && declarationAt(n.expression, sourceFile) !== undefined) return unproven();
     if (f === undefined) {
+      if (callee === 'select' && n.arguments.length === 3) {
+        return arms([n.arguments[0]!, n.arguments[1]!]);
+      }
       if (TYPED_BUILTIN.test(callee)) return [];
       if (VALUE_BUILTINS.has(callee)) {
         const args = n.arguments.map((a) => readingsOfNode(a, sourceFile, w));
