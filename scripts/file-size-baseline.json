@@ -1,5 +1,5 @@
 {
-  "src/compiler/ts/abstract-const.ts": 3514,
+  "src/compiler/ts/abstract-const.ts": 3512,
   "src/compiler/ts/bindings.ts": 599,
   "src/compiler/ts/builtin-check.ts": 493,
   "src/compiler/ts/context.ts": 981,
@@ -8,7 +8,7 @@
   "src/compiler/ts/lit-coerce.ts": 660,
   "src/compiler/ts/lower/expression-call.ts": 842,
   "src/compiler/ts/lower/expression.ts": 671,
-  "src/compiler/ts/lower/function.ts": 2000,
+  "src/compiler/ts/lower/function.ts": 1995,
   "src/compiler/ts/module-const.ts": 691,
   "src/compiler/ts/module-vars.ts": 606,
   "src/compiler/ts/narrowing.ts": 732,

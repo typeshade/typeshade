@@ -8,7 +8,6 @@ import type {
   Expression,
   FunctionDeclaration,
   FunctionExpression,
-  NewExpression,
   Node,
   ParameterDeclaration,
   SourceFile,
@@ -107,7 +106,19 @@ import { collectClassFunctions } from './class-methods.js';
 import { ctorParts, ctorPrologue } from './class-methods/construct.js';
 import { selfRef } from './class-methods/member-lookup.js';
 import { closureUse } from './closures.js';
-import { argumentSignature, capturesOfArgument, functionArgument } from './function-args.js';
+import {
+  argumentSignature,
+  capturesOfArgument,
+  capturesOfReads,
+  functionArgument,
+} from './function-args.js';
+import { fillMadeBody } from './function/made-body.js';
+import { writtenArgumentsOf } from '../syntax/written-arguments.js';
+import {
+  isMadeFunction,
+  type FunctionArgument,
+  type MadeFunction,
+} from '../function-values/made-function.js';
 import { argumentCaptures, refuseUnboundCapture } from './function/argument-captures.js';
 import { parseSignature } from './function-signature.js';
 import {
@@ -1266,14 +1277,14 @@ export function lowerSourceFunctions(
   fns.instantiateMember = (cf, node, on, argTypes, sf, diags, scope) => {
     const widths =
       cf.node !== undefined && cf.accessor === undefined && takesWidthCopies(cf.node)
-        ? widthCopyFor(cf.node, node.arguments ?? [], argTypes)
+        ? widthCopyFor(cf.node, writtenArgumentsOf(node), argTypes)
         : undefined;
     const run = () => makeMember(cf, node, on, widths, sf, diags, scope);
     return widths?.tag === undefined ? run() : inCopy(widths.tag, run);
   };
   const makeMember = (
     cf: ClassFunction,
-    node: CallExpression | NewExpression,
+    node: Expression,
     on: Expression | undefined,
     widths: WidthCopy | undefined,
     sf: SourceFile,
@@ -1490,18 +1501,62 @@ export function lowerSourceFunctions(
     built.set(key, decl);
     return decl;
   };
-  const liftedArguments = new Map<Node, Map<FuncDecl, FuncDecl>>();
+  const liftedArguments = new Map<FunctionArgument, Map<FuncDecl, FuncDecl>>();
   fns.lift = (node, shape, hint, scope, sf, diags): FuncDecl | undefined => {
     const owner = scope.owner();
     if (owner === undefined) return undefined;
     const had = liftedArguments.get(node)?.get(owner);
     if (had !== undefined) return had;
-    const made = liftArgument(node, shape, hint, owner, scope, sf, diags);
+    const made = isMadeFunction(node)
+      ? liftMade(node, shape, hint, owner, scope, sf, diags)
+      : liftArgument(node, shape, hint, owner, scope, sf, diags);
     if (made === undefined) return undefined;
     let byOwner = liftedArguments.get(node);
     if (byOwner === undefined) liftedArguments.set(node, (byOwner = new Map()));
     byOwner.set(owner, made);
     return made;
+  };
+  const liftMade = (
+    made: MadeFunction,
+    shape: FunctionShape,
+    hint: string,
+    owner: FuncDecl,
+    scope: LoweringScope,
+    sf: SourceFile,
+    diags: TsCompilerDiagnostic[],
+  ): FuncDecl | undefined => {
+    const name = freshName(`${owner.name}_${hint}`);
+    const params = made.parameters.map((p, i) => ({ name: p, type: shape.params[i]! }));
+    const stub: FuncDecl = { name, params, ret: shape.ret ?? voidT, body: [] };
+    (stub as { span?: unknown }).span = spanOf(sf, made.site);
+    callees.set(name, stub);
+    const keys = capturesOfReads(made.site, made.reads, scope);
+    const held = argumentCaptures(keys, stub.params, owner.name, scope);
+    if ('unbound' in held) {
+      refuseUnboundCapture(held.unbound, made.site, sf, diags);
+      callees.delete(name);
+      refused.add(name);
+      return undefined;
+    }
+    (stub as { params: FuncDecl['params'] }).params = [...held.hidden, ...stub.params];
+    if (keys.length > 0) file.captures.set(name, keys);
+    const inner = functionScope(
+      stub,
+      callees,
+      consts,
+      bindings,
+      structs,
+      symbols,
+      overrides,
+      vars,
+      sf,
+      scope.namespaceOf(),
+    );
+    track(stub, shape.ret === undefined, diags, made.site, () =>
+      fillMadeBody(made, stub, inner, held, scope, shape.ret === undefined, sf, diags),
+    );
+    funcs.push(stub);
+    return stub;
   };
   const liftArgument = (
     node: ArrowFunction | FunctionExpression,

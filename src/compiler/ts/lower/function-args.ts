@@ -42,6 +42,7 @@ import { isAsyncOrGenerator } from '../semantic/async-generator.js';
 import { optionalDeclaredType, fitsOptional } from '../optional.js';
 import { variableRefused } from '../refused-names.js';
 import type { FunctionShape } from './function-types.js';
+import { isMadeFunction, type FunctionArgument } from '../function-values/made-function.js';
 
 function push(
   diagnostics: TsCompilerDiagnostic[],
@@ -92,15 +93,19 @@ function captureKeysOf(use: ClosureUse, takesThis: boolean, scope: LoweringScope
 }
 
 export function liftWritten(
-  node: ArrowFunction | FunctionExpression,
+  node: FunctionArgument,
   shape: FunctionShape,
   hint: string,
   scope: LoweringScope,
   sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): FuncDecl | undefined {
-  const at = node.getStart(sourceFile);
-  const refused = capturesOfArgument(node, scope).some(
+  const made = isMadeFunction(node);
+  const at = (made ? node.site : node).getStart(sourceFile);
+  const keys = made
+    ? capturesOfReads(node.site, node.reads, scope)
+    : capturesOfArgument(node, scope);
+  const refused = keys.some(
     (k) =>
       k !== THIS_CAPTURE &&
       k.getEnd() <= at &&

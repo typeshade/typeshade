@@ -3,12 +3,9 @@
 import type { AbstractConst, Carried } from './abstract-const/types.js';
 import type { InferredValue } from './use-inference.js';
 import type {
-  ArrowFunction,
   CallExpression,
   Declaration,
   Expression,
-  FunctionExpression,
-  NewExpression,
   Node,
   SignatureDeclaration,
   SourceFile,
@@ -22,6 +19,7 @@ import type { TsCompilerDiagnostic } from './diagnostic.js';
 import type { CollectedStruct, PrivateField, RestrictedField } from './struct-model.js';
 import { recordDeclaration, type DeclaredSymbol, type DeclaredSymbolSink } from './symbols.js';
 import type { CaptureKey, FileFunctions } from './file-functions.js';
+import type { FunctionArgument } from './function-values/made-function.js';
 import type { LoweringDispatch } from './lowering-dispatch.js';
 import type { FunctionShape } from './lower/function-types.js';
 import type { ClassFunction } from './lower/class-methods/model.js';
@@ -286,7 +284,7 @@ export class LoweringScope {
 
   instantiateMember(
     cf: ClassFunction,
-    node: CallExpression | NewExpression,
+    node: Expression,
     on: Expression | undefined,
     argTypes: readonly (ShaderType | undefined)[],
     sourceFile: SourceFile,
@@ -301,7 +299,7 @@ export class LoweringScope {
   }
 
   liftArgument(
-    node: ArrowFunction | FunctionExpression,
+    node: FunctionArgument,
     shape: FunctionShape,
     hint: string,
     sourceFile: SourceFile,

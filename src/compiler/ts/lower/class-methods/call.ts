@@ -83,7 +83,7 @@ function abstractBuilderSentence(
   return undefined;
 }
 
-function flattenedOwner(expr: Expression, scope: LoweringScope): string | undefined {
+export function flattenedOwner(expr: Expression, scope: LoweringScope): string | undefined {
   const parts: string[] = [];
   let node: Expression = expr;
   for (;;) {
