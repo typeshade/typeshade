@@ -12,6 +12,10 @@ export function withSharedApi<T>(use: (api: API) => T): T {
   }
 }
 
+export function isSharedApi(api: API): boolean {
+  return open === api;
+}
+
 function answers(api: API): boolean {
   try {
     api.createSourceFile('/answers.ts', '').dispose();

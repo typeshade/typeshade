@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path';
 import { ScriptTarget } from 'typescript/ast';
 import { ModuleKind, ModuleResolutionKind } from 'typescript/sync';
 import { hostFace } from './host-face.js';
-import { tscDiagnostics } from '../../core/testing/tsc-diagnostics.js';
+import { tscDiagnostics } from '../../testing/tsc-diagnostics.js';
 
 const RUNTIME = resolve(__dirname, '../../runtime/host/runtime.ts');
 const dirs: string[] = [];
@@ -20,7 +20,7 @@ export declare const cam: uniform<Particle>;
 @compute([1]) export function step(id: builtin<"global_invocation_id">) { ps[id.x].life = cam.life; }
 `;
 
-const lineErrors = async (lib: string[]): Promise<string[]> => {
+const lineErrors = (lib: string[]): string[] => {
   const view = hostFace(SOURCE, { fileName: '/app/scene.shade.ts', runtime: RUNTIME }).view;
   if (view === undefined) throw new Error('the module has no host view');
   const dir = mkdtempSync(join(tmpdir(), 'typeshade-host-view-lib-'));
@@ -39,7 +39,7 @@ const lineErrors = async (lib: string[]): Promise<string[]> => {
     app,
     `import { ps, cam } from './scene.shade.ts';\n${lines.join('\n')}\nexport { ps };\n`,
   );
-  const found = await tscDiagnostics([app], {
+  const found = tscDiagnostics([app], {
     strict: true,
     noEmit: true,
     target: ScriptTarget.ES2022,
@@ -54,13 +54,15 @@ const lineErrors = async (lib: string[]): Promise<string[]> => {
 };
 
 describe('the type of an exported binding has no dispose under either lib', () => {
-  it('has no dispose() and no Symbol.dispose under a lib that declares one', async () => {
-    expect(
-      await lineErrors(['lib.es2022.d.ts', 'lib.esnext.disposable.d.ts', 'lib.dom.d.ts']),
-    ).toEqual(['2 TS2339', '3 TS2339', '5 TS2741']);
+  it('has no dispose() and no Symbol.dispose under a lib that declares one', () => {
+    expect(lineErrors(['lib.es2022.d.ts', 'lib.esnext.disposable.d.ts', 'lib.dom.d.ts'])).toEqual([
+      '2 TS2339',
+      '3 TS2339',
+      '5 TS2741',
+    ]);
   });
 
-  it('has no dispose() and no other error under a lib that declares no Symbol.dispose', async () => {
-    expect(await lineErrors(['lib.es2022.d.ts', 'lib.dom.d.ts'])).toEqual(['2 TS2339', '3 TS2339']);
+  it('has no dispose() and no other error under a lib that declares no Symbol.dispose', () => {
+    expect(lineErrors(['lib.es2022.d.ts', 'lib.dom.d.ts'])).toEqual(['2 TS2339', '3 TS2339']);
   });
 });

@@ -10,7 +10,7 @@ import type { CompilerOptions } from 'typescript/sync';
 import { hostFace } from './host-face.js';
 import { compile } from './compile.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
-import { tscDiagnostics } from '../../core/testing/tsc-diagnostics.js';
+import { tscDiagnostics } from '../../testing/tsc-diagnostics.js';
 import { isGuard } from '../../core/host-entry.js';
 
 const RUNTIME = resolve(__dirname, '../../runtime/host/runtime.ts');
@@ -125,7 +125,7 @@ async function draw(c: Case): Promise<(...args: unknown[]) => Promise<void>> {
 }
 
 describe('optional empty fragment bindings (change 0125)', () => {
-  it('agrees in shader compilation, shader editing, host tsc and host editing', async () => {
+  it('agrees in shader compilation, shader editing, host tsc and host editing', () => {
     const files = cases.map((c, i) => {
       const f = checked(c);
       writeFileSync(join(dir, `view${i}.ts`), f.view);
@@ -152,7 +152,7 @@ ${c.binding ? `fs(canvas, { ${c.binding}: 1 });` : ''}
       types: [],
     };
     const errors = new Map(files.map((file) => [file, [] as number[]]));
-    for (const d of await tscDiagnostics(files, options)) {
+    for (const d of tscDiagnostics(files, options)) {
       const bucket = d.fileName === undefined ? undefined : errors.get(d.fileName);
       expect(bucket, d.message).toBeDefined();
       bucket!.push(d.code);

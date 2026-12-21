@@ -10,7 +10,7 @@ import { ScriptTarget } from 'typescript/ast';
 import { ModuleKind, ModuleResolutionKind } from 'typescript/sync';
 import { hostFace } from './host-face.js';
 import { bothHalves, bothTake } from '../../testing/both-halves.js';
-import { tscDiagnostics } from '../../core/testing/tsc-diagnostics.js';
+import { tscDiagnostics } from '../../testing/tsc-diagnostics.js';
 import type { KernelFace } from '../../core/host-kernel.js';
 
 const RUNTIME = resolve(__dirname, '../../runtime/host/runtime.ts');
@@ -244,7 +244,7 @@ describe('a kernel function that grows the array it returns with push (change 01
 });
 
 describe('the host view of a kernel function that grows its result, under tsc', () => {
-  it('returns Promise<Float32Array>, takes no array for it, and says its length is what it pushes', async () => {
+  it('returns Promise<Float32Array>, takes no array for it, and says its length is what it pushes', () => {
     const f = face(GROWN);
     expect(f.view).toContain(
       'export declare function render(k: vec4, size: u32): Promise<Float32Array>;',
@@ -260,7 +260,7 @@ describe('the host view of a kernel function that grows its result, under tsc', 
       app,
       `import { render } from './m.shade.ts';\nconst k = [1, 0.5, 2, 0.25] as const;\nconst img: Float32Array = await render(k, 512);\nawait render(k, 512, img);\nexport {};\n`,
     );
-    const tsc = await tscDiagnostics([app], {
+    const tsc = tscDiagnostics([app], {
       strict: true,
       noEmit: true,
       target: ScriptTarget.ES2022,

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { runCli, type CliHost } from './run.js';
 import { compile } from '../compiler/ts/compile.js';
+import { withSharedApi } from '../compiler/ts/program/session.js';
 import { createTypeshadeLanguageService } from '../language-service/service.js';
 
 const pkg = JSON.stringify({
@@ -55,8 +56,10 @@ function app(extra: Record<string, string> = {}, root = '/app') {
     run: (args: string[] = ['init']) => runCli(args, host, { version: 'test' }),
   };
 }
-const json = (source: string) =>
-  ts.parseConfigFileTextToJson('config.json', source).config as Record<string, unknown>;
+function json(source: string): Record<string, unknown> {
+  const { config } = withSharedApi((api) => api.parseConfigFileTextToJson('config.json', source));
+  return config as Record<string, unknown>;
+}
 
 describe('explicit project initialization (0085)', () => {
   it('sets up a Vite project once, preserves scripts, and prints every changed file', () => {

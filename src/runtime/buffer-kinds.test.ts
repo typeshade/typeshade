@@ -17,7 +17,7 @@ import { ModuleKind, ModuleResolutionKind } from 'typescript/sync';
 import { hostFace } from '../compiler/ts/host-face.js';
 import { compile } from '../compiler/ts/compile.js';
 import { createTypeshadeLanguageService } from '../language-service/service.js';
-import { tscDiagnostics } from '../core/testing/tsc-diagnostics.js';
+import { tscDiagnostics } from '../testing/tsc-diagnostics.js';
 import { array, configure, createDevice } from '../runtime.js';
 
 const RUNTIME = resolve(__dirname, '../runtime/host/runtime.ts');
@@ -717,7 +717,7 @@ describe('the result kinds of a call on a resource (Amendment A12, decision 4)',
 });
 
 describe('a host program over the view (tsc)', () => {
-  it('types Buffer<number> and each result kind as the runtime takes them, and refuses what it refuses', async () => {
+  it('types Buffer<number> and each result kind as the runtime takes them, and refuses what it refuses', () => {
     const f = face();
     const dir = mkdtempSync(join(tmpdir(), 'typeshade-buffer-kinds-view-'));
     dirs.push(dir);
@@ -778,7 +778,7 @@ describe('a host program over the view (tsc)', () => {
       app,
       `${head}${lines.map(([l]) => l).join('\n')}\nexport { geo, n, nd, r, r2, r3, b, bs, b0, v, vs, p, pr, k, kr, g, pp, pm, bodies, on, mm, mo };\n`,
     );
-    const found = await tscDiagnostics([app], {
+    const found = tscDiagnostics([app], {
       strict: true,
       noEmit: true,
       target: ScriptTarget.ES2022,

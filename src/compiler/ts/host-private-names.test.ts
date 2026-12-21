@@ -14,7 +14,7 @@ import { buildManifest } from '../../core/manifest.js';
 import { layoutFromPack } from '../../core/manifest-types.js';
 import { Misfit, pack as packBytes } from '../../core/host-entry.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
-import { tscDiagnostics } from '../../core/testing/tsc-diagnostics.js';
+import { tscDiagnostics } from '../../testing/tsc-diagnostics.js';
 
 const RUNTIME = resolve(__dirname, '../../runtime/host/runtime.ts');
 
@@ -40,14 +40,14 @@ async function load(source: string): Promise<Record<string, unknown>> {
   return (await import(/* @vite-ignore */ pathToFileURL(file).href)) as Record<string, unknown>;
 }
 
-async function hostErrors(source: string, host: string): Promise<string[]> {
+function hostErrors(source: string, host: string): string[] {
   const f = face(source, 'terrain');
   const dir = mkdtempSync(join(tmpdir(), 'typeshade-view-'));
   dirs.push(dir);
   writeFileSync(join(dir, 'terrain.shade.ts'), source);
   writeFileSync(join(dir, 'terrain.shade.typeshade.ts'), f.view);
   writeFileSync(join(dir, 'app.ts'), host);
-  const diagnostics = await tscDiagnostics([join(dir, 'app.ts')], {
+  const diagnostics = tscDiagnostics([join(dir, 'app.ts')], {
     strict: true,
     noEmit: true,
     target: ScriptTarget.ES2022,
@@ -218,9 +218,9 @@ export function make(): Hidden {
 `);
   });
 
-  it('is type-checked by tsc: a host reads the accessor and cannot name the field', async () => {
+  it('is type-checked by tsc: a host reads the accessor and cannot name the field', () => {
     expect(
-      await hostErrors(
+      hostErrors(
         COUNTER,
         `import { Counter, level } from './terrain.shade.ts';
 const c = new Counter();
@@ -231,12 +231,12 @@ export const a = c.#n;
 export const b = level({ n: 1 });
 `,
       ),
-    ).toEqual(['app.ts TS18013', 'app.ts TS2345']);
+    ).toEqual(['app.ts TS18013', 'app.ts TS2739']);
   });
 
-  it('is type-checked by tsc beside a method of the name of a private field', async () => {
+  it('is type-checked by tsc beside a method of the name of a private field', () => {
     expect(
-      await hostErrors(
+      hostErrors(
         GAUGE,
         `import { Gauge } from './terrain.shade.ts';\nconst g = new Gauge();\nexport const v: number = g.level() + g.scale;\ng.set(2);\n`,
       ),
@@ -280,7 +280,7 @@ export const v = c.n;
     );
     expect(f.view).toContain('export declare function make(): { "#x": f32; y: f32 };');
     expect(
-      await hostErrors(
+      hostErrors(
         HIDDEN,
         `import { make, peek } from './terrain.shade.ts';
 export const a: number = peek(make());
@@ -288,7 +288,7 @@ const plain = { x: 0, y: 1 };
 export const b = peek(plain);
 `,
       ),
-    ).toEqual(['app.ts TS2345']);
+    ).toEqual(['app.ts TS2741']);
     const m = await load(HIDDEN);
     const made = (m.make as () => object)();
     expect(Object.keys(made)).toEqual(['#x', 'y']);

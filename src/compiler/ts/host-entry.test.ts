@@ -11,7 +11,7 @@ import { ScriptTarget } from 'typescript/ast';
 import { ModuleKind, ModuleResolutionKind } from 'typescript/sync';
 import type { CompilerOptions } from 'typescript/sync';
 import { hostFace, type HostExport } from './host-face.js';
-import { tscDiagnostics } from '../../core/testing/tsc-diagnostics.js';
+import { tscDiagnostics } from '../../testing/tsc-diagnostics.js';
 import { compile } from './compile.js';
 import { compileModule } from '../../core/oracle.js';
 import { wgslLayout } from '../../core/reflect.js';
@@ -188,7 +188,7 @@ describe('the host view of an entry', () => {
     );
   });
 
-  it('type-checks a host call with plain tsc, one on Buffers, and catches a misspelled binding at the host line', async () => {
+  it('type-checks a host call with plain tsc, one on Buffers, and catches a misspelled binding at the host line', () => {
     const f = face(SCALE);
     const dir = tempDir();
     writeFileSync(join(dir, 'm.shade.ts'), SCALE);
@@ -216,7 +216,7 @@ describe('the host view of an entry', () => {
       writeFileSync(file, source);
       return file;
     });
-    const diagnostics = await tscDiagnostics(files, {
+    const diagnostics = tscDiagnostics(files, {
       strict: true,
       noEmit: true,
       target: ScriptTarget.ES2022,
@@ -655,7 +655,7 @@ declare const shape: storage<array<u32>, "read_write">;
     expect(await seen.read()).toEqual(Uint32Array.of(1, 2, 3, 4, 5, 6, 0, 0));
   });
 
-  it('types the indirect form in the host view: tsc and the editor read the same program', async () => {
+  it('types the indirect form in the host view: tsc and the editor read the same program', () => {
     const f = face(INDIRECT);
     const workgroups =
       'workgroups: number | readonly [number, number?, number?] | { readonly indirect: Buffer<u32>; readonly offset?: number }';
@@ -714,7 +714,7 @@ declare const shape: storage<array<u32>, "read_write">;
       writeFileSync(file, host(count));
       return file;
     });
-    const diagnostics = await tscDiagnostics(files, options);
+    const diagnostics = tscDiagnostics(files, options);
     const errors = new Map<string, string[]>(files.map((file) => [file, []]));
     for (const d of diagnostics) {
       const bucket = d.fileName === undefined ? undefined : errors.get(resolve(d.fileName));

@@ -47,7 +47,6 @@
 import { ScriptKind, SyntaxKind } from 'typescript/ast';
 import type {
   Decorator,
-  Expression,
   Identifier,
   ModifierLike,
   Node,
@@ -71,13 +70,13 @@ import {
   isInterfaceDeclaration,
   isModuleBlock,
   isModuleDeclaration,
-  isObjectLiteralExpression,
   isParameterDeclaration,
   isPropertyDeclaration,
   isTypeAliasDeclaration,
   isVariableDeclaration,
 } from 'typescript/ast/is';
 import { parseSourceFile } from '../compiler/ts/program/source-file.js';
+import { filterOnly } from './diagnostic-filter.js';
 import {
   ATTRIBUTE_DECORATORS,
   QUALIFIER_DECORATORS,
@@ -136,16 +135,6 @@ function decoratorRange(decorators: readonly Decorator[], sf: SourceFile): TextR
     }
   }
   return { pos: start, end };
-}
-
-/** Whether `options`, the argument after a stage call's function, holds the diagnostic filter
- *  of change 0132 and nothing else, which the rewrite deletes. */
-function filterOnly(options: Expression, sf: SourceFile): boolean {
-  return (
-    isObjectLiteralExpression(options) &&
-    options.properties.length > 0 &&
-    options.properties.every((p) => p.name?.getText(sf) === 'diagnostic')
-  );
 }
 
 /**
