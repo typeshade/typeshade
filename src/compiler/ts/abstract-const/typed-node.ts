@@ -1,6 +1,6 @@
 import ts from 'typescript';
 import { declarationOf } from './declaration-of.js';
-import { skipParenNodes, writtenTypeText } from './written-syntax.js';
+import { returnsOf, skipParenNodes, writtenTypeText } from './written-syntax.js';
 
 export function declaredWithoutType(id: ts.Identifier): boolean {
   const d = declarationOf(id.text, id);
@@ -36,10 +36,21 @@ export function typedNode(node: ts.Expression): boolean {
   return false;
 }
 
-export const reduceStatesItsType = (call: ts.Expression, member: unknown): boolean =>
-  member === undefined &&
-  ts.isCallExpression(call) &&
-  ts.isPropertyAccessExpression(call.expression) &&
-  call.expression.name.text === 'reduce' &&
-  call.arguments.length === 2 &&
-  typedNode(call.arguments[1]!);
+export function reduceCallbackReturns(
+  call: ts.Expression,
+  member: unknown,
+): readonly ts.Expression[] | undefined {
+  if (
+    member !== undefined ||
+    !ts.isCallExpression(call) ||
+    !ts.isPropertyAccessExpression(call.expression) ||
+    call.expression.name.text !== 'reduce' ||
+    call.arguments.length !== 2 ||
+    !typedNode(call.arguments[1]!)
+  ) {
+    return undefined;
+  }
+  const callback = skipParenNodes(call.arguments[0]!);
+  if (!ts.isArrowFunction(callback) && !ts.isFunctionExpression(callback)) return undefined;
+  return ts.isBlock(callback.body) ? returnsOf(callback.body) : [callback.body];
+}
