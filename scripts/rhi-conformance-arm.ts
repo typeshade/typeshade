@@ -12,21 +12,11 @@ import { fileURLToPath } from 'node:url';
 import { CONFORMANCE, differences } from '../src/rhi/rhi-conformance.js';
 import type { CaseResult } from '../src/rhi/rhi-conformance/types.js';
 import type { RhiConformanceReport } from './rhi-conformance-page.js';
-
-interface Bundler {
-  build(options: { entrypoints: string[]; target: 'browser'; format: 'esm' }): Promise<{
-    success: boolean;
-    logs: unknown[];
-    outputs: { text(): Promise<string> }[];
-  }>;
-}
+import { bunBuild } from './bun-build/client.js';
 
 /** The page of the leg, bundled for the browser. */
 export async function rhiConformanceBundle(): Promise<string> {
-  const bun = (globalThis as { Bun?: Bundler }).Bun;
-  if (bun === undefined)
-    throw new Error('the RHI conformance page needs Bun: run the gate with bun');
-  const built = await bun.build({
+  const built = await bunBuild({
     entrypoints: [fileURLToPath(new URL('./rhi-conformance-page.ts', import.meta.url))],
     target: 'browser',
     format: 'esm',

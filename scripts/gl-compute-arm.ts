@@ -41,14 +41,7 @@ import { OUT_OF_RANGE_PROGRAMS } from '../src/core/testing/compute-programs/out-
 import { GROUP_15_PROGRAMS } from '../src/core/testing/compute-programs/group-15.js';
 import { runGlModel, storageFloats, storageWords } from '../src/core/testing/gl-model.js';
 import type { ComputeJob, ComputeResult } from './gl-compute-page.js';
-
-interface Bundler {
-  build(options: { entrypoints: string[]; target: 'browser'; format: 'esm' }): Promise<{
-    success: boolean;
-    logs: unknown[];
-    outputs: { text(): Promise<string> }[];
-  }>;
-}
+import { bunBuild } from './bun-build/client.js';
 
 /** The fewest words the arm must compare. */
 const COMPARED_FLOOR = 2000;
@@ -161,9 +154,7 @@ function difference(
 
 /** Run the arm on `page`; the number of failures. */
 export async function computeArm(page: Page): Promise<number> {
-  const bun = (globalThis as { Bun?: Bundler }).Bun;
-  if (bun === undefined) throw new Error('the compute arm needs Bun: run the gate with bun');
-  const built = await bun.build({
+  const built = await bunBuild({
     entrypoints: [join(import.meta.dirname, 'gl-compute-page.ts')],
     target: 'browser',
     format: 'esm',

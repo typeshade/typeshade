@@ -10,20 +10,11 @@ import { PROGRAMS } from '../src/core/testing/compute-programs.js';
 import { compile } from '../src/compiler/ts/compile.js';
 import { corpus } from './gl-compute-arm.js';
 import type { ComputeJob } from './gl-compute-page.js';
-
-interface Bundler {
-  build(options: { entrypoints: string[]; target: 'browser'; format: 'esm' }): Promise<{
-    success: boolean;
-    logs: unknown[];
-    outputs: { text(): Promise<string> }[];
-  }>;
-}
+import { bunBuild } from './bun-build/client.js';
 
 const REPS = Number(process.env['TYPESHADE_BENCH_REPS'] ?? 5);
 
-const bun = (globalThis as { Bun?: Bundler }).Bun;
-if (bun === undefined) throw new Error('the bench needs Bun: run it with bun');
-const built = await bun.build({
+const built = await bunBuild({
   entrypoints: [join(import.meta.dirname, 'gl-compute-page.ts')],
   target: 'browser',
   format: 'esm',

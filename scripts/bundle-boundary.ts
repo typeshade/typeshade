@@ -29,6 +29,7 @@ import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { ts } from '../src/compiler/ts/api/index.js';
 import { EAGER_SLACK_BYTES, measureEagerRuntime } from './bundle-boundary/eager-runtime.js';
+import { bunBuild } from './bun-build/client.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 /** The package manifest: its name and its `exports`, for the subpaths the package names itself. */
@@ -149,29 +150,11 @@ export function closureOf(entry: string): {
   return { files: [...seen].map(sourcePath).sort(), bare };
 }
 
-/** The part of Bun's bundler this uses; the repository's type check has no Bun types. */
-interface Bundler {
-  build(o: {
-    entrypoints: string[];
-    target: 'browser';
-    format: 'esm';
-    minify: boolean;
-    splitting: boolean;
-    outdir: string;
-  }): Promise<{
-    success: boolean;
-    logs: unknown[];
-    outputs: { readonly path: string; readonly kind: string; text(): Promise<string> }[];
-  }>;
-}
-
 /** The entry bundled for the browser, minified, with every export kept: its text. */
 async function bundleOf(
   entry: string,
   splitting = false,
 ): Promise<{ readonly entry: string; readonly chunks: ReadonlyMap<string, string> }> {
-  const bun = (globalThis as { Bun?: Bundler }).Bun;
-  if (bun === undefined) throw new Error('the size check needs Bun: run it with bun');
   // A random wrapper path changes Bun's generated names and moves gzip by a few bytes.
   // Keep the fixture's repository-relative path fixed; builds run sequentially and remove it.
   const dir = join(ROOT, 'dist', '.bundle-boundary');
@@ -182,7 +165,7 @@ async function bundleOf(
       keep,
       `import * as all from ${JSON.stringify(resolve(ROOT, entry))};\n(globalThis as Record<string, unknown>).all = all;\n`,
     );
-    const built = await bun.build({
+    const built = await bunBuild({
       entrypoints: [keep],
       target: 'browser',
       format: 'esm',

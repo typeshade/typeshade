@@ -30,6 +30,7 @@ import { copy, scheduleKernelPlan } from '../src/core/testing/kernel-plan.js';
 import { readFileSync } from 'node:fs';
 import { CORPUS_FILES } from '../examples/_example-file.js';
 import type { KernelArray, KernelJob, KernelResult } from './gl-kernel-page.js';
+import { bunBuild } from './bun-build/client.js';
 
 const SEEDS = Number(process.env['TYPESHADE_DIFF_SEEDS'] ?? 48);
 const LENGTHS = [1, 7, 300] as const;
@@ -96,14 +97,6 @@ export function skip(xs: array<f32>, out: array<f32>): void {
   }
 }
 `;
-
-interface Bundler {
-  build(options: { entrypoints: string[]; target: 'browser'; format: 'esm' }): Promise<{
-    success: boolean;
-    logs: unknown[];
-    outputs: { text(): Promise<string> }[];
-  }>;
-}
 
 type Scalar = 'f32' | 'i32' | 'u32';
 
@@ -273,9 +266,7 @@ function difference(
 
 /** Run the arm on `page`; the number of failures. */
 export async function glKernelArm(page: Page): Promise<number> {
-  const bun = (globalThis as { Bun?: Bundler }).Bun;
-  if (bun === undefined) throw new Error('the WebGL2 kernel arm needs Bun: run the gate with bun');
-  const built = await bun.build({
+  const built = await bunBuild({
     entrypoints: [join(import.meta.dirname, 'gl-kernel-page.ts')],
     target: 'browser',
     format: 'esm',
