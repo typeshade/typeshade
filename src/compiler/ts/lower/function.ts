@@ -19,7 +19,6 @@ import {
   isBlock,
   isClassDeclaration,
   isConstructorDeclaration,
-  isEnumDeclaration,
   isFunctionDeclaration,
   isFunctionLike,
   isIdentifier,
@@ -40,12 +39,7 @@ import type {
 import type { SourceSpan } from '../../../core/ir/span.js';
 import { f32T, voidT, type ShaderType } from '../../../core/ir/types.js';
 import { guardKernelBody } from '../../../core/passes/kernel-stores.js';
-import {
-  hasNoWrittenResult,
-  moduleAbstractConst,
-  noteCarriedReturn,
-  unpeekedReads,
-} from '../abstract-const.js';
+import { hasNoWrittenResult, noteCarriedReturn, unpeekedReads } from '../abstract-const.js';
 import { TS_CODES } from '../codes.js';
 import { closeFallThrough } from './fall-through.js';
 import {
@@ -54,17 +48,9 @@ import {
   authorTypeText,
   fileFunctionsOf,
   recoveredUsesDroppedSoFar,
-  refusedDeclarationsOf,
-  refusedModuleNames,
   writeRules,
   type CaptureKey,
 } from '../context.js';
-import {
-  privateFieldTableOf,
-  readonlyFieldTableOf,
-  restrictedFieldTableOf,
-  withheldTableOf,
-} from '../context/field-tables.js';
 import { checkDefiniteAssignment } from '../definite.js';
 import { diagnosticAtSpan, makeDiagnostic, noteUse } from '../diagnostic.js';
 import { instanceUsesOf } from '../generic-structs.js';
@@ -74,12 +60,8 @@ import { keyId, keyName, placeKey, rootKey } from './function/capture-places.js'
 import { widthCopyFor, type WidthCopy } from './function/implicit-copies.js';
 import { takesTypeArguments, typeParameterOrder } from './inferred-widths.js';
 import { hostExportedDeclarations } from '../host-exports.js';
-import { moduleIndexConst, moduleScalarValue } from '../index-bound.js';
 import { kernelSourceNames } from '../kernel-loops.js';
-import { retargetIntLitCtx } from '../lit-coerce.js';
 import { isMixinDeclaration } from '../mixins.js';
-import { moduleVarSourceName } from '../module-var-names.js';
-import { inferredModuleVar } from '../module-vars.js';
 import {
   eachNamespaceStatement,
   namespaceMemberName,
@@ -95,7 +77,6 @@ import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { spanOf } from '../span.js';
 import { stageCallOf, stageCallOfDeclaration, stageDeclarationOf } from '../stage-call.js';
 import { checkEntryStageUses } from '../stage-restrictions.js';
-import { isInferredStorageAccess } from '../storage-access.js';
 import { type CollectedStruct } from '../struct-model.js';
 import {
   recordDeclaration,
@@ -126,8 +107,6 @@ import { collectClassFunctions } from './class-methods.js';
 import { ctorParts, ctorPrologue } from './class-methods/construct.js';
 import { selfRef } from './class-methods/member-lookup.js';
 import { closureUse } from './closures.js';
-import { valueExprBinding } from './expression-array/list-values.js';
-import { createLoweringScope } from './dispatch.js';
 import { argumentSignature, capturesOfArgument, functionArgument } from './function-args.js';
 import { parseSignature } from './function-signature.js';
 import {
@@ -156,16 +135,10 @@ import {
   type LocalFunctionDecl,
 } from './local-functions/model.js';
 import { bodyReturnsAbsence } from './optional-values.js';
-import {
-  paramDefaultNodes,
-  recordParamDefaults,
-  setParamDefault,
-  unsupportedDefaultOf,
-} from './param-defaults.js';
+import { recordParamDefaults } from './param-defaults.js';
 import { sayInherited } from './function/say-inherited.js';
-import { isNamespaceConst, namespaceNamesOf } from './function/namespace-names.js';
+import { isNamespaceConst } from './function/namespace-names.js';
 import { errorsOf } from './function/errors-of.js';
-import { lowerLocalDefault } from './local-default-reads.js';
 import { inferredArrowValue, lowerArrowValue } from './function/arrow-values.js';
 import { writtenModuleNames } from './function/written-module-names.js';
 import { checkReferenceAliases } from './references.js';
@@ -184,8 +157,8 @@ import { settleMadeArray } from './made-array/settle.js';
 import { pushDiag } from './push-diag.js';
 import type { ClassFunction, Receiver } from './class-methods/model.js';
 import { registerClassCopy } from './class-methods/model.js';
-import { resourceStructsOf } from './function/resource-structs.js';
 import { writtenNameOf } from '../syntax/written-name.js';
+import { functionScope, lowerParamDefaults } from './function/function-scope.js';
 
 export function lowerSourceFunctions(
   sourceFile: SourceFile,
@@ -1757,161 +1730,6 @@ export function lowerFunctionDeclaration(
   if (!table.has(stub.name)) table.set(stub.name, stub);
   fillFunctionBody(node, stub, sourceFile, diagnostics, table);
   return stub;
-}
-
-function functionScope(
-  stub: FuncDecl,
-  callees: Map<string, FuncDecl>,
-  consts: readonly ScopedConst[],
-  bindings: readonly BindingDecl[],
-  structs: readonly CollectedStruct[],
-  symbols: DeclaredSymbolSink | undefined,
-  overrides: readonly OverrideDecl[],
-  vars: readonly ModuleVarDecl[],
-  sourceFile?: SourceFile,
-  nsPrefix?: string,
-): LoweringScope {
-  const scope = createLoweringScope(callees, symbols);
-  if (sourceFile) {
-    for (const name of refusedModuleNames(sourceFile)) refusedDeclarationsOf(callees).add(name);
-  }
-  scope.setNamespacePrefix(nsPrefix);
-  scope.setStructs(structs.map((s) => s.decl));
-  scope.setClassStructs(structs);
-  scope.setPrivateFields(privateFieldTableOf(structs));
-  scope.setWithheldFields(withheldTableOf(structs));
-  scope.setReadonlyFields(readonlyFieldTableOf(structs));
-  scope.setRestrictedFields(restrictedFieldTableOf(structs));
-  scope.setBases(new Map(structs.filter((s) => s.bases).map((s) => [s.decl.name, s.bases!])));
-  scope.setAbstractStructs(new Set(structs.filter((s) => s.abstract).map((s) => s.decl.name)));
-  scope.setStaticHolders(
-    new Map(
-      structs
-        .filter((s) => s.staticHolder !== undefined)
-        .map((s) => [s.decl.name, s.staticHolder!] as const),
-    ),
-  );
-  if (sourceFile) {
-    scope.setEnums(sourceFile.statements.filter(isEnumDeclaration).map((e) => e.name.text));
-    scope.setNamespaces(namespaceNamesOf(sourceFile));
-  }
-  scope.setStage(stub.stage);
-  scope.setResourceStructs(resourceStructsOf(bindings, vars));
-  scope.setReturnType(stub.ret);
-
-  const defineOnce = (b: Parameters<LoweringScope['define']>[0]): void => {
-    if (!scope.hasInCurrent(b.name)) scope.define(b);
-  };
-  for (const c of consts) {
-    defineOnce({
-      kind: 'module',
-      name: c.name,
-      type: c.type,
-      mutable: false,
-      constValue: moduleScalarValue(c),
-      indexConstValue: moduleIndexConst(c, scope),
-      ...(moduleAbstractConst(sourceFile, c.name) !== undefined
-        ? { abstract: moduleAbstractConst(sourceFile, c.name) }
-        : {}),
-      ...valueExprBinding(c),
-    });
-  }
-  for (const b of bindings) {
-    defineOnce({
-      kind: 'binding',
-      name: b.name,
-      type: b.type,
-      mutable: b.access === 'read_write' || isInferredStorageAccess(sourceFile, b.name),
-      space: b.space,
-    });
-  }
-  for (const o of overrides)
-    defineOnce({ kind: 'override', name: o.name, type: o.type, mutable: false });
-  for (const v of vars) {
-    const inferred = inferredModuleVar(v);
-    defineOnce({
-      kind: 'modvar',
-      name: moduleVarSourceName(v),
-      irName: v.name,
-      type: v.type,
-      mutable: true,
-      space: v.space,
-      ...(inferred !== undefined ? { inferred } : {}),
-    });
-  }
-  scope.push();
-  return scope;
-}
-
-function lowerParamDefaults(
-  stub: FuncDecl,
-  sourceFile: SourceFile,
-  diagnostics: TsCompilerDiagnostic[],
-  callees: Map<string, FuncDecl>,
-  consts: readonly ScopedConst[],
-  bindings: readonly BindingDecl[],
-  structs: readonly CollectedStruct[],
-  symbols: DeclaredSymbolSink | undefined,
-  overrides: readonly OverrideDecl[],
-  vars: readonly ModuleVarDecl[],
-  nsPrefix?: string,
-  final = false,
-): boolean {
-  const nodes = paramDefaultNodes(stub);
-  if (nodes.length === 0) return false;
-  let progressed = false;
-  const scope = functionScope(
-    stub,
-    callees,
-    consts,
-    bindings,
-    structs,
-    symbols,
-    overrides,
-    vars,
-    sourceFile,
-    nsPrefix,
-  );
-  for (const [i, node] of nodes) {
-    const want = stub.params[i]!.type;
-    const before = diagnostics.length;
-    const lowered = lowerLocalDefault(stub, i, final, node, diagnostics, (into) =>
-      scope.lower.expression(node, sourceFile, scope, into, want),
-    );
-    if (!lowered) {
-      if (
-        final &&
-        diagnostics.length === before &&
-        !refusalWithin(node) &&
-        unsupportedDefaultOf(stub, i) === undefined
-      ) {
-        pushDiag(
-          diagnostics,
-          sourceFile,
-          node,
-          `The default for "${stub.params[i]!.name}" calls a function whose own default waits ` +
-            `on this one, so neither has a value. Write the value out here.`,
-          TS_CODES.FUNCTION_SHAPE,
-        );
-      }
-      continue;
-    }
-    const fixed = retargetIntLitCtx(lowered, node, want);
-    if (typeKey(fixed.type) !== typeKey(want)) {
-      pushDiag(
-        diagnostics,
-        sourceFile,
-        node,
-        `The default for "${stub.params[i]!.name}" is ${authorTypeText(fixed.type)}, and the ` +
-          `parameter is ${authorTypeText(want)}.`,
-        TS_CODES.TYPE_MISMATCH,
-      );
-      continue;
-    }
-    setParamDefault(stub, i, fixed);
-    progressed = true;
-  }
-  return progressed;
 }
 
 export function fillFunctionBody(
