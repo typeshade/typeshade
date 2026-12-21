@@ -99,7 +99,7 @@ export const COMPARISON_FORM_TEXTS: FormTexts = merged(
   triple('smoothstep', 'f32_f16', ['edge0', 'edge1', 'x'], {
     params: [
       'The lower edge. At or below it the result is 0.',
-      'The upper edge. At or above it the result is 1. It is greater than `edge0`.',
+      'The upper edge. At or above it the result is 1. It is greater than `edge0`: WGSL defines crossed edges, but GLSL ES 3.00 leaves them undefined.',
       'The value to interpolate.',
     ],
     returns:

@@ -37,6 +37,7 @@ export interface Shaping {
   readonly names: readonly string[];
   readonly fixed?: readonly number[];
   readonly f64?: boolean;
+  readonly vectorOnly?: boolean;
 }
 
 function argumentSuffix(s: Shaping, rank: number, first: string): string {
@@ -45,7 +46,8 @@ function argumentSuffix(s: Shaping, rank: number, first: string): string {
   if (rank > 0) return ` Its type is that of \`${first}\`.`;
   if (s.kind === 'vec') return ` Its type is ${VECTORS[s.domain]}.`;
   const extra = s.f64 === true ? ', an `f64` vector included' : '';
-  return ` Its type is a scalar or a vector${extra}.`;
+  if (s.vectorOnly === true) return ` Its type is ${VECTORS[s.domain]}${extra}.`;
+  return ` Its type is ${SCALARS[s.domain]} or ${VECTORS[s.domain]}${extra}.`;
 }
 
 function resultSuffix(s: Shaping, first: string): string {
@@ -67,7 +69,11 @@ function typeParamTexts(s: Shaping, live: readonly string[]): Record<string, str
     };
   if (s.kind === 'generic') {
     const f64 = s.f64 === true ? ' It may be an `f64` vector.' : '';
-    return { T: `The scalar or vector type of ${quoted(live)}.${f64}` };
+    if (s.vectorOnly === true)
+      return { T: `The vector type of ${quoted(live)}: ${VECTORS[s.domain]}.${f64}` };
+    return {
+      T: `The scalar or vector type of ${quoted(live)}: ${SCALARS[s.domain]} or ${VECTORS[s.domain]}.${f64}`,
+    };
   }
   return Object.fromEntries(
     live.map((n) => [capitalized(n), `The scalar type of \`${n}\`: ${SCALARS[s.domain]}.`]),

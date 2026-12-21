@@ -1,6 +1,7 @@
 import type { FormTexts } from '../types.js';
 
-const QUANTIZED = '`e` as an IEEE-754 binary16 holds it, widened back to an `f32`.';
+const QUANTIZED =
+  '`e` as an IEEE-754 binary16 holds it, widened back to an `f32`. If `e` is outside the finite range of binary16, the result is indeterminate. In WGSL, a constant `e` there is a shader-creation error.';
 const VECTOR_QUANTIZED = `${QUANTIZED} Its type is that of \`e\`. The call works on each component.`;
 
 const BASE: FormTexts = {
@@ -38,7 +39,7 @@ const BASE: FormTexts = {
   },
   'workgroupUniformLoad(T)': {
     typeParams: { T: 'The type of the value that `w` holds. A `workgroup` variable can hold it.' },
-    params: ['The `workgroup` variable to read, such as `tile`.'],
+    params: ['The `workgroup` variable to read.'],
     returns: 'The value of `w`. Every invocation of the workgroup gets the same value.',
   },
   'fn dot4U8Packed(u32, u32) -> u32': {

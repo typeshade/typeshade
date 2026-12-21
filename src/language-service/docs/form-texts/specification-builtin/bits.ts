@@ -6,7 +6,7 @@ const bitwise = (name: string, param: string, returns: string): FormTexts =>
 
 const OFFSET_COUNT = [
   'The index of the lowest bit to use, a `u32`. WGSL clamps a value above 32 to 32.',
-  'The count of bits to use, a `u32`. WGSL clamps it so that `offset` plus `count` is at most 32.',
+  'The count of bits to use, a `u32`. WGSL clamps it so that `offset` plus `count` is at most 32. In WGSL, a constant sum above 32 is a shader-creation error.',
 ];
 
 const extract = {

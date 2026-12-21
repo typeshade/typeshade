@@ -20,6 +20,7 @@ const vector = (
         domain: 'f32_f16',
         names,
         ...(texts.fixed === undefined ? {} : { fixed: texts.fixed }),
+        ...(kind === 'generic' ? { vectorOnly: true } : {}),
         ...(kind === 'generic' && f64 ? { f64 } : {}),
       },
       { params: texts.params, returns: { [kind]: returns } },
@@ -107,7 +108,7 @@ export const GEOMETRY_FORM_TEXTS: FormTexts = merged(
       },
     ),
     'dot(T, T)': shaped(
-      { kind: 'generic', domain: 'fiu32_f16', names: ['a', 'b'], f64: true },
+      { kind: 'generic', domain: 'fiu32_f16', names: ['a', 'b'], f64: true, vectorOnly: true },
       {
         params: ['The first vector.', 'The second vector.'],
         returns: {
@@ -164,7 +165,13 @@ export const REFRACTION_FORM_TEXTS: FormTexts = merged(
       },
     ),
     'refract(T, T, number)': shaped(
-      { kind: 'generic', domain: 'f32_f16', names: ['i', 'n', 'eta'], fixed: [2] },
+      {
+        kind: 'generic',
+        domain: 'f32_f16',
+        names: ['i', 'n', 'eta'],
+        fixed: [2],
+        vectorOnly: true,
+      },
       {
         params: [
           'The incident vector.',

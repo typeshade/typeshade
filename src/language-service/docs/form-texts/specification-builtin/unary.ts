@@ -80,7 +80,7 @@ export const UNARY_FORM_TEXTS: FormTexts = merged(
     'fract',
     'f32_f16',
     'The value whose fractional part to take.',
-    '`x` minus `floor(x)`, in [0, 1).',
+    '`x` minus `floor(x)`, in [0, 1].',
     { f64: true },
   ),
   unary(
@@ -117,7 +117,7 @@ export const UNARY_FORM_TEXTS: FormTexts = merged(
     'The square root of `x`.',
   ),
   unary('tan', 'f32_f16', 'The angle in radians.', 'The tangent of `x`.'),
-  unary('tanh', 'f32_f16', 'The hyperbolic angle.', 'The hyperbolic tangent of `x`, in (-1, 1).'),
+  unary('tanh', 'f32_f16', 'The hyperbolic angle.', 'The hyperbolic tangent of `x`, in [-1, 1].'),
   unary(
     'trunc',
     'f32_f16',
