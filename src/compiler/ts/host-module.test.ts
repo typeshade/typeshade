@@ -73,12 +73,23 @@ describe('a generated host function', () => {
     return face.code!.split('\n').filter((l) => /^\s*return \S+\.call[A-Z]/.test(l));
   };
 
-  it.each([['callKernel'], ['callMadeKernel'], ['callCompute'], ['callDraw']])(
-    'passes its own site to %s as the last argument',
-    (call) => {
-      const mine = returns().filter((l) => l.includes(`.${call}(`));
-      expect(mine).toHaveLength(1);
-      expect(mine[0]).toMatch(/, __ts_reads\d+, new Error\(\)\);$/);
-    },
-  );
+  it.each([
+    [
+      'callKernel',
+      /, __ts_reads\d+, __ts_rt\.siteWanted\(__ts_e\d+\.params, \[[^\]]*\]\) \? new Error\(\) : undefined\);$/,
+    ],
+    [
+      'callMadeKernel',
+      /, __ts_reads\d+, __ts_rt\.siteWanted\(undefined, \[[^\]]*\]\) \? new Error\(\) : undefined\);$/,
+    ],
+    [
+      'callCompute',
+      /, __ts_reads\d+, __ts_rt\.siteWantedFor\(bindings\) \? new Error\(\) : undefined\);$/,
+    ],
+    ['callDraw', /, __ts_reads\d+, new Error\(\)\);$/],
+  ])('passes its own site to %s as the last argument, made in its own frame', (call, last) => {
+    const mine = returns().filter((l) => l.includes(`.${call}(`));
+    expect(mine.length).toBeGreaterThan(0);
+    for (const line of mine) expect(line).toMatch(last);
+  });
 });

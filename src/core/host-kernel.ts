@@ -40,7 +40,7 @@
 
 import { sameKeys, valueKind } from './host-kernel/value-kind.js';
 import { arityError, heldArgument } from './host-arity.js';
-import { takesResource } from './host-kernel/takes-resource.js';
+import { takesResource } from './host-kernel/site-wanted.js';
 import type { CpuValue } from './cpu-runtime.js';
 import type { KernelErrors } from './check-sites.js';
 import { pushedLength, startPushesAt } from './push-count.js';

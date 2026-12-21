@@ -112,3 +112,41 @@ describe('the call site of a recorded call that failed', () => {
     expect(thrown.message).toMatch(namesLine('twin', expected));
   });
 });
+
+const errorSpyIsSeen = !('Bun' in globalThis);
+
+describe.skipIf(!errorSpyIsSeen)('a call that records no site', () => {
+  const countingErrors = async (call: () => unknown): Promise<number> => {
+    const Original = globalThis.Error;
+    let made = 0;
+    globalThis.Error = new Proxy(Original, {
+      construct(target, args, newTarget) {
+        made++;
+        return Reflect.construct(target, args, newTarget);
+      },
+    });
+    try {
+      await call();
+    } finally {
+      globalThis.Error = Original;
+    }
+    return made;
+  };
+
+  it('makes no Error for a kernel call on plain data', async () => {
+    configure({ prefer: ['cpu'] });
+    expect(await countingErrors(() => entries.age(new Float32Array(2), 1))).toBe(0);
+  });
+
+  it('makes no Error for a compute call on plain data', async () => {
+    configure({ prefer: ['cpu'] });
+    expect(await countingErrors(() => entries.bump({ xs: new Float32Array(2) }, 1))).toBe(0);
+  });
+
+  it('makes the Error for a kernel call on a resource', async () => {
+    configure({ prefer: ['cpu'] });
+    const made = await countingErrors(() => entries.age(array(new Float32Array(2)), 1));
+    expect(made).toBeGreaterThan(0);
+    await kernelQueue.idle();
+  });
+});

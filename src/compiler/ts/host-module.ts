@@ -195,7 +195,7 @@ export function moduleText(
             e.name,
             ['bindings', 'workgroups', 'options = undefined'],
             [
-              `return ${RT}.callCompute(${MOD}, ${id}, arguments.length, bindings, workgroups, options, ${reads}, new Error());`,
+              `return ${RT}.callCompute(${MOD}, ${id}, arguments.length, bindings, workgroups, options, ${reads}, ${RT}.siteWantedFor(bindings) ? new Error() : undefined);`,
             ],
           ),
         );
@@ -225,7 +225,7 @@ export function moduleText(
           `const ${reads} = ${JSON.stringify([...contentReads.get(e.face.fn)!.params])};`,
           ...callable(e.name, ps, [
             ...(e.fill === undefined ? [] : [arityLine(e.name, ps.length, e.fill, visible)]),
-            `return ${RT}.${made === undefined ? 'callKernel' : 'callMadeKernel'}(${MOD}, ${id}, ${e.fill === undefined ? 'arguments.length' : ps.length}, [${given.join(', ')}], ${reads}, new Error());`,
+            `return ${RT}.${made === undefined ? 'callKernel' : 'callMadeKernel'}(${MOD}, ${id}, ${e.fill === undefined ? 'arguments.length' : ps.length}, [${given.join(', ')}], ${reads}, ${RT}.siteWanted(${made === undefined ? `${id}.params` : 'undefined'}, [${ps.join(', ')}]) ? new Error() : undefined);`,
           ]),
         );
         break;
