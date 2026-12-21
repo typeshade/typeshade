@@ -231,11 +231,56 @@ describe('the file that F12 opens', () => {
   });
 });
 
+const LIBRARY = ts.createSourceFile(
+  'lib.d.ts',
+  AMBIENT_LIB_FILE_TEXT,
+  ts.ScriptTarget.Latest,
+  true,
+);
+
+function tagsAt(offset: number): { summary: string; tags: readonly string[] } {
+  let found: ts.Node | undefined;
+  const visit = (node: ts.Node): void => {
+    if (node.getStart(LIBRARY) > offset || offset >= node.end) return;
+    if ((node as { jsDoc?: unknown }).jsDoc !== undefined) found = node;
+    ts.forEachChild(node, visit);
+  };
+  visit(LIBRARY);
+  const doc = (found as { jsDoc?: ts.JSDoc[] } | undefined)?.jsDoc?.at(-1);
+  expect(doc, `a TSDoc block at ${offset}`).toBeDefined();
+  return {
+    summary: ts.getTextOfJSDocComment(doc!.comment) ?? '',
+    tags: (doc!.tags ?? []).map((tag) => tag.tagName.text),
+  };
+}
+
 describe('the full TSDoc at F12', () => {
+  const typed = '"use typeshade";\nfunction f(v: vec3): vec3 {\n  return v\n}\n';
+
+  it.each([
+    ['vec3 written as a type', typed, 'vec3)', 0, ['see', 'see']],
+    [
+      'location<0',
+      PROGRAM,
+      'location<0',
+      0,
+      ['typeParam', 'typeParam', 'typeParam', 'example', 'see', 'see'],
+    ],
+    ['Math.sin', PROGRAM, 'sin(k', 0, ['param', 'returns', 'remarks', 'see', 'see']],
+    ['Math', PROGRAM, 'Math.sin', 0, ['see', 'see']],
+  ] as const)('%s lands on a summary and its tags', (_name, text, needle, skip, tags) => {
+    const service = open({ [MAIN]: text });
+    const defs = definitionsAt(service, MAIN, text, needle, skip);
+    expect(defs).toHaveLength(1);
+    const found = tagsAt(service.offsetAt(LIB_URI, defs[0]!.range.start) + 1);
+    expect(found.summary.length).toBeGreaterThan(10);
+    expect(found.tags).toEqual(tags);
+  });
+
   it.todo(
-    'normalize has one @param for each parameter and a @see (enabled after the TSDoc part of change 0201)',
+    'normalize has one @param for each parameter and a @see (enabled after the TSDoc of the functions)',
   );
   it.todo(
-    'mix has one @param for each parameter and a @see (enabled after the TSDoc part of change 0201)',
+    'mix has one @param for each parameter and a @see (enabled after the TSDoc of the functions)',
   );
 });

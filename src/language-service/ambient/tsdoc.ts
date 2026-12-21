@@ -37,7 +37,7 @@ function wrapLine(line: string, width: number): string[] {
   return [...out, current];
 }
 
-function wrapText(text: string, width: number): string[] {
+export function wrapText(text: string, width: number): string[] {
   let inFence = false;
   return text.split('\n').flatMap((line) => {
     if (isFenceLine(line)) {
