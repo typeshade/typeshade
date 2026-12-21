@@ -1,0 +1,109 @@
+import { describe, expect, it } from 'vitest';
+import { createTypeshadeLanguageService } from '../service.js';
+
+const service = createTypeshadeLanguageService();
+
+function helpAt(source: string, needle: string, shift: number) {
+  service.openDocument('/a.shade.ts', source);
+  return service.getSignatureHelp(
+    '/a.shade.ts',
+    service.positionAt('/a.shade.ts', source.indexOf(needle) + shift),
+  );
+}
+
+const wrap = (body: string) => `"use typeshade";\n${body}\n`;
+
+describe('getSignatureHelp: the written type arguments', () => {
+  it('lists the type parameters of a type, with their constraints and defaults', () => {
+    const source = wrap('declare const data: storage<f32, "read_write">');
+    const help = helpAt(source, 'storage<', 'storage<'.length);
+    expect(help?.signatures).toHaveLength(1);
+    expect(help?.signatures[0]?.label).toBe(
+      'storage<T, A extends StorageBufferAccess = "read_write">',
+    );
+    expect(help?.signatures[0]?.parameters.map((p) => p.label)).toEqual([
+      'T',
+      'A extends StorageBufferAccess = "read_write"',
+    ]);
+    expect(help?.activeParameter).toBe(0);
+  });
+
+  it('moves the active parameter past each comma of the type arguments', () => {
+    const source = wrap('declare const data: storage<f32, "read_write">');
+    expect(helpAt(source, '"read_write"', 0)?.activeParameter).toBe(1);
+  });
+
+  it('gives nothing after the closing angle bracket', () => {
+    const source = wrap('declare const data: storage<f32, "read_write">');
+    expect(helpAt(source, '>', 1)).toBeUndefined();
+  });
+
+  it('lists the type parameters of a generic function in a call', () => {
+    const source = wrap(
+      'function twice<T extends vec2 | vec3>(a: T): T {\n  return a\n}\n' +
+        'export function f(v: vec3): vec3 {\n  return twice<vec3>(v)\n}',
+    );
+    const help = helpAt(source, 'twice<vec3>', 'twice<'.length);
+    expect(help?.signatures[0]?.label).toBe('twice<T extends vec2 | vec3>(a: T): T');
+    expect(help?.signatures[0]?.parameters.map((p) => p.label)).toEqual(['T extends vec2 | vec3']);
+  });
+});
+
+describe('getSignatureHelp: the parameters of a function written in an argument', () => {
+  const SOURCE = wrap(
+    'export function f(a: array<f32, 3>): f32 {\n' +
+      '  return a.reduce((acc, x, i, all) => acc + x, 0.)\n}',
+  );
+
+  it('shows the signature that the context gives the function', () => {
+    const help = helpAt(SOURCE, '(acc', 1);
+    expect(help?.signatures).toHaveLength(1);
+    expect(help?.signatures[0]?.label).toMatch(/^callbackfn\(previousValue: .*\): /);
+    expect(help?.activeParameter).toBe(0);
+  });
+
+  it('follows the commas of the parameter list', () => {
+    expect(helpAt(SOURCE, ', x', 1)?.activeParameter).toBe(1);
+  });
+
+  it('gives nothing inside a block that a call of the context encloses', () => {
+    const source = wrap(
+      'export function f(a: array<f32, 3>): f32 {\n' +
+        '  return a.reduce((acc, x) => {\n    const y = acc + x\n    return y\n  }, 0.)\n}',
+    );
+    expect(helpAt(source, 'const y', 'const '.length)).toBeUndefined();
+  });
+});
+
+describe('getSignatureHelp: the arguments of a call', () => {
+  it('keeps the signature of the call when an argument holds a comparison', () => {
+    const source = wrap(
+      'export function f(q: vec2, a: f32, b: f32): f32 {\n  return min(a, q.y < 0 ? a : b)\n}',
+    );
+    expect(helpAt(source, 'a : b', 0)?.signatures[0]?.label).toMatch(/^min</);
+  });
+
+  it('shows the instantiated form of the overload that the call resolves to', () => {
+    const source = wrap('export function f(x: f32, y: f32): f32 {\n  return atan(y, x)\n}');
+    const labels = helpAt(source, 'x)', 0)?.signatures.map((s) => s.label);
+    expect(labels?.some((label) => label.startsWith('atan('))).toBe(true);
+  });
+
+  it('shows a base class constructor at a super call', () => {
+    const source = wrap(
+      'class A {\n  v: f32\n  constructor(v: f32) {\n    this.v = v\n  }\n}\n' +
+        'class B extends A {\n  constructor(v: f32) {\n    super(v)\n  }\n}',
+    );
+    expect(helpAt(source, 'super(v)', 'super('.length)?.signatures[0]?.label).toBe('A(v: f32): A');
+  });
+
+  it('caps the active parameter at a rest parameter', () => {
+    const source = wrap(
+      'function total(...xs: f32[]): f32 {\n  return 0.\n}\n' +
+        'export function f(): f32 {\n  return total(1., 2., 3., )\n}',
+    );
+    const help = helpAt(source, '3., )', '3., '.length);
+    expect(help?.signatures[0]?.label).toBe('total(...xs: f32[]): f32');
+    expect(help?.activeParameter).toBe(0);
+  });
+});
