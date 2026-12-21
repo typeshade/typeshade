@@ -203,6 +203,7 @@ import type {
 import { checkModuleEdits, compilingCheckedEdit } from './remedies/validate.js';
 import { programFileOf, writtenRange, writtenText } from './written-context.js';
 import { heritageTarget } from './syntax/heritage-target.js';
+import { isCodeSignature } from './syntax/code-signature.js';
 export type { DivisionEditCheck } from './remedies/contracts.js';
 export { checkedEditCompiles, compilingCheckedEdit } from './remedies/validate.js';
 
@@ -1559,8 +1560,8 @@ function flowScalars(
   }
   if (isReturnStatement(p)) {
     let f: Node = p;
-    while (!isFunctionLike(f) && f.parent !== undefined) f = f.parent;
-    if (!isFunctionLike(f)) return add('opaque');
+    while (!isCodeSignature(f) && f.parent !== undefined) f = f.parent;
+    if (!isCodeSignature(f)) return add('opaque');
     const result = writtenResultText(f, cx.sourceFile);
     if (result !== undefined) return add(scalarOfTypeText(result));
     if (f.typeParameters !== undefined && f.typeParameters.length > 0) return add('opaque');
@@ -1871,7 +1872,7 @@ function walkDeclarationOf(name: string, at: Node): WalkDeclaration | undefined 
     return undefined;
   };
   for (let n: Node | undefined = at.parent; n !== undefined; n = n.parent) {
-    if (isFunctionLike(n)) {
+    if (isCodeSignature(n)) {
       for (const p of n.parameters) {
         const found = inName(p);
         if (found !== undefined) return found;
@@ -1991,7 +1992,7 @@ function nameAt(name: string, at: Node, space: 'type' | 'value'): Node | null | 
       const tp = params?.find((p) => p.name.text === name);
       if (tp !== undefined) return tp;
     } else {
-      if (isFunctionLike(n)) {
+      if (isCodeSignature(n)) {
         for (const p of n.parameters) {
           if (bindsIn(p.name)) return p;
         }

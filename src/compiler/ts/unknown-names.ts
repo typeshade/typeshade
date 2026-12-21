@@ -28,7 +28,6 @@ import {
   isForStatement,
   isFunctionDeclaration,
   isFunctionExpression,
-  isFunctionLike,
   isFunctionTypeNode,
   isIdentifier,
   isImportDeclaration,
@@ -47,6 +46,7 @@ import {
   isVariableStatement,
 } from 'typescript/ast/is';
 import { foreignNameRemedy } from './foreign-names.js';
+import { isCodeSignature } from './syntax/code-signature.js';
 
 export type NameScopes = Iterable<Iterable<string>>;
 
@@ -253,10 +253,10 @@ export function namesInScope(node: Node, meaning: NameMeaning): string[][] {
     const names: string[] = [];
     if (isBlock(at) || isSourceFile(at) || isModuleBlock(at)) {
       names.push(...declaredNames(at.statements, meaning));
-      if (isBlock(at) && isFunctionLike(at.parent) && meaning !== 'type') {
+      if (isBlock(at) && isCodeSignature(at.parent) && meaning !== 'type') {
         names.push(...parameterNames(at.parent, meaning));
       }
-    } else if (isFunctionLike(at)) {
+    } else if (isCodeSignature(at)) {
       const body = (at as { readonly body?: Node }).body;
       if (meaning === 'type' || body === undefined || !isBlock(body) || from !== body) {
         names.push(...parameterNames(at, meaning));

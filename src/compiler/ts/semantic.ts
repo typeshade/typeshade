@@ -95,6 +95,7 @@ import { unknownFunctionSentence } from './unknown-sentences.js';
 import { internalOpOf } from './internal-ops.js';
 import { ARRAY_CONSTRUCTORS, arrayReadAsConstructor } from './lower/array-constructor/form.js';
 import { builtinValueNames } from './builtin-names.js';
+import { isCodeSignature } from './syntax/code-signature.js';
 
 function push(
   diagnostics: TsCompilerDiagnostic[],
@@ -336,7 +337,7 @@ export function isAsyncOrGenerator(node: SignatureDeclaration): boolean {
 }
 
 function asyncOrGeneratorRefusal(node: Node): { message: string; code: TsCode } | undefined {
-  if (!isFunctionLike(node) || !isAsyncOrGenerator(node)) return undefined;
+  if (!isCodeSignature(node) || !isAsyncOrGenerator(node)) return undefined;
   if (isFunctionDeclaration(node)) {
     return { message: asyncOrGeneratorMessage(node, node.name?.text), code: TS_CODES.HOST_STMT };
   }

@@ -46,6 +46,7 @@ import {
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { refusalWithin } from './semantic.js';
 import { heritageTarget } from './syntax/heritage-target.js';
+import { isCodeSignature } from './syntax/code-signature.js';
 
 interface Range {
   readonly start: number;
@@ -123,7 +124,7 @@ function visibleDeclaration(use: Node, name: string, sourceFile: SourceFile): No
         declaringStatement(p.statements, name, at) ?? declaringClassOrImport(p.statements, name);
     } else if (isForStatement(p) || isForOfStatement(p) || isForInStatement(p)) {
       found = declaringList(p.initializer, name);
-    } else if (isFunctionLike(p)) {
+    } else if (isCodeSignature(p)) {
       found =
         p.parameters.find((q) => binds(q.name, name)) ??
         ('body' in p && p.body !== undefined ? declaringVar(p.body, name) : undefined);
@@ -182,7 +183,7 @@ function typeNames(node: Node, out: string[] = []): string[] {
 }
 
 function typesNamed(declaration: Node): string[] {
-  if (isFunctionLike(declaration)) {
+  if (isCodeSignature(declaration)) {
     return [...declaration.parameters.map((p) => p.type), declaration.type].flatMap((t) =>
       t === undefined ? [] : typeNames(t),
     );

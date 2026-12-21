@@ -13,6 +13,7 @@ import type { ShaderType } from '../../../../core/ir/types.js';
 import type { LoweringScope } from '../../context.js';
 import { unwrapParens } from './roots.js';
 import { staticThisClass } from '../../class-names/static-this.js';
+import { isCodeSignature } from '../../syntax/code-signature.js';
 
 export function builtThisType(
   annotated: ShaderType,
@@ -36,7 +37,7 @@ export function builtThisType(
 }
 
 export function redeclaresVar(decl: VariableDeclaration, name: string): boolean {
-  const fn = findAncestor(decl.parent, isFunctionLike);
+  const fn = findAncestor(decl.parent, isCodeSignature);
   if (fn === undefined) return false;
   if (fn.parameters.some((p) => isIdentifier(p.name) && p.name.text === name)) return true;
   let found = false;

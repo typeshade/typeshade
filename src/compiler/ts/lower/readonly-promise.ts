@@ -13,7 +13,6 @@ import {
   isCallExpression,
   isClassDeclaration,
   isElementAccessExpression,
-  isFunctionLike,
   isIdentifier,
   isInterfaceDeclaration,
   isNonNullExpression,
@@ -32,6 +31,7 @@ import { aliasTargetsOf } from '../type-map.js';
 import { isReadonlyArrayOperator, isReadonlyArrayReference } from '../type-map/readonly-array.js';
 import { TS_CODES } from '../codes.js';
 import { makeDiagnostic } from '../diagnostic.js';
+import { isCodeSignature } from '../syntax/code-signature.js';
 
 interface ReadonlyPromise {
   readonly written: string;
@@ -118,7 +118,7 @@ function elementTypeOf(type: TypeNode): TypeNode | undefined {
 
 function declaredParamType(name: string, at: Node): TypeNode | undefined {
   for (let node: Node = at; !isSourceFile(node); node = node.parent) {
-    if (!isFunctionLike(node)) continue;
+    if (!isCodeSignature(node)) continue;
     const declared = node.parameters.find((p) => isIdentifier(p.name) && p.name.text === name);
     if (declared !== undefined) return declared.type;
   }

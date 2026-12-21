@@ -8,7 +8,6 @@ import type {
   VariableDeclarationList,
 } from 'typescript/ast';
 import {
-  isFunctionLike,
   isIdentifier,
   isPropertyAccessExpression,
   isPropertyAssignment,
@@ -30,6 +29,7 @@ import { objectWrites } from '../../object-reference/written.js';
 import { arrayLengthOf } from '../expression-prop.js';
 import { holdIndexesOnce } from '../second-name.js';
 import { defineLoopElement } from '../for-of-element.js';
+import { isCodeSignature } from '../../syntax/code-signature.js';
 
 export function lowerForOf(
   node: ForOfStatement,
@@ -233,7 +233,10 @@ function lowerForOfOver(
 function usesOf(name: string, body: Node): Identifier[] {
   const out: Identifier[] = [];
   const walk = (n: Node): void => {
-    if (isFunctionLike(n) && n.parameters.some((q) => isIdentifier(q.name) && q.name.text === name))
+    if (
+      isCodeSignature(n) &&
+      n.parameters.some((q) => isIdentifier(q.name) && q.name.text === name)
+    )
       return;
     if (isIdentifier(n) && n.text === name) {
       const parent = n.parent;

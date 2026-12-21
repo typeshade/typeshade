@@ -69,6 +69,7 @@ import { createTypeReferenceNode } from 'typescript/ast/factory';
 import type { ShaderType } from '../../core/ir/types.js';
 import { isReadonlyArrayOperator } from './type-map/readonly-array.js';
 import { bare, fileFunction, writesAnObject } from './object-reference/places.js';
+import { isCodeSignature } from './syntax/code-signature.js';
 
 export function membersNamed(name: string, sourceFile: SourceFile): readonly Node[] {
   let byName = MEMBERS.get(sourceFile);
@@ -204,7 +205,7 @@ export class Reader {
           scope.initializer !== undefined && isVariableDeclarationList(scope.initializer)
             ? inList(scope.initializer)
             : undefined;
-      else if (isFunctionLike(scope)) {
+      else if (isCodeSignature(scope)) {
         for (const q of scope.parameters) {
           hit = inName(q, q.name);
           if (hit !== undefined) break;
