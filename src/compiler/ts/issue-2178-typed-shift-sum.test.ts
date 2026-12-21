@@ -40,7 +40,7 @@ const ISSUE = 'let b = j << 30;\n  b = b + b;\n  return f32(b % 3);';
 describe('issue 2178: a shift of a typed i32 starts no tree, and its sum wraps as an i32 (Rule 5.1, §1.8)', () => {
   it('the program of the issue is taken in both halves, and b is an i32 to the editor', () => {
     const halves = bothTake(typed(ISSUE));
-    expect(halves.hover('b = b')).toContain('i32');
+    expect(halves.hover('b = b')).toContain('let b: i32');
   });
 
   it.each([[1], [3], [-1], [0]])('with j = %d it gives the wrapped i32 remainder', (j) => {
@@ -62,6 +62,25 @@ describe('issue 2178: a shift of a typed i32 starts no tree, and its sum wraps a
   ])('an operand of a written type through %s starts no tree either', (_, pre) => {
     const source = untyped(pre + ISSUE);
     expect(valuesAt(source, [0])).toEqual([-2, -2, -2]);
+  });
+
+  it.each([
+    [
+      'a tree joined to the typed operand by a bit operator',
+      'let a = 1 << 30;\n  let b = a | j;\n  b = b + b;\n  return f32(b % 3);',
+      0,
+      1,
+    ],
+    [
+      'an accumulator typed only by its peer',
+      'let s = 0;\n  s += j << 30;\n  s += j << 30;\n  return f32(s % 3);',
+      -2,
+      2,
+    ],
+  ])('%s keeps the i32 arithmetic and is taken', (_, body, wrapped, typeScript) => {
+    const source = typed(body);
+    expect(valuesAt(source, [0, 1])).toEqual([wrapped, wrapped, wrapped]);
+    expect(typeScriptValue(source, [0, 1])).toBe(typeScript);
   });
 
   it.each([
