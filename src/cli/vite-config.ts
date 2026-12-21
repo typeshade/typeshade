@@ -17,8 +17,7 @@ import {
   isStringLiteral,
   isTypeOnlyImportDeclaration,
 } from 'typescript/ast/is';
-import { parseDiagnosticsOf } from '../compiler/ts/program/parse-diagnostics.js';
-import { parseSourceFile } from '../compiler/ts/program/source-file.js';
+import { withSourceUnit } from '../compiler/ts/program/compile-unit.js';
 import { appendList } from './config-edit.js';
 
 function unwrapped(node: Expression): Expression {
@@ -39,9 +38,11 @@ function nameOf(node: Expression): string | undefined {
 
 /** Add the plugin to a static default configuration, preserving every other source range. */
 export function configureVite(file: string, text: string): string {
-  const source = parseSourceFile(file, text);
-  if (parseDiagnosticsOf(source).length > 0)
-    throw new Error(`${file}: fix its syntax before running tshc init.`);
+  const source = withSourceUnit(file, text, (unit) => {
+    if (unit.syntaxErrors.length > 0)
+      throw new Error(`${file}: fix its syntax before running tshc init.`);
+    return unit.sourceFile;
+  });
   const names = new Set<string>();
   const collect = (node: Node): void => {
     if (isIdentifier(node)) names.add(node.text);
