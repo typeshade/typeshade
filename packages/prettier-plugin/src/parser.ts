@@ -1,4 +1,4 @@
-import type ts from 'typescript';
+import type { Decorator } from 'typescript/ast';
 import type { Parser, ParserOptions } from 'prettier';
 import { blankDecorators, blankOut, takenDecorators } from './taken-decorators.js';
 import { DECORATORS_KEY, placedNodes, type EstreeNode, type EstreeProgram } from './estree.js';
@@ -22,7 +22,7 @@ type BaseParser = Parser<EstreeNode>;
 function parseDecorator(
   base: BaseParser,
   text: string,
-  decorator: ts.Decorator,
+  decorator: Decorator,
   options: ParserOptions<EstreeNode>,
 ): { node: EstreeNode; comments: EstreeNode[] } {
   const at = decorator.getStart();

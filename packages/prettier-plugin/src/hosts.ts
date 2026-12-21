@@ -1,4 +1,10 @@
-import ts from 'typescript';
+import type { Decorator, FunctionDeclaration, Node, ParameterDeclaration } from 'typescript/ast';
+import { SyntaxKind } from 'typescript/ast';
+import {
+  isFunctionDeclaration,
+  isParameterDeclaration,
+  isVariableStatement,
+} from 'typescript/ast/is';
 import type { EstreeNode, PlacedNode } from './estree.js';
 
 const FUNCTION_TYPES = new Set(['FunctionDeclaration', 'TSDeclareFunction']);
@@ -7,9 +13,10 @@ const EXPORT_TYPES = new Set(['ExportNamedDeclaration', 'ExportDefaultDeclaratio
 export class UnplacedDecoratorError extends Error {
   readonly loc: { start: { line: number; column: number } };
 
-  constructor(decorator: ts.Decorator, reason: string) {
-    const sourceFile = decorator.getSourceFile();
-    const at = sourceFile.getLineAndCharacterOfPosition(decorator.getStart());
+  constructor(decorator: Decorator, reason: string) {
+    const before = decorator.getSourceFile().text.slice(0, decorator.getStart());
+    const lineStart = before.lastIndexOf('\n') + 1;
+    const at = { line: before.split('\n').length - 1, character: before.length - lineStart };
     super(
       `@typeshade/prettier-plugin cannot place "${decorator.getText()}": ${reason}. ` +
         'It formats a decorator on a function declaration or on a parameter of a function, and ' +
@@ -32,10 +39,10 @@ export class HostIndex {
     }
   }
 
-  hostOf(decorator: ts.Decorator): EstreeNode {
+  hostOf(decorator: Decorator): EstreeNode {
     const owner = decorator.parent;
-    if (ts.isFunctionDeclaration(owner)) return this.functionHost(decorator, owner);
-    if (ts.isParameter(owner)) return this.parameterHost(decorator, owner);
+    if (isFunctionDeclaration(owner)) return this.functionHost(decorator, owner);
+    if (isParameterDeclaration(owner)) return this.parameterHost(decorator, owner);
     throw new UnplacedDecoratorError(decorator, `it is on ${describeOwner(owner)}`);
   }
 
@@ -43,7 +50,7 @@ export class HostIndex {
     return (this.byEnd.get(end) ?? []).find(accept);
   }
 
-  private functionHost(decorator: ts.Decorator, owner: ts.FunctionDeclaration): EstreeNode {
+  private functionHost(decorator: Decorator, owner: FunctionDeclaration): EstreeNode {
     const fn = this.find(owner.end, (entry) => FUNCTION_TYPES.has(entry.node.type));
     if (!fn) throw new UnplacedDecoratorError(decorator, 'its function has no node in the tree');
     if (!writtenBeforeExport(decorator, owner)) return fn.node;
@@ -53,7 +60,7 @@ export class HostIndex {
     return fn.parent;
   }
 
-  private parameterHost(decorator: ts.Decorator, owner: ts.ParameterDeclaration): EstreeNode {
+  private parameterHost(decorator: Decorator, owner: ParameterDeclaration): EstreeNode {
     const parameter = this.find(owner.end, (entry) => entry.key === 'params');
     if (!parameter) {
       throw new UnplacedDecoratorError(decorator, 'its parameter has no node in the tree');
@@ -62,12 +69,12 @@ export class HostIndex {
   }
 }
 
-function writtenBeforeExport(decorator: ts.Decorator, owner: ts.FunctionDeclaration): boolean {
-  const exportKeyword = owner.modifiers?.find((m) => m.kind === ts.SyntaxKind.ExportKeyword);
+function writtenBeforeExport(decorator: Decorator, owner: FunctionDeclaration): boolean {
+  const exportKeyword = owner.modifiers?.find((m) => m.kind === SyntaxKind.ExportKeyword);
   return exportKeyword !== undefined && decorator.end <= exportKeyword.getStart();
 }
 
-function describeOwner(owner: ts.Node): string {
-  if (ts.isVariableStatement(owner)) return 'a variable statement';
-  return `a node of kind ${ts.SyntaxKind[owner.kind]}`;
+function describeOwner(owner: Node): string {
+  if (isVariableStatement(owner)) return 'a variable statement';
+  return `a node of kind ${SyntaxKind[owner.kind]}`;
 }
