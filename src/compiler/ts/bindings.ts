@@ -16,14 +16,16 @@ import { makeDiagnostic } from './diagnostic.js';
 import { exportedByList } from './host-resource.js';
 import { checkHostShareable } from './bindings/host-shareable.js';
 import { callArgsText, parseOptions } from './bindings/call-options.js';
+import {
+  isStorageBufferAccess,
+  readStorageAccess,
+  type StorageBufferAccess,
+} from './bindings/storage-access-mode.js';
 import { unwrapGroup } from './bindings/group-type.js';
 import { refuseJaggedArray } from './bindings/jagged-array.js';
 import { refuseReservedFields } from './bindings/reserved-fields.js';
 
-// Why: WGSL gives a storage buffer read and read_write only; `write` is a storage texture's.
-export const STORAGE_BUFFER_ACCESS = ['read', 'read_write'] as const;
-
-export type StorageBufferAccess = (typeof STORAGE_BUFFER_ACCESS)[number];
+export { STORAGE_BUFFER_ACCESS, type StorageBufferAccess } from './bindings/storage-access-mode.js';
 
 export function isResourceCall(expr: ts.Expression): expr is ts.CallExpression {
   return (
@@ -441,39 +443,6 @@ function fromCall(
   }
   recordCallFormBinding(sourceFile, name, callArgsText(call, sourceFile, keptOptions));
   return { group, binding, name, space: kind === 'storage' ? 'storage' : 'uniform', access, type };
-}
-
-function readStorageAccess(
-  accessArg: ts.TypeNode | undefined,
-  sourceFile: ts.SourceFile,
-  diagnostics: TsCompilerDiagnostic[],
-  name: string,
-): StorageBufferAccess {
-  if (accessArg === undefined) return inferredStorageAccess(sourceFile, name);
-  const written =
-    ts.isLiteralTypeNode(accessArg) && ts.isStringLiteral(accessArg.literal)
-      ? accessArg.literal.text
-      : undefined;
-  if (written !== undefined && isStorageBufferAccess(written)) return written;
-  const got = accessArg.getText(sourceFile);
-  diagnostics.push(
-    makeDiagnostic(
-      sourceFile,
-      accessArg,
-      `storage<T, Access> Access is ${STORAGE_BUFFER_ACCESS.map((w) => `"${w}"`).join(' or ')}; ` +
-        `got ${got}.` +
-        (written === 'write'
-          ? ` A storage BUFFER has no write-only mode; that is a storage texture's, ` +
-            `texture_storage_2d<Format, "write">.`
-          : ''),
-      TS_CODES.UNKNOWN_TYPE,
-    ),
-  );
-  return 'read_write';
-}
-
-function isStorageBufferAccess(word: string): word is StorageBufferAccess {
-  return (STORAGE_BUFFER_ACCESS as readonly string[]).includes(word);
 }
 
 function diag(sourceFile: ts.SourceFile, node: ts.Node, message: string): TsCompilerDiagnostic {
