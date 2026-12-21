@@ -1,7 +1,7 @@
 ---
 id: '0197'
 title: An author formats a `"use typeshade"` file with Prettier through the package `@typeshade/prettier-plugin`
-status: draft
+status: accepted
 rules: []
 surface: []
 exports: []
@@ -24,7 +24,7 @@ downstream:
 
 | Field                         | Record                                                                                                                                                                 |
 | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Change proposal `0197`, `status: draft`. The front matter is the lifecycle authority.                                                                                  |
+| Identity and status           | Change proposal `0197`, `status: accepted`. The front matter is the lifecycle authority.                                                                               |
 | Date and attribution          | Drafted 2026-12-21 UTC by a Claude agent (Sonnet) for the orchestrating session. The date records authorship. The approval is in "Approval and plan record".           |
 | Applicability / Effectivity   | A new package `@typeshade/prettier-plugin`. No file of `src/` changes. This repository's `.prettierignore` changes in a later pull request. No release version (OD-6). |
 | Review baseline               | `origin/main` at `c97c081`.                                                                                                                                            |
@@ -63,14 +63,17 @@ Before, `prettier --check src/water.shade.ts` stops with `Decorators are not val
 
 ### Design
 
-The design follows a spike that the drafting agent built on 2026-12-21. The spike is not in the repository, and the implementation writes its own code.
+The design follows a spike that the drafting agent built on 2026-12-21, and the independent review changed it (F1 and F2 below). The spike is not in the repository, and the implementation writes its own code.
 
-1. **Parse.** Call `parse` of `@typescript-eslint/typescript-estree` with `allowInvalidAST: true`, `range`, `loc`, `comment` and `tokens`. The result is an ESTree tree without the decorators.
-2. **Read the decorators from TypeScript's own tree.** Call `ts.createSourceFile` on the same text. Visit each `FunctionDeclaration`, at the top of the file and inside a `namespace`. Take the `modifiers` that `ts.isDecorator` accepts.
-3. **Parse each decorator expression.** Cut the expression text out of the source. Parse it with `typescript-estree` inside parentheses. Shift every `range` by the offset of the expression in the file.
-4. **Attach.** Put the decorators on the `FunctionDeclaration` under one key. Record whether the first decorator came before `export`. Extend the range of the host node to cover the decorator. The host is the `ExportNamedDeclaration` when the decorator came before `export`, and the function otherwise. The extended range lets Prettier attach comments and keep blank lines.
-5. **Print.** Wrap `printers.estree` of `prettier/plugins/estree`. Add the key to `getVisitorKeys`. For a decorator before `export`, print `@expr` and a hard line before the declaration, once for each decorator. For a decorator after `export`, print `export @vertex function vs() {}` inline.
-6. **Register.** Export `languages` (`TypeShade`, `.shade.ts`), `parsers` (`typeshade`) and `printers` (`typeshade-estree`).
+1. **Start from Prettier's own parser.** Import `parsers.typescript` of `prettier/plugins/typescript`. Prettier runs its own pre-parse and post-parse steps there (the hashbang, for one). The plugin does not call `typescript-estree` directly.
+2. **Read the decorators from TypeScript's own tree.** Call `ts.createSourceFile` on the text. Visit every node, at any depth. Take each decorator that `ts.isDecorator` accepts, on any kind of node: a function declaration, an overload signature (`TSDeclareFunction`), a nested function, a namespace member, an `export default` function.
+3. **Blank out the decorators.** Replace the text of each decorator with spaces of equal length. Every offset in the file stays the same.
+4. **Parse.** Give the blanked text to `parsers.typescript`. The result is Prettier's own tree, without the decorators.
+5. **Parse each decorator expression.** Cut the expression text out of the original text. Parse it with Prettier's parser inside parentheses. Shift every `range` by the offset of the expression in the file.
+6. **Attach.** Put the decorators on the declaration node under one key. Record whether the first decorator came before `export`. Extend the range of the host node to cover the decorator. The host is the `ExportNamedDeclaration` or the `ExportDefaultDeclaration` when the decorator came before `export`, and the declaration otherwise. The extended range lets Prettier attach comments and keep blank lines.
+7. **Refuse what cannot be placed.** If a decorator has no host node, the plugin throws an error and prints nothing. The plugin never drops a decorator.
+8. **Print.** Wrap `printers.estree` of `prettier/plugins/estree`. Add the key to `getVisitorKeys`. For a decorator before `export`, print `@expr` and a hard line before the declaration, once for each decorator. For a decorator after `export`, print `export @vertex function vs() {}` inline.
+9. **Register.** Export `languages` (`TypeShade`, `.shade.ts`), `parsers` (`typeshade`) and `printers` (`typeshade-estree`).
 
 **[fact]** The spike gave this output, and a second run changed nothing:
 
@@ -81,7 +84,7 @@ The design follows a spike that the drafting agent built on 2026-12-21. The spik
 | `export @vertex function vs()`                | `export @vertex function vs()`               |
 | an entry inside a `namespace`                 | formatted like a top-level entry             |
 
-**[fact] Known defect.** A comment between a decorator and `export` (`@fragment // why`) moves after `export`. The proposal treats it as a must-fix (Tests owed).
+**[fact] Known defects of the spike.** The review found four (Independent review record, F1 to F4): a decorator that the spike cannot place is deleted, the hashbang is lost, a comment inside the decorator range moves after `export`, and `export default` is printed wrongly. The design above fixes each one. The tests owed hold each fix.
 
 ### A `"use typeshade"` file that is not named `.shade.ts`
 
@@ -96,7 +99,7 @@ The language registration selects the parser by extension only. A file with anot
 }
 ```
 
-- **[open]** Whether the parser also reads a `"use typeshade"` first line is a question for the owner (Question 2).
+- **[proposal]** The parser does not read a `"use typeshade"` first line. The owner answered "승인" on 2026-12-21 (Question 2, answered).
 
 ### What it does not change
 
@@ -107,15 +110,16 @@ The language registration selects the parser by extension only. A file with anot
 ### Versioning and dependencies
 
 - **[proposal]** `peerDependencies`: `prettier` `^3`. The plugin uses `prettier/plugins/estree`, an entry that exists in Prettier 3. Prettier 2 is out of scope.
-- **[proposal]** `dependencies`: `@typescript-eslint/typescript-estree` and `typescript`. The version range of `typescript` follows the range of the `typeshade` package (`>=5.6.3 <7`), so that one install serves both. The spike ran with typescript 6.0.3.
-- **[inference]** The plugin reads a private shape of Prettier's `estree` printer. A minor release of Prettier can break it. A test that runs the plugin against the lowest and the highest supported Prettier 3 catches this.
+- **[proposal]** `peerDependencies`: `typescript` with the range `>=5.6.3 <6.1.0`. It is the intersection of the range of the `typeshade` package (`>=5.6.3 <7`) and the range of `@typescript-eslint/typescript-estree` 8.76.0 (`>=4.8.4 <6.1.0`). One install then serves both. The spike ran with typescript 6.0.3.
+- **[proposal]** `dependencies`: only what the plugin needs beyond Prettier's own parser. The implementation lists it, and the independent review (F2) removed the direct use of `@typescript-eslint/typescript-estree`.
+- **[inference]** The plugin reads a private shape of Prettier's `estree` printer. A minor release of Prettier can break it. [fact] Wrapping `printers.estree` with a tree that Prettier did not build is not a documented contract. `prettier/plugins/estree` is a public export path, and no more is promised (review F6). The risk stays, and it is stated here. Test 11 names Prettier 3.5 (the repository's `^3.5.3`) as the lowest version tested, and the highest supported 3.x as the other.
 - **[proposal]** The plugin version starts at `0.1.0`, as `typeshade` does. No release is made (OD-6).
 
 ## Why
 
 TypeShade has its own syntax (OD-1). OD-1 says that support for that syntax in TypeScript tools is the project's work, as it is for Vue single-file components and JSX. Change 0130 listed "a formatter path for `*.shade.ts` (a prettier plugin or a `tshc fmt` command)" as owed tooling and gave it a record of its own later. This is that record.
 
-The owner said on 2026-12-21: "prettier 가 가능하게 만들고싶어" (the owner wants Prettier to work on TypeShade files). The orchestrating session recommended a proposal first, with the package name `@typeshade/prettier-plugin`. The owner answered: "네".
+The owner said on 2026-12-21: "prettier 가 가능하게 만들고싶어" (the owner wants Prettier to work on TypeShade files). The orchestrating session recommended a proposal first, with the package name `@typeshade/prettier-plugin`. The owner answered: "네" (2026-12-21).
 
 **Alternatives.**
 
@@ -131,27 +135,30 @@ This proposal rests on these entries of `docs/owner-decisions.md`. It reverses n
 - **OD-1.** TypeShade is a language of its own. A TypeScript tool's refusal is not a criterion for the language. Support in those tools is the project's work. This proposal is that work for Prettier.
 - **OD-2.** A stage is written `@vertex`, `@fragment` or `@compute`. The plugin prints these forms and changes none of them.
 - **OD-6.** Nothing is released yet. The proposal plans no release.
-- **2026-12-21, the owner's words** (the entry that records the decision is not yet in the file; the orchestrating session adds it in a pull request that changes `docs/owner-decisions.md` only):
+- **2026-12-21, the owner's words.** These are answers to the questions of this proposal, recorded here. They are not new entries of `docs/owner-decisions.md`, because OD-1 already decides that tool support is the project's work.
   - "prettier 가 가능하게 만들고싶어".
-  - "네", to the recommendation: open a proposal first, with the package name `@typeshade/prettier-plugin`.
+  - "네" (2026-12-21): Question 3 (the name `@typeshade/prettier-plugin`) and opening the proposal first.
+  - "승인" (2026-12-21): Question 1 (the package at `packages/prettier-plugin/` in this repository) and Question 2 (a file not named `.shade.ts`: document a Prettier `overrides` entry only).
 
 ## Questions for the owner
 
-1. **Where the package lives.** Recommendation: a directory of this repository, `packages/prettier-plugin/`, with its own `package.json`.
+1. **Where the package lives.** [answered 2026-12-21, "승인": the recommendation holds.] Recommendation: a directory of this repository, `packages/prettier-plugin/`, with its own `package.json`.
    - Action: add the directory and its tests here.
    - Reason: the tests need `compile()` and the language service of this tree (Tests owed). One pull request can change the compiler and the plugin together.
    - Risk: this repository has one package today (`typeshade`, no workspaces). A second package needs a publish path in `.github/workflows/publish.yml` and a place in `RELEASING.md`.
    - Undo: yes. The directory can move to its own repository before a release.
    - Other option: a repository of its own, as `@typeshade/mcp` lives in `vscode-typeshade`. The tests then pin the compiler as a dependency.
-2. **A `"use typeshade"` file not named `.shade.ts`.** Recommendation: document the `overrides` entry only (Design). The parser does not read the first line.
+2. **A `"use typeshade"` file not named `.shade.ts`.** [answered 2026-12-21, "승인": the recommendation holds.] Recommendation: document the `overrides` entry only (Design). The parser does not read the first line.
    - Reason: Prettier selects a parser by file name. A parser that sniffs the first line cannot be selected for `water.ts` without an override anyway.
    - Risk: an author who forgets the override gets Prettier's own error.
    - Undo: yes. A later change can add a heuristic.
-3. **The package scope.** Recommendation: use `@typeshade/prettier-plugin` as the owner answered. `RELEASING.md` says the scope `@typeshade` belongs to the same owner. [fact] On 2026-12-21 `npm view @typeshade/prettier-plugin` returned `E404`: the name is free.
+3. **The package scope.** [answered 2026-12-21, "네": the name holds.] Recommendation: use `@typeshade/prettier-plugin` as the owner answered. `RELEASING.md` says the scope `@typeshade` belongs to the same owner. [fact] On 2026-12-21 `npm view @typeshade/prettier-plugin` returned `E404`: the name is free.
 
 ## Why the compiler cannot do it
 
-Not applicable: the proposal adds no author-facing name, no rule, no diagnostic code and no surface form. It adds a formatter plugin outside the compiler.
+[fact] The proposal adds no author-facing name, no rule, no diagnostic code and no surface form. It adds a formatter plugin outside the compiler.
+
+**[inference]** The reviewer's answer: the compiler cannot do it. Prettier selects its parser outside `compile()`, before the compiler runs. A formatter inside `tshc` (alternative 2) was rejected for its cost: the project would own a printer for the whole language.
 
 ## What it touches
 
@@ -170,15 +177,17 @@ Each test runs the plugin on a source text and compares the output with a golden
 2. **Both orders.** `@fragment export function` and `export @fragment function`, and a declaration with no `export`.
 3. **A namespace entry.** An entry inside a `namespace`, exported and not exported.
 4. **Several attributes.** `@compute([8, 8])` with `@workgroup_size([4])`, each on its own line, in the order written.
-5. **Comments around decorators.** A comment before the decorator, after the decorator, between the decorator and `export`, and at the end of the line.
+5. **Comments around decorators.** A comment before the decorator, after the decorator, between the decorator and `export`, and at the end of the line. Also a comment inside the arguments (`@compute([\n 64, // x\n 1,\n])`) and between two decorators (`@compute([8, 8]) /* between */ @workgroup_size([4])`).
 6. **Blank lines.** A blank line before and after a decorated function stays as Prettier keeps it for other statements.
 7. **Idempotence.** A second run on the output changes nothing, for every case above.
-8. **A refusal-free round trip.** For each case that `compile()` accepts, `compile()` on the formatted output gives the same diagnostics and the same emit as on the input.
+8. **A round trip.** For each case, `compile()` on the formatted output gives the same diagnostics and the same emit as on the input. This holds for the inputs that `compile()` refuses too (for example `@vertex()`, `TS8028`).
 9. **Both halves.** The language service gives the same diagnostics on the input and on the output. This follows the rule "A test reads both halves" of `CLAUDE.md`.
-10. **A non-shader file.** A plain `.ts` file with no decorator formats as stock Prettier formats it.
-11. **Prettier versions.** The suite runs with the lowest and the highest supported Prettier 3.
+10. **A non-shader file.** A file with no decorator formats byte-identical to parser `typescript`. The test runs over every tracked `.ts` file of the repository, and it covers the hashbang of `src/cli/bin.ts`.
+11. **Prettier versions.** The suite runs with Prettier 3.5 (the lowest tested) and the highest supported Prettier 3.
+12. **A decorator that is not at the top.** A function nested in a function (`function outer(){ @fragment function inner(){} }`), an overload signature (`@vertex function ov(): void;`), and `@fragment export default function d() {}`. Each keeps its decorator. The default export keeps `@fragment` before `export default`.
+13. **Nothing is lost.** For every case, the test counts decorators and comments in the input and in the output. The counts are equal. A decorator with no host node makes the plugin throw, and the test holds that.
 
-**Must-fix before acceptance of the implementation: the comment defect.** A comment between a decorator and `export` must stay before `export`. The test in item 5 holds this. A plugin that moves a comment past a declaration changes where the author's note reads, and no formatter may do that.
+**Must-fix before acceptance of the implementation: the comment defect.** Any comment in the decorator range stays before `export`. This includes a comment inside the arguments and a comment between two decorators. The test in item 5 holds this. A plugin that moves a comment past a declaration changes where the author's note reads, and no formatter may do that.
 
 ### Draft impact estimate
 
@@ -191,16 +200,49 @@ Each test runs the plugin on a source text and compares the output with a golden
 
 1. Merge this proposal as `accepted`.
 2. Add the package and its tests in one pull request. Its commits say `Change: 0197`.
-3. In a later pull request of its own, remove `*.shade.ts` from `.prettierignore` and run `bun run format`. The files that change are the formatter's output only. This pull request needs the plugin in `devDependencies` and in `.prettierrc`.
+3. In a later pull request of its own, remove `*.shade.ts` from `.prettierignore` and run `bun run format`. The pull request reformats the 241 tracked `.shade.ts` files. The files that change are the formatter's output only. This pull request needs the plugin in `devDependencies` and in `.prettierrc`.
 4. Release when OD-6 allows.
 
 ### Independent review record
 
-Not yet applicable. An agent or a person that did not write this proposal reviews it before the owner decides (`changes/README.md`, Independent review).
+Reviewer: a Claude agent (Opus 5.5) that did not write the proposal. Date: 2026-12-21. Configuration: head `1b6f983`, prettier 3.10.3, `@typescript-eslint/typescript-estree` 8.76.0, typescript 6.0.3, node 22. The orchestrating session re-ran F1 and F2 and confirmed both.
+
+**Findings and answers.**
+
+- **F1, blocking. [fact]** The spike deletes a decorator that it cannot place. `function outer(){ @fragment function inner(){} }` gives `function inner() {}`. `@vertex function ov(): void;` (an overload signature, `TSDeclareFunction`) gives `function ov(): void;`. Cause: the walk of TypeScript's tree visits only the top level and namespaces, and the attach step matches only `FunctionDeclaration`.
+  - Answer: fixed. Design steps 2, 6 and 7 carry every decorator at any depth on any kind of node. A decorator that cannot be placed makes the plugin throw, and it prints nothing. Tests owed 12 and 13 hold it.
+- **F2, blocking. [fact]** Raw `typescript-estree` skips Prettier's own pre-parse and post-parse steps. Over 3,393 tracked `.ts` files, 3,392 outputs equal parser `typescript`. `src/cli/bin.ts` lost its `#!/usr/bin/env node` hashbang.
+  - Answer: fixed. Design steps 1 to 4 build on `parsers.typescript` of `prettier/plugins/typescript`. The plugin blanks out each decorator with spaces of equal length, parses with Prettier's parser, and attaches decorators parsed from the original text. Tests owed 10 holds it over every tracked `.ts` file.
+- **F3, should fix. [fact]** A comment inside the decorator range moves after `export`. Examples: `@compute([\n 64, // x\n 1,\n])` and `@compute([8, 8]) /* between */ @workgroup_size([4])`.
+  - Answer: fixed. The must-fix covers any comment in the decorator range, arguments included. Tests owed 5 has both cases.
+- **F4, should fix. [fact]** `@fragment export default function d() {}` becomes `export default @fragment\nfunction d() {}`.
+  - Answer: fixed. Design step 6 handles `ExportDefaultDeclaration`. Tests owed 8 extends the round trip to refused inputs: the diagnostics of `compile()` are equal before and after formatting. Tests owed 12 has the default export.
+- **F5, should fix. [fact]** The range of `typescript` (`>=5.6.3 <7`) is wider than the range of `typescript-estree` 8.76.0 (`>=4.8.4 <6.1.0`).
+  - Answer: fixed. `typescript` is a peer dependency with the intersection: `>=5.6.3 <6.1.0` (Versioning and dependencies).
+- **F6, note. [fact]** Wrapping `printers.estree` with a tree that Prettier did not build is not a documented contract. `prettier/plugins/estree` is a public export path.
+  - Answer: kept as a stated risk (Versioning and dependencies). Tests owed 11 names Prettier 3.5 as the lowest version tested.
+- **F7, note. [fact]** The records were not up to date.
+  - Answer: fixed. "Owner's decisions", "Questions for the owner" and "Approval and plan record" now hold the owner's answers.
+- **F8, note. [fact]** What works: all 241 tracked `*.shade.ts` files format with no error, and the output is idempotent. The count of stage attributes and the count of comment openers stay the same. JSDoc is kept. A namespace works in both orders. A non-stage decorator is kept. A decorated class formats as stock. CRLF formats as stock. The language is picked by file name.
+  - Answer: no change needed.
+
+**Answers to the five questions of `changes/README.md`.**
+
+1. **What does an author learn?** Nothing in the language. An author adds one `plugins` entry to `.prettierrc`. A file not named `.shade.ts` also needs one `overrides` entry.
+2. **Can the compiler do it?** No. Prettier selects its parser outside `compile()` (Why the compiler cannot do it).
+3. **Does it conflict with a principle or a rule?** No. It rests on OD-1, OD-2 and OD-6 and reverses none. The proposal changes no rule.
+4. **What does an example look like before and after?** Before, `prettier --check src/water.shade.ts` stops with `Decorators are not valid here`. After, it formats the file. On a Prettier error the site shows the error text next to the fix.
+5. **What does it remove?** The `*.shade.ts` entry of `.prettierignore`, in a later pull request.
+
+**Open findings:** none.
 
 ### Approval and plan record
 
-This record does not yet apply. Acceptance will require the owner's decision, the review or merge reference, the approved revision and the answers to Questions 1 to 3.
+- **[fact]** 2026-12-21, "네": Question 3 (the name `@typeshade/prettier-plugin`) and opening the proposal first.
+- **[fact]** 2026-12-21, "승인": Question 1 (the package at `packages/prettier-plugin/` in this repository) and Question 2 (a file not named `.shade.ts`: document a Prettier `overrides` entry only).
+- **[fact]** These answers are recorded here. They are not new entries of `docs/owner-decisions.md`, because OD-1 already decides that tool support is the project's work.
+- **[fact]** The independent review ran on 2026-12-21 (above). All blocking findings are fixed in the text.
+- **[open]** The merge reference and the approved revision are not yet recorded. The status stays `draft` until the orchestrating session decides.
 
 ### Configuration and validation record
 
