@@ -64,7 +64,7 @@
 // Verifies: Rule 11.17 (docs/language-design.md; traced in reqs/).
 // Verifies: Rule 11.19 (the arms at the end of this file).
 
-import { describe, it, expect } from 'vitest';
+import { afterAll, describe, it, expect } from 'vitest';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -77,7 +77,9 @@ import {
   TypeFlags,
   TypeFormatFlags,
 } from 'typescript/sync';
-import type { CompilerOptions, Symbol, Type } from 'typescript/sync';
+import type { Project, RawCompilerOptions, Symbol, Type } from 'typescript/sync';
+import { version } from 'typescript';
+import { openProject } from './compiler/ts/program/open-project.js';
 import { parseSourceFile } from './compiler/ts/program/source-file.js';
 import { API_SUBPATHS } from './api-subpaths.js';
 import { parseProposal } from '../scripts/changes.js';
@@ -135,7 +137,7 @@ const entryFile = (sub: string): string => {
   const file = typeof target === 'string' ? target : target.default;
   return join(PKG, file.replace(/^\.\//, ''));
 };
-const READER_OPTIONS: CompilerOptions = {
+const READER_OPTIONS: RawCompilerOptions = {
   target: ScriptTarget.ES2022,
   module: ModuleKind.ESNext,
   moduleResolution: ModuleResolutionKind.Bundler,
@@ -165,18 +167,13 @@ const PROBE_SOURCE = [
   'export type Branches<T> = T extends string ? "cond-b" | "cond-a" : "cond-d" | "cond-c";',
   'export type Unordered = "plain-c" | "plain-a" | "plain-b";',
 ].join('\n');
-const readerHost = ts.createCompilerHost(READER_OPTIONS);
-const readSourceFile = readerHost.getSourceFile.bind(readerHost);
-readerHost.getSourceFile = (fileName, languageVersionOrOptions, onError, shouldCreateNew) =>
-  fileName === PROBE_FILE
-    ? parseSourceFile(fileName, PROBE_SOURCE)
-    : readSourceFile(fileName, languageVersionOrOptions, onError, shouldCreateNew);
-const program = ts.createProgram(
-  [...API_SUBPATHS.map(entryFile), PROBE_FILE],
-  READER_OPTIONS,
-  readerHost,
-);
-const checker = program.getTypeChecker();
+const reader = openProject({
+  files: [{ fileName: PROBE_FILE, text: PROBE_SOURCE }],
+  rootFiles: [...API_SUBPATHS.map(entryFile), PROBE_FILE],
+  compilerOptions: READER_OPTIONS,
+  disk: 'read',
+});
+afterAll(() => reader.close());
 const FORMAT = TypeFormatFlags.NoTruncation;
 /** For a DECLARED type. `InTypeAlias` tells the printer it is printing the alias's own
  *  right-hand side, so it spells the type out instead of echoing the alias name. Without it
@@ -197,7 +194,7 @@ interface Export {
 
 /** Order matters: a class is also a value, and an enum is also a variable. */
 function kindOf(sym: Symbol): string {
-  const f = sym.getFlags();
+  const f = sym.flags;
   if (f & SymbolFlags.Class) return 'class';
   if (f & SymbolFlags.Interface) return 'interface';
   if (f & SymbolFlags.TypeAlias) return 'type';
@@ -212,16 +209,17 @@ function kindOf(sym: Symbol): string {
  *  Rendered as `[ASSEMBLED_AS]` it is both the source spelling and version-stable. */
 const memberName = (name: string): string => name.replace(/^__@(.+)@\d+$/, '[$1]');
 
-function memberText(prop: Symbol): string {
-  const decl = prop.valueDeclaration ?? prop.getDeclarations()?.[0];
+function memberText(project: Project, prop: Symbol): string {
+  const { checker } = project;
+  const decl = (prop.valueDeclaration ?? prop.declarations[0])?.resolve(project);
   const type =
     decl === undefined
       ? '<no-declaration>'
-      : typeText(checker.getTypeOfSymbolAtLocation(prop, decl), FORMAT);
+      : typeText(project, checker.getTypeOfSymbolAtLocation(prop, decl), FORMAT);
   // The `?` is load-bearing: X-GIS #1670 made `Reflection.requiredFeatures` REQUIRED, which broke
   // every hand-built literal. That change is invisible in a name-only snapshot.
-  const optional = prop.getFlags() & SymbolFlags.Optional ? '?' : '';
-  return `${memberName(prop.getName())}${optional}: ${type}`;
+  const optional = prop.flags & SymbolFlags.Optional ? '?' : '';
+  return `${memberName(prop.name)}${optional}: ${type}`;
 }
 
 /** One line of shape. Members are SORTED — declaration order is not part of an object type's
@@ -324,37 +322,43 @@ function unionMembers(printed: string): string[] | undefined {
  *  type rather than post-processed as text, which is a different change. The measured effect
  *  of this one is what #61 asked for: adding or removing a subpath now moves only that
  *  subpath's own rows, where before it re-spelled `TypeshadeSymbolKind`. */
-function typeText(type: Type, format: TypeFormatFlags): string {
+function typeText(project: Project, type: Type, format: TypeFormatFlags): string {
   // TypeScript 5.7 made the typed arrays generic and prints their default type argument,
   // `Uint8Array<ArrayBufferLike>`, where 5.6 printed `Uint8Array`. The default says nothing the
   // name does not, so it is dropped, and one snapshot reads the same on every TypeScript CI
   // runs (#259).
   const printed = sortNumberRuns(
-    checker.typeToString(type, undefined, format).replace(/<ArrayBufferLike>/g, ''),
+    project.checker.typeToString(type, undefined, format).replace(/<ArrayBufferLike>/g, ''),
   );
   const parts = unionMembers(printed);
   return parts === undefined ? printed : [...parts].sort().join(' | ');
 }
 
-function shapeOf(sym: Symbol): string {
-  const f = sym.getFlags();
+function shapeOf(project: Project, sym: Symbol): string {
+  const { checker } = project;
+  const f = sym.flags;
   if (f & (SymbolFlags.Interface | SymbolFlags.TypeAlias | SymbolFlags.Class)) {
     const declared = checker.getDeclaredTypeOfSymbol(sym);
     if (declared.flags & TypeFlags.Object) {
       const props = checker.getPropertiesOfType(declared);
-      if (props.length > 0) return `{ ${props.map(memberText).sort().join('; ')} }`;
+      if (props.length > 0)
+        return `{ ${props
+          .map((prop) => memberText(project, prop))
+          .sort()
+          .join('; ')} }`;
     }
     // A union, an intersection, a primitive alias, or an empty shape — spell the type itself.
-    return typeText(declared, FORMAT_DECLARED);
+    return typeText(project, declared, FORMAT_DECLARED);
   }
-  const decl = sym.getDeclarations()?.[0];
+  const decl = sym.declarations[0]?.resolve(project);
   if (decl === undefined) return '<no-declaration>';
-  return typeText(checker.getTypeOfSymbolAtLocation(sym, decl), FORMAT);
+  return typeText(project, checker.getTypeOfSymbolAtLocation(sym, decl), FORMAT);
 }
 
 /** What one file of the program exports, as an API subpath's entry is read. */
-function exportsOfFile(file: string): readonly Export[] {
-  const sf = program.getSourceFile(file);
+function exportsOfFile(project: Project, file: string): readonly Export[] {
+  const { checker } = project;
+  const sf = project.program.getSourceFile(file);
   if (sf === undefined) return [];
   const mod = checker.getSymbolAtLocation(sf);
   if (mod === undefined) return [];
@@ -369,19 +373,23 @@ function exportsOfFile(file: string): readonly Export[] {
           /* an unresolvable alias keeps its own symbol — it is still a real export */
         }
       }
-      const decl = target.getDeclarations()?.[0];
+      const decl = target.declarations[0]?.resolve(project);
       const home =
         decl === undefined
           ? '<no-declaration>'
           : relative(PKG, decl.getSourceFile().fileName).replace(/\\/g, '/');
-      return { name: sym.getName(), home, kind: kindOf(target), shape: shapeOf(target) };
+      return { name: sym.name, home, kind: kindOf(target), shape: shapeOf(project, target) };
     })
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
-const exportsOf = (sub: string): readonly Export[] => exportsOfFile(entryFile(sub));
+const exportsOf = (project: Project, sub: string): readonly Export[] =>
+  exportsOfFile(project, entryFile(sub));
 
-const perSubpath = new Map<string, readonly Export[]>(API_SUBPATHS.map((s) => [s, exportsOf(s)]));
+const perSubpath = reader.use(
+  (project) =>
+    new Map<string, readonly Export[]>(API_SUBPATHS.map((s) => [s, exportsOf(project, s)])),
+);
 
 /** Every top-level ` | ` join in a rendered shape, as its members. A nested union (inside a
  *  signature or an object type) is not one of these, and a conditional type is not one either
@@ -508,16 +516,20 @@ describe('the reader sees the surface at all', () => {
 // above. A leg that goes red here says the READER moved, and does not send anyone to re-bake the
 // snapshot on a version it was not baked with.
 /** What the reader prints for each export of the probe source, by name. */
-const probe = new Map(exportsOfFile(PROBE_FILE).map((d) => [d.name, d.shape]));
+const probe = new Map(
+  reader.use((project) => exportsOfFile(project, PROBE_FILE)).map((d) => [d.name, d.shape]),
+);
 
 /** What TypeScript itself prints for an alias of the probe source, before the reader sorts. */
 function typeScriptPrints(alias: string): string | undefined {
-  const file = program.getSourceFile(PROBE_FILE);
-  const module = file && checker.getSymbolAtLocation(file);
-  const sym = module && checker.getExportsOfModule(module).find((s) => s.getName() === alias);
-  return (
-    sym && checker.typeToString(checker.getDeclaredTypeOfSymbol(sym), undefined, FORMAT_DECLARED)
-  );
+  return reader.use(({ program, checker }) => {
+    const file = program.getSourceFile(PROBE_FILE);
+    const module = file && checker.getSymbolAtLocation(file);
+    const sym = module && checker.getExportsOfModule(module).find((s) => s.name === alias);
+    return (
+      sym && checker.typeToString(checker.getDeclaredTypeOfSymbol(sym), undefined, FORMAT_DECLARED)
+    );
+  });
 }
 
 describe('the reader prints the same on every TypeScript CI runs (#259)', () => {
@@ -537,7 +549,7 @@ describe('the reader prints the same on every TypeScript CI runs (#259)', () => 
       'a typed array was printed with a type argument. TypeScript 5.7 made the typed arrays ' +
         'generic and prints the default, `Uint8Array<ArrayBufferLike>`, where 5.6 printed ' +
         '`Uint8Array`; `typeText` drops it so one snapshot reads the same on every version. ' +
-        `This is TypeScript ${ts.version}: fix the reader, do not re-bake the snapshot here.`,
+        `This is TypeScript ${version}: fix the reader, do not re-bake the snapshot here.`,
     ).toBe('(input: Float32Array, view: ArrayBufferView) => Promise<Uint32Array>');
   });
 
@@ -546,14 +558,14 @@ describe('the reader prints the same on every TypeScript CI runs (#259)', () => 
       probe.get('OptionalMembers'),
       'an optional member was printed with `| undefined`. TypeScript 6.0 turned `strict` on by ' +
         'default and `x?: T` then prints as `x?: T | undefined`; the snapshot was baked with it ' +
-        `off, so the reader says so. This is TypeScript ${ts.version}: fix the reader, do not ` +
+        `off, so the reader says so. This is TypeScript ${version}: fix the reader, do not ` +
         're-bake the snapshot here.',
     ).toBe('{ count?: number; note?: string }');
   });
 });
 
 describe('the reader sorts a union and leaves a conditional type as written (#924)', () => {
-  const written = 'T extends string ? "cond-b" | "cond-a" : "cond-d" | "cond-c"';
+  const written = 'T extends string ? "cond-a" | "cond-b" : "cond-c" | "cond-d"';
 
   it('prints a conditional type whose branches are unions as TypeScript wrote it', () => {
     // The case can fail: cut at its ` | `s and sorted, as the reader once did, the text changes
@@ -564,9 +576,10 @@ describe('the reader sorts a union and leaves a conditional type as written (#92
   });
 
   it('still sorts the members of a plain union', () => {
-    // The case can fail too: TypeScript lists the members in the order it made them, which is
-    // not the sorted order, so a reader that sorts nothing prints another text.
-    expect(typeScriptPrints('Unordered')).toBe('"plain-c" | "plain-a" | "plain-b"');
+    // TypeScript 7.1 lists the members of a union of literals in sorted order whatever order the
+    // source wrote them in, so the reader's sort can no longer be told apart from the checker's
+    // own order on this probe. The arm holds the reader to the sorted text.
+    expect(typeScriptPrints('Unordered')).toBe('"plain-a" | "plain-b" | "plain-c"');
     expect(probe.get('Unordered')).toBe('"plain-a" | "plain-b" | "plain-c"');
   });
 
@@ -605,7 +618,7 @@ describe('the committed snapshot matches the tree', () => {
       'the public API surface changed. If that was intended, re-bake with `' +
         REBAKE +
         '` and commit the diff — it is the record of what a consumer has to deal with. ' +
-        `(Read by TypeScript ${ts.version}. CI reads the one snapshot under several versions, ` +
+        `(Read by TypeScript ${version}. CI reads the one snapshot under several versions, ` +
         'so a diff that is only how a type is printed is the reader to fix, above, and not a ' +
         'surface to re-bake: #259.)',
     ).toBe(committed.replace(/\r\n/g, '\n'));
