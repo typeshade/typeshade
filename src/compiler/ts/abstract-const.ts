@@ -95,6 +95,17 @@ import { declarationOf } from './abstract-const/declaration-of.js';
 import { reduceReads } from './abstract-const/reduce-reads.js';
 import { nameAt } from './abstract-const/name-at.js';
 import { kindlessSource } from './abstract-const/kindless-source.js';
+import {
+  declarationChange,
+  readingsRefusalsOf,
+  readingsRemedy,
+  type TwoReadings,
+} from './abstract-const/readings-refusals.js';
+export {
+  declarationWithType,
+  refuseTwoReadings,
+  type TwoReadings,
+} from './abstract-const/readings-refusals.js';
 
 export { kindlessSource };
 import {
@@ -1684,25 +1695,6 @@ export function genericDivisionRemedy(
   return `Write ${list} around ${wrapList(subjects)} to choose the division.`;
 }
 
-function declarationChange(name: string, at: ts.Node, type: string): SourceChange | undefined {
-  let d: ts.VariableDeclaration | ts.PropertyDeclaration | undefined;
-  const local = declarationOf(name, at);
-  if (local !== undefined && ts.isVariableDeclaration(local)) d = local;
-  else if (local === undefined) {
-    const fields = identifiersNamed(at.getSourceFile(), name)
-      .map((id) => id.parent)
-      .filter(
-        (p): p is ts.PropertyDeclaration =>
-          ts.isPropertyDeclaration(p) &&
-          p.name.kind === ts.SyntaxKind.Identifier &&
-          (p.name as ts.Identifier).text === name,
-      );
-    if (fields.length === 1) d = fields[0];
-  }
-  if (d === undefined) return undefined;
-  return { start: d.name.getEnd(), end: d.type?.getEnd() ?? d.name.getEnd(), text: `: ${type}` };
-}
-
 export function twoReadingsOf(node: ts.Expression, single = false): TwoReadings | undefined {
   const xs = readingsFrom(node);
   const proven = xs.find((x) => provenDiffering(x) && x.signed !== true && !x.reassigned);
@@ -1710,13 +1702,6 @@ export function twoReadingsOf(node: ts.Expression, single = false): TwoReadings 
     return { u32: proven.u32, ts: proven.ts };
   const unproven = xs.some((x) => x.unproven || provenDiffering(x));
   return unproven ? { u32: NaN, ts: NaN, unproven: true } : undefined;
-}
-
-export interface TwoReadings {
-  readonly u32: number;
-  readonly ts: number;
-  readonly unproven?: boolean;
-  readonly noEdit?: boolean;
 }
 
 export function besideI32Readings(arg: ts.Expression, callee: string): TwoReadings | undefined {
@@ -3244,60 +3229,6 @@ function binaryReadingsOf(
   return boundedReadings(out);
 }
 
-interface ReadingsRefusal {
-  readonly node: ts.Expression;
-  readonly operation: ts.Node;
-  readonly operator: string;
-  readonly readings: TwoReadings;
-  readonly peer?: 'i32' | 'u32';
-  readonly target: boolean;
-  diagnostic: TsCompilerDiagnostic;
-}
-
-const readingsRefusalsOf = new WeakMap<ts.SourceFile, ReadingsRefusal[]>();
-
-function declaredWith(name: string, at: ts.Node, type: string): string | undefined {
-  const d = declarationOf(name, at);
-  if (d === undefined || !ts.isVariableDeclaration(d) || d.initializer === undefined)
-    return undefined;
-  const list = d.parent;
-  const keyword =
-    ts.isVariableDeclarationList(list) && list.flags & ts.NodeFlags.Const ? 'const' : 'let';
-  return `${keyword} ${name}: ${type} = ${d.initializer.getText().replace(/\s+/g, ' ')}`;
-}
-
-function readingsRemedy(r: ReadingsRefusal, type: 'u32' | 'i32' | null): string {
-  const text = skipParenNodes(r.node).getText().replace(/\s+/g, ' ');
-  if (r.target) {
-    if (type === null) return `Declare "${text}" with u32 or i32 to choose its value.`;
-    const line = declaredWith(text, r.node, type);
-    return line === undefined
-      ? `Declare "${text}" with ${type} to choose its value.`
-      : `Write "${line}" for the ${type} value.`;
-  }
-  return type === null
-    ? `Write u32(…) or i32(…) around "${text}" to choose its value.`
-    : `Write "${type}(${text})" for the ${type} value.`;
-}
-
-export function refuseTwoReadings(
-  sourceFile: ts.SourceFile,
-  diagnostics: TsCompilerDiagnostic[],
-  info: Omit<ReadingsRefusal, 'diagnostic'>,
-): void {
-  const r = info as ReadingsRefusal;
-  r.diagnostic = makeDiagnostic(
-    sourceFile,
-    info.node,
-    readingsSentenceOf(r, readingsRemedy(r, 'u32')),
-    TS_CODES.TYPE_MISMATCH,
-  );
-  diagnostics.push(r.diagnostic);
-  let list = readingsRefusalsOf.get(sourceFile);
-  if (list === undefined) readingsRefusalsOf.set(sourceFile, (list = []));
-  list.push(r);
-}
-
 export function reassignedAnywhere(d: ts.VariableDeclaration): boolean {
   if (!ts.isIdentifier(d.name)) return false;
   const name = d.name.text;
@@ -3409,8 +3340,4 @@ function memberNameTyped(name: string, sourceFile: ts.SourceFile): boolean {
     .map((id) => id.parent)
     .filter((p): p is ts.GetAccessorDeclaration => ts.isGetAccessorDeclaration(p))
     .every(writesResult);
-}
-
-export function declarationWithType(name: string, at: ts.Node, type: string): string | undefined {
-  return declaredWith(name, at, type);
 }
