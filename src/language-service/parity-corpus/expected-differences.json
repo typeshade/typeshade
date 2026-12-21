@@ -21,6 +21,7 @@
   },
   {
     "source": "example/gallery/array-methods/array-methods.shade.ts",
+<<<<<<< HEAD
     "feature": "hover",
     "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
   },
@@ -65,6 +66,12 @@
     "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` without the `[...] extends [...]` cut that 5.6.3 made at that depth; the line is the Checker's text, composed by quick-info/ with the whole alias (TypeFormatFlags.NoTruncation)"
   },
   {
+=======
+    "feature": "semanticTokens",
+    "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
+  },
+  {
+>>>>>>> origin/claude/ts71-migration-impl
     "source": "example/gallery/class-parts/class-parts.shade.ts",
     "feature": "compiledWgsl",
     "cause": "compile() of this source throws in compiler/ts/structs/contracts.ts implementsNames (isIdentifier of an undefined name) at this commit; the compiler migration owns it, and the service passes the throw through"
@@ -76,6 +83,7 @@
   },
   {
     "source": "example/gallery/class-parts/class-parts.shade.ts",
+<<<<<<< HEAD
     "feature": "hover",
     "cause": "compile() of this source throws in compiler/ts/structs/contracts.ts implementsNames (isIdentifier of an undefined name) at this commit; the compiler migration owns it, and the service passes the throw through"
   },
@@ -90,6 +98,12 @@
     "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` without the `[...] extends [...]` cut that 5.6.3 made at that depth; the line is the Checker's text, composed by quick-info/ with the whole alias (TypeFormatFlags.NoTruncation)"
   },
   {
+=======
+    "feature": "semanticTokens",
+    "cause": "compile() of this source throws in compiler/ts/structs/contracts.ts implementsNames (isIdentifier of an undefined name) at this commit; the compiler migration owns it, and the service passes the throw through"
+  },
+  {
+>>>>>>> origin/claude/ts71-migration-impl
     "source": "example/gallery/closures/closures.shade.ts",
     "feature": "compiledWgsl",
     "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
@@ -101,6 +115,7 @@
   },
   {
     "source": "example/gallery/closures/closures.shade.ts",
+<<<<<<< HEAD
     "feature": "hover",
     "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
   },
@@ -260,6 +275,12 @@
     "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` without the `[...] extends [...]` cut that 5.6.3 made at that depth; the line is the Checker's text, composed by quick-info/ with the whole alias (TypeFormatFlags.NoTruncation)"
   },
   {
+=======
+    "feature": "semanticTokens",
+    "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
+  },
+  {
+>>>>>>> origin/claude/ts71-migration-impl
     "source": "example/gallery/higher-order/higher-order.shade.ts",
     "feature": "compiledWgsl",
     "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
@@ -271,6 +292,7 @@
   },
   {
     "source": "example/gallery/higher-order/higher-order.shade.ts",
+<<<<<<< HEAD
     "feature": "hover",
     "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
   },
@@ -390,6 +412,12 @@
     "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` without the `[...] extends [...]` cut that 5.6.3 made at that depth; the line is the Checker's text, composed by quick-info/ with the whole alias (TypeFormatFlags.NoTruncation)"
   },
   {
+=======
+    "feature": "semanticTokens",
+    "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
+  },
+  {
+>>>>>>> origin/claude/ts71-migration-impl
     "source": "example/gallery/packing-bitcast/packing-bitcast.shade.ts",
     "feature": "compiledWgsl",
     "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
@@ -401,7 +429,11 @@
   },
   {
     "source": "example/gallery/packing-bitcast/packing-bitcast.shade.ts",
+<<<<<<< HEAD
     "feature": "hover",
+=======
+    "feature": "semanticTokens",
+>>>>>>> origin/claude/ts71-migration-impl
     "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
   },
   {
@@ -416,6 +448,7 @@
   },
   {
     "source": "example/gallery/palette-const/palette-const.shade.ts",
+<<<<<<< HEAD
     "feature": "hover",
     "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
   },
@@ -450,6 +483,12 @@
     "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` without the `[...] extends [...]` cut that 5.6.3 made at that depth; the line is the Checker's text, composed by quick-info/ with the whole alias (TypeFormatFlags.NoTruncation)"
   },
   {
+=======
+    "feature": "semanticTokens",
+    "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
+  },
+  {
+>>>>>>> origin/claude/ts71-migration-impl
     "source": "example/gallery/reference-parameters/reference-parameters.shade.ts",
     "feature": "compiledWgsl",
     "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
@@ -461,6 +500,7 @@
   },
   {
     "source": "example/gallery/reference-parameters/reference-parameters.shade.ts",
+<<<<<<< HEAD
     "feature": "hover",
     "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
   },
@@ -688,5 +728,15 @@
     "source": "fixture/projection/SOURCE",
     "feature": "hover",
     "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` without the `[...] extends [...]` cut that 5.6.3 made at that depth; the line is the Checker's text, composed by quick-info/ with the whole alias (TypeFormatFlags.NoTruncation)"
+=======
+    "feature": "semanticTokens",
+    "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
+  },
+  {
+    "source": "example/gallery/rt-renderer-class/rt-renderer-class.shade.ts",
+    "feature": "completions",
+    "at": "94:2 abstract",
+    "cause": "at the first character of the `abstract` modifier of a class member, 7.1 offers the class's own members and the modifier and type keywords; 5.6 offered none of them there"
+>>>>>>> origin/claude/ts71-migration-impl
   }
 ]
