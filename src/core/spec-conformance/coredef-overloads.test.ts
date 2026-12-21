@@ -247,10 +247,9 @@ describe('the value constructors and conversions are read by both halves as core
   it('holds every instance over scalars and vectors to both halves', () => {
     // A floor: 33 rows and 92 instances when this was written.
     expect(instances.length).toBeGreaterThanOrEqual(90);
-    const registry = ts.createDocumentRegistry();
     const parted = instances.flatMap((inst) => {
       const { text, call } = witness(inst);
-      const { compiler, editor } = readCall(text, call, SHADE_DTS, registry);
+      const { compiler, editor } = readCall(text, call, SHADE_DTS);
       const at = `${inst.row.kind} ${spelled(inst.ret)}(${inst.params.map(spellWitnessable).join(', ')})`;
       const expected = spellWitnessable(inst.ret);
       if (!compiler.accepts) return [`${at}: the compiler reports ${compiler.errors[0] ?? '?'}`];

@@ -23,11 +23,12 @@
 // texture, a matrix) extends `row-types.ts` when it lands.
 import type { Node } from 'typescript/ast';
 import { isCallExpression } from 'typescript/ast/is';
-import { TypeFlags } from 'typescript/sync';
+import { isNumberLiteralType, isStringLiteralType, TypeFlags } from 'typescript/sync';
 import type { Checker, Type, TypeReference } from 'typescript/sync';
 import { compileTsSource } from '../compiler/ts/source-file.js';
 import type { ShaderType } from '../core/ir/types.js';
-import { TypeshadeHost } from '../language-service/host.js';
+import { LanguageSession } from '../language-service/session/language-session.js';
+import { request } from '../language-service/session/request.js';
 import {
   analyzeSourceFile,
   createTypeshadeLanguageServiceWith,
@@ -236,7 +237,7 @@ function spellChecked(checker: Checker, t: Type): string {
   }
   if (t.flags & TypeFlags.BooleanLike) return 'bool';
   const literal = (x: Type): string =>
-    x.isStringLiteral() || x.isNumberLiteral() ? String(x.value) : checker.typeToString(x);
+    isStringLiteralType(x) || isNumberLiteralType(x) ? String(x.value) : checker.typeToString(x);
   for (const p of checker.getPropertiesOfType(t)) {
     const tag = /^__@(\w+)Tag@/.exec(p.escapedName as string)?.[1];
     if (tag === undefined) continue;
@@ -272,33 +273,35 @@ export function editorReadings(instances: readonly Instance[], ambientLib: strin
     .filter((d) => d.source === 'typescript' && d.severity === 'error')
     .map((d) => ({ at: d.span.start, text: `TS${String(d.code)} ${d.message}` }));
 
-  const host = new TypeshadeHost({ ambientLib });
-  host.openDocument(uri, source);
-  const program = ts.createLanguageService(host, ts.createDocumentRegistry()).getProgram()!;
-  const checker = program.getTypeChecker();
-  const sf = program.getSourceFile(uri)!;
-  const projection = host.projectionOf(uri)!;
+  const session = new LanguageSession({ ambientLib });
+  session.openDocument(uri, source, undefined);
+  return request(session, (view) => {
+    const checker = view.checker;
+    const sf = view.sourceFile(uri)!;
+    const projection = view.plan.projectionOf(uri)!;
 
-  let offset = HEAD.length;
-  return witnesses.map((w) => {
-    const start = offset;
-    offset += w.text.length;
-    const callAt = start + w.text.indexOf(w.call);
-    const from = projection.toProjected(callAt);
-    const to = projection.toProjected(callAt + w.call.length);
-    let node: Node | undefined;
-    const visit = (n: Node): void => {
-      if (n.getStart(sf) > from || n.getEnd() < to) return;
-      if (isCallExpression(n) && n.getStart(sf) === from && n.getEnd() === to) node = n;
-      n.forEachChild(visit);
-    };
-    visit(sf);
-    const errors = errorsAt.filter((e) => e.at >= start && e.at < offset).map((e) => e.text);
-    return {
-      accepts: errors.length === 0,
-      type: node === undefined ? undefined : spellChecked(checker, checker.getTypeAtLocation(node)),
-      errors,
-    };
+    let offset = HEAD.length;
+    return witnesses.map((w) => {
+      const start = offset;
+      offset += w.text.length;
+      const callAt = start + w.text.indexOf(w.call);
+      const from = projection.toProjected(callAt);
+      const to = projection.toProjected(callAt + w.call.length);
+      let node: Node | undefined;
+      const visit = (n: Node): void => {
+        if (n.getStart(sf) > from || n.getEnd() < to) return;
+        if (isCallExpression(n) && n.getStart(sf) === from && n.getEnd() === to) node = n;
+        n.forEachChild(visit);
+      };
+      visit(sf);
+      const errors = errorsAt.filter((e) => e.at >= start && e.at < offset).map((e) => e.text);
+      return {
+        accepts: errors.length === 0,
+        type:
+          node === undefined ? undefined : spellChecked(checker, checker.getTypeAtLocation(node)),
+        errors,
+      };
+    });
   });
 }
 
@@ -335,7 +338,6 @@ export function readCall(
   source: string,
   call: string,
   ambientLib: string,
-  registry: ts.DocumentRegistry = ts.createDocumentRegistry(),
 ): { readonly compiler: HalfReading; readonly editor: HalfReading } {
   const at = source.indexOf(call);
   if (at < 0) throw new Error(`the call ${call} is not in its witness`);
@@ -345,8 +347,6 @@ export function readCall(
     .map((d) => `${d.code} ${d.message}`);
   const e = result.expressions.find((x) => x.start === at && x.length === call.length);
 
-  // A name of its own per program: the registry keys what it caches by name and version, and a
-  // second program under the first one's name would be read as the first.
   const uri = `/witness-${String(++witnessCount)}.shade.ts`;
   const service = createTypeshadeLanguageServiceWith({ ambientLib }, analyzeSourceFile, {
     merge: false,
@@ -356,20 +356,23 @@ export function readCall(
     .getDiagnostics(uri)
     .filter((d) => d.source === 'typescript' && d.severity === 'error')
     .map((d) => `TS${String(d.code)} ${d.message}`);
-  const host = new TypeshadeHost({ ambientLib });
-  host.openDocument(uri, source);
-  const program = ts.createLanguageService(host, registry).getProgram()!;
-  const checker = program.getTypeChecker();
-  const sf = program.getSourceFile(uri)!;
-  const projection = host.projectionOf(uri)!;
-  const from = projection.toProjected(at);
-  const to = projection.toProjected(at + call.length);
-  let node: Node | undefined;
-  const visit = (n: Node): void => {
-    if (isCallExpression(n) && n.getStart(sf) === from && n.getEnd() === to) node = n;
-    n.forEachChild(visit);
-  };
-  visit(sf);
+  const session = new LanguageSession({ ambientLib });
+  session.openDocument(uri, source, undefined);
+  const editorType = request(session, (view) => {
+    const sf = view.sourceFile(uri)!;
+    const projection = view.plan.projectionOf(uri)!;
+    const from = projection.toProjected(at);
+    const to = projection.toProjected(at + call.length);
+    let node: Node | undefined;
+    const visit = (n: Node): void => {
+      if (isCallExpression(n) && n.getStart(sf) === from && n.getEnd() === to) node = n;
+      n.forEachChild(visit);
+    };
+    visit(sf);
+    return node === undefined
+      ? undefined
+      : spellChecked(view.checker, view.checker.getTypeAtLocation(node));
+  });
   return {
     compiler: {
       accepts: compilerErrors.length === 0,
@@ -378,7 +381,7 @@ export function readCall(
     },
     editor: {
       accepts: editorErrors.length === 0,
-      type: node === undefined ? undefined : spellChecked(checker, checker.getTypeAtLocation(node)),
+      type: editorType,
       errors: editorErrors,
     },
   };
