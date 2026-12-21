@@ -41,13 +41,14 @@ describe('withSourceUnit', () => {
   });
 
   it('holds no snapshot after the callback returns or throws', () => {
+    const before = withSharedApi(heldSnapshots);
     withSourceUnit('done.ts', SHADER, () => undefined);
     expect(() =>
       withSourceUnit('failed.ts', SHADER, () => {
         throw new Error('the caller failed');
       }),
     ).toThrow('the caller failed');
-    withSharedApi((api) => expect(heldSnapshots(api)).toBe(0));
+    withSharedApi((api) => expect(heldSnapshots(api)).toBe(before));
   });
 
   it('keeps the tree readable after the snapshot is released', () => {

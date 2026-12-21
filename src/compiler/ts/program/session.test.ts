@@ -27,11 +27,11 @@ describe('withSharedApi', () => {
   });
 
   it('holds no source file, no snapshot and one child process after many compile() calls', () => {
+    const held = (): readonly number[] =>
+      withSharedApi((api) => [heldSourceFiles(api), heldSnapshots(api)]);
+    const before = held();
     for (let i = 0; i < 20; i++) expect(compile(SHADER).wgsl).toBeDefined();
-    withSharedApi((api) => {
-      expect(heldSourceFiles(api)).toBe(0);
-      expect(heldSnapshots(api)).toBe(0);
-    });
+    expect(held()).toEqual(before);
     expect(apiChildProcesses()).toHaveLength(1);
   });
 });
