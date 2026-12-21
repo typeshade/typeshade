@@ -13,6 +13,7 @@ import type { CaptureKey, FileFunctions } from './file-functions.js';
 import type { LoweringDispatch } from './lowering-dispatch.js';
 import type { FunctionShape } from './lower/function-types.js';
 import type { ClassFunction } from './lower/class-methods/model.js';
+import { blockNamesAt } from './lower/local-functions/block-names.js';
 
 export {
   authorTypeText,
@@ -156,6 +157,7 @@ export class LoweringScope {
   private afterSuperTaken = false;
   private superMethodMap: ReadonlyMap<string, string> | undefined;
   private localFns: ReadonlyMap<string, string> | undefined;
+  private readonly blockFns: ReadonlyMap<string, string>[] = [];
   private baseNames: ReadonlyMap<string, readonly string[]> = new Map();
   private abstractNames: ReadonlySet<string> = new Set();
   private staticHolders: ReadonlyMap<string, string> = new Map();
@@ -271,7 +273,7 @@ export class LoweringScope {
   }
 
   private genericName(name: string): string | undefined {
-    const local = this.localFns?.get(name);
+    const local = this.localFunctions()?.get(name);
     if (local !== undefined && this.fns.generics.has(local)) return local;
     if (this.fns.generics.has(name)) return name;
     for (const qualified of this.qualifiedNames(name)) {
@@ -282,7 +284,7 @@ export class LoweringScope {
 
   declarationRefused(name: string): boolean {
     if (this.refusedDecls.has(name)) return true;
-    const local = this.localFns?.get(name);
+    const local = this.localFunctions()?.get(name);
     if (local !== undefined && this.refusedDecls.has(local)) return true;
     const owner = this.ownerDecl?.name;
     if (owner !== undefined && this.refusedDecls.has(`${owner}_${name}`)) return true;
@@ -751,7 +753,19 @@ export class LoweringScope {
   }
 
   localFunctions(): ReadonlyMap<string, string> | undefined {
-    return this.localFns;
+    if (this.blockFns.length === 0) return this.localFns;
+    return new Map([...(this.localFns ?? []), ...this.blockFns.flatMap((names) => [...names])]);
+  }
+
+  withBlockFunctions<T>(statements: readonly ts.Statement[], lower: () => T): T {
+    const names = blockNamesAt(this.localFns, statements);
+    if (names === undefined) return lower();
+    this.blockFns.push(names);
+    try {
+      return lower();
+    } finally {
+      this.blockFns.pop();
+    }
   }
 
   resolveFileCallee(name: string): FuncDecl | undefined {
@@ -765,11 +779,8 @@ export class LoweringScope {
   }
 
   resolveCallee(name: string): FuncDecl | undefined {
-    const local = this.localFns?.get(name);
-    if (local !== undefined) {
-      const hit = this.callees.get(local);
-      if (hit !== undefined) return hit;
-    }
+    const local = this.localFunctions()?.get(name);
+    if (local !== undefined) return this.callees.get(local);
     const direct = this.callees.get(name);
     if (direct !== undefined) return direct;
     for (const qualified of this.qualifiedNames(name)) {

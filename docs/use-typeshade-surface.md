@@ -1934,6 +1934,10 @@ function may declare one of its own (`fs_outer_inner`), and one written at the m
 is a module function already, under its own name; inside a `namespace` it takes the flattened
 one, `N_twice`.
 
+Two blocks of one body may each declare an `f` too. A call reads the `f` of its innermost block,
+as TypeScript reads it (Rule 8.17), and after the block the name is the outer `f` again. The
+second `f` of the body takes the name `fs_f_1`, as a second local variable `i` takes `i_1`.
+
 **A local function reads and writes the variables around it**, as a TypeScript closure does
 (Rule 8.17). Neither target has an environment to carry them in, and none is needed: a function
 is no value here, so every call of a local function is written where the variables it reads are

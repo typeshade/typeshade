@@ -111,7 +111,7 @@ import { decoratorsOf } from './function-signature/entry-refusals.js';
 import { functionParams, functionTypeOf, shapeOf, type FunctionShape } from './function-types.js';
 import { inlineKernelMethods, type KernelInlineGap } from './kernel-methods.js';
 import { countPushedLengths, pushedParams } from './kernel-push.js';
-import { collectLocalFunctions, declarationsIn } from './local-functions.js';
+import { aliasAt, bindLocal, collectLocalFunctions, declarationsIn } from './local-functions.js';
 import { enterLocalFunctionScope } from './local-functions/enter-scope.js';
 import {
   captureBindings,
@@ -341,7 +341,7 @@ export function lowerSourceFunctions(
     const kept: LocalFunction[] = [];
     for (const fn of found) {
       if (fn.takesFunctions !== undefined) {
-        alias.set(fn.localName, fn.stub.name);
+        bindLocal(alias, fn);
         fns.generics.add(fn.stub.name);
         fns.fnParams.set(fn.stub.name, fn.takesFunctions);
         const selfHere =
@@ -363,7 +363,7 @@ export function lowerSourceFunctions(
         continue;
       }
       callees.set(fn.stub.name, fn.stub);
-      alias.set(fn.localName, fn.stub.name);
+      bindLocal(alias, fn);
       kept.push(fn);
     }
     aliasesOf.set(ownerName, alias);
@@ -379,7 +379,7 @@ export function lowerSourceFunctions(
           fn.stub.name,
           new Map([...around, [fn.node, fn.stub]]),
           selfHere,
-          alias,
+          aliasAt(alias, fn.decl),
           into,
           said,
         );
