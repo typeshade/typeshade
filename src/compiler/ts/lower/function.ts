@@ -155,7 +155,7 @@ import { arrayLengthParameters, typeArgumentsFor } from './function/type-argumen
 import { settleMadeArray } from './made-array/settle.js';
 import { pushDiag } from './push-diag.js';
 import type { ClassFunction, Receiver } from './class-methods/model.js';
-import { registerClassCopy } from './class-methods/model.js';
+import { askedBy, registerClassCopy } from './class-methods/model.js';
 export { pushDiag };
 
 export function lowerSourceFunctions(
@@ -1271,7 +1271,7 @@ export function lowerSourceFunctions(
       cf.node !== undefined && cf.accessor === undefined && takesWidthCopies(cf.node)
         ? widthCopyFor(cf.node, node.arguments ?? [], argTypes)
         : undefined;
-    const run = () => makeMember(cf, node, on, widths, sf, diags, scope);
+    const run = () => askedBy(makeMember(cf, node, on, widths, sf, diags, scope), scope);
     return widths?.tag === undefined ? run() : inCopy(widths.tag, run);
   };
   const makeMember = (
@@ -1402,7 +1402,7 @@ export function lowerSourceFunctions(
     defaulted.push({ stub, prefix: '' });
     lowerAll(diagnostics, true);
     writtenAs.set(emitted, cf.shown);
-    registerClassCopy(stub, cf, writes, scope.owner());
+    registerClassCopy(stub, cf, writes);
     const receiver: Receiver | undefined =
       cf.receiver === undefined || cf.receiver.mode === 'ctor'
         ? cf.receiver

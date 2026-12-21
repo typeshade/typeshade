@@ -145,6 +145,17 @@ describe('a refusal in an inherited method that a copy per argument type reaches
     );
   });
 
+  it('is said in both halves when an unused method asks for the copy first', () => {
+    bothRefuse(
+      FS(
+        'class B { m(x) { const t = 3000000000 | 0; return f32(t) + f32(x); } }\nclass C extends B { n(): f32 { return this.m(u32(1)); } k(): f32 { return this.m(u32(1)); } }',
+        'new C().k()',
+      ),
+      'TS8003',
+      REFUSAL,
+    );
+  });
+
   it('is said in both halves for a method whose callers decide its result', () => {
     bothRefuse(
       FS(

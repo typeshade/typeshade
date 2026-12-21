@@ -20,14 +20,19 @@ export function sayInherited(
     ts.isClassLike(cf.node.parent) &&
     (cf.node.parent.modifiers?.some((m) => m.kind === ts.SyntaxKind.AbstractKeyword) ?? false);
   const byName = new Map(funcs.map((f) => [f.name, f]));
-  const madeFor = new Map<string, string[]>();
-  const ownerOf = (f: FuncDecl): string | undefined => {
-    const owner = memberCopyOrigin(f)?.madeFor?.name;
-    return owner !== undefined && byName.has(owner) ? owner : undefined;
+  const copiesAskedBy = new Map<string, string[]>();
+  const askersOf = (f: FuncDecl): string[] | undefined => {
+    const askers = memberCopyOrigin(f)?.askers;
+    if (askers === undefined || askers.size === 0) return undefined;
+    const names = [...askers].map((asker) => asker?.name);
+    return names.every((name) => name !== undefined && byName.has(name))
+      ? (names as string[])
+      : undefined;
   };
   for (const f of funcs) {
-    const owner = ownerOf(f);
-    if (owner !== undefined) madeFor.set(owner, [...(madeFor.get(owner) ?? []), f.name]);
+    for (const asker of askersOf(f) ?? []) {
+      copiesAskedBy.set(asker, [...(copiesAskedBy.get(asker) ?? []), f.name]);
+    }
   }
   const live = new Set<string>();
   const visit = (names: Iterable<string>): void => {
@@ -36,10 +41,10 @@ export function sayInherited(
       live.add(name);
       const f = byName.get(name);
       if (f !== undefined) visit(calleeNamesOf(f.body));
-      visit(madeFor.get(name) ?? []);
+      visit(copiesAskedBy.get(name) ?? []);
     }
   };
-  for (const f of funcs) if (!classStubs.has(f) && ownerOf(f) === undefined) visit([f.name]);
+  for (const f of funcs) if (!classStubs.has(f) && askersOf(f) === undefined) visit([f.name]);
   const reachedStubs = new Set(
     funcs.filter((f) => live.has(f.name)).map((f) => memberCopyOrigin(f)?.source ?? f),
   );
