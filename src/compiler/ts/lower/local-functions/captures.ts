@@ -63,6 +63,7 @@ export function liftCaptures(
     if (mine === undefined) at.set(owner, (mine = new Map()));
     mine.set(l.fn.decl, l);
   }
+  const byDecl = new Map(lifted.map((l) => [l.fn.decl, l]));
   const keys = new Map<Lifted, CaptureKey[]>();
   const uses = new Map<Lifted, ClosureUse>();
   for (const l of lifted) {
@@ -86,7 +87,7 @@ export function liftCaptures(
         } else {
           const around = functionAround(g);
           const owner = around === undefined ? undefined : l.around.get(around);
-          const callee = owner === undefined ? undefined : at.get(owner)?.get(g);
+          const callee = owner === undefined ? byDecl.get(g) : at.get(owner)?.get(g);
           if (callee === undefined) continue;
           theirs = keys.get(callee)!;
         }
@@ -181,15 +182,23 @@ export function captureBindings(
       const held = owner === undefined ? undefined : file.declared.get(owner)?.get(k);
       if (held === undefined) return undefined;
       (param as { type: ShaderType }).type = held.type;
+      const heldRef = param as { mode?: 'inout' };
       captures.push({
         key: k,
-        byName: false,
+        byName: true,
         binding: {
           kind: 'param',
-          name: param.name,
+          name: capturedName(k),
           type: held.type,
-          mutable: true,
+          mutable: held.mutable,
           ...(held.carries !== undefined ? { carries: held.carries } : {}),
+          irName: param.name,
+          capture: {
+            of: held,
+            byRef: () => {
+              heldRef.mode = 'inout';
+            },
+          },
         },
       });
       continue;
