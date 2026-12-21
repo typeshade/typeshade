@@ -76,6 +76,12 @@ function fieldsOf(
   return out;
 }
 
+function declaredConst(decl: ts.Node): boolean {
+  return (
+    ts.isVariableDeclaration(decl) && (ts.getCombinedNodeFlags(decl) & ts.NodeFlags.Const) !== 0
+  );
+}
+
 export function lowerLiteralClass(
   node: ts.ObjectLiteralExpression,
   sourceFile: ts.SourceFile,
@@ -114,7 +120,9 @@ export function lowerLiteralClass(
         name: c.name,
         decl: c.decl,
         cell: own.type,
-        ...(own.mutable ? {} : { cellOfConst: true as const }),
+        ...(declaredConst(c.decl)
+          ? { cellOfConst: { writableThrough: own.toVar !== undefined } }
+          : {}),
       });
       continue;
     }

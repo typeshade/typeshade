@@ -7,7 +7,7 @@ export interface LiteralCapture {
   readonly name: string;
   readonly decl: ts.Node;
   readonly cell?: ShaderType;
-  readonly cellOfConst?: true;
+  readonly cellOfConst?: { readonly writableThrough: boolean };
 }
 
 export interface LiteralClass {
