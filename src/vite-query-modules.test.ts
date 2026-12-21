@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { join } from 'node:path';
 import { typeshade } from './vite.js';
 
-const TEMP_ROOT = join(import.meta.dirname, '..', '.vitest');
+const TEMP_ROOT = join(import.meta.dirname, '..', '.bun-test');
 const dirs: string[] = [];
 afterAll(() => dirs.forEach((d) => rmSync(d, { recursive: true, force: true })));
 

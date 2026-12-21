@@ -21,12 +21,12 @@ const dirs: string[] = [];
 afterAll(() => {
   for (const d of dirs) rmSync(d, { recursive: true, force: true });
 });
-// Each module is written inside this package, under the gitignored `.vitest/`. Since Vitest 5 a
+// Each module is written inside this package, under the gitignored `.bun-test/`. A
 // module imported at run time resolves a bare specifier from its own directory, as Node and a
 // consumer's project do; the generated module imports `typeshade/runtime/internal`, which a
 // directory under the system's temporary folder cannot resolve, and one inside the package
 // resolves by the package's own name.
-const TEMP_ROOT = join(import.meta.dirname, '..', '.vitest');
+const TEMP_ROOT = join(import.meta.dirname, '..', '.bun-test');
 const tempDir = (): string => {
   mkdirSync(TEMP_ROOT, { recursive: true });
   const d = mkdtempSync(join(TEMP_ROOT, 'typeshade-vite-'));

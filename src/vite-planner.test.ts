@@ -16,7 +16,7 @@ const dirs: string[] = [];
 afterAll(() => {
   for (const d of dirs) rmSync(d, { recursive: true, force: true });
 });
-const TEMP_ROOT = join(import.meta.dirname, '..', '.vitest');
+const TEMP_ROOT = join(import.meta.dirname, '..', '.bun-test');
 const tempDir = (): string => {
   mkdirSync(TEMP_ROOT, { recursive: true });
   const d = mkdtempSync(join(TEMP_ROOT, 'typeshade-vite-planner-'));
