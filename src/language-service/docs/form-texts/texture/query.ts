@@ -38,7 +38,7 @@ export const QUERY_FORM_TEXTS: FormTexts = {
     'texture_depth_2d | texture_depth_2d_array | texture_depth_cube | texture_depth_cube_array | texture_depth_multisampled_2d',
     'number',
   )]: {
-    params: ['The depth texture to measure.', p.DIM_LEVEL],
+    params: ['The depth texture to measure.', p.DEPTH_DIM_LEVEL],
     returns:
       'The width and height in texels, a `vec2u`. On a cube texture it is the size of one face.' +
       BASE_LEVEL,
