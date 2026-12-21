@@ -24,9 +24,7 @@ import { tmpdir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { type TestGroup, testGroups } from './test-groups.js';
-import { testFiles, TEST_TREES } from './test-inventory.js';
-
-export { TEST_TREES };
+import { testFiles } from './test-inventory.js';
 
 const TIMEOUT_MS = 90_000;
 
@@ -49,7 +47,7 @@ export function filesWithoutTests(junit: string): string[] {
   return [...suites].filter((m) => m[1] === m[2] && m[3] === '0').map((m) => m[1]!);
 }
 
-function parseShard(value: string): Shard {
+export function parseShard(value: string): Shard {
   const match = /^([1-9]\d*)\/([1-9]\d*)$/.exec(value);
   const index = Number(match?.[1]);
   const count = Number(match?.[2]);

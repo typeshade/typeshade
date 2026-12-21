@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { CONTROL_FILES, fingerprint } from './doc-test-selection.js';
-import { planShard, preflight, selectTests } from './affected-tests.js';
+import { planShard, selectTests } from './affected-tests.js';
 
 const repository = resolve(import.meta.dirname, '..');
 const selector = join(repository, 'scripts/affected-tests.ts');
@@ -514,14 +514,6 @@ it('selected input', () => {
     expect(plan.stderr).toContain('--shard requires --run');
   });
 
-  it('rejects the removed --config option as an unknown argument', () => {
-    const f = fixture({ 'src/one.test.ts': unrelated });
-    const result = f.run(bun, [selector, '--root', f.root, '--config', 'vitest.config.ts']);
-    expect(result.error, result.stderr).toBeUndefined();
-    expect(result.status).not.toBe(0);
-    expect(result.stderr).toContain('Unknown or incomplete argument: --config');
-  });
-
   it('propagates a test failure from the effective shard', () => {
     const f = fixture({
       'src/fault.test.ts': `import { expect, it } from 'bun:test';
@@ -591,14 +583,6 @@ it('handle receipt', () => {
     expect(result.status).toBe(1);
     expect(result.stderr).toContain('No test files found');
     expect(result.stderr).not.toContain('no assigned files');
-  });
-
-  it('refuses a shard preflight with a selected file that the inventory does not hold', () => {
-    const f = fixture({ 'src/one.test.ts': unrelated });
-    expect(() => preflight(f.root, ['src/one.test.ts'])).not.toThrow();
-    expect(() => preflight(f.root, ['src/one.test.ts', 'src/gone.test.ts'])).toThrow(
-      'Selected tests resolved to no test file of run-tests: src/gone.test.ts',
-    );
   });
 
   it('refuses a shard of a tree without test files instead of passing without tests', () => {

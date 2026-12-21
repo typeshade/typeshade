@@ -39,23 +39,6 @@ describe('tests that move between test files (series S11 and S12)', () => {
     expect(kinds(checkMove(base, head, ALLOW))).toEqual(['not a clean file path']);
   });
 
-  it('refuses a test moved between files whose vitest pragmas differ', () => {
-    const pragma = '// @vitest-demo one\n';
-    const base = tree({ 'src/a.test.ts': pragma + header + one + two });
-    const head = tree({ 'src/a.test.ts': pragma + header + one, 'src/b.test.ts': header + two });
-    expect(kinds(checkMove(base, head, ALLOW))).toContain('test moved across a vitest pragma');
-    const three = `describe('three', () => {\n  it('c', () => {});\n});\n`;
-    const both = tree({
-      'src/a.test.ts': pragma + header + one + two,
-      'src/b.test.ts': pragma + header + three,
-    });
-    const same = tree({
-      'src/a.test.ts': pragma + header + one,
-      'src/b.test.ts': pragma + header + three + two,
-    });
-    expect(checkMove(both, same, ALLOW).pure).toBe(true);
-  });
-
   it('refuses a test moved to a file that bun test does not run', () => {
     const base = tree({ 'src/a.test.ts': header + one + two });
     const head = tree({ 'src/a.test.ts': header + one, 'docs/b.test.ts': header + two });

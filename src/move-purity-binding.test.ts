@@ -6,7 +6,7 @@ import { describe, expect, it } from 'bun:test';
 import { BETA, tree } from './core/testing/move-purity-fixtures.js';
 import { checkMove, type MoveReport } from '../scripts/move-purity.js';
 import { isRunnableTest, RUNNABLE_TEST_ROOTS } from '../scripts/move-purity/runnable-tests.js';
-import { TEST_TREES } from '../scripts/run-tests.js';
+import { TEST_TREES } from '../scripts/test-inventory.js';
 import { testFiles } from '../scripts/test-inventory.js';
 
 const kinds = (report: MoveReport): string[] =>

@@ -79,6 +79,7 @@
   // runner alone loads: `src/core/testing/tsc-diagnostics.ts`, the thread the host-view tests
   // type-check on (it imports `node:worker_threads`, which `types: []` withholds), and
   // `src/testing/bun-typeshade-plugin.ts`, the plugin of `bunfig.toml` (it imports `bun`).
+  // The excluded files that import `bun:test` or `bun` are read only by `tsconfig.tests.json`.
   "exclude": [
     "src/**/*.test.ts",
     "src/api-subpaths.ts",

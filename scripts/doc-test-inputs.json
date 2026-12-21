@@ -2,23 +2,23 @@
   {
     "test": "src/changelog.test.ts",
     "inputs": ["CHANGELOG.md"],
-    "fingerprint": "0f622535358435a44d836f2636901fc6c2e231c40af1193bb0dd10188fccd7e0"
+    "fingerprint": "0138ad9e735d630711efff140c36271f3cf7c5827d8689a40b8fb2bf40598a97"
   },
   {
     "test": "src/core/backends/extension-profile.test.ts",
     "inputs": ["AUTHORING.md"],
-    "fingerprint": "672dcce1d18953206b7452fec03685f2f548eb60b6df0f7642969ffe36eacf14"
+    "fingerprint": "2459900105a31563be50935539c8b7507eb28bdfbf4e9161088eabed16999dbe"
   },
   {
     "test": "src/core/spec-conformance/stage-rules.test.ts",
     "inputs": ["docs/roadmap.md"],
     "sources": ["src/core/spec-conformance/fixtures/coredef-stages.json"],
-    "fingerprint": "eede4d7d540e57b35c66be215878784e3fc1f80c5736df3bf7575d5dad2d2631"
+    "fingerprint": "3f576dc270b2d14ff01bc910975e6331bdb8ebd7da696043914c598426d51062"
   },
   {
     "test": "src/compiler/ts/builtin-values.test.ts",
     "inputs": ["docs/use-typeshade-surface.md"],
-    "fingerprint": "a3e756c93c7a881414df7f18172856d36612fd88f926d6f8080f496a5f3526b6"
+    "fingerprint": "e3ad2ad7d6340782e9c733ec93de4686b892446bfaee925b086293d4ccca1a80"
   },
   {
     "test": "src/compiler/ts/doc-snippets.test.ts",
@@ -30,6 +30,6 @@
       "src/algorithms/index.shade.ts",
       "src/random/index.shade.ts"
     ],
-    "fingerprint": "d9f7a6ce11f3b67defed94ae04025d70cf0746a6540da7c90bb9246f1d8c806c"
+    "fingerprint": "87724e33f5db4ae574a99b99062c4ed0a1d5fa733074bb88cca3f3e8cd7f34a5"
   }
 ]

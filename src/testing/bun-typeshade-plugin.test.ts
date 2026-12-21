@@ -22,8 +22,15 @@ describe('the Bun plugin that reads a shader file', () => {
   });
 
   it.each([
-    ['gl', (keys: string[]) => !keys.includes('scale') && keys.length > 0],
-    ['cpu', (keys: string[]) => keys.includes('default')],
+    [
+      'gl',
+      (exports: Record<string, unknown>) =>
+        !('scale' in exports) &&
+        Object.values(exports).some(
+          (value) => typeof value === 'string' && value.startsWith('#version 300 es'),
+        ),
+    ],
+    ['cpu', (exports: Record<string, unknown>) => typeof exports['default'] === 'function'],
   ] as const)('imports the module of the query ?typeshade-%s at run time', async (q, holds) => {
     writeFileSync(join(dir, `query-${q}.shade.ts`), SHADER);
     const importer = join(dir, `importer-${q}.ts`);
@@ -32,6 +39,6 @@ describe('the Bun plugin that reads a shader file', () => {
       `export const load = () => import('./query-${q}.shade.ts?typeshade-${q}');`,
     );
     const { load } = (await import(importer)) as { load(): Promise<Record<string, unknown>> };
-    expect(holds(Object.keys(await load()))).toBe(true);
+    expect(holds(await load())).toBe(true);
   });
 });

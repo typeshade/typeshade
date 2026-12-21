@@ -38,6 +38,10 @@ export const CONTROL_FILES = [
   'scripts/run-tests.ts',
   'scripts/test-groups.ts',
   'scripts/doc-test-selection.ts',
+  'src/core/testing/call-layer-defaults.ts',
+  'src/core/testing/old-runtime-forms-quiet.ts',
+  'src/core/testing/no-inlining.ts',
+  'src/testing/bun-typeshade-plugin.ts',
 ] as const;
 
 const slash = (path: string): string => path.replaceAll('\\', '/');

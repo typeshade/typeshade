@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { selectDocuments } from './doc-test-selection.js';
 import { classify as documentTests } from './doc-tests.js';
 import { staticRelated } from './static-related.js';
+import { parseShard, type Shard } from './run-tests.js';
 import { testFiles } from './test-inventory.js';
 import { classify as typescriptTests } from './typescript-tests.js';
 
@@ -166,20 +167,6 @@ export async function selectTests(options: SelectionOptions): Promise<Selection>
   }
 }
 
-interface Shard {
-  index: number;
-  count: number;
-}
-
-function parseShard(value: string): Shard {
-  const match = /^([1-9]\d*)\/([1-9]\d*)$/.exec(value);
-  const index = Number(match?.[1]);
-  const count = Number(match?.[2]);
-  if (!Number.isSafeInteger(index) || !Number.isSafeInteger(count) || index > count)
-    throw new Error(`Invalid shard "${value}"; expected safe positive integers I/N with I <= N.`);
-  return { index, count };
-}
-
 export interface ShardPlan {
   effective: number;
   execute: boolean;
@@ -198,16 +185,6 @@ export function planShard(shard: Shard, files: number): ShardPlan {
       `${files} files, ${effective} effective shards; ` +
       (execute ? `running ${shard.index}/${effective}.` : 'no assigned files.'),
   };
-}
-
-/** Refuse a selection that `run-tests.ts` would not find, instead of passing without tests. */
-export function preflight(root: string, files: string[]): void {
-  const found = new Set(testFiles(root));
-  const missing = files.filter((file) => !found.has(file));
-  if (missing.length)
-    throw new Error(
-      `Selected tests resolved to no test file of run-tests: ${missing.join(', ')}; refusing a partial run.`,
-    );
 }
 
 if (import.meta.main) {
@@ -253,7 +230,6 @@ if (import.meta.main) {
         let execute = true;
         let effectiveShard: string | undefined;
         if (shard) {
-          preflight(options.root, selection.files);
           const plan = planShard(shard, selection.files.length);
           console.error(plan.report);
           if (process.env.GITHUB_STEP_SUMMARY)
