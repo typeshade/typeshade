@@ -93,8 +93,12 @@ const TYPESCRIPT_PACKAGE = 'node_modules/typescript/package.json';
 const DOM_FILE = 'node_modules/@typescript/typescript-<platform>/lib/lib.dom.d.ts';
 
 /** TypeScript 7 ships `lib.dom.d.ts` in the native package of the platform, not in `typescript`. */
+export function onThisPlatform(path: string): string {
+  return path.replace('<platform>', `${process.platform}-${process.arch}`);
+}
+
 export function domFilePath(): string {
-  return DOM_FILE.replace('<platform>', `${process.platform}-${process.arch}`);
+  return onThisPlatform(DOM_FILE);
 }
 const FIXTURES = 'src/core/spec-conformance/fixtures';
 const WGSL_FILE = `${FIXTURES}/wgsl-names.json`;

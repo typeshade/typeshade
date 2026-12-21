@@ -60,10 +60,11 @@ export const INTROSPECTION_AND_EXTENSIONS_ROWS: readonly Row[] = [
   {
     table: 'D',
     kind: 'WebGL2 capability',
-    name: '`drawingBufferColorSpace`, `canvas`',
+    name: '`drawingBufferColorSpace`, `unpackColorSpace`, `canvas`',
     covers: [
       'webgl:WebGLRenderingContextBase.canvas',
       'webgl:WebGLRenderingContextBase.drawingBufferColorSpace',
+      'webgl:WebGLRenderingContextBase.unpackColorSpace',
     ],
     evidence:
       'src/rhi/webgl2.ts#GlDevice.fromNative~"gl.canvas" (the one read of gl.canvas); docs/use-typeshade-surface.md:7960 (a colour target is the runtime context for its canvas)',

@@ -7,6 +7,7 @@
 // actually stops: a breakpoint set in the editor's spelling fires on a module compiled under
 // the same path, whatever separators either side used.
 
+import { posix } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ScriptKind } from 'typescript/ast';
 import { parseSourceFile } from '../../compiler/ts/program/source-file.js';
@@ -40,12 +41,16 @@ const SPELLINGS = [
   '..',
 ];
 
+const isRelative = (name: string): boolean =>
+  !/^(?:[a-zA-Z][a-zA-Z0-9+.-]*:\/\/|\/|[a-zA-Z]:[\\/]|\\\\)/.test(name);
+
 describe('normalizeFileName agrees with TypeScript', () => {
   it.each(SPELLINGS)('%s', (name) => {
-    // `ts.createSourceFile` is the exact thing that produces a span's `file`, so this is the
-    // real other side of the comparison, not a model of it.
+    // The 7.1 API resolves a relative name against the working directory, and a host name is
+    // kept as given on a span, so a relative spelling is compared after that one step.
     const tsName = parseSourceFile(name, '', ScriptKind.TS).fileName;
-    expect(normalizeFileName(name)).toBe(tsName);
+    const normalized = normalizeFileName(name);
+    expect(isRelative(name) ? posix.resolve(process.cwd(), normalized) : normalized).toBe(tsName);
   });
 
   it('is idempotent, so normalizing an already-normalized span name is safe', () => {

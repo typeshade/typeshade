@@ -83,7 +83,7 @@ export const RENDER_PIPELINE_AND_ADAPTER_OPTIONS_ROWS: readonly Row[] = [
     name: '`GPURequestAdapterOptions.powerPreference`',
     covers: ['GPURequestAdapterOptions.powerPreference'],
     evidence:
-      'src/runtime/runtime/request-own-device.ts#requestOwnDevice~"requestAdapter()"; node_modules/typescript/lib/lib.dom.d.ts:2125',
+      'src/runtime/runtime/request-own-device.ts#requestOwnDevice~"requestAdapter()"; node_modules/@typescript/typescript-<platform>/lib/lib.dom.d.ts:3216',
     webgpu: andGap(
       raw('createRuntime({ device })', 'the host requests its own adapter and passes the device'),
       8,
@@ -118,7 +118,7 @@ export const RENDER_PIPELINE_AND_ADAPTER_OPTIONS_ROWS: readonly Row[] = [
     name: '`GPURequestAdapterOptions.xrCompatible`',
     covers: ['GPURequestAdapterOptions.xrCompatible'],
     evidence:
-      'src/runtime/runtime/request-own-device.ts#requestOwnDevice~"requestAdapter()"; node_modules/typescript/lib/lib.dom.d.ts:2119-2129',
+      'src/runtime/runtime/request-own-device.ts#requestOwnDevice~"requestAdapter()"; node_modules/@typescript/typescript-<platform>/lib/lib.dom.d.ts:3210-3221',
     webgpu: andGap(
       raw('createRuntime({ device })', 'the host requests its own adapter and passes the device'),
       8,
@@ -131,7 +131,7 @@ export const RENDER_PIPELINE_AND_ADAPTER_OPTIONS_ROWS: readonly Row[] = [
         'the host sets xrCompatible on its own context and passes it in',
       ),
       8,
-      'the host sets xrCompatible on its own context; WebGLContextAttributes has no XR member (node_modules/typescript/lib/lib.dom.d.ts:2119-2129)',
+      'the host sets xrCompatible on its own context; the context attributes name it as WebGLContextAttributes.xrCompatible (node_modules/@typescript/typescript-<platform>/lib/lib.dom.d.ts:3220)',
       639,
     ),
   },
