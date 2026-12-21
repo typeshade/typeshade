@@ -27,7 +27,7 @@ const helpAt = (needle: string) =>
 describe('the hover and signature help of a call of an atomic', () => {
   it('shows the parameter and result texts of the form of atomicAdd', () => {
     expect(tagLines(halves.hover('atomicAdd(bins'))).toEqual([
-      '*@param* `location` — The atomic to update, such as `bins[i]`. It lives in a `read_write` storage binding. WGSL names it `atomic_ptr`.',
+      '*@param* `location` — The atomic to update, such as `bins[i]`. It lives in a `workgroup<atomic<T>>` variable or in a `read_write` storage binding. WGSL names it `atomic_ptr`.',
       '*@param* `value` — The value to add to `location`. Its type is the element type of `location`. WGSL names it `v`.',
       '*@returns* — The value that `location` held before the call.',
     ]);
@@ -35,10 +35,10 @@ describe('the hover and signature help of a call of an atomic', () => {
 
   it('shows the texts of the form of atomicCompareExchangeWeak, which returns a struct', () => {
     expect(tagLines(halves.hover('atomicCompareExchangeWeak(bins'))).toEqual([
-      '*@param* `location` — The atomic to update, such as `bins[i]`. It lives in a `read_write` storage binding. WGSL names it `atomic_ptr`.',
+      '*@param* `location` — The atomic to update, such as `bins[i]`. It lives in a `workgroup<atomic<T>>` variable or in a `read_write` storage binding. WGSL names it `atomic_ptr`.',
       '*@param* `compare` — The value that `location` must hold for the store to happen. Its type is the element type of `location`. WGSL names it `cmp`.',
       '*@param* `value` — The value to store in `location` when it holds `compare`. Its type is the element type of `location`. WGSL names it `v`.',
-      '*@returns* — A struct. Its field `old_value` is the value that `location` held before the call. Its field `exchanged` is true when `value` was stored.',
+      '*@returns* — A struct. Its field `old_value` is the value that `location` held before the call. Its field `exchanged` is true when `value` was stored. The store can fail even when `location` holds `compare`; read `exchanged`.',
     ]);
   });
 
@@ -48,7 +48,7 @@ describe('the hover and signature help of a call of an atomic', () => {
     expect(item?.label).toBe('atomicAdd(location: atomic<u32>, value: u32): u32');
     expect(help?.activeParameter).toBe(1);
     expect(item?.parameters.map((p) => p.documentation)).toEqual([
-      'The atomic to update, such as `bins[i]`. It lives in a `read_write` storage binding. WGSL names it `atomic_ptr`.',
+      'The atomic to update, such as `bins[i]`. It lives in a `workgroup<atomic<T>>` variable or in a `read_write` storage binding. WGSL names it `atomic_ptr`.',
       'The value to add to `location`. Its type is the element type of `location`. WGSL names it `v`.',
     ]);
   });

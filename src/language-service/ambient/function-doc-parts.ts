@@ -80,7 +80,18 @@ function fromFormText(
   form: string,
   row: CoreDefRow | undefined,
 ): TsDocParts {
-  const specNames = specParameterNames(row);
+  const specNames = specParameterNames(
+    {
+      name: signature.name,
+      typeParameters: signature.typeParameters,
+      parameterTypes: signature.parameters.map((p) => p.type),
+    },
+    row,
+  );
+  if (specNames !== undefined && specNames.length !== signature.parameters.length)
+    throw new Error(
+      `form texts of ${form}: the specification names ${String(specNames.length)} parameters`,
+    );
   if (texts.params.length !== signature.parameters.length)
     throw new Error(`form texts of ${form}: ${String(texts.params.length)} parameter texts`);
   if ((texts.returns === undefined) !== (signature.result === 'void'))
