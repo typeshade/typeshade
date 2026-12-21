@@ -1,6 +1,6 @@
 ---
 id: '0199'
-title: On GLSL ES 3.00 a struct or array local that a call takes as a place is read and written by its name, not copied at the call
+title: On GLSL ES 3.00 a struct or array local that a call reads or writes in place is read and written by its name, not copied at the call
 status: draft
 rules:
   - '8.28'
@@ -50,15 +50,23 @@ assignment at the same statement. A call takes it as a place when it is:
    argument of a function of the file that does not write that parameter), or a field or an
    element of one;
 2. a reference that the callee writes through (Rules 8.10 and 8.25), or a field or an element of
-   one;
-3. the destination of a struct or array that a function of the module returns, under the
-   conditions that Rule 8.28 already gives WGSL's `f_into(&dst, …)` for a module variable.
+   one.
 
-The calls then take the existing route for a module-scope place. No new emit form is added. The
-exemption sentence of Rule 8.28 becomes: "An argument that is no place stays a copy taken at the
-call." The sentence on the return becomes: "On GLSL ES 3.00 a struct or array that a function
-returns into a module-scope place, a local of item 3 included, is written there by a copy of the
-function that writes the place by its name."
+The calls then take the existing route for a module-scope place
+(`lowerGlobalPlaceArguments`, `src/core/backends/glsl-global-places.ts`). The exemption sentence
+of Rule 8.28 becomes: "An argument that is no place stays a copy taken at the call."
+
+A declaration with an initializer becomes an assignment at the same statement. A declaration
+with no initializer (`let a: Acc;`) becomes nothing: Rule 7.6 makes an assignment come before
+any read. The module-scope declaration has no initializer, and it is emitted only in the stage
+whose entry reaches the function that owns the local. Today `glslModuleVar` always writes an
+initializer, and every module variable is emitted in both stages. The implementation adds these
+two forms for a moved local only.
+
+**Not in this proposal.** A struct that a function returns into a local stays a copy on GLSL ES
+3.00, as Rule 8.28 says today ("GLSL ES 3.00's `out` parameter is a copy back, so the return
+stays there"). GLSL has no return-into-place form, for a module variable either. A GLSL port of
+`src/core/backends/wgsl-return-into.ts` is a new emit form and needs its own proposal.
 
 Example (`docs/use-typeshade-surface.md` §26). The source does not change.
 
@@ -91,7 +99,7 @@ void main() {
 After: no call copies `acc`.
 
 ```glsl
-Acc fs_acc;
+Acc fs_acc; // emitted in the fragment stage only
 void Acc_add_fs_acc(uint i, float x) { fs_acc.v[i] = (fs_acc.v[i] + x); }
 float Acc_sum_fs_acc() { … s += fs_acc.v[i]; … }
 void main() {
@@ -105,9 +113,11 @@ void main() {
 
 - A local that no call takes as a place stays a local. A local array that the function indexes
   itself costs nothing to keep, and the issue measured it as the fast form.
-- A local whose call keeps its copy under the three routes of Rule 8.28 (a place the callee
-  writes by its name, a place another argument writes through, a barrier) is not moved for that
-  call. Such a call still copies.
+- A local is moved or not as a whole. Of the three routes of Rule 8.28 that keep a copy, only one
+  can apply to a local: another argument of the call is a reference the callee writes through to
+  the same place. A callee cannot name a caller's local, and a local is never memory that other
+  invocations share. A call under that route passes the module variable by value, as it does for
+  a module variable today. So every program computes the values it computes today.
 - WGSL does not change: its pointers already remove these copies (changes 0103, 0104, 0105).
 
 ## Why
@@ -120,15 +130,15 @@ slot, 2.5 to 2.7 s; a local array, 1.8 to 2.0 s; an array field of a class, 13.5
 write it and return it, called in loops) emits these copies on GLSL ES 3.00 at `c97c081d`. Each
 one moves the whole array:
 
-| Kind of copy                                    | Count in the program's GLSL      | GLSL form                      |
-| ----------------------------------------------- | -------------------------------- | ------------------------------ |
-| LICM hoist of an array field out of a loop      | 4                                | `float[16] _licm0 = c.slots;`  |
-| Struct argument that the callee only reads      | 11 arguments                     | `float total(Cov c)`           |
-| Struct reference that the callee writes through | 3 functions, 1 in a 32-trip loop | `void addSlot(inout Cov c, …)` |
-| Struct returned into a local                    | 2 functions                      | `Cov fresh() { … return c; }`  |
+| Kind of copy                                        | Count in the program's GLSL      | GLSL form                      |
+| --------------------------------------------------- | -------------------------------- | ------------------------------ |
+| LICM hoist of an array field out of a loop          | 4                                | `float[16] _licm0 = c.slots;`  |
+| Struct argument that the callee only reads          | 11 arguments                     | `float total(Cov c)`           |
+| Struct reference that the callee writes through     | 3 functions, 1 in a 32-trip loop | `void addSlot(inout Cov c, …)` |
+| Struct returned into a local (not in this proposal) | 2 functions                      | `Cov fresh() { … return c; }`  |
 
 The same program on WGSL has none of them. Pull request #2362 removes the first row under Rule
-8.28 with no proposal. The other three rows are the exemption that this proposal removes.
+8.28 with no proposal. Rows 2 and 3 are the exemption that this proposal removes. Row 4 needs its own proposal.
 
 **Inference.** FXC, which ANGLE D3D11 uses, inlines every function. An array that a function
 indexes at a run-time index lives in an indexable temporary register file (`x#[]`). A copy of
@@ -154,9 +164,28 @@ before. A module-scope variable of a vertex or fragment shader is private to its
   does not remove it.
 
 **Cost (estimate).** The route clones a callee for each place that its calls use, as it does for
-module variables today. A helper called with ten different locals is emitted ten times. FXC
+module variables today, and it clones the whole subtree of callees that receive the place, in
+the rounds of `glsl-global-places.ts`. A helper called with ten different locals is emitted ten
+times, and so is each helper it hands the place to. FXC
 inlines every call anyway, so the size after inlining does not grow, but the GLSL text does.
 The implementation measures the emit size of the GLSL goldens before and after and records it.
+
+**Risk: purity.** `lowerGlobalPlaceArguments` runs before `lowerForBackend` (function
+specialization and inlining, call restructuring, LICM, CSE) in
+`src/core/backends/glsl/lowering.ts`. A helper that wrote only locals would then write a module
+variable (`fnWrites` in `src/core/passes/effects.ts`). The passes keyed on effects then stop: a
+call that wrote nothing was fused, and the same call that writes a module variable is not. That
+can cost the link time that this proposal saves. The implementation does one of these, and
+records which:
+
+1. `effects.ts` reads a moved variable as private to the function that owns it.
+2. The move and the place specialization run after the optimizer.
+
+**Unknown: the speed of the module-scope form.** Issue #2358 measured a local array (fast) and an
+array field passed to helpers (slow). Nobody measured a module-scope array that helpers index by
+name (an HLSL `static` array after ANGLE). Before the implementation merges, the `Acc_add_acc`
+form that a module variable emits today is measured on ANGLE D3D11 against the three forms of
+the issue. If it is not faster than the array field, this proposal is withdrawn.
 
 ## Owner's decisions
 
@@ -182,8 +211,9 @@ text of Rule 8.28, which describes an emit, and the compiler does all of the wor
 - Surface §26: the sentences "A local stays an `in` copy on GLSL ES 3.00" and "GLSL ES 3.00 keeps
   the return".
 - Surface §70: the `inout` description of a local handed to a function that writes it.
-- `src/core/backends/glsl/`: a lowering step before the existing module-place specialization that
-  moves each qualifying local to module scope.
+- `src/core/backends/glsl/`: a lowering step that moves each qualifying local to module scope and
+  feeds the existing module-place specialization, at the position that the purity risk above
+  decides; a moved variable is declared with no initializer, in its own stage only.
 - Tests: the emitted GLSL text of each of the three kinds, the CPU oracle against the GLSL tier
   through the existing equivalence harness, and the WebGL2 compile gate.
 
@@ -192,13 +222,26 @@ text of Rule 8.28, which describes an emit, and the compiler does all of the wor
 - Known: one lowering step in the GLSL backend, and the golden snapshots that hold a struct local
   passed to a helper.
 - Estimate: one pull request of about 300 lines of source and tests. Not measured.
-- Unknown: the change of emit size over the GLSL goldens, and the D3D11 link time. The link time
+- Unknown: the change of emit size over the GLSL goldens, the speed of the module-scope form, and
+  the D3D11 link time. The link time
   needs a measurement on Windows with ANGLE D3D11, which no CI runner has.
 
 ### Independent review record
 
-This record does not yet apply. Before acceptance, an agent that did not write this proposal
-reviews it against `README.md` (Independent review).
+Reviewer: a Claude Code sub-agent (Opus) that did not write the proposal, on 2026-12-21, of the
+first revision (`c977419b`). Findings and answers:
+
+1. Blocking. The return into a local (item 3) is a new GLSL emit form, also for module
+   variables. Fixed: removed, and named as the work of a separate proposal.
+2. Should-fix. A move before the optimizer makes helpers write a module variable and stops
+   fusion, CSE and LICM of their calls. Fixed: recorded as a risk, with the two ways that the
+   implementation chooses from.
+3. Should-fix. The After text was not what the route emits (initializer, both stages). Fixed: the
+   proposal declares the two new forms for a moved variable.
+4. Should-fix. The speed of the module-scope form is not measured. Fixed: recorded as the main
+   unknown, with a measurement before the implementation merges.
+5. Nits (the wording of the exclusion, the one keep-copy route, `let a: Acc;`, the clone of the
+   subtree). Fixed.
 
 ### Approval and plan record
 
