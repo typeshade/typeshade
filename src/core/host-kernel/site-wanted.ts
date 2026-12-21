@@ -18,9 +18,14 @@ export function siteWanted(params: readonly KernelParam[] | undefined, args: rea
   return fuseSlot.active !== undefined || takesResource(params, args);
 }
 
-export function siteWantedFor(bindings: unknown): boolean {
+export function siteWantedFor(
+  entryBindings: readonly { readonly name: string }[],
+  bindings: unknown,
+): boolean {
   return (
     fuseSlot.active !== undefined ||
-    (typeof bindings === 'object' && bindings !== null && Object.values(bindings).some(isResource))
+    (typeof bindings === 'object' &&
+      bindings !== null &&
+      entryBindings.some((b) => isResource((bindings as Record<string, unknown>)[b.name])))
   );
 }

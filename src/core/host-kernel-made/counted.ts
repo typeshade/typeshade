@@ -34,8 +34,9 @@ export async function countedCapacity(
   made: KernelMade,
   args: readonly unknown[],
   reads?: IncomingReads,
+  at?: Error,
 ): Promise<number> {
   const all = boundArguments(k, made, args, filled(k, made, 1, undefined));
-  const pushed = await callKernel(saturating(cpu, k), counting(k), all.length, all, reads);
+  const pushed = await callKernel(saturating(cpu, k), counting(k), all.length, all, reads, at);
   return countedTotal(k, made, Number(pushed));
 }

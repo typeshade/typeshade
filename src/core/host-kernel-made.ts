@@ -100,6 +100,7 @@ async function makingOf(
   made: KernelMade,
   args: readonly unknown[],
   reads?: IncomingReads,
+  at?: Error,
 ): Promise<{ readonly making: ReturnType<typeof madeArray>; readonly exact: boolean }> {
   if (made.counted !== true) return { making: madeArray(cpu, k, made, args), exact: false };
   if (made.capacity !== undefined)
@@ -108,7 +109,7 @@ async function makingOf(
     } catch (e) {
       if (!(e instanceof PastLimit)) throw e;
     }
-  const total = await countedCapacity(cpu, k, made, args, reads);
+  const total = await countedCapacity(cpu, k, made, args, reads, at);
   return { making: madeArray(cpu, k, made, args, total), exact: true };
 }
 
@@ -135,10 +136,10 @@ export function callMadeKernel(
         `${k.name}() takes ${taken.length} argument${taken.length === 1 ? '' : 's'}; got ${argc}.`,
       );
     if (made.growing === true)
-      return callGrowing(cpu, k, made, args, reads).catch((e: unknown) =>
+      return callGrowing(cpu, k, made, args, reads, undefined, at).catch((e: unknown) =>
         Promise.reject(explained(e, k, made)),
       );
-    return makingOf(cpu, k, made, args, reads)
+    return makingOf(cpu, k, made, args, reads, at)
       .then(({ making, exact }) => {
         const n = making.n;
         const bound = n > 0 ? making.array : filled(k, made, 1, undefined);
@@ -154,13 +155,13 @@ export function callMadeKernel(
                 : args[next++],
         );
         const running = exact ? saturating(cpu, k) : cpu;
-        return callKernel(running, k, all.length, all, reads).then((pushed) =>
+        return callKernel(running, k, all.length, all, reads, at).then((pushed) =>
           result(k, made, making, args, marks, pushed, exact),
         );
       })
       .catch((e: unknown) =>
         e instanceof PastLimit && made.grown === true && made.counted !== true && cpuTierListed()
-          ? callGrowing(cpu, onCpuTier(k, made), made, args, reads)
+          ? callGrowing(cpu, onCpuTier(k, made), made, args, reads, undefined, at)
           : Promise.reject(e),
       )
       .catch((e: unknown) => Promise.reject(explained(e, k, made)));

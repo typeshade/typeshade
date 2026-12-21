@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { hostFace } from '../compiler/ts/host-face.js';
 import { array, configure } from '../runtime.js';
+import { fuse } from '../fuse.js';
 import { kernelQueue } from '../core/resident.js';
 import { fuseSlot } from '../core/fuse-scope.js';
 import { siteWanted, siteWantedFor } from '../core/host-kernel/site-wanted.js';
@@ -24,6 +25,14 @@ export function twin(ys: array<f32>): f32[] {
   }
   return out;
 }
+export function twinw(ys: array<f32>, zs: array<f32>): f32[] {
+  const out = new Array<f32>(2).fill(0.);
+  for (let k: u32 = 0; k < 2; k++) {
+    out[k] = ys[k];
+    zs[k] = ys[k];
+  }
+  return out;
+}
 @compute([1]) export function bump(gid: builtin<"global_invocation_id">) {
   xs[gid.x] = xs[gid.x] + 1.0;
 }
@@ -32,6 +41,7 @@ export function twin(ys: array<f32>): f32[] {
 interface Entries {
   age: (xs: unknown, dt: number) => unknown;
   twin: (xs: unknown) => unknown;
+  twinw: (xs: unknown, zs: unknown) => unknown;
   bump: (bindings: unknown, workgroups: unknown) => unknown;
 }
 
@@ -84,6 +94,17 @@ const namesLine = (name: string, line: number): RegExp =>
   new RegExp(`${name}\\(\\) was called at .*call-site-line\\.test\\.ts:${line}:\\d+`);
 
 describe('the call site of a recorded call that failed', () => {
+  it('names the line of the failed made-kernel call that also writes plain data', async () => {
+    configure({ prefer: ['webgpu'] });
+    let expected = 0;
+    const thrown = await thrownBy(async () => {
+      expected = lineOfCaller() + 1;
+      const called = entries.twinw(array(new Float32Array(2)), new Float32Array(2));
+      return called;
+    });
+    expect(thrown.message).toMatch(namesLine('twinw', expected));
+  });
+
   it('names the line of the failed kernel call in this file', async () => {
     let expected = 0;
     await failLater(() => {
@@ -125,6 +146,7 @@ const loadRecording = async (): Promise<Entries> => {
     `const seen = (a) => (globalThis.__sitesSeen ??= []).push(a[a.length - 1]);`,
     `export const callKernel = (...a) => (seen(a), real.callKernel(...a));`,
     `export const callCompute = (...a) => (seen(a), real.callCompute(...a));`,
+    `export const callMadeKernel = (...a) => (seen(a), real.callMadeKernel(...a));`,
   ].join('\n');
   const dir = mkdtempSync(join(tmpdir(), 'typeshade-call-site-stub-'));
   dirs.push(dir);
@@ -144,6 +166,9 @@ describe('the site that the generated function passes to the runtime', () => {
   });
   afterEach(() => {
     sitesSeen().length = 0;
+  });
+  afterAll(() => {
+    delete (globalThis as { __sitesSeen?: unknown[] }).__sitesSeen;
   });
 
   it('is undefined for a kernel call on plain data', async () => {
@@ -176,11 +201,42 @@ describe('the site that the generated function passes to the runtime', () => {
     expect(typeof (at as Error).stack).toBe('string');
   });
 
+  it('is undefined for a made-kernel call on plain data', async () => {
+    configure({ prefer: ['cpu'] });
+    await seen.twin(new Float32Array(2));
+    expect(sitesSeen()).toEqual([undefined]);
+  });
+
+  it('is an Error for a made-kernel call on a resource', async () => {
+    configure({ prefer: ['cpu'] });
+    seen.twin(array(new Float32Array(2)));
+    await kernelQueue.idle();
+    expect(sitesSeen()[0]).toBeInstanceOf(Error);
+  });
+
+  it('is wanted for a held length that is a resource', () => {
+    const held = { array: new Float32Array(2), length: array(new Uint32Array([2])) };
+    expect(siteWanted([{ k: 'array' }] as never, [held])).toBe(true);
+    expect(siteWanted([{ k: 'array' }] as never, [{ ...held, length: 2 }])).toBe(false);
+  });
+
+  it('is an Error for a call inside a real fuse() body', async () => {
+    configure({ prefer: ['cpu'] });
+    await fuse(() => {
+      try {
+        void seen.age(array(new Float32Array(2)), 1);
+      } catch {
+        return;
+      }
+    }).catch(() => undefined);
+    expect(sitesSeen()[0]).toBeInstanceOf(Error);
+  });
+
   it('is wanted inside a fuse scope, for plain data too', () => {
     fuseSlot.active = {} as never;
     try {
       expect(siteWanted(undefined, [new Float32Array(1)])).toBe(true);
-      expect(siteWantedFor({ xs: new Float32Array(1) })).toBe(true);
+      expect(siteWantedFor([{ name: 'xs' }], { xs: new Float32Array(1) })).toBe(true);
     } finally {
       fuseSlot.active = undefined;
     }

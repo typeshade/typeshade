@@ -84,7 +84,7 @@ describe('a generated host function', () => {
     ],
     [
       'callCompute',
-      /, __ts_reads\d+, __ts_rt\.siteWantedFor\(bindings\) \? new Error\(\) : undefined\);$/,
+      /, __ts_reads\d+, __ts_rt\.siteWantedFor\(__ts_e\d+\.bindings, bindings\) \? new Error\(\) : undefined\);$/,
     ],
     ['callDraw', /, __ts_reads\d+, new Error\(\)\);$/],
   ])('passes its own site to %s as the last argument, made in its own frame', (call, last) => {

@@ -195,7 +195,7 @@ export function moduleText(
             e.name,
             ['bindings', 'workgroups', 'options = undefined'],
             [
-              `return ${RT}.callCompute(${MOD}, ${id}, arguments.length, bindings, workgroups, options, ${reads}, ${RT}.siteWantedFor(bindings) ? new Error() : undefined);`,
+              `return ${RT}.callCompute(${MOD}, ${id}, arguments.length, bindings, workgroups, options, ${reads}, ${RT}.siteWantedFor(${id}.bindings, bindings) ? new Error() : undefined);`,
             ],
           ),
         );
