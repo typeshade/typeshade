@@ -33,7 +33,7 @@
 // TO REGENERATE (from the package root):
 //
 //   bun run bake:capability-coverage                  writes docs/capability-coverage.md and Appendix C
-//   bun scripts/bake-capability-coverage.ts --check   writes nothing; exits 1 and names each file that would change
+//   bun run bake:capability-coverage --check   writes nothing; exits 1 and names each file that would change
 //
 // The script writes even when `validate()` finds defects: the coverage test is the gate, and it fails
 // on the same defects. The script prints the number of defects for each check.
@@ -890,7 +890,7 @@ function configurationTable(pinned: Pinned): string {
         'WebGL2 host API',
         'D',
         `TypeScript ${pinned.typescript.version}; \`${pinned.webgl.registryRepository}\` commit \`${pinned.webgl.registryCommit}\` (${pinned.webgl.registryCommitDate}), read ${pinned.webgl.read}`,
-        '`node_modules/typescript/lib/lib.dom.d.ts`; `src/core/spec-conformance/fixtures/webgl-extensions.json`',
+        '`node_modules/@typescript/typescript-<platform>/lib/lib.dom.d.ts`; `src/core/spec-conformance/fixtures/webgl-extensions.json`',
       ],
     ].map((row) => row.map(esc)),
   );
@@ -1089,12 +1089,15 @@ export function spliceAppendix(design: string, block: string): string {
 
 async function main(args: readonly string[]): Promise<number> {
   const check = args.includes('--check');
-  const pkg = JSON.parse(read(ROOT, PACKAGE)) as { devDependencies?: Record<string, string> };
+  const pkg = JSON.parse(read(ROOT, PACKAGE)) as {
+    dependencies?: Record<string, string>;
+    devDependencies?: Record<string, string>;
+  };
   const mismatches = pinMismatches(
     { webgpuTypes: PINNED.webgpuTypes.version, typescript: PINNED.typescript.version },
     {
       webgpuTypes: pkg.devDependencies?.['@webgpu/types'] ?? 'no pin',
-      typescript: pkg.devDependencies?.typescript ?? 'no pin',
+      typescript: pkg.dependencies?.typescript ?? 'no pin',
     },
   );
   if (mismatches.length > 0) {

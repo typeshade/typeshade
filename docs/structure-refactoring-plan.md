@@ -375,7 +375,7 @@ The orchestrating agent reads the output of the `move purity` step on that head 
 
 Fact: three reviews of the move-purity check broke it through module evaluation.
 The breaks were import cycles with reads of uninitialised bindings, units that run or read at load, and import order.
-Measurement on `src/` at `HEAD` (617 non-test files, `bun scripts/move-purity.ts --clean-report`):
+Measurement on `src/` at `HEAD` (617 non-test files, `bun run move:check --clean-report`):
 5.7% of the 8,218 top-level units are active (465 units, in 137 files).
 14 import cycles hold 184 files, when type-only imports count as edges.
 One cycle holds 139 files, all of `src/compiler/ts`.
@@ -428,12 +428,12 @@ Decision D3, continued: the types that `compiler` needs from these files move do
 The old paths stay as re-exports until S13.
 
 Fact: the old open item on the import cycles is closed by the measurements below. The check of S0 item d does not exist yet.
-The measurement used a script of the session, not committed (section 6.2.1, method). It agrees with `bun scripts/move-purity.ts --clean-report --json` on the value cycles.
+The measurement used a script of the session, not committed (section 6.2.1, method). It agrees with `bun run move:check --clean-report --json` on the value cycles.
 
 ### 6.2.1 Measurements for S1, 2026-11-25
 
 Fact: all numbers below were measured on `origin/main` at `d28e833af4d5a7c5784abae6bef561abc1dc4b9b` unless a line says otherwise.
-`bun scripts/bundle-boundary.ts` passed on that commit.
+`bun run gate:boundary` passed on that commit.
 
 Method. A script of the session read every `.ts` file of `src/`, `scripts/` and `examples/` with the TypeScript parser.
 It took each `import`, each `export ... from` and each literal `import(...)` as an edge.
@@ -478,7 +478,7 @@ A cycle is a strongly connected component of more than one file of `src/` that i
    | `compiler/ts/host-face.ts` | 928 | 112 importers; `src/vite.ts`, `src/cli/run.ts`, `src/language-service/index.ts` among them | In the closures of the root, `vite` and `language-service` entries | Clean |
    | `compiler/ts/host-face-contracts.ts` | 171 | 14 files, all by `import type` | Same closures. `src/__api__/surface.md` line 984 names `host-face-contracts.ts#HostExport` | Clean |
 
-   Commands: the script of the method; `closureOf` of `scripts/bundle-boundary.ts` on the 14 entries of `package.json` `exports` and of the `SUBPATHS` of that script; `bun scripts/move-purity.ts --clean-report --json`.
+   Commands: the script of the method; `closureOf` of `scripts/bundle-boundary.ts` on the 14 entries of `package.json` `exports` and of the `SUBPATHS` of that script; `bun run move:check --clean-report --json`.
    The measured bundles are `typeshade/runtime`, `emit`, `fuse`, `algorithms` and `random`. The three `host-*` files are in the last two only.
    The closures of `typeshade/runtime`, `emit` and `fuse` hold none of the 11 files.
 
@@ -511,7 +511,7 @@ A cycle is a strongly connected component of more than one file of `src/` that i
    - `ClassLayouts` goes down in #1670 (`src/core/class-layouts.ts`). It removes 2 edges and `runtime/resource.ts` re-exports the type. <!-- doc-refs: skip — a proposed or branch-only path that the tree does not have yet -->
    - Nothing else of the 11 files is read by `compiler` or `core`. The values of the three files are read only by `src/runtime-internal.ts`, which is not in a layer.
    - Fact: decision D3 says the old paths stay as re-exports. For the three files this cannot hold. A file of `core` that re-exports from `runtime/host/` is itself an edge from `core` to `runtime`.
-     `bun scripts/move-declarations.ts` with all 19 units of `host-entry-program.ts` as `--move` and `--to src/runtime/host/entry-program.ts --dry-run` prints "Move purity: pure" and "0 KNOWN edge removed".
+     `bun run move:declarations` with all 19 units of `host-entry-program.ts` as `--move` and `--to src/runtime/host/entry-program.ts --dry-run` prints "Move purity: pure" and "0 KNOWN edge removed".
      It leaves a facade in `core`, so the edges stay. The facade is deleted in the same pull request, and the importers are repointed.
 
 5. What an author or a host sees.
@@ -524,7 +524,7 @@ A cycle is a strongly connected component of more than one file of `src/` that i
      Each measured budget is exact on `d28e833`: `algorithms` 71,246 of 71,246 bytes, `random` 52,771 of 52,771, `emit` 124,662 of 124,662, `fuse` 123,237 of 123,237. A byte can change when a move changes the module order, and no margin is left.
      Not run: the bundle check after any move.
    - Experiment, on a throwaway worktree of `d28e833`: `git mv src/core/host-runtime.ts src/runtime/host/runtime.ts`, the imports of the file and of `src/runtime-internal.ts` repointed, one commit with `Move: pure`.
-     `bun scripts/move-purity.ts --base origin/main --head HEAD` prints "NOT pure", 1 unit moved, 0 changed, 77 findings. 74 of them are "path reference to a removed file" and 3 are "evaluation order" of `scripts/bare-uniform-cases.ts`, `scripts/compile-gate.ts` and `scripts/entry-calls-page.ts`.
+     `bun run move:check --base origin/main --head HEAD` prints "NOT pure", 1 unit moved, 0 changed, 77 findings. 74 of them are "path reference to a removed file" and 3 are "evaluation order" of `scripts/bare-uniform-cases.ts`, `scripts/compile-gate.ts` and `scripts/entry-calls-page.ts`.
      The finding: a file that changes directory, with its importers repointed, is not a pure move. It is an ordinary reviewed change whose declarations the checker still proves unchanged.
    - `move-declarations.ts` on one declaration: `readBack` from `core/host-entry-program.ts` into `src/runtime/host/read-back.ts` prints "pure". `Ctx2d` out of `core/host-draw.ts` prints "Refused: cited by line path src/core/host-draw.ts 14 citing segments ... change the citations to symbol anchors first". <!-- doc-refs: skip — a proposed or branch-only path that the tree does not have yet -->
      `hostConsole` out of `core/host-runtime.ts` prints "Refused: moved units carry 2 banned comment lines; remove the comments first in an ordinary pull request (CLAUDE.md, Comments)".
@@ -597,12 +597,12 @@ A pull request that holds a moved file is not a pure move (section 6.2.1, item 5
    Check: `scripts/code-shape/layer-policy.test.ts` lists 30 edges.
 2. Symbol anchors for the 22 line citations of `host-draw.ts` in `src/core/coverage/`, with `bun run bake:capability-coverage` for the 14 lines of `docs/capability-coverage.md`. This is a batch of series S16, phase P3. It is an ordinary change, and a person reads the batch.
    Check: `checkEvidence`, and the dry run of the move tool on `Ctx2d` no longer prints the refusal about citations.
-3. `FragmentEntry` down into `src/core/fragment-entry.ts` with `bun scripts/move-declarations.ts`. `host-draw.ts` imports it back. It removes no `KNOWN` edge. Approved in advance: commit `Move: pure`, accepted by the checker of `main` (D5). <!-- doc-refs: skip — a proposed or branch-only path that the tree does not have yet -->
+3. `FragmentEntry` down into `src/core/fragment-entry.ts` with `bun run move:declarations`. `host-draw.ts` imports it back. It removes no `KNOWN` edge. Approved in advance: commit `Move: pure`, accepted by the checker of `main` (D5). <!-- doc-refs: skip — a proposed or branch-only path that the tree does not have yet -->
    Order found on 2026-11-25: step 3 follows step 4 for `core/host-draw.ts`. The dry run of the move of `FragmentEntry` is refused while the unit carries banned comment lines (13). Step 2 is on `main` (#1684), and its dry run on `Ctx2d` stopped printing the citation refusal.
 4. First, tests that hold what these comments state, in one ordinary pull request. Then the banned comments of `core/host-draw.ts` (183 lines in `scripts/comment-baseline.json`) and of `core/host-runtime.ts` (14 lines), one pull request each, with `Move: comments` (D8). Each is approved in advance if the checker accepts it. <!-- doc-refs: skip — the path of a measurement taken before step 5 moved the file -->
    Check: `bun run bake:comment-baseline` lowers the baseline.
 5. `core/host-runtime.ts` to `src/runtime/host/runtime.ts`. Repoint `src/runtime-internal.ts`, the 59 files of `src/`, 8 of `scripts/` and `examples/loop-examples.test.ts`. Update `reqs/rules/RULE-1107.md` with `bun run reqs:sync` and a person's `doorstop review`, `docs/language-design.md` line 1475 and `src/AGENTS.md` line 110. Not a pure move. <!-- doc-refs: skip — a proposed or branch-only path that the tree does not have yet -->
-   Check: `scripts/code-shape/layer-policy.test.ts` lists 27 edges. `bun scripts/bundle-boundary.ts` passes. `bun run docs:impact` has no must-fix item. The checker on the range reports 1 unit moved and 0 changed.
+   Check: `scripts/code-shape/layer-policy.test.ts` lists 27 edges. `bun run gate:boundary` passes. `bun run docs:impact` has no must-fix item. The checker on the range reports 1 unit moved and 0 changed.
 6. `core/host-entry-program.ts` to `src/runtime/host/`, in two files or more, each of at most 400 lines (the target of one file would have 424). The pull request writes the files with the move tool, deletes the facade and repoints `core/host-runtime.ts`. Not a pure move. <!-- doc-refs: skip — the path of a measurement taken before step 5 moved the file -->
    Check: `scripts/code-shape/layer-policy.test.ts` lists 21 edges; `file-size-policy` accepts the new files; the bundle check passes. Not determined: whether `bun run bake:file-size-baseline` accepts the removal of the baseline entry of the old path.
 7. `core/host-draw.ts` to `src/runtime/host/`, in files of at most 400 lines (the file has 887 lines and 1 active unit; the unit is not identified). Same method as step 6. After steps 2 to 4. <!-- doc-refs: skip — the path of a measurement taken before steps 6 and 7 moved the file -->
@@ -653,12 +653,12 @@ Status on 2026-12-01 (measured on `45288b1`): steps 1 to 9 are done on `main`. S
 Step 9 was built in three pull requests of the branch `refactor/m2`: #1770 (the dispatch table on `LoweringScope`), #1772 and #1773 (the helpers call `scope.lower.*`).
 They merged in #1778.
 
-Fact: the largest cycle of emitted value imports went 46 → 41 (M1) → 11 (step 9). Measured with `bun scripts/move-purity.ts --clean-report`.
+Fact: the largest cycle of emitted value imports went 46 → 41 (M1) → 11 (step 9). Measured with `bun run move:check --clean-report`.
 The analysis predicted 9 for step 9.
 
 Fact: 11 files were left in that cycle. Pull request #1784 cut them to 2 (`src/compiler/ts/lower/class-access.ts` and `lower/class-methods/mutating.ts`). Pull request #1854 (milestone M3) cut that 2-file cycle: the access checks moved down to `lower/class-access/checks.ts`.
 The cuts move `staticConstName`, `referenceOf` and the static-field helpers of `class-access.ts` down to leaf files.
-Measured with `bun scripts/move-purity.ts --clean-report`.
+Measured with `bun run move:check --clean-report`.
 Next action: the cycles of 9, 6 and 5 files in `src/compiler/ts` need a series item.
 
 Decision D19: step 9 uses a dispatch table, not a port file.
@@ -677,7 +677,7 @@ Decision D12: the 41 clean oversized non-test files are the first slices of S1 t
 They run in parallel with S14. Reason: a clean file allows a pure move today (decision D10).
 Each slice follows section 4 and rule 10 of section 5. A slice does not touch a file that a step of S14 edits at the same time.
 
-Fact: the list is the intersection of `bun scripts/move-purity.ts --clean-report --json` (files with 0 active units and no cycle)
+Fact: the list is the intersection of `bun run move:check --clean-report --json` (files with 0 active units and no cycle)
 with the non-test entries of `scripts/file-size-baseline.json`. It was measured on `1a864657` on 2026-11-24.
 The 41 files hold 36,054 lines.
 
@@ -700,7 +700,7 @@ Blocked: 9 of the 41 files are cited by line in `src/core/coverage/`, so the mov
 They stay blocked until their citations become symbol anchors: `src/core/gl-compute.ts` (17 citing segments), `src/core/reflect.ts` (2),
 `src/core/backends/wgsl.ts` (12), `src/core/compute/runner.ts` (1), `src/core/ir/nodes.ts` (1), `src/core/ir/types.ts` (2),
 `src/rhi/webgl2.ts` (131), `src/runtime/gl-draw.ts` (93) and `src/runtime/gl.ts` (34). <!-- doc-refs: skip — the file as it was; since series S13 it is the directory src/runtime/gl-draw/ -->
-Measured with `bun scripts/move-purity.ts --clean-report` on `fda5e901`, 2026-11-24.
+Measured with `bun run move:check --clean-report` on `fda5e901`, 2026-11-24.
 
 Status on 2026-11-30 (pull request #1694, merge commit `1605f2a0`):
 
@@ -720,14 +720,14 @@ Each refusal named banned comment lines in the units to move: 33, 11, 62, 3 and 
 A new file is not in `scripts/comment-baseline.json`, so `scripts/comment-policy.test.ts` fails a new file that carries a banned comment.
 So a file needs its comments removed before its declarations can move.
 
-Fact: `bun scripts/bake-comment-baseline.ts` measured on `HEAD` (`60e386b3`, 2026-11-24): the baseline holds 52,644 banned comment lines in 967 files.
+Fact: `bun run bake:comment-baseline` measured on `HEAD` (`60e386b3`, 2026-11-24): the baseline holds 52,644 banned comment lines in 967 files.
 `scripts/comment-policy.test.ts` counts the same lines. The 41 files of D12 hold 5,908 of them.
 
 Decision D13: each file loses its banned comments before its declarations move.
 Authority: `CLAUDE.md`, Comments (the owner's rule of 2026-11-17: "99% 가까운 금지로"; an existing comment goes in a pull request for its directory; a test or an assert holds an invariant before its comment goes).
 
 1. A comment-removal pull request has the title `Move: ...` and a commit line `Move: comments`.
-   `bun scripts/move-purity.ts` runs the comments mode on it (section 8, item 9a).
+   `bun run move:check` runs the comments mode on it (section 8, item 9a).
 2. The orchestrating agent merges it under the conditions of D5, and one more.
    The conditions of D5 are: the check passes on the merged head, every required check is green,
    and the orchestrating agent ran the checker of `main` on the range.
@@ -823,7 +823,7 @@ Fact: the banned comment lines of the 41 clean oversized files of D12 (`HEAD`, 2
 | `src/runtime/gl.ts` | 58 | 524 |
 | Total | 5,908 | 36,054 |
 
-Fact: a first run of `bun scripts/remove-comments.ts` on three of these files (a scratch worktree, 2026-11-24):
+Fact: a first run of `bun run comments:remove` on three of these files (a scratch worktree, 2026-11-24):
 
 | File                            | Banned lines before | After with `--keep-invariants` | After without it | Review candidates |
 | ------------------------------- | ------------------- | ------------------------------ | ---------------- | ----------------- |
@@ -832,11 +832,11 @@ Fact: a first run of `bun scripts/remove-comments.ts` on three of these files (a
 | `src/language-service/hover.ts` | 472                 | 189                            | 0                | 15                |
 
 Fact: the comments mode and the helper left the checks green on each of the three files (section 8, item 9a).
-After the removal on `src/runtime/gl-draw.ts`, `bun scripts/move-declarations.ts` moved `GlSamplerImpl` and `COMPARISONS` into a new file, and the pure check passed on that commit. <!-- doc-refs: skip — the file as it was; since series S13 it is the directory src/runtime/gl-draw/ -->
+After the removal on `src/runtime/gl-draw.ts`, `bun run move:declarations` moved `GlSamplerImpl` and `COMPARISONS` into a new file, and the pure check passed on that commit. <!-- doc-refs: skip — the file as it was; since series S13 it is the directory src/runtime/gl-draw/ -->
 
 ### 6.6 Series S16, evidence citations become symbol anchors
 
-Fact: `bun scripts/move-purity.ts --clean-report` and a count of the evidence strings of `src/core/coverage/*.ts` on `origin/main` (`e735e635`, 2026-11-24) found 1,809 evidence segments that cite `path:line` or `path:line-line`.
+Fact: `bun run move:check --clean-report` and a count of the evidence strings of `src/core/coverage/*.ts` on `origin/main` (`e735e635`, 2026-11-24) found 1,809 evidence segments that cite `path:line` or `path:line-line`.
 1,414 of them cite `src/` product files. Line citations block declared moves on 52 source files.
 A sample found that about half of the citations already point at the wrong line, because `checkEvidence` checks only that the file exists and the line is in range.
 
@@ -893,11 +893,11 @@ Each series counts the files of the baseline `scripts/file-size-baseline.json`, 
 | S11    | 58    | 53,315 |
 | S12    | 9     | 12,272 |
 
-- S14: `bun scripts/move-purity.ts --clean-report` finds five cycles of emitted value imports in `src/compiler/ts`. They have 46, 9, 6, 5 and 2 files.
-- S15: `bun scripts/bake-comment-baseline.ts` counts 37,660 banned comment lines in 867 files.
-- S16: `bun scripts/move-purity.ts --clean-report --json` lists 20 files that evidence cites by line. They hold 618 citing segments.
+- S14: `bun run move:check --clean-report` finds five cycles of emitted value imports in `src/compiler/ts`. They have 46, 9, 6, 5 and 2 files.
+- S15: `bun run bake:comment-baseline` counts 37,660 banned comment lines in 867 files.
+- S16: `bun run move:check --clean-report --json` lists 20 files that evidence cites by line. They hold 618 citing segments.
 
-Fact: the 15 files of `src/compiler/ts/lower` in the baseline are all inside the cycle of 46 files (`bun scripts/move-purity.ts --clean-report --json`, field `inCycle`).
+Fact: the 15 files of `src/compiler/ts/lower` in the baseline are all inside the cycle of 46 files (`bun run move:check --clean-report --json`, field `inCycle`).
 A file in a cycle is not clean (section 6.4), and a file that is not clean cannot move purely.
 Decision for the order: S14 comes before S8 and S9. Reason: S8 and S9 move files that stay unclean until S14 breaks the cycle.
 The cycle of 46 files shortens at S14 steps 8 to 10, so M3 holds S8 and M4 holds S9.
@@ -954,7 +954,7 @@ the affected set took 11 minutes for one comment-removal slice, and CI runs the 
    Reason: removing comments from `src/runtime/gl-draw.ts` broke `src/core/spec-conformance/capability-coverage.test.ts`, <!-- doc-refs: skip — the file as it was; since series S13 it is the directory src/runtime/gl-draw/ -->
    because data rows cite that file by line number. A later slice that moves code can break a row the same way.
 6. CI runs `bun run gate:boundary` (the `runtime bundle boundary` step of `quality`).
-   Exception: a slice that splits a file of a bundle runs `bun scripts/bundle-boundary.ts` locally before step C is pushed (decision D14).
+   Exception: a slice that splits a file of a bundle runs `bun run gate:boundary` locally before step C is pushed (decision D14).
 7. CI runs `bun run gate:compile` for `Move: pure`, and not for `Move: comments`.
 8. CI runs the emit goldens inside the unit shards.
 9. The move-purity check of S0 item a, over the base and the head commit of the pull request:
@@ -1096,7 +1096,7 @@ the affected set took 11 minutes for one comment-removal slice, and CI runs the 
    A slice that cannot meet these rules is not a pure move.
    Structure work (series S0, row h) makes more of the tree clean over time.
 
-   Report mode. `bun scripts/move-purity.ts --clean-report [--json]` needs no range.
+   Report mode. `bun run move:check --clean-report [--json]` needs no range.
    For `HEAD` it prints, for the non-test files of `src/` and for each directory two levels below `src/`:
    the files, the clean files, the files with active units (and the units), the files in cycles,
    and the list of cycles with their sizes.
@@ -1163,7 +1163,7 @@ What a pass does not prove:
 
     The `change scope` job of `.github/workflows/ci.yml` reads the `move` output of `.github/actions/change-scope/action.yml`.
     The output is `comments` or `pure` only when the job runs
-    `bun scripts/move-purity.ts --base "origin/$BASE" --require --title "$PR_TITLE" --json`, the command exits 0,
+    `bun run move:check --base "origin/$BASE" --require --title "$PR_TITLE" --json`, the command exits 0,
     and the JSON has `pure: true` and `declared` equal to that mode. Every other result is `none`.
     The job does not fail on a range that is not pure. The `move purity` step of `quality` reports that.
 
@@ -1255,7 +1255,7 @@ The 1% limit was held by `src/bundle-ceiling-policy.test.ts`, which read `script
 The owner's decision of 2026-12-07 (`CLAUDE.md`, Merging) superseded both limits: the ceiling is now set per milestone at the measured size plus 3%.
 Authority: the owner's answer of 2026-11-24 ("추천") to the rule that the conversation recommended.
 
-Fact, measured on 2026-11-24 with `bun scripts/bundle-boundary.ts`: `src/runtime/runtime.ts` loads `src/runtime/gl.ts` with a dynamic `import()`, and the check builds one chunk.
+Fact, measured on 2026-11-24 with `bun run gate:boundary`: `src/runtime/runtime.ts` loads `src/runtime/gl.ts` with a dynamic `import()`, and the check builds one chunk.
 Bun then gives a module below that import a lazy-init wrapper when the module holds top-level state or imports a wrapped module.
 A wrapper costs 10 to 25 gzip bytes of `typeshade/runtime`. The split build did not grow.
 The split of `src/rhi/webgl2.ts` (#1578) raised the single-file size from 178,681 to 178,749 bytes, over the budget of 178,698 by 51.
@@ -1364,14 +1364,14 @@ The owner approved on 2026-11-25 ("추천안대로", relayed by the orchestratin
   Next action: write the tests for the 25 behaviours, then run steps B and C.
 - Item 11: `src/compiler/ts/link.ts`, 1,132 lines. Step C merged in #1592 moved part of the file into `src/compiler/ts/link/`.
   Reported by session D on 2026-11-24: pending a format pull request or a tool fix.
-  Verified on `4c1df624`: `bun scripts/move-purity.ts --clean-report --json` lists `link.ts` with 3 units and 0 active units.
+  Verified on `4c1df624`: `bun run move:check --clean-report --json` lists `link.ts` with 3 units and 0 active units.
   `linkProgram` spans lines 63 to 1070, 1,008 lines, so one function holds most of the file.
-  `bun scripts/move-declarations.ts --from src/compiler/ts/link.ts --to src/compiler/ts/link/suggested-file.ts --move suggestedFile --dry-run` prints, verbatim: "Refused: suggestedFile is location-dependent (the relative path "./"); it does not move".
+  `bun run move:declarations --from src/compiler/ts/link.ts --to src/compiler/ts/link/suggested-file.ts --move suggestedFile --dry-run` prints, verbatim: "Refused: suggestedFile is location-dependent (the relative path "./"); it does not move".
   Next action: split `linkProgram` in an ordinary pull request that has its own tests. Then move the helpers.
 - Item 12: `src/compiler/ts/host-face.ts`, 1,228 lines. Step C merged in #1592 moved part of the file into `src/compiler/ts/host-face/`.
   Reported by session D on 2026-11-24: pending a format pull request or a tool fix.
   Verified on `4c1df624`: the clean report lists `host-face.ts` with 18 units and 0 active units.
-  `bun scripts/move-declarations.ts --from src/compiler/ts/host-face.ts --to src/compiler/ts/host-face/reported.ts --move reported --dry-run` prints "Move purity: pure" and "Findings: 0". It did not reproduce the reported reason for `reported`.
+  `bun run move:declarations --from src/compiler/ts/host-face.ts --to src/compiler/ts/host-face/reported.ts --move reported --dry-run` prints "Move purity: pure" and "Findings: 0". It did not reproduce the reported reason for `reported`.
   Next action: run the same dry run for each remaining declaration. Report each refusal verbatim here.
 - Item 13: `src/core/backends/wgsl.ts`, 632 lines. Stopped by session F.
   Reported by session F on 2026-11-24: a test cannot hold the evaluation order of `modOperandsOnce` (issue #841).

@@ -28,7 +28,6 @@ interface Selection {
 
 interface FixtureSelectionOptions {
   base?: string;
-  typescript?: boolean;
   documents?: boolean;
   config?: string;
 }
@@ -171,9 +170,7 @@ it('document input', () => expect(readFileSync(${JSON.stringify(path)}, 'utf8').
     ]),
   );
   const base = f.commit();
-  const select = async (
-    options: Omit<FixtureSelectionOptions, 'documents' | 'typescript'> = {},
-  ) => {
+  const select = async (options: Omit<FixtureSelectionOptions, 'documents'> = {}) => {
     // Document selection returns before Vitest's node API. Keep the child helper when the
     // caller has a Git context, since it strips that context without changing this worker.
     if (gitContext.some((key) => process.env[key] !== undefined))
@@ -319,32 +316,6 @@ import { expect, it } from 'vitest'; it('value', () => expect(value).toBe(1));\n
     expect(selected.mode).toBe('full');
     expect(selected.files).toHaveLength(2);
     expect(selected.reason).toMatch(/config|selection|static|failed|error/i);
-  });
-
-  it('limits a TypeScript leg to its existing candidate scope', () => {
-    const f = fixture({
-      'src/value.ts': 'export const value = 1;\n',
-      'src/compiler.test.ts': `import ts from 'typescript';
-import { expect, it } from 'vitest';
-it('parser', () => expect(ts.ScriptTarget.Latest).toBeDefined());\n`,
-      'src/ordinary.test.ts': "throw new Error('non-TypeScript test must not execute');\n",
-    });
-    f.write('src/value.ts', 'export const value = 2;\n');
-    f.commit();
-    const selected = f.select({ base: f.base, typescript: true });
-    expect(selected.files).toEqual(['src/compiler.test.ts']);
-    const result = f.run('bun', [
-      selector,
-      '--root',
-      f.root,
-      '--config',
-      join(f.root, 'vitest.config.ts'),
-      '--typescript',
-      '--run',
-    ]);
-    expect(result.error, result.stderr).toBeUndefined();
-    expect(result.status, result.stdout + result.stderr).toBe(0);
-    expect(result.stdout + result.stderr).not.toContain('non-TypeScript test must not execute');
   });
 
   it.each(['config dependency', 'setupFiles', 'globalSetup'])(
@@ -528,16 +499,16 @@ export default defineConfig({ cacheDir: '.cache', plugins: [{
     },
   );
 
-  it.each(['typescript', 'documents'])(
+  it.each(['documents'])(
     'partitions only the %s candidates when the requested count exceeds their size',
     (scope) => {
       const f = fixture(
         {
           'docs/input.md': 'valid\n',
           'src/selected.test.ts': `import { expect, it } from 'vitest';
-${scope === 'typescript' ? "import ts from 'typescript';" : "import { readFileSync } from 'node:fs';"}
+import { readFileSync } from 'node:fs';
 it('selected input', () => {
-  ${scope === 'typescript' ? 'expect(ts.ScriptTarget.Latest).toBeDefined();' : "expect(readFileSync('docs/input.md', 'utf8').trim()).toBe('valid');"}
+  expect(readFileSync('docs/input.md', 'utf8').trim()).toBe('valid');
   console.log('SHARD_RECEIPT selected');
 });\n`,
           'src/unrelated.test.ts': "throw new Error('unselected test must not execute');\n",
@@ -800,17 +771,6 @@ describe('document selection through the affected-test entry point', () => {
       expect(selected.changed).toContain(to);
     },
   );
-
-  it('rejects combined document and TypeScript selection in both the API and CLI', () => {
-    const f = documentFixture();
-    const api = f.request({ documents: true, typescript: true });
-    const cli = f.run('bun', [selector, '--root', f.root, '--documents', '--typescript']);
-    for (const result of [api, cli]) {
-      expect(result.error, result.stderr).toBeUndefined();
-      expect(result.status).not.toBe(0);
-      expect(result.stdout + result.stderr).toMatch(/cannot be combined/);
-    }
-  });
 
   it('does not execute an unfiltered suite when every audited document reader is unrelated', async () => {
     const f = documentFixture(

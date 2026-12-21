@@ -395,7 +395,7 @@ through the owner's account can too, so the rule is written here:
       `floor(measured * 1.03)`. `scripts/bundle-ceiling.json` records the reference commit, the
       date of the measurement, each measured number and each ceiling. `src/bundle-ceiling-policy.test.ts` holds each
       ceiling to that product, and each budget to its ceiling.
-    - `bun scripts/bundle-boundary.ts` passes on the head of the pull request.
+    - `bun run gate:boundary` passes on the head of the pull request.
     - The pull request sets each number that it exceeds to the measured number, and no more.
       Its `CHANGELOG.md` entry gives the bytes.
     - A `Move:` range may not change `scripts/bundle-budget.json`. Its rise goes first, in a pull

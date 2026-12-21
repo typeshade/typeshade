@@ -17,8 +17,8 @@
 // separately exercise strict CSP, missing chunks and complete offline artifact maps.
 // The runtime can defer its fuse executor and WebGL2 tier, or inline them in a single file.
 //
-// bun scripts/bundle-boundary.ts            check and print sizes
-// bun scripts/bundle-boundary.ts --update   write scripts/bundle-budget.json: for a single file,
+// bun run gate:boundary            check and print sizes
+// bun run gate:boundary --update   write scripts/bundle-budget.json: for a single file,
 //                                           bytes = measured gzip size plus 10 percent (up to 100),
 //                                           floor = half of it; for a split, initial and total =
 //                                           measured, floor = half of initial
@@ -43,6 +43,7 @@ import {
 } from 'typescript/ast/is';
 import { parseSourceFile } from '../src/compiler/ts/program/source-file.js';
 import { EAGER_SLACK_BYTES, measureEagerRuntime } from './bundle-boundary/eager-runtime.js';
+import { bunBuild } from './bun-build/client.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 /** The package manifest: its name and its `exports`, for the subpaths the package names itself. */
@@ -138,10 +139,9 @@ export function closureOf(entry: string): {
     const file = todo.pop()!;
     if (seen.has(file)) continue;
     seen.add(file);
-    const text = readFileSync(file, 'utf8');
-    // TypeScript's own scan: the imports and re-exports the file makes, and not the ones a
+    // The imports and re-exports the file makes, read from its syntax tree, and not the ones a
     // comment shows as an example.
-    for (const { fileName: spec } of ts.preProcessFile(text, true, true).importedFiles) {
+    for (const spec of importsOf(file, false).specifiers) {
       if (!spec.startsWith('.')) {
         // The package's own subpath, named as a consumer's generated module names it (the baked
         // host face of a common module imports `typeshade/runtime/internal`, change 0072): the
@@ -163,29 +163,11 @@ export function closureOf(entry: string): {
   return { files: [...seen].map(sourcePath).sort(), bare };
 }
 
-/** The part of Bun's bundler this uses; the repository's type check has no Bun types. */
-interface Bundler {
-  build(o: {
-    entrypoints: string[];
-    target: 'browser';
-    format: 'esm';
-    minify: boolean;
-    splitting: boolean;
-    outdir: string;
-  }): Promise<{
-    success: boolean;
-    logs: unknown[];
-    outputs: { readonly path: string; readonly kind: string; text(): Promise<string> }[];
-  }>;
-}
-
 /** The entry bundled for the browser, minified, with every export kept: its text. */
 async function bundleOf(
   entry: string,
   splitting = false,
 ): Promise<{ readonly entry: string; readonly chunks: ReadonlyMap<string, string> }> {
-  const bun = (globalThis as { Bun?: Bundler }).Bun;
-  if (bun === undefined) throw new Error('the size check needs Bun: run it with bun');
   // A random wrapper path changes Bun's generated names and moves gzip by a few bytes.
   // Keep the fixture's repository-relative path fixed; builds run sequentially and remove it.
   const dir = join(ROOT, 'dist', '.bundle-boundary');
@@ -196,7 +178,7 @@ async function bundleOf(
       keep,
       `import * as all from ${JSON.stringify(resolve(ROOT, entry))};\n(globalThis as Record<string, unknown>).all = all;\n`,
     );
-    const built = await bun.build({
+    const built = await bunBuild({
       entrypoints: [keep],
       target: 'browser',
       format: 'esm',
@@ -210,7 +192,7 @@ async function bundleOf(
     let main: string | undefined;
     for (const output of built.outputs) {
       const path = relative(join(dir, 'out'), output.path).replaceAll('\\', '/');
-      chunks.set(path, await output.text());
+      chunks.set(path, output.text);
       if (output.kind === 'entry-point') main = path;
     }
     if (main === undefined) throw new Error(`${entry} produced no entry artifact`);
@@ -388,7 +370,7 @@ async function main(): Promise<number> {
   const root = closureOf('src/index.ts');
   if (
     !root.files.some((f) => f.startsWith('src/compiler/')) ||
-    !root.bare.some((b) => b.spec === 'typescript')
+    !root.bare.some((b) => /^typescript(?:\/|$)/.test(b.spec))
   ) {
     console.log(
       'FAIL  the walk finds no src/compiler/ or typescript from src/index.ts: it is blind',

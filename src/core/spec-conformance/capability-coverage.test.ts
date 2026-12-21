@@ -198,7 +198,8 @@ const HOST_HATCHES = [
 // ── the pins and the installed versions ──
 
 const pkg = JSON.parse(readFileSync(join(REPO, 'package.json'), 'utf8')) as {
-  devDependencies: { typescript: string; '@webgpu/types': string };
+  dependencies: { typescript: string };
+  devDependencies: { '@webgpu/types': string };
 };
 
 /** The version of an installed package, or undefined when node_modules does not hold it. */
@@ -218,10 +219,10 @@ const installed = {
   webgpuTypes: installedVersion('@webgpu/types'),
 };
 const sourcesPinned =
-  installed.typescript === pkg.devDependencies.typescript &&
+  installed.typescript === pkg.dependencies.typescript &&
   installed.webgpuTypes === pkg.devDependencies['@webgpu/types'];
 const WHY_SKIPPED =
-  `installed TypeScript ${installed.typescript ?? 'missing'}, pinned ${pkg.devDependencies.typescript}; ` +
+  `installed TypeScript ${installed.typescript ?? 'missing'}, pinned ${pkg.dependencies.typescript}; ` +
   `installed @webgpu/types ${installed.webgpuTypes ?? 'missing'}, pinned ${pkg.devDependencies['@webgpu/types']}. ` +
   'The source-dependent suites read the pinned versions (proposal 0059, Unresolved decisions, item 3).';
 
@@ -256,7 +257,7 @@ describe('the pins', () => {
 
   it('package.json pins typescript exactly, the version the table reads', () => {
     expect(
-      pkg.devDependencies.typescript,
+      pkg.dependencies.typescript,
       'the table reads the lib.dom.d.ts of the pinned TypeScript, so its pin is exact',
     ).toMatch(/^\d+\.\d+\.\d+$/);
   });
@@ -1415,7 +1416,7 @@ describe('each check sees a failure', () => {
   it('the bake refuses a table read at versions other than the pins, and names both (proposal 0059, item 3)', () => {
     const pins = {
       webgpuTypes: pkg.devDependencies['@webgpu/types'],
-      typescript: pkg.devDependencies.typescript,
+      typescript: pkg.dependencies.typescript,
     };
     expect(pinMismatches({ ...pins }, pins), 'the pins match themselves').toEqual([]);
     const one = pinMismatches({ ...pins, typescript: '5.6.2' }, pins);

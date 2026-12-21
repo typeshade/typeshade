@@ -50,5 +50,5 @@ export const COMMIT_HINT = [
   'Next:',
   '  1. bun run bake:api-surface, when the plan names src/__api__/surface.md. Then bun run bake:file-size-baseline. (Run the tool with --bake to do both.)',
   '  2. Add the line `Move: pure` to the commit message, and `Change: none, <reason>`.',
-  '  3. bun scripts/move-purity.ts --base HEAD~1 --head HEAD --require',
+  '  3. bun run move:check --base HEAD~1 --head HEAD --require',
 ].join('\n');

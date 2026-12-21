@@ -18,19 +18,21 @@ name: ci
 #                 checks, parallel with the unit workers.
 #   unit-pinned   the emitting build and noEmit test/script build, then the selected unit suite
 #                 in three workers. Documents-only pull requests select document readers.
-#   unit-typescript5 / unit-typescript6
-#                 the same build and TypeScript-dependent unit tests, in three workers per
-#                 version. Editors ship these versions (#259), so the compiler-facing tests
-#                 must agree on each. Every worker proves its installed TypeScript version.
-#   check / typescript5 / typescript6
-#                 aggregate those workers under the unchanged check names. A failed, cancelled
-#                 or unexpectedly skipped dependency fails the corresponding check. One version's
-#                 check reads only that version's workers. ci-unit.yml owns worker execution.
+#   consumer-types
+#                 the declarations a consumer reads, checked with the `tsc` of TypeScript 5.9.3,
+#                 6.0.3 (this job) and 7.1.2 (`bun run build`, in every unit worker); see
+#                 scripts/consumer-gate.ts and tsconfig.consumer.json. The package
+#                 depends on its own `typescript`, so the consumer's version changes nothing that
+#                 the compiler reads; it changes only how `shade.d.ts` and `dist/` type-check. Not
+#                 a required check.
+#   check         aggregate the pinned workers under the unchanged check name. A failed, cancelled
+#                 or unexpectedly skipped dependency fails the check. ci-unit.yml owns worker
+#                 execution.
 #
 # Code pull requests select through Vitest's static graph plus conservative external-input
 # readers. Other events run the full applicable suite. Sharding divides execution, not coverage;
-# every worker uses the same selection and reports its partition. The emit goldens retain the
-# same cross-version byte checks, so GPU gates remain on the package's pinned TypeScript.
+# every worker uses the same selection and reports its partition. The GPU gates run on the
+# package's pinned TypeScript.
 #   traceability  Doorstop over reqs/ (reqs/README.md): fails on a rule changed or added without
 #                 review, a surface section left suspect by a rule it explains, or a verifying file
 #                 that no longer names its rule; uploads the traceability matrix as an artifact.
@@ -52,15 +54,15 @@ name: ci
 #                 file outside `src/`, or a Doorstop item under `reqs/`. A documents-only pull
 #                 request runs `quality`, `unit-pinned`, `check` and `traceability`. The unit
 #                 workers select document readers, narrowing only audited inputs whose fingerprints
-#                 still match; the build, lint and format scopes stay whole. It skips the
-#                 TypeScript-version workers/checks, `compile-gate`, `user-journeys` and `render-gate`, which
+#                 still match; the build, lint and format scopes stay whole. It skips
+#                 `consumer-types`, `compile-gate`, `user-journeys` and `render-gate`, which
 #                 read none. A skipped job reports success, so a required check is not left
 #                 waiting. A push to main, a dispatch and a release run every job.
 #   move scope    a pull request that is code and whose range declares `Move: comments` or
 #                 `Move: pure` and passes scripts/move-purity.ts (the `move` output of `scope`)
 #                 skips more. `comments` runs `quality`, `unit-pinned`, `check` and `traceability`.
-#                 `pure` adds `compile-gate` and `user-journeys`. Both skip the TypeScript-version
-#                 workers/checks, `render-gate` and `perf-gate`. The same skipped-job rule keeps
+#                 `pure` adds `compile-gate` and `user-journeys`. Both skip `consumer-types`,
+#                 `render-gate` and `perf-gate`. The same skipped-job rule keeps
 #                 the required checks green. package-smoke.yml and downstream.yml read the same
 #                 classification through .github/actions/change-scope.
 #
@@ -165,7 +167,7 @@ jobs:
       - run: bun run lint
       - run: bun run format:check
       - name: runtime bundle boundary
-        run: bun scripts/bundle-boundary.ts
+        run: bun run gate:boundary
       - name: documentation impact
         if: github.event_name == 'pull_request'
         shell: bash
@@ -182,7 +184,7 @@ jobs:
         if: github.event_name == 'pull_request'
         env:
           PR_TITLE: ${{ github.event.pull_request.title }}
-        run: bun scripts/move-purity.ts --base "origin/${{ github.base_ref }}" --title "$PR_TITLE"
+        run: node --experimental-transform-types --disable-warning=ExperimentalWarning --import ./scripts/node/register.mjs scripts/move-purity.ts --base "origin/${{ github.base_ref }}" --title "$PR_TITLE"
       # Rule 13.1: a diff the proposal criteria catch cites a rule in the description.
       - name: rule citation (Rule 13.1)
         if: github.event_name == 'pull_request'
@@ -197,26 +199,6 @@ jobs:
     uses: ./.github/workflows/ci-unit.yml
     with:
       documents: ${{ needs.scope.outputs.code != 'true' }}
-
-  # Versions are declared once. Scalar aliases also feed the singleton matrices that retain
-  # the exact check names below; a version upgrade cannot silently leave an old named check.
-  unit-typescript5:
-    name: TypeScript 5 unit shards
-    needs: scope
-    if: needs.scope.outputs.draft != 'true' && needs.scope.outputs.code == 'true' && needs.scope.outputs.move == 'none'
-    uses: ./.github/workflows/ci-unit.yml
-    with:
-      typescript: &typescript5 '5.9.3'
-      shards: &typescript-shards '[1,2,3]'
-
-  unit-typescript6:
-    name: TypeScript 6 unit shards
-    needs: scope
-    if: needs.scope.outputs.draft != 'true' && needs.scope.outputs.code == 'true' && needs.scope.outputs.move == 'none'
-    uses: ./.github/workflows/ci-unit.yml
-    with:
-      typescript: &typescript6 '6.0.3'
-      shards: *typescript-shards
 
   # Required check names stay unchanged. An unsuccessful or unexpectedly skipped dependency
   # must make its check fail; GitHub's default dependency skipping must not turn it green.
@@ -237,41 +219,32 @@ jobs:
           test "$QUALITY" = success
           test "$UNITS" = success
 
-  typescript5:
-    name: typecheck + unit (TypeScript ${{ matrix.typescript }})
-    needs: [scope, unit-typescript5]
-    if: always() && needs.scope.outputs.draft != 'true' && needs.scope.outputs.code == 'true' && needs.scope.outputs.move == 'none'
+  consumer-types:
+    name: consumer types (TypeScript 5.9.3, 6.0.3)
+    needs: scope
+    if: needs.scope.outputs.draft != 'true' && needs.scope.outputs.code == 'true' && needs.scope.outputs.move == 'none'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
-    strategy:
-      matrix:
-        typescript: [*typescript5]
+    timeout-minutes: 20
     steps:
-      - name: require every shard for this TypeScript version
-        env:
-          SCOPE: ${{ needs.scope.result }}
-          UNITS: ${{ needs.unit-typescript5.result }}
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+      - run: bun install --frozen-lockfile
+      - run: bun run build
+      - name: install the consumer's TypeScript versions
         run: |
-          test "$SCOPE" = success
-          test "$UNITS" = success
-
-  typescript6:
-    name: typecheck + unit (TypeScript ${{ matrix.typescript }})
-    needs: [scope, unit-typescript6]
-    if: always() && needs.scope.outputs.draft != 'true' && needs.scope.outputs.code == 'true' && needs.scope.outputs.move == 'none'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    strategy:
-      matrix:
-        typescript: [*typescript6]
-    steps:
-      - name: require every shard for this TypeScript version
-        env:
-          SCOPE: ${{ needs.scope.result }}
-          UNITS: ${{ needs.unit-typescript6.result }}
-        run: |
-          test "$SCOPE" = success
-          test "$UNITS" = success
+          for version in 5.9.3 6.0.3; do
+            npm install --prefix "$RUNNER_TEMP/typescript-$version" --no-audit --no-fund --ignore-scripts "typescript@$version"
+          done
+      - name: the declarations type-check with TypeScript 5.9.3
+        run: node --experimental-transform-types --disable-warning=ExperimentalWarning --import ./scripts/node/register.mjs scripts/consumer-gate.ts --tsc "$RUNNER_TEMP/typescript-5.9.3/node_modules/typescript/bin/tsc"
+      - name: the declarations type-check with TypeScript 6.0.3
+        if: success() || failure()
+        run: node --experimental-transform-types --disable-warning=ExperimentalWarning --import ./scripts/node/register.mjs scripts/consumer-gate.ts --tsc "$RUNNER_TEMP/typescript-6.0.3/node_modules/typescript/bin/tsc"
 
   traceability:
     name: traceability (Doorstop)

@@ -1,6 +1,11 @@
 import { readFileSync } from 'node:fs';
+<<<<<<< HEAD
 import path, { join, resolve } from 'node:path';
 import type { CompilerOptions, Diagnostic } from 'typescript/sync';
+=======
+import path, { join } from 'node:path';
+import { ts } from '../../src/compiler/ts/api/index.js';
+>>>>>>> origin/claude/ts71-t5
 import { CLASS_CONFIG, classOf, readEntries, type Entry, type EntryClass } from './entries.js';
 
 export const RATCHETED_OPTIONS = [
@@ -36,6 +41,7 @@ export function optionsFor(
   return converted.options;
 }
 
+<<<<<<< HEAD
 export function diagnosticsOf(
   root: string,
   files: readonly string[],
@@ -53,6 +59,8 @@ export function diagnosticsOf(
   ];
 }
 
+=======
+>>>>>>> origin/claude/ts71-t5
 export function fileKey(
   root: string,
   fileName: string,
@@ -61,6 +69,7 @@ export function fileKey(
   return pathApi.relative(root, fileName).replace(/\\/g, '/');
 }
 
+<<<<<<< HEAD
 export function countByFile(root: string, diagnostics: readonly Diagnostic[]): FailingFiles {
   const counts: FailingFiles = {};
   for (const diagnostic of diagnostics) {
@@ -71,6 +80,8 @@ export function countByFile(root: string, diagnostics: readonly Diagnostic[]): F
   return counts;
 }
 
+=======
+>>>>>>> origin/claude/ts71-t5
 export function entriesByClass(root: string): Map<EntryClass, Entry[]> {
   const groups = new Map<EntryClass, Entry[]>();
   for (const entry of readEntries(root)) {
@@ -78,26 +89,4 @@ export function entriesByClass(root: string): Map<EntryClass, Entry[]> {
     groups.set(entryClass, [...(groups.get(entryClass) ?? []), entry]);
   }
   return groups;
-}
-
-export function measure(root: string): Record<Setting, FailingFiles> {
-  const result = Object.fromEntries(
-    SETTINGS.map((setting) => [setting, {} as FailingFiles]),
-  ) as Record<Setting, FailingFiles>;
-  for (const [entryClass, entries] of entriesByClass(root)) {
-    for (const setting of SETTINGS) {
-      const options = optionsFor(root, entryClass, setting);
-      const all = diagnosticsOf(
-        root,
-        entries.map((entry) => entry.file),
-        options,
-      );
-      const counts = countByFile(root, all);
-      for (const [file, count] of Object.entries(counts)) {
-        const target = result[setting];
-        target[file] = Math.max(target[file] ?? 0, count);
-      }
-    }
-  }
-  return result;
 }

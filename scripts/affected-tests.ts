@@ -1,7 +1,7 @@
 // Select code-PR tests from the current static import graph, or audited document readers.
 // Runtime records can omit
 // conditional imports; opaque inputs and uncertain changes retain the applicable suite.
-// Usage: bun scripts/affected-tests.ts [--base REF] [--typescript | --documents] [--run [--shard I/N]]
+// Usage: node --experimental-transform-types --disable-warning=ExperimentalWarning --import ./scripts/node/register.mjs scripts/affected-tests.ts [--base REF] [--documents] [--run [--shard I/N]]
 // Without --run, print a JSON plan. Without --base, keep the full applicable suite.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
@@ -9,7 +9,7 @@ import { isAbsolute, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { selectDocuments } from './doc-test-selection.js';
 import { classify as documentTests, Reader } from './doc-tests.js';
-import { classify as typescriptTests, testFiles } from './typescript-tests.js';
+import { testFiles } from './test-files.js';
 
 export interface Selection {
   mode: 'full' | 'affected';
@@ -23,7 +23,6 @@ export interface Selection {
 export interface SelectionOptions {
   root: string;
   base?: string;
-  typescript?: boolean;
   documents?: boolean;
   config?: string;
 }
@@ -83,8 +82,6 @@ export async function staticRelated(
 
 /** Compute a plan without executing tests. Uncertain inputs broaden the plan, never empty it. */
 export async function selectTests(options: SelectionOptions): Promise<Selection> {
-  if (options.typescript && options.documents)
-    throw new Error('--typescript and --documents cannot be combined.');
   const root = resolve(options.root);
   const all = unique(testFiles(root));
   if (!all.length) throw new Error('No test files found; refusing to infer a passing empty suite.');
@@ -99,18 +96,6 @@ export async function selectTests(options: SelectionOptions): Promise<Selection>
     changed,
     base,
   });
-  if (options.typescript) {
-    try {
-      const classified = typescriptTests(root);
-      const listed = classified
-        .filter((test) => test.reason !== undefined)
-        .map((test) => test.file);
-      if (!listed.length) return full('No TypeScript candidates identified; keep every test.');
-      candidates = unique(listed);
-    } catch (error) {
-      return full(`TypeScript classification failed: ${message(error)}`);
-    }
-  }
   // A document contract covers the repository's default Vitest configuration only.
   if (options.documents && options.config)
     return full('Custom configuration is outside the document audit.');
@@ -241,7 +226,6 @@ if (import.meta.main) {
     for (let i = 0; i < args.length; i++) {
       const arg = args[i];
       if (arg === '--run') run = true;
-      else if (arg === '--typescript') options.typescript = true;
       else if (arg === '--documents') options.documents = true;
       else if (
         ['--root', '--base', '--config', '--shard'].includes(arg!) &&
@@ -272,7 +256,7 @@ if (import.meta.main) {
       // An empty explicit set is a no-op; an argument-less Vitest invocation runs everything.
       if (selection.files.length) {
         const tests =
-          selection.mode === 'full' && !options.typescript && !options.documents
+          selection.mode === 'full' && !options.documents
             ? []
             : selection.files.map((file) => resolve(options.root, file));
         let execute = true;

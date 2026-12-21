@@ -97,7 +97,7 @@ facade exports preserve caller paths while the implementation dependencies point
 ## Completion evidence and limits
 
 The PRs record baselines, tool versions and validation results. Local checks use Node
-24.19.0, Bun 1.4.4 and TypeScript 5.6.3. CI supplies the wider TypeScript matrix, GPU gates and
+24.19.0, Bun 1.4.4 and TypeScript 7.1.2. CI supplies the consumer type job, GPU gates and
 packed consumer journeys. Do not add test totals across PRs: many suites overlap.
 
 - R1: candidate/validation separation is merged. Further analysis-dependent sentence extraction

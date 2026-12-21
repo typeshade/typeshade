@@ -68,7 +68,7 @@
 // admit, and must refuse each member they refuse with the same reason, since a method is admitted
 // where a function is and refused with the reason a function has (Rule 8.29).
 //
-//   TYPESHADE_CHROMIUM=/path/to/headless_shell TYPESHADE_DIFF_ARMS=class bun scripts/gpu-differential.ts
+//   TYPESHADE_CHROMIUM=/path/to/headless_shell TYPESHADE_DIFF_ARMS=class bun run gate:differential
 
 import type { Page } from 'playwright';
 import { SyntaxKind } from 'typescript/ast';
@@ -115,6 +115,7 @@ import { compileModule, type CpuModule } from '../src/core/oracle.js';
 import { determinismReport } from '../src/core/passes/determinism.js';
 import { createTypeshadeLanguageService } from '../src/language-service/service.js';
 import { hash32, uniform } from '../src/random/index.js';
+import { bunBuild } from './bun-build/client.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const RUNTIME = join(ROOT, 'src/runtime/host/runtime.ts');
@@ -1088,21 +1089,10 @@ interface PageResult {
   readonly error?: string;
 }
 
-/** The part of Bun's bundler this uses. */
-interface Bundler {
-  build(o: { entrypoints: string[]; target: 'browser'; format: 'esm'; minify: boolean }): Promise<{
-    success: boolean;
-    logs: unknown[];
-    outputs: { text(): Promise<string> }[];
-  }>;
-}
-
 /** Every twin's generated module, the generated module of each corpus file whose classes the
  *  host leg calls (`hosts`), and the runtime's `configure`, bundled for the browser as a host's
  *  bundler bundles them, as one script that sets `globalThis.__classTwins`. */
 async function bundleOf(twins: readonly Twin[], hosts: readonly string[]): Promise<string> {
-  const bun = (globalThis as { Bun?: Bundler }).Bun;
-  if (bun === undefined) throw new Error('the class arm needs Bun: run it with bun');
   const tmp = mkdtempSync(join(tmpdir(), 'typeshade-class-'));
   try {
     twins.forEach((t, i) => writeFileSync(join(tmp, `t${String(i)}.mjs`), t.code));
@@ -1118,14 +1108,14 @@ async function bundleOf(twins: readonly Twin[], hosts: readonly string[]): Promi
         '',
       ].join('\n'),
     );
-    const built = await bun.build({
+    const built = await bunBuild({
       entrypoints: [entry],
       target: 'browser',
       format: 'esm',
       minify: false,
     });
     if (!built.success) throw new Error(`bundling the twins failed: ${JSON.stringify(built.logs)}`);
-    return await built.outputs[0]!.text();
+    return built.outputs[0]!.text;
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }

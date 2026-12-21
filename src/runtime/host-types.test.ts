@@ -12,8 +12,7 @@
 // It then holds each type to the shape the compiler gives its name (`lookupTypeName`), and the
 // flavor to the behaviour the proposal measured, with `tsc` itself. The behaviour is TypeScript's
 // (the weak-type check is not applied to a member of an intersection), so the file imports
-// `typescript` and runs on each TypeScript version of CI's unit shards
-// (`scripts/typescript-tests.ts`).
+// `typescript`.
 
 import { afterAll, describe, expect, it } from 'vitest';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
