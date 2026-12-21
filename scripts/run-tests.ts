@@ -169,6 +169,7 @@ export function runTests(argv: readonly string[], deps: Deps): number {
         '--reporter=junit',
         `--reporter-outfile=${report}`,
         `--timeout=${TIMEOUT_MS}`,
+        '--parallel',
         ...(group.isolate ? [] : ['--no-isolate']),
         ...group.preload.flatMap((file) => ['--preload', file]),
         ...(args.timings === undefined ? [] : [`--timings=${args.timings}`]),

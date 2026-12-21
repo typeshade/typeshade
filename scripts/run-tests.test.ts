@@ -237,7 +237,7 @@ describe('runTests', () => {
     expect(mocks).toContain('p.ts');
     for (const flags of result.calls) {
       expect(flags.some((flag) => flag.startsWith('--shard'))).toBe(false);
-      expect(flags.some((flag) => flag.startsWith('--parallel'))).toBe(false);
+      expect(flags).toContain('--parallel');
     }
   });
 
