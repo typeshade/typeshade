@@ -88,7 +88,7 @@ export function checkReflow(
     .map((at) => nameOf(analysis, ordered[at]!));
   if (names.length === 0) return;
   refuse(
-    `adding \`export\` makes Prettier re-wrap ${names.join(', ')}; the new file cannot be both pure and Prettier-clean`,
+    `adding \`export\` makes the formatter re-wrap ${names.join(', ')}; the new file cannot be both pure and formatter-clean`,
     `Export ${names.join(', ')} in ${source} first, in an ordinary pull request that formats them. Then move them.`,
   );
 }

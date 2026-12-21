@@ -14,7 +14,7 @@
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { format, resolveConfig } from 'prettier';
+import { formatAs, REPOSITORY_ROOT } from '../../scripts/format-text.js';
 import { readManifest } from '../_manifest.js';
 import { PATH_DIR, SHADE_EXT } from '../_shade.js';
 import type { PathExample } from '../_shared.js';
@@ -64,8 +64,8 @@ export function pathExampleRecords(): PathExample[] {
   });
 }
 
-/** The text of `path/index.ts`, formatted as Prettier formats the tree. */
-export async function renderPathRegistry(): Promise<string> {
+/** The text of `path/index.ts`, formatted as `bun fmt` formats the tree. */
+export function renderPathRegistry(): string {
   const records = pathExampleRecords();
   const text = `// ═══ typeshade examples — the learning path (change 0145) ═══
 //
@@ -81,10 +81,10 @@ import type { PathExample } from '../_shared.js';
 /** Every step of the learning path built so far, in the order a reader meets them. */
 export const pathExamples: readonly PathExample[] = ${JSON.stringify(records, null, 2)};
 `;
-  return format(text, { ...(await resolveConfig(REGISTRY)), filepath: REGISTRY });
+  return formatAs(REGISTRY, text, REPOSITORY_ROOT);
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  writeFileSync(REGISTRY, await renderPathRegistry());
+  writeFileSync(REGISTRY, renderPathRegistry());
   console.log(`wrote ${REGISTRY}`);
 }

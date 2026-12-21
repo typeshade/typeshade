@@ -7,7 +7,6 @@ surface: []
 exports:
   - findUseTypeshadeDirective
   - hasUseTypeshadeDirective
-  - isUseTypeshadeDirective
   - compileTsSource
   - CompileTsSourceOptions
   - CompileTsSourceResult
@@ -16,7 +15,8 @@ exports:
   - rangeForSpan
   - spanForRange
   - initCompiler
-exports-removed: []
+exports-removed:
+  - isUseTypeshadeDirective
 codes: []
 examples: []
 names: []
@@ -61,6 +61,9 @@ The owner decided on 2026-12-21 in the conversation of the orchestrating session
 
 - The owner's words on the shape: "TS 7.1 정식 릴리즈 말한 거예요, 한꺼번에 가는 방식으로 해주세요" (English: "I meant the official TS 7.1 release; do it all at once").
 - The owner's words on the scope, the same day: "아니 근데 대규모 업데이트를 상정하고 진행하는건데 왜 제대로 하려 안하고 조금만 겉핥기식으로 하려해요" (English: "This is planned as a large-scale update, so why are you trying to do only a superficial part instead of doing it properly?").
+
+- The owner's words on the quality of the implementation, the same day: "제대로 구현하라고 하세요. 클린코드로 지금 변경 보니까 너무 이상한데 특히 ts 가져오는 부분이요" (English: "Tell them to implement it properly. Clean code. Looking at the change now, it is very odd, especially the part that imports ts."). The owner said this of the first adapter, a namespace `ts` that rebuilt the classic API. The adapter was deleted. Each file now imports named names from the 7.1 subpaths.
+- The owner's words on review, the same day: "왜, 제가 이런거 하나하나 다 봐야하죠? 요청한건 제대로된 구현인데" (English: "Why do I have to look at every one of these things? What I asked for is a proper implementation."). Two gates follow. A design gate: an Opus agent writes the design of each area, and a second Opus agent reviews it before any code. A code gate: an independent Opus review of each diff before it merges into the implementation branch, with each finding fixed. The owner sees only what OD-14 leaves with the owner.
 
 The orchestrating session relayed the eleven points below. It decided the open points on the basis of the second words. The owner did not word each point. The agent of the orchestrating session worded them.
 
@@ -161,7 +164,7 @@ const result = compileTsSource(source, { fileName });
 ```
 
 - `CompileTsSourceOptions.sourceFile` and `CompileTsSourceResult.sourceFile` go.
-- `isUseTypeshadeDirective(node: Node)` takes the text and the span of the statement. It goes if no caller outside the repository needs it. The implementation greps the callers.
+- `isUseTypeshadeDirective(node: Node)` goes. No caller in this repository uses it, and nothing is released (OD-6). Amendment of 2026-12-21: the front matter lists it under `exports-removed`. A downstream search for a caller is still owed.
 - A function that needs the tree parses the text again, or the compiler caches the parse by text and file name. The implementation measures the repeat parse.
 - A policy test fails when a type of `typescript` appears in `src/__api__/surface.md`.
 
@@ -223,7 +226,7 @@ The browser always uses the wasm transport (Decision 4).
 
 The legs `unit-typescript5` (5.9.3) and `unit-typescript6` (6.0.3) swap the package that the compiler imports. After Decision 5 the compiler imports its own `typescript@7.1.2`, and nothing reads the consumer's `typescript`. The legs would test nothing, so they go with the YAML anchors in `ci.yml` and the inputs of `ci-unit.yml`.
 
-The aggregate checks `typecheck + unit (TypeScript 5.9.3)` and `typecheck + unit (TypeScript 6.0.3)` go too. `.github/AGENTS.md` (line 39) says branch protection requires the aggregate checks `typescript5` and `typescript6` by name. The owner changes the ruleset, and an agent has no access to it. Before the merge the implementation gives the owner a PowerShell script for the GitHub CLI that removes those two required checks.
+The aggregate checks `typecheck + unit (TypeScript 5.9.3)` and `typecheck + unit (TypeScript 6.0.3)` go too. Amendment of 2026-12-21, a correction of fact: ruleset 23876895 `main` requires only `typecheck + unit`, `traceability (Doorstop)`, `compile gate (Tint + WebGL2)` and `user journeys (packed tarball, WebGPU)`, read through the API on 2026-12-21 by the orchestrating session. The two aggregates are not required checks, so their removal needs no ruleset change and no script for the owner. The owner asked the orchestrating session to apply any ruleset change itself. If the name of a required check changes, the orchestrating session changes the ruleset through the API at the merge of the implementation.
 
 A consumer still reads `shade.d.ts` with its own `tsc`. Today no job checks that on three versions. `scripts/consumer-gate.ts` runs inside `bun run build` (`package.json` line 83) on the pinned version only, and the 5.9.3 and 6.0.3 coverage comes from the legs that go. The migration adds one job that runs `scripts/consumer-gate.ts` with `tsconfig.consumer.json` on TypeScript 5.9.3, 6.0.3 and 7.1.2. The new job is not required until the owner adds it to the ruleset. The same script covers that step.
 
@@ -324,7 +327,7 @@ The amended text of this revision has had no third review. The implementation pu
 - Approved scope: Decisions 1 to 11 as the orchestrating session worded them, and the declared exports. The final name of `initCompiler` and the merge of the implementation stay with the owner (OD-14).
 - Responsibilities: the orchestrating session decides each merge. Sub-agents do the work by area (Work plan). No schedule is agreed.
 
-### Configuration and validation record
+### Configuration and validation record (with the Deviations of 2026-12-21)
 
 This record does not yet apply. Delivery will require the evidence below. No result is recorded here.
 
@@ -334,6 +337,17 @@ This record does not yet apply. Delivery will require the evidence below. No res
 4. Documents: `bun run docs:impact`, `bun run docs:refs`, `bun run reqs:sync` and `python scripts/doorstop-check.py -C` where the change reaches them. The document audit is a separate record from the functional checks.
 5. Bundles: `bun scripts/bundle-boundary.ts` and the budgets.
 6. Drift: the list of changed goldens with each cause.
+
+### Deviations
+
+Each difference between this record and the delivered work is listed with its disposition. Later deviations go into one more amendment at the end of the implementation.
+
+1. Import assertions. Before (TypeScript 5.6.3): `export * from "./k.shade.ts" assert { type: "json" };` compiled. After (7.1.2): `compile()` reports `TS8030: Import assertions have been replaced by import attributes. Use 'with' instead of 'assert'.` and the program is fatal. `tsc` 7.1.2 reports TS2880. TypeScript 7.1 no longer parses the form, so this follows the TypeScript that reads the source and is not OD-12. The orchestrating session agreed on 2026-12-21 and shows it to the owner with the final report. A test pins the refusal with `bothRefuse`. Disposition: open until the editor half runs.
+2. `LinkedFile.sourceFile.fileName` is the program name `/link/<i>/file.ts`, because the tree of a program cannot be renamed. `LinkedFile.name` and every diagnostic carry the host name. Disposition: open.
+3. Each linked file is parsed twice: once in discovery and once in the link snapshot. Accepted for the timings measured (about 45 ms per linked compile, the same as on 5.6.3).
+4. `isUseTypeshadeDirective` is removed (`exports-removed`). Disposition: closed by this amendment.
+5. `src/__api__/surface.md` is edited by hand for the exports of this section, because the surface reader (`src/api-surface.test.ts`) still calls the classic API and cannot run. Disposition: open, to re-bake when the language service loads.
+6. `Side.resolveModule` of `scripts/move-purity` resolves modules with `program.getResolvedModule`, where the design names `openResolver`. It returns the resolutions that the checker itself used and fails closed: a missed lookup is a finding, never a false "pure". Disposition: made part of the approved text by this amendment.
 
 ## What it owes downstream
 
