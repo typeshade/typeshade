@@ -1,0 +1,56 @@
+import type ts from 'typescript';
+import type { Expr } from '../../../../core/ir/nodes.js';
+import { refuseTwoReadings, twoReadingsOf } from '../../abstract-const.js';
+import type { LoweringScope } from '../../context.js';
+import type { TsCompilerDiagnostic } from '../../diagnostic.js';
+import { TS_CODES } from '../../codes.js';
+import { readingsOf, retractKindlessRefusal } from '../../lit-coerce.js';
+import { push } from './push.js';
+
+export interface SearchSite {
+  readonly call: ts.CallExpression;
+  readonly receiver: ts.Expression;
+  readonly arg: ts.Expression;
+  readonly value: Expr;
+  readonly shown: string;
+  readonly recvText: string;
+}
+
+export function refuseSearchReadings(
+  site: SearchSite,
+  sourceFile: ts.SourceFile,
+  scope: LoweringScope,
+  diagnostics: TsCompilerDiagnostic[],
+): boolean {
+  const elements = twoReadingsOf(site.receiver);
+  if (elements !== undefined) {
+    const what =
+      elements.unproven === true
+        ? `The compiler cannot prove that the u32 bits and the TypeScript value of the elements ` +
+          `of "${site.recvText}" agree`
+        : `An element of "${site.recvText}" is ${String(elements.u32)} on its u32 bits and ` +
+          `${String(elements.ts)} in TypeScript`;
+    push(
+      diagnostics,
+      sourceFile,
+      site.receiver,
+      `${what}, so "${site.shown}" does not say which value it compares. Write u32(…) or ` +
+        `i32(…) around the elements of "${site.recvText}" to choose their value.`,
+      TS_CODES.TYPE_MISMATCH,
+    );
+    return true;
+  }
+  const argReadings = readingsOf(site.value, (n) => scope.resolveIr(n)) ?? twoReadingsOf(site.arg);
+  if (argReadings !== undefined) {
+    retractKindlessRefusal(site.value);
+    refuseTwoReadings(sourceFile, diagnostics, {
+      node: site.arg,
+      operation: site.call,
+      operator: site.shown,
+      readings: argReadings,
+      target: false,
+    });
+    return true;
+  }
+  return false;
+}
