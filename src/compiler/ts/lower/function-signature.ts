@@ -7,6 +7,7 @@ import { voidT, type ShaderType } from '../../../core/ir/types.js';
 import { workgroupSizeAttr } from '../../../core/ir/workgroup.js';
 import { kernelWorkgroups } from '../../../core/kernel-workgroup.js';
 import { hasNoWrittenResult } from '../abstract-const.js';
+import { attributesOf } from '../attribute-types.js';
 import { TS_CODES } from '../codes.js';
 import { parseStage } from './function-signature/stage.js';
 import { refuseBareResultAttribute } from './function-signature/bare-result-refusals.js';
@@ -19,7 +20,6 @@ import {
   refuseF64EntryIo,
   refuseVertexWithoutPosition,
   isVertexPosition,
-  decoratorsOf,
   checkStructBuiltinFields,
 } from './function-signature/entry-refusals.js';
 import { refuseAtomicDeclaration } from './atomics.js';
@@ -96,7 +96,7 @@ export function parseSignature(
   let diagnostics = reported;
   if (!node.name || !isIdentifier(node.name)) {
     if (
-      decoratorsOf(node).length > 0 &&
+      attributesOf(node).length > 0 &&
       node.modifiers?.some((m) => m.kind === SyntaxKind.DefaultKeyword) === true
     )
       return undefined;

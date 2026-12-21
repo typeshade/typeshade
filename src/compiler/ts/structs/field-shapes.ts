@@ -37,7 +37,7 @@ import {
   createReturnStatement,
 } from 'typescript/ast/factory';
 import { withSourceRange } from '../synthesized-range.js';
-import { typeDecoratorsOf } from '../attribute-types.js';
+import { typeAttributesOf } from '../attribute-types.js';
 import type { StructField } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { f32T, structT } from '../../../core/ir/types.js';
@@ -320,7 +320,7 @@ export function signatureFields(
     if (member.modifiers?.some((m) => m.kind === SyntaxKind.ReadonlyKeyword))
       readonlyFields?.set(member.name.text, member.parent as ReadonlyOwner);
     let unknownAttribute = false;
-    for (const d of typeDecoratorsOf(member))
+    for (const d of typeAttributesOf(member))
       if (checkAttributeName(diagnostics, sourceFile, d, 'a struct field')) unknownAttribute = true;
     setEntryAttributes(field, member, type, sourceFile, diagnostics, unknownAttribute);
     fields.push(field);

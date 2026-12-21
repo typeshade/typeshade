@@ -135,7 +135,7 @@ import {
   type ScopedConst,
   settleInferredEntryResult,
 } from './function-signature/workgroup.js';
-import { decoratorsOf } from './function-signature/entry-refusals.js';
+import { attributesOf } from '../attribute-types.js';
 import { functionParams, functionTypeOf, shapeOf, type FunctionShape } from './function-types.js';
 import { inlineKernelMethods, type KernelInlineGap } from './kernel-methods.js';
 import { countPushedLengths, pushedParams } from './kernel-push.js';
@@ -184,7 +184,8 @@ import { settleMadeArray } from './made-array/settle.js';
 import { pushDiag } from './push-diag.js';
 import type { ClassFunction, Receiver } from './class-methods/model.js';
 import { registerClassCopy } from './class-methods/model.js';
-export { pushDiag };
+import { resourceStructsOf } from './function/resource-structs.js';
+import { writtenNameOf } from '../syntax/written-name.js';
 
 export function lowerSourceFunctions(
   sourceFile: SourceFile,
@@ -256,7 +257,7 @@ export function lowerSourceFunctions(
     const fnAt = functionParams(stmt);
     if ((takesTypeArguments(stmt) || fnAt.size > 0) && stmt.body && stmt.name !== undefined) {
       const base = irName ?? stmt.name.text;
-      const isEntry = decoratorsOf(stmt).length > 0 || stageCallOfDeclaration(stmt) !== undefined;
+      const isEntry = attributesOf(stmt).length > 0 || stageCallOfDeclaration(stmt) !== undefined;
       if (isEntry && (stmt.typeParameters?.length ?? 0) > 0) {
         pushDiag(
           diagnostics,
@@ -873,7 +874,7 @@ export function lowerSourceFunctions(
     const typeArgs = currentTypeArguments();
     for (const l of list) {
       if (!l.fn.infers) continue;
-      const named = (l.fn.decl as { name?: Node }).name ?? l.fn.node.name;
+      const named = (l.fn.decl as { name?: Node }).name ?? writtenNameOf(l.fn.node);
       if (
         planResult({
           stub: l.fn.stub,
@@ -1996,10 +1997,11 @@ function fillFunctionBodyNow(
   }
   enterLocalFunctionScope(captures ?? [], scope, stub, sourceFile, diagnostics);
   locals.push(...literalCapturePrologue(stub, scope, sourceFile));
+  const writtenName = writtenNameOf(node);
   const recordName = (): void => {
-    if (node.name === undefined || !isIdentifier(node.name)) return;
+    if (writtenName === undefined || !isIdentifier(writtenName)) return;
     if (currentCopy() === stub.name) return;
-    recordDeclaration(symbols, sourceFile, node.name, {
+    recordDeclaration(symbols, sourceFile, writtenName, {
       name: shown ?? stub.name,
       kind: 'function',
       type: stub.ret,
@@ -2046,7 +2048,7 @@ function fillFunctionBodyNow(
     pushDiag(
       diagnostics,
       sourceFile,
-      node.name ?? node,
+      writtenName ?? node,
       `"${shown ?? stub.name}" returns undefined and no value, so nothing says what its result ` +
         `is: write a result type, ": T | undefined", or return a value on another path (Rule 8.19).`,
       TS_CODES.RETURN_SHAPE,
@@ -2060,7 +2062,7 @@ function fillFunctionBodyNow(
       pushDiag(
         diagnostics,
         sourceFile,
-        node.name ?? node,
+        writtenName ?? node,
         `"${shown ?? stub.name}" runs a constructor it inherits, and the initializers of the ` +
           `classes below the one that declared it run when that body returns; a "return" ` +
           `inside it would skip them. Declare a constructor on the class, or end the body ` +
@@ -2125,7 +2127,7 @@ function fillFunctionBodyNow(
         diagnosticAtSpan(
           sourceFile,
           r.span,
-          node.name ?? node,
+          writtenName ?? node,
           `Function "${shown ?? stub.name}" returns void but returns a value of type ` +
             `${authorTypeText(r.expr.type)}: write ": ${authorTypeText(r.expr.type)}" as its return ` +
             `type, or return nothing.`,
@@ -2141,7 +2143,7 @@ function fillFunctionBodyNow(
         diagnosticAtSpan(
           sourceFile,
           r.span,
-          node.name ?? node,
+          writtenName ?? node,
           `Function "${shown ?? stub.name}" returns ${authorTypeText(stub.ret)} but has a bare "return".` +
             newlineReturnRemedy(sourceFile, r.span),
           TS_CODES.RETURN_SHAPE,
@@ -2162,7 +2164,7 @@ function fillFunctionBodyNow(
         diagnosticAtSpan(
           sourceFile,
           r.span,
-          node.name ?? node,
+          writtenName ?? node,
           inferRet === true
             ? `Function "${shown ?? stub.name}" returns ${authorTypeText(stub.ret)} at its first ` +
                 `"return" and ${authorTypeText(r.expr.type)} at another; a function returns one type ` +
@@ -2175,18 +2177,4 @@ function fillFunctionBodyNow(
       );
     }
   }
-}
-
-function resourceStructsOf(
-  bindings: readonly BindingDecl[],
-  vars: readonly ModuleVarDecl[],
-): Set<string> {
-  const out = new Set<string>();
-  const see = (t: ShaderType): void => {
-    if (t.kind === 'struct') out.add(t.name);
-    else if (t.kind === 'array') see(t.elem);
-  };
-  for (const b of bindings) see(b.type);
-  for (const v of vars) see(v.type);
-  return out;
 }

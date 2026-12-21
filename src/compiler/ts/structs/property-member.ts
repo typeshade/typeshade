@@ -1,8 +1,10 @@
 import type { ArrowFunction, FunctionExpression, Node, PropertyDeclaration } from 'typescript/ast';
+import { isClassLikeDeclaration } from 'typescript/ast/is';
 import type { StructField } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { structT } from '../../../core/ir/types.js';
-import { attributeDecoratorsOf } from '../attribute-types.js';
+import { attributeSiteOf, attributeTextOf } from '../attribute.js';
+import { attributesOf } from '../attribute-types.js';
 import { hasNoWrittenType } from '../abstract-const.js';
 import { checkAttributeName } from '../builtin-check.js';
 import { isUntypedBuiltin } from '../builtin-type-form.js';
@@ -160,11 +162,11 @@ export function collectInstanceField(
 ): void {
   const { sourceFile, diagnostics, symbols } = build.state;
   let unknownAttribute = false;
-  for (const d of attributeDecoratorsOf(member)) {
+  for (const d of attributesOf(member)) {
     if (checkAttributeName(diagnostics, sourceFile, d, 'a struct field')) unknownAttribute = true;
-    const text = d.getText(sourceFile);
+    const text = attributeTextOf(d, sourceFile);
     if (/@align/.test(text)) {
-      diagnostics.push(diag(sourceFile, d, `@align on a field is not applied.`));
+      diagnostics.push(diag(sourceFile, attributeSiteOf(d), `@align on a field is not applied.`));
     }
   }
   const { mapped, type } = fieldTypeOf(build, member, memberName);
@@ -180,17 +182,15 @@ export function collectInstanceField(
   }
   if (!build.claimField(memberName, member.name)) return;
   if (!build.claimKind(memberName, 'field', member.name, memberName)) return;
+  const owner = member.parent;
+  if (!isClassLikeDeclaration(owner)) return;
   if (isPrivateName(memberName)) {
-    build.privateFields.set(emittedMemberName(memberName), {
-      written: memberName,
-      owner: member.parent,
-    });
+    build.privateFields.set(emittedMemberName(memberName), { written: memberName, owner });
   }
-  if (isReadonlyMember(member))
-    build.readonlyFields.set(emittedMemberName(memberName), member.parent);
+  if (isReadonlyMember(member)) build.readonlyFields.set(emittedMemberName(memberName), owner);
   const access = keywordAccessOf(member);
   if (access !== undefined) {
-    build.restrictedFields.set(emittedMemberName(memberName), { access, owner: member.parent });
+    build.restrictedFields.set(emittedMemberName(memberName), { access, owner });
   }
   const field: StructField = { name: emittedMemberName(memberName), type };
   setEntryAttributes(field, member, type, sourceFile, diagnostics, unknownAttribute);

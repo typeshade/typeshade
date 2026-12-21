@@ -6,26 +6,23 @@ import type {
   Statement,
 } from 'typescript/ast';
 import {
-  isCallExpression,
   isExportDeclaration,
   isFunctionDeclaration,
-  isIdentifier,
   isImportDeclaration,
   isNamedExports,
   isStringLiteral,
 } from 'typescript/ast/is';
 import type { LinkedFile, LinkedProgram } from '../link/types.js';
-import { attributeDecoratorsOf } from '../attribute-types.js';
+import { attributeNameOf } from '../attribute.js';
+import { attributesOf } from '../attribute-types.js';
 import { stageCallOf } from '../stage-call.js';
 
 function declaresEntry(statement: Statement, name: string): boolean {
   if (stageCallOf(statement)?.declaration.name.text === name) return true;
   if (!isFunctionDeclaration(statement) || statement.name?.text !== name) return false;
-  return attributeDecoratorsOf(statement).some((d) => {
-    const e = isCallExpression(d.expression) ? d.expression.expression : d.expression;
-    return (
-      isIdentifier(e) && (e.text === 'vertex' || e.text === 'fragment' || e.text === 'compute')
-    );
+  return attributesOf(statement).some((d) => {
+    const name = attributeNameOf(d);
+    return name === 'vertex' || name === 'fragment' || name === 'compute';
   });
 }
 

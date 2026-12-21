@@ -24,7 +24,8 @@ import {
 } from 'typescript/ast/is';
 import { attributeArgumentsOf, attributeChainOf, isAttributeType } from '../attribute-types.js';
 import { aliasTargetsOf } from '../type-map/alias-targets.js';
-import { STAGE_ATTRIBUTES, attributeNameOf } from '../builtin-check.js';
+import { attributeNameOf } from '../attribute.js';
+import { STAGE_ATTRIBUTES } from '../builtin-check.js';
 import { TS_CODES } from '../codes.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { pushDiag } from '../lower/push-diag.js';

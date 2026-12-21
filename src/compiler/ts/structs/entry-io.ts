@@ -1,13 +1,18 @@
 import type {
-  Decorator,
   Identifier,
   Node,
   PropertyDeclaration,
   PropertySignatureDeclaration,
   SourceFile,
 } from 'typescript/ast';
-import { isCallExpression, isIdentifier, isNumericLiteral } from 'typescript/ast/is';
-import { attributeChainOf, attributeDecoratorsOf } from '../attribute-types.js';
+import { isNumericLiteral } from 'typescript/ast/is';
+import {
+  attributeCallArgumentsOf,
+  attributeNameOf,
+  hasInvariantAttribute,
+  type Attribute,
+} from '../attribute.js';
+import { attributeChainOf, attributesOf } from '../attribute-types.js';
 import type { StructField } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { structT } from '../../../core/ir/types.js';
@@ -19,8 +24,7 @@ import {
   readIoAttributes,
   checkBuiltinName,
   checkBuiltinType,
-  hasInvariantDecorator,
-  interpolateDecoratorArg,
+  interpolateAttributeArg,
 } from '../builtin-check.js';
 import { checkLocationType } from '../builtin-check/location-type.js';
 import { authorTypeText } from '../context.js';
@@ -59,7 +63,7 @@ export function checkUncollectedIo(
       if (dependent) return;
     }
   }
-  const decos = attributeDecoratorsOf(member);
+  const decos = attributesOf(member);
   const io = readIoAttributes(diagnostics, sourceFile, decos);
   if (
     io.invalid ||
@@ -72,11 +76,11 @@ export function checkUncollectedIo(
 
 function readFieldOptions(
   member: PropertyDeclaration | PropertySignatureDeclaration,
-  decos: readonly Decorator[],
+  decos: readonly Attribute[],
   sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): { interpolate: string | undefined; blendSrc: number | undefined } {
-  const interpolate = interpolateDecoratorArg(diagnostics, sourceFile, decos);
+  const interpolate = interpolateAttributeArg(diagnostics, sourceFile, decos);
   const blendSrc = numberDecorator(member, 'blend_src');
   if (blendSrc !== undefined && blendSrc !== 0 && blendSrc !== 1) {
     diagnostics.push(
@@ -98,7 +102,7 @@ export function setEntryAttributes(
   diagnostics: TsCompilerDiagnostic[],
   unknownAttribute: boolean,
 ): void {
-  const decos = attributeDecoratorsOf(member);
+  const decos = attributesOf(member);
   const io = readIoAttributes(diagnostics, sourceFile, decos);
   if (refuseOptionValues(member.type, sourceFile, diagnostics).blend) refusedBlendFields.add(field);
   const { interpolate, blendSrc } = readFieldOptions(member, decos, sourceFile, diagnostics);
@@ -117,7 +121,7 @@ export function setEntryAttributes(
   if (builtin) {
     checkBuiltinType(diagnostics, sourceFile, builtinArg!.argNode, builtin, type);
   }
-  const invariant = hasInvariantDecorator(decos);
+  const invariant = hasInvariantAttribute(decos);
   if (interpolate !== undefined && loc === undefined && !hasRefusedIoAttribute(field)) {
     diagnostics.push(
       diag(
@@ -155,10 +159,9 @@ export function setEntryAttributes(
 }
 
 function numberDecorator(node: Node, name: string): number | undefined {
-  for (const d of attributeDecoratorsOf(node)) {
-    if (!isCallExpression(d.expression)) continue;
-    if (!isIdentifier(d.expression.expression) || d.expression.expression.text !== name) continue;
-    const a = d.expression.arguments[0];
+  for (const d of attributesOf(node)) {
+    if (attributeNameOf(d) !== name) continue;
+    const a = attributeCallArgumentsOf(d)?.[0];
     if (a && isNumericLiteral(a)) return Number(a.text);
   }
   return undefined;
