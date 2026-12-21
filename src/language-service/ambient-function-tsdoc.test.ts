@@ -71,7 +71,7 @@ const EXPECTED_MINIMAL = {
   packing: { declarations: 32, params: 32, typeParams: 0, returns: 32 },
   'specification builtin': { declarations: 258, params: 384, typeParams: 202, returns: 256 },
   subgroup: { declarations: 38, params: 47, typeParams: 34, returns: 38 },
-  texture: { declarations: 66, params: 230, typeParams: 29, returns: 63 },
+  texture: { declarations: 67, params: 231, typeParams: 29, returns: 64 },
 };
 
 describe('the minimal texts that batch 3 replaces', () => {
