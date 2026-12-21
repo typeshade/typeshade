@@ -1,5 +1,5 @@
 {
-  "src/compiler/ts/abstract-const.ts": 3471,
+  "src/compiler/ts/abstract-const.ts": 3420,
   "src/compiler/ts/bindings.ts": 445,
   "src/compiler/ts/builtin-check.ts": 490,
   "src/compiler/ts/context.ts": 981,

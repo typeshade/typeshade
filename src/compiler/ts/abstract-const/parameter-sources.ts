@@ -1,9 +1,10 @@
 import ts from 'typescript';
 import { calleeAt } from './callee-at.js';
+import { callbackSources, type Source } from './callback-sources.js';
 import { identifiersNamed, skipParenUp } from './syntax-lookup.js';
 import { writtenTypeText } from './written-syntax.js';
 
-export type ParameterSources = 'declared' | 'callback' | 'escapes' | ts.Expression[];
+export type ParameterSources = 'declared' | 'callback' | 'escapes' | readonly Source[];
 
 type Callable = ts.FunctionDeclaration | ts.ArrowFunction | ts.FunctionExpression;
 
@@ -96,7 +97,8 @@ function sourcesOfParameter(
   const f = p.parent;
   if (p.dotDotDotToken !== undefined) return 'escapes';
   if ((ts.isArrowFunction(f) || ts.isFunctionExpression(f)) && isArrayCallback(f)) {
-    return 'callback';
+    const sources = callbackSources(f, f.parameters.indexOf(p));
+    return sources === 'whitelisted' ? 'callback' : sources;
   }
   const name = boundName(f);
   const member = classMember(f);
