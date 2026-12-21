@@ -74,7 +74,7 @@ const sameLength = (s: TypeshadeScalar): string =>
   `(V extends { readonly [vecTag]: readonly [unknown, 2] } ? ${vecName(s, '2')} : ` +
   `V extends { readonly [vecTag]: readonly [unknown, 3] } ? ${vecName(s, '3')} : ${vecName(s, '4')})`;
 
-const paramName = (row: CoreDefRow, i: number): string => {
+export const paramName = (row: CoreDefRow, i: number): string => {
   const name = row.params[i]?.name ?? '';
   if (name !== '' && !/^p\d+$/.test(name)) return name;
   return parameterName(row.signature, i);
