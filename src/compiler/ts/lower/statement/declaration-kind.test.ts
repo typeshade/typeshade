@@ -1,5 +1,5 @@
 // Verifies: Rule 8.8, Rule 8.17, Rule 12.4 (docs/language-design.md; traced in reqs/).
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { dispatchCompute } from '../../../../core/debug/dispatch.js';
 import type { CpuValue } from '../../../../core/cpu-runtime.js';
 import { bothHalves, bothRefuse, bothTake } from '../../../../testing/both-halves.js';
