@@ -21,19 +21,11 @@
 // argument a storage binding of its own the call names bare (`atomicAdd(w3_a0, a1)`), and a
 // row that returns nothing is called as a statement. A family whose rows take other types (a
 // texture, a matrix) extends `row-types.ts` when it lands.
-import type { Node } from 'typescript/ast';
-import { isCallExpression } from 'typescript/ast/is';
 import { isNumberLiteralType, isStringLiteralType, TypeFlags } from 'typescript/sync';
 import type { Checker, Type, TypeReference } from 'typescript/sync';
 import { compileTsSource } from '../compiler/ts/source-file.js';
 import type { ShaderType } from '../core/ir/types.js';
-import { LanguageSession } from '../language-service/session/language-session.js';
-import type { ProgramView } from '../language-service/session/program-view.js';
-import { request } from '../language-service/session/request.js';
-import {
-  analyzeSourceFile,
-  createTypeshadeLanguageServiceWith,
-} from '../language-service/service.js';
+import { callBetween, inOneProgram } from './coredef-editor-program.js';
 import {
   isTypeshadeScalar,
   isValueType,
@@ -203,21 +195,6 @@ function spellShader(t: ShaderType): string {
   return t.kind;
 }
 
-function withProgram<T>(
-  ambientLib: string,
-  uri: string,
-  source: string,
-  use: (view: ProgramView) => T,
-): T {
-  const session = new LanguageSession({ ambientLib });
-  session.openDocument(uri, source, undefined);
-  try {
-    return request(session, use);
-  } finally {
-    session.closeDocument(uri);
-  }
-}
-
 /** What one half made of one instance. */
 export interface HalfReading {
   readonly accepts: boolean;
@@ -280,16 +257,7 @@ export function editorReadings(instances: readonly Instance[], ambientLib: strin
   const source = HEAD + witnesses.map((w) => w.text).join('');
   const uri = '/coredef-witnesses.ts';
 
-  const service = createTypeshadeLanguageServiceWith({ ambientLib }, analyzeSourceFile, {
-    merge: false,
-  });
-  service.openDocument(uri, source);
-  const errorsAt = service
-    .getDiagnostics(uri)
-    .filter((d) => d.source === 'typescript' && d.severity === 'error')
-    .map((d) => ({ at: d.span.start, text: `TS${String(d.code)} ${d.message}` }));
-
-  return withProgram(ambientLib, uri, source, (view) => {
+  return inOneProgram(ambientLib, uri, source, (view, errorsAt) => {
     const checker = view.checker;
     const sf = view.sourceFile(uri)!;
     const projection = view.plan.projectionOf(uri)!;
@@ -301,13 +269,7 @@ export function editorReadings(instances: readonly Instance[], ambientLib: strin
       const callAt = start + w.text.indexOf(w.call);
       const from = projection.toProjected(callAt);
       const to = projection.toProjected(callAt + w.call.length);
-      let node: Node | undefined;
-      const visit = (n: Node): void => {
-        if (n.getStart(sf) > from || n.getEnd() < to) return;
-        if (isCallExpression(n) && n.getStart(sf) === from && n.getEnd() === to) node = n;
-        n.forEachChild(visit);
-      };
-      visit(sf);
+      const node = callBetween(sf, from, to);
       const errors = errorsAt.filter((e) => e.at >= start && e.at < offset).map((e) => e.text);
       return {
         accepts: errors.length === 0,
@@ -362,28 +324,20 @@ export function readCall(
   const e = result.expressions.find((x) => x.start === at && x.length === call.length);
 
   const uri = `/witness-${String(++witnessCount)}.shade.ts`;
-  const service = createTypeshadeLanguageServiceWith({ ambientLib }, analyzeSourceFile, {
-    merge: false,
-  });
-  service.openDocument(uri, source);
-  const editorErrors = service
-    .getDiagnostics(uri)
-    .filter((d) => d.source === 'typescript' && d.severity === 'error')
-    .map((d) => `TS${String(d.code)} ${d.message}`);
-  const editorType = withProgram(ambientLib, uri, source, (view) => {
+  const editor = inOneProgram(ambientLib, uri, source, (view, errors) => {
     const sf = view.sourceFile(uri)!;
     const projection = view.plan.projectionOf(uri)!;
     const from = projection.toProjected(at);
     const to = projection.toProjected(at + call.length);
-    let node: Node | undefined;
-    const visit = (n: Node): void => {
-      if (isCallExpression(n) && n.getStart(sf) === from && n.getEnd() === to) node = n;
-      n.forEachChild(visit);
+    const node = callBetween(sf, from, to);
+    return {
+      accepts: errors.length === 0,
+      type:
+        node === undefined
+          ? undefined
+          : spellChecked(view.checker, view.checker.getTypeAtLocation(node)),
+      errors: errors.map((e) => e.text),
     };
-    visit(sf);
-    return node === undefined
-      ? undefined
-      : spellChecked(view.checker, view.checker.getTypeAtLocation(node));
   });
   return {
     compiler: {
@@ -391,10 +345,6 @@ export function readCall(
       type: e ? spellShader(e.type) : undefined,
       errors: compilerErrors,
     },
-    editor: {
-      accepts: editorErrors.length === 0,
-      type: editorType,
-      errors: editorErrors,
-    },
+    editor,
   };
 }

@@ -1,6 +1,7 @@
 import type { Node, SourceFile, VariableDeclaration } from 'typescript/ast';
 import { isIdentifier, isVariableStatement } from 'typescript/ast/is';
 import type { CompileTsSourceResult } from '../../compiler/ts/source-file.js';
+import type { DefinitionPlace } from './types.js';
 
 function topLevelVariableNamed(
   sourceFile: SourceFile,
@@ -19,7 +20,7 @@ export function resourceBindingLine(
   analysis: CompileTsSourceResult,
   sourceFile: SourceFile,
   uri: string,
-  defs: readonly ts.DefinitionInfo[],
+  defs: readonly DefinitionPlace[],
   node: Node,
 ): string | undefined {
   if (!isIdentifier(node)) return undefined;
@@ -28,7 +29,7 @@ export function resourceBindingLine(
   const decl = topLevelVariableNamed(sourceFile, node.text);
   if (decl === undefined) return undefined;
   const declStart = decl.name.getStart(sourceFile);
-  if (!defs.some((d) => d.fileName === uri && d.textSpan.start === declStart)) return undefined;
+  if (!defs.some((d) => d.fileName === uri && d.start === declStart)) return undefined;
   return bindingLine(binding);
 }
 

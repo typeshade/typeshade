@@ -25,14 +25,6 @@ export function referenceLine(param: DeclaredSymbol): string {
   );
 }
 
-export function ownerOf(quickInfo: ts.QuickInfo): string | undefined {
-  const parts = quickInfo.displayParts ?? [];
-  const name = parts.map((p) => p.kind).lastIndexOf('propertyName');
-  const space = parts.findIndex((p) => p.kind === 'space');
-  if (name < 2 || space < 0 || space >= name || parts[name - 1]?.text !== '.') return undefined;
-  return ts.displayPartsToString(parts.slice(space + 1, name - 1));
-}
-
 export function declarationLine(
   symbol: DeclaredSymbol,
   moduleVar: boolean,
