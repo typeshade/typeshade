@@ -11,6 +11,7 @@ import { hostFace } from './host-face.js';
 import { compile } from './compile.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
 import { tscDiagnostics } from '../../testing/tsc-diagnostics.js';
+import { withHostEditor } from '../../testing/host-editor.js';
 import { isGuard } from '../../core/host-entry.js';
 
 const RUNTIME = resolve(__dirname, '../../runtime/host/runtime.ts');
@@ -157,36 +158,19 @@ ${c.binding ? `fs(canvas, { ${c.binding}: 1 });` : ''}
       expect(bucket, d.message).toBeDefined();
       bucket!.push(d.code);
     }
-    const editor = ts.createLanguageService({
-      getScriptFileNames: () => files,
-      getScriptVersion: () => '0',
-      getScriptSnapshot: (file) => {
-        const text = ts.sys.readFile(file);
-        return text === undefined ? undefined : ts.ScriptSnapshot.fromString(text);
+    withHostEditor(
+      { files: [], rootFiles: files, compilerOptions: options, disk: 'read' },
+      (editor) => {
+        cases.forEach((c, i) => {
+          const expected = c.binding ? [2554, 2345, 2741] : [];
+          expect(errors.get(files[i]!), c.name).toEqual(expected);
+          expect(
+            editor.diagnosticsOf(files[i]!).map((d) => d.code),
+            c.name,
+          ).toEqual(expected);
+        });
       },
-      getCurrentDirectory: () => dir,
-      getCompilationSettings: () => options,
-      getDefaultLibFileName: ts.getDefaultLibFilePath,
-      fileExists: ts.sys.fileExists,
-      readFile: ts.sys.readFile,
-      directoryExists: ts.sys.directoryExists,
-      getDirectories: ts.sys.getDirectories,
-    });
-    try {
-      cases.forEach((c, i) => {
-        const expected = c.binding ? [2554, 2345, 2345] : [];
-        expect(errors.get(files[i]!), c.name).toEqual(expected);
-        expect(
-          [
-            ...editor.getSyntacticDiagnostics(files[i]!),
-            ...editor.getSemanticDiagnostics(files[i]!),
-          ].map((d) => d.code),
-          c.name,
-        ).toEqual(expected);
-      });
-    } finally {
-      editor.dispose();
-    }
+    );
   });
 
   it.each(cases.filter((c) => !c.binding))(

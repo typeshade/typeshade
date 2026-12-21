@@ -4,9 +4,9 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { ScriptTarget } from 'typescript/ast';
 import { ModuleKind, ModuleResolutionKind } from 'typescript/sync';
-import type { CompilerOptions } from 'typescript/sync';
 import { describe, expect, it } from 'vitest';
 import { bothHalves, bothTake } from '../../testing/both-halves.js';
+import { withHostEditor } from '../../testing/host-editor.js';
 import { commentLines } from './host-docs.js';
 import { REASON } from './host-face-shared.js';
 import { hostFace } from './host-face.js';
@@ -302,39 +302,30 @@ export function twice(out: array<f32>, x: array<f32>) {
         `import { gather } from './m.shade.ts';\ngather(new Uint32Array(1), new Float32Array(1));\n`,
       ],
     ]);
-    const options: CompilerOptions = {
-      strict: true,
-      noEmit: true,
-      target: ScriptTarget.ES2022,
-      module: ModuleKind.ESNext,
-      moduleResolution: ModuleResolutionKind.Bundler,
-      allowImportingTsExtensions: true,
-      moduleSuffixes: ['.typeshade', ''],
-      lib: ['lib.es2022.d.ts'],
-      types: [],
-    };
-    const service = ts.createLanguageService({
-      getScriptFileNames: () => ['/app/app.ts'],
-      getScriptVersion: () => '1',
-      getScriptSnapshot: (name) => {
-        const text = files.get(name) ?? ts.sys.readFile(name);
-        return text === undefined ? undefined : ts.ScriptSnapshot.fromString(text);
-      },
-      getCurrentDirectory: () => '/app',
-      getCompilationSettings: () => options,
-      getDefaultLibFileName: (o) => ts.getDefaultLibFilePath(o),
-      fileExists: (name) => files.has(name) || ts.sys.fileExists(name),
-      readFile: (name) => files.get(name) ?? ts.sys.readFile(name),
-      directoryExists: (name) => name === '/app' || ts.sys.directoryExists(name),
-    });
     const at = files.get('/app/app.ts')!.indexOf('gather(new');
-    const info = service.getQuickInfoAtPosition('/app/app.ts', at)!;
-    service.dispose();
-    expect(ts.displayPartsToString(info.documentation)).toBe(
+    const info = withHostEditor(
+      {
+        files: [...files].map(([fileName, text]) => ({ fileName, text })),
+        rootFiles: ['/app/app.ts'],
+        compilerOptions: {
+          strict: true,
+          noEmit: true,
+          target: ScriptTarget.ES2022,
+          module: ModuleKind.ESNext,
+          moduleResolution: ModuleResolutionKind.Bundler,
+          allowImportingTsExtensions: true,
+          moduleSuffixes: ['.typeshade', ''],
+          lib: ['lib.es2022.d.ts'],
+          types: [],
+        },
+        disk: 'read',
+      },
+      (editor) => editor.quickInfoAt('/app/app.ts', at)!,
+    );
+    expect(info.documentation).toBe(
       'Writes one value for each count.\n\nA loop whose trip count comes from an array runs from a count that the GPU computes. A write past the end of an array is dropped.',
     );
-    for (const tag of info.tags ?? [])
-      expect(ts.displayPartsToString(tag.text)).not.toContain('trip count comes');
+    for (const tag of info.tags) expect(tag.text ?? '').not.toContain('trip count comes');
   });
 
   it('shows each call form of a kernel function in its overloads', () => {

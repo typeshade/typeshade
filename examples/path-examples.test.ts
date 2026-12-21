@@ -18,8 +18,8 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { Program } from 'typescript/sync';
-import { parseSourceFile } from '../src/compiler/ts/program/source-file.js';
+import { withConfiguredProject } from '../src/compiler/ts/program/configured-project.js';
+import { diagnosticLines, preEmitDiagnostics } from '../src/testing/diagnostic-lines.js';
 import { runCli, type CliHost } from '../src/cli/run.js';
 import { compile, compileModule } from '../src/index.js';
 import { bothTake } from '../src/testing/both-halves.js';
@@ -222,36 +222,22 @@ describe('each host file type-checks as an application does (surface §64)', () 
     };
     expect(runCli(['sync', 'path'], host, { version: 'test' }), out.join('')).toBe(0);
 
-    const config = ts.getParsedCommandLineOfConfigFile(join(PATH, 'tsconfig.json'), undefined, {
-      ...ts.sys,
-      onUnRecoverableConfigFileDiagnostic: (d) => {
-        throw new Error(ts.flattenDiagnosticMessageText(d.messageText, '\n'));
-      },
-    })!;
-    expect(config.fileNames.filter((f) => f.endsWith('/host.ts')).length).toBe(ids.length);
-    const errors = (program: Program): string[] =>
-      ts.getPreEmitDiagnostics(program).map((d) => {
-        const at = d.file
-          ? `${d.file.fileName.slice(HERE.length + 1)}(${d.file.getLineAndCharacterOfPosition(d.start ?? 0).line + 1}): `
-          : '';
-        return `${at}TS${d.code} ${ts.flattenDiagnosticMessageText(d.messageText, ' ')}`;
-      });
-    const program = ts.createProgram(config.fileNames, config.options);
-    expect(errors(program)).toEqual([]);
+    const tsconfig = join(PATH, 'tsconfig.json');
+    const roots = withConfiguredProject(tsconfig, ({ program }) => program.getRootFileNames());
+    expect(roots.filter((f) => f.endsWith('/host.ts')).length).toBe(ids.length);
+    expect(
+      withConfiguredProject(tsconfig, (project) =>
+        diagnosticLines(preEmitDiagnostics(project), HERE),
+      ),
+    ).toEqual([]);
 
     const wrong = join(PATH, 'uv-gradient', 'wrong.ts').replace(/\\/g, '/');
-    const base = ts.createCompilerHost(config.options);
     const text =
       "import { fs } from './uv-gradient.shade.ts';\nexport const f = fs({} as OffscreenCanvas, { size: [1] });\n";
-    const virtual: ts.CompilerHost = {
-      ...base,
-      fileExists: (f) => f === wrong || base.fileExists(f),
-      readFile: (f) => (f === wrong ? text : base.readFile(f)),
-      getSourceFile: (f, v, ...rest) =>
-        f === wrong ? parseSourceFile(f, text) : base.getSourceFile(f, v, ...rest),
-    };
-    const found = errors(
-      ts.createProgram([...config.fileNames, wrong], config.options, virtual, program),
+    const found = withConfiguredProject(
+      tsconfig,
+      (project) => diagnosticLines(preEmitDiagnostics(project), HERE),
+      { files: [{ fileName: wrong, text }] },
     );
     expect(found.length).toBeGreaterThan(0);
     expect(found[0]).toMatch(/^path\/uv-gradient\/wrong\.ts\(2\): TS2/);

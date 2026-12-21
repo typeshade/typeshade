@@ -12,6 +12,7 @@ import { ModuleKind, ModuleResolutionKind } from 'typescript/sync';
 import type { CompilerOptions } from 'typescript/sync';
 import { hostFace, type HostExport } from './host-face.js';
 import { tscDiagnostics } from '../../testing/tsc-diagnostics.js';
+import { withHostEditor, type HostEditor } from '../../testing/host-editor.js';
 import { compile } from './compile.js';
 import { compileModule } from '../../core/oracle.js';
 import { wgslLayout } from '../../core/reflect.js';
@@ -680,28 +681,18 @@ declare const shape: storage<array<u32>, "read_write">;
     const host = (count: string) =>
       `import { mark } from './m.shade.ts';\nimport { array } from ${JSON.stringify(resolve(__dirname, '../../runtime.ts'))};\nconst seen = array(new Uint32Array(8));\nconst shape = array(new Uint32Array(3));\nconst counts = array(new Uint32Array(6));\nmark({ seen, shape }, ${count});\nexport {};\n`;
     const app = join(dir, 'app.ts');
-    let text = '';
-    const editor = ts.createLanguageService({
-      getScriptFileNames: () => [app],
-      getScriptVersion: () => text,
-      getScriptSnapshot: (file) => {
-        const body = file === app ? text : ts.sys.readFile(file);
-        return body === undefined ? undefined : ts.ScriptSnapshot.fromString(body);
-      },
-      getCurrentDirectory: () => dir,
-      getCompilationSettings: () => options,
-      getDefaultLibFileName: (o) => ts.getDefaultLibFilePath(o),
-      fileExists: (file) => file === app || ts.sys.fileExists(file),
-      readFile: (file) => (file === app ? text : ts.sys.readFile(file)),
-      directoryExists: ts.sys.directoryExists,
-      getDirectories: ts.sys.getDirectories,
-    });
-    const edited = (source: string): string[] => {
-      text = source;
-      return [...editor.getSyntacticDiagnostics(app), ...editor.getSemanticDiagnostics(app)].map(
-        (d) => `TS${d.code}`,
+    const editorOn = <T>(source: string, use: (editor: HostEditor) => T): T =>
+      withHostEditor(
+        {
+          files: [{ fileName: app, text: source }],
+          rootFiles: [app],
+          compilerOptions: options,
+          disk: 'read',
+        },
+        use,
       );
-    };
+    const edited = (source: string): string[] =>
+      editorOn(source, (editor) => editor.diagnosticsOf(app).map((d) => `TS${d.code}`));
     const cases = [
       ['{ indirect: counts }', []],
       ['{ indirect: counts, offset: 3 }', []],
@@ -728,9 +719,9 @@ declare const shape: storage<array<u32>, "read_write">;
       expect(errors.get(files[i]!), count).toEqual(want);
       expect(edited(host(count)), count).toEqual(want);
     });
-    text = host('{ indirect: counts, offset: 3 }');
-    const info = editor.getQuickInfoAtPosition(app, text.indexOf('mark({') + 1);
-    expect(ts.displayPartsToString(info?.displayParts).replace(/\s+/g, ' ')).toContain(
+    const text = host('{ indirect: counts, offset: 3 }');
+    const info = editorOn(text, (editor) => editor.quickInfoAt(app, text.indexOf('mark({') + 1));
+    expect(info?.display.replace(/\s+/g, ' ')).toContain(
       '| { readonly indirect: Buffer<u32>; readonly offset?: number; }, options?: { readonly constants?: Readonly<Record<string, number | boolean>>; }): void (+2 overloads)',
     );
     const service = createTypeshadeLanguageService();

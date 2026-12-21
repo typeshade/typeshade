@@ -7,7 +7,6 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { ScriptTarget } from 'typescript/ast';
 import { ModuleKind, ModuleResolutionKind } from 'typescript/sync';
-import type { CompilerOptions } from 'typescript/sync';
 import { hostFace } from './host-face.js';
 import { compile } from './compile.js';
 import { buildManifest } from '../../core/manifest.js';
@@ -15,6 +14,7 @@ import { layoutFromPack } from '../../core/manifest-types.js';
 import { Misfit, pack as packBytes } from '../../core/host-entry.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
 import { tscDiagnostics } from '../../testing/tsc-diagnostics.js';
+import { withHostEditor } from '../../testing/host-editor.js';
 
 const RUNTIME = resolve(__dirname, '../../runtime/host/runtime.ts');
 
@@ -76,43 +76,32 @@ function hover(
     ],
     ['/app/app.ts', host],
   ]);
-  const options: CompilerOptions = {
-    strict: true,
-    noEmit: true,
-    target: ScriptTarget.ES2022,
-    module: ModuleKind.ESNext,
-    moduleResolution: ModuleResolutionKind.Bundler,
-    allowImportingTsExtensions: true,
-    moduleSuffixes: ['.typeshade', ''],
-    lib: ['lib.es2022.d.ts'],
-    types: [],
-  };
-  const service = ts.createLanguageService({
-    getScriptFileNames: () => ['/app/app.ts'],
-    getScriptVersion: () => '1',
-    getScriptSnapshot: (name) => {
-      const text = files.get(name) ?? ts.sys.readFile(name);
-      return text === undefined ? undefined : ts.ScriptSnapshot.fromString(text);
-    },
-    getCurrentDirectory: () => '/app',
-    getCompilationSettings: () => options,
-    getDefaultLibFileName: (o) => ts.getDefaultLibFilePath(o),
-    fileExists: (name) => files.has(name) || ts.sys.fileExists(name),
-    readFile: (name) => files.get(name) ?? ts.sys.readFile(name),
-    directoryExists: (name) => name === '/app' || ts.sys.directoryExists(name),
-  });
-  const errors = ['/app/app.ts', '/app/m.shade.typeshade.ts'].flatMap((name) => [
-    ...service.getSyntacticDiagnostics(name),
-    ...service.getSemanticDiagnostics(name),
-  ]);
   const position = host.indexOf(at);
   expect(position, `the host program has ${at}`).toBeGreaterThan(-1);
-  const info = service.getQuickInfoAtPosition('/app/app.ts', position);
-  service.dispose();
-  return {
-    documentation: ts.displayPartsToString(info?.documentation ?? []),
-    errors: errors.map((d) => ts.flattenDiagnosticMessageText(d.messageText, ' ')),
-  };
+  return withHostEditor(
+    {
+      files: [...files].map(([fileName, text]) => ({ fileName, text })),
+      rootFiles: ['/app/app.ts'],
+      compilerOptions: {
+        strict: true,
+        noEmit: true,
+        target: ScriptTarget.ES2022,
+        module: ModuleKind.ESNext,
+        moduleResolution: ModuleResolutionKind.Bundler,
+        allowImportingTsExtensions: true,
+        moduleSuffixes: ['.typeshade', ''],
+        lib: ['lib.es2022.d.ts'],
+        types: [],
+      },
+      disk: 'read',
+    },
+    (editor) => ({
+      documentation: editor.quickInfoAt('/app/app.ts', position)?.documentation ?? '',
+      errors: ['/app/app.ts', '/app/m.shade.typeshade.ts'].flatMap((name) =>
+        editor.diagnosticsOf(name).map((d) => d.message),
+      ),
+    }),
+  );
 }
 
 describe('a private name beside a public member of its name (change 0109, Amendment 2, #971)', () => {

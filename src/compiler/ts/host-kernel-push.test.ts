@@ -17,6 +17,7 @@ import { proveKernels } from '../../core/passes/parallel-loop.js';
 import { lowerKernel } from '../../core/passes/kernel-lower.js';
 import { runKernelHeld, runKernelPlan, type HeldLengths } from '../../core/testing/kernel-plan.js';
 import { tscDiagnostics } from '../../testing/tsc-diagnostics.js';
+import { withHostEditor } from '../../testing/host-editor.js';
 import '../../fuse.js';
 import { array } from '../../runtime.js';
 import { uninlined } from '../../core/testing/keep-helpers.js';
@@ -390,35 +391,15 @@ describe('a push after a held length, read by both halves (change 0094)', () => 
     const tsc = tscDiagnostics([app], options);
     expect(tsc.filter((d) => d.fileName !== app)).toEqual([]);
     expect(byLine(tsc)).toEqual(want);
-    const editor = ts.createLanguageService({
-      getScriptFileNames: () => [app],
-      getScriptVersion: () => '1',
-      getScriptSnapshot: (file) => {
-        const body = file === app ? text : ts.sys.readFile(file);
-        return body === undefined ? undefined : ts.ScriptSnapshot.fromString(body);
+    withHostEditor(
+      { files: [], rootFiles: [app], compilerOptions: options, disk: 'read' },
+      (editor) => {
+        expect(byLine(editor.diagnosticsOf(app))).toEqual(want);
+        const info = editor.quickInfoAt(app, text.indexOf('keepAbove(xs') + 1);
+        expect(info?.display.replace(/\s+/g, ' ')).toContain(
+          'list: Buffer<u32> | { readonly array: Buffer<u32>; readonly length: Buffer<u32>; readonly offset?: number; }): void (+2 overloads)',
+        );
       },
-      getCurrentDirectory: () => dir,
-      getCompilationSettings: () => options,
-      getDefaultLibFileName: (o) => ts.getDefaultLibFilePath(o),
-      fileExists: (file) => file === app || ts.sys.fileExists(file),
-      readFile: (file) => (file === app ? text : ts.sys.readFile(file)),
-      directoryExists: ts.sys.directoryExists,
-      getDirectories: ts.sys.getDirectories,
-    });
-    const sf = editor.getProgram()!.getSourceFile(app)!;
-    const edited = [...editor.getSyntacticDiagnostics(app), ...editor.getSemanticDiagnostics(app)];
-    expect(
-      byLine(
-        edited.map((d) => ({
-          code: d.code,
-          line:
-            d.start === undefined ? undefined : sf.getLineAndCharacterOfPosition(d.start).line + 1,
-        })),
-      ),
-    ).toEqual(want);
-    const info = editor.getQuickInfoAtPosition(app, text.indexOf('keepAbove(xs') + 1);
-    expect(ts.displayPartsToString(info?.displayParts).replace(/\s+/g, ' ')).toContain(
-      'list: Buffer<u32> | { readonly array: Buffer<u32>; readonly length: Buffer<u32>; readonly offset?: number; }): void (+2 overloads)',
     );
   });
 });
