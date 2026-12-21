@@ -17,6 +17,8 @@ import { makeDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
 import { arrowCalling } from './method-wrapper.js';
 import { lowerHeldReceiver } from './held-receiver.js';
+import { mutatingReceiver } from '../lower/class-methods/mutating.js';
+import { markValueRefusals } from './value-refusals.js';
 import { containsCall } from '../expression-calls.js';
 import { functionValueEligible, lowerFunctionValue } from './value.js';
 import { functionValueSignature, functionValueT } from './registry.js';
@@ -159,19 +161,29 @@ export function lowerMethod(
   const type =
     signature !== undefined ? contextual : functionValueT({ params: types, ret: method.decl.ret });
   const receiver = method.receiver;
+  const writesItsObject = method.decl.params[0]?.mode === 'inout';
   if (receiver !== undefined && containsCall(receiver.value)) {
     diagnostics.push(...receiver.diagnostics);
-    return lowerHeldReceiver(
-      node,
-      receiver.value,
-      type!,
-      count,
-      passes,
-      method.decl.params[0]?.mode === 'inout',
-      sourceFile,
-      scope,
-      diagnostics,
-    );
+    if (!writesItsObject) {
+      return lowerHeldReceiver(
+        node,
+        receiver.value,
+        type!,
+        count,
+        passes,
+        sourceFile,
+        scope,
+        diagnostics,
+      );
+    }
+    const shown = method.cf.shown;
+    const before = diagnostics.length;
+    if (
+      mutatingReceiver(node, node.expression, shown, sourceFile, scope, diagnostics) === undefined
+    ) {
+      markValueRefusals(diagnostics.slice(before));
+      return undefined;
+    }
   }
   const arrow = wrapperOf(node, count, passes, scope);
   const before = diagnostics.length;

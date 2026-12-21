@@ -14,6 +14,7 @@ import { type FunctionShape } from './function-types.js';
 import { liftWritten } from './function-args.js';
 import { namedFunction } from './array-methods/named-function.js';
 import { heldCallback } from '../function-values/held-callback.js';
+import { movePendingShares } from './pending-shares.js';
 import { push } from './array-methods/push.js';
 import { bare, rootKey, pathRoot, rebase, pathKey } from './array-methods/capture-path.js';
 import { KERNEL_LOOPS } from './array-methods/loop-limits.js';
@@ -215,6 +216,7 @@ export function lowerArrayMethod(
     }
     const shape = shapeOf(Math.min(n, full.length));
     diagnostics.push(...(plan?.diagnostics ?? []));
+    movePendingShares(plan?.diagnostics ?? [], diagnostics);
     const params = [...shape.params, ...bound.map((b) => b.type)];
     f = liftWritten(arrow, { ...shape, params }, hint, scope, sourceFile, diagnostics);
     if (f === undefined || !scope.calleeReady(f, arrow, sourceFile, diagnostics)) return undefined;

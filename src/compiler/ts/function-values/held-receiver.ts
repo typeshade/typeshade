@@ -1,11 +1,14 @@
-// Implements: Rule 7.9, Rule 8.17, Rule 8.18 (docs/language-design.md; traced in reqs/).
+// Implements: Rule 7.9, Rule 8.8, Rule 8.17, Rule 8.18 (docs/language-design.md; traced in reqs/).
 import ts from 'typescript';
 import type { Expr } from '../../../core/ir/nodes.js';
-import type { ShaderType } from '../../../core/ir/types.js';
+import { u32T, type ShaderType } from '../../../core/ir/types.js';
 import { authorTypeText, type LoweringScope } from '../context.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { liftWritten } from '../lower/function-args.js';
-import { refuseHeldCapture } from './captured.js';
+import { newCell } from './cells/registry.js';
+import { deferRefusal } from '../lower/pending-shares.js';
+import { isNewObject } from '../new-object.js';
+import { TS_CODES } from '../codes.js';
 import { functionValueSignature } from './registry.js';
 import { functionValueEligible, lowerFunctionValue } from './value.js';
 import { argumentNames, at, callMade, madeArrow, named, setBody } from './made-arrow.js';
@@ -56,7 +59,6 @@ export function lowerHeldReceiver(
   type: ShaderType,
   count: number,
   passes: number,
-  writesItsObject: boolean,
   sourceFile: ts.SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
@@ -69,16 +71,25 @@ export function lowerHeldReceiver(
     ret: signature.ret,
     text: authorTypeText(type),
   };
-  const shown = node.getText(sourceFile);
-  if (writesItsObject) {
-    const name = node.expression.getText(sourceFile);
-    refuseHeldCapture({ name, reason: 'object' }, shown, node, sourceFile, diagnostics);
-    return undefined;
-  }
   const lifted = liftWritten(arrow, shape, 'value', scope, sourceFile, diagnostics);
   if (lifted === undefined || !functionValueEligible(lifted)) return undefined;
+  const shown = node.getText(sourceFile);
+  if (!isNewObject(node.expression, sourceFile, receiver.type)) {
+    const call = node.expression.getText(sourceFile).replace(/\s+/g, ' ');
+    deferRefusal(diagnostics, {
+      sourceFile,
+      node,
+      type: receiver.type,
+      code: TS_CODES.UNSUPPORTED,
+      message:
+        `"${shown}" would hold the object that "${call}" gives back, which may already have a ` +
+        `name, and the function writes an object after that. One object under two names is not ` +
+        `supported yet (change 0142, stage 2). Read what you need from the call first, or read ` +
+        `the method from the name that holds the object.`,
+    });
+  }
   return lowerFunctionValue(lifted, node, sourceFile, scope, diagnostics, type, shown, {
-    values: [receiver],
-    slots: [{ type: receiver.type }],
+    values: [newCell(receiver.type, receiver, node)],
+    slots: [{ type: u32T, cell: receiver.type }],
   });
 }

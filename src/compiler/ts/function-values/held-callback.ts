@@ -4,7 +4,7 @@ import type { Expr } from '../../../core/ir/nodes.js';
 import type { LoweringScope } from '../context.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { functionValueSignature } from './registry.js';
-import { isHeldCaptureRefusal } from './captured.js';
+import { isValueRefusal } from './value-refusals.js';
 import { choiceCallback, choosesAWrittenFunction, tooManyParameters } from './held-choice.js';
 import { argumentNames, callMade, madeArrow, named, setBody } from './made-arrow.js';
 
@@ -32,7 +32,7 @@ export function heldCallback(
   const diagnostics: TsCompilerDiagnostic[] = [];
   const callee = scope.lower.expression(callback, sourceFile, scope, diagnostics);
   const signature = functionValueSignature(callee?.type);
-  const refusals = diagnostics.filter(isHeldCaptureRefusal);
+  const refusals = diagnostics.filter(isValueRefusal);
   if (callee === undefined && refusals.length > 0) return { refused: refusals };
   if (callee === undefined || signature === undefined) return undefined;
   if (signature.params.length > most) {

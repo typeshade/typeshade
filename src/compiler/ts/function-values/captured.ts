@@ -18,6 +18,7 @@ import { writesOf, writtenAfter } from '../object-classes/captures.js';
 import { optionalInner } from '../optional/registry.js';
 import { isFunctionValue } from './registry.js';
 import { slotLayoutOf, type CaptureSlot } from './state.js';
+import { markValueRefusals } from './value-refusals.js';
 import { cellIndexName, isCelled, newCell, noteCelled, wantCell } from './cells/registry.js';
 
 export function isValueType(t: ShaderType): boolean {
@@ -177,14 +178,9 @@ export function refuseHeldCapture(
           `argument, or call "${shown}" where its value is needed.`,
     TS_CODES.UNSUPPORTED,
   );
-  heldCaptureRefusals.add(refusal);
+  markValueRefusals([refusal]);
   diagnostics.push(refusal);
 }
-
-const heldCaptureRefusals = new WeakSet<TsCompilerDiagnostic>();
-
-export const isHeldCaptureRefusal = (d: TsCompilerDiagnostic): boolean =>
-  heldCaptureRefusals.has(d);
 
 export function holdsItself(
   captured: readonly Expr[],

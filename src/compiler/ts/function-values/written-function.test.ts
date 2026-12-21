@@ -9,6 +9,7 @@ function half(a: f32): f32 { return a / 2.; }
 function c(): boolean { log = log * 10 + 3; return true; }
 class Box { k: f32; constructor(k: f32) { this.k = k; } m(a: f32): f32 { return a * this.k; } bump(a: f32): f32 { this.k = this.k + 1.; return a + this.k; } }
 function mk(): Box { log = log * 10 + 8; return new Box(3.); }
+function id(b: Box): Box { log = log * 10 + 1; return b; }
 `;
 
 const program = (body: string): string =>
@@ -61,26 +62,63 @@ describe('a method read as a value evaluates its receiver once, where it is read
     );
   });
 
-  it('a method that writes its object, read from a call, is refused as an object held by reference', () => {
+  it('a method that writes its object, read from a call, keeps the sentence of a dropped value', () => {
     bothRefuse(
       program(`  const ys = xs.map(mk().bump);
   return vec4(f32(log), ys[0], ys[1], ys[2]);`),
-      'TS8099',
-      '"mk().bump" is a function value, and it reads "mk()", an object that a function value ' +
-        'would hold by reference: that is not supported yet (change 0162, deviation D5: the cell ' +
-        'of a by-reference capture). Pass "mk()" as an argument, or call "mk().bump" where its ' +
-        'value is needed.',
+      'TS8035',
+      '"Box.bump" changes its object, and this one is a value that is dropped; keep it in a let ' +
+        'and call the method on that.',
     );
   });
 
-  it('the WGSL reads the receiver from the value, and calls mk once before the loop', () => {
+  const twoNames =
+    '"id(o).m" would hold the object that "id(o)" gives back, which may already have a name, ' +
+    'and the function writes an object after that. One object under two names is not supported ' +
+    'yet (change 0142, stage 2). Read what you need from the call first, or read the method from ' +
+    'the name that holds the object.';
+
+  it('a receiver that may already have a name is refused when an object is written after it', () => {
+    bothRefuse(
+      program(`  const o = new Box(2.);
+  const h = id(o).m;
+  o.k = 10.;
+  return vec4(f32(log), h(1.), 0., 0.);`),
+      'TS8099',
+      twoNames,
+    );
+  });
+
+  it('the refusal of id(o).m leaves o.m alone, in the same function and on its own', () => {
+    bothRefuse(
+      program(`  const o = new Box(2.);
+  const h = id(o).m;
+  o.k = 10.;
+  const g = o.m;
+  const ys = xs.map(id(o).m);
+  o.k = 20.;
+  return vec4(f32(log), h(1.), g(1.), ys[0]);`),
+      'TS8099',
+      [twoNames, twoNames],
+    );
+    runs(
+      `  const o = new Box(2.);
+  const g = o.m;
+  o.k = 10.;
+  return vec4(f32(log), g(1.), 0., 0.);`,
+      [0, 10, 0, 0],
+    );
+  });
+
+  it('the WGSL holds the receiver in a cell, and calls mk once before the loop', () => {
     const { result } = bothTake(
       program(`  const ys = xs.map(mk().m);
   return vec4(f32(log), ys[0], ys[1], ys[2]);`),
     );
     expect(result.wgsl).toContain(
-      '  mk_into(&_seq0);\n  var ys: array<f32, 3> = array_map_go_f(&xs, _fn_f32_f32_(0u, _seq0));',
+      '  mk_into(&_seq0);\n  let _seq1 = cell_new_struct_Box(&_seq0);\n' +
+        '  var ys: array<f32, 3> = array_map_go_f(&xs, _fn_f32_f32_(0u, _seq1));',
     );
-    expect(result.wgsl).toContain('  out[0] = ((*xs)[0] * callback.c0.k);');
+    expect(result.wgsl).toContain('cells_struct_Box[callback.c0].k');
   });
 });
