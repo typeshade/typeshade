@@ -277,7 +277,7 @@ describe('a select with a vector condition and no marker', () => {
 
 describe('the editor says what select does', () => {
   it('the hover on select says all arguments are evaluated, in that order', () => {
-    const hover = bothTake(B).hover('select');
+    const hover = bothTake(B).hover('select')?.replace(/\s+/g, ' ');
     expect(hover).toContain('all evaluated, in that order');
     expect(hover).toContain('Write `cond ? trueValue : falseValue` to evaluate one arm.');
   });

@@ -1,6 +1,7 @@
 import { COREDEF } from '../core/builtins/coredef.js';
 import type { CoreDefRow } from '../core/builtins/coredef-types.js';
 import { claimOf, OVERLAID_COREDEF } from '../core/builtins/overlay.js';
+import { parameterName } from './docs/parameter-names/index.js';
 import {
   isValueType,
   namesOf,
@@ -73,24 +74,24 @@ const sameLength = (s: TypeshadeScalar): string =>
   `(V extends { readonly [vecTag]: readonly [unknown, 2] } ? ${vecName(s, '2')} : ` +
   `V extends { readonly [vecTag]: readonly [unknown, 3] } ? ${vecName(s, '3')} : ${vecName(s, '4')})`;
 
-const NAMED: Readonly<Record<string, readonly string[]>> = {
-  atomicCompareExchangeWeak: ['location', 'compare', 'value'],
-  atomicStoreMax: ['location', 'value'],
-  atomicStoreMin: ['location', 'value'],
-  arrayLength: ['xs'],
-  ...Object.fromEntries(
-    ['Load', 'Store', 'Add', 'Sub', 'Min', 'Max', 'And', 'Or', 'Xor', 'Exchange'].map((op) => [
-      `atomic${op}`,
-      ['location', 'value'],
-    ]),
-  ),
-};
-
 const paramName = (row: CoreDefRow, i: number): string => {
   const name = row.params[i]?.name ?? '';
-  if (!/^p\d+$/.test(name) && name !== '') return name;
-  return NAMED[row.name]?.[i] ?? `a${String(i)}`;
+  if (name !== '' && !/^p\d+$/.test(name)) return name;
+  return parameterName(row.signature, i);
 };
+
+const withoutOuterParentheses = (type: string): string => {
+  if (!type.startsWith('(') || !type.endsWith(')')) return type;
+  let depth = 0;
+  for (let i = 0; i < type.length - 1; i++) {
+    if (type[i] === '(') depth++;
+    if (type[i] === ')') depth--;
+    if (depth === 0) return type;
+  }
+  return type.slice(1, -1);
+};
+
+const capitalized = (name: string): string => name.charAt(0).toUpperCase() + name.slice(1);
 
 function locationOverloadOf(
   row: CoreDefRow,
@@ -168,8 +169,10 @@ export function overloadOf(
       if (t.s === anchor.s) return elementOf(elems);
       return union(domain(t.s));
     };
-    const params = types.params.map((t, i) => `${paramName(row, i)}: ${spell(t)}`).join(', ');
-    return `declare function ${row.name}<V extends ${bound}>(${params}): ${spell(types.ret)}`;
+    const params = types.params
+      .map((t, i) => `${paramName(row, i)}: ${withoutOuterParentheses(spell(t))}`)
+      .join(', ');
+    return `declare function ${row.name}<V extends ${bound}>(${params}): ${withoutOuterParentheses(spell(types.ret))}`;
   }
 
   const typeParams: string[] = [];
@@ -178,7 +181,7 @@ export function overloadOf(
     const name = paramName(row, i);
     if (t.k === 'vec') return `${name}: ${vecName(t.s as TypeshadeScalar, t.n)}`;
     if (!(t.s in row.implicit))
-      return `${name}: ${t.s in matchers ? `(${domain(t.s).join(' | ')})` : t.s}`;
+      return `${name}: ${t.s in matchers ? domain(t.s).join(' | ') : t.s}`;
     const elems = domain(t.s);
     const bound =
       elems.length === 1 && elems[0] === 'bool'
@@ -186,7 +189,7 @@ export function overloadOf(
         : elems.includes('bool')
           ? 'number | boolean'
           : 'number';
-    const p = `P${String(i)}`;
+    const p = capitalized(name);
     typeParams.push(`${p} extends ${bound}`);
     generic.push({ p, of: t.s });
     return `${name}: ${p}`;
@@ -205,12 +208,24 @@ export function overloadOf(
   return `declare function ${row.name}${template}(${params.join(', ')}): ${result}`;
 }
 
-export function generatedOverloads(): ReadonlyMap<string, readonly string[]> {
-  const out = new Map<string, string[]>();
+export interface GeneratedForm {
+  readonly row: CoreDefRow;
+  readonly declaration: string;
+}
+
+export function generatedForms(): ReadonlyMap<string, readonly GeneratedForm[]> {
+  const out = new Map<string, GeneratedForm[]>();
   for (const row of OVERLAID_COREDEF.rows) {
     if (row.kind !== 'fn' || claimOf(row, COREDEF.matchers)?.status !== 'SUPPORTED') continue;
-    const overload = overloadOf(row);
-    if (overload !== undefined) out.set(row.name, [...(out.get(row.name) ?? []), overload]);
+    const declaration = overloadOf(row);
+    if (declaration !== undefined)
+      out.set(row.name, [...(out.get(row.name) ?? []), { row, declaration }]);
   }
   return out;
+}
+
+export function generatedOverloads(): ReadonlyMap<string, readonly string[]> {
+  return new Map(
+    [...generatedForms()].map(([name, forms]) => [name, forms.map((f) => f.declaration)]),
+  );
 }
