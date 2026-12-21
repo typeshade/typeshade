@@ -40,6 +40,7 @@
 
 import { sameKeys, valueKind } from './host-kernel/value-kind.js';
 import { arityError, heldArgument } from './host-arity.js';
+import { takesResource } from './host-kernel/takes-resource.js';
 import type { CpuValue } from './cpu-runtime.js';
 import type { KernelErrors } from './check-sites.js';
 import { pushedLength, startPushesAt } from './push-count.js';
@@ -79,17 +80,15 @@ import {
   type ElementKind,
 } from './resident.js';
 import {
-  callSite,
   argumentOwner,
   commitArguments,
   isRegionResource,
-  isResource,
   joinRecorded,
   recordArgument,
   resources,
   type RecordedArgument,
 } from './host-record.js';
-import { throwFailure, usedGl } from './submission.js';
+import { siteOf, throwFailure, usedGl } from './submission.js';
 import {
   fromShader,
   toShader,
@@ -471,6 +470,7 @@ export function callKernel(
   argc: number,
   args: readonly unknown[],
   reads?: IncomingReads,
+  at?: Error,
 ): Promise<unknown> {
   const destroyed = destroyedTexture(k.name, k.params, args);
   if (destroyed !== undefined) return Promise.reject(destroyed);
@@ -483,17 +483,13 @@ export function callKernel(
       throw new TypeError(
         `${k.name}(): parameter "${k.params[r]?.name ?? r}" is a Buffer of structs or a Uniform, which the body of today's fuse() does not record; call the function outside it, or pass a Buffer of scalars made with array(xs).`,
       );
-    return scope.kernel(cpu, k, argc, args, reads, callSite(callKernel));
+    return scope.kernel(cpu, k, argc, args, reads, siteOf(at, callKernel));
   }
   // A call on a resource does not block (change 0138, R2). A held length's length is a
   // `Buffer<u32>` (Amendment A10, confirmation item 3), so a call that takes one is one too.
-  const onResource = args.some((a, i) => {
-    if (isResource(a)) return true;
-    const held = k.params[i]?.k === 'array' ? heldArgument(a) : undefined;
-    return held !== undefined && (isResource(held.array) || isResource(held.length));
-  });
+  const onResource = takesResource(k.params, args);
   // A use the check refuses fixes no open element (Amendment A12, D2).
-  if (onResource) return tentatively(() => recordKernel(cpu, k, argc, args, reads)) as never;
+  if (onResource) return tentatively(() => recordKernel(cpu, k, argc, args, reads, at)) as never;
   // A recorded call that failed is thrown at the next call (Amendment A5, default 7).
   try {
     throwFailure();
@@ -582,8 +578,9 @@ function recordKernel(
   argc: number,
   args: readonly unknown[],
   reads: IncomingReads,
+  at?: Error,
 ): unknown {
-  const site = callSite(callKernel);
+  const site = siteOf(at, callKernel);
   throwFailure();
   const bad = arityError(k, argc);
   if (bad !== undefined) throw bad;

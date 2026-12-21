@@ -118,6 +118,7 @@ export function callMadeKernel(
   argc: number,
   args: readonly unknown[],
   reads?: IncomingReads,
+  at?: Error,
 ): unknown {
   const made = madeOf(k)!;
   const taken = k.params.filter((p) => !isMadeParam(made, p.name));
@@ -127,7 +128,7 @@ export function callMadeKernel(
         `that makes its result is not supported yet. Call ${k.name}() outside fuse().`,
     );
   if (argc === taken.length && onResource(taken, args) && !writesPlainArray(taken, args))
-    return callMadeOnResource(cpu, k, made, args, reads);
+    return callMadeOnResource(cpu, k, made, args, reads, at);
   try {
     if (argc !== taken.length)
       throw new TypeError(
