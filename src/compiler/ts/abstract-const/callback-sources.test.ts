@@ -89,6 +89,31 @@ describe('issues 2390 and 2379: an array method callback in the reading walker (
 
   it.each([
     [
+      'held in a variable',
+      'function h(a: u32, w: u32) { return 3000000000 | 0; }',
+      'const cb = h; const s = ws.reduce(cb, u32(0)); return f32(s);',
+    ],
+    [
+      'chosen by a condition',
+      'function h(a: u32, w: u32) { return 3000000000 | 0; }\nfunction k(a: u32, w: u32) { return a; }',
+      'const s = ws.reduce(ws[0] > u32(1) ? h : k, u32(0)); return f32(s);',
+    ],
+    [
+      'returned by a call',
+      'function h(a: u32, w: u32) { return 3000000000 | 0; }\nfunction mk() { return h; }',
+      'const s = ws.reduce(mk(), u32(0)); return f32(s);',
+    ],
+  ])('refuses a callback %s in both halves', (_name, top, body) => {
+    const h = bothHalves(typed(top, body));
+    expect(h.compiler.length).toBeGreaterThan(0);
+    expect(h.compiler.every((l) => l.startsWith('typeshade TS8003: '))).toBe(true);
+    expect(h.editor.map((l) => l.split(' Write "')[0])).toEqual(
+      h.compiler.map((l) => l.split(' Write "')[0]),
+    );
+  });
+
+  it.each([
+    [
       'a typed helper over the accumulator',
       'function h(x: u32) { return x | u32(1); }',
       'const s = ws.reduce((a, w) => a | h(w), u32(0)); return f32(s);',

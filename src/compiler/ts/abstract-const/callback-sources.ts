@@ -12,7 +12,7 @@ export type Source = ts.Expression | ElementsOf;
 
 export type CallbackSources = 'declared' | 'escapes' | 'whitelisted' | readonly Source[];
 
-type Callback = ts.ArrowFunction | ts.FunctionExpression | ts.FunctionDeclaration;
+export type Callback = ts.ArrowFunction | ts.FunctionExpression | ts.FunctionDeclaration;
 
 export function returnsOfCallback(f: Callback): ts.Expression[] {
   if (f.body === undefined) return [];
@@ -81,4 +81,14 @@ export function reduceCallback(call: ts.CallExpression): Callback | undefined {
   return named !== undefined && ts.isIdentifier(named)
     ? calleeAt(named.text, named, Infinity)
     : undefined;
+}
+
+export function heldFunction(e: ts.Identifier, d: ts.Node | undefined): boolean {
+  const p = e.parent;
+  if ((p as { readonly name?: ts.Node }).name === e && !ts.isShorthandPropertyAssignment(p)) {
+    return false;
+  }
+  if (ts.isTypeReferenceNode(p) || ts.isTypeQueryNode(p) || ts.isQualifiedName(p)) return false;
+  if (d === undefined) return true;
+  return ts.isVariableDeclaration(d) && inlineFunction(d.initializer) !== undefined;
 }

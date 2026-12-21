@@ -113,13 +113,15 @@ import {
   type ElementStore,
 } from './abstract-const/element-stores.js';
 import { walkDeclarationOf, type WalkDeclaration } from './abstract-const/walk-declaration.js';
-import { isArrayCallback, parameterSources } from './abstract-const/parameter-sources.js';
+import { parameterSources } from './abstract-const/parameter-sources.js';
 import {
+  heldFunction,
   isSource,
   mappedValues,
   reduceCallback,
   returnsOfCallback,
   sourceExpression,
+  type Callback,
   type ElementsOf,
   type Source,
 } from './abstract-const/callback-sources.js';
@@ -2530,8 +2532,7 @@ function fileTaint(sourceFile: ts.SourceFile): FileTaint {
       const d = declarationAt(e, sourceFile);
       if (d !== undefined && taint.vars.has(d)) return true;
       const p = e.parent;
-      const called = (ts.isCallExpression(p) && p.expression === e) || isArrayCallback(e);
-      if (called && taint.names.has(e.text)) return true;
+      if (heldFunction(e, d) && taint.names.has(e.text)) return true;
       if (ts.isPropertyAccessExpression(p) && p.name === e && accessTainted(p, taint, sourceFile)) {
         return true;
       }
@@ -2709,8 +2710,7 @@ function taintedNode(node: ts.Node, sourceFile: ts.SourceFile): boolean {
     const p = node.parent;
     result =
       (d !== undefined && taint.vars.has(d)) ||
-      (((ts.isCallExpression(p) && p.expression === node) || isArrayCallback(node)) &&
-        taint.names.has(node.text)) ||
+      (heldFunction(node, d) && taint.names.has(node.text)) ||
       (ts.isPropertyAccessExpression(p) && p.name === node && accessTainted(p, taint, sourceFile));
   } else {
     result = eachValueChild(node, (c) => (taintedNode(c, sourceFile) ? true : undefined)) === true;
@@ -2891,7 +2891,7 @@ function elementReadings(
 
 function reducedReadings(
   call: ts.CallExpression,
-  f: ts.SignatureDeclaration,
+  f: Callback,
   sourceFile: ts.SourceFile,
   w: ReadingWalk,
 ): Reading[] {
@@ -2904,11 +2904,7 @@ function reducedReadings(
   const receiver: ElementsOf = {
     elementsOf: (call.expression as ts.PropertyAccessExpression).expression,
   };
-  const sources = [
-    ...returnsOfCallback(f as ts.ArrowFunction),
-    call.arguments[1] ?? receiver,
-    receiver,
-  ];
+  const sources = [...returnsOfCallback(f), call.arguments[1] ?? receiver, receiver];
   const read = sourceReadings(sources, sourceFile, w);
   return boundedReadings(heldByTreeVariable(read)).map((x) => ({ ...x, picks: [] }));
 }
@@ -3069,6 +3065,7 @@ function readingsAt(n: ts.Expression, sourceFile: ts.SourceFile, w: ReadingWalk)
       return reducedReadings(n as ts.CallExpression, callback, sourceFile, w);
     }
     if (reduced !== undefined) return unpicked(arms(reduced));
+    if (m === 'value' && !member.getter && (name === 'reduce' || name === 'map')) return unproven();
     if (m === 'value') return [];
     if (m !== undefined && !ts.isSetAccessorDeclaration(m)) {
       const callable = ts.isMethodDeclaration(m) || ts.isMethodSignature(m);
