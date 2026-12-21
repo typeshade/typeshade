@@ -65,17 +65,9 @@ describe('the hover of a symbol another document declares is the compiler’s (R
   });
 
   const rows: readonly (readonly [what: string, use: Use, text: string])[] = [
-    [
-      'a field of an interface',
-      { needle: 'l.dir', skip: 2 },
-      bare('(property) Light.dir: vec3<f32>'),
-    ],
-    ['a field of a type alias', { needle: 'w.a.x', skip: 2 }, bare('(property) Pair.a: vec2<f32>')],
-    [
-      'a field of a class',
-      { needle: 'r.origin', skip: 2 },
-      bare('(property) Ray.origin: vec3<f32>'),
-    ],
+    ['a field of an interface', { needle: 'l.dir', skip: 2 }, bare('(property) Light.dir: vec3')],
+    ['a field of a type alias', { needle: 'w.a.x', skip: 2 }, bare('(property) Pair.a: vec2')],
+    ['a field of a class', { needle: 'r.origin', skip: 2 }, bare('(property) Ray.origin: vec3')],
     [
       'a field read through an imported binding',
       { needle: 'scene.power', skip: 6, ns: ['lib.scene.power', 10] },
@@ -84,7 +76,7 @@ describe('the hover of a symbol another document declares is the compiler’s (R
     [
       'a function',
       { needle: 'shade(l', skip: 0, ns: ['lib.shade(l', 4] },
-      bare('function shade(n: vec3<f32>, steps: i32): f32'),
+      bare('function shade(n: vec3, steps: i32): f32'),
     ],
     [
       'a function that writes its object parameters',
@@ -104,7 +96,7 @@ describe('the hover of a symbol another document declares is the compiler’s (R
     [
       'a module constant that is a vector',
       { needle: 'AXIS,', skip: 0, ns: ['lib.AXIS,', 4] },
-      bare('const AXIS: vec3<f32>'),
+      bare('const AXIS: vec3'),
     ],
     [
       'a module variable',
@@ -132,14 +124,14 @@ describe('the hover of a symbol another document declares is the compiler’s (R
   it('the declaration in the library reads the same text as the use in the importing file', () => {
     const atDeclaration = (needle: string, skip = 0): string =>
       hoverAt(service, FILES, LIB, needle, skip);
-    expect(atDeclaration('dir: vec3;')).toBe(bare('(property) Light.dir: vec3<f32>'));
-    expect(atDeclaration('a: vec2;')).toBe(bare('(property) Pair.a: vec2<f32>'));
-    expect(atDeclaration('origin: vec3;')).toBe(bare('(property) Ray.origin: vec3<f32>'));
-    expect(atDeclaration('shade(n')).toBe(bare('function shade(n: vec3<f32>, steps: i32): f32'));
+    expect(atDeclaration('dir: vec3;')).toBe(bare('(property) Light.dir: vec3'));
+    expect(atDeclaration('a: vec2;')).toBe(bare('(property) Pair.a: vec2'));
+    expect(atDeclaration('origin: vec3;')).toBe(bare('(property) Ray.origin: vec3'));
+    expect(atDeclaration('shade(n')).toBe(bare('function shade(n: vec3, steps: i32): f32'));
     expect(atDeclaration('bump(v')).toBe(bare('function bump(v: Cell, w: Cell, k: f32): void'));
     expect(atDeclaration('twice<T')).toBe(bare('function twice<T extends f32 | vec3>(x: T): T'));
     expect(atDeclaration('HALF = ')).toBe(bare('const HALF = 0.5 (f32 or f64 where it is read)'));
-    expect(atDeclaration('AXIS = ')).toBe(bare('const AXIS: vec3<f32>'));
+    expect(atDeclaration('AXIS = ')).toBe(bare('const AXIS: vec3'));
     expect(atDeclaration('frame: u32')).toBe(bare('let frame: u32'));
     expect(atDeclaration('tint: override')).toBe(bare('const tint: f32'));
     expect(atDeclaration('scene: uniform')).toBe(
