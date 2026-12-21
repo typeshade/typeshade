@@ -39,14 +39,29 @@ function splitArguments(text: string): string[] {
 }
 
 const HELPERS: Readonly<Record<string, (args: readonly string[]) => string | undefined>> = {
-  VecFor2: () => vectorName('2', ''),
-  VecFor3: () => vectorName('3', ''),
-  VecFor4: () => vectorName('4', ''),
+  VecFor2: () => 'vec2',
+  VecFor3: () => 'vec3',
+  VecFor4: () => 'vec4',
   VecElemOf: (args) => args[args.length - 1],
-  Vec4OfElem: ([elem]) => vectorName('4', elem === 'i32' ? 'i' : elem === 'u32' ? 'u' : ''),
+  Vec4OfElem: ([elem]) => (elem === 'i32' ? 'vec4i' : elem === 'u32' ? 'vec4u' : 'vec4'),
   ScalarOf: ([first]) => first,
   Numeric: () => 'f32',
+  BitcastArg: ([first]) => first,
+  ReadView: ([first]) => first,
+  StorageTexel: ([format]) =>
+    format?.endsWith('uint"') ? 'vec4u' : format?.endsWith('sint"') ? 'vec4i' : 'vec4',
 };
+
+const PLAIN_HELPERS: ReadonlyMap<string, string> = new Map([
+  ['TexelCoord2', 'vec2i'],
+  ['TexelCoord3', 'vec3i'],
+]);
+
+function resolveLiteralConditional(text: string): string {
+  const match = /^"(\w+)" extends "(\w+)" \? ([^:]+?) : ([\s\S]+)$/.exec(text);
+  if (match === null) return text;
+  return match[1] === match[2] ? match[3]! : match[4]!;
+}
 
 function resolveHelpers(text: string): string {
   let out = text;
@@ -59,7 +74,10 @@ function resolveHelpers(text: string): string {
     if (next === out) break;
     out = next;
   }
-  return out.replace(/\bNumeric\b/g, 'f32');
+  return resolveLiteralConditional(out)
+    .replace(/\bNumeric\b/g, 'f32')
+    .replace(/\b(TexelCoord[23])\b/g, (_, name: string) => PLAIN_HELPERS.get(name)!)
+    .replace(/ \| undefined(?=[;}])/g, '');
 }
 
 export function tidyTypeText(text: string): string {
@@ -67,7 +85,7 @@ export function tidyTypeText(text: string): string {
     .replace(/\bvec([234])(f64|[fiub])?\b/g, (_, n: string, s: string | undefined) =>
       vectorName(n, s ?? ''),
     )
-    .replace(/\bmat([234])x([234])\b/g, (_, c: string, r: string) => matrixName(c, r))
+    .replace(/\bmat([234])x([234])(?:<f32>)?/g, (_, c: string, r: string) => matrixName(c, r))
     .replace(/\bnumber\b/g, 'f32')
     .replace(/\bboolean\b/g, 'bool');
 }
@@ -105,6 +123,7 @@ export function firstAdmittedText(
   const declaration = parameter.symbol?.declarations?.find(ts.isTypeParameterDeclaration);
   if (declaration?.default !== undefined) return firstOfTypeNode(checker, declaration.default);
   if (declaration?.constraint === undefined) return undefined;
+  if (declaration.constraint.kind === ts.SyntaxKind.NumberKeyword) return undefined;
   return firstOfTypeNode(checker, declaration.constraint);
 }
 

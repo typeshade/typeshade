@@ -1,7 +1,7 @@
 import ts from 'typescript';
 import type { CompileTsSourceResult } from '../../compiler/ts/source-file.js';
 import { resolveBuiltinRow } from '../../core/builtins/resolve.js';
-import type { ShaderType } from '../../core/ir/types.js';
+import { f32T, i32T, typeEq, u32T, type ShaderType } from '../../core/ir/types.js';
 import { paramName } from '../builtin-signatures.js';
 import { tidyTypeText } from './declared-types.js';
 import { formLine, overloadsSuffix, type Form, type FormParameter } from './forms.js';
@@ -73,25 +73,65 @@ function omitted(form: Form, written: number): readonly FormParameter[] {
   return form.parameters.slice(written).filter((p) => !p.rest);
 }
 
+const LITERAL_TYPES: readonly ShaderType[] = [f32T, i32T, u32T];
+
+const isNumericLiteral = (e: ts.Expression): boolean =>
+  ts.isNumericLiteral(e) || (ts.isPrefixUnaryExpression(e) && ts.isNumericLiteral(e.operand));
+
+function rowAtCall(
+  name: string,
+  call: ts.CallExpression,
+  args: readonly ShaderType[],
+  result: ShaderType,
+): ReturnType<typeof resolveBuiltinRow> {
+  const exact = resolveBuiltinRow(name, args);
+  const open = call.arguments.flatMap((a, i) => (isNumericLiteral(a) ? [i] : []));
+  if (exact !== undefined || open.length === 0 || open.length > 4) return exact;
+  let variants: ShaderType[][] = [[...args]];
+  for (const i of open)
+    variants = variants.flatMap((v) =>
+      LITERAL_TYPES.map((t) => v.map((x, j) => (j === i ? t : x))),
+    );
+  return variants
+    .map((v) => resolveBuiltinRow(name, v))
+    .find((r) => r?.ret !== undefined && typeEq(r.ret, result));
+}
+
+function retyped(
+  args: readonly ShaderType[],
+  call: ts.CallExpression,
+  result: ShaderType,
+): readonly ShaderType[] {
+  if (call.typeArguments === undefined || result.kind !== 'vec') return args;
+  const element: ShaderType = { kind: 'scalar', scalar: result.elem };
+  return args.map((t) => (typeEq(t, f32T) ? element : t));
+}
+
+function withTypeArguments(
+  name: string,
+  call: ts.CallExpression,
+  sourceFile: ts.SourceFile,
+): string {
+  const written = call.typeArguments?.map((t) => t.getText(sourceFile));
+  return written === undefined ? name : `${name}<${written.join(', ')}>`;
+}
+
 export function selectAtCall(
   context: CallContext,
   target: CallTarget,
   call: ts.CallExpression,
 ): SelectedForm | undefined {
   const { checker, sourceFile, analysis } = context;
-  const typeArguments = call.typeArguments?.map((t) => t.getText(sourceFile));
-  const name =
-    typeArguments === undefined ? target.name : `${target.name}<${typeArguments.join(', ')}>`;
+  const name = withTypeArguments(target.name, call, sourceFile);
   const signature = checker.getResolvedSignature(call);
   const resolved =
     signature === undefined || signature.declaration === undefined ? undefined : signature;
   const types = callTypesAt(analysis, sourceFile, call);
-  const lowered =
-    types.result !== undefined && types.args.every((t): t is ShaderType => t !== undefined);
   const spell = (t: ShaderType): string => spellShaderType(t);
-  if (lowered) {
+  if (types.result !== undefined && types.args.every((t): t is ShaderType => t !== undefined)) {
+    const result = types.result;
     const args = types.args as readonly ShaderType[];
-    const row = target.rows ? resolveBuiltinRow(target.name, args) : undefined;
+    const row = target.rows ? rowAtCall(target.name, call, args, result) : undefined;
     if (row !== undefined) {
       const parameters = row.params.map((t, i): FormParameter => ({
         name: paramName(row.row, i),
@@ -99,52 +139,44 @@ export function selectAtCall(
         rest: false,
         optional: false,
       }));
-      const form: Form = {
-        ...(target.forms.find((f) => f.row === row.row) ?? target.forms[0]!),
-        name,
-        parameters,
-        result: spell(types.result!),
-      };
+      const base = target.forms.find((f) => f.row === row.row) ?? target.forms[0]!;
+      const form: Form = { ...base, name, parameters, result: spell(result) };
       return { form, index: indexOfForm(target.forms, undefined, row.row), source: 'compiler' };
     }
-    if (resolved !== undefined) {
-      const index = indexOfForm(target.forms, resolved, undefined);
-      const base = target.forms[index] ?? target.forms[0]!;
-      const form: Form = {
-        ...base,
-        name,
-        parameters: [
-          ...parametersOf(
-            resolved,
-            args.map(spell),
-            resolved.parameters.map((p) => p.name),
-          ),
-          ...omitted(base, args.length),
-        ],
-        result: spell(types.result!),
-      };
-      return { form, index, source: 'compiler' };
-    }
-    return undefined;
+    if (resolved === undefined) return undefined;
+    const index = indexOfForm(target.forms, resolved, undefined);
+    const base = target.forms[index] ?? target.forms[0]!;
+    const form: Form = {
+      ...base,
+      name,
+      parameters: [
+        ...parametersOf(
+          resolved,
+          retyped(args, call, result).map(spell),
+          resolved.parameters.map((p) => p.name),
+        ),
+        ...omitted(base, args.length),
+      ],
+      result: spell(result),
+    };
+    return { form, index, source: 'compiler' };
   }
   if (resolved === undefined) return undefined;
   const index = indexOfForm(target.forms, resolved, undefined);
   const base = target.forms[index] ?? target.forms[0];
   if (base === undefined) return undefined;
-  const form: Form = {
-    ...base,
-    name,
-    parameters: [
-      ...parametersOf(
-        resolved,
-        call.arguments.map((a) => checkerTypeText(checker, a)),
-        resolved.parameters.map((p) => p.name),
-      ),
-      ...omitted(base, call.arguments.length),
-    ],
-    result: tidyTypeText(checker.typeToString(resolved.getReturnType(), call)),
-  };
-  return { form, index, source: 'checker' };
+  const parameters = [
+    ...parametersOf(
+      resolved,
+      call.arguments.map((a) => checkerTypeText(checker, a)),
+      resolved.parameters.map((p) => p.name),
+    ),
+    ...omitted(base, call.arguments.length),
+  ];
+  const result = tidyTypeText(checker.typeToString(resolved.getReturnType(), call));
+  const texts = [result, ...parameters.map((p) => p.type)];
+  if (texts.some((t) => /\bany\b/.test(t))) return undefined;
+  return { form: { ...base, name, parameters, result }, index, source: 'checker' };
 }
 
 export function lineAtCall(

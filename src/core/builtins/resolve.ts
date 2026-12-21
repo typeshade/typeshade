@@ -16,6 +16,7 @@ import type { CoreDefRow } from './coredef-types.js';
 import { claimOf, OVERLAID_COREDEF } from './overlay.js';
 import {
   isTypeshadeScalar,
+  namesOf,
   rowTypes,
   scalarDomain,
   type RowType,
@@ -94,6 +95,7 @@ export function instantiateRowType(
 ): ShaderType | undefined {
   if (t.k === 'void') return voidT;
   const s = (bind[t.s] ?? t.s) as TypeshadeScalar;
+  if (!isTypeshadeScalar(s)) return undefined;
   if (t.k === 'scalar') return { kind: 'scalar', scalar: s };
   if (t.k === 'vec') return { kind: 'vec', n: Number(bind[t.n] ?? t.n) as 2 | 3 | 4, elem: s };
   if (t.k === 'casResult' && (s === 'u32' || s === 'i32')) return casResultT(s);
@@ -158,7 +160,13 @@ export function admittedTypes(row: CoreDefRow): Readonly<Record<string, readonly
 }
 
 export function firstAdmittedBind(row: CoreDefRow): Readonly<Record<string, string>> {
-  return Object.fromEntries(
+  const bind: Record<string, string> = Object.fromEntries(
     Object.entries(admittedTypes(row)).map(([name, admitted]) => [name, admitted[0] ?? 'f32']),
   );
+  const types = rowTypes(row);
+  for (const name of [...(types?.params ?? []), ...(types ? [types.ret] : [])].flatMap(namesOf)) {
+    const domain = name in row.implicit ? [] : scalarDomain(name, COREDEF.matchers);
+    if (!isTypeshadeScalar(name) && domain.length > 0) bind[name] = domain[0]!;
+  }
+  return bind;
 }

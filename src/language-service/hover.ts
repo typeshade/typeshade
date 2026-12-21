@@ -37,7 +37,7 @@ import {
   implementationsOf,
   type ImportedSymbol,
 } from './hover/symbol-lookup.js';
-import { builtinName } from './hover/builtin-hover.js';
+import { builtinNameAtNode } from './hover/builtin-hover.js';
 import { earlyHoverName } from './hover/early-name.js';
 import type { HoverName } from './hover/name-model.js';
 import { renderHoverName } from './hover/render-name.js';
@@ -226,17 +226,9 @@ export function getHover(
 
   const quickInfo = languageService.getQuickInfoAtPosition(uri, offset);
   if (!quickInfo) return undefined;
-  const builtinSymbol = ts.isIdentifier(node)
-    ? languageService.getProgram()?.getTypeChecker().getSymbolAtLocation(node)
+  const builtin = ts.isIdentifier(node)
+    ? builtinNameAtNode(languageService, sourceFile, analysis, node)
     : undefined;
-  const builtin =
-    builtinSymbol === undefined
-      ? undefined
-      : builtinName(
-          { checker: languageService.getProgram()!.getTypeChecker(), sourceFile },
-          builtinSymbol,
-          { node, analysis },
-        );
   if (builtin !== undefined) {
     return {
       contents: renderHoverName(builtin),

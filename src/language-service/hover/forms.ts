@@ -141,6 +141,7 @@ function distinct(forms: readonly Form[]): readonly Form[] {
   const seen = new Set<string>();
   return forms.filter((f) => {
     const key = formLine(f);
+    if (key.includes(' infer ')) return false;
     if (seen.has(key)) return false;
     seen.add(key);
     return true;

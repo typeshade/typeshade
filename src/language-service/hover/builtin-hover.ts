@@ -64,3 +64,16 @@ function builtinNameAt(
   );
   return { signature, facts: [], ...docs };
 }
+
+export function builtinNameAtNode(
+  languageService: ts.LanguageService,
+  sourceFile: ts.SourceFile,
+  analysis: CompileTsSourceResult,
+  node: ts.Identifier,
+): HoverName | undefined {
+  const checker = languageService.getProgram()?.getTypeChecker();
+  const symbol = checker?.getSymbolAtLocation(node);
+  return checker === undefined || symbol === undefined
+    ? undefined
+    : builtinName({ checker, sourceFile }, symbol, { node, analysis });
+}

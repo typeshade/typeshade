@@ -217,7 +217,7 @@ describe('a Math member the compiler expands, and atan(y, x), is written one way
     ['Math.expm1(x)', 'expm1', 'expm1(x: f32): f32', 'minus 1'],
     ['Math.cbrt(x)', 'cbrt', 'cbrt(x: f32): f32', 'cube root'],
     ['Math.hypot(x, y)', 'hypot', 'hypot(a: f32, b: f32, c?: f32): f32', 'Euclidean length'],
-    ['Math.hypot(x, y, z)', 'hypot', 'hypot(a: f32, b: f32, c?: f32): f32', 'Euclidean length'],
+    ['Math.hypot(x, y, z)', 'hypot', 'hypot(a: f32, b: f32, c: f32): f32', 'Euclidean length'],
     ['Math.hypot(3, 4)', 'hypot', 'hypot(a: f32, b: f32, c?: f32): f32', 'Euclidean length'],
     ['Math.atan(y, x)', 'atan', 'atan(y: f32, x: f32): f32', 'using the signs of both arguments'],
     ['Math.atan(x)', 'atan', 'atan(x: f32): f32', 'arctangent of `x`'],
