@@ -128,540 +128,270 @@ ignorePatterns = [
 [[lint.overrides]]
 files = ['src/core/*.ts']
 excludeFiles = ['**/*.test.ts']
-rules = { "no-restricted-imports" = [
-  "error",
-  { patterns = [
-    { regex = '^(\.\./){1}(?!(core)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `core` may import no other directory. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' },
-  ] },
-] }
+rules = { "no-restricted-imports" = ["error", { patterns = [{ regex = '^(\.\./){1}(?!(core)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `core` may import no other directory. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' }] }] }
 
 [[lint.overrides]]
 files = ['src/core/*/*.ts']
 excludeFiles = ['**/*.test.ts']
-rules = { "no-restricted-imports" = [
-  "error",
-  { patterns = [
-    { regex = '^(\.\./){2}(?!(core)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `core` may import no other directory. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' },
-  ] },
-] }
+rules = { "no-restricted-imports" = ["error", { patterns = [{ regex = '^(\.\./){2}(?!(core)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `core` may import no other directory. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' }] }] }
 
 [[lint.overrides]]
 files = ['src/core/*/*/*.ts']
 excludeFiles = ['**/*.test.ts']
-rules = { "no-restricted-imports" = [
-  "error",
-  { patterns = [
-    { regex = '^(\.\./){3}(?!(core)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `core` may import no other directory. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' },
-  ] },
-] }
+rules = { "no-restricted-imports" = ["error", { patterns = [{ regex = '^(\.\./){3}(?!(core)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `core` may import no other directory. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' }] }] }
 
 [[lint.overrides]]
 files = ['src/core/*/*/*/*.ts']
 excludeFiles = ['**/*.test.ts']
-rules = { "no-restricted-imports" = [
-  "error",
-  { patterns = [
-    { regex = '^(\.\./){4}(?!(core)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `core` may import no other directory. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' },
-  ] },
-] }
+rules = { "no-restricted-imports" = ["error", { patterns = [{ regex = '^(\.\./){4}(?!(core)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `core` may import no other directory. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' }] }] }
 
 [[lint.overrides]]
 files = ['src/core/*/*/*/*/*.ts']
 excludeFiles = ['**/*.test.ts']
-rules = { "no-restricted-imports" = [
-  "error",
-  { patterns = [
-    { regex = '^(\.\./){5}(?!(core)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `core` may import no other directory. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' },
-  ] },
-] }
+rules = { "no-restricted-imports" = ["error", { patterns = [{ regex = '^(\.\./){5}(?!(core)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `core` may import no other directory. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' }] }] }
 
 [[lint.overrides]]
 files = ['src/core/*/*/*/*/*/*.ts']
 excludeFiles = ['**/*.test.ts']
-rules = { "no-restricted-imports" = [
-  "error",
-  { patterns = [
-    { regex = '^(\.\./){6}(?!(core)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `core` may import no other directory. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' },
-  ] },
-] }
+rules = { "no-restricted-imports" = ["error", { patterns = [{ regex = '^(\.\./){6}(?!(core)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `core` may import no other directory. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' }] }] }
 
 [[lint.overrides]]
 files = ['src/rhi/*.ts']
 excludeFiles = ['**/*.test.ts']
-rules = { "no-restricted-imports" = [
-  "error",
-  { patterns = [
-    { regex = '^(\.\./){1}(?!(rhi|core)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `rhi` may import `core`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' },
-  ] },
-] }
+rules = { "no-restricted-imports" = ["error", { patterns = [{ regex = '^(\.\./){1}(?!(rhi|core)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `rhi` may import `core`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' }] }] }
 
 [[lint.overrides]]
 files = ['src/rhi/*/*.ts']
 excludeFiles = ['**/*.test.ts']
-rules = { "no-restricted-imports" = [
-  "error",
-  { patterns = [
-    { regex = '^(\.\./){2}(?!(rhi|core)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `rhi` may import `core`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' },
-  ] },
-] }
+rules = { "no-restricted-imports" = ["error", { patterns = [{ regex = '^(\.\./){2}(?!(rhi|core)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `rhi` may import `core`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' }] }] }
 
 [[lint.overrides]]
 files = ['src/rhi/*/*/*.ts']
 excludeFiles = ['**/*.test.ts']
-rules = { "no-restricted-imports" = [
-  "error",
-  { patterns = [
-    { regex = '^(\.\./){3}(?!(rhi|core)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `rhi` may import `core`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' },
-  ] },
-] }
+rules = { "no-restricted-imports" = ["error", { patterns = [{ regex = '^(\.\./){3}(?!(rhi|core)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `rhi` may import `core`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' }] }] }
 
 [[lint.overrides]]
 files = ['src/rhi/*/*/*/*.ts']
 excludeFiles = ['**/*.test.ts']
-rules = { "no-restricted-imports" = [
-  "error",
-  { patterns = [
-    { regex = '^(\.\./){4}(?!(rhi|core)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `rhi` may import `core`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' },
-  ] },
-] }
+rules = { "no-restricted-imports" = ["error", { patterns = [{ regex = '^(\.\./){4}(?!(rhi|core)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `rhi` may import `core`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' }] }] }
 
 [[lint.overrides]]
 files = ['src/rhi/*/*/*/*/*.ts']
 excludeFiles = ['**/*.test.ts']
-rules = { "no-restricted-imports" = [
-  "error",
-  { patterns = [
-    { regex = '^(\.\./){5}(?!(rhi|core)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `rhi` may import `core`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' },
-  ] },
-] }
+rules = { "no-restricted-imports" = ["error", { patterns = [{ regex = '^(\.\./){5}(?!(rhi|core)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `rhi` may import `core`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' }] }] }
 
 [[lint.overrides]]
 files = ['src/rhi/*/*/*/*/*/*.ts']
 excludeFiles = ['**/*.test.ts']
-rules = { "no-restricted-imports" = [
-  "error",
-  { patterns = [
-    { regex = '^(\.\./){6}(?!(rhi|core)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `rhi` may import `core`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' },
-  ] },
-] }
+rules = { "no-restricted-imports" = ["error", { patterns = [{ regex = '^(\.\./){6}(?!(rhi|core)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `rhi` may import `core`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' }] }] }
 
 [[lint.overrides]]
 files = ['src/compiler/*.ts']
 excludeFiles = ['**/*.test.ts']
-rules = { "no-restricted-imports" = [
-  "error",
-  { patterns = [
-    { regex = '^(\.\./){1}(?!(compiler|core)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `compiler` may import `core`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' },
-  ] },
-] }
+rules = { "no-restricted-imports" = ["error", { patterns = [{ regex = '^(\.\./){1}(?!(compiler|core)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `compiler` may import `core`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' }] }] }
 
 [[lint.overrides]]
 files = ['src/compiler/*/*.ts']
 excludeFiles = ['**/*.test.ts']
-rules = { "no-restricted-imports" = [
-  "error",
-  { patterns = [
-    { regex = '^(\.\./){2}(?!(compiler|core)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `compiler` may import `core`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' },
-  ] },
-] }
+rules = { "no-restricted-imports" = ["error", { patterns = [{ regex = '^(\.\./){2}(?!(compiler|core)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `compiler` may import `core`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' }] }] }
 
 [[lint.overrides]]
 files = ['src/compiler/*/*/*.ts']
 excludeFiles = ['**/*.test.ts']
-rules = { "no-restricted-imports" = [
-  "error",
-  { patterns = [
-    { regex = '^(\.\./){3}(?!(compiler|core)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `compiler` may import `core`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' },
-  ] },
-] }
+rules = { "no-restricted-imports" = ["error", { patterns = [{ regex = '^(\.\./){3}(?!(compiler|core)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `compiler` may import `core`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' }] }] }
 
 [[lint.overrides]]
 files = ['src/compiler/*/*/*/*.ts']
 excludeFiles = ['**/*.test.ts']
-rules = { "no-restricted-imports" = [
-  "error",
-  { patterns = [
-    { regex = '^(\.\./){4}(?!(compiler|core)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `compiler` may import `core`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' },
-  ] },
-] }
+rules = { "no-restricted-imports" = ["error", { patterns = [{ regex = '^(\.\./){4}(?!(compiler|core)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `compiler` may import `core`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' }] }] }
 
 [[lint.overrides]]
 files = ['src/compiler/*/*/*/*/*.ts']
 excludeFiles = ['**/*.test.ts']
-rules = { "no-restricted-imports" = [
-  "error",
-  { patterns = [
-    { regex = '^(\.\./){5}(?!(compiler|core)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `compiler` may import `core`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' },
-  ] },
-] }
+rules = { "no-restricted-imports" = ["error", { patterns = [{ regex = '^(\.\./){5}(?!(compiler|core)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `compiler` may import `core`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' }] }] }
 
 [[lint.overrides]]
 files = ['src/compiler/*/*/*/*/*/*.ts']
 excludeFiles = ['**/*.test.ts']
-rules = { "no-restricted-imports" = [
-  "error",
-  { patterns = [
-    { regex = '^(\.\./){6}(?!(compiler|core)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `compiler` may import `core`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' },
-  ] },
-] }
+rules = { "no-restricted-imports" = ["error", { patterns = [{ regex = '^(\.\./){6}(?!(compiler|core)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `compiler` may import `core`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' }] }] }
 
 [[lint.overrides]]
 files = ['src/runtime/*.ts']
 excludeFiles = ['**/*.test.ts']
-rules = { "no-restricted-imports" = [
-  "error",
-  { patterns = [
-    { regex = '^(\.\./){1}(?!(runtime|core|rhi)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `runtime` may import `core`, `rhi`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' },
-  ] },
-] }
+rules = { "no-restricted-imports" = ["error", { patterns = [{ regex = '^(\.\./){1}(?!(runtime|core|rhi)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `runtime` may import `core`, `rhi`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' }] }] }
 
 [[lint.overrides]]
 files = ['src/runtime/*/*.ts']
 excludeFiles = ['**/*.test.ts']
-rules = { "no-restricted-imports" = [
-  "error",
-  { patterns = [
-    { regex = '^(\.\./){2}(?!(runtime|core|rhi)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `runtime` may import `core`, `rhi`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' },
-  ] },
-] }
+rules = { "no-restricted-imports" = ["error", { patterns = [{ regex = '^(\.\./){2}(?!(runtime|core|rhi)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `runtime` may import `core`, `rhi`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' }] }] }
 
 [[lint.overrides]]
 files = ['src/runtime/*/*/*.ts']
 excludeFiles = ['**/*.test.ts']
-rules = { "no-restricted-imports" = [
-  "error",
-  { patterns = [
-    { regex = '^(\.\./){3}(?!(runtime|core|rhi)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `runtime` may import `core`, `rhi`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' },
-  ] },
-] }
+rules = { "no-restricted-imports" = ["error", { patterns = [{ regex = '^(\.\./){3}(?!(runtime|core|rhi)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `runtime` may import `core`, `rhi`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' }] }] }
 
 [[lint.overrides]]
 files = ['src/runtime/*/*/*/*.ts']
 excludeFiles = ['**/*.test.ts']
-rules = { "no-restricted-imports" = [
-  "error",
-  { patterns = [
-    { regex = '^(\.\./){4}(?!(runtime|core|rhi)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `runtime` may import `core`, `rhi`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' },
-  ] },
-] }
+rules = { "no-restricted-imports" = ["error", { patterns = [{ regex = '^(\.\./){4}(?!(runtime|core|rhi)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `runtime` may import `core`, `rhi`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' }] }] }
 
 [[lint.overrides]]
 files = ['src/runtime/*/*/*/*/*.ts']
 excludeFiles = ['**/*.test.ts']
-rules = { "no-restricted-imports" = [
-  "error",
-  { patterns = [
-    { regex = '^(\.\./){5}(?!(runtime|core|rhi)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `runtime` may import `core`, `rhi`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' },
-  ] },
-] }
+rules = { "no-restricted-imports" = ["error", { patterns = [{ regex = '^(\.\./){5}(?!(runtime|core|rhi)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `runtime` may import `core`, `rhi`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' }] }] }
 
 [[lint.overrides]]
 files = ['src/runtime/*/*/*/*/*/*.ts']
 excludeFiles = ['**/*.test.ts']
-rules = { "no-restricted-imports" = [
-  "error",
-  { patterns = [
-    { regex = '^(\.\./){6}(?!(runtime|core|rhi)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `runtime` may import `core`, `rhi`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' },
-  ] },
-] }
+rules = { "no-restricted-imports" = ["error", { patterns = [{ regex = '^(\.\./){6}(?!(runtime|core|rhi)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `runtime` may import `core`, `rhi`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' }] }] }
 
 [[lint.overrides]]
 files = ['src/language-service/*.ts']
 excludeFiles = ['**/*.test.ts']
-rules = { "no-restricted-imports" = [
-  "error",
-  { patterns = [
-    { regex = '^(\.\./){1}(?!(language-service|core|compiler)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `language-service` may import `core`, `compiler`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' },
-  ] },
-] }
+rules = { "no-restricted-imports" = ["error", { patterns = [{ regex = '^(\.\./){1}(?!(language-service|core|compiler)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `language-service` may import `core`, `compiler`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' }] }] }
 
 [[lint.overrides]]
 files = ['src/language-service/*/*.ts']
 excludeFiles = ['**/*.test.ts']
-rules = { "no-restricted-imports" = [
-  "error",
-  { patterns = [
-    { regex = '^(\.\./){2}(?!(language-service|core|compiler)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `language-service` may import `core`, `compiler`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' },
-  ] },
-] }
+rules = { "no-restricted-imports" = ["error", { patterns = [{ regex = '^(\.\./){2}(?!(language-service|core|compiler)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `language-service` may import `core`, `compiler`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' }] }] }
 
 [[lint.overrides]]
 files = ['src/language-service/*/*/*.ts']
 excludeFiles = ['**/*.test.ts']
-rules = { "no-restricted-imports" = [
-  "error",
-  { patterns = [
-    { regex = '^(\.\./){3}(?!(language-service|core|compiler)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `language-service` may import `core`, `compiler`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' },
-  ] },
-] }
+rules = { "no-restricted-imports" = ["error", { patterns = [{ regex = '^(\.\./){3}(?!(language-service|core|compiler)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `language-service` may import `core`, `compiler`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' }] }] }
 
 [[lint.overrides]]
 files = ['src/language-service/*/*/*/*.ts']
 excludeFiles = ['**/*.test.ts']
-rules = { "no-restricted-imports" = [
-  "error",
-  { patterns = [
-    { regex = '^(\.\./){4}(?!(language-service|core|compiler)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `language-service` may import `core`, `compiler`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' },
-  ] },
-] }
+rules = { "no-restricted-imports" = ["error", { patterns = [{ regex = '^(\.\./){4}(?!(language-service|core|compiler)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `language-service` may import `core`, `compiler`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' }] }] }
 
 [[lint.overrides]]
 files = ['src/language-service/*/*/*/*/*.ts']
 excludeFiles = ['**/*.test.ts']
-rules = { "no-restricted-imports" = [
-  "error",
-  { patterns = [
-    { regex = '^(\.\./){5}(?!(language-service|core|compiler)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `language-service` may import `core`, `compiler`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' },
-  ] },
-] }
+rules = { "no-restricted-imports" = ["error", { patterns = [{ regex = '^(\.\./){5}(?!(language-service|core|compiler)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `language-service` may import `core`, `compiler`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' }] }] }
 
 [[lint.overrides]]
 files = ['src/language-service/*/*/*/*/*/*.ts']
 excludeFiles = ['**/*.test.ts']
-rules = { "no-restricted-imports" = [
-  "error",
-  { patterns = [
-    { regex = '^(\.\./){6}(?!(language-service|core|compiler)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `language-service` may import `core`, `compiler`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' },
-  ] },
-] }
+rules = { "no-restricted-imports" = ["error", { patterns = [{ regex = '^(\.\./){6}(?!(language-service|core|compiler)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `language-service` may import `core`, `compiler`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' }] }] }
 
 [[lint.overrides]]
 files = ['src/debug/*.ts']
 excludeFiles = ['**/*.test.ts']
-rules = { "no-restricted-imports" = [
-  "error",
-  { patterns = [
-    { regex = '^(\.\./){1}(?!(debug|core|compiler)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `debug` may import `core`, `compiler`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' },
-  ] },
-] }
+rules = { "no-restricted-imports" = ["error", { patterns = [{ regex = '^(\.\./){1}(?!(debug|core|compiler)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `debug` may import `core`, `compiler`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' }] }] }
 
 [[lint.overrides]]
 files = ['src/debug/*/*.ts']
 excludeFiles = ['**/*.test.ts']
-rules = { "no-restricted-imports" = [
-  "error",
-  { patterns = [
-    { regex = '^(\.\./){2}(?!(debug|core|compiler)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `debug` may import `core`, `compiler`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' },
-  ] },
-] }
+rules = { "no-restricted-imports" = ["error", { patterns = [{ regex = '^(\.\./){2}(?!(debug|core|compiler)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `debug` may import `core`, `compiler`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' }] }] }
 
 [[lint.overrides]]
 files = ['src/debug/*/*/*.ts']
 excludeFiles = ['**/*.test.ts']
-rules = { "no-restricted-imports" = [
-  "error",
-  { patterns = [
-    { regex = '^(\.\./){3}(?!(debug|core|compiler)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `debug` may import `core`, `compiler`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' },
-  ] },
-] }
+rules = { "no-restricted-imports" = ["error", { patterns = [{ regex = '^(\.\./){3}(?!(debug|core|compiler)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `debug` may import `core`, `compiler`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' }] }] }
 
 [[lint.overrides]]
 files = ['src/debug/*/*/*/*.ts']
 excludeFiles = ['**/*.test.ts']
-rules = { "no-restricted-imports" = [
-  "error",
-  { patterns = [
-    { regex = '^(\.\./){4}(?!(debug|core|compiler)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `debug` may import `core`, `compiler`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' },
-  ] },
-] }
+rules = { "no-restricted-imports" = ["error", { patterns = [{ regex = '^(\.\./){4}(?!(debug|core|compiler)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `debug` may import `core`, `compiler`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' }] }] }
 
 [[lint.overrides]]
 files = ['src/debug/*/*/*/*/*.ts']
 excludeFiles = ['**/*.test.ts']
-rules = { "no-restricted-imports" = [
-  "error",
-  { patterns = [
-    { regex = '^(\.\./){5}(?!(debug|core|compiler)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `debug` may import `core`, `compiler`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' },
-  ] },
-] }
+rules = { "no-restricted-imports" = ["error", { patterns = [{ regex = '^(\.\./){5}(?!(debug|core|compiler)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `debug` may import `core`, `compiler`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' }] }] }
 
 [[lint.overrides]]
 files = ['src/debug/*/*/*/*/*/*.ts']
 excludeFiles = ['**/*.test.ts']
-rules = { "no-restricted-imports" = [
-  "error",
-  { patterns = [
-    { regex = '^(\.\./){6}(?!(debug|core|compiler)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `debug` may import `core`, `compiler`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' },
-  ] },
-] }
+rules = { "no-restricted-imports" = ["error", { patterns = [{ regex = '^(\.\./){6}(?!(debug|core|compiler)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `debug` may import `core`, `compiler`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' }] }] }
 
 [[lint.overrides]]
 files = ['src/algorithms/*.ts']
 excludeFiles = ['**/*.test.ts']
-rules = { "no-restricted-imports" = [
-  "error",
-  { patterns = [
-    { regex = '^(\.\./){1}(?!(algorithms|core|runtime)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `algorithms` may import `core`, `runtime`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' },
-  ] },
-] }
+rules = { "no-restricted-imports" = ["error", { patterns = [{ regex = '^(\.\./){1}(?!(algorithms|core|runtime)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `algorithms` may import `core`, `runtime`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' }] }] }
 
 [[lint.overrides]]
 files = ['src/algorithms/*/*.ts']
 excludeFiles = ['**/*.test.ts']
-rules = { "no-restricted-imports" = [
-  "error",
-  { patterns = [
-    { regex = '^(\.\./){2}(?!(algorithms|core|runtime)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `algorithms` may import `core`, `runtime`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' },
-  ] },
-] }
+rules = { "no-restricted-imports" = ["error", { patterns = [{ regex = '^(\.\./){2}(?!(algorithms|core|runtime)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `algorithms` may import `core`, `runtime`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' }] }] }
 
 [[lint.overrides]]
 files = ['src/algorithms/*/*/*.ts']
 excludeFiles = ['**/*.test.ts']
-rules = { "no-restricted-imports" = [
-  "error",
-  { patterns = [
-    { regex = '^(\.\./){3}(?!(algorithms|core|runtime)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `algorithms` may import `core`, `runtime`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' },
-  ] },
-] }
+rules = { "no-restricted-imports" = ["error", { patterns = [{ regex = '^(\.\./){3}(?!(algorithms|core|runtime)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `algorithms` may import `core`, `runtime`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' }] }] }
 
 [[lint.overrides]]
 files = ['src/algorithms/*/*/*/*.ts']
 excludeFiles = ['**/*.test.ts']
-rules = { "no-restricted-imports" = [
-  "error",
-  { patterns = [
-    { regex = '^(\.\./){4}(?!(algorithms|core|runtime)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `algorithms` may import `core`, `runtime`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' },
-  ] },
-] }
+rules = { "no-restricted-imports" = ["error", { patterns = [{ regex = '^(\.\./){4}(?!(algorithms|core|runtime)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `algorithms` may import `core`, `runtime`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' }] }] }
 
 [[lint.overrides]]
 files = ['src/algorithms/*/*/*/*/*.ts']
 excludeFiles = ['**/*.test.ts']
-rules = { "no-restricted-imports" = [
-  "error",
-  { patterns = [
-    { regex = '^(\.\./){5}(?!(algorithms|core|runtime)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `algorithms` may import `core`, `runtime`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' },
-  ] },
-] }
+rules = { "no-restricted-imports" = ["error", { patterns = [{ regex = '^(\.\./){5}(?!(algorithms|core|runtime)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `algorithms` may import `core`, `runtime`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' }] }] }
 
 [[lint.overrides]]
 files = ['src/algorithms/*/*/*/*/*/*.ts']
 excludeFiles = ['**/*.test.ts']
-rules = { "no-restricted-imports" = [
-  "error",
-  { patterns = [
-    { regex = '^(\.\./){6}(?!(algorithms|core|runtime)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `algorithms` may import `core`, `runtime`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' },
-  ] },
-] }
+rules = { "no-restricted-imports" = ["error", { patterns = [{ regex = '^(\.\./){6}(?!(algorithms|core|runtime)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `algorithms` may import `core`, `runtime`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' }] }] }
 
 [[lint.overrides]]
 files = ['src/random/*.ts']
 excludeFiles = ['**/*.test.ts']
-rules = { "no-restricted-imports" = [
-  "error",
-  { patterns = [
-    { regex = '^(\.\./){1}(?!(random|core|runtime)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `random` may import `core`, `runtime`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' },
-  ] },
-] }
+rules = { "no-restricted-imports" = ["error", { patterns = [{ regex = '^(\.\./){1}(?!(random|core|runtime)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `random` may import `core`, `runtime`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' }] }] }
 
 [[lint.overrides]]
 files = ['src/random/*/*.ts']
 excludeFiles = ['**/*.test.ts']
-rules = { "no-restricted-imports" = [
-  "error",
-  { patterns = [
-    { regex = '^(\.\./){2}(?!(random|core|runtime)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `random` may import `core`, `runtime`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' },
-  ] },
-] }
+rules = { "no-restricted-imports" = ["error", { patterns = [{ regex = '^(\.\./){2}(?!(random|core|runtime)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `random` may import `core`, `runtime`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' }] }] }
 
 [[lint.overrides]]
 files = ['src/random/*/*/*.ts']
 excludeFiles = ['**/*.test.ts']
-rules = { "no-restricted-imports" = [
-  "error",
-  { patterns = [
-    { regex = '^(\.\./){3}(?!(random|core|runtime)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `random` may import `core`, `runtime`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' },
-  ] },
-] }
+rules = { "no-restricted-imports" = ["error", { patterns = [{ regex = '^(\.\./){3}(?!(random|core|runtime)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `random` may import `core`, `runtime`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' }] }] }
 
 [[lint.overrides]]
 files = ['src/random/*/*/*/*.ts']
 excludeFiles = ['**/*.test.ts']
-rules = { "no-restricted-imports" = [
-  "error",
-  { patterns = [
-    { regex = '^(\.\./){4}(?!(random|core|runtime)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `random` may import `core`, `runtime`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' },
-  ] },
-] }
+rules = { "no-restricted-imports" = ["error", { patterns = [{ regex = '^(\.\./){4}(?!(random|core|runtime)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `random` may import `core`, `runtime`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' }] }] }
 
 [[lint.overrides]]
 files = ['src/random/*/*/*/*/*.ts']
 excludeFiles = ['**/*.test.ts']
-rules = { "no-restricted-imports" = [
-  "error",
-  { patterns = [
-    { regex = '^(\.\./){5}(?!(random|core|runtime)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `random` may import `core`, `runtime`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' },
-  ] },
-] }
+rules = { "no-restricted-imports" = ["error", { patterns = [{ regex = '^(\.\./){5}(?!(random|core|runtime)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `random` may import `core`, `runtime`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' }] }] }
 
 [[lint.overrides]]
 files = ['src/random/*/*/*/*/*/*.ts']
 excludeFiles = ['**/*.test.ts']
-rules = { "no-restricted-imports" = [
-  "error",
-  { patterns = [
-    { regex = '^(\.\./){6}(?!(random|core|runtime)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `random` may import `core`, `runtime`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' },
-  ] },
-] }
+rules = { "no-restricted-imports" = ["error", { patterns = [{ regex = '^(\.\./){6}(?!(random|core|runtime)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `random` may import `core`, `runtime`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' }] }] }
 
 [[lint.overrides]]
 files = ['src/cli/*.ts']
 excludeFiles = ['**/*.test.ts']
-rules = { "no-restricted-imports" = [
-  "error",
-  { patterns = [
-    { regex = '^(\.\./){1}(?!(cli|core|compiler|language-service|runtime)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `cli` may import `core`, `compiler`, `language-service`, `runtime`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' },
-  ] },
-] }
+rules = { "no-restricted-imports" = ["error", { patterns = [{ regex = '^(\.\./){1}(?!(cli|core|compiler|language-service|runtime)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `cli` may import `core`, `compiler`, `language-service`, `runtime`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' }] }] }
 
 [[lint.overrides]]
 files = ['src/cli/*/*.ts']
 excludeFiles = ['**/*.test.ts']
-rules = { "no-restricted-imports" = [
-  "error",
-  { patterns = [
-    { regex = '^(\.\./){2}(?!(cli|core|compiler|language-service|runtime)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `cli` may import `core`, `compiler`, `language-service`, `runtime`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' },
-  ] },
-] }
+rules = { "no-restricted-imports" = ["error", { patterns = [{ regex = '^(\.\./){2}(?!(cli|core|compiler|language-service|runtime)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `cli` may import `core`, `compiler`, `language-service`, `runtime`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' }] }] }
 
 [[lint.overrides]]
 files = ['src/cli/*/*/*.ts']
 excludeFiles = ['**/*.test.ts']
-rules = { "no-restricted-imports" = [
-  "error",
-  { patterns = [
-    { regex = '^(\.\./){3}(?!(cli|core|compiler|language-service|runtime)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `cli` may import `core`, `compiler`, `language-service`, `runtime`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' },
-  ] },
-] }
+rules = { "no-restricted-imports" = ["error", { patterns = [{ regex = '^(\.\./){3}(?!(cli|core|compiler|language-service|runtime)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `cli` may import `core`, `compiler`, `language-service`, `runtime`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' }] }] }
 
 [[lint.overrides]]
 files = ['src/cli/*/*/*/*.ts']
 excludeFiles = ['**/*.test.ts']
-rules = { "no-restricted-imports" = [
-  "error",
-  { patterns = [
-    { regex = '^(\.\./){4}(?!(cli|core|compiler|language-service|runtime)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `cli` may import `core`, `compiler`, `language-service`, `runtime`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' },
-  ] },
-] }
+rules = { "no-restricted-imports" = ["error", { patterns = [{ regex = '^(\.\./){4}(?!(cli|core|compiler|language-service|runtime)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `cli` may import `core`, `compiler`, `language-service`, `runtime`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' }] }] }
 
 [[lint.overrides]]
 files = ['src/cli/*/*/*/*/*.ts']
 excludeFiles = ['**/*.test.ts']
-rules = { "no-restricted-imports" = [
-  "error",
-  { patterns = [
-    { regex = '^(\.\./){5}(?!(cli|core|compiler|language-service|runtime)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `cli` may import `core`, `compiler`, `language-service`, `runtime`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' },
-  ] },
-] }
+rules = { "no-restricted-imports" = ["error", { patterns = [{ regex = '^(\.\./){5}(?!(cli|core|compiler|language-service|runtime)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `cli` may import `core`, `compiler`, `language-service`, `runtime`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' }] }] }
 
 [[lint.overrides]]
 files = ['src/cli/*/*/*/*/*/*.ts']
 excludeFiles = ['**/*.test.ts']
-rules = { "no-restricted-imports" = [
-  "error",
-  { patterns = [
-    { regex = '^(\.\./){6}(?!(cli|core|compiler|language-service|runtime)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `cli` may import `core`, `compiler`, `language-service`, `runtime`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' },
-  ] },
-] }
+rules = { "no-restricted-imports" = ["error", { patterns = [{ regex = '^(\.\./){6}(?!(cli|core|compiler|language-service|runtime)/)[^./][^/]*/', message = 'This import goes against the layer order of scripts/code-shape/layer-order.json: `cli` may import `core`, `compiler`, `language-service`, `runtime`. Move the code that both sides need into the lower layer, or move this file into the layer its imports belong to.' }] }] }
 # END layer-order overrides
