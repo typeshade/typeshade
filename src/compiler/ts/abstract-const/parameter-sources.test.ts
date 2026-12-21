@@ -1,0 +1,81 @@
+import { describe, expect, it } from 'vitest';
+import { bothRefuse, bothTake } from '../../../testing/both-halves.js';
+
+const program = (top: string, body: string): string => `"use typeshade";
+${top}
+
+@fragment
+export function fs(p: builtin<"position">): location<0, vec4> {
+	${body}
+	return vec4(f32(acc), 0., 0., 1.);
+}
+`;
+
+const WRAPS = (name: string, edit: string): string =>
+  `"${name}" is 3000000000 on its u32 bits and -1294967296 in TypeScript, so the "f32()" does not say which value it means. Write "${edit}" for the ${edit.startsWith('i32') ? 'i32' : 'u32'} value.`;
+
+describe('issue 2384: an untyped parameter carries the origin of its arguments (Rule 5.1)', () => {
+  it.each([
+    ['a function declaration', 'function id(x) { return x; }', 'id'],
+    ['a const arrow function', 'const id = (x) => x;', 'id'],
+    ['a parameter copied to a local', 'function id(x) { const y = x; return y; }', 'id'],
+    ['a parameter typed by its own type parameter', 'function id<T>(x: T) { return x; }', 'id'],
+  ])('refuses %s in both halves', (_name, top, callee) => {
+    bothRefuse(
+      program(top, `const acc = ${callee}(3000000000 | 0);`),
+      'TS8003',
+      WRAPS('acc', `const acc: u32 = ${callee}(3000000000 | 0)`),
+    );
+  });
+
+  it('refuses a use inside the callee in both halves', () => {
+    bothRefuse(
+      program('function k(x) { return f32(x); }', 'const acc = k(3000000000 | 0);'),
+      'TS8003',
+      WRAPS('x', 'i32(x)'),
+    );
+  });
+
+  it('refuses a write of the constant into an untyped parameter in both halves', () => {
+    bothRefuse(
+      program('function w(x) { x = 3000000000 | 0; return x; }', 'const acc = w(u32(1));'),
+      'TS8003',
+      WRAPS('acc', 'const acc: u32 = w(u32(1))'),
+    );
+  });
+
+  it('reads the local arrow that shadows a function of the same name in both halves', () => {
+    bothRefuse(
+      program('function f(x) { return 0.; }', 'const f = (x) => x; const acc = f(3000000000 | 0);'),
+      'TS8003',
+      WRAPS('acc', 'const acc: u32 = f(3000000000 | 0)'),
+    );
+  });
+
+  it('refuses an untyped method parameter in a file that holds the constant in both halves', () => {
+    bothRefuse(
+      program(
+        'class C { m(x) { return x; } }',
+        'const c = new C(); const acc = c.m(3000000000 | 0);',
+      ),
+      'TS8003',
+      'The compiler cannot prove that the u32 bits and the TypeScript value of "acc" agree, so the "f32()" does not say which value it means. Write "const acc: u32 = c.m(3000000000 | 0)" for the u32 value.',
+    );
+  });
+
+  it.each([
+    ['a typed argument', 'function id(x) { return x; }', 'const acc = id(u32(5));'],
+    [
+      'a typed argument and a typed operand',
+      'function h(x) { return x | u32(1); }',
+      'const acc = h(u32(3));',
+    ],
+    ['a typed parameter', 'function h(x: u32) { return x | u32(1); }', 'const acc = h(u32(3));'],
+  ])('takes %s in both halves', (_name, top, body) => {
+    expect(bothTake(program(top, body)).hover('acc')).toContain('u32');
+  });
+
+  it('takes an exported function whose untyped parameter the host passes, in both halves', () => {
+    bothTake('"use typeshade";\nexport function k(x) { return x * 2.; }\n');
+  });
+});

@@ -96,6 +96,7 @@ import { declarationOf } from './abstract-const/declaration-of.js';
 import { reduceReads } from './abstract-const/reduce-reads.js';
 import { nameAt } from './abstract-const/name-at.js';
 import { walkDeclarationOf, type WalkDeclaration } from './abstract-const/walk-declaration.js';
+import { parameterSources } from './abstract-const/parameter-sources.js';
 import { typedNode, untypedConstant } from './abstract-const/typed-node.js';
 export { declaredWithoutType } from './abstract-const/typed-node.js';
 import { divisionEdits as buildDivisionEdits } from './remedies/candidates.js';
@@ -2246,14 +2247,17 @@ function pulledType(v: ts.Node, sourceFile: ts.SourceFile): 'u32' | 'i32' | fals
   return !taint.pulled.has(v) ? false : taint.pulledU32.has(v) ? 'u32' : 'i32';
 }
 
-function storesOf(d: ts.VariableDeclaration, sourceFile: ts.SourceFile): Store[] {
+function storesOf(
+  d: ts.VariableDeclaration | ts.ParameterDeclaration,
+  sourceFile: ts.SourceFile,
+): Store[] {
   const memo = readingMemo(sourceFile).stores;
   const known = memo.get(d);
   if (known !== undefined) return known;
   const stores: Store[] = [];
   const name = (d.name as ts.Identifier).text;
   if (d.initializer !== undefined) stores.push({ kind: 'value', expr: d.initializer, at: d });
-  else if (d.parent.parent !== undefined && ts.isForOfStatement(d.parent.parent)) {
+  else if (ts.isVariableDeclaration(d) && ts.isForOfStatement(d.parent.parent)) {
     stores.push({ kind: 'opaque', expr: d.parent.parent.expression, at: d });
   }
   for (const id of identifiersNamed(sourceFile, name)) {
@@ -2339,7 +2343,7 @@ function fileTaint(sourceFile: ts.SourceFile): FileTaint {
     return m !== 'value' && isFieldMember(m) && !memberTyped(m, sourceFile) ? m : undefined;
   };
   const vars: {
-    d: ts.VariableDeclaration | ts.BindingElement;
+    d: ts.VariableDeclaration | ts.BindingElement | ts.ParameterDeclaration;
     exprs: ts.Expression[];
     member?: MemberDecl;
     names?: readonly string[];
@@ -2354,6 +2358,7 @@ function fileTaint(sourceFile: ts.SourceFile): FileTaint {
   const loose = new Map<string, ts.Expression[]>();
   const untypedFields = new Map<string, ts.Node[]>();
   const readByBitOperator = new Set<ts.Node>();
+  let bigs: ts.Expression[] | undefined;
   const visit = (n: ts.Node): void => {
     for (const operand of untypedTreeSource(n) ? bitOperands(n) : []) {
       const d = ts.isIdentifier(operand) ? declarationAt(operand, sourceFile) : undefined;
@@ -2390,6 +2395,15 @@ function fileTaint(sourceFile: ts.SourceFile): FileTaint {
       writtenResultText(n, sourceFile) === undefined
     ) {
       memberEntry(n, n.name.text, false).push(...returnsOf(n.body));
+    }
+    const sources = ts.isParameter(n) ? parameterSources(n, sourceFile) : 'declared';
+    if (sources === 'escapes')
+      vars.push({ d: n as ts.ParameterDeclaration, exprs: (bigs ??= bigLiteralsOf(sourceFile)) });
+    if (Array.isArray(sources)) {
+      const stored = storesOf(n as ts.ParameterDeclaration, sourceFile).flatMap(
+        (x) => x.expr ?? [],
+      );
+      vars.push({ d: n as ts.ParameterDeclaration, exprs: [...sources, ...stored] });
     }
     if (ts.isBindingElement(n) && ts.isIdentifier(n.name)) {
       let root: ts.Node = n;
@@ -2683,6 +2697,7 @@ function taintedNode(node: ts.Node, sourceFile: ts.SourceFile): boolean {
 
 interface ReadingWalk {
   readonly stack: Set<ts.Node>;
+  readonly assumed: Set<ts.Node>;
   steps: number;
   readonly pending: Map<ts.Node, Reading[]>;
   deps: Set<ts.Node | 'cut' | 'steps'>;
@@ -2714,7 +2729,15 @@ export function readingsFrom(node: ts.Expression): Reading[] {
 }
 
 function freshWalk(): ReadingWalk {
-  return { stack: new Set(), steps: 0, pending: new Map(), deps: new Set(), bootstrap: false };
+  const deps = new Set<ts.Node | 'cut' | 'steps'>();
+  return {
+    stack: new Set(),
+    assumed: new Set(),
+    steps: 0,
+    pending: new Map(),
+    deps,
+    bootstrap: false,
+  };
 }
 
 const numberReading = (x: number): Reading => ({ u32: x, ts: x, tree: false, picks: [] });
@@ -2780,6 +2803,7 @@ function variableReadings(
   if (!group.includes(d)) group.push(d);
   const own: ReadingWalk = {
     stack: new Set(),
+    assumed: w.assumed,
     steps: 0,
     pending: w.pending,
     deps: new Set(),
@@ -2820,7 +2844,7 @@ function variableReadings(
 }
 
 function storedReadings(
-  d: ts.VariableDeclaration,
+  d: ts.VariableDeclaration | ts.ParameterDeclaration,
   s: Store,
   sourceFile: ts.SourceFile,
   w: ReadingWalk,
@@ -2841,6 +2865,35 @@ function storedReadings(
   w.bootstrap = before;
   if (xs.length === 0) return first ? [] : [picked(UNKNOWN, '?')];
   return xs.map((x) => picked(x, readingValue(x)));
+}
+
+function parameterReadings(
+  d: ts.ParameterDeclaration,
+  n: ts.Identifier,
+  sourceFile: ts.SourceFile,
+  w: ReadingWalk,
+): Reading[] {
+  const sources = parameterSources(d, sourceFile);
+  if (sources === 'declared' || sources === 'callback') return [];
+  if (!Array.isArray(sources)) return taintedNode(n, sourceFile) ? [UNPROVEN] : [];
+  if (w.assumed.has(d)) return (w.deps.add(d), []);
+  w.assumed.add(d);
+  const stores = storesOf(d, sourceFile);
+  const values = [...sources, ...stores.flatMap((s) => (s.kind === 'value' ? [s.expr] : []))];
+  const all = values.map((e) => readingsOfNode(e, sourceFile, w));
+  const rest = stores.flatMap((s) =>
+    s.kind === 'value' ? [] : storedReadings(d, s, sourceFile, w),
+  );
+  w.assumed.delete(d);
+  const assumed = w.deps.delete(d);
+  const read = all.some((a) => a.length > 0)
+    ? all.flatMap((a) => (a.length > 0 ? a : [UNKNOWN]))
+    : [];
+  const r = boundedReadings(heldByTreeVariable([...read, ...rest])).map((x) => ({
+    ...x,
+    picks: [],
+  }));
+  return assumed && r.some((x) => x.tree) ? [...r, UNPROVEN] : r;
 }
 
 function readingsAt(n: ts.Expression, sourceFile: ts.SourceFile, w: ReadingWalk): Reading[] {
@@ -2909,6 +2962,7 @@ function readingsAt(n: ts.Expression, sourceFile: ts.SourceFile, w: ReadingWalk)
       if (fileTaint(sourceFile).vars.has(d)) return [UNPROVEN];
       return m !== undefined && isFieldMember(m) ? [UNPROVEN] : [UNKNOWN];
     }
+    if (ts.isParameter(d)) return parameterReadings(d, n, sourceFile, w);
     if (!ts.isVariableDeclaration(d) || !ts.isIdentifier(d.name)) return [];
     if (writtenTypeText(d, sourceFile) !== undefined) return [];
     return flow.reachingReadings(variableReadings(d, sourceFile, w), d, n, flowSources(sourceFile));
