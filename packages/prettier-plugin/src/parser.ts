@@ -48,12 +48,17 @@ function attach(host: EstreeNode, decorator: EstreeNode): void {
   host.range = [Math.min(host.range[0], decorator.range[0]), host.range[1]];
 }
 
+function formatsRange(text: string, options: ParserOptions<EstreeNode>): boolean {
+  if (options.rangeStart > 0) return true;
+  return !options.insertPragma && options.rangeEnd < text.length;
+}
+
 export function createParser(base: BaseParser): Parser<EstreeNode> {
   return {
     ...base,
     astFormat: AST_FORMAT,
     parse(text, options) {
-      if (options.rangeStart > 0 || options.rangeEnd < text.length) throw new RangeFormatError();
+      if (formatsRange(text, options)) throw new RangeFormatError();
       options.parser = STOCK_PARSER;
       const decorators = takenDecorators(text);
       if (decorators.length === 0) return base.parse(text, options);

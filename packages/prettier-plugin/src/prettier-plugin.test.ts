@@ -86,6 +86,15 @@ describe('the language and the parser', () => {
     );
   });
 
+  it('inserts the pragma, which lengthens the text past rangeEnd', async () => {
+    expect(await format('@vertex export function vs(){}', { insertPragma: true })).toBe(
+      '/** @format */\n\n@vertex\nexport function vs() {}\n',
+    );
+    expect(await format('const a=1\n', { insertPragma: true })).toBe(
+      '/** @format */\n\nconst a = 1;\n',
+    );
+  });
+
   it('formats a file with no decorator as the parser typescript does', async () => {
     const input = 'class A { @dec() m(@p x: number) { return x } }\nconst y = {a:1}';
     expect(await format(input)).toBe(await prettier.format(input, { parser: 'typescript' }));
