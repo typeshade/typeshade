@@ -14,7 +14,7 @@ import { isImplicitParameter, widthsOfImplicitParameters } from '../../implicit-
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { mapTsTypeToShaderType } from '../../type-map.js';
 import { functionTypeOf } from '../function-types.js';
-import { pushDiag } from '../function.js';
+import { pushDiag } from '../push-diag.js';
 
 export function arrayLengthParameters(decl: FunctionDeclaration): TypeParameterDeclaration[] {
   const used = new Set<string>();

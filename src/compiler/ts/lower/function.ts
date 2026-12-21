@@ -184,7 +184,6 @@ import { settleMadeArray } from './made-array/settle.js';
 import { pushDiag } from './push-diag.js';
 import type { ClassFunction, Receiver } from './class-methods/model.js';
 import { registerClassCopy } from './class-methods/model.js';
-export { pushDiag };
 
 export function lowerSourceFunctions(
   sourceFile: SourceFile,
