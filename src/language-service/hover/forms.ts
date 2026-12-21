@@ -1,4 +1,4 @@
-import type { SignatureDeclaration, SourceFile } from 'typescript/ast';
+import type { SignatureDeclaration, SourceFile, TypeNode } from 'typescript/ast';
 import { isIdentifier, isTypeReferenceNode, isUnionTypeNode } from 'typescript/ast/is';
 import {
   SymbolFlags,
@@ -105,6 +105,9 @@ const namesBool = (declaration: SignatureDeclaration): boolean =>
 
 const typeParameterName = (p: TypeParameter): string => p.getSymbol()?.name ?? '';
 
+const isGenericReference = (node: TypeNode): boolean =>
+  isTypeReferenceNode(node) && node.typeArguments !== undefined;
+
 export function declaredForm(view: ProgramView, name: string, signature: Signature): Form {
   const { checker } = view;
   const typeParameters = signature.getTypeParameters();
@@ -126,21 +129,31 @@ export function declaredForm(view: ProgramView, name: string, signature: Signatu
       : /^vec[234]u$/.test(name)
         ? 'u32'
         : undefined;
-  const text = (type: Type): string =>
+  const tidied = (raw: string): string =>
     tidyTypeText(
       substituteTypeParameters(
-        element === undefined
-          ? rawTypeText(view, type)
-          : rawTypeText(view, type).replace(/\bnumber\b/g, element),
+        element === undefined ? raw : raw.replace(/\bnumber\b/g, element),
         replacements,
       ),
     ).replace(/ \| undefined$/, '');
+  const text = (type: Type): string => tidied(rawTypeText(view, type));
+  const parameterType = (symbol: Symbol, i: number): string => {
+    const written = declaration.parameters[i]?.type;
+    return written !== undefined && isUnionTypeNode(written)
+      ? tidied(
+          [...written.types]
+            .sort((x, y) => Number(isGenericReference(x)) - Number(isGenericReference(y)))
+            .map((member) => rawTypeText(view, checker.getTypeFromTypeNode(member)))
+            .join(' | '),
+        )
+      : text(checker.getTypeOfSymbolAtLocation(symbol, declaration));
+  };
   return {
     name: written,
     parameters: signature.getParameters().map((symbol, i) => {
       return {
         name: symbol.name,
-        type: text(checker.getTypeOfSymbolAtLocation(symbol, declaration)),
+        type: parameterType(symbol, i),
         rest: declaration.parameters[i]?.dotDotDotToken !== undefined,
         optional: declaration.parameters[i]?.questionToken !== undefined,
       };
