@@ -1,6 +1,6 @@
 import type ts from 'typescript';
 import type { Expr } from '../../../../core/ir/nodes.js';
-import { refuseTwoReadings, twoReadingsOf } from '../../abstract-const.js';
+import { elementTwoReadingsOf, refuseTwoReadings, twoReadingsOf } from '../../abstract-const.js';
 import type { LoweringScope } from '../../context.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { TS_CODES } from '../../codes.js';
@@ -24,7 +24,7 @@ export function refuseSearchReadings(
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): boolean {
-  const elements = twoReadingsOf(site.receiver);
+  const elements = elementTwoReadingsOf(site.receiver);
   if (elements !== undefined) {
     const what =
       elements.unproven === true

@@ -1709,7 +1709,14 @@ function declarationChange(name: string, at: ts.Node, type: string): SourceChang
 }
 
 export function twoReadingsOf(node: ts.Expression, single = false): TwoReadings | undefined {
-  const xs = readingsFrom(node);
+  return twoReadingsAmong(readingsFrom(node), single);
+}
+
+export function elementTwoReadingsOf(array: ts.Expression): TwoReadings | undefined {
+  return twoReadingsAmong(readingsFrom(array, true), false);
+}
+
+function twoReadingsAmong(xs: readonly Reading[], single: boolean): TwoReadings | undefined {
   const proven = xs.find((x) => provenDiffering(x) && x.signed !== true && !x.reassigned);
   if (proven !== undefined && (!single || xs.length === 1))
     return { u32: proven.u32, ts: proven.ts };
@@ -2676,14 +2683,21 @@ function taintedNode(node: ts.Node, sourceFile: ts.SourceFile): boolean {
   return result;
 }
 
-export function readingsFrom(node: ts.Expression): Reading[] {
+export function readingsFrom(node: ts.Expression, elements = false): Reading[] {
   const sourceFile = node.getSourceFile();
   if (!taintedNode(skipParenNodes(node), sourceFile)) return [];
   const targets: ts.Expression[] = [node];
   for (let restart = 0; restart < READING_RESTARTS; restart++) {
     const target = targets[targets.length - 1]!;
     try {
-      const r = readingsOfNode(target, sourceFile, freshWalk());
+      const w = freshWalk();
+      const r =
+        elements && targets.length === 1
+          ? [
+              ...(elementReadings(target, sourceFile, w) ?? []),
+              ...readingsOfNode(target, sourceFile, w),
+            ]
+          : readingsOfNode(target, sourceFile, w);
       targets.pop();
       if (targets.length === 0) return r;
     } catch (e) {
