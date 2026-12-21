@@ -17,7 +17,7 @@ import {
   typeAttributesOfType,
 } from '../attribute-types.js';
 import type { ShaderType } from '../../../core/ir/types.js';
-import { interpolateAttributeArg } from '../builtin-check.js';
+import { interpolateAttributeArg } from '../builtin-check/interpolate.js';
 import { checkLocationType } from '../builtin-check/location-type.js';
 import { isInvariantTrue } from '../invariant-value.js';
 import { optionsOf } from '../options-object/read.js';
