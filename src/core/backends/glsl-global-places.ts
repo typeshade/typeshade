@@ -118,7 +118,11 @@ function substitute(e: Expr, name: string, place: Expr): Expr {
 /** Copy each function a call hands a module-scope place, reading the place by name. See the
  *  module header. Identity for a module whose calls hand no module-scope place to a struct, an
  *  array or a written parameter. */
-export function lowerGlobalPlaceArguments(m: ModuleDecl, roots?: ReadonlySet<string>): ModuleDecl {
+export function lowerGlobalPlaceArguments(
+  m: ModuleDecl,
+  roots?: ReadonlySet<string>,
+  reserved: ReadonlySet<string> = new Set(),
+): ModuleDecl {
   const globals =
     roots ??
     new Set<string>([
@@ -133,7 +137,7 @@ export function lowerGlobalPlaceArguments(m: ModuleDecl, roots?: ReadonlySet<str
     ]);
   if (globals.size === 0) return m;
   const writes = fnWrites(m);
-  const taken = new Set<string>(m.funcs.map((f) => f.name));
+  const taken = new Set<string>([...reserved, ...m.funcs.map((f) => f.name)]);
   const byName = new Map(m.funcs.map((f) => [f.name, f]));
   /** Copy name by `callee|param index|place key`. */
   const made = new Map<string, FuncDecl>();

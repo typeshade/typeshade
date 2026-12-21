@@ -404,6 +404,30 @@ interface VsOut { pos: builtin<"position">; light_dir: location<0, vec2>; }
     expect(fragment).toContain('in vec2 light_dir;');
   });
 
+  it('the name avoids a global the writer declares', () => {
+    const halves = bothTake(`"use typeshade";
+${ACC}
+function typeshade(x: f32): f32 { const first_instance = new Acc(); first_instance.add(1, x); return first_instance.sum(); }
+interface VsOut { pos: builtin<"position">; w: location<0, f32>; }
+@vertex export function vs(ii: builtin<"instance_index">): VsOut {
+  return { pos: vec4(0., 0., 0., 1.), w: typeshade(f32(ii)) };
+}
+@fragment export function fs(v: VsOut): location<0, vec4> { return vec4(v.w, 0., 0., 1.); }`);
+    const vertex = halves.result.glsl!.vertex;
+    expect(vertex).toContain('\nAcc typeshade_first_instance_2;\n');
+    expect(vertex).toContain('uniform highp uint typeshade_first_instance;');
+  });
+
+  it('the copy of a function a moved local reaches avoids the name of another moved local', () => {
+    const out = program(`${ACC}
+function foo_bar(q: Acc, n: u32): f32 { let s = 0.; for (let k: u32 = 0; k < n; k++) s += q.v[k % 4] * f32(k); return s; }
+function foo(x: f32): f32 { const bar_run_a = new Acc(); bar_run_a.add(0, x); bar_run_a.add(1, x); return foo_bar(bar_run_a, u32(x * 8.)); }
+function run(x: f32): f32 { const a = new Acc(); a.add(0, x); a.add(2, x); return foo_bar(a, u32(x * 8.)) + foo(x); }`);
+    expect(out.fragment).toContain('\nAcc foo_bar_run_a;\n');
+    expect(out.fragment).toContain('float foo_bar_run_a_2(uint n) {');
+    expect(oracle(out.module, 0.5)).toBeCloseTo(1.5, 5);
+  });
+
   it('a local of a function that holds a raw statement stays a local', () => {
     const pair: ShaderType = { kind: 'struct', name: 'Pair' };
     const p: Expr = { op: 'varref', type: pair, name: 'p' };

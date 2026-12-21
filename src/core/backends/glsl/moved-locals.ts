@@ -11,6 +11,7 @@ import type { ShaderType } from '../../ir/types.js';
 import { eachExpr, eachStmtExpr, mapChildren } from '../../ir/visit.js';
 import { isGlslReserved } from '../glsl-sanitize.js';
 import { bodyHasRaw } from '../../passes/opt/dce.js';
+import { GLSL_WRITER_GLOBALS } from '../../reserved-words.js';
 import { keyedParam, lowerGlobalPlaceArguments, placeRoot } from '../glsl-global-places.js';
 
 const movedLocals = new WeakSet<ModuleVarDecl>();
@@ -98,6 +99,7 @@ function declaredNames(m: ModuleDecl): Set<string> {
   const names = new Set<string>([
     'main',
     '_ret',
+    ...GLSL_WRITER_GLOBALS,
     ...m.funcs.map((f) => f.name),
     ...m.structs.flatMap((s) => s.fields.map((f) => f.name)),
     ...m.bindings.map((b) => `${b.name}_block_`),
@@ -272,5 +274,6 @@ export function moveLocalPlaces(m: ModuleDecl): ModuleDecl {
   return lowerGlobalPlaceArguments(
     { ...m, funcs, vars: [...(m.vars ?? []), ...vars] },
     new Set(vars.map((v) => v.name)),
+    taken,
   );
 }
