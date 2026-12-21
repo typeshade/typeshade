@@ -1,4 +1,5 @@
-import { withTypeDocs } from './ambient/type-docs.js';
+import { withDeclarationDocs } from './ambient/declaration-docs.js';
+import { noticeBlock } from './ambient/notice.js';
 import { withGeneratedBuiltins } from './ambient/generated-builtins.js';
 import { VECTOR_TYPES_DTS } from './ambient/vector-types.js';
 import { CONSOLE_DTS } from './ambient/console.js';
@@ -48,6 +49,6 @@ const HAND_WRITTEN_DTS = [
  * vector-with-scalar-factor forms on the emulated doubles, and the generic fallbacks whose
  * diagnostics the tests pin.
  */
-export const SHADE_DTS = withTypeDocs(withGeneratedBuiltins(HAND_WRITTEN_DTS));
+export const SHADE_DTS = `${noticeBlock()}\n${withDeclarationDocs(withGeneratedBuiltins(HAND_WRITTEN_DTS))}`;
 
 export const AMBIENT_LIB_FILE_TEXT = `/// <reference no-default-lib="true"/>\n${SHADE_DTS}`;
