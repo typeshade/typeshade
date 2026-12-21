@@ -1,5 +1,12 @@
 import { normalizeSourcePath } from '../../compiler/ts/specifier.js';
 
+/**
+ * The uri the ambient TypeShade declarations are served under. Never a real document: it never
+ * appears in `openDocument`/`updateDocument`/`closeDocument`, and no diagnostic is ever requested
+ * for it directly (a broken ambient lib fails `ambient.test.ts`'s zero-diagnostics assertion
+ * instead, at the callsite that owns the text). An adapter that wrote the same text to a file
+ * names that file in `ambientLibUri`, and locations here are reported there (change 0143).
+ */
 export const AMBIENT_LIB_URI = 'typeshade:shade.d.ts';
 
 export const AMBIENT_PROGRAM_PATH = '/^typeshade/shade.d.ts';

@@ -46,6 +46,11 @@ export const analyzeSourceFile: AnalyzeSourceFile = (text, fileName, projection,
     ...imports,
   });
 
+/**
+ * Creates a Typeshade language service (design doc §4). `host` configures the ambient lib and
+ * multi-file import resolution (`TypeshadeLanguageServiceHost`, defined in `service/types.ts`); omit it
+ * for the bundled ambient lib and same-directory relative-import resolution.
+ */
 export function createTypeshadeLanguageService(
   host: TypeshadeLanguageServiceHost = {},
 ): TypeshadeLanguageService {
