@@ -3,7 +3,7 @@ active: true
 derived: false
 level: 10
 links:
-- RULE-0702: 6Uyi-hi9WG1tu7ax9gh2n6Q-f8q302HzylDMEN84kKI=
+- RULE-0702: U_DQCOkMqfC4hVMeydNae8lOsMhNvfL4MCeStWSVOUs=
 - RULE-0707: bpTXtAO4e2yjyCECW_orfgcwgDWnPz8TLd99h1YATwQ=
 - RULE-0709: 1PYi6wfg4Drougk1KsJbx_BIAakcsiAkHv6Ka4OtWn0=
 - RULE-0803: ajrDBclLPC85R8hc6LcHRHzSN7iXKP8YSfQMyS7cXVM=
