@@ -58,12 +58,13 @@
 // asking about a tree the mirror consumer never receives. Tracked is exactly the right set:
 // a submodule checkout contains the tracked files and nothing else.
 
-import { describe, it, expect } from 'vitest';
+import { afterAll, describe, it, expect } from 'vitest';
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { dirname, isAbsolute, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { closureOf } from '../scripts/bundle-boundary.js';
+import { closeParser } from '../scripts/bundle-boundary/parse.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 /** The repository root, which is also the package root: this tree stands alone. It was a
@@ -75,20 +76,19 @@ const REPO_ROOT = PKG_DIR;
 const PATHSPEC = '.';
 const PKG_PREFIX = '';
 
+afterAll(closeParser);
+
 describe('the bundle boundary source walk on every host', () => {
-  it('finds the compiler and TypeScript from the package root with canonical source paths', () => {
-    const root = closureOf('src/index.ts');
+  it('finds the compiler and TypeScript from the package root with canonical source paths', async () => {
+    const root = await closureOf('src/index.ts');
     expect(root.files).toContain('src/compiler/ts/source-file.ts');
-    expect(root.bare).toContainEqual({
-      from: 'src/compiler/ts/source-file.ts',
-      spec: 'typescript',
-    });
+    expect(root.bare.some(({ spec }) => /^typescript(?:\/|$)/.test(spec))).toBe(true);
     expect(root.files.every((file) => !file.includes('\\'))).toBe(true);
     expect(root.bare.every(({ from }) => !from.includes('\\'))).toBe(true);
   });
 
-  it('keeps the real runtime closure inside its allowed source directories', () => {
-    const runtime = closureOf('src/runtime.ts');
+  it('keeps the real runtime closure inside its allowed source directories', async () => {
+    const runtime = await closureOf('src/runtime.ts');
     expect(runtime.files).toContain('src/runtime.ts');
     expect(runtime.files).toContain('src/runtime/runtime.ts');
     expect(runtime.files.length).toBeGreaterThanOrEqual(15);

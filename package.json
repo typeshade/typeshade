@@ -94,7 +94,7 @@
     "gate:journeys": "node --experimental-transform-types --disable-warning=ExperimentalWarning --import ./scripts/node/register.mjs scripts/user-journey.ts",
     "gate:perf": "node --experimental-transform-types --disable-warning=ExperimentalWarning --import ./scripts/node/register.mjs scripts/perf-gate.ts",
     "gate:render": "node --experimental-transform-types --disable-warning=ExperimentalWarning --import ./scripts/node/register.mjs scripts/render-rt-golden.ts",
-    "gate:boundary": "node --experimental-transform-types --disable-warning=ExperimentalWarning --import ./scripts/node/register.mjs scripts/bundle-boundary.ts",
+    "gate:boundary": "bun scripts/bundle-boundary.ts",
     "gate:differential": "node --experimental-transform-types --disable-warning=ExperimentalWarning --import ./scripts/node/register.mjs scripts/gpu-differential.ts",
     "gate:compressed-rows": "bun scripts/compressed-row-order.ts",
     "bake:goldens": "UPDATE_EMIT_GOLDENS=1 vitest run examples/emit-goldens.test.ts examples/shade-examples.test.ts examples/shade-twins.test.ts",

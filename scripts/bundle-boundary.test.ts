@@ -1,17 +1,19 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, describe, expect, it } from 'vitest';
-import { importSpecifiersOf } from './bundle-boundary.js';
+import { afterAll, describe, expect, it, vi } from 'vitest';
+import { exitCodeOf, importSpecifiersOf } from './bundle-boundary.js';
+import { closeParser } from './bundle-boundary/parse.js';
 
 const dir = mkdtempSync(join(tmpdir(), 'bundle-boundary-'));
 
-afterAll(() => {
+afterAll(async () => {
+  await closeParser();
   rmSync(dir, { recursive: true, force: true });
 });
 
 describe('importSpecifiersOf', () => {
-  it('reads imports, re-exports and import() calls, and no specifier of a comment or a string', () => {
+  it('reads imports, re-exports and import() calls, and no specifier of a comment or a string', async () => {
     const file = join(dir, 'imports.ts');
     writeFileSync(
       file,
@@ -27,7 +29,7 @@ describe('importSpecifiersOf', () => {
         '',
       ].join('\n'),
     );
-    expect(importSpecifiersOf(file).sort()).toEqual([
+    expect((await importSpecifiersOf(file)).sort()).toEqual([
       './a.js',
       './b.js',
       './c.js',
@@ -35,5 +37,26 @@ describe('importSpecifiersOf', () => {
       './e.js',
       './f.js',
     ]);
+  });
+});
+
+describe('exitCodeOf', () => {
+  it('exits 0 for a run without failures, and 1 for a failure count', async () => {
+    expect(await exitCodeOf(async () => 0)).toBe(0);
+    expect(await exitCodeOf(async () => 3)).toBe(1);
+  });
+
+  it('exits 1, and prints the error, when the run throws', async () => {
+    const print = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      expect(
+        await exitCodeOf(async () => {
+          throw new Error('the gate broke');
+        }),
+      ).toBe(1);
+      expect(print).toHaveBeenCalledWith(expect.objectContaining({ message: 'the gate broke' }));
+    } finally {
+      print.mockRestore();
+    }
   });
 });
