@@ -85,6 +85,7 @@ import {
   type LoopReduction,
   type TreeLoop,
 } from './passes/parallel-loop.js';
+import { rootName } from './passes/parallel-loop/statement-walk.js';
 import { treeIdentity } from './kernel-tree.js';
 import type { CpuPrecision } from './oracle.js';
 import { consoleTableRows, type ConsoleSink } from './console.js';
@@ -544,13 +545,6 @@ interface Absence {
   /** Whether the parameter or local `name` of `fn`, or a module variable or binding of that
    *  name, may hold one. */
   holds(fn: string, name: string): boolean;
-}
-
-/** The variable an assignment to `target` writes into: `v` for `v`, `v.x`, `v[i].pos`. */
-function rootName(target: Expr): string | undefined {
-  let x = target;
-  while (x.op === 'member' || x.op === 'index') x = x.base;
-  return x.op === 'varref' || x.op === 'param' ? x.name : undefined;
 }
 
 /** Follow every value of `m` that may be missing to where it is kept, to a fixed point. A
