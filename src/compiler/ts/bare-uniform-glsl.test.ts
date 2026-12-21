@@ -134,8 +134,43 @@ describe('bare uniform values keep their logical contract on WebGL2', () => {
     },
   );
 
-  it('keeps a bare array as a real backend shortfall', () => {
-    const result = both(sourceOf('array<vec4, 2>', 'U[0].x'));
+  it.each([
+    ['array<vec4u, 3>', 'f32(U[0].x)'],
+    ['array<vec4, 2>', 'U[1].x'],
+    ['array<vec3, 2>', 'U[1].x'],
+    ['array<mat4, 2>', 'U[1][0][0]'],
+  ])('gives a bare %s a block in both halves and keeps its host layout', (type, value) => {
+    const source = sourceOf(type, value);
+    const result = both(source);
+    expect(result.diagnostics).toEqual([]);
+    expect(result.module.structs).toEqual([]);
+    expect(result.module.bindings[0]!.type.kind).toBe('array');
+    expect(result.glsl?.fragment).toMatch(/layout\(std140\) uniform U_block_? \{/);
+    expect(result.glsl?.fragment).toContain('U._value_');
+    const pack = packModule(result.module, { ir: true });
+    const draw = pack.gl!.draws!.fs!;
+    if ('none' in draw) throw new Error(draw.none);
+    expect(draw.blocks).toEqual({ U: expect.any(String) });
+    expect(emitModule(result.module)).toBe(result.wgsl);
+  });
+
+  it('wraps the uniform array of the report in a block', () => {
+    const source = `"use typeshade";
+declare const words: uniform<array<vec4u, 3>>;
+@fragment export function fs(p: builtin<"position">): location<0, vec4> {
+  let acc: u32 = 0;
+  for (let k: u32 = 0; k < 3; k++) acc = acc | words[k].x;
+  return vec4(f32(acc), 0., 0., 1.);
+}`;
+    const result = both(source);
+    expect(result.diagnostics).toEqual([]);
+    expect(result.glsl?.fragment).toContain('uvec4[3] _value_;');
+    expect(result.glsl?.fragment).toContain('words._value_[0u].x');
+    expect(emitGlslStages(result.module, ['fragment']).fragment).toBe(result.glsl?.fragment);
+  });
+
+  it('keeps a list of lists as a real backend shortfall, in both halves', () => {
+    const result = both(sourceOf('array<array<vec4, 2>, 2>', 'U[0][0].x'));
     expect(result.diagnostics.map((d) => [d.code, d.category])).toEqual([['TS8015', 'warning']]);
     expect(result.diagnostics[0]!.message).toContain('must be a struct');
     expect(result.wgsl).toBeDefined();
