@@ -73,6 +73,20 @@ bun node_modules/typeshade/src/cli/bin.ts init
 ambient declaration. Its generated scripts and the Vite plugin still need a compatible runtime.
 Use `tshc check` through Bun to validate shaders from this source installation.
 
+A source copy, whether an archive or a submodule, has no `dist/shade.d.ts` until a build writes
+it, and an editor that reads a `tsconfig` for `.shade.ts` files then reports errors such as
+`'location' refers to a value, but is being used as a type here`. `scripts/emit-shade-dts.ts`
+writes the file from `SHADE_DTS` in `src/language-service/ambient.ts`. It needs Bun and
+no other build step:
+
+1. Run `bun vendor/typeshade/scripts/emit-shade-dts.ts`. Use the path of your copy.
+2. Find the output at `dist/shade.d.ts` inside your copy. Name it in the `include` of the `tsconfig` for the
+   shader sources, with the settings of the section "Type-checking `.shade.ts` with tsc" below.
+3. Put step 1 in the `prepare` script of the host project, so a fresh checkout has the file.
+
+`dist/` is ignored by Git, so the file is regenerated, never committed. Run step 1 again after
+each update of the copy.
+
 For repository development, or to pin a commit rather than a version, add TypeShade as a git submodule and compile it in place:
 
 ```bash
