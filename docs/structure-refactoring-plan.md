@@ -1070,7 +1070,7 @@ the affected set took 11 minutes for one comment-removal slice, and CI runs the 
      A mode change or a symlink is refused.
      A path of the checks may not change (`a pure move may not change the checks path`): `scripts/move-purity/`,
      `scripts/move-purity.ts`, `.github/`, `scripts/*-policy.ts`, `scripts/*-baseline.json` other than the two baselines,
-     `vitest.config.ts`, `tsconfig*.json`, `eslint.config.mjs` and `package.json`.
+     `vitest.config.ts`, `tsconfig*.json`, `bunfig.toml` and `package.json`.
    - Further refusals, each a finding of the check:
      a changed or added file may not hold an import or an export with an empty binding list and a specifier
      (`empty import or export from path`);
@@ -1085,7 +1085,7 @@ the affected set took 11 minutes for one comment-removal slice, and CI runs the 
      a unit moves only between files under the same top-level directory (`src/` to `src/`);
      a changed, added or deleted `.shade.ts` file is refused, since the check does not model shaders
      (`shade files do not take part in a pure move`);
-     a file whose repository path is written in `tsconfig*.json`, `eslint.config.mjs`, `vitest.config.ts`,
+     a file whose repository path is written in `tsconfig*.json`, `bunfig.toml`, `vitest.config.ts`,
      `package.json` or a `scripts/*.json` that is not a baseline may not gain or lose units
      and may not be added or deleted (`path is named in <config>`).
 
@@ -1117,7 +1117,7 @@ the affected set took 11 minutes for one comment-removal slice, and CI runs the 
      strings of `src/core/coverage/`. A line number kept in another file or document is not found. The check does not cover these cases:
 
    - A package entry (`exports` of `package.json`) that points to a deleted file.
-   - Glob-keyed configuration is not modelled: a new file under an ESLint `ignores` or a tsconfig `exclude` glob,
+   - Glob-keyed configuration is not modelled: a new file under the `ignorePatterns` of `bunfig.toml` or a tsconfig `exclude` glob,
      or under `!**/core/coverage` of the `files` of `package.json`.
    - External packages are not in the graph.
    - Test projects with `isolate: false` share module state.

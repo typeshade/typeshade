@@ -98,7 +98,6 @@
     "gate:compressed-rows": "bun scripts/compressed-row-order.ts",
     "bake:goldens": "UPDATE_EMIT_GOLDENS=1 vitest run examples/emit-goldens.test.ts examples/shade-examples.test.ts examples/shade-twins.test.ts",
     "bake:api-surface": "bun scripts/bake-api-surface.ts",
-    "bake:lint-layers": "bun scripts/bake-lint-layers.ts",
     "bake:comment-baseline": "bun scripts/bake-comment-baseline.ts",
     "comments:remove": "bun scripts/remove-comments.ts",
     "evidence:convert": "bun scripts/convert-evidence.ts",
