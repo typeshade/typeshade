@@ -17,14 +17,30 @@ const ARRAY_CALLBACKS: ReadonlySet<string> = new Set([
   'findLastIndex',
 ]);
 
-const sourcesOf = new WeakMap<ts.ParameterDeclaration, ParameterSources>();
+type CallSites =
+  'escapes' | { readonly calls: readonly ts.CallExpression[]; readonly callback: boolean };
+
+interface FileSources {
+  readonly parameters: Map<ts.ParameterDeclaration, ParameterSources>;
+  readonly sites: Map<Callable, CallSites>;
+}
+
+const sourcesOf = new WeakMap<ts.SourceFile, FileSources>();
+
+function fileSources(sourceFile: ts.SourceFile): FileSources {
+  let known = sourcesOf.get(sourceFile);
+  if (known === undefined)
+    sourcesOf.set(sourceFile, (known = { parameters: new Map(), sites: new Map() }));
+  return known;
+}
 
 export function parameterSources(
   p: ts.ParameterDeclaration,
   sourceFile: ts.SourceFile,
 ): ParameterSources {
-  let known = sourcesOf.get(p);
-  if (known === undefined) sourcesOf.set(p, (known = sourcesOfParameter(p, sourceFile)));
+  const memo = fileSources(sourceFile).parameters;
+  let known = memo.get(p);
+  if (known === undefined) memo.set(p, (known = sourcesOfParameter(p, sourceFile)));
   return known;
 }
 
@@ -79,10 +95,27 @@ function sourcesOfParameter(
   const name = boundName(f);
   if (name === undefined) return 'escapes';
   const callable = f as Callable;
-  const inside = callable.body ?? callable;
-  if (calleeAt(name.text, inside) !== callable) return 'escapes';
+  const memo = fileSources(sourceFile).sites;
+  let sites = memo.get(callable);
+  if (sites === undefined) memo.set(callable, (sites = callSitesOf(callable, name, sourceFile)));
+  if (sites === 'escapes') return 'escapes';
   const index = callable.parameters.indexOf(p);
   const sources: ts.Expression[] = [];
+  for (const call of sites.calls) {
+    if (call.arguments.slice(0, index + 1).some(ts.isSpreadElement)) return 'escapes';
+    if (index < call.arguments.length) sources.push(call.arguments[index]!);
+  }
+  return sites.callback && sources.length === 0 ? 'callback' : sources;
+}
+
+function callSitesOf(
+  callable: Callable,
+  name: ts.Identifier,
+  sourceFile: ts.SourceFile,
+): CallSites {
+  const inside = callable.body ?? callable;
+  if (calleeAt(name.text, inside) !== callable) return 'escapes';
+  const calls: ts.CallExpression[] = [];
   let callback = false;
   for (const id of identifiersNamed(sourceFile, name.text)) {
     if (id === name) continue;
@@ -97,9 +130,7 @@ function sourcesOfParameter(
       call.expression === up &&
       call.questionDotToken === undefined
     ) {
-      const args = call.arguments;
-      if (args.slice(0, index + 1).some(ts.isSpreadElement)) return 'escapes';
-      if (index < args.length) sources.push(args[index]!);
+      calls.push(call);
       continue;
     }
     if (isArrayCallback(id)) {
@@ -108,5 +139,5 @@ function sourcesOfParameter(
     }
     return 'escapes';
   }
-  return callback && sources.length === 0 ? 'callback' : sources;
+  return { calls, callback };
 }

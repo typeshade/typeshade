@@ -52,6 +52,17 @@ describe('issue 2384: an untyped parameter carries the origin of its arguments (
     );
   });
 
+  it('reads a local arrow that shadows a function from a nested block in both halves', () => {
+    bothRefuse(
+      program(
+        'function f(x) { return 0.; }',
+        'let acc = u32(0); if (p.x > 0.) { const f = (x) => x; acc = f(3000000000 | 0); }',
+      ),
+      'TS8003',
+      WRAPS('acc', 'i32(acc)'),
+    );
+  });
+
   it('refuses an untyped method parameter in a file that holds the constant in both halves', () => {
     bothRefuse(
       program(
@@ -69,6 +80,11 @@ describe('issue 2384: an untyped parameter carries the origin of its arguments (
       'a typed argument and a typed operand',
       'function h(x) { return x | u32(1); }',
       'const acc = h(u32(3));',
+    ],
+    [
+      'two calls with typed arguments',
+      'function id(x) { return x; }',
+      'const a0 = id(u32(5)); const acc = id(u32(6)) + a0;',
     ],
     ['a typed parameter', 'function h(x: u32) { return x | u32(1); }', 'const acc = h(u32(3));'],
   ])('takes %s in both halves', (_name, top, body) => {

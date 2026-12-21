@@ -2396,14 +2396,12 @@ function fileTaint(sourceFile: ts.SourceFile): FileTaint {
     ) {
       memberEntry(n, n.name.text, false).push(...returnsOf(n.body));
     }
-    const sources = ts.isParameter(n) ? parameterSources(n, sourceFile) : 'declared';
-    if (sources === 'escapes')
-      vars.push({ d: n as ts.ParameterDeclaration, exprs: (bigs ??= bigLiteralsOf(sourceFile)) });
+    const p = ts.isParameter(n) && ts.isIdentifier(n.name) ? n : undefined;
+    const sources = p === undefined ? 'declared' : parameterSources(p, sourceFile);
+    if (sources === 'escapes') vars.push({ d: p!, exprs: (bigs ??= bigLiteralsOf(sourceFile)) });
     if (Array.isArray(sources)) {
-      const stored = storesOf(n as ts.ParameterDeclaration, sourceFile).flatMap(
-        (x) => x.expr ?? [],
-      );
-      vars.push({ d: n as ts.ParameterDeclaration, exprs: [...sources, ...stored] });
+      const stored = storesOf(p!, sourceFile).flatMap((x) => x.expr ?? []);
+      vars.push({ d: p!, exprs: [...sources, ...stored] });
     }
     if (ts.isBindingElement(n) && ts.isIdentifier(n.name)) {
       let root: ts.Node = n;
