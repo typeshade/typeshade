@@ -19,12 +19,12 @@ describe('hover and completion describe one name with one sentence', () => {
     const item = completing
       .getCompletions('a.shade.ts', completing.positionAt('a.shade.ts', at))
       .find((i) => i.label === 'position');
-    expect(item?.documentation).toBe(BUILTIN_DOCS.position);
+    expect(item?.documentation?.startsWith(BUILTIN_DOCS.position!)).toBe(true);
     const hover = service.getHover(
       'a.shade.ts',
       service.positionAt('a.shade.ts', source.indexOf('position') + 2),
     );
-    expect(hover?.contents).toBe(`\`position\` — ${BUILTIN_DOCS.position}`);
+    expect(hover?.contents).toBe(`\`\`\`ts\n${item?.detail}\n\`\`\`\n\n${item?.documentation}`);
   });
 
   it('an attribute: the completion item and the hover carry the same sentence', () => {
@@ -33,13 +33,14 @@ describe('hover and completion describe one name with one sentence', () => {
     const completing = open(source.replace('@fragment', '@'));
     const at = completing.positionAt('a.shade.ts', '"use typeshade";\n@'.length);
     const item = completing.getCompletions('a.shade.ts', at).find((i) => i.label === '@fragment');
-    expect(item?.documentation).toBe(ATTRIBUTE_DOCS.fragment);
+    expect(item?.documentation?.startsWith(ATTRIBUTE_DOCS.fragment!)).toBe(true);
+    expect(item?.detail).toBe('@fragment');
     const service = open(source);
     const hover = service.getHover(
       'a.shade.ts',
       service.positionAt('a.shade.ts', source.indexOf('@fragment') + 3),
     );
-    expect(hover?.contents).toBe(`\`@fragment\` — ${ATTRIBUTE_DOCS.fragment}`);
+    expect(hover?.contents).toBe(`\`\`\`ts\n${item?.detail}\n\`\`\`\n\n${item?.documentation}`);
   });
 });
 

@@ -2,6 +2,7 @@ import type { CoreDefRow } from '../../../core/builtins/coredef-types.js';
 import { COREDEF } from '../../../core/builtins/coredef.js';
 import { WGSL_SPEC_DESCRIPTIONS } from '../../wgsl-spec/descriptions.js';
 import type { WgslSpecDescriptions, WgslSpecOverload } from '../../wgsl-spec/types.js';
+import { parameterizationParagraphs, wrapGenerics } from './markdown.js';
 import { matchOverload, type NoOverloadReason } from './match-overload.js';
 import { collidingTargets, nameMapOf, renameCodeSpans } from './rename.js';
 import { parseSpecSignature, signatureLine } from './spec-signature.js';
@@ -44,7 +45,11 @@ function blockText(
   const apply = map !== undefined && refused.length === 0;
   const rename = (text: string): string => (apply ? renameCodeSpans(text, map) : text);
   const line = `\`${signatureLine(signature, apply ? specNames.map((n) => map.get(n)!) : specNames)}\``;
-  const parts = [line, rename(overload.parameterization), rename(overload.description)];
+  const parts = [
+    line,
+    parameterizationParagraphs(rename(overload.parameterization)),
+    wrapGenerics(rename(overload.description)),
+  ];
   return {
     text: parts.filter((part) => part !== '').join('\n\n'),
     refused,
