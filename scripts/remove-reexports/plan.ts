@@ -1,9 +1,11 @@
 // The plan of `scripts/remove-reexports.ts` (series S13 of docs/structure-refactoring-plan.md):
 // every named `export { … } from` of an ordinary module in one directory goes, and every file that
 // imported a name through it imports the name from the module that the re-export named.
-import { join, posix, relative } from 'node:path';
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname, join, posix, relative } from 'node:path';
 import type {
   ExportSpecifier,
+  ImportClause,
   ImportDeclaration,
   ImportSpecifier,
   NamedExports,
@@ -22,8 +24,11 @@ import {
   isNoSubstitutionTemplateLiteral,
   isStringLiteral,
   isTemplateExpression,
+  isTypeOnlyImportDeclaration,
 } from 'typescript/ast/is';
-import type { CompilerOptions } from 'typescript/sync';
+import { ModuleKind } from 'typescript/sync';
+import type { CompilerOptions, ModuleResolver } from 'typescript/sync';
+import { withResolver } from '../../src/compiler/ts/program/open-project.js';
 import { parseSourceFile } from '../../src/compiler/ts/program/source-file.js';
 
 export interface Skip {
@@ -80,17 +85,27 @@ const LOADERS = /^(import|require|vi\.(mock|doMock|importActual|importMock))$/;
 
 const GENERATED = /\bfrom\s+['"`]|\bimport\(/;
 
+const clauseIsTypeOnly = (clause: ImportClause | undefined): boolean =>
+  clause !== undefined && isTypeOnlyImportDeclaration(clause);
+
 export function planReexportRemoval(input: PlanInput): ReexportPlan {
-  const { root, files, options } = input;
+  return withResolver(input.options, (resolver) => planWith(input, resolver));
+}
+
+function planWith(input: PlanInput, resolver: ModuleResolver): ReexportPlan {
+  const { root, files } = input;
   const dir = posixPath(input.dir).replace(/\/$/, '');
-  const host = ts.createCompilerHost(options);
   const sources = new Map<string, SourceFile>();
   for (const f of files) {
-    const text = host.readFile(join(root, f));
-    if (text !== undefined) sources.set(f, parseSourceFile(f, text));
+    const full = join(root, f);
+    if (existsSync(full)) sources.set(f, parseSourceFile(f, readFileSync(full, 'utf8')));
   }
   const resolve = (spec: string, from: string): string | undefined => {
-    const r = ts.resolveModuleName(spec, join(root, from), options, host).resolvedModule;
+    const r = resolver.resolveModuleName(
+      spec,
+      dirname(join(root, from)),
+      ModuleKind.ESNext,
+    ).resolvedModule;
     if (r === undefined || r.isExternalLibraryImport === true) return undefined;
     const rel = posixPath(relative(root, r.resolvedFileName));
     return sources.has(rel) ? rel : undefined;
@@ -215,7 +230,7 @@ export function planReexportRemoval(input: PlanInput): ReexportPlan {
         skipped.push({ file: shim, reason: `${f} imports it as a namespace` });
         continue;
       }
-      const declType = isImportDeclaration(st) ? clause?.isTypeOnly === true : st.isTypeOnly;
+      const declType = isImportDeclaration(st) ? clauseIsTypeOnly(clause) : st.isTypeOnly;
       for (const el of bindings?.elements ?? []) {
         const r = reexports.get((el.propertyName ?? el.name).text);
         if (r === undefined) continue;
@@ -250,7 +265,7 @@ export function planReexportRemoval(input: PlanInput): ReexportPlan {
             resolve(s.moduleSpecifier.text, f) === mv.target &&
             s.importClause?.namedBindings !== undefined &&
             isNamedImports(s.importClause.namedBindings) &&
-            (s.importClause.isTypeOnly !== true || mv.typeOnly),
+            (!clauseIsTypeOnly(s.importClause) || mv.typeOnly),
         );
         if (host2 === undefined) {
           keep.push(mv);
@@ -258,7 +273,7 @@ export function planReexportRemoval(input: PlanInput): ReexportPlan {
         }
         const existing = (host2.importClause!.namedBindings as NamedImports).elements;
         if (existing.some((x) => x.name.text === mv.local)) continue;
-        const prefix = mv.typeOnly && host2.importClause!.isTypeOnly !== true ? 'type ' : '';
+        const prefix = mv.typeOnly && !clauseIsTypeOnly(host2.importClause) ? 'type ' : '';
         editOf(f, host2).merged.push(prefix + mv.element);
       }
       e.after.length = 0;
@@ -287,7 +302,7 @@ export function planReexportRemoval(input: PlanInput): ReexportPlan {
           Boolean,
         );
         out.push(
-          `import ${clause.isTypeOnly ? 'type ' : ''}${parts.join(', ')} from ${st.moduleSpecifier.getText()};`,
+          `import ${clauseIsTypeOnly(clause) ? 'type ' : ''}${parts.join(', ')} from ${st.moduleSpecifier.getText()};`,
         );
       }
     } else if (isExportDeclaration(st)) {
