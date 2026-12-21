@@ -10,7 +10,7 @@
 
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { configure, array } from 'typeshade/runtime';
 import * as algorithms from 'typeshade/algorithms';
 import * as random from 'typeshade/random';
@@ -38,8 +38,8 @@ describe('the baked host faces', () => {
 });
 
 describe('on the CPU tier', () => {
-  beforeAll(() => configure({ prefer: ['cpu'] }));
-  afterAll(() => configure({}));
+  beforeEach(() => configure({ prefer: ['cpu'] }));
+  afterEach(() => configure({}));
 
   const f32 = (...xs: number[]): Float32Array => Float32Array.from(xs);
   const u32 = (...xs: number[]): Uint32Array => Uint32Array.from(xs);

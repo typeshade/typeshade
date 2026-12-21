@@ -7,7 +7,7 @@
 // source: the generated module runs on the CPU tier, and `tsc` reads a host program over the view
 // (Rule 12.7).
 
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -24,9 +24,11 @@ const PUBLIC = resolve(__dirname, '../runtime.ts');
 const dirs: string[] = [];
 afterAll(() => {
   for (const d of dirs) rmSync(d, { recursive: true, force: true });
+});
+afterEach(() => {
   configure({ prefer: ['webgpu', 'webgl2', 'cpu'] });
 });
-beforeAll(() => {
+beforeEach(() => {
   configure({ prefer: ['cpu'] });
 });
 

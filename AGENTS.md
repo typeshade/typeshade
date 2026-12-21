@@ -138,6 +138,9 @@ Each directory below has its own `AGENTS.md`. Read the nearest one before you ch
   `import()` and `require()` count) and retains tests with opaque file, process or package inputs.
   A change to a setup file of `bunfig.toml` or `scripts/test-groups.ts`, or to a module that a setup
   file imports, retains every test, since the setup runs before each test file.
+  The shader plugin `src/testing/bun-typeshade-plugin.ts` is the exception: a change to it, or to
+  `src/vite.ts` and what that imports, retains the tests that reach a `*.shade.ts` file or a
+  `?typeshade-` import.
   Configuration dependencies, toolchain and lockfile changes, shaders, deletions, renames and
   unknown inputs retain the full applicable suite. Selection errors also fall back to that suite.
   Non-pull-request events run the full applicable suite. GPU gates retain their existing scope.
@@ -147,8 +150,9 @@ Each directory below has its own `AGENTS.md`. Read the nearest one before you ch
   `.github/workflows/ci-unit.yml` installs and builds in every worker before
   `scripts/affected-tests.ts --run --shard I/N` partitions the selected test files. It counts files:
   the effective shard count is the smaller of N and the file count, and a shard above it runs
-  nothing. It runs `bun scripts/run-tests.ts --shard I/effective <files>`, which runs each group of
-  `scripts/test-groups.ts` as one `bun test --shard` process and returns the first failing exit code.
+  nothing. It runs `bun scripts/run-tests.ts --shard I/effective <files>`, which cuts the chosen files into
+  shards once (`partition`), runs the files of the shard in each group of `scripts/test-groups.ts` as
+  one `bun test` process, and returns the first failing exit code.
   `quality` runs lint, format, the bundle boundary and PR policy checks in parallel. One
   policy check, `scripts/rule-citation.ts`, holds Rule 13.1 on the pull request's description.
   `check` retains the required `typecheck + unit` name and requires both source checks and

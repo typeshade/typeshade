@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { CONTROL_FILES, fingerprint } from './doc-test-selection.js';
-import { planShard, selectTests } from './affected-tests.js';
+import { planShard, preflight, selectTests } from './affected-tests.js';
 
 const repository = resolve(import.meta.dirname, '..');
 const selector = join(repository, 'scripts/affected-tests.ts');
@@ -584,13 +584,21 @@ it('handle receipt', () => {
     },
   );
 
-  it('refuses a shard preflight with a selected file that run-tests cannot find', () => {
+  it('refuses a tree whose only test file is under node_modules, as the one inventory skips it', () => {
     const f = fixture({ 'src/node_modules/one.test.ts': unrelated });
     const result = runShard(f, '2/3');
     expect(result.error, result.stderr).toBeUndefined();
     expect(result.status).toBe(1);
-    expect(result.stderr).toContain('Selected tests resolved to no test file of run-tests');
+    expect(result.stderr).toContain('No test files found');
     expect(result.stderr).not.toContain('no assigned files');
+  });
+
+  it('refuses a shard preflight with a selected file that the inventory does not hold', () => {
+    const f = fixture({ 'src/one.test.ts': unrelated });
+    expect(() => preflight(f.root, ['src/one.test.ts'])).not.toThrow();
+    expect(() => preflight(f.root, ['src/one.test.ts', 'src/gone.test.ts'])).toThrow(
+      'Selected tests resolved to no test file of run-tests: src/gone.test.ts',
+    );
   });
 
   it('refuses a shard of a tree without test files instead of passing without tests', () => {

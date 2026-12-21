@@ -11,7 +11,7 @@
 //
 // Verifies: Rule 11.8 (docs/language-design.md; traced in reqs/).
 
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -30,7 +30,7 @@ const RUNTIME = resolve(__dirname, '../runtime/host/runtime.ts');
 const PUBLIC = resolve(__dirname, '../runtime.ts');
 const dirs: string[] = [];
 const devices: Device[] = [];
-beforeAll(() => {
+beforeEach(() => {
   // The default owner runs nothing in Node: a call that runs on it fails.
   configure({ prefer: ['webgpu'] });
 });
@@ -38,6 +38,8 @@ afterAll(async () => {
   await kernelQueue.idle().catch(() => undefined);
   for (const d of devices) await d.dispose();
   for (const d of dirs) rmSync(d, { recursive: true, force: true });
+});
+afterEach(() => {
   configure({ prefer: ['webgpu', 'webgl2', 'cpu'] });
 });
 

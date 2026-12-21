@@ -146,4 +146,61 @@ describe('static related tests', () => {
       expect(staticRelated(root, ['src/other.ts'])).toEqual([]);
     });
   });
+  describe('the shader plugin', () => {
+    const shader = {
+      'bunfig.toml':
+        '[test]\npreload = ["./src/testing/bun-typeshade-plugin.ts", "./src/setup.ts"]\n',
+      'src/testing/bun-typeshade-plugin.ts':
+        "import { plugin } from 'bun';\nimport { typeshade } from '../vite.js';\nplugin({ name: String(typeshade) });\n",
+      'src/vite.ts': "import './compiler-part.js';\nexport const typeshade = 1;\n",
+      'src/compiler-part.ts': leaf,
+      'src/setup.ts': none,
+      'src/m.shade.ts': leaf,
+      'src/other.ts': leaf,
+      'src/shader.test.ts': "import './m.shade.js';\n",
+      'src/queried.test.ts': "import './other.js?typeshade-gl';\n",
+      'src/plain.test.ts': none,
+    };
+
+    it.each(['src/compiler-part.ts', 'src/vite.ts', 'src/testing/bun-typeshade-plugin.ts'])(
+      'selects only the tests that reach a shader module when %s changes',
+      (changed) => {
+        const root = fixture(shader);
+        expect(staticRelated(root, [changed])).toEqual([
+          'src/queried.test.ts',
+          'src/shader.test.ts',
+        ]);
+      },
+    );
+
+    it('selects a test through a module that imports a shader module', () => {
+      const root = fixture({
+        ...shader,
+        'src/uses-shader.ts': "import './m.shade.js';\n",
+        'src/via.test.ts': "import './uses-shader.js';\n",
+      });
+      expect(staticRelated(root, ['src/vite.ts'])).toEqual([
+        'src/queried.test.ts',
+        'src/shader.test.ts',
+        'src/via.test.ts',
+      ]);
+    });
+
+    it('keeps the other setup files as roots of every test', () => {
+      const root = fixture(shader);
+      expect(staticRelated(root, ['src/setup.ts'])).toEqual([
+        'src/plain.test.ts',
+        'src/queried.test.ts',
+        'src/shader.test.ts',
+      ]);
+    });
+
+    it('still lists the plugin among the preload files', () => {
+      const root = fixture(shader);
+      expect(preloadFiles(root).map((file) => file.slice(root.length + 1))).toEqual([
+        'src/testing/bun-typeshade-plugin.ts',
+        'src/setup.ts',
+      ]);
+    });
+  });
 });

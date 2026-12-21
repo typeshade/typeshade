@@ -27,7 +27,7 @@ import { isBuiltin } from 'node:module';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
-import { testFiles } from './typescript-tests.js';
+import { testFiles } from './test-inventory.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -48,6 +48,8 @@ export type Reason =
 export interface ReaderOptions {
   /** Keep inputs whose reads the static import graph cannot inspect. */
   conservative?: boolean;
+  /** Modules a file reaches with no import of them: the files its own imports cannot name. */
+  implicit?: (file: string, specifiers: readonly string[]) => readonly string[];
 }
 
 export function resolveRelative(from: string, specifier: string): string | undefined {
@@ -131,15 +133,46 @@ export class Reader {
       else if (DOCUMENT_IMPORT.test(s)) reason ??= { kind: 'document', specifier: s };
       else if (conservative && INDIRECT_RUNTIME.test(s)) reason ??= { kind: 'dynamic' };
       else if (s.startsWith('.')) {
-        const to = resolveRelative(file, s);
+        const to = resolveRelative(file, s.split('?')[0]!);
         if (to !== undefined) next.push(to);
         else if (conservative) reason ??= { kind: 'unresolved', specifier: s };
       } else if (conservative && !isBuiltin(s) && s !== BUN_PROVIDED_TEST_MODULE)
         reason ??= { kind: 'package', specifier: s };
     }
+    for (const to of this.options.implicit?.(file, specifiers) ?? []) next.push(to);
     this.direct.set(file, reason);
     this.edges.set(file, next);
     for (const to of next) this.read(to);
+  }
+
+  /** `file` and every module it reaches through imports. */
+  reach(file: string): Set<string> {
+    this.read(file);
+    const found = new Set<string>();
+    const queue = [file];
+    while (queue.length > 0) {
+      const at = queue.pop()!;
+      if (found.has(at)) continue;
+      found.add(at);
+      queue.push(...(this.edges.get(at) ?? []));
+    }
+    return found;
+  }
+
+  /** The modules read so far that reach any of `targets` through imports, the targets included. */
+  reverse(targets: Iterable<string>): Set<string> {
+    const importers = new Map<string, string[]>();
+    for (const [file, imports] of this.edges)
+      for (const to of imports) importers.set(to, [...(importers.get(to) ?? []), file]);
+    const found = new Set<string>();
+    const queue = [...targets];
+    while (queue.length > 0) {
+      const at = queue.pop()!;
+      if (found.has(at)) continue;
+      found.add(at);
+      queue.push(...(importers.get(at) ?? []));
+    }
+    return found;
   }
 
   /** Why `file` itself, not a module it imports, can read an untracked input. */

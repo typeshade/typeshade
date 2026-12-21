@@ -22,18 +22,16 @@
 // Usage: `bun scripts/typescript-tests.ts` prints one path per line, relative to the root;
 // `--summary` prints the count of each side to stderr as well.
 
-import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
+import { testFiles } from './test-inventory.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 /** The packages that are TypeScript, whatever their version. */
 const TYPESCRIPT = /^typescript(?:\/|$)/;
-/** The test files `scripts/run-tests.ts` runs. */
-const INCLUDE = /^(?:src|scripts|examples)\/.*\.test\.ts$/;
 const CHILD_PROCESS = /^(?:node:)?child_process$/;
 
 /** Why a module can load TypeScript, or `undefined` when it cannot. */
@@ -42,18 +40,6 @@ export type Reason =
   | { kind: 'shade'; specifier: string }
   | { kind: 'dynamic' }
   | { kind: 'process' };
-
-/** The test files `bun test` runs through `scripts/run-tests.ts`, relative to the root. */
-export function testFiles(root = ROOT): string[] {
-  return execFileSync(
-    'git',
-    ['-C', root, 'ls-files', '--cached', '--others', '--exclude-standard'],
-    { encoding: 'utf8' },
-  )
-    .split('\n')
-    .filter((f) => INCLUDE.test(f) && existsSync(join(root, f)))
-    .sort();
-}
 
 /** The module a relative specifier names, as a `.ts` file, or `undefined` past the tree. */
 function resolveRelative(from: string, specifier: string): string | undefined {

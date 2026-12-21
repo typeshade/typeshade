@@ -9,7 +9,7 @@
 //
 // Verifies: Rule 6.1, Rule 8.21, Rule 8.23, Rule 8.24, Rule 11.8
 
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -30,9 +30,11 @@ const PUBLIC = resolve(__dirname, '../runtime.ts');
 const dirs: string[] = [];
 afterAll(() => {
   for (const d of dirs) rmSync(d, { recursive: true, force: true });
-  configure({ prefer: ['webgpu', 'webgl2', 'cpu'] });
 });
-beforeAll(() => {
+afterEach(() => {
+  configure({});
+});
+beforeEach(() => {
   configure({ prefer: ['cpu'] });
 });
 

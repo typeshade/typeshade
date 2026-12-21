@@ -8,9 +8,9 @@ import { isAbsolute, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { selectDocuments } from './doc-test-selection.js';
 import { classify as documentTests } from './doc-tests.js';
-import { allTestFiles } from './run-tests.js';
 import { staticRelated } from './static-related.js';
-import { classify as typescriptTests, testFiles } from './typescript-tests.js';
+import { testFiles } from './test-inventory.js';
+import { classify as typescriptTests } from './typescript-tests.js';
 
 export interface Selection {
   mode: 'full' | 'affected';
@@ -202,7 +202,7 @@ export function planShard(shard: Shard, files: number): ShardPlan {
 
 /** Refuse a selection that `run-tests.ts` would not find, instead of passing without tests. */
 export function preflight(root: string, files: string[]): void {
-  const found = new Set(allTestFiles(root));
+  const found = new Set(testFiles(root));
   const missing = files.filter((file) => !found.has(file));
   if (missing.length)
     throw new Error(

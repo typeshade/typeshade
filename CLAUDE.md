@@ -233,14 +233,22 @@ failed on it.
 - A test file that calls `vi.mock`, `vi.doMock` or `mock.module` is listed in `MOCKS` of
   `scripts/test-groups.ts`, so that it runs isolated. `src/vitest-isolation-policy.test.ts` (it keeps its name) fails a file that is not listed.
 - A test that changes the state of the call layer with `configure()` restores it in an
-  `afterEach` or a `finally`. `configure({})` restores the tier preference and the flavor of the
-  emulated double, and `configure({ runtime: null })` restores the runtime.
-  `src/core/testing/call-layer-defaults.ts` runs after every test file and fails the file that
-  leaves that state changed.
+  `afterEach` or a `finally`, so the state is the default after every test. A `beforeAll` that
+  calls `configure()` is wrong for the same reason: use `beforeEach` and `afterEach`.
+  `configure({})` restores the tier preference and the flavor of the emulated double, and
+  `configure({ runtime: null })` restores the runtime.
+  `src/core/testing/call-layer-defaults.ts` is a global `afterEach` that bunfig.toml preloads. It
+  checks the state after every test and fails the test that left it changed, with the path of its
+  file in the message. A preload `afterAll` runs once for each worker, not once for each file,
+  so it could not name the file. `src/core/testing/call-layer-defaults.test.ts` runs two files in
+  one `--no-isolate` worker and expects the leaking one to fail. Measured on 2026-12-21, 110 files
+  of `src/core` with four workers: `--isolate=modules` took 43.6 s on average, `--no-isolate` took
+  35.7 s (4 runs each, +22%), so the shared group keeps `--no-isolate`.
 - When a `unit shard` job fails a test that the diff does not touch, do not re-run the job first.
-  The split of the files is fixed for one tree, so a re-run gives the same order. Run the failing
-  file after another file in one worker, and read the order from the output:
-  `bun test --no-isolate --preload ./src/core/testing/call-layer-defaults.ts --randomize --seed <n> <file A> <file B>`.
+  Bun hands the files to the workers as they become free, so a re-run can give another order.
+  Read the order of the files of the failing worker from the log. Run the failing file after the
+  files that came before it, in one worker:
+  `bun test --parallel=1 --no-isolate --timeout=90000 --files-from=<list in the failing order>`.
 - The fix of such a test is a pull request of its own. It merges before the pull requests that
   wait on it.
 
