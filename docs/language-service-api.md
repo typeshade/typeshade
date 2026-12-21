@@ -734,7 +734,7 @@ analysis of its program. The number is the one that program has, which `compile(
   an offset. The linker kept, for every span of the linked source, the file and the offsets
   the author wrote (`LinkedProgram.map`, `src/compiler/ts/link.ts`). `linkedFieldAt`
   (`src/language-service/hover.ts`) finds the field the front end declared there, through
-  `linkedCompileOf` (`src/compiler/ts/source-file.ts`). A renamed import
+  `linkedCompileOf` (`src/compiler/ts/source-file/compile-linked.ts`). A renamed import
   (`import { VsOut as V }`), a re-export, a namespace and a second struct of the same name in
   the importing file each reach the right field.
 - A field whose struct no entry of the hovered document's program reads or returns is read in

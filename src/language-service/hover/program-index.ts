@@ -8,7 +8,8 @@ import {
 } from 'typescript/ast/is';
 import { getNameOfDeclaration } from 'typescript/ast/utils';
 import type { Checker } from 'typescript/sync';
-import { linkedCompileOf, type CompileTsSourceResult } from '../../compiler/ts/source-file.js';
+import type { CompileTsSourceResult } from '../../compiler/ts/source-file.js';
+import { linkedCompileOf } from '../../compiler/ts/source-file/compile-linked.js';
 import type { DeclaredSymbol } from '../../compiler/ts/symbols.js';
 import { nodeAt } from './node-at.js';
 import type { HoverProgram, StructNames } from './types.js';

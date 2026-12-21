@@ -1,8 +1,5 @@
-import type {
-  CompileTsSourceOptions,
-  CompileTsSourceResult,
-  LinkedCompile,
-} from '../source-file.js';
+import type { CompileTsSourceOptions, CompileTsSourceResult } from '../source-file.js';
+import type { LinkedCompile } from './compile-linked.js';
 import type { LinkRoot } from '../link/types.js';
 
 export type ProgramOptions = CompileTsSourceOptions & {

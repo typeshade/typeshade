@@ -1,4 +1,5 @@
-import { linkedCompileOf, type CompileTsSourceResult } from '../../compiler/ts/source-file.js';
+import type { CompileTsSourceResult } from '../../compiler/ts/source-file.js';
+import { linkedCompileOf } from '../../compiler/ts/source-file/compile-linked.js';
 import type { DeclaredSymbol } from '../../compiler/ts/symbols.js';
 
 export function linkedFieldAt(
