@@ -1,4 +1,4 @@
-import { Checker } from 'typescript/sync';
+import { Symbol as CheckerSymbol } from 'typescript/sync';
 import { describe, expect, it, vi } from 'vitest';
 import { createTypeshadeLanguageService } from './service.js';
 
@@ -12,37 +12,21 @@ export function f(a: f32, b: f32): f32 {
 }
 `;
 
-const QUICK_INFO_READS = 1;
-
-const memoizingGetter = Object.getOwnPropertyDescriptor(
-  Checker.prototype,
-  'getSymbolAtLocation',
-)!.get!;
+const READS_OF_THE_QUICK_INFO = 1;
 
 const hoverCounting = (needle: string): { queries: number; contents: string | undefined } => {
   const service = createTypeshadeLanguageService();
   service.openDocument(URI, SOURCE);
   service.getDiagnostics(URI);
-  let reads = 0;
-  const counting = function (this: Checker): Checker['getSymbolAtLocation'] {
-    const method = memoizingGetter.call(this) as Checker['getSymbolAtLocation'];
-    Reflect.deleteProperty(this, 'getSymbolAtLocation');
-    return Object.assign((...args: Parameters<typeof method>) => {
-      reads++;
-      return method(...args);
-    }, method) as Checker['getSymbolAtLocation'];
-  };
-  const spy = vi
-    .spyOn(Checker.prototype as unknown as Record<string, unknown>, 'getSymbolAtLocation', 'get')
-    .mockImplementation(counting as () => never);
+  const reads = vi.spyOn(CheckerSymbol.prototype, 'declarations', 'get');
   try {
     const contents = service.getHover(
       URI,
       service.positionAt(URI, SOURCE.indexOf(needle)),
     )?.contents;
-    return { queries: reads - QUICK_INFO_READS, contents };
+    return { queries: reads.mock.calls.length - READS_OF_THE_QUICK_INFO, contents };
   } finally {
-    spy.mockRestore();
+    reads.mockRestore();
     service.closeDocument(URI);
   }
 };

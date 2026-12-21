@@ -21,6 +21,10 @@ export function twice<T extends f32>(x: T): T { return x; }
 var legacy = 1;
 let counter = 2;
 const K = 0.5;
+export { K as Exported };
+export namespace Outer.Inner { export const Y = 1; }
+export const Expr = class Named { v: f32 = 1; };
+declare module "shaders" { export const m: f32; }
 export function f(p: Point, l: Light, pr: Pair, a: f32): f32 {
   var inner = 1;
   let n = 2;
@@ -28,6 +32,7 @@ export function f(p: Point, l: Light, pr: Pair, a: f32): f32 {
   function local(q: f32): f32 { return q; }
   const e = Mode.Lit;
   const s = new Point();
+  using disposable = s;
   return p.far + p.measure(a) + p.x + l.power + pr.b + twice(a) + inner + n + c + local(a) + K + counter + legacy + s.x + Tone.X + Dir.Up.length;
 }
 `;
@@ -59,6 +64,10 @@ const WORDS: readonly (readonly [string, number, string])[] = [
   ['Tone.X', 5, 'const Tone.X: 1'],
   ['new Point', 4, 'constructor Point(): Point'],
   ['twice(a', 0, 'function twice<f32>(x: f32): f32'],
+  ['Exported }', 0, '(alias) const Exported: 0.5\nexport Exported'],
+  ['Outer.Inner', 0, 'namespace Outer'],
+  ['Named {', 0, '(local class) Named'],
+  ['disposable =', 0, 'using disposable: Point'],
 ];
 
 const readLines = (): Map<string, string | undefined> => {

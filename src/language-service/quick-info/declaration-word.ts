@@ -27,7 +27,9 @@ function variableWord(declaration: Node | undefined): string {
   if (declaration === undefined) return 'var';
   if (isParameterDeclaration(declaration)) return '(parameter)';
   const flags = getCombinedNodeFlags(declaration);
-  if (flags & NodeFlags.Const) return flags & NodeFlags.Using ? 'using' : 'const';
+  if ((flags & NodeFlags.AwaitUsing) === NodeFlags.AwaitUsing) return 'await using';
+  if (flags & NodeFlags.Using) return 'using';
+  if (flags & NodeFlags.Const) return 'const';
   if (flags & NodeFlags.Let) return 'let';
   return isLocalDeclaration(declaration) ? '(local var)' : 'var';
 }

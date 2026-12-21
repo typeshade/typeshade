@@ -6,9 +6,8 @@ import { isIdentifier, isJSDoc, isNewExpression, isPrivateIdentifier } from 'typ
 import { isRemoteNode, SymbolFlags, type Symbol } from 'typescript/sync';
 import type { ProgramView } from '../session/program-view.js';
 import type { TypeshadeTextSpan } from '../types.js';
-import { aliasTarget } from './alias-line.js';
-import { categoryOf } from './category.js';
-import { quickInfoSymbolAt } from './contextual-property.js';
+import { contextualPropertiesOf } from './contextual-property.js';
+import { symbolAtToken } from './token-symbol.js';
 import { effectiveFlagsOf } from './symbol-flags.js';
 import { displayLine } from './display-line.js';
 import { nameText, typeText } from './display-text.js';
@@ -21,6 +20,7 @@ export interface QuickInfo {
   readonly span: TypeshadeTextSpan;
   readonly property: boolean;
   readonly owner: string | undefined;
+  readonly located: Symbol | undefined;
 }
 
 const OWNED_WORDS: readonly string[] = ['(property)', '(getter)', '(setter)'];
@@ -98,6 +98,7 @@ function typeOnlyInfo(view: ProgramView, node: Node, sourceFile: SourceFile): Qu
     span: spanOf(node, sourceFile),
     property: false,
     owner: undefined,
+    located: undefined,
   };
 }
 
@@ -109,7 +110,9 @@ export function quickInfoAt(
   const node = nodeForQuickInfo(getTouchingPropertyName(sourceFile, offset));
   if (node.kind === SyntaxKind.SourceFile) return undefined;
   if (node.kind === SyntaxKind.ThisKeyword) return typeOnlyInfo(view, node, sourceFile);
-  const symbol = quickInfoSymbolAt(view, node);
+  const contextual = contextualPropertiesOf(view, node);
+  const located = contextual?.length === 1 ? undefined : symbolAtToken(view, node);
+  const symbol = located ?? contextual?.[0];
   if (symbol === undefined || view.checker.isUnknownSymbol(symbol)) {
     return isIdentifier(node) || isPrivateIdentifier(node)
       ? typeOnlyInfo(view, node, sourceFile)
@@ -118,15 +121,13 @@ export function quickInfoAt(
   const subject = subjectOf(view, node, symbol);
   const line = displayLine(view, subject);
   if (line === undefined) return typeOnlyInfo(view, node, sourceFile);
-  const category = categoryOf(subject.flags, subject.meaning);
   const signatureOwner = line.signature?.declaration?.resolve(view.project);
-  const alias = category === 'alias' ? aliasTarget(view, subject) : undefined;
-  void alias;
   return {
     display: line.text,
     documentation: documentationOf(view, subject, signatureOwner),
     span: spanOf(node, sourceFile),
     property: line.word === '(property)',
     owner: OWNED_WORDS.includes(line.word) ? ownerOf(view, subject) : undefined,
+    located,
   };
 }

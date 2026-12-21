@@ -36,9 +36,7 @@ function ownerText(view: ProgramView, owner: Declaration, at: Node): string {
   const name = nameText(view, symbol, at);
   if (isFunctionLike(owner)) {
     const signature = view.checker.getSignatureFromDeclaration(owner);
-    return signature === undefined
-      ? name
-      : `${name}${signatureText(view, signature, at, TypeFormatFlags.WriteTypeArgumentsOfSignature)}`;
+    return signature === undefined ? name : `${name}${signatureText(view, signature, at)}`;
   }
   return `${name}${typeParametersText(view, symbol, at)}`;
 }

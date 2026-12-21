@@ -47,7 +47,7 @@ export function getHover(
     ((abstractConstTableOf(tree)?.decls.length ?? 0) > 0 || hasResultCopies(tree));
   const defs = implementationsOf(
     named || property || linked || abstract
-      ? definitionPlacesOf(view, getTouchingPropertyName(sourceFile, offset))
+      ? definitionPlacesOf(view, getTouchingPropertyName(sourceFile, offset), quickInfo.located)
       : [],
     (fileName) => view.sourceFile(fileName),
   );

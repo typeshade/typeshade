@@ -4,7 +4,7 @@ import { getNameOfDeclaration } from 'typescript/ast/utils';
 import type { ProgramView } from '../session/program-view.js';
 import { nameText, signatureText } from './display-text.js';
 import { invokingCallOf, isConstructCall } from './invoking-call.js';
-import { signatureAtCall } from './signature-choice.js';
+import { overloadsText, signatureAtCall } from './signature-choice.js';
 import type { DisplayLine, Subject } from './subject.js';
 
 function importOrExport(first: Node | undefined, name: string): string {
@@ -47,14 +47,10 @@ export function aliasCallLine(view: ProgramView, subject: Subject): DisplayLine 
   const chosen = signatureAtCall(view, call, type);
   if (chosen === undefined) return undefined;
   const construct = isConstructCall(call) ? 'new ' : '';
-  const overloads =
-    chosen.all.length > 1
-      ? ` (+${chosen.all.length - 1} overload${chosen.all.length === 2 ? '' : 's'})`
-      : '';
   const first = symbol.declarations[0]?.resolve(view.project);
   const trailer = importOrExport(first, symbol.name);
   return {
-    text: `(alias) ${construct}${nameText(view, symbol, node)}${signatureText(view, chosen.signature, node)}${overloads}\n${trailer}`,
+    text: `(alias) ${construct}${nameText(view, symbol, node)}${signatureText(view, chosen.signature, node)}${overloadsText(chosen.all)}\n${trailer}`,
     signature: chosen.signature,
     word: '(alias)',
   };

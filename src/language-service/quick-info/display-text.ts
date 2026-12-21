@@ -1,4 +1,4 @@
-import type { Node, TypeParameterDeclaration } from 'typescript/ast';
+import { SyntaxKind, type Node, type TypeParameterDeclaration } from 'typescript/ast';
 import {
   isClassLikeDeclaration,
   isInterfaceDeclaration,
@@ -13,12 +13,12 @@ import {
   type TypeParameter,
 } from 'typescript/sync';
 import type { ProgramView } from '../session/program-view.js';
+import { doubleQuoted, printedLikeTypeScript } from './printed-text.js';
 
 const SHOWN =
   TypeFormatFlags.MultilineObjectLiterals | TypeFormatFlags.UseAliasDefinedOutsideCurrentScope;
 
-const SIGNATURE_SHOWN =
-  SHOWN | TypeFormatFlags.WriteTypeArgumentsOfSignature | TypeFormatFlags.OmitParameterModifiers;
+const SIGNATURE_SHOWN = SHOWN | TypeFormatFlags.OmitParameterModifiers;
 
 const NAME_SHOWN =
   SymbolFormatFlags.WriteTypeParametersOrArguments |
@@ -27,17 +27,26 @@ const NAME_SHOWN =
   SymbolFormatFlags.UseAliasDefinedOutsideCurrentScope;
 
 export function typeText(view: ProgramView, type: Type, at: Node, flags = 0): string {
-  return view.checker.typeToString(type, at, SHOWN | flags);
+  const node = view.checker.typeToTypeNode(type, at, SHOWN | flags);
+  return node === undefined
+    ? view.checker.typeToString(type, at, SHOWN | flags)
+    : printedLikeTypeScript(view.api.printer.printNode(node));
 }
 
 export function signatureText(
   view: ProgramView,
   signature: Signature,
   at: Node,
-  flags = 0,
+  arrow = false,
 ): string {
-  const style = signature.isConstruct ? TypeFormatFlags.WriteCallStyleSignature : 0;
-  return view.checker.signatureToString(signature, at, SIGNATURE_SHOWN | style | flags);
+  const kind = arrow ? SyntaxKind.FunctionType : SyntaxKind.CallSignature;
+  const node = view.checker.signatureToSignatureDeclaration(signature, kind, at, SIGNATURE_SHOWN);
+  if (node === undefined) return view.checker.signatureToString(signature, at, SIGNATURE_SHOWN);
+  const given = signature.getTypeArguments();
+  const prefix =
+    given.length === 0 ? '' : `<${given.map((type) => typeText(view, type, at)).join(', ')}>`;
+  const printed = printedLikeTypeScript(view.api.printer.printNode(node));
+  return `${prefix}${printed.replace(/;$/, '')}`;
 }
 
 export function nameText(view: ProgramView, symbol: Symbol, at: Node): string {
@@ -45,10 +54,7 @@ export function nameText(view: ProgramView, symbol: Symbol, at: Node): string {
 }
 
 export function writtenText(view: ProgramView, node: Node): string {
-  return view.api.printer
-    .printNode(node)
-    .replace(/\s*\n\s*/g, ' ')
-    .replace(/'((?:[^'\\"]|\\.)*)'/g, '"$1"');
+  return doubleQuoted(view.api.printer.printNode(node).replace(/\s*\n\s*/g, ' '));
 }
 
 function typeParameterText(

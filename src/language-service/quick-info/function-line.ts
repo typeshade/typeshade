@@ -2,16 +2,12 @@ import type { Signature } from 'typescript/sync';
 import type { ProgramView } from '../session/program-view.js';
 import { nameText, signatureText } from './display-text.js';
 import { invokingCallOf, isConstructCall } from './invoking-call.js';
-import { signaturesOf, signatureAtCall } from './signature-choice.js';
+import { overloadsText, signaturesOf, signatureAtCall } from './signature-choice.js';
 import type { Subject } from './subject.js';
 
 export interface FunctionLine {
   readonly text: string;
   readonly signature: Signature | undefined;
-}
-
-function overloadsText(all: readonly Signature[]): string {
-  return all.length > 1 ? ` (+${all.length - 1} overload${all.length === 2 ? '' : 's'})` : '';
 }
 
 function signatureOfNamedDeclaration(

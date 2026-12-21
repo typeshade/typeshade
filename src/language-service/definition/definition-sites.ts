@@ -77,8 +77,8 @@ function calledDeclarationOf(view: ProgramView, node: Node): Declaration | undef
     : undefined;
 }
 
-function targetSymbolOf(view: ProgramView, node: Node): Symbol | undefined {
-  const symbol = symbolAtToken(view, node);
+function targetSymbolOf(view: ProgramView, node: Node, located?: Symbol): Symbol | undefined {
+  const symbol = located ?? symbolAtToken(view, node);
   if (symbol === undefined || !(symbol.flags & SymbolFlags.Alias)) return symbol;
   if (!skipsAlias(node, declarationsOf(view, symbol)[0])) return symbol;
   const aliased = view.checker.getAliasedSymbol(symbol);
@@ -89,9 +89,13 @@ function classNameSites(view: ProgramView, symbol: Symbol): DefinitionSite[] {
   return declarationsOf(view, symbol).filter(isClassLikeDeclaration).map(siteOfDeclaration);
 }
 
-function ownDefinitionSitesOf(view: ProgramView, node: Node): readonly DefinitionSite[] {
+function ownDefinitionSitesOf(
+  view: ProgramView,
+  node: Node,
+  located?: Symbol,
+): readonly DefinitionSite[] {
   const { checker } = view;
-  const symbol = targetSymbolOf(view, node);
+  const symbol = targetSymbolOf(view, node, located);
   if (symbol === undefined) return [];
   if (isShorthandPropertyAssignment(node.parent)) {
     const value = checker.getShorthandAssignmentValueSymbol(node.parent);
@@ -116,7 +120,11 @@ function enclosingFunction(node: Node): Node | undefined {
   return undefined;
 }
 
-export function definitionSitesOf(view: ProgramView, node: Node): readonly DefinitionSite[] {
+export function definitionSitesOf(
+  view: ProgramView,
+  node: Node,
+  located?: Symbol,
+): readonly DefinitionSite[] {
   if (node.kind === SyntaxKind.ReturnKeyword) {
     const owner = enclosingFunction(node);
     return owner === undefined ? [] : [siteOfDeclaration(owner)];
@@ -126,7 +134,7 @@ export function definitionSitesOf(view: ProgramView, node: Node): readonly Defin
     declarationsOf(view, symbol).map(siteOfDeclaration),
   );
   if (isShorthandPropertyAssignment(node.parent)) {
-    return [...ownDefinitionSitesOf(view, node), ...fromContext];
+    return [...ownDefinitionSitesOf(view, node, located), ...fromContext];
   }
-  return contextual === undefined ? ownDefinitionSitesOf(view, node) : fromContext;
+  return contextual === undefined ? ownDefinitionSitesOf(view, node, located) : fromContext;
 }

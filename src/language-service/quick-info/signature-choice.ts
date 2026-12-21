@@ -8,6 +8,10 @@ export interface ChosenSignature {
   readonly all: readonly Signature[];
 }
 
+export function overloadsText(all: readonly Signature[]): string {
+  return all.length > 1 ? ` (+${all.length - 1} overload${all.length === 2 ? '' : 's'})` : '';
+}
+
 export function signaturesOf(type: Type, construct: boolean): readonly Signature[] {
   const base = type.getNonNullableType();
   return construct ? base.getConstructSignatures() : base.getCallSignatures();

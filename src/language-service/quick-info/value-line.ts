@@ -1,4 +1,4 @@
-import { isTypeParameter, TypeFormatFlags, type Type } from 'typescript/sync';
+import { isTypeParameter, type Type } from 'typescript/sync';
 import type { Node } from 'typescript/ast';
 import { isTypeParameterDeclaration } from 'typescript/ast/is';
 import type { ProgramView } from '../session/program-view.js';
@@ -30,6 +30,6 @@ export function valueLine(view: ProgramView, subject: Subject, word: string): st
   const shown =
     called === undefined
       ? typeWithConstraint(view, type, node)
-      : signatureText(view, called.signature, node, TypeFormatFlags.WriteArrowStyleSignature);
+      : signatureText(view, called.signature, node, true);
   return `${word} ${subject.aliasName ?? nameText(view, symbol, node)}: ${shown}`;
 }
