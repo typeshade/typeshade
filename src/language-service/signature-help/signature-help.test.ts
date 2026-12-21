@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { createTypeshadeLanguageService } from '../service.js';
 
@@ -105,5 +106,20 @@ describe('getSignatureHelp: the arguments of a call', () => {
     const help = helpAt(source, '3., )', '3., '.length);
     expect(help?.signatures[0]?.label).toBe('total(...xs: f32[]): f32');
     expect(help?.activeParameter).toBe(0);
+  });
+});
+
+describe('getSignatureHelp: the size of a label', () => {
+  it('stays small where 7.1 infers a mapped type for a uniform member', () => {
+    const source = readFileSync('examples/gallery/separable-blur/separable-blur.shade.ts', 'utf8');
+    service.openDocument('/blur.shade.ts', source);
+    const help = service.getSignatureHelp('/blur.shade.ts', {
+      line: 35,
+      character: 21,
+    });
+    expect(help?.signatures.length).toBeGreaterThan(0);
+    for (const signature of help!.signatures) {
+      expect(signature.label.length).toBeLessThanOrEqual(20_000);
+    }
   });
 });

@@ -11,7 +11,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import * as prettier from 'prettier';
+import { formatAs } from './format-text.js';
 import {
   SIZE_BASELINE_PATH,
   lineCount,
@@ -64,8 +64,7 @@ export async function runCli(args: readonly string[], cwd: string): Promise<numb
     for (const [f, text] of plan.writes) {
       const full = join(root, f);
       const before = readFileSync(full, 'utf8');
-      const options = (await prettier.resolveConfig(full)) ?? {};
-      const out = await prettier.format(text, { ...options, filepath: full });
+      const out = formatAs(full, text, root);
       formatted.set(f, before.includes('\r\n') ? out.replace(/\r?\n/g, '\r\n') : out);
     }
     const kept = keep.size;

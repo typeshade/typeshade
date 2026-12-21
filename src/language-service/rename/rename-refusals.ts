@@ -9,7 +9,7 @@ import {
 import type { Symbol } from 'typescript/sync';
 import { isDirectiveStatement } from '../../compiler/ts/directive-statement.js';
 import { WGSL_BUILTIN_NAMES } from '../ambient.js';
-import { isStageDecoratorAt } from '../navigation/stage-decorator-at.js';
+import { isStageDecoratorAt } from '../definition/decorator-target.js';
 import { nodeAtPosition } from '../positions.js';
 import { isInAmbientLibrary } from '../references/node-location.js';
 import type { ProgramView } from '../session/program-view.js';

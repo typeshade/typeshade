@@ -10,6 +10,11 @@
     "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
   },
   {
+    "source": "example/gallery/array-methods/array-methods.shade.ts",
+    "feature": "semanticTokens",
+    "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
+  },
+  {
     "source": "example/gallery/class-parts/class-parts.shade.ts",
     "feature": "compiledWgsl",
     "cause": "compile() of this source throws in compiler/ts/structs/contracts.ts implementsNames (isIdentifier of an undefined name) at this commit; the compiler migration owns it, and the service passes the throw through"
@@ -17,6 +22,11 @@
   {
     "source": "example/gallery/class-parts/class-parts.shade.ts",
     "feature": "diagnostics",
+    "cause": "compile() of this source throws in compiler/ts/structs/contracts.ts implementsNames (isIdentifier of an undefined name) at this commit; the compiler migration owns it, and the service passes the throw through"
+  },
+  {
+    "source": "example/gallery/class-parts/class-parts.shade.ts",
+    "feature": "semanticTokens",
     "cause": "compile() of this source throws in compiler/ts/structs/contracts.ts implementsNames (isIdentifier of an undefined name) at this commit; the compiler migration owns it, and the service passes the throw through"
   },
   {
@@ -30,6 +40,11 @@
     "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
   },
   {
+    "source": "example/gallery/closures/closures.shade.ts",
+    "feature": "semanticTokens",
+    "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
+  },
+  {
     "source": "example/gallery/higher-order/higher-order.shade.ts",
     "feature": "compiledWgsl",
     "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
@@ -37,6 +52,11 @@
   {
     "source": "example/gallery/higher-order/higher-order.shade.ts",
     "feature": "diagnostics",
+    "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
+  },
+  {
+    "source": "example/gallery/higher-order/higher-order.shade.ts",
+    "feature": "semanticTokens",
     "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
   },
   {
@@ -50,6 +70,11 @@
     "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
   },
   {
+    "source": "example/gallery/packing-bitcast/packing-bitcast.shade.ts",
+    "feature": "semanticTokens",
+    "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
+  },
+  {
     "source": "example/gallery/palette-const/palette-const.shade.ts",
     "feature": "compiledWgsl",
     "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
@@ -57,6 +82,11 @@
   {
     "source": "example/gallery/palette-const/palette-const.shade.ts",
     "feature": "diagnostics",
+    "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
+  },
+  {
+    "source": "example/gallery/palette-const/palette-const.shade.ts",
+    "feature": "semanticTokens",
     "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
   },
   {
@@ -102,7 +132,7 @@
     "source": "example/gallery/array-methods/array-methods.shade.ts",
     "feature": "signatureHelp",
     "at": "24:23 Light",
-    "cause": "With type arguments written (`array<Light, 3>(...)`) 5.6 offered the one-parameter overload `array<V extends readonly unknown[]>`; 7.1 offers the overloads with at least as many type parameters as written, so it offers `array<T, N extends number>`"
+    "cause": "With type arguments written (`array<Light, 3>(...)`) 5.6 offered the one-parameter overload `array<V extends readonly unknown[]>`. The service filters the overloads to those with at least as many type parameters as written (signature-help/type-help.ts), so it offers `array<T, N extends number>`"
   },
   {
     "source": "example/gallery/array-methods/array-methods.shade.ts",
@@ -196,18 +226,6 @@
   },
   {
     "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
-    "feature": "references",
-    "at": "142:2 constructor",
-    "cause": "TypeScript 5.6 resolved the keyword `constructor` to the constructor symbol and listed its declaration and each `new` use. The `constructor` keyword of a constructor declaration has no server node handle in 7.1, so getReferencedSymbolsForNode cannot take it (references/adjusted-location.ts) and the answer is empty"
-  },
-  {
-    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
-    "feature": "referencesWithoutDeclaration",
-    "at": "142:2 constructor",
-    "cause": "TypeScript 5.6 resolved the keyword `constructor` to the constructor symbol and listed its declaration and each `new` use. The `constructor` keyword of a constructor declaration has no server node handle in 7.1, so getReferencedSymbolsForNode cannot take it (references/adjusted-location.ts) and the answer is empty"
-  },
-  {
-    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
     "feature": "prepareRename",
     "at": "143:4 this",
     "cause": "TypeScript 5.6 treated the keyword `this` as a name: prepareRename answered the keyword with the class name as placeholder, and rename replaced every `this` with the new name, which writes invalid code. The 7.1 service refuses a keyword (rename/rename.ts, prepareRename takes identifiers only)"
@@ -229,18 +247,6 @@
     "feature": "rename",
     "at": "144:4 this",
     "cause": "TypeScript 5.6 treated the keyword `this` as a name: prepareRename answered the keyword with the class name as placeholder, and rename replaced every `this` with the new name, which writes invalid code. The 7.1 service refuses a keyword (rename/rename.ts, prepareRename takes identifiers only)"
-  },
-  {
-    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
-    "feature": "references",
-    "at": "154:2 constructor",
-    "cause": "TypeScript 5.6 resolved the keyword `constructor` to the constructor symbol and listed its declaration and each `new` use. The `constructor` keyword of a constructor declaration has no server node handle in 7.1, so getReferencedSymbolsForNode cannot take it (references/adjusted-location.ts) and the answer is empty"
-  },
-  {
-    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
-    "feature": "referencesWithoutDeclaration",
-    "at": "154:2 constructor",
-    "cause": "TypeScript 5.6 resolved the keyword `constructor` to the constructor symbol and listed its declaration and each `new` use. The `constructor` keyword of a constructor declaration has no server node handle in 7.1, so getReferencedSymbolsForNode cannot take it (references/adjusted-location.ts) and the answer is empty"
   },
   {
     "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
@@ -352,18 +358,6 @@
   },
   {
     "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
-    "feature": "references",
-    "at": "433:2 constructor",
-    "cause": "TypeScript 5.6 resolved the keyword `constructor` to the constructor symbol and listed its declaration and each `new` use. The `constructor` keyword of a constructor declaration has no server node handle in 7.1, so getReferencedSymbolsForNode cannot take it (references/adjusted-location.ts) and the answer is empty"
-  },
-  {
-    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
-    "feature": "referencesWithoutDeclaration",
-    "at": "433:2 constructor",
-    "cause": "TypeScript 5.6 resolved the keyword `constructor` to the constructor symbol and listed its declaration and each `new` use. The `constructor` keyword of a constructor declaration has no server node handle in 7.1, so getReferencedSymbolsForNode cannot take it (references/adjusted-location.ts) and the answer is empty"
-  },
-  {
-    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
     "feature": "prepareRename",
     "at": "434:4 this",
     "cause": "TypeScript 5.6 treated the keyword `this` as a name: prepareRename answered the keyword with the class name as placeholder, and rename replaced every `this` with the new name, which writes invalid code. The 7.1 service refuses a keyword (rename/rename.ts, prepareRename takes identifiers only)"
@@ -445,18 +439,6 @@
     "feature": "rename",
     "at": "757:6 this",
     "cause": "TypeScript 5.6 treated the keyword `this` as a name: prepareRename answered the keyword with the class name as placeholder, and rename replaced every `this` with the new name, which writes invalid code. The 7.1 service refuses a keyword (rename/rename.ts, prepareRename takes identifiers only)"
-  },
-  {
-    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
-    "feature": "references",
-    "at": "803:2 constructor",
-    "cause": "TypeScript 5.6 resolved the keyword `constructor` to the constructor symbol and listed its declaration and each `new` use. The `constructor` keyword of a constructor declaration has no server node handle in 7.1, so getReferencedSymbolsForNode cannot take it (references/adjusted-location.ts) and the answer is empty"
-  },
-  {
-    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
-    "feature": "referencesWithoutDeclaration",
-    "at": "803:2 constructor",
-    "cause": "TypeScript 5.6 resolved the keyword `constructor` to the constructor symbol and listed its declaration and each `new` use. The `constructor` keyword of a constructor declaration has no server node handle in 7.1, so getReferencedSymbolsForNode cannot take it (references/adjusted-location.ts) and the answer is empty"
   },
   {
     "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
@@ -664,18 +646,6 @@
   },
   {
     "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
-    "feature": "references",
-    "at": "889:2 constructor",
-    "cause": "TypeScript 5.6 resolved the keyword `constructor` to the constructor symbol and listed its declaration and each `new` use. The `constructor` keyword of a constructor declaration has no server node handle in 7.1, so getReferencedSymbolsForNode cannot take it (references/adjusted-location.ts) and the answer is empty"
-  },
-  {
-    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
-    "feature": "referencesWithoutDeclaration",
-    "at": "889:2 constructor",
-    "cause": "TypeScript 5.6 resolved the keyword `constructor` to the constructor symbol and listed its declaration and each `new` use. The `constructor` keyword of a constructor declaration has no server node handle in 7.1, so getReferencedSymbolsForNode cannot take it (references/adjusted-location.ts) and the answer is empty"
-  },
-  {
-    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
     "feature": "prepareRename",
     "at": "890:4 this",
     "cause": "TypeScript 5.6 treated the keyword `this` as a name: prepareRename answered the keyword with the class name as placeholder, and rename replaced every `this` with the new name, which writes invalid code. The 7.1 service refuses a keyword (rename/rename.ts, prepareRename takes identifiers only)"
@@ -841,18 +811,6 @@
     "feature": "rename",
     "at": "933:6 this",
     "cause": "TypeScript 5.6 treated the keyword `this` as a name: prepareRename answered the keyword with the class name as placeholder, and rename replaced every `this` with the new name, which writes invalid code. The 7.1 service refuses a keyword (rename/rename.ts, prepareRename takes identifiers only)"
-  },
-  {
-    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
-    "feature": "references",
-    "at": "966:2 constructor",
-    "cause": "TypeScript 5.6 resolved the keyword `constructor` to the constructor symbol and listed its declaration and each `new` use. The `constructor` keyword of a constructor declaration has no server node handle in 7.1, so getReferencedSymbolsForNode cannot take it (references/adjusted-location.ts) and the answer is empty"
-  },
-  {
-    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
-    "feature": "referencesWithoutDeclaration",
-    "at": "966:2 constructor",
-    "cause": "TypeScript 5.6 resolved the keyword `constructor` to the constructor symbol and listed its declaration and each `new` use. The `constructor` keyword of a constructor declaration has no server node handle in 7.1, so getReferencedSymbolsForNode cannot take it (references/adjusted-location.ts) and the answer is empty"
   },
   {
     "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
@@ -925,18 +883,6 @@
     "feature": "rename",
     "at": "1174:10 this",
     "cause": "TypeScript 5.6 treated the keyword `this` as a name: prepareRename answered the keyword with the class name as placeholder, and rename replaced every `this` with the new name, which writes invalid code. The 7.1 service refuses a keyword (rename/rename.ts, prepareRename takes identifiers only)"
-  },
-  {
-    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
-    "feature": "references",
-    "at": "1350:2 constructor",
-    "cause": "TypeScript 5.6 resolved the keyword `constructor` to the constructor symbol and listed its declaration and each `new` use. The `constructor` keyword of a constructor declaration has no server node handle in 7.1, so getReferencedSymbolsForNode cannot take it (references/adjusted-location.ts) and the answer is empty"
-  },
-  {
-    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
-    "feature": "referencesWithoutDeclaration",
-    "at": "1350:2 constructor",
-    "cause": "TypeScript 5.6 resolved the keyword `constructor` to the constructor symbol and listed its declaration and each `new` use. The `constructor` keyword of a constructor declaration has no server node handle in 7.1, so getReferencedSymbolsForNode cannot take it (references/adjusted-location.ts) and the answer is empty"
   },
   {
     "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
@@ -1654,18 +1600,6 @@
   },
   {
     "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
-    "feature": "references",
-    "at": "3806:2 constructor",
-    "cause": "TypeScript 5.6 resolved the keyword `constructor` to the constructor symbol and listed its declaration and each `new` use. The `constructor` keyword of a constructor declaration has no server node handle in 7.1, so getReferencedSymbolsForNode cannot take it (references/adjusted-location.ts) and the answer is empty"
-  },
-  {
-    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
-    "feature": "referencesWithoutDeclaration",
-    "at": "3806:2 constructor",
-    "cause": "TypeScript 5.6 resolved the keyword `constructor` to the constructor symbol and listed its declaration and each `new` use. The `constructor` keyword of a constructor declaration has no server node handle in 7.1, so getReferencedSymbolsForNode cannot take it (references/adjusted-location.ts) and the answer is empty"
-  },
-  {
-    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
     "feature": "prepareRename",
     "at": "3807:4 this",
     "cause": "TypeScript 5.6 treated the keyword `this` as a name: prepareRename answered the keyword with the class name as placeholder, and rename replaced every `this` with the new name, which writes invalid code. The 7.1 service refuses a keyword (rename/rename.ts, prepareRename takes identifiers only)"
@@ -1910,35 +1844,11 @@
     "cause": "TypeScript 5.6 listed one extra zero-width reference at line 23, character 9, where no `vec2` is written. 7.1 lists the written references only"
   },
   {
-    "source": "example/gallery/class-syntax/class-syntax.shade.ts",
-    "feature": "references",
-    "at": "20:2 constructor",
-    "cause": "TypeScript 5.6 resolved the keyword `constructor` to the constructor symbol and listed its declaration and each `new` use. The `constructor` keyword of a constructor declaration has no server node handle in 7.1, so getReferencedSymbolsForNode cannot take it (references/adjusted-location.ts) and the answer is empty"
-  },
-  {
-    "source": "example/gallery/class-syntax/class-syntax.shade.ts",
-    "feature": "referencesWithoutDeclaration",
-    "at": "20:2 constructor",
-    "cause": "TypeScript 5.6 resolved the keyword `constructor` to the constructor symbol and listed its declaration and each `new` use. The `constructor` keyword of a constructor declaration has no server node handle in 7.1, so getReferencedSymbolsForNode cannot take it (references/adjusted-location.ts) and the answer is empty"
-  },
-  {
     "source": "example/gallery/closures/closures.shade.ts",
     "feature": "documentSymbols",
     "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
   },
   {
-    "source": "example/gallery/generic-class/generic-class.shade.ts",
-    "feature": "references",
-    "at": "21:2 constructor",
-    "cause": "TypeScript 5.6 resolved the keyword `constructor` to the constructor symbol and listed its declaration and each `new` use. The `constructor` keyword of a constructor declaration has no server node handle in 7.1, so getReferencedSymbolsForNode cannot take it (references/adjusted-location.ts) and the answer is empty"
-  },
-  {
-    "source": "example/gallery/generic-class/generic-class.shade.ts",
-    "feature": "referencesWithoutDeclaration",
-    "at": "21:2 constructor",
-    "cause": "TypeScript 5.6 resolved the keyword `constructor` to the constructor symbol and listed its declaration and each `new` use. The `constructor` keyword of a constructor declaration has no server node handle in 7.1, so getReferencedSymbolsForNode cannot take it (references/adjusted-location.ts) and the answer is empty"
-  },
-  {
     "source": "example/gallery/higher-order/higher-order.shade.ts",
     "feature": "documentSymbols",
     "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
@@ -1966,18 +1876,6 @@
     "feature": "referencesWithoutDeclaration",
     "at": "7:15 from",
     "cause": "TypeScript 5.6 answered the keyword `from` with the module specifier string itself. The keyword has no server node handle in 7.1 and the service does not adjust it to the specifier (a specifier answers with the references of the imported names in 7.1), so the answer is empty"
-  },
-  {
-    "source": "example/gallery/null-values/null-values.shade.ts",
-    "feature": "references",
-    "at": "6:2 constructor",
-    "cause": "TypeScript 5.6 resolved the keyword `constructor` to the constructor symbol and listed its declaration and each `new` use. The `constructor` keyword of a constructor declaration has no server node handle in 7.1, so getReferencedSymbolsForNode cannot take it (references/adjusted-location.ts) and the answer is empty"
-  },
-  {
-    "source": "example/gallery/null-values/null-values.shade.ts",
-    "feature": "referencesWithoutDeclaration",
-    "at": "6:2 constructor",
-    "cause": "TypeScript 5.6 resolved the keyword `constructor` to the constructor symbol and listed its declaration and each `new` use. The `constructor` keyword of a constructor declaration has no server node handle in 7.1, so getReferencedSymbolsForNode cannot take it (references/adjusted-location.ts) and the answer is empty"
   },
   {
     "source": "example/gallery/packing-bitcast/packing-bitcast.shade.ts",
@@ -1990,18 +1888,6 @@
     "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
   },
   {
-    "source": "example/gallery/ray-class/ray-class.shade.ts",
-    "feature": "references",
-    "at": "16:2 constructor",
-    "cause": "TypeScript 5.6 resolved the keyword `constructor` to the constructor symbol and listed its declaration and each `new` use. The `constructor` keyword of a constructor declaration has no server node handle in 7.1, so getReferencedSymbolsForNode cannot take it (references/adjusted-location.ts) and the answer is empty"
-  },
-  {
-    "source": "example/gallery/ray-class/ray-class.shade.ts",
-    "feature": "referencesWithoutDeclaration",
-    "at": "16:2 constructor",
-    "cause": "TypeScript 5.6 resolved the keyword `constructor` to the constructor symbol and listed its declaration and each `new` use. The `constructor` keyword of a constructor declaration has no server node handle in 7.1, so getReferencedSymbolsForNode cannot take it (references/adjusted-location.ts) and the answer is empty"
-  },
-  {
     "source": "example/gallery/reference-parameters/reference-parameters.shade.ts",
     "feature": "documentSymbols",
     "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
@@ -2019,30 +1905,6 @@
     "cause": "TypeScript 5.6 listed one extra zero-width reference at line 23, character 9, where no `vec2` is written. 7.1 lists the written references only"
   },
   {
-    "source": "example/gallery/rng-method/rng-method.shade.ts",
-    "feature": "references",
-    "at": "19:2 constructor",
-    "cause": "TypeScript 5.6 resolved the keyword `constructor` to the constructor symbol and listed its declaration and each `new` use. The `constructor` keyword of a constructor declaration has no server node handle in 7.1, so getReferencedSymbolsForNode cannot take it (references/adjusted-location.ts) and the answer is empty"
-  },
-  {
-    "source": "example/gallery/rng-method/rng-method.shade.ts",
-    "feature": "referencesWithoutDeclaration",
-    "at": "19:2 constructor",
-    "cause": "TypeScript 5.6 resolved the keyword `constructor` to the constructor symbol and listed its declaration and each `new` use. The `constructor` keyword of a constructor declaration has no server node handle in 7.1, so getReferencedSymbolsForNode cannot take it (references/adjusted-location.ts) and the answer is empty"
-  },
-  {
-    "source": "example/gallery/rt-renderer-class/rt-renderer-class.shade.ts",
-    "feature": "references",
-    "at": "28:2 constructor",
-    "cause": "TypeScript 5.6 resolved the keyword `constructor` to the constructor symbol and listed its declaration and each `new` use. The `constructor` keyword of a constructor declaration has no server node handle in 7.1, so getReferencedSymbolsForNode cannot take it (references/adjusted-location.ts) and the answer is empty"
-  },
-  {
-    "source": "example/gallery/rt-renderer-class/rt-renderer-class.shade.ts",
-    "feature": "referencesWithoutDeclaration",
-    "at": "28:2 constructor",
-    "cause": "TypeScript 5.6 resolved the keyword `constructor` to the constructor symbol and listed its declaration and each `new` use. The `constructor` keyword of a constructor declaration has no server node handle in 7.1, so getReferencedSymbolsForNode cannot take it (references/adjusted-location.ts) and the answer is empty"
-  },
-  {
     "source": "example/gallery/rt-renderer-class/rt-renderer-class.shade.ts",
     "feature": "prepareRename",
     "at": "29:4 this",
@@ -2089,18 +1951,6 @@
     "feature": "rename",
     "at": "34:25 this",
     "cause": "TypeScript 5.6 treated the keyword `this` as a name: prepareRename answered the keyword with the class name as placeholder, and rename replaced every `this` with the new name, which writes invalid code. The 7.1 service refuses a keyword (rename/rename.ts, prepareRename takes identifiers only)"
-  },
-  {
-    "source": "example/gallery/rt-renderer-class/rt-renderer-class.shade.ts",
-    "feature": "references",
-    "at": "44:2 constructor",
-    "cause": "TypeScript 5.6 resolved the keyword `constructor` to the constructor symbol and listed its declaration and each `new` use. The `constructor` keyword of a constructor declaration has no server node handle in 7.1, so getReferencedSymbolsForNode cannot take it (references/adjusted-location.ts) and the answer is empty"
-  },
-  {
-    "source": "example/gallery/rt-renderer-class/rt-renderer-class.shade.ts",
-    "feature": "referencesWithoutDeclaration",
-    "at": "44:2 constructor",
-    "cause": "TypeScript 5.6 resolved the keyword `constructor` to the constructor symbol and listed its declaration and each `new` use. The `constructor` keyword of a constructor declaration has no server node handle in 7.1, so getReferencedSymbolsForNode cannot take it (references/adjusted-location.ts) and the answer is empty"
   },
   {
     "source": "example/gallery/rt-renderer-class/rt-renderer-class.shade.ts",
@@ -2236,18 +2086,6 @@
   },
   {
     "source": "example/gallery/rt-renderer-class/rt-renderer-class.shade.ts",
-    "feature": "references",
-    "at": "89:2 constructor",
-    "cause": "TypeScript 5.6 resolved the keyword `constructor` to the constructor symbol and listed its declaration and each `new` use. The `constructor` keyword of a constructor declaration has no server node handle in 7.1, so getReferencedSymbolsForNode cannot take it (references/adjusted-location.ts) and the answer is empty"
-  },
-  {
-    "source": "example/gallery/rt-renderer-class/rt-renderer-class.shade.ts",
-    "feature": "referencesWithoutDeclaration",
-    "at": "89:2 constructor",
-    "cause": "TypeScript 5.6 resolved the keyword `constructor` to the constructor symbol and listed its declaration and each `new` use. The `constructor` keyword of a constructor declaration has no server node handle in 7.1, so getReferencedSymbolsForNode cannot take it (references/adjusted-location.ts) and the answer is empty"
-  },
-  {
-    "source": "example/gallery/rt-renderer-class/rt-renderer-class.shade.ts",
     "feature": "prepareRename",
     "at": "90:4 this",
     "cause": "TypeScript 5.6 treated the keyword `this` as a name: prepareRename answered the keyword with the class name as placeholder, and rename replaced every `this` with the new name, which writes invalid code. The 7.1 service refuses a keyword (rename/rename.ts, prepareRename takes identifiers only)"
@@ -2332,18 +2170,6 @@
   },
   {
     "source": "example/gallery/rt-renderer-class/rt-renderer-class.shade.ts",
-    "feature": "references",
-    "at": "114:4 constructor",
-    "cause": "TypeScript 5.6 resolved the keyword `constructor` to the constructor symbol and listed its declaration and each `new` use. The `constructor` keyword of a constructor declaration has no server node handle in 7.1, so getReferencedSymbolsForNode cannot take it (references/adjusted-location.ts) and the answer is empty"
-  },
-  {
-    "source": "example/gallery/rt-renderer-class/rt-renderer-class.shade.ts",
-    "feature": "referencesWithoutDeclaration",
-    "at": "114:4 constructor",
-    "cause": "TypeScript 5.6 resolved the keyword `constructor` to the constructor symbol and listed its declaration and each `new` use. The `constructor` keyword of a constructor declaration has no server node handle in 7.1, so getReferencedSymbolsForNode cannot take it (references/adjusted-location.ts) and the answer is empty"
-  },
-  {
-    "source": "example/gallery/rt-renderer-class/rt-renderer-class.shade.ts",
     "feature": "prepareRename",
     "at": "120:6 this",
     "cause": "TypeScript 5.6 treated the keyword `this` as a name: prepareRename answered the keyword with the class name as placeholder, and rename replaced every `this` with the new name, which writes invalid code. The 7.1 service refuses a keyword (rename/rename.ts, prepareRename takes identifiers only)"
@@ -2389,18 +2215,6 @@
     "feature": "rename",
     "at": "125:43 this",
     "cause": "TypeScript 5.6 treated the keyword `this` as a name: prepareRename answered the keyword with the class name as placeholder, and rename replaced every `this` with the new name, which writes invalid code. The 7.1 service refuses a keyword (rename/rename.ts, prepareRename takes identifiers only)"
-  },
-  {
-    "source": "example/gallery/rt-renderer-class/rt-renderer-class.shade.ts",
-    "feature": "references",
-    "at": "133:4 constructor",
-    "cause": "TypeScript 5.6 resolved the keyword `constructor` to the constructor symbol and listed its declaration and each `new` use. The `constructor` keyword of a constructor declaration has no server node handle in 7.1, so getReferencedSymbolsForNode cannot take it (references/adjusted-location.ts) and the answer is empty"
-  },
-  {
-    "source": "example/gallery/rt-renderer-class/rt-renderer-class.shade.ts",
-    "feature": "referencesWithoutDeclaration",
-    "at": "133:4 constructor",
-    "cause": "TypeScript 5.6 resolved the keyword `constructor` to the constructor symbol and listed its declaration and each `new` use. The `constructor` keyword of a constructor declaration has no server node handle in 7.1, so getReferencedSymbolsForNode cannot take it (references/adjusted-location.ts) and the answer is empty"
   },
   {
     "source": "example/gallery/rt-renderer-class/rt-renderer-class.shade.ts",
@@ -2454,19 +2268,7 @@
     "source": "example/gallery/rt-renderer-class/rt-renderer-class.shade.ts",
     "feature": "signatureHelp",
     "at": "147:8 max",
-    "cause": "The two checkers resolve the overload differently: 5.6 resolved to the generic overload `<V ...>` (the label shows its instantiation, for example `mix(a0: vec3, a1: vec3, a2: (f32)): vec3`); 7.1 resolves to another overload of the same call, so the label shows that overload"
-  },
-  {
-    "source": "example/gallery/rt-renderer-class/rt-renderer-class.shade.ts",
-    "feature": "references",
-    "at": "159:4 constructor",
-    "cause": "TypeScript 5.6 resolved the keyword `constructor` to the constructor symbol and listed its declaration and each `new` use. The `constructor` keyword of a constructor declaration has no server node handle in 7.1, so getReferencedSymbolsForNode cannot take it (references/adjusted-location.ts) and the answer is empty"
-  },
-  {
-    "source": "example/gallery/rt-renderer-class/rt-renderer-class.shade.ts",
-    "feature": "referencesWithoutDeclaration",
-    "at": "159:4 constructor",
-    "cause": "TypeScript 5.6 resolved the keyword `constructor` to the constructor symbol and listed its declaration and each `new` use. The `constructor` keyword of a constructor declaration has no server node handle in 7.1, so getReferencedSymbolsForNode cannot take it (references/adjusted-location.ts) and the answer is empty"
+    "cause": "5.6 showed an instantiation of the generic overload `<V ...>` (for example `mix(a0: vec3, a1: vec3, a2: (f32)): vec3`), which was a broken instantiation; 7.1 resolves the call to another overload, or shows the generic declaration, and the label shows that"
   },
   {
     "source": "example/gallery/rt-renderer-class/rt-renderer-class.shade.ts",
@@ -2542,18 +2344,6 @@
   },
   {
     "source": "example/gallery/rt-renderer-class/rt-renderer-class.shade.ts",
-    "feature": "references",
-    "at": "181:4 constructor",
-    "cause": "TypeScript 5.6 resolved the keyword `constructor` to the constructor symbol and listed its declaration and each `new` use. The `constructor` keyword of a constructor declaration has no server node handle in 7.1, so getReferencedSymbolsForNode cannot take it (references/adjusted-location.ts) and the answer is empty"
-  },
-  {
-    "source": "example/gallery/rt-renderer-class/rt-renderer-class.shade.ts",
-    "feature": "referencesWithoutDeclaration",
-    "at": "181:4 constructor",
-    "cause": "TypeScript 5.6 resolved the keyword `constructor` to the constructor symbol and listed its declaration and each `new` use. The `constructor` keyword of a constructor declaration has no server node handle in 7.1, so getReferencedSymbolsForNode cannot take it (references/adjusted-location.ts) and the answer is empty"
-  },
-  {
-    "source": "example/gallery/rt-renderer-class/rt-renderer-class.shade.ts",
     "feature": "prepareRename",
     "at": "186:6 this",
     "cause": "TypeScript 5.6 treated the keyword `this` as a name: prepareRename answered the keyword with the class name as placeholder, and rename replaced every `this` with the new name, which writes invalid code. The 7.1 service refuses a keyword (rename/rename.ts, prepareRename takes identifiers only)"
@@ -2575,18 +2365,6 @@
     "feature": "rename",
     "at": "190:23 this",
     "cause": "TypeScript 5.6 treated the keyword `this` as a name: prepareRename answered the keyword with the class name as placeholder, and rename replaced every `this` with the new name, which writes invalid code. The 7.1 service refuses a keyword (rename/rename.ts, prepareRename takes identifiers only)"
-  },
-  {
-    "source": "example/gallery/rt-renderer-class/rt-renderer-class.shade.ts",
-    "feature": "references",
-    "at": "201:2 constructor",
-    "cause": "TypeScript 5.6 resolved the keyword `constructor` to the constructor symbol and listed its declaration and each `new` use. The `constructor` keyword of a constructor declaration has no server node handle in 7.1, so getReferencedSymbolsForNode cannot take it (references/adjusted-location.ts) and the answer is empty"
-  },
-  {
-    "source": "example/gallery/rt-renderer-class/rt-renderer-class.shade.ts",
-    "feature": "referencesWithoutDeclaration",
-    "at": "201:2 constructor",
-    "cause": "TypeScript 5.6 resolved the keyword `constructor` to the constructor symbol and listed its declaration and each `new` use. The `constructor` keyword of a constructor declaration has no server node handle in 7.1, so getReferencedSymbolsForNode cannot take it (references/adjusted-location.ts) and the answer is empty"
   },
   {
     "source": "example/gallery/rt-renderer-class/rt-renderer-class.shade.ts",
@@ -2623,18 +2401,6 @@
     "feature": "rename",
     "at": "207:11 this",
     "cause": "TypeScript 5.6 treated the keyword `this` as a name: prepareRename answered the keyword with the class name as placeholder, and rename replaced every `this` with the new name, which writes invalid code. The 7.1 service refuses a keyword (rename/rename.ts, prepareRename takes identifiers only)"
-  },
-  {
-    "source": "example/gallery/rt-renderer-class/rt-renderer-class.shade.ts",
-    "feature": "references",
-    "at": "216:2 constructor",
-    "cause": "TypeScript 5.6 resolved the keyword `constructor` to the constructor symbol and listed its declaration and each `new` use. The `constructor` keyword of a constructor declaration has no server node handle in 7.1, so getReferencedSymbolsForNode cannot take it (references/adjusted-location.ts) and the answer is empty"
-  },
-  {
-    "source": "example/gallery/rt-renderer-class/rt-renderer-class.shade.ts",
-    "feature": "referencesWithoutDeclaration",
-    "at": "216:2 constructor",
-    "cause": "TypeScript 5.6 resolved the keyword `constructor` to the constructor symbol and listed its declaration and each `new` use. The `constructor` keyword of a constructor declaration has no server node handle in 7.1, so getReferencedSymbolsForNode cannot take it (references/adjusted-location.ts) and the answer is empty"
   },
   {
     "source": "example/gallery/rt-renderer-class/rt-renderer-class.shade.ts",
@@ -2707,18 +2473,6 @@
     "feature": "rename",
     "at": "229:25 this",
     "cause": "TypeScript 5.6 treated the keyword `this` as a name: prepareRename answered the keyword with the class name as placeholder, and rename replaced every `this` with the new name, which writes invalid code. The 7.1 service refuses a keyword (rename/rename.ts, prepareRename takes identifiers only)"
-  },
-  {
-    "source": "example/gallery/rt-renderer-class/rt-renderer-class.shade.ts",
-    "feature": "references",
-    "at": "238:2 constructor",
-    "cause": "TypeScript 5.6 resolved the keyword `constructor` to the constructor symbol and listed its declaration and each `new` use. The `constructor` keyword of a constructor declaration has no server node handle in 7.1, so getReferencedSymbolsForNode cannot take it (references/adjusted-location.ts) and the answer is empty"
-  },
-  {
-    "source": "example/gallery/rt-renderer-class/rt-renderer-class.shade.ts",
-    "feature": "referencesWithoutDeclaration",
-    "at": "238:2 constructor",
-    "cause": "TypeScript 5.6 resolved the keyword `constructor` to the constructor symbol and listed its declaration and each `new` use. The `constructor` keyword of a constructor declaration has no server node handle in 7.1, so getReferencedSymbolsForNode cannot take it (references/adjusted-location.ts) and the answer is empty"
   },
   {
     "source": "example/gallery/rt-renderer-class/rt-renderer-class.shade.ts",
@@ -2803,18 +2557,6 @@
     "feature": "rename",
     "at": "260:19 this",
     "cause": "TypeScript 5.6 treated the keyword `this` as a name: prepareRename answered the keyword with the class name as placeholder, and rename replaced every `this` with the new name, which writes invalid code. The 7.1 service refuses a keyword (rename/rename.ts, prepareRename takes identifiers only)"
-  },
-  {
-    "source": "example/gallery/rt-renderer-class/rt-renderer-class.shade.ts",
-    "feature": "references",
-    "at": "271:2 constructor",
-    "cause": "TypeScript 5.6 resolved the keyword `constructor` to the constructor symbol and listed its declaration and each `new` use. The `constructor` keyword of a constructor declaration has no server node handle in 7.1, so getReferencedSymbolsForNode cannot take it (references/adjusted-location.ts) and the answer is empty"
-  },
-  {
-    "source": "example/gallery/rt-renderer-class/rt-renderer-class.shade.ts",
-    "feature": "referencesWithoutDeclaration",
-    "at": "271:2 constructor",
-    "cause": "TypeScript 5.6 resolved the keyword `constructor` to the constructor symbol and listed its declaration and each `new` use. The `constructor` keyword of a constructor declaration has no server node handle in 7.1, so getReferencedSymbolsForNode cannot take it (references/adjusted-location.ts) and the answer is empty"
   },
   {
     "source": "example/gallery/rt-renderer-class/rt-renderer-class.shade.ts",
@@ -3055,18 +2797,6 @@
     "feature": "rename",
     "at": "413:11 this",
     "cause": "TypeScript 5.6 treated the keyword `this` as a name: prepareRename answered the keyword with the class name as placeholder, and rename replaced every `this` with the new name, which writes invalid code. The 7.1 service refuses a keyword (rename/rename.ts, prepareRename takes identifiers only)"
-  },
-  {
-    "source": "example/gallery/rt-renderer-class/rt-renderer-class.shade.ts",
-    "feature": "references",
-    "at": "420:2 constructor",
-    "cause": "TypeScript 5.6 resolved the keyword `constructor` to the constructor symbol and listed its declaration and each `new` use. The `constructor` keyword of a constructor declaration has no server node handle in 7.1, so getReferencedSymbolsForNode cannot take it (references/adjusted-location.ts) and the answer is empty"
-  },
-  {
-    "source": "example/gallery/rt-renderer-class/rt-renderer-class.shade.ts",
-    "feature": "referencesWithoutDeclaration",
-    "at": "420:2 constructor",
-    "cause": "TypeScript 5.6 resolved the keyword `constructor` to the constructor symbol and listed its declaration and each `new` use. The `constructor` keyword of a constructor declaration has no server node handle in 7.1, so getReferencedSymbolsForNode cannot take it (references/adjusted-location.ts) and the answer is empty"
   },
   {
     "source": "example/gallery/rt-renderer-class/rt-renderer-class.shade.ts",
@@ -3144,19 +2874,19 @@
     "source": "example/gallery/rt-renderer-class/rt-renderer-class.shade.ts",
     "feature": "signatureHelp",
     "at": "456:10 diffuseDirection",
-    "cause": "The two checkers resolve the overload differently: 5.6 resolved to the generic overload `<V ...>` (the label shows its instantiation, for example `mix(a0: vec3, a1: vec3, a2: (f32)): vec3`); 7.1 resolves to another overload of the same call, so the label shows that overload"
+    "cause": "5.6 showed an instantiation of the generic overload `<V ...>` (for example `mix(a0: vec3, a1: vec3, a2: (f32)): vec3`), which was a broken instantiation; 7.1 resolves the call to another overload, or shows the generic declaration, and the label shows that"
   },
   {
     "source": "example/gallery/rt-renderer-class/rt-renderer-class.shade.ts",
     "feature": "signatureHelp",
     "at": "457:10 reflectedDirection",
-    "cause": "The two checkers resolve the overload differently: 5.6 resolved to the generic overload `<V ...>` (the label shows its instantiation, for example `mix(a0: vec3, a1: vec3, a2: (f32)): vec3`); 7.1 resolves to another overload of the same call, so the label shows that overload"
+    "cause": "5.6 showed an instantiation of the generic overload `<V ...>` (for example `mix(a0: vec3, a1: vec3, a2: (f32)): vec3`), which was a broken instantiation; 7.1 resolves the call to another overload, or shows the generic declaration, and the label shows that"
   },
   {
     "source": "example/gallery/rt-renderer-class/rt-renderer-class.shade.ts",
     "feature": "signatureHelp",
     "at": "458:10 bounceAmount",
-    "cause": "The two checkers resolve the overload differently: 5.6 resolved to the generic overload `<V ...>` (the label shows its instantiation, for example `mix(a0: vec3, a1: vec3, a2: (f32)): vec3`); 7.1 resolves to another overload of the same call, so the label shows that overload"
+    "cause": "5.6 showed an instantiation of the generic overload `<V ...>` (for example `mix(a0: vec3, a1: vec3, a2: (f32)): vec3`), which was a broken instantiation; 7.1 resolves the call to another overload, or shows the generic declaration, and the label shows that"
   },
   {
     "source": "example/gallery/rt-renderer-class/rt-renderer-class.shade.ts",
@@ -3198,67 +2928,55 @@
     "source": "example/gallery/rt-renderer-class/rt-renderer-class.shade.ts",
     "feature": "signatureHelp",
     "at": "521:4 tangent",
-    "cause": "The two checkers resolve the overload differently: 5.6 resolved to the generic overload `<V ...>` (the label shows its instantiation, for example `mix(a0: vec3, a1: vec3, a2: (f32)): vec3`); 7.1 resolves to another overload of the same call, so the label shows that overload"
+    "cause": "5.6 showed an instantiation of the generic overload `<V ...>` (for example `mix(a0: vec3, a1: vec3, a2: (f32)): vec3`), which was a broken instantiation; 7.1 resolves the call to another overload, or shows the generic declaration, and the label shows that"
   },
   {
     "source": "example/gallery/rt-renderer-class/rt-renderer-class.shade.ts",
     "feature": "signatureHelp",
     "at": "521:15 cos",
-    "cause": "The two checkers resolve the overload differently: 5.6 resolved to the generic overload `<V ...>` (the label shows its instantiation, for example `mix(a0: vec3, a1: vec3, a2: (f32)): vec3`); 7.1 resolves to another overload of the same call, so the label shows that overload"
+    "cause": "5.6 showed an instantiation of the generic overload `<V ...>` (for example `mix(a0: vec3, a1: vec3, a2: (f32)): vec3`), which was a broken instantiation; 7.1 resolves the call to another overload, or shows the generic declaration, and the label shows that"
   },
   {
     "source": "example/gallery/rt-renderer-class/rt-renderer-class.shade.ts",
     "feature": "signatureHelp",
     "at": "521:26 radius",
-    "cause": "The two checkers resolve the overload differently: 5.6 resolved to the generic overload `<V ...>` (the label shows its instantiation, for example `mix(a0: vec3, a1: vec3, a2: (f32)): vec3`); 7.1 resolves to another overload of the same call, so the label shows that overload"
+    "cause": "5.6 showed an instantiation of the generic overload `<V ...>` (for example `mix(a0: vec3, a1: vec3, a2: (f32)): vec3`), which was a broken instantiation; 7.1 resolves the call to another overload, or shows the generic declaration, and the label shows that"
   },
   {
     "source": "example/gallery/rt-renderer-class/rt-renderer-class.shade.ts",
     "feature": "signatureHelp",
     "at": "522:8 bitangent",
-    "cause": "The two checkers resolve the overload differently: 5.6 resolved to the generic overload `<V ...>` (the label shows its instantiation, for example `mix(a0: vec3, a1: vec3, a2: (f32)): vec3`); 7.1 resolves to another overload of the same call, so the label shows that overload"
+    "cause": "5.6 showed an instantiation of the generic overload `<V ...>` (for example `mix(a0: vec3, a1: vec3, a2: (f32)): vec3`), which was a broken instantiation; 7.1 resolves the call to another overload, or shows the generic declaration, and the label shows that"
   },
   {
     "source": "example/gallery/rt-renderer-class/rt-renderer-class.shade.ts",
     "feature": "signatureHelp",
     "at": "522:21 sin",
-    "cause": "The two checkers resolve the overload differently: 5.6 resolved to the generic overload `<V ...>` (the label shows its instantiation, for example `mix(a0: vec3, a1: vec3, a2: (f32)): vec3`); 7.1 resolves to another overload of the same call, so the label shows that overload"
+    "cause": "5.6 showed an instantiation of the generic overload `<V ...>` (for example `mix(a0: vec3, a1: vec3, a2: (f32)): vec3`), which was a broken instantiation; 7.1 resolves the call to another overload, or shows the generic declaration, and the label shows that"
   },
   {
     "source": "example/gallery/rt-renderer-class/rt-renderer-class.shade.ts",
     "feature": "signatureHelp",
     "at": "522:32 radius",
-    "cause": "The two checkers resolve the overload differently: 5.6 resolved to the generic overload `<V ...>` (the label shows its instantiation, for example `mix(a0: vec3, a1: vec3, a2: (f32)): vec3`); 7.1 resolves to another overload of the same call, so the label shows that overload"
+    "cause": "5.6 showed an instantiation of the generic overload `<V ...>` (for example `mix(a0: vec3, a1: vec3, a2: (f32)): vec3`), which was a broken instantiation; 7.1 resolves the call to another overload, or shows the generic declaration, and the label shows that"
   },
   {
     "source": "example/gallery/rt-renderer-class/rt-renderer-class.shade.ts",
     "feature": "signatureHelp",
     "at": "523:8 normal",
-    "cause": "The two checkers resolve the overload differently: 5.6 resolved to the generic overload `<V ...>` (the label shows its instantiation, for example `mix(a0: vec3, a1: vec3, a2: (f32)): vec3`); 7.1 resolves to another overload of the same call, so the label shows that overload"
+    "cause": "5.6 showed an instantiation of the generic overload `<V ...>` (for example `mix(a0: vec3, a1: vec3, a2: (f32)): vec3`), which was a broken instantiation; 7.1 resolves the call to another overload, or shows the generic declaration, and the label shows that"
   },
   {
     "source": "example/gallery/rt-renderer-class/rt-renderer-class.shade.ts",
     "feature": "signatureHelp",
     "at": "523:17 sqrt",
-    "cause": "The two checkers resolve the overload differently: 5.6 resolved to the generic overload `<V ...>` (the label shows its instantiation, for example `mix(a0: vec3, a1: vec3, a2: (f32)): vec3`); 7.1 resolves to another overload of the same call, so the label shows that overload"
+    "cause": "5.6 showed an instantiation of the generic overload `<V ...>` (for example `mix(a0: vec3, a1: vec3, a2: (f32)): vec3`), which was a broken instantiation; 7.1 resolves the call to another overload, or shows the generic declaration, and the label shows that"
   },
   {
     "source": "example/gallery/separable-blur/separable-blur.shade.ts",
     "feature": "signatureHelp",
     "at": "35:21 resolution",
-    "cause": "The type of a `uniform<...>` member reaches the call without its alias in 7.1, so typeToString prints the structure of `vec2` (a label of 3.5 MB) where 5.6 printed `vec2`"
-  },
-  {
-    "source": "example/gallery/shape-inheritance/shape-inheritance.shade.ts",
-    "feature": "references",
-    "at": "16:2 constructor",
-    "cause": "TypeScript 5.6 resolved the keyword `constructor` to the constructor symbol and listed its declaration and each `new` use. The `constructor` keyword of a constructor declaration has no server node handle in 7.1, so getReferencedSymbolsForNode cannot take it (references/adjusted-location.ts) and the answer is empty"
-  },
-  {
-    "source": "example/gallery/shape-inheritance/shape-inheritance.shade.ts",
-    "feature": "referencesWithoutDeclaration",
-    "at": "16:2 constructor",
-    "cause": "TypeScript 5.6 resolved the keyword `constructor` to the constructor symbol and listed its declaration and each `new` use. The `constructor` keyword of a constructor declaration has no server node handle in 7.1, so getReferencedSymbolsForNode cannot take it (references/adjusted-location.ts) and the answer is empty"
+    "cause": "7.1 infers V of `max<V>(u.resolution, vec2(1, 1))` as the alias-less mapped type of `type uniform<T> = ReadView<T>` (ambient/binding-types.ts), where 5.6 inferred `vec2`; the label is a truncated structural type (about 6.6 kB) instead of `vec2`"
   },
   {
     "source": "example/gallery/tuple-and-brand/tuple-and-brand.shade.ts",
@@ -3271,30 +2989,6 @@
     "feature": "referencesWithoutDeclaration",
     "at": "16:17 unique",
     "cause": "TypeScript 5.6 answered the keyword `unique` with the keyword token itself. The token has no server node handle in 7.1, so the answer is empty"
-  },
-  {
-    "source": "example/path/bouncing-balls/bouncing-balls.shade.ts",
-    "feature": "references",
-    "at": "11:2 constructor",
-    "cause": "TypeScript 5.6 resolved the keyword `constructor` to the constructor symbol and listed its declaration and each `new` use. The `constructor` keyword of a constructor declaration has no server node handle in 7.1, so getReferencedSymbolsForNode cannot take it (references/adjusted-location.ts) and the answer is empty"
-  },
-  {
-    "source": "example/path/bouncing-balls/bouncing-balls.shade.ts",
-    "feature": "referencesWithoutDeclaration",
-    "at": "11:2 constructor",
-    "cause": "TypeScript 5.6 resolved the keyword `constructor` to the constructor symbol and listed its declaration and each `new` use. The `constructor` keyword of a constructor declaration has no server node handle in 7.1, so getReferencedSymbolsForNode cannot take it (references/adjusted-location.ts) and the answer is empty"
-  },
-  {
-    "source": "example/path/ray-tracer/ray-tracer.shade.ts",
-    "feature": "references",
-    "at": "6:2 constructor",
-    "cause": "TypeScript 5.6 resolved the keyword `constructor` to the constructor symbol and listed its declaration and each `new` use. The `constructor` keyword of a constructor declaration has no server node handle in 7.1, so getReferencedSymbolsForNode cannot take it (references/adjusted-location.ts) and the answer is empty"
-  },
-  {
-    "source": "example/path/ray-tracer/ray-tracer.shade.ts",
-    "feature": "referencesWithoutDeclaration",
-    "at": "6:2 constructor",
-    "cause": "TypeScript 5.6 resolved the keyword `constructor` to the constructor symbol and listed its declaration and each `new` use. The `constructor` keyword of a constructor declaration has no server node handle in 7.1, so getReferencedSymbolsForNode cannot take it (references/adjusted-location.ts) and the answer is empty"
   },
   {
     "source": "fixture/entry-location-hover-imports/SHARED",
@@ -3432,19 +3126,31 @@
     "source": "fixture/imported-symbol-hover/FILES",
     "feature": "signatureHelp",
     "at": "10:11 ca",
-    "cause": "5.6 printed the imported type qualified by its namespace import (`lib.Cell`); 7.1 typeToString prints the name `Cell`"
+    "cause": "5.6 printed the imported type qualified by its namespace import (`lib.Cell`); 7.1 typeToString prints `Cell`, and TypeFormatFlags.UseFullyQualifiedType does not restore it"
   },
   {
     "source": "fixture/imported-symbol-hover/FILES",
     "feature": "signatureHelp",
     "at": "10:15 cb",
-    "cause": "5.6 printed the imported type qualified by its namespace import (`lib.Cell`); 7.1 typeToString prints the name `Cell`"
+    "cause": "5.6 printed the imported type qualified by its namespace import (`lib.Cell`); 7.1 typeToString prints `Cell`, and TypeFormatFlags.UseFullyQualifiedType does not restore it"
   },
   {
     "source": "fixture/program-refusal-location/ACCEPTS",
     "feature": "references",
     "at": "1:16 from",
     "cause": "TypeScript 5.6 answered the keyword `from` with the module specifier string itself. The keyword has no server node handle in 7.1 and the service does not adjust it to the specifier (a specifier answers with the references of the imported names in 7.1), so the answer is empty"
+  },
+  {
+    "source": "example/gallery/reference-parameters/reference-parameters.shade.ts",
+    "feature": "semanticTokens",
+    "at": "1:16 from",
+    "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
+  },
+  {
+    "source": "example/gallery/rt-renderer-class/rt-renderer-class.shade.ts",
+    "feature": "completions",
+    "at": "94:2 abstract",
+    "cause": "at the first character of the `abstract` modifier of a class member, 7.1 offers the class's own members and the modifier and type keywords; 5.6 offered none of them there"
   },
   {
     "source": "fixture/program-refusal-location/ACCEPTS",

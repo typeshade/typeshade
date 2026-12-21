@@ -1,3 +1,4 @@
+import { InternalSymbolName } from 'typescript/ast';
 import { SignatureKind } from 'typescript/sync';
 import { isFunctionTypeNode, isParameterDeclaration } from 'typescript/ast/is';
 import type { Symbol } from 'typescript/sync';
@@ -6,10 +7,8 @@ import type { TypeshadeSignatureHelp } from '../types.js';
 import type { ContextualParametersAt } from './call-at.js';
 import { candidateOf } from './candidate-labels.js';
 
-const ANONYMOUS_TYPE_NAME = '__type';
-
 function namedAfterParameter(view: ProgramView, symbol: Symbol): Symbol {
-  if (symbol.name !== ANONYMOUS_TYPE_NAME) return symbol;
+  if (symbol.name !== InternalSymbolName.Type) return symbol;
   for (const handle of symbol.declarations) {
     const declaration = handle.resolve(view.project);
     if (

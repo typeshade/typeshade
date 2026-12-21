@@ -1,6 +1,6 @@
 import { checkMove, type MoveReport } from '../move-purity/check-move.js';
 import { composeSource, type SourceEdit } from './compose-source.js';
-import { formatKeepingUnits } from './format-text.js';
+import { formatKeepingUnits } from './format-keeping-units.js';
 import { createOrderProbe, type OrderProbe } from './order-probe.js';
 import { candidateGaps } from './placement.js';
 import type { SourceAnalysis } from './references.js';
@@ -62,7 +62,7 @@ export async function choosePlacement(
       );
     }
     checks += 1;
-    const sourceText = await formatKeepingUnits(workspace, source, raw);
+    const sourceText = formatKeepingUnits(workspace, source, raw);
     const head = new Map(workspace.base);
     head.set(source, sourceText.text);
     head.set(target, input.targetText);

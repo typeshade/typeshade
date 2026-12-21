@@ -10,8 +10,7 @@ import { TypeFormatFlags } from 'typescript/sync';
 import type { Signature, Symbol, Type } from 'typescript/sync';
 import type { ProgramView } from '../session/program-view.js';
 
-const TYPE_TEXT_FLAGS =
-  TypeFormatFlags.NoTruncation | TypeFormatFlags.UseAliasDefinedOutsideCurrentScope;
+const TYPE_TEXT_FLAGS = TypeFormatFlags.UseAliasDefinedOutsideCurrentScope;
 
 export interface CandidateParameter {
   readonly label: string;
@@ -28,6 +27,7 @@ export interface SignatureCandidate {
   readonly parameters: readonly CandidateParameter[];
 }
 
+// Why: 7.1 spells a string literal type with single quotes and 5.6 spelled it with double quotes.
 function doubleQuoted(text: string): string {
   return text.replace(/'([^'"\\]*)'/g, '"$1"');
 }

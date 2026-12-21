@@ -82,6 +82,15 @@ function within(list: NodeArray<Node>, token: Node): boolean {
   return list.pos <= token.pos && token.getEnd() <= list.end;
 }
 
+function typeArgumentsOf(owner: Node): NodeArray<Node> | undefined {
+  return isTypeReferenceNode(owner) ||
+    isExpressionWithTypeArguments(owner) ||
+    isCallExpression(owner) ||
+    isNewExpression(owner)
+    ? owner.typeArguments
+    : undefined;
+}
+
 function listAround(
   owner: Node,
   token: Node,
@@ -98,7 +107,7 @@ function listAround(
       argumentIndex: commasBefore(owner.parameters, owner, sourceFile, offset),
     };
   }
-  const typeArguments = (owner as { typeArguments?: NodeArray<Node> }).typeArguments;
+  const typeArguments = typeArgumentsOf(owner);
   const called = nameBeforeTypeArguments(owner);
   if (
     typeArguments !== undefined &&
@@ -121,7 +130,12 @@ function listAround(
   const written = owner.arguments;
   const argumentCount = countOf(written);
   if (token.kind === SyntaxKind.OpenParenToken) {
-    return { kind: 'arguments', invocation: owner, argumentIndex: 0, argumentCount };
+    return {
+      kind: 'arguments',
+      invocation: owner,
+      argumentIndex: 0,
+      argumentCount,
+    };
   }
   if (written !== undefined && within(written, token)) {
     return {

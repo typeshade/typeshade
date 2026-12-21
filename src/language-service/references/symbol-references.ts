@@ -1,6 +1,7 @@
 import type { Declaration, Node } from 'typescript/ast';
-import { getNameOfDeclaration } from 'typescript/ast';
+import { getNameOfDeclaration, getTouchingPropertyName, SyntaxKind } from 'typescript/ast';
 import type { NodeHandle } from 'typescript/sync';
+import { isConstructorDeclaration } from 'typescript/ast/is';
 import type { ProgramView } from '../session/program-view.js';
 import { symbolNodeAt } from './adjusted-location.js';
 
@@ -26,6 +27,7 @@ function siteKey(node: Node): string {
 }
 
 function declarationNamesOf(view: ProgramView, token: Node): ReadonlySet<string> {
+  if (isConstructorDeclaration(token)) return new Set([siteKey(token)]);
   const symbol = view.checker.getSymbolAtLocation(token);
   const names = (symbol?.declarations ?? []).flatMap((handle) => {
     const name = nameOf(view, handle);
@@ -50,7 +52,10 @@ export function symbolReferencesAt(
     .map((entry) => {
       const definitionName = nameOf(view, entry.definition);
       const sites = entry.references.flatMap((handle) => {
-        const node = handle.resolve(view.project);
+        const node =
+          handle.kind === SyntaxKind.ConstructorKeyword
+            ? getTouchingPropertyName(sourceFile, offset)
+            : handle.resolve(view.project);
         return node === undefined ? [] : [{ node, isDeclaration: declared.has(siteKey(node)) }];
       });
       return { definitionName, sites };

@@ -15,7 +15,9 @@ const SOURCE =
   '}\n';
 
 function open(files: Readonly<Record<string, string>>) {
-  const service = createTypeshadeLanguageService({ readDocument: (uri) => files[uri] });
+  const service = createTypeshadeLanguageService({
+    readDocument: (uri) => files[uri],
+  });
   for (const [uri, text] of Object.entries(files)) service.openDocument(uri, text);
   return service;
 }
@@ -80,7 +82,9 @@ describe('getReferences', () => {
 
   it('lists an ambient declaration only when the adapter names the ambient file', () => {
     const source = '"use typeshade";\nexport function f(a: f32): f32 {\n  return a\n}\n';
-    const named = createTypeshadeLanguageService({ ambientLibUri: 'file:///lib.d.ts' });
+    const named = createTypeshadeLanguageService({
+      ambientLibUri: 'file:///lib.d.ts',
+    });
     named.openDocument('/a.shade.ts', source);
     const at = named.positionAt('/a.shade.ts', source.indexOf('f32'));
     expect(named.getReferences('/a.shade.ts', at).map((l) => l.uri)).toContain('file:///lib.d.ts');
@@ -88,5 +92,14 @@ describe('getReferences', () => {
     expect(unnamed.getReferences('/a.shade.ts', at).map((l) => l.uri)).not.toContain(
       'file:///lib.d.ts',
     );
+  });
+
+  it('lists the constructor keyword and each `new` of its class from the keyword', () => {
+    const source =
+      '"use typeshade";\nclass P {\n  v: f32\n  constructor(v: f32) {\n    this.v = v\n  }\n}\n' +
+      'export function f(): f32 {\n  const p = new P(1.)\n  return p.v\n}\n';
+    const offsets = locationsAt(source, 'constructor', true);
+    expect(offsets).toContain(source.indexOf('constructor'));
+    expect(offsets).toContain(source.indexOf('P(1.)'));
   });
 });

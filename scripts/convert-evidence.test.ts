@@ -127,7 +127,7 @@ function fixture(specs: readonly RowSpec[] = SPECS): string {
     mkdirSync(dirname(join(root, path)), { recursive: true });
     writeFileSync(join(root, path), text);
   };
-  put('.prettierrc.json', JSON.stringify({ singleQuote: true, printWidth: 400 }));
+  put('bunfig.toml', '[fmt]\nsingleQuote = true\nprintWidth = 400\n');
   put(MODEL, MODEL_TEXT);
   put(SUITE, 'describe("x", () => {});\n\n\n');
   put(NOTES, 'one\n\n\ntext\n');

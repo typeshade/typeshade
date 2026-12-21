@@ -3,6 +3,7 @@ import { getNameOfDeclaration, getTouchingPropertyName, SyntaxKind } from 'types
 import {
   canHaveModifiers,
   isClassDeclaration,
+  isConstructorDeclaration,
   isEnumDeclaration,
   isExportSpecifier,
   isFunctionDeclaration,
@@ -83,6 +84,8 @@ function importExportKeywordTarget(token: Node, forRename: boolean): Node | unde
           : undefined;
     case SyntaxKind.ImportKeyword:
       return importedName(parent, forRename);
+    case SyntaxKind.ConstructorKeyword:
+      return forRename || !isConstructorDeclaration(parent) ? undefined : parent;
     case SyntaxKind.ExtendsKeyword:
     case SyntaxKind.ImplementsKeyword: {
       if (!isHeritageClause(parent)) return undefined;

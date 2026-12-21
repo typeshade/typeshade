@@ -22,9 +22,15 @@ function symbolAt(
   name: Node,
   text: string,
   kind: TypeshadeSymbolKind,
-  extra: { detail?: string; children?: readonly TypeshadeDocumentSymbol[] } = {},
+  extra: {
+    detail?: string;
+    children?: readonly TypeshadeDocumentSymbol[];
+  } = {},
 ): TypeshadeDocumentSymbol {
-  const span = (of: Node) => ({ start: of.getStart(), length: of.getEnd() - of.getStart() });
+  const span = (of: Node) => ({
+    start: of.getStart(),
+    length: of.getEnd() - of.getStart(),
+  });
   return {
     name: text,
     kind,
@@ -40,11 +46,9 @@ function fieldsOf(
   members: readonly Node[],
 ): readonly TypeshadeDocumentSymbol[] {
   return members.flatMap((member) => {
-    const name = (member as { name?: Node }).name;
     return (isPropertyDeclaration(member) || isPropertySignatureDeclaration(member)) &&
-      name !== undefined &&
-      isIdentifier(name)
-      ? [symbolAt(sourceFile, member, name, name.text, 'field')]
+      isIdentifier(member.name)
+      ? [symbolAt(sourceFile, member, member.name, member.name.text, 'field')]
       : [];
   });
 }
@@ -66,7 +70,10 @@ function structOutline(
     : isTypeAliasDeclaration(statement) && isTypeLiteralNode(statement.type)
       ? statement.type.members
       : undefined;
-  const name = (statement as { name?: Node }).name;
+  const name =
+    isInterfaceDeclaration(statement) || isTypeAliasDeclaration(statement)
+      ? statement.name
+      : undefined;
   if (
     shape === undefined ||
     name === undefined ||

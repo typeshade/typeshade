@@ -20,13 +20,13 @@ downstream:
 
 **Document control**
 
-| Field                         | Value                                                                                                                                                                                                                                                                                                                                                                                         |
-| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Proposal 0143, status `implemented`.                                                                                                                                                                                                                                                                                                                                                          |
-| Date and attribution          | 2026-11-18, Asia/Seoul. The date is the drafting date of both revisions. The repository owner made the request in conversation on 2026-11-18. An AI agent session drafted the text. Nobody has approved it.                                                                                                                                                                                   |
-| Applicability / Effectivity   | The `./language-service` subpath: `src/language-service/session/`, `src/language-service/service.ts`, `src/language-service/navigation.ts`, `src/language-service/ambient.ts` and their tests; `docs/language-service-api.md`. Adapters that create the language service, the tsserver plugin of vscode-typeshade first. No release version is assigned. TypeShade has no release yet (OD-6). | <!-- doc-refs: skip — the file was deleted by change 0198 (LS-3); this record names it as it was --> |
-| Review baseline               | `origin/main` at `efa97ce938f7fff569a611d8bb2a6d7e8c779dd9`.                                                                                                                                                                                                                                                                                                                                  |
-| Review and revision authority | [PR #1390](https://github.com/typeshade/typeshade/pull/1390). Revision 1 is `4eb2c1c6551be53e4e0303ef3847a2633915313c`. Revision 2 answers the independent review below and settles the open decisions of revision 1. Git records the revisions of this file. The review and merge records of the PR will record the decisions.                                                               |
+| Field                         | Value                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Identity and status           | Proposal 0143, status `implemented`.                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| Date and attribution          | 2026-11-18, Asia/Seoul. The date is the drafting date of both revisions. The repository owner made the request in conversation on 2026-11-18. An AI agent session drafted the text. Nobody has approved it.                                                                                                                                                                                                                                                                                        |
+| Applicability / Effectivity   | The `./language-service` subpath: `src/language-service/session/`, `src/language-service/service.ts`, `src/language-service/navigation.ts`, `src/language-service/ambient.ts` and their tests; `docs/language-service-api.md`. Adapters that create the language service, the tsserver plugin of vscode-typeshade first. No release version is assigned. TypeShade has no release yet (OD-6). <!-- doc-refs: skip — the file was deleted by change 0198 (LS-3); this record names it as it was --> |
+| Review baseline               | `origin/main` at `efa97ce938f7fff569a611d8bb2a6d7e8c779dd9`.                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| Review and revision authority | [PR #1390](https://github.com/typeshade/typeshade/pull/1390). Revision 1 is `4eb2c1c6551be53e4e0303ef3847a2633915313c`. Revision 2 answers the independent review below and settles the open decisions of revision 1. Git records the revisions of this file. The review and merge records of the PR will record the decisions.                                                                                                                                                                    |
 
 ## What changes
 
@@ -89,14 +89,14 @@ Example, before and after. A `"use typeshade"` file calls `mix(x, x, 0.5)` and d
   /**
    * Returns `a * (1 - t) + b * t`. `t` is a scalar or the same shape as `a` and `b`. `f64` vectors accept an `f32` blend factor.
    */
-  declare function mix<V extends vec2 | vec3 | vec4>(a0: V, a1: V, a2: (f32)): V
+  declare function mix<V extends vec2 | vec3 | vec4>(a0: V, a1: V, a2: f32): V;
   ```
 
   and the nine overloads after it. Go-to-definition on `u32` opens it at
 
   ```ts
   /** 32-bit unsigned integer value. */
-  type u32 = number & { readonly [u32Tag]?: true }
+  type u32 = number & { readonly [u32Tag]?: true };
   ```
 
   The comment line is the one item 6 adds.
