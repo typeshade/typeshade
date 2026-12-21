@@ -111,7 +111,7 @@ const typeAfterName = (hover: string | undefined): string | undefined =>
 describe('a kernel function that makes an array of vectors (change 0114, S5, slice 2)', () => {
   it('is taken by both halves, and out hovers as the parameter form does', () => {
     const halves = bothTake(VECTORS);
-    expect(typeAfterName(halves.hover('out = new'))).toBe('array<vec4<f32>>');
+    expect(typeAfterName(halves.hover('out = new'))).toBe('array<vec4>');
     expect(typeAfterName(halves.hover('out = new'))).toBe(
       typeAfterName(halves.hover('out: vec4f[]')),
     );

@@ -2,10 +2,16 @@ import ts from 'typescript';
 import { WGSL_BUILTIN_NAMES } from './ambient.js';
 import { isBuiltinTypeLiteral } from '../compiler/ts/attribute-types.js';
 import { isGpuBrandedType } from './diagnostics.js';
-import { ATTRIBUTE_DOCS, BUILTIN_DOCS } from './docs.js';
 import { nodeAtPosition } from './positions.js';
 import type { TypeshadeCompletionItem, TypeshadeCompletionKind } from './types.js';
 import { slotAt } from './completions/slot-at.js';
+import {
+  attributeDetails,
+  builtinValueDetails,
+  completionDetails,
+  type CompletionDetails,
+  type CompletionPlace,
+} from './completions/builtin-details.js';
 import { DECORATOR_NAMES } from './completions/decorator-names.js';
 
 const BUILTINS_BY_STAGE: Readonly<Record<'vertex' | 'fragment' | 'compute', readonly string[]>> = {
@@ -78,19 +84,16 @@ export function getCompletions(
   const merged = new Map<string, TypeshadeCompletionItem>();
   for (const item of tsCompletions(languageService, uri, offset)) merged.set(item.label, item);
   if (isExpressionSlot(context.slot)) {
-    for (const snippet of VEC_SNIPPETS) merged.set(snippet.label, vecSnippetItem(snippet));
+    const place = placeAt(languageService, uri, offset, false);
+    for (const snippet of VEC_SNIPPETS) {
+      const details = place === undefined ? {} : completionDetails(place, snippet.label);
+      merged.set(snippet.label, vecSnippetItem(snippet, details));
+    }
   }
   return [...merged.values()];
 }
 
-function completesVectorMembers(
-  languageService: ts.LanguageService,
-  uri: string,
-  offset: number,
-): boolean {
-  const program = languageService.getProgram();
-  const sourceFile = program?.getSourceFile(uri);
-  if (program === undefined || sourceFile === undefined) return false;
+function receiverAt(sourceFile: ts.SourceFile, offset: number): ts.Expression | undefined {
   let receiver: ts.Expression | undefined;
   const visit = (node: ts.Node): void => {
     if (node.getFullStart() > offset || node.getEnd() < offset) return;
@@ -100,9 +103,15 @@ function completesVectorMembers(
     node.forEachChild(visit);
   };
   visit(sourceFile);
-  return (
-    receiver !== undefined && isGpuBrandedType(program.getTypeChecker().getTypeAtLocation(receiver))
-  );
+  return receiver;
+}
+
+function isTypePosition(sourceFile: ts.SourceFile, offset: number): boolean {
+  for (let n: ts.Node | undefined = slotAt(sourceFile, offset); n !== undefined; n = n.parent) {
+    if (ts.isTypeNode(n)) return true;
+    if (ts.isStatement(n) || ts.isSourceFile(n)) return false;
+  }
+  return false;
 }
 
 function kindOfTsCompletion(kind: ts.ScriptElementKind): TypeshadeCompletionKind {
@@ -133,6 +142,23 @@ const LISTED_SWIZZLES: ReadonlySet<string> = new Set([
 ]);
 const SWIZZLE = /^(?:[xyzw]{1,4}|[rgba]{1,4})$/;
 
+function placeAt(
+  languageService: ts.LanguageService,
+  uri: string,
+  offset: number,
+  isMember: boolean,
+): CompletionPlace | undefined {
+  const program = languageService.getProgram();
+  const sourceFile = program?.getSourceFile(uri);
+  if (program === undefined || sourceFile === undefined) return undefined;
+  return {
+    checker: program.getTypeChecker(),
+    sourceFile,
+    receiver: isMember ? receiverAt(sourceFile, offset) : undefined,
+    typePosition: isTypePosition(sourceFile, offset),
+  };
+}
+
 function tsCompletions(
   languageService: ts.LanguageService,
   uri: string,
@@ -140,13 +166,17 @@ function tsCompletions(
 ): TypeshadeCompletionItem[] {
   const result = languageService.getCompletionsAtPosition(uri, offset, {});
   if (!result) return [];
-  const vector = result.isMemberCompletion && completesVectorMembers(languageService, uri, offset);
+  const place = placeAt(languageService, uri, offset, result.isMemberCompletion);
+  const vector =
+    place?.receiver !== undefined &&
+    isGpuBrandedType(place.checker.getTypeAtLocation(place.receiver));
   return result.entries
     .filter((entry) => !vector || !SWIZZLE.test(entry.name) || LISTED_SWIZZLES.has(entry.name))
     .map((entry) => ({
       label: entry.name,
       kind: kindOfTsCompletion(entry.kind),
       sortText: entry.sortText,
+      ...(place === undefined ? {} : completionDetails(place, entry.name)),
     }));
 }
 
@@ -210,36 +240,25 @@ const VEC_SNIPPETS: readonly { readonly label: string; readonly insertText: stri
   { label: 'vec4', insertText: 'vec4(${1:x}, ${2:y}, ${3:z}, ${4:w})' },
 ];
 
-function documentationOf(text: string | undefined): { readonly documentation?: string } {
-  return text === undefined ? {} : { documentation: text };
-}
-
 function attributeItem(name: string): TypeshadeCompletionItem {
-  return {
-    label: `@${name}`,
-    kind: 'attribute',
-    detail: `TypeShade attribute`,
-    ...documentationOf(ATTRIBUTE_DOCS[name]),
-  };
+  return { label: `@${name}`, kind: 'attribute', ...attributeDetails(name) };
 }
 
 function builtinItem(name: string): TypeshadeCompletionItem {
-  return {
-    label: name,
-    kind: 'builtin',
-    detail: 'WGSL builtin',
-    ...documentationOf(BUILTIN_DOCS[name]),
-  };
+  return { label: name, kind: 'builtin', ...builtinValueDetails(name) };
 }
 
-function vecSnippetItem(snippet: {
-  readonly label: string;
-  readonly insertText: string;
-}): TypeshadeCompletionItem {
+function vecSnippetItem(
+  snippet: {
+    readonly label: string;
+    readonly insertText: string;
+  },
+  details: CompletionDetails,
+): TypeshadeCompletionItem {
   return {
     label: snippet.label,
     kind: 'snippet',
-    detail: `Construct a ${snippet.label} value`,
+    ...details,
     insertText: snippet.insertText,
     insertTextFormat: 'snippet',
   };

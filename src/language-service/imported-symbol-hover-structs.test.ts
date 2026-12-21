@@ -189,7 +189,7 @@ export function fs(): vec4 {
     expect(at('lum(a')).toBe(bare('function lum(l: Lamp): f32'));
     expect(signaturesAt(service, files, MAIN, 'lum(')).toEqual(['lum(l: Lamp): f32']);
     expect(at('a: Lamp')).toBe(bare('const a: Lamp'));
-    expect(at('a.dir', 2)).toBe(bare('(property) Lamp.dir: vec3<f32>'));
+    expect(at('a.dir', 2)).toBe(bare('(property) Lamp.dir: vec3'));
     expect(hoverAt(service, files, LIB, 'lum(l')).toBe(bare('function lum(l: Light): f32'));
   });
 

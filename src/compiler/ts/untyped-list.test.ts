@@ -54,7 +54,7 @@ describe('an untyped list takes its element type and its length from its element
 
   it('takes vectors, bools and typed values', () => {
     const vectors = bothTake(inFunction('[vec2(0.), vec2(1.)]', 'a[i]', 'vec2'));
-    expect(hoverOf(vectors, 'a = ')).toBe('const a: array<vec2<f32>, 2>');
+    expect(hoverOf(vectors, 'a = ')).toBe('const a: array<vec2, 2>');
     const flags = bothTake(inFunction('[true, false]', 'a[i]', 'bool'));
     expect(hoverOf(flags, 'a = ')).toBe('const a: array<bool, 2>');
     bothTake(inFunction('[f32(i), 0.5]'));

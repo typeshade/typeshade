@@ -627,7 +627,7 @@ declare const out: storage<array<${elem}>, "read_write">;
         const h = halves(program(`${texture}<${elem}>`, 'sampler', elem, call));
         expect<unknown>(h.report).toEqual([row(op)]);
         expect(h.diagnostics).toEqual([]);
-        expect(h.hover).toContain(`const g: vec4<${elem}>`);
+        expect(h.hover).toContain(`const g: vec4${{ f32: '', u32: 'u', i32: 'i' }[elem]}`);
       });
     }
   }
@@ -637,7 +637,7 @@ declare const out: storage<array<${elem}>, "read_write">;
       const h = halves(program(texture, sampler, 'f32', call));
       expect<unknown>(h.report).toEqual([row(op)]);
       expect(h.diagnostics).toEqual([]);
-      expect(h.hover).toContain('const g: vec4<f32>');
+      expect(h.hover).toContain('const g: vec4');
     });
   }
 

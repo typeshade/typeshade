@@ -5,6 +5,7 @@ import { classFunctionOf } from '../lower/class-methods/model.js';
 import { selfRef } from '../lower/class-methods/member-lookup.js';
 import { noteCelled } from '../function-values/cells/registry.js';
 import { literalClassByName } from './registry.js';
+import { withOuterNames } from '../lower/local-functions/block-names.js';
 
 export function literalCapturePrologue(
   stub: FuncDecl,
@@ -16,7 +17,9 @@ export function literalCapturePrologue(
   const literal = literalClassByName(sourceFile, cf.struct.decl.name);
   if (literal === undefined) return [];
   const out: Stmt[] = [];
-  if (literal.localFunctions !== undefined) scope.setLocalFunctions(literal.localFunctions);
+  if (literal.localFunctions !== undefined) {
+    scope.setLocalFunctions(withOuterNames(scope.localFunctions(), literal.localFunctions));
+  }
   for (const c of literal.captures) {
     const type = literal.fields.find((f) => f.name === c.field)!.type;
     if (scope.hasInCurrent(c.name)) continue;

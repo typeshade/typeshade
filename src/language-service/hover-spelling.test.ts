@@ -35,7 +35,9 @@ describe('the hover of a kernel size attribute', () => {
 @workgroup_size([64])
 export function k(xs: array<f32>): void { xs[0] = 1.; }
 `);
-    expect(halves.hover('workgroup_size')).toMatch(/^`@workgroup_size` — Optionally states/);
+    expect(halves.hover('workgroup_size')).toMatch(
+      /^```ts\n@workgroup_size\n```\n\nOptionally states/,
+    );
   });
 });
 

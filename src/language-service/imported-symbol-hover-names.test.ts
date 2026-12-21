@@ -63,30 +63,26 @@ export function fs(): vec4 {
     expect(wgsl).toContain('fn lib_shade(n: vec3<f32>, k: f32) -> f32 {');
     const service = opened(files);
     const at = (needle: string, skip = 0) => hoverAt(service, files, MAIN, needle, skip, 'fs()');
-    expect(at('far.dir', 4)).toBe(bare('(property) L.dir: vec3<f32>'));
+    expect(at('far.dir', 4)).toBe(bare('(property) L.dir: vec3'));
     expect(at('far: L')).toBe(bare('let far: L'));
     expect(at(', H)', 2)).toBe(bare('const H: f32'));
     expect(at('fr)')).toBe(bare('let fr: u32'));
     expect(at('tn +')).toBe(bare('const tn: f32'));
     expect(at('sc.dir')).toBe(lines('const sc: L', 'uniform resource at @group(0) @binding(0)'));
-    expect(at('s(far')).toBe(bare('function s(n: vec3<f32>, k: f32): f32'));
-    expect(signaturesAt(service, files, MAIN, '= s(')).toEqual([
-      's(n: vec3<f32>, k: f32): f32'.replace('vec3<f32>', 'vec3'),
-    ]);
+    expect(at('s(far')).toBe(bare('function s(n: vec3, k: f32): f32'));
+    expect(signaturesAt(service, files, MAIN, '= s(')).toEqual(['s(n: vec3, k: f32): f32']);
     expect(hoverAt(service, files, LIB, 'HALF = ')).toBe(
       bare('const HALF = 0.5 (f32 or f64 where it is read)'),
     );
     expect(hoverAt(service, files, LIB, 'shade(n')).toBe(
-      bare('function shade(n: vec3<f32>, k: f32): f32'),
+      bare('function shade(n: vec3, k: f32): f32'),
     );
-    expect(hoverAt(service, files, LIB, 'dir: vec3;')).toBe(
-      bare('(property) Light.dir: vec3<f32>'),
-    );
-    expect(at('near.dir', 5)).toBe(bare('(property) Light.dir: vec4<f32>'));
+    expect(hoverAt(service, files, LIB, 'dir: vec3;')).toBe(bare('(property) Light.dir: vec3'));
+    expect(at('near.dir', 5)).toBe(bare('(property) Light.dir: vec4'));
     expect(at('near: Light')).toBe(bare('const near: Light'));
-    expect(at('HALF.x')).toBe(bare('const HALF: vec2<f32>'));
+    expect(at('HALF.x')).toBe(bare('const HALF: vec2'));
     expect(at('frame);')).toBe(bare('const frame: f32'));
-    expect(at('shade(near')).toBe(bare('function shade(n: vec4<f32>): f32'));
+    expect(at('shade(near')).toBe(bare('function shade(n: vec4): f32'));
   });
 
   it('a name the linker generated shows nowhere in a hover: a type, a parameter, a struct', () => {
@@ -212,7 +208,7 @@ export function fs(): vec4 {
     alone.openDocument(LIB, FILES[LIB]!);
     expect(hoverAt(alone, FILES, LIB, 'a: vec2;')).toBe(bare('(property) a: vec2'));
     alone.openDocument(MAIN, FILES[MAIN]!);
-    expect(hoverAt(alone, FILES, LIB, 'a: vec2;')).toBe(bare('(property) Pair.a: vec2<f32>'));
+    expect(hoverAt(alone, FILES, LIB, 'a: vec2;')).toBe(bare('(property) Pair.a: vec2'));
   });
 });
 

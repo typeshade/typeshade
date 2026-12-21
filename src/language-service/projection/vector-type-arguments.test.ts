@@ -25,7 +25,7 @@ describe('a vector written with an element type argument (change 0155)', () => {
       });
       it(`${written} reads as ${short} in the editor`, () => {
         const source = program(`function f(a: ${written}): ${short} { return a; }`);
-        expect(bothTake(source).hover('a: ')).toContain(`(parameter) a: ${written}`);
+        expect(bothTake(source).hover('a: ')).toContain(`(parameter) a: ${short}`);
       });
     }
   }

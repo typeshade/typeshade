@@ -7,7 +7,7 @@ import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const TEST_TREES = ['src', 'scripts', 'examples'] as const;
+export const TEST_TREES = ['src', 'scripts', 'examples', 'packages'] as const;
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const INCLUDE = new RegExp(`^(?:${TEST_TREES.join('|')})/.*\\.test\\.ts$`);

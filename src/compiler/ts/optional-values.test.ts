@@ -101,8 +101,8 @@ describe('each allowed position holds an optional of each element kind (Rule 7.1
       { x: 1, y: 1 },
     ],
     [
-      'mat2x2<f32>',
-      'mat2x2<f32>',
+      'mat2x2',
+      'mat2x2',
       'mat2(k, 0., 0., k)',
       '_opt_mat2x2_f32_',
       '(opt(uv.x)?.[0] ?? vec2(0.)).x',
@@ -1028,7 +1028,7 @@ export function read(h: Hit): f32 { return (h.n?.x ?? 0.) + (h.k ?? 0.); }`,
     expect(service.getDiagnostics(uri)).toEqual([]);
     const hover = (needle: string): string =>
       service.getHover(uri, service.positionAt(uri, source.indexOf(needle)))?.contents ?? '';
-    expect(hover('n: vec2 | undefined;')).toContain('Hit.n: vec2<f32> | undefined');
+    expect(hover('n: vec2 | undefined;')).toContain('Hit.n: vec2 | undefined');
     expect(hover('k?: f32;')).toMatch(/Hit\.k\??: f32( \| undefined)?/);
   });
 });

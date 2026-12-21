@@ -173,19 +173,21 @@ describe('the Math members', () => {
   it('name the parameters as ECMAScript and the surface document do', () => {
     const body =
       'const p = Math.pow(1., 2.)\n const q = Math.atan2(1., 2.)\n const s = Math.hypot(1., 2.)';
-    expect(hoverAt(body, 'pow(')).toContain('pow(base: number, exponent: number)');
-    expect(hoverAt(body, 'atan2(')).toContain('atan2(y: number, x: number)');
-    expect(hoverAt(body, 'hypot(')).toContain('hypot(a: number, b: number, c?: number)');
+    expect(hoverAt(body, 'pow(')).toContain('pow(base: f32, exponent: f32)');
+    expect(hoverAt(body, 'atan2(')).toContain('atan2(y: f32, x: f32)');
+    expect(hoverAt(body, 'hypot(')).toContain('hypot(a: f32, b: f32, c?: f32)');
   });
 
   it('take atan with one argument and with two, and no more', () => {
     takes('const a = Math.atan(1.)\n const b = Math.atan(1., 2.)');
     refuses('const a = Math.atan(1., 2., 3.)', 2554, 'TS8019');
-    expect(hoverAt('const a = Math.atan(1., 2.)', 'atan(')).toContain('(+1 overload)');
+    const atCall = hoverAt('const a = Math.atan(1., 2.)', 'atan(');
+    expect(atCall).toContain('(method) Math.atan(y: f32, x: f32): f32');
+    expect(atCall).not.toContain('overload');
   });
 
   it('type a constant as an f32', () => {
-    expect(hoverAt('const c = Math.PI', 'PI')).toContain('MathObject.PI: f32');
+    expect(hoverAt('const c = Math.PI', 'PI')).toContain('(property) Math.PI: f32');
   });
 
   it('take Math.random with no argument in the editor, which the compiler refuses', () => {

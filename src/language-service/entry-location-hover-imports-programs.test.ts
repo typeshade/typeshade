@@ -45,14 +45,14 @@ export function vs(weight: f32, v: VsIn): vec4 {
     expect(reflected(files, A, 'vs', 'inputs', 'uv')).toBe(1);
     expect(reflected(files, B, 'vs', 'inputs', 'uv')).toBe(2);
     expect(hover(files, A, 'v.uv', 2)).toBe(
-      withLine('(property) VsIn.uv: vec2<f32>', 'vertex attribute at @location(1)'),
+      withLine('(property) VsIn.uv: vec2', 'vertex attribute at @location(1)'),
     );
     expect(hover(files, B, 'v.uv', 2)).toBe(
-      withLine('(property) VsIn.uv: vec2<f32>', 'vertex attribute at @location(2)'),
+      withLine('(property) VsIn.uv: vec2', 'vertex attribute at @location(2)'),
     );
     expect(hover(files, IO, 'uv:')).toBe(
       lines(
-        '(property) VsIn.uv: vec2<f32>',
+        '(property) VsIn.uv: vec2',
         'vertex attribute at @location(1) in a.shade.ts',
         'vertex attribute at @location(2) in b.shade.ts',
       ),
@@ -61,7 +61,7 @@ export function vs(weight: f32, v: VsIn): vec4 {
     expect(reflected(files, B, 'vs', 'inputs', 'position')).toBe(1);
     expect(hover(files, IO, 'position:')).toBe(
       lines(
-        '(property) VsIn.position: vec3<f32>',
+        '(property) VsIn.position: vec3',
         'vertex attribute at @location(0) in a.shade.ts',
         'vertex attribute at @location(1) in b.shade.ts',
       ),
@@ -72,7 +72,7 @@ export function vs(weight: f32, v: VsIn): vec4 {
     const service = opened(files);
     service.closeDocument(B);
     expect(hoverAt(service, IO, files[IO]!, 'uv:')).toBe(
-      withLine('(property) VsIn.uv: vec2<f32>', 'vertex attribute at @location(1)'),
+      withLine('(property) VsIn.uv: vec2', 'vertex attribute at @location(1)'),
     );
     service.openDocument(B, files[B]!);
     expect(hoverAt(service, IO, files[IO]!, 'uv:')).toBe(hover(files, IO, 'uv:'));
@@ -109,11 +109,11 @@ export interface VsIn {
       [C, 1],
     ] as const)
       expect(hover(files, name, 'v.uv', 2)).toBe(
-        withLine('(property) VsIn.uv: vec2<f32>', `vertex attribute at @location(${String(n)})`),
+        withLine('(property) VsIn.uv: vec2', `vertex attribute at @location(${String(n)})`),
       );
     expect(hover(files, IO, 'uv:')).toBe(
       lines(
-        '(property) VsIn.uv: vec2<f32>',
+        '(property) VsIn.uv: vec2',
         'vertex attribute at @location(1) in a.shade.ts',
         'vertex attribute at @location(2) in b.shade.ts',
         'vertex attribute at @location(1) in c.shade.ts',
@@ -122,7 +122,7 @@ export interface VsIn {
     const service = opened(files);
     service.closeDocument(B);
     expect(hoverAt(service, IO, files[IO]!, 'uv:')).toBe(
-      withLine('(property) VsIn.uv: vec2<f32>', 'vertex attribute at @location(1)'),
+      withLine('(property) VsIn.uv: vec2', 'vertex attribute at @location(1)'),
     );
   });
   it('two programs with one base name: each line names enough of the path to tell them apart', () => {
@@ -156,7 +156,7 @@ export function vs(v: VsIn): vec4 {
     expect(reflected(files, UNLIT, 'vs', 'inputs', 'uv')).toBe(1);
     expect(hover(files, IO, 'uv:')).toBe(
       lines(
-        '(property) VsIn.uv: vec2<f32>',
+        '(property) VsIn.uv: vec2',
         'vertex attribute at @location(2) in lit/main.shade.ts',
         'vertex attribute at @location(1) in unlit/main.shade.ts',
       ),
@@ -202,7 +202,7 @@ export function fs(v: V): vec4 {
     expect(reflected(files, B, 'fs', 'inputs', 'p')).toBe(0);
     expect(hover(files, IO, 'p:')).toBe(
       lines(
-        '(property) V.p: vec4<f32>',
+        '(property) V.p: vec4',
         'vertex attribute at @location(1) in a.shade.ts',
         'value between stages at @location(0) in b.shade.ts',
       ),

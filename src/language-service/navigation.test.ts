@@ -283,6 +283,8 @@ describe('the ambient type declarations carry their TYPE_DOCS sentence (change 0
     const text = '"use typeshade";\nfunction g(a: u32): u32 {\n  return a\n}\n';
     service.openDocument('a.ts', text);
     const hover = service.getHover('a.ts', service.positionAt('a.ts', text.indexOf('u32')));
-    expect(hover?.contents).toBe(`\`u32\` — ${TYPE_DOCS.u32}`);
+    expect(hover?.contents?.startsWith(`\`\`\`ts\ntype u32\n\`\`\`\n\n${TYPE_DOCS.u32}`)).toBe(
+      true,
+    );
   });
 });
