@@ -123,18 +123,11 @@ const storesInto = (id: ts.Identifier): boolean => {
   ) {
     return true;
   }
-  if (
+  return (
     ts.isBinaryExpression(p) &&
     p.left === top &&
     p.operatorToken.kind >= ts.SyntaxKind.FirstCompoundAssignment &&
     p.operatorToken.kind <= ts.SyntaxKind.LastCompoundAssignment
-  ) {
-    return true;
-  }
-  return (
-    ts.isCallExpression(p) &&
-    p.arguments.includes(top as ts.Expression) &&
-    (!ts.isIdentifier(p.expression) || calleeAt(p.expression.text, p) !== undefined)
   );
 };
 

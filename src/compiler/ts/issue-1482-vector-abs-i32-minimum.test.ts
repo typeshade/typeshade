@@ -4,8 +4,12 @@ import { bothRefuse, bothTake } from '../../testing/both-halves.js';
 import { compileModule } from '../../core/oracle.js';
 import { optimizeAt, type OptLevel } from '../../core/passes/opt/optimize.js';
 
+const HELPERS =
+  'function idv(p: vec2<i32>): vec2<i32> {\n  return p;\n}\n' +
+  'function id(p: i32): i32 {\n  return p;\n}\n';
+
 const program = (body: string, result = 'f32'): string =>
-  `"use typeshade";\nexport function t(ii: i32, vi: u32, f: f32): ${result} {\n  ${body}\n}\n`;
+  `"use typeshade";\n${HELPERS}export function t(ii: i32, vi: u32, f: f32): ${result} {\n  ${body}\n}\n`;
 
 const H = 'let h = (1 << 30);\n  let k = i32(h + h);\n  ';
 const LEVELS: readonly OptLevel[] = ['O0', 'O1', 'O2'];
@@ -75,6 +79,16 @@ describe('the vector abs of a proven i32 minimum is refused with no edit (issue 
       'let a = (1 << 31);\n  return f32(abs(vec2<i32>(a, 1)).x);',
       'vec2<i32>(a, 1)',
     ],
+    [
+      'a vector passed to a user function',
+      `${H}const w = vec2<i32>(k, 1);\n  const z = idv(w);\n  return f32(abs(w).x) + f32(z.x);`,
+      'w',
+    ],
+    [
+      'a component passed to a user function',
+      `${H}const w = vec2<i32>(k, 1);\n  const z = id(w.x);\n  return f32(abs(w).x) + f32(z);`,
+      'w',
+    ],
   ] as const)('refuses %s in both halves, where main accepted it', (_, body, subject) => {
     bothRefuse(program(body), 'TS8003', NO_EDIT(subject));
   });
@@ -117,6 +131,16 @@ describe('the vector abs of a proven i32 minimum is refused with no edit (issue 
         'a written value above the minimum',
         'return f32(abs(vec2<i32>(-2147483647, 1)).x);',
         2147483648,
+      ],
+      [
+        'an element store',
+        `${H}let w = vec2<i32>(k, 1);\n  w[0] = ii;\n  return f32(abs(w).x);`,
+        9,
+      ],
+      [
+        'a compound store on a component',
+        `${H}let w = vec2<i32>(k, 1);\n  w.x -= k;\n  return f32(abs(w).x);`,
+        0,
       ],
     ];
     for (const [, body, value] of cases) expect(valuesAt(program(body))).toEqual(same(value));
