@@ -102,7 +102,13 @@ import {
   type ReadingWalk,
 } from './abstract-const/reading-walk.js';
 import { bigLiteralsOf, untypedTreeSource } from './abstract-const/tree-sources.js';
-import { elementStore, sharersOf, type ElementStore } from './abstract-const/element-stores.js';
+import {
+  elementSources,
+  elementStore,
+  sharersOf,
+  type ElementReads,
+  type ElementStore,
+} from './abstract-const/element-stores.js';
 import { walkDeclarationOf, type WalkDeclaration } from './abstract-const/walk-declaration.js';
 import { parameterSources } from './abstract-const/parameter-sources.js';
 import { typedNode, untypedConstant } from './abstract-const/typed-node.js';
@@ -2316,6 +2322,7 @@ interface FileTaint {
   readonly groups: Map<ts.Node, readonly ts.VariableDeclaration[]>;
   readonly pulled: Map<ts.Node, ts.Expression[]>;
   readonly pulledU32: Set<ts.Node>;
+  elementReads?: ElementReads;
 }
 
 function accessTainted(
@@ -2493,13 +2500,14 @@ function fileTaint(sourceFile: ts.SourceFile): FileTaint {
       if (list === undefined) loose.set(name, [value]);
       else list.push(value);
     }
-    const element = elementStore(n);
+    const element = elementStore(n, (id) => declarationAt(id, sourceFile));
     if (element !== undefined) elements.push(element);
     ts.forEachChild(n, visit);
   };
   visit(sourceFile);
   const byDeclaration = new Map(vars.map((v) => [v.d as ts.Node, v.exprs]));
   const sharers = sharersOf(vars, (id) => declarationAt(id, sourceFile));
+  taint.elementReads = { stores: elements, sharers };
   for (const e of elements) {
     for (const d of sharers(declarationAt(e.root, sourceFile))) byDeclaration.get(d)?.push(e.expr);
   }
@@ -2980,6 +2988,19 @@ function readingsAt(n: ts.Expression, sourceFile: ts.SourceFile, w: ReadingWalk)
     if (!ts.isBlock(f.body)) return unpicked(arms([f.body]));
     return unpicked(arms(returnsOf(f.body)));
   }
+  const reads = ts.isElementAccessExpression(n) ? fileTaint(sourceFile).elementReads : undefined;
+  const stored = (d: ts.VariableDeclaration) =>
+    storesOf(d, sourceFile).map((x) => (x.kind === 'value' ? x.expr : undefined));
+  const element =
+    reads &&
+    elementSources(
+      n as ts.ElementAccessExpression,
+      reads,
+      (id) => declarationAt(id, sourceFile),
+      stored,
+    );
+  if (element !== undefined)
+    return unpicked([...arms(element.values), ...(element.opaque ? unproven() : [])]);
   const member =
     ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression)
       ? { access: n.expression, getter: false }
