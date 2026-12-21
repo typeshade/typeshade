@@ -104,7 +104,7 @@ import {
   numberReading,
   type ReadingWalk,
 } from './abstract-const/reading-walk.js';
-import { bigLiteralsOf, untypedTreeSource } from './abstract-const/tree-sources.js';
+import { bigLiteralsOf, containsTree, untypedTreeSource } from './abstract-const/tree-sources.js';
 import {
   elementSources,
   elementStore,
@@ -1597,11 +1597,6 @@ export const NO_WRAP_REMEDY = "Declare the type of the division's operands to ch
 
 const constNumber = (node: ts.Expression): number | undefined =>
   constantValue(node, (id) => untypedConstant(id)?.initializer);
-
-function containsTree(node: ts.Node): boolean {
-  if (ts.isExpression(node) && (writtenBitTree(node) || kindlessSource(node))) return true;
-  return ts.forEachChild(node, (c) => (containsTree(c) ? true : undefined)) === true;
-}
 
 export function wrapsCannotChoose(
   at: ts.Expression,
