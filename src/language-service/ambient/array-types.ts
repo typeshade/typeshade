@@ -57,7 +57,40 @@ type array<T, N extends number = number> = Pick<Array<T>, ArrayOps> & { readonly
 // abstract numeric, as a builtin over literals is (Rule 12.7). Written inline, so no helper
 // becomes a global name (Rule 9.8).
 ${renderJSDoc(docOf(FUNCTION_DOCS, 'array'))}
-declare function array<V extends readonly unknown[]>(...values: V): array<[(V[number] extends infer E ? (E extends number ? (typeof f32Tag extends keyof E ? E : typeof i32Tag extends keyof E ? E : typeof u32Tag extends keyof E ? E : typeof f64Tag extends keyof E ? E : never) : never) : never)] extends [never] ? V[number] : (V[number] extends infer E ? (E extends number ? (typeof f32Tag extends keyof E ? E : typeof i32Tag extends keyof E ? E : typeof u32Tag extends keyof E ? E : typeof f64Tag extends keyof E ? E : never) : never) : never), V['length']>
+declare function array<V extends readonly unknown[]>(
+  ...values: V
+): array<
+  [
+    V[number] extends infer E
+      ? E extends number
+        ? typeof f32Tag extends keyof E
+          ? E
+          : typeof i32Tag extends keyof E
+            ? E
+            : typeof u32Tag extends keyof E
+              ? E
+              : typeof f64Tag extends keyof E
+                ? E
+                : never
+        : never
+      : never,
+  ] extends [never]
+    ? V[number]
+    : V[number] extends infer E
+      ? E extends number
+        ? typeof f32Tag extends keyof E
+          ? E
+          : typeof i32Tag extends keyof E
+            ? E
+            : typeof u32Tag extends keyof E
+              ? E
+              : typeof f64Tag extends keyof E
+                ? E
+                : never
+        : never
+      : never,
+  V['length']
+>
 ${renderJSDoc(docOf(FUNCTION_DOCS, 'array'))}
 declare function array<T, N extends number>(...values: readonly T[]): array<T, N>
 ${renderJSDoc(docOf(FUNCTION_DOCS, 'fill'))}

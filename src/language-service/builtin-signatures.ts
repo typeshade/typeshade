@@ -208,12 +208,24 @@ export function overloadOf(
   return `declare function ${row.name}${template}(${params.join(', ')}): ${result}`;
 }
 
-export function generatedOverloads(): ReadonlyMap<string, readonly string[]> {
-  const out = new Map<string, string[]>();
+export interface GeneratedForm {
+  readonly row: CoreDefRow;
+  readonly declaration: string;
+}
+
+export function generatedForms(): ReadonlyMap<string, readonly GeneratedForm[]> {
+  const out = new Map<string, GeneratedForm[]>();
   for (const row of OVERLAID_COREDEF.rows) {
     if (row.kind !== 'fn' || claimOf(row, COREDEF.matchers)?.status !== 'SUPPORTED') continue;
-    const overload = overloadOf(row);
-    if (overload !== undefined) out.set(row.name, [...(out.get(row.name) ?? []), overload]);
+    const declaration = overloadOf(row);
+    if (declaration !== undefined)
+      out.set(row.name, [...(out.get(row.name) ?? []), { row, declaration }]);
   }
   return out;
+}
+
+export function generatedOverloads(): ReadonlyMap<string, readonly string[]> {
+  return new Map(
+    [...generatedForms()].map(([name, forms]) => [name, forms.map((f) => f.declaration)]),
+  );
 }
