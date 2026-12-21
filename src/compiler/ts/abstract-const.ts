@@ -94,6 +94,7 @@ import * as flow from './abstract-const/reaching.js';
 import { heldWraps, readsNegativeAsWgsl } from './abstract-const/held-use.js';
 import { declarationOf } from './abstract-const/declaration-of.js';
 import { reduceStatesItsType, typedNode } from './abstract-const/typed-node.js';
+export { declaredWithoutType } from './abstract-const/typed-node.js';
 import { divisionEdits as buildDivisionEdits } from './remedies/candidates.js';
 import { NO_DIVISION } from './remedies/contracts.js';
 import type {
@@ -1762,15 +1763,6 @@ function untypedConstant(node: ts.Expression): ts.VariableDeclaration | undefine
     writtenTypeText(d, n.getSourceFile()) === undefined
     ? d
     : undefined;
-}
-
-export function declaredWithoutType(id: ts.Identifier): boolean {
-  const d = declarationOf(id.text, id);
-  return (
-    d !== undefined &&
-    ts.isVariableDeclaration(d) &&
-    writtenTypeText(d, id.getSourceFile()) === undefined
-  );
 }
 
 function walkDeclarationOf(name: string, at: ts.Node): WalkDeclaration | undefined {
