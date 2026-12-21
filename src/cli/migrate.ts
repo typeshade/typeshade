@@ -1,5 +1,3 @@
-// === `tshc migrate`: a "use typeshade" file to the language's own forms ===
-//
 // Implements: Rule 6.6, Rule 8.25 (docs/language-design.md; traced in reqs/).
 //
 // Change 0130 (with change 0140): an entry's stage is an attribute on its function declaration,
@@ -89,11 +87,8 @@ import { stageCallOf, type StageCall } from '../compiler/ts/stage-call.js';
 import { writesAnObject } from '../compiler/ts/object-reference/places.js';
 
 export interface MigrateResult {
-  /** The rewritten text; the input itself when nothing changed. */
   readonly text: string;
-  /** How many declarations the rewrite changed. */
   readonly changes: number;
-  /** One line per form left as written: `line N: why`. */
   readonly skipped: readonly string[];
 }
 
@@ -103,30 +98,23 @@ interface Edit {
   readonly text: string;
 }
 
-// The vocabulary and the attribute type are the compiler's, which names the same text in its
-// warning on the decorated form (`TS8028`, change 0111, milestone 4).
 const STAGES = new Set(['vertex', 'fragment', 'compute', 'workgroup_size']);
 const ATTRIBUTES = ATTRIBUTE_DECORATORS;
 const QUALIFIERS = QUALIFIER_DECORATORS;
 const partsOf = decoratorParts;
 const attributeType = attributeTypeOf;
 
-/** The decorators the parser keeps among a declaration's modifiers. */
 function decoratorsOf(node: Node): readonly Decorator[] {
   const modifiers = (node as { modifiers?: readonly ModifierLike[] }).modifiers ?? [];
   return modifiers.filter(isDecorator);
 }
 
-/** The text range a run of decorators takes, with the whitespace after the last one, so
- *  removing it leaves the next token where the first decorator was. */
 function decoratorRange(decorators: readonly Decorator[], sf: SourceFile): TextRange {
   const start = decorators[0]!.getStart(sf);
   let end = decorators[decorators.length - 1]!.getEnd();
   while (end < sf.text.length && /[ \t]/.test(sf.text[end]!)) end++;
   if (sf.text[end] === '\n') {
     end++;
-    // A decorator on a line of its own: drop its indentation-led line entirely, keeping the
-    // indentation of the line it stood above.
     let lineStart = start;
     while (lineStart > 0 && /[ \t]/.test(sf.text[lineStart - 1]!)) lineStart--;
     if (lineStart === 0 || sf.text[lineStart - 1] === '\n') {
@@ -137,14 +125,6 @@ function decoratorRange(decorators: readonly Decorator[], sf: SourceFile): TextR
   return { pos: start, end };
 }
 
-/**
- * The edits that turn a stage call into the function declaration it stands for: the text before
- * the wrapped function's parameters becomes the attribute on a line of its own and
- * `export function name`, an arrow function's `=>` goes and its expression body becomes
- * `{ return expr; }`, and the text after the function (`);`, and a filter of change 0132) goes.
- * The parameters, the return type and the body keep their text, so the other edits of the
- * rewrite inside them still apply. A reason instead for a call the rewrite leaves as written.
- */
 function stageCallEdits(sc: StageCall, sf: SourceFile): { edits: Edit[] } | { why: string } {
   const name = sc.declaration.name.text;
   const fn = sc.fn;
@@ -163,7 +143,6 @@ function stageCallEdits(sc: StageCall, sf: SourceFile): { edits: Edit[] } | { wh
     return { why: `"${sc.callee}" takes more arguments than the rewrite knows` };
   const text = sf.text;
   const stmtStart = sc.statement.getStart(sf);
-  // The indentation of the statement's line, so the attribute and the declaration line up.
   let lineStart = stmtStart;
   while (lineStart > 0 && /[ \t]/.test(text[lineStart - 1]!)) lineStart--;
   const indent = text.slice(lineStart, stmtStart);
@@ -171,7 +150,6 @@ function stageCallEdits(sc: StageCall, sf: SourceFile): { edits: Edit[] } | { wh
   const head = `@${sc.callee}${size}\n${indent}${sc.exported ? 'export ' : ''}function ${name}`;
   const edits: Edit[] = [];
   if (isFunctionExpression(fn)) {
-    // `function vs(` or `function (`: up to the name, or the keyword, and its whitespace.
     const keyword = fn.getChildren(sf).find((c) => c.kind === SyntaxKind.FunctionKeyword)!;
     let at = fn.name?.getEnd() ?? keyword.getEnd();
     while (at < text.length && /\s/.test(text[at]!)) at++;
@@ -181,12 +159,10 @@ function stageCallEdits(sc: StageCall, sf: SourceFile): { edits: Edit[] } | { wh
     edits.push({ start: stmtStart, end: at, text: head });
     const children = fn.getChildren(sf);
     if (!children.some((c) => c.kind === SyntaxKind.OpenParenToken)) {
-      // `x => …`: one parameter with no parentheses.
       const p = fn.parameters[0]!;
       edits.push({ start: p.getStart(sf), end: p.getStart(sf), text: '(' });
       edits.push({ start: p.getEnd(), end: p.getEnd(), text: ')' });
     }
-    // From the end of the return type, or of the parameters, to the body: ` => ` becomes ` `.
     const arrow = fn.equalsGreaterThanToken;
     let from = arrow.getStart(sf);
     while (from > 0 && /\s/.test(text[from - 1]!)) from--;
@@ -196,12 +172,10 @@ function stageCallEdits(sc: StageCall, sf: SourceFile): { edits: Edit[] } | { wh
       edits.push({ start: fn.body.getEnd(), end: fn.body.getEnd(), text: '; }' });
     }
   }
-  // `);`, and a filter after the function, go.
   edits.push({ start: fn.getEnd(), end: sc.statement.getEnd(), text: '' });
   return { edits };
 }
 
-/** Rewrites one file. Pure: the text in, the text out. */
 export function migrateSource(text: string, fileName = 'a.shade.ts'): MigrateResult {
   const sf = parseSourceFile(fileName, text, ScriptKind.TS);
   const edits: Edit[] = [];
@@ -210,8 +184,6 @@ export function migrateSource(text: string, fileName = 'a.shade.ts'): MigrateRes
   const line = (n: Node): number => sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1;
   const skip = (n: Node, why: string): void => void skipped.push(`line ${line(n)}: ${why}`);
 
-  // Attributes on a parameter or a field: the decorators go, the type carries them. A qualifier
-  // stays before the parameter (change 0137).
   const rewriteMember = (
     node: ParameterDeclaration | PropertyDeclaration,
     what: string,
@@ -306,8 +278,6 @@ export function migrateSource(text: string, fileName = 'a.shade.ts'): MigrateRes
   };
   visitQualifiers(sf);
 
-  // Fields: a decorated field's attributes go into its type, and the `!` on a field is not
-  // written (change 0130, D3). A class stays a class.
   const visitFields = (n: Node): void => {
     if (isPropertyDeclaration(n) && isClassLikeDeclaration(n.parent)) {
       let changed = rewriteMember(n, `field "${n.name.getText(sf)}"`);
@@ -322,8 +292,6 @@ export function migrateSource(text: string, fileName = 'a.shade.ts'): MigrateRes
   };
   visitFields(sf);
 
-  // `let q!: T;` is `let q: T;`: a read before an assignment is the compiler's TS8075 either
-  // way, and an `out<T>` argument assigns the variable (Rule 7.6, change 0130 D3).
   const visitLocals = (n: Node): void => {
     if (isVariableDeclaration(n) && n.exclamationToken !== undefined) {
       const bang = n.exclamationToken;
@@ -334,16 +302,11 @@ export function migrateSource(text: string, fileName = 'a.shade.ts'): MigrateRes
   };
   visitLocals(sf);
 
-  // A built-in value's written type, where it is the type WGSL fixes: `builtin<N, T>` is
-  // `builtin<N>`, and an option moves to the second argument (change 0135, decision D1.2). The
-  // list and the text are the compiler's, which names them in its `TS8028` warning.
   for (const { ref } of writtenBuiltinTypes(sf)) {
     edits.push({ start: ref.getStart(sf), end: ref.getEnd(), text: shortBuiltinForm(ref, sf) });
     changes++;
   }
 
-  // Stage calls, at the top of the file and in a namespace: each becomes the function
-  // declaration with its stage attribute (change 0130, D1).
   const visitStatements = (statements: readonly Statement[]): void => {
     for (const stmt of statements) {
       if (isModuleDeclaration(stmt)) {
@@ -365,9 +328,6 @@ export function migrateSource(text: string, fileName = 'a.shade.ts'): MigrateRes
   };
   visitStatements(sf.statements);
 
-  // Entries written with the attribute: `export default` is not written, since an entry takes
-  // its declaration's name (Rule 8.1, change 0130). A `@diagnostic(…)` among the decorators is
-  // deleted (change 0132).
   const visitFunctions = (n: Node): void => {
     if (isFunctionDeclaration(n)) {
       const decorators = decoratorsOf(n);
@@ -409,8 +369,6 @@ export function migrateSource(text: string, fileName = 'a.shade.ts'): MigrateRes
   visitFunctions(sf);
 
   if (edits.length === 0) return { text, changes: 0, skipped };
-  // Apply from the end, so each edit's offsets are the original text's. Two edits at one
-  // offset keep their recorded order.
   const ordered = edits.map((e, i) => ({ ...e, i })).sort((a, b) => b.start - a.start || b.i - a.i);
   let out = text;
   for (const e of ordered) out = out.slice(0, e.start) + e.text + out.slice(e.end);
