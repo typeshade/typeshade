@@ -24,10 +24,17 @@ export function createSourceFile(
   return sharedApi().createSourceFile(fileName, sourceText, options).sourceFile;
 }
 
-export function getLineAndCharacterOfPosition(sourceFile: SourceFile, position: number): LineAndCharacter {
+export function getLineAndCharacterOfPosition(
+  sourceFile: SourceFile,
+  position: number,
+): LineAndCharacter {
   return sourceFile.getLineAndCharacterOfPosition(position);
 }
 
-export function getPositionOfLineAndCharacter(sourceFile: SourceFile, line: number, character: number): number {
+export function getPositionOfLineAndCharacter(
+  sourceFile: SourceFile,
+  line: number,
+  character: number,
+): number {
   return sourceFile.getPositionOfLineAndCharacter(line, character);
 }

@@ -28,7 +28,10 @@ export function forEachChild<T>(
   cbNode: (node: Node) => T | undefined,
   cbNodes?: (nodes: NodeArray<Node>) => T | undefined,
 ): T | undefined {
-  return node.forEachChild(cbNode as (node: Node) => T, cbNodes as ((nodes: NodeArray<Node>) => T) | undefined);
+  return node.forEachChild(
+    cbNode as (node: Node) => T,
+    cbNodes as ((nodes: NodeArray<Node>) => T) | undefined,
+  );
 }
 
 export function getModifiers(node: Node): readonly Modifier[] | undefined {

@@ -8,17 +8,21 @@ type WithExclamation = { readonly exclamationToken?: ExclamationToken };
 
 export function questionTokenOf(node: Node): QuestionToken | undefined {
   const postfix = (node as Node & WithPostfix).postfixToken;
-  if (postfix !== undefined) return postfix.kind === SyntaxKind.QuestionToken ? (postfix as QuestionToken) : undefined;
+  if (postfix !== undefined)
+    return postfix.kind === SyntaxKind.QuestionToken ? (postfix as QuestionToken) : undefined;
   return (node as Node & WithQuestion).questionToken;
 }
 
 export function exclamationTokenOf(node: Node): ExclamationToken | undefined {
   const postfix = (node as Node & WithPostfix).postfixToken;
-  if (postfix !== undefined) return postfix.kind === SyntaxKind.ExclamationToken ? (postfix as ExclamationToken) : undefined;
+  if (postfix !== undefined)
+    return postfix.kind === SyntaxKind.ExclamationToken ? (postfix as ExclamationToken) : undefined;
   return (node as Node & WithExclamation).exclamationToken;
 }
 
-export function typeParameterDefault(node: { readonly defaultType?: TypeNode }): TypeNode | undefined {
+export function typeParameterDefault(node: {
+  readonly defaultType?: TypeNode;
+}): TypeNode | undefined {
   return node.defaultType;
 }
 

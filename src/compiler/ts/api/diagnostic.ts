@@ -33,7 +33,10 @@ function chainOf(diagnostic: ApiDiagnostic): DiagnosticMessageChain {
   };
 }
 
-export function fromApiDiagnostic(diagnostic: ApiDiagnostic, file: SourceFile | undefined): Diagnostic {
+export function fromApiDiagnostic(
+  diagnostic: ApiDiagnostic,
+  file: SourceFile | undefined,
+): Diagnostic {
   const chained = diagnostic.messageChain !== undefined && diagnostic.messageChain.length > 0;
   return {
     category: diagnostic.category as DiagnosticCategory,
@@ -45,7 +48,9 @@ export function fromApiDiagnostic(diagnostic: ApiDiagnostic, file: SourceFile | 
     source: diagnostic.source,
     reportsUnnecessary: diagnostic.reportsUnnecessary,
     reportsDeprecated: diagnostic.reportsDeprecated,
-    relatedInformation: diagnostic.relatedInformation?.map((related) => fromApiDiagnostic(related, file)),
+    relatedInformation: diagnostic.relatedInformation?.map((related) =>
+      fromApiDiagnostic(related, file),
+    ),
   };
 }
 
@@ -58,6 +63,8 @@ export function flattenDiagnosticMessageText(
   if (typeof messageText === 'string') return messageText;
   const pad = indent === 0 ? '' : newLine + '  '.repeat(indent);
   const head = pad + messageText.messageText;
-  const tail = (messageText.next ?? []).map((next) => flattenDiagnosticMessageText(next, newLine, indent + 1)).join('');
+  const tail = (messageText.next ?? [])
+    .map((next) => flattenDiagnosticMessageText(next, newLine, indent + 1))
+    .join('');
   return head + tail;
 }

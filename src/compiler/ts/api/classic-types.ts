@@ -21,4 +21,5 @@ export type MethodSignature = MethodSignatureDeclaration;
 export type HasModifiers = CanHaveModifiers;
 export type SignatureDeclarationBase = SignatureDeclaration;
 export type NamedDeclaration = Declaration & { readonly name?: DeclarationName };
-export type IterationStatement = DoStatement | WhileStatement | ForStatement | ForInStatement | ForOfStatement;
+export type IterationStatement =
+  DoStatement | WhileStatement | ForStatement | ForInStatement | ForOfStatement;

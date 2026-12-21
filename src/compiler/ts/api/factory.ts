@@ -4,9 +4,12 @@ import type { KeywordExpression, Node, ReadonlyTextRange } from 'typescript/ast'
 
 export const factory = {
   ...factory71,
-  createTrue: (): KeywordExpression<SyntaxKind.TrueKeyword> => factory71.createKeywordExpression(SyntaxKind.TrueKeyword),
-  createFalse: (): KeywordExpression<SyntaxKind.FalseKeyword> => factory71.createKeywordExpression(SyntaxKind.FalseKeyword),
-  createThis: (): KeywordExpression<SyntaxKind.ThisKeyword> => factory71.createKeywordExpression(SyntaxKind.ThisKeyword),
+  createTrue: (): KeywordExpression<SyntaxKind.TrueKeyword> =>
+    factory71.createKeywordExpression(SyntaxKind.TrueKeyword),
+  createFalse: (): KeywordExpression<SyntaxKind.FalseKeyword> =>
+    factory71.createKeywordExpression(SyntaxKind.FalseKeyword),
+  createThis: (): KeywordExpression<SyntaxKind.ThisKeyword> =>
+    factory71.createKeywordExpression(SyntaxKind.ThisKeyword),
 };
 
 type MutableRange = { pos: number; end: number };
