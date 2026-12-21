@@ -21,7 +21,7 @@
 // elements at exactly `i`; Rule 11.8) is reported, and allowed only for the functions listed in
 // `REFUSED_ON`.
 //
-//   TYPESHADE_CHROMIUM=/path/to/headless_shell TYPESHADE_DIFF_ARMS=common bun scripts/gpu-differential.ts
+//   TYPESHADE_CHROMIUM=/path/to/headless_shell TYPESHADE_DIFF_ARMS=common bun run gate:differential
 
 import type { Page } from 'playwright';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';

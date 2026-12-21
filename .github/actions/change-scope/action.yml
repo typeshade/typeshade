@@ -63,7 +63,7 @@ runs:
       run: |
         move=none
         report="$RUNNER_TEMP/move-purity.json"
-        if bun scripts/move-purity.ts --base "origin/$BASE" --require --title "$TITLE" --json > "$report" 2> "$RUNNER_TEMP/move-purity.err"; then
+        if bun run move:check --base "origin/$BASE" --require --title "$TITLE" --json > "$report" 2> "$RUNNER_TEMP/move-purity.err"; then
           kind=$(jq -r 'if .pure == true then (.declared // "") else "" end' "$report" 2>/dev/null || true)
           case "$kind" in
             comments | pure) move=$kind ;;

@@ -25,10 +25,11 @@ CI, release and review configuration. Score 10, distinct domain: YAML workflows 
 
 ## Conventions
 
-- `workflows/ci-unit.yml` takes inputs `typescript`, `documents` and `shards`. `workflows/ci.yml` calls it in the jobs `unit-pinned`, `unit-typescript5` and `unit-typescript6`.
+- `workflows/ci-unit.yml` takes inputs `documents` and `shards`. `workflows/ci.yml` calls it in the job `unit-pinned`. The package depends on `typescript@7.1.2` (change 0198), so no job swaps the version.
 - `workflows/publish.yml` job `verify` calls `workflows/ci.yml` by `workflow_call`. Do not copy the checks into `workflows/publish.yml`.
 - The composite action has inputs `event`, `base` and `title`, and the output `move` (`none`, `comments` or `pure`). `workflows/ci.yml`, `workflows/downstream.yml` and `workflows/package-smoke.yml` call it in a job named `scope`.
-- Each TypeScript version is declared once in `workflows/ci.yml` as a YAML anchor (`typescript5`, `typescript6`). Use the anchor, not a second literal.
+- The job `consumer-types` of `workflows/ci.yml` runs `../scripts/consumer-gate.ts --tsc <tsc>` with TypeScript 5.9.3, 6.0.3 and 7.1.2. It is not a required check. The versions are literals of that job.
+- A script that loads the TypeScript front end runs under Node: `node --import ./scripts/node/register.mjs <script>`. The native sync transport of `typescript/sync` fails under Bun.
 - A run on `main` is never cancelled. `cancel-in-progress` is false for `main` in `workflows/ci.yml`, `workflows/package-smoke.yml` and `workflows/downstream.yml` (change 0147, Rule 13.4).
 - Scripts that a job runs are in `../scripts`. A job installs with `bun install --frozen-lockfile` and reads `.node-version` and `.bun-version`.
 - `workflows/issue-scope.yml` never interpolates the issue text into a shell. It reads the issue through `../scripts/scope.ts`.
@@ -36,7 +37,7 @@ CI, release and review configuration. Score 10, distinct domain: YAML workflows 
 
 ## Anti-patterns
 
-- Do not rename the aggregate checks `check`, `typescript5` and `typescript6`, or the check name `typecheck + unit`. Branch protection requires them by name.
+- Do not rename the aggregate check `check` or its check name `typecheck + unit`. Branch protection requires it by name.
 - A skipped job reports success to the ruleset. Make each aggregate check fail on a failed, cancelled or unexpectedly skipped dependency.
 - Do not add a lifecycle script (`prepack`) to publish. `workflows/publish.yml` runs `../scripts/publish-manifest.ts` itself.
 - Do not edit `.github/` without the owner. `CODEOWNERS` puts it under review.

@@ -22,7 +22,7 @@ export const SIGNALS: readonly RegisteredSignal[] = [
   { name: 'ownership', run: ownership, summarise: summariseOwnership },
 ];
 
-const USAGE = 'Usage: bun scripts/code-shape.ts [--json] [--file <path>...] [--repo <path>]';
+const USAGE = 'Usage: bun run shape [--json] [--file <path>...] [--repo <path>]';
 
 interface Options {
   json: boolean;

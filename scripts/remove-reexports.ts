@@ -22,7 +22,7 @@ import {
 import { planReexportRemoval, type ReexportPlan } from './remove-reexports/plan.js';
 
 const USAGE =
-  'Usage: bun scripts/remove-reexports.ts --dir <dir> [--facades] [--dry-run] [--json] [--repo <path>]';
+  'Usage: bun run reexports:remove --dir <dir> [--facades] [--dry-run] [--json] [--repo <path>]';
 
 export async function runCli(args: readonly string[], cwd: string): Promise<number> {
   const at = (flag: string): string | undefined => {

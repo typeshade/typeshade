@@ -1,14 +1,9 @@
 name: unit shards
 
-# Called separately for the pin and each supported TypeScript version. The caller owns
-# required check names and combines each version's result independently.
+# Called for the pinned TypeScript. The caller owns the required check name.
 on:
   workflow_call:
     inputs:
-      typescript:
-        description: Exact TypeScript version, or pinned to use package.json.
-        type: string
-        default: pinned
       documents:
         description: Select document readers for a documents-only pull request.
         type: boolean
@@ -57,21 +52,12 @@ jobs:
         with:
           bun-version-file: .bun-version
       - run: bun install --frozen-lockfile
-      - name: install the requested TypeScript version
-        if: inputs.typescript != 'pinned'
-        env:
-          WANT: ${{ inputs.typescript }}
-        run: bun add --no-save "typescript@$WANT"
-      - name: the worker runs the TypeScript it names
-        env:
-          WANT: ${{ inputs.typescript }}
+      - name: the worker runs the TypeScript the package pins
         run: |
-          if [ "$WANT" = pinned ]; then
-            WANT="$(node -p "require('./package.json').devDependencies.typescript")"
-          fi
+          WANT="$(node -p "require('./package.json').dependencies.typescript")"
           node_ts="$(node -p "require('typescript').version")"
           tsc_ts="$(./node_modules/.bin/tsc --version)"
-          echo "the worker names TypeScript $WANT; node resolves $node_ts; tsc says '$tsc_ts'"
+          echo "the package pins TypeScript $WANT; node resolves $node_ts; tsc says '$tsc_ts'"
           test "$node_ts" = "$WANT"
           test "$tsc_ts" = "Version $WANT"
       # Each partition owns its dependency-record cache. Results and transformed modules
@@ -83,9 +69,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: node_modules/.vite/vitest/**/dependencies.json
-          key: vitest-deps-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.vitest-cache.outputs.node }}-${{ inputs.typescript }}-shard-${{ matrix.shard }}-of-${{ strategy.job-total }}-${{ hashFiles('bun.lock', 'package.json', 'vitest.config.ts') }}-${{ github.sha }}
+          key: vitest-deps-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.vitest-cache.outputs.node }}-shard-${{ matrix.shard }}-of-${{ strategy.job-total }}-${{ hashFiles('bun.lock', 'package.json', 'vitest.config.ts') }}-${{ github.sha }}
           restore-keys: |
-            vitest-deps-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.vitest-cache.outputs.node }}-${{ inputs.typescript }}-shard-${{ matrix.shard }}-of-${{ strategy.job-total }}-${{ hashFiles('bun.lock', 'package.json', 'vitest.config.ts') }}-
+            vitest-deps-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.vitest-cache.outputs.node }}-shard-${{ matrix.shard }}-of-${{ strategy.job-total }}-${{ hashFiles('bun.lock', 'package.json', 'vitest.config.ts') }}-
       # Emission must precede tests that inspect the packed or published file tree.
       - run: bun run build
       - name: run the selected unit partition
@@ -93,17 +79,14 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
           BASE: ${{ github.base_ref }}
-          TYPESCRIPT: ${{ inputs.typescript }}
           DOCUMENTS: ${{ inputs.documents }}
           SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
         run: |
           args=(--run --shard "$SHARD")
           if [ "$DOCUMENTS" = true ]; then
             args+=(--documents)
-          elif [ "$TYPESCRIPT" != pinned ]; then
-            args+=(--typescript)
           fi
           if [ "$EVENT" = pull_request ]; then
             args+=(--base "origin/$BASE")
           fi
-          bun scripts/affected-tests.ts "${args[@]}"
+          node --import ./scripts/node/register.mjs scripts/affected-tests.ts "${args[@]}"

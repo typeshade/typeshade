@@ -29,5 +29,5 @@ The `tshc` command. Score 9: 15 files, one distinct domain, the Node boundary in
 ## Anti-patterns
 
 - Do not add a static `node:*` import or an `@types/node` import to a file the library build compiles. The library build has `types: []`.
-- Keep both run paths working: `dist/src/cli/bin.js` under Node and `bun src/cli/bin.ts` here.
+- Keep both run paths working: `dist/src/cli/bin.js` under Node and `bun run tshc` here.
 - `run.ts` and `migrate.ts` are 396 lines each. Put new commands in a new file.

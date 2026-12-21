@@ -68,7 +68,7 @@
 // admit, and must refuse each member they refuse with the same reason, since a method is admitted
 // where a function is and refused with the reason a function has (Rule 8.29).
 //
-//   TYPESHADE_CHROMIUM=/path/to/headless_shell TYPESHADE_DIFF_ARMS=class bun scripts/gpu-differential.ts
+//   TYPESHADE_CHROMIUM=/path/to/headless_shell TYPESHADE_DIFF_ARMS=class bun run gate:differential
 
 import type { Page } from 'playwright';
 import { ts } from '../src/compiler/ts/api/index.js';

@@ -33,7 +33,7 @@
 // TO REGENERATE (from the package root):
 //
 //   bun run bake:capability-coverage                  writes docs/capability-coverage.md and Appendix C
-//   bun scripts/bake-capability-coverage.ts --check   writes nothing; exits 1 and names each file that would change
+//   bun run bake:capability-coverage --check   writes nothing; exits 1 and names each file that would change
 //
 // The script writes even when `validate()` finds defects: the coverage test is the gate, and it fails
 // on the same defects. The script prints the number of defects for each check.

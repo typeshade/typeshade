@@ -145,7 +145,7 @@ function aliasFixtures(dir: string): { imports: string[]; fixtures: string[] } {
   return { imports, fixtures };
 }
 
-/** The part of Bun's bundler this uses. The gate runs under Bun (`bun scripts/compile-gate.ts`),
+/** The part of Bun's bundler this uses. The gate runs under Bun (`bun run gate:compile`),
  *  and the repository's type check has no Bun types, so it is named structurally. */
 /** The bundle, and how many entries of each kind it calls. */
 export interface EntryBundle {

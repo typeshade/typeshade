@@ -80,7 +80,7 @@
     "url": "https://github.com/typeshade/typeshade.git"
   },
   "scripts": {
-    "build": "tsc --build --force && node --import ./scripts/node/register.mjs scripts/emit-shade-dts.ts && tsc -p tsconfig.tests.json && node --import ./scripts/node/register.mjs scripts/consumer-gate.ts && bun scripts/build-info.ts",
+    "build": "tsc --build --force && node --import ./scripts/node/register.mjs scripts/emit-shade-dts.ts && tsc -p tsconfig.tests.json && node --import ./scripts/node/register.mjs scripts/consumer-gate.ts --tsc node_modules/typescript/bin/tsc && bun scripts/build-info.ts",
     "test": "vitest run",
     "tshc": "node --import ./scripts/node/register.mjs src/cli/bin.ts",
     "editor:plugin": "node --import ./scripts/node/register.mjs scripts/editor-plugin.ts",
