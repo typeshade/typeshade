@@ -49,7 +49,7 @@ downstream:
 
 The compiler front end, the language service and the repository's own tools move from the classic TypeScript API to the TypeScript 7.1 API in one migration. No bridge to TypeScript 6 stays on `main` at any point.
 
-An author writes the same `"use typeshade"` file before and after. A host sees two changes: the types of the public functions that take a source file (Decision 8), and one new init call for the browser (Decision 4).
+An author writes the same `"use typeshade"` file before and after. A host sees two changes: the public functions that take a source file change (Open question 1, undecided), and one new init call for the browser (Decision 4).
 
 ### Decisions
 
@@ -88,8 +88,8 @@ Date 2026-12-21. `typescript@7.1.2`, Node 22, Bun 1.4.4 and 1.5.0. These are the
 - **[fact]** `compile()` is synchronous. The Playground runs it in the page (`docs/roadmap.md`).
 - **[fact, measured by this agent, 2026-12-21, `typescript@7.1.2`, Node 22]** `tsc -p` with `--noEmit` reports 0 errors on the repository, with no source change. `tsconfig.json`: 1687 files, 2 s (`tsc` 6.0.3: 13 s). `tsconfig.tests.json`: 3 s. `tsconfig.consumer.json`: 1 s. A seeded type error was reported, so the check is real. `tsconfig.consumer-dom.json` was not run.
 - **[fact, measured by this agent, same date]** `@typescript/typescript6@6.0.2` is 10.5 kB and depends on `@typescript/old`, an alias of `typescript@^6` (24 MB). With both `typescript@7.1.2` and `@typescript/typescript6` installed, `node_modules/.bin/tsc` points to 6.0.3. The 7.1 compiler is `node_modules/typescript/bin/tsc`. This matters only if a project installs both. After Decision 1 this repository installs one.
-- **[fact, from the independent review, checked by this agent]** The public surface exposes `typescript` types. `src/__api__/surface.md` lines 1025 to 1026 (`findUseTypeshadeDirective`, `hasUseTypeshadeDirective`), 1038 to 1039 (`CompileTsSourceOptions.sourceFile` and `CompileTsSourceResult.sourceFile`) and 1617 to 1620 (`positionAt`, `offsetAt`, `rangeForSpan`, `spanForRange`) take or return a `SourceFile`. The first version of this proposal said the opposite. That sentence was wrong.
-- **[fact, from the independent review, checked by this agent]** `typescript-eslint` 8.72.1 declares the peer `typescript >=4.8.4 <6.1.0` (`bun.lock` lines 173 to 189). `bun run lint` cannot run on `typescript@7.1.2` until a `typescript-eslint` release allows it.
+- **[fact, from the independent review, checked by this agent]** The public surface exposes `typescript` types. `src/__api__/surface.md` lines 1025 to 1026 (`findUseTypeshadeDirective`, `hasUseTypeshadeDirective`), 1038 to 1039 (`CompileTsSourceOptions.sourceFile` and `CompileTsSourceResult.sourceFile`) and 1617 to 1620 (`positionAt`, `offsetAt`, `rangeForSpan`, `spanForRange`) take or return a `SourceFile`. The first version of this proposal said the opposite. That sentence was wrong. The remote-node lifetime is stated in Open question 1.
+- **[fact, from the independent review, checked by this agent; the npm check is this agent's]** `typescript-eslint` 8.72.1 declares the peer `typescript >=4.8.4 <6.1.0` (`bun.lock` lines 173 to 189). `bun run lint` cannot run on `typescript@7.1.2` until a `typescript-eslint` release allows it.
 
 ## Why
 
@@ -103,7 +103,7 @@ One migration has a cost that phases do not have: the branch is long, and it hol
 
 **Alternatives considered.**
 
-- **Phases that merge alone, with `@typescript/typescript6` as a bridge.** This was the first version of this proposal. The owner chose one migration. The bridge also costs a second 24 MB TypeScript in a consumer's install, and it changes the public types twice.
+- **Phases that merge alone, with `@typescript/typescript6` as a bridge.** This was the first version of this proposal. The owner chose one migration. Reasons the bridge was not taken, from the review and the measurements: it rewrites the 467 import lines twice; it leaves a 5.6.3 to 6.0.2 golden drift that is measured and baked for a version that then goes; it adds a second TypeScript of 24 MB to a consumer's install; its `@typescript/old` alias moves `node_modules/.bin/tsc` to 6.0.3 when `typescript@7.1.2` is installed beside it; and it changes the public types twice.
 - **Keep the peer and widen it to `<8`.** Refused. `import ts from 'typescript'` in 7.x has no `SyntaxKind`, so the package would throw on import.
 - **Stay on TypeScript 5.6 or 6 for the compiler and move only the repository's `tsc`.** Not chosen by the owner. `tsc` 7.1.2 type-checks the repository with 0 errors (above), so this stays open as a fallback if the branch meets a blocker.
 - **An LSP server for the editor.** Not chosen by the owner (Decision 3).
@@ -116,20 +116,20 @@ This proposal rests on these entries and reverses none.
 - **OD-3.** The compiler's work is not pushed onto the author. Batching, the adapter and the Checker rebuild are the compiler's work.
 - **OD-4.** The owner saw the open questions and decided (Decisions). The init of Decision 4 is shown again, with an example, before the implementation merges.
 - **OD-6.** Nothing is released. A consumer owes no warning release for the removed peer.
-- **OD-12.** This entry carries a cost of the migration. An editor that runs the repository's `tsc` 7.x and a compiler that parses with the 7.1 front end now use the same parser. This removes the gap the first version had, where the compiler parsed with 6.0. A form that the 7.1 parser refuses and TypeScript 5 accepted is refused by the compiler too. Decision 3 keeps each language service feature, so no form is lost for lack of an API. Where the Checker rebuild cannot give a feature, the pull request lists it as a gap to close and not as a design.
-- **OD-14.** The init of Decision 4 and the type change of Decision 8 are host-facing. They stay with the owner: the implementation merges on the owner's word "merge".
+- **OD-12.** This entry carries a cost of the migration. An editor that runs the repository's `tsc` 7.x and a compiler that parses with the 7.1 front end now use the same parser. Under one migration there is no window in which the compiler parses with 6.0 and the editor with 7.x, so the gap the first draft had does not exist. One cost remains: a form that the 7.1 parser refuses and TypeScript 5 or 6 accepted is now refused by the compiler too. The pull request lists each such form from the examples and the tests. Decision 3 keeps each language service feature, so no form is lost for lack of an API. Where the Checker rebuild cannot give a feature, the pull request lists it as a gap to close and not as a design.
+- **OD-14.** The init of Decision 4 and the change of Open question 1 are host-facing. They stay with the owner: the implementation merges on the owner's word "merge".
 - **OD-16 and OD-17.** The orchestrating agent merges this proposal when the review and the checks pass. It reports the merge.
 - **OD-18.** The bundle ceilings apply. The adapter must not add bytes to a bundle that does not import it. A rise inside a bundle that does is measured and reported before the ceiling is touched.
 
 ## Why the compiler cannot do it
 
-Not applicable: this proposal adds no author-facing name, rule, diagnostic code or surface form for authors. It adds one host-facing init (Decision 4) and changes host-facing types (Decision 8). The compiler cannot start the wasm build by itself: the page must wait for it (an asynchronous start), and only the host can decide when.
+Not applicable: this proposal adds no author-facing name, rule, diagnostic code or surface form for authors. It adds one host-facing init (Decision 4) and changes host-facing functions that take a source file (Open question 1). The compiler cannot start the wasm build by itself: the page must wait for it (an asynchronous start), and only the host can decide when.
 
 ## What it touches
 
 The front matter declares no rule, surface section, code, example or name.
 
-**Exports (Decision 8, Decision 4).** The first eight exports of the front matter keep their names. Their parameter and result types change from the classic `SourceFile` to the 7.1 `SourceFile` type. `initCompiler` is new. Its name is a proposal of this record, and the owner sees the final name with the example below.
+**Exports (Open question 1, Decision 4).** The first eight exports of the front matter are reshaped. How they are reshaped is Open question 1, and the owner has not answered it. `initCompiler` is new. Its name is a proposal of this record, and the owner sees the final name with the example below.
 
 Before, on Node, a host calls `compile()` directly:
 
@@ -148,9 +148,31 @@ const result = compile(source);
 
 Whether `compile()` is synchronous after the init in the browser depends on the wasm transport. This record does not know it. The implementation measures it. If only the async API works there, the browser path gets `compileAsync`, and the owner sees that example before the merge.
 
+**Open question 1 (the owner has not answered). What do the public functions take?** Eight exports take or return a `ts.SourceFile` today (`src/__api__/surface.md` lines 1025 to 1026, 1038 to 1039 and 1617 to 1620). In 7.1 a source file is a remote node. It belongs to one API process and one snapshot. The orchestrating session asked the owner, and it recommends option (b). This record does not decide.
+
+- **(a) The functions take the 7.1 AST types** (`SourceFile` of `typescript/ast`). Before, a host that had parsed a file with its own `typescript` wrote:
+
+  ```ts
+  const offset = offsetAt(sourceFile, { line: 3, character: 4 });
+  ```
+
+  After, the host holds a `SourceFile` from the same API process and the same snapshot as the compiler. A source file from the host's own parse, from TypeScript 5 or 6, or from a snapshot that is closed is refused by the type or fails at run time. The host depends on the TypeScript version and on the life of a node.
+
+- **(b) The public surface takes no TypeScript type.** The functions take the source text and the file name. Positions are plain `{ line, character }` and offsets are numbers.
+
+  ```ts
+  const offset = offsetAt(text, { line: 3, character: 4 });
+  const directive = findUseTypeshadeDirective(text, fileName);
+  const result = compileTsSource({ text, fileName });
+  ```
+
+  `CompileTsSourceResult.sourceFile` goes. A host that read it reads `result.text` and the diagnostics' ranges. The host does not depend on the TypeScript version. The cost: a function that needs the tree parses the text again, or the compiler caches the parse by text and file name. The implementation measures the repeat parse.
+
+The front matter declares the eight exports for both options. Either one reshapes them. Option (a) changes the type of each. Option (b) changes the parameter list of each.
+
 **Files and checks.**
 
-- `package.json`: `typescript` becomes a dependency at `7.1.2`. The peer and the devDependency `5.6.3` go. `bun.lock` follows. The `typescript-eslint` peer blocks `bun run lint`: the implementation either finds a release that allows 7.x, or runs `eslint` with its own parser setup. The record of the choice goes into the pull request. This is open (see Open items).
+- `package.json`: `typescript` becomes a dependency at `7.1.2`. The peer and the devDependency `5.6.3` go. `bun.lock` follows. The `typescript-eslint` peer blocks `bun run lint`: the implementation either finds a release that allows 7.x, or runs `eslint` with its own parser setup. The record of the choice goes into the pull request. Measured on 2026-12-21 with `npm view`: the latest `typescript-eslint` is 8.76.0, and its peer is still `typescript >=4.8.4 <6.1.0`. No release supports 7. The orchestrating session names a dependency: a separate session measures `bun lint`, which runs the `typescript-eslint` rules natively in Bun 1.5 and needs no `typescript` package. If its parity with `eslint` holds, lint moves to `bun lint` before or with this migration. If it does not, the fallback is a `typescript-eslint` release that supports 7, and none exists today. The migration cannot mark its pull request ready until one of the two holds.
 - `scripts/publish-manifest.ts`: the manifest it derives. The review found no dependency logic in it. The implementation checks it and drops this item if it is right.
 - `.github/workflows/ci.yml`, `.github/workflows/ci-unit.yml` (lines 61 to 72, which swap `typescript` with `bun add`), `.github/AGENTS.md` line 28: see "CI".
 - `scripts/typescript-tests.ts` (its rationale and its rule for an import of `typescript`), and `scripts/bundle-boundary.ts` (lines 390 to 393 fail as "blind" when `src/index.ts` has no bare `typescript`).
@@ -158,7 +180,7 @@ Whether `compile()` is synchronous after the init in the browser depends on the 
 - `src/compiler/ts/api/` (new): the adapter (below). A policy test beside it.
 - 467 non-test files of `src/`, the 95 test files and the files of `scripts/`, `examples/` and `journeys/` that import `typescript`.
 - `src/language-service/`: the rebuild of Decision 3.
-- `src/__api__/surface.md` and `src/api-surface.test.ts`: the surface bake after Decision 8.
+- `src/__api__/surface.md` and `src/api-surface.test.ts`: the surface bake after the answer to Open question 1.
 - Documents: `README.md` line 55, `AGENTS.md` lines 11, 31, 280 to 295 and 507 to 512, `src/AGENTS.md` (the `compiler/ts/source-file.ts` row and the adapter row), `docs/language-service-api.md` (the notes on the peer at lines 1266 to 1306), `docs/roadmap.md` (the Playground line).
 
 ### The adapter
@@ -217,7 +239,7 @@ Unknown (not zero):
 
 ### Open items
 
-1. The `typescript-eslint` peer (`<6.1.0`) blocks `bun run lint` on 7.1.2. The implementation chooses a release or a setup, and records it.
+1. The `typescript-eslint` peer (`<6.1.0`) blocks `bun run lint` on 7.1.2. The way out is `bun lint` (a separate session measures its parity), and the fallback is a `typescript-eslint` release for 7, which does not exist at 8.76.0.
 2. The transport of the scripts that cannot leave Bun (above).
 3. Whether `compile()` is synchronous after the init in the browser (above).
 4. The final name of the init, with the owner's word "merge".
@@ -228,24 +250,24 @@ Unknown (not zero):
 - Date: 2026-12-21. Revision reviewed: branch `claude/ts71-migration-proposal` at `8ce64f8`, the first draft (five phases).
 - The review argued against the proposal. It found no reversal of an owner decision.
 
-| #   | Finding                                                                   | Answer                                                                                                                                 |
-| --- | ------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | High. The public surface exposes `ts.SourceFile`. `exports: []` is false. | Fixed. The spike fact is corrected. The exports are declared. An example is given. The owner's decision covers it (Decision 8, OD-14). |
-| 2   | High. Item 1 of Phase 0 breaks `scripts/` and `bun run lint`.             | Fixed. One migration moves the scripts with the compiler. The lint peer is an open item.                                               |
-| 3   | Medium. The 467 import lines change twice.                                | Fixed. The adapter comes first, and the lines change once.                                                                             |
-| 4   | Medium. The touch list is incomplete.                                     | Fixed. Each place the review named is listed. The item on `publish-manifest.ts` is to be checked.                                      |
-| 5   | Medium. OD-12 is cited as support and is misapplied.                      | Fixed. OD-12 now carries a cost of the migration, in the form that the review described.                                               |
-| 6   | Medium. The drift 5.6.3 to 6.0.2 is an assumption.                        | Fixed. The bridge is gone. The list of changed goldens is a condition of ready, now for 7.1.                                           |
-| 7   | Low/medium. The adapter claim does not fit its design.                    | Fixed. One re-export first, the type namespace kept, the split by area later. Bundle boundary runs on the branch.                      |
-| 8   | Low. Downstream is not searched.                                          | Kept open. The search for a `ts.SourceFile` passed to the public API is owed before the implementation merges (front matter).          |
+| #   | Finding                                                                   | Answer                                                                                                                                       |
+| --- | ------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | High. The public surface exposes `ts.SourceFile`. `exports: []` is false. | Fixed. The spike fact is corrected. The exports are declared. An example is given. It is Open question 1, and the owner decides it (OD-14).  |
+| 2   | High. Item 1 of Phase 0 breaks `scripts/` and `bun run lint`.             | Fixed. One migration moves the scripts with the compiler. The lint peer is an open item with a named dependency (`bun lint`) and a fallback. |
+| 3   | Medium. The 467 import lines change twice.                                | Fixed. The adapter comes first, and the lines change once.                                                                                   |
+| 4   | Medium. The touch list is incomplete.                                     | Fixed. Each place the review named is listed. The item on `publish-manifest.ts` is to be checked.                                            |
+| 5   | Medium. OD-12 is cited as support and is misapplied.                      | Fixed. OD-12 now carries a cost of the migration, in the form that the review described.                                                     |
+| 6   | Medium. The drift 5.6.3 to 6.0.2 is an assumption.                        | Fixed. The bridge is gone. The list of changed goldens is a condition of ready, now for 7.1.                                                 |
+| 7   | Low/medium. The adapter claim does not fit its design.                    | Fixed. One re-export first, the type namespace kept, the split by area later. Bundle boundary runs on the branch.                            |
+| 8   | Low. Downstream is not searched.                                          | Kept open. The search for a `ts.SourceFile` passed to the public API is owed before the implementation merges (front matter).                |
 
-The amended text (Decisions 1 to 7 and the rewrite) has had no second review. The implementation pull request gets two independent reviews before it merges.
+The amended text (Decisions 1 to 7 and the rewrite) has had no second review yet. A second review by a stronger model is owed, and its record goes here before the merge. The implementation pull request gets two independent reviews before it merges.
 
 ### Approval and plan record
 
 - Decision: the owner's words of 2026-12-21 (Decisions). The orchestrating session relayed them. The words cover the merge of this proposal, once the independent review has run and the required checks are green (OD-14, change 4).
 - Merge reference: pull request #2364. The merge commit is recorded by Git, and this text does not invent its hash.
-- Approved scope: Decisions 1 to 8 and the declared exports. The final name of `initCompiler` and the merge of the implementation stay with the owner (OD-14).
+- Approved scope: Decisions 1 to 7. Open question 1 (what the public functions take) is not answered, and the implementation of the eight exports waits for the answer. The final name of `initCompiler` and the merge of the implementation stay with the owner (OD-14).
 - Responsibilities: the orchestrating session decides each merge. Sub-agents do the work by area (Work plan). No schedule is agreed.
 
 ### Configuration and validation record
