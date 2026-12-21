@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bothRefuse, bothTake } from '../../../testing/both-halves.js';
+import { bothHalves, bothRefuse, bothTake } from '../../../testing/both-halves.js';
 
 const program = (top: string, body: string): string => `"use typeshade";
 ${top}
@@ -120,6 +120,37 @@ describe('issue 2384: an untyped parameter carries the origin of its arguments (
     ['a typed parameter', 'function h(x: u32) { return x | u32(1); }', 'const acc = h(u32(3));'],
   ])('takes %s in both halves', (_name, top, body) => {
     expect(bothTake(program(top, body)).hover('acc')).toContain('u32');
+  });
+
+  it('takes a callback parameter that a written function type declares, in both halves', () => {
+    bothTake(
+      program(
+        'class W { n(step: (i: i32) => void) { for (let i = 0; i < 4; i++) { step(i); } } }',
+        'let q: u32 = 3000000000 | 0; const w = new W(); let acc = f32(q); w.n((i) => { acc = acc + f32(i % 2); });',
+      ),
+    );
+  });
+
+  it('refuses a callback whose method name a namespace function shares, in both halves', () => {
+    const h = bothHalves(
+      program(
+        'class W { go(v: i32, step: (i: i32) => f32): f32 { return step(v); } }\nnamespace N { export function go<T>(v: T, step: (i: T) => f32): f32 { return step(v); } }',
+        'let acc = N.go(3000000000 | 0, (i) => f32(i)) + new W().go(1, (j) => f32(j));',
+      ),
+    );
+    expect(h.compiler[0]).toContain('TypeScript value of "i" agree');
+    expect(h.editor).toEqual(h.compiler);
+  });
+
+  it('refuses a callback parameter of a generic function type in both halves', () => {
+    bothRefuse(
+      program(
+        'function each<T>(v: T, step: (x: T) => void) { step(v); }',
+        'let acc = 0.; each(3000000000 | 0, (x) => { acc = f32(x); });',
+      ),
+      'TS8003',
+      'The compiler cannot prove that the u32 bits and the TypeScript value of "x" agree, so the "f32()" does not say which value it means. Write "i32(x)" for the i32 value.',
+    );
   });
 
   it('takes an exported function whose untyped parameter the host passes, in both halves', () => {

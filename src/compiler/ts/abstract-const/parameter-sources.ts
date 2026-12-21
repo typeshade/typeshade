@@ -96,7 +96,9 @@ function sourcesOfParameter(
   }
   const name = boundName(f);
   const member = classMember(f);
-  if (name === undefined && member === undefined) return 'escapes';
+  if (name === undefined && member === undefined) {
+    return typedByCallee(f, f.parameters.indexOf(p), sourceFile) ? 'declared' : 'escapes';
+  }
   const memo = fileSources(sourceFile).sites;
   let sites = memo.get(f);
   if (sites === undefined) {
@@ -148,6 +150,43 @@ function callSitesOf(
     return 'escapes';
   }
   return { lists, callback };
+}
+
+function calleesOf(call: ts.CallExpression, sourceFile: ts.SourceFile): ts.SignatureDeclaration[] {
+  const callee = call.expression;
+  if (ts.isIdentifier(callee)) {
+    const f = calleeAt(callee.text, callee, Infinity);
+    return f === undefined ? [] : [f];
+  }
+  if (!ts.isPropertyAccessExpression(callee)) return [];
+  const declared = identifiersNamed(sourceFile, callee.name.text).filter(
+    (id) =>
+      !ts.isPropertyAccessExpression(id.parent) &&
+      (id.parent as { readonly name?: ts.Node }).name === id,
+  );
+  const members = declared.flatMap((id) => {
+    const m = classMember(id.parent);
+    return m !== undefined && ts.isMethodDeclaration(m) ? [m] : [];
+  });
+  return members.length === declared.length ? members : [];
+}
+
+function typedByCallee(f: ts.Node, index: number, sourceFile: ts.SourceFile): boolean {
+  const up = skipParenUp(f);
+  const call = up.parent;
+  if (!ts.isCallExpression(call)) return false;
+  const at = call.arguments.indexOf(up as ts.Expression);
+  const callees = at < 0 ? [] : calleesOf(call, sourceFile);
+  return (
+    callees.length > 0 &&
+    callees.every((callee) => {
+      const type = callee.parameters[at]?.type;
+      if (type === undefined || !ts.isFunctionTypeNode(type)) return false;
+      const written = type.parameters[index]?.type?.getText(sourceFile);
+      const generic = [...(callee.typeParameters ?? []), ...(type.typeParameters ?? [])];
+      return written !== undefined && !generic.some((t) => t.name.text === written);
+    })
+  );
 }
 
 function classMember(f: ts.Node): Member | undefined {
