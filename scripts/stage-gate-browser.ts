@@ -4,21 +4,21 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { ScriptTarget } from 'typescript/ast';
-import { DiagnosticCategory, ModuleKind } from 'typescript/sync';
+import { DiagnosticCategory, ModuleKind, flattenDiagnosticMessage } from 'typescript/sync';
+import { withSharedApi } from '../src/compiler/ts/program/session.js';
 
 export function stageGateBrowser(work: string): string {
-  const emitted = ts.transpileModule(
-    readFileSync(new URL('./gate-browser.ts', import.meta.url), 'utf8'),
-    {
+  const emitted = withSharedApi((api) =>
+    api.transpileModule(readFileSync(new URL('./gate-browser.ts', import.meta.url), 'utf8'), {
       fileName: 'gate-browser.ts',
       reportDiagnostics: true,
       compilerOptions: { target: ScriptTarget.ES2022, module: ModuleKind.ES2022 },
-    },
+    }),
   );
   const errors = emitted.diagnostics?.filter((d) => d.category === DiagnosticCategory.Error) ?? [];
   if (errors.length > 0)
     throw new Error(
-      `cannot stage the GPU gate helper: ${errors.map((d) => ts.flattenDiagnosticMessageText(d.messageText, '\n')).join('\n')}`,
+      `cannot stage the GPU gate helper: ${errors.map((d) => flattenDiagnosticMessage(d, '\n')).join('\n')}`,
     );
   const out = resolve(work, 'gate-browser.mjs');
   writeFileSync(out, emitted.outputText);
