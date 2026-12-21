@@ -3,6 +3,7 @@ import { isEnumDeclaration, isTypeNode } from 'typescript/ast/is';
 import { isNumberLiteralType, isUnionType } from 'typescript/sync';
 import type { Project, Type } from 'typescript/sync';
 import { ISOLATED_OPTIONS, withInMemoryProject } from '../program/in-memory-program.js';
+import { typeQueryProjectOf } from './type-queries.js';
 
 const RECORD_FILE = '/numeric-record.ts';
 
@@ -29,19 +30,24 @@ function namesAnEmptyEnum(type: Type, project: Project): boolean {
   });
 }
 
+function valuesOf(project: Project, node: TypeNode): readonly number[] | undefined {
+  const type = project.checker.getTypeFromTypeNode(node);
+  if (namesAnEmptyEnum(type, project)) return [];
+  const members = isUnionType(type) ? type.getTypes() : [type];
+  if (!members.every(isNumberLiteralType)) return undefined;
+  return [...new Set(members.map((member) => member.value))].sort((a, b) => a - b);
+}
+
 export function numericRecordValues(
   node: TypeNode,
   sourceFile: SourceFile,
 ): readonly number[] | undefined {
+  const own = typeQueryProjectOf(sourceFile);
+  if (own !== undefined) return valuesOf(own, node);
   const files = [{ fileName: RECORD_FILE, text: sourceFile.text }];
   return withInMemoryProject(files, ISOLATED_OPTIONS, (project) => {
     const copy = project.program.getSourceFile(RECORD_FILE);
     const twin = copy && typeNodeAt(copy, node.getStart(sourceFile), node.end);
-    if (twin === undefined) return undefined;
-    const type = project.checker.getTypeFromTypeNode(twin);
-    if (namesAnEmptyEnum(type, project)) return [];
-    const members = isUnionType(type) ? type.getTypes() : [type];
-    if (!members.every(isNumberLiteralType)) return undefined;
-    return [...new Set(members.map((member) => member.value))].sort((a, b) => a - b);
+    return twin === undefined ? undefined : valuesOf(project, twin);
   });
 }

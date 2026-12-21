@@ -8,8 +8,7 @@ import {
   isTypeLiteralNode,
 } from 'typescript/ast/is';
 import { flattenDiagnosticMessage } from 'typescript/sync';
-import { parseDiagnosticsOf } from './program/parse-diagnostics.js';
-import { parseSourceFile } from './program/source-file.js';
+import { withSourceUnit } from './program/compile-unit.js';
 
 export type SemicolonResult =
   | { readonly ok: true; readonly text: string; readonly inserted: readonly number[] }
@@ -65,8 +64,10 @@ function missingSemicolonAt(node: Node, sf: SourceFile): number | undefined {
 }
 
 export function insertSemicolons(source: string, fileName = 'source.ts'): SemicolonResult {
-  const sf = parseSourceFile(fileName, source);
-  const firstError = parseDiagnosticsOf(sf)[0];
+  const { sf, firstError } = withSourceUnit(fileName, source, (unit) => ({
+    sf: unit.sourceFile,
+    firstError: unit.syntaxErrors[0],
+  }));
   if (firstError !== undefined)
     return { ok: false, at: firstError.pos, message: flattenDiagnosticMessage(firstError, '\n') };
   const at: number[] = [];

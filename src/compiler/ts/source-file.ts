@@ -22,6 +22,11 @@ import { ScriptKind } from 'typescript/ast';
 import type { Node, SourceFile } from 'typescript/ast';
 import { isFunctionDeclaration } from 'typescript/ast/is';
 import { parseSourceFile } from './program/source-file.js';
+import { withSourceUnit } from './program/compile-unit.js';
+import type { ParsedSource, SourceUnit } from './program/compile-unit.js';
+import { parsedSourceOf } from './program/parse-diagnostics.js';
+import { withTypeQueries } from './type-map/type-queries.js';
+import { giveHostNames } from './source-file/give-host-names.js';
 import type {
   BindingDecl,
   ConstDecl,
@@ -179,21 +184,34 @@ export function compileTsSource(
 }
 
 export function compileTsProgram(source: string, options: ProgramOptions = {}): ProgramCompile {
-  return withWrittenStructs(() => compileOneSource(source, options));
+  if (options.unit !== undefined) return compileUnit(options.unit, options);
+  if (options.sourceFile !== undefined)
+    return compileParsed(parsedSourceOf(options.sourceFile), options);
+  return withSourceUnit(options.fileName ?? 'typeshade-input.ts', source, (unit) =>
+    compileUnit(unit, options),
+  );
+}
+
+function compileUnit(unit: SourceUnit, options: ProgramOptions): ProgramCompile {
+  return withTypeQueries(unit, () => compileParsed(unit, options));
+}
+
+function compileParsed(parsed: ParsedSource, options: ProgramOptions): ProgramCompile {
+  const compiled = withWrittenStructs(() => compileOneSource(parsed, options));
+  giveHostNames(compiled, parsed);
+  return compiled;
 }
 
 const MAX_INFERENCE_PASSES = 16;
 
-function compileOneSource(source: string, options: ProgramOptions): ProgramCompile {
-  const sourceFile =
-    options.sourceFile ??
-    parseSourceFile(options.fileName ?? 'typeshade-input.ts', source, ScriptKind.TS);
+function compileOneSource(parsed: ParsedSource, options: ProgramOptions): ProgramCompile {
+  const sourceFile = parsed.sourceFile;
   beginUseInference(sourceFile);
   for (let pass = 1; ; pass++) {
     const outer = beginUseInferencePass(sourceFile);
     let compiled: ProgramCompile;
     try {
-      compiled = compileOnePass({ ...options, sourceFile }, sourceFile);
+      compiled = compileOnePass(options, parsed);
     } finally {
       endUseInferencePass(outer);
     }
@@ -204,7 +222,8 @@ function compileOneSource(source: string, options: ProgramOptions): ProgramCompi
   }
 }
 
-function compileOnePass(options: ProgramOptions, sourceFile: SourceFile): ProgramCompile {
+function compileOnePass(options: ProgramOptions, parsed: ParsedSource): ProgramCompile {
+  const sourceFile = parsed.sourceFile;
   const diagnostics: TsCompilerDiagnostic[] = [];
   const symbols: DeclaredSymbol[] = [];
   const directive = findUseTypeshadeDirective(sourceFile);
@@ -238,14 +257,14 @@ function compileOnePass(options: ProgramOptions, sourceFile: SourceFile): Progra
     }
     return { result };
   }
-  const syntax = syntaxDiagnostics(sourceFile);
+  const syntax = syntaxDiagnostics(sourceFile, parsed.syntaxErrors);
   if (syntax.length > 0) {
     diagnostics.push(...syntax);
     return { result: { ...empty, hasDirective: true } };
   }
 
   if (hasModuleReference(sourceFile) || (options.roots?.length ?? 0) > 0) {
-    return compileLinked(sourceFile, options, diagnostics);
+    return compileLinked(parsed, options, diagnostics);
   }
 
   reportMisplacedDirective(sourceFile, directive, diagnostics);
@@ -372,12 +391,13 @@ function compileOnePass(options: ProgramOptions, sourceFile: SourceFile): Progra
   reportUndeclaredValues(sourceFile, diagnostics);
   const exported = exportedConstantNames(sourceFile);
   reportAbstractDivisions(sourceFile, diagnostics, (text, starts) => {
-    const edited = parseSourceFile(sourceFile.fileName, text, ScriptKind.TS);
-    if (starts !== undefined) markProjectedAnnotations(edited, starts);
-    markExportedConstants(edited, exported);
-    return compileTsSource(text, { sourceFile: edited, emit: false }).diagnostics.filter(
-      (d) => d.category === 'error',
-    );
+    return withSourceUnit(sourceFile.fileName, text, (edited) => {
+      if (starts !== undefined) markProjectedAnnotations(edited.sourceFile, starts);
+      markExportedConstants(edited.sourceFile, exported);
+      return compileTsProgram(text, { unit: edited, emit: false }).result.diagnostics.filter(
+        (d) => d.category === 'error',
+      );
+    });
   });
   warnMigrationForms(sourceFile, diagnostics);
   vars = [
@@ -425,6 +445,7 @@ function compileOnePass(options: ProgramOptions, sourceFile: SourceFile): Progra
 
 /** Return whether a TypeScript source string opts into TypeShade with the "use typeshade" directive. */
 export function isTypeshadeSource(source: string, fileName = 'check.ts'): boolean {
+  if (!source.includes(USE_TYPESHADE)) return false;
   const sf = parseSourceFile(fileName, source, ScriptKind.TS);
   return hasUseTypeshadeDirective(sf);
 }

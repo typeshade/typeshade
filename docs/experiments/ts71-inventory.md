@@ -40,8 +40,9 @@ defines it. No module keeps the old names.
   (`src/compiler/ts/lower/made-array/nest.ts`), and a declaration's name is `getNameOfDeclaration`
   of `typescript/ast/utils`.
 - Parsing: `parseSourceFile` of `src/compiler/ts/program/source-file.ts` parses over the session of
-  `src/compiler/ts/program/session.ts` (21 uses). The parse diagnostics come from an in-memory
-  `Program` (`src/compiler/ts/program/parse-diagnostics.ts`), as 7.1's `Diagnostic`.
+  `src/compiler/ts/program/session.ts` (21 uses). The parse diagnostics of a compile come from the
+  `Program` of its `SourceUnit` (`src/compiler/ts/program/compile-unit.ts`), as 7.1's `Diagnostic`;
+  `src/compiler/ts/program/parse-diagnostics.ts` serves the linker and the public `sourceFile` option.
 - A synthesized node takes a source range through `withSourceRange`
   (`src/compiler/ts/synthesized-range.ts`).
 
