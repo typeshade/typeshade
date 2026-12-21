@@ -50,7 +50,7 @@ export function getSignatureHelp(
   if (isStageCall(languageService, uri, items.applicableSpan.start)) return undefined;
   const found = callAround(languageService, uri, items.applicableSpan.start);
   const checker = languageService.getProgram()?.getTypeChecker();
-  if (found?.symbol !== undefined && checker !== undefined) {
+  if (found?.symbol !== undefined && checker !== undefined && !ts.isDecorator(found.call.parent)) {
     const builtin = builtinSignatureHelp(
       checker,
       found.sourceFile,

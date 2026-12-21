@@ -13,7 +13,7 @@ export interface BuiltinContext {
   readonly sourceFile: ts.SourceFile;
 }
 
-const awayNames = new WeakMap<ts.TypeChecker, Map<ts.Symbol, HoverName | null>>();
+const awayNames = new WeakMap<ts.Node, HoverName | null>();
 
 export function builtinName(
   context: BuiltinContext,
@@ -21,11 +21,11 @@ export function builtinName(
   at?: { readonly node: ts.Node; readonly analysis: CompileTsSourceResult },
 ): HoverName | undefined {
   if (at !== undefined && callOf(at.node) !== undefined) return builtinNameAt(context, symbol, at);
-  const known = awayNames.get(context.checker)?.get(symbol);
+  const key = symbol.declarations?.[0];
+  const known = key === undefined ? undefined : awayNames.get(key);
   if (known !== undefined) return known ?? undefined;
   const name = builtinNameAt(context, symbol, at);
-  if (!awayNames.has(context.checker)) awayNames.set(context.checker, new Map());
-  awayNames.get(context.checker)!.set(symbol, name ?? null);
+  if (key !== undefined) awayNames.set(key, name ?? null);
   return name;
 }
 

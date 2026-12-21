@@ -46,8 +46,10 @@ const plain = (name: string, type: string): FormParameter => ({
   optional: false,
 });
 
-function rowForm(row: CoreDefRow): Form | undefined {
-  const bind = firstAdmittedBind(row);
+function rowForm(
+  row: CoreDefRow,
+  bind: Readonly<Record<string, string>> = firstAdmittedBind(row),
+): Form | undefined {
   const spell = (type: string): string | undefined => {
     const parsed = parseRowType(type);
     const instance = parsed === undefined ? undefined : instantiateRowType(parsed, bind);
@@ -135,6 +137,19 @@ export function ambientSignatures(
   return ambient ? checker.getTypeOfSymbolAtLocation(symbol, sourceFile).getCallSignatures() : [];
 }
 
+const typesKey = (form: Form): string =>
+  `${form.parameters.map((p) => p.type).join(',')}:${form.result}`;
+
+function rowInstances(row: CoreDefRow): readonly Form[] {
+  const admitted = Object.entries(admittedTypes(row));
+  const first = firstAdmittedBind(row);
+  const binds = admitted.reduce<readonly Record<string, string>[]>(
+    (all, [name, types]) => all.flatMap((b) => types.map((t) => ({ ...b, [name]: t }))),
+    [first],
+  );
+  return binds.flatMap((bind) => rowForm(row, bind) ?? []);
+}
+
 const memo = new WeakMap<ts.TypeChecker, Map<string, readonly Form[]>>();
 
 function distinct(forms: readonly Form[]): readonly Form[] {
@@ -153,15 +168,18 @@ export function formsOf(
   sourceFile: ts.SourceFile,
   name: string,
 ): readonly Form[] {
-  const known = memo.get(checker)?.get(name);
-  if (known !== undefined) return known;
+  const memoised = memo.get(checker)?.get(name);
+  if (memoised !== undefined) return memoised;
   const fromRows = supportedRows(name)
-    .map(rowForm)
+    .map((row) => rowForm(row))
     .filter((f) => f !== undefined);
   const declared = ambientSignatures(checker, sourceFile, name).map((s) =>
     declaredForm(checker, name, s),
   );
-  const added = declared.filter((f) => (f.signature?.getTypeParameters() ?? []).length === 0);
+  const known = new Set(supportedRows(name).flatMap(rowInstances).map(typesKey));
+  const added = declared.filter(
+    (f) => (f.signature?.getTypeParameters() ?? []).length === 0 && !known.has(typesKey(f)),
+  );
   const forms = distinct(fromRows.length > 0 ? [...fromRows, ...added] : declared);
   if (!memo.has(checker)) memo.set(checker, new Map());
   memo.get(checker)!.set(name, forms);
