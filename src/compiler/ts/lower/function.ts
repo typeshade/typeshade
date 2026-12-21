@@ -157,8 +157,8 @@ import { settleMadeArray } from './made-array/settle.js';
 import { pushDiag } from './push-diag.js';
 import type { ClassFunction, Receiver } from './class-methods/model.js';
 import { registerClassCopy } from './class-methods/model.js';
-import { writtenNameOf } from '../syntax/written-name.js';
 import { functionScope, lowerParamDefaults } from './function/function-scope.js';
+import { declaredNameOf } from '../syntax/declared-name.js';
 
 export function lowerSourceFunctions(
   sourceFile: SourceFile,
@@ -848,7 +848,7 @@ export function lowerSourceFunctions(
     const typeArgs = currentTypeArguments();
     for (const l of list) {
       if (!l.fn.infers) continue;
-      const named = (l.fn.decl as { name?: Node }).name ?? writtenNameOf(l.fn.node);
+      const named = (l.fn.decl as { name?: Node }).name ?? declaredNameOf(l.fn.node);
       if (
         planResult({
           stub: l.fn.stub,
@@ -1816,7 +1816,7 @@ function fillFunctionBodyNow(
   }
   enterLocalFunctionScope(captures ?? [], scope, stub, sourceFile, diagnostics);
   locals.push(...literalCapturePrologue(stub, scope, sourceFile));
-  const writtenName = writtenNameOf(node);
+  const writtenName = declaredNameOf(node);
   const recordName = (): void => {
     if (writtenName === undefined || !isIdentifier(writtenName)) return;
     if (currentCopy() === stub.name) return;

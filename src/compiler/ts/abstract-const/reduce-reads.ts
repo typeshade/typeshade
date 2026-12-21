@@ -37,8 +37,8 @@ import { VALUE_BUILTINS } from './builtin-readings.js';
 import { declarationOf } from './declaration-of.js';
 import { TYPED_BUILTIN } from './written-conversion.js';
 import { COUNTING_BUILTINS } from './written-syntax.js';
-import { memberNameOf } from '../syntax/member-name.js';
 import { optionalMarkOf } from '../structs/optional-mark.js';
+import { declaredNameOf } from '../syntax/declared-name.js';
 
 const BINDINGS = new Set(['uniform', 'storage']);
 const INITIALS = new Set(['u32', 'i32']);
@@ -118,7 +118,7 @@ function fieldType(
   );
   if (owners.length !== 1 || (owners[0]!.heritageClauses ?? []).length > 0) return undefined;
   const members = (owners[0]!.members as readonly (ClassElement | TypeElement)[]).filter((m) => {
-    const name = memberNameOf(m);
+    const name = declaredNameOf(m);
     return name !== undefined && isIdentifier(name) && name.text === field;
   });
   const m = members[0];

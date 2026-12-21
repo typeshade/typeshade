@@ -41,7 +41,7 @@ import { qualifiedParts } from '../namespaces.js';
 import type { CollectedStruct } from '../struct-model.js';
 import { classDiag } from './diagnostics.js';
 import { a, writtenOwner, twoBodies, twoHalves } from './class-wording.js';
-import { memberNameOf } from '../syntax/member-name.js';
+import { declaredNameOf } from '../syntax/declared-name.js';
 
 type OverrideKind = 'field' | 'field that holds a function' | 'method' | 'accessor';
 
@@ -112,7 +112,7 @@ export function checkOverrideKinds(
         }
         continue;
       }
-      const written = memberNameOf(m);
+      const written = declaredNameOf(m);
       if (written === undefined || isStaticMember(m)) continue;
       const name = writtenMemberName(written);
       const mine = overrideKindOf(m);
@@ -151,7 +151,7 @@ const isAbstractNode = (n: Node): boolean =>
 
 const bodiesOf = (cls: ClassLikeDeclaration, member: ClassElement, name: string): ClassElement[] =>
   cls.members.filter((m) => {
-    const written = memberNameOf(m);
+    const written = declaredNameOf(m);
     return (
       m.kind === member.kind &&
       (m as FunctionLikeDeclaration).body !== undefined &&
@@ -226,7 +226,7 @@ export function memberShapeSentences(cls: ClassLikeDeclaration): { at: Node; mes
       ctor = true;
       continue;
     }
-    const written = memberNameOf(member);
+    const written = declaredNameOf(member);
     const name = written === undefined ? undefined : writtenMemberName(written);
     if (written === undefined || name === undefined) continue;
     const key = `${isStaticMember(member) ? 'static ' : ''}${name}`;

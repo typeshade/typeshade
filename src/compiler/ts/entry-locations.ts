@@ -24,7 +24,7 @@ import { isAttributed, take, type Param, type Demand } from './entry-locations/n
 import { entryNode } from './entry-locations/entry-node.js';
 import { refuseRepeatedIo } from './entry-locations/repeated-io.js';
 import type { CollectedStruct } from './struct-model.js';
-import { writtenNameOf } from './syntax/written-name.js';
+import { declaredNameOf } from './syntax/declared-name.js';
 
 function fieldNode(sourceFile: SourceFile, struct: string, field: string): Node | undefined {
   let found: Node | undefined;
@@ -86,13 +86,13 @@ export function giveEntryLocations(
     const node = entryNode(sourceFile, fn.name);
     return (
       node?.parameters.find((p) => isIdentifier(p.name) && p.name.text === name) ??
-      (node === undefined ? undefined : writtenNameOf(node)) ??
+      (node === undefined ? undefined : declaredNameOf(node)) ??
       node
     );
   };
   const resultAnchor = (fn: FuncDecl): Node | undefined => {
     const node = entryNode(sourceFile, fn.name);
-    return node?.type ?? (node === undefined ? undefined : writtenNameOf(node)) ?? node;
+    return node?.type ?? (node === undefined ? undefined : declaredNameOf(node)) ?? node;
   };
 
   const unfit = new Set<StructField>();

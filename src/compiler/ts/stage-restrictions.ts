@@ -1,6 +1,5 @@
 // Implements: Rule 8.3 (docs/language-design.md; traced in reqs/).
 import type { Declaration, Node, SourceFile } from 'typescript/ast';
-import { getNameOfDeclaration } from 'typescript/ast/utils';
 import type { BindingDecl, Expr, FuncDecl, ModuleVarDecl, Stmt } from '../../core/ir/nodes.js';
 import { eachExpr, eachStmtExpr } from '../../core/ir/visit.js';
 import { collectLocals } from '../../core/passes/opt/expr-utils.js';
@@ -15,6 +14,7 @@ import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { sameFile, writtenText } from './context.js';
 import { calleeNamesOf } from './function-call-graph.js';
 import { checkVertexReadsWritten } from './storage-access.js';
+import { declaredNameOf } from './syntax/declared-name.js';
 
 type RenderStage = 'vertex' | 'fragment';
 export const workgroupStageMessage = (name: string, stage: RenderStage): string =>
@@ -102,9 +102,7 @@ export function checkComputeOnlyUses(
         const diagnostic = diagnosticAtSpan(
           sourceFile,
           imported ? undefined : use.span,
-          imported
-            ? (getNameOfDeclaration(entryNode as Declaration) ?? entryNode)
-            : nodes.get(fn.name),
+          imported ? (declaredNameOf(entryNode) ?? entryNode) : nodes.get(fn.name),
           use.op === 'varref'
             ? workgroupStageMessage(written, entry.stage)
             : barrierStageMessage(use.fn, entry.stage),
@@ -205,7 +203,7 @@ function checkFragmentOnlyOps(
   }
   for (const entry of funcs) {
     if (entry.stage !== 'vertex' && entry.stage !== 'compute') continue;
-    const anchor = getNameOfDeclaration(nodeByName.get(entry.name));
+    const anchor = declaredNameOf(nodeByName.get(entry.name));
     if (anchor === undefined) continue;
     const seen = new Set<string>([entry.name]);
     const queue: string[] = [entry.name];

@@ -1,6 +1,5 @@
 // Implements: Rule 6.2 (docs/language-design.md; traced in reqs/).
 import type { Declaration, SourceFile } from 'typescript/ast';
-import { getNameOfDeclaration } from 'typescript/ast/utils';
 import { stageOf, type BindingDecl, type FuncDecl, type ModuleDecl } from '../../core/ir/nodes.js';
 import { fnWrites } from '../../core/passes/effects.js';
 import { reachFrom } from '../../core/passes/stage-bindings.js';
@@ -11,6 +10,7 @@ import type { CompileTsSourceResult } from './source-file.js';
 import type { DeclaredSymbol } from './symbols.js';
 import { settleUseInference } from './use-inference.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
+import { declaredNameOf } from './syntax/declared-name.js';
 
 type StorageAccess = 'read' | 'read_write';
 
@@ -136,7 +136,7 @@ export function checkVertexReadsWritten(
   const module = moduleOf(funcs, bindings);
   const writes = fnWrites(module);
   for (const entry of funcs.filter((f) => stageOf(f) === 'vertex')) {
-    const anchor = getNameOfDeclaration(nodeByName.get(entry.name));
+    const anchor = declaredNameOf(nodeByName.get(entry.name));
     if (anchor === undefined) continue;
     const own = writes.get(entry.name) ?? new Set<string>();
     for (const name of reachFrom(module, [entry]).bindings) {

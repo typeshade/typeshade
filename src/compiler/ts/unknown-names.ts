@@ -46,7 +46,7 @@ import {
 } from 'typescript/ast/is';
 import { foreignNameRemedy } from './foreign-names.js';
 import { isCodeSignature } from './syntax/code-signature.js';
-import { memberNameOf } from './syntax/member-name.js';
+import { declaredNameOf } from './syntax/declared-name.js';
 
 export type NameScopes = Iterable<Iterable<string>>;
 
@@ -323,7 +323,7 @@ const isStatic = (m: ClassElement): boolean =>
   (m as CanHaveModifiers).getModifiers()?.some((k) => k.kind === SyntaxKind.StaticKeyword) ?? false;
 
 const writtenName = (m: ClassElement): string | undefined => {
-  const name = memberNameOf(m);
+  const name = declaredNameOf(m);
   return name !== undefined && (isIdentifier(name) || isPrivateIdentifier(name))
     ? name.text
     : undefined;

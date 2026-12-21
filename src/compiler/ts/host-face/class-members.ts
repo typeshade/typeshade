@@ -36,7 +36,7 @@ import type { CollectedStruct } from '../struct-model.js';
 import type { FaceCtx } from './context.js';
 import { isFunctionType } from './type-nodes.js';
 import { methodFnName } from '../lower/class-methods/model.js';
-import { memberNameOf } from '../syntax/member-name.js';
+import { declaredNameOf } from '../syntax/declared-name.js';
 
 const hasModifier = (node: Node, kind: SyntaxKind): boolean =>
   (canHaveModifiers(node) ? node.getModifiers() : undefined)?.some((m) => m.kind === kind) ?? false;
@@ -132,7 +132,7 @@ export function classMembers(
   const seen = new Set<string>();
   for (const cls of classChain(decl)) {
     for (const m of cls.members) {
-      const memberName = memberNameOf(m);
+      const memberName = declaredNameOf(m);
       if (memberName === undefined) continue;
       const written = writtenMemberName(memberName);
       if (written === undefined) continue;

@@ -205,8 +205,7 @@ import { checkModuleEdits, compilingCheckedEdit } from './remedies/validate.js';
 import { programFileOf, writtenRange, writtenText } from './written-context.js';
 import { heritageTarget } from './syntax/heritage-target.js';
 import { isCodeSignature } from './syntax/code-signature.js';
-import { memberNameOf } from './syntax/member-name.js';
-import { writtenNameOf } from './syntax/written-name.js';
+import { declaredNameOf } from './syntax/declared-name.js';
 export type { DivisionEditCheck } from './remedies/contracts.js';
 export { checkedEditCompiles, compilingCheckedEdit } from './remedies/validate.js';
 
@@ -2102,7 +2101,7 @@ function memberIn(
         }
         continue;
       }
-      const written = memberNameOf(m);
+      const written = declaredNameOf(m);
       if (written === undefined || !isIdentifier(written) || written.text !== name) continue;
       if (isStaticMember(m) !== owner.static) continue;
       if (
@@ -2568,7 +2567,7 @@ function fileTaint(sourceFile: SourceFile): FileTaint {
       n.body !== undefined &&
       writtenResultText(n, sourceFile) === undefined
     ) {
-      const written = writtenNameOf(n);
+      const written = declaredNameOf(n);
       const name =
         written !== undefined && isIdentifier(written)
           ? written.text

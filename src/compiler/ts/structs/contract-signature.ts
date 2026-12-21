@@ -8,7 +8,7 @@ import {
 import type { ContractMethod } from '../struct-model.js';
 import { mapTsTypeToShaderType } from '../type-map.js';
 import { optionalMarkOf } from './optional-mark.js';
-import { memberNameOf } from '../syntax/member-name.js';
+import { declaredNameOf } from '../syntax/declared-name.js';
 
 export function typeOf(node: TypeNode | undefined, sourceFile: SourceFile) {
   return node === undefined ? undefined : mapTsTypeToShaderType(node, sourceFile, undefined);
@@ -18,7 +18,7 @@ export function contractMemberOf(
   member: TypeElement,
   sourceFile: SourceFile,
 ): ContractMethod | undefined {
-  const written = memberNameOf(member);
+  const written = declaredNameOf(member);
   if (written === undefined || !isIdentifier(written)) return undefined;
   const name = written.text;
   if (isGetAccessorDeclaration(member)) {

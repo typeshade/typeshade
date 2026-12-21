@@ -39,7 +39,7 @@ import {
 } from './entry-refusals.js';
 import { pushDiag } from '../push-diag.js';
 import type { CollectedStruct } from '../../struct-model.js';
-import { writtenNameOf } from '../../syntax/written-name.js';
+import { declaredNameOf } from '../../syntax/declared-name.js';
 
 export type FunctionNode =
   | FunctionDeclaration
@@ -186,7 +186,7 @@ export function settleInferredEntryResult(
   failed: boolean,
 ): void {
   const ret = stub.ret;
-  const anchor = writtenNameOf(node) ?? node;
+  const anchor = declaredNameOf(node) ?? node;
   const decl = stub as {
     retAttr?: string;
     retBuiltin?: string;
