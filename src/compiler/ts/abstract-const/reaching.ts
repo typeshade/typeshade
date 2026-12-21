@@ -278,7 +278,7 @@ export function reachingReadings(
 
 export function pickedAt(
   sites: Map<ts.Node, Map<string, Set<ts.Node>>>,
-  d: ts.VariableDeclaration,
+  d: ts.VariableDeclaration | ts.ParameterDeclaration,
   at: ts.Node,
   x: Reading,
   key: string,
