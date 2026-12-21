@@ -42,11 +42,12 @@ export function builtinSymbolOf(
   view: ProgramView,
   sourceFile: SourceFile,
   symbol: Symbol,
+  declarations: readonly Declaration[] | undefined = ambientDeclarationsOf(view, symbol),
 ): BuiltinSymbol | undefined {
-  const declaration = ambientDeclarationsOf(view, symbol)?.[0];
+  const declaration = declarations?.[0];
   if (declaration === undefined) return undefined;
   if (isFunctionDeclaration(declaration)) {
-    const forms = formsOf(view, sourceFile, symbol.name);
+    const forms = formsOf(view, sourceFile, symbol.name, symbol);
     return forms.length === 0
       ? undefined
       : { kind: 'function', target: { name: symbol.name, prefix: 'function ', forms, rows: true } };

@@ -1,4 +1,4 @@
-import type { Node, SourceFile } from 'typescript/ast';
+import type { Declaration, Node, SourceFile } from 'typescript/ast';
 import { getTouchingPropertyName, SyntaxKind } from 'typescript/ast';
 import { getNameOfDeclaration } from 'typescript/ast/utils';
 import { isIdentifier, isNewExpression, isPrivateIdentifier } from 'typescript/ast/is';
@@ -28,6 +28,8 @@ export interface QuickInfo {
   readonly property: boolean;
   readonly owner: string | undefined;
   readonly located: Symbol | undefined;
+  readonly symbol: Symbol | undefined;
+  readonly declarations: readonly Declaration[];
 }
 
 const OWNED_WORDS: readonly string[] = ['(property)', '(getter)', '(setter)'];
@@ -35,8 +37,12 @@ const OWNED_WORDS: readonly string[] = ['(property)', '(getter)', '(setter)'];
 const sameNode = (a: Node, b: Node): boolean =>
   a.pos === b.pos && a.end === b.end && a.kind === b.kind;
 
-function subjectOf(view: ProgramView, node: Node, symbol: Symbol): Subject {
-  const declarations = symbol.declarations.flatMap((h) => h.resolve(view.project) ?? []);
+function subjectOf(
+  view: ProgramView,
+  node: Node,
+  symbol: Symbol,
+  declarations: readonly Declaration[],
+): Subject {
   const named = declarations.find((d) => {
     const name = getNameOfDeclaration(d);
     return name !== undefined && sameNode(name, node);
@@ -115,6 +121,8 @@ function typeOnlyInfo(view: ProgramView, node: Node, sourceFile: SourceFile): Qu
     property: false,
     owner: undefined,
     located: undefined,
+    symbol: undefined,
+    declarations: [],
   };
 }
 
@@ -134,7 +142,8 @@ export function quickInfoAt(
       ? typeOnlyInfo(view, node, sourceFile)
       : undefined;
   }
-  const subject = subjectOf(view, node, symbol);
+  const declarations = symbol.declarations.flatMap((h) => h.resolve(view.project) ?? []);
+  const subject = subjectOf(view, node, symbol, declarations);
   const line = displayLine(view, subject);
   if (line === undefined) return typeOnlyInfo(view, node, sourceFile);
   const signatureOwner = line.signature?.declaration?.resolve(view.project);
@@ -146,5 +155,7 @@ export function quickInfoAt(
     property: line.word === '(property)',
     owner: OWNED_WORDS.includes(line.word) ? ownerOf(view, subject) : undefined,
     located,
+    symbol,
+    declarations,
   };
 }

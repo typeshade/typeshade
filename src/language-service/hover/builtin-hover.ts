@@ -1,8 +1,8 @@
-import type { Identifier, Node, SourceFile } from 'typescript/ast';
+import type { Declaration, Identifier, Node, SourceFile } from 'typescript/ast';
 import type { Symbol } from 'typescript/sync';
 import type { CompileTsSourceResult } from '../../compiler/ts/source-file.js';
 import type { ProgramView } from '../session/program-view.js';
-import { ambientDeclarationsOf } from './ambient-declarations.js';
+import { declarationsOf, isAmbientDeclaration } from './ambient-declarations.js';
 import { builtinSymbolOf } from './builtin-target.js';
 import { lineAway, selectAtCall } from './call-line.js';
 import { formLine } from './forms.js';
@@ -28,10 +28,13 @@ export function builtinName(
   context: BuiltinContext,
   symbol: Symbol,
   at?: At,
+  declarations: readonly Declaration[] = declarationsOf(context.view, symbol),
 ): HoverName | undefined {
-  if (at !== undefined && callOf(at.node) !== undefined) return builtinNameAt(context, symbol, at);
-  const declaration = ambientDeclarationsOf(context.view, symbol)?.[0];
-  if (declaration === undefined) return undefined;
+  if (declarations.length === 0 || !declarations.every(isAmbientDeclaration)) return undefined;
+  if (at !== undefined && callOf(at.node) !== undefined) {
+    return builtinNameAt(context, symbol, declarations, at);
+  }
+  const declaration = declarations[0]!;
   const library = declaration.getSourceFile().text;
   if (library !== cachedLibrary) {
     awayNames.clear();
@@ -39,14 +42,19 @@ export function builtinName(
   }
   const known = awayNames.get(declaration.pos);
   if (known !== undefined) return known ?? undefined;
-  const name = builtinNameAt(context, symbol, at);
+  const name = builtinNameAt(context, symbol, declarations, at);
   awayNames.set(declaration.pos, name ?? null);
   return name;
 }
 
-function builtinNameAt(context: BuiltinContext, symbol: Symbol, at?: At): HoverName | undefined {
+function builtinNameAt(
+  context: BuiltinContext,
+  symbol: Symbol,
+  declarations: readonly Declaration[],
+  at?: At,
+): HoverName | undefined {
   const { view, sourceFile } = context;
-  const builtin = builtinSymbolOf(view, sourceFile, symbol);
+  const builtin = builtinSymbolOf(view, sourceFile, symbol, declarations);
   if (builtin === undefined) return undefined;
   if (builtin.kind === 'constant') {
     return {
@@ -81,9 +89,9 @@ export function builtinNameAtNode(
   sourceFile: SourceFile,
   analysis: CompileTsSourceResult,
   node: Identifier,
+  known: { readonly symbol: Symbol | undefined; readonly declarations: readonly Declaration[] },
 ): HoverName | undefined {
-  const symbol = view.checker.getSymbolAtLocation(node);
-  return symbol === undefined
+  return known.symbol === undefined
     ? undefined
-    : builtinName({ view, sourceFile }, symbol, { node, analysis });
+    : builtinName({ view, sourceFile }, known.symbol, { node, analysis }, known.declarations);
 }

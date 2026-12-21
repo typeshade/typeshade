@@ -1,6 +1,12 @@
 import type { SignatureDeclaration, SourceFile } from 'typescript/ast';
 import { isIdentifier, isTypeReferenceNode, isUnionTypeNode } from 'typescript/ast/is';
-import { SymbolFlags, type Signature, type Type, type TypeParameter } from 'typescript/sync';
+import {
+  SymbolFlags,
+  type Signature,
+  type Symbol,
+  type Type,
+  type TypeParameter,
+} from 'typescript/sync';
 import { doubleQuoted } from '../quick-info/printed-text.js';
 import type { CoreDefRow } from '../../core/builtins/coredef-types.js';
 import {
@@ -158,9 +164,11 @@ export function ambientSignatures(
   view: ProgramView,
   sourceFile: SourceFile,
   name: string,
+  ambient?: Symbol,
 ): readonly Signature[] {
-  const symbol = view.checker.resolveName(name, SymbolFlags.Value, sourceFile, false);
-  if (symbol === undefined || ambientDeclarationsOf(view, symbol) === undefined) return [];
+  const symbol = ambient ?? view.checker.resolveName(name, SymbolFlags.Value, sourceFile, false);
+  if (symbol === undefined) return [];
+  if (ambient === undefined && ambientDeclarationsOf(view, symbol) === undefined) return [];
   return view.checker.getTypeOfSymbolAtLocation(symbol, sourceFile).getCallSignatures();
 }
 
@@ -190,14 +198,19 @@ function distinct(forms: readonly Form[]): readonly Form[] {
   });
 }
 
-export function formsOf(view: ProgramView, sourceFile: SourceFile, name: string): readonly Form[] {
+export function formsOf(
+  view: ProgramView,
+  sourceFile: SourceFile,
+  name: string,
+  ambient?: Symbol,
+): readonly Form[] {
   const { checker } = view;
   const memoised = memo.get(checker)?.get(name);
   if (memoised !== undefined) return memoised;
   const fromRows = supportedRows(name)
     .map((row) => rowForm(row))
     .filter((f) => f !== undefined);
-  const signatures = ambientSignatures(view, sourceFile, name);
+  const signatures = ambientSignatures(view, sourceFile, name, ambient);
   const needed =
     fromRows.length > 0 ? signatures.filter((s) => s.getTypeParameters().length === 0) : signatures;
   const declared = needed.map((s) => declaredForm(view, name, s));

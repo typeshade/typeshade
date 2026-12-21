@@ -47,7 +47,7 @@ export function getHover(
   const quickInfo = quickInfoAt(view, sourceFile, offset);
   if (quickInfo === undefined) return undefined;
   const builtin = isIdentifier(node)
-    ? builtinNameAtNode(view, sourceFile, analysis, node)
+    ? builtinNameAtNode(view, sourceFile, analysis, node, quickInfo)
     : undefined;
   if (builtin !== undefined) {
     return {
