@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compileTsSource } from '../compiler/ts/source-file.js';
 import type { FuncDecl, ModuleDecl, StructDecl } from '../core/ir/index.js';
 import { f32T, texture2dfT, type Expr, type ShaderType } from '../core/ir/index.js';

@@ -1,6 +1,6 @@
 // Verifies: Rule 12.7, Rule 6.2 (docs/language-design.md; traced in reqs/).
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { ambientService } from './ambient-fixtures.js';
 
 describe('the ambient texture declarations match what the compiler lowers', () => {

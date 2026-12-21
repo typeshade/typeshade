@@ -1,4 +1,4 @@
-import { describe, expect, expectTypeOf, it, vi } from 'vitest';
+import { describe, expect, expectTypeOf, it, vi } from 'bun:test';
 import { ZEROED_ELEMENTS, residentState } from '../core/resident.js';
 import { array } from '../runtime.js';
 import { compile } from '../compiler/ts/compile.js';

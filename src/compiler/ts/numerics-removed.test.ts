@@ -1,6 +1,6 @@
 // Verifies: Rule 6.7, Rule 11.22, Rule 12.7 (docs/language-design.md; traced in reqs/).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from './compile.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
 

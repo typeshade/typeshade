@@ -9,7 +9,7 @@
 // The check is textual on purpose. A span that is merely PRESENT proves nothing; a span whose
 // text is the statement it is about to execute is the whole promise.
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -99,6 +99,8 @@ function walk(
   expect(s.done).toBe(true);
   return trace;
 }
+
+const engineNeutral = (message: string): string => message.replace(/ \(evaluating '[^']*'\)/, '');
 
 describe('hello.shade.ts — stepping a vertex entry', () => {
   const { module, src } = example('hello');
@@ -334,7 +336,7 @@ describe('every registered example steps to what the oracle computes', () => {
           try {
             a = oracle.fns[f.name]!(...(args as never[]));
           } catch (e) {
-            a = `throw ${(e as Error).message}`;
+            a = `throw ${engineNeutral((e as Error).message)}`;
           }
           let b: CpuValue | string | undefined;
           try {
@@ -346,7 +348,7 @@ describe('every registered example steps to what the oracle computes', () => {
             s.continue();
             b = s.result;
           } catch (e) {
-            b = `throw ${(e as Error).message}`;
+            b = `throw ${engineNeutral((e as Error).message)}`;
           }
           checks++;
           const same =

@@ -1,5 +1,5 @@
 // Verifies: Rule 8.20, Rule 8.21, Rule 11.7, Rule 11.11 (docs/language-design.md; traced in reqs/).
-import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';

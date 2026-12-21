@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compareCommentFiles } from '../scripts/move-purity/comment-removal.js';
 import { firstSyntaxDifference, syntaxStream } from '../scripts/move-purity/syntax-stream.js';
 

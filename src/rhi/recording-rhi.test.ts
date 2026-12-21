@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { recordingRhi } from './recording-rhi.js';
 
 describe('the recording double of the RHI', () => {

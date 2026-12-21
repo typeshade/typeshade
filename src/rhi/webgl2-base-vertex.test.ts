@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { webgl2Device } from './webgl2.js';
 import { colourPass, fakeGl, pipelineOf, VERTEX } from './webgl2-fake-gl.js';
 

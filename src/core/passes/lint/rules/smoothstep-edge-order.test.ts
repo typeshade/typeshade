@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { lint } from '../engine.js';
 import { module, fn, f32T, smoothstep } from '../../../ir/index.js';
 import { smoothstepEdgeOrder } from './smoothstep-edge-order.js';

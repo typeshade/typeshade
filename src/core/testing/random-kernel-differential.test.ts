@@ -22,7 +22,7 @@
 // proof accepts and loops it refuses, and plans that lower with a reduction and with a scatter;
 // and L must notice a plan run wrong on purpose.
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import type { ShaderType, StructDecl } from '../ir/index.js';
 import { compileModule, type CpuModule, type CpuValue } from '../oracle.js';
 import { compileModuleJs } from '../cpu-codegen.js';

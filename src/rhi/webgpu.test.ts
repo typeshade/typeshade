@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import type { RhiBindGroupLayout, RhiCommandEncoder, RhiDevice, RhiShaderModule } from './rhi.js';
 import { webgpuDevice } from './webgpu.js';
 
@@ -148,7 +148,7 @@ describe('the WebGPU backend of the RHI', () => {
     const pixel = new Uint8Array(8).fill(255);
     rhi.writeTexture(t, pixel, { bytesPerRow: 8, width: 1, height: 1 });
     expect(args('writeTexture')).toEqual([[{ texture: t }, pixel, { bytesPerRow: 8 }, [1, 1, 1]]]);
-    expect(rhi.createView(t)).toEqual({ view: true });
+    expect<unknown>(rhi.createView(t)).toEqual({ view: true });
     rhi.destroyTexture(t);
     expect(args('texture.destroy')).toHaveLength(1);
   });
@@ -546,7 +546,7 @@ describe('the WebGPU backend of the RHI', () => {
       ],
       depthStencilAttachment: { view: depth, depthReadOnly: true },
     });
-    expect(p).toBe(pass);
+    expect<unknown>(p).toBe(pass);
     expect(rhi.toNative(p)).toBe(pass);
     expect(args('beginRenderPass')).toStrictEqual([
       [
@@ -608,22 +608,22 @@ describe('the WebGPU backend of the RHI', () => {
     const gpuBuffer = { size: 4, mapAsync() {}, getMappedRange() {} };
     const gpuTexture = { width: 1, height: 1, format: 'r8unorm', createView() {} };
     const context = { getCurrentTexture: () => gpuTexture };
-    expect(rhi.fromNative('buffer', gpuBuffer)).toBe(gpuBuffer);
+    expect<unknown>(rhi.fromNative('buffer', gpuBuffer)).toBe(gpuBuffer);
     expect(rhi.fromNative('buffer', { size: 4 })).toBeUndefined();
-    expect(rhi.fromNative('texture', gpuTexture)).toBe(gpuTexture);
+    expect<unknown>(rhi.fromNative('texture', gpuTexture)).toBe(gpuTexture);
     expect(rhi.fromNative('texture', context)).toBeUndefined();
     const canvas = rhi.fromNative('canvas', context)!;
-    expect(canvas).toBe(context);
-    expect(rhi.currentTexture(canvas)).toBe(gpuTexture);
+    expect<unknown>(canvas).toBe(context);
+    expect<unknown>(rhi.currentTexture(canvas)).toBe(gpuTexture);
     expect(rhi.fromNative('canvas', gpuTexture)).toBeUndefined();
-    expect(rhi.fromNative('compute-pass', pass)).toBe(pass);
+    expect<unknown>(rhi.fromNative('compute-pass', pass)).toBe(pass);
     expect(rhi.fromNative('compute-pass', {})).toBeUndefined();
-    expect(rhi.fromNative('render-pass', pass)).toBe(pass);
+    expect<unknown>(rhi.fromNative('render-pass', pass)).toBe(pass);
     expect(rhi.fromNative('render-pass', { setPipeline: 1, draw: 2 })).toBeUndefined();
     expect(rhi.fromNative('encoder', {})).toBeUndefined();
     const anything = {};
-    expect(rhi.fromNative('view', anything)).toBe(anything);
-    expect(rhi.fromNative('sampler', anything)).toBe(anything);
+    expect<unknown>(rhi.fromNative('view', anything)).toBe(anything);
+    expect<unknown>(rhi.fromNative('sampler', anything)).toBe(anything);
   });
 
   it('reports a validation error by its message', async () => {

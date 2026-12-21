@@ -1,5 +1,5 @@
 // Verifies: Rule 3.4, Rule 11.10 (docs/language-design.md; traced in reqs/).
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from '../../../compiler/ts/compile.js';
 import type { ModuleDecl } from '../../ir/index.js';
 import { reflect, type EntryIoField } from '../../reflect.js';

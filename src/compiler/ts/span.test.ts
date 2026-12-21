@@ -7,7 +7,7 @@
 // pass-synthesised node, an expression that is not a call), because a span that is sometimes
 // invented would be worse than one that is sometimes absent.
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from './compile.js';
 import { compileTsSource } from './source-file.js';
 import { compileTsSources } from './module.js';

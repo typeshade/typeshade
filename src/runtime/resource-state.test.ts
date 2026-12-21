@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import type { Layout } from '../core/host-entry.js';
 import { Region } from './region.js';
 import { Core, DIRTY_RANGE_LIMIT, readValue } from './resource-state.js';

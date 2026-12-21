@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from './compile.js';
 import { emitModuleAt } from '../../core/backends/wgsl.js';
 import { compileModule } from '../../core/oracle.js';

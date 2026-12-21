@@ -28,7 +28,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { GLSL_ES300_BUILTIN_FUNCTIONS } from '../reserved-words.js';
 
 // ── The GLSL ES 3.00 vocabulary, as transcribed ──
@@ -400,8 +400,8 @@ describe('GLSL ES 3.00 names (fixtures/glsl-es300-names.json)', () => {
   });
 
   it('statements and preprocessor: each list is the literal list, with the name, section and kind of each row', () => {
-    expect(glsl.statements.entries).toEqual(STATEMENTS);
-    expect(glsl.preprocessor.entries).toEqual(PREPROCESSOR);
+    expect<unknown>(glsl.statements.entries).toEqual(STATEMENTS);
+    expect<unknown>(glsl.preprocessor.entries).toEqual(PREPROCESSOR);
   });
 
   it('prove the instrument: a doctored list reports the removed name missing and the added name extra', () => {
@@ -506,7 +506,7 @@ describe('GLSL ES 3.00 names (fixtures/glsl-es300-names.json)', () => {
   });
 
   it('prove the instrument: a renamed statement, a changed kind or a changed section is not the literal list', () => {
-    expect(glsl.statements.entries).toEqual(STATEMENTS);
+    expect<unknown>(glsl.statements.entries).toEqual(STATEMENTS);
     expect(
       glsl.statements.entries.map((e) => (e.name === 'do' ? { ...e, name: 'dowhile' } : e)),
     ).not.toEqual(STATEMENTS);

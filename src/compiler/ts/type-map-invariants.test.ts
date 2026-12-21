@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { bothHalves, bothRefuse, bothTake } from '../../testing/both-halves.js';
 import { matT, vec2f64T, vec2fT } from '../../core/ir/types.js';
 import { authorTypeName } from './type-map/scalar-names.js';

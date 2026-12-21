@@ -6,7 +6,7 @@
 // uniform of the wrong shape is a sentence before the run starts rather than a silent zero
 // that answers a question about a different program.
 
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'bun:test';
 import { compileTsSource } from '../compiler/ts/source-file.js';
 import type { FuncDecl, ModuleDecl, StructDecl } from '../core/ir/index.js';
 import { f32T, samplerT, texture2dfT, u32T, vec2fT, vec4fT } from '../core/ir/types.js';

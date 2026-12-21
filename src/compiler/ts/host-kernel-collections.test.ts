@@ -1,7 +1,7 @@
 // Verifies: Rule 8.22 (docs/language-design.md; traced in reqs/).
 // Verifies: Rule 8.23 (docs/language-design.md; traced in reqs/).
 
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'bun:test';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -406,8 +406,8 @@ export function f(): f32 { return 0.; }`,
   for (const [name, body, messages] of placed)
     it(`lists ${name} in one order, in the compiler and in the editor`, () => {
       const p = program(body);
-      expect(compiler(p)).toEqual(messages);
-      expect(editor(p)).toEqual(messages);
+      expect<unknown>(compiler(p)).toEqual(messages);
+      expect<unknown>(editor(p)).toEqual(messages);
     });
 });
 

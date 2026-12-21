@@ -4,7 +4,7 @@
 // error`, and a struct-typed top-level `let` above it is `'Cursor' : syntax error` (#179), on
 // both stages. The struct section now comes before the constants and the module variables.
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from '../../compiler/ts/compile.js';
 
 const STAGES = `

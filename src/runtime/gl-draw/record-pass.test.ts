@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { fakeGl } from '../../rhi/webgl2-fake-gl.js';
 import { webgl2Device } from '../../rhi/webgl2.js';
 import { GlDrawing } from './drawing.js';

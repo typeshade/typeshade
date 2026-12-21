@@ -1,5 +1,5 @@
 // Verifies: Rule 6.5, Rule 12.4, Rule 12.6, Rule 12.7 (docs/language-design.md; traced in reqs/).
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import ts from 'typescript';
 import { compile } from './compile.js';
 import { collectModuleVars } from './module-vars.js';

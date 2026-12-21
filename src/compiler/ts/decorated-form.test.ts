@@ -1,7 +1,7 @@
 // Verifies: Rule 1.7, Rule 6.6, Rule 6.7 (docs/language-design.md; traced in reqs/).
 
 import ts from 'typescript';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from './compile.js';
 import { decoratedForms, usesDecoratedForm } from './decorated-form.js';
 import { migrateSource } from '../../cli/migrate.js';

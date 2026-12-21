@@ -12,7 +12,7 @@
 // GATE A2: a microbench (logged, not asserted) — N=100k calls of a representative
 // vector fn, interpreter vs codegen.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import type { Expr, Stmt, ModuleDecl, ShaderType, BinOp, CmpOp } from './ir/index.js';
 import {
   f32T,

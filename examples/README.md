@@ -204,7 +204,7 @@ entry-point signatures).
 
 ## Verified
 
-- **Emit gate** — `examples.test.ts` (run with `bunx vitest`) asserts every renderable example
+- **Emit gate** — `examples.test.ts` (run with `bun run test examples/examples.test.ts`) asserts every renderable example
   emits WebGL2-valid GLSL ES 3.00 (no `f32()` cast leak, no `in` reserved-word identifier, the
   `uint(gl_VertexID)` cast) and that the compute example has WGSL text and no GLSL text.
 - **Source-corpus gate** — `shade-examples.test.ts` compiles every `*.shade.ts` file, pins its

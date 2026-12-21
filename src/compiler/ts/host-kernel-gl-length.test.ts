@@ -1,5 +1,5 @@
 // Verifies: Rule 8.23, Rule 11.8, Rule 12.7, Rule 13.3.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { compile } from './compile.js';
 import { hostFace } from './host-face.js';

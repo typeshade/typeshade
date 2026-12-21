@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'bun:test';
 import type { GeneratedCpu } from '../../core/host-entry.js';
 import type { FragmentEntry } from '../../core/fragment-entry.js';
 import {
@@ -39,7 +39,9 @@ describe('the manifest of a fragment entry the runtime draws', () => {
     expect(vertex !== undefined && 'vertex' in vertex ? vertex.vertex : null).toBe(
       FULLSCREEN_VERTEX_GLSL,
     );
-    expect(draw !== undefined && 'fragment' in draw ? draw.fragment : null).toBe(ENTRY.gl?.frag);
+    expect<unknown>(draw !== undefined && 'fragment' in draw ? draw.fragment : null).toBe(
+      ENTRY.gl?.frag,
+    );
   });
 
   it('reads the GLSL of a lazy face only after the module has loaded, and only on WebGL2', async () => {

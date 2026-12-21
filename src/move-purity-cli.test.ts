@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'bun:test';
 import { ALPHA, BETA, exported } from './core/testing/move-purity-fixtures.js';
 import { runCli } from '../scripts/move-purity.js';
 import { PURE_MOVE_LINE } from '../scripts/move-purity/git-range.js';

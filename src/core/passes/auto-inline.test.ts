@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { autoInline } from './auto-inline.js';
 import { module, fn, f32T, externFn, type ModuleDecl } from '../ir/index.js';
 import { emitModule } from '../backends/wgsl.js';

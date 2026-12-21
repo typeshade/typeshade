@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { composeModule } from './compose.js';
 import { fn, module, f32, f32T, type Stmt } from '../ir/index.js';
 import { emitModule } from '../backends/wgsl.js';

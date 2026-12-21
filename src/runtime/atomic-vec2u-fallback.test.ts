@@ -1,5 +1,5 @@
 // Verifies: Rule 11.8, Rule 11.10, Rule 11.11 (docs/language-design.md; traced in reqs/).
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'bun:test';
 import { compile } from '../compiler/ts/compile.js';
 import { bothTake } from '../testing/both-halves.js';
 import { packModule } from '../compiler/ts/pack.js';

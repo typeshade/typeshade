@@ -34,9 +34,9 @@ Shaders that show the DSL, and the helpers that test them. This directory earns 
 
 - A file that starts with `_` is a helper. It is not an example. `examples/_scan.ts` skips it.
 - Examples import `../src/...` with a `.js` suffix. The suffix is NodeNext ESM.
-- Tests sit in this directory, beside what they check. The vitest `include` has `examples/**/*.test.ts`.
+- Tests sit in this directory, beside what they check. `scripts/run-tests.ts` runs `examples/**/*.test.ts`.
 - `examples/tsconfig.json` is for the editor. The type gate is `tsc -p tsconfig.tests.json`, which `bun run build` runs. It leaves out `.shade.ts` files, `examples/hosts`, `examples/path` and `examples/gallery` host files.
-- A `fp64-` id goes to the `precision` group in `examples/groups.json`. The `fp64` vitest project runs the `fp64` tests with `isolate: true`.
+- A `fp64-` id goes to the `precision` group in `examples/groups.json`. The `fp64` group of `scripts/test-groups.ts` runs the `fp64` tests isolated.
 - Uniform contracts, mouse space and the coordinate spaces are in `examples/README.md`. Read it before you edit a fullscreen example.
 
 ## Anti-patterns

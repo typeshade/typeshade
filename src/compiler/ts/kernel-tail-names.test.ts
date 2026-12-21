@@ -1,5 +1,5 @@
 // Verifies: Rule 3.2 (docs/language-design.md; traced in reqs/).
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { resolve } from 'node:path';
 import { compileModule } from '../../core/oracle.js';
 import { lowerKernel } from '../../core/passes/kernel-lower.js';

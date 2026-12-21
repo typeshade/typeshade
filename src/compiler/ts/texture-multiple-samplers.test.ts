@@ -1,5 +1,5 @@
 // Verifies: Rule 10.3, Rule 11.10, Rule 12.3, Rule 12.7.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from './compile.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
 import { checkDocuments } from '../../language-service/check.js';
@@ -39,7 +39,7 @@ function checked(source: string) {
   ls.closeDocument(URI);
   const report = checkDocuments([{ uri: URI, path: URI, text: source }]);
   expect(report.errors).toBe(0);
-  expect(report.diagnostics.map((d) => [d.code, d.message])).toEqual(
+  expect<unknown>(report.diagnostics.map((d) => [d.code, d.message])).toEqual(
     c.diagnostics.map((d) => [d.code, d.message]),
   );
   return { c, pane, report };
@@ -74,7 +74,7 @@ describe('GLSL refuses two samplers for one texture', () => {
         fileName: URI,
       },
     ]);
-    expect(
+    expect<unknown>(
       pane?.diagnostics.map(({ code, message, severity, span }) => ({
         code,
         message,

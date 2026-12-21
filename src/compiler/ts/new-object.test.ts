@@ -1,6 +1,6 @@
 // Verifies: Rule 8.8
 import ts from 'typescript';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { bothTake } from '../../testing/both-halves.js';
 
 function typescriptValue(source: string): number {

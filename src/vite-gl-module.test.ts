@@ -1,5 +1,5 @@
 // Verifies: Rule 11.11 (docs/language-design.md; traced in reqs/).
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { typeshade } from './vite.js';
@@ -9,7 +9,7 @@ const dirs: string[] = [];
 afterAll(() => {
   for (const d of dirs) rmSync(d, { recursive: true, force: true });
 });
-const TEMP_ROOT = join(import.meta.dirname, '..', '.vitest');
+const TEMP_ROOT = join(import.meta.dirname, '..', '.bun-test');
 const tempDir = (): string => {
   mkdirSync(TEMP_ROOT, { recursive: true });
   const d = mkdtempSync(join(TEMP_ROOT, 'typeshade-vite-gl-'));
@@ -43,7 +43,7 @@ describe('the GLSL module of a shader file, through the plugin', () => {
     const inline = hostFace(SHADER, { fileName: file, compact: true }).code!;
     expect(main.split(VERSION).length).toBe(inline.split(VERSION).length - 2);
     expect(main).toContain('import("./lights.shade.ts?typeshade-gl")');
-    expect(gl).toBe(
+    expect<unknown>(gl).toBe(
       hostFace(SHADER, {
         fileName: file,
         glModule: './lights.shade.ts?typeshade-gl',
