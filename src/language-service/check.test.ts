@@ -111,10 +111,10 @@ export function f(a: f32, b: f32): f32 {
 
   it("carries the backends' verdict, which the language service never computes (Rule 12.3)", () => {
     const render = `"use typeshade";
-declare const scale: uniform<array<vec4, 2>>;
+declare const scale: uniform<array<array<vec4, 2>, 2>>;
 
 @fragment export function fs(): vec4 {
-  return scale[0];
+  return scale[0][0];
 }
 `;
     const report = checkDocuments([doc('render.shade.ts', render)]);

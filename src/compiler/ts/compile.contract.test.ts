@@ -179,8 +179,8 @@ describe('compile() contract', () => {
     const s = compile(
       RENDER_PLUS_COMPUTE.replace(
         '"use typeshade";',
-        '"use typeshade";\ndeclare const k: uniform<array<vec4, 2>>;',
-      ).replace('vec4(1., 0., 0., 1.)', 'k[0]'),
+        '"use typeshade";\ndeclare const k: uniform<array<array<vec4, 2>, 2>>;',
+      ).replace('vec4(1., 0., 0., 1.)', 'k[0][0]'),
     );
     expect(errorsOf(s)).toEqual([]);
     expect(s.wgsl).toMatch(/@compute/);

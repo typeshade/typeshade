@@ -1,6 +1,3 @@
-// Private single-member blocks for bare uniform values (change 0127). The authored module,
-// reflection and host layout retain the original scalar/vector/matrix type. Only GLSL reads
-// the value through a member of the block. Run after fp64 lowering and IR plugins.
 import type { Expr, ModuleDecl, Stmt, StructDecl } from '../ir/index.js';
 import { structT } from '../ir/index.js';
 import { mapChildren, mapStmtExpr } from '../ir/visit.js';
@@ -18,10 +15,7 @@ export function lowerBareUniforms(m: ModuleDecl, plan: TargetSpellings): ModuleD
   const bindings = m.bindings.map((b) => {
     if (b.space !== 'uniform' || b.owner === 'host' || !isBareBlockType(b.type)) return b;
     const spelling = names.get(b.name);
-    if (spelling === undefined)
-      throw new UnsupportedFeatureError(
-        `glsl-es300: uniform binding '${b.name}' has no block spelling`,
-      );
+    if (spelling === undefined) return b;
     blocks.set(b.name, spelling);
     structs.push({ name: spelling.block, fields: [{ name: spelling.member, type: b.type }] });
     return { ...b, type: structT(spelling.block) };

@@ -235,6 +235,7 @@ The work splits by area into tasks for sub-agents. At most six run at once. Each
 2. Checker sites of the compiler front end, with batching.
 3. AST renames and the guards (`forEachChild`, `postfixToken`, `defaultType`, `NodeHandle`).
 4. The language service rebuild: hover and quick info, definition, references and rename, signature help, semantic tokens and completions.
+   - Amendment, 2026-12-21: change 0201 (pull request #2373) lands before this task where it can. It gives the hover, signature help and completion a renderer of TypeShade's own, built on Checker methods that the 7.1.2 sync API also has (`getResolvedSignature`, `getJsDocTags`, `getDocumentationComment`, `signatureToString`, `typeToString`), and a position filter of `getDefinition`. This task then ports that renderer and that filter, and keeps the texts of change 0201. It does not re-create TypeScript's quick-info texts that change 0201 removes. If this task reaches the hover first, it keeps today's texts (Decision 3), and change 0201 lands on 7.1 after it. The orchestrating session of change 0201 decided this order; change 0201's Sequencing section gives the reason.
 5. Tests: the 95 files and the both-halves tests.
 6. Scripts, `examples/` and `journeys/`, the transport rule and the CI changes.
 7. The public surface of Decision 8 and every caller of it.
