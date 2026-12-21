@@ -74,6 +74,24 @@ declare const xs: storage<array<f32>, "read">;
   });
 });
 
+describe('a use that is no capture adds no second diagnostic (Rule 12.4)', () => {
+  it('a method of a local class, which is refused itself', () => {
+    bothRefuse(
+      compute('const ys = xs; class C { get(): f32 { return ys[0]; } } xs[1] = new C().get();'),
+      'TS8099',
+      'Unsupported statement "class C { get(): f32 { return ys[0]; } }".',
+    );
+  });
+
+  it('a type that names it', () => {
+    bothRefuse(
+      compute('const ys = xs; const g = (a: f32): typeof ys[0] => a + 1.; xs[1] = g(2.);'),
+      'TS8002',
+      'Unsupported type syntax "typeof ys[0]".',
+    );
+  });
+});
+
 describe('the forms next to the refusal keep their meaning (Rule 8.8, Rule 8.17)', () => {
   const typescript = (write: (xs: number[]) => void): number[] => {
     const xs = [5, 6, 7];

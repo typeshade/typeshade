@@ -179,21 +179,31 @@ function capturedSecondName(name: string): string {
 
 export function refuseCapturedRuntimeArray(
   decl: ts.VariableDeclaration,
-  name: ts.Identifier,
   sourceFile: ts.SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): boolean {
+  if (!ts.isIdentifier(decl.name)) return false;
   let region: ts.Node = decl.parent.parent;
   if (ts.isVariableStatement(region)) region = region.parent;
   const uses = usesOfDeclared(decl, region, sourceFile);
-  if (!uses.some((u) => functionBetween(u, region))) return false;
+  if (!uses.some((u) => localFunctionUses(u, region))) return false;
+  const name = decl.name.text;
   const named = decl.initializer !== undefined && ts.isIdentifier(bare(decl.initializer));
   const message = named
-    ? capturedSecondName(name.text)
-    : `"${name.text}" is an array that this function makes, and a function inside this one ` +
-      `uses it, which is not supported yet. Use "${name.text}" outside that function.`;
-  pushDiag(diagnostics, sourceFile, name, message, TS_CODES.UNSUPPORTED);
+    ? capturedSecondName(name)
+    : `"${name}" is an array that this function makes, and a function inside this one ` +
+      `uses it, which is not supported yet. Use "${name}" outside that function.`;
+  pushDiag(diagnostics, sourceFile, decl.name, message, TS_CODES.UNSUPPORTED);
   return true;
+}
+
+function localFunctionUses(n: ts.Node, region: ts.Node): boolean {
+  let inFunction = false;
+  for (let at = n.parent; at !== undefined && at !== region; at = at.parent) {
+    if (ts.isTypeNode(at) || ts.isClassLike(at)) return false;
+    if (ts.isFunctionLike(at)) inFunction = true;
+  }
+  return inFunction;
 }
 
 function functionBetween(n: ts.Node, region: ts.Node): boolean {

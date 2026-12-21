@@ -249,7 +249,7 @@ export function lowerDeclarationKind(
   if (holdsRuntimeArray) {
     const target = isConst && init.op === 'varref' ? scope.resolveIr(init.name) : undefined;
     if (target !== undefined) {
-      if (refuseCapturedRuntimeArray(decl, decl.name, sourceFile, diagnostics)) return undefined;
+      if (refuseCapturedRuntimeArray(decl, sourceFile, diagnostics)) return undefined;
       try {
         scope.defineAlias(name, target);
       } catch (e) {
