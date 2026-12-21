@@ -1,7 +1,9 @@
 import type { Node, ParameterDeclaration, TypeParameterDeclaration } from 'typescript/ast';
 import { getJSDocCommentsAndTags, getTextOfJSDocComment } from 'typescript/ast';
 import {
+  isIdentifier,
   isJSDoc,
+  isJSDocParameterTag,
   isMethodDeclaration,
   isParameterDeclaration,
   isTypeParameterDeclaration,
@@ -74,6 +76,17 @@ function parameterDeclarationOf(
   return declaration !== undefined && isParameterDeclaration(declaration) ? declaration : undefined;
 }
 
+function writtenParameterDocumentation(declaration: ParameterDeclaration | undefined): string {
+  if (declaration === undefined || !isIdentifier(declaration.name)) return '';
+  const name = declaration.name.text;
+  return getJSDocCommentsAndTags(declaration)
+    .filter(isJSDocParameterTag)
+    .filter((tag) => isIdentifier(tag.name) && tag.name.text === name)
+    .map((tag) => getTextOfJSDocComment(tag.comment) ?? '')
+    .filter((text) => text !== '')
+    .join('\n');
+}
+
 function parameterOf(view: ProgramView, symbol: Symbol, enclosing: Node): CandidateParameter {
   const { checker } = view;
   const declaration = parameterDeclarationOf(view, symbol);
@@ -88,7 +101,10 @@ function parameterOf(view: ProgramView, symbol: Symbol, enclosing: Node): Candid
       : typeText(view, shown, enclosing);
   return {
     label: `${rest ? '...' : ''}${symbol.name}${optional ? '?' : ''}: ${shownText}`,
-    documentation: symbol.getDocumentationComment(checker) || undefined,
+    documentation:
+      writtenParameterDocumentation(declaration) ||
+      symbol.getDocumentationComment(checker) ||
+      undefined,
     optional,
     rest,
   };

@@ -7,7 +7,7 @@ import { linkedCompileOf } from '../../compiler/ts/source-file.js';
 import { abstractConstTableOf, hasResultCopies } from '../../compiler/ts/symbols.js';
 import { definitionPlacesOf } from '../definition/definition-places.js';
 import { rangeForSpan, touchingNodeAtPosition } from '../positions.js';
-import { quickInfoAt } from '../quick-info/quick-info.js';
+import { quickInfoOf, quickSymbolAt } from '../quick-info/quick-info.js';
 import type { DocumentAnalysis } from '../service/types.js';
 import type { ProgramView } from '../session/program-view.js';
 import type { TypeshadeHover } from '../types.js';
@@ -44,17 +44,19 @@ export function getHover(
     };
   }
 
-  const quickInfo = quickInfoAt(view, sourceFile, offset);
-  if (quickInfo === undefined) return undefined;
+  const found = quickSymbolAt(view, sourceFile, offset);
+  if (found === undefined) return undefined;
   const builtin = isIdentifier(node)
-    ? builtinNameAtNode(view, sourceFile, analysis, node, quickInfo)
+    ? builtinNameAtNode(view, sourceFile, analysis, node, found)
     : undefined;
   if (builtin !== undefined) {
     return {
       contents: renderHoverName(builtin),
-      range: rangeForSpan(sourceFile.text, quickInfo.span),
+      range: rangeForSpan(sourceFile.text, found.span),
     };
   }
+  const quickInfo = quickInfoOf(view, found);
+  if (quickInfo === undefined) return undefined;
   const named =
     isIdentifier(node) &&
     (analysis.symbols.some((s) => s.name === node.text) ||

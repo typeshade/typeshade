@@ -59,20 +59,36 @@ function subjectOf(
   };
 }
 
+const writtenDocumentationOf = (declarations: readonly Node[]): string =>
+  declarations
+    .map(documentationOfDeclaration)
+    .filter((text) => text !== '')
+    .join('\n');
+
+const writtenDocumentation = (view: ProgramView, symbol: Symbol): string =>
+  writtenDocumentationOf(
+    symbol.declarations.flatMap((handle) => handle.resolve(view.project) ?? []),
+  );
+
 function documentationOf(
   view: ProgramView,
   subject: Subject,
   signatureOwner: Node | undefined,
+  declarations: readonly Node[],
 ): string {
   const own = documentationOfDeclaration(signatureOwner);
   if (own !== '') return own;
   const { checker } = view;
+  const written = writtenDocumentationOf(declarations);
+  if (written !== '') return written;
   const direct = checker.getDocumentationCommentOfSymbol(subject.symbol);
   if (direct !== '' || !(subject.symbol.flags & SymbolFlags.Alias))
     return documentationText(direct);
-  return documentationText(
-    checker.getDocumentationCommentOfSymbol(checker.getAliasedSymbol(subject.symbol)),
-  );
+  const aliased = checker.getAliasedSymbol(subject.symbol);
+  const writtenAliased = writtenDocumentation(view, aliased);
+  return writtenAliased !== ''
+    ? writtenAliased
+    : documentationText(checker.getDocumentationCommentOfSymbol(aliased));
 }
 
 function tagsOf(
@@ -115,7 +131,8 @@ function typeOnlyInfo(view: ProgramView, node: Node, sourceFile: SourceFile): Qu
     documentation:
       symbol === undefined
         ? ''
-        : documentationText(view.checker.getDocumentationCommentOfSymbol(symbol)),
+        : writtenDocumentation(view, symbol) ||
+          documentationText(view.checker.getDocumentationCommentOfSymbol(symbol)),
     tags: [],
     span: spanOf(node, sourceFile),
     property: false,
@@ -126,36 +143,65 @@ function typeOnlyInfo(view: ProgramView, node: Node, sourceFile: SourceFile): Qu
   };
 }
 
-export function quickInfoAt(
+export interface QuickSymbol {
+  readonly node: Node;
+  readonly sourceFile: SourceFile;
+  readonly located: Symbol | undefined;
+  readonly symbol: Symbol | undefined;
+  readonly declarations: readonly Declaration[];
+  readonly span: TypeshadeTextSpan;
+}
+
+export function quickSymbolAt(
   view: ProgramView,
   sourceFile: SourceFile,
   offset: number,
-): QuickInfo | undefined {
+): QuickSymbol | undefined {
   const node = nodeForQuickInfo(getTouchingPropertyName(sourceFile, offset));
   if (node.kind === SyntaxKind.SourceFile) return undefined;
-  if (node.kind === SyntaxKind.ThisKeyword) return typeOnlyInfo(view, node, sourceFile);
+  const span = spanOf(node, sourceFile);
+  if (node.kind === SyntaxKind.ThisKeyword) {
+    return { node, sourceFile, located: undefined, symbol: undefined, declarations: [], span };
+  }
   const contextual = contextualPropertiesOf(view, node);
   const located = contextual?.length === 1 ? undefined : symbolAtToken(view, node);
-  const symbol = located ?? contextual?.[0];
-  if (symbol === undefined || view.checker.isUnknownSymbol(symbol)) {
+  const found = located ?? contextual?.[0];
+  const symbol = found === undefined || view.checker.isUnknownSymbol(found) ? undefined : found;
+  const declarations =
+    symbol === undefined ? [] : symbol.declarations.flatMap((h) => h.resolve(view.project) ?? []);
+  return { node, sourceFile, located, symbol, declarations, span };
+}
+
+export function quickInfoOf(view: ProgramView, found: QuickSymbol): QuickInfo | undefined {
+  const { node, sourceFile, located, symbol, declarations } = found;
+  if (node.kind === SyntaxKind.ThisKeyword) return typeOnlyInfo(view, node, sourceFile);
+  if (symbol === undefined) {
     return isIdentifier(node) || isPrivateIdentifier(node)
       ? typeOnlyInfo(view, node, sourceFile)
       : undefined;
   }
-  const declarations = symbol.declarations.flatMap((h) => h.resolve(view.project) ?? []);
   const subject = subjectOf(view, node, symbol, declarations);
   const line = displayLine(view, subject);
   if (line === undefined) return typeOnlyInfo(view, node, sourceFile);
   const signatureOwner = line.signature?.declaration?.resolve(view.project);
   return {
     display: line.text,
-    documentation: documentationOf(view, subject, signatureOwner),
+    documentation: documentationOf(view, subject, signatureOwner, declarations),
     tags: line.word === '(parameter)' ? [] : tagsOf(view, subject, signatureOwner),
-    span: spanOf(node, sourceFile),
+    span: found.span,
     property: line.word === '(property)',
     owner: OWNED_WORDS.includes(line.word) ? ownerOf(view, subject) : undefined,
     located,
     symbol,
     declarations,
   };
+}
+
+export function quickInfoAt(
+  view: ProgramView,
+  sourceFile: SourceFile,
+  offset: number,
+): QuickInfo | undefined {
+  const found = quickSymbolAt(view, sourceFile, offset);
+  return found === undefined ? undefined : quickInfoOf(view, found);
 }

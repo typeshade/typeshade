@@ -1,9 +1,10 @@
-import type { CallExpression, SourceFile } from 'typescript/ast';
-import type { Signature, Symbol } from 'typescript/sync';
+import type { CallExpression, SignatureDeclaration, SourceFile } from 'typescript/ast';
+import type { Symbol } from 'typescript/sync';
 import type { CompileTsSourceResult } from '../../compiler/ts/source-file.js';
 import { builtinSymbolOf } from '../hover/builtin-target.js';
 import {
   indexOfForm,
+  resolvedDeclaration,
   selectAtCall,
   type CallContext,
   type CallTarget,
@@ -12,7 +13,7 @@ import {
 import { docsOfForm } from '../hover/form-docs.js';
 import {
   admittedSentence,
-  ambientSignatures,
+  ambientOverloads,
   formLine,
   parameterText,
   type Form,
@@ -33,13 +34,11 @@ export interface BuiltinCall {
 }
 
 function signatureOf(
-  view: ProgramView,
-  sourceFile: SourceFile,
   target: CallTarget,
   form: Form,
-  resolved: Signature | undefined,
+  resolved: SignatureDeclaration | undefined,
 ): TypeshadeSignatureHelp['signatures'][number] {
-  const docs = docsOfForm(view, sourceFile, target, form, resolved);
+  const docs = docsOfForm(target, form, resolved);
   const sections = [
     docs.documentation,
     admittedSentence(form),
@@ -58,7 +57,6 @@ function signatureOf(
 }
 
 function activeIndex(
-  context: CallContext,
   target: CallTarget,
   selected: SelectedForm | undefined,
   found: BuiltinCall,
@@ -69,12 +67,12 @@ function activeIndex(
     found.argumentCount === found.call.arguments.length
   )
     return selected.index;
-  const { view, sourceFile } = context;
   const candidates = target.rows
-    ? ambientSignatures(view, sourceFile, target.name)
-    : target.forms.flatMap((f) => f.signature ?? []);
+    ? ambientOverloads(target.library, target.name)
+    : target.forms.flatMap((f) => f.declaration ?? []);
   const picked = candidates[found.selectedIndex()];
-  const mapped = picked === undefined ? -1 : indexOfForm(view, target.forms, picked, undefined);
+  const mapped =
+    picked === undefined ? -1 : indexOfForm(target.library, target.forms, picked, undefined);
   if (mapped >= 0) return mapped;
   return Math.max(
     target.forms.findIndex((f) => f.parameters.length >= found.argumentCount),
@@ -88,18 +86,16 @@ export function builtinSignatureHelp(
   analysis: CompileTsSourceResult,
   found: BuiltinCall,
 ): TypeshadeSignatureHelp | undefined {
-  const builtin = builtinSymbolOf(view, sourceFile, found.symbol);
+  const builtin = builtinSymbolOf(view, found.symbol);
   if (builtin === undefined || builtin.kind === 'constant') return undefined;
   const { target } = builtin;
   const context: CallContext = { view, sourceFile, analysis };
   const selected = selectAtCall(context, target, found.call);
-  const resolved = view.checker.getResolvedSignature(found.call);
-  const active = activeIndex(context, target, selected, found);
+  const resolved = selected?.declaration ?? resolvedDeclaration(view, found.call)?.declaration;
+  const active = activeIndex(target, selected, found);
   return {
     signatures: target.forms.map((form, i) =>
       signatureOf(
-        view,
-        sourceFile,
         target,
         selected !== undefined && i === active && i === selected.index ? selected.form : form,
         i === active && i === selected?.index ? resolved : undefined,

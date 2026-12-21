@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { NO_LIBRARY_WARNING, bothTake } from '../../testing/both-halves.js';
+import { createTypeshadeLanguageService } from '../service.js';
 import { LanguageSession } from '../session/language-session.js';
 import { request } from '../session/request.js';
 import { quickInfoAt, type QuickInfo } from './quick-info.js';
@@ -88,5 +90,36 @@ describe('a position with nothing to show', () => {
   it('has no quick info at punctuation or in whitespace', () => {
     expect(quickInfoOf('{ power')).toBeUndefined();
     expect(quickInfoOf('\n', 0, 1)).toBeUndefined();
+  });
+});
+
+describe('the documentation of a declaration of the program', () => {
+  it('keeps a {@link} as a code span or a Markdown link, in both halves', () => {
+    const source = `"use typeshade";
+/** A light. See {@link Light2} and {@link https://example.com/x | the site}. */
+class Light {
+  pos: f32 = 1.
+}
+/** Other. */
+class Light2 {
+  c: f32 = 2.
+}
+export function f(): f32 {
+  const light = new Light();
+  return light.pos + new Light2().c;
+}
+`;
+    const halves = bothTake(source, { allowedWarnings: [NO_LIBRARY_WARNING] });
+    expect(halves.hover('Light {')).toContain(
+      'A light. See `Light2` and [the site](https://example.com/x).',
+    );
+  });
+
+  it('keeps a {@link} of the ambient library', () => {
+    const source = `"use typeshade";\ndeclare const t: StorageAccess;\n`;
+    const service = createTypeshadeLanguageService();
+    service.openDocument(URI, source);
+    const at = service.positionAt(URI, source.indexOf('StorageAccess'));
+    expect(service.getHover(URI, at)?.contents).toContain('which `texture_storage_2d` enforces.');
   });
 });

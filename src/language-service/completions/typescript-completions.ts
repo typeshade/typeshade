@@ -1,13 +1,18 @@
 import type { CompletionEntry } from 'typescript/sync';
 import type { Node, SourceFile } from 'typescript/ast';
-import { isSourceFile, isStatement, isTypeNode } from 'typescript/ast/is';
+import {
+  isExpressionWithTypeArguments,
+  isSourceFile,
+  isStatement,
+  isTypeNode,
+} from 'typescript/ast/is';
 import type { ProgramView } from '../session/program-view.js';
 import type { TypeshadeCompletionItem } from '../types.js';
 import { builtinIdCompletions, isBuiltinIdLiteral } from './builtin-ids.js';
 import { contextAt } from './completion-context.js';
 import { kindOfCompletionEntry } from './completion-kinds.js';
 import { DECORATOR_NAMES } from './decorator-names.js';
-import { completionDetails, type CompletionPlace } from './builtin-details.js';
+import { completionDetails, entryDetails, type CompletionPlace } from './builtin-details.js';
 import { completionEntryFilter, labelOf } from './entry-filter.js';
 import { receiverAt } from './member-receiver.js';
 import { slotAt } from './slot-at.js';
@@ -31,7 +36,7 @@ function byListOrder(a: CompletionEntry, b: CompletionEntry): number {
 
 function isTypePosition(sourceFile: SourceFile, offset: number): boolean {
   for (let n: Node | undefined = slotAt(sourceFile, offset); n !== undefined; n = n.parent) {
-    if (isTypeNode(n)) return true;
+    if (isTypeNode(n) || isExpressionWithTypeArguments(n)) return true;
     if (isStatement(n) || isSourceFile(n)) return false;
   }
   return false;
@@ -68,7 +73,7 @@ function typeScriptCompletions(
       label: labelOf(entry),
       kind: kindOfCompletionEntry(entry),
       ...(entry.sortText === undefined ? {} : { sortText: entry.sortText }),
-      ...completionDetails(place, entry.name, entry.symbol),
+      ...entryDetails(place, entry.name, entry.symbol),
     }));
 }
 

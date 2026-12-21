@@ -34,19 +34,24 @@ export const attributeDetails = (name: string): CompletionDetails =>
 export const builtinValueDetails = (id: string): CompletionDetails =>
   detailsOf(builtinValueHover(id));
 
-export function completionDetails(
-  place: CompletionPlace,
-  name: string,
-  listed?: Symbol,
-): CompletionDetails {
-  const { view, sourceFile, receiver, typePosition } = place;
+function detailsAt(place: CompletionPlace, name: string, symbol: () => Symbol | undefined) {
+  const { view, sourceFile, typePosition } = place;
   if (typePosition) {
     return Object.hasOwn(TYPE_DOCS, name) ? detailsOf(typeNameHover(name)) : {};
   }
-  const symbol =
-    listed ??
-    (receiver === undefined
-      ? view.checker.resolveName(name, SymbolFlags.Value, sourceFile, false)
-      : view.checker.getTypeAtLocation(receiver).getProperty(name));
-  return symbol === undefined ? {} : detailsOf(builtinName({ view, sourceFile }, symbol));
+  const found = symbol();
+  return found === undefined ? {} : detailsOf(builtinName({ view, sourceFile }, found));
 }
+
+export const entryDetails = (
+  place: CompletionPlace,
+  name: string,
+  listed: Symbol | undefined,
+): CompletionDetails => detailsAt(place, name, () => listed);
+
+export const completionDetails = (place: CompletionPlace, name: string): CompletionDetails =>
+  detailsAt(place, name, () =>
+    place.receiver === undefined
+      ? place.view.checker.resolveName(name, SymbolFlags.Value, place.sourceFile, false)
+      : place.view.checker.getTypeAtLocation(place.receiver).getProperty(name),
+  );

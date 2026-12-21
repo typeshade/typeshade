@@ -1,18 +1,13 @@
-import type { Node, TypeNode } from 'typescript/ast';
+import type { TypeNode, TypeParameterDeclaration } from 'typescript/ast';
 import { SyntaxKind } from 'typescript/ast';
 import {
+  isIdentifier,
   isParenthesizedTypeNode,
-  isTypeAliasDeclaration,
-  isTypeParameterDeclaration,
   isTypeReferenceNode,
   isUnionTypeNode,
 } from 'typescript/ast/is';
-import { TypeFormatFlags, type Type, type TypeParameter } from 'typescript/sync';
-import { doubleQuoted } from '../quick-info/printed-text.js';
-import type { ProgramView } from '../session/program-view.js';
+import { writtenText, type AmbientLibrary } from './ambient-library.js';
 import { spellShaderType } from './spell-type.js';
-
-const FORMAT = TypeFormatFlags.NoTruncation | TypeFormatFlags.UseAliasDefinedOutsideCurrentScope;
 
 const SCALAR_SUFFIX = { '': 'f32', f: 'f32', i: 'i32', u: 'u32', b: 'bool' } as const;
 
@@ -105,47 +100,40 @@ export function tidyTypeText(text: string): string {
     .replace(/\bboolean\b/g, 'bool');
 }
 
-export function rawTypeText(view: ProgramView, type: Type, at?: Node): string {
-  return doubleQuoted(view.checker.typeToString(type, at, FORMAT));
-}
+const listsTypes = (node: TypeNode): boolean =>
+  isUnionTypeNode(node) || (isParenthesizedTypeNode(node) && listsTypes(node.type));
 
-export function typeText(view: ProgramView, type: Type, at?: Node): string {
-  return tidyTypeText(rawTypeText(view, type, at));
-}
-
-function firstOfTypeNode(view: ProgramView, node: TypeNode, depth = 0): string | undefined {
+export function firstOfTypeNode(
+  library: AmbientLibrary,
+  node: TypeNode,
+  depth = 0,
+): string | undefined {
   if (depth > 4) return undefined;
-  if (isParenthesizedTypeNode(node)) return firstOfTypeNode(view, node.type, depth + 1);
-  if (isUnionTypeNode(node)) return firstOfTypeNode(view, node.types[0]!, depth + 1);
-  if (isTypeReferenceNode(node) && node.typeArguments === undefined) {
-    const symbol = view.checker.getSymbolAtLocation(node.typeName);
-    const alias = symbol?.declarations
-      .map((handle) => handle.resolve(view.project))
-      .find((d) => d !== undefined && isTypeAliasDeclaration(d));
-    if (
-      alias !== undefined &&
-      isTypeAliasDeclaration(alias) &&
-      alias.typeParameters === undefined
-    ) {
-      return firstOfTypeNode(view, alias.type, depth + 1);
+  if (isParenthesizedTypeNode(node)) return firstOfTypeNode(library, node.type, depth + 1);
+  if (isUnionTypeNode(node)) return firstOfTypeNode(library, node.types[0]!, depth + 1);
+  if (
+    isTypeReferenceNode(node) &&
+    node.typeArguments === undefined &&
+    isIdentifier(node.typeName)
+  ) {
+    const alias = library.aliases.get(node.typeName.text);
+    if (alias !== undefined && alias.typeParameters === undefined && listsTypes(alias.type)) {
+      return firstOfTypeNode(library, alias.type, depth + 1);
     }
   }
-  return rawTypeText(view, view.checker.getTypeFromTypeNode(node));
+  return writtenText(node);
 }
 
-export function typeParameterDeclarationOf(view: ProgramView, parameter: Type) {
-  const declaration = parameter.getSymbol()?.declarations[0]?.resolve(view.project);
-  return declaration !== undefined && isTypeParameterDeclaration(declaration)
-    ? declaration
-    : undefined;
-}
-
-export function firstAdmittedText(view: ProgramView, parameter: TypeParameter): string | undefined {
-  const declaration = typeParameterDeclarationOf(view, parameter);
-  if (declaration?.defaultType !== undefined) return firstOfTypeNode(view, declaration.defaultType);
-  if (declaration?.constraint === undefined) return undefined;
+export function firstAdmittedText(
+  library: AmbientLibrary,
+  declaration: TypeParameterDeclaration,
+): string | undefined {
+  if (declaration.defaultType !== undefined) {
+    return firstOfTypeNode(library, declaration.defaultType);
+  }
+  if (declaration.constraint === undefined) return undefined;
   if (declaration.constraint.kind === SyntaxKind.NumberKeyword) return undefined;
-  return firstOfTypeNode(view, declaration.constraint);
+  return firstOfTypeNode(library, declaration.constraint);
 }
 
 export function substituteTypeParameters(

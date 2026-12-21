@@ -1,6 +1,13 @@
-import type { CallExpression, Expression, Node, SourceFile } from 'typescript/ast';
+import type {
+  CallExpression,
+  Expression,
+  Node,
+  SignatureDeclaration,
+  SourceFile,
+} from 'typescript/ast';
 import { isNumericLiteral, isPrefixUnaryExpression } from 'typescript/ast/is';
-import { TypeFlags, type Signature } from 'typescript/sync';
+import { TypeFlags, type Signature, type Type } from 'typescript/sync';
+import { sameNode, type AmbientLibrary } from './ambient-library.js';
 import type { CompileTsSourceResult } from '../../compiler/ts/source-file.js';
 import { resolveBuiltinRow } from '../../core/builtins/resolve.js';
 import { f32T, i32T, typeEq, u32T, type ShaderType } from '../../core/ir/types.js';
@@ -17,6 +24,7 @@ export interface CallTarget {
   readonly prefix: string;
   readonly forms: readonly Form[];
   readonly rows: boolean;
+  readonly library: AmbientLibrary;
 }
 
 export interface CallContext {
@@ -29,6 +37,7 @@ export interface SelectedForm {
   readonly form: Form;
   readonly index: number;
   readonly source: 'compiler' | 'checker';
+  readonly declaration: SignatureDeclaration | undefined;
 }
 
 function checkerTypeText(view: ProgramView, node: Node): string {
@@ -39,16 +48,15 @@ function checkerTypeText(view: ProgramView, node: Node): string {
 }
 
 function parametersOf(
-  signature: Signature | undefined,
+  declaration: SignatureDeclaration,
   types: readonly string[],
-  names: readonly string[],
 ): readonly FormParameter[] {
-  const declared = signature?.getParameters() ?? [];
-  const rest = signature?.hasRestParameter === true;
+  const names = declaration.parameters.map((p) => p.name.getText());
+  const rest = declaration.parameters.at(-1)?.dotDotDotToken !== undefined;
   return types.flatMap((type, i): FormParameter[] => {
-    const fixed = rest ? declared.length - 1 : declared.length;
+    const fixed = rest ? names.length - 1 : names.length;
     if (rest && i > fixed) return [];
-    const name = (i < fixed || !rest ? names[i] : declared[fixed]?.name) ?? `arg${String(i)}`;
+    const name = (i < fixed || !rest ? names[i] : names[fixed]) ?? `arg${String(i)}`;
     return [
       {
         name,
@@ -60,26 +68,47 @@ function parametersOf(
   });
 }
 
-const sameDeclaration = (a: Signature | undefined, b: Signature): boolean =>
-  a?.declaration !== undefined &&
-  b.declaration !== undefined &&
-  a.declaration.sourceFileId === b.declaration.sourceFileId &&
-  a.declaration.index === b.declaration.index;
-
 export function indexOfForm(
-  view: ProgramView,
+  library: AmbientLibrary,
   forms: readonly Form[],
-  signature: Signature | undefined,
+  declaration: SignatureDeclaration | undefined,
   row: Form['row'],
 ): number {
   const exact = forms.findIndex(
     (f) =>
       (row !== undefined && f.row === row) ||
-      (signature !== undefined && sameDeclaration(f.signature, signature)),
+      (declaration !== undefined && sameNode(f.declaration, declaration)),
   );
-  if (exact >= 0 || signature === undefined || forms[0] === undefined) return exact;
-  const line = formLine(declaredForm(view, baseName(forms[0].name), signature));
+  if (exact >= 0 || declaration === undefined || forms[0] === undefined) return exact;
+  const line = formLine(declaredForm(library, baseName(forms[0].name), declaration));
   return forms.findIndex((f) => formLine(f) === line);
+}
+
+function instantiatedIndex(
+  view: ProgramView,
+  forms: readonly Form[],
+  call: CallExpression,
+  signature: Signature,
+): number {
+  const { checker } = view;
+  const text = (type: Type): string =>
+    tidyTypeText(doubleQuoted(checker.typeToString(type, call))).replace(/ \| undefined$/, '');
+  const parameters = signature
+    .getParameters()
+    .map((p) => `${p.name}: ${text(checker.getTypeOfSymbolAtLocation(p, call))}`);
+  const name = forms[0]?.name.replace(/<.*$/, '') ?? '';
+  const line = `function ${name}(${parameters.join(', ')}): ${text(signature.getReturnType())}`;
+  return forms.findIndex((f) => formLine(f) === line);
+}
+
+export function resolvedDeclaration(
+  view: ProgramView,
+  call: CallExpression,
+): { readonly signature: Signature; readonly declaration: SignatureDeclaration } | undefined {
+  const signature = view.checker.getResolvedSignature(call);
+  const declaration = signature.declaration?.resolve(view.project) as
+    SignatureDeclaration | undefined;
+  return declaration === undefined ? undefined : { signature, declaration };
 }
 
 const baseName = (name: string): string => name.replace(/<.*$/, '');
@@ -137,9 +166,9 @@ export function selectAtCall(
   call: CallExpression,
 ): SelectedForm | undefined {
   const { view, sourceFile, analysis } = context;
+  const { library } = target;
   const name = withTypeArguments(target.name, call, sourceFile);
-  const signature = view.checker.getResolvedSignature(call);
-  const resolved = signature.declaration === undefined ? undefined : signature;
+  const resolved = resolvedDeclaration(view, call);
   const types = callTypesAt(analysis, sourceFile, call);
   const spell = (t: ShaderType): string => spellShaderType(t);
   if (types.result !== undefined && types.args.every((t): t is ShaderType => t !== undefined)) {
@@ -158,52 +187,55 @@ export function selectAtCall(
       const form: Form = { ...base, name, parameters, result: spell(result) };
       return {
         form,
-        index: indexOfForm(view, target.forms, undefined, row.row),
+        index: indexOfForm(library, target.forms, undefined, row.row),
         source: 'compiler',
+        declaration: resolved?.declaration,
       };
     }
     if (resolved === undefined) return undefined;
-    const index = indexOfForm(view, target.forms, resolved, undefined);
-    const base = target.forms[index] ?? declaredForm(view, target.name, resolved);
+    const declared = indexOfForm(library, target.forms, resolved.declaration, undefined);
+    const index =
+      declared >= 0 ? declared : instantiatedIndex(view, target.forms, call, resolved.signature);
+    const base = target.forms[index] ?? declaredForm(library, target.name, resolved.declaration);
     const form: Form = {
       ...base,
       name,
       parameters: [
-        ...parametersOf(
-          resolved,
-          retyped(args, call, result, target.name).map(spell),
-          resolved.getParameters().map((p) => p.name),
-        ),
+        ...parametersOf(resolved.declaration, retyped(args, call, result, target.name).map(spell)),
         ...omitted(base, args.length),
       ],
       result: spell(result),
     };
-    return { form, index, source: 'compiler' };
+    return { form, index, source: 'compiler', declaration: resolved.declaration };
   }
   if (resolved === undefined) return undefined;
-  const index = indexOfForm(view, target.forms, resolved, undefined);
-  const base = target.forms[index] ?? declaredForm(view, target.name, resolved);
+  const declared = indexOfForm(library, target.forms, resolved.declaration, undefined);
+  const index =
+    declared >= 0 ? declared : instantiatedIndex(view, target.forms, call, resolved.signature);
+  const base = target.forms[index] ?? declaredForm(library, target.name, resolved.declaration);
   const element = NAMED_ELEMENT[/^vec[234]([iub])$/.exec(target.name)?.[1] ?? ''];
   const scalar = (text: string): string =>
     element !== undefined && /^(?:f32|i32|u32|bool)$/.test(text) ? element : text;
   const parameters = [
     ...parametersOf(
-      resolved,
+      resolved.declaration,
       call.arguments.map((a) => scalar(checkerTypeText(view, a))),
-      resolved.getParameters().map((p) => p.name),
     ),
     ...omitted(base, call.arguments.length),
   ];
   const generic = call.typeArguments === undefined && base.name.includes('<');
   const result = generic
     ? base.result
-    : tidyTypeText(doubleQuoted(view.checker.typeToString(resolved.getReturnType(), call)));
+    : tidyTypeText(
+        doubleQuoted(view.checker.typeToString(resolved.signature.getReturnType(), call)),
+      );
   const texts = [result, ...parameters.map((p) => p.type)];
   if (texts.some((t) => /\bany\b/.test(t))) return undefined;
   return {
     form: { ...base, name: generic ? base.name : name, parameters, result },
     index,
     source: 'checker',
+    declaration: resolved.declaration,
   };
 }
 

@@ -123,3 +123,16 @@ describe('getSignatureHelp: the size of a label', () => {
     }
   });
 });
+
+describe('getSignatureHelp: the documentation of a parameter', () => {
+  it('keeps the {@link} of a @param as it is written', () => {
+    const source = wrap(
+      'class Light {\n  c: f32 = 1.\n}\n' +
+        '/**\n * Scales a value.\n * @param y the factor, see {@link Light}\n */\n' +
+        'function scale(x: f32, y: f32): f32 {\n  return x * y\n}\n' +
+        'export function f(q: f32): f32 {\n  return scale(q, 2.)\n}',
+    );
+    const help = helpAt(source, 'scale(q, ', 'scale(q, '.length);
+    expect(help?.signatures[0]?.parameters[1]?.documentation).toBe('the factor, see {@link Light}');
+  });
+});

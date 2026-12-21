@@ -1,8 +1,6 @@
-import type { SourceFile } from 'typescript/ast';
-import type { Signature } from 'typescript/sync';
-import type { ProgramView } from '../session/program-view.js';
+import type { SignatureDeclaration } from 'typescript/ast';
 import type { CallTarget } from './call-line.js';
-import { ambientSignatures, type Form } from './forms.js';
+import { ambientOverloads, type Form } from './forms.js';
 import type { HoverTag } from './name-model.js';
 import { documentationOfDeclaration, tagsOfDeclaration } from './tags-of.js';
 
@@ -11,38 +9,25 @@ export interface FormDocs {
   readonly tags: readonly HoverTag[];
 }
 
-function declarationOf(
-  view: ProgramView,
-  sourceFile: SourceFile,
-  target: CallTarget,
-  form: Form,
-): Signature | undefined {
-  if (form.signature !== undefined) return form.signature;
-  const all = ambientSignatures(view, sourceFile, target.name);
+function declarationOf(target: CallTarget, form: Form): SignatureDeclaration | undefined {
+  if (form.declaration !== undefined) return form.declaration;
+  const all = ambientOverloads(target.library, target.name);
   const names = form.parameters.map((p) => p.name).join(',');
+  const namesOf = (d: SignatureDeclaration): string =>
+    d.parameters.map((p) => p.name.getText()).join(',');
   return (
-    all.find(
-      (s) =>
-        s
-          .getParameters()
-          .map((p) => p.name)
-          .join(',') === names,
-    ) ??
-    all.find((s) => s.getParameters().length === form.parameters.length) ??
+    all.find((d) => namesOf(d) === names) ??
+    all.find((d) => d.parameters.length === form.parameters.length) ??
     all[0]
   );
 }
 
 export function docsOfForm(
-  view: ProgramView,
-  sourceFile: SourceFile,
   target: CallTarget,
   form: Form,
-  resolved?: Signature,
+  resolved?: SignatureDeclaration,
 ): FormDocs {
-  const signature =
-    resolved?.declaration === undefined ? declarationOf(view, sourceFile, target, form) : resolved;
-  const declaration = signature?.declaration?.resolve(view.project);
+  const declaration = resolved ?? declarationOf(target, form);
   if (declaration === undefined) return { documentation: '', tags: [] };
   return {
     documentation: documentationOfDeclaration(declaration),

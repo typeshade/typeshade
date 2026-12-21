@@ -1,8 +1,13 @@
 // Verifies: Rule 12.7
 
 import type { CallExpression, JSDocLink, Node } from 'typescript/ast';
-import { getJSDocTags } from 'typescript/ast';
-import { isCallExpression, isIdentifier, isJSDocLink } from 'typescript/ast/is';
+import { getJSDocTags, getTextOfJSDocComment } from 'typescript/ast';
+import {
+  isCallExpression,
+  isIdentifier,
+  isJSDocLink,
+  isJSDocParameterTag,
+} from 'typescript/ast/is';
 import { describe, expect, it } from 'vitest';
 import { isRemovedCall } from '../compiler/ts/removed-names.js';
 import { COREDEF } from '../core/builtins/coredef.js';
@@ -203,10 +208,16 @@ describe("TypeScript's readings of the tags of a declaration (Verification plan,
         const name = link.name !== undefined && isIdentifier(link.name) ? link.name.text : '';
         return `${name}${link.text}`.split(' | ');
       });
+    const raw = getJSDocTags(declaration).map((tag) => ({
+      name: tag.tagName.text,
+      parameter: isJSDocParameterTag(tag) && isIdentifier(tag.name) ? tag.name.text : undefined,
+      comment: getTextOfJSDocComment(tag.comment) ?? '',
+    }));
     return {
       infos: view.checker.getJsDocTagsOfSymbol(symbol),
       tags: tagsOfDeclaration(declaration),
       links,
+      raw,
     };
   });
 
@@ -233,6 +244,31 @@ describe("TypeScript's readings of the tags of a declaration (Verification plan,
     expect(readings.tags.some((t) => t.name === 'typeParam' && t.parameter !== undefined)).toBe(
       true,
     );
+  });
+
+  it('reads each tag as the JSDoc nodes of the declaration write it', () => {
+    const params = readings.raw.filter((t) => t.name === 'param');
+    expect(params.length).toBeGreaterThan(0);
+    for (const tag of params) {
+      expect(tag.parameter).toMatch(/^\w+$/);
+      expect(tag.comment).not.toMatch(/^-/);
+      expect(readings.tags).toContainEqual({
+        name: 'param',
+        parameter: tag.parameter,
+        text: tag.comment,
+      });
+    }
+    const typeParams = readings.raw.filter((t) => t.name === 'typeParam');
+    expect(typeParams.length).toBeGreaterThan(0);
+    for (const tag of typeParams) {
+      const [name, ...words] = tag.comment.split(' ');
+      expect(readings.tags).toContainEqual({
+        name: 'typeParam',
+        parameter: name,
+        text: words.join(' '),
+      });
+    }
+    expect(readings.tags.map((t) => t.name)).toEqual(readings.raw.map((t) => t.name));
   });
 });
 
