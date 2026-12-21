@@ -1,25 +1,26 @@
 // ═══ The unit tests a TypeScript leg runs: the ones that load TypeScript ═══
 //
-// CI's `unit-typescript5` and `unit-typescript6` workers run these tests on newer versions, because
-// the editors that load the language service ship those versions and a newer TypeScript has moved
-// what this repository reads (TS2454 on workgroup memory from 5.7, #247; the printed types the API
-// surface snapshot reads, on 5.7 and on 6.0). A test file that never loads `typescript` gives the
-// same result on every version, so running it again finds nothing `unit-pinned` did not.
+// No CI worker runs these tests on another TypeScript version any more: the package depends on its
+// own `typescript` (change 0198), so a consumer's version changes nothing that a unit test reads.
+// The list stays as the answer to one question: which test files load the TypeScript front end,
+// and which give the same result whatever the front end does. `scripts/affected-tests.ts
+// --typescript` selects the first group.
 //
-// This script lists the test files of `vitest.config.ts` that can load TypeScript, so a leg runs
-// only those. A file is listed when it, or a module it imports, transitively:
+// This script lists the test files of `vitest.config.ts` that can load TypeScript. A file is listed
+// when it, or a module it imports, transitively:
 //
-//   - imports `typescript` or `typescript-eslint` (a subpath counts);
+//   - imports `typescript` or `typescript-eslint` (a subpath counts), or the adapter
+//     `src/compiler/ts/api/`, the one module of `src/` that imports `typescript`;
 //   - imports a `.shade` module, which the TypeShade plugin compiles through `compile()`;
 //   - imports a module whose name is not a string literal, which this reader cannot follow;
 //   - starts a child process, which could run `tsc` or `compile()` out of sight.
 //
 // The reader errs toward listing a file: a file listed that did not need it costs time, and a file
-// left out that needed it hides a version's break. `scripts/typescript-tests.test.ts` holds the
+// left out that needed it hides a break of the front end. `scripts/typescript-tests.test.ts` holds the
 // known members on each side, so a reader that stopped finding imports cannot pass as one that
 // lists nothing.
 //
-// Usage: `bun scripts/typescript-tests.ts` prints one path per line, relative to the root;
+// Usage: `node --import ./scripts/node/register.mjs scripts/typescript-tests.ts` prints one path per line, relative to the root;
 // `--summary` prints the count of each side to stderr as well.
 
 import { execFileSync } from 'node:child_process';
@@ -32,6 +33,8 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 /** The packages that are TypeScript, whatever their version. */
 const TYPESCRIPT = /^(?:typescript|typescript-eslint)(?:\/|$)/;
+/** The adapter that every module of `src/` imports in place of `typescript`. */
+const ADAPTER_DIRECTORY = /[\\/]src[\\/]compiler[\\/]ts[\\/]api[\\/]/;
 /** The patterns `vitest.config.ts` includes. */
 const INCLUDE = /^(?:src|scripts|examples)\/.*\.test\.ts$/;
 const CHILD_PROCESS = /^(?:node:)?child_process$/;
@@ -109,7 +112,8 @@ export class Reader {
       else if (/\.shade(?:\.[cm]?[jt]s)?$/.test(s)) reason ??= { kind: 'shade', specifier: s };
       else if (s.startsWith('.')) {
         const to = resolveRelative(file, s);
-        if (to !== undefined) next.push(to);
+        if (to !== undefined && ADAPTER_DIRECTORY.test(to)) reason ??= { kind: 'package', name: s };
+        else if (to !== undefined) next.push(to);
       }
     }
     this.direct.set(file, reason);
@@ -137,7 +141,7 @@ export class Reader {
   }
 }
 
-/** Each test file, and whether a TypeScript leg runs it. */
+/** Each test file, and whether it can load TypeScript. */
 export function classify(root = ROOT): { file: string; reason: Reason | undefined }[] {
   const reader = new Reader();
   return testFiles(root).map((file) => ({ file, reason: reader.reason(join(root, file)) }));

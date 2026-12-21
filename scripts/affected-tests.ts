@@ -1,7 +1,7 @@
 // Select code-PR tests from the current static import graph, or audited document readers.
 // Runtime records can omit
 // conditional imports; opaque inputs and uncertain changes retain the applicable suite.
-// Usage: bun scripts/affected-tests.ts [--base REF] [--typescript | --documents] [--run [--shard I/N]]
+// Usage: node --import ./scripts/node/register.mjs scripts/affected-tests.ts [--base REF] [--typescript | --documents] [--run [--shard I/N]]
 // Without --run, print a JSON plan. Without --base, keep the full applicable suite.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';

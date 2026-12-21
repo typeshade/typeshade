@@ -227,14 +227,15 @@ async function main(): Promise<number> {
   }
 }
 
-/** Versions the import journey installs beside the tarball: the repository's own TypeScript pin,
+/** Versions the import journey installs beside the tarball: the TypeScript the package depends on
+ *  (the consumer's own `tsc` is the same install),
  *  and the Vite line the proposal measured (change 0009). */
 const TYPESCRIPT_DEP = `typescript@${
   (
     JSON.parse(readFileSync(join(REPO, 'package.json'), 'utf8')) as {
-      devDependencies: Record<string, string>;
+      dependencies: Record<string, string>;
     }
-  ).devDependencies['typescript']
+  ).dependencies['typescript']
 }`;
 const HOST_DEPS = ['vite@^7.3.6', TYPESCRIPT_DEP];
 

@@ -1,16 +1,16 @@
-// ═══ The TypeScript legs run every test file that can load TypeScript ═══
+// ═══ The reader lists every test file that can load TypeScript ═══
 //
-// `scripts/typescript-tests.ts` lists the files CI's newer-TypeScript workers run. A file it
-// leaves out runs only on the pinned TypeScript, so a reader that stopped seeing an import would
-// hide a newer version's break and still look green. The known members on each side are held
-// here (AGENTS.md#gate-discipline: the instrument must see what it is known to see).
+// `scripts/typescript-tests.ts` lists the test files that can load the TypeScript front end. A file
+// it leaves out gives the same result whatever the front end does, so a reader that stopped seeing
+// an import would hide a break of the front end and still look green. The known members on each
+// side are held here (AGENTS.md#gate-discipline: the instrument must see what it is known to see).
 
 import { describe, expect, it } from 'vitest';
 import { classify } from './typescript-tests.js';
 
 const kinds = new Map(classify().map((t) => [t.file, t.reason?.kind]));
 
-describe('the TypeScript legs run the tests that can load TypeScript', () => {
+describe('the reader lists the tests that can load TypeScript', () => {
   it('lists a test that imports the compiler, the language service or the API surface', () => {
     for (const file of [
       'src/api-surface.test.ts',
