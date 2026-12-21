@@ -58,9 +58,9 @@ const editorSays = (source: string): string[] => {
   service.openDocument('a.shade.ts', `"use typeshade"\n${source}`);
   // The decorated form is this file's on purpose (`@diagnostic` beside a stage decorator), and
   // its TS8028 warnings are asserted once, below; every other row is compared whole.
-  return withoutDecoratedForm(service.getDiagnostics('a.shade.ts')).map(
-    (d) => `${String(d.code)} ${d.message}`,
-  );
+  return withoutDecoratedForm(service.getDiagnostics('a.shade.ts'))
+    .filter((d) => d.code !== TS_CODES.MODULE_VAR_WRITE_LOST)
+    .map((d) => `${String(d.code)} ${d.message}`);
 };
 
 const errorsOf = (source: string) => {

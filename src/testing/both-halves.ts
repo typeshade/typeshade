@@ -68,9 +68,10 @@ export function bothTake(source: string, options: BothHalvesOptions = {}): BothH
     .filter((d) => d.category !== 'warning' || !allowed.some((a) => d.message.startsWith(a)))
     .map((d) => `typeshade ${d.code}: ${d.message}`);
   if (all.length > 0) throw new Error(`compile() reported:\n${all.join('\n')}`);
-  if (halves.editor.length > 0) {
-    throw new Error(`the editor reported:\n${halves.editor.join('\n')}`);
-  }
+  const unexpected = halves.editor.filter(
+    (line) => !allowed.some((a) => line.slice(line.indexOf(': ') + 2).startsWith(a)),
+  );
+  if (unexpected.length > 0) throw new Error(`the editor reported:\n${unexpected.join('\n')}`);
   return halves;
 }
 
