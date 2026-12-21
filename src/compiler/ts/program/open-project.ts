@@ -74,6 +74,12 @@ function createProject(
   }
 }
 
+function releaseWhileShared(api: API, release: () => void): void {
+  withSharedApi((current) => {
+    if (current === api) release();
+  });
+}
+
 function held<Value>(api: API, value: Value, release: () => void): Held<Value> {
   let closed = false;
   return {
@@ -85,11 +91,29 @@ function held<Value>(api: API, value: Value, release: () => void): Held<Value> {
     close() {
       if (closed) return;
       closed = true;
-      withSharedApi((current) => {
-        if (current === api) release();
-      });
+      releaseWhileShared(api, release);
     },
   };
+}
+
+function scoped<T>(api: API, release: () => void, use: () => T): T {
+  let result: T;
+  try {
+    result = use();
+  } catch (error) {
+    attempt(() => releaseWhileShared(api, release));
+    throw error;
+  }
+  releaseWhileShared(api, release);
+  return result;
+}
+
+function attempt(action: () => void): void {
+  try {
+    action();
+  } catch {
+    return;
+  }
 }
 
 export function withOpenProject<T>(
@@ -98,11 +122,7 @@ export function withOpenProject<T>(
 ): T {
   return withSharedApi((api) => {
     const { project, release } = createProject(api, request);
-    try {
-      return use(project, api);
-    } finally {
-      release();
-    }
+    return scoped(api, release, () => use(project, api));
   });
 }
 
@@ -119,11 +139,11 @@ export function withResolver<T>(
 ): T {
   return withSharedApi((api) => {
     const resolver = api.createModuleResolver(compilerOptions);
-    try {
-      return use(resolver, api);
-    } finally {
-      resolver.dispose();
-    }
+    return scoped(
+      api,
+      () => resolver.dispose(),
+      () => use(resolver, api),
+    );
   });
 }
 

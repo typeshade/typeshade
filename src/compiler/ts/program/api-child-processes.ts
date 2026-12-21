@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { withSharedApi } from './session.js';
 
 export function apiChildProcesses(): number[] {
   const listing = execFileSync('ps', ['-o', 'pid=,args=', '--ppid', String(process.pid)], {
@@ -11,9 +12,20 @@ export function apiChildProcesses(): number[] {
     .map((line) => Number(line.split(/\s+/, 1)[0]));
 }
 
+// Why: 7.1's sync API exposes no pid, and its channel keeps the child process in private fields.
+function sharedApiChildPid(): number {
+  const pid: unknown = withSharedApi((api) => {
+    const channel = Reflect.get(Reflect.get(api, 'client'), 'channel');
+    return Reflect.get(Reflect.get(channel, 'child'), 'pid');
+  });
+  if (typeof pid !== 'number') throw new Error('The shared API holds no child process pid.');
+  return pid;
+}
+
 export function killApiChildProcesses(): void {
-  for (const pid of apiChildProcesses()) process.kill(pid, 'SIGKILL');
-  waitUntil(() => apiChildProcesses().length === 0);
+  const pid = sharedApiChildPid();
+  process.kill(pid, 'SIGKILL');
+  waitUntil(() => !apiChildProcesses().includes(pid));
 }
 
 function waitUntil(done: () => boolean): void {

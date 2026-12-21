@@ -116,6 +116,18 @@ describe('withOpenProject', () => {
     expect(found).toEqual([]);
   });
 
+  it('reports the failure of the callback when the API dies inside it', () => {
+    expect(() =>
+      withOpenProject({ files, compilerOptions: OPTIONS, disk: 'unread' }, () => {
+        killApiChildProcesses();
+        throw new Error('the reader failed');
+      }),
+    ).toThrow('the reader failed');
+    expect(
+      withOpenProject({ files, compilerOptions: OPTIONS, disk: 'read' }, unresolvedImports),
+    ).toEqual([]);
+  });
+
   it('disposes its snapshot after the callback returns and when it throws', () => {
     withOpenProject({ files, compilerOptions: OPTIONS, disk: 'unread' }, () => undefined);
     expect(withSharedApi(heldSnapshots)).toBe(0);
