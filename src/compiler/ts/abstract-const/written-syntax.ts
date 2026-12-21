@@ -324,6 +324,14 @@ export function maskValue(
   return v !== undefined && Number.isInteger(v) && v >= 0 && v <= 0x7fffffff ? v : undefined;
 }
 
+export interface LiteralOne {
+  readonly kind: 'one';
+}
+
+export const ONE: LiteralOne = { kind: 'one' };
+
+export const isLiteralOne = (x: object): x is LiteralOne => x === ONE;
+
 export const COUNTING_BUILTINS = new Set([
   'countOneBits',
   'countLeadingZeros',

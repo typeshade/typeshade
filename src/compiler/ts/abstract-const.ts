@@ -107,6 +107,9 @@ import { TS_CODES } from './codes.js';
 import type { AbstractConstDecl, AbstractConstRead } from './symbols.js';
 import { loweredTypeOf } from './symbols.js';
 import {
+  ONE,
+  isLiteralOne,
+  type LiteralOne,
   constantTree,
   ARITH,
   reachedBy,
@@ -204,7 +207,6 @@ import { heritageTarget } from './syntax/heritage-target.js';
 import { isCodeSignature } from './syntax/code-signature.js';
 import { memberNameOf } from './syntax/member-name.js';
 import { writtenNameOf } from './syntax/written-name.js';
-import { literalOne } from './syntax/literal-one.js';
 export type { DivisionEditCheck } from './remedies/contracts.js';
 export { checkedEditCompiles, compilingCheckedEdit } from './remedies/validate.js';
 
@@ -2382,7 +2384,7 @@ type Store =
       readonly at: Node;
       readonly id: Identifier;
       readonly op: BinaryOperator;
-      readonly expr: Expression;
+      readonly expr: Expression | LiteralOne;
     }
   | { readonly kind: 'opaque'; readonly expr?: Expression; readonly at: Node };
 
@@ -2461,9 +2463,7 @@ function storesOf(d: VariableDeclaration, sourceFile: SourceFile): Store[] {
         p.operator === SyntaxKind.PlusPlusToken ? SyntaxKind.PlusToken : SyntaxKind.MinusToken;
       const counter = isForStatement(p.parent) && p.parent.incrementor === p;
       stores.push(
-        counter
-          ? { kind: 'opaque', at: p }
-          : { kind: 'compound', id, op, expr: literalOne(), at: p },
+        counter ? { kind: 'opaque', at: p } : { kind: 'compound', id, op, expr: ONE, at: p },
       );
       continue;
     }
@@ -2558,7 +2558,9 @@ function fileTaint(sourceFile: SourceFile): FileTaint {
       isIdentifier(n.name) &&
       writtenTypeText(n, sourceFile) === undefined
     ) {
-      const exprs = storesOf(n, sourceFile).flatMap((s) => (s.expr === undefined ? [] : [s.expr]));
+      const exprs = storesOf(n, sourceFile).flatMap((s) =>
+        s.expr === undefined || isLiteralOne(s.expr) ? [] : [s.expr],
+      );
       vars.push({ d: n, exprs });
     }
     if (
@@ -3205,7 +3207,7 @@ function binaryReadingsOf(
   node: Node,
   k: SyntaxKind,
   left: Expression,
-  right: Expression,
+  right: Expression | LiteralOne,
   sourceFile: SourceFile,
   w: ReadingWalk,
 ): Reading[] | undefined {
@@ -3214,7 +3216,7 @@ function binaryReadingsOf(
     k === SyntaxKind.PlusToken || k === SyntaxKind.MinusToken || k === SyntaxKind.AsteriskToken;
   if (!bit && !arith) return undefined;
   const lv = writtenNumber(left);
-  const rv = writtenNumber(right);
+  const rv = isLiteralOne(right) ? 1 : writtenNumber(right);
   const rootOf = (ua: number, ub: number): number =>
     k === SyntaxKind.BarToken
       ? (ua | ub) >>> 0
@@ -3229,14 +3231,17 @@ function binaryReadingsOf(
     const u = rootOf(lv >>> 0, rv >>> 0);
     return [{ u32: u, ts: u | 0, tree: true, picks: [] }];
   }
-  if (constantTree(left) && constantTree(right)) {
-    const [x, y] = [constNumber(left), constNumber(right)];
+  if (constantTree(left) && (isLiteralOne(right) || constantTree(right))) {
+    const [x, y] = [constNumber(left), isLiteralOne(right) ? 1 : constNumber(right)];
     return bit && x !== undefined && y !== undefined
       ? [signedReading(typeScriptBitOp(k, x, y))]
       : [];
   }
   const as = lv !== undefined ? [numberReading(lv)] : readingsOfNode(left, sourceFile, w);
-  const bs = rv !== undefined ? [numberReading(rv)] : readingsOfNode(right, sourceFile, w);
+  const bs =
+    isLiteralOne(right) || rv !== undefined
+      ? [numberReading(rv ?? 1)]
+      : readingsOfNode(right, sourceFile, w);
   w.steps += as.length * bs.length;
   if (w.steps > READING_STEP_LIMIT) {
     w.deps.add('steps');
@@ -3265,7 +3270,8 @@ function binaryReadingsOf(
   const typedPart = (e: Expression) =>
     typedNode(e) || isElementAccessExpression(e) || isPropertyAccessExpression(e);
   const shiftByTypedAmount =
-    (bs.length === 0 || (rv === undefined && containsPart(right, typedPart))) &&
+    (bs.length === 0 ||
+      (!isLiteralOne(right) && rv === undefined && containsPart(right, typedPart))) &&
     (k === SyntaxKind.LessThanLessThanToken || k === SyntaxKind.GreaterThanGreaterThanToken);
   const keepsCongruence = k !== SyntaxKind.GreaterThanGreaterThanToken;
   const withoutNumbers = (x: Reading): boolean =>
@@ -3280,7 +3286,8 @@ function binaryReadingsOf(
     const exact = as.every((x) => !x.tree || exactSigned(x));
     return [exact ? AGREEING : keepsCongruence ? CONGRUENT : UNPROVEN];
   }
-  const typedSide = as.length === 0 ? left : bs.length === 0 ? right : undefined;
+  const typedSide =
+    as.length === 0 ? left : bs.length === 0 && !isLiteralOne(right) ? right : undefined;
   const typedShift = k === SyntaxKind.LessThanLessThanToken || !keepsCongruence;
   if (typedSide !== undefined && !typedShift) {
     const besideTyped = typedSide === left ? bs : as;
