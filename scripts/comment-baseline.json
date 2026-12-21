@@ -13,7 +13,7 @@
   "src/cli/ignore.ts": 41,
   "src/cli/init.ts": 3,
   "src/cli/migrate.test.ts": 25,
-  "src/cli/migrate.ts": 86,
+  "src/cli/migrate.ts": 84,
   "src/cli/paths.ts": 11,
   "src/cli/run.test.ts": 18,
   "src/cli/run.ts": 41,

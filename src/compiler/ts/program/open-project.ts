@@ -5,9 +5,10 @@ import type {
   ModuleResolver,
   Project,
   RawCompilerOptions,
+  Snapshot,
 } from 'typescript/sync';
 import type { InMemoryFile } from './in-memory-program.js';
-import { withSharedApi } from './session.js';
+import { isSharedApi, withSharedApi } from './session.js';
 
 export interface ProjectRequest {
   readonly files: readonly InMemoryFile[];
@@ -25,6 +26,7 @@ export interface Held<Value> {
 export type OpenProject = Held<Project>;
 export type OpenResolver = Held<ModuleResolver>;
 
+const CLOSED = 'This object is closed.';
 const ABANDONED = 'The API that held this object was abandoned; open it again.';
 
 function fileSystemOf(request: ProjectRequest) {
@@ -44,8 +46,9 @@ function createProject(
       : api.createModuleResolver(request.compilerOptions, {
           moduleResolutions: request.resolutions,
         });
+  let snapshot: Snapshot;
   try {
-    const snapshot = api.createSnapshot({
+    snapshot = api.createSnapshot({
       fileSystem: fileSystemOf(request),
       createPrograms: [
         {
@@ -55,29 +58,29 @@ function createProject(
         },
       ],
     });
-    const release = (): void => {
-      try {
-        snapshot.dispose();
-      } finally {
-        resolver?.dispose();
-      }
-    };
-    const project = snapshot.getProject(snapshot.operation.createdPrograms[0].id);
-    if (project === undefined) {
-      release();
-      throw new Error('The snapshot holds no project for its program.');
+  } catch (error) {
+    attempt(() => resolver?.dispose());
+    throw error;
+  }
+  const release = (): void => {
+    try {
+      snapshot.dispose();
+    } finally {
+      resolver?.dispose();
     }
+  };
+  try {
+    const project = snapshot.getProject(snapshot.operation.createdPrograms[0].id);
+    if (project === undefined) throw new Error('The snapshot holds no project for its program.');
     return { project, release };
   } catch (error) {
-    resolver?.dispose();
+    attempt(release);
     throw error;
   }
 }
 
 function releaseWhileShared(api: API, release: () => void): void {
-  withSharedApi((current) => {
-    if (current === api) release();
-  });
+  if (isSharedApi(api)) release();
 }
 
 function held<Value>(api: API, value: Value, release: () => void): Held<Value> {
@@ -85,6 +88,7 @@ function held<Value>(api: API, value: Value, release: () => void): Held<Value> {
   return {
     use: (read) =>
       withSharedApi((current) => {
+        if (closed) throw new Error(CLOSED);
         if (current !== api) throw new Error(ABANDONED);
         return read(value, current);
       }),

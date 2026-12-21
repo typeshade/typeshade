@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ModuleKind, ModuleResolutionKind } from 'typescript/sync';
 import type { Project, RawCompilerOptions } from 'typescript/sync';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { heldSnapshots } from '../../../testing/typescript-api-handles.js';
 import { apiChildProcesses, killApiChildProcesses } from './api-child-processes.js';
 import { openProject, openResolver, withOpenProject, withResolver } from './open-project.js';
@@ -154,6 +154,39 @@ describe('openProject', () => {
     open.close();
     open.close();
     expect(withSharedApi(heldSnapshots)).toBe(0);
+  });
+
+  it('refuses a use after close()', () => {
+    const open = openProject(request);
+    open.close();
+    expect(() => open.use(unresolvedImports)).toThrow('This object is closed.');
+  });
+
+  it('starts no API process when close() follows an abandon', () => {
+    const open = openProject(request);
+    killApiChildProcesses();
+    expect(() => withSharedApi((api) => api.createSourceFile('/dead.ts', 'let x;'))).toThrow();
+    expect(apiChildProcesses()).toHaveLength(0);
+    open.close();
+    expect(apiChildProcesses()).toHaveLength(0);
+  });
+
+  it('disposes the snapshot when the program it made has no project', () => {
+    const dispose = vi.fn();
+    const fake = {
+      dispose,
+      operation: { createdPrograms: [{ id: 'none' }] },
+      getProject: () => undefined,
+    };
+    withSharedApi((api) => {
+      Object.defineProperty(api, 'createSnapshot', { value: () => fake, configurable: true });
+      try {
+        expect(() => openProject(request)).toThrow('The snapshot holds no project');
+      } finally {
+        Reflect.deleteProperty(api, 'createSnapshot');
+      }
+    });
+    expect(dispose).toHaveBeenCalledOnce();
   });
 
   it('refuses a use after its API was abandoned, closes without a throw, and opens again', () => {
