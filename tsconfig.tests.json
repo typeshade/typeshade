@@ -14,7 +14,7 @@
     "verbatimModuleSyntax": false,
     "isolatedModules": false,
     "rootDir": ".",
-    "types": ["node", "@webgpu/types", "bun", "bun-types/vitest"]
+    "types": ["node", "@webgpu/types", "bun-types/vitest"]
   },
   "include": ["src/**/*.ts", "examples/**/*.ts", "scripts/**/*.ts"],
   "exclude": [

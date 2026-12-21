@@ -1,4 +1,4 @@
-import { plugin as bunPlugin } from 'bun';
+import { bun } from './bun-runtime.js';
 
 const SHADE = /\.shade\.ts(\?.*)?$/;
 
@@ -11,11 +11,11 @@ const transformer = (): NonNullable<typeof made> =>
     return plugin;
   }));
 
-bunPlugin({
+bun.plugin({
   name: 'typeshade',
   setup(build) {
     build.onLoad({ filter: SHADE }, async (args) => {
-      const code = await Bun.file(args.path.split('?')[0]!).text();
+      const code = await bun.file(args.path.split('?')[0]!).text();
       const out = await (await transformer()).transform(code, args.path);
       return { contents: out?.code ?? code, loader: 'ts' };
     });

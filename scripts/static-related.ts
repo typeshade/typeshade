@@ -14,6 +14,7 @@ import { join, resolve } from 'node:path';
 import { Reader } from './doc-tests.js';
 import { testGroups } from './test-groups.js';
 import { testFiles } from './test-inventory.js';
+import { bun } from '../src/testing/bun-runtime.js';
 
 const slash = (path: string): string => path.replaceAll('\\', '/');
 
@@ -29,7 +30,7 @@ export function preloadFiles(root: string): string[] {
   const bunfig = join(root, 'bunfig.toml');
   if (existsSync(bunfig)) {
     const preload = (
-      Bun.TOML.parse(readFileSync(bunfig, 'utf8')) as { test?: { preload?: unknown } }
+      bun.TOML.parse(readFileSync(bunfig, 'utf8')) as { test?: { preload?: unknown } }
     ).test?.preload;
     if (preload !== undefined) {
       if (!Array.isArray(preload) || !preload.every((file) => typeof file === 'string'))
