@@ -209,10 +209,11 @@ describe('the file that F12 opens', () => {
     expect(readFileSync(SHIPPED, 'utf8')).not.toContain(REFERENCE_LINE);
   });
 
-  it('shows no diagnostic to TypeScript with its default library and no type packages', () => {
+  it('shows no diagnostic to TypeScript with noLib and no type packages', () => {
     const fileName = '/ext/lib.typeshade.d.ts';
     const options: ts.CompilerOptions = {
       target: ts.ScriptTarget.ES2020,
+      noLib: true,
       types: [],
       noEmit: true,
     };

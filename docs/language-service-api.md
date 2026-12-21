@@ -1174,6 +1174,10 @@ The ambient file, for either adapter (change 0143):
   `Math` and `console` again; with the line the file shows no diagnostic. `SHADE_DTS` and
   `dist/shade.d.ts` do not hold the line, because it turns off the default library for every
   program that includes the file.
+- TypeScript 6.0.3 no longer reads that line. So the host also writes a `tsconfig.json` beside
+  the file, with `{"compilerOptions":{"noLib":true,"types":[]},"files":["lib.typeshade.d.ts"]}`
+  (the file's own name). With `noLib` and no type packages the file shows no diagnostic on
+  TypeScript 5.6 and 6.0 (amendment 8 of change 0201).
 - A host that reads the file from disk compares its text with `AMBIENT_LIB_FILE_TEXT` at start.
   When they are equal, it passes both options. When they differ, it passes neither and logs the
   mismatch, because a location in a file of another text lands on the wrong line.
