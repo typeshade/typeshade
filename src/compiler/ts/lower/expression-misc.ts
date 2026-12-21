@@ -27,6 +27,12 @@ import { absentLiteral, absentOf, isOptional, optionalInner, presentOf } from '.
 import { convertOptional, lowerOptionalInitializer, refuseOptionalUse } from './optional-values.js';
 import { functionTypeOf, shapeOf } from './function-types.js';
 import type { FunctionShape } from './function-types.js';
+import {
+  optionalForDefault,
+  takenArguments,
+  valueOrDefault,
+  type ElasticShape,
+} from './omitted-arguments.js';
 
 function wantsContext(value: Expr, want: ShaderType | undefined): boolean {
   return (
@@ -48,6 +54,7 @@ export function lowerUserCall(
     readonly shown?: string;
     readonly lowered?: readonly Expr[];
     readonly written?: readonly ts.Expression[];
+    readonly shape?: ElasticShape;
   } = {},
 ): Expr | undefined {
   const leading = opts.leading ?? [];
@@ -77,7 +84,16 @@ export function lowerUserCall(
     return undefined;
   }
   if (!scope.calleeReady(decl, node, sourceFile, diagnostics)) return undefined;
-  const written = opts.written ?? node.arguments ?? [];
+  const handed = opts.shape ?? handedShapeOf(node, scope, sourceFile);
+  const written = takenArguments(
+    opts.written ?? node.arguments ?? [],
+    decl.params.length - leading.length,
+    handed,
+    shown,
+    sourceFile,
+    diagnostics,
+  );
+  if (written === undefined) return undefined;
   const args: Expr[] = [...leading];
   if (opts.lowered !== undefined) {
     for (const [i, value] of opts.lowered.entries()) {
@@ -101,22 +117,27 @@ export function lowerUserCall(
         args.push(place);
         continue;
       }
+      const optionalHeld = optionalForDefault(arg, decl, leading.length + i, scope);
       const lowered = scope.lower.expression(
         arg,
         sourceFile,
         scope,
         diagnostics,
-        decl.params[leading.length + i]?.type,
+        optionalHeld ?? decl.params[leading.length + i]?.type,
       );
       if (!lowered) return undefined;
-      args.push(lowered);
+      const chosen =
+        optionalHeld === undefined
+          ? lowered
+          : valueOrDefault(lowered, param!.type, decl, leading.length + i, scope);
+      if (chosen === undefined) return undefined;
+      args.push(chosen);
     }
   }
   const supplied = args.length;
   let broken = false;
   const owner = scope.owner();
   // Implements: Rule 8.18
-  const handed = handedShapeOf(node, scope, sourceFile);
   for (let i = args.length; i < decl.params.length; i++) {
     const filled =
       paramDefault(decl, i, (n) => scope.structByName(n)) ??

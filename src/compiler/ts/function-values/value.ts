@@ -7,6 +7,7 @@ import type { LoweringScope } from '../context.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { resultCopyOf } from '../use-inference.js';
 import { lowerUserCall } from '../lower/expression-misc.js';
+import { refuseShortRestCall } from '../lower/omitted-arguments.js';
 import { functionValueSignature, functionValueT, type FunctionSignature } from './registry.js';
 import { zeroOfInner } from '../optional/values.js';
 import { heldCaptureValues, type HeldCaptures } from './captured.js';
@@ -87,6 +88,12 @@ export function heldMemberCalls(
       scope.resolveCallee(name) ??
       forwardDeclaration(name, functionValueCaptures(sourceFile, structName, name), signature),
   );
+  if (signature.rest !== undefined) {
+    for (const [i, decl] of decls.entries()) {
+      const captured = (layout.of.get(names[i]!) ?? []).length;
+      if (refuseShortRestCall(node, decl, captured, sourceFile, diagnostics)) return undefined;
+    }
+  }
   const calls: Expr[] = [];
   for (const [i, decl] of decls.entries()) {
     if (decl === undefined) return undefined;
@@ -108,7 +115,7 @@ export function heldMemberCalls(
       sourceFile,
       scope,
       i === 0 ? diagnostics : [],
-      { shown: decl.name, ...(leading.length > 0 ? { leading } : {}) },
+      { shown: decl.name, shape: signature, ...(leading.length > 0 ? { leading } : {}) },
     );
     if (call === undefined) return undefined;
     calls.push(call);
