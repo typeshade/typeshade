@@ -15,15 +15,10 @@ import type {
 import {
   isArrowFunction,
   isBlock,
-  isClassDeclaration,
   isConstructorDeclaration,
-  isFunctionDeclaration,
   isFunctionLike,
   isIdentifier,
-  isInterfaceDeclaration,
   isSetAccessorDeclaration,
-  isTypeAliasDeclaration,
-  isTypeLiteralNode,
   isVariableStatement,
 } from 'typescript/ast/is';
 import type {
@@ -58,22 +53,19 @@ import { widthCopyFor, type WidthCopy } from './function/implicit-copies.js';
 import { takesTypeArguments, typeParameterOrder } from './inferred-widths.js';
 import { hostExportedDeclarations } from '../host-exports.js';
 import { kernelSourceNames } from '../kernel-loops.js';
-import { isMixinDeclaration } from '../mixins.js';
 import {
   eachNamespaceStatement,
-  namespaceMemberName,
   recordLocalFunction,
   recordNamespaceFunction,
   recordTemplateInstance,
-  refuseNamespaceStatement,
   writtenFunctionOf,
 } from '../namespaces.js';
 import { logicalTypeKey as typeKey } from '../optional.js';
-import { isVarStatement, refusalWithin } from '../semantic.js';
+import { refusalWithin } from '../semantic.js';
 import { isAsyncOrGenerator } from '../semantic/async-generator.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { spanOf } from '../span.js';
-import { stageCallOf, stageCallOfFunction } from '../stage-call.js';
+import { stageCallOfFunction } from '../stage-call.js';
 import {
   declaredFunctionName,
   holderOf,
@@ -153,7 +145,7 @@ import {
 import { bodyReturnsAbsence } from './optional-values.js';
 import { recordParamDefaults } from './param-defaults.js';
 import { sayInherited } from './function/say-inherited.js';
-import { isNamespaceConst } from './function/namespace-names.js';
+import { namespaceFunctionsOf } from './function/namespace-functions.js';
 import { errorsOf } from './function/errors-of.js';
 import { lowerConciseBody } from './function/concise-body.js';
 import { writtenModuleNames } from './function/written-module-names.js';
@@ -186,27 +178,7 @@ export function lowerSourceFunctions(
   overrides: readonly OverrideDecl[] = [],
   vars: readonly ModuleVarDecl[] = [],
 ): FuncDecl[] {
-  const decls: { node: DeclaredFunction; name?: string; irName?: string; prefix: string }[] = [];
-  eachNamespaceStatement(sourceFile.statements, sourceFile, diagnostics, (stmt, prefix) => {
-    const node = stageCallOf(stmt)?.fn ?? (isFunctionDeclaration(stmt) ? stmt : undefined);
-    if (node === undefined) {
-      if (
-        prefix !== '' &&
-        !isNamespaceConst(stmt) &&
-        !isClassDeclaration(stmt) &&
-        !isInterfaceDeclaration(stmt) &&
-        !(isTypeAliasDeclaration(stmt) && isTypeLiteralNode(stmt.type)) &&
-        !(isVariableStatement(stmt) && isVarStatement(stmt))
-      ) {
-        refuseNamespaceStatement(stmt, prefix, sourceFile, diagnostics);
-      }
-      return;
-    }
-    if (isFunctionDeclaration(node) && isMixinDeclaration(node)) return;
-    const name = declaredFunctionName(node)?.text;
-    const irName = prefix === '' ? undefined : namespaceMemberName(prefix, name ?? '');
-    decls.push({ node, name, irName, prefix });
-  });
+  const decls = namespaceFunctionsOf(sourceFile, diagnostics);
   const implemented = new Set<string>();
   for (const { node, name, irName } of decls)
     if (node.body && name !== undefined) implemented.add(irName ?? name);

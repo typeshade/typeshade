@@ -4,12 +4,12 @@ import { withOpenProject } from '../compiler/ts/program/open-project.js';
 
 export interface TscDiagnostic {
   readonly code: number;
-  readonly fileName?: string;
-  readonly line?: number;
+  readonly fileName?: string | undefined;
+  readonly line?: number | undefined;
   readonly message: string;
 }
 
-function describeDiagnostic(diagnostic: Diagnostic): TscDiagnostic {
+export function describeDiagnostic(diagnostic: Diagnostic): TscDiagnostic {
   return {
     code: diagnostic.code,
     fileName: diagnostic.fileName,

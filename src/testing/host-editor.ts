@@ -1,10 +1,10 @@
-import { flattenDiagnosticMessage, SymbolFlags } from 'typescript/sync';
+import { SymbolFlags } from 'typescript/sync';
 import type { JSDocTagInfo } from 'typescript/sync';
 import { withOpenProject, type ProjectRequest } from '../compiler/ts/program/open-project.js';
 import { LanguageSession } from '../language-service/session/language-session.js';
 import { ProgramView } from '../language-service/session/program-view.js';
 import { quickInfoAt } from '../language-service/quick-info/quick-info.js';
-import type { TscDiagnostic } from './tsc-diagnostics.js';
+import { describeDiagnostic, type TscDiagnostic } from './tsc-diagnostics.js';
 
 export interface HostQuickInfo {
   readonly display: string;
@@ -27,12 +27,7 @@ export function withHostEditor<T>(request: ProjectRequest, use: (editor: HostEdi
         [
           ...program.getSyntacticDiagnostics(fileName),
           ...program.getSemanticDiagnostics(fileName),
-        ].map((d) => ({
-          code: d.code,
-          fileName: d.fileName,
-          line: d.startPosition === undefined ? undefined : d.startPosition.line + 1,
-          message: flattenDiagnosticMessage(d, ' '),
-        })),
+        ].map(describeDiagnostic),
       quickInfoAt: (fileName, offset) => {
         const sourceFile = program.getSourceFile(fileName);
         if (sourceFile === undefined) return undefined;

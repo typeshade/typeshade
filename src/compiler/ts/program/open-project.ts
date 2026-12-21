@@ -15,7 +15,7 @@ export interface ProjectRequest {
   readonly rootFiles?: readonly string[];
   readonly compilerOptions: RawCompilerOptions;
   readonly disk: 'unread' | 'read' | { readonly readExcept: readonly string[] };
-  readonly resolutions?: ModuleResolutionSpec;
+  readonly resolutions?: ModuleResolutionSpec | undefined;
 }
 
 export interface Held<Value> {
