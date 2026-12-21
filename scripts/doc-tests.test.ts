@@ -130,7 +130,7 @@ describe('conservative inputs for code-change selection', () => {
 
   it('leaves ordinary local modules and test API imports to bun test', () => {
     const root = fixture(
-      'import { expect } from "vitest"; import { it } from "bun:test"; import { value } from "./pure.js";',
+      'import { expect, it } from "bun:test"; import { value } from "./pure.js";',
       {
         'src/pure.ts':
           'import { basename } from "node:path"; export const value = basename("a/b");',
@@ -138,6 +138,11 @@ describe('conservative inputs for code-change selection', () => {
     );
     expect(reason(root)).toBeUndefined();
     expect(reason(root, false)).toBeUndefined();
+  });
+
+  it('treats an import of vitest as a package, since no vitest is installed', () => {
+    const root = fixture('import { expect, it } from "vitest";');
+    expect(reason(root)).toEqual({ kind: 'package', specifier: 'vitest' });
   });
 
   it('exposes the conservative mode without changing default callers', () => {
