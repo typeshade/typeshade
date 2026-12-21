@@ -5,7 +5,7 @@
 // hide a newer version's break and still look green. The known members on each side are held
 // here (AGENTS.md#gate-discipline: the instrument must see what it is known to see).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { classify } from './typescript-tests.js';
 
 const kinds = new Map(classify().map((t) => [t.file, t.reason?.kind]));
@@ -34,7 +34,7 @@ describe('the TypeScript legs run the tests that can load TypeScript', () => {
       expect(kinds.get(file), file).toBeUndefined();
   });
 
-  it('reads every test file vitest runs, itself included', () => {
+  it('reads every test file bun test runs, itself included', () => {
     expect(kinds.has('scripts/typescript-tests.test.ts')).toBe(true);
     expect(kinds.size).toBeGreaterThan(300);
   });

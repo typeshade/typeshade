@@ -6,7 +6,7 @@
 // Only the examples whose result is simple have one, as `reference.ts` is optional (O5).
 //
 // The only import is `../_compare.ts`, which has none, so a gate can read this file under Bun and
-// the test under Vitest.
+// the test under `bun test`.
 
 import { compareParts, type Expected, type Outputs, type Tolerance } from '../_compare.js';
 

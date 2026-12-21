@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { residentState } from '../../core/resident.js';
 import { fakeGl } from '../../rhi/webgl2-fake-gl.js';
 import { array } from '../../runtime.js';

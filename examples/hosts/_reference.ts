@@ -8,7 +8,7 @@
 // same numbers (AGENTS.md#gate-discipline, one authority).
 //
 // The only import is `../_compare.ts`, which has none: the gate reads this file under Bun, and the
-// test under Vitest.
+// test under `bun test`.
 
 import { compareParts, type Outputs } from '../_compare.js';
 

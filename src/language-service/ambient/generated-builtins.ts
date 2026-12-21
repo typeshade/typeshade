@@ -20,7 +20,7 @@ export const GENERATED = new Map(
 
 function documented(statement: string, row?: CoreDefRow): string[] {
   const signature = parseFunctionSignature(statement);
-  const doc = renderTsDoc(functionDocParts(signature, remarksOfDeclaration(signature, row)));
+  const doc = renderTsDoc(functionDocParts(signature, remarksOfDeclaration(signature, row), row));
   return [...doc.split('\n'), ...layoutSignature(signature, statement).split('\n')];
 }
 

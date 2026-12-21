@@ -1,6 +1,6 @@
 // Verifies: Rule 11.27 (docs/language-design.md; traced in reqs/).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from '../../compiler/ts/compile.js';
 import type { Expr, ModuleDecl } from '../ir/index.js';
 import { f32T } from '../ir/index.js';

@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { fn, Let, Var, If, Return, f32, f32T } from './index.js';
 import { emitFunc } from '../backends/wgsl.js';
 

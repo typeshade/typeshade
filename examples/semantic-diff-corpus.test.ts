@@ -18,7 +18,7 @@
 // The independent authority above this is _emit-obfuscate-gate.spec.ts, which draws
 // the plain and obfuscated emits on real Tint + ANGLE and compares the pixels.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { examples } from './index.js';
 import { isSemanticallyEqual, semanticDiff } from '../src/index.js';
 import { mangleModule } from '../src/core/passes/mangle.js';

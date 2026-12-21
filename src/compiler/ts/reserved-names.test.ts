@@ -1,6 +1,6 @@
 // Verifies: Rule 3.2, Rule 3.3, Rule 3.4, Rule 12.3 (docs/language-design.md; traced in reqs/).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from './compile.js';
 import { compileTsSource } from './source-file.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
@@ -74,7 +74,7 @@ export function local(x: f32): f32 {
     const service = createTypeshadeLanguageService();
     service.openDocument('/names.shade.ts', source);
     expect(service.getDiagnostics('/names.shade.ts')).toEqual([]);
-    expect(service.getCompiledOutput('/names.shade.ts', 'wgsl')!.text).toBe(result.wgsl);
+    expect<unknown>(service.getCompiledOutput('/names.shade.ts', 'wgsl')!.text).toBe(result.wgsl);
   });
 
   it('rewrites module constants, constant expressions, module vars and their references', () => {

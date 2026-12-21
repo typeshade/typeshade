@@ -5,7 +5,7 @@
 // non-matches are untouched, and the no-change case returns the SAME
 // FuncDecl reference.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { renameVarrefsInFunc } from './rename-varrefs.js';
 import type { Expr, FuncDecl, Stmt } from '../ir/nodes.js';
 

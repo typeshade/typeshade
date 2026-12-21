@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { createContextFromSources } from '../scripts/code-shape/context.js';
 import { layer, layerSignal, summariseLayer } from '../scripts/code-shape/layer.js';
 

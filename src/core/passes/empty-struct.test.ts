@@ -1,5 +1,5 @@
 // Verifies: Rule 8.9, Rule 8.21 (docs/language-design.md; traced in reqs/).
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from '../../compiler/ts/compile.js';
 import { lowerEmptyStructs } from './empty-struct.js';
 import { lowerForBackend } from '../emit.js';

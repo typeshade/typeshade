@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { WGSL_SPEC_DESCRIPTIONS } from '../../wgsl-spec/descriptions.js';
 import { matchOverload } from './match-overload.js';
 import { supportedRemarksForms } from './supported-forms.js';

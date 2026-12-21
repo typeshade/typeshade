@@ -1,6 +1,6 @@
 // Verifies: Rule 5.1 (docs/language-design.md; traced in reqs/).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { emitModuleAt } from '../../core/backends/wgsl.js';
 import { compile } from './compile.js';
 import { checkedEditCompiles } from './abstract-const.js';
@@ -2611,7 +2611,7 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
     edits: readonly (readonly [string, string])[],
     value: number,
   ): void => {
-    expect(both(source)).toEqual(expected);
+    expect<unknown>(both(source)).toEqual(expected);
     let fixed = source;
     for (const [from, to] of edits) {
       expect(fixed).toContain(from);

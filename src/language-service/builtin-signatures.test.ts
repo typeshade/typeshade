@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { COREDEF } from '../core/builtins/coredef.js';
 import type { CoreDefRow } from '../core/builtins/coredef-types.js';
 import { SHADE_DTS } from './ambient.js';

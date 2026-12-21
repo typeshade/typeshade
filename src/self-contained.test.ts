@@ -58,7 +58,7 @@
 // asking about a tree the mirror consumer never receives. Tracked is exactly the right set:
 // a submodule checkout contains the tracked files and nothing else.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { dirname, isAbsolute, relative, resolve } from 'node:path';

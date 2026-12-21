@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { emitGlslModule } from './glsl.js';
 import { keepHelpers } from '../testing/keep-helpers.js';
 import { f32T } from '../ir/index.js';

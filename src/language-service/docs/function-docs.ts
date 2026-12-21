@@ -61,9 +61,9 @@ export const FUNCTION_DOCS: Readonly<Record<string, string>> = {
   quantizeToF16:
     'Rounds `e` to what an IEEE-754 binary16 can hold and returns it as an `f32`, so a shader can see the precision an f16 pipeline would give it without the `shader-f16` extension. Takes an `f32` or a float vector. GLSL ES 3.00 has no such builtin, so it is spelled as a `packHalf2x16`/`unpackHalf2x16` round trip, whose rounding of an exact half that spec does not pin.',
   pack4x8unorm:
-    'Packs a `vec4` of values in [0, 1] into the four bytes of a `u32`, component 0 in the low byte. Hand-inlined on GLSL ES 3.00, which has no `packUnorm4x8` (that is ES 3.10).',
+    'Packs the `vec4` `e` of values in [0, 1] into the four bytes of a `u32`, component 0 in the low byte. Hand-inlined on GLSL ES 3.00, which has no `packUnorm4x8` (that is ES 3.10).',
   atomicCompareExchangeWeak:
-    'Stores the third argument into the atomic location only when it holds the second, as one indivisible step. Answers a struct: `old_value` is what the location held before the call and `exchanged` says whether the store happened. WGSL gives that struct no writable name, so bind the result with `const` and read its fields.',
+    'Stores `value` into `location` only when `location` holds `compare`, as one indivisible step, but the store can fail even then. Answers a struct: `old_value` is what `location` held before the call and `exchanged` says whether the store happened, so read `exchanged`. WGSL gives that struct no writable name, so bind the result with `const` and read its fields.',
   textureBarrier:
     'Holds every invocation of the workgroup until all have arrived, ordering their writes to the TEXTURE address space. A statement, in a compute entry or a function it calls, in uniform control flow; not supported yet on the WebGL2 tier, where an entry that reaches a texture does not run as the pass program (Rule 8.24). Part of the `readonly_and_readwrite_storage_textures` WGSL language feature that `reflect().requiredLanguageFeatures` reports.',
   workgroupUniformLoad:
@@ -73,35 +73,35 @@ export const FUNCTION_DOCS: Readonly<Record<string, string>> = {
   dot4I8Packed:
     'Reads both `u32` arguments as four SIGNED bytes and sums the four products into an `i32`, wrapping at 32 bits. Not supported yet on the WebGL2 tier, like `dot4U8Packed`.',
   pack4xU8:
-    'Packs the low byte of each component of a `vec4u` into a `u32`, component 0 in the low byte. A component that does not fit is TRUNCATED, not clamped; `pack4xU8Clamp` saturates instead. Not supported yet on the WebGL2 tier.',
+    'Packs the low byte of each component of the `vec4u` `e` into a `u32`, component 0 in the low byte. A component that does not fit is TRUNCATED, not clamped; `pack4xU8Clamp` saturates instead. Not supported yet on the WebGL2 tier.',
   pack4xI8:
-    'Packs the low byte of each component of a `vec4i` into a `u32`, four bytes in a word. The result is unsigned even though the components are not; a component that does not fit is TRUNCATED, where `pack4xI8Clamp` saturates. Not supported yet on the WebGL2 tier.',
+    'Packs the low byte of each component of the `vec4i` `e` into a `u32`, four bytes in a word. The result is unsigned even though the components are not; a component that does not fit is TRUNCATED, where `pack4xI8Clamp` saturates. Not supported yet on the WebGL2 tier.',
   pack4xU8Clamp:
-    'Packs a `vec4u` into a `u32` as four bytes, clamping each component into [0, 255] first. Not supported yet on the WebGL2 tier.',
+    'Packs the `vec4u` `e` into a `u32` as four bytes, clamping each component into [0, 255] first. Not supported yet on the WebGL2 tier.',
   pack4xI8Clamp:
-    'Packs a `vec4i` into a `u32` as four bytes, clamping each component into [-128, 127] first. The result is unsigned because it is a word of bytes, not a number with a sign. Not supported yet on the WebGL2 tier.',
+    'Packs the `vec4i` `e` into a `u32` as four bytes, clamping each component into [-128, 127] first. The result is unsigned because it is a word of bytes, not a number with a sign. Not supported yet on the WebGL2 tier.',
   unpack4xU8:
-    'Unpacks the four bytes of a `u32` into a `vec4u`, the low byte into component 0. The inverse of `pack4xU8`. Not supported yet on the WebGL2 tier.',
+    'Unpacks the four bytes of the `u32` `e` into a `vec4u`, the low byte into component 0. The inverse of `pack4xU8`. Not supported yet on the WebGL2 tier.',
   unpack4xI8:
-    'Unpacks the four bytes of a `u32` into a `vec4i`, sign-extending each byte, the low byte into component 0. The inverse of `pack4xI8`. Not supported yet on the WebGL2 tier.',
+    'Unpacks the four bytes of the `u32` `e` into a `vec4i`, sign-extending each byte, the low byte into component 0. The inverse of `pack4xI8`. Not supported yet on the WebGL2 tier.',
   pack4x8snorm:
-    'Packs a `vec4` of values in [-1, 1] into the four bytes of a `u32` as signed bytes, component 0 in the low byte. Hand-inlined on GLSL ES 3.00, which has no `packSnorm4x8` (that is ES 3.10).',
+    'Packs the `vec4` `e` of values in [-1, 1] into the four bytes of a `u32` as signed bytes, component 0 in the low byte. Hand-inlined on GLSL ES 3.00, which has no `packSnorm4x8` (that is ES 3.10).',
   unpack4x8unorm:
-    'Unpacks the four bytes of a `u32` into a `vec4` of values in [0, 1], the low byte into component 0. The inverse of `pack4x8unorm`.',
+    'Unpacks the four bytes of the `u32` `e` into a `vec4` of values in [0, 1], the low byte into component 0. The inverse of `pack4x8unorm`.',
   unpack4x8snorm:
-    'Unpacks the four bytes of a `u32` into a `vec4` of values in [-1, 1], reading each as a signed byte, the low byte into component 0. The inverse of `pack4x8snorm`.',
+    'Unpacks the four bytes of the `u32` `e` into a `vec4` of values in [-1, 1], reading each as a signed byte, the low byte into component 0. The inverse of `pack4x8snorm`.',
   pack2x16float:
-    'Packs a `vec2` into two IEEE-754 binary16 halves of a `u32`, component 0 in the low 16 bits. `packHalf2x16` on GLSL ES 3.00.',
+    'Packs the `vec2` `e` into two IEEE-754 binary16 halves of a `u32`, component 0 in the low 16 bits. `packHalf2x16` on GLSL ES 3.00.',
   pack2x16unorm:
-    'Packs a `vec2` of values in [0, 1] into two 16-bit halves of a `u32`, component 0 in the low 16 bits. `packUnorm2x16` on GLSL ES 3.00.',
+    'Packs the `vec2` `e` of values in [0, 1] into two 16-bit halves of a `u32`, component 0 in the low 16 bits. `packUnorm2x16` on GLSL ES 3.00.',
   pack2x16snorm:
-    'Packs a `vec2` of values in [-1, 1] into two signed 16-bit halves of a `u32`, component 0 in the low 16 bits. `packSnorm2x16` on GLSL ES 3.00.',
+    'Packs the `vec2` `e` of values in [-1, 1] into two signed 16-bit halves of a `u32`, component 0 in the low 16 bits. `packSnorm2x16` on GLSL ES 3.00.',
   unpack2x16float:
-    'Unpacks the two binary16 halves of a `u32` into a `vec2`, the low 16 bits into component 0. `unpackHalf2x16` on GLSL ES 3.00.',
+    'Unpacks the two binary16 halves of the `u32` `e` into a `vec2`, the low 16 bits into component 0. `unpackHalf2x16` on GLSL ES 3.00.',
   unpack2x16unorm:
-    'Unpacks the two 16-bit halves of a `u32` into a `vec2` of values in [0, 1], the low 16 bits into component 0. `unpackUnorm2x16` on GLSL ES 3.00.',
+    'Unpacks the two 16-bit halves of the `u32` `e` into a `vec2` of values in [0, 1], the low 16 bits into component 0. `unpackUnorm2x16` on GLSL ES 3.00.',
   unpack2x16snorm:
-    'Unpacks the two signed 16-bit halves of a `u32` into a `vec2` of values in [-1, 1], the low 16 bits into component 0. `unpackSnorm2x16` on GLSL ES 3.00.',
+    'Unpacks the two signed 16-bit halves of the `u32` `e` into a `vec2` of values in [-1, 1], the low 16 bits into component 0. `unpackSnorm2x16` on GLSL ES 3.00.',
   bitcast:
     'Reads the same 32 bits as another type, each component of a vector the same way: `bitcast<u32>(x)` on an `f32`, `bitcast<f32>(x)` on a `u32`, `bitcast<vec4u>(v)` on a `vec4` and `bitcast<vec4>(w)` on a `vec4u`, `floatBitsToUint` / `uintBitsToFloat` on GLSL ES 3.00. It reinterprets, it does not convert; `u32(x)` is the conversion. A NaN or subnormal bit pattern has no portable answer, so keep an integer word in a `storage<array<u32>>` or `storage<array<vec4u>>` binding, not in the bits of an `f32`.',
   countOneBits:
@@ -171,29 +171,29 @@ export const FUNCTION_DOCS: Readonly<Record<string, string>> = {
   textureNumLayers:
     'Returns the number of layers of a `texture_2d_array` or a `texture_cube_array` as a `u32`. A texture with no layers is refused.',
   atomicLoad:
-    'Reads the value of an `atomic<u32>` or `atomic<i32>` location in a read-write storage binding (`atomicLoad(bins[i])`). Compiles to `atomicLoad(&bins[i])` on WGSL; its GLSL lowering is not supported yet (Rule 10.5), so a module using it emits WGSL alone. The CPU oracle runs invocations in order and reads the location.',
+    'Reads the value of `location`, an `atomic<u32>` or `atomic<i32>` in a workgroup variable or a read-write storage binding (`atomicLoad(bins[i])`). Compiles to `atomicLoad(&bins[i])` on WGSL; its GLSL lowering is not supported yet (Rule 10.5), so a module using it emits WGSL alone. The CPU oracle runs invocations in order and reads the location.',
   atomicStore:
-    'Writes `value` to an atomic location in a read-write storage binding (`atomicStore(bins[i], 0)`); returns nothing. Compiles to `atomicStore(&bins[i], v)` on WGSL; the GLSL lowering in a render entry is not supported yet (Rule 10.5), and a `@compute` entry that reaches no texture runs on WebGL2 as its pass program (Rule 8.24, Rule 11.8).',
+    'Writes `value` to `location`, an atomic in a workgroup variable or a read-write storage binding (`atomicStore(bins[i], 0)`); returns nothing. Compiles to `atomicStore(&bins[i], v)` on WGSL; the GLSL lowering in a render entry is not supported yet (Rule 10.5), and a `@compute` entry that reaches no texture runs on WebGL2 as its pass program (Rule 8.24, Rule 11.8).',
   atomicStoreMax:
-    'Stores the larger of an `atomic<vec2u>` element and `value` (`atomicStoreMax(vis[i], vec2u(low, high))`), comparing `(y << 32) | x` as an unsigned 64-bit number; returns nothing. The result does not depend on the order of the invocations. Compiles to `atomicStoreMax(&vis[i], v)` under `enable atomic_vec2u_min_max;`, which the type turns on; it runs on WebGPU where the device has the `atomic-vec2u-min-max` feature and on the CPU tier; a device without the feature, and WebGL2, are not supported yet (change 0194).',
+    'Stores the larger of the `atomic<vec2u>` `location` and `value` (`atomicStoreMax(vis[i], vec2u(low, high))`), comparing `(y << 32) | x` as an unsigned 64-bit number; returns nothing. The result does not depend on the order of the invocations. Compiles to `atomicStoreMax(&vis[i], v)` under `enable atomic_vec2u_min_max;`, which the type turns on; it runs on WebGPU where the device has the `atomic-vec2u-min-max` feature and on the CPU tier; a device without the feature, and WebGL2, are not supported yet (change 0194).',
   atomicStoreMin:
-    'Stores the smaller of an `atomic<vec2u>` element and `value` (`atomicStoreMin(vis[i], vec2u(low, high))`), comparing `(y << 32) | x` as an unsigned 64-bit number; returns nothing. The result does not depend on the order of the invocations. Compiles to `atomicStoreMin(&vis[i], v)` under `enable atomic_vec2u_min_max;`, which the type turns on; it runs on WebGPU where the device has the `atomic-vec2u-min-max` feature and on the CPU tier; a device without the feature, and WebGL2, are not supported yet (change 0194).',
+    'Stores the smaller of the `atomic<vec2u>` `location` and `value` (`atomicStoreMin(vis[i], vec2u(low, high))`), comparing `(y << 32) | x` as an unsigned 64-bit number; returns nothing. The result does not depend on the order of the invocations. Compiles to `atomicStoreMin(&vis[i], v)` under `enable atomic_vec2u_min_max;`, which the type turns on; it runs on WebGPU where the device has the `atomic-vec2u-min-max` feature and on the CPU tier; a device without the feature, and WebGL2, are not supported yet (change 0194).',
   atomicAdd:
-    'Adds `value` to the atomic location as one indivisible step and returns the value it held before (`atomicAdd(bins[i], 1)`). Wraps at 32 bits. Compiles to `atomicAdd(&bins[i], v)` on WGSL; the GLSL lowering in a render entry is not supported yet (Rule 10.5), and a `@compute` entry that reaches no texture runs on WebGL2 as its pass program (Rule 8.24, Rule 11.8).',
+    'Adds `value` to `location` as one indivisible step and returns the value it held before (`atomicAdd(bins[i], 1)`). Wraps at 32 bits. Compiles to `atomicAdd(&bins[i], v)` on WGSL; the GLSL lowering in a render entry is not supported yet (Rule 10.5), and a `@compute` entry that reaches no texture runs on WebGL2 as its pass program (Rule 8.24, Rule 11.8).',
   atomicSub:
-    'Subtracts `value` from the atomic location as one indivisible step and returns the value it held before. Wraps at 32 bits. Compiles to `atomicSub(&bins[i], v)` on WGSL; the GLSL lowering in a render entry is not supported yet (Rule 10.5), and a `@compute` entry that reaches no texture runs on WebGL2 as its pass program (Rule 8.24, Rule 11.8).',
+    'Subtracts `value` from `location` as one indivisible step and returns the value `location` held before. Wraps at 32 bits. Compiles to `atomicSub(&bins[i], v)` on WGSL; the GLSL lowering in a render entry is not supported yet (Rule 10.5), and a `@compute` entry that reaches no texture runs on WebGL2 as its pass program (Rule 8.24, Rule 11.8).',
   atomicMin:
-    'Stores the smaller of the atomic location and `value` as one indivisible step and returns the value it held before. Compiles to `atomicMin(&bins[i], v)` on WGSL; the GLSL lowering in a render entry is not supported yet (Rule 10.5), and a `@compute` entry that reaches no texture runs on WebGL2 as its pass program (Rule 8.24, Rule 11.8).',
+    'Stores the smaller of `location` and `value` as one indivisible step and returns the value `location` held before. Compiles to `atomicMin(&bins[i], v)` on WGSL; the GLSL lowering in a render entry is not supported yet (Rule 10.5), and a `@compute` entry that reaches no texture runs on WebGL2 as its pass program (Rule 8.24, Rule 11.8).',
   atomicMax:
-    'Stores the larger of the atomic location and `value` as one indivisible step and returns the value it held before. Compiles to `atomicMax(&bins[i], v)` on WGSL; the GLSL lowering in a render entry is not supported yet (Rule 10.5), and a `@compute` entry that reaches no texture runs on WebGL2 as its pass program (Rule 8.24, Rule 11.8).',
+    'Stores the larger of `location` and `value` as one indivisible step and returns the value `location` held before. Compiles to `atomicMax(&bins[i], v)` on WGSL; the GLSL lowering in a render entry is not supported yet (Rule 10.5), and a `@compute` entry that reaches no texture runs on WebGL2 as its pass program (Rule 8.24, Rule 11.8).',
   atomicAnd:
-    'Stores the bitwise AND of the atomic location and `value` as one indivisible step and returns the value it held before. Compiles to `atomicAnd(&bins[i], v)` on WGSL; the GLSL lowering in a render entry is not supported yet (Rule 10.5), and a `@compute` entry that reaches no texture runs on WebGL2 as its pass program (Rule 8.24, Rule 11.8).',
+    'Stores the bitwise AND of `location` and `value` as one indivisible step and returns the value `location` held before. Compiles to `atomicAnd(&bins[i], v)` on WGSL; the GLSL lowering in a render entry is not supported yet (Rule 10.5), and a `@compute` entry that reaches no texture runs on WebGL2 as its pass program (Rule 8.24, Rule 11.8).',
   atomicOr:
-    'Stores the bitwise OR of the atomic location and `value` as one indivisible step and returns the value it held before. Compiles to `atomicOr(&bins[i], v)` on WGSL; the GLSL lowering in a render entry is not supported yet (Rule 10.5), and a `@compute` entry that reaches no texture runs on WebGL2 as its pass program (Rule 8.24, Rule 11.8).',
+    'Stores the bitwise OR of `location` and `value` as one indivisible step and returns the value `location` held before. Compiles to `atomicOr(&bins[i], v)` on WGSL; the GLSL lowering in a render entry is not supported yet (Rule 10.5), and a `@compute` entry that reaches no texture runs on WebGL2 as its pass program (Rule 8.24, Rule 11.8).',
   atomicXor:
-    'Stores the bitwise XOR of the atomic location and `value` as one indivisible step and returns the value it held before. Compiles to `atomicXor(&bins[i], v)` on WGSL; the GLSL lowering in a render entry is not supported yet (Rule 10.5), and a `@compute` entry that reaches no texture runs on WebGL2 as its pass program (Rule 8.24, Rule 11.8).',
+    'Stores the bitwise XOR of `location` and `value` as one indivisible step and returns the value `location` held before. Compiles to `atomicXor(&bins[i], v)` on WGSL; the GLSL lowering in a render entry is not supported yet (Rule 10.5), and a `@compute` entry that reaches no texture runs on WebGL2 as its pass program (Rule 8.24, Rule 11.8).',
   atomicExchange:
-    'Stores `value` in the atomic location as one indivisible step and returns the value it held before. Compiles to `atomicExchange(&bins[i], v)` on WGSL; the GLSL lowering in a render entry is not supported yet (Rule 10.5), and a `@compute` entry that reaches no texture runs on WebGL2 as its pass program (Rule 8.24, Rule 11.8).',
+    'Stores `value` in `location` as one indivisible step and returns the value `location` held before. Compiles to `atomicExchange(&bins[i], v)` on WGSL; the GLSL lowering in a render entry is not supported yet (Rule 10.5), and a `@compute` entry that reaches no texture runs on WebGL2 as its pass program (Rule 8.24, Rule 11.8).',
   workgroupBarrier:
     'Waits until every invocation of the workgroup has reached this line, and makes every write to workgroup memory before it visible to every invocation after it. A statement, in a compute entry or a helper and never inside an `if` or `switch`. On WebGL2 it cuts a phase of the pass program, when the entry reaches no texture (Rule 8.24); the CPU oracle runs the workgroup in lockstep through `dispatch`.',
   storageBarrier:

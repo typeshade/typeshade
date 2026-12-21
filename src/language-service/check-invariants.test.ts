@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { checkDocuments, checkOpenDocument, type CheckDocument } from './check.js';
 import { compile } from '../compiler/ts/compile.js';
 import { relatedSitesOf } from '../compiler/ts/diagnostic.js';

@@ -1,6 +1,6 @@
 // Verifies: Rule 11.11.
 
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'bun:test';
 import { residentState } from '../core/resident.js';
 import { array } from '../runtime.js';
 import { compile } from '../compiler/ts/compile.js';

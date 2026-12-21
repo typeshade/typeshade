@@ -1,6 +1,6 @@
 // The Git-facing runner must validate the index Git will commit, never an unstaged repair.
 // These fixtures use a tiny checker in the index; the runner and Git hooks are real.
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'bun:test';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

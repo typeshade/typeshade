@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { param, vec3fT, vec4fT, vec2fT, module, fn } from './index.js';
 import { emitExpr } from '../backends/wgsl.js';
 import { compileModule } from '../oracle.js';

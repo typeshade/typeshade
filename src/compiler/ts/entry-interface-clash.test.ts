@@ -1,6 +1,6 @@
 // Verifies: Rule 3.2 (docs/language-design.md; traced in reqs/).
 // Verifies: Rule 3.4 (docs/language-design.md; traced in reqs/).
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { bothRefuse, bothTake } from '../../testing/both-halves.js';
 
 const HEADER = '"use typeshade";\n';

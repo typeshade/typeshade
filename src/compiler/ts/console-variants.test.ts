@@ -1,6 +1,6 @@
 // Verifies: Rule 11.9, Rule 11.10, Rule 11.11.
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { packModule } from './pack.js';
 import { hostFace } from './host-face.js';
 import { bothTake } from '../../testing/both-halves.js';

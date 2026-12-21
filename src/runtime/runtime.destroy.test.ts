@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'bun:test';
 import { createRuntime, type Runtime, type RuntimeImpl } from './runtime.js';
 import { createDevice, type Device } from './device.js';
 import { TextureImpl } from './resources.js';

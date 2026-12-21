@@ -3,11 +3,11 @@
 // Verifies: Rule 8.24 (docs/language-design.md; traced in reqs/).
 //
 // The Vite plugin (`typeshade/vite`, change 0009) and `tshc sync`, the two writers of a
-// shader module's host face. Vitest runs on Vite with the plugin in its pipeline
-// (`vitest.config.ts`), so the first case imports a `.shade.ts` the way a host file does and
+// shader module's host face. `bun test` loads the plugin through
+// `src/testing/bun-typeshade-plugin.ts` (a preload of `bunfig.toml`), so the first case imports a `.shade.ts` the way a host file does and
 // calls what it exports; the rest drive the plugin's hook and the command directly.
 
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'bun:test';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { typeshade } from './vite.js';
@@ -21,12 +21,12 @@ const dirs: string[] = [];
 afterAll(() => {
   for (const d of dirs) rmSync(d, { recursive: true, force: true });
 });
-// Each module is written inside this package, under the gitignored `.vitest/`. Since Vitest 5 a
+// Each module is written inside this package, under the gitignored `.bun-test/`. A
 // module imported at run time resolves a bare specifier from its own directory, as Node and a
 // consumer's project do; the generated module imports `typeshade/runtime/internal`, which a
 // directory under the system's temporary folder cannot resolve, and one inside the package
 // resolves by the package's own name.
-const TEMP_ROOT = join(import.meta.dirname, '..', '.vitest');
+const TEMP_ROOT = join(import.meta.dirname, '..', '.bun-test');
 const tempDir = (): string => {
   mkdirSync(TEMP_ROOT, { recursive: true });
   const d = mkdtempSync(join(TEMP_ROOT, 'typeshade-vite-'));
@@ -192,11 +192,11 @@ describe('a host file imports a .shade.ts through the plugin', () => {
       [1, 0.5, 2, 0.25],
     ] as const;
     const oracle = compileModule(compile(TERRAIN).module, { precision: 'f32' });
-    expect(m.height(...args)).toBe(oracle.fns.height!(...(args as unknown as never[])));
+    expect<unknown>(m.height(...args)).toBe(oracle.fns.height!(...(args as unknown as never[])));
     expect(m.K).toBe(0.5);
     // A draw needs a canvas: without one it is refused, as a rejected promise.
     await expect(m.fs()).rejects.toThrow(TypeError);
-    expect(readFileSync(join(dir, 'terrain.shade.typeshade.ts'), 'utf8')).toBe(
+    expect<unknown>(readFileSync(join(dir, 'terrain.shade.typeshade.ts'), 'utf8')).toBe(
       hostFace(TERRAIN, { fileName: file }).view,
     );
     // The default export is the program's manifest (Rule 11.10).
@@ -263,7 +263,7 @@ describe('a .shade.ts that imports another, through the plugin (Rule 3.9)', () =
     writeFileSync(file, APP);
     const m = (await import(/* @vite-ignore */ file)) as { brighten: (x: number) => number };
     expect(m.brighten(2)).toBe(7);
-    expect(readFileSync(join(dir, 'app.shade.typeshade.ts'), 'utf8')).toBe(
+    expect<unknown>(readFileSync(join(dir, 'app.shade.typeshade.ts'), 'utf8')).toBe(
       hostFace(APP, { fileName: file, readDocument: (f) => readFileSync(f, 'utf8') }).view,
     );
   });
@@ -284,7 +284,7 @@ describe('a .shade.ts that imports another, through the plugin (Rule 3.9)', () =
       );
       expect(out?.code).toContain(' as brighten };');
       expect(watched).toEqual([lib.replace(/\\/g, '/')]);
-      expect(readFileSync(join(dir, 'app.shade.typeshade.ts'), 'utf8')).toBe(
+      expect<unknown>(readFileSync(join(dir, 'app.shade.typeshade.ts'), 'utf8')).toBe(
         hostFace(APP, {
           fileName: join(dir, 'app.shade.ts'),
           readDocument: (f) => readFileSync(f, 'utf8'),
@@ -600,7 +600,7 @@ describe('tshc sync', () => {
     expect(a.stdout()).toBe(
       'wrote src/terrain.shade.typeshade.ts\n1 host view written, 0 up to date.\n',
     );
-    expect(files[VIEW]).toBe(hostFace(TERRAIN, { fileName: 'src/terrain.shade.ts' }).view);
+    expect<unknown>(files[VIEW]).toBe(hostFace(TERRAIN, { fileName: 'src/terrain.shade.ts' }).view);
     const b = memoryHost(files);
     expect(runCli(['sync', '--check'], b.host, info)).toBe(0);
     expect(b.stdout()).toBe('1 host view up to date.\n');

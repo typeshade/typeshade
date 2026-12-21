@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { fn, module, vec2, vec4, f32T, u32T, vec2fT, vec4fT, texture2dfT } from './ir/index.js';
 import {
   ioStruct,

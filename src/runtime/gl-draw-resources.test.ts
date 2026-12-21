@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { CPU_MEMORY } from '../core/cpu-texture.js';
 import { kernelQueue } from '../core/resident.js';
 import type { ResidentArrayState } from '../core/resident.js';

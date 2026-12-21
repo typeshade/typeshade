@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { i32T, type Expr } from '../../../ir/index.js';
 import { foldIntLit } from './int-fold.js';
 import { keyOf } from './key.js';

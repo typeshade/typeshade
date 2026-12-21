@@ -11,7 +11,7 @@
 //   3. kind/type agreement for the auto controls: time → f32, resolution →
 //      vec2<f32>, mouse → vec4<f32> (the [x, y, down, used] pointer contract).
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { examples } from './index.js';
 import { reflect } from '../src/index.js';
 

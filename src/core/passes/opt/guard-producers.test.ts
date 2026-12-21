@@ -1,7 +1,7 @@
 // #848: producers before an `if` chain run only on the paths to an arm that reads them. Each
 // case is generic IR; the values are held to the CPU oracle before and after the pass.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { guardProducers } from './guard-producers.js';
 import { fixpoint } from './optimize.js';
 import { compileModule } from '../../oracle.js';

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import type { ShaderType } from '../ir/types.js';
 import { lowerKernel } from './kernel-lower.js';
 import { type KernelProof } from './parallel-loop.js';

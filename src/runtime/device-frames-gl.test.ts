@@ -1,6 +1,8 @@
 // Verifies: Rule 11.8, Rule 11.11.
 
-import { afterAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, describe, expect, it } from 'bun:test';
+import { mock } from 'bun:test';
+import * as glContextModule from '../core/gl-context.js';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -10,9 +12,10 @@ import { CPU_MEMORY, type HasCpuMemory } from '../core/cpu-texture.js';
 import { fakeGl } from '../rhi/webgl2-fake-gl.js';
 import { createDevice } from './device.js';
 
-const gl = vi.hoisted(() => ({ context: null as unknown }));
-vi.mock('../core/gl-context.js', async (original) => ({
-  ...(await original<typeof import('../core/gl-context.js')>()),
+const gl = { context: null as unknown };
+const glContextReal = { ...glContextModule };
+mock.module('../core/gl-context.js', () => ({
+  ...glContextReal,
   glContext: () => gl.context,
 }));
 

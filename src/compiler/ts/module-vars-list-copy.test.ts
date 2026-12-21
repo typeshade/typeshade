@@ -1,5 +1,5 @@
 // Verifies: Rule 5.1 (docs/language-design.md; traced in reqs/).
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { bothTake } from '../../testing/both-halves.js';
 
 const copyOf = (type: string, result: string): string =>

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { bothHalves, bothTake } from '../../testing/both-halves.js';
 import { uninlined } from '../../core/testing/keep-helpers.js';
 import { compileModule } from '../../core/oracle.js';
