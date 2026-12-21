@@ -125,9 +125,9 @@
     "scope:backtest": "bun scripts/scope-backtest.ts",
     "reqs:sync": "bun scripts/reqs-sync.ts",
     "lint": "eslint .",
-    "format": "prettier --write . && bun scripts/semicolons.ts",
-    "format:check": "prettier --check . && bun scripts/semicolons.ts --check",
-    "format:compiler": "prettier --write src/compiler/**/*.ts",
+    "format": "bun fmt && bun scripts/semicolons.ts",
+    "format:check": "bun fmt --check && bun scripts/semicolons.ts --check",
+    "format:compiler": "bun fmt src/compiler",
     "format:semicolons": "bun scripts/semicolons.ts"
   },
   "devDependencies": {
