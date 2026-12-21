@@ -88,7 +88,7 @@ import {
 } from '../use-inference.js';
 import { bindHiddenCaptures } from './function/local-hidden-captures.js';
 import { handedSignatures } from './function/handed-signatures.js';
-import { classSelf } from './function/class-self.js';
+import { classOuterNames, classSelf } from './function/class-self.js';
 import { withoutValueArguments } from '../function-values/arguments.js';
 import { ownLocalParameters, ownMemberParameters } from '../function-values/held-parameters.js';
 import { hiddenCaptures } from './function/hidden-captures.js';
@@ -425,7 +425,7 @@ export function lowerSourceFunctions(
         cf.stub.name,
         new Map([[cf.node, cf.stub]]),
         self,
-        new Map(),
+        classOuterNames(cf, sourceFile),
         lifted,
         saidFor(cf),
       );
