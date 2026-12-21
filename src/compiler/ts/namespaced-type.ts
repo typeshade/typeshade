@@ -43,6 +43,7 @@ function declaresType(
 const isGlobalAugmentation = (stmt: Statement): stmt is ModuleDeclaration =>
   isModuleDeclaration(stmt) &&
   stmt.keyword === SyntaxKind.ModuleKeyword &&
+  (stmt.modifiers?.some((m) => m.kind === SyntaxKind.DeclareKeyword) ?? false) &&
   isIdentifier(stmt.name) &&
   stmt.name.text === 'global';
 
