@@ -1,12 +1,16 @@
 // Verifies: Rule 8.17
-import ts from 'typescript';
+import { ScriptTarget } from 'typescript/ast';
+import { ModuleKind } from 'typescript/sync';
 import { describe, expect, it } from 'vitest';
 import { NO_LIBRARY_WARNING, bothTake } from '../../../testing/both-halves.js';
+import { withSharedApi } from '../program/session.js';
 
 function typescriptValue(source: string): number {
-  const js = ts.transpileModule(source, {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-  }).outputText;
+  const js = withSharedApi((api) =>
+    api.transpileModule(source, {
+      compilerOptions: { module: ModuleKind.CommonJS, target: ScriptTarget.ES2022 },
+    }),
+  ).outputText;
   const exports: Record<string, () => number> = {};
   new Function('exports', 'f32', js)(exports, Math.fround);
   return exports['f']!();

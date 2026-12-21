@@ -1,4 +1,4 @@
-import type ts from 'typescript';
+import type { SourceFile } from 'typescript/ast';
 import type { ClassFunction } from '../class-methods/model.js';
 import { literalClassByName } from '../../object-classes/registry.js';
 import type { LiftedThis } from '../local-functions/captures.js';
@@ -26,7 +26,7 @@ export function classSelf(cf: ClassFunction): LiftedThis | undefined {
 
 export function classOuterNames(
   cf: ClassFunction,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
 ): ReadonlyMap<string, string> {
   return literalClassByName(sourceFile, cf.struct.decl.name)?.localFunctions ?? new Map();
 }
