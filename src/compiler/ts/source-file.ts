@@ -56,7 +56,6 @@ import { lowerCallCycles } from './recursion-lowering.js';
 import { separateModuleVars } from './module-var-names.js';
 import { collectStructs, emittedStructDecls } from './structs/with-shapes.js';
 import type { DeclaredSymbol, LoweredExpression } from './symbols.js';
-import type { SourceSpan } from '../../core/ir/span.js';
 import {
   abstractConstTableOf,
   closeExpressionTable,
@@ -99,6 +98,7 @@ import { calleesAsWritten } from './source-file/callees-as-written.js';
 import { UNKNOWN_NAME_CODES } from './source-file/unknown-name-codes.js';
 import type { CollectedStruct } from './struct-model.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
+import { remapSpans } from './source-file/remap-spans.js';
 
 export type { TsCompilerDiagnostic } from './diagnostic.js';
 
@@ -683,51 +683,6 @@ function markLinkedProjections(
     );
   }
 }
-
-function remapSpans(linked: LinkedProgram, roots: readonly object[]): void {
-  const seen = new WeakSet<object>();
-  const mapSpan = (span: SourceSpan): SourceSpan => {
-    if (span.file !== linked.fileName) return span;
-    const m = linked.map(span.start, span.start + span.length);
-    if (m === undefined) return span;
-    const s = m.file.sourceFile.getLineAndCharacterOfPosition(m.start);
-    const e = m.file.sourceFile.getLineAndCharacterOfPosition(m.end);
-    return {
-      file: m.file.name,
-      start: m.start,
-      length: m.end - m.start,
-      line: s.line,
-      character: s.character,
-      endLine: e.line,
-      endCharacter: e.character,
-    };
-  };
-  const visit = (value: unknown): void => {
-    if (value === null || typeof value !== 'object' || seen.has(value)) return;
-    seen.add(value);
-    if (Array.isArray(value)) {
-      for (const v of value) visit(v);
-      return;
-    }
-    const o = value as Record<string, unknown>;
-    for (const k of Object.keys(o)) {
-      const v = o[k];
-      if ((k === 'span' || k === 'nameSpan') && isSourceSpan(v)) {
-        o[k] = mapSpan(v);
-        continue;
-      }
-      visit(v);
-    }
-  };
-  for (const r of roots) visit(r);
-}
-
-const isSourceSpan = (v: unknown): v is SourceSpan =>
-  typeof v === 'object' &&
-  v !== null &&
-  typeof (v as SourceSpan).file === 'string' &&
-  typeof (v as SourceSpan).start === 'number' &&
-  typeof (v as SourceSpan).length === 'number';
 
 /** Return whether a TypeScript source string opts into TypeShade with the "use typeshade" directive. */
 export function isTypeshadeSource(source: string, fileName = 'check.ts'): boolean {
