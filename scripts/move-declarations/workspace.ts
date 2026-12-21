@@ -1,7 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { basename, join } from 'node:path';
-import { dirname } from 'node:path';
-import { formatText } from '../format-text.js';
+import { join } from 'node:path';
+import { formatAs } from '../format-text.js';
 import { readTexts, trackedPaths } from '../move-purity/git-range.js';
 
 export interface Workspace {
@@ -19,10 +18,6 @@ export function gitWorkspace(root: string): Workspace {
       const full = join(root, path);
       return existsSync(full) ? readFileSync(full, 'utf8') : undefined;
     },
-    format: (path, text) => {
-      let directory = dirname(join(root, path));
-      while (!existsSync(directory)) directory = dirname(directory);
-      return formatText(text, join(directory, basename(path)));
-    },
+    format: (path, text) => formatAs(path, text, root),
   };
 }

@@ -2,7 +2,7 @@
 // convention this repository already follows: a binding whose name starts with `_` is unused
 // on purpose (an `Exact<…>` type assertion, a parameter a callback signature requires).
 //
-// Formatting is Prettier's (`bun run format:check`), and the `;` in shader source is
+// Formatting is `bun fmt`'s (`bun run format:check`), and the `;` in shader source is
 // `bun run format:semicolons`; neither is a lint rule. `*.shade.ts` is shader source, not a
 // TypeScript module (`vec4` is a shader type there, not an import), so it is not linted.
 //

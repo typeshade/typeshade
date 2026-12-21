@@ -13,11 +13,7 @@ const hashesOf = (path: string, text: string): string[] =>
     (unit) => unit.hash,
   );
 
-export async function formatKeepingUnits(
-  workspace: Workspace,
-  path: string,
-  text: string,
-): Promise<Formatted> {
+export function formatKeepingUnits(workspace: Workspace, path: string, text: string): Formatted {
   const result = workspace.format(path, text);
   const before = hashesOf(path, text);
   const after = hashesOf(path, result);

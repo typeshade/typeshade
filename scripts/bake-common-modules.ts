@@ -24,7 +24,7 @@
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { formatText } from './format-text.js';
+import { formatAs } from './format-text.js';
 import { hostFace } from '../src/compiler/ts/host-face.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -65,10 +65,10 @@ function docsOf(sources: readonly string[]): Map<string, string> {
 }
 
 /** The three baked files of a module, as text. Pure: `read` reads the files it names. */
-export async function bakeCommonModule(
+export function bakeCommonModule(
   module: CommonModule,
   read: (file: string) => string | undefined,
-): Promise<{ face: string; view: string; index: string; gl: string | undefined }> {
+): { face: string; view: string; index: string; gl: string | undefined } {
   // The compiler is given the entry by its path from the repository root, and reads the files
   // it imports by the same kind of path: the face carries the entry's name (`fuse.origin`), and
   // a name that held the checkout's absolute path made the bake differ between two machines.
@@ -121,7 +121,7 @@ export async function bakeCommonModule(
   // `index.ts` is checked by `format:check` as every source file is; the generated module and the
   // declarations are not (`.prettierignore`), as a host view is not.
   const indexFile = join(ROOT, module.dir, 'index.ts');
-  const index = formatText(lines.join('\n'), indexFile);
+  const index = formatAs(indexFile, lines.join('\n'), ROOT);
   return {
     face,
     view,
@@ -147,7 +147,7 @@ if (import.meta.main) {
   const check = process.argv.includes('--check');
   let status = 0;
   for (const module of COMMON_MODULES) {
-    const baked = await bakeCommonModule(module, readDisk);
+    const baked = bakeCommonModule(module, readDisk);
     const files = bakedFiles(module);
     for (const key of ['face', 'gl', 'view', 'index'] as const) {
       const current = readDisk(files[key]);

@@ -30,7 +30,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { formatText } from './format-text.js';
+import { formatFiles } from './format-text.js';
 import {
   formatReport,
   loadCorpus,
@@ -279,10 +279,11 @@ function readWeights(path: string): Partial<Weights> {
 
 // Formats with bun fmt because the corpus is checked by `bun run format:check`. A plain
 // JSON.stringify write rewrites every existing case in the diff and hides the appended ones.
-export async function appendCases(path: string, cases: readonly Case[]): Promise<void> {
+export function appendCases(path: string, cases: readonly Case[]): void {
   const raw = JSON.parse(readFileSync(path, 'utf8')) as { cases: unknown[] };
   raw.cases = [...raw.cases, ...cases];
-  writeFileSync(path, formatText(JSON.stringify(raw), path));
+  writeFileSync(path, JSON.stringify(raw));
+  formatFiles(dirname(path), [basename(path)]);
 }
 
 async function collect(repo: string, write: boolean, root: string): Promise<number> {
@@ -299,7 +300,7 @@ async function collect(repo: string, write: boolean, root: string): Promise<numb
   const proposed = proposeFromHistory(root, issues, known);
   process.stdout.write(`${JSON.stringify(proposed, null, 2)}\n`);
   if (write) {
-    await appendCases(CORPUS, proposed);
+    appendCases(CORPUS, proposed);
     process.stderr.write(`scope:backtest: appended ${proposed.length} cases to ${CORPUS}\n`);
   }
   return 0;

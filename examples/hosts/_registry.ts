@@ -14,7 +14,7 @@
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { formatText } from '../../scripts/format-text.js';
+import { formatAs, REPOSITORY_ROOT } from '../../scripts/format-text.js';
 import { exampleText, HOSTS_DIR, SHADE_EXT } from '../_shade.js';
 import type { HostExample } from '../_shared.js';
 import { HOST_ORDER } from './_order.js';
@@ -56,8 +56,8 @@ export function hostExampleRecords(): HostExample[] {
   });
 }
 
-/** The text of `hosts/index.ts`, formatted as Prettier formats the tree. */
-export async function renderHostRegistry(): Promise<string> {
+/** The text of `hosts/index.ts`, formatted as `bun fmt` formats the tree. */
+export function renderHostRegistry(): string {
   const records = hostExampleRecords();
   const text = `// ═══ typeshade examples — the host examples (change 0061) ═══
 //
@@ -75,10 +75,10 @@ import type { HostExample } from '../_shared.js';
  *  kernel calls fused into one dispatch. */
 export const hostExamples: readonly HostExample[] = ${JSON.stringify(records, null, 2)};
 `;
-  return formatText(text, REGISTRY);
+  return formatAs(REGISTRY, text, REPOSITORY_ROOT);
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  writeFileSync(REGISTRY, await renderHostRegistry());
+  writeFileSync(REGISTRY, renderHostRegistry());
   console.log(`wrote ${REGISTRY}`);
 }

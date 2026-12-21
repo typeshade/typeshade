@@ -127,7 +127,6 @@
     "lint": "eslint .",
     "format": "bun fmt && bun scripts/semicolons.ts",
     "format:check": "bun fmt --check && bun scripts/semicolons.ts --check",
-    "format:compiler": "bun fmt src/compiler",
     "format:semicolons": "bun scripts/semicolons.ts"
   },
   "devDependencies": {

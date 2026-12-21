@@ -237,7 +237,7 @@ const matcherBody = Object.entries(matchers)
   .map(([k, v]) => `  ${JSON.stringify(k)}: ${JSON.stringify(v)}`)
   .join(',\n');
 const rowBody = rows.map((r) => `  ${JSON.stringify(r)}`).join(',\n');
-// One row per line, so a re-bake reviews as the rows it moved. Generated: prettier and eslint
+// One row per line, so a re-bake reviews as the rows it moved. Generated: the formatter and eslint
 // leave it alone (`.prettierignore`, the eslint config's ignores).
 writeFileSync(
   OUT,

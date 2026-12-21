@@ -92,7 +92,7 @@ import {
   checkTyped,
   checkWebGl2Only,
   evidenceLabel,
-  format,
+  formatAppendix,
   hatchDocumentsOf,
   hatchSites,
   loadContext,
@@ -392,8 +392,8 @@ describe.skipIf(!sourcesPinned)(
         ).toBe(baked);
       });
 
-      it(`the Appendix C block of ${DESIGN} is the bake of the rows`, async () => {
-        const baked = (await format(renderAppendix(COVERAGE_ROWS), DESIGN)).trim();
+      it(`the Appendix C block of ${DESIGN} is the bake of the rows`, () => {
+        const baked = formatAppendix(renderAppendix(COVERAGE_ROWS), DESIGN).trim();
         const committed = appendixBlock(
           readFileSync(join(REPO, DESIGN), 'utf8').replace(/\r\n/g, '\n'),
         );
