@@ -80,7 +80,7 @@ import {
 import { collectEnables } from './enables.js';
 import { hasModuleReference, linkProgram } from './link.js';
 import type { ImportHooks, LinkedProgram } from './link/types.js';
-import type { ProgramCompile, ProgramOptions } from './source-file/program-types.js';
+import type { LinkedCompile, ProgramCompile, ProgramOptions } from './source-file/program-types.js';
 import { normalizeSourcePath, resolveSpecifierFile } from './specifier.js';
 import { uniformityViolations } from '../../core/passes/uniformity.js';
 import { reasonKey, rewriteDerivatives } from '../../core/passes/derivative-rewrite.js';
@@ -96,6 +96,7 @@ import {
 } from './written-context.js';
 import { uniformityMessage, unreachedMessage } from './source-file/uniformity.js';
 import { calleesAsWritten } from './source-file/callees-as-written.js';
+import { UNKNOWN_NAME_CODES } from './source-file/unknown-name-codes.js';
 import type { CollectedStruct } from './struct-model.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 
@@ -196,12 +197,6 @@ export function compileTsSource(
   return compileTsProgram(source, options).result;
 }
 
-export interface LinkedCompile {
-  readonly linked: LinkedProgram;
-  readonly sourceFile: SourceFile;
-  readonly symbols: readonly DeclaredSymbol[];
-}
-
 const linkedCompiles = new WeakMap<CompileTsSourceResult, LinkedCompile>();
 
 export function linkedCompileOf(result: CompileTsSourceResult): LinkedCompile | undefined {
@@ -275,7 +270,9 @@ function compileOnePass(options: ProgramOptions, sourceFile: SourceFile): Progra
   }
 
   if (hasModuleReference(sourceFile) || (options.roots?.length ?? 0) > 0) {
-    return compileLinked(sourceFile, options, diagnostics);
+    const compiled = compileLinked(sourceFile, options, diagnostics, compileTsProgram);
+    if (compiled.linked !== undefined) linkedCompiles.set(compiled.result, compiled.linked);
+    return compiled;
   }
 
   reportMisplacedDirective(sourceFile, directive, diagnostics);
@@ -453,16 +450,11 @@ function compileOnePass(options: ProgramOptions, sourceFile: SourceFile): Progra
   };
 }
 
-const UNKNOWN_NAME_CODES: ReadonlySet<string> = new Set([
-  TS_CODES.UNKNOWN_FN,
-  TS_CODES.UNKNOWN_TYPE,
-  TS_CODES.UNKNOWN_NAME,
-]);
-
 function compileLinked(
   entry: SourceFile,
   options: ProgramOptions,
   diagnostics: TsCompilerDiagnostic[],
+  compileText: (source: string, options: ProgramOptions) => ProgramCompile,
 ): ProgramCompile {
   const hooks: ImportHooks = {
     ...(options.readDocument ? { readDocument: options.readDocument } : {}),
@@ -514,7 +506,7 @@ function compileLinked(
   const inner = withLinkedOrigin(
     origin,
     () =>
-      compileTsProgram(linked.source, {
+      compileText(linked.source, {
         ...options,
         sourceFile,
         readDocument: undefined,
@@ -582,7 +574,7 @@ function compileLinked(
         : value,
     ),
     ownProgram: (file) =>
-      compileTsProgram(file.sourceFile.text, {
+      compileText(file.sourceFile.text, {
         ...options,
         fileName: file.name,
         sourceFile: undefined,
@@ -645,7 +637,6 @@ function compileLinked(
     expressions,
   };
   const linkedCompile: LinkedCompile = { linked, sourceFile, symbols: inner.symbols };
-  linkedCompiles.set(result, linkedCompile);
   return { result, linked: linkedCompile };
 }
 
