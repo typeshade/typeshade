@@ -154,6 +154,7 @@ import {
 import { arrayLengthParameters, typeArgumentsFor } from './function/type-arguments.js';
 import { settleMadeArray } from './made-array/settle.js';
 import { resourceStructsOf } from './function/resource-structs.js';
+import { InstanceSaid } from './function/instance-said.js';
 import { pushDiag } from './push-diag.js';
 import type { ClassFunction, Receiver } from './class-methods/model.js';
 import { askedBy, registerClassCopy } from './class-methods/model.js';
@@ -923,6 +924,7 @@ export function lowerSourceFunctions(
     );
   };
   const instances = new Map<string, FuncDecl>();
+  const instanceSaid = new InstanceSaid();
   const making: string[] = [];
   const freshName = (base: string): string => {
     let name = base;
@@ -966,7 +968,7 @@ export function lowerSourceFunctions(
         );
         const key = [typed, [...fnAt].join(), ...targets.map((t) => t.fn.name)].join('|');
         const had = instances.get(key);
-        if (had !== undefined) return had;
+        if (had !== undefined) return instanceSaid.deliver(had, diags);
         if (fnAt.size > 0 && making.includes(name)) {
           pushDiag(
             diags,
@@ -983,10 +985,12 @@ export function lowerSourceFunctions(
           targets.length === 0
             ? typed
             : freshName([typed, ...targets.map((t) => t.fn.name)].join('_'));
+        const signatureFrom = diags.length;
         const stub = parseSignature(generic.node, sf, diags, structs, emitted, fnAt);
+        const signatureSaid = diags.slice(signatureFrom);
         if (!stub) {
           refused.add(name);
-          return undefined;
+          return instanceSaid.give(signatureSaid, diagnostics);
         }
         recordTemplateInstance(stub, generic.node);
         const { keys, captures, hidden } = hiddenCaptures(targets, stub, file.captures, scope);
@@ -1085,6 +1089,7 @@ export function lowerSourceFunctions(
         } finally {
           making.pop();
           for (const d of diags.slice(saidBefore)) noteUse(d, node, sf);
+          instanceSaid.keep(stub, [...signatureSaid, ...diags.slice(saidBefore)]);
         }
         return stub;
       }),
@@ -1137,7 +1142,7 @@ export function lowerSourceFunctions(
       ...targets.map((x) => x.fn.name),
     ].join('|');
     const had = localCopies.get(key);
-    if (had !== undefined) return had;
+    if (had !== undefined) return instanceSaid.deliver(had, diags);
     if (making.includes(name)) {
       pushDiag(
         diags,
@@ -1210,6 +1215,7 @@ export function lowerSourceFunctions(
     const declared = writtenFunctionOf(fn.stub);
     if (declared !== undefined) recordLocalFunction(stub, declared);
     making.push(name);
+    const bodyFrom = diags.length;
     try {
       const handed = new Map<string, string>();
       for (const x of targets) {
@@ -1260,6 +1266,7 @@ export function lowerSourceFunctions(
       fillLifted(lifts, sf, diags);
     } finally {
       making.pop();
+      instanceSaid.keep(stub, diags.slice(bodyFrom));
     }
     return stub;
   };
