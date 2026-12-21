@@ -45,24 +45,45 @@ export function takenArguments(
   written: readonly ts.Expression[],
   takes: number,
   shape: ElasticShape | undefined,
+): readonly ts.Expression[] {
+  return isElastic(shape) && written.length > takes ? written.slice(0, takes) : written;
+}
+
+const isLiteral = (x: ts.Expression): boolean =>
+  ts.isNumericLiteral(x) ||
+  x.kind === ts.SyntaxKind.TrueKeyword ||
+  x.kind === ts.SyntaxKind.FalseKeyword;
+
+export function hoistedArguments(
+  args: readonly ts.Expression[],
+  takesLeast: number,
+  want: (i: number) => ShaderType | undefined,
   shown: string,
   sourceFile: ts.SourceFile,
+  scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
-): readonly ts.Expression[] | undefined {
-  if (!isElastic(shape) || written.length <= takes) return written;
-  const effect = written.slice(takes).find(hasEffect);
-  if (effect !== undefined) {
+): readonly Expr[] | undefined | null {
+  const last = args.reduce((found, a, i) => (i >= takesLeast && hasEffect(a) ? i : found), -1);
+  if (last < 0) return null;
+  if (!scope.canHoist()) {
     pushDiag(
       diagnostics,
       sourceFile,
-      effect,
-      `"${shown}" takes ${String(takes)} argument(s), so it would drop "${effect.getText(sourceFile)}" ` +
-        `and never run it. Pass a name or a value in its place, or run it before the call.`,
+      args[last]!,
+      `"${args[last]!.getText(sourceFile)}" has a call or a write in it, and "${shown}" does not take it, ` +
+        `so it runs first and its value is dropped: that is not supported yet (change 0162) where this ` +
+        `call stands, in a loop's test. Run it in a statement before the call.`,
       TS_CODES.UNSUPPORTED,
     );
     return undefined;
   }
-  return written.slice(0, takes);
+  const out: Expr[] = [];
+  for (const [i, arg] of args.entries()) {
+    const value = scope.lower.expression(arg, sourceFile, scope, diagnostics, want(i));
+    if (value === undefined) return undefined;
+    out.push(i <= last && !isLiteral(arg) ? scope.hoistTemp('_arg', value) : value);
+  }
+  return out;
 }
 
 export function optionalForDefault(

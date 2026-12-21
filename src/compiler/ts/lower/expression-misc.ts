@@ -28,6 +28,8 @@ import { convertOptional, lowerOptionalInitializer, refuseOptionalUse } from './
 import { functionTypeOf, shapeOf } from './function-types.js';
 import type { FunctionShape } from './function-types.js';
 import {
+  hoistedArguments,
+  isElastic,
   optionalForDefault,
   takenArguments,
   valueOrDefault,
@@ -85,23 +87,33 @@ export function lowerUserCall(
   }
   if (!scope.calleeReady(decl, node, sourceFile, diagnostics)) return undefined;
   const handed = opts.shape ?? handedShapeOf(node, scope, sourceFile);
-  const written = takenArguments(
-    opts.written ?? node.arguments ?? [],
-    decl.params.length - leading.length,
-    handed,
-    shown,
-    sourceFile,
-    diagnostics,
-  );
-  if (written === undefined) return undefined;
+  const takes = decl.params.length - leading.length;
+  const all = opts.written ?? node.arguments ?? [];
+  const hoisted =
+    opts.lowered === undefined && isElastic(handed) && all.length > takes
+      ? hoistedArguments(
+          all,
+          takes,
+          (i) => decl.params[leading.length + i]?.type,
+          shown,
+          sourceFile,
+          scope,
+          diagnostics,
+        )
+      : null;
+  if (hoisted === undefined) return undefined;
+  const written = takenArguments(all, takes, handed);
+  const preLowered = hoisted === null ? opts.lowered : hoisted.slice(0, takes);
   const args: Expr[] = [...leading];
-  if (opts.lowered !== undefined) {
-    for (const [i, value] of opts.lowered.entries()) {
+  if (preLowered !== undefined) {
+    for (const [i, value] of preLowered.entries()) {
       const want = decl.params[leading.length + i]?.type;
       const inner = optionalInner(want);
       const fitted =
         inner === undefined
-          ? value
+          ? isOptional(value.type) && declaresParamDefault(decl, leading.length + i)
+            ? (valueOrDefault(value, want!, decl, leading.length + i, scope) ?? value)
+            : value
           : typeKey(value.type) === typeKey(inner)
             ? presentOf(want!, value)
             : convertOptional(value, want!, written[i]!, sourceFile, scope, diagnostics);

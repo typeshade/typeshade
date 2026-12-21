@@ -79,12 +79,47 @@ function go(c: f32): f32 {
       [11, 4, 0, 1],
     );
   });
-  it('an argument that a function does not take and that has a call in it is refused', () => {
+  it('an argument that a function does not take is run once, in written order, and dropped', () => {
+    agrees(
+      `function apply(g: Op, x: f32): f32 {
+  let n = 0.;
+  const tick = (): f32 => { n += 1.; return n * 100.; };
+  const r = g(x, tick());
+  return r + n;
+}
+function held(c: f32): f32 {
+  let n = 0.;
+  const tick = (): f32 => { n += 1.; return n * 100.; };
+  const g: Op = c > 0. ? sq : opt;
+  const r = g(2., tick());
+  return r + n * 1000.;
+}
+function short(c: f32): f32 {
+  let n = 0.;
+  const tick = (): f32 => { n += 1.; return n; };
+  const g: Op = sq;
+  const r = c > 0. && g(2., tick()) > 1. ? 1. : 0.;
+  return r + n * 10.;
+}
+@fragment export function fs(): vec4 {
+  return vec4(apply(sq, 3.) + apply(opt, 3.), held(1.) + held(0.), short(1.) + short(0.) * 100., 1.);
+}`,
+      [114, 2106, 11, 1],
+    );
+  });
+  it('an argument with an effect that a loop test would run is refused as not supported yet', () => {
     bothRefuse(
-      `${head}function go(x: f32): f32 { const g: Op = sq; return g(x, id(2.)); }
+      `${head}function go(c: f32): f32 {
+  let n = 0.;
+  const tick = (): f32 => { n += 1.; return n; };
+  const g: Op = sq;
+  let s = 0.;
+  while (g(c, tick()) < 20. && s < 5.) { s += 1.; }
+  return s + n * 10.;
+}
 @fragment export function fs(): vec4 { return vec4(go(2.), 0., 0., 1.); }`,
       'TS8099',
-      '"sq" takes 1 argument(s), so it would drop "id(2.)" and never run it. Pass a name or a value in its place, or run it before the call.',
+      '"tick()" has a call or a write in it, and "g" does not take it, so it runs first and its value is dropped: that is not supported yet (change 0162) where this call stands, in a loop\'s test. Run it in a statement before the call.',
     );
   });
 });
