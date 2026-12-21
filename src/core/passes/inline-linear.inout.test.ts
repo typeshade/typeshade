@@ -112,3 +112,28 @@ describe('inline() keeps a helper that writes its object parameter (issue 2358, 
     expect(glsl).not.toMatch(/_inl\d+_a0/);
   });
 });
+
+describe('inline() gives two helper locals that differ by a leading underscore two names', () => {
+  const SOURCE = `"use typeshade";
+function h(v: f32): f32 {
+  let _a = v * 2;
+  let a = v * 3;
+  _a = _a + 1;
+  return _a + a * 10;
+}
+export function t(x: f32, y: f32): f32 {
+  return h(x) + h(y);
+}
+`;
+
+  it('computes what the program computes without inline(), on GLSL and WGSL', () => {
+    const { result } = bothTake(SOURCE);
+    expect(valuesOf(inlineLinearAll(result.module))).toEqual(valuesOf(result.module));
+    const glsl = emitGlslModule(result.module, 'fragment', { plugins: [inline()] });
+    expect(glsl).toMatch(/_inl0__a\b/);
+    expect(glsl).toMatch(/_inl0_a\b/);
+    expect(emitModule(result.module, { plugins: [inline(), ...obfuscate()] })).not.toContain(
+      'fn h',
+    );
+  });
+});

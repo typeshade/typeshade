@@ -203,8 +203,11 @@ export function inlineLinearFn(m: ModuleDecl, name: string, counter: { n: number
         subst.set(param.name, { op: 'varref', type: param.type, name: argTmp });
       });
       const localRen = new Map<string, string>();
-      for (const name of declaredNamesDeep(lb.prelude))
-        localRen.set(name, `${p}${name.replace(/^_/, '')}`);
+      const locals = declaredNamesDeep(lb.prelude);
+      for (const name of locals) {
+        const bare = name.replace(/^_/, '');
+        localRen.set(name, `${p}${bare !== name && locals.has(bare) ? name : bare}`);
+      }
       const rw = (ex: Expr): Expr =>
         mapExpr(ex, (y) => {
           if (y.op === 'param' || y.op === 'varref') {
