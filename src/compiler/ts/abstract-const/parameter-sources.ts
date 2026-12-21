@@ -17,12 +17,14 @@ const ARRAY_CALLBACKS: ReadonlySet<string> = new Set([
   'findLastIndex',
 ]);
 
+type Member = ts.MethodDeclaration | ts.SetAccessorDeclaration;
+
 type CallSites =
-  'escapes' | { readonly calls: readonly ts.CallExpression[]; readonly callback: boolean };
+  'escapes' | { readonly lists: readonly (readonly ts.Expression[])[]; readonly callback: boolean };
 
 interface FileSources {
   readonly parameters: Map<ts.ParameterDeclaration, ParameterSources>;
-  readonly sites: Map<Callable, CallSites>;
+  readonly sites: Map<ts.Node, CallSites>;
 }
 
 const sourcesOf = new WeakMap<ts.SourceFile, FileSources>();
@@ -93,17 +95,23 @@ function sourcesOfParameter(
     return 'callback';
   }
   const name = boundName(f);
-  if (name === undefined) return 'escapes';
-  const callable = f as Callable;
+  const member = classMember(f);
+  if (name === undefined && member === undefined) return 'escapes';
   const memo = fileSources(sourceFile).sites;
-  let sites = memo.get(callable);
-  if (sites === undefined) memo.set(callable, (sites = callSitesOf(callable, name, sourceFile)));
+  let sites = memo.get(f);
+  if (sites === undefined) {
+    sites =
+      member === undefined
+        ? callSitesOf(f as Callable, name!, sourceFile)
+        : memberSitesOf(member, sourceFile);
+    memo.set(f, sites);
+  }
   if (sites === 'escapes') return 'escapes';
-  const index = callable.parameters.indexOf(p);
+  const index = (f as ts.SignatureDeclaration).parameters.indexOf(p);
   const sources: ts.Expression[] = [];
-  for (const call of sites.calls) {
-    if (call.arguments.slice(0, index + 1).some(ts.isSpreadElement)) return 'escapes';
-    if (index < call.arguments.length) sources.push(call.arguments[index]!);
+  for (const list of sites.lists) {
+    if (list.slice(0, index + 1).some(ts.isSpreadElement)) return 'escapes';
+    if (index < list.length) sources.push(list[index]!);
   }
   return sites.callback && sources.length === 0 ? 'callback' : sources;
 }
@@ -115,7 +123,7 @@ function callSitesOf(
 ): CallSites {
   const inside = callable.body ?? callable;
   if (calleeAt(name.text, inside, Infinity) !== callable) return 'escapes';
-  const calls: ts.CallExpression[] = [];
+  const lists: (readonly ts.Expression[])[] = [];
   let callback = false;
   for (const id of identifiersNamed(sourceFile, name.text)) {
     if (id === name) continue;
@@ -130,7 +138,7 @@ function callSitesOf(
       call.expression === up &&
       call.questionDotToken === undefined
     ) {
-      calls.push(call);
+      lists.push(call.arguments);
       continue;
     }
     if (isArrayCallback(id)) {
@@ -139,5 +147,68 @@ function callSitesOf(
     }
     return 'escapes';
   }
-  return { calls, callback };
+  return { lists, callback };
+}
+
+function classMember(f: ts.Node): Member | undefined {
+  return (ts.isMethodDeclaration(f) || ts.isSetAccessorDeclaration(f)) &&
+    ts.isClassLike(f.parent) &&
+    ts.isIdentifier(f.name)
+    ? f
+    : undefined;
+}
+
+const COUNTERS: ReadonlySet<ts.SyntaxKind> = new Set([
+  ts.SyntaxKind.PlusPlusToken,
+  ts.SyntaxKind.MinusMinusToken,
+]);
+
+function writtenAround(user: ts.Node, up: ts.Node): 'plain' | 'other' | undefined {
+  if (ts.isBinaryExpression(user) && user.left === up) {
+    const k = user.operatorToken.kind;
+    if (k === ts.SyntaxKind.EqualsToken) return 'plain';
+    return k >= ts.SyntaxKind.FirstAssignment && k <= ts.SyntaxKind.LastAssignment
+      ? 'other'
+      : undefined;
+  }
+  if (
+    (ts.isPrefixUnaryExpression(user) || ts.isPostfixUnaryExpression(user)) &&
+    COUNTERS.has(user.operator)
+  ) {
+    return 'other';
+  }
+  const pattern =
+    ts.isArrayLiteralExpression(user) ||
+    ts.isPropertyAssignment(user) ||
+    ts.isShorthandPropertyAssignment(user) ||
+    ts.isSpreadElement(user) ||
+    ts.isForOfStatement(user) ||
+    ts.isForInStatement(user);
+  return pattern ? 'other' : undefined;
+}
+
+function memberSitesOf(m: Member, sourceFile: ts.SourceFile): CallSites {
+  const lists: (readonly ts.Expression[])[] = [];
+  for (const id of identifiersNamed(sourceFile, (m.name as ts.Identifier).text)) {
+    const parent = id.parent;
+    if (ts.isBindingElement(parent) || ts.isShorthandPropertyAssignment(parent)) return 'escapes';
+    if (!ts.isPropertyAccessExpression(parent) || parent.name !== id) continue;
+    const up = skipParenUp(parent);
+    const user = up.parent;
+    if (ts.isMethodDeclaration(m)) {
+      if (
+        ts.isCallExpression(user) &&
+        user.expression === up &&
+        user.questionDotToken === undefined
+      ) {
+        lists.push(user.arguments);
+        continue;
+      }
+      return 'escapes';
+    }
+    const written = writtenAround(user, up);
+    if (written === 'other') return 'escapes';
+    if (written === 'plain') lists.push([(user as ts.BinaryExpression).right]);
+  }
+  return { lists, callback: false };
 }

@@ -74,14 +74,34 @@ describe('issue 2384: an untyped parameter carries the origin of its arguments (
     );
   });
 
-  it('refuses an untyped method parameter in a file that holds the constant in both halves', () => {
+  it('refuses an untyped method parameter in both halves', () => {
     bothRefuse(
       program(
         'class C { m(x) { return x; } }',
         'const c = new C(); const acc = c.m(3000000000 | 0);',
       ),
       'TS8003',
-      'The compiler cannot prove that the u32 bits and the TypeScript value of "acc" agree, so the "f32()" does not say which value it means. Write "const acc: u32 = c.m(3000000000 | 0)" for the u32 value.',
+      WRAPS('acc', 'const acc: u32 = c.m(3000000000 | 0)'),
+    );
+  });
+
+  it('refuses an untyped setter parameter in both halves', () => {
+    bothRefuse(
+      program(
+        'class C { v: u32 = u32(0); get s() { return this.v; } set s(d) { this.v = u32(f32(d)); } }',
+        'const c = new C(); c.s = 3000000000 | 0; const acc = c.v;',
+      ),
+      'TS8003',
+      WRAPS('d', 'i32(d)'),
+    );
+  });
+
+  it('takes an untyped method parameter that the constant does not reach in both halves', () => {
+    bothTake(
+      program(
+        'class C { m(x): f32 { return f32(x); } }',
+        'let q: u32 = 3000000000 | 0; const c = new C(); let acc = c.m(2) + f32(q);',
+      ),
     );
   });
 
