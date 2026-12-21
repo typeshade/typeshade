@@ -1,6 +1,4 @@
 // Verifies: Rule 6.1, Rule 11.11
-// A program whose bindings sit in more than one bind group runs on the CPU tier and gives the
-// words and the pixels of the same program in group 0 (change 0190, test 6; OD-9).
 
 import { describe, expect, it } from 'vitest';
 import { compile } from '../compiler/ts/compile.js';

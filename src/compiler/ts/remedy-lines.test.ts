@@ -286,6 +286,18 @@ declare const smp: uniform<sampler>;
 `,
     },
     {
+      what: 'a group that is no whole number, which names a binding in group 1',
+      site: 'bindings/group-type.ts unwrapGroup',
+      program: `"use typeshade";
+interface Obj { scale: f32 }
+declare const obj: group<-1, uniform<Obj>>;
+@compute([64, 1, 1]) export function k(gid: builtin<"global_invocation_id">): void {
+  let n = obj.scale;
+}
+`,
+      names: 'declare const obj: group<1, uniform<Obj>>',
+    },
+    {
       what: 'a resource type on a plain top-level let, which needs declare',
       site: 'module-vars.ts lowerPlain',
       program: `"use typeshade";
@@ -474,6 +486,12 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 describe('every refusal that names a line is pinned above', () => {
   const expected: readonly { file: string; sites: number; lines: number; note: string }[] = [
     {
+      file: 'bindings/group-type.ts',
+      sites: 1,
+      lines: 1,
+      note: 'the sentence of a group that is no whole number, which names the binding in group 1',
+    },
+    {
       file: 'bindings.ts',
       sites: 6,
       lines: 6,
@@ -628,6 +646,6 @@ export function f(): u32 {
   });
 
   it('pastes back every sentence that quotes a whole declaration', () => {
-    expect(expected.reduce((n, row) => n + row.lines, 0)).toBe(9);
+    expect(expected.reduce((n, row) => n + row.lines, 0)).toBe(10);
   });
 });

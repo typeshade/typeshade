@@ -15,6 +15,7 @@ import { TS_CODES } from './codes.js';
 import { makeDiagnostic } from './diagnostic.js';
 import { exportedByList } from './host-resource.js';
 import { checkHostShareable } from './bindings/host-shareable.js';
+import { callArgsText, parseOptions } from './bindings/call-options.js';
 import { unwrapGroup } from './bindings/group-type.js';
 import { refuseJaggedArray } from './bindings/jagged-array.js';
 import { refuseReservedFields } from './bindings/reserved-fields.js';
@@ -440,41 +441,6 @@ function fromCall(
   }
   recordCallFormBinding(sourceFile, name, callArgsText(call, sourceFile, keptOptions));
   return { group, binding, name, space: kind === 'storage' ? 'storage' : 'uniform', access, type };
-}
-
-function callArgsText(
-  call: ts.CallExpression,
-  sourceFile: ts.SourceFile,
-  keptOptions: string | undefined,
-): string {
-  if (keptOptions !== undefined) return keptOptions === '' ? '()' : `({ ${keptOptions} })`;
-  return `(${call.arguments.map((a) => a.getText(sourceFile)).join(', ')})`;
-}
-
-function parseOptions(obj: ts.ObjectLiteralExpression): {
-  group?: number;
-  binding?: number;
-  access?: ts.ObjectLiteralElementLike;
-  accessWord?: string;
-} {
-  const out: {
-    group?: number;
-    binding?: number;
-    access?: ts.ObjectLiteralElementLike;
-    accessWord?: string;
-  } = {};
-  for (const prop of obj.properties) {
-    if (!ts.isPropertyAssignment(prop) || !ts.isIdentifier(prop.name)) continue;
-    const key = prop.name.text;
-    if ((key === 'group' || key === 'binding') && ts.isNumericLiteral(prop.initializer)) {
-      out[key] = Number(prop.initializer.text);
-    }
-    if (key === 'access') {
-      out.access = prop;
-      if (ts.isStringLiteral(prop.initializer)) out.accessWord = prop.initializer.text;
-    }
-  }
-  return out;
 }
 
 function readStorageAccess(
