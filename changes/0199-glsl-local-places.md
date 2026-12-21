@@ -1,7 +1,7 @@
 ---
 id: '0199'
 title: On GLSL ES 3.00 a struct or array local that a call reads or writes in place is read and written by its name, not copied at the call
-status: draft
+status: accepted
 rules:
   - '7.2'
   - '8.25'
@@ -431,8 +431,14 @@ GLSL.
 
 ### Approval and plan record
 
-This record does not yet apply. Acceptance will require the review above, the merge of this pull
-request with `status: accepted`, and the scope above.
+Accepted on 2026-12-21 by the orchestrating agent (OD-14, OD-17). The owner answered the
+proposal's question on 2026-12-21 ("복사 제거로 주장 바꿔서 진행해주세요"), and that answer covers the
+merge (OD-14, change 4). The second independent review (of `02c2cd7`) gave "accept after fixes";
+revision `02e5417` answers each of its findings. The orchestrating agent checked the answers to B1
+(Rule 7.6 zero at the declaration), S5 (inference label) and S6 (the owner's words apart from the
+agent's reading) against the text. The proposal adds no author-facing name, no construct and no
+choice of meaning. Plan: one implementing pull request in `src/core/backends/glsl/`, within the
+scope above, with the acceptance criteria above.
 
 ### Configuration and validation record
 
