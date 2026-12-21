@@ -1,25 +1,34 @@
 ---
 id: '0198'
-title: The repository and the package move to TypeScript 7.1 in phases
-status: draft
+title: The compiler and the language service move to TypeScript 7.1 in one migration
+status: accepted
 rules: []
 surface: []
-exports: []
+exports:
+  - findUseTypeshadeDirective
+  - hasUseTypeshadeDirective
+  - CompileTsSourceOptions
+  - CompileTsSourceResult
+  - positionAt
+  - offsetAt
+  - rangeForSpan
+  - spanForRange
+  - initCompiler
 exports-removed: []
 codes: []
 examples: []
 names: []
 downstream:
   - repo: typeshade.github.io
-    what: The Playground runs `compile()` and the language service in the page. Phase 4 changes how it loads them. Phases 0 to 3 owe the pin only. Not searched.
+    what: The Playground runs `compile()` and the language service in the page. It calls the init (Decision 4), and it loads the wasm build. A production page compiles at build time. Not searched. A search for a `ts.SourceFile` passed to the public API is owed before the implementation merges.
   - repo: vscode-typeshade
-    what: The extension bundles the compiler and the language service. Phase 3 changes what the editor can ask of the language service. Not searched.
+    what: The extension bundles the compiler and the language service. It owes the pin, a check of each editor feature (Decision 3) and a search for a `ts.SourceFile` passed to the public API. Not searched.
   - repo: radiance
-    what: Pins the compiler as a submodule. Owes the new devDependency only, in Phase 0. Not searched.
+    what: Pins the compiler as a submodule. Owes the new dependency on `typescript@7.1.2`. Not searched.
   - repo: typenn
-    what: Installs the compiler from a tarball. The peer dependency changes in Phase 0. Not searched.
+    what: Installs the compiler from a tarball. The tarball's dependencies change (Decision 5). Not searched.
   - repo: typecv
-    what: Installs the compiler from a tarball. The peer dependency changes in Phase 0. Not searched.
+    what: Installs the compiler from a tarball. The tarball's dependencies change (Decision 5). Not searched.
   - repo: typeaudio
     what: No compiler pin yet. Owes nothing until it sets its first pin.
 ---
@@ -28,30 +37,43 @@ downstream:
 
 **Document control**
 
-| Field                         | Record                                                                                                                                                                                                                                 |
-| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Change proposal `0198`, `status: draft`. The front matter is the lifecycle authority.                                                                                                                                                  |
-| Date and attribution          | Drafted 2026-12-21 UTC by a Claude agent for the orchestrating session. The spike facts come from the orchestrating session. The date records authorship. It records no approval.                                                      |
-| Applicability / Effectivity   | `package.json`, `.github/workflows/ci.yml`, every file of `src/` that imports `typescript` (467 non-test files, 413 in `src/compiler/ts`), 95 test files, 75 files of `scripts/`, `examples/`, `journeys/`. No release version (OD-6). |
-| Review baseline               | `origin/main` at `c97c081`. The spike ran on that commit.                                                                                                                                                                              |
-| Review and revision authority | Git records revisions. PR review and merge records establish decisions. No PR number is assigned when this text is written.                                                                                                            |
+| Field                         | Record                                                                                                                                                                                                                                                                    |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Identity and status           | Change proposal `0198`, `status: accepted` once its pull request merges. The front matter is the lifecycle authority.                                                                                                                                                     |
+| Date and attribution          | Drafted 2026-12-21 UTC by a Claude agent for the orchestrating session. Amended the same day after the independent review and the owner's decision (Decisions). The spike facts come from the orchestrating session. The date records authorship. It records no approval. |
+| Applicability / Effectivity   | `package.json`, `.github/workflows/`, every file of `src/` that imports `typescript` (467 non-test files, 413 in `src/compiler/ts`), 95 test files, 75 files of `scripts/`, `examples/` and `journeys/`. No release version (OD-6).                                       |
+| Review baseline               | `origin/main` at `c97c081`. The spike ran on that commit. The independent review read branch `claude/ts71-migration-proposal` at `8ce64f8`.                                                                                                                               |
+| Review and revision authority | Git records revisions. PR review and merge records establish decisions. The proposal pull request is #2364.                                                                                                                                                               |
 
 ## What changes
 
-The owner asked on 2026-12-21 for TypeScript 7.1 "including the compiler internals, in one go if possible". The spike of the same day found that one step is not possible now. This proposal splits the work into five phases. Phases 0 and 1 are decided here. Phases 2, 3 and 4 are named, each with its open question, and each needs its own decision before work starts.
+The compiler front end, the language service and the repository's own tools move from the classic TypeScript API to the TypeScript 7.1 API in one migration. No bridge to TypeScript 6 stays on `main` at any point.
 
-This proposal adds no construct, no rule, no name and no diagnostic code. An author writes the same `"use typeshade"` file before and after Phases 0 and 1.
+An author writes the same `"use typeshade"` file before and after. A host sees two changes: the types of the public functions that take a source file (Decision 8), and one new init call for the browser (Decision 4).
+
+### Decisions
+
+The owner decided on 2026-12-21 in the conversation of the orchestrating session. The owner's words: "TS 7.1 정식 릴리즈 말한 거예요, 한꺼번에 가는 방식으로 해주세요" (English: "I meant the official TS 7.1 release; do it all at once"). The earlier direction of the same day: upgrade fully, the compiler internals too.
+
+The orchestrating session relayed the seven points below. The owner's words cover the one-migration shape. The agent of the orchestrating session worded each point.
+
+1. **One migration.** One long-lived branch, one draft pull request for the implementation. The pull request is marked ready only when every gate passes on 7.1. No `@typescript/typescript6` on `main` at any point. The earlier plan of five phases that merge alone is withdrawn.
+2. **The compiler front end** uses `typescript/sync` with `typescript/ast`, `typescript/ast/is`, `typescript/ast/factory`, `typescript/ast/utils` and `typescript/ast/visitor`. Batched overloads replace the hot checker sites. The pull request records the time of `compile()` on the examples before and after.
+3. **The language service** is rebuilt on the 7.1 Checker: quick info and hover, definition, references and rename, signature help and semantic tokens. There is no LSP. The tests of `src/testing/both-halves.ts` stay green with the same texts, except where the pull request lists a changed text.
+4. **The browser.** `compile()` runs in the browser for the Playground only, through `typescript/wasm` with an asynchronous init. A production page compiles at build time with the Vite plugin. The init is a new host-facing construct, and it needs the owner's word "merge" (OD-14).
+5. **The peer dependency is removed.** `typeshade` depends directly on `typescript@7.1.2`.
+6. **Bun.** The repository moves to Bun 1.5.0 in a separate pull request. The native sync transport fails on 1.5.0 too. The transport for scripts that Bun runs is chosen in "Bun and the transport" below.
+7. **The CI legs 5.9.3 and 6.0.3** are dropped when nothing reads the consumer's `typescript` any more. The reason is in "CI".
 
 ### The spike facts
 
-Date 2026-12-21. `typescript@7.1.2`, Node 22, Bun 1.4.4 and 1.5.0. The facts are the orchestrating session's measurements. This author did not repeat them.
+Date 2026-12-21. `typescript@7.1.2`, Node 22, Bun 1.4.4 and 1.5.0. These are the orchestrating session's measurements, except where this record says otherwise.
 
-- **[fact]** `import ts from 'typescript'` in 7.x gives `{ version, versionMajorMinor }` only. The classic API moved to `typescript/sync`, `typescript/async`, `typescript/fs`, `typescript/ast` (with `/is`, `/factory`, `/utils`, `/visitor`) and `typescript/wasm` (experimental).
-- **[fact]** The sync API (`API`, `Snapshot`, `Program`, `Checker`, `LanguageService`) talks to a native Go `tsc` process over stdio. The wasm build is `@typescript/typescript-wasip1-wasm`: `tsc.wasm` is 53.7 MB, 13.6 MB gzip.
-- **[fact]** The classic JavaScript API stays on npm as `@typescript/typescript6@6.0.2`.
-- **[fact]** The repository holds 467 non-test files under `src/` that import `typescript` and about 10,120 `ts.X` occurrences. 95 test files and 75 files of `scripts/`, `examples/` and `journeys/` import it too. `package.json` has the peer `"typescript": ">=5.6.3 <7"` and the devDependency `5.6.3`. CI tests consumer versions 5.9.3 and 6.0.3.
+- **[fact]** `import ts from 'typescript'` in 7.x gives `{ version, versionMajorMinor }` only. The API moved to `typescript/sync`, `typescript/async`, `typescript/fs`, `typescript/ast` (with `/is`, `/factory`, `/utils`, `/visitor`, `/scanner`, `/clone`) and `typescript/wasm`. `typescript/sync` talks to a native Go `tsc` process over stdio. The native binary comes from a per-platform optional dependency (`@typescript/typescript-linux-x64` and the others).
+- **[fact]** The wasm build is `@typescript/typescript-wasip1-wasm`. `tsc.wasm` is 53.7 MB, 13.6 MB gzip.
+- **[fact]** The repository holds 467 non-test files under `src/` that import `typescript` and about 10,120 `ts.X` occurrences. 95 test files and 75 files of `scripts/`, `examples/` and `journeys/` import it too. `package.json` has the peer `"typescript": ">=5.6.3 <7"` and the devDependency `5.6.3`.
 - **[fact]** The 7.1 API lacks or renames what the code uses:
-  - no free function `forEachChild` (it is the method `node.forEachChild`);
+  - no free function `forEachChild` (the method `node.forEachChild`);
   - renamed guards: `isParameter` to `isParameterDeclaration`, `isClassLike` to `isClassLikeDeclaration`, `isPropertySignature` to `isPropertySignatureDeclaration`, `isMethodSignature` to `isMethodSignatureDeclaration`, `isStringLiteralLike` to `isStringLiteralLikeNode`, `isTypeAssertionExpression` to `isTypeAssertion`, and the accessor guards;
   - no `getDecorators`, `setTextRange` or `displayPartsToString`;
   - a changed `Diagnostic` shape;
@@ -60,147 +82,189 @@ Date 2026-12-21. `typescript@7.1.2`, Node 22, Bun 1.4.4 and 1.5.0. The facts are
   - the numeric values of `SyntaxKind` and `TypeFlags` differ (the repository compares by name only);
   - a node made by the factory cannot go to the checker;
   - `symbol.declarations` holds `NodeHandle` values, and each needs `.resolve()`.
-- **[fact]** The 7.1 `LanguageService` has no quick info, definition, references, rename, signature help or classification.
+- **[fact]** The 7.1 `LanguageService` has no quick info, definition, references, rename, signature help or classification. Decision 3 builds them on the Checker.
 - **[fact]** A checker call costs about 50 µs (stdio) against about 2 µs in 5.6. Batched overloads recover most of it. Program creation is 15 to 35 times faster.
 - **[fact]** The native sync transport fails under Bun 1.4.4 and 1.5.0 (`stdout._handle.fd` is `undefined` at `dist/api/syncChannel.js:150`). The wasm transport and the async API work under Bun.
-- **[fact]** `compile()` is synchronous and runs in the browser (`docs/roadmap.md`, Playground). The language service runs in the page too.
-- **[fact]** `src/__api__/surface.md` exposes no type of `typescript`. The `source: 'typescript'` field of `CheckDiagnostic` and `TypeshadeDiagnostic` is a string literal. A consumer's TypeScript version therefore appears in no public type of this package.
-
-### The phases
-
-**Phase 0. The toolchain, and a pinned classic API.**
-
-1. `package.json` devDependency `typescript` becomes `7.1.2`. The repository's own `tsc` (build, typecheck) uses it.
-2. `package.json` gains a direct dependency `@typescript/typescript6` at an exact version (`6.0.2`). The compiler and the language service import the classic API from it, with `import ts from '@typescript/typescript6'`, and not from `typescript`.
-3. The peer dependency on `typescript` is removed. Reason: the package no longer imports the consumer's `typescript` at run time, so the consumer's version no longer decides anything. A peer that nothing imports would also fail an install under a consumer on 7.x that has no use for it.
-4. CI keeps the consumer matrix. It adds a 7.1 leg (`typecheck + unit (TypeScript 7.1)`), whose job is to show that a consumer on TypeScript 7 can import and run the package. The 5.9.3 and 6.0.3 legs stay, since a consumer may still have those and `tsc` on the consumer side reads `shade.d.ts`.
-5. `tsconfig` and the type declarations that name `typescript` types are checked against `tsc` 7.1. The spike did not run this step. It is the largest unknown of Phase 0.
-
-**Phase 1. One adapter module.**
-
-1. An adapter module (proposed location `src/compiler/ts/api/`) exports one namespace with the shape of `ts`. It is backed by `@typescript/typescript6`.
-2. Every file of `src/` that imports `typescript` imports the adapter instead. The change is mechanical: it changes an import line and nothing else.
-3. A policy test fails a file of `src/` that imports `typescript` or `@typescript/typescript6` outside the adapter. Test files may keep a direct import where the test is about the adapter itself.
-4. The adapter holds the 400-line limit and the no-comment rule (`CLAUDE.md`, Comments and File size). It is split into files by responsibility: nodes, guards, factory, diagnostics, program and host.
-
-**Phase 2 (later, its own decision). The front end on the native sync API.** The adapter is re-backed by `typescript/sync` on Node. Hot checker sites use batched overloads. The pull request records the timing against Phase 1. It records each place where the 7.1 names differ (above) and each silent `undefined`. Bun fails here until its transport is fixed (see Open question 4).
-
-**Phase 3 (owner decision pending). The language service.** 7.1 has no quick info, definition, references, rename, signature help or classification. The language service of this repository uses them. Two designs exist: rebuild each on the Checker, or move the editor to LSP. Open question 1 asks which.
-
-**Phase 4 (owner decision pending). The browser.** The wasm build adds about 12 MB gzip per page, and it needs an asynchronous start before `compile()` can run. `compile()` is synchronous today. That is a host-facing change (OD-14). Open question 2 asks which.
+- **[fact]** `compile()` is synchronous. The Playground runs it in the page (`docs/roadmap.md`).
+- **[fact, measured by this agent, 2026-12-21, `typescript@7.1.2`, Node 22]** `tsc -p` with `--noEmit` reports 0 errors on the repository, with no source change. `tsconfig.json`: 1687 files, 2 s (`tsc` 6.0.3: 13 s). `tsconfig.tests.json`: 3 s. `tsconfig.consumer.json`: 1 s. A seeded type error was reported, so the check is real. `tsconfig.consumer-dom.json` was not run.
+- **[fact, measured by this agent, same date]** `@typescript/typescript6@6.0.2` is 10.5 kB and depends on `@typescript/old`, an alias of `typescript@^6` (24 MB). With both `typescript@7.1.2` and `@typescript/typescript6` installed, `node_modules/.bin/tsc` points to 6.0.3. The 7.1 compiler is `node_modules/typescript/bin/tsc`. This matters only if a project installs both. After Decision 1 this repository installs one.
+- **[fact, from the independent review, checked by this agent]** The public surface exposes `typescript` types. `src/__api__/surface.md` lines 1025 to 1026 (`findUseTypeshadeDirective`, `hasUseTypeshadeDirective`), 1038 to 1039 (`CompileTsSourceOptions.sourceFile` and `CompileTsSourceResult.sourceFile`) and 1617 to 1620 (`positionAt`, `offsetAt`, `rangeForSpan`, `spanForRange`) take or return a `SourceFile`. The first version of this proposal said the opposite. That sentence was wrong.
+- **[fact, from the independent review, checked by this agent]** `typescript-eslint` 8.72.1 declares the peer `typescript >=4.8.4 <6.1.0` (`bun.lock` lines 173 to 189). `bun run lint` cannot run on `typescript@7.1.2` until a `typescript-eslint` release allows it.
 
 ## Why
 
-The owner's direction is a full upgrade. The spike shows two things that block one step. First, the classic API that the 413 files of `src/compiler/ts` use does not exist in 7.1 under the same name. Second, the replacement is a process on stdio (native) or a 13.6 MB wasm module (browser), and the repository's `compile()` is synchronous and runs in the page.
+The owner's direction is a full upgrade, in one go. The classic API that 413 files of `src/compiler/ts` use does not exist in 7.1 under the same names. The replacement is a native process on stdio, or a 13.6 MB wasm module in the browser. `compile()` is synchronous and runs in the page today.
 
-The phases are ordered so that each one can merge alone and leaves `main` green:
+One migration has a cost that phases do not have: the branch is long, and it holds the whole change until every gate is green. This proposal keeps the cost down in three ways.
 
-- Phase 0 lets the repository use `tsc` 7.1 and lets a consumer on TypeScript 7 import the package. Without it, a consumer on TypeScript 7 gets a thrown import error (`AGENTS.md`, Dependencies).
-- Phase 1 turns 10,120 occurrences into one seam. Without the seam, every later phase touches 467 files again.
-- Phases 2 to 4 change behaviour that a person can see (speed, editor features, page weight). Each needs its own evidence and the owner's decision.
+- The work splits by area into tasks for sub-agents (below), each committed and pushed on its own.
+- Order inside the branch: the adapter first, with the classic types as its shape; then each area moves onto the 7.1 API. This touches the 467 import lines once.
+- The branch merges `origin/main` often, so that the final merge is small.
 
 **Alternatives considered.**
 
-- **One step to the 7.1 API.** Refused by the spike: the language service loses five features, the synthesized nodes of the factory cannot reach the checker, Bun cannot run the native transport, and the browser needs an asynchronous start.
-- **Keep the peer dependency and widen it to `<8`.** Refused: `import ts from 'typescript'` in 7.x has no `SyntaxKind`, and the package would throw on import (`AGENTS.md`, Dependencies). A widened range would be false.
-- **Keep the peer and add `@typescript/typescript6` beside it.** Refused: the peer would be an unused requirement. It would also keep the lower bound `5.6.3`, which no longer describes anything the package does.
-- **Stay on TypeScript 5.6 for the compiler and move only the repository's `tsc`.** This is Phase 0 item 1 without items 2 to 4. A consumer on 7 would still fail. Kept as a fallback if Phase 0 item 5 finds a blocker.
-
-**Assumptions.**
-
-- **[assumption]** `@typescript/typescript6` gives the same results as the `typescript` 5.6.3 that the goldens were baked with. This is not measured. TypeScript 5.6 to 6.0 changes some diagnostics and some printed types. `src/api-surface.test.ts` and some goldens may change. Phase 0 reports each changed golden with its cause, and it bakes none blindly.
-- **[assumption]** `@typescript/typescript6` stays published. Its version is `6.0.2` today. If the package is withdrawn, Phase 2 is the way out.
-
-**Costs.** These are costs of the direction. They do not change it.
-
-- The package carries two TypeScript compilers in a consumer's `node_modules` where the consumer has TypeScript 7 (`typescript` and `@typescript/typescript6`). The size of `@typescript/typescript6` is not measured here and is unknown.
-- A consumer's own TypeScript version no longer affects the compiler. This removes the 5.9.3 and 6.0.3 differences that `unit-typescript5` and `unit-typescript6` test for. The two legs remain, but they test the consumer's `tsc` reading `shade.d.ts`, and no longer the compiler. Whether the two legs can be cheaper is open (Open question 5).
-- Until Phase 2, the compiler runs on a 6.x API while the repository's `tsc` is 7.1. The two can disagree about a type of a `"use typeshade"` file only if the editor uses the repository's `tsc` for the file. The language service uses the 6.x API in both halves (`CLAUDE.md`, A test reads both halves).
+- **Phases that merge alone, with `@typescript/typescript6` as a bridge.** This was the first version of this proposal. The owner chose one migration. The bridge also costs a second 24 MB TypeScript in a consumer's install, and it changes the public types twice.
+- **Keep the peer and widen it to `<8`.** Refused. `import ts from 'typescript'` in 7.x has no `SyntaxKind`, so the package would throw on import.
+- **Stay on TypeScript 5.6 or 6 for the compiler and move only the repository's `tsc`.** Not chosen by the owner. `tsc` 7.1.2 type-checks the repository with 0 errors (above), so this stays open as a fallback if the branch meets a blocker.
+- **An LSP server for the editor.** Not chosen by the owner (Decision 3).
 
 ## Owner's decisions
 
 This proposal rests on these entries and reverses none.
 
-- **OD-1.** A `"use typeshade"` file is read by TypeShade's own compiler and language service. Whether a TypeScript tool accepts a form is not a criterion for the language. Phases 0 to 4 change which TypeScript API the compiler is built on. They do not change what the compiler reads.
-- **OD-3.** The compiler's work is not pushed onto the author. The adapter and the re-backing are the compiler's work. An author writes nothing new.
-- **OD-4.** Open questions 1 to 5 go to the owner with their costs before the owner decides.
-- **OD-6.** Nothing is released. A consumer owes no warning release for the changed peer dependency.
-- **OD-12.** The language service must not lose a form that it reads today because 7.1 has no API for it. Phase 3 is where that holds. Until Phase 3, the language service stays on the 6.x API, so it loses nothing.
-- **OD-14.** The browser change in Phase 4 is a host-facing change. It stays with the owner.
-- **OD-16 and OD-17.** The orchestrating agent merges Phases 0 and 1 after their reviews and checks. It reports each merge.
-- **OD-18.** The bundle ceilings apply. The adapter must not add bytes to a bundle that does not import it.
+- **OD-1.** A `"use typeshade"` file is read by TypeShade's own compiler and language service. The migration changes which TypeScript API the compiler is built on. It does not change what the compiler reads.
+- **OD-3.** The compiler's work is not pushed onto the author. Batching, the adapter and the Checker rebuild are the compiler's work.
+- **OD-4.** The owner saw the open questions and decided (Decisions). The init of Decision 4 is shown again, with an example, before the implementation merges.
+- **OD-6.** Nothing is released. A consumer owes no warning release for the removed peer.
+- **OD-12.** This entry carries a cost of the migration. An editor that runs the repository's `tsc` 7.x and a compiler that parses with the 7.1 front end now use the same parser. This removes the gap the first version had, where the compiler parsed with 6.0. A form that the 7.1 parser refuses and TypeScript 5 accepted is refused by the compiler too. Decision 3 keeps each language service feature, so no form is lost for lack of an API. Where the Checker rebuild cannot give a feature, the pull request lists it as a gap to close and not as a design.
+- **OD-14.** The init of Decision 4 and the type change of Decision 8 are host-facing. They stay with the owner: the implementation merges on the owner's word "merge".
+- **OD-16 and OD-17.** The orchestrating agent merges this proposal when the review and the checks pass. It reports the merge.
+- **OD-18.** The bundle ceilings apply. The adapter must not add bytes to a bundle that does not import it. A rise inside a bundle that does is measured and reported before the ceiling is touched.
 
 ## Why the compiler cannot do it
 
-Not applicable: this proposal adds no author-facing name, rule, diagnostic code or surface form. It changes a dependency and an internal seam.
+Not applicable: this proposal adds no author-facing name, rule, diagnostic code or surface form for authors. It adds one host-facing init (Decision 4) and changes host-facing types (Decision 8). The compiler cannot start the wasm build by itself: the page must wait for it (an asynchronous start), and only the host can decide when.
 
 ## What it touches
 
-The front matter declares no rule, surface section, export, code, example or name. Phases 0 and 1 change these files and checks.
+The front matter declares no rule, surface section, code, example or name.
 
-- `package.json`: devDependency `typescript` to `7.1.2`; new dependency `@typescript/typescript6`; the peer `typescript` removed. `bun.lock` follows.
-- `scripts/publish-manifest.ts`: the manifest it derives carries the same dependency change. Its test is checked.
-- `.github/workflows/ci.yml`: a 7.1 leg beside `unit-typescript5` and `unit-typescript6`. The required check names in `CLAUDE.md` (Merging) do not change. The ruleset changes only if a required check is renamed or added as required. This proposal asks for neither. The owner changes the ruleset, and an agent has no access to it.
-- `scripts/typescript-tests.ts`: the list of tests that load TypeScript. After Phase 1 a test loads TypeScript through the adapter. The list must still find those tests.
-- `src/compiler/ts/api/` (new, Phase 1): the adapter. A policy test beside it.
-- 467 non-test files of `src/` and the test files that import `typescript`: the import line (Phase 1).
-- `AGENTS.md` (the `package.json` row, Dependencies, Tests) and `src/AGENTS.md` (`compiler/ts/source-file.ts` row, the adapter row): the text on the peer dependency and the CI legs.
-- `docs/language-service-api.md` (the notes on the peer dependency at lines 1266 to 1306): the same.
-- `docs/roadmap.md`: the line on the Playground, only if Phase 4 is decided.
+**Exports (Decision 8, Decision 4).** The first eight exports of the front matter keep their names. Their parameter and result types change from the classic `SourceFile` to the 7.1 `SourceFile` type. `initCompiler` is new. Its name is a proposal of this record, and the owner sees the final name with the example below.
 
-**Validation evidence that each phase owes.** These are future records. They do not apply yet.
+Before, on Node, a host calls `compile()` directly:
 
-1. Functional: `bun run build`, `bun run typecheck`, `bun run lint`, `bun run format:check`, `vitest`, the policy tests, the golden and API-surface checks (`AGENTS.md#tests`).
-2. Documents: `bun run docs:impact`, `bun run docs:refs`, `bun run reqs:sync`, `python scripts/doorstop-check.py -C` where the change reaches them.
-3. Drift: each golden or diagnostic that changes between 5.6.3 and 6.0.2 is listed with its cause. None is baked without the list.
-4. Both halves: the tests of `CLAUDE.md` (A test reads both halves) pass with the adapter.
-5. CI: the 7.1 consumer leg is green.
+```ts
+import { compile } from 'typeshade';
+const result = compile(source);
+```
+
+After, on Node, the same call works with no init. After, in a browser page that compiles at run time (the Playground), the host waits for the init once:
+
+```ts
+import { compile, initCompiler } from 'typeshade';
+await initCompiler();
+const result = compile(source);
+```
+
+Whether `compile()` is synchronous after the init in the browser depends on the wasm transport. This record does not know it. The implementation measures it. If only the async API works there, the browser path gets `compileAsync`, and the owner sees that example before the merge.
+
+**Files and checks.**
+
+- `package.json`: `typescript` becomes a dependency at `7.1.2`. The peer and the devDependency `5.6.3` go. `bun.lock` follows. The `typescript-eslint` peer blocks `bun run lint`: the implementation either finds a release that allows 7.x, or runs `eslint` with its own parser setup. The record of the choice goes into the pull request. This is open (see Open items).
+- `scripts/publish-manifest.ts`: the manifest it derives. The review found no dependency logic in it. The implementation checks it and drops this item if it is right.
+- `.github/workflows/ci.yml`, `.github/workflows/ci-unit.yml` (lines 61 to 72, which swap `typescript` with `bun add`), `.github/AGENTS.md` line 28: see "CI".
+- `scripts/typescript-tests.ts` (its rationale and its rule for an import of `typescript`), and `scripts/bundle-boundary.ts` (lines 390 to 393 fail as "blind" when `src/index.ts` has no bare `typescript`).
+- `scripts/move-purity/*`, `scripts/bundle-boundary.ts`, `scripts/symbol-anchors/*` and the other scripts that use the classic API: they move to the adapter, and the transport rule below applies.
+- `src/compiler/ts/api/` (new): the adapter (below). A policy test beside it.
+- 467 non-test files of `src/`, the 95 test files and the files of `scripts/`, `examples/` and `journeys/` that import `typescript`.
+- `src/language-service/`: the rebuild of Decision 3.
+- `src/__api__/surface.md` and `src/api-surface.test.ts`: the surface bake after Decision 8.
+- Documents: `README.md` line 55, `AGENTS.md` lines 11, 31, 280 to 295 and 507 to 512, `src/AGENTS.md` (the `compiler/ts/source-file.ts` row and the adapter row), `docs/language-service-api.md` (the notes on the peer at lines 1266 to 1306), `docs/roadmap.md` (the Playground line).
+
+### The adapter
+
+- `src/compiler/ts/api/` exports one namespace named `ts`, so that the type namespace stays (`ts.SourceFile` in a type position). The first step is a single re-export file. It meets the 400-line limit and the no-comment rule.
+- Every file of `src/` that imports `typescript` imports the adapter. A policy test fails a file of `src/` that imports `typescript` outside the adapter. A test of the adapter itself may import it.
+- The adapter grows by area as the migration moves onto 7.1: nodes and guards (the renames above), the factory, diagnostics, the program and the host. The split follows the responsibility rule of `CLAUDE.md` (File size).
+- The rewrite of the 467 import lines happens once, at the start of the branch.
+
+### Bun and the transport
+
+The native sync transport fails under Bun 1.4.4 and 1.5.0. Three transports exist for a script that Bun runs: the wasm transport, the async API, or running the script under Node.
+
+- **Decision of this record, to be measured:** a script that loads the front end runs under Node. A test run by Vitest runs under Node already.
+- **Cost:** a script that uses an API that only Bun has needs to be split in two: one part in Node for the front end and one in Bun. The count of such scripts is unknown. The implementation lists them.
+- **If a script cannot leave Bun:** it uses the wasm transport, at 13.6 MB gzip and a start time that is not measured here. The implementation measures it and records the number.
+- The browser always uses the wasm transport (Decision 4).
+
+### CI
+
+The legs `unit-typescript5` (5.9.3) and `unit-typescript6` (6.0.3) swap the package that the compiler imports. After Decision 5 the compiler imports its own `typescript@7.1.2`, and nothing reads the consumer's `typescript`. The legs would test nothing. They are dropped, with the aliases in `ci.yml`, and `AGENTS.md#tests` changes in the same pull request.
+
+One thing a consumer still reads: `shade.d.ts`, which the consumer's own `tsc` checks (`tsconfig.consumer.json`). The job that checks it stays, on TypeScript 5.9.3, 6.0.3 and 7.1.2. The required check names in `CLAUDE.md` (Merging) change if a job is renamed or removed. The owner changes the ruleset, and an agent has no access to it. The implementation lists each such change as a script for the owner, in PowerShell, before the merge.
+
+### Work plan
+
+The work splits by area into tasks for sub-agents. At most six run at once. Each task commits and pushes to the branch.
+
+1. Adapter and imports (the single re-export and the 467 lines).
+2. Checker sites of the compiler front end, with batching.
+3. AST renames and the guards (`forEachChild`, `postfixToken`, `defaultType`, `NodeHandle`).
+4. The language service rebuild: hover, definition, references and rename, signature help, semantic tokens.
+5. Tests: the 95 files and the both-halves tests.
+6. Scripts, `examples/` and `journeys/`, and the transport rule.
+7. The browser path: wasm, the init, the Playground and the Vite plugin.
+
+The orchestrating session receives a report at each milestone with the commits and the checks.
 
 ### Draft impact estimate
 
 Known:
 
-- 467 files change an import line in Phase 1. About 10,120 `ts.X` occurrences stay as they are. The adapter exports the same names.
-- The 7.1 renames above matter only in Phase 2. Phase 1 does not change them.
+- 467 files change an import line. About 10,120 `ts.X` occurrences are reviewed against the 7.1 names above.
+- `tsc` 7.1.2 type-checks the repository with 0 errors today.
+- `@typescript/typescript6` is not needed on `main`.
 
 Unknown (not zero):
 
-- The size of `@typescript/typescript6` in a consumer's install.
-- The number of goldens and diagnostics that change from 5.6.3 to 6.0.2.
-- Whether `tsc` 7.1 accepts the repository's `tsconfig` and its type declarations without change. The spike did not run it.
-- The bundle effect of the adapter on `typeshade/compiler` and the other entries.
-- Time and cost of Phases 2 to 4. No basis exists yet.
+- The time of `compile()` on the examples after batching. Decision 2 records it.
+- The golden and diagnostic texts that change between 5.6.3 and 7.1. They are measured. The pull request lists each changed golden with its cause. It bakes none blindly. This list is a condition of marking the pull request ready.
+- The number of scripts that cannot run under Node (above).
+- Whether `compile()` stays synchronous in the browser after the init (above).
+- The bundle effect of the adapter on the entries (`scripts/bundle-ceiling.json`). `bun scripts/bundle-boundary.ts` runs on the branch.
+- The size and the start time of the wasm build in the Playground.
+- The effort of Decision 3. No basis exists yet.
 
-Decisions to resolve before acceptance of Phases 2 to 4 are Open questions 1 to 5.
+### Open items
 
-### Open questions for the owner
-
-Each question gives the facts, and the proposal names no recommendation for Questions 1 and 2. The orchestrating session puts them to the owner.
-
-1. **Phase 3. How does the language service continue on 7.1?** Option A: rebuild quick info, definition, references, rename, signature help and classification on the 7.1 Checker. Option B: move the editor to an LSP server. Option C: keep the language service on the 6.x API for as long as it is published. Facts: Option A is the most work and keeps the in-page service. Option B changes what `typeshade/language-service` exports (a surface change, so a proposal). Option C reverses nothing and delays the question. It leaves Phase 2 free to move the compiler without the language service.
-2. **Phase 4. How does the browser get `compile()`?** Option A: the wasm build, with about 12 MB gzip per page and an asynchronous start. Option B: keep the 6.x API in the browser for as long as it is published. Option C: compile on a server and send the result to the page. Facts: Option A makes `compile()` asynchronous in the page. That is a host-facing change (OD-14). Option C needs a server and cannot run offline.
-3. **Phase 0. Is the peer dependency removed?** The proposal says yes (Phase 0 item 3), because nothing imports the consumer's `typescript` after item 2. The alternative is a peer `typescript: '*'` that only states that a project of this kind has TypeScript. The author found no use for it.
-4. **Phase 2. Does the native transport on Bun need a fix before Phase 2?** The sync transport fails under Bun 1.4.4 and 1.5.0. The repository's scripts run under Bun. Phase 2 can run the front end on Node only, or it can wait for a Bun fix, or it can use the async API with `compile()` changed to match. The last option touches the synchronous `compile()` and so falls under Question 2.
-5. **Phase 0. Do the 5.9.3 and 6.0.3 CI legs stay?** After Phase 0 they test the consumer's `tsc` on `shade.d.ts`, not the compiler. They cost two workers each run (`AGENTS.md#tests`). The proposal keeps them until the owner decides.
+1. The `typescript-eslint` peer (`<6.1.0`) blocks `bun run lint` on 7.1.2. The implementation chooses a release or a setup, and records it.
+2. The transport of the scripts that cannot leave Bun (above).
+3. Whether `compile()` is synchronous after the init in the browser (above).
+4. The final name of the init, with the owner's word "merge".
 
 ### Independent review record
 
-No review has run. This record does not yet apply. The review of `README.md` (Independent review) runs before the owner decides.
+- Reviewer: an Opus sub-agent of the session that drafted this proposal. It did not write the proposal.
+- Date: 2026-12-21. Revision reviewed: branch `claude/ts71-migration-proposal` at `8ce64f8`, the first draft (five phases).
+- The review argued against the proposal. It found no reversal of an owner decision.
+
+| #   | Finding                                                                   | Answer                                                                                                                                 |
+| --- | ------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | High. The public surface exposes `ts.SourceFile`. `exports: []` is false. | Fixed. The spike fact is corrected. The exports are declared. An example is given. The owner's decision covers it (Decision 8, OD-14). |
+| 2   | High. Item 1 of Phase 0 breaks `scripts/` and `bun run lint`.             | Fixed. One migration moves the scripts with the compiler. The lint peer is an open item.                                               |
+| 3   | Medium. The 467 import lines change twice.                                | Fixed. The adapter comes first, and the lines change once.                                                                             |
+| 4   | Medium. The touch list is incomplete.                                     | Fixed. Each place the review named is listed. The item on `publish-manifest.ts` is to be checked.                                      |
+| 5   | Medium. OD-12 is cited as support and is misapplied.                      | Fixed. OD-12 now carries a cost of the migration, in the form that the review described.                                               |
+| 6   | Medium. The drift 5.6.3 to 6.0.2 is an assumption.                        | Fixed. The bridge is gone. The list of changed goldens is a condition of ready, now for 7.1.                                           |
+| 7   | Low/medium. The adapter claim does not fit its design.                    | Fixed. One re-export first, the type namespace kept, the split by area later. Bundle boundary runs on the branch.                      |
+| 8   | Low. Downstream is not searched.                                          | Kept open. The search for a `ts.SourceFile` passed to the public API is owed before the implementation merges (front matter).          |
+
+The amended text (Decisions 1 to 7 and the rewrite) has had no second review. The implementation pull request gets two independent reviews before it merges.
 
 ### Approval and plan record
 
-This record does not yet apply. Acceptance will require the evidence in `changes/README.md` (Evidence by lifecycle stage): the actual decision, the PR reference, the approved scope and the final impact declarations.
+- Decision: the owner's words of 2026-12-21 (Decisions). The orchestrating session relayed them. The words cover the merge of this proposal, once the independent review has run and the required checks are green (OD-14, change 4).
+- Merge reference: pull request #2364. The merge commit is recorded by Git, and this text does not invent its hash.
+- Approved scope: Decisions 1 to 8 and the declared exports. The final name of `initCompiler` and the merge of the implementation stay with the owner (OD-14).
+- Responsibilities: the orchestrating session decides each merge. Sub-agents do the work by area (Work plan). No schedule is agreed.
 
 ### Configuration and validation record
 
-This record does not yet apply. Delivery of Phases 0 and 1 will require the evidence listed under "What it touches". No result is recorded here.
+This record does not yet apply. Delivery will require the evidence below. No result is recorded here.
+
+1. Functional: `bun run build`, `bun run typecheck`, the lint, `bun run format:check`, `vitest`, the policy tests, the golden and API-surface checks, and the compile gate (`AGENTS.md#tests`), all on `typescript@7.1.2`.
+2. Both halves: the tests of `CLAUDE.md` (A test reads both halves) pass with the same texts. Each changed text is listed.
+3. Timing: `compile()` on the examples before and after, with the configuration (commit, tool versions).
+4. Documents: `bun run docs:impact`, `bun run docs:refs`, `bun run reqs:sync` and `python scripts/doorstop-check.py -C` where the change reaches them. The document audit is a separate record from the functional checks.
+5. Bundles: `bun scripts/bundle-boundary.ts` and the budgets.
+6. Drift: the list of changed goldens with each cause.
 
 ## What it owes downstream
 
-- `typeshade.github.io`. Phases 0 to 3: the pin only. Phase 4: the Playground's loading of the compiler. Expected work. Not searched.
-- `vscode-typeshade`. Phases 0 to 2: the pin only. Phase 3: the editor's features that use the language service. Expected work. Not searched.
-- `radiance`. Phase 0: the devDependency. Expected work. Not searched.
-- `typenn` and `typecv`. Phase 0: they install a tarball whose `dependencies` and `peerDependencies` change. Expected work. Not searched.
+- `typeshade.github.io`. The Playground calls the init and loads the wasm build. A production page compiles at build time. The search for a `ts.SourceFile` passed to the public API is owed. Expected work. Not searched.
+- `vscode-typeshade`. The pin, a check of each editor feature, and the same search. Expected work. Not searched.
+- `radiance`. The dependency on `typescript@7.1.2`. Expected work. Not searched.
+- `typenn` and `typecv`. They install a tarball whose dependencies change. Expected work. Not searched.
 - `typeaudio`. Nothing until its first pin.
 
-Each repository records proposal `0198` in its `compiler-changes.md` when it pins a compiler that carries it (`scripts/downstream-impact.ts`). No actual downstream change is recorded. Each obligation stays pending.
+Each repository records proposal `0198` in its `compiler-changes.md` when it pins a compiler that carries it (`scripts/downstream-impact.ts`). No downstream change is recorded. Each obligation stays pending.
