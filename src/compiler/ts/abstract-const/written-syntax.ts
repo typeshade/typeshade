@@ -1,6 +1,6 @@
 import ts from 'typescript';
 import { hasNoWrittenResult, hasNoWrittenType } from '../written-annotation.js';
-import { declaredLocally } from './callee-at.js';
+import { calleeAt, declaredLocally } from './callee-at.js';
 
 type Scalar = 'f32' | 'i32' | 'u32';
 
@@ -211,7 +211,8 @@ function isSelectCall(n: ts.Node): n is ts.CallExpression {
     ts.isIdentifier(n.expression) &&
     n.expression.text === 'select' &&
     n.arguments.length === 3 &&
-    !declaredLocally('select', n)
+    !declaredLocally('select', n) &&
+    calleeAt('select', n) === undefined
   );
 }
 

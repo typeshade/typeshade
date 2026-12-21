@@ -1446,6 +1446,12 @@ export function t(c: bool): f32 { ${body} }
       'const select = h3; return f32(select(u32(1), u32(2), c));',
       differs('select(u32(1), u32(2), c)'),
     ],
+    [
+      'of a function declared under the name select',
+      'function select(a: u32, b: u32, c: bool) { return 3000000000 | 0; }',
+      'return f32(select(u32(1), u32(2), c));',
+      differs('select(u32(1), u32(2), c)'),
+    ],
     ['held by a reassigned let', '', `let cb = k; cb = h; return f32(${CB});`, unproven(CB)],
     ['chosen by a condition', '', `const cb = c ? h : k; return f32(${CB});`, unproven(CB)],
     [
