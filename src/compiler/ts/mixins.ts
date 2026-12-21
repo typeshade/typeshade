@@ -22,6 +22,7 @@ import {
   isConstructorDeclaration,
   isFunctionDeclaration,
   isGetAccessorDeclaration,
+  isExpressionWithTypeArguments,
   isIdentifier,
   isParenthesizedExpression,
   isPropertyDeclaration,
@@ -38,6 +39,7 @@ import { isIntegerLiteralTree } from './lit-coerce.js';
 import { initializerType } from './initializer-type.js';
 import { decidedType } from './use-inference.js';
 import { authorTypeText } from './written-context.js';
+import { heritageTarget } from './syntax/heritage-target.js';
 
 export interface MixinApplication {
   readonly bases: readonly string[];
@@ -69,8 +71,9 @@ export function returnedClass(fn: FunctionDeclaration): ClassExpression | undefi
 function extendsName(node: ClassExpression): Identifier | undefined {
   for (const h of node.heritageClauses ?? []) {
     if (h.token !== SyntaxKind.ExtendsKeyword) continue;
-    const first = h.types[0]?.expression;
-    if (first !== undefined && isIdentifier(first)) return first;
+    const first = h.types[0];
+    const target = first === undefined ? undefined : heritageTarget(first);
+    if (target !== undefined && isIdentifier(target)) return target;
   }
   return undefined;
 }
@@ -135,9 +138,10 @@ export function mixinAppliedBy(
   };
   for (const stmt of sourceFile.statements) {
     if (!isClassDeclaration(stmt) || stmt.name === undefined) continue;
-    const base = stmt.heritageClauses?.find((h) => h.token === SyntaxKind.ExtendsKeyword)?.types[0]
-      ?.expression;
-    if (base !== undefined && applies(base)) return stmt.name.text;
+    const base = stmt.heritageClauses?.find((h) => h.token === SyntaxKind.ExtendsKeyword)?.types[0];
+    if (base !== undefined && isExpressionWithTypeArguments(base) && applies(base.expression)) {
+      return stmt.name.text;
+    }
   }
   return undefined;
 }

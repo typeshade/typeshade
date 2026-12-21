@@ -6,6 +6,7 @@ import { methodsOf, satisfies } from './contract-members.js';
 import { genericStructName } from '../generic-structs.js';
 import { pushTypeArguments } from '../generics.js';
 import { markTagged } from '../tagged/state.js';
+import { heritageTarget } from '../syntax/heritage-target.js';
 
 function implementsNames(struct: CollectedStruct, sourceFile: SourceFile): Set<string> {
   const names = new Set<string>();
@@ -14,8 +15,9 @@ function implementsNames(struct: CollectedStruct, sourceFile: SourceFile): Set<s
     for (const h of struct.classNode?.heritageClauses ?? []) {
       if (h.token !== SyntaxKind.ImplementsKeyword) continue;
       for (const type of h.types) {
-        if (!isIdentifier(type.expression)) continue;
-        const written = type.expression.text;
+        const target = heritageTarget(type);
+        if (!isIdentifier(target)) continue;
+        const written = target.text;
         names.add(genericStructName(written, type.typeArguments, sourceFile) ?? written);
       }
     }

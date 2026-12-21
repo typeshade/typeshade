@@ -54,6 +54,7 @@ import { namespaceMember } from './namespaces.js';
 import { isStaticMember } from './class-names/member-modifiers.js';
 import { writtenMemberName } from './class-names/member-names.js';
 import { hasNoWrittenResult } from './abstract-const.js';
+import { heritageTarget } from './syntax/heritage-target.js';
 
 export interface LocalNumericInference {
   readonly type?: ShaderType;
@@ -146,10 +147,9 @@ class DeclaredContexts {
   }
 
   private base(cls: ClassLikeDeclaration): ClassLikeDeclaration | undefined {
-    const expression = cls.heritageClauses?.find(
-      (clause) => clause.token === SyntaxKind.ExtendsKeyword,
-    )?.types[0]?.expression;
-    const decl = expression === undefined ? undefined : this.named(expression);
+    const first = cls.heritageClauses?.find((clause) => clause.token === SyntaxKind.ExtendsKeyword)
+      ?.types[0];
+    const decl = first === undefined ? undefined : this.named(heritageTarget(first));
     return decl !== undefined && isClassLikeDeclaration(decl) ? decl : undefined;
   }
 

@@ -45,6 +45,7 @@ import {
 } from 'typescript/ast/is';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { refusalWithin } from './semantic.js';
+import { heritageTarget } from './syntax/heritage-target.js';
 
 interface Range {
   readonly start: number;
@@ -155,7 +156,7 @@ function namesRead(declaration: Node): Identifier[] {
       : isParameterDeclaration(declaration)
         ? [declaration.initializer]
         : isClassDeclaration(declaration)
-          ? (declaration.heritageClauses ?? []).flatMap((h) => h.types.map((t) => t.expression))
+          ? (declaration.heritageClauses ?? []).flatMap((h) => h.types.map(heritageTarget))
           : [];
   const out: Identifier[] = [];
   const visit = (node: Node): void => {

@@ -16,6 +16,7 @@ import {
   isDecorator,
   isFunctionDeclaration,
   isFunctionLike,
+  isExpressionWithTypeArguments,
   isIdentifier,
   isInterfaceDeclaration,
   isModuleBlock,
@@ -46,6 +47,7 @@ import type {
 import type { Candidate } from './candidate.js';
 import { diag } from './diagnostics.js';
 import { eachTypeName } from './type-names.js';
+import { heritageTarget } from '../syntax/heritage-target.js';
 
 export function reachableCandidates(
   sourceFile: SourceFile,
@@ -146,7 +148,10 @@ function eachHeritageName(
 ): void {
   for (const h of clauses ?? []) {
     if (h.token !== SyntaxKind.ExtendsKeyword) continue;
-    for (const type of h.types) if (isIdentifier(type.expression)) f(type.expression.text);
+    for (const type of h.types) {
+      const target = heritageTarget(type);
+      if (isIdentifier(target)) f(target.text);
+    }
   }
 }
 
@@ -162,9 +167,10 @@ export function basesOf(
   const out: string[] = [];
   const bodies: ClassExpression[] = [];
   for (const type of extendsClause.types) {
+    const target = heritageTarget(type);
     if (type.typeArguments && type.typeArguments.length > 0) {
-      const instance = isIdentifier(type.expression)
-        ? genericStructName(type.expression.text, type.typeArguments, sourceFile)
+      const instance = isIdentifier(target)
+        ? genericStructName(target.text, type.typeArguments, sourceFile)
         : undefined;
       if (instance === undefined) {
         diagnostics.push(
@@ -180,14 +186,14 @@ export function basesOf(
       out.push(instance);
       continue;
     }
-    if (isMixinHeritage(type.expression, sourceFile)) {
+    if (isExpressionWithTypeArguments(type) && isMixinHeritage(type.expression, sourceFile)) {
       const applied = applyMixins(shown, type.expression, sourceFile, diagnostics);
       if (applied === undefined) return undefined;
       out.push(...applied.bases);
       bodies.push(...applied.bodies);
       continue;
     }
-    if (!isIdentifier(type.expression)) {
+    if (!isIdentifier(target)) {
       diagnostics.push(
         diag(
           sourceFile,
@@ -200,7 +206,7 @@ export function basesOf(
       return undefined;
     }
     if (undeclaredTypeName(type, sourceFile) !== undefined) continue;
-    out.push(namespaceClassAround(type, type.expression.text) ?? type.expression.text);
+    out.push(namespaceClassAround(type, target.text) ?? target.text);
   }
   return { bases: out, bodies };
 }

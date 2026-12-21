@@ -43,6 +43,7 @@ import {
   hostResourceOf,
 } from './host-resource.js';
 import { checkHostShareable } from './bindings/host-shareable.js';
+import { heritageTarget } from './syntax/heritage-target.js';
 
 // Why: WGSL gives a storage buffer read and read_write only; `write` is a storage texture's.
 export const STORAGE_BUFFER_ACCESS = ['read', 'read_write'] as const;
@@ -186,8 +187,9 @@ function fieldDeclaration(
         isPropertyDeclaration(x) && x.name.getText(sourceFile) === field,
     );
     if (m !== undefined) return { cls: name, node: m.name };
-    const base = decl.heritageClauses?.find((h) => h.token === SyntaxKind.ExtendsKeyword)?.types[0]
-      ?.expression;
+    const first = decl.heritageClauses?.find((h) => h.token === SyntaxKind.ExtendsKeyword)
+      ?.types[0];
+    const base = first === undefined ? undefined : heritageTarget(first);
     name = base !== undefined && isIdentifier(base) ? base.text : undefined;
   }
   return undefined;

@@ -26,6 +26,7 @@ import { getLeadingCommentRanges, getTrailingCommentRanges } from 'typescript/as
 import type { CommentRange } from 'typescript/ast/scanner';
 import { isStaticMember } from './class-names/member-modifiers.js';
 import type { LinkedProgram } from './link/types.js';
+import { heritageTarget } from './syntax/heritage-target.js';
 
 export type DocBlock = readonly string[];
 
@@ -110,7 +111,7 @@ function basesOf(decl: Node): string[] {
   if (!isClassDeclaration(decl) && !isInterfaceDeclaration(decl)) return [];
   return (decl.heritageClauses ?? [])
     .filter((clause) => clause.token === SyntaxKind.ExtendsKeyword)
-    .flatMap((clause) => clause.types.map((type) => type.expression))
+    .flatMap((clause) => clause.types.map(heritageTarget))
     .filter(isIdentifier)
     .map((name) => name.text);
 }

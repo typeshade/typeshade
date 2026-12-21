@@ -3,6 +3,7 @@ import type {
   ClassDeclaration,
   ClassElement,
   ClassLikeDeclaration,
+  EntityName,
   Expression,
   Node,
   ParameterDeclaration,
@@ -31,6 +32,7 @@ import {
 } from './class-names/member-modifiers.js';
 import { enclosingClasses } from './class-names/private-owner.js';
 import { staticThisClass } from './class-names/static-this.js';
+import { heritageTarget } from './syntax/heritage-target.js';
 
 function namesSuper(node: Node, member: string): boolean {
   if (
@@ -66,8 +68,8 @@ export function writtenStaticFields(sourceFile: SourceFile): ReadonlySet<string>
   collect(sourceFile);
   const byName = classesByName(sourceFile);
   const baseOf = (cls: ClassDeclaration): ClassDeclaration | undefined => {
-    const e = cls.heritageClauses?.find((h) => h.token === SyntaxKind.ExtendsKeyword)?.types[0]
-      ?.expression;
+    const first = cls.heritageClauses?.find((h) => h.token === SyntaxKind.ExtendsKeyword)?.types[0];
+    const e = first === undefined ? undefined : heritageTarget(first);
     const found = e !== undefined && isIdentifier(e) ? byName.get(e.text) : undefined;
     return found?.length === 1 ? found[0] : undefined;
   };
@@ -218,9 +220,8 @@ export function memberDeclarationInChain(
 }
 
 export function baseClassOf(cls: ClassLikeDeclaration): ClassDeclaration | undefined {
-  const e: Expression | undefined = cls.heritageClauses?.find(
-    (h) => h.token === SyntaxKind.ExtendsKeyword,
-  )?.types[0]?.expression;
+  const first = cls.heritageClauses?.find((h) => h.token === SyntaxKind.ExtendsKeyword)?.types[0];
+  const e = first === undefined ? undefined : heritageTarget(first);
   const found: readonly ClassDeclaration[] | undefined =
     e !== undefined && isIdentifier(e) ? classesByName(cls.getSourceFile()).get(e.text) : undefined;
   return found?.length === 1 ? found[0] : undefined;
@@ -232,7 +233,7 @@ export function classExtends(
 ): boolean | 'unknown' {
   const byName = classesByName(cls.getSourceFile());
   const seen = new Set<ClassLikeDeclaration>();
-  const viaExpr = (e: Expression): boolean | 'unknown' => {
+  const viaExpr = (e: Expression | EntityName): boolean | 'unknown' => {
     if (isIdentifier(e)) {
       const found = byName.get(e.text);
       if (found === undefined) return 'unknown';
@@ -263,7 +264,7 @@ export function classExtends(
     for (const h of c.heritageClauses ?? []) {
       if (h.token !== SyntaxKind.ExtendsKeyword) continue;
       for (const t of h.types) {
-        const r = viaExpr(t.expression);
+        const r = viaExpr(heritageTarget(t));
         if (r === true) return true;
         if (r === 'unknown') unknown = true;
       }
@@ -274,7 +275,7 @@ export function classExtends(
   for (const h of cls.heritageClauses ?? []) {
     if (h.token !== SyntaxKind.ExtendsKeyword) continue;
     for (const t of h.types) {
-      const r = viaExpr(t.expression);
+      const r = viaExpr(heritageTarget(t));
       if (r === true) return true;
       if (r === 'unknown') unknown = true;
     }

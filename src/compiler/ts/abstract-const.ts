@@ -202,6 +202,7 @@ import type {
 } from './remedies/contracts.js';
 import { checkModuleEdits, compilingCheckedEdit } from './remedies/validate.js';
 import { programFileOf, writtenRange, writtenText } from './written-context.js';
+import { heritageTarget } from './syntax/heritage-target.js';
 export type { DivisionEditCheck } from './remedies/contracts.js';
 export { checkedEditCompiles, compilingCheckedEdit } from './remedies/validate.js';
 
@@ -1844,9 +1845,7 @@ const constantOf = (id: Identifier): readonly [Expression, boolean] | undefined 
 };
 
 function walkDeclarationOf(name: string, at: Node): WalkDeclaration | undefined {
-  const inName = (
-    d: VariableDeclaration | ParameterDeclaration,
-  ): WalkDeclaration | undefined => {
+  const inName = (d: VariableDeclaration | ParameterDeclaration): WalkDeclaration | undefined => {
     if (isIdentifier(d.name)) return d.name.text === name ? d : undefined;
     const find = (p: BindingName): BindingElement | undefined => {
       if (isIdentifier(p)) return undefined;
@@ -2038,8 +2037,9 @@ function classAt(name: string, at: Node): ClassLikeDeclaration | undefined {
 
 function baseClassOf(c: ClassLikeDeclaration): ClassLikeDeclaration | undefined {
   const e = c.heritageClauses?.find((h) => h.token === SyntaxKind.ExtendsKeyword)?.types[0];
-  if (e === undefined || !isIdentifier(e.expression)) return undefined;
-  return classAt(e.expression.text, e.expression);
+  const target = e === undefined ? undefined : heritageTarget(e);
+  if (target === undefined || !isIdentifier(target)) return undefined;
+  return classAt(target.text, target);
 }
 
 const VALUE_TYPE = /^(f32|f16|f64|i32|u32|bool|vec[234][fiuh]?|mat[234](x[234])?[fh]?|array)$/;
