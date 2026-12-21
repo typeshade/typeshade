@@ -1,9 +1,13 @@
 // Verifies: Rule 12.7 (docs/language-design.md; traced in reqs/).
 
 import { describe, expect, it } from 'vitest';
-import { docOfDeclaration, functionDeclarations } from './ambient-function-docs.js';
+import {
+  DECLARATION_FAMILIES,
+  declarationFamily,
+  docOfDeclaration,
+  functionDeclarations,
+} from '../testing/ambient-function-docs.js';
 import { FUNCTION_DOCS } from './docs.js';
-import { WGSL_FUNCTION_ANCHORS } from './wgsl-spec/anchors.js';
 
 const declarations = functionDeclarations();
 
@@ -56,21 +60,6 @@ describe('each function declaration of the ambient library carries its TSDoc', (
   });
 });
 
-const FAMILIES: readonly (readonly [string, RegExp])[] = [
-  ['subgroup', /^subgroup/],
-  ['texture', /^texture/],
-  ['atomic', /^atomic/],
-  ['packing', /^(pack|unpack)/],
-  ['constructor', /^(vec[234]|mat\d|f32$|i32$|u32$|bool$|f16$|f64$)/],
-  ['specification builtin', /./],
-];
-const familyOf = (name: string): string => {
-  const [family] = FAMILIES.find(([, pattern]) => pattern.test(name))!;
-  return family === 'specification builtin' && !Object.hasOwn(WGSL_FUNCTION_ANCHORS, name)
-    ? 'extension'
-    : family;
-};
-
 const MINIMAL_PARAM = /^The `\w+` argument\.$/;
 const MINIMAL_TYPE_PARAM = /^(A type|The type of `\w+`)[.:]/;
 const MINIMAL_RETURNS = /^The result(, of type `[^`]+`)?\.$/;
@@ -90,11 +79,11 @@ describe('the minimal texts that batch 3 replaces', () => {
     string,
     { declarations: number; params: number; typeParams: number; returns: number }
   > = {};
-  for (const family of [...FAMILIES.map(([f]) => f), 'extension'])
+  for (const family of DECLARATION_FAMILIES)
     counts[family] = { declarations: 0, params: 0, typeParams: 0, returns: 0 };
   for (const node of declarations) {
     const doc = docOfDeclaration(node);
-    const count = counts[familyOf(doc.name)]!;
+    const count = counts[declarationFamily(doc.name)]!;
     count.declarations++;
     count.params += doc.params.filter((p) => MINIMAL_PARAM.test(p.text)).length;
     count.typeParams += doc.typeParams.filter((p) => MINIMAL_TYPE_PARAM.test(p.text)).length;

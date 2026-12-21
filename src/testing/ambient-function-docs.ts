@@ -1,6 +1,7 @@
 import ts from 'typescript';
-import { SHADE_DTS } from './ambient.js';
-import { FUNCTION_DOCS } from './docs.js';
+import { SHADE_DTS } from '../language-service/ambient.js';
+import { FUNCTION_DOCS } from '../language-service/docs.js';
+import { WGSL_FUNCTION_ANCHORS } from '../language-service/wgsl-spec/anchors.js';
 
 export interface DeclaredLink {
   readonly url: string;
@@ -28,8 +29,8 @@ export function linkOf(link: ts.JSDocLink): DeclaredLink {
 }
 
 function seeLinks(tag: ts.JSDocTag): DeclaredLink[] {
-  const parts = Array.isArray(tag.comment) ? (tag.comment as ts.NodeArray<ts.JSDocComment>) : [];
-  return parts.filter((part): part is ts.JSDocLink => ts.isJSDocLink(part)).map(linkOf);
+  const parts: readonly ts.JSDocComment[] = Array.isArray(tag.comment) ? tag.comment : [];
+  return parts.filter(ts.isJSDocLink).map(linkOf);
 }
 
 export function docOfDeclaration(node: ts.FunctionDeclaration): DeclaredDoc {
@@ -67,4 +68,22 @@ export function functionDeclarations(text: string = SHADE_DTS): ts.FunctionDecla
       s.name !== undefined &&
       Object.hasOwn(FUNCTION_DOCS, s.name.text),
   );
+}
+
+const FAMILIES: readonly (readonly [string, RegExp])[] = [
+  ['subgroup', /^subgroup/],
+  ['texture', /^texture/],
+  ['atomic', /^atomic/],
+  ['packing', /^(pack|unpack)/],
+  ['constructor', /^(vec[234]|mat\d|f32$|i32$|u32$|bool$|f16$|f64$)/],
+  ['specification builtin', /./],
+];
+
+export const DECLARATION_FAMILIES: readonly string[] = [...FAMILIES.map(([f]) => f), 'extension'];
+
+export function declarationFamily(name: string): string {
+  const [family] = FAMILIES.find(([, pattern]) => pattern.test(name))!;
+  return family === 'specification builtin' && !Object.hasOwn(WGSL_FUNCTION_ANCHORS, name)
+    ? 'extension'
+    : family;
 }

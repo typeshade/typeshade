@@ -3,7 +3,7 @@
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 import { SHADE_DTS } from './ambient.js';
-import { docOfDeclaration } from './ambient-function-docs.js';
+import { docOfDeclaration } from '../testing/ambient-function-docs.js';
 import { TypeshadeHost } from './host.js';
 
 const FILE = '/readings.shade.ts';
@@ -72,14 +72,12 @@ describe("TypeScript's readings of the tags of a function declaration", () => {
       const help = languageService.getSignatureHelpItems(
         FILE,
         projected(`${name}(`, name.length + 1),
-        {
-          triggerReason: undefined,
-        } as never,
+        undefined,
       )!;
       const readings: [string, readonly ts.JSDocTagInfo[]][] = [
         ['getQuickInfoAtPosition', quick.tags ?? []],
         ['getSignatureHelpItems', help.items[help.selectedItemIndex]!.tags],
-        ['getJsDocTags', signature.getJsDocTags(checker)],
+        ['getJsDocTags', signature.getJsDocTags()],
       ];
 
       it.each(readings)('%s reads no text that starts with a dash', (_, tags) => {

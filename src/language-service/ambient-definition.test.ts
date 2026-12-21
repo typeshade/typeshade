@@ -7,7 +7,7 @@ import { bothTake } from '../testing/both-halves.js';
 import { AMBIENT_LIB_FILE_TEXT, SHADE_DTS } from './ambient.js';
 import { createTypeshadeLanguageService } from './service.js';
 import { TypeshadeHost } from './host.js';
-import { docOfDeclaration } from './ambient-function-docs.js';
+import { docOfDeclaration } from '../testing/ambient-function-docs.js';
 
 const LIB_URI = '/ext/lib.typeshade.d.ts';
 const REFERENCE_LINE = '/// <reference no-default-lib="true"/>';
