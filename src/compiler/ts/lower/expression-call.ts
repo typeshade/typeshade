@@ -7,7 +7,7 @@ import {
   twoReadingsOf,
   besideI32Readings,
 } from '../abstract-const.js';
-import ts from 'typescript';
+import { ts } from '../api/index.js';
 import { statesType } from '../written-literal.js';
 import { logicalTypeKey as typeKey } from '../optional.js';
 import type { Expr } from '../../../core/ir/nodes.js';

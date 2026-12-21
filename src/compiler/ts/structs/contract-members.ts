@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../api/index.js';
 import { typeEq, type ShaderType } from '../../../core/ir/types.js';
 import { isStaticMember } from '../class-names/member-modifiers.js';
 import { pushTypeArguments } from '../generics.js';

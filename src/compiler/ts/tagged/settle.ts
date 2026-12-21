@@ -1,4 +1,4 @@
-import type ts from 'typescript';
+import type { ts } from '../api/index.js';
 import { settleInference, settleLoweredStorageAccess } from '../storage-access.js';
 
 export { settleLoweredStorageAccess };

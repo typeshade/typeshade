@@ -1,4 +1,4 @@
-import type ts from 'typescript';
+import type { ts } from '../../compiler/ts/api/index.js';
 import type { CompileTsSourceResult } from '../../compiler/ts/source-file.js';
 import type { ImportHooks } from '../../compiler/ts/link.js';
 import type {

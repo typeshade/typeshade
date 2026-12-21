@@ -1,5 +1,5 @@
 // Edit only a static Vite plugin list; never execute a project's configuration (0085).
-import ts from 'typescript';
+import { ts } from '../compiler/ts/api/index.js';
 import { appendList } from './config-edit.js';
 
 function unwrapped(node: ts.Expression): ts.Expression {

@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from './api/index.js';
 import type { StructDecl } from '../../core/ir/nodes.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { aliasTargetsOf, mapTsTypeToShaderType } from './type-map.js';

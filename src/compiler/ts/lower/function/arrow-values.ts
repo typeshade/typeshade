@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../../api/index.js';
 import { type FuncDecl, type Stmt } from '../../../../core/ir/nodes.js';
 import { voidT, type ShaderType } from '../../../../core/ir/types.js';
 import { isIntegerWrittenRead } from '../../abstract-const.js';

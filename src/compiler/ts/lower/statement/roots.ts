@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../../api/index.js';
 import { LoweringScope, type Binding } from '../../context.js';
 import { emittedMemberName } from '../../class-names/member-names.js';
 import {

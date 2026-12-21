@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../api/index.js';
 import type { LinkedFile, LinkedProgram } from '../link/types.js';
 import { attributeDecoratorsOf } from '../attribute-types.js';
 import { stageCallOf } from '../stage-call.js';

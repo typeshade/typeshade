@@ -13,7 +13,7 @@ import {
 } from '../../abstract-const.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import { takesIntLiteral, writesFloatLiteral } from '../written-type.js';
-import ts from 'typescript';
+import { ts } from '../../api/index.js';
 import { statesType } from '../../written-literal.js';
 import type { BinOp, Expr, Stmt } from '../../../../core/ir/nodes.js';
 import { isF64, isVec, isVec64, type ShaderType } from '../../../../core/ir/types.js';

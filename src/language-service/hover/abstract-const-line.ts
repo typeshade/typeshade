@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../../compiler/ts/api/index.js';
 import type { CompileTsSourceResult } from '../../compiler/ts/source-file.js';
 import { abstractConstTableOf } from '../../compiler/ts/symbols.js';
 import { spellShaderType } from './spell-type.js';

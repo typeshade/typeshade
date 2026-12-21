@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from './api/index.js';
 import { describe, expect, it } from 'vitest';
 import { bothHalves, bothRefuse, bothTake } from '../../testing/both-halves.js';
 import { compileModule } from '../../core/oracle.js';

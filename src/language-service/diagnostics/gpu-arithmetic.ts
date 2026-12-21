@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../../compiler/ts/api/index.js';
 import { isGpuBrandedType, isGpuExpression, hasGpuArithmetic } from './gpu-brand.js';
 import type { DiagnosticFilterContext } from './types.js';
 import { gpuShapeKeysOfType, gpuArithmeticShape, gpuValueShape } from './gpu-shape.js';

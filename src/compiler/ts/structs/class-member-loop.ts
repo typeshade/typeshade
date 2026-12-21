@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../api/index.js';
 import { holdsFunction } from '../class-names/method-shape.js';
 import { isStaticMember } from '../class-names/member-modifiers.js';
 import { writtenMemberName } from '../class-names/member-names.js';

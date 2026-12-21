@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import ts from 'typescript';
+import { ts } from '../../src/compiler/ts/api/index.js';
 import { textWithoutKnownEdges, LAYER_POLICY_PATH } from './known-edges.js';
 
 export interface Unit {

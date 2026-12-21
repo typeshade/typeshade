@@ -1,4 +1,4 @@
-import type ts from 'typescript';
+import type { ts } from '../api/index.js';
 import type { FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import { irNameOf, type LoweringScope } from '../context.js';
 import { classFunctionOf } from '../lower/class-methods/model.js';

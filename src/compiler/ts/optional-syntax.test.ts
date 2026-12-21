@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from './api/index.js';
 import { describe, expect, it } from 'vitest';
 import type { Expr, FuncDecl, StructDecl } from '../../core/ir/nodes.js';
 import type { ShaderType } from '../../core/ir/types.js';

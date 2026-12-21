@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../api/index.js';
 
 export type ReadonlyArrayOperator = ts.TypeOperatorNode & { readonly type: ts.ArrayTypeNode };
 

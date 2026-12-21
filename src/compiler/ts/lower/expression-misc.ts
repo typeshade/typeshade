@@ -1,5 +1,5 @@
 import { userCallExpr } from './caller-decided.js';
-import ts from 'typescript';
+import { ts } from '../api/index.js';
 import { logicalTypeKey as typeKey } from '../optional.js';
 import { builtinResultType } from '../../../core/builtins/resolve.js';
 import { stageOf } from '../../../core/ir/nodes.js';

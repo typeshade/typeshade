@@ -1,7 +1,7 @@
 // Batch validation owns edited compilation, error comparison and the bounded cache.
 // Analysis supplies source regions and projection spans; re-entry uses only the callback.
 
-import type ts from 'typescript';
+import type { ts } from '../api/index.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
 import { NO_DIVISION } from './contracts.js';

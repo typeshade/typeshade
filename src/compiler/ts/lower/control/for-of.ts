@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../../api/index.js';
 import { optionalInner } from '../../optional.js';
 import type { Expr, Stmt } from '../../../../core/ir/nodes.js';
 import { boolT, u32T, type ShaderType } from '../../../../core/ir/types.js';

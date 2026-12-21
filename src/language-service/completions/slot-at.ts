@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../../compiler/ts/api/index.js';
 
 function rightmostLeaf(node: ts.Node): ts.Node {
   for (;;) {

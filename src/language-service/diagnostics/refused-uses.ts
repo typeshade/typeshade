@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../../compiler/ts/api/index.js';
 import type { TsCompilerDiagnostic } from '../../compiler/ts/source-file.js';
 import { TS_CODES } from '../../compiler/ts/codes.js';
 import { cycleMembersOf } from '../../compiler/ts/diagnostic.js';

@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from './api/index.js';
 
 export const OPTION_NAMES = ['interpolate', 'invariant', 'blend_src'] as const;
 

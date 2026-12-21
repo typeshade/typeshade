@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../api/index.js';
 import type { Expr, FuncDecl } from '../../../core/ir/nodes.js';
 
 export function calleesAsWritten(

@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../api/index.js';
 import { stageDeclarationOfFunction } from '../stage-call.js';
 
 export type LocalFunctionLike = ts.ArrowFunction | ts.FunctionExpression | ts.FunctionDeclaration;

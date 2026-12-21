@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import ts from 'typescript';
+import { ts } from '../compiler/ts/api/index.js';
 import { nodeAtPosition, touchingNodeAtPosition } from './positions.js';
 
 const SOURCE = '"use typeshade";\n// a comment\nexport function f(x: f32): f32 {\n  return x\n}\n';

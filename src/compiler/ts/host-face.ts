@@ -5,7 +5,7 @@
 // Rule 6.1, Rule 8.22, Rule 8.23, Rule 8.24 and Rule 11.10 (docs/language-design.md) name this file;
 // the reqs/ items of these rules read these keywords in it.
 
-import ts from 'typescript';
+import { ts } from './api/index.js';
 import { emitModule } from '../../core/backends/wgsl.js';
 import { generateModuleJs } from '../../core/cpu-codegen.js';
 import { zeroOf } from '../../core/cpu-runtime.js';

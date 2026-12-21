@@ -1,4 +1,4 @@
-import type ts from 'typescript';
+import type { ts } from '../api/index.js';
 import type { OptionName } from '../option-member.js';
 
 export type Bindings = ReadonlyMap<string, ts.TypeNode>;

@@ -25,7 +25,7 @@ import { isVec } from '../../../../core/ir/types.js';
 import { unknownIdentifierSentence } from '../../unknown-sentences.js';
 import { pushDiag } from '../push-diag.js';
 import { recordOf } from '../../key-types.js';
-import ts from 'typescript';
+import { ts } from '../../api/index.js';
 import { unknownNameAlreadyReported } from '../../refused-names.js';
 import { unwrapParens } from './roots.js';
 import { truncate } from './truncate.js';

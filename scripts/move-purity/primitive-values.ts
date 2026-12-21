@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../../src/compiler/ts/api/index.js';
 
 export function isPrimitiveLiteral(node: ts.Expression): boolean {
   if (ts.isPrefixUnaryExpression(node)) {

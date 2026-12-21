@@ -1,4 +1,4 @@
-import type ts from 'typescript';
+import type { ts } from '../api/index.js';
 import type { Expr, FuncDecl } from '../../../core/ir/nodes.js';
 import { structT } from '../../../core/ir/types.js';
 import type { LoweringScope } from '../context.js';

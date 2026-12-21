@@ -1,6 +1,6 @@
 // Implements: Rule 7.3 (docs/language-design.md; traced in reqs/).
 
-import ts from 'typescript';
+import { ts } from './api/index.js';
 
 export function endIsReachable(statements: readonly ts.Statement[]): boolean {
   return statements.every(completes);

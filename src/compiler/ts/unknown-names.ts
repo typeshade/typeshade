@@ -1,5 +1,5 @@
 // Implements: Rule 12.1 (docs/language-design.md; traced in reqs/).
-import ts from 'typescript';
+import { ts } from './api/index.js';
 import { foreignNameRemedy } from './foreign-names.js';
 
 export type NameScopes = Iterable<Iterable<string>>;

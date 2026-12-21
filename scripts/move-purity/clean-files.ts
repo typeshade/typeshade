@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../../src/compiler/ts/api/index.js';
 import { describeNode } from './evaluation-state.js';
 import { unitsOfPath } from './compare-units.js';
 import { contextOf } from './evaluation-context.js';

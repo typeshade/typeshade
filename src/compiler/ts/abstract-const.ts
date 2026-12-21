@@ -1,7 +1,7 @@
 // Implements: Rule 5.1, Rule 5.2 (docs/language-design.md; traced in reqs/).
 
 import { hasNoWrittenResult, hasNoWrittenType } from './written-annotation.js';
-import ts from 'typescript';
+import { ts } from './api/index.js';
 import { divisionOrigin, writtenDivisionsOf } from './abstract-const/written-divisions.js';
 import type { Expr } from '../../core/ir/nodes.js';
 import type { ShaderType } from '../../core/ir/types.js';

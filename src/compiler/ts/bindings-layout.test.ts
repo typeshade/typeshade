@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import ts from 'typescript';
+import { ts } from './api/index.js';
 import { collectBindings } from './bindings.js';
 
 function collect(src: string) {

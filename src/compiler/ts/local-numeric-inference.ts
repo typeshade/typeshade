@@ -1,5 +1,5 @@
 // Implements: Rule 5.1 (docs/language-design.md; traced in reqs/).
-import ts from 'typescript';
+import { ts } from './api/index.js';
 import type { ShaderType } from '../../core/ir/types.js';
 import { i32T, u32T } from '../../core/ir/types.js';
 import { isIntegerLiteralNode, isIntegerSelection } from './integer-literal-tree.js';

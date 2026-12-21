@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../../src/compiler/ts/api/index.js';
 import type { Side } from './side-program.js';
 import { analyzeSource, type Unit } from './units.js';
 

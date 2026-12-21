@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../api/index.js';
 import type { Expr, StructField } from '../../../core/ir/nodes.js';
 import { structT, u32T } from '../../../core/ir/types.js';
 import { irNameOf, type LoweringScope } from '../context.js';

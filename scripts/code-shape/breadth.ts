@@ -1,7 +1,7 @@
 import { areaOf, areasNest } from './areas.js';
 import { importEdges } from './imports.js';
 import type { Finding, ShapeContext, Signal } from './types.js';
-import type ts from 'typescript';
+import type { ts } from '../../src/compiler/ts/api/index.js';
 
 export const BREADTH_REPORT_FROM = 4;
 

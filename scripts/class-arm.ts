@@ -71,7 +71,7 @@
 //   TYPESHADE_CHROMIUM=/path/to/headless_shell TYPESHADE_DIFF_ARMS=class bun scripts/gpu-differential.ts
 
 import type { Page } from 'playwright';
-import ts from 'typescript';
+import { ts } from '../src/compiler/ts/api/index.js';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';

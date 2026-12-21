@@ -1,4 +1,4 @@
-import type ts from 'typescript';
+import type { ts } from '../api/index.js';
 import type { ProgramFile, Unit } from './types.js';
 
 export interface ClashSite {

@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../../compiler/ts/api/index.js';
 
 const VECTOR_NAME = /^vec[234]$/;
 const SUFFIX_OF_ELEMENT: Readonly<Record<string, string>> = {

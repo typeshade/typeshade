@@ -2,7 +2,7 @@
 // Verifies: Rule 12.7, Rule 2.1 (docs/language-design.md; traced in reqs/).
 
 import { describe, it, expect } from 'vitest';
-import ts from 'typescript';
+import { ts } from '../compiler/ts/api/index.js';
 import { compile } from '../compiler/ts/compile.js';
 import { TypeshadeHost } from './host.js';
 import { GPU_BRAND_TAGS } from './ambient.js';

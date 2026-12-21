@@ -1,6 +1,6 @@
 // Implements: Rule 7.10 (docs/language-design.md; traced in reqs/).
 
-import ts from 'typescript';
+import { ts } from '../api/index.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { authorTypeText } from '../context.js';
 import { anOf, positionPhrase } from '../lower/optional-values/sentences.js';

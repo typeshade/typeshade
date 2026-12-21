@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../../compiler/ts/api/index.js';
 import type { CompileTsSourceResult } from '../../compiler/ts/source-file.js';
 import type { DeclaredSymbol } from '../../compiler/ts/symbols.js';
 import { nodeAt } from './node-at.js';

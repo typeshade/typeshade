@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../api/index.js';
 import { provenI32Minimum, type Reading } from './reading.js';
 import { identifiersNamed } from './syntax-lookup.js';
 import { skipParenNodes } from './written-syntax.js';

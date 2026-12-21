@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import ts from 'typescript';
+import { ts } from '../../src/compiler/ts/api/index.js';
 
 export type LayerOrder = Readonly<Record<string, readonly string[]>>;
 

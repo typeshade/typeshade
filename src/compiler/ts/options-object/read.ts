@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../api/index.js';
 import { optionLiteralOf, optionValueOf, type OptionLiteral } from '../option-value.js';
 import type { OptionName } from '../option-member.js';
 import { gatherType } from './gather.js';

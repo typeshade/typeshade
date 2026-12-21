@@ -1,5 +1,5 @@
 // Implements: Rule 8.23 (docs/language-design.md; traced in reqs/).
-import ts from 'typescript';
+import { ts } from '../../api/index.js';
 import { isNewObject } from '../../new-object.js';
 import { declarationOf } from '../closures.js';
 import { shortText } from '../array-constructor/form.js';

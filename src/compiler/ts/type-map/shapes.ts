@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../api/index.js';
 import { attributeArgumentsOf, isAttributeType } from '../attribute-types.js';
 import { UTILITY_TYPES } from '../options-object/utility-types.js';
 import { isOnlyAtOptions } from '../options-object/only-at-options.js';

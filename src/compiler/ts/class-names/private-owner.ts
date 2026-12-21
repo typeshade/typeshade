@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../api/index.js';
 
 export function enclosingClasses(node: ts.Node): ts.ClassLikeDeclaration[] {
   const out: ts.ClassLikeDeclaration[] = [];

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import ts from 'typescript';
+import { ts } from './api/index.js';
 import { mapTsTypeToShaderType, lookupTypeName, SUPPORTED_TYPE_NAMES } from './type-map.js';
 import type { TsCompilerDiagnostic } from './source-file.js';
 import {

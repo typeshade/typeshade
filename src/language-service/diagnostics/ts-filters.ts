@@ -1,4 +1,4 @@
-import type ts from 'typescript';
+import type { ts } from '../../compiler/ts/api/index.js';
 import { usesDecoratedForm } from '../../compiler/ts/decorated-form.js';
 import {
   isGpuLeftOperand,

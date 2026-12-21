@@ -12,7 +12,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import * as prettier from 'prettier';
-import ts from 'typescript';
+import { ts } from '../src/compiler/ts/api/index.js';
 import {
   SIZE_BASELINE_PATH,
   lineCount,

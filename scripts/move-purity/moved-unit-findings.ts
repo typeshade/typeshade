@@ -1,5 +1,5 @@
 import { dirname } from 'node:path/posix';
-import ts from 'typescript';
+import { ts } from '../../src/compiler/ts/api/index.js';
 import { fileClassOf } from './file-class.js';
 import { finding, type Finding } from './finding.js';
 import type { Side } from './side-program.js';

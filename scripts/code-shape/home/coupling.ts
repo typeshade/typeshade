@@ -1,5 +1,5 @@
 import { posix } from 'node:path';
-import type ts from 'typescript';
+import type { ts } from '../../../src/compiler/ts/api/index.js';
 import { edgesByTarget, importEdges, type ImportEdge } from '../imports.js';
 import type { ShapeContext } from '../types.js';
 

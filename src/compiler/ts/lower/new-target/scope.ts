@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../../api/index.js';
 import { namespaceMember } from '../../namespaces.js';
 import { declarationOf } from '../closures.js';
 

@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../../compiler/ts/api/index.js';
 import { foreignNameReport } from '../../compiler/ts/semantic.js';
 import { nodeAtPosition } from '../positions.js';
 import type { TypeshadeDiagnostic } from '../types.js';

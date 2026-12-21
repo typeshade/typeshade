@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../api/index.js';
 import type { CollectionState } from '../structs/collection-state.js';
 import { addStruct } from '../structs/add-struct.js';
 import { knownLiteralClasses, type LiteralClass } from './registry.js';

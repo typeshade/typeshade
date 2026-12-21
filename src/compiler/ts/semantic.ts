@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from './api/index.js';
 import { STAGE_CALLEES, looseStageCallOf } from './stage-call.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { ATTRIBUTE_NAMES, checkDeclarationDecorators } from './builtin-check.js';

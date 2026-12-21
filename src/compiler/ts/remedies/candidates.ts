@@ -1,6 +1,6 @@
 // Candidate construction consumes analysis facts; it never compiles an edit.
 
-import ts from 'typescript';
+import { ts } from '../api/index.js';
 import type { AbstractConst, Carried } from '../abstract-const/types.js';
 import type { DivisionEdit } from './contracts.js';
 import { sameFile, writtenText } from '../written-context.js';

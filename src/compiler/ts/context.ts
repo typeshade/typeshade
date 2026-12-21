@@ -2,7 +2,7 @@
 
 import type { AbstractConst, Carried } from './abstract-const/types.js';
 import type { InferredValue } from './use-inference.js';
-import ts from 'typescript';
+import { ts } from './api/index.js';
 import { CAS_RESULT_STRUCTS, type ShaderType } from '../../core/ir/types.js';
 import { optionalDeclOf } from './optional.js';
 import { authorTypeText } from './written-context.js';

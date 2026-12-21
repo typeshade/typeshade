@@ -1,6 +1,6 @@
 import { unionAbsence, unionMembers } from './union/registry.js';
 import { functionValueSignature } from './function-values/registry.js';
-import ts from 'typescript';
+import { ts } from './api/index.js';
 import type { ShaderType } from '../../core/ir/types.js';
 import { shownShape } from './type-map/shapes.js';
 import { CAS_RESULT_STRUCTS } from '../../core/ir/types.js';

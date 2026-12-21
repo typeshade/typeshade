@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../api/index.js';
 
 export function placeOf(node: ts.Expression): ts.Node {
   const p = node.parent;

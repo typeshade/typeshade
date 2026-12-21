@@ -6,7 +6,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import ts from 'typescript';
+import { ts } from './api/index.js';
 import { hostFace } from './host-face.js';
 import { bothHalves, bothTake } from '../../testing/both-halves.js';
 import { tscDiagnostics } from '../../core/testing/tsc-diagnostics.js';

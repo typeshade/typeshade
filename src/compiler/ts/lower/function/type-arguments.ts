@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../../api/index.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import { TS_CODES } from '../../codes.js';
 import { inferFrom, typeSuffix } from '../../generics.js';

@@ -1,7 +1,7 @@
 // Verifies: Rule 12.7 (docs/language-design.md; traced in reqs/).
 
 import { describe, it, expect } from 'vitest';
-import type ts from 'typescript';
+import type { ts } from '../compiler/ts/api/index.js';
 import { analyzeSourceFile, createTypeshadeLanguageServiceWith } from './service.js';
 import {
   Files,

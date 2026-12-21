@@ -1,4 +1,4 @@
-import type ts from 'typescript';
+import type { ts } from '../api/index.js';
 import type { BinOp, Expr } from '../../../core/ir/nodes.js';
 import { isScalar, type ShaderType } from '../../../core/ir/types.js';
 import { TS_CODES } from '../codes.js';

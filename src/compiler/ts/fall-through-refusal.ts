@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from './api/index.js';
 
 export const FALL_THROUGH_TAIL =
   'but a path reaches the end of its body without a "return". Return a value on every path.';

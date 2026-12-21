@@ -1,7 +1,7 @@
 // Implements: Rule 5.2, Rule 5.3 (docs/language-design.md; traced in reqs/).
 
 import { logicalTypeKey as typeKey } from './optional.js';
-import ts from 'typescript';
+import { ts } from './api/index.js';
 import type { BinOp, Expr } from '../../core/ir/nodes.js';
 import type { ShaderType } from '../../core/ir/types.js';
 import {

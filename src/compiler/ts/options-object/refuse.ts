@@ -1,5 +1,5 @@
 // Implements: Rule 6.6 (docs/language-design.md; traced in reqs/).
-import ts from 'typescript';
+import { ts } from '../api/index.js';
 import { attributeArgumentsOf, attributeChainOf } from '../attribute-types.js';
 import { TS_CODES } from '../codes.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';

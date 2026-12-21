@@ -1,5 +1,5 @@
 // Implements: Rule 8.17, Rule 8.18 (docs/language-design.md; traced in reqs/).
-import type ts from 'typescript';
+import type { ts } from '../../api/index.js';
 import type { Expr, FuncDecl, ModuleVarDecl, Stmt } from '../../../../core/ir/nodes.js';
 import { u32T, type ShaderType } from '../../../../core/ir/types.js';
 import { eachExpr, mapChildren, mapStmtExpr } from '../../../../core/ir/visit.js';

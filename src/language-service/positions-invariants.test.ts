@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import ts from 'typescript';
+import { ts } from '../compiler/ts/api/index.js';
 import {
   clampPosition,
   clampSpan,

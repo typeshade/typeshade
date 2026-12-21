@@ -6,7 +6,7 @@ import { mapChildren } from '../../core/ir/visit.js';
 import type { Expr } from '../../core/ir/nodes.js';
 import { f32T, boolT } from '../../core/ir/types.js';
 import { bothRefuse, bothTake } from '../../testing/both-halves.js';
-import ts from 'typescript';
+import { ts } from './api/index.js';
 import type { ModuleDecl, Stmt } from '../../core/ir/nodes.js';
 import { cloneIr } from './context.js';
 import { sequenceEffects } from './sequence.js';

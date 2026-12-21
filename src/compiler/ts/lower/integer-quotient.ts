@@ -1,7 +1,7 @@
 // Why: TypeScript's ToInt32 and ToUint32 read the ±Infinity or NaN of a division by zero as 0,
 // and WGSL's integer `x / 0` is `x` (issue 1320, Amendment A4 of change 0134). A call of the
 // helper evaluates each operand once, in order, where a select's arms would be sequenced lazily.
-import ts from 'typescript';
+import { ts } from '../api/index.js';
 import {
   noteWrittenDivisionRead,
   readingsFrom,

@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../compiler/ts/api/index.js';
 import { SHADE_DTS } from './ambient.js';
 import { Projection, planInsertions } from './projection.js';
 import { vectorTypeArgumentsAsShortNames } from './projection/vector-type-arguments.js';

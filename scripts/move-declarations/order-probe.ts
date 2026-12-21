@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../../src/compiler/ts/api/index.js';
 import type { OrderEvidence } from '../move-purity/check-move.js';
 import { cleanTest } from '../move-purity/clean-files.js';
 import type { Link } from '../move-purity/module-links.js';

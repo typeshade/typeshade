@@ -1,7 +1,7 @@
 // Verifies: Rule 12.1 (docs/language-design.md; traced in reqs/).
 
 import { describe, expect, it } from 'vitest';
-import ts from 'typescript';
+import { ts } from './api/index.js';
 import { compile } from './compile.js';
 import { TS_CODES } from './codes.js';
 import { FOREIGN_NAMES, foreignNameRemedy } from './foreign-names.js';

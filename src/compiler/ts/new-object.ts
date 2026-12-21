@@ -1,6 +1,6 @@
 // Why: Rule 8.8 (docs/language-design.md); the reqs/ item of Rule 8.8 reads this keyword in this file.
 
-import ts from 'typescript';
+import { ts } from './api/index.js';
 import type { ShaderType } from '../../core/ir/types.js';
 import { optionalInner } from './optional.js';
 import { isArrayConstructorExpression } from './lower/array-constructor/form.js';

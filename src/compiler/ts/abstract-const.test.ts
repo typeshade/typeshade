@@ -1,7 +1,7 @@
 // Verifies: Rule 5.1, Rule 5.2 (docs/language-design.md; traced in reqs/).
 
 import { describe, expect, it } from 'vitest';
-import ts from 'typescript';
+import { ts } from './api/index.js';
 import { compile } from './compile.js';
 import { compileTsSource } from './source-file.js';
 import { markProjectedAnnotations } from './abstract-const.js';

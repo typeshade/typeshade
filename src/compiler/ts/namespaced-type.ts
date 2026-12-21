@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from './api/index.js';
 import { writtenFile } from './written-context.js';
 
 function membersOf(declaration: ts.ModuleDeclaration): readonly ts.Statement[] {

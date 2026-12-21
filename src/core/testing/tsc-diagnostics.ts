@@ -12,7 +12,7 @@
 // same program costs the same time and blocks nothing.
 import { Worker } from 'node:worker_threads';
 import { createRequire } from 'node:module';
-import type ts from 'typescript';
+import type { ts } from '../../compiler/ts/api/index.js';
 
 /** One diagnostic, as the thread reports it: `line` counts from 1 in `fileName`. */
 export interface TscDiagnostic {

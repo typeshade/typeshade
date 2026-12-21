@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../api/index.js';
 import { arrayT, type ShaderType } from '../../../core/ir/types.js';
 import { TS_CODES } from '../codes.js';
 import { makeDiagnostic, type TsCompilerDiagnostic } from '../diagnostic.js';

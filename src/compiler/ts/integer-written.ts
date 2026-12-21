@@ -1,4 +1,4 @@
-import type ts from 'typescript';
+import type { ts } from './api/index.js';
 
 export function isIntegerWritten(node: ts.NumericLiteral): boolean {
   const written = node.getText();

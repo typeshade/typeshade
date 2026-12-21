@@ -27,7 +27,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node
 import { dirname, join, posix, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
-import ts from 'typescript';
+import { ts } from '../src/compiler/ts/api/index.js';
 import { EAGER_SLACK_BYTES, measureEagerRuntime } from './bundle-boundary/eager-runtime.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));

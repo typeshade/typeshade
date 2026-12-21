@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../../api/index.js';
 import { structT } from '../../../../core/ir/types.js';
 import type { CollectedStruct } from '../../struct-model.js';
 import type { SuperCtor } from '../../context.js';

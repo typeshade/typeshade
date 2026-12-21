@@ -22,7 +22,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import ts from 'typescript';
+import { ts } from '../src/compiler/ts/api/index.js';
 import { compile, compileModule } from '../src/index.js';
 import { runCli, type CliHost } from '../src/cli/run.js';
 import { hostExamples } from './index.js';

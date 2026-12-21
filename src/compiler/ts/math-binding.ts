@@ -1,6 +1,6 @@
 // Implements: Rule 6.3, Rule 9.4, Rule 9.5 (docs/language-design.md; traced in reqs/).
 
-import ts from 'typescript';
+import { ts } from './api/index.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { TS_CODES, type TsCode } from './codes.js';
 import { makeDiagnostic } from './diagnostic.js';

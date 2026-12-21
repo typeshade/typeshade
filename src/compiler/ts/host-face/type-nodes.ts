@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../api/index.js';
 
 export function isFunctionType(t: ts.TypeNode | undefined, sf: ts.SourceFile): boolean {
   if (t === undefined) return false;

@@ -1,6 +1,6 @@
 // Verifies: Rule 7.6, Rule 8.25, Rule 12.7 (docs/language-design.md; traced in reqs/).
 import { describe, expect, it } from 'vitest';
-import ts from 'typescript';
+import { ts } from './api/index.js';
 import { compile } from './compile.js';
 import { emitGlslModule } from '../../core/backends/glsl.js';
 import { stageOf } from '../../core/ir/index.js';

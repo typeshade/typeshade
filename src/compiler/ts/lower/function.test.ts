@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import ts from 'typescript';
+import { ts } from '../api/index.js';
 import { lowerFunctionDeclaration, lowerSourceFunctions } from './function.js';
 import type { TsCompilerDiagnostic } from '../source-file.js';
 import { typeKey } from '../../../core/ir/types.js';

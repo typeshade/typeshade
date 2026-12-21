@@ -1,6 +1,6 @@
 // Implements: Rule 8.8, Rule 8.25 (docs/language-design.md; traced in reqs/).
 
-import ts from 'typescript';
+import { ts } from './api/index.js';
 import { aliasedCall } from './new-object.js';
 import { Reader } from './source-types.js';
 import {

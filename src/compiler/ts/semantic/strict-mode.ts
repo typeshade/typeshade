@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../api/index.js';
 import { isResourceCall } from '../bindings.js';
 import { isOverrideType } from '../overrides.js';
 

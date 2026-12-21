@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../../../src/compiler/ts/api/index.js';
 import type { Finding, ShapeContext } from '../types.js';
 import { declaredTypeOf, isObjectLike, lineOf } from './declared-type.js';
 import { membersReadOnly, type FunctionNode } from './parameter-reads.js';

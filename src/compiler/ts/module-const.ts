@@ -8,7 +8,7 @@ import {
   recordModuleAbstractConst,
 } from './abstract-const.js';
 import { logicalTypeKey as typeKey } from './optional.js';
-import ts from 'typescript';
+import { ts } from './api/index.js';
 import { isValueExprType } from './module-const/value-expr-type.js';
 import { isStageCall } from './stage-call.js';
 import type { ConstDecl, Expr, StructDecl } from '../../core/ir/nodes.js';

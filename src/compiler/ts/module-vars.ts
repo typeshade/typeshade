@@ -2,7 +2,7 @@
 
 import { logicalTypeKey as typeKey } from './optional.js';
 import { moduleIndexConst, moduleScalarValue } from './index-bound.js';
-import ts from 'typescript';
+import { ts } from './api/index.js';
 import type { Expr, ModuleVarDecl, OverrideDecl, StructDecl } from '../../core/ir/nodes.js';
 import type { ShaderType } from '../../core/ir/types.js';
 import { structT } from '../../core/ir/types.js';

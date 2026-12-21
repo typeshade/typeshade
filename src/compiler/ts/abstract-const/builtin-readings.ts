@@ -1,4 +1,4 @@
-import type ts from 'typescript';
+import type { ts } from '../api/index.js';
 import {
   READING_STEP_LIMIT,
   READINGS_PER_NODE,

@@ -1,6 +1,6 @@
 import { logicalTypeKey as typeKey, optionalAbsence, optionalInner } from './optional.js';
 
-import ts from 'typescript';
+import { ts } from './api/index.js';
 import { type ShaderType, typeKey as physicalTypeKey } from '../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { makeDiagnostic } from './diagnostic.js';

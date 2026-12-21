@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from './api/index.js';
 import { projectedAnnotationStarts } from './abstract-const.js';
 
 export const isInferredNumberType = (type: ts.TypeNode): boolean =>

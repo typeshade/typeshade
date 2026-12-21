@@ -1,4 +1,4 @@
-import type ts from 'typescript';
+import type { ts } from '../../src/compiler/ts/api/index.js';
 
 export type SignalName = 'layer' | 'breadth' | 'home' | 'cohesion' | 'ownership';
 

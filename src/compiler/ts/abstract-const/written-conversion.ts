@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../api/index.js';
 import { calleeAt } from './callee-at.js';
 
 const WRITTEN_CONVERSION = /^(f32|f16|f64|i32|u32|bool|vec[234][fiuh]|mat[234](x[234])?[fh])$/;

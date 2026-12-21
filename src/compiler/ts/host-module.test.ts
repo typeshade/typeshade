@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from './api/index.js';
 import { describe, expect, it } from 'vitest';
 import type { generateModuleJs } from '../../core/cpu-codegen.js';
 import type { Pack } from '../../core/manifest.js';

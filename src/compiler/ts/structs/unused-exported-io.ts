@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../api/index.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import type { Candidate } from './candidate.js';
 import { checkLocationSlots } from './entry-io.js';

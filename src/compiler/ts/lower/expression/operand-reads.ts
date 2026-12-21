@@ -1,6 +1,6 @@
 import { isUndecidedRead, quietDemands } from '../../use-inference.js';
 import { abstractLiteralOf, isAbstractRead, isIntegerWrittenRead } from '../../abstract-const.js';
-import ts from 'typescript';
+import { ts } from '../../api/index.js';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import { i32T } from '../../../../core/ir/types.js';
 import type { LoweringScope } from '../../context.js';

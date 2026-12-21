@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import ts from 'typescript';
+import { ts } from '../../src/compiler/ts/api/index.js';
 import { describe, expect, it } from 'vitest';
 import { readEntries } from './entries.js';
 import { OUTPUT_TYPES, namedMembers, namedMembersOf } from './named-members.js';

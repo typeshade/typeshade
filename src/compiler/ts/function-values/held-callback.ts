@@ -1,5 +1,5 @@
 // Implements: Rule 8.17, Rule 8.18 (docs/language-design.md; traced in reqs/).
-import ts from 'typescript';
+import { ts } from '../api/index.js';
 import type { LoweringScope } from '../context.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { functionValueSignature } from './registry.js';

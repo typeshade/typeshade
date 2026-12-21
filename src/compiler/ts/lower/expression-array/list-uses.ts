@@ -1,5 +1,5 @@
 // Implements: Rule 5.1 (docs/language-design.md; traced in reqs/).
-import ts from 'typescript';
+import { ts } from '../../api/index.js';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import { f32T } from '../../../../core/ir/types.js';
 import { TS_CODES } from '../../codes.js';

@@ -1,7 +1,7 @@
 // Why: the refusal of a `/` over an integer that has no declared type says what makes the integer
 // (issue 1300). A bit operator makes it in `let a = (-7 | 0)`. Inference makes it in
 // `let a = ii` and `let n = xs.length`, which have no bit operator to name.
-import ts from 'typescript';
+import { ts } from '../api/index.js';
 import { functionNamed } from './callee-at.js';
 import { declarationOf } from './declaration-of.js';
 import { returnsOf, skipParenNodes, writtenBitTree, writtenNumber } from './written-syntax.js';

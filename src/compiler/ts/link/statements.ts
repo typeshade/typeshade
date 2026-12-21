@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../api/index.js';
 import { declaresEntry, stageCallOf } from '../stage-call.js';
 import type { Unit } from './types.js';
 

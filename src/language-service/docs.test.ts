@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../compiler/ts/api/index.js';
 import { describe, it, expect } from 'vitest';
 import { SHADE_DTS } from './ambient.js';
 import {

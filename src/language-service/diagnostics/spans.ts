@@ -1,4 +1,4 @@
-import type ts from 'typescript';
+import type { ts } from '../../compiler/ts/api/index.js';
 import type { TypeshadeTextSpan } from '../types.js';
 
 export const spanEnd = (span: TypeshadeTextSpan): number => span.start + span.length;

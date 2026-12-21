@@ -1,6 +1,6 @@
 // Implements: Rule 12.6 for an array with no size (docs/language-design.md; traced in reqs/).
 
-import type ts from 'typescript';
+import type { ts } from '../api/index.js';
 import type { StructDecl } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';

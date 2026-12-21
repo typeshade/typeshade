@@ -1,4 +1,4 @@
-import type ts from 'typescript';
+import type { ts } from '../../api/index.js';
 import { classOfStruct, type LoweringScope } from '../../context.js';
 import { staticMemberNames, unknownNameSentence } from '../../unknown-names.js';
 

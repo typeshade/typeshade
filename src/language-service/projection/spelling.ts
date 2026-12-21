@@ -1,4 +1,4 @@
-import type ts from 'typescript';
+import type { ts } from '../../compiler/ts/api/index.js';
 import type { ShaderType } from '../../core/ir/types.js';
 import { authorTypeText } from '../../compiler/ts/context.js';
 import { isArrayConstructorExpression } from '../../compiler/ts/lower/array-constructor/form.js';

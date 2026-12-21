@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import ts from 'typescript';
+import { ts } from './api/index.js';
 import { lowerExpression } from './lower/expression.js';
 import { createLoweringScope } from './lower/dispatch.js';
 import type { TsCompilerDiagnostic } from './source-file.js';

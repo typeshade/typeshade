@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from './api/index.js';
 import { boolT, f32T, structT } from '../../core/ir/types.js';
 import { lookupTypeName } from './type-map.js';
 import { newInstanceName } from './generic-structs.js';

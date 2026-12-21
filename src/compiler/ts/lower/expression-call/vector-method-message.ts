@@ -1,5 +1,5 @@
 import { peekingReads } from '../../abstract-const.js';
-import ts from 'typescript';
+import { ts } from '../../api/index.js';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { authorTypeText, type LoweringScope } from '../../context.js';

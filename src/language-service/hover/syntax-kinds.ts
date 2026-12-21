@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../../compiler/ts/api/index.js';
 import { isBuiltinTypeLiteral } from '../../compiler/ts/attribute-types.js';
 
 export function isBuiltinStringLiteral(node: ts.Node): node is ts.StringLiteralLike {

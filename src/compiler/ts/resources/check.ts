@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../api/index.js';
 import type { ModuleDecl, BindingDecl } from '../../../core/ir/index.js';
 import type { ResourceDeclaration } from '../../../core/sampler-declaration.js';
 import { sampledTextures } from '../../../core/passes/texture-pairs.js';

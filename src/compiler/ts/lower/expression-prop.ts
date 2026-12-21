@@ -1,7 +1,7 @@
 import { markAbstractRead, markCarriedRead } from '../abstract-const.js';
 import { markInferredRead } from '../use-inference.js';
 import { inferredFieldOf } from '../structs/field-shapes.js';
-import ts from 'typescript';
+import { ts } from '../api/index.js';
 import type { Expr } from '../../../core/ir/nodes.js';
 import { f32T, i32T, type ShaderType } from '../../../core/ir/types.js';
 import { authorTypeText, irNameOf, writtenText, type LoweringScope } from '../context.js';

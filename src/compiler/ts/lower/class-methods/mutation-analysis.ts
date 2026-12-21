@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../../api/index.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import { structT } from '../../../../core/ir/types.js';
 import type { CollectedStruct } from '../../struct-model.js';

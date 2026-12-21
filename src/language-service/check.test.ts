@@ -4,7 +4,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import ts from 'typescript';
+import { ts } from '../compiler/ts/api/index.js';
 import { CORPUS_FILES } from '../../examples/_example-file.js';
 import { SHADE_DTS } from './ambient.js';
 import { checkDocuments, checkOpenDocument, type CheckDocument } from './check.js';

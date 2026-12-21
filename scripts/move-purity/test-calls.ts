@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../../src/compiler/ts/api/index.js';
 import { activeReason } from './evaluate-unit.js';
 import { expressionReason, primitiveReason } from './evaluation-free.js';
 import { isPrimitiveLiteral } from './primitive-values.js';

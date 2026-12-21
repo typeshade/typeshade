@@ -1,4 +1,4 @@
-import type ts from 'typescript';
+import type { ts } from '../api/index.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 
 const inferredReturns = new WeakMap<ts.SourceFile, Map<number, ShaderType | null>>();

@@ -1,4 +1,4 @@
-import type ts from 'typescript';
+import type { ts } from '../api/index.js';
 import { memberShapeSentences } from './abstract-checks.js';
 import type { CollectionState } from './collection-state.js';
 import { classDiag } from './diagnostics.js';

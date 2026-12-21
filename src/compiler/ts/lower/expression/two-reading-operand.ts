@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../../api/index.js';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import { refuseTwoReadings, twoReadingsOf } from '../../abstract-const.js';
 import type { LoweringScope } from '../../context.js';

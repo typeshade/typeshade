@@ -1,5 +1,5 @@
 // Implements: Rule 5.1 (docs/language-design.md; traced in reqs/).
-import ts from 'typescript';
+import { ts } from './api/index.js';
 import { isIntegerWritten } from './integer-written.js';
 import { isIntegerWrittenRead } from './abstract-const.js';
 import { declarationOf, functionAround } from './lower/closures.js';

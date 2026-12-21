@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import path, { join, resolve } from 'node:path';
-import ts from 'typescript';
+import { ts } from '../../src/compiler/ts/api/index.js';
 import { CLASS_CONFIG, classOf, readEntries, type Entry, type EntryClass } from './entries.js';
 
 export const RATCHETED_OPTIONS = [

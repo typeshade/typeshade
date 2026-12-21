@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../api/index.js';
 import { methodWritesThis } from '../object-reference.js';
 import { objectWrites, takesThePlace } from '../object-reference/written.js';
 import { Reader, eachOwn, loopsAround, within } from '../source-types.js';

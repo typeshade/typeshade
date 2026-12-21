@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from './api/index.js';
 import type { Expr } from '../../core/ir/nodes.js';
 import { f64T } from '../../core/ir/types.js';
 import { abstractLiteralOf, noteF64Read } from './abstract-const.js';

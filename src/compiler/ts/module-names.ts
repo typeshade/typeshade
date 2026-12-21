@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from './api/index.js';
 import type { Expr } from '../../core/ir/nodes.js';
 import { LoweringScope, writtenName } from './context.js';
 import { foldConstComponents } from './loop-bound/const-components.js';

@@ -2,7 +2,7 @@
 // Verifies: Rule 12.7, Rule 2.1 (docs/language-design.md; traced in reqs/).
 
 import { describe, expect, it } from 'vitest';
-import ts from 'typescript';
+import { ts } from '../compiler/ts/api/index.js';
 import { getTypeScriptDiagnostics } from './diagnostics.js';
 import { compile } from '../compiler/ts/compile.js';
 import { TypeshadeHost } from './host.js';

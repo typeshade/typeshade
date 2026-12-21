@@ -5,7 +5,7 @@ import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import ts from 'typescript';
+import { ts } from './api/index.js';
 import { hostFace } from './host-face.js';
 import { compile } from './compile.js';
 import { buildManifest } from '../../core/manifest.js';

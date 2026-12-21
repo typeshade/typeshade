@@ -5,7 +5,7 @@ import {
   markProjectedReader,
 } from '../compiler/ts/abstract-const.js';
 import { relatedSitesOf } from '../compiler/ts/diagnostic.js';
-import ts from 'typescript';
+import { ts } from '../compiler/ts/api/index.js';
 import { emitModule } from '../core/backends/wgsl.js';
 import { emitGlslModule, emitGlslStages } from '../core/backends/glsl.js';
 import { compileTsSource, type CompileTsSourceResult } from '../compiler/ts/source-file.js';

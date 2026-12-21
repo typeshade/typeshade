@@ -66,7 +66,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import ts from 'typescript';
+import { ts } from './compiler/ts/api/index.js';
 import { API_SUBPATHS, NOT_API_SUBPATHS } from './api-subpaths.js';
 
 const PKG = join(dirname(fileURLToPath(import.meta.url)), '..');

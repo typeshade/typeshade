@@ -12,7 +12,7 @@ import {
   type Absence,
   presentOf,
 } from '../optional.js';
-import ts from 'typescript';
+import { ts } from '../api/index.js';
 import type { Expr, Stmt } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { f64T, i32T } from '../../../core/ir/types.js';

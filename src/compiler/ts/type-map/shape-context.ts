@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../api/index.js';
 
 function candidateOf(
   type: ts.TypeNode | undefined,

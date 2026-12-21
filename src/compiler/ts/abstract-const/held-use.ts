@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../api/index.js';
 
 const CARRIES = new Set([
   ts.SyntaxKind.PlusToken,

@@ -1,5 +1,5 @@
 // Implements: Rule 1.8, Rule 6.7, Rule 8.1 (docs/language-design.md; traced in reqs/).
-import ts from 'typescript';
+import { ts } from './api/index.js';
 import { TS_CODES } from './codes.js';
 import { makeDiagnostic } from './diagnostic.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';

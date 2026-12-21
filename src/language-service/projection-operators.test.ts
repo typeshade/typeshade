@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { bothRefuse, bothTake } from '../testing/both-halves.js';
-import ts from 'typescript';
+import { ts } from '../compiler/ts/api/index.js';
 import {
   ERASING_OPERATORS,
   ERASING_UNARY_OPERATORS,

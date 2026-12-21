@@ -8,7 +8,7 @@ import {
 } from '../../abstract-const.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import { takesIntLiteral } from '../written-type.js';
-import ts from 'typescript';
+import { ts } from '../../api/index.js';
 import { shiftAmountMessage } from '../../shift-amount.js';
 import type { BinOp, Stmt } from '../../../../core/ir/nodes.js';
 import { u32T } from '../../../../core/ir/types.js';

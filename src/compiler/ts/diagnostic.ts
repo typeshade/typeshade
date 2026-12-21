@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from './api/index.js';
 import { TS_CODES, type TsCode } from './codes.js';
 import type { SourceSpan } from '../../core/ir/span.js';
 import { isNumericSuffixAt, numericSuffixesOf, numericSuffixMessage } from './numeric-suffix.js';

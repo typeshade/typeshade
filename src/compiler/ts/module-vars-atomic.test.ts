@@ -1,6 +1,6 @@
 // Verifies: Rule 6.5, Rule 12.4, Rule 12.6, Rule 12.7 (docs/language-design.md; traced in reqs/).
 import { describe, expect, it } from 'vitest';
-import ts from 'typescript';
+import { ts } from './api/index.js';
 import { compile } from './compile.js';
 import { collectModuleVars } from './module-vars.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';

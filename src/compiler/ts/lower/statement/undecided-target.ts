@@ -1,5 +1,5 @@
 import { inferredOfExpr, type InferredValue } from '../../use-inference.js';
-import ts from 'typescript';
+import { ts } from '../../api/index.js';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import type { LoweringScope } from '../../context.js';
 

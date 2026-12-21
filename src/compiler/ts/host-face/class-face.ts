@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../api/index.js';
 import type { ClassLayouts } from '../../../core/class-layouts.js';
 import { zeroOf } from '../../../core/cpu-runtime.js';
 import type { Layout } from '../../../core/host-entry.js';

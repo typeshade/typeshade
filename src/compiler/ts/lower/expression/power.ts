@@ -1,4 +1,4 @@
-import type ts from 'typescript';
+import type { ts } from '../../api/index.js';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import { authorTypeText } from '../../context.js';

@@ -1,5 +1,5 @@
 import { writeFileSync } from 'node:fs';
-import ts from 'typescript';
+import { ts } from './api/index.js';
 import { describe, expect, it } from 'vitest';
 import { compile } from './compile.js';
 import { checkDocumentsIn } from '../../language-service/check.js';

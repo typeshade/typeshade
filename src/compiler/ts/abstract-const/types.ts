@@ -1,4 +1,4 @@
-import type ts from 'typescript';
+import type { ts } from '../api/index.js';
 
 export interface IntegerRead {
   readonly type: 'i32' | 'u32';

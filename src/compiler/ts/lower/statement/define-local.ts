@@ -1,6 +1,6 @@
 import type { InferredValue } from '../../use-inference.js';
 import type { Carried, AbstractConst } from '../../abstract-const/types.js';
-import type ts from 'typescript';
+import type { ts } from '../../api/index.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import type { LoweringScope, Binding } from '../../context.js';

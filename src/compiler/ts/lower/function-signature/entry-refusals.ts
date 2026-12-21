@@ -1,4 +1,4 @@
-import type ts from 'typescript';
+import type { ts } from '../../api/index.js';
 import { structT, type ShaderType } from '../../../../core/ir/types.js';
 import { attributeDecoratorsOf } from '../../attribute-types.js';
 import { checkBuiltinStage, checkBuiltinType, type BuiltinStage } from '../../builtin-check.js';

@@ -1,6 +1,6 @@
 // Implements: Rule 4.8, Rule 6.1, Rule 6.2 (docs/language-design.md; traced in reqs/).
 
-import ts from 'typescript';
+import { ts } from './api/index.js';
 import type { BindingDecl, StructDecl } from '../../core/ir/nodes.js';
 import { structT, type ShaderType } from '../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';

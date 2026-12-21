@@ -1,5 +1,5 @@
 import { logicalTypeKey as typeKey } from '../../optional.js';
-import ts from 'typescript';
+import { ts } from '../../api/index.js';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { authorTypeText, classOfStruct, irNameOf, type LoweringScope } from '../../context.js';

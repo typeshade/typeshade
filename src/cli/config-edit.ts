@@ -1,5 +1,5 @@
 // JSONC edits for explicit project initialization (0085). Keep untouched text and comments.
-import ts from 'typescript';
+import { ts } from '../compiler/ts/api/index.js';
 
 /** A document the initializer can edit without reprinting unrelated properties. */
 export class ConfigDocument {

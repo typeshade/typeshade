@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../../api/index.js';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import { f32T } from '../../../../core/ir/types.js';
 import { F32_MAX } from '../../../../core/f32-max.js';

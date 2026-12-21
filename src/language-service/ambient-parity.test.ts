@@ -1,6 +1,6 @@
 // Verifies: Rule 12.7, Rule 2.1, Rule 7.10 (docs/language-design.md; traced in reqs/).
 
-import ts from 'typescript';
+import { ts } from '../compiler/ts/api/index.js';
 import { describe, it, expect } from 'vitest';
 import { createTypeshadeLanguageService } from './service.js';
 import { ROWS_FIRST } from './ambient-parity-rows-first.js';

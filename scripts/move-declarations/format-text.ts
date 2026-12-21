@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../../src/compiler/ts/api/index.js';
 import { format } from 'prettier';
 import { analyzeSource } from '../move-purity/units.js';
 import type { Workspace } from './workspace.js';

@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../api/index.js';
 import type { FuncDecl, OverrideDecl, WorkgroupShape } from '../../../core/ir/nodes.js';
 import type { SourceSpan } from '../../../core/ir/span.js';
 import { voidT, type ShaderType } from '../../../core/ir/types.js';

@@ -29,7 +29,7 @@
 // An example file or a directive fence that does not parse is an error, not a skip: shader
 // source a reader copies out of the docs should parse.
 
-import ts from 'typescript';
+import { ts } from '../src/compiler/ts/api/index.js';
 import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';

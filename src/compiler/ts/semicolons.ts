@@ -1,5 +1,5 @@
 // Why: Prettier cannot parse a decorated top-level function, so *.shade.ts is prettierignored and this pass covers shader source.
-import ts from 'typescript';
+import { ts } from './api/index.js';
 
 export type SemicolonResult =
   | { readonly ok: true; readonly text: string; readonly inserted: readonly number[] }

@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import ts from 'typescript';
+import { ts } from '../src/compiler/ts/api/index.js';
 
 export const BASELINE_PATH = 'scripts/comment-baseline.json';
 

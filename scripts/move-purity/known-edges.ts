@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../../src/compiler/ts/api/index.js';
 
 export const LAYER_POLICY_PATH = 'scripts/code-shape/layer-policy.test.ts';
 

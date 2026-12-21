@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from './api/index.js';
 
 export type HostDeclared =
   | ts.FunctionDeclaration

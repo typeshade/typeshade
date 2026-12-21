@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from './api/index.js';
 import type { ModuleVarDecl } from '../../core/ir/nodes.js';
 import { emittedMemberName, writtenMemberName } from './class-names/member-names.js';
 import { staticFieldDeclarations } from './class-names/static-fields.js';

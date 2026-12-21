@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../../compiler/ts/api/index.js';
 import { untypedListOf } from '../../compiler/ts/lower/expression-array/untyped-list.js';
 import { isArrayConstructorExpression } from '../../compiler/ts/lower/array-constructor/form.js';
 

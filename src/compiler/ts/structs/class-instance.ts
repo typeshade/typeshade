@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../api/index.js';
 import { structT } from '../../../core/ir/types.js';
 import { checkAttributeName } from '../builtin-check.js';
 import { isStaticMember } from '../class-names/member-modifiers.js';

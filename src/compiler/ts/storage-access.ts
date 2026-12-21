@@ -1,5 +1,5 @@
 // Implements: Rule 6.2 (docs/language-design.md; traced in reqs/).
-import type ts from 'typescript';
+import type { ts } from './api/index.js';
 import { stageOf, type BindingDecl, type FuncDecl, type ModuleDecl } from '../../core/ir/nodes.js';
 import { fnWrites } from '../../core/passes/effects.js';
 import { reachFrom } from '../../core/passes/stage-bindings.js';

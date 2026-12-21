@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../compiler/ts/api/index.js';
 import { WGSL_BUILTIN_NAMES } from './ambient.js';
 import { isBuiltinTypeLiteral } from '../compiler/ts/attribute-types.js';
 import { isGpuBrandedType } from './diagnostics.js';

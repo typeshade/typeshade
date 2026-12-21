@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../api/index.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { baseClassOf, memberDeclarationInChain } from '../class-names.js';
 import {

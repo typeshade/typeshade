@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../api/index.js';
 import { emittedMemberName, writtenMemberName } from '../class-names/member-names.js';
 import { isStaticMember } from '../class-names/member-modifiers.js';
 import type { ClassBuild } from './class-build.js';

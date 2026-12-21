@@ -1,6 +1,6 @@
 // Implements: Rule 7.10 (docs/language-design.md; traced in reqs/).
 
-import ts from 'typescript';
+import { ts } from './api/index.js';
 import { referenceOf } from './object-reference/written.js';
 import { isUndefinedLiteral, optionalTestOperand, writesUndefinedUnion } from './optional.js';
 

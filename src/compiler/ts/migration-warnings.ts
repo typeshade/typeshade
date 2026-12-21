@@ -1,4 +1,4 @@
-import type ts from 'typescript';
+import type { ts } from './api/index.js';
 import { warnWrittenBuiltinTypes } from './builtin-type-form.js';
 import { warnDecoratedForm } from './decorated-form.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';

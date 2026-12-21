@@ -1,4 +1,4 @@
-import type ts from 'typescript';
+import type { ts } from '../api/index.js';
 import { hostExportsOf, type HostDeclared } from '../host-exports.js';
 import { REASON } from '../host-face-shared.js';
 

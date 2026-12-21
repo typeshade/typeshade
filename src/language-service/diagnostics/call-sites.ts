@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../../compiler/ts/api/index.js';
 import { nodeAtPosition } from '../positions.js';
 import type { DiagnosticSpan, DiagnosticFilterContext } from './types.js';
 

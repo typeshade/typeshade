@@ -10,7 +10,7 @@ import {
   twoReadingsOf,
 } from '../abstract-const.js';
 import { logicalTypeKey as typeKey } from '../optional.js';
-import ts from 'typescript';
+import { ts } from '../api/index.js';
 import { lowerMethod, lowerWrittenFunctionValue } from '../function-values/written-function.js';
 import { lowerNumericLiteral } from './expression/numeric-literal.js';
 import type { Expr } from '../../../core/ir/nodes.js';

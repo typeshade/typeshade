@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from './api/index.js';
 import { writtenMemberName } from './class-names/member-names.js';
 import {
   isStaticMember,

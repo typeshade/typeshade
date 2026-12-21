@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../api/index.js';
 import { describe, expect, it, vi } from 'vitest';
 import type { TsCompilerDiagnostic } from '../source-file.js';
 import { TS_CODES } from '../codes.js';

@@ -1,6 +1,6 @@
 import { carriedBy } from '../../abstract-const.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
-import ts from 'typescript';
+import { ts } from '../../api/index.js';
 import { copyOfObject } from '../second-name.js';
 import type { Expr, Stmt } from '../../../../core/ir/nodes.js';
 import { u32T } from '../../../../core/ir/types.js';

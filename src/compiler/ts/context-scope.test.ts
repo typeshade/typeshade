@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from './api/index.js';
 import { describe, expect, it } from 'vitest';
 import { CAS_RESULT_STRUCTS, f32T } from '../../core/ir/types.js';
 import type { FuncDecl, StructDecl } from '../../core/ir/nodes.js';

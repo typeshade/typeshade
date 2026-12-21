@@ -1,4 +1,4 @@
-import type ts from 'typescript'; // Implements: Rule 7.9 (docs/language-design.md; traced in reqs/).
+import type { ts } from './api/index.js'; // Implements: Rule 7.9 (docs/language-design.md; traced in reqs/).
 import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../../core/ir/nodes.js';
 import type { ShaderType } from '../../core/ir/types.js';
 import { boolT } from '../../core/ir/types.js';

@@ -2,7 +2,7 @@
 // every named `export { … } from` of an ordinary module in one directory goes, and every file that
 // imported a name through it imports the name from the module that the re-export named.
 import { join, posix, relative } from 'node:path';
-import ts from 'typescript';
+import { ts } from '../../src/compiler/ts/api/index.js';
 
 export interface Skip {
   readonly file: string;

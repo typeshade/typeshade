@@ -5,7 +5,7 @@ import { isBrandType, isShapeLiteral, shapeNameOf } from './type-map/shapes.js';
 import { logicalTypeKey as typeKey } from './optional.js';
 import { settleUnion } from './union/map.js';
 import { mapFunctionTypeNode } from './function-values/written-type.js';
-import ts from 'typescript';
+import { ts } from './api/index.js';
 import { ATTRIBUTE_TYPES, attributeArgumentsOf, builtinNameOf } from './attribute-types.js';
 import { type ShaderType } from '../../core/ir/types.js';
 import { mapAtomic } from './type-map/atomic.js';

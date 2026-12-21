@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../api/index.js';
 
 type Declared = ts.ParameterDeclaration | ts.VariableDeclaration;
 

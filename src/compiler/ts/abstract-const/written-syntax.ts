@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../api/index.js';
 import { hasNoWrittenResult, hasNoWrittenType } from '../written-annotation.js';
 
 type Scalar = 'f32' | 'i32' | 'u32';

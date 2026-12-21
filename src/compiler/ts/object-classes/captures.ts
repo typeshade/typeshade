@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../api/index.js';
 import { closureUse, declarationOf, functionAround } from '../lower/closures.js';
 import { declaresFunction, localFunctionOf } from '../lower/local-functions/model.js';
 import { literalMethodsOf } from './literal-struct.js';

@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../../src/compiler/ts/api/index.js';
 import type { Side } from '../move-purity/side-program.js';
 import { analyzeSource, type Unit } from '../move-purity/units.js';
 

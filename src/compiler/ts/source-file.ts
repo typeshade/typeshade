@@ -20,7 +20,7 @@ import {
   markExportedConstants,
 } from './abstract-const.js';
 import { withoutKernelLoops } from './lower/kernel-methods.js';
-import ts from 'typescript';
+import { ts } from './api/index.js';
 import type {
   BindingDecl,
   ConstDecl,

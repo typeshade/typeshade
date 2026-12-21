@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../../../src/compiler/ts/api/index.js';
 import { importEdges } from '../imports.js';
 import { isFacade, moduleDirectoryOf } from '../home/exempt.js';
 import type { Finding, ShapeContext } from '../types.js';

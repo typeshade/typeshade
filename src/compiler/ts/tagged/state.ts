@@ -1,4 +1,4 @@
-import type ts from 'typescript';
+import type { ts } from '../api/index.js';
 
 const tagged = new WeakMap<ts.SourceFile, Set<string>>();
 const wanted = new WeakMap<ts.SourceFile, Set<string>>();

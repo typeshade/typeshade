@@ -1,5 +1,5 @@
 import { basename } from 'node:path/posix';
-import ts from 'typescript';
+import { ts } from '../../src/compiler/ts/api/index.js';
 import type { FilePairs } from './file-pairs.js';
 import { finding, type Finding } from './finding.js';
 import type { Side } from './side-program.js';

@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from './api/index.js';
 import { libraryNameSentence } from './type-map.js';
 import { declarationOf } from './lower/closures.js';
 import { notAValueSentence } from './lower/new-target.js';

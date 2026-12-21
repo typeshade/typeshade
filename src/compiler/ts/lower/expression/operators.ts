@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../../api/index.js';
 import type { BinOp, CmpOp, LogOp } from '../../../../core/ir/nodes.js';
 
 export function arithOperator(kind: ts.SyntaxKind): BinOp | undefined {

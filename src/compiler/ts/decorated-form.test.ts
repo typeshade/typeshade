@@ -1,6 +1,6 @@
 // Verifies: Rule 1.7, Rule 6.6, Rule 6.7 (docs/language-design.md; traced in reqs/).
 
-import ts from 'typescript';
+import { ts } from './api/index.js';
 import { describe, expect, it } from 'vitest';
 import { compile } from './compile.js';
 import { decoratedForms, usesDecoratedForm } from './decorated-form.js';

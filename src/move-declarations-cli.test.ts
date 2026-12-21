@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import ts from 'typescript';
+import { ts } from './compiler/ts/api/index.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { runMove } from '../scripts/move-declarations/run.js';
 import { runCli } from '../scripts/move-purity.js';

@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from './api/index.js';
 import { wgslBackend } from '../../core/backends/wgsl.js';
 import type { DeclarableCapability } from '../../core/ir/nodes.js';
 import { DERIVED_CAPABILITIES } from '../../core/ir/derived-capabilities.js';

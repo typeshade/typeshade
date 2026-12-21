@@ -1,6 +1,6 @@
 // Implements: Rule 8.25 (docs/language-design.md; traced in reqs/).
 import { logicalTypeKey as typeKey } from '../optional.js';
-import ts from 'typescript';
+import { ts } from '../api/index.js';
 import { isNewObject } from '../new-object.js';
 import type {
   BindingDecl,

@@ -1,5 +1,5 @@
 import { resolve } from 'node:path';
-import ts from 'typescript';
+import { ts } from '../../src/compiler/ts/api/index.js';
 import { readEntries } from './entries.js';
 import { constituents, isOptionsName, namesUndefined } from './option-members.js';
 import { optionsFor } from './run.js';

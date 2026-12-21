@@ -1,6 +1,6 @@
 // Implements: Rule 8.19 (docs/language-design.md; traced in reqs/).
 
-import ts from 'typescript';
+import { ts } from '../api/index.js';
 import type { Expr, FuncDecl } from '../../../core/ir/nodes.js';
 import { markCarriedRead } from '../abstract-const.js';
 import { recordCopyCall } from '../symbols.js';

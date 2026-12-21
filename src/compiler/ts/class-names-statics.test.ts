@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from './api/index.js';
 import { describe, expect, it } from 'vitest';
 import { writtenStaticFields } from './class-names.js';
 import { privateStaticFields, shadowedStaticFields } from './class-names/static-fields.js';

@@ -39,7 +39,7 @@ import { describe, expect, it } from 'vitest';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import ts from 'typescript';
+import { ts } from './compiler/ts/api/index.js';
 import { SHADE_DTS } from './language-service/ambient.js';
 import { authorNames } from '../scripts/changes.js';
 

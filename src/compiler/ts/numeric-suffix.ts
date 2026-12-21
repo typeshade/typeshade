@@ -1,6 +1,6 @@
 // Implements: Rule 5.1, Rule 12.5 (docs/language-design.md; traced in reqs/).
 
-import ts from 'typescript';
+import { ts } from './api/index.js';
 
 export interface NumericSuffix {
   readonly literalStart: number;

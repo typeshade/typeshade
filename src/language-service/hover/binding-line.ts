@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../../compiler/ts/api/index.js';
 import type { CompileTsSourceResult } from '../../compiler/ts/source-file.js';
 
 function topLevelVariableNamed(

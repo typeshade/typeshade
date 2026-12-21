@@ -1,5 +1,5 @@
 // Implements: Rule 8.3 (docs/language-design.md; traced in reqs/).
-import ts from 'typescript';
+import { ts } from './api/index.js';
 import type { BindingDecl, Expr, FuncDecl, ModuleVarDecl, Stmt } from '../../core/ir/nodes.js';
 import { eachExpr, eachStmtExpr } from '../../core/ir/visit.js';
 import { collectLocals } from '../../core/passes/opt/expr-utils.js';

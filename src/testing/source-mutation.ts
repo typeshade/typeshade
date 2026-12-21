@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../compiler/ts/api/index.js';
 import { mulberry32 } from '../core/testing/random-ir.js';
 
 export const MUTATION_KINDS = [

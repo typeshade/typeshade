@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../../compiler/ts/api/index.js';
 
 const importSpecifiers = new WeakMap<ts.SourceFile, readonly string[]>();
 

@@ -1,4 +1,4 @@
-import type ts from 'typescript';
+import type { ts } from '../api/index.js';
 import { u32T } from '../../../core/ir/types.js';
 import type { CollectedStruct } from '../struct-model.js';
 import { hierarchyOf, TAG_FIELD, unionFieldName } from './hierarchy.js';

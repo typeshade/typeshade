@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../api/index.js';
 import { declarationOf } from './declared.js';
 import { gatherType } from './gather.js';
 import { NO_BINDINGS } from './types.js';

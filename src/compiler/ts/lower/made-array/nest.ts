@@ -1,5 +1,5 @@
 // Implements: Rule 8.23 (docs/language-design.md; traced in reqs/).
-import ts from 'typescript';
+import { ts } from '../../api/index.js';
 import type { Expr, Stmt } from '../../../../core/ir/nodes.js';
 import { boolT, u32T } from '../../../../core/ir/types.js';
 import { eachExpr, eachStmtExpr } from '../../../../core/ir/visit.js';

@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../../compiler/ts/api/index.js';
 import { referenceOf } from '../../compiler/ts/object-reference/written.js';
 import type { DeclaredSymbol } from '../../compiler/ts/symbols.js';
 import { wgslType } from '../../core/backends/wgsl.js';

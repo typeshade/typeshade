@@ -1,5 +1,5 @@
 import { logicalTypeKey as typeKey } from '../../optional.js';
-import ts from 'typescript';
+import { ts } from '../../api/index.js';
 import type { Expr, Stmt } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import { boolT, f32T, i32T, u32T } from '../../../../core/ir/types.js';

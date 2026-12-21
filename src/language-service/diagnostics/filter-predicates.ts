@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../../compiler/ts/api/index.js';
 import { isImplicitParameter } from '../../compiler/ts/implicit-parameters.js';
 import { isRemovedCall } from '../../compiler/ts/removed-names.js';
 import { QUALIFIER_DECORATORS } from '../../compiler/ts/decorated-form.js';

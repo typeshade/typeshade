@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../api/index.js';
 import { TS_CODES } from '../codes.js';
 import { USE_TYPESHADE } from '../directive.js';
 import { makeDiagnostic, type TsCompilerDiagnostic } from '../diagnostic.js';

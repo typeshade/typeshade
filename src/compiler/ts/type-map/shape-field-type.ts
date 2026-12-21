@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../api/index.js';
 import { libraryFieldType } from './library-field-type.js';
 
 export type ShapeResolver = {

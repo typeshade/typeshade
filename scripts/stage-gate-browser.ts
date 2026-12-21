@@ -3,7 +3,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import ts from 'typescript';
+import { ts } from '../src/compiler/ts/api/index.js';
 
 export function stageGateBrowser(work: string): string {
   const emitted = ts.transpileModule(

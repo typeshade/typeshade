@@ -1,5 +1,5 @@
 // Explicit, planned project setup. Importing TypeShade never writes configuration (0085).
-import ts from 'typescript';
+import { ts } from '../compiler/ts/api/index.js';
 import type { CliHost } from './run.js';
 import { ConfigDocument } from './config-edit.js';
 import { resolvePath, relativeTo } from './paths.js';

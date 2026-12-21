@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from './api/index.js';
 import { NO_BINDINGS, type Bindings } from './options-object/types.js';
 import { declaresNamespacedType } from './namespaced-type.js';
 import { aliasTargetsOf } from './type-map/alias-targets.js';

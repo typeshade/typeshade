@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from './api/index.js';
 import { f32T, type ShaderType, typeKey } from '../../core/ir/types.js';
 import { decidedType, inCopy } from './use-inference.js';
 

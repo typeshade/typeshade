@@ -1,4 +1,4 @@
-import type ts from 'typescript';
+import type { ts } from '../api/index.js';
 import type { FuncDecl, ModuleDecl, ShaderType, Stmt } from '../../../core/ir/index.js';
 import { eachStmtExpr } from '../../../core/ir/visit.js';
 import type { SourceSpan } from '../../../core/ir/span.js';

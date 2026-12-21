@@ -68,7 +68,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import ts from 'typescript';
+import { ts } from './compiler/ts/api/index.js';
 import { API_SUBPATHS } from './api-subpaths.js';
 import { parseProposal } from '../scripts/changes.js';
 

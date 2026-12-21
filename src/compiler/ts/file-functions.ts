@@ -1,4 +1,4 @@
-import type ts from 'typescript';
+import type { ts } from './api/index.js';
 import type { FuncDecl } from '../../core/ir/nodes.js';
 import type { ShaderType } from '../../core/ir/types.js';
 import type { Binding, LoweringScope, THIS_CAPTURE } from './context.js';

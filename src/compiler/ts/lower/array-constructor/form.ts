@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../../api/index.js';
 import { TS_CODES, type TsCode } from '../../codes.js';
 import { declarationOf } from '../closures.js';
 import { makeDiagnostic } from '../../diagnostic.js';

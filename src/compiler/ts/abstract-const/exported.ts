@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../api/index.js';
 import { programFileOf } from '../written-context.js';
 
 export function exportedConstant(d: ts.VariableDeclaration): boolean {

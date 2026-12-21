@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../../api/index.js';
 import type { FuncDecl, OverrideDecl, WorkgroupShape } from '../../../../core/ir/nodes.js';
 import { toWorkgroupShape } from '../../../../core/ir/workgroup.js';
 import { overDefaultWorkgroupLimit, workgroupRangeNote } from '../workgroup-limits.js';

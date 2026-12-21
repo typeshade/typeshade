@@ -1,4 +1,4 @@
-import type ts from 'typescript';
+import type { ts } from '../../api/index.js';
 import type { MemberFunction } from './model.js';
 
 export interface ClassBody {

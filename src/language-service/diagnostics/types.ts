@@ -1,4 +1,4 @@
-import type ts from 'typescript';
+import type { ts } from '../../compiler/ts/api/index.js';
 
 export interface DiagnosticFilterRule {
   readonly code: number;

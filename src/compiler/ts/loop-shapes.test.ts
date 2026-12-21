@@ -1,7 +1,7 @@
 // Verifies: Rule 7.5, Rule 12.6 (docs/language-design.md; traced in reqs/).
 
 import { describe, expect, it } from 'vitest';
-import ts from 'typescript';
+import { ts } from './api/index.js';
 import { compileTsSource, type TsCompilerDiagnostic } from './source-file.js';
 import { compile } from './compile.js';
 import { createLoweringScope } from './lower/dispatch.js';

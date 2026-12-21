@@ -1,5 +1,5 @@
 import { logicalTypeKey as typeKey } from '../optional.js';
-import ts from 'typescript';
+import { ts } from '../api/index.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { voidT } from '../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';

@@ -9,7 +9,7 @@ import {
 // Implements: Rule 7.5 (docs/language-design.md; traced in reqs/).
 import { isOpenCounter, noteOpenCounter } from '../use-inference.js';
 import { peekingReads } from '../abstract-const.js';
-import ts from 'typescript';
+import { ts } from '../api/index.js';
 import { logicalTypeKey as typeKey } from '../optional.js';
 import type { Expr, Stmt } from '../../../core/ir/nodes.js';
 import { boolT } from '../../../core/ir/types.js';

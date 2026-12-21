@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../api/index.js';
 import { skipParenNodes, writtenNumber } from './written-syntax.js';
 
 function storesTo(name: string, body: ts.Node): boolean {

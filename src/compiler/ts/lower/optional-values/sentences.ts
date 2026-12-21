@@ -1,5 +1,5 @@
 import { skipParens, isMemberPath } from './bindings.js';
-import ts from 'typescript';
+import { ts } from '../../api/index.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import { authorTypeText } from '../../context.js';
 import { absentRemedyValue, optionalInner, presenceTest } from '../../optional.js';

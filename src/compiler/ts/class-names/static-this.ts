@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../api/index.js';
 import { isStaticMember } from './member-modifiers.js';
 
 export function staticThisMember(node: ts.Node): ts.ClassElement | undefined {

@@ -1,6 +1,6 @@
 // Implements: Rule 12.7
 
-import ts from 'typescript';
+import { ts } from '../compiler/ts/api/index.js';
 import type { ShaderType } from '../core/ir/types.js';
 import { compileTsSource } from '../compiler/ts/source-file.js';
 import type { ImportHooks } from '../compiler/ts/link.js';

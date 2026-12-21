@@ -1,4 +1,4 @@
-import type ts from 'typescript';
+import type { ts } from '../../../src/compiler/ts/api/index.js';
 import { declarationsOf, fileLineCount, type Declaration } from './declarations.js';
 import { hubsOf, referenceGraph, type ReferenceGraph } from './graph.js';
 

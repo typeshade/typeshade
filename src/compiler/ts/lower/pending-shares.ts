@@ -1,6 +1,6 @@
 // Implements: Rule 8.8 (docs/language-design.md; traced in reqs/).
 
-import type ts from 'typescript';
+import type { ts } from '../api/index.js';
 import type { FuncDecl, StructDecl } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';

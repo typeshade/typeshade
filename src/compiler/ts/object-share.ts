@@ -1,6 +1,6 @@
 // Implements: Rule 8.8, Rule 8.25 (docs/language-design.md; traced in reqs/).
 
-import ts from 'typescript';
+import { ts } from './api/index.js';
 import { methodWritesThis, namesOfOneObject } from './object-reference.js';
 import { takesThePlace } from './object-reference/written.js';
 import type { ShaderType } from '../../core/ir/types.js';

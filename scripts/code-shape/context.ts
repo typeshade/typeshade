@@ -1,5 +1,5 @@
 import { posix, relative, sep } from 'node:path';
-import ts from 'typescript';
+import { ts } from '../../src/compiler/ts/api/index.js';
 import { LAYER_ORDER_PATH, LAYER_POLICY_PATH } from './layer-policy.js';
 import type { ShapeContext } from './types.js';
 

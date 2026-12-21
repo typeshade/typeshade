@@ -1,4 +1,4 @@
-import type ts from 'typescript';
+import type { ts } from '../../api/index.js';
 import { isNewObject } from '../../new-object.js';
 import type { Expr, Stmt } from '../../../../core/ir/nodes.js';
 import { f32T } from '../../../../core/ir/types.js';

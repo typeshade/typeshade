@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../api/index.js';
 import { findUseTypeshadeDirective, isUseTypeshadeDirective } from '../directive.js';
 
 export function hasModuleReference(sourceFile: ts.SourceFile): boolean {

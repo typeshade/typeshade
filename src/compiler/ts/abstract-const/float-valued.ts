@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../api/index.js';
 import { isIntegerWritten } from '../integer-written.js';
 import { calleeAt } from './callee-at.js';
 import { carriedParts } from './carried-parts.js';

@@ -8,7 +8,7 @@ import {
   isUseTypeshadeDirective,
 } from './index.js';
 import { TS_CODES } from './codes.js';
-import ts from 'typescript';
+import { ts } from './api/index.js';
 
 describe('Phase 1 — "use typeshade" directive', () => {
   it('detects a top-level double-quoted directive', () => {

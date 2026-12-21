@@ -1,5 +1,5 @@
 import { noteFoldedRead } from '../../abstract-const.js';
-import ts from 'typescript';
+import { ts } from '../../api/index.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import type { BinOp, Expr, Stmt } from '../../../../core/ir/nodes.js';
 import { isVec, isVec64, type ShaderType } from '../../../../core/ir/types.js';

@@ -1,4 +1,4 @@
-import type ts from 'typescript';
+import type { ts } from '../api/index.js';
 import type { Expr } from '../../../core/ir/nodes.js';
 import { boolT, u32T, voidT } from '../../../core/ir/types.js';
 import { CHECK_FN, checkLabels } from '../../../core/check-message.js';

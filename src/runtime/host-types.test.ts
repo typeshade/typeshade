@@ -19,7 +19,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import ts from 'typescript';
+import { ts } from '../compiler/ts/api/index.js';
 import { SHADE_DTS } from '../language-service/ambient.js';
 import { lookupTypeName } from '../compiler/ts/type-map.js';
 import type { ShaderType } from '../core/ir/types.js';

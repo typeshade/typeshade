@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../../src/compiler/ts/api/index.js';
 
 export interface ImportEdge {
   from: ts.SourceFile;

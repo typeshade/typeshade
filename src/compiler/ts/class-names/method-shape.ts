@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../api/index.js';
 
 export function returnsThis(body: ts.Block | undefined): boolean {
   if (body === undefined) return false;

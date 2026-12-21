@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from './api/index.js';
 import { logicalTypeKey as typeKey } from './optional.js';
 import type { AbstractConst, Carried } from './abstract-const/types.js';
 import { isOpenCounter, type InferredValue } from './use-inference.js';

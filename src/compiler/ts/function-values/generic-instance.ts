@@ -1,5 +1,5 @@
 // Implements: Rule 8.18 (docs/language-design.md; traced in reqs/).
-import ts from 'typescript';
+import { ts } from '../api/index.js';
 import type { FuncDecl } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import type { LoweringScope } from '../context.js';

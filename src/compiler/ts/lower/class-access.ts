@@ -1,6 +1,6 @@
 import { markInferredRead } from '../use-inference.js';
 import { peekingReads } from '../abstract-const.js';
-import ts from 'typescript';
+import { ts } from '../api/index.js';
 import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { irNameOf, type LoweringScope } from '../context.js';

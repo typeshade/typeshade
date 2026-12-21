@@ -1,5 +1,5 @@
 // Implements: Rule 6.6, Rule 6.7, Rule 8.25 (docs/language-design.md; traced in reqs/).
-import ts from 'typescript';
+import { ts } from './api/index.js';
 import { optionLiteralOf, optionValueOf } from './option-value.js';
 import { aliasTargetsOf } from './type-map/alias-targets.js';
 import { namesInScope } from './unknown-names.js';

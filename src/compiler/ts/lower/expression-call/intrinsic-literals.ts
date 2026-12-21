@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../../api/index.js';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import { f32T, i32T, isF64, u32T, type ShaderType } from '../../../../core/ir/types.js';
 import { isAbstractRead } from '../../abstract-const.js';

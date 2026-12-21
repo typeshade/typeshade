@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../../src/compiler/ts/api/index.js';
 
 const EMPTY_ROOT = '/lib-globals-empty-root.ts';
 let constructors: ReadonlySet<string> | undefined;

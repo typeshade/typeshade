@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../api/index.js';
 import type { CollectedStruct } from '../struct-model.js';
 import { methodsOf, satisfies } from './contract-members.js';
 import { genericStructName } from '../generic-structs.js';

@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../../src/compiler/ts/api/index.js';
 import { refuse } from './refusal.js';
 import type { SourceAnalysis } from './references.js';
 

@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../../../src/compiler/ts/api/index.js';
 
 export type FunctionNode = ts.FunctionDeclaration | ts.ArrowFunction | ts.FunctionExpression;
 

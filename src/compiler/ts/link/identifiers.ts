@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../api/index.js';
 
 export function isUse(id: ts.Identifier): boolean {
   const p = id.parent;

@@ -4,7 +4,7 @@ import { describe, it, expect } from 'vitest';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import ts from 'typescript';
+import { ts } from '../compiler/ts/api/index.js';
 import { createTypeshadeLanguageServiceWith, analyzeSourceFile } from './service.js';
 import { TypeshadeHost, AMBIENT_LIB_URI } from './host.js';
 import { SHADE_DTS, WGSL_BUILTIN_NAMES, ATTRIBUTE_NAMES } from './ambient.js';

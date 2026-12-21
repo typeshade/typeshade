@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../../api/index.js';
 import type { FuncDecl } from '../../../../core/ir/nodes.js';
 import { structT } from '../../../../core/ir/types.js';
 import { buildsCallerClass } from '../../class-names/static-this.js';

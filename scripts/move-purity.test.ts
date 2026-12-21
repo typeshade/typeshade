@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../src/compiler/ts/api/index.js';
 import { describe, expect, it } from 'vitest';
 import { ALPHA, BETA, exported, tree } from '../src/core/testing/move-purity-fixtures.js';
 import { checkMove, formatReport } from './move-purity.js';

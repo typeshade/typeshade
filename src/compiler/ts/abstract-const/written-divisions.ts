@@ -2,7 +2,7 @@
 // and A4 of change 0134) are recorded by file, and a position that reads the quotient marks the
 // record. A `u32()` read marks it `none`: the `i32` edit is exact only while the `u32` operand is
 // below 2^31, which no check proves, so its refusal names no edit (issue 1403).
-import ts from 'typescript';
+import { ts } from '../api/index.js';
 import { divisionOrigin } from './bit-origin.js';
 
 export { divisionOrigin };

@@ -2,7 +2,7 @@ import { counterDefaultI32, inferredReadAt, readsUndecided } from '../../use-inf
 import { originOf, withReadTypes, peekingReads } from '../../abstract-const.js';
 import type { AbstractConst } from '../../abstract-const/types.js';
 import { localNumericInference } from '../../local-numeric-inference.js';
-import ts from 'typescript';
+import { ts } from '../../api/index.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import type { Expr, Stmt } from '../../../../core/ir/nodes.js';
 import { i32T, type ShaderType } from '../../../../core/ir/types.js';

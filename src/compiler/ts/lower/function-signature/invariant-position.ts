@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../../api/index.js';
 import { attributeArgumentsOf, attributeChainOf } from '../../attribute-types.js';
 import { hasInvariantDecorator } from '../../builtin-check.js';
 import { TS_CODES } from '../../codes.js';

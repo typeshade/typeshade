@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../api/index.js';
 import type { Candidate } from './candidate.js';
 import { candidateOf } from './candidates.js';
 import { declaresContractMember } from './contract-declared.js';

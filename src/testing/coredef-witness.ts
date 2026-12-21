@@ -21,7 +21,7 @@
 // argument a storage binding of its own the call names bare (`atomicAdd(w3_a0, a1)`), and a
 // row that returns nothing is called as a statement. A family whose rows take other types (a
 // texture, a matrix) extends `row-types.ts` when it lands.
-import ts from 'typescript';
+import { ts } from '../compiler/ts/api/index.js';
 import { compileTsSource } from '../compiler/ts/source-file.js';
 import type { ShaderType } from '../core/ir/types.js';
 import { TypeshadeHost } from '../language-service/host.js';

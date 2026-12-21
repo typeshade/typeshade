@@ -5,7 +5,7 @@ import { createLoweringScope } from './dispatch.js';
 import type { TsCompilerDiagnostic } from '../source-file.js';
 import { f32T, i32T, boolT } from '../../../core/ir/types.js';
 import type { Expr } from '../../../core/ir/nodes.js';
-import ts from 'typescript';
+import { ts } from '../api/index.js';
 
 function parseExpr(source: string): { expr: ts.Expression; sourceFile: ts.SourceFile } {
   const text = `const __e = ${source}`;

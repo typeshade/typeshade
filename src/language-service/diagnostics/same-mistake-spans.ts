@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../../compiler/ts/api/index.js';
 import { attributeArgumentsOf, isAttributeType } from '../../compiler/ts/attribute-types.js';
 import { JS_ARRAY_METHODS } from '../../compiler/ts/lower/expression-prop/js-array-methods.js';
 import { TS_CODES } from '../../compiler/ts/codes.js';

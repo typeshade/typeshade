@@ -1,4 +1,4 @@
-import type ts from 'typescript';
+import type { ts } from '../../src/compiler/ts/api/index.js';
 import { createKeyer } from './binding-keys.js';
 import { compareTitles } from './compare-titles.js';
 import { matchUnits, type UnitDiff } from './compare-units.js';

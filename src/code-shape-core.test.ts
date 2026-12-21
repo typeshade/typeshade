@@ -3,7 +3,7 @@ import { areaOf } from '../scripts/code-shape/areas.js';
 import { SKIP_RULES, createContextFromSources } from '../scripts/code-shape/context.js';
 import { importEdges } from '../scripts/code-shape/imports.js';
 import { parseLayerOrder, parseLayerPolicy } from '../scripts/code-shape/layer-policy.js';
-import ts from 'typescript';
+import { ts } from './compiler/ts/api/index.js';
 
 describe('areaOf', () => {
   it('splits core and compiler/ts by their directory', () => {

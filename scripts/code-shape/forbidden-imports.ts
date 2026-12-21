@@ -1,5 +1,5 @@
 import { dirname, join, sep } from 'node:path';
-import ts from 'typescript';
+import { ts } from '../../src/compiler/ts/api/index.js';
 import { layerOrder } from './layer-policy.js';
 
 const MAY_IMPORT = layerOrder();

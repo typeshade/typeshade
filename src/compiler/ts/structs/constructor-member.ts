@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../api/index.js';
 import { isReadonlyMember, keywordAccessOf } from '../class-names/member-modifiers.js';
 import { recordDeclaration } from '../symbols.js';
 import type { ClassBuild } from './class-build.js';

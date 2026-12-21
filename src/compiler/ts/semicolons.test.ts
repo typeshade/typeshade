@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import ts from 'typescript';
+import { ts } from './api/index.js';
 import { insertSemicolons } from './semicolons.js';
 import { compile } from './compile.js';
 import { emitModule } from '../../core/backends/wgsl.js';

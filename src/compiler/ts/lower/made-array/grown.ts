@@ -1,5 +1,5 @@
 // Implements: Rule 8.23 (docs/language-design.md; traced in reqs/).
-import ts from 'typescript';
+import { ts } from '../../api/index.js';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import { typeEq, type ShaderType } from '../../../../core/ir/types.js';
 import { authorTypeText } from '../../context.js';

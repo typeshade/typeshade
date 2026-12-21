@@ -1,6 +1,6 @@
 // Implements: Rule 7.10 (docs/language-design.md; traced in reqs/).
 
-import ts from 'typescript';
+import { ts } from '../api/index.js';
 import type { Expr } from '../../../core/ir/nodes.js';
 import { isUnion } from './registry.js';
 import { skip } from './condition.js';

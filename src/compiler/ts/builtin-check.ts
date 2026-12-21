@@ -1,5 +1,5 @@
 import { logicalTypeKey as typeKey } from './optional.js';
-import ts from 'typescript';
+import { ts } from './api/index.js';
 import {
   WGSL_BUILTIN_NAMES,
   WGSL_BUILTIN_TYPES,

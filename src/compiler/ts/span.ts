@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from './api/index.js';
 import type { SourceSpan } from '../../core/ir/span.js';
 
 export function spanOf(sourceFile: ts.SourceFile, node: ts.Node): SourceSpan {

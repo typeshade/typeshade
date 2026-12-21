@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../compiler/ts/api/index.js';
 import { STAGE_CALLEES } from '../compiler/ts/stage-call.js';
 import type { TypeshadeSignatureHelp } from './types.js';
 

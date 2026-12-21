@@ -1,4 +1,4 @@
-import type ts from 'typescript';
+import type { ts } from '../../src/compiler/ts/api/index.js';
 import { importEdges } from './imports.js';
 import {
   LAYER_ORDER_PATH,

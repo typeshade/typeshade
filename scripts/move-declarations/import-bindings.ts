@@ -1,5 +1,5 @@
 import { dirname, join, relative } from 'node:path/posix';
-import ts from 'typescript';
+import { ts } from '../../src/compiler/ts/api/index.js';
 import type { SourceAnalysis, Usage } from './references.js';
 
 export interface Binding {

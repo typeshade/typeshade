@@ -6,7 +6,7 @@ import type { KernelNames } from '../../kernel-loops.js';
 import { writtenConstNames } from '../../module-names.js';
 import { writtenFunctionOf } from '../../namespaces.js';
 import { staticConstName } from '../../static-const-name.js';
-import type ts from 'typescript';
+import type { ts } from '../../api/index.js';
 import { classFunctionOf } from '../class-methods/model.js';
 
 export function writtenModuleNames(

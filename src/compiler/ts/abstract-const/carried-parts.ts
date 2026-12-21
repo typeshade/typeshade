@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../api/index.js';
 import { skipParenNodes, writtenResultText } from './written-syntax.js';
 
 export function carriedParts(n: ts.Expression): readonly ts.Expression[] | undefined {

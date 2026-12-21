@@ -1,4 +1,4 @@
-import type ts from 'typescript';
+import type { ts } from '../api/index.js';
 import type { CompileTsSourceResult } from '../source-file.js';
 import { switchedOffCalls } from '../use-inference.js';
 

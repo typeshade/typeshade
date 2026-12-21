@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../../compiler/ts/api/index.js';
 import type { TypeshadeSeverity } from '../types.js';
 
 export function severityOfTs(category: ts.DiagnosticCategory): TypeshadeSeverity {

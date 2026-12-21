@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import ts from 'typescript';
+import { ts } from '../../compiler/ts/api/index.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as runtime from './runtime.js';
 import { callCompute as programCallCompute } from './entry-program.js';

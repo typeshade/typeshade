@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../api/index.js';
 
 const identifiersOf = new WeakMap<ts.SourceFile, Map<string, ts.Identifier[]>>();
 

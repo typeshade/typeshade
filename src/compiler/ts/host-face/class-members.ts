@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../api/index.js';
 import type { HostType } from '../../../core/host-values.js';
 import { exportsOf } from './exports.js';
 import { baseClassOf } from '../class-names.js';

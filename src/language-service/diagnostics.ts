@@ -1,6 +1,6 @@
 // Implements: Rule 7.10, Rule 8.25, Rule 12.4, Rule 12.7 (docs/language-design.md; traced in reqs/).
 
-import ts from 'typescript';
+import { ts } from '../compiler/ts/api/index.js';
 import type { CompileTsSourceResult, TsCompilerDiagnostic } from '../compiler/ts/source-file.js';
 import { TS_CODES } from '../compiler/ts/codes.js';
 import { relatedSitesOf } from '../compiler/ts/diagnostic.js';

@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../api/index.js';
 
 export const isStaticMember = (node: ts.Node): boolean =>
   (ts.canHaveModifiers(node) ? ts.getModifiers(node) : undefined)?.some(

@@ -1,5 +1,5 @@
 import { dirname } from 'node:path/posix';
-import ts from 'typescript';
+import { ts } from '../../src/compiler/ts/api/index.js';
 import { packageEntries } from './package-entries.js';
 
 export interface Side {

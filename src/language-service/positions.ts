@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../compiler/ts/api/index.js';
 import type { TsCompilerDiagnostic } from '../compiler/ts/source-file.js';
 import type { TypeshadePosition, TypeshadeRange, TypeshadeTextSpan } from './types.js';
 

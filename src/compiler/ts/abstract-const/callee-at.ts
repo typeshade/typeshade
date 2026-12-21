@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../api/index.js';
 import { declarationOf } from './declaration-of.js';
 
 export function calleeAt(

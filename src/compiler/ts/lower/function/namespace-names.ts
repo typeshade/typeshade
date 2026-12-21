@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../../api/index.js';
 import { namespaceMemberName } from '../../namespaces.js';
 
 export function isNamespaceConst(stmt: ts.Statement): boolean {

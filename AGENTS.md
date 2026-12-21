@@ -504,11 +504,12 @@ true is a set of steps with tools, each an industry practice, not a memory:
 
 ## Dependencies
 
-- One at runtime: `typescript`, a REQUIRED peer (`>=5.6.3 <7`). `src/compiler/ts/source-file.ts`
-  imports it at module scope and `src/index.ts` re-exports `compile` from there, so it is not
-  optional and not confined to `./language-service`; the upper bound is measured, not cautious
-  (TypeScript 7's default export has no `SyntaxKind`, and the package throws on import). The IR,
-  the emitter and the three backends still need nothing. Dev only: `vitest`, `@types/node`,
+- One at runtime: `typescript`, a direct dependency at `7.1.2` (change 0198). Every file of
+  `src/` reaches it through the adapter `src/compiler/ts/api/`, and
+  `src/compiler/ts/api/import-policy.test.ts` fails a file that imports it elsewhere.
+  `src/index.ts` re-exports `compile` from `src/compiler/ts/source-file.ts`, so it is not
+  confined to `./language-service`. The IR, the emitter and the three backends still need
+  nothing. Dev only: `vitest`, `@types/node`,
   `@webgpu/types` and `playwright` for the compile gate.
 - No dependency on any host: nothing under `src/` imports a consumer, and what a host decides
   reaches the compiler through the public API (a variant family's axes, a capability profile).

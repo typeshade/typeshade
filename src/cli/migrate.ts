@@ -44,7 +44,7 @@
 // so the author finishes it by hand: an entry with no body, an attribute on a parameter with
 // no type, a stage call whose function has a name of its own or options beyond the filter, an
 
-import ts from 'typescript';
+import { ts } from '../compiler/ts/api/index.js';
 import {
   ATTRIBUTE_DECORATORS,
   QUALIFIER_DECORATORS,

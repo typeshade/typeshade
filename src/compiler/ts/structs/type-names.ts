@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../api/index.js';
 import { attributeArgumentsOf, isAttributeType } from '../attribute-types.js';
 
 export function eachTypeName(node: ts.Node, f: (name: string) => void): void {

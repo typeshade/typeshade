@@ -2,7 +2,7 @@ import type { ShaderType } from '../../../core/ir/types.js';
 import { makeDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
 import type { StructLookup } from '../optional.js';
-import type ts from 'typescript';
+import type { ts } from '../api/index.js';
 
 export function holdsAtomic(
   type: ShaderType,

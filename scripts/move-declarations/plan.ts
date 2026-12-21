@@ -22,7 +22,7 @@ import {
   checkReportClean,
 } from './source-guards.js';
 import type { Workspace } from './workspace.js';
-import ts from 'typescript';
+import { ts } from '../../src/compiler/ts/api/index.js';
 
 export interface PlannedUnit {
   readonly names: readonly string[];

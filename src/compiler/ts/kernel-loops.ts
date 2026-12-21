@@ -1,6 +1,6 @@
 // Implements: Rule 8.22, its TS8070 wording (docs/language-design.md; traced in reqs/).
 
-import type ts from 'typescript';
+import type { ts } from './api/index.js';
 import type { Expr, FuncDecl, ModuleDecl } from '../../core/ir/nodes.js';
 import type { SourceSpan } from '../../core/ir/span.js';
 import { sourceSpanOf } from '../../core/ir/span.js';

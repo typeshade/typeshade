@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../../api/index.js';
 import { THIS_CAPTURE, type LoweringScope } from '../../context.js';
 import type { CaptureKey } from '../../file-functions.js';
 import { capturedName } from '../local-functions/captures.js';

@@ -1,4 +1,4 @@
-import type ts from 'typescript';
+import type { ts } from '../api/index.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import type { DeclaredSymbolSink } from '../symbols.js';
 import type { CollectedStruct } from '../struct-model.js';

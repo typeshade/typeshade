@@ -1,4 +1,4 @@
-import type ts from 'typescript';
+import type { ts } from '../api/index.js';
 import { implicitParameterNames } from '../implicit-parameters.js';
 import { stageCallOfDeclaration } from '../stage-call.js';
 import { decoratorsOf } from './function-signature/entry-refusals.js';

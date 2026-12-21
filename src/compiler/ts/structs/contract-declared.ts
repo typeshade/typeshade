@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../api/index.js';
 
 export function declaresContractMember(members: readonly ts.TypeElement[]): boolean {
   return members.some(

@@ -1,5 +1,5 @@
 // Implements: Rule 6.6 (docs/language-design.md; traced in reqs/).
-import ts from 'typescript';
+import { ts } from '../api/index.js';
 import { attributeArgumentsOf, attributeChainOf, isAttributeType } from '../attribute-types.js';
 import { aliasTargetsOf } from '../type-map/alias-targets.js';
 import { STAGE_ATTRIBUTES, attributeNameOf } from '../builtin-check.js';

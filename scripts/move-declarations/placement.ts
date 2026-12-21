@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../../src/compiler/ts/api/index.js';
 import { directiveCount, type SegmentedSource } from './segments.js';
 
 export interface Gap {

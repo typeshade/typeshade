@@ -1,5 +1,5 @@
 import { markAbstractRead } from '../../abstract-const.js';
-import type ts from 'typescript';
+import type { ts } from '../../api/index.js';
 import type { Expr, FuncDecl, Stmt } from '../../../../core/ir/nodes.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { irNameOf, type LoweringScope } from '../../context.js';

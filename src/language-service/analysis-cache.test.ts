@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type ts from 'typescript';
+import type { ts } from '../compiler/ts/api/index.js';
 import {
   analyzeSourceFile,
   createTypeshadeLanguageService,

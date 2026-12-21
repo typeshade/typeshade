@@ -1,5 +1,5 @@
 // Implements: Rule 6.6, Rule 6.8 (docs/language-design.md; traced in reqs/).
-import ts from 'typescript';
+import { ts } from './api/index.js';
 import type { FuncDecl, StructDecl, StructField } from '../../core/ir/nodes.js';
 import { structT, type ShaderType } from '../../core/ir/types.js';
 import { checkLocationType } from './builtin-check/location-type.js';

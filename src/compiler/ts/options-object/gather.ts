@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../api/index.js';
 import { OPTION_NAMES, optionNameOf } from '../option-member.js';
 import { declarationOf, type OptionsDeclaration } from './declared.js';
 import { NON_OBJECT_TYPE_NAMES, UTILITY_TYPES } from './utility-types.js';

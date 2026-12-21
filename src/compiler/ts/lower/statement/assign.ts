@@ -2,7 +2,7 @@ import { noteStoredType } from '../../use-inference.js';
 import { noteAssignedTag } from '../../union/assigned.js';
 import { assignedReadings, declaredWithoutType } from '../../abstract-const.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
-import ts from 'typescript';
+import { ts } from '../../api/index.js';
 import type { Expr, Stmt } from '../../../../core/ir/nodes.js';
 import { isVec, u32T, type ShaderType } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';

@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../api/index.js';
 import { stageCallOf } from '../stage-call.js';
 
 export function entryNode(

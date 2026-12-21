@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from './api/index.js';
 
 /** The exact string the directive must carry. */
 export const USE_TYPESHADE = 'use typeshade';

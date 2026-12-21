@@ -1,7 +1,7 @@
 // Verifies: Rule 6.6 (docs/language-design.md; traced in reqs/).
 
 import { expect, describe, it } from 'vitest';
-import type ts from 'typescript';
+import type { ts } from '../compiler/ts/api/index.js';
 import { relatedSitesOf } from '../compiler/ts/diagnostic.js';
 import { reflect } from '../core/reflect.js';
 import {

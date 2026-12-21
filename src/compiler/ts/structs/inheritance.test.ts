@@ -1,5 +1,5 @@
 // Verifies: Rule 6.9
-import ts from 'typescript';
+import { ts } from '../api/index.js';
 import { describe, expect, it } from 'vitest';
 import { aliasTargetsOf } from '../type-map.js';
 import { collectCandidates } from './candidates.js';

@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../../src/compiler/ts/api/index.js';
 import { classifyComments, isAllowedText } from '../comment-policy.js';
 import { fileComments } from './comments.js';
 import { finding, type Finding } from './finding.js';

@@ -1,6 +1,6 @@
 // Implements: Rule 6.1 (docs/language-design.md; traced in reqs/).
 
-import ts from 'typescript';
+import { ts } from './api/index.js';
 import type { BindingDecl, StructDecl } from '../../core/ir/nodes.js';
 import type { ShaderType } from '../../core/ir/types.js';
 import { layoutOf } from '../../core/manifest.js';

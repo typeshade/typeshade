@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../../src/compiler/ts/api/index.js';
 import { identifiersOf, type Keyer } from './binding-keys.js';
 import type { Side } from './side-program.js';
 import { isModuleLink, type Unit } from './units.js';

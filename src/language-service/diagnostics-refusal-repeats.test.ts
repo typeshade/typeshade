@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from '../compiler/ts/api/index.js';
 import { describe, expect, it } from 'vitest';
 import { bothHalves, bothRefuse } from '../testing/both-halves.js';
 import { compileTsSource } from '../compiler/ts/source-file.js';
