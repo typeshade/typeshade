@@ -2,7 +2,8 @@ import ts from 'typescript';
 import { TS_CODES, type TsCode } from '../../codes.js';
 import { declarationOf } from '../closures.js';
 import { makeDiagnostic } from '../../diagnostic.js';
-import { membersNamed } from '../../source-types.js';
+import { Reader } from '../../source-types.js';
+import { callsArrayMethod } from '../../array-receiver.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 
 export const ARRAY_CONSTRUCTORS: readonly string[] = ['Array', 'Float32Array'];
@@ -133,7 +134,7 @@ export function fillValueUsed(
 ): boolean {
   const callee = call.expression;
   if (!ts.isPropertyAccessExpression(callee) || callee.name.text !== 'fill') return false;
-  if (membersNamed('fill', sourceFile).length > 0) return false;
+  if (!callsArrayMethod(callee, new Reader(sourceFile))) return false;
   let at: ts.Node = call;
   while (ts.isParenthesizedExpression(at.parent)) at = at.parent;
   if (ts.isExpressionStatement(at.parent) || ts.isArrowFunction(at.parent)) return false;

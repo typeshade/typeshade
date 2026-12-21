@@ -1,7 +1,7 @@
 // Verifies: Rule 8.8
 import ts from 'typescript';
 import { describe, expect, it } from 'bun:test';
-import { bothTake } from '../../testing/both-halves.js';
+import { bothRefuse, bothTake } from '../../testing/both-halves.js';
 
 function typescriptValue(source: string): number {
   const js = ts.transpileModule(source, {
@@ -134,5 +134,81 @@ describe('xs.slice() of numbers is a copy (issue #2459, Rule 8.8)', () => {
       ),
     );
     expect(module.result.eval('f')).toBe(1 + 50);
+  });
+});
+
+describe('xs.slice() and xs.map() go by the receiver, not by a member name (issue #2482, Rule 8.8)', () => {
+  const OTHERS: readonly (readonly [string, string])[] = [
+    ['an interface with a member slice', 'interface I { slice(): f32 }'],
+    ['a class with a method slice', 'class C { slice(): f32 { return 0.0; } }'],
+    ['a class with a field slice', 'class C { slice: f32 = 0.0; }'],
+  ];
+  const BODIES: readonly (readonly [string, string])[] = [
+    [
+      'a write to the module array after its copy',
+      'const ys = g.slice(); g[1] = u32(9); return f32(ys[1]);',
+    ],
+    [
+      'a write to the copy of a module array',
+      'const ys = g.slice(); ys[0] = u32(7); return f32(g[0]) + f32(ys[0]) * 10.0;',
+    ],
+    [
+      'a copy of a local array',
+      'const a = [u32(1), u32(2)]; const ys = a.slice(); a[1] = u32(5); return f32(ys[1]) + f32(a[1]) * 10.0;',
+    ],
+    [
+      'a copy of a copy',
+      'const ys = g.slice(); const zs = ys.slice(); ys[0] = u32(6); return f32(zs[0]) + f32(ys[0]) * 10.0;',
+    ],
+    [
+      'a copy of an annotated array',
+      'const a: array<f32, 2> = [1.0, 2.0]; const ys = a.slice(); a[0] = 5.0; return ys[0] + a[0] * 10.0;',
+    ],
+  ];
+  for (const [other, declaration] of OTHERS) {
+    for (const [what, body] of BODIES) {
+      it(`gives what TypeScript gives with ${other}: ${what}`, () => {
+        const source = program(`${declaration}\n${MODULE}`, body);
+        expect(bothTake(source).result.eval('f')).toBe(typescriptValue(source));
+      });
+    }
+  }
+
+  it('emits the module copy as its own var in WGSL and GLSL beside an interface with slice', () => {
+    const { result } = bothTake(program(`interface I { slice(): f32 }\n${MODULE}`, BODIES[0]![1]));
+    expect(result.wgsl).toContain('var ys: array<u32, 2> = g;');
+    expect(result.wgsl).toContain('g[1] = 9u;');
+    expect(result.glsl?.fragment ?? '').toMatch(/uint\[2\] ys = g;/);
+  });
+
+  const CLASS_RETURNS_FIELD = (method: string, args: string): string =>
+    program(
+      `class C { xs: array<u32, 2> = [u32(1), u32(2)]; ${method}(${args}): array<u32, 2> { return this.xs; } }`,
+      `const c = new C(); const ys = c.${method}(${args === '' ? '' : 'u32(1)'}); c.xs[1] = u32(9); return f32(ys[1]);`,
+    );
+  const SECOND_NAME =
+    'would name an object that "c.%" gives back, which may already have a name, and the function ' +
+    'writes an object after that. One object under two names is not supported yet (change 0142, ' +
+    'stage 2). Read what you need from the call first, or write through the name that holds the ' +
+    'object.';
+
+  it('keeps refusing a second name of what a class method slice gives back', () => {
+    const source = CLASS_RETURNS_FIELD('slice', '');
+    expect(typescriptValue(source)).toBe(9);
+    bothRefuse(source, 'TS8099', `"ys" ${SECOND_NAME.replace('%', 'slice()')}`);
+  });
+
+  it('refuses a second name of what a class method map gives back', () => {
+    const source = CLASS_RETURNS_FIELD('map', 'k: u32');
+    expect(typescriptValue(source)).toBe(9);
+    bothRefuse(source, 'TS8099', `"ys" ${SECOND_NAME.replace('%', 'map(u32(1))')}`);
+  });
+
+  it('still copies xs.map() of numbers beside a class with a method map', () => {
+    const source = program(
+      `class C { map(): f32 { return 0.0; } }\n${MODULE}`,
+      'const ys = g.map((v) => v + u32(1)); g[0] = u32(7); return f32(ys[0]) + f32(g[0]) * 10.0;',
+    );
+    expect(bothTake(source).result.eval('f')).toBe(typescriptValue(source));
   });
 });
