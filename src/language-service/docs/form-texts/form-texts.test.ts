@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { declaredForms } from '../../../testing/declared-forms.js';
 import { FORM_TEXT_FAMILIES, formTextOf } from './index.js';
+import { specParameterNames, withSpecName } from './spec-names.js';
 
 const forms = declaredForms();
 const unwrapped = (text: string): string => text.replace(/\s+/g, ' ');
@@ -39,7 +40,13 @@ describe('the form table', () => {
       if (entry.params.length !== names.length) problems.push(`${form.key}: parameter texts`);
       if ((entry.returns === undefined) !== (form.resultType === 'void'))
         problems.push(`${form.key}: result text`);
-      if (form.doc.params.some((p, i) => unwrapped(p.text) !== unwrapped(entry.params[i]!)))
+      if (
+        form.doc.params.some(
+          (p, i) =>
+            unwrapped(p.text) !==
+            unwrapped(withSpecName(entry.params[i]!, p.name, specParameterNames(form.row)?.[i])),
+        )
+      )
         problems.push(`${form.key}: the @param texts of the declaration are not the entry's`);
     }
     expect(problems).toEqual([]);
@@ -60,5 +67,31 @@ describe('the form table', () => {
         if (OLD_LEFTOVERS.test(typeParam)) problems.push(`${form.key}: ${typeParam}`);
     }
     expect(problems).toEqual([]);
+  });
+});
+
+describe('the name of the specification in a parameter text', () => {
+  const covered = forms.filter((f) => formTextOf(f.key) !== undefined);
+  const withSpec = covered.filter((f) => specParameterNames(f.row) !== undefined);
+
+  it('is stated for each parameter of a covered form whose name differs from the specification', () => {
+    expect(withSpec.length).toBeGreaterThan(0);
+    const wrong: string[] = [];
+    for (const form of withSpec) {
+      const names = specParameterNames(form.row)!;
+      form.doc.params.forEach((param, i) => {
+        const states = param.text.replace(/\s+/g, ' ').endsWith(`WGSL names it \`${names[i]}\`.`);
+        if (states !== (names[i] !== param.name)) wrong.push(`${form.key}: ${param.name}`);
+      });
+    }
+    expect(wrong).toEqual([]);
+  });
+
+  it('names a parameter of the atomic forms that the specification names otherwise', () => {
+    const add = covered.find((f) => f.name === 'atomicAdd')!;
+    expect(add.doc.params.map((p) => p.text.replace(/\s+/g, ' ').split('. ').at(-1))).toEqual([
+      'WGSL names it `atomic_ptr`.',
+      'WGSL names it `v`.',
+    ]);
   });
 });
