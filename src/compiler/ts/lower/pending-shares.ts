@@ -44,6 +44,16 @@ export function deferRefusal(diagnostics: TsCompilerDiagnostic[], p: Pending): v
   held.set(`${p.node.getStart(p.sourceFile)}:${p.message}`, p);
 }
 
+export function movePendingShares(
+  from: readonly TsCompilerDiagnostic[],
+  to: TsCompilerDiagnostic[],
+): void {
+  const held = PENDING.get(from as TsCompilerDiagnostic[]);
+  if (held === undefined) return;
+  for (const p of held.values()) deferRefusal(to, p);
+  held.clear();
+}
+
 export function resolvePendingShares(
   funcs: readonly FuncDecl[],
   constructors: ReadonlySet<FuncDecl>,

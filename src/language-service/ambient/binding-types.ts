@@ -110,4 +110,9 @@ type atomic<T extends u32 | i32 | vec2u = u32> = { readonly [atomicTag]: T }
  * (\`let seed: u32 = 7\`) and has no wrapper (§24). */
 type workgroup<T> = T
 
+/** Puts a \`declare\` binding in bind group \`G\`, as WGSL's \`@group(G)\`. TRANSPARENT: it has the
+ * type \`T\`. \`G\` is a whole-number literal, and its slot is the next free slot of that group.
+ * A binding with no \`group<…>\` is in group 0: \`declare const obj: group<1, uniform<Obj>>\`. */
+type group<G extends number, T> = T
+
 `;

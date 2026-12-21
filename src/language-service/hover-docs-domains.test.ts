@@ -149,7 +149,7 @@ export function mp(x: f32, y: f32): f32 {
       service.getHover('/pow.ts', service.positionAt('/pow.ts', source.indexOf(needle) + plus))
         ?.contents;
     for (const [needle, plus] of [['Math.pow', 5]] as const) {
-      const contents = hoverAt(needle, plus);
+      const contents = hoverAt(needle, plus)?.replace(/\s+/g, ' ');
       expect(contents, needle).toContain(MATH_MEMBER_DOCS.pow);
       expect(contents, needle).toContain('GPU result is undefined');
       expect(contents, needle).toContain('when `x` is 1 and `y` is infinite');
@@ -185,7 +185,7 @@ export function mc(x: f32): f32 {
       service.getHover('/cbrt.ts', service.positionAt('/cbrt.ts', source.indexOf(needle) + plus))
         ?.contents;
     for (const [needle, plus] of [['Math.cbrt', 5]] as const) {
-      const contents = hoverAt(needle, plus);
+      const contents = hoverAt(needle, plus)?.replace(/\s+/g, ' ');
       expect(contents, needle).toContain(MATH_MEMBER_DOCS.cbrt);
       expect(contents, needle).toContain('sign(x) * pow(abs(x), 1/3)');
       expect(contents, needle).not.toContain('For a negative `x`');
@@ -255,11 +255,13 @@ export function fmax(a: f32, b: f32): f32 {
     expect(service.getDiagnostics('/domain.ts')).toEqual([]);
     for (const name of ['asin', 'acos', 'acosh', 'atanh', 'normalize', 'min', 'max'] as const) {
       const needle = `return ${name}(`;
-      const contents = service.getHover(
-        '/domain.ts',
-        service.positionAt('/domain.ts', source.indexOf(needle) + 'return '.length),
-      )?.contents;
-      expect(contents, name).toContain(FUNCTION_DOCS[name]);
+      const contents = service
+        .getHover(
+          '/domain.ts',
+          service.positionAt('/domain.ts', source.indexOf(needle) + 'return '.length),
+        )
+        ?.contents.replace(/\s+/g, ' ');
+      expect(contents, name).toContain(FUNCTION_DOCS[name].replace(/\s+/g, ' '));
       expect(contents, name).toContain('the GPU result is undefined');
       expect(contents, name).not.toMatch(/Returns `NaN`|produces NaN|the other is returned/);
     }

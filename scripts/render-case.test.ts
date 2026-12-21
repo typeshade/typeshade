@@ -11,7 +11,7 @@
 //     scene's depth test puts them;
 //   - `differences` counts a blank frame, a channel two steps off, a depth 1e-5 off, a value
 //     that is not a number and a readback of another size, and forgives one step and 1e-7;
-//   - each of the three programs is read clean by both halves, the compiler and the editor, and
+//   - each of the programs is read clean by both halves, the compiler and the editor, and
 //     a broken one is refused by both, so a clean verdict can fail.
 
 import { describe, expect, it } from 'bun:test';
@@ -42,6 +42,8 @@ const BLUE = [0, 0, 255, 255];
 const BLACK = [0, 0, 0, 255];
 const YELLOW = [255, 255, 0, 255];
 const CYAN = [0, 255, 255, 255];
+const MAGENTA = [255, 0, 255, 255];
+const ORANGE = [255, 128, 0, 255];
 
 describe('the pictures a frame must hold', () => {
   it.each(names)('frame %s holds as many colours as it promises', (name) => {
@@ -67,6 +69,35 @@ describe('the pictures a frame must hold', () => {
     expect(at(d, 4, 10)).toEqual({ color: YELLOW, depth: Math.fround(0.5) });
     expect(at(d, 12, 3)).toEqual({ color: CYAN, depth: Math.fround(0.7) });
     expect(at(d, 10, 5)).toEqual({ color: CYAN, depth: Math.fround(0.7) });
+  });
+});
+
+describe('the grouped frames (change 0190)', () => {
+  it('the groups frame: each rectangle sits where the group 1 uniform moves it', () => {
+    const g = expectedFrame('groups');
+    expect(at(g, 0, 0)).toEqual({ color: BLACK, depth: 0 });
+    expect(at(g, 3, 3)).toEqual({ color: BLACK, depth: 0 });
+    expect(at(g, 4, 4)).toEqual({ color: MAGENTA, depth: Math.fround(0.5) });
+    expect(at(g, 8, 8)).toEqual({ color: MAGENTA, depth: Math.fround(0.5) });
+    expect(at(g, 9, 9)).toEqual({ color: CYAN, depth: Math.fround(0.7) });
+    expect(at(g, 12, 12)).toEqual({ color: CYAN, depth: Math.fround(0.7) });
+  });
+
+  it('the groupedTexture frame: the texel of the texture fills the rectangle', () => {
+    const t = expectedFrame('groupedTexture');
+    expect(at(t, 2, 3)).toEqual({ color: BLACK, depth: 0 });
+    expect(at(t, 3, 3)).toEqual({ color: ORANGE, depth: Math.fround(0.5) });
+    expect(at(t, 11, 8)).toEqual({ color: ORANGE, depth: Math.fround(0.5) });
+    expect(at(t, 12, 8)).toEqual({ color: BLACK, depth: 0 });
+  });
+
+  it('the grouped programs put their bindings in two groups, at slot 0 of each', () => {
+    for (const name of ['groups', 'groupedTexture'] as const) {
+      const wgsl = compile(SOURCES[name], { fileName: `${name}.shade.ts` }).wgsl!;
+      expect(wgsl).toContain('@group(0) @binding(0)');
+      expect(wgsl).toContain('@group(1) @binding(0)');
+      expect(wgsl).not.toContain('@binding(1)');
+    }
   });
 });
 
@@ -110,7 +141,7 @@ describe('the comparison of a readback with its picture', () => {
   });
 });
 
-describe('the three programs, read by both halves', () => {
+describe('the programs, read by both halves', () => {
   const FILE = 'render-case.shade.ts';
   const service = createTypeshadeLanguageService();
 

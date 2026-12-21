@@ -25,7 +25,12 @@ export {
   type TypeshadeLanguageServiceHost,
 } from './service.js';
 
-export { SHADE_DTS, WGSL_BUILTIN_NAMES, ATTRIBUTE_NAMES } from './ambient.js';
+export {
+  SHADE_DTS,
+  AMBIENT_LIB_FILE_TEXT,
+  WGSL_BUILTIN_NAMES,
+  ATTRIBUTE_NAMES,
+} from './ambient.js';
 export {
   TYPE_DOCS,
   ATTRIBUTE_DOCS,

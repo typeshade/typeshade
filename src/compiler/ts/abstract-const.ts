@@ -94,6 +94,9 @@ import * as flow from './abstract-const/reaching.js';
 import { heldWraps, readsNegativeAsWgsl } from './abstract-const/held-use.js';
 import { declarationOf } from './abstract-const/declaration-of.js';
 import { reduceReads } from './abstract-const/reduce-reads.js';
+import { nameAt } from './abstract-const/name-at.js';
+import { walkDeclarationOf, type WalkDeclaration } from './abstract-const/walk-declaration.js';
+import { parameterSources } from './abstract-const/parameter-sources.js';
 import { typedNode, untypedConstant } from './abstract-const/typed-node.js';
 export { declaredWithoutType } from './abstract-const/typed-node.js';
 import { divisionEdits as buildDivisionEdits } from './remedies/candidates.js';
@@ -1753,61 +1756,6 @@ const constantOf = (id: ts.Identifier): readonly [ts.Expression, boolean] | unde
   return d.initializer && [d.initializer, writtenTypeText(d, id.getSourceFile()) !== undefined];
 };
 
-function walkDeclarationOf(name: string, at: ts.Node): WalkDeclaration | undefined {
-  const inName = (
-    d: ts.VariableDeclaration | ts.ParameterDeclaration,
-  ): WalkDeclaration | undefined => {
-    if (ts.isIdentifier(d.name)) return d.name.text === name ? d : undefined;
-    const find = (p: ts.BindingName): ts.BindingElement | undefined => {
-      if (ts.isIdentifier(p)) return undefined;
-      for (const e of p.elements) {
-        if (ts.isOmittedExpression(e)) continue;
-        if (ts.isIdentifier(e.name)) {
-          if (e.name.text === name) return e;
-        } else {
-          const inner = find(e.name);
-          if (inner !== undefined) return inner;
-        }
-      }
-      return undefined;
-    };
-    return find(d.name);
-  };
-  const fromList = (list: ts.Node | undefined): WalkDeclaration | undefined => {
-    if (list === undefined || !ts.isVariableDeclarationList(list)) return undefined;
-    for (const d of list.declarations) {
-      const found = inName(d);
-      if (found !== undefined) return found;
-    }
-    return undefined;
-  };
-  for (let n: ts.Node | undefined = at.parent; n !== undefined; n = n.parent) {
-    if (ts.isFunctionLike(n)) {
-      for (const p of n.parameters) {
-        const found = inName(p);
-        if (found !== undefined) return found;
-      }
-    }
-    if (ts.isBlock(n) || ts.isSourceFile(n) || ts.isModuleBlock(n) || ts.isCaseOrDefaultClause(n)) {
-      for (const st of n.statements) {
-        const d = ts.isVariableStatement(st) ? fromList(st.declarationList) : undefined;
-        if (d !== undefined) return d;
-      }
-    }
-    if (ts.isForStatement(n) || ts.isForOfStatement(n) || ts.isForInStatement(n)) {
-      const d = fromList(n.initializer);
-      if (d !== undefined) return d;
-    }
-    if (ts.isCatchClause(n) && n.variableDeclaration !== undefined) {
-      const d = inName(n.variableDeclaration);
-      if (d !== undefined) return d;
-    }
-  }
-  return undefined;
-}
-
-type WalkDeclaration = ts.ParameterDeclaration | ts.VariableDeclaration | ts.BindingElement;
-
 interface FileNames {
   readonly accessors: Set<string>;
   readonly members: Set<string>;
@@ -1877,70 +1825,6 @@ function fileClasses(sourceFile: ts.SourceFile): FileClasses {
   fileClassesOf.set(sourceFile, classes);
   found = classes;
   return found;
-}
-
-function nameAt(name: string, at: ts.Node, space: 'type' | 'value'): ts.Node | null | undefined {
-  const binds = (d: ts.Node): boolean =>
-    space === 'type'
-      ? ts.isClassDeclaration(d) ||
-        ts.isInterfaceDeclaration(d) ||
-        ts.isTypeAliasDeclaration(d) ||
-        ts.isEnumDeclaration(d) ||
-        ts.isModuleDeclaration(d)
-      : ts.isClassDeclaration(d) ||
-        ts.isFunctionDeclaration(d) ||
-        ts.isEnumDeclaration(d) ||
-        ts.isModuleDeclaration(d);
-  const named = (d: ts.Node): boolean => {
-    const n = (d as { readonly name?: ts.Node }).name;
-    return n !== undefined && ts.isIdentifier(n) && n.text === name;
-  };
-  const bindsIn = (b: ts.BindingName): boolean =>
-    ts.isIdentifier(b)
-      ? b.text === name
-      : b.elements.some((e) => !ts.isOmittedExpression(e) && bindsIn(e.name));
-  for (let n: ts.Node | undefined = at.parent; n !== undefined; n = n.parent) {
-    if (space === 'type') {
-      const params = (n as { readonly typeParameters?: ts.NodeArray<ts.TypeParameterDeclaration> })
-        .typeParameters;
-      const tp = params?.find((p) => p.name.text === name);
-      if (tp !== undefined) return tp;
-    } else {
-      if (ts.isFunctionLike(n)) {
-        for (const p of n.parameters) {
-          if (bindsIn(p.name)) return p;
-        }
-      }
-      if (ts.isForStatement(n) || ts.isForOfStatement(n) || ts.isForInStatement(n)) {
-        const list = n.initializer;
-        if (list !== undefined && ts.isVariableDeclarationList(list)) {
-          const d = list.declarations.find((x) => bindsIn(x.name));
-          if (d !== undefined) return d;
-        }
-      }
-      if (ts.isCatchClause(n) && n.variableDeclaration !== undefined) {
-        if (bindsIn(n.variableDeclaration.name)) return n.variableDeclaration;
-      }
-    }
-    if (ts.isClassExpression(n) && named(n)) return n;
-    if (ts.isBlock(n) || ts.isSourceFile(n) || ts.isModuleBlock(n) || ts.isCaseOrDefaultClause(n)) {
-      const found: ts.Node[] = [];
-      for (const st of n.statements) {
-        if (binds(st) && named(st)) found.push(st);
-        if (space === 'value' && ts.isVariableStatement(st)) {
-          for (const d of st.declarationList.declarations) {
-            if (bindsIn(d.name)) found.push(d);
-          }
-        }
-        if (ts.isImportDeclaration(st)) found.push(st);
-      }
-      const own = found.filter((d) => !ts.isImportDeclaration(d));
-      if (own.length > 1) return null;
-      if (own.length === 1) return own[0];
-      if (found.length > 0) return null;
-    }
-  }
-  return undefined;
 }
 
 function classAt(name: string, at: ts.Node): ts.ClassLikeDeclaration | undefined {
@@ -2363,14 +2247,17 @@ function pulledType(v: ts.Node, sourceFile: ts.SourceFile): 'u32' | 'i32' | fals
   return !taint.pulled.has(v) ? false : taint.pulledU32.has(v) ? 'u32' : 'i32';
 }
 
-function storesOf(d: ts.VariableDeclaration, sourceFile: ts.SourceFile): Store[] {
+function storesOf(
+  d: ts.VariableDeclaration | ts.ParameterDeclaration,
+  sourceFile: ts.SourceFile,
+): Store[] {
   const memo = readingMemo(sourceFile).stores;
   const known = memo.get(d);
   if (known !== undefined) return known;
   const stores: Store[] = [];
   const name = (d.name as ts.Identifier).text;
   if (d.initializer !== undefined) stores.push({ kind: 'value', expr: d.initializer, at: d });
-  else if (d.parent.parent !== undefined && ts.isForOfStatement(d.parent.parent)) {
+  else if (ts.isVariableDeclaration(d) && ts.isForOfStatement(d.parent.parent)) {
     stores.push({ kind: 'opaque', expr: d.parent.parent.expression, at: d });
   }
   for (const id of identifiersNamed(sourceFile, name)) {
@@ -2456,7 +2343,7 @@ function fileTaint(sourceFile: ts.SourceFile): FileTaint {
     return m !== 'value' && isFieldMember(m) && !memberTyped(m, sourceFile) ? m : undefined;
   };
   const vars: {
-    d: ts.VariableDeclaration | ts.BindingElement;
+    d: ts.VariableDeclaration | ts.BindingElement | ts.ParameterDeclaration;
     exprs: ts.Expression[];
     member?: MemberDecl;
     names?: readonly string[];
@@ -2471,6 +2358,7 @@ function fileTaint(sourceFile: ts.SourceFile): FileTaint {
   const loose = new Map<string, ts.Expression[]>();
   const untypedFields = new Map<string, ts.Node[]>();
   const readByBitOperator = new Set<ts.Node>();
+  let bigs: ts.Expression[] | undefined;
   const visit = (n: ts.Node): void => {
     for (const operand of untypedTreeSource(n) ? bitOperands(n) : []) {
       const d = ts.isIdentifier(operand) ? declarationAt(operand, sourceFile) : undefined;
@@ -2507,6 +2395,13 @@ function fileTaint(sourceFile: ts.SourceFile): FileTaint {
       writtenResultText(n, sourceFile) === undefined
     ) {
       memberEntry(n, n.name.text, false).push(...returnsOf(n.body));
+    }
+    const p = ts.isParameter(n) && ts.isIdentifier(n.name) ? n : undefined;
+    const sources = p === undefined ? 'declared' : parameterSources(p, sourceFile);
+    if (sources === 'escapes') vars.push({ d: p!, exprs: (bigs ??= bigLiteralsOf(sourceFile)) });
+    if (Array.isArray(sources)) {
+      const stored = storesOf(p!, sourceFile).flatMap((x) => x.expr ?? []);
+      vars.push({ d: p!, exprs: [...sources, ...stored] });
     }
     if (ts.isBindingElement(n) && ts.isIdentifier(n.name)) {
       let root: ts.Node = n;
@@ -2800,6 +2695,7 @@ function taintedNode(node: ts.Node, sourceFile: ts.SourceFile): boolean {
 
 interface ReadingWalk {
   readonly stack: Set<ts.Node>;
+  readonly assumed: Set<ts.Node>;
   steps: number;
   readonly pending: Map<ts.Node, Reading[]>;
   deps: Set<ts.Node | 'cut' | 'steps'>;
@@ -2831,7 +2727,15 @@ export function readingsFrom(node: ts.Expression): Reading[] {
 }
 
 function freshWalk(): ReadingWalk {
-  return { stack: new Set(), steps: 0, pending: new Map(), deps: new Set(), bootstrap: false };
+  const deps = new Set<ts.Node | 'cut' | 'steps'>();
+  return {
+    stack: new Set(),
+    assumed: new Set(),
+    steps: 0,
+    pending: new Map(),
+    deps,
+    bootstrap: false,
+  };
 }
 
 const numberReading = (x: number): Reading => ({ u32: x, ts: x, tree: false, picks: [] });
@@ -2897,6 +2801,7 @@ function variableReadings(
   if (!group.includes(d)) group.push(d);
   const own: ReadingWalk = {
     stack: new Set(),
+    assumed: w.assumed,
     steps: 0,
     pending: w.pending,
     deps: new Set(),
@@ -2937,7 +2842,7 @@ function variableReadings(
 }
 
 function storedReadings(
-  d: ts.VariableDeclaration,
+  d: ts.VariableDeclaration | ts.ParameterDeclaration,
   s: Store,
   sourceFile: ts.SourceFile,
   w: ReadingWalk,
@@ -2958,6 +2863,35 @@ function storedReadings(
   w.bootstrap = before;
   if (xs.length === 0) return first ? [] : [picked(UNKNOWN, '?')];
   return xs.map((x) => picked(x, readingValue(x)));
+}
+
+function parameterReadings(
+  d: ts.ParameterDeclaration,
+  n: ts.Identifier,
+  sourceFile: ts.SourceFile,
+  w: ReadingWalk,
+): Reading[] {
+  const sources = parameterSources(d, sourceFile);
+  if (sources === 'declared' || sources === 'callback') return [];
+  if (!Array.isArray(sources)) return taintedNode(n, sourceFile) ? [UNPROVEN] : [];
+  if (w.assumed.has(d)) return (w.deps.add(d), []);
+  w.assumed.add(d);
+  const stores = storesOf(d, sourceFile);
+  const values = [...sources, ...stores.flatMap((s) => (s.kind === 'value' ? [s.expr] : []))];
+  const all = values.map((e) => readingsOfNode(e, sourceFile, w));
+  const rest = stores.flatMap((s) =>
+    s.kind === 'value' ? [] : storedReadings(d, s, sourceFile, w),
+  );
+  w.assumed.delete(d);
+  const assumed = w.deps.delete(d);
+  const read = all.some((a) => a.length > 0)
+    ? all.flatMap((a) => (a.length > 0 ? a : [UNKNOWN]))
+    : [];
+  const r = boundedReadings(heldByTreeVariable([...read, ...rest])).map((x) => ({
+    ...x,
+    picks: [],
+  }));
+  return assumed && r.some((x) => x.tree) ? [...r, UNPROVEN] : r;
 }
 
 function readingsAt(n: ts.Expression, sourceFile: ts.SourceFile, w: ReadingWalk): Reading[] {
@@ -3026,6 +2960,7 @@ function readingsAt(n: ts.Expression, sourceFile: ts.SourceFile, w: ReadingWalk)
       if (fileTaint(sourceFile).vars.has(d)) return [UNPROVEN];
       return m !== undefined && isFieldMember(m) ? [UNPROVEN] : [UNKNOWN];
     }
+    if (ts.isParameter(d)) return parameterReadings(d, n, sourceFile, w);
     if (!ts.isVariableDeclaration(d) || !ts.isIdentifier(d.name)) return [];
     if (writtenTypeText(d, sourceFile) !== undefined) return [];
     return flow.reachingReadings(variableReadings(d, sourceFile, w), d, n, flowSources(sourceFile));

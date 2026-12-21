@@ -6,7 +6,11 @@ import {
 } from '../../compiler/ts/math-alias.js';
 import { EXPAND_ARITY } from '../../compiler/ts/math-expand.js';
 import { MATH_MEMBER_DOCS } from '../docs.js';
-import { renderJSDoc } from './type-docs.js';
+import { docOf } from '../docs/doc-of.js';
+import { mathParams, mathReturns } from './math-member-docs.js';
+import { mathRemarks } from './math-remarks.js';
+import { MATH_INDEX_URL, referenceUrl, seeMdn, seeReference } from './reference-links.js';
+import { renderTsDoc } from './tsdoc.js';
 
 const MATH_PARAMETER_NAMES: Readonly<Record<string, readonly string[]>> = {
   atan2: ['y', 'x'],
@@ -15,17 +19,27 @@ const MATH_PARAMETER_NAMES: Readonly<Record<string, readonly string[]>> = {
 
 const MATH_ALSO_TAKES: Readonly<Record<string, string>> = { atan: 'atan2' };
 
-function mathParameters(form: string, fewest: number, most: number): string {
-  const names =
-    MATH_PARAMETER_NAMES[form] ?? (most === 1 ? ['x'] : ['a', 'b', 'c', 'd'].slice(0, most));
-  return names.map((n, i) => `${n}${i < fewest ? '' : '?'}: number`).join(', ');
+const MEMBER_INDENT = '  ';
+
+function parameterNames(form: string, most: number): readonly string[] {
+  return MATH_PARAMETER_NAMES[form] ?? (most === 1 ? ['x'] : ['a', 'b', 'c', 'd'].slice(0, most));
 }
 
-function mathMethod(name: string, form: string, parameters: string): string {
-  const line = `  ${name}(${parameters}): number`;
-  const doc = MATH_MEMBER_DOCS[form];
-  if (!doc) return line;
-  return `  ${renderJSDoc(doc).split('\n').join('\n  ')}\n${line}`;
+function mathMethod(name: string, form: string, fewest: number, most: number): string {
+  const names = parameterNames(form, most);
+  const remarks = mathRemarks(MATH_FN_ALIAS[form], names);
+  const parameters = names.map((n, i) => `${n}${i < fewest ? '' : '?'}: number`).join(', ');
+  const doc = renderTsDoc(
+    {
+      summary: docOf(MATH_MEMBER_DOCS, form),
+      params: mathParams(form, names),
+      returns: mathReturns(form),
+      ...(remarks === undefined ? {} : { remarks }),
+      see: [seeMdn(name), { url: referenceUrl('math', name), text: 'TypeShade reference' }],
+    },
+    MEMBER_INDENT,
+  );
+  return `${doc}\n${MEMBER_INDENT}${name}(${parameters}): number`;
 }
 
 const mathMethods = [
@@ -33,29 +47,40 @@ const mathMethods = [
     [name, MATH_ALSO_TAKES[name]].flatMap((form) => {
       if (form === undefined) return [];
       const arity = MATH_FN_ARITY[MATH_FN_ALIAS[form]!]!;
-      return [mathMethod(name, form, mathParameters(form, arity, arity))];
+      return [mathMethod(name, form, arity, arity)];
     }),
   ),
   ...Object.keys(MATH_EXPAND_ALIAS).map((name) => {
     const [fewest, most] = EXPAND_ARITY[MATH_EXPAND_ALIAS[name]!];
-    return mathMethod(name, name, mathParameters(name, fewest, most));
+    return mathMethod(name, name, fewest, most);
   }),
-  mathMethod('random', 'random', ''),
+  mathMethod('random', 'random', 0, 0),
 ].join('\n');
 
 const mathConstants = Object.keys(MATH_CONST_ALIAS)
   .map((name) => {
-    const line = `  readonly ${name}: f32`;
-    const doc = MATH_MEMBER_DOCS[name];
-    if (!doc) return line;
-    return `  ${renderJSDoc(doc).split('\n').join('\n  ')}\n${line}`;
+    const doc = renderTsDoc(
+      {
+        summary: docOf(MATH_MEMBER_DOCS, name),
+        see: [seeMdn(name), seeReference('math', name)],
+      },
+      MEMBER_INDENT,
+    );
+    return `${doc}\n${MEMBER_INDENT}readonly ${name}: f32`;
   })
   .join('\n');
+
+const MATH_DOC = renderTsDoc({
+  summary:
+    'The ECMAScript `Math` object. Each member takes and returns scalars, and lowers to the WGSL builtin of the same meaning.',
+  see: [seeMdn(), { url: MATH_INDEX_URL, text: 'TypeShade reference' }],
+});
 
 export const MATH_OBJECT_DTS = `interface MathObject {
 ${mathMethods}
 ${mathConstants}
 }
+${MATH_DOC}
 declare const Math: MathObject
 
 `;
