@@ -3016,6 +3016,7 @@ function readingsAt(n: ts.Expression, sourceFile: ts.SourceFile, w: ReadingWalk)
       return arms([n.arguments[0]!, n.arguments[1]!]);
     }
     const f = calleeAt(callee, n);
+    if (f === undefined && declarationAt(n.expression, sourceFile) !== undefined) return unproven();
     if (f === undefined) {
       if (TYPED_BUILTIN.test(callee)) return [];
       if (VALUE_BUILTINS.has(callee)) {
