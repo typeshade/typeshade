@@ -1,5 +1,5 @@
 import { createFileSystem } from 'typescript/fs';
-import type { Program, RawCompilerOptions } from 'typescript/sync';
+import type { Project, RawCompilerOptions } from 'typescript/sync';
 import { sharedApi } from './session.js';
 
 export interface InMemoryFile {
@@ -9,17 +9,19 @@ export interface InMemoryFile {
 
 export const ISOLATED_OPTIONS: RawCompilerOptions = { noLib: true, noResolve: true, types: [] };
 
-export function withInMemoryProgram<T>(
+export function withInMemoryProject<T>(
   files: readonly InMemoryFile[],
   compilerOptions: RawCompilerOptions,
-  use: (program: Program) => T,
+  use: (project: Project) => T,
 ): T {
   const snapshot = sharedApi().createSnapshot({
     fileSystem: createFileSystem(files.map((file) => [file.fileName, file.text] as const)),
     createPrograms: [{ rootFiles: files.map((file) => file.fileName), compilerOptions }],
   });
   try {
-    return use(snapshot.operation.createdPrograms[0]);
+    const project = snapshot.getProject(snapshot.operation.createdPrograms[0].id);
+    if (project === undefined) throw new Error('The snapshot holds no project for its program.');
+    return use(project);
   } finally {
     snapshot.dispose();
   }

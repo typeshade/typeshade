@@ -322,8 +322,8 @@ export function migrateSource(text: string, fileName = 'a.shade.ts'): MigrateRes
   const visitFields = (n: Node): void => {
     if (isPropertyDeclaration(n) && isClassLikeDeclaration(n.parent)) {
       let changed = rewriteMember(n, `field "${n.name.getText(sf)}"`);
-      if (n.exclamationToken !== undefined) {
-        const bang = n.exclamationToken;
+      const bang = n.postfixToken;
+      if (bang?.kind === SyntaxKind.ExclamationToken) {
         edits.push({ start: bang.getStart(sf), end: bang.getEnd(), text: '' });
         changed = true;
       }

@@ -97,7 +97,7 @@ function bindingsOf(
       written !== undefined && isTypeReferenceNode(written) && isIdentifier(written.typeName)
         ? (outer.get(written.typeName.text) ?? written)
         : written;
-    const node = given ?? parameter.default;
+    const node = given ?? parameter.defaultType;
     if (node !== undefined) out.set(parameter.name.text, node);
   });
   return out;

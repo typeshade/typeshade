@@ -71,7 +71,7 @@ export function genericClasses(sourceFile: SourceFile): Map<string, readonly Gen
       if (declared === undefined) continue;
       const params = (declared.typeParameters ?? []).map((p) => ({
         name: p.name.text,
-        fallback: p.default,
+        fallback: p.defaultType,
       }));
       if (params.length > 0) {
         out.set(prefix === '' ? declared.name.text : `${prefix}_${declared.name.text}`, params);

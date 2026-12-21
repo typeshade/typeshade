@@ -28,6 +28,7 @@ import { UTILITY_TYPES } from '../options-object/utility-types.js';
 import { isOnlyAtOptions } from '../options-object/only-at-options.js';
 import { namedByContext } from './shape-context.js';
 import { resolvedFieldType } from './shape-field-type.js';
+import { optionalMarkOf } from '../structs/optional-mark.js';
 
 const OPTION_HOLDERS: ReadonlySet<string> = new Set(['builtin', 'location']);
 
@@ -103,7 +104,7 @@ export function shapeKey(members: readonly TypeElement[], sourceFile: SourceFile
       parts.push(`?${member.getText(sourceFile).replace(/\s+/g, '')}`);
       continue;
     }
-    const optional = member.questionToken === undefined ? '' : '?';
+    const optional = optionalMarkOf(member) === undefined ? '' : '?';
     parts.push(
       `${member.name.text}${optional}:${resolvedFieldType(member.type, sourceFile, shapes)}`,
     );

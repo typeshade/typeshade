@@ -24,6 +24,7 @@ import { twoBodies } from './class-wording.js';
 import { setEntryAttributes } from './entry-io.js';
 import { inferredFieldType, methodOfField } from './field-shapes.js';
 import { optionalFieldType } from './optional-field.js';
+import { optionalMarkOf } from './optional-mark.js';
 
 export function functionFieldRefusal(
   member: PropertyDeclaration,
@@ -123,7 +124,7 @@ function fieldTypeOf(
         : undefined;
   const type = optionalFieldType(
     mapped,
-    member.questionToken,
+    optionalMarkOf(member),
     memberName,
     build.shownName,
     sourceFile,
@@ -167,7 +168,7 @@ export function collectInstanceField(
     }
   }
   const { mapped, type } = fieldTypeOf(build, member, memberName);
-  if (type !== undefined && member.questionToken !== undefined) {
+  if (type !== undefined && optionalMarkOf(member) !== undefined) {
     markOmittableField(sourceFile, build.structName, emittedMemberName(memberName));
   }
   if (!type) {

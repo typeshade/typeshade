@@ -67,6 +67,7 @@ import { setEntryAttributes } from './entry-io.js';
 import { contractMemberOf } from './contract-signature.js';
 import { memberNameDiag } from './member-name-diag.js';
 import type { ContractMethod, ReadonlyOwner } from '../struct-model.js';
+import { optionalMarkOf } from './optional-mark.js';
 
 export function promoteClassValues(
   structs: readonly CollectedStruct[],
@@ -254,7 +255,7 @@ export function signatureFields(
       continue;
     }
     if (isMethodSignatureDeclaration(member)) {
-      const optional = member.questionToken !== undefined;
+      const optional = optionalMarkOf(member) !== undefined;
       diagnostics.push(
         diag(
           sourceFile,
@@ -303,7 +304,7 @@ export function signatureFields(
       : undefined;
     const type = optionalFieldType(
       mapped,
-      member.questionToken,
+      optionalMarkOf(member),
       member.name.text,
       owner,
       sourceFile,
@@ -313,7 +314,8 @@ export function signatureFields(
       if (member.type !== undefined) withheld?.add(member.name.text);
       continue;
     }
-    if (member.questionToken !== undefined) markOmittableField(sourceFile, owner, member.name.text);
+    if (optionalMarkOf(member) !== undefined)
+      markOmittableField(sourceFile, owner, member.name.text);
     const field: StructField = { name: member.name.text, type };
     if (member.modifiers?.some((m) => m.kind === SyntaxKind.ReadonlyKeyword))
       readonlyFields?.set(member.name.text, member.parent as ReadonlyOwner);

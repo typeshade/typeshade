@@ -1,6 +1,6 @@
 import type { SourceFile } from 'typescript/ast';
 import type { Diagnostic } from 'typescript/sync';
-import { ISOLATED_OPTIONS, withInMemoryProgram } from './in-memory-program.js';
+import { ISOLATED_OPTIONS, withInMemoryProject } from './in-memory-program.js';
 
 const found = new WeakMap<SourceFile, readonly Diagnostic[]>();
 
@@ -19,7 +19,7 @@ export function readParseDiagnostics(sourceFiles: readonly SourceFile[]): void {
   }));
   const owners = new Map(files.map((file, i) => [file.fileName, pending[i]!]));
   const byFile = new Map<SourceFile, Diagnostic[]>(pending.map((sourceFile) => [sourceFile, []]));
-  withInMemoryProgram(files, ISOLATED_OPTIONS, (program) => {
+  withInMemoryProject(files, ISOLATED_OPTIONS, ({ program }) => {
     for (const diagnostic of program.getSyntacticDiagnostics(files.map((file) => file.fileName))) {
       const owner = diagnostic.fileName === undefined ? undefined : owners.get(diagnostic.fileName);
       if (owner !== undefined) byFile.get(owner)!.push(diagnostic);

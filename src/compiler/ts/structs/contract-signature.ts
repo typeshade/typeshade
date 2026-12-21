@@ -7,6 +7,7 @@ import {
 } from 'typescript/ast/is';
 import type { ContractMethod } from '../struct-model.js';
 import { mapTsTypeToShaderType } from '../type-map.js';
+import { optionalMarkOf } from './optional-mark.js';
 
 export function typeOf(node: TypeNode | undefined, sourceFile: SourceFile) {
   return node === undefined ? undefined : mapTsTypeToShaderType(node, sourceFile, undefined);
@@ -37,6 +38,6 @@ export function contractMemberOf(
     arity: member.parameters.length,
     params: member.parameters.map((p) => typeOf(p.type, sourceFile)),
     ...(ret !== undefined ? { ret } : {}),
-    ...(member.questionToken !== undefined ? { optional: true as const } : {}),
+    ...(optionalMarkOf(member) !== undefined ? { optional: true as const } : {}),
   };
 }

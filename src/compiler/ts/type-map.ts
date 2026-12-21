@@ -52,12 +52,10 @@ import {
   isStringLiteral,
   isTupleTypeNode,
   isTypeAliasDeclaration,
-  isTypeNode,
   isTypeReferenceNode,
   isUnionTypeNode,
 } from 'typescript/ast/is';
-import type { NumberLiteralType } from 'typescript/sync';
-import { parseSourceFile } from './program/source-file.js';
+import { numericRecordValues } from './type-map/numeric-record-values.js';
 import { ATTRIBUTE_TYPES, attributeArgumentsOf, builtinNameOf } from './attribute-types.js';
 import { type ShaderType } from '../../core/ir/types.js';
 import { mapAtomic } from './type-map/atomic.js';
@@ -1244,50 +1242,3 @@ function mapRecord(
   }
   return recordT(values === undefined ? key! : numericDomainT(i32T, () => values), elem, values);
 }
-
-function numericRecordValues(
-  node: TypeNode,
-  sourceFile: SourceFile,
-): readonly number[] | undefined {
-  let query = NUMERIC_RECORD_QUERIES.get(sourceFile);
-  if (query === undefined) {
-    const copy = parseSourceFile(sourceFile.fileName, sourceFile.text);
-    const host: ts.CompilerHost = {
-      getSourceFile: (name) => (name === copy.fileName ? copy : undefined),
-      getDefaultLibFileName: () => '',
-      writeFile: () => {},
-      getCurrentDirectory: () => '',
-      getCanonicalFileName: (name) => name,
-      useCaseSensitiveFileNames: () => true,
-      getNewLine: () => '\n',
-      fileExists: (name) => name === copy.fileName,
-      readFile: () => undefined,
-    };
-    const checker = ts
-      .createProgram([copy.fileName], { noLib: true, noResolve: true, types: [] }, host)
-      .getTypeChecker();
-    const nodes = new Map<string, TypeNode>();
-    const walk = (n: Node): void => {
-      if (isTypeNode(n)) nodes.set(`${n.getStart(copy)}:${n.end}`, n);
-      n.forEachChild(walk);
-    };
-    walk(copy);
-    query = (original) => {
-      const cloned = nodes.get(`${original.getStart(sourceFile)}:${original.end}`);
-      if (cloned === undefined) return undefined;
-      const type = checker.getTypeFromTypeNode(cloned);
-      if (type.symbol?.declarations?.some((d) => isEnumDeclaration(d) && d.members.length === 0))
-        return [];
-      const members = type.isUnion() ? type.types : [type];
-      if (!members.every((t) => t.isNumberLiteral())) return undefined;
-      return [...new Set(members.map((t) => (t as NumberLiteralType).value))].sort((a, b) => a - b);
-    };
-    NUMERIC_RECORD_QUERIES.set(sourceFile, query);
-  }
-  return query(node);
-}
-
-const NUMERIC_RECORD_QUERIES = new WeakMap<
-  SourceFile,
-  (node: TypeNode) => readonly number[] | undefined
->();
