@@ -8,7 +8,7 @@ import {
 } from 'typescript/ast/is';
 import { isUnionType } from 'typescript/sync';
 import type { Checker, Type } from 'typescript/sync';
-import { ERASING_OPERATORS, ERASING_UNARY_OPERATORS } from '../projection.js';
+import { ERASING_OPERATORS, ERASING_UNARY_OPERATORS } from '../projection/erasing-operators.js';
 import { GPU_BRAND_TAG_NAMES } from './gpu-tables.js';
 import type { DiagnosticFilterContext } from './types.js';
 import { unparenthesized } from './unparenthesized.js';

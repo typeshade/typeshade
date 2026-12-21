@@ -38,7 +38,8 @@ import { getCombinedModifierFlags } from 'typescript/ast/utils';
 import type { ShaderType } from '../../core/ir/types.js';
 import { optionalInner } from './optional.js';
 import { isArrayConstructorExpression } from './lower/array-constructor/form.js';
-import { Reader, eachOwn, isPropertyName, membersNamed } from './source-types.js';
+import { Reader, eachOwn, isPropertyName } from './source-types.js';
+import { membersNamed } from './source-types/members.js';
 import { elementType } from './source-types/element-type.js';
 import {
   bare,

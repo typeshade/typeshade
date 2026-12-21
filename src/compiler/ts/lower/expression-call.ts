@@ -7,10 +7,8 @@ import {
   twoReadingsOf,
   besideI32Readings,
 } from '../abstract-const.js';
-import type { CallExpression, Expression, Node, SourceFile } from 'typescript/ast';
+import type { CallExpression, Node, SourceFile } from 'typescript/ast';
 import {
-  isArrowFunction,
-  isFunctionExpression,
   isIdentifier,
   isNoSubstitutionTemplateLiteral,
   isPropertyAccessExpression,
@@ -104,22 +102,11 @@ import {
 import { vectorMethodMessage } from './expression-call/vector-method-message.js';
 import { lowerUnionCall } from '../union/call.js';
 import { retargetIntrinsicLiterals } from './expression-call/intrinsic-literals.js';
-
-const TYPE_ARG_ELEM: Readonly<Record<string, VecCtorElem>> = {
-  f32: 'f32',
-  i32: 'i32',
-  u32: 'u32',
-  f64: 'f64',
-  bool: 'bool',
-};
-
-const SHORT_SUFFIX: Readonly<Record<string, string>> = {
-  f32: 'f',
-  i32: 'i',
-  u32: 'u',
-  f64: 'f64',
-  bool: 'b',
-};
+import {
+  TYPE_ARG_ELEM,
+  SHORT_SUFFIX,
+  isFunctionArgument,
+} from './expression-call/call-spellings.js';
 
 const READINGS_SENSITIVE: ReadonlySet<string> = new Set(['min', 'max', 'clamp', 'abs', 'sign']);
 
@@ -836,13 +823,4 @@ export function lowerCall(
     args: loweredArgs,
   };
   return crossed ? crossedClampAsMinMax(call) : call;
-}
-
-function isFunctionArgument(arg: Expression, scope: LoweringScope): boolean {
-  if (isArrowFunction(arg) || isFunctionExpression(arg)) return true;
-  return (
-    isIdentifier(arg) &&
-    scope.resolve(arg.text) === undefined &&
-    (scope.resolveCallee(arg.text) !== undefined || scope.isGenericFunction(arg.text))
-  );
 }

@@ -22,9 +22,7 @@ import type { Expr, Stmt } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { LoweringScope, authorTypeText, irNameOf, writtenText } from '../../context.js';
-import { absentUnion } from '../../union/coerce.js';
 import { noteAssignedTag } from '../../union/assigned.js';
-import { absentOf, optionalAbsence, optionalInner } from '../../optional.js';
 import { lowerOptionalInitializer } from '../optional-values.js';
 import {
   isIntegerQuotient,
@@ -59,6 +57,7 @@ import { isComposite } from './composite.js';
 import { defineLocal } from './define-local.js';
 import { lowerBindingPattern } from './binding-pattern.js';
 import { builtThisType, redeclaresVar } from './declaration-checks.js';
+import { lowerUninitialized } from './uninitialized.js';
 
 export function lowerDeclarationKind(
   decl: VariableDeclaration,
@@ -159,62 +158,15 @@ export function lowerDeclarationKind(
     annotated = builtThisType(annotated, decl, scope);
   }
   if (!decl.initializer) {
-    if (isConst) {
-      pushDiag(
-        diagnostics,
-        sourceFile,
-        decl,
-        `"const ${name}" requires an initializer.`,
-        TS_CODES.UNSUPPORTED,
-      );
-      return undefined;
-    }
-    if (!annotated) {
-      pushDiag(
-        diagnostics,
-        sourceFile,
-        decl,
-        `"${written} ${name}" without an initializer needs a type annotation, e.g. let ` +
-          `${name}: f32;`,
-        TS_CODES.UNSUPPORTED,
-      );
-      return undefined;
-    }
-    const bound = defineLocal(
-      name,
-      annotated,
-      true,
-      undefined,
+    return lowerUninitialized(
       decl,
+      name,
+      written,
+      annotated,
+      isConst,
       sourceFile,
       scope,
       diagnostics,
-    );
-    if (!bound) return undefined;
-    const absentUnionInit = absentUnion(annotated, 'undefined', (n) => scope.structByName(n));
-    if (absentUnionInit !== undefined) {
-      return withSpan(
-        { s: 'var', name: irNameOf(bound), type: annotated, init: absentUnionInit } as Stmt,
-        sourceFile,
-        spanNode,
-      );
-    }
-    const absentInner = optionalInner(annotated);
-    if (absentInner !== undefined && (optionalAbsence(annotated)! & 1) !== 0) {
-      return withSpan(
-        {
-          s: 'var',
-          name: irNameOf(bound),
-          type: annotated,
-          init: absentOf(annotated, absentInner, (n) => scope.structByName(n)),
-        } as Stmt,
-        sourceFile,
-        spanNode,
-      );
-    }
-    return withSpan(
-      { s: 'var', name: irNameOf(bound), type: annotated } as Stmt,
-      sourceFile,
       spanNode,
     );
   }

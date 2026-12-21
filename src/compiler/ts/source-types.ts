@@ -5,7 +5,6 @@ import type {
   CallExpression,
   Expression,
   FunctionLikeDeclaration,
-  Identifier,
   MethodDeclaration,
   Node,
   ParameterDeclaration,
@@ -25,7 +24,6 @@ import {
   isCaseClause,
   isClassDeclaration,
   isConditionalExpression,
-  isConstructorDeclaration,
   isDefaultClause,
   isElementAccessExpression,
   isEnumDeclaration,
@@ -34,12 +32,9 @@ import {
   isForStatement,
   isFunctionDeclaration,
   isFunctionExpression,
-  isFunctionLike,
-  isGetAccessorDeclaration,
   isIdentifier,
   isImportDeclaration,
   isInterfaceDeclaration,
-  isIterationStatement,
   isMethodDeclaration,
   isMethodSignatureDeclaration,
   isModuleBlock,
@@ -50,9 +45,7 @@ import {
   isArrayBindingPattern,
   isParameterDeclaration,
   isParenthesizedTypeNode,
-  isPrivateIdentifier,
   isPropertyAccessExpression,
-  isPropertyAssignment,
   isPropertyDeclaration,
   isPropertySignatureDeclaration,
   isSourceFile,
@@ -72,60 +65,14 @@ import {
   writesAnObject,
 } from './object-reference/places.js';
 import { isCodeSignature } from './syntax/code-signature.js';
-
-export function membersNamed(name: string, sourceFile: SourceFile): readonly Node[] {
-  let byName = MEMBERS.get(sourceFile);
-  if (byName === undefined) {
-    byName = new Map();
-    const index = byName;
-    const visit = (n: Node): void => {
-      if (
-        (isPropertyDeclaration(n) ||
-          isPropertySignatureDeclaration(n) ||
-          isGetAccessorDeclaration(n) ||
-          isMethodDeclaration(n) ||
-          isMethodSignatureDeclaration(n) ||
-          (isParameterDeclaration(n) &&
-            isConstructorDeclaration(n.parent) &&
-            n.modifiers?.length)) &&
-        n.name !== undefined &&
-        (isIdentifier(n.name) || isPrivateIdentifier(n.name))
-      ) {
-        const list = index.get(n.name.text) ?? [];
-        list.push(n);
-        index.set(n.name.text, list);
-      }
-      n.forEachChild(visit);
-    };
-    visit(sourceFile);
-    MEMBERS.set(sourceFile, byName);
-  }
-  return byName.get(name) ?? [];
-}
-const MEMBERS = new WeakMap<SourceFile, Map<string, Node[]>>();
-
-function isField(name: string, sourceFile: SourceFile): boolean {
-  const members = membersNamed(name, sourceFile);
-  return (
-    members.length > 0 &&
-    members.every(
-      (m) =>
-        isPropertyDeclaration(m) || isPropertySignatureDeclaration(m) || isParameterDeclaration(m),
-    )
-  );
-}
-
-export function isPlainPlace(e: Expression, sourceFile: SourceFile): boolean {
-  let at = bare(e);
-  for (;;) {
-    if (isIdentifier(at) || at.kind === SyntaxKind.ThisKeyword) return true;
-    if (isPropertyAccessExpression(at)) {
-      if (!isField(at.name.text, sourceFile)) return false;
-      at = bare(at.expression);
-    } else if (isElementAccessExpression(at)) at = bare(at.expression);
-    else return false;
-  }
-}
+import { membersNamed } from './source-types/members.js';
+export {
+  eachOwn,
+  loopsAround,
+  within,
+  isStatement,
+  isPropertyName,
+} from './source-types/tree-walk.js';
 
 const VALUE_METHODS = new Set([
   'indexOf',
@@ -406,36 +353,4 @@ export class Reader {
         (m.type === undefined || writesAnObject(m.type, this.sourceFile)),
     );
   }
-}
-
-export function eachOwn(body: Node, visit: (n: Node) => void): void {
-  const walk = (n: Node): void => {
-    if (n !== body && isFunctionLike(n) && !isArrowFunction(n)) return;
-    visit(n);
-    n.forEachChild(walk);
-  };
-  walk(body);
-}
-
-export function loopsAround(n: Node, body: Node): Node[] {
-  const out: Node[] = [];
-  for (let at: Node | undefined = n.parent; at !== undefined && at !== body; at = at.parent) {
-    if (isIterationStatement(at, false)) out.push(at);
-  }
-  return out;
-}
-
-export const within = (n: Node, outer: Node): boolean =>
-  n.getStart() >= outer.getStart() && n.end <= outer.end;
-
-export const isStatement = (n: Node): boolean =>
-  n.kind >= SyntaxKind.FirstStatement && n.kind <= SyntaxKind.LastStatement && !isBlock(n);
-
-export function isPropertyName(n: Identifier): boolean {
-  const p = n.parent;
-  return (
-    (isPropertyAccessExpression(p) && p.name === n) ||
-    (isPropertyAssignment(p) && p.name === n) ||
-    (isVariableDeclaration(p) && p.name === n)
-  );
 }

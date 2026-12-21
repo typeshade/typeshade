@@ -10,7 +10,7 @@ import { isIntersectionType, isUnionType } from 'typescript/sync';
 import type { Diagnostic, Type } from 'typescript/sync';
 import { nodeAtPosition } from '../positions.js';
 import { spanOfCheckerDiagnostic } from './spans.js';
-import { ERASING_OPERATORS, ERASING_UNARY_OPERATORS } from '../projection.js';
+import { ERASING_OPERATORS, ERASING_UNARY_OPERATORS } from '../projection/erasing-operators.js';
 import { BOOLEAN_BITWISE_OPERATORS, GPU_BRAND_TAG_NAMES } from './gpu-tables.js';
 import type { DiagnosticSpan, DiagnosticFilterContext } from './types.js';
 import {

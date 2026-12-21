@@ -10,6 +10,7 @@ import { resetResultCopies } from './symbols.js';
 import { abstractLiteralOf } from './abstract-const.js';
 import { demandOfType } from './use-inference-demand.js';
 import { keyOf } from './use-inference-copies.js';
+import { sameAsked } from './use-inference/asked-types.js';
 
 export type Demand = 'i32' | 'u32' | 'f32' | 'f64' | 'int';
 
@@ -144,27 +145,6 @@ export function settleUseInference(sourceFile: SourceFile): boolean {
     changed = true;
   }
   return changed || !sameAsked(state.askedBefore, state.askedNow);
-}
-
-function askedTypes(
-  map: ReadonlyMap<object, ReadonlyMap<string, ShaderType>>,
-  key: object,
-): ReadonlySet<string> {
-  const types = map.get(key);
-  if (types === undefined || (types.size === 1 && types.has('f32'))) return new Set();
-  return new Set(types.keys());
-}
-
-function sameAsked(
-  a: ReadonlyMap<object, ReadonlyMap<string, ShaderType>>,
-  b: ReadonlyMap<object, ReadonlyMap<string, ShaderType>>,
-): boolean {
-  for (const key of new Set([...a.keys(), ...b.keys()])) {
-    const x = askedTypes(a, key);
-    const y = askedTypes(b, key);
-    if (x.size !== y.size || [...x].some((k) => !y.has(k))) return false;
-  }
-  return true;
 }
 
 export function noteOpenCounter(sourceFile: SourceFile, decl: Node): void {

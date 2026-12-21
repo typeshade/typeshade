@@ -59,21 +59,16 @@ import type {
 } from 'typescript/ast';
 import {
   isBlock,
-  isClassDeclaration,
   isClassLikeDeclaration,
   isDecorator,
-  isEnumDeclaration,
   isFunctionDeclaration,
   isFunctionExpression,
   isFunctionLike,
   isIdentifier,
-  isInterfaceDeclaration,
   isModuleBlock,
   isModuleDeclaration,
   isParameterDeclaration,
   isPropertyDeclaration,
-  isTypeAliasDeclaration,
-  isVariableDeclaration,
 } from 'typescript/ast/is';
 import { parseSourceFile } from '../compiler/ts/program/source-file.js';
 import { filterOnly } from './diagnostic-filter.js';
@@ -86,6 +81,7 @@ import {
 } from '../compiler/ts/decorated-form.js';
 import { shortBuiltinForm, writtenBuiltinTypes } from '../compiler/ts/builtin-type-form.js';
 import { stageCallOf, type StageCall } from '../compiler/ts/stage-call.js';
+import { bangedLocalEdits, declaredTypeNames, type Edit } from './migrate/source-scans.js';
 import { writesAnObject } from '../compiler/ts/object-reference/places.js';
 
 export interface MigrateResult {
@@ -95,12 +91,6 @@ export interface MigrateResult {
   readonly changes: number;
   /** One line per form left as written: `line N: why`. */
   readonly skipped: readonly string[];
-}
-
-interface Edit {
-  readonly start: number;
-  readonly end: number;
-  readonly text: string;
 }
 
 // The vocabulary and the attribute type are the compiler's, which names the same text in its
@@ -251,19 +241,7 @@ export function migrateSource(text: string, fileName = 'a.shade.ts'): MigrateRes
   };
   visitParams(sf);
 
-  const declared = new Set<string>();
-  const visitDeclared = (n: Node): void => {
-    if (
-      (isClassDeclaration(n) ||
-        isInterfaceDeclaration(n) ||
-        isTypeAliasDeclaration(n) ||
-        isEnumDeclaration(n)) &&
-      n.name !== undefined
-    )
-      declared.add(n.name.text);
-    n.forEachChild(visitDeclared);
-  };
-  visitDeclared(sf);
+  const declared = declaredTypeNames(sf);
   const valueRemedy =
     'the function must return its value, and the call writes [a, b] = f(a, b) for more than one ' +
     '(change 0142)';
@@ -324,15 +302,7 @@ export function migrateSource(text: string, fileName = 'a.shade.ts'): MigrateRes
 
   // `let q!: T;` is `let q: T;`: a read before an assignment is the compiler's TS8075 either
   // way, and an `out<T>` argument assigns the variable (Rule 7.6, change 0130 D3).
-  const visitLocals = (n: Node): void => {
-    if (isVariableDeclaration(n) && n.exclamationToken !== undefined) {
-      const bang = n.exclamationToken;
-      edits.push({ start: bang.getStart(sf), end: bang.getEnd(), text: '' });
-      changes++;
-    }
-    n.forEachChild(visitLocals);
-  };
-  visitLocals(sf);
+  changes += bangedLocalEdits(sf, edits);
 
   // A built-in value's written type, where it is the type WGSL fixes: `builtin<N, T>` is
   // `builtin<N>`, and an option moves to the second argument (change 0135, decision D1.2). The

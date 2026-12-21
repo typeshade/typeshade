@@ -7,9 +7,9 @@ import {
   checkBuiltinName,
   checkBuiltinStage,
   checkBuiltinType,
-  interpolateAttributeArg,
   readIoAttributes,
 } from '../../builtin-check.js';
+import { interpolateAttributeArg } from '../../builtin-check/interpolate.js';
 import { checkLocationType } from '../../builtin-check/location-type.js';
 import { TS_CODES } from '../../codes.js';
 import {

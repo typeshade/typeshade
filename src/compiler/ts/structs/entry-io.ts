@@ -20,12 +20,8 @@ import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { declaredTypeNamesOf } from '../type-map.js';
 import { TS_CODES } from '../codes.js';
 import { makeDiagnostic } from '../diagnostic.js';
-import {
-  readIoAttributes,
-  checkBuiltinName,
-  checkBuiltinType,
-  interpolateAttributeArg,
-} from '../builtin-check.js';
+import { readIoAttributes, checkBuiltinName, checkBuiltinType } from '../builtin-check.js';
+import { interpolateAttributeArg } from '../builtin-check/interpolate.js';
 import { checkLocationType } from '../builtin-check/location-type.js';
 import { authorTypeText } from '../context.js';
 import { diag } from './diagnostics.js';

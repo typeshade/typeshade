@@ -1,12 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { bothRefuse, bothTake } from '../testing/both-halves.js';
 import { SyntaxKind } from 'typescript/ast';
-import {
-  ERASING_OPERATORS,
-  ERASING_UNARY_OPERATORS,
-  Projection,
-  planInsertions,
-} from './projection.js';
+import { Projection, planInsertions } from './projection.js';
+import { ERASING_OPERATORS, ERASING_UNARY_OPERATORS } from './projection/erasing-operators.js';
 
 const insertions = (src: string): string[] =>
   planInsertions(src, 'a.shade.ts').map((i) => `${src.slice(i.at - 8, i.at)}|${i.text}`);

@@ -88,6 +88,8 @@ import { calleesAsWritten } from './source-file/callees-as-written.js';
 import type { CollectedStruct } from './struct-model.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { compileLinked } from './source-file/compile-linked.js';
+import { reportCrossDeclarationCollisions } from './source-file/collisions.js';
+export { reportCrossDeclarationCollisions } from './source-file/collisions.js';
 
 export type { TsCompilerDiagnostic } from './diagnostic.js';
 
@@ -452,37 +454,6 @@ function compileOnePass(options: ProgramOptions, parsed: ParsedSource): ProgramC
 export function isTypeshadeSource(source: string, fileName = 'check.ts'): boolean {
   if (!source.includes(USE_TYPESHADE)) return false;
   return hasUseTypeshadeDirective(source, fileName);
-}
-
-export function reportCrossDeclarationCollisions(
-  sourceFile: SourceFile,
-  diagnostics: TsCompilerDiagnostic[],
-  consts: readonly { readonly name: string }[],
-  bindings: readonly { readonly name: string }[],
-  overrides: readonly { readonly name: string }[],
-  vars: readonly { readonly name: string }[] = [],
-): void {
-  const kindOf = new Map<string, string>();
-  for (const [kind, list] of [
-    ['a module const', consts],
-    ['a resource', bindings],
-    ['an override', overrides],
-    ['a module variable', vars],
-  ] as const) {
-    for (const d of list) {
-      const prev = kindOf.get(d.name);
-      if (prev !== undefined && prev !== kind) {
-        diagnostics.push(
-          makeDiagnostic(
-            sourceFile,
-            undefined,
-            `"${d.name}" is declared as ${prev} and as ${kind}; one module-scope name means one thing.`,
-            TS_CODES.DUPLICATE_SYMBOL,
-          ),
-        );
-      } else kindOf.set(d.name, kind);
-    }
-  }
 }
 
 function entryDeclaration(sourceFile: SourceFile, name: string): Node | undefined {

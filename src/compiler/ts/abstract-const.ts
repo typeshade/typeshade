@@ -85,14 +85,13 @@ import { makeDiagnostic, noteUse } from './diagnostic.js';
 import { TS_CODES } from './codes.js';
 import type { AbstractConstDecl, AbstractConstRead } from './symbols.js';
 import { loweredTypeOf } from './symbols.js';
+import { constantValue, maskValue } from './abstract-const/constant-value.js';
 import {
   constantTree,
   ARITH,
   reachedBy,
   COUNTING_BUILTINS,
-  constantValue,
   isBitwise,
-  maskValue,
   wrapList,
   BITWISE,
   isShift,
