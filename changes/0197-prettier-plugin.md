@@ -1,5 +1,5 @@
 ---
-id: '0197'
+id: "0197"
 title: An author formats a `"use typeshade"` file with Prettier through the package `@typeshade/prettier-plugin`
 status: implemented
 rules: []
@@ -22,13 +22,13 @@ downstream:
 
 **Document control**
 
-| Field                         | Record                                                                                                                                                                 |
-| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Change proposal `0197`, `status: implemented`. The front matter is the lifecycle authority. Implemented for this repository only: downstream work and release stay pending.                                                                               |
-| Date and attribution          | Drafted 2026-12-21 UTC by a Claude agent (Sonnet) for the orchestrating session. The date records authorship. The approval is in "Approval and plan record".           |
-| Applicability / Effectivity   | A new package `@typeshade/prettier-plugin`. No file of `src/` changes. This repository's `.prettierignore` changes in a later pull request. No release version (OD-6). |
-| Review baseline               | `origin/main` at `c97c081`.                                                                                                                                            |
-| Review and revision authority | Git records revisions. PR review and merge records establish decisions. No PR is assigned when this text is written. No issue is assigned.                             |
+| Field                         | Record                                                                                                                                                                      |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Identity and status           | Change proposal `0197`, `status: implemented`. The front matter is the lifecycle authority. Implemented for this repository only: downstream work and release stay pending. |
+| Date and attribution          | Drafted 2026-12-21 UTC by a Claude agent (Sonnet) for the orchestrating session. The date records authorship. The approval is in "Approval and plan record".                |
+| Applicability / Effectivity   | A new package `@typeshade/prettier-plugin`. No file of `src/` changes. This repository's `.prettierignore` changes in a later pull request. No release version (OD-6).      |
+| Review baseline               | `origin/main` at `c97c081`.                                                                                                                                                 |
+| Review and revision authority | Git records revisions. PR review and merge records establish decisions. No PR is assigned when this text is written. No issue is assigned.                                  |
 
 ## What changes
 
@@ -95,7 +95,9 @@ The language registration selects the parser by extension only. A file with anot
 ```json
 {
   "plugins": ["@typeshade/prettier-plugin"],
-  "overrides": [{ "files": "src/shaders/**/*.ts", "options": { "parser": "typeshade" } }]
+  "overrides": [
+    { "files": "src/shaders/**/*.ts", "options": { "parser": "typeshade" } }
+  ]
 }
 ```
 
@@ -246,7 +248,7 @@ Reviewer: a Claude agent (Opus 5.5) that did not write the proposal. Date: 2026-
 
 ### Configuration and validation record
 
-**[fact]** Status `implemented`, set on 2026-12-21 by a Claude agent (Sonnet 5.5) for the orchestrating session. The orchestrating session decides under OD-17. No owner or reviewer is named beyond the reviews in the pull request.
+**[fact]** Status `implemented`, set on 2026-12-21 by a Claude agent for the orchestrating session. The orchestrating session decides under OD-17. No owner or reviewer is named beyond the reviews in the pull request.
 
 **[fact]** Implementing pull request: #2405, merged on 2026-12-21 as `48f3add` (head `41eed49`). Its commits, in order: `3eeeeee` (manifest), `ece6aac` (parser and printer), `c0d8faa` (tests and design-review fixes), `7ac4901` (documentation and this record), `b9dd7ae` (fixes of the two reviews), `7e9f429` (range refusal and `insertPragma`), `983c9ca` (range edge in the README), `41eed49` (`packages/` among the runnable test roots of move-purity).
 
