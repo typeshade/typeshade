@@ -16,6 +16,8 @@ import { mapTsTypeToShaderType } from '../type-map.js';
 import { makeDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
 import { arrowCalling } from './method-wrapper.js';
+import { lowerHeldReceiver } from './held-receiver.js';
+import { containsCall } from '../expression-calls.js';
 import { functionValueEligible, lowerFunctionValue } from './value.js';
 import { functionValueSignature, functionValueT } from './registry.js';
 
@@ -56,6 +58,7 @@ interface MethodValue {
   readonly decl: FuncDecl;
   readonly cf: ClassFunction;
   readonly receivers: number;
+  readonly receiver?: { readonly value: Expr; readonly diagnostics: TsCompilerDiagnostic[] };
 }
 
 function staticMethodOf(
@@ -80,14 +83,15 @@ function instanceMethodOf(
   scope: LoweringScope,
 ): MethodValue | undefined {
   if (node.questionDotToken !== undefined) return undefined;
-  const receiver = scope.lower.expression(node.expression, sourceFile, scope, []);
+  const diagnostics: TsCompilerDiagnostic[] = [];
+  const receiver = scope.lower.expression(node.expression, sourceFile, scope, diagnostics);
   const owner = receiver?.type.kind === 'struct' ? receiver.type.name : undefined;
   const found =
     owner === undefined ? undefined : memberFunctionOf(owner, node.name.text, 'method', scope);
   return found !== undefined &&
     found.cf.kind === 'method' &&
     memberFunctionOf(owner!, node.name.text, 'get', scope) === undefined
-    ? { ...found, receivers: 1 }
+    ? { ...found, receivers: 1, receiver: { value: receiver!, diagnostics } }
     : undefined;
 }
 
@@ -154,6 +158,21 @@ export function lowerMethod(
     : Math.min(count, types.length);
   const type =
     signature !== undefined ? contextual : functionValueT({ params: types, ret: method.decl.ret });
+  const receiver = method.receiver;
+  if (receiver !== undefined && containsCall(receiver.value)) {
+    diagnostics.push(...receiver.diagnostics);
+    return lowerHeldReceiver(
+      node,
+      receiver.value,
+      type!,
+      count,
+      passes,
+      method.decl.params[0]?.mode === 'inout',
+      sourceFile,
+      scope,
+      diagnostics,
+    );
+  }
   const arrow = wrapperOf(node, count, passes, scope);
   const before = diagnostics.length;
   const value =

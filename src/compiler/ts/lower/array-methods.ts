@@ -142,7 +142,9 @@ export function lowerArrayMethod(
   const fnNode = bare(args[0]!);
   const writtenArrow =
     ts.isArrowFunction(fnNode) || ts.isFunctionExpression(fnNode) ? fnNode : undefined;
-  const plan = writtenArrow ? undefined : heldCallback(fnNode, 3, sourceFile, scope);
+  const most = method === 'reduce' ? 4 : 3;
+  const label = `"${hint}" of "${shown}"`;
+  const plan = writtenArrow ? undefined : heldCallback(fnNode, most, label, sourceFile, scope);
   if (plan !== undefined && 'refused' in plan) {
     diagnostics.push(...plan.refused);
     return undefined;

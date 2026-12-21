@@ -148,4 +148,15 @@ function go(): f32 {
     ]);
     expect(halves.editor).toContain(`typeshade TS8099: ${sentence}`);
   });
+
+  it('a choice whose arm takes more arguments than the method hands says so', () => {
+    const halves = bothHalves(
+      program(`  const ys = xs.map(pick ? (a: f32, b: i32, d: array<f32, 3>, e: f32): f32 => a : twice);
+  return vec4(ys[0], ys[1], ys[2], 1.);`),
+    );
+    const sentence =
+      'TS8019: "f" of "xs.map" hands its function at most 3 arguments, and this function takes 4.';
+    expect(halves.result.diagnostics.map((d) => `${d.code}: ${d.message}`)).toEqual([sentence]);
+    expect(halves.editor).toContain(`typeshade ${sentence}`);
+  });
 });

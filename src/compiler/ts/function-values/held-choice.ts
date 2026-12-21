@@ -179,9 +179,30 @@ function bodyOf(
   return made;
 }
 
+export function tooManyParameters(
+  at: ts.Node,
+  takes: number,
+  most: number,
+  label: string,
+  sourceFile: ts.SourceFile,
+): HeldCallback {
+  return {
+    refused: [
+      makeDiagnostic(
+        sourceFile,
+        at,
+        `${label} hands its function at most ${String(most)} arguments, and this function ` +
+          `takes ${String(takes)}.`,
+        TS_CODES.ARITY_MISMATCH,
+      ),
+    ],
+  };
+}
+
 export function choiceCallback(
   callback: ts.Expression,
   most: number,
+  label: string,
   sourceFile: ts.SourceFile,
   scope: LoweringScope,
 ): HeldCallback | undefined {
@@ -191,7 +212,8 @@ export function choiceCallback(
     return r.diagnostics.length > 0 ? { refused: r.diagnostics } : undefined;
   }
   const count = Math.max(...r.leaves.map((l) => l.arity));
-  if (count > most) return undefined;
+  const over = r.leaves.find((l) => l.arity > most);
+  if (over !== undefined) return tooManyParameters(over.node, over.arity, most, label, sourceFile);
   const names = argumentNames(count);
   const arrow = madeArrow(callback, [...names, ...r.boundNames]);
   const body = bodyOf(tree, r, names, callback, arrow);

@@ -4,7 +4,8 @@ import type { Expr } from '../../../core/ir/nodes.js';
 import type { LoweringScope } from '../context.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { functionValueSignature } from './registry.js';
-import { choiceCallback, choosesAWrittenFunction } from './held-choice.js';
+import { isHeldCaptureRefusal } from './captured.js';
+import { choiceCallback, choosesAWrittenFunction, tooManyParameters } from './held-choice.js';
 import { argumentNames, callMade, madeArrow, named, setBody } from './made-arrow.js';
 
 export type HeldCallback =
@@ -19,17 +20,23 @@ export type HeldCallback =
 export function heldCallback(
   callback: ts.Expression,
   most: number,
+  label: string,
   sourceFile: ts.SourceFile,
   scope: LoweringScope,
 ): HeldCallback | undefined {
   if (ts.isIdentifier(callback) && scope.resolveCallee(callback.text) !== undefined)
     return undefined;
-  if (choosesAWrittenFunction(callback)) return choiceCallback(callback, most, sourceFile, scope);
+  if (choosesAWrittenFunction(callback)) {
+    return choiceCallback(callback, most, label, sourceFile, scope);
+  }
   const diagnostics: TsCompilerDiagnostic[] = [];
   const callee = scope.lower.expression(callback, sourceFile, scope, diagnostics);
   const signature = functionValueSignature(callee?.type);
-  if (callee === undefined || signature === undefined || signature.params.length > most) {
-    return undefined;
+  const refusals = diagnostics.filter(isHeldCaptureRefusal);
+  if (callee === undefined && refusals.length > 0) return { refused: refusals };
+  if (callee === undefined || signature === undefined) return undefined;
+  if (signature.params.length > most) {
+    return tooManyParameters(callback, signature.params.length, most, label, sourceFile);
   }
   const names = argumentNames(signature.params.length);
   const held = 'callback_held';
