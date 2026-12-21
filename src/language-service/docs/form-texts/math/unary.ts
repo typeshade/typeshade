@@ -2,7 +2,7 @@ import type { FormTexts } from '../types.js';
 
 export const MATH_UNARY_FORM_TEXTS: FormTexts = {
   'abs(number)': {
-    params: ['The value. An `f32` or `f64` scalar.'],
+    params: ['The value. An `f32`, `f64`, `i32` or `u32` scalar.'],
     returns: 'The absolute value of `x`. Its type is the type of `x`.',
   },
   'acos(number)': {
@@ -58,7 +58,7 @@ export const MATH_UNARY_FORM_TEXTS: FormTexts = {
     returns: 'The largest integer that is not greater than `x`. Its type is the type of `x`.',
   },
   'fround(number)': {
-    params: ['The value to round to `f32`. A scalar.'],
+    params: ['The value to round to `f32`. A number of any type.'],
     returns: 'The `f32` nearest to `x`.',
   },
   'log(number)': {
@@ -78,13 +78,16 @@ export const MATH_UNARY_FORM_TEXTS: FormTexts = {
     returns: 'The base-2 logarithm of `x`. Its type is `f32`.',
   },
   'round(number)': {
-    params: ['The value to round to the nearest integer. An `f32` scalar.'],
+    params: [
+      'The value to round to the nearest integer. An `f32` or `f64` scalar. ECMAScript `Math.round` rounds a halfway case up; TypeShade does not.',
+    ],
     returns:
-      'The integer nearest to `x`. A halfway case gives the nearest even integer. Its type is `f32`.',
+      'The integer nearest to `x`. A halfway case gives the nearest even integer. Its type is the type of `x`.',
   },
   'sign(number)': {
-    params: ['The value whose sign is wanted. An `f32` scalar.'],
-    returns: '-1 if `x` is negative, 1 if it is positive and 0 if it is zero. Its type is `f32`.',
+    params: ['The value whose sign is wanted. An `f32` or `i32` scalar.'],
+    returns:
+      '-1 if `x` is negative, 1 if it is positive and 0 if it is zero. Its type is the type of `x`.',
   },
   'sin(number)': {
     params: ['An angle in radians. An `f32` or `f64` scalar.'],
@@ -112,6 +115,7 @@ export const MATH_UNARY_FORM_TEXTS: FormTexts = {
   },
   'random()': {
     params: [],
-    returns: 'Nothing: a call with no seed does not compile. Write `random(seed)`.',
+    returns:
+      'No value: TypeShade refuses this call (TS8019), because a shader has no random source. `random(seed)` returns an `f32` in [0, 1).',
   },
 };
