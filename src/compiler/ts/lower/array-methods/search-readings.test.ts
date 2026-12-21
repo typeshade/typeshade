@@ -61,7 +61,7 @@ describe('a search of an array compares its elements and its argument as "===" d
     );
   });
 
-  it('takes the written remedy, and the oracle gives TypeScript\'s value', () => {
+  it("takes the written remedy, and the oracle gives TypeScript's value", () => {
     const u32 = (x: number): number => x >>> 0;
     const i32 = (x: number): number => x | 0;
     const cases: [string, string, boolean][] = [
