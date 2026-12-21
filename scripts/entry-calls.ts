@@ -384,7 +384,7 @@ export async function entryBundle(): Promise<EntryBundle> {
     const built = await bunBuild({ entrypoints: [main], target: 'browser', format: 'esm' });
     if (!built.success)
       throw new Error(`the entry bundle did not build: ${built.logs.map(String).join('\n')}`);
-    return { js: await built.outputs[0]!.text(), compute, fragment };
+    return { js: built.outputs[0]!.text, compute, fragment };
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

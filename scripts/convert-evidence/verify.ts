@@ -8,7 +8,14 @@ const CHECK_SCRIPT = 'scripts/convert-evidence/check-evidence-cli.ts';
 export const verifyWithCheckEvidence: Verify = (root) => {
   const run = spawnSync(
     'node',
-    ['--import', join(root, 'scripts/node/register.mjs'), join(root, CHECK_SCRIPT), root],
+    [
+      '--experimental-transform-types',
+      '--disable-warning=ExperimentalWarning',
+      '--import',
+      join(root, 'scripts/node/register.mjs'),
+      join(root, CHECK_SCRIPT),
+      root,
+    ],
     {
       cwd: root,
       encoding: 'utf8',

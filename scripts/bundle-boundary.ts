@@ -179,7 +179,7 @@ async function bundleOf(
     let main: string | undefined;
     for (const output of built.outputs) {
       const path = relative(join(dir, 'out'), output.path).replaceAll('\\', '/');
-      chunks.set(path, await output.text());
+      chunks.set(path, output.text);
       if (output.kind === 'entry-point') main = path;
     }
     if (main === undefined) throw new Error(`${entry} produced no entry artifact`);

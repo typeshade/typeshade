@@ -27,7 +27,7 @@ import { isBuiltin } from 'node:module';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ts } from '../src/compiler/ts/api/index.js';
-import { testFiles } from './typescript-tests.js';
+import { testFiles } from './test-files.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 

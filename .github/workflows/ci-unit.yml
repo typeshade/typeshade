@@ -89,4 +89,4 @@ jobs:
           if [ "$EVENT" = pull_request ]; then
             args+=(--base "origin/$BASE")
           fi
-          node --import ./scripts/node/register.mjs scripts/affected-tests.ts "${args[@]}"
+          node --experimental-transform-types --disable-warning=ExperimentalWarning --import ./scripts/node/register.mjs scripts/affected-tests.ts "${args[@]}"

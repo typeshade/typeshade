@@ -80,7 +80,13 @@ const main = (): number => {
   }
   const budgets = JSON.parse(readFileSync(BUDGET_PATH, 'utf8')) as Record<string, unknown>;
   const measured = parseGateOutput(
-    run('node', ['--import', './scripts/node/register.mjs', 'scripts/bundle-boundary.ts']),
+    run('node', [
+      '--experimental-transform-types',
+      '--disable-warning=ExperimentalWarning',
+      '--import',
+      './scripts/node/register.mjs',
+      'scripts/bundle-boundary.ts',
+    ]),
     Object.keys(budgets),
   );
   const before = (

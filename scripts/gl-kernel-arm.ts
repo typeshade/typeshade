@@ -273,7 +273,7 @@ export async function glKernelArm(page: Page): Promise<number> {
   });
   if (!built.success)
     throw new Error(`the WebGL2 kernel page did not build: ${built.logs.map(String).join('\n')}`);
-  await page.addScriptTag({ content: await built.outputs[0]!.text(), type: 'module' });
+  await page.addScriptTag({ content: built.outputs[0]!.text, type: 'module' });
   const runOnPage = (jobs: KernelJob[]): Promise<{ renderer: string; results: KernelResult[] }> =>
     page.evaluate(
       (j) =>

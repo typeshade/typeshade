@@ -40,7 +40,7 @@ const browser = await chromium.launch({
 });
 try {
   const page = await browser.newPage();
-  await page.addScriptTag({ content: await built.outputs[0]!.text(), type: 'module' });
+  await page.addScriptTag({ content: built.outputs[0]!.text, type: 'module' });
   const r = await page.evaluate(
     ({ j, reps }) =>
       (

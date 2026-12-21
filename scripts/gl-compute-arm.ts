@@ -161,7 +161,7 @@ export async function computeArm(page: Page): Promise<number> {
   });
   if (!built.success)
     throw new Error(`the compute page did not build: ${built.logs.map(String).join('\n')}`);
-  await page.addScriptTag({ content: await built.outputs[0]!.text(), type: 'module' });
+  await page.addScriptTag({ content: built.outputs[0]!.text, type: 'module' });
   const runOnPage = (jobs: ComputeJob[]): Promise<{ renderer: string; results: ComputeResult[] }> =>
     page.evaluate(
       (j) =>

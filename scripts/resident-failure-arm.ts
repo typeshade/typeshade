@@ -107,7 +107,7 @@ export { m, createDevice, residentState };`,
       built.rewrites !== (disabled ? ADMISSION_FAULTS.length : 0)
     )
       throw new Error(`failure arm bundle/instrument failed: ${JSON.stringify(built.logs)}`);
-    return await built.outputs[0]!.text();
+    return built.outputs[0]!.text;
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

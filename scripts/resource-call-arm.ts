@@ -94,7 +94,7 @@ export { m, array, configure, createDevice, uniform, kernelQueue };`,
     const built = await bunBuild({ entrypoints: [entry], target: 'browser', format: 'esm' });
     if (!built.success || built.outputs.length !== 1)
       throw new Error(`resource call arm bundle failed: ${JSON.stringify(built.logs)}`);
-    return await built.outputs[0]!.text();
+    return built.outputs[0]!.text;
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

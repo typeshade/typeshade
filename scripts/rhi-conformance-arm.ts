@@ -23,7 +23,7 @@ export async function rhiConformanceBundle(): Promise<string> {
   });
   if (!built.success)
     throw new Error(`the RHI conformance page did not build: ${built.logs.map(String).join('\n')}`);
-  return built.outputs[0]!.text();
+  return built.outputs[0]!.text;
 }
 
 /**

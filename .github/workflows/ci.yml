@@ -20,7 +20,8 @@ name: ci
 #                 in three workers. Documents-only pull requests select document readers.
 #   consumer-types
 #                 the declarations a consumer reads, checked with the `tsc` of TypeScript 5.9.3,
-#                 6.0.3 and 7.1.2 (scripts/consumer-gate.ts, tsconfig.consumer.json). The package
+#                 6.0.3 (this job) and 7.1.2 (`bun run build`, in every unit worker); see
+#                 scripts/consumer-gate.ts and tsconfig.consumer.json. The package
 #                 depends on its own `typescript`, so the consumer's version changes nothing that
 #                 the compiler reads; it changes only how `shade.d.ts` and `dist/` type-check. Not
 #                 a required check.
@@ -183,7 +184,7 @@ jobs:
         if: github.event_name == 'pull_request'
         env:
           PR_TITLE: ${{ github.event.pull_request.title }}
-        run: bun run move:check --base "origin/${{ github.base_ref }}" --title "$PR_TITLE"
+        run: node --experimental-transform-types --disable-warning=ExperimentalWarning --import ./scripts/node/register.mjs scripts/move-purity.ts --base "origin/${{ github.base_ref }}" --title "$PR_TITLE"
       # Rule 13.1: a diff the proposal criteria catch cites a rule in the description.
       - name: rule citation (Rule 13.1)
         if: github.event_name == 'pull_request'
@@ -219,7 +220,7 @@ jobs:
           test "$UNITS" = success
 
   consumer-types:
-    name: consumer types (TypeScript 5.9.3, 6.0.3, 7.1.2)
+    name: consumer types (TypeScript 5.9.3, 6.0.3)
     needs: scope
     if: needs.scope.outputs.draft != 'true' && needs.scope.outputs.code == 'true' && needs.scope.outputs.move == 'none'
     runs-on: ubuntu-latest
@@ -236,17 +237,14 @@ jobs:
       - run: bun run build
       - name: install the consumer's TypeScript versions
         run: |
-          for version in 5.9.3 6.0.3 7.1.2; do
+          for version in 5.9.3 6.0.3; do
             npm install --prefix "$RUNNER_TEMP/typescript-$version" --no-audit --no-fund --ignore-scripts "typescript@$version"
           done
       - name: the declarations type-check with TypeScript 5.9.3
-        run: node --import ./scripts/node/register.mjs scripts/consumer-gate.ts --tsc "$RUNNER_TEMP/typescript-5.9.3/node_modules/typescript/bin/tsc"
+        run: node --experimental-transform-types --disable-warning=ExperimentalWarning --import ./scripts/node/register.mjs scripts/consumer-gate.ts --tsc "$RUNNER_TEMP/typescript-5.9.3/node_modules/typescript/bin/tsc"
       - name: the declarations type-check with TypeScript 6.0.3
         if: success() || failure()
-        run: node --import ./scripts/node/register.mjs scripts/consumer-gate.ts --tsc "$RUNNER_TEMP/typescript-6.0.3/node_modules/typescript/bin/tsc"
-      - name: the declarations type-check with TypeScript 7.1.2
-        if: success() || failure()
-        run: node --import ./scripts/node/register.mjs scripts/consumer-gate.ts --tsc "$RUNNER_TEMP/typescript-7.1.2/node_modules/typescript/bin/tsc"
+        run: node --experimental-transform-types --disable-warning=ExperimentalWarning --import ./scripts/node/register.mjs scripts/consumer-gate.ts --tsc "$RUNNER_TEMP/typescript-6.0.3/node_modules/typescript/bin/tsc"
 
   traceability:
     name: traceability (Doorstop)

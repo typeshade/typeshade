@@ -11,7 +11,7 @@ Standalone tooling of the repository: gates, bakers, policy checks, benchmarks, 
 
 | Directory                               | Holds                                                                                    |
 | --------------------------------------- | ---------------------------------------------------------------------------------------- |
-| `node/`                                 | The Node loader for the scripts that load the front end (`register.mjs`, `loader.mjs`).  |
+| `node/`                                 | `register.mjs`: the Node hook that resolves `.js` specifiers to `.ts` files.             |
 | `bun-build/`                            | `bunBuild`: `Bun.build` for a Node script (`client.ts`), run by `worker.ts` under `bun`. |
 | `bundle-boundary/`                      | Fixture `bundle-boundary/eager-runtime.ts` for `bundle-boundary.ts`.                     |
 | `code-shape/`                           | Signals of `code-shape.ts`.                                                              |
@@ -36,14 +36,19 @@ Standalone tooling of the repository: gates, bakers, policy checks, benchmarks, 
 | Prose and trace checks     | `doc-refs.ts`, `doc-impact.ts`, `ifchange.ts`, `changes.ts`, `rule-citation.ts`, `reqs-sync.ts`, `doorstop-check.py`                                                                         |
 | Commit policy              | `precommit.ts`, `hook-target.ts`, `install-hooks.ts`                                                                                                                                         |
 | Move and comment policy    | `move-purity.ts`, `comment-policy.ts`, `file-size-policy.ts`, `test-location-policy.ts`                                                                                                      |
-| Test selection             | `affected-tests.ts`, `typescript-tests.ts`, `doc-tests.ts`, `doc-test-selection.ts`, `run-sharded-tests.ts`                                                                                  |
+| Test selection             | `affected-tests.ts`, `test-files.ts`, `doc-tests.ts`, `doc-test-selection.ts`, `run-sharded-tests.ts`                                                                                        |
 | Packaging                  | `publish-manifest.ts`, `package-smoke.mjs`, `build-info.ts`                                                                                                                                  |
 | Bug-origin analysis        | `szz.ts`                                                                                                                                                                                     |
 | Issue context pack         | `scope.ts`, `scope-backtest.ts`                                                                                                                                                              |
 
 ## Conventions
 
-- Each CLI is a TypeScript file. A CLI that loads the TypeScript front end runs under Node, as `node --import ./scripts/node/register.mjs scripts/<file>.ts` (the loader is `node/loader.mjs`: it maps `.js` specifiers to `.ts` and strips types with esbuild), because the native sync transport of `typescript/sync` fails under Bun. Any other CLI is `bun scripts/<file>.ts`. `package.json` names each one. A script that needs the Bun bundler calls `bunBuild` (`bun-build/client.ts`), which runs `bun-build/worker.ts` under `bun`. Nothing imports these files as library modules, except the tests and the sibling modules listed above.
+- A CLI that loads the TypeScript front end runs under Node, because the native sync transport of `typescript/sync` fails under Bun 1.4.4 and 1.5.0. The form is `node --experimental-transform-types --disable-warning=ExperimentalWarning --import ./scripts/node/register.mjs scripts/<file>.ts`: Node strips the types, and `node/register.mjs` resolves `.js` specifiers to `.ts` files. `package.json` names each CLI.
+  - Node: `emit-shade-dts`, `consumer-gate`, `editor-plugin`, `compile-gate`, `user-journey`, `perf-gate`, `render-rt-golden`, `bundle-boundary`, `gpu-differential`, `bake-comment-baseline`, `bake-file-size-baseline`, `bake-libm`, `bake-capability-coverage`, `remove-comments`, `convert-evidence`, `move-purity`, `code-shape`, `move-declarations`, `remove-reexports`, `semicolons`, `affected-tests`, the three `bench-*` and `scatter-scratch` entries, `gl-compute-bench`, and `src/cli/bin.ts`.
+  - Bun: `build-info`, `bake-api-surface`, `bake-author-names`, `bake-bundle-ceiling`, `bake-test-location-baseline`, `bake-coredef-textures`, `bake-wgsl-names`, `bake-webgl-extensions`, `compressed-row-order`, `pack-bench`, `publish-manifest`, `doc-refs`, `doc-impact`, `precommit`, `install-hooks`, `changes`, `ifchange`, `rule-citation`, `reqs-sync`, `szz`, `scope`, `scope-backtest`. None of them loads the front end.
+  - Split: a script that needs the Bun bundler calls `bunBuild` (`bun-build/client.ts`) from Node. `bun-build/worker.ts` runs `Bun.build` under `bun` and returns the bundles as text. The bundle sizes stay measured by Bun. `bundle-boundary`, `entry-calls` and the `*-arm` files use it.
+  - Cost: the start time and the run time of the Node form against the Bun form are not measured yet. The gates cannot run until the front end moves to the 7.1 API. Record the numbers here when they run.
+- Nothing imports these files as library modules, except the tests and the sibling modules listed above.
 - A test sits beside its subject (`ifchange.ts`, `ifchange.test.ts`). The root `vitest.config.ts` includes `scripts/**/*.test.ts`.
 - A policy script splits the rule from the entry. The rule is in a `*-policy.ts` file or a subdirectory. The entry exports `runCli` so that tests call it in process.
 - A baseline is a JSON file beside the script: `comment-baseline.json`, `file-size-baseline.json`, `test-location-baseline.json`, `gap-register-baseline.json`, `bundle-budget.json`, `bundle-ceiling.json`. Re-bake with the matching `bake:*` script. Never edit a baseline by hand.

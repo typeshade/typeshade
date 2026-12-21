@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { CLASS_CONFIG } from './entries.js';
+import { CLASS_CONFIG, type EntryClass } from './entries.js';
 import {
   entriesByClass,
   fileKey,
@@ -30,44 +30,62 @@ export function countErrorLines(root: string, output: string): FailingFiles {
   return counts;
 }
 
+export function errorsOf(
+  root: string,
+  tscBin: string,
+  entryClass: EntryClass,
+  setting: Setting,
+  files: readonly string[],
+  configRoot: string = root,
+): FailingFiles {
+  const dir = mkdtempSync(join(tmpdir(), 'typeshade-consumer-gate-'));
+  try {
+    const config = join(dir, `${entryClass}-${setting}.json`);
+    writeFileSync(
+      config,
+      JSON.stringify({
+        extends: join(configRoot, CLASS_CONFIG[entryClass]),
+        compilerOptions: Object.fromEntries(
+          RATCHETED_OPTIONS.map((option) => [option, option === setting]),
+        ),
+        files: files.map((file) => resolve(root, file)),
+      }),
+    );
+    const run = spawnSync(
+      process.execPath,
+      [tscBin, '-p', config, '--noEmit', '--pretty', 'false'],
+      { cwd: root, encoding: 'utf8', maxBuffer: OUTPUT_LIMIT_BYTES },
+    );
+    if (run.error !== undefined) throw run.error;
+    const counts = countErrorLines(root, run.stdout);
+    if (run.status !== 0 && Object.keys(counts).length === 0)
+      throw new Error(
+        `${tscBin} exited ${run.status} with no error line:\n${run.stdout}${run.stderr}`,
+      );
+    return counts;
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 export function measureWithTsc(root: string, tscBin: string): Record<Setting, FailingFiles> {
   const result = Object.fromEntries(
     SETTINGS.map((setting) => [setting, {} as FailingFiles]),
   ) as Record<Setting, FailingFiles>;
-  const dir = mkdtempSync(join(tmpdir(), 'typeshade-consumer-gate-'));
-  try {
-    for (const [entryClass, entries] of entriesByClass(root)) {
-      for (const setting of SETTINGS) {
-        const config = join(dir, `${entryClass}-${setting}.json`);
-        writeFileSync(
-          config,
-          JSON.stringify({
-            extends: join(root, CLASS_CONFIG[entryClass]),
-            compilerOptions: Object.fromEntries(
-              RATCHETED_OPTIONS.map((option) => [option, option === setting]),
-            ),
-            files: entries.map((entry) => resolve(root, entry.file)),
-          }),
-        );
-        const run = spawnSync(
-          process.execPath,
-          [tscBin, '-p', config, '--noEmit', '--pretty', 'false'],
-          { cwd: root, encoding: 'utf8', maxBuffer: OUTPUT_LIMIT_BYTES },
-        );
-        if (run.error !== undefined) throw run.error;
-        const counts = countErrorLines(root, run.stdout);
-        if (run.status !== 0 && Object.keys(counts).length === 0)
-          throw new Error(
-            `${tscBin} exited ${run.status} with no error line:\n${run.stdout}${run.stderr}`,
-          );
-        for (const [file, count] of Object.entries(counts)) {
-          const target = result[setting];
-          target[file] = Math.max(target[file] ?? 0, count);
-        }
+  for (const [entryClass, entries] of entriesByClass(root)) {
+    for (const setting of SETTINGS) {
+      const counts = errorsOf(
+        root,
+        tscBin,
+        entryClass,
+        setting,
+        entries.map((e) => e.file),
+      );
+      for (const [file, count] of Object.entries(counts)) {
+        const target = result[setting];
+        target[file] = Math.max(target[file] ?? 0, count);
       }
     }
-    return result;
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
   }
+  return result;
 }

@@ -348,7 +348,7 @@ async function bundleOf(dir: string): Promise<string> {
       minify: false,
     });
     if (!built.success) throw new Error(`bundling ${dir} failed: ${JSON.stringify(built.logs)}`);
-    return await built.outputs[0]!.text();
+    return built.outputs[0]!.text;
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }

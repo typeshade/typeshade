@@ -11201,7 +11201,7 @@ const program = device.load(shown); // runs the WGSL its reader was shown, with 
 
 **The program runtime.** `typeshade/runtime` loads a manifest and runs it on WebGPU, or on WebGL2
 (Rule 11.11). It imports no front end. Shipped size depends on retained exports and chunking.
-The all-exports fixture in `bun run gate:boundary` measured 128,028 gzip bytes as one
+The all-exports fixture in `bun scripts/bundle-boundary.ts` measured 128,028 gzip bytes as one
 file in paired Windows validation of the backend correctness fixes, including automatic fusion
 and instance capabilities. Its measured split initial download is 35,086 bytes and the aggregate
 is 129,192 bytes, below the retained 36,293/129,352 initial/aggregate caps.

@@ -8,7 +8,7 @@ import type { BuildReply, BuildRequest } from './types.js';
 export interface BuiltOutput {
   readonly path: string;
   readonly kind: string;
-  text(): Promise<string>;
+  readonly text: string;
 }
 
 export interface Built {
@@ -35,6 +35,6 @@ export async function bunBuild(request: BuildRequest): Promise<Built> {
     success: reply.success,
     logs: reply.logs,
     rewrites: reply.rewrites,
-    outputs: reply.outputs.map((o) => ({ path: o.path, kind: o.kind, text: async () => o.text })),
+    outputs: reply.outputs,
   };
 }
