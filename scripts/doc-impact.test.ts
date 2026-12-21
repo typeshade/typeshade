@@ -1,6 +1,6 @@
 // A commit that is not a merge is read as before, except where the diff parser misread a content
 // line: an added line `++ x` shows as `+++ x` in a diff, and a removed line `-- x` as `--- x`.
-import { afterAll, expect, it } from 'vitest';
+import { afterAll, expect, it } from 'bun:test';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

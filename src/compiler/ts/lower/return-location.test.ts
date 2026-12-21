@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { reflect } from '../../../core/reflect.js';
 import { bothHalves, bothRefuse, bothTake, type BothHalves } from '../../../testing/both-halves.js';
 

@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { emitGlslModule } from 'typeshade';
 import { keepHelpers } from '../testing/keep-helpers.js';
 import {

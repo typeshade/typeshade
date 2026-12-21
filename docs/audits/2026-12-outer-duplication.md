@@ -1299,7 +1299,7 @@ BoolVec | Vec64Any | f64`); the select lowering of the compiler builds an `if`.
 - Evidence: `grep -rn "renderJSDoc(FUNCTION_DOCS\." src/language-service/ambient | wc -l` gives
   102 (`texture-sampling.ts` 42, `texture-access.ts` 23, `data-packing.ts` 22). Four loops do the
   same work for a block (`math-functions.ts:89-101`, `constructors.ts:57-69`, `:89-113`).
-  `withTypeDocs` of `ambient/type-docs.ts:12-23` already does it for the types, by name.
+  `withDeclarationDocs` of `ambient/declaration-docs.ts` already does it for the types, by name.
 - Behaviour that must survive: the text of `SHADE_DTS`, byte for byte (`ambient-text.test.ts`
   pins its length and hash).
 - Public export touched: no. Effort: M. Lines removed: about 200. Route: internal cleanup.

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'bun:test';
 import { RuntimeImpl } from './runtime.js';
 import { webgpuDevice } from '../rhi/webgpu.js';
 import { createDevice, type Device } from './device.js';

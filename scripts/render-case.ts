@@ -20,7 +20,7 @@ import type { Pack } from '../src/runtime.js';
 
 export const SIZE = 16;
 
-/** The three programs of the case, as an author writes them. */
+/** The programs of the case, as an author writes them. */
 export const SOURCES = {
   // A full-screen triangle at a depth the uniform gives, so a pipeline that did not honour
   // `write: false` would leave it in the depth buffer and hide the scene.
@@ -84,6 +84,53 @@ declare const tint: uniform<Tint>;
   return tint.color;
 }
 `,
+  // Change 0190: a uniform in group 0 and one in group 1, each at slot 0. The group 0 uniform
+  // gives the colour and the group 1 uniform moves the vertices, so a draw that binds either in
+  // the wrong group or the wrong slot lands in another place or in another colour.
+  groups: `"use typeshade";
+
+class Tint {
+  color: vec4;
+}
+
+class Place {
+  dx: f32;
+  dy: f32;
+}
+
+declare const tint: uniform<Tint>;
+declare const place: group<1, uniform<Place>>;
+
+interface VsIn {
+  position: location<0, vec3>;
+}
+
+@vertex export function vs(v: VsIn): vec4 {
+  return vec4(v.position.x + place.dx, v.position.y + place.dy, v.position.z, 1.);
+}
+
+@fragment export function fs(p: builtin<"position">): vec4 {
+  return tint.color;
+}
+`,
+  // Change 0190: a sampler in group 0 and the texture it samples in group 1.
+  groupedTexture: `"use typeshade";
+
+declare const smp: sampler;
+declare const tex: group<1, texture_2d<f32>>;
+
+interface VsIn {
+  position: location<0, vec3>;
+}
+
+@vertex export function vs(v: VsIn): vec4 {
+  return vec4(v.position, 1.);
+}
+
+@fragment export function fs(p: builtin<"position">): vec4 {
+  return textureSample(tex, smp, vec2(0.5, 0.5));
+}
+`,
 } as const;
 
 /** The case's programs as the runtime loads them: each source's manifest. */
@@ -132,6 +179,26 @@ export const T: Item = {
   z: 0.7,
   tint: [0, 1, 1, 1],
 };
+
+// The `groups` frame: the uniform of group 1 moves a rectangle by whole pixels.
+export const PLACED_A: Item = { shape: { rect: [2, 3, 9, 10] }, z: 0.5, tint: [1, 0, 1, 1] };
+export const PLACED_B: Item = { shape: { rect: [1, 1, 5, 5] }, z: 0.7, tint: [0, 1, 1, 1] };
+export const PLACE_A = [2, 1] as const;
+export const PLACE_B = [8, 8] as const;
+/** The group 1 uniform of a move by whole pixels: the move in clip space. */
+export const placement = (px: number, py: number) => ({ dx: px / 8, dy: -py / 8 });
+/** The item as the picture holds it after a move by whole pixels. */
+export const moved = (item: Item, [px, py]: readonly [number, number]): Item => {
+  const [x0, y0, x1, y1] = (item.shape as { rect: readonly [number, number, number, number] }).rect;
+  return { ...item, shape: { rect: [x0 + px, y0 + py, x1 + px, y1 + py] } };
+};
+// The `groupedTexture` frame: the texel of the texture, 255, 128, 0, 255.
+export const TEXTURED: Item = {
+  shape: { rect: [3, 3, 12, 9] },
+  z: 0.5,
+  tint: [1, 128 / 255, 0, 1],
+};
+export const TEXEL = new Uint8Array([255, 128, 0, 255]);
 
 const corners = ({ shape }: Item): [number, number][] =>
   'rect' in shape
@@ -216,6 +283,18 @@ export const FRAMES = {
     draws: [T, Q],
     colours: 3,
     what: 'vertex pulling from a storage buffer, two indexed draws',
+  },
+  groups: {
+    clear: [0, 0, 0, 1],
+    draws: [moved(PLACED_A, PLACE_A), moved(PLACED_B, PLACE_B)],
+    colours: 3,
+    what: 'a uniform in group 0 and one in group 1, each at slot 0, two draws',
+  },
+  groupedTexture: {
+    clear: [0, 0, 0, 1],
+    draws: [TEXTURED],
+    colours: 2,
+    what: 'a sampler in group 0 and its texture in group 1',
   },
 } as const;
 

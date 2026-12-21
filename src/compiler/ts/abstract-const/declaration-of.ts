@@ -40,7 +40,11 @@ function inParameters(
   return undefined;
 }
 
-function declaredAt(n: ts.Node, name: string, before: number): Declared | 'pattern' | undefined {
+export function declaredAt(
+  n: ts.Node,
+  name: string,
+  before: number,
+): Declared | 'pattern' | undefined {
   if (ts.isFunctionLike(n)) return inParameters(n.parameters, name);
   if (ts.isBlock(n) || ts.isSourceFile(n)) return inStatements(n.statements, name, before);
   if (ts.isCaseBlock(n)) {

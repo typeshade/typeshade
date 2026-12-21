@@ -1,6 +1,6 @@
 // Verifies: Rule 12.7, Rule 6.2 (docs/language-design.md; traced in reqs/).
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -98,7 +98,7 @@ describe("the library's prose says what its types do", () => {
 
   it('says what each wrapper resolves to now', () => {
     expect(SHADE_DTS).toContain('TRANSPARENT, which `uniform<T>` no longer is');
-    expect(SHADE_DTS).toContain('TRANSPARENT, which `storage<T>` no longer is');
+    expect(SHADE_DTS).toContain('A module variable one workgroup shares');
   });
 });
 

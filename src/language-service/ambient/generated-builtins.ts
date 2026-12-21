@@ -1,37 +1,55 @@
 import { isRemovedCall } from '../../compiler/ts/removed-names.js';
 import { FUNCTION_DOCS } from '../docs.js';
-import { generatedOverloads } from '../builtin-signatures.js';
-import { renderJSDoc } from './type-docs.js';
+import { generatedForms } from '../builtin-signatures.js';
+import type { CoreDefRow } from '../../core/builtins/coredef-types.js';
+import { functionDocParts } from './function-doc-parts.js';
+import { layoutSignature } from './function-layout.js';
+import { remarksOfDeclarations } from './function-remarks.js';
+import { parseFunctionSignature, statementEnd } from './declared-function.js';
+import { renderTsDoc } from './tsdoc.js';
 
-export const GENERATED = new Map(
-  [...generatedOverloads()].filter(([name]) => !isRemovedCall(name)),
+const GENERATED_FORMS = new Map([...generatedForms()].filter(([name]) => !isRemovedCall(name)));
+
+const remarksOfDeclaration = remarksOfDeclarations(
+  new Map([...GENERATED_FORMS].map(([name, forms]) => [name, forms.map((f) => f.row)])),
 );
 
+export const GENERATED = new Map(
+  [...GENERATED_FORMS].map(([name, forms]) => [name, forms.map((f) => f.declaration)]),
+);
+
+function documented(statement: string, row?: CoreDefRow): string[] {
+  const signature = parseFunctionSignature(statement);
+  const doc = renderTsDoc(functionDocParts(signature, remarksOfDeclaration(signature, row), row));
+  return [...doc.split('\n'), ...layoutSignature(signature, statement).split('\n')];
+}
+
+function dropDocAbove(out: string[]): void {
+  if (!out.at(-1)?.trimEnd().endsWith('*/')) return;
+  let at = out.length - 1;
+  while (at > 0 && !out[at]!.trimStart().startsWith('/**')) at--;
+  out.length = at;
+}
+
 export function withGeneratedBuiltins(dts: string): string {
-  const pending = new Map(GENERATED);
+  const pending = new Map(GENERATED_FORMS);
   const lines = dts.split('\n');
   const out: string[] = [];
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]!;
     const name = /^declare function (\w+)[<(]/.exec(line)?.[1];
-    const overloads = name === undefined ? undefined : pending.get(name);
-    if (name !== undefined && overloads !== undefined) {
-      pending.delete(name);
-      const doc = FUNCTION_DOCS[name];
-      let at = out.length;
-      if (out[at - 1]?.trimEnd().endsWith('*/')) {
-        while (at > 0 && !out[at - 1]!.trimStart().startsWith('/**')) at--;
-        at--;
-      }
-      out.splice(at, 0, ...overloads.flatMap((o) => [...(doc ? [renderJSDoc(doc)] : []), o]));
+    if (name === undefined || !Object.hasOwn(FUNCTION_DOCS, name)) {
+      out.push(line);
+      continue;
     }
-    out.push(line);
+    const end = statementEnd(lines, i);
+    dropDocAbove(out);
+    for (const form of pending.get(name) ?? []) out.push(...documented(form.declaration, form.row));
+    pending.delete(name);
+    out.push(...documented(lines.slice(i, end + 1).join('\n')));
+    i = end;
   }
-  if (pending.size > 0) {
-    for (const [name, overloads] of pending) {
-      const doc = FUNCTION_DOCS[name];
-      for (const o of overloads) out.push(...(doc ? [renderJSDoc(doc)] : []), o);
-    }
-  }
+  for (const forms of pending.values())
+    for (const form of forms) out.push(...documented(form.declaration, form.row));
   return out.join('\n');
 }

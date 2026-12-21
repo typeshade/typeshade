@@ -1,17 +1,13 @@
 // Verifies: Rule 11.13 (docs/language-design.md; traced in reqs/).
 // A failed local executor load must settle the whole reserved plan and its written residents.
-import { expect, it, vi } from 'vitest';
+import { afterAll, expect, it, vi } from 'bun:test';
 import { fuseSlot } from './fuse-scope.js';
 import { createDevice } from '../runtime/device.js';
 import { callKernel, type KernelFace } from './host-kernel.js';
 import type { GeneratedCpu } from './host-entry.js';
 import { kernelQueue, residentState, type Resident } from './resident.js';
 
-const failure = vi.hoisted(() => ({ error: new Error('local executor chunk missing'), loads: 0 }));
-vi.mock('./fuse-plan.js', () => {
-  failure.loads++;
-  throw failure.error;
-});
+const failure = { error: new Error('local executor chunk missing'), loads: 0 };
 
 const copy: KernelFace = {
   name: 'copy',
@@ -26,7 +22,15 @@ const copy: KernelFace = {
   })),
 };
 
-fuseSlot.planner = () => import('./fuse-plan.js');
+const installedPlanner = fuseSlot.planner;
+afterAll(() => {
+  fuseSlot.planner = installedPlanner;
+});
+
+fuseSlot.planner = () => {
+  failure.loads++;
+  return Promise.reject(new Error('failed to load ./fuse-plan.js', { cause: failure.error }));
+};
 
 it('propagates a cached load failure after synchronous recording, releases scratch and leaves the queue usable', async () => {
   const owner = await createDevice({ prefer: ['cpu'] });
@@ -57,7 +61,7 @@ it('propagates a cached load failure after synchronous recording, releases scrat
       ),
     );
     const error = errors[0];
-    // Vitest wraps an import factory's error. Every consumer must receive that same rejection.
+    // Every consumer must receive that same rejection.
     expect(error).toHaveProperty('cause', failure.error);
     expect(errors.every((value) => value === error)).toBe(true);
     expect(await after).toBe('after the failed plan');

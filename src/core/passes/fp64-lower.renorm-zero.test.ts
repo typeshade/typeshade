@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { fn, module, f64T, f32T, u32T, type Expr } from '../ir/index.js';
 import { fp64Lower } from './fp64-lower.js';
 
@@ -37,6 +37,6 @@ describe('the renorm zero operand', () => {
   it('is a vec2<f32> of two opaque f32 zeros', () => {
     const e = renormOperand();
     expect(e.op).toBe('construct');
-    expect(e.op === 'construct' ? e.args : []).toEqual([opaqueZero, opaqueZero]);
+    expect<unknown>(e.op === 'construct' ? e.args : []).toEqual([opaqueZero, opaqueZero]);
   });
 });

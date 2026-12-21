@@ -9,11 +9,11 @@ links:
 - RULE-0706: fQIv21s4aiFtUh1tichGvGbM1--te5IpAd4UUdcv7c4=
 - RULE-0710: 8uBjsh8wiCO_aw1lNLgfGiG7HywcEhUY3cR1WG4Zriw=
 - RULE-0804: G8EmRyc_ON0LQudrSNjeCiJzNVaiSlWk2qkMMpTCsuY=
-- RULE-0808: ZD3l_wVwoMB8TNEIAaH4LvXvizB7WiVCIothIJlcERw=
-- RULE-0817: OBNz6jbekF5l8CsumU5d_LLF5_hofWL56W8vbBBzsos=
-- RULE-0818: o2a6nMryvvUSEEtSIbQKJt8tYHStzDwqlHaNskVnmQA=
+- RULE-0808: SwmuHOJCn6QtHYj89VUsp3GNMmlPrd9kPhSQSGv5Knc=
+- RULE-0817: WrMXkS23MmlkFuEjC1IBSQuDM0OKpWopBSl24_IfzPI=
+- RULE-0818: IyGUnMYc0lJC8XwX0dCOrcxn9xsc0FXsy6kXiacgWXQ=
 - RULE-0819: 7OOyGbspEirqV5WQP8X5rLeOnBqfLCO9EzNDoOZXRwk=
-- RULE-0821: sUUlYSCMVXGC_k1YLgfcnT9kQBwd9kagRtrsgGprrME=
+- RULE-0821: bSPM1IRuY-OhbmeJgkZ3k-pDic_WGCHw2T9vvHxEaoA=
 normative: true
 ref: ''
 reviewed: -sWimeQGrZwJazv6TdTa7hQbiH9n0IiOdJiWw9gDLME=

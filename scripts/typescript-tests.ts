@@ -6,10 +6,10 @@
 // surface snapshot reads, on 5.7 and on 6.0). A test file that never loads `typescript` gives the
 // same result on every version, so running it again finds nothing `unit-pinned` did not.
 //
-// This script lists the test files of `vitest.config.ts` that can load TypeScript, so a leg runs
+// This script lists the test files of `bun test` (`scripts/run-tests.ts`) that can load TypeScript, so a leg runs
 // only those. A file is listed when it, or a module it imports, transitively:
 //
-//   - imports `typescript` or `typescript-eslint` (a subpath counts);
+//   - imports `typescript` (a subpath counts);
 //   - imports a `.shade` module, which the TypeShade plugin compiles through `compile()`;
 //   - imports a module whose name is not a string literal, which this reader cannot follow;
 //   - starts a child process, which could run `tsc` or `compile()` out of sight.
@@ -22,18 +22,16 @@
 // Usage: `bun scripts/typescript-tests.ts` prints one path per line, relative to the root;
 // `--summary` prints the count of each side to stderr as well.
 
-import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
+import { testFiles } from './test-inventory.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 /** The packages that are TypeScript, whatever their version. */
-const TYPESCRIPT = /^(?:typescript|typescript-eslint)(?:\/|$)/;
-/** The patterns `vitest.config.ts` includes. */
-const INCLUDE = /^(?:src|scripts|examples)\/.*\.test\.ts$/;
+const TYPESCRIPT = /^typescript(?:\/|$)/;
 const CHILD_PROCESS = /^(?:node:)?child_process$/;
 
 /** Why a module can load TypeScript, or `undefined` when it cannot. */
@@ -42,18 +40,6 @@ export type Reason =
   | { kind: 'shade'; specifier: string }
   | { kind: 'dynamic' }
   | { kind: 'process' };
-
-/** The test files `vitest run` finds, relative to the root. */
-export function testFiles(root = ROOT): string[] {
-  return execFileSync(
-    'git',
-    ['-C', root, 'ls-files', '--cached', '--others', '--exclude-standard'],
-    { encoding: 'utf8' },
-  )
-    .split('\n')
-    .filter((f) => INCLUDE.test(f) && existsSync(join(root, f)))
-    .sort();
-}
 
 /** The module a relative specifier names, as a `.ts` file, or `undefined` past the tree. */
 function resolveRelative(from: string, specifier: string): string | undefined {

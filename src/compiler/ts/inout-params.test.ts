@@ -1,6 +1,6 @@
 // Verifies: Rule 8.10 (docs/language-design.md; traced in reqs/).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from './compile.js';
 import { compileModule } from '../../core/oracle.js';
 import { compileModuleJs } from '../../core/cpu-codegen.js';
@@ -201,6 +201,6 @@ class P {
     expect(r.diagnostics).toEqual([]);
     const bindings = { ps: [{ v: 1 }, { v: 2 }, { v: 3 }, { v: 4 }] as unknown as CpuValue };
     dispatchCompute(r.module, 'k', 1, bindings);
-    expect(bindings.ps).toEqual([{ v: 1.5 }, { v: 2.5 }, { v: 3.5 }, { v: 4.5 }]);
+    expect<unknown>(bindings.ps).toEqual([{ v: 1.5 }, { v: 2.5 }, { v: 3.5 }, { v: 4.5 }]);
   });
 });

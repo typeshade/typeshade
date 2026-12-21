@@ -11,6 +11,7 @@ import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { authorTypeText } from './context.js';
 import { makeDiagnostic } from './diagnostic.js';
 import { TS_CODES } from './codes.js';
+import { BINDING_SLOT_REASON, GROUP_DECORATOR_REASON } from './bindings/decorator-reasons.js';
 import { MAX_CLIP_DISTANCES, MAX_LOCATION, locationRefusal } from './attribute-types.js';
 import { unknownNameSentence } from './unknown-names.js';
 import { unreadDecoratorSite, unreadDecoratorRefusal } from './builtin-check/unread-site.js';
@@ -131,10 +132,6 @@ export const STD140_NOT_APPLIED =
   '"@std140" is not applied: WGSL lays out a struct by its own rules, which reflect() ' +
   'reports. Remove it.';
 
-const BINDING_SLOT_REASON =
-  "is WGSL's attribute, and is not applied: reflect() reports the group and slot each " +
-  'binding gets. Remove it, and read the slot from reflect() on the host.';
-
 export const WGSL_MEMBER_ATTRIBUTES: readonly string[] = ['size', 'align'];
 
 export const WGSL_ATTRIBUTES_ELSEWHERE: ReadonlyMap<string, string> = new Map(
@@ -145,7 +142,7 @@ export const WGSL_ATTRIBUTES_ELSEWHERE: ReadonlyMap<string, string> = new Map(
     size:
       '"@size" is WGSL\'s attribute, and is not applied: a field takes the size WGSL\'s layout ' +
       'gives its type, which reflect() reports. Add a field where you need padding.',
-    group: `"@group" ${BINDING_SLOT_REASON}`,
+    group: `"@group" ${GROUP_DECORATOR_REASON}`,
     binding: `"@binding" ${BINDING_SLOT_REASON}`,
     id:
       '"@id" is WGSL\'s attribute, and is not applied: the host sets an override by its name, ' +

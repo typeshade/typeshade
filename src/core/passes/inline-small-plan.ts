@@ -18,6 +18,26 @@ export const isLeaf = (e: Expr): boolean =>
   e.op === 'param' ||
   e.op === 'varref';
 
+const INVARIANT_INDEX: ReadonlySet<string> = new Set([
+  'lit',
+  'constref',
+  'overrideref',
+  'param',
+  'varref',
+]);
+
+const isLocalPlace = (e: Expr): boolean => {
+  if (e.op === 'param' || e.op === 'varref') return true;
+  if (e.op === 'member') return isLocalPlace(e.base);
+  if (e.op === 'index') return INVARIANT_INDEX.has(e.idx.op) && isLocalPlace(e.base);
+  return false;
+};
+
+export const isAggregatePlace = (e: Expr): boolean =>
+  (e.op === 'member' || e.op === 'index') &&
+  (e.type.kind === 'struct' || e.type.kind === 'array') &&
+  isLocalPlace(e);
+
 const targetRoot = (e: Expr): Expr =>
   e.op === 'index' || e.op === 'member' ? targetRoot(e.base) : e;
 

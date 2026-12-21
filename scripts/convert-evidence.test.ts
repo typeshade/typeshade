@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { afterAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'bun:test';
 import type { Row } from '../src/core/coverage/index.js';
 import { checkEvidence, type Context } from './bake-capability-coverage.js';
 import { runCli } from './convert-evidence.js';
@@ -127,7 +127,7 @@ function fixture(specs: readonly RowSpec[] = SPECS): string {
     mkdirSync(dirname(join(root, path)), { recursive: true });
     writeFileSync(join(root, path), text);
   };
-  put('.prettierrc.json', JSON.stringify({ singleQuote: true, printWidth: 400 }));
+  put('bunfig.toml', '[fmt]\nsingleQuote = true\nprintWidth = 400\n');
   put(MODEL, MODEL_TEXT);
   put(SUITE, 'describe("x", () => {});\n\n\n');
   put(NOTES, 'one\n\n\ntext\n');

@@ -2,7 +2,7 @@
 // constructor argument calls a function that executes `discard` (X-GIS #1840). Compile and
 // link status both report success, and the shader fails at the first draw.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { emitGlslModule, emitGlslStages, emitModule } from 'typeshade';
 import { vec4fT, f32T } from 'typeshade/core/ir';
 import {

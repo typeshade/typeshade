@@ -88,7 +88,7 @@ import {
 } from '../use-inference.js';
 import { bindHiddenCaptures } from './function/local-hidden-captures.js';
 import { handedSignatures } from './function/handed-signatures.js';
-import { classSelf } from './function/class-self.js';
+import { classOuterNames, classSelf } from './function/class-self.js';
 import { withoutValueArguments } from '../function-values/arguments.js';
 import { ownLocalParameters, ownMemberParameters } from '../function-values/held-parameters.js';
 import { hiddenCaptures } from './function/hidden-captures.js';
@@ -111,7 +111,7 @@ import { decoratorsOf } from './function-signature/entry-refusals.js';
 import { functionParams, functionTypeOf, shapeOf, type FunctionShape } from './function-types.js';
 import { inlineKernelMethods, type KernelInlineGap } from './kernel-methods.js';
 import { countPushedLengths, pushedParams } from './kernel-push.js';
-import { collectLocalFunctions, declarationsIn } from './local-functions.js';
+import { aliasAt, bindLocal, collectLocalFunctions, declarationsIn } from './local-functions.js';
 import { enterLocalFunctionScope } from './local-functions/enter-scope.js';
 import {
   captureBindings,
@@ -155,7 +155,7 @@ import { arrayLengthParameters, typeArgumentsFor } from './function/type-argumen
 import { settleMadeArray } from './made-array/settle.js';
 import { pushDiag } from './push-diag.js';
 import type { ClassFunction, Receiver } from './class-methods/model.js';
-import { registerClassCopy } from './class-methods/model.js';
+import { askedBy, registerClassCopy } from './class-methods/model.js';
 export { pushDiag };
 
 export function lowerSourceFunctions(
@@ -341,7 +341,7 @@ export function lowerSourceFunctions(
     const kept: LocalFunction[] = [];
     for (const fn of found) {
       if (fn.takesFunctions !== undefined) {
-        alias.set(fn.localName, fn.stub.name);
+        bindLocal(alias, fn);
         fns.generics.add(fn.stub.name);
         fns.fnParams.set(fn.stub.name, fn.takesFunctions);
         const selfHere =
@@ -363,7 +363,7 @@ export function lowerSourceFunctions(
         continue;
       }
       callees.set(fn.stub.name, fn.stub);
-      alias.set(fn.localName, fn.stub.name);
+      bindLocal(alias, fn);
       kept.push(fn);
     }
     aliasesOf.set(ownerName, alias);
@@ -379,7 +379,7 @@ export function lowerSourceFunctions(
           fn.stub.name,
           new Map([...around, [fn.node, fn.stub]]),
           selfHere,
-          alias,
+          aliasAt(alias, fn.decl),
           into,
           said,
         );
@@ -425,7 +425,7 @@ export function lowerSourceFunctions(
         cf.stub.name,
         new Map([[cf.node, cf.stub]]),
         self,
-        new Map(),
+        classOuterNames(cf, sourceFile),
         lifted,
         saidFor(cf),
       );
@@ -1159,14 +1159,12 @@ export function lowerSourceFunctions(
     if (use.usesThis && ts.isArrowFunction(fn.node) && scope.resolve('this') !== undefined) {
       add(mine, THIS_CAPTURE);
     }
+    const names = aliasAt(aliasesOf.get(fn.ownerName) ?? new Map<string, string>(), fn.decl);
     for (const d of use.calls) {
       if ((fn.node.parameters as readonly ts.Node[]).includes(d)) continue;
       const n = (d as { name?: ts.Node }).name;
-      const called =
-        n !== undefined && ts.isIdentifier(n) ? scope.resolveCallee(n.text) : undefined;
-      for (const k of called === undefined ? [] : (file.captures.get(called.name) ?? [])) {
-        add(mine, k);
-      }
+      const called = n !== undefined && ts.isIdentifier(n) ? names.get(n.text) : undefined;
+      for (const k of called === undefined ? [] : (file.captures.get(called) ?? [])) add(mine, k);
     }
     const keys = [...mine];
     for (const x of targets) for (const k of file.captures.get(x.fn.name) ?? []) add(keys, k);
@@ -1216,7 +1214,7 @@ export function lowerSourceFunctions(
       for (const x of targets) {
         if (ts.isIdentifier(x.param.name)) handed.set(x.param.name.text, x.fn.name);
       }
-      const outer = new Map([...(scope.localFunctions() ?? new Map<string, string>()), ...handed]);
+      const outer = new Map([...names, ...handed]);
       const lifts: Lifted[] = [];
       if (fn.node.body !== undefined) {
         seeLocals(
@@ -1271,7 +1269,7 @@ export function lowerSourceFunctions(
       cf.node !== undefined && cf.accessor === undefined && takesWidthCopies(cf.node)
         ? widthCopyFor(cf.node, node.arguments ?? [], argTypes)
         : undefined;
-    const run = () => makeMember(cf, node, on, widths, sf, diags, scope);
+    const run = () => askedBy(makeMember(cf, node, on, widths, sf, diags, scope), scope);
     return widths?.tag === undefined ? run() : inCopy(widths.tag, run);
   };
   const makeMember = (

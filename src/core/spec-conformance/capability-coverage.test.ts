@@ -49,7 +49,7 @@
 // Verifies: Rule 11.17
 // Verifies: Rule 11.18
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -92,7 +92,7 @@ import {
   checkTyped,
   checkWebGl2Only,
   evidenceLabel,
-  format,
+  formatAppendix,
   hatchDocumentsOf,
   hatchSites,
   loadContext,
@@ -386,8 +386,8 @@ describe.skipIf(!sourcesPinned)(
         ).toBe(baked);
       });
 
-      it(`the Appendix C block of ${DESIGN} is the bake of the rows`, async () => {
-        const baked = (await format(renderAppendix(COVERAGE_ROWS), DESIGN)).trim();
+      it(`the Appendix C block of ${DESIGN} is the bake of the rows`, () => {
+        const baked = formatAppendix(renderAppendix(COVERAGE_ROWS), DESIGN).trim();
         const committed = appendixBlock(
           readFileSync(join(REPO, DESIGN), 'utf8').replace(/\r\n/g, '\n'),
         );
@@ -1031,7 +1031,7 @@ describe('each check sees a failure', () => {
       'the real declarations document Frame.encoder',
     ).toBe(true);
     for (const { hatch, file, anchor } of DECLARED_HATCHES) {
-      expect(ESCAPE_HATCHES, `${hatch} is not an escape hatch`).toContain(hatch);
+      expect<unknown>(ESCAPE_HATCHES, `${hatch} is not an escape hatch`).toContain(hatch);
       const doctored = HATCH_FILES.map((name, i) =>
         name === file ? withoutMarkerBefore(texts[i]!, anchor) : texts[i]!,
       );

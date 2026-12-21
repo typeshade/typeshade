@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { ALPHA, BETA, exported, tree } from './core/testing/move-purity-fixtures.js';
 import { checkMove } from '../scripts/move-purity.js';
 
@@ -158,7 +158,7 @@ describe('the files outside the declarations (P7)', () => {
   });
 
   describe('references to a removed file in any tracked text (S7)', () => {
-    const hidden = ['.prettier', 'ignore'].join('');
+    const hidden = '.hidden-list';
     const base = (text: string) =>
       tree({ 'src/core/deprecation.ts': exported(ALPHA), [hidden]: text });
     const head = (text: string) =>

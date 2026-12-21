@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { builtin, location, WGSL_BUILTIN_TYPES, ioStruct, type WgslBuiltinName } from './sot.js';
 import {
   fn,

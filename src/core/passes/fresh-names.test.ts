@@ -1,6 +1,6 @@
 // Verifies: Rule 3.2.
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from '../../compiler/ts/compile.js';
 import { bothTake } from '../../testing/both-halves.js';
 import type { ModuleDecl } from '../ir/nodes.js';

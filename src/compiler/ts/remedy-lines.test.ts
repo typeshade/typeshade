@@ -1,6 +1,6 @@
 // Verifies: Rule 6.2 (docs/language-design.md; traced in reqs/).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { compileTsSource } from './source-file.js';
@@ -43,7 +43,7 @@ function checkRemedies(program: string, hole?: EditorHole): string[] {
   const lines = remediesOf(program);
   const fixed = lines.reduce(applyRemedy, program);
   expect(errorsOf(fixed), `after writing ${JSON.stringify(lines)}`).toEqual([]);
-  expect(
+  expect<unknown>(
     editorDiagnostics(fixed),
     hole === undefined ? `after writing ${JSON.stringify(lines)}` : hole.why,
   ).toEqual(hole?.diagnostics ?? []);
@@ -286,6 +286,30 @@ declare const smp: uniform<sampler>;
 `,
     },
     {
+      what: 'a group that is no whole number, which names a binding in group 1',
+      site: 'bindings/group-type.ts unwrapGroup',
+      program: `"use typeshade";
+interface Obj { scale: f32 }
+declare const obj: group<-1, uniform<Obj>>;
+@compute([64, 1, 1]) export function k(gid: builtin<"global_invocation_id">): void {
+  let n = obj.scale;
+}
+`,
+      names: 'declare const obj: group<1, uniform<Obj>>',
+    },
+    {
+      what: 'a group above the largest i32, which names a binding in group 1',
+      site: 'bindings/group-type.ts unwrapGroup, the range sentence',
+      program: `"use typeshade";
+interface Obj { scale: f32 }
+declare const obj: group<2147483648, uniform<Obj>>;
+@compute([64, 1, 1]) export function k(gid: builtin<"global_invocation_id">): void {
+  let n = obj.scale;
+}
+`,
+      names: 'declare const obj: group<1, uniform<Obj>>',
+    },
+    {
       what: 'a resource type on a plain top-level let, which needs declare',
       site: 'module-vars.ts lowerPlain',
       program: `"use typeshade";
@@ -474,10 +498,22 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 describe('every refusal that names a line is pinned above', () => {
   const expected: readonly { file: string; sites: number; lines: number; note: string }[] = [
     {
+      file: 'bindings/group-type.ts',
+      sites: 2,
+      lines: 2,
+      note: 'the sentence of a group that is no whole number, and the sentence of a group above the largest i32; each names the binding in group 1',
+    },
+    {
+      file: 'bindings/call-options.ts',
+      sites: 2,
+      lines: 2,
+      note: 'the two { access } sentences of the call form, which name the storage or uniform call to write',
+    },
+    {
       file: 'bindings.ts',
-      sites: 6,
-      lines: 6,
-      note: 'the keyword arm of each form, the two { access } sentences, the atomic arm and the handle arm',
+      sites: 4,
+      lines: 4,
+      note: 'the keyword arm of each form, the atomic arm and the handle arm',
     },
     {
       file: 'context.ts',
@@ -628,6 +664,6 @@ export function f(): u32 {
   });
 
   it('pastes back every sentence that quotes a whole declaration', () => {
-    expect(expected.reduce((n, row) => n + row.lines, 0)).toBe(9);
+    expect(expected.reduce((n, row) => n + row.lines, 0)).toBe(11);
   });
 });

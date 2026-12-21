@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { packModule } from '../compiler/ts/pack.js';
 import { webgl2Device } from '../rhi/webgl2.js';
 import { GlDrawing } from './gl-draw/drawing.js';

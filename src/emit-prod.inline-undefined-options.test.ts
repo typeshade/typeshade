@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from './compiler/ts/compile.js';
 import { inline } from './emit-prod.js';
 import type { InlineDecision } from './core/passes/force-inline.js';

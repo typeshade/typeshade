@@ -1,5 +1,5 @@
 // Verifies: Rule 11.11 (docs/language-design.md; traced in reqs/).
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { typeshade, type TypeshadeTiers, type TypeshadeViteOptions } from './vite.js';
@@ -9,7 +9,7 @@ const dirs: string[] = [];
 afterAll(() => {
   for (const d of dirs) rmSync(d, { recursive: true, force: true });
 });
-const TEMP_ROOT = join(import.meta.dirname, '..', '.vitest');
+const TEMP_ROOT = join(import.meta.dirname, '..', '.bun-test');
 const tempDir = (): string => {
   mkdirSync(TEMP_ROOT, { recursive: true });
   const d = mkdtempSync(join(TEMP_ROOT, 'typeshade-vite-tiers-'));
@@ -54,8 +54,11 @@ describe('the tiers option of the plugin (change 0195)', () => {
   it('writes no CPU form of a kernel in a build, and the same module as before with no option', async () => {
     const whole = await generated({}, 'build');
     const gpu = await generated({ tiers: GPU }, 'build');
-    expect(whole).toContain('"scale": function');
+    expect(whole).toContain('"helper": function');
+    expect(whole).not.toContain('"scale": function');
+    expect(whole).toContain('typeshade-cpu');
     expect(gpu).not.toContain('"scale": function');
+    expect(gpu).not.toContain('typeshade-cpu');
     expect(gpu).toContain('"helper": function');
     expect(await generated({ tiers: ['webgpu', 'webgl2', 'cpu'] }, 'build')).toBe(whole);
   });

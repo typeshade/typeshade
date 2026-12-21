@@ -1,6 +1,6 @@
 // Verifies: Rule 12.5.
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'bun:test';
 import { hostFace } from '../compiler/ts/host-face.js';
 import { configure } from '../core/resident.js';
 import { fakeGpu, loadEntries } from '../core/testing/entry-program-harness.js';

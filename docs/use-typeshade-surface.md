@@ -126,8 +126,8 @@ class-typed read binding all behave exactly as before. §49 has the row for row.
 
 A decorator on a declaration is refused, `TS8028`, because nothing reads one there:
 `@group(2) @binding(5) declare const u: uniform<U>` does not move the slot, which is the source
-order above and which `reflect()` hands the host, and the sentence says so:
-`"@group" is WGSL's attribute, and is not applied: reflect() reports the group and slot each binding gets. Remove it, and read the slot from reflect() on the host.`
+order above (the group is written `group<G, T>`, §1) and which `reflect()` hands the host, and the sentence says so:
+`"@group" is WGSL's attribute, and is not applied: write the group as a type, "declare const obj: group<1, uniform<Obj>>". reflect() reports the group and slot each binding gets.` (`@binding` keeps the sentence "Remove it, and read the slot from reflect() on the host.")
 `@id(7)` on an override is refused the same way, since the host sets an override by its name.
 
 Two bindings on one group and slot are an error that names both; only the call form below can
@@ -154,7 +154,7 @@ The editor refuses the option too, `TS2353 Object literal may only specify known
 `TS2554 Expected 0 arguments, but got 1` in the editor on a program the compiler accepts, the
 line this very refusal quotes included.
 
-Product code should use `declare`. Mixing `declare` and call form in one file shares one slot counter; collisions still error.
+Product code should use `declare`. A `declare` binding is in group 0 unless its type says otherwise: `declare const obj: group<1, uniform<Obj>>` puts it in group 1 (change 0190). The compiler keeps one slot counter for each group, and a binding takes the next free slot of its group. `group<G, T>` takes a whole-number literal `G` from 0 and a binding type `T`, and it has the type `T` in every other respect. A bad `G` is `TS8028`, `"group<G, T> takes a whole number from 0 and a binding type. Write \"declare const obj: group<1, uniform<Obj>>\"."`. Mixing `declare` and call form in one file shares the counter of each group; collisions still error.
 
 Only the `const` half of the sketch form still compiles. Since a top-level `let` became a module
 variable (§24), `let xs = storage<f32>()` is read as one as well and draws `TS8004 Unknown
@@ -1933,6 +1933,10 @@ The name is what lets two bodies each declare an `f`, and the body still writes 
 function may declare one of its own (`fs_outer_inner`), and one written at the module top level
 is a module function already, under its own name; inside a `namespace` it takes the flattened
 one, `N_twice`.
+
+Two blocks of one body may each declare an `f` too. A call reads the `f` of its innermost block,
+as TypeScript reads it (Rule 8.17), and after the block the name is the outer `f` again. The
+second `f` of the body takes the name `fs_f_1`, as a second local variable `i` takes `i_1`.
 
 **A local function reads and writes the variables around it**, as a TypeScript closure does
 (Rule 8.17). Neither target has an environment to carry them in, and none is needed: a function
@@ -7113,11 +7117,15 @@ writes bare (`atomicAdd(bins[i], 1)`); the `arrayLength` row stays in the table 
 to read, and no declaration is generated for it (change 0112). `dot(a, b)` on two
 `vec3u` is a `u32` in the editor as it is in the compiler, and `max(n, u32(3))` a `u32`, where
 both said `number`. A row over a scalar gives each argument its own type parameter and returns
-`ScalarOf<P0, …>`, which the ambient library declares once (proposal 0063, §9.3 of the language
+`ScalarOf<…>` over those type parameters, which the ambient library declares once (proposal 0063, §9.3 of the language
 design rules): the scalar of the first argument that carries a brand, `bool` for a boolean, and
-`number` when none does. `atan2(a, b)` on two `f32` values hovers as `atan2<f32, f32>(a0: f32, a1:
-f32): f32`, and the declaration reads `atan2<P0 extends number, P1 extends number>(a0: P0, a1: P1):
-ScalarOf<P0, P1>`. The compiler reads the same rows for the call's result and its argument
+`number` when none does. The hover does not show that emulation (change 0201, Rule 12.7). At a
+call the compiler lowered, it shows the form that the compiler's argument types select, in the
+compiler's types and with the declaration's parameter names: `atan2(a, b)` on two `f32` values
+hovers as `function atan2(y: f32, x: f32): f32`, under it the TSDoc of the declaration, and the
+declaration that go to definition opens reads `atan2<Y extends number, X extends number>(y: Y, x: X):
+ScalarOf<Y, X>`. A vector is spelled by the name the ambient library declares: `vec3`, `vec3i`,
+`mat4x4`, `vec3f64`. The compiler reads the same rows for the call's result and its argument
 check; `ATOMIC_INTRINSICS` and `BARRIER_INTRINSICS`, which the CPU runtime carries, are held to
 them by the same suite. `src/core/spec-conformance/coredef-overloads.test.ts` holds each supported row to both
 halves on a witness per instance. The texture builtins keep the declarations the ambient library
@@ -7438,6 +7446,8 @@ bytes `reflect()` reports for it:
 
 A list of `vec4` is exempt from all three — its stride is already 16 — which is what keeps them
 from reading as a blanket ban on lists.
+
+A bare list that is not refused (a sized list of vectors, matrices or structs whose stride is already 16) also draws on WebGL2: the GLSL writer gives it a private one-member std140 block, as it does a bare scalar, vector or matrix (change 0127, OD-11). The authored module and the host layout keep the bare list, and `reflect().uniforms` describes nothing for it, as for a bare scalar. A list of lists stays a backend shortfall, `TS8015`, since GLSL ES 3.00 has no arrays of arrays.
 
 **`@size` and `@align` are still not author attributes.** `@align` on a field is `TS8010`, and
 `@size` is `TS8028`, whose sentence names it as WGSL's attribute and says it is not applied: a
@@ -9515,6 +9525,15 @@ module as the same file with the query `typeshade-gl`, and a call keeps its cont
 WebGL2 tier already loads its own code before it runs. The default export, the program's manifest,
 holds its GLSL as it did.
 
+The body of each kernel function and each entry, the CPU-tier form, is not in that module either
+in a build. It is in another module of the same file, with the query `typeshade-cpu`, which the
+module imports when the CPU tier first runs a call of the module, and the CPU tier awaits it
+before that call (change 0195). The functions that every tier needs stay in the module and stay
+synchronous: a helper, a constant, a class member, a parameter default and the range of a kernel
+(Rules 8.20, 8.21). A page on WebGPU or WebGL2 never loads the CPU-tier form, and a call on those
+tiers never waits for it. In a bundler that splits, the CPU runtime, the libm and the CPU device
+load with it, not with the page. `vite dev` keeps the whole form in the module.
+
 **Without Vite** (change 0062). A tool that runs host code without Vite, such as a playground in a
 browser, computes the face with `hostFace` from `typeshade/language-service`:
 `hostFace(source, { fileName, readDocument })` returns the host view a type checker reads
@@ -10776,7 +10795,7 @@ requestAnimationFrame(frame);
   yet (OD-11), so an entry that reads a storage buffer draws on WebGPU or the CPU. A scalar,
   vector or supported matrix uniform uses a private WebGL2 block;
   the host still supplies the same number or tuple. Two-row uniform matrices remain refused,
-  and bare arrays or other GLSL backend shortfalls leave the WebGL2 tier out. A texture has no CPU tier.
+  and a list of lists, an f64 list or another GLSL backend shortfall leaves the WebGL2 tier out. A texture has no CPU tier.
   When the canvas's tier cannot draw the entry,
   the draw is refused with a `TypeError` that names why.
 

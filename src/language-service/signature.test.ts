@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { createTypeshadeLanguageService } from './service.js';
 
 const SOURCE =
@@ -44,25 +44,21 @@ describe('getSignatureHelp', () => {
 
   it('shows what a Math member the compiler expands takes', () => {
     const help = helpAt('Math.hypot(x, y, )');
-    expect(help!.signatures.map((s) => s.label)).toEqual([
-      'hypot(a: number, b: number, c?: number): number',
-    ]);
+    expect(help!.signatures.map((s) => s.label)).toEqual(['hypot(a: f32, b: f32, c?: f32): f32']);
     expect(help!.signatures[0]!.parameters.map((p) => p.label)).toEqual([
-      'a: number',
-      'b: number',
-      'c?: number',
+      'a: f32',
+      'b: f32',
+      'c?: f32',
     ]);
     expect(help!.activeParameter).toBe(2);
-    expect(helpAt('Math.cbrt()')!.signatures.map((s) => s.label)).toEqual([
-      'cbrt(x: number): number',
-    ]);
+    expect(helpAt('Math.cbrt()')!.signatures.map((s) => s.label)).toEqual(['cbrt(x: f32): f32']);
   });
 
   it('shows both forms of Math.atan, and selects the one the arguments written fit', () => {
     const help = helpAt('Math.atan(y, )');
     expect(help!.signatures.map((s) => s.label)).toEqual([
-      'atan(x: number): number',
-      'atan(y: number, x: number): number',
+      'atan(x: f32): f32',
+      'atan(y: f32, x: f32): f32',
     ]);
     expect(help!.activeSignature).toBe(1);
     expect(help!.activeParameter).toBe(1);

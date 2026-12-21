@@ -3,7 +3,7 @@
 //
 // Verifies: Rule 8.24.
 
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'bun:test';
 import type { ConsoleEvent } from './console.js';
 import { consoleCalls, droppedCall, printConsole } from './console-print.js';
 import type { SourceSpan } from './ir/span.js';

@@ -1,7 +1,7 @@
 // Verifies: Rule 8.21 (docs/language-design.md; traced in reqs/).
 // Verifies: Rule 8.23 (docs/language-design.md; traced in reqs/).
 
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'bun:test';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -137,9 +137,7 @@ describe('a kernel function that grows the array it returns with push (change 01
     expect(typeAfterName(grown.hover('out: f32[] = []'))).toBe(
       typeAfterName(bothTake(PARAMETER).hover('out: f32[]')),
     );
-    expect(grown.hover('render(k')).toContain(
-      'function render(k: vec4<f32>, size: u32): array<f32>',
-    );
+    expect(grown.hover('render(k')).toContain('function render(k: vec4, size: u32): array<f32>');
   });
 
   it('takes a for…of loop, two loops, two pushes in one iteration and no loop in both halves', () => {

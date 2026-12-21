@@ -1,7 +1,7 @@
 // The judge of the compile gate's mutant arm, without a browser (`scripts/mutant-arm.ts`).
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from '../src/compiler/ts/compile.js';
 import { mutate, type MutationKind } from '../src/testing/source-mutation.js';
 import {

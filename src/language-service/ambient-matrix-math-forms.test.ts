@@ -1,10 +1,15 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { analyzeSourceFile, createTypeshadeLanguageServiceWith } from './service.js';
 import { SHADE_DTS } from './ambient.js';
 import { FUNCTION_DOCS } from './docs.js';
 import { generatedOverloads } from './builtin-signatures.js';
 import { isRemovedCall } from '../compiler/ts/removed-names.js';
 import { bothHalves, bothTake } from '../testing/both-halves.js';
+import {
+  flatSignature,
+  parseFunctionSignature,
+  statementEnd,
+} from './ambient/declared-function.js';
 
 const program = (body: string): string =>
   `"use typeshade"\n@fragment export function fs(uv: location<0, vec2>): vec4 {\n${body}\n  return vec4(0., 0., 0., 1.)\n}\n`;
@@ -101,7 +106,7 @@ describe('the scalar casts', () => {
 
   it('declare f32 as a cast only, never as a math function', () => {
     expect(SHADE_DTS).not.toMatch(/declare function f32</);
-    expect(SHADE_DTS.match(/declare function f32\(x:/g)).toHaveLength(1);
+    expect(SHADE_DTS.match(/declare function f32\(value:/g)).toHaveLength(1);
   });
 
   it('declare no removed name as a free function', () => {
@@ -116,7 +121,7 @@ describe('the free math signatures', () => {
     expect(hoverAt(body, 'l =')).toContain('const l: f64');
     expect(hoverAt(body, 'k =')).toContain('const k: f32');
     expect(SHADE_DTS).toContain(
-      'declare function length<T extends Numeric | Vec64Any>(a0: T): T extends Vec64Any ? f64 : number',
+      'declare function length<T extends Numeric | Vec64Any>(v: T): T extends Vec64Any ? f64 : number',
     );
   });
 
@@ -168,19 +173,21 @@ describe('the Math members', () => {
   it('name the parameters as ECMAScript and the surface document do', () => {
     const body =
       'const p = Math.pow(1., 2.)\n const q = Math.atan2(1., 2.)\n const s = Math.hypot(1., 2.)';
-    expect(hoverAt(body, 'pow(')).toContain('pow(base: number, exponent: number)');
-    expect(hoverAt(body, 'atan2(')).toContain('atan2(y: number, x: number)');
-    expect(hoverAt(body, 'hypot(')).toContain('hypot(a: number, b: number, c?: number)');
+    expect(hoverAt(body, 'pow(')).toContain('pow(base: f32, exponent: f32)');
+    expect(hoverAt(body, 'atan2(')).toContain('atan2(y: f32, x: f32)');
+    expect(hoverAt(body, 'hypot(')).toContain('hypot(a: f32, b: f32, c?: f32)');
   });
 
   it('take atan with one argument and with two, and no more', () => {
     takes('const a = Math.atan(1.)\n const b = Math.atan(1., 2.)');
     refuses('const a = Math.atan(1., 2., 3.)', 2554, 'TS8019');
-    expect(hoverAt('const a = Math.atan(1., 2.)', 'atan(')).toContain('(+1 overload)');
+    const atCall = hoverAt('const a = Math.atan(1., 2.)', 'atan(');
+    expect(atCall).toContain('(method) Math.atan(y: f32, x: f32): f32');
+    expect(atCall).not.toContain('overload');
   });
 
   it('type a constant as an f32', () => {
-    expect(hoverAt('const c = Math.PI', 'PI')).toContain('MathObject.PI: f32');
+    expect(hoverAt('const c = Math.PI', 'PI')).toContain('(property) Math.PI: f32');
   });
 
   it('take Math.random with no argument in the editor, which the compiler refuses', () => {
@@ -207,15 +214,23 @@ describe('the swizzles of a vector', () => {
 
 describe('the generated builtin overloads', () => {
   const lines = SHADE_DTS.split('\n');
+  const statementsOf = (name: string): string[] =>
+    lines.flatMap((line, i) =>
+      new RegExp(`^declare function ${name}[<(]`).test(line)
+        ? [
+            flatSignature(
+              parseFunctionSignature(lines.slice(i, statementEnd(lines, i) + 1).join('\n')),
+            ),
+          ]
+        : [],
+    );
   const names = [...generatedOverloads().keys()].filter((name) => !isRemovedCall(name));
 
   it('come ahead of the hand-written declarations of the name', () => {
     for (const name of names) {
-      const declared = lines.filter((line) =>
-        new RegExp(`^declare function ${name}[<(]`).test(line),
-      );
+      const declared = statementsOf(name);
       const generated = generatedOverloads().get(name)!;
-      expect(declared.slice(0, generated.length), name).toEqual(generated);
+      expect<unknown>(declared.slice(0, generated.length), name).toEqual(generated);
       expect(declared.length, name).toBeGreaterThan(0);
     }
   });

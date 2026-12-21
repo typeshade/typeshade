@@ -67,10 +67,17 @@ import {
   FAR,
   MID,
   NEAR,
+  PLACE_A,
+  PLACE_B,
+  PLACED_A,
+  PLACED_B,
+  placement,
   Q,
   SIZE as RENDER_SIZE,
   SKY,
   T,
+  TEXEL,
+  TEXTURED,
   type FrameName,
   type Programs,
   type Readback,
@@ -721,6 +728,65 @@ const pulledFrame: CaseFrame = async (rt, programs, sceneCompare) => {
   return readBack(color, depth);
 };
 
+/** The `groups` frame (change 0190): a uniform in group 0 and one in group 1, each at slot 0. */
+const groupsFrame: CaseFrame = async (rt, programs, sceneCompare) => {
+  const grouped = await rt.load(programs.groups).render({
+    targets: [COLOR],
+    depth: { format: DEPTH, compare: sceneCompare },
+  });
+  const color = rt.texture({ size: [RENDER_SIZE, RENDER_SIZE], format: COLOR });
+  const depth = rt.texture({ size: [RENDER_SIZE, RENDER_SIZE], format: DEPTH });
+  const indices = new Uint16Array([0, 1, 2, 0, 2, 3]);
+  const f = rt.frame();
+  f.pass(
+    { color: [{ target: color, clear: [0, 0, 0, 1] }], depth: { target: depth, clear: 0 } },
+    (p) => {
+      p.draw(
+        grouped,
+        { tint: { color: PLACED_A.tint }, place: placement(...PLACE_A) },
+        { vertices: vertices(PLACED_A), indices, count: 6 },
+      );
+      p.draw(
+        grouped,
+        { tint: { color: PLACED_B.tint }, place: placement(...PLACE_B) },
+        { vertices: vertices(PLACED_B), indices, count: 6 },
+      );
+    },
+  );
+  await f.submit();
+  return readBack(color, depth);
+};
+
+/** The `groupedTexture` frame (change 0190): a sampler in group 0 and its texture in group 1. The
+ *  render case runs on the WebGPU and WebGL2 tiers only, since the CPU tier binds buffers and no
+ *  texture. */
+const groupedTextureFrame: CaseFrame = async (rt, programs, sceneCompare) => {
+  const grouped = await rt.load(programs.groupedTexture).render({
+    targets: [COLOR],
+    depth: { format: DEPTH, compare: sceneCompare },
+  });
+  const color = rt.texture({ size: [RENDER_SIZE, RENDER_SIZE], format: COLOR });
+  const depth = rt.texture({ size: [RENDER_SIZE, RENDER_SIZE], format: DEPTH });
+  const tex = rt.texture({ size: [1, 1], format: COLOR });
+  tex.write(TEXEL);
+  const f = rt.frame();
+  f.pass(
+    { color: [{ target: color, clear: [0, 0, 0, 1] }], depth: { target: depth, clear: 0 } },
+    (p) =>
+      p.draw(
+        grouped,
+        { smp: rt.sampler({ filter: 'nearest' }), tex },
+        {
+          vertices: vertices(TEXTURED),
+          indices: new Uint16Array([0, 1, 2, 0, 2, 3]),
+          count: 6,
+        },
+      ),
+  );
+  await f.submit();
+  return readBack(color, depth);
+};
+
 /** The render case's frames, each read back, or the error that stopped it: a frame that cannot
  *  be drawn is a verdict of the gate, not a crash of the page. */
 async function renderFrames(
@@ -739,7 +805,12 @@ async function renderFrames(
       return { error: message(e) };
     }
   };
-  return { passes: await attempt(passesFrame), pulled: await attempt(pulledFrame) };
+  return {
+    passes: await attempt(passesFrame),
+    pulled: await attempt(pulledFrame),
+    groups: await attempt(groupsFrame),
+    groupedTexture: await attempt(groupedTextureFrame),
+  };
 }
 
 // ─── the program cases ───────────────────────────────────────────────────────────────────────

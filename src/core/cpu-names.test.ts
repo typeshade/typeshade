@@ -3,7 +3,7 @@
 // oracle under those names: each result is keyed by the name the author wrote, and the writers
 // (WGSL, GLSL) read the same module without changing the answer or the module.
 //
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compileModule } from './oracle.js';
 import { allKindsModule } from './testing/all-kinds-module.js';
 import { emitModule, emitGlslModule } from '../index.js';

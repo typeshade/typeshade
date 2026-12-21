@@ -1,4 +1,4 @@
-// Why: Prettier cannot parse a decorated top-level function, so *.shade.ts is prettierignored and this pass covers shader source.
+// Why: the formatter cannot parse a decorated top-level function, so *.shade.ts is in the `ignorePatterns` of the `[fmt]` section of bunfig.toml and this pass covers shader source.
 import ts from 'typescript';
 
 export type SemicolonResult =

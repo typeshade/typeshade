@@ -6,11 +6,20 @@ export interface UniformBlockSpelling {
   readonly member: string;
 }
 
+function isBareBlockElem(type: ShaderType): boolean {
+  return (
+    (type.kind === 'vec' && type.elem !== 'bool') ||
+    (type.kind === 'mat' && isBareBlockType(type)) ||
+    type.kind === 'struct'
+  );
+}
+
 export function isBareBlockType(type: ShaderType): boolean {
   return (
     (type.kind === 'scalar' && type.scalar !== 'bool') ||
     (type.kind === 'vec' && type.elem !== 'bool') ||
-    (type.kind === 'mat' && type.elem === 'f32' && type.rows !== 2)
+    (type.kind === 'mat' && type.elem === 'f32' && type.rows !== 2) ||
+    (type.kind === 'array' && type.size !== undefined && isBareBlockElem(type.elem))
   );
 }
 
@@ -40,7 +49,9 @@ export function planUniformBlocks(
       (b) =>
         b.space === 'uniform' &&
         b.owner !== 'host' &&
-        (['scalar', 'vec', 'mat', 'f64'].includes(b.type.kind) || isModuleOwnedStructUniform(b)),
+        (['scalar', 'vec', 'mat', 'f64'].includes(b.type.kind) ||
+          isBareBlockType(b.type) ||
+          isModuleOwnedStructUniform(b)),
     )
     .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
   for (const b of owned) {

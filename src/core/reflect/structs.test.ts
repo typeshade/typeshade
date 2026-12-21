@@ -1,5 +1,5 @@
 // Verifies: Rule 6.8, Rule 11.10 (docs/language-design.md; traced in reqs/).
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from '../../compiler/ts/compile.js';
 import {
   arrayT,
@@ -141,7 +141,7 @@ describe('reflect().structs lists both layouts where they differ (#2162)', () =>
 
   it('equals the layout of `uniforms` for a struct that a uniform binding names', () => {
     expect(r.uniforms).toHaveLength(1);
-    expect(r.uniforms[0]).toEqual(params.uniform);
+    expect<unknown>(r.uniforms[0]).toEqual(params.uniform);
   });
 
   it('equals the layout of `storage` for a struct that a storage binding names', () => {
@@ -152,7 +152,7 @@ declare const params: storage<Params>;
 `;
     const s = reflect(moduleOf(storageSource));
     expect(s.storage).toHaveLength(1);
-    expect(s.storage[0]).toEqual(s.structs[0]!.storage);
+    expect<unknown>(s.storage[0]).toEqual(s.structs[0]!.storage);
     expect(s.storage[0]!.size).toBe(160);
   });
 

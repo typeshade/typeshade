@@ -1,6 +1,6 @@
 // Verifies: Rule 1.7, Rule 6.6, Rule 6.7, Rule 8.1, Rule 8.22 (docs/language-design.md; traced in reqs/).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -129,7 +129,7 @@ describe('the editor reads a refused stage call as the constant it is (change 01
 describe('the id of a builtin<"…", T> type reads as a decorator argument does', () => {
   it('hovers with the builtin documentation', () => {
     const hover = open().getHover('a.ts', at('"vertex_index"', 3));
-    expect(hover?.contents).toContain('`vertex_index`');
+    expect(hover?.contents).toContain('(builtin value) "vertex_index": u32');
   });
 
   it("completes the ids of the attribute's stage only", () => {

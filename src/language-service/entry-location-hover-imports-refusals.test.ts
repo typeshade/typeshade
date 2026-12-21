@@ -1,6 +1,6 @@
 // Verifies: Rule 6.6 (docs/language-design.md; traced in reqs/).
 
-import { expect, describe, it } from 'vitest';
+import { expect, describe, it } from 'bun:test';
 import type ts from 'typescript';
 import { relatedSitesOf } from '../compiler/ts/diagnostic.js';
 import { reflect } from '../core/reflect.js';
@@ -75,14 +75,14 @@ export interface FsIn {
     ]);
     expect(reflected(files, B, 'fs', 'inputs', 'n')).toBeUndefined();
     expect(hover(files, A, 'v.n', 2)).toBe(
-      withLine('(property) FsIn.n: vec3<f32>', 'value between stages at @location(1)'),
+      withLine('(property) FsIn.n: vec3', 'value between stages at @location(1)'),
     );
-    expect(hover(files, B, 'v.n', 2)).toBe(bare('(property) FsIn.n: vec3<f32>'));
+    expect(hover(files, B, 'v.n', 2)).toBe(bare('(property) FsIn.n: vec3'));
     const code = refusalCodeOf(files, B, IO, 'n:');
     expect(code).toBe('TS8010');
     expect(hover(files, IO, 'n:')).toBe(
       lines(
-        '(property) FsIn.n: vec3<f32>',
+        '(property) FsIn.n: vec3',
         'value between stages at @location(1) in a.shade.ts',
         `no location in b.shade.ts (${code})`,
       ),
@@ -90,12 +90,12 @@ export interface FsIn {
     expect(reflected(files, A, 'fs', 'inputs', 'uv')).toBe(0);
     expect(reflected(files, B, 'fs', 'inputs', 'uv')).toBe(0);
     expect(hover(files, IO, 'uv:')).toBe(
-      withLine('(property) FsIn.uv: vec2<f32>', 'value between stages at @location(0)'),
+      withLine('(property) FsIn.uv: vec2', 'value between stages at @location(0)'),
     );
     const service = opened(files);
     service.closeDocument(A);
     expect(hoverAt(service, IO, files[IO]!, 'n:')).toBe(
-      lines('(property) FsIn.n: vec3<f32>', 'no location in b.shade.ts (TS8010)'),
+      lines('(property) FsIn.n: vec3', 'no location in b.shade.ts (TS8010)'),
     );
     service.closeDocument(B);
     expect(hoverAt(service, IO, files[IO]!, 'n:')).toBe(bare('(property) FsIn.n: vec3'));
@@ -148,7 +148,7 @@ export function fs(): vec4 {
     }
     expect(hover(files, IO, 'n:')).toBe(
       lines(
-        '(property) FsIn.n: vec3<f32>',
+        '(property) FsIn.n: vec3',
         'no location in a.shade.ts (TS8010)',
         'no location in b.shade.ts (TS8010)',
       ),
@@ -163,7 +163,7 @@ export function fs(): vec4 {
       ),
     );
     expect(hover(files, IO, 'uv:')).toBe(
-      withLine('(property) FsIn.uv: vec2<f32>', 'value between stages at @location(0)'),
+      withLine('(property) FsIn.uv: vec2', 'value between stages at @location(0)'),
     );
   });
   it('two programs that agree on the number: the declaring file says what the field is in both', () => {
@@ -203,16 +203,13 @@ export function fs(v: V): vec4 {
     expect(reflected(files, A, 'vs', 'inputs', 'p')).toBe(0);
     expect(reflected(files, B, 'fs', 'inputs', 'p')).toBe(0);
     expect(hover(files, A, 'a.p', 2)).toBe(
-      withLine('(property) V.p: vec4<f32>', 'vertex attribute at @location(0)'),
+      withLine('(property) V.p: vec4', 'vertex attribute at @location(0)'),
     );
     expect(hover(files, B, 'v.p', 2)).toBe(
-      withLine('(property) V.p: vec4<f32>', 'value between stages at @location(0)'),
+      withLine('(property) V.p: vec4', 'value between stages at @location(0)'),
     );
     expect(hover(files, IO, 'p:')).toBe(
-      withLine(
-        '(property) V.p: vec4<f32>',
-        'vertex attribute and value between stages at @location(0)',
-      ),
+      withLine('(property) V.p: vec4', 'vertex attribute and value between stages at @location(0)'),
     );
   });
   it('a fragment input no vertex result names (TS8010): no number, and the declaring file names the refusal', () => {
@@ -243,13 +240,13 @@ export function fs(v: FsIn): vec4 {
       'TS8010 "FsIn.n" has no location and the vertex results give "n" none: write location<n, T> on it.',
     ]);
     expect(reflected(files, MAIN, 'fs', 'inputs', 'n')).toBeUndefined();
-    expect(hover(files, MAIN, 'v.n', 2)).toBe(bare('(property) FsIn.n: vec3<f32>'));
+    expect(hover(files, MAIN, 'v.n', 2)).toBe(bare('(property) FsIn.n: vec3'));
     expect(refusalCodeOf(files, MAIN, IO, 'n:')).toBe('TS8010');
     expect(hover(files, IO, 'n:')).toBe(
-      lines('(property) FsIn.n: vec3<f32>', 'no location in main.shade.ts (TS8010)'),
+      lines('(property) FsIn.n: vec3', 'no location in main.shade.ts (TS8010)'),
     );
     expect(reflected(files, MAIN, 'fs', 'inputs', 'uv')).toBe(0);
-    const uv = withLine('(property) FsIn.uv: vec2<f32>', 'value between stages at @location(0)');
+    const uv = withLine('(property) FsIn.uv: vec2', 'value between stages at @location(0)');
     expect(hover(files, MAIN, 'v.uv', 2)).toBe(uv);
     expect(hover(files, IO, 'uv:')).toBe(uv);
   });
@@ -276,13 +273,10 @@ export function fs(): vec4 {
     expect(messagesOf(files, MAIN)).toEqual([]);
     for (const e of reflect(compiled(files, MAIN).module).entries)
       expect([...e.io.inputs, ...e.io.outputs].map((f) => f.name)).toEqual(['_ret']);
-    expect(hover(files, MAIN, 'p.a', 2)).toBe(bare('(property) Pair.a: vec2<f32>'));
-    expect(hover(files, IO, 'a:')).toBe(bare('(property) Pair.a: vec2<f32>'));
+    expect(hover(files, MAIN, 'p.a', 2)).toBe(bare('(property) Pair.a: vec2'));
+    expect(hover(files, IO, 'a:')).toBe(bare('(property) Pair.a: vec2'));
     expect(compiled(files, MAIN).wgsl).toContain('  @location(3) b: vec2<f32>,');
-    const b = withLine(
-      '(property) Pair.b: vec2<f32>',
-      'user-defined input or output at @location(3)',
-    );
+    const b = withLine('(property) Pair.b: vec2', 'user-defined input or output at @location(3)');
     expect(hover(files, MAIN, 'p.b', 2)).toBe(b);
     expect(hover(files, IO, 'b:')).toBe(b);
   });

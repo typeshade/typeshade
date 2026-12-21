@@ -1,5 +1,5 @@
 import { keepHelpers } from '../../testing/keep-helpers.js';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import {
   module,
   fn,

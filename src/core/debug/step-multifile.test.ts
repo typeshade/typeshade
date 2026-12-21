@@ -10,7 +10,7 @@
 // invisible: a breakpoint in the wrong file arms nothing, and a frame naming the wrong file
 // sends an editor to the wrong line of the wrong document.
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from '../../compiler/ts/compile.js';
 import type { ModuleDecl } from '../ir/nodes.js';
 import { startDebugSession, type DebugBreakpoint } from '../../debug/session.js';

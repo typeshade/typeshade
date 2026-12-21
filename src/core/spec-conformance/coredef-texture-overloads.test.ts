@@ -34,7 +34,7 @@
 // this repository. They are kept verbatim so a row here can be matched against the issue
 // that filed it; `core.def:N` is Tint's intrinsic table, of which
 // `src/core/spec-conformance/fixtures/` holds the checked-in texture and stage slices.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -551,7 +551,8 @@ describe('every SUPPORTED texture row is typed by both halves as core.def types 
   it('sees a disagreement when one is there: a textureLoad declared to return an f32 vector', () => {
     // The shape of the drift this guards against: a declaration that forgot the element. An
     // integer texture's load must then be named, and the float one beside it must not.
-    const decl = 'tex: texture_2d<E>,\n  coord: TexelCoord2,\n  level: number,\n): Vec4OfElem<E>';
+    const decl =
+      'texture: texture_2d<E>,\n  coords: TexelCoord2,\n  level: number,\n): Vec4OfElem<E>';
     expect(SHADE_DTS).toContain(decl);
     const doctored = SHADE_DTS.replace(decl, decl.replace('Vec4OfElem<E>', 'vec4'));
     const row = ROWS.find(

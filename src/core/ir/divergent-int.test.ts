@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { module, fn, abs, dot, vec3uT, vec3iT, vec3fT, u32T, i32T } from './index.js';
 import { emitModule } from '../backends/wgsl.js';
 import { emitGlslModule } from '../backends/glsl.js';

@@ -1,6 +1,6 @@
 // Verifies: Rule 6.6, Rule 6.8, Rule 8.2 (docs/language-design.md; traced in reqs/).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from './compile.js';
 import { reflect } from '../../core/reflect.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
@@ -33,8 +33,8 @@ const editorSays = (source: string): Said[] => {
   }));
 };
 const bothSay = (source: string, expected: readonly Said[]): void => {
-  expect(compilerSays(source)).toEqual(expected);
-  expect(editorSays(source)).toEqual(expected);
+  expect<unknown>(compilerSays(source)).toEqual(expected);
+  expect<unknown>(editorSays(source)).toEqual(expected);
 };
 const error = (code: string, message: string, at: string): Said => ({
   category: 'error',

@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { enumU32, matchEnum, matchExpr, fn, module, f32, f32T, u32T } from './index.js';
 import { emitModule } from '../backends/wgsl.js';
 import { compileModule } from '../oracle.js';

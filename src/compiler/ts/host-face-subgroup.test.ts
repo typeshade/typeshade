@@ -1,12 +1,14 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'bun:test';
+import { mock } from 'bun:test';
+import * as wgslModule from '../../core/backends/wgsl.js';
 import { hostFace } from './host-face.js';
 
-vi.mock('../../core/backends/wgsl.js', async (original) => {
-  const real = await original<typeof import('../../core/backends/wgsl.js')>();
+const wgslReal = { ...wgslModule };
+mock.module('../../core/backends/wgsl.js', () => {
   return {
-    ...real,
-    emitModule: (...args: Parameters<typeof real.emitModule>) => {
-      const text = real.emitModule(...args);
+    ...wgslReal,
+    emitModule: (...args: Parameters<typeof wgslReal.emitModule>) => {
+      const text = wgslReal.emitModule(...args);
       if (text.includes('enable subgroups;')) throw new Error('the subgroup text did not emit');
       return text;
     },

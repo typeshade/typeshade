@@ -1,5 +1,5 @@
 // Verifies: Rule 5.1, Rule 7.5 (docs/language-design.md; traced in reqs/).
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { bothHalves, bothRefuse, bothTake } from '../../../../testing/both-halves.js';
 
 const counter = (start: string, bound = 'n: u32'): string =>

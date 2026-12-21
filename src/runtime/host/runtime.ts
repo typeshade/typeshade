@@ -3,7 +3,8 @@
 import type { ConsoleEvent } from '../../core/console.js';
 import { printConsole } from '../../core/console-print.js';
 
-export { createCodegenRuntime } from '../../core/cpu-codegen-full-runtime.js';
+export { createCodegenRuntime, withFullTables } from '../../core/cpu-codegen-full-runtime.js';
+export { cpuForm } from '../../core/cpu-form.js';
 export { createHostRuntime } from '../../core/cpu-codegen-host-runtime.js';
 export { type CodegenRuntime } from '../../core/cpu-codegen-runtime.js';
 export { callCompute } from './entry-program.js';
@@ -24,6 +25,7 @@ export {
   type KernelLoop,
 } from '../../core/host-kernel.js';
 export { callMadeKernel } from '../../core/host-kernel-made.js';
+export { siteWanted, siteWantedFor } from '../../core/host-kernel/site-wanted.js';
 export { configure } from '../../core/resident.js';
 export type { Pack } from '../../core/manifest-types.js';
 export type { Texture } from '../resources.js';

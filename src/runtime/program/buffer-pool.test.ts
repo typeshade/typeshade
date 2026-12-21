@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import type { RhiBuffer, RhiDevice } from '../../rhi/rhi.js';
 import { packModule } from '../../compiler/ts/pack.js';
 import { bothTake } from '../../testing/both-halves.js';

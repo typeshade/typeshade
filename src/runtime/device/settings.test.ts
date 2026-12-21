@@ -1,6 +1,6 @@
 // Verifies: Rule 12.5.
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { readSettings } from './settings.js';
 import type { DeviceOptions } from './types.js';
 

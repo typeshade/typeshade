@@ -898,15 +898,11 @@ vec3 NamekScene_render(NamekScene self_, vec3 ro, vec3 rd, float pixA, float lin
     vec3 _i16a1 = NamekScene_calcNormal(self_, p);
     float _i16a3 = march.hit.y;
     float _i16a4 = march.hit.x;
-    Ship _i16a7 = self_.ship;
-    NamekTrees _i16a8 = self_.trees;
-    ShipDetails _i16a9 = self_.details;
-    Lettering _i16a10 = self_.lettering;
     float _i16_aa = (((0.7 * pixA) * _i16a4) / max(dot(_i16a1, (-rd)), 0.3));
     float _i16_lw = ((0.5 * lineA) * _i16a4);
     float _i16_lightAmount = smoothstep(-0.02, 0.02, dot(_i16a1, LIG));
     if ((_i16_lightAmount > 0.0)) {
-      _i16_lightAmount *= ShipMaterial_celShadow((p + (_i16a1 * 0.004)), LIG, _i16a7, _i16a8);
+      _i16_lightAmount *= ShipMaterial_celShadow((p + (_i16a1 * 0.004)), LIG, self_.ship, self_.trees);
     }
     vec3 _cse1 = vec3(1.0);
     vec3 _i16_lit = mix(SHADE, _cse1, _i16_lightAmount);
@@ -961,15 +957,15 @@ vec3 NamekScene_render(NamekScene self_, vec3 ro, vec3 rd, float pixA, float lin
       vec2 _i16_caps = (vec2(((_i16_longitude - CAPS_LON) * cos(CAPS_LAT)), (_i16_latitude - CAPS_LAT)) / CAPS_H);
       float _i16_index = floor(((_i16_caps.x / ADV) + 3.5));
       if ((((abs(_i16_caps.y) < 0.6) && (_i16_index >= 0.0)) && (_i16_index < 7.0))) {
-        _i16_ink = (1.0 - _smoothstep_f32(_gv1, _i16_aa, (CAPS_H * Lettering_glyph(_i16a10, vec2((_i16_caps.x - ((_i16_index - 3.0) * ADV)), _i16_caps.y), _f2i(_i16_index)))));
+        _i16_ink = (1.0 - _smoothstep_f32(_gv1, _i16_aa, (CAPS_H * Lettering_glyph(self_.lettering, vec2((_i16_caps.x - ((_i16_index - 3.0) * ADV)), _i16_caps.y), _f2i(_i16_index)))));
       }
       vec2 _i16_corp = (vec2(((_i16_longitude - CORP_LON) * cos(CORP_LAT)), (_i16_latitude - CORP_LAT)) / CORP_H);
       _i16_index = floor(((_i16_corp.x / ADV) + 2.5));
       if ((((abs(_i16_corp.y) < 0.6) && (_i16_index >= 0.0)) && (_i16_index < 5.0))) {
         int _i16_glyphId = ((_i16_index < 0.5) ? 0 : ((_i16_index < 1.5) ? 7 : ((_i16_index < 2.5) ? 8 : ((_i16_index < 3.5) ? 2 : 9))));
-        _i16_ink = max(_i16_ink, (1.0 - _smoothstep_f32(_gv1, _i16_aa, (CORP_H * Lettering_glyph(_i16a10, vec2((_i16_corp.x - ((_i16_index - 2.0) * ADV)), _i16_corp.y), _i16_glyphId)))));
+        _i16_ink = max(_i16_ink, (1.0 - _smoothstep_f32(_gv1, _i16_aa, (CORP_H * Lettering_glyph(self_.lettering, vec2((_i16_corp.x - ((_i16_index - 2.0) * ADV)), _i16_corp.y), _i16_glyphId)))));
       }
-      _i16_col = mix(_i16_col, INK, max(_i16_ink, ((1.0 - _i16_dark) * ShipDetails_scuffInk(_i16a9, p, _i16a4, lineA, _i16_aa))));
+      _i16_col = mix(_i16_col, INK, max(_i16_ink, ((1.0 - _i16_dark) * ShipDetails_scuffInk(self_.details, p, _i16a4, lineA, _i16_aa))));
     } else if ((_i16a3 < 1.5)) {
       float _i16_dy = abs((p.y - RING_Y));
       _i16_col = (HULL * _i16_lit);
@@ -1004,24 +1000,24 @@ vec3 NamekScene_render(NamekScene self_, vec3 ro, vec3 rd, float pixA, float lin
     } else if ((_i16a3 < 8.5)) {
       _i16_col = (TRUNK * _i16_lit);
     } else if ((_i16a3 < 9.5)) {
-      float _i22_firstDistance = length((p.xz - _i16a8.first.position));
-      float _i22_secondDistance = length((p.xz - _i16a8.second.position));
+      float _i22_firstDistance = length((p.xz - self_.trees.first.position));
+      float _i22_secondDistance = length((p.xz - self_.trees.second.position));
       NamekTree _sel1;
       if ((_i22_firstDistance < _i22_secondDistance)) {
-        _sel1 = _i16a8.first;
+        _sel1 = self_.trees.first;
       } else {
-        _sel1 = _i16a8.second;
+        _sel1 = self_.trees.second;
       }
       NamekTree _i22_spec5_returned = _sel1;
       vec3 _i16_normal = normalize((p - vec3(_i22_spec5_returned.position.x, (GROUND + _i22_spec5_returned.height), _i22_spec5_returned.position.y)));
       float _i16_k = (dot(normalize((_i16_normal + (0.5 * _i16a1))), LIG) + (0.15 * (Noise_value(((_i16_normal.xy * 9.0) + (_i16_normal.z * 5.0))) - 0.5)));
-      _i16_col = mix((LEAF * vec3(0.72, 0.78, 0.9)), LEAF, (smoothstep(0.0, 0.04, _i16_k) * ShipMaterial_celShadow((p + (_i16a1 * 0.01)), LIG, _i16a7, _i16a8)));
+      _i16_col = mix((LEAF * vec3(0.72, 0.78, 0.9)), LEAF, (smoothstep(0.0, 0.04, _i16_k) * ShipMaterial_celShadow((p + (_i16a1 * 0.01)), LIG, self_.ship, self_.trees)));
       _i16_col = mix(_i16_col, LEAF_HI, smoothstep(0.55, 0.59, _i16_k));
     } else if ((_i16a3 < 10.5)) {
       PolarResult _i16_legFrame = SDF_polarY(atan(p.x, p.z), length(p.xz), p.y, 4.0, LEG_LON);
-      vec3 _i16_local = Ship_flapHome(_i16a7, _i16_legFrame.point);
+      vec3 _i16_local = Ship_flapHome(self_.ship, _i16_legFrame.point);
       vec2 _i16_rotated = SDF_rotate(_i16_local.xz, ((-LEG_LON) - ((0.5 * PI) * _i16_legFrame.index)));
-      _i16_col = mix((HULL * _i16_lit), INK, ShipDetails_scuffInk(_i16a9, vec3(_i16_rotated.x, _i16_local.y, _i16_rotated.y), _i16a4, lineA, _i16_aa));
+      _i16_col = mix((HULL * _i16_lit), INK, ShipDetails_scuffInk(self_.details, vec3(_i16_rotated.x, _i16_local.y, _i16_rotated.y), _i16a4, lineA, _i16_aa));
     } else if ((_i16a3 < 11.5)) {
       _i16_col = mix(_cse0, (HULL * _i16_lit), _smoothstep_f32((-_i16_aa), _i16_aa, ((length(p) - 1.0) + FLAP_T)));
     } else {
@@ -1030,8 +1026,6 @@ vec3 NamekScene_render(NamekScene self_, vec3 ro, vec3 rd, float pixA, float lin
     col = _i16_col;
     frontT = march.hit.x;
   } else if ((terrainT > 0.0)) {
-    Ship _i19a5 = self_.ship;
-    NamekTrees _i19a6 = self_.trees;
     vec3 _sel2;
     if ((length(_gv0.xz) > MESA_R)) {
       _sel2 = Terrain_normal(_gv0.xz, terrainT);
@@ -1087,7 +1081,7 @@ vec3 NamekScene_render(NamekScene self_, vec3 ro, vec3 rd, float pixA, float lin
     _i19_col = mix(_i19_col, _i19_strata, smoothstep(0.35, 0.55, (1.0 - _i19_normal.y)));
     float _i19_lightAmount = smoothstep(-0.05, 0.2, dot(_i19_normal, LIG));
     if ((_i19_radius < 12.0)) {
-      _i19_lightAmount *= ShipMaterial_celShadow((_gv0 + (_i19_normal * 0.02)), LIG, _i19a5, _i19a6);
+      _i19_lightAmount *= ShipMaterial_celShadow((_gv0 + (_i19_normal * 0.02)), LIG, self_.ship, self_.trees);
     }
     _i19_col *= mix((SHADE * 0.95), vec3(1.0), _i19_lightAmount);
     vec3 _i19ret = mix(_i19_col, HAZE, (1.0 - exp((-0.012 * terrainT))));
@@ -1141,9 +1135,7 @@ void main() {
   NamekTrees _i21_self_2 = NamekTrees(NamekTree(vec2(1.86, 0.83), 0.65, 0.15), NamekTree(vec2(-5.9, -4.4), 1.9, 0.38));
   NamekTree _cse0 = NamekTree(vec2(0.0, 0.0), 0.0, 0.0);
   NamekScene _i21_self_ = NamekScene(_i21_self_1, _i21_self_2, ShipDetails(Ship(0.0), NamekTrees(_cse0, _cse0)), Lettering(0.0));
-  Ship _i21_a0 = _i21_self_.ship;
-  NamekTrees _i21_a1 = _i21_self_.trees;
-  ShipDetails _i21_self_3 = ShipDetails(_i21_a0, _i21_a1);
+  ShipDetails _i21_self_3 = ShipDetails(_i21_self_.ship, _i21_self_.trees);
   _i21_self_.details = _i21_self_3;
   Lettering _i21_self_4 = Lettering(SW);
   _i21_self_.lettering = _i21_self_4;

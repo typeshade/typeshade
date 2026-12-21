@@ -37,6 +37,13 @@ export interface HostFaceOptions {
    *  tier awaits that module before its first program of the module, so a page on WebGPU never
    *  loads it (change 0183). Absent, the GLSL stays in the generated module. */
   readonly glModule?: string | undefined;
+  /** The specifier the generated module imports its CPU-tier form from: the body of each entry
+   *  and each loop, which only a CPU call runs. The CPU tier awaits that module before its first
+   *  call of the module, so a page on a GPU tier never loads it, and a bundler that splits keeps
+   *  the CPU runtime out of the first load (change 0195). The host form, which every tier needs,
+   *  stays in the generated module. Absent, or with a list of `tiers` that leaves out the CPU
+   *  tier, the form stays in the generated module or is left out. */
+  readonly cpuModule?: string | undefined;
   /** Write every shader text of the face and of its manifest through `minifyShaderText`: no
    *  comment, and a space only where two tokens would merge (change 0187). The Vite plugin sets
    *  it in a build and the bake of the prebuilt faces sets it; `vite dev` and `tshc` leave it
@@ -65,6 +72,8 @@ export interface HostFace {
   readonly code?: string;
   /** The JavaScript of the module `glModule` names, present when `code` imports it. */
   readonly gl?: string;
+  /** The JavaScript of the module `cpuModule` names, present when `code` imports it. */
+  readonly cpu?: string;
   /** Every file the compile read, the module first: what a bundler watches, so an edit to a
    *  file the module imports rebuilds it. */
   readonly files: readonly string[];

@@ -1,6 +1,7 @@
 import type { DeclaredSymbol } from '../../compiler/ts/symbols.js';
 import type { ShaderType } from '../../core/ir/types.js';
 import { wgslType } from '../../core/backends/wgsl.js';
+import { spellVectorOrMatrix } from './vector-spelling.js';
 import { optionalInner, optionalAbsence } from '../../compiler/ts/optional.js';
 import {
   collectionKeyOf,
@@ -28,15 +29,13 @@ export function spellShaderType(t: ShaderType, struct: StructNames = (name) => n
     const key = members === undefined ? t.key : keyTypeText(members);
     return t.value === undefined ? `Set<${key}>` : `Map<${key}, ${spell(t.value)}>`;
   }
+  const vectorOrMatrix = spellVectorOrMatrix(t);
+  if (vectorOrMatrix !== undefined) return vectorOrMatrix;
   switch (t.kind) {
     case 'struct':
       return struct(t.name);
     case 'f64':
       return 'f64';
-    case 'vec64':
-      return `vec${t.n}<f64>`;
-    case 'mat':
-      return t.elem === 'f64' ? `mat${t.cols}x${t.rows}<f64>` : wgslType(t);
     case 'array':
       return t.size !== undefined
         ? `array<${spell(t.elem)}, ${t.size}>`

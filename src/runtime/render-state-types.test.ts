@@ -5,7 +5,7 @@
 //
 // Verifies: Rule 11.11.
 
-import { describe, expectTypeOf, it } from 'vitest';
+import { describe, expectTypeOf, it } from 'bun:test';
 import type { CompareFunction, Program, RenderPipeline, RenderState } from './program.js';
 import type { StencilFaceState, StencilOperation, StencilState } from '../runtime.js';
 import type { SamplerOptions } from './resources.js';

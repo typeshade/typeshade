@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { COMPRESSION_FEATURES as CALL_FEATURES } from '../../core/host-entry/request-device.js';
 import { COMPRESSED_FORMATS, COMPRESSION_FEATURES, compressedFormatOf } from './formats.js';
 

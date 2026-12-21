@@ -2,7 +2,7 @@
 
 import ts from 'typescript';
 import type { BindingDecl, StructDecl } from '../../core/ir/nodes.js';
-import { structT, type ShaderType } from '../../core/ir/types.js';
+import { structT } from '../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { mapTsTypeToShaderType, HANDLE_TYPE_NAMES, writesRefusedType } from './type-map.js';
 import { atomicWithin } from './lower/atomics.js';
@@ -13,18 +13,15 @@ import { refuseOptionalAt, type StructLookup } from './optional.js';
 import { isOverrideType } from './overrides.js';
 import { TS_CODES } from './codes.js';
 import { makeDiagnostic } from './diagnostic.js';
-import {
-  classDeclarationIn,
-  classInFile,
-  exportedByList,
-  hostResourceOf,
-} from './host-resource.js';
+import { exportedByList } from './host-resource.js';
 import { checkHostShareable } from './bindings/host-shareable.js';
+import { accessOptionGoneText, callArgsText, parseOptions } from './bindings/call-options.js';
+import { readStorageAccess, type StorageBufferAccess } from './bindings/storage-access-mode.js';
+import { unwrapGroup } from './bindings/group-type.js';
+import { refuseJaggedArray } from './bindings/jagged-array.js';
+import { refuseReservedFields } from './bindings/reserved-fields.js';
 
-// Why: WGSL gives a storage buffer read and read_write only; `write` is a storage texture's.
-export const STORAGE_BUFFER_ACCESS = ['read', 'read_write'] as const;
-
-export type StorageBufferAccess = (typeof STORAGE_BUFFER_ACCESS)[number];
+export { STORAGE_BUFFER_ACCESS, type StorageBufferAccess } from './bindings/storage-access-mode.js';
 
 export function isResourceCall(expr: ts.Expression): expr is ts.CallExpression {
   return (
@@ -44,7 +41,8 @@ export function collectBindings(
   const out: BindingDecl[] = [];
   const byName = new Map(structs.map((s) => [s.name, s]));
   structsHere = (n) => byName.get(n);
-  let next = firstBinding;
+  const next = new Map<number, number>();
+  const nextIn = (group: number): number => next.get(group) ?? firstBinding;
   const listed = exportedByList(sourceFile);
   const exported = new Map<BindingDecl, string>();
   for (const stmt of sourceFile.statements) {
@@ -63,7 +61,7 @@ export function collectBindings(
           isConst,
           sourceFile,
           diagnostics,
-          next,
+          nextIn,
         );
         if (b) {
           checkHostShareable(b, byName, sourceFile, decl, diagnostics);
@@ -76,7 +74,7 @@ export function collectBindings(
             type: b.type,
             mutable: b.access === 'read_write',
           });
-          next = Math.max(next, b.binding + 1);
+          next.set(b.group, Math.max(nextIn(b.group), b.binding + 1));
         }
         continue;
       }
@@ -86,7 +84,31 @@ export function collectBindings(
         if (op.operator === ts.SyntaxKind.UniqueKeyword) continue;
       }
       if (declared && decl.type) {
-        const b = fromType(decl.name.text, decl.type, isConst, sourceFile, diagnostics, next);
+        const grouped = unwrapGroup(decl.name.text, decl.type, sourceFile, diagnostics);
+        if (grouped === 'refused') continue;
+        const type = grouped?.type ?? decl.type;
+        if (grouped !== undefined && isOverrideType(type)) {
+          diagnostics.push(
+            makeDiagnostic(
+              sourceFile,
+              decl.type,
+              'group<G, T> does not mark an override. An override has no bind group.',
+              TS_CODES.UNKNOWN_TYPE,
+            ),
+          );
+          continue;
+        }
+        const group = grouped?.group ?? 0;
+        const b = fromType(
+          decl.name.text,
+          type,
+          isConst,
+          sourceFile,
+          diagnostics,
+          nextIn(group),
+          group,
+          grouped !== undefined,
+        );
         if (b) {
           checkHostShareable(b, byName, sourceFile, decl.type, diagnostics);
           out.push(b);
@@ -98,7 +120,7 @@ export function collectBindings(
             type: b.type,
             mutable: b.access === 'read_write',
           });
-          next = Math.max(next, b.binding + 1);
+          next.set(b.group, Math.max(nextIn(b.group), b.binding + 1));
         }
       }
     }
@@ -145,75 +167,6 @@ export function collectBindings(
   return out;
 }
 
-const ACCESSOR_OWN = ['set'];
-const UNIFORM_OWN = ['set', 'needsUpdate', 'dispose'];
-
-function fieldDeclaration(
-  sourceFile: ts.SourceFile,
-  struct: string,
-  field: string,
-): { readonly cls: string; readonly node: ts.Node } | undefined {
-  const seen = new Set<string>();
-  for (let name: string | undefined = struct; name !== undefined && !seen.has(name);) {
-    seen.add(name);
-    const decl = classDeclarationIn(sourceFile, name);
-    if (decl === undefined) return undefined;
-    const m = decl.members.find(
-      (x): x is ts.PropertyDeclaration =>
-        ts.isPropertyDeclaration(x) && x.name.getText(sourceFile) === field,
-    );
-    if (m !== undefined) return { cls: name, node: m.name };
-    const base = decl.heritageClauses?.find((h) => h.token === ts.SyntaxKind.ExtendsKeyword)
-      ?.types[0]?.expression;
-    name = base !== undefined && ts.isIdentifier(base) ? base.text : undefined;
-  }
-  return undefined;
-}
-
-function refuseReservedFields(
-  exported: readonly (readonly [BindingDecl, string])[],
-  structs: ReadonlyMap<string, StructDecl>,
-  sourceFile: ts.SourceFile,
-  diagnostics: TsCompilerDiagnostic[],
-): void {
-  if (exported.length === 0) return;
-  const classOf = classInFile(sourceFile, structs);
-  const reported = new Set<string>();
-  for (const [binding, as] of exported) {
-    const r = hostResourceOf(binding, classOf);
-    if (r.kind !== 'resource') continue;
-    const host = `${r.resource}<${r.cls}>`;
-    const seen = new Set<string>();
-    const walk = (s: ShaderType, own: readonly string[]): void => {
-      if (s.kind === 'array') return walk(s.elem, ACCESSOR_OWN);
-      if (s.kind !== 'struct' || seen.has(s.name)) return;
-      seen.add(s.name);
-      const decl = structs.get(s.name);
-      if (decl === undefined) return;
-      for (const f of decl.fields) {
-        if (!own.includes(f.name)) {
-          walk(f.type, ACCESSOR_OWN);
-          continue;
-        }
-        const at = fieldDeclaration(sourceFile, s.name, f.name);
-        const shown = at?.cls ?? authorTypeText(s);
-        const key = `${shown}.${f.name}`;
-        if (reported.has(key)) continue;
-        reported.add(key);
-        diagnostics.push(
-          makeDiagnostic(
-            sourceFile,
-            at?.node,
-            `"${key}" is named like the host accessor's own ${f.name === 'needsUpdate' ? 'property' : 'method'} "${f.name}": "${as}" is a binding the module exports, a ${host} in the host, whose fields are properties of that accessor. Rename the field (Rule 6.1).`,
-            TS_CODES.HOST_RESERVED_FIELD,
-          ),
-        );
-      }
-    };
-    walk(r.struct, r.resource === 'Uniform' ? UNIFORM_OWN : ACCESSOR_OWN);
-  }
-}
-
 let structsHere: StructLookup = () => undefined;
 
 function fromType(
@@ -223,6 +176,8 @@ function fromType(
   sourceFile: ts.SourceFile,
   diagnostics: TsCompilerDiagnostic[],
   autoBinding: number,
+  group: number,
+  groupWritten: boolean,
 ): BindingDecl | undefined {
   if (!ts.isTypeReferenceNode(type) || !ts.isIdentifier(type.typeName)) {
     diagnostics.push(
@@ -244,7 +199,7 @@ function fromType(
       );
       return undefined;
     }
-    return { group: 0, binding: autoBinding, name, space: 'uniform', type: handle };
+    return { group, binding: autoBinding, name, space: 'uniform', type: handle };
   }
   if (kind !== 'uniform' && kind !== 'storage') {
     diagnostics.push(
@@ -280,16 +235,16 @@ function fromType(
   }
   if (!isConst) {
     const innerText = inner.getText(sourceFile);
+    const written =
+      kind === 'storage'
+        ? `storage<${innerText}, "${access ?? 'read_write'}">`
+        : `uniform<${innerText}>`;
     diagnostics.push(
       diag(
         sourceFile,
         type,
         `"${name}" is a ${kind} binding, and a binding is declared const: write ` +
-          `"declare const ${name}: ${
-            kind === 'storage'
-              ? `storage<${innerText}, "${access ?? 'read_write'}">`
-              : `uniform<${innerText}>`
-          }". ` +
+          `"declare const ${name}: ${groupWritten ? `group<${group}, ${written}>` : written}". ` +
           (kind === 'storage'
             ? `A storage binding's access mode is its second type argument, not the ` +
               `declaration keyword.`
@@ -323,7 +278,7 @@ function fromType(
     recordRecoveredBinding(sourceFile, name);
     return undefined;
   }
-  if (refuseJaggedArray(mapped, inner, sourceFile, diagnostics)) {
+  if (refuseJaggedArray(mapped, inner, sourceFile, diagnostics, structsHere)) {
     recordRecoveredBinding(sourceFile, name);
     return undefined;
   }
@@ -359,7 +314,7 @@ function fromType(
     return undefined;
   }
   return {
-    group: 0,
+    group,
     binding: autoBinding,
     name,
     space: kind === 'storage' ? 'storage' : 'uniform',
@@ -374,7 +329,7 @@ function fromCall(
   isConst: boolean,
   sourceFile: ts.SourceFile,
   diagnostics: TsCompilerDiagnostic[],
-  autoBinding: number,
+  nextBindingIn: (group: number) => number,
 ): BindingDecl | undefined {
   const kind = ts.isIdentifier(call.expression) ? call.expression.text : '';
   const typeArg = call.typeArguments?.[0];
@@ -407,7 +362,7 @@ function fromCall(
     recordRecoveredBinding(sourceFile, name);
     return undefined;
   }
-  if (refuseJaggedArray(type, typeArg, sourceFile, diagnostics)) {
+  if (refuseJaggedArray(type, typeArg, sourceFile, diagnostics, structsHere)) {
     recordRecoveredBinding(sourceFile, name);
     return undefined;
   }
@@ -432,7 +387,7 @@ function fromCall(
     return undefined;
   }
   let group = 0;
-  let binding = autoBinding;
+  let binding: number | undefined;
   let access: StorageBufferAccess | undefined;
   if (kind === 'storage') {
     access = readStorageAccess(call.typeArguments?.[1], sourceFile, diagnostics, name);
@@ -464,146 +419,25 @@ function fromCall(
       .map((prop) => prop.getText(sourceFile))
       .join(', ');
     if (opt.access !== undefined) {
-      const args = keptOptions === '' ? '' : `{ ${keptOptions} }`;
-      const typeText = typeArg.getText(sourceFile);
-      const word =
-        opt.accessWord !== undefined && isStorageBufferAccess(opt.accessWord)
-          ? opt.accessWord
-          : 'read_write';
-      diagnostics.push(
-        diag(
-          sourceFile,
-          opt.access,
-          kind === 'storage'
-            ? `The { access } option is gone: a storage binding's access mode is its second ` +
-                `type argument. Write "const ${name} = storage<${typeText}, ` +
-                `\"${word}\">(${args})".`
-            : `The { access } option is gone, and a uniform buffer is read-only: it has no ` +
-                `access mode to ask for. Write "const ${name} = uniform<${typeText}>(${args})".`,
-        ),
+      const text = accessOptionGoneText(
+        kind,
+        name,
+        typeArg.getText(sourceFile),
+        keptOptions,
+        opt.accessWord,
       );
+      diagnostics.push(diag(sourceFile, opt.access, text));
     }
   }
   recordCallFormBinding(sourceFile, name, callArgsText(call, sourceFile, keptOptions));
-  return { group, binding, name, space: kind === 'storage' ? 'storage' : 'uniform', access, type };
-}
-
-function callArgsText(
-  call: ts.CallExpression,
-  sourceFile: ts.SourceFile,
-  keptOptions: string | undefined,
-): string {
-  if (keptOptions !== undefined) return keptOptions === '' ? '()' : `({ ${keptOptions} })`;
-  return `(${call.arguments.map((a) => a.getText(sourceFile)).join(', ')})`;
-}
-
-function parseOptions(obj: ts.ObjectLiteralExpression): {
-  group?: number;
-  binding?: number;
-  access?: ts.ObjectLiteralElementLike;
-  accessWord?: string;
-} {
-  const out: {
-    group?: number;
-    binding?: number;
-    access?: ts.ObjectLiteralElementLike;
-    accessWord?: string;
-  } = {};
-  for (const prop of obj.properties) {
-    if (!ts.isPropertyAssignment(prop) || !ts.isIdentifier(prop.name)) continue;
-    const key = prop.name.text;
-    if ((key === 'group' || key === 'binding') && ts.isNumericLiteral(prop.initializer)) {
-      out[key] = Number(prop.initializer.text);
-    }
-    if (key === 'access') {
-      out.access = prop;
-      if (ts.isStringLiteral(prop.initializer)) out.accessWord = prop.initializer.text;
-    }
-  }
-  return out;
-}
-
-function readStorageAccess(
-  accessArg: ts.TypeNode | undefined,
-  sourceFile: ts.SourceFile,
-  diagnostics: TsCompilerDiagnostic[],
-  name: string,
-): StorageBufferAccess {
-  if (accessArg === undefined) return inferredStorageAccess(sourceFile, name);
-  const written =
-    ts.isLiteralTypeNode(accessArg) && ts.isStringLiteral(accessArg.literal)
-      ? accessArg.literal.text
-      : undefined;
-  if (written !== undefined && isStorageBufferAccess(written)) return written;
-  const got = accessArg.getText(sourceFile);
-  diagnostics.push(
-    makeDiagnostic(
-      sourceFile,
-      accessArg,
-      `storage<T, Access> Access is ${STORAGE_BUFFER_ACCESS.map((w) => `"${w}"`).join(' or ')}; ` +
-        `got ${got}.` +
-        (written === 'write'
-          ? ` A storage BUFFER has no write-only mode; that is a storage texture's, ` +
-            `texture_storage_2d<Format, "write">.`
-          : ''),
-      TS_CODES.UNKNOWN_TYPE,
-    ),
-  );
-  return 'read_write';
-}
-
-function isStorageBufferAccess(word: string): word is StorageBufferAccess {
-  return (STORAGE_BUFFER_ACCESS as readonly string[]).includes(word);
-}
-
-function jaggedWithin(
-  t: ShaderType | undefined,
-  structs: StructLookup,
-  seen: Set<string> = new Set(),
-): { readonly holder: ShaderType; readonly row: ShaderType; readonly path: string } | undefined {
-  if (t === undefined) return undefined;
-  if (t.kind === 'array') {
-    if (t.elem.kind === 'array' && t.elem.size === undefined)
-      return { holder: t, row: t.elem, path: '[i]' };
-    const w = jaggedWithin(t.elem, structs, seen);
-    return w === undefined ? undefined : { ...w, path: `[i]${w.path}` };
-  }
-  if (t.kind === 'struct') {
-    if (seen.has(t.name)) return undefined;
-    seen.add(t.name);
-    for (const f of structs(t.name)?.fields ?? []) {
-      const w = jaggedWithin(f.type, structs, seen);
-      if (w !== undefined) return { ...w, path: `.${f.name}${w.path}` };
-    }
-  }
-  return undefined;
-}
-
-function refuseJaggedArray(
-  type: ShaderType | undefined,
-  node: ts.Node,
-  sourceFile: ts.SourceFile,
-  diagnostics: TsCompilerDiagnostic[],
-): boolean {
-  const within = jaggedWithin(type, structsHere);
-  if (within === undefined || type === undefined) return false;
-  const row = within.row.kind === 'array' ? within.row.elem : within.row;
-  const field = within.path.replace(/\[i\]$/, '').replace(/^\./, '');
-  const subject =
-    field === ''
-      ? `"${authorTypeText(type)}" is`
-      : `"${authorTypeText(type)}" holds "${field}: ${authorTypeText(within.holder)}",`;
-  diagnostics.push(
-    makeDiagnostic(
-      sourceFile,
-      node,
-      `${subject} a list of lists of no fixed length, and an array's element has a fixed size ` +
-        `(WGSL). Hold the rows flat: the values in one array<${authorTypeText(row)}> and each ` +
-        `row's first index in an array<u32> of offsets, read as "values[offsets[r] + k]".`,
-      TS_CODES.UNKNOWN_TYPE,
-    ),
-  );
-  return true;
+  return {
+    group,
+    binding: binding ?? nextBindingIn(group),
+    name,
+    space: kind === 'storage' ? 'storage' : 'uniform',
+    access,
+    type,
+  };
 }
 
 function diag(sourceFile: ts.SourceFile, node: ts.Node, message: string): TsCompilerDiagnostic {

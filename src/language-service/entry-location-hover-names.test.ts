@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { expect, it } from 'bun:test';
 import { createTypeshadeLanguageService } from './service.js';
 
 const IO = '/p/io.shade.ts';
@@ -32,7 +32,7 @@ it('two programs whose paths no shorter text tells apart are each named by the w
   const hover = service.getHover(IO, service.positionAt(IO, IO_TEXT.indexOf('uv:')))?.contents;
   expect(hover).toBe(
     [
-      '```ts\n(property) VsIn.uv: vec2<f32>\n```',
+      '```ts\n(property) VsIn.uv: vec2\n```',
       `vertex attribute at @location(2) in ${first}`,
       `vertex attribute at @location(1) in ${second}`,
     ].join('\n\n'),

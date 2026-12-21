@@ -1,6 +1,6 @@
 // Verifies: Rule 8.19 (docs/language-design.md; traced in reqs/).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from './compile.js';
 import { migrateSource } from '../../cli/migrate.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
@@ -106,7 +106,7 @@ ${VS_OUT}
     expect(editorErrorsOf(after)).toEqual([]);
     expect(compile(after).wgsl).toBe(compile(example).wgsl);
     expect(compile(after).glsl).toEqual(compile(example).glsl);
-    expect(hoverAt(after, 'function fs', 9)).toContain('fs(p: vec4<f32>): Color');
+    expect(hoverAt(after, 'function fs', 9)).toContain('fs(p: vec4): Color');
     const frame = `"use typeshade";
 interface Frame { steps: i32; depth: i32 }
 declare const frame: uniform<Frame>;

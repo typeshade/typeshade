@@ -4,264 +4,264 @@ import { renderJSDoc } from './type-docs.js';
 
 export const TEXTURE_SAMPLING_DTS = `${renderJSDoc(docOf(FUNCTION_DOCS, 'textureSampleCompare'))}
 declare function textureSampleCompare(
-  tex: texture_depth_2d,
-  smp: sampler_comparison,
-  uv: vec2,
-  ref: number,
+  texture: texture_depth_2d,
+  sampler: sampler_comparison,
+  coords: vec2,
+  depth_ref: number,
 ): f32
 ${renderJSDoc(docOf(FUNCTION_DOCS, 'textureSampleCompare'))}
 declare function textureSampleCompare(
-  tex: texture_depth_2d_array,
-  smp: sampler_comparison,
-  uv: vec2,
-  layer: number,
-  ref: number,
+  texture: texture_depth_2d_array,
+  sampler: sampler_comparison,
+  coords: vec2,
+  array_index: number,
+  depth_ref: number,
 ): f32
 ${renderJSDoc(docOf(FUNCTION_DOCS, 'textureSampleCompareLevel'))}
 declare function textureSampleCompareLevel(
-  tex: texture_depth_2d,
-  smp: sampler_comparison,
-  uv: vec2,
-  ref: number,
+  texture: texture_depth_2d,
+  sampler: sampler_comparison,
+  coords: vec2,
+  depth_ref: number,
 ): f32
 ${renderJSDoc(docOf(FUNCTION_DOCS, 'textureSampleCompareLevel'))}
 declare function textureSampleCompareLevel(
-  tex: texture_depth_2d_array,
-  smp: sampler_comparison,
-  uv: vec2,
-  layer: number,
-  ref: number,
+  texture: texture_depth_2d_array,
+  sampler: sampler_comparison,
+  coords: vec2,
+  array_index: number,
+  depth_ref: number,
 ): f32
 ${renderJSDoc(docOf(FUNCTION_DOCS, 'textureSampleCompare'))}
 declare function textureSampleCompare(
-  tex: texture_depth_cube,
-  smp: sampler_comparison,
-  dir: vec3,
-  ref: number,
+  texture: texture_depth_cube,
+  sampler: sampler_comparison,
+  coords: vec3,
+  depth_ref: number,
 ): f32
 ${renderJSDoc(docOf(FUNCTION_DOCS, 'textureSampleCompareLevel'))}
 declare function textureSampleCompareLevel(
-  tex: texture_depth_cube,
-  smp: sampler_comparison,
-  dir: vec3,
-  ref: number,
+  texture: texture_depth_cube,
+  sampler: sampler_comparison,
+  coords: vec3,
+  depth_ref: number,
 ): f32
 ${renderJSDoc(docOf(FUNCTION_DOCS, 'textureSampleCompare'))}
 declare function textureSampleCompare(
-  tex: texture_depth_cube_array,
-  smp: sampler_comparison,
-  dir: vec3,
-  layer: number,
-  ref: number,
+  texture: texture_depth_cube_array,
+  sampler: sampler_comparison,
+  coords: vec3,
+  array_index: number,
+  depth_ref: number,
 ): f32
 ${renderJSDoc(docOf(FUNCTION_DOCS, 'textureSampleCompareLevel'))}
 declare function textureSampleCompareLevel(
-  tex: texture_depth_cube_array,
-  smp: sampler_comparison,
-  dir: vec3,
-  layer: number,
-  ref: number,
+  texture: texture_depth_cube_array,
+  sampler: sampler_comparison,
+  coords: vec3,
+  array_index: number,
+  depth_ref: number,
 ): f32
 ${renderJSDoc(docOf(FUNCTION_DOCS, 'textureGather'))}
 declare function textureGather<E extends TextureElem = f32>(
   component: number,
-  tex: texture_2d<E>,
-  smp: sampler,
-  uv: vec2,
+  texture: texture_2d<E>,
+  sampler: sampler,
+  coords: vec2,
 ): Vec4OfElem<E>
 ${renderJSDoc(docOf(FUNCTION_DOCS, 'textureGather'))}
 declare function textureGather<E extends TextureElem = f32>(
   component: number,
-  tex: texture_2d_array<E>,
-  smp: sampler,
-  uv: vec2,
-  layer: number,
+  texture: texture_2d_array<E>,
+  sampler: sampler,
+  coords: vec2,
+  array_index: number,
 ): Vec4OfElem<E>
 ${renderJSDoc(docOf(FUNCTION_DOCS, 'textureGather'))}
 declare function textureGather<E extends TextureElem = f32>(
   component: number,
-  tex: texture_cube<E>,
-  smp: sampler,
-  dir: vec3,
+  texture: texture_cube<E>,
+  sampler: sampler,
+  coords: vec3,
 ): Vec4OfElem<E>
 ${renderJSDoc(docOf(FUNCTION_DOCS, 'textureGather'))}
 declare function textureGather<E extends TextureElem = f32>(
   component: number,
-  tex: texture_cube_array<E>,
-  smp: sampler,
-  dir: vec3,
-  layer: number,
+  texture: texture_cube_array<E>,
+  sampler: sampler,
+  coords: vec3,
+  array_index: number,
 ): Vec4OfElem<E>
 ${renderJSDoc(docOf(FUNCTION_DOCS, 'textureGather'))}
-declare function textureGather(tex: texture_depth_2d, smp: sampler, uv: vec2): vec4
+declare function textureGather(texture: texture_depth_2d, sampler: sampler, coords: vec2): vec4
 ${renderJSDoc(docOf(FUNCTION_DOCS, 'textureGather'))}
-declare function textureGather(tex: texture_depth_2d_array, smp: sampler, uv: vec2, layer: number): vec4
+declare function textureGather(texture: texture_depth_2d_array, sampler: sampler, coords: vec2, array_index: number): vec4
 ${renderJSDoc(docOf(FUNCTION_DOCS, 'textureGather'))}
-declare function textureGather(tex: texture_depth_cube, smp: sampler, dir: vec3): vec4
+declare function textureGather(texture: texture_depth_cube, sampler: sampler, coords: vec3): vec4
 ${renderJSDoc(docOf(FUNCTION_DOCS, 'textureGather'))}
-declare function textureGather(tex: texture_depth_cube_array, smp: sampler, dir: vec3, layer: number): vec4
+declare function textureGather(texture: texture_depth_cube_array, sampler: sampler, coords: vec3, array_index: number): vec4
 ${renderJSDoc(docOf(FUNCTION_DOCS, 'textureGatherCompare'))}
 declare function textureGatherCompare(
-  tex: texture_depth_2d,
-  smp: sampler_comparison,
-  uv: vec2,
-  ref: number,
+  texture: texture_depth_2d,
+  sampler: sampler_comparison,
+  coords: vec2,
+  depth_ref: number,
 ): vec4
 ${renderJSDoc(docOf(FUNCTION_DOCS, 'textureGatherCompare'))}
 declare function textureGatherCompare(
-  tex: texture_depth_2d_array,
-  smp: sampler_comparison,
-  uv: vec2,
-  layer: number,
-  ref: number,
+  texture: texture_depth_2d_array,
+  sampler: sampler_comparison,
+  coords: vec2,
+  array_index: number,
+  depth_ref: number,
 ): vec4
 ${renderJSDoc(docOf(FUNCTION_DOCS, 'textureGatherCompare'))}
 declare function textureGatherCompare(
-  tex: texture_depth_cube,
-  smp: sampler_comparison,
-  dir: vec3,
-  ref: number,
+  texture: texture_depth_cube,
+  sampler: sampler_comparison,
+  coords: vec3,
+  depth_ref: number,
 ): vec4
 ${renderJSDoc(docOf(FUNCTION_DOCS, 'textureGatherCompare'))}
 declare function textureGatherCompare(
-  tex: texture_depth_cube_array,
-  smp: sampler_comparison,
-  dir: vec3,
-  layer: number,
-  ref: number,
+  texture: texture_depth_cube_array,
+  sampler: sampler_comparison,
+  coords: vec3,
+  array_index: number,
+  depth_ref: number,
 ): vec4
 ${renderJSDoc(docOf(FUNCTION_DOCS, 'textureSample'))}
-declare function textureSample(tex: texture_2d<f32>, smp: sampler, uv: vec2): vec4
+declare function textureSample(texture: texture_2d<f32>, sampler: sampler, coords: vec2): vec4
 ${renderJSDoc(docOf(FUNCTION_DOCS, 'textureSample'))}
 declare function textureSample(
-  tex: texture_2d_array<f32>,
-  smp: sampler,
-  uv: vec2,
-  layer: number,
+  texture: texture_2d_array<f32>,
+  sampler: sampler,
+  coords: vec2,
+  array_index: number,
 ): vec4
 ${renderJSDoc(docOf(FUNCTION_DOCS, 'textureSample'))}
-declare function textureSample(tex: texture_cube<f32>, smp: sampler, dir: vec3): vec4
+declare function textureSample(texture: texture_cube<f32>, sampler: sampler, coords: vec3): vec4
 ${renderJSDoc(docOf(FUNCTION_DOCS, 'textureSample'))}
-declare function textureSample(tex: texture_3d<f32>, smp: sampler, coord: vec3): vec4
+declare function textureSample(texture: texture_3d<f32>, sampler: sampler, coords: vec3): vec4
 ${renderJSDoc(docOf(FUNCTION_DOCS, 'textureSample'))}
-declare function textureSample(tex: texture_1d<f32>, smp: sampler, coord: number): vec4
+declare function textureSample(texture: texture_1d<f32>, sampler: sampler, coords: number): vec4
 ${renderJSDoc(docOf(FUNCTION_DOCS, 'textureSample'))}
 declare function textureSample(
-  tex: texture_cube_array<f32>,
-  smp: sampler,
-  dir: vec3,
-  layer: number,
+  texture: texture_cube_array<f32>,
+  sampler: sampler,
+  coords: vec3,
+  array_index: number,
 ): vec4
 ${renderJSDoc(docOf(FUNCTION_DOCS, 'textureSampleLevel'))}
 declare function textureSampleLevel(
-  tex: texture_2d<f32>,
-  smp: sampler,
-  uv: vec2,
+  texture: texture_2d<f32>,
+  sampler: sampler,
+  coords: vec2,
   level: number,
 ): vec4
 ${renderJSDoc(docOf(FUNCTION_DOCS, 'textureSampleLevel'))}
 declare function textureSampleLevel(
-  tex: texture_2d_array<f32>,
-  smp: sampler,
-  uv: vec2,
-  layer: number,
+  texture: texture_2d_array<f32>,
+  sampler: sampler,
+  coords: vec2,
+  array_index: number,
   level: number,
 ): vec4
 ${renderJSDoc(docOf(FUNCTION_DOCS, 'textureSampleLevel'))}
 declare function textureSampleLevel(
-  tex: texture_cube<f32>,
-  smp: sampler,
-  dir: vec3,
+  texture: texture_cube<f32>,
+  sampler: sampler,
+  coords: vec3,
   level: number,
 ): vec4
 ${renderJSDoc(docOf(FUNCTION_DOCS, 'textureSampleLevel'))}
 declare function textureSampleLevel(
-  tex: texture_3d<f32>,
-  smp: sampler,
-  coord: vec3,
+  texture: texture_3d<f32>,
+  sampler: sampler,
+  coords: vec3,
   level: number,
 ): vec4
 ${renderJSDoc(docOf(FUNCTION_DOCS, 'textureSampleLevel'))}
-declare function textureSampleLevel(tex: texture_1d<f32>, smp: sampler, coord: number, level: number): vec4
+declare function textureSampleLevel(texture: texture_1d<f32>, sampler: sampler, coords: number, level: number): vec4
 ${renderJSDoc(docOf(FUNCTION_DOCS, 'textureSampleLevel'))}
 declare function textureSampleLevel(
-  tex: texture_cube_array<f32>,
-  smp: sampler,
-  dir: vec3,
-  layer: number,
+  texture: texture_cube_array<f32>,
+  sampler: sampler,
+  coords: vec3,
+  array_index: number,
   level: number,
 ): vec4
 ${renderJSDoc(docOf(FUNCTION_DOCS, 'textureSampleBias'))}
-declare function textureSampleBias(tex: texture_2d<f32>, smp: sampler, uv: vec2, bias: number): vec4
+declare function textureSampleBias(texture: texture_2d<f32>, sampler: sampler, coords: vec2, bias: number): vec4
 ${renderJSDoc(docOf(FUNCTION_DOCS, 'textureSampleBias'))}
 declare function textureSampleBias(
-  tex: texture_2d_array<f32>,
-  smp: sampler,
-  uv: vec2,
-  layer: number,
+  texture: texture_2d_array<f32>,
+  sampler: sampler,
+  coords: vec2,
+  array_index: number,
   bias: number,
 ): vec4
 ${renderJSDoc(docOf(FUNCTION_DOCS, 'textureSampleBias'))}
 declare function textureSampleBias(
-  tex: texture_cube<f32>,
-  smp: sampler,
-  dir: vec3,
+  texture: texture_cube<f32>,
+  sampler: sampler,
+  coords: vec3,
   bias: number,
 ): vec4
 ${renderJSDoc(docOf(FUNCTION_DOCS, 'textureSampleBias'))}
 declare function textureSampleBias(
-  tex: texture_3d<f32>,
-  smp: sampler,
-  coord: vec3,
+  texture: texture_3d<f32>,
+  sampler: sampler,
+  coords: vec3,
   bias: number,
 ): vec4
 ${renderJSDoc(docOf(FUNCTION_DOCS, 'textureSampleBias'))}
 declare function textureSampleBias(
-  tex: texture_cube_array<f32>,
-  smp: sampler,
-  dir: vec3,
-  layer: number,
+  texture: texture_cube_array<f32>,
+  sampler: sampler,
+  coords: vec3,
+  array_index: number,
   bias: number,
 ): vec4
 ${renderJSDoc(docOf(FUNCTION_DOCS, 'textureSampleGrad'))}
 declare function textureSampleGrad(
-  tex: texture_2d<f32>,
-  smp: sampler,
-  uv: vec2,
+  texture: texture_2d<f32>,
+  sampler: sampler,
+  coords: vec2,
   ddx: vec2,
   ddy: vec2,
 ): vec4
 ${renderJSDoc(docOf(FUNCTION_DOCS, 'textureSampleGrad'))}
 declare function textureSampleGrad(
-  tex: texture_2d_array<f32>,
-  smp: sampler,
-  uv: vec2,
-  layer: number,
+  texture: texture_2d_array<f32>,
+  sampler: sampler,
+  coords: vec2,
+  array_index: number,
   ddx: vec2,
   ddy: vec2,
 ): vec4
 ${renderJSDoc(docOf(FUNCTION_DOCS, 'textureSampleGrad'))}
 declare function textureSampleGrad(
-  tex: texture_cube<f32>,
-  smp: sampler,
-  dir: vec3,
+  texture: texture_cube<f32>,
+  sampler: sampler,
+  coords: vec3,
   ddx: vec3,
   ddy: vec3,
 ): vec4
 ${renderJSDoc(docOf(FUNCTION_DOCS, 'textureSampleGrad'))}
 declare function textureSampleGrad(
-  tex: texture_3d<f32>,
-  smp: sampler,
-  coord: vec3,
+  texture: texture_3d<f32>,
+  sampler: sampler,
+  coords: vec3,
   ddx: vec3,
   ddy: vec3,
 ): vec4
 ${renderJSDoc(docOf(FUNCTION_DOCS, 'textureSampleGrad'))}
 declare function textureSampleGrad(
-  tex: texture_cube_array<f32>,
-  smp: sampler,
-  dir: vec3,
-  layer: number,
+  texture: texture_cube_array<f32>,
+  sampler: sampler,
+  coords: vec3,
+  array_index: number,
   ddx: vec3,
   ddy: vec3,
 ): vec4

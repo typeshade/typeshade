@@ -3,7 +3,7 @@
 // `copyLimits` reads a `GPUSupportedLimits`-shaped object whose attributes sit on its prototype,
 // as WebIDL makes them, and returns a frozen record keyed by WebGPU's names.
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { copyLimits, deriveLimits } from './limits.js';
 
 /** An object shaped like `GPUSupportedLimits`: its attributes are accessors on the prototype. */
@@ -89,6 +89,31 @@ describe('deriveLimits (change 0051, the derivation table)', () => {
       maxComputeWorkgroupSizeY: 4,
       maxComputeWorkgroupSizeZ: 1,
       maxComputeInvocationsPerWorkgroup: 32,
+    });
+  });
+
+  it('derives maxBindGroups from the highest group an entry reaches (change 0190)', () => {
+    const grouped = (group: number) =>
+      computePack([
+        { name: 'frame', group: 0, binding: 0, kind: 'uniform-buffer' },
+        { name: 'obj', group, binding: 0, kind: 'uniform-buffer' },
+      ]);
+    expect(deriveLimits([grouped(1)], false)).toMatchObject({ maxBindGroups: 2 });
+    expect(deriveLimits([grouped(3)], false)).toMatchObject({ maxBindGroups: 4 });
+    const only = computePack([{ name: 'obj', group: 3, binding: 0, kind: 'uniform-buffer' }]);
+    expect(deriveLimits([only], false)).toMatchObject({
+      maxBindGroups: 4,
+      maxBindingsPerBindGroup: 1,
+    });
+  });
+
+  it('puts the console buffer in group 0 of a program that uses group 1 only (change 0190)', () => {
+    const only = computePack([{ name: 'obj', group: 1, binding: 0, kind: 'uniform-buffer' }], {
+      console: {},
+    });
+    expect(deriveLimits([only], false)).toMatchObject({
+      maxBindGroups: 2,
+      maxStorageBuffersPerShaderStage: 1,
     });
   });
 

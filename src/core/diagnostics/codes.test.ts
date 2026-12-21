@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { CODES } from './codes.js';
 
 describe('diagnostic code catalogue', () => {
@@ -7,7 +7,7 @@ describe('diagnostic code catalogue', () => {
   it('every key is a well-formed SD#### code matching its entry', () => {
     for (const [key, def] of entries) {
       expect(key).toMatch(/^SD\d{4}$/);
-      expect(def.code).toBe(key);
+      expect<unknown>(def.code).toBe(key);
     }
   });
 

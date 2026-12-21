@@ -4,7 +4,7 @@
 // function the pass could not see, taken for pure, and dropped. Measured before the fix: the
 // emitted `main_k` body was empty.
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from '../../compiler/ts/compile.js';
 import {
   SYNC_WRITE,

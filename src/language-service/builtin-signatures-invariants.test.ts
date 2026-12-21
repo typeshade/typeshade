@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { OVERLAID_COREDEF } from '../core/builtins/overlay.js';
 import { generatedOverloads, overloadOf } from './builtin-signatures.js';
 import { createTypeshadeLanguageService } from './service.js';
@@ -9,12 +9,16 @@ describe('generated overload parameter names', () => {
 
   it('never leaves a placeholder name p0, p1, … in a signature', () => {
     expect(all.length).toBeGreaterThan(100);
-    expect(all.filter((signature) => /[(,] ?p\d+:/.test(signature))).toEqual([]);
+    expect(all.filter((signature) => /[(,] ?p\d+[?:]/.test(signature))).toEqual([]);
   });
 
-  it('names the parameters of a row that gives none a0, a1, … in order', () => {
-    expect(overloads.get('clamp')?.[0]).toContain('(a0: V, a1: V, a2: V)');
-    expect(overloads.get('abs')?.[1]).toContain('(a0: P0)');
+  it('gives a parameter the name of its row, or else the name of the table of parameter names', () => {
+    expect(overloads.get('clamp')?.[0]).toContain('(x: V, low: V, high: V)');
+    expect(overloads.get('abs')?.[1]).toContain('<X extends number>(x: X)');
+  });
+
+  it('keeps no a0, a1, … name and no P0, P1, … type parameter in a signature', () => {
+    expect(all.filter((signature) => /\ba\d+:|\bP\d+\b/.test(signature))).toEqual([]);
   });
 
   it('names the location and value parameters of an atomic and the array of arrayLength', () => {
@@ -40,7 +44,8 @@ describe('generatedOverloads order', () => {
       }
     }
     expect([...generated.keys()]).toEqual([...expected.keys()]);
-    for (const [name, overloads] of generated) expect(overloads).toEqual(expected.get(name));
+    for (const [name, overloads] of generated)
+      expect<unknown>(overloads).toEqual(expected.get(name));
     expect([...generated.values()].some((overloads) => overloads.length > 1)).toBe(true);
   });
 });

@@ -13,7 +13,7 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { ALL_STORAGE_TEXTURE_FORMATS } from '../ir/types.js';
 import {
   GLSL_ES300_BUILTIN_FUNCTIONS,

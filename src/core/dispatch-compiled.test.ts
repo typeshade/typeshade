@@ -5,7 +5,7 @@
 // loop, and goes through the compiled function; an entry that reaches a barrier, directly or
 // through a helper, still runs in lockstep and still refuses a divergent barrier.
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from '../compiler/ts/compile.js';
 import { compileModule, type CpuModule } from './oracle.js';
 import { compileModuleJs } from './cpu-codegen.js';

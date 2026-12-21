@@ -1,5 +1,5 @@
 // Verifies: Rule 7.10, Rule 8.18, Rule 8.19, Rule 8.21, Rule 12.7 (docs/language-design.md; traced in reqs/).
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from './compile.js';
 import { compileModule } from '../../core/oracle.js';
 import { compileModuleJs } from '../../core/cpu-codegen.js';
@@ -43,9 +43,9 @@ function bothAccept(source: string): ReturnType<typeof compile> {
 }
 
 function bothRefuse(source: string, sentences: readonly string[]): void {
-  expect(errorsOf(source)).toEqual(sentences);
+  expect<unknown>(errorsOf(source)).toEqual(sentences);
   const editor = editorOf(source);
-  expect(editorCompilerSentences(source)).toEqual(sentences);
+  expect<unknown>(editorCompilerSentences(source)).toEqual(sentences);
   expect(editor.filter((d) => /^typescript (18048|2532) /.test(d))).toEqual([]);
 }
 
@@ -101,8 +101,8 @@ describe('each allowed position holds an optional of each element kind (Rule 7.1
       { x: 1, y: 1 },
     ],
     [
-      'mat2x2<f32>',
-      'mat2x2<f32>',
+      'mat2x2',
+      'mat2x2',
       'mat2(k, 0., 0., k)',
       '_opt_mat2x2_f32_',
       '(opt(uv.x)?.[0] ?? vec2(0.)).x',
@@ -990,7 +990,7 @@ export function count(xs: array<f32 | undefined, 3>): i32 { let n: i32 = 0; for 
     expect(emitModuleAt(r.module, 'O1')).toContain('select(0.0, xs[i].value, xs[i].present)');
     expect(r.wgsl).not.toMatch(/_flow\d+_arg\[/);
     const run = cpu(r);
-    expect(run('fill', 1)).toEqual([present(1), absent(0), present(2)]);
+    expect<unknown>(run('fill', 1)).toEqual([present(1), absent(0), present(2)]);
     const xs = [present(1), absent(0), present(2)] as unknown as CpuValue;
     expect(run('sum', xs)).toBe(3);
     expect(run('count', xs)).toBe(2);
@@ -1028,7 +1028,7 @@ export function read(h: Hit): f32 { return (h.n?.x ?? 0.) + (h.k ?? 0.); }`,
     expect(service.getDiagnostics(uri)).toEqual([]);
     const hover = (needle: string): string =>
       service.getHover(uri, service.positionAt(uri, source.indexOf(needle)))?.contents ?? '';
-    expect(hover('n: vec2 | undefined;')).toContain('Hit.n: vec2<f32> | undefined');
+    expect(hover('n: vec2 | undefined;')).toContain('Hit.n: vec2 | undefined');
     expect(hover('k?: f32;')).toMatch(/Hit\.k\??: f32( \| undefined)?/);
   });
 });

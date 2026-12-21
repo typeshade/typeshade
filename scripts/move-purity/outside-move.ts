@@ -29,9 +29,9 @@ const CHECKS_PATTERNS: readonly RegExp[] = [
   /^scripts\/move-purity\.ts$/,
   /^\.github\//,
   /^scripts\/[^/]*-policy\.ts$/,
-  /^vitest\.config\.ts$/,
+  /^bunfig\.toml$/,
+  /^scripts\/test-groups\.ts$/,
   /^tsconfig[^/]*\.json$/,
-  /^eslint\.config\.mjs$/,
   /^package\.json$/,
 ];
 

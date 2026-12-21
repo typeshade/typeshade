@@ -1,6 +1,6 @@
 // Verifies: Rule 12.5, Rule 12.7 (docs/language-design.md; traced in reqs/).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from './compile.js';
 import { checkDocuments } from '../../language-service/check.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
@@ -30,7 +30,7 @@ function paired(source: string, other: Readonly<Record<string, string>> = {}) {
       length,
     }),
   );
-  expect(
+  expect<unknown>(
     checked.diagnostics.map(({ file, code, severity, message, offset, length }) => ({
       file,
       code,
@@ -44,7 +44,7 @@ function paired(source: string, other: Readonly<Record<string, string>> = {}) {
   for (const [uri, text] of Object.entries(files)) service.openDocument(uri, text);
   try {
     for (const file of Object.keys(files)) {
-      expect(
+      expect<unknown>(
         service.getDiagnostics(file).map(({ code, severity, message, span }) => ({
           file,
           code,

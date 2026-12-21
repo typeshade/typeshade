@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { ALPHA, BETA, USE_TYPESHADE, exported, tree } from './core/testing/move-purity-fixtures.js';
 import { checkMove, formatReport } from '../scripts/move-purity.js';
 

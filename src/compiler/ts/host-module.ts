@@ -6,10 +6,12 @@ import { isMadeParam, madeOf } from '../../core/kernel-made-face.js';
 import { type Pack } from '../../core/manifest.js';
 import { hostContentReads } from './host-content-access.js';
 import type { HostFaceOptions } from './host-face/contracts.js';
+import { splitForms, type FormPart } from './host-face/cpu-split.js';
 import { holdsCpuTier } from './host-face/tiers.js';
 import type { HostFill } from './host-face/param-fill.js';
 import { type ClassExport, type FaceExport, type MemberCall } from './host-face-contracts.js';
 import { compactExport, compactPack, compactText } from './compact-shader-text.js';
+import { cpuModuleText } from './host-module-cpu.js';
 import { glLoaderLines, glModuleText, jsonWithGlsl, splitGlsl } from './host-module-gl.js';
 import { REASON, baseClass, exportIdentifier, header, isRefused } from './host-face-shared.js';
 
@@ -30,21 +32,29 @@ export interface ModuleExtras {
   readonly glScope?: string | undefined;
   readonly compact?: boolean | undefined;
   readonly cpu?: boolean | undefined;
+  readonly cpuModule?: string | undefined;
+  readonly cpuNames?: ReadonlySet<string> | undefined;
 }
 
-export function moduleExtras(options: HostFaceOptions, log: ConsoleLog | undefined): ModuleExtras {
+export function moduleExtras(
+  options: HostFaceOptions,
+  log: ConsoleLog | undefined,
+  cpuNames?: ReadonlySet<string>,
+): ModuleExtras {
   return {
     log,
     glModule: options.glModule,
     glScope: options.origin ?? options.fileName,
     compact: options.compact === true && options.ir !== true,
     cpu: holdsCpuTier(options.tiers),
+    cpuModule: options.cpuModule,
+    cpuNames,
   };
 }
 
 const LIBM_TABLE_USE = /\$\.L\b|\$\.B\[("(?:[^"\\]|\\.)*")\]/g;
 
-function runtimeOf(gen: ReturnType<typeof generateModuleJs>, cpu: boolean | undefined): string {
+function runtimeOf(gen: FormPart, cpu: boolean | undefined): string {
   if (cpu !== false) return 'createCodegenRuntime';
   for (const m of `${gen.decls.join('\n')}\n${gen.fns.join('\n')}`.matchAll(LIBM_TABLE_USE))
     if (m[1] === undefined || !HOST_BUILTINS.has(JSON.parse(m[1]) as string))
@@ -61,8 +71,8 @@ export function moduleText(
   plainWgslInteger: string | undefined,
   plainPack: Pack,
   contentReads: ReturnType<typeof hostContentReads>,
-  { log, glModule, glScope, compact, cpu }: ModuleExtras = {},
-): { readonly code: string; readonly gl?: string } {
+  { log, glModule, glScope, compact, cpu, cpuModule, cpuNames }: ModuleExtras = {},
+): { readonly code: string; readonly gl?: string; readonly cpu?: string } {
   const unsplit = compact === true ? readable.map(compactExport) : readable;
   const wgsl = compact === true ? compactText(plainWgsl) : plainWgsl;
   const wgslInteger =
@@ -78,6 +88,15 @@ export function moduleText(
   const constTable = consts.map((e) => `${q(e.const)}: ${gen.constIds.get(e.const)}`).join(', ');
   const hasPrivates = gen.fns.some((f) => f.startsWith('"$initPrivates"'));
   const specializes = pack.overrides.length !== 0 && exports.some((e) => e.kind === 'compute');
+  const splitCpu = cpuModule !== undefined && cpuNames !== undefined && cpuNames.size > 0;
+  const form = splitCpu
+    ? splitForms(
+        gen,
+        cpuNames,
+        consts.map((e) => gen.constIds.get(e.const)!),
+      )
+    : undefined;
+  const hostForm = form?.host ?? gen;
   const classes = exports.filter((e): e is FaceExport & { kind: 'class' } => e.kind === 'class');
   const outOf = classes.length > 0 ? 'fromShaderIn' : 'fromShader';
   const protos = classes.length > 0 ? ', __ts_P' : '';
@@ -87,10 +106,10 @@ export function moduleText(
     ...(specializes
       ? ['function __ts_cpu(__ts_overrides) {', 'return (function ($) {']
       : [`const ${MOD} = /*#__PURE__*/ (function ($) {`]),
-    ...gen.decls,
-    `$.F = {\n${gen.fns.join(',\n')}\n};`,
-    `return { F: $.F, C: { ${constTable} }, $: $${specializes ? ', specialize: __ts_cpu' : ''} };`,
-    `})(/*#__PURE__*/ ${RT}.${runtimeOf(gen, cpu)}({ consoleSink: ${RT}.hostConsole${specializes ? ', overrides: __ts_overrides' : ''} }));`,
+    ...hostForm.decls,
+    `$.F = {\n${hostForm.fns.join(',\n')}\n};`,
+    `return { F: $.F, C: { ${constTable} }, $: $${splitCpu ? `, load: ${RT}.cpuForm($, () => import(${q(cpuModule)}))` : ''}${specializes ? ', specialize: __ts_cpu' : ''} };`,
+    `})(/*#__PURE__*/ ${RT}.${runtimeOf(hostForm, splitCpu ? false : cpu)}({ consoleSink: ${RT}.hostConsole${specializes ? ', overrides: __ts_overrides' : ''} }));`,
     ...(specializes ? ['}', `const ${MOD} = /*#__PURE__*/ __ts_cpu();`] : []),
     `export default ${JSON.stringify(pack)};`,
     ...(lazy ? glLoaderLines(glModule!) : []),
@@ -176,7 +195,7 @@ export function moduleText(
             e.name,
             ['bindings', 'workgroups', 'options = undefined'],
             [
-              `return ${RT}.callCompute(${MOD}, ${id}, arguments.length, bindings, workgroups, options, ${reads});`,
+              `return ${RT}.callCompute(${MOD}, ${id}, arguments.length, bindings, workgroups, options, ${reads}, ${RT}.siteWantedFor(${id}.bindings, bindings) ? new Error() : undefined);`,
             ],
           ),
         );
@@ -206,7 +225,7 @@ export function moduleText(
           `const ${reads} = ${JSON.stringify([...contentReads.get(e.face.fn)!.params])};`,
           ...callable(e.name, ps, [
             ...(e.fill === undefined ? [] : [arityLine(e.name, ps.length, e.fill, visible)]),
-            `return ${RT}.${made === undefined ? 'callKernel' : 'callMadeKernel'}(${MOD}, ${id}, ${e.fill === undefined ? 'arguments.length' : ps.length}, [${given.join(', ')}], ${reads});`,
+            `return ${RT}.${made === undefined ? 'callKernel' : 'callMadeKernel'}(${MOD}, ${id}, ${e.fill === undefined ? 'arguments.length' : ps.length}, [${given.join(', ')}], ${reads}, ${RT}.siteWanted(${made === undefined ? `${id}.params` : 'undefined'}, [${ps.join(', ')}]) ? new Error() : undefined);`,
           ]),
         );
         break;
@@ -220,7 +239,9 @@ export function moduleText(
           ...callable(
             e.name,
             ['target', 'bindings'],
-            [`return ${RT}.callDraw(${MOD}, ${id}, arguments.length, target, bindings, ${reads});`],
+            [
+              `return ${RT}.callDraw(${MOD}, ${id}, arguments.length, target, bindings, ${reads}, new Error());`,
+            ],
           ),
         );
         break;
@@ -241,7 +262,11 @@ export function moduleText(
         `const ${bind(e.name)} = ${RT}.exportedBinding(${q(e.name)}, ${q(stem)}, ${classIds.get(e.cls)}${e.length !== undefined ? `, ${String(e.length)}` : ''});`,
       );
   if (bound.length > 0) out.push(`export { ${bound.join(', ')} };`);
-  return { code: `${out.join('\n')}\n`, ...(lazy ? { gl: glModuleText(split.texts) } : {}) };
+  return {
+    code: `${out.join('\n')}\n`,
+    ...(lazy ? { gl: glModuleText(split.texts) } : {}),
+    ...(form !== undefined ? { cpu: cpuModuleText(stem, runtime, form.cpu) } : {}),
+  };
 }
 
 function arityLine(

@@ -8,7 +8,7 @@
 // A built-in value's written type that WGSL fixes is deleted, `builtin<"vertex_index">` (Rule 6.6,
 // change 0135).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';

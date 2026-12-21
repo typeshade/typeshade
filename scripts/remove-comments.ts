@@ -38,7 +38,7 @@ export async function runCli(args: string[], cwd: string): Promise<number> {
       failed = true;
       continue;
     }
-    const result = await removeFileComments(root, path, text, keys, {
+    const result = removeFileComments(root, path, text, keys, {
       keepInvariants: parsed.keepInvariants,
     });
     results.push(result);

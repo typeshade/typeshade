@@ -28,7 +28,7 @@
 // Rule 8.25, Rule 11.4 (docs/language-design.md; traced in reqs/). All but Rule 11.4 through the `*.shade.ts`
 // examples this suite compiles: an author-facing example carries no tag of its own.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';

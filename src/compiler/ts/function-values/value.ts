@@ -9,7 +9,7 @@ import { resultCopyOf } from '../use-inference.js';
 import { lowerUserCall } from '../lower/expression-misc.js';
 import { functionValueSignature, functionValueT, type FunctionSignature } from './registry.js';
 import { zeroOfInner } from '../optional/values.js';
-import { heldCaptureValues } from './captured.js';
+import { heldCaptureValues, type HeldCaptures } from './captured.js';
 import { lowerInvokedFunction } from './invoked.js';
 import { lowerPropertyAccess } from '../lower/expression-prop.js';
 import { cellRead } from './cells/registry.js';
@@ -33,11 +33,13 @@ export function lowerFunctionValue(
   diagnostics: TsCompilerDiagnostic[],
   contextual?: ShaderType,
   shown: string = decl.name,
+  given?: HeldCaptures,
 ): Expr | undefined {
   const own = decl.params.slice(scope.capturesOf(decl.name).length);
   const type = contextual ?? functionValueT({ params: own.map((p) => p.type), ret: decl.ret! });
   const structName = (type as { name: string }).name;
-  const held = heldCaptureValues(decl, shown, node, sourceFile, scope, diagnostics, structName);
+  const held =
+    given ?? heldCaptureValues(decl, shown, node, sourceFile, scope, diagnostics, structName);
   if (held === undefined) return undefined;
   const captured = held.values;
   wantFunctionValue(sourceFile, structName, decl.name, held.slots);

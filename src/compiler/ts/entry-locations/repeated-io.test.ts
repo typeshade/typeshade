@@ -1,5 +1,5 @@
 // Verifies: Rule 6.6, Rule 12.4, Rule 12.6, Rule 13.3 (docs/language-design.md; traced in reqs/).
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { bothRefuse, bothTake } from '../../../testing/both-halves.js';
 
 const program = (body: string): string => `"use typeshade";\n${body}`;

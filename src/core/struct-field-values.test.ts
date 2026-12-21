@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { f32, f32T, type StructDecl } from './ir/index.js';
 import { structFieldValues } from './struct-field-values.js';
 

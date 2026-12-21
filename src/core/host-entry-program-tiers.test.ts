@@ -1,4 +1,9 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'bun:test';
+import { mock } from 'bun:test';
+import * as glContextModule from './gl-context.js';
+import * as glComputeModule from './gl-compute.js';
+import * as cpuModule from '../rhi/cpu.js';
+import * as programModule from '../runtime/program.js';
 import { configure } from './resident.js';
 import {
   WIDE,
@@ -16,38 +21,41 @@ import { hostFace } from '../compiler/ts/host-face.js';
 const entries = (recordConsole?: boolean, source?: string) =>
   loadEntries(hostFace, recordConsole, source);
 
-const seen = vi.hoisted(() => ({
+const seen = {
   packs: [] as unknown[],
   holds: [] as [object, unknown][],
   context: null as unknown,
-}));
-vi.mock('./gl-context.js', async (original) => ({
-  ...(await original<typeof import('./gl-context.js')>()),
+};
+const glContextReal = { ...glContextModule };
+mock.module('./gl-context.js', () => ({
+  ...glContextReal,
   glContext: () => seen.context,
 }));
-vi.mock('./gl-compute.js', async (original) => ({
-  ...(await original<typeof import('./gl-compute.js')>()),
-  runGlCompute: vi.fn(async () => ({ passes: 1, barrierPhases: 0 })),
+dispatched.mockImplementation(async () => ({ passes: 1, barrierPhases: 0 }));
+const glComputeReal = { ...glComputeModule };
+mock.module('./gl-compute.js', () => ({
+  ...glComputeReal,
+  runGlCompute: dispatched,
 }));
-vi.mock('../rhi/cpu.js', async (original) => {
-  const real = await original<typeof import('../rhi/cpu.js')>();
+const cpuReal = { ...cpuModule };
+mock.module('../rhi/cpu.js', () => {
   return {
-    ...real,
-    holdValue: (...a: Parameters<typeof real.holdValue>) => {
+    ...cpuReal,
+    holdValue: (...a: Parameters<typeof cpuReal.holdValue>) => {
       seen.holds.push([a[0], a[1]]);
-      return real.holdValue(...a);
+      return cpuReal.holdValue(...a);
     },
   };
 });
-vi.mock('../runtime/program.js', async (original) => {
-  const real = await original<typeof import('../runtime/program.js')>();
-  class Recording extends real.ProgramImpl {
-    constructor(...a: ConstructorParameters<typeof real.ProgramImpl>) {
+const programReal = { ...programModule };
+mock.module('../runtime/program.js', () => {
+  class Recording extends programReal.ProgramImpl {
+    constructor(...a: ConstructorParameters<typeof programReal.ProgramImpl>) {
       super(...a);
       seen.packs.push(a[1]);
     }
   }
-  return { ...real, ProgramImpl: Recording };
+  return { ...programReal, ProgramImpl: Recording };
 });
 
 let recorded: ReturnType<typeof recordingGl>;
@@ -107,7 +115,7 @@ describe('the CPU tier of an entry call', () => {
     const a = args();
     await m.scale(args(), 1);
     seen.holds.length = 0;
-    vi.spyOn(cpuRuntimeOf().rhi, 'createCommandEncoder').mockImplementationOnce(() => {
+    vi.spyOn((await cpuRuntimeOf()).rhi, 'createCommandEncoder').mockImplementationOnce(() => {
       throw new Error('no encoder');
     });
     await expect(m.scale(a, 1)).rejects.toThrow('no encoder');
@@ -125,7 +133,7 @@ describe('the CPU tier of an entry call', () => {
   it('gives its buffers back to the pool when the call ends', async () => {
     const m = await onCpu();
     await m.scale(args(), 1);
-    const make = vi.spyOn(cpuRuntimeOf().rhi, 'createBuffer');
+    const make = vi.spyOn((await cpuRuntimeOf()).rhi, 'createBuffer');
     await m.scale(args(), 1);
     expect(make).not.toHaveBeenCalled();
   });

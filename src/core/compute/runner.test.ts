@@ -12,7 +12,7 @@
 // runs, plus the CPU tier's numbers against the interpreter oracle — and those are the
 // parts a consumer's build breaks on, not the raster.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { compileModule, type ModuleDecl } from '../../index.js';
 import {
   fn,
@@ -120,10 +120,8 @@ function stubDevice(): { device: GpuDeviceLike; seen: { code?: string; entryPoin
   return { device, seen };
 }
 
-/** The same kernel one declaration off the WebGPU tier: every binding in `@group(1)`.
- *  Legal in the portable tier (the analyzer constrains shapes, not group numbers) and
- *  legal on WebGL2 and CPU, which flatten groups away — so this is the case that must
- *  fall THROUGH rather than throw. */
+/** The same kernel with every binding in `@group(1)`. The webgpu tier builds one bind group for
+ *  each group the kernel touches (change 0190, Decision 6). */
 function makeGroup1Kernel(): ModuleDecl {
   const featData = storageBuffer('feat_data', f32T, { group: 1, binding: 0, access: 'read' });
   const outValue = storageBuffer('out_value', u32T, { group: 1, binding: 1, access: 'read_write' });
@@ -195,15 +193,11 @@ describe('createComputeRunner — tier resolution', () => {
     }
   });
 
-  it('a binding outside @group(0) REJECTS webgpu and falls through — it does not throw', async () => {
-    // `layout: 'auto'` can only hand back a layout the pipeline derived, and the tier reads
-    // group 0. The other two tiers flatten groups away, so the right answer is a reported
-    // rejection and a working runner, not a hard failure.
+  it('a binding outside @group(0) takes the webgpu tier (change 0190)', async () => {
     const { device } = stubDevice();
     const r = await createComputeRunner(makeGroup1Kernel(), { prefer: ['webgpu', 'cpu'], device });
-    expect(r.backend).toBe('cpu');
-    expect(r.rejected.map((x) => x.backend)).toEqual(['webgpu']);
-    expect(r.rejected[0]!.reason).toMatch(/@group\(1\)[\s\S]*getBindGroupLayout\(0\)/);
+    expect(r.backend).toBe('webgpu');
+    expect(r.rejected).toEqual([]);
   });
 
   it('resolution is ORDER-driven, not capability-guessed', async () => {
