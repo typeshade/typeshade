@@ -56,8 +56,7 @@ function missingSemicolonAt(node: ts.Node, sf: ts.SourceFile): number | undefine
 
 export function insertSemicolons(source: string, fileName = 'source.ts'): SemicolonResult {
   const sf = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true);
-  const parseErrors = (sf as unknown as { parseDiagnostics: readonly ts.Diagnostic[] })
-    .parseDiagnostics;
+  const parseErrors = ts.parseDiagnosticsOf(sf);
   if (parseErrors.length > 0) {
     const d = parseErrors[0]!;
     return {

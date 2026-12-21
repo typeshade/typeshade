@@ -115,7 +115,8 @@ export function backendDiagnostic(
 
 export function syntaxDiagnostics(sourceFile: ts.SourceFile): TsCompilerDiagnostic[] {
   const suffixes = numericSuffixesOf(sourceFile);
-  const parsed = parseDiagnosticsOf(sourceFile)
+  const parsed = ts
+    .parseDiagnosticsOf(sourceFile)
     .filter((d) => !isNumericSuffixAt(sourceFile, d.start ?? -1))
     .map((d) => {
       const start = Math.min(d.start ?? 0, sourceFile.text.length);
@@ -170,26 +171,6 @@ function categoryOf(category: ts.DiagnosticCategory): TsCompilerDiagnostic['cate
     default:
       return 'message';
   }
-}
-
-function parseDiagnosticsOf(sourceFile: ts.SourceFile): readonly ts.Diagnostic[] {
-  const recorded = (sourceFile as unknown as { parseDiagnostics?: readonly ts.Diagnostic[] })
-    .parseDiagnostics;
-  if (recorded) return recorded;
-  const host: ts.CompilerHost = {
-    getSourceFile: (name) => (name === sourceFile.fileName ? sourceFile : undefined),
-    getDefaultLibFileName: () => 'lib.d.ts',
-    writeFile: () => {},
-    getCurrentDirectory: () => '',
-    getCanonicalFileName: (name) => name,
-    useCaseSensitiveFileNames: () => true,
-    getNewLine: () => '\n',
-    fileExists: (name) => name === sourceFile.fileName,
-    readFile: () => undefined,
-  };
-  return ts
-    .createProgram([sourceFile.fileName], { noResolve: true, noLib: true, types: [] }, host)
-    .getSyntacticDiagnostics(sourceFile);
 }
 
 export function dropRepeatedDiagnostics(diagnostics: TsCompilerDiagnostic[]): void {

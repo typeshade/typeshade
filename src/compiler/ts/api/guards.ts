@@ -3,6 +3,7 @@ import {
   isAccessorDeclaration,
   isClassLikeDeclaration,
   isDecorator,
+  isFunctionLike as isFunctionLikeOrJSDoc,
   isGetAccessorDeclaration,
   isMethodSignatureDeclaration,
   isParameterDeclaration,
@@ -11,7 +12,7 @@ import {
   isStringLiteralLikeNode,
   isTypeAssertion,
 } from 'typescript/ast';
-import type { Decorator, Modifier, Node, NodeArray } from 'typescript/ast';
+import type { Decorator, Modifier, Node, NodeArray, SignatureDeclaration } from 'typescript/ast';
 
 export const isParameter = isParameterDeclaration;
 export const isClassLike = isClassLikeDeclaration;
@@ -22,6 +23,9 @@ export const isTypeAssertionExpression = isTypeAssertion;
 export const isGetAccessor = isGetAccessorDeclaration;
 export const isSetAccessor = isSetAccessorDeclaration;
 export const isAccessor = isAccessorDeclaration;
+export const isFunctionLike = isFunctionLikeOrJSDoc as (
+  node: Node | undefined,
+) => node is SignatureDeclaration;
 
 export function forEachChild<T>(
   node: Node,

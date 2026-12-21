@@ -1,17 +1,5 @@
-import { API } from 'typescript/sync';
 import type { LineAndCharacter, ScriptKind, ScriptTarget, SourceFile } from 'typescript/ast';
-
-let shared: API | undefined;
-
-export function sharedApi(): API {
-  shared ??= new API();
-  return shared;
-}
-
-export function closeSharedApi(): void {
-  shared?.close();
-  shared = undefined;
-}
+import { sharedApi } from './session.js';
 
 export function createSourceFile(
   fileName: string,
@@ -21,7 +9,9 @@ export function createSourceFile(
   scriptKind?: ScriptKind,
 ): SourceFile {
   const options = scriptKind === undefined ? undefined : { scriptKind };
-  return sharedApi().createSourceFile(fileName, sourceText, options).sourceFile;
+  const retained = sharedApi().createSourceFile(fileName, sourceText, options);
+  retained.dispose();
+  return retained.sourceFile;
 }
 
 export function getLineAndCharacterOfPosition(
