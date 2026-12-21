@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { exitCodeOf, importSpecifiersOf } from './bundle-boundary.js';
-import { closeParser } from './bundle-boundary/parse.js';
+import { closeParser, parseText } from './bundle-boundary/parse.js';
 
 const dir = mkdtempSync(join(tmpdir(), 'bundle-boundary-'));
 
@@ -58,5 +58,13 @@ describe('exitCodeOf', () => {
     } finally {
       print.mockRestore();
     }
+  });
+});
+
+describe('parseText', () => {
+  it('leaves the tree readable after it returns', async () => {
+    const file = await parseText('a.ts', "import type { B } from './b.js';\nexport const a = 1;");
+    expect(file.statements).toHaveLength(2);
+    expect(file.statements[1]!.getText(file)).toBe('export const a = 1;');
   });
 });

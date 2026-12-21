@@ -1,6 +1,5 @@
-// `Bun.build` for a script that runs under Node. A script that loads the front end runs under
-// Node (change 0198), and the bundle of a browser page is Bun's. The request runs in
-// `scripts/bun-build/worker.ts` under `bun`, and the bundles come back as text.
+// Why: a script that loads the front end runs under Node (change 0198), and the bundle of a
+// browser page is Bun's, so the request runs in `scripts/bun-build/worker.ts` under `bun`.
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import type { BuildReply, BuildRequest } from './types.js';

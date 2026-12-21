@@ -1,18 +1,10 @@
 // The Bun half of `scripts/bun-build/client.ts`. It reads one JSON request on stdin, runs
 // `Bun.build` and writes one JSON reply on stdout. Run it with `bun`, never under Node.
 import { readFileSync } from 'node:fs';
-import type { BuildReply, BuildRequest } from './types.js';
-
-interface BunBuild {
-  build(options: Record<string, unknown>): Promise<{
-    success: boolean;
-    logs: unknown[];
-    outputs: { path: string; kind: string; text(): Promise<string> }[];
-  }>;
-}
+import type { BuildReply, BuildRequest, BunBundler } from './types.js';
 
 async function main(): Promise<void> {
-  const bun = (globalThis as { Bun?: BunBuild }).Bun;
+  const bun = (globalThis as { Bun?: BunBundler }).Bun;
   if (bun === undefined) throw new Error('scripts/bun-build/worker.ts runs under Bun only');
   const request = JSON.parse(readFileSync(0, 'utf8')) as BuildRequest;
   let rewrites = 0;

@@ -23,3 +23,12 @@ export interface BuildReply {
   readonly rewrites: number;
   readonly outputs: { readonly path: string; readonly kind: string; readonly text: string }[];
 }
+
+/** The part of Bun's bundler that the scripts use; the repository's type check has no Bun types. */
+export interface BunBundler {
+  build(options: Record<string, unknown>): Promise<{
+    success: boolean;
+    logs: unknown[];
+    outputs: { readonly path: string; readonly kind: string; text(): Promise<string> }[];
+  }>;
+}

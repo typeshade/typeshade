@@ -1,5 +1,5 @@
-// The parser of the bundle gate. It runs on the async API of TypeScript 7.1, whose transport
-// works under Bun. The sync API of `src/compiler/ts/program/` does not (change 0198).
+// Why: the gate runs under Bun, and the sync API of `src/compiler/ts/program/` fails there; the
+// async API of TypeScript 7.1 works (change 0198).
 import { API } from 'typescript/async';
 import type { ScriptKind, SourceFile } from 'typescript/ast';
 
