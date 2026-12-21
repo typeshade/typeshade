@@ -20,17 +20,20 @@ describe('ScalarOf', () => {
   it('is what every generated scalar overload returns, and no inline chain is left', () => {
     const scalar = [...generatedOverloads().values()]
       .flat()
-      .filter((o) => /<P0 extends /.test(o) && !o.endsWith('): void'));
+      .filter(
+        (o) => /^declare function \w+<[A-Z]\w* extends number/.test(o) && !o.endsWith('): void'),
+      );
     expect(scalar.length).toBeGreaterThan(0);
-    const returning = scalar.filter((o) => /\): ScalarOf<P\d(, P\d)*>$/.test(o));
+    const returning = scalar.filter((o) => /\): ScalarOf<\w+(, \w+)*>$/.test(o));
     expect(returning.map((o) => /function (\w+)/.exec(o)![1])).toContain('pow');
     expect(returning).toContain(
-      'declare function pow<P0 extends number, P1 extends number>(a0: P0, a1: P1): ScalarOf<P0, P1>',
+      'declare function pow<Base extends number, Exponent extends number>(base: Base, exponent: Exponent): ScalarOf<Base, Exponent>',
     );
     expect(returning).toContain(
-      'declare function clamp<P0 extends number, P1 extends number, P2 extends number>(a0: P0, a1: P1, a2: P2): ScalarOf<P0, P1, P2>',
+      'declare function clamp<X extends number, Low extends number, High extends number>(x: X, low: Low, high: High): ScalarOf<X, Low, High>',
     );
     expect(SHADE_DTS).not.toMatch(/\[P\d\] extends \[boolean\]/);
+    expect(SHADE_DTS).not.toMatch(/\bP\d\b/);
   });
 
   it('refuses a row whose result reads more arguments than ScalarOf takes', () => {
@@ -40,10 +43,10 @@ describe('ScalarOf', () => {
     const wide: CoreDefRow = {
       ...clamp,
       name: 'wide',
-      params: [0, 1, 2, 3].map((i) => ({ name: `p${String(i)}`, type: 'T' })),
+      params: ['a', 'b', 'c', 'd'].map((name) => ({ name, type: 'T' })),
       signature: 'fn wide<T: fiu32_f16>(T, T, T, T) -> T',
     };
-    expect(overloadOf(clamp)).toMatch(/ScalarOf<P0, P1, P2>$/);
+    expect(overloadOf(clamp)).toMatch(/ScalarOf<X, Low, High>$/);
     expect(() => overloadOf(wide)).toThrow(
       'builtin-signatures: fn wide<T: fiu32_f16>(T, T, T, T) -> T reads its result from 4 arguments, and ScalarOf takes 3',
     );

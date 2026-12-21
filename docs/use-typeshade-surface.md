@@ -7113,11 +7113,11 @@ writes bare (`atomicAdd(bins[i], 1)`); the `arrayLength` row stays in the table 
 to read, and no declaration is generated for it (change 0112). `dot(a, b)` on two
 `vec3u` is a `u32` in the editor as it is in the compiler, and `max(n, u32(3))` a `u32`, where
 both said `number`. A row over a scalar gives each argument its own type parameter and returns
-`ScalarOf<P0, …>`, which the ambient library declares once (proposal 0063, §9.3 of the language
+`ScalarOf<…>` over those type parameters, which the ambient library declares once (proposal 0063, §9.3 of the language
 design rules): the scalar of the first argument that carries a brand, `bool` for a boolean, and
-`number` when none does. `atan2(a, b)` on two `f32` values hovers as `atan2<f32, f32>(a0: f32, a1:
-f32): f32`, and the declaration reads `atan2<P0 extends number, P1 extends number>(a0: P0, a1: P1):
-ScalarOf<P0, P1>`. The compiler reads the same rows for the call's result and its argument
+`number` when none does. `atan2(a, b)` on two `f32` values hovers as `atan2<f32, f32>(y: f32, x:
+f32): f32`, and the declaration reads `atan2<Y extends number, X extends number>(y: Y, x: X):
+ScalarOf<Y, X>`. The compiler reads the same rows for the call's result and its argument
 check; `ATOMIC_INTRINSICS` and `BARRIER_INTRINSICS`, which the CPU runtime carries, are held to
 them by the same suite. `src/core/spec-conformance/coredef-overloads.test.ts` holds each supported row to both
 halves on a witness per instance. The texture builtins keep the declarations the ambient library

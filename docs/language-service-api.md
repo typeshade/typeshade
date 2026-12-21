@@ -972,8 +972,8 @@ not show. Since 0017, a math name's overloads are generated from Tint's overload
 `core.def` row (`builtin-signatures.ts`): a row over a vector is generic in the vector it is called
 with, and a row over a scalar gives each argument its own type parameter, which is what stops a
 literal argument settling a type parameter to its own literal type (the job the all-scalar
-`(a0: number, ...): number` overload did before, and still does for a name the table does not
-generate). The scalar row returns `ScalarOf<P0, …>`, the scalar of its first branded argument
+`(x: number, ...): number` overload did before, and still does for a name the table does not
+generate). The scalar row returns `ScalarOf<X, …>`, with one type parameter named for each argument (`X`, `Low`, `High`), the scalar of its first branded argument
 (change 0063). `mix`'s rows give it `mix(vecN, vecN, vecN)`, `mix(vecN, vecN, f32)` and the scalar form.
 What follows the generated overloads by hand is what the table has no row for: `mix(vecNf64,
 vecNf64, f32)` for N = 2, 3, 4, the one vec64 form the fp64 pass lowers (`core/passes/fp64-lower.ts`
