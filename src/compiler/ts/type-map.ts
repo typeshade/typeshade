@@ -118,6 +118,7 @@ export const BUILTIN_TYPE_NAMES: readonly string[] = [
   'workgroup',
   'atomic',
   'override',
+  'group',
   ...Object.keys(ATTRIBUTE_TYPES),
 ];
 
@@ -229,6 +230,7 @@ const GENERIC_TYPE_NAMES: ReadonlySet<string> = new Set([
   'storage',
   'workgroup',
   'override',
+  'group',
   ...Object.keys(ATTRIBUTE_TYPES),
 ]);
 
@@ -840,6 +842,17 @@ function mapGeneric(
   }
   if (name === 'uniform' || name === 'storage') {
     return mapType(args[0], sourceFile, diagnostics, resolving, sizeOverrides);
+  }
+  if (name === 'group') {
+    diagnostics?.push(
+      makeDiagnostic(
+        sourceFile,
+        typeNode,
+        'group<G, T> marks a binding of a declare statement. It is not a type of a local variable, a parameter or a field.',
+        TS_CODES.UNKNOWN_TYPE,
+      ),
+    );
+    return undefined;
   }
   if (name !== undefined && Object.hasOwn(ATTRIBUTE_TYPES, name)) {
     const value = attributeArgumentsOf(typeNode).value;

@@ -15,6 +15,7 @@ import { TS_CODES } from './codes.js';
 import { makeDiagnostic } from './diagnostic.js';
 import { exportedByList } from './host-resource.js';
 import { checkHostShareable } from './bindings/host-shareable.js';
+import { unwrapGroup } from './bindings/group-type.js';
 import { refuseJaggedArray } from './bindings/jagged-array.js';
 import { refuseReservedFields } from './bindings/reserved-fields.js';
 
@@ -41,7 +42,8 @@ export function collectBindings(
   const out: BindingDecl[] = [];
   const byName = new Map(structs.map((s) => [s.name, s]));
   structsHere = (n) => byName.get(n);
-  let next = firstBinding;
+  const next = new Map<number, number>();
+  const nextIn = (group: number): number => next.get(group) ?? firstBinding;
   const listed = exportedByList(sourceFile);
   const exported = new Map<BindingDecl, string>();
   for (const stmt of sourceFile.statements) {
@@ -60,7 +62,7 @@ export function collectBindings(
           isConst,
           sourceFile,
           diagnostics,
-          next,
+          nextIn(0),
         );
         if (b) {
           checkHostShareable(b, byName, sourceFile, decl, diagnostics);
@@ -73,7 +75,7 @@ export function collectBindings(
             type: b.type,
             mutable: b.access === 'read_write',
           });
-          next = Math.max(next, b.binding + 1);
+          next.set(b.group, Math.max(nextIn(b.group), b.binding + 1));
         }
         continue;
       }
@@ -83,7 +85,30 @@ export function collectBindings(
         if (op.operator === ts.SyntaxKind.UniqueKeyword) continue;
       }
       if (declared && decl.type) {
-        const b = fromType(decl.name.text, decl.type, isConst, sourceFile, diagnostics, next);
+        const grouped = unwrapGroup(decl.name.text, decl.type, sourceFile, diagnostics);
+        if (grouped === 'refused') continue;
+        const type = grouped?.type ?? decl.type;
+        if (grouped !== undefined && isOverrideType(type)) {
+          diagnostics.push(
+            makeDiagnostic(
+              sourceFile,
+              decl.type,
+              'group<G, T> does not mark an override. An override has no bind group.',
+              TS_CODES.UNKNOWN_TYPE,
+            ),
+          );
+          continue;
+        }
+        const group = grouped?.group ?? 0;
+        const b = fromType(
+          decl.name.text,
+          type,
+          isConst,
+          sourceFile,
+          diagnostics,
+          nextIn(group),
+          group,
+        );
         if (b) {
           checkHostShareable(b, byName, sourceFile, decl.type, diagnostics);
           out.push(b);
@@ -95,7 +120,7 @@ export function collectBindings(
             type: b.type,
             mutable: b.access === 'read_write',
           });
-          next = Math.max(next, b.binding + 1);
+          next.set(b.group, Math.max(nextIn(b.group), b.binding + 1));
         }
       }
     }
@@ -151,6 +176,7 @@ function fromType(
   sourceFile: ts.SourceFile,
   diagnostics: TsCompilerDiagnostic[],
   autoBinding: number,
+  group: number,
 ): BindingDecl | undefined {
   if (!ts.isTypeReferenceNode(type) || !ts.isIdentifier(type.typeName)) {
     diagnostics.push(
@@ -172,7 +198,7 @@ function fromType(
       );
       return undefined;
     }
-    return { group: 0, binding: autoBinding, name, space: 'uniform', type: handle };
+    return { group, binding: autoBinding, name, space: 'uniform', type: handle };
   }
   if (kind !== 'uniform' && kind !== 'storage') {
     diagnostics.push(
@@ -287,7 +313,7 @@ function fromType(
     return undefined;
   }
   return {
-    group: 0,
+    group,
     binding: autoBinding,
     name,
     space: kind === 'storage' ? 'storage' : 'uniform',

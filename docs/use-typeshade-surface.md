@@ -126,8 +126,8 @@ class-typed read binding all behave exactly as before. §49 has the row for row.
 
 A decorator on a declaration is refused, `TS8028`, because nothing reads one there:
 `@group(2) @binding(5) declare const u: uniform<U>` does not move the slot, which is the source
-order above and which `reflect()` hands the host, and the sentence says so:
-`"@group" is WGSL's attribute, and is not applied: reflect() reports the group and slot each binding gets. Remove it, and read the slot from reflect() on the host.`
+order above (the group is written `group<G, T>`, §1) and which `reflect()` hands the host, and the sentence says so:
+`"@group" is WGSL's attribute, and is not applied: write the group as a type, "declare const obj: group<1, uniform<Obj>>". reflect() reports the group and slot each binding gets.` (`@binding` keeps the sentence "Remove it, and read the slot from reflect() on the host.")
 `@id(7)` on an override is refused the same way, since the host sets an override by its name.
 
 Two bindings on one group and slot are an error that names both; only the call form below can
@@ -154,7 +154,7 @@ The editor refuses the option too, `TS2353 Object literal may only specify known
 `TS2554 Expected 0 arguments, but got 1` in the editor on a program the compiler accepts, the
 line this very refusal quotes included.
 
-Product code should use `declare`. Mixing `declare` and call form in one file shares one slot counter; collisions still error.
+Product code should use `declare`. A `declare` binding is in group 0 unless its type says otherwise: `declare const obj: group<1, uniform<Obj>>` puts it in group 1 (change 0190). The compiler keeps one slot counter for each group, and a binding takes the next free slot of its group. `group<G, T>` takes a whole-number literal `G` from 0 and a binding type `T`, and it has the type `T` in every other respect. A bad `G` is `TS8028`, `"group<G, T> takes a whole number from 0 and a binding type. Write \"declare const obj: group<1, uniform<Obj>>\"."`. Mixing `declare` and call form in one file shares the counter of each group; collisions still error.
 
 Only the `const` half of the sketch form still compiles. Since a top-level `let` became a module
 variable (§24), `let xs = storage<f32>()` is read as one as well and draws `TS8004 Unknown

@@ -145,7 +145,10 @@ export const WGSL_ATTRIBUTES_ELSEWHERE: ReadonlyMap<string, string> = new Map(
     size:
       '"@size" is WGSL\'s attribute, and is not applied: a field takes the size WGSL\'s layout ' +
       'gives its type, which reflect() reports. Add a field where you need padding.',
-    group: `"@group" ${BINDING_SLOT_REASON}`,
+    group:
+      '"@group" is WGSL\'s attribute, and is not applied: write the group as a type, ' +
+      '"declare const obj: group<1, uniform<Obj>>". reflect() reports the group and slot each ' +
+      'binding gets.',
     binding: `"@binding" ${BINDING_SLOT_REASON}`,
     id:
       '"@id" is WGSL\'s attribute, and is not applied: the host sets an override by its name, ' +
