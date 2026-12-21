@@ -102,11 +102,11 @@ Each directory below has its own `AGENTS.md`. Read the nearest one before you ch
   the `;` by hand: run `bun run format:semicolons` after writing shader source (`--check` lists
   what is missing without writing). It inserts a `;` only where the parser already ended a
   statement, so the program means the same thing afterwards. `src/compiler/ts/semicolons.test.ts`
-  fails `bun run test` on a missing one. Prettier cannot do this part: it does not parse a
-  decorated top-level function (`*.shade.ts` is prettierignored) and does not format a string a
+  fails `bun run test` on a missing one. `bun fmt` cannot do this part: it does not parse a
+  decorated top-level function (`*.shade.ts` is in the `ignorePatterns` of `bunfig.toml`) and does not format a string a
   test compiles. It leaves Markdown fences alone too (`embeddedLanguageFormatting: "off"` for
   `*.md`), because the docs' shader fences are hand-formatted.
-- Everything else is Prettier (`semi: true`, `.prettierrc.json`) and the linter
+- Everything else is `bun fmt` (`semi: true`, the `[fmt]` section of `bunfig.toml`) and the linter
   (`bun lint`, Bun 1.5's native linter. `bunfig.toml` `[lint]` lists
   typescript-eslint's `recommended` rules; a `_` prefix marks a binding unused on purpose; the layer order of `scripts/code-shape/layer-order.json` is the `import/no-restricted-paths` rule, one zone for each layer). Formatting is not a lint rule. The lint reads syntax only: it runs no type-aware rule. `bun run format` writes both kinds of `;`; `bun run format:check` and
   `bun run lint` are CI steps, so run them before pushing.
@@ -128,7 +128,7 @@ Each directory below has its own `AGENTS.md`. Read the nearest one before you ch
   Question 4). A successful build records its source revision
   and emitted-tree fingerprint for packaging (`scripts/build-info.ts`, change 0083). Forced
   emission prevents modified incremental output from acquiring a clean source revision.
-- `bun run lint` (`bun lint`) and `bun run format:check` (Prettier, then the shader-source `;`).
+- `bun run lint` (`bun lint`) and `bun run format:check` (`bun fmt`, then the shader-source `;`).
 - `bun run test`: the full Vitest suite over `src/**`, `scripts/**` and `examples/**`. Vitest can record runtime
   module dependencies; CI caches only those records, separated by Node, installed dependencies,
   configuration and TypeScript leg. The affected-test selector does not use those records:

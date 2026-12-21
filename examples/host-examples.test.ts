@@ -59,7 +59,7 @@ describe('hostExamples: the directories, in order, with their text', () => {
   });
 
   it('is the file _registry.ts writes (run `bun examples/hosts/_registry.ts` after an edit)', async () => {
-    expect(readFileSync(REGISTRY, 'utf8')).toBe(await renderHostRegistry());
+    expect(readFileSync(REGISTRY, 'utf8')).toBe(renderHostRegistry());
   });
 });
 

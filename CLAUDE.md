@@ -436,10 +436,17 @@ through the owner's account can too, so the rule is written here:
   the change in its own text. Show the owner that comparison before the owner decides on it.
 
 - Never push to `main` directly, and never force-push it.
-- The ruleset, the secrets and every other repository setting are the owner's to change: an
-  agent has no admin access to them. When one must change, write the owner a script for the
-  GitHub CLI (`gh auth login`, then `gh api`), in PowerShell, since the owner works on Windows.
-  Never ask for a token in the conversation: a token pasted there is a leaked token.
+- The ruleset, the secrets and every other repository setting are the owner's to change. An
+  agent that acts through the owner's account has admin access to them, so the rule is written
+  here. The orchestrating session read the ruleset through the API on 2026-12-21.
+- When a change that merges renames or removes a required check, the orchestrating session
+  changes the required checks of the ruleset itself, through `gh api`, at the merge. It reports
+  the list of required checks before and after to the owner. The owner asked for this on
+  2026-12-21: "파워쉘 저 지금 외부라 못써요 직접 해주셔야해요" (English: "I am outside now and
+  cannot use PowerShell; you must do it yourself").
+- For any other setting, write the owner a script for the GitHub CLI (`gh auth login`, then
+  `gh api`), in PowerShell, since the owner works on Windows. Never ask for a token in the
+  conversation: a token pasted there is a leaked token.
 - Each required check is a job's `name:` in `.github/workflows/ci.yml`. Renaming or removing
   that job leaves every pull request waiting on a check that never reports, so the ruleset
   (Settings > Rules > Rulesets > `main`) changes in the same step.

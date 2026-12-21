@@ -53,7 +53,7 @@ beforeEach(() => {
   git('config', 'commit.gpgsign', 'false');
   commit(
     {
-      '.prettierrc.json': readFileSync(join(process.cwd(), '.prettierrc.json'), 'utf8'),
+      'bunfig.toml': readFileSync(join(process.cwd(), 'bunfig.toml'), 'utf8'),
       'src/a.ts': OPERATIONS,
       'src/lib.ts': `export const helper = (x: number): number => x;\n`,
     },

@@ -5,7 +5,7 @@ import { lineCount, lineLimitOf } from '../file-size-policy.js';
 import type { MoveOptions } from './arguments.js';
 import { checkComments, surfaceNames } from './comment-ban.js';
 import { composeTarget } from './compose-target.js';
-import { formatKeepingUnits } from './format-text.js';
+import { formatKeepingUnits } from './format-keeping-units.js';
 import { planImports } from './import-plan.js';
 import { linkBlock, nameFacts, neededUsage } from './link-block.js';
 import { checkPaths } from './path-guards.js';
@@ -91,7 +91,7 @@ export async function planMove(
   const rawTarget = composeTarget(analysis, moved, addExport, imports.targetHeader);
   const names = facts.map((fact) => fact.name);
   checkComments(workspace.base, source, target, rawTarget, names);
-  const targetText = await formatKeepingUnits(workspace, target, rawTarget);
+  const targetText = formatKeepingUnits(workspace, target, rawTarget);
   checkReflow(analysis, moved, addExport, targetText.reflowed, source);
   const segmented = segmentsOf(analysis.source);
   const block = [...links.imports, ...links.exports].join('\n');

@@ -26,7 +26,7 @@ const read = (file: string): string | undefined =>
 describe('the baked host faces', () => {
   for (const module of COMMON_MODULES) {
     it(`${module.dir} is the bake of its shader sources`, async () => {
-      const baked = await bakeCommonModule(module, read);
+      const baked = bakeCommonModule(module, read);
       const files = bakedFiles(module);
       for (const key of ['face', 'gl', 'view', 'index'] as const)
         expect(

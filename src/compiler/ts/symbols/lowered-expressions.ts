@@ -1,3 +1,4 @@
+import { NodeFlags } from 'typescript/ast';
 import type { Node, SourceFile } from 'typescript/ast';
 import type { ShaderType } from '../../../core/ir/types.js';
 
@@ -47,7 +48,7 @@ export function recordLoweredExpression(
   type: ShaderType,
 ): void {
   const table = loweredExpressions.get(sourceFile);
-  if (table === undefined) return;
+  if (table === undefined || (node.flags & NodeFlags.Synthesized) !== 0) return;
   const start = node.getStart(sourceFile);
   const key = `${start}:${node.getEnd() - start}`;
   const seen = table.get(key);

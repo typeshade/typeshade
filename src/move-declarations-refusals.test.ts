@@ -206,7 +206,7 @@ export function size(w: Widget): number {
     expect(result.placement).toBe('before the first import');
   });
 
-  it('refuses a move whose added export makes Prettier re-wrap a unit', async () => {
+  it('refuses a move whose added export makes the formatter re-wrap a unit', async () => {
     const wide = `const isRenderEntry = (value: number): boolean => value > 100000 && value < 200000 && value !== 15;`;
     expect(wide.length).toBeLessThanOrEqual(100);
     expect(`export ${wide}`.length).toBeGreaterThan(100);
@@ -214,11 +214,11 @@ export function size(w: Widget): number {
       'src/a.ts': `${wide}\n\nexport function stay(): boolean {\n  return isRenderEntry(1);\n}\n`,
     };
     const message = await refuseWith(files, 'src/b.ts', 'isRenderEntry');
-    expect(message).toContain('adding `export` makes Prettier re-wrap isRenderEntry');
+    expect(message).toContain('adding `export` makes the formatter re-wrap isRenderEntry');
     expect(message).toContain('Export isRenderEntry in src/a.ts first');
   });
 
-  it('writes a unit that Prettier would change as it is, and says so', async () => {
+  it('writes a unit that the formatter would change as it is, and says so', async () => {
     const files = {
       'src/a.ts': `export function ugly( a:number ):number{return a+1}\n\nexport const KEEP = 1;\n`,
     };
