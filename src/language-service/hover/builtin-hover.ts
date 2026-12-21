@@ -1,6 +1,6 @@
 import ts from 'typescript';
 import type { CompileTsSourceResult } from '../../compiler/ts/source-file.js';
-import { builtinSymbolOf } from './builtin-target.js';
+import { builtinSymbolOf, isAmbient } from './builtin-target.js';
 import { lineAway, selectAtCall } from './call-line.js';
 import { formLine } from './forms.js';
 import { docsOfForm } from './form-docs.js';
@@ -13,7 +13,8 @@ export interface BuiltinContext {
   readonly sourceFile: ts.SourceFile;
 }
 
-const awayNames = new WeakMap<ts.Node, HoverName | null>();
+let cachedLibrary: ts.SourceFile | undefined;
+const awayNames = new Map<number, HoverName | null>();
 
 export function builtinName(
   context: BuiltinContext,
@@ -21,11 +22,17 @@ export function builtinName(
   at?: { readonly node: ts.Node; readonly analysis: CompileTsSourceResult },
 ): HoverName | undefined {
   if (at !== undefined && callOf(at.node) !== undefined) return builtinNameAt(context, symbol, at);
-  const key = symbol.declarations?.[0];
-  const known = key === undefined ? undefined : awayNames.get(key);
+  const declaration = symbol.declarations?.[0];
+  if (declaration === undefined || !isAmbient(symbol)) return undefined;
+  const library = declaration.getSourceFile();
+  if (library !== cachedLibrary) {
+    if (library.text !== cachedLibrary?.text) awayNames.clear();
+    cachedLibrary = library;
+  }
+  const known = awayNames.get(declaration.pos);
   if (known !== undefined) return known ?? undefined;
   const name = builtinNameAt(context, symbol, at);
-  if (key !== undefined) awayNames.set(key, name ?? null);
+  awayNames.set(declaration.pos, name ?? null);
   return name;
 }
 

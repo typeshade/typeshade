@@ -38,11 +38,16 @@ function splitArguments(text: string): string[] {
   return parts;
 }
 
+const componentSuffix = (t: string | undefined): string =>
+  ({ i32: 'i', u32: 'u', bool: 'b', f64: 'f64' })[t ?? ''] ?? '';
+
 const HELPERS: Readonly<Record<string, (args: readonly string[]) => string | undefined>> = {
-  VecFor2: () => 'vec2',
-  VecFor3: () => 'vec3',
-  VecFor4: () => 'vec4',
-  VecElemOf: (args) => args[args.length - 1],
+  VecFor2: ([t]) => `vec2${componentSuffix(t)}`,
+  VecFor3: ([t]) => `vec3${componentSuffix(t)}`,
+  VecFor4: ([t]) => `vec4${componentSuffix(t)}`,
+  VecElemOf: (args) =>
+    ({ u32: args[1], i32: args[2], f64: args[3], bool: args[4] })[args[0] as 'u32'] ??
+    args[args.length - 1],
   Vec4OfElem: ([elem]) => (elem === 'i32' ? 'vec4i' : elem === 'u32' ? 'vec4u' : 'vec4'),
   ScalarOf: ([first]) => first,
   Numeric: () => 'f32',

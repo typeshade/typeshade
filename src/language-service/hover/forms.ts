@@ -88,25 +88,41 @@ function unionMembers(checker: ts.TypeChecker, parameter: ts.TypeParameter): rea
 export function declaredForm(checker: ts.TypeChecker, name: string, signature: ts.Signature): Form {
   const typeParameters = signature.getTypeParameters() ?? [];
   const replacements = new Map<string, string>();
+  const declaration = signature.getDeclaration();
+  const boolean =
+    /^vec[234]$/.test(name) && declaration.parameters.some((p) => p.type?.getText() === 'bool');
+  let written = name;
   for (const p of typeParameters) {
     const first = firstAdmittedText(checker, p);
     if (first !== undefined) replacements.set(p.symbol.name, first);
+    else if (boolean) {
+      replacements.set(p.symbol.name, 'bool');
+      written = `${name}<bool>`;
+    }
   }
-  const declaration = signature.getDeclaration();
+  const element =
+    /^vec[234]([iu])$/.exec(name)?.[1] === 'i'
+      ? 'i32'
+      : /^vec[234]u$/.test(name)
+        ? 'u32'
+        : undefined;
   const text = (type: ts.Type): string =>
-    tidyTypeText(substituteTypeParameters(rawTypeText(checker, type), replacements)).replace(
-      / \| undefined$/,
-      '',
-    );
+    tidyTypeText(
+      substituteTypeParameters(
+        element === undefined
+          ? rawTypeText(checker, type)
+          : rawTypeText(checker, type).replace(/\bnumber\b/g, element),
+        replacements,
+      ),
+    ).replace(/ \| undefined$/, '');
   return {
-    name,
+    name: written,
     parameters: signature.parameters.map((symbol, i) => {
-      const written = declaration.parameters[i];
       return {
         name: symbol.name,
         type: text(checker.getTypeOfSymbolAtLocation(symbol, declaration)),
-        rest: written?.dotDotDotToken !== undefined,
-        optional: written?.questionToken !== undefined,
+        rest: declaration.parameters[i]?.dotDotDotToken !== undefined,
+        optional: declaration.parameters[i]?.questionToken !== undefined,
       };
     }),
     result: text(signature.getReturnType()),
@@ -173,13 +189,14 @@ export function formsOf(
   const fromRows = supportedRows(name)
     .map((row) => rowForm(row))
     .filter((f) => f !== undefined);
-  const declared = ambientSignatures(checker, sourceFile, name).map((s) =>
-    declaredForm(checker, name, s),
-  );
+  const signatures = ambientSignatures(checker, sourceFile, name);
+  const needed =
+    fromRows.length > 0
+      ? signatures.filter((s) => (s.getTypeParameters() ?? []).length === 0)
+      : signatures;
+  const declared = needed.map((s) => declaredForm(checker, name, s));
   const known = new Set(supportedRows(name).flatMap(rowInstances).map(typesKey));
-  const added = declared.filter(
-    (f) => (f.signature?.getTypeParameters() ?? []).length === 0 && !known.has(typesKey(f)),
-  );
+  const added = declared.filter((f) => !known.has(typesKey(f)));
   const forms = distinct(fromRows.length > 0 ? [...fromRows, ...added] : declared);
   if (!memo.has(checker)) memo.set(checker, new Map());
   memo.get(checker)!.set(name, forms);

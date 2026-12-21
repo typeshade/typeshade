@@ -1,9 +1,21 @@
 import ts from 'typescript';
 import type { CompileTsSourceResult } from '../../compiler/ts/source-file.js';
 import { builtinSymbolOf } from '../hover/builtin-target.js';
-import { selectAtCall, type CallTarget, type SelectedForm } from '../hover/call-line.js';
+import {
+  indexOfForm,
+  selectAtCall,
+  type CallContext,
+  type CallTarget,
+  type SelectedForm,
+} from '../hover/call-line.js';
 import { docsOfForm } from '../hover/form-docs.js';
-import { admittedSentence, formLine, parameterText, type Form } from '../hover/forms.js';
+import {
+  admittedSentence,
+  ambientSignatures,
+  formLine,
+  parameterText,
+  type Form,
+} from '../hover/forms.js';
 import type { HoverTag } from '../hover/name-model.js';
 import { renderTags } from '../hover/render-name.js';
 import type { TypeshadeSignatureHelp } from '../types.js';
@@ -41,16 +53,29 @@ function signatureOf(
 }
 
 function activeIndex(
+  context: CallContext,
   target: CallTarget,
   selected: SelectedForm | undefined,
   items: ts.SignatureHelpItems,
   call: ts.CallExpression,
 ): number {
-  if (selected?.source === 'compiler' && items.argumentCount === call.arguments.length)
+  if (
+    selected !== undefined &&
+    selected.index >= 0 &&
+    items.argumentCount === call.arguments.length
+  )
     return selected.index;
-  if (!target.rows) return Math.min(items.selectedItemIndex, target.forms.length - 1);
-  const arity = target.forms.findIndex((f) => f.parameters.length >= items.argumentCount);
-  return Math.max(arity, 0);
+  const { checker, sourceFile } = context;
+  const candidates = target.rows
+    ? ambientSignatures(checker, sourceFile, target.name)
+    : target.forms.flatMap((f) => f.signature ?? []);
+  const picked = candidates[items.selectedItemIndex];
+  const mapped = picked === undefined ? -1 : indexOfForm(checker, target.forms, picked, undefined);
+  if (mapped >= 0) return mapped;
+  return Math.max(
+    target.forms.findIndex((f) => f.parameters.length >= items.argumentCount),
+    0,
+  );
 }
 
 export function builtinSignatureHelp(
@@ -65,7 +90,13 @@ export function builtinSignatureHelp(
   const { target } = builtin;
   const selected = selectAtCall({ checker, sourceFile, analysis }, target, found.call);
   const resolved = checker.getResolvedSignature(found.call);
-  const active = activeIndex(target, selected, items, found.call);
+  const active = activeIndex(
+    { checker, sourceFile, analysis },
+    target,
+    selected,
+    items,
+    found.call,
+  );
   return {
     signatures: target.forms.map((form, i) =>
       signatureOf(

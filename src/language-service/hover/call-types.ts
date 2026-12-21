@@ -1,13 +1,21 @@
 import ts from 'typescript';
 import type { CompileTsSourceResult } from '../../compiler/ts/source-file.js';
-import type { ShaderType } from '../../core/ir/types.js';
+import { typeEq, type ShaderType } from '../../core/ir/types.js';
 
 const tables = new WeakMap<CompileTsSourceResult, ReadonlyMap<string, ShaderType>>();
 
 function tableOf(analysis: CompileTsSourceResult): ReadonlyMap<string, ShaderType> {
   const known = tables.get(analysis);
   if (known !== undefined) return known;
-  const table = new Map(analysis.expressions.map((x) => [`${x.start}:${x.length}`, x.type]));
+  const table = new Map<string, ShaderType>();
+  const ambiguous = new Set<string>();
+  for (const x of analysis.expressions) {
+    const key = `${x.start}:${x.length}`;
+    const seen = table.get(key);
+    if (seen !== undefined && !typeEq(seen, x.type)) ambiguous.add(key);
+    table.set(key, x.type);
+  }
+  for (const key of ambiguous) table.delete(key);
   tables.set(analysis, table);
   return table;
 }
