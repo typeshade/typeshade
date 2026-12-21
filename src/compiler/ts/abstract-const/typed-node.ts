@@ -13,3 +13,11 @@ export function typedNode(node: ts.Expression): boolean {
   }
   return false;
 }
+
+export const reduceStatesItsType = (call: ts.Expression, member: unknown): boolean =>
+  member === undefined &&
+  ts.isCallExpression(call) &&
+  ts.isPropertyAccessExpression(call.expression) &&
+  call.expression.name.text === 'reduce' &&
+  call.arguments.length === 2 &&
+  typedNode(call.arguments[1]!);
