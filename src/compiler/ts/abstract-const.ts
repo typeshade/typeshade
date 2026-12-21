@@ -24,7 +24,6 @@ import {
   BITWISE,
   isShift,
   bitOperands,
-  isTreeSource,
   eachValueChild,
   COMPOUND_BASE,
   integerWrittenLiteral,
@@ -95,6 +94,7 @@ import { heldWraps, readsNegativeAsWgsl } from './abstract-const/held-use.js';
 import { declarationOf } from './abstract-const/declaration-of.js';
 import { reduceReads } from './abstract-const/reduce-reads.js';
 import { nameAt } from './abstract-const/name-at.js';
+import { bigLiteralsOf, untypedTreeSource } from './abstract-const/tree-sources.js';
 import { walkDeclarationOf, type WalkDeclaration } from './abstract-const/walk-declaration.js';
 import { parameterSources } from './abstract-const/parameter-sources.js';
 import { typedNode, untypedConstant } from './abstract-const/typed-node.js';
@@ -2657,19 +2657,6 @@ function fileTaint(sourceFile: ts.SourceFile): FileTaint {
   memo.taint = taint;
   return taint;
 }
-
-function bigLiteralsOf(sourceFile: ts.SourceFile): ts.Expression[] {
-  const out: ts.Expression[] = [];
-  const visit = (n: ts.Node): void => {
-    if (untypedTreeSource(n)) out.push(n as ts.Expression);
-    ts.forEachChild(n, visit);
-  };
-  visit(sourceFile);
-  return out;
-}
-
-const untypedTreeSource = (n: ts.Node): boolean =>
-  isTreeSource(n, (e) => typedNode(e) || ts.isElementAccessExpression(e));
 
 function taintedNode(node: ts.Node, sourceFile: ts.SourceFile): boolean {
   const memo = readingMemo(sourceFile);
