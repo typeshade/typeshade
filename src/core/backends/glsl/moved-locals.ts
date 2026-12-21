@@ -10,6 +10,7 @@ import type {
 import type { ShaderType } from '../../ir/types.js';
 import { eachExpr, eachStmtExpr, mapChildren } from '../../ir/visit.js';
 import { isGlslReserved } from '../glsl-sanitize.js';
+import { bodyHasRaw } from '../../passes/opt/dce.js';
 import { keyedParam, lowerGlobalPlaceArguments, placeRoot } from '../glsl-global-places.js';
 
 const movedLocals = new WeakSet<ModuleVarDecl>();
@@ -96,7 +97,10 @@ function zeroable(t: ShaderType, structs: ReadonlyMap<string, StructDecl>): bool
 function declaredNames(m: ModuleDecl): Set<string> {
   const names = new Set<string>([
     'main',
+    '_ret',
     ...m.funcs.map((f) => f.name),
+    ...m.structs.flatMap((s) => s.fields.map((f) => f.name)),
+    ...m.bindings.map((b) => `${b.name}_block_`),
     ...(m.vars ?? []).map((v) => v.name),
     ...m.bindings.map((b) => b.name),
     ...m.consts.map((c) => c.name),
@@ -216,7 +220,7 @@ export function moveLocalPlaces(m: ModuleDecl): ModuleDecl {
       return s;
     },
   };
-  for (const f of m.funcs) walkBody(f.body, paramScope(f), analyse);
+  for (const f of m.funcs) if (!bodyHasRaw(f.body)) walkBody(f.body, paramScope(f), analyse);
   if (wanted.size === 0) return m;
 
   const taken = declaredNames(m);

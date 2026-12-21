@@ -303,4 +303,146 @@ function fill(x: f32, n: u32): u32 { const a = new Acc(); a.v[n % 4] = x; return
     expect(glsl).toContain('  h_p = Pair(0.0, uint[2](0u, 0u));');
     expect(glsl).toContain('float first_h_p() {\n  return h_p.a;');
   });
+
+  it('a local in a loop starts at the zero of its type on each trip (Rule 7.6)', () => {
+    const pair: ShaderType = { kind: 'struct', name: 'Pair' };
+    const boolT: ShaderType = { kind: 'scalar', scalar: 'bool' };
+    const p: Expr = { op: 'varref', type: pair, name: 'p' };
+    const t: Expr = { op: 'varref', type: f32T, name: 't' };
+    const k: Expr = { op: 'varref', type: u32T, name: 'k' };
+    const q: Expr = { op: 'param', type: pair, name: 'q' };
+    const qa: Expr = { op: 'member', type: f32T, base: q, field: 'a' };
+    const one: Expr = { op: 'lit', type: f32T, value: 1 };
+    const module: ModuleDecl = {
+      consts: [],
+      structs: [{ name: 'Pair', fields: [{ name: 'a', type: f32T }] }],
+      bindings: [],
+      funcs: [
+        {
+          name: 'first',
+          params: [{ name: 'q', type: pair }],
+          ret: f32T,
+          body: [{ s: 'return', expr: qa }],
+        },
+        {
+          name: 'bump',
+          params: [{ name: 'q', type: pair, mode: 'inout' }],
+          ret: { kind: 'void' } as ShaderType,
+          body: [
+            { s: 'assign', target: qa, expr: { op: 'binop', type: f32T, bop: '+', a: qa, b: one } },
+          ],
+        },
+        {
+          name: 'run',
+          params: [{ name: 'n', type: u32T }],
+          ret: f32T,
+          body: [
+            { s: 'var', name: 't', type: f32T, init: { op: 'lit', type: f32T, value: 0 } },
+            {
+              s: 'for',
+              init: { s: 'var', name: 'k', type: u32T, init: { op: 'lit', type: u32T, value: 0 } },
+              cond: {
+                op: 'compare',
+                type: boolT,
+                cop: '<',
+                a: k,
+                b: { op: 'param', type: u32T, name: 'n' },
+              },
+              update: {
+                s: 'assign',
+                target: k,
+                expr: {
+                  op: 'binop',
+                  type: u32T,
+                  bop: '+',
+                  a: k,
+                  b: { op: 'lit', type: u32T, value: 1 },
+                },
+              },
+              body: [
+                { s: 'var', name: 'p', type: pair },
+                {
+                  s: 'assign',
+                  target: t,
+                  expr: {
+                    op: 'binop',
+                    type: f32T,
+                    bop: '+',
+                    a: t,
+                    b: { op: 'call', type: f32T, fn: 'first', args: [p] },
+                  },
+                },
+                {
+                  s: 'call',
+                  expr: { op: 'call', type: { kind: 'void' } as ShaderType, fn: 'bump', args: [p] },
+                },
+              ],
+            },
+            { s: 'return', expr: t },
+          ],
+        },
+      ],
+    };
+    expect(compileModule(module).fns.run!(3)).toBe(0);
+    const glsl = keepHelpers(() => emitGlslModule(module))();
+    expect(glsl).toContain('\nPair run_p;\n');
+    expect(glsl).toMatch(/for \(uint k = 0u; [^\n]*\{\n {4}run_p = Pair\(0\.0\);/);
+    expect(glsl).toContain('void bump_run_p() {');
+  });
+
+  it('the name avoids a varying of the stage', () => {
+    const halves = bothTake(`"use typeshade";
+${ACC}
+function light(x: f32): f32 { const dir = new Acc(); dir.add(0, x); return dir.v[0]; }
+interface VsOut { pos: builtin<"position">; light_dir: location<0, vec2>; }
+@vertex export function vs(vi: builtin<"vertex_index">): VsOut {
+  return { pos: vec4(0., 0., 0., 1.), light_dir: vec2(0., 0.) };
+}
+@fragment export function fs(v: VsOut): location<0, vec4> { return vec4(light(v.light_dir.x), 0., 0., 1.); }`);
+    const fragment = halves.result.glsl!.fragment;
+    expect(fragment).toContain('\nAcc light_dir_2;\n');
+    expect(fragment).toContain('in vec2 light_dir;');
+  });
+
+  it('a local of a function that holds a raw statement stays a local', () => {
+    const pair: ShaderType = { kind: 'struct', name: 'Pair' };
+    const p: Expr = { op: 'varref', type: pair, name: 'p' };
+    const module: ModuleDecl = {
+      consts: [],
+      structs: [{ name: 'Pair', fields: [{ name: 'a', type: f32T }] }],
+      bindings: [],
+      funcs: [
+        {
+          name: 'first',
+          params: [{ name: 'q', type: pair }],
+          ret: f32T,
+          body: [
+            {
+              s: 'return',
+              expr: {
+                op: 'member',
+                type: f32T,
+                base: { op: 'param', type: pair, name: 'q' },
+                field: 'a',
+              },
+            },
+          ],
+        },
+        {
+          name: 'h',
+          params: [],
+          ret: f32T,
+          body: [
+            { s: 'var', name: 'p', type: pair },
+            { s: 'raw', wgsl: 'p.a = 2.0;', glsl: 'p.a = 2.0;' },
+            { s: 'return', expr: { op: 'call', type: f32T, fn: 'first', args: [p] } },
+          ],
+        },
+      ],
+    };
+    const glsl = keepHelpers(() => emitGlslModule(module))();
+    expect(glsl).not.toContain('h_p');
+    expect(glsl).toContain('p.a = 2.0;');
+    expect(glsl).toContain('first(p)');
+  });
 });
