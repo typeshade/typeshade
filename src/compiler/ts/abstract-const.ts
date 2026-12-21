@@ -1,6 +1,7 @@
 // Implements: Rule 5.1, Rule 5.2 (docs/language-design.md; traced in reqs/).
 
 import { hasNoWrittenResult, hasNoWrittenType } from './written-annotation.js';
+import { bitRootValue, operatorValue } from './abstract-const/operator-value.js';
 import ts from 'typescript';
 import { divisionOrigin, writtenDivisionsOf } from './abstract-const/written-divisions.js';
 import type { Expr } from '../../core/ir/nodes.js';
@@ -3091,16 +3092,7 @@ function binaryReadingsOf(
   if (!bit && !arith) return undefined;
   const lv = writtenNumber(left);
   const rv = writtenNumber(right);
-  const rootOf = (ua: number, ub: number): number =>
-    k === ts.SyntaxKind.BarToken
-      ? (ua | ub) >>> 0
-      : k === ts.SyntaxKind.AmpersandToken
-        ? (ua & ub) >>> 0
-        : k === ts.SyntaxKind.CaretToken
-          ? (ua ^ ub) >>> 0
-          : k === ts.SyntaxKind.LessThanLessThanToken
-            ? (ua << (ub & 31)) >>> 0
-            : ua >>> (ub & 31);
+  const rootOf = (ua: number, ub: number): number => bitRootValue(k, ua, ub);
   if (bit && lv !== undefined && rv !== undefined && (isBigNumber(lv) || isBigNumber(rv))) {
     const u = rootOf(lv >>> 0, rv >>> 0);
     return [{ u32: u, ts: u | 0, tree: true, picks: [] }];
@@ -3118,26 +3110,7 @@ function binaryReadingsOf(
     w.deps.add('steps');
     return [UNPROVEN];
   }
-  const op = (x: number, y: number, unsigned: boolean): number => {
-    switch (k) {
-      case ts.SyntaxKind.PlusToken:
-        return unsigned ? (x + y) >>> 0 : x + y;
-      case ts.SyntaxKind.MinusToken:
-        return unsigned ? (x - y) >>> 0 : x - y;
-      case ts.SyntaxKind.AsteriskToken:
-        return unsigned ? Math.imul(x, y) >>> 0 : x * y;
-      case ts.SyntaxKind.BarToken:
-        return unsigned ? (x | y) >>> 0 : x | y;
-      case ts.SyntaxKind.AmpersandToken:
-        return unsigned ? (x & y) >>> 0 : x & y;
-      case ts.SyntaxKind.CaretToken:
-        return unsigned ? (x ^ y) >>> 0 : x ^ y;
-      case ts.SyntaxKind.LessThanLessThanToken:
-        return unsigned ? (x << (y & 31)) >>> 0 : x << (y & 31);
-      default:
-        return unsigned ? x >>> (y & 31) : x >> (y & 31);
-    }
-  };
+  const op = (x: number, y: number, unsigned: boolean): number => operatorValue(k, x, y, unsigned);
   const typedPart = (e: ts.Expression) =>
     typedNode(e) || ts.isElementAccessExpression(e) || ts.isPropertyAccessExpression(e);
   const shiftByTypedAmount =
