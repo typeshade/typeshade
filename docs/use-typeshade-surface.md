@@ -1997,7 +1997,9 @@ the two is seen. A write through a capture follows the variable's own declaratio
 written, a `const` only through the object it built (Rule 6.10), and a whole-rebound value
 parameter through its shared mutable local copy (Rule 8.8). A function named as a fold's callback (`xs.some(near)`, `zip(xs, ys, f)`)
 passes what it captures to every call the fold makes. A local function inside a generic function
-is made once per instance, `pick_f32_swap`.
+is made once per instance, `pick_f32_swap`. A generic local function (`function id<T>(x: T): T`) is made
+once per set of type arguments its calls use, as a generic function of the file is (Rule 8.9):
+`id(a)` and `id(u32(a))` in `f` make `f_id_f32` and `f_id_u32`.
 
 Refused, each with the reason: a call at a point where a variable the function reads is not
 declared yet, since TypeScript throws there (`"f" reads "y", which is not declared yet where
