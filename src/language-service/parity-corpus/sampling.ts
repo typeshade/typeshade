@@ -1,4 +1,4 @@
-import { CONSTRUCT_CLASSES, classesOf } from './constructs.js';
+import { classesOf } from './constructs.js';
 import { positionOfOffset, tokenize } from './tokens.js';
 
 export interface SampledPosition {
@@ -22,9 +22,4 @@ export function samplePositions(text: string, fullIdentifiers: boolean): Sampled
     sampled.push({ ...positionOfOffset(text, token.offset), word: token.text, classes: own });
   });
   return sampled;
-}
-
-export function uncoveredClasses(positions: readonly SampledPosition[]): string[] {
-  const covered = new Set(positions.flatMap((p) => p.classes));
-  return CONSTRUCT_CLASSES.filter((name) => !covered.has(name));
 }

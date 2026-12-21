@@ -84,13 +84,12 @@ function captureDocument(
   const documentSymbols = attempt(() => service.getDocumentSymbols(uri));
   const compiledWgsl = attempt(() => service.getCompiledOutput(uri, 'wgsl'));
   const positions: PositionEntry[] = [];
-  let previous: { word: string; serial: string } | undefined;
+  let previous: string | undefined;
   for (const sampled of samplePositions(text, fullIdentifiers)) {
     const answers = answersAt(service, uri, sampled, sets);
     const serial = stringify(answers);
-    const same =
-      previous !== undefined && previous.word === sampled.word && previous.serial === serial;
-    previous = { word: sampled.word, serial };
+    const same = previous === serial;
+    previous = serial;
     positions.push(same ? { ...entryOf(sampled), same: true } : { ...entryOf(sampled), answers });
   }
   return {

@@ -32,10 +32,20 @@ const WHOLE_FILE = [
   ['documentSymbols', 'getDocumentSymbols'],
 ] as const;
 
+export const WHOLE_FILE_FEATURES = [
+  'diagnostics',
+  'semanticTokens',
+  'documentSymbols',
+  'compiledWgsl',
+] as const;
+
+export const ALL_FEATURES: readonly string[] = [...WHOLE_FILE_FEATURES, ...POSITION_FEATURES];
+
 export function compareSource(
   factory: ParityServiceFactory,
   captured: SourceCapture,
   oldTable: ValueTable,
+  features: readonly string[] = ALL_FEATURES,
 ): ParityDifference[] {
   const service = serviceForSource(factory, captured);
   const differences: ParityDifference[] = [];
@@ -78,5 +88,5 @@ export function compareSource(
       });
     }
   }
-  return differences;
+  return differences.filter((d) => features.includes(d.feature));
 }
