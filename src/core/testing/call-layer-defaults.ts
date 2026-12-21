@@ -1,15 +1,20 @@
 import { afterEach, expect } from 'vitest';
 import { configuredFp64Flavor, preferredTiers } from '../resident.js';
 import { configuredRuntime } from '../host-entry.js';
+import { inBuild, TIERS } from '../tiers.js';
 
-const defaults = [...preferredTiers()];
+const loaded = [...preferredTiers()];
+
+const same = (a: readonly string[], b: readonly string[]): boolean =>
+  a.length === b.length && a.every((t, i) => t === b[i]);
 
 function leftChanged(): string[] {
   const left: string[] = [];
   const tiers = preferredTiers();
-  if (tiers.length !== defaults.length || tiers.some((t, i) => t !== defaults[i]))
+  const built = inBuild(TIERS);
+  if (!same(tiers, loaded) && !same(tiers, built))
     left.push(
-      `the tier preference is [${tiers.join(', ')}], the default is [${defaults.join(', ')}]`,
+      `the tier preference is [${tiers.join(', ')}], the default is [${loaded.join(', ')}]`,
     );
   if (configuredRuntime() !== undefined) left.push('a runtime is configured, the default is none');
   if (configuredFp64Flavor() !== 'float')

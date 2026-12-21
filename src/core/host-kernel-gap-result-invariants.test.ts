@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -10,12 +10,14 @@ import { residentState } from './resident.js';
 
 const RUNTIME = resolve(__dirname, '../runtime/host/runtime.ts');
 const dirs: string[] = [];
-beforeAll(() => {
+beforeEach(() => {
   configure({ prefer: ['cpu'] });
+});
+afterEach(() => {
+  configure({});
 });
 afterAll(() => {
   for (const d of dirs) rmSync(d, { recursive: true, force: true });
-  configure({ prefer: ['webgpu', 'webgl2', 'cpu'] });
 });
 
 const SOURCE = `"use typeshade";
