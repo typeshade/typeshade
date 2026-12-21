@@ -1,6 +1,8 @@
+import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { ESLint } from 'eslint';
 import { describe, expect, it } from 'vitest';
+import { bakedBunfig } from '../bake-lint-layers.js';
 import { forbiddenImports } from './forbidden-imports.js';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
@@ -32,38 +34,51 @@ const CASES: readonly (readonly [string, string, string])[] = [
   ['a test file', 'src/core/x.test.ts', "import { c } from '../compiler/x.js';"],
 ];
 
-describe('the lint rule and the layer policy test report the same imports', () => {
-  const eslint = new ESLint({ cwd: ROOT });
+interface LintMessage {
+  readonly ruleId: string;
+  readonly line: number;
+  readonly message: string;
+}
 
-  async function lintReports(path: string, line: string): Promise<boolean> {
-    const [result] = await eslint.lintText(`${line}\nexport {};\n`, { filePath: `${ROOT}${path}` });
-    return result!.messages.some((message) => message.ruleId === 'no-restricted-imports');
-  }
+function lintText(path: string, text: string): LintMessage[] {
+  const { stdout } = spawnSync(
+    'bun',
+    ['lint', '--no-script', '--stdin', '--stdin-filename', path, '-f', 'json'],
+    { cwd: ROOT, input: text, encoding: 'utf8' },
+  );
+  const [result] = JSON.parse(stdout) as { messages: LintMessage[] }[];
+  return result!.messages;
+}
+
+const layerMessages = (path: string, text: string): LintMessage[] =>
+  lintText(path, text).filter((message) => message.ruleId.endsWith('no-restricted-imports'));
+
+describe('the lint rule and the layer policy test report the same imports', () => {
+  const lintReports = (path: string, line: string): boolean =>
+    layerMessages(path, `${line}\nexport {};\n`).length > 0;
 
   const policyReports = (path: string, line: string): boolean =>
     !path.endsWith('.test.ts') && forbiddenImports(path.slice('src/'.length), line).length > 0;
 
   it.each(CASES)(
     '%s',
-    async (_name, path, line) => {
-      expect(await lintReports(path, line)).toBe(policyReports(path, line));
+    (_name, path, line) => {
+      expect(lintReports(path, line)).toBe(policyReports(path, line));
     },
     30_000,
   );
 
-  it('says the repair, and names the layers that the layer may import', async () => {
-    const [result] = await eslint.lintText("export { c } from '../rhi/x.js';\n", {
-      filePath: `${ROOT}src/runtime/x.ts`,
-    });
-    const found = result!.messages.filter((message) => message.ruleId === 'no-restricted-imports');
-    expect(found).toHaveLength(0);
-    const [bad] = await eslint.lintText("export { c } from '../cli/x.js';\n", {
-      filePath: `${ROOT}src/runtime/x.ts`,
-    });
-    const message = bad!.messages.find((entry) => entry.ruleId === 'no-restricted-imports')!;
-    expect(message.line).toBe(1);
-    expect(message.message).toContain('scripts/code-shape/layer-order.json');
-    expect(message.message).toContain('`runtime` may import `core`, `rhi`');
-    expect(message.message).toContain('into the lower layer');
+  it('says the repair, and names the layers that the layer may import', () => {
+    expect(layerMessages('src/runtime/x.ts', "export { c } from '../rhi/x.js';\n")).toHaveLength(0);
+    const [message] = layerMessages('src/runtime/x.ts', "export { c } from '../cli/x.js';\n");
+    expect(message!.line).toBe(1);
+    expect(message!.message).toContain('scripts/code-shape/layer-order.json');
+    expect(message!.message).toContain('`runtime` may import `core`, `rhi`');
+    expect(message!.message).toContain('into the lower layer');
   }, 30_000);
+
+  it('keeps the generated block of bunfig.toml equal to layer-order.json', () => {
+    const current = readFileSync(`${ROOT}bunfig.toml`, 'utf8');
+    expect(bakedBunfig(current)).toBe(current);
+  });
 });
