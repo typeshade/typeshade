@@ -231,7 +231,7 @@ in the next. On 2026-11-25 such a test was red on `main` for 100 minutes, and fi
 failed on it.
 
 - A test file that calls `vi.mock`, `vi.doMock` or `mock.module` is listed in `MOCKS` of
-  `scripts/test-groups.ts`, so that it runs isolated. `src/vitest-isolation-policy.test.ts` (it keeps its name) fails a file that is not listed.
+  `scripts/test-groups.ts`, so that it runs isolated. `scripts/test-groups.test.ts` fails a file that is not listed.
 - A test that changes the state of the call layer with `configure()` restores it in an
   `afterEach` or a `finally`, so the state is the default after every test. A `beforeAll` that
   calls `configure()` is wrong for the same reason: use `beforeEach` and `afterEach`.

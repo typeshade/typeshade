@@ -1,12 +1,13 @@
 // The groups of test files that `bun run test` runs apart, one `bun test` process each
-// (`scripts/run-tests.ts`). The lists below were the projects of `vitest.config.ts`; the
-// move-purity checker reads them as arrays of paths (`scripts/move-purity/test-groups.ts`).
+// (`scripts/run-tests.ts`). The move-purity checker reads the lists below as arrays of paths
+// (`scripts/move-purity/test-groups.ts`); `scripts/test-groups.test.ts` holds them to the tree.
 //
-// A file that calls `vi.mock` runs in a project of its own, with isolation (2026-10-19). A mock
-// takes effect only for a module the worker loads after it, and without isolation an earlier file
-// in the same worker has often loaded the mocked module already. `src/fuse.test.ts` mocks
-// `core/gl-context.js` and `core/gl-compute.js`, and in a shuffled order (seed 11) four of its
-// WebGL2-tier tests read the real `glContext` and failed. List such a file in `MOCKS`.
+// A file that calls `mock.module` (or `jest.mock`) of `bun:test` runs in a group of its own, with
+// isolation (2026-10-19). A mock takes effect only for a module the process loads after it, and
+// without isolation an earlier file in the same process has often loaded the mocked module already.
+// `src/fuse.test.ts` mocks `core/gl-context.js` and `core/gl-compute.js`, and in a shuffled order
+// (seed 11) four of its WebGL2-tier tests read the real `glContext` and failed. List such a file
+// in `MOCKS`. `vi.mock` and `vi.doMock` are refused: they do not reach a transitive importer.
 export const MOCKS = [
   'src/fuse.test.ts',
   'src/core/host-entry-program-tiers.test.ts',

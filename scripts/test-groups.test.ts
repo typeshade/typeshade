@@ -3,17 +3,19 @@ import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
-import { FP64, MOCKS, NO_INLINING, NO_INLINING_MOCKS } from '../scripts/test-groups.js';
+import { FP64, MOCKS, NO_INLINING, NO_INLINING_MOCKS } from './test-groups.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const TREES = ['src', 'scripts', 'examples'];
-const MOCKING = new Map([
-  ['vitest', new Map([['vi', new Set(['mock', 'doMock'])]])],
+const VITEST_MOCKS = new Set(['mock', 'doMock']);
+const MOCKING = new Map<string, Map<string, { object: string; members: Set<string> }>>([
+  ['vitest', new Map([['vi', { object: 'vi', members: VITEST_MOCKS }]])],
   [
     'bun:test',
     new Map([
-      ['vi', new Set(['mock', 'doMock'])],
-      ['mock', new Set(['module'])],
+      ['vi', { object: 'vi', members: VITEST_MOCKS }],
+      ['mock', { object: 'mock', members: new Set(['module']) }],
+      ['jest', { object: 'jest', members: new Set(['mock']) }],
     ]),
   ],
 ]);
@@ -26,63 +28,101 @@ function testFiles(dir: string): string[] {
   });
 }
 
-function mockingNames(source: ts.SourceFile): Map<string, Set<string>> {
-  const names = new Map<string, Set<string>>();
+interface Mocking {
+  readonly object: string;
+  readonly members: ReadonlySet<string>;
+}
+
+function mockingNames(source: ts.SourceFile): {
+  direct: Map<string, Mocking>;
+  namespaces: Set<string>;
+} {
+  const direct = new Map<string, Mocking>();
+  const namespaces = new Set<string>();
   for (const statement of source.statements) {
     if (!ts.isImportDeclaration(statement)) continue;
     if (!ts.isStringLiteral(statement.moduleSpecifier)) continue;
     const wanted = MOCKING.get(statement.moduleSpecifier.text);
     const bindings = statement.importClause?.namedBindings;
-    if (wanted === undefined || bindings === undefined || !ts.isNamedImports(bindings)) continue;
+    if (wanted === undefined || bindings === undefined) continue;
+    if (ts.isNamespaceImport(bindings)) {
+      if (statement.moduleSpecifier.text === 'bun:test') namespaces.add(bindings.name.text);
+      continue;
+    }
     for (const element of bindings.elements) {
-      const members = wanted.get((element.propertyName ?? element.name).text);
-      if (members !== undefined) names.set(element.name.text, members);
+      const found = wanted.get((element.propertyName ?? element.name).text);
+      if (found !== undefined) direct.set(element.name.text, found);
     }
   }
-  return names;
+  return { direct, namespaces };
 }
 
-export function callsViMock(path: string, text: string): boolean {
+export interface MockCalls {
+  readonly viMock: boolean;
+  readonly moduleMock: boolean;
+}
+
+export function mockCalls(path: string, text: string): MockCalls {
   const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true);
-  const names = mockingNames(source);
-  let found = false;
+  const { direct, namespaces } = mockingNames(source);
+  let viMock = false;
+  let moduleMock = false;
+  const note = (found: Mocking): void => {
+    if (found.object === 'vi') viMock = true;
+    else moduleMock = true;
+  };
   const visit = (node: ts.Node): void => {
-    if (found) return;
-    if (
-      ts.isCallExpression(node) &&
-      ts.isPropertyAccessExpression(node.expression) &&
-      ts.isIdentifier(node.expression.expression) &&
-      names.get(node.expression.expression.text)?.has(node.expression.name.text)
-    ) {
-      found = true;
-      return;
+    if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) {
+      const callee = node.expression;
+      const target = callee.expression;
+      if (ts.isIdentifier(target)) {
+        const found = direct.get(target.text);
+        if (found?.members.has(callee.name.text)) note(found);
+      } else if (
+        ts.isPropertyAccessExpression(target) &&
+        ts.isIdentifier(target.expression) &&
+        namespaces.has(target.expression.text)
+      ) {
+        const found = MOCKING.get('bun:test')?.get(target.name.text);
+        if (found?.members.has(callee.name.text)) note(found);
+      }
     }
     ts.forEachChild(node, visit);
   };
   visit(source);
-  return found;
+  return { viMock, moduleMock };
 }
 
 const files = TREES.flatMap((tree) => testFiles(join(ROOT, tree)))
   .map((path) => relative(ROOT, path).split(sep).join('/'))
   .sort();
 
-describe('a test file that mocks a module runs in an isolated group (scripts/test-groups.ts, MOCKS)', () => {
-  const calling = files.filter((path) => callsViMock(path, readFileSync(join(ROOT, path), 'utf8')));
+const read = (path: string): MockCalls => mockCalls(path, readFileSync(join(ROOT, path), 'utf8'));
 
-  it('lists every file that calls vi.mock, vi.doMock or mock.module in MOCKS', () => {
-    const missing = calling.filter((path) => !MOCKS.includes(path));
+describe('a test file that mocks a module runs in an isolated group (scripts/test-groups.ts, MOCKS)', () => {
+  const calling = files.filter((path) => read(path).moduleMock);
+
+  it('refuses vi.mock and vi.doMock in every test file', () => {
+    const refused = files.filter((path) => read(path).viMock);
     expect(
-      missing,
-      `${missing.join(', ')} call vi.mock, vi.doMock or mock.module outside an isolated group: a mock takes effect only for a module that the worker loads after it, and the shared project reuses modules (CLAUDE.md, A test leaves the worker as it found it). List each file in MOCKS of scripts/test-groups.ts.`,
+      refused,
+      `${refused.join(', ')} call vi.mock or vi.doMock. Under bun test 1.5 they do not reach a module that another module imports (a transitive importer), and nothing hoists them above the imports of the file, so the real module runs and the test passes without its mock. Use mock.module of bun:test, and list the file in MOCKS of scripts/test-groups.ts.`,
     ).toEqual([]);
   });
 
-  it('lists in MOCKS only files that exist and call vi.mock, vi.doMock or mock.module', () => {
+  it('lists every file that calls mock.module or jest.mock in MOCKS', () => {
+    const missing = calling.filter((path) => !MOCKS.includes(path));
+    expect(
+      missing,
+      `${missing.join(', ')} call mock.module or jest.mock outside an isolated group: a mock takes effect only for a module that the worker loads after it, and the shared group reuses modules (CLAUDE.md, A test leaves the worker as it found it). List each file in MOCKS of scripts/test-groups.ts.`,
+    ).toEqual([]);
+  });
+
+  it('lists in MOCKS only files that exist and call mock.module or jest.mock', () => {
     const stale = MOCKS.filter((path) => !calling.includes(path));
     expect(
       stale,
-      `${stale.join(', ')} are in MOCKS of scripts/test-groups.ts and do not exist or call neither vi.mock nor vi.doMock (CLAUDE.md, A test leaves the worker as it found it). Remove each entry.`,
+      `${stale.join(', ')} are in MOCKS of scripts/test-groups.ts and do not exist or call neither mock.module nor jest.mock (CLAUDE.md, A test leaves the worker as it found it). Remove each entry.`,
     ).toEqual([]);
   });
 
@@ -107,21 +147,42 @@ describe('a test file that mocks a module runs in an isolated group (scripts/tes
   });
 
   it('does not fire on a fixture string, a hoisted value or an unrelated mock', () => {
-    const fixture = 'const text = "vi.mock(\'x\');";\n';
+    const fixture = 'const text = "mock.module(\'x\');";\n';
     const hoisted = "import { vi } from 'vitest';\nconst a = vi.hoisted(() => 1);\n";
-    const other = "const vi = { mock() {} };\nvi.mock('x');\n";
-    expect(callsViMock('a.test.ts', fixture)).toBe(false);
-    expect(callsViMock('a.test.ts', hoisted)).toBe(false);
-    expect(callsViMock('a.test.ts', other)).toBe(false);
+    const other = "const mock = { module() {} };\nmock.module('x');\n";
+    const none = { viMock: false, moduleMock: false };
+    expect(mockCalls('a.test.ts', fixture)).toEqual(none);
+    expect(mockCalls('a.test.ts', hoisted)).toEqual(none);
+    expect(mockCalls('a.test.ts', other)).toEqual(none);
   });
 
-  it('fires on vi.mock, vi.doMock and a renamed vi', () => {
-    expect(callsViMock('a.test.ts', "import { vi } from 'vitest';\nvi.mock('x');\n")).toBe(true);
-    expect(callsViMock('a.test.ts', "import { vi } from 'vitest';\nawait vi.doMock('x');\n")).toBe(
-      true,
+  it('fires on mock.module, jest.mock, a namespace import of bun:test and a renamed binding', () => {
+    const module = { viMock: false, moduleMock: true };
+    expect(
+      mockCalls('a.test.ts', "import { mock } from 'bun:test';\nmock.module('x', () => ({}));\n"),
+    ).toEqual(module);
+    expect(
+      mockCalls('a.test.ts', "import { jest } from 'bun:test';\njest.mock('x', () => ({}));\n"),
+    ).toEqual(module);
+    expect(
+      mockCalls('a.test.ts', "import * as bt from 'bun:test';\nbt.mock.module('x', () => ({}));\n"),
+    ).toEqual(module);
+    expect(
+      mockCalls('a.test.ts', "import * as bt from 'bun:test';\nbt.jest.mock('x', () => ({}));\n"),
+    ).toEqual(module);
+    expect(
+      mockCalls('a.test.ts', "import { mock as m } from 'bun:test';\nm.module('x', () => ({}));\n"),
+    ).toEqual(module);
+  });
+
+  it('fires on vi.mock and vi.doMock as the call that it refuses', () => {
+    const vi = { viMock: true, moduleMock: false };
+    expect(mockCalls('a.test.ts', "import { vi } from 'vitest';\nvi.mock('x');\n")).toEqual(vi);
+    expect(mockCalls('a.test.ts', "import { vi } from 'vitest';\nawait vi.doMock('x');\n")).toEqual(
+      vi,
     );
-    expect(callsViMock('a.test.ts', "import { vi as v } from 'vitest';\nv.mock('x');\n")).toBe(
-      true,
+    expect(mockCalls('a.test.ts', "import { vi as v } from 'bun:test';\nv.mock('x');\n")).toEqual(
+      vi,
     );
   });
 });
