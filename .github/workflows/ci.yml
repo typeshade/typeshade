@@ -14,7 +14,7 @@ name: ci
 #
 # TypeShade's gate. The jobs below, on every push to main and every pull request:
 #
-#   quality       lint (`bun lint`), format, runtime bundle boundary and pull-request document/policy
+#   quality       lint (`bun lint`), format, `bun check`, runtime bundle boundary and pull-request document/policy
 #                 checks, parallel with the unit workers.
 #   unit-pinned   the emitting build and noEmit test/script build, then the selected unit suite
 #                 in three workers. Documents-only pull requests select document readers.
@@ -164,6 +164,8 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun run lint
       - run: bun run format:check
+      - name: type check with bun check
+        run: bun check -p tsconfig.tests.json
       - name: runtime bundle boundary
         run: bun scripts/bundle-boundary.ts
       - name: documentation impact
