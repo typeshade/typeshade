@@ -37,10 +37,14 @@ type texture_3d<E extends TextureElem = f32> = { readonly [textureTag]: readonly
  * array is N cube maps addressed by a direction and a layer. TypeShade emits no GLSL ES 3.00
  * form of either yet, so a module using one emits WGSL alone: not supported yet on WebGL2. */
 type texture_1d<E extends TextureElem = f32> = { readonly [textureTag]: readonly [E, '1d'] }
-type texture_cube_array<E extends TextureElem = f32> = { readonly [textureTag]: readonly [E, 'cube-array'] }
+type texture_cube_array<E extends TextureElem = f32> = {
+  readonly [textureTag]: readonly [E, 'cube-array']
+}
 /** A multisampled colour texture (roadmap 0.4 item 13): read one sample at a time with
  * \`textureLoad(t, coords, sampleIndex)\`, never sampled. Not supported yet on the WebGL2 tier. */
-type texture_multisampled_2d<E extends TextureElem = f32> = { readonly [textureTag]: readonly [E, '2d-ms'] }
+type texture_multisampled_2d<E extends TextureElem = f32> = {
+  readonly [textureTag]: readonly [E, '2d-ms']
+}
 type sampler = { readonly [samplerTag]: true }
 
 declare const storageTextureTag: unique symbol

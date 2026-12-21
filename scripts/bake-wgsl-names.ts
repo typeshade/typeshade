@@ -24,6 +24,15 @@
 //   git clone --depth 1 https://github.com/gpuweb/gpuweb ../gpuweb
 //   bun scripts/bake-wgsl-names.ts ../gpuweb      # or: WGSL_SPEC=<path> bun run bake:wgsl-names
 //
+// One run is the whole bake (change 0201, D3, D11). Besides the fixture it writes the generated
+// modules of `src/language-service/wgsl-spec/` from the same checkout: `anchors.ts` (the commit and
+// the section id of each documented name), `descriptions.ts` and `descriptions/` (the notice
+// `WGSL_SPEC_NOTICE` and, for each built-in function, each overload's signature, parameterization
+// and Description converted to Markdown by `scripts/wgsl-spec/`), and the check
+// that `bunfig.toml` ignores them. Check out the commit of the fixture's `specCommit` first
+// (`git -C ../gpuweb checkout <specCommit>`): the same commit gives byte-identical files.
+// An unknown entity or a markup shape the converter cannot read fails the run before it writes.
+//
 // The path is a gpuweb/gpuweb checkout, not a file: the script reads `wgsl/index.bs` and
 // `wgsl/wgsl.reserved.plain` from it and takes `specCommit` from `git rev-parse HEAD`.
 //
@@ -63,6 +72,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { bakeSpecModules } from './wgsl-spec/bake.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '..');
@@ -402,3 +412,15 @@ for (const [key, list] of Object.entries(out)) {
   }
 }
 console.log(`→ ${OUT} at gpuweb ${specCommit.slice(0, 12)}`);
+for (const report of bakeSpecModules({
+  root: ROOT,
+  specPath,
+  lines,
+  specCommit,
+  functionNames: fns,
+  typeNames: [...types, ...generators],
+  attributeNames: attrs,
+  builtinValueNames: values.map((v) => v.name),
+})) {
+  console.log(report);
+}

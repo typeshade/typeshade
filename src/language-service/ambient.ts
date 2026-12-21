@@ -1,4 +1,5 @@
-import { withTypeDocs } from './ambient/type-docs.js';
+import { withDeclarationDocs } from './ambient/declaration-docs.js';
+import { noticeBlock } from './ambient/notice.js';
 import { withGeneratedBuiltins } from './ambient/generated-builtins.js';
 import { VECTOR_TYPES_DTS } from './ambient/vector-types.js';
 import { CONSOLE_DTS } from './ambient/console.js';
@@ -48,4 +49,9 @@ const HAND_WRITTEN_DTS = [
  * vector-with-scalar-factor forms on the emulated doubles, and the generic fallbacks whose
  * diagnostics the tests pin.
  */
-export const SHADE_DTS = withTypeDocs(withGeneratedBuiltins(HAND_WRITTEN_DTS));
+export const SHADE_DTS = `${noticeBlock()}\n${withDeclarationDocs(withGeneratedBuiltins(HAND_WRITTEN_DTS))}`;
+
+/** The text of the file an editor writes and opens for go to definition: the line that turns off
+ * the default library, then `SHADE_DTS`. A host passes it as `ambientLib` and writes it at the uri
+ * it passes as `ambientLibUri`. */
+export const AMBIENT_LIB_FILE_TEXT = `/// <reference no-default-lib="true"/>\n${SHADE_DTS}`;

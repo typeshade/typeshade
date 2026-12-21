@@ -3,6 +3,7 @@ import type { CompileTsSourceResult } from '../compiler/ts/source-file.js';
 import { isUseTypeshadeDirective } from '../compiler/ts/directive.js';
 import { AMBIENT_LIB_URI } from './host.js';
 import { nodeAtPosition, rangeForSpan } from './positions.js';
+import { definitionEntriesAt, guardedDecoratorAt } from './definition.js';
 import { WGSL_BUILTIN_NAMES } from './ambient.js';
 import type {
   TypeshadeDocumentSymbol,
@@ -17,24 +18,7 @@ function spanOfNode(node: ts.Node): { start: number; length: number } {
 }
 
 function isDecoratorOnFunctionDeclarationAt(sourceFile: ts.SourceFile, offset: number): boolean {
-  const onDecorator = (pos: number): boolean => {
-    let node: ts.Node | undefined = nodeAtPosition(sourceFile, pos);
-    while (node !== undefined) {
-      if (ts.isDecorator(node)) {
-        const decorated = node.parent;
-        if (ts.isFunctionDeclaration(decorated)) return !ts.isCallExpression(node.expression);
-        return (
-          ts.isParameter(decorated) &&
-          (ts.isFunctionDeclaration(decorated.parent) ||
-            ts.isFunctionExpression(decorated.parent) ||
-            ts.isArrowFunction(decorated.parent))
-        );
-      }
-      node = node.parent;
-    }
-    return false;
-  };
-  return onDecorator(offset) || (offset > 0 && onDecorator(offset - 1));
+  return guardedDecoratorAt(sourceFile, offset) !== undefined;
 }
 
 function decoratorsOf(node: ts.Node): readonly ts.Decorator[] {
@@ -85,11 +69,11 @@ export function getDefinition(
   offset: number,
   ambientLibUri?: string,
 ): TypeshadeLocation[] {
-  const sourceFile = program.getSourceFile(uri);
-  if (sourceFile && isDecoratorOnFunctionDeclarationAt(sourceFile, offset)) return [];
-  const defs = languageService.getDefinitionAtPosition(uri, offset);
-  if (!defs) return [];
-  return locationsFrom(program, defs, ambientLibUri);
+  return locationsFrom(
+    program,
+    definitionEntriesAt(languageService, program, uri, offset),
+    ambientLibUri,
+  );
 }
 
 export function getReferences(
