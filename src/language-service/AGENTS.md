@@ -19,7 +19,7 @@ Editor service over the compiler. Score 19: 193 files, 7 subdirectories, barrel 
 | A diagnostic             | `diagnostics/` (`diagnostics/refused-uses.ts`, `diagnostics/gpu-arithmetic.ts`) |
 | Hover text               | `hover.ts`, `docs/function-docs.ts`, `docs/type-docs.ts`                        |
 | Projection to TypeScript | `projection.ts`, `projection/`                                                  |
-| Built-in signatures      | `builtin-signatures.ts`                                                         |
+| Built-in signatures      | `builtin-signatures.ts`, `docs/parameter-names/` (the parameter names)          |
 | Navigation and tokens    | `navigation.ts`, `semantic-tokens.ts`                                           |
 
 ## Conventions

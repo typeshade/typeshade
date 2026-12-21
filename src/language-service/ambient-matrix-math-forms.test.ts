@@ -116,7 +116,7 @@ describe('the free math signatures', () => {
     expect(hoverAt(body, 'l =')).toContain('const l: f64');
     expect(hoverAt(body, 'k =')).toContain('const k: f32');
     expect(SHADE_DTS).toContain(
-      'declare function length<T extends Numeric | Vec64Any>(a0: T): T extends Vec64Any ? f64 : number',
+      'declare function length<T extends Numeric | Vec64Any>(v: T): T extends Vec64Any ? f64 : number',
     );
   });
 
