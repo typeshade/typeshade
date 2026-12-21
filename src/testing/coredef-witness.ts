@@ -28,6 +28,7 @@ import type { Checker, Type, TypeReference } from 'typescript/sync';
 import { compileTsSource } from '../compiler/ts/source-file.js';
 import type { ShaderType } from '../core/ir/types.js';
 import { LanguageSession } from '../language-service/session/language-session.js';
+import type { ProgramView } from '../language-service/session/program-view.js';
 import { request } from '../language-service/session/request.js';
 import {
   analyzeSourceFile,
@@ -202,6 +203,21 @@ function spellShader(t: ShaderType): string {
   return t.kind;
 }
 
+function withProgram<T>(
+  ambientLib: string,
+  uri: string,
+  source: string,
+  use: (view: ProgramView) => T,
+): T {
+  const session = new LanguageSession({ ambientLib });
+  session.openDocument(uri, source, undefined);
+  try {
+    return request(session, use);
+  } finally {
+    session.closeDocument(uri);
+  }
+}
+
 /** What one half made of one instance. */
 export interface HalfReading {
   readonly accepts: boolean;
@@ -273,9 +289,7 @@ export function editorReadings(instances: readonly Instance[], ambientLib: strin
     .filter((d) => d.source === 'typescript' && d.severity === 'error')
     .map((d) => ({ at: d.span.start, text: `TS${String(d.code)} ${d.message}` }));
 
-  const session = new LanguageSession({ ambientLib });
-  session.openDocument(uri, source, undefined);
-  return request(session, (view) => {
+  return withProgram(ambientLib, uri, source, (view) => {
     const checker = view.checker;
     const sf = view.sourceFile(uri)!;
     const projection = view.plan.projectionOf(uri)!;
@@ -356,9 +370,7 @@ export function readCall(
     .getDiagnostics(uri)
     .filter((d) => d.source === 'typescript' && d.severity === 'error')
     .map((d) => `TS${String(d.code)} ${d.message}`);
-  const session = new LanguageSession({ ambientLib });
-  session.openDocument(uri, source, undefined);
-  const editorType = request(session, (view) => {
+  const editorType = withProgram(ambientLib, uri, source, (view) => {
     const sf = view.sourceFile(uri)!;
     const projection = view.plan.projectionOf(uri)!;
     const from = projection.toProjected(at);

@@ -96,4 +96,20 @@ describe('the snapshot of a program session', () => {
     expect(resources.pool.size).toBeLessThanOrEqual(3);
     for (const session of sessions) session.closeDocument('/w/lib.ts');
   });
+
+  it('keeps the snapshot of the request in flight when other sessions fill the pool', () => {
+    const resources = createSessionResources(2);
+    const held = new LanguageSession({}, resources);
+    held.openDocument('/w/lib.ts', LIB, 1);
+    const others = Array.from({ length: 4 }, () => new LanguageSession({}, resources));
+    const errors = request(held, (view) => {
+      others.forEach((session, index) => {
+        session.openDocument('/w/lib.ts', `${LIB}// ${String(index)}\n`, 1);
+        semanticErrors(session, '/w/lib.ts');
+      });
+      return view.program.getSemanticDiagnostics(view.paths.programPathOf('/w/lib.ts')).length;
+    });
+    expect(errors).toBe(0);
+    for (const session of [held, ...others]) session.closeDocument('/w/lib.ts');
+  });
 });

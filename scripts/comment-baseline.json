@@ -508,7 +508,7 @@
   "src/scope-seeds.test.ts": 10,
   "src/self-contained.test.ts": 123,
   "src/testing/both-halves.ts": 19,
-  "src/testing/coredef-witness.ts": 59,
+  "src/testing/coredef-witness.ts": 57,
   "src/testing/cpu-entries.ts": 13,
   "src/testing/cpu-program.ts": 8,
   "src/tsconfig-drift.test.ts": 38,

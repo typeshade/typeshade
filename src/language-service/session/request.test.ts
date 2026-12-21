@@ -5,7 +5,11 @@ import {
   killApiChildProcesses,
 } from '../../compiler/ts/program/api-child-processes.js';
 import { TypeScriptProcessLost } from '../../compiler/ts/program/transport-failure.js';
-import { createTypeshadeLanguageService } from '../service.js';
+import {
+  analyzeSourceFile,
+  createTypeshadeLanguageService,
+  createTypeshadeLanguageServiceWith,
+} from '../service.js';
 import { LanguageSession } from './language-session.js';
 import { request } from './request.js';
 
@@ -94,5 +98,41 @@ describe('a request that loses the TypeScript process', () => {
     expect(session.workspace.store.generation).toBe(generation);
     expect(session.workspace.store.textOf('/w/a.ts')).toBe(SHADER);
     session.closeDocument('/w/a.ts');
+  });
+
+  it('asks the host to read and to resolve each file once, when the process dies during the request', () => {
+    const lib = '"use typeshade";\nexport function k(): f32 { return 1.; }\n';
+    const main =
+      '"use typeshade";\nimport { k } from "./lib.js"\nexport function f(): f32 { return k(); }\n';
+    const countsOf = (kill: boolean): string[] => {
+      const calls: string[] = [];
+      let killed = !kill;
+      const service = createTypeshadeLanguageServiceWith(
+        {
+          readDocument: (uri) => {
+            calls.push(`read ${uri}`);
+            return uri === '/w/lib.ts' ? lib : undefined;
+          },
+          resolveImport: (from, specifier) => {
+            calls.push(`resolve ${from} ${specifier}`);
+            return '/w/lib.ts';
+          },
+        },
+        (...seam) => {
+          if (!killed) {
+            killed = true;
+            killApiChildProcesses();
+          }
+          return analyzeSourceFile(...seam);
+        },
+      );
+      service.openDocument('/w/main.ts', main);
+      expect(service.getDiagnostics('/w/main.ts')).toEqual([]);
+      service.closeDocument('/w/main.ts');
+      return calls.sort();
+    };
+    const steady = countsOf(false);
+    expect(steady.length).toBeGreaterThan(0);
+    expect(countsOf(true)).toEqual(steady);
   });
 });

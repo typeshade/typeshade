@@ -55,4 +55,17 @@ describe('the snapshot pool', () => {
     expect(log).toEqual(['drop a', 'drop b']);
     expect(pool.size).toBe(1);
   });
+
+  it('never disposes an item that a request holds, and disposes it once the request ends', () => {
+    const log: string[] = [];
+    const pool = new SnapshotPool(1);
+    const live = api();
+    const [a, b] = ['a', 'b'].map((name) => pooled(log, name)) as [Pooled, Pooled];
+    pool.touch(live, a);
+    pool.holding(a, () => pool.touch(live, b));
+    expect(log).toEqual([]);
+    expect(pool.size).toBe(2);
+    pool.touch(live, b);
+    expect(log).toEqual(['dispose a']);
+  });
 });

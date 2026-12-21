@@ -13,6 +13,8 @@ export class Workspace {
   readonly store: DocumentStore;
   readonly manifests: PackageManifests;
   private readonly imported: ImportedDocuments;
+  private resolutions = new Map<string, string | undefined>();
+  private resolvedAt = -1;
   private readonly resolveImport: (fromUri: string, specifier: string) => string | undefined;
 
   constructor(host: TypeshadeLanguageServiceHost, clock: RevisionClock = new RevisionClock()) {
@@ -47,8 +49,16 @@ export class Workspace {
   }
 
   resolveImportUri(fromUri: string, specifier: string): string | undefined {
-    const resolved = this.resolveImport(normalizeSourcePath(fromUri), specifier);
-    return resolved === undefined ? undefined : normalizeSourcePath(resolved);
+    if (this.resolvedAt !== this.store.generation) {
+      this.resolvedAt = this.store.generation;
+      this.resolutions = new Map();
+    }
+    const key = `${fromUri}\0${specifier}`;
+    if (!this.resolutions.has(key)) {
+      const resolved = this.resolveImport(normalizeSourcePath(fromUri), specifier);
+      this.resolutions.set(key, resolved === undefined ? undefined : normalizeSourcePath(resolved));
+    }
+    return this.resolutions.get(key);
   }
 
   versionKeyOf(uri: string): string {

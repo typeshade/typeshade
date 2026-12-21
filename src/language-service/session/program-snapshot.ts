@@ -56,6 +56,10 @@ export class ProgramSnapshot implements Pooled {
     this.built = undefined;
   }
 
+  holding<T>(use: () => T): T {
+    return this.pool.holding(this, use);
+  }
+
   release(): void {
     this.pool.forget(this);
     this.dispose();

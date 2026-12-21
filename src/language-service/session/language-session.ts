@@ -63,6 +63,10 @@ export class LanguageSession {
     }
   }
 
+  holding<T>(use: () => T): T {
+    return this.snapshot.holding(use);
+  }
+
   plan(): ProgramPlan {
     if (this.current?.generation !== this.workspace.store.generation) {
       this.current = planProgram(this.inputs);

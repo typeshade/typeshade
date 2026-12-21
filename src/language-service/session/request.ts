@@ -4,7 +4,10 @@ import type { LanguageSession } from './language-session.js';
 import type { ProgramView } from './program-view.js';
 
 function runOnce<T>(session: LanguageSession, use: (view: ProgramView) => T): T {
-  return withSharedApi((api) => use(session.viewOn(api)));
+  return withSharedApi((api) => {
+    const view = session.viewOn(api);
+    return session.holding(() => use(view));
+  });
 }
 
 export function request<T>(session: LanguageSession, use: (view: ProgramView) => T): T {
