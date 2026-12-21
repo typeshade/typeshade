@@ -7,6 +7,7 @@ import type {
   BinaryExpression,
   BinaryOperator,
   BindingElement,
+  CallExpression,
   ClassElement,
   ClassLikeDeclaration,
   ConciseBody,
@@ -179,7 +180,6 @@ import { kindlessSource } from './abstract-const/kindless-source.js';
 import { ONE, isLiteralOne, type LiteralOne } from './abstract-const/literal-one.js';
 import { reduceReads } from './abstract-const/reduce-reads.js';
 import { nameAt } from './abstract-const/name-at.js';
-import { kindlessSource } from './abstract-const/kindless-source.js';
 
 export { kindlessSource };
 import {
