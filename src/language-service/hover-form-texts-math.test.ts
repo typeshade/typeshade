@@ -48,7 +48,7 @@ describe('the hover and signature help of a call of a Math member', () => {
   it('gives signature help the text of the parameter at the cursor', () => {
     const help = helpAt('Math.hypot(a, b, ');
     const item = help?.signatures[help.activeSignature ?? 0];
-    expect(item?.label).toBe('hypot(a: f32, b: f32, c?: f32): f32');
+    expect(item?.label).toBe('hypot(a: f32, b: f32, c: f32): f32');
     expect(help?.activeParameter).toBe(2);
     expect(item?.parameters.map((p) => p.documentation)).toEqual([
       'The first component of the vector. An `f32` scalar.',
