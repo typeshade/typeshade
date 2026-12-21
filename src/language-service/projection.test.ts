@@ -17,7 +17,7 @@ describe('a local built by vector arithmetic has its vector type in the editor',
   it('hovers, completes and finds references as a vec2', () => {
     const service = open();
     const hover = service.getHover('a.shade.ts', at(5, 'uv', 1));
-    expect(hover?.contents).toContain('const uv: vec2<f32>');
+    expect(hover?.contents).toContain('const uv: vec2');
     expect(hover?.range).toEqual({ start: at(5, 'uv'), end: at(5, 'uv', 2) });
     const labels = service.getCompletions('a.shade.ts', at(6, 'uv.x', 3)).map((c) => c.label);
     expect(labels).toEqual(expect.arrayContaining(['x', 'y', 'xy']));
@@ -50,11 +50,11 @@ export function f(a: vec3, b: vec3, u: vec3u, d: vec3f64, md: mat3<f64>): f32 {
       service
         .getHover('a.shade.ts', { line, character: lines[line]!.indexOf(`${name} =`) })
         ?.contents.split('\n')[1];
-    expect(hover(4, 'm')).toBe('const m: vec3<bool>');
-    expect(hover(5, 'k')).toBe('const k: vec3<u32>');
-    expect(hover(6, 'w')).toBe('const w: vec3<f64>');
+    expect(hover(4, 'm')).toBe('const m: vec3b');
+    expect(hover(5, 'k')).toBe('const k: vec3u');
+    expect(hover(6, 'w')).toBe('const w: vec3f64');
     expect(hover(7, 't')).toBe('const t: mat3x3<f64>');
-    expect(hover(2, 'Y')).toBe('const Y: vec3<f32>');
+    expect(hover(2, 'Y')).toBe('const Y: vec3');
   });
 
   it('colours the text as written and nothing the service inserted', () => {

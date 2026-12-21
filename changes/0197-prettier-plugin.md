@@ -1,7 +1,7 @@
 ---
-id: '0197'
+id: "0197"
 title: An author formats a `"use typeshade"` file with Prettier through the package `@typeshade/prettier-plugin`
-status: accepted
+status: implemented
 rules: []
 surface: []
 exports: []
@@ -22,13 +22,13 @@ downstream:
 
 **Document control**
 
-| Field                         | Record                                                                                                                                                                 |
-| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Change proposal `0197`, `status: accepted`. The front matter is the lifecycle authority.                                                                               |
-| Date and attribution          | Drafted 2026-12-21 UTC by a Claude agent (Sonnet) for the orchestrating session. The date records authorship. The approval is in "Approval and plan record".           |
-| Applicability / Effectivity   | A new package `@typeshade/prettier-plugin`. No file of `src/` changes. This repository's `.prettierignore` changes in a later pull request. No release version (OD-6). |
-| Review baseline               | `origin/main` at `c97c081`.                                                                                                                                            |
-| Review and revision authority | Git records revisions. PR review and merge records establish decisions. No PR is assigned when this text is written. No issue is assigned.                             |
+| Field                         | Record                                                                                                                                                                      |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Identity and status           | Change proposal `0197`, `status: implemented`. The front matter is the lifecycle authority. Implemented for this repository only: downstream work and release stay pending. |
+| Date and attribution          | Drafted 2026-12-21 UTC by a Claude agent (Sonnet) for the orchestrating session. The date records authorship. The approval is in "Approval and plan record".                |
+| Applicability / Effectivity   | A new package `@typeshade/prettier-plugin`. No file of `src/` changes. This repository's `.prettierignore` changes in a later pull request. No release version (OD-6).      |
+| Review baseline               | `origin/main` at `c97c081`.                                                                                                                                                 |
+| Review and revision authority | Git records revisions. PR review and merge records establish decisions. No PR is assigned when this text is written. No issue is assigned.                                  |
 
 ## What changes
 
@@ -95,7 +95,9 @@ The language registration selects the parser by extension only. A file with anot
 ```json
 {
   "plugins": ["@typeshade/prettier-plugin"],
-  "overrides": [{ "files": "src/shaders/**/*.ts", "options": { "parser": "typeshade" } }]
+  "overrides": [
+    { "files": "src/shaders/**/*.ts", "options": { "parser": "typeshade" } }
+  ]
 }
 ```
 
@@ -242,9 +244,19 @@ Reviewer: a Claude agent (Opus 5.5) that did not write the proposal. Date: 2026-
 - **[fact]** 2026-12-21, "승인": Question 1 (the package at `packages/prettier-plugin/` in this repository) and Question 2 (a file not named `.shade.ts`: document a Prettier `overrides` entry only).
 - **[fact]** These answers are recorded here. They are not new entries of `docs/owner-decisions.md`, because OD-1 already decides that tool support is the project's work.
 - **[fact]** The independent review ran on 2026-12-21 (above). All blocking findings are fixed in the text.
-- **[open]** The merge reference and the approved revision are not yet recorded. The status stays `draft` until the orchestrating session decides.
+- **[fact]** The proposal was accepted by pull request #2357, merged on 2026-12-21 at `35c538f` (head `db2ca4d`). The approved revision is this file at `35c538f`.
 
 ### Configuration and validation record
+
+**[fact]** Status `implemented`, set on 2026-12-21 by a Claude agent for the orchestrating session. The orchestrating session decides under OD-17. No owner or reviewer is named beyond the reviews in the pull request.
+
+**[fact]** Implementing pull request: #2405, merged on 2026-12-21 as `48f3add` (head `41eed49`). Its commits, in order: `3eeeeee` (manifest), `ece6aac` (parser and printer), `c0d8faa` (tests and design-review fixes), `7ac4901` (documentation and this record), `b9dd7ae` (fixes of the two reviews), `7e9f429` (range refusal and `insertPragma`), `983c9ca` (range edge in the README), `41eed49` (`packages/` among the runnable test roots of move-purity).
+
+**[fact]** Delivered configuration: the package `@typeshade/prettier-plugin` at `packages/prettier-plugin/`, `private`, with the language `TypeShade` (`.shade.ts`), the parser `typeshade` and the printer `typeshade-estree`. No file of `src/` changes. Peer range `prettier ^3`. Nothing is released (OD-6).
+
+**[fact]** Validation evidence. Functional (2026-12-21). The pull request body lists the checks that ran on its head: the package tests, the policy tests, `tsc` for `tsconfig.tests.json` and for the package, `bun run build`, lint, format check, `bun scripts/bundle-boundary.ts` and `bun scripts/changes.ts`. The required checks of CI were green on `41eed49`. The orchestrating session re-checked the merged tree, the merge of `48f3add` with `main` at `8e02c83`: the package tests and the policy tests, 458 passed, and `tsc` for both configurations, 0 errors. Document (2026-12-21). `bun run docs:impact` was reviewed and `bun run docs:refs` found 0 dead references, both in the pull request. `bun run reqs:sync` needed no change, because no rule or surface document changed. The audit of the status line and this record is in the pull request that sets them.
+
+**[fact]** Pending, not done by this change: the downstream items below, a release (D6), a build to JavaScript (D6), the removal of the `*.shade.ts` entry (D5, tracked as issue #2417) and the choice for Prettier 3.5 (D1).
 
 **[fact]** Implementation: pull request #2405, branch `claude/impl-0197-prettier-plugin`, from `origin/main` at `43d66cb`. Tested configuration: prettier 3.10.3 and 3.5.3, typescript 5.6.3, node 22.23.5, bun 1.5.0. The functional results and the document audit are in the pull request.
 
@@ -254,7 +266,7 @@ Reviewer: a Claude agent (Opus 5.5) that did not write the proposal. Date: 2026-
 - **D2, closed.** A decorator on a class, a class member or a parameter of a class member stays with stock Prettier, which formats it. Design step 2 reads "any kind of node". The narrowing keeps those files byte-identical to stock (Tests owed 10, F8).
 - **D3, closed.** A decorator on a parameter of a function is formatted inline, `function f(@location(0) x: f32)`. The approved text does not name parameters. Rule 6.6 and change 0111 D5 keep the form accepted with a warning, so the plugin must not refuse it.
 - **D4, closed.** The approved text does not list these files, and the implementation changes them: the root `package.json` and `bun.lock` (devDependencies `prettier` 3.10.3 and `prettier-3-5`, `npm:prettier@3.5.3`, for the root suite), `vitest.config.ts` (`packages/**/*.test.ts`) and `tsconfig.tests.json` (`packages/*/src`), the runnable test roots of `scripts/move-purity/runnable-tests.ts` and their test in `src/move-purity-binding.test.ts`, which held the include line of `vitest.config.ts` to one line, and `AGENTS.md`.
-- **D5, open.** Plan step 3 is out of date. Commit `270d996` (2026-12-21) moved this repository from Prettier to `bun fmt`, and `*.shade.ts` is now in `ignorePatterns` of `bunfig.toml`. The later pull request of step 3 must find out whether `bun fmt` can use the plugin.
+- **D5, open.** Plan step 3 is out of date. Commit `270d996` (2026-12-21) moved this repository from Prettier to `bun fmt`, and `*.shade.ts` is now in `ignorePatterns` of `bunfig.toml`. The later pull request of step 3 must find out whether `bun fmt` can use the plugin. Update 2026-12-21: `bun fmt` has no plugin option. Issue #2417 tracks it. The deviation stays open until that issue is resolved.
 - **D6, open.** `.github/workflows/publish.yml` does not change. The entry of the package is TypeScript source, so a release needs a build and a publish job (`RELEASING.md`). Nothing is released (OD-6).
 - **D7, closed.** The parser sets `options.parser` to `typescript` before it parses, so the `estree` printer and range formatting act as for the parser `typescript`. This is not a documented contract of Prettier, as F6 says of the printer.
 - **D8, closed.** The entry file is `src/prettier-plugin.ts`, not `src/index.ts`. `scripts/reqs-sync.ts` resolves a path of `docs/language-design.md` by its suffix, and a second `src/index.ts` made the reference of Rule 11.19 ambiguous.
