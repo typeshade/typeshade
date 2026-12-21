@@ -94,6 +94,7 @@ export function callMadeOnResource(
   made: KernelMade,
   args: readonly unknown[],
   reads: IncomingReads,
+  at?: Error,
 ): unknown {
   const params = k.params.filter((p) => p.name !== made.param && p.name !== made.count);
   const refused = refusedForm(k, made);
@@ -112,7 +113,7 @@ export function callMadeOnResource(
     p.name === made.param ? result.value : p.name === made.count ? making.n : args[next++],
   );
   try {
-    callKernel(cpu, k, all.length, all, reads);
+    callKernel(cpu, k, all.length, all, reads, at);
   } catch (e) {
     result.dispose();
     throw renamed(e, made);

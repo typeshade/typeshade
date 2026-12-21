@@ -6,7 +6,7 @@ import { TS_CODES } from '../../codes.js';
 import { authorTypeText } from '../../context.js';
 import { keepUses, type TsCompilerDiagnostic } from '../../diagnostic.js';
 import { calleeNamesOf } from '../../function-call-graph.js';
-import type { ClassFunction } from '../class-methods/model.js';
+import { memberCopyOrigin, type ClassFunction } from '../class-methods/model.js';
 
 export function sayInherited(
   inherited: readonly { cf: ClassFunction; said: readonly TsCompilerDiagnostic[] }[],
@@ -20,6 +20,20 @@ export function sayInherited(
     ts.isClassLike(cf.node.parent) &&
     (cf.node.parent.modifiers?.some((m) => m.kind === ts.SyntaxKind.AbstractKeyword) ?? false);
   const byName = new Map(funcs.map((f) => [f.name, f]));
+  const copiesAskedBy = new Map<string, string[]>();
+  const askersOf = (f: FuncDecl): string[] | undefined => {
+    const askers = memberCopyOrigin(f)?.askers;
+    if (askers === undefined || askers.size === 0) return undefined;
+    const names = [...askers].map((asker) => asker?.name);
+    return names.every((name) => name !== undefined && byName.has(name))
+      ? (names as string[])
+      : undefined;
+  };
+  for (const f of funcs) {
+    for (const asker of askersOf(f) ?? []) {
+      copiesAskedBy.set(asker, [...(copiesAskedBy.get(asker) ?? []), f.name]);
+    }
+  }
   const live = new Set<string>();
   const visit = (names: Iterable<string>): void => {
     for (const name of names) {
@@ -27,17 +41,28 @@ export function sayInherited(
       live.add(name);
       const f = byName.get(name);
       if (f !== undefined) visit(calleeNamesOf(f.body));
+      visit(copiesAskedBy.get(name) ?? []);
     }
   };
-  for (const f of funcs) if (!classStubs.has(f)) visit([f.name]);
+  for (const f of funcs) if (!classStubs.has(f) && askersOf(f) === undefined) visit([f.name]);
+  const reachedStubs = new Set(
+    funcs.filter((f) => live.has(f.name)).map((f) => memberCopyOrigin(f)?.source ?? f),
+  );
   const dropped = new Set(
     inherited
       .filter(
         ({ cf, said }) =>
-          !onlyLowering(cf) && !live.has(cf.stub.name) && said.some((d) => d.category === 'error'),
+          !onlyLowering(cf) &&
+          !live.has(cf.stub.name) &&
+          !reachedStubs.has(cf.stub) &&
+          said.some((d) => d.category === 'error'),
       )
       .map(({ cf }) => cf.stub.name),
   );
+  for (const f of funcs) {
+    const source = memberCopyOrigin(f)?.source;
+    if (source !== undefined && dropped.has(source.name)) dropped.add(f.name);
+  }
   for (let grew = dropped.size > 0; grew;) {
     grew = false;
     for (const f of funcs) {

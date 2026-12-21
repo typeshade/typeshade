@@ -6,7 +6,7 @@ import { checkIncoming, type IncomingReads } from '../../core/host-failure.js';
 import { defaultOwner, type CallOwner } from '../../core/owner.js';
 import { BUILT_TIERS, type Tier } from '../../core/tiers.js';
 import { kernelQueue, tentatively } from '../../core/resident.js';
-import { callSite, throwFailure } from '../../core/submission.js';
+import { siteOf, throwFailure } from '../../core/submission.js';
 import type { FragmentEntry } from '../../core/fragment-entry.js';
 import { frameOf, hostResidents } from './draw-frame.js';
 import {
@@ -42,6 +42,7 @@ export function callDraw(
   target: unknown,
   bindings: unknown,
   reads?: IncomingReads,
+  at?: Error,
 ): Promise<void> {
   fuseSlot.active?.refuse(`${e.name}()`, 'a draw');
   try {
@@ -58,7 +59,7 @@ export function callDraw(
       throw new TypeError(
         `${e.name}(): "target" is an HTMLCanvasElement or an OffscreenCanvas; got ${describe(target)}.`,
       );
-    const site = callSite(callDraw);
+    const site = siteOf(at, callDraw);
     const frame = tentatively(() =>
       frameOf(e, empty && bindings === undefined ? {} : bindings, site),
     );

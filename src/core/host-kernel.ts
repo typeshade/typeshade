@@ -39,8 +39,8 @@
 // call needs into the generated module at build time.
 
 import { sameKeys, valueKind } from './host-kernel/value-kind.js';
-import { blank, describe, fitsKey, wordsOf } from './host-kernel/argument-values.js';
 import { arityError, heldArgument } from './host-arity.js';
+import { takesResource } from './host-kernel/site-wanted.js';
 import type { CpuValue } from './cpu-runtime.js';
 import type { KernelErrors } from './check-sites.js';
 import { pushedLength, startPushesAt } from './push-count.js';
@@ -80,17 +80,15 @@ import {
   type ElementKind,
 } from './resident.js';
 import {
-  callSite,
   argumentOwner,
   commitArguments,
   isRegionResource,
-  isResource,
   joinRecorded,
   recordArgument,
   resources,
   type RecordedArgument,
 } from './host-record.js';
-import { throwFailure, usedGl } from './submission.js';
+import { siteOf, throwFailure, usedGl } from './submission.js';
 import {
   fromShader,
   toShader,
@@ -472,6 +470,7 @@ export function callKernel(
   argc: number,
   args: readonly unknown[],
   reads?: IncomingReads,
+  at?: Error,
 ): Promise<unknown> {
   const destroyed = destroyedTexture(k.name, k.params, args);
   if (destroyed !== undefined) return Promise.reject(destroyed);
@@ -484,20 +483,13 @@ export function callKernel(
       throw new TypeError(
         `${k.name}(): parameter "${k.params[r]?.name ?? r}" is a Buffer of structs or a Uniform, which the body of today's fuse() does not record; call the function outside it, or pass a Buffer of scalars made with array(xs).`,
       );
-    return scope.kernel(cpu, k, argc, args, reads, callSite(callKernel));
+    return scope.kernel(cpu, k, argc, args, reads, siteOf(at, callKernel));
   }
   // A call on a resource does not block (change 0138, R2). A held length's length is a
   // `Buffer<u32>` (Amendment A10, confirmation item 3), so a call that takes one is one too.
-  const onResource = args.some((a, i) => {
-    if (isResource(a)) return true;
-    const held = k.params[i]?.k === 'array' ? heldArgument(a) : undefined;
-    return held !== undefined && (isResource(held.array) || isResource(held.length));
-  });
+  const onResource = takesResource(k.params, args);
   // A use the check refuses fixes no open element (Amendment A12, D2).
-  if (onResource) {
-    const recorded = tentatively(() => recordKernel(cpu, k, argc, args, reads));
-    return recorded as never;
-  }
+  if (onResource) return tentatively(() => recordKernel(cpu, k, argc, args, reads, at)) as never;
   // A recorded call that failed is thrown at the next call (Amendment A5, default 7).
   try {
     throwFailure();
@@ -586,8 +578,9 @@ function recordKernel(
   argc: number,
   args: readonly unknown[],
   reads: IncomingReads,
+  at?: Error,
 ): unknown {
-  const site = callSite(callKernel);
+  const site = siteOf(at, callKernel);
   throwFailure();
   const bad = arityError(k, argc);
   if (bad !== undefined) throw bad;
@@ -973,6 +966,16 @@ const RESULT_ARRAYS = {
   u32: Uint32Array,
   f64: Float64Array,
 } as const;
+
+/** The words of one element `v` of a result as the `Buffer` holds them: a vector's or a
+ *  matrix's components one after another, a `bool` 0 or 1, a key its id (Amendment A12, Q1, Q2
+ *  and Q4). */
+function wordsOf(v: unknown, elem: ElementKind | undefined): number[] {
+  const xs = (Array.isArray(v) ? v.flat() : [v]) as unknown[];
+  if (elem?.k === 'bool') return xs.map((x) => (x === true ? 1 : 0));
+  if (elem?.k === 'key') return xs.map((x) => elem.m.indexOf(x as string));
+  return xs as number[];
+}
 
 /** The `Buffer`s of a result, made at the call on `owner` (R3): `value` is what the call returns,
  *  `states` the handles it writes, `uploads` what gives a `Buffer<S>` the region's values when the
@@ -1543,6 +1546,15 @@ function checkTexture(k: KernelFace, p: KernelParam & { k: 'texture' }, v: unkno
   return oneMip(at, v, img);
 }
 
+/** Whether `k` is a key of the type `key`: an integer in its range, or a number an f32 holds
+ *  (`NaN` among them). */
+function fitsKey(key: 'u32' | 'i32' | 'f32', k: unknown): boolean {
+  if (typeof k !== 'number') return false;
+  if (key === 'f32') return Number.isNaN(k) || Math.fround(k) === k;
+  if (!Number.isInteger(k)) return false;
+  return key === 'u32' ? k >= 0 && k <= 0xffffffff : k >= -0x80000000 && k <= 0x7fffffff;
+}
+
 /** Check a Map or Set argument (change 0080): a `Map` or a `Set` as the parameter says, each key
  *  of its key type and each value of its value type. A copy in the CPU tier's values, in the
  *  host's order, which the call runs on and writes back from. */
@@ -1575,6 +1587,15 @@ function checkCollection(
     out.set(keyId(key), toShader(k.name, `${p.name}" at key "${String(key)}`, p.value, value));
   }
   return out;
+}
+
+/** A value as a refusal names it. */
+function describe(v: unknown): string {
+  if (v === null) return 'null';
+  if (typeof v === 'number') return Object.is(v, -0) ? '-0' : String(v);
+  if (typeof v === 'string') return JSON.stringify(v);
+  if (typeof v !== 'object') return `a ${typeof v}`;
+  return `a ${(v as object).constructor?.name ?? 'object'}`;
 }
 
 /** Write what the CPU tier left in a Map or Set (change 0080) into the host's: a key it already
@@ -1679,6 +1700,14 @@ function lookupTable(
     pack(dv, i * values.st, values.e, toShader(k.name, p.name, p.value!, r.value), ''),
   );
   return { keys: keys.buffer, values: bytes };
+}
+
+/** An empty value `readInto` fills for layout `l`: an object for a struct, a list of the right
+ *  length for an array with a size, and nothing for the rest, which it makes itself. */
+function blank(l: Layout): unknown {
+  if (l.k === 'o') return Object.fromEntries(l.f.map(([name, , fl]) => [name, blank(fl)]));
+  if (l.k === 'a' && l.n !== null) return Array.from({ length: l.n }, () => blank(l.e));
+  return undefined;
 }
 
 /** Check an array argument against its layout; its element count. A handle that holds no

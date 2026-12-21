@@ -15,7 +15,6 @@ import {
 } from './resident.js';
 import {
   argumentOwner,
-  callSite,
   commitArguments,
   isRegionResource,
   isResource,
@@ -23,7 +22,7 @@ import {
   recordArgument,
   type RecordedArgument,
 } from './host-record.js';
-import { throwFailure } from './submission.js';
+import { siteOf, throwFailure } from './submission.js';
 import { entryTierFit } from './host-compute/tier-fit.js';
 export { entryTierFit } from './host-compute/tier-fit.js';
 export type { EntryTierFit } from './host-compute/tier-fit.js';
@@ -63,6 +62,7 @@ export function callCompute(
   workgroups: unknown,
   options?: unknown,
   reads?: IncomingReads,
+  at?: Error,
 ): Promise<void> {
   let prepared = true;
   let refusal: unknown;
@@ -95,15 +95,14 @@ export function callCompute(
       workgroups,
       entryHost,
       reads,
-      callSite(callCompute, 1),
+      siteOf(at, callCompute, 1),
     );
   }
   if (resources.length > 0) {
     if (!prepared) throw refusal;
-    const recorded = tentatively(() =>
-      recordCompute(cpu, e, argc, bindings as Record<string, unknown>, workgroups, reads),
-    );
-    return recorded as never;
+    return tentatively(() =>
+      recordCompute(cpu, e, argc, bindings as Record<string, unknown>, workgroups, reads, at),
+    ) as never;
   }
   try {
     throwFailure();
@@ -154,8 +153,9 @@ function recordCompute(
   bindings: Record<string, unknown>,
   workgroups: unknown,
   reads: IncomingReads,
+  at?: Error,
 ): Promise<unknown> | undefined {
-  const site = callSite(callCompute, 1);
+  const site = siteOf(at, callCompute, 1);
   throwFailure();
   const mapped: Record<string, unknown> = { ...bindings };
   const indirect =

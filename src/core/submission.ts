@@ -80,6 +80,18 @@ export function callSite(entry: (...args: never) => unknown, between = 0): strin
   return host?.replace(/^at /, '');
 }
 
+export function siteOf(
+  at: Error | undefined,
+  entry: (...args: never) => unknown,
+  between = 0,
+): string | undefined {
+  const frames = (at?.stack ?? '')
+    .split('\n')
+    .map((l) => l.trim())
+    .filter((l) => l.startsWith('at ') || /@/.test(l));
+  return frames[1]?.replace(/^at /, '') ?? callSite(entry, between);
+}
+
 /**
  * The line of the host's call, read off the stack where no single function of the runtime is the
  * one the host called (the program runtime's dispatch and draw on each tier): the first frame

@@ -62,10 +62,10 @@ export function callCompute(
   workgroups: unknown,
   options?: unknown,
   reads?: IncomingReads,
+  at?: Error,
 ): Promise<void> {
   entryPrograms.run ??= PROGRAMS;
-  const called = queuedCall(cpu, e, argc, bindings, workgroups, options, reads);
-  return called;
+  return queuedCall(cpu, e, argc, bindings, workgroups, options, reads, at);
 }
 
 const programs = new WeakMap<object, WeakMap<Pack, ProgramImpl | Program>>();
