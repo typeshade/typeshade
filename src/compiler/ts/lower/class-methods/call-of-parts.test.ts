@@ -66,4 +66,16 @@ ${fragment}`);
     expect(halves.compiler).toEqual(want);
     expect(halves.editor).toEqual(want);
   });
+
+  it('a method that returns nothing, handed to xs.map, is refused as the function of xs.map', () => {
+    const halves = bothHalves(`"use typeshade";
+class P { k: f32 = 1.; set(v: f32): void { this.k = v; } }
+function go(k: f32): f32 { const p = new P(); const xs: array<f32, 2> = [1., 2.]; const a = xs.map(p.set); return k; }
+${fragment}`);
+    const want = [
+      'typeshade TS8003: The function "xs.map" is handed returns nothing, so there is no element to build: return one from it, or call "xs.forEach(…)" to run it for each element.',
+    ];
+    expect(halves.compiler).toEqual(want);
+    expect(halves.editor).toEqual(want);
+  });
 });

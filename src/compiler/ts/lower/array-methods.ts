@@ -1,5 +1,5 @@
 import { logicalTypeKey as typeKey } from '../optional.js';
-import type { CallExpression, Node, PropertyAccessExpression, SourceFile } from 'typescript/ast';
+import type { CallExpression, PropertyAccessExpression, SourceFile } from 'typescript/ast';
 import { isArrowFunction, isFunctionExpression, isIdentifier } from 'typescript/ast/is';
 import type { Expr, FuncDecl } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
@@ -7,6 +7,7 @@ import { boolT, i32T, voidT } from '../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { authorTypeText, type LoweringScope } from '../context.js';
 import { TS_CODES } from '../codes.js';
+import { refusedAsValue } from './class-methods/refused-as-value.js';
 import { retargetDeclaredIntLit } from '../lit-coerce.js';
 import { mapTsTypeToShaderType } from '../type-map.js';
 import { spanOf } from '../span.js';
@@ -32,13 +33,6 @@ const METHODS: ReadonlyMap<string, string> = new Map([
   ['findLastIndex', 'p'],
 ]);
 const VALUE_METHODS: ReadonlySet<string> = new Set(['fill', 'indexOf', 'lastIndexOf', 'includes']);
-
-const refusedAt = (
-  at: Node,
-  sourceFile: SourceFile,
-  diagnostics: readonly TsCompilerDiagnostic[],
-): boolean =>
-  diagnostics.some((d) => d.category === 'error' && d.start === at.getStart(sourceFile));
 
 export const isArrayMethod = (name: string): boolean =>
   METHODS.has(name) || VALUE_METHODS.has(name);
@@ -257,7 +251,7 @@ export function lowerArrayMethod(
   const keys = scope.capturesOf(f.name);
   const own = f.params.length - keys.length - bound.length;
   if (method === 'map' && f.ret.kind === 'void') {
-    if (refusedAt(args[0]!, sourceFile, diagnostics)) return undefined;
+    if (refusedAsValue(args[0]!, sourceFile, diagnostics)) return undefined;
     return push(
       diagnostics,
       sourceFile,
