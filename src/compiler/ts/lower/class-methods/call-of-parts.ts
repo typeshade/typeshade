@@ -9,6 +9,7 @@ import { lowerUserCall } from '../expression-misc.js';
 import { flattenedOwner } from './call.js';
 import { classFunctionOf, methodFnName, unparen } from './model.js';
 import { lowerCopyCall, mutatingReceiver } from './mutating.js';
+import { reachesInstanceMember, reachesStaticMember } from './member-access.js';
 
 export function lowerMethodCallOf(
   site: Expression,
@@ -37,6 +38,8 @@ export function lowerMethodCallOf(
     const decl = scope.resolveCallee(methodFnName(owner, emittedMemberName(member)));
     if (decl === undefined) return undefined;
     const cf = classFunctionOf(decl);
+    if (cf !== undefined && !reachesStaticMember(cf, owner, access, sourceFile, scope, diagnostics))
+      return undefined;
     if (cf?.takesFunctions !== undefined) {
       return lowerCopyCall(
         site,
@@ -60,6 +63,8 @@ export function lowerMethodCallOf(
   const shown = `${authorTypeText(recv.type)}.${member}`;
   const found = methodOrFirst(name, member, sourceFile, scope);
   if (found === undefined) return undefined;
+  if (!reachesInstanceMember(found.cf, name, access, sourceFile, scope, diagnostics))
+    return undefined;
   if (found.cf.takesFunctions !== undefined) {
     return lowerCopyCall(
       site,

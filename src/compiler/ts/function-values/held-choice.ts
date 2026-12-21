@@ -18,7 +18,6 @@ import { containsCall } from '../expression-calls.js';
 import { zeroOfInner } from '../optional/values.js';
 import { optionalConditionSentence } from '../lower/optional-values.js';
 import { lowerUserCall } from '../lower/expression-misc.js';
-import { liftWritten } from '../lower/function-args.js';
 import { captureArguments } from '../lower/local-functions/captures.js';
 import { mapTsTypeToShaderType } from '../type-map.js';
 import { functionValueSignature } from './registry.js';
@@ -26,6 +25,7 @@ import { slotLayoutOf } from './state.js';
 import { lowerHeldCall } from './value.js';
 import { argumentNames, isWritten, unparenthesized, type MadeBody } from './made-function.js';
 import type { HeldCallback } from './held-callback.js';
+import { callWrittenFunction } from './written-call.js';
 import { retargetIntLit } from '../lit-coerce.js';
 import { logicalTypeKey } from '../optional.js';
 import { refuseLiteralPastPeer } from '../lower/refuse-numeric-mismatch.js';
@@ -162,21 +162,7 @@ function writtenLeafValue(
     if (type === undefined) return undefined;
     params.push(type);
   }
-  const text = `(${params.map(authorTypeText).join(', ')}) => …`;
-  const shape = { params, ret: undefined, text };
-  const decl = liftWritten(written, shape, 'function', scope, sourceFile, diagnostics);
-  if (decl === undefined || !scope.calleeReady(decl, written, sourceFile, diagnostics)) {
-    return undefined;
-  }
-  const shown = 'the function called where it is written';
-  const leading = captureArguments(decl, shown, written, sourceFile, scope, diagnostics);
-  if (leading === undefined) return undefined;
-  return lowerUserCall(written, decl, sourceFile, scope, diagnostics, {
-    shown,
-    ...(leading.length > 0 ? { leading } : {}),
-    lowered: args,
-    written: args.map(() => written),
-  });
+  return callWrittenFunction(written, params, written, args, sourceFile, scope, diagnostics);
 }
 
 function leafValue(leaf: Leaf, names: readonly string[], body: MadeBody): Expr | undefined {

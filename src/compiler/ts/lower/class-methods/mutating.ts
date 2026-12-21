@@ -38,8 +38,19 @@ export function lowerCopyCall(
   lowered?: readonly Expr[],
 ): Expr | undefined {
   const call = isCallExpression(node) || isNewExpression(node) ? node : undefined;
+  if (copiesByWidth(cf) && call === undefined) {
+    pushDiag(
+      diagnostics,
+      sourceFile,
+      node,
+      `"${cf.shown}" reads the width of a number parameter from the arguments of a call, and ` +
+        `a function value has no call: write the type of each parameter, or hand over an ` +
+        `arrow function that calls it.`,
+    );
+    return undefined;
+  }
   const byWidth =
-    copiesByWidth(cf) && call !== undefined
+    call !== undefined && copiesByWidth(cf)
       ? lowerWidthArguments(cf, call, sourceFile, scope, diagnostics)
       : undefined;
   if (copiesByWidth(cf) && byWidth === undefined) return undefined;

@@ -15,14 +15,9 @@ import { lowerGenericCall, lowerUserCall } from '../expression-misc.js';
 import { buildsCallerClass } from '../../class-names/static-this.js';
 import { emittedMemberName, writtenMemberName } from '../../class-names/member-names.js';
 import { isStaticMember } from '../../class-names/member-modifiers.js';
-import {
-  checkFunctionAccess,
-  checkPrivateAccess,
-  memberFunctionOf,
-  visibleField,
-} from '../class-access/checks.js';
-import { checkInheritedPrivateStatic } from '../class-access/private-static.js';
+import { checkFunctionAccess, memberFunctionOf, visibleField } from '../class-access/checks.js';
 import { lowerCopyCall, mutatingReceiver } from './mutating.js';
+import { reachesInstanceMember, reachesStaticMember } from './member-access.js';
 import {
   methodFnName,
   isCollidedFunction,
@@ -30,7 +25,6 @@ import {
   MISSING_HALF,
   NO_SUPER,
   unparen,
-  declaringClassOf,
 } from './model.js';
 import { pushDiag } from './push-diag.js';
 import { dispatchOr, emptyContractCall, methodOrFirst } from '../../tagged/dispatch.js';
@@ -264,14 +258,7 @@ export function lowerClassCall(
       );
       return undefined;
     }
-    if (
-      !checkPrivateAccess(member, declaringClassOf(cf), name, callee.name, sourceFile, diagnostics)
-    )
-      return undefined;
-    if (!checkInheritedPrivateStatic(cf, name, callee, sourceFile, diagnostics)) return undefined;
-    if (!checkFunctionAccess(cf, undefined, callee.name, sourceFile, scope, diagnostics)) {
-      return undefined;
-    }
+    if (!reachesStaticMember(cf, name, callee, sourceFile, scope, diagnostics)) return undefined;
     if (cf.kind !== 'static') {
       if (scope.isWithheld(name, emittedMemberName(member))) return undefined;
       pushDiag(
@@ -353,9 +340,7 @@ export function lowerClassCall(
   }
   const { cf } = found;
   const decl = dispatchOr(name, member, found.decl, node, sourceFile, scope, diagnostics);
-  if (!checkPrivateAccess(member, declaringClassOf(cf), name, callee.name, sourceFile, diagnostics))
-    return undefined;
-  if (!checkFunctionAccess(cf, name, callee.name, sourceFile, scope, diagnostics)) return undefined;
+  if (!reachesInstanceMember(cf, name, callee, sourceFile, scope, diagnostics)) return undefined;
   if (cf.kind === 'static') {
     if (withheld) return undefined;
     pushDiag(diagnostics, sourceFile, callee, staticOnValue(name, member));
