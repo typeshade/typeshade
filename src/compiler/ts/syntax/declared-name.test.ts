@@ -3,6 +3,7 @@ import type { Node } from 'typescript/ast';
 import {
   isArrowFunction,
   isClassDeclaration,
+  isEnumDeclaration,
   isFunctionDeclaration,
   isFunctionExpression,
 } from 'typescript/ast/is';
@@ -23,6 +24,12 @@ describe('declaredNameOf', () => {
       undefined,
       undefined,
     ]);
+  });
+
+  it('gives the name of an enum member', () => {
+    const declaration = parseSourceFile('/enum.ts', 'enum E { A, B = 2 }').statements[0]!;
+    if (!isEnumDeclaration(declaration)) throw new Error('an enum');
+    expect(declaration.members.map((m) => declaredNameOf(m)?.getText())).toEqual(['A', 'B']);
   });
 
   it('gives the name a function writes, and none for an arrow', () => {

@@ -1,5 +1,6 @@
 import type { Node, PropertyName } from 'typescript/ast';
 import {
+  isEnumMember,
   isFunctionDeclaration,
   isFunctionExpression,
   isGetAccessorDeclaration,
@@ -19,7 +20,8 @@ export function declaredNameOf(node: Node | undefined): PropertyName | undefined
     isGetAccessorDeclaration(node) ||
     isSetAccessorDeclaration(node) ||
     isPropertySignatureDeclaration(node) ||
-    isMethodSignatureDeclaration(node)
+    isMethodSignatureDeclaration(node) ||
+    isEnumMember(node)
     ? node.name
     : undefined;
 }
