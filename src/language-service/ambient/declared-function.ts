@@ -84,7 +84,8 @@ function typeParameterOf(text: string): DeclaredTypeParameter {
   const [name = '', ...constraint] = splitTopLevel(head, ' extends ');
   return {
     name,
-    constraint: constraint.length === 0 ? undefined : constraint.join(' extends '),
+    constraint:
+      constraint.length === 0 ? undefined : constraint.join(' extends ').replace(/^\|\s*/, ''),
     default: tail.length === 0 ? undefined : tail.join(' = '),
   };
 }
@@ -133,6 +134,7 @@ export const flatSignature = (signature: FunctionSignature): string =>
   `${signature.parameters.map(parameterText).join(', ')}): ${signature.result}`;
 
 const CONTINUES = /(?:[|&?:,<=]|=>)$/;
+const CONTINUED_BY = /^\s*[?:|&]\s/;
 
 export function statementEnd(lines: readonly string[], start: number): number {
   let depth = 0;
@@ -147,7 +149,9 @@ export function statementEnd(lines: readonly string[], start: number): number {
       else if (isClosing(c)) depth--;
       else if (c === ':' && depth === 0) annotated = true;
     }
-    if (depth === 0 && annotated && !CONTINUES.test(line.trimEnd())) return i;
+    if (depth === 0 && annotated && !CONTINUES.test(line.trimEnd())) {
+      if (!CONTINUED_BY.test(lines[i + 1] ?? '')) return i;
+    }
   }
   throw new Error(`declared-function: unterminated declaration at line ${String(start + 1)}`);
 }

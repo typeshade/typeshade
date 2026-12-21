@@ -1,6 +1,7 @@
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 import { SHADE_DTS } from '../../ambient.js';
+import { flatSignature, parseFunctionSignature } from '../../ambient/declared-function.js';
 import { generatedOverloads } from '../../builtin-signatures.js';
 import { FUNCTION_DOCS } from '../../docs.js';
 import { WGSL_SPEC_DESCRIPTIONS } from '../../wgsl-spec/descriptions.js';
@@ -16,16 +17,17 @@ const NAMES = [...new Set(FORMS.map((f) => f.row.name))];
 const formsOf = (name: string) => FORMS.filter((f) => f.row.name === name);
 
 const collapse = (text: string): string => text.replace(/\s+/g, ' ').replace(/^\|\s*/, '');
+const flat = (text: string): string => flatSignature(parseFunctionSignature(text));
 
 function addedDeclarationCounts(): Record<string, number> {
   const generated = new Set(
-    [...generatedOverloads().values()].flat().map((overload) => collapse(overload)),
+    [...generatedOverloads().values()].flat().map((overload) => flat(overload)),
   );
   const file = ts.createSourceFile('a.d.ts', SHADE_DTS, ts.ScriptTarget.Latest, true);
   const counts: Record<string, number> = {};
   file.forEachChild((node) => {
     if (!ts.isFunctionDeclaration(node) || node.name === undefined) return;
-    if (generated.has(collapse(node.getText())) || !(node.name.text in FUNCTION_DOCS)) return;
+    if (generated.has(flat(node.getText())) || !(node.name.text in FUNCTION_DOCS)) return;
     const types = node.parameters.map((p) => collapse(p.type?.getText() ?? ''));
     if (isAddedByTypeShade(node.name.text, types))
       counts[node.name.text] = (counts[node.name.text] ?? 0) + 1;

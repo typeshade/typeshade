@@ -5,6 +5,11 @@ import { FUNCTION_DOCS } from './docs.js';
 import { generatedOverloads } from './builtin-signatures.js';
 import { isRemovedCall } from '../compiler/ts/removed-names.js';
 import { bothHalves, bothTake } from '../testing/both-halves.js';
+import {
+  flatSignature,
+  parseFunctionSignature,
+  statementEnd,
+} from './ambient/declared-function.js';
 
 const program = (body: string): string =>
   `"use typeshade"\n@fragment export function fs(uv: location<0, vec2>): vec4 {\n${body}\n  return vec4(0., 0., 0., 1.)\n}\n`;
@@ -207,13 +212,21 @@ describe('the swizzles of a vector', () => {
 
 describe('the generated builtin overloads', () => {
   const lines = SHADE_DTS.split('\n');
+  const statementsOf = (name: string): string[] =>
+    lines.flatMap((line, i) =>
+      new RegExp(`^declare function ${name}[<(]`).test(line)
+        ? [
+            flatSignature(
+              parseFunctionSignature(lines.slice(i, statementEnd(lines, i) + 1).join('\n')),
+            ),
+          ]
+        : [],
+    );
   const names = [...generatedOverloads().keys()].filter((name) => !isRemovedCall(name));
 
   it('come ahead of the hand-written declarations of the name', () => {
     for (const name of names) {
-      const declared = lines.filter((line) =>
-        new RegExp(`^declare function ${name}[<(]`).test(line),
-      );
+      const declared = statementsOf(name);
       const generated = generatedOverloads().get(name)!;
       expect(declared.slice(0, generated.length), name).toEqual(generated);
       expect(declared.length, name).toBeGreaterThan(0);

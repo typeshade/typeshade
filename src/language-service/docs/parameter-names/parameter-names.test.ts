@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { COREDEF } from '../../../core/builtins/coredef.js';
 import { claimOf, OVERLAID_COREDEF } from '../../../core/builtins/overlay.js';
 import { SHADE_DTS } from '../../ambient.js';
+import { flatSignature, parseFunctionSignature } from '../../ambient/declared-function.js';
 import { generatedOverloads, overloadOf } from '../../builtin-signatures.js';
 import { FUNCTION_DOCS } from '../../docs.js';
 import { MATH_DECLARATION_NAMES } from './math-declarations.js';
@@ -21,6 +22,7 @@ interface Declaration {
 }
 
 const collapse = (text: string): string => text.replace(/\s+/g, ' ').replace(/^\|\s*/, '');
+const flat = (text: string): string => flatSignature(parseFunctionSignature(text));
 
 function declarationsOf(text: string): Declaration[] {
   const file = ts.createSourceFile('a.d.ts', text, ts.ScriptTarget.Latest, true);
@@ -29,7 +31,7 @@ function declarationsOf(text: string): Declaration[] {
     if (!ts.isFunctionDeclaration(node) || node.name === undefined) return;
     out.push({
       name: node.name.text,
-      text: collapse(node.getText()),
+      text: flat(node.getText()),
       form: declarationForm(
         node.name.text,
         node.parameters.map((p) => collapse(p.type?.getText() ?? '')),
@@ -45,7 +47,7 @@ const NOT_IN_TABLE = /^(array|fill|uniform|storage)$/;
 const LONGEST_FORM = 200;
 
 const generated = new Set(
-  [...generatedOverloads().values()].flat().map((overload) => collapse(overload)),
+  [...generatedOverloads().values()].flat().map((overload) => flat(overload)),
 );
 const everyDeclaration = declarationsOf(SHADE_DTS);
 const handWritten = everyDeclaration.filter(

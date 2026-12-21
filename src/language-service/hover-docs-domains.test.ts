@@ -255,11 +255,13 @@ export function fmax(a: f32, b: f32): f32 {
     expect(service.getDiagnostics('/domain.ts')).toEqual([]);
     for (const name of ['asin', 'acos', 'acosh', 'atanh', 'normalize', 'min', 'max'] as const) {
       const needle = `return ${name}(`;
-      const contents = service.getHover(
-        '/domain.ts',
-        service.positionAt('/domain.ts', source.indexOf(needle) + 'return '.length),
-      )?.contents;
-      expect(contents, name).toContain(FUNCTION_DOCS[name]);
+      const contents = service
+        .getHover(
+          '/domain.ts',
+          service.positionAt('/domain.ts', source.indexOf(needle) + 'return '.length),
+        )
+        ?.contents.replace(/\s+/g, ' ');
+      expect(contents, name).toContain(FUNCTION_DOCS[name].replace(/\s+/g, ' '));
       expect(contents, name).toContain('the GPU result is undefined');
       expect(contents, name).not.toMatch(/Returns `NaN`|produces NaN|the other is returned/);
     }
