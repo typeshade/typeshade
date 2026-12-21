@@ -58,3 +58,5 @@ A `"use typeshade"` file with another name, or any shader file on Prettier 3.5, 
 - TypeScript does not parse a decorator on a parameter of an arrow function, so the plugin throws
   on one.
 - The plugin formats a whole file. It refuses `rangeStart` and `rangeEnd` with an error.
+  With `insertPragma`, it cannot tell a range that starts at 0 from the whole file, and Prettier
+  then fails on the decorators of the range with `Decorators are not valid here`.
