@@ -149,7 +149,7 @@ export function mp(x: f32, y: f32): f32 {
       service.getHover('/pow.ts', service.positionAt('/pow.ts', source.indexOf(needle) + plus))
         ?.contents;
     for (const [needle, plus] of [['Math.pow', 5]] as const) {
-      const contents = hoverAt(needle, plus);
+      const contents = hoverAt(needle, plus)?.replace(/\s+/g, ' ');
       expect(contents, needle).toContain(MATH_MEMBER_DOCS.pow);
       expect(contents, needle).toContain('GPU result is undefined');
       expect(contents, needle).toContain('when `x` is 1 and `y` is infinite');
@@ -185,7 +185,7 @@ export function mc(x: f32): f32 {
       service.getHover('/cbrt.ts', service.positionAt('/cbrt.ts', source.indexOf(needle) + plus))
         ?.contents;
     for (const [needle, plus] of [['Math.cbrt', 5]] as const) {
-      const contents = hoverAt(needle, plus);
+      const contents = hoverAt(needle, plus)?.replace(/\s+/g, ' ');
       expect(contents, needle).toContain(MATH_MEMBER_DOCS.cbrt);
       expect(contents, needle).toContain('sign(x) * pow(abs(x), 1/3)');
       expect(contents, needle).not.toContain('For a negative `x`');
