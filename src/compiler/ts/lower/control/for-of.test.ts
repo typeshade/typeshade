@@ -51,6 +51,18 @@ const cases: readonly (readonly [string, string, () => number])[] = [
     },
   ],
   [
+    'an arrow handed to a call over a let element',
+    'for (let x of xs) { x = x * 2.; s += ap(() => x); }',
+    () => {
+      let s = 0;
+      for (let x of xs) {
+        x = x * 2;
+        s += ap(() => x);
+      }
+      return s;
+    },
+  ],
+  [
     'an arrow that writes a let element',
     'for (let x of xs) { const g = (): void => { x = x + 1.; }; g(); s += x; }',
     () => {
@@ -130,7 +142,7 @@ describe('a closure over a for-of element runs every trip, as TypeScript runs it
   }
 
   it('a closure over an element of a runtime-sized array keeps the loop in WGSL', () => {
-    const halves = bothTake(`"use typeshade"
+    const halves = bothTake(`"use typeshade";
 declare const xs: storage<array<f32>, "read_write">;
 @compute([1]) export function main(): void {
   let s = 0.;
@@ -141,5 +153,19 @@ declare const xs: storage<array<f32>, "read_write">;
     const wgsl = halves.result.wgsl ?? '';
     expect(wgsl).toContain('for (var _i: u32 = 0u; (_i < arrayLength(&xs)); _i = (_i + 1u)) {');
     expect(wgsl).toContain('let x = xs[_i];');
+  });
+
+  it('a closure over an element of a run-time value keeps the trips in WGSL and GLSL', () => {
+    const halves = bothTake(`"use typeshade";
+function f(uv: vec2): f32 {
+  const xs: array<f32, 2> = [uv.x, 20.];
+  let s = 0.;
+  for (const x of xs) { const g = (): f32 => x; s += g(); }
+  return s;
+}
+@fragment export function fs(uv: location<0, vec2>): vec4 { return vec4(f(uv), 0., 0., 1.); }
+`);
+    expect(halves.result.wgsl).toContain('let s_2 = (xs_0 + 20.0);');
+    expect(JSON.stringify(halves.result.glsl)).toContain('float s_2 = (xs_0 + 20.0);');
   });
 });
