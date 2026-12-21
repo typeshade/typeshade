@@ -1,7 +1,10 @@
 import { ATTRIBUTE_DOCS } from '../docs.js';
 import type { TypeshadeCompletionItem } from '../types.js';
 
-const VECTOR_SNIPPETS: readonly { readonly label: string; readonly insertText: string }[] = [
+const VECTOR_SNIPPETS: readonly {
+  readonly label: string;
+  readonly insertText: string;
+}[] = [
   { label: 'vec2', insertText: 'vec2(${1:x}, ${2:y})' },
   { label: 'vec3', insertText: 'vec3(${1:x}, ${2:y}, ${3:z})' },
   { label: 'vec4', insertText: 'vec4(${1:x}, ${2:y}, ${3:z}, ${4:w})' },

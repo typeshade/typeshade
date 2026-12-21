@@ -6,16 +6,20 @@ import { builtinIdCompletions, isBuiltinIdLiteral } from './builtin-ids.js';
 import { contextAt } from './completion-context.js';
 import { kindOfCompletionEntry } from './completion-kinds.js';
 import { DECORATOR_NAMES } from './decorator-names.js';
-import { completionEntryFilter } from './entry-filter.js';
+import { completionEntryFilter, labelOf } from './entry-filter.js';
 import {
   isAttributeSlot,
+  isBindingPatternSlot,
   isExpressionSlot,
   isClassMemberSlot,
   isObjectLiteralNameSlot,
 } from './slot-kinds.js';
 import { attributeItem, VECTOR_SNIPPET_ITEMS } from './typeshade-items.js';
 
-const COLLATOR = new Intl.Collator('en', { usage: 'sort', sensitivity: 'variant' });
+const COLLATOR = new Intl.Collator('en', {
+  usage: 'sort',
+  sensitivity: 'variant',
+});
 
 function byListOrder(a: CompletionEntry, b: CompletionEntry): number {
   return COLLATOR.compare(a.sortText ?? '', b.sortText ?? '') || COLLATOR.compare(a.name, b.name);
@@ -39,14 +43,14 @@ function typeScriptCompletions(
     .sort(byListOrder)
     .filter(keep)
     .map((entry) => ({
-      label: entry.filterText ?? entry.name,
+      label: labelOf(entry),
       kind: kindOfCompletionEntry(entry),
       ...(entry.sortText === undefined ? {} : { sortText: entry.sortText }),
     }));
 }
 
 function dropsClassMembers(slot: Node): boolean {
-  return !isClassMemberSlot(slot) && !isObjectLiteralNameSlot(slot);
+  return !isClassMemberSlot(slot) && !isObjectLiteralNameSlot(slot) && !isBindingPatternSlot(slot);
 }
 
 export function getCompletions(

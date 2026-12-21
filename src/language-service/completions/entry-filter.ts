@@ -28,7 +28,12 @@ const SWIZZLE = /^(?:[xyzw]{1,4}|[rgba]{1,4})$/;
 // Why: 7.1 adds the names inside computed keys (`[vecTag]`, `[Symbol.iterator]`) to a member list as globals, with this sort text.
 const GLOBALS_OR_KEYWORDS_SORT = '15';
 
-// Why: 7.1 lists the static members of the enclosing class in the scope of a method body, and the 5.6 service did not.
+export function labelOf(entry: CompletionEntry): string {
+  const optional = ((entry.symbol?.flags ?? 0) & SymbolFlags.Optional) !== 0;
+  return optional && entry.name.endsWith('?') ? entry.name.slice(0, -1) : entry.name;
+}
+
+// Why: 7.1 lists the members of the enclosing class, static and instance, in the scope of a method body, and the 5.6 service did not.
 function isClassMember(entry: CompletionEntry): boolean {
   const flags = entry.symbol?.flags ?? 0;
   const member = (flags & (SymbolFlags.ClassMember | SymbolFlags.Prototype)) !== 0;
@@ -63,6 +68,6 @@ export function completionEntryFilter(
   const completesVectorMembers = isGpuBrandedType(view.checker.getTypeAtLocation(receiver));
   return (entry) =>
     entry.sortText !== GLOBALS_OR_KEYWORDS_SORT &&
-    isIdentifierText(entry.filterText ?? entry.name) &&
+    isIdentifierText(labelOf(entry).replace(/^#/, '')) &&
     (!completesVectorMembers || !SWIZZLE.test(entry.name) || LISTED_SWIZZLES.has(entry.name));
 }

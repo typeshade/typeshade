@@ -65,5 +65,10 @@ export function collectOverlay(sourceFile: SourceFile): Overlay {
     node.forEachChild(visit);
   };
   sourceFile.forEachChild(visit);
-  return { decoratorStarts, entryNameStarts, builtinTokens, builtinStringStarts };
+  return {
+    decoratorStarts,
+    entryNameStarts,
+    builtinTokens,
+    builtinStringStarts,
+  };
 }

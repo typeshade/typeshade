@@ -32,4 +32,25 @@ describe('the round trips of a semantic tokens request', () => {
     expect(requests.get('getSymbolsAtLocations') ?? 0).toBeLessThanOrEqual(4);
     expect(requestTotal(requests)).toBeLessThanOrEqual(4);
   });
+
+  it('stay within six batches for an import alias and a union', () => {
+    const service = createTypeshadeLanguageService({
+      readDocument: (uri) =>
+        uri.endsWith('b.shade.ts')
+          ? 'export function twice(x: f32): f32 { return x * 2.; }\n'
+          : undefined,
+    });
+    const source = `"use typeshade";
+import { twice } from './b.shade.ts';
+export function g(a: f32 | undefined, b: f32): f32 {
+  return twice(a ?? b);
+}
+`;
+    service.openDocument('/w/a.shade.ts', source);
+    service.getDiagnostics('/w/a.shade.ts');
+    const { requests } = withSharedApi((api) =>
+      countRequests(api, () => service.getSemanticTokens('/w/a.shade.ts')),
+    );
+    expect(requestTotal(requests)).toBeLessThanOrEqual(6);
+  });
 });

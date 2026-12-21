@@ -11,6 +11,8 @@ import {
   isImportDeclaration,
   isInterfaceDeclaration,
   isLiteralExpression,
+  isBindingElement,
+  isObjectBindingPattern,
   isObjectLiteralExpression,
   isPropertyAssignment,
   isShorthandPropertyAssignment,
@@ -72,5 +74,14 @@ export function isClassMemberSlot(slot: Node): boolean {
   const owner = slot.parent;
   return (
     isClassElement(owner) && ((owner as { name?: Node }).name === slot || isModifierLike(slot))
+  );
+}
+
+export function isBindingPatternSlot(slot: Node): boolean {
+  const parent = slot.parent;
+  return (
+    isObjectBindingPattern(slot) ||
+    isObjectBindingPattern(parent) ||
+    (isBindingElement(parent) && parent.name === slot && isObjectBindingPattern(parent.parent))
   );
 }

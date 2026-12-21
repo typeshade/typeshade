@@ -131,3 +131,19 @@ class Disc extends Shape {
     expect(labels(literal)).toEqual(expect.arrayContaining(['t', 'radius']));
   });
 });
+
+describe('the completions that name a private field or a destructured property', () => {
+  it('keep the `#` of a private name after `this.`, beside a getter of the same name', () => {
+    const items = completionsAt(
+      `"use typeshade";\nclass Box {\n  #width: f32 = 1;\n  get width(): f32 { return this.#width }\n  grow(): f32 {\n    return this.@@\n  }\n}\n`,
+    );
+    expect(labels(items)).toEqual(expect.arrayContaining(['#width', 'width', 'grow']));
+  });
+
+  it('list the properties inside an object binding pattern', () => {
+    const items = completionsAt(
+      `"use typeshade";\nclass Hit { t: f32; radius: f32 }\nexport function f(h: Hit): f32 {\n  const { @@ } = h\n  return 1\n}\n`,
+    );
+    expect(labels(items)).toEqual(expect.arrayContaining(['t', 'radius']));
+  });
+});
