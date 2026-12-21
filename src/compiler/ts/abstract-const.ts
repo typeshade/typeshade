@@ -94,6 +94,7 @@ import * as flow from './abstract-const/reaching.js';
 import { heldWraps, readsNegativeAsWgsl } from './abstract-const/held-use.js';
 import { declarationOf } from './abstract-const/declaration-of.js';
 import { reduceReads } from './abstract-const/reduce-reads.js';
+import { walkDeclarationOf, type WalkDeclaration } from './abstract-const/walk-declaration.js';
 import { typedNode, untypedConstant } from './abstract-const/typed-node.js';
 export { declaredWithoutType } from './abstract-const/typed-node.js';
 import { divisionEdits as buildDivisionEdits } from './remedies/candidates.js';
@@ -1752,61 +1753,6 @@ const constantOf = (id: ts.Identifier): readonly [ts.Expression, boolean] | unde
     return undefined;
   return d.initializer && [d.initializer, writtenTypeText(d, id.getSourceFile()) !== undefined];
 };
-
-function walkDeclarationOf(name: string, at: ts.Node): WalkDeclaration | undefined {
-  const inName = (
-    d: ts.VariableDeclaration | ts.ParameterDeclaration,
-  ): WalkDeclaration | undefined => {
-    if (ts.isIdentifier(d.name)) return d.name.text === name ? d : undefined;
-    const find = (p: ts.BindingName): ts.BindingElement | undefined => {
-      if (ts.isIdentifier(p)) return undefined;
-      for (const e of p.elements) {
-        if (ts.isOmittedExpression(e)) continue;
-        if (ts.isIdentifier(e.name)) {
-          if (e.name.text === name) return e;
-        } else {
-          const inner = find(e.name);
-          if (inner !== undefined) return inner;
-        }
-      }
-      return undefined;
-    };
-    return find(d.name);
-  };
-  const fromList = (list: ts.Node | undefined): WalkDeclaration | undefined => {
-    if (list === undefined || !ts.isVariableDeclarationList(list)) return undefined;
-    for (const d of list.declarations) {
-      const found = inName(d);
-      if (found !== undefined) return found;
-    }
-    return undefined;
-  };
-  for (let n: ts.Node | undefined = at.parent; n !== undefined; n = n.parent) {
-    if (ts.isFunctionLike(n)) {
-      for (const p of n.parameters) {
-        const found = inName(p);
-        if (found !== undefined) return found;
-      }
-    }
-    if (ts.isBlock(n) || ts.isSourceFile(n) || ts.isModuleBlock(n) || ts.isCaseOrDefaultClause(n)) {
-      for (const st of n.statements) {
-        const d = ts.isVariableStatement(st) ? fromList(st.declarationList) : undefined;
-        if (d !== undefined) return d;
-      }
-    }
-    if (ts.isForStatement(n) || ts.isForOfStatement(n) || ts.isForInStatement(n)) {
-      const d = fromList(n.initializer);
-      if (d !== undefined) return d;
-    }
-    if (ts.isCatchClause(n) && n.variableDeclaration !== undefined) {
-      const d = inName(n.variableDeclaration);
-      if (d !== undefined) return d;
-    }
-  }
-  return undefined;
-}
-
-type WalkDeclaration = ts.ParameterDeclaration | ts.VariableDeclaration | ts.BindingElement;
 
 interface FileNames {
   readonly accessors: Set<string>;
