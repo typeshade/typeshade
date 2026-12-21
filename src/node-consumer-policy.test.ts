@@ -3,12 +3,14 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ScriptTarget } from 'typescript/ast';
 import { ModuleKind, ModuleResolutionKind } from 'typescript/sync';
-import type { CompilerOptions } from 'typescript/sync';
-import { describe, expect, it } from 'vitest';
+import type { RawCompilerOptions } from 'typescript/sync';
+import { afterAll, describe, expect, it } from 'vitest';
+import { openProject } from './compiler/ts/program/open-project.js';
+import { diagnosticLines, preEmitDiagnostics } from './testing/diagnostic-lines.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const COMPILER_ENTRY = 'src/compiler.ts';
-const NODE_CONSUMER_OPTIONS: CompilerOptions = {
+const NODE_CONSUMER_OPTIONS: RawCompilerOptions = {
   strict: true,
   module: ModuleKind.ESNext,
   moduleResolution: ModuleResolutionKind.Bundler,
@@ -19,20 +21,21 @@ const NODE_CONSUMER_OPTIONS: CompilerOptions = {
   skipLibCheck: true,
 };
 
-const program = ts.createProgram([path.join(ROOT, COMPILER_ENTRY)], NODE_CONSUMER_OPTIONS);
-const reached = program
-  .getSourceFiles()
-  .map((f) => path.relative(ROOT, f.fileName).split(path.sep).join('/'))
+const reader = openProject({
+  files: [],
+  rootFiles: [path.join(ROOT, COMPILER_ENTRY)],
+  compilerOptions: NODE_CONSUMER_OPTIONS,
+  disk: 'read',
+});
+afterAll(() => reader.close());
+const reached = reader
+  .use(({ program }) => program.getSourceFileNames())
+  .map((f) => path.relative(ROOT, f).split(path.sep).join('/'))
   .filter((f) => f.startsWith('src/'));
 
 describe('the compiler entry for a Node consumer (#2199, change 0179)', () => {
   it('type-checks with no DOM lib and only Node types', () => {
-    const messages = ts.getPreEmitDiagnostics(program).map((d) => {
-      const where = d.file
-        ? `${path.relative(ROOT, d.file.fileName)}(${d.file.getLineAndCharacterOfPosition(d.start ?? 0).line + 1})`
-        : '';
-      return `${where} TS${d.code}: ${ts.flattenDiagnosticMessageText(d.messageText, ' ')}`;
-    });
+    const messages = reader.use((project) => diagnosticLines(preEmitDiagnostics(project), ROOT));
     expect(messages).toEqual([]);
   }, 120_000);
 

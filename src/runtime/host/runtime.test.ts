@@ -36,7 +36,8 @@ function importsOf(file: string): { relative: string[]; bare: string[] } {
           : undefined;
     if (specifier !== undefined && isStringLiteral(specifier)) {
       const typeOnly =
-        (isImportDeclaration(node) && node.importClause?.isTypeOnly === true) ||
+        (isImportDeclaration(node) &&
+          node.importClause?.phaseModifier === SyntaxKind.TypeKeyword) ||
         (isExportDeclaration(node) && node.isTypeOnly);
       if (!typeOnly) {
         if (specifier.text.startsWith('.')) {

@@ -40,6 +40,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { InterfaceDeclaration, Node, TypeLiteralNode, TypeNode } from 'typescript/ast';
+import { getNameOfDeclaration } from 'typescript/ast/utils';
 import {
   isClassDeclaration,
   isEnumDeclaration,
@@ -112,7 +113,8 @@ function readNames(dts: string): Names {
   for (const object of STANDARD_OBJECTS) {
     const shape = interfaces.get(objectTypes.get(object) ?? '') ?? objectShapes.get(object);
     for (const member of shape?.members ?? []) {
-      if (member.name && isIdentifier(member.name)) members.add(`${object}.${member.name.text}`);
+      const name = getNameOfDeclaration(member);
+      if (name !== undefined && isIdentifier(name)) members.add(`${object}.${name.text}`);
     }
   }
   const literals = arrayOps && isUnionTypeNode(arrayOps) ? arrayOps.types : [arrayOps];

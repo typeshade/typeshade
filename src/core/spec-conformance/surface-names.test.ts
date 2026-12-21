@@ -57,6 +57,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ScriptKind } from 'typescript/ast';
 import type { Node } from 'typescript/ast';
+import { getNameOfDeclaration } from 'typescript/ast/utils';
 import {
   isClassDeclaration,
   isEnumDeclaration,
@@ -380,7 +381,8 @@ function interfaceMembers(dts: string, interfaceName: string): string[] {
   source.forEachChild((node) => {
     if (!isInterfaceDeclaration(node) || node.name.text !== interfaceName) return;
     for (const member of node.members) {
-      if (member.name && isIdentifier(member.name)) members.push(member.name.text);
+      const name = getNameOfDeclaration(member);
+      if (name !== undefined && isIdentifier(name)) members.push(name.text);
     }
   });
   return members;

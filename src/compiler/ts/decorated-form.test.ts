@@ -2,7 +2,7 @@
 
 import { ScriptTarget } from 'typescript/ast';
 import { ModuleKind } from 'typescript/sync';
-import type { CompilerOptions } from 'typescript/sync';
+import { withInMemoryProject } from './program/in-memory-program.js';
 import { parseSourceFile } from './program/source-file.js';
 import { describe, expect, it } from 'vitest';
 import { compile } from './compile.js';
@@ -152,25 +152,28 @@ const typescriptCodes = (source: string): number[] => {
 };
 
 function plainTscCodes(source: string): number[] {
-  const files: Record<string, string> = { 'a.ts': source, 'shade.d.ts': SHADE_DTS };
-  const options: CompilerOptions = {
-    strict: true,
-    noLib: true,
-    noEmit: true,
-    target: ScriptTarget.ES2022,
-    module: ModuleKind.ESNext,
-    types: [],
-  };
-  const host = ts.createCompilerHost(options);
-  host.getSourceFile = (name, version) =>
-    files[name] === undefined ? undefined : parseSourceFile(name, files[name]!);
-  host.fileExists = (name) => files[name] !== undefined;
-  host.readFile = (name) => files[name];
-  const program = ts.createProgram(Object.keys(files), options, host);
-  return ts
-    .getPreEmitDiagnostics(program)
-    .filter((d) => d.file?.fileName === 'a.ts')
-    .map((d) => d.code);
+  return withInMemoryProject(
+    [
+      { fileName: '/a.ts', text: source },
+      { fileName: '/shade.d.ts', text: SHADE_DTS },
+    ],
+    {
+      strict: true,
+      noLib: true,
+      noEmit: true,
+      target: ScriptTarget.ES2022,
+      module: ModuleKind.ESNext,
+      types: [],
+    },
+    ({ program }) =>
+      [
+        ...program.getSyntacticDiagnostics(),
+        ...program.getGlobalDiagnostics(),
+        ...program.getSemanticDiagnostics(),
+      ]
+        .filter((d) => d.fileName === '/a.ts')
+        .map((d) => d.code),
+  );
 }
 
 describe("the editor's TS1206 filter, and no TS2564 (change 0130)", () => {

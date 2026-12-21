@@ -44,6 +44,12 @@ declare const dst: storage<array<f32>, "read_write">;
 @fragment export function color(): vec4 { return vec4(xs[0], 0., 0., 1.); }
 `;
 
+interface Result {
+  name: string;
+  dependency: boolean;
+  ok: boolean;
+}
+
 const ADMISSION_FAULTS: readonly Rewrite[] = [
   {
     filter: '[/\\\\]host-failure\\.ts$',

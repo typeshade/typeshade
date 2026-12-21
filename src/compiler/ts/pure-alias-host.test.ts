@@ -9,6 +9,7 @@ import { ModuleKind, ModuleResolutionKind } from 'typescript/sync';
 import type { CompilerOptions } from 'typescript/sync';
 import { hostFace } from './host-face.js';
 import { tscDiagnostics } from '../../testing/tsc-diagnostics.js';
+import { withHostEditor } from '../../testing/host-editor.js';
 import { typeshade } from '../../vite.js';
 import { runCli, type CliHost } from '../../cli/run.js';
 
@@ -140,31 +141,12 @@ void manifest;
       moduleResolution: ModuleResolutionKind.Bundler,
       types: [],
     };
-    const expected = [2614, 2614, 2614, 2554, 2345];
+    const expected = [2614, 2614, 2614, 2554, 2741];
     expect(tscDiagnostics([app], options).map((d) => d.code)).toEqual(expected);
-    const editor = ts.createLanguageService({
-      getScriptFileNames: () => [app],
-      getScriptVersion: () => '0',
-      getScriptSnapshot: (file) => {
-        const text = ts.sys.readFile(file);
-        return text === undefined ? undefined : ts.ScriptSnapshot.fromString(text);
-      },
-      getCurrentDirectory: () => dir,
-      getCompilationSettings: () => options,
-      getDefaultLibFileName: ts.getDefaultLibFilePath,
-      fileExists: ts.sys.fileExists,
-      readFile: ts.sys.readFile,
-      readDirectory: ts.sys.readDirectory,
-    });
-    try {
-      expect(
-        [...editor.getSyntacticDiagnostics(app), ...editor.getSemanticDiagnostics(app)].map(
-          (d) => d.code,
-        ),
-      ).toEqual(expected);
-    } finally {
-      editor.dispose();
-    }
+    withHostEditor(
+      { files: [], rootFiles: [app], compilerOptions: options, disk: 'read' },
+      (editor) => expect(editor.diagnosticsOf(app).map((d) => d.code)).toEqual(expected),
+    );
   });
 
   it('writes the alias view and watches the full chain with portable Vite identity', async () => {

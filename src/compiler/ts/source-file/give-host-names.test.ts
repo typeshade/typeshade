@@ -43,7 +43,7 @@ describe('the file name of a compile result', () => {
   it.each(['a.shade.ts', 'untitled:Untitled-1'])(
     'carries %s on a diagnostic that compile() adds after the front end',
     (fileName) => {
-      const { diagnostics } = compile(SHADER, { fileName, resources: null });
+      const { diagnostics } = compile(SHADER, { fileName, resources: null as never });
       expect(diagnostics.length).toBeGreaterThan(0);
       expect(new Set(diagnostics.map((d) => d.fileName))).toEqual(new Set([fileName]));
     },
