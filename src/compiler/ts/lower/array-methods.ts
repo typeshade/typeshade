@@ -140,10 +140,15 @@ export function lowerArrayMethod(
   let acc: ShaderType | undefined;
   let initExpr: Expr | undefined;
   const fnNode = bare(args[0]!);
-  const arrow =
-    ts.isArrowFunction(fnNode) || ts.isFunctionExpression(fnNode)
-      ? fnNode
-      : heldCallback(fnNode, 3, sourceFile, scope);
+  const writtenArrow =
+    ts.isArrowFunction(fnNode) || ts.isFunctionExpression(fnNode) ? fnNode : undefined;
+  const plan = writtenArrow ? undefined : heldCallback(fnNode, 3, sourceFile, scope);
+  if (plan !== undefined && 'refused' in plan) {
+    diagnostics.push(...plan.refused);
+    return undefined;
+  }
+  const arrow = writtenArrow ?? plan?.arrow;
+  const bound = plan?.bound ?? [];
   if (method === 'reduce') {
     const firstParam = arrow?.parameters[0];
     if (firstParam?.type !== undefined) {
@@ -195,7 +200,7 @@ export function lowerArrayMethod(
 
   let f: FuncDecl | undefined;
   if (arrow !== undefined) {
-    const n = arrow.parameters.length;
+    const n = plan?.parameterCount ?? arrow.parameters.length;
     if (!fixed && n > full.length) {
       return push(
         diagnostics,
@@ -206,7 +211,10 @@ export function lowerArrayMethod(
         TS_CODES.UNSUPPORTED,
       );
     }
-    f = liftWritten(arrow, shapeOf(Math.min(n, full.length)), hint, scope, sourceFile, diagnostics);
+    const shape = shapeOf(Math.min(n, full.length));
+    diagnostics.push(...(plan?.diagnostics ?? []));
+    const params = [...shape.params, ...bound.map((b) => b.type)];
+    f = liftWritten(arrow, { ...shape, params }, hint, scope, sourceFile, diagnostics);
     if (f === undefined || !scope.calleeReady(f, arrow, sourceFile, diagnostics)) return undefined;
   } else if (ts.isIdentifier(fnNode)) {
     f = namedFunction(
@@ -234,7 +242,7 @@ export function lowerArrayMethod(
     );
   }
   const keys = scope.capturesOf(f.name);
-  const own = f.params.length - keys.length;
+  const own = f.params.length - keys.length - bound.length;
   if (method === 'map' && f.ret.kind === 'void') {
     return push(
       diagnostics,
@@ -313,6 +321,11 @@ export function lowerArrayMethod(
     arrayIn = { op: 'param', type: arrayType, name };
     reading = 'value';
   }
+  const through = bound.map((arg) => {
+    const name = fresh('callback');
+    hoisted.push({ name, type: arg.type, arg });
+    return { name, type: arg.type };
+  });
   const initName = initExpr === undefined ? undefined : fresh('init');
   const counter = fresh('i');
   const outName = method === 'map' ? fresh('out') : undefined;
@@ -349,6 +362,7 @@ export function lowerArrayMethod(
         outName,
         accName,
         kernel: kernelArray,
+        through,
       }),
   );
   if (built === undefined) return undefined;

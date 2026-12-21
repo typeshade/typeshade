@@ -15,7 +15,7 @@ import { emittedMemberName } from '../class-names/member-names.js';
 import { mapTsTypeToShaderType } from '../type-map.js';
 import { makeDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
-import { arrowCalling } from './held-callback.js';
+import { arrowCalling } from './method-wrapper.js';
 import { functionValueEligible, lowerFunctionValue } from './value.js';
 import { functionValueSignature, functionValueT } from './registry.js';
 
@@ -47,7 +47,7 @@ function wrapperOf(
   const key = `${String(count)}/${String(passes)}`;
   const had = byCount.get(key);
   if (had !== undefined) return had ?? undefined;
-  const made = arrowCalling(node, count, scope, undefined, passes);
+  const made = arrowCalling(node, count, scope, passes);
   byCount.set(key, made ?? null);
   return made;
 }
