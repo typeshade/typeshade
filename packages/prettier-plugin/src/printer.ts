@@ -3,6 +3,7 @@ import { DECORATORS_KEY, decoratorsOf, type EstreeNode } from './estree.js';
 
 const OWN_LINE_HOSTS = new Set(['ExportNamedDeclaration', 'ExportDefaultDeclaration']);
 const FUNCTION_HOSTS = new Set(['FunctionDeclaration', 'TSDeclareFunction']);
+const LINE_COMMENTS = new Set(['Line', 'CommentLine']);
 
 export interface DocBuilders {
   hardline: Doc;
@@ -13,23 +14,36 @@ export type AddTrailingComment = (node: EstreeNode, comment: EstreeNode) => unkn
 
 interface CommentContext {
   comment: EstreeNode;
-  enclosingNode?: EstreeNode;
-  precedingNode?: EstreeNode;
+  enclosingNode?: EstreeNode | undefined;
+  precedingNode?: EstreeNode | undefined;
 }
 
-type CommentHandler = (...args: unknown[]) => boolean;
+type CommentHandler = (context: CommentContext, ...rest: unknown[]) => boolean;
 type CommentPlacement = 'ownLine' | 'endOfLine' | 'remaining';
-
-function contextOf(args: unknown[]): CommentContext {
-  const first = args[0] as Partial<CommentContext> & EstreeNode;
-  if (args.length === 1 && first.comment) return first as CommentContext;
-  return { comment: first, enclosingNode: first.enclosingNode, precedingNode: first.precedingNode };
-}
 
 function onOwnLine(path: AstPath<EstreeNode>): boolean {
   const { node, parent } = path;
   if (OWN_LINE_HOSTS.has(node.type)) return true;
   return FUNCTION_HOSTS.has(node.type) && !(parent && OWN_LINE_HOSTS.has(parent.type));
+}
+
+function endsWithLineBreak(decorators: readonly EstreeNode[], text: string): boolean {
+  const last = decorators[decorators.length - 1];
+  const comments = (last?.['comments'] as EstreeNode[] | undefined) ?? [];
+  return comments.some(
+    (comment) =>
+      comment['trailing'] === true &&
+      (LINE_COMMENTS.has(comment.type) ||
+        text.slice(last!.range[1], comment.range[0]).includes('\n')),
+  );
+}
+
+function hasIgnoreComment(node: EstreeNode): boolean {
+  const comments = (node['comments'] as EstreeNode[] | undefined) ?? [];
+  return comments.some(
+    (comment) =>
+      comment['leading'] === true && String(comment['value']).trim() === 'prettier-ignore',
+  );
 }
 
 export function createPrinter(
@@ -40,14 +54,13 @@ export function createPrinter(
   const handlers = (base.handleComments ?? {}) as Partial<Record<CommentPlacement, CommentHandler>>;
   const handler =
     (placement: CommentPlacement): CommentHandler =>
-    (...args) => {
-      const { comment, enclosingNode, precedingNode } = contextOf(args);
-      const decorators = decoratorsOf(enclosingNode);
-      if (precedingNode && decorators?.includes(precedingNode)) {
+    (context, ...rest) => {
+      const { comment, enclosingNode, precedingNode } = context;
+      if (precedingNode && decoratorsOf(enclosingNode)?.includes(precedingNode)) {
         addTrailingComment(precedingNode, comment);
         return true;
       }
-      return handlers[placement]?.(...args) ?? false;
+      return handlers[placement]?.(context, ...rest) ?? false;
     };
   return {
     ...base,
@@ -65,11 +78,16 @@ export function createPrinter(
     },
     print(path, options, print, args) {
       const printed = base.print(path, options, print, args);
-      if (!decoratorsOf(path.node)) return printed;
-      const decorators = path.map(print, DECORATORS_KEY as never);
-      return onOwnLine(path)
-        ? [builders.join(builders.hardline, decorators), builders.hardline, printed]
-        : [builders.join(' ', decorators), ' ', printed];
+      const decorators = decoratorsOf(path.node);
+      const ignored = base.hasPrettierIgnore?.(path) ?? hasIgnoreComment(path.node);
+      if (!decorators || ignored) return printed;
+      const docs = path.map(print, DECORATORS_KEY as never);
+      if (onOwnLine(path))
+        return [builders.join(builders.hardline, docs), builders.hardline, printed];
+      const separator = endsWithLineBreak(decorators, options.originalText)
+        ? builders.hardline
+        : ' ';
+      return [builders.join(' ', docs), separator, printed];
     },
   };
 }

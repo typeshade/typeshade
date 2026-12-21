@@ -1,7 +1,7 @@
 import ts from 'typescript';
 
 function isClassPart(node: ts.Node): boolean {
-  return ts.isClassLike(node) || ts.isClassElement(node);
+  return ts.isClassLike(node) || (ts.isClassElement(node) && ts.isClassLike(node.parent));
 }
 
 function stockPrettierPrints(decorator: ts.Decorator): boolean {

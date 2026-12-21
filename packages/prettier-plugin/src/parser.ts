@@ -5,6 +5,7 @@ import { DECORATORS_KEY, placedNodes, type EstreeNode, type EstreeProgram } from
 import { HostIndex, UnplacedDecoratorError } from './hosts.js';
 
 export const AST_FORMAT = 'typeshade-estree';
+export const STOCK_PARSER = 'typescript';
 
 type BaseParser = Parser<EstreeNode>;
 
@@ -19,7 +20,8 @@ function parseDecorator(
   const wrapped = blankOut(text.slice(0, at), 0, at) + '(' + text.slice(at + 1, end) + ')';
   const program = base.parse(wrapped, options) as EstreeProgram;
   const statement = program.body[0];
-  const expression = statement?.type === 'ExpressionStatement' ? statement.expression : undefined;
+  const expression =
+    statement?.type === 'ExpressionStatement' ? statement['expression'] : undefined;
   if (program.body.length !== 1 || expression === undefined) {
     throw new UnplacedDecoratorError(decorator, 'its expression does not parse alone');
   }
@@ -41,6 +43,7 @@ export function createParser(base: BaseParser): Parser<EstreeNode> {
     ...base,
     astFormat: AST_FORMAT,
     parse(text, options) {
+      options.parser = STOCK_PARSER;
       const decorators = takenDecorators(text);
       if (decorators.length === 0) return base.parse(text, options);
       const program = base.parse(blankDecorators(text, decorators), options) as EstreeProgram;

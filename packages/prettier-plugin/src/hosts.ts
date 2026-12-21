@@ -36,7 +36,7 @@ export class HostIndex {
     const owner = decorator.parent;
     if (ts.isFunctionDeclaration(owner)) return this.functionHost(decorator, owner);
     if (ts.isParameter(owner)) return this.parameterHost(decorator, owner);
-    throw new UnplacedDecoratorError(decorator, `it is on a ${ts.SyntaxKind[owner.kind]}`);
+    throw new UnplacedDecoratorError(decorator, `it is on ${describeOwner(owner)}`);
   }
 
   private find(end: number, accept: (entry: PlacedNode) => boolean): PlacedNode | undefined {
@@ -65,4 +65,9 @@ export class HostIndex {
 function writtenBeforeExport(decorator: ts.Decorator, owner: ts.FunctionDeclaration): boolean {
   const exportKeyword = owner.modifiers?.find((m) => m.kind === ts.SyntaxKind.ExportKeyword);
   return exportKeyword !== undefined && decorator.end <= exportKeyword.getStart();
+}
+
+function describeOwner(owner: ts.Node): string {
+  if (ts.isVariableStatement(owner)) return 'a variable statement';
+  return `a node of kind ${ts.SyntaxKind[owner.kind]}`;
 }
