@@ -144,6 +144,7 @@ import { checkReferenceAliases } from './references.js';
 import { resolvePendingShares } from './pending-shares.js';
 import { reportSharedObjects } from './function/shared-objects-report.js';
 import { literalCapturePrologue } from '../object-classes/prologue.js';
+import { retypesAsResult, returnedLiteralRefusal } from '../object-classes/returned-literal.js';
 import { lowerStatements } from './statement.js';
 import { lowerVoidArrowBody } from './statement/expression-statement.js';
 import {
@@ -2127,11 +2128,7 @@ function fillFunctionBodyNow(
       continue;
     }
     if (typeKey(r.expr.type) !== typeKey(stub.ret)) {
-      if (
-        r.expr.op === 'construct' &&
-        stub.ret.kind === 'struct' &&
-        r.expr.type.kind === 'struct'
-      ) {
+      if (retypesAsResult(r.expr, stub.ret, sourceFile)) {
         (r.expr as { type: ShaderType }).type = stub.ret;
         continue;
       }
@@ -2140,13 +2137,14 @@ function fillFunctionBodyNow(
           sourceFile,
           r.span,
           node.name ?? node,
-          inferRet === true
-            ? `Function "${shown ?? stub.name}" returns ${authorTypeText(stub.ret)} at its first ` +
+          returnedLiteralRefusal(r.expr, stub.ret, shown ?? stub.name, sourceFile) ??
+            (inferRet === true
+              ? `Function "${shown ?? stub.name}" returns ${authorTypeText(stub.ret)} at its first ` +
                 `"return" and ${authorTypeText(r.expr.type)} at another; a function returns one type ` +
                 `(Rule 8.19): make them agree, or write the return type.`
-            : ts.isFunctionLike(node) && hasNoWrittenResult(node, sourceFile)
-              ? decidedResultMismatch(node, shown, stub, r, captures, sourceFile)
-              : `Function "${shown ?? stub.name}" return type mismatch: declared ${authorTypeText(stub.ret)}, got ${authorTypeText(r.expr.type)}.`,
+              : ts.isFunctionLike(node) && hasNoWrittenResult(node, sourceFile)
+                ? decidedResultMismatch(node, shown, stub, r, captures, sourceFile)
+                : `Function "${shown ?? stub.name}" return type mismatch: declared ${authorTypeText(stub.ret)}, got ${authorTypeText(r.expr.type)}.`),
           TS_CODES.TYPE_MISMATCH,
         ),
       );
