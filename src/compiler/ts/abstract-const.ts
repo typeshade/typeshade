@@ -185,10 +185,13 @@ import {
   type Reading,
 } from './abstract-const/reading.js';
 import type { AbstractConst, Carried, IntegerRead, Origin } from './abstract-const/types.js';
-import { builtinReadingsOf } from './abstract-const/builtin-readings.js';
+import { VALUE_BUILTINS, builtinReadingsOf } from './abstract-const/builtin-readings.js';
 import * as flow from './abstract-const/reaching.js';
 import { heldWraps, readsNegativeAsWgsl } from './abstract-const/held-use.js';
 import { declarationOf } from './abstract-const/declaration-of.js';
+import { reduceReads } from './abstract-const/reduce-reads.js';
+import { typedNode, untypedConstant } from './abstract-const/typed-node.js';
+export { declaredWithoutType } from './abstract-const/typed-node.js';
 import { divisionEdits as buildDivisionEdits } from './remedies/candidates.js';
 import { NO_DIVISION } from './remedies/contracts.js';
 import type {
@@ -1840,42 +1843,10 @@ const constantOf = (id: Identifier): readonly [Expression, boolean] | undefined 
   return d.initializer && [d.initializer, writtenTypeText(d, id.getSourceFile()) !== undefined];
 };
 
-function untypedConstant(node: Expression): VariableDeclaration | undefined {
-  const n = skipParenNodes(node);
-  if (!isIdentifier(n)) return undefined;
-  const d = declarationOf(n.text, n);
-  if (d === undefined || !isVariableDeclaration(d)) return undefined;
-  const list = d.parent;
-  return isVariableDeclarationList(list) &&
-    (list.flags & NodeFlags.Const) !== 0 &&
-    writtenTypeText(d, n.getSourceFile()) === undefined
-    ? d
-    : undefined;
-}
-
-export function declaredWithoutType(id: Identifier): boolean {
-  const d = declarationOf(id.text, id);
-  return (
-    d !== undefined &&
-    isVariableDeclaration(d) &&
-    writtenTypeText(d, id.getSourceFile()) === undefined
-  );
-}
-
-function typedNode(node: Expression): boolean {
-  const n = skipParenNodes(node);
-  if (isCallExpression(n) && isIdentifier(n.expression)) {
-    return /^(i32|u32|f32|vec[234][iuf]?)$/.test(n.expression.text);
-  }
-  if (isIdentifier(n)) {
-    const d = declarationOf(n.text, n);
-    return d !== undefined && writtenTypeText(d, n.getSourceFile()) !== undefined;
-  }
-  return false;
-}
-
 function walkDeclarationOf(name: string, at: Node): WalkDeclaration | undefined {
-  const inName = (d: VariableDeclaration | ParameterDeclaration): WalkDeclaration | undefined => {
+  const inName = (
+    d: VariableDeclaration | ParameterDeclaration,
+  ): WalkDeclaration | undefined => {
     if (isIdentifier(d.name)) return d.name.text === name ? d : undefined;
     const find = (p: BindingName): BindingElement | undefined => {
       if (isIdentifier(p)) return undefined;
@@ -3058,8 +3029,6 @@ function storedReadings(
   return xs.map((x) => picked(x, readingValue(x)));
 }
 
-const VALUE_BUILTINS = new Set(['abs', 'min', 'max', 'clamp', 'sign']);
-
 function readingsAt(n: Expression, sourceFile: SourceFile, w: ReadingWalk): Reading[] {
   const of = (e: Expression): Reading[] => readingsOfNode(e, sourceFile, w);
   const unproven = (): Reading[] => (taintedNode(n, sourceFile) ? [UNPROVEN] : []);
@@ -3179,6 +3148,8 @@ function readingsAt(n: Expression, sourceFile: SourceFile, w: ReadingWalk): Read
     const name = member.access.name.text;
     const object = skipParenNodes(member.access.expression);
     const m = memberOfAccess(member.access, sourceFile);
+    const reduced = reduceReads(n, m);
+    if (reduced !== undefined) return unpicked(arms(reduced));
     if (m === 'value') return [];
     if (m !== undefined && !isSetAccessorDeclaration(m)) {
       const callable = isMethodDeclaration(m) || isMethodSignatureDeclaration(m);

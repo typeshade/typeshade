@@ -11,7 +11,7 @@ export interface TypeAttribute {
 
 export type Attribute = Decorator | TypeAttribute;
 
-export const isTypeAttribute = (attribute: Attribute): attribute is TypeAttribute =>
+const isTypeAttribute = (attribute: Attribute): attribute is TypeAttribute =>
   attribute.kind === 'type-attribute';
 
 export function attributeNameOf(attribute: Attribute): string | undefined {
@@ -36,11 +36,6 @@ export const attributeOwnerOf = (attribute: Attribute): Node | undefined =>
 
 export const attributeTextOf = (attribute: Attribute, sourceFile: SourceFile): string =>
   attributeSiteOf(attribute).getText(sourceFile);
-
-export const attributeWritesTypeArguments = (attribute: Attribute): boolean =>
-  !isTypeAttribute(attribute) &&
-  isCallExpression(attribute.expression) &&
-  attribute.expression.typeArguments !== undefined;
 
 export const hasInvariantAttribute = (attributes: readonly Attribute[]): boolean =>
   attributes.some(

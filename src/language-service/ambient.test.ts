@@ -274,7 +274,7 @@ describe('ATTRIBUTE_NAMES matches what lower/function.ts and structs.ts actually
       expect(ATTRIBUTE_NAMES, `${name} is not implemented by the compiler`).not.toContain(name);
     }
     expect(structs, '@interpolate is read by the struct collector now').toContain(
-      'interpolateDecoratorArg',
+      'interpolateAttributeArg',
     );
     expect(fn + structs).not.toContain("'ignore'");
   });

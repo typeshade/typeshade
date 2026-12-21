@@ -10,6 +10,7 @@ import {
   settledPlan,
   isEntry,
   isLeaf,
+  isAggregatePlace,
   planOf,
   shadows,
   sensitiveFns,
@@ -36,10 +37,11 @@ class Instance {
       const used = this.plan.uses.get(p.name) ?? 0;
       const assigned = this.plan.assigned.has(p.name);
       if (used === 0 && !assigned) {
-        if (!isLeaf(arg)) this.lifted.push({ s: 'let', name: `${this.prefix}d${i}`, expr: arg });
+        if (!isLeaf(arg) && !isAggregatePlace(arg))
+          this.lifted.push({ s: 'let', name: `${this.prefix}d${i}`, expr: arg });
         return;
       }
-      if (!assigned && isLeaf(arg)) {
+      if (!assigned && (isLeaf(arg) || isAggregatePlace(arg))) {
         subst.set(p.name, arg);
         return;
       }

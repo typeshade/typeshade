@@ -14,13 +14,13 @@ import {
 } from 'typescript/ast/is';
 import type { LinkedFile, LinkedProgram } from '../link/types.js';
 import { attributeNameOf } from '../attribute.js';
-import { attributesOf } from '../attribute-types.js';
+import { writtenDecoratorsOf } from '../attribute-types.js';
 import { stageCallOf } from '../stage-call.js';
 
 function declaresEntry(statement: Statement, name: string): boolean {
   if (stageCallOf(statement)?.declaration.name.text === name) return true;
   if (!isFunctionDeclaration(statement) || statement.name?.text !== name) return false;
-  return attributesOf(statement).some((d) => {
+  return writtenDecoratorsOf(statement).some((d) => {
     const name = attributeNameOf(d);
     return name === 'vertex' || name === 'fragment' || name === 'compute';
   });

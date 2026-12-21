@@ -17,7 +17,7 @@ const RENDER = `@fragment export function fs(): location<0, vec4> {
   return vec4(0., 0., 0., 1.);
 }`;
 const COMPUTE = '@compute([1]) export function cs(): void {}';
-const ARRAY = 'declare const U: uniform<array<vec4, 2>>;';
+const ARRAY = 'declare const U: uniform<array<array<vec4, 2>, 2>>;';
 const source = (body: string) => `"use typeshade";\n${body}`;
 const paneDiagnostic = (d: TypeshadeDiagnostic) => ({
   code: d.code,
@@ -37,11 +37,11 @@ const compilerDiagnostics = (result: ReturnType<typeof compile>) =>
 
 describe('compiled output backend diagnostics', () => {
   it.each([
-    ['fragment', `${ARRAY}\n${RENDER.replace('vec4(0., 0., 0., 1.)', 'U[0]')}`],
-    ['vertex', `${ARRAY}\n@vertex export function vs(): builtin<"position"> { return U[0]; }`],
+    ['fragment', `${ARRAY}\n${RENDER.replace('vec4(0., 0., 0., 1.)', 'U[0][0]')}`],
+    ['vertex', `${ARRAY}\n@vertex export function vs(): builtin<"position"> { return U[0][0]; }`],
     [
       'render and compute',
-      `${ARRAY}\n${RENDER.replace('vec4(0., 0., 0., 1.)', 'U[0]')}\n${COMPUTE}`,
+      `${ARRAY}\n${RENDER.replace('vec4(0., 0., 0., 1.)', 'U[0][0]')}\n${COMPUTE}`,
     ],
   ])('reports the compiler warning for a %s GLSL shortfall', (_name, body) => {
     const text = source(body);
@@ -72,7 +72,7 @@ describe('compiled output backend diagnostics', () => {
 
   it.each([
     ['compute only', COMPUTE],
-    ['no render entry', `${ARRAY}\nexport function read(): vec4 { return U[0]; }`],
+    ['no render entry', `${ARRAY}\nexport function read(): vec4 { return U[0][0]; }`],
   ])('keeps a GLSL shortfall quiet with %s', (_name, body) => {
     const text = source(body);
     const compiled = compile(text, { fileName: FILE });
@@ -149,7 +149,7 @@ declare const acc: storage<array<atomic<u32>, 1>, "read_write">;
     });
     service.openDocument(
       FILE,
-      source(`${ARRAY}\n${RENDER.replace('vec4(0., 0., 0., 1.)', 'U[0]')}`),
+      source(`${ARRAY}\n${RENDER.replace('vec4(0., 0., 0., 1.)', 'U[0][0]')}`),
       1,
     );
     const before = service.getDiagnostics(FILE);

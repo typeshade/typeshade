@@ -183,7 +183,7 @@ export function collectInstanceField(
   if (!build.claimField(memberName, member.name)) return;
   if (!build.claimKind(memberName, 'field', member.name, memberName)) return;
   const owner = member.parent;
-  if (!isClassLikeDeclaration(owner)) return;
+  if (!isClassLikeDeclaration(owner)) throw new Error('a field belongs to a class');
   if (isPrivateName(memberName)) {
     build.privateFields.set(emittedMemberName(memberName), { written: memberName, owner });
   }
