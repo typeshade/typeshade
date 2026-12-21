@@ -17,6 +17,112 @@ exports:
   - rangeForSpan
   - spanForRange
   - initCompiler
+  - ATOMIC_INTRINSICS
+  - ArithArg
+  - BinOp
+  - BindEntry
+  - CmpOp
+  - ComputeRunnerOptions
+  - DeterminismAccuracy
+  - Device
+  - DeviceInfo
+  - DeviceOptions
+  - DeviceStatistics
+  - FnHandle
+  - FnParamSpec
+  - FuseReport
+  - Geometry
+  - Interpolation
+  - Node
+  - NonComposite
+  - PackBinding
+  - PackGlCompute
+  - PassTargets
+  - ReadonlyNode
+  - RenderState
+  - ShaderType
+  - Stmt
+  - TypeshadeLanguageService
+  - VariantFamily
+  - WorkgroupShape
+  - abs
+  - add
+  - argMaxAxis
+  - argMinAxis
+  - ceil
+  - clip
+  - compact
+  - configure
+  - copy
+  - cos
+  - div
+  - emitGlslFragment
+  - emitGlslModule
+  - exclusiveScan
+  - exp
+  - expm1
+  - externVar
+  - fill
+  - fillUniform
+  - fillWords
+  - floor
+  - fract
+  - histogram
+  - hostBlock
+  - hostUniform
+  - inclusiveScan
+  - isVec
+  - log
+  - log1p
+  - max
+  - maxAxis
+  - meanAxis
+  - min
+  - minAxis
+  - mul
+  - neg
+  - prodAxis
+  - profileEmit
+  - relu
+  - round
+  - rsqrt
+  - scale
+  - sequence
+  - sigmoid
+  - sign
+  - sin
+  - sourceSpanOf
+  - sqrt
+  - stageOf
+  - storageTextureLayoutAccess
+  - sub
+  - sum
+  - sumAxis
+  - tan
+  - tanh
+  - uniform
+  - vec2
+  - vec2b
+  - vec2d
+  - vec2f
+  - vec2f64
+  - vec2i
+  - vec2u
+  - vec3
+  - vec3b
+  - vec3d
+  - vec3f
+  - vec3f64
+  - vec3i
+  - vec3u
+  - vec4
+  - vec4b
+  - vec4d
+  - vec4f
+  - vec4f64
+  - vec4i
+  - vec4u
+  - workgroupShapeOf
 exports-removed:
   - isUseTypeshadeDirective
 codes: []
@@ -351,6 +457,7 @@ Each difference between this record and the delivered work is listed with its di
 5. `src/__api__/surface.md` is edited by hand for the exports of this section, because the surface reader (`src/api-surface.test.ts`) still calls the classic API and cannot run. Disposition: open, to re-bake when the language service loads.
 6. `Side.resolveModule` of `scripts/move-purity` resolves modules with `program.getResolvedModule`, where the design names `openResolver`. It returns the resolutions that the checker itself used and fails closed: a missed lookup is a finding, never a false "pure". Disposition: made part of the approved text by this amendment.
 7. Rule 6.6 and Rule 7.10 name `src/language-service/hover.ts`. The language service rebuild replaces that file with `hover/hover-at.ts` and `hover/entry-location-lines.ts`, so the two rules change their paths only. Disposition: made part of the approved text by this amendment (2026-12-21).
+8. TypeScript 7.1 sorts the members of a union of literals and reorders the members of some mapped and nested union types when it prints them, so `src/__api__/surface.md` changes in 106 rows (the same members, another order). The `exports` list names them. Disposition: made part of the approved text by this amendment (2026-12-21).
 
 ## What it owes downstream
 
