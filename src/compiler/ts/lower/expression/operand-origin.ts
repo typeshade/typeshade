@@ -1,7 +1,8 @@
 import type { Expression, SourceFile } from 'typescript/ast';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import type { LoweringScope } from '../../context.js';
-import { kindlessSource, provenTyped } from '../../abstract-const.js';
+import { provenTyped } from '../../abstract-const.js';
+import { kindlessSource } from '../../abstract-const/kindless-source.js';
 import { kindlessOrigin } from '../../lit-coerce.js';
 import { statesType } from '../../written-literal.js';
 import { intElem } from './operand-shapes.js';

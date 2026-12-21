@@ -5,12 +5,8 @@ import {
   useInferenceActive,
   type InferredValue,
 } from '../../use-inference.js';
-import {
-  abstractConstFor,
-  abstractTreeOf,
-  carriedBy,
-  kindlessSource,
-} from '../../abstract-const.js';
+import { abstractConstFor, abstractTreeOf, carriedBy } from '../../abstract-const.js';
+import { kindlessSource } from '../../abstract-const/kindless-source.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import { writtenIntegerSelection, writtenIntegerTree, writtenTypeOf } from '../written-type.js';
 import { NodeFlags } from 'typescript/ast';
