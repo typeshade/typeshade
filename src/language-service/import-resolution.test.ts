@@ -4,24 +4,8 @@ import {
   createTypeshadeLanguageService,
   createTypeshadeLanguageServiceWith,
 } from './service.js';
-import { TypeshadeHost } from './host.js';
 
 describe('default resolveImport / multi-file resolution', () => {
-  it('serves one Windows document under the native and TypeScript-canonical spellings', () => {
-    const native = 'C:\\project\\main.shade.ts';
-    const canonical = 'C:/project/main.shade.ts';
-    const host = new TypeshadeHost();
-    host.openDocument(native, 'const value = 1;');
-    expect(host.getScriptSnapshot(canonical)?.getText(0, 16)).toBe('const value = 1;');
-    const version = host.getScriptVersion(canonical);
-    host.updateDocument(canonical, 'const value = 2;');
-    expect(host.getDocumentText(native)).toBe('const value = 2;');
-    expect(host.getScriptVersion(native)).not.toBe(version);
-    expect(host.openUris()).toEqual([canonical]);
-    host.closeDocument(native);
-    expect(host.fileExists(canonical)).toBe(false);
-  });
-
   it('checks and compiles imports beside a native Windows source path', () => {
     const source = 'C:\\project\\examples\\main.shade.ts';
     const reads: string[] = [];

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import type { SourceFile } from 'typescript/ast';
 import {
   analyzeSourceFile,
   createTypeshadeLanguageService,
   createTypeshadeLanguageServiceWith,
+  type AnalyzeSourceFile,
 } from './service.js';
 
 const WITH_RESOURCE =
@@ -22,14 +22,14 @@ const WITHOUT_RESOURCE = WITH_RESOURCE.replace(
 ).replace('return camera.position', 'return vec4(camera, 0., 0., 1.)');
 
 function counting(): {
-  analyze: (sf: SourceFile) => ReturnType<typeof analyzeSourceFile>;
+  analyze: AnalyzeSourceFile;
   runs: () => number;
 } {
   let n = 0;
   return {
-    analyze: (sf) => {
+    analyze: (...seam) => {
       n++;
-      return analyzeSourceFile(sf);
+      return analyzeSourceFile(...seam);
     },
     runs: () => n,
   };

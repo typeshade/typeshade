@@ -1,4 +1,10 @@
-import type { Decorator, FunctionDeclaration, ModifierLike, Node, SourceFile } from 'typescript/ast';
+import type {
+  Decorator,
+  FunctionDeclaration,
+  ModifierLike,
+  Node,
+  SourceFile,
+} from 'typescript/ast';
 import { canHaveDecorators, isDecorator } from 'typescript/ast/is';
 
 function decoratorsOf(node: Node): readonly Decorator[] {

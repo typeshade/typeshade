@@ -1,4 +1,6 @@
 import { isIdentifier, isInterfaceDeclaration } from 'typescript/ast/is';
+import type { Declaration } from 'typescript/ast';
+import { getNameOfDeclaration } from 'typescript/ast/utils';
 import { parseSourceFile } from '../compiler/ts/program/source-file.js';
 import { describe, it, expect } from 'vitest';
 import { SHADE_DTS } from './ambient.js';
@@ -79,7 +81,8 @@ describe('ambient lib JSDoc', () => {
     for (const statement of source.statements) {
       if (!isInterfaceDeclaration(statement) || statement.name.text !== 'MathObject') continue;
       for (const member of statement.members) {
-        if (member.name !== undefined && isIdentifier(member.name)) members.add(member.name.text);
+        const name = getNameOfDeclaration(member as Declaration);
+        if (name !== undefined && isIdentifier(name)) members.add(name.text);
       }
     }
     expect(members.size).toBeGreaterThan(30);

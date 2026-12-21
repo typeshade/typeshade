@@ -28,17 +28,18 @@ export class DocumentAnalyses {
       .join('|');
   }
 
-  entryOf(uri: string): DocumentAnalysisEntry | undefined {
+  entryOf(name: string): DocumentAnalysisEntry | undefined {
+    const uri = normalizeSourcePath(name);
     const plan = this.session.plan();
     const text = plan.programTextOf(uri);
-    if (text === undefined || !this.session.workspace.isOpen(uri)) return undefined;
+    if (text === undefined) return undefined;
     const key = this.dependencyKeyOf(uri, plan);
     const cached = this.entries.get(uri);
     if (cached?.key === key) return cached;
     const projection = plan.projectionOf(uri);
     const analyzed = this.analyze(
       text,
-      normalizeSourcePath(uri),
+      uri,
       projection === undefined
         ? undefined
         : { starts: projection.insertionStarts(), lengths: projection.insertionLengths() },
@@ -47,10 +48,6 @@ export class DocumentAnalyses {
     const entry = { key, analysis: analyzed.result, tree: analyzed.sourceFile };
     this.entries.set(uri, entry);
     return entry;
-  }
-
-  forget(uri: string): void {
-    this.entries.delete(uri);
   }
 
   forgetClosed(): void {

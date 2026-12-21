@@ -21,6 +21,7 @@ import {
 import { isDiscardEndedBody } from './discard-ending.js';
 import { isNumericSuffixAt, isNumericSuffixName } from '../../compiler/ts/numeric-suffix.js';
 import { ruleCodeOf } from './rule-code.js';
+import { spanOfCheckerDiagnostic } from './spans.js';
 import {
   isAttributeOnTopLevelFunction,
   isDecoratorOnTopLevelFunctionParameter,
@@ -303,7 +304,9 @@ const TS_DIAGNOSTIC_FILTERS: readonly DiagnosticFilterRule[] = [
 ];
 
 export function isFiltered(context: DiagnosticFilterContext, diagnostic: Diagnostic): boolean {
-  return TS_DIAGNOSTIC_FILTERS.some(
-    (rule) => rule.code === ruleCodeOf(diagnostic.code) && rule.when(context, diagnostic),
-  );
+  const code = ruleCodeOf(context, {
+    code: diagnostic.code,
+    span: spanOfCheckerDiagnostic(diagnostic),
+  });
+  return TS_DIAGNOSTIC_FILTERS.some((rule) => rule.code === code && rule.when(context, diagnostic));
 }

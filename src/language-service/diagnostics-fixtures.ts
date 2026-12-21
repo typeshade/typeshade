@@ -25,6 +25,6 @@ export const entry = (
 ): string => `"use typeshade"\nexport function f(${signature}): void {\n${body}\n}\n`;
 
 export function analysisOf(text: string, fileName?: string): DocumentAnalysis {
-  const { result, sourceFile } = compileTsProgram(text, { fileName, emit: false });
-  return { result, tree: sourceFile };
+  const { result, sourceFile, hostName } = compileTsProgram(text, { fileName, emit: false });
+  return { result, tree: sourceFile, fileName: hostName };
 }

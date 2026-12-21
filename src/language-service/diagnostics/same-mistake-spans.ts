@@ -152,7 +152,7 @@ export function sameMistakeSpans(
   diagnostic: TypeshadeDiagnostic,
   error: TypeshadeDiagnostic,
 ): boolean {
-  const code = ruleCodeOf(diagnostic.code);
+  const code = ruleCodeOf(context, diagnostic);
   if (code === 2867 || code === 2868) {
     if (diagnostic.uri !== error.uri) return false;
     if (diagnostic.span.start === error.span.start && diagnostic.span.length === error.span.length)
@@ -207,7 +207,7 @@ export function sameMistakeSpans(
   ) {
     return true;
   }
-  if (typeof diagnostic.code === 'number' && CALL_CODES.has(diagnostic.code)) {
+  if (typeof code === 'number' && CALL_CODES.has(code)) {
     const call = callOf(context, diagnostic.span);
     const region = call === undefined ? diagnostic.span : spanOfNode(call, context.sourceFile);
     return within(error.span, region) || within(diagnostic.span, error.span);
@@ -327,7 +327,7 @@ function sameModuleVariableMistake(
   };
   const name = nodeAtPosition(sourceFile, diagnostic.span.start);
   if (!isIdentifier(name) || !matches(name, diagnostic.span)) return false;
-  const code = ruleCodeOf(diagnostic.code);
+  const code = ruleCodeOf(context, diagnostic);
   const parent = name.parent;
   if (isTypeReferenceNode(parent) && parent.typeName === name) {
     const wrapper =
@@ -361,7 +361,10 @@ function sameInvariantOptionMistake(
     isTypeLiteralNode(options) &&
     actual.start === diagnostic.span.start &&
     actual.length === diagnostic.span.length &&
-    options.members.some((member) => getNameOfDeclaration(member as Declaration)?.getText(context.sourceFile) === 'invariant')
+    options.members.some(
+      (member) =>
+        getNameOfDeclaration(member as Declaration)?.getText(context.sourceFile) === 'invariant',
+    )
   );
 }
 

@@ -10,6 +10,8 @@ Editor service over the compiler. Score 19: 193 files, 7 subdirectories, barrel 
 - `index.ts`: public barrel (the `./language-service` export). `service.ts`: `createTypeshadeLanguageService`. `types.ts`: shared `Typeshade*` types.
 - `ambient.ts`, `docs.ts`: thin barrels over `ambient/` and `docs/`. `service/` holds the implementation behind `service.ts`.
 - `diagnostics/` (31 files) is the largest part. `hover/`, `completions/`, `projection/`: one part each.
+- `session/` holds the one TypeScript 7.1 program of a service. `language-session.ts` joins the documents (`document-store.ts`, `imported-documents.ts`, `package-manifests.ts`), the plan of the program (`program-plan.ts`, `import-closure.ts`, `projections.ts`) and its snapshot (`program-snapshot.ts`, `ambient-base.ts`, `snapshot-pool.ts`). `request.ts` runs a request on the shared API and runs it again once after `TypeScriptProcessLost`. `program-view.ts` is what one request reads: the program, the checker, the language service and the program paths (`program-paths.ts`).
+- A feature of the service takes `(view: ProgramView, uri, offset, ...)` and fetches no program of its own. `service.ts` imports each feature from its final file. A feature whose task has not landed throws `not migrated yet: LS-N`.
 - `ambient/generated-builtins.ts` is generated. Do not edit it by hand.
 - `parity-corpus/` holds the answers of the TypeScript 5.6.3 service (`data/*.json.gz`, gzipped JSON) and the code that captures and compares them (change 0198). Regenerate: extract `origin/main` into a separate folder, run `bun install --frozen-lockfile` there, then `bun src/language-service/parity-corpus/capture-cli.ts --root <that folder> --commit <its sha>`. `compareSource` of `parity-corpus/compare.ts` replays a source against another service.
   - Deviations from the design: the 4 MB cap is measured on the gzipped bytes (1.81 MB; unzipped 14.4 MB, and labels-only completions do not bring it under 4 MB). The stamp is `1b6baa217` (design: `7f4317a9f`; `src/language-service` and `examples` are identical). `math-call` is never sampled, since no example calls `Math.`. Only 4 of the 9 fixture files export source text.
@@ -24,6 +26,7 @@ Editor service over the compiler. Score 19: 193 files, 7 subdirectories, barrel 
 | Projection to TypeScript | `projection.ts`, `projection/`                                                  |
 | Built-in signatures      | `builtin-signatures.ts`                                                         |
 | Navigation and tokens    | `navigation.ts`, `semantic-tokens.ts`                                           |
+| The program of a service | `session/language-session.ts`, `session/program-snapshot.ts`                    |
 
 ## Conventions
 
@@ -37,4 +40,4 @@ Editor service over the compiler. Score 19: 193 files, 7 subdirectories, barrel 
 - `src/code-shape-core.test.ts` lets this directory import `core` only, among the layers it models.
 - `src/both-halves-policy.test.ts` skips this directory by design.
 - `src/api-surface.test.ts` pins the export count of `./language-service`, and `src/author-names.test.ts` pins `SHADE_DTS`. A new public export needs a re-bake: `bake:api-surface`, `bake:author-names`.
-- Hotspots: `projection.ts` (389), `service.ts` (382), `hover.ts` (367). Do not grow them.
+- Hotspots: `projection.ts` (389), `hover.ts` (367). Do not grow them.

@@ -2,7 +2,11 @@ import { TS_CODES } from '../../compiler/ts/codes.js';
 import { isAbstractDivisionRefusal } from '../../compiler/ts/abstract-const.js';
 import { relatedSitesOf } from '../../compiler/ts/diagnostic.js';
 import { normalizeSourcePath } from '../../compiler/ts/specifier.js';
-import { getTypeScriptDiagnostics, getTypeshadeDiagnostics, mergeDiagnostics } from '../diagnostics.js';
+import {
+  getTypeScriptDiagnostics,
+  getTypeshadeDiagnostics,
+  mergeDiagnostics,
+} from '../diagnostics.js';
 import type { DocumentAnalyses } from '../service/document-analyses.js';
 import { byDocumentOrder } from '../service/document-order.js';
 import { linkingPrograms } from '../service/linking-programs.js';
@@ -48,10 +52,9 @@ export function documentDiagnostics(
   const fileName = normalizeSourcePath(uri);
   entry.diagnostics ??= mergeDiagnostics(
     sourceFile,
-    fileName,
     getTypeScriptDiagnostics(view, uri, sourceFile),
     getTypeshadeDiagnostics(entry.analysis, sourceFile.text, fileName, uri),
-    merge ? { result: entry.analysis, tree: entry.tree } : undefined,
+    merge ? { result: entry.analysis, tree: entry.tree, fileName } : undefined,
     view.checker,
   ).sort(byDocumentOrder);
   const sites = abstractDivisionSites(session, analyses, uri);

@@ -59,6 +59,27 @@ export function binaryExpressionSpanning(
   return undefined;
 }
 
+export function binaryExpressionOfOperatorError(
+  context: DiagnosticFilterContext,
+  span: DiagnosticSpan,
+): BinaryExpression | undefined {
+  const spanning = binaryExpressionSpanning(context, span);
+  if (spanning !== undefined) return spanning;
+  const end = span.start + span.length;
+  let node: Node | undefined = nodeAtPosition(context.sourceFile, span.start);
+  while (node !== undefined) {
+    if (
+      isBinaryExpression(node) &&
+      node.operatorToken.getStart() === span.start &&
+      node.operatorToken.getEnd() === end
+    ) {
+      return node;
+    }
+    node = node.parent;
+  }
+  return undefined;
+}
+
 function isGpuValue(context: DiagnosticFilterContext, expression: Expression): boolean {
   return (
     isGpuExpression(context, expression) || gpuArithmeticShape(context, expression) !== undefined
@@ -103,7 +124,7 @@ export function isGpuMaskOperation(
   context: DiagnosticFilterContext,
   diagnostic: Diagnostic,
 ): boolean {
-  const binary = binaryExpressionSpanning(context, spanOfCheckerDiagnostic(diagnostic));
+  const binary = binaryExpressionOfOperatorError(context, spanOfCheckerDiagnostic(diagnostic));
   if (binary === undefined || !BOOLEAN_BITWISE_OPERATORS.has(binary.operatorToken.kind)) {
     return false;
   }

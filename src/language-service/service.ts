@@ -106,7 +106,7 @@ export function createTypeshadeLanguageServiceWith(
               view,
               uri,
               offset,
-              { result: entry.analysis, tree: entry.tree },
+              { result: entry.analysis, tree: entry.tree, fileName: normalizeSourcePath(uri) },
               hoverProgramsOf(session, analyses, uri),
             );
       }),

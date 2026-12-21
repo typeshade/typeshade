@@ -110,6 +110,7 @@ export interface TypeshadeLanguageService {
 export interface DocumentAnalysis {
   readonly result: CompileTsSourceResult;
   readonly tree: SourceFile;
+  readonly fileName: string;
 }
 
 export type AnalyzeSourceFile = (

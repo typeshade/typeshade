@@ -1,10 +1,4 @@
-import type {
-  Identifier,
-  Node,
-  SourceFile,
-  Statement,
-  TypeElement,
-} from 'typescript/ast';
+import type { Identifier, Node, SourceFile, Statement, TypeElement } from 'typescript/ast';
 import {
   isArrowFunction,
   isCallExpression,

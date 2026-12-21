@@ -4,7 +4,7 @@ export const AMBIENT_LIB_URI = 'typeshade:shade.d.ts';
 
 export const AMBIENT_PROGRAM_PATH = '/^typeshade/shade.d.ts';
 
-const ROOTED = /^(\/|[A-Za-z]:\/)/;
+const ROOTED = /^\//;
 const SCHEME = /^([A-Za-z][A-Za-z0-9+.-]*):\/{0,2}/;
 
 export class ProgramPaths {

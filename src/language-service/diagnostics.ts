@@ -11,7 +11,10 @@ import { relatedSitesOf } from '../compiler/ts/diagnostic.js';
 import { refusedVars, refusedWhole } from '../compiler/ts/semantic.js';
 import { nodeAtPosition, rangeForSpan, spanForDiagnostic } from './positions.js';
 import type { TypeshadeDiagnostic, TypeshadeTextSpan } from './types.js';
-export { getTypeScriptDiagnostics } from './diagnostics/typescript-diagnostics.js';
+export {
+  getTypeScriptDiagnostics,
+  typeScriptDiagnosticsFrom,
+} from './diagnostics/typescript-diagnostics.js';
 export {
   isGpuBrandedType,
   isGpuExpression,
@@ -69,7 +72,6 @@ export {
 
 export function mergeDiagnostics(
   sourceFile: SourceFile,
-  fileName: string,
   typescript: readonly TypeshadeDiagnostic[],
   typeshade: readonly TypeshadeDiagnostic[],
   analysis: DocumentAnalysis | undefined,
@@ -92,7 +94,7 @@ export function mergeDiagnostics(
   const importedBuiltinRefusals = analysis.result.diagnostics.filter(
     (d) =>
       d.category === 'error' &&
-      d.fileName !== fileName &&
+      d.fileName !== analysis.fileName &&
       (d.code === TS_CODES.TYPE_MISMATCH || d.code === TS_CODES.BUILTIN_NAME),
   );
   const keptTypescript = typescript.filter((diagnostic) => {
@@ -119,13 +121,13 @@ export function mergeDiagnostics(
     )
       return false;
     if (
-      ruleCodeOf(diagnostic.code) === 2318 &&
+      ruleCodeOf(context, diagnostic) === 2318 &&
       diagnostic.message.includes("'Promise'") &&
       compilerErrors.some((e) => e.code === 'TS8072' && insideDynamicImport(context, e.span))
     ) {
       return false;
     }
-    const pair = SAME_MISTAKE.find((p) => p.typescript === ruleCodeOf(diagnostic.code));
+    const pair = SAME_MISTAKE.find((p) => p.typescript === ruleCodeOf(context, diagnostic));
     if (pair === undefined) return true;
     return !compilerErrors.some(
       (error) =>

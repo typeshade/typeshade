@@ -5,6 +5,8 @@ import {
   isInterfaceDeclaration,
   isMethodSignatureDeclaration,
 } from 'typescript/ast/is';
+import type { Declaration } from 'typescript/ast';
+import { getNameOfDeclaration } from 'typescript/ast/utils';
 import { parseSourceFile } from '../compiler/ts/program/source-file.js';
 import { describe, it, expect } from 'vitest';
 import {
@@ -26,8 +28,9 @@ function mathObjectMembers(dts: string): { readonly calls: string[]; readonly va
   for (const st of sf.statements) {
     if (!isInterfaceDeclaration(st) || st.name.text !== 'MathObject') continue;
     for (const m of st.members) {
-      if (m.name === undefined || !isIdentifier(m.name)) continue;
-      (isMethodSignatureDeclaration(m) ? calls : values).add(m.name.text);
+      const name = getNameOfDeclaration(m as Declaration);
+      if (name === undefined || !isIdentifier(name)) continue;
+      (isMethodSignatureDeclaration(m) ? calls : values).add(name.text);
     }
   }
   return { calls: [...calls].sort(), values: [...values].sort() };

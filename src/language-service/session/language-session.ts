@@ -1,4 +1,5 @@
 import type { API } from 'typescript/sync';
+import { markProjectedReader } from '../../compiler/ts/abstract-const.js';
 import type { ImportHooks } from '../../compiler/ts/link.js';
 import { normalizeSourcePath } from '../../compiler/ts/specifier.js';
 import type { TypeshadeLanguageServiceHost } from '../service/types.js';
@@ -33,6 +34,7 @@ export class LanguageSession {
   private readonly snapshot: ProgramSnapshot;
   private current: ProgramPlan | undefined;
   private view: ProgramView | undefined;
+  private hooks: { readonly plan: ProgramPlan; readonly hooks: ImportHooks } | undefined;
 
   constructor(
     host: TypeshadeLanguageServiceHost,
@@ -79,10 +81,19 @@ export class LanguageSession {
 
   importHooks(): ImportHooks {
     const plan = this.plan();
-    return {
-      readDocument: (uri) => plan.programTextOf(uri) ?? this.workspace.textOf(uri),
-      resolveImport: (fromUri, specifier) =>
-        this.workspace.resolveImportUri(fromUri, specifier),
-    };
+    if (this.hooks?.plan !== plan) {
+      const readDocument = (uri: string): string | undefined =>
+        plan.programTextOf(uri) ?? this.workspace.textOf(uri);
+      markProjectedReader(readDocument, (uri) => plan.projectionOf(uri)?.insertionStarts());
+      this.hooks = {
+        plan,
+        hooks: {
+          readDocument,
+          resolveImport: (fromUri, specifier) =>
+            this.workspace.resolveImportUri(fromUri, specifier),
+        },
+      };
+    }
+    return this.hooks.hooks;
   }
 }

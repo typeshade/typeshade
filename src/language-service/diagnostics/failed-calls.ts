@@ -15,6 +15,7 @@ import type { DiagnosticFilterContext } from './types.js';
 import { unparenthesized } from './unparenthesized.js';
 import { argumentAt, calleeCallAt } from './call-sites.js';
 import { CALL_CODES, UNTYPED_CODES } from './code-sets.js';
+import { ruleCodeOf } from './rule-code.js';
 import { subjectOf } from './subject.js';
 
 export function callOf(
@@ -79,8 +80,7 @@ function typedFromFailure(
     return (
       failures.some(
         (failure) =>
-          typeof failure.code === 'number' &&
-          CALL_CODES.has(failure.code) &&
+          CALL_CODES.has(Number(ruleCodeOf(context, failure))) &&
           callOf(context, failure.span) === inner,
       ) ||
       from(inner.expression) ||

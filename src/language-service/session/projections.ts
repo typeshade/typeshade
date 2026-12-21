@@ -24,10 +24,7 @@ export class Projections {
       .join('|');
     const cached = this.cache.get(uri);
     if (cached?.versionKey === versionKey && cached.against === against) return cached.projection;
-    const projection = new Projection(
-      text,
-      planInsertions(text, uri, this.workspace.importHooks),
-    );
+    const projection = new Projection(text, planInsertions(text, uri, this.workspace.importHooks));
     this.cache.set(uri, { projection, versionKey, against });
     return projection;
   }

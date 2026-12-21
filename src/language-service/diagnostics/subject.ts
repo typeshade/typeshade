@@ -11,7 +11,7 @@ export function subjectOf(
   context: DiagnosticFilterContext,
   diagnostic: TypeshadeDiagnostic,
 ): Expression | undefined {
-  switch (ruleCodeOf(diagnostic.code)) {
+  switch (ruleCodeOf(context, diagnostic)) {
     case 2322:
       return assignedExpressionAt(context, diagnostic.span);
     case 2345:

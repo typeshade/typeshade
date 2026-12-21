@@ -590,7 +590,7 @@ Function signatures and entry IO are read by `src/compiler/ts/lower/function-sig
 existing signature helpers for compatibility. Class and local-function readers use the signature
 module directly. Inferred entry results are checked by the same module after their bodies settle.
 
-The service owns analysis in `DocumentCacheEntry` (`src/language-service/service.ts`), keyed by
+The service owns analysis in `DocumentAnalyses` (`src/language-service/service/document-analyses.ts`), keyed by
 the document and its import dependencies. Diagnostics, symbols, tokens, hover and output share
 that result. `src/language-service/analysis-cache.test.ts` checks reuse and dependency invalidation;
 this refactor does not add another cache or change diagnostic filtering.

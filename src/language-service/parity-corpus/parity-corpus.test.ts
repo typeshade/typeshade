@@ -5,6 +5,7 @@ import { ALL_FEATURES, compareSource, type ParityDifference } from './compare.js
 import { ENABLED_FEATURES } from './enabled-features.js';
 import { loadExpected, staleExpected, subtractExpected } from './expected.js';
 import { corpusBytes, loadCorpus } from './load.js';
+import { createTypeshadeLanguageService } from '../service.js';
 import type { ParityServiceFactory } from './types.js';
 
 const corpus = loadCorpus();
@@ -12,11 +13,7 @@ const expected = loadExpected();
 
 const NEVER_SAMPLED = ['math-call'];
 
-const newService = async (): Promise<ParityServiceFactory> => {
-  // Why: service.ts does not import until the session task (LS-1) lands; that task makes this a static import.
-  const { createTypeshadeLanguageService } = await import('../service.js');
-  return (host) => createTypeshadeLanguageService(host);
-};
+const newService: ParityServiceFactory = (host) => createTypeshadeLanguageService(host);
 
 describe('the 5.6.3 parity corpus', () => {
   it('stays under the cap', () => {
@@ -62,18 +59,14 @@ describe('the 5.6.3 parity corpus', () => {
 describe('the new service against the 5.6.3 corpus', () => {
   for (const feature of ALL_FEATURES) {
     const run = it.skipIf(!ENABLED_FEATURES.includes(feature));
-    run(
-      `${feature}: every difference is expected, and every expected difference is real`,
-      async () => {
-        const factory = await newService();
-        const differences: ParityDifference[] = [];
-        for (const source of corpus.sources) {
-          differences.push(...compareSource(factory, source, corpus.valueTable, [feature]));
-        }
-        const listed = expected.filter((e) => e.feature === feature);
-        expect(subtractExpected(differences, listed)).toEqual([]);
-        expect(staleExpected(differences, listed)).toEqual([]);
-      },
-    );
+    run(`${feature}: every difference is expected, and every expected difference is real`, () => {
+      const differences: ParityDifference[] = [];
+      for (const source of corpus.sources) {
+        differences.push(...compareSource(newService, source, corpus.valueTable, [feature]));
+      }
+      const listed = expected.filter((e) => e.feature === feature);
+      expect(subtractExpected(differences, listed)).toEqual([]);
+      expect(staleExpected(differences, listed)).toEqual([]);
+    });
   }
 });

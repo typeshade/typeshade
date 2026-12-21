@@ -6,7 +6,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ScriptTarget } from 'typescript/ast';
 import type { Diagnostic } from 'typescript/sync';
-import { parseSourceFile } from '../compiler/ts/program/source-file.js';
+import { withInMemoryProject } from '../compiler/ts/program/in-memory-program.js';
 import { CORPUS_FILES } from '../../examples/_example-file.js';
 import { SHADE_DTS } from './ambient.js';
 import { checkDocuments, checkOpenDocument, type CheckDocument } from './check.js';
@@ -25,24 +25,19 @@ export function shade(n: vec3, l: vec3, albedo: vec3): vec3 {
 `;
 
 function plainTsc(text: string): readonly Diagnostic[] {
-  const files: Record<string, string> = { 'shade.d.ts': SHADE_DTS, 'a.shade.ts': text };
-  const host: ts.CompilerHost = {
-    getSourceFile: (f) => (files[f] === undefined ? undefined : parseSourceFile(f, files[f]!)),
-    getDefaultLibFileName: () => 'shade.d.ts',
-    writeFile: () => {},
-    getCurrentDirectory: () => '',
-    getCanonicalFileName: (f) => f,
-    useCaseSensitiveFileNames: () => true,
-    getNewLine: () => '\n',
-    fileExists: (f) => files[f] !== undefined,
-    readFile: (f) => files[f],
+  const files = [
+    { fileName: '/shade.d.ts', text: SHADE_DTS },
+    { fileName: '/a.shade.ts', text },
+  ];
+  const options = {
+    noLib: true,
+    strict: true,
+    experimentalDecorators: true,
+    target: ScriptTarget.ES2022,
   };
-  const program = ts.createProgram(
-    ['shade.d.ts', 'a.shade.ts'],
-    { noLib: true, strict: true, experimentalDecorators: true, target: ScriptTarget.ES2022 },
-    host,
+  return withInMemoryProject(files, options, (project) =>
+    project.program.getSemanticDiagnostics('/a.shade.ts'),
   );
-  return program.getSemanticDiagnostics(program.getSourceFile('a.shade.ts'));
 }
 
 describe('tshc check', () => {

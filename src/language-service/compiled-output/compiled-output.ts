@@ -50,7 +50,9 @@ export function getCompiledOutput(
     try {
       wgsl = emitModule(moduleDecl);
     } catch (e) {
-      diagnostics.push(fromCompilerDiagnostic(sourceFile.text, uri, backendDiagnostic(sourceFile, e)));
+      diagnostics.push(
+        fromCompilerDiagnostic(sourceFile.text, uri, backendDiagnostic(sourceFile, e)),
+      );
     }
     if (wgsl !== undefined) {
       if (target === 'wgsl') outputText = wgsl;
@@ -66,7 +68,11 @@ export function getCompiledOutput(
         } catch (e) {
           if (hasRenderEntry)
             diagnostics.push(
-              fromCompilerDiagnostic(sourceFile.text, uri, backendDiagnostic(sourceFile, e, 'warning')),
+              fromCompilerDiagnostic(
+                sourceFile.text,
+                uri,
+                backendDiagnostic(sourceFile, e, 'warning'),
+              ),
             );
         }
       }

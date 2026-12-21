@@ -40,7 +40,7 @@ import { STRICT_MODE_NAMES } from '../../compiler/ts/semantic/strict-mode.js';
 import { nodeAtPosition } from '../positions.js';
 import { ERASING_OPERATORS, ERASING_UNARY_OPERATORS } from '../projection.js';
 import type { TypeshadeDiagnostic, TypeshadeTextSpan } from '../types.js';
-import { binaryExpressionAt, binaryExpressionSpanning } from './gpu-brand.js';
+import { binaryExpressionAt, binaryExpressionOfOperatorError } from './gpu-brand.js';
 import { NO_VALUE_SYMBOLS } from './refusal-tables.js';
 import { spanEnd, spanOfNode, within } from './spans.js';
 import type { DiagnosticFilterContext } from './types.js';
@@ -98,7 +98,7 @@ function initializerNamedAt(
   context: DiagnosticFilterContext,
   diagnostic: TypeshadeDiagnostic,
 ): Expression | undefined {
-  if (ruleCodeOf(diagnostic.code) !== 2322) return undefined;
+  if (ruleCodeOf(context, diagnostic) !== 2322) return undefined;
   for (
     let node: Node | undefined = nodeAtPosition(context.sourceFile, diagnostic.span.start);
     node !== undefined;
@@ -198,7 +198,7 @@ export function isResultOfRefusedCycle(
   diagnostic: TypeshadeDiagnostic,
   cycles: readonly TsCompilerDiagnostic[],
 ): boolean {
-  if (ruleCodeOf(diagnostic.code) !== 7023) return false;
+  if (ruleCodeOf(context, diagnostic) !== 7023) return false;
   let declaration: Node | undefined = nodeAtPosition(context.sourceFile, diagnostic.span.start);
   while (
     declaration !== undefined &&
@@ -293,7 +293,7 @@ function operationOf(
   context: DiagnosticFilterContext,
   diagnostic: TypeshadeDiagnostic,
 ): BinaryExpression | undefined {
-  if (diagnostic.code === 2447) return binaryExpressionSpanning(context, diagnostic.span);
+  if (diagnostic.code === 2447) return binaryExpressionOfOperatorError(context, diagnostic.span);
   if (diagnostic.code !== 2362 && diagnostic.code !== 2363) return undefined;
   const binary = binaryExpressionAt(context, diagnostic.span);
   if (binary === undefined) return undefined;

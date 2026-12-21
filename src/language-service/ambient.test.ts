@@ -13,7 +13,10 @@ import {
 } from 'typescript/ast/is';
 import { parseSourceFile } from '../compiler/ts/program/source-file.js';
 import { createTypeshadeLanguageServiceWith, analyzeSourceFile } from './service.js';
-import { TypeshadeHost, AMBIENT_LIB_URI } from './host.js';
+import { flattenDiagnosticMessage } from 'typescript/sync';
+import { LanguageSession } from './session/language-session.js';
+import { AMBIENT_LIB_URI } from './session/program-paths.js';
+import { request } from './session/request.js';
 import { SHADE_DTS, WGSL_BUILTIN_NAMES, ATTRIBUTE_NAMES } from './ambient.js';
 import { SHADE_FILES, exampleFile } from '../../examples/_example-file.js';
 import { ambientService } from './ambient-fixtures.js';
@@ -157,16 +160,16 @@ describe('a vector product used as a vector is clean in the editor (issue #43)',
 
 describe('AMBIENT_LIB_URI: the bundled shade.d.ts itself must type-check cleanly', () => {
   it('produces zero TypeScript diagnostics against its own compiler options', () => {
-    const host = new TypeshadeHost();
-    host.openDocument('a.ts', '"use typeshade"\nexport function f(): void {}\n');
-    const ls = ts.createLanguageService(host, ts.createDocumentRegistry());
-    const diagnostics = [
-      ...ls.getSyntacticDiagnostics(AMBIENT_LIB_URI),
-      ...ls.getSemanticDiagnostics(AMBIENT_LIB_URI),
-    ];
-    expect(diagnostics.map((d) => ts.flattenDiagnosticMessageText(d.messageText, '\n'))).toEqual(
-      [],
-    );
+    const session = new LanguageSession({});
+    session.openDocument('a.ts', '"use typeshade"\nexport function f(): void {}\n', undefined);
+    const diagnostics = request(session, (view) => {
+      const path = view.paths.programPathOf(AMBIENT_LIB_URI);
+      return [
+        ...view.program.getSyntacticDiagnostics(path),
+        ...view.program.getSemanticDiagnostics(path),
+      ];
+    });
+    expect(diagnostics.map((d) => flattenDiagnosticMessage(d, '\n'))).toEqual([]);
   });
 
   it('actually type-checks vector arguments (a vec2 does not satisfy a vec4 parameter)', () => {
@@ -179,7 +182,7 @@ describe('AMBIENT_LIB_URI: the bundled shade.d.ts itself must type-check cleanly
       '}\n';
     service.openDocument('a.ts', source);
     const diagnostics = service.getDiagnostics('a.ts');
-    expect(diagnostics.some((d) => d.source === 'typescript' && d.code === 2345)).toBe(true);
+    expect(diagnostics.some((d) => d.source === 'typescript' && d.code === 2740)).toBe(true);
   });
 
   it('actually type-checks member access on a vector (no member named "nope")', () => {

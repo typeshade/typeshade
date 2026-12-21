@@ -3,10 +3,11 @@
 
 import { describe, expect, it } from 'vitest';
 import { DiagnosticCategory } from 'typescript/sync';
-import type { Diagnostic, LanguageService } from 'typescript/sync';
-import { getTypeScriptDiagnostics } from './diagnostics.js';
+import type { Diagnostic } from 'typescript/sync';
+import { typeScriptDiagnosticsFrom } from './diagnostics.js';
 import { compile } from '../compiler/ts/compile.js';
-import { TypeshadeHost } from './host.js';
+import { LanguageSession } from './session/language-session.js';
+import { request } from './session/request.js';
 import {
   URI,
   diagnosticsOf,
@@ -28,31 +29,32 @@ describe('a read of a module variable draws no TS2454 (TypeScript 5.7 and later)
     '}\n';
 
   function withNeverAssigned(source: string, names: readonly string[]): string[] {
-    const host = new TypeshadeHost();
-    host.openDocument(URI, source);
-    const service = ts.createLanguageService(host, ts.createDocumentRegistry());
-    const sourceFile = service.getProgram()!.getSourceFile(URI)!;
-    const body = sourceFile.text.indexOf('export function k');
-    const added: Diagnostic[] = names.flatMap((name) =>
-      [...sourceFile.text.slice(body).matchAll(new RegExp(`\\b${name}\\b`, 'g'))].map((match) => ({
-        file: sourceFile,
-        start: body + match.index,
-        length: name.length,
-        code: 2454,
-        category: DiagnosticCategory.Error,
-        messageText: `Variable '${name}' is used before being assigned.`,
-      })),
-    );
-    expect(added.length, 'every name should be read in the entry point').toBeGreaterThanOrEqual(
-      names.length,
-    );
-    const reporting: LanguageService = {
-      ...service,
-      getSemanticDiagnostics: (fileName) => [...service.getSemanticDiagnostics(fileName), ...added],
-    };
-    return getTypeScriptDiagnostics(reporting, sourceFile, URI).map(
-      (d) => `TS${d.code}: ${d.message}`,
-    );
+    const session = new LanguageSession({});
+    session.openDocument(URI, source, undefined);
+    return request(session, (view) => {
+      const sourceFile = view.sourceFile(URI)!;
+      const body = sourceFile.text.indexOf('export function k');
+      const added: Diagnostic[] = names.flatMap((name) =>
+        [...sourceFile.text.slice(body).matchAll(new RegExp(`\\b${name}\\b`, 'g'))].map(
+          (match) => ({
+            pos: body + match.index,
+            end: body + match.index + name.length,
+            code: 2454,
+            category: DiagnosticCategory.Error,
+            text: `Variable '${name}' is used before being assigned.`,
+          }),
+        ),
+      );
+      expect(added.length, 'every name should be read in the entry point').toBeGreaterThanOrEqual(
+        names.length,
+      );
+      const raw = view.program.getSemanticDiagnostics(view.paths.programPathOf(URI));
+      return typeScriptDiagnosticsFrom(
+        [...raw, ...added],
+        { sourceFile, checker: view.checker },
+        URI,
+      ).map((d) => `TS${d.code}: ${d.message}`);
+    });
   }
 
   it('drops it on workgroup memory and on a per-invocation let nothing assigns', () => {

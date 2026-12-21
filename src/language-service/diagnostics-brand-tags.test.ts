@@ -4,7 +4,8 @@
 import { describe, it, expect } from 'vitest';
 import { isVariableStatement } from 'typescript/ast/is';
 import { compile } from '../compiler/ts/compile.js';
-import { TypeshadeHost } from './host.js';
+import { LanguageSession } from './session/language-session.js';
+import { request } from './session/request.js';
 import { GPU_BRAND_TAGS } from './ambient.js';
 import { SUPPORTED_TYPE_NAMES } from '../compiler/ts/type-map.js';
 import { URI, diagnosticsOf, typeScriptDiagnosticsOf, entry } from './diagnostics-fixtures.js';
@@ -14,20 +15,19 @@ function brandTagsOf(typeNames: readonly string[]): string[] {
     '"use typeshade"\n' +
     typeNames.map((name, i) => `declare const value${i}: ${name}`).join('\n') +
     '\n';
-  const host = new TypeshadeHost();
-  host.openDocument(URI, source);
-  const service = ts.createLanguageService(host, ts.createDocumentRegistry());
-  const program = service.getProgram()!;
-  const checker = program.getTypeChecker();
+  const session = new LanguageSession({});
+  session.openDocument(URI, source, undefined);
   const tags = new Set<string>();
-  program.getSourceFile(URI)!.forEachChild((node) => {
-    if (!isVariableStatement(node)) return;
-    for (const declaration of node.declarationList.declarations) {
-      for (const property of checker.getTypeAtLocation(declaration.name).getProperties()) {
-        const tag = /^__@(.+)@\d+$/.exec(property.getName())?.[1];
-        if (tag !== undefined) tags.add(tag);
+  request(session, (view) => {
+    view.sourceFile(URI)!.forEachChild((node) => {
+      if (!isVariableStatement(node)) return;
+      for (const declaration of node.declarationList.declarations) {
+        for (const property of view.checker.getTypeAtLocation(declaration.name).getProperties()) {
+          const tag = /^__@(.+)@\d+$/.exec(property.name)?.[1];
+          if (tag !== undefined) tags.add(tag);
+        }
       }
-    }
+    });
   });
   return [...tags].sort();
 }

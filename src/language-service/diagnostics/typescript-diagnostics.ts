@@ -25,6 +25,16 @@ function toTypeshadeDiagnostic(
   };
 }
 
+export function typeScriptDiagnosticsFrom(
+  raw: readonly Diagnostic[],
+  context: DiagnosticFilterContext,
+  uri: string,
+): TypeshadeDiagnostic[] {
+  return raw
+    .filter((d) => !isFiltered(context, d))
+    .map((d) => toTypeshadeDiagnostic(uri, context.sourceFile.text, d));
+}
+
 export function getTypeScriptDiagnostics(
   view: ProgramView,
   uri: string,
@@ -35,8 +45,9 @@ export function getTypeScriptDiagnostics(
     view.program.getSyntacticDiagnostics.gen(path),
     view.program.getSemanticDiagnostics.gen(path),
   );
-  const context: DiagnosticFilterContext = { sourceFile, checker: view.checker };
-  return [...syntactic, ...semantic]
-    .filter((d) => !isFiltered(context, d))
-    .map((d) => toTypeshadeDiagnostic(uri, sourceFile.text, d));
+  return typeScriptDiagnosticsFrom(
+    [...syntactic, ...semantic],
+    { sourceFile, checker: view.checker },
+    uri,
+  );
 }

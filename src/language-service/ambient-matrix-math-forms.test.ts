@@ -147,7 +147,7 @@ describe('the free math signatures', () => {
     takes('function g(v: vec2): f32 { return 1. }\n const a = g(normalize(vec2(1., 2.)))');
     refuses(
       'function g(v: vec3): f32 { return 1. }\n const a = g(normalize(vec2(1., 2.)))',
-      2345,
+      2740,
       'TS8003',
     );
   });

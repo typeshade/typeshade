@@ -84,8 +84,8 @@ describe('getCompiledOutput', () => {
   });
 
   it('emits nothing for an error the front end places in a file the program does not hold', () => {
-    const service = createTypeshadeLanguageServiceWith({}, (sourceFile, imports) => {
-      const analysis = analyzeSourceFile(sourceFile, imports);
+    const service = createTypeshadeLanguageServiceWith({}, (...seam) => {
+      const analysis = analyzeSourceFile(...seam);
       const elsewhere = {
         message: 'A mistake in a file the program does not hold.',
         fileName: '/not-in-the-program.ts',
@@ -121,8 +121,8 @@ describe('getCompiledOutput', () => {
     const start = lib.indexOf('pick');
     const service = createTypeshadeLanguageServiceWith(
       { readDocument: (uri) => (uri === '/lib.ts' ? lib : undefined) },
-      (sourceFile, imports) => {
-        const analysis = analyzeSourceFile(sourceFile, imports);
+      (...seam) => {
+        const analysis = analyzeSourceFile(...seam);
         const warning = {
           message: 'A warning in the imported file.',
           fileName: '/lib.ts',

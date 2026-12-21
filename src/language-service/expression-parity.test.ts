@@ -15,15 +15,16 @@ import {
   isPrefixUnaryExpression,
   isPropertyAccessExpression,
 } from 'typescript/ast/is';
-import { TypeFlags } from 'typescript/sync';
+import { isNumberLiteralType, isStringLiteralType, isUnionType, TypeFlags } from 'typescript/sync';
 import type { Checker, Type, TypeReference } from 'typescript/sync';
 import { SHADE_FILES } from '../../examples/_example-file.js';
 import { compileTsProgram } from '../compiler/ts/source-file.js';
 import type { ShaderType } from '../core/ir/types.js';
 import { SHADE_DTS } from './ambient.js';
 import { optionalInner, optionalAbsence } from '../compiler/ts/optional.js';
-import { TypeshadeHost } from './host.js';
 import { createTypeshadeLanguageService } from './service.js';
+import { LanguageSession } from './session/language-session.js';
+import { request } from './session/request.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
@@ -94,12 +95,12 @@ function spellTs(
   const again = (u: Type): string => spellTs(checker, u, structs);
   if (t.flags & TypeFlags.Any) return 'any';
   if (t.flags & TypeFlags.BooleanLike) return 'bool';
-  if (t.isUnion()) {
-    const parts = [...new Set(t.types.map((u) => again(u)))].sort();
+  if (isUnionType(t)) {
+    const parts = [...new Set(t.getTypes().map((u) => again(u)))].sort();
     return parts.length === 1 ? parts[0]! : parts.join(' | ');
   }
-  if (t.aliasSymbol?.name === 'ReadView' && t.aliasTypeArguments?.[0] !== undefined) {
-    return again(t.aliasTypeArguments[0]);
+  if (t.getAliasSymbol()?.name === 'ReadView' && t.getAliasTypeArguments()[0] !== undefined) {
+    return again(t.getAliasTypeArguments()[0]!);
   }
   if (checker.isTupleType(t)) {
     const elems = checker.getTypeArguments(t as TypeReference);
@@ -107,7 +108,7 @@ function spellTs(
     return spelled.length === 1 ? `array<${spelled[0]}, ${elems.length}>` : 'tuple';
   }
   const literal = (x: Type): string =>
-    x.isStringLiteral() || x.isNumberLiteral() ? String(x.value) : checker.typeToString(x);
+    isStringLiteralType(x) || isNumberLiteralType(x) ? String(x.value) : checker.typeToString(x);
   const tuple = (x: Type): readonly Type[] => {
     const nn = checker.getNonNullableType(x);
     return checker.isTupleType(nn) ? checker.getTypeArguments(nn as TypeReference) : [];
@@ -141,7 +142,7 @@ function spellTs(
     }
   }
   if (t.flags & TypeFlags.NumberLike) return 'number';
-  const name = t.aliasSymbol?.name ?? t.getSymbol()?.name;
+  const name = t.getAliasSymbol()?.name ?? t.getSymbol()?.name;
   if (name !== undefined && name !== '__type' && name !== '__object') {
     const namespacedStruct = [...structs.values()].find((structName) =>
       structName.endsWith(`_${name}`),
@@ -230,7 +231,6 @@ function firstDivergences(
   programs: readonly { readonly uri: string; readonly text: string }[],
   ambientLib: string = SHADE_DTS,
 ): { readonly divergences: Divergence[]; readonly compared: number } {
-  const registry = ts.createDocumentRegistry();
   const divergences: Divergence[] = [];
   let compared = 0;
   for (const { uri, text } of programs) {
@@ -238,51 +238,53 @@ function firstDivergences(
       fileName: uri,
       readDocument: readRoot,
     });
-    const host = new TypeshadeHost({ ambientLib, readDocument: readRoot });
-    host.openDocument(uri, text);
-    const program = ts.createLanguageService(host, registry).getProgram()!;
-    const checker = program.getTypeChecker();
-    const projection = host.projectionOf(uri)!;
-    const structs = new Map(
-      result.structs.map((c) => [
-        c.decl.fields
-          .map((f) => f.name)
-          .sort()
-          .join(','),
-        c.decl.name,
-      ]),
-    );
-    const identity = (offset: number): number => offset;
-    const inWritten = expressionsBySpan(written, identity, identity);
-    const inProjected = expressionsBySpan(
-      program.getSourceFile(uri)!,
-      (o) => projection.toOriginal(o),
-      (o) => projection.toOriginal(o),
-    );
+    const session = new LanguageSession({ ambientLib, readDocument: readRoot });
+    session.openDocument(uri, text, undefined);
+    request(session, (view) => {
+      const checker = view.checker;
+      const projection = view.plan.projectionOf(uri)!;
+      const structs = new Map(
+        result.structs.map((c) => [
+          c.decl.fields
+            .map((f) => f.name)
+            .sort()
+            .join(','),
+          c.decl.name,
+        ]),
+      );
+      const identity = (offset: number): number => offset;
+      const inWritten = expressionsBySpan(written, identity, identity);
+      const inProjected = expressionsBySpan(
+        view.sourceFile(uri)!,
+        (o) => projection.toOriginal(o),
+        (o) => projection.toOriginal(o),
+      );
 
-    const agrees = new Map<Expression, boolean>();
-    const typed: { node: Expression; compiler: string; editor: string }[] = [];
-    for (const e of result.expressions) {
-      const key = `${e.start}:${e.start + e.length}`;
-      const node = inWritten.get(key);
-      const seen = inProjected.get(key);
-      if (node === undefined || seen === undefined) continue;
-      const compiler = spell(e.type);
-      const editor = spellTs(checker, checker.getTypeAtLocation(seen), structs);
-      agrees.set(node, compiler === editor);
-      typed.push({ node, compiler, editor });
-      compared++;
-    }
-    const compilerOf = new Map(typed.map((t) => [t.node, t.compiler]));
-    for (const { node, compiler, editor } of typed) {
-      if (compiler === editor) continue;
-      const reads = readsOf(node);
-      if (reads === undefined) continue;
-      if (isAbstractCall(node, editor, compilerOf)) continue;
-      const clean = inputsOf(node).every((i) => isNumericConstant(i) || agrees.get(i) !== false);
-      if (!clean) continue;
-      divergences.push({ uri, text: node.getText(written), reads, compiler, editor });
-    }
+      const agrees = new Map<Expression, boolean>();
+      const typed: { node: Expression; compiler: string; editor: string }[] = [];
+      for (const e of result.expressions) {
+        const key = `${e.start}:${e.start + e.length}`;
+        const node = inWritten.get(key);
+        const seen = inProjected.get(key);
+        if (node === undefined || seen === undefined) continue;
+        const compiler = spell(e.type);
+        const editor = spellTs(checker, checker.getTypeAtLocation(seen), structs);
+        agrees.set(node, compiler === editor);
+        typed.push({ node, compiler, editor });
+        compared++;
+      }
+      const compilerOf = new Map(typed.map((t) => [t.node, t.compiler]));
+      for (const { node, compiler, editor } of typed) {
+        if (compiler === editor) continue;
+        const reads = readsOf(node);
+        if (reads === undefined) continue;
+        if (isAbstractCall(node, editor, compilerOf)) continue;
+        const clean = inputsOf(node).every((i) => isNumericConstant(i) || agrees.get(i) !== false);
+        if (!clean) continue;
+        divergences.push({ uri, text: node.getText(written), reads, compiler, editor });
+      }
+    });
+    session.closeDocument(uri);
   }
   return { divergences, compared };
 }
