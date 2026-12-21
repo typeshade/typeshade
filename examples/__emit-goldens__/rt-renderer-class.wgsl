@@ -107,7 +107,7 @@ fn SDF_SdfTorus_distanceTo(self_: ptr<function, SDF_SdfTorus>, point: vec3<f32>)
 fn Scene_raymarch_into(_dst: ptr<function, Hit>, self_: ptr<function, Scene>, ray: ptr<function, Ray>, maxDistance: f32) {
   let _licm0 = (*ray).origin;
   let _licm1 = (*ray).direction;
-  let _licm5 = (*self_).ground.height;
+  let _licm2 = (*self_).ground.height;
   var distance_: f32 = 0.0;
   var objectIndex: i32 = -1;
   for (var step_: i32 = 0; (step_ < MAX_STEPS); step_ = (step_ + 1)) {
@@ -126,7 +126,7 @@ fn Scene_raymarch_into(_dst: ptr<function, Hit>, self_: ptr<function, Scene>, ra
     let _ifc2 = (_i13_torusDistance < _i13_closestDistance);
     _i13_closestDistance = select(_i13_closestDistance, _i13_torusDistance, _ifc2);
     _i13_closestObjectIndex = select(_i13_closestObjectIndex, 2, _ifc2);
-    let _i13_groundDistance = (point.y - _licm5);
+    let _i13_groundDistance = (point.y - _licm2);
     let _ifc3 = (_i13_groundDistance < _i13_closestDistance);
     _i13_closestDistance = select(_i13_closestDistance, _i13_groundDistance, _ifc3);
     _i13_closestObjectIndex = select(_i13_closestObjectIndex, 3, _ifc3);
@@ -145,12 +145,12 @@ fn Scene_raymarch_into(_dst: ptr<function, Hit>, self_: ptr<function, Scene>, ra
 }
 
 fn Renderer_trace(self_: ptr<function, Renderer>, primaryRay: ptr<function, Ray>, seed0: f32) -> vec3<f32> {
-  let _licm1 = vec3<f32>(0.12, 0.17, 0.28);
-  let _licm2 = vec3<f32>(0.55, 0.72, 0.95);
-  let _licm3 = (*self_).scene.light.position;
-  let _licm4 = vec3<f32>(0.04);
-  let _licm6 = vec3<f32>(0.0, 1.0, 0.0);
-  let _licm7 = vec3<f32>(1.0, 0.0, 0.0);
+  let _licm0 = vec3<f32>(0.12, 0.17, 0.28);
+  let _licm1 = vec3<f32>(0.55, 0.72, 0.95);
+  let _licm2 = (*self_).scene.light.position;
+  let _licm3 = vec3<f32>(0.04);
+  let _licm4 = vec3<f32>(0.0, 1.0, 0.0);
+  let _licm5 = vec3<f32>(1.0, 0.0, 0.0);
   var ray: Ray = (*primaryRay);
   let _cse0 = vec3<f32>(1.0);
   var throughput: vec3<f32> = _cse0;
@@ -164,7 +164,7 @@ fn Renderer_trace(self_: ptr<function, Renderer>, primaryRay: ptr<function, Ray>
     Scene_raymarch_into(&hit, &(*self_).scene, &ray, MAX_DISTANCE);
     if (((hit.objectIndex >= 0) == false)) {
       let _i19_skyFactor = max(ray.direction.y, 0.0);
-      let _i19ret = mix(_licm1, _licm2, _i19_skyFactor);
+      let _i19ret = mix(_licm0, _licm1, _i19_skyFactor);
       radiance += (throughput * _i19ret);
       break;
     }
@@ -218,7 +218,7 @@ fn Renderer_trace(self_: ptr<function, Renderer>, primaryRay: ptr<function, Ray>
     }
     var material: Material = _i16ret;
     let _i18_viewDirection = (-ray.direction);
-    let _i18_lightDirection = normalize((_licm3 - point));
+    let _i18_lightDirection = normalize((_licm2 - point));
     var _i18_visibility: f32 = 0.0;
     let _i18_toLight = ((*self_).scene.light.position - point);
     let _i18_distanceToLight = length(_i18_toLight);
@@ -235,7 +235,7 @@ fn Renderer_trace(self_: ptr<function, Renderer>, primaryRay: ptr<function, Ray>
     let _gv1 = (1.0 - material.roughness);
     let _i18_shininess = mix(16.0, 128.0, _gv1);
     let _i18_specular = pow(max(dot(normal, _i18_halfDirection), 0.0), _i18_shininess);
-    let _i18_baseReflectance = mix(_licm4, material.albedo, material.metallic);
+    let _i18_baseReflectance = mix(_licm3, material.albedo, material.metallic);
     let _i18_fresnel = (_i18_baseReflectance + ((_cse0 - _i18_baseReflectance) * pow((1.0 - max(dot(normal, _i18_viewDirection), 0.0)), 5.0)));
     let _i18_ret_ = (_i18_diffuse + (_i18_fresnel * _i18_specular));
     let _i18_offset = ((*self_).scene.light.position - point);
@@ -248,7 +248,7 @@ fn Renderer_trace(self_: ptr<function, Renderer>, primaryRay: ptr<function, Ray>
     let _i21_r2 = fract((sin((seed + 17.13)) * 43758.5453123));
     let _i21_phi = (6.2831853 * _i21_r1);
     let _i21_radius = sqrt(_i21_r2);
-    let _i21_tangent = normalize(cross(select(_licm7, _licm6, (abs(normal.x) > 0.9)), normal));
+    let _i21_tangent = normalize(cross(select(_licm5, _licm4, (abs(normal.x) > 0.9)), normal));
     let _i21_bitangent = cross(normal, _i21_tangent);
     let _i21ret = normalize((((_i21_tangent * (cos(_i21_phi) * _i21_radius)) + (_i21_bitangent * (sin(_i21_phi) * _i21_radius))) + (normal * sqrt((1.0 - _i21_r2)))));
     let _i22a0 = ray.direction;
