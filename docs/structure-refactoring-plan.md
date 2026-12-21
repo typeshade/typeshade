@@ -813,7 +813,7 @@ Fact: the banned comment lines of the 41 clean oversized files of D12 (`HEAD`, 2
 | `src/core/semantic-diff.ts` | 74 | 593 |
 | `src/core/testing/fuse-chain.ts` | 213 | 1336 | <!-- doc-refs: skip — the path of a measurement taken before step 8 moved the file --> |
 | `src/core/testing/libm-cases.ts` | 115 | 857 |
-| `src/language-service/completions.ts` | 94 | 433 |
+| `src/language-service/completions.ts` | 94 | 433 | <!-- doc-refs: skip — the path of a measurement taken before the file moved to src/language-service/completions/ -->
 | `src/language-service/hover.ts` | 472 | 1539 |
 | `src/language-service/service.ts` | 98 | 605 |
 | `src/rhi/cpu.ts` | 88 | 1251 |

@@ -103,5 +103,11 @@
     "source": "example/gallery/reference-parameters/reference-parameters.shade.ts",
     "feature": "semanticTokens",
     "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
+  },
+  {
+    "source": "example/gallery/rt-renderer-class/rt-renderer-class.shade.ts",
+    "feature": "completions",
+    "at": "94:2 abstract",
+    "cause": "at the first character of the `abstract` modifier of a class member, 7.1 offers the inherited members and the modifier and type keywords; 5.6 offered none of them there"
   }
 ]
