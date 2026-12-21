@@ -29,7 +29,9 @@ export function sayInherited(
       if (f !== undefined) visit(calleeNamesOf(f.body));
     }
   };
-  for (const f of funcs) if (!classStubs.has(f)) visit([f.name]);
+  for (const f of funcs) {
+    if (!classStubs.has(f) && memberCopySource(f) === undefined) visit([f.name]);
+  }
   const reachedStubs = new Set(
     funcs.filter((f) => live.has(f.name)).map((f) => memberCopySource(f) ?? f),
   );
@@ -44,6 +46,10 @@ export function sayInherited(
       )
       .map(({ cf }) => cf.stub.name),
   );
+  for (const f of funcs) {
+    const source = memberCopySource(f);
+    if (source !== undefined && dropped.has(source.name)) dropped.add(f.name);
+  }
   for (let grew = dropped.size > 0; grew;) {
     grew = false;
     for (const f of funcs) {
