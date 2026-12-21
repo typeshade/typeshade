@@ -1,13 +1,11 @@
 // Implements: Rule 6.2, the remedy a read-only resource names (docs/language-design.md; traced in reqs/).
 
-import type { AbstractConst, Carried } from './abstract-const/types.js';
-import type { InferredValue } from './use-inference.js';
 import ts from 'typescript';
 import { CAS_RESULT_STRUCTS, type ShaderType } from '../../core/ir/types.js';
 import { optionalDeclOf } from './optional.js';
 import { authorTypeText } from './written-context.js';
-import type { AddressSpace, Expr } from '../../core/ir/nodes.js';
-import type { FuncDecl, Stmt, StructDecl, StructField } from '../../core/ir/nodes.js';
+import type { Expr } from '../../core/ir/nodes.js';
+import type { FuncDecl, Stmt, StructDecl } from '../../core/ir/nodes.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import type { CollectedStruct, PrivateField, RestrictedField } from './struct-model.js';
 import { recordDeclaration, type DeclaredSymbol, type DeclaredSymbolSink } from './symbols.js';
@@ -15,6 +13,7 @@ import type { CaptureKey, FileFunctions } from './file-functions.js';
 import type { LoweringDispatch } from './lowering-dispatch.js';
 import type { FunctionShape } from './lower/function-types.js';
 import type { ClassFunction } from './lower/class-methods/model.js';
+import { blockNamesAt } from './lower/local-functions/block-names.js';
 
 export {
   authorTypeText,
@@ -37,6 +36,10 @@ export type WithheldTable = ReadonlyMap<string, ReadonlySet<string>>;
 export type ReadonlyFieldTable = ReadonlyMap<string, ReadonlyMap<string, ts.Declaration>>;
 
 export type RestrictedFieldTable = ReadonlyMap<string, ReadonlyMap<string, RestrictedField>>;
+
+export { irNameOf, readOnlyPhrase, writeRules } from './binding-model.js';
+export type { Binding, BindingKind, SuperCtor } from './binding-model.js';
+import type { Binding, SuperCtor } from './binding-model.js';
 
 export type {
   ArgumentLifter,
@@ -84,28 +87,6 @@ export function refuseModuleName(sourceFile: ts.SourceFile, name: string): void 
 
 export const refusedModuleNames = (sourceFile: ts.SourceFile): ReadonlySet<string> =>
   REFUSED_MODULE_NAMES.get(sourceFile) ?? new Set();
-
-export type BindingKind = 'param' | 'local' | 'module' | 'binding' | 'override' | 'modvar';
-
-export function readOnlyPhrase(kind: BindingKind): string {
-  switch (kind) {
-    case 'binding':
-      return 'a read-only resource';
-    case 'module':
-      return 'a module const';
-    case 'override':
-      return 'an override constant, set by the pipeline';
-    case 'modvar':
-      return 'a module variable';
-    case 'param':
-    case 'local':
-      return 'declared with const';
-    default: {
-      const never: never = kind;
-      throw new Error(`unhandled binding kind ${String(never)}`);
-    }
-  }
-}
 
 const CALL_FORM_BINDINGS = new WeakMap<ts.SourceFile, Map<string, string>>();
 
@@ -155,35 +136,6 @@ export function writableRemedy(binding: Binding, sourceFile?: ts.SourceFile): st
   return ` Write "${line}" to write to it.`;
 }
 
-export interface SuperCtor {
-  readonly fn: string;
-  readonly type: ShaderType;
-  readonly fields: readonly StructField[];
-}
-
-export interface Binding {
-  readonly kind: BindingKind;
-  readonly name: string;
-  readonly type: ShaderType;
-  readonly mutable: boolean;
-  readonly constValue?: number | boolean | undefined;
-  readonly abstract?: AbstractConst | undefined;
-  readonly inferred?: InferredValue;
-  readonly carries?: Carried;
-  readonly indexConstValue?: number | undefined;
-  readonly space?: AddressSpace | 'workgroup' | 'private';
-  readonly aliasOf?: string;
-  readonly toVar?: () => void;
-  readonly valueExpr?: Expr;
-  readonly irName?: string;
-  readonly capture?: { readonly of: Binding; readonly byRef: () => void };
-  readonly reference?: boolean;
-}
-
-export const writeRules = (b: Binding): Binding => b.capture?.of ?? b;
-
-export const irNameOf = (b: Binding): string => b.irName ?? b.name;
-
 export function cloneIr<T>(value: T): T {
   if (Array.isArray(value)) return value.map((v) => cloneIr(v)) as T;
   if (value === null || typeof value !== 'object') return value;
@@ -205,6 +157,7 @@ export class LoweringScope {
   private afterSuperTaken = false;
   private superMethodMap: ReadonlyMap<string, string> | undefined;
   private localFns: ReadonlyMap<string, string> | undefined;
+  private readonly blockFns: ReadonlyMap<string, string>[] = [];
   private baseNames: ReadonlyMap<string, readonly string[]> = new Map();
   private abstractNames: ReadonlySet<string> = new Set();
   private staticHolders: ReadonlyMap<string, string> = new Map();
@@ -320,7 +273,7 @@ export class LoweringScope {
   }
 
   private genericName(name: string): string | undefined {
-    const local = this.localFns?.get(name);
+    const local = this.localFunctions()?.get(name);
     if (local !== undefined && this.fns.generics.has(local)) return local;
     if (this.fns.generics.has(name)) return name;
     for (const qualified of this.qualifiedNames(name)) {
@@ -331,7 +284,7 @@ export class LoweringScope {
 
   declarationRefused(name: string): boolean {
     if (this.refusedDecls.has(name)) return true;
-    const local = this.localFns?.get(name);
+    const local = this.localFunctions()?.get(name);
     if (local !== undefined && this.refusedDecls.has(local)) return true;
     const owner = this.ownerDecl?.name;
     if (owner !== undefined && this.refusedDecls.has(`${owner}_${name}`)) return true;
@@ -800,7 +753,19 @@ export class LoweringScope {
   }
 
   localFunctions(): ReadonlyMap<string, string> | undefined {
-    return this.localFns;
+    if (this.blockFns.length === 0) return this.localFns;
+    return new Map([...(this.localFns ?? []), ...this.blockFns.flatMap((names) => [...names])]);
+  }
+
+  withBlockFunctions<T>(statements: readonly ts.Statement[], lower: () => T): T {
+    const names = blockNamesAt(this.localFns, statements);
+    if (names === undefined) return lower();
+    this.blockFns.push(names);
+    try {
+      return lower();
+    } finally {
+      this.blockFns.pop();
+    }
   }
 
   resolveFileCallee(name: string): FuncDecl | undefined {
@@ -814,11 +779,8 @@ export class LoweringScope {
   }
 
   resolveCallee(name: string): FuncDecl | undefined {
-    const local = this.localFns?.get(name);
-    if (local !== undefined) {
-      const hit = this.callees.get(local);
-      if (hit !== undefined) return hit;
-    }
+    const local = this.localFunctions()?.get(name);
+    if (local !== undefined) return this.callees.get(local);
     const direct = this.callees.get(name);
     if (direct !== undefined) return direct;
     for (const qualified of this.qualifiedNames(name)) {
