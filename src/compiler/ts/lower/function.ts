@@ -44,7 +44,7 @@ import { currentTypeArguments, instanceName, withTypeArguments } from '../generi
 import { copyTagOf, takesWidthCopies } from '../implicit-parameters.js';
 import { keyId, keyName, placeKey, rootKey } from './function/capture-places.js';
 import { widthCopyFor, type WidthCopy } from './function/implicit-copies.js';
-import { localCopyFor } from './local-functions/generic-copies.js';
+import { isGenericLocal, localCopyFor } from './local-functions/generic-copies.js';
 import { takesTypeArguments, typeParameterOrder } from './inferred-widths.js';
 import { hostExportedDeclarations } from '../host-exports.js';
 import { moduleIndexConst, moduleScalarValue } from '../index-bound.js';
@@ -1192,7 +1192,7 @@ export function lowerSourceFunctions(
     (stub as { params: FuncDecl['params'] }).params = [...hidden, ...stub.params];
     if (keys.length > 0) file.captures.set(emitted, keys);
     localCopies.set(key, stub);
-    ownKeys.set(stub, own);
+    if (isGenericLocal(fn.node) && targets.length === 0) ownKeys.set(stub, own);
     callees.set(emitted, stub);
     recordParamDefaults(
       stub,

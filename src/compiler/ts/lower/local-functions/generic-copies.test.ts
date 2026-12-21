@@ -106,12 +106,52 @@ describe('a generic local function is compiled once per set of type arguments (i
     );
   });
 
+  it('makes one copy per set of type arguments, named for the types', () => {
+    const source = program('', `${ID}\nreturn id(x) + id(x * 2.) + f32(id(u32(x)));`);
+    agrees(source);
+    const names = bothTake(source).result.module!.funcs.map((f) => f.name);
+    expect(names.filter((n) => n.startsWith('h_id'))).toEqual(['h_id_f32', 'h_id_u32']);
+  });
+
+  it('takes an outer type parameter written as the type argument, and an inner T that shadows it', () => {
+    agrees(
+      program(
+        'function g<T>(u: T): T {\n  function id<T>(v: T): T { return v; }\n  return id<T>(u);\n}',
+        'return g(x) + f32(g(u32(3)));',
+      ),
+    );
+  });
+
+  it('keeps the captures of two owners apart', () => {
+    agrees(
+      program(
+        'function a(x: f32): f32 { const k = x; function pick<T>(v: T): f32 { return k; } return pick(1.); }\n' +
+          'function b(x: f32): f32 { const k = x * 3.; function pick<T>(v: T): f32 { return k; } return pick(1.); }',
+        'return a(x) + b(x) * 10.;',
+      ),
+    );
+  });
+
   it('takes a vector instance, in the oracle and in the WGSL', () => {
     const halves = bothTake(
       `"use typeshade"\n@fragment export function fs(uv: location<0, vec2>): vec4 {\n` +
         `  ${ID}\n  return vec4(id(uv), id(uv.x), 1.);\n}\n`,
     );
     expect(halves.result.wgsl).toContain('vec4<f32>(uv, uv.x, 1.0)');
+  });
+
+  it('still refuses a local that is not generic and calls itself with the function it is handed', () => {
+    bothRefuse(
+      program(
+        '',
+        'function dbl(v: f32): f32 { return v * 2.; }\n' +
+          'function rep(g: (v: f32) => f32, v: f32, n: i32): f32 { if (n <= 0) { return v; } return rep(g, g(v), n - 1); }\n' +
+          'return rep(dbl, x, 2);',
+      ),
+      'TS8031',
+      '"rep" calls itself, through the functions it is handed, with a function made anew for ' +
+        'each call, so there is no last copy of it to compile. This is not supported yet (change 0163).',
+    );
   });
 
   it('refuses a call that names too many type arguments, in both halves', () => {
