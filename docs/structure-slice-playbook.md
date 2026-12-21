@@ -69,7 +69,7 @@ Step C — move the declarations (`Move: pure`).
 
 1. Plan first: list the top-level units (`bun scripts/move-purity.ts --clean-report --json`, or the TypeScript AST), group them by the shape rule above, order the moves so that what others depend on moves first.
 2. Move ONLY with `bun scripts/move-declarations.ts --from <file> --to <new file> --move <A,B,...> [--closure] [--dry-run] [--bake]`. Run `--dry-run` first. Never retype, rename or edit a body. If the tool refuses, read the reason and change the grouping (two declarations that need each other move together); never work around a refusal by hand. A group the tool cannot move stays in the original file: say so. Two classes that name each other, even in a type position only, are a cycle to the tool. To separate them, give one of them a narrow type of what it uses of the other, in an ordinary pull request between two `Move:` pull requests (tests first, then the change, with every body edit listed in the pull request), and move the classes after it.
-   A cut that adds a line to a file at its exact baseline is part of such a pull request. Examples: a cycle cut that adds a parameter, and an `export` that Prettier re-wraps. Do this:
+   A cut that adds a line to a file at its exact baseline is part of such a pull request. Examples: a cycle cut that adds a parameter, and an `export` that `bun fmt` re-wraps. Do this:
    1. Make one ordinary pull request. It holds the cut and its tool-made moves.
    2. Give no commit a `Move:` line. Do not begin the title with "Move:".
    3. List in the body the changed lines of each ordinary commit.

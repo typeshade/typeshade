@@ -95,7 +95,7 @@ const main = (): number => {
     ceilings,
   };
   writeFileSync(CEILING_PATH, `${JSON.stringify(next, null, 2)}\n`);
-  run('bunx', ['prettier', '--write', CEILING_PATH]);
+  run('bun', ['fmt', '--no-script', CEILING_PATH]);
   for (const name of Object.keys(ceilings)) {
     const old = flat(before[name]);
     flat(ceilings[name]).forEach(([key, value], i) =>

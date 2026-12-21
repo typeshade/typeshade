@@ -139,7 +139,7 @@ never published. Authentication needs nothing from you beyond checking that the 
    bun install --frozen-lockfile
    bun run build
    bun run lint
-   bun run format:check          # Prettier, then the shader-source semicolons
+   bun run format:check          # bun fmt, then the shader-source semicolons
    bun run test
    bun run gate:compile          # needs Chromium once: ./node_modules/.bin/playwright install --only-shell chromium
    bun run gate:journeys         # after build: the packed tarball, installed and used
