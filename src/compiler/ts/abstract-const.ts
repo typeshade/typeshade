@@ -94,6 +94,13 @@ import { heldWraps, readsNegativeAsWgsl } from './abstract-const/held-use.js';
 import { declarationOf } from './abstract-const/declaration-of.js';
 import { reduceReads } from './abstract-const/reduce-reads.js';
 import { nameAt } from './abstract-const/name-at.js';
+import {
+  READING_RESTARTS,
+  TooDeep,
+  freshWalk,
+  numberReading,
+  type ReadingWalk,
+} from './abstract-const/reading-walk.js';
 import { bigLiteralsOf, untypedTreeSource } from './abstract-const/tree-sources.js';
 import { elementStore, sharersOf, type ElementStore } from './abstract-const/element-stores.js';
 import { walkDeclarationOf, type WalkDeclaration } from './abstract-const/walk-declaration.js';
@@ -2690,20 +2697,6 @@ function taintedNode(node: ts.Node, sourceFile: ts.SourceFile): boolean {
   return result;
 }
 
-interface ReadingWalk {
-  readonly stack: Set<ts.Node>;
-  readonly assumed: Set<ts.Node>;
-  steps: number;
-  readonly pending: Map<ts.Node, Reading[]>;
-  deps: Set<ts.Node | 'cut' | 'steps'>;
-  bootstrap: boolean;
-}
-
-class TooDeep {
-  constructor(readonly node: ts.Expression) {}
-}
-const READING_RESTARTS = 256;
-
 export function readingsFrom(node: ts.Expression): Reading[] {
   const sourceFile = node.getSourceFile();
   if (!taintedNode(skipParenNodes(node), sourceFile)) return [];
@@ -2722,20 +2715,6 @@ export function readingsFrom(node: ts.Expression): Reading[] {
   }
   return [UNPROVEN];
 }
-
-function freshWalk(): ReadingWalk {
-  const deps = new Set<ts.Node | 'cut' | 'steps'>();
-  return {
-    stack: new Set(),
-    assumed: new Set(),
-    steps: 0,
-    pending: new Map(),
-    deps,
-    bootstrap: false,
-  };
-}
-
-const numberReading = (x: number): Reading => ({ u32: x, ts: x, tree: false, picks: [] });
 
 function readingsOfNode(e: ts.Expression, sourceFile: ts.SourceFile, w: ReadingWalk): Reading[] {
   const n = skipParenNodes(e);
