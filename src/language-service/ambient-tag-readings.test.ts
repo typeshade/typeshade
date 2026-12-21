@@ -2,9 +2,9 @@
 
 import type { CallExpression, FunctionDeclaration, Node } from 'typescript/ast';
 import { isCallExpression } from 'typescript/ast/is';
-import type { JSDocTagInfo, Symbol } from 'typescript/sync';
+import type { JSDocTagInfo } from 'typescript/sync';
 import { describe, expect, it } from 'vitest';
-import { docOfDeclaration } from '../testing/ambient-function-docs.js';
+import { seeLinksOf } from '../testing/ambient-function-docs.js';
 import { inAmbientProgram } from '../testing/ambient-program.js';
 
 const FILE = '/readings.shade.ts';
@@ -27,8 +27,7 @@ const SOURCE = [
 ].join('\n');
 
 interface Reading {
-  readonly declaration: FunctionDeclaration;
-  readonly symbol: Symbol;
+  readonly seeOfDeclarations: readonly { url: string; text: string }[];
   readonly tagsOf: Record<string, readonly JSDocTagInfo[]>;
 }
 
@@ -47,11 +46,13 @@ const readings = inAmbientProgram(SOURCE, FILE, (view) => {
         .getResolvedSignature(call)!
         .declaration!.resolve(view.project) as FunctionDeclaration;
       const symbol = view.checker.getSymbolOfDeclaration(declaration);
+      const seeOfDeclarations = symbol.declarations
+        .flatMap((handle) => handle.resolve(view.project) ?? [])
+        .flatMap(seeLinksOf);
       return [
         name,
         {
-          declaration,
-          symbol,
+          seeOfDeclarations,
           tagsOf: {
             getJsDocTagsOfSymbol: view.checker.getJsDocTagsOfSymbol(symbol),
             'Symbol.getJsDocTags': symbol.getJsDocTags(view.checker),
@@ -78,7 +79,6 @@ describe("TypeScript's readings of the tags of a function declaration", () => {
   for (const name of CALLS) {
     describe(name, () => {
       const reading = readings.get(name)!;
-      const declared = docOfDeclaration(reading.declaration);
 
       it.each(Object.entries(reading.tagsOf))(
         '%s reads no text that starts with a dash',
@@ -93,11 +93,10 @@ describe("TypeScript's readings of the tags of a function declaration", () => {
       );
 
       it.each(Object.entries(reading.tagsOf))(
-        '%s gives each @see of the declaration the url and the text of its link node',
+        '%s gives the @see of every declaration the url and the text of its link node, in order',
         (_, tags) => {
-          expect(declared.see.length).toBeGreaterThan(0);
-          const read = linksOf(tags);
-          for (const link of declared.see) expect(read).toContainEqual(link);
+          expect(reading.seeOfDeclarations.length).toBeGreaterThan(0);
+          expect(linksOf(tags)).toEqual(reading.seeOfDeclarations);
         },
       );
     });

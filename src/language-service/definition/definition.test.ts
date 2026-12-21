@@ -29,9 +29,14 @@ export function fs(): vec4 {
 }
 `;
 
-const definitionAt = (needle: string, skip = 0): readonly TypeshadeLocation[] => {
+const definitionAt = (
+  needle: string,
+  skip = 0,
+  ambientLibUri?: string,
+): readonly TypeshadeLocation[] => {
   const service = createTypeshadeLanguageService({
     readDocument: (uri) => (uri === LIB ? LIB_TEXT : undefined),
+    ...(ambientLibUri === undefined ? {} : { ambientLibUri }),
   });
   service.openDocument(MAIN, MAIN_TEXT);
   try {
@@ -76,7 +81,13 @@ describe('go to definition', () => {
     expect(definitionAt('\n', 0)).toEqual([]);
   });
 
-  it('keeps an ambient name out of the answer while the adapter names no file for it', () => {
+  it('drops the ambient site of an ambient name while no ambientLibUri is set', () => {
     expect(definitionAt('vec4(bump')).toEqual([]);
+  });
+
+  it('lands an ambient name on its declaration in the file ambientLibUri names', () => {
+    const found = definitionAt('vec4(bump', 0, '/ext/lib.typeshade.d.ts');
+    expect(found).toHaveLength(1);
+    expect(found[0]!.uri).toBe('/ext/lib.typeshade.d.ts');
   });
 });

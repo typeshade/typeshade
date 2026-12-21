@@ -5,6 +5,7 @@ import type {
   JSDocComment,
   JSDocLink,
   JSDocTag,
+  Node,
   SourceFile,
 } from 'typescript/ast';
 import {
@@ -48,6 +49,10 @@ function seeLinks(tag: JSDocTag): DeclaredLink[] {
   return parts.filter(isJSDocLink).map(linkOf);
 }
 
+export function seeLinksOf(node: Node): DeclaredLink[] {
+  return getJSDocTags(node).filter(isJSDocSeeTag).flatMap(seeLinks);
+}
+
 export function docOfDeclaration(node: FunctionDeclaration): DeclaredDoc {
   const tags = getJSDocTags(node);
   const named = (tag: JSDocTag): { name: string; text: string } => {
@@ -69,7 +74,7 @@ export function docOfDeclaration(node: FunctionDeclaration): DeclaredDoc {
     returns: single('returns') === undefined ? undefined : readText(single('returns')!.comment),
     remarks: single('remarks') === undefined ? undefined : readText(single('remarks')!.comment),
     tagOrder: tags.map((t) => t.tagName.text),
-    see: tags.filter(isJSDocSeeTag).flatMap(seeLinks),
+    see: seeLinksOf(node),
   };
 }
 

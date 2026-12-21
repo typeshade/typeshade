@@ -9,7 +9,7 @@ import {
 import type { Symbol } from 'typescript/sync';
 import { isDirectiveStatement } from '../../compiler/ts/directive-statement.js';
 import { WGSL_BUILTIN_NAMES } from '../ambient.js';
-import { isStageDecoratorAt } from '../definition/decorator-target.js';
+import { guardedDecoratorAt } from '../definition/guarded-decorator.js';
 import { nodeAtPosition } from '../positions.js';
 import { isInAmbientLibrary } from '../references/node-location.js';
 import type { ProgramView } from '../session/program-view.js';
@@ -36,7 +36,7 @@ export function isRenameRefusedBySyntax(sourceFile: SourceFile, offset: number):
   return (
     isUseTypeshadeDirective(sourceFile, offset) ||
     isBuiltinNameString(sourceFile, offset) ||
-    isStageDecoratorAt(sourceFile, offset)
+    guardedDecoratorAt(sourceFile, offset) !== undefined
   );
 }
 

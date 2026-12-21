@@ -3,13 +3,12 @@ import { isCallExpression, isFunctionDeclaration } from 'typescript/ast/is';
 import { COREDEF } from '../core/builtins/coredef.js';
 import type { CoreDefRow } from '../core/builtins/coredef-types.js';
 import { claimOf, OVERLAID_COREDEF } from '../core/builtins/overlay.js';
+import { inAmbientProgram } from './ambient-program.js';
 import { HEAD, instancesOf, witnessOf, type Instance } from './coredef-witness.js';
 import { parseSourceFile } from '../compiler/ts/program/source-file.js';
 import { SHADE_DTS } from '../language-service/ambient.js';
-import { LanguageSession } from '../language-service/session/language-session.js';
 import { AMBIENT_PROGRAM_PATH } from '../language-service/session/program-paths.js';
 import type { ProgramView } from '../language-service/session/program-view.js';
-import { request } from '../language-service/session/request.js';
 
 export interface ServedForm {
   readonly node: FunctionDeclaration;
@@ -66,16 +65,6 @@ export function witnessedInstances(): { functions: Instance[]; constructors: Ins
       .filter((i) => i.ret.k === 'scalar' || i.ret.k === 'vec')
       .filter((i) => i.params.every((p) => p.k === 'scalar' || p.k === 'vec')),
   };
-}
-
-function inAmbientProgram<T>(source: string, uri: string, use: (view: ProgramView) => T): T {
-  const session = new LanguageSession({ ambientLib: SHADE_DTS });
-  session.openDocument(uri, source, undefined);
-  try {
-    return request(session, use);
-  } finally {
-    session.closeDocument(uri);
-  }
 }
 
 function callsOf(view: ProgramView, uri: string): CallExpression[] {
