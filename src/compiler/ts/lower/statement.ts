@@ -60,14 +60,16 @@ export function lowerStatements(
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Stmt[] {
-  const out: Stmt[] = [];
-  for (const stmt of statements) {
-    const lowered = lowerStatement(stmt, sourceFile, scope, diagnostics);
-    if (lowered === undefined) continue;
-    if (Array.isArray(lowered)) out.push(...lowered);
-    else out.push(lowered);
-  }
-  return out;
+  return scope.withBlockFunctions(statements, () => {
+    const out: Stmt[] = [];
+    for (const stmt of statements) {
+      const lowered = lowerStatement(stmt, sourceFile, scope, diagnostics);
+      if (lowered === undefined) continue;
+      if (Array.isArray(lowered)) out.push(...lowered);
+      else out.push(lowered);
+    }
+    return out;
+  });
 }
 
 export function lowerStatement(

@@ -131,12 +131,12 @@ export interface ElementSources {
 }
 
 export function elementSources(
-  read: ts.ElementAccessExpression,
+  array: ts.Expression,
   reads: ElementReads,
   declarationOf: DeclarationOf,
   storedOf: (d: ts.VariableDeclaration) => readonly (ts.Expression | undefined)[],
 ): ElementSources | undefined {
-  const root = bare(read.expression);
+  const root = bare(array);
   const d = ts.isIdentifier(root) ? declarationOf(root) : undefined;
   if (d === undefined || !ts.isVariableDeclaration(d) || typedAggregate(d)) return undefined;
   const sharers = reads.sharers(d);
