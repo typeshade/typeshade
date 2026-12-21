@@ -82,6 +82,66 @@ describe('a function value held before a block keeps the function it named (issu
     );
   });
 
+  const INNER = 'function k(y: f32): f32 { return y * 7.; }';
+  const bodies: readonly (readonly [string, string])[] = [
+    [
+      'calls the held value before the hoisted block function is declared',
+      `const cb = k;\n{ const r = cb(x) + k(x); ${INNER} return r; }`,
+    ],
+    [
+      'calls the held value in a switch case block',
+      `const cb = k;\nswitch (i32(x)) { case 5: { ${INNER} return cb(x) + k(x); } default: return 0.; }`,
+    ],
+    [
+      'calls the held value in a loop body',
+      `const cb = k;\nlet acc = 0.;\nfor (let i = 0; i < 2; i++) { ${INNER} acc = acc + cb(x) + k(x); }\nreturn acc;`,
+    ],
+    [
+      'calls a let reassigned in the block, inside and after it',
+      `let cb = k;\nlet acc = cb(x);\n{ ${INNER} acc = acc + cb(x) * 10.; cb = k; acc = acc + cb(x) * 100.; }\nreturn acc + cb(x) * 1000.;`,
+    ],
+    [
+      'calls a value held in an array element inside the block',
+      `const fs = [k, k];\n{ ${INNER} return fs[0](x) + k(x); }`,
+    ],
+    [
+      'calls the held value when the inner function captures a local',
+      'const m = 3.;\nconst cb = k;\n{ function k(y: f32): f32 { return y * m; } return cb(x) + k(x); }',
+    ],
+    [
+      'calls the held value from a function declared in the block',
+      'const cb = k;\n{ function k(y: f32): f32 { return cb(y) * 7.; } return k(x); }',
+    ],
+  ];
+  for (const [title, body] of bodies) {
+    it(title, () => {
+      agrees(program(OUTER_TYPED, body));
+    });
+  }
+
+  it('calls a held void value inside the block', () => {
+    agrees(
+      program(
+        '',
+        'let acc = 0.;\nfunction k(y: f32): void { acc = acc + y; }\nconst cb = k;\n' +
+          '{ function k(y: f32): void { acc = acc + y * 7.; } cb(x); k(x); }\nreturn acc;',
+      ),
+    );
+  });
+
+  it('gives the oracle value in the WGSL and the GLSL of a two-member switch', () => {
+    const halves = bothTake(
+      `"use typeshade"\n${OUTER_TYPED}\n@fragment\nexport function fs(uv: location<0, vec2>): location<0, vec4> {\n` +
+        '  const a = k;\n  { function k(y: f32): f32 { return y * 7.; }\n' +
+        '    const b = uv.x > 0.5 ? k : a;\n    return vec4(a(uv.x), b(uv.y), 0., 1.); }\n}\n',
+    );
+    for (const emit of [halves.result.wgsl, halves.result.glsl?.fragment ?? '']) {
+      expect(emit).toContain('_mr_0 = (uv.x + 1.0);');
+      expect(emit).toContain('_mr_1 = (uv.y * 7.0);');
+      expect(emit).toContain('_mr_1 = (uv.y + 1.0);');
+    }
+  });
+
   it('emits the issue fragment with the outer function', () => {
     const halves = bothTake(
       '"use typeshade";\nfunction k(a: u32, b: u32) { return a; }\n' +

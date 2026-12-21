@@ -72,7 +72,7 @@ function forwardDeclaration(
 }
 
 function emittedCallee(scope: LoweringScope, name: string): FuncDecl | undefined {
-  return scope.allCallees().find((decl) => decl.name === name);
+  return scope.calleeTable().get(name);
 }
 
 export function heldMemberCalls(
