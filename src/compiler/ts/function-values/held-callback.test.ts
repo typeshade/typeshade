@@ -175,4 +175,46 @@ function go(): f32 {
     expect(halves.result.diagnostics.map((d) => `${d.code}: ${d.message}`)).toEqual([sentence]);
     expect(halves.editor).toContain(`typeshade ${sentence}`);
   });
+
+  const arityHead = `"use typeshade";
+function g4(a: f32, i: i32, q: array<f32, 3>, e: f32): f32 { return a; }
+function m4(): (a: f32, i: i32, q: array<f32, 3>, e: f32) => f32 { return g4; }
+function g5(s: f32, a: f32, i: i32, q: array<f32, 3>, e: f32): f32 { return s; }
+function m5(): (s: f32, a: f32, i: i32, q: array<f32, 3>, e: f32) => f32 { return g5; }
+function r4(s: f32, a: f32, i: i32, q: array<f32, 3>): f32 { return s + a + f32(i); }
+function n4(): (s: f32, a: f32, i: i32, q: array<f32, 3>) => f32 { return r4; }
+`;
+  const arityProgram = (body: string): string =>
+    `${arityHead}@fragment export function fs(): vec4 {
+  const xs: array<f32, 3> = [1., 2., 3.];
+${body}
+}
+`;
+
+  function refusedOnce(source: string, sentence: string): void {
+    const halves = bothHalves(source);
+    expect(halves.result.diagnostics.map((d) => `${d.code}: ${d.message}`)).toEqual([sentence]);
+    expect(halves.editor).toContain(`typeshade ${sentence}`);
+  }
+
+  it('a held value that takes more arguments than map hands says so', () => {
+    refusedOnce(
+      arityProgram(`  const ys = xs.map(m4());
+  return vec4(ys[0], 0., 0., 1.);`),
+      'TS8019: "f" of "xs.map" hands its function at most 3 arguments, and this function takes 4.',
+    );
+  });
+
+  it('reduce hands its function at most 4 arguments, the running value first', () => {
+    refusedOnce(
+      arityProgram(`  const r = xs.reduce(m5(), 0.);
+  return vec4(r, 0., 0., 1.);`),
+      'TS8019: "f" of "xs.reduce" hands its function at most 4 arguments, and this function takes 5.',
+    );
+    const { result } = bothTake(
+      arityProgram(`  const r = xs.reduce(n4(), 0.);
+  return vec4(r, 0., 0., 1.);`),
+    );
+    expect(result.eval('fs', [])).toEqual([9, 0, 0, 1]);
+  });
 });
