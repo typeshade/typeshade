@@ -1,0 +1,33 @@
+{
+  "name": "@typeshade/prettier-plugin",
+  "version": "0.1.0",
+  "description": "A Prettier 3 plugin that formats \"use typeshade\" files, stage attributes included.",
+  "keywords": [
+    "prettier",
+    "prettier-plugin",
+    "typeshade",
+    "shader",
+    "wgsl"
+  ],
+  "license": "Apache-2.0",
+  "homepage": "https://typeshade.dev",
+  "bugs": {
+    "url": "https://github.com/typeshade/typeshade/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/typeshade/typeshade.git",
+    "directory": "packages/prettier-plugin"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "peerDependencies": {
+    "prettier": "^3",
+    "typescript": ">=5.6.3 <6.1.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}
