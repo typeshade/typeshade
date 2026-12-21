@@ -41,7 +41,7 @@ import { truncate } from './truncate.js';
 import { buildsFreshValue, lowerMathDeclaration } from './declaration-forms.js';
 import { listValueOf } from '../expression-array/list-values.js';
 import { foldIndexConst } from '../../index-bound.js';
-import { secondNameOf } from '../second-name.js';
+import { refuseCapturedRuntimeArray, secondNameOf } from '../second-name.js';
 import { mathDeclarationOf } from '../../math-binding.js';
 import { mapTsTypeToShaderType } from '../../type-map.js';
 import { refuseAtomicDeclaration } from '../atomics.js';
@@ -249,6 +249,7 @@ export function lowerDeclarationKind(
   if (holdsRuntimeArray) {
     const target = isConst && init.op === 'varref' ? scope.resolveIr(init.name) : undefined;
     if (target !== undefined) {
+      if (refuseCapturedRuntimeArray(decl, decl.name, sourceFile, diagnostics)) return undefined;
       try {
         scope.defineAlias(name, target);
       } catch (e) {

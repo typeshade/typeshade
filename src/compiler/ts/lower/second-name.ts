@@ -117,12 +117,7 @@ export function secondNameOf(
   if (ts.isVariableStatement(region)) region = region.parent;
   const uses = usesOfDeclared(decl, region, sourceFile);
   if (uses.some((u) => functionBetween(u, region))) {
-    return refuse(
-      decl.name,
-      `"${name}" is a second name of an object that already has a name, and a function inside ` +
-        `this one uses "${name}". A second name that a local function captures is not ` +
-        `supported yet (change 0142, stage 2). Use the first name in that function.`,
-    );
+    return refuse(decl.name, capturedSecondName(name));
   }
   if (uses.some((u) => wholeWrite(u) === 'compound')) return 'none';
   const assigned = uses.some((u) => wholeWrite(u) === 'assign');
@@ -172,6 +167,33 @@ export function secondNameOf(
   }
   for (const use of uses) scope.setChainAlias(use, (): Expr => cloneIr(fixed));
   return 'bound';
+}
+
+function capturedSecondName(name: string): string {
+  return (
+    `"${name}" is a second name of an object that already has a name, and a function inside ` +
+    `this one uses "${name}". A second name that a local function captures is not ` +
+    `supported yet (change 0142, stage 2). Use the first name in that function.`
+  );
+}
+
+export function refuseCapturedRuntimeArray(
+  decl: ts.VariableDeclaration,
+  name: ts.Identifier,
+  sourceFile: ts.SourceFile,
+  diagnostics: TsCompilerDiagnostic[],
+): boolean {
+  let region: ts.Node = decl.parent.parent;
+  if (ts.isVariableStatement(region)) region = region.parent;
+  const uses = usesOfDeclared(decl, region, sourceFile);
+  if (!uses.some((u) => functionBetween(u, region))) return false;
+  const named = decl.initializer !== undefined && ts.isIdentifier(bare(decl.initializer));
+  const message = named
+    ? capturedSecondName(name.text)
+    : `"${name.text}" is an array that this function makes, and a function inside this one ` +
+      `uses it, which is not supported yet. Use "${name.text}" outside that function.`;
+  pushDiag(diagnostics, sourceFile, name, message, TS_CODES.UNSUPPORTED);
+  return true;
 }
 
 function functionBetween(n: ts.Node, region: ts.Node): boolean {
