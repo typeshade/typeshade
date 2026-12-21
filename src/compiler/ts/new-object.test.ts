@@ -72,4 +72,23 @@ describe('a function that returns a module variable gives an object that has a n
       8,
     );
   });
+
+  it('a local built in a block of the function still gives a new object', () => {
+    sameValue(
+      'let g = [u32(1), u32(2)];\n' +
+        'function mk(k: bool) { if (k) { const a = [u32(4), u32(5)]; return a; } ' +
+        'const b = [u32(6), u32(5)]; return b; }\n' +
+        'export function f(): f32 { const ys = mk(true); ys[0] = u32(7); return f32(ys[0] + g[0]); }',
+      8,
+    );
+  });
+
+  it('a local function that returns a local of its outer function gives a named object', () => {
+    bothRefuse(
+      '"use typeshade";\nexport function f(): f32 { const a = [u32(1), u32(2)]; ' +
+        'function inner() { return a; } const ys = inner(); ys[0] = u32(7); return f32(a[0]); }\n',
+      'TS8099',
+      CALLED.replace('"get()"', '"inner()"'),
+    );
+  });
 });
