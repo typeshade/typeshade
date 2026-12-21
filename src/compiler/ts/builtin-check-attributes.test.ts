@@ -4,6 +4,11 @@ import { bothHalves, bothRefuse, bothTake } from '../../testing/both-halves.js';
 const USE = '"use typeshade"\n';
 const SUPPORTED =
   'Supported attributes: @vertex, @fragment, @compute, @workgroup_size, @builtin, @location, @interpolate, @invariant, @blend_src.';
+const GROUP_REMEDY =
+  "is WGSL's attribute, and is not applied: write the group as a type, " +
+  '"declare const obj: group<1, uniform<Obj>>". reflect() reports the group and slot each ' +
+  'binding gets.';
+
 const BINDING_SLOT =
   "is WGSL's attribute, and is not applied: reflect() reports the group and slot each binding " +
   'gets. Remove it, and read the slot from reflect() on the host.';
@@ -119,10 +124,11 @@ describe('an attribute written where nothing reads it is refused, once', () => {
     );
   });
 
-  it('refuses @group and @binding on a declaration, each with the same reason', () => {
+  it('refuses @group and @binding on a declaration, each with its reason', () => {
     const halves = bothHalves(`${USE}@group(2) @binding(5) declare const u: uniform<f32>`);
-    for (const name of ['group', 'binding']) {
-      const line = `typeshade TS8028: "@${name}" ${BINDING_SLOT}`;
+    const reasons = { group: GROUP_REMEDY, binding: BINDING_SLOT };
+    for (const name of ['group', 'binding'] as const) {
+      const line = `typeshade TS8028: "@${name}" ${reasons[name]}`;
       expect(halves.compiler).toContain(line);
       expect(halves.editor).toContain(line);
     }
