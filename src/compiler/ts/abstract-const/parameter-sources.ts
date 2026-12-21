@@ -159,10 +159,16 @@ function calleesOf(call: ts.CallExpression, sourceFile: ts.SourceFile): ts.Signa
     return f === undefined ? [] : [f];
   }
   if (!ts.isPropertyAccessExpression(callee)) return [];
-  return identifiersNamed(sourceFile, callee.name.text).flatMap((id) => {
+  const declared = identifiersNamed(sourceFile, callee.name.text).filter(
+    (id) =>
+      !ts.isPropertyAccessExpression(id.parent) &&
+      (id.parent as { readonly name?: ts.Node }).name === id,
+  );
+  const members = declared.flatMap((id) => {
     const m = classMember(id.parent);
-    return m !== undefined && m.name === id ? [m] : [];
+    return m !== undefined && ts.isMethodDeclaration(m) ? [m] : [];
   });
+  return members.length === declared.length ? members : [];
 }
 
 function typedByCallee(f: ts.Node, index: number, sourceFile: ts.SourceFile): boolean {

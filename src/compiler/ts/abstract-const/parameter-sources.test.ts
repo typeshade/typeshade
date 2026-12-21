@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bothRefuse, bothTake } from '../../../testing/both-halves.js';
+import { bothHalves, bothRefuse, bothTake } from '../../../testing/both-halves.js';
 
 const program = (top: string, body: string): string => `"use typeshade";
 ${top}
@@ -129,6 +129,17 @@ describe('issue 2384: an untyped parameter carries the origin of its arguments (
         'let q: u32 = 3000000000 | 0; const w = new W(); let acc = f32(q); w.n((i) => { acc = acc + f32(i % 2); });',
       ),
     );
+  });
+
+  it('refuses a callback whose method name a namespace function shares, in both halves', () => {
+    const h = bothHalves(
+      program(
+        'class W { go(v: i32, step: (i: i32) => f32): f32 { return step(v); } }\nnamespace N { export function go<T>(v: T, step: (i: T) => f32): f32 { return step(v); } }',
+        'let acc = N.go(3000000000 | 0, (i) => f32(i)) + new W().go(1, (j) => f32(j));',
+      ),
+    );
+    expect(h.compiler[0]).toContain('TypeScript value of "i" agree');
+    expect(h.editor).toEqual(h.compiler);
   });
 
   it('refuses a callback parameter of a generic function type in both halves', () => {
