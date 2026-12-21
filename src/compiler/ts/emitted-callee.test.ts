@@ -130,3 +130,22 @@ describe('a local function named like a class emitted name leaves the class memb
     );
   });
 });
+
+describe('a local function named like the base constructor leaves super(...) alone (issue #2480, Rule 8.17)', () => {
+  const B = 'class B { a: f32 = 0.; constructor(a: f32) { this.a = a; } }';
+
+  it('passes a local B_new function value to super(...)', () => {
+    agrees(
+      `${B}\nclass D extends B { constructor(a: f32) { ${local('B_new')} super(B_new(a)); } }\n` +
+        'export function h(x: f32): f32 { const d = new D(x); return d.a; }',
+    );
+  });
+
+  it('calls super(...) next to a local const arrow B_new', () => {
+    agrees(
+      `${B}\nclass D extends B { b: f32 = 0.; constructor(a: f32) { ${localArrow('B_new')} ` +
+        'super(a); this.b = B_new(a); } }\n' +
+        'export function h(x: f32): f32 { const d = new D(x); return d.a * 10. + d.b; }',
+    );
+  });
+});
