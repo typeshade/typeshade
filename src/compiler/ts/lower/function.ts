@@ -74,7 +74,12 @@ import { isAsyncOrGenerator } from '../semantic/async-generator.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { spanOf } from '../span.js';
 import { stageCallOf, stageCallOfFunction } from '../stage-call.js';
-import { declaredFunctionName, holderOf, type DeclaredFunction } from './declared-function.js';
+import {
+  declaredFunctionName,
+  holderOf,
+  writtenNameOf,
+  type DeclaredFunction,
+} from './declared-function.js';
 import { checkEntryStageUses } from '../stage-restrictions.js';
 import { type CollectedStruct } from '../struct-model.js';
 import {
@@ -150,14 +155,13 @@ import { recordParamDefaults } from './param-defaults.js';
 import { sayInherited } from './function/say-inherited.js';
 import { isNamespaceConst } from './function/namespace-names.js';
 import { errorsOf } from './function/errors-of.js';
-import { inferredArrowValue, lowerArrowValue } from './function/arrow-values.js';
+import { lowerConciseBody } from './function/concise-body.js';
 import { writtenModuleNames } from './function/written-module-names.js';
 import { checkReferenceAliases } from './references.js';
 import { resolvePendingShares } from './pending-shares.js';
 import { reportSharedObjects } from './function/shared-objects-report.js';
 import { literalCapturePrologue } from '../object-classes/prologue.js';
 import { lowerStatements } from './statement.js';
-import { lowerVoidArrowBody } from './statement/expression-statement.js';
 import {
   decidedResultMismatch,
   newlineReturnRemedy,
@@ -170,7 +174,7 @@ import type { ClassFunction, Receiver } from './class-methods/model.js';
 import { registerClassCopy } from './class-methods/model.js';
 import { functionScope, lowerParamDefaults } from './function/function-scope.js';
 import { declaredNameOf } from '../syntax/declared-name.js';
-import { memberSiteOf, ownParameters } from '../structs/field-function.js';
+import { isFieldFunction, memberSiteOf, ownParameters } from '../structs/field-function.js';
 
 export function lowerSourceFunctions(
   sourceFile: SourceFile,
@@ -182,7 +186,7 @@ export function lowerSourceFunctions(
   overrides: readonly OverrideDecl[] = [],
   vars: readonly ModuleVarDecl[] = [],
 ): FuncDecl[] {
-  const decls: { node: DeclaredFunction; irName: string | undefined; prefix: string }[] = [];
+  const decls: { node: DeclaredFunction; name?: string; irName?: string; prefix: string }[] = [];
   eachNamespaceStatement(sourceFile.statements, sourceFile, diagnostics, (stmt, prefix) => {
     const node = stageCallOf(stmt)?.fn ?? (isFunctionDeclaration(stmt) ? stmt : undefined);
     if (node === undefined) {
@@ -199,18 +203,13 @@ export function lowerSourceFunctions(
       return;
     }
     if (isFunctionDeclaration(node) && isMixinDeclaration(node)) return;
-    const name = declaredFunctionName(node)?.text ?? '';
-    decls.push({
-      node,
-      irName: prefix === '' ? undefined : namespaceMemberName(prefix, name),
-      prefix,
-    });
+    const name = declaredFunctionName(node)?.text;
+    const irName = prefix === '' ? undefined : namespaceMemberName(prefix, name ?? '');
+    decls.push({ node, name, irName, prefix });
   });
   const implemented = new Set<string>();
-  for (const { node, irName } of decls) {
-    const written = declaredFunctionName(node);
-    if (node.body && written) implemented.add(irName ?? written.text);
-  }
+  for (const { node, name, irName } of decls)
+    if (node.body && name !== undefined) implemented.add(irName ?? name);
   const callees = new Map<string, FuncDecl>();
   const fns = fileFunctionsOf(callees);
   const refused = fns.refused;
@@ -742,7 +741,7 @@ export function lowerSourceFunctions(
       planResult({
         stub: cf.stub,
         node,
-        nameNode: (node as { name?: Node }).name,
+        nameNode: isFieldFunction(node) ? undefined : writtenNameOf(node),
         shown: cf.shown,
         exported: hostExportedDeclarations(sourceFile).has(node.parent),
         refill: (copy) =>
@@ -1796,7 +1795,7 @@ function fillFunctionBodyNow(
   }
   enterLocalFunctionScope(captures ?? [], scope, stub, sourceFile, diagnostics);
   locals.push(...literalCapturePrologue(stub, scope, sourceFile));
-  const writtenName = declaredNameOf(node);
+  const writtenName = writtenNameOf(node);
   const recordName = (): void => {
     if (writtenName === undefined || !isIdentifier(writtenName)) return;
     if (currentCopy() === stub.name) return;
@@ -1815,13 +1814,9 @@ function fillFunctionBodyNow(
     recordDeclaration(symbols, sourceFile, nameNode, { name: p.name, kind: 'param', type: p.type });
   });
   let body =
-    inferRet === true && isArrowFunction(node) && !isBlock(node.body)
-      ? inferredArrowValue(node.body, stub, sourceFile, scope, diagnostics)
-      : isArrowFunction(node) && !isBlock(node.body)
-        ? typeKey(stub.ret) === 'void'
-          ? lowerVoidArrowBody(node.body, sourceFile, scope, diagnostics)
-          : lowerArrowValue(node.body, stub, sourceFile, scope, diagnostics)
-        : lowerStatements((node.body as Block).statements, sourceFile, scope, diagnostics);
+    isArrowFunction(node) && !isBlock(node.body)
+      ? lowerConciseBody(node, stub, inferRet === true, sourceFile, scope, diagnostics)
+      : lowerStatements((node.body as Block).statements, sourceFile, scope, diagnostics);
   reportSharedObjects(node, sourceFile, diagnostics);
   if (inferRet === true) recordName();
   if (isArrowFunction(node) && !isBlock(node.body) && hasNoWrittenResult(node, sourceFile)) {

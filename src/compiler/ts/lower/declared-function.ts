@@ -1,6 +1,7 @@
 import type {
   ArrowFunction,
   Node,
+  PropertyName,
   FunctionDeclaration,
   FunctionExpression,
   Identifier,
@@ -9,6 +10,8 @@ import { ModifierFlags } from 'typescript/ast';
 import { isFunctionDeclaration } from 'typescript/ast/is';
 import { getCombinedModifierFlags } from 'typescript/ast/utils';
 import { stageCallOfFunction, type StageCall } from '../stage-call.js';
+import { declaredNameOf } from '../syntax/declared-name.js';
+import { fieldOf, isFieldFunction } from '../structs/field-function.js';
 
 export type DeclaredFunction = FunctionDeclaration | FunctionExpression | ArrowFunction;
 
@@ -29,3 +32,9 @@ export const isExportedFunction = (fn: DeclaredFunction): boolean =>
 
 export const declarationSiteOf = (fn: DeclaredFunction): Node =>
   isFunctionDeclaration(fn) ? fn : stageCallHolding(fn).statement;
+
+export function writtenNameOf(node: Node | undefined): PropertyName | undefined {
+  if (node === undefined) return undefined;
+  if (isFieldFunction(node)) return fieldOf(node).name;
+  return stageCallOfFunction(node)?.declaration.name ?? declaredNameOf(node);
+}

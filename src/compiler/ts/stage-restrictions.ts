@@ -15,6 +15,7 @@ import { sameFile, writtenText } from './context.js';
 import { calleeNamesOf } from './function-call-graph.js';
 import { checkVertexReadsWritten } from './storage-access.js';
 import { declaredNameOf } from './syntax/declared-name.js';
+import { writtenNameOf } from './lower/declared-function.js';
 
 type RenderStage = 'vertex' | 'fragment';
 export const workgroupStageMessage = (name: string, stage: RenderStage): string =>
@@ -203,7 +204,7 @@ function checkFragmentOnlyOps(
   }
   for (const entry of funcs) {
     if (entry.stage !== 'vertex' && entry.stage !== 'compute') continue;
-    const anchor = declaredNameOf(nodeByName.get(entry.name));
+    const anchor = writtenNameOf(nodeByName.get(entry.name));
     if (anchor === undefined) continue;
     const seen = new Set<string>([entry.name]);
     const queue: string[] = [entry.name];

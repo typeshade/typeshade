@@ -18,7 +18,7 @@ import {
   logicalTypeKey as typeKey,
 } from '../optional.js';
 import { pushDiag } from './push-diag.js';
-import { declaredNameOf } from '../syntax/declared-name.js';
+import { writtenNameOf } from './declared-function.js';
 
 export function closeFallThrough(
   body: Stmt[],
@@ -47,7 +47,7 @@ export function closeFallThrough(
     pushDiag(
       diagnostics,
       sourceFile,
-      node.type ?? declaredNameOf(node) ?? node,
+      node.type ?? writtenNameOf(node) ?? node,
       `Function "${name}" returns ${authorTypeText(result)} ${FALL_THROUGH_TAIL}`,
       TS_CODES.RETURN_SHAPE,
     );

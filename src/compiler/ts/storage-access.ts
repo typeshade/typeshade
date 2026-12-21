@@ -10,7 +10,7 @@ import type { CompileTsSourceResult } from './source-file.js';
 import type { DeclaredSymbol } from './symbols.js';
 import { settleUseInference } from './use-inference.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
-import { declaredNameOf } from './syntax/declared-name.js';
+import { writtenNameOf } from './lower/declared-function.js';
 
 type StorageAccess = 'read' | 'read_write';
 
@@ -136,7 +136,7 @@ export function checkVertexReadsWritten(
   const module = moduleOf(funcs, bindings);
   const writes = fnWrites(module);
   for (const entry of funcs.filter((f) => stageOf(f) === 'vertex')) {
-    const anchor = declaredNameOf(nodeByName.get(entry.name));
+    const anchor = writtenNameOf(nodeByName.get(entry.name));
     if (anchor === undefined) continue;
     const own = writes.get(entry.name) ?? new Set<string>();
     for (const name of reachFrom(module, [entry]).bindings) {
