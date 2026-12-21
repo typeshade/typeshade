@@ -63,7 +63,7 @@ export const FUNCTION_DOCS: Readonly<Record<string, string>> = {
   pack4x8unorm:
     'Packs the `vec4` `e` of values in [0, 1] into the four bytes of a `u32`, component 0 in the low byte. Hand-inlined on GLSL ES 3.00, which has no `packUnorm4x8` (that is ES 3.10).',
   atomicCompareExchangeWeak:
-    'Stores `value` into `location` only when `location` holds `compare`, as one indivisible step. Answers a struct: `old_value` is what `location` held before the call and `exchanged` says whether the store happened. WGSL gives that struct no writable name, so bind the result with `const` and read its fields.',
+    'Stores `value` into `location` only when `location` holds `compare`, as one indivisible step, but the store can fail even then. Answers a struct: `old_value` is what `location` held before the call and `exchanged` says whether the store happened, so read `exchanged`. WGSL gives that struct no writable name, so bind the result with `const` and read its fields.',
   textureBarrier:
     'Holds every invocation of the workgroup until all have arrived, ordering their writes to the TEXTURE address space. A statement, in a compute entry or a function it calls, in uniform control flow; not supported yet on the WebGL2 tier, where an entry that reaches a texture does not run as the pass program (Rule 8.24). Part of the `readonly_and_readwrite_storage_textures` WGSL language feature that `reflect().requiredLanguageFeatures` reports.',
   workgroupUniformLoad:
@@ -171,9 +171,9 @@ export const FUNCTION_DOCS: Readonly<Record<string, string>> = {
   textureNumLayers:
     'Returns the number of layers of a `texture_2d_array` or a `texture_cube_array` as a `u32`. A texture with no layers is refused.',
   atomicLoad:
-    'Reads the value of `location`, an `atomic<u32>` or `atomic<i32>` in a read-write storage binding (`atomicLoad(bins[i])`). Compiles to `atomicLoad(&bins[i])` on WGSL; its GLSL lowering is not supported yet (Rule 10.5), so a module using it emits WGSL alone. The CPU oracle runs invocations in order and reads the location.',
+    'Reads the value of `location`, an `atomic<u32>` or `atomic<i32>` in a workgroup variable or a read-write storage binding (`atomicLoad(bins[i])`). Compiles to `atomicLoad(&bins[i])` on WGSL; its GLSL lowering is not supported yet (Rule 10.5), so a module using it emits WGSL alone. The CPU oracle runs invocations in order and reads the location.',
   atomicStore:
-    'Writes `value` to `location`, an atomic in a read-write storage binding (`atomicStore(bins[i], 0)`); returns nothing. Compiles to `atomicStore(&bins[i], v)` on WGSL; the GLSL lowering in a render entry is not supported yet (Rule 10.5), and a `@compute` entry that reaches no texture runs on WebGL2 as its pass program (Rule 8.24, Rule 11.8).',
+    'Writes `value` to `location`, an atomic in a workgroup variable or a read-write storage binding (`atomicStore(bins[i], 0)`); returns nothing. Compiles to `atomicStore(&bins[i], v)` on WGSL; the GLSL lowering in a render entry is not supported yet (Rule 10.5), and a `@compute` entry that reaches no texture runs on WebGL2 as its pass program (Rule 8.24, Rule 11.8).',
   atomicStoreMax:
     'Stores the larger of the `atomic<vec2u>` `location` and `value` (`atomicStoreMax(vis[i], vec2u(low, high))`), comparing `(y << 32) | x` as an unsigned 64-bit number; returns nothing. The result does not depend on the order of the invocations. Compiles to `atomicStoreMax(&vis[i], v)` under `enable atomic_vec2u_min_max;`, which the type turns on; it runs on WebGPU where the device has the `atomic-vec2u-min-max` feature and on the CPU tier; a device without the feature, and WebGL2, are not supported yet (change 0194).',
   atomicStoreMin:
