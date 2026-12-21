@@ -36,9 +36,9 @@ describe('the hover and signature help of a call of a texture function', () => {
     expect(tagLines(halves.hover('textureSampleLevel(atlas'))).toEqual([
       '*@param* `texture` — The 2D array float texture to sample.',
       '*@param* `sampler` — The sampler that sets the filtering and the address mode.',
-      '*@param* `coords` — The normalized texture coordinate, a `vec2` with each component in 0 to 1.',
+      '*@param* `coords` — The normalized texture coordinate, a `vec2`. 0 to 1 spans the texture. The address mode of the sampler handles values outside that range.',
       '*@param* `array_index` — The zero-based layer to read, a whole number.',
-      '*@param* `level` — The mip level to sample, an `f32`. A fraction blends two levels.',
+      '*@param* `level` — The mip level to sample, an `f32`. With a linear mipmap filter, a fraction blends two levels.',
       '*@returns* — The filtered texel as a `vec4`: red, green, blue and alpha.',
     ]);
   });
@@ -46,7 +46,7 @@ describe('the hover and signature help of a call of a texture function', () => {
   it('shows the texts of the form of textureLoad', () => {
     expect(tagLines(halves.hover('textureLoad(tex'))).toEqual([
       '*@param* `texture` — The 2D texture to read. Its element type picks the result type.',
-      '*@param* `coords` — The texel position, a `vec2i` or `vec2u`, counted in whole texels from the corner.',
+      '*@param* `coords` — The texel position, a `vec2i` or `vec2u`, zero-based, counted in whole texels.',
       '*@param* `level` — The mip level to read, an `i32` or `u32`. Level 0 is the largest.',
       '*@returns* — The texel at `coords` as a `vec4`, `vec4i` or `vec4u`, by the element type `E`.',
     ]);
@@ -55,8 +55,8 @@ describe('the hover and signature help of a call of a texture function', () => {
   it('shows the texts of textureStore, which returns nothing', () => {
     expect(tagLines(halves.hover('textureStore(out'))).toEqual([
       '*@param* `texture` — The storage texture to write. It is bound with the access mode `"write"` or `"read_write"`.',
-      '*@param* `coords` — The texel position, a `vec2i` or `vec2u`, counted in whole texels from the corner.',
-      '*@param* `value` — The texel to store. Its type follows the format `F`: `vec4u` for a `uint` format, `vec4i` for a `sint` format, else `vec4`.',
+      '*@param* `coords` — The texel position, a `vec2i` or `vec2u`, zero-based, counted in whole texels.',
+      '*@param* `value` — The texel to store. Its type follows the format `F`: `vec4u` for a `"…uint"` format, `vec4i` for a `"…sint"` format, else `vec4`.',
     ]);
   });
 
@@ -70,9 +70,9 @@ describe('the hover and signature help of a call of a texture function', () => {
     expect(item?.parameters.map((p) => p.documentation)).toEqual([
       'The 2D array float texture to sample.',
       'The sampler that sets the filtering and the address mode.',
-      'The normalized texture coordinate, a `vec2` with each component in 0 to 1.',
+      'The normalized texture coordinate, a `vec2`. 0 to 1 spans the texture. The address mode of the sampler handles values outside that range.',
       'The zero-based layer to read, a whole number.',
-      'The mip level to sample, an `f32`. A fraction blends two levels.',
+      'The mip level to sample, an `f32`. With a linear mipmap filter, a fraction blends two levels.',
     ]);
   });
 });

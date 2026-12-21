@@ -3,7 +3,8 @@ import * as p from './parts.js';
 import { key } from './parts.js';
 
 const SIZE_2D = 'The width and height in texels, a `vec2u`.';
-const BASE_LEVEL = ' It is the size of the mip level `level`.';
+const BASE_LEVEL =
+  ' It is the size of the mip level `level`, or of level 0 when `level` is left out.';
 const LAYERS = 'The count of layers, a `u32`.';
 
 export const QUERY_FORM_TEXTS: FormTexts = {
@@ -38,7 +39,9 @@ export const QUERY_FORM_TEXTS: FormTexts = {
     'number',
   )]: {
     params: ['The depth texture to measure.', p.DIM_LEVEL],
-    returns: 'The width and height in texels, a `vec2u`.' + BASE_LEVEL,
+    returns:
+      'The width and height in texels, a `vec2u`. On a cube texture it is the size of one face.' +
+      BASE_LEVEL,
   },
   [key('textureDimensions', 'texture_storage_2d<F, A> | texture_storage_2d_array<F, A>')]: {
     typeParams: p.STORAGE_TYPE_PARAMS,

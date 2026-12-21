@@ -4,9 +4,9 @@ import { key } from './parts.js';
 
 const BIAS = 'The offset added to the implicit level of detail, an `f32`.';
 const DDX = (width: string): string =>
-  `The gradient of \`coords\` along screen x, a \`${width}\`. It picks the mip level.`;
+  `The gradient of \`coords\` along screen x, a \`${width}\`. With \`ddy\`, it sets the level of detail.`;
 const DDY = (width: string): string =>
-  `The gradient of \`coords\` along screen y, a \`${width}\`. It picks the mip level.`;
+  `The gradient of \`coords\` along screen y, a \`${width}\`. With \`ddx\`, it sets the level of detail.`;
 
 export const SAMPLE_FORM_TEXTS: FormTexts = {
   [key('textureSample', 'texture_2d<f32>', 'sampler', 'vec2')]: {

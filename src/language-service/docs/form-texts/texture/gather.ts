@@ -3,9 +3,9 @@ import * as p from './parts.js';
 import { key } from './parts.js';
 
 const COMPONENT =
-  'The channel to read: 0 for red, 1 for green, 2 for blue, 3 for alpha. Write it as a literal in the call.';
+  'The channel to read: 0 for red, 1 for green, 2 for blue, 3 for alpha. Write it as a constant in the call.';
 const RETURNS =
-  'A `vec4` of the chosen channel of the four texels, one for each texel. Its type is `vec4`, `vec4i` or `vec4u`, by the element type `E`.';
+  'The chosen channel of the four texels, a `vec4`, `vec4i` or `vec4u` by the element type `E`.';
 const COLOR_2D = 'The 2D texture to read. Its element type picks the result type.';
 const COLOR_2D_ARRAY = 'The 2D array texture to read. Its element type picks the result type.';
 const COLOR_CUBE = 'The cube texture to read. Its element type picks the result type.';

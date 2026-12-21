@@ -5,7 +5,7 @@ import { key } from './parts.js';
 const TYPE_PARAMS = p.ELEMENT_TYPE_PARAMS;
 const TEXEL = 'The texel at `coords` as a `vec4`, `vec4i` or `vec4u`, by the element type `E`.';
 const STORAGE_TEXEL =
-  'The texel at `coords`. Its type follows the format `F`: `vec4u` for a `uint` format, `vec4i` for a `sint` format, else `vec4`.';
+  'The texel at `coords`. Its type follows the format `F`: `vec4u` for a `"…uint"` format, `vec4i` for a `"…sint"` format, else `vec4`.';
 const SAMPLED_2D = 'The 2D texture to read. Its element type picks the result type.';
 const SAMPLED_2D_ARRAY = 'The 2D array texture to read. Its element type picks the result type.';
 const SAMPLED_3D = 'The 3D texture to read. Its element type picks the result type.';
@@ -16,7 +16,7 @@ const STORAGE =
 const STORAGE_WRITE =
   'The storage texture to write. It is bound with the access mode `"write"` or `"read_write"`.';
 const STORED_VALUE =
-  'The texel to store. Its type follows the format `F`: `vec4u` for a `uint` format, `vec4i` for a `sint` format, else `vec4`.';
+  'The texel to store. Its type follows the format `F`: `vec4u` for a `"…uint"` format, `vec4i` for a `"…sint"` format, else `vec4`.';
 
 export const LOAD_STORE_FORM_TEXTS: FormTexts = {
   [key('textureLoad', 'texture_2d<E>', 'TexelCoord2', 'number')]: {
@@ -49,12 +49,12 @@ export const LOAD_STORE_FORM_TEXTS: FormTexts = {
     returns: 'The depth of the sample at `coords`, an `f32`.',
   },
   [key('textureLoad', 'texture_storage_2d<F, A>', 'TexelCoord2')]: {
-    typeParams: p.STORAGE_TYPE_PARAMS,
+    typeParams: p.LOAD_TYPE_PARAMS,
     params: [STORAGE, p.TEXEL_2D],
     returns: STORAGE_TEXEL,
   },
   [key('textureLoad', 'texture_storage_2d_array<F, A>', 'TexelCoord2', 'number')]: {
-    typeParams: p.STORAGE_TYPE_PARAMS,
+    typeParams: p.LOAD_TYPE_PARAMS,
     params: [
       'The 2D array storage texture to read. It is bound with the access mode `"read"` or `"read_write"`.',
       p.TEXEL_2D,
@@ -63,7 +63,7 @@ export const LOAD_STORE_FORM_TEXTS: FormTexts = {
     returns: STORAGE_TEXEL,
   },
   [key('textureStore', 'texture_storage_2d<F, A>', 'TexelCoord2', 'StorageTexel<F>')]: {
-    typeParams: p.STORAGE_TYPE_PARAMS,
+    typeParams: p.STORE_TYPE_PARAMS,
     params: [STORAGE_WRITE, p.TEXEL_2D, STORED_VALUE],
   },
   [key(
@@ -73,7 +73,7 @@ export const LOAD_STORE_FORM_TEXTS: FormTexts = {
     'number',
     'StorageTexel<F>',
   )]: {
-    typeParams: p.STORAGE_TYPE_PARAMS,
+    typeParams: p.STORE_TYPE_PARAMS,
     params: [
       'The 2D array storage texture to write. It is bound with the access mode `"write"` or `"read_write"`.',
       p.TEXEL_2D,
