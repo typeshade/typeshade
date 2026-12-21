@@ -1,5 +1,6 @@
 import ts from 'typescript';
 import { provenI32Minimum, type Reading } from './reading.js';
+import { calleeAt } from './callee-at.js';
 import { identifiersNamed } from './syntax-lookup.js';
 import { skipParenNodes } from './written-syntax.js';
 
@@ -83,14 +84,95 @@ function bitsOf(
   return c === MINIMUM ? MINIMUM : undefined;
 }
 
+const provesScalarMinimum = (n: ts.Expression, reads: MinimumReads): boolean =>
+  (ts.isIdentifier(n) ||
+    (ts.isCallExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === 'i32')) &&
+  bitsOf(n, reads, 0, false) === MINIMUM;
+
+const I32_VECTOR_TYPE = /^vec[234](<i32>|i)$/;
+
+const i32VectorConstructor = (n: ts.Node, reads: MinimumReads): n is ts.CallExpression =>
+  ts.isCallExpression(n) &&
+  ts.isIdentifier(n.expression) &&
+  reads.declarationOf(n.expression.text, n) === undefined &&
+  calleeAt(n.expression.text, n) === undefined &&
+  I32_VECTOR_TYPE.test(
+    n.expression.text +
+      (n.typeArguments === undefined
+        ? ''
+        : `<${n.typeArguments.map((t) => t.getText()).join(',')}>`),
+  );
+
+const accessChainTop = (id: ts.Identifier): ts.Node => {
+  let n: ts.Node = id;
+  for (let p = n.parent; ; n = p, p = n.parent) {
+    const reaches =
+      ts.isParenthesizedExpression(p) ||
+      ((ts.isPropertyAccessExpression(p) || ts.isElementAccessExpression(p)) && p.expression === n);
+    if (!reaches) return n;
+  }
+};
+
+const storesInto = (id: ts.Identifier): boolean => {
+  const top = accessChainTop(id);
+  const p = top.parent;
+  if (top !== id && isTarget(top, p)) return true;
+  if (
+    (ts.isPrefixUnaryExpression(p) || ts.isPostfixUnaryExpression(p)) &&
+    (p.operator === ts.SyntaxKind.PlusPlusToken || p.operator === ts.SyntaxKind.MinusMinusToken)
+  ) {
+    return true;
+  }
+  if (
+    ts.isBinaryExpression(p) &&
+    p.left === top &&
+    p.operatorToken.kind >= ts.SyntaxKind.FirstCompoundAssignment &&
+    p.operatorToken.kind <= ts.SyntaxKind.LastCompoundAssignment
+  ) {
+    return true;
+  }
+  return (
+    ts.isCallExpression(p) &&
+    p.arguments.includes(top as ts.Expression) &&
+    (!ts.isIdentifier(p.expression) || calleeAt(p.expression.text, p) !== undefined)
+  );
+};
+
+function vectorInitializerOf(id: ts.Identifier, reads: MinimumReads): ts.Expression | undefined {
+  const d = reads.declarationOf(id.text, id);
+  if (
+    d === undefined ||
+    !ts.isVariableDeclaration(d) ||
+    !ts.isIdentifier(d.name) ||
+    reads.reassignedAnywhere(d) ||
+    patternAssigned(d, reads)
+  ) {
+    return undefined;
+  }
+  const written = reads.writtenTypeText(d, id.getSourceFile());
+  if (written !== undefined && !I32_VECTOR_TYPE.test(written.replace(/\s/g, ''))) return undefined;
+  return referencesOf(d, reads).some(storesInto) ? undefined : d.initializer;
+}
+
+function provesVectorMinimum(e: ts.Expression, reads: MinimumReads, depth: number): boolean {
+  const n = skipParenNodes(e);
+  if (depth > DEPTH) return false;
+  if (ts.isIdentifier(n)) {
+    const init = vectorInitializerOf(n, reads);
+    return init !== undefined && provesVectorMinimum(init, reads, depth + 1);
+  }
+  return (
+    i32VectorConstructor(n, reads) &&
+    n.arguments.some(
+      (a) =>
+        provesScalarMinimum(skipParenNodes(a), reads) || provesVectorMinimum(a, reads, depth + 1),
+    )
+  );
+}
+
 export const provesI32Minimum = (arg: ts.Expression, reads: MinimumReads): boolean => {
   const n = skipParenNodes(arg);
-  const inner =
-    ts.isIdentifier(n) ||
-    (ts.isCallExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === 'i32')
-      ? bitsOf(n, reads, 0, false)
-      : undefined;
-  return inner === MINIMUM;
+  return provesScalarMinimum(n, reads) || provesVectorMinimum(n, reads, 0);
 };
 
 const referencesOf = (d: ts.VariableDeclaration, reads: MinimumReads): readonly ts.Identifier[] =>
