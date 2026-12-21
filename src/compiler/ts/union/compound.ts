@@ -1,16 +1,9 @@
 // Implements: Rule 7.10 (docs/language-design.md; traced in reqs/).
 import { SyntaxKind } from 'typescript/ast';
-import type {
-  BinaryExpression,
-  Expression,
-  ExpressionStatement,
-  Node,
-  NumericLiteral,
-  SourceFile,
-} from 'typescript/ast';
+import type { BinaryExpression, Expression, Node, SourceFile } from 'typescript/ast';
 import { createBinaryExpression, createToken } from 'typescript/ast/factory';
 import { withSourceRange } from '../synthesized-range.js';
-import { parseSourceFile } from '../program/source-file.js';
+import { literalOne } from '../syntax/literal-one.js';
 import type { BinOp, Expr, Stmt } from '../../../core/ir/nodes.js';
 import { typeKey } from '../../../core/ir/types.js';
 import type { LoweringScope } from '../context.js';
@@ -35,11 +28,6 @@ const OPERATOR_TOKENS: Readonly<Record<string, ArithmeticToken>> = {
   '*': SyntaxKind.AsteriskToken,
   '/': SyntaxKind.SlashToken,
   '%': SyntaxKind.PercentToken,
-};
-
-const oneWritten = (): NumericLiteral => {
-  const parsed = parseSourceFile('one.ts', '1');
-  return (parsed.statements[0] as ExpressionStatement).expression as NumericLiteral;
 };
 
 export const takesUnionCompound = (target: Expr, bop: BinOp): boolean =>
@@ -68,7 +56,7 @@ export function lowerUnionCompound(
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Stmt | undefined {
-  const binary = equivalentBinary(site, operatorAt, left, bop, right ?? oneWritten());
+  const binary = equivalentBinary(site, operatorAt, left, bop, right ?? literalOne());
   const value = scope.lower.expression(binary, sourceFile, scope, diagnostics);
   if (value === undefined) return undefined;
   const stored =

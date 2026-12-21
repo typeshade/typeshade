@@ -31,7 +31,6 @@ import {
   isShorthandPropertyAssignment,
   isSpreadElement,
 } from 'typescript/ast/is';
-import { createNumericLiteral } from 'typescript/ast/factory';
 import { hasNoWrittenResult, hasNoWrittenType } from '../written-annotation.js';
 
 type Scalar = 'f32' | 'i32' | 'u32';
@@ -325,7 +324,6 @@ export function maskValue(
   return v !== undefined && Number.isInteger(v) && v >= 0 && v <= 0x7fffffff ? v : undefined;
 }
 
-export const ONE = createNumericLiteral(1);
 export const COUNTING_BUILTINS = new Set([
   'countOneBits',
   'countLeadingZeros',

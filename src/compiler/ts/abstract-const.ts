@@ -111,7 +111,6 @@ import {
   ARITH,
   reachedBy,
   COUNTING_BUILTINS,
-  ONE,
   constantValue,
   isBitwise,
   maskValue,
@@ -205,6 +204,7 @@ import { heritageTarget } from './syntax/heritage-target.js';
 import { isCodeSignature } from './syntax/code-signature.js';
 import { memberNameOf } from './syntax/member-name.js';
 import { writtenNameOf } from './syntax/written-name.js';
+import { literalOne } from './syntax/literal-one.js';
 export type { DivisionEditCheck } from './remedies/contracts.js';
 export { checkedEditCompiles, compilingCheckedEdit } from './remedies/validate.js';
 
@@ -2461,7 +2461,9 @@ function storesOf(d: VariableDeclaration, sourceFile: SourceFile): Store[] {
         p.operator === SyntaxKind.PlusPlusToken ? SyntaxKind.PlusToken : SyntaxKind.MinusToken;
       const counter = isForStatement(p.parent) && p.parent.incrementor === p;
       stores.push(
-        counter ? { kind: 'opaque', at: p } : { kind: 'compound', id, op, expr: ONE, at: p },
+        counter
+          ? { kind: 'opaque', at: p }
+          : { kind: 'compound', id, op, expr: literalOne(), at: p },
       );
       continue;
     }

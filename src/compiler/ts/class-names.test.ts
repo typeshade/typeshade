@@ -38,6 +38,7 @@ import {
 } from './class-names/static-this.js';
 import { enclosingClasses, privateOwner } from './class-names/private-owner.js';
 import { holdsFunction, returnsThis } from './class-names/method-shape.js';
+import { memberNameOf } from './syntax/member-name.js';
 
 function parse(text: string): SourceFile {
   return parseSourceFile('a.ts', text);
@@ -54,9 +55,10 @@ function classNamed(file: SourceFile, name: string, nth = 0): ClassDeclaration {
 }
 
 function memberNamed(cls: ClassLikeDeclaration, name: string): ClassElement {
-  return cls.members.find(
-    (m) => m.name !== undefined && isIdentifier(m.name) && m.name.text === name,
-  )!;
+  return cls.members.find((m) => {
+    const written = memberNameOf(m);
+    return written !== undefined && isIdentifier(written) && written.text === name;
+  })!;
 }
 
 function firstOf<T extends Node>(file: Node, test: (n: Node) => n is T): T {
@@ -76,7 +78,7 @@ function methodBody(text: string): Block {
 describe('member names', () => {
   it('writes an identifier or a private name and refuses a quoted or computed one', () => {
     const cls = classNamed(parse('class C { a = 1; #b = 2; "c" = 3; [d] = 4; }'), 'C');
-    const written = cls.members.map((m) => writtenMemberName(m.name!));
+    const written = cls.members.map((m) => writtenMemberName(memberNameOf(m)!));
     expect(written).toEqual(['a', '#b', undefined, undefined]);
   });
 
