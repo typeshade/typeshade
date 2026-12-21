@@ -24,7 +24,6 @@ import {
   BITWISE,
   isShift,
   bitOperands,
-  isTreeSource,
   eachValueChild,
   COMPOUND_BASE,
   integerWrittenLiteral,
@@ -95,6 +94,21 @@ import { heldWraps, readsNegativeAsWgsl } from './abstract-const/held-use.js';
 import { declarationOf } from './abstract-const/declaration-of.js';
 import { reduceReads } from './abstract-const/reduce-reads.js';
 import { nameAt } from './abstract-const/name-at.js';
+import {
+  READING_RESTARTS,
+  TooDeep,
+  freshWalk,
+  numberReading,
+  type ReadingWalk,
+} from './abstract-const/reading-walk.js';
+import { bigLiteralsOf, untypedTreeSource } from './abstract-const/tree-sources.js';
+import {
+  elementSources,
+  elementStore,
+  sharersOf,
+  type ElementReads,
+  type ElementStore,
+} from './abstract-const/element-stores.js';
 import { walkDeclarationOf, type WalkDeclaration } from './abstract-const/walk-declaration.js';
 import { parameterSources } from './abstract-const/parameter-sources.js';
 import { typedNode, untypedConstant } from './abstract-const/typed-node.js';
@@ -2308,6 +2322,7 @@ interface FileTaint {
   readonly groups: Map<ts.Node, readonly ts.VariableDeclaration[]>;
   readonly pulled: Map<ts.Node, ts.Expression[]>;
   readonly pulledU32: Set<ts.Node>;
+  elementReads?: ElementReads;
 }
 
 function accessTainted(
@@ -2359,6 +2374,7 @@ function fileTaint(sourceFile: ts.SourceFile): FileTaint {
   const untypedFields = new Map<string, ts.Node[]>();
   const readByBitOperator = new Set<ts.Node>();
   let bigs: ts.Expression[] | undefined;
+  const elements: ElementStore[] = [];
   const visit = (n: ts.Node): void => {
     for (const operand of untypedTreeSource(n) ? bitOperands(n) : []) {
       const d = ts.isIdentifier(operand) ? declarationAt(operand, sourceFile) : undefined;
@@ -2398,7 +2414,8 @@ function fileTaint(sourceFile: ts.SourceFile): FileTaint {
     }
     const p = ts.isParameter(n) && ts.isIdentifier(n.name) ? n : undefined;
     const sources = p === undefined ? 'declared' : parameterSources(p, sourceFile);
-    if (sources === 'escapes') vars.push({ d: p!, exprs: (bigs ??= bigLiteralsOf(sourceFile)) });
+    if (sources === 'escapes')
+      vars.push({ d: p!, exprs: [...(bigs ??= bigLiteralsOf(sourceFile))] });
     if (Array.isArray(sources)) {
       const stored = storesOf(p!, sourceFile).flatMap((x) => x.expr ?? []);
       vars.push({ d: p!, exprs: [...sources, ...stored] });
@@ -2483,9 +2500,17 @@ function fileTaint(sourceFile: ts.SourceFile): FileTaint {
       if (list === undefined) loose.set(name, [value]);
       else list.push(value);
     }
+    const element = elementStore(n, (id) => declarationAt(id, sourceFile));
+    if (element !== undefined) elements.push(element);
     ts.forEachChild(n, visit);
   };
   visit(sourceFile);
+  const byDeclaration = new Map(vars.map((v) => [v.d as ts.Node, v.exprs]));
+  const sharers = sharersOf(vars, (id) => declarationAt(id, sourceFile));
+  taint.elementReads = { stores: elements, sharers };
+  for (const e of elements) {
+    for (const d of sharers(declarationAt(e.root, sourceFile))) byDeclaration.get(d)?.push(e.expr);
+  }
   const reaches = (e: ts.Node): boolean => {
     if (untypedTreeSource(e)) return true;
     if (writtenConversion(e)) return false;
@@ -2658,19 +2683,6 @@ function fileTaint(sourceFile: ts.SourceFile): FileTaint {
   return taint;
 }
 
-function bigLiteralsOf(sourceFile: ts.SourceFile): ts.Expression[] {
-  const out: ts.Expression[] = [];
-  const visit = (n: ts.Node): void => {
-    if (untypedTreeSource(n)) out.push(n as ts.Expression);
-    ts.forEachChild(n, visit);
-  };
-  visit(sourceFile);
-  return out;
-}
-
-const untypedTreeSource = (n: ts.Node): boolean =>
-  isTreeSource(n, (e) => typedNode(e) || ts.isElementAccessExpression(e));
-
 function taintedNode(node: ts.Node, sourceFile: ts.SourceFile): boolean {
   const memo = readingMemo(sourceFile);
   const known = memo.tainted.get(node);
@@ -2693,20 +2705,6 @@ function taintedNode(node: ts.Node, sourceFile: ts.SourceFile): boolean {
   return result;
 }
 
-interface ReadingWalk {
-  readonly stack: Set<ts.Node>;
-  readonly assumed: Set<ts.Node>;
-  steps: number;
-  readonly pending: Map<ts.Node, Reading[]>;
-  deps: Set<ts.Node | 'cut' | 'steps'>;
-  bootstrap: boolean;
-}
-
-class TooDeep {
-  constructor(readonly node: ts.Expression) {}
-}
-const READING_RESTARTS = 256;
-
 export function readingsFrom(node: ts.Expression): Reading[] {
   const sourceFile = node.getSourceFile();
   if (!taintedNode(skipParenNodes(node), sourceFile)) return [];
@@ -2725,20 +2723,6 @@ export function readingsFrom(node: ts.Expression): Reading[] {
   }
   return [UNPROVEN];
 }
-
-function freshWalk(): ReadingWalk {
-  const deps = new Set<ts.Node | 'cut' | 'steps'>();
-  return {
-    stack: new Set(),
-    assumed: new Set(),
-    steps: 0,
-    pending: new Map(),
-    deps,
-    bootstrap: false,
-  };
-}
-
-const numberReading = (x: number): Reading => ({ u32: x, ts: x, tree: false, picks: [] });
 
 function readingsOfNode(e: ts.Expression, sourceFile: ts.SourceFile, w: ReadingWalk): Reading[] {
   const n = skipParenNodes(e);
@@ -3004,6 +2988,19 @@ function readingsAt(n: ts.Expression, sourceFile: ts.SourceFile, w: ReadingWalk)
     if (!ts.isBlock(f.body)) return unpicked(arms([f.body]));
     return unpicked(arms(returnsOf(f.body)));
   }
+  const reads = ts.isElementAccessExpression(n) ? fileTaint(sourceFile).elementReads : undefined;
+  const stored = (d: ts.VariableDeclaration) =>
+    storesOf(d, sourceFile).map((x) => (x.kind === 'value' ? x.expr : undefined));
+  const element =
+    reads &&
+    elementSources(
+      n as ts.ElementAccessExpression,
+      reads,
+      (id) => declarationAt(id, sourceFile),
+      stored,
+    );
+  if (element !== undefined)
+    return unpicked([...arms(element.values), ...(element.opaque ? unproven() : [])]);
   const member =
     ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression)
       ? { access: n.expression, getter: false }
