@@ -1759,7 +1759,7 @@ export function lowerFunctionDeclaration(
   return stub;
 }
 
-export function functionScope(
+function functionScope(
   stub: FuncDecl,
   callees: Map<string, FuncDecl>,
   consts: readonly ScopedConst[],
@@ -1843,7 +1843,7 @@ export function functionScope(
   return scope;
 }
 
-export function lowerParamDefaults(
+function lowerParamDefaults(
   stub: FuncDecl,
   sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
