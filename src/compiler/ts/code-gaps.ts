@@ -56,4 +56,11 @@ export const CODE_GAPS: readonly CodeGap[] = [
       'retired by change 0142 (VALUE_ARRAY_WRITE_LOST): TS8080 was the refused write to an array parameter that no `return` carries back ' +
       "(change 0138, Amendment A15); change 0142 makes an array parameter the caller's object, so such a write is the program's meaning and no refusal has a true text",
   },
+  {
+    from: 8081,
+    to: 8081,
+    why:
+      'reserved by change 0198 (TypeScript 7, the wasm init sentences), whose implementation is not on main; ' +
+      'the change that declares TS8081 removes this entry',
+  },
 ];

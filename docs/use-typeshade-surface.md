@@ -3397,6 +3397,16 @@ value every call sees. In a shader each invocation has its own copy, and nothing
 writes to it reaches another. Memory the invocations of one workgroup share is `workgroup<T>`;
 memory every invocation shares is a `storage` binding.
 
+**A write that nothing keeps.** A variable that an entry reads, and that is written only in
+functions that no entry calls, is a `TS8082` warning on each write (Rule 12.3, OD-13): the host
+calls such a function by itself, so the value it writes is gone before an entry runs. The program
+still compiles, and the emit is the same. For `time` written in `setTime` and read in `fs`, it
+says `time is written in setTime, which no entry calls, and an entry reads it: a top-level let is
+per invocation, so the write never reaches fs or a later call. Pass the value from the host
+instead: declare const time: uniform<f32>, and give it at the call.` A static field that code
+writes is such a variable too (§26). The warning does not apply to `workgroup<T>`, to a variable
+that no entry reads, or when an entry, or a function it calls, also writes the variable.
+
 **What is refused.** A `let` with neither a type nor an initializer, a list without an array
 type, a resource type without `declare` (`let x: storage<array<f32>>` is a binding that lost
 its `declare`), a non-constant initializer, an initializer of another type, and a type the

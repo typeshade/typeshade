@@ -14,6 +14,7 @@ import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { sameFile, writtenText } from './context.js';
 import { calleeNamesOf } from './function-call-graph.js';
 import { checkVertexReadsWritten } from './storage-access.js';
+import { warnLostWrites } from './lost-writes.js';
 
 type RenderStage = 'vertex' | 'fragment';
 export const workgroupStageMessage = (name: string, stage: RenderStage): string =>
@@ -250,4 +251,5 @@ export function checkEntryStageUses(
   checkFragmentOnlyOps(funcs, nodes, sourceFile, diagnostics);
   checkVertexReadsWritten(funcs, bindings, nodes, sourceFile, diagnostics);
   checkComputeOnlyUses(funcs, vars, nodes, sourceFile, diagnostics);
+  warnLostWrites(funcs, vars, nodes, sourceFile, diagnostics);
 }
