@@ -1,3 +1,4 @@
+import { formatAs, REPOSITORY_ROOT } from '../../../scripts/format-text.js';
 import { parseArguments, type MoveOptions } from '../../../scripts/move-declarations/arguments.js';
 import { planMove, type MovePlan } from '../../../scripts/move-declarations/plan.js';
 import { Refusal } from '../../../scripts/move-declarations/refusal.js';
@@ -11,14 +12,7 @@ export const memoryWorkspace = (files: Record<string, string>): Workspace => {
     root: FIXTURE_ROOT,
     base: texts,
     readWorking: (path) => texts.get(path),
-    formatOptions: async () => ({
-      semi: true,
-      singleQuote: true,
-      trailingComma: 'all',
-      printWidth: 100,
-      tabWidth: 2,
-      arrowParens: 'always',
-    }),
+    format: (path, text) => formatAs(path, text, REPOSITORY_ROOT),
   };
 };
 

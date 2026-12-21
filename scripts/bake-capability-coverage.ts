@@ -44,7 +44,7 @@
 
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
-import { format as prettierFormat, resolveConfig } from 'prettier';
+import { formatAs } from './format-text.js';
 import {
   COVERAGE_ROWS,
   ESCAPE_HATCHES,
@@ -999,8 +999,8 @@ function gapRegister(rows: readonly Row[]): string[] {
   return out;
 }
 
-/** The generated document. It is not run through Prettier: docs/capability-coverage.md is in
- *  .prettierignore, its tables have one line per row with no padding, and the coverage test compares
+/** The generated document. It is not run through `bun fmt`: docs/capability-coverage.md is in
+ *  the `ignorePatterns` of bunfig.toml, its tables have one line per row with no padding, and the coverage test compares
  *  this text byte for byte. */
 export function render(
   rows: readonly Row[],
@@ -1055,12 +1055,11 @@ export function renderAppendix(rows: readonly Row[]): string {
   ].join('\n');
 }
 
-/** Prettier with the repository's configuration for the file the text is written to. It formats the
- *  Appendix C block of the design document, which is not in .prettierignore; the generated table is
+/** `bun fmt` with the repository's configuration for the file the text is written to. It formats the
+ *  Appendix C block of the design document, which is not in the `ignorePatterns` of bunfig.toml; the generated table is
  *  not formatted (see `render`). */
-export async function format(text: string, file: string = DESIGN): Promise<string> {
-  const config = (await resolveConfig(join(ROOT, file))) ?? {};
-  return prettierFormat(text, { ...config, parser: 'markdown' });
+export function formatAppendix(text: string, file: string = DESIGN): string {
+  return formatAs(file, text, ROOT);
 }
 
 /** The design document with the lines between its two markers replaced. The markers stay byte for byte. */
@@ -1110,7 +1109,7 @@ async function main(args: readonly string[]): Promise<number> {
   const sources = readSources(ROOT);
   const ctx = loadContext(ROOT);
   const doc = render(COVERAGE_ROWS, sources, PINNED);
-  const block = await format(renderAppendix(COVERAGE_ROWS), DESIGN);
+  const block = formatAppendix(renderAppendix(COVERAGE_ROWS), DESIGN);
   const design = spliceAppendix(read(ROOT, DESIGN), block);
 
   console.log(`capability coverage: ${COVERAGE_ROWS.length} rows, ${sources.length} source keys`);

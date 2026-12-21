@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { format, resolveConfig } from 'prettier';
+import { formatAs, REPOSITORY_ROOT } from './format-text.js';
 import { GALLERY_DIR, SHADE_EXT } from '../examples/_example-file.js';
 import { readGroups, readManifest } from '../examples/_manifest.js';
 import { discoverExamples, type DiscoveredExample } from '../examples/_scan.js';
@@ -29,7 +29,7 @@ function orderedEntries(): readonly DiscoveredExample[] {
   );
 }
 
-export async function renderRootIndex(): Promise<string> {
+export function renderRootIndex(): string {
   const entries = orderedEntries();
   const imports = entries
     .map((e) => `import { ${e.exportName} } from '${e.importPath}';`)
@@ -68,7 +68,7 @@ export const examples: readonly ShaderExample[] = [
 ${names}
 ];
 `;
-  return format(text, { ...(await resolveConfig(ROOT_INDEX)), filepath: ROOT_INDEX });
+  return formatAs(ROOT_INDEX, text, REPOSITORY_ROOT);
 }
 
 /** The ids of the gallery directories (change 0145, amendment A2), each checked: it holds the
@@ -89,17 +89,17 @@ export function checkGallery(): readonly string[] {
   return dirs;
 }
 
-export async function renderAllIndexes(): Promise<ReadonlyMap<string, string>> {
+export function renderAllIndexes(): ReadonlyMap<string, string> {
   checkGallery();
   return new Map([
-    [ROOT_INDEX, await renderRootIndex()],
-    [HOSTS_INDEX, await renderHostRegistry()],
-    [PATH_INDEX, await renderPathRegistry()],
+    [ROOT_INDEX, renderRootIndex()],
+    [HOSTS_INDEX, renderHostRegistry()],
+    [PATH_INDEX, renderPathRegistry()],
   ]);
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  for (const [file, text] of await renderAllIndexes()) {
+  for (const [file, text] of renderAllIndexes()) {
     writeFileSync(file, text);
     console.log(`wrote ${file}`);
   }
