@@ -138,7 +138,7 @@ const result = compile(source);
 - After an internal failure of the wasm build, only the failing `compile()` reports `TS8081`, and the compiler starts again by itself from the kept module. In a Worker, on Node and on Bun the next `compile()` runs. On a browser main thread the start runs in the background: until `await initCompiler()` resolves, `compile()` reports `TS8081` "The compiler stopped after an internal failure, and it starts again."
 - A source that nests too deeply overflows the stack of the wasm build: in Node, about 1000 `else if` branches or 500 nested parentheses. It gets `TS8081` "The source nests too deeply for the wasm build of the compiler. Shorten the nesting." The next source compiles.
 - On Bun, or on Node without the platform package, a missing or wrong wasm build gives `TS8081` "This host has no native TypeScript binary, and the TypeScript wasm build could not start." with the reason.
-- `isTypeshadeSource`, `hasUseTypeshadeDirective` and `findUseTypeshadeDirective` return no diagnostics. Before the init they throw an `Error` with the `TS8081` sentence and `code: 'TS8081'`. `hostFace` and `checkDocuments` report `TS8081` in their diagnostics.
+- `isTypeshadeSource`, `hasUseTypeshadeDirective` and `findUseTypeshadeDirective` read the directive with the TypeScript scanner, so they answer before the init. `hostFace` and `checkDocuments` report `TS8081` in their diagnostics.
 
 ## Language example
 

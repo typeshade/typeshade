@@ -1029,7 +1029,7 @@ src/compiler/ts/compile.ts#CompileResult  interface  { console?: ConsoleLog; det
 src/compiler/ts/compile.ts#compile  function  (source: string, options?: CompileOptions) => CompileResult
 src/compiler/ts/diagnostic.ts#TsCompilerDiagnostic  interface  { category: "error" | "message" | "warning"; character: number; code?: string; endCharacter: number; endLine: number; fileName: string; length: number; line: number; message: string; start: number }
 src/compiler/ts/directive-statement.ts#USE_TYPESHADE  const  "use typeshade"
-src/compiler/ts/directive.ts#findUseTypeshadeDirective  function  (text: string, fileName: string) => TextSpan
+src/compiler/ts/directive.ts#findUseTypeshadeDirective  function  (text: string, _fileName: string) => TextSpan
 src/compiler/ts/directive.ts#hasUseTypeshadeDirective  function  (text: string, fileName: string) => boolean
 src/compiler/ts/directive.ts#isUseTypeshadeDirective  function  (text: string, span: TextSpan) => boolean
 src/compiler/ts/foreign-names.ts#FOREIGN_NAMES  const  Readonly<Record<string, ForeignName>>

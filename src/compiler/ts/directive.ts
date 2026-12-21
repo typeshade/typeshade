@@ -1,25 +1,26 @@
-import { ScriptKind } from 'typescript/ast';
 import type { TextSpan } from '../../core/text-span.js';
-import { parseSourceFile } from './program/source-file.js';
-import { directiveStatementOf, isDirectiveStatement } from './directive-statement.js';
+import { directiveSpans } from './directive-scan.js';
 
 const BYTE_ORDER_MARK = '\uFEFF';
 
+function spansIn(text: string): TextSpan[] {
+  const markLength = text.startsWith(BYTE_ORDER_MARK) ? BYTE_ORDER_MARK.length : 0;
+  return directiveSpans(text.slice(markLength)).map((span) => ({
+    start: span.start + markLength,
+    length: span.length,
+  }));
+}
+
 /**
- * Parse `text` as the file `fileName` and return the span of its first top-level
+ * Read `text` as a TypeScript file and return the span of its first top-level
  * `"use typeshade";` statement, or `undefined` if none is present.
  *
  * Only top-level statements are examined (no nested scopes). Single- and double-quoted
  * string literals count; template literals and concatenations do not. The span is in `text`,
- * a leading byte order mark included.
+ * a leading byte order mark included. The TypeScript scanner reads it, so it needs no compiler.
  */
-export function findUseTypeshadeDirective(text: string, fileName: string): TextSpan | undefined {
-  const markLength = text.startsWith(BYTE_ORDER_MARK) ? BYTE_ORDER_MARK.length : 0;
-  const sourceFile = parseSourceFile(fileName, text.slice(markLength), ScriptKind.TS);
-  const statement = directiveStatementOf(sourceFile);
-  if (statement === undefined) return undefined;
-  const start = statement.getStart(sourceFile);
-  return { start: start + markLength, length: statement.getEnd() - start };
+export function findUseTypeshadeDirective(text: string, _fileName: string): TextSpan | undefined {
+  return spansIn(text)[0];
 }
 
 /**
@@ -35,14 +36,5 @@ export function hasUseTypeshadeDirective(text: string, fileName: string): boolea
  * at exactly `span` (a span `findUseTypeshadeDirective` returned).
  */
 export function isUseTypeshadeDirective(text: string, span: TextSpan): boolean {
-  const markLength = text.startsWith(BYTE_ORDER_MARK) ? BYTE_ORDER_MARK.length : 0;
-  const sourceFile = parseSourceFile('directive.ts', text.slice(markLength), ScriptKind.TS);
-  return sourceFile.statements.some((statement) => {
-    const start = statement.getStart(sourceFile);
-    return (
-      isDirectiveStatement(statement) &&
-      start + markLength === span.start &&
-      statement.getEnd() - start === span.length
-    );
-  });
+  return spansIn(text).some((found) => found.start === span.start && found.length === span.length);
 }

@@ -7,8 +7,7 @@ import { initCompiler } from '../../wasm.js';
 import { compile } from './compile.js';
 import { replaceCompilerHost, type WasmOnDisk } from './program/compiler-host.js';
 import { resetCompilerTransport } from './program/init-compiler.js';
-import { findUseTypeshadeDirective, hasUseTypeshadeDirective } from './directive.js';
-import { compileTsSource, isTypeshadeSource } from './source-file.js';
+import { compileTsSource } from './source-file.js';
 
 const WASM_PATH = createRequire(import.meta.url).resolve(
   '@typescript/typescript-wasip1-wasm/lib/tsc.wasm',
@@ -66,17 +65,6 @@ describe('compile() before initCompiler() in a host with no native binary (TS808
       `TS8081 typeshade-input.ts ${NOT_INITIALIZED}`,
     ]);
     expect(result.hasDirective).toBe(false);
-  });
-
-  it('makes the directive reads, which return no diagnostics, throw the same sentence', () => {
-    for (const read of [
-      () => isTypeshadeSource(SHADER),
-      () => hasUseTypeshadeDirective(SHADER, 'a.shade.ts'),
-      () => findUseTypeshadeDirective(SHADER, 'a.shade.ts'),
-    ]) {
-      expect(read).toThrow(NOT_INITIALIZED);
-      expect(() => read()).toThrow(expect.objectContaining({ code: 'TS8081' }));
-    }
   });
 
   it('gives no answer from the other requests of the language service', () => {
