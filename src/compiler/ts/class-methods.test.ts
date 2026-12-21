@@ -1,6 +1,6 @@
 // Verifies: Rule 8.10, Rule 2.1, Rule 6.10, Rule 8.13, Rule 8.16 (docs/language-design.md; traced in reqs/).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from './compile.js';
 import { compileTsSource } from './source-file.js';
 import { TS_CODES } from './codes.js';

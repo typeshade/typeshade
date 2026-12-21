@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { boolT, f32T, i32T, type Expr, type Stmt } from '../../../ir/index.js';
 import { bodyHasRaw, mapStmtValue } from './statements.js';
 

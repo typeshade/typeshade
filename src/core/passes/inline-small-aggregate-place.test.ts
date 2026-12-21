@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from '../../compiler/ts/compile.js';
 import type { ModuleDecl } from '../ir/index.js';
 import type { CpuValue } from '../cpu-runtime/values.js';

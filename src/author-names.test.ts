@@ -35,7 +35,7 @@
 //   bun run bake:author-names
 // — and commit the diff. An added name also needs its accepted proposal (`names:`).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';

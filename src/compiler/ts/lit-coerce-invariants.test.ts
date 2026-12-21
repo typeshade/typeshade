@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { bothRefuse, bothTake } from '../../testing/both-halves.js';
 
 const fn = (result: string, body: string, params = ''): string =>

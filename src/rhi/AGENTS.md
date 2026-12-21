@@ -34,4 +34,4 @@ Render hardware interface. Score 17: 113 files, own module boundary, distinct do
 
 - Do not write that a tier cannot run a form. Throw a `TypeError` "... is not supported yet on the <tier> tier" and cite the rule (Rule 11.7 or Rule 11.11). The root `AGENTS.md` explains why.
 - Do not read a handle made by another backend.
-- A test that changes shared state restores it in a `finally`. `vitest.config.ts` sets `isolate: false`.
+- A test that changes shared state restores it in a `finally`. `scripts/run-tests.ts` runs the shared group with `--no-isolate`.

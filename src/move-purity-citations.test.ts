@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'bun:test';
 import { checkMove } from '../scripts/move-purity.js';
 import { cleanReport } from '../scripts/move-purity/clean-report.js';
 import { checkCommentRemoval } from '../scripts/move-purity/check-comments.js';

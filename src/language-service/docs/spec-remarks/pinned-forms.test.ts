@@ -1,5 +1,5 @@
 import ts from 'typescript';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { SHADE_DTS } from '../../ambient.js';
 import { flatSignature, parseFunctionSignature } from '../../ambient/declared-function.js';
 import { generatedOverloads } from '../../builtin-signatures.js';

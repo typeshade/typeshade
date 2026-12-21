@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { applied, plan, refusal } from './core/testing/move-declarations-fixtures.js';
 import { checkMove } from '../scripts/move-purity.js';
 
@@ -131,10 +131,10 @@ export function size(w: Widget): number {
     );
     const named = {
       'src/a.ts': PURE,
-      'vitest.config.ts': `export default { include: ['src/b.ts'] };\n`,
+      'bunfig.toml': `[test]\npathIgnorePatterns = ['src/b.ts']\n`,
     };
     expect(await refuseWith(named, 'src/b.ts', 'one')).toContain(
-      'path is named in vitest.config.ts: src/b.ts',
+      'path is named in bunfig.toml: src/b.ts',
     );
   });
 

@@ -1,5 +1,5 @@
 // Verifies: Rule 11.8, Rule 11.11, Rule 11.17 (docs/language-design.md; traced in reqs/).
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'bun:test';
 import { buildInfo } from './build-info.js';
 import { automaticFp64Flavor, deviceInfo, retainAdapter } from './device-info.js';
 

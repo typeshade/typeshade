@@ -1,7 +1,7 @@
 // The late rename of Proposal 0070 (C2): every declaration and every reference kind of the spelling
 // plan, on the IR, with no writer. Names come from the all-kinds factory and from hand-built IR.
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import type { ConstDecl, Expr, FuncDecl, ModuleDecl, Stmt } from '../ir/index.js';
 import { f32T, u32T, vec3fT } from '../ir/index.js';
 import { eachExpr, eachStmtExpr } from '../ir/visit.js';

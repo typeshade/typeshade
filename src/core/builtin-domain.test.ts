@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { OUTSIDE_DOMAIN } from './builtin-domain.js';
 
 const outside = (fn: string, a: number, b = 0): boolean | undefined => OUTSIDE_DOMAIN[fn]?.(a, b);

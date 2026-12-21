@@ -1,6 +1,6 @@
 // Verifies: Rule 10.2, Rule 10.3 (docs/language-design.md; traced in reqs/).
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { requiredCaps, assertCaps } from './required-caps.js';
 import { wgslBackend } from '../backends/wgsl.js';
 import { glslEs300Backend, UnsupportedFeatureError } from '../backends/glsl.js';

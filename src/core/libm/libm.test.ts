@@ -13,7 +13,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { bakeLibm, libmGenerated, libmSource } from '../../../scripts/bake-libm.js';
 import { compileLibmSource } from '../../compiler/ts/libm-source.js';
 import { compile } from '../../compiler/ts/compile.js';
@@ -224,7 +224,7 @@ describe('engine against engine: trig.gate.json', () => {
   });
 
   it('this engine makes the inputs and the results that the file hashes', () => {
-    expect(libmGateRows(TRIG, sha256)).toEqual(file.rows);
+    expect<unknown>(libmGateRows(TRIG, sha256)).toEqual(file.rows);
   });
 
   it('only a NaN or an infinite operand gives a NaN result', () => {

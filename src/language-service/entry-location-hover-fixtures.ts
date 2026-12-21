@@ -1,4 +1,4 @@
-import { expect } from 'vitest';
+import { expect } from 'bun:test';
 import { compile } from '../compiler/ts/compile.js';
 import { reflect } from '../core/reflect.js';
 import { createTypeshadeLanguageService } from './service.js';

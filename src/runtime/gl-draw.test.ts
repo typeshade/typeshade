@@ -12,7 +12,7 @@
 // receives: `calls` logs every call as `name(args)`, with each constant printed by its name, and
 // each object by the name the fake gives it. The journeys hold the same order on a real context.
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile as compileTs } from '../compiler/ts/compile.js';
 import { packModule } from '../compiler/ts/pack.js';
 import { createDevice } from './device.js';

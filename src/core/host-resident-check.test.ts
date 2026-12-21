@@ -8,7 +8,7 @@
 //
 // Verifies: Rule 11.8 (docs/language-design.md; traced in reqs/).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { checkEntryCall } from './host-compute.js';
 import type { ComputeEntry, EntryBinding, Layout } from './host-entry.js';
 import { ResidentArrayState, adopt } from './resident.js';

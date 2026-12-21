@@ -1,10 +1,13 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'bun:test';
+import { mock } from 'bun:test';
+import * as typescriptModule from 'typescript';
+import { createTypeshadeLanguageService } from './service.js';
 
-const counts = vi.hoisted(() => ({ queries: 0 }));
+const counts = { queries: 0 };
 
-vi.mock('typescript', async (importOriginal) => {
-  const actual = await importOriginal<{ default: typeof import('typescript') }>();
-  const create = actual.default.createLanguageService;
+const typescriptReal = { ...typescriptModule } as { default: typeof import('typescript') };
+mock.module('typescript', () => {
+  const create = typescriptReal.default.createLanguageService;
   const counted: typeof create = (...args) => {
     const inner = create(...args);
     const query = inner.getDefinitionAtPosition.bind(inner);
@@ -14,11 +17,11 @@ vi.mock('typescript', async (importOriginal) => {
     };
     return inner;
   };
-  return { ...actual, default: { ...actual.default, createLanguageService: counted } };
+  return {
+    ...typescriptReal,
+    default: { ...typescriptReal.default, createLanguageService: counted },
+  };
 });
-
-vi.resetModules();
-const { createTypeshadeLanguageService } = await import('./service.js');
 
 const fence = (text: string): string => `\`\`\`ts\n${text}\n\`\`\``;
 

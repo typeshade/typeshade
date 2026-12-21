@@ -1,14 +1,16 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'bun:test';
+import { mock } from 'bun:test';
+import * as cpuCodegenModule from '../../core/cpu-codegen.js';
 import { hostFace, type HostExport } from './host-face.js';
 
-const generator = vi.hoisted(() => ({ refused: new Set<string>() }));
+const generator = { refused: new Set<string>() };
 
-vi.mock('../../core/cpu-codegen.js', async (original) => {
-  const real = await original<typeof import('../../core/cpu-codegen.js')>();
+const cpuCodegenReal = { ...cpuCodegenModule };
+mock.module('../../core/cpu-codegen.js', () => {
   return {
-    ...real,
-    generateModuleJs: (...args: Parameters<typeof real.generateModuleJs>) => {
-      const generated = real.generateModuleJs(...args);
+    ...cpuCodegenReal,
+    generateModuleJs: (...args: Parameters<typeof cpuCodegenReal.generateModuleJs>) => {
+      const generated = cpuCodegenReal.generateModuleJs(...args);
       return { ...generated, fallbacks: [...generated.fallbacks, ...generator.refused] };
     },
   };

@@ -1,6 +1,6 @@
 // Verifies: Rule 8.23 (docs/language-design.md; traced in reqs/).
 
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import { bothHalves } from '../../testing/both-halves.js';
 import { callGrowing } from '../../core/host-kernel-made/growing.js';
 import { load, type Loaded } from '../../testing/growing-load.js';
@@ -122,7 +122,8 @@ const run = async (name: string, ...args: unknown[]): Promise<number[]> => [
 describe('a function that takes Route 3 gives the result of a JavaScript run (change 0114, A12, OD-5)', () => {
   for (const p of ALL)
     it(`gives the elements and the order of a JavaScript run of ${p.name}`, async () => {
-      for (const [args, expected] of p.runs) expect(await run(p.name, ...args)).toEqual(expected);
+      for (const [args, expected] of p.runs)
+        expect<unknown>(await run(p.name, ...args)).toEqual(expected);
     });
 
   it('takes both halves for the source it runs', () => {

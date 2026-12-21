@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { hostContentReads } from './host-content-access.js';
 import type { Expr, FuncDecl, ModuleDecl } from '../../core/ir/nodes.js';
 import { f32T, voidT } from '../../core/ir/types.js';

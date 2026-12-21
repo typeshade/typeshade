@@ -5,7 +5,7 @@
 // the shader source are read (`compile()` and the language service), the generated module is
 // imported and run, and `tsc` reads a host program over the view.
 
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'bun:test';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';

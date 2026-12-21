@@ -1,5 +1,5 @@
 // Verifies: Rule 11.13 (docs/language-design.md; traced in reqs/).
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'bun:test';
 
 afterEach(() => vi.resetModules());
 

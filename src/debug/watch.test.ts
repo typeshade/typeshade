@@ -7,7 +7,7 @@
 // diagnostic, not a second opinion; it can call the module's own helpers; and it cannot change
 // the run.
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compileTsSource } from '../compiler/ts/source-file.js';
 import { f32T, type ModuleDecl } from '../core/ir/index.js';
 import { startDebugSession, type DebugSession } from './session.js';

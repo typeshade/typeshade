@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { uniformStruct, ioStruct, structDecl, storageBuffer, builtin, location } from './sot.js';
 import { fn, Var, Let, Switch, matchEnum, enumU32, when, f32, vec2 } from './ir/index.js';
 import { f32T, u32T, vec2fT, vec4fT } from './ir/index.js';

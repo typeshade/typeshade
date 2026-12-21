@@ -1,5 +1,5 @@
 // Verifies: Rule 11.11 (docs/language-design.md; traced in reqs/).
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { CPU_STUBS, cpuStubText, resolveCpuStub } from './vite-cpu-stubs.js';
 
 const DIRECTORY = '/pkg/src/';

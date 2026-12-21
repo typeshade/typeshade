@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile, emitModule } from '../src/index.js';
 import type { ModuleDecl } from '../src/index.js';
 import {

@@ -9,7 +9,7 @@
 //   COMPILE until an entry is written for it. Writing that entry means deciding how many
 //   Exprs the new kind holds, which is the moment the author has to open `visit.ts`.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { f32T, boolT, u32T } from './types.js';
 import type { Expr, Stmt } from './nodes.js';
 import { eachExpr, eachStmtExpr, mapStmtExpr } from './visit.js';

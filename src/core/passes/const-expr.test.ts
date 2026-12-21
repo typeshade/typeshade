@@ -5,7 +5,7 @@
 // block is #578: a float constant that WGSL converts to an integer is a constant too, and a
 // conversion that saturates to 0 is a zero divisor.
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import type { BinOp, ConstDecl, Expr, ModuleDecl, ShaderType, Stmt } from '../ir/index.js';
 import { f32T, i32T, u32T, vec2fT, vec2uT, vec4fT } from '../ir/index.js';
 import { compileModule } from '../oracle.js';

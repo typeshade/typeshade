@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from '../../../src/compiler/ts/compile.js';
 import { createTypeshadeLanguageService } from '../../../src/language-service/service.js';
 import { ALL_CASES } from './cases.js';

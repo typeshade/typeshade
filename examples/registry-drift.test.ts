@@ -16,7 +16,7 @@
 // register it, and it is simply absent — no error, no test, just missing from the site and
 // from every emit sweep that iterates `examples`.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { examples } from './index.js';

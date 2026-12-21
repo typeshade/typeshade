@@ -1,5 +1,5 @@
 import ts from 'typescript';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { writtenStaticFields } from './class-names.js';
 import { privateStaticFields, shadowedStaticFields } from './class-names/static-fields.js';
 

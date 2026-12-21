@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { GL_FIRST_INSTANCE } from '../../core/gl-host-uniforms.js';
 import { firstInstanceOf, setFirstInstance } from './first-instance.js';
 import type { GL } from './types.js';

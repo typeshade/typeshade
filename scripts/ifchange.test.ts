@@ -7,7 +7,7 @@
 // SANITY FIRST (AGENTS.md#gate-discipline): the reader must find the blocks the tree is known to
 // carry, so a marker pattern that stopped matching cannot pass `toEqual([])` below.
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { allBlocks, parseBlocks, parseTarget, staticProblems, unmet, waiver } from './ifchange.js';
 import type { Diff } from './doc-impact.js';
 

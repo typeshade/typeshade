@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { onCpu } from '../../../testing/rhi-case.js';
 import { mipSampleWhileRendering } from './mip-sample-while-rendering.js';
 

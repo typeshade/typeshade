@@ -1,4 +1,6 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'bun:test';
+import { mock } from 'bun:test';
+import * as glComputeModule from '../core/gl-compute.js';
 import { adopt, kernelQueue, ResidentArrayState, residentState } from '../core/resident.js';
 import { CallWords } from './program.js';
 import { array } from '../runtime.js';
@@ -37,9 +39,10 @@ const ODD_STRIDE = {
   ),
 };
 
-vi.mock('../core/gl-compute.js', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../core/gl-compute.js')>()),
-  runGlCompute: vi.fn(async () => undefined),
+const glComputeReal = { ...glComputeModule };
+mock.module('../core/gl-compute.js', () => ({
+  ...glComputeReal,
+  runGlCompute: dispatched,
 }));
 
 type Recording = Frame & {

@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { emitGlslModule } from 'typeshade';
 import { vec4fT } from 'typeshade/core/ir';
 import type { ReadonlyNode } from 'typeshade/core/ir';

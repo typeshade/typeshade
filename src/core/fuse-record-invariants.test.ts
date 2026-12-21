@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'bun:test';
 import { array, createDevice } from '../runtime.js';
 import type { FuseScope } from './fuse-plan.js';
 import { buildPlan, kernelOf, nameOf, runScope, ScratchState } from './fuse-record.js';
@@ -95,7 +95,7 @@ describe('the plan record of a call that has no WebGPU loop, and of an entry cal
     const entry = { kind: 'entry', e: entryOf('shown', 'inner', []) } as unknown as RecordedCall;
     expect(nameOf(kernel)).toBe('copy');
     expect(nameOf(entry)).toBe('shown');
-    expect(kernelOf(kernel)).toBe(kernel);
+    expect<unknown>(kernelOf(kernel)).toBe(kernel);
     expect(() => kernelOf(entry)).toThrow('fuse(): an entry call forms a group of its own (F8).');
   });
 });

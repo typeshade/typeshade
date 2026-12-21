@@ -1,6 +1,6 @@
 // Verifies: Rule 10.3 (docs/language-design.md; traced in reqs/).
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { emitGlslModule, wgslLayout, type ShaderType, type ModuleDecl } from 'typeshade';
 import { vec4fT, u32T, structT } from 'typeshade/core/ir';
 import { Uniforms, param, fld, module } from '../testing/glsl-uniform-module.js';

@@ -1,5 +1,5 @@
 // Verifies: Rule 8.21 (docs/language-design.md; traced in reqs/).
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from '../compiler/ts/compile.js';
 import { compileModule } from './oracle.js';
 import { compileModuleJs } from './cpu-codegen.js';
@@ -84,7 +84,9 @@ describe('atomic<vec2u> on the CPU tier compares the two words as one 64-bit num
     for (const fn of ['atomicStoreMax', 'atomicStoreMin'] as const) {
       for (const [name, start, operand] of TABLE) {
         it(`${backend}, ${fn}: ${name}`, () => {
-          expect(run(backend, fn, start, [operand], [0])).toEqual(expected(fn, start, [operand]));
+          expect<unknown>(run(backend, fn, start, [operand], [0])).toEqual(
+            expected(fn, start, [operand]),
+          );
         });
       }
     }
@@ -110,7 +112,7 @@ describe('atomic<vec2u> on the CPU tier compares the two words as one 64-bit num
       const results = orders.flatMap((order) =>
         (['oracle', 'codegen'] as const).map((backend) => run(backend, fn, [4, 1], ops, order)),
       );
-      for (const result of results) expect(result).toEqual(expected(fn, [4, 1], ops));
+      for (const result of results) expect<unknown>(result).toEqual(expected(fn, [4, 1], ops));
     }
   });
 
@@ -128,7 +130,7 @@ describe('atomic<vec2u> on the CPU tier compares the two words as one 64-bit num
         cm.setBinding('vis', value(vis));
         cm.setBinding('ops', value(ops.map((p) => [p[0], p[1]])));
         cm.dispatch('main', 1);
-        expect(vis[0], `${make.name} ${fn}`).toEqual(expected(fn, [4, 1], ops));
+        expect<unknown>(vis[0], `${make.name} ${fn}`).toEqual(expected(fn, [4, 1], ops));
       }
     }
   });

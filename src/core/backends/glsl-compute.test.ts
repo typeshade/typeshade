@@ -7,7 +7,7 @@
 //
 // Verifies: Rule 10.3 (docs/language-design.md; traced in reqs/).
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { emitGlslModule, UnsupportedFeatureError } from 'typeshade';
 import { requiredCaps } from 'typeshade/dev';
 import { type ShaderType, type Expr, type ModuleDecl } from 'typeshade';

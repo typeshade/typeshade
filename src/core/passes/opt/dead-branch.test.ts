@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { deadBranch, constFold } from './index.js';
 import { module, f32T, boolT, type Stmt, type Expr, type ModuleDecl } from '../../ir/index.js';
 import { emitModule } from '../../backends/wgsl.js';

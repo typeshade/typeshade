@@ -4,7 +4,7 @@
 //
 // Verifies: Rule 3.2, Rule 3.3, Rule 9.5 (docs/language-design.md; traced in reqs/).
 import { keepHelpers } from '../testing/keep-helpers.js';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { emitModule } from './wgsl.js';
 import { emitGlslModule } from './glsl.js';
 import { allKindsModule } from '../testing/all-kinds-module.js';

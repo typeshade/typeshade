@@ -14,7 +14,7 @@
 // functions): `atomicLoad` reads, `atomicStore` writes, and the rest read and write in one step.
 // Every overload TypeShade does not refuse is held to the table.
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import type { CoreDefRow } from '../builtins/coredef-types.js';
 import { COREDEF } from '../builtins/coredef.js';
 import { OVERLAID_COREDEF, claimOf } from '../builtins/overlay.js';

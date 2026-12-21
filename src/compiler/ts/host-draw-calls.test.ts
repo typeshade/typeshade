@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'bun:test';
 import { array } from '../../runtime.js';
 import { configure, kernelQueue, residentState } from '../../core/resident.js';
 import { Call, FakeCanvas, load, reds, useCanvasFakes } from './host-draw-fixtures.js';

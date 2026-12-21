@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { parseSpecSignature, signatureLine } from './spec-signature.js';
 
 describe('parseSpecSignature', () => {

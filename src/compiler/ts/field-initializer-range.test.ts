@@ -1,6 +1,6 @@
 // Verifies: Rule 5.4, Rule 12.5, Rule 12.7 (docs/language-design.md; traced in reqs/).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from './compile.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
 
@@ -10,7 +10,7 @@ function paired(source: string) {
   const compiled = compile(source, { fileName: FILE });
   const service = createTypeshadeLanguageService();
   service.openDocument(FILE, source);
-  expect(
+  expect<unknown>(
     service.getDiagnostics(FILE).map(({ code, message, severity, span }) => ({
       code,
       message,

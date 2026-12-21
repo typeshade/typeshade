@@ -16,7 +16,7 @@
 // runs them (`gallery-hosts.test.ts` holds their refusal on the CPU tier). A new example that is in
 // neither list fails the last test of this file, so a hole is never silent.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -116,7 +116,7 @@ describe('C4: each example runs twice on the CPU tier, equal and finite', () => 
     const ran = first as Exclude<typeof first, string>;
     expect(Object.keys(ran).length).toBeGreaterThan(0);
     expect(nonFinite(ran)).toEqual([]);
-    expect(await runExtras(entry)).toEqual(entry.extras);
+    expect<unknown>(await runExtras(entry)).toEqual(entry.extras);
     if (entry.check !== undefined) expect(await runCheck(entry.check, ran, 'cpu')).toBeUndefined();
   });
 

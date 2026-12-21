@@ -1,7 +1,7 @@
 // Verifies: Rule 8.1 (docs/language-design.md; traced in reqs/).
 // Verifies: Rule 8.9 (docs/language-design.md; traced in reqs/).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from './compile.js';
 import {
   analyzeSourceFile,
@@ -65,7 +65,7 @@ function runAll(src: string, args: unknown[] = [], fn = 'run'): unknown {
   const r = compile(src);
   expect(r.diagnostics.filter((d) => d.category === 'error')).toEqual([]);
   const oracle = r.eval(fn, args);
-  expect(compileModuleJs(r.module).fns[fn]!(...(args as never[]))).toEqual(oracle);
+  expect<unknown>(compileModuleJs(r.module).fns[fn]!(...(args as never[]))).toEqual(oracle);
   const s = startDebugSession(r.module, fn, args as never[]);
   s.continue();
   expect(s.done).toBe(true);

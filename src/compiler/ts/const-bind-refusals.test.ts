@@ -1,6 +1,6 @@
 // Verifies: Rule 11.27 (docs/language-design.md; traced in reqs/).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { bothRefuse, bothTake } from '../../testing/both-halves.js';
 import { LEVELS } from '../../testing/direct-form.js';
 import { emitModuleAt } from '../../core/backends/wgsl.js';
