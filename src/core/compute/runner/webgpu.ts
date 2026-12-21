@@ -77,7 +77,6 @@ export function createWebGpuRunner(
       entryPoint: emittedName(spellingsOf(m).wgsl.entries, plan.entry.name),
     },
   });
-  const layout = pipeline.getBindGroupLayout(0);
   const wg = workgroupSizeOf(plan.entry) ?? 64;
   let disposed = false;
 
@@ -107,19 +106,30 @@ export function createWebGpuRunner(
         device.queue.writeBuffer(inBuf, 0, input);
         device.queue.writeBuffer(countBuf, 0, new Uint32Array([n, 0, 0, 0]));
 
-        const bind = device.createBindGroup({
-          layout,
-          entries: [
-            ...plan.readBindings.map((b) => ({ binding: b.binding, resource: { buffer: inBuf } })),
-            { binding: plan.outBinding.binding, resource: { buffer: outBuf } },
-            { binding: plan.dispatchUniform.binding, resource: { buffer: countBuf } },
-          ],
-        });
+        const resources = [
+          ...plan.readBindings.map((b) => ({ group: b.group, binding: b.binding, buffer: inBuf })),
+          { group: plan.outBinding.group, binding: plan.outBinding.binding, buffer: outBuf },
+          {
+            group: plan.dispatchUniform.group,
+            binding: plan.dispatchUniform.binding,
+            buffer: countBuf,
+          },
+        ];
+        const groups = [...new Set(resources.map((r) => r.group))].sort((a, b) => a - b);
+        const binds = groups.map((group) => ({
+          group,
+          bind: device.createBindGroup({
+            layout: pipeline.getBindGroupLayout(group),
+            entries: resources
+              .filter((r) => r.group === group)
+              .map((r) => ({ binding: r.binding, resource: { buffer: r.buffer } })),
+          }),
+        }));
 
         const enc = device.createCommandEncoder();
         const pass = enc.beginComputePass();
         pass.setPipeline(pipeline);
-        pass.setBindGroup(0, bind);
+        for (const { group, bind } of binds) pass.setBindGroup(group, bind);
         pass.dispatchWorkgroups(Math.ceil(n / wg));
         pass.end();
         enc.copyBufferToBuffer(outBuf, 0, stagingBuf, 0, outBytes);
