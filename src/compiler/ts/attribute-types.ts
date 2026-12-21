@@ -1,4 +1,5 @@
 // Implements: Rule 6.6, Rule 6.7, Rule 8.25 (docs/language-design.md; traced in reqs/).
+import { NodeFlags } from 'typescript/ast';
 import type {
   ClassElement,
   Decorator,
@@ -236,7 +237,9 @@ export function typeDecoratorsOfType(type: TypeNode | undefined, node: Node): re
     range: TextRange,
   ): void => {
     const expr: Expression =
-      args === undefined ? callee : createCallExpression(callee, undefined, args);
+      args === undefined
+        ? callee
+        : createCallExpression(callee, undefined, undefined, args, NodeFlags.None);
     const d = createDecorator(expr);
     place(d, range, node);
     if (expr !== callee) place(expr, range, d);
@@ -246,7 +249,7 @@ export function typeDecoratorsOfType(type: TypeNode | undefined, node: Node): re
   };
   for (const ref of attributeChainOf(type)) {
     const name = ref.typeName as Identifier;
-    const args = ref.typeArguments ?? createNodeArray<TypeNode>();
+    const args = ref.typeArguments ?? createNodeArray<TypeNode>([]);
     if (name.text === 'inout' || name.text === 'out') {
       // The removed type form is its value type, and `TS8028` is the one diagnostic on it
       // (change 0142).
