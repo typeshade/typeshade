@@ -20,7 +20,7 @@
   "src/compiler/ts/use-inference.ts": 451,
   "src/core/backend.ts": 444,
   "src/core/builtins/coredef.ts": 721,
-  "src/core/cpu-codegen.ts": 2031,
+  "src/core/cpu-codegen.ts": 2034,
   "src/core/debug/interp.ts": 632,
   "src/core/emit.ts": 889,
   "src/core/fp64/df64-lib.ts": 761,

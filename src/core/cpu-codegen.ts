@@ -1392,7 +1392,10 @@ function emitAssignExpr(target: Expr, valueStr: string, S: FnCtx): string {
   if (isColumnElement(target)) {
     const column = target.base;
     const rows = column.base.type.rows;
-    const row = target.op === 'member' ? String(FIELD_IDX[target.field]) : emitExpr(target.idx, S);
+    const field = target.op === 'member' ? FIELD_IDX[target.field] : undefined;
+    if (target.op === 'member' && field === undefined)
+      throw new CodegenUnsupported(`assign .${target.field}`);
+    const row = target.op === 'member' ? String(field) : emitExpr(target.idx, S);
     return `${helper(S, 'setMatElement')}(${emitExpr(column.base, S)}, ${emitExpr(column.idx, S)}, ${rows}, ${row}, ${valueStr})`;
   }
   if (target.op === 'member') {
