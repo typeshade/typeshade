@@ -15,13 +15,13 @@ Editor service over the compiler. Score 19: 193 files, 7 subdirectories, barrel 
 
 ## Where to look
 
-| Task                     | Location                                                                        |
-| ------------------------ | ------------------------------------------------------------------------------- |
-| A diagnostic             | `diagnostics/` (`diagnostics/refused-uses.ts`, `diagnostics/gpu-arithmetic.ts`) |
-| Hover text               | `hover.ts`, `docs/function-docs.ts`, `docs/type-docs.ts`                        |
-| Projection to TypeScript | `projection.ts`, `projection/`                                                  |
-| Built-in signatures      | `builtin-signatures.ts`, `docs/parameter-names/` (the parameter names)          |
-| Navigation and tokens    | `navigation.ts`, `definition.ts`, `semantic-tokens.ts`                          |
+| Task                     | Location                                                                                                                                        |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| A diagnostic             | `diagnostics/` (`diagnostics/refused-uses.ts`, `diagnostics/gpu-arithmetic.ts`)                                                                 |
+| Hover text               | `hover.ts`, `hover/name-model.ts`, `hover/render-name.ts`, `hover/forms.ts`, `hover/call-line.ts`, `docs/function-docs.ts`, `docs/type-docs.ts` |
+| Projection to TypeScript | `projection.ts`, `projection/`                                                                                                                  |
+| Built-in signatures      | `builtin-signatures.ts`, `docs/parameter-names/` (the parameter names)                                                                          |
+| Navigation and tokens    | `navigation.ts`, `definition.ts`, `semantic-tokens.ts`                                                                                          |
 
 ## Conventions
 

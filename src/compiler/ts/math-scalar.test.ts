@@ -22,10 +22,10 @@ export function f(x: f32, y: f32): f32 {
     );
   });
 
-  it('types a member as number->number in the editor', () => {
+  it('types a member as f32 in the editor', () => {
     const source = program('vec3(Math.max(x, 0.))');
     const hover = bothTake(source).hover('max(x, 0.)') ?? '';
-    expect(hover).toContain('max(a: number, b: number): number');
+    expect(hover).toContain('max(a: f32, b: f32): f32');
     expect(hover).not.toContain('vec');
   });
 });

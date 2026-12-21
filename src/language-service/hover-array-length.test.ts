@@ -214,7 +214,7 @@ class Ray {
     expect(hoverAt('new Ray(', 4)).toBe(
       '```ts\nconstructor Ray(origin: vec3, dir: vec3): Ray\n```',
     );
-    expect(hoverAt('this.origin = origin', 5)).toBe('```ts\n(property) Ray.origin: vec3<f32>\n```');
+    expect(hoverAt('this.origin = origin', 5)).toBe('```ts\n(property) Ray.origin: vec3\n```');
     expect(hoverAt('let r', 4)).toBe('```ts\nlet r: Ray\n```');
   });
 
