@@ -30,7 +30,7 @@ Three things already in the tree do most of the work a debugger needs.
   `Object.is`. `compile(src).eval` (`src/compiler/ts/eval-entry.ts`) already runs a
   `"use typeshade"` entry point on it.
 - **Exact TypeScript spans in the front end.** Every construct the source compiler lowers is
-  reached through a `ts.Node`, and `makeDiagnostic` (`src/compiler/ts/diagnostic.ts`) already
+  reached through a syntax node of the front end, and `makeDiagnostic` (`src/compiler/ts/diagnostic.ts`) already
   turns that node into `start` / `length` plus line and character. The positions a debugger
   needs are computed today and then thrown away everywhere except on diagnostics.
 - **An editor-neutral service.** `src/language-service/` resolves positions, symbols and
@@ -482,7 +482,7 @@ export interface SourceSpan {
 
 `start` and `length` are the authority. The other four are precomputed rather than derived on
 demand, and they earn their place on one argument: the consumer that needs them has no
-`ts.SourceFile` to convert with. A debug adapter holds a span and a protocol message; a
+parsed source file to convert with. A debug adapter holds a span and a protocol message; a
 source-map writer holds a span and a VLQ encoder. Neither has the parsed file, and neither
 should have to re-read the source to answer "which line". The compiler does hold it, so
 `getLineAndCharacterOfPosition` is one call per statement at the one moment it is free. <!-- doc-refs: skip — a method of a SourceFile in TypeScript 7.1 -->
@@ -577,7 +577,7 @@ comment line resolves to the statement after it, which is what an author expects
 
 ### 3.4 Capture sites
 
-Capture is in the source compiler, at the sites that already have both the `ts.Node` and the
+Capture is in the source compiler, at the sites that already have both the syntax node and the
 finished IR node. In `src/compiler/ts/lower/statement.ts` that is `lowerStatement`, which
 stamps every statement it produced, plus the finer sites that stamp first:
 `lowerVariableDeclaration` for one declarator of a multi-declarator `let`. In

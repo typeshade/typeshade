@@ -1177,8 +1177,7 @@ What a pass does not prove:
     | `pinned TypeScript unit shards` (3)                 | runs      | runs             | runs                         | runs                            |
     | `typecheck + unit` (required)                       | runs      | runs             | runs                         | runs                            |
     | `traceability (Doorstop)` (required)                | runs      | runs             | runs                         | runs                            |
-    | `TypeScript 5 unit shards` (3) and its check        | skipped   | skipped          | skipped                      | runs                            |
-    | `TypeScript 6 unit shards` (3) and its check        | skipped   | skipped          | skipped                      | runs                            |
+    | `consumer types (TypeScript 5.9.3, 6.0.3)`          | skipped   | skipped          | skipped                      | runs                            |
     | `compile gate (Tint + WebGL2)` (required)           | skipped   | skipped          | runs                         | runs                            |
     | `user journeys (packed tarball, WebGPU)` (required) | skipped   | skipped          | runs                         | runs                            |
     | `render gate (WebGPU + pixel golden)`               | skipped   | skipped          | skipped                      | runs                            |

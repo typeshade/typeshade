@@ -1265,8 +1265,8 @@ BoolVec | Vec64Any | f64`); the select lowering of the compiler builds an `if`.
      builds its union from the table of the compiler.
   4. The stage of a function from the text of its decorator: `stageOf` of
      `src/language-service/navigation.ts:50-60` and `enclosingStage` of `completions.ts:158-173`
-     are the same loop; `decoratorsOf` of `navigation.ts:40-44` and `completions.ts:152-156` are
-     equal; `isEntryFunction` of `projection.ts:209-224`. The owner is `attributesOf` of
+     are the same loop; the readers of the decorators of a node in `navigation.ts:40-44` and
+     `completions.ts:152-156` are equal; `isEntryFunction` of `projection.ts:209-224`. The owner is `attributesOf` of
      `src/compiler/ts/attribute-types.ts:195`.
 - Pins: the hash of `SHADE_DTS` (the text must stay equal byte for byte), `projection.test.ts`,
   `completions.test.ts`.

@@ -70,8 +70,7 @@ export class TypeshadeLanguageService {
 }
 ```
 
-Every conversion goes through the parsed `ts.SourceFile` (`getLineStarts`,
-`getPositionOfLineAndCharacter`, `getLineAndCharacterOfPosition`) with clamping, so CRLF sources <!-- doc-refs: skip — methods of a SourceFile in TypeScript 7.1 -->
+Every conversion goes through the line starts of the document text (`src/language-service/positions.ts`: a line ends at `\n`, `\r\n`, `\r`, U+2028 or U+2029) with clamping, so CRLF sources
 and positions past the end of the file are handled. Completion and hover are still table-driven
 (no TypeScript program yet); that is what §4 and §5 change.
 
@@ -107,16 +106,16 @@ Rules that follow from the picture:
 
 ## 2. Conventions
 
-| Topic              | Convention                                                                    | Why                                                                                          |
-| ------------------ | ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| Positions          | `{ line, character }`, both zero-based, `character` in UTF-16 code units      | LSP default (`positionEncoding: utf-16`); Monaco adds 1 on its side                          |
-| Ranges             | `{ start, end }`, half-open, `end` exclusive                                  | LSP                                                                                          |
-| Offsets            | UTF-16 code unit index into the document text                                 | matches `ts.SourceFile` positions, so no conversion layer between TypeScript and the service |
-| Documents          | identified by a `uri` string; the service holds the text                      | needed for multi-file (`import`) and for incremental reuse                                   |
-| Versions           | optional integer per document, monotonic                                      | lets adapters drop stale results                                                             |
-| Diagnostics source | every diagnostic carries `source: 'typeshade'` or `'typescript'` and a `code` | adapters can separate the two, and the Playground can hide TypeScript false positives        |
-| Line endings       | derived from the parsed `ts.SourceFile` line map, never by splitting on `\n`  | CRLF sources were off by one per line in the first version                                   |
-| Markdown           | hover and completion documentation are Markdown strings                       | LSP `MarkupContent`, Monaco `IMarkdownString`                                                |
+| Topic              | Convention                                                                                                | Why                                                                                                                |
+| ------------------ | --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Positions          | `{ line, character }`, both zero-based, `character` in UTF-16 code units                                  | LSP default (`positionEncoding: utf-16`); Monaco adds 1 on its side                                                |
+| Ranges             | `{ start, end }`, half-open, `end` exclusive                                                              | LSP                                                                                                                |
+| Offsets            | UTF-16 code unit index into the document text                                                             | matches the positions of the TypeScript 7.1 syntax tree, so no conversion layer between TypeScript and the service |
+| Documents          | identified by a `uri` string; the service holds the text                                                  | needed for multi-file (`import`) and for incremental reuse                                                         |
+| Versions           | optional integer per document, monotonic                                                                  | lets adapters drop stale results                                                                                   |
+| Diagnostics source | every diagnostic carries `source: 'typeshade'` or `'typescript'` and a `code`                             | adapters can separate the two, and the Playground can hide TypeScript false positives                              |
+| Line endings       | derived from the line starts of the text (`\n`, `\r\n`, `\r`, U+2028, U+2029), never by splitting on `\n` | CRLF sources were off by one per line in the first version                                                         |
+| Markdown           | hover and completion documentation are Markdown strings                                                   | LSP `MarkupContent`, Monaco `IMarkdownString`                                                                      |
 
 ## 3. Types
 
