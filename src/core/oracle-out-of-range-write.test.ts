@@ -173,6 +173,9 @@ declare const cs: storage<array<atomic<u32>, 2>, "read_write">;
       cm.dispatch('k', 1);
       expect(cs).toEqual([0, 1]);
     }
+    const held = [0, 0];
+    steppedToEnd(source, 'k', [[0, 0, 0]], { bindings: { cs: held } });
+    expect(held).toEqual([0, 1]);
   });
 
   it('writes the index in the WGSL as it is written', () => {
