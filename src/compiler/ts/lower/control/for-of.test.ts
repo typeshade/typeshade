@@ -1,6 +1,6 @@
-// Verifies: Rule 8.17 (docs/language-design.md; traced in reqs/).
+// Verifies: Rule 8.17, Rule 12.4 (docs/language-design.md; traced in reqs/).
 import { describe, expect, it } from 'vitest';
-import { bothTake } from '../../../../testing/both-halves.js';
+import { bothRefuse, bothTake } from '../../../../testing/both-halves.js';
 
 const program = (loop: string): string => `"use typeshade"
 function ap(h: () => f32): f32 { return h(); }
@@ -167,5 +167,25 @@ function f(uv: vec2): f32 {
 `);
     expect(halves.result.wgsl).toContain('let s_2 = (xs_0 + 20.0);');
     expect(JSON.stringify(halves.result.glsl)).toContain('float s_2 = (xs_0 + 20.0);');
+  });
+});
+
+describe('a refused loop name says one sentence, and its closure adds none (Rule 12.4)', () => {
+  it('an element that may be absent, written by a closure in the loop', () => {
+    bothRefuse(
+      `"use typeshade";
+class P { x: f32 = 0; }
+function f(): f32 {
+  const a: array<P | undefined, 2> = [new P(), undefined];
+  for (const p of a) { const g = (): void => { if (p !== undefined) { p.x = 1.; } }; g(); }
+  return 0.;
+}
+@fragment export function fs(): vec4 { return vec4(f(), 0., 0., 1.); }
+`,
+      'TS8099',
+      '"p" names an element that may be absent, and the loop writes the array or the element. ' +
+        'A loop name over objects that may be absent, written in the loop, is not supported yet ' +
+        '(change 0142, stage 2). Loop over the indexes.',
+    );
   });
 });
