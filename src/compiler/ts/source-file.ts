@@ -11,7 +11,6 @@ import {
 import {
   compilingCheckedEdit,
   markProjectedAnnotations,
-  projectedAnnotationStarts,
   projectedReaderOf,
   reportAbstractDivisions,
   resetAbstractConsts,
@@ -21,8 +20,8 @@ import {
 } from './abstract-const.js';
 import { withoutKernelLoops } from './lower/kernel-methods.js';
 import { ScriptKind } from 'typescript/ast';
-import type { Node, SourceFile, TypeNode } from 'typescript/ast';
-import { isFunctionDeclaration, isTypeNode } from 'typescript/ast/is';
+import type { Node, SourceFile } from 'typescript/ast';
+import { isFunctionDeclaration } from 'typescript/ast/is';
 import { parseSourceFile } from './program/source-file.js';
 import type {
   BindingDecl,
@@ -78,9 +77,9 @@ import {
 } from './diagnostic.js';
 import { collectEnables } from './enables.js';
 import { hasModuleReference, linkProgram } from './link.js';
-import type { ImportHooks, LinkedProgram } from './link/types.js';
+import type { ImportHooks } from './link/types.js';
 import type { LinkedCompile, ProgramCompile, ProgramOptions } from './source-file/program-types.js';
-import { normalizeSourcePath, resolveSpecifierFile } from './specifier.js';
+import { resolveSpecifierFile } from './specifier.js';
 import { uniformityViolations } from '../../core/passes/uniformity.js';
 import { reasonKey, rewriteDerivatives } from '../../core/passes/derivative-rewrite.js';
 import { checkBuiltinTypeForms } from './builtin-type-form.js';
@@ -99,6 +98,7 @@ import { UNKNOWN_NAME_CODES } from './source-file/unknown-name-codes.js';
 import type { CollectedStruct } from './struct-model.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { remapSpans } from './source-file/remap-spans.js';
+import { markLinkedProjections } from './source-file/linked-projections.js';
 
 export type { TsCompilerDiagnostic } from './diagnostic.js';
 
@@ -638,50 +638,6 @@ function compileLinked(
   };
   const linkedCompile: LinkedCompile = { linked, sourceFile, symbols: inner.symbols };
   return { result, linked: linkedCompile };
-}
-
-function markLinkedProjections(
-  sourceFile: SourceFile,
-  entry: SourceFile,
-  linked: LinkedProgram,
-  projected: ((fileName: string) => readonly number[] | undefined) | undefined,
-): void {
-  const entryName = normalizeSourcePath(entry.fileName);
-  const startsOf = new Map<string, ReadonlySet<number> | undefined>();
-  const starts = (fileName: string): ReadonlySet<number> | undefined => {
-    const name = normalizeSourcePath(fileName);
-    if (!startsOf.has(name)) {
-      const own = name === entryName ? projectedAnnotationStarts(entry) : undefined;
-      const read = own ?? projected?.(name);
-      startsOf.set(name, read === undefined ? undefined : new Set(read));
-    }
-    return startsOf.get(name);
-  };
-  if (projectedAnnotationStarts(entry) === undefined && projected === undefined) return;
-  const marks = new Map<number, number>();
-  const consider = (at: number, end: number): void => {
-    if (at < 0 || marks.has(at)) return;
-    const m = linked.map(at, at + 1);
-    if (m !== undefined && starts(m.file.name)?.has(m.start) === true) marks.set(at, end - at);
-  };
-  const visit = (n: Node): void => {
-    const typed = n as { readonly type?: TypeNode; readonly name?: Node };
-    if (typed.type !== undefined && isTypeNode(typed.type)) {
-      const end = typed.type.getEnd();
-      if (typed.name !== undefined) consider(typed.name.getEnd(), end);
-      consider(sourceFile.text.lastIndexOf(':', typed.type.getStart(sourceFile)), end);
-    }
-    n.forEachChild(visit);
-  };
-  visit(sourceFile);
-  if (marks.size > 0) {
-    const sorted = [...marks.entries()].sort((a, b) => a[0] - b[0]);
-    markProjectedAnnotations(
-      sourceFile,
-      sorted.map(([at]) => at),
-      sorted.map(([, length]) => length),
-    );
-  }
 }
 
 /** Return whether a TypeScript source string opts into TypeShade with the "use typeshade" directive. */
