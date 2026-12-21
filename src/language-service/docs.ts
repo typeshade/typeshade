@@ -105,7 +105,7 @@ export const MATH_MEMBER_DOCS: Readonly<Record<string, string>> = {
     'Returns e raised to the power of `x` minus 1, computed as `exp(x) - 1`, for `f32` scalars only.',
   floor: scalarDoc(docOf(FUNCTION_DOCS, 'floor')),
   hypot:
-    'Returns the Euclidean length of the vector formed from 2 or 3 `f32` scalar arguments, computed via `length`, for `f32` scalars only.',
+    'Returns the Euclidean length of the vector with the components `a`, `b` and, where given, `c`, computed via `length`, for `f32` scalars only.',
   log: scalarDoc(docOf(FUNCTION_DOCS, 'log')),
   log10:
     'Returns the base-10 logarithm of `x` (log(x) times `Math.LOG10E`), for `f32` scalars only.',
@@ -114,7 +114,7 @@ export const MATH_MEMBER_DOCS: Readonly<Record<string, string>> = {
   log2: scalarDoc(docOf(FUNCTION_DOCS, 'log2')),
   max: scalarDoc(docOf(FUNCTION_DOCS, 'max')),
   min: scalarDoc(docOf(FUNCTION_DOCS, 'min')),
-  pow: "Returns `x` raised to the power of `y`; `x ** y` is the same operation. The GPU result is undefined when `x` is negative, when `x` is 1 and `y` is infinite, and when `x` is infinite and `y` is 0, and on GLSL ES 3.00 also when `x` is 0 and `y` is 0 or less. The CPU oracle gives JavaScript's special values (`Math.pow(-2., 3.)` is -8 and `Math.pow(-2., 0.5)` is NaN); a finite result is the compiler's own libm's, the same on every engine, and may differ from an engine's `Math.pow` in the last bit.",
+  pow: "Returns `base` raised to the power of `exponent`; `base ** exponent` is the same operation. The GPU result is undefined when `base` is negative, when `base` is 1 and `exponent` is infinite, and when `base` is infinite and `exponent` is 0, and on GLSL ES 3.00 also when `base` is 0 and `exponent` is 0 or less. The CPU oracle gives JavaScript's special values (`Math.pow(-2., 3.)` is -8 and `Math.pow(-2., 0.5)` is NaN); a finite result is the compiler's own libm's, the same on every engine, and may differ from an engine's `Math.pow` in the last bit.",
   round: scalarDoc(docOf(FUNCTION_DOCS, 'round')),
   sign: scalarDoc(docOf(FUNCTION_DOCS, 'sign')),
   sin: scalarDoc(docOf(FUNCTION_DOCS, 'sin')),

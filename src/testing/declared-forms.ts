@@ -1,4 +1,3 @@
-import ts from 'typescript';
 import { SHADE_DTS } from '../language-service/ambient.js';
 import {
   flatSignature,
@@ -11,13 +10,14 @@ import {
   docOfDeclaration,
   functionDeclarations,
 } from './ambient-function-docs.js';
-import type { DeclaredDoc } from './ambient-function-docs.js';
+import type { DeclaredDoc, DeclaredNode } from './ambient-function-docs.js';
+import { mathForms } from './math-forms.js';
 
 export interface DeclaredForm {
   readonly key: string;
   readonly family: string;
   readonly name: string;
-  readonly node: ts.FunctionDeclaration;
+  readonly node: DeclaredNode;
   readonly doc: DeclaredDoc;
   readonly parameterTypes: readonly string[];
   readonly resultType: string;
@@ -34,7 +34,7 @@ function signatureOfGenerated(): ReadonlyMap<string, string> {
 
 export function declaredForms(text: string = SHADE_DTS): DeclaredForm[] {
   const rows = signatureOfGenerated();
-  return functionDeclarations(text).map((node) => {
+  const functions = functionDeclarations(text).map((node) => {
     const parsed = parseFunctionSignature(node.getText());
     const types = parsed.parameters.map((p) => p.type);
     const row = rows.get(flatSignature(parsed));
@@ -49,4 +49,5 @@ export function declaredForms(text: string = SHADE_DTS): DeclaredForm[] {
       resultType: parsed.result,
     };
   });
+  return [...functions, ...mathForms()];
 }
