@@ -32,17 +32,17 @@ export const FUNCTION_DOCS: Readonly<Record<string, string>> = {
   subgroupElect:
     "Returns true in the lowest active lane of the subgroup and false in every other. On the CPU oracle and on WebGL2 a subgroup is one invocation (Rule 11.21), so it gives the lane's own value.",
   subgroupBroadcast:
-    "Returns `e` from the lane `id` of the subgroup, in every lane; `id` must be a number written in the call. On the CPU oracle and on WebGL2 a subgroup is one invocation (Rule 11.21), so it gives the lane's own value.",
+    "Returns `value` from the lane `sourceLaneIndex` of the subgroup, in every lane; `sourceLaneIndex` must be a number written in the call. On the CPU oracle and on WebGL2 a subgroup is one invocation (Rule 11.21), so it gives the lane's own value.",
   subgroupBroadcastFirst:
-    "Returns `e` from the lowest active lane of the subgroup, in every lane. On the CPU oracle and on WebGL2 a subgroup is one invocation (Rule 11.21), so it gives the lane's own value.",
+    "Returns `value` from the lowest active lane of the subgroup, in every lane. On the CPU oracle and on WebGL2 a subgroup is one invocation (Rule 11.21), so it gives the lane's own value.",
   subgroupShuffle:
-    "Returns `e` from the lane `id` of the subgroup. On the CPU oracle and on WebGL2 a subgroup is one invocation (Rule 11.21), so it gives the lane's own value.",
+    "Returns `value` from the lane `sourceLaneIndex` of the subgroup. On the CPU oracle and on WebGL2 a subgroup is one invocation (Rule 11.21), so it gives the lane's own value.",
   subgroupShuffleDown:
-    "Returns `e` from the lane `delta` above this one in the subgroup. On the CPU oracle and on WebGL2 a subgroup is one invocation (Rule 11.21), so it gives the lane's own value.",
+    "Returns `value` from the lane `delta` above this one in the subgroup. On the CPU oracle and on WebGL2 a subgroup is one invocation (Rule 11.21), so it gives the lane's own value.",
   subgroupShuffleUp:
-    "Returns `e` from the lane `delta` below this one in the subgroup. On the CPU oracle and on WebGL2 a subgroup is one invocation (Rule 11.21), so it gives the lane's own value.",
+    "Returns `value` from the lane `delta` below this one in the subgroup. On the CPU oracle and on WebGL2 a subgroup is one invocation (Rule 11.21), so it gives the lane's own value.",
   subgroupShuffleXor:
-    "Returns `e` from the lane whose index is this lane's XOR `mask`. On the CPU oracle and on WebGL2 a subgroup is one invocation (Rule 11.21), so it gives the lane's own value.",
+    "Returns `value` from the lane whose index is this lane's index XOR `mask`. On the CPU oracle and on WebGL2 a subgroup is one invocation (Rule 11.21), so it gives the lane's own value.",
   exp2: 'Returns `2` raised to the power of `x`, componentwise over vectors.',
   saturate:
     'Clamps `x` to the range [0, 1], componentwise over vectors. GLSL ES 3.00 has no `saturate`, so it compiles to `clamp(x, 0.0, 1.0)` there.',
