@@ -579,6 +579,7 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
 
 ### Fixed
 
+- **A bare array uniform on GLSL ES 3.00 is wrapped in a std140 block** (#2358, item 3; OD-11, OD-13). A bare sized array of vec, mat or struct elements, such as `uniform<array<vec4u, 3>>`, passed `compile()` and then threw SD0030 in `emitGlslModule`. The GLSL backend now gives it the same private one-member block as a bare scalar, vector or matrix (change 0127). The authored module, the reflection and the host layout keep the array. A list of lists stays TS8015 in both halves. Bundle budgets (OD-18), gzip bytes, each set to the measured number under `scripts/bundle-ceiling.json`, which is not edited: `typeshade/emit` bytes, split initial and split total 136,195 to 136,237; `typeshade/fuse` bytes 132,668 to 132,763.
 - **A `Buffer` or a texture of one GPU device given to a draw or an entry of another is refused,
   where it drew nothing** (#1267, Rule 11.8, Rule 12.5). A `Buffer` of `device.array()` bound in a
   `draw()` or a `dispatch()` of a runtime on another GPU device (a `Device` opened before `runtime()`,
