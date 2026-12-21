@@ -59,7 +59,7 @@ describe('the hover and signature help of a call of a subgroup function', () => 
     expect(help?.activeParameter).toBe(1);
     expect(item?.parameters.map((p) => p.documentation)).toEqual([
       'The value that this lane offers to the other lanes.',
-      'The index of the lane to read from, as an `i32` or `u32`. It must be a number written in the call, from 0 to 127.',
+      'The index of the lane to read from, as an `i32` or `u32`. It must be a constant written in the call, from 0 to 127.',
     ]);
   });
 });

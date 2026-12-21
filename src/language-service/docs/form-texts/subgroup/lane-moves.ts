@@ -18,7 +18,7 @@ export const LANE_MOVE_FORM_TEXTS: FormTexts = {
     extra: ', iu32',
     params: [
       VALUE,
-      'The index of the lane to read from, as an `i32` or `u32`. It must be a number written in the call, from 0 to 127.',
+      'The index of the lane to read from, as an `i32` or `u32`. It must be a constant written in the call, from 0 to 127.',
     ],
     returns: `The \`value\` of lane \`sourceLaneIndex\`, the same in every active lane. ${SAME_TYPE}`,
   }),
