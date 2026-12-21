@@ -8,7 +8,7 @@ import {
   isPropertyAccessExpression,
   isVariableDeclaration,
 } from 'typescript/ast/is';
-import { ERASING_OPERATORS, ERASING_UNARY_OPERATORS } from '../projection.js';
+import { ERASING_OPERATORS, ERASING_UNARY_OPERATORS } from '../projection/erasing-operators.js';
 import type { TypeshadeDiagnostic, TypeshadeTextSpan } from '../types.js';
 import { spanOfNode } from './spans.js';
 import type { DiagnosticFilterContext } from './types.js';

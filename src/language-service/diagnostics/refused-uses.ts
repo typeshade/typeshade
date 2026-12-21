@@ -38,7 +38,7 @@ import { TS_CODES } from '../../compiler/ts/codes.js';
 import { cycleMembersOf } from '../../compiler/ts/diagnostic.js';
 import { STRICT_MODE_NAMES } from '../../compiler/ts/semantic/strict-mode.js';
 import { nodeAtPosition } from '../positions.js';
-import { ERASING_OPERATORS, ERASING_UNARY_OPERATORS } from '../projection.js';
+import { ERASING_OPERATORS, ERASING_UNARY_OPERATORS } from '../projection/erasing-operators.js';
 import type { TypeshadeDiagnostic, TypeshadeTextSpan } from '../types.js';
 import { binaryExpressionAt, binaryExpressionOfOperatorError } from './gpu-brand.js';
 import { NO_VALUE_SYMBOLS } from './refusal-tables.js';
