@@ -6,36 +6,37 @@ rules:
   - '12.7'
 surface:
   - 49
-exports: []
+exports:
+  - AMBIENT_LIB_FILE_TEXT
 exports-removed: []
 codes: []
 examples: []
 names: []
 downstream:
   - repo: typeshade.github.io
-    what: The reference pages (/reference/<kind>/<name>/) parse SHADE_DTS. After the pin, their Syntax and Parameters sections show the new parameter names (Question 2), and they can read the @param, @returns and @see tags that SHADE_DTS now carries. Every link that a declaration gives must have a page. The Playground passes ambientLibUri for a read-only model of typeshade/shade, so that go to definition opens it. Its hover, signature help and completion change with the pin. compiler-changes.md records 0201. Not searched beyond src/lib/language-reference.ts.
+    what: The reference pages (/reference/<kind>/<name>/) parse SHADE_DTS. After the pin, their Syntax and Parameters sections show the new parameter names (Question 2), and they can read the @param, @returns and @see tags that SHADE_DTS now carries. Every link that a declaration gives must have a page. The Playground registers AMBIENT_LIB_FILE_TEXT as a read-only model, under a language id that Monaco's TypeScript worker does not take into its program, and passes its uri as ambientLibUri, so that go to definition opens it. Its hover, signature help and completion change with the pin. compiler-changes.md records 0201. Not searched beyond src/lib/language-reference.ts.
   - repo: vscode-typeshade
-    what: packages/vscode-typeshade/src/model.ts and packages/tsserver-plugin/src/decorate.ts pass ambientLibUri for a copy of typeshade/shade (dist/shade.d.ts) that the build writes beside the adapter as lib.typeshade.d.ts, so that go to definition on a builtin opens its declaration. The extension owes a test of that, a check that the Markdown links open, a search for tests and skill references that quote a0, a1 or a TypeScript generic hover, and the pin. compiler-changes.md records 0201. Not searched beyond the two files.
+    what: The build writes AMBIENT_LIB_FILE_TEXT beside the tsserver plugin as lib.typeshade.d.ts. packages/tsserver-plugin/src/decorate.ts reads it at start and passes ambientLib and ambientLibUri when it equals AMBIENT_LIB_FILE_TEXT, and logs a mismatch. The plugin creates its TypeShade service on the first TypeShade file. The web build's go to definition is an open item that this repository measures first (packages/tsserver-plugin/src/web.ts). It owes tests that F12 on a builtin opens the file and that the opened file has 0 diagnostics, a check of the Markdown of the hover, a search for tests and skill references that quote a0, a1 or a TypeScript generic hover, and the pin. compiler-changes.md records 0201. Read at db3f417 for this draft: decorate.ts, web.ts, model.ts, package.json and docs/design.md.
 ---
 
 <!-- doc-refs: skip-file — a proposal names the files and modules that it will add -->
 
 **Document control**
 
-| Field                         | Record                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Change proposal `0201`, `status: draft`. The front matter is the identity and lifecycle authority.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| Date and attribution          | Drafted 2026-12-21 UTC by a Claude agent (Opus 5.5) for the orchestrating session. Amendment 1, the same day, applied independent review 1. Amendment 2, the same day, applied the owner's new priority (TSDoc and go to definition) and recorded the owner's answers to Questions 1 and 2. The owner's question, priority and answers come from the conversation of the orchestrating session on that date. The sequencing decision is the orchestrating session's (Sequencing). The date records authorship. It records no approval.                                                                                                                                                                                                                                                                                                                                                                                                   |
-| Applicability / Effectivity   | The language service: `src/language-service/hover.ts`, `src/language-service/hover/`, `src/language-service/signature.ts`, `src/language-service/completions.ts`, `src/language-service/navigation.ts`, `src/language-service/docs/` (with `ATTRIBUTE_TYPE_DOCS` of `src/language-service/docs.ts`), `src/language-service/ambient/` (`renderJSDoc`, `withTypeDocs`, `withGeneratedBuiltins`, `MATH_OBJECT_DTS`), `src/language-service/builtin-signatures.ts`. The text of `SHADE_DTS` and of the package file `dist/shade.d.ts` (export `typeshade/shade`). The builtin resolver `src/core/builtins/resolve.ts`. The specification module this change adds, `src/core/builtins/wgsl-spec.ts`, and its baker `scripts/bake-wgsl-names.ts`. `scripts/bake-coredef.ts` is read and not changed. `docs/language-design.md` Rule 12.7, surface §49, `docs/language-service-api.md`, `src/AGENTS.md`. No release version is assigned (OD-6). |
-| Review baseline               | `origin/main` at `780f3bc`. Every "today" claim was read from that commit or measured on it on 2026-12-21, with Bun 1.4.4 and `typescript` 5.6.3, through `bothHalves` of `src/testing/both-halves.ts` and `createTypeshadeLanguageService`. Change 0198's implementation, pull request #2367, was a draft at head `741ec96` on that date. vscode-typeshade was read at `db3f417` by the orchestrating session. Independent review 1 read this proposal at `714dda7`. Amendment 1 is at `5ecccb8`.                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| Review and revision authority | Draft pull request [#2373](https://github.com/typeshade/typeshade/pull/2373). Git records revisions. PR review and merge records establish decisions.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| Field                         | Record                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Identity and status           | Change proposal `0201`, `status: draft`. The front matter is the identity and lifecycle authority.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| Date and attribution          | Drafted 2026-12-21 UTC by a Claude agent (Opus 5.5) for the orchestrating session. Amendment 1, the same day, applied independent review 1. Amendment 2, the same day, applied the owner's new priority (TSDoc and go to definition) and recorded the owner's answers to Questions 1 and 2. Amendment 3, the same day, applied independent review 2, cited OD-20 as merged and re-opened Question 3. The owner's question, priority and answers come from the conversation of the orchestrating session on that date. The sequencing decision is the orchestrating session's (Sequencing). The date records authorship. It records no approval.                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| Applicability / Effectivity   | The language service: `src/language-service/hover.ts`, `src/language-service/hover/`, `src/language-service/signature.ts`, `src/language-service/completions.ts`, `src/language-service/navigation.ts`, `src/language-service/docs/` (with `ATTRIBUTE_TYPE_DOCS` of `src/language-service/docs.ts`), `src/language-service/ambient/` (`renderJSDoc`, `withTypeDocs`, `withGeneratedBuiltins`, `MATH_OBJECT_DTS`), `src/language-service/builtin-signatures.ts`. The text of `SHADE_DTS`, the new export `AMBIENT_LIB_FILE_TEXT` and of the package file `dist/shade.d.ts` (export `typeshade/shade`). The builtin resolver `src/core/builtins/resolve.ts`. The specification module this change adds, `src/core/builtins/wgsl-spec.ts`, and its baker `scripts/bake-wgsl-names.ts`. `scripts/bake-coredef.ts` is read and not changed. `scripts/editor-plugin.ts`, which writes `lib.typeshade.d.ts` for the local editor build. `docs/language-design.md` Rule 12.7, surface §49, `docs/language-service-api.md`, `src/AGENTS.md`. No release version is assigned (OD-6). |
+| Review baseline               | `origin/main` at `780f3bc`. Every "today" claim was read from that commit or measured on it on 2026-12-21, with Bun 1.4.4 and `typescript` 5.6.3, through `bothHalves` of `src/testing/both-halves.ts` and `createTypeshadeLanguageService`. Change 0198's implementation, pull request #2367, was a draft at head `741ec96` on that date. vscode-typeshade was read at `db3f417` by the orchestrating session. Independent review 1 read this proposal at `714dda7`. Amendment 1 is at `5ecccb8`, amendment 2 at `0c265b8`, and the record of the answer to Question 3 at `b4df5a5`. Independent review 2 read the proposal at `0c265b8`. vscode-typeshade was read again at `db3f417` for amendment 3. OD-20 merged on `main` as `709b4b8` (#2375).                                                                                                                                                                                                                                                                                                                      |
+| Review and revision authority | Draft pull request [#2373](https://github.com/typeshade/typeshade/pull/2373). Git records revisions. PR review and merge records establish decisions.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 
 ## What changes
 
 A `"use typeshade"` file reads like a file that uses `lib.dom.d.ts`, in the hover and in go to definition (F12).
 
 - The ambient library, `SHADE_DTS`, is the one source of the documentation of each builtin. It is the file `lib.typeshade.d.ts` that an editor opens, and the package file `dist/shade.d.ts`. Each declaration in it carries TSDoc: a summary, one `@param` for each parameter, `@returns`, `@see` links to the WGSL specification and to the TypeShade reference, and `@example` where a use is not obvious. Its parameter names and signatures are readable.
-- F12 on a builtin function, a constructor, a GPU type, an attribute type, `Math` or a member of `Math` opens that declaration, in the shipped editor and in the Playground.
+- F12 on a builtin function, a constructor, a GPU type, an attribute type, `Math` or a member of `Math` opens that declaration, in every editor that the project ships: the desktop extension, its web build and the Playground.
 - A hover shows one signature with real parameter names. Under it come the compiler's facts and the TSDoc of the declaration: its summary, one entry for each parameter, the result and the links.
 
 The change is in the editor and in the text of the ambient library. The compiler's diagnostics, its emit and the CPU oracle do not change. An author writes the same program before and after. The editor accepts and refuses the same programs before and after (Verification plan, item 3).
@@ -48,7 +49,9 @@ The change is in the editor and in the text of the ambient library. The compiler
 - F12 on a builtin, a type, an attribute type or `Math` opens that declaration.
 - The hover is the rendering of that TSDoc, with TypeShade's facts lines.
 
-"The inside of the actual specification" is read as the declaration with its full TSDoc, with `@see` opening the WGSL specification's section. Question 3 asked whether to copy the specification's own text, and the owner chose not to (answer A).
+The owner's priority is now OD-20 of `docs/owner-decisions.md`. OD-20 says: "The hover is TypeScript's rendering of that TSDoc, with the facts that the compiler adds." This design relates to that sentence as follows. The documentation, `@param`, `@returns`, other tags and `@see` sections of the hover are the TSDoc of the declaration, as TypeScript parses it (`getDocumentationComment`, `getJsDocTags`), rendered in the Markdown that Visual Studio Code's TypeScript extension uses (section 7). The signature line is built from the compiler's types (D2), not from TypeScript's quick info, because TypeScript's quick info prints the emulation (defect 2). The orchestrating session takes the wording of OD-20 on that point to the owner.
+
+"The inside of the actual specification" is read as the declaration with its full TSDoc, with `@see` opening the WGSL specification's section. Question 3 asks whether the declaration also copies the specification's own text. It is re-opened (Question 3).
 
 ### Today, measured at `780f3bc`
 
@@ -97,7 +100,7 @@ These are the defects:
 5. **Two spellings of one type.** `spellShaderType` (`src/language-service/hover/spell-type.ts`) spells a name that the front end declares, and gives `vec3<f32>`. The ambient declaration spells a builtin and a class member, and gives `vec3`. One type has two spellings in one file.
 6. **The author's own tags are dropped.** `getHover` reads `quickInfo.documentation` and never `quickInfo.tags`. A user function with `@param c the base colour` and `@returns the shaded colour` hovers with its summary only. A hover on the parameter `c` already shows `the base colour` today. Measured on the same commit.
 7. **Completion has no detail.** `tsCompletions` of `src/language-service/completions.ts` gives a TypeScript entry a label, a kind and a sort text only. `docs/language-service-api.md` says "a completion item's detail carries the same text". At `780f3bc` that sentence is false for every builtin function.
-8. **Go to definition finds nothing in the shipped editor.** `getDefinition` of `src/language-service/navigation.ts` drops a location in the ambient library unless the host sets `ambientLibUri` (change 0143). `docs/language-service-api.md` says so: "Unset, ambient locations are dropped." The orchestrating session read vscode-typeshade at `db3f417`. Its extension sets none: `packages/vscode-typeshade/src/model.ts` (about line 136) and `packages/tsserver-plugin/src/decorate.ts` (about line 126) call `createTypeshadeLanguageService` without it. Measured on the example program, 2026-12-21:
+8. **Go to definition finds nothing in the shipped editor.** `getDefinition` of `src/language-service/navigation.ts` drops a location in the ambient library unless the host sets `ambientLibUri` (change 0143). `docs/language-service-api.md` says so: "Unset, ambient locations are dropped." The orchestrating session read vscode-typeshade at `db3f417`. Its tsserver plugin sets none: `packages/tsserver-plugin/src/decorate.ts` (about line 126) calls `createTypeshadeLanguageService` without it. Go to definition in the extension goes through that plugin only. `packages/vscode-typeshade/src/model.ts` is the preview panel's service, which serves no definition. Measured on the example program, 2026-12-21:
 
    | F12 at                       | Locations, no `ambientLibUri` | Locations, `ambientLibUri` set                  |
    | ---------------------------- | ----------------------------- | ----------------------------------------------- |
@@ -118,10 +121,10 @@ Every hover has the same sections, in this order. Two sections are separated by 
 3. **Documentation.** The summary of the TSDoc of the name's declaration. For a builtin, the declaration is in `SHADE_DTS` (D7). For a name of the author or of a host file, it is the author's JSDoc.
 4. **Parameters.** For a function, one paragraph for each `@param`, in parameter order: ``*@param* `name` — text``.
 5. **Result.** For a function that returns a value: `*@returns* — text`.
-6. **Other tags.** Each other tag of the TSDoc, in the order written, as `*@tag* text`: `@typeParam`, `@example` and the author's own tags.
-7. **References.** The `@see` tags, on one line, separated by a space, a middle dot (`·`) and a space. Each `@see {@link url | text}` gives the link `[text](url)`.
+6. **Other tags.** Each other tag of the TSDoc, in the order written, as `*@tag* — text`: `@typeParam`, `@example` and the author's own tags. A text of more than one line follows the label on its own line.
+7. **References.** One paragraph for each `@see` tag: `*@see* — [text](url)`, from `@see {@link url | text}`.
 
-A section with no content is left out. Sections 4 to 7 use the Markdown that TypeScript's own hover uses for JSDoc tags in Visual Studio Code. So a TypeShade hover and a DOM hover look alike, and the hover shows what F12 shows.
+A section with no content is left out. Sections 4 to 7 use the Markdown that Visual Studio Code's TypeScript extension writes for JSDoc tags (`previewer.ts`): a label `*@tag*`, an em dash and the text, one paragraph for each tag, and `[text](url)` for a link. So a TypeShade hover and a DOM hover look alike, and the hover shows what F12 shows. The test of Verification plan item 1 pins each text. vscode-typeshade checks the Markdown against the version of Visual Studio Code that it tests.
 
 #### Forms
 
@@ -187,7 +190,7 @@ At a call whose numeric arguments are all literals, the compiler chose the type 
 
 #### The `@see` tags of a declaration
 
-The generator of `SHADE_DTS` writes these `@see` tags on each declaration of a builtin. The hover's references line renders them (section 7).
+The generator of `SHADE_DTS` writes these `@see` tags on each declaration of a builtin. The hover renders them (section 7).
 
 | Source of the name (Rule 2.1)                          | `@see` tags                                                                                                                                               |
 | ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -195,7 +198,13 @@ The generator of `SHADE_DTS` writes these `@see` tags on each declaration of a b
 | (b) ECMAScript (`Math`, a member of `Math`)            | `@see {@link https://developer.mozilla.org/docs/Web/JavaScript/Reference/Global_Objects/Math/<member> \| ECMAScript (MDN)}`, then the TypeShade reference |
 | (c) A TypeShade extension of §9.3 (`random`, `TAU`, …) | the TypeShade reference only                                                                                                                              |
 
-TypeScript 5.6.3 reads `{@link url | text}` in a `@see` tag as a link with its text. Measured 2026-12-21: `getQuickInfoAtPosition` gives the tag as a `link` part and a `linkText` part that holds the url and the text.
+TypeScript 5.6.3 reads `{@link url | text}` in a `@see` tag as a link with its text. Measured 2026-12-21:
+
+- `getQuickInfoAtPosition` gives the tag as a `link` part and a `linkText` part. The `linkText` is the url, a space and the text: TypeScript drops the `|`. The renderer splits it at the first white space.
+- `getJsDocTags` of the Checker keeps the raw comment, `{@link url | text}`. The renderer reads the `JSDocLink` node and drops a leading `|` of its text.
+- Both readings give `[text](url)`. A test holds each (Verification plan, item 12).
+
+**The link and the drift of the specification.** The link goes to the Editor's Draft, `https://gpuweb.github.io/gpuweb/wgsl/`, which changes. The anchors are checked at `358eebc` by the bake (D3). No rendered copy of the specification for that commit is published. The published W3C version, `https://www.w3.org/TR/WGSL/`, is of another date. So an anchor can stop existing in the Editor's Draft after the bake. On 2026-12-21 the 15 anchors this record cites exist in the live Editor's Draft (measured: `normalize-builtin`, `clamp`, `dot-builtin`, `mix-builtin`, `vec3-builtin`, `texturesample`, `atomic-add`, `location-attr`, `fragment-attr`, `position-builtin-value`, `vertex-index-builtin-value`, `vector-types`, `matrix-types`, `floating-point-types`, `builtin-value-names`). A link check that does not gate reads the live Editor's Draft and lists each anchor of `src/core/builtins/wgsl-spec.ts` that it lacks (Verification plan, item 13). A missing anchor is fixed by the next bake. The risk is recorded: between the change of the Editor's Draft and the next bake, a link can land at the top of the page.
 
 `<anchor>` is the section id of the WGSL specification at the commit of `src/core/spec-conformance/fixtures/wgsl-names.json` (`358eebc`). It is not computed from the name. The specification gives `clamp` the id `clamp` and `normalize` the id `normalize-builtin`.
 
@@ -234,7 +243,9 @@ Returns a unit vector in the same direction as `v`, computed by dividing each co
 
 *@returns* — A vector of length 1, of the type of `v`.
 
-[WGSL specification](https://gpuweb.github.io/gpuweb/wgsl/#normalize-builtin) · [TypeShade reference](https://typeshade.dev/reference/functions/normalize/)
+*@see* — [WGSL specification](https://gpuweb.github.io/gpuweb/wgsl/#normalize-builtin)
+
+*@see* — [TypeShade reference](https://typeshade.dev/reference/functions/normalize/)
 ````
 
 **`vec3` at the call `vec3(uv, 1.)`.** Before: `function vec3<f32>(v: vec2, z: number): vec3 (+11 overloads)`. After:
@@ -254,7 +265,9 @@ Builds a `vec3` from `xy` and `z`.
 
 *@typeParam* `T` — The component type: `f32` (the default), `i32`, `u32`, `f64` or `bool`.
 
-[WGSL specification](https://gpuweb.github.io/gpuweb/wgsl/#vec3-builtin) · [TypeShade reference](https://typeshade.dev/reference/functions/vec3/)
+*@see* — [WGSL specification](https://gpuweb.github.io/gpuweb/wgsl/#vec3-builtin)
+
+*@see* — [TypeShade reference](https://typeshade.dev/reference/functions/vec3/)
 ````
 
 The names `xy` and `z` are the names of this row of `core.def`. The summary and the `@param` texts belong to this form only (D5). In the form `vec3(x, yz)` the first parameter is the first component.
@@ -274,7 +287,9 @@ Returns the dot product of `a` and `b`: the sum of the products of their compone
 
 *@returns* — A scalar of the component type of `a`.
 
-[WGSL specification](https://gpuweb.github.io/gpuweb/wgsl/#dot-builtin) · [TypeShade reference](https://typeshade.dev/reference/functions/dot/)
+*@see* — [WGSL specification](https://gpuweb.github.io/gpuweb/wgsl/#dot-builtin)
+
+*@see* — [TypeShade reference](https://typeshade.dev/reference/functions/dot/)
 ````
 
 **`clamp` at the call `clamp(d, 0., 1.)`.** Before: `function clamp<f32, 0, 1>(a0: f32, a1: 0, a2: 1): f32 (+2 overloads)`. After, first line: `function clamp(x: f32, low: f32, high: f32): f32`. These are the names its summary already uses. The documentation is the TSDoc of its declaration, and the first link is `#clamp`.
@@ -317,7 +332,9 @@ const Math: MathObject
 
 The ECMAScript `Math` object. Each member takes and returns scalars, and lowers to the WGSL builtin of the same meaning.
 
-[ECMAScript (MDN)](https://developer.mozilla.org/docs/Web/JavaScript/Reference/Global_Objects/Math) · [TypeShade reference](https://typeshade.dev/reference/math/)
+*@see* — [ECMAScript (MDN)](https://developer.mozilla.org/docs/Web/JavaScript/Reference/Global_Objects/Math)
+
+*@see* — [TypeShade reference](https://typeshade.dev/reference/math/)
 ````
 
 The sentence and the links are the TSDoc of `declare const Math` in `MATH_OBJECT_DTS` (`src/language-service/ambient/math-object.ts`). The sentence is not a row of `CONSTANT_DOCS`. A row there would give the site a second page, `/reference/constants/Math/`, beside the index that the hover links.
@@ -335,7 +352,9 @@ Returns the sine of `x`, an angle in radians. Also accepts `f64` operands.
 
 *@returns* — The sine of `x`, of the type of `x`.
 
-[ECMAScript (MDN)](https://developer.mozilla.org/docs/Web/JavaScript/Reference/Global_Objects/Math/sin) · [TypeShade reference](https://typeshade.dev/reference/math/sin/)
+*@see* — [ECMAScript (MDN)](https://developer.mozilla.org/docs/Web/JavaScript/Reference/Global_Objects/Math/sin)
+
+*@see* — [TypeShade reference](https://typeshade.dev/reference/math/sin/)
 ````
 
 **`vec2` written as a type.** Before: `` `vec2` — A two-component vector of `f32`. ``. After:
@@ -347,7 +366,9 @@ type vec2
 
 A two-component vector of `f32`.
 
-[WGSL specification](https://gpuweb.github.io/gpuweb/wgsl/#vector-types) · [TypeShade reference](https://typeshade.dev/reference/types/vec2/)
+*@see* — [WGSL specification](https://gpuweb.github.io/gpuweb/wgsl/#vector-types)
+
+*@see* — [TypeShade reference](https://typeshade.dev/reference/types/vec2/)
 ````
 
 **`@fragment`.** Before: `` `@fragment` — Marks the pipeline's fragment-stage entry point, … ``. After:
@@ -359,10 +380,12 @@ A two-component vector of `f32`.
 
 Marks the pipeline's fragment-stage entry point, on the function declaration: `@fragment export function fs(…) { … }`. The entry takes the function's name.
 
-[WGSL specification](https://gpuweb.github.io/gpuweb/wgsl/#fragment-attr) · [TypeShade reference](https://typeshade.dev/reference/attributes/fragment/)
+*@see* — [WGSL specification](https://gpuweb.github.io/gpuweb/wgsl/#fragment-attr)
+
+*@see* — [TypeShade reference](https://typeshade.dev/reference/attributes/fragment/)
 ````
 
-**`"position"` in `builtin<"position">`.** Before: `` `position` — The vertex's clip-space position … ``. After: the signature `(builtin value) "position": vec4`, the same sentence, and the links `#position-builtin-value` and `https://typeshade.dev/reference/builtin-values/position/`.
+**`"position"` in `builtin<"position">`.** Before: `` `position` — The vertex's clip-space position … ``. After: the signature `(builtin value) "position": vec4`, the same sentence, and the `@see` links `#position-builtin-value` and `https://typeshade.dev/reference/builtin-values/position/`.
 
 **`TAU`.** After: `const TAU: f32`, the sentence of `CONSTANT_DOCS.TAU`, and the link `https://typeshade.dev/reference/constants/TAU/` only. `TAU` is a TypeShade extension (Rule 2.1 (c)), so it has no link to a specification.
 
@@ -379,7 +402,8 @@ These rules make a declaration readable (D9):
 3. No redundant parentheses: `t: f32`, not `a2: (f32)`.
 4. A type longer than one line is written over several lines, as Prettier formats a `.d.ts` file at 100 columns.
 5. Each declaration has its TSDoc block directly above it, in this order: the summary, an empty line, `@typeParam`, `@param`, `@returns`, `@example`, `@see`.
-6. A declaration keeps every type that TypeScript needs to check a call as the compiler does: `number` where a literal must be accepted, a type parameter, and the helper types `ScalarOf`, `VecFor2`, `VecFor3`, `VecFor4`, `Numeric` and `Vec64Any`. Each helper type gets a TSDoc block that names the TypeShade types it stands for. The change adds no helper type name.
+6. A `@param` and a `@typeParam` have no hyphen after the name: `@param v The vector`, as TypeScript's own `lib.es5.d.ts` writes them. Measured on TypeScript 5.6.3: with a hyphen, signature help shows the parameter's text as `- The vector`, and quick info as `v - The vector`. With no hyphen, each shows `The vector`, and `getJsDocTags` gives `The vector`.
+7. A declaration keeps every type that TypeScript needs to check a call as the compiler does: `number` where a literal must be accepted, a type parameter, and the helper types `ScalarOf`, `VecFor2`, `VecFor3`, `VecFor4`, `Numeric` and `Vec64Any`. Each helper type gets a TSDoc block that names the TypeShade types it stands for. The change adds no helper type name.
 
 **`normalize`** (lines 7871 and 7875). Before:
 
@@ -402,7 +426,7 @@ After:
  * length of `v`. For the zero vector the GPU result is undefined, and the CPU oracle returns NaN
  * in each component. Also accepts `f64` operands.
  *
- * @param v - The vector to scale to length 1. WGSL names it `e`.
+ * @param v The vector to scale to length 1. WGSL names it `e`.
  * @returns A vector of length 1, of the type of `v`.
  * @see {@link https://gpuweb.github.io/gpuweb/wgsl/#normalize-builtin | WGSL specification}
  * @see {@link https://typeshade.dev/reference/functions/normalize/ | TypeShade reference}
@@ -427,9 +451,9 @@ After, the same overload:
  * Clamps `x` to the range [`low`, `high`], computed as `min(max(x, low), high)`, componentwise
  * over vectors.
  *
- * @param x - The value to clamp.
- * @param low - The lower bound, of the type of `x`.
- * @param high - The upper bound, of the type of `x`. The result is undefined when `low` is
+ * @param x The value to clamp.
+ * @param low The lower bound, of the type of `x`.
+ * @param high The upper bound, of the type of `x`. The result is undefined when `low` is
  * greater than `high`.
  * @returns `x` limited to [`low`, `high`], of the type of `x`.
  * @see {@link https://gpuweb.github.io/gpuweb/wgsl/#clamp | WGSL specification}
@@ -465,9 +489,9 @@ After:
 /**
  * Returns `a * (1 - t) + b * t`, the linear blend of `a` and `b` by `t`.
  *
- * @param a - The value at `t = 0`. WGSL names it `e1`.
- * @param b - The value at `t = 1`, of the type of `a`. WGSL names it `e2`.
- * @param t - The blend factor, one scalar for every component. WGSL names it `e3`.
+ * @param a The value at `t = 0`. WGSL names it `e1`.
+ * @param b The value at `t = 1`, of the type of `a`. WGSL names it `e2`.
+ * @param t The blend factor, one scalar for every component. WGSL names it `e3`.
  * @returns The blend, of the type of `a`.
  * @see {@link https://gpuweb.github.io/gpuweb/wgsl/#mix-builtin | WGSL specification}
  * @see {@link https://typeshade.dev/reference/functions/mix/ | TypeShade reference}
@@ -489,9 +513,9 @@ After:
 /**
  * Builds a `vec3` from `xy` and `z`.
  *
- * @typeParam T - The component type: `f32` (the default), `i32`, `u32`, `f64` or `bool`.
- * @param xy - The first two components. WGSL names it `v1`.
- * @param z - The third component, a scalar of the component type. WGSL names it `e1`.
+ * @typeParam T The component type: `f32` (the default), `i32`, `u32`, `f64` or `bool`.
+ * @param xy The first two components. WGSL names it `v1`.
+ * @param z The third component, a scalar of the component type. WGSL names it `e1`.
  * @returns The vector `(xy.x, xy.y, z)`.
  * @see {@link https://gpuweb.github.io/gpuweb/wgsl/#vec3-builtin | WGSL specification}
  * @see {@link https://typeshade.dev/reference/functions/vec3/ | TypeShade reference}
@@ -517,9 +541,9 @@ After:
  * Samples `texture` through `sampler` at `coords`, with the implicit level of detail. In the
  * fragment stage only.
  *
- * @param texture - The texture to read.
- * @param sampler - The sampler that filters and addresses the texture.
- * @param coords - The texture coordinates, from 0 to 1 on each axis.
+ * @param texture The texture to read.
+ * @param sampler The sampler that filters and addresses the texture.
+ * @param coords The texture coordinates, from 0 to 1 on each axis.
  * @returns The filtered texel, a `vec4`.
  * @example
  * ```ts
@@ -549,10 +573,10 @@ After:
  * Adds `value` to `location` as one indivisible step, and returns the value that `location`
  * held before. Wraps at 32 bits.
  *
- * @typeParam T - The type of the atomic: `u32` or `i32`.
- * @param location - The atomic to change: an element or a field of a `storage` or `workgroup`
+ * @typeParam T The type of the atomic: `u32` or `i32`.
+ * @param location The atomic to change: an element or a field of a `storage` or `workgroup`
  * binding. Write it without `&`. WGSL names it `atomic_ptr`.
- * @param value - The value to add. WGSL names it `v`.
+ * @param value The value to add. WGSL names it `v`.
  * @returns The value of `location` before the addition.
  * @example
  * ```ts
@@ -583,7 +607,7 @@ After:
 interface vec3 {
 ```
 
-**The attribute type `location`** (line 8513). Before, one line of 330 characters:
+**The attribute type `location`** (line 8513). Before, one line of 291 characters:
 
 ```ts
 type location<I extends number, T, O extends { readonly invariant?: boolean; readonly interpolate?: 'perspective' | 'linear' | 'flat' | readonly [type: 'perspective' | 'linear' | 'flat', sampling: 'center' | 'centroid' | 'sample' | 'first' | 'either']; readonly blend_src?: 0 | 1 } = {}> = T
@@ -596,9 +620,9 @@ After:
  * A shader IO location of type `T`, at the number `I`. An input or output that writes none
  * takes its location from the compiler.
  *
- * @typeParam I - The location number, a literal: `0`, `1`, ….
- * @typeParam T - The type of the input or output.
- * @typeParam O - The options, each optional: `invariant`, `interpolate`, `blend_src`.
+ * @typeParam I The location number, a literal: `0`, `1`, ….
+ * @typeParam T The type of the input or output.
+ * @typeParam O The options, each optional: `invariant`, `interpolate`, `blend_src`.
  * @example
  * ```ts
  * @fragment export function fs(uv: location<0, vec2>): location<0, vec4> { … }
@@ -639,7 +663,7 @@ After:
   /**
    * Returns the sine of `x`, an angle in radians. Also accepts `f64` operands.
    *
-   * @param x - An angle in radians.
+   * @param x An angle in radians.
    * @returns The sine of `x`, of the type of `x`.
    * @see {@link https://developer.mozilla.org/docs/Web/JavaScript/Reference/Global_Objects/Math/sin | ECMAScript (MDN)}
    * @see {@link https://typeshade.dev/reference/math/sin/ | TypeShade reference}
@@ -651,53 +675,72 @@ After:
 
 #### The cost: the size of the declaration file
 
-TypeScript shows the TSDoc of the resolved overload only. So each overload carries its full block, and the file grows with each overload. Measured and estimated on 2026-12-21, at `780f3bc`:
+TypeScript shows the TSDoc of the resolved overload only. So each overload carries its full block, and the file grows with each overload. Measured and estimated on 2026-12-21, at `780f3bc`, with Bun 1.4.4 and TypeScript 5.6.3. "gzip -9" is the command-line tool GNU gzip 1.12 at level 9.
 
-| Quantity                                                    | Value                                                                                                                     |
-| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `SHADE_DTS` today, measured                                 | 335,933 characters, 8,859 lines; 43,447 bytes after gzip level 9                                                          |
-| JSDoc today, measured                                       | 188,088 characters (56 %)                                                                                                 |
-| Declarations, measured                                      | 711 one-line `declare function` lines of 192 names, with 1,178 parameters; 59 members of `MathObject`, with 78 parameters |
-| Overloads of one name, measured, largest                    | `max` and `min` 18, `vec4` 16, `vec4f` 14, `vec3`, `mat2x2` and `transpose` 12                                            |
-| After, estimate: tags merged into the existing blocks       | about 603,800 characters (+80 %), about 12,400 lines (+3,566)                                                             |
-| After, simulation: a separate block before each declaration | 633,606 characters (+89 %), 13,965 lines; 58,440 bytes after gzip (+34.5 %)                                               |
+| Quantity                                                   | Value                                                                                                                     |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `SHADE_DTS` today, measured                                | 335,933 characters (336,200 bytes), 8,859 lines; 43,330 bytes after gzip -9                                               |
+| JSDoc today, measured                                      | 188,088 characters (56 %)                                                                                                 |
+| Declarations, measured                                     | 711 one-line `declare function` lines of 192 names, with 1,178 parameters; 59 members of `MathObject`, with 78 parameters |
+| Overloads of one name, measured, largest                   | `max` and `min` 18, `vec4` 16, `vec4f` 14, `vec3`, `mat2x2` and `transpose` 12                                            |
+| After, estimate: tags merged into the existing blocks      | about 603,800 characters (+80 %), about 12,400 lines (+3,566)                                                             |
+| After, simulation: a block of tags before each declaration | 607,458 characters (+81 %), 13,965 lines; 56,563 bytes after gzip -9 (+30.5 %)                                            |
 
-The estimate counts one `@param` of about 45 characters of text for each parameter, one `@returns` and two `@see` lines for each declaration. The simulation wrote such tags with text that varies by name. Neither counts `@typeParam` or `@example`. The implementation measures the real text.
+The estimate counts one `@param` of about 45 characters of text for each parameter, one `@returns` and two `@see` lines for each declaration. The simulation wrote such tags, with no hyphen after a parameter name (D9) and with text that varies by name. Neither counts `@typeParam` or `@example`. The implementation measures the real text.
 
 - No bundle budget covers the language service. `scripts/bundle-budget.json` lists `typeshade/runtime`, `typeshade/emit`, `typeshade/fuse`, `typeshade/algorithms` and `typeshade/random` (read 2026-12-21). So the growth stops no check.
-- The growth reaches the extension's package, the Playground's download and the time TypeScript takes to parse the library. The parse time is not measured. The implementation measures the start of the language service before and after.
-- **Cost accepted.** The owner's priority of 2026-12-21 is accepted at this cost. It is recorded here and not hidden (`CLAUDE.md`, The owner's decisions).
+- **Parse and check time, measured.** `ts.createSourceFile` on the text: 32.2 ms today, 51.6 ms for the simulation (median of 7 runs). A program of the library and one call of `mix`, checked: 36 ms today, 47 ms for the simulation (median of 5 runs).
+- **Generation time, measured.** `SHADE_DTS` is built when `src/language-service/ambient.ts` loads (line 51). After its dependencies are loaded, that composition takes 4 to 5 ms (three runs). The import of the dependencies takes 231 to 294 ms, and most of it is the tables and `COREDEF`, which the change does not grow. So the text stays generated at load (D7). A pre-baked text was considered and not chosen: a generated `.ts` module of about 14,000 lines is a new file of `src/` above the limit of 400 lines (`CLAUDE.md`, File size). The implementation measures the composition before and after, and records both. If the composition takes more than 20 ms, the text is pre-baked by a bake command, and a test holds the baked text equal to the generator's output.
+- The growth reaches the extension's package and the Playground's download.
+- **Cost accepted.** OD-20 accepts this cost. It is recorded here and not hidden (`CLAUDE.md`, The owner's decisions).
 
-**Merging overloads of one form.** The implementation may merge the declarations that serve one form into fewer declarations, to cut the repetition. For example, `mix` has six hand-written declarations for `vec2`, `vec3`, `vec4` and their `f64` twins. A merge is allowed only where every verdict of the editor stays the same: the rows of `src/language-service/ambient-parity.test.ts`, `src/language-service/ambient-same-or-scalar-parity.test.ts` and `src/language-service/ambient-parity-math-object.test.ts`, and the witnesses of `src/core/spec-conformance/coredef-overloads.test.ts`. Each merge lists the declarations before and after in its pull request. A merge that changes one verdict is not made.
+**Merging overloads of one form.** The implementation may merge the declarations that serve one form into fewer declarations, to cut the repetition. For example, `mix` has six hand-written declarations for `vec2`, `vec3`, `vec4` and their `f64` twins. A merge changes which overload TypeScript resolves. So it can change the text of a forwarded `TS2769`, the target of F12 and the TSDoc that F12 shows. It is the step of this change with the most risk. A merge is allowed only where all of these stay equal, or where the pull request lists each change:
+
+- every verdict of the tests of Verification plan item 3;
+- the text of every `TS2769` that a test pins (`src/language-service/ambient-select-composite.test.ts` pins one);
+- the declaration that F12 and the hover reach for each witness of `src/core/spec-conformance/coredef-overloads.test.ts`.
+
+Each merge lists the declarations before and after in its pull request. A merge that changes one verdict is not made.
 
 ### Go to definition (F12)
 
-**Requirement.** In the shipped editor (the extension and the tsserver plugin of vscode-typeshade) and in the Playground, F12 on each of these opens its declaration in `lib.typeshade.d.ts`, with its full TSDoc: a builtin function, a constructor, a GPU type, an attribute type, a decorator, a built-in value's type, a language constant, `Math` and each member of `Math`. At a type position, F12 lands on the type's declaration only. At a call, it lands on the function's declarations.
+**Requirement.** F12 on each of these opens its declaration in `lib.typeshade.d.ts`, with its full TSDoc: a builtin function, a constructor, a GPU type, an attribute type, a decorator, a language constant, `Math` and each member of `Math`. It holds in every editor that the project ships (OD-20): the desktop extension of vscode-typeshade, its web build, and the Playground. At a type position, F12 lands on the type's declaration only. At a call, it lands on exactly one declaration: the one that TypeScript resolved for the call. The opened file shows no diagnostic.
 
-**Design.**
+A built-in value's id (`"position"` in `builtin<"position">`) is a string, not a declaration. F12 on it opens the declaration of the type `builtin`, whose TSDoc names each value and links its section. Reason: a declaration of its own for each value would add a name to the ambient library. Today F12 on it returns nothing, measured.
 
-1. The interface of the service does not change. The host option `ambientLibUri` of change 0143 already reports an ambient location at a file that the host wrote. `docs/language-service-api.md` ("The ambient file, for either adapter") already tells an adapter to write that file from the same build as the service.
-2. The file is the package file `dist/shade.d.ts`, the export `typeshade/shade`. `scripts/publish-manifest.test.ts` (D5) holds it equal to `SHADE_DTS`, byte for byte. So the ranges that the service reports read the same text.
-3. Each host copies that file from the pinned package, at its own build, beside its adapter, as `lib.typeshade.d.ts`, and passes its uri as `ambientLibUri`:
-   - the extension: `packages/vscode-typeshade/src/model.ts`;
-   - the tsserver plugin: `packages/tsserver-plugin/src/decorate.ts`;
-   - the Playground: a read-only Monaco model at a fixed uri.
-4. `getDefinition` of `src/language-service/navigation.ts` filters by the position. At a type position it keeps the declarations of a type (an interface or a type alias). At a value position it keeps the others. Measured today with `ambientLibUri` set: `vec2` in a type gives 11 locations, `location<` gives 2. After: 1 each.
-5. `docs/language-service-api.md` drops its stale words "§9: not yet a shipped `shade.d.ts` file" and names `typeshade/shade` as the file to copy.
+**Design in this repository.**
 
-**Why this design.** It uses one mechanism for every host, it adds no export and no host option, and the file that F12 opens is the file that the package ships. These were considered and not chosen:
+1. **The text of the file.** A new export, `AMBIENT_LIB_FILE_TEXT`, is the text an editor writes and opens: the line `/// <reference no-default-lib="true"/>`, then `SHADE_DTS`. A host passes it as `ambientLib` and writes it at the uri it passes as `ambientLibUri`. So the ranges that the service reports read the file.
+   - Reason for the line: Visual Studio Code's TypeScript server puts a file that it opens outside every project into an inferred project of its own, with the default library. Measured with `tsc --noEmit --target es2020` on `SHADE_DTS`: 30 errors, 18 of them in the file (duplicate `Pick`, `Record`, `length`, `location`; `Math` and `console` redeclared). With the line first: 0 errors. `lib.dom.d.ts` and TypeScript's other library files start with the same line.
+   - Reason that `SHADE_DTS` and `dist/shade.d.ts` do not get the line: the line turns off the default library for the whole program that includes the file. A project that reads `typeshade/shade` through `"types"` would lose `lib.es*.d.ts`.
+   - Reason for one export and not a line that each host writes: four writers must agree byte for byte (the plugin's build, the plugin's check at start, the Playground, `scripts/editor-plugin.ts`). One constant leaves no room for drift.
+   - Measured: the service with `ambientLib` set to that text gives the same diagnostics, hovers and definitions on the example program as with `SHADE_DTS`. The ranges move by one line.
+2. **The decorator.** `getDefinition` of `src/language-service/navigation.ts` returns `[]` early on a decorator of a function declaration (`@fragment`, `@vertex`, `@compute`), because TypeScript 5.6.3 throws "Debug Failure" there (measured). The ambient library declares each of them (`declare function fragment`, line 8522). The service resolves such a decorator by its name to that declaration in the ambient file, and to the first declaration where there are two (`compute`). The tests "does not throw, and returns an empty result, on every offset inside @vertex" and "… inside @fragment" of `src/language-service/navigation.test.ts` change: no offset throws, and each offset on the name returns the declaration.
+3. **The built-in value.** At a string literal that is the type argument of `builtin<…>`, the service returns the declaration of the type `builtin`.
+4. **The position.** `getDefinition` filters by the position. At a type position it keeps the declarations of a type (an interface or a type alias). At a value position it keeps the others, and at a call the one that TypeScript resolved (`getResolvedSignature`). Measured today with `ambientLibUri` set: `vec2` in a type gives 11 locations, and `location<` gives 2. After: 1 each.
+5. **The file of the local editor build.** `scripts/editor-plugin.ts` already writes `lib.typeshade.d.ts` beside the plugin that it builds (line 84). It writes `AMBIENT_LIB_FILE_TEXT` in place of `SHADE_DTS`.
+6. **The documentation.** `docs/language-service-api.md` drops the stale words "§9: not yet a shipped `shade.d.ts` file". Its section "The ambient file, for either adapter" names `AMBIENT_LIB_FILE_TEXT`, states the reason for its first line and states the host's check of item 7.
 
-- **Default `ambientLibUri` to `AMBIENT_LIB_URI` (`typeshade:shade.d.ts`) in the service.** Not chosen. Visual Studio Code cannot open a `typeshade:` uri without a content provider, and tsserver opens files by path only. A location that the editor cannot open is worse than no location.
-- **A content provider in the extension for a virtual uri.** Not chosen. It serves the extension and not the tsserver plugin, so it is a second mechanism.
+**What a host does (What it owes downstream).**
+
+7. **The tsserver plugin, desktop.** `packages/tsserver-plugin/src/decorate.ts` calls `createTypeshadeLanguageService` without `ambientLib` or `ambientLibUri` at `db3f417`. The extension's build writes `AMBIENT_LIB_FILE_TEXT` of its bundled compiler beside the plugin as `lib.typeshade.d.ts`. At start, the plugin reads that path through its host. It passes `ambientLib: AMBIENT_LIB_FILE_TEXT` and the path as `ambientLibUri` only if the text read equals `AMBIENT_LIB_FILE_TEXT`. Otherwise it passes neither and logs the mismatch. Reason: the service does not check the file, and a location in a file of another text lands on the wrong line.
+8. **The second service.** Opening the file makes the TypeScript server build an inferred project for it. The extension's plugin is a global plugin (`typescriptServerPlugins` of `packages/vscode-typeshade/package.json`), so it decorates that project too. `decorate` creates its TypeShade service when it decorates. vscode-typeshade's own measurement puts the fixed cost of one service at 15.5 MB (the header of `packages/vscode-typeshade/src/model.ts`). That cost is not measured for this case. The plugin creates its service on the first request about a TypeShade file, so a project that holds only `lib.typeshade.d.ts` builds none.
+9. **The web build.** It is an open item of this proposal. The web build of the extension (`"browser"` of `packages/vscode-typeshade/package.json`) runs the plugin in the web TypeScript server, which reads files through `serverHost` (`packages/tsserver-plugin/src/web.ts`). The measurement of `docs/measurements/web-plugin-load/` of vscode-typeshade found that `serverHost.readFile` answers only on a cross-origin isolated page. No measurement shows how VS Code for the Web opens a location outside the workspace. The two candidates are: (a) the plugin answers `readFile` and `fileExists` for the ambient path from memory, at a path under the web TypeScript server's in-memory root; (b) `packages/vscode-typeshade/src/extension.web.ts` registers a file system provider for a scheme of its own, and the plugin returns a path that maps to it. vscode-typeshade measures both in a browser and records the result before the web part is implemented. Until then, the requirement holds and this item stays open in the Configuration and validation record.
+10. **The opened file.** The file is not a `"use typeshade"` file, so the plugin passes its requests to TypeScript. Its first line gives it 0 diagnostics there (item 1). The extension owes a test that the opened file has 0 diagnostics.
+11. **The Playground.** It registers `AMBIENT_LIB_FILE_TEXT` as a read-only model at a fixed uri and passes that uri as `ambientLibUri`. Monaco's TypeScript worker takes every model of the language `typescript` into its program. So the model is registered under another language id with TypeScript's highlighting, or the Playground turns off the built-in TypeScript worker, or the ambient declarations would be declared twice.
+
+**Why this design.** It uses the host option of change 0143 that every host already has, it adds one constant and no host option, and the file that F12 opens is the library the service checks with. These were considered and not chosen:
+
+- **Default `ambientLibUri` to `AMBIENT_LIB_URI` (`typeshade:shade.d.ts`) in the service.** Not chosen. Visual Studio Code cannot open a `typeshade:` uri without a provider, and the desktop TypeScript server opens files by path.
+- **The line `/// <reference no-default-lib="true"/>` in `SHADE_DTS`.** Not chosen (item 1).
+- **The plugin hides the TypeScript diagnostics of the opened file, with no first line.** Not chosen. The file's own hover and its references would still read the default library, and they would show the duplicates.
 - **The service writes the file.** Not chosen. The service does no file I/O. It runs in the browser for the Playground.
-
-The extension and the Playground are downstream repositories. The work there is named under "What it owes downstream". This repository's part is items 4 and 5, and the test of Verification plan item 9.
 
 ### Signature help and completion use the same text
 
 One module builds the sections of a name once. The hover, the signature help and the completion read it. No caller formats a signature of its own. The documentation in each comes from the TSDoc of the declaration (D7).
 
-- **Signature help** lists one signature for each form, in the order of the forms. The label of each is its signature line with no `function` keyword. The active signature is the selected form, instantiated with the call's types (Resolution). Each other form is instantiated with the first admitted type of each type parameter. The documentation of a signature is the summary, a line that names the admitted types, the result and the references line. An example of that line: "`T` is `f32`, `i32` or `u32`." The documentation of a parameter is its `@param` text for that form.
+- **Signature help** lists one signature for each form, in the order of the forms. The label of each is its signature line with no `function` keyword. The active signature is the selected form, instantiated with the call's types (Resolution). Each other form is instantiated with the first admitted type of each type parameter. The documentation of a signature is the summary, a line that names the admitted types, the result and the `@see` links. An example of that line: "`T` is `f32`, `i32` or `u32`." The documentation of a parameter is its `@param` text for that form.
 - **Completion** gives `detail` and `documentation` for a builtin function, a constructor, a `Math` member, a GPU type, an attribute and a built-in value's id. `detail` is the signature line that the hover gives away from a call. `documentation` is sections 3 to 7 of that hover. The attribute and the built-in value keep their snippets and their labels.
 - The text of a section is the same string in the three places. A test holds that (Verification plan).
 
@@ -715,7 +758,7 @@ A hover is where an author reads the language, and F12 is where the author reads
 
 ### Decisions this proposal makes
 
-Each decision names what it rests on. The owner answered Questions 1, 2 and 3 on 2026-12-21.
+Each decision names what it rests on. The owner answered Questions 1 and 2 on 2026-12-21. Question 3 is re-opened.
 
 - **D1. One format.** Every kind of name has the seven sections, in one order. Reason: the two paths of `getHover` give two formats for one feature (defect 4).
 - **D2. A selected form at a call, and a count away from it.** The hover selects the form from the compiler's argument types (Resolution). Reason: Rule 12.7 says the type in the editor is the compiler's. Away from a call, the hover shows the first form and `(+N overloads)`, as TypeScript and `lib.dom.d.ts` do. Signature help lists the forms.
@@ -725,23 +768,25 @@ Each decision names what it rests on. The owner answered Questions 1, 2 and 3 on
   - Reason: the fixture is left out of the package (`"!**/spec-conformance/fixtures"` in `package.json`), and `SHADE_DTS` is built when its module loads. The specification's ids follow no one pattern (`#clamp`, `#normalize-builtin`, `#atomic-add`, `#texturesample`), so an anchor cannot be computed.
   - Today the baker records one section id for each list of the fixture. It must also read the id of each name's own section, for functions, attributes, built-in values and the type sections.
   - `scripts/bake-coredef.ts` does not change. `COREDEF` keeps its one provenance (`source`, `sha256`). The 13 `fn` names of `COREDEF` that the specification does not declare are not `SUPPORTED`: `addSat`, `getResource`, `hasResource`, `inputAttachmentLoad`, `mulSat`, `print` and seven `subgroupMatrix*` names (measured 2026-12-21).
-- **D4. Parameter names come from one place.** The owner chose answer B of Question 2. A parameter takes the name of its `core.def` row where the row gives one, and otherwise the name of the form table (D5). `NAMED` and the `a${i}` fallback of `builtin-signatures.ts` are deleted. The hand-written declarations of `src/language-service/ambient/` take their names from the same place as the generated ones, through one function of `src/core/builtins/`. A `Math` member keeps ECMAScript's names (`x`, `y`), since Rule 2.1 (b) takes the member from ECMAScript. A §9.3 extension keeps the names its declaration writes.
+- **D4. Parameter names come from one place.** The owner chose answer B of Question 2. A parameter takes the name of its `core.def` row where the row gives one, and otherwise the name of a table of names, `src/core/builtins/parameter-names.ts`, keyed by form. `NAMED` and the `a${i}` fallback of `builtin-signatures.ts` are deleted. The generated and the hand-written declarations of `src/language-service/ambient/` take their names through one function of `src/core/builtins/`. The names are in `src/core/` and the texts are in `src/language-service/docs/` (D5), because `src/core/` imports no other layer (`scripts/code-shape/layer-order.json`: `"core": []`). A `Math` member keeps ECMAScript's names (`x`, `y`), since Rule 2.1 (b) takes the member from ECMAScript. A §9.3 extension keeps the names its declaration writes.
 - **D5. The parameter documentation is keyed by form.** A new table of `src/language-service/docs/` holds one entry for each form.
   - The key of a form is its `COREDEF` `signature` when the form is a `COREDEF` row. Otherwise the key is the ambient declaration's parameter list, `name(type, …)`.
-  - An entry holds a text for each parameter, by its index, and a text for the result. It holds the name of each parameter that `core.def` leaves `pN`. It may hold a summary of its own, where one sentence of the name does not fit every form, and an `@example`.
+  - An entry holds a text for each parameter, by its index, and a text for the result. It holds no parameter name: the name is in `src/core/builtins/parameter-names.ts` (D4), keyed by the same form. A test holds the two tables to the same set of forms. It may hold a summary of its own, where one sentence of the name does not fit every form, and an `@example`.
   - Reason: one name of the specification means different things in different forms. In `vec3(e1, e2, e3)` and `vec3(e1, v1)`, `e1` is the first component. In `vec3(v1, e1)` it is the third. `e` is the scalar of a splat in one form and the source vector of a conversion in another. A table keyed by name could not tell them apart.
   - The table is not exported. Each summary sentence of the tables is edited to name an argument by its parameter name. The table is split by family into files of 400 lines or fewer (`CLAUDE.md`, File size).
 - **D6. One source for the hover, signature help, completion, F12 and the site.** Reason: TypeScript's quick info feeds signature help and completion today, so three texts drift. The site parses `SHADE_DTS` too.
 - **D7. The declaration file is the one source of documentation.** This reverses D7 of amendment 1 ("the renderer reads the tables, and `SHADE_DTS` gains no tags").
   - The tables (`FUNCTION_DOCS`, `MATH_MEMBER_DOCS`, `TYPE_DOCS`, `ATTRIBUTE_DOCS`, `ATTRIBUTE_TYPE_DOCS`, `BUILTIN_DOCS`, `CONSTANT_DOCS` and the form table of D5) stay the authored source. The generators that write JSDoc into `SHADE_DTS` today (`renderJSDoc`, `withTypeDocs`, `withGeneratedBuiltins`, and `MATH_OBJECT_DTS` of `src/language-service/ambient/math-object.ts`) write the full TSDoc of each declaration from them.
   - Each overload carries its full block, because TypeScript shows the TSDoc of the overload it resolved.
-  - The generator records, for each form, the declarations it wrote for it. The hover reads the TSDoc of the first declaration of the selected form, through the Checker (`getDocumentationComment`, `getJsDocTags`). A declaration that serves several forms of the emulation carries one form's text, and a test holds that the texts of the declarations of one form are equal.
+  - Each declaration maps to the forms it serves. A test computes the map: it resolves each witness of `src/core/spec-conformance/coredef-overloads.test.ts` and each row of the parity tests through the Checker (`getResolvedSignature`), and records the declaration that each form reaches. Measured on 2026-12-21: `clamp<T extends Numeric>` (line 7791) and `mix<T extends Numeric>` (line 7831) admit a vector form and a scalar form, and `mix(n, n, 0.5)` on a `vec3` resolves to the hand-written `mix(a: vec3, b: vec3, t: number): vec3` (line 7811), not to the generated form.
+  - A declaration that serves one form carries that form's text. A declaration that serves more than one form carries text that is true of each of them, written at the level of the name, or it is split into one declaration for each form where the tests of Verification plan item 3 keep their verdicts. A declaration that no witness reaches carries the name's text, and the test lists it.
+  - The hover reads the TSDoc of the declaration that the generator wrote for the selected form alone, through the Checker (`getDocumentationComment`, `getJsDocTags`). F12 lands on the declaration that TypeScript resolved, which carries text true of the form it serves.
   - Reason: the owner's priority (Why). F12 then shows the text the hover shows, and the site reads the same tags.
   - Cost: the file grows by about 80 % to 89 % (The cost: the size of the declaration file). The owner's priority accepts the cost, and this record shows it.
 - **D8. The owner of a `Math` member reads `Math`.** The hover writes `(method) Math.sin`, not `MathObject.sin`. `Math` is the name the author writes. `MathObject` stays the type of `Math` (`const Math: MathObject`), since the change renames no declaration.
 - **D9. The declaration file is readable.** The rules of "The declaration file, before and after" hold for every declaration. The editor's verdicts do not change: a declaration is renamed and documented, and a type in it changes only where a test of the parity rows holds the verdicts (Verification plan, item 3). Reason: F12 opens this file, so its text is what the author reads.
-- **D10. F12 works in the shipped editor.** The design of "Go to definition (F12)". Reason: defect 8 and the owner's priority.
-- **D11. The declarations link the specification and do not copy it.** Each TSDoc block is TypeShade's own text, and `@see` opens the section of the specification. The owner chose this in answer A of Question 3.
+- **D10. F12 works in every editor that the project ships.** The design of "Go to definition (F12)": the export `AMBIENT_LIB_FILE_TEXT`, the decorator and the built-in value, the filter by position, and what each host does. The web build is an open item until vscode-typeshade measures it. Reason: defect 8 and OD-20.
+- **D11. The declarations link the specification, and copy it only if the owner answers B to Question 3.** Each TSDoc block is TypeShade's own text, and `@see` opens the section of the specification (answer A). The owner chose A on 2026-12-21, and the orchestrating session re-opened the question the same day (Question 3). Until the owner answers again, the design is A. Answer B adds one labelled `@remarks` and the licence's notice, as Question 3 writes them.
 
 ### Alternatives considered
 
@@ -818,22 +863,92 @@ Neither answer changes what a program means.
 
 ### Question 3, for the owner: whether a declaration copies the specification's text
 
-The owner asked to see "the inside of the actual specification" with F12. This proposal reads that as the declaration with its full TSDoc and a `@see` link to the specification's section (D11). The copy of the specification's own text is the other reading. It is offered here as an option, not decided.
+**Status: re-opened.** The owner answered A on 2026-12-21. The orchestrating session asked: "Q3을 추천안 A(설명과 링크만)로 진행할까요?" The owner answered: "추천대로". The orchestrating session re-opened the question on the same day, because the question showed no example of B, did not measure B's size, and stated the licence's conditions incompletely (independent review 2). This section is the corrected question. Until the owner answers again, the design is A (D11), and B's design is written here so that either answer can be implemented.
 
-Fact: the `LICENSE.md` of the `gpuweb/gpuweb` repository says "All documents in this Repository are licensed by contributors under the W3C Software and Document license" (read on its `main` branch, 2026-12-21; not read at `358eebc`). That licence permits a copy with its notice.
+The owner's words were "f12 누르면 실제 명세 내부를 볼 수 있는지" (English: "whether pressing F12 shows the inside of the actual specification"). Read literally, they ask for the specification's content in the file that F12 opens. Answer A reads them as the declaration with TypeShade's TSDoc and a link to the specification's section. Answer B reads them literally.
 
-1. **Recommended: A. Link only.**
+**The licence.** The `LICENSE.md` of `gpuweb/gpuweb` at `358eebc` says: "All documents in this Repository are licensed by contributors under the W3C Software and Document license", the 2023 text. The licence permits a copy and a modification for any purpose. Each copy of the work or of a portion of it must include all three of these:
+
+1. the full text of the licence's NOTICE, in a location viewable to users of the redistributed or derivative work;
+2. every pre-existing notice of the document. The rendered specification carries "Copyright © 2026 World Wide Web Consortium. W3C® liability, trademark and permissive document license rules apply.";
+3. a notice of changes: "This software or document includes material copied from or derived from [title and URI of the W3C document]. Copyright © [$year-of-document] World Wide Web Consortium. https://www.w3.org/copyright/software-license-2023/".
+
+The package is Apache-2.0 and has a `NOTICE` file. Under B, the package holds material under two licences.
+
+**`mix` under each answer.** The form is `mix(a, b, t)` with a vector `a` and `b` and a scalar `t`. These are the exact texts in the declaration file.
+
+Under A:
+
+```ts
+/**
+ * Returns `a * (1 - t) + b * t`, the linear blend of `a` and `b` by `t`.
+ *
+ * @param a The value at `t = 0`. WGSL names it `e1`.
+ * @param b The value at `t = 1`, of the type of `a`. WGSL names it `e2`.
+ * @param t The blend factor, one scalar for every component. WGSL names it `e3`.
+ * @returns The blend, of the type of `a`.
+ * @see {@link https://gpuweb.github.io/gpuweb/wgsl/#mix-builtin | WGSL specification}
+ * @see {@link https://typeshade.dev/reference/functions/mix/ | TypeShade reference}
+ */
+declare function mix<V extends vec2 | vec3 | vec4>(a: V, b: V, t: f32): V
+```
+
+Under B, the same block with one `@remarks` before the `@see` tags:
+
+```ts
+/**
+ * Returns `a * (1 - t) + b * t`, the linear blend of `a` and `b` by `t`.
+ *
+ * @param a The value at `t = 0`. WGSL names it `e1`.
+ * @param b The value at `t = 1`, of the type of `a`. WGSL names it `e2`.
+ * @param t The blend factor, one scalar for every component. WGSL names it `e3`.
+ * @returns The blend, of the type of `a`.
+ * @remarks WGSL specification, § `mix`, adapted (parameter names): Returns the component-wise
+ * linear blend of `a` and `b`, using scalar blending factor `t` for each component. Same as
+ * `mix(a, b, T2(t))`.
+ * @see {@link https://gpuweb.github.io/gpuweb/wgsl/#mix-builtin | WGSL specification}
+ * @see {@link https://typeshade.dev/reference/functions/mix/ | TypeShade reference}
+ */
+declare function mix<V extends vec2 | vec3 | vec4>(a: V, b: V, t: f32): V
+```
+
+The specification's own text of that overload, at `358eebc`: "Returns the component-wise linear blend of `e1` and `e2`, using scalar blending factor `e3` for each component. Same as `mix(e1, e2, T2(e3))`." B renames the parameters to TypeShade's names (Question 2) and changes nothing else.
+
+Under B, the file starts with one block, before every declaration:
+
+```ts
+/**
+ * This file includes material copied from or derived from "WebGPU Shading Language",
+ * https://gpuweb.github.io/gpuweb/wgsl/ (commit 358eebc). Copyright © 2026 World Wide Web
+ * Consortium. https://www.w3.org/copyright/software-license-2023/
+ *
+ * (the full text of the W3C Software and Document License, 2023: 2,061 characters with the line above)
+ */
+```
+
+**B's size, measured on 2026-12-21.** The specification at `358eebc` was read with a script. It takes the Description cell of each overload table of a function's section, and the first paragraphs of the section where it has no such cell (the textures and the atomics). It strips the markup. It found text for 153 of the 190 names of `FUNCTION_DOCS`, which cover 511 of the 761 `declare function` declarations. The 37 names with no text are the constructors (`vec3f`, `mat4x4f`, …), which the specification describes in one shared section, the TypeShade extensions (`random`, `fill`, `zip`, `uniform`, `storage`, `structuredClone`, `f64` and its vectors), `mod`, `firstLeadingBit` and `extractBits`. The members of `Math` were not counted. The script added the text to the simulation of A as above, one `@remarks` for each declaration, and the notice block once.
+
+| File                                                        | Characters       | Lines  | gzip -9 bytes  |
+| ----------------------------------------------------------- | ---------------- | ------ | -------------- |
+| `SHADE_DTS` today                                           | 335,933          | 8,859  | 43,330         |
+| A, simulation                                               | 607,458 (+81 %)  | 13,965 | 56,563 (+31 %) |
+| B, one description for each declaration                     | 744,605 (+122 %) | 16,315 | 68,445 (+58 %) |
+| B, all descriptions of the name on each declaration (bound) | 786,279 (+134 %) | 16,991 | 69,727 (+61 %) |
+
+So B adds about 137,000 characters and about 11,900 gzip bytes to A, measured with the first description of each name. The implementation takes the description of the matching overload, so its size is near that row. Of the 174 texts found, 17 say "indeterminate", 14 "shader-creation error" and 10 "pipeline-creation error", which are WGSL's words. The median text has 122 characters, and the longest has 874.
+
+1. **Recommended: B, trimmed.**
+   - Action: the baker extracts the Description of each overload from the specification at the pinned commit, with the commit and the section id it already reads (D3). The generator writes it after TypeShade's `@returns`, in one `@remarks` that starts "WGSL specification, § `<name>`, adapted (parameter names):". It renames the parameters to TypeShade's names and changes nothing else. Where the specification has no text for the form, the declaration has no `@remarks`. The file starts with the notice block above. The package's `NOTICE` names the material and the licence. The hover leaves out the `@remarks`, so the copied text is only in the file that carries the notice; signature help and completion leave it out too. The site shows it only on a page that carries the notice.
+   - Reason: it does what the owner's words say. F12 shows TypeShade's meaning first and the specification's text under a label that says whose text it is. The cost over A is measured and moderate. The three conditions of the licence are met in one place in each copy.
+   - Risk: a reader can read two meanings where TypeShade differs from WGSL, for example the CPU oracle's NaN for the zero vector of `normalize`, against the specification's "The domain is all vectors except the zero vector." The label separates them. 37 names have no specification text, so the file is not uniform. Each copy of the file (the package, the extension, the Playground) carries the notice. The hover and F12 differ by the `@remarks` (S9 of review 2 asked for one rendering).
+   - Undo: a later change removes the `@remarks` blocks and the notice.
+2. **A. Link only.** The design until the owner answers again (D11).
    - Action: each TSDoc block is TypeShade's own text. `@see` opens the section of the specification.
-   - Reason: TypeShade's meaning differs from WGSL's in places that the text must state: the CPU oracle (NaN for the zero vector of `normalize`), the `f64` emulation, the GLSL lowering, and the type of a literal (OD-7). The specification's prose uses words an author does not write: pointers (`&`), `AbstractFloat`, `ptr<AS, atomic<T>, read_write>`. A block that holds both texts states two meanings.
-   - Risk: a reader follows the link for the normative WGSL text. That needs a network connection.
+   - Reason: one meaning in each block, a smaller file, no licence notice in the package.
+   - Risk: the specification's own text is one click and a network connection away. The owner's words read literally ask for more.
    - Undo: a later change adds the text.
-2. **B. Copy the specification's description of each builtin into its TSDoc, under the licence's notice.**
-   - Action: the baker extracts the description from the specification at the pinned commit. The generator writes it in a `@remarks` block after TypeShade's summary. The notice goes at the head of `dist/shade.d.ts`.
-   - Reason: the specification's text inside F12, with no network.
-   - Risk: two meanings in one block where TypeShade differs. The file grows more, by an amount not measured. Every copy of the file (the package, the extension, the Playground) carries the notice.
-   - Undo: a later change removes the blocks.
 
-Answered on 2026-12-21. The orchestrating session asked: "Q3을 추천안 A(설명과 링크만)로 진행할까요?" The owner answered: "추천대로". The proposal follows A. B is not chosen. Before the answer, the record read: until the owner answers, the proposal follows A. A copies nothing, so it reverses no entry and changes nothing that B would need.
+The author's view after the measurement: B, trimmed, as written above. Independent review 2 recommends it too.
 
 ## Sequencing
 
@@ -852,13 +967,13 @@ The orchestrating session decided on 2026-12-21 that this change lands first, be
 This proposal rests on these entries and reverses none.
 
 - **The owner's words of 2026-12-21.** The question and the wish under "Why", and the priority: "그래서 tsdoc 형태로 깔끔하게 작성되어있는지, f12 누르면 실제 명세 내부를 볼 수 있는지가 더 중요해요". D7, D9, D10 and D11 rest on it.
-- **OD-20 (pending, pull request #2375).** The orchestrating session records the owner's priority of 2026-12-21 as an entry of `docs/owner-decisions.md`, in its own pull request. This record cites it by that number once it merges.
+- **OD-20.** "The editor's declarations read as clean TSDoc, and go-to-definition opens them", merged on `main` as `709b4b8` (#2375). It records the owner's priority of 2026-12-21. D7, D9, D10 and D11 rest on it, and it accepts the cost of the size. Its "What it means" says that F12 works "in every editor that the project ships", which is the requirement of D10. It also says "The hover is TypeScript's rendering of that TSDoc, with the facts that the compiler adds." This design renders the documentation, parameters, result, other tags and links of the hover from TypeScript's parse of the TSDoc, and builds the signature line from the compiler's types (D2) (What changes). The orchestrating session takes the wording of OD-20 on that point to the owner.
 - **OD-1.** A `"use typeshade"` file is read by TypeShade's own compiler and language service. What TypeScript's quick info prints for the emulation is not a criterion. The hover shows the language.
 - **OD-3.** The change adds no construct and no name. It removes what the author had to decode (`a0`, `<f32, 0, 1>`, `number`). Hiding the emulation is the compiler's work.
-- **OD-4 and OD-14.** This record shows each before and after. Questions 1 and 2 went to the owner before the implementation, and the owner answered them. Question 3 went to the owner too, and the owner answered it. The other decisions follow from Rule 12.7, the owner's priority and the operating rules of `CLAUDE.md`, and the agent reports them after the merge.
+- **OD-4 and OD-14.** This record shows each before and after. Questions 1 and 2 went to the owner before the implementation, and the owner answered them. Question 3 went to the owner too. The owner answered A, and the orchestrating session re-opened it the same day (Question 3). The other decisions follow from Rule 12.7, the owner's priority and the operating rules of `CLAUDE.md`, and the agent reports them after the merge.
 - **OD-6.** Nothing is released. A hover text and the declaration file change with no warning release.
 - **OD-7.** At a call of literals, and in the fallback for an unlowered call, the hover shows `f32`, the compiler's type where no use decides.
-- **OD-14, change 4.** The owner's answers to Questions 1 and 2 cover the merge of this proposal once the reviews and the required checks pass.
+- **OD-14, change 4.** The owner's answers to Questions 1 and 2, and the owner's new answer to Question 3, cover the merge of this proposal once the reviews and the required checks pass.
 - **OD-17.** The orchestrating agent merges the implementation when its checks are green.
 
 ## Why the compiler cannot do it
@@ -868,33 +983,36 @@ Not applicable: the proposal adds no author-facing name, no diagnostic code and 
 ## What it touches
 
 - **Rule 12.7** (`docs/language-design.md`): the sentence of "Rule 12.7, proposed text". Its "Enforced by" list gains the tests below. `bun run reqs:sync` and `python scripts/doorstop-check.py -C` run after the edit.
-- **Surface §49** (`docs/use-typeshade-surface.md`): the sentence that quotes the hover of `atan2(a, b)` on two `f32` values. Its quoted text already differs from today's output: measured, the hover is `function atan2<f32, f32>(a0: f32, a1: f32): f32 (+2 overloads)`. The new sentence quotes the measured hover of the implementation, not a text written by hand. The declaration it quotes keeps its type parameters, with the new names.
-- **Not a criterion, changed in the same pull requests:** `docs/language-service-api.md` (the `getHover` and `getDefinition` rows, the paragraphs on the documentation and on spelling, the false sentence of defect 7, the stale words on `shade.d.ts` in the comment of `ambientLib`, and "The ambient file, for either adapter", which names `typeshade/shade`); `src/AGENTS.md` where it describes hover and the ambient library.
-- **Exports:** none. `TypeshadeHover`, `TypeshadeCompletionItem`, `TypeshadeSignatureHelp` and the host options keep their shapes. `ambientLibUri` exists (change 0143). `FUNCTION_DOCS` and the other tables keep their type. The form table is not exported. `SHADE_DTS` stays a string, and the export `typeshade/shade` stays its file. Their text changes: the parameter names, the TSDoc and the layout.
+- **Surface §49** (`docs/use-typeshade-surface.md`): the sentence that quotes the hover of `atan2(a, b)` on two `f32` values. Its quoted text already differs from today's output: measured, the hover is `function atan2<f32, f32>(a0: f32, a1: f32): f32 (+2 overloads)`. The same paragraph says that a row over a scalar "returns `ScalarOf<P0, …>`" and quotes the declaration `atan2<P0 extends number, P1 extends number>(a0: P0, a1: P1): ScalarOf<P0, P1>`. Both change with the names of D9. The new sentences quote the measured hover and declaration of the implementation, not a text written by hand.
+- **Other surface sections that quote a hover, checked against answer A of Question 1:** §3 (`vi: u32`, `vs(vi: builtin<"vertex_index">): VsOut`, the location lines), §10 (no quoted text), §14 (`function g(): u32` and the copy lines), §18 (`const stops: array<f32, 3>`, `const a: array<u32, 3>`), §63 (`const weights: array<f32, 16>`) and §64 (the library view, which writes no hover text of the editor). None of them quotes a vector or a matrix spelled `vecN<f32>`, or a builtin's parameter. So none changes, and the front matter lists §49 only. Read on 2026-12-21.
+- **Not a criterion, changed in the same pull requests:** `docs/language-service-api.md` (the `getHover` and `getDefinition` rows, the paragraphs on the documentation and on spelling, the false sentence of defect 7, the stale words on `shade.d.ts` in the comment of `ambientLib`, and "The ambient file, for either adapter", which names `AMBIENT_LIB_FILE_TEXT`, its first line and the host's check); `src/AGENTS.md` where it describes hover and the ambient library.
+- **Exports:** one added, `AMBIENT_LIB_FILE_TEXT` of `src/language-service/ambient.ts`, beside `SHADE_DTS` and `AMBIENT_LIB_URI` (D10, Go to definition, item 1). It is a `string`. It is not an author-facing name (§2.1): a host reads it, and a `"use typeshade"` file cannot name it. `src/__api__/surface.md` gains its row. `TypeshadeHover`, `TypeshadeCompletionItem`, `TypeshadeSignatureHelp` and the host options keep their shapes. `ambientLibUri` exists (change 0143). `FUNCTION_DOCS` and the other tables keep their type. The form table is not exported. `SHADE_DTS` stays a string, and the export `typeshade/shade` stays its file. Their text changes: the parameter names, the TSDoc and the layout.
 - **Names:** none. `src/__api__/author-names.md` does not change. A type parameter, a parameter and a helper type are not author-facing names (§2.1), and no helper type is added.
 - **Codes and examples:** none.
 
 ### Implementation, in this order
 
-1. Build the one model of a name and its renderer under `src/language-service/hover/`, on TypeScript 5.6, with the constraints of Sequencing (D1, D2, D6). `hover.ts` is at 367 lines, so the new code goes into files of its own. The renderer reads the TSDoc of the declaration (D7). Move signature help and the completion's `detail` and `documentation` onto it. Add the function of `src/core/builtins/resolve.ts` that returns the row and its binding. Add the filter of `getDefinition` (D10).
+1. Build the one model of a name and its renderer under `src/language-service/hover/`, on TypeScript 5.6, with the constraints of Sequencing (D1, D2, D6). `hover.ts` is at 367 lines, so the new code goes into files of its own. The renderer reads the TSDoc of the declaration (D7). Move signature help and the completion's `detail` and `documentation` onto it. Add the function of `src/core/builtins/resolve.ts` that returns the row and its binding. Add `AMBIENT_LIB_FILE_TEXT`, the definition of a decorator and of a built-in value, and the filter of `getDefinition` (D10). Change `scripts/editor-plugin.ts` to write `AMBIENT_LIB_FILE_TEXT`.
 2. Extend `scripts/bake-wgsl-names.ts` to write `src/core/builtins/wgsl-spec.ts` (D3). Apply answer B of Question 2 (D4): delete `NAMED`, and give the declarations their names and type parameter names (D9).
 3. Change the generators of `SHADE_DTS` to write the full TSDoc of each declaration and the layout of D9, from the tables (D7). Give the helper types their TSDoc. Measure the size, and record it in the pull request.
 4. Write the form table: the parameter and result texts for each form of 190 functions and 41 `Math` members (D5). Edit each summary to name its parameters. One pull request for each family of the site's `LANGUAGE_FAMILIES` is the expected split.
 5. Apply answer A of Question 1 in `spellShaderType`.
 6. Edit Rule 12.7, surface §49 and `docs/language-service-api.md`.
-7. Merge overloads of one form, where the parity tests allow it (The cost: the size of the declaration file). Optional.
+7. Merge overloads of one form, only on the conditions of "Merging overloads of one form". Optional. It is the step with the most risk: it changes which overload TypeScript resolves, so it can change a forwarded `TS2769` text, the target of F12 and the TSDoc that F12 shows.
 
 ### Draft impact estimate
 
 - **Known.** 89 test files read a hover. The texts that change by format are in `src/language-service/docs-shared.test.ts`, `hover-linked-names.test.ts`, `hover-spelling.test.ts`, `navigation.test.ts`, `ambient-parity-math-object.test.ts`, `ambient-matrix-math-forms.test.ts`, `signature.test.ts`, `builtin-signatures.test.ts` and `builtin-signatures-invariants.test.ts`.
 - **Estimate.** Under answer A of Question 1, the hover texts with `vecN<f32>`, `matNxM<f32>` or `vecN<f64>` change too. A search at `780f3bc` found candidates in 26 files. The largest are `src/compiler/ts/lower/return-location.test.ts`, `src/compiler/ts/function-shadowing.test.ts` and `src/compiler/ts/lower/expression-call/args.test.ts`. The search also counts lines that are not hover texts. Each pull request lists every changed text with its cause and bakes none blindly.
 - **Known.** The documentation work is one entry for each form of 190 functions and 41 `Math` members, and 231 summaries to read for parameter names. The number of forms is not counted yet. The table under Forms gives the counts of some names.
-- **Cost recorded (D7).** `SHADE_DTS` grows from 335,933 characters to about 603,800 to 633,600 (+80 % to +89 %), and from 43,447 bytes to about 58,400 bytes after gzip (+34.5 %, simulation). No bundle budget covers it. The owner's priority accepts the cost.
+- **Cost recorded (D7).** `SHADE_DTS` grows from 335,933 characters to about 603,800 to 607,500 (+80 % to +81 %), and from 43,330 to about 56,600 bytes after gzip -9 (+30.5 %, simulation). Parsing it takes about 52 ms in place of 32 ms. No bundle budget covers it. OD-20 accepts the cost. Answer B of Question 3 would add about 137,000 characters more (Question 3).
+- **Known (TypeScript's texts).** A parameter's name reaches an author in a diagnostic only through a forwarded TypeScript text. Measured on 2026-12-21: a call of `clamp`, `mix` or `normalize` with too few arguments gives the compiler's `TS8019` ("clamp expects 3 argument(s), got 2."), a wrong type gives `TS8036`, and `textureSample` with no texture gives `TS8003`. None names a parameter. `TS2769` is forwarded for some calls; the text that `src/language-service/ambient-select-composite.test.ts` pins names no parameter. The implementation searches the pinned diagnostic texts for `a0`, `a1`, `a2` and `P0`, and lists each change.
+- **Cost recorded (the second service).** Opening `lib.typeshade.d.ts` in the desktop editor builds an inferred project, which the global plugin decorates. Unless the plugin creates its service lazily, that is a second TypeShade service, about 15.5 MB by vscode-typeshade's measurement of one service (not measured for this case). Go to definition, item 8.
 - **Cost recorded (Forms).** Signature help of `vec4` lists 10 forms, and each instantiates its type parameters with the first admitted type. The other admitted types are named in a line of the signature's documentation, not in the label.
 - **Cost recorded (D9).** F12 shows `number` where a literal must check, and the hover shows the compiler's `f32`. Rule 12.7 records that exception, and each such `@param` names the TypeShade type.
 - **Estimate.** Six to eight pull requests: the renderer and the filter, the specification module and the names, the generators of the TSDoc, the spelling, and the documentation in two to four batches. The cost of each session is unknown. The basis for a range is `CLAUDE.md` (Sessions and the usage budget): a session of one task cost 0.4 to 13 US dollars, and a long session 47 to 93. The documentation batches are the largest part.
 - **Dependency.** Change 0198 ports the renderer and the filter (Sequencing). The record of change 0198 owes an amendment. vscode-typeshade and the site owe the copy of the ambient file (What it owes downstream).
-- **Decisions before acceptance.** Questions 1, 2 and 3 are answered (2026-12-21): A, B and A.
+- **Decisions before acceptance.** Questions 1 and 2 are answered (2026-12-21): A and B. Question 3 is re-opened, and the orchestrating session puts it to the owner again.
 
 ### Verification plan
 
@@ -902,15 +1020,18 @@ These are required evidence for the implementation. None has run.
 
 1. **Both halves (Rule 12.7, `CLAUDE.md` "A test reads both halves").** A new test file, `src/language-service/hover-format.test.ts`, reads the example program of this record with `bothTake`. So `compile()` and the editor take it with no diagnostic. It then asserts each hover text of "Before and after" exactly.
 2. **The selected form is the compiler's.** For each `SUPPORTED` row's witness of `src/core/spec-conformance/coredef-overloads.test.ts`, a test hovers the callee. It asserts that the line is that row's form, with the row's parameter names. It asserts that each parameter type and the result type are `spellShaderType` of the types that `CompileTsSourceResult.expressions` records for the arguments and the call. A second test covers each fallback of Resolution with one example.
-3. **The editor's verdicts do not change (Rule 12.7).** `src/language-service/ambient-parity.test.ts`, `src/language-service/ambient-same-or-scalar-parity.test.ts`, `src/language-service/ambient-parity-math-object.test.ts` and `src/core/spec-conformance/coredef-overloads.test.ts` pass with no change of an expected verdict, in each pull request that changes a declaration. A pull request that changes an expected verdict there is out of this proposal's scope.
+3. **The editor's verdicts do not change (Rule 12.7).** `src/language-service/ambient-parity.test.ts`, `src/language-service/ambient-same-or-scalar-parity.test.ts`, `src/language-service/ambient-parity-math-object.test.ts`, `src/language-service/editor-parity.test.ts`, `src/language-service/expression-parity.test.ts`, `src/core/spec-conformance/coredef-overloads.test.ts` and `src/core/spec-conformance/coredef-texture-overloads.test.ts` pass with no change of an expected verdict, in each pull request that changes a declaration. A pull request that changes an expected verdict there is out of this proposal's scope.
 4. **No emulation shows in the hover.** For every key of `FUNCTION_DOCS` and `MATH_MEMBER_DOCS`, at a call and away from one, the signature line holds none of these: `number`, a literal type, `Numeric`, `Vec64Any`, `VecFor3`, `ScalarOf`, `ReadView`, or a match of `/\ba\d+\b/`. The line holds no `<…>` after the function's name, except a type argument that the author wrote in the call and the type parameters of a type-generator call (`storage<…>()`, `bitcast<…>`, `vec3<u32>(…)`).
 5. **One text in three places.** For every key of `FUNCTION_DOCS`, the hover's signature line at a call equals the active signature's label of signature help at the same call, with `function ` before it. The completion item's `detail` equals the hover's signature line away from a call. Its `documentation` equals sections 3 to 7 of that hover.
 6. **The parameters, by form.** For every form of every documented function and `Math` member, the form table has exactly one entry, and no entry belongs to no form. The `@param` entries of a hover are the selected form's parameters, in order. A name in the table equals the `core.def` name of the row where the row gives one. A `SUPPORTED` row whose parameter keeps a `pN` name fails `builtin-signatures-invariants.test.ts`. The declarations of one form carry equal TSDoc.
 7. **The specification module.** A unit test holds the `specCommit` of `src/core/builtins/wgsl-spec.ts` equal to the `specCommit` of `wgsl-names.json`. It holds each anchor's name to a name of the fixture's lists. Every documented name of source (a) has an anchor. Every page link is `https://typeshade.dev/reference/<kind>/<name>/` for a key of the table of `<kind>`, or the index `https://typeshade.dev/reference/math/`.
 8. **The declaration file is complete and readable.** An extension of `src/language-service/docs.test.ts` parses `SHADE_DTS` with TypeScript's parser. Every `declare function`, every member of `MathObject`, every type of `TYPE_DOCS` and every attribute type has a TSDoc block with a summary, one `@param` for each parameter with the parameter's name, `@returns` for a function that returns a value, and at least one `@see` with a link. No parameter is named `a` and a digit, and no type parameter is named `P` and a digit. No line of a declaration's signature is longer than 100 columns.
-9. **F12 lands on the TSDoc.** A new test file, `src/language-service/ambient-definition.test.ts`, creates the service with `ambientLibUri` set. It calls `getDefinition` at `normalize(` of a call, at `vec3` written as a type, at `location<` written as a type, and at `Math.sin`. It asserts exactly one location for each, in the ambient file. It reads the declaration at that location with TypeScript's JSDoc functions, and asserts a summary, one `@param` for each parameter, and a `@see`.
+9. **F12 lands on the TSDoc.** A new test file, `src/language-service/ambient-definition.test.ts`, creates the service with `ambientLibUri` set. It calls `getDefinition` at `normalize(` of a call, at `mix(n, n, 0.5)`, at `vec3` written as a type, at `location<` written as a type, at `@fragment`, at `"position"` in `builtin<"position">`, at `Math` and at `Math.sin`. It asserts exactly one location for each, in the ambient file, and that the location at a call is the declaration that `getResolvedSignature` gives. It reads the declaration at that location with TypeScript's JSDoc functions, and asserts a summary, one `@param` for each parameter, and a `@see`. No offset of `@vertex` or `@fragment` throws. A second test runs TypeScript's `tsc` checks, with its default library, on `AMBIENT_LIB_FILE_TEXT` as a file, and asserts 0 diagnostics. A third asserts that `AMBIENT_LIB_FILE_TEXT` is the line `/// <reference no-default-lib="true"/>` and `SHADE_DTS`, and that `SHADE_DTS` and `dist/shade.d.ts` do not hold that line.
 10. **The author's tags.** A user function with `@param`, `@returns` and `@see` shows each, as in "Before and after".
-11. **The gates.** The gates of `AGENTS.md#tests` that the change reaches, `scripts/publish-manifest.test.ts` (D5, `dist/shade.d.ts` equals `SHADE_DTS`), `bun run docs:impact`, `bun run docs:refs`, `bun run reqs:sync`, `python scripts/doorstop-check.py -C` and `bun scripts/changes.ts --base origin/main`.
+11. **One form for each declaration.** The test of D7 computes the map from each declaration to the forms it serves, from the witnesses and the parity rows. It fails a declaration that serves two forms and carries the text of one of them. It lists each declaration that no witness reaches.
+12. **TypeScript's readings of a tag.** For one declaration, the test reads the `@param`, `@see` and `@typeParam` tags through `getQuickInfoAtPosition`, `getSignatureHelpItems` and `getJsDocTags`. It asserts that no text starts with `-`, and that each `@see` gives the same url and text, through the `linkText` part and through the `JSDocLink` node.
+13. **The links, not gating.** A script reads the live Editor's Draft and lists each anchor of `src/core/builtins/wgsl-spec.ts` that it does not hold. It runs on demand and on the bake, and it gates nothing, because the Editor's Draft changes outside this repository.
+14. **The gates.** The gates of `AGENTS.md#tests` that the change reaches, `scripts/publish-manifest.test.ts` (D5, `dist/shade.d.ts` equals `SHADE_DTS`), `bun run docs:impact`, `bun run docs:refs`, `bun run reqs:sync`, `python scripts/doorstop-check.py -C` and `bun scripts/changes.ts --base origin/main`.
 
 ### Independent review record
 
@@ -937,19 +1058,50 @@ These are required evidence for the implementation. None has run.
 | N4  | The new text of surface §49 must be measured.                                                                                                                              | Fixed. The quoted text today already differs from the output, and the new text quotes the measured hover.                                                                                                  |
 | N6  | The title was long, and two sentences held more than one topic.                                                                                                            | Fixed.                                                                                                                                                                                                     |
 
-**Amendment 2.** 2026-12-21. It applied the owner's priority (D7 reversed; D9, D10 and D11 added; the declaration file before and after; F12; Question 3) and recorded the owner's answers to Questions 1 and 2. The amended text has had no second review.
+**Amendment 2.** 2026-12-21, at `0c265b8`. It applied the owner's priority (D7 reversed; D9, D10 and D11 added; the declaration file before and after; F12; Question 3) and recorded the owner's answers to Questions 1 and 2. `b4df5a5` recorded the owner's answer A to Question 3.
+
+**Independent review 2.** 2026-12-21. A Claude Opus 5.5 subagent that did not write the proposal. It read the proposal at `0c265b8`. The orchestrating session relayed the findings. The author checked each finding against the repository at `780f3bc`, vscode-typeshade at `db3f417`, the specification at `358eebc` and the live Editor's Draft before the answer. Amendment 3 holds the answers.
+
+| Id     | Finding                                                                                                                | Disposition                                                                                                                                                                                                              |
+| ------ | ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| B1     | F12 opens a file full of errors: the TypeScript server checks it in an inferred project with the default library.      | Fixed. Measured: 30 errors with the default library, 0 with the no-default-lib line. `AMBIENT_LIB_FILE_TEXT` is that line and `SHADE_DTS`, a new export; `SHADE_DTS` and `dist/shade.d.ts` do not change (F12, item 1).  |
+| B2     | The web build reads files through `serverHost`, where a file beside the adapter does not exist.                        | Recorded as an open item with its reason and two candidates (F12, item 9). Checked in vscode-typeshade's `web.ts` and its measurement of the web plugin.                                                                 |
+| B3     | F12 on a decorator and on a built-in value returns nothing.                                                            | Fixed. Measured: TypeScript 5.6.3 throws on a decorator of a function, and the ambient library declares each decorator. The service resolves it by name. A built-in value opens the type `builtin` (F12, items 2 and 3). |
+| S1     | A declaration can serve more than one form.                                                                            | Fixed. Measured with `getResolvedSignature` (`clamp<T extends Numeric>`, `mix(n, n, 0.5)` to line 7811). D7 maps each declaration to its forms by a test (verification 11).                                              |
+| S2     | TypeScript keeps the hyphen of `@param v - text`, and drops the `\|` of a link's text.                                 | Fixed. Measured both. D9 rule 6 writes no hyphen. The `@see` section states how each reading is handled. Verification 12.                                                                                                |
+| S3     | `src/core/` cannot import `src/language-service/`.                                                                     | Fixed. Checked in `scripts/code-shape/layer-order.json`. The names are in `src/core/builtins/parameter-names.ts`, the texts in `src/language-service/docs/` (D4, D5).                                                    |
+| S4     | `packages/vscode-typeshade/src/model.ts` serves no definition.                                                         | Fixed. Checked: it is the preview panel's service. Removed from the design and the front matter.                                                                                                                         |
+| S5     | The extension bundles the compiler; `scripts/editor-plugin.ts` already writes the file; the service does not check it. | Fixed. The plugin checks the file at start (F12, item 7). `scripts/editor-plugin.ts` writes `AMBIENT_LIB_FILE_TEXT` (item 5) and is under Applicability.                                                                 |
+| S6     | Monaco's TypeScript worker takes every `typescript` model.                                                             | Fixed. The requirement is stated for the site (F12, item 11, and What it owes downstream).                                                                                                                               |
+| S7     | The links go to the live Editor's Draft, and the anchors are checked at `358eebc`.                                     | Fixed. No snapshot exists for that commit. The 15 cited anchors were found in the live Editor's Draft on 2026-12-21. A link check that does not gate is added (verification 13), and the risk is recorded.               |
+| S8     | `SHADE_DTS` is built at load, so the growth costs time in every host.                                                  | Measured: the composition takes 4 to 5 ms, parsing 32 to 52 ms. The text stays generated at load, with a limit of 20 ms that turns it into a bake. A pre-bake now would add a file of about 14,000 lines to `src/`.      |
+| S9     | One line of links separated by `·` is not how Visual Studio Code renders `@see`.                                       | Fixed. Section 7 is one paragraph for each `@see`, as the TypeScript extension renders tags, and every example changed.                                                                                                  |
+| S10    | Stale text on Question 3 and the records.                                                                              | Fixed. Question 3 is re-opened, and the records name `0c265b8` and `b4df5a5`.                                                                                                                                            |
+| Item 4 | Verification 3 lacks three tests. Merging overloads is the real risk.                                                  | Fixed. The three tests are named with their paths. The merge has its conditions and is marked as the step with the most risk.                                                                                            |
+| N1     | The `location` line has 291 characters, not 330.                                                                       | Fixed. Measured 291.                                                                                                                                                                                                     |
+| N2     | The gzip tool is not named.                                                                                            | Fixed. Every gzip size is GNU gzip 1.12 at level 9 (43,330 today).                                                                                                                                                       |
+| N3     | "the function's declarations" at a call.                                                                               | Fixed: exactly one, the resolved one.                                                                                                                                                                                    |
+| N4     | Surface §49 also quotes `ScalarOf<P0, …>`, and other sections quote hovers.                                            | Fixed. §49's quotes are listed. §3, §10, §14, §18, §63 and §64 were read; none changes under answer A of Question 1.                                                                                                     |
+| N5     | Parameter renames change TypeScript's related texts.                                                                   | Measured: the editor gives the compiler's `TS8019`, `TS8036` and `TS8003` for those calls, which name no parameter. The implementation lists any pinned text that changes (Draft impact estimate).                       |
+| N6     | Opening the file builds a second decorated service.                                                                    | Recorded with vscode-typeshade's figure of 15.5 MB, not measured for this case. The plugin creates its service lazily (F12, item 8).                                                                                     |
+| Q3     | The framing of Question 3 was unfair: no example of B, no size, an incomplete licence.                                 | Question 3 is rewritten and re-opened: `mix` under A and B, B's size measured from the specification, the three conditions of the licence. The author now recommends B, trimmed.                                         |
+
+Amendment 3 has had no independent review.
 
 ### Approval and plan record
 
 This record does not yet apply in full.
 
 - **Recorded.** The owner answered Questions 1 and 2 on 2026-12-21: A and B. The orchestrating session's question and the owner's words are under Question 1.
+- **Recorded.** The owner answered Question 3 with A on 2026-12-21 ("추천대로", `b4df5a5`). The orchestrating session re-opened it the same day (Question 3).
 - **Recorded.** Under OD-14, change 4, the owner's answers cover the merge of this proposal once the reviews and the required checks pass. No separate "merge" is needed.
-- **Open.** A second independent review of the amended text. The answer to Question 3, if the orchestrating session puts it to the owner. The merge reference of #2373, the revision accepted and the final front matter. The status stays `draft` until the orchestrating session changes it after the second review.
+- **Open.** The owner's new answer to Question 3. A review of amendment 3. The merge reference of #2373, the revision accepted and the final front matter. The status stays `draft` until the orchestrating session changes it.
 
 ### Configuration and validation record
 
 This record does not yet apply. Delivery will require these records for each implementing pull request: the accepted revision of this proposal, the commits with `Change: 0201`, and the configuration (the commit of `main`, the Bun and TypeScript versions, the specification commit of the bake). It will also require the result of each check of the verification plan with its date, the size of `SHADE_DTS` before and after, and the list of changed hover, signature help, completion and declaration texts with their causes.
+
+Open item known now: go to definition in the web build of vscode-typeshade (Go to definition, item 9). It stays open until vscode-typeshade measures the two candidates in a browser and implements one.
 
 ### Deviations
 
@@ -957,6 +1109,11 @@ None recorded. The proposal is a draft.
 
 ## What it owes downstream
 
-- **typeshade.github.io.** `src/lib/language-reference.ts` parses `SHADE_DTS` for each reference page: the Syntax frame and the Parameters and Return value sections. After the pin, those show the new parameter names where they showed `a0`, `a1`, `a2`, and the site can read the `@param`, `@returns` and `@see` tags (D7). The site's build should fail when a `@see` link to `typeshade.dev` has no page. The Playground registers a read-only Monaco model of `typeshade/shade` and passes its uri as `ambientLibUri`, so that F12 opens it (D10). Its hover, signature help and completion change with the pin. `compiler-changes.md` records `0201`. Only `src/lib/language-reference.ts` and `src/components/pages/LanguageBuiltinsPage.astro` were read for this draft. The guide pages that quote a hover text (`a0`, `hovers as`) are not searched.
-- **vscode-typeshade.** `packages/vscode-typeshade/src/model.ts` (about line 136) and `packages/tsserver-plugin/src/decorate.ts` (about line 126) call `createTypeshadeLanguageService` without `ambientLibUri` at `db3f417` (read by the orchestrating session). Each build copies `typeshade/shade` (`dist/shade.d.ts`) of the pinned package beside its adapter as `lib.typeshade.d.ts`, and passes its uri as `ambientLibUri` (D10). The extension owes a test that F12 on a builtin opens that file, a check that the Markdown links of the references line open, a search of its tests and of `plugins/typeshade/skills/typeshade/references/language.md` for `a0`, `a1` and TypeScript generic hover texts, and the pin. `compiler-changes.md` records `0201`. Not searched beyond the two files.
+- **typeshade.github.io.** `src/lib/language-reference.ts` parses `SHADE_DTS` for each reference page: the Syntax frame and the Parameters and Return value sections. After the pin, those show the new parameter names where they showed `a0`, `a1`, `a2`, and the site can read the `@param`, `@returns` and `@see` tags (D7). It reads a `@param` with no hyphen after the name (D9, rule 6). The site's build should fail when a `@see` link to `typeshade.dev` has no page. The Playground registers `AMBIENT_LIB_FILE_TEXT` as a read-only Monaco model at a fixed uri, and passes that uri as `ambientLibUri`, so that F12 opens it (D10). Monaco's TypeScript worker takes every model of the language `typescript` into its program, so the model is registered under another language id, or the built-in worker is off (Go to definition, item 11). Its hover, signature help and completion change with the pin. If the owner answers B to Question 3, a page that shows a `@remarks` carries the licence's notice. `compiler-changes.md` records `0201`. Only `src/lib/language-reference.ts` and `src/components/pages/LanguageBuiltinsPage.astro` were read for this draft. The guide pages that quote a hover text (`a0`, `hovers as`) are not searched.
+- **vscode-typeshade.** Read at `db3f417`. `packages/tsserver-plugin/src/decorate.ts` (about line 126) calls `createTypeshadeLanguageService` without `ambientLib` or `ambientLibUri`. Go to definition goes through the plugin only: `packages/vscode-typeshade/src/model.ts` is the preview panel's service. The work, in Go to definition items 7 to 10:
+  - the build writes `AMBIENT_LIB_FILE_TEXT` of the bundled compiler beside the plugin as `lib.typeshade.d.ts`;
+  - at start, the plugin reads the file and passes `ambientLib` and `ambientLibUri` only when the text equals `AMBIENT_LIB_FILE_TEXT`, and logs a mismatch;
+  - the plugin creates its TypeShade service on the first request about a TypeShade file;
+  - the web build (`packages/tsserver-plugin/src/web.ts`, `packages/vscode-typeshade/src/extension.web.ts`): a measurement in a browser of the two candidates of item 9, then one design;
+  - tests: F12 on a builtin opens the file, and the opened file has 0 diagnostics; a check of the hover's Markdown against the version of Visual Studio Code it tests; a search of its tests and of `plugins/typeshade/skills/typeshade/references/language.md` for `a0`, `a1` and TypeScript generic hover texts; the pin. `compiler-changes.md` records `0201`.
 - **radiance, typenn, typecv, typeaudio.** No work is expected, since none of them reads a hover text or opens the ambient file. Not searched.
