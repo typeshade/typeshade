@@ -24,6 +24,7 @@ import { markValueRefusals } from './value-refusals.js';
 import { containsCall } from '../expression-calls.js';
 import { functionValueEligible, lowerFunctionValue } from './value.js';
 import { functionValueSignature, functionValueT } from './registry.js';
+import { ownParameters } from '../structs/field-function.js';
 
 export function lowerWrittenFunctionValue(
   node: FunctionArgument,
@@ -105,7 +106,7 @@ function parameterTypes(
   sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): ShaderType[] | undefined {
-  const written = method.cf.node?.parameters ?? [];
+  const written = method.cf.node === undefined ? [] : ownParameters(method.cf.node);
   const own = method.decl.params.slice(method.receivers);
   const types: ShaderType[] = [];
   let next = 0;
@@ -132,7 +133,7 @@ export function lowerMethod(
   if (method === undefined || method.cf.node === undefined) {
     return lowerPropertyAccess(node, sourceFile, scope, diagnostics);
   }
-  const written = method.cf.node.parameters;
+  const written = ownParameters(method.cf.node);
   const signature = functionValueSignature(contextual);
   if (
     signature === undefined &&

@@ -25,7 +25,7 @@ import type { ClassBuild } from './class-build.js';
 import { classDiag, diag } from './diagnostics.js';
 import { twoBodies } from './class-wording.js';
 import { setEntryAttributes } from './entry-io.js';
-import { inferredFieldType, methodOfField } from './field-shapes.js';
+import { inferredFieldType } from './field-shapes.js';
 import { optionalFieldType } from './optional-field.js';
 import { optionalMarkOf } from './optional-mark.js';
 
@@ -71,7 +71,7 @@ export function collectFunctionField(
   const shownAs = build.shownMember(member, memberName);
   if (!build.claimFunction(emittedMemberName(memberName), shownAs, member.name, twice)) return;
   if (!build.claimKind(memberName, 'method', member.name, memberName)) return;
-  build.methods.push(methodOfField(member, fn));
+  build.methods.push(fn);
 }
 
 export function collectStaticField(

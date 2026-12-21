@@ -30,6 +30,7 @@ import { pushDiag } from './push-diag.js';
 import { dispatchOr, emptyContractCall, methodOrFirst } from '../../tagged/dispatch.js';
 import { accessorHalf, memberFunctionsOf } from './member-lookup.js';
 import { noStaticFunction, staticOnValue } from './static-messages.js';
+import { memberNameOf } from '../../structs/field-function.js';
 
 const refusedMember = (name: string, member: string, scope: LoweringScope): boolean =>
   [name, ...scope.ancestorsOf(name)].some((c) =>
@@ -61,7 +62,7 @@ function abstractBuilderSentence(
             (m) =>
               isStaticMember(m) &&
               accessorHalf(m) === undefined &&
-              writtenMemberName(m.name) === member,
+              writtenMemberName(memberNameOf(m)) === member,
           );
     if (written === undefined) continue;
     if (!buildsCallerClass(written)) return undefined;

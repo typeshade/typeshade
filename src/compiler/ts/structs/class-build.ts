@@ -3,7 +3,6 @@ import type {
   ClassElement,
   ClassLikeDeclaration,
   ConstructorDeclaration,
-  MethodDeclaration,
   Node,
 } from 'typescript/ast';
 import type { StructField } from '../../../core/ir/nodes.js';
@@ -14,12 +13,13 @@ import { abstractRefusal } from './abstract-checks.js';
 import { a, writtenOwner } from './class-wording.js';
 import type { CollectionState } from './collection-state.js';
 import { classDiag, diag } from './diagnostics.js';
+import type { ClassMethod } from '../struct-model.js';
 
 type MemberKind = 'field' | 'method' | 'accessor';
 
 export class ClassBuild {
   readonly fields: StructField[] = [];
-  readonly methods: MethodDeclaration[] = [];
+  readonly methods: ClassMethod[] = [];
   readonly accessors: AccessorDeclaration[] = [];
   readonly fieldInits: FieldInit[] = [];
   readonly paramProps: string[] = [];

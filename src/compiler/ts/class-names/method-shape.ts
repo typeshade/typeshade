@@ -1,15 +1,21 @@
 import { SyntaxKind } from 'typescript/ast';
-import type { Block, Node, PropertyDeclaration } from 'typescript/ast';
+import type { ConciseBody, Node, PropertyDeclaration } from 'typescript/ast';
 import {
   isArrowFunction,
+  isBlock,
   isFunctionExpression,
   isFunctionLike,
   isParenthesizedExpression,
   isReturnStatement,
 } from 'typescript/ast/is';
 
-export function returnsThis(body: Block | undefined): boolean {
+export function returnsThis(body: ConciseBody | undefined): boolean {
   if (body === undefined) return false;
+  if (!isBlock(body)) {
+    let e: Node = body;
+    while (isParenthesizedExpression(e)) e = e.expression;
+    return e.kind === SyntaxKind.ThisKeyword;
+  }
   let found = 0;
   let other = false;
   const walk = (n: Node): void => {

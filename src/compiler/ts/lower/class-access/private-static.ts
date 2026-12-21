@@ -5,7 +5,8 @@ import { isPrivateName } from '../../class-names/member-names.js';
 import { privateOwner } from '../../class-names/private-owner.js';
 import { inheritedPrivateStatic } from '../static-field-access.js';
 import type { ClassFunction } from '../class-methods/model.js';
-import { declaringClass, pushDiag } from './checks.js';
+import { pushDiag } from './checks.js';
+import { declaringClassOf } from '../class-methods/model.js';
 
 export function checkPrivateStatic(
   owner: string,
@@ -39,7 +40,7 @@ export function checkInheritedPrivateStatic(
   diagnostics: TsCompilerDiagnostic[],
 ): boolean {
   if (cf.kind !== 'static' || cf.member === undefined || !isPrivateName(cf.member)) return true;
-  const declaredIn = declaringClass(cf)?.name?.text;
+  const declaredIn = declaringClassOf(cf)?.name?.text;
   if (declaredIn === undefined || declaredIn === owner) return true;
   pushDiag(diagnostics, sourceFile, at, inheritedPrivateStatic(owner, cf.member, declaredIn));
   return false;

@@ -1,13 +1,11 @@
 // Why: the emitted object is `self_`, not `self`: Tint refuses `self`, a WGSL reserved word.
 
-import { hasNoWrittenResult } from '../abstract-const.js';
 import { logicalTypeKey as typeKey } from '../optional.js';
 import { SyntaxKind } from 'typescript/ast';
 import type {
   AccessorDeclaration,
   ClassLikeDeclaration,
   Identifier,
-  MethodDeclaration,
   SourceFile,
 } from 'typescript/ast';
 import {
@@ -16,11 +14,11 @@ import {
   isClassLikeDeclaration,
   isDecorator,
   isIdentifier,
+  isFunctionExpression,
   isMethodDeclaration,
   isParameterPropertyDeclaration,
 } from 'typescript/ast/is';
 import type { FuncDecl } from '../../../core/ir/nodes.js';
-import type { ShaderType } from '../../../core/ir/types.js';
 import type { SourceSpan } from '../../../core/ir/span.js';
 import { structT } from '../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
@@ -28,15 +26,14 @@ import type { CollectedStruct, FieldInit } from '../struct-model.js';
 import { authorTypeText } from '../context.js';
 import { qualifiedParts } from '../namespaces.js';
 import { pushTypeArguments } from '../generics.js';
-import { isGenericClass, writtenInstanceArgs } from '../generic-structs.js';
+import { writtenInstanceArgs } from '../generic-structs.js';
 import { spanOf } from '../span.js';
-import { parseReturnType } from './function-signature.js';
 import { parseParams } from './function-signature/parameters.js';
 import { recordParamDefaults } from './param-defaults.js';
 import { functionParams } from './function-types.js';
-import { buildsCallerClass, callerClassForm } from '../class-names/static-this.js';
+import { buildsCallerClass } from '../class-names/static-this.js';
 import { returnsThis } from '../class-names/method-shape.js';
-import type { MemberFunction, ClassFunction } from './class-methods/model.js';
+import type { ClassFunction } from './class-methods/model.js';
 import { methodFnName, ctorFnName, registry, collided } from './class-methods/model.js';
 import { pushDiag } from './class-methods/push-diag.js';
 import { ancestorsOf } from './class-methods/super-refs.js';
@@ -56,55 +53,13 @@ import {
   ctorSuperMethods,
   superCtorOf,
 } from './class-methods/constructor-analysis.js';
-
-function methodSignature(
-  method: MemberFunction,
-  shown: string,
-  isStatic: boolean,
-  selfT: ShaderType,
-  sourceFile: SourceFile,
-  diagnostics: TsCompilerDiagnostic[],
-  structs: readonly CollectedStruct[],
-  skip: ReadonlySet<number> = new Set(),
-):
-  | { params: FuncDecl['params'][number][]; ret: ShaderType; infers?: true; callerClass?: true }
-  | undefined {
-  const caller = isStatic ? callerClassForm(method) : undefined;
-  const written = method.parameters.filter(
-    (p, i) => !skip.has(i) && !(caller !== undefined && p === caller.thisParam),
-  );
-  const params = parseParams(written, sourceFile, diagnostics, structs, undefined, {
-    owner: shown,
-    forbidSelf: !isStatic,
-  });
-  if (!params) return undefined;
-  if (caller !== undefined) {
-    const constraint = (method as MethodDeclaration).typeParameters?.find(
-      (p) => p.name.text === caller.typeParam,
-    )?.constraint;
-    if (
-      selfT.kind === 'struct' &&
-      isGenericClass(selfT.name, sourceFile) &&
-      constraint !== undefined
-    ) {
-      const bound = parseReturnType(constraint, sourceFile, diagnostics, structs, undefined);
-      if (!bound) return undefined;
-      return { params, ret: bound, callerClass: true };
-    }
-    return { params, ret: selfT, callerClass: true };
-  }
-  if (method.type?.kind === SyntaxKind.ThisType) return { params, ret: selfT };
-  const infers = hasNoWrittenResult(method, sourceFile);
-  const ret = parseReturnType(
-    infers ? undefined : method.type,
-    sourceFile,
-    diagnostics,
-    structs,
-    undefined,
-  );
-  if (!ret) return undefined;
-  return infers ? { params, ret, infers: true } : { params, ret };
-}
+import {
+  memberFunctionParams,
+  memberNameOf,
+  memberSiteOf,
+  ownParameters,
+} from '../structs/field-function.js';
+import { methodSignature } from './class-methods/method-signature.js';
 
 function writtenClass(struct: CollectedStruct): string {
   if (struct.classNode === undefined) return struct.decl.name;
@@ -168,7 +123,7 @@ export function collectClassFunctions(
         const isSuperBody = body.isSuper;
         const shown = isSuperBody ? `super.${member}` : `${name}.${member}`;
         const isStatic = body.isStatic;
-        const written = method.name.parent;
+        const written = memberSiteOf(method);
         const decorated = canHaveDecorators(written)
           ? (written.modifiers?.filter(isDecorator) ?? [])
           : [];
@@ -187,13 +142,13 @@ export function collectClassFunctions(
           );
         }
         if (
-          (isMethodDeclaration(method) && method.asteriskToken) ||
+          ((isMethodDeclaration(method) || isFunctionExpression(method)) && method.asteriskToken) ||
           method.modifiers?.some((m) => m.kind === SyntaxKind.AsyncKeyword)
         ) {
           refused?.add(body.fnName);
           continue;
         }
-        const fnAt = half === undefined ? functionParams(method) : new Set<number>();
+        const fnAt = half === undefined ? memberFunctionParams(method) : new Set<number>();
         const signature =
           half === undefined
             ? methodSignature(
@@ -235,7 +190,7 @@ export function collectClassFunctions(
             pushDiag(
               diagnostics,
               sourceFile,
-              method.name,
+              memberNameOf(method),
               callerClassRefusal(method, body.declaredIn, name, shown),
             );
           }
@@ -262,10 +217,10 @@ export function collectClassFunctions(
           ret,
           body: [],
         };
-        (stub as { span?: SourceSpan }).span = spanOf(sourceFile, method);
-        (stub as { nameSpan?: SourceSpan }).nameSpan = spanOf(sourceFile, method.name);
+        (stub as { span?: SourceSpan }).span = spanOf(sourceFile, memberSiteOf(method));
+        (stub as { nameSpan?: SourceSpan }).nameSpan = spanOf(sourceFile, memberNameOf(method));
         if (fnAt.size === 0 && !(half === undefined && takesWidthCopies(method)))
-          recordParamDefaults(stub, method.parameters, isStatic ? 0 : 1);
+          recordParamDefaults(stub, ownParameters(method), isStatic ? 0 : 1);
         const cf: ClassFunction = {
           stub,
           kind: isStatic ? 'static' : 'method',

@@ -1,9 +1,11 @@
 import type {
   AccessorDeclaration,
+  ArrowFunction,
   ClassDeclaration,
   ClassLikeDeclaration,
   ConstructorDeclaration,
   Expression,
+  FunctionExpression,
   InterfaceDeclaration,
   MethodDeclaration,
   ObjectLiteralExpression,
@@ -61,9 +63,13 @@ export interface FieldInit {
   readonly init: Expression;
 }
 
+export type FieldFunction = ArrowFunction | FunctionExpression;
+
+export type ClassMethod = MethodDeclaration | FieldFunction;
+
 export interface ClassMembers {
   readonly node: ClassDeclaration | ObjectLiteralExpression;
-  readonly methods: readonly MethodDeclaration[];
+  readonly methods: readonly ClassMethod[];
   readonly accessors: readonly AccessorDeclaration[];
   readonly ctor: ConstructorDeclaration | undefined;
   readonly fieldInits: readonly FieldInit[];

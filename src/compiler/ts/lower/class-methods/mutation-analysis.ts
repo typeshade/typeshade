@@ -1,5 +1,5 @@
 import { SyntaxKind } from 'typescript/ast';
-import type { Block, Expression, Node } from 'typescript/ast';
+import type { ConciseBody, Expression, Node } from 'typescript/ast';
 import {
   isBinaryExpression,
   isCallExpression,
@@ -21,6 +21,7 @@ import { unparen } from './model.js';
 import { accessorHalf } from './member-lookup.js';
 import { superKey, eachSuperRef } from './super-refs.js';
 import type { ClassBody } from './collected-types.js';
+import { memberNameOf } from '../../structs/field-function.js';
 
 function rootedInThis(e: Expression, parts: ReadonlyMap<string, unknown> = NO_PARTS): boolean {
   const n = unparen(e);
@@ -33,14 +34,14 @@ function rootedInThis(e: Expression, parts: ReadonlyMap<string, unknown> = NO_PA
 const NO_PARTS: ReadonlyMap<string, unknown> = new Map();
 
 const memberKeyOf = (node: MemberFunction): string | undefined => {
-  const written = writtenMemberName(node.name);
+  const written = writtenMemberName(memberNameOf(node));
   if (written === undefined) return undefined;
   const half = accessorHalf(node);
   return half === undefined ? written : `${half} ${written}`;
 };
 
 function writesThis(
-  body: Block,
+  body: ConciseBody,
   self: string,
   table: MutationTable,
   byName: ReadonlyMap<string, CollectedStruct>,

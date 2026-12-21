@@ -3,13 +3,14 @@ import type {
   ClassLikeDeclaration,
   ConstructorDeclaration,
   Expression,
-  MethodDeclaration,
 } from 'typescript/ast';
 import { isClassLikeDeclaration, isParenthesizedExpression } from 'typescript/ast/is';
 import type { FuncDecl } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import type { CollectedStruct, FieldInit } from '../../struct-model.js';
 import type { SuperCtor } from '../../context.js';
+import type { ClassMethod } from '../../struct-model.js';
+import { memberSiteOf } from '../../structs/field-function.js';
 
 export interface Receiver {
   readonly type: ShaderType;
@@ -27,7 +28,7 @@ export interface Receiver {
   readonly ownInits?: readonly FieldInit[];
 }
 
-export type MemberFunction = MethodDeclaration | AccessorDeclaration;
+export type MemberFunction = ClassMethod | AccessorDeclaration;
 
 export interface ClassFunction {
   readonly stub: FuncDecl;
@@ -84,5 +85,7 @@ export const superFieldKey = (member: string): string => `field ${member}`;
 export const NO_SUPER =
   '"super" names the class above the one whose body it is written in; a top-level function has none.';
 
-export const declaringClassOf = (cf: ClassFunction): ClassLikeDeclaration | undefined =>
-  cf.node !== undefined && isClassLikeDeclaration(cf.node.parent) ? cf.node.parent : undefined;
+export function declaringClassOf(cf: ClassFunction): ClassLikeDeclaration | undefined {
+  const owner = cf.node === undefined ? undefined : memberSiteOf(cf.node).parent;
+  return owner !== undefined && isClassLikeDeclaration(owner) ? owner : undefined;
+}

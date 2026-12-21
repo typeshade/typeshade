@@ -14,6 +14,7 @@ import { methodFnName, MISSING_HALF, superFieldKey } from './model.js';
 import { accessorHalf, memberFunctionsOf } from './member-lookup.js';
 import { ancestorsOf, superKey, eachSuperRef, superTargetOf } from './super-refs.js';
 import type { ClassBody, MemberCollision } from './collected-types.js';
+import { memberNameOf } from '../../structs/field-function.js';
 
 export function effectiveMembers(
   struct: CollectedStruct,
@@ -51,7 +52,7 @@ export function effectiveMembers(
   const taken = new Map<string, string>();
   for (const owner of chain) {
     for (const m of memberFunctionsOf(owner)) {
-      const written = writtenMemberName(m.name);
+      const written = writtenMemberName(memberNameOf(m));
       if (written === undefined) continue;
       const isStatic = isStaticMember(m);
       const half = accessorHalf(m);
@@ -70,7 +71,7 @@ export function effectiveMembers(
         const two = prior.key !== key || prior.owner !== owner.decl.name;
         if (two && (isPrivateName(written) || isPrivateName(prior.written))) {
           collisions.push({
-            at: m.name,
+            at: memberNameOf(m),
             fnName,
             message:
               `"${prior.shown}" and "${shown}" would both be the function "${fnName}": a ` +

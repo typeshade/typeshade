@@ -170,6 +170,7 @@ import type { ClassFunction, Receiver } from './class-methods/model.js';
 import { registerClassCopy } from './class-methods/model.js';
 import { functionScope, lowerParamDefaults } from './function/function-scope.js';
 import { declaredNameOf } from '../syntax/declared-name.js';
+import { memberSiteOf, ownParameters } from '../structs/field-function.js';
 
 export function lowerSourceFunctions(
   sourceFile: SourceFile,
@@ -210,8 +211,6 @@ export function lowerSourceFunctions(
     const written = declaredFunctionName(node);
     if (node.body && written) implemented.add(irName ?? written.text);
   }
-  const isAmbient = (node: DeclaredFunction): boolean =>
-    node.modifiers?.some((m) => m.kind === SyntaxKind.DeclareKeyword) ?? false;
   const callees = new Map<string, FuncDecl>();
   const fns = fileFunctionsOf(callees);
   const refused = fns.refused;
@@ -223,7 +222,7 @@ export function lowerSourceFunctions(
     if (
       !stmt.body &&
       written !== undefined &&
-      !isAmbient(stmt) &&
+      !stmt.modifiers?.some((m) => m.kind === SyntaxKind.DeclareKeyword) &&
       implemented.has(irName ?? written.text)
     ) {
       continue;
@@ -722,7 +721,7 @@ export function lowerSourceFunctions(
         cf.staticOwner,
         cf.staticSuper,
         undefined,
-        undefined,
+        ownParameters(node),
         infers,
       ),
     );
@@ -1290,7 +1289,7 @@ export function lowerSourceFunctions(
     const fnAt = withoutValueArguments(cf.takesFunctions, node, sf, scope);
     const targets: { param: ParameterDeclaration; fn: FuncDecl }[] = [];
     for (const i of [...fnAt].sort((a, b) => a - b)) {
-      const param = member.parameters[i]!;
+      const param = ownParameters(member)[i]!;
       const shape = shapeOf(functionTypeOf(param.type)!, sf, diags);
       if (shape === undefined) return undefined;
       const fn = functionArgument(node, i, param, shape, cf.shown, scope, sf, diags);
@@ -1382,14 +1381,14 @@ export function lowerSourceFunctions(
       ret: cf.stub.ret,
       body: [],
     };
-    (stub as { span?: SourceSpan }).span = spanOf(sf, member);
+    (stub as { span?: SourceSpan }).span = spanOf(sf, memberSiteOf(member));
     if (own.length > 0) file.captures.set(emitted, own);
     const made = { decl: stub, writes };
     memberCopies.set(key, made);
     callees.set(emitted, stub);
     recordParamDefaults(
       stub,
-      cf.node!.parameters.filter((_, i) => !fnAt.has(i)),
+      ownParameters(cf.node!).filter((_, i) => !fnAt.has(i)),
       stub.params.length - ownParams.length,
     );
     defaulted.push({ stub, prefix: '' });
@@ -1461,7 +1460,7 @@ export function lowerSourceFunctions(
           cf.staticOwner,
           cf.staticSuper,
           captures,
-          member.parameters.filter((_, i) => !fnAt.has(i)),
+          ownParameters(member).filter((_, i) => !fnAt.has(i)),
           infers,
           shared ? [share] : undefined,
         ),
