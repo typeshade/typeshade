@@ -17,6 +17,7 @@ exports:
   - rangeForSpan
   - spanForRange
   - initCompiler
+  - TypeshadeVitePlugin
   - ATOMIC_INTRINSICS
   - ArithArg
   - BinOp
@@ -191,7 +192,7 @@ The orchestrating session relayed the eleven points below. It decided the open p
 Two further decisions of the owner, the same day, on the browser path (Decision 4). The orchestrating session put two questions with a recommendation first. The owner answered: "추찬대로" (a typo of "추천대로"; English: "as recommended").
 
 12. **The browser cost is accepted.** In a browser, `compile()` on the TypeScript 7.1 wasm build is slower than 5.6.3 as JavaScript in the page, and Decision 10 does not hold there. The owner accepted this as a cost of Decision 4. Measured in Chromium 2026-12-21 on two examples with the same output: the warm compile goes from 7 to 15 ms (5.6.3) to 15 to 43 ms (7.1 wasm), about two times. The first compile on the main thread goes from 34 to 70 ms to 541 to 788 ms; in a Worker it takes 109 to 211 ms. The first-visit download goes from 1.55 MB to 0.74 MB plus a 13.5 MB wasm file (gzip). In Node, the native 7.1 transport is about 5 to 25 percent slower in sum than 5.6.3 on 105 examples. The Playground compiles in a Worker. The deviation from Decision 10 in the browser stays open until a later wasm release lowers the cost. The measurements are in `designs/browser-wasm.md` of the implementation record.
-13. **How a host gets the wasm.** Option D. A new subpath `typeshade/wasm` exports `initCompiler`. The package `@typescript/typescript-wasip1-wasm` is an exact optional peer dependency (`7.1.2`). A page that does not import the subpath gets no wasm asset. The host writes `import { initCompiler } from 'typeshade/wasm'; await initCompiler();`. The Vite plugin adds the `optimizeDeps.exclude` entry that `vite dev` needs. A call of `compile()` before the init gives the new diagnostic `TS8081` with a sentence for "not initialized" and another for "stopped after an internal failure" (the orchestrating session worded them under OD-14, change 3). On Bun, and on a Node host with no native binary, the wasm transport starts by itself, so no init call is needed there. `compile()` stays synchronous after the init: no `compileAsync` is added.
+13. **How a host gets the wasm.** Option D. A new subpath `typeshade/wasm` exports `initCompiler`. The package `@typescript/typescript-wasip1-wasm` is an exact optional peer dependency (`7.1.2`). A page that does not import the subpath gets no wasm asset. The host writes `import { initCompiler } from 'typeshade/wasm'; await initCompiler();`. The Vite plugin adds the `optimizeDeps.exclude` entry that `vite dev` needs. A call of `compile()` before the init gives the new diagnostic `TS8081` with a sentence for "not initialized" and another for "stopped after an internal failure" (the orchestrating session worded them under OD-14, change 3). On Bun, and on a Node host with no native binary, the wasm transport starts by itself, so no init call is needed there. `compile()` stays synchronous after the init: no `compileAsync` is added. The `config()` hook of `TypeshadeVitePlugin` returns `{ optimizeDeps: { include, exclude } }`: the exclude entry is new, so the export `TypeshadeVitePlugin` changes its shape.
 
 ### The spike facts
 
