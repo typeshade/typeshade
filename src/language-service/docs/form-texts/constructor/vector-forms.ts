@@ -32,24 +32,28 @@ const capital = (text: string): string => text.charAt(0).toUpperCase() + text.sl
 function scalarDescription(form: VectorForm, argument: string): string {
   if (form.generic)
     return argument === 'bool'
-      ? 'a `bool`, which the call converts to the element type `T`'
-      : 'a scalar that the call converts to the element type `T`';
+      ? 'a `bool`. `T` is `bool`'
+      : 'of the element type `T`. A literal takes that type';
   return withArticle(form.element);
 }
 
+const described = (form: VectorForm, argument: string): string =>
+  `, ${scalarDescription(form, argument)}`;
+
 function laneText(form: VectorForm, letters: string, type: string): string {
   const where = `${capital(componentPhrase(letters))} of the result`;
-  if (parseVectorType(type) === undefined) return `${where}, ${scalarDescription(form, type)}.`;
-  const taken = `${where}, taken from ${withArticle(type)}.`;
-  return form.generic ? `${taken} The call converts them to the element type \`T\`.` : taken;
+  if (parseVectorType(type) === undefined) return `${where}${described(form, type)}.`;
+  return `${where}, taken from ${withArticle(type)}.`;
 }
 
 function valueText(form: VectorForm, type: string): string {
   const from = parseVectorType(type);
   if (from === undefined)
-    return `The value for every component of the result, ${scalarDescription(form, type)}.`;
-  if (form.generic)
-    return `The \`${type}\` to convert. Each component is converted to the element type \`T\`.`;
+    return `The value for every component of the result${described(form, type)}.`;
+  if (form.generic) {
+    if (type === `vec${String(form.lanes)}`) return `The \`${type}\` to copy.`;
+    return `The \`${type}\` to convert. Each component is converted to \`f32\`. Write \`${vectorTypeName(from.element, form.lanes)}(…)\` for another element type.`;
+  }
   if (from.element === form.element) return `The \`${type}\` to copy.`;
   return `The \`${type}\` to convert. ${conversionSentence(from.element, form.element)}`;
 }
@@ -64,8 +68,10 @@ function resultText(form: VectorForm, names: readonly string[]): string {
   const from = parseVectorType(form.types[0]!);
   if (from === undefined) return `${noun} with \`value\` in every component.`;
   if (!form.generic && from.element === form.element) return `${noun} that copies \`value\`.`;
-  const target = form.generic ? '`T`' : `\`${form.element}\``;
-  return `${noun} with each component of \`value\` converted to ${target}.`;
+  if (form.generic && form.types[0] === `vec${String(form.lanes)}`) return `A copy of \`value\`.`;
+  const target = form.generic ? '`f32`' : `\`${form.element}\``;
+  const shown = form.generic ? `A \`vec${String(form.lanes)}\`` : noun;
+  return `${shown} with each component of \`value\` converted to ${target}.`;
 }
 
 function typeParameters(form: VectorForm): FormText['typeParams'] {

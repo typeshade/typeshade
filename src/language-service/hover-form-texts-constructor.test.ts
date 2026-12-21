@@ -53,7 +53,7 @@ describe('the hover and signature help of a constructor call', () => {
   it('shows the cast texts of u32', () => {
     expect(tagLines(halves.hover('u32(1'))).toEqual([
       '*@param* `value` — The number or `bool` to cast to `u32`. A `bool` gives 1 for `true` and 0 for `false`. A literal outside [0, 2^32-1] is a compile error.',
-      '*@returns* — `value` as a `u32`, truncated toward zero.',
+      '*@returns* — `value` as a `u32`. A float is truncated toward zero. An `i32` keeps its 32-bit pattern. A `bool` gives 1 or 0.',
     ]);
   });
 
