@@ -6,6 +6,8 @@ import { pathToFileURL } from 'node:url';
 import { hostFace } from '../compiler/ts/host-face.js';
 import { array, configure } from '../runtime.js';
 import { kernelQueue } from '../core/resident.js';
+import { fuseSlot } from '../core/fuse-scope.js';
+import { siteWanted, siteWantedFor } from '../core/host-kernel/site-wanted.js';
 
 const RUNTIME = resolve(__dirname, '../runtime/host/runtime.ts');
 const SOURCE = `"use typeshade";
@@ -113,40 +115,74 @@ describe('the call site of a recorded call that failed', () => {
   });
 });
 
-const errorSpyIsSeen = !('Bun' in globalThis);
+const sitesSeen = (): unknown[] => ((globalThis as { __sitesSeen?: unknown[] }).__sitesSeen ??= []);
 
-describe.skipIf(!errorSpyIsSeen)('a call that records no site', () => {
-  const countingErrors = async (call: () => unknown): Promise<number> => {
-    const Original = globalThis.Error;
-    let made = 0;
-    globalThis.Error = new Proxy(Original, {
-      construct(target, args, newTarget) {
-        made++;
-        return Reflect.construct(target, args, newTarget);
-      },
-    });
-    try {
-      await call();
-    } finally {
-      globalThis.Error = Original;
-    }
-    return made;
-  };
+const loadRecording = async (): Promise<Entries> => {
+  const real = JSON.stringify(RUNTIME);
+  const stub = [
+    `import * as real from ${real};`,
+    `export * from ${real};`,
+    `const seen = (a) => (globalThis.__sitesSeen ??= []).push(a[a.length - 1]);`,
+    `export const callKernel = (...a) => (seen(a), real.callKernel(...a));`,
+    `export const callCompute = (...a) => (seen(a), real.callCompute(...a));`,
+  ].join('\n');
+  const dir = mkdtempSync(join(tmpdir(), 'typeshade-call-site-stub-'));
+  dirs.push(dir);
+  const stubFile = join(dir, 'runtime.mjs');
+  writeFileSync(stubFile, stub);
+  const face = hostFace(SOURCE, { fileName: '/app/seen.shade.ts', runtime: stubFile });
+  expect(face.diagnostics.filter((d) => d.category === 'error')).toEqual([]);
+  const file = join(dir, 'seen.shade.mjs');
+  writeFileSync(file, face.code!);
+  return (await import(/* @vite-ignore */ pathToFileURL(file).href)) as Entries;
+};
 
-  it('makes no Error for a kernel call on plain data', async () => {
-    configure({ prefer: ['cpu'] });
-    expect(await countingErrors(() => entries.age(new Float32Array(2), 1))).toBe(0);
+describe('the site that the generated function passes to the runtime', () => {
+  let seen: Entries;
+  beforeAll(async () => {
+    seen = await loadRecording();
+  });
+  afterEach(() => {
+    sitesSeen().length = 0;
   });
 
-  it('makes no Error for a compute call on plain data', async () => {
+  it('is undefined for a kernel call on plain data', async () => {
     configure({ prefer: ['cpu'] });
-    expect(await countingErrors(() => entries.bump({ xs: new Float32Array(2) }, 1))).toBe(0);
+    await seen.age(new Float32Array(2), 1);
+    expect(sitesSeen()).toEqual([undefined]);
   });
 
-  it('makes the Error for a kernel call on a resource', async () => {
+  it('is undefined for a compute call on plain data', async () => {
     configure({ prefer: ['cpu'] });
-    const made = await countingErrors(() => entries.age(array(new Float32Array(2)), 1));
-    expect(made).toBeGreaterThan(0);
+    await seen.bump({ xs: new Float32Array(2) }, 1);
+    expect(sitesSeen()).toEqual([undefined]);
+  });
+
+  it('is an Error with a stack for a kernel call on a resource', async () => {
+    configure({ prefer: ['cpu'] });
+    seen.age(array(new Float32Array(2)), 1);
     await kernelQueue.idle();
+    const [at] = sitesSeen();
+    expect(at).toBeInstanceOf(Error);
+    expect(typeof (at as Error).stack).toBe('string');
+  });
+
+  it('is an Error with a stack for a compute call on a resource', async () => {
+    configure({ prefer: ['cpu'] });
+    seen.bump({ xs: array(new Float32Array(2)) }, 1);
+    await kernelQueue.idle();
+    const [at] = sitesSeen();
+    expect(at).toBeInstanceOf(Error);
+    expect(typeof (at as Error).stack).toBe('string');
+  });
+
+  it('is wanted inside a fuse scope, for plain data too', () => {
+    fuseSlot.active = {} as never;
+    try {
+      expect(siteWanted(undefined, [new Float32Array(1)])).toBe(true);
+      expect(siteWantedFor({ xs: new Float32Array(1) })).toBe(true);
+    } finally {
+      fuseSlot.active = undefined;
+    }
   });
 });
