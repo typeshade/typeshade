@@ -37,7 +37,7 @@ function bindingMembers(pattern: ObjectBindingPattern): string[] | undefined {
   for (const element of pattern.elements) {
     if (element.dotDotDotToken !== undefined) return undefined;
     const key = element.propertyName ?? element.name;
-    if (!isIdentifier(key) && !isStringLiteral(key)) return undefined;
+    if (key === undefined || (!isIdentifier(key) && !isStringLiteral(key))) return undefined;
     names.push(key.text);
   }
   return names;
@@ -99,8 +99,8 @@ export function membersReadOnly(
       clean = false;
       return;
     }
-    if ((symbol.declarations ?? []).some((declaration) => isOutside(declaration, fn)))
-      clean = false;
+    const declarations = symbol.declarations.flatMap((handle) => handle.resolve() ?? []);
+    if (declarations.some((declaration) => isOutside(declaration, fn))) clean = false;
   };
   const visit = (node: Node): void => {
     if (isTypeNode(node)) return;

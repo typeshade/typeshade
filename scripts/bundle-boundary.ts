@@ -123,6 +123,14 @@ function ownSubpath(spec: string): string | undefined {
   return file.replace(/^\.\//, '');
 }
 
+/** The specifiers that the file's imports, re-exports and `import()` calls name, as the parser
+ *  collects them: a specifier that a comment shows as an example is no import. */
+export function importSpecifiersOf(file: string): string[] {
+  return parseSourceFile(file, readFileSync(file, 'utf8'))
+    .imports.filter(isStringLiteralLikeNode)
+    .map((specifier) => specifier.text);
+}
+
 /** Directory-prefix checks use canonical source paths on every host. */
 const sourcePath = (file: string): string => relative(ROOT, file).replace(/\\/g, '/');
 
@@ -139,9 +147,7 @@ export function closureOf(entry: string): {
     const file = todo.pop()!;
     if (seen.has(file)) continue;
     seen.add(file);
-    // The imports and re-exports the file makes, read from its syntax tree, and not the ones a
-    // comment shows as an example.
-    for (const spec of importsOf(file, false).specifiers) {
+    for (const spec of importSpecifiersOf(file)) {
       if (!spec.startsWith('.')) {
         // The package's own subpath, named as a consumer's generated module names it (the baked
         // host face of a common module imports `typeshade/runtime/internal`, change 0072): the

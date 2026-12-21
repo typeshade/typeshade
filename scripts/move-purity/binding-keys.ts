@@ -7,9 +7,9 @@ import {
   isImportClause,
   isImportDeclaration,
   isImportSpecifier,
-  isNamespaceExport,
   isShorthandPropertyAssignment,
   isSourceFile,
+  isTypeOnlyExportDeclaration,
 } from 'typescript/ast/is';
 import { SymbolFlags } from 'typescript/sync';
 import type { Symbol } from 'typescript/sync';
@@ -47,12 +47,7 @@ function topLevelOf(node: Node): Node {
 }
 
 function isTypeOnlyExport(declaration: Declaration | undefined): boolean {
-  if (!declaration) return false;
-  if (isExportSpecifier(declaration)) {
-    return declaration.isTypeOnly || declaration.parent.parent.isTypeOnly;
-  }
-  if (isNamespaceExport(declaration)) return declaration.parent.isTypeOnly;
-  return false;
+  return declaration !== undefined && isTypeOnlyExportDeclaration(declaration);
 }
 
 export function createKeyer(
@@ -88,8 +83,8 @@ export function createKeyer(
   const unresolvedImportKey = (symbol: Symbol): string | undefined => {
     if (!(symbol.flags & SymbolFlags.Alias)) return undefined;
     const target = checker.getAliasedSymbol(symbol);
-    if (target.declarations?.length || target.name !== 'unknown') return undefined;
-    const declaration = symbol.declarations?.[0];
+    if (target.declarations.length > 0 || target.name !== 'unknown') return undefined;
+    const declaration = symbol.declarations[0]?.resolve();
     if (!declaration) return undefined;
     const owner = findAncestor(
       declaration,
@@ -112,7 +107,7 @@ export function createKeyer(
     const unresolved = unresolvedImportKey(symbol);
     if (unresolved !== undefined) return unresolved;
     const resolved = resolve(symbol);
-    const declaration = resolved.declarations?.[0];
+    const declaration = resolved.declarations[0]?.resolve();
     if (!declaration) {
       return resolved.name === 'unknown' ? `unresolved:${text}` : `nodecl:${resolved.name}`;
     }
@@ -132,7 +127,10 @@ export function createKeyer(
         checker.getShorthandAssignmentValueSymbol(parent) ?? checker.getSymbolAtLocation(identifier)
       );
     }
-    if (isExportSpecifier(parent) && !parent.parent.parent.moduleSpecifier) {
+    if (
+      isExportSpecifier(parent) &&
+      findAncestor(parent, isExportDeclaration)?.moduleSpecifier === undefined
+    ) {
       return checker.getExportSpecifierLocalTargetSymbol(parent);
     }
     return checker.getSymbolAtLocation(identifier);
@@ -154,7 +152,7 @@ export function createKeyer(
     if (!moduleSymbol) return surface;
     for (const exported of checker.getExportsOfModule(moduleSymbol)) {
       const resolved = resolve(exported);
-      const typeOnly = isTypeOnlyExport(exported.declarations?.[0]);
+      const typeOnly = isTypeOnlyExport(exported.declarations[0]?.resolve());
       const kind = [
         resolved.flags & SymbolFlags.Value && !typeOnly ? 'v' : '',
         resolved.flags & SymbolFlags.Type ? 't' : '',

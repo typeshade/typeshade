@@ -24,7 +24,7 @@ import {
   type DiffEntry,
   type OutsideEntry,
 } from './outside-move.js';
-import { createSide, type Side } from './side-program.js';
+import { withSides, type Side } from './side-program.js';
 import type { Title } from './titles.js';
 import { movedUnitFindings } from './moved-unit-findings.js';
 import { reboundFindings } from './rebound-findings.js';
@@ -101,81 +101,81 @@ export function checkMove(
   }
   if (sources.length > 0) {
     const root = options.root ?? FIXTURE_ROOT;
-    const baseSide = createSide(root, base);
-    const headSide = createSide(root, head);
-    const match = matchUnits(baseSide, headSide, sources);
-    units = match.diff;
-    const changedSet = new Set(sources);
-    const headIds = new Map<Node, string>();
-    for (const [from, to] of [...match.kept, ...match.moved]) {
-      headIds.set(to.node, `${from.path}#${from.index}`);
-    }
-    const baseKeyer = createKeyer(baseSide, (unit) => `${unit.path}#${unit.index}`);
-    const headFileId = (path: string): string => {
-      const from = [...renames].find(([, to]) => to === path)?.[0];
-      if (from !== undefined) return from;
-      return changedSet.has(path) && baseSide.sourceOf(path) === undefined ? `new:${path}` : path;
-    };
-    const headKeyer = createKeyer(
-      headSide,
-      (unit) =>
-        headIds.get(unit.node) ??
-        `${changedSet.has(unit.path) ? 'new:' : ''}${unit.path}#${unit.index}`,
-      headFileId,
-    );
-    titles = compareTitles(base, head, sources);
-    directives = directiveViolations(baseSide, headSide, sources, match.diff.moved);
-    const files = filePairs(baseSide, headSide, sources, match.moved);
-    renames = files.renames;
-    const baseLinks = createLinks(baseSide, baseKeyer);
-    const headLinks = createLinks(headSide, headKeyer);
-    const order = evaluationOrderFindings(baseSide, headSide, baseLinks, headLinks, files);
-    options.observe?.({
-      baseSide,
-      headSide,
-      baseLinks,
-      headLinks,
-      baseGraph: order.baseGraph,
-      headGraph: order.headGraph,
-      files,
-    });
-    findings.push(
-      ...reboundFindings([...match.kept, ...match.moved], baseKeyer, headKeyer),
-      ...movedUnitFindings(
-        match.moved,
+    withSides(root, base, head, (baseSide, headSide) => {
+      const match = matchUnits(baseSide, headSide, sources);
+      units = match.diff;
+      const changedSet = new Set(sources);
+      const headIds = new Map<Node, string>();
+      for (const [from, to] of [...match.kept, ...match.moved]) {
+        headIds.set(to.node, `${from.path}#${from.index}`);
+      }
+      const baseKeyer = createKeyer(baseSide, (unit) => `${unit.path}#${unit.index}`);
+      const headFileId = (path: string): string => {
+        const from = [...renames].find(([, to]) => to === path)?.[0];
+        if (from !== undefined) return from;
+        return changedSet.has(path) && baseSide.sourceOf(path) === undefined ? `new:${path}` : path;
+      };
+      const headKeyer = createKeyer(
+        headSide,
+        (unit) =>
+          headIds.get(unit.node) ??
+          `${changedSet.has(unit.path) ? 'new:' : ''}${unit.path}#${unit.index}`,
+        headFileId,
+      );
+      titles = compareTitles(base, head, sources);
+      directives = directiveViolations(baseSide, headSide, sources, match.diff.moved);
+      const files = filePairs(baseSide, headSide, sources, match.moved);
+      renames = files.renames;
+      const baseLinks = createLinks(baseSide, baseKeyer);
+      const headLinks = createLinks(headSide, headKeyer);
+      const order = evaluationOrderFindings(baseSide, headSide, baseLinks, headLinks, files);
+      options.observe?.({
         baseSide,
         headSide,
-        listedPaths(base.get(VITEST_CONFIG_PATH), head.get(VITEST_CONFIG_PATH)),
-        options.allowTestMoves === true,
-      ),
-      ...cleanFileFindings({
-        side: baseSide,
-        graph: order.baseGraph,
-        paths: sources,
-        label: 'base',
-      }),
-      ...cleanFileFindings({
-        side: headSide,
-        graph: order.headGraph,
-        paths: sources,
-        label: 'head',
-      }),
-      ...order.findings,
-      ...typeReexportFindings(headSide, [
-        ...files.pairs.map((pair) => pair.head),
-        ...files.newFiles,
-      ]),
-      ...sources
-        .filter((path) => path.endsWith('.shade.ts'))
-        .map((path) => finding('shade files do not take part in a pure move', path, '')),
-      ...configPathFindings(baseSide, headSide, sources),
-      ...surfaceFindings(baseSide, headSide, baseKeyer, headKeyer),
-      ...linkFindings({ baseLinks, headLinks, files }),
-      ...unresolvedImportFindings({ baseLinks, headLinks, files, moved: match.moved }),
-      ...pathReferenceFindings(headSide, head, files),
-      ...freeCommentFindings(baseSide, headSide, files),
-      ...preambleFindings(baseSide, headSide, files),
-    );
+        baseLinks,
+        headLinks,
+        baseGraph: order.baseGraph,
+        headGraph: order.headGraph,
+        files,
+      });
+      findings.push(
+        ...reboundFindings([...match.kept, ...match.moved], baseKeyer, headKeyer),
+        ...movedUnitFindings(
+          match.moved,
+          baseSide,
+          headSide,
+          listedPaths(base.get(VITEST_CONFIG_PATH), head.get(VITEST_CONFIG_PATH)),
+          options.allowTestMoves === true,
+        ),
+        ...cleanFileFindings({
+          side: baseSide,
+          graph: order.baseGraph,
+          paths: sources,
+          label: 'base',
+        }),
+        ...cleanFileFindings({
+          side: headSide,
+          graph: order.headGraph,
+          paths: sources,
+          label: 'head',
+        }),
+        ...order.findings,
+        ...typeReexportFindings(headSide, [
+          ...files.pairs.map((pair) => pair.head),
+          ...files.newFiles,
+        ]),
+        ...sources
+          .filter((path) => path.endsWith('.shade.ts'))
+          .map((path) => finding('shade files do not take part in a pure move', path, '')),
+        ...configPathFindings(baseSide, headSide, sources),
+        ...surfaceFindings(baseSide, headSide, baseKeyer, headKeyer),
+        ...linkFindings({ baseLinks, headLinks, files }),
+        ...unresolvedImportFindings({ baseLinks, headLinks, files, moved: match.moved }),
+        ...pathReferenceFindings(headSide, head, files),
+        ...freeCommentFindings(baseSide, headSide, files),
+        ...preambleFindings(baseSide, headSide, files),
+      );
+    });
   }
   const { outside, knownEdgesRemoved, surfacePathChanges } = checkOutside(
     base,

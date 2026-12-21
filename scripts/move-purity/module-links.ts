@@ -19,8 +19,10 @@ import {
   isNamespaceExport,
   isNamespaceImport,
   isStringLiteral,
+  isTypeOnlyImportDeclaration,
 } from 'typescript/ast/is';
 import { ModuleKind, SymbolFlags } from 'typescript/sync';
+import { withSharedApi } from '../../src/compiler/ts/program/session.js';
 import { parseSourceFile } from '../../src/compiler/ts/program/source-file.js';
 import { identifiersOf, type Keyer } from './binding-keys.js';
 import type { Side } from './side-program.js';
@@ -54,15 +56,9 @@ export function createLinks(side: Side, keyer: Keyer): Links {
     const key = `${source.fileName}\0${specifier}`;
     const known = cache.get(key);
     if (known !== undefined) return known;
-    const resolved = ts.resolveModuleName(
-      specifier,
-      source.fileName,
-      side.options,
-      side.host,
-    ).resolvedModule;
+    const name = side.resolveModule(specifier, source);
     let target = `unresolved:${specifier}`;
-    if (resolved) {
-      const name = resolved.resolvedFileName;
+    if (name !== undefined) {
       const at = name.lastIndexOf(NODE_MODULES);
       target =
         side.pathOf(name) ??
@@ -82,15 +78,17 @@ export function createLinks(side: Side, keyer: Keyer): Links {
       transpiled.set(key, counts);
       return counts;
     }
-    const output = ts.transpileModule(text, {
-      fileName: path,
-      compilerOptions: {
-        target: ScriptTarget.ES2022,
-        module: ModuleKind.ESNext,
-        isolatedModules: true,
-        verbatimModuleSyntax: false,
-      },
-    }).outputText;
+    const { outputText: output } = withSharedApi((api) =>
+      api.transpileModule(text, {
+        fileName: path,
+        compilerOptions: {
+          target: ScriptTarget.ES2022,
+          module: ModuleKind.ESNext,
+          isolatedModules: true,
+          verbatimModuleSyntax: false,
+        },
+      }),
+    );
     const emitted = parseSourceFile(path, output);
     for (const statement of emitted.statements) {
       if (!isImportDeclaration(statement) || !statement.importClause) continue;
@@ -121,19 +119,20 @@ export function createLinks(side: Side, keyer: Keyer): Links {
       entries.push(`${specifier}||`);
       return { ...made, sideEffect: true, valueLoad: false };
     }
+    const clauseTypeOnly = isTypeOnlyImportDeclaration(clause);
     if (clause.name) {
-      names.set('default', clause.isTypeOnly);
-      entries.push(`${specifier}|default|${clause.name.text}|${clause.isTypeOnly}`);
+      names.set('default', clauseTypeOnly);
+      entries.push(`${specifier}|default|${clause.name.text}|${clauseTypeOnly}`);
     }
     const bindings = clause.namedBindings;
     if (bindings && isNamespaceImport(bindings)) {
-      names.set('*', clause.isTypeOnly);
-      entries.push(`${specifier}|*|${bindings.name.text}|${clause.isTypeOnly}`);
+      names.set('*', clauseTypeOnly);
+      entries.push(`${specifier}|*|${bindings.name.text}|${clauseTypeOnly}`);
     }
     if (bindings && isNamedImports(bindings)) {
       for (const element of bindings.elements) {
         const imported = (element.propertyName ?? element.name).text;
-        const typeOnly = clause.isTypeOnly || element.isTypeOnly;
+        const typeOnly = clauseTypeOnly || element.isTypeOnly;
         names.set(imported, typeOnly);
         entries.push(`${specifier}|${imported}|${element.name.text}|${typeOnly}`);
       }
@@ -252,7 +251,8 @@ export function createLinks(side: Side, keyer: Keyer): Links {
     const owner = findAncestor(declaration, (n) => isImportDeclaration(n));
     if (!owner || !isImportDeclaration(owner)) return undefined;
     const specifier = (owner.moduleSpecifier as StringLiteral).text;
-    const typeOnly = owner.importClause?.isTypeOnly ?? false;
+    const typeOnly =
+      owner.importClause !== undefined && isTypeOnlyImportDeclaration(owner.importClause);
     if (isImportSpecifier(declaration)) {
       const imported = (declaration.propertyName ?? declaration.name).text;
       return `${specifier}|${imported}|${declaration.name.text}|${typeOnly || declaration.isTypeOnly}`;
@@ -271,7 +271,7 @@ export function createLinks(side: Side, keyer: Keyer): Links {
     for (const identifier of identifiersOf(unit.node)) {
       const symbol = keyer.symbolAt(identifier);
       const declaration =
-        symbol && symbol.flags & SymbolFlags.Alias ? symbol.declarations?.[0] : undefined;
+        symbol && symbol.flags & SymbolFlags.Alias ? symbol.declarations[0]?.resolve() : undefined;
       if (!declaration || declaration.getSourceFile() !== source) continue;
       const entry = entryOf(declaration);
       if (entry !== undefined) entries.add(entry);

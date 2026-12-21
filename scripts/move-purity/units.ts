@@ -11,7 +11,6 @@ import {
   isImportDeclaration,
   isImportEqualsDeclaration,
   isNamedExports,
-  isOmittedExpression,
   isStringLiteral,
   isVariableStatement,
 } from 'typescript/ast/is';
@@ -33,10 +32,14 @@ export interface Unit {
 interface SourceAnalysis {
   readonly units: Unit[];
   readonly directives: string[];
-  readonly bom: boolean;
   readonly shebang: string | undefined;
   readonly byNode: Map<Node, Unit>;
 }
+
+export const hasByteOrderMark = (text: string): boolean => text.startsWith('\uFEFF');
+
+export const withoutByteOrderMark = (text: string): string =>
+  hasByteOrderMark(text) ? text.slice(1) : text;
 
 export const isModuleLink = (statement: Statement): boolean =>
   isImportDeclaration(statement) ||
@@ -46,7 +49,7 @@ export const isModuleLink = (statement: Statement): boolean =>
 function bindingNames(name: BindingName): string[] {
   if (isIdentifier(name)) return [name.text];
   return name.elements.flatMap((element) =>
-    isOmittedExpression(element) ? [] : bindingNames(element.name),
+    element.name === undefined ? [] : bindingNames(element.name),
   );
 }
 
@@ -120,8 +123,7 @@ export function analyzeSource(source: SourceFile, path: string): SourceAnalysis 
   const cached = analyses.get(source);
   if (cached) return cached;
   const text = source.text;
-  const bom = text.startsWith('﻿');
-  let from = bom ? 1 : 0;
+  let from = 0;
   let shebang: string | undefined;
   if (text.startsWith('#!', from)) {
     const end = text.indexOf('\n', from);
@@ -146,7 +148,7 @@ export function analyzeSource(source: SourceFile, path: string): SourceAnalysis 
     }
     from = to;
   }
-  const analysis = { units, directives, bom, shebang, byNode };
+  const analysis = { units, directives, shebang, byNode };
   analyses.set(source, analysis);
   return analysis;
 }

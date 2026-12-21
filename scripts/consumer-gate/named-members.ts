@@ -1,9 +1,15 @@
 import { resolve } from 'node:path';
 import type { Node } from 'typescript/ast';
-import { SignatureKind, SymbolFlags, TypeFlags } from 'typescript/sync';
-import type { Program, Symbol, Type, TypeReference } from 'typescript/sync';
+import { SignatureKind, SymbolFlags, TypeFlags, isUnionType } from 'typescript/sync';
+import type { Project, Symbol, Type } from 'typescript/sync';
+import { withOpenProject } from '../../src/compiler/ts/program/open-project.js';
 import { readEntries } from './entries.js';
-import { constituents, isOptionsName, namesUndefined } from './option-members.js';
+import {
+  constituents,
+  firstDeclarationOf,
+  isOptionsName,
+  namesUndefined,
+} from './option-members.js';
 import { optionsFor } from './run.js';
 
 export interface NamedMember {
@@ -34,21 +40,24 @@ const MAX_DEPTH = 14;
 export function namedMembers(root: string): NamedMember[] {
   const options = optionsFor(root, 'dom', 'exactOptionalPropertyTypes');
   const entries = readEntries(root).map((e) => ({ name: e.name, file: resolve(root, e.file) }));
-  const program = ts.createProgram({ rootNames: entries.map((e) => e.file), options });
-  return namedMembersOf(program, entries, resolve(root, 'src') + '/');
+  return withOpenProject(
+    { files: [], rootFiles: entries.map((e) => e.file), compilerOptions: options, disk: 'read' },
+    (project) => namedMembersOf(project, entries, resolve(root, 'src') + '/'),
+  );
 }
 
 export function namedMembersOf(
-  program: Program,
+  { program, checker }: Project,
   entries: readonly { readonly name: string; readonly file: string }[],
   sourceRoot: string,
 ): NamedMember[] {
-  const checker = program.getTypeChecker();
   const found = new Map<string, NamedMember[]>();
-  const visited = new Set<Type>();
+  const visited = new Set<number>();
 
   const declaredInSource = (symbol: Symbol): boolean =>
-    symbol.declarations?.some((d) => d.getSourceFile().fileName.startsWith(sourceRoot)) === true;
+    symbol.declarations.some((handle) =>
+      handle.resolve()?.getSourceFile().fileName.startsWith(sourceRoot),
+    );
 
   interface Owner {
     readonly type: string;
@@ -76,17 +85,18 @@ export function namedMembersOf(
   function reach(type: Type, at: Node, depth: number, owner?: Owner): void {
     if (depth > MAX_DEPTH) return;
     for (const part of constituents(type)) {
-      if ((part.flags & TypeFlags.Object) === 0 || visited.has(part)) continue;
-      visited.add(part);
-      if (checker.isArrayType(part) || checker.isTupleType(part)) {
-        for (const arg of checker.getTypeArguments(part as TypeReference)) {
+      if ((part.flags & TypeFlags.Object) === 0 || visited.has(part.id)) continue;
+      visited.add(part.id);
+      if (part.isTypeReference() && (checker.isArrayType(part) || checker.isTupleType(part))) {
+        for (const arg of checker.getTypeArguments(part)) {
           reach(arg, at, depth + 1, owner);
         }
         continue;
       }
-      for (const info of checker.getIndexInfosOfType(part)) reach(info.type, at, depth + 1, owner);
+      for (const info of checker.getIndexInfosOfType(part))
+        reach(info.valueType, at, depth + 1, owner);
       if (checker.getSignaturesOfType(part, SignatureKind.Call).length > 0) continue;
-      const symbol = part.aliasSymbol ?? part.getSymbol();
+      const symbol = part.getAliasSymbol() ?? part.getSymbol();
       if (symbol === undefined) continue;
       const anonymous =
         (symbol.flags & SymbolFlags.TypeLiteral) !== 0 || symbol.name.startsWith('__');
@@ -95,17 +105,19 @@ export function namedMembersOf(
         continue;
       }
       if (!declaredInSource(symbol) || (symbol.flags & SymbolFlags.Class) !== 0) {
+        const aliasArguments = part.getAliasTypeArguments();
         const args =
-          part.aliasTypeArguments ??
-          ((part as TypeReference).target === undefined
-            ? []
-            : checker.getTypeArguments(part as TypeReference));
+          aliasArguments.length > 0
+            ? aliasArguments
+            : part.isTypeReference()
+              ? checker.getTypeArguments(part)
+              : [];
         for (const arg of args) reach(arg, at, depth + 1, owner);
         continue;
       }
       const rows = found.get(symbol.name) ?? [];
       found.set(symbol.name, rows);
-      const file = symbol.declarations![0]!.getSourceFile().fileName;
+      const file = firstDeclarationOf(symbol).getSourceFile().fileName;
       walkProperties(part, at, depth, {
         type: symbol.name,
         file: file.slice(sourceRoot.length - 'src/'.length),
@@ -128,9 +140,9 @@ export function namedMembersOf(
         exported.flags & SymbolFlags.Alias ? checker.getAliasedSymbol(exported) : exported;
       if ((symbol.flags & (SymbolFlags.Interface | SymbolFlags.TypeAlias)) === 0) continue;
       done.add(exported.name);
-      const at = symbol.declarations![0]!;
+      const at = firstDeclarationOf(symbol);
       const declared = checker.getDeclaredTypeOfSymbol(symbol);
-      for (const branch of declared.isUnion() ? declared.types : [declared]) {
+      for (const branch of isUnionType(declared) ? declared.getTypes() : [declared]) {
         for (const prop of checker.getPropertiesOfType(branch)) {
           reach(checker.getTypeOfSymbolAtLocation(prop, at), at, 0);
         }

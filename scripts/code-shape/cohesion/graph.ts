@@ -20,8 +20,8 @@ export interface ReferenceGraph {
 
 function importSpecifierOf(symbol: Symbol): string | undefined {
   if ((symbol.flags & SymbolFlags.Alias) === 0) return undefined;
-  for (const declaration of symbol.declarations ?? []) {
-    let node: Node | undefined = declaration;
+  for (const handle of symbol.declarations) {
+    let node: Node | undefined = handle.resolve();
     while (node !== undefined && !isImportDeclaration(node)) node = node.parent;
     if (node !== undefined && isStringLiteral(node.moduleSpecifier)) {
       return node.moduleSpecifier.text;

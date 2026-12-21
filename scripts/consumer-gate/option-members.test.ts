@@ -2,12 +2,14 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { Diagnostic } from 'typescript/sync';
+import type { CompilerOptions, Project } from 'typescript/sync';
 import { describe, expect, it } from 'vitest';
+import { withOpenProject } from '../../src/compiler/ts/program/open-project.js';
+import { tscDiagnostics, type TscDiagnostic } from '../../src/testing/tsc-diagnostics.js';
 import { readEntries } from './entries.js';
 import { OUTPUT_TYPES, namedMembers, namedMembersOf } from './named-members.js';
 import { optionMembers, optionMembersOf, type OptionMember } from './option-members.js';
-import { diagnosticsOf, optionsFor } from './run.js';
+import { optionsFor } from './run.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const TIMEOUT = 300_000;
@@ -42,8 +44,22 @@ function consumerSource(
   return `${lines.join('\n')}\n`;
 }
 
-const lineOf = (d: Diagnostic): number =>
-  d.file === undefined ? 0 : d.file.getLineAndCharacterOfPosition(d.start ?? 0).line;
+const consumerErrors = (dir: string, file: string, options: CompilerOptions): TscDiagnostic[] =>
+  tscDiagnostics([join(dir, file)], options).filter((d) => d.fileName?.endsWith(file) === true);
+
+const describeError = (source: string, d: TscDiagnostic): string =>
+  `${source.split('\n')[(d.line ?? 1) - 1]} :: ${d.message.slice(0, 160)}`;
+
+const withPlantedProject = <T>(file: string, use: (project: Project) => T): T =>
+  withOpenProject(
+    {
+      files: [],
+      rootFiles: [file],
+      compilerOptions: optionsFor(ROOT, 'plain', 'exactOptionalPropertyTypes'),
+      disk: 'read',
+    },
+    use,
+  );
 
 describe('every optional member of an exported input Options type accepts undefined (change 0182, S6b)', () => {
   const entries = readEntries(ROOT);
@@ -73,15 +89,8 @@ describe('every optional member of an exported input Options type accepts undefi
         });
         writeFileSync(join(dir, 'consumer.ts'), source);
         const options = optionsFor(ROOT, 'dom', 'exactOptionalPropertyTypes');
-        const errors = diagnosticsOf(dir, ['consumer.ts'], options).filter(
-          (d) => d.file?.fileName.endsWith('consumer.ts') === true,
-        );
-        expect(
-          errors.map(
-            (d) =>
-              `${source.split('\n')[lineOf(d)]} :: ${ts.flattenDiagnosticMessageText(d.messageText, ' ').slice(0, 160)}`,
-          ),
-        ).toEqual([]);
+        const errors = consumerErrors(dir, 'consumer.ts', options);
+        expect(errors.map((d) => describeError(source, d))).toEqual([]);
       } finally {
         rmSync(dir, { recursive: true, force: true });
       }
@@ -125,16 +134,9 @@ describe('every optional member of an exported input Options type accepts undefi
         const source = `${lines.join('\n')}\n`;
         writeFileSync(join(dir, 'consumer.ts'), source);
         const options = optionsFor(ROOT, 'dom', 'exactOptionalPropertyTypes');
-        const errors = diagnosticsOf(dir, ['consumer.ts'], options).filter(
-          (d) => d.file?.fileName.endsWith('consumer.ts') === true,
-        );
+        const errors = consumerErrors(dir, 'consumer.ts', options);
         expect(rows.length).toBeGreaterThan(10);
-        expect(
-          errors.map(
-            (d) =>
-              `${source.split('\n')[lineOf(d)]} :: ${ts.flattenDiagnosticMessageText(d.messageText, ' ').slice(0, 160)}`,
-          ),
-        ).toEqual([]);
+        expect(errors.map((d) => describeError(source, d))).toEqual([]);
       } finally {
         rmSync(dir, { recursive: true, force: true });
       }
@@ -157,11 +159,9 @@ describe('every optional member of an exported input Options type accepts undefi
           '  l?: { deep?: { t: Third } | undefined } | undefined;\n' +
           '}\n',
       );
-      const program = ts.createProgram({
-        rootNames: [file],
-        options: optionsFor(ROOT, 'plain', 'exactOptionalPropertyTypes'),
-      });
-      const read = namedMembersOf(program, [{ name: '.', file }], `${dir}/`)
+      const read = withPlantedProject(file, (project) =>
+        namedMembersOf(project, [{ name: '.', file }], `${dir}/`),
+      )
         .map((m) => `${m.type}.${m.path}:${String(m.widened)}`)
         .sort();
       expect(read).toEqual([
@@ -185,13 +185,9 @@ describe('every optional member of an exported input Options type accepts undefi
         'export interface POptions { x?: string; y?: string | undefined; n?: { z?: number } | undefined; r: number }\n' +
           'export type QOptions = { u?: boolean } | { v?: never };\n',
       );
-      const program = ts.createProgram({
-        rootNames: [file],
-        options: optionsFor(ROOT, 'plain', 'exactOptionalPropertyTypes'),
-      });
-      const read = optionMembersOf(program, [{ name: '.', file }]).map(
-        (m) => `${m.type}.${m.path.join('.')}:${String(m.widened)}`,
-      );
+      const read = withPlantedProject(file, (project) =>
+        optionMembersOf(project, [{ name: '.', file }]),
+      ).map((m) => `${m.type}.${m.path.join('.')}:${String(m.widened)}`);
       expect(read.sort()).toEqual([
         'POptions.n.z:false',
         'POptions.n:true',
@@ -201,7 +197,9 @@ describe('every optional member of an exported input Options type accepts undefi
         'QOptions.v:false',
       ]);
       expect(() =>
-        optionMembersOf(program, [{ name: './gone', file: join(dir, 'gone.ts') }]),
+        withPlantedProject(file, (project) =>
+          optionMembersOf(project, [{ name: './gone', file: join(dir, 'gone.ts') }]),
+        ),
       ).toThrow(/does not resolve/);
     } finally {
       rmSync(dir, { recursive: true, force: true });
@@ -220,9 +218,8 @@ describe('every optional member of an exported input Options type accepts undefi
       const check = (declaration: string): number => {
         const source = `${declaration}\ndeclare const baseA: A;\nexport const a: A = ${assignmentOf('A', member(true).path)};\n`;
         writeFileSync(join(dir, 'planted.ts'), source);
-        return diagnosticsOf(
-          dir,
-          ['planted.ts'],
+        return tscDiagnostics(
+          [join(dir, 'planted.ts')],
           optionsFor(ROOT, 'plain', 'exactOptionalPropertyTypes'),
         ).length;
       };
