@@ -2,7 +2,9 @@
 id: '0198'
 title: The compiler and the language service move to TypeScript 7.1 in one migration
 status: accepted
-rules: []
+rules:
+  - '6.6'
+  - '7.10'
 surface: []
 exports:
   - findUseTypeshadeDirective
@@ -348,6 +350,7 @@ Each difference between this record and the delivered work is listed with its di
 4. `isUseTypeshadeDirective` is removed (`exports-removed`). Disposition: closed by this amendment.
 5. `src/__api__/surface.md` is edited by hand for the exports of this section, because the surface reader (`src/api-surface.test.ts`) still calls the classic API and cannot run. Disposition: open, to re-bake when the language service loads.
 6. `Side.resolveModule` of `scripts/move-purity` resolves modules with `program.getResolvedModule`, where the design names `openResolver`. It returns the resolutions that the checker itself used and fails closed: a missed lookup is a finding, never a false "pure". Disposition: made part of the approved text by this amendment.
+7. Rule 6.6 and Rule 7.10 name `src/language-service/hover.ts`. The language service rebuild replaces that file with `hover/hover-at.ts` and `hover/entry-location-lines.ts`, so the two rules change their paths only. Disposition: made part of the approved text by this amendment (2026-12-21).
 
 ## What it owes downstream
 
