@@ -16,7 +16,7 @@
 // a corpus check and not a compiler one: what it protects is that someone learning from the
 // examples meets more than one way to declare a struct.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { basename } from 'node:path';
 import { SHADE_FILES, exampleFile } from './_example-file.js';

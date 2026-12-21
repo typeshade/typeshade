@@ -1,7 +1,7 @@
 // Verifies: Rule 3.4.
 // Verifies: Rule 11.10.
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { packModule } from '../compiler/ts/pack.js';
 import { examples } from '../../examples/index.js';
 import { shadeExamples } from '../../examples/_shade.js';

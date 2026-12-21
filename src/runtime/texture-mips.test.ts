@@ -1,6 +1,6 @@
 // Verifies: Rule 11.11, Rule 12.5.
 
-import { describe, expect, expectTypeOf, it } from 'vitest';
+import { describe, expect, expectTypeOf, it } from 'bun:test';
 import { CPU_MEMORY, type HasCpuMemory } from '../core/cpu-texture.js';
 import { recordingRhi } from '../rhi/recording-rhi.js';
 import { fakeGl } from '../rhi/webgl2-fake-gl.js';

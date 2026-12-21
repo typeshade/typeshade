@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from './compile.js';
 
 const render = (decls: string, body = 'return vec4(1., 0., 0., 1.)') => `"use typeshade"

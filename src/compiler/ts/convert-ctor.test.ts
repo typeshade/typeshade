@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compileTsSource } from './source-file.js';
 import { compile } from './compile.js';
 import { typeKey } from '../../core/ir/types.js';

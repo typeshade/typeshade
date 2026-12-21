@@ -1,6 +1,6 @@
 // Verifies: Rule 11.10.
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { callDraw } from '../../runtime/host/draw.js';
 import { bothTake } from '../../testing/both-halves.js';
 import { recordingGl } from '../../runtime/testing/gl-names-fixtures.js';

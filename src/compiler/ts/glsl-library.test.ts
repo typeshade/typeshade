@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from './compile.js';
 import { glslLibrary } from './glsl-library.js';
 import { emitGlslFragment } from '../../core/backends/glsl.js';

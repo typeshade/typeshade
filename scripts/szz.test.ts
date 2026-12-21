@@ -6,7 +6,7 @@
 // commit, a line that reaches the root commit, an add-only fix, an ignored revision, a merge.
 // The instrument must find a known answer before its silence counts as a finding.
 
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

@@ -3,7 +3,7 @@
 // Verifies: Rule 7.4 (docs/language-design.md; traced in reqs/).
 // Verifies: Rule 11.27 (docs/language-design.md; traced in reqs/).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import type { Expr, FuncDecl, ModuleDecl, ShaderType, Stmt } from '../ir/index.js';
 import { f32T } from '../ir/index.js';
 import { liftConstants, settleConstExprs } from './const-expr.js';

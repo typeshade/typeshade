@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { SHADE_DTS } from './ambient.js';
 import { TypeshadeHost } from './host.js';
 

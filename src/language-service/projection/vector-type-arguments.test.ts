@@ -1,5 +1,5 @@
 // Verifies: Rule 12.7
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { bothHalves, bothTake } from '../../testing/both-halves.js';
 import { vectorTypeArgumentsAsShortNames } from './vector-type-arguments.js';
 

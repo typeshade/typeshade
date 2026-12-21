@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'bun:test';
 import { glslOf, loadGlsl, type GlSource } from './gl-source.js';
 
 const lazy = (texts: Record<string, string>, key: string): GlSource & { load: () => never } => {

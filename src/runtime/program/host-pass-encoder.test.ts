@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { cpuRuntime } from '../cpu.js';
 import type { RuntimeImpl } from '../runtime.js';
 import { activeFramePasses, recordsVia } from './host-pass-encoder.js';

@@ -1,6 +1,6 @@
 // Verifies: Rule 7.5, Rule 12.6 (docs/language-design.md; traced in reqs/).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import ts from 'typescript';
 import { compileTsSource, type TsCompilerDiagnostic } from './source-file.js';
 import { compile } from './compile.js';

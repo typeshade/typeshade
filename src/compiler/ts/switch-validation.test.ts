@@ -1,5 +1,5 @@
 // Verifies: Rule 12.4, Rule 12.5, Rule 12.6, Rule 12.7 (docs/language-design.md; traced in reqs/).
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from './compile.js';
 import { compileModule } from '../../core/oracle.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
@@ -12,7 +12,7 @@ function check(body: string) {
     .map((d) => ({ code: d.code, message: d.message }));
   const service = createTypeshadeLanguageService();
   service.openDocument('switch.shade.ts', source);
-  expect(
+  expect<unknown>(
     service
       .getDiagnostics('switch.shade.ts')
       .filter((d) => d.severity === 'error')

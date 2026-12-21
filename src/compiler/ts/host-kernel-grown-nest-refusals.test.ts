@@ -1,7 +1,7 @@
 // Verifies: Rule 8.23 (docs/language-design.md; traced in reqs/).
 
 import { resolve } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { bothHalves } from '../../testing/both-halves.js';
 import { madeOf } from '../../core/kernel-made-face.js';
 import type { KernelFace } from '../../core/host-kernel.js';

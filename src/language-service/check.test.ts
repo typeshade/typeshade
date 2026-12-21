@@ -1,6 +1,6 @@
 // Verifies: Rule 10.3 (docs/language-design.md; traced in reqs/).
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -229,7 +229,7 @@ export function g(x: f32): f32 {
     service.openDocument('/p/a.shade.ts', text);
     service.openDocument('/p/b.shade.ts', other);
     const kept = checkOpenDocument(service, doc('a.shade.ts', text));
-    expect(kept).toEqual(checkDocuments([doc('a.shade.ts', text)]).diagnostics);
+    expect<unknown>(kept).toEqual(checkDocuments([doc('a.shade.ts', text)]).diagnostics);
     expect(kept.map((d) => `${d.severity} ${d.code}`)).toEqual(['error TS8005', 'error TS8022']);
     expect(kept.every((d) => d.file === 'a.shade.ts')).toBe(true);
   });

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import type { BinOp, ConstDecl, Expr, ModuleDecl, ShaderType, Stmt } from '../ir/index.js';
 import { arrayT, boolT, f32T, i32T, u32T, vec2fT, vec2iT, vec2uT, vec3uT } from '../ir/index.js';
 import { settleConstExprs } from './const-expr.js';

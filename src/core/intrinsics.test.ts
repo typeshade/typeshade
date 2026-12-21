@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { INTRINSICS, spellIntrinsic } from './intrinsics.js';
 
 // #3a — the neutral registry is the spelling SoT; each backend maps the same

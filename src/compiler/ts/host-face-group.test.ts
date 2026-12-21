@@ -1,5 +1,5 @@
 // Verifies: Rule 6.1, Rule 12.7
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { resolve } from 'node:path';
 import { hostFace } from './host-face.js';
 

@@ -1,6 +1,6 @@
 // Verifies: Rule 6.6
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import type { Pack } from '../core/manifest-types.js';
 import { compile } from '../compiler/ts/compile.js';
 import { packModule } from '../compiler/ts/pack.js';

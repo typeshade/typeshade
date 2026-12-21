@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { accuracyOf } from './determinism.js';
 
 const PINNED: Readonly<Record<string, unknown>> = JSON.parse(
@@ -22,6 +22,6 @@ describe('the accuracy tables of accuracyOf', () => {
   });
 
   it.each(Object.entries(PINNED))('answers %s with its pinned accuracy', (op, expected) => {
-    expect(accuracyOf(op)).toStrictEqual(expected === null ? undefined : expected);
+    expect<unknown>(accuracyOf(op)).toStrictEqual(expected === null ? undefined : expected);
   });
 });

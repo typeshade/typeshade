@@ -9,7 +9,7 @@
 // The source text of this file spells the rule-tag word in parts. `reqs-sync` reads every tag in the
 // tree, so a literal tag here would add a requirement link this file does not own.
 
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

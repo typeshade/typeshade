@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { lint } from './engine.js';
 import { RULES } from './rules/index.js';
 import { module, fn, externFn, f32T, f32, boolT } from '../../ir/index.js';

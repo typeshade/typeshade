@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from '../compiler/ts/compile.js';
 import { buildGlCompute, GL_ALL_RUN, GL_FIRST_PASS } from './passes/gl-compute.js';
 import { compile as compileGl, runGlCompute } from './gl-compute.js';

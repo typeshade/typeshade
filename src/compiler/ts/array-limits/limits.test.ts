@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { arrayT, f32T, vec4fT } from '../../../core/ir/types.js';
 import { Sizer } from './sizer.js';
 import { arrayBytes, firstOverBytes, firstOverCount, structBytesSentence } from './limits.js';

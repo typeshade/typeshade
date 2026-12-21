@@ -1,7 +1,7 @@
 // Verifies: Rule 12.7
 
 import ts from 'typescript';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { isRemovedCall } from '../compiler/ts/removed-names.js';
 import { COREDEF } from '../core/builtins/coredef.js';
 import { claimOf, OVERLAID_COREDEF } from '../core/builtins/overlay.js';
@@ -233,7 +233,7 @@ describe("TypeScript's readings of the tags of a declaration (Verification plan,
       .filter((t) => t.name === 'see')
       .map((t) => seeFromParts(t.text ?? []));
     expect(fromNodes.length).toBeGreaterThanOrEqual(2);
-    expect(fromParts).toEqual(fromNodes);
+    expect<unknown>(fromParts).toEqual(fromNodes);
   });
 
   it('reads @param and @typeParam as a name and a text', () => {

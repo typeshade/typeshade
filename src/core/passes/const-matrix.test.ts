@@ -1,6 +1,6 @@
 // Verifies: Rule 11.27 (docs/language-design.md; traced in reqs/).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import type { Expr } from '../ir/nodes.js';
 import { f32T, matT, type ShaderType } from '../ir/index.js';
 

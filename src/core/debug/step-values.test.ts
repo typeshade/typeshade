@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { steppedToEnd, steppedResult } from '../../testing/stepped-run.js';
 
 const SOURCE = `"use typeshade";

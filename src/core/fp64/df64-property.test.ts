@@ -9,7 +9,7 @@
 //
 // Seeded PRNG (not Math.random): a failure is reproducible and CI is deterministic.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { fn, module, f64T, sqrt, abs, min, max, floor, fract } from '../ir/index.js';
 import type { ModuleDecl, ReadonlyNode } from '../ir/index.js';
 import { eachExpr, eachStmtExpr } from '../ir/visit.js';
@@ -237,7 +237,7 @@ describe('df64 arithmetic tracks f64 across random inputs (and f32 cannot)', () 
         // Exact: each word scaled by a power of two, and hi + lo is the scaled value.
         expect(val(got)).toBe(a.val * s);
         // …and the same two words the general multiply by the pair (s, 0) returns.
-        expect(got).toEqual(cpu.fns.k_mul!(a.pair, [s, 0]));
+        expect<unknown>(got).toEqual(cpu.fns.k_mul!(a.pair, [s, 0]));
       }
     }
   });

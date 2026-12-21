@@ -1,6 +1,6 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { ALPHA, exported, tree } from './core/testing/move-purity-fixtures.js';
 import { checkMove, type MoveReport } from '../scripts/move-purity.js';
 import {
@@ -13,7 +13,7 @@ import {
 import { activeUnitsOf } from '../scripts/move-purity/clean-files.js';
 import { cleanReport } from '../scripts/move-purity/clean-report.js';
 import { createSide } from '../scripts/move-purity/side-program.js';
-import { KNOWN_PATH_LISTS, pathLists } from '../scripts/move-purity/vitest-config.js';
+import { KNOWN_PATH_LISTS, pathLists } from '../scripts/move-purity/test-groups.js';
 
 const ALLOW = { allowTestMoves: true };
 const kinds = (report: MoveReport): string[] => [...new Set(report.findings.map((f) => f.kind))];
@@ -103,7 +103,7 @@ describe('a describe is movable only when it holds no collection-time code (A6)'
     const side = createSide('/describe-fixture', tree({ 'src/a.test.ts': body }));
     return activeUnitsOf(side, 'src/a.test.ts').length;
   };
-  const header = "import { describe, it, beforeEach, vi } from 'vitest';\n";
+  const header = "import { describe, it, beforeEach, vi } from 'bun:test';\n";
 
   it.each([
     [
@@ -155,7 +155,7 @@ describe('a describe is movable only when it holds no collection-time code (A6)'
 });
 
 describe('a test moves with its traceability markers (A6)', () => {
-  const header = "import { describe, it } from 'vitest';\n";
+  const header = "import { describe, it } from 'bun:test';\n";
   const one = "describe('one', () => {\n  it('a', () => {});\n});\n";
   const two = "describe('two', () => {\n  it('b', () => {});\n});\n";
   const marker = `// ${['Verifies', 'Rule 1.1'].join(': ')}\n`;
@@ -183,7 +183,7 @@ describe('a test moves with its traceability markers (A6)', () => {
 });
 
 describe('test code does not move without the flag', () => {
-  const header = "import { describe, it } from 'vitest';\n";
+  const header = "import { describe, it } from 'bun:test';\n";
   const one = "describe('one', () => {\n  it('a', () => {});\n});\n";
   const two = "describe('two', () => {\n  it('b', () => {});\n});\n";
   const base = tree({ 'src/a.test.ts': header + one + two });
@@ -249,23 +249,21 @@ describe('where a unit may move (A7)', () => {
 });
 
 describe('the reasons a range is refused, by text', () => {
-  const header = "import { describe, it } from 'vitest';\n";
+  const header = "import { describe, it } from 'bun:test';\n";
   const one = "describe('one', () => {\n  it('a', () => {});\n});\n";
   const two = "describe('two', () => {\n  it('b', () => {});\n});\n";
 
   it.each(['MOCKS', 'FP64'])(
-    'names a test moved across the %s list of vitest.config.ts',
+    'names a test moved across the %s list of scripts/test-groups.ts',
     (list) => {
       const config = `const ${list} = ['src/a.test.ts'];\n`;
-      const base = tree({ 'vitest.config.ts': config, 'src/a.test.ts': header + one + two });
+      const base = tree({ 'scripts/test-groups.ts': config, 'src/a.test.ts': header + one + two });
       const head = tree({
-        'vitest.config.ts': config,
+        'scripts/test-groups.ts': config,
         'src/a.test.ts': header + one,
         'src/b.test.ts': header + two,
       });
-      expect(kinds(checkMove(base, head, ALLOW))).toContain(
-        'test moved across a vitest project path',
-      );
+      expect(kinds(checkMove(base, head, ALLOW))).toContain('test moved across a test group path');
     },
   );
 
@@ -301,9 +299,9 @@ describe('the reasons a range is refused, by text', () => {
   });
 });
 
-describe('the path lists of vitest.config.ts', () => {
+describe('the path lists of scripts/test-groups.ts', () => {
   it('are the lists that the check knows', () => {
-    const text = readFileSync(root('vitest.config.ts'), 'utf8');
+    const text = readFileSync(root('scripts/test-groups.ts'), 'utf8');
     expect([...pathLists(text).keys()].sort()).toEqual([...KNOWN_PATH_LISTS].sort());
   });
 });

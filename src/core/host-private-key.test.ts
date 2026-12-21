@@ -1,6 +1,6 @@
 // Verifies: Rule 8.21 (docs/language-design.md; traced in reqs/).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { constantOf, fromShader, fromShaderIn, toShader, type HostType } from './host-values.js';
 import { missingField, shaderField } from './host-key.js';
 import { fromCpu, Misfit, pack, readInto, toCpu, type Layout } from './host-entry.js';

@@ -2,7 +2,7 @@
 // It is held both ways (AGENTS.md#gate-discipline): it passes a right derivative in either mode,
 // and it reports where a derivative and the central difference part.
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from '../../compiler/ts/compile.js';
 import { TypeShadeError } from '../diagnostics/error.js';
 import { gradCheck } from './grad-check.js';

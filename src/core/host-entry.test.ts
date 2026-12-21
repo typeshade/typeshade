@@ -3,7 +3,7 @@
 // features })` asks for it, `callDevice()` reports it, and the refusals C1 to C4 hold. The device
 // is cached per module instance, so each test loads fresh modules and stubs `navigator.gpu`.
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'bun:test';
 
 type Limits = Record<string, number>;
 

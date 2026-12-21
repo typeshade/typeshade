@@ -1,6 +1,6 @@
 // ═══ decodeShaderLog / invertRenames — the half that USES the source map ═══
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { obfuscate, decodeShaderLog, invertRenames } from '../emit-prod.js';
 import { emitModule } from './backends/wgsl.js';
 import { fn, module, f32, f32T, Var, If } from './ir/index.js';
