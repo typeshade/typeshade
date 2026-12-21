@@ -45,6 +45,10 @@ describe('a whole write to a const after a write to its component (issue #2454, 
         'return a.x;',
     ],
     [
+      'an assignment in the update of a for loop',
+      'const a = vec2(1., 2.);\na.x = 3.;\nfor (let i = 0; i < 2; a = vec2(9., 9.)) {\n  i++;\n}\nreturn a.x;',
+    ],
+    [
       'an assignment in a local function',
       'const a = vec2(1., 2.);\n' +
         'const k = (): f32 => { a.x = 3.; a = vec2(7., 7.); return a.x; };\nreturn k();',
@@ -64,6 +68,25 @@ describe('a whole write to a const after a write to its component (issue #2454, 
       'const a = new P();\na.bump();\na = new P();\nreturn a.x;',
     ],
   ];
+  const nullish = 'Cannot assign to "a": it is a const.';
+  const nullishRefused: readonly (readonly [string, string])[] = [
+    [
+      'a ??= after a component write',
+      'const a: P | undefined = new P();\nif (a !== undefined) {\n  a.x = 3.;\n}\na ??= new P();\nreturn 1.;',
+    ],
+    [
+      'a ??= in a local function after a component write',
+      'const a: P | undefined = new P();\n' +
+        'const k = (): f32 => { if (a !== undefined) { a.x = 3.; } a ??= new P(); return 1.; };\n' +
+        'return k();',
+    ],
+  ];
+  for (const [form, body] of nullishRefused) {
+    it(`refuses ${form} in both halves`, () => {
+      bothRefuse(program(body), 'TS8005', nullish);
+    });
+  }
+
   for (const [form, body] of refused) {
     it(`refuses ${form} in both halves`, () => {
       bothRefuse(program(body), 'TS8005', CONST_WRITE);
