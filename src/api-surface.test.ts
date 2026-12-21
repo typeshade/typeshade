@@ -576,9 +576,8 @@ describe('the reader sorts a union and leaves a conditional type as written (#92
   });
 
   it('still sorts the members of a plain union', () => {
-    // TypeScript 7.1 lists the members of a union of literals in sorted order whatever order the
-    // source wrote them in, so the reader's sort can no longer be told apart from the checker's
-    // own order on this probe. The arm holds the reader to the sorted text.
+    // TypeScript 7.1 lists the members of a union of literals sorted, so the reader's own sort
+    // cannot be told apart from the checker's order on this probe: the arm holds the sorted text.
     expect(typeScriptPrints('Unordered')).toBe('"plain-a" | "plain-b" | "plain-c"');
     expect(probe.get('Unordered')).toBe('"plain-a" | "plain-b" | "plain-c"');
   });

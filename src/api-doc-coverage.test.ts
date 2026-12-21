@@ -197,9 +197,8 @@ function isTypeEcho(desc: string): boolean {
   );
 }
 
-/** A tag's description with the leading parameter name dropped — the checker puts that name first
- *  in the text of a `@param` or `@typeParam` tag, and counting it as prose would make every one
- *  look real. */
+/** A tag's description with the leading parameter name dropped — the checker puts it first in
+ *  the text of a `@param` or `@typeParam` tag, and counting it as prose would make every one real. */
 function tagDescription(tag: JSDocTagInfo): string {
   const text = tag.text ?? '';
   return (
