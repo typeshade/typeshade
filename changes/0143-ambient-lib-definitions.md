@@ -24,7 +24,7 @@ downstream:
 | ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Identity and status           | Proposal 0143, status `implemented`.                                                                                                                                                                                                                                                                                                                                                          |
 | Date and attribution          | 2026-11-18, Asia/Seoul. The date is the drafting date of both revisions. The repository owner made the request in conversation on 2026-11-18. An AI agent session drafted the text. Nobody has approved it.                                                                                                                                                                                   |
-| Applicability / Effectivity   | The `./language-service` subpath: `src/language-service/session/`, `src/language-service/service.ts`, `src/language-service/navigation.ts`, `src/language-service/ambient.ts` and their tests; `docs/language-service-api.md`. Adapters that create the language service, the tsserver plugin of vscode-typeshade first. No release version is assigned. TypeShade has no release yet (OD-6). |
+| Applicability / Effectivity   | The `./language-service` subpath: `src/language-service/session/`, `src/language-service/service.ts`, `src/language-service/navigation.ts`, `src/language-service/ambient.ts` and their tests; `docs/language-service-api.md`. Adapters that create the language service, the tsserver plugin of vscode-typeshade first. No release version is assigned. TypeShade has no release yet (OD-6). | <!-- doc-refs: skip — the file was deleted by change 0198 (LS-3); this record names it as it was --> |
 | Review baseline               | `origin/main` at `efa97ce938f7fff569a611d8bb2a6d7e8c779dd9`.                                                                                                                                                                                                                                                                                                                                  |
 | Review and revision authority | [PR #1390](https://github.com/typeshade/typeshade/pull/1390). Revision 1 is `4eb2c1c6551be53e4e0303ef3847a2633915313c`. Revision 2 answers the independent review below and settles the open decisions of revision 1. Git records the revisions of this file. The review and merge records of the PR will record the decisions.                                                               |
 
@@ -32,7 +32,7 @@ downstream:
 
 **Today.** The language service serves the ambient library (`SHADE_DTS`) as the virtual file
 `AMBIENT_LIB_URI` (`typeshade:shade.d.ts`, `src/language-service/session/program-paths.ts`). `locationsFrom` in
-`src/language-service/navigation.ts` drops every location in that file. `getDefinition` and
+`src/language-service/navigation.ts` drops every location in that file. `getDefinition` and <!-- doc-refs: skip — the file was deleted by change 0198 (LS-3); this record names it as it was -->
 `getReferences` both go through it. So go-to-definition on an ambient name (`f32`, `u32`,
 `vec3`, `mix`, `textureSample` and the rest) shows nothing in the editor. The service has no
 type-definition operation; the vscode-typeshade plugin answers that request with
@@ -322,7 +322,7 @@ implemented it after the owner's acceptance and wrote this record on 2026-11-18,
 
 - Items 1 to 5: `src/language-service/service/types.ts` (the field `ambientLibUri`) and `src/language-service/session/document-store.ts` (`store()` ignores that
   uri), `src/language-service/service.ts` (`positionAt`/`offsetAt` resolve the uri; the field is
-  passed to navigation), `src/language-service/navigation.ts` (`locationsFrom` maps the uri;
+  passed to navigation), `src/language-service/navigation.ts` (`locationsFrom` maps the uri; <!-- doc-refs: skip — the file was deleted by change 0198 (LS-3); this record names it as it was -->
   `getReferences` keeps one ambient declaration).
 - Item 6: `src/language-service/ambient/type-docs.ts` (`withTypeDocs`, with `renderJSDoc` moved
   from `ambient.ts`), applied to `SHADE_DTS` in `src/language-service/ambient.ts`.

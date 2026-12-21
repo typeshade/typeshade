@@ -472,7 +472,7 @@ the occurrence in the attribute). The language service therefore:
    top of the file or of a namespace. The filter no longer depends on `usesDecoratedForm` and no
    longer hides TS2564 (D3 handles field initialisation). It keeps hiding TS1206 on a parameter
    or field decorator only while `compile()` warns on one (Rule 6.6, as proposed).
-4. Narrows the guard of `src/language-service/navigation.ts` lines 42-56 now, to go-to-definition
+4. Narrows the guard of `src/language-service/navigation.ts` lines 42-56 now, to go-to-definition <!-- doc-refs: skip — the file was deleted by change 0198 (LS-3); this record names it as it was -->
    on the identifier of a decorator that is not a call (`@vertex`, `@fragment`, a bare
    `@compute`): the one position where TypeScript 5.6.3 and 6.0.2 throw a `Debug Failure`
    (measured by the review of `cfe20e9a`). Rename, references, quick info and definition at

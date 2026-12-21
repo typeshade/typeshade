@@ -19,14 +19,14 @@ Editor service over the compiler. Score 19: 193 files, 7 subdirectories, barrel 
 
 ## Where to look
 
-| Task                     | Location                                                                        |
-| ------------------------ | ------------------------------------------------------------------------------- |
-| A diagnostic             | `diagnostics/` (`diagnostics/refused-uses.ts`, `diagnostics/gpu-arithmetic.ts`) |
-| Hover text               | `hover.ts`, `docs/function-docs.ts`, `docs/type-docs.ts`                        |
-| Projection to TypeScript | `projection.ts`, `projection/`                                                  |
-| Built-in signatures      | `builtin-signatures.ts`                                                         |
-| Navigation and tokens    | `navigation.ts`, `semantic-tokens.ts`                                           |
-| The program of a service | `session/language-session.ts`, `session/program-snapshot.ts`                    |
+| Task                     | Location                                                                         |
+| ------------------------ | -------------------------------------------------------------------------------- |
+| A diagnostic             | `diagnostics/` (`diagnostics/refused-uses.ts`, `diagnostics/gpu-arithmetic.ts`)  |
+| Hover text               | `hover.ts`, `docs/function-docs.ts`, `docs/type-docs.ts`                         |
+| Projection to TypeScript | `projection.ts`, `projection/`                                                   |
+| Built-in signatures      | `builtin-signatures.ts`                                                          |
+| Navigation and tokens    | `references/`, `rename/`, `signature-help/`, `navigation/`, `semantic-tokens.ts` |
+| The program of a service | `session/language-session.ts`, `session/program-snapshot.ts`                     |
 
 ## Conventions
 
