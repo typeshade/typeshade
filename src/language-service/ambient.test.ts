@@ -108,7 +108,7 @@ describe("the library's prose says what its types do", () => {
 
   it('says what each wrapper resolves to now', () => {
     expect(SHADE_DTS).toContain('TRANSPARENT, which `uniform<T>` no longer is');
-    expect(SHADE_DTS).toContain('TRANSPARENT, which `storage<T>` no longer is');
+    expect(SHADE_DTS).toContain('A module variable one workgroup shares');
   });
 });
 

@@ -248,7 +248,7 @@ export interface TypeshadeCompiledOutput {
 
 ```ts
 export interface TypeshadeLanguageServiceHost {
-  /** Ambient declarations for the TypeShade globals (`f32`, `vec4`, `uniform<T>`, `@vertex`, ...). Defaults to the bundled `SHADE_DTS` string (§9: not yet a shipped `shade.d.ts` file). */
+  /** Ambient declarations for the TypeShade globals (`f32`, `vec4`, `uniform<T>`, `@vertex`, ...). Defaults to the bundled `SHADE_DTS` string. A host that writes the file passes `AMBIENT_LIB_FILE_TEXT` (§7). */
   readonly ambientLib?: string
   /** The uri of a file the adapter wrote the ambient declarations to, byte for byte the text the
    * service holds, conventionally `lib.typeshade.d.ts` (change 0143). Ambient definitions, and the
@@ -492,14 +492,15 @@ names the compiler's refusals translate (#218), is exported beside it.
 A test whose subject is TypeScript's own view (the ambient lib, the filters of §6) reads the two
 halves unmerged, through `createTypeshadeLanguageServiceWith(host, analyze, { merge: false })`.
 
-| Method                                                                               | TypeScript Language Service (over the ambient lib)                                                                                            | TypeShade layer                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `getDiagnostics`                                                                     | syntax and semantic diagnostics, filtered (§6)                                                                                                | `compileTsSource`-style analysis of the front-end only (no emit), with `range` from `node.getStart()`/`node.getEnd()`; stage-3 checks: builtin name allow-list (`WgslBuiltinName`), builtin-to-stage compatibility, `@compute` workgroup shape, missing return annotation as an error                                                                                                                                                                                                                                                                                                                                                                      |
-| `getCompletions`                                                                     | user symbols in scope (functions, struct fields, resources, locals), keywords                                                                 | context items: after `@` the attribute list, inside `builtin<"` and the decorated `@builtin("` the `WgslBuiltinName` list filtered by the enclosing stage, in a type position `SUPPORTED_TYPE_NAMES`, snippets for `vec2/3/4(...)`, entry function templates                                                                                                                                                                                                                                                                                                                                                                                               |
-| `getHover`                                                                           | quick info for a symbol the document's program does not declare (a host-side one), for a member, and the documentation section of every hover | the COMPILER's type for every name the front end declared in this document, read off `CompileTsSourceResult.symbols`, and for a field, a function, a module constant, a module variable, an override and a binding that another file of the document's program declares; for a constant of no fixed type, its declaration in TypeShade's words and each read at the type the compiler gave that read (change 0134 item 4); documentation table for GPU types, attributes and builtins, shared with the site's reference pages; a resource binding's address space and `@group`/`@binding` slot; the location of a user-defined input or output of an entry |
-| `getDefinition`, `getReferences`, `rename`, `getDocumentSymbols`, `getSignatureHelp` | TypeScript; signature help adds each `@inout` and `@out` qualifier, also for an imported function                                             | symbol kinds re-labelled (`entry`, `resource`, `struct`) using the front-end's collected declarations                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| `getSemanticTokens`                                                                  | TypeScript classifications                                                                                                                    | GPU types as `type`+`gpu`, entries as `function`+`entry`, resources, builtin strings inside `builtin<"...">` and the decorated `@builtin(...)`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| `getCompiledOutput`                                                                  | none                                                                                                                                          | `compileTsSource` / GLSL emit, on demand                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| Method                                                              | TypeScript Language Service (over the ambient lib)                                                                                                                                                                                                   | TypeShade layer                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| ------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `getDiagnostics`                                                    | syntax and semantic diagnostics, filtered (§6)                                                                                                                                                                                                       | `compileTsSource`-style analysis of the front-end only (no emit), with `range` from `node.getStart()`/`node.getEnd()`; stage-3 checks: builtin name allow-list (`WgslBuiltinName`), builtin-to-stage compatibility, `@compute` workgroup shape, missing return annotation as an error                                                                                                                                                                                                                                                                                                                                                                      |
+| `getCompletions`                                                    | user symbols in scope (functions, struct fields, resources, locals), keywords                                                                                                                                                                        | context items: after `@` the attribute list, inside `builtin<"` and the decorated `@builtin("` the `WgslBuiltinName` list filtered by the enclosing stage, in a type position `SUPPORTED_TYPE_NAMES`, snippets for `vec2/3/4(...)`, entry function templates                                                                                                                                                                                                                                                                                                                                                                                               |
+| `getHover`                                                          | quick info for a symbol the document's program does not declare (a host-side one), for a member, and the documentation section of every hover                                                                                                        | the COMPILER's type for every name the front end declared in this document, read off `CompileTsSourceResult.symbols`, and for a field, a function, a module constant, a module variable, an override and a binding that another file of the document's program declares; for a constant of no fixed type, its declaration in TypeShade's words and each read at the type the compiler gave that read (change 0134 item 4); documentation table for GPU types, attributes and builtins, shared with the site's reference pages; a resource binding's address space and `@group`/`@binding` slot; the location of a user-defined input or output of an entry |
+| `getDefinition`                                                     | TypeScript, then a filter by position: at a type position only the declarations of a type (an interface or a type alias), at a value position the others, and at a call the one declaration that TypeScript resolved for it (`getResolvedSignature`) | a bare decorator (`@fragment`, `@vertex`, `@compute`, `@invariant`) resolves by scope through the checker (TypeScript 5.6.3 throws at it), takes the declaration whose first parameter is the decorated target, and a string literal of `builtin<"position">` gives the declaration of the type `builtin` (change 0201)                                                                                                                                                                                                                                                                                                                                    |
+| `getReferences`, `rename`, `getDocumentSymbols`, `getSignatureHelp` | TypeScript; signature help adds each `@inout` and `@out` qualifier, also for an imported function                                                                                                                                                    | symbol kinds re-labelled (`entry`, `resource`, `struct`) using the front-end's collected declarations                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `getSemanticTokens`                                                 | TypeScript classifications                                                                                                                                                                                                                           | GPU types as `type`+`gpu`, entries as `function`+`entry`, resources, builtin strings inside `builtin<"...">` and the decorated `@builtin(...)`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `getCompiledOutput`                                                 | none                                                                                                                                                                                                                                                 | `compileTsSource` / GLSL emit, on demand                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 
 The type in a hover's first line is the front end's, not TypeScript's. The ambient GPU scalars
 brand `number` optionally (`number & { readonly [f32Tag]?: true }`), so a bare literal is
@@ -540,7 +541,7 @@ a document and the shader files it imports (Rule 3.9), and the cached analysis o
 the analysis of its program. This document's table holds this document's spans only, so the
 hover joins by the declaration: TypeScript resolves the hovered name to a file and an offset,
 and the linker's map (`LinkedProgram.map`) gives the symbol the front end declared there
-(`importedSymbolAt`, `src/language-service/hover.ts`).
+(`importedSymbolOf`, `src/language-service/hover/imported-symbol.ts`).
 
 - It serves an imported field, function, module constant, module variable, override and
   binding, read by name, through a re-export or through `import * as`. `HALF` of
@@ -733,7 +734,7 @@ analysis of its program. The number is the one that program has, which `compile(
 - The join is the declaration, not the name. TypeScript resolves the hovered name to a file and
   an offset. The linker kept, for every span of the linked source, the file and the offsets
   the author wrote (`LinkedProgram.map`, `src/compiler/ts/link.ts`). `linkedFieldAt`
-  (`src/language-service/hover.ts`) finds the field the front end declared there, through
+  (`src/language-service/hover/linked-field.ts`) finds the field the front end declared there, through
   `linkedCompileOf` (`src/compiler/ts/source-file.ts`). A renamed import
   (`import { VsOut as V }`), a re-export, a namespace and a second struct of the same name in
   the importing file each reach the right field.
@@ -780,10 +781,12 @@ it once did. Inside the language service, `getDiagnostics` drops the compiler's 
 the same errors already reach the editor from TypeScript's own syntactic diagnostics, under their
 real `TS1005`-style codes, so a broken paren is never underlined twice.
 
-The TypeScript program is built by a `ts.LanguageServiceHost` whose script snapshots are the
-service's documents plus the ambient lib. `getScriptVersion` follows the document version, so
-TypeScript reuses unchanged files. The TypeShade analysis runs on `program.getSourceFile(uri)`,
-never on a second parse.
+The TypeScript program is one snapshot of the TypeScript 7.1 API (`session/program-snapshot.ts`).
+Its root files are the ambient lib and the service's documents, served as a file layer over a base
+snapshot that holds the ambient lib once. An edit reaches the program through `Snapshot.update`,
+which keeps the syntax tree of every unchanged file. A request reads one `ProgramView`
+(`session/program-view.ts`) of that snapshot. The TypeShade analysis takes the document text, its
+file name and its projection marks, and it does not read the program's tree.
 
 ## 6. TypeScript diagnostics that the ambient lib cannot silence
 
@@ -828,7 +831,7 @@ hand-written declarations (see the Playground audit): TS2304 (`builtin` not foun
   generated by a mapped type over template-literal keys made a check about twice as slow. A
   native vector also takes an index, a constant or a value (`v[i]`), as WGSL does. A completion
   lists the components and the prefix swizzles only, since the whole set is 680 names on a
-  `vec4` (`completions.ts`).
+  `vec4` (`completions/entry-filter.ts`).
 - An object literal typed as a class that declares methods (`let rng: Rng = { state: 1 }`) is a
   class's value, which is its fields (Rule 6.9); TypeScript's TS2741 "Property 'next' is
   missing" (TS2739 and TS2740 for more than one) is dropped when every member it finds missing
@@ -971,8 +974,8 @@ not show. Since 0017, a math name's overloads are generated from Tint's overload
 `core.def` row (`builtin-signatures.ts`): a row over a vector is generic in the vector it is called
 with, and a row over a scalar gives each argument its own type parameter, which is what stops a
 literal argument settling a type parameter to its own literal type (the job the all-scalar
-`(a0: number, ...): number` overload did before, and still does for a name the table does not
-generate). The scalar row returns `ScalarOf<P0, …>`, the scalar of its first branded argument
+`(x: number, ...): number` overload did before, and still does for a name the table does not
+generate). The scalar row returns `ScalarOf<X, …>`, with one type parameter named for each argument (`X`, `Low`, `High`), the scalar of its first branded argument
 (change 0063). `mix`'s rows give it `mix(vecN, vecN, vecN)`, `mix(vecN, vecN, f32)` and the scalar form.
 What follows the generated overloads by hand is what the table has no row for: `mix(vecNf64,
 vecNf64, f32)` for N = 2, 3, 4, the one vec64 form the fp64 pass lowers (`core/passes/fp64-lower.ts`
@@ -1162,11 +1165,24 @@ LSP (VS Code):
 
 The ambient file, for either adapter (change 0143):
 
-- To let go-to-definition open an ambient name, write the text the service holds (`ambientLib`,
-  else `SHADE_DTS`) to a file and pass its uri as `ambientLibUri`. Write it from the same build
-  as the service, so the ranges the service reports read the same text; the service does not
-  check the file. Write it beside the adapter, not into a workspace a project's `tsconfig` could
-  include.
+- To let go-to-definition open an ambient name, write `AMBIENT_LIB_FILE_TEXT` to a file, pass the
+  same text as `ambientLib` and the file's uri as `ambientLibUri` (change 0201). Write it from the
+  same build as the service, so the ranges the service reports read the same text; the service
+  does not check the file. Write it beside the adapter, not into a workspace a project's
+  `tsconfig` could include.
+- `AMBIENT_LIB_FILE_TEXT` is the line `/// <reference no-default-lib="true"/>`, a newline and
+  `SHADE_DTS`. Reason for the line: an editor opens the file outside every project, and
+  TypeScript's server then checks it with its default library, which declares `Pick`, `Record`,
+  `Math` and `console` again; with the line the file shows no diagnostic. `SHADE_DTS` and
+  `dist/shade.d.ts` do not hold the line, because it turns off the default library for every
+  program that includes the file.
+- TypeScript 6.0.3 no longer reads that line. So the host also writes a `tsconfig.json` beside
+  the file, with `{"compilerOptions":{"noLib":true,"types":[]},"files":["lib.typeshade.d.ts"]}`
+  (the file's own name). With `noLib` and no type packages the file shows no diagnostic on
+  TypeScript 5.6 and 6.0 (amendment 8 of change 0201).
+- A host that reads the file from disk compares its text with `AMBIENT_LIB_FILE_TEXT` at start.
+  When they are equal, it passes both options. When they differ, it passes neither and logs the
+  mismatch, because a location in a file of another text lands on the wrong line.
 - Convert those ranges with the service's own `positionAt`/`offsetAt`, which accept that uri.
 
 Document versions, for either adapter:
@@ -1184,10 +1200,11 @@ Document versions, for either adapter:
 
 ## 8. Incrementality and performance
 
-- One `ts.LanguageService` per service instance; documents are snapshots with versions.
-- What is cached: one entry per document a request has asked about (`service.ts`'s `cache`),
-  holding the front-end analysis of that document (`compileTsSource` over the program's own
-  `ts.SourceFile`, with `emit: false` and `requireDirective: true`) and, once `getDiagnostics`
+- One TypeScript 7.1 program snapshot per service instance; an edit updates it and a request reads
+  one `ProgramView` of it (§5).
+- What is cached: one entry per document a request has asked about (`service/document-analyses.ts`),
+  holding the front-end analysis of that document (`compileTsProgram` over the document text, with
+  `emit: false` and `requireDirective: true`) and, once `getDiagnostics`
   has asked for them, the merged TypeScript and TypeShade diagnostics. `getDiagnostics`,
   `getDocumentSymbols`, `getSemanticTokens`, `getHover` and `getCompiledOutput` all read that
   one analysis, so an editor refresh that asks for all of them lowers the document once, not

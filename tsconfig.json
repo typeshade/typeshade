@@ -85,6 +85,8 @@
     "src/testing/coredef-witness.ts",
     "src/compiler/ts/program/api-child-processes.ts",
     "src/compiler/ts/program/process-exit.fixture.ts",
+    "src/testing/ambient-form-map.ts",
+    "src/testing/ambient-function-docs.ts",
     "src/core/testing/yield-between-tests.ts",
     "src/core/testing/entry-program-harness.ts",
     "src/core/testing/move-purity-fixtures.ts",

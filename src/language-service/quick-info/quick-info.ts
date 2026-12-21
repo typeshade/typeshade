@@ -1,0 +1,133 @@
+import type { Node, SourceFile } from 'typescript/ast';
+import { getTouchingPropertyName, SyntaxKind } from 'typescript/ast';
+import { getJSDocCommentsAndTags, getTextOfJSDocComment } from 'typescript/ast';
+import { getNameOfDeclaration } from 'typescript/ast/utils';
+import { isIdentifier, isJSDoc, isNewExpression, isPrivateIdentifier } from 'typescript/ast/is';
+import { isRemoteNode, SymbolFlags, type Symbol } from 'typescript/sync';
+import type { ProgramView } from '../session/program-view.js';
+import type { TypeshadeTextSpan } from '../types.js';
+import { contextualPropertiesOf } from './contextual-property.js';
+import { symbolAtToken } from './token-symbol.js';
+import { effectiveFlagsOf } from './symbol-flags.js';
+import { displayLine } from './display-line.js';
+import { nameText, typeText } from './display-text.js';
+import { meaningOf } from './meaning.js';
+import type { Subject } from './subject.js';
+
+export interface QuickInfo {
+  readonly display: string;
+  readonly documentation: string;
+  readonly span: TypeshadeTextSpan;
+  readonly property: boolean;
+  readonly owner: string | undefined;
+  readonly located: Symbol | undefined;
+}
+
+const OWNED_WORDS: readonly string[] = ['(property)', '(getter)', '(setter)'];
+
+const sameNode = (a: Node, b: Node): boolean =>
+  a.pos === b.pos && a.end === b.end && a.kind === b.kind;
+
+function subjectOf(view: ProgramView, node: Node, symbol: Symbol): Subject {
+  const declarations = symbol.declarations.flatMap((h) => h.resolve(view.project) ?? []);
+  const named = declarations.find((d) => {
+    const name = getNameOfDeclaration(d);
+    return name !== undefined && sameNode(name, node);
+  });
+  const at = isRemoteNode(node) ? node : node.parent;
+  return {
+    node: at,
+    symbol,
+    flags: effectiveFlagsOf(view, symbol, at),
+    meaning: meaningOf(node),
+    declaration: named ?? declarations[0],
+    named: named !== undefined,
+    aliasName: undefined,
+  };
+}
+
+function documentationOfDeclaration(declaration: Node | undefined): string {
+  if (declaration === undefined) return '';
+  return getJSDocCommentsAndTags(declaration)
+    .filter(isJSDoc)
+    .map((doc) => getTextOfJSDocComment(doc.comment) ?? '')
+    .filter((text) => text !== '')
+    .join('\n');
+}
+
+function documentationOf(
+  view: ProgramView,
+  subject: Subject,
+  signatureOwner: Node | undefined,
+): string {
+  const own = documentationOfDeclaration(signatureOwner);
+  if (own !== '') return own;
+  const { checker } = view;
+  const direct = checker.getDocumentationCommentOfSymbol(subject.symbol);
+  if (direct !== '' || !(subject.symbol.flags & SymbolFlags.Alias)) return direct;
+  return checker.getDocumentationCommentOfSymbol(checker.getAliasedSymbol(subject.symbol));
+}
+
+function ownerOf(view: ProgramView, subject: Subject): string | undefined {
+  const qualified = nameText(view, subject.symbol, subject.node);
+  const suffix = `.${subject.symbol.name}`;
+  return qualified.endsWith(suffix) ? qualified.slice(0, -suffix.length) : undefined;
+}
+
+function nodeForQuickInfo(node: Node): Node {
+  const parent = node.parent;
+  return parent !== undefined && isNewExpression(parent) && node.pos === parent.pos
+    ? parent.expression
+    : node;
+}
+
+function spanOf(node: Node, sourceFile: SourceFile): TypeshadeTextSpan {
+  const start = node.getStart(sourceFile);
+  return { start, length: node.getEnd() - start };
+}
+
+function typeOnlyInfo(view: ProgramView, node: Node, sourceFile: SourceFile): QuickInfo {
+  const type = view.checker.getTypeAtLocation(node);
+  const symbol = type.getSymbol();
+  return {
+    display:
+      node.kind === SyntaxKind.ThisKeyword
+        ? `this: ${typeText(view, type, node)}`
+        : typeText(view, type, node),
+    documentation: symbol === undefined ? '' : view.checker.getDocumentationCommentOfSymbol(symbol),
+    span: spanOf(node, sourceFile),
+    property: false,
+    owner: undefined,
+    located: undefined,
+  };
+}
+
+export function quickInfoAt(
+  view: ProgramView,
+  sourceFile: SourceFile,
+  offset: number,
+): QuickInfo | undefined {
+  const node = nodeForQuickInfo(getTouchingPropertyName(sourceFile, offset));
+  if (node.kind === SyntaxKind.SourceFile) return undefined;
+  if (node.kind === SyntaxKind.ThisKeyword) return typeOnlyInfo(view, node, sourceFile);
+  const contextual = contextualPropertiesOf(view, node);
+  const located = contextual?.length === 1 ? undefined : symbolAtToken(view, node);
+  const symbol = located ?? contextual?.[0];
+  if (symbol === undefined || view.checker.isUnknownSymbol(symbol)) {
+    return isIdentifier(node) || isPrivateIdentifier(node)
+      ? typeOnlyInfo(view, node, sourceFile)
+      : undefined;
+  }
+  const subject = subjectOf(view, node, symbol);
+  const line = displayLine(view, subject);
+  if (line === undefined) return typeOnlyInfo(view, node, sourceFile);
+  const signatureOwner = line.signature?.declaration?.resolve(view.project);
+  return {
+    display: line.text,
+    documentation: documentationOf(view, subject, signatureOwner),
+    span: spanOf(node, sourceFile),
+    property: line.word === '(property)',
+    owner: OWNED_WORDS.includes(line.word) ? ownerOf(view, subject) : undefined,
+    located,
+  };
+}

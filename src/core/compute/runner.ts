@@ -44,16 +44,6 @@ export async function createComputeRunner(
         rejected.push({ backend, reason: 'no WebGPU device was passed (`device`)' });
         continue;
       }
-      const offGroup = [plan.outBinding, plan.dispatchUniform, ...plan.readBindings].find(
-        (b) => b.group !== 0,
-      );
-      if (offGroup) {
-        rejected.push({
-          backend,
-          reason: `binding '${offGroup.name}' is declared in @group(${offGroup.group}); this tier builds its bind group from \`layout: 'auto'\` + getBindGroupLayout(0), so every binding a portable kernel touches must be in @group(0)`,
-        });
-        continue;
-      }
       const impl = createWebGpuRunner(opts.device as GpuDeviceApi, m, plan);
       return { backend, rejected, run: impl.run, dispose: impl.dispose };
     }

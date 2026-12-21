@@ -92,6 +92,31 @@ describe('deriveLimits (change 0051, the derivation table)', () => {
     });
   });
 
+  it('derives maxBindGroups from the highest group an entry reaches (change 0190)', () => {
+    const grouped = (group: number) =>
+      computePack([
+        { name: 'frame', group: 0, binding: 0, kind: 'uniform-buffer' },
+        { name: 'obj', group, binding: 0, kind: 'uniform-buffer' },
+      ]);
+    expect(deriveLimits([grouped(1)], false)).toMatchObject({ maxBindGroups: 2 });
+    expect(deriveLimits([grouped(3)], false)).toMatchObject({ maxBindGroups: 4 });
+    const only = computePack([{ name: 'obj', group: 3, binding: 0, kind: 'uniform-buffer' }]);
+    expect(deriveLimits([only], false)).toMatchObject({
+      maxBindGroups: 4,
+      maxBindingsPerBindGroup: 1,
+    });
+  });
+
+  it('puts the console buffer in group 0 of a program that uses group 1 only (change 0190)', () => {
+    const only = computePack([{ name: 'obj', group: 1, binding: 0, kind: 'uniform-buffer' }], {
+      console: {},
+    });
+    expect(deriveLimits([only], false)).toMatchObject({
+      maxBindGroups: 2,
+      maxStorageBuffersPerShaderStage: 1,
+    });
+  });
+
   it('counts the console buffer one past group 0 for a program that records, and not otherwise', () => {
     const bindings = [
       { name: 'a', group: 0, binding: 0, kind: 'storage-buffer' },

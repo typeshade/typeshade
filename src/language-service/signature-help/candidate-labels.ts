@@ -1,0 +1,134 @@
+import type { Node, ParameterDeclaration, TypeParameterDeclaration } from 'typescript/ast';
+import { getJSDocCommentsAndTags, getTextOfJSDocComment } from 'typescript/ast';
+import {
+  isJSDoc,
+  isMethodDeclaration,
+  isParameterDeclaration,
+  isTypeParameterDeclaration,
+} from 'typescript/ast/is';
+import { TypeFormatFlags } from 'typescript/sync';
+import type { Signature, Symbol, Type } from 'typescript/sync';
+import type { ProgramView } from '../session/program-view.js';
+
+const TYPE_TEXT_FLAGS = TypeFormatFlags.UseAliasDefinedOutsideCurrentScope;
+
+export interface CandidateParameter {
+  readonly label: string;
+  readonly documentation: string | undefined;
+  readonly optional: boolean;
+  readonly rest: boolean;
+}
+
+export interface SignatureCandidate {
+  readonly signature: Signature;
+  readonly label: string;
+  readonly documentation: string | undefined;
+  readonly typeParameters: readonly string[];
+  readonly parameters: readonly CandidateParameter[];
+}
+
+// Why: 7.1 spells a string literal type with single quotes and 5.6 spelled it with double quotes.
+function doubleQuoted(text: string): string {
+  return text.replace(/'([^'"\\]*)'/g, '"$1"');
+}
+
+export function writtenText(view: ProgramView, node: Node): string {
+  return doubleQuoted(view.api.printer.printNode(node).replace(/\s+/g, ' '));
+}
+
+export function typeText(view: ProgramView, type: Type, enclosing: Node): string {
+  return doubleQuoted(view.checker.typeToString(type, enclosing, TYPE_TEXT_FLAGS));
+}
+
+export function typeParameterDeclarationText(
+  view: ProgramView,
+  declaration: TypeParameterDeclaration,
+): string {
+  return (
+    declaration.name.text +
+    (declaration.constraint === undefined
+      ? ''
+      : ` extends ${writtenText(view, declaration.constraint)}`) +
+    (declaration.defaultType === undefined
+      ? ''
+      : ` = ${writtenText(view, declaration.defaultType)}`)
+  );
+}
+
+function resolvedDeclaration(view: ProgramView, symbol: Symbol | undefined): Node | undefined {
+  return symbol?.declarations[0]?.resolve(view.project);
+}
+
+function typeParameterText(view: ProgramView, parameter: Type, enclosing: Node): string {
+  const declaration = resolvedDeclaration(view, parameter.getSymbol());
+  return declaration !== undefined && isTypeParameterDeclaration(declaration)
+    ? typeParameterDeclarationText(view, declaration)
+    : typeText(view, parameter, enclosing);
+}
+
+function parameterDeclarationOf(
+  view: ProgramView,
+  symbol: Symbol,
+): ParameterDeclaration | undefined {
+  const declaration: Node | undefined = symbol.valueDeclaration?.resolve(view.project);
+  return declaration !== undefined && isParameterDeclaration(declaration) ? declaration : undefined;
+}
+
+function parameterOf(view: ProgramView, symbol: Symbol, enclosing: Node): CandidateParameter {
+  const { checker } = view;
+  const declaration = parameterDeclarationOf(view, symbol);
+  const rest = declaration?.dotDotDotToken !== undefined;
+  const optional =
+    declaration?.questionToken !== undefined || declaration?.initializer !== undefined;
+  const symbolType = checker.getTypeOfSymbol(symbol);
+  const shown = optional ? checker.getNonNullableType(symbolType) : symbolType;
+  const shownText =
+    declaration?.type !== undefined && checker.getTypeFromTypeNode(declaration.type).id === shown.id
+      ? writtenText(view, declaration.type)
+      : typeText(view, shown, enclosing);
+  return {
+    label: `${rest ? '...' : ''}${symbol.name}${optional ? '?' : ''}: ${shownText}`,
+    documentation: symbol.getDocumentationComment(checker) || undefined,
+    optional,
+    rest,
+  };
+}
+
+function documentationOf(view: ProgramView, signature: Signature): string | undefined {
+  const declaration: Node | undefined = signature.declaration?.resolve(view.project);
+  if (declaration === undefined) return undefined;
+  const inherited = isMethodDeclaration(declaration)
+    ? view.checker.getSymbolOfDeclaration(declaration)?.getDocumentationComment(view.checker)
+    : undefined;
+  if (inherited) return inherited;
+  const text = getJSDocCommentsAndTags(declaration)
+    .filter(isJSDoc)
+    .map((doc) => getTextOfJSDocComment(doc.comment))
+    .filter((part): part is string => part !== undefined && part !== '')
+    .join('\n');
+  return text || undefined;
+}
+
+export function candidateOf(
+  view: ProgramView,
+  signature: Signature,
+  calleeName: string,
+  enclosing: Node,
+): SignatureCandidate {
+  const { checker } = view;
+  const parameters = signature
+    .getParameters()
+    .map((symbol) => parameterOf(view, symbol, enclosing));
+  const typeParameters = signature
+    .getTypeParameters()
+    .map((parameter) => typeParameterText(view, parameter, enclosing));
+  const generics = typeParameters.length === 0 ? '' : `<${typeParameters.join(', ')}>`;
+  const returnType = typeText(view, checker.getReturnTypeOfSignature(signature), enclosing);
+  return {
+    signature,
+    label: `${calleeName}${generics}(${parameters.map((p) => p.label).join(', ')}): ${returnType}`,
+    documentation: documentationOf(view, signature),
+    typeParameters,
+    parameters,
+  };
+}

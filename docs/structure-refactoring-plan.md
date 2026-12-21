@@ -748,7 +748,7 @@ Proposal: S15 runs in this order.
 3. Then the rest (`src/cli`, `src/random`, `src/core/coverage` and the other directories of the first table).
 
 A pull request can hold one file or one directory. The size of the diff is the banned lines of the table.
-`src/language-service/hover.ts` has 472 and `src/core/builtins/coredef.ts` has 1.
+`src/language-service/hover.ts` has 472 and `src/core/builtins/coredef.ts` has 1. <!-- doc-refs: skip — a measurement of the file as it was -->
 
 Fact: the banned comment lines on `HEAD`, by the directories of the clean report (`directoryOf` of `scripts/move-purity/clean-report.ts`).
 
@@ -813,8 +813,8 @@ Fact: the banned comment lines of the 41 clean oversized files of D12 (`HEAD`, 2
 | `src/core/semantic-diff.ts` | 74 | 593 |
 | `src/core/testing/fuse-chain.ts` | 213 | 1336 | <!-- doc-refs: skip — the path of a measurement taken before step 8 moved the file --> |
 | `src/core/testing/libm-cases.ts` | 115 | 857 |
-| `src/language-service/completions.ts` | 94 | 433 |
-| `src/language-service/hover.ts` | 472 | 1539 |
+| `src/language-service/completions.ts` | 94 | 433 | <!-- doc-refs: skip — the path of a measurement taken before the file moved to src/language-service/completions/ -->
+| `src/language-service/hover.ts` | 472 | 1539 | <!-- doc-refs: skip — a measurement of the file as it was -->
 | `src/language-service/service.ts` | 98 | 605 |
 | `src/rhi/cpu.ts` | 88 | 1251 |
 | `src/rhi/rhi.ts` | 117 | 442 |
@@ -829,7 +829,7 @@ Fact: a first run of `bun run comments:remove` on three of these files (a scratc
 | ------------------------------- | ------------------- | ------------------------------ | ---------------- | ----------------- |
 | `src/runtime/gl-draw.ts`        | 128                 | 5                              | 0                | 3                 | <!-- doc-refs: skip — the file as it was; since series S13 it is the directory src/runtime/gl-draw/ --> |
 | `src/core/reflect.ts`           | 136                 | 70                             | 0                | 10                |
-| `src/language-service/hover.ts` | 472                 | 189                            | 0                | 15                |
+| `src/language-service/hover.ts` | 472                 | 189                            | 0                | 15                | <!-- doc-refs: skip — a measurement of the file as it was -->                                           |
 
 Fact: the comments mode and the helper left the checks green on each of the three files (section 8, item 9a).
 After the removal on `src/runtime/gl-draw.ts`, `bun run move:declarations` moved `GlSamplerImpl` and `COMPARISONS` into a new file, and the pure check passed on that commit. <!-- doc-refs: skip — the file as it was; since series S13 it is the directory src/runtime/gl-draw/ -->

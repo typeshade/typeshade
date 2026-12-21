@@ -12,4 +12,10 @@ export interface HoverPrograms {
   of(uri: string): HoverProgram | undefined;
 }
 
+export interface DefinitionPlace {
+  readonly fileName: string;
+  readonly start: number;
+  readonly length: number;
+}
+
 export type StructNames = (emitted: string) => string;

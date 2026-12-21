@@ -232,7 +232,11 @@ export interface CompileOptions {
  * default placeholder is not good enough.
  */
 export function compile(source: string, options: CompileOptions = {}): CompileResult {
-  const { result: r, hostName, sourceFile } = compileTsProgram(source, {
+  const {
+    result: r,
+    hostName,
+    sourceFile,
+  } = compileTsProgram(source, {
     fileName: options.fileName,
     ...(options.deprecations === true ? { deprecations: true } : {}),
     ...(options.readDocument ? { readDocument: options.readDocument } : {}),

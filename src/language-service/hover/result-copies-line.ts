@@ -8,6 +8,7 @@ import {
   isGetAccessorDeclaration,
   isIdentifier,
   isMethodDeclaration,
+  isParameterDeclaration,
   isModuleBlock,
   isPropertyAccessExpression,
   isSourceFile,
@@ -17,7 +18,7 @@ import type { CompileTsSourceResult } from '../../compiler/ts/source-file.js';
 import { copyCallAt, copyCallParamsAt, resultCopiesAt } from '../../compiler/ts/symbols.js';
 import type { ShaderType } from '../../core/ir/types.js';
 import { nodeAt } from './node-at.js';
-import type { StructNames } from './types.js';
+import type { DefinitionPlace, StructNames } from './types.js';
 import { spellShaderType, typesOf } from './spell-type.js';
 
 function typesInWords(types: readonly ShaderType[], struct: StructNames): string {
@@ -33,7 +34,7 @@ function typesInWords(types: readonly ShaderType[], struct: StructNames): string
 
 export function resultCopiesLine(
   node: Node,
-  defs: readonly ts.DefinitionInfo[],
+  defs: readonly DefinitionPlace[],
   uri: string,
   sourceFile: SourceFile,
   analysis: CompileTsSourceResult,
@@ -44,7 +45,7 @@ export function resultCopiesLine(
   const def = defs.find((d) => d.fileName === uri);
   if (def === undefined) return undefined;
   const table = tree;
-  const at = def.textSpan.start;
+  const at = def.start;
   const fn = resultCopiesAt(table, at);
   const call = copyCallAt(table, node.getStart(sourceFile));
   const named = nodeAt(sourceFile, at);
@@ -59,7 +60,9 @@ export function resultCopiesLine(
         ? decl.initializer
         : decl;
     const instance = generic ? copyCallParamsAt(table, node.getStart(sourceFile)) : undefined;
-    const written = fnNode !== undefined && isFunctionLike(fnNode) ? fnNode.parameters : [];
+    const written = (
+      fnNode !== undefined && isFunctionLike(fnNode) ? fnNode.parameters : []
+    ).filter(isParameterDeclaration);
     const params =
       instance !== undefined
         ? written
@@ -124,7 +127,7 @@ export function importedCallLine(
   node: Node,
   declared: string | undefined,
   quickInfo: string,
-  defs: readonly ts.DefinitionInfo[],
+  defs: readonly DefinitionPlace[],
   uri: string,
   tree: SourceFile,
   sourceFile: SourceFile,

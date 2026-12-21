@@ -1,4 +1,4 @@
-import { LanguageVariant, ScriptTarget, SyntaxKind } from 'typescript/ast';
+import { LanguageVariant, SyntaxKind } from 'typescript/ast';
 import type { Node, SourceFile } from 'typescript/ast';
 import { createScanner } from 'typescript/ast/scanner';
 
@@ -14,15 +14,7 @@ function rightmostLeaf(node: Node): Node {
 }
 
 function isTriviaOnly(text: string, start: number, end: number): boolean {
-  const scanner = createScanner(
-    ScriptTarget.Latest,
-    false,
-    LanguageVariant.Standard,
-    text,
-    undefined,
-    start,
-    end - start,
-  );
+  const scanner = createScanner(false, LanguageVariant.Standard, text, start, end - start);
   for (let kind = scanner.scan(); kind !== SyntaxKind.EndOfFile; kind = scanner.scan()) {
     if (kind < SyntaxKind.FirstTriviaToken || kind > SyntaxKind.LastTriviaToken) return false;
   }

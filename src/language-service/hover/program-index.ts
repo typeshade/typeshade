@@ -8,6 +8,7 @@ import {
 } from 'typescript/ast/is';
 import { getNameOfDeclaration } from 'typescript/ast/utils';
 import type { Checker } from 'typescript/sync';
+import type { ProgramView } from '../session/program-view.js';
 import { linkedCompileOf, type CompileTsSourceResult } from '../../compiler/ts/source-file.js';
 import type { DeclaredSymbol } from '../../compiler/ts/symbols.js';
 import { nodeAt } from './node-at.js';
@@ -96,10 +97,10 @@ export function programIndexOf(program: HoverProgram): ProgramIndex {
 const programIndexes = new WeakMap<CompileTsSourceResult, ProgramIndex>();
 
 function importNamesOf(
+  view: ProgramView,
   sourceFile: SourceFile,
-  checker: Checker | undefined,
 ): ReadonlyMap<string, string | undefined> {
-  if (checker === undefined) return new Map();
+  const { checker } = view;
   let ofChecker = importNames.get(checker);
   if (ofChecker === undefined) {
     ofChecker = new WeakMap();
@@ -116,10 +117,11 @@ function importNamesOf(
     for (const spec of bindings.elements) {
       const alias = checker.getSymbolAtLocation(spec.name);
       if (alias === undefined) continue;
-      for (const decl of checker.getAliasedSymbol(alias).declarations ?? []) {
-        const name = getNameOfDeclaration(decl);
-        if (name === undefined) continue;
-        const place = placeKey(decl.getSourceFile().fileName, name.getStart());
+      for (const handle of checker.getAliasedSymbol(alias).declarations) {
+        const decl = handle.resolve(view.project);
+        const name = decl && getNameOfDeclaration(decl);
+        if (decl === undefined || name === undefined) continue;
+        const place = placeKey(view.paths.uriOf(decl.getSourceFile().fileName), name.getStart());
         out.set(
           place,
           out.has(place) && out.get(place) !== spec.name.text ? undefined : spec.name.text,
@@ -134,12 +136,12 @@ const importNames = new WeakMap<Checker, WeakMap<SourceFile, Map<string, string 
 export function structNamesOf(
   program: HoverProgram,
   sourceFile: SourceFile,
-  checker: () => Checker | undefined,
+  view: ProgramView,
 ): StructNames {
   return (name) => {
     const decl = programIndexOf(program).structs.get(name);
     if (decl === undefined) return name;
-    const imported = importNamesOf(sourceFile, checker()).get(decl.place);
+    const imported = importNamesOf(view, sourceFile).get(decl.place);
     return withDeclaredName(name, decl.emitted, imported ?? decl.written);
   };
 }

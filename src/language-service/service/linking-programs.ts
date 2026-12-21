@@ -22,7 +22,12 @@ export function linkingPrograms(
   return programs;
 }
 
-export function programOf(analyses: DocumentAnalyses, name: string): HoverProgram | undefined {
+export function programOf(
+  session: LanguageSession,
+  analyses: DocumentAnalyses,
+  name: string,
+): HoverProgram | undefined {
+  if (!session.workspace.isOpen(name)) return undefined;
   const entry = analyses.entryOf(name);
   return entry === undefined
     ? undefined
@@ -36,6 +41,6 @@ export function hoverProgramsOf(
 ): HoverPrograms {
   return {
     linking: (declaringUri) => linkingPrograms(session, analyses, uri, declaringUri),
-    of: (other) => programOf(analyses, other),
+    of: (other) => programOf(session, analyses, other),
   };
 }

@@ -4,6 +4,7 @@ import type {
   FunctionLikeDeclaration,
   Identifier,
   Node,
+  ParameterDeclaration,
   VariableDeclaration,
 } from 'typescript/ast';
 import {
@@ -304,7 +305,7 @@ export function reachingReadings(
 
 export function pickedAt(
   sites: Map<Node, Map<string, Set<Node>>>,
-  d: VariableDeclaration,
+  d: VariableDeclaration | ParameterDeclaration,
   at: Node,
   x: Reading,
   key: string,
