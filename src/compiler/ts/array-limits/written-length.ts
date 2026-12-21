@@ -25,7 +25,7 @@ export function refuseArrayLength(
   n: number | undefined,
   elem: ShaderType | undefined,
   nNode: TypeNode | undefined,
-  typeNode: TypeNode,
+  site: Node,
   sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[] | undefined,
 ): boolean {
@@ -36,12 +36,10 @@ export function refuseArrayLength(
   if (n === undefined) return false;
   if (!Number.isInteger(n) || n < 1 || n > MAX_WRITTEN_LENGTH)
     return refuse(
-      nNode ?? typeNode,
+      nNode ?? site,
       `array<T, ${String(n)}> is not a list. A list's length is a whole number from 1 to ` +
         `${MAX_WRITTEN_LENGTH}; a list whose length the shader does not know is array<T> in storage.`,
     );
   const bytes = elem === undefined ? undefined : bytesSentence(arrayT(elem, n));
-  return bytes === undefined
-    ? false
-    : refuse(typeNode.pos < 0 ? (nNode ?? typeNode) : typeNode, bytes);
+  return bytes === undefined ? false : refuse(site, bytes);
 }

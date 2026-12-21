@@ -48,7 +48,7 @@ import {
   isNewExpression,
   isObjectBindingPattern,
   isObjectLiteralExpression,
-  isOmittedExpression,
+  isArrayBindingPattern,
   isParameterDeclaration,
   isParenthesizedTypeNode,
   isPrivateIdentifier,
@@ -65,10 +65,14 @@ import {
   isVariableDeclarationList,
   isVariableStatement,
 } from 'typescript/ast/is';
-import { createTypeReferenceNode } from 'typescript/ast/factory';
 import type { ShaderType } from '../../core/ir/types.js';
 import { isReadonlyArrayOperator } from './type-map/readonly-array.js';
-import { bare, fileFunction, writesAnObject } from './object-reference/places.js';
+import {
+  bare,
+  fileFunction,
+  namedTypeWritesAnObject,
+  writesAnObject,
+} from './object-reference/places.js';
 import { isCodeSignature } from './syntax/code-signature.js';
 
 export function membersNamed(name: string, sourceFile: SourceFile): readonly Node[] {
@@ -137,7 +141,14 @@ const VALUE_METHODS = new Set([
   'join',
 ]);
 
-export function elementType(type: TypeNode | undefined): TypeNode | undefined {
+export interface NamedSourceType {
+  readonly named: string;
+}
+
+export type SourceType = TypeNode | NamedSourceType;
+
+export function elementType(type: SourceType | undefined): TypeNode | undefined {
+  if (type !== undefined && 'named' in type) return undefined;
   let at = type;
   while (at !== undefined && isParenthesizedTypeNode(at)) at = at.type;
   while (
@@ -174,7 +185,7 @@ export class Reader {
     const inName = (d: Decl, n: BindingName): Decl | undefined => {
       if (isIdentifier(n)) return n.text === name ? d : undefined;
       for (const el of n.elements) {
-        if (isOmittedExpression(el)) continue;
+        if (el.name === undefined) continue;
         const hit = inName(el, el.name);
         if (hit !== undefined) return hit;
       }
@@ -221,7 +232,7 @@ export class Reader {
     const holder = pattern.parent;
     if (isObjectBindingPattern(pattern)) {
       const key = d.propertyName ?? d.name;
-      if (!isIdentifier(key)) return true;
+      if (key === undefined || !isIdentifier(key)) return true;
       const members = membersNamed(key.text, this.sourceFile);
       if (members.length === 0) return false;
       return members.some((m) => {
@@ -233,7 +244,7 @@ export class Reader {
     }
     if (!isVariableDeclaration(holder) || holder.initializer === undefined) return true;
     const init = bare(holder.initializer);
-    if (isArrayLiteralExpression(init)) {
+    if (isArrayLiteralExpression(init) && isArrayBindingPattern(pattern)) {
       const at = init.elements[pattern.elements.indexOf(d)];
       return at === undefined || this.isObject(at);
     }
@@ -260,7 +271,7 @@ export class Reader {
 
   private readonly reading = new Set<Node>();
 
-  typeOf(e: Expression): TypeNode | undefined {
+  typeOf(e: Expression): SourceType | undefined {
     const x = bare(e);
     if (this.reading.has(x)) return undefined;
     this.reading.add(x);
@@ -271,7 +282,7 @@ export class Reader {
     }
   }
 
-  private typeOfNow(x: Expression): TypeNode | undefined {
+  private typeOfNow(x: Expression): SourceType | undefined {
     if (isIdentifier(x)) {
       const d = this.declOf(x.text, x);
       if (d === undefined || isBindingElement(d)) return undefined;
@@ -294,8 +305,7 @@ export class Reader {
     }
     if (isElementAccessExpression(x)) return elementType(this.typeOf(x.expression));
     if (isCallExpression(x)) return fileFunction(x, this.sourceFile)?.type;
-    if (isNewExpression(x) && isIdentifier(x.expression))
-      return createTypeReferenceNode(x.expression.text);
+    if (isNewExpression(x) && isIdentifier(x.expression)) return { named: x.expression.text };
     return undefined;
   }
 
@@ -321,6 +331,9 @@ export class Reader {
       if (d === undefined) return false;
       if (isBindingElement(d)) return this.patternNameIsObject(d);
       const t = this.typeOf(x);
+      if (t !== undefined && 'named' in t) {
+        return namedTypeWritesAnObject(t.named, undefined, this.sourceFile);
+      }
       if (t !== undefined) return writesAnObject(t, this.sourceFile);
       if (isParameterDeclaration(d)) return true;
       const list = d.parent;
@@ -399,12 +412,17 @@ export class Reader {
 
   hasObjectField(e: Expression): boolean {
     let t = this.typeOf(e);
-    while (t !== undefined && isParenthesizedTypeNode(t)) t = t.type;
+    while (t !== undefined && !('named' in t) && isParenthesizedTypeNode(t)) t = t.type;
     if (t === undefined) return true;
     let members: readonly Node[] | undefined;
-    if (isTypeLiteralNode(t)) members = t.members;
-    else if (isTypeReferenceNode(t) && isIdentifier(t.typeName)) {
-      const name = t.typeName.text;
+    const name =
+      'named' in t
+        ? t.named
+        : isTypeReferenceNode(t) && isIdentifier(t.typeName)
+          ? t.typeName.text
+          : undefined;
+    if (!('named' in t) && isTypeLiteralNode(t)) members = t.members;
+    else if (name !== undefined) {
       for (const st of this.sourceFile.statements) {
         if ((isInterfaceDeclaration(st) || isClassDeclaration(st)) && st.name?.text === name)
           members = st.members;

@@ -106,7 +106,7 @@ import { aliasTargetsOf } from './type-map/alias-targets.js';
 import { writtenName } from './written-context.js';
 import { SCALAR_AND_VEC_MAP, authorTypeName } from './type-map/scalar-names.js';
 import { isIntegerWritten } from './integer-written.js';
-import { refuseArrayLength, writtenLength } from './array-limits/written-length.js';
+import { arrayOfArguments } from './type-map/array-arguments.js';
 
 const MAT_SHAPE: Readonly<Record<string, readonly [2 | 3 | 4, 2 | 3 | 4]>> = Object.fromEntries(
   ([2, 3, 4] as const).flatMap((cols) =>
@@ -420,6 +420,21 @@ export function writesRefusedType(typeNode: Node, sourceFile: SourceFile): boole
   };
   return walk(typeNode);
 }
+
+export const arrayTypeOfArguments = (
+  args: readonly TypeNode[],
+  sourceFile: SourceFile,
+  diagnostics: TsCompilerDiagnostic[],
+): ShaderType | undefined =>
+  withAliasMemo(true, () =>
+    arrayOfArguments(
+      args,
+      args[1] ?? args[0]!,
+      (element) => withoutCollections(() => mapType(element, sourceFile, diagnostics, undefined)),
+      sourceFile,
+      diagnostics,
+    ),
+  );
 
 export function mapTsTypeToShaderType(
   typeNode: TypeNode | undefined,
@@ -851,37 +866,9 @@ function mapGeneric(
   if (name === 'Record' && !namesInScope(typeNode, 'type').some((g) => g.includes(name)))
     return mapRecord(typeNode, sourceFile, diagnostics, resolving, sizeOverrides);
   if (name === 'array') {
-    const elem = withoutCollections(() =>
-      mapType(args[0], sourceFile, diagnostics, resolving, sizeOverrides),
-    );
-    const nNode = args[1];
-    const n = writtenLength(nNode);
-    if (refuseArrayLength(n, elem, nNode, typeNode, sourceFile, diagnostics)) return undefined;
-    if (nNode !== undefined && isTypeReferenceNode(nNode) && isIdentifier(nNode.typeName)) {
-      const sizeName = nNode.typeName.text;
-      const size = sizeOverrides?.get(sizeName);
-      if (
-        size === undefined ||
-        size.type.kind !== 'scalar' ||
-        (size.type.scalar !== 'u32' && size.type.scalar !== 'i32') ||
-        typeof size.default !== 'number' ||
-        !Number.isInteger(size.default) ||
-        size.default < 1
-      ) {
-        pushDiag(
-          diagnostics,
-          sourceFile,
-          nNode,
-          `The outer size of a workgroup array must name an integer override with a positive ` +
-            `default; "${writtenName(nNode.typeName)}" does not.`,
-        );
-        return undefined;
-      }
-      if (elem) return { kind: 'array', elem, size: size.default, sizeOverride: sizeName };
-      return undefined;
-    }
-    if (elem === undefined) return undefined;
-    return arrayT(elem, n);
+    const mapElement = (element: TypeNode | undefined): ShaderType | undefined =>
+      withoutCollections(() => mapType(element, sourceFile, diagnostics, resolving, sizeOverrides));
+    return arrayOfArguments(args, typeNode, mapElement, sourceFile, diagnostics, sizeOverrides);
   }
   if (name === 'uniform' || name === 'storage') {
     return mapType(args[0], sourceFile, diagnostics, resolving, sizeOverrides);

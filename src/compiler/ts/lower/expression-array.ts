@@ -15,14 +15,13 @@ import {
   isPropertyAccessExpression,
   isSpreadElement,
 } from 'typescript/ast/is';
-import { createTypeReferenceNode } from 'typescript/ast/factory';
 import { peekingReads } from '../abstract-const.js';
 import { logicalTypeKey as typeKey } from '../optional.js';
 import type { Expr } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { authorTypeText, type LoweringScope } from '../context.js';
-import { mapTsTypeToShaderType } from '../type-map.js';
+import { arrayTypeOfArguments } from '../type-map.js';
 import { TS_CODES } from '../codes.js';
 import { nameListSpread } from '../semantic.js';
 import { typeArrayElement, zeroOfArrayElement } from './expression-array/element.js';
@@ -40,8 +39,7 @@ export function lowerArrayCtor(
   if (!typeArgs || typeArgs.length < 1) {
     return inferredArray(node, node.arguments, sourceFile, scope, diagnostics);
   }
-  const fakeRef = createTypeReferenceNode('array', [...typeArgs]);
-  const mapped = mapTsTypeToShaderType(fakeRef, sourceFile, diagnostics);
+  const mapped = arrayTypeOfArguments(typeArgs, sourceFile, diagnostics);
   if (!mapped || mapped.kind !== 'array') return undefined;
   const n = mapped.size;
   if (node.arguments.length === 0) {

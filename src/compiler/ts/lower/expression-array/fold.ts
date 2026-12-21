@@ -1,12 +1,11 @@
 import type { CallExpression, SourceFile } from 'typescript/ast';
 import { isArrowFunction, isFunctionExpression, isIdentifier } from 'typescript/ast/is';
-import { createTypeReferenceNode } from 'typescript/ast/factory';
 import type { Expr, FuncDecl } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { authorTypeText, type LoweringScope } from '../../context.js';
 import { fillArray, unrollMinMax, unrollZip } from '../../array-ops.js';
-import { mapTsTypeToShaderType } from '../../type-map.js';
+import { arrayTypeOfArguments } from '../../type-map.js';
 import { constructorCallbackMessage, isValueConstructor } from '../constructors.js';
 import { TS_CODES } from '../../codes.js';
 import { namesLocalFunction } from '../local-functions.js';
@@ -33,8 +32,7 @@ export function lowerFill(
     );
     return undefined;
   }
-  const fakeRef = createTypeReferenceNode('array', [...typeArgs]);
-  const mapped = mapTsTypeToShaderType(fakeRef, sourceFile, diagnostics);
+  const mapped = arrayTypeOfArguments(typeArgs, sourceFile, diagnostics);
   if (!mapped || mapped.kind !== 'array' || mapped.size === undefined) {
     pushDiag(
       diagnostics,
