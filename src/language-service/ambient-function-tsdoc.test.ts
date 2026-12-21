@@ -8,6 +8,7 @@ import {
   functionDeclarations,
 } from '../testing/ambient-function-docs.js';
 import { FUNCTION_DOCS } from './docs.js';
+import { FORM_TEXT_FAMILIES } from './docs/form-texts/index.js';
 
 const declarations = functionDeclarations();
 
@@ -64,12 +65,17 @@ const MINIMAL_PARAM = /^The `\w+` argument\.$/;
 const MINIMAL_TYPE_PARAM = /^(A type|The type of `\w+`)[.:]/;
 const MINIMAL_RETURNS = /^The result(, of type `[^`]+`)?\.$/;
 
-const EXPECTED_MINIMAL = {
+const MINIMAL_BEFORE_BATCH_3 = {
   atomic: { declarations: 13, params: 26, typeParams: 11, returns: 10 },
   constructor: { declarations: 333, params: 613, typeParams: 35, returns: 333 },
   extension: { declarations: 11, params: 20, typeParams: 11, returns: 11 },
   packing: { declarations: 32, params: 32, typeParams: 0, returns: 32 },
-  'specification builtin': { declarations: 258, params: 384, typeParams: 202, returns: 256 },
+  'specification builtin': {
+    declarations: 258,
+    params: 384,
+    typeParams: 202,
+    returns: 256,
+  },
   subgroup: { declarations: 38, params: 47, typeParams: 34, returns: 38 },
   texture: { declarations: 66, params: 230, typeParams: 29, returns: 63 },
 };
@@ -77,7 +83,12 @@ const EXPECTED_MINIMAL = {
 describe('the minimal texts that batch 3 replaces', () => {
   const counts: Record<
     string,
-    { declarations: number; params: number; typeParams: number; returns: number }
+    {
+      declarations: number;
+      params: number;
+      typeParams: number;
+      returns: number;
+    }
   > = {};
   for (const family of DECLARATION_FAMILIES)
     counts[family] = { declarations: 0, params: 0, typeParams: 0, returns: 0 };
@@ -90,8 +101,21 @@ describe('the minimal texts that batch 3 replaces', () => {
     count.returns += doc.returns !== undefined && MINIMAL_RETURNS.test(doc.returns) ? 1 : 0;
   }
 
-  it('are counted by family, and batch 3 lowers each count', () => {
-    expect(counts).toEqual(EXPECTED_MINIMAL);
+  it('are counted by family, and a family with form texts has none', () => {
+    const expected = Object.fromEntries(
+      Object.entries(MINIMAL_BEFORE_BATCH_3).map(([family, before]) => [
+        family,
+        Object.keys(FORM_TEXT_FAMILIES[family] ?? {}).length > 0
+          ? {
+              declarations: before.declarations,
+              params: 0,
+              typeParams: 0,
+              returns: 0,
+            }
+          : before,
+      ]),
+    );
+    expect(counts).toEqual(expected);
   });
 });
 
