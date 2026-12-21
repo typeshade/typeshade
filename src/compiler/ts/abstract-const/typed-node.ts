@@ -11,6 +11,19 @@ export function declaredWithoutType(id: ts.Identifier): boolean {
   );
 }
 
+export function untypedConstant(node: ts.Expression): ts.VariableDeclaration | undefined {
+  const n = skipParenNodes(node);
+  if (!ts.isIdentifier(n)) return undefined;
+  const d = declarationOf(n.text, n);
+  if (d === undefined || !ts.isVariableDeclaration(d)) return undefined;
+  const list = d.parent;
+  return ts.isVariableDeclarationList(list) &&
+    (list.flags & ts.NodeFlags.Const) !== 0 &&
+    writtenTypeText(d, n.getSourceFile()) === undefined
+    ? d
+    : undefined;
+}
+
 export function typedNode(node: ts.Expression): boolean {
   const n = skipParenNodes(node);
   if (ts.isCallExpression(n) && ts.isIdentifier(n.expression)) {

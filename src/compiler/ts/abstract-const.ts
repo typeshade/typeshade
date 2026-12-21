@@ -93,7 +93,7 @@ import { builtinReadingsOf } from './abstract-const/builtin-readings.js';
 import * as flow from './abstract-const/reaching.js';
 import { heldWraps, readsNegativeAsWgsl } from './abstract-const/held-use.js';
 import { declarationOf } from './abstract-const/declaration-of.js';
-import { reduceStatesItsType, typedNode } from './abstract-const/typed-node.js';
+import { reduceStatesItsType, typedNode, untypedConstant } from './abstract-const/typed-node.js';
 export { declaredWithoutType } from './abstract-const/typed-node.js';
 import { divisionEdits as buildDivisionEdits } from './remedies/candidates.js';
 import { NO_DIVISION } from './remedies/contracts.js';
@@ -1751,19 +1751,6 @@ const constantOf = (id: ts.Identifier): readonly [ts.Expression, boolean] | unde
     return undefined;
   return d.initializer && [d.initializer, writtenTypeText(d, id.getSourceFile()) !== undefined];
 };
-
-function untypedConstant(node: ts.Expression): ts.VariableDeclaration | undefined {
-  const n = skipParenNodes(node);
-  if (!ts.isIdentifier(n)) return undefined;
-  const d = declarationOf(n.text, n);
-  if (d === undefined || !ts.isVariableDeclaration(d)) return undefined;
-  const list = d.parent;
-  return ts.isVariableDeclarationList(list) &&
-    (list.flags & ts.NodeFlags.Const) !== 0 &&
-    writtenTypeText(d, n.getSourceFile()) === undefined
-    ? d
-    : undefined;
-}
 
 function walkDeclarationOf(name: string, at: ts.Node): WalkDeclaration | undefined {
   const inName = (
