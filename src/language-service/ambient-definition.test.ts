@@ -64,7 +64,7 @@ function declarationText(
 }
 
 describe('F12 in a shipped editor lands in the ambient file, on one declaration', () => {
-  const halves = bothTake(PROGRAM, { fileName: MAIN, allowedWarnings: [''] });
+  const halves = bothTake(PROGRAM, { fileName: MAIN });
   const service = open({ [MAIN]: PROGRAM });
 
   it('the program is one that both halves take', () => {
@@ -104,6 +104,25 @@ describe('F12 in a shipped editor lands in the ambient file, on one declaration'
       expect(defs, name).toHaveLength(1);
       expect(service.offsetAt(LIB_URI, defs[0]!.range.start), name).toBe(resolvedAt);
     }
+  });
+
+  it.each([
+    ['the end of a type name', 'vec4>', 4],
+    ['the end of a call name', 'normalize(', 9],
+    ['the end of a member call name', 'sin(k', 3],
+  ] as const)('with the caret at %s, one location in the ambient file', (_name, needle, skip) => {
+    const defs = definitionsAt(service, MAIN, PROGRAM, needle, skip);
+    expect(defs).toHaveLength(1);
+    expect(defs[0]!.uri).toBe(LIB_URI);
+  });
+
+  it('a call-form decorator on a parameter gives its function only', () => {
+    const text =
+      '"use typeshade";\n@fragment export function fs(@location(0) uv: vec2): vec4 {\n  return vec4(uv, 0, 1)\n}\n';
+    const withDecorator = open({ [MAIN]: text });
+    const defs = definitionsAt(withDecorator, MAIN, text, '@location(0)', 3);
+    expect(defs).toHaveLength(1);
+    expect(declarationText(withDecorator, defs[0]!)).toMatch(/declare function location\(/);
   });
 
   it('a type written as vec2 or location<…> gives its type declaration only', () => {
@@ -281,7 +300,7 @@ describe('the full TSDoc at F12', () => {
 });
 
 describe('the full TSDoc of a function at F12', () => {
-  const halves = bothTake(PROGRAM, { fileName: MAIN, allowedWarnings: [''] });
+  const halves = bothTake(PROGRAM, { fileName: MAIN });
   const service = open({ [MAIN]: PROGRAM });
   const library = ts.createSourceFile(
     'lib.d.ts',

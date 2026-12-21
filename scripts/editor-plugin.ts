@@ -82,6 +82,10 @@ writeFileSync(
 // service loads them only as a virtual library, so go-to-definition on `f32` or `mix` opens
 // nothing. Written from `AMBIENT_LIB_FILE_TEXT` on every run, never kept beside it.
 writeFileSync(join(editorDir, 'lib.typeshade.d.ts'), AMBIENT_LIB_FILE_TEXT);
+writeFileSync(
+  join(editorDir, 'tsconfig.json'),
+  `${JSON.stringify({ compilerOptions: { noLib: true, types: [] }, files: ['lib.typeshade.d.ts'] })}\n`,
+);
 console.log(
   `Built the tsserver plugin (editor ${EDITOR_COMMIT.slice(0, 7)}) against ${root} into ${outDir}, ` +
     `and the ambient declarations into ${join(editorDir, 'lib.typeshade.d.ts')}.`,

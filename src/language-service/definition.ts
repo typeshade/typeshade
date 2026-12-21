@@ -1,5 +1,5 @@
 import ts from 'typescript';
-import { nodeAtPosition } from './positions.js';
+import { nodeAtPosition, touchingNodeAtPosition } from './positions.js';
 
 type DefinitionEntry = { fileName: string; textSpan: ts.TextSpan };
 
@@ -79,7 +79,7 @@ function decoratorEntries(
   if (symbol !== undefined && symbol.flags & ts.SymbolFlags.Alias) {
     symbol = checker.getAliasedSymbol(symbol);
   }
-  const declarations = symbol?.declarations ?? [];
+  const declarations = (symbol?.declarations ?? []).filter((d) => !isTypeOnlyDeclaration(d));
   const byForm = declarations.filter((d) => takesTargetFirst(d) === (call === undefined));
   return (byForm.length > 0 ? byForm : declarations).map(entryOfDeclaration);
 }
@@ -129,7 +129,7 @@ export function definitionEntriesAt(
     return (declarations ?? []).filter(isTypeOnlyDeclaration).map(entryOfDeclaration);
   }
   const definitions = languageService.getDefinitionAtPosition(uri, offset) ?? [];
-  const node = nodeAtPosition(sourceFile, offset);
+  const node = touchingNodeAtPosition(sourceFile, offset);
   if (!ts.isIdentifier(node)) return definitions;
   if (isTypePosition(node))
     return definitions.filter((d) => declaresType(declarationAt(program, d)));
