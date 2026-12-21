@@ -21,6 +21,7 @@ Standalone tooling of the repository: gates, bakers, policy checks, benchmarks, 
 | `remove-comments/`, `remove-reexports/` | Modules of the two removal tools.                                                        |
 | `scope/`                                | Context-pack modules of `scope.ts` and `scope-backtest.ts`.                              |
 | `symbol-anchors/`                       | Grammar of the symbol anchors (`symbol-anchors/grammar.ts`).                             |
+| `wgsl-spec/`                            | Modules of `bake-wgsl-names.ts`.                                                         |
 | `benchmarks/`                           | Recorded benchmark JSON. Data, not code.                                                 |
 | `__render-goldens__/`                   | Image golden of `render-rt-golden.ts`.                                                   |
 

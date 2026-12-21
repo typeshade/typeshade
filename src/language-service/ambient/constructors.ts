@@ -1,5 +1,6 @@
 import { SCALAR_CAST } from '../../compiler/ts/numeric.js';
 import { FUNCTION_DOCS } from '../docs.js';
+import { parameterList } from '../docs/parameter-names/index.js';
 import { renderJSDoc } from './type-docs.js';
 import { MAT_ARITIES } from './matrix-types.js';
 import { VEC_TYPE_ELEM, vecTypeName } from './vector-types.js';
@@ -19,37 +20,39 @@ const vecCtorOverloads = (name: string, elem: VecElem): string => {
   const c = elem === 'bool' ? 'bool' : 'number';
   const shorter = (k: 2 | 3): string => vecTypeName(elem, k);
   const lines: string[] = [];
+  const declare = (types: readonly string[], result = type, prefix = head): void => {
+    lines.push(`${prefix}(${parameterList(name, types)}): ${result}`);
+  };
   if (elem !== 'f64') lines.push(`${head}(): ${type}`);
   if (n === 2) {
-    lines.push(`${head}(x: ${c}, y: ${c}): ${type}`);
+    declare([c, c]);
   } else if (n === 3) {
-    lines.push(`${head}(x: ${c}, y: ${c}, z: ${c}): ${type}`);
-    lines.push(`${head}(v: ${shorter(2)}, z: ${c}): ${type}`);
-    lines.push(`${head}(x: ${c}, v: ${shorter(2)}): ${type}`);
+    declare([c, c, c]);
+    declare([shorter(2), c]);
+    declare([c, shorter(2)]);
   } else {
-    lines.push(`${head}(x: ${c}, y: ${c}, z: ${c}, w: ${c}): ${type}`);
-    lines.push(`${head}(v: ${shorter(3)}, w: ${c}): ${type}`);
-    lines.push(`${head}(v: ${shorter(2)}, z: ${c}, w: ${c}): ${type}`);
-    lines.push(`${head}(x: ${c}, v: ${shorter(2)}, w: ${c}): ${type}`);
-    lines.push(`${head}(x: ${c}, y: ${c}, v: ${shorter(2)}): ${type}`);
-    lines.push(`${head}(x: ${c}, v: ${shorter(3)}): ${type}`);
-    lines.push(`${head}(a: ${shorter(2)}, b: ${shorter(2)}): ${type}`);
+    declare([c, c, c, c]);
+    declare([shorter(3), c]);
+    declare([shorter(2), c, c]);
+    declare([c, shorter(2), c]);
+    declare([c, c, shorter(2)]);
+    declare([c, shorter(3)]);
+    declare([shorter(2), shorter(2)]);
   }
-  lines.push(`${head}(scalar: ${c}): ${type}`);
-  lines.push(`${head}(v: ${vecTypeName(elem, n)}): ${type}`);
+  declare([c]);
+  declare([vecTypeName(elem, n)]);
   if (generic) {
-    const bools = Array.from({ length: n }, (_, i) => `${'xyzw'[i]!}: bool`).join(', ');
-    lines.push(`declare function ${name}<T>(${bools}): VecFor${n}<T>`);
-    lines.push(`declare function ${name}<T>(scalar: bool): VecFor${n}<T>`);
+    declare(Array<string>(n).fill('bool'), `VecFor${n}<T>`, `declare function ${name}<T>`);
+    declare(['bool'], `VecFor${n}<T>`, `declare function ${name}<T>`);
   }
   if (elem !== 'f64') {
     for (const other of NATIVE_VEC_ELEMS) {
       if (other === elem) continue;
-      lines.push(`${head}(v: ${vecTypeName(other, n)}): ${type}`);
+      declare([vecTypeName(other, n)]);
     }
   }
   if (elem === 'f32') {
-    lines.push(`declare function ${name}(v: ${vecTypeName('f64', n)}): ${vecTypeName('f32', n)}`);
+    declare([vecTypeName('f64', n)], vecTypeName('f32', n), `declare function ${name}`);
   }
   return lines.join('\n');
 };
@@ -71,27 +74,23 @@ const vecCtors = VEC_CTOR_NAMES.map((name) => {
 const matCtorOverloads = MAT_ARITIES.flatMap((cols) =>
   MAT_ARITIES.flatMap((rows) => {
     const name = `mat${cols}x${rows}`;
-    const t = `mat${cols}x${rows}`;
-    const columns = Array.from({ length: cols }, (_, i) => `c${i}: vec${rows}`).join(', ');
-    const comps = Array.from({ length: cols * rows }, (_, i) => `e${i}: number`).join(', ');
-    const bigger = MAT_ARITIES.flatMap((c2) =>
-      MAT_ARITIES.flatMap((r2) =>
-        c2 >= cols && r2 >= rows ? [`declare function NAME(m: mat${c2}x${r2}): ${t}`] : [],
-      ),
-    );
-    const forms = [
-      `declare function NAME(): ${t}`,
-      `declare function NAME(${columns}): ${t}`,
-      `declare function NAME(${comps}): ${t}`,
-      ...bigger,
-    ];
     const names = cols === rows ? [name, `${name}f`, `mat${cols}`] : [name, `${name}f`];
     return names.flatMap((n) => {
       const doc = FUNCTION_DOCS[n];
-      return forms.map((f) => {
-        const line = f.replace(/NAME/g, n);
-        return doc ? `${renderJSDoc(doc)}\n${line}` : line;
-      });
+      const declare = (types: readonly string[]): string =>
+        `declare function ${n}(${parameterList(n, types)}): ${name}`;
+      const bigger = MAT_ARITIES.flatMap((c2) =>
+        MAT_ARITIES.flatMap((r2) =>
+          c2 >= cols && r2 >= rows ? [declare([`mat${c2}x${r2}`])] : [],
+        ),
+      );
+      const forms = [
+        `declare function ${n}(): ${name}`,
+        declare(Array<string>(cols).fill(`vec${rows}`)),
+        declare(Array<string>(cols * rows).fill('number')),
+        ...bigger,
+      ];
+      return forms.map((line) => (doc ? `${renderJSDoc(doc)}\n${line}` : line));
     });
   }),
 ).join('\n');
@@ -103,7 +102,7 @@ const scalarCasts = SCALAR_CAST_NAMES.map((name) => {
   // Why: WGSL takes a bool in a scalar cast (wgsl.txt:20207). `f64` is the exception, since the
   // compiler widens an f32 only.
   const arg = name === 'f64' ? 'number' : 'number | bool';
-  const line = `${zero}declare function ${name}(x: ${arg}): ${name}`;
+  const line = `${zero}declare function ${name}(${parameterList(name, [arg])}): ${name}`;
   const doc = FUNCTION_DOCS[name];
   if (!doc) return line;
   return line

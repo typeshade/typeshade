@@ -1,0 +1,75 @@
+import type {
+  BindingElement,
+  BindingName,
+  Node,
+  ParameterDeclaration,
+  VariableDeclaration,
+} from 'typescript/ast';
+import {
+  isBlock,
+  isCaseOrDefaultClause,
+  isCatchClause,
+  isForInStatement,
+  isForOfStatement,
+  isForStatement,
+  isFunctionLike,
+  isIdentifier,
+  isModuleBlock,
+  isOmittedExpression,
+  isSourceFile,
+  isVariableDeclarationList,
+  isVariableStatement,
+} from 'typescript/ast/is';
+
+export type WalkDeclaration = ParameterDeclaration | VariableDeclaration | BindingElement;
+
+export function walkDeclarationOf(name: string, at: Node): WalkDeclaration | undefined {
+  const inName = (d: VariableDeclaration | ParameterDeclaration): WalkDeclaration | undefined => {
+    if (isIdentifier(d.name)) return d.name.text === name ? d : undefined;
+    const find = (p: BindingName): BindingElement | undefined => {
+      if (isIdentifier(p)) return undefined;
+      for (const e of p.elements) {
+        if (isOmittedExpression(e)) continue;
+        if (isIdentifier(e.name)) {
+          if (e.name.text === name) return e;
+        } else {
+          const inner = find(e.name);
+          if (inner !== undefined) return inner;
+        }
+      }
+      return undefined;
+    };
+    return find(d.name);
+  };
+  const fromList = (list: Node | undefined): WalkDeclaration | undefined => {
+    if (list === undefined || !isVariableDeclarationList(list)) return undefined;
+    for (const d of list.declarations) {
+      const found = inName(d);
+      if (found !== undefined) return found;
+    }
+    return undefined;
+  };
+  for (let n: Node | undefined = at.parent; n !== undefined; n = n.parent) {
+    if (isFunctionLike(n)) {
+      for (const p of n.parameters) {
+        const found = inName(p);
+        if (found !== undefined) return found;
+      }
+    }
+    if (isBlock(n) || isSourceFile(n) || isModuleBlock(n) || isCaseOrDefaultClause(n)) {
+      for (const st of n.statements) {
+        const d = isVariableStatement(st) ? fromList(st.declarationList) : undefined;
+        if (d !== undefined) return d;
+      }
+    }
+    if (isForStatement(n) || isForOfStatement(n) || isForInStatement(n)) {
+      const d = fromList(n.initializer);
+      if (d !== undefined) return d;
+    }
+    if (isCatchClause(n) && n.variableDeclaration !== undefined) {
+      const d = inName(n.variableDeclaration);
+      if (d !== undefined) return d;
+    }
+  }
+  return undefined;
+}

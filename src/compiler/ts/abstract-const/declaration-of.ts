@@ -61,7 +61,11 @@ function inParameters(
   return undefined;
 }
 
-function declaredAt(n: Node, name: string, before: number): Declared | 'pattern' | undefined {
+export function declaredAt(
+  n: Node,
+  name: string,
+  before: number,
+): Declared | 'pattern' | undefined {
   if (isFunctionLike(n)) return inParameters(n.parameters, name);
   if (isBlock(n) || isSourceFile(n)) return inStatements(n.statements, name, before);
   if (isCaseBlock(n)) {

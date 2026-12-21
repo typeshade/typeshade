@@ -1,7 +1,7 @@
 ---
 id: '0164'
 title: A host call may omit a trailing parameter that has a default, as a TypeScript call does
-status: accepted
+status: implemented
 rules:
   - '8.20'
   - '8.21'
@@ -25,7 +25,7 @@ downstream:
 
 | Field                         | Record                                                                                                                                                                                                                                                                                            |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Proposal 0164, `status: accepted`. The front matter is the identity and lifecycle authority.                                                                                                                                                                                                      |
+| Identity and status           | Proposal 0164, `status: implemented`. The front matter is the identity and lifecycle authority.                                                                                                                                                                                                   |
 | Date and attribution          | 2026-12-02, UTC (the drafting date). A Claude Code agent (a single-task session) drafted it and checked the facts below on 2026-12-02. The orchestrating session `session_017fz53SGjwDwHVKa9RHKiEm` relayed the owner's decision. This author did not read the owner's words (Owner's decisions). |
 | Applicability / Effectivity   | `src/compiler/ts/host-view.ts` (the generated declarations), the generated host code of `src/compiler/ts/host-face.ts`, and the call layer that checks the arity of a host call. Kernel functions and other exported functions. No release version is assigned.                                   |
 | Review baseline               | `origin/main` at `0245f26e` (merge of pull request #1890). Every fact below was checked in a worktree of that commit.                                                                                                                                                                             |
@@ -226,8 +226,22 @@ status stays `draft`. The owner decides on acceptance.
 
 ### Configuration and validation record
 
-This record does not yet apply. Delivery will require the evidence below. It is not a completed
-result.
+Implementation: pull request #1901 (merged 2026-12-02), commits `8b37d739f` (gap G-43 of `docs/gap-register.md`), `2c2696f83` (the optional parameter in the declaration, the fill of an omitted or `undefined` argument, Rules 8.20 and 8.21, surface §14, §64 and §65, `CHANGELOG.md`; implementation), `92dcc3841` and `3388b4b36` (baselines) and `4bbd2d8fc` (the fill stays off the public `HostExport` type). The status moved to `implemented` on `main` at `8e39fa236`, 2026-12-21.
+
+Scope delivered: points 1 to 4 and 6 of "What changes". Point 5 (a default that reads a binding, an `override` or a module variable, or that calls a function) stays staged work, as the proposal says. It is pending, not delivered: gap G-43 holds it, and the doc comment, the hover and the arity error name it. A program that omits such a parameter is refused with that sentence.
+
+Results, by the numbers of the evidence required below:
+
+1. The declaration test (`seed?: f32` in each overload): `src/compiler/ts/host-face-default-param.test.ts`, "marks the trailing defaulted parameter optional in every overload". Pass.
+2. `tsc` over a host file: the same file, "takes a call that omits the argument, passes undefined, or passes a value" and "still refuses a call that omits a required parameter". Pass.
+3. Run-time tests: the same file, "the call at run time" (omitted, `undefined`, an explicit value, a kernel function, a `Buffer` call that omits it). Pass.
+4. The language service: the same file reads the program with `bothTake` ("is a program both halves take"). Pass.
+5. The document checks of the implementing pull request ran in that pull request. The checks of this status change are in the pull request that sets the status.
+6. Document audit: not repeated for this status change.
+
+Check that ran on 2026-12-21, on `main` at `8e39fa236` (bun 1.4.4, vitest 5.0.5): `bunx vitest run --project shared src/compiler/ts/host-face-default-param.test.ts src/compiler/ts/host-face-cpu-tier.test.ts` with three more files of proposal 0159 (5 files, 182 tests): all passed.
+
+Evidence required (from the approval record):
 
 1. The declaration test: `seed?: f32` in each overload.
 2. `tsc` over a host file that omits the argument: 0 errors. The same file with a required

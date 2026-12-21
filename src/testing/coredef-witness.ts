@@ -137,7 +137,7 @@ function valueOf(t: Witnessable, x: string): string {
   return t.k === 'scalar' ? s : `${authorSpelling(t)}(${s})`;
 }
 
-const HEAD = [
+export const HEAD = [
   '"use typeshade"',
   'class V {',
   '  @builtin("position") pos: vec4;',

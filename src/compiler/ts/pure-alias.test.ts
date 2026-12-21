@@ -268,7 +268,7 @@ export function fromDependency(): f32 { return helper(); }
     expect(direct.module.bindings.map((b) => [b.name, b.group, b.binding])).toEqual([
       ['unused', 0, 0],
       ['explicit', 1, 4],
-      ['live', 0, 5],
+      ['live', 0, 1],
     ]);
     expect(direct.module.funcs.map((f) => f.name)).toEqual(
       expect.arrayContaining(['helper', 'dep_helper', 'hidden', 'fs']),
