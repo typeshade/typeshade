@@ -273,7 +273,8 @@ export class Reader {
     }
     if (isElementAccessExpression(x)) return elementType(this.typeOf(x.expression));
     if (isCallExpression(x)) return fileFunction(x, this.sourceFile)?.type;
-    if (isNewExpression(x) && isIdentifier(x.expression)) return { named: x.expression.text };
+    if (isNewExpression(x) && isIdentifier(x.expression))
+      return { kind: 'named', name: x.expression.text };
     return undefined;
   }
 
@@ -299,8 +300,8 @@ export class Reader {
       if (d === undefined) return false;
       if (isBindingElement(d)) return this.patternNameIsObject(d);
       const t = this.typeOf(x);
-      if (t !== undefined && 'named' in t) {
-        return namedTypeWritesAnObject(t.named, undefined, this.sourceFile);
+      if (t?.kind === 'named') {
+        return namedTypeWritesAnObject(t.name, undefined, this.sourceFile);
       }
       if (t !== undefined) return writesAnObject(t, this.sourceFile);
       if (isParameterDeclaration(d)) return true;
@@ -380,16 +381,16 @@ export class Reader {
 
   hasObjectField(e: Expression): boolean {
     let t = this.typeOf(e);
-    while (t !== undefined && !('named' in t) && isParenthesizedTypeNode(t)) t = t.type;
+    while (t !== undefined && t.kind !== 'named' && isParenthesizedTypeNode(t)) t = t.type;
     if (t === undefined) return true;
     let members: readonly Node[] | undefined;
     const name =
-      'named' in t
-        ? t.named
+      t.kind === 'named'
+        ? t.name
         : isTypeReferenceNode(t) && isIdentifier(t.typeName)
           ? t.typeName.text
           : undefined;
-    if (!('named' in t) && isTypeLiteralNode(t)) members = t.members;
+    if (t.kind !== 'named' && isTypeLiteralNode(t)) members = t.members;
     else if (name !== undefined) {
       for (const st of this.sourceFile.statements) {
         if ((isInterfaceDeclaration(st) || isClassDeclaration(st)) && st.name?.text === name)

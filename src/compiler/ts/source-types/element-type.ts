@@ -9,13 +9,14 @@ import {
 import { isReadonlyArrayOperator } from '../type-map/readonly-array.js';
 
 export interface NamedSourceType {
-  readonly named: string;
+  readonly kind: 'named';
+  readonly name: string;
 }
 
 export type SourceType = TypeNode | NamedSourceType;
 
 export function elementType(type: SourceType | undefined): TypeNode | undefined {
-  if (type !== undefined && 'named' in type) return undefined;
+  if (type?.kind === 'named') return undefined;
   let at = type;
   while (at !== undefined && isParenthesizedTypeNode(at)) at = at.type;
   while (
