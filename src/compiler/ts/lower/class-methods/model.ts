@@ -56,7 +56,12 @@ export const isCollidedFunction = (decl: FuncDecl): boolean => collided.has(decl
 
 export const classFunctionOf = (decl: FuncDecl): ClassFunction | undefined => registry.get(decl);
 
+const copiedFrom = new WeakMap<FuncDecl, FuncDecl>();
+
+export const memberCopySource = (decl: FuncDecl): FuncDecl | undefined => copiedFrom.get(decl);
+
 export function registerClassCopy(copy: FuncDecl, cf: ClassFunction, writes: boolean): void {
+  copiedFrom.set(copy, cf.stub);
   const receiver: Receiver | undefined =
     cf.receiver === undefined || cf.receiver.mode === 'ctor'
       ? cf.receiver

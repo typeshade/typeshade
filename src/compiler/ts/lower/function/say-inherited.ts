@@ -6,7 +6,7 @@ import { TS_CODES } from '../../codes.js';
 import { authorTypeText } from '../../context.js';
 import { keepUses, type TsCompilerDiagnostic } from '../../diagnostic.js';
 import { calleeNamesOf } from '../../function-call-graph.js';
-import type { ClassFunction } from '../class-methods/model.js';
+import { memberCopySource, type ClassFunction } from '../class-methods/model.js';
 
 export function sayInherited(
   inherited: readonly { cf: ClassFunction; said: readonly TsCompilerDiagnostic[] }[],
@@ -30,11 +30,17 @@ export function sayInherited(
     }
   };
   for (const f of funcs) if (!classStubs.has(f)) visit([f.name]);
+  const reachedStubs = new Set(
+    funcs.filter((f) => live.has(f.name)).map((f) => memberCopySource(f) ?? f),
+  );
   const dropped = new Set(
     inherited
       .filter(
         ({ cf, said }) =>
-          !onlyLowering(cf) && !live.has(cf.stub.name) && said.some((d) => d.category === 'error'),
+          !onlyLowering(cf) &&
+          !live.has(cf.stub.name) &&
+          !reachedStubs.has(cf.stub) &&
+          said.some((d) => d.category === 'error'),
       )
       .map(({ cf }) => cf.stub.name),
   );
