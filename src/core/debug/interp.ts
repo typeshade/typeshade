@@ -43,7 +43,12 @@ import type { StepFrame, StepCtx, Step, Signal } from './interp/types.js';
 import { rootName, whole, markStub } from './interp/stub-marks.js';
 import { setSlot, setColumn, isMemoryRoot } from './interp/memory-writes.js';
 import { declaredTypes } from './interp/declared-types.js';
-import { columnElement, isColumnElement, type Place } from '../cpu-runtime/column-element.js';
+import {
+  isColumnElement,
+  matrixElement,
+  matrixSlot,
+  type Place,
+} from '../cpu-runtime/column-element.js';
 export type {
   StepFrame,
   StepEvent,
@@ -338,10 +343,19 @@ function* refOf(target: Expr, env: Map<string, CpuValue>, ctx: StepCtx): Step<Pl
     throw new Error(`typeshade/debug: unbound ${name}`);
   }
   if (isColumnElement(target)) {
-    const column = yield* refOf(target.base, env, ctx);
+    const m = (yield* evalExpr(target.base.base, env, ctx)) as number[];
+    const column = (yield* evalExpr(target.base.idx, env, ctx)) as number;
     const row =
       target.op === 'member' ? fieldIndex(target.field) : yield* evalExpr(target.idx, env, ctx);
-    return columnElement(column, row as number);
+    const element = matrixElement(m, column, target.base.base.type.rows, row as number);
+    const at = matrixSlot(m, column, target.base.base.type.rows, row as number);
+    const logged = isMemoryRoot(rootName(target), env, ctx);
+    return {
+      get: element.get,
+      set: (v) => {
+        if (at !== undefined) setSlot(m as unknown as Record<number, CpuValue>, at, v, ctx, logged);
+      },
+    };
   }
   if (target.op === 'member') {
     const base = yield* evalExpr(target.base, env, ctx);

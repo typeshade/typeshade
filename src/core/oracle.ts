@@ -52,7 +52,7 @@ import { NORMAL, type Signal } from './oracle/signal.js';
 import { fnWrites } from './passes/effects.js';
 import { consoleArgs, consoleTableRows, type ConsoleMethod, type ConsoleSink } from './console.js';
 import { dispatchCompute, type WorkgroupCount } from './debug/dispatch.js';
-import { columnElement, isColumnElement, type Place } from './cpu-runtime/column-element.js';
+import { isColumnElement, matrixElement, type Place } from './cpu-runtime/column-element.js';
 
 // Preserve the historical `typeshade` oracle surface: the value-model
 // types + the builtin/stub name sets moved to cpu-runtime.ts (single authority),
@@ -398,9 +398,10 @@ function refOf(target: Expr, env: Map<string, CpuValue>, ctx: Ctx): Place {
     throw new Error(`typeshade/cpu: unbound ${name}`);
   }
   if (isColumnElement(target)) {
-    const column = refOf(target.base, env, ctx);
+    const m = evalExpr(target.base.base, env, ctx) as number[];
+    const column = evalExpr(target.base.idx, env, ctx) as number;
     const row = target.op === 'member' ? fieldIndex(target.field) : evalExpr(target.idx, env, ctx);
-    return columnElement(column, row as number);
+    return matrixElement(m, column, target.base.base.type.rows, row as number);
   }
   if (target.op === 'member') {
     const base = evalExpr(target.base, env, ctx);

@@ -1,3 +1,4 @@
+import { matrixSlot } from './column-element.js';
 export function matDeterminant(m: number[]): number {
   const n = Math.round(Math.sqrt(m.length));
   if (n === 1) return m[0]!;
@@ -66,9 +67,8 @@ export function setMatColumn(m: number[], j: number, rows: number, v: readonly n
 }
 
 export function setMatElement(m: number[], j: number, rows: number, i: number, v: number): void {
-  const column = matColumn(m, j, rows);
-  column[i] = v;
-  setMatColumn(m, j, rows, column);
+  const at = matrixSlot(m, j, rows, i);
+  if (at !== undefined) m[at] = v;
 }
 
 export function matTransposeShaped(m: number[], cols: number, rows: number): number[] {

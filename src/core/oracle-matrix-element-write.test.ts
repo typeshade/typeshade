@@ -102,6 +102,33 @@ describe('a write to an element of a matrix column is kept on the CPU (Rule 1.3,
     });
   }
 
+  it('keeps the element each invocation of a dispatch writes into one column', () => {
+    const { result } = bothTake(`"use typeshade";
+declare const mats: storage<array<mat2x2>, "read_write">;
+@compute([2, 1, 1]) export function k(gid: builtin<"global_invocation_id">): void {
+  mats[0][1][gid.x] = f32(gid.x) + 5.;
+}
+`);
+    for (const make of [compileModule, compileModuleJs]) {
+      const cm = make(result.module);
+      const mats = [[0, 0, 0, 0]];
+      cm.setBinding('mats', mats as never);
+      cm.dispatch('k', 1);
+      expect(mats).toEqual([[0, 0, 5, 6]]);
+    }
+  });
+
+  it('drops a write at a column index out of range and keeps the matrix whole', () => {
+    const source = `"use typeshade";
+export function g(x: f32): mat2x2 { let a = ${IDENTITY}; let j = 3; a[j][1] = x; return a; }
+`;
+    const { result } = bothTake(source);
+    for (const make of [compileModule, compileModuleJs]) {
+      expect(make(result.module).fns.g!(5)).toEqual([1, 0, 0, 1]);
+    }
+    expect(steppedResult(source, 'g', [5])).toEqual([1, 0, 0, 1]);
+  });
+
   it('writes the element in the WGSL as it is written', () => {
     const { result } = bothTake(program('', `let a = ${IDENTITY}; a[0][1] = x; return a[0][1];`));
     expect(result.wgsl).toMatch(/a\[0\]\[1\] = x;/);

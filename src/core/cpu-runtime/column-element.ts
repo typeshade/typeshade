@@ -20,13 +20,24 @@ export function isColumnElement(target: Expr): target is ColumnElementTarget {
   );
 }
 
-export function columnElement(column: Place, row: number): Place {
+export function matrixSlot(
+  m: readonly number[],
+  column: number,
+  rows: number,
+  row: number,
+): number | undefined {
+  const at = column * rows + row;
+  const inside =
+    Number.isInteger(column) && Number.isInteger(row) && column >= 0 && row >= 0 && row < rows;
+  return inside && at < m.length ? at : undefined;
+}
+
+export function matrixElement(m: number[], column: number, rows: number, row: number): Place {
+  const at = matrixSlot(m, column, rows, row);
   return {
-    get: () => (column.get() as number[])[row] as CpuValue,
+    get: () => (at === undefined ? undefined : m[at]) as CpuValue,
     set: (v) => {
-      const values = column.get() as number[];
-      values[row] = v as number;
-      column.set(values);
+      if (at !== undefined) m[at] = v as number;
     },
   };
 }
