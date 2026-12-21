@@ -18,6 +18,7 @@ import { writesOf, writtenAfter } from '../object-classes/captures.js';
 import { optionalInner } from '../optional/registry.js';
 import { isFunctionValue } from './registry.js';
 import { slotLayoutOf, type CaptureSlot } from './state.js';
+import { markValueRefusals } from './value-refusals.js';
 import { cellIndexName, isCelled, newCell, noteCelled, wantCell } from './cells/registry.js';
 
 export function isValueType(t: ShaderType): boolean {
@@ -162,23 +163,23 @@ export function refuseHeldCapture(
   sourceFile: ts.SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): void {
-  diagnostics.push(
-    makeDiagnostic(
-      sourceFile,
-      node,
-      problem.reason === 'written'
-        ? `"${shown}" is a function value, and it reads "${problem.name}", which it or the code ` +
-            `around it writes after the value exists: a function value that holds a changing ` +
-            `variable is not supported yet (change 0162, deviation D5: the cell of a ` +
-            `by-reference capture). Pass "${problem.name}" as an argument, or call "${shown}" ` +
-            `where its value is needed.`
-        : `"${shown}" is a function value, and it reads "${problem.name}", an object that a ` +
-            `function value would hold by reference: that is not supported yet (change 0162, ` +
-            `deviation D5: the cell of a by-reference capture). Pass "${problem.name}" as an ` +
-            `argument, or call "${shown}" where its value is needed.`,
-      TS_CODES.UNSUPPORTED,
-    ),
+  const refusal = makeDiagnostic(
+    sourceFile,
+    node,
+    problem.reason === 'written'
+      ? `"${shown}" is a function value, and it reads "${problem.name}", which it or the code ` +
+          `around it writes after the value exists: a function value that holds a changing ` +
+          `variable is not supported yet (change 0162, deviation D5: the cell of a ` +
+          `by-reference capture). Pass "${problem.name}" as an argument, or call "${shown}" ` +
+          `where its value is needed.`
+      : `"${shown}" is a function value, and it reads "${problem.name}", an object that a ` +
+          `function value would hold by reference: that is not supported yet (change 0162, ` +
+          `deviation D5: the cell of a by-reference capture). Pass "${problem.name}" as an ` +
+          `argument, or call "${shown}" where its value is needed.`,
+    TS_CODES.UNSUPPORTED,
   );
+  markValueRefusals([refusal]);
+  diagnostics.push(refusal);
 }
 
 export function holdsItself(

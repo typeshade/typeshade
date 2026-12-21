@@ -13,6 +13,7 @@ import { isIntegerLiteralTree } from '../lit-coerce.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { isUntypedBuiltin } from '../builtin-type-form.js';
 import { mapTsTypeToShaderType, writesRefusedType } from '../type-map.js';
+import { isGroupType } from '../bindings/group-type.js';
 import { staticThisClass } from '../class-names/static-this.js';
 import { recordDeclaration, type DeclaredSymbolSink } from '../symbols.js';
 import { TS_CODES } from '../codes.js';
@@ -262,7 +263,9 @@ export function signatureFields(
     }
     const mapped = member.type
       ? (mapTsTypeToShaderType(member.type, sourceFile, diagnostics) ??
-        (writesRefusedType(member.type, sourceFile) || isUntypedBuiltin(member.type, sourceFile)
+        (writesRefusedType(member.type, sourceFile) ||
+        isGroupType(member.type) ||
+        isUntypedBuiltin(member.type, sourceFile)
           ? undefined
           : structT(writtenText(member.type))))
       : undefined;
