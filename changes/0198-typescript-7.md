@@ -244,7 +244,7 @@ The implementation has one pull request for the whole migration, by the owner's 
 
 The orchestrating session receives a report at each milestone with the commits and the checks.
 
-Expected cost: not estimated. The task is large, and the basis for a number does not exist. A session of one area that runs for hours cost 47 to 93 US dollars in the structure refactoring (`CLAUDE.md`, Sessions and the usage budget). The orchestrating session states a number before it starts the sub-agents.
+Expected cost: 100 to 200 US dollars for the whole migration. The orchestrating session stated this number to the owner on 2026-12-21. It is an estimate. The basis is the cost of the sessions of the structure refactoring (`CLAUDE.md`, Sessions and the usage budget): 47 to 93 US dollars for one long session of one area.
 
 ### Draft impact estimate
 
