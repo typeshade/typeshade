@@ -1,0 +1,216 @@
+---
+id: '0199'
+title: On GLSL ES 3.00 a struct or array local that a call takes as a place is read and written by its name, not copied at the call
+status: draft
+rules:
+  - '8.28'
+surface:
+  - 26
+  - 70
+exports: []
+exports-removed: []
+codes: []
+examples: []
+names: []
+downstream: []
+---
+
+**Document control**
+
+| Field                         | Record                                                                                                                                                                                                                                                                                                               |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Identity and status           | Proposal 0199, `status: draft`. The front matter is the identity and lifecycle authority.                                                                                                                                                                                                                            |
+| Date and attribution          | Authored 2026-12-21, UTC, by a Claude Code agent (a child session of the orchestrating session). The date is the authorship date, not an approval date.                                                                                                                                                              |
+| Request source                | Issue [#2358](https://github.com/typeshade/typeshade/issues/2358), item 2, filed by the owner on 2026-12-21: an array field in a class makes the first ANGLE D3D11 link 5 to 8 times slower than a local array (13.5 to 15.9 s against 1.8 to 2.0 s).                                                                |
+| Applicability / effectivity   | `docs/language-design.md` (Rule 8.28), `reqs/` (its item), `docs/use-typeshade-surface.md` §26 and §70, the GLSL ES 3.00 lowering (`src/core/backends/glsl/`), and the GLSL golden snapshots. WGSL, the CPU tiers, the exports, the diagnostic codes and the examples do not change. No release version is assigned. |
+| Review baseline               | `main` at `c97c081d98ccdba947351097fc3d6b114de91dd8` (2026-12-21).                                                                                                                                                                                                                                                   |
+| Review and revision authority | No pull request is assigned when this file is written. Git records the revisions of this file. The merge of its pull request with `status: accepted` records the decision. Pull request [#2362](https://github.com/typeshade/typeshade/pull/2362) removes a different copy (LICM) under Rule 8.28 with no proposal.  |
+
+## What changes
+
+**Fact.** Rule 8.28 says: "A call must not copy a struct or a fixed-size array that its callee
+only reads when the argument is a place: a `let` local, …". It then exempts one case: "A local
+on GLSL ES 3.00, where no reference only reads, and an argument that is no place stay a copy
+taken at the call." A reference that a callee writes through is an `inout` parameter on GLSL ES
+3.00 (Rules 8.10 and 8.25), which GLSL defines as a copy in at the call and a copy out at the
+return. A struct that a function returns into a local is a copy too: "GLSL ES 3.00's `out`
+parameter is a copy back, so the return stays there."
+
+**Fact.** For a module variable, GLSL ES 3.00 already has no copy. Rule 8.28 reaches a
+module-scope place "through a copy of the function that reads the place by its name", and a
+reference a callee writes through to a module variable "through a copy of the function that
+writes the variable by its name". With `let acc: Acc;` at module scope, `acc.add(i, x)` is
+`Acc_add_acc(i, x)` and `acc.sum()` is `Acc_sum_acc()`, and neither copies `acc`.
+
+**Proposal.** On GLSL ES 3.00, a struct or fixed-size array local that a call takes as a place
+is declared at module scope, under a name of the compiler's own, and its declaration becomes an
+assignment at the same statement. A call takes it as a place when it is:
+
+1. an argument that Rule 8.28 covers (a method's object, a getter's object, a struct or array
+   argument of a function of the file that does not write that parameter), or a field or an
+   element of one;
+2. a reference that the callee writes through (Rules 8.10 and 8.25), or a field or an element of
+   one;
+3. the destination of a struct or array that a function of the module returns, under the
+   conditions that Rule 8.28 already gives WGSL's `f_into(&dst, …)` for a module variable.
+
+The calls then take the existing route for a module-scope place. No new emit form is added. The
+exemption sentence of Rule 8.28 becomes: "An argument that is no place stays a copy taken at the
+call." The sentence on the return becomes: "On GLSL ES 3.00 a struct or array that a function
+returns into a module-scope place, a local of item 3 included, is written there by a copy of the
+function that writes the place by its name."
+
+Example (`docs/use-typeshade-surface.md` §26). The source does not change.
+
+```ts
+class Acc {
+  v: array<f32, 16>;
+  add(i: u32, x: f32) { this.v[i] = this.v[i] + x; }
+  sum(): f32 { let s = 0.; for (let i: u32 = 0; i < 16; i++) s += this.v[i]; return s; }
+}
+@fragment export function fs(p: builtin<"position">): location<0, vec4> {
+  const acc = new Acc();
+  for (let i: u32 = 0; i < 32; i++) acc.add(i % 16, f32(i) * p.x);
+  return vec4(acc.sum(), 0., 0., 1.);
+}
+```
+
+Before (GLSL ES 3.00, `main` at `c97c081d`): each `Acc_add` copies 16 floats in and 16 out, and
+`Acc_sum` copies 16 in.
+
+```glsl
+void Acc_add(inout Acc self_, uint i, float x) { self_.v[i] = (self_.v[i] + x); }
+float Acc_sum(Acc self_) { … s += self_.v[i]; … }
+void main() {
+  Acc acc = Acc(float[16](0.0, …));
+  for (uint i = 0u; (i < 32u); i = (i + 1u)) { Acc_add(acc, (i % 16u), (float(i) * p.x)); }
+  _ret = vec4(Acc_sum(acc), 0.0, 0.0, 1.0);
+}
+```
+
+After: no call copies `acc`.
+
+```glsl
+Acc fs_acc;
+void Acc_add_fs_acc(uint i, float x) { fs_acc.v[i] = (fs_acc.v[i] + x); }
+float Acc_sum_fs_acc() { … s += fs_acc.v[i]; … }
+void main() {
+  fs_acc = Acc(float[16](0.0, …));
+  for (uint i = 0u; (i < 32u); i = (i + 1u)) { Acc_add_fs_acc((i % 16u), (float(i) * p.x)); }
+  _ret = vec4(Acc_sum_fs_acc(), 0.0, 0.0, 1.0);
+}
+```
+
+**Exclusions.**
+
+- A local that no call takes as a place stays a local. A local array that the function indexes
+  itself costs nothing to keep, and the issue measured it as the fast form.
+- A local whose call keeps its copy under the three routes of Rule 8.28 (a place the callee
+  writes by its name, a place another argument writes through, a barrier) is not moved for that
+  call. Such a call still copies.
+- WGSL does not change: its pointers already remove these copies (changes 0103, 0104, 0105).
+
+## Why
+
+**Fact.** Issue #2358 measured three forms of one set of coverage slots in a fragment shader of
+about 45,000 GLSL characters with 11 loops, on Windows 11, Chrome, ANGLE D3D11: one local per
+slot, 2.5 to 2.7 s; a local array, 1.8 to 2.0 s; an array field of a class, 13.5 to 15.9 s.
+
+**Fact.** A representative program (a class with an `array<f32, 16>` field, helpers that read it,
+write it and return it, called in loops) emits these copies on GLSL ES 3.00 at `c97c081d`. Each
+one moves the whole array:
+
+| Kind of copy                                    | Count in the program's GLSL      | GLSL form                      |
+| ----------------------------------------------- | -------------------------------- | ------------------------------ |
+| LICM hoist of an array field out of a loop      | 4                                | `float[16] _licm0 = c.slots;`  |
+| Struct argument that the callee only reads      | 11 arguments                     | `float total(Cov c)`           |
+| Struct reference that the callee writes through | 3 functions, 1 in a 32-trip loop | `void addSlot(inout Cov c, …)` |
+| Struct returned into a local                    | 2 functions                      | `Cov fresh() { … return c; }`  |
+
+The same program on WGSL has none of them. Pull request #2362 removes the first row under Rule
+8.28 with no proposal. The other three rows are the exemption that this proposal removes.
+
+**Inference.** FXC, which ANGLE D3D11 uses, inlines every function. An array that a function
+indexes at a run-time index lives in an indexable temporary register file (`x#[]`). A copy of
+such an array is one move for each element, and the moves of a copy in and out cannot be
+removed when the array is indexed at a run-time index. The longer link time of the class form is
+consistent with this, and the local array form has no call copies at all. This is an inference,
+not a measurement: this proposal was written on Linux, with no ANGLE D3D11.
+
+**Fact.** GLSL ES 3.00 forbids recursion, also static recursion (GLSL ES 3.00 specification,
+§6.1). A function therefore has at most one activation at a time, and one module-scope variable
+for each moved local holds the value the local would hold during that activation. A local
+declared in a loop is assigned at its declaration at each iteration, as it was initialized there
+before. A module-scope variable of a vertex or fragment shader is private to its invocation.
+
+**Alternatives.**
+
+- Inline every function that takes a struct local on GLSL. This removes the copies too, but it
+  grows the emit at each call, and the production plugin `inline()` is under investigation for a
+  wrong image (#2358, item 1).
+- Take the struct apart into one parameter for each field (OD-9). An array field is still one
+  parameter that GLSL copies, so the array copy remains.
+- Keep the copy and leave it to the driver. The measurement of the issue shows that ANGLE D3D11
+  does not remove it.
+
+**Cost (estimate).** The route clones a callee for each place that its calls use, as it does for
+module variables today. A helper called with ten different locals is emitted ten times. FXC
+inlines every call anyway, so the size after inlining does not grow, but the GLSL text does.
+The implementation measures the emit size of the GLSL goldens before and after and records it.
+
+## Owner's decisions
+
+- OD-3: the copy is the compiler's work to remove; the author writes nothing new.
+- OD-5: a struct or class instance is passed as JavaScript passes it. The moved local is the same
+  object, read and written in place, which is closer to OD-5 than the copy.
+- OD-9: the emitted code need not translate the source one-to-one; a local may live at module
+  scope in the emit.
+- OD-11: a cost that only the WebGL2 tier pays is the compiler's work to close.
+- OD-15: the WebGL2 tier reaches parity with WebGPU, which has no such copy.
+
+The proposal reverses no entry. It adds no author-facing name and no construct, and it changes no
+meaning: every program computes the values it computes today (OD-14 leaves it with the agent).
+
+## Why the compiler cannot do it
+
+Not applicable: the proposal adds no name, no diagnostic code and no surface form. It changes the
+text of Rule 8.28, which describes an emit, and the compiler does all of the work.
+
+## What it touches
+
+- Rule 8.28: the exemption sentence for a GLSL ES 3.00 local, and the sentence on the return.
+- Surface §26: the sentences "A local stays an `in` copy on GLSL ES 3.00" and "GLSL ES 3.00 keeps
+  the return".
+- Surface §70: the `inout` description of a local handed to a function that writes it.
+- `src/core/backends/glsl/`: a lowering step before the existing module-place specialization that
+  moves each qualifying local to module scope.
+- Tests: the emitted GLSL text of each of the three kinds, the CPU oracle against the GLSL tier
+  through the existing equivalence harness, and the WebGL2 compile gate.
+
+### Draft impact estimate
+
+- Known: one lowering step in the GLSL backend, and the golden snapshots that hold a struct local
+  passed to a helper.
+- Estimate: one pull request of about 300 lines of source and tests. Not measured.
+- Unknown: the change of emit size over the GLSL goldens, and the D3D11 link time. The link time
+  needs a measurement on Windows with ANGLE D3D11, which no CI runner has.
+
+### Independent review record
+
+This record does not yet apply. Before acceptance, an agent that did not write this proposal
+reviews it against `README.md` (Independent review).
+
+### Approval and plan record
+
+This record does not yet apply. Acceptance will require the review above, the merge of this pull
+request with `status: accepted`, and the scope above.
+
+### Configuration and validation record
+
+This record does not yet apply. Delivery will require the commits that implement it, the GLSL
+emit tests, the equivalence tests against the CPU oracle, the compile gate (Tint + WebGL2), the
+emit-size measurement and a statement of whether the D3D11 link time was measured.
+
+## What it owes downstream
+
+None. The source an author writes does not change, and no page shows the GLSL a local becomes.
