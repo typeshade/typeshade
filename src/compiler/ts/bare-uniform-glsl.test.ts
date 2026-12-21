@@ -177,6 +177,19 @@ declare const words: uniform<array<vec4u, 3>>;
     expect(result.glsl).toBeUndefined();
   });
 
+  it('keeps an f64 list as the struct-block shortfall, in both halves', () => {
+    const result = both(sourceOf('array<vec4<f64>, 2>', 'f32(U[0].x)'));
+    expect(result.diagnostics.map((d) => [d.code, d.category, d.message])).toEqual([
+      [
+        'TS8015',
+        'warning',
+        "Backend emit failed: glsl-es300: uniform binding 'U' must be a struct (a std140 UBO block)",
+      ],
+    ]);
+    expect(result.wgsl).toBeDefined();
+    expect(result.glsl).toBeUndefined();
+  });
+
   it.each(['float', 'integer'] as const)(
     'keeps f64 host layouts and the %s flavor across re-emission',
     (fp64Flavor) => {

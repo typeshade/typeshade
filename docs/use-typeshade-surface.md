@@ -7439,7 +7439,7 @@ bytes `reflect()` reports for it:
 A list of `vec4` is exempt from all three — its stride is already 16 — which is what keeps them
 from reading as a blanket ban on lists.
 
-A bare list that is not refused (a sized list of vectors, matrices or structs whose stride is already 16) also draws on WebGL2: the GLSL writer gives it a private one-member std140 block, as it does a bare scalar, vector or matrix (change 0127, OD-11), and the authored module, `reflect()` and the host layout keep the bare list. A list of lists stays a backend shortfall, `TS8015`, since GLSL ES 3.00 has no arrays of arrays.
+A bare list that is not refused (a sized list of vectors, matrices or structs whose stride is already 16) also draws on WebGL2: the GLSL writer gives it a private one-member std140 block, as it does a bare scalar, vector or matrix (change 0127, OD-11). The authored module and the host layout keep the bare list, and `reflect().uniforms` describes nothing for it, as for a bare scalar. A list of lists stays a backend shortfall, `TS8015`, since GLSL ES 3.00 has no arrays of arrays.
 
 **`@size` and `@align` are still not author attributes.** `@align` on a field is `TS8010`, and
 `@size` is `TS8028`, whose sentence names it as WGSL's attribute and says it is not applied: a
@@ -10787,7 +10787,7 @@ requestAnimationFrame(frame);
   yet (OD-11), so an entry that reads a storage buffer draws on WebGPU or the CPU. A scalar,
   vector or supported matrix uniform uses a private WebGL2 block;
   the host still supplies the same number or tuple. Two-row uniform matrices remain refused,
-  and bare arrays or other GLSL backend shortfalls leave the WebGL2 tier out. A texture has no CPU tier.
+  and a list of lists, an f64 list or another GLSL backend shortfall leaves the WebGL2 tier out. A texture has no CPU tier.
   When the canvas's tier cannot draw the entry,
   the draw is refused with a `TypeError` that names why.
 
