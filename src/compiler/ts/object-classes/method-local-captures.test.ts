@@ -92,6 +92,29 @@ describe('a local function of an object-literal method reaches the enclosing fun
       2,
     ],
     [
+      'has a local function of its own that writes a let of the enclosing function',
+      'let a = 1.;\nconst o = { m(): f32 {\n' +
+        '  const k = (): f32 => { const j = (): f32 => { a = a + 10.; return a; }; return j(); };\n' +
+        '  return k();\n} };\nreturn o.m() + a;',
+      22,
+    ],
+    [
+      'calls a local function of a generic enclosing function that reads a let',
+      'return g(2., 1.) + g(5, 3.);',
+      8,
+      'function g<T>(x: T, y: f32): f32 {\n  let a = y;\n  const h = (): f32 => a;\n' +
+        '  const o = { m(): f32 { const k = (): f32 => h() * 2.; return k(); } };\n' +
+        '  return o.m();\n}\n',
+    ],
+    [
+      'calls a local function of a generic enclosing function that writes a let',
+      'return g(2., 1.);',
+      4,
+      'function g<T>(x: T, y: f32): f32 {\n  let a = y;\n  const h = (): void => { a = a + 1.; };\n' +
+        '  const o = { m(): f32 { const k = (): f32 => { h(); return a; }; return k(); } };\n' +
+        '  return o.m() + a;\n}\n',
+    ],
+    [
       'has a local function of its own',
       'const o = { m(): f32 {\n  const k = (): f32 => { const j = (): f32 => 4.; return j(); };\n' +
         '  return k();\n} };\nreturn o.m();',
