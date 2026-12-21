@@ -18,7 +18,6 @@ import type {
 } from 'typescript/ast';
 import {
   isArrayLiteralExpression,
-  isArrayTypeNode,
   isArrowFunction,
   isBindingElement,
   isBlock,
@@ -57,7 +56,6 @@ import {
   isPropertyDeclaration,
   isPropertySignatureDeclaration,
   isSourceFile,
-  isTupleTypeNode,
   isTypeAliasDeclaration,
   isTypeLiteralNode,
   isTypeReferenceNode,
@@ -66,7 +64,7 @@ import {
   isVariableStatement,
 } from 'typescript/ast/is';
 import type { ShaderType } from '../../core/ir/types.js';
-import { isReadonlyArrayOperator } from './type-map/readonly-array.js';
+import { elementType, type SourceType } from './source-types/element-type.js';
 import {
   bare,
   fileFunction,
@@ -140,36 +138,6 @@ const VALUE_METHODS = new Set([
   'push',
   'join',
 ]);
-
-export interface NamedSourceType {
-  readonly named: string;
-}
-
-export type SourceType = TypeNode | NamedSourceType;
-
-export function elementType(type: SourceType | undefined): TypeNode | undefined {
-  if (type !== undefined && 'named' in type) return undefined;
-  let at = type;
-  while (at !== undefined && isParenthesizedTypeNode(at)) at = at.type;
-  while (
-    at !== undefined &&
-    isTypeReferenceNode(at) &&
-    isIdentifier(at.typeName) &&
-    ['uniform', 'storage', 'workgroup'].includes(at.typeName.text)
-  )
-    at = at.typeArguments?.[0];
-  if (at === undefined) return undefined;
-  if (isReadonlyArrayOperator(at)) return at.type.elementType;
-  if (isArrayTypeNode(at)) return at.elementType;
-  if (isTupleTypeNode(at)) return at.elements[0];
-  if (
-    isTypeReferenceNode(at) &&
-    isIdentifier(at.typeName) &&
-    ['array', 'Array', 'ReadonlyArray'].includes(at.typeName.text)
-  )
-    return at.typeArguments?.[0];
-  return undefined;
-}
 
 export class Reader {
   constructor(
