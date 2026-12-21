@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import type { ShaderType, StructDecl } from '../../core/ir/index.js';
 import { boolT, f32T, i32T, matT, u32T, vec2fT, vec3fT } from '../../core/ir/types.js';
 import {
@@ -98,12 +98,12 @@ describe('optional representation', () => {
   });
 
   it('spells the zero of each payload kind', () => {
-    expect(zeroOfInner(f32T, noStructs)).toEqual(lit(f32T, 0));
-    expect(zeroOfInner(i32T, noStructs)).toEqual(lit(i32T, 0));
-    expect(zeroOfInner(u32T, noStructs)).toEqual(lit(u32T, 0));
-    expect(zeroOfInner(boolT, noStructs)).toEqual(lit(boolT, false));
-    expect(zeroOfInner({ kind: 'f64' }, noStructs)).toEqual(lit({ kind: 'f64' }, 0));
-    expect(zeroOfInner({ kind: 'vec', n: 2, elem: 'bool' }, noStructs)).toEqual({
+    expect<unknown>(zeroOfInner(f32T, noStructs)).toEqual(lit(f32T, 0));
+    expect<unknown>(zeroOfInner(i32T, noStructs)).toEqual(lit(i32T, 0));
+    expect<unknown>(zeroOfInner(u32T, noStructs)).toEqual(lit(u32T, 0));
+    expect<unknown>(zeroOfInner(boolT, noStructs)).toEqual(lit(boolT, false));
+    expect<unknown>(zeroOfInner({ kind: 'f64' }, noStructs)).toEqual(lit({ kind: 'f64' }, 0));
+    expect<unknown>(zeroOfInner({ kind: 'vec', n: 2, elem: 'bool' }, noStructs)).toEqual({
       op: 'construct',
       type: { kind: 'vec', n: 2, elem: 'bool' },
       args: [lit(boolT, false), lit(boolT, false)],
@@ -145,7 +145,7 @@ describe('optional representation', () => {
 
   it('builds the absent value as zero with present false, and null marks its own flag', () => {
     const one = optionalT(f32T);
-    expect(absentOf(one, f32T, noStructs)).toEqual({
+    expect<unknown>(absentOf(one, f32T, noStructs)).toEqual({
       op: 'construct',
       type: one,
       args: [lit(f32T, 0), lit(boolT, false)],
@@ -176,7 +176,7 @@ describe('optional representation', () => {
     expect(valueOf(v, f32T)).toEqual({ op: 'member', type: f32T, base: v, field: 'value' });
     expect(presentFlagOf(v)).toEqual({ op: 'member', type: boolT, base: v, field: 'present' });
     const b = lit(boolT, true) as never;
-    expect(notOf(b)).toEqual({
+    expect<unknown>(notOf(b)).toEqual({
       op: 'compare',
       type: boolT,
       cop: '==',

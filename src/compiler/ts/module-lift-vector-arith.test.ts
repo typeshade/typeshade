@@ -1,7 +1,7 @@
 // Verifies: Rule 7.4 (docs/language-design.md; traced in reqs/).
 // Verifies: Rule 11.27 (docs/language-design.md; traced in reqs/).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { bothTake } from '../../testing/both-halves.js';
 
 const program = (consts: string, read: string): string => `"use typeshade";
@@ -62,7 +62,7 @@ describe('the lifted name of a constant is an identifier (change 0169)', () => {
     expect(new Set(lifted).size).toBe(3);
     for (const name of lifted) expect(name).toMatch(/^[A-Za-z_]\w*$/);
     expect(result.wgsl).not.toContain('$');
-    expect(result.glsl).not.toContain('$');
+    expect(`${result.glsl?.vertex ?? ''}${result.glsl?.fragment ?? ''}`).not.toContain('$');
     expect(result.eval('fs', [])).toEqual([NaN, Infinity, -Infinity, 1]);
   });
 });

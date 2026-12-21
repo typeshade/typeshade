@@ -1,7 +1,7 @@
 // Verifies: Rule 8.22 (docs/language-design.md; traced in reqs/).
 // Verifies: Rule 8.23 (docs/language-design.md; traced in reqs/).
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'bun:test';
 import { bothHalves, bothRefuse } from '../../testing/both-halves.js';
 import { madeOf } from '../../core/kernel-made-face.js';
 import { configure } from '../../runtime.js';

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { portableOrigin } from './vite-origin.js';
 
 describe('portable fusion identities across filesystem path flavors (0122)', () => {

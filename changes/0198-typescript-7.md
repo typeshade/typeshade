@@ -3,6 +3,7 @@ id: '0198'
 title: The compiler and the language service move to TypeScript 7.1 in one migration
 status: accepted
 rules:
+  - '3.6'
   - '6.6'
   - '7.10'
 surface: []
@@ -17,6 +18,8 @@ exports:
   - rangeForSpan
   - spanForRange
   - initCompiler
+  - TypeshadeVitePlugin
+  - isTypeshadeSource
   - ATOMIC_INTRINSICS
   - ArithArg
   - BinOp
@@ -125,7 +128,8 @@ exports:
   - workgroupShapeOf
 exports-removed:
   - isUseTypeshadeDirective
-codes: []
+codes:
+  - TS8081
 examples: []
 names: []
 downstream:
@@ -186,6 +190,11 @@ The orchestrating session relayed the eleven points below. It decided the open p
 9. **The toolchain moves in the same migration.** `bun check` on TypeScript 7.1 becomes the type check gate. `tsc` 7.1 does the emit in `bun run build`. Lint moves to `bun lint`. The Bun 1.5 session (`session_017fz53RTQbuKaUg2YfxNv3J`) owns the lint, format and test runner. The orchestrating session coordinates with it.
 10. **Performance.** `compile()` time on the examples is measured before and after. It must not regress. A regression is fixed in this migration.
 11. **Unknowns are resolved by doing the work.** The record lists them under "Unknowns to resolve in the implementation". It does not list them as later decisions.
+
+Two further decisions of the owner, the same day, on the browser path (Decision 4). The orchestrating session put two questions with a recommendation first. The owner answered: "추찬대로" (a typo of "추천대로"; English: "as recommended").
+
+12. **The browser cost is accepted.** In a browser, `compile()` on the TypeScript 7.1 wasm build is slower than 5.6.3 as JavaScript in the page, and Decision 10 does not hold there. The owner accepted this as a cost of Decision 4. Measured in Chromium 2026-12-21 on two examples with the same output: the warm compile goes from 7 to 15 ms (5.6.3) to 15 to 43 ms (7.1 wasm), about two times. The first compile on the main thread goes from 34 to 70 ms to 541 to 788 ms; in a Worker it takes 109 to 211 ms. The first-visit download goes from 1.55 MB to 0.74 MB plus a 13.5 MB wasm file (gzip). In Node, the native 7.1 transport is about 5 to 25 percent slower in sum than 5.6.3 on 105 examples. The Playground compiles in a Worker. The deviation from Decision 10 in the browser stays open until a later wasm release lowers the cost. The measurements are in `designs/browser-wasm.md` of the implementation record.
+13. **How a host gets the wasm.** Option D. A new subpath `typeshade/wasm` exports `initCompiler`. The package `@typescript/typescript-wasip1-wasm` is an exact optional peer dependency (`7.1.2`). A page that does not import the subpath gets no wasm asset. The host writes `import { initCompiler } from 'typeshade/wasm'; await initCompiler();`. The Vite plugin adds the `optimizeDeps.exclude` entry that `vite dev` needs. A call of `compile()` before the init gives the new diagnostic `TS8081` with a sentence for "not initialized" and another for "stopped after an internal failure" (the orchestrating session worded them under OD-14, change 3). On Bun, and on a Node host with no native binary, the wasm transport starts by itself, so no init call is needed there. `compile()` stays synchronous after the init: no `compileAsync` is added. The `config()` hook of `TypeshadeVitePlugin` returns `{ optimizeDeps: { include, exclude } }`: the exclude entry is new, so the export `TypeshadeVitePlugin` changes its shape.
 
 ### The spike facts
 
@@ -458,6 +467,15 @@ Each difference between this record and the delivered work is listed with its di
 6. `Side.resolveModule` of `scripts/move-purity` resolves modules with `program.getResolvedModule`, where the design names `openResolver`. It returns the resolutions that the checker itself used and fails closed: a missed lookup is a finding, never a false "pure". Disposition: made part of the approved text by this amendment.
 7. Rule 6.6 and Rule 7.10 name `src/language-service/hover.ts`. The language service rebuild replaces that file with `hover/hover-at.ts` and `hover/entry-location-lines.ts`, so the two rules change their paths only. Disposition: made part of the approved text by this amendment (2026-12-21).
 8. TypeScript 7.1 sorts the members of a union of literals and reorders the members of some mapped and nested union types when it prints them, so `src/__api__/surface.md` changes in 106 rows (the same members, another order). The `exports` list names them. Disposition: made part of the approved text by this amendment (2026-12-21).
+9. The package `@typeshade/prettier-plugin` parses through `typescript/sync`, so it depends directly on `typescript@7.1.2` (Decision 5) and drops its peer range `>=5.6.3 <6.1.0`, which change 0197 had approved. Disposition: made part of the approved text by this amendment (2026-12-21).
+10. The plugin refuses a parameter attribute of an arrow function with its own sentence, because the 7.1 parser creates no `Decorator` node there. Disposition: made part of the approved text by this amendment.
+11. A width-copy method handed as a value (`xs.map(P.scale)`, `const f = p.scale`) gets TS8035; main gave TS8003 "returns nothing" for the first and no refusal for the second. A field function that callers only use inlined emits no dead function. Field function hover reads `(p: f32) => f32` where 5.6.3 read `=> number` (Rule 12.7). Disposition: made part of the approved text by this amendment.
+12. A union compound assignment, a choice of callbacks and stage calls take the same diagnostics as main (probes of 607 and 169 programs byte-equal), except the void `forEach` choice: main emitted empty bodies, now it emits the `if` and `else` of the two arms. Disposition: a fix of main, made part of the approved text.
+13. Host editor tests (`src/testing/host-editor.ts`) compare the program with itself on diagnostics, and their hover arm tests TypeShade's own quick info, because the 7.1 sync `LanguageService` has no quick-info method. Disposition: a cost of the 7.1 API, accepted.
+14. In `host-draw-bindings` and `pure-alias-host`, a required binding that is missing gives TS2741 where 5.6.3 gave TS2345 (the same mistake, another code). Disposition: made part of the approved text.
+15. Rule 3.6 names `src/language-service/host.ts` and `lib: []`; the rebuild replaces them with `src/language-service/session/compiler-options.ts` and `noLib: true`, so the rule changes its paths only. Disposition: made part of the approved text by this amendment.
+16. `findUseTypeshadeDirective`, `hasUseTypeshadeDirective` and `isTypeshadeSource` read the directive with the JavaScript scanner of `typescript/ast/scanner`. They work before `initCompiler()` and take no file name (the scan does not read it; nothing is released, OD-6). Disposition: made part of the approved text by this amendment (2026-12-21).
+17. A source that nests too deeply (about 500 nested parentheses, or 1000 `else if` branches) overflows the stack of the wasm build and gives `TS8081` with its own sentence; the next compile restarts the reactor. On the native transport the same source gives a raw `RangeError` from the front end. Disposition: open as an issue; the native failure is not new.
 
 ## What it owes downstream
 

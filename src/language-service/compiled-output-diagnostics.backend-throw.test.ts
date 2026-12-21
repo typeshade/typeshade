@@ -1,12 +1,14 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'bun:test';
+import { mock } from 'bun:test';
+import * as spellingModule from '../core/backends/wgsl/spelling.js';
+import { dslError } from '../core/diagnostics/error.js';
 import { compile } from '../compiler/ts/compile.js';
 import { createTypeshadeLanguageService } from './service.js';
 
-vi.mock('../core/backends/wgsl/spelling.js', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../core/backends/wgsl/spelling.js')>();
-  const { dslError } = await import('../core/diagnostics/error.js');
+const spellingReal = { ...spellingModule };
+mock.module('../core/backends/wgsl/spelling.js', () => {
   return {
-    ...actual,
+    ...spellingReal,
     lit: (): string => {
       throw dslError('SD0017', 'f32 literal Infinity');
     },
@@ -28,7 +30,7 @@ describe('compiled output of a module whose emit throws', () => {
     for (const target of TARGETS) {
       const output = service.getCompiledOutput(FILE, target)!;
       expect(output.text).toBe('');
-      expect(
+      expect<unknown>(
         output.diagnostics.map((d) => ({
           code: d.code,
           message: d.message,

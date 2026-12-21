@@ -16,7 +16,7 @@
 // run from lowerForBackend beside assertCaps) reading the per-backend
 // `Backend.absentBuiltins` set.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { emitModule } from './wgsl.js';
 import { emitGlslModule } from './glsl.js';
 import { UnsupportedFeatureError } from '../backend.js';

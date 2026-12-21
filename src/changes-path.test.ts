@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'bun:test';
 import * as impact from '../scripts/doc-impact.js';
 import { judge, parseProposal, touchedBy } from '../scripts/changes.js';
 import { pathExamples } from '../examples/path/index.js';

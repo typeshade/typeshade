@@ -8,7 +8,7 @@
 // contract; the end-to-end proof is the emit-goldens + polygon-variant-diff
 // byte gates.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { fixpoint, optimize } from './optimize.js';
 import { module, fn, f32, f32T } from '../../ir/index.js';
 import { emitModule } from '../../backends/wgsl.js';

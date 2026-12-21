@@ -1,6 +1,6 @@
 // Verifies: Rule 12.7
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { isRemovedCall } from '../compiler/ts/removed-names.js';
 import { compileTsSource } from '../compiler/ts/source-file.js';
 import { COREDEF } from '../core/builtins/coredef.js';

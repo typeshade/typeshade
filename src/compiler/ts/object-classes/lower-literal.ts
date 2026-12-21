@@ -76,6 +76,12 @@ function fieldsOf(
   return out;
 }
 
+function declaredConst(decl: ts.Node): boolean {
+  return (
+    ts.isVariableDeclaration(decl) && (ts.getCombinedNodeFlags(decl) & ts.NodeFlags.Const) !== 0
+  );
+}
+
 export function lowerLiteralClass(
   node: ts.ObjectLiteralExpression,
   sourceFile: ts.SourceFile,
@@ -109,7 +115,15 @@ export function lowerLiteralClass(
       const field = `captured_${c.name}`;
       fields.push({ name: field, type: u32T });
       args.push({ op: 'varref', type: u32T, name: cellIndexName(irName) });
-      captures.push({ field, name: c.name, decl: c.decl, cell: own.type });
+      captures.push({
+        field,
+        name: c.name,
+        decl: c.decl,
+        cell: own.type,
+        ...(declaredConst(c.decl)
+          ? { cellOfConst: { writableThrough: own.toVar !== undefined } }
+          : {}),
+      });
       continue;
     }
     if (again !== undefined) {

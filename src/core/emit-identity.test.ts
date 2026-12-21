@@ -9,7 +9,7 @@
 // mode. A stamp that changes when nothing changed is noise a build learns to ignore; a stamp
 // that stays put when the mode moved is the original bug with extra steps.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { emitIdentity } from './emit-identity.js';
 import { buildRegistry } from './registry.js';
 import { inline, mangle, minify } from '../emit-prod.js';

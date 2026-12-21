@@ -1,17 +1,16 @@
-import { describe, expect, it, vi } from 'vitest';
-import { compile } from './compile.js';
+import { describe, expect, it } from 'bun:test';
+import { mock } from 'bun:test';
+import * as spellingModule from '../../core/backends/wgsl/spelling.js';
+import { dslError } from '../../core/diagnostics/error.js';
 import { TS_CODES } from './codes.js';
 
-vi.mock('../../core/backends/wgsl/spelling.js', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../core/backends/wgsl/spelling.js')>();
-  const { dslError } = await import('../../core/diagnostics/error.js');
-  return {
-    ...actual,
-    lit: (): string => {
-      throw dslError('SD0017', 'f32 literal Infinity');
-    },
-  };
-});
+const spellingReal = { ...spellingModule };
+const throwingLit = (): string => {
+  throw dslError('SD0017', 'f32 literal Infinity');
+};
+mock.module('../../core/backends/wgsl/spelling.js', () => ({ ...spellingReal, lit: throwingLit }));
+
+const { compile } = await import('./compile.js');
 
 const BACKEND_THROW = `
 "use typeshade";

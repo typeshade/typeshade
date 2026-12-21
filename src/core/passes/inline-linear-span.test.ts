@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { f32T, module, type Expr, type FuncDecl, type SourceSpan, type Stmt } from '../ir/index.js';
 import { inlineLinearFn } from './inline-linear.js';
 

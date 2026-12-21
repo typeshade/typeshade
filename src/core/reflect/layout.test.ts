@@ -1,5 +1,5 @@
 // Verifies: Rule 6.8 (docs/language-design.md; traced in reqs/).
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import {
   arrayT,
   atomicI32T,

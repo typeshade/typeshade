@@ -1,6 +1,6 @@
 // Verifies: Rule 7.3 (docs/language-design.md; traced in reqs/).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import ts from 'typescript';
 import { compileTsSource } from './source-file.js';
 import { mapTsTypeToShaderType } from './type-map.js';

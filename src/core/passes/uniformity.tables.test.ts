@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { uniformityViolations } from './uniformity.js';
 import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../ir/nodes.js';
 import { boolT, f32T, u32T, vec3uT, voidT, type ShaderType } from '../ir/types.js';

@@ -1,4 +1,4 @@
-import { expect } from 'vitest';
+import { expect } from 'bun:test';
 import { bothHalves, type BothHalves, type BothHalvesOptions } from './both-halves.js';
 
 export const USE = '"use typeshade"\n';
@@ -50,7 +50,7 @@ export function bothSay(
   expect(typeshadeLines(halves.compiler)).toEqual(want);
   expect(typeshadeLines(halves.editor)).toEqual(want);
   expect(typescriptCodes(halves.compiler)).toEqual([]);
-  expect(typescriptCodes(halves.editor)).toEqual(typescript);
+  expect<unknown>(typescriptCodes(halves.editor)).toEqual(typescript);
 }
 
 export const interpolateSentence =

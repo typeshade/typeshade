@@ -9,7 +9,7 @@
 //
 // Verifies: Rule 1.3, Rule 11.2 (docs/language-design.md; traced in reqs/).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from '../../compiler/ts/compile.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
 import { INTRINSICS, PORTABLE_INTRINSICS } from '../intrinsics.js';
@@ -625,7 +625,7 @@ declare const out: storage<array<${elem}>, "read_write">;
     for (const elem of ['f32', 'u32', 'i32'] as const) {
       it(`${texture}<${elem}>: ${op} is one filtered row under f32`, () => {
         const h = halves(program(`${texture}<${elem}>`, 'sampler', elem, call));
-        expect(h.report).toEqual([row(op)]);
+        expect<unknown>(h.report).toEqual([row(op)]);
         expect(h.diagnostics).toEqual([]);
         expect(h.hover).toContain(`const g: vec4${{ f32: '', u32: 'u', i32: 'i' }[elem]}`);
       });
@@ -635,7 +635,7 @@ declare const out: storage<array<${elem}>, "read_write">;
   for (const { texture, op, sampler, call } of DEPTH) {
     it(`${texture}: ${op}, whose result was a float already, is the same row`, () => {
       const h = halves(program(texture, sampler, 'f32', call));
-      expect(h.report).toEqual([row(op)]);
+      expect<unknown>(h.report).toEqual([row(op)]);
       expect(h.diagnostics).toEqual([]);
       expect(h.hover).toContain('const g: vec4');
     });
@@ -644,7 +644,7 @@ declare const out: storage<array<${elem}>, "read_write">;
   it('reads every gather id the compiler has, so a new one has to be placed in this table', () => {
     const emitted = Object.keys(INTRINSICS).filter((id) => id.startsWith('textureGather'));
     const read = [...COLOUR, ...DEPTH].map((c) => c.op);
-    expect([...new Set(read)].sort()).toEqual(emitted.sort());
+    expect<unknown>([...new Set(read)].sort()).toEqual(emitted.sort());
   });
 
   it('lists an f32 gather and an integer one as one row, since a row is per operation and float', () => {
@@ -666,7 +666,7 @@ function pick(uv: vec2): u32 {
   return { color: c * f32(pick(uv)) };
 }`);
     // The helper is declared first, so it is named first; the fragment stage lists too.
-    expect(r.determinism).toEqual([row('textureGather', 2, ['pick', 'fs'])]);
+    expect<unknown>(r.determinism).toEqual([row('textureGather', 2, ['pick', 'fs'])]);
   });
 
   it('lists nothing for what an integer texture has besides a gather: a texel fetch, and integer arithmetic', () => {

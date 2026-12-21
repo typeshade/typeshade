@@ -1,6 +1,6 @@
 // Verifies: Rule 5.1, Rule 5.2 (docs/language-design.md; traced in reqs/).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import ts from 'typescript';
 import { compile } from './compile.js';
 import { compileTsSource } from './source-file.js';
@@ -9,6 +9,7 @@ import { relatedSitesOf } from './diagnostic.js';
 import { compileModule } from '../../core/oracle.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
 import { checkDocuments } from '../../language-service/check.js';
+import { bothRefuse, bothTake } from '../../testing/both-halves.js';
 
 const editor = (source: string): string[] => {
   const service = createTypeshadeLanguageService();
@@ -1398,5 +1399,130 @@ export function t(vi: u32): f32 {
       'const k = 7; h(k); let a = 0.; for (let j = k / 2; j < 8; j++) { a += 1.; } return a;',
     );
     accepted(editOf(source));
+  });
+});
+
+describe('issue 2414: a call through a held function value (Rule 5.1)', () => {
+  const held = (top: string, body: string): string => `"use typeshade";
+function h(a: u32, b: u32) { return 3000000000 | 0; }
+function k(a: u32, b: u32) { return a; }
+function h3(a: u32, b: u32, c: bool) { return 3000000000 | 0; }
+${top}
+export function t(c: bool): f32 { ${body} }
+@fragment export function fs(uv: location<0, vec2>): location<0, vec4> { return vec4(t(uv.x > 0.5), 0., 0., 1.); }
+`;
+  const edit = (call: string, to: string): string =>
+    `so the "f32()" does not say which value it means. Write "${to}(${call})" for the ${to} value.`;
+  const differs = (call: string, to = 'i32'): string =>
+    `"${call}" is 3000000000 on its u32 bits and -1294967296 in TypeScript, ${edit(call, to)}`;
+  const unproven = (call: string, to = 'i32'): string =>
+    `The compiler cannot prove that the u32 bits and the TypeScript value of "${call}" agree, ${edit(call, to)}`;
+  const CB = 'cb(u32(1), u32(2))';
+
+  it.each([
+    ['held by a const', '', `const cb = h; return f32(${CB});`, differs(CB)],
+    ['held through as', '', `const cb = h as typeof h; return f32(${CB});`, differs(CB)],
+    [
+      'held by a const of a const',
+      '',
+      `const g = h; const cb = g; return f32(${CB});`,
+      differs(CB),
+    ],
+    [
+      'held arrow',
+      'const ah = (a: u32, b: u32) => 3000000000 | 0;',
+      `const cb = ah; return f32(${CB});`,
+      differs(CB),
+    ],
+    [
+      'held under a conversion name',
+      '',
+      'const i32 = h; return f32(i32(u32(1), u32(2)));',
+      differs('i32(u32(1), u32(2))', 'u32'),
+    ],
+    [
+      'held under the name select',
+      '',
+      'const select = h3; return f32(select(u32(1), u32(2), c));',
+      differs('select(u32(1), u32(2), c)'),
+    ],
+    [
+      'of a function declared under the name select',
+      'function select(a: u32, b: u32, c: bool) { return 3000000000 | 0; }',
+      'return f32(select(u32(1), u32(2), c));',
+      differs('select(u32(1), u32(2), c)'),
+    ],
+    ['held by a reassigned let', '', `let cb = k; cb = h; return f32(${CB});`, unproven(CB)],
+    ['chosen by a condition', '', `const cb = c ? h : k; return f32(${CB});`, unproven(CB)],
+    [
+      'held from a call',
+      'function mk() { return h; }',
+      `const cb = mk(); return f32(${CB});`,
+      unproven(CB),
+    ],
+    [
+      'held by a let under a conversion name',
+      '',
+      'let i32 = k; i32 = h; return f32(i32(u32(1), u32(2)));',
+      unproven('i32(u32(1), u32(2))', 'u32'),
+    ],
+    [
+      'held by a parameter under the name select',
+      'function call(select) { return f32(select(u32(1), u32(2), true)); }',
+      'return call(h3);',
+      unproven('select(u32(1), u32(2), true)'),
+    ],
+    [
+      'held in an array',
+      '',
+      'const fs = [h, k]; return f32(fs[0](u32(1), u32(2)));',
+      unproven('fs[0](u32(1), u32(2))'),
+    ],
+    [
+      'a conditional callee',
+      '',
+      'return f32((c ? h : k)(u32(1), u32(2)));',
+      unproven('(c ? h : k)(u32(1), u32(2))'),
+    ],
+    [
+      'a callee returned by a call',
+      'function mk() { return h; }',
+      'return f32(mk()(u32(1), u32(2)));',
+      unproven('mk()(u32(1), u32(2))'),
+    ],
+  ])('refuses f32() of a call %s in both halves', (_name, top, body, sentence) => {
+    bothRefuse(held(top, body), 'TS8003', sentence);
+  });
+
+  it.each([
+    ['held by a const', 'const cb = h; return f32(i32(cb(u32(1), u32(2))));'],
+    ['held by a reassigned let', 'let cb = k; cb = h; return f32(i32(cb(u32(1), u32(2))));'],
+    ['chosen by a condition', 'const cb = c ? h : k; return f32(i32(cb(u32(1), u32(2))));'],
+    ['under the name select', 'const select = h3; return f32(i32(select(u32(1), u32(2), c)));'],
+  ])('takes the i32 edit of a call %s with the TypeScript value', (_name, body) => {
+    const edited = bothTake(held('', body));
+    expect(edited.result.eval('t', [true])).toBe(3000000000 | 0);
+    expect(edited.result.wgsl).toMatch(/f32\((-1294967296|i32\(_i0_mr_\d+\))\)/);
+    expect(edited.result.glsl?.fragment).toMatch(/float\((-1294967296|int\(_i0_mr_\d+\))\)/);
+  });
+
+  it('takes the u32 edit of a call held under a conversion name with the TypeScript value', () => {
+    const edited = bothTake(held('', 'const i32 = h; return f32(u32(i32(u32(1), u32(2))));'));
+    expect(edited.result.eval('t', [true])).toBe((3000000000 | 0) >>> 0);
+  });
+
+  it.each([
+    ['held by a const', '', 'const cb = k; return f32(cb(u32(1), u32(2)));', 1],
+    ['chosen by a condition', '', 'const cb = c ? k : k; return f32(cb(u32(1), u32(2)));', 1],
+    [
+      'held by a const, whose returns are a bit tree that agrees',
+      'function m(a: u32) { return 7 | 8; }',
+      'const cb = m; return f32(cb(u32(1)));',
+      15,
+    ],
+    ['under a conversion name', '', 'const i32 = k; return f32(i32(u32(1), u32(2)));', 1],
+  ])('takes f32() of a call %s in both halves', (_name, top, body, value) => {
+    const taken = bothTake(held(top, body));
+    expect(taken.result.eval('t', [true])).toBe(value);
   });
 });

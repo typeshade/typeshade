@@ -1,5 +1,5 @@
 // Verifies: Rule 12.4, Rule 12.5, Rule 12.7 (docs/language-design.md; traced in reqs/).
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from '../compiler/ts/compile.js';
 import { compileTsSource } from '../compiler/ts/source-file.js';
 import { mergeDiagnostics } from './diagnostics.js';

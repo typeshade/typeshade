@@ -2,7 +2,7 @@
 // Verifies: Rule 8.21 (docs/language-design.md; traced in reqs/).
 // Verifies: Rule 11.8 (docs/language-design.md; traced in reqs/).
 
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'bun:test';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -192,7 +192,7 @@ describe('new, on the CPU tier (Rule 8.21)', () => {
     expect({ ...p }).toEqual({ z: 0, k: f(0.1) });
     expect(JSON.stringify(p)).toBe(JSON.stringify({ z: 0, k: f(0.1) }));
     const oracle = compileModule(compile(FILTERS).module, { precision: 'f32' });
-    expect({ ...p }).toEqual(oracle.fns.OnePole_new!(f(0.1) as never));
+    expect<unknown>({ ...p }).toEqual(oracle.fns.OnePole_new!(f(0.1) as never));
   });
 
   it('builds a class with no constructor from its initializers, and a field with neither at its zero', async () => {
@@ -240,7 +240,7 @@ describe('members, on the CPU tier (Rule 8.21)', () => {
     expect(p.tick(1)).toBe(tick(want, 1));
     expect(p.z).toBe(want.z);
     expect(p.tick(0.25)).toBe(tick(want, 0.25));
-    expect({ ...p }).toEqual(want);
+    expect<unknown>({ ...p }).toEqual(want);
     (p as { k: unknown }).k = 'bad';
     expect(() => p.tick(1)).toThrow(
       new TypeError('OnePole.tick(): parameter "this" (OnePole): at .k, got the string "bad".'),
@@ -283,7 +283,7 @@ describe('members, on the CPU tier (Rule 8.21)', () => {
     const OnePole = m.OnePole as (new (k: number) => Filter) & { unit(): Filter };
     const u = OnePole.unit();
     expect(u).toBeInstanceOf(OnePole);
-    expect({ ...u }).toEqual({ z: 0, k: 1 });
+    expect<unknown>({ ...u }).toEqual({ z: 0, k: 1 });
     expect(u.tick(2)).toBe(2);
   });
 
@@ -489,7 +489,7 @@ describe("an instance is the struct's host value (Rule 8.21)", () => {
     filters.forEach((p, i) => {
       expect(p).toBe(kept[i]);
       expect(p).toBeInstanceOf(OnePole);
-      expect({ ...p }).toEqual(states[i]);
+      expect<unknown>({ ...p }).toEqual(states[i]);
     });
     const plain = [{ z: 0, k: 0.1 }];
     const out2 = new Float32Array(block);
@@ -507,7 +507,7 @@ describe("an instance is the struct's host value (Rule 8.21)", () => {
     const outs = new Float32Array(2);
     await tickAll({ cfg: new OnePole(1), bank, outs }, 1);
     expect([...outs]).toEqual([0.5, 0.25]);
-    expect(bank.map((p) => ({ ...p }))).toEqual([
+    expect<unknown>(bank.map((p) => ({ ...p }))).toEqual([
       { z: 0.5, k: 0.5 },
       { z: 0.25, k: 0.25 },
     ]);
@@ -623,7 +623,7 @@ describe('extends and instanceof (D2)', () => {
     expect(c).toBeInstanceOf(Circle);
     expect(c).toBeInstanceOf(Base);
     expect(Object.getPrototypeOf(Circle)).toBe(Base);
-    expect({ ...c }).toEqual({ x: 1, r: 2 });
+    expect<unknown>({ ...c }).toEqual({ x: 1, r: 2 });
     expect(c.perim()).toBe(4);
     expect(new Base().perim()).toBe(2);
     expect(Circle.unit()).toBe(1);
@@ -798,14 +798,16 @@ describe('a Buffer of a class reads back as instances (Rule 11.8, Amendment 1, D
     expect(back).toHaveLength(steps.length);
     back.forEach((v, i) => {
       expect(v).toBeInstanceOf(Voice);
-      expect({ ...v }).toEqual(want[i]);
+      expect<unknown>({ ...v }).toEqual(want[i]);
       expect(v).not.toBe(given[i]);
     });
-    expect(given.map((v) => ({ ...v }))).toEqual(steps.map((step) => ({ phase: 0, step })));
+    expect<unknown>(given.map((v) => ({ ...v }))).toEqual(
+      steps.map((step) => ({ phase: 0, step })),
+    );
     const next = { ...want[1]! };
     expect(back[1]!.tick()).toBe(tickVoice(next));
-    expect({ ...back[1]! }).toEqual(next);
-    expect({ ...(await bank.read())[1]! }).toEqual(want[1]);
+    expect<unknown>({ ...back[1]! }).toEqual(next);
+    expect<unknown>({ ...(await bank.read())[1]! }).toEqual(want[1]);
   });
 
   it('keeps the class of each instance set() gives it, before a call and after one', async () => {
@@ -818,7 +820,7 @@ describe('a Buffer of a class reads back as instances (Rule 11.8, Amendment 1, D
       expect(v).toBeInstanceOf(Voice);
       expect(v).not.toBe(given[i]);
     });
-    expect(written.map((v) => ({ ...v }))).toEqual([
+    expect<unknown>(written.map((v) => ({ ...v }))).toEqual([
       { phase: 0, step: 0.5 },
       { phase: 0, step: 0.125 },
     ]);
@@ -827,7 +829,7 @@ describe('a Buffer of a class reads back as instances (Rule 11.8, Amendment 1, D
     for (const v of want) for (let n = 0; n < 2; n++) tickVoice(v);
     const back = await bank.read();
     for (const v of back) expect(v).toBeInstanceOf(Voice);
-    expect(back.map((v) => ({ ...v }))).toEqual(want);
+    expect<unknown>(back.map((v) => ({ ...v }))).toEqual(want);
     expect(back[0]!.tick()).toBe(tickVoice({ ...want[0]! }));
   });
 
@@ -841,7 +843,7 @@ describe('a Buffer of a class reads back as instances (Rule 11.8, Amendment 1, D
       await render(new Float32Array(2), bank, 1);
       const back = await bank.read();
       for (const v of back) expect(v).toBeInstanceOf(Voice);
-      expect(back.map((v) => ({ ...v }))).toEqual([
+      expect<unknown>(back.map((v) => ({ ...v }))).toEqual([
         { phase: 0.25, step: 0.25 },
         { phase: 0.375, step: 0.375 },
       ]);

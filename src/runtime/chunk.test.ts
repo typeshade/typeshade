@@ -10,7 +10,7 @@
 //
 // Verifies: Rule 11.8 (docs/language-design.md; traced in reqs/).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { fitChunk, learnRate, type ChunkRate } from './chunk.js';
 
 describe('fitChunk and learnRate (change 0074)', () => {

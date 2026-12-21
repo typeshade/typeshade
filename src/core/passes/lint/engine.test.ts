@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { lint, formatDiagnostics, summarize, unusedDeviations, type LintRule } from './engine.js';
 import { RULES } from './rules/index.js';
 import { STRICT, LENIENT } from './presets.js';

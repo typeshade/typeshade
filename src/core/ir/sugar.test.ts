@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { madd, outsideRange, insideRange, param, f32T } from './index.js';
 import { emitExpr } from '../backends/wgsl.js';
 

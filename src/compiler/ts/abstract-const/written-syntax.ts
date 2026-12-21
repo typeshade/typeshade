@@ -1,5 +1,6 @@
 import ts from 'typescript';
 import { hasNoWrittenResult, hasNoWrittenType } from '../written-annotation.js';
+import { calleeAt, declaredLocally } from './callee-at.js';
 
 type Scalar = 'f32' | 'i32' | 'u32';
 
@@ -149,14 +150,7 @@ export function eachValueChild<T>(
 ): T | undefined {
   if (ts.isElementAccessExpression(node)) return visit(node.expression);
   if (ts.isConditionalExpression(node)) return visit(node.whenTrue) ?? visit(node.whenFalse);
-  if (
-    ts.isCallExpression(node) &&
-    ts.isIdentifier(node.expression) &&
-    node.expression.text === 'select' &&
-    node.arguments.length === 3
-  ) {
-    return visit(node.arguments[0]!) ?? visit(node.arguments[1]!);
-  }
+  if (isSelectCall(node)) return visit(node.arguments[0]!) ?? visit(node.arguments[1]!);
   return ts.forEachChild(node, visit);
 }
 
@@ -216,7 +210,9 @@ function isSelectCall(n: ts.Node): n is ts.CallExpression {
     ts.isCallExpression(n) &&
     ts.isIdentifier(n.expression) &&
     n.expression.text === 'select' &&
-    n.arguments.length === 3
+    n.arguments.length === 3 &&
+    !declaredLocally('select', n) &&
+    calleeAt('select', n) === undefined
   );
 }
 

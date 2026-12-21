@@ -1,5 +1,5 @@
 // Verifies: Rule 5.1 (docs/language-design.md; traced in reqs/).
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { bothHalves, bothRefuse, bothTake } from '../../testing/both-halves.js';
 import { compileModule } from '../../core/oracle.js';
 import { compileModuleJs } from '../../core/cpu-codegen.js';
@@ -247,7 +247,7 @@ describe('Rule 5.1: a list of integer-written numbers takes its element type fro
         ),
       );
       expect(halves.compiler).toEqual([`typeshade TS8003: ${conflict}`]);
-      expect(halves.editor.filter((line) => !line.startsWith('typescript 2345'))).toEqual(
+      expect<unknown>(halves.editor.filter((line) => !line.startsWith('typescript 2345'))).toEqual(
         halves.compiler,
       );
       const typescript = halves.editor.filter((line) => line.startsWith('typescript 2345'));

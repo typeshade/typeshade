@@ -3,7 +3,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import ts from 'typescript';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { bothHalves, bothTake } from '../../testing/both-halves.js';
 import { commentLines } from './host-docs.js';
 import { REASON } from './host-face-shared.js';
@@ -144,9 +144,9 @@ export function gather(counts: array<u32>, out: array<f32>) {
 function takePrefix(): void {
   const halves = bothHalves(PREFIX);
   expect(halves.compiler).toEqual([]);
-  expect(halves.result.diagnostics.map((d) => `typeshade ${d.code}: ${d.message}`)).toEqual(
-    halves.editor,
-  );
+  expect<unknown>(
+    halves.result.diagnostics.map((d) => `typeshade ${d.code}: ${d.message}`),
+  ).toEqual(halves.editor);
 }
 
 const SOURCES: readonly (readonly [string, string])[] = [

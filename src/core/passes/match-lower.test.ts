@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { emitModule } from '../backends/wgsl.js';
 import { i32, matchExpr, u32, type Node } from '../ir/node.js';
 import type { Expr, ModuleDecl, Stmt } from '../ir/nodes.js';

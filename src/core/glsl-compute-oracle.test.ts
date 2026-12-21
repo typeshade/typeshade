@@ -10,7 +10,7 @@
 // setBinding and has no storageFetchF32/texelFetch builtin. Storage→data-texture is covered
 // by the M2a emit-shape test and the M2c real-GPU gate.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { compileModule, lowerComputeToFragment } from 'typeshade';
 import { type ShaderType, type Expr, type ModuleDecl } from 'typeshade';
 import { f32T, u32T, vec3uT, vec4uT, vec4fT, voidT } from 'typeshade/core/ir';

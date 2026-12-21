@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { collidingTargets, identifiersInCode, nameMapOf, renameCodeSpans } from './rename.js';
 
 const mapOf = (specNames: string[], declared: string[]) => nameMapOf(specNames, declared)!;

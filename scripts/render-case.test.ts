@@ -14,7 +14,7 @@
 //   - each of the programs is read clean by both halves, the compiler and the editor, and
 //     a broken one is refused by both, so a clean verdict can fail.
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import {
   colours,
   differences,

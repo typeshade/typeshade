@@ -3,7 +3,7 @@
 // compile gate; here, what it leaves on a context that outlives a dispatch which throws, what it
 // binds to the samplers of a draw, and the error of a draw the context refuses.
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from '../compiler/ts/compile.js';
 import { createTypeshadeLanguageService } from '../language-service/service.js';
 import { buildGlCompute } from './passes/gl-compute.js';
@@ -416,7 +416,7 @@ function wave(i: u32): f32 {
     );
     const { gl, calls } = context;
     const guard = first!.textures.get(at)?.get(gl.TEXTURE_2D);
-    expect(context.objects.get('createTexture')).toContain(guard);
+    expect<unknown>(context.objects.get('createTexture')).toContain(guard);
     expect(first!.samplers.get(at) ?? null).toBeNull();
     // Its one texel is white, `RGBA8`, read without a filter that needs a mipmap.
     const made = calls.findIndex((c) => c[0] === 'bindTexture' && c[2] === guard);

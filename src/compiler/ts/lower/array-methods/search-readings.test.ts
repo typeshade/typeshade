@@ -1,5 +1,5 @@
 // Verifies: Rule 5.1
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { bothRefuse, bothTake } from '../../../../testing/both-halves.js';
 
 const program = (declarations: string, test: string): string => `"use typeshade"
