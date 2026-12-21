@@ -1000,7 +1000,7 @@ function gapRegister(rows: readonly Row[]): string[] {
 }
 
 /** The generated document. It is not run through `bun fmt`: docs/capability-coverage.md is in
- *  .prettierignore, its tables have one line per row with no padding, and the coverage test compares
+ *  the `ignorePatterns` of bunfig.toml, its tables have one line per row with no padding, and the coverage test compares
  *  this text byte for byte. */
 export function render(
   rows: readonly Row[],
@@ -1056,7 +1056,7 @@ export function renderAppendix(rows: readonly Row[]): string {
 }
 
 /** `bun fmt` with the repository's configuration for the file the text is written to. It formats the
- *  Appendix C block of the design document, which is not in .prettierignore; the generated table is
+ *  Appendix C block of the design document, which is not in the `ignorePatterns` of bunfig.toml; the generated table is
  *  not formatted (see `render`). */
 export function formatAppendix(text: string, file: string = DESIGN): string {
   return formatAs(file, text, ROOT);

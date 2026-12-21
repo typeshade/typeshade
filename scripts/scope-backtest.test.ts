@@ -928,13 +928,13 @@ describe('scope:backtest --collect reads through gh api, one REST page per call'
 });
 
 // `appendCases` writes the corpus as `bun fmt` formats it. Each test works on a copy of the real
-// corpus under os.tmpdir(). The repository's .prettierrc.json sits beside the copy, so `bun fmt`
+// corpus under os.tmpdir(). The repository's bunfig.toml sits beside the copy, so `bun fmt`
 // resolves the same configuration as for the real file. The real corpus is never written here.
 describe('scope:backtest --collect writes the corpus as `bun fmt` formats it', () => {
   const REAL_CORPUS = fileURLToPath(
     new URL('../scripts/scope/backtest/cases.json', import.meta.url),
   );
-  const REAL_RC = fileURLToPath(new URL('../.prettierrc.json', import.meta.url));
+  const REAL_RC = fileURLToPath(new URL('../bunfig.toml', import.meta.url));
   const CLOSING = '    }\n  ]\n}\n';
   let root: string;
   let copies = 0;
@@ -950,7 +950,7 @@ describe('scope:backtest --collect writes the corpus as `bun fmt` formats it', (
   function copyCorpus(): string {
     const dir = join(root, `copy-${copies++}`);
     mkdirSync(dir);
-    copyFileSync(REAL_RC, join(dir, '.prettierrc.json'));
+    copyFileSync(REAL_RC, join(dir, 'bunfig.toml'));
     copyFileSync(REAL_CORPUS, join(dir, 'cases.json'));
     return join(dir, 'cases.json');
   }

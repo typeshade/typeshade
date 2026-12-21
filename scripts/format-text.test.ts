@@ -14,10 +14,7 @@ describe('formatAs', () => {
     const root = mkdtempSync(join(tmpdir(), 'format-as-'));
     roots.push(root);
     mkdirSync(root, { recursive: true });
-    writeFileSync(
-      join(root, '.prettierrc.json'),
-      JSON.stringify({ semi: false, singleQuote: true }),
-    );
+    writeFileSync(join(root, 'bunfig.toml'), '[fmt]\nsemi = false\nsingleQuote = true\n');
     const out = formatAs(join(root, 'none/at/all/q.ts'), 'const a = "x";\n', root);
     expect(out).toBe("const a = 'x'\n");
   });

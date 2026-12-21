@@ -9,7 +9,7 @@
 // This script lists the test files of `vitest.config.ts` that can load TypeScript, so a leg runs
 // only those. A file is listed when it, or a module it imports, transitively:
 //
-//   - imports `typescript` or `typescript-eslint` (a subpath counts);
+//   - imports `typescript` (a subpath counts);
 //   - imports a `.shade` module, which the TypeShade plugin compiles through `compile()`;
 //   - imports a module whose name is not a string literal, which this reader cannot follow;
 //   - starts a child process, which could run `tsc` or `compile()` out of sight.
@@ -31,7 +31,7 @@ import ts from 'typescript';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 /** The packages that are TypeScript, whatever their version. */
-const TYPESCRIPT = /^(?:typescript|typescript-eslint)(?:\/|$)/;
+const TYPESCRIPT = /^typescript(?:\/|$)/;
 /** The patterns `vitest.config.ts` includes. */
 const INCLUDE = /^(?:src|scripts|examples)\/.*\.test\.ts$/;
 const CHILD_PROCESS = /^(?:node:)?child_process$/;

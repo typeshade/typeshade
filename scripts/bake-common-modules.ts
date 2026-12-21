@@ -119,7 +119,7 @@ export function bakeCommonModule(
   for (const extra of module.extraExports) lines.push(extra);
   lines.push('');
   // `index.ts` is checked by `format:check` as every source file is; the generated module and the
-  // declarations are not (`.prettierignore`), as a host view is not.
+  // declarations are not (`ignorePatterns` of `bunfig.toml`), as a host view is not.
   const indexFile = join(ROOT, module.dir, 'index.ts');
   const index = formatAs(indexFile, lines.join('\n'), ROOT);
   return {
