@@ -5,6 +5,8 @@ import type { LoweringScope } from '../../context.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { TS_CODES } from '../../codes.js';
 import { readingsOf, retractKindlessRefusal } from '../../lit-coerce.js';
+import { logicalTypeKey as typeKey } from '../../optional.js';
+import { pastI32Readings } from '../integer-quotient.js';
 import { push } from './push.js';
 
 export interface SearchSite {
@@ -40,7 +42,9 @@ export function refuseSearchReadings(
     );
     return true;
   }
-  const argReadings = readingsOf(site.value, (n) => scope.resolveIr(n)) ?? twoReadingsOf(site.arg);
+  const own = readingsOf(site.value, (n) => scope.resolveIr(n)) ?? twoReadingsOf(site.arg);
+  const argReadings =
+    own !== undefined && typeKey(site.value.type) === 'i32' ? pastI32Readings(site.arg, own) : own;
   if (argReadings !== undefined) {
     retractKindlessRefusal(site.value);
     refuseTwoReadings(sourceFile, diagnostics, {

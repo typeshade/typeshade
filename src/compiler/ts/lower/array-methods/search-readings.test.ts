@@ -87,6 +87,11 @@ describe('a search of an array compares its elements and its argument as "===" d
       ],
       ['const xs = [u32(5), u32(1)];', 'xs.lastIndexOf(u32(1)) >= 0', true],
       ['const xs = [i32(7), i32(1)];', 'xs.includes(7)', true],
+      [
+        'const xs = [i32(-1294967296), i32(6)];',
+        'xs.includes(3000000000 | 0)',
+        [i32(-1294967296), i32(6)].includes(3000000000 | 0),
+      ],
     ];
     for (const [declarations, test, typescript] of cases) {
       const { result } = bothTake(program(declarations, test));
