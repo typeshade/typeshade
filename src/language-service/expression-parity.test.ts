@@ -1,5 +1,6 @@
 // Verifies: Rule 12.7 (docs/language-design.md; traced in reqs/).
 
+import { analyzedTreeOf } from '../compiler/ts/source-file/analyzed-tree.js';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
@@ -235,7 +236,7 @@ function firstDivergences(
   let compared = 0;
   for (const { uri, text } of programs) {
     const result = compileTsSource(text, { fileName: uri, readDocument: readRoot });
-    const written = result.sourceFile;
+    const written = analyzedTreeOf(result);
     const host = new TypeshadeHost({ ambientLib, readDocument: readRoot });
     host.openDocument(uri, text);
     const program = ts.createLanguageService(host, registry).getProgram()!;

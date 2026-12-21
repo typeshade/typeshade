@@ -10,7 +10,7 @@ import {
   isVariableStatement,
 } from 'typescript/ast/is';
 import { TS_CODES } from '../codes.js';
-import { USE_TYPESHADE } from '../directive.js';
+import { USE_TYPESHADE } from '../directive-statement.js';
 import { makeDiagnostic, type TsCompilerDiagnostic } from '../diagnostic.js';
 
 export function reportMisplacedDirective(

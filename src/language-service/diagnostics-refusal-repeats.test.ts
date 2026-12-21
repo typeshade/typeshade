@@ -1,4 +1,5 @@
 import { parseSourceFile } from '../compiler/ts/program/source-file.js';
+import { analyzedTreeOf } from '../compiler/ts/source-file/analyzed-tree.js';
 import { describe, expect, it } from 'vitest';
 import { bothHalves, bothRefuse } from '../testing/both-halves.js';
 import { compileTsSource } from '../compiler/ts/source-file.js';
@@ -85,7 +86,7 @@ describe('the merge reads an analysis of the same text only', () => {
 
   it('merges the two reports of one mistake into the compiler one', () => {
     expect(
-      mergeDiagnostics(analysis.sourceFile, [typescript], [compiler], analysis, undefined),
+      mergeDiagnostics(analyzedTreeOf(analysis), [typescript], [compiler], analysis, undefined),
     ).toEqual([compiler]);
   });
 

@@ -56,7 +56,7 @@ export { AMBIENT_LIB_URI } from './host.js';
 
 export const analyzeSourceFile: AnalyzeSourceFile = (sourceFile, imports) =>
   compileTsSource(sourceFile.text, {
-    sourceFile,
+    fileName: sourceFile.fileName,
     requireDirective: true,
     emit: false,
     ...imports,
@@ -233,14 +233,14 @@ export function createTypeshadeLanguageServiceWith(
     getCompletions(uri, position) {
       const sourceFile = sourceFileOf(uri);
       if (!sourceFile) return [];
-      const offset = offsetAt(sourceFile, position);
+      const offset = offsetAt(sourceFile.text, position);
       return getCompletions(languageService, sourceFile, uri, offset);
     },
 
     getHover(uri, position) {
       const sourceFile = sourceFileOf(uri);
       if (!sourceFile) return undefined;
-      const offset = offsetAt(sourceFile, position);
+      const offset = offsetAt(sourceFile.text, position);
       return getHover(languageService, sourceFile, uri, offset, entryOf(uri, sourceFile).analysis, {
         linking: (declaringUri) => programsLinking(sourceFile.fileName, declaringUri),
         of: (other) => programOf(other),
@@ -250,14 +250,14 @@ export function createTypeshadeLanguageServiceWith(
     getDefinition(uri, position) {
       const sourceFile = sourceFileOf(uri);
       if (!sourceFile) return [];
-      const offset = offsetAt(sourceFile, position);
+      const offset = offsetAt(sourceFile.text, position);
       return getDefinition(languageService, program(), uri, offset, tsHost.ambientLibUri);
     },
 
     getReferences(uri, position, options) {
       const sourceFile = sourceFileOf(uri);
       if (!sourceFile) return [];
-      const offset = offsetAt(sourceFile, position);
+      const offset = offsetAt(sourceFile.text, position);
       return getReferences(languageService, program(), uri, offset, options, tsHost.ambientLibUri);
     },
 
@@ -270,21 +270,21 @@ export function createTypeshadeLanguageServiceWith(
     getSignatureHelp(uri, position) {
       const sourceFile = sourceFileOf(uri);
       if (!sourceFile) return undefined;
-      const offset = offsetAt(sourceFile, position);
+      const offset = offsetAt(sourceFile.text, position);
       return getSignatureHelp(languageService, uri, offset);
     },
 
     prepareRename(uri, position) {
       const sourceFile = sourceFileOf(uri);
       if (!sourceFile) return undefined;
-      const offset = offsetAt(sourceFile, position);
+      const offset = offsetAt(sourceFile.text, position);
       return prepareRename(languageService, sourceFile, uri, offset);
     },
 
     rename(uri, position, newName) {
       const sourceFile = sourceFileOf(uri);
       if (!sourceFile) return {};
-      const offset = offsetAt(sourceFile, position);
+      const offset = offsetAt(sourceFile.text, position);
       return rename(languageService, program(), sourceFile, uri, offset, newName);
     },
 
@@ -364,13 +364,13 @@ export function createTypeshadeLanguageServiceWith(
     positionAt(uri, offset) {
       const sourceFile = sourceFileOf(ambientOrSelf(uri));
       if (!sourceFile) return { line: 0, character: 0 };
-      return positionAt(sourceFile, offset);
+      return positionAt(sourceFile.text, offset);
     },
 
     offsetAt(uri, position) {
       const sourceFile = sourceFileOf(ambientOrSelf(uri));
       if (!sourceFile) return 0;
-      return offsetAt(sourceFile, position);
+      return offsetAt(sourceFile.text, position);
     },
   };
   const service = projected(inner, (uri) => tsHost.projectionOf(uri));

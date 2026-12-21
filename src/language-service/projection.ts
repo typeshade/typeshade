@@ -1,5 +1,6 @@
 // Implements: Rule 12.7
 
+import { analyzedTreeOf } from '../compiler/ts/source-file/analyzed-tree.js';
 import { SyntaxKind } from 'typescript/ast';
 import type {
   ArrowFunction,
@@ -154,25 +155,25 @@ export function planInsertions(text: string, fileName: string, imports?: ImportH
       fieldTypes.set(symbol.start, symbol.type);
   }
   const out: Insertion[] = [];
-  for (const name of fieldCandidates(analysis.sourceFile)) {
-    const type = fieldTypes.get(name.getStart(analysis.sourceFile));
+  for (const name of fieldCandidates(analyzedTreeOf(analysis))) {
+    const type = fieldTypes.get(name.getStart(analyzedTreeOf(analysis)));
     const spelled =
       type === undefined || (type.kind !== 'scalar' && type.kind !== 'f64')
         ? sizedArraySpelling(type, name.parent)
         : memberSpelling(type);
     if (spelled !== undefined) out.push({ at: name.getEnd(), text: `: ${spelled}` });
   }
-  for (const name of candidates(analysis.sourceFile)) {
-    const type = byNameStart.get(name.getStart(analysis.sourceFile));
+  for (const name of candidates(analyzedTreeOf(analysis))) {
+    const type = byNameStart.get(name.getStart(analyzedTreeOf(analysis)));
     const spelled = type === undefined ? undefined : ambientSpelling(type);
     if (spelled !== undefined) out.push({ at: name.getEnd(), text: `: ${spelled}` });
   }
-  for (const name of listCandidates(analysis.sourceFile)) {
-    const at = name.getStart(analysis.sourceFile);
+  for (const name of listCandidates(analyzedTreeOf(analysis))) {
+    const at = name.getStart(analyzedTreeOf(analysis));
     const spelled = sizedArraySpelling(byNameStart.get(at) ?? fieldTypes.get(at), undefined);
     if (spelled !== undefined) out.push({ at: name.getEnd(), text: `: ${spelled}` });
   }
-  const sf = analysis.sourceFile;
+  const sf = analyzedTreeOf(analysis);
   for (const fn of functionCandidates(sf)) {
     const lowered = stageDeclarationOfFunction(fn) ?? fn;
     const type = inferredReturnAt(sf, lowered.getStart(sf));
@@ -355,7 +356,7 @@ export class Projection {
   }
 
   toProjectedPosition(position: TypeshadePosition): TypeshadePosition {
-    const p = clampPosition(this.originalFile, position.line, position.character);
+    const p = clampPosition(this.originalFile.text, position.line, position.character);
     const offset = this.originalFile.getPositionOfLineAndCharacter(p.line, p.character);
     return this.projectedFile.getLineAndCharacterOfPosition(this.toProjected(offset));
   }
@@ -366,12 +367,12 @@ export class Projection {
   }
 
   originalOffsetAt(position: TypeshadePosition): number {
-    const p = clampPosition(this.originalFile, position.line, position.character);
+    const p = clampPosition(this.originalFile.text, position.line, position.character);
     return this.originalFile.getPositionOfLineAndCharacter(p.line, p.character);
   }
 
   isInserted(position: TypeshadePosition): boolean {
-    const p = clampPosition(this.projectedFile, position.line, position.character);
+    const p = clampPosition(this.projectedFile.text, position.line, position.character);
     const offset = this.projectedFile.getPositionOfLineAndCharacter(p.line, p.character);
     let shift = 0;
     for (const insertion of this.insertions) {
@@ -384,7 +385,7 @@ export class Projection {
   }
 
   toOriginalPosition(position: TypeshadePosition): TypeshadePosition {
-    const p = clampPosition(this.projectedFile, position.line, position.character);
+    const p = clampPosition(this.projectedFile.text, position.line, position.character);
     const offset = this.projectedFile.getPositionOfLineAndCharacter(p.line, p.character);
     return this.originalFile.getLineAndCharacterOfPosition(this.toOriginal(offset));
   }

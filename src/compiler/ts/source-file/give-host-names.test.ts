@@ -36,8 +36,7 @@ describe('the file name of a compile result', () => {
   });
 
   it('keeps a rooted file name as the program holds it', () => {
-    const { diagnostics, sourceFile } = compileTsSource(BROKEN, { fileName: '/w/a.shade.ts' });
-    expect(sourceFile.fileName).toBe('/w/a.shade.ts');
+    const { diagnostics } = compileTsSource(BROKEN, { fileName: '/w/a.shade.ts' });
     expect(diagnostics[0]!.fileName).toBe('/w/a.shade.ts');
   });
 

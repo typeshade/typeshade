@@ -104,6 +104,7 @@ export function hostFace(source: string, options: HostFaceOptions): HostFace {
     result: r,
     linked,
     hostName,
+    sourceFile,
   } = compileTsProgram(source, {
     fileName: options.fileName,
     requireDirective: true,
@@ -115,7 +116,7 @@ export function hostFace(source: string, options: HostFaceOptions): HostFace {
     return { diagnostics: r.diagnostics, files };
   }
   const cpuTier = holdsCpuTier(options.tiers);
-  const faceSource = linked?.sourceFile ?? r.sourceFile;
+  const faceSource = linked?.sourceFile ?? sourceFile;
   const faceSymbols = linked?.symbols ?? r.symbols;
 
   const structDecls = emittedStructDecls(r.structs);

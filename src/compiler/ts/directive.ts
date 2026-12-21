@@ -1,40 +1,48 @@
-import type { ExpressionStatement, Node, SourceFile } from 'typescript/ast';
-import { isExpressionStatement, isStringLiteral } from 'typescript/ast/is';
-
-/** The exact string the directive must carry. */
-export const USE_TYPESHADE = 'use typeshade';
+import { ScriptKind } from 'typescript/ast';
+import { parseSourceFile } from './program/source-file.js';
+import { directiveStatementOf, isDirectiveStatement } from './directive-statement.js';
 
 /**
- * Returns true when `node` is a top-level `"use typeshade";` statement.
+ * Parse `text` as the file `fileName` and return the span of its first top-level
+ * `"use typeshade";` statement, or `undefined` if none is present.
  *
- * Accepts both single- and double-quoted string literals. Does not accept
- * template literals or concatenated expressions.
+ * Only top-level statements are examined (no nested scopes). Single- and double-quoted
+ * string literals count; template literals and concatenations do not.
  */
-export function isUseTypeshadeDirective(node: Node): boolean {
-  if (!isExpressionStatement(node)) return false;
-  const expr = node.expression;
-  if (!isStringLiteral(expr)) return false;
-  return expr.text === USE_TYPESHADE;
+export function findUseTypeshadeDirective(
+  text: string,
+  fileName: string,
+): { readonly start: number; readonly length: number } | undefined {
+  const sourceFile = parseSourceFile(fileName, text, ScriptKind.TS);
+  const statement = directiveStatementOf(sourceFile);
+  if (statement === undefined) return undefined;
+  const start = statement.getStart(sourceFile);
+  return { start, length: statement.getEnd() - start };
 }
 
 /**
- * Scan the top-level statements of a SourceFile and return the first
- * `"use typeshade";` directive, or `undefined` if none is present.
- *
- * Only direct children of the SourceFile are examined (no nested scopes).
+ * True when `text`, parsed as the file `fileName`, contains at least one top-level
+ * `"use typeshade";`.
  */
-export function findUseTypeshadeDirective(sourceFile: SourceFile): ExpressionStatement | undefined {
-  for (const stmt of sourceFile.statements) {
-    if (isUseTypeshadeDirective(stmt)) {
-      return stmt as ExpressionStatement;
-    }
-  }
-  return undefined;
+export function hasUseTypeshadeDirective(text: string, fileName: string): boolean {
+  return findUseTypeshadeDirective(text, fileName) !== undefined;
 }
 
 /**
- * True when the SourceFile contains at least one top-level `"use typeshade";`.
+ * True when `text`, parsed as a TypeScript file, has a top-level `"use typeshade";` statement
+ * at exactly `span` (a span `findUseTypeshadeDirective` returned).
  */
-export function hasUseTypeshadeDirective(sourceFile: SourceFile): boolean {
-  return findUseTypeshadeDirective(sourceFile) !== undefined;
+export function isUseTypeshadeDirective(
+  text: string,
+  span: { readonly start: number; readonly length: number },
+): boolean {
+  const sourceFile = parseSourceFile('directive.ts', text, ScriptKind.TS);
+  return sourceFile.statements.some((statement) => {
+    const start = statement.getStart(sourceFile);
+    return (
+      isDirectiveStatement(statement) &&
+      start === span.start &&
+      statement.getEnd() - start === span.length
+    );
+  });
 }

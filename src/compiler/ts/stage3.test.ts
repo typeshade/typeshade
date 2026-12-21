@@ -70,14 +70,15 @@ describe('builtin name allow-list (BUILTIN_NAME)', () => {
   });
 
   it('gives the BUILTIN_NAME diagnostic a span over the string literal argument', () => {
-    const r = diag(`
+    const source = `
       "use typeshade";
       @vertex export function vs(@builtin("vertex_idx") i: u32): vec4 {
         return vec4(0., 0., 0., 1.);
       }
-    `);
+    `;
+    const r = diag(source);
     const d = r.diagnostics.find((d) => d.code === TS_CODES.BUILTIN_NAME)!;
-    expect(r.sourceFile.text.slice(d.start, d.start + d.length)).toBe('"vertex_idx"');
+    expect(source.slice(d.start, d.start + d.length)).toBe('"vertex_idx"');
   });
 });
 

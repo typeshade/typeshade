@@ -1,5 +1,6 @@
 // Implements: Rule 6.6, Rule 7.10 (docs/language-design.md; traced in reqs/).
 
+import { analyzedTreeOf } from '../compiler/ts/source-file/analyzed-tree.js';
 import type { Identifier, Node, SourceFile } from 'typescript/ast';
 import { isFunctionLike, isIdentifier } from 'typescript/ast/is';
 import type { Checker, LanguageService } from 'typescript/sync';
@@ -221,7 +222,7 @@ export function getHover(
     const doc = BUILTIN_DOCS[node.text];
     if (doc) {
       const span = { start: node.getStart() + 1, length: node.text.length };
-      return { contents: `\`${node.text}\` — ${doc}`, range: rangeForSpan(sourceFile, span) };
+      return { contents: `\`${node.text}\` — ${doc}`, range: rangeForSpan(sourceFile.text, span) };
     }
   }
 
@@ -229,7 +230,7 @@ export function getHover(
     const doc = ATTRIBUTE_DOCS[node.text];
     if (doc) {
       const span = { start: node.getStart(), length: node.getWidth() };
-      return { contents: `\`@${node.text}\` — ${doc}`, range: rangeForSpan(sourceFile, span) };
+      return { contents: `\`@${node.text}\` — ${doc}`, range: rangeForSpan(sourceFile.text, span) };
     }
   }
 
@@ -237,14 +238,14 @@ export function getHover(
     const span = { start: node.getStart(), length: node.getWidth() };
     return {
       contents: `\`${node.text}\` — ${TYPE_DOCS[node.text]}`,
-      range: rangeForSpan(sourceFile, span),
+      range: rangeForSpan(sourceFile.text, span),
     };
   }
 
   const wSpan = wordSpan(sourceFile.text, offset);
   const word = sourceFile.text.slice(wSpan.start, wSpan.start + wSpan.length);
   if (TYPE_DOCS[word] !== undefined && !isIdentifier(node)) {
-    return { contents: `\`${word}\` — ${TYPE_DOCS[word]}`, range: rangeForSpan(sourceFile, wSpan) };
+    return { contents: `\`${word}\` — ${TYPE_DOCS[word]}`, range: rangeForSpan(sourceFile.text, wSpan) };
   }
 
   const quickInfo = languageService.getQuickInfoAtPosition(uri, offset);
@@ -259,8 +260,8 @@ export function getHover(
   const linked = isIdentifier(node) && linkedCompile !== undefined;
   const abstract =
     isIdentifier(node) &&
-    ((abstractConstTableOf(analysis.sourceFile)?.decls.length ?? 0) > 0 ||
-      hasResultCopies(analysis.sourceFile));
+    ((abstractConstTableOf(analyzedTreeOf(analysis))?.decls.length ?? 0) > 0 ||
+      hasResultCopies(analyzedTreeOf(analysis)));
   const defs = implementationsOf(
     named || property || linked || abstract
       ? (languageService.getDefinitionAtPosition(uri, offset) ?? [])
@@ -363,5 +364,5 @@ export function getHover(
   const fieldDefs = property || declared !== undefined ? defs : [];
   sections.push(...entryLocationLines(analysis, sourceFile, uri, fieldDefs, declared, programs));
   if (documentation) sections.push(documentation);
-  return { contents: sections.join('\n\n'), range: rangeForSpan(sourceFile, quickInfo.textSpan) };
+  return { contents: sections.join('\n\n'), range: rangeForSpan(sourceFile.text, quickInfo.textSpan) };
 }

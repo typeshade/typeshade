@@ -8,7 +8,7 @@ import {
   isStringLiteral,
 } from 'typescript/ast/is';
 import { parseSourceFile } from '../program/source-file.js';
-import { findUseTypeshadeDirective, isUseTypeshadeDirective } from '../directive.js';
+import { directiveStatementOf, isDirectiveStatement } from '../directive-statement.js';
 
 export function hasModuleReference(sourceFile: SourceFile): boolean {
   return sourceFile.statements.some(
@@ -21,14 +21,14 @@ export function hasModuleReference(sourceFile: SourceFile): boolean {
 
 export function beginsWithDirective(fileName: string, text: string): boolean {
   const probe = parseSourceFile(fileName, text, ScriptKind.TS);
-  return findUseTypeshadeDirective(probe) !== undefined;
+  return directiveStatementOf(probe) !== undefined;
 }
 
 export function pureAliasSpecifier(sf: SourceFile): string | undefined {
   const [directive, star] = sf.statements;
   return sf.statements.length === 2 &&
     directive !== undefined &&
-    isUseTypeshadeDirective(directive) &&
+    isDirectiveStatement(directive) &&
     star !== undefined &&
     isExportDeclaration(star) &&
     !star.isTypeOnly &&

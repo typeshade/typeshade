@@ -468,18 +468,19 @@ describe('discard', () => {
   });
 
   it('escapes a local named discard without turning it into a discard statement', () => {
-    const r = compileTsSource(`
+    const source = `
       "use typeshade";
       export function f(x: f32): f32 {
         let discard = x;
         discard = x + 1.;
         return discard;
       }
-    `);
+    `;
+    const r = compileTsSource(source);
     expect(r.diagnostics).toEqual([]);
     expect(r.wgsl).not.toMatch(/\bvar discard:/);
     expect(r.funcs[0]!.body.some((s) => s.s === 'discard')).toBe(false);
-    expect(compile(r.sourceFile.text).eval('f', [2])).toBe(3);
+    expect(compile(source).eval('f', [2])).toBe(3);
   });
 });
 

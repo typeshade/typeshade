@@ -124,8 +124,8 @@ export function getSemanticTokens(
   analysis: CompileTsSourceResult,
   range?: TypeshadeRange,
 ): TypeshadeSemanticToken[] {
-  const lo = range ? offsetAt(sourceFile, range.start) : 0;
-  const hi = range ? offsetAt(sourceFile, range.end) : sourceFile.text.length;
+  const lo = range ? offsetAt(sourceFile.text, range.start) : 0;
+  const hi = range ? offsetAt(sourceFile.text, range.end) : sourceFile.text.length;
   const span: ts.TextSpan = { start: lo, length: hi - lo };
   const overlay = collectOverlay(sourceFile);
   const bindingNames = new Set(analysis.bindings.map((b) => b.name));
@@ -181,7 +181,7 @@ export function getSemanticTokens(
 
   tokens.sort((a, b) => a.start - b.start);
   return tokens.map((t) => {
-    const pos = positionAt(sourceFile, t.start);
+    const pos = positionAt(sourceFile.text, t.start);
     return {
       line: pos.line,
       character: pos.character,

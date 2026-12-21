@@ -1,10 +1,8 @@
 // Verifies: Rule 5.1, Rule 5.2 (docs/language-design.md; traced in reqs/).
 
 import { describe, expect, it } from 'vitest';
-import { parseSourceFile } from './program/source-file.js';
 import { compile } from './compile.js';
 import { compileTsSource } from './source-file.js';
-import { markProjectedAnnotations } from './abstract-const.js';
 import { relatedSitesOf } from './diagnostic.js';
 import { compileModule } from '../../core/oracle.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
@@ -1098,26 +1096,10 @@ ${H}export function t(xs: array<f32, 8>): f32 { h(K); return xs[K / 2]; }`;
     ]);
   });
 
-  it('a second compile of one source file forgets the divisions of the first', () => {
-    const source = `"use typeshade";
-class S { static K: f32 = 7; }
-${H}export function t(): f32 { return f32(h(S.K)) + f32(S.K / 2); }`;
-    const sf = parseSourceFile('a.ts', source);
-    markProjectedAnnotations(sf, [source.indexOf(': f32 = 7')]);
-    expect(
-      compileTsSource(source, { sourceFile: sf, emit: false }).diagnostics.map((d) => d.code),
-    ).toEqual(['TS8003']);
-    markProjectedAnnotations(sf, []);
-    expect(
-      compileTsSource(source, { sourceFile: sf, emit: false }).diagnostics.map((d) => d.message),
-    ).toEqual(['Argument 1 of "h" type mismatch.']);
-  });
-
-  it('a second compile of the same source file reports each / once', () => {
+  it('a second compile of the same text reports each / once', () => {
     const source = t('const k = 7; h(k); return f32(k / 2);');
-    const sf = parseSourceFile('a.ts', source);
-    compileTsSource(source, { sourceFile: sf, emit: false });
-    expect(compileTsSource(source, { sourceFile: sf, emit: false }).diagnostics).toHaveLength(1);
+    compileTsSource(source, { emit: false });
+    expect(compileTsSource(source, { emit: false }).diagnostics).toHaveLength(1);
   });
 
   it('a refusal two importing files give stands once in each, on its own read', () => {

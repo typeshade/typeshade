@@ -20,4 +20,7 @@ export type ProgramCompile = {
   readonly linked?: LinkedCompile;
 };
 
-export type HostedCompile = ProgramCompile & { readonly hostName: string };
+export type HostedCompile = ProgramCompile & {
+  readonly hostName: string;
+  readonly sourceFile: SourceFile;
+};

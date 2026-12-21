@@ -1,4 +1,5 @@
 import type { Node, SourceFile } from 'typescript/ast';
+import { analyzedTreeOf } from '../../compiler/ts/source-file/analyzed-tree.js';
 import {
   isExportSpecifier,
   isIdentifier,
@@ -22,10 +23,10 @@ export function abstractConstLine(
 ): string | undefined {
   if (!isIdentifier(node) || defs.length === 0) return undefined;
   const declaredIn = (result: CompileTsSourceResult | undefined) =>
-    (result === undefined ? undefined : abstractConstTableOf(result.sourceFile))?.decls.find((d) =>
+    (result === undefined ? undefined : abstractConstTableOf(analyzedTreeOf(result)))?.decls.find((d) =>
       defs.some((def) => def.fileName === d.fileName && def.textSpan.start === d.start),
     );
-  const table = abstractConstTableOf(analysis.sourceFile);
+  const table = abstractConstTableOf(analyzedTreeOf(analysis));
   const decl = declaredIn(analysis) ?? declaredIn(declaring);
   if (decl === undefined) return undefined;
   const name = node.text;

@@ -232,7 +232,7 @@ export interface CompileOptions {
  * default placeholder is not good enough.
  */
 export function compile(source: string, options: CompileOptions = {}): CompileResult {
-  const { result: r, hostName } = compileTsProgram(source, {
+  const { result: r, hostName, sourceFile } = compileTsProgram(source, {
     fileName: options.fileName,
     ...(options.deprecations === true ? { deprecations: true } : {}),
     ...(options.readDocument ? { readDocument: options.readDocument } : {}),
@@ -249,14 +249,14 @@ export function compile(source: string, options: CompileOptions = {}): CompileRe
   };
   const diagnostics = [...r.diagnostics];
   if (options.resources !== undefined && !diagnostics.some((d) => d.category === 'error')) {
-    const applied = applyResources(r.sourceFile, module, options.resources);
+    const applied = applyResources(sourceFile, module, options.resources);
     module = applied.module;
     diagnostics.push(...applied.diagnostics);
   }
   let fallback: ModuleDecl | undefined;
   if (options.atomicFallback === true && usesAtomicVec2u(module)) {
     const made = atomicFallback(module);
-    if ('none' in made) diagnostics.push(atomicFallbackNotSupported(r.sourceFile, made.none));
+    if ('none' in made) diagnostics.push(atomicFallbackNotSupported(sourceFile, made.none));
     else {
       inheritSpellings(made.module, module);
       fallback = made.module;
@@ -275,13 +275,13 @@ export function compile(source: string, options: CompileOptions = {}): CompileRe
         inheritSpellings(recorded.module, module);
         consoleLog = recorded.log;
         for (const n of recorded.notRecorded)
-          diagnostics.push(notRecordedDiagnostic(n, r.sourceFile.fileName));
+          diagnostics.push(notRecordedDiagnostic(n, sourceFile.fileName));
         wgsl = emitModule(recorded.module);
       } else {
         wgsl = fallback !== undefined ? emitModule(fallback) : (r.wgsl ?? emitModule(module));
       }
     } catch (e) {
-      diagnostics.push(backendDiagnostic(r.sourceFile, e));
+      diagnostics.push(backendDiagnostic(sourceFile, e));
     }
   }
   if (wgsl !== undefined) {
@@ -289,15 +289,15 @@ export function compile(source: string, options: CompileOptions = {}): CompileRe
     try {
       glsl = emitGlslStages(hasRenderEntry ? renderPart(module) : module);
     } catch (e) {
-      if (hasRenderEntry) diagnostics.push(backendDiagnostic(r.sourceFile, e, 'warning'));
+      if (hasRenderEntry) diagnostics.push(backendDiagnostic(sourceFile, e, 'warning'));
     }
     if (glsl !== undefined && !module.funcs.some((f) => stageOf(f) !== undefined)) {
       try {
         const lib = glslLibrary(module);
         if ('library' in lib) glsl = { ...glsl, library: lib.library };
-        else diagnostics.push(backendDiagnostic(r.sourceFile, new Error(lib.refusal), 'warning'));
+        else diagnostics.push(backendDiagnostic(sourceFile, new Error(lib.refusal), 'warning'));
       } catch (e) {
-        diagnostics.push(backendDiagnostic(r.sourceFile, e, 'warning'));
+        diagnostics.push(backendDiagnostic(sourceFile, e, 'warning'));
       }
     }
     if (hasRenderEntry) {
@@ -309,7 +309,7 @@ export function compile(source: string, options: CompileOptions = {}): CompileRe
           const why = e instanceof Error ? e.message : String(e);
           diagnostics.push(
             backendDiagnostic(
-              r.sourceFile,
+              sourceFile,
               new Error(`compute entry '${f.name}' has no WebGL2 pass program: ${why}`),
               'warning',
             ),
@@ -319,7 +319,7 @@ export function compile(source: string, options: CompileOptions = {}): CompileRe
     }
   }
 
-  giveHostNamesToDiagnostics(diagnostics, r.sourceFile.fileName, hostName);
+  giveHostNamesToDiagnostics(diagnostics, sourceFile.fileName, hostName);
   return {
     diagnostics,
     module,

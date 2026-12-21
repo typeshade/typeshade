@@ -18,13 +18,10 @@ import {
   markExportedConstants,
 } from './abstract-const.js';
 import { withoutKernelLoops } from './lower/kernel-methods.js';
-import { ScriptKind } from 'typescript/ast';
 import type { Node, SourceFile } from 'typescript/ast';
 import { isFunctionDeclaration } from 'typescript/ast/is';
-import { parseSourceFile } from './program/source-file.js';
 import { withSourceUnit } from './program/compile-unit.js';
 import type { ParsedSource, SourceUnit } from './program/compile-unit.js';
-import { parsedSourceOf } from './program/parse-diagnostics.js';
 import { withTypeQueries } from './type-map/type-queries.js';
 import { giveHostNames } from './source-file/give-host-names.js';
 import type {
@@ -44,7 +41,8 @@ import { reportMisplacedDirective } from './source-file/misplaced-directive.js';
 import { settleLargeZeros } from './large-zero/settle.js';
 import { kernelLoopDiagnostics } from './kernel-loops.js';
 import { arrayLimitDiagnostics } from './array-limits/module-check.js';
-import { findUseTypeshadeDirective, hasUseTypeshadeDirective, USE_TYPESHADE } from './directive.js';
+import { directiveStatementOf, USE_TYPESHADE } from './directive-statement.js';
+import { hasUseTypeshadeDirective } from './directive.js';
 import { lowerSourceFunctions } from './lower/function.js';
 import { settleAll, settleLoweredStorageAccess } from './tagged/settle.js';
 import { withCapNotes } from './source-file/cap-notes.js';
@@ -89,6 +87,7 @@ import { uniformityMessage, unreachedMessage } from './source-file/uniformity.js
 import { calleesAsWritten } from './source-file/callees-as-written.js';
 import type { CollectedStruct } from './struct-model.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
+import { recordAnalyzedTree } from './source-file/analyzed-tree.js';
 import { compileLinked } from './source-file/compile-linked.js';
 
 export type { TsCompilerDiagnostic } from './diagnostic.js';
@@ -107,13 +106,6 @@ export interface CompileTsSourceOptions {
    * language service's diagnostics analysis uses this so `getDiagnostics` never produces
    * shader text (design doc §8). Defaults to `true`, the pre-existing behavior. */
   readonly emit?: boolean | undefined;
-  /** A pre-parsed source file to analyze instead of parsing `source` again — the language
-   * service passes its own TypeScript program's `SourceFile` here so `getDiagnostics` runs on
-   * the exact node identities the program already built, never a second parse (design doc §5,
-   * §8). `source` must still be given (some callers, and every existing one, use it as the
-   * text and never set this); when set, `source` is not re-parsed and `options.fileName` is
-   * ignored in favor of `sourceFile.fileName`. */
-  readonly sourceFile?: SourceFile | undefined;
   /** When `true`, report the DEPRECATION warnings for spellings whose meaning is scheduled to
    * change (Rule 13.10). No window is open today, so the flag reports nothing: change 0134
    * retired the one warning it had. Off by default, and off is the whole of the compiler's
@@ -142,7 +134,6 @@ export interface CompileTsSourceResult {
   readonly hasDirective: boolean;
   readonly funcs: readonly FuncDecl[];
   readonly diagnostics: readonly TsCompilerDiagnostic[];
-  readonly sourceFile: SourceFile;
   readonly consts: readonly ConstDecl[];
   readonly bindings: readonly BindingDecl[];
   readonly structs: readonly CollectedStruct[];
@@ -196,8 +187,6 @@ export function linkedCompileOf(result: CompileTsSourceResult): LinkedCompile | 
 
 export function compileTsProgram(source: string, options: ProgramOptions = {}): HostedCompile {
   if (options.unit !== undefined) return compileUnit(options.unit, options);
-  if (options.sourceFile !== undefined)
-    return compileParsed(parsedSourceOf(options.sourceFile), options);
   return withSourceUnit(options.fileName ?? 'typeshade-input.ts', source, (unit) =>
     compileUnit(unit, options),
   );
@@ -210,7 +199,8 @@ function compileUnit(unit: SourceUnit, options: ProgramOptions): HostedCompile {
 function compileParsed(parsed: ParsedSource, options: ProgramOptions): HostedCompile {
   const compiled = withWrittenStructs(() => compileOneSource(parsed, options));
   giveHostNames(compiled, parsed);
-  return { ...compiled, hostName: parsed.hostName };
+  recordAnalyzedTree(compiled.result, parsed.sourceFile);
+  return { ...compiled, hostName: parsed.hostName, sourceFile: parsed.sourceFile };
 }
 
 const MAX_INFERENCE_PASSES = 16;
@@ -237,13 +227,12 @@ function compileOnePass(options: ProgramOptions, parsed: ParsedSource): ProgramC
   const sourceFile = parsed.sourceFile;
   const diagnostics: TsCompilerDiagnostic[] = [];
   const symbols: DeclaredSymbol[] = [];
-  const directive = findUseTypeshadeDirective(sourceFile);
+  const directive = directiveStatementOf(sourceFile);
   const hasDirective = directive !== undefined;
   const empty = {
     hasDirective: false,
     funcs: [],
     diagnostics,
-    sourceFile,
     consts: [],
     bindings: [],
     structs: [] as CollectedStruct[],
@@ -442,7 +431,6 @@ function compileOnePass(options: ProgramOptions, parsed: ParsedSource): ProgramC
       hasDirective: true,
       funcs,
       diagnostics,
-      sourceFile,
       consts,
       bindings,
       structs,
@@ -459,8 +447,7 @@ function compileOnePass(options: ProgramOptions, parsed: ParsedSource): ProgramC
 /** Return whether a TypeScript source string opts into TypeShade with the "use typeshade" directive. */
 export function isTypeshadeSource(source: string, fileName = 'check.ts'): boolean {
   if (!source.includes(USE_TYPESHADE)) return false;
-  const sf = parseSourceFile(fileName, source, ScriptKind.TS);
-  return hasUseTypeshadeDirective(sf);
+  return hasUseTypeshadeDirective(source, fileName);
 }
 
 export function reportCrossDeclarationCollisions(

@@ -1,6 +1,5 @@
 import type { SourceFile } from 'typescript/ast';
 import type { Diagnostic } from 'typescript/sync';
-import type { ParsedSource } from './compile-unit.js';
 import { ISOLATED_OPTIONS, withInMemoryProject } from './in-memory-program.js';
 
 const found = new WeakMap<SourceFile, readonly Diagnostic[]>();
@@ -32,12 +31,4 @@ export function readParseDiagnostics(sourceFiles: readonly SourceFile[]): void {
 export function parseDiagnosticsOf(sourceFile: SourceFile): readonly Diagnostic[] {
   readParseDiagnostics([sourceFile]);
   return found.get(sourceFile)!;
-}
-
-export function parsedSourceOf(sourceFile: SourceFile): ParsedSource {
-  return {
-    hostName: sourceFile.fileName,
-    sourceFile,
-    syntaxErrors: parseDiagnosticsOf(sourceFile),
-  };
 }

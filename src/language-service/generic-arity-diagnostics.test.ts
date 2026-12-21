@@ -1,4 +1,5 @@
 // Verifies: Rule 12.4, Rule 12.5, Rule 12.7 (docs/language-design.md; traced in reqs/).
+import { analyzedTreeOf } from '../compiler/ts/source-file/analyzed-tree.js';
 import { describe, expect, it } from 'vitest';
 import { compile } from '../compiler/ts/compile.js';
 import { compileTsSource } from '../compiler/ts/source-file.js';
@@ -204,7 +205,7 @@ describe('generic arity merging requires the same error and exact call', () => {
     'id<f32, i32>(id<f32, i32>(1.))'.length,
   );
   const merge = (t = typescript, c = compiler, a: typeof analysis | undefined = analysis) =>
-    mergeDiagnostics(analysis.sourceFile, [t], [c], a, undefined);
+    mergeDiagnostics(analyzedTreeOf(analysis), [t], [c], a, undefined);
 
   it('merges matching error codes at the type list and whole call', () => {
     expect(merge()).toEqual([compiler]);
@@ -250,7 +251,7 @@ describe('generic arity merging requires the same error and exact call', () => {
   });
   it('keeps diagnostics without compiler analysis', () => {
     expect(
-      mergeDiagnostics(analysis.sourceFile, [typescript], [compiler], undefined, undefined),
+      mergeDiagnostics(analyzedTreeOf(analysis), [typescript], [compiler], undefined, undefined),
     ).toHaveLength(2);
   });
   it('keeps diagnostics when the analysis is stale', () => {

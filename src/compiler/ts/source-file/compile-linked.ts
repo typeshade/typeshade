@@ -2,7 +2,7 @@ import { projectedReaderOf } from '../abstract-const.js';
 import { withSourceUnit } from '../program/compile-unit.js';
 import type { ParsedSource, SourceUnit } from '../program/compile-unit.js';
 import { reportMisplacedDirective } from './misplaced-directive.js';
-import { findUseTypeshadeDirective } from '../directive.js';
+import { directiveStatementOf } from '../directive-statement.js';
 import { carryRefusals } from '../semantic.js';
 import type { DeclaredSymbol, LoweredExpression } from '../symbols.js';
 import {
@@ -43,7 +43,6 @@ export function compileLinked(
     hasDirective: true,
     funcs: [],
     diagnostics,
-    sourceFile: entry,
     consts: [],
     bindings: [],
     structs: [],
@@ -56,7 +55,7 @@ export function compileLinked(
   if (linked.fatal) return { result: empty };
   for (const f of linked.files) {
     if (!f.kept) continue;
-    const late = findUseTypeshadeDirective(f.sourceFile);
+    const late = directiveStatementOf(f.sourceFile);
     if (late !== undefined) {
       reportMisplacedDirective(f.sourceFile, late, diagnostics);
     }
@@ -97,7 +96,6 @@ function compileLinkedText(
       compileText(linked.source, {
         ...options,
         unit,
-        sourceFile: undefined,
         readDocument: undefined,
         resolveImport: undefined,
         roots: undefined,
@@ -156,7 +154,6 @@ function compileLinkedText(
     optionsKey: JSON.stringify(options, (key, value: unknown) =>
       typeof value === 'function' ||
       key === 'unit' ||
-      key === 'sourceFile' ||
       key === 'roots' ||
       key === 'fileName' ||
       key === 'emit'
@@ -168,7 +165,6 @@ function compileLinkedText(
         ...options,
         fileName: file.name,
         unit: undefined,
-        sourceFile: undefined,
         roots: undefined,
         emit: false,
       }).result.diagnostics,
@@ -223,7 +219,6 @@ function compileLinkedText(
   const result: ProgramCompile['result'] = {
     ...inner,
     diagnostics,
-    sourceFile: entry,
     symbols,
     expressions,
   };

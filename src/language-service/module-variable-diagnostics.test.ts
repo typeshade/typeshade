@@ -1,4 +1,5 @@
 // Verifies: Rule 12.4, Rule 12.5, Rule 12.7 (docs/language-design.md; traced in reqs/).
+import { analyzedTreeOf } from '../compiler/ts/source-file/analyzed-tree.js';
 import { describe, expect, it } from 'vitest';
 import { compile } from '../compiler/ts/compile.js';
 import { compileTsSource } from '../compiler/ts/source-file.js';
@@ -159,7 +160,7 @@ describe('module-variable merging requires the exact code, declaration and locat
   const typescript = make(2304, nameStart, 'perInvocation'.length);
   const compiler = make('TS8033', nameStart, 'perInvocation<u32>'.length);
   const merge = (t = typescript, c = compiler, a: typeof analysis | undefined = analysis) =>
-    mergeDiagnostics(analysis.sourceFile, [t], [c], a, undefined);
+    mergeDiagnostics(analyzedTreeOf(analysis), [t], [c], a, undefined);
 
   it('merges matching error codes at the wrapper and its name', () => {
     expect(merge()).toEqual([compiler]);
@@ -178,7 +179,7 @@ describe('module-variable merging requires the exact code, declaration and locat
   });
   it('keeps diagnostics without compiler analysis', () => {
     expect(
-      mergeDiagnostics(analysis.sourceFile, [typescript], [compiler], undefined, undefined),
+      mergeDiagnostics(analyzedTreeOf(analysis), [typescript], [compiler], undefined, undefined),
     ).toHaveLength(2);
   });
   it('keeps diagnostics when the analysis is stale', () => {
@@ -212,7 +213,7 @@ describe('module-variable merging requires the exact code, declaration and locat
       const start = text.lastIndexOf(name);
       const t = make(code, start, name.length);
       const c = make('TS8033', start, name.length);
-      expect(mergeDiagnostics(a.sourceFile, [t], [c], a, undefined)).toEqual([t, c]);
+      expect(mergeDiagnostics(analyzedTreeOf(a), [t], [c], a, undefined)).toEqual([t, c]);
     },
   );
 });

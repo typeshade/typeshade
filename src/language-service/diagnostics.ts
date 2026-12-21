@@ -1,5 +1,6 @@
 // Implements: Rule 7.10, Rule 8.25, Rule 12.4, Rule 12.7 (docs/language-design.md; traced in reqs/).
 
+import { analyzedTreeOf } from '../compiler/ts/source-file/analyzed-tree.js';
 import { SyntaxKind } from 'typescript/ast';
 import type { Node, SourceFile } from 'typescript/ast';
 import { isCallExpression } from 'typescript/ast/is';
@@ -73,7 +74,7 @@ export function mergeDiagnostics(
   analysis: CompileTsSourceResult | undefined,
   checker: Checker | undefined,
 ): TypeshadeDiagnostic[] {
-  if (analysis === undefined || analysis.sourceFile.text !== sourceFile.text) {
+  if (analysis === undefined || analyzedTreeOf(analysis).text !== sourceFile.text) {
     return [...typescript, ...typeshade];
   }
   const context: DiagnosticFilterContext = { sourceFile, checker };
@@ -81,10 +82,10 @@ export function mergeDiagnostics(
   const operatorRefusals = compilerErrors.filter((d) => d.code === TS_CODES.TYPE_MISMATCH);
   const refusals: Refusals = {
     whole: [
-      ...refusedWhole(analysis.sourceFile).map((n) => spanOfNode(n, analysis.sourceFile)),
-      ...namespaceStatementsRefused(analysis.sourceFile, compilerErrors),
+      ...refusedWhole(analyzedTreeOf(analysis)).map((n) => spanOfNode(n, analyzedTreeOf(analysis))),
+      ...namespaceStatementsRefused(analyzedTreeOf(analysis), compilerErrors),
     ],
-    vars: refusedVars(analysis.sourceFile).map((n) => spanOfNode(n, analysis.sourceFile)),
+    vars: refusedVars(analyzedTreeOf(analysis)).map((n) => spanOfNode(n, analyzedTreeOf(analysis))),
   };
   const refusedBuiltins = refusedBuiltinDeclarations(sourceFile, compilerErrors);
   const importedBuiltinRefusals = analysis.diagnostics.filter(
@@ -133,7 +134,7 @@ export function mergeDiagnostics(
   return [
     ...keptTypescript.map(
       (diagnostic) =>
-        foreignNameInRefusal(analysis.sourceFile, diagnostic, compilerErrors) ?? diagnostic,
+        foreignNameInRefusal(analyzedTreeOf(analysis), diagnostic, compilerErrors) ?? diagnostic,
     ),
     ...typeshade,
   ];
@@ -155,11 +156,11 @@ function toTypeshadeDiagnostic(
   sourceFile: SourceFile,
   diagnostic: Diagnostic,
 ): TypeshadeDiagnostic {
-  const span = clampSpan(sourceFile, diagnostic.start ?? 0, diagnostic.length ?? 0);
+  const span = clampSpan(sourceFile.text, diagnostic.start ?? 0, diagnostic.length ?? 0);
   return {
     uri,
     span,
-    range: rangeForSpan(sourceFile, span),
+    range: rangeForSpan(sourceFile.text, span),
     severity: severityOfTs(diagnostic.category),
     message: ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n'),
     code: diagnostic.code,
@@ -190,7 +191,7 @@ export function fromCompilerDiagnostic(
   uri: string,
   diagnostic: TsCompilerDiagnostic,
 ): TypeshadeDiagnostic {
-  const span = spanForDiagnostic(sourceFile, diagnostic);
+  const span = spanForDiagnostic(sourceFile.text, diagnostic);
   const related = relatedSitesOf(diagnostic).map((site) => ({
     location: {
       uri: site.fileName,
@@ -204,7 +205,7 @@ export function fromCompilerDiagnostic(
   return {
     uri,
     span,
-    range: rangeForSpan(sourceFile, span),
+    range: rangeForSpan(sourceFile.text, span),
     severity: severityOfTypeshade(diagnostic.category),
     message: diagnostic.message,
     code: diagnostic.code ?? 'TS8099',

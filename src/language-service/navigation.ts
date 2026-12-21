@@ -29,7 +29,7 @@ import {
 } from 'typescript/ast/is';
 import type { LanguageService, Program } from 'typescript/sync';
 import type { CompileTsSourceResult } from '../compiler/ts/source-file.js';
-import { isUseTypeshadeDirective } from '../compiler/ts/directive.js';
+import { isDirectiveStatement } from '../compiler/ts/directive-statement.js';
 import { AMBIENT_LIB_URI } from './host.js';
 import { nodeAtPosition, rangeForSpan } from './positions.js';
 import { WGSL_BUILTIN_NAMES } from './ambient.js';
@@ -98,7 +98,7 @@ function locationsFrom(
     if (!sf) continue;
     out.push({
       uri: inAmbientLib ? ambientLibUri! : entry.fileName,
-      range: rangeForSpan(sf, entry.textSpan),
+      range: rangeForSpan(sf.text, entry.textSpan),
     });
   }
   return out;
@@ -166,16 +166,16 @@ export function getDocumentSymbols(
           children.push({
             name: member.name.text,
             kind: 'field',
-            range: rangeForSpan(sourceFile, spanOfNode(member)),
-            selectionRange: rangeForSpan(sourceFile, spanOfNode(member.name)),
+            range: rangeForSpan(sourceFile.text, spanOfNode(member)),
+            selectionRange: rangeForSpan(sourceFile.text, spanOfNode(member.name)),
           });
         }
       }
       symbols.push({
         name: stmt.name.text,
         kind,
-        range: rangeForSpan(sourceFile, spanOfNode(stmt)),
-        selectionRange: rangeForSpan(sourceFile, spanOfNode(stmt.name)),
+        range: rangeForSpan(sourceFile.text, spanOfNode(stmt)),
+        selectionRange: rangeForSpan(sourceFile.text, spanOfNode(stmt.name)),
         ...(children.length ? { children } : {}),
       });
     } else if (interfaceOrAliasMembers(stmt)) {
@@ -187,16 +187,16 @@ export function getDocumentSymbols(
             children.push({
               name: member.name.text,
               kind: 'field',
-              range: rangeForSpan(sourceFile, spanOfNode(member)),
-              selectionRange: rangeForSpan(sourceFile, spanOfNode(member.name)),
+              range: rangeForSpan(sourceFile.text, spanOfNode(member)),
+              selectionRange: rangeForSpan(sourceFile.text, spanOfNode(member.name)),
             });
           }
         }
         symbols.push({
           name: nameNode.text,
           kind: 'struct',
-          range: rangeForSpan(sourceFile, spanOfNode(stmt)),
-          selectionRange: rangeForSpan(sourceFile, spanOfNode(nameNode)),
+          range: rangeForSpan(sourceFile.text, spanOfNode(stmt)),
+          selectionRange: rangeForSpan(sourceFile.text, spanOfNode(nameNode)),
           ...(children.length ? { children } : {}),
         });
       }
@@ -208,8 +208,8 @@ export function getDocumentSymbols(
           children.push({
             name: param.name.text,
             kind: 'parameter',
-            range: rangeForSpan(sourceFile, spanOfNode(param)),
-            selectionRange: rangeForSpan(sourceFile, spanOfNode(param.name)),
+            range: rangeForSpan(sourceFile.text, spanOfNode(param)),
+            selectionRange: rangeForSpan(sourceFile.text, spanOfNode(param.name)),
           });
         }
       }
@@ -217,8 +217,8 @@ export function getDocumentSymbols(
         name: stmt.name.text,
         kind: stage ? 'entry' : 'function',
         ...(stage ? { detail: stage } : {}),
-        range: rangeForSpan(sourceFile, spanOfNode(stmt)),
-        selectionRange: rangeForSpan(sourceFile, spanOfNode(stmt.name)),
+        range: rangeForSpan(sourceFile.text, spanOfNode(stmt)),
+        selectionRange: rangeForSpan(sourceFile.text, spanOfNode(stmt.name)),
         ...(children.length ? { children } : {}),
       });
     } else if (isVariableStatement(stmt)) {
@@ -233,8 +233,8 @@ export function getDocumentSymbols(
         symbols.push({
           name,
           kind,
-          range: rangeForSpan(sourceFile, spanOfNode(decl)),
-          selectionRange: rangeForSpan(sourceFile, spanOfNode(decl.name)),
+          range: rangeForSpan(sourceFile.text, spanOfNode(decl)),
+          selectionRange: rangeForSpan(sourceFile.text, spanOfNode(decl.name)),
         });
       }
     }
@@ -257,7 +257,7 @@ function isBuiltinStringLiteralAt(sourceFile: SourceFile, offset: number): boole
 
 function isUseTypeshadeDirectiveAt(sourceFile: SourceFile, offset: number): boolean {
   const node = nodeAtPosition(sourceFile, offset);
-  return isStringLiteral(node) && isUseTypeshadeDirective(node.parent);
+  return isStringLiteral(node) && isDirectiveStatement(node.parent);
 }
 
 function definesInAmbientLib(
@@ -292,7 +292,7 @@ export function prepareRename(
   if (isRenameRefusedAt(languageService, sourceFile, uri, offset)) return undefined;
   const info = languageService.getRenameInfo(uri, offset, {});
   if (!info.canRename) return undefined;
-  return { range: rangeForSpan(sourceFile, info.triggerSpan), placeholder: info.displayName };
+  return { range: rangeForSpan(sourceFile.text, info.triggerSpan), placeholder: info.displayName };
 }
 
 export function rename(
@@ -312,7 +312,7 @@ export function rename(
     const sf = program.getSourceFile(loc.fileName);
     if (!sf) continue;
     const edits = (out[loc.fileName] ??= []);
-    edits.push({ range: rangeForSpan(sf, loc.textSpan), newText: newName });
+    edits.push({ range: rangeForSpan(sf.text, loc.textSpan), newText: newName });
   }
   return out;
 }

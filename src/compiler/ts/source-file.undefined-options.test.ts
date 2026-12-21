@@ -12,7 +12,6 @@ const OPTIONS_READ_AS_ABSENT: CompileTsSourceOptions = {
   fileName: undefined,
   requireDirective: undefined,
   emit: undefined,
-  sourceFile: undefined,
   deprecations: undefined,
   checkReservedNames: undefined,
   readDocument: undefined,

@@ -9,7 +9,7 @@ import type {
 } from '../../core/ir/nodes.js';
 import { TS_CODES } from './codes.js';
 import { makeDiagnostic } from './diagnostic.js';
-import { hasUseTypeshadeDirective } from './directive.js';
+import { directiveStatementOf } from './directive-statement.js';
 import { compileTsProgram } from './source-file.js';
 import { emittedStructDecls } from './structs.js';
 import type { DeclaredSymbol } from './symbols.js';
@@ -62,7 +62,7 @@ export function compileTsSources(
   const shaders: typeof inputs = [];
   for (const f of inputs) {
     const sf = parseSourceFile(f.fileName, f.source);
-    if (hasUseTypeshadeDirective(sf)) {
+    if (directiveStatementOf(sf) !== undefined) {
       shaders.push(f);
       continue;
     }

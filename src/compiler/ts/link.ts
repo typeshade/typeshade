@@ -47,7 +47,7 @@ import { GLSL_ES300_RESERVED, WGSL_RESERVED } from '../../core/reserved-words.js
 import { TS_CODES } from './codes.js';
 import { makeDiagnostic, syntaxDiagnostics } from './diagnostic.js';
 import { parseDiagnosticsOf, readParseDiagnostics } from './program/parse-diagnostics.js';
-import { findUseTypeshadeDirective, isUseTypeshadeDirective } from './directive.js';
+import { directiveStatementOf, isDirectiveStatement } from './directive-statement.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import {
   normalizeSourcePath,
@@ -909,7 +909,7 @@ export function linkProgram(roots: readonly LinkRoot[], hooks: ImportHooks): Lin
 
   const carries = (f: ProgramFile, stmt: Statement): boolean => {
     if (
-      isUseTypeshadeDirective(stmt) ||
+      isDirectiveStatement(stmt) ||
       isImportDeclaration(stmt) ||
       isImportEqualsDeclaration(stmt) ||
       (isExportDeclaration(stmt) && (stmt.moduleSpecifier !== undefined || f !== entry)) ||
@@ -1074,7 +1074,7 @@ export function linkProgram(roots: readonly LinkRoot[], hooks: ImportHooks): Lin
     write('\n', f, { start: end, end });
   };
 
-  const entryDirective = findUseTypeshadeDirective(entry.sf);
+  const entryDirective = directiveStatementOf(entry.sf);
   write('"use typeshade";\n', entry, {
     start: entryDirective?.getStart(entry.sf) ?? 0,
     end: entryDirective?.getEnd() ?? 0,
