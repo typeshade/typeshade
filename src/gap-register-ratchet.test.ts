@@ -74,7 +74,7 @@ describe('the gap register ratchet (docs/gap-register.md section 7, OD-12)', () 
         observed.compiler.length + observed.editor.length,
         `${probe.id} is now accepted by both halves. Close its row in docs/gap-register.md, set its status to "closed" in scripts/gap-register-baseline.json, and add a bothTake test beside the fix.`,
       ).toBeGreaterThan(0);
-      expect(
+      expect<unknown>(
         observed,
         `${probe.id} is refused differently from the baseline. A new refusal of a form TypeScript accepts needs a row in docs/gap-register.md citing OD-12.`,
       ).toEqual({ compiler: expected.compiler, editor: expected.editor });

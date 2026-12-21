@@ -360,7 +360,7 @@ describe('generated chains of kernel calls, held to the facts and to the calls a
           const access = a.writes === 'none' ? 'read' : a.reads === 'none' ? 'write' : 'readwrite';
           return [{ param: a.param, access, atI: a.reads !== 'shifted' && a.writes !== 'strided' }];
         });
-        expect(
+        expect<unknown>(
           loop.arrays.map(({ param, access, atI }) => ({ param, access, atI })),
           at,
         ).toEqual(want);

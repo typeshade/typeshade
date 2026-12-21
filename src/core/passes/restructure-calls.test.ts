@@ -98,7 +98,7 @@ describe('restructure producer/consumer graphs and rebuild shared functions', ()
     for (const variant of [m, out]) {
       const cpu = compileModule(variant);
       cpu.setBinding('input', Array(13).fill(2));
-      expect(cpu.fns.run!(3)).toBe(compileWithInput(m, 3));
+      expect<unknown>(cpu.fns.run!(3)).toBe(compileWithInput(m, 3));
     }
   });
 

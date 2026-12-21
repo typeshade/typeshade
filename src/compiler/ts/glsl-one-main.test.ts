@@ -49,7 +49,7 @@ describe('two entries of one stage, with none named (#213)', () => {
       const glsl = service.getCompiledOutput('a.ts', `glsl-${stage}`)!;
       expect(glsl.text).toBe('');
       expect(glsl.diagnostics).toMatchObject([{ code: 'TS8015', severity: 'warning' }]);
-      expect(
+      expect<unknown>(
         glsl.diagnostics.map(({ code, message, severity, span }) => ({
           code,
           message,

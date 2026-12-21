@@ -1225,8 +1225,8 @@ describe('one mistake, one diagnostic, in compile() and in the editor', () => {
   ];
   for (const [name, src, expected] of cases) {
     it(name, () => {
-      expect(compiled(src)).toEqual(expected);
-      expect(edited(src)).toEqual(expected);
+      expect<unknown>(compiled(src)).toEqual(expected);
+      expect<unknown>(edited(src)).toEqual(expected);
     });
   }
 

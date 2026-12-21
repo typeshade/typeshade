@@ -45,7 +45,7 @@ describe('getCompiledOutput', () => {
     const direct = compileTsSource(HELLO, { fileName: 'hello.ts' });
     expect(output).toBeDefined();
     expect(output!.diagnostics).toEqual([]);
-    expect(output!.text).toBe(direct.wgsl);
+    expect<unknown>(output!.text).toBe(direct.wgsl);
     expect(output!.text.length).toBeGreaterThan(0);
   });
 

@@ -362,7 +362,7 @@ describe('a specifier that names no package', () => {
     ['shade-noise/a/%2e%2e/b', 'not-a-name'],
   ])('%s is %s, and reads nothing', (specifier, kind) => {
     const { read, reads } = reader({});
-    expect(resolveSpecifier('/p/main.shade.ts', specifier, read)).toEqual({ kind });
+    expect<unknown>(resolveSpecifier('/p/main.shade.ts', specifier, read)).toEqual({ kind });
     expect(reads).toEqual([]);
   });
 });

@@ -195,12 +195,12 @@ describe('the keys a host collection holds', () => {
   it('takes every u32 and every i32, and refuses the next one outside the range', async () => {
     const m = await load(SETS);
     const ids = new Set([0x80000000, 0xffffffff]);
-    await expect(m.labels!(Uint32Array.of(1), ids)).resolves.toBe(3);
+    await expect<unknown>(m.labels!(Uint32Array.of(1), ids)).resolves.toBe(3);
     await expect(m.labels!(Uint32Array.of(1), new Set([0x100000000]))).rejects.toThrow(
       'labels(): parameter "seen" (Set<u32>): the key 4294967296 is not a u32.',
     );
     const signed = new Set([-0x80000000, 0x7fffffff]);
-    await expect(m.signed!(Int32Array.of(1), signed)).resolves.toBe(3);
+    await expect<unknown>(m.signed!(Int32Array.of(1), signed)).resolves.toBe(3);
     await expect(m.signed!(Int32Array.of(1), new Set([0x80000000]))).rejects.toThrow(
       'signed(): parameter "seen" (Set<i32>): the key 2147483648 is not a i32.',
     );
@@ -208,7 +208,7 @@ describe('the keys a host collection holds', () => {
 
   it('takes NaN and the f32 values as f32 keys, and refuses a number no f32 holds', async () => {
     const m = await load(SETS);
-    await expect(m.floats!(Float32Array.of(1), new Set([NaN, 0.5]))).resolves.toBe(3);
+    await expect<unknown>(m.floats!(Float32Array.of(1), new Set([NaN, 0.5]))).resolves.toBe(3);
     await expect(m.floats!(Float32Array.of(1), new Set([0.1]))).rejects.toThrow(
       'floats(): parameter "seen" (Set<f32>): the key 0.1 is not a f32.',
     );

@@ -233,7 +233,7 @@ it('reads a new document indirectly', () => expect(readFileSync('notes/other.md'
     ).toContain(contract.test);
   });
 
-  it.each([
+  it.each<{ inputs: string[]; fingerprint?: string }>([
     { inputs: [] },
     { inputs: ['docs/**/*.md'] },
     { inputs: ['../outside.md'] },

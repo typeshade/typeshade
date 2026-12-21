@@ -177,7 +177,7 @@ describe('each shape gives the elements and the order of a JavaScript run on the
     it(`runs ${p.name}`, async () => {
       for (const [args, expected] of p.runs) {
         const got = (await m.call[p.name]!(...args)) as Iterable<number>;
-        expect([...got]).toEqual(expected);
+        expect<unknown>([...got]).toEqual(expected);
       }
     });
 
@@ -186,7 +186,7 @@ describe('each shape gives the elements and the order of a JavaScript run on the
       const ragged = OPEN_PROGRAMS.find((p) => p.name === 'ragged')!;
       const [args, expected] = ragged.runs[0]!;
       configure({ prefer: [tier, 'cpu'] });
-      expect([...((await m.call['ragged']!(...args)) as Float32Array)]).toEqual(expected);
+      expect<unknown>([...((await m.call['ragged']!(...args)) as Float32Array)]).toEqual(expected);
       configure({ prefer: [tier] });
       await expect(m.call['ragged']!(...args)).rejects.toThrow(
         `ragged(): no tier it may use can run it (${tier}: it runs on the CPU, ${GROWS_ONLY_WHERE_RUNNING}).`,

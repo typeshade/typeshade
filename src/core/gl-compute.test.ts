@@ -416,7 +416,7 @@ function wave(i: u32): f32 {
     );
     const { gl, calls } = context;
     const guard = first!.textures.get(at)?.get(gl.TEXTURE_2D);
-    expect(context.objects.get('createTexture')).toContain(guard);
+    expect<unknown>(context.objects.get('createTexture')).toContain(guard);
     expect(first!.samplers.get(at) ?? null).toBeNull();
     // Its one texel is white, `RGBA8`, read without a filter that needs a mipmap.
     const made = calls.findIndex((c) => c[0] === 'bindTexture' && c[2] === guard);

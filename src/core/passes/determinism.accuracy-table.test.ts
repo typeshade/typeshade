@@ -22,6 +22,6 @@ describe('the accuracy tables of accuracyOf', () => {
   });
 
   it.each(Object.entries(PINNED))('answers %s with its pinned accuracy', (op, expected) => {
-    expect(accuracyOf(op)).toStrictEqual(expected === null ? undefined : expected);
+    expect<unknown>(accuracyOf(op)).toStrictEqual(expected === null ? undefined : expected);
   });
 });

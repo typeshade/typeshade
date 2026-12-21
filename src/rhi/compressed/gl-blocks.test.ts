@@ -63,7 +63,7 @@ describe('the WebGL2 internal format of each compressed format', () => {
   it('asks for each extension of the family of the format', () => {
     const family = { bc: [S3TC, S3TC_SRGB, BPTC, RGTC], etc2: [ETC], astc: [ASTC] };
     for (const f of COMPRESSED_FORMATS)
-      expect(family[f.family]).toContain(glCompressedOf(f.name)?.extension);
+      expect<unknown>(family[f.family]).toContain(glCompressedOf(f.name)?.extension);
   });
 });
 

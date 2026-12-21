@@ -43,7 +43,7 @@ function paired(
         endCharacter: character + text.length,
       };
     });
-    expect(result.diagnostics.filter((d) => d.category === 'error')).toEqual(expected);
+    expect<unknown>(result.diagnostics.filter((d) => d.category === 'error')).toEqual(expected);
     expect(
       editor.map(({ code, message, severity, uri, range }) => ({
         code,

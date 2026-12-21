@@ -120,7 +120,7 @@ describe('f64 module constants', () => {
       ['sin', 'sin(f64(0.1))', LIBM.sinF64(0.1)],
       ['sqrt', 'sqrt(f64(2))', Math.sqrt(2)],
     ] as const;
-    expect(cases.map(([name]) => name)).toEqual(F64_SCALAR_TWINS);
+    expect<unknown>(cases.map(([name]) => name)).toEqual(F64_SCALAR_TWINS);
     for (const [, expr, want] of cases) valueOf(expr, want);
   });
 

@@ -51,7 +51,7 @@ declare const tint: uniform<Tint>;
 describe("the program runtime's CPU tier", () => {
   it('is the tier of a runtime on the CPU backend', () => {
     const rt = cpuRuntime();
-    expect(rt.tier).toBe('cpu');
+    expect<unknown>(rt.tier).toBe('cpu');
     expect(rt.info.tier).toBe('cpu');
     rt.destroy();
   });

@@ -101,39 +101,39 @@ describe('on the CPU tier', () => {
     it('copies, fills and counts', async () => {
       const out = new Float32Array(6);
       await algorithms.copy(out, x);
-      expect(out).toEqual(x);
+      expect<unknown>(out).toEqual(x);
       await algorithms.fill(out, 2.5);
-      expect(out).toEqual(f32(2.5, 2.5, 2.5, 2.5, 2.5, 2.5));
+      expect<unknown>(out).toEqual(f32(2.5, 2.5, 2.5, 2.5, 2.5, 2.5));
       await algorithms.sequence(out, 1, 0.5);
-      expect(out).toEqual(f32(1, 1.5, 2, 2.5, 3, 3.5));
+      expect<unknown>(out).toEqual(f32(1, 1.5, 2, 2.5, 3, 3.5));
     });
 
     it('maps each element, the builtin under its own name', async () => {
       const out = new Float32Array(6);
       const y = f32(2, 2, 2, 2, 2, 2);
       await algorithms.add(out, x, y);
-      expect(out).toEqual(f32(3, 0, 5, -2, 7, 8));
+      expect<unknown>(out).toEqual(f32(3, 0, 5, -2, 7, 8));
       await algorithms.sub(out, x, y);
-      expect(out).toEqual(f32(-1, -4, 1, -6, 3, 4));
+      expect<unknown>(out).toEqual(f32(-1, -4, 1, -6, 3, 4));
       await algorithms.mul(out, x, y);
-      expect(out).toEqual(f32(2, -4, 6, -8, 10, 12));
+      expect<unknown>(out).toEqual(f32(2, -4, 6, -8, 10, 12));
       await algorithms.div(out, x, y);
-      expect(out).toEqual(f32(0.5, -1, 1.5, -2, 2.5, 3));
+      expect<unknown>(out).toEqual(f32(0.5, -1, 1.5, -2, 2.5, 3));
       await algorithms.scale(out, x, 3);
-      expect(out).toEqual(f32(3, -6, 9, -12, 15, 18));
+      expect<unknown>(out).toEqual(f32(3, -6, 9, -12, 15, 18));
       await algorithms.abs(out, x);
-      expect(out).toEqual(f32(1, 2, 3, 4, 5, 6));
+      expect<unknown>(out).toEqual(f32(1, 2, 3, 4, 5, 6));
       await algorithms.neg(out, x);
-      expect(out).toEqual(f32(-1, 2, -3, 4, -5, -6));
+      expect<unknown>(out).toEqual(f32(-1, 2, -3, 4, -5, -6));
       await algorithms.relu(out, x);
-      expect(out).toEqual(f32(1, 0, 3, 0, 5, 6));
+      expect<unknown>(out).toEqual(f32(1, 0, 3, 0, 5, 6));
       await algorithms.sign(out, x);
-      expect(out).toEqual(f32(1, -1, 1, -1, 1, 1));
+      expect<unknown>(out).toEqual(f32(1, -1, 1, -1, 1, 1));
       await algorithms.clip(out, x, -2.5, 4.5);
-      expect(out).toEqual(f32(1, -2, 3, -2.5, 4.5, 4.5));
+      expect<unknown>(out).toEqual(f32(1, -2, 3, -2.5, 4.5, 4.5));
       const p = f32(0.25, 1, 4, 9, 16, 2);
       await algorithms.sqrt(out, p);
-      expect(out).toEqual(f32(0.5, 1, 2, 3, 4, Math.fround(Math.sqrt(2))));
+      expect<unknown>(out).toEqual(f32(0.5, 1, 2, 3, 4, Math.fround(Math.sqrt(2))));
       await algorithms.rsqrt(out, p);
       expect(out[0]).toBe(2);
       expect(out[2]).toBe(0.5);
@@ -145,11 +145,11 @@ describe('on the CPU tier', () => {
       expect(Math.abs(out[1]! - 1)).toBeLessThan(1e-6);
       const r = f32(0.5, 1.5, 2.5, -0.5, -1.5, 2.4);
       await algorithms.floor(out, r);
-      expect(out).toEqual(f32(0, 1, 2, -1, -2, 2));
+      expect<unknown>(out).toEqual(f32(0, 1, 2, -1, -2, 2));
       await algorithms.ceil(out, r);
-      expect(out).toEqual(f32(1, 2, 3, -0, -1, 3));
+      expect<unknown>(out).toEqual(f32(1, 2, 3, -0, -1, 3));
       await algorithms.round(out, r);
-      expect(out).toEqual(f32(0, 2, 2, 0, -2, 2));
+      expect<unknown>(out).toEqual(f32(0, 2, 2, 0, -2, 2));
       const a = f32(0, 0.5, 1, -1, 2, Math.PI / 2);
       await algorithms.sin(out, a);
       expect(out[0]).toBe(0);
@@ -185,24 +185,24 @@ describe('on the CPU tier', () => {
       const o2 = new Float32Array(2);
       const o3 = new Float32Array(3);
       await algorithms.sumAxis(o2, m, 3, 1);
-      expect(o2).toEqual(f32(6, 15));
+      expect<unknown>(o2).toEqual(f32(6, 15));
       await algorithms.sumAxis(o3, m, 2, 3);
-      expect(o3).toEqual(f32(5, 7, 9));
+      expect<unknown>(o3).toEqual(f32(5, 7, 9));
       await algorithms.meanAxis(o2, m, 3, 1);
-      expect(o2).toEqual(f32(2, 5));
+      expect<unknown>(o2).toEqual(f32(2, 5));
       await algorithms.prodAxis(o2, m, 3, 1);
-      expect(o2).toEqual(f32(6, 120));
+      expect<unknown>(o2).toEqual(f32(6, 120));
       await algorithms.maxAxis(o3, m, 2, 3);
-      expect(o3).toEqual(f32(4, 5, 6));
+      expect<unknown>(o3).toEqual(f32(4, 5, 6));
       await algorithms.minAxis(o3, m, 2, 3);
-      expect(o3).toEqual(f32(1, 2, 3));
+      expect<unknown>(o3).toEqual(f32(1, 2, 3));
       // The first largest and the first smallest win a tie.
       const t = f32(1, 5, 5, 2, 9, 9, 3, 3, 3);
       const o = new Float32Array(3);
       await algorithms.argMaxAxis(o, t, 3, 1);
-      expect(o).toEqual(f32(1, 1, 0));
+      expect<unknown>(o).toEqual(f32(1, 1, 0));
       await algorithms.argMinAxis(o, t, 3, 1);
-      expect(o).toEqual(f32(0, 0, 0));
+      expect<unknown>(o).toEqual(f32(0, 0, 0));
     });
 
     it('scans, with a block of ceil(n / sums.length), and compacts in order', async () => {
@@ -237,15 +237,15 @@ describe('on the CPU tier', () => {
       await algorithms.exclusiveScan(tailOffsets, tail, new Uint32Array(2));
       const two = new Float32Array(2);
       await algorithms.compact(two, f32(10, 20, 30, 40, 50), tail, tailOffsets);
-      expect(two).toEqual(f32(10, 30));
+      expect<unknown>(two).toEqual(f32(10, 30));
     });
 
     it('counts a histogram into the bins it is given, clamping to the edges', async () => {
       const bins = new Uint32Array(4);
       await algorithms.histogram(bins, f32(-1, 0, 0.1, 0.3, 0.5, 0.74, 0.75, 0.99, 1, 7), 0, 1);
-      expect(bins).toEqual(u32(3, 1, 2, 4));
+      expect<unknown>(bins).toEqual(u32(3, 1, 2, 4));
       await algorithms.histogram(bins, f32(0.1), 0, 1);
-      expect(bins).toEqual(u32(4, 1, 2, 4));
+      expect<unknown>(bins).toEqual(u32(4, 1, 2, 4));
     });
 
     it('takes Resident arrays, as a host that keeps its data on the device calls it', async () => {

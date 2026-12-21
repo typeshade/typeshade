@@ -112,7 +112,7 @@ describe('a TypeScript report of a mistake that the refusal does not name stays 
     for (const body of bodies) {
       const halves = bothHalves(FS(declarations, setup + '  ' + body));
       expect(halves.compiler, body).toHaveLength(1);
-      expect(halves.editor.slice(0, 1), body).toEqual(halves.compiler);
+      expect<unknown>(halves.editor.slice(0, 1), body).toEqual(halves.compiler);
       expect(halves.editor, body).toHaveLength(2);
       expect(halves.editor[1], body).toMatch(
         /^typescript 2339: Property 'nothing' does not exist on type /,

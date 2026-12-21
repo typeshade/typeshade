@@ -37,6 +37,6 @@ describe('the renorm zero operand', () => {
   it('is a vec2<f32> of two opaque f32 zeros', () => {
     const e = renormOperand();
     expect(e.op).toBe('construct');
-    expect(e.op === 'construct' ? e.args : []).toEqual([opaqueZero, opaqueZero]);
+    expect<unknown>(e.op === 'construct' ? e.args : []).toEqual([opaqueZero, opaqueZero]);
   });
 });

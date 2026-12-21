@@ -90,8 +90,8 @@ describe('pure aliases through the host paths', () => {
     const direct = face(target);
     for (const file of [alias, chain]) {
       const f = face(file);
-      expect(f.code.split('\n')[0]).toContain(file.split('/').pop());
-      expect(f.view.split('\n')[0]).toContain(file.split('/').pop());
+      expect<unknown>(f.code.split('\n')[0]).toContain(file.split('/').pop());
+      expect<unknown>(f.view.split('\n')[0]).toContain(file.split('/').pop());
       expect(f.code).not.toBe(direct.code);
       expect(origins(f.code)).toEqual([file]);
       expect(f.files).toEqual(file === alias ? [alias, target] : [chain, alias, target]);
@@ -179,7 +179,7 @@ void manifest;
       expect(origins(out!.code)).toEqual([
         originNamespace === undefined ? chain : JSON.stringify([originNamespace, 'chain.shade.ts']),
       ]);
-      expect(readFileSync(chain.replace(/\.ts$/, '.typeshade.ts'), 'utf8')).toBe(
+      expect<unknown>(readFileSync(chain.replace(/\.ts$/, '.typeshade.ts'), 'utf8')).toBe(
         hostFace(files[chain]!, { fileName: chain, readDocument }).view,
       );
       expect(out!.code).toContain('"binding":1');
@@ -214,7 +214,7 @@ void manifest;
     };
     expect(runCli(['check', chain], host, { version: 'test' })).toBe(0);
     expect(runCli(['sync', chain], host, { version: 'test' })).toBe(0);
-    expect(memory[chain.replace(/\.ts$/, '.typeshade.ts')]).toBe(
+    expect<unknown>(memory[chain.replace(/\.ts$/, '.typeshade.ts')]).toBe(
       hostFace(files[chain]!, { fileName: chain, readDocument }).view,
     );
     memory[target] = source.replace('return 9.;', 'return missing;');

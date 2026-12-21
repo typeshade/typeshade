@@ -778,7 +778,7 @@ declare const u: uniform<T>
       invariant: "an entry's input or output",
       blend_src: "a field of a fragment entry's output",
     };
-    expect(Object.keys(marks)).toEqual(ATTRIBUTE_NAMES);
+    expect<unknown>(Object.keys(marks)).toEqual(ATTRIBUTE_NAMES);
     for (const name of ATTRIBUTE_NAMES) {
       const r = diag(`"use typeshade"
 @${name} const K: f32 = 1.

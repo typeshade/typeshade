@@ -34,6 +34,6 @@ describe('bake-bundle-ceiling', () => {
       measured: Parameters<typeof ceilingsOf>[0];
       ceilings: unknown;
     };
-    expect(ceilingsOf(file.measured)).toEqual(file.ceilings);
+    expect<unknown>(ceilingsOf(file.measured)).toEqual(file.ceilings);
   });
 });

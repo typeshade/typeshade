@@ -237,7 +237,7 @@ describe.runIf(gitReady)('the rows are what git check-ignore says', () => {
         input: `${paths.join('\0')}\0`,
         encoding: 'utf8',
       });
-      expect([0, 1], out.stderr).toContain(out.status);
+      expect<unknown>([0, 1], out.stderr).toContain(out.status);
       const ignored = new Set(out.stdout.split('\0').filter(Boolean));
       rows.forEach(([text, path, directory, expected], k) => {
         const why = JSON.stringify([text, path, directory]);

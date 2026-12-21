@@ -74,7 +74,7 @@ export function local(x: f32): f32 {
     const service = createTypeshadeLanguageService();
     service.openDocument('/names.shade.ts', source);
     expect(service.getDiagnostics('/names.shade.ts')).toEqual([]);
-    expect(service.getCompiledOutput('/names.shade.ts', 'wgsl')!.text).toBe(result.wgsl);
+    expect<unknown>(service.getCompiledOutput('/names.shade.ts', 'wgsl')!.text).toBe(result.wgsl);
   });
 
   it('rewrites module constants, constant expressions, module vars and their references', () => {

@@ -147,7 +147,9 @@ declare const out: storage<array<f32>, "read_write">;
 `);
     const pass = buildGlCompute(result.module, 'cs');
     const planned = reflect(result.module).bindGroups[0]!.entries.find((e) => e.name === 'cfg')!;
-    expect(pass.uniforms.map((u) => [u.name, u.block])).toEqual([['cfg', planned.glslBlock]]);
+    expect<unknown>(pass.uniforms.map((u) => [u.name, u.block])).toEqual([
+      ['cfg', planned.glslBlock],
+    ]);
     expect(pass.vertex).toContain(`uniform ${planned.glslBlock} {`);
   });
 

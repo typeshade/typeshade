@@ -237,7 +237,7 @@ describe('df64 arithmetic tracks f64 across random inputs (and f32 cannot)', () 
         // Exact: each word scaled by a power of two, and hi + lo is the scaled value.
         expect(val(got)).toBe(a.val * s);
         // …and the same two words the general multiply by the pair (s, 0) returns.
-        expect(got).toEqual(cpu.fns.k_mul!(a.pair, [s, 0]));
+        expect<unknown>(got).toEqual(cpu.fns.k_mul!(a.pair, [s, 0]));
       }
     }
   });

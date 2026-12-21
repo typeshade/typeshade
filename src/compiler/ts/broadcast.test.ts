@@ -38,7 +38,7 @@ function expectBinop(
 ): void {
   expect(e.op).toBe('binop');
   if (e.op !== 'binop') return;
-  expect(e.bop).toBe(bop);
+  expect<unknown>(e.bop).toBe(bop);
   expect(typeKey(e.type)).toBe(type);
   a(e.a);
   b(e.b);

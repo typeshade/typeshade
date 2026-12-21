@@ -187,7 +187,7 @@ declare const out: storage<array<vec2f>, "read_write">;
       out: Array.from({ length: 4 }, () => [0, 0]) as unknown as CpuValue,
     }));
     expect(r.model).toEqual(r.oracle);
-    expect(r.model.out).toEqual([
+    expect<unknown>(r.model.out).toEqual([
       [20, 0],
       [21, 1],
       [22, 2],
@@ -208,7 +208,7 @@ declare const out: storage<array<vec2f64>, "read_write">;
       out: Array.from({ length: 2 }, () => [0, 0]) as unknown as CpuValue,
     }));
     expect(r.model).toEqual(r.oracle);
-    expect(r.model.out).toEqual([
+    expect<unknown>(r.model.out).toEqual([
       [20.5, 0.5],
       [21.5, 1.5],
     ]);
@@ -242,7 +242,7 @@ function bump(p: P): void { p.x += 1.; }
       ps: Array.from({ length: 4 }, (_, i) => ({ x: i, y: -i })) as unknown as CpuValue,
     }));
     expect(r.model).toEqual(r.oracle);
-    expect(r.model.ps).toEqual(Array.from({ length: 4 }, (_, i) => ({ x: i + 1, y: -i })));
+    expect<unknown>(r.model.ps).toEqual(Array.from({ length: 4 }, (_, i) => ({ x: i + 1, y: -i })));
   });
 
   it('reads the indices of a place once, before its stores', () => {
@@ -258,7 +258,7 @@ declare const qs: storage<array<Q>, "read_write">;
     });
     const r = both(src, 'main', make);
     expect(r.model).toEqual(r.oracle);
-    expect(r.model.qs).toEqual([
+    expect<unknown>(r.model.qs).toEqual([
       { a: 2, b: 9 },
       { a: 0, b: 0 },
       { a: 0, b: 0 },

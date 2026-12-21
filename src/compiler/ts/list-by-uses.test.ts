@@ -247,7 +247,7 @@ describe('Rule 5.1: a list of integer-written numbers takes its element type fro
         ),
       );
       expect(halves.compiler).toEqual([`typeshade TS8003: ${conflict}`]);
-      expect(halves.editor.filter((line) => !line.startsWith('typescript 2345'))).toEqual(
+      expect<unknown>(halves.editor.filter((line) => !line.startsWith('typescript 2345'))).toEqual(
         halves.compiler,
       );
       const typescript = halves.editor.filter((line) => line.startsWith('typescript 2345'));

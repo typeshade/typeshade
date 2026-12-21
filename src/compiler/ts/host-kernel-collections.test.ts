@@ -406,8 +406,8 @@ export function f(): f32 { return 0.; }`,
   for (const [name, body, messages] of placed)
     it(`lists ${name} in one order, in the compiler and in the editor`, () => {
       const p = program(body);
-      expect(compiler(p)).toEqual(messages);
-      expect(editor(p)).toEqual(messages);
+      expect<unknown>(compiler(p)).toEqual(messages);
+      expect<unknown>(editor(p)).toEqual(messages);
     });
 });
 

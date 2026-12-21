@@ -405,7 +405,7 @@ describe('O3b/O5b — the GPU stub contract, for every stub', () => {
   it('O3b: every GPU stub returns its documented placeholder under gpuStubs', () => {
     for (const [id, value] of Object.entries(EXPECTED)) {
       const loose = compileModule(module({ funcs: [probeDecl(id)] }), { gpuStubs: true });
-      expect(loose.fns['probe']!([1, 2]), id).toEqual(value);
+      expect<unknown>(loose.fns['probe']!([1, 2]), id).toEqual(value);
     }
   });
 

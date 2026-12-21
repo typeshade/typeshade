@@ -60,7 +60,7 @@ describe(`${NAME} in a host kernel keeps the WebGL2 tier (Rule 3.2)`, () => {
         const cpu = compileModule(both.result.module);
         const out = new Array<number>(INPUT.length).fill(0);
         cpu.fns['k']!([...INPUT] as never, out as never);
-        expect(out).toEqual(expected);
+        expect<unknown>(out).toEqual(expected);
       });
     }
   }

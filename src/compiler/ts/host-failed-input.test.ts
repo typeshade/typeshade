@@ -33,7 +33,7 @@ async function load(
   const ls = createTypeshadeLanguageService({ readDocument: (name) => documents[name] });
   for (const [file, text] of Object.entries(documents)) ls.openDocument(file, text);
   ls.openDocument(uri, source);
-  expect(
+  expect<unknown>(
     ls.getDiagnostics(uri).map((d) => ({
       code: String(d.code).replace(/^TS/, ''),
       message: d.message,

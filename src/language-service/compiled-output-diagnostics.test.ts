@@ -60,12 +60,14 @@ describe('compiled output backend diagnostics', () => {
     expect(compiled.glsl).toBeUndefined();
     const service = createTypeshadeLanguageService();
     service.openDocument(FILE, text);
-    expect(service.getCompiledOutput(FILE, 'wgsl')!.text).toBe(compiled.wgsl);
+    expect<unknown>(service.getCompiledOutput(FILE, 'wgsl')!.text).toBe(compiled.wgsl);
     expect(service.getCompiledOutput(FILE, 'wgsl')!.diagnostics).toEqual([]);
     for (const target of GLSL) {
       const output = service.getCompiledOutput(FILE, target)!;
       expect(output.text).toBe('');
-      expect(output.diagnostics.map(paneDiagnostic)).toEqual(compilerDiagnostics(compiled));
+      expect<unknown>(output.diagnostics.map(paneDiagnostic)).toEqual(
+        compilerDiagnostics(compiled),
+      );
     }
     expect(service.getDiagnostics(FILE)).toEqual([]);
   });
@@ -87,7 +89,7 @@ describe('compiled output backend diagnostics', () => {
         text: '',
         diagnostics: [],
       });
-    expect(service.getCompiledOutput(FILE, 'wgsl')!.text).toBe(compiled.wgsl);
+    expect<unknown>(service.getCompiledOutput(FILE, 'wgsl')!.text).toBe(compiled.wgsl);
     expect(service.getDiagnostics(FILE)).toEqual([]);
   });
 
@@ -116,7 +118,7 @@ declare const acc: storage<array<atomic<u32>, 1>, "read_write">;
     for (const target of TARGETS) {
       const output = service.getCompiledOutput(FILE, target)!;
       expect(output.diagnostics).toEqual([]);
-      expect(output.text).toBe(
+      expect<unknown>(output.text).toBe(
         target === 'wgsl'
           ? compiled.wgsl
           : compiled.glsl![target === 'glsl-vertex' ? 'vertex' : 'fragment'],
@@ -137,7 +139,9 @@ declare const acc: storage<array<atomic<u32>, 1>, "read_write">;
     for (const target of TARGETS) {
       const output = service.getCompiledOutput(FILE, target)!;
       expect(output.text).toBe('');
-      expect(output.diagnostics.map(paneDiagnostic)).toEqual(compilerDiagnostics(compiled));
+      expect<unknown>(output.diagnostics.map(paneDiagnostic)).toEqual(
+        compilerDiagnostics(compiled),
+      );
     }
   });
 

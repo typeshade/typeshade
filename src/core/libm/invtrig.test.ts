@@ -383,7 +383,7 @@ describe('engine against engine: invtrig.gate.json', () => {
   });
 
   it('this engine makes the inputs and the results that the file hashes', () => {
-    expect(caseRows(CASES, sha256)).toEqual(file.rows);
+    expect<unknown>(caseRows(CASES, sha256)).toEqual(file.rows);
   });
 
   it('sees a wrong routine: one result of atan2 with its last bit changed is reported', () => {

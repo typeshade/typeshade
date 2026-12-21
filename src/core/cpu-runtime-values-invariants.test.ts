@@ -185,10 +185,10 @@ describe('value semantics', () => {
   it('cloneValue copies arrays and structs deeply', () => {
     const v = { a: [1, [2, 3]], b: { c: 4 } } as unknown as CpuValue;
     const w = cloneValue(v) as unknown as { a: [number, number[]]; b: { c: number } };
-    expect(w).toEqual(v);
+    expect<unknown>(w).toEqual(v);
     w.a[1]![0] = 99;
     w.b.c = 99;
-    expect(v).toEqual({ a: [1, [2, 3]], b: { c: 4 } });
+    expect<unknown>(v).toEqual({ a: [1, [2, 3]], b: { c: 4 } });
     expect(cloneValue(5)).toBe(5);
   });
   it('only a vector, matrix, array, struct or emulated-double vector is an aggregate', () => {

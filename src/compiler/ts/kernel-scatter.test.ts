@@ -87,7 +87,7 @@ describe('an integer min/max scatter (#761)', () => {
     const diagnostics = compile(src, { fileName: 'scatter.shade.ts' }).diagnostics;
     expect(diagnostics).toHaveLength(1);
     expect(diagnostics[0]).toMatchObject({ code: 'TS8070', category: 'warning' });
-    expect(edited(src).map((d) => [d.code, d.message])).toEqual(
+    expect<unknown>(edited(src).map((d) => [d.code, d.message])).toEqual(
       diagnostics.map((d) => [d.code, d.message]),
     );
   });

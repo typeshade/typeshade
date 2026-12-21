@@ -111,7 +111,9 @@ class Box { constructor(public xs: array<P, 2>) {} }`,
     const service = createTypeshadeLanguageService();
     service.openDocument('m.shade.ts', source(body, head));
     const editor = service.getDiagnostics('m.shade.ts').filter((d) => d.severity === 'error');
-    expect(editor.map((d) => [d.code, d.message])).toEqual(found.map((d) => [d.code, d.message]));
+    expect<unknown>(editor.map((d) => [d.code, d.message])).toEqual(
+      found.map((d) => [d.code, d.message]),
+    );
   });
 
   it('evaluates a source call once, including when the pattern binds no names', () => {

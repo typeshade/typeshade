@@ -40,7 +40,8 @@ describe('generatedOverloads order', () => {
       }
     }
     expect([...generated.keys()]).toEqual([...expected.keys()]);
-    for (const [name, overloads] of generated) expect(overloads).toEqual(expected.get(name));
+    for (const [name, overloads] of generated)
+      expect<unknown>(overloads).toEqual(expected.get(name));
     expect([...generated.values()].some((overloads) => overloads.length > 1)).toBe(true);
   });
 });

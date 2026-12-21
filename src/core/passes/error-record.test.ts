@@ -72,7 +72,7 @@ ${shapes}
     ]);
     const service = createTypeshadeLanguageService();
     service.openDocument('a.shade.ts', source);
-    expect(
+    expect<unknown>(
       service
         .getCompiledOutput('a.shade.ts', 'wgsl')!
         .diagnostics.map((d) => `typeshade ${d.code}: ${d.message}`),

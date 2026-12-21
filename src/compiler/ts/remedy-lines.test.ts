@@ -43,7 +43,7 @@ function checkRemedies(program: string, hole?: EditorHole): string[] {
   const lines = remediesOf(program);
   const fixed = lines.reduce(applyRemedy, program);
   expect(errorsOf(fixed), `after writing ${JSON.stringify(lines)}`).toEqual([]);
-  expect(
+  expect<unknown>(
     editorDiagnostics(fixed),
     hole === undefined ? `after writing ${JSON.stringify(lines)}` : hole.why,
   ).toEqual(hole?.diagnostics ?? []);

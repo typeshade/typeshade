@@ -288,7 +288,7 @@ describe('engine against engine: pow.gate.json', () => {
   });
 
   it('this engine makes the inputs and the results that the file hashes', () => {
-    expect(caseRows(CASES, sha256)).toEqual(file.rows);
+    expect<unknown>(caseRows(CASES, sha256)).toEqual(file.rows);
   });
 
   it('no set but the edge pairs holds a NaN result past 1 in 100', () => {

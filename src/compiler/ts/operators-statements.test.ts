@@ -189,7 +189,7 @@ describe('a case body does not fall through (Rule 7.3, #202)', () => {
     const c = compiled(source);
     const service = open(source);
     expect(service.getDiagnostics('a.ts'), 'the editor').toEqual([]);
-    expect(service.getCompiledOutput('a.ts', 'wgsl'), 'the pane').toEqual({
+    expect<unknown>(service.getCompiledOutput('a.ts', 'wgsl'), 'the pane').toEqual({
       target: 'wgsl',
       text: c.wgsl,
       diagnostics: [],

@@ -205,7 +205,7 @@ describe('the program runtime (Rule 11.11)', () => {
     const device = await createDevice({ device: fake.device });
     await device.load(manifest(MSAA)).render();
     const { entries } = fake.layouts.at(-1) as { entries: { texture?: object }[] };
-    expect(entries.filter((e) => e.texture !== undefined)).toEqual([
+    expect<unknown>(entries.filter((e) => e.texture !== undefined)).toEqual([
       {
         binding: 0,
         visibility: 0x2,
@@ -1017,7 +1017,7 @@ describe('one resource model with the call layer (change 0025 step 3, Rule 11.8)
     const rt = await createRuntime({ device: fake.device });
     configure({ runtime: rt });
     try {
-      expect(await gpuDevice()).toBe(fake.device);
+      expect<unknown>(await gpuDevice()).toBe(fake.device);
       expect(await runtime()).toBe(rt);
     } finally {
       configure({ runtime: null });
@@ -2161,7 +2161,7 @@ describe("a texture's bytes and numbers (change 0028 item 5, Rule 11.11)", () =>
       expect([...(await early)]).toEqual(before);
       await submitting;
       expect(fake.submitted).toHaveLength(3);
-      expect(fake.submitted[1]).toBe(frame.encoder);
+      expect<unknown>(fake.submitted[1]).toBe(frame.encoder);
       expect(fake.submitted[0]).not.toBe(frame.encoder);
       expect(fake.submitted[2]).not.toBe(frame.encoder);
       // Each read's copy was the whole of its submit.
@@ -2176,7 +2176,7 @@ describe("a texture's bytes and numbers (change 0028 item 5, Rule 11.11)", () =>
       expect([...(await early)]).toEqual(before.map((v) => Math.fround(v / 255)));
       expect([...(await late)]).toEqual(after.map((v) => Math.fround(v / 255)));
       await submitting;
-      expect(fake.submitted[1]).toBe(frame.encoder);
+      expect<unknown>(fake.submitted[1]).toBe(frame.encoder);
       expect(fake.submitted).toHaveLength(3);
     });
 
@@ -2492,7 +2492,7 @@ function wave(i: u32): f32 {
       '#define dim true',
     ]);
     // The same values give the same pipeline back; none gives the program as packed.
-    expect(
+    expect<unknown>(
       await program.compute('main', { constants: { dim: true, bins: 3, rounds: 7, gain: 2 } }),
     ).toBe(tuned);
     const plain = (await program.compute('main')) as unknown as { gl: { vertex: string } };
@@ -3759,68 +3759,76 @@ describe('attachments and the read-only checks on WebGPU (proposal 0064, PR-3)',
       depth: aspect(false, 'clear', 'store', 1),
       stencil: aspect(false, 'clear', 'store', 0),
     };
-    expect(depthPlan(ds)).toEqual(dsPlan);
-    expect(depthPlan(d24)).toEqual({
+    expect<unknown>(depthPlan(ds)).toEqual(dsPlan);
+    expect<unknown>(depthPlan(d24)).toEqual({
       target: d24,
       format: 'depth24plus',
       depth: aspect(false, 'clear', 'store', 1),
     });
-    expect(depthPlan({ target: ds, store: 'discard' })).toEqual({
+    expect<unknown>(depthPlan({ target: ds, store: 'discard' })).toEqual({
       ...dsPlan,
       depth: aspect(false, 'clear', 'discard', 1),
       stencil: aspect(false, 'clear', 'discard', 0),
     });
-    expect(depthPlan({ target: ds, store: 'discard', stencil: { store: 'store' } })).toEqual({
+    expect<unknown>(
+      depthPlan({ target: ds, store: 'discard', stencil: { store: 'store' } }),
+    ).toEqual({
       ...dsPlan,
       depth: aspect(false, 'clear', 'discard', 1),
     });
-    expect(depthPlan({ target: ds, stencil: { store: 'discard' } })).toEqual({
+    expect<unknown>(depthPlan({ target: ds, stencil: { store: 'discard' } })).toEqual({
       ...dsPlan,
       stencil: aspect(false, 'clear', 'discard', 0),
     });
-    expect(depthPlan({ target: ds, readOnly: true })).toEqual({
+    expect<unknown>(depthPlan({ target: ds, readOnly: true })).toEqual({
       target: ds,
       format: 'depth24plus-stencil8',
       depth: readOnlyDepth,
       stencil: readOnlyStencil,
     });
-    expect(depthPlan({ target: d24, readOnly: true })).toEqual({
+    expect<unknown>(depthPlan({ target: d24, readOnly: true })).toEqual({
       target: d24,
       format: 'depth24plus',
       depth: readOnlyDepth,
     });
-    expect(
+    expect<unknown>(
       depthPlan({
         target: ds,
         readOnly: true,
         stencil: { readOnly: false, load: 'clear', clear: 7 },
       }),
     ).toEqual({ ...dsPlan, depth: readOnlyDepth, stencil: aspect(false, 'clear', 'store', 7) });
-    expect(depthPlan({ target: ds, readOnly: true, stencil: { readOnly: false } })).toEqual({
+    expect<unknown>(
+      depthPlan({ target: ds, readOnly: true, stencil: { readOnly: false } }),
+    ).toEqual({
       ...dsPlan,
       depth: readOnlyDepth,
       stencil: aspect(false, 'load', 'store', 0),
     });
-    expect(depthPlan({ target: ds, load: 'load', stencil: { load: 'clear', clear: 9 } })).toEqual({
+    expect<unknown>(
+      depthPlan({ target: ds, load: 'load', stencil: { load: 'clear', clear: 9 } }),
+    ).toEqual({
       ...dsPlan,
       depth: aspect(false, 'load', 'store', 1),
       stencil: aspect(false, 'clear', 'store', 9),
     });
-    expect(depthPlan({ target: ds, load: 'clear', stencil: { load: 'load' } })).toEqual({
+    expect<unknown>(depthPlan({ target: ds, load: 'clear', stencil: { load: 'load' } })).toEqual({
       ...dsPlan,
       stencil: aspect(false, 'load', 'store', 0),
     });
-    expect(depthPlan({ target: ds, stencil: { clear: 7 } })).toEqual({
+    expect<unknown>(depthPlan({ target: ds, stencil: { clear: 7 } })).toEqual({
       ...dsPlan,
       stencil: aspect(false, 'clear', 'store', 7),
     });
-    expect(depthPlan({ target: ds, stencil: {} })).toEqual(dsPlan);
-    expect(depthPlan({ target: ds, load: 'load', stencil: { load: 'load', clear: 7 } })).toEqual({
+    expect<unknown>(depthPlan({ target: ds, stencil: {} })).toEqual(dsPlan);
+    expect<unknown>(
+      depthPlan({ target: ds, load: 'load', stencil: { load: 'load', clear: 7 } }),
+    ).toEqual({
       ...dsPlan,
       depth: aspect(false, 'load', 'store', 1),
       stencil: aspect(false, 'load', 'store', 7),
     });
-    expect(depthPlan({ target: ds, stencil: { readOnly: true } })).toEqual({
+    expect<unknown>(depthPlan({ target: ds, stencil: { readOnly: true } })).toEqual({
       ...dsPlan,
       stencil: readOnlyStencil,
     });

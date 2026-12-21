@@ -37,14 +37,14 @@ function run(src: string, arg = 2): unknown {
   const r = compile(src);
   expect(r.diagnostics.filter((d) => d.category === 'error')).toEqual([]);
   const oracle = r.eval('run', [arg]);
-  expect(compileModuleJs(r.module).fns['run']!(arg)).toEqual(oracle);
-  expect(compileModule(r.module, { precision: 'f32' }).fns['run']!(arg)).toEqual(oracle);
-  expect(compileModuleJs(r.module, { precision: 'f32' }).fns['run']!(arg)).toEqual(oracle);
-  expect(compileModule(optimize(autoVars(r.module))).fns['run']!(arg)).toEqual(oracle);
+  expect<unknown>(compileModuleJs(r.module).fns['run']!(arg)).toEqual(oracle);
+  expect<unknown>(compileModule(r.module, { precision: 'f32' }).fns['run']!(arg)).toEqual(oracle);
+  expect<unknown>(compileModuleJs(r.module, { precision: 'f32' }).fns['run']!(arg)).toEqual(oracle);
+  expect<unknown>(compileModule(optimize(autoVars(r.module))).fns['run']!(arg)).toEqual(oracle);
   const s = startDebugSession(r.module, 'run', [arg]);
   s.continue();
   expect(s.done).toBe(true);
-  expect(s.result).toEqual(oracle);
+  expect<unknown>(s.result).toEqual(oracle);
   return oracle;
 }
 

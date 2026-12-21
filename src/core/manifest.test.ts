@@ -106,7 +106,8 @@ describe('the manifest (Rule 11.10)', () => {
         if (b.layout === undefined || !b.type.startsWith('struct:')) continue;
         const ours = new Map<string, number>();
         structOffsets(b.layout, ours, b.type.slice('struct:'.length));
-        for (const [k, off] of ours) if (reflected.has(k)) expect(off, k).toBe(reflected.get(k));
+        for (const [k, off] of ours)
+          if (reflected.has(k)) expect<unknown>(off, k).toBe(reflected.get(k));
       }
       // One vertex layout.
       if (r.vertex !== undefined) {
@@ -309,7 +310,9 @@ interface Color {
       if (e.kind !== 'compute') continue;
       for (const b of e.entry.bindings) {
         if (!('layout' in b)) continue;
-        expect(packLayout(b.layout)).toEqual(p.bindings.find((x) => x.name === b.name)?.layout);
+        expect<unknown>(packLayout(b.layout)).toEqual(
+          p.bindings.find((x) => x.name === b.name)?.layout,
+        );
         checked += 1;
       }
     }
@@ -548,7 +551,7 @@ declare const zoom: uniform<Zoom>;
             })();
             if ('none' in draw) expect(expected, `${entry}: ${draw.none}`).toBeUndefined();
             else {
-              expect(draw.fragment).toBe(expected);
+              expect<unknown>(draw.fragment).toBe(expected);
               // A draw declares the guard where its program reads it, and the `'integer'` flavor has none.
               if (!guard) expect(draw.fragment).not.toContain('_fp64');
             }
@@ -653,7 +656,7 @@ declare const zoom: uniform<Zoom>;
       const plain = buildManifest(m).gl?.draws?.['fs'];
       const shipped = buildManifest(m, { emit: { plugins: obfuscate() } }).gl?.draws?.['fs'];
       expect(plain !== undefined && 'none' in plain).toBe(false);
-      expect(shipped).toEqual({
+      expect<unknown>(shipped).toEqual({
         ...plain,
         fragment: emitGlslStages(m, { plugins: obfuscate(), fragmentEntry: 'fs' }).fragment,
       });

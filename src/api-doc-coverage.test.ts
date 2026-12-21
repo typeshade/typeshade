@@ -381,7 +381,7 @@ describe('X-GIS #1695 — the public surface is fully accounted for', () => {
     // already listed, and the failure worth catching is a new subpath being added and
     // silently escaping the doc contract. It is the surface snapshot's pin too:
     // `api-surface.test.ts` reads the same `API_SUBPATHS` and checks it against nothing else.
-    expect(
+    expect<unknown>(
       [...API_SUBPATHS, ...NOT_API_SUBPATHS].sort(),
       'the package manifest exports a subpath this gate does not classify. Add it to ' +
         'API_SUBPATHS in api-subpaths.ts (it owes documentation and a section of ' +

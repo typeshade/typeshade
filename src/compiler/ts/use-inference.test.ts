@@ -2611,7 +2611,7 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
     edits: readonly (readonly [string, string])[],
     value: number,
   ): void => {
-    expect(both(source)).toEqual(expected);
+    expect<unknown>(both(source)).toEqual(expected);
     let fixed = source;
     for (const [from, to] of edits) {
       expect(fixed).toContain(from);

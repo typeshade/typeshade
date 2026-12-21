@@ -33,8 +33,8 @@ const editorSays = (source: string): Said[] => {
   }));
 };
 const bothSay = (source: string, expected: readonly Said[]): void => {
-  expect(compilerSays(source)).toEqual(expected);
-  expect(editorSays(source)).toEqual(expected);
+  expect<unknown>(compilerSays(source)).toEqual(expected);
+  expect<unknown>(editorSays(source)).toEqual(expected);
 };
 const error = (code: string, message: string, at: string): Said => ({
   category: 'error',

@@ -43,7 +43,7 @@ describe('the GLSL module of a shader file, through the plugin', () => {
     const inline = hostFace(SHADER, { fileName: file, compact: true }).code!;
     expect(main.split(VERSION).length).toBe(inline.split(VERSION).length - 2);
     expect(main).toContain('import("./lights.shade.ts?typeshade-gl")');
-    expect(gl).toBe(
+    expect<unknown>(gl).toBe(
       hostFace(SHADER, {
         fileName: file,
         glModule: './lights.shade.ts?typeshade-gl',

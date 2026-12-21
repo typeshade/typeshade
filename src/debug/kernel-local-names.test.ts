@@ -26,7 +26,7 @@ describe('a kernel local that has the name of an entry name is paused and watche
       expect([...frame.locals.keys()].filter((n) => n.startsWith(`${name}_`))).toEqual([]);
       const held = frame.locals.get(name);
       expect(held).toBe(4);
-      expect(session.evaluate(name).value).toBe(held);
+      expect<unknown>(session.evaluate(name).value).toBe(held);
       expect(session.evaluate(`${name} + 1.`).value).toBe(5);
     });
   }

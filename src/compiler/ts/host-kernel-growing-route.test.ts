@@ -77,7 +77,7 @@ describe('the route of a function that grows an array is decided in one place (c
       expect(made.counted === true && made.growing === true).toBe(false);
       return made.growing === true ? 3 : made.counted === true ? 2 : 1;
     });
-    expect(new Set(routes)).toEqual(new Set([1, 2, 3]));
+    expect<unknown>(new Set(routes)).toEqual(new Set([1, 2, 3]));
   });
 
   it('takes Route 2, not Route 3, for the loops a count pass serves', () => {

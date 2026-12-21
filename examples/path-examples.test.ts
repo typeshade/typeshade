@@ -141,7 +141,7 @@ describe('both halves read each module the same way (Rule 12.7)', () => {
     const oracle = compileModule(halves.result.module, { precision: 'f64' });
     const numbers = Array.from({ length: INPUTS.double.count }, (_, i) => i);
     (oracle.fns['doubled'] as unknown as (xs: number[]) => void)(numbers);
-    expect(numbers).toEqual(reference()['double-array']);
+    expect<unknown>(numbers).toEqual(reference()['double-array']);
   });
 
   it('image-blur: both halves take the kernel function, and the oracle blur is the 3 by 3 average', () => {

@@ -287,7 +287,7 @@ declare const cmp: sampler_comparison;`,
     expect(rows(m)).toHaveLength(2);
     for (const row of rows(m)) {
       expect(row.glsl, row.texture).toBe(byName.get(row.texture)!.emittedGlsl);
-      expect(uniforms, row.texture).toContain(row.glsl);
+      expect<unknown>(uniforms, row.texture).toContain(row.glsl);
     }
     expect(rows(m).find((r) => r.texture === 'texture')!.glsl).not.toBe('texture');
   });
@@ -317,7 +317,7 @@ declare const s1: sampler;\ndeclare const s2: sampler;`,
     );
     const draw = buildManifest(m).gl?.draws?.fs as { samplers: Record<string, string | null> };
     const fromRows = Object.fromEntries(rows(m).map((r) => [r.texture, r.sampler]));
-    expect(fromRows).toEqual(draw.samplers);
+    expect<unknown>(fromRows).toEqual(draw.samplers);
   });
 });
 

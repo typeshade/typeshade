@@ -22,7 +22,7 @@ declare const U: uniform<${wrapped ? 'Params' : type}>;
 function both(source: string) {
   const result = compile(source, { fileName: FILE });
   const checked = checkDocuments([{ path: FILE, uri: FILE, text: source }]);
-  expect(
+  expect<unknown>(
     checked.diagnostics.map(({ code, message, offset, length, severity }) => ({
       code,
       message,
@@ -87,7 +87,7 @@ describe('bare uniform values keep their logical contract on WebGL2', () => {
       expect(draw.fragment).toContain(`uniform ${draw.blocks.U} {`);
       expect(draw.fragment).toContain('U._value_');
       expect(repack(pack)).toEqual(pack);
-      expect(emitModule(result.module)).toBe(result.wgsl);
+      expect<unknown>(emitModule(result.module)).toBe(result.wgsl);
       expect(JSON.stringify(result.module)).toBe(authored);
       const face = hostFace(source, { fileName: FILE });
       expect(face.diagnostics).toEqual([]);
@@ -151,7 +151,7 @@ describe('bare uniform values keep their logical contract on WebGL2', () => {
     const draw = pack.gl!.draws!.fs!;
     if ('none' in draw) throw new Error(draw.none);
     expect(draw.blocks).toEqual({ U: expect.any(String) });
-    expect(emitModule(result.module)).toBe(result.wgsl);
+    expect<unknown>(emitModule(result.module)).toBe(result.wgsl);
   });
 
   it('wraps the uniform array of the report in a block', () => {
@@ -166,7 +166,7 @@ declare const words: uniform<array<vec4u, 3>>;
     expect(result.diagnostics).toEqual([]);
     expect(result.glsl?.fragment).toContain('uvec4[3] _value_;');
     expect(result.glsl?.fragment).toContain('words._value_[0u].x');
-    expect(emitGlslStages(result.module).fragment).toBe(result.glsl?.fragment);
+    expect<unknown>(emitGlslStages(result.module).fragment).toBe(result.glsl?.fragment);
   });
 
   it('keeps a list of lists as a real backend shortfall, in both halves', () => {

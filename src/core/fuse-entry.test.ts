@@ -870,7 +870,7 @@ describe('a scratch array a fused group holds as a local', () => {
     for (const level of ch.levels ?? LEVELS) {
       const at = `at ${level ?? 'the module as built'}`;
       const { store, contracted } = together(ch.steps, ch.init, level, false, ch.scratch);
-      expect(contracted, at).toEqual(ch.locals);
+      expect<unknown>(contracted, at).toEqual(ch.locals);
       // Every array but the locals holds what the calls wrote, the other scratch arrays included.
       expect(differing(want, store, ch.locals), at).toEqual([]);
       // The entry holds a local and writes none: the array it was bound to nowhere is untouched.
@@ -1186,7 +1186,7 @@ describe('a fused group that ends in a reduction computes what its calls compute
     for (const level of ch.levels ?? LEVELS) {
       const at = `at ${level ?? 'the module as built'}`;
       const got = together(ch.steps, ch.init, level, false, ch.scratch ?? []);
-      expect(got.contracted, at).toEqual(ch.locals ?? []);
+      expect<unknown>(got.contracted, at).toEqual(ch.locals ?? []);
       // The loop's dispatch, and one fold entry for each level of partials.
       expect(got.dispatches, at).toBe(1 + ch.folds);
       // Every array but the locals holds what the calls wrote.

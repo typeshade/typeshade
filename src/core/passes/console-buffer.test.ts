@@ -115,7 +115,7 @@ class P {
 }`;
     const want = sinkEvents(src);
     expect(want.map((e) => e.method)).toEqual(['table', 'table', 'table', 'table']);
-    expect(want[1]!.args).toEqual([
+    expect<unknown>(want[1]!.args).toEqual([
       [
         [1, 2, 3],
         [4, 5, 0],

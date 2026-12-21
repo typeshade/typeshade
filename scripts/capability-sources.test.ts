@@ -362,7 +362,7 @@ describe('each table holds its sentinels', () => {
 
 describe('the capability constants are keys, and no other constant is', () => {
   it('the listed set is pinned, so a change to it is a reviewed diff of this test', () => {
-    expect([...CAPABILITY_CONSTANTS].sort()).toEqual(
+    expect<unknown>([...CAPABILITY_CONSTANTS].sort()).toEqual(
       [
         'LINE_LOOP',
         'TRIANGLE_FAN',

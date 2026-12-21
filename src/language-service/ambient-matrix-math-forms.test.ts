@@ -215,7 +215,7 @@ describe('the generated builtin overloads', () => {
         new RegExp(`^declare function ${name}[<(]`).test(line),
       );
       const generated = generatedOverloads().get(name)!;
-      expect(declared.slice(0, generated.length), name).toEqual(generated);
+      expect<unknown>(declared.slice(0, generated.length), name).toEqual(generated);
       expect(declared.length, name).toBeGreaterThan(0);
     }
   });

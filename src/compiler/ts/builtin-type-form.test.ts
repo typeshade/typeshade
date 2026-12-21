@@ -47,8 +47,8 @@ const hover = (source: string, needle: string): string => {
   return h?.contents ?? '';
 };
 const bothSay = (source: string, expected: readonly Said[]): void => {
-  expect(compilerSays(source)).toEqual(expected);
-  expect(editorSays(source)).toEqual(expected);
+  expect<unknown>(compilerSays(source)).toEqual(expected);
+  expect<unknown>(editorSays(source)).toEqual(expected);
 };
 
 const SHORT = `"use typeshade";

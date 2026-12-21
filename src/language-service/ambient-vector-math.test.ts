@@ -244,7 +244,7 @@ describe('mix blend factors the GPU compilers refuse (#57)', () => {
   };
   for (const [name, [body, expected]] of Object.entries(reported)) {
     it(`${name}: TS8036 on the factor`, () => {
-      expect(diagnosticsOf(body)).toEqual(expected);
+      expect<unknown>(diagnosticsOf(body)).toEqual(expected);
     });
   }
 });

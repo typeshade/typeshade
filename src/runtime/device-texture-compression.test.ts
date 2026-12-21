@@ -52,7 +52,7 @@ describe('device.textureCompression', () => {
     [['texture-compression-bc-sliced-3d'], []],
   ])('on a host GPUDevice made with %j, it is %j', async (features, held) => {
     const device = await gpuDevice(features).open();
-    expect(device.textureCompression).toEqual(held);
+    expect<unknown>(device.textureCompression).toEqual(held);
     expect(Object.isFrozen(device.textureCompression)).toBe(true);
     await device.dispose();
   });
@@ -67,7 +67,7 @@ describe('device.textureCompression', () => {
     [COMPRESSION_EXTENSIONS, ['bc', 'etc2', 'astc']],
   ])('on a WebGL2 context with the extensions %j, it is %j', async (names, held) => {
     const device = await glDevice(names).open();
-    expect(device.textureCompression).toEqual(held);
+    expect<unknown>(device.textureCompression).toEqual(held);
     await device.dispose();
   });
 
@@ -119,7 +119,7 @@ describe('the device the runtime requests asks for the compression features of i
       f.startsWith('texture-compression'),
     );
     expect([...features].sort()).toEqual([...asked].sort());
-    expect(device.textureCompression).toEqual(held);
+    expect<unknown>(device.textureCompression).toEqual(held);
     await device.dispose();
   });
 

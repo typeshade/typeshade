@@ -1037,7 +1037,7 @@ describe('each check sees a failure', () => {
       'the real declarations document Frame.encoder',
     ).toBe(true);
     for (const { hatch, file, anchor } of DECLARED_HATCHES) {
-      expect(ESCAPE_HATCHES, `${hatch} is not an escape hatch`).toContain(hatch);
+      expect<unknown>(ESCAPE_HATCHES, `${hatch} is not an escape hatch`).toContain(hatch);
       const doctored = HATCH_FILES.map((name, i) =>
         name === file ? withoutMarkerBefore(texts[i]!, anchor) : texts[i]!,
       );

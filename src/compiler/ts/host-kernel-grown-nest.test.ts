@@ -189,11 +189,11 @@ describe('a push in a nested loop or under a top-level branch (change 0114, A12 
       inclusive: false,
       step: 1,
     });
-    expect(madeOf(k.get('square')!)!.capacity).toEqual([
+    expect<unknown>(madeOf(k.get('square')!)!.capacity).toEqual([
       { ...loop('square', '0'), pushes: 1 },
       { ...loop('square', '1'), pushes: 1, inner: [loop('square', '1_0')] },
     ]);
-    expect(madeOf(k.get('deep')!)!.capacity).toEqual([
+    expect<unknown>(madeOf(k.get('deep')!)!.capacity).toEqual([
       { ...loop('deep', '0'), pushes: 1, inner: [loop('deep', '0_0')] },
       { ...loop('deep', '1'), pushes: 1, inner: [loop('deep', '1_0'), loop('deep', '1_1')] },
     ]);

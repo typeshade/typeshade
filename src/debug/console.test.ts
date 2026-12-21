@@ -138,7 +138,7 @@ interface Color {
 }`;
     const expected: ConsoleEvent[] = [];
     compile(src, { consoleSink: (e) => expected.push(e) }).eval('t', [[5, 0, 0]]);
-    expect(expected[0]!.args).toEqual([
+    expect<unknown>(expected[0]!.args).toEqual([
       [
         [1, 2],
         [3, 5],

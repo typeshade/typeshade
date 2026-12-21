@@ -161,7 +161,7 @@ describe('the IR tables of the atomics and barriers are the rows of core.def (00
           return [r.name, { arity: r.params.length, returns }];
         }),
     );
-    expect({ ...ATOMIC_INTRINSICS }).toEqual(fromRows);
+    expect<unknown>({ ...ATOMIC_INTRINSICS }).toEqual(fromRows);
   });
 
   it('lists every row that takes nothing and returns nothing as a barrier', () => {

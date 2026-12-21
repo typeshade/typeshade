@@ -302,7 +302,7 @@ describe('engine against engine: explog.gate.json', () => {
   });
 
   it('this engine makes the inputs and the results that the file hashes', () => {
-    expect(caseRows(CASES, sha256)).toEqual(file.rows);
+    expect<unknown>(caseRows(CASES, sha256)).toEqual(file.rows);
   });
 
   it('sees a wrong routine: one result of log with its last bit changed is reported', () => {

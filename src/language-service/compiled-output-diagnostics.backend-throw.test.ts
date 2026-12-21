@@ -30,7 +30,7 @@ describe('compiled output of a module whose emit throws', () => {
     for (const target of TARGETS) {
       const output = service.getCompiledOutput(FILE, target)!;
       expect(output.text).toBe('');
-      expect(
+      expect<unknown>(
         output.diagnostics.map((d) => ({
           code: d.code,
           message: d.message,

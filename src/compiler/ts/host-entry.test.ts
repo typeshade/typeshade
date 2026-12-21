@@ -235,7 +235,7 @@ describe('the host view of an entry', () => {
       bucket!.push(`TS${d.code}`);
     }
     cases.forEach(([name, , want], i) => {
-      expect(errors.get(files[i]!), name).toEqual(want);
+      expect<unknown>(errors.get(files[i]!), name).toEqual(want);
     });
   });
 });
@@ -723,8 +723,8 @@ declare const shape: storage<array<u32>, "read_write">;
       bucket!.push(`TS${d.code}`);
     }
     cases.forEach(([count, want], i) => {
-      expect(errors.get(files[i]!), count).toEqual(want);
-      expect(edited(host(count)), count).toEqual(want);
+      expect<unknown>(errors.get(files[i]!), count).toEqual(want);
+      expect<unknown>(edited(host(count)), count).toEqual(want);
     });
     text = host('{ indirect: counts, offset: 3 }');
     const info = editor.getQuickInfoAtPosition(app, text.indexOf('mark({') + 1);

@@ -21,8 +21,8 @@ const editorOf = (src: string): string[] => {
 };
 
 const both = (src: string, expected: readonly string[]): void => {
-  expect(compilerOf(src), 'compile()').toEqual(expected);
-  expect(editorOf(src), 'the editor').toEqual(expected);
+  expect<unknown>(compilerOf(src), 'compile()').toEqual(expected);
+  expect<unknown>(editorOf(src), 'the editor').toEqual(expected);
 };
 
 const M = TS_CODES.MATH_ARGUMENT;

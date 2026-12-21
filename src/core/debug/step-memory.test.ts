@@ -52,7 +52,7 @@ describe('a phased dispatch keeps what a pass undoes and redoes apart from what 
   });
 
   it('writes a matrix column of storage memory', () => {
-    expect(
+    expect<unknown>(
       phased('writesColumn', {
         mats: [
           [0, 0, 0, 0],

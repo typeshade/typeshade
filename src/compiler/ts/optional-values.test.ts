@@ -43,9 +43,9 @@ function bothAccept(source: string): ReturnType<typeof compile> {
 }
 
 function bothRefuse(source: string, sentences: readonly string[]): void {
-  expect(errorsOf(source)).toEqual(sentences);
+  expect<unknown>(errorsOf(source)).toEqual(sentences);
   const editor = editorOf(source);
-  expect(editorCompilerSentences(source)).toEqual(sentences);
+  expect<unknown>(editorCompilerSentences(source)).toEqual(sentences);
   expect(editor.filter((d) => /^typescript (18048|2532) /.test(d))).toEqual([]);
 }
 
@@ -990,7 +990,7 @@ export function count(xs: array<f32 | undefined, 3>): i32 { let n: i32 = 0; for 
     expect(emitModuleAt(r.module, 'O1')).toContain('select(0.0, xs[i].value, xs[i].present)');
     expect(r.wgsl).not.toMatch(/_flow\d+_arg\[/);
     const run = cpu(r);
-    expect(run('fill', 1)).toEqual([present(1), absent(0), present(2)]);
+    expect<unknown>(run('fill', 1)).toEqual([present(1), absent(0), present(2)]);
     const xs = [present(1), absent(0), present(2)] as unknown as CpuValue;
     expect(run('sum', xs)).toBe(3);
     expect(run('count', xs)).toBe(2);

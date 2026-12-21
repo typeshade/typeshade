@@ -217,8 +217,8 @@ describe('instrument check', () => {
     }
     const kindsWith = (refused: boolean): MutationKind[] =>
       MUTATION_KINDS.filter((kind) => outcomes.get(kind)?.has(refused));
-    expect(kindsWith(true)).toEqual(REFUSED_KINDS);
-    expect(kindsWith(false)).toEqual(ACCEPTED_KINDS);
+    expect<unknown>(kindsWith(true)).toEqual(REFUSED_KINDS);
+    expect<unknown>(kindsWith(false)).toEqual(ACCEPTED_KINDS);
   });
 
   it('every seed source is valid for the compiler, and the inline ones for the editor too', () => {

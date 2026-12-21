@@ -10,7 +10,7 @@ function paired(source: string) {
   const compiled = compile(source, { fileName: FILE });
   const service = createTypeshadeLanguageService();
   service.openDocument(FILE, source);
-  expect(
+  expect<unknown>(
     service.getDiagnostics(FILE).map(({ code, message, severity, span }) => ({
       code,
       message,

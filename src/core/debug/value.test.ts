@@ -139,7 +139,7 @@ describe('zeroValueOf descends where the evaluator’s does not', () => {
   });
 
   it('fills a sized array, element by element', () => {
-    expect(zeroValueOf(arrayT(vec2fT, 3), structs)).toEqual([
+    expect<unknown>(zeroValueOf(arrayT(vec2fT, 3), structs)).toEqual([
       [0, 0],
       [0, 0],
       [0, 0],
@@ -273,7 +273,7 @@ describe('coerceValue fills a struct wherever one sits', () => {
     const given: CpuValue = [{ pos: [1, 2, 3] }, { pos: [4, 5, 6], gain: 2 }] as never;
     expect(shapeError(given, arrayT(lightT, 2), withLight)).toBeUndefined();
     const out = coerceValue(given, arrayT(lightT, 2), withLight);
-    expect(out).toEqual([
+    expect<unknown>(out).toEqual([
       { pos: [1, 2, 3], gain: 0 },
       { pos: [4, 5, 6], gain: 2 },
     ]);

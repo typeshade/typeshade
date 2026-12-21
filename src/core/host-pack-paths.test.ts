@@ -224,9 +224,9 @@ describe('a struct array that is taken packs to the bytes of its layout and read
     expect(byteSize(PARTICLES, xs, '')).toBe(5 * 32);
     const f = new Float32Array(bytes);
     xs.forEach((p, i) => {
-      expect([...f.subarray(i * 8, i * 8 + 3)]).toEqual(p.pos);
-      expect([...f.subarray(i * 8 + 4, i * 8 + 7)]).toEqual(p.vel);
-      expect(f[i * 8 + 7]).toBe(p.life);
+      expect<unknown>([...f.subarray(i * 8, i * 8 + 3)]).toEqual(p.pos);
+      expect<unknown>([...f.subarray(i * 8 + 4, i * 8 + 7)]).toEqual(p.vel);
+      expect<unknown>(f[i * 8 + 7]).toBe(p.life);
     });
     const blank = Array.from({ length: 5 }, () => ({
       pos: undefined,

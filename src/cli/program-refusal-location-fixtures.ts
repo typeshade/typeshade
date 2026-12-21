@@ -46,7 +46,7 @@ export const bothSay = (
   const distinct = new Map<string, Said>();
   for (const name of Object.keys(files)) {
     const want = expected[name] ?? [];
-    expect(compilerSays(files, name), `compile(${short(name)})`).toEqual(want);
+    expect<unknown>(compilerSays(files, name), `compile(${short(name)})`).toEqual(want);
     expect(editorSays(service, files, name), `getDiagnostics(${short(name)})`).toEqual(
       want.filter((d) => d.file === short(name)),
     );

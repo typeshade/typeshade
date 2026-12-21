@@ -210,7 +210,10 @@ describe('an index and a swizzle, as each layer answers them (Rule 12.7)', () =>
 
   for (const row of rows) {
     it(row.what, () => {
-      expect(layers(row.body)).toEqual({ typescript: row.typescript, compiler: row.compiler });
+      expect<unknown>(layers(row.body)).toEqual({
+        typescript: row.typescript,
+        compiler: row.compiler,
+      });
     });
   }
 });

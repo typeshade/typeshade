@@ -92,7 +92,7 @@ describe('variantFamily — the matrix', () => {
 describe('variantFamily.emit — preprocessor-free, one source per key', () => {
   it('WGSL: N distinct sources, none containing a preprocessor directive', () => {
     const out = family.emit('wgsl');
-    expect([...out.keys()]).toEqual(family.keys);
+    expect<unknown>([...out.keys()]).toEqual(family.keys);
     for (const src of out.values()) {
       expect(src).not.toContain('#if');
       expect(src).not.toContain('#define');

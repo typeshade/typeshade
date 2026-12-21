@@ -14,7 +14,9 @@ const OVERLOAD_ERROR = 'typescript 2769';
 
 export const codedPlus2769 = (src: string) => {
   const halves = bothHalves(src);
-  expect(halves.editor.filter((line) => !line.startsWith(OVERLOAD_ERROR))).toEqual(halves.compiler);
+  expect<unknown>(halves.editor.filter((line) => !line.startsWith(OVERLOAD_ERROR))).toEqual(
+    halves.compiler,
+  );
   expect(halves.editor.filter((line) => line.startsWith(OVERLOAD_ERROR))).toHaveLength(1);
   return halves.compiler.map((line) => line.replace(/^typeshade /, ''));
 };

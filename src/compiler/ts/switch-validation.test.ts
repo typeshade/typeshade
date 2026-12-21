@@ -12,7 +12,7 @@ function check(body: string) {
     .map((d) => ({ code: d.code, message: d.message }));
   const service = createTypeshadeLanguageService();
   service.openDocument('switch.shade.ts', source);
-  expect(
+  expect<unknown>(
     service
       .getDiagnostics('switch.shade.ts')
       .filter((d) => d.severity === 'error')

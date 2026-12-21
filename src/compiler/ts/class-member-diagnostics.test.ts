@@ -24,7 +24,7 @@ function paired(source: string, files: Readonly<Record<string, string>> = {}) {
   for (const [file, text] of Object.entries(documents)) service.openDocument(file, text);
   try {
     for (const file of Object.keys(documents)) {
-      expect(
+      expect<unknown>(
         service.getDiagnostics(file).map(({ code, message, span }) => ({ code, message, ...span })),
       ).toEqual(
         result.diagnostics

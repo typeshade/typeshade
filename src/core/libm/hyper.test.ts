@@ -237,7 +237,7 @@ describe('engine against engine: hyper.gate.json', () => {
   });
 
   it('this engine makes the inputs and the results that the file hashes', () => {
-    expect(caseRows(CASES, sha256)).toEqual(file.rows);
+    expect<unknown>(caseRows(CASES, sha256)).toEqual(file.rows);
   });
 
   it('no set but the edge values holds a NaN result past 1 in 200', () => {

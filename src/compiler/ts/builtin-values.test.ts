@@ -59,7 +59,7 @@ describe('an extension-gated built-in value derives its enable, its host feature
       expect(c.wgsl).toContain(directive);
       expect(c.wgsl!.indexOf(directive)).toBeLessThan(c.wgsl!.indexOf('fn '));
       const r = reflect(c.module);
-      expect(r.requiredFeatures).toContain(cap);
+      expect<unknown>(r.requiredFeatures).toContain(cap);
       expect(hostFeaturesFor(wgslBackend, r.requiredFeatures)).toContain(hostFeature);
       if (cap === 'subgroups') expect(emitGlslModule(c.module, 'fragment')).toContain('0u');
       else expect(() => emitGlslModule(c.module, 'fragment')).toThrow(new RegExp(cap));

@@ -116,7 +116,7 @@ describe('C4: each example runs twice on the CPU tier, equal and finite', () => 
     const ran = first as Exclude<typeof first, string>;
     expect(Object.keys(ran).length).toBeGreaterThan(0);
     expect(nonFinite(ran)).toEqual([]);
-    expect(await runExtras(entry)).toEqual(entry.extras);
+    expect<unknown>(await runExtras(entry)).toEqual(entry.extras);
     if (entry.check !== undefined) expect(await runCheck(entry.check, ran, 'cpu')).toBeUndefined();
   });
 

@@ -66,7 +66,7 @@ const created = (device: RhiDevice, format: string): void => {
 
 describe('the formats of the WebGL2 backend', () => {
   it.each(SUPPORTED)('%s is a %s texel of %s', (format, kind, internal) => {
-    expect(textureKindOf(format)).toBe(kind);
+    expect<unknown>(textureKindOf(format)).toBe(kind);
     const { device, calls } = make();
     created(device, format);
     expect(calls).toContain(`texStorage2D(TEXTURE_2D,1,${internal},3,2)`);

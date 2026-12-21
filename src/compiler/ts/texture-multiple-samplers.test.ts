@@ -39,7 +39,7 @@ function checked(source: string) {
   ls.closeDocument(URI);
   const report = checkDocuments([{ uri: URI, path: URI, text: source }]);
   expect(report.errors).toBe(0);
-  expect(report.diagnostics.map((d) => [d.code, d.message])).toEqual(
+  expect<unknown>(report.diagnostics.map((d) => [d.code, d.message])).toEqual(
     c.diagnostics.map((d) => [d.code, d.message]),
   );
   return { c, pane, report };
@@ -74,7 +74,7 @@ describe('GLSL refuses two samplers for one texture', () => {
         fileName: URI,
       },
     ]);
-    expect(
+    expect<unknown>(
       pane?.diagnostics.map(({ code, message, severity, span }) => ({
         code,
         message,

@@ -224,7 +224,7 @@ describe('engine against engine: trig.gate.json', () => {
   });
 
   it('this engine makes the inputs and the results that the file hashes', () => {
-    expect(libmGateRows(TRIG, sha256)).toEqual(file.rows);
+    expect<unknown>(libmGateRows(TRIG, sha256)).toEqual(file.rows);
   });
 
   it('only a NaN or an infinite operand gives a NaN result', () => {
