@@ -26,14 +26,14 @@ const helpAt = (needle: string) =>
 describe('the hover and signature help of a call of a packing function', () => {
   it('shows the texts of the form of pack4x8unorm', () => {
     expect(tagLines(halves.hover('pack4x8unorm(c'))).toEqual([
-      '*@param* `e` — The four `f32` values to pack, each in [0, 1]. A value outside that range is clamped. Component 0 goes to the low byte.',
+      '*@param* `e` — The four `f32` values to pack, each in [0, 1]. A value outside that range is clamped. Each value is rounded to the nearest step. Component 0 goes to the low byte.',
       '*@returns* — A `u32` that holds the four values as unsigned normalized bytes. Component 0 is in the low byte.',
     ]);
   });
 
   it('shows the texts of the form of unpack4xI8', () => {
     expect(tagLines(halves.hover('unpack4xI8(pack'))).toEqual([
-      '*@param* `e` — The word to unpack. Each of its four bytes is read as a signed integer.',
+      '*@param* `e` — The `u32` to unpack. Each of its four bytes is read as a signed integer.',
       '*@returns* — A `vec4i`. Each component is a byte of `e`, sign-extended. Component 0 comes from the low byte.',
     ]);
   });
@@ -43,7 +43,7 @@ describe('the hover and signature help of a call of a packing function', () => {
     const item = help?.signatures[help.activeSignature ?? 0];
     expect(item?.label).toBe('pack4x8unorm(e: vec4): u32');
     expect(item?.parameters.map((p) => p.documentation)).toEqual([
-      'The four `f32` values to pack, each in [0, 1]. A value outside that range is clamped. Component 0 goes to the low byte.',
+      'The four `f32` values to pack, each in [0, 1]. A value outside that range is clamped. Each value is rounded to the nearest step. Component 0 goes to the low byte.',
     ]);
   });
 });
