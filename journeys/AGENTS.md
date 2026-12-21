@@ -10,7 +10,7 @@ User journeys: programs written the way a TypeScript developer writes them, chec
 ## Structure
 
 - A folder with no `_` prefix is one journey. It holds `journey.mjs`, which default-exports a descriptor, and its `.shade.ts` sources.
-- A folder with a `_` prefix is a harness, not a journey: `journeys/_host-import`, `journeys/_project-init`, `journeys/_console-variants`, `journeys/_shade-package`.
+- A folder with a `_` prefix is a harness, not a journey: `journeys/_host-import`, `journeys/_project-init`, `journeys/_console-variants`, `journeys/_shade-package`, `journeys/_browser-compile`.
 - `journeys/_harness.mjs` runs every journey. It imports nothing but `typeshade`.
 - `journeys/_bench.mjs` is a benchmark helper with a `journeys/_bench.d.mts` sidecar. Several `scripts/bench-*` files import it.
 - `journeys/engine-boundary.mjs` holds `WEBGPU_CALL` and `engineOffence`.
