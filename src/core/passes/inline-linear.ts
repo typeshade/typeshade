@@ -165,6 +165,7 @@ function isInlinable(m: ModuleDecl, f: FuncDecl, requireMultiStatement: boolean)
   const lb = liftableBody(f);
   if (lb === undefined) return false;
   if (requireMultiStatement !== lb.prelude.length > 0) return false;
+  if (requireMultiStatement && f.params.some((p) => p.mode === 'inout')) return false;
   if (exprCallsName(lb.ret, f.name) || lb.prelude.some((s) => stmtDeepCallsName(s, f.name)))
     return false;
   if (!moduleCallsName(m, f.name)) return false;
