@@ -28,6 +28,17 @@ describe('issue 2384: an untyped parameter carries the origin of its arguments (
     );
   });
 
+  it('refuses a method parameter typed by its class type parameter in both halves', () => {
+    bothRefuse(
+      program(
+        'class K<T> { id(x: T) { return x; } }',
+        'const k = new K<u32>(); const acc = k.id(3000000000 | 0);',
+      ),
+      'TS8003',
+      WRAPS('acc', 'const acc: u32 = k.id(3000000000 | 0)'),
+    );
+  });
+
   it('refuses a use inside the callee in both halves', () => {
     bothRefuse(
       program('function k(x) { return f32(x); }', 'const acc = k(3000000000 | 0);'),
