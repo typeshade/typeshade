@@ -1,6 +1,7 @@
 import type { FormTexts } from '../types.js';
 
-const BINS = 'The atomic to update, such as `bins[i]`. It lives in a `read_write` storage binding.';
+const BINS =
+  'The atomic to update, such as `bins[i]`. It lives in a `workgroup<atomic<T>>` variable or in a `read_write` storage binding.';
 const PAIR =
   'The `atomic<vec2u>` to update, such as `vis[i]`. It lives in a `read_write` storage binding.';
 const ELEMENT = {
@@ -72,7 +73,9 @@ export const ATOMIC_FORM_TEXTS: FormTexts = {
   },
   [key('atomicLoad', '', ' -> T')]: {
     typeParams: ELEMENT,
-    params: ['The atomic to read, such as `bins[i]`. It lives in a `read_write` storage binding.'],
+    params: [
+      'The atomic to read, such as `bins[i]`. It lives in a `workgroup<atomic<T>>` variable or in a `read_write` storage binding.',
+    ],
     returns: 'The value of `location`, of its element type.',
   },
   [key('atomicStore', ', T', '')]: {
@@ -87,7 +90,7 @@ export const ATOMIC_FORM_TEXTS: FormTexts = {
       'The value to store in `location` when it holds `compare`. Its type is the element type of `location`.',
     ],
     returns:
-      'A struct. Its field `old_value` is the value that `location` held before the call. Its field `exchanged` is true when `value` was stored.',
+      'A struct. Its field `old_value` is the value that `location` held before the call. Its field `exchanged` is true when `value` was stored. The store can fail even when `location` holds `compare`; read `exchanged`.',
   },
   'fn atomicStoreMax(ptr<storage, atomic<vec2<u32>>, read_write>, vec2<u32>)': {
     params: [

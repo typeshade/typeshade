@@ -3,6 +3,7 @@ import type { CoreDefRow } from '../core/builtins/coredef-types.js';
 import { SHADE_DTS } from '../language-service/ambient.js';
 import {
   flatSignature,
+  type DeclaredTypeParameter,
   parseFunctionSignature,
 } from '../language-service/ambient/declared-function.js';
 import { generatedForms } from '../language-service/builtin-signatures.js';
@@ -22,6 +23,7 @@ export interface DeclaredForm {
   readonly doc: DeclaredDoc;
   readonly parameterTypes: readonly string[];
   readonly resultType: string;
+  readonly typeParameters: readonly DeclaredTypeParameter[];
   readonly row: CoreDefRow | undefined;
 }
 
@@ -50,6 +52,7 @@ export function declaredForms(text: string = SHADE_DTS): DeclaredForm[] {
       doc: docOfDeclaration(node),
       parameterTypes: types,
       resultType: parsed.result,
+      typeParameters: parsed.typeParameters,
       row,
     };
   });
