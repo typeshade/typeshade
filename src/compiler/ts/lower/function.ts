@@ -72,7 +72,8 @@ import {
   writtenFunctionOf,
 } from '../namespaces.js';
 import { logicalTypeKey as typeKey } from '../optional.js';
-import { isAsyncOrGenerator, isVarStatement, refusalWithin } from '../semantic.js';
+import { isVarStatement, refusalWithin } from '../semantic.js';
+import { isAsyncOrGenerator } from '../semantic/async-generator.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { spanOf } from '../span.js';
 import { stageCallOf, stageCallOfDeclaration, stageDeclarationOf } from '../stage-call.js';
