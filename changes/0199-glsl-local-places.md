@@ -17,16 +17,22 @@ downstream: []
 
 **Document control**
 
-| Field                         | Record                                                                                                                                                                                                                                                                                                               |
-| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Proposal 0199, `status: draft`. The front matter is the identity and lifecycle authority.                                                                                                                                                                                                                            |
-| Date and attribution          | Authored 2026-12-21, UTC, by a Claude Code agent (a child session of the orchestrating session). The date is the authorship date, not an approval date.                                                                                                                                                              |
-| Request source                | Issue [#2358](https://github.com/typeshade/typeshade/issues/2358), item 2, filed by the owner on 2026-12-21: an array field in a class makes the first ANGLE D3D11 link 5 to 8 times slower than a local array (13.5 to 15.9 s against 1.8 to 2.0 s).                                                                |
-| Applicability / effectivity   | `docs/language-design.md` (Rule 8.28), `reqs/` (its item), `docs/use-typeshade-surface.md` §26 and §70, the GLSL ES 3.00 lowering (`src/core/backends/glsl/`), and the GLSL golden snapshots. WGSL, the CPU tiers, the exports, the diagnostic codes and the examples do not change. No release version is assigned. |
-| Review baseline               | `main` at `c97c081d98ccdba947351097fc3d6b114de91dd8` (2026-12-21).                                                                                                                                                                                                                                                   |
-| Review and revision authority | No pull request is assigned when this file is written. Git records the revisions of this file. The merge of its pull request with `status: accepted` records the decision. Pull request [#2362](https://github.com/typeshade/typeshade/pull/2362) removes a different copy (LICM) under Rule 8.28 with no proposal.  |
+| Field                         | Record                                                                                                                                                                                                                                                                                                                                             |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Identity and status           | Proposal 0199, `status: draft`. The front matter is the identity and lifecycle authority.                                                                                                                                                                                                                                                          |
+| Date and attribution          | Authored 2026-12-21, UTC, by a Claude Code agent (a child session of the orchestrating session). The date is the authorship date, not an approval date.                                                                                                                                                                                            |
+| Request source                | Issue [#2358](https://github.com/typeshade/typeshade/issues/2358), item 2, filed by the owner on 2026-12-21: an array field in a class makes the first ANGLE D3D11 link 5 to 8 times slower than a local array (13.5 to 15.9 s against 1.8 to 2.0 s). The issue is the motivation. It is not the claim of this proposal (What changes, The claim). |
+| Applicability / effectivity   | `docs/language-design.md` (Rule 8.28), `reqs/` (its item), `docs/use-typeshade-surface.md` §26 and §70, the GLSL ES 3.00 lowering (`src/core/backends/glsl/`), and the GLSL golden snapshots. WGSL, the CPU tiers, the exports, the diagnostic codes and the examples do not change. No release version is assigned.                               |
+| Review baseline               | `main` at `c97c081d98ccdba947351097fc3d6b114de91dd8` (2026-12-21).                                                                                                                                                                                                                                                                                 |
+| Review and revision authority | No pull request is assigned when this file is written. Git records the revisions of this file. The merge of its pull request with `status: accepted` records the decision. Pull request [#2362](https://github.com/typeshade/typeshade/pull/2362) removes a different copy (LICM) under Rule 8.28 with no proposal.                                |
 
 ## What changes
+
+**The claim.** This proposal removes copies. On GLSL ES 3.00, a call no longer copies a whole
+struct or a whole fixed-size array that is a local passed to a helper. The exemption of Rule 8.28
+for a local is removed, so the GLSL structure matches the WGSL structure (OD-11, OD-15, Rule
+8.28). The proposal makes no claim of speed. Each statement about speed or link time in this file
+is labelled as unmeasured. The owner decided this claim on 2026-12-21 (Owner's decisions).
 
 **Fact.** Rule 8.28 says: "A call must not copy a struct or a fixed-size array that its callee
 only reads when the argument is a place: a `let` local, …". It then exempts one case: "A local
@@ -122,9 +128,10 @@ void main() {
 
 ## Why
 
-**Fact.** Issue #2358 measured three forms of one set of coverage slots in a fragment shader of
+**Fact (the motivation, as reported in issue #2358).** Issue #2358 measured three forms of one set of coverage slots in a fragment shader of
 about 45,000 GLSL characters with 11 loops, on Windows 11, Chrome, ANGLE D3D11: one local per
-slot, 2.5 to 2.7 s; a local array, 1.8 to 2.0 s; an array field of a class, 13.5 to 15.9 s.
+slot, 2.5 to 2.7 s; a local array, 1.8 to 2.0 s; an array field of a class, 13.5 to 15.9 s. This file did not repeat the measurement. The
+measurement does not gate this proposal, because the proposal claims a copy removal and no speed.
 
 **Fact.** A representative program (a class with an `array<f32, 16>` field, helpers that read it,
 write it and return it, called in loops) emits these copies on GLSL ES 3.00 at `c97c081d`. Each
@@ -140,12 +147,16 @@ one moves the whole array:
 The same program on WGSL has none of them. Pull request #2362 removes the first row under Rule
 8.28 with no proposal. Rows 2 and 3 are the exemption that this proposal removes. Row 4 needs its own proposal.
 
-**Inference.** FXC, which ANGLE D3D11 uses, inlines every function. An array that a function
+**Inference (unmeasured).** FXC, which ANGLE D3D11 uses, inlines every function. An array that a function
 indexes at a run-time index lives in an indexable temporary register file (`x#[]`). A copy of
 such an array is one move for each element, and the moves of a copy in and out cannot be
 removed when the array is indexed at a run-time index. The longer link time of the class form is
 consistent with this, and the local array form has no call copies at all. This is an inference,
-not a measurement: this proposal was written on Linux, with no ANGLE D3D11.
+not a measurement: this proposal was written on Linux, with no ANGLE D3D11. The inference explains
+the motivation. It does not gate the proposal.
+
+**Not claimed.** This proposal does not claim a shorter link time, a faster draw or a smaller
+emit. The module-scope form was never measured on ANGLE D3D11 (Open risk below).
 
 **Fact.** GLSL ES 3.00 forbids recursion, also static recursion (GLSL ES 3.00 specification,
 §6.1). A function therefore has at most one activation at a time, and one module-scope variable
@@ -160,32 +171,41 @@ before. A module-scope variable of a vertex or fragment shader is private to its
   wrong image (#2358, item 1).
 - Take the struct apart into one parameter for each field (OD-9). An array field is still one
   parameter that GLSL copies, so the array copy remains.
-- Keep the copy and leave it to the driver. The measurement of the issue shows that ANGLE D3D11
-  does not remove it.
+- Keep the copy and leave it to the driver. The measurement of the issue, as reported, shows that
+  ANGLE D3D11 does not remove it.
 
 **Cost (estimate).** The route clones a callee for each place that its calls use, as it does for
 module variables today, and it clones the whole subtree of callees that receive the place, in
 the rounds of `glsl-global-places.ts`. A helper called with ten different locals is emitted ten
-times, and so is each helper it hands the place to. FXC
-inlines every call anyway, so the size after inlining does not grow, but the GLSL text does.
-The implementation measures the emit size of the GLSL goldens before and after and records it.
+times, and so is each helper it hands the place to. If FXC
+inlines every call, as the inference above says, the size after inlining does not grow, but the
+GLSL text does (inference, unmeasured). The implementation measures the emit size of the GLSL goldens before and after and records it.
 
 **Risk: purity.** `lowerGlobalPlaceArguments` runs before `lowerForBackend` (function
 specialization and inlining, call restructuring, LICM, CSE) in
 `src/core/backends/glsl/lowering.ts`. A helper that wrote only locals would then write a module
 variable (`fnWrites` in `src/core/passes/effects.ts`). The passes keyed on effects then stop: a
 call that wrote nothing was fused, and the same call that writes a module variable is not. That
-can cost the link time that this proposal saves. The implementation does one of these, and
+can cost the optimizer's work on these calls, and it can change the unmeasured link time. The implementation does one of these, and
 records which:
 
 1. `effects.ts` reads a moved variable as private to the function that owns it.
 2. The move and the place specialization run after the optimizer.
 
-**Unknown: the speed of the module-scope form.** Issue #2358 measured a local array (fast) and an
-array field passed to helpers (slow). Nobody measured a module-scope array that helpers index by
-name (an HLSL `static` array after ANGLE). Before the implementation merges, the `Acc_add_acc`
-form that a module variable emits today is measured on ANGLE D3D11 against the three forms of
-the issue. If it is not faster than the array field, this proposal is withdrawn.
+**Open risk: the D3D11 link time of the module-scope form is not measured.** Issue #2358
+measured a local array (fast) and an array field passed to helpers (slow). Nobody measured a
+module-scope array that helpers index by name (an HLSL `static` array after ANGLE). The module-scope
+form can link slower or faster than the form it replaces. The owner declined the measurement on the
+owner's PC on 2026-12-21 ("측정 거부합니다"). The owner accepted this risk by the decision of
+2026-12-21 (Owner's decisions). The proposal is not withdrawn on this risk.
+
+To measure it later, follow these steps on Windows with Chrome on ANGLE D3D11:
+
+1. Build the fragment shader of issue #2358 with the array field form and with the module-scope form.
+2. Load each form in a new page, so that the first link is measured.
+3. Record the link time of each form, with three or more runs for each form.
+
+A later measurement that shows a regression opens a new change. It does not reopen this one.
 
 ## Owner's decisions
 
@@ -196,6 +216,15 @@ the issue. If it is not faster than the array field, this proposal is withdrawn.
   scope in the emit.
 - OD-11: a cost that only the WebGL2 tier pays is the compiler's work to close.
 - OD-15: the WebGL2 tier reaches parity with WebGPU, which has no such copy.
+
+### Decisions of the owner
+
+- 2026-12-21. The proposal could not claim an improvement: its only stated benefit was the ANGLE
+  D3D11 link time, and the module-scope form was never measured. The owner declined a measurement
+  on the owner's PC: "측정 거부합니다". The agent asked whether to change the claim to copy removal.
+  The owner answered: "복사 제거로 주장 바꿔서 진행해주세요". English: change the claim to copy
+  removal and proceed. This file is rewritten for that claim. The owner accepted the unmeasured
+  D3D11 link time as an open risk.
 
 The proposal reverses no entry. It adds no author-facing name and no construct, and it changes no
 meaning: every program computes the values it computes today (OD-14 leaves it with the agent).
@@ -222,9 +251,11 @@ text of Rule 8.28, which describes an emit, and the compiler does all of the wor
 - Known: one lowering step in the GLSL backend, and the golden snapshots that hold a struct local
   passed to a helper.
 - Estimate: one pull request of about 300 lines of source and tests. Not measured.
-- Unknown: the change of emit size over the GLSL goldens, the speed of the module-scope form, and
-  the D3D11 link time. The link time
-  needs a measurement on Windows with ANGLE D3D11, which no CI runner has.
+- Unknown: the change of emit size over the GLSL goldens, and the choice of purity route (1 or 2).
+  The implementation measures the first and records the second.
+- Unknown and accepted: the D3D11 link time and the speed of the module-scope form. They need a
+  measurement on Windows with ANGLE D3D11, which no CI runner has. The owner declined that
+  measurement on 2026-12-21.
 
 ### Independent review record
 
@@ -238,10 +269,29 @@ first revision (`c977419b`). Findings and answers:
    implementation chooses from.
 3. Should-fix. The After text was not what the route emits (initializer, both stages). Fixed: the
    proposal declares the two new forms for a moved variable.
-4. Should-fix. The speed of the module-scope form is not measured. Fixed: recorded as the main
-   unknown, with a measurement before the implementation merges.
+4. Should-fix. The speed of the module-scope form is not measured. Answered by the owner's
+   decision of 2026-12-21: the owner declined the measurement and changed the claim to copy
+   removal. The speed is now an open risk that the owner accepted, and the proposal makes no
+   claim of speed.
 5. Nits (the wording of the exclusion, the one keep-copy route, `let a: Acc;`, the clone of the
    subtree). Fixed.
+
+Revision of 2026-12-21 (the claim changed to copy removal): no independent review has read this
+revision. A new independent review follows, and the status stays `draft` until it is recorded.
+
+### Acceptance criteria
+
+Each criterion is measurable in CI or on Linux. None needs ANGLE D3D11.
+
+1. Copy count. Count the whole-struct and whole-array copies in the GLSL of the representative
+   program (Why) and of the GLSL goldens, before and after. The target is no copy of a moved local
+   at a call. The count of each kind in the Why table, rows 2 and 3, goes to zero for a local.
+2. Emit size. Measure the emit size of the GLSL goldens before and after, and record both.
+3. Equivalence. The CPU oracle and the GLSL tier agree on the representative program and on the
+   goldens that the change touches, through the existing equivalence harness.
+4. Compile gate. The WebGL2 compile gate passes (Tint + WebGL2).
+5. Both halves. A test of a moved local reads `compile()` and the language service
+   (`bothTake` of `src/testing/both-halves.ts`).
 
 ### Approval and plan record
 
@@ -252,7 +302,8 @@ request with `status: accepted`, and the scope above.
 
 This record does not yet apply. Delivery will require the commits that implement it, the GLSL
 emit tests, the equivalence tests against the CPU oracle, the compile gate (Tint + WebGL2), the
-emit-size measurement and a statement of whether the D3D11 link time was measured.
+copy counts and the emit-size measurement of the acceptance criteria, and the statement
+"D3D11 link time: not measured (owner's decision 2026-12-21)".
 
 ## What it owes downstream
 
