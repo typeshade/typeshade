@@ -20,8 +20,8 @@ import {
 import { withoutKernelLoops } from './lower/kernel-methods.js';
 import type { Node, SourceFile } from 'typescript/ast';
 import { isFunctionDeclaration } from 'typescript/ast/is';
-import { withSourceUnit } from './program/compile-unit.js';
-import type { ParsedSource, SourceUnit } from './program/compile-unit.js';
+import { withSourceUnit, type ParsedSource, type SourceUnit } from './program/compile-unit.js';
+import { sourceOrNotInitialized } from './not-initialized-results.js';
 import { withTypeQueries } from './type-map/type-queries.js';
 import { giveHostNames } from './source-file/give-host-names.js';
 import type {
@@ -177,7 +177,7 @@ export function compileTsSource(
   source: string,
   options: CompileTsSourceOptions = {},
 ): CompileTsSourceResult {
-  return compileTsProgram(source, options).result;
+  return sourceOrNotInitialized(options.fileName, () => compileTsProgram(source, options).result);
 }
 
 const linkedCompiles = new WeakMap<CompileTsSourceResult, LinkedCompile>();

@@ -11,6 +11,8 @@ import { getReferences } from './references/references.js';
 import { prepareRename, rename } from './rename/rename.js';
 import { getSemanticTokens } from './semantic-tokens/semantic-tokens.js';
 import { DocumentAnalyses } from './service/document-analyses.js';
+import { notInitializedDiagnostic } from './service/not-initialized.js';
+import { unlessNotInitialized } from '../compiler/ts/program/not-initialized.js';
 
 import { readers } from './service/import-hooks.js';
 import { hoverProgramsOf } from './service/linking-programs.js';
@@ -67,7 +69,8 @@ export function createTypeshadeLanguageServiceWith(
   const merge = options.merge !== false;
   const { workspace } = session;
 
-  const run = <T>(use: (view: ProgramView) => T): T => request(session, use);
+  const run = <T>(use: (view: ProgramView) => T, absent: T): T =>
+    request(session, use, () => absent);
   const atPosition = <T>(
     uri: string,
     position: TypeshadePosition,
@@ -77,12 +80,14 @@ export function createTypeshadeLanguageServiceWith(
     run((view) => {
       const sourceFile = view.sourceFile(uri);
       return sourceFile === undefined ? absent : use(view, offsetAt(sourceFile.text, position));
-    });
+    }, absent);
   const textOf = (uri: string): string | undefined => {
     const known = normalizeSourcePath(uri);
-    return session
-      .plan()
-      .programTextOf(known === workspace.ambientLibUri ? AMBIENT_LIB_URI : known);
+    const programUri = known === workspace.ambientLibUri ? AMBIENT_LIB_URI : known;
+    return unlessNotInitialized(
+      () => session.plan().programTextOf(programUri),
+      () => undefined,
+    );
   };
 
   const inner: TypeshadeLanguageService = {
@@ -98,7 +103,11 @@ export function createTypeshadeLanguageServiceWith(
     },
     getDiagnostics: (uri) =>
       workspace.isOpen(uri)
-        ? run((view) => documentDiagnostics(view, session, analyses, uri, merge))
+        ? request(
+            session,
+            (view) => documentDiagnostics(view, session, analyses, uri, merge),
+            (error) => [notInitializedDiagnostic(uri, error)],
+          )
         : [],
     getCompletions: (uri, position) =>
       atPosition(uri, position, [], (view, offset) => getCompletions(view, uri, offset)),
@@ -125,7 +134,7 @@ export function createTypeshadeLanguageServiceWith(
       run((view) => {
         const entry = analyses.entryOf(uri);
         return entry === undefined ? [] : getDocumentSymbols(view, uri, entry.analysis);
-      }),
+      }, []),
     getSignatureHelp: (uri, position) =>
       atPosition(uri, position, undefined, (view, offset) =>
         getSignatureHelp(view, uri, offset, analyses.entryOf(uri)?.analysis),
@@ -138,10 +147,10 @@ export function createTypeshadeLanguageServiceWith(
       run((view) => {
         const entry = analyses.entryOf(uri);
         return entry === undefined ? [] : getSemanticTokens(view, uri, entry.analysis, range);
-      }),
+      }, []),
     getCompiledOutput: (uri, target) =>
       workspace.isOpen(uri)
-        ? run((view) => getCompiledOutput(view, session, analyses, uri, target, merge))
+        ? run((view) => getCompiledOutput(view, session, analyses, uri, target, merge), undefined)
         : undefined,
     positionAt(uri, offset) {
       const text = textOf(uri);
@@ -152,7 +161,12 @@ export function createTypeshadeLanguageServiceWith(
       return text === undefined ? 0 : offsetAt(text, position);
     },
   };
-  const service = projected(inner, (uri) => session.plan().projectionOf(normalizeSourcePath(uri)));
+  const service = projected(inner, (uri) =>
+    unlessNotInitialized(
+      () => session.plan().projectionOf(normalizeSourcePath(uri)),
+      () => undefined,
+    ),
+  );
   readers.set(service, workspace.importHooks);
   return service;
 }

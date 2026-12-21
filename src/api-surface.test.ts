@@ -120,6 +120,7 @@ const FLOOR: Readonly<Record<string, number>> = {
   './debug': 4,
   './emit-prod': 10,
   './vite': 2,
+  './wasm': 1,
   './runtime': 10,
   './emit': 1,
   './fuse': 3,

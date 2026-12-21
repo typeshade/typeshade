@@ -40,6 +40,7 @@
     "./fuse": "./src/fuse.ts",
     "./emit-prod": "./src/emit-prod.ts",
     "./vite": "./src/vite.ts",
+    "./wasm": "./src/wasm.ts",
     "./runtime": "./src/runtime.ts",
     "./runtime/internal": "./src/runtime-internal.ts",
     "./algorithms": {
@@ -133,8 +134,17 @@
   "dependencies": {
     "typescript": "7.1.2"
   },
+  "peerDependencies": {
+    "@typescript/typescript-wasip1-wasm": "7.1.2"
+  },
+  "peerDependenciesMeta": {
+    "@typescript/typescript-wasip1-wasm": {
+      "optional": true
+    }
+  },
   "devDependencies": {
     "@types/node": "^25.6.0",
+    "@typescript/typescript-wasip1-wasm": "7.1.2",
     "@webgpu/types": "0.1.74",
     "esbuild": "0.28.2",
     "playwright": "^1.59.1",

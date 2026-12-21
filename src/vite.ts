@@ -59,6 +59,7 @@ interface Compiled {
   readonly face: HostFace;
 }
 import { hostConsole } from './core/host-globals.js';
+import { WASM_PACKAGE } from './compiler/ts/program/compiler-host.js';
 
 interface NodeFs {
   readFileSync(path: string, encoding: 'utf8'): string;
@@ -124,8 +125,10 @@ export interface TypeshadeVitePlugin {
   readonly enforce: 'pre';
   /** Asks Vite to pre-bundle `typeshade/runtime`, `typeshade/runtime/internal` and
    *  `typeshade/fuse` together when `vite dev` starts. Generated modules and a late host import
-   *  can otherwise reveal a shared dependency after optimization and reload the page. */
-  config(): { optimizeDeps: { include: string[] } };
+   *  can otherwise reveal a shared dependency after optimization and reload the page. Keeps
+   *  `@typescript/typescript-wasip1-wasm` out of that step, so that `initCompiler()` of
+   *  `typeshade/wasm` finds `tsc.wasm` beside the package's module. */
+  config(): { optimizeDeps: { include: string[]; exclude: string[] } };
   /** Reads whether this is `vite dev` (`command: 'serve'`) and the project root. The root is
    *  required only with `originNamespace`; the command controls GPU console recording. */
   configResolved(config: { readonly command: string; readonly root?: string }): void;
@@ -204,6 +207,7 @@ export function typeshade(options: TypeshadeViteOptions = {}): TypeshadeVitePlug
       return {
         optimizeDeps: {
           include: ['typeshade/runtime', 'typeshade/runtime/internal', 'typeshade/fuse'],
+          exclude: [WASM_PACKAGE],
         },
       };
     },

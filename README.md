@@ -52,7 +52,7 @@ Install it from npm:
 npm install typeshade
 ```
 
-The tarball ships compiled ESM with type declarations, so `import { compile } from 'typeshade'` needs no TypeScript toolchain. Alongside them it ships the `.ts` sources the declaration maps point at, so "go to definition" lands on real source. The public subpaths are `typeshade`, `typeshade/compiler` (`compile()` and `reflect()` for a Node build script, with no DOM lib), `typeshade/dev`, `typeshade/debug`, `typeshade/compute`, `typeshade/emit-prod`, `typeshade/vite`, `typeshade/runtime` (the program runtime), `typeshade/emit` (its load-time emitter), `typeshade/fuse` (the scope that runs a chain of kernel calls as one plan), `typeshade/core/ir`, `typeshade/examples` and `typeshade/language-service`; `typeshade/runtime/internal` is what a module the Vite plugin generates imports, and is not API. `typescript` is a dependency of the package, pinned at `7.1.2` (change 0198), and npm installs it for you: `compile()` is a TypeScript front end, so the main entry needs it at run time. On Node it starts the native `tsc` process that the platform package `@typescript/typescript-<platform>` ships. The package does not read the `typescript` that your project installs, so your own TypeScript version, 5.9, 6.0 or 7.1, changes nothing `compile()` reads; it changes only how your `tsc` type-checks `shade.d.ts` and the declarations. `compile()` does not run under Bun 1.4.4 or 1.5.0, because the native transport fails there; run a build step that calls it under Node.
+The tarball ships compiled ESM with type declarations, so `import { compile } from 'typeshade'` needs no TypeScript toolchain. Alongside them it ships the `.ts` sources the declaration maps point at, so "go to definition" lands on real source. The public subpaths are `typeshade`, `typeshade/compiler` (`compile()` and `reflect()` for a Node build script, with no DOM lib), `typeshade/dev`, `typeshade/debug`, `typeshade/compute`, `typeshade/emit-prod`, `typeshade/vite`, `typeshade/wasm` (`initCompiler()`, which starts the compiler in a browser), `typeshade/runtime` (the program runtime), `typeshade/emit` (its load-time emitter), `typeshade/fuse` (the scope that runs a chain of kernel calls as one plan), `typeshade/core/ir`, `typeshade/examples` and `typeshade/language-service`; `typeshade/runtime/internal` is what a module the Vite plugin generates imports, and is not API. `typescript` is a dependency of the package, pinned at `7.1.2` (change 0198), and npm installs it for you: `compile()` is a TypeScript front end, so the main entry needs it at run time. On Node it starts the native `tsc` process that the platform package `@typescript/typescript-<platform>` ships. The package does not read the `typescript` that your project installs, so your own TypeScript version, 5.9, 6.0 or 7.1, changes nothing `compile()` reads; it changes only how your `tsc` type-checks `shade.d.ts` and the declarations. The native transport fails under Bun 1.4.4 and 1.5.0. Under Bun, and on Node without the platform package, `compile()` starts the TypeScript wasm build by itself at its first call, when `@typescript/typescript-wasip1-wasm` is installed at the version of `typescript` (next sections).
 
 A GitHub source archive has different contents: its CLI and exports point at TypeScript sources,
 and it has no generated `dist/shade.d.ts`. Node refuses to strip types inside `node_modules`,
@@ -105,6 +105,35 @@ import { compile, reflect } from 'typeshade/compiler'; // from a submodule: './v
 ```
 
 The `.` entry (`typeshade`) also exports `createDevice`, so a program that type-checks it needs the DOM lib. A consumer that type-checks the TypeScript source needs the compiler options of this repository (`tsconfig.base.json`). The source type-checks under `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `noPropertyAccessFromIndexSignature`, `verbatimModuleSyntax` and `isolatedModules` (change 0182), so a consumer with these options needs no built declarations.
+
+### Compiling in a browser
+
+A page that compiles at run time, such as a playground, runs the compiler on the TypeScript wasm build (change 0198). Install it at the version of `typescript`:
+
+```sh
+npm install @typescript/typescript-wasip1-wasm@7.1.2
+```
+
+The package is an optional peer dependency of `typeshade`. Wait once for `initCompiler()` from `typeshade/wasm`. After that, `compile()` is synchronous, on the main thread and in a Worker:
+
+```ts
+import { compile } from 'typeshade';
+import { initCompiler } from 'typeshade/wasm';
+
+await initCompiler();
+const result = compile(source);
+```
+
+- A `compile()` before the init gives one error, `TS8081`: "The compiler is not initialized in this host. Call 'await initCompiler()' from 'typeshade/wasm' once before compile()."
+- On Node with the native binary, `initCompiler()` resolves at once and loads nothing. One host file serves Node and the browser.
+- `initCompiler(wasm)` also takes the build as a URL, a path, a `Response` or a compiled `WebAssembly.Module`. The version check runs only when it loads the package itself.
+- `typeshade/vite` keeps the package out of Vite's dependency optimizer, so `vite dev` serves `tsc.wasm`. Without the plugin, add `optimizeDeps: { exclude: ['@typescript/typescript-wasip1-wasm'] }`.
+- A page that never imports `typeshade/wasm` gets no `tsc.wasm` in its build. Compiling at build time with `typeshade/vite` stays the production default.
+- `tsc.wasm` is 53.7 MB, 13.5 MB with gzip. A page with a Content Security Policy needs `'wasm-unsafe-eval'` in `script-src`.
+- The wasm build costs memory. Measured in Node 22 on 2026-12-21: the process grew by about 200 MB at the start and to about 1 GB after 20 gallery compiles. The reactor's own memory stayed at 35 MB; the rest is the machine code that V8 compiles from the 53.7 MB module. Run `compile()` and the language service in one Worker, or compile the `WebAssembly.Module` once and post it to each Worker for `initCompiler(module)`.
+- A synchronous request cannot be interrupted. To stop a long compile, call `worker.terminate()`.
+- A playground awaits `initCompiler()` before the first request of the language service. Before it, `getDiagnostics` reports `TS8081`, and the other requests give no answer.
+- After an internal failure of the wasm build, `compile()` reports `TS8081` with "The compiler stopped after an internal failure. Call 'await initCompiler()' from 'typeshade/wasm' again before compile()." until `initCompiler()` runs again.
 
 ## Language example
 

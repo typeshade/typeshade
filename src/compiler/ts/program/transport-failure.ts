@@ -2,6 +2,10 @@ const TRANSPORT_ERROR_CODES: ReadonlySet<string> = new Set(['EPIPE', 'EBADF', 'E
 const CHILD_ENDED_PREFIX = 'Unexpected EOF while reading from child process';
 const CHANNEL_CLOSED = 'SyncRpcChannel is closed';
 const CALLBACK_FAILED = /^Error calling callback |^no callback named /;
+const WASM_TRANSPORT_LOST =
+  /^The TypeScript WASM transport is closed$|^The TypeScript WASM server stopped$|^TypeScript WASM transport failed: |^Failed to (create|start) TypeScript WASM session: /;
+const WASM_CALLBACK_FAILED =
+  /No callback is registered for |^TypeScript WASM request ".*" is waiting for an asynchronous callback$/;
 
 export class TypeScriptProcessLost extends Error {
   override readonly name = 'TypeScriptProcessLost';
@@ -19,6 +23,7 @@ function failedOnChannel(error: Error): boolean {
 export function isTransportFailure(error: unknown): boolean {
   if (!(error instanceof Error)) return false;
   if (error.message.startsWith(CHILD_ENDED_PREFIX) || error.message === CHANNEL_CLOSED) return true;
+  if (WASM_TRANSPORT_LOST.test(error.message)) return true;
   return (
     'code' in error &&
     typeof error.code === 'string' &&
@@ -28,5 +33,8 @@ export function isTransportFailure(error: unknown): boolean {
 }
 
 export function isCallbackFailure(error: unknown): boolean {
-  return error instanceof Error && CALLBACK_FAILED.test(error.message);
+  return (
+    error instanceof Error &&
+    (CALLBACK_FAILED.test(error.message) || WASM_CALLBACK_FAILED.test(error.message))
+  );
 }

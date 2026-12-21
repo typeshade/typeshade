@@ -1,17 +1,26 @@
-import { API } from 'typescript/sync';
+import type { API } from 'typescript/sync';
+import { CompilerNotInitialized } from './not-initialized.js';
+import { openApi, type OpenedApi } from './open-api.js';
 import {
   isCallbackFailure,
   isTransportFailure,
   TypeScriptProcessLost,
 } from './transport-failure.js';
+import { stopReactor } from './wasm-reactor.js';
 
-let open: API | undefined;
+let open: OpenedApi | undefined;
 
 export function withSharedApi<T>(use: (api: API) => T): T {
-  const api = (open ??= new API());
+  const opened = (open ??= openApi());
+  const api = opened.api;
   try {
     return use(api);
   } catch (error) {
+    if (opened.poisoned()) {
+      abandon(api);
+      stopReactor();
+      throw new CompilerNotInitialized('stopped', error);
+    }
     if (isCallbackFailure(error)) {
       abandon(api);
       throw error;
@@ -34,11 +43,15 @@ export function openOnSharedApi<T>(opening: (api: API) => T): T {
 }
 
 export function isSharedApi(api: API): boolean {
-  return open === api;
+  return open?.api === api;
+}
+
+export function abandonSharedApi(): void {
+  if (open !== undefined) abandon(open.api);
 }
 
 function abandon(api: API): void {
-  if (open !== api) return;
+  if (open?.api !== api) return;
   open = undefined;
   try {
     api.close();

@@ -430,6 +430,12 @@ TypeshadeViteOptions
 TypeshadeVitePlugin
 ```
 
+## `./wasm` — 1 exports
+
+```
+initCompiler
+```
+
 ## `./runtime` — 95 exports
 
 ```
@@ -974,7 +980,7 @@ uniform
 xorshift32
 ```
 
-## Shapes — 754 definitions
+## Shapes — 755 definitions
 
 ```
 src/algorithms/index.ts#abs  const  { (out: Float32Array, x: Float32Array): Promise<void>; (out: Buffer<f32>, x: Buffer<f32> | Float32Array): void; (out: Buffer<f32> | Float32Array, x: Buffer<f32> | Float32Array): Promise<void>; }
@@ -1729,6 +1735,7 @@ src/runtime/runtime.ts#RuntimeOptions  interface  { console?: "print" | ConsoleS
 src/runtime/runtime.ts#createRuntime  function  <D extends object = object>(options?: RuntimeOptions<D>) => Promise<Runtime<D>>
 src/runtime/runtime.ts#runtime  function  () => Promise<Runtime<object>>
 src/vite.ts#TypeshadeViteOptions  interface  { console?: "always" | "dev" | "never"; fuse?: boolean; ir?: boolean; originNamespace?: string; tiers?: TypeshadeTiers }
-src/vite.ts#TypeshadeVitePlugin  interface  { buildStart: () => void; config: () => { optimizeDeps: { include: string[]; }; }; configResolved: (config: { readonly command: string; readonly root?: string; }) => void; enforce: "pre"; generateBundle: (options: unknown, bundle: Record<string, BundleEntry>) => void; load: (id: string) => Promise<string>; name: "typeshade"; resolveId: (source: string, importer: string) => string; transform: (code: string, id: string) => Promise<{ code: string; map: null; }> }
+src/vite.ts#TypeshadeVitePlugin  interface  { buildStart: () => void; config: () => { optimizeDeps: { include: string[]; exclude: string[]; }; }; configResolved: (config: { readonly command: string; readonly root?: string; }) => void; enforce: "pre"; generateBundle: (options: unknown, bundle: Record<string, BundleEntry>) => void; load: (id: string) => Promise<string>; name: "typeshade"; resolveId: (source: string, importer: string) => string; transform: (code: string, id: string) => Promise<{ code: string; map: null; }> }
 src/vite.ts#typeshade  function  (options?: TypeshadeViteOptions) => TypeshadeVitePlugin
+src/wasm.ts#initCompiler  function  (wasm?: string | Module | Response | URL) => Promise<void>
 ```

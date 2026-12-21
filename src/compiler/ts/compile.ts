@@ -23,6 +23,8 @@ import { applyResources } from './resources/check.js';
 import { atomicFallbackNotSupported } from './atomic-fallback.js';
 import { atomicFallback } from '../../core/passes/atomic-fallback.js';
 import { usesAtomicVec2u } from '../../core/passes/required-caps.js';
+import { notInitializedCompile } from './not-initialized-results.js';
+import { unlessNotInitialized } from './program/not-initialized.js';
 
 /**
  * What `compile()` returns. The one rule behind every optional field: shader text and a
@@ -232,6 +234,13 @@ export interface CompileOptions {
  * default placeholder is not good enough.
  */
 export function compile(source: string, options: CompileOptions = {}): CompileResult {
+  return unlessNotInitialized(
+    () => compileReady(source, options),
+    (error) => notInitializedCompile(error, options.fileName),
+  );
+}
+
+function compileReady(source: string, options: CompileOptions): CompileResult {
   const {
     result: r,
     hostName,

@@ -164,7 +164,8 @@ code serves Rollup, webpack, esbuild and Rspack). It replaces a `.shade.ts` impo
 generated module: the WGSL, the GLSL, the reflection, the CPU code and the calls above, under
 the names the source exports. The generated module imports `typeshade/runtime/internal`, which
 is a package path users never write. Without the plugin the runtime path stays: `compile(source)`
-at run time is what the Playground does today.
+at run time is what the Playground does today. Since change 0198 the Playground runs the
+TypeScript wasm build in a Worker and awaits `initCompiler()` of `typeshade/wasm` once first.
 
 ## Priority order
 

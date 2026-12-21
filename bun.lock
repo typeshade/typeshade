@@ -9,6 +9,7 @@
       },
       "devDependencies": {
         "@types/node": "^25.6.0",
+        "@typescript/typescript-wasip1-wasm": "7.1.2",
         "@webgpu/types": "0.1.74",
         "esbuild": "0.28.2",
         "playwright": "^1.59.1",
@@ -17,6 +18,12 @@
         "vite": "7.3.7",
         "vitest": "5.0.5",
       },
+      "peerDependencies": {
+        "@typescript/typescript-wasip1-wasm": "7.1.2",
+      },
+      "optionalPeers": [
+        "@typescript/typescript-wasip1-wasm",
+      ],
     },
   },
   "packages": {
@@ -175,6 +182,8 @@
     "@typescript/typescript-openbsd-x64": ["@typescript/typescript-openbsd-x64@7.1.2", "", { "os": "openbsd", "cpu": "x64" }, "sha512-9eVxgWWbFYKitj1QdWooGuGtkRi9/G0voRkavzDSofnCeKk66fGTRnpl77JoeQvrQURQu2NdbE6W+1giO6Mpnw=="],
 
     "@typescript/typescript-sunos-x64": ["@typescript/typescript-sunos-x64@7.1.2", "", { "os": "sunos", "cpu": "x64" }, "sha512-o38jupUDH8Q+JE1i8CKZU4Qo54LTmpwXec0zajQ9L/hxSR/C/9NRYWa1oTM5KOBIAiPKThx5zCWNs0UNEfIeLg=="],
+
+    "@typescript/typescript-wasip1-wasm": ["@typescript/typescript-wasip1-wasm@7.1.2", "", {}, "sha512-FtNhzKDjYLAqHqgNfJhHuCwZCEyvJPBJMBkP+DsYc6O9dOU1NNj6iiqSAPp3bef9cCU63y5ePGb2np4FBI22pg=="],
 
     "@typescript/typescript-win32-arm64": ["@typescript/typescript-win32-arm64@7.1.2", "", { "os": "win32", "cpu": "arm64" }, "sha512-rX04yghyJ/j+MHeTZ4tF+UEGxJd5ou3vN8/MhEP1HyiGwxDx+di6AWv7jfQppBW5L31d9eIraIgkI64SDwYiFA=="],
 

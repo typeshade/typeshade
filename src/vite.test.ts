@@ -352,6 +352,13 @@ describe("a .shade.ts that imports a package's shader module, through the plugin
 });
 
 describe('the plugin hook', () => {
+  it('keeps the TypeScript wasm package out of the dependency optimizer of vite dev', () => {
+    expect(typeshade().config().optimizeDeps).toEqual({
+      include: ['typeshade/runtime', 'typeshade/runtime/internal', 'typeshade/fuse'],
+      exclude: ['@typescript/typescript-wasip1-wasm'],
+    });
+  });
+
   it('records console calls in vite dev, and none in a build', async () => {
     const src = `"use typeshade";
 declare const ys: storage<array<f32>, "read_write">;

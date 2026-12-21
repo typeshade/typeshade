@@ -41,6 +41,17 @@ describe('isTransportFailure', () => {
       errorWith('Unexpected EOF while reading from child process (code 9)'),
     ],
     ['a closed channel', errorWith('SyncRpcChannel is closed')],
+    ['a closed wasm transport', errorWith('The TypeScript WASM transport is closed')],
+    ['a stopped wasm server', errorWith('The TypeScript WASM server stopped')],
+    ['a failed wasm transport', errorWith('TypeScript WASM transport failed: bad frame')],
+    [
+      'a wasm session that was not created',
+      errorWith('Failed to create TypeScript WASM session: session already created'),
+    ],
+    [
+      'a wasm session that did not start',
+      errorWith('Failed to start TypeScript WASM session: bad callbacks'),
+    ],
   ])('classifies %s as a transport failure', (_name, error) => {
     expect(isTransportFailure(error)).toBe(true);
   });
@@ -58,6 +69,18 @@ describe('isTransportFailure', () => {
     ],
     ['an error with another code', errorWith('ENOENT: no such file', 'ENOENT')],
     ['a value that is no error', 'EPIPE'],
+    [
+      'a wasm request that the server refused',
+      errorWith('TypeScript WASM request "getSourceFile" failed: no such file'),
+    ],
+    [
+      'the poisoned wasm reactor',
+      errorWith('The TypeScript WASM reactor is unusable after an unhandled exception'),
+    ],
+    [
+      'a module that is no TypeScript reactor',
+      errorWith('Invalid TypeScript WASM reactor: missing memory'),
+    ],
   ])('classifies %s as no transport failure', (_name, error) => {
     expect(isTransportFailure(error)).toBe(false);
   });
@@ -68,6 +91,20 @@ describe('isCallbackFailure', () => {
     expect(isCallbackFailure(errorWith('Error calling callback `x`: boom'))).toBe(true);
     expect(isCallbackFailure(errorWith('no callback named `x` found'))).toBe(true);
     expect(isCallbackFailure(errorWith('the caller failed'))).toBe(false);
+  });
+
+  it('classifies a wasm callback that is not registered or that does not answer at once', () => {
+    expect(
+      isCallbackFailure(
+        errorWith('TypeScript WASM request "x" failed: No callback is registered for readFile'),
+      ),
+    ).toBe(true);
+    expect(
+      isCallbackFailure(
+        errorWith('TypeScript WASM request "x" is waiting for an asynchronous callback'),
+      ),
+    ).toBe(true);
+    expect(isCallbackFailure(errorWith('TypeScript WASM request "x" failed: boom'))).toBe(false);
   });
 });
 
