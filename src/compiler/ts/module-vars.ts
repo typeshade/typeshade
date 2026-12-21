@@ -1,16 +1,8 @@
 // Why: WGSL's own name for the space, `private`, is a reserved word in strict mode, so no spelling.
 
-import { logicalTypeKey as typeKey } from './optional.js';
 import { moduleIndexConst, moduleScalarValue } from './index-bound.js';
 import { NodeFlags, SyntaxKind } from 'typescript/ast';
-import type {
-  ClassDeclaration,
-  Expression,
-  Node,
-  SourceFile,
-  TypeNode,
-  VariableDeclaration,
-} from 'typescript/ast';
+import type { ClassDeclaration, SourceFile, TypeNode, VariableDeclaration } from 'typescript/ast';
 import {
   isArrayLiteralExpression,
   isArrowFunction,
@@ -22,7 +14,7 @@ import {
   isVariableDeclaration,
   isVariableStatement,
 } from 'typescript/ast/is';
-import type { Expr, ModuleVarDecl, OverrideDecl, StructDecl } from '../../core/ir/nodes.js';
+import type { ModuleVarDecl, OverrideDecl, StructDecl } from '../../core/ir/nodes.js';
 import type { ShaderType } from '../../core/ir/types.js';
 import { structT } from '../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
@@ -43,17 +35,16 @@ import {
   writesRefusedType,
 } from './type-map.js';
 import { recordDeclaration, type DeclaredSymbolSink } from './symbols.js';
-import { foldConstComponents } from './loop-bound/const-components.js';
-import { isIntegerLiteralTree, reportIntLitRange, retargetDeclaredIntLit } from './lit-coerce.js';
+import { isIntegerLiteralTree } from './lit-coerce.js';
 import { hasNoWrittenType, moduleAbstractConst } from './abstract-const.js';
 import { useInferenceActive, type InferredValue } from './use-inference.js';
 import { createLoweringScope } from './lower/dispatch.js';
-import { lowerArrayLiteral, refuseListSpread } from './lower/expression-array.js';
+import { refuseListSpread } from './lower/expression-array.js';
 import { isOverrideType } from './overrides.js';
 import { inferredModuleValue } from './module-vars/inferred-value.js';
 import { lowerModuleLetList } from './module-vars/untyped-list.js';
 import { listValueOf, valueExprBinding } from './lower/expression-array/list-values.js';
-import { declaredCallIn, isFoldableConstExpr, writtenModuleName } from './module-names.js';
+import { declaredCallIn } from './module-names.js';
 import { staticConstName } from './static-const-name.js';
 import { eachNamespaceStatement } from './namespaces.js';
 import { writtenStaticFields } from './class-names.js';
@@ -64,8 +55,9 @@ import { shadowedStaticFields } from './class-names/static-fields.js';
 import type { ScopedConst } from './lower/function-signature/workgroup.js';
 import { refuseOptionalAt, type StructLookup } from './optional.js';
 import type { VarSite } from './module-vars/var-site.js';
-import { holdsAtomic, wideAtomicInWorkgroup } from './module-vars/atomic-holders.js';
 import { typeRefusal } from './module-vars/type-refusal.js';
+import { diag } from './module-vars/diagnostic.js';
+import { finish, notConstantMessage, refuse, refuseIfSilent } from './module-vars/finish.js';
 
 const WRAPPERS: Readonly<Record<string, ModuleVarDecl['space']>> = {
   workgroup: 'workgroup',
@@ -77,9 +69,6 @@ export function moduleVarSpace(type: TypeNode | undefined): ModuleVarDecl['space
   }
   return WRAPPERS[type.typeName.text];
 }
-
-const diag = (sourceFile: SourceFile, node: Node, message: string): TsCompilerDiagnostic =>
-  makeDiagnostic(sourceFile, node, message, TS_CODES.MODULE_VAR);
 
 let structsHere: StructLookup = () => undefined;
 
@@ -522,100 +511,4 @@ const inferredVars = new WeakMap<ModuleVarDecl, InferredValue>();
 
 export function inferredModuleVar(v: ModuleVarDecl): InferredValue | undefined {
   return inferredVars.get(v);
-}
-
-function finish(
-  decl: VarSite,
-  typeNode: Node,
-  name: string,
-  space: ModuleVarDecl['space'],
-  type: ShaderType,
-  shown: string,
-  asPrivate: string | undefined,
-  sourceFile: SourceFile,
-  scope: LoweringScope,
-  diagnostics: TsCompilerDiagnostic[],
-  lowered?: Expr,
-): ModuleVarDecl | undefined {
-  if (space === 'workgroup' && holdsAtomic(type, structsHere, new Set(), true)) {
-    diagnostics.push(wideAtomicInWorkgroup(sourceFile, typeNode, name, shown));
-    refuse(name, sourceFile, scope);
-    return undefined;
-  }
-  const refusal = typeRefusal(type, space, structsHere);
-  if (refusal !== undefined) {
-    diagnostics.push(diag(sourceFile, typeNode, `"${name}" cannot be ${shown}: ${refusal}.`));
-    refuse(name, sourceFile, scope);
-    return undefined;
-  }
-  if (decl.initializer === undefined) return { name, space, type };
-  if (space === 'workgroup') {
-    const move =
-      asPrivate === undefined ? '' : `, or make it per-invocation: let ${name}: ${asPrivate}`;
-    diagnostics.push(
-      diag(
-        sourceFile,
-        decl.initializer,
-        `"${name}" is workgroup memory and takes no initializer: it is zero at the start of ` +
-          `each workgroup. Assign it inside the entry${move}.`,
-      ),
-    );
-    return undefined;
-  }
-  const before = diagnostics.length;
-  let init: Expr | undefined =
-    lowered ??
-    (isArrayLiteralExpression(decl.initializer)
-      ? lowerArrayLiteral(decl.initializer, type, sourceFile, scope, diagnostics)
-      : scope.lower.expression(decl.initializer, sourceFile, scope, diagnostics, type));
-  if (!init) {
-    refuseIfSilent(name, before, sourceFile, scope, diagnostics);
-    return undefined;
-  }
-  init = retargetDeclaredIntLit(init, decl.initializer, type);
-  init = reportIntLitRange(init, decl.initializer, type, sourceFile, diagnostics) ?? init;
-  if (typeKey(init.type) !== typeKey(type)) {
-    diagnostics.push(
-      diag(
-        sourceFile,
-        decl.initializer,
-        `"${name}" is declared ${authorTypeText(type)} but its initializer is ${authorTypeText(init.type)}.`,
-      ),
-    );
-    return undefined;
-  }
-  const folds =
-    (init.op === 'lit' && typeof init.value === 'boolean') ||
-    foldConstComponents(init, scope) !== undefined ||
-    isFoldableConstExpr(init, scope);
-  if (!folds) {
-    diagnostics.push(
-      diag(sourceFile, decl.initializer, notConstantMessage(decl, decl.initializer, sourceFile)),
-    );
-    refuse(name, sourceFile, scope);
-    return undefined;
-  }
-  return { name, space, type, init };
-}
-
-const notConstantMessage = (decl: VarSite, init: Expression, sourceFile: SourceFile): string =>
-  `"${writtenModuleName(decl, sourceFile)}" needs a constant initializer (a literal, a module ` +
-  `const, arithmetic or a math builtin over those); "${init.getText(sourceFile)}" is not one. ` +
-  `Assign it inside the entry.`;
-
-function refuse(name: string, sourceFile: SourceFile, scope: LoweringScope): void {
-  refusedDeclarationsOf(scope.calleeTable()).add(name);
-  refuseModuleName(sourceFile, name);
-}
-
-function refuseIfSilent(
-  name: string,
-  before: number,
-  sourceFile: SourceFile,
-  scope: LoweringScope,
-  diagnostics: readonly TsCompilerDiagnostic[],
-): void {
-  if (diagnostics.length === before && diagnostics.some((d) => d.category === 'error')) {
-    refuse(name, sourceFile, scope);
-  }
 }
