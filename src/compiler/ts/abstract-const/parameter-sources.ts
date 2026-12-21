@@ -49,8 +49,12 @@ export function parameterSources(
 function carriesOrigin(p: ts.ParameterDeclaration, sourceFile: ts.SourceFile): boolean {
   const written = writtenTypeText(p, sourceFile);
   if (written === undefined) return true;
-  const own = (p.parent as ts.SignatureDeclaration).typeParameters ?? [];
-  return own.some((t) => t.name.text === written);
+  return typeParametersAround(p.parent).some((t) => t.name.text === written);
+}
+
+function typeParametersAround(f: ts.Node): readonly ts.TypeParameterDeclaration[] {
+  const own = (f as ts.SignatureDeclaration).typeParameters ?? [];
+  return ts.isClassLike(f.parent) ? [...own, ...(f.parent.typeParameters ?? [])] : own;
 }
 
 export function isArrayCallback(f: ts.Node): boolean {
@@ -183,7 +187,7 @@ function typedByCallee(f: ts.Node, index: number, sourceFile: ts.SourceFile): bo
       const type = callee.parameters[at]?.type;
       if (type === undefined || !ts.isFunctionTypeNode(type)) return false;
       const written = type.parameters[index]?.type?.getText(sourceFile);
-      const generic = [...(callee.typeParameters ?? []), ...(type.typeParameters ?? [])];
+      const generic = [...typeParametersAround(callee), ...(type.typeParameters ?? [])];
       return written !== undefined && !generic.some((t) => t.name.text === written);
     })
   );
