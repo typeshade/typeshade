@@ -147,6 +147,7 @@ rules = { "import/no-restricted-paths" = "off" }
 [test]
 preload = [
   "./src/core/testing/call-layer-defaults.ts",
+  "./src/testing/compiler-transport-defaults.ts",
   "./src/core/testing/old-runtime-forms-quiet.ts",
   "./src/testing/bun-typeshade-plugin.ts",
 ]

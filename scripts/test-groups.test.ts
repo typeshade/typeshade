@@ -1,7 +1,16 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import ts from 'typescript';
+import type { Node, SourceFile } from 'typescript/ast';
+import {
+  isCallExpression,
+  isIdentifier,
+  isImportDeclaration,
+  isNamespaceImport,
+  isPropertyAccessExpression,
+  isStringLiteral,
+} from 'typescript/ast/is';
+import { parseSourceFile } from '../src/compiler/ts/program/source-file.js';
 import { describe, expect, it } from 'bun:test';
 import { testFiles } from './test-inventory.js';
 import { FP64, MOCKS, NO_INLINING, NO_INLINING_MOCKS } from './test-groups.js';
@@ -25,19 +34,19 @@ interface Mocking {
   readonly members: ReadonlySet<string>;
 }
 
-function mockingNames(source: ts.SourceFile): {
+function mockingNames(source: SourceFile): {
   direct: Map<string, Mocking>;
   namespaces: Set<string>;
 } {
   const direct = new Map<string, Mocking>();
   const namespaces = new Set<string>();
   for (const statement of source.statements) {
-    if (!ts.isImportDeclaration(statement)) continue;
-    if (!ts.isStringLiteral(statement.moduleSpecifier)) continue;
+    if (!isImportDeclaration(statement)) continue;
+    if (!isStringLiteral(statement.moduleSpecifier)) continue;
     const wanted = MOCKING.get(statement.moduleSpecifier.text);
     const bindings = statement.importClause?.namedBindings;
     if (wanted === undefined || bindings === undefined) continue;
-    if (ts.isNamespaceImport(bindings)) {
+    if (isNamespaceImport(bindings)) {
       if (statement.moduleSpecifier.text === 'bun:test') namespaces.add(bindings.name.text);
       continue;
     }
@@ -55,7 +64,7 @@ export interface MockCalls {
 }
 
 export function mockCalls(path: string, text: string): MockCalls {
-  const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true);
+  const source = parseSourceFile(path, text);
   const { direct, namespaces } = mockingNames(source);
   let viMock = false;
   let moduleMock = false;
@@ -63,23 +72,23 @@ export function mockCalls(path: string, text: string): MockCalls {
     if (found.object === 'vi') viMock = true;
     else moduleMock = true;
   };
-  const visit = (node: ts.Node): void => {
-    if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) {
+  const visit = (node: Node): void => {
+    if (isCallExpression(node) && isPropertyAccessExpression(node.expression)) {
       const callee = node.expression;
       const target = callee.expression;
-      if (ts.isIdentifier(target)) {
+      if (isIdentifier(target)) {
         const found = direct.get(target.text);
         if (found?.members.has(callee.name.text)) note(found);
       } else if (
-        ts.isPropertyAccessExpression(target) &&
-        ts.isIdentifier(target.expression) &&
+        isPropertyAccessExpression(target) &&
+        isIdentifier(target.expression) &&
         namespaces.has(target.expression.text)
       ) {
         const found = MOCKING.get('bun:test')?.get(target.name.text);
         if (found?.members.has(callee.name.text)) note(found);
       }
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(source);
   return { viMock, moduleMock };
@@ -180,22 +189,17 @@ describe('a test file that mocks a module runs in an isolated group (scripts/tes
 describe('a test file takes its API from bun:test', () => {
   it('imports nothing from vitest', () => {
     const importing = files.filter((path) => {
-      const source = ts.createSourceFile(
-        path,
-        readFileSync(join(ROOT, path), 'utf8'),
-        ts.ScriptTarget.Latest,
-        true,
-      );
+      const source = parseSourceFile(path, readFileSync(join(ROOT, path), 'utf8'));
       return source.statements.some(
         (statement) =>
-          ts.isImportDeclaration(statement) &&
-          ts.isStringLiteral(statement.moduleSpecifier) &&
+          isImportDeclaration(statement) &&
+          isStringLiteral(statement.moduleSpecifier) &&
           statement.moduleSpecifier.text === 'vitest',
       );
     });
     expect(
       importing,
-      `${importing.join(', ')} import from 'vitest'. Bun provides that module, but the type check (tsc 5.6.3) does not know it: import from 'bun:test'.`,
+      `${importing.join(', ')} import from 'vitest'. Bun provides that module, but the type check (tsc -p tsconfig.tests.json) does not know it: import from 'bun:test'.`,
     ).toEqual([]);
   });
 });

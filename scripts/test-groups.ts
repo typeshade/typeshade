@@ -10,6 +10,7 @@
 // in `MOCKS`. `vi.mock` and `vi.doMock` are refused: they do not reach a transitive importer.
 export const MOCKS = [
   'src/fuse.test.ts',
+  'src/compiler/ts/link-process-loss.test.ts',
   'src/core/host-entry-program-tiers.test.ts',
   'src/compiler/ts/host-entry-tiers.test.ts',
   'src/compiler/ts/host-kernel-made-gl.test.ts',
@@ -26,7 +27,6 @@ export const MOCKS = [
   'src/runtime/gl-compute-host.test.ts',
   'src/runtime/gl-compute-textures.test.ts',
   'src/move-declarations-placement.test.ts',
-  'src/language-service/hover-definition-queries.test.ts',
   'src/compiler/ts/source-file-passes.test.ts',
   'src/compiler/ts/compile.backend-throw.test.ts',
   'src/compiler/ts/source-file.backend-throw.test.ts',
