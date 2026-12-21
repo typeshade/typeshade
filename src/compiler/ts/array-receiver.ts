@@ -104,7 +104,12 @@ function declarationsNamed(
       n.name?.text === name
     )
       declarations.push(n);
-    else if ((ts.isTypeParameterDeclaration(n) || ts.isEnumDeclaration(n)) && n.name.text === name)
+    else if (
+      (ts.isTypeParameterDeclaration(n) ||
+        ts.isEnumDeclaration(n) ||
+        (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name))) &&
+      n.name.getText(sourceFile) === name
+    )
       other = true;
     ts.forEachChild(n, visit);
   };
