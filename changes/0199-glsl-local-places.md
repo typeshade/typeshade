@@ -3,6 +3,8 @@ id: '0199'
 title: On GLSL ES 3.00 a struct or array local that a call reads or writes in place is read and written by its name, not copied at the call
 status: draft
 rules:
+  - '7.2'
+  - '8.25'
   - '8.28'
 surface:
   - 26
@@ -62,12 +64,24 @@ The calls then take the existing route for a module-scope place
 (`lowerGlobalPlaceArguments`, `src/core/backends/glsl-global-places.ts`). The exemption sentence
 of Rule 8.28 becomes: "An argument that is no place stays a copy taken at the call."
 
-A declaration with an initializer becomes an assignment at the same statement. A declaration
-with no initializer (`let a: Acc;`) becomes nothing: Rule 7.6 makes an assignment come before
-any read. The module-scope declaration has no initializer, and it is emitted only in the stage
-whose entry reaches the function that owns the local. Today `glslModuleVar` always writes an
-initializer, and every module variable is emitted in both stages. The implementation adds these
-two forms for a moved local only.
+A declaration with an initializer becomes an assignment of that initializer at the same
+statement. A declaration with no initializer (`let a: Acc;`) becomes an assignment of the zero of
+its type at the same statement (`fs_a = Acc(float[16](0.0, …));`), because Rule 7.6 says that
+every target starts a local declared with no initializer at the zero of its type. Today
+`glslModuleVar` writes `glslZero` when a variable has no initializer
+(`src/core/backends/glsl/backend.ts`, `glslModuleVar`). The assignment of the zero is a value
+assignment and no call copy. Without it, a local declared in a loop, or in a helper that is
+called twice, would keep the value of the earlier trip or call. The module-scope declaration has
+no initializer, and it is emitted in each stage whose entry reaches the function that owns the
+local. Today `glslModuleVar` always writes an initializer, and every module variable is emitted
+in both stages. The implementation adds the two forms (the declaration with no initializer and
+the declaration in the stages that reach the owner) for a moved local only. The name of the
+moved variable avoids the names of the functions and the names of the module variables of the
+module (`fresh` in `src/core/backends/glsl-global-places.ts` checks only the names of the
+functions).
+
+A parameter of a function is no local, and it is not moved: the proposal covers a `let` or
+`const` local of a function body.
 
 **Not in this proposal.** A struct that a function returns into a local stays a copy on GLSL ES
 3.00, as Rule 8.28 says today ("GLSL ES 3.00's `out` parameter is a copy back, so the return
@@ -118,12 +132,17 @@ void main() {
 **Exclusions.**
 
 - A local that no call takes as a place stays a local. A local array that the function indexes
-  itself costs nothing to keep, and the issue measured it as the fast form.
+  itself has no call copy, and the issue measured it as the fast form.
 - A local is moved or not as a whole. Of the three routes of Rule 8.28 that keep a copy, only one
   can apply to a local: another argument of the call is a reference the callee writes through to
   the same place. A callee cannot name a caller's local, and a local is never memory that other
-  invocations share. A call under that route passes the module variable by value, as it does for
-  a module variable today. So every program computes the values it computes today.
+  invocations share. `TS8074` refuses two references of one root where the callee writes either,
+  except two disjoint parts of the root (`partAtOnce`,
+  `src/compiler/ts/lower/references.ts`, lines 226 to 237 and 288). So the keep-copy route holds
+  for a call whose arguments are disjoint parts of one local, one of them written. A call under
+  that route passes the moved variable by value, as it does for a module variable today. The
+  claim "no call copies a moved local" holds except for calls under this route. The equivalence
+  tests (Acceptance criteria) hold every program to the values it computes today.
 - WGSL does not change: its pointers already remove these copies (changes 0103, 0104, 0105).
 
 ## Why
@@ -161,8 +180,10 @@ emit. The module-scope form was never measured on ANGLE D3D11 (Open risk below).
 **Fact.** GLSL ES 3.00 forbids recursion, also static recursion (GLSL ES 3.00 specification,
 §6.1). A function therefore has at most one activation at a time, and one module-scope variable
 for each moved local holds the value the local would hold during that activation. A local
-declared in a loop is assigned at its declaration at each iteration, as it was initialized there
-before. A module-scope variable of a vertex or fragment shader is private to its invocation.
+declared in a loop is assigned at its declaration at each iteration, with its initializer or with
+the zero of its type, as it was initialized there before (Rule 7.6). The variable of a helper
+that is called twice is assigned again at each call, at the same statement. A module-scope
+variable of a vertex or fragment shader is private to its invocation.
 
 **Alternatives.**
 
@@ -171,33 +192,48 @@ before. A module-scope variable of a vertex or fragment shader is private to its
   wrong image (#2358, item 1).
 - Take the struct apart into one parameter for each field (OD-9). An array field is still one
   parameter that GLSL copies, so the array copy remains.
-- Keep the copy and leave it to the driver. The measurement of the issue, as reported, shows that
-  ANGLE D3D11 does not remove it.
+- Keep the copy and leave it to the driver. Inference (unmeasured): ANGLE D3D11 does not remove the
+  copy. The issue measured link time, not the removal of a copy, so it does not show this.
 
 **Cost (estimate).** The route clones a callee for each place that its calls use, as it does for
 module variables today, and it clones the whole subtree of callees that receive the place, in
 the rounds of `glsl-global-places.ts`. A helper called with ten different locals is emitted ten
 times, and so is each helper it hands the place to. If FXC
 inlines every call, as the inference above says, the size after inlining does not grow, but the
-GLSL text does (inference, unmeasured). The implementation measures the emit size of the GLSL goldens before and after and records it.
+GLSL text does (inference, unmeasured). The implementation measures the emit size of the GLSL
+goldens before and after and records it. The measure is a count of emitted text, as
+`docs/compiler-owns-performance.md` section 2 counts it ("counts of emitted text, not times").
 
 **Risk: purity.** `lowerGlobalPlaceArguments` runs before `lowerForBackend` (function
 specialization and inlining, call restructuring, LICM, CSE) in
 `src/core/backends/glsl/lowering.ts`. A helper that wrote only locals would then write a module
 variable (`fnWrites` in `src/core/passes/effects.ts`). The passes keyed on effects then stop: a
 call that wrote nothing was fused, and the same call that writes a module variable is not. That
-can cost the optimizer's work on these calls, and it can change the unmeasured link time. The implementation does one of these, and
+can cost the optimizer's work on these calls. It can also change the unmeasured link time, and a measurement can then report that the form is slower. The implementation does one of these, and
 records which:
 
-1. `effects.ts` reads a moved variable as private to the function that owns it.
-2. The move and the place specialization run after the optimizer.
+1. `effects.ts` reads a moved variable as private to the function that owns it. The owner
+   function itself becomes a writer of a module variable (`fs_acc = …`), so the reading must
+   cover each caller of the owner function too, and not only the helpers that receive the
+   place.
+2. Only the move of the locals, and the specialization of the calls that take them, run after
+   `lowerForBackend`. The specialization of the module variables that the program declares today
+   stays where it is, before `lowerForBackend`. The implementation then runs the specialization
+   pass a second time, for the moved locals only. If the implementation moves the specialization
+   of the module variables too, it declares that change first.
+
+Both routes run the move after `readLocalsInPlace` (change 0142), which removes the declaration
+of a local that is a second name of a place. The move then sees only the locals that still have a
+declaration.
 
 **Open risk: the D3D11 link time of the module-scope form is not measured.** Issue #2358
 measured a local array (fast) and an array field passed to helpers (slow). Nobody measured a
 module-scope array that helpers index by name (an HLSL `static` array after ANGLE). The module-scope
-form can link slower or faster than the form it replaces. The owner declined the measurement on the
-owner's PC on 2026-12-21 ("측정 거부합니다"). The owner accepted this risk by the decision of
-2026-12-21 (Owner's decisions). The proposal is not withdrawn on this risk.
+form can link slower or faster than the form it replaces (inference, unmeasured). The owner
+declined the measurement on 2026-12-21 ("측정 거부합니다") and decided to proceed with the claim of
+copy removal ("복사 제거로 주장 바꿔서 진행해주세요"). The orchestrating agent reads these two
+decisions as an acceptance of this risk (Owner's decisions). The proposal is not withdrawn on this
+risk.
 
 To measure it later, follow these steps on Windows with Chrome on ANGLE D3D11:
 
@@ -219,12 +255,15 @@ A later measurement that shows a regression opens a new change. It does not reop
 
 ### Decisions of the owner
 
-- 2026-12-21. The proposal could not claim an improvement: its only stated benefit was the ANGLE
-  D3D11 link time, and the module-scope form was never measured. The owner declined a measurement
-  on the owner's PC: "측정 거부합니다". The agent asked whether to change the claim to copy removal.
-  The owner answered: "복사 제거로 주장 바꿔서 진행해주세요". English: change the claim to copy
-  removal and proceed. This file is rewritten for that claim. The owner accepted the unmeasured
-  D3D11 link time as an open risk.
+- 2026-12-21, the owner's words. The owner declined a measurement of the module-scope form on the
+  owner's PC: "측정 거부합니다". The owner then answered the question whether to change the claim:
+  "복사 제거로 주장 바꿔서 진행해주세요". English: change the claim to copy removal and proceed.
+- 2026-12-21, the context of those words (the agent's record, not the owner's words). The proposal
+  could not claim an improvement: its only stated benefit was the ANGLE D3D11 link time, and the
+  module-scope form was never measured. This file is rewritten for the claim of copy removal.
+- Reading of the orchestrating agent, not the owner's words. The orchestrating agent reads the two
+  decisions as the acceptance of an open risk: the D3D11 link time of the module-scope form is
+  unmeasured, and it can be slower than the form it replaces.
 
 The proposal reverses no entry. It adds no author-facing name and no construct, and it changes no
 meaning: every program computes the values it computes today (OD-14 leaves it with the agent).
@@ -236,15 +275,46 @@ text of Rule 8.28, which describes an emit, and the compiler does all of the wor
 
 ## What it touches
 
-- Rule 8.28: the exemption sentence for a GLSL ES 3.00 local, and the sentence on the return.
-- Surface §26: the sentences "A local stays an `in` copy on GLSL ES 3.00" and "GLSL ES 3.00 keeps
-  the return".
-- Surface §70: the `inout` description of a local handed to a function that writes it.
+- Rule 8.28, the sentences that change:
+  1. "A local on GLSL ES 3.00, where no reference only reads, and an argument that is no place stay
+     a copy taken at the call." It becomes "An argument that is no place stays a copy taken at the
+     call."
+  2. The route sentence for GLSL ES 3.00, "for a module-scope place (a uniform block, an element
+     of a `read` storage binding, a module variable)": it adds "or a local".
+  3. "On GLSL ES 3.00 a reference a callee writes through (Rules 8.10 and 8.25) to a module
+     variable is also reached through a copy of the function that writes the variable by its
+     name": it adds "or to a local".
+     The sentence on the return ("GLSL ES 3.00's `out` parameter is a copy back, so the return stays
+     there") stays true: the return is out of scope. The Rationale sentence on a local of a place
+     stays true: it speaks of a local that is a second name of a place.
+- Rule 8.25, the last sentence: "an `inout` parameter on GLSL ES 3.00, or there, for a module
+  variable, a copy of the function that writes the variable by its name (Rule 8.28)". It adds "or
+  a local". The sentence on `TS8074` stays true: `inout` stays for a reference that is no moved
+  local.
+- Rule 7.2, the table rows of "a local function that writes `n` of the function around it"
+  (`inout` in GLSL ES 3.00) and of "a write to a field or an element of an object parameter that
+  its function writes" (an `inout` parameter on GLSL ES 3.00). Each adds "or a copy of the function
+  that writes the moved local by its name". No row records a new divergence from TypeScript.
+- Surface §26. It changes the sentence "A local stays an `in` copy on GLSL ES 3.00, which has no
+  reference that only reads." Four statements stay true: "GLSL ES 3.00 keeps the return"
+  (out of scope), the spelling "`inout Particle self_`" and the signature
+  `float Rng_next(inout Rng self_)` (the spelling of a function whose argument is no moved local,
+  such as a storage element), and the GLSL listing of `Particle_step`.
+- Surface §70. It changes the sentence "GLSL ES 3.00 takes an `inout` parameter" (a call of a
+  function that writes its parameter) and the sentence "GLSL ES 3.00 the `inout` parameter" of
+  the local function that captures an object: each adds the moved local. The sentence that GLSL
+  ES 3.00 copies an `inout` argument in at the call and out at the return stays true.
 - `src/core/backends/glsl/`: a lowering step that moves each qualifying local to module scope and
   feeds the existing module-place specialization, at the position that the purity risk above
   decides; a moved variable is declared with no initializer, in its own stage only.
-- Tests: the emitted GLSL text of each of the three kinds, the CPU oracle against the GLSL tier
-  through the existing equivalence harness, and the WebGL2 compile gate.
+- Tests: the emitted GLSL text of each kind (the argument that is only read, and the reference
+  that the callee writes through), the equivalence tests of the plan below, and the WebGL2 compile
+  gate.
+- The paths that reach `lowerForGlsl`: `emitGlslModule`, `emitGlslFragment`, the portable fragment
+  path (`emulateCompute`, with `lowerComputeToFragment` and `lowerStorageToDataTexture`), the
+  storage path, and the pass program of Rule 11.8, which is a vertex shader
+  (`src/core/passes/gl-compute.ts`, line 425, through `emitGlslStages`). Each path calls
+  `lowerGlobalPlaceArguments`, and the move covers each of them.
 
 ### Draft impact estimate
 
@@ -259,8 +329,9 @@ text of Rule 8.28, which describes an emit, and the compiler does all of the wor
 
 ### Independent review record
 
-Reviewer: a Claude Code sub-agent (Opus) that did not write the proposal, on 2026-12-21, of the
-first revision (`c977419b`). Findings and answers:
+**First review.** Reviewer: a Claude Code sub-agent (Opus) that did not write the proposal, on
+2026-12-21, of the first revision (`c977419b`). Revision `98c5c59` answered it, and revision
+`02c2cd7` changed the claim. Findings and answers:
 
 1. Blocking. The return into a local (item 3) is a new GLSL emit form, also for module
    variables. Fixed: removed, and named as the work of a separate proposal.
@@ -276,22 +347,87 @@ first revision (`c977419b`). Findings and answers:
 5. Nits (the wording of the exclusion, the one keep-copy route, `let a: Acc;`, the clone of the
    subtree). Fixed.
 
-Revision of 2026-12-21 (the claim changed to copy removal): no independent review has read this
-revision. A new independent review follows, and the status stays `draft` until it is recorded.
+**Second review.** Reviewer: a Claude Code sub-agent (Opus) that did not write the proposal, on
+2026-12-21, of revision `02c2cd7` (the claim changed to copy removal). Verdict: accept after fixes.
+Findings and answers:
+
+1. B1, blocking. Rule 7.6 starts a local with no initializer at the zero of its type, and the
+   proposal made `let a: Acc;` into nothing. Verified: `glslModuleVar` writes `glslZero` when no
+   initializer exists (`src/core/backends/glsl/backend.ts`). Fixed: the declaration statement
+   assigns the zero of the type, as an assignment and no call copy. The soundness text and the
+   Proposal section say so.
+2. S1. Rules 8.25 and 7.2 were not listed. Fixed: both are in `rules:`, and What it touches names
+   the sentences that change and those that stay true.
+3. S2. What it touches was stale. Fixed: the sentence on the return is removed (out of scope);
+   the sentences of Rule 8.28, Rule 8.25, Rule 7.2, surface §26 and surface §70 are named.
+4. S3. Acceptance criterion 1 had no pinned program and no counting method. Fixed: the Example
+   program is pinned in a named test file, the count is defined, the exception for the keep-copy
+   route is stated (`partAtOnce`), and a WGSL criterion is added. The expected count 2 is read
+   from the Before listing, and the test pins it.
+5. S4. The test plan lacked equivalence tests. Fixed: the plan lists seven cases. This file
+   found no existing harness that runs a fragment program's GLSL against the oracle in CI, and
+   says so.
+6. S5. "Shows that ANGLE D3D11 does not remove it" was a claim with no measurement. Fixed:
+   labelled inference (unmeasured).
+7. S6. The decision record mixed the owner's words with the agent's reading. Fixed: the owner's
+   words are the two quoted sentences only; the context and the acceptance of the risk are
+   labelled as the agent's.
+8. S7. The purity routes. Fixed: route 2 states that only the move of the locals runs after the
+   optimizer; the owner function becomes a writer, and route 1 covers its callers.
+9. N1 to N7. Fixed: "has no call copy"; "a measurement can then report that the form is slower";
+   the harness is named (`bun run gate:differential`) with the compile test of criterion 3; the
+   move runs after `readLocalsInPlace` (change 0142); the moved name avoids the module names too;
+   the first review record names revision `98c5c59`; the emit size is a count of emitted text
+   (`docs/compiler-owns-performance.md`, section 2).
+
+No independent review has read this revision. The status stays `draft` until a review of it is
+recorded.
 
 ### Acceptance criteria
 
 Each criterion is measurable in CI or on Linux. None needs ANGLE D3D11.
 
-1. Copy count. Count the whole-struct and whole-array copies in the GLSL of the representative
-   program (Why) and of the GLSL goldens, before and after. The target is no copy of a moved local
-   at a call. The count of each kind in the Why table, rows 2 and 3, goes to zero for a local.
-2. Emit size. Measure the emit size of the GLSL goldens before and after, and record both.
-3. Equivalence. The CPU oracle and the GLSL tier agree on the representative program and on the
-   goldens that the change touches, through the existing equivalence harness.
-4. Compile gate. The WebGL2 compile gate passes (Tint + WebGL2).
-5. Both halves. A test of a moved local reads `compile()` and the language service
+1. Copy count. The representative program is the program of the Example above (class `Acc`,
+   `array<f32, 16>` field, `add` in a loop, `sum`). The implementation adds it, with this source,
+   to the `.test.ts` file that stands beside the new pass. The count
+   is the number of GLSL function parameters of a struct type or a fixed-array type, qualified
+   `in` (no qualifier) or `inout`, whose argument at a call is a moved local. At `c97c081d` the
+   count of the representative program is 2 (`Acc_add` `inout`, `Acc_sum` `in`; the test pins the
+   number). After the change the count is zero, except for the calls under the keep-copy route
+   (Exclusions). The same count over the GLSL goldens is recorded before and after. The counts of
+   the table of the Why section come from a program of the first revision that is not in the tree;
+   the implementation replaces them with the counts of the pinned program.
+2. Emit size. Measure the emit size of the GLSL goldens before and after, as counts of emitted
+   text (`docs/compiler-owns-performance.md`, section 2), and record both.
+3. Equivalence. The equivalence tests of the plan below pass. A test that compiles the GLSL of
+   the representative program (a WebGL2 compile and link, `bun run gate:compile`) is part of it.
+4. WGSL does not change. The diff of the WGSL emit goldens is empty (`bun run bake:goldens`
+   leaves no WGSL diff).
+5. Compile gate. The WebGL2 compile gate passes (Tint + WebGL2).
+6. Both halves. A test of a moved local reads `compile()` and the language service
    (`bothTake` of `src/testing/both-halves.ts`).
+
+**Equivalence tests (plan).** Each test compares the value that the CPU oracle
+(`compileModule`, `compileModuleJs`, the shape of `src/compiler/ts/reference-reads.test.ts`)
+computes with the value of the GLSL tier. The existing harness that runs GLSL on a device is
+`bun run gate:differential` (`scripts/gpu-differential.ts`), which runs kernel plans on WebGL2.
+This file found no harness that runs the GLSL of a fragment program against the oracle in CI. The
+implementation adds each case below to `gate:differential` where the case is a kernel plan, and
+otherwise reports the case as not run on a device. Each case is also a text test of the emitted
+GLSL.
+
+1. A struct local declared in a loop and re-entered, with an initializer and without one
+   (`let a: Acc;` in the loop body). Each trip reads the zero or the initializer (Rule 7.6).
+2. A helper that owns a moved local, called twice. The second call does not see the first.
+3. A local passed to two helpers in one call, including `acc.add(0, acc.bump())`. The inner call
+   that writes is bound ahead of the statement and takes effect first (Rule 7.9).
+4. A vertex and fragment program whose helper is reached from both stages. The moved variable is
+   declared in each stage whose entry reaches the helper.
+5. The keep-copy route: a call that takes two disjoint parts of one local, one of them written
+   (`partAtOnce`).
+6. A local captured by a local function that writes it (Rule 8.17).
+7. The portable fragment path (`emulateCompute`) and the pass program of Rule 11.8, which are
+   compiled through `lowerForGlsl` as well.
 
 ### Approval and plan record
 
