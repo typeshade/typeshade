@@ -39,7 +39,7 @@
 // call needs into the generated module at build time.
 
 import { sameKeys, valueKind } from './host-kernel/value-kind.js';
-import { describe, fitsKey } from './host-kernel/argument-text.js';
+import { blank, describe, fitsKey, wordsOf } from './host-kernel/argument-values.js';
 import { arityError, heldArgument } from './host-arity.js';
 import type { CpuValue } from './cpu-runtime.js';
 import type { KernelErrors } from './check-sites.js';
@@ -494,7 +494,10 @@ export function callKernel(
     return held !== undefined && (isResource(held.array) || isResource(held.length));
   });
   // A use the check refuses fixes no open element (Amendment A12, D2).
-  if (onResource) return tentatively(() => recordKernel(cpu, k, argc, args, reads)) as never;
+  if (onResource) {
+    const recorded = tentatively(() => recordKernel(cpu, k, argc, args, reads));
+    return recorded as never;
+  }
   // A recorded call that failed is thrown at the next call (Amendment A5, default 7).
   try {
     throwFailure();
@@ -970,16 +973,6 @@ const RESULT_ARRAYS = {
   u32: Uint32Array,
   f64: Float64Array,
 } as const;
-
-/** The words of one element `v` of a result as the `Buffer` holds them: a vector's or a
- *  matrix's components one after another, a `bool` 0 or 1, a key its id (Amendment A12, Q1, Q2
- *  and Q4). */
-function wordsOf(v: unknown, elem: ElementKind | undefined): number[] {
-  const xs = (Array.isArray(v) ? v.flat() : [v]) as unknown[];
-  if (elem?.k === 'bool') return xs.map((x) => (x === true ? 1 : 0));
-  if (elem?.k === 'key') return xs.map((x) => elem.m.indexOf(x as string));
-  return xs as number[];
-}
 
 /** The `Buffer`s of a result, made at the call on `owner` (R3): `value` is what the call returns,
  *  `states` the handles it writes, `uploads` what gives a `Buffer<S>` the region's values when the
@@ -1686,14 +1679,6 @@ function lookupTable(
     pack(dv, i * values.st, values.e, toShader(k.name, p.name, p.value!, r.value), ''),
   );
   return { keys: keys.buffer, values: bytes };
-}
-
-/** An empty value `readInto` fills for layout `l`: an object for a struct, a list of the right
- *  length for an array with a size, and nothing for the rest, which it makes itself. */
-function blank(l: Layout): unknown {
-  if (l.k === 'o') return Object.fromEntries(l.f.map(([name, , fl]) => [name, blank(fl)]));
-  if (l.k === 'a' && l.n !== null) return Array.from({ length: l.n }, () => blank(l.e));
-  return undefined;
 }
 
 /** Check an array argument against its layout; its element count. A handle that holds no
