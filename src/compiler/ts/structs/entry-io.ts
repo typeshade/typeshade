@@ -1,4 +1,12 @@
-import { ts } from '../api/index.js';
+import type {
+  Decorator,
+  Identifier,
+  Node,
+  PropertyDeclaration,
+  PropertySignatureDeclaration,
+  SourceFile,
+} from 'typescript/ast';
+import { isCallExpression, isIdentifier, isNumericLiteral } from 'typescript/ast/is';
 import { attributeChainOf, attributeDecoratorsOf } from '../attribute-types.js';
 import type { StructField } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
@@ -34,13 +42,13 @@ export function hasRefusedIoAttribute(field: StructField): boolean {
 }
 
 export function checkUncollectedIo(
-  member: ts.PropertyDeclaration | ts.PropertySignature,
-  sourceFile: ts.SourceFile,
+  member: PropertyDeclaration | PropertySignatureDeclaration,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
   parameters: ReadonlySet<string> = new Set(),
 ): void {
   for (const ref of attributeChainOf(member.type)) {
-    const name = (ref.typeName as ts.Identifier).text;
+    const name = (ref.typeName as Identifier).text;
     if (declaredTypeNamesOf(sourceFile).has(name) || parameters.has(name)) return;
     const argument = ref.typeArguments?.[0];
     if ((name === 'builtin' || name === 'location') && argument !== undefined) {
@@ -63,9 +71,9 @@ export function checkUncollectedIo(
 }
 
 function readFieldOptions(
-  member: ts.PropertyDeclaration | ts.PropertySignature,
-  decos: readonly ts.Decorator[],
-  sourceFile: ts.SourceFile,
+  member: PropertyDeclaration | PropertySignatureDeclaration,
+  decos: readonly Decorator[],
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): { interpolate: string | undefined; blendSrc: number | undefined } {
   const interpolate = interpolateDecoratorArg(diagnostics, sourceFile, decos);
@@ -84,9 +92,9 @@ function readFieldOptions(
 
 export function setEntryAttributes(
   field: StructField,
-  member: ts.PropertyDeclaration | ts.PropertySignature,
+  member: PropertyDeclaration | PropertySignatureDeclaration,
   type: ShaderType,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
   unknownAttribute: boolean,
 ): void {
@@ -146,13 +154,12 @@ export function setEntryAttributes(
   if (blendSrc !== undefined) (field as { blendSrc?: number }).blendSrc = blendSrc;
 }
 
-function numberDecorator(node: ts.Node, name: string): number | undefined {
+function numberDecorator(node: Node, name: string): number | undefined {
   for (const d of attributeDecoratorsOf(node)) {
-    if (!ts.isCallExpression(d.expression)) continue;
-    if (!ts.isIdentifier(d.expression.expression) || d.expression.expression.text !== name)
-      continue;
+    if (!isCallExpression(d.expression)) continue;
+    if (!isIdentifier(d.expression.expression) || d.expression.expression.text !== name) continue;
     const a = d.expression.arguments[0];
-    if (a && ts.isNumericLiteral(a)) return Number(a.text);
+    if (a && isNumericLiteral(a)) return Number(a.text);
   }
   return undefined;
 }
@@ -162,8 +169,8 @@ function numberDecorator(node: ts.Node, name: string): number | undefined {
 // shape it allows.
 export function checkLocationSlots(
   diagnostics: TsCompilerDiagnostic[],
-  sourceFile: ts.SourceFile,
-  node: ts.Node | undefined,
+  sourceFile: SourceFile,
+  node: Node | undefined,
   structName: string,
   fields: readonly StructField[],
 ): void {

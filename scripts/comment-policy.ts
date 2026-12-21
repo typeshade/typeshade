@@ -1,7 +1,13 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { ts } from '../src/compiler/ts/api/index.js';
+import { SyntaxKind, getJSDocCommentsAndTags } from 'typescript/ast';
+import type { Declaration, Node } from 'typescript/ast';
+import { isBlock, isIdentifier, isJSDoc, isVariableStatement } from 'typescript/ast/is';
+import { getNameOfDeclaration } from 'typescript/ast/utils';
+import { getLeadingCommentRanges, getTrailingCommentRanges } from 'typescript/ast/scanner';
+import type { CommentRange } from 'typescript/ast/scanner';
+import { parseSourceFile } from '../src/compiler/ts/program/source-file.js';
 
 export const BASELINE_PATH = 'scripts/comment-baseline.json';
 
@@ -19,15 +25,15 @@ export function publicDefinitions(surface: string): Set<string> {
   return keys;
 }
 
-function declaredNames(node: ts.Node): string[] {
-  if (ts.isVariableStatement(node)) {
+function declaredNames(node: Node): string[] {
+  if (isVariableStatement(node)) {
     return node.declarationList.declarations
       .map((d) => d.name)
-      .filter(ts.isIdentifier)
+      .filter(isIdentifier)
       .map((n) => n.text);
   }
-  const name = (node as ts.NamedDeclaration).name;
-  return name && ts.isIdentifier(name) ? [name.text] : [];
+  const name = getNameOfDeclaration(node as Declaration);
+  return name && isIdentifier(name) ? [name.text] : [];
 }
 
 const NECESSARY = /^(?:\/\/|\/\*)\s*Why:/;
@@ -59,25 +65,25 @@ export function classifyComments(
   text: string,
   publicKeys: Set<string>,
 ): ClassifiedComment[] {
-  const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true);
+  const source = parseSourceFile(path, text);
   const allowed = new Set<number>();
-  const visit = (node: ts.Node, isPublic: boolean): void => {
+  const visit = (node: Node, isPublic: boolean): void => {
     const here =
-      (isPublic && !ts.isBlock(node)) ||
+      (isPublic && !isBlock(node)) ||
       (node.parent === source && declaredNames(node).some((n) => publicKeys.has(`${path}#${n}`)));
     if (here) {
-      for (const doc of ts.getJSDocCommentsAndTags(node)) {
-        if (ts.isJSDoc(doc)) allowed.add(doc.pos);
+      for (const doc of getJSDocCommentsAndTags(node)) {
+        if (isJSDoc(doc)) allowed.add(doc.pos);
       }
     }
-    ts.forEachChild(node, (child) => visit(child, here));
+    node.forEachChild((child) => visit(child, here));
   };
   visit(source, false);
 
   const seen = new Set<number>();
   const found: ClassifiedComment[] = [];
   const lineOf = (pos: number): number => source.getLineAndCharacterOfPosition(pos).line;
-  const count = (ranges: readonly ts.CommentRange[] | undefined): void => {
+  const count = (ranges: readonly CommentRange[] | undefined): void => {
     let necessaryUntilLine: number | undefined;
     for (const range of ranges ?? []) {
       if (seen.has(range.pos)) continue;
@@ -94,7 +100,7 @@ export function classifyComments(
         continue;
       }
       const continues =
-        range.kind === ts.SyntaxKind.SingleLineCommentTrivia &&
+        range.kind === SyntaxKind.SingleLineCommentTrivia &&
         necessaryUntilLine !== undefined &&
         lineOf(range.pos) === necessaryUntilLine + 1;
       if (NECESSARY.test(body) || continues) {
@@ -105,10 +111,10 @@ export function classifyComments(
       }
     }
   };
-  const scan = (node: ts.Node): void => {
-    count(ts.getLeadingCommentRanges(text, node.getFullStart()));
-    count(ts.getTrailingCommentRanges(text, node.getEnd()));
-    ts.forEachChild(node, scan);
+  const scan = (node: Node): void => {
+    count(getLeadingCommentRanges(text, node.getFullStart()));
+    count(getTrailingCommentRanges(text, node.getEnd()));
+    node.forEachChild(scan);
   };
   scan(source);
   return found;

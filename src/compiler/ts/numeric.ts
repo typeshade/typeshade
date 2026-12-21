@@ -1,7 +1,8 @@
 // Implements: Rule 5.2, Rule 5.3 (docs/language-design.md; traced in reqs/).
 
 import { logicalTypeKey as typeKey } from './optional.js';
-import { ts } from './api/index.js';
+import type { Expression } from 'typescript/ast';
+import { isCallExpression, isParenthesizedExpression } from 'typescript/ast/is';
 import type { BinOp, Expr } from '../../core/ir/nodes.js';
 import type { ShaderType } from '../../core/ir/types.js';
 import {
@@ -39,17 +40,17 @@ export function literalPeerType(peer: ShaderType): ShaderType {
   return peer;
 }
 
-function stripParens(node: ts.Expression): ts.Expression {
-  return ts.isParenthesizedExpression(node) ? stripParens(node.expression) : node;
+function stripParens(node: Expression): Expression {
+  return isParenthesizedExpression(node) ? stripParens(node.expression) : node;
 }
 
-export function retargetLit(expr: Expr, node: ts.Expression, peer: ShaderType): Expr {
+export function retargetLit(expr: Expr, node: Expression, peer: ShaderType): Expr {
   noteDemand(expr, peer);
   if (isF64(peer) || isVec64(peer)) return retargetF64Lit(expr, node);
   return retargetIntLit(expr, node, literalPeerType(peer));
 }
 
-function retargetF64Lit(expr: Expr, node: ts.Expression): Expr {
+function retargetF64Lit(expr: Expr, node: Expression): Expr {
   const abstract = abstractLiteralOf(expr);
   if (abstract !== undefined) {
     const lifted = retargetF64Lit(abstract, node);
@@ -60,7 +61,7 @@ function retargetF64Lit(expr: Expr, node: ts.Expression): Expr {
   const folded = foldNumericLit(expr);
   if (folded.op !== 'lit' || typeof folded.value !== 'number') return folded;
   if (typeKey(folded.type) !== 'f32') return folded;
-  if (ts.isCallExpression(stripParens(node))) return folded;
+  if (isCallExpression(stripParens(node))) return folded;
   return { op: 'lit', type: f64T, value: folded.value };
 }
 
@@ -187,7 +188,7 @@ export function lowerScalarCast(
   name: string,
   arg: Expr,
   constOf?: (e: Expr) => number | undefined,
-  argNode?: ts.Expression,
+  argNode?: Expression,
   preserveF32Conversion = false,
 ): Expr | string {
   const type = SCALAR_CAST[name];
@@ -215,7 +216,7 @@ export function lowerScalarCast(
       const narrowed =
         typeKey(lit.type) === 'f32' &&
         argNode !== undefined &&
-        ts.isCallExpression(stripParens(argNode));
+        isCallExpression(stripParens(argNode));
       return { op: 'lit', type: f64T, value: narrowed ? Math.fround(lit.value) : lit.value };
     }
     if (typeKey(arg.type) !== 'f32') {

@@ -1,4 +1,13 @@
-import { ts } from '../../compiler/ts/api/index.js';
+import type { Identifier, Node, SourceFile } from 'typescript/ast';
+import {
+  isFunctionDeclaration,
+  isIdentifier,
+  isImportDeclaration,
+  isModuleDeclaration,
+  isNamedImports,
+} from 'typescript/ast/is';
+import { getNameOfDeclaration } from 'typescript/ast/utils';
+import type { Checker } from 'typescript/sync';
 import { linkedCompileOf, type CompileTsSourceResult } from '../../compiler/ts/source-file.js';
 import type { DeclaredSymbol } from '../../compiler/ts/symbols.js';
 import { nodeAt } from './node-at.js';
@@ -8,10 +17,10 @@ import { spellShaderType, withDeclaredName } from './spell-type.js';
 export const placeKey = (fileName: string, start: number): string =>
   `${fileName}\0${String(start)}`;
 
-function namespacesAround(node: ts.Node): string[] {
+function namespacesAround(node: Node): string[] {
   const out: string[] = [];
-  for (let n: ts.Node | undefined = node.parent; n !== undefined; n = n.parent)
-    if (ts.isModuleDeclaration(n) && ts.isIdentifier(n.name)) out.unshift(n.name.text);
+  for (let n: Node | undefined = node.parent; n !== undefined; n = n.parent)
+    if (isModuleDeclaration(n) && isIdentifier(n.name)) out.unshift(n.name.text);
   return out;
 }
 
@@ -26,7 +35,7 @@ interface ProgramIndex {
   readonly params: ReadonlySet<string>;
   readonly declared: ReadonlyMap<
     string,
-    { readonly symbols: DeclaredSymbol[]; readonly sourceFile: ts.SourceFile }
+    { readonly symbols: DeclaredSymbol[]; readonly sourceFile: SourceFile }
   >;
 }
 
@@ -35,10 +44,10 @@ export function programIndexOf(program: HoverProgram): ProgramIndex {
   if (known !== undefined) return known;
   const structs = new Map<string, StructDecl>();
   const params = new Set<string>();
-  const declared = new Map<string, { symbols: DeclaredSymbol[]; sourceFile: ts.SourceFile }>();
-  const declaredName = (sourceFile: ts.SourceFile, start: number): string | undefined => {
+  const declared = new Map<string, { symbols: DeclaredSymbol[]; sourceFile: SourceFile }>();
+  const declaredName = (sourceFile: SourceFile, start: number): string | undefined => {
     const id = nodeAt(sourceFile, start);
-    return id === undefined || !ts.isIdentifier(id)
+    return id === undefined || !isIdentifier(id)
       ? undefined
       : [...namespacesAround(id), id.text].join('_');
   };
@@ -87,8 +96,8 @@ export function programIndexOf(program: HoverProgram): ProgramIndex {
 const programIndexes = new WeakMap<CompileTsSourceResult, ProgramIndex>();
 
 function importNamesOf(
-  sourceFile: ts.SourceFile,
-  checker: ts.TypeChecker | undefined,
+  sourceFile: SourceFile,
+  checker: Checker | undefined,
 ): ReadonlyMap<string, string | undefined> {
   if (checker === undefined) return new Map();
   let ofChecker = importNames.get(checker);
@@ -101,14 +110,14 @@ function importNamesOf(
   const out = new Map<string, string | undefined>();
   ofChecker.set(sourceFile, out);
   for (const stmt of sourceFile.statements) {
-    if (!ts.isImportDeclaration(stmt)) continue;
+    if (!isImportDeclaration(stmt)) continue;
     const bindings = stmt.importClause?.namedBindings;
-    if (bindings === undefined || !ts.isNamedImports(bindings)) continue;
+    if (bindings === undefined || !isNamedImports(bindings)) continue;
     for (const spec of bindings.elements) {
       const alias = checker.getSymbolAtLocation(spec.name);
       if (alias === undefined) continue;
       for (const decl of checker.getAliasedSymbol(alias).declarations ?? []) {
-        const name = ts.getNameOfDeclaration(decl);
+        const name = getNameOfDeclaration(decl);
         if (name === undefined) continue;
         const place = placeKey(decl.getSourceFile().fileName, name.getStart());
         out.set(
@@ -120,15 +129,12 @@ function importNamesOf(
   }
   return out;
 }
-const importNames = new WeakMap<
-  ts.TypeChecker,
-  WeakMap<ts.SourceFile, Map<string, string | undefined>>
->();
+const importNames = new WeakMap<Checker, WeakMap<SourceFile, Map<string, string | undefined>>>();
 
 export function structNamesOf(
   program: HoverProgram,
-  sourceFile: ts.SourceFile,
-  checker: () => ts.TypeChecker | undefined,
+  sourceFile: SourceFile,
+  checker: () => Checker | undefined,
 ): StructNames {
   return (name) => {
     const decl = programIndexOf(program).structs.get(name);
@@ -139,22 +145,22 @@ export function structNamesOf(
 }
 
 export function writtenParams(
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   start: number,
   program: HoverProgram,
   fn: DeclaredSymbol,
   struct: StructNames,
 ): string[] {
   const types = (fn.params ?? []).map((p) => spellShaderType(p.type, struct));
-  let node: ts.Node | undefined = nodeAt(sourceFile, start);
-  while (node !== undefined && !ts.isFunctionDeclaration(node)) node = node.parent;
+  let node: Node | undefined = nodeAt(sourceFile, start);
+  while (node !== undefined && !isFunctionDeclaration(node)) node = node.parent;
   const { params } = programIndexOf(program);
   const kept = (node?.parameters ?? []).filter(
     (p) =>
-      ts.isIdentifier(p.name) &&
+      isIdentifier(p.name) &&
       params.has(placeKey(sourceFile.fileName, p.name.getStart(sourceFile))),
   );
   if (kept.length !== types.length)
     return (fn.params ?? []).map((p, i) => `${p.name}: ${types[i]!}`);
-  return kept.map((p, i) => `${(p.name as ts.Identifier).text}: ${types[i]!}`);
+  return kept.map((p, i) => `${(p.name as Identifier).text}: ${types[i]!}`);
 }

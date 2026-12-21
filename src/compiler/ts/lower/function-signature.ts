@@ -1,4 +1,6 @@
-import { ts } from '../api/index.js';
+import { SyntaxKind } from 'typescript/ast';
+import type { FunctionDeclaration, SourceFile, TypeNode } from 'typescript/ast';
+import { isIdentifier } from 'typescript/ast/is';
 import type { FuncDecl, OverrideDecl, WorkgroupShape } from '../../../core/ir/nodes.js';
 import type { SourceSpan } from '../../../core/ir/span.js';
 import { voidT, type ShaderType } from '../../../core/ir/types.js';
@@ -35,8 +37,8 @@ import {
 } from './function-signature/workgroup.js';
 
 export function parseReturnType(
-  typeNode: ts.TypeNode | undefined,
-  sourceFile: ts.SourceFile,
+  typeNode: TypeNode | undefined,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
   structs: readonly CollectedStruct[],
   stage: FuncDecl['stage'] | undefined,
@@ -44,7 +46,7 @@ export function parseReturnType(
 ): ShaderType | undefined {
   if (!typeNode) return voidT;
   let ret: ShaderType = voidT;
-  if (typeNode.kind !== ts.SyntaxKind.VoidKeyword) {
+  if (typeNode.kind !== SyntaxKind.VoidKeyword) {
     const mapped = mapTsTypeToShaderType(typeNode, sourceFile, diagnostics);
     if (refuseAtomicDeclaration(mapped, typeNode, sourceFile, diagnostics, 'a return type'))
       return undefined;
@@ -82,8 +84,8 @@ export function parseReturnType(
 }
 
 export function parseSignature(
-  node: ts.FunctionDeclaration,
-  sourceFile: ts.SourceFile,
+  node: FunctionDeclaration,
+  sourceFile: SourceFile,
   reported: TsCompilerDiagnostic[],
   structs: readonly CollectedStruct[] = [],
   irName?: string,
@@ -92,10 +94,10 @@ export function parseSignature(
   overrides: readonly OverrideDecl[] = [],
 ): FuncDecl | undefined {
   let diagnostics = reported;
-  if (!node.name || !ts.isIdentifier(node.name)) {
+  if (!node.name || !isIdentifier(node.name)) {
     if (
       decoratorsOf(node).length > 0 &&
-      node.modifiers?.some((m) => m.kind === ts.SyntaxKind.DefaultKeyword) === true
+      node.modifiers?.some((m) => m.kind === SyntaxKind.DefaultKeyword) === true
     )
       return undefined;
     pushDiag(
@@ -180,7 +182,7 @@ export function parseSignature(
   if (made?.kind === 'kernel' && ret.kind === 'array') markMadeResult(decl, made.decl);
   const optionalOnKernel =
     decl.kernel === true ? node.parameters.find((p) => p.questionToken !== undefined) : undefined;
-  if (optionalOnKernel !== undefined && ts.isIdentifier(optionalOnKernel.name)) {
+  if (optionalOnKernel !== undefined && isIdentifier(optionalOnKernel.name)) {
     pushDiag(
       diagnostics,
       sourceFile,

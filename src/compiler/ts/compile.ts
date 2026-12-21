@@ -7,6 +7,7 @@ import { buildGlCompute } from '../../core/passes/gl-compute.js';
 import { isPortableComputeEntry } from '../../core/passes/portable-kernel.js';
 import { determinismReport, type DeterminismEntry } from '../../core/passes/determinism.js';
 import { compileTsSource } from './source-file.js';
+import { releaseSourceFiles } from './program/source-file.js';
 import { backendDiagnostic } from './diagnostic.js';
 import { evalEntry } from './eval-entry.js';
 import type { ConsoleLog, ConsoleSink } from '../../core/console.js';
@@ -231,6 +232,14 @@ export interface CompileOptions {
  * default placeholder is not good enough.
  */
 export function compile(source: string, options: CompileOptions = {}): CompileResult {
+  try {
+    return compileHeld(source, options);
+  } finally {
+    releaseSourceFiles();
+  }
+}
+
+function compileHeld(source: string, options: CompileOptions): CompileResult {
   const r = compileTsSource(source, {
     fileName: options.fileName,
     ...(options.deprecations === true ? { deprecations: true } : {}),

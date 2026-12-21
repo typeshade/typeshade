@@ -1,6 +1,13 @@
 // Implements: Rule 7.10 (docs/language-design.md; traced in reqs/).
 
-import { ts } from '../api/index.js';
+import { SyntaxKind } from 'typescript/ast';
+import type { Expression, Node, SourceFile } from 'typescript/ast';
+import {
+  isBinaryExpression,
+  isIdentifier,
+  isParenthesizedExpression,
+  isTypeOfExpression,
+} from 'typescript/ast/is';
 import type { Expr } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { typeKey } from '../../../core/ir/types.js';
@@ -38,26 +45,26 @@ export const spellingOf = (scope: LoweringScope): Spelling => ({
   },
 });
 
-function testsTheTag(node: ts.Expression): boolean {
-  let at: ts.Node = node;
-  while (ts.isParenthesizedExpression(at.parent)) at = at.parent;
+function testsTheTag(node: Expression): boolean {
+  let at: Node = node;
+  while (isParenthesizedExpression(at.parent)) at = at.parent;
   const p = at.parent;
   return (
-    ts.isTypeOfExpression(p) ||
-    (ts.isBinaryExpression(p) &&
-      p.operatorToken.kind === ts.SyntaxKind.InstanceOfKeyword &&
+    isTypeOfExpression(p) ||
+    (isBinaryExpression(p) &&
+      p.operatorToken.kind === SyntaxKind.InstanceOfKeyword &&
       p.left === at)
   );
 }
 
 export function narrowedMember(
   value: Expr,
-  node: ts.Expression,
+  node: Expression,
   scope: LoweringScope,
 ): Expr | undefined {
   const members = unionMembers(value.type);
   const x = skipParens(node);
-  if (members === undefined || !(ts.isIdentifier(x) || isMemberPath(x))) return undefined;
+  if (members === undefined || !(isIdentifier(x) || isMemberPath(x))) return undefined;
   const key = pathKey(x);
   if (key === undefined || testsTheTag(node)) return undefined;
   const tag = singleTag(tagMaskAt(x, key, readingOf(value.type, scope)));
@@ -67,9 +74,9 @@ export function narrowedMember(
 
 export function settleUnionRead(
   value: Expr | undefined,
-  node: ts.Expression,
+  node: Expression,
   contextual: ShaderType | undefined,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
@@ -95,8 +102,8 @@ export function settleUnionRead(
 
 export function refuseUnionUse(
   value: Expr | undefined,
-  node: ts.Expression,
-  sourceFile: ts.SourceFile,
+  node: Expression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): boolean {

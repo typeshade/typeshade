@@ -1,4 +1,16 @@
-import { ts } from './api/index.js';
+import type {
+  BinaryExpression,
+  ClassDeclaration,
+  Expression,
+  ExpressionStatement,
+  ParenthesizedExpression,
+  PropertyDeclaration,
+  QuestionToken,
+  SourceFile,
+  TypeNode,
+  VariableStatement,
+} from 'typescript/ast';
+import { parseSourceFile } from './program/source-file.js';
 import { describe, expect, it } from 'vitest';
 import type { Expr, FuncDecl, StructDecl } from '../../core/ir/nodes.js';
 import type { ShaderType } from '../../core/ir/types.js';
@@ -24,14 +36,13 @@ import {
   type StructLookup,
 } from './optional.js';
 
-const parse = (text: string): ts.SourceFile =>
-  ts.createSourceFile('a.ts', text, ts.ScriptTarget.Latest, true);
-const expressionOf = (text: string): ts.Expression =>
-  (parse(`(${text});`).statements[0] as ts.ExpressionStatement).expression;
-const binaryOf = (text: string): ts.BinaryExpression =>
-  (expressionOf(text) as ts.ParenthesizedExpression).expression as ts.BinaryExpression;
-const typeNodeOf = (text: string): ts.TypeNode =>
-  (parse(`let x: ${text};`).statements[0] as ts.VariableStatement).declarationList.declarations[0]!
+const parse = (text: string): SourceFile => parseSourceFile('a.ts', text);
+const expressionOf = (text: string): Expression =>
+  (parse(`(${text});`).statements[0] as ExpressionStatement).expression;
+const binaryOf = (text: string): BinaryExpression =>
+  (expressionOf(text) as ParenthesizedExpression).expression as BinaryExpression;
+const typeNodeOf = (text: string): TypeNode =>
+  (parse(`let x: ${text};`).statements[0] as VariableStatement).declarationList.declarations[0]!
     .type!;
 const spell = (t: ShaderType): string =>
   t.kind === 'struct' ? t.name : t.kind === 'vec' ? `vec${t.n}<f32>` : String(typeOfKey(t));
@@ -184,11 +195,11 @@ describe('optional positions and declarations', () => {
   it('types a question-marked declaration as an optional, and refuses a payload that cannot', () => {
     const sourceFile = parse('let x = 1;');
     const question = (
-      (parse('class A { f?: number }').statements[0] as ts.ClassDeclaration)
-        .members[0] as ts.PropertyDeclaration
+      (parse('class A { f?: number }').statements[0] as ClassDeclaration)
+        .members[0] as PropertyDeclaration
     ).questionToken!;
     const diagnostics: { message: string }[] = [];
-    const run = (mapped: ShaderType | undefined, token?: ts.QuestionToken) =>
+    const run = (mapped: ShaderType | undefined, token?: QuestionToken) =>
       optionalDeclaredType(
         mapped,
         token,

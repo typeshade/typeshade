@@ -1,4 +1,5 @@
-import type { ts } from '../../../src/compiler/ts/api/index.js';
+import type { SourceFile } from 'typescript/ast';
+import type { Checker } from 'typescript/sync';
 import { declarationsOf, fileLineCount, type Declaration } from './declarations.js';
 import { hubsOf, referenceGraph, type ReferenceGraph } from './graph.js';
 
@@ -12,7 +13,7 @@ export interface Component {
 }
 
 export interface FileCohesion {
-  source: ts.SourceFile;
+  source: SourceFile;
   declarations: Declaration[];
   graph: ReferenceGraph;
   fileLines: number;
@@ -65,10 +66,7 @@ function describe(
   };
 }
 
-export function analyseFile(
-  checker: ts.TypeChecker,
-  source: ts.SourceFile,
-): FileCohesion | undefined {
+export function analyseFile(checker: Checker, source: SourceFile): FileCohesion | undefined {
   const declarations = declarationsOf(checker, source);
   if (declarations.length < MIN_DECLARATIONS) return undefined;
   const graph = referenceGraph(checker, declarations);

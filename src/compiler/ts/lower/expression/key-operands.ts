@@ -1,6 +1,12 @@
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import { placeOf } from '../place-of.js';
-import { ts } from '../../api/index.js';
+import type {
+  BinaryExpression,
+  Expression,
+  SourceFile,
+  StringLiteralLikeNode,
+} from 'typescript/ast';
+import { isBinaryExpression, isNumericLiteral, isPrefixUnaryExpression } from 'typescript/ast/is';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
@@ -12,9 +18,9 @@ import { skipParens } from './parentheses.js';
 import { isEqualityOperator } from './operators.js';
 
 export function keyLiteral(
-  node: ts.StringLiteralLike,
+  node: StringLiteralLikeNode,
   t: ShaderType,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
   const keys = keysOf(t)!;
@@ -22,7 +28,7 @@ export function keyLiteral(
   if (id < 0) {
     const p = node.parent;
     const at =
-      ts.isBinaryExpression(p) && isEqualityOperator(p.operatorToken.kind) ? p : placeOf(node);
+      isBinaryExpression(p) && isEqualityOperator(p.operatorToken.kind) ? p : placeOf(node);
     pushDiag(
       diagnostics,
       sourceFile,
@@ -37,10 +43,10 @@ export function keyLiteral(
 }
 
 export function refuseKeyOperands(
-  node: ts.BinaryExpression,
+  node: BinaryExpression,
   a: ShaderType,
   b: ShaderType,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): boolean {
   const ka = keysOf(a);
@@ -75,9 +81,8 @@ export function refuseKeyOperands(
   return true;
 }
 
-export const isNumberLiteral = (e: ts.Expression): boolean =>
-  ts.isNumericLiteral(e) ||
-  (ts.isPrefixUnaryExpression(e) && ts.isNumericLiteral(skipParens(e.operand)));
+export const isNumberLiteral = (e: Expression): boolean =>
+  isNumericLiteral(e) || (isPrefixUnaryExpression(e) && isNumericLiteral(skipParens(e.operand)));
 
 export function keysDisagree(want: ShaderType | undefined, got: ShaderType): boolean {
   if (want === undefined || typeKey(want) !== 'u32' || typeKey(got) !== 'u32') return false;
@@ -110,9 +115,9 @@ export function keyMismatchSentence(
 
 export function refuseKeyMismatch(
   value: Expr,
-  node: ts.Expression,
+  node: Expression,
   contextual: ShaderType | undefined,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): boolean {
   if (!keysDisagree(contextual, value.type)) return false;

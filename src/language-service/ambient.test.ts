@@ -4,7 +4,14 @@ import { describe, it, expect } from 'vitest';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ts } from '../compiler/ts/api/index.js';
+import { ScriptKind } from 'typescript/ast';
+import {
+  isLiteralTypeNode,
+  isStringLiteral,
+  isTypeAliasDeclaration,
+  isUnionTypeNode,
+} from 'typescript/ast/is';
+import { parseSourceFile } from '../compiler/ts/program/source-file.js';
 import { createTypeshadeLanguageServiceWith, analyzeSourceFile } from './service.js';
 import { TypeshadeHost, AMBIENT_LIB_URI } from './host.js';
 import { SHADE_DTS, WGSL_BUILTIN_NAMES, ATTRIBUTE_NAMES } from './ambient.js';
@@ -224,14 +231,14 @@ describe('scalar brands: an f32/u32/... annotation never false-positives on a pl
 describe('WGSL_BUILTIN_NAMES stays in sync with core/sot.ts#WgslBuiltinName', () => {
   it('matches the type alias exactly', () => {
     const text = readFileSync(SOT_FILE, 'utf8');
-    const sf = ts.createSourceFile(SOT_FILE, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+    const sf = parseSourceFile(SOT_FILE, text, ScriptKind.TS);
     let names: string[] | undefined;
     sf.forEachChild((node) => {
-      if (ts.isTypeAliasDeclaration(node) && node.name.text === 'WgslBuiltinName') {
+      if (isTypeAliasDeclaration(node) && node.name.text === 'WgslBuiltinName') {
         const type = node.type;
-        if (ts.isUnionTypeNode(type)) {
+        if (isUnionTypeNode(type)) {
           names = type.types.map((member) => {
-            if (ts.isLiteralTypeNode(member) && ts.isStringLiteral(member.literal)) {
+            if (isLiteralTypeNode(member) && isStringLiteral(member.literal)) {
               return member.literal.text;
             }
             throw new Error('WgslBuiltinName member is not a string literal');

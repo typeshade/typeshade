@@ -1,5 +1,16 @@
 // Implements: Rule 8.17, Rule 8.18 (docs/language-design.md; traced in reqs/).
-import { ts } from '../api/index.js';
+import type {
+  ArrowFunction,
+  CallExpression,
+  Expression,
+  FunctionExpression,
+  SourceFile,
+} from 'typescript/ast';
+import {
+  isArrowFunction,
+  isFunctionExpression,
+  isParenthesizedExpression,
+} from 'typescript/ast/is';
 import type { Expr } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { authorTypeText, type LoweringScope } from '../context.js';
@@ -11,17 +22,15 @@ import { lowerUserCall } from '../lower/expression-misc.js';
 import { liftWritten } from '../lower/function-args.js';
 import { captureArguments } from '../lower/local-functions/captures.js';
 
-function writtenFunction(
-  callee: ts.Expression,
-): ts.ArrowFunction | ts.FunctionExpression | undefined {
+function writtenFunction(callee: Expression): ArrowFunction | FunctionExpression | undefined {
   let x = callee;
-  while (ts.isParenthesizedExpression(x)) x = x.expression;
-  return ts.isArrowFunction(x) || ts.isFunctionExpression(x) ? x : undefined;
+  while (isParenthesizedExpression(x)) x = x.expression;
+  return isArrowFunction(x) || isFunctionExpression(x) ? x : undefined;
 }
 
 export function lowerInvokedFunction(
-  node: ts.CallExpression,
-  sourceFile: ts.SourceFile,
+  node: CallExpression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): { readonly expr: Expr | undefined } | undefined {

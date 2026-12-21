@@ -1,55 +1,125 @@
-import { ts } from './api/index.js';
+import { SyntaxKind } from 'typescript/ast';
+import type {
+  BindingElement,
+  BindingName,
+  CallExpression,
+  Expression,
+  FunctionLikeDeclaration,
+  Identifier,
+  MethodDeclaration,
+  Node,
+  ParameterDeclaration,
+  PropertyDeclaration,
+  SourceFile,
+  Statement,
+  TypeNode,
+  VariableDeclaration,
+  VariableDeclarationList,
+} from 'typescript/ast';
+import {
+  isArrayLiteralExpression,
+  isArrayTypeNode,
+  isArrowFunction,
+  isBindingElement,
+  isBlock,
+  isCallExpression,
+  isCaseClause,
+  isClassDeclaration,
+  isConditionalExpression,
+  isConstructorDeclaration,
+  isDefaultClause,
+  isElementAccessExpression,
+  isEnumDeclaration,
+  isForInStatement,
+  isForOfStatement,
+  isForStatement,
+  isFunctionDeclaration,
+  isFunctionExpression,
+  isFunctionLike,
+  isGetAccessorDeclaration,
+  isIdentifier,
+  isImportDeclaration,
+  isInterfaceDeclaration,
+  isIterationStatement,
+  isMethodDeclaration,
+  isMethodSignatureDeclaration,
+  isModuleBlock,
+  isModuleDeclaration,
+  isNewExpression,
+  isObjectBindingPattern,
+  isObjectLiteralExpression,
+  isOmittedExpression,
+  isParameterDeclaration,
+  isParenthesizedTypeNode,
+  isPrivateIdentifier,
+  isPropertyAccessExpression,
+  isPropertyAssignment,
+  isPropertyDeclaration,
+  isPropertySignatureDeclaration,
+  isSourceFile,
+  isTupleTypeNode,
+  isTypeAliasDeclaration,
+  isTypeLiteralNode,
+  isTypeReferenceNode,
+  isVariableDeclaration,
+  isVariableDeclarationList,
+  isVariableStatement,
+} from 'typescript/ast/is';
+import { createTypeReferenceNode } from 'typescript/ast/factory';
 import type { ShaderType } from '../../core/ir/types.js';
 import { isReadonlyArrayOperator } from './type-map/readonly-array.js';
 import { bare, fileFunction, writesAnObject } from './object-reference/places.js';
 
-export function membersNamed(name: string, sourceFile: ts.SourceFile): readonly ts.Node[] {
+export function membersNamed(name: string, sourceFile: SourceFile): readonly Node[] {
   let byName = MEMBERS.get(sourceFile);
   if (byName === undefined) {
     byName = new Map();
     const index = byName;
-    const visit = (n: ts.Node): void => {
+    const visit = (n: Node): void => {
       if (
-        (ts.isPropertyDeclaration(n) ||
-          ts.isPropertySignature(n) ||
-          ts.isGetAccessorDeclaration(n) ||
-          ts.isMethodDeclaration(n) ||
-          ts.isMethodSignature(n) ||
-          (ts.isParameter(n) && ts.isConstructorDeclaration(n.parent) && n.modifiers?.length)) &&
+        (isPropertyDeclaration(n) ||
+          isPropertySignatureDeclaration(n) ||
+          isGetAccessorDeclaration(n) ||
+          isMethodDeclaration(n) ||
+          isMethodSignatureDeclaration(n) ||
+          (isParameterDeclaration(n) &&
+            isConstructorDeclaration(n.parent) &&
+            n.modifiers?.length)) &&
         n.name !== undefined &&
-        (ts.isIdentifier(n.name) || ts.isPrivateIdentifier(n.name))
+        (isIdentifier(n.name) || isPrivateIdentifier(n.name))
       ) {
         const list = index.get(n.name.text) ?? [];
         list.push(n);
         index.set(n.name.text, list);
       }
-      ts.forEachChild(n, visit);
+      n.forEachChild(visit);
     };
     visit(sourceFile);
     MEMBERS.set(sourceFile, byName);
   }
   return byName.get(name) ?? [];
 }
-const MEMBERS = new WeakMap<ts.SourceFile, Map<string, ts.Node[]>>();
+const MEMBERS = new WeakMap<SourceFile, Map<string, Node[]>>();
 
-function isField(name: string, sourceFile: ts.SourceFile): boolean {
+function isField(name: string, sourceFile: SourceFile): boolean {
   const members = membersNamed(name, sourceFile);
   return (
     members.length > 0 &&
     members.every(
-      (m) => ts.isPropertyDeclaration(m) || ts.isPropertySignature(m) || ts.isParameter(m),
+      (m) =>
+        isPropertyDeclaration(m) || isPropertySignatureDeclaration(m) || isParameterDeclaration(m),
     )
   );
 }
 
-export function isPlainPlace(e: ts.Expression, sourceFile: ts.SourceFile): boolean {
+export function isPlainPlace(e: Expression, sourceFile: SourceFile): boolean {
   let at = bare(e);
   for (;;) {
-    if (ts.isIdentifier(at) || at.kind === ts.SyntaxKind.ThisKeyword) return true;
-    if (ts.isPropertyAccessExpression(at)) {
+    if (isIdentifier(at) || at.kind === SyntaxKind.ThisKeyword) return true;
+    if (isPropertyAccessExpression(at)) {
       if (!isField(at.name.text, sourceFile)) return false;
       at = bare(at.expression);
-    } else if (ts.isElementAccessExpression(at)) at = bare(at.expression);
+    } else if (isElementAccessExpression(at)) at = bare(at.expression);
     else return false;
   }
 }
@@ -66,23 +136,23 @@ const VALUE_METHODS = new Set([
   'join',
 ]);
 
-export function elementType(type: ts.TypeNode | undefined): ts.TypeNode | undefined {
+export function elementType(type: TypeNode | undefined): TypeNode | undefined {
   let at = type;
-  while (at !== undefined && ts.isParenthesizedTypeNode(at)) at = at.type;
+  while (at !== undefined && isParenthesizedTypeNode(at)) at = at.type;
   while (
     at !== undefined &&
-    ts.isTypeReferenceNode(at) &&
-    ts.isIdentifier(at.typeName) &&
+    isTypeReferenceNode(at) &&
+    isIdentifier(at.typeName) &&
     ['uniform', 'storage', 'workgroup'].includes(at.typeName.text)
   )
     at = at.typeArguments?.[0];
   if (at === undefined) return undefined;
   if (isReadonlyArrayOperator(at)) return at.type.elementType;
-  if (ts.isArrayTypeNode(at)) return at.elementType;
-  if (ts.isTupleTypeNode(at)) return at.elements[0];
+  if (isArrayTypeNode(at)) return at.elementType;
+  if (isTupleTypeNode(at)) return at.elements[0];
   if (
-    ts.isTypeReferenceNode(at) &&
-    ts.isIdentifier(at.typeName) &&
+    isTypeReferenceNode(at) &&
+    isIdentifier(at.typeName) &&
     ['array', 'Array', 'ReadonlyArray'].includes(at.typeName.text)
   )
     return at.typeArguments?.[0];
@@ -91,34 +161,34 @@ export function elementType(type: ts.TypeNode | undefined): ts.TypeNode | undefi
 
 export class Reader {
   constructor(
-    readonly sourceFile: ts.SourceFile,
-    readonly lowered?: (e: ts.Expression) => ShaderType | undefined,
+    readonly sourceFile: SourceFile,
+    readonly lowered?: (e: Expression) => ShaderType | undefined,
   ) {}
 
   declOf(
     name: string,
-    at: ts.Node,
-  ): ts.ParameterDeclaration | ts.VariableDeclaration | ts.BindingElement | undefined {
-    type Decl = ts.ParameterDeclaration | ts.VariableDeclaration | ts.BindingElement;
-    const inName = (d: Decl, n: ts.BindingName): Decl | undefined => {
-      if (ts.isIdentifier(n)) return n.text === name ? d : undefined;
+    at: Node,
+  ): ParameterDeclaration | VariableDeclaration | BindingElement | undefined {
+    type Decl = ParameterDeclaration | VariableDeclaration | BindingElement;
+    const inName = (d: Decl, n: BindingName): Decl | undefined => {
+      if (isIdentifier(n)) return n.text === name ? d : undefined;
       for (const el of n.elements) {
-        if (ts.isOmittedExpression(el)) continue;
+        if (isOmittedExpression(el)) continue;
         const hit = inName(el, el.name);
         if (hit !== undefined) return hit;
       }
       return undefined;
     };
-    const inList = (list: ts.VariableDeclarationList): Decl | undefined => {
+    const inList = (list: VariableDeclarationList): Decl | undefined => {
       for (const d of list.declarations) {
         const hit = inName(d, d.name);
         if (hit !== undefined) return hit;
       }
       return undefined;
     };
-    const inStatements = (statements: readonly ts.Statement[]): Decl | undefined => {
+    const inStatements = (statements: readonly Statement[]): Decl | undefined => {
       for (const st of statements) {
-        if (!ts.isVariableStatement(st)) continue;
+        if (!isVariableStatement(st)) continue;
         const hit = inList(st.declarationList);
         if (hit !== undefined) return hit;
       }
@@ -126,16 +196,15 @@ export class Reader {
     };
     for (let scope = at.parent; scope !== undefined; scope = scope.parent) {
       let hit: Decl | undefined;
-      if (ts.isBlock(scope) || ts.isSourceFile(scope) || ts.isModuleBlock(scope))
+      if (isBlock(scope) || isSourceFile(scope) || isModuleBlock(scope))
         hit = inStatements(scope.statements);
-      else if (ts.isCaseClause(scope) || ts.isDefaultClause(scope))
-        hit = inStatements(scope.statements);
-      else if (ts.isForStatement(scope) || ts.isForOfStatement(scope) || ts.isForInStatement(scope))
+      else if (isCaseClause(scope) || isDefaultClause(scope)) hit = inStatements(scope.statements);
+      else if (isForStatement(scope) || isForOfStatement(scope) || isForInStatement(scope))
         hit =
-          scope.initializer !== undefined && ts.isVariableDeclarationList(scope.initializer)
+          scope.initializer !== undefined && isVariableDeclarationList(scope.initializer)
             ? inList(scope.initializer)
             : undefined;
-      else if (ts.isFunctionLike(scope)) {
+      else if (isFunctionLike(scope)) {
         for (const q of scope.parameters) {
           hit = inName(q, q.name);
           if (hit !== undefined) break;
@@ -146,24 +215,24 @@ export class Reader {
     return undefined;
   }
 
-  private patternNameIsObject(d: ts.BindingElement): boolean {
+  private patternNameIsObject(d: BindingElement): boolean {
     const pattern = d.parent;
     const holder = pattern.parent;
-    if (ts.isObjectBindingPattern(pattern)) {
+    if (isObjectBindingPattern(pattern)) {
       const key = d.propertyName ?? d.name;
-      if (!ts.isIdentifier(key)) return true;
+      if (!isIdentifier(key)) return true;
       const members = membersNamed(key.text, this.sourceFile);
       if (members.length === 0) return false;
       return members.some((m) => {
-        if (ts.isMethodDeclaration(m) || ts.isMethodSignature(m)) return false;
-        const field = m as ts.PropertyDeclaration;
+        if (isMethodDeclaration(m) || isMethodSignatureDeclaration(m)) return false;
+        const field = m as PropertyDeclaration;
         if (field.type !== undefined) return writesAnObject(field.type, this.sourceFile);
         return field.initializer !== undefined && this.isObject(field.initializer);
       });
     }
-    if (!ts.isVariableDeclaration(holder) || holder.initializer === undefined) return true;
+    if (!isVariableDeclaration(holder) || holder.initializer === undefined) return true;
     const init = bare(holder.initializer);
-    if (ts.isArrayLiteralExpression(init)) {
+    if (isArrayLiteralExpression(init)) {
       const at = init.elements[pattern.elements.indexOf(d)];
       return at === undefined || this.isObject(at);
     }
@@ -171,26 +240,26 @@ export class Reader {
     return elem === undefined || writesAnObject(elem, this.sourceFile);
   }
 
-  declaresName(name: string, at: ts.Node): boolean {
+  declaresName(name: string, at: Node): boolean {
     if (this.declOf(name, at) !== undefined) return true;
     return this.sourceFile.statements.some(
       (st) =>
-        ((ts.isFunctionDeclaration(st) ||
-          ts.isClassDeclaration(st) ||
-          ts.isModuleDeclaration(st) ||
-          ts.isEnumDeclaration(st)) &&
+        ((isFunctionDeclaration(st) ||
+          isClassDeclaration(st) ||
+          isModuleDeclaration(st) ||
+          isEnumDeclaration(st)) &&
           st.name?.getText(this.sourceFile) === name) ||
-        (ts.isVariableStatement(st) &&
+        (isVariableStatement(st) &&
           st.declarationList.declarations.some((d) => d.name.getText(this.sourceFile) === name)) ||
-        (ts.isImportDeclaration(st) &&
+        (isImportDeclaration(st) &&
           (st.importClause?.getText(this.sourceFile) ?? '').match(new RegExp(`\\b${name}\\b`)) !==
             null),
     );
   }
 
-  private readonly reading = new Set<ts.Node>();
+  private readonly reading = new Set<Node>();
 
-  typeOf(e: ts.Expression): ts.TypeNode | undefined {
+  typeOf(e: Expression): TypeNode | undefined {
     const x = bare(e);
     if (this.reading.has(x)) return undefined;
     this.reading.add(x);
@@ -201,39 +270,35 @@ export class Reader {
     }
   }
 
-  private typeOfNow(x: ts.Expression): ts.TypeNode | undefined {
-    if (ts.isIdentifier(x)) {
+  private typeOfNow(x: Expression): TypeNode | undefined {
+    if (isIdentifier(x)) {
       const d = this.declOf(x.text, x);
-      if (d === undefined || ts.isBindingElement(d)) return undefined;
+      if (d === undefined || isBindingElement(d)) return undefined;
       if (d.type !== undefined) return d.type;
-      const list = ts.isVariableDeclaration(d) ? d.parent : undefined;
-      if (
-        list !== undefined &&
-        ts.isVariableDeclarationList(list) &&
-        ts.isForOfStatement(list.parent)
-      )
+      const list = isVariableDeclaration(d) ? d.parent : undefined;
+      if (list !== undefined && isVariableDeclarationList(list) && isForOfStatement(list.parent))
         return elementType(this.typeOf(list.parent.expression));
       if (d.initializer !== undefined) return this.typeOf(d.initializer);
       return undefined;
     }
-    if (ts.isPropertyAccessExpression(x)) {
+    if (isPropertyAccessExpression(x)) {
       const types = membersNamed(x.name.text, this.sourceFile)
         .map((m) =>
-          ts.isMethodDeclaration(m) || ts.isMethodSignature(m)
+          isMethodDeclaration(m) || isMethodSignatureDeclaration(m)
             ? undefined
-            : (m as ts.PropertyDeclaration).type,
+            : (m as PropertyDeclaration).type,
         )
-        .filter((t): t is ts.TypeNode => t !== undefined);
+        .filter((t): t is TypeNode => t !== undefined);
       return types.length === 1 ? types[0] : undefined;
     }
-    if (ts.isElementAccessExpression(x)) return elementType(this.typeOf(x.expression));
-    if (ts.isCallExpression(x)) return fileFunction(x, this.sourceFile)?.type;
-    if (ts.isNewExpression(x) && ts.isIdentifier(x.expression))
-      return ts.factory.createTypeReferenceNode(x.expression.text);
+    if (isElementAccessExpression(x)) return elementType(this.typeOf(x.expression));
+    if (isCallExpression(x)) return fileFunction(x, this.sourceFile)?.type;
+    if (isNewExpression(x) && isIdentifier(x.expression))
+      return createTypeReferenceNode(x.expression.text);
     return undefined;
   }
 
-  isObject(e: ts.Expression): boolean {
+  isObject(e: Expression): boolean {
     const x = bare(e);
     if (this.objects.has(x)) return false;
     this.objects.add(x);
@@ -243,38 +308,37 @@ export class Reader {
       this.objects.delete(x);
     }
   }
-  private readonly objects = new Set<ts.Node>();
+  private readonly objects = new Set<Node>();
 
-  private isObjectNow(x: ts.Expression): boolean {
-    if (x.kind === ts.SyntaxKind.ThisKeyword) return true;
-    if (ts.isNewExpression(x) || ts.isObjectLiteralExpression(x)) return true;
-    if (ts.isArrayLiteralExpression(x)) return true;
-    if (ts.isConditionalExpression(x))
-      return this.isObject(x.whenTrue) || this.isObject(x.whenFalse);
-    if (ts.isIdentifier(x)) {
+  private isObjectNow(x: Expression): boolean {
+    if (x.kind === SyntaxKind.ThisKeyword) return true;
+    if (isNewExpression(x) || isObjectLiteralExpression(x)) return true;
+    if (isArrayLiteralExpression(x)) return true;
+    if (isConditionalExpression(x)) return this.isObject(x.whenTrue) || this.isObject(x.whenFalse);
+    if (isIdentifier(x)) {
       const d = this.declOf(x.text, x);
       if (d === undefined) return false;
-      if (ts.isBindingElement(d)) return this.patternNameIsObject(d);
+      if (isBindingElement(d)) return this.patternNameIsObject(d);
       const t = this.typeOf(x);
       if (t !== undefined) return writesAnObject(t, this.sourceFile);
-      if (ts.isParameter(d)) return true;
+      if (isParameterDeclaration(d)) return true;
       const list = d.parent;
-      if (ts.isVariableDeclarationList(list) && ts.isForOfStatement(list.parent)) {
+      if (isVariableDeclarationList(list) && isForOfStatement(list.parent)) {
         return this.isObject(list.parent.expression);
       }
       return d.initializer !== undefined && this.isObject(d.initializer);
     }
-    if (ts.isPropertyAccessExpression(x)) {
+    if (isPropertyAccessExpression(x)) {
       const members = membersNamed(x.name.text, this.sourceFile);
       if (members.length === 0) return false;
       return members.some((m) => {
-        if (ts.isMethodDeclaration(m) || ts.isMethodSignature(m)) return false;
-        const d = m as ts.PropertyDeclaration;
+        if (isMethodDeclaration(m) || isMethodSignatureDeclaration(m)) return false;
+        const d = m as PropertyDeclaration;
         if (d.type !== undefined) return writesAnObject(d.type, this.sourceFile);
         return d.initializer !== undefined && this.isObject(d.initializer);
       });
     }
-    if (ts.isElementAccessExpression(x)) {
+    if (isElementAccessExpression(x)) {
       const t = this.typeOf(x.expression);
       if (t !== undefined) {
         const elem = elementType(t);
@@ -282,27 +346,27 @@ export class Reader {
       }
       return this.isObject(x.expression);
     }
-    if (ts.isCallExpression(x)) {
+    if (isCallExpression(x)) {
       const callee = fileFunction(x, this.sourceFile);
       if (callee !== undefined)
         return callee.type === undefined || writesAnObject(callee.type, this.sourceFile);
       const local = this.localFunction(x);
       if (local !== undefined)
         return local.type === undefined || writesAnObject(local.type, this.sourceFile);
-      if (ts.isPropertyAccessExpression(x.expression)) {
+      if (isPropertyAccessExpression(x.expression)) {
         const name = x.expression.name.text;
         const methods = membersNamed(name, this.sourceFile).filter(
-          (m) => ts.isMethodDeclaration(m) || ts.isMethodSignature(m),
-        ) as ts.MethodDeclaration[];
+          (m) => isMethodDeclaration(m) || isMethodSignatureDeclaration(m),
+        ) as MethodDeclaration[];
         if (methods.length > 0)
           return methods.some(
             (m) => m.type === undefined || writesAnObject(m.type, this.sourceFile),
           );
         if (!this.isObject(x.expression.expression) || VALUE_METHODS.has(name)) return false;
         const f = x.arguments[0] === undefined ? undefined : bare(x.arguments[0]);
-        if (name === 'map' && f !== undefined && ts.isArrowFunction(f)) {
+        if (name === 'map' && f !== undefined && isArrowFunction(f)) {
           if (f.type !== undefined) return writesAnObject(f.type, this.sourceFile);
-          return ts.isBlock(f.body) || this.isObject(f.body);
+          return isBlock(f.body) || this.isObject(f.body);
         }
         if (name === 'reduce' || name === 'reduceRight') {
           const start = x.arguments[1];
@@ -315,79 +379,75 @@ export class Reader {
     return false;
   }
 
-  localFunction(call: ts.CallExpression): ts.FunctionLikeDeclaration | undefined {
+  localFunction(call: CallExpression): FunctionLikeDeclaration | undefined {
     const callee = bare(call.expression);
-    if (!ts.isIdentifier(callee)) return undefined;
+    if (!isIdentifier(callee)) return undefined;
     const d = this.declOf(callee.text, callee);
-    if (d !== undefined && ts.isVariableDeclaration(d) && d.initializer !== undefined) {
+    if (d !== undefined && isVariableDeclaration(d) && d.initializer !== undefined) {
       const f = bare(d.initializer);
-      if (ts.isArrowFunction(f) || ts.isFunctionExpression(f)) return f;
+      if (isArrowFunction(f) || isFunctionExpression(f)) return f;
     }
-    for (
-      let scope: ts.Node | undefined = callee.parent;
-      scope !== undefined;
-      scope = scope.parent
-    ) {
-      if (!ts.isBlock(scope)) continue;
+    for (let scope: Node | undefined = callee.parent; scope !== undefined; scope = scope.parent) {
+      if (!isBlock(scope)) continue;
       for (const st of scope.statements) {
-        if (ts.isFunctionDeclaration(st) && st.name?.text === callee.text && st.body) return st;
+        if (isFunctionDeclaration(st) && st.name?.text === callee.text && st.body) return st;
       }
     }
     return undefined;
   }
 
-  hasObjectField(e: ts.Expression): boolean {
+  hasObjectField(e: Expression): boolean {
     let t = this.typeOf(e);
-    while (t !== undefined && ts.isParenthesizedTypeNode(t)) t = t.type;
+    while (t !== undefined && isParenthesizedTypeNode(t)) t = t.type;
     if (t === undefined) return true;
-    let members: readonly ts.Node[] | undefined;
-    if (ts.isTypeLiteralNode(t)) members = t.members;
-    else if (ts.isTypeReferenceNode(t) && ts.isIdentifier(t.typeName)) {
+    let members: readonly Node[] | undefined;
+    if (isTypeLiteralNode(t)) members = t.members;
+    else if (isTypeReferenceNode(t) && isIdentifier(t.typeName)) {
       const name = t.typeName.text;
       for (const st of this.sourceFile.statements) {
-        if ((ts.isInterfaceDeclaration(st) || ts.isClassDeclaration(st)) && st.name?.text === name)
+        if ((isInterfaceDeclaration(st) || isClassDeclaration(st)) && st.name?.text === name)
           members = st.members;
-        if (ts.isTypeAliasDeclaration(st) && st.name.text === name && ts.isTypeLiteralNode(st.type))
+        if (isTypeAliasDeclaration(st) && st.name.text === name && isTypeLiteralNode(st.type))
           members = st.type.members;
       }
     }
     if (members === undefined) return true;
     return members.some(
       (m) =>
-        (ts.isPropertySignature(m) || ts.isPropertyDeclaration(m)) &&
+        (isPropertySignatureDeclaration(m) || isPropertyDeclaration(m)) &&
         (m.type === undefined || writesAnObject(m.type, this.sourceFile)),
     );
   }
 }
 
-export function eachOwn(body: ts.Node, visit: (n: ts.Node) => void): void {
-  const walk = (n: ts.Node): void => {
-    if (n !== body && ts.isFunctionLike(n) && !ts.isArrowFunction(n)) return;
+export function eachOwn(body: Node, visit: (n: Node) => void): void {
+  const walk = (n: Node): void => {
+    if (n !== body && isFunctionLike(n) && !isArrowFunction(n)) return;
     visit(n);
-    ts.forEachChild(n, walk);
+    n.forEachChild(walk);
   };
   walk(body);
 }
 
-export function loopsAround(n: ts.Node, body: ts.Node): ts.Node[] {
-  const out: ts.Node[] = [];
-  for (let at: ts.Node | undefined = n.parent; at !== undefined && at !== body; at = at.parent) {
-    if (ts.isIterationStatement(at, false)) out.push(at);
+export function loopsAround(n: Node, body: Node): Node[] {
+  const out: Node[] = [];
+  for (let at: Node | undefined = n.parent; at !== undefined && at !== body; at = at.parent) {
+    if (isIterationStatement(at, false)) out.push(at);
   }
   return out;
 }
 
-export const within = (n: ts.Node, outer: ts.Node): boolean =>
+export const within = (n: Node, outer: Node): boolean =>
   n.getStart() >= outer.getStart() && n.end <= outer.end;
 
-export const isStatement = (n: ts.Node): boolean =>
-  n.kind >= ts.SyntaxKind.FirstStatement && n.kind <= ts.SyntaxKind.LastStatement && !ts.isBlock(n);
+export const isStatement = (n: Node): boolean =>
+  n.kind >= SyntaxKind.FirstStatement && n.kind <= SyntaxKind.LastStatement && !isBlock(n);
 
-export function isPropertyName(n: ts.Identifier): boolean {
+export function isPropertyName(n: Identifier): boolean {
   const p = n.parent;
   return (
-    (ts.isPropertyAccessExpression(p) && p.name === n) ||
-    (ts.isPropertyAssignment(p) && p.name === n) ||
-    (ts.isVariableDeclaration(p) && p.name === n)
+    (isPropertyAccessExpression(p) && p.name === n) ||
+    (isPropertyAssignment(p) && p.name === n) ||
+    (isVariableDeclaration(p) && p.name === n)
   );
 }

@@ -8,7 +8,8 @@ import {
   isUseTypeshadeDirective,
 } from './index.js';
 import { TS_CODES } from './codes.js';
-import { ts } from './api/index.js';
+import { isExpressionStatement } from 'typescript/ast/is';
+import { parseSourceFile } from './program/source-file.js';
 
 describe('Phase 1 — "use typeshade" directive', () => {
   it('detects a top-level double-quoted directive', () => {
@@ -59,7 +60,7 @@ describe('Phase 1 — "use typeshade" directive', () => {
       "use typeshade";
       function f(): void {}
     `;
-    const sf = ts.createSourceFile('m.ts', source, ts.ScriptTarget.Latest, true);
+    const sf = parseSourceFile('m.ts', source);
     expect(findUseTypeshadeDirective(sf)).toBeDefined();
     expect(compileTsSource(source).hasDirective).toBe(true);
   });
@@ -156,26 +157,21 @@ describe('Phase 1 — "use typeshade" directive', () => {
 
   it('findUseTypeshadeDirective returns the statement node', () => {
     const source = `"use typeshade";\nconst x = 1;`;
-    const sf = ts.createSourceFile('t.ts', source, ts.ScriptTarget.Latest, true);
+    const sf = parseSourceFile('t.ts', source);
     const dir = findUseTypeshadeDirective(sf);
     expect(dir).toBeDefined();
-    expect(ts.isExpressionStatement(dir!)).toBe(true);
+    expect(isExpressionStatement(dir!)).toBe(true);
     expect(hasUseTypeshadeDirective(sf)).toBe(true);
     expect(isUseTypeshadeDirective(dir!)).toBe(true);
   });
 
   it('findUseTypeshadeDirective returns undefined when absent', () => {
-    const sf = ts.createSourceFile('t.ts', 'const x = 1;', ts.ScriptTarget.Latest, true);
+    const sf = parseSourceFile('t.ts', 'const x = 1;');
     expect(findUseTypeshadeDirective(sf)).toBeUndefined();
   });
 
   it('isUseTypeshadeDirective returns false for non-expression statements', () => {
-    const sf = ts.createSourceFile(
-      't.ts',
-      'function f() {}\nconst x = 1;',
-      ts.ScriptTarget.Latest,
-      true,
-    );
+    const sf = parseSourceFile('t.ts', 'function f() {}\nconst x = 1;');
     for (const stmt of sf.statements) expect(isUseTypeshadeDirective(stmt)).toBe(false);
   });
 

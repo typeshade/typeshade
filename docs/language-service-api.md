@@ -71,7 +71,7 @@ export class TypeshadeLanguageService {
 ```
 
 Every conversion goes through the parsed `ts.SourceFile` (`getLineStarts`,
-`getPositionOfLineAndCharacter`, `getLineAndCharacterOfPosition`) with clamping, so CRLF sources
+`getPositionOfLineAndCharacter`, `getLineAndCharacterOfPosition`) with clamping, so CRLF sources <!-- doc-refs: skip — methods of a SourceFile in TypeScript 7.1 -->
 and positions past the end of the file are handled. Completion and hover are still table-driven
 (no TypeScript program yet); that is what §4 and §5 change.
 

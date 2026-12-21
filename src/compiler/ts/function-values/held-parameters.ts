@@ -1,5 +1,5 @@
 // Implements: Rule 8.17, Rule 8.18 (docs/language-design.md; traced in reqs/).
-import type { ts } from '../api/index.js';
+import type { ParameterDeclaration, SourceFile } from 'typescript/ast';
 import type { FuncDecl } from '../../../core/ir/nodes.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import type { CollectedStruct } from '../struct-model.js';
@@ -9,7 +9,7 @@ import { withWidths, type WidthCopy } from '../lower/function/implicit-copies.js
 import { parseParams } from '../lower/function-signature/parameters.js';
 
 interface Site {
-  readonly sf: ts.SourceFile;
+  readonly sf: SourceFile;
   readonly diags: TsCompilerDiagnostic[];
   readonly structs: readonly CollectedStruct[];
 }
@@ -18,7 +18,7 @@ function ownParametersOf(
   stubParams: FuncDecl['params'],
   functionAt: ReadonlySet<number> | undefined,
   copiedAt: ReadonlySet<number>,
-  parameters: readonly ts.ParameterDeclaration[],
+  parameters: readonly ParameterDeclaration[],
   widths: WidthCopy | undefined,
   site: Site,
   owner: string,

@@ -1,4 +1,4 @@
-import type { ts } from '../../api/index.js';
+import type { BinaryExpression, SourceFile } from 'typescript/ast';
 import type { BinOp, Expr } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
@@ -20,9 +20,9 @@ export function moduleZeroDivision(
   bop: BinOp,
   left: Expr,
   right: Expr,
-  node: ts.BinaryExpression,
+  node: BinaryExpression,
   site: {
-    readonly sourceFile: ts.SourceFile;
+    readonly sourceFile: SourceFile;
     readonly scope: LoweringScope;
     readonly diagnostics: TsCompilerDiagnostic[];
     readonly contextual: ShaderType | undefined;

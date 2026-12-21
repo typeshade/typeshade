@@ -1,4 +1,5 @@
-import { ts } from '../api/index.js';
+import { SyntaxKind } from 'typescript/ast';
+import type { Node } from 'typescript/ast';
 
 export interface Reading {
   readonly u32: number;
@@ -11,7 +12,7 @@ export interface Reading {
   readonly agreeing?: boolean;
   readonly bound?: number;
   readonly reassigned?: boolean;
-  readonly picks: readonly (readonly [ts.Node, string])[];
+  readonly picks: readonly (readonly [Node, string])[];
 }
 
 export const UNKNOWN: Reading = { u32: NaN, ts: NaN, tree: false, unknown: true, picks: [] };
@@ -76,9 +77,9 @@ export function sameReadings(a: readonly Reading[], b: readonly Reading[]): bool
 }
 
 export function mergedPicks(
-  a: readonly (readonly [ts.Node, string])[],
-  b: readonly (readonly [ts.Node, string])[],
-): (readonly [ts.Node, string])[] | undefined {
+  a: readonly (readonly [Node, string])[],
+  b: readonly (readonly [Node, string])[],
+): (readonly [Node, string])[] | undefined {
   const out = [...a];
   for (const [d, v] of b) {
     const at = out.find(([e]) => e === d);
@@ -119,25 +120,25 @@ const boundOf = (x: Reading): number | undefined =>
       : undefined;
 const bitsBelow = (n: number): number => (n === 0 ? 0 : 2 ** Math.ceil(Math.log2(n + 1)) - 1);
 
-export function agreeingBound(k: ts.SyntaxKind, a: Reading, b: Reading): Reading | undefined {
+export function agreeingBound(k: SyntaxKind, a: Reading, b: Reading): Reading | undefined {
   const [x, y] = [boundOf(a), boundOf(b)];
-  if (k === ts.SyntaxKind.AmpersandToken && (a.congruent === true || b.congruent === true)) {
+  if (k === SyntaxKind.AmpersandToken && (a.congruent === true || b.congruent === true)) {
     const mask = a.congruent === true ? (b.tree ? undefined : y) : a.tree ? undefined : x;
     return mask === undefined ? undefined : { ...AGREEING, bound: mask };
   }
   if (x === undefined || y === undefined || a.unproven || b.unproven) return undefined;
   const bound =
-    k === ts.SyntaxKind.PlusToken
+    k === SyntaxKind.PlusToken
       ? x + y
-      : k === ts.SyntaxKind.AsteriskToken
+      : k === SyntaxKind.AsteriskToken
         ? x * y
-        : k === ts.SyntaxKind.AmpersandToken
+        : k === SyntaxKind.AmpersandToken
           ? Math.min(x, y)
-          : k === ts.SyntaxKind.BarToken || k === ts.SyntaxKind.CaretToken
+          : k === SyntaxKind.BarToken || k === SyntaxKind.CaretToken
             ? bitsBelow(Math.max(x, y))
-            : k === ts.SyntaxKind.LessThanLessThanToken && b.agreeing !== true && y < 31
+            : k === SyntaxKind.LessThanLessThanToken && b.agreeing !== true && y < 31
               ? x * 2 ** y
-              : k === ts.SyntaxKind.GreaterThanGreaterThanToken && b.agreeing !== true
+              : k === SyntaxKind.GreaterThanGreaterThanToken && b.agreeing !== true
                 ? x
                 : undefined;
   return bound !== undefined && bound <= MOST ? { ...AGREEING, bound } : undefined;

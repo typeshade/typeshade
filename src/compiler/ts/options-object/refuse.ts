@@ -1,5 +1,6 @@
 // Implements: Rule 6.6 (docs/language-design.md; traced in reqs/).
-import { ts } from '../api/index.js';
+import type { SourceFile, TypeNode } from 'typescript/ast';
+import { isIdentifier, isParenthesizedTypeNode, isTypeReferenceNode } from 'typescript/ast/is';
 import { attributeArgumentsOf, attributeChainOf } from '../attribute-types.js';
 import { TS_CODES } from '../codes.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
@@ -49,13 +50,13 @@ export function optionsRefusalText(written: string, refusal: OptionsRefusal): st
 }
 
 function refuseUnknownName(
-  options: ts.TypeNode,
-  sourceFile: ts.SourceFile,
+  options: TypeNode,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): boolean {
   let at = options;
-  while (ts.isParenthesizedTypeNode(at)) at = at.type;
-  if (!ts.isTypeReferenceNode(at) || !ts.isIdentifier(at.typeName)) return false;
+  while (isParenthesizedTypeNode(at)) at = at.type;
+  if (!isTypeReferenceNode(at) || !isIdentifier(at.typeName)) return false;
   const name = at.typeName.text;
   const unknown =
     at.typeArguments === undefined &&
@@ -70,8 +71,8 @@ function refuseUnknownName(
 }
 
 export function refuseOptionsObjects(
-  type: ts.TypeNode | undefined,
-  sourceFile: ts.SourceFile,
+  type: TypeNode | undefined,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): boolean {
   let refused = false;

@@ -1,4 +1,13 @@
-import { ts } from '../../compiler/ts/api/index.js';
+import type { Node, SourceFile, Statement } from 'typescript/ast';
+import {
+  isFunctionDeclaration,
+  isIdentifier,
+  isModuleBlock,
+  isSourceFile,
+  isVariableDeclaration,
+  isVariableDeclarationList,
+  isVariableStatement,
+} from 'typescript/ast/is';
 import type { CompileTsSourceResult } from '../../compiler/ts/source-file.js';
 import type { DeclaredSymbol } from '../../compiler/ts/symbols.js';
 import { nodeAt } from './node-at.js';
@@ -34,23 +43,23 @@ export function declaredSymbolAt(
 }
 
 export interface ImportedSymbol extends OneSymbol {
-  readonly sourceFile: ts.SourceFile;
+  readonly sourceFile: SourceFile;
   readonly start: number;
   readonly moduleVar: boolean;
   readonly program: HoverProgram;
   readonly binding: CompileTsSourceResult['bindings'][number] | undefined;
 }
 
-export function readsFromCompiler(kind: DeclaredSymbol['kind'], name: ts.Node): boolean {
+export function readsFromCompiler(kind: DeclaredSymbol['kind'], name: Node): boolean {
   const decl = name.parent;
   if (kind === 'field') return true;
-  if (kind === 'function') return ts.isFunctionDeclaration(decl) && ts.isSourceFile(decl.parent);
+  if (kind === 'function') return isFunctionDeclaration(decl) && isSourceFile(decl.parent);
   if (kind === 'const' || kind === 'binding' || kind === 'override')
     return (
-      ts.isVariableDeclaration(decl) &&
-      ts.isVariableDeclarationList(decl.parent) &&
-      ts.isVariableStatement(decl.parent.parent) &&
-      ts.isSourceFile(decl.parent.parent.parent)
+      isVariableDeclaration(decl) &&
+      isVariableDeclarationList(decl.parent) &&
+      isVariableStatement(decl.parent.parent) &&
+      isSourceFile(decl.parent.parent.parent)
     );
   return false;
 }
@@ -59,7 +68,7 @@ export function unlinkedSymbolAt(
   defs: readonly ts.DefinitionInfo[],
   uri: string,
   programs: HoverPrograms,
-  sourceFileOf: (fileName: string) => ts.SourceFile | undefined,
+  sourceFileOf: (fileName: string) => SourceFile | undefined,
   field: boolean,
 ): ImportedSymbol | undefined {
   for (const def of defs) {
@@ -69,7 +78,7 @@ export function unlinkedSymbolAt(
     if (declaring === undefined || sourceFile === undefined) continue;
     const one = declaredSymbolAt(declaring.analysis, def.fileName, [def], field);
     const name = nodeAt(sourceFile, def.textSpan.start);
-    if (one === undefined || name === undefined || !ts.isIdentifier(name)) continue;
+    if (one === undefined || name === undefined || !isIdentifier(name)) continue;
     const { symbol } = one;
     return {
       ...one,
@@ -85,7 +94,7 @@ export function unlinkedSymbolAt(
 
 export function implementationsOf(
   defs: readonly ts.DefinitionInfo[],
-  sourceFileOf: (fileName: string) => ts.SourceFile | undefined,
+  sourceFileOf: (fileName: string) => SourceFile | undefined,
 ): readonly ts.DefinitionInfo[] {
   return defs.map((def) => {
     const sourceFile = sourceFileOf(def.fileName);
@@ -93,17 +102,17 @@ export function implementationsOf(
     const decl = name?.parent;
     if (
       name === undefined ||
-      !ts.isIdentifier(name) ||
+      !isIdentifier(name) ||
       decl === undefined ||
-      !ts.isFunctionDeclaration(decl) ||
+      !isFunctionDeclaration(decl) ||
       decl.body !== undefined
     )
       return def;
     const container = decl.parent;
-    const statements: readonly ts.Statement[] =
-      ts.isSourceFile(container) || ts.isModuleBlock(container) ? container.statements : [];
+    const statements: readonly Statement[] =
+      isSourceFile(container) || isModuleBlock(container) ? container.statements : [];
     const body = statements
-      .filter(ts.isFunctionDeclaration)
+      .filter(isFunctionDeclaration)
       .find((st) => st.body !== undefined && st.name?.text === name.text);
     if (body?.name === undefined) return def;
     const start = body.name.getStart(sourceFile);

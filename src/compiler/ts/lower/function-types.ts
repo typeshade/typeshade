@@ -1,5 +1,24 @@
 import { logicalTypeKey as typeKey } from '../optional.js';
-import { ts } from '../api/index.js';
+import { SyntaxKind } from 'typescript/ast';
+import type {
+  FunctionTypeNode,
+  Node,
+  ParameterDeclaration,
+  SignatureDeclaration,
+  SourceFile,
+  TypeAliasDeclaration,
+  TypeNode,
+} from 'typescript/ast';
+import {
+  isBlock,
+  isFunctionTypeNode,
+  isIdentifier,
+  isModuleBlock,
+  isParenthesizedTypeNode,
+  isSourceFile,
+  isTypeAliasDeclaration,
+  isTypeReferenceNode,
+} from 'typescript/ast/is';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { voidT } from '../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
@@ -9,28 +28,28 @@ import { makeDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
 import { optionalDeclaredType, fitsOptional } from '../optional.js';
 
-function typeAliasNamed(name: string, at: ts.Node): ts.TypeAliasDeclaration | undefined {
-  for (let n: ts.Node | undefined = at.parent; n !== undefined; n = n.parent) {
-    if (ts.isSourceFile(n) || ts.isModuleBlock(n) || ts.isBlock(n)) {
+function typeAliasNamed(name: string, at: Node): TypeAliasDeclaration | undefined {
+  for (let n: Node | undefined = at.parent; n !== undefined; n = n.parent) {
+    if (isSourceFile(n) || isModuleBlock(n) || isBlock(n)) {
       for (const st of n.statements) {
-        if (ts.isTypeAliasDeclaration(st) && st.name.text === name) return st;
+        if (isTypeAliasDeclaration(st) && st.name.text === name) return st;
       }
     }
   }
   return undefined;
 }
 
-export function functionTypeOf(type: ts.TypeNode | undefined): ts.FunctionTypeNode | undefined {
-  const seen = new Set<ts.Node>();
+export function functionTypeOf(type: TypeNode | undefined): FunctionTypeNode | undefined {
+  const seen = new Set<Node>();
   let t = type;
   while (t !== undefined && !seen.has(t)) {
     seen.add(t);
-    if (ts.isParenthesizedTypeNode(t)) {
+    if (isParenthesizedTypeNode(t)) {
       t = t.type;
       continue;
     }
-    if (ts.isFunctionTypeNode(t)) return t;
-    if (ts.isTypeReferenceNode(t) && ts.isIdentifier(t.typeName) && t.typeArguments === undefined) {
+    if (isFunctionTypeNode(t)) return t;
+    if (isTypeReferenceNode(t) && isIdentifier(t.typeName) && t.typeArguments === undefined) {
       const alias = typeAliasNamed(t.typeName.text, t);
       if (alias === undefined || alias.typeParameters !== undefined) return undefined;
       t = alias.type;
@@ -42,12 +61,12 @@ export function functionTypeOf(type: ts.TypeNode | undefined): ts.FunctionTypeNo
 }
 
 export class FunctionParams extends Set<number> {
-  constructor(readonly parameters: readonly ts.ParameterDeclaration[]) {
+  constructor(readonly parameters: readonly ParameterDeclaration[]) {
     super();
   }
 }
 
-export function functionParams(fn: ts.SignatureDeclarationBase): ReadonlySet<number> {
+export function functionParams(fn: SignatureDeclaration): ReadonlySet<number> {
   const out = new FunctionParams(fn.parameters);
   fn.parameters.forEach((p, i) => {
     if (functionTypeOf(p.type) !== undefined) out.add(i);
@@ -63,8 +82,8 @@ export interface FunctionShape {
 }
 
 export function shapeOf(
-  t: ts.FunctionTypeNode,
-  sourceFile: ts.SourceFile,
+  t: FunctionTypeNode,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): FunctionShape | undefined {
   const text = t.getText(sourceFile);
@@ -96,7 +115,7 @@ export function shapeOf(
     params.push(mapped);
     omittable.push(p.questionToken !== undefined);
   }
-  if (t.type.kind === ts.SyntaxKind.VoidKeyword) return { params, omittable, ret: voidT, text };
+  if (t.type.kind === SyntaxKind.VoidKeyword) return { params, omittable, ret: voidT, text };
   const ret = mapTsTypeToShaderType(t.type, sourceFile, diagnostics);
   if (ret === undefined) return undefined;
   return { params, omittable, ret, text };

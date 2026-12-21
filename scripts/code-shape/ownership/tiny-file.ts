@@ -1,4 +1,16 @@
-import { ts } from '../../../src/compiler/ts/api/index.js';
+import type { SourceFile, Statement } from 'typescript/ast';
+import {
+  isClassDeclaration,
+  isEnumDeclaration,
+  isExportAssignment,
+  isExportDeclaration,
+  isFunctionDeclaration,
+  isIdentifier,
+  isImportDeclaration,
+  isInterfaceDeclaration,
+  isTypeAliasDeclaration,
+  isVariableStatement,
+} from 'typescript/ast/is';
 import { importEdges } from '../imports.js';
 import { isFacade, moduleDirectoryOf } from '../home/exempt.js';
 import type { Finding, ShapeContext } from '../types.js';
@@ -6,7 +18,7 @@ import type { Finding, ShapeContext } from '../types.js';
 export const TINY_FILE_LINES = 12;
 
 export interface TinyFile {
-  file: ts.SourceFile;
+  file: SourceFile;
   lines: number;
   declaration: string;
   line: number;
@@ -15,34 +27,31 @@ export interface TinyFile {
   importerIsParent: boolean;
 }
 
-function declarationName(statement: ts.Statement): string | undefined {
-  if (ts.isVariableStatement(statement)) {
+function declarationName(statement: Statement): string | undefined {
+  if (isVariableStatement(statement)) {
     const [first] = statement.declarationList.declarations;
-    return first !== undefined && ts.isIdentifier(first.name) ? first.name.text : undefined;
+    return first !== undefined && isIdentifier(first.name) ? first.name.text : undefined;
   }
   const named =
-    ts.isFunctionDeclaration(statement) ||
-    ts.isClassDeclaration(statement) ||
-    ts.isInterfaceDeclaration(statement) ||
-    ts.isTypeAliasDeclaration(statement) ||
-    ts.isEnumDeclaration(statement);
+    isFunctionDeclaration(statement) ||
+    isClassDeclaration(statement) ||
+    isInterfaceDeclaration(statement) ||
+    isTypeAliasDeclaration(statement) ||
+    isEnumDeclaration(statement);
   return named ? statement.name?.text : undefined;
 }
 
-const isPlumbing = (statement: ts.Statement): boolean =>
-  ts.isImportDeclaration(statement) ||
-  ts.isExportDeclaration(statement) ||
-  ts.isExportAssignment(statement);
+const isPlumbing = (statement: Statement): boolean =>
+  isImportDeclaration(statement) || isExportDeclaration(statement) || isExportAssignment(statement);
 
-const lineCount = (source: ts.SourceFile): number =>
-  source.text.replace(/\n$/, '').split('\n').length;
+const lineCount = (source: SourceFile): number => source.text.replace(/\n$/, '').split('\n').length;
 
-function importersByFile(ctx: ShapeContext): Map<ts.SourceFile, Set<ts.SourceFile>> {
-  const map = new Map<ts.SourceFile, Set<ts.SourceFile>>();
+function importersByFile(ctx: ShapeContext): Map<SourceFile, Set<SourceFile>> {
+  const map = new Map<SourceFile, Set<SourceFile>>();
   for (const from of ctx.product) {
     for (const edge of importEdges(ctx.checker, from)) {
       if (edge.target === from) continue;
-      const set = map.get(edge.target) ?? new Set<ts.SourceFile>();
+      const set = map.get(edge.target) ?? new Set<SourceFile>();
       set.add(from);
       map.set(edge.target, set);
     }

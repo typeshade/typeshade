@@ -1,15 +1,30 @@
-import { ts } from '../api/index.js';
+import type {
+  ExportDeclaration,
+  ImportDeclaration,
+  Node,
+  SourceFile,
+  Statement,
+} from 'typescript/ast';
+import {
+  isCallExpression,
+  isExportDeclaration,
+  isFunctionDeclaration,
+  isIdentifier,
+  isImportDeclaration,
+  isNamedExports,
+  isStringLiteral,
+} from 'typescript/ast/is';
 import type { LinkedFile, LinkedProgram } from '../link/types.js';
 import { attributeDecoratorsOf } from '../attribute-types.js';
 import { stageCallOf } from '../stage-call.js';
 
-function declaresEntry(statement: ts.Statement, name: string): boolean {
+function declaresEntry(statement: Statement, name: string): boolean {
   if (stageCallOf(statement)?.declaration.name.text === name) return true;
-  if (!ts.isFunctionDeclaration(statement) || statement.name?.text !== name) return false;
+  if (!isFunctionDeclaration(statement) || statement.name?.text !== name) return false;
   return attributeDecoratorsOf(statement).some((d) => {
-    const e = ts.isCallExpression(d.expression) ? d.expression.expression : d.expression;
+    const e = isCallExpression(d.expression) ? d.expression.expression : d.expression;
     return (
-      ts.isIdentifier(e) && (e.text === 'vertex' || e.text === 'fragment' || e.text === 'compute')
+      isIdentifier(e) && (e.text === 'vertex' || e.text === 'fragment' || e.text === 'compute')
     );
   });
 }
@@ -22,7 +37,7 @@ export interface Place {
 }
 
 interface Edge {
-  readonly node: ts.ImportDeclaration | ts.ExportDeclaration;
+  readonly node: ImportDeclaration | ExportDeclaration;
   readonly to: string;
 }
 
@@ -38,9 +53,9 @@ export function programEdges(
     out = [];
     edges.set(from, out);
     for (const st of byName.get(from)?.sourceFile.statements ?? []) {
-      if (!ts.isImportDeclaration(st) && !ts.isExportDeclaration(st)) continue;
+      if (!isImportDeclaration(st) && !isExportDeclaration(st)) continue;
       const specifier = st.moduleSpecifier;
-      if (specifier === undefined || !ts.isStringLiteral(specifier)) continue;
+      if (specifier === undefined || !isStringLiteral(specifier)) continue;
       const to = resolve(from, specifier.text);
       if (to !== undefined && byName.has(to)) out.push({ node: st, to });
     }
@@ -49,7 +64,7 @@ export function programEdges(
 }
 
 export function importWays(
-  entry: ts.SourceFile,
+  entry: SourceFile,
   linked: LinkedProgram,
   targets: (from: string) => readonly Edge[],
 ): (file: string, at: number | undefined) => Place[] {
@@ -74,11 +89,11 @@ export function importWays(
     seen.add(`${from}\u0000${name}`);
     if (from === file && name === entryName) return true;
     for (const t of targets(from)) {
-      if (!ts.isExportDeclaration(t.node)) continue;
+      if (!isExportDeclaration(t.node)) continue;
       const clause = t.node.exportClause;
       if (clause === undefined) {
         if (names(t.to, name, file, entryName, seen)) return true;
-      } else if (ts.isNamedExports(clause)) {
+      } else if (isNamedExports(clause)) {
         for (const el of clause.elements)
           if (
             el.name.text === name &&
@@ -99,7 +114,7 @@ export function importWays(
       holder === undefined
         ? undefined
         : (stageCallOf(holder)?.declaration.name.text ??
-          (ts.isFunctionDeclaration(holder) ? holder.name?.text : undefined));
+          (isFunctionDeclaration(holder) ? holder.name?.text : undefined));
     const entryName =
       holder !== undefined && held !== undefined && declaresEntry(holder, held) ? held : undefined;
     const out: Place[] = [];
@@ -108,12 +123,12 @@ export function importWays(
       const upperFile = upper === undefined ? undefined : byName.get(upper);
       if (upper === undefined || upperFile === undefined) return out;
       const into = targets(upper).filter((t) => t.to === below);
-      let node: ts.Node | undefined;
+      let node: Node | undefined;
       if (entryName !== undefined) {
         for (const t of into) {
-          if (!ts.isExportDeclaration(t.node)) continue;
+          if (!isExportDeclaration(t.node)) continue;
           const clause = t.node.exportClause;
-          if (clause === undefined || !ts.isNamedExports(clause)) continue;
+          if (clause === undefined || !isNamedExports(clause)) continue;
           const named = clause.elements.find((el) =>
             names(below, (el.propertyName ?? el.name).text, file, entryName),
           );

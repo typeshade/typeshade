@@ -1,14 +1,15 @@
-import { ts } from '../api/index.js';
+import type { AccessorDeclaration, Identifier } from 'typescript/ast';
+import { isGetAccessorDeclaration, isIdentifier } from 'typescript/ast/is';
 import { typeEq, type ShaderType } from '../../../core/ir/types.js';
 import { isStaticMember } from '../class-names/member-modifiers.js';
 import { pushTypeArguments } from '../generics.js';
 import type { CollectedStruct, ContractMethod } from '../struct-model.js';
 import { typeOf } from './contract-signature.js';
 
-function accessorEntry(a: ts.AccessorDeclaration): ContractMethod | undefined {
-  if (isStaticMember(a) || !ts.isIdentifier(a.name)) return undefined;
+function accessorEntry(a: AccessorDeclaration): ContractMethod | undefined {
+  if (isStaticMember(a) || !isIdentifier(a.name)) return undefined;
   const sourceFile = a.getSourceFile();
-  if (ts.isGetAccessorDeclaration(a)) {
+  if (isGetAccessorDeclaration(a)) {
     const ret = typeOf(a.type, sourceFile);
     return { name: a.name.text, arity: 0, kind: 'get', ...(ret !== undefined ? { ret } : {}) };
   }
@@ -34,12 +35,12 @@ function classMethods(struct: CollectedStruct): ContractMethod[] {
   const unbind = pushTypeArguments(struct.binding);
   try {
     const methods = (struct.members?.methods ?? [])
-      .filter((m) => !isStaticMember(m) && ts.isIdentifier(m.name))
+      .filter((m) => !isStaticMember(m) && isIdentifier(m.name))
       .map((m) => {
         const sourceFile = m.getSourceFile();
         const ret = typeOf(m.type, sourceFile);
         return {
-          name: (m.name as ts.Identifier).text,
+          name: (m.name as Identifier).text,
           arity: m.parameters.length,
           params: m.parameters.map((p) => typeOf(p.type, sourceFile)),
           ...(ret !== undefined ? { ret } : {}),

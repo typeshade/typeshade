@@ -1,5 +1,6 @@
 import { logicalTypeKey as typeKey } from '../optional.js';
-import { ts } from '../api/index.js';
+import type { CallExpression, PropertyAccessExpression, SourceFile } from 'typescript/ast';
+import { isArrowFunction, isFunctionExpression, isIdentifier } from 'typescript/ast/is';
 import type { Expr, FuncDecl } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { boolT, i32T, voidT } from '../../../core/ir/types.js';
@@ -42,10 +43,10 @@ export const otherArrayMethod = (name: string): string =>
   `"for (const x of xs) { … }".`;
 
 export function lowerArrayMethod(
-  node: ts.CallExpression,
-  callee: ts.PropertyAccessExpression,
+  node: CallExpression,
+  callee: PropertyAccessExpression,
   recv: Expr,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
@@ -141,7 +142,7 @@ export function lowerArrayMethod(
   let initExpr: Expr | undefined;
   const fnNode = bare(args[0]!);
   const arrow =
-    ts.isArrowFunction(fnNode) || ts.isFunctionExpression(fnNode)
+    isArrowFunction(fnNode) || isFunctionExpression(fnNode)
       ? fnNode
       : heldCallback(fnNode, 3, sourceFile, scope);
   if (method === 'reduce') {
@@ -149,7 +150,7 @@ export function lowerArrayMethod(
     if (firstParam?.type !== undefined) {
       acc = mapTsTypeToShaderType(firstParam.type, sourceFile, diagnostics);
       if (acc === undefined) return undefined;
-    } else if (arrow === undefined && ts.isIdentifier(fnNode)) {
+    } else if (arrow === undefined && isIdentifier(fnNode)) {
       const named = scope.resolveCallee(fnNode.text);
       const captured = named === undefined ? 0 : scope.capturesOf(named.name).length;
       acc = named?.params[captured]?.type;
@@ -208,7 +209,7 @@ export function lowerArrayMethod(
     }
     f = liftWritten(arrow, shapeOf(Math.min(n, full.length)), hint, scope, sourceFile, diagnostics);
     if (f === undefined || !scope.calleeReady(f, arrow, sourceFile, diagnostics)) return undefined;
-  } else if (ts.isIdentifier(fnNode)) {
+  } else if (isIdentifier(fnNode)) {
     f = namedFunction(
       fnNode,
       full.length,
@@ -308,7 +309,7 @@ export function lowerArrayMethod(
     reading = `shared:${String(sharedAt)}:${pathKey(arrayIn)}`;
   } else {
     const x = bare(callee.expression);
-    const name = fresh(ts.isIdentifier(x) ? x.text : 'xs');
+    const name = fresh(isIdentifier(x) ? x.text : 'xs');
     byValue = { name, arg: recv };
     arrayIn = { op: 'param', type: arrayType, name };
     reading = 'value';

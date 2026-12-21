@@ -1,10 +1,10 @@
-import type { ts } from '../api/index.js';
+import type { HeritageClause, Identifier, TypeElement } from 'typescript/ast';
 
 export type Candidate = {
   readonly name: string;
-  readonly nameNode: ts.Identifier;
-  readonly members: readonly ts.TypeElement[];
+  readonly nameNode: Identifier;
+  readonly members: readonly TypeElement[];
   readonly spelling: 'interface' | 'type';
   readonly generic: boolean;
-  readonly heritage: readonly ts.HeritageClause[] | undefined;
+  readonly heritage: readonly HeritageClause[] | undefined;
 };

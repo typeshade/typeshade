@@ -1,24 +1,31 @@
-import { ts } from '../../api/index.js';
+import { SyntaxKind } from 'typescript/ast';
+import type { Expression } from 'typescript/ast';
+import {
+  isElementAccessExpression,
+  isIdentifier,
+  isParenthesizedExpression,
+  isPropertyAccessExpression,
+} from 'typescript/ast/is';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import { THIS_CAPTURE, type CaptureKey, type LoweringScope } from '../../context.js';
 import { declarationOf } from '../closures.js';
 
-export function bare(e: ts.Expression): ts.Expression {
+export function bare(e: Expression): Expression {
   let x = e;
-  while (ts.isParenthesizedExpression(x)) x = x.expression;
+  while (isParenthesizedExpression(x)) x = x.expression;
   return x;
 }
 
-export function rootKey(e: ts.Expression, scope: LoweringScope): CaptureKey | undefined {
+export function rootKey(e: Expression, scope: LoweringScope): CaptureKey | undefined {
   let x = bare(e);
-  while (ts.isPropertyAccessExpression(x) || ts.isElementAccessExpression(x)) {
+  while (isPropertyAccessExpression(x) || isElementAccessExpression(x)) {
     x = bare(x.expression);
   }
-  if (x.kind === ts.SyntaxKind.ThisKeyword) {
+  if (x.kind === SyntaxKind.ThisKeyword) {
     return scope.resolve('this') !== undefined ? THIS_CAPTURE : undefined;
   }
-  return ts.isIdentifier(x) ? declarationOf(x) : undefined;
+  return isIdentifier(x) ? declarationOf(x) : undefined;
 }
 
 export function pathRoot(e: Expr): Expr | undefined {

@@ -1,14 +1,10 @@
-import { ts } from './api/index.js';
+import type { Node } from 'typescript/ast';
+import { parseSourceFile } from './program/source-file.js';
 import { describe, expect, it } from 'vitest';
 import { spanOf, withSpan } from './span.js';
 
-const sourceFile = ts.createSourceFile(
-  'a.ts',
-  'const a = 1;\nconst b = 2;\n',
-  ts.ScriptTarget.ES2022,
-  true,
-);
-const [first, second] = sourceFile.statements as unknown as [ts.Node, ts.Node];
+const sourceFile = parseSourceFile('a.ts', 'const a = 1;\nconst b = 2;\n');
+const [first, second] = sourceFile.statements as unknown as [Node, Node];
 
 describe('withSpan', () => {
   it('stamps the value it was handed and returns the same reference', () => {

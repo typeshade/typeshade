@@ -1,4 +1,4 @@
-import type { ts } from '../../compiler/ts/api/index.js';
+import type { SourceFile } from 'typescript/ast';
 import type { CompileTsSourceResult } from '../../compiler/ts/source-file.js';
 import type { ImportHooks } from '../../compiler/ts/link.js';
 import type {
@@ -77,7 +77,7 @@ export interface TypeshadeLanguageService {
 }
 
 export type AnalyzeSourceFile = (
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   imports?: ImportHooks,
 ) => CompileTsSourceResult;
 

@@ -2,15 +2,15 @@
 // and A4 of change 0134) are recorded by file, and a position that reads the quotient marks the
 // record. A `u32()` read marks it `none`: the `i32` edit is exact only while the `u32` operand is
 // below 2^31, which no check proves, so its refusal names no edit (issue 1403).
-import { ts } from '../api/index.js';
+import type { BinaryExpression, Node, SourceFile } from 'typescript/ast';
 import { divisionOrigin } from './bit-origin.js';
 
 export { divisionOrigin };
 
-export const writtenDivisionsOf = new WeakMap<ts.SourceFile, WrittenDivision[]>();
+export const writtenDivisionsOf = new WeakMap<SourceFile, WrittenDivision[]>();
 
 export interface WrittenDivision {
-  readonly node: ts.BinaryExpression;
+  readonly node: BinaryExpression;
   readonly subject: string;
   readonly subjects: readonly string[];
   readonly edit: string;
@@ -23,8 +23,8 @@ export interface WrittenDivision {
 }
 
 export function noteWrittenDivision(
-  node: ts.BinaryExpression,
-  sourceFile: ts.SourceFile,
+  node: BinaryExpression,
+  sourceFile: SourceFile,
   subject: string,
   edit: string,
   kind: 'float' | 'integer',
@@ -48,8 +48,8 @@ export function noteWrittenDivision(
 }
 
 export function noteWrittenDivisionRead(
-  node: ts.Node,
-  sourceFile: ts.SourceFile,
+  node: Node,
+  sourceFile: SourceFile,
   how: 'read' | 'i32' | 'u32' | 'none',
 ): void {
   const record = writtenDivisionsOf.get(sourceFile)?.find((d) => d.node === node);

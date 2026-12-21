@@ -1,6 +1,14 @@
 // Implements: Rule 8.17, Rule 8.18 (docs/language-design.md; traced in reqs/).
 
-import { ts } from '../api/index.js';
+import type { CallExpression, Expression, Node, SourceFile } from 'typescript/ast';
+import {
+  isCallExpression,
+  isConditionalExpression,
+  isElementAccessExpression,
+  isIdentifier,
+  isParenthesizedExpression,
+  isPropertyAccessExpression,
+} from 'typescript/ast/is';
 import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import { typeKey, u32T, type ShaderType } from '../../../core/ir/types.js';
 import type { LoweringScope } from '../context.js';
@@ -27,8 +35,8 @@ export function functionValueEligible(decl: FuncDecl): boolean {
 
 export function lowerFunctionValue(
   decl: FuncDecl,
-  node: ts.Node,
-  sourceFile: ts.SourceFile,
+  node: Node,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
   contextual?: ShaderType,
@@ -70,9 +78,9 @@ function forwardDeclaration(
 }
 
 export function heldMemberCalls(
-  node: ts.CallExpression,
+  node: CallExpression,
   held: Expr,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr[] | undefined {
@@ -115,9 +123,9 @@ export function heldMemberCalls(
 }
 
 export function lowerHeldCall(
-  node: ts.CallExpression,
+  node: CallExpression,
   held: Expr,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
@@ -139,8 +147,8 @@ export function lowerHeldCall(
 }
 
 export function lowerHeldVoidCall(
-  node: ts.CallExpression,
-  sourceFile: ts.SourceFile,
+  node: CallExpression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): { readonly stmt: Stmt | undefined } | undefined {
@@ -163,35 +171,35 @@ export function lowerHeldVoidCall(
 }
 
 function heldCallee(
-  callee: ts.Expression,
-  sourceFile: ts.SourceFile,
+  callee: Expression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
-  if (ts.isParenthesizedExpression(callee))
+  if (isParenthesizedExpression(callee))
     return heldCallee(callee.expression, sourceFile, scope, diagnostics);
-  if (ts.isIdentifier(callee)) {
+  if (isIdentifier(callee)) {
     const held = scope.resolve(callee.text);
     if (held === undefined || functionValueSignature(held.type) === undefined) return undefined;
     return scope.lower.expression(callee, sourceFile, scope, diagnostics);
   }
   if (
-    !ts.isCallExpression(callee) &&
-    !ts.isConditionalExpression(callee) &&
-    !ts.isElementAccessExpression(callee) &&
-    !ts.isPropertyAccessExpression(callee)
+    !isCallExpression(callee) &&
+    !isConditionalExpression(callee) &&
+    !isElementAccessExpression(callee) &&
+    !isPropertyAccessExpression(callee)
   ) {
     return undefined;
   }
-  const value = ts.isPropertyAccessExpression(callee)
+  const value = isPropertyAccessExpression(callee)
     ? lowerPropertyAccess(callee, sourceFile, scope, [])
     : scope.lower.expression(callee, sourceFile, scope, []);
   return functionValueSignature(value?.type) === undefined ? undefined : value;
 }
 
 export function lowerHeldCallOf(
-  node: ts.CallExpression,
-  sourceFile: ts.SourceFile,
+  node: CallExpression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): { readonly expr: Expr | undefined } | undefined {

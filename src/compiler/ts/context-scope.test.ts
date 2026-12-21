@@ -1,4 +1,4 @@
-import { ts } from './api/index.js';
+import { createClassDeclaration } from 'typescript/ast/factory';
 import { describe, expect, it } from 'vitest';
 import { CAS_RESULT_STRUCTS, f32T } from '../../core/ir/types.js';
 import type { FuncDecl, StructDecl } from '../../core/ir/nodes.js';
@@ -15,7 +15,7 @@ const funcNamed = (name: string): FuncDecl => ({ name }) as FuncDecl;
 
 const hiddenField = (): PrivateField => ({
   written: '#x',
-  owner: ts.factory.createClassDeclaration(undefined, 'P', undefined, undefined, []),
+  owner: createClassDeclaration(undefined, 'P', undefined, undefined, []),
 });
 
 describe('which struct a literal of some field names may be', () => {

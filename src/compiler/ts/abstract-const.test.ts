@@ -1,7 +1,7 @@
 // Verifies: Rule 5.1, Rule 5.2 (docs/language-design.md; traced in reqs/).
 
 import { describe, expect, it } from 'vitest';
-import { ts } from './api/index.js';
+import { parseSourceFile } from './program/source-file.js';
 import { compile } from './compile.js';
 import { compileTsSource } from './source-file.js';
 import { markProjectedAnnotations } from './abstract-const.js';
@@ -1102,7 +1102,7 @@ ${H}export function t(xs: array<f32, 8>): f32 { h(K); return xs[K / 2]; }`;
     const source = `"use typeshade";
 class S { static K: f32 = 7; }
 ${H}export function t(): f32 { return f32(h(S.K)) + f32(S.K / 2); }`;
-    const sf = ts.createSourceFile('a.ts', source, ts.ScriptTarget.Latest, true);
+    const sf = parseSourceFile('a.ts', source);
     markProjectedAnnotations(sf, [source.indexOf(': f32 = 7')]);
     expect(
       compileTsSource(source, { sourceFile: sf, emit: false }).diagnostics.map((d) => d.code),
@@ -1115,7 +1115,7 @@ ${H}export function t(): f32 { return f32(h(S.K)) + f32(S.K / 2); }`;
 
   it('a second compile of the same source file reports each / once', () => {
     const source = t('const k = 7; h(k); return f32(k / 2);');
-    const sf = ts.createSourceFile('a.ts', source, ts.ScriptTarget.Latest, true);
+    const sf = parseSourceFile('a.ts', source);
     compileTsSource(source, { sourceFile: sf, emit: false });
     expect(compileTsSource(source, { sourceFile: sf, emit: false }).diagnostics).toHaveLength(1);
   });

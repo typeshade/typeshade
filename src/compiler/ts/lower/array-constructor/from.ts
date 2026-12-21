@@ -1,4 +1,5 @@
-import { ts } from '../../api/index.js';
+import type { ArrowFunction, CallExpression, FunctionExpression, Node } from 'typescript/ast';
+import { isArrowFunction, isFunctionExpression, isIdentifier } from 'typescript/ast/is';
 import type { Expr, FuncDecl, Stmt } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import { boolT, i32T } from '../../../../core/ir/types.js';
@@ -77,7 +78,7 @@ export function repeatedValue(
   elem: ShaderType,
   n: number,
   value: Expr,
-  call: ts.CallExpression,
+  call: CallExpression,
   { sourceFile, scope }: Lowering,
 ): Expr | undefined {
   if (repeatable(value) || scope.owner() === undefined) return fillArray(elem, n, value);
@@ -99,21 +100,19 @@ export function repeatedValue(
   return { op: 'call', type, fn: built.name, args: [value], declRef: built, span };
 }
 
-function readsParameter(fn: ts.ArrowFunction | ts.FunctionExpression, at: number): boolean {
+function readsParameter(fn: ArrowFunction | FunctionExpression, at: number): boolean {
   const param = fn.parameters[at];
-  if (param === undefined || !ts.isIdentifier(param.name)) return false;
-  const visit = (node: ts.Node): boolean =>
-    (ts.isIdentifier(node) &&
-      node.text === param.name.getText() &&
-      declarationOf(node) === param) ||
-    (ts.forEachChild(node, visit) ?? false);
+  if (param === undefined || !isIdentifier(param.name)) return false;
+  const visit = (node: Node): boolean =>
+    (isIdentifier(node) && node.text === param.name.getText() && declarationOf(node) === param) ||
+    (node.forEachChild(visit) ?? false);
   return fn.body !== undefined && visit(fn.body);
 }
 
-export function lowerFrom(call: ts.CallExpression, at: Lowering): Expr | undefined {
+export function lowerFrom(call: CallExpression, at: Lowering): Expr | undefined {
   const { sourceFile, scope, diagnostics } = at;
   const written = shortText(call);
-  const refuse = (node: ts.Node, message: string): undefined =>
+  const refuse = (node: Node, message: string): undefined =>
     push(diagnostics, sourceFile, node, message, TS_CODES.UNSUPPORTED);
   const length = constructedLength(call);
   if (length === undefined || call.arguments.length > 2) {
@@ -132,7 +131,7 @@ export function lowerFrom(call: ts.CallExpression, at: Lowering): Expr | undefin
     );
   }
   const fn = unparenthesized(handed);
-  if (!ts.isArrowFunction(fn) && !ts.isFunctionExpression(fn)) {
+  if (!isArrowFunction(fn) && !isFunctionExpression(fn)) {
     return refuse(
       handed,
       `"${written}" hands over "${shortText(handed)}", and a function handed to Array.from is ` +

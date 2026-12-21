@@ -1,4 +1,5 @@
-import { ts } from '../../api/index.js';
+import { SyntaxKind } from 'typescript/ast';
+import type { Identifier, ParameterDeclaration, SourceFile } from 'typescript/ast';
 import type { FuncDecl } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import { attributeTypeOf } from '../../attribute-types.js';
@@ -22,14 +23,14 @@ export const markBodyDecided = (param: Param): void => {
 export const isBodyDecided = (param: Param): boolean => bodyDecided.has(param);
 
 export const decidedByBody = (
-  declared: ts.ParameterDeclaration,
-  sourceFile: ts.SourceFile,
+  declared: ParameterDeclaration,
+  sourceFile: SourceFile,
 ): ShaderType | undefined => decidedType(sourceFile, declared);
 
 export function bodyDecidedValue(
-  declared: ts.ParameterDeclaration,
+  declared: ParameterDeclaration,
   param: Param,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
 ): InferredValue {
   const type = decidedType(sourceFile, declared);
   return {
@@ -42,18 +43,18 @@ export function bodyDecidedValue(
   };
 }
 
-export function writesLocationNumber(p: ts.ParameterDeclaration): boolean {
+export function writesLocationNumber(p: ParameterDeclaration): boolean {
   const written = attributeTypeOf(p.type);
   return (
     written !== undefined &&
-    (written.typeName as ts.Identifier).text === 'location' &&
-    written.typeArguments?.[written.typeArguments.length - 1]?.kind === ts.SyntaxKind.NumberKeyword
+    (written.typeName as Identifier).text === 'location' &&
+    written.typeArguments?.[written.typeArguments.length - 1]?.kind === SyntaxKind.NumberKeyword
   );
 }
 
 export function implicitWidthOf(
-  p: ts.ParameterDeclaration,
-  sourceFile: ts.SourceFile,
+  p: ParameterDeclaration,
+  sourceFile: SourceFile,
 ): { readonly implicit: ShaderType | undefined; readonly deferred: boolean } {
   if (!isImplicitParameter(p)) return { implicit: undefined, deferred: false };
   const name = implicitParameterName(p);

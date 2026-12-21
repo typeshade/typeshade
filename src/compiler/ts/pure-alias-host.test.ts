@@ -4,7 +4,9 @@ import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { ts } from './api/index.js';
+import { ScriptTarget } from 'typescript/ast';
+import { ModuleKind, ModuleResolutionKind } from 'typescript/sync';
+import type { CompilerOptions } from 'typescript/sync';
 import { hostFace } from './host-face.js';
 import { tscDiagnostics } from '../../core/testing/tsc-diagnostics.js';
 import { typeshade } from '../../vite.js';
@@ -130,12 +132,12 @@ scale(new Float32Array(2));
 void manifest;
 `,
     );
-    const options: ts.CompilerOptions = {
+    const options: CompilerOptions = {
       strict: true,
       noEmit: true,
-      target: ts.ScriptTarget.ES2022,
-      module: ts.ModuleKind.ESNext,
-      moduleResolution: ts.ModuleResolutionKind.Bundler,
+      target: ScriptTarget.ES2022,
+      module: ModuleKind.ESNext,
+      moduleResolution: ModuleResolutionKind.Bundler,
       types: [],
     };
     const expected = [2614, 2614, 2614, 2554, 2345];

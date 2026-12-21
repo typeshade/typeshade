@@ -1,5 +1,6 @@
 import { dirname, join, sep } from 'node:path';
-import { ts } from '../../src/compiler/ts/api/index.js';
+import { isExportDeclaration, isImportDeclaration, isStringLiteral } from 'typescript/ast/is';
+import { parseSourceFile } from '../../src/compiler/ts/program/source-file.js';
 import { layerOrder } from './layer-policy.js';
 
 const MAY_IMPORT = layerOrder();
@@ -10,12 +11,12 @@ export function forbiddenImports(path: string, text: string): string[] {
   const from = layerOf(path);
   const allowed = MAY_IMPORT[from];
   if (allowed === undefined) return [];
-  const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, false);
+  const source = parseSourceFile(path, text);
   const found = new Set<string>();
   for (const statement of source.statements) {
-    if (!ts.isImportDeclaration(statement) && !ts.isExportDeclaration(statement)) continue;
+    if (!isImportDeclaration(statement) && !isExportDeclaration(statement)) continue;
     const specifier = statement.moduleSpecifier;
-    if (specifier === undefined || !ts.isStringLiteral(specifier)) continue;
+    if (specifier === undefined || !isStringLiteral(specifier)) continue;
     if (!specifier.text.startsWith('.')) continue;
     const target = join(dirname(path), specifier.text).split(sep).join('/').replace(/\.js$/, '.ts');
     const to = layerOf(target);

@@ -22,7 +22,7 @@ import {
   checkReportClean,
 } from './source-guards.js';
 import type { Workspace } from './workspace.js';
-import { ts } from '../../src/compiler/ts/api/index.js';
+import { SyntaxKind } from 'typescript/ast';
 
 export interface PlannedUnit {
   readonly names: readonly string[];
@@ -115,7 +115,7 @@ export async function planMove(
       .sort((a, b) => a - b)
       .map((index) => ({
         names: analysis.units[index]!.names,
-        kind: ts.SyntaxKind[analysis.units[index]!.node.kind]!,
+        kind: SyntaxKind[analysis.units[index]!.node.kind]!,
         line: analysis.units[index]!.line,
         lines: lineOf(index),
         pulled: selection.pulled.has(index),

@@ -1,4 +1,9 @@
-import { ts } from '../api/index.js';
+import type { Node, SourceFile, Statement } from 'typescript/ast';
+import {
+  isIdentifier,
+  isPropertySignatureDeclaration,
+  isTypeReferenceNode,
+} from 'typescript/ast/is';
 import { structT } from '../../../core/ir/types.js';
 import type { ContractMethod, ReadonlyOwner } from '../struct-model.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
@@ -18,20 +23,16 @@ import { checkUnusedExportedIo, exportsDeclaration } from './unused-exported-io.
 
 export function noteTypeUses(
   said: readonly TsCompilerDiagnostic[],
-  stmt: ts.Statement,
+  stmt: Statement,
   name: string,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
 ): void {
-  const uses: ts.Node[] = [];
-  const visit = (node: ts.Node): void => {
+  const uses: Node[] = [];
+  const visit = (node: Node): void => {
     if (node === stmt) return;
-    if (
-      ts.isTypeReferenceNode(node) &&
-      ts.isIdentifier(node.typeName) &&
-      node.typeName.text === name
-    )
+    if (isTypeReferenceNode(node) && isIdentifier(node.typeName) && node.typeName.text === name)
       uses.push(node);
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(sourceFile);
   for (const d of said) for (const use of [...uses].reverse()) noteUse(d, use, sourceFile);
@@ -39,7 +40,7 @@ export function noteTypeUses(
 
 export function refuseGenericCandidate(
   state: CollectionState,
-  stmt: ts.Statement,
+  stmt: Statement,
   candidate: Candidate,
   refusedGenerics: ReadonlySet<string>,
 ): void {
@@ -52,12 +53,12 @@ export function refuseGenericCandidate(
 
 export function checkUnreachableCandidate(
   state: CollectionState,
-  stmt: ts.Statement,
+  stmt: Statement,
   candidate: Candidate,
 ): void {
   const { sourceFile, diagnostics } = state;
   for (const member of candidate.members) {
-    if (ts.isPropertySignature(member)) checkUncollectedIo(member, sourceFile, diagnostics);
+    if (isPropertySignatureDeclaration(member)) checkUncollectedIo(member, sourceFile, diagnostics);
   }
   if (exportsDeclaration(sourceFile, stmt, candidate.name))
     checkUnusedExportedIo(candidate, sourceFile, diagnostics);
@@ -65,7 +66,7 @@ export function checkUnreachableCandidate(
 
 export function collectSignatureStruct(
   state: CollectionState,
-  stmt: ts.Statement,
+  stmt: Statement,
   candidate: Candidate,
   instance?: StructInstance,
 ): void {

@@ -8,7 +8,8 @@
 // the same path, whatever separators either side used.
 
 import { describe, expect, it } from 'vitest';
-import { ts } from '../../compiler/ts/api/index.js';
+import { ScriptKind } from 'typescript/ast';
+import { parseSourceFile } from '../../compiler/ts/program/source-file.js';
 import { normalizeFileName, sameFileName } from './file-name.js';
 import { startDebugSession } from '../../debug/session.js';
 import { compile } from '../../compiler/ts/compile.js';
@@ -43,13 +44,7 @@ describe('normalizeFileName agrees with TypeScript', () => {
   it.each(SPELLINGS)('%s', (name) => {
     // `ts.createSourceFile` is the exact thing that produces a span's `file`, so this is the
     // real other side of the comparison, not a model of it.
-    const tsName = ts.createSourceFile(
-      name,
-      '',
-      ts.ScriptTarget.Latest,
-      true,
-      ts.ScriptKind.TS,
-    ).fileName;
+    const tsName = parseSourceFile(name, '', ScriptKind.TS).fileName;
     expect(normalizeFileName(name)).toBe(tsName);
   });
 

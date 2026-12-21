@@ -971,7 +971,7 @@ These are outside the three questions. Each is one line.
 - Exports with no reader outside their file, from the agent's list: `functionValueStructName`,
   `cellKindOf`, `heldMemberCalls`, `lowerHeldCall`, `refuseHeldCapture`, `holdsItself`, `fillOf`,
   `defaultFns`, `privateFieldsOf`, `keyedStructs`.
-- `ts.createSourceFile(...)` with the same five arguments at `source-file.ts:221,412,512` and
+- `ts.createSourceFile(...)` with the same five arguments at `source-file.ts:221,412,512` and <!-- doc-refs: skip — the audit records the code of its date -->
   `link.ts:96`.
 
 ## 5. Not audited

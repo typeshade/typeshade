@@ -9,7 +9,34 @@ import {
 // Implements: Rule 7.10 (docs/language-design.md; traced in reqs/).
 
 import { logicalTypeKey as typeKey } from '../optional.js';
-import { ts } from '../api/index.js';
+import { SyntaxKind } from 'typescript/ast';
+import type {
+  Block,
+  CallExpression,
+  ElementAccessExpression,
+  Expression,
+  Identifier,
+  Node,
+  NonNullExpression,
+  PropertyAccessExpression,
+  SourceFile,
+  Statement,
+} from 'typescript/ast';
+import {
+  isArrowFunction,
+  isBlock,
+  isCallExpression,
+  isDefaultClause,
+  isElementAccessExpression,
+  isExpressionStatement,
+  isFunctionDeclaration,
+  isFunctionExpression,
+  isIdentifier,
+  isIfStatement,
+  isPropertyAccessExpression,
+  isReturnStatement,
+  isSwitchStatement,
+} from 'typescript/ast/is';
 import type { Expr } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { boolT } from '../../../core/ir/types.js';
@@ -39,9 +66,9 @@ import { lowerOptionalOperand, once, readsOnce } from './optional-values/operand
 
 export function refuseOptionalWhereInnerWanted(
   value: Expr | undefined,
-  node: ts.Expression,
+  node: Expression,
   contextual: ShaderType | undefined,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): boolean {
   if (value === undefined || contextual === undefined) return false;
@@ -58,9 +85,9 @@ export function refuseOptionalWhereInnerWanted(
 }
 
 export function lowerOptionalMember(
-  node: ts.PropertyAccessExpression,
+  node: PropertyAccessExpression,
   member: Expr,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
 ): Expr {
   const inner = optionalInner(member.type);
   if (inner === undefined || !isMemberPath(node)) return member;
@@ -71,8 +98,8 @@ export function lowerOptionalMember(
 
 export function refuseOptionalUse(
   value: Expr | undefined,
-  node: ts.Expression,
-  sourceFile: ts.SourceFile,
+  node: Expression,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): boolean {
   if (value === undefined || !isOptional(value.type)) return false;
@@ -81,10 +108,10 @@ export function refuseOptionalUse(
 }
 
 export function lowerOptionalRead(
-  id: ts.Identifier,
+  id: Identifier,
   b: Binding,
   contextual: ShaderType | undefined,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
   const inner = optionalInner(b.type)!;
@@ -98,14 +125,14 @@ export function lowerOptionalRead(
 }
 
 export function lowerUndefinedValue(
-  node: ts.Expression,
+  node: Expression,
   contextual: ShaderType | undefined,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
   const inner = optionalInner(contextual);
-  const absence = skipParens(node).kind === ts.SyntaxKind.NullKeyword ? 2 : 1;
+  const absence = skipParens(node).kind === SyntaxKind.NullKeyword ? 2 : 1;
   if (inner !== undefined && (optionalAbsence(contextual)! & absence) !== 0)
     return absentOf(contextual!, inner, (n) => scope.structByName(n), absence);
   if (absence === 2) {
@@ -128,15 +155,15 @@ export function lowerUndefinedValue(
   return undefined;
 }
 
-export function continuesOptionalChain(e: ts.Expression): boolean {
-  let x: ts.Expression = e;
+export function continuesOptionalChain(e: Expression): boolean {
+  let x: Expression = e;
   for (;;) {
-    if (ts.isPropertyAccessExpression(x) || ts.isElementAccessExpression(x)) {
+    if (isPropertyAccessExpression(x) || isElementAccessExpression(x)) {
       if (x.questionDotToken !== undefined) return true;
       x = x.expression;
       continue;
     }
-    if (ts.isCallExpression(x)) {
+    if (isCallExpression(x)) {
       if (x.questionDotToken !== undefined) return true;
       x = x.expression;
       continue;
@@ -146,8 +173,8 @@ export function continuesOptionalChain(e: ts.Expression): boolean {
 }
 
 export function lowerOptionalChain(
-  node: ts.PropertyAccessExpression | ts.ElementAccessExpression,
-  sourceFile: ts.SourceFile,
+  node: PropertyAccessExpression | ElementAccessExpression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
   read: () => Expr | undefined,
@@ -181,9 +208,9 @@ export function lowerOptionalChain(
 }
 
 export function optionalConditionSentence(
-  node: ts.Expression,
+  node: Expression,
   scope: LoweringScope,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
 ): string | undefined {
   const b = optionalPathOf(node, scope, sourceFile);
   if (b === undefined) return undefined;
@@ -197,9 +224,9 @@ export function optionalConditionSentence(
 }
 
 export function refuseNonNull(
-  node: ts.NonNullExpression,
+  node: NonNullExpression,
   scope: LoweringScope,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): boolean {
   const b = optionalPathOf(node.expression, scope, sourceFile);
@@ -218,18 +245,18 @@ export function refuseNonNull(
 }
 
 export function refuseOptionalCall(
-  node: ts.CallExpression,
-  sourceFile: ts.SourceFile,
+  node: CallExpression,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): boolean {
   const callee = node.expression;
   const chained =
     node.questionDotToken !== undefined ||
-    ((ts.isPropertyAccessExpression(callee) || ts.isElementAccessExpression(callee)) &&
+    ((isPropertyAccessExpression(callee) || isElementAccessExpression(callee)) &&
       callee.questionDotToken !== undefined);
   if (!chained) return false;
   const obj =
-    ts.isPropertyAccessExpression(callee) || ts.isElementAccessExpression(callee)
+    isPropertyAccessExpression(callee) || isElementAccessExpression(callee)
       ? callee.expression.getText(sourceFile)
       : callee.getText(sourceFile);
   pushDiag(
@@ -243,62 +270,58 @@ export function refuseOptionalCall(
   return true;
 }
 
-export function bodyReturnsAbsence(body: ts.Block): number {
+export function bodyReturnsAbsence(body: Block): number {
   let absence = 0;
   let bare = false;
   let valued = false;
-  const visit = (n: ts.Node): void => {
-    if (ts.isArrowFunction(n) || ts.isFunctionExpression(n) || ts.isFunctionDeclaration(n)) return;
-    if (ts.isReturnStatement(n)) {
+  const visit = (n: Node): void => {
+    if (isArrowFunction(n) || isFunctionExpression(n) || isFunctionDeclaration(n)) return;
+    if (isReturnStatement(n)) {
       if (n.expression === undefined) bare = true;
       else if (absentLiteral(n.expression) !== undefined) absence |= absentLiteral(n.expression)!;
       else valued = true;
       return;
     }
-    ts.forEachChild(n, visit);
+    n.forEachChild(visit);
   };
   visit(body);
   return absence | ((valued || absence !== 0) && (bare || !blockAlwaysReturns(body)) ? 1 : 0);
 }
 
-function blockAlwaysReturns(block: ts.Block): boolean {
+function blockAlwaysReturns(block: Block): boolean {
   return statementsAlwaysReturn(block.statements);
 }
 
-function statementsAlwaysReturn(statements: readonly ts.Statement[]): boolean {
+function statementsAlwaysReturn(statements: readonly Statement[]): boolean {
   const last = statements[statements.length - 1];
   return last !== undefined && statementTerminates(last);
 }
 
-function statementTerminates(s: ts.Statement): boolean {
-  if (ts.isReturnStatement(s)) return true;
-  if (
-    ts.isExpressionStatement(s) &&
-    ts.isIdentifier(s.expression) &&
-    s.expression.text === 'discard'
-  )
+function statementTerminates(s: Statement): boolean {
+  if (isReturnStatement(s)) return true;
+  if (isExpressionStatement(s) && isIdentifier(s.expression) && s.expression.text === 'discard')
     return true;
-  if (ts.isBlock(s)) return statementsAlwaysReturn(s.statements);
-  if (ts.isIfStatement(s)) {
+  if (isBlock(s)) return statementsAlwaysReturn(s.statements);
+  if (isIfStatement(s)) {
     if (s.elseStatement === undefined) return false;
     return statementTerminates(s.thenStatement) && statementTerminates(s.elseStatement);
   }
-  if (ts.isSwitchStatement(s)) {
+  if (isSwitchStatement(s)) {
     const clauses = s.caseBlock.clauses;
-    if (!clauses.some((c) => ts.isDefaultClause(c))) return false;
+    if (!clauses.some((c) => isDefaultClause(c))) return false;
     return clauses.every((c) => statementsAlwaysReturn(c.statements));
   }
   return false;
 }
 
 export function lowerOptionalInitializer(
-  init: ts.Expression,
-  sourceFile: ts.SourceFile,
+  init: Expression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
 ): Expr | undefined {
   const b = optionalBindingOf(init, scope);
   if (b === undefined) return undefined;
-  const id = skipParens(init) as ts.Identifier;
+  const id = skipParens(init) as Identifier;
   const inner = optionalInner(b.type)!;
   const value =
     narrowedStateOf(sourceFile, id, b.type) === 'present'
@@ -323,8 +346,8 @@ function narrowOptional(value: Expr, state: ReturnType<typeof narrowingAt>): Exp
 export function convertOptional(
   value: Expr,
   target: ShaderType,
-  node: ts.Expression,
-  sourceFile: ts.SourceFile,
+  node: Expression,
+  sourceFile: SourceFile,
   _scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {

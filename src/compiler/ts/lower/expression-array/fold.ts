@@ -1,4 +1,6 @@
-import { ts } from '../../api/index.js';
+import type { CallExpression, SourceFile } from 'typescript/ast';
+import { isArrowFunction, isFunctionExpression, isIdentifier } from 'typescript/ast/is';
+import { createTypeReferenceNode } from 'typescript/ast/factory';
 import type { Expr, FuncDecl } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
@@ -15,8 +17,8 @@ import { typeArrayElement } from './element.js';
 import { pushDiag } from '../push-diag.js';
 
 export function lowerFill(
-  node: ts.CallExpression,
-  sourceFile: ts.SourceFile,
+  node: CallExpression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
@@ -31,7 +33,7 @@ export function lowerFill(
     );
     return undefined;
   }
-  const fakeRef = ts.factory.createTypeReferenceNode('array', [...typeArgs]);
+  const fakeRef = createTypeReferenceNode('array', [...typeArgs]);
   const mapped = mapTsTypeToShaderType(fakeRef, sourceFile, diagnostics);
   if (!mapped || mapped.kind !== 'array' || mapped.size === undefined) {
     pushDiag(
@@ -63,8 +65,8 @@ export function lowerFill(
 
 export function lowerArrayFold(
   name: string,
-  node: ts.CallExpression,
-  sourceFile: ts.SourceFile,
+  node: CallExpression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined | 'fallback' {
@@ -75,7 +77,7 @@ export function lowerArrayFold(
   const predDecls: FuncDecl[] = [];
   let leading: Expr[] = [];
   for (const arg of node.arguments) {
-    if (ts.isArrowFunction(arg) || ts.isFunctionExpression(arg)) {
+    if (isArrowFunction(arg) || isFunctionExpression(arg)) {
       const shape = foldCallbackShape(name, args);
       if (shape !== undefined) {
         const decl = liftWritten(arg, shape, name, scope, sourceFile, diagnostics);
@@ -87,7 +89,7 @@ export function lowerArrayFold(
         continue;
       }
     }
-    if (ts.isIdentifier(arg)) {
+    if (isIdentifier(arg)) {
       const decl = scope.resolveCallee(arg.text);
       const local = namesLocalFunction(arg);
       if (decl && !local && isValueConstructor(arg.text)) {

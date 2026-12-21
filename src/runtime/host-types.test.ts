@@ -19,7 +19,11 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { ts } from '../compiler/ts/api/index.js';
+import { ScriptTarget, SyntaxKind } from 'typescript/ast';
+import type { Node } from 'typescript/ast';
+import { isInterfaceDeclaration, isTypeAliasDeclaration } from 'typescript/ast/is';
+import { ModuleKind, ModuleResolutionKind } from 'typescript/sync';
+import { parseSourceFile } from '../compiler/ts/program/source-file.js';
 import { SHADE_DTS } from '../language-service/ambient.js';
 import { lookupTypeName } from '../compiler/ts/type-map.js';
 import type { ShaderType } from '../core/ir/types.js';
@@ -36,11 +40,11 @@ afterAll(() => {
 
 /** The names of the types `text` declares: each interface and type alias, at any depth. */
 function declaredTypes(text: string): Set<string> {
-  const sf = ts.createSourceFile('shade.d.ts', text, ts.ScriptTarget.Latest, true);
+  const sf = parseSourceFile('shade.d.ts', text);
   const out = new Set<string>();
-  const walk = (n: ts.Node): void => {
-    if (ts.isInterfaceDeclaration(n) || ts.isTypeAliasDeclaration(n)) out.add(n.name.text);
-    ts.forEachChild(n, walk);
+  const walk = (n: Node): void => {
+    if (isInterfaceDeclaration(n) || isTypeAliasDeclaration(n)) out.add(n.name.text);
+    n.forEachChild(walk);
   };
   walk(sf);
   return out;
@@ -57,12 +61,12 @@ function libraryValueTypes(dts: string): Set<string> {
 
 /** The names the family exports: each `export type` of `host-types.ts`. */
 function familyNames(text: string): Set<string> {
-  const sf = ts.createSourceFile('host-types.ts', text, ts.ScriptTarget.Latest, true);
+  const sf = parseSourceFile('host-types.ts', text);
   const out = new Set<string>();
   for (const st of sf.statements)
     if (
-      ts.isTypeAliasDeclaration(st) &&
-      st.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword)
+      isTypeAliasDeclaration(st) &&
+      st.modifiers?.some((m) => m.kind === SyntaxKind.ExportKeyword)
     )
       out.add(st.name.text);
   return out;
@@ -228,9 +232,9 @@ describe('each type of the family is the host value its name has (Rule 8.21)', (
     const found = await tscDiagnostics([file], {
       strict: true,
       noEmit: true,
-      target: ts.ScriptTarget.ES2022,
-      module: ts.ModuleKind.ESNext,
-      moduleResolution: ts.ModuleResolutionKind.Bundler,
+      target: ScriptTarget.ES2022,
+      module: ModuleKind.ESNext,
+      moduleResolution: ModuleResolutionKind.Bundler,
       allowImportingTsExtensions: true,
       lib: ['lib.es2022.d.ts', 'lib.dom.d.ts'],
       types: [],
@@ -258,9 +262,9 @@ describe('each type of the family is the host value its name has (Rule 8.21)', (
     const found = await tscDiagnostics([file], {
       strict: true,
       noEmit: true,
-      target: ts.ScriptTarget.ES2022,
-      module: ts.ModuleKind.ESNext,
-      moduleResolution: ts.ModuleResolutionKind.Bundler,
+      target: ScriptTarget.ES2022,
+      module: ModuleKind.ESNext,
+      moduleResolution: ModuleResolutionKind.Bundler,
       allowImportingTsExtensions: true,
       lib: ['lib.es2022.d.ts', 'lib.dom.d.ts'],
       types: [],

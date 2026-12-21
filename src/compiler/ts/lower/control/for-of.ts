@@ -1,4 +1,20 @@
-import { ts } from '../../api/index.js';
+import { NodeFlags } from 'typescript/ast';
+import type {
+  ForOfStatement,
+  Identifier,
+  Node,
+  SourceFile,
+  VariableDeclaration,
+  VariableDeclarationList,
+} from 'typescript/ast';
+import {
+  isFunctionLike,
+  isIdentifier,
+  isPropertyAccessExpression,
+  isPropertyAssignment,
+  isVariableDeclaration,
+  isVariableDeclarationList,
+} from 'typescript/ast/is';
 import { optionalInner } from '../../optional.js';
 import type { Expr, Stmt } from '../../../../core/ir/nodes.js';
 import { boolT, u32T, type ShaderType } from '../../../../core/ir/types.js';
@@ -16,8 +32,8 @@ import { holdIndexesOnce } from '../second-name.js';
 import { defineLoopElement } from '../for-of-element.js';
 
 export function lowerForOf(
-  node: ts.ForOfStatement,
-  sourceFile: ts.SourceFile,
+  node: ForOfStatement,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Stmt | undefined {
@@ -32,13 +48,13 @@ export function lowerForOf(
     return undefined;
   }
   const list = node.initializer;
-  const decl = ts.isVariableDeclarationList(list) ? list.declarations[0] : undefined;
+  const decl = isVariableDeclarationList(list) ? list.declarations[0] : undefined;
   if (
-    !ts.isVariableDeclarationList(list) ||
+    !isVariableDeclarationList(list) ||
     list.declarations.length !== 1 ||
     !decl ||
-    !ts.isIdentifier(decl.name) ||
-    (list.flags & (ts.NodeFlags.Const | ts.NodeFlags.Let)) === 0
+    !isIdentifier(decl.name) ||
+    (list.flags & (NodeFlags.Const | NodeFlags.Let)) === 0
   ) {
     pushDiag(
       diagnostics,
@@ -88,7 +104,7 @@ export function lowerForOf(
   return lowerForOfOver(
     node,
     list,
-    decl as ts.VariableDeclaration & { readonly name: ts.Identifier },
+    decl as VariableDeclaration & { readonly name: Identifier },
     fixed as Expr & { readonly type: { readonly kind: 'array' } & ShaderType },
     sourceFile,
     scope,
@@ -97,11 +113,11 @@ export function lowerForOf(
 }
 
 function lowerForOfOver(
-  node: ts.ForOfStatement,
-  list: ts.VariableDeclarationList,
-  decl: ts.VariableDeclaration & { readonly name: ts.Identifier },
+  node: ForOfStatement,
+  list: VariableDeclarationList,
+  decl: VariableDeclaration & { readonly name: Identifier },
   array: Expr & { readonly type: { readonly kind: 'array' } & ShaderType },
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Stmt | undefined {
@@ -111,7 +127,7 @@ function lowerForOfOver(
       : arrayLengthOf(array, node.expression, sourceFile, scope, diagnostics);
   if (!length) return undefined;
   const elemType = array.type.elem;
-  const mutable = (list.flags & ts.NodeFlags.Let) !== 0;
+  const mutable = (list.flags & NodeFlags.Let) !== 0;
   scope.push();
   scope.enterLoop();
   try {
@@ -214,23 +230,20 @@ function lowerForOfOver(
   }
 }
 
-function usesOf(name: string, body: ts.Node): ts.Identifier[] {
-  const out: ts.Identifier[] = [];
-  const walk = (n: ts.Node): void => {
-    if (
-      ts.isFunctionLike(n) &&
-      n.parameters.some((q) => ts.isIdentifier(q.name) && q.name.text === name)
-    )
+function usesOf(name: string, body: Node): Identifier[] {
+  const out: Identifier[] = [];
+  const walk = (n: Node): void => {
+    if (isFunctionLike(n) && n.parameters.some((q) => isIdentifier(q.name) && q.name.text === name))
       return;
-    if (ts.isIdentifier(n) && n.text === name) {
+    if (isIdentifier(n) && n.text === name) {
       const parent = n.parent;
       const property =
-        (ts.isPropertyAccessExpression(parent) && parent.name === n) ||
-        (ts.isPropertyAssignment(parent) && parent.name === n) ||
-        (ts.isVariableDeclaration(parent) && parent.name === n);
+        (isPropertyAccessExpression(parent) && parent.name === n) ||
+        (isPropertyAssignment(parent) && parent.name === n) ||
+        (isVariableDeclaration(parent) && parent.name === n);
       if (!property) out.push(n);
     }
-    ts.forEachChild(n, walk);
+    n.forEachChild(walk);
   };
   walk(body);
   return out;

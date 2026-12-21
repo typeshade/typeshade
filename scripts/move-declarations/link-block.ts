@@ -1,4 +1,10 @@
-import { ts } from '../../src/compiler/ts/api/index.js';
+import type { Node } from 'typescript/ast';
+import {
+  isClassDeclaration,
+  isEnumDeclaration,
+  isFunctionDeclaration,
+  isVariableStatement,
+} from 'typescript/ast/is';
 import type { SourceAnalysis, Usage } from './references.js';
 
 export interface NameFact {
@@ -7,11 +13,11 @@ export interface NameFact {
   readonly exported: boolean;
 }
 
-const isValueKind = (node: ts.Node): boolean =>
-  ts.isFunctionDeclaration(node) ||
-  ts.isClassDeclaration(node) ||
-  ts.isEnumDeclaration(node) ||
-  ts.isVariableStatement(node);
+const isValueKind = (node: Node): boolean =>
+  isFunctionDeclaration(node) ||
+  isClassDeclaration(node) ||
+  isEnumDeclaration(node) ||
+  isVariableStatement(node);
 
 export function nameFacts(analysis: SourceAnalysis, moved: ReadonlySet<number>): NameFact[] {
   const facts = new Map<string, { hasValue: boolean; exported: boolean }>();

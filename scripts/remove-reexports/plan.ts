@@ -2,7 +2,29 @@
 // every named `export { … } from` of an ordinary module in one directory goes, and every file that
 // imported a name through it imports the name from the module that the re-export named.
 import { join, posix, relative } from 'node:path';
-import { ts } from '../../src/compiler/ts/api/index.js';
+import type {
+  ExportSpecifier,
+  ImportDeclaration,
+  ImportSpecifier,
+  NamedExports,
+  NamedImports,
+  Node,
+  SourceFile,
+  Statement,
+  StringLiteral,
+} from 'typescript/ast';
+import {
+  isCallExpression,
+  isExportDeclaration,
+  isImportDeclaration,
+  isNamedExports,
+  isNamedImports,
+  isNoSubstitutionTemplateLiteral,
+  isStringLiteral,
+  isTemplateExpression,
+} from 'typescript/ast/is';
+import type { CompilerOptions } from 'typescript/sync';
+import { parseSourceFile } from '../../src/compiler/ts/program/source-file.js';
 
 export interface Skip {
   readonly file: string;
@@ -27,7 +49,7 @@ export interface PlanInput {
   readonly files: readonly string[];
   readonly dir: string;
   readonly entries: ReadonlySet<string>;
-  readonly options: ts.CompilerOptions;
+  readonly options: CompilerOptions;
   readonly facades?: boolean;
   /** Modules to leave as they are, each with the reason the caller gives. */
   readonly keep?: ReadonlyMap<string, string>;
@@ -47,7 +69,7 @@ interface Move {
 }
 
 interface DeclEdit {
-  readonly removed: Set<ts.ImportSpecifier | ts.ExportSpecifier>;
+  readonly removed: Set<ImportSpecifier | ExportSpecifier>;
   readonly merged: string[];
   readonly after: Move[];
 }
@@ -62,11 +84,10 @@ export function planReexportRemoval(input: PlanInput): ReexportPlan {
   const { root, files, options } = input;
   const dir = posixPath(input.dir).replace(/\/$/, '');
   const host = ts.createCompilerHost(options);
-  const sources = new Map<string, ts.SourceFile>();
+  const sources = new Map<string, SourceFile>();
   for (const f of files) {
     const text = host.readFile(join(root, f));
-    if (text !== undefined)
-      sources.set(f, ts.createSourceFile(f, text, ts.ScriptTarget.Latest, true));
+    if (text !== undefined) sources.set(f, parseSourceFile(f, text));
   }
   const resolve = (spec: string, from: string): string | undefined => {
     const r = ts.resolveModuleName(spec, join(root, from), options, host).resolvedModule;
@@ -76,13 +97,13 @@ export function planReexportRemoval(input: PlanInput): ReexportPlan {
   };
   const starTargets = new Set<string>();
   const named = new Map<string, Set<string>>();
-  const specifierNodes = new Set<ts.Node>();
+  const specifierNodes = new Set<Node>();
   for (const [f, sf] of sources) {
     for (const st of sf.statements) {
-      if (!(ts.isImportDeclaration(st) || ts.isExportDeclaration(st))) continue;
-      if (st.moduleSpecifier === undefined || !ts.isStringLiteral(st.moduleSpecifier)) continue;
+      if (!(isImportDeclaration(st) || isExportDeclaration(st))) continue;
+      if (st.moduleSpecifier === undefined || !isStringLiteral(st.moduleSpecifier)) continue;
       specifierNodes.add(st.moduleSpecifier);
-      if (ts.isExportDeclaration(st) && st.exportClause === undefined) {
+      if (isExportDeclaration(st) && st.exportClause === undefined) {
         const t = resolve(st.moduleSpecifier.text, f);
         if (t !== undefined) starTargets.add(t);
       }
@@ -90,25 +111,20 @@ export function planReexportRemoval(input: PlanInput): ReexportPlan {
     const note = (key: string | undefined): void => {
       if (key !== undefined) named.set(key, (named.get(key) ?? new Set()).add(f));
     };
-    const visit = (n: ts.Node): void => {
-      if (ts.isCallExpression(n) && LOADERS.test(n.expression.getText(sf))) {
+    const visit = (n: Node): void => {
+      if (isCallExpression(n) && LOADERS.test(n.expression.getText(sf))) {
         const arg = n.arguments[0];
-        if (
-          arg !== undefined &&
-          (ts.isStringLiteral(arg) || ts.isNoSubstitutionTemplateLiteral(arg))
-        ) {
+        if (arg !== undefined && (isStringLiteral(arg) || isNoSubstitutionTemplateLiteral(arg))) {
           note(arg.text.startsWith('.') ? resolve(arg.text, f) : undefined);
           note(arg.text);
         }
       } else if (
-        (ts.isStringLiteral(n) ||
-          ts.isNoSubstitutionTemplateLiteral(n) ||
-          ts.isTemplateExpression(n)) &&
+        (isStringLiteral(n) || isNoSubstitutionTemplateLiteral(n) || isTemplateExpression(n)) &&
         !specifierNodes.has(n) &&
         GENERATED.test(n.getText(sf))
       )
         note(n.getText(sf));
-      ts.forEachChild(n, visit);
+      n.forEachChild(visit);
     };
     visit(sf);
   }
@@ -126,9 +142,9 @@ export function planReexportRemoval(input: PlanInput): ReexportPlan {
     if (/\.(test|spec)\.ts$/.test(f) || f.endsWith('.shade.ts')) continue;
     const reexports = new Map<string, Reexport>();
     for (const st of sf.statements) {
-      if (!ts.isExportDeclaration(st) || st.moduleSpecifier === undefined) continue;
-      if (st.exportClause === undefined || !ts.isNamedExports(st.exportClause)) continue;
-      const target = resolve((st.moduleSpecifier as ts.StringLiteral).text, f);
+      if (!isExportDeclaration(st) || st.moduleSpecifier === undefined) continue;
+      if (st.exportClause === undefined || !isNamedExports(st.exportClause)) continue;
+      const target = resolve((st.moduleSpecifier as StringLiteral).text, f);
       if (target === undefined) continue;
       for (const e of st.exportClause.elements)
         reexports.set(e.name.text, {
@@ -148,7 +164,7 @@ export function planReexportRemoval(input: PlanInput): ReexportPlan {
       skipped.push({ file: f, reason: 'another module re-exports it with export *' });
     else if (
       input.facades !== true &&
-      sf.statements.every((st) => ts.isExportDeclaration(st) || ts.isImportDeclaration(st))
+      sf.statements.every((st) => isExportDeclaration(st) || isImportDeclaration(st))
     )
       skipped.push({
         file: f,
@@ -175,9 +191,9 @@ export function planReexportRemoval(input: PlanInput): ReexportPlan {
       reexports.set(name, r);
     }
 
-  const edits = new Map<string, Map<ts.Statement, DeclEdit>>();
-  const editOf = (f: string, st: ts.Statement): DeclEdit => {
-    const m = edits.get(f) ?? new Map<ts.Statement, DeclEdit>();
+  const edits = new Map<string, Map<Statement, DeclEdit>>();
+  const editOf = (f: string, st: Statement): DeclEdit => {
+    const m = edits.get(f) ?? new Map<Statement, DeclEdit>();
     edits.set(f, m);
     const e = m.get(st) ?? { removed: new Set(), merged: [], after: [] };
     m.set(st, e);
@@ -186,20 +202,20 @@ export function planReexportRemoval(input: PlanInput): ReexportPlan {
   const users = new Map<string, Set<string>>();
   for (const [f, sf] of sources) {
     for (const st of sf.statements) {
-      if (!(ts.isImportDeclaration(st) || ts.isExportDeclaration(st))) continue;
-      if (st.moduleSpecifier === undefined || !ts.isStringLiteral(st.moduleSpecifier)) continue;
-      if (ts.isExportDeclaration(st) && shims.has(f)) continue;
+      if (!(isImportDeclaration(st) || isExportDeclaration(st))) continue;
+      if (st.moduleSpecifier === undefined || !isStringLiteral(st.moduleSpecifier)) continue;
+      if (isExportDeclaration(st) && shims.has(f)) continue;
       const shim = resolve(st.moduleSpecifier.text, f);
       const reexports = shim === undefined ? undefined : shims.get(shim);
       if (shim === undefined || reexports === undefined) continue;
-      const clause = ts.isImportDeclaration(st) ? st.importClause : undefined;
-      const bindings = ts.isImportDeclaration(st) ? clause?.namedBindings : st.exportClause;
-      if (bindings !== undefined && !ts.isNamedImports(bindings) && !ts.isNamedExports(bindings)) {
+      const clause = isImportDeclaration(st) ? st.importClause : undefined;
+      const bindings = isImportDeclaration(st) ? clause?.namedBindings : st.exportClause;
+      if (bindings !== undefined && !isNamedImports(bindings) && !isNamedExports(bindings)) {
         shims.delete(shim);
         skipped.push({ file: shim, reason: `${f} imports it as a namespace` });
         continue;
       }
-      const declType = ts.isImportDeclaration(st) ? clause?.isTypeOnly === true : st.isTypeOnly;
+      const declType = isImportDeclaration(st) ? clause?.isTypeOnly === true : st.isTypeOnly;
       for (const el of bindings?.elements ?? []) {
         const r = reexports.get((el.propertyName ?? el.name).text);
         if (r === undefined) continue;
@@ -223,24 +239,24 @@ export function planReexportRemoval(input: PlanInput): ReexportPlan {
   for (const [f, perDecl] of edits) {
     const sf = sources.get(f)!;
     for (const [st, e] of perDecl) {
-      if (!ts.isImportDeclaration(st)) continue;
+      if (!isImportDeclaration(st)) continue;
       const keep: Move[] = [];
       for (const mv of e.after) {
         const host2 = sf.statements.find(
-          (s): s is ts.ImportDeclaration =>
-            ts.isImportDeclaration(s) &&
+          (s): s is ImportDeclaration =>
+            isImportDeclaration(s) &&
             s !== st &&
-            ts.isStringLiteral(s.moduleSpecifier) &&
+            isStringLiteral(s.moduleSpecifier) &&
             resolve(s.moduleSpecifier.text, f) === mv.target &&
             s.importClause?.namedBindings !== undefined &&
-            ts.isNamedImports(s.importClause.namedBindings) &&
+            isNamedImports(s.importClause.namedBindings) &&
             (s.importClause.isTypeOnly !== true || mv.typeOnly),
         );
         if (host2 === undefined) {
           keep.push(mv);
           continue;
         }
-        const existing = (host2.importClause!.namedBindings as ts.NamedImports).elements;
+        const existing = (host2.importClause!.namedBindings as NamedImports).elements;
         if (existing.some((x) => x.name.text === mv.local)) continue;
         const prefix = mv.typeOnly && host2.importClause!.isTypeOnly !== true ? 'type ' : '';
         editOf(f, host2).merged.push(prefix + mv.element);
@@ -255,11 +271,11 @@ export function planReexportRemoval(input: PlanInput): ReexportPlan {
     const r = posix.relative(posix.dirname(from), target).replace(/\.ts$/, '.js');
     return r.startsWith('.') ? r : `./${r}`;
   };
-  const render = (f: string, st: ts.Statement, e: DeclEdit): string => {
+  const render = (f: string, st: Statement, e: DeclEdit): string => {
     const out: string[] = [];
-    if (ts.isImportDeclaration(st)) {
+    if (isImportDeclaration(st)) {
       const clause = st.importClause;
-      const named = clause?.namedBindings as ts.NamedImports | undefined;
+      const named = clause?.namedBindings as NamedImports | undefined;
       const rest = [
         ...(named?.elements.filter((x) => !e.removed.has(x)).map((x) => x.getText()) ?? []),
         ...e.merged,
@@ -274,8 +290,8 @@ export function planReexportRemoval(input: PlanInput): ReexportPlan {
           `import ${clause.isTypeOnly ? 'type ' : ''}${parts.join(', ')} from ${st.moduleSpecifier.getText()};`,
         );
       }
-    } else if (ts.isExportDeclaration(st)) {
-      const named = st.exportClause as ts.NamedExports;
+    } else if (isExportDeclaration(st)) {
+      const named = st.exportClause as NamedExports;
       const rest = named.elements.filter((x) => !e.removed.has(x)).map((x) => x.getText());
       if (rest.length > 0)
         out.push(
@@ -285,7 +301,7 @@ export function planReexportRemoval(input: PlanInput): ReexportPlan {
     const groups = new Map<string, Move[]>();
     for (const mv of e.after) groups.set(mv.target, [...(groups.get(mv.target) ?? []), mv]);
     for (const g of groups.values()) {
-      const kind = ts.isImportDeclaration(st) ? 'import' : 'export';
+      const kind = isImportDeclaration(st) ? 'import' : 'export';
       const allTypes = g.every((m) => m.typeOnly);
       const names = g.map((m) => (m.typeOnly && !allTypes ? `type ${m.element}` : m.element));
       out.push(
@@ -300,8 +316,8 @@ export function planReexportRemoval(input: PlanInput): ReexportPlan {
       removed.push({ file: shim, name, importers: [...(users.get(`${shim}#${name}`) ?? [])] });
     const sf = sources.get(shim)!;
     for (const st of sf.statements) {
-      if (!ts.isExportDeclaration(st) || st.moduleSpecifier === undefined) continue;
-      if (st.exportClause === undefined || !ts.isNamedExports(st.exportClause)) continue;
+      if (!isExportDeclaration(st) || st.moduleSpecifier === undefined) continue;
+      if (st.exportClause === undefined || !isNamedExports(st.exportClause)) continue;
       const e = editOf(shim, st);
       for (const el of st.exportClause.elements) if (reexports.has(el.name.text)) e.removed.add(el);
     }
@@ -320,9 +336,7 @@ export function planReexportRemoval(input: PlanInput): ReexportPlan {
     if (text !== sf.text) writes.set(f, text);
   }
   const emptied = [...writes]
-    .filter(
-      ([f, text]) => ts.createSourceFile(f, text, ts.ScriptTarget.Latest).statements.length === 0,
-    )
+    .filter(([f, text]) => parseSourceFile(f, text).statements.length === 0)
     .map(([f]) => f);
   return { writes, removed, skipped, emptied };
 }

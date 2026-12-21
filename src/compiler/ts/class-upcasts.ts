@@ -1,7 +1,28 @@
 // Implements: Rule 8.9 (docs/language-design.md; traced in reqs/).
 import { hasNoWrittenResult } from './abstract-const.js';
 import { logicalTypeKey as typeKey } from './optional.js';
-import { ts } from './api/index.js';
+import { SyntaxKind } from 'typescript/ast';
+import type { Expression, Node, PropertyAccessExpression, SourceFile } from 'typescript/ast';
+import {
+  isAsExpression,
+  isBinaryExpression,
+  isCallExpression,
+  isClassDeclaration,
+  isConstructorDeclaration,
+  isElementAccessExpression,
+  isFunctionDeclaration,
+  isFunctionLike,
+  isIdentifier,
+  isNewExpression,
+  isNonNullExpression,
+  isParameterDeclaration,
+  isParenthesizedExpression,
+  isPostfixUnaryExpression,
+  isPrefixUnaryExpression,
+  isPropertyAccessExpression,
+  isTypeAssertion,
+  isVariableDeclaration,
+} from 'typescript/ast/is';
 import type { Expr } from '../../core/ir/nodes.js';
 import type { ShaderType } from '../../core/ir/types.js';
 import { structT } from '../../core/ir/types.js';
@@ -14,59 +35,59 @@ import { classFunctionOf } from './lower/class-methods/model.js';
 import { declarationOf } from './lower/closures.js';
 import type { ClassFunction } from './lower/class-methods/model.js';
 
-function strip(node: ts.Expression): ts.Expression {
-  return ts.isParenthesizedExpression(node) || ts.isNonNullExpression(node)
+function strip(node: Expression): Expression {
+  return isParenthesizedExpression(node) || isNonNullExpression(node)
     ? strip(node.expression)
     : node;
 }
 
 function sourceType(
-  input: ts.Expression,
+  input: Expression,
   scope: LoweringScope,
-  sourceFile: ts.SourceFile,
-  seen = new Set<ts.Node>(),
+  sourceFile: SourceFile,
+  seen = new Set<Node>(),
 ): ShaderType | undefined {
   const node = strip(input);
   if (seen.has(node)) return undefined;
   seen.add(node);
-  if (ts.isIdentifier(node)) {
+  if (isIdentifier(node)) {
     const decl = declarationOf(node);
-    if (decl !== undefined && (ts.isVariableDeclaration(decl) || ts.isParameter(decl))) {
+    if (decl !== undefined && (isVariableDeclaration(decl) || isParameterDeclaration(decl))) {
       if (decl.type !== undefined) return mapTsTypeToShaderType(decl.type, sourceFile, []);
       if (decl.initializer !== undefined)
         return sourceType(decl.initializer, scope, sourceFile, seen);
     }
   }
-  if (node.kind === ts.SyntaxKind.ThisKeyword) {
-    for (let at: ts.Node | undefined = node.parent; at; at = at.parent) {
-      if (ts.isClassDeclaration(at)) {
+  if (node.kind === SyntaxKind.ThisKeyword) {
+    for (let at: Node | undefined = node.parent; at; at = at.parent) {
+      if (isClassDeclaration(at)) {
         const origin = scope.classOrigins().find((s) => s.classNode === at);
         return origin === undefined ? undefined : structT(origin.decl.name);
       }
     }
   }
-  if (ts.isNewExpression(node)) {
+  if (isNewExpression(node)) {
     const text = node.expression.getText(sourceFile);
     const origins = scope
       .classOrigins()
       .filter((s) => s.classNode?.name?.text === text || s.decl.name === text.replaceAll('.', '_'));
     if (origins.length === 1) return structT(origins[0]!.decl.name);
   }
-  if (ts.isPropertyAccessExpression(node)) {
+  if (isPropertyAccessExpression(node)) {
     const base = sourceType(node.expression, scope, sourceFile, seen);
     if (base?.kind === 'struct') return scope.fieldType(base.name, node.name.text);
   }
-  if (ts.isElementAccessExpression(node)) {
+  if (isElementAccessExpression(node)) {
     const base = sourceType(node.expression, scope, sourceFile, seen);
     if (base?.kind === 'array') return base.elem;
   }
-  if (ts.isAsExpression(node) || ts.isTypeAssertionExpression(node))
+  if (isAsExpression(node) || isTypeAssertion(node))
     return mapTsTypeToShaderType(node.type, sourceFile, []);
-  if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) {
+  if (isCallExpression(node) && isIdentifier(node.expression)) {
     const decl = declarationOf(node.expression);
     if (
       decl !== undefined &&
-      ts.isFunctionDeclaration(decl) &&
+      isFunctionDeclaration(decl) &&
       decl.type !== undefined &&
       !hasNoWrittenResult(decl, sourceFile)
     )
@@ -75,27 +96,26 @@ function sourceType(
   return undefined;
 }
 
-function writtenTarget(node: ts.Node): ts.Expression | undefined {
+function writtenTarget(node: Node): Expression | undefined {
   if (
-    ts.isBinaryExpression(node) &&
-    node.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
-    node.operatorToken.kind <= ts.SyntaxKind.LastAssignment
+    isBinaryExpression(node) &&
+    node.operatorToken.kind >= SyntaxKind.FirstAssignment &&
+    node.operatorToken.kind <= SyntaxKind.LastAssignment
   )
     return node.left;
   if (
-    (ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node)) &&
-    (node.operator === ts.SyntaxKind.PlusPlusToken ||
-      node.operator === ts.SyntaxKind.MinusMinusToken)
+    (isPrefixUnaryExpression(node) || isPostfixUnaryExpression(node)) &&
+    (node.operator === SyntaxKind.PlusPlusToken || node.operator === SyntaxKind.MinusMinusToken)
   )
     return node.operand;
   return undefined;
 }
 
-function constructorInitialization(node: ts.PropertyAccessExpression): boolean {
-  if (strip(node.expression).kind !== ts.SyntaxKind.ThisKeyword) return false;
-  for (let at: ts.Node | undefined = node.parent; at; at = at.parent) {
-    if (ts.isConstructorDeclaration(at)) return true;
-    if (ts.isFunctionLike(at)) return false;
+function constructorInitialization(node: PropertyAccessExpression): boolean {
+  if (strip(node.expression).kind !== SyntaxKind.ThisKeyword) return false;
+  for (let at: Node | undefined = node.parent; at; at = at.parent) {
+    if (isConstructorDeclaration(at)) return true;
+    if (isFunctionLike(at)) return false;
   }
   return false;
 }
@@ -104,21 +124,21 @@ export function projectedWrites(
   base: string,
   fields: ReadonlySet<string>,
   scope: LoweringScope,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
 ): boolean {
   let unsafe = false;
   const related = (name: string): boolean => name === base || scope.extendsStruct(name, base);
-  const aliasesField = (input: ts.Expression, seen = new Set<ts.Node>()): boolean => {
+  const aliasesField = (input: Expression, seen = new Set<Node>()): boolean => {
     const node = strip(input);
     if (seen.has(node)) return false;
     seen.add(node);
-    if (ts.isIdentifier(node)) {
+    if (isIdentifier(node)) {
       const decl = declarationOf(node);
-      return decl !== undefined && ts.isVariableDeclaration(decl) && decl.initializer !== undefined
+      return decl !== undefined && isVariableDeclaration(decl) && decl.initializer !== undefined
         ? aliasesField(decl.initializer, seen)
         : false;
     }
-    if (ts.isPropertyAccessExpression(node)) {
+    if (isPropertyAccessExpression(node)) {
       if (fields.has(node.name.text)) {
         const receiver = sourceType(node.expression, scope, sourceFile);
         if (receiver === undefined || (receiver.kind === 'struct' && related(receiver.name)))
@@ -126,17 +146,17 @@ export function projectedWrites(
       }
       return aliasesField(node.expression, seen);
     }
-    return ts.isElementAccessExpression(node) && aliasesField(node.expression, seen);
+    return isElementAccessExpression(node) && aliasesField(node.expression, seen);
   };
-  const inspectTarget = (target: ts.Expression): void => {
+  const inspectTarget = (target: Expression): void => {
     let at = strip(target);
     if (
-      (ts.isPropertyAccessExpression(at) || ts.isElementAccessExpression(at)) &&
+      (isPropertyAccessExpression(at) || isElementAccessExpression(at)) &&
       aliasesField(at.expression)
     )
       unsafe = true;
-    while (ts.isPropertyAccessExpression(at) || ts.isElementAccessExpression(at)) {
-      if (ts.isPropertyAccessExpression(at) && fields.has(at.name.text)) {
+    while (isPropertyAccessExpression(at) || isElementAccessExpression(at)) {
+      if (isPropertyAccessExpression(at) && fields.has(at.name.text)) {
         const receiver = sourceType(at.expression, scope, sourceFile);
         if (receiver === undefined || (receiver.kind === 'struct' && related(receiver.name))) {
           if (at !== strip(target) || !constructorInitialization(at)) unsafe = true;
@@ -145,11 +165,11 @@ export function projectedWrites(
       at = strip(at.expression);
     }
   };
-  const visit = (node: ts.Node): void => {
+  const visit = (node: Node): void => {
     if (unsafe) return;
     const target = writtenTarget(node);
     if (target !== undefined) inspectTarget(target);
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(sourceFile);
   return unsafe;
@@ -180,13 +200,13 @@ function equivalentMethods(base: string, derived: string, scope: LoweringScope):
     if (fn.mutates) return false;
     if (fn.node === undefined) continue;
     let escapes = false;
-    const visit = (node: ts.Node): void => {
-      if (node.kind === ts.SyntaxKind.ThisKeyword) {
-        let parent: ts.Node = node.parent;
-        while (ts.isParenthesizedExpression(parent)) parent = parent.parent;
-        if (!ts.isPropertyAccessExpression(parent) || parent.expression !== node) escapes = true;
+    const visit = (node: Node): void => {
+      if (node.kind === SyntaxKind.ThisKeyword) {
+        let parent: Node = node.parent;
+        while (isParenthesizedExpression(parent)) parent = parent.parent;
+        if (!isPropertyAccessExpression(parent) || parent.expression !== node) escapes = true;
       }
-      ts.forEachChild(node, visit);
+      node.forEachChild(visit);
     };
     visit(fn.node);
     if (escapes) return false;
@@ -198,7 +218,7 @@ export function readonlyClassUpcast(
   expr: Expr,
   want: ShaderType | undefined,
   scope: LoweringScope,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
 ): Expr {
   if (want?.kind !== 'struct' || expr.type.kind !== 'struct' || expr.type.name === want.name)
     return expr;
@@ -262,7 +282,7 @@ function tagged(
   derived: string,
   base: string,
   scope: LoweringScope,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
 ): Expr {
   if (tagEligible(base, scope) && mayTag(expr, base, scope, sourceFile)) wantTag(sourceFile, base);
   void derived;

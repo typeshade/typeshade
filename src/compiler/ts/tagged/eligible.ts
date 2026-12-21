@@ -1,4 +1,5 @@
-import { ts } from '../api/index.js';
+import type { SourceFile } from 'typescript/ast';
+import { isSetAccessorDeclaration } from 'typescript/ast/is';
 import type { Expr } from '../../../core/ir/nodes.js';
 import type { LoweringScope } from '../context.js';
 import { logicalTypeKey as typeKey } from '../optional.js';
@@ -16,7 +17,7 @@ export function tagEligible(base: string, scope: LoweringScope): boolean {
       (s) =>
         s.spelling !== 'class' ||
         s.binding !== undefined ||
-        (s.members?.accessors.some((a) => ts.isSetAccessorDeclaration(a)) ?? false),
+        (s.members?.accessors.some((a) => isSetAccessorDeclaration(a)) ?? false),
     )
   )
     return false;
@@ -38,7 +39,7 @@ export function tagEligible(base: string, scope: LoweringScope): boolean {
   return !bad;
 }
 
-export function hasWrites(base: string, scope: LoweringScope, sourceFile: ts.SourceFile): boolean {
+export function hasWrites(base: string, scope: LoweringScope, sourceFile: SourceFile): boolean {
   const origins = scope.classOrigins();
   const names = hierarchyOf(base, origins);
   const members = origins.filter((s) => names.includes(s.decl.name));
@@ -63,7 +64,7 @@ export function mayTag(
   expr: Expr,
   base: string,
   scope: LoweringScope,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
 ): boolean {
   return isFreshObject(expr) || !hasWrites(base, scope, sourceFile);
 }

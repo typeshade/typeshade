@@ -1,6 +1,29 @@
 // Implements: Rule 7.10 (docs/language-design.md; traced in reqs/).
 
-import { ts } from '../api/index.js';
+import { SyntaxKind } from 'typescript/ast';
+import type {
+  CaseClause,
+  CaseOrDefaultClause,
+  DefaultClause,
+  Expression,
+  Node,
+  Statement,
+} from 'typescript/ast';
+import {
+  isBinaryExpression,
+  isBlock,
+  isBreakStatement,
+  isCaseClause,
+  isConditionalExpression,
+  isContinueStatement,
+  isDefaultClause,
+  isFunctionLike,
+  isIfStatement,
+  isReturnStatement,
+  isSourceFile,
+  isStringLiteralLikeNode,
+  isThrowStatement,
+} from 'typescript/ast/is';
 import {
   conditionFacts,
   labelMask,
@@ -13,17 +36,12 @@ import { fullMask } from './classes.js';
 import { assignedMaskAt } from './assigned.js';
 import { writesKey } from './writes.js';
 
-export function terminates(s: ts.Statement | undefined): boolean {
+export function terminates(s: Statement | undefined): boolean {
   if (s === undefined) return false;
-  if (
-    ts.isReturnStatement(s) ||
-    ts.isThrowStatement(s) ||
-    ts.isBreakStatement(s) ||
-    ts.isContinueStatement(s)
-  )
+  if (isReturnStatement(s) || isThrowStatement(s) || isBreakStatement(s) || isContinueStatement(s))
     return true;
-  if (ts.isBlock(s)) return s.statements.some((x) => terminates(x));
-  if (ts.isIfStatement(s))
+  if (isBlock(s)) return s.statements.some((x) => terminates(x));
+  if (isIfStatement(s))
     return (
       s.elseStatement !== undefined && terminates(s.thenStatement) && terminates(s.elseStatement)
     );
@@ -31,27 +49,27 @@ export function terminates(s: ts.Statement | undefined): boolean {
 }
 
 function clauseMask(
-  clause: ts.CaseClause | ts.DefaultClause,
+  clause: CaseClause | DefaultClause,
   key: string,
   reading: Reading,
-): { readonly mask: number; readonly regions: readonly ts.Node[] } | undefined {
+): { readonly mask: number; readonly regions: readonly Node[] } | undefined {
   const switched = clause.parent.parent;
   const scrutinee = switchScrutinee(switched.expression);
   if (scrutinee === undefined || pathKey(scrutinee.operand) !== key) return undefined;
   const all = fullMask(reading.count);
   const clauses = switched.caseBlock.clauses;
-  const labelled = (c: ts.CaseOrDefaultClause): number => {
-    if (ts.isDefaultClause(c)) return all;
+  const labelled = (c: CaseOrDefaultClause): number => {
+    if (isDefaultClause(c)) return all;
     const label = skip(c.expression);
-    return ts.isStringLiteralLike(label) ? labelMask(scrutinee, label.text, reading) : all;
+    return isStringLiteralLikeNode(label) ? labelMask(scrutinee, label.text, reading) : all;
   };
-  const own = (c: ts.CaseOrDefaultClause): number =>
-    ts.isDefaultClause(c)
-      ? clauses.reduce((rest, o) => (ts.isCaseClause(o) ? rest & ~labelled(o) : rest), all)
+  const own = (c: CaseOrDefaultClause): number =>
+    isDefaultClause(c)
+      ? clauses.reduce((rest, o) => (isCaseClause(o) ? rest & ~labelled(o) : rest), all)
       : labelled(c);
   let at = clauses.indexOf(clause);
   let mask = own(clause);
-  const regions: ts.Node[] = [clause];
+  const regions: Node[] = [clause];
   while (at > 0 && !clauses[at - 1]!.statements.some((s) => terminates(s))) {
     at -= 1;
     mask |= own(clauses[at]!);
@@ -60,40 +78,35 @@ function clauseMask(
   return { mask, regions };
 }
 
-export function tagMaskAt(node: ts.Expression, key: string, reading: Reading): number {
+export function tagMaskAt(node: Expression, key: string, reading: Reading): number {
   const root = key.split('.')[0]!;
   let mask = fullMask(reading.count);
   if (key === root) mask &= assignedMaskAt(node, root) ?? mask;
-  const guard = (cond: ts.Expression, side: 't' | 'f', regions: readonly ts.Node[]): void => {
+  const guard = (cond: Expression, side: 't' | 'f', regions: readonly Node[]): void => {
     const facts = conditionFacts(cond, key, reading);
     if (facts !== undefined && !writesKey(regions, key)) mask &= facts[side];
   };
-  let child: ts.Node = node;
-  for (let at: ts.Node | undefined = node.parent; at !== undefined; child = at, at = at.parent) {
-    if (ts.isFunctionLike(at)) break;
-    if (ts.isCaseClause(at) || ts.isDefaultClause(at)) {
+  let child: Node = node;
+  for (let at: Node | undefined = node.parent; at !== undefined; child = at, at = at.parent) {
+    if (isFunctionLike(at)) break;
+    if (isCaseClause(at) || isDefaultClause(at)) {
       const held = clauseMask(at, key, reading);
       if (held !== undefined && !writesKey(held.regions, key)) mask &= held.mask;
     }
-    if (ts.isIfStatement(at)) {
+    if (isIfStatement(at)) {
       if (child === at.thenStatement) guard(at.expression, 't', [at.thenStatement]);
       else if (child === at.elseStatement) guard(at.expression, 'f', [at.elseStatement]);
-    } else if (ts.isConditionalExpression(at)) {
+    } else if (isConditionalExpression(at)) {
       if (child === at.whenTrue) guard(at.condition, 't', [at.whenTrue]);
       else if (child === at.whenFalse) guard(at.condition, 'f', [at.whenFalse]);
-    } else if (ts.isBinaryExpression(at) && child === at.right) {
+    } else if (isBinaryExpression(at) && child === at.right) {
       const op = at.operatorToken.kind;
-      if (op === ts.SyntaxKind.AmpersandAmpersandToken) guard(at.left, 't', [at.right]);
-      else if (op === ts.SyntaxKind.BarBarToken) guard(at.left, 'f', [at.right]);
-    } else if (
-      ts.isBlock(at) ||
-      ts.isSourceFile(at) ||
-      ts.isCaseClause(at) ||
-      ts.isDefaultClause(at)
-    ) {
+      if (op === SyntaxKind.AmpersandAmpersandToken) guard(at.left, 't', [at.right]);
+      else if (op === SyntaxKind.BarBarToken) guard(at.left, 'f', [at.right]);
+    } else if (isBlock(at) || isSourceFile(at) || isCaseClause(at) || isDefaultClause(at)) {
       const list = at.statements;
-      for (const s of list.slice(0, list.indexOf(child as ts.Statement))) {
-        if (!ts.isIfStatement(s)) continue;
+      for (const s of list.slice(0, list.indexOf(child as Statement))) {
+        if (!isIfStatement(s)) continue;
         const region = list.slice(list.indexOf(s) + 1);
         if (terminates(s.thenStatement) && !terminates(s.elseStatement))
           guard(s.expression, 'f', region);

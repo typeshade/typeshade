@@ -1,5 +1,18 @@
 import { logicalTypeKey as typeKey } from './optional.js';
-import { ts } from './api/index.js';
+import type { Decorator, Node, SourceFile, StringLiteralLikeNode } from 'typescript/ast';
+import {
+  canHaveModifiers,
+  isCallExpression,
+  isConstructorDeclaration,
+  isDecorator,
+  isFunctionLike,
+  isIdentifier,
+  isNoSubstitutionTemplateLiteral,
+  isNumericLiteral,
+  isParameterDeclaration,
+  isParameterPropertyDeclaration,
+  isStringLiteral,
+} from 'typescript/ast/is';
 import {
   WGSL_BUILTIN_NAMES,
   WGSL_BUILTIN_TYPES,
@@ -41,15 +54,15 @@ const INTERPOLATE_TYPES: Readonly<Record<string, readonly string[]>> = {
 
 export function interpolateDecoratorArg(
   diagnostics: TsCompilerDiagnostic[],
-  sourceFile: ts.SourceFile,
-  decorators: readonly ts.Decorator[],
+  sourceFile: SourceFile,
+  decorators: readonly Decorator[],
 ): string | undefined {
   for (const d of decorators) {
-    if (!ts.isCallExpression(d.expression)) continue;
-    if (!ts.isIdentifier(d.expression.expression)) continue;
+    if (!isCallExpression(d.expression)) continue;
+    if (!isIdentifier(d.expression.expression)) continue;
     if (d.expression.expression.text !== 'interpolate') continue;
     const raw = d.expression.arguments.map((a) =>
-      ts.isStringLiteral(a) || ts.isNoSubstitutionTemplateLiteral(a) ? a.text : undefined,
+      isStringLiteral(a) || isNoSubstitutionTemplateLiteral(a) ? a.text : undefined,
     );
     const [type, sampling] = raw;
     if (type === undefined || raw.length > 2 || (raw.length === 2 && sampling === undefined)) {
@@ -94,8 +107,8 @@ export function interpolateDecoratorArg(
   return undefined;
 }
 
-export function hasInvariantDecorator(decorators: readonly ts.Decorator[]): boolean {
-  return decorators.some((d) => ts.isIdentifier(d.expression) && d.expression.text === 'invariant');
+export function hasInvariantDecorator(decorators: readonly Decorator[]): boolean {
+  return decorators.some((d) => isIdentifier(d.expression) && d.expression.text === 'invariant');
 }
 
 const RECOGNIZED_BUT_UNAPPLIED_ATTRIBUTE_NAMES: readonly string[] = ['std140', 'align'];
@@ -174,22 +187,19 @@ const ATTRIBUTE_TARGET: Readonly<Record<string, string>> = {
   blend_src: "a field of a fragment entry's output",
 };
 
-function isRemovedQualifierOnParameter(d: ts.Decorator): boolean {
+function isRemovedQualifierOnParameter(d: Decorator): boolean {
   const name = attributeNameOf(d);
   return (
     name !== undefined &&
     REMOVED_QUALIFIER_NAMES.includes(name) &&
-    ts.isParameter(d.parent) &&
-    ts.isFunctionLike(d.parent.parent)
+    isParameterDeclaration(d.parent) &&
+    isFunctionLike(d.parent.parent)
   );
 }
 
-export function attributeNameOf(decorator: ts.Decorator): string | undefined {
-  if (ts.isIdentifier(decorator.expression)) return decorator.expression.text;
-  if (
-    ts.isCallExpression(decorator.expression) &&
-    ts.isIdentifier(decorator.expression.expression)
-  ) {
+export function attributeNameOf(decorator: Decorator): string | undefined {
+  if (isIdentifier(decorator.expression)) return decorator.expression.text;
+  if (isCallExpression(decorator.expression) && isIdentifier(decorator.expression.expression)) {
     return decorator.expression.expression.text;
   }
   return undefined;
@@ -199,30 +209,27 @@ export type BuiltinDirection = 'input' | 'output';
 
 export function readIoAttributes(
   diagnostics: TsCompilerDiagnostic[],
-  sourceFile: ts.SourceFile,
-  decorators: readonly ts.Decorator[],
+  sourceFile: SourceFile,
+  decorators: readonly Decorator[],
 ): {
-  readonly builtin?: { readonly name: string; readonly argNode: ts.StringLiteralLike } | undefined;
+  readonly builtin?: { readonly name: string; readonly argNode: StringLiteralLikeNode } | undefined;
   readonly location?: number | undefined;
   readonly invalid: boolean;
 } {
-  let builtin: { name: string; argNode: ts.StringLiteralLike } | undefined;
+  let builtin: { name: string; argNode: StringLiteralLikeNode } | undefined;
   let location: number | undefined;
   let invalid = false;
   for (const d of decorators) {
     const name = attributeNameOf(d);
     if (name !== 'builtin' && name !== 'location') continue;
-    const args = ts.isCallExpression(d.expression) ? d.expression.arguments : [];
+    const args = isCallExpression(d.expression) ? d.expression.arguments : [];
     const arg = args[0];
     if (args.length === 1 && arg !== undefined) {
-      if (
-        name === 'builtin' &&
-        (ts.isStringLiteral(arg) || ts.isNoSubstitutionTemplateLiteral(arg))
-      ) {
+      if (name === 'builtin' && (isStringLiteral(arg) || isNoSubstitutionTemplateLiteral(arg))) {
         builtin ??= { name: arg.text, argNode: arg };
         continue;
       }
-      if (name === 'location' && ts.isNumericLiteral(arg)) {
+      if (name === 'location' && isNumericLiteral(arg)) {
         const value = Number(arg.text);
         if (Number.isInteger(value) && value >= 0 && value <= MAX_LOCATION) {
           location ??= value;
@@ -263,8 +270,8 @@ function isWgslBuiltinName(name: string): name is WgslBuiltinName {
 
 export function checkBuiltinName(
   diagnostics: TsCompilerDiagnostic[],
-  sourceFile: ts.SourceFile,
-  node: ts.Node,
+  sourceFile: SourceFile,
+  node: Node,
   name: string,
 ): boolean {
   if (isWgslBuiltinName(name)) return true;
@@ -323,8 +330,8 @@ export const BUILTIN_STAGE_RULES: Readonly<
 
 export function checkBuiltinType(
   diagnostics: TsCompilerDiagnostic[],
-  sourceFile: ts.SourceFile,
-  node: ts.Node,
+  sourceFile: SourceFile,
+  node: Node,
   name: string,
   type: ShaderType,
 ): void {
@@ -365,8 +372,8 @@ export function checkBuiltinType(
 
 export function checkBuiltinStage(
   diagnostics: TsCompilerDiagnostic[],
-  sourceFile: ts.SourceFile,
-  node: ts.Node,
+  sourceFile: SourceFile,
+  node: Node,
   name: string,
   stage: BuiltinStage,
   direction: BuiltinDirection,
@@ -387,8 +394,8 @@ export function checkBuiltinStage(
 
 export function checkAttributeName(
   diagnostics: TsCompilerDiagnostic[],
-  sourceFile: ts.SourceFile,
-  decorator: ts.Decorator,
+  sourceFile: SourceFile,
+  decorator: Decorator,
   site: AttributeSite,
 ): boolean {
   const refusal = attributeRefusal(decorator, sourceFile, site);
@@ -398,10 +405,10 @@ export function checkAttributeName(
   const on = decorator.parent;
   if (
     on !== undefined &&
-    ts.isParameter(on) &&
+    isParameterDeclaration(on) &&
     on.parent !== undefined &&
-    ts.isConstructorDeclaration(on.parent) &&
-    ts.isParameterPropertyDeclaration(on, on.parent) &&
+    isConstructorDeclaration(on.parent) &&
+    isParameterPropertyDeclaration(on, on.parent) &&
     diagnostics.some(
       (d) =>
         d.code === TS_CODES.CLASS_MEMBER &&
@@ -419,8 +426,8 @@ export function checkAttributeName(
 }
 
 function attributeRefusal(
-  decorator: ts.Decorator,
-  sourceFile: ts.SourceFile,
+  decorator: Decorator,
+  sourceFile: SourceFile,
   site: AttributeSite,
 ): { message: string; unknownName?: true } | undefined {
   const name = attributeNameOf(decorator);
@@ -477,17 +484,17 @@ export function unknownAttribute(name: string): string {
 
 export function checkDeclarationDecorators(
   diagnostics: TsCompilerDiagnostic[],
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
 ): void {
-  const visit = (node: ts.Node): void => {
+  const visit = (node: Node): void => {
     const site = unreadDecoratorSite(node);
-    if (site !== undefined && ts.canHaveModifiers(node)) {
+    if (site !== undefined && canHaveModifiers(node)) {
       for (const d of node.modifiers ?? []) {
-        if (ts.isDecorator(d) && !isRemovedQualifierOnParameter(d))
+        if (isDecorator(d) && !isRemovedQualifierOnParameter(d))
           diagnostics.push(unreadDecoratorRefusal(sourceFile, d, site));
       }
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(sourceFile);
 }

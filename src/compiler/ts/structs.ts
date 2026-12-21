@@ -1,4 +1,5 @@
-import { ts } from './api/index.js';
+import type { SourceFile, Statement } from 'typescript/ast';
+import { isClassDeclaration } from 'typescript/ast/is';
 import type { StructDecl } from '../../core/ir/nodes.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { aliasTargetsOf, mapTsTypeToShaderType } from './type-map.js';
@@ -23,7 +24,7 @@ export const emittedStructDecls = (structs: readonly CollectedStruct[]): StructD
   structs.filter((s) => !s.namespace).map((s) => s.decl);
 
 export function collectStructs(
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
   symbols?: DeclaredSymbolSink,
   contractShapes?: (declared: ReadonlySet<string>) => readonly CollectedStruct[],
@@ -53,7 +54,7 @@ export function collectStructs(
     refusedFunctions: new Map(),
   };
   reportUnusedDuplicates(sourceFile, reachable, diagnostics);
-  const statements: { stmt: ts.Statement; prefix: string }[] = [];
+  const statements: { stmt: Statement; prefix: string }[] = [];
   eachNamespaceStatement(sourceFile.statements, sourceFile, [], (stmt, prefix) => {
     statements.push({ stmt, prefix });
   });
@@ -64,13 +65,13 @@ export function collectStructs(
 }
 
 function classStructs(
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   genericParams: ReadonlyMap<string, unknown>,
   instances: ReadonlyMap<string, readonly StructInstance[]>,
 ): StructOrigin[] {
   const out: StructOrigin[] = [];
   eachNamespaceStatement(sourceFile.statements, sourceFile, [], (stmt, prefix) => {
-    if (!ts.isClassDeclaration(stmt) || !stmt.name) return;
+    if (!isClassDeclaration(stmt) || !stmt.name) return;
     if (prefix === '' && isOnlyAtOptions(sourceFile, stmt.name.text)) return;
     const written = prefix === '' ? stmt.name.text : namespaceMemberName(prefix, stmt.name.text);
     const cases: readonly StructInstance[] = genericParams.has(written)

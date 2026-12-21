@@ -1,4 +1,4 @@
-import { ts } from '../../api/index.js';
+import type { Expression, Node, SourceFile } from 'typescript/ast';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import type { LoweringScope } from '../../context.js';
 import { TS_CODES } from '../../codes.js';
@@ -7,14 +7,14 @@ import { push } from '../array-methods/push.js';
 import { shortText } from './form.js';
 
 export interface Lowering {
-  readonly sourceFile: ts.SourceFile;
+  readonly sourceFile: SourceFile;
   readonly scope: LoweringScope;
   readonly diagnostics: TsCompilerDiagnostic[];
 }
 
 export function constantLength(
-  form: ts.Node,
-  length: ts.Expression,
+  form: Node,
+  length: Expression,
   { sourceFile, scope, diagnostics }: Lowering,
 ): number | undefined {
   const written = shortText(form);

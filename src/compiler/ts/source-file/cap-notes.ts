@@ -1,10 +1,10 @@
-import type { ts } from '../api/index.js';
+import type { SourceFile } from 'typescript/ast';
 import type { CompileTsSourceResult } from '../source-file.js';
 import { switchedOffCalls } from '../use-inference.js';
 
 export function withCapNotes<C extends { readonly result: CompileTsSourceResult }>(
   compiled: C,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
 ): C {
   const calls = [...switchedOffCalls(sourceFile)].map(([node, name]) => ({
     start: node.getStart(sourceFile),

@@ -4,7 +4,10 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ts } from './api/index.js';
+import { SyntaxKind } from 'typescript/ast';
+import type { Node } from 'typescript/ast';
+import { isForStatement } from 'typescript/ast/is';
+import { parseSourceFile } from './program/source-file.js';
 import { insertSemicolons } from './semicolons.js';
 import { compile } from './compile.js';
 import { emitModule } from '../../core/backends/wgsl.js';
@@ -119,18 +122,18 @@ describe('the shader source in this repository', () => {
 });
 
 function stripSemicolons(src: string): string {
-  const sf = ts.createSourceFile('x.ts', src, ts.ScriptTarget.Latest, true);
+  const sf = parseSourceFile('x.ts', src);
   const drop: number[] = [];
-  const visit = (node: ts.Node): void => {
+  const visit = (node: Node): void => {
     const last = node.getLastToken(sf);
     if (
-      last?.kind === ts.SyntaxKind.SemicolonToken &&
-      !ts.isForStatement(node.parent) &&
+      last?.kind === SyntaxKind.SemicolonToken &&
+      !isForStatement(node.parent) &&
       /^[ \t]*(\/\/[^\n]*)?\n\s*([^\s([`+\-/]|$)/.test(src.slice(last.getEnd()))
     ) {
       drop.push(last.getStart(sf));
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(sf);
   let out = src;

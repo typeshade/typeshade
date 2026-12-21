@@ -1,7 +1,9 @@
 import { markAbstractRead, markCarriedRead } from '../abstract-const.js';
 import { markInferredRead } from '../use-inference.js';
 import { inferredFieldOf } from '../structs/field-shapes.js';
-import { ts } from '../api/index.js';
+import { SyntaxKind } from 'typescript/ast';
+import type { Node, PropertyAccessExpression, SourceFile } from 'typescript/ast';
+import { isIdentifier } from 'typescript/ast/is';
 import type { Expr } from '../../../core/ir/nodes.js';
 import { f32T, i32T, type ShaderType } from '../../../core/ir/types.js';
 import { authorTypeText, irNameOf, writtenText, type LoweringScope } from '../context.js';
@@ -48,8 +50,8 @@ import { carriedOf } from '../inferred-origin.js';
 
 export function arrayLengthOf(
   base: Expr,
-  node: ts.Node,
-  sourceFile: ts.SourceFile,
+  node: Node,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
@@ -73,8 +75,8 @@ export function arrayLengthOf(
 }
 
 export function lowerPropertyAccess(
-  node: ts.PropertyAccessExpression,
-  sourceFile: ts.SourceFile,
+  node: PropertyAccessExpression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
@@ -87,14 +89,14 @@ export function lowerPropertyAccess(
 }
 
 function lowerPropertyAccessOf(
-  node: ts.PropertyAccessExpression,
-  sourceFile: ts.SourceFile,
+  node: PropertyAccessExpression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
   const obj = node.expression;
   const prop = node.name.text;
-  if (ts.isIdentifier(obj) && obj.text === 'Math') {
+  if (isIdentifier(obj) && obj.text === 'Math') {
     const value = resolveMathConst(prop);
     if (value !== undefined) return { op: 'lit', type: f32T, value };
     if (resolveMathFn(prop) || resolveMathExpand(prop)) {
@@ -116,7 +118,7 @@ function lowerPropertyAccessOf(
     );
     return undefined;
   }
-  if (obj.kind === ts.SyntaxKind.SuperKeyword) {
+  if (obj.kind === SyntaxKind.SuperKeyword) {
     return lowerSuperAccessorRead(node, sourceFile, scope, diagnostics);
   }
   const owner = staticOwnerOf(obj, scope);
@@ -155,7 +157,7 @@ function lowerPropertyAccessOf(
       if (read !== 'none') return read;
     }
     if (
-      obj.kind === ts.SyntaxKind.ThisKeyword &&
+      obj.kind === SyntaxKind.ThisKeyword &&
       scope.fieldType(owner, emittedMemberName(prop)) !== undefined
     ) {
       pushDiag(
@@ -309,11 +311,11 @@ export function publicFieldNames(struct: string, scope: LoweringScope): string[]
 }
 
 function recordMember(
-  node: ts.PropertyAccessExpression,
+  node: PropertyAccessExpression,
   base: Expr,
   rec: RecordKeys,
   prop: string,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
   const id = rec.keys.indexOf(prop);

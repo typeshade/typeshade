@@ -1,4 +1,7 @@
-import { ts } from '../compiler/ts/api/index.js';
+import { ScriptTarget } from 'typescript/ast';
+import type { StringLiteralLikeNode } from 'typescript/ast';
+import { ModuleKind, ModuleResolutionKind } from 'typescript/sync';
+import type { CompilerOptions } from 'typescript/sync';
 import { SHADE_DTS } from './ambient.js';
 import { Projection, planInsertions } from './projection.js';
 import { vectorTypeArgumentsAsShortNames } from './projection/vector-type-arguments.js';
@@ -49,11 +52,11 @@ export const AMBIENT_LIB_URI = 'typeshade:shade.d.ts';
 
 const NO_LIB_URI = 'typeshade:no-lib.d.ts';
 
-export function typeshadeCompilerOptions(): ts.CompilerOptions {
+export function typeshadeCompilerOptions(): CompilerOptions {
   return {
-    target: ts.ScriptTarget.ES2022,
-    module: ts.ModuleKind.ESNext,
-    moduleResolution: ts.ModuleResolutionKind.Bundler,
+    target: ScriptTarget.ES2022,
+    module: ModuleKind.ESNext,
+    moduleResolution: ModuleResolutionKind.Bundler,
     lib: [],
     types: [],
     strict: true,
@@ -246,7 +249,7 @@ export class TypeshadeHost implements ts.LanguageServiceHost {
     return '/';
   }
 
-  getCompilationSettings(): ts.CompilerOptions {
+  getCompilationSettings(): CompilerOptions {
     return typeshadeCompilerOptions();
   }
 
@@ -281,7 +284,7 @@ export class TypeshadeHost implements ts.LanguageServiceHost {
   }
 
   resolveModuleNameLiterals(
-    moduleLiterals: readonly ts.StringLiteralLike[],
+    moduleLiterals: readonly StringLiteralLikeNode[],
     containingFile: string,
   ): readonly ts.ResolvedModuleWithFailedLookupLocations[] {
     return moduleLiterals.map((literal) => {

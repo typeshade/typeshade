@@ -1,5 +1,20 @@
 // Implements: Rule 6.6 (docs/language-design.md; traced in reqs/).
-import { ts } from './api/index.js';
+import type {
+  LiteralTypeNode,
+  Node,
+  SourceFile,
+  TypeNode,
+  TypeReferenceNode,
+} from 'typescript/ast';
+import {
+  isIdentifier,
+  isParameterDeclaration,
+  isParenthesizedTypeNode,
+  isPropertyDeclaration,
+  isPropertySignatureDeclaration,
+  isTypeAliasDeclaration,
+  isTypeReferenceNode,
+} from 'typescript/ast/is';
 import { typeKey } from '../../core/ir/types.js';
 import { WGSL_BUILTIN_TYPES, type FixedTypeBuiltinName } from '../../core/sot.js';
 import {
@@ -16,35 +31,35 @@ import { makeDiagnostic } from './diagnostic.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { mapTsTypeToShaderType } from './type-map.js';
 
-export function shortBuiltinForm(ref: ts.TypeReferenceNode, sf: ts.SourceFile): string {
+export function shortBuiltinForm(ref: TypeReferenceNode, sf: SourceFile): string {
   const name = ref.typeArguments![0]!.getText(sf);
   const options = attributeArgumentsOf(ref).options;
   return `builtin<${name}${options === undefined ? '' : `, ${options.getText(sf)}`}>`;
 }
 
 export interface WrittenBuiltinType {
-  readonly ref: ts.TypeReferenceNode;
+  readonly ref: TypeReferenceNode;
   readonly name: string;
-  readonly written: ts.TypeNode;
+  readonly written: TypeNode;
 }
 
-function isBuiltinType(node: ts.Node, declared: ReadonlySet<string>): node is ts.TypeReferenceNode {
+function isBuiltinType(node: Node, declared: ReadonlySet<string>): node is TypeReferenceNode {
   return (
-    ts.isTypeReferenceNode(node) &&
-    ts.isIdentifier(node.typeName) &&
+    isTypeReferenceNode(node) &&
+    isIdentifier(node.typeName) &&
     node.typeName.text === 'builtin' &&
     !declared.has('builtin')
   );
 }
 
-const found = new WeakMap<ts.SourceFile, readonly WrittenBuiltinType[]>();
+const found = new WeakMap<SourceFile, readonly WrittenBuiltinType[]>();
 
-export function writtenBuiltinTypes(sf: ts.SourceFile): readonly WrittenBuiltinType[] {
+export function writtenBuiltinTypes(sf: SourceFile): readonly WrittenBuiltinType[] {
   const known = found.get(sf);
   if (known !== undefined) return known;
   const declared = declaredTypeNames(sf);
   const out: WrittenBuiltinType[] = [];
-  const visit = (node: ts.Node): void => {
+  const visit = (node: Node): void => {
     if (isBuiltinType(node, declared)) {
       const name = builtinNameOf(node);
       const written = attributeArgumentsOf(node).value;
@@ -55,49 +70,46 @@ export function writtenBuiltinTypes(sf: ts.SourceFile): readonly WrittenBuiltinT
           out.push({ ref: node, name, written });
       }
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(sf);
   found.set(sf, out);
   return out;
 }
 
-function outermostOf(ref: ts.TypeReferenceNode): ts.TypeNode {
-  let outer: ts.TypeNode = ref;
+function outermostOf(ref: TypeReferenceNode): TypeNode {
+  let outer: TypeNode = ref;
   while (
-    ts.isParenthesizedTypeNode(outer.parent) ||
-    (ts.isTypeReferenceNode(outer.parent) && isAttributeType(outer.parent))
+    isParenthesizedTypeNode(outer.parent) ||
+    (isTypeReferenceNode(outer.parent) && isAttributeType(outer.parent))
   )
     outer = outer.parent;
   return outer;
 }
 
-function declaredBy(outer: ts.TypeNode): ts.Node {
+function declaredBy(outer: TypeNode): Node {
   const holder = outer.parent;
   const declares =
-    (ts.isPropertySignature(holder) ||
-      ts.isPropertyDeclaration(holder) ||
-      ts.isParameter(holder)) &&
+    (isPropertySignatureDeclaration(holder) ||
+      isPropertyDeclaration(holder) ||
+      isParameterDeclaration(holder)) &&
     holder.type === outer;
   return declares ? holder : outer;
 }
 
-const usesByName = new WeakMap<
-  ts.SourceFile,
-  ReadonlyMap<string, readonly ts.TypeReferenceNode[]>
->();
+const usesByName = new WeakMap<SourceFile, ReadonlyMap<string, readonly TypeReferenceNode[]>>();
 
-function usesOf(sf: ts.SourceFile, name: string): readonly ts.TypeReferenceNode[] {
+function usesOf(sf: SourceFile, name: string): readonly TypeReferenceNode[] {
   let table = usesByName.get(sf);
   if (table === undefined) {
-    const built = new Map<string, ts.TypeReferenceNode[]>();
-    const visit = (node: ts.Node): void => {
-      if (ts.isTypeReferenceNode(node) && ts.isIdentifier(node.typeName)) {
+    const built = new Map<string, TypeReferenceNode[]>();
+    const visit = (node: Node): void => {
+      if (isTypeReferenceNode(node) && isIdentifier(node.typeName)) {
         const uses = built.get(node.typeName.text);
         if (uses === undefined) built.set(node.typeName.text, [node]);
         else uses.push(node);
       }
-      ts.forEachChild(node, visit);
+      node.forEachChild(visit);
     };
     visit(sf);
     table = built;
@@ -106,25 +118,18 @@ function usesOf(sf: ts.SourceFile, name: string): readonly ts.TypeReferenceNode[
   return table.get(name) ?? [];
 }
 
-function holdersOf(
-  ref: ts.TypeReferenceNode,
-  sf: ts.SourceFile,
-  seen: Set<string> = new Set(),
-): ts.Node[] {
+function holdersOf(ref: TypeReferenceNode, sf: SourceFile, seen: Set<string> = new Set()): Node[] {
   const outer = outermostOf(ref);
   const alias = outer.parent;
-  if (!ts.isTypeAliasDeclaration(alias) || alias.type !== outer) return [declaredBy(outer)];
+  if (!isTypeAliasDeclaration(alias) || alias.type !== outer) return [declaredBy(outer)];
   if (seen.has(alias.name.text)) return [outer];
   seen.add(alias.name.text);
-  const holders: ts.Node[] = [outer];
+  const holders: Node[] = [outer];
   for (const use of usesOf(sf, alias.name.text)) holders.push(...holdersOf(use, sf, seen));
   return holders;
 }
 
-export function warnWrittenBuiltinTypes(
-  sf: ts.SourceFile,
-  diagnostics: TsCompilerDiagnostic[],
-): void {
+export function warnWrittenBuiltinTypes(sf: SourceFile, diagnostics: TsCompilerDiagnostic[]): void {
   for (const { ref, name, written } of writtenBuiltinTypes(sf)) {
     const holders = holdersOf(ref, sf);
     if (
@@ -149,12 +154,9 @@ export function warnWrittenBuiltinTypes(
   }
 }
 
-export function checkBuiltinTypeForms(
-  sf: ts.SourceFile,
-  diagnostics: TsCompilerDiagnostic[],
-): void {
+export function checkBuiltinTypeForms(sf: SourceFile, diagnostics: TsCompilerDiagnostic[]): void {
   const declared = declaredTypeNames(sf);
-  const visit = (node: ts.Node): void => {
+  const visit = (node: Node): void => {
     if (isBuiltinType(node, declared)) {
       const name = builtinNameOf(node);
       if (name !== undefined && attributeArgumentsOf(node).value === undefined) {
@@ -173,18 +175,18 @@ export function checkBuiltinTypeForms(
           checkBuiltinName(
             diagnostics,
             sf,
-            (node.typeArguments![0] as ts.LiteralTypeNode).literal,
+            (node.typeArguments![0] as LiteralTypeNode).literal,
             name,
           );
         }
       }
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(sf);
 }
 
-export function isUntypedBuiltin(type: ts.TypeNode | undefined, sf: ts.SourceFile): boolean {
+export function isUntypedBuiltin(type: TypeNode | undefined, sf: SourceFile): boolean {
   if (type === undefined || !isBuiltinType(type, declaredTypeNames(sf))) return false;
   const name = builtinNameOf(type);
   return (

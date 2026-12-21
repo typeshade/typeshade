@@ -1,4 +1,27 @@
-import { ts } from '../../src/compiler/ts/api/index.js';
+import { ScriptTarget } from 'typescript/ast';
+import type {
+  Declaration,
+  ExportDeclaration,
+  ExportSpecifier,
+  ExternalModuleReference,
+  ImportDeclaration,
+  SourceFile,
+  StringLiteral,
+} from 'typescript/ast';
+import {
+  findAncestor,
+  isExportDeclaration,
+  isImportClause,
+  isImportDeclaration,
+  isImportEqualsDeclaration,
+  isImportSpecifier,
+  isNamedImports,
+  isNamespaceExport,
+  isNamespaceImport,
+  isStringLiteral,
+} from 'typescript/ast/is';
+import { ModuleKind, SymbolFlags } from 'typescript/sync';
+import { parseSourceFile } from '../../src/compiler/ts/program/source-file.js';
 import { identifiersOf, type Keyer } from './binding-keys.js';
 import type { Side } from './side-program.js';
 import { isModuleLink, type Unit } from './units.js';
@@ -17,7 +40,7 @@ export interface Link {
 
 export interface Links {
   of(path: string): Link[];
-  targetOf(source: ts.SourceFile, specifier: string): string;
+  targetOf(source: SourceFile, specifier: string): string;
   referencedEntries(unit: Unit): Set<string>;
 }
 
@@ -27,7 +50,7 @@ const transpiled = new Map<string, Map<string, number>>();
 
 export function createLinks(side: Side, keyer: Keyer): Links {
   const cache = new Map<string, string>();
-  const targetOf = (source: ts.SourceFile, specifier: string): string => {
+  const targetOf = (source: SourceFile, specifier: string): string => {
     const key = `${source.fileName}\0${specifier}`;
     const known = cache.get(key);
     if (known !== undefined) return known;
@@ -62,24 +85,24 @@ export function createLinks(side: Side, keyer: Keyer): Links {
     const output = ts.transpileModule(text, {
       fileName: path,
       compilerOptions: {
-        target: ts.ScriptTarget.ES2022,
-        module: ts.ModuleKind.ESNext,
+        target: ScriptTarget.ES2022,
+        module: ModuleKind.ESNext,
         isolatedModules: true,
         verbatimModuleSyntax: false,
       },
     }).outputText;
-    const emitted = ts.createSourceFile(path, output, ts.ScriptTarget.ES2022);
+    const emitted = parseSourceFile(path, output);
     for (const statement of emitted.statements) {
-      if (!ts.isImportDeclaration(statement) || !statement.importClause) continue;
-      const specifier = (statement.moduleSpecifier as ts.StringLiteral).text;
+      if (!isImportDeclaration(statement) || !statement.importClause) continue;
+      const specifier = (statement.moduleSpecifier as StringLiteral).text;
       counts.set(specifier, (counts.get(specifier) ?? 0) + 1);
     }
     transpiled.set(key, counts);
     return counts;
   };
 
-  const importLink = (source: ts.SourceFile, node: ts.ImportDeclaration): Link => {
-    const specifier = (node.moduleSpecifier as ts.StringLiteral).text;
+  const importLink = (source: SourceFile, node: ImportDeclaration): Link => {
+    const specifier = (node.moduleSpecifier as StringLiteral).text;
     const target = targetOf(source, specifier);
     const clause = node.importClause;
     const names = new Map<string, boolean>();
@@ -103,11 +126,11 @@ export function createLinks(side: Side, keyer: Keyer): Links {
       entries.push(`${specifier}|default|${clause.name.text}|${clause.isTypeOnly}`);
     }
     const bindings = clause.namedBindings;
-    if (bindings && ts.isNamespaceImport(bindings)) {
+    if (bindings && isNamespaceImport(bindings)) {
       names.set('*', clause.isTypeOnly);
       entries.push(`${specifier}|*|${bindings.name.text}|${clause.isTypeOnly}`);
     }
-    if (bindings && ts.isNamedImports(bindings)) {
+    if (bindings && isNamedImports(bindings)) {
       for (const element of bindings.elements) {
         const imported = (element.propertyName ?? element.name).text;
         const typeOnly = clause.isTypeOnly || element.isTypeOnly;
@@ -119,8 +142,8 @@ export function createLinks(side: Side, keyer: Keyer): Links {
     return { ...made, sideEffect: false, valueLoad: nonType, droppedAsType: false };
   };
 
-  const exportLink = (source: ts.SourceFile, node: ts.ExportDeclaration): Link => {
-    const specifier = (node.moduleSpecifier as ts.StringLiteral).text;
+  const exportLink = (source: SourceFile, node: ExportDeclaration): Link => {
+    const specifier = (node.moduleSpecifier as StringLiteral).text;
     const target = targetOf(source, specifier);
     const names = new Map<string, boolean>();
     const entries: string[] = [];
@@ -128,7 +151,7 @@ export function createLinks(side: Side, keyer: Keyer): Links {
     if (!clause) {
       names.set('*', node.isTypeOnly);
       entries.push(`${specifier}|*||${node.isTypeOnly}`);
-    } else if (ts.isNamespaceExport(clause)) {
+    } else if (isNamespaceExport(clause)) {
       names.set(`*as ${clause.name.text}`, node.isTypeOnly);
       entries.push(`${specifier}|*|${clause.name.text}|${node.isTypeOnly}`);
     } else {
@@ -141,7 +164,7 @@ export function createLinks(side: Side, keyer: Keyer): Links {
     }
     const valueLoad =
       !node.isTypeOnly &&
-      (clause === undefined || ts.isNamespaceExport(clause)
+      (clause === undefined || isNamespaceExport(clause)
         ? true
         : clause.elements.some((element) => !element.isTypeOnly && hasValueMeaning(element)));
     const attributes = node.attributes?.getText() ?? '';
@@ -158,14 +181,14 @@ export function createLinks(side: Side, keyer: Keyer): Links {
     };
   };
 
-  const hasValueMeaning = (element: ts.ExportSpecifier): boolean => {
+  const hasValueMeaning = (element: ExportSpecifier): boolean => {
     const symbol = side.checker.getExportSpecifierLocalTargetSymbol(element);
     if (symbol === undefined) return true;
     let current = symbol;
-    for (let step = 0; step < 32 && current.flags & ts.SymbolFlags.Alias; step += 1) {
+    for (let step = 0; step < 32 && current.flags & SymbolFlags.Alias; step += 1) {
       current = side.checker.getAliasedSymbol(current);
     }
-    return current.flags === ts.SymbolFlags.Alias || (current.flags & ts.SymbolFlags.Value) !== 0;
+    return current.flags === SymbolFlags.Alias || (current.flags & SymbolFlags.Value) !== 0;
   };
 
   const computed = new Map<string, Link[]>();
@@ -183,17 +206,15 @@ export function createLinks(side: Side, keyer: Keyer): Links {
     const links: Link[] = [];
     for (const statement of source.statements) {
       if (!isModuleLink(statement)) continue;
-      if (ts.isImportDeclaration(statement)) links.push(importLink(source, statement));
-      else if (ts.isExportDeclaration(statement)) links.push(exportLink(source, statement));
-      else if (ts.isImportEqualsDeclaration(statement)) {
-        const reference = statement.moduleReference as ts.ExternalModuleReference;
-        const target = ts.isStringLiteral(reference.expression)
+      if (isImportDeclaration(statement)) links.push(importLink(source, statement));
+      else if (isExportDeclaration(statement)) links.push(exportLink(source, statement));
+      else if (isImportEqualsDeclaration(statement)) {
+        const reference = statement.moduleReference as ExternalModuleReference;
+        const target = isStringLiteral(reference.expression)
           ? targetOf(source, reference.expression.text)
           : 'unresolved:?';
         const names = new Map([['=', statement.isTypeOnly]]);
-        const specifier = ts.isStringLiteral(reference.expression)
-          ? reference.expression.text
-          : '?';
+        const specifier = isStringLiteral(reference.expression) ? reference.expression.text : '?';
         links.push({
           kind: 'import',
           target,
@@ -227,19 +248,19 @@ export function createLinks(side: Side, keyer: Keyer): Links {
     });
   };
 
-  const entryOf = (declaration: ts.Declaration): string | undefined => {
-    const owner = ts.findAncestor(declaration, (n) => ts.isImportDeclaration(n));
-    if (!owner || !ts.isImportDeclaration(owner)) return undefined;
-    const specifier = (owner.moduleSpecifier as ts.StringLiteral).text;
+  const entryOf = (declaration: Declaration): string | undefined => {
+    const owner = findAncestor(declaration, (n) => isImportDeclaration(n));
+    if (!owner || !isImportDeclaration(owner)) return undefined;
+    const specifier = (owner.moduleSpecifier as StringLiteral).text;
     const typeOnly = owner.importClause?.isTypeOnly ?? false;
-    if (ts.isImportSpecifier(declaration)) {
+    if (isImportSpecifier(declaration)) {
       const imported = (declaration.propertyName ?? declaration.name).text;
       return `${specifier}|${imported}|${declaration.name.text}|${typeOnly || declaration.isTypeOnly}`;
     }
-    if (ts.isImportClause(declaration) && declaration.name) {
+    if (isImportClause(declaration) && declaration.name) {
       return `${specifier}|default|${declaration.name.text}|${typeOnly}`;
     }
-    if (ts.isNamespaceImport(declaration))
+    if (isNamespaceImport(declaration))
       return `${specifier}|*|${declaration.name.text}|${typeOnly}`;
     return undefined;
   };
@@ -250,7 +271,7 @@ export function createLinks(side: Side, keyer: Keyer): Links {
     for (const identifier of identifiersOf(unit.node)) {
       const symbol = keyer.symbolAt(identifier);
       const declaration =
-        symbol && symbol.flags & ts.SymbolFlags.Alias ? symbol.declarations?.[0] : undefined;
+        symbol && symbol.flags & SymbolFlags.Alias ? symbol.declarations?.[0] : undefined;
       if (!declaration || declaration.getSourceFile() !== source) continue;
       const entry = entryOf(declaration);
       if (entry !== undefined) entries.add(entry);

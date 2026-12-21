@@ -1,4 +1,12 @@
-import { ts } from '../../api/index.js';
+import { SyntaxKind } from 'typescript/ast';
+import type {
+  CallExpression,
+  FunctionDeclaration,
+  Node,
+  SourceFile,
+  TypeParameterDeclaration,
+} from 'typescript/ast';
+import { isIdentifier, isTypeReferenceNode } from 'typescript/ast/is';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import { TS_CODES } from '../../codes.js';
 import { inferFrom, typeSuffix } from '../../generics.js';
@@ -8,23 +16,19 @@ import { mapTsTypeToShaderType } from '../../type-map.js';
 import { functionTypeOf } from '../function-types.js';
 import { pushDiag } from '../function.js';
 
-export function arrayLengthParameters(decl: ts.FunctionDeclaration): ts.TypeParameterDeclaration[] {
+export function arrayLengthParameters(decl: FunctionDeclaration): TypeParameterDeclaration[] {
   const used = new Set<string>();
-  const visit = (node: ts.Node): void => {
+  const visit = (node: Node): void => {
     if (
-      ts.isTypeReferenceNode(node) &&
-      ts.isIdentifier(node.typeName) &&
+      isTypeReferenceNode(node) &&
+      isIdentifier(node.typeName) &&
       node.typeName.text === 'array'
     ) {
       const length = node.typeArguments?.[1];
-      if (
-        length !== undefined &&
-        ts.isTypeReferenceNode(length) &&
-        ts.isIdentifier(length.typeName)
-      )
+      if (length !== undefined && isTypeReferenceNode(length) && isIdentifier(length.typeName))
         used.add(length.typeName.text);
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   for (const parameter of decl.parameters) if (parameter.type !== undefined) visit(parameter.type);
   if (decl.type !== undefined) visit(decl.type);
@@ -32,11 +36,11 @@ export function arrayLengthParameters(decl: ts.FunctionDeclaration): ts.TypePara
 }
 
 export function typeArgumentsFor(
-  decl: ts.FunctionDeclaration,
+  decl: FunctionDeclaration,
   order: readonly string[],
-  node: ts.CallExpression,
+  node: CallExpression,
   argTypes: readonly (ShaderType | undefined)[],
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
   named: ReadonlyMap<
     number,
@@ -75,7 +79,7 @@ export function typeArgumentsFor(
         const actual = handed.params[j];
         if (fp.type !== undefined && actual !== undefined) inferFrom(fp.type, actual, names, out);
       });
-      if (fnType.type.kind !== ts.SyntaxKind.VoidKeyword) {
+      if (fnType.type.kind !== SyntaxKind.VoidKeyword) {
         inferFrom(fnType.type, handed.ret, names, out);
       }
       continue;

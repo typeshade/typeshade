@@ -1,5 +1,5 @@
 // Implements: Rule 8.17, Rule 8.18 (docs/language-design.md; traced in reqs/).
-import type { ts } from '../../api/index.js';
+import type { Node, SourceFile } from 'typescript/ast';
 import type { Expr, FuncDecl, ModuleVarDecl, Stmt } from '../../../../core/ir/nodes.js';
 import { u32T, type ShaderType } from '../../../../core/ir/types.js';
 import { eachExpr, mapChildren, mapStmtExpr } from '../../../../core/ir/visit.js';
@@ -64,7 +64,7 @@ function rewriteFunction(f: FuncDecl, by: ReadonlyMap<string, CelledName>): Func
 }
 
 export function applyCells(
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   funcs: FuncDecl[],
   diagnostics: TsCompilerDiagnostic[],
 ): ModuleVarDecl[] {
@@ -111,7 +111,7 @@ export function applyCells(
   return vars;
 }
 
-function unbounded(sourceFile: ts.SourceFile, at: ts.Node): TsCompilerDiagnostic {
+function unbounded(sourceFile: SourceFile, at: Node): TsCompilerDiagnostic {
   return makeDiagnostic(
     sourceFile,
     at,

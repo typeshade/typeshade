@@ -1,4 +1,12 @@
-import { ts } from '../../api/index.js';
+import type { Node, SourceFile, Statement, WhileStatement } from 'typescript/ast';
+import {
+  isBreakStatement,
+  isClassLikeDeclaration,
+  isFunctionLike,
+  isIterationStatement,
+  isReturnStatement,
+  isSwitchStatement,
+} from 'typescript/ast/is';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import type { Expr, Stmt } from '../../../../core/ir/nodes.js';
 import { i32T, isVec } from '../../../../core/ir/types.js';
@@ -13,8 +21,8 @@ import { pushDiag } from '../push-diag.js';
 import { lowerBody } from './body.js';
 
 export function lowerWhile(
-  node: ts.WhileStatement,
-  sourceFile: ts.SourceFile,
+  node: WhileStatement,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Stmt | undefined {
@@ -78,13 +86,13 @@ function whileConditionSentence(cond: Expr, written: string, scope: LoweringScop
   return said;
 }
 
-export function bodyHasExit(body: ts.Statement): boolean {
-  const walk = (n: ts.Node, ownsBreak: boolean): boolean => {
-    if (ts.isReturnStatement(n)) return true;
-    if (ts.isBreakStatement(n)) return ownsBreak && n.label === undefined;
-    if (ts.isFunctionLike(n) || ts.isClassLike(n)) return false;
-    const nested = ts.isIterationStatement(n, false) || ts.isSwitchStatement(n) ? false : ownsBreak;
-    return ts.forEachChild(n, (c) => walk(c, nested) || undefined) === true;
+export function bodyHasExit(body: Statement): boolean {
+  const walk = (n: Node, ownsBreak: boolean): boolean => {
+    if (isReturnStatement(n)) return true;
+    if (isBreakStatement(n)) return ownsBreak && n.label === undefined;
+    if (isFunctionLike(n) || isClassLikeDeclaration(n)) return false;
+    const nested = isIterationStatement(n, false) || isSwitchStatement(n) ? false : ownsBreak;
+    return n.forEachChild((c) => walk(c, nested) || undefined) === true;
   };
   return walk(body, true);
 }

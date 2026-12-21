@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { bothRefuse, bothTake } from '../testing/both-halves.js';
-import { ts } from '../compiler/ts/api/index.js';
+import { SyntaxKind } from 'typescript/ast';
 import {
   ERASING_OPERATORS,
   ERASING_UNARY_OPERATORS,
@@ -110,8 +110,8 @@ export const vs = vertex(function vs(vi: builtin<"vertex_index">) {
 });
 
 describe('the table of operators that erase a vector type', () => {
-  const kinds = (names: readonly string[]): ts.SyntaxKind[] =>
-    names.map((n) => ts.SyntaxKind[n as keyof typeof ts.SyntaxKind]);
+  const kinds = (names: readonly string[]): SyntaxKind[] =>
+    names.map((n) => SyntaxKind[n as keyof typeof SyntaxKind]);
 
   it('gives a vector, or a matrix, to arithmetic, bitwise and shift operators and their compound forms', () => {
     const shaped = kinds([
@@ -138,8 +138,7 @@ describe('the table of operators that erase a vector type', () => {
       'LessThanLessThanEqualsToken',
       'GreaterThanGreaterThanEqualsToken',
     ]);
-    for (const kind of shaped)
-      expect(ERASING_OPERATORS.get(kind), ts.SyntaxKind[kind]).toBe('shape');
+    for (const kind of shaped) expect(ERASING_OPERATORS.get(kind), SyntaxKind[kind]).toBe('shape');
   });
 
   it('gives the bool vector of their width to a comparison', () => {
@@ -151,18 +150,17 @@ describe('the table of operators that erase a vector type', () => {
       'EqualsEqualsEqualsToken',
       'ExclamationEqualsEqualsToken',
     ]);
-    for (const kind of compared)
-      expect(ERASING_OPERATORS.get(kind), ts.SyntaxKind[kind]).toBe('bool');
+    for (const kind of compared) expect(ERASING_OPERATORS.get(kind), SyntaxKind[kind]).toBe('bool');
   });
 
   it('leaves out && and ||, which TypeScript types as an operand own type', () => {
-    expect(ERASING_OPERATORS.has(ts.SyntaxKind.AmpersandAmpersandToken)).toBe(false);
-    expect(ERASING_OPERATORS.has(ts.SyntaxKind.BarBarToken)).toBe(false);
+    expect(ERASING_OPERATORS.has(SyntaxKind.AmpersandAmpersandToken)).toBe(false);
+    expect(ERASING_OPERATORS.has(SyntaxKind.BarBarToken)).toBe(false);
     expect(ERASING_OPERATORS.size).toBe(28);
   });
 
   it('lists the unary operators: negation, identity, bitwise not, logical not, increments', () => {
-    expect([...ERASING_UNARY_OPERATORS].map((k) => ts.SyntaxKind[k]).sort()).toEqual(
+    expect([...ERASING_UNARY_OPERATORS].map((k) => SyntaxKind[k]).sort()).toEqual(
       kinds([
         'MinusToken',
         'PlusToken',
@@ -171,7 +169,7 @@ describe('the table of operators that erase a vector type', () => {
         'PlusPlusToken',
         'MinusMinusToken',
       ])
-        .map((k) => ts.SyntaxKind[k])
+        .map((k) => SyntaxKind[k])
         .sort(),
     );
   });

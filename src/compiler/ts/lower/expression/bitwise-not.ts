@@ -1,4 +1,10 @@
-import { ts } from '../../api/index.js';
+import { SyntaxKind } from 'typescript/ast';
+import type { Expression, Node, PrefixUnaryExpression, SourceFile } from 'typescript/ast';
+import {
+  isBinaryExpression,
+  isParenthesizedExpression,
+  isPrefixUnaryExpression,
+} from 'typescript/ast/is';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import { i32T, u32T } from '../../../../core/ir/types.js';
@@ -19,70 +25,70 @@ import { foldKindlessOrRefuse } from './kindless-division.js';
 import { skipParens } from './parentheses.js';
 import { bitOperandLeaf, integerOperand, noKindOperand } from './operand-reads.js';
 
-const peers = new WeakMap<ts.Node, ShaderType>();
+const peers = new WeakMap<Node, ShaderType>();
 
-function bitwiseNotOfLiteral(side: ts.Expression): ts.PrefixUnaryExpression | undefined {
+function bitwiseNotOfLiteral(side: Expression): PrefixUnaryExpression | undefined {
   const inner = skipParens(side);
-  return ts.isPrefixUnaryExpression(inner) &&
-    inner.operator === ts.SyntaxKind.TildeToken &&
+  return isPrefixUnaryExpression(inner) &&
+    inner.operator === SyntaxKind.TildeToken &&
     isIntegerLiteralTree(inner.operand, true)
     ? inner
     : undefined;
 }
 
-function isPeerBitOperator(kind: ts.SyntaxKind): boolean {
+function isPeerBitOperator(kind: SyntaxKind): boolean {
   return (
-    kind === ts.SyntaxKind.AmpersandToken ||
-    kind === ts.SyntaxKind.BarToken ||
-    kind === ts.SyntaxKind.CaretToken
+    kind === SyntaxKind.AmpersandToken ||
+    kind === SyntaxKind.BarToken ||
+    kind === SyntaxKind.CaretToken
   );
 }
 
-export function waitsForPeer(operator: ts.SyntaxKind, side: ts.Expression): boolean {
+export function waitsForPeer(operator: SyntaxKind, side: Expression): boolean {
   return isPeerBitOperator(operator) && bitwiseNotOfLiteral(side) !== undefined;
 }
 
 export function notePeerOfBitwiseNot(
-  operator: ts.SyntaxKind,
-  side: ts.Expression,
+  operator: SyntaxKind,
+  side: Expression,
   peer: ShaderType | undefined,
 ): void {
   const inner = isPeerBitOperator(operator) ? bitwiseNotOfLiteral(side) : undefined;
   if (inner !== undefined && peer !== undefined && isIntScalar(peer)) peers.set(inner, peer);
 }
 
-function isOperandOfBitwiseNot(node: ts.Expression): boolean {
+function isOperandOfBitwiseNot(node: Expression): boolean {
   let parent = node.parent;
-  while (ts.isParenthesizedExpression(parent)) parent = parent.parent;
-  return ts.isPrefixUnaryExpression(parent) && parent.operator === ts.SyntaxKind.TildeToken;
+  while (isParenthesizedExpression(parent)) parent = parent.parent;
+  return isPrefixUnaryExpression(parent) && parent.operator === SyntaxKind.TildeToken;
 }
 
-function inShiftAmount(node: ts.Expression): boolean {
-  let child: ts.Node = node;
+function inShiftAmount(node: Expression): boolean {
+  let child: Node = node;
   let parent = child.parent;
   while (
-    ts.isParenthesizedExpression(parent) ||
-    (ts.isPrefixUnaryExpression(parent) && parent.operator === ts.SyntaxKind.TildeToken)
+    isParenthesizedExpression(parent) ||
+    (isPrefixUnaryExpression(parent) && parent.operator === SyntaxKind.TildeToken)
   ) {
     child = parent;
     parent = child.parent;
   }
-  if (!ts.isBinaryExpression(parent) || parent.right !== child) return false;
+  if (!isBinaryExpression(parent) || parent.right !== child) return false;
   const kind = parent.operatorToken.kind;
   return (
-    kind === ts.SyntaxKind.LessThanLessThanToken ||
-    kind === ts.SyntaxKind.GreaterThanGreaterThanToken ||
-    kind === ts.SyntaxKind.GreaterThanGreaterThanGreaterThanToken ||
-    kind === ts.SyntaxKind.LessThanLessThanEqualsToken ||
-    kind === ts.SyntaxKind.GreaterThanGreaterThanEqualsToken ||
-    kind === ts.SyntaxKind.GreaterThanGreaterThanGreaterThanEqualsToken
+    kind === SyntaxKind.LessThanLessThanToken ||
+    kind === SyntaxKind.GreaterThanGreaterThanToken ||
+    kind === SyntaxKind.GreaterThanGreaterThanGreaterThanToken ||
+    kind === SyntaxKind.LessThanLessThanEqualsToken ||
+    kind === SyntaxKind.GreaterThanGreaterThanEqualsToken ||
+    kind === SyntaxKind.GreaterThanGreaterThanGreaterThanEqualsToken
   );
 }
 
 export function lowerBitwiseNot(
   operand: Expr,
-  node: ts.PrefixUnaryExpression,
-  sourceFile: ts.SourceFile,
+  node: PrefixUnaryExpression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {

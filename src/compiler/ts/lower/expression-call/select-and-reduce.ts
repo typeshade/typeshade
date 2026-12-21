@@ -1,5 +1,5 @@
 import { peekingReads } from '../../abstract-const.js';
-import type { ts } from '../../api/index.js';
+import type { CallExpression, SourceFile } from 'typescript/ast';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
@@ -14,8 +14,8 @@ import { pushDiag } from '../push-diag.js';
 import { selectArmRefusal } from './select-arm-refusal.js';
 
 export function lowerStructuredClone(
-  node: ts.CallExpression,
-  sourceFile: ts.SourceFile,
+  node: CallExpression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
@@ -77,8 +77,8 @@ export function lowerStructuredClone(
 }
 
 export function lowerSelectCall(
-  node: ts.CallExpression,
-  sourceFile: ts.SourceFile,
+  node: CallExpression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
@@ -162,8 +162,8 @@ export function lowerSelectCall(
 
 export function lowerBoolReduce(
   name: 'any' | 'all',
-  node: ts.CallExpression,
-  sourceFile: ts.SourceFile,
+  node: CallExpression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {

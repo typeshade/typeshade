@@ -1,10 +1,25 @@
-import { ts } from '../../../src/compiler/ts/api/index.js';
+import { SyntaxKind } from 'typescript/ast';
+import type {
+  BinaryExpression,
+  ConditionalExpression,
+  Expression,
+  Node,
+  SourceFile,
+} from 'typescript/ast';
+import {
+  isBinaryExpression,
+  isConditionalExpression,
+  isIdentifier,
+  isPropertyAccessExpression,
+} from 'typescript/ast/is';
+import { TypeFlags } from 'typescript/sync';
+import type { Checker } from 'typescript/sync';
 import type { Finding, ShapeContext } from '../types.js';
 import { declaredTypeOf, lineOf } from './declared-type.js';
 
 interface Member {
   objectText: string;
-  object: ts.Expression;
+  object: Expression;
   name: string;
 }
 
@@ -19,35 +34,35 @@ export interface ChoicePair {
   files: Set<string>;
 }
 
-function chainText(expression: ts.Expression): string | undefined {
-  if (ts.isIdentifier(expression)) return expression.text;
-  if (expression.kind === ts.SyntaxKind.ThisKeyword) return 'this';
-  if (!ts.isPropertyAccessExpression(expression)) return undefined;
+function chainText(expression: Expression): string | undefined {
+  if (isIdentifier(expression)) return expression.text;
+  if (expression.kind === SyntaxKind.ThisKeyword) return 'this';
+  if (!isPropertyAccessExpression(expression)) return undefined;
   const inner = chainText(expression.expression);
   return inner === undefined ? undefined : `${inner}.${expression.name.text}`;
 }
 
-function memberOf(expression: ts.Expression): Member | undefined {
-  if (!ts.isPropertyAccessExpression(expression)) return undefined;
+function memberOf(expression: Expression): Member | undefined {
+  if (!isPropertyAccessExpression(expression)) return undefined;
   const objectText = chainText(expression.expression);
   if (objectText === undefined) return undefined;
   return { objectText, object: expression.expression, name: expression.name.text };
 }
 
-const isAbsent = (expression: ts.Expression): boolean =>
-  (ts.isIdentifier(expression) && expression.text === 'undefined') ||
-  expression.kind === ts.SyntaxKind.NullKeyword;
+const isAbsent = (expression: Expression): boolean =>
+  (isIdentifier(expression) && expression.text === 'undefined') ||
+  expression.kind === SyntaxKind.NullKeyword;
 
-function isBooleanLike(checker: ts.TypeChecker, expression: ts.Expression): boolean {
+function isBooleanLike(checker: Checker, expression: Expression): boolean {
   const type = checker.getNonNullableType(checker.getTypeAtLocation(expression));
   const parts = type.isUnion() ? type.types : [type];
-  return parts.some((part) => (part.flags & ts.TypeFlags.BooleanLike) !== 0);
+  return parts.some((part) => (part.flags & TypeFlags.BooleanLike) !== 0);
 }
 
-function fromBinary(checker: ts.TypeChecker, node: ts.BinaryExpression): Choice | undefined {
+function fromBinary(checker: Checker, node: BinaryExpression): Choice | undefined {
   const kind = node.operatorToken.kind;
-  const nullish = kind === ts.SyntaxKind.QuestionQuestionToken;
-  if (!nullish && kind !== ts.SyntaxKind.BarBarToken) return undefined;
+  const nullish = kind === SyntaxKind.QuestionQuestionToken;
+  if (!nullish && kind !== SyntaxKind.BarBarToken) return undefined;
   const first = memberOf(node.left);
   const second = memberOf(node.right);
   if (first === undefined || second === undefined) return undefined;
@@ -55,16 +70,15 @@ function fromBinary(checker: ts.TypeChecker, node: ts.BinaryExpression): Choice 
   return !nullish && boolean ? undefined : [first, second];
 }
 
-function fromConditional(node: ts.ConditionalExpression): Choice | undefined {
+function fromConditional(node: ConditionalExpression): Choice | undefined {
   const test = node.condition;
-  if (!ts.isBinaryExpression(test) || !isAbsent(test.right)) return undefined;
+  if (!isBinaryExpression(test) || !isAbsent(test.right)) return undefined;
   const operator = test.operatorToken.kind;
   const present =
-    operator === ts.SyntaxKind.ExclamationEqualsEqualsToken ||
-    operator === ts.SyntaxKind.ExclamationEqualsToken;
+    operator === SyntaxKind.ExclamationEqualsEqualsToken ||
+    operator === SyntaxKind.ExclamationEqualsToken;
   const absent =
-    operator === ts.SyntaxKind.EqualsEqualsEqualsToken ||
-    operator === ts.SyntaxKind.EqualsEqualsToken;
+    operator === SyntaxKind.EqualsEqualsEqualsToken || operator === SyntaxKind.EqualsEqualsToken;
   if (!present && !absent) return undefined;
   const kept = present ? node.whenTrue : node.whenFalse;
   const keptMember = memberOf(kept);
@@ -73,17 +87,17 @@ function fromConditional(node: ts.ConditionalExpression): Choice | undefined {
   return kept.getText() === test.left.getText() ? [keptMember, other] : undefined;
 }
 
-function choiceOf(checker: ts.TypeChecker, node: ts.Node): Choice | undefined {
-  if (ts.isBinaryExpression(node)) return fromBinary(checker, node);
-  if (ts.isConditionalExpression(node)) return fromConditional(node);
+function choiceOf(checker: Checker, node: Node): Choice | undefined {
+  if (isBinaryExpression(node)) return fromBinary(checker, node);
+  if (isConditionalExpression(node)) return fromConditional(node);
   return undefined;
 }
 
 function record(
   ctx: ShapeContext,
   pairs: Map<string, ChoicePair>,
-  source: ts.SourceFile,
-  node: ts.Node,
+  source: SourceFile,
+  node: Node,
   [first, second]: Choice,
 ): void {
   const type = ctx.checker.getNonNullableType(ctx.checker.getTypeAtLocation(first.object));
@@ -106,7 +120,7 @@ function record(
 export function choicePairs(ctx: ShapeContext): Map<string, ChoicePair> {
   const pairs = new Map<string, ChoicePair>();
   for (const source of ctx.product) {
-    const visit = (node: ts.Node): void => {
+    const visit = (node: Node): void => {
       const choice = choiceOf(ctx.checker, node);
       if (
         choice !== undefined &&
@@ -115,7 +129,7 @@ export function choicePairs(ctx: ShapeContext): Map<string, ChoicePair> {
       ) {
         record(ctx, pairs, source, node, choice);
       }
-      ts.forEachChild(node, visit);
+      node.forEachChild(visit);
     };
     visit(source);
   }

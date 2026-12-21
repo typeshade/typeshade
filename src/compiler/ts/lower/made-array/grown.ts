@@ -1,5 +1,25 @@
 // Implements: Rule 8.23 (docs/language-design.md; traced in reqs/).
-import { ts } from '../../api/index.js';
+import { SyntaxKind } from 'typescript/ast';
+import type {
+  ArrayLiteralExpression,
+  BinaryExpression,
+  Block,
+  ElementAccessExpression,
+  Identifier,
+  Node,
+  SourceFile,
+  VariableDeclaration,
+} from 'typescript/ast';
+import {
+  isBinaryExpression,
+  isCallExpression,
+  isElementAccessExpression,
+  isFunctionLike,
+  isIterationStatement,
+  isPostfixUnaryExpression,
+  isPrefixUnaryExpression,
+  isPropertyAccessExpression,
+} from 'typescript/ast/is';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import { typeEq, type ShaderType } from '../../../../core/ir/types.js';
 import { authorTypeText } from '../../context.js';
@@ -8,36 +28,37 @@ import { MADE_ADMITS, MADE_ELEMENTS } from './candidate.js';
 import { bindMade, ownBody, refusedPlace, say, type GrownUse, type MadeAt } from './lower.js';
 import { refuseSharedStores } from './identity.js';
 import { sayOnceAt, setMadeLowering } from './registry.js';
+import type { Loop } from './nest.js';
 
-function innermostLoop(n: ts.Node, body: ts.Block): ts.IterationStatement | undefined {
-  for (let at = n.parent; at !== body && !ts.isFunctionLike(at); at = at.parent)
-    if (ts.isIterationStatement(at, false)) return at;
+function innermostLoop(n: Node, body: Block): Loop | undefined {
+  for (let at = n.parent; at !== body && !isFunctionLike(at); at = at.parent)
+    if (isIterationStatement(at, false)) return at;
   return undefined;
 }
 
-function written(access: ts.ElementAccessExpression): boolean {
+function written(access: ElementAccessExpression): boolean {
   const p = access.parent;
-  if (ts.isBinaryExpression(p) && p.left === access)
+  if (isBinaryExpression(p) && p.left === access)
     return (
-      p.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
-      p.operatorToken.kind <= ts.SyntaxKind.LastAssignment
+      p.operatorToken.kind >= SyntaxKind.FirstAssignment &&
+      p.operatorToken.kind <= SyntaxKind.LastAssignment
     );
-  return ts.isPrefixUnaryExpression(p) || ts.isPostfixUnaryExpression(p);
+  return isPrefixUnaryExpression(p) || isPostfixUnaryExpression(p);
 }
 
-function isPlainAssignment(e: ts.BinaryExpression): boolean {
-  return e.operatorToken.kind === ts.SyntaxKind.EqualsToken;
+function isPlainAssignment(e: BinaryExpression): boolean {
+  return e.operatorToken.kind === SyntaxKind.EqualsToken;
 }
 
-function beforeFirstLoop(access: ts.Node, body: ts.Block, sf: ts.SourceFile): boolean {
+function beforeFirstLoop(access: Node, body: Block, sf: SourceFile): boolean {
   if (innermostLoop(access, body) !== undefined) return false;
   let first: number | undefined;
-  const visit = (n: ts.Node): void => {
-    if (first !== undefined || ts.isFunctionLike(n)) return;
-    if (ts.isIterationStatement(n, false)) first = n.getStart(sf);
-    else ts.forEachChild(n, visit);
+  const visit = (n: Node): void => {
+    if (first !== undefined || isFunctionLike(n)) return;
+    if (isIterationStatement(n, false)) first = n.getStart(sf);
+    else n.forEachChild(visit);
   };
-  ts.forEachChild(body, visit);
+  body.forEachChild(visit);
   return first === undefined || access.getStart(sf) < first;
 }
 
@@ -45,10 +66,10 @@ function grownUse(name: string, fn: string, at: MadeAt): GrownUse {
   return (use, body) => {
     const p = use.parent;
     if (
-      ts.isPropertyAccessExpression(p) &&
+      isPropertyAccessExpression(p) &&
       p.expression === use &&
       p.name.text === 'push' &&
-      ts.isCallExpression(p.parent) &&
+      isCallExpression(p.parent) &&
       p.parent.expression === p
     ) {
       const call = shortText(p.parent);
@@ -64,9 +85,9 @@ function grownUse(name: string, fn: string, at: MadeAt): GrownUse {
       }
       return 'fine';
     }
-    if (ts.isElementAccessExpression(p) && p.expression === use) {
+    if (isElementAccessExpression(p) && p.expression === use) {
       if (!beforeFirstLoop(p, body, at.sourceFile)) return 'fine';
-      const plain = written(p) && ts.isBinaryExpression(p.parent) && isPlainAssignment(p.parent);
+      const plain = written(p) && isBinaryExpression(p.parent) && isPlainAssignment(p.parent);
       say(
         at,
         p,
@@ -85,14 +106,14 @@ function grownUse(name: string, fn: string, at: MadeAt): GrownUse {
 }
 
 export function lowerGrown(
-  decl: ts.VariableDeclaration,
-  form: ts.ArrayLiteralExpression,
+  decl: VariableDeclaration,
+  form: ArrayLiteralExpression,
   target: ShaderType & { kind: 'array' },
   at: MadeAt,
 ): Expr {
   const stub = at.scope.owner()!;
   const fn = stub.name;
-  const name = (decl.name as ts.Identifier).text;
+  const name = (decl.name as Identifier).text;
   const elem = target.elem;
   const refused = (): Expr => bindMade(decl, stub, target, at).ref;
   const ret = stub.ret.kind === 'array' ? stub.ret.elem : undefined;

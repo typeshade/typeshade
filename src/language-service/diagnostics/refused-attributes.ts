@@ -1,4 +1,23 @@
-import { ts } from '../../compiler/ts/api/index.js';
+import type { Declaration, Decorator, Node, SourceFile, TypeReferenceNode } from 'typescript/ast';
+import {
+  canHaveDecorators,
+  isArrowFunction,
+  isCallExpression,
+  isDecorator,
+  isFunctionExpression,
+  isIdentifier,
+  isObjectLiteralExpression,
+  isParameterDeclaration,
+  isPropertyAssignment,
+  isPropertyDeclaration,
+  isPropertySignatureDeclaration,
+  isTypeAliasDeclaration,
+  isTypeLiteralNode,
+  isTypeNode,
+  isTypeReferenceNode,
+  isVariableDeclaration,
+} from 'typescript/ast/is';
+import type { Symbol } from 'typescript/sync';
 import type { TsCompilerDiagnostic } from '../../compiler/ts/source-file.js';
 import { TS_CODES } from '../../compiler/ts/codes.js';
 import { nodeAtPosition } from '../positions.js';
@@ -23,23 +42,23 @@ export function isAboutRefusedStageCall(
     const callee = nodeAtPosition(context.sourceFile, error.span.start);
     const call = callee.parent;
     if (
-      !ts.isIdentifier(callee) ||
+      !isIdentifier(callee) ||
       !(STAGE_CALLEES as readonly string[]).includes(callee.text) ||
-      !ts.isCallExpression(call) ||
+      !isCallExpression(call) ||
       call.expression !== callee ||
-      ts.isDecorator(call.parent)
+      isDecorator(call.parent)
     ) {
       return false;
     }
     if (within(diagnostic.span, error.span)) return true;
-    const declared = ts.isVariableDeclaration(call.parent) ? call.parent.name : undefined;
+    const declared = isVariableDeclaration(call.parent) ? call.parent.name : undefined;
     if (declared !== undefined && within(diagnostic.span, spanOfNode(declared, context.sourceFile)))
       return true;
     if (!CALL_CODES.has(code) || !within(diagnostic.span, spanOfNode(call, context.sourceFile)))
       return false;
     return !call.arguments.some(
       (arg) =>
-        (ts.isFunctionExpression(arg) || ts.isArrowFunction(arg)) &&
+        (isFunctionExpression(arg) || isArrowFunction(arg)) &&
         within(diagnostic.span, spanOfNode(arg.body, context.sourceFile)),
     );
   });
@@ -50,7 +69,7 @@ export function isInRefusedDecorator(
   diagnostic: TypeshadeDiagnostic,
   compilerErrors: readonly TypeshadeDiagnostic[],
 ): boolean {
-  const refused = (decorator: ts.Decorator, codes: ReadonlySet<string>): boolean => {
+  const refused = (decorator: Decorator, codes: ReadonlySet<string>): boolean => {
     const span = spanOfNode(decorator, context.sourceFile);
     return compilerErrors.some(
       (error) =>
@@ -62,17 +81,19 @@ export function isInRefusedDecorator(
   if (diagnostic.code === 2318 && diagnostic.message.includes("'TypedPropertyDescriptor'")) {
     return compilerErrors.some((error) => {
       if (error.code !== TS_CODES.CLASS_MEMBER) return false;
-      let node: ts.Node | undefined = nodeAtPosition(context.sourceFile, error.span.start);
-      while (node !== undefined && !ts.isDecorator(node)) node = node.parent;
+      let node: Node | undefined = nodeAtPosition(context.sourceFile, error.span.start);
+      while (node !== undefined && !isDecorator(node)) node = node.parent;
       return node !== undefined && refused(node, METHOD_DECORATOR_REFUSAL);
     });
   }
-  let node: ts.Node | undefined = nodeAtPosition(context.sourceFile, diagnostic.span.start);
-  while (node !== undefined && !ts.isDecorator(node)) node = node.parent;
+  let node: Node | undefined = nodeAtPosition(context.sourceFile, diagnostic.span.start);
+  while (node !== undefined && !isDecorator(node)) node = node.parent;
   if (node === undefined) return false;
   if (refused(node, DECORATOR_REFUSALS)) return true;
   const declaration = node.parent;
-  const siblings = ts.canHaveDecorators(declaration) ? (ts.getDecorators(declaration) ?? []) : [];
+  const siblings = canHaveDecorators(declaration)
+    ? (declaration.modifiers?.filter(isDecorator) ?? [])
+    : [];
   return siblings.some((d) => refused(d, METHOD_DECORATOR_REFUSAL));
 }
 
@@ -83,8 +104,8 @@ export function isRemovedQualifierTypeName(
 ): boolean {
   if (diagnostic.code !== 2304 && diagnostic.code !== 2552) return false;
   const node = nodeAtPosition(context.sourceFile, diagnostic.span.start);
-  if (!ts.isIdentifier(node) || !QUALIFIER_DECORATORS.has(node.text)) return false;
-  if (!ts.isTypeReferenceNode(node.parent) || node.parent.typeName !== node) return false;
+  if (!isIdentifier(node) || !QUALIFIER_DECORATORS.has(node.text)) return false;
+  if (!isTypeReferenceNode(node.parent) || node.parent.typeName !== node) return false;
   return compilerErrors.some(
     (error) => error.code === TS_CODES.ATTRIBUTE_NAME && within(diagnostic.span, error.span),
   );
@@ -98,17 +119,17 @@ const OPTION_REFUSAL_CODES: ReadonlySet<string> = new Set([
 
 function refusesLocationOptions(
   context: DiagnosticFilterContext,
-  node: ts.TypeReferenceNode,
+  node: TypeReferenceNode,
   diagnostic: TypeshadeDiagnostic,
   compilerErrors: readonly TypeshadeDiagnostic[],
 ): boolean {
-  if (!ts.isIdentifier(node.typeName) || node.typeName.text !== 'location') return false;
+  if (!isIdentifier(node.typeName) || node.typeName.text !== 'location') return false;
   const options = node.typeArguments?.[2];
   if (options === undefined || fileDeclaresType(node, 'location', context.sourceFile)) return false;
   const optionsSpan = spanOfNode(options, context.sourceFile);
   if (!within(diagnostic.span, optionsSpan)) return false;
   const declaration = spanOfNode(node.parent, context.sourceFile);
-  const alias = ts.isTypeAliasDeclaration(node.parent) ? node.parent.name.text : undefined;
+  const alias = isTypeAliasDeclaration(node.parent) ? node.parent.name.text : undefined;
   return compilerErrors.some(
     (error) =>
       OPTION_REFUSAL_CODES.has(String(error.code)) &&
@@ -127,10 +148,10 @@ function isFieldTypedAs(
   const field = nodeAtPosition(context.sourceFile, error.span.start).parent;
   return (
     field !== undefined &&
-    ts.isPropertySignature(field) &&
+    isPropertySignatureDeclaration(field) &&
     field.type !== undefined &&
-    ts.isTypeReferenceNode(field.type) &&
-    ts.isIdentifier(field.type.typeName) &&
+    isTypeReferenceNode(field.type) &&
+    isIdentifier(field.type.typeName) &&
     field.type.typeName.text === alias &&
     spanOfNode(field, context.sourceFile).start === error.span.start
   );
@@ -142,14 +163,14 @@ export function isAboutRefusedIoArgument(
   compilerErrors: readonly TypeshadeDiagnostic[],
 ): boolean {
   if (diagnostic.code !== 2344) return false;
-  let node: ts.Node | undefined = nodeAtPosition(context.sourceFile, diagnostic.span.start);
+  let node: Node | undefined = nodeAtPosition(context.sourceFile, diagnostic.span.start);
   while (node !== undefined) {
     if (
-      ts.isTypeReferenceNode(node) &&
+      isTypeReferenceNode(node) &&
       refusesLocationOptions(context, node, diagnostic, compilerErrors)
     )
       return true;
-    if (ts.isTypeReferenceNode(node) && ts.isIdentifier(node.typeName)) {
+    if (isTypeReferenceNode(node) && isIdentifier(node.typeName)) {
       const code =
         node.typeName.text === 'builtin'
           ? TS_CODES.BUILTIN_NAME
@@ -185,28 +206,28 @@ export function isAboutRefusedIoArgument(
 }
 
 export function refusedBuiltinDeclarations(
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   compilerErrors: readonly TypeshadeDiagnostic[],
-): ts.Node[] {
-  const out: ts.Node[] = [];
+): Node[] {
+  const out: Node[] = [];
   for (const error of compilerErrors) {
     if (error.code !== TS_CODES.TYPE_MISMATCH && error.code !== TS_CODES.BUILTIN_NAME) continue;
-    let node: ts.Node | undefined = nodeAtPosition(sourceFile, error.span.start);
-    while (node !== undefined && !ts.isTypeReferenceNode(node)) node = node.parent;
+    let node: Node | undefined = nodeAtPosition(sourceFile, error.span.start);
+    while (node !== undefined && !isTypeReferenceNode(node)) node = node.parent;
     if (
       node === undefined ||
-      !ts.isIdentifier(node.typeName) ||
+      !isIdentifier(node.typeName) ||
       node.typeName.text !== 'builtin' ||
       fileDeclaresType(node, 'builtin', sourceFile)
     )
       continue;
     const second = node.typeArguments?.[1];
-    if (second !== undefined && !ts.isTypeLiteralNode(second)) continue;
+    if (second !== undefined && !isTypeLiteralNode(second)) continue;
     const declaration = node.parent;
     if (
-      ts.isParameter(declaration) ||
-      ts.isPropertySignature(declaration) ||
-      ts.isPropertyDeclaration(declaration)
+      isParameterDeclaration(declaration) ||
+      isPropertySignatureDeclaration(declaration) ||
+      isPropertyDeclaration(declaration)
     )
       out.push(declaration);
   }
@@ -216,7 +237,7 @@ export function refusedBuiltinDeclarations(
 export function isAboutRefusedBuiltinValue(
   context: DiagnosticFilterContext,
   diagnostic: TypeshadeDiagnostic,
-  refused: readonly ts.Node[],
+  refused: readonly Node[],
   imported: readonly TsCompilerDiagnostic[],
 ): boolean {
   const checker = context.checker;
@@ -224,14 +245,18 @@ export function isAboutRefusedBuiltinValue(
   if (!diagnostic.message.includes("'never'")) return false;
   const end = diagnostic.span.start + diagnostic.span.length;
   let found = false;
-  const refusedElsewhere = (d: ts.Declaration): boolean => {
-    if (!ts.isPropertySignature(d) && !ts.isPropertyDeclaration(d) && !ts.isParameter(d))
+  const refusedElsewhere = (d: Declaration): boolean => {
+    if (
+      !isPropertySignatureDeclaration(d) &&
+      !isPropertyDeclaration(d) &&
+      !isParameterDeclaration(d)
+    )
       return false;
     const type = d.type;
     if (
       type === undefined ||
-      !ts.isTypeReferenceNode(type) ||
-      !ts.isIdentifier(type.typeName) ||
+      !isTypeReferenceNode(type) ||
+      !isIdentifier(type.typeName) ||
       type.typeName.text !== 'builtin'
     )
       return false;
@@ -240,30 +265,30 @@ export function isAboutRefusedBuiltinValue(
       (e) => e.fileName === file.fileName && type.getStart(file) <= e.start && e.start < type.end,
     );
   };
-  const seen = new Set<ts.Node>();
-  const readsRefused = (node: ts.Node): boolean => {
-    if (ts.isIdentifier(node)) return declares(checker.getSymbolAtLocation(node));
-    if (ts.isTypeNode(node)) return false;
-    return ts.forEachChild(node, readsRefused) === true;
+  const seen = new Set<Node>();
+  const readsRefused = (node: Node): boolean => {
+    if (isIdentifier(node)) return declares(checker.getSymbolAtLocation(node));
+    if (isTypeNode(node)) return false;
+    return node.forEachChild(readsRefused) === true;
   };
-  const declares = (symbol: ts.Symbol | undefined): boolean =>
+  const declares = (symbol: Symbol | undefined): boolean =>
     symbol?.declarations?.some((d) => {
       if (refused.includes(d) || refusedElsewhere(d)) return true;
-      if (!ts.isVariableDeclaration(d) || d.initializer === undefined || seen.has(d)) return false;
+      if (!isVariableDeclaration(d) || d.initializer === undefined || seen.has(d)) return false;
       seen.add(d);
       const reads = readsRefused(d.initializer);
       seen.delete(d);
       return reads;
     }) === true;
-  const visit = (node: ts.Node): void => {
+  const visit = (node: Node): void => {
     if (found || node.getEnd() <= diagnostic.span.start || node.getStart(context.sourceFile) >= end)
       return;
-    if (ts.isIdentifier(node)) {
+    if (isIdentifier(node)) {
       const parent = node.parent;
       if (
-        ts.isPropertyAssignment(parent) &&
+        isPropertyAssignment(parent) &&
         parent.name === node &&
-        ts.isObjectLiteralExpression(parent.parent)
+        isObjectLiteralExpression(parent.parent)
       ) {
         const expected = checker.getContextualType(parent.parent);
         if (declares(expected?.getProperty(node.text))) found = true;
@@ -271,7 +296,7 @@ export function isAboutRefusedBuiltinValue(
       if (!found && declares(checker.getSymbolAtLocation(node))) found = true;
       return;
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(context.sourceFile);
   return found;

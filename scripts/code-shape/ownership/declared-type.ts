@@ -1,4 +1,6 @@
-import { ts } from '../../../src/compiler/ts/api/index.js';
+import type { Node } from 'typescript/ast';
+import { TypeFlags } from 'typescript/sync';
+import type { Checker, Type } from 'typescript/sync';
 import type { ShapeContext } from '../types.js';
 
 export interface DeclaredType {
@@ -10,14 +12,14 @@ export interface DeclaredType {
 
 const ANONYMOUS_SYMBOL_NAMES = new Set(['__type', '__object']);
 
-export function lineOf(node: ts.Node): number {
+export function lineOf(node: Node): number {
   const source = node.getSourceFile();
   return source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
 }
 
-export function isObjectLike(checker: ts.TypeChecker, type: ts.Type): boolean {
+export function isObjectLike(checker: Checker, type: Type): boolean {
   if (type.isUnionOrIntersection()) return type.types.every((part) => isObjectLike(checker, part));
-  if (!(type.flags & ts.TypeFlags.Object)) return false;
+  if (!(type.flags & TypeFlags.Object)) return false;
   return (
     !checker.isArrayType(type) &&
     !checker.isTupleType(type) &&
@@ -25,7 +27,7 @@ export function isObjectLike(checker: ts.TypeChecker, type: ts.Type): boolean {
   );
 }
 
-export function declaredTypeOf(ctx: ShapeContext, type: ts.Type): DeclaredType | undefined {
+export function declaredTypeOf(ctx: ShapeContext, type: Type): DeclaredType | undefined {
   const parts = type.isUnionOrIntersection() ? type.types : [type];
   const symbol =
     type.aliasSymbol ??

@@ -485,7 +485,7 @@ demand, and they earn their place on one argument: the consumer that needs them 
 `ts.SourceFile` to convert with. A debug adapter holds a span and a protocol message; a
 source-map writer holds a span and a VLQ encoder. Neither has the parsed file, and neither
 should have to re-read the source to answer "which line". The compiler does hold it, so
-`getLineAndCharacterOfPosition` is one call per statement at the one moment it is free.
+`getLineAndCharacterOfPosition` is one call per statement at the one moment it is free. <!-- doc-refs: skip — a method of a SourceFile in TypeScript 7.1 -->
 
 Lines and characters are **zero-based**, matching `docs/language-service-api.md` §2 and LSP.
 `TsCompilerDiagnostic`'s own `line` and `character` are one-based, which looks like an

@@ -1,4 +1,12 @@
-import { ts } from '../compiler/ts/api/index.js';
+import type { Node, SourceFile } from 'typescript/ast';
+import {
+  isCallExpression,
+  isDecorator,
+  isFunctionDeclaration,
+  isIdentifier,
+  isStringLiteralLikeNode,
+} from 'typescript/ast/is';
+import type { LanguageService } from 'typescript/sync';
 import type { CompileTsSourceResult } from '../compiler/ts/source-file.js';
 import { WGSL_BUILTIN_NAMES } from './ambient.js';
 import { TYPE_DOCS } from './docs.js';
@@ -64,25 +72,23 @@ interface Overlay {
   readonly builtinStringStarts: ReadonlySet<number>;
 }
 
-function collectOverlay(sourceFile: ts.SourceFile): Overlay {
+function collectOverlay(sourceFile: SourceFile): Overlay {
   const decoratorStarts = new Set<number>();
   const entryNameStarts = new Set<number>();
   const builtinTokens: RawToken[] = [];
   const builtinStringStarts = new Set<number>();
 
-  const visit = (node: ts.Node): void => {
-    if (ts.isDecorator(node)) {
-      const expr = ts.isCallExpression(node.expression)
-        ? node.expression.expression
-        : node.expression;
-      if (ts.isIdentifier(expr)) decoratorStarts.add(expr.getStart());
-      if (ts.isCallExpression(node.expression) && ts.isIdentifier(node.expression.expression)) {
+  const visit = (node: Node): void => {
+    if (isDecorator(node)) {
+      const expr = isCallExpression(node.expression) ? node.expression.expression : node.expression;
+      if (isIdentifier(expr)) decoratorStarts.add(expr.getStart());
+      if (isCallExpression(node.expression) && isIdentifier(node.expression.expression)) {
         const callee = node.expression.expression;
         const arg = node.expression.arguments[0];
         if (
           callee.text === 'builtin' &&
           arg !== undefined &&
-          ts.isStringLiteralLike(arg) &&
+          isStringLiteralLikeNode(arg) &&
           WGSL_BUILTIN_NAMES.includes(arg.text)
         ) {
           builtinStringStarts.add(arg.getStart());
@@ -94,7 +100,7 @@ function collectOverlay(sourceFile: ts.SourceFile): Overlay {
           });
         }
       }
-    } else if (ts.isFunctionDeclaration(node) && node.name && stageOf(node, sourceFile)) {
+    } else if (isFunctionDeclaration(node) && node.name && stageOf(node, sourceFile)) {
       entryNameStarts.add(node.name.getStart());
     } else if (isBuiltinTypeLiteral(node) && WGSL_BUILTIN_NAMES.includes(node.text)) {
       builtinStringStarts.add(node.getStart());
@@ -112,8 +118,8 @@ function collectOverlay(sourceFile: ts.SourceFile): Overlay {
 }
 
 export function getSemanticTokens(
-  languageService: ts.LanguageService,
-  sourceFile: ts.SourceFile,
+  languageService: LanguageService,
+  sourceFile: SourceFile,
   uri: string,
   analysis: CompileTsSourceResult,
   range?: TypeshadeRange,

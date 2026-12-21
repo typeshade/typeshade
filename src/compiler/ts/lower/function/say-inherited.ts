@@ -1,4 +1,5 @@
-import { ts } from '../../api/index.js';
+import { SyntaxKind } from 'typescript/ast';
+import { isClassLikeDeclaration } from 'typescript/ast/is';
 import type { FuncDecl } from '../../../../core/ir/nodes.js';
 import { structT } from '../../../../core/ir/types.js';
 import { buildsCallerClass } from '../../class-names/static-this.js';
@@ -17,8 +18,8 @@ export function sayInherited(
   const onlyLowering = (cf: ClassFunction): boolean =>
     (cf.kind !== 'static' || (cf.node !== undefined && buildsCallerClass(cf.node))) &&
     cf.node !== undefined &&
-    ts.isClassLike(cf.node.parent) &&
-    (cf.node.parent.modifiers?.some((m) => m.kind === ts.SyntaxKind.AbstractKeyword) ?? false);
+    isClassLikeDeclaration(cf.node.parent) &&
+    (cf.node.parent.modifiers?.some((m) => m.kind === SyntaxKind.AbstractKeyword) ?? false);
   const byName = new Map(funcs.map((f) => [f.name, f]));
   const live = new Set<string>();
   const visit = (names: Iterable<string>): void => {

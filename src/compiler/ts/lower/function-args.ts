@@ -1,6 +1,21 @@
 // Implements: Rule 8.18 (docs/language-design.md; traced in reqs/).
 import { logicalTypeKey as typeKey } from '../optional.js';
-import { ts } from '../api/index.js';
+import { SyntaxKind } from 'typescript/ast';
+import type {
+  ArrowFunction,
+  CallExpression,
+  Expression,
+  FunctionExpression,
+  Node,
+  ParameterDeclaration,
+  SourceFile,
+} from 'typescript/ast';
+import {
+  isArrowFunction,
+  isFunctionExpression,
+  isIdentifier,
+  isParenthesizedExpression,
+} from 'typescript/ast/is';
 import type { FuncDecl } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { voidT } from '../../../core/ir/types.js';
@@ -30,27 +45,27 @@ import type { FunctionShape } from './function-types.js';
 
 function push(
   diagnostics: TsCompilerDiagnostic[],
-  sourceFile: ts.SourceFile,
-  node: ts.Node,
+  sourceFile: SourceFile,
+  node: Node,
   message: string,
   code: TsCode,
 ): void {
   diagnostics.push(makeDiagnostic(sourceFile, node, message, code));
 }
 
-function bare(e: ts.Expression): ts.Expression {
+function bare(e: Expression): Expression {
   let x = e;
-  while (ts.isParenthesizedExpression(x)) x = x.expression;
+  while (isParenthesizedExpression(x)) x = x.expression;
   return x;
 }
 
-function functionOfDeclaration(decl: ts.Node, scope: LoweringScope): FuncDecl | undefined {
-  const name = (decl as { name?: ts.Node }).name;
-  return name !== undefined && ts.isIdentifier(name) ? scope.resolveCallee(name.text) : undefined;
+function functionOfDeclaration(decl: Node, scope: LoweringScope): FuncDecl | undefined {
+  const name = (decl as { name?: Node }).name;
+  return name !== undefined && isIdentifier(name) ? scope.resolveCallee(name.text) : undefined;
 }
 
 export function capturesOfArgument(
-  node: ts.ArrowFunction | ts.FunctionExpression,
+  node: ArrowFunction | FunctionExpression,
   scope: LoweringScope,
 ): CaptureKey[] {
   const use = closureUse(node, declaresFunction);
@@ -60,7 +75,7 @@ export function capturesOfArgument(
     if (k === THIS_CAPTURE) keys.unshift(k);
     else keys.push(k);
   };
-  if (use.usesThis && ts.isArrowFunction(node) && scope.resolve('this') !== undefined) {
+  if (use.usesThis && isArrowFunction(node) && scope.resolve('this') !== undefined) {
     add(THIS_CAPTURE);
   }
   const file = fileFunctionsOf(scope.calleeTable());
@@ -72,11 +87,11 @@ export function capturesOfArgument(
 }
 
 export function liftWritten(
-  node: ts.ArrowFunction | ts.FunctionExpression,
+  node: ArrowFunction | FunctionExpression,
   shape: FunctionShape,
   hint: string,
   scope: LoweringScope,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): FuncDecl | undefined {
   const at = node.getStart(sourceFile);
@@ -95,16 +110,16 @@ export function liftWritten(
 // lifts nothing and says nothing more, since that refusal is the one diagnostic of the one mistake
 // and "is not declared yet" would point away from it (Rule 12.4, #967).
 export function functionArgument(
-  node: ts.CallExpression,
+  node: CallExpression,
   index: number,
-  param: ts.ParameterDeclaration,
+  param: ParameterDeclaration,
   shape: FunctionShape,
   owner: string,
   scope: LoweringScope,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): FuncDecl | undefined {
-  const pname = ts.isIdentifier(param.name) ? param.name.text : `#${String(index + 1)}`;
+  const pname = isIdentifier(param.name) ? param.name.text : `#${String(index + 1)}`;
   const arg = node.arguments[index];
   if (arg === undefined) {
     push(
@@ -118,10 +133,10 @@ export function functionArgument(
     return undefined;
   }
   const x = bare(arg);
-  if (ts.isArrowFunction(x) || ts.isFunctionExpression(x)) {
+  if (isArrowFunction(x) || isFunctionExpression(x)) {
     return liftWritten(x, shape, pname, scope, sourceFile, diagnostics);
   }
-  if (ts.isIdentifier(x)) {
+  if (isIdentifier(x)) {
     const decl =
       scope.resolveCallee(x.text) ??
       genericInstanceFor(x, shape.params, sourceFile, scope, diagnostics);
@@ -194,18 +209,18 @@ export function functionArgument(
 }
 
 export function argumentSignature(
-  node: ts.ArrowFunction | ts.FunctionExpression,
+  node: ArrowFunction | FunctionExpression,
   shape: FunctionShape,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ):
   | {
       readonly params: FuncDecl['params'][number][];
       readonly ret: ShaderType | undefined;
-      readonly written: readonly (ts.ParameterDeclaration | undefined)[];
+      readonly written: readonly (ParameterDeclaration | undefined)[];
     }
   | undefined {
-  const refuse = (at: ts.Node, message: string, code: TsCode): undefined => {
+  const refuse = (at: Node, message: string, code: TsCode): undefined => {
     push(diagnostics, sourceFile, at, message, code);
     return undefined;
   };
@@ -225,10 +240,10 @@ export function argumentSignature(
     );
   }
   const names = new Set(
-    node.parameters.flatMap((p) => (ts.isIdentifier(p.name) ? [p.name.text] : [])),
+    node.parameters.flatMap((p) => (isIdentifier(p.name) ? [p.name.text] : [])),
   );
   const params: FuncDecl['params'][number][] = [];
-  const written: (ts.ParameterDeclaration | undefined)[] = [];
+  const written: (ParameterDeclaration | undefined)[] = [];
   for (const [i, want] of shape.params.entries()) {
     const p = node.parameters[i];
     if (p === undefined) {
@@ -239,7 +254,7 @@ export function argumentSignature(
       written.push(undefined);
       continue;
     }
-    if (!ts.isIdentifier(p.name) || p.dotDotDotToken || p.initializer) {
+    if (!isIdentifier(p.name) || p.dotDotDotToken || p.initializer) {
       return refuse(
         p,
         'A parameter of a function written as an argument is a plain name, with no default, rest or destructuring.',
@@ -271,7 +286,7 @@ export function argumentSignature(
   }
   let ret = shape.ret;
   if (node.type !== undefined) {
-    if (node.type.kind === ts.SyntaxKind.VoidKeyword) ret = voidT;
+    if (node.type.kind === SyntaxKind.VoidKeyword) ret = voidT;
     else {
       const mapped = mapTsTypeToShaderType(node.type, sourceFile, diagnostics);
       if (mapped === undefined) return undefined;

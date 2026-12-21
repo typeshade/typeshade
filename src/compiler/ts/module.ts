@@ -1,4 +1,4 @@
-import { ts } from './api/index.js';
+import { parseSourceFile } from './program/source-file.js';
 import type {
   BindingDecl,
   ConstDecl,
@@ -61,7 +61,7 @@ export function compileTsSources(
   const record = new Map(inputs.map((f) => [f.fileName, f.source]));
   const shaders: typeof inputs = [];
   for (const f of inputs) {
-    const sf = ts.createSourceFile(f.fileName, f.source, ts.ScriptTarget.Latest, true);
+    const sf = parseSourceFile(f.fileName, f.source);
     if (hasUseTypeshadeDirective(sf)) {
       shaders.push(f);
       continue;
@@ -79,12 +79,7 @@ export function compileTsSources(
   const entryName = entry === undefined ? inputs[0]?.fileName : normalizePath(entry);
   const entryFile = inputs.find((f) => f.fileName === entryName);
   if (entryFile === undefined) {
-    const anchor = ts.createSourceFile(
-      inputs[0]?.fileName ?? 'typeshade',
-      inputs[0]?.source ?? '',
-      ts.ScriptTarget.Latest,
-      true,
-    );
+    const anchor = parseSourceFile(inputs[0]?.fileName ?? 'typeshade', inputs[0]?.source ?? '');
     diagnostics.push(
       makeDiagnostic(
         anchor,

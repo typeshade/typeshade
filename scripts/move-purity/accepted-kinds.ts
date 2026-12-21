@@ -1,8 +1,9 @@
-import { ts } from '../../src/compiler/ts/api/index.js';
+import { SyntaxKind } from 'typescript/ast';
+import type { Node } from 'typescript/ast';
 
-const K = ts.SyntaxKind;
+const K = SyntaxKind;
 
-export const ACCEPTED_STATEMENT_KINDS: readonly ts.SyntaxKind[] = [
+export const ACCEPTED_STATEMENT_KINDS: readonly SyntaxKind[] = [
   K.ClassDeclaration,
   K.EnumDeclaration,
   K.ExportAssignment,
@@ -13,7 +14,7 @@ export const ACCEPTED_STATEMENT_KINDS: readonly ts.SyntaxKind[] = [
   K.VariableStatement,
 ];
 
-export const ACCEPTED_EXPRESSION_KINDS: readonly ts.SyntaxKind[] = [
+export const ACCEPTED_EXPRESSION_KINDS: readonly SyntaxKind[] = [
   K.ArrayLiteralExpression,
   K.ArrowFunction,
   K.AsExpression,
@@ -45,7 +46,7 @@ export const ACCEPTED_EXPRESSION_KINDS: readonly ts.SyntaxKind[] = [
   K.VoidExpression,
 ];
 
-export const ACCEPTED_CLASS_MEMBER_KINDS: readonly ts.SyntaxKind[] = [
+export const ACCEPTED_CLASS_MEMBER_KINDS: readonly SyntaxKind[] = [
   K.Constructor,
   K.GetAccessor,
   K.IndexSignature,
@@ -55,7 +56,7 @@ export const ACCEPTED_CLASS_MEMBER_KINDS: readonly ts.SyntaxKind[] = [
   K.SetAccessor,
 ];
 
-export const ACCEPTED_OBJECT_MEMBER_KINDS: readonly ts.SyntaxKind[] = [
+export const ACCEPTED_OBJECT_MEMBER_KINDS: readonly SyntaxKind[] = [
   K.GetAccessor,
   K.MethodDeclaration,
   K.PropertyAssignment,
@@ -63,15 +64,15 @@ export const ACCEPTED_OBJECT_MEMBER_KINDS: readonly ts.SyntaxKind[] = [
   K.ShorthandPropertyAssignment,
 ];
 
-export function kindName(kind: ts.SyntaxKind): string {
-  const names = Object.keys(ts.SyntaxKind).filter(
-    (name) => (ts.SyntaxKind as unknown as Record<string, unknown>)[name] === kind,
+export function kindName(kind: SyntaxKind): string {
+  const names = Object.keys(SyntaxKind).filter(
+    (name) => (SyntaxKind as unknown as Record<string, unknown>)[name] === kind,
   );
   return names.find((name) => !/^(?:First|Last)/.test(name)) ?? names[0]!;
 }
 
-export const acceptedKindNames = (kinds: readonly ts.SyntaxKind[]): string[] =>
+export const acceptedKindNames = (kinds: readonly SyntaxKind[]): string[] =>
   kinds.map(kindName).sort();
 
-export const isAccepted = (kinds: readonly ts.SyntaxKind[], node: ts.Node): boolean =>
+export const isAccepted = (kinds: readonly SyntaxKind[], node: Node): boolean =>
   kinds.includes(node.kind);

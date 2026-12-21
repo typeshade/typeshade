@@ -1,6 +1,12 @@
 // Candidate construction consumes analysis facts; it never compiles an edit.
 
-import { ts } from '../api/index.js';
+import { SyntaxKind } from 'typescript/ast';
+import type {
+  BinaryExpression,
+  PropertyDeclaration,
+  SourceFile,
+  VariableDeclaration,
+} from 'typescript/ast';
 import type { AbstractConst, Carried } from '../abstract-const/types.js';
 import type { DivisionEdit } from './contracts.js';
 import { sameFile, writtenText } from '../written-context.js';
@@ -12,16 +18,16 @@ export function divisionEdits(
   info: AbstractConst,
   read: { readonly type: 'i32' | 'u32' },
   division: {
-    readonly node: ts.BinaryExpression;
+    readonly node: BinaryExpression;
     readonly asked?: 'i32' | 'u32';
     readonly anyInteger?: boolean;
   },
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   variable: Carried['variable'],
   converted: (type: string) => DivisionEdit,
 ): DivisionEdit[] {
   const { node } = division;
-  if (node.operatorToken.kind === ts.SyntaxKind.SlashEqualsToken) {
+  if (node.operatorToken.kind === SyntaxKind.SlashEqualsToken) {
     const integer = variable?.type === 'i32' || variable?.type === 'u32';
     return [
       {
@@ -40,7 +46,7 @@ export function divisionEdits(
     if (!sameFile(info.nameNode, node) || !info.integerReads.every((r) => r.type === type)) {
       return undefined;
     }
-    const decl = info.nameNode.parent as ts.VariableDeclaration | ts.PropertyDeclaration;
+    const decl = info.nameNode.parent as VariableDeclaration | PropertyDeclaration;
     // After the name, in place of a type the projection wrote there.
     const at = info.nameNode.getEnd();
     const change = { start: at, end: decl.type?.getEnd() ?? at, text: `: ${type}` };

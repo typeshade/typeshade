@@ -1,5 +1,5 @@
 import { markAbstractRead } from '../../abstract-const.js';
-import type { ts } from '../../api/index.js';
+import type { Node, PropertyAccessExpression, SourceFile } from 'typescript/ast';
 import type { Expr, FuncDecl, Stmt } from '../../../../core/ir/nodes.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { irNameOf, type LoweringScope } from '../../context.js';
@@ -11,8 +11,8 @@ import { callOf } from './accessor-call.js';
 import type { AccessorTarget } from './accessor-target.js';
 
 function superReceiver(
-  node: ts.Node,
-  sourceFile: ts.SourceFile,
+  node: Node,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
@@ -42,9 +42,9 @@ function superHalf(
 }
 
 function superMiss(
-  node: ts.PropertyAccessExpression,
+  node: PropertyAccessExpression,
   half: 'get' | 'set',
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): void {
@@ -73,8 +73,8 @@ function superMiss(
 }
 
 export function lowerSuperAccessorRead(
-  node: ts.PropertyAccessExpression,
-  sourceFile: ts.SourceFile,
+  node: PropertyAccessExpression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
@@ -121,9 +121,9 @@ export function lowerSuperAccessorRead(
 }
 
 export function superAccessorTarget(
-  node: ts.PropertyAccessExpression,
+  node: PropertyAccessExpression,
   reads: boolean,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): AccessorTarget | undefined {

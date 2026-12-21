@@ -1,4 +1,16 @@
-import { ts } from '../api/index.js';
+import { SyntaxKind } from 'typescript/ast';
+import type { BindingName, Node, PropertyName, SourceFile } from 'typescript/ast';
+import {
+  isConstructorDeclaration,
+  isExportDeclaration,
+  isIdentifier,
+  isInterfaceDeclaration,
+  isNamedExports,
+  isPrivateIdentifier,
+  isPropertyDeclaration,
+  isPropertySignatureDeclaration,
+  isTypeAliasDeclaration,
+} from 'typescript/ast/is';
 import type { StructField } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { structT } from '../../../core/ir/types.js';
@@ -17,19 +29,19 @@ function heldStructs(t: ShaderType): string[] {
   return inner === undefined ? [t.name] : heldStructs(inner);
 }
 
-function exportedNamesOf(sourceFile: ts.SourceFile): Set<string> {
+function exportedNamesOf(sourceFile: SourceFile): Set<string> {
   const out = new Set<string>();
   for (const stmt of sourceFile.statements) {
     if (
-      (ts.isInterfaceDeclaration(stmt) || ts.isTypeAliasDeclaration(stmt)) &&
-      stmt.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword)
+      (isInterfaceDeclaration(stmt) || isTypeAliasDeclaration(stmt)) &&
+      stmt.modifiers?.some((m) => m.kind === SyntaxKind.ExportKeyword)
     )
       out.add(stmt.name.text);
     if (
-      ts.isExportDeclaration(stmt) &&
+      isExportDeclaration(stmt) &&
       stmt.moduleSpecifier === undefined &&
       stmt.exportClause !== undefined &&
-      ts.isNamedExports(stmt.exportClause)
+      isNamedExports(stmt.exportClause)
     ) {
       for (const e of stmt.exportClause.elements) out.add((e.propertyName ?? e.name).text);
     }
@@ -43,8 +55,8 @@ export function refuseStructCycles(
   structs: CollectedStruct[],
   candidates: ReadonlyMap<string, Candidate>,
   reachable: ReadonlySet<string>,
-  nodeOf: ReadonlyMap<string, ts.Node>,
-  sourceFile: ts.SourceFile,
+  nodeOf: ReadonlyMap<string, Node>,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): CollectedStruct[] {
   const collected = new Map(structs.map((s) => [s.decl.name, s]));
@@ -60,7 +72,7 @@ export function refuseStructCycles(
     const fields: StructField[] = [];
     uncollected.set(name, fields);
     for (const member of candidate.members) {
-      if (!ts.isPropertySignature(member) || !ts.isIdentifier(member.name)) continue;
+      if (!isPropertySignatureDeclaration(member) || !isIdentifier(member.name)) continue;
       const type = mapTsTypeToShaderType(member.type, sourceFile, []);
       if (type !== undefined) fields.push({ name: member.name.text, type });
     }
@@ -194,27 +206,27 @@ function fieldNodeOf(
   collected: ReadonlyMap<string, CollectedStruct>,
   candidates: ReadonlyMap<string, Candidate>,
   seen: Set<string> = new Set(),
-): ts.Node | undefined {
+): Node | undefined {
   if (seen.has(name)) return undefined;
   seen.add(name);
   const struct = collected.get(name);
   const written = struct?.privateFields?.get(field)?.written ?? field;
-  const named = (n: ts.PropertyName | ts.BindingName | undefined): boolean =>
-    n !== undefined && (ts.isIdentifier(n) || ts.isPrivateIdentifier(n)) && n.text === written;
+  const named = (n: PropertyName | BindingName | undefined): boolean =>
+    n !== undefined && (isIdentifier(n) || isPrivateIdentifier(n)) && n.text === written;
   const cls = struct?.classNode;
   if (cls !== undefined) {
     for (const member of cls.members) {
-      if (ts.isPropertyDeclaration(member) && named(member.name)) return member;
-      if (ts.isConstructorDeclaration(member)) {
+      if (isPropertyDeclaration(member) && named(member.name)) return member;
+      if (isConstructorDeclaration(member)) {
         const param = member.parameters.find(
-          (p) => ts.getModifiers(p)?.length !== undefined && named(p.name),
+          (p) => p.getModifiers()?.length !== undefined && named(p.name),
         );
         if (param !== undefined) return param;
       }
     }
   }
   const candidate = candidates.get(name);
-  const member = candidate?.members.find((m) => ts.isPropertySignature(m) && named(m.name));
+  const member = candidate?.members.find((m) => isPropertySignatureDeclaration(m) && named(m.name));
   if (member !== undefined) return member;
   for (const base of struct?.bases ?? []) {
     const found = fieldNodeOf(base, field, collected, candidates, seen);

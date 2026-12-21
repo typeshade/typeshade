@@ -1,5 +1,16 @@
 import { basename } from 'node:path/posix';
-import { ts } from '../../src/compiler/ts/api/index.js';
+import { SyntaxKind } from 'typescript/ast';
+import type { Node, StringLiteralLikeNode } from 'typescript/ast';
+import {
+  isCallExpression,
+  isIdentifier,
+  isImportTypeNode,
+  isLiteralTypeNode,
+  isStringLiteralLikeNode,
+  isTemplateHead,
+  isTemplateMiddle,
+  isTemplateTail,
+} from 'typescript/ast/is';
 import type { FilePairs } from './file-pairs.js';
 import { finding, type Finding } from './finding.js';
 import type { Side } from './side-program.js';
@@ -29,30 +40,30 @@ const patternsFor = ({ path, renamedTo }: RemovedPath): RegExp[] => {
 const isScannedText = (path: string): boolean =>
   !path.endsWith('.md') && !path.endsWith('.ts') && !BASELINES.has(path);
 
-function isSpecifier(literal: ts.Node): boolean {
+function isSpecifier(literal: Node): boolean {
   const parent = literal.parent;
-  if (ts.isCallExpression(parent) && parent.arguments[0] === literal) {
+  if (isCallExpression(parent) && parent.arguments[0] === literal) {
     return (
-      parent.expression.kind === ts.SyntaxKind.ImportKeyword ||
-      (ts.isIdentifier(parent.expression) && parent.expression.text === 'require')
+      parent.expression.kind === SyntaxKind.ImportKeyword ||
+      (isIdentifier(parent.expression) && parent.expression.text === 'require')
     );
   }
-  return ts.isLiteralTypeNode(parent) && ts.isImportTypeNode(parent.parent);
+  return isLiteralTypeNode(parent) && isImportTypeNode(parent.parent);
 }
 
-function literalsOf(node: ts.Node): ts.Node[] {
-  const found: ts.Node[] = [];
-  const visit = (current: ts.Node): void => {
+function literalsOf(node: Node): Node[] {
+  const found: Node[] = [];
+  const visit = (current: Node): void => {
     if (
-      (ts.isStringLiteralLike(current) ||
-        ts.isTemplateHead(current) ||
-        ts.isTemplateMiddle(current) ||
-        ts.isTemplateTail(current)) &&
+      (isStringLiteralLikeNode(current) ||
+        isTemplateHead(current) ||
+        isTemplateMiddle(current) ||
+        isTemplateTail(current)) &&
       !isSpecifier(current)
     ) {
       found.push(current);
     }
-    ts.forEachChild(current, visit);
+    current.forEachChild(visit);
   };
   visit(node);
   return found;
@@ -86,7 +97,7 @@ export function pathReferenceFindings(
       if (!source) continue;
       for (const unit of analyzeSource(source, path).units) {
         for (const literal of literalsOf(unit.node)) {
-          if (mentions((literal as ts.StringLiteralLike).text)) {
+          if (mentions((literal as StringLiteralLikeNode).text)) {
             const line = source.getLineAndCharacterOfPosition(literal.getStart(source)).line + 1;
             findings.push(finding('path reference to a removed file', path, gone.path, line));
           }

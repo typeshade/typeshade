@@ -1,4 +1,5 @@
-import { ts } from '../../api/index.js';
+import type { ConstructorDeclaration, Node } from 'typescript/ast';
+import { isPropertyDeclaration } from 'typescript/ast/is';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import type { CollectedStruct, FieldInit } from '../../struct-model.js';
 import {
@@ -84,7 +85,7 @@ export function effectiveMembers(
   }
   if (struct.binding === undefined) {
     for (const f of struct.classNode?.members ?? []) {
-      if (!ts.isPropertyDeclaration(f) || !isStaticMember(f)) continue;
+      if (!isPropertyDeclaration(f) || !isStaticMember(f)) continue;
       const written = writtenMemberName(f.name);
       if (written === undefined) continue;
       const fnName = methodFnName(target, emittedMemberName(written));
@@ -103,7 +104,7 @@ export function effectiveMembers(
       });
     }
   }
-  const follow = (body: ts.Node, declaredIn: string, isStatic = false): Map<string, string> => {
+  const follow = (body: Node, declaredIn: string, isStatic = false): Map<string, string> => {
     const superMethods = new Map<string, string>();
     eachSuperRef(body, (ref) => {
       const found = superTargetOf(target, declaredIn, ref, byName, isStatic);
@@ -152,11 +153,11 @@ export function effectiveMembers(
 export function effectiveCtor(
   struct: CollectedStruct,
   byName: ReadonlyMap<string, CollectedStruct>,
-): { node: ts.ConstructorDeclaration; owner: CollectedStruct } | undefined {
+): { node: ConstructorDeclaration; owner: CollectedStruct } | undefined {
   const seen = new Set<string>();
   const walk = (
     s: CollectedStruct | undefined,
-  ): { node: ts.ConstructorDeclaration; owner: CollectedStruct } | undefined => {
+  ): { node: ConstructorDeclaration; owner: CollectedStruct } | undefined => {
     if (!s || seen.has(s.decl.name)) return undefined;
     seen.add(s.decl.name);
     if (s.members?.ctor) return { node: s.members.ctor, owner: s };

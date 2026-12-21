@@ -1,4 +1,4 @@
-import { ts } from '../../api/index.js';
+import type { CallExpression, NewExpression, SourceFile } from 'typescript/ast';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import { f32T } from '../../../../core/ir/types.js';
@@ -25,8 +25,8 @@ import { lowerMade, madeDeclarationAt } from '../made-array/lower.js';
 import { constantLength, type Lowering } from './lowering.js';
 
 export function lowerNewOrArray(
-  node: ts.NewExpression,
-  sourceFile: ts.SourceFile,
+  node: NewExpression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
@@ -41,8 +41,8 @@ export function lowerNewOrArray(
 }
 
 export function lowerCallOrArray(
-  node: ts.CallExpression,
-  sourceFile: ts.SourceFile,
+  node: CallExpression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
   contextual?: ShaderType,

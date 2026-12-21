@@ -1,4 +1,4 @@
-import { ts } from '../../api/index.js';
+import type { Node, SourceFile } from 'typescript/ast';
 import { TS_CODES, type TsCode } from '../../codes.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
@@ -14,13 +14,13 @@ const errorsOf = (diagnostics: readonly TsCompilerDiagnostic[]): number =>
 
 export function reportSharedObjects(
   node: FunctionNode,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): void {
   let reported = SHARED_REPORTED.get(diagnostics);
   if (reported === undefined) SHARED_REPORTED.set(diagnostics, (reported = new Set()));
   const say = (
-    at: ts.Node,
+    at: Node,
     message: string,
     code: TsCode = TS_CODES.UNSUPPORTED,
     store?: { readonly type: ShaderType | undefined },

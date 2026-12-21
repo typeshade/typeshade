@@ -2,7 +2,7 @@
 // Verifies: Rule 12.7, Rule 2.1 (docs/language-design.md; traced in reqs/).
 
 import { describe, it, expect } from 'vitest';
-import { ts } from '../compiler/ts/api/index.js';
+import { isVariableStatement } from 'typescript/ast/is';
 import { compile } from '../compiler/ts/compile.js';
 import { TypeshadeHost } from './host.js';
 import { GPU_BRAND_TAGS } from './ambient.js';
@@ -21,7 +21,7 @@ function brandTagsOf(typeNames: readonly string[]): string[] {
   const checker = program.getTypeChecker();
   const tags = new Set<string>();
   program.getSourceFile(URI)!.forEachChild((node) => {
-    if (!ts.isVariableStatement(node)) return;
+    if (!isVariableStatement(node)) return;
     for (const declaration of node.declarationList.declarations) {
       for (const property of checker.getTypeAtLocation(declaration.name).getProperties()) {
         const tag = /^__@(.+)@\d+$/.exec(property.getName())?.[1];

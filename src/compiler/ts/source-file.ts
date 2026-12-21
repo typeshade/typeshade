@@ -20,7 +20,10 @@ import {
   markExportedConstants,
 } from './abstract-const.js';
 import { withoutKernelLoops } from './lower/kernel-methods.js';
-import { ts } from './api/index.js';
+import { ScriptKind } from 'typescript/ast';
+import type { Node, SourceFile, TypeNode } from 'typescript/ast';
+import { isFunctionDeclaration, isTypeNode } from 'typescript/ast/is';
+import { parseSourceFile } from './program/source-file.js';
 import type {
   BindingDecl,
   ConstDecl,
@@ -118,7 +121,7 @@ export interface CompileTsSourceOptions {
    * §8). `source` must still be given (some callers, and every existing one, use it as the
    * text and never set this); when set, `source` is not re-parsed and `options.fileName` is
    * ignored in favor of `sourceFile.fileName`. */
-  readonly sourceFile?: ts.SourceFile | undefined;
+  readonly sourceFile?: SourceFile | undefined;
   /** When `true`, report the DEPRECATION warnings for spellings whose meaning is scheduled to
    * change (Rule 13.10). No window is open today, so the flag reports nothing: change 0134
    * retired the one warning it had. Off by default, and off is the whole of the compiler's
@@ -147,7 +150,7 @@ export interface CompileTsSourceResult {
   readonly hasDirective: boolean;
   readonly funcs: readonly FuncDecl[];
   readonly diagnostics: readonly TsCompilerDiagnostic[];
-  readonly sourceFile: ts.SourceFile;
+  readonly sourceFile: SourceFile;
   readonly consts: readonly ConstDecl[];
   readonly bindings: readonly BindingDecl[];
   readonly structs: readonly CollectedStruct[];
@@ -195,7 +198,7 @@ export function compileTsSource(
 
 export interface LinkedCompile {
   readonly linked: LinkedProgram;
-  readonly sourceFile: ts.SourceFile;
+  readonly sourceFile: SourceFile;
   readonly symbols: readonly DeclaredSymbol[];
 }
 
@@ -214,13 +217,7 @@ const MAX_INFERENCE_PASSES = 16;
 function compileOneSource(source: string, options: ProgramOptions): ProgramCompile {
   const sourceFile =
     options.sourceFile ??
-    ts.createSourceFile(
-      options.fileName ?? 'typeshade-input.ts',
-      source,
-      ts.ScriptTarget.Latest,
-      true,
-      ts.ScriptKind.TS,
-    );
+    parseSourceFile(options.fileName ?? 'typeshade-input.ts', source, ScriptKind.TS);
   beginUseInference(sourceFile);
   for (let pass = 1; ; pass++) {
     const outer = beginUseInferencePass(sourceFile);
@@ -237,7 +234,7 @@ function compileOneSource(source: string, options: ProgramOptions): ProgramCompi
   }
 }
 
-function compileOnePass(options: ProgramOptions, sourceFile: ts.SourceFile): ProgramCompile {
+function compileOnePass(options: ProgramOptions, sourceFile: SourceFile): ProgramCompile {
   const diagnostics: TsCompilerDiagnostic[] = [];
   const symbols: DeclaredSymbol[] = [];
   const directive = findUseTypeshadeDirective(sourceFile);
@@ -405,13 +402,7 @@ function compileOnePass(options: ProgramOptions, sourceFile: ts.SourceFile): Pro
   reportUndeclaredValues(sourceFile, diagnostics);
   const exported = exportedConstantNames(sourceFile);
   reportAbstractDivisions(sourceFile, diagnostics, (text, starts) => {
-    const edited = ts.createSourceFile(
-      sourceFile.fileName,
-      text,
-      ts.ScriptTarget.Latest,
-      true,
-      ts.ScriptKind.TS,
-    );
+    const edited = parseSourceFile(sourceFile.fileName, text, ScriptKind.TS);
     if (starts !== undefined) markProjectedAnnotations(edited, starts);
     markExportedConstants(edited, exported);
     return compileTsSource(text, { sourceFile: edited, emit: false }).diagnostics.filter(
@@ -469,7 +460,7 @@ const UNKNOWN_NAME_CODES: ReadonlySet<string> = new Set([
 ]);
 
 function compileLinked(
-  entry: ts.SourceFile,
+  entry: SourceFile,
   options: ProgramOptions,
   diagnostics: TsCompilerDiagnostic[],
 ): ProgramCompile {
@@ -505,13 +496,7 @@ function compileLinked(
     }
   }
 
-  const sourceFile = ts.createSourceFile(
-    linked.fileName,
-    linked.source,
-    ts.ScriptTarget.Latest,
-    true,
-    ts.ScriptKind.TS,
-  );
+  const sourceFile = parseSourceFile(linked.fileName, linked.source, ScriptKind.TS);
   markLinkedProjections(
     sourceFile,
     entry,
@@ -665,8 +650,8 @@ function compileLinked(
 }
 
 function markLinkedProjections(
-  sourceFile: ts.SourceFile,
-  entry: ts.SourceFile,
+  sourceFile: SourceFile,
+  entry: SourceFile,
   linked: LinkedProgram,
   projected: ((fileName: string) => readonly number[] | undefined) | undefined,
 ): void {
@@ -688,14 +673,14 @@ function markLinkedProjections(
     const m = linked.map(at, at + 1);
     if (m !== undefined && starts(m.file.name)?.has(m.start) === true) marks.set(at, end - at);
   };
-  const visit = (n: ts.Node): void => {
-    const typed = n as { readonly type?: ts.TypeNode; readonly name?: ts.Node };
-    if (typed.type !== undefined && ts.isTypeNode(typed.type)) {
+  const visit = (n: Node): void => {
+    const typed = n as { readonly type?: TypeNode; readonly name?: Node };
+    if (typed.type !== undefined && isTypeNode(typed.type)) {
       const end = typed.type.getEnd();
       if (typed.name !== undefined) consider(typed.name.getEnd(), end);
       consider(sourceFile.text.lastIndexOf(':', typed.type.getStart(sourceFile)), end);
     }
-    ts.forEachChild(n, visit);
+    n.forEachChild(visit);
   };
   visit(sourceFile);
   if (marks.size > 0) {
@@ -755,12 +740,12 @@ const isSourceSpan = (v: unknown): v is SourceSpan =>
 
 /** Return whether a TypeScript source string opts into TypeShade with the "use typeshade" directive. */
 export function isTypeshadeSource(source: string, fileName = 'check.ts'): boolean {
-  const sf = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, false, ts.ScriptKind.TS);
+  const sf = parseSourceFile(fileName, source, ScriptKind.TS);
   return hasUseTypeshadeDirective(sf);
 }
 
 export function reportCrossDeclarationCollisions(
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
   consts: readonly { readonly name: string }[],
   bindings: readonly { readonly name: string }[],
@@ -790,10 +775,10 @@ export function reportCrossDeclarationCollisions(
   }
 }
 
-function entryDeclaration(sourceFile: ts.SourceFile, name: string): ts.Node | undefined {
+function entryDeclaration(sourceFile: SourceFile, name: string): Node | undefined {
   return sourceFile.statements.find(
     (st) =>
-      (ts.isFunctionDeclaration(st) && st.name?.text === name) ||
+      (isFunctionDeclaration(st) && st.name?.text === name) ||
       stageCallOf(st)?.declaration.name.text === name,
   );
 }

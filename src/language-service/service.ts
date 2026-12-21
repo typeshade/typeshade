@@ -5,7 +5,8 @@ import {
   markProjectedReader,
 } from '../compiler/ts/abstract-const.js';
 import { relatedSitesOf } from '../compiler/ts/diagnostic.js';
-import { ts } from '../compiler/ts/api/index.js';
+import type { SourceFile } from 'typescript/ast';
+import type { Program } from 'typescript/sync';
 import { emitModule } from '../core/backends/wgsl.js';
 import { emitGlslModule, emitGlslStages } from '../core/backends/glsl.js';
 import { compileTsSource, type CompileTsSourceResult } from '../compiler/ts/source-file.js';
@@ -86,13 +87,13 @@ export function createTypeshadeLanguageServiceWith(
   const languageService = ts.createLanguageService(tsHost, ts.createDocumentRegistry());
   const cache = new Map<string, DocumentCacheEntry>();
 
-  function program(): ts.Program {
+  function program(): Program {
     const p = languageService.getProgram();
     if (!p) throw new Error('TypeshadeLanguageService: no active TypeScript program');
     return p;
   }
 
-  function sourceFileOf(uri: string): ts.SourceFile | undefined {
+  function sourceFileOf(uri: string): SourceFile | undefined {
     return program().getSourceFile(uri);
   }
 
@@ -151,7 +152,7 @@ export function createTypeshadeLanguageServiceWith(
       : { uri: sourceFile.fileName, analysis: entryOf(sourceFile.fileName, sourceFile).analysis };
   }
 
-  function entryOf(uri: string, sourceFile: ts.SourceFile): DocumentCacheEntry {
+  function entryOf(uri: string, sourceFile: SourceFile): DocumentCacheEntry {
     const key = dependencyKey(uri);
     const cached = cache.get(uri);
     if (cached && cached.key === key) return cached;
@@ -167,7 +168,7 @@ export function createTypeshadeLanguageServiceWith(
     return entry;
   }
 
-  function diagnosticsOf(uri: string, sourceFile: ts.SourceFile): readonly TypeshadeDiagnostic[] {
+  function diagnosticsOf(uri: string, sourceFile: SourceFile): readonly TypeshadeDiagnostic[] {
     const entry = entryOf(uri, sourceFile);
     entry.diagnostics ??= mergeDiagnostics(
       sourceFile,

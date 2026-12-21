@@ -1,6 +1,12 @@
 // Implements: Rule 8.17, Rule 8.18 (docs/language-design.md; traced in reqs/).
 
-import { ts } from '../api/index.js';
+import type {
+  ArrowFunction,
+  FunctionExpression,
+  PropertyAccessExpression,
+  SourceFile,
+} from 'typescript/ast';
+import { isIdentifier } from 'typescript/ast/is';
 import type { Expr, FuncDecl } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { authorTypeText, type LoweringScope } from '../context.js';
@@ -20,9 +26,9 @@ import { functionValueEligible, lowerFunctionValue } from './value.js';
 import { functionValueSignature, functionValueT } from './registry.js';
 
 export function lowerWrittenFunctionValue(
-  node: ts.ArrowFunction | ts.FunctionExpression,
+  node: ArrowFunction | FunctionExpression,
   contextual: ShaderType | undefined,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
@@ -34,15 +40,15 @@ export function lowerWrittenFunctionValue(
   return lowerFunctionValue(lifted, node, sourceFile, scope, diagnostics);
 }
 
-const wrappers = new WeakMap<ts.PropertyAccessExpression, Map<string, ts.ArrowFunction | null>>();
+const wrappers = new WeakMap<PropertyAccessExpression, Map<string, ArrowFunction | null>>();
 
 function wrapperOf(
-  node: ts.PropertyAccessExpression,
+  node: PropertyAccessExpression,
   count: number,
   passes: number,
   scope: LoweringScope,
-): ts.ArrowFunction | undefined {
-  const byCount = wrappers.get(node) ?? new Map<string, ts.ArrowFunction | null>();
+): ArrowFunction | undefined {
+  const byCount = wrappers.get(node) ?? new Map<string, ArrowFunction | null>();
   wrappers.set(node, byCount);
   const key = `${String(count)}/${String(passes)}`;
   const had = byCount.get(key);
@@ -59,11 +65,11 @@ interface MethodValue {
 }
 
 function staticMethodOf(
-  node: ts.PropertyAccessExpression,
+  node: PropertyAccessExpression,
   scope: LoweringScope,
 ): MethodValue | undefined {
   const on = node.expression;
-  if (!ts.isIdentifier(on) || node.questionDotToken !== undefined) return undefined;
+  if (!isIdentifier(on) || node.questionDotToken !== undefined) return undefined;
   if (scope.resolve(on.text) !== undefined || scope.structByName(on.text) === undefined) {
     return undefined;
   }
@@ -75,8 +81,8 @@ function staticMethodOf(
 }
 
 function instanceMethodOf(
-  node: ts.PropertyAccessExpression,
-  sourceFile: ts.SourceFile,
+  node: PropertyAccessExpression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
 ): MethodValue | undefined {
   if (node.questionDotToken !== undefined) return undefined;
@@ -93,7 +99,7 @@ function instanceMethodOf(
 
 function parameterTypes(
   method: MethodValue,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): ShaderType[] | undefined {
   const written = method.cf.node?.parameters ?? [];
@@ -113,9 +119,9 @@ function parameterTypes(
 }
 
 export function lowerMethod(
-  node: ts.PropertyAccessExpression,
+  node: PropertyAccessExpression,
   contextual: ShaderType | undefined,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {

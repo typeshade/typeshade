@@ -1,4 +1,10 @@
-import { ts } from '../../src/compiler/ts/api/index.js';
+import {
+  isArrayLiteralExpression,
+  isIdentifier,
+  isStringLiteralLikeNode,
+  isVariableStatement,
+} from 'typescript/ast/is';
+import { parseSourceFile } from '../../src/compiler/ts/program/source-file.js';
 
 export const VITEST_CONFIG_PATH = 'vitest.config.ts';
 
@@ -12,19 +18,19 @@ export const KNOWN_PATH_LISTS: readonly string[] = [
 export function pathLists(text: string | undefined): Map<string, string[]> {
   const lists = new Map<string, string[]>();
   if (text === undefined) return lists;
-  const source = ts.createSourceFile(VITEST_CONFIG_PATH, text, ts.ScriptTarget.Latest, true);
+  const source = parseSourceFile(VITEST_CONFIG_PATH, text);
   for (const statement of source.statements) {
-    if (!ts.isVariableStatement(statement)) continue;
+    if (!isVariableStatement(statement)) continue;
     for (const declaration of statement.declarationList.declarations) {
       const initializer = declaration.initializer;
       if (
-        !ts.isIdentifier(declaration.name) ||
+        !isIdentifier(declaration.name) ||
         !initializer ||
-        !ts.isArrayLiteralExpression(initializer)
+        !isArrayLiteralExpression(initializer)
       ) {
         continue;
       }
-      const strings = initializer.elements.filter(ts.isStringLiteralLike).map((e) => e.text);
+      const strings = initializer.elements.filter(isStringLiteralLikeNode).map((e) => e.text);
       if (strings.length > 0) lists.set(declaration.name.text, strings);
     }
   }

@@ -1,44 +1,49 @@
-import { ts } from '../compiler/ts/api/index.js';
+import type { CallExpression, Node, SourceFile } from 'typescript/ast';
+import {
+  isCallExpression,
+  isDecorator,
+  isIdentifier,
+  isPropertyAccessExpression,
+} from 'typescript/ast/is';
+import type { LanguageService, Symbol } from 'typescript/sync';
 import { STAGE_CALLEES } from '../compiler/ts/stage-call.js';
 import type { TypeshadeSignatureHelp } from './types.js';
 
 function callAround(
-  languageService: ts.LanguageService,
+  languageService: LanguageService,
   uri: string,
   start: number,
-):
-  | { call: ts.CallExpression; symbol: ts.Symbol | undefined; sourceFile: ts.SourceFile }
-  | undefined {
+): { call: CallExpression; symbol: Symbol | undefined; sourceFile: SourceFile } | undefined {
   const program = languageService.getProgram();
   const sourceFile = program?.getSourceFile(uri);
   if (program === undefined || sourceFile === undefined) return undefined;
-  let call: ts.CallExpression | undefined;
-  const visit = (node: ts.Node): void => {
+  let call: CallExpression | undefined;
+  const visit = (node: Node): void => {
     if (start < node.getFullStart() || start > node.getEnd()) return;
-    if (ts.isCallExpression(node) && node.arguments.pos <= start) call = node;
-    ts.forEachChild(node, visit);
+    if (isCallExpression(node) && node.arguments.pos <= start) call = node;
+    node.forEachChild(visit);
   };
   visit(sourceFile);
   if (call === undefined) return undefined;
-  let callee: ts.Node = call.expression;
-  if (ts.isPropertyAccessExpression(callee)) callee = callee.name;
+  let callee: Node = call.expression;
+  if (isPropertyAccessExpression(callee)) callee = callee.name;
   return { call, symbol: program.getTypeChecker().getSymbolAtLocation(callee), sourceFile };
 }
 
-function isStageCall(languageService: ts.LanguageService, uri: string, start: number): boolean {
+function isStageCall(languageService: LanguageService, uri: string, start: number): boolean {
   const found = callAround(languageService, uri, start);
   if (found === undefined) return false;
   const { call, symbol, sourceFile } = found;
   return (
-    ts.isIdentifier(call.expression) &&
+    isIdentifier(call.expression) &&
     (STAGE_CALLEES as readonly string[]).includes(call.expression.text) &&
-    !ts.isDecorator(call.parent) &&
+    !isDecorator(call.parent) &&
     !(symbol?.declarations ?? []).some((d) => d.getSourceFile() === sourceFile)
   );
 }
 
 export function getSignatureHelp(
-  languageService: ts.LanguageService,
+  languageService: LanguageService,
   uri: string,
   offset: number,
 ): TypeshadeSignatureHelp | undefined {

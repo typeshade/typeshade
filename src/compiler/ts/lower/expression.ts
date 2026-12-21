@@ -10,7 +10,36 @@ import {
   twoReadingsOf,
 } from '../abstract-const.js';
 import { logicalTypeKey as typeKey } from '../optional.js';
-import { ts } from '../api/index.js';
+import { SyntaxKind } from 'typescript/ast';
+import type {
+  BinaryExpression,
+  Expression,
+  PrefixUnaryExpression,
+  SourceFile,
+} from 'typescript/ast';
+import {
+  isArrayLiteralExpression,
+  isArrowFunction,
+  isAsExpression,
+  isBinaryExpression,
+  isCallExpression,
+  isConditionalExpression,
+  isElementAccessExpression,
+  isFunctionExpression,
+  isIdentifier,
+  isNewExpression,
+  isNonNullExpression,
+  isNumericLiteral,
+  isObjectLiteralExpression,
+  isParenthesizedExpression,
+  isPostfixUnaryExpression,
+  isPrefixUnaryExpression,
+  isPropertyAccessExpression,
+  isSatisfiesExpression,
+  isStringLiteralLikeNode,
+  isTemplateExpression,
+  isTypeAssertion,
+} from 'typescript/ast/is';
 import { lowerMethod, lowerWrittenFunctionValue } from '../function-values/written-function.js';
 import { lowerNumericLiteral } from './expression/numeric-literal.js';
 import type { Expr } from '../../../core/ir/nodes.js';
@@ -103,8 +132,8 @@ import { refuseKeyMismatch } from './expression/key-operands.js';
 import { lowerLiteralForContext } from './expression/literal-context.js';
 
 export function lowerExpression(
-  node: ts.Expression,
-  sourceFile: ts.SourceFile,
+  node: Expression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
   contextual?: ShaderType,
@@ -148,31 +177,30 @@ export function lowerExpression(
 }
 
 function lowerExpressionNode(
-  node: ts.Expression,
-  sourceFile: ts.SourceFile,
+  node: Expression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
   contextual?: ShaderType,
 ): Expr | undefined {
   const alias = scope.chainAlias(node);
   if (alias !== undefined) return alias();
-  if (ts.isParenthesizedExpression(node))
+  if (isParenthesizedExpression(node))
     return lowerExpression(node.expression, sourceFile, scope, diagnostics, contextual);
-  if (ts.isIdentifier(node))
+  if (isIdentifier(node))
     return narrowedIdentifier(node, sourceFile, scope, diagnostics, contextual);
   const innerCtx = optionalInner(contextual) ?? contextual;
-  if (node.kind === ts.SyntaxKind.NullKeyword)
+  if (node.kind === SyntaxKind.NullKeyword)
     return lowerUndefinedValue(node, contextual, sourceFile, scope, diagnostics);
-  if (node.kind === ts.SyntaxKind.ThisKeyword)
-    return lowerThis(node, sourceFile, scope, diagnostics);
-  if (ts.isNewExpression(node)) return lowerNewOrArray(node, sourceFile, scope, diagnostics);
-  if (ts.isNumericLiteral(node)) return lowerNumericLiteral(node, sourceFile, diagnostics);
-  if (node.kind === ts.SyntaxKind.TrueKeyword) return { op: 'lit', type: boolT, value: true };
-  if (node.kind === ts.SyntaxKind.FalseKeyword) return { op: 'lit', type: boolT, value: false };
-  if (ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node)) {
+  if (node.kind === SyntaxKind.ThisKeyword) return lowerThis(node, sourceFile, scope, diagnostics);
+  if (isNewExpression(node)) return lowerNewOrArray(node, sourceFile, scope, diagnostics);
+  if (isNumericLiteral(node)) return lowerNumericLiteral(node, sourceFile, diagnostics);
+  if (node.kind === SyntaxKind.TrueKeyword) return { op: 'lit', type: boolT, value: true };
+  if (node.kind === SyntaxKind.FalseKeyword) return { op: 'lit', type: boolT, value: false };
+  if (isPrefixUnaryExpression(node) || isPostfixUnaryExpression(node)) {
     if (
-      node.operator === ts.SyntaxKind.PlusPlusToken ||
-      node.operator === ts.SyntaxKind.MinusMinusToken
+      node.operator === SyntaxKind.PlusPlusToken ||
+      node.operator === SyntaxKind.MinusMinusToken
     ) {
       pushDiag(
         diagnostics,
@@ -183,38 +211,38 @@ function lowerExpressionNode(
       );
       return undefined;
     }
-    if (ts.isPrefixUnaryExpression(node))
+    if (isPrefixUnaryExpression(node))
       return lowerPrefixUnary(node, sourceFile, scope, diagnostics);
   }
-  if (ts.isObjectLiteralExpression(node))
+  if (isObjectLiteralExpression(node))
     return lowerObjectLiteral(node, sourceFile, scope, diagnostics, innerCtx);
-  if (ts.isBinaryExpression(node))
+  if (isBinaryExpression(node))
     return lowerBinary(node, sourceFile, scope, diagnostics, contextual);
-  if (ts.isAsExpression(node) || ts.isTypeAssertionExpression(node)) {
+  if (isAsExpression(node) || isTypeAssertion(node)) {
     return lowerTypeClaim(node, node.type, 'as', sourceFile, scope, diagnostics, innerCtx);
   }
-  if (ts.isSatisfiesExpression(node)) {
+  if (isSatisfiesExpression(node)) {
     return lowerTypeClaim(node, node.type, 'satisfies', sourceFile, scope, diagnostics, innerCtx);
   }
-  if (ts.isNonNullExpression(node)) {
+  if (isNonNullExpression(node)) {
     if (refuseNonNull(node, scope, sourceFile, diagnostics)) return undefined;
     return lowerExpression(node.expression, sourceFile, scope, diagnostics, contextual);
   }
-  if (ts.isCallExpression(node)) {
+  if (isCallExpression(node)) {
     if (refusedBySemantics(node)) return undefined;
     const call = lowerCallOrArray(node, sourceFile, scope, diagnostics, innerCtx);
     return call?.op === 'call' ? withSpan(call, sourceFile, node) : call;
   }
-  if (ts.isPropertyAccessExpression(node))
+  if (isPropertyAccessExpression(node))
     return lowerMethod(node, contextual, sourceFile, scope, diagnostics);
-  if (ts.isElementAccessExpression(node)) return lowerIndex(node, sourceFile, scope, diagnostics);
-  if (ts.isArrowFunction(node) || ts.isFunctionExpression(node)) {
+  if (isElementAccessExpression(node)) return lowerIndex(node, sourceFile, scope, diagnostics);
+  if (isArrowFunction(node) || isFunctionExpression(node)) {
     const written = lowerWrittenFunctionValue(node, contextual, sourceFile, scope, diagnostics);
     if (written !== undefined) return written;
   }
-  if (ts.isConditionalExpression(node))
+  if (isConditionalExpression(node))
     return lowerSelect(node, sourceFile, scope, diagnostics, contextual);
-  if (ts.isArrayLiteralExpression(node)) {
+  if (isArrayLiteralExpression(node)) {
     if (innerCtx?.kind === 'array') {
       return lowerArrayLiteral(node, innerCtx, sourceFile, scope, diagnostics);
     }
@@ -228,7 +256,7 @@ function lowerExpressionNode(
     );
     return undefined;
   }
-  if (node.kind === ts.SyntaxKind.SuperKeyword) {
+  if (node.kind === SyntaxKind.SuperKeyword) {
     pushDiag(
       diagnostics,
       sourceFile,
@@ -240,10 +268,10 @@ function lowerExpressionNode(
     return undefined;
   }
   if (refusedBySemantics(node)) return undefined;
-  if (ts.isStringLiteralLike(node) && keysOf(contextual) !== undefined) {
+  if (isStringLiteralLikeNode(node) && keysOf(contextual) !== undefined) {
     return keyLiteral(node, contextual!, sourceFile, diagnostics);
   }
-  if (ts.isStringLiteralLike(node) || ts.isTemplateExpression(node)) {
+  if (isStringLiteralLikeNode(node) || isTemplateExpression(node)) {
     pushDiag(
       diagnostics,
       sourceFile,
@@ -266,12 +294,12 @@ function lowerExpressionNode(
 }
 
 function lowerPrefixUnary(
-  node: ts.PrefixUnaryExpression,
-  sourceFile: ts.SourceFile,
+  node: PrefixUnaryExpression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
-  if (node.operator === ts.SyntaxKind.ExclamationToken) {
+  if (node.operator === SyntaxKind.ExclamationToken) {
     const sentence = optionalConditionSentence(node.operand, scope, sourceFile);
     if (sentence !== undefined) {
       pushDiag(diagnostics, sourceFile, node.operand, sentence, TS_CODES.TYPE_MISMATCH);
@@ -283,31 +311,31 @@ function lowerPrefixUnary(
   if (refuseOptionalUse(operand, node.operand, sourceFile, diagnostics)) return undefined;
   const unionOperand = lowerUnionUnary(node, operand, sourceFile, scope, diagnostics);
   if (unionOperand !== 'not-a-union-op') return unionOperand;
-  if (node.operator === ts.SyntaxKind.MinusToken)
+  if (node.operator === SyntaxKind.MinusToken)
     return lowerNegation(operand, node, sourceFile, diagnostics);
-  if (node.operator === ts.SyntaxKind.PlusToken)
+  if (node.operator === SyntaxKind.PlusToken)
     return lowerIdentity(operand, node, sourceFile, diagnostics);
-  if (node.operator === ts.SyntaxKind.TildeToken)
+  if (node.operator === SyntaxKind.TildeToken)
     return lowerBitwiseNot(operand, node, sourceFile, scope, diagnostics);
-  if (node.operator === ts.SyntaxKind.ExclamationToken)
+  if (node.operator === SyntaxKind.ExclamationToken)
     return lowerLogicalNot(operand, node, sourceFile, diagnostics);
   pushDiag(diagnostics, sourceFile, node, 'Unsupported unary operator.', TS_CODES.UNSUPPORTED);
   return undefined;
 }
 
 function lowerBinary(
-  node: ts.BinaryExpression,
-  sourceFile: ts.SourceFile,
+  node: BinaryExpression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
   contextual?: ShaderType,
 ): Expr | undefined {
   const special = lowerSpecialBinary(node, sourceFile, scope, diagnostics, contextual);
   if (special !== 'ordinary') return special;
-  const literalLeft = ts.isStringLiteralLike(skipParens(node.left));
-  const literalRight = ts.isStringLiteralLike(skipParens(node.right));
+  const literalLeft = isStringLiteralLikeNode(skipParens(node.left));
+  const literalRight = isStringLiteralLikeNode(skipParens(node.right));
   const whole = isEqualityOperator(node.operatorToken.kind);
-  const operand = (side: ts.Expression, ctx: ShaderType | undefined): Expr | undefined =>
+  const operand = (side: Expression, ctx: ShaderType | undefined): Expr | undefined =>
     whole && ctx === undefined
       ? lowerOptionalOperand(side, sourceFile, scope, diagnostics)
       : lowerExpression(side, sourceFile, scope, diagnostics, ctx);
@@ -328,7 +356,7 @@ function lowerBinary(
   const opKind = node.operatorToken.kind;
   const site: QuotientSite = { node, sourceFile, diagnostics };
   if (
-    (isValueSensitive(opKind) || opKind === ts.SyntaxKind.GreaterThanGreaterThanToken) &&
+    (isValueSensitive(opKind) || opKind === SyntaxKind.GreaterThanGreaterThanToken) &&
     refuseTwoReadingOperand(node, left, right, site, scope)
   )
     return undefined;
@@ -388,14 +416,14 @@ function lowerBinary(
     let refusedQuotient: Expr | undefined;
     if (arith === '/') {
       const resolve = (n: string) => scope.resolveIr(n);
-      const origin = (e: Expr, n: ts.Expression) => operandOrigin(e, n, scope, sourceFile);
+      const origin = (e: Expr, n: Expression) => operandOrigin(e, n, scope, sourceFile);
       const [lo, ro] = [origin(left, node.left), origin(right, node.right)];
       if (lo !== 'typed' && ro !== 'typed' && (lo === 'kindless' || ro === 'kindless')) {
-        const text = (n: ts.Expression): string => {
-          const inner = ts.isParenthesizedExpression(n) ? n.expression : n;
+        const text = (n: Expression): string => {
+          const inner = isParenthesizedExpression(n) ? n.expression : n;
           return inner.getText(sourceFile).replace(/\s+/g, ' ');
         };
-        const shown = (n: ts.Expression, origin: string): string =>
+        const shown = (n: Expression, origin: string): string =>
           origin === 'kindless'
             ? twoReadingsOf(n) !== undefined ||
               readingsOf((n === node.left ? left : right)!, resolve) !== undefined
@@ -500,7 +528,7 @@ function lowerBinary(
     const sum: Expr = { op: 'binop', type: left.type, bop: arith, a: left, b: right };
     return sum;
   }
-  if (node.operatorToken.kind === ts.SyntaxKind.AsteriskAsteriskToken)
+  if (node.operatorToken.kind === SyntaxKind.AsteriskAsteriskToken)
     return lowerPower(left, right, node, sourceFile, diagnostics);
   const bit = bitwiseOperator(node.operatorToken.kind);
   if (bit !== undefined) {
@@ -525,7 +553,7 @@ function lowerBinary(
     right = bitOperandLeaf(right, node.right, scope);
     const leftKindless = isKindlessBitwise(left);
     const rightKindless = isKindlessBitwise(right);
-    const noKind = (e: Expr, n: ts.Expression, peerKindless: boolean): boolean =>
+    const noKind = (e: Expr, n: Expression, peerKindless: boolean): boolean =>
       isKindlessBitwise(e) ||
       (writtenIntegerOperand(n) && (intElem(e.type) === undefined || peerKindless));
     let kindlessPair = false;
@@ -656,7 +684,7 @@ function lowerBinary(
     }
     return { op: 'compare', type: boolT, cop: cmp, a: left, b: right };
   }
-  if (node.operatorToken.kind === ts.SyntaxKind.GreaterThanGreaterThanGreaterThanToken) {
+  if (node.operatorToken.kind === SyntaxKind.GreaterThanGreaterThanGreaterThanToken) {
     pushDiag(
       diagnostics,
       sourceFile,

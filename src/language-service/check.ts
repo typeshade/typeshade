@@ -3,7 +3,6 @@ import { compile } from '../compiler/ts/compile.js';
 import { relatedSitesOf } from '../compiler/ts/diagnostic.js';
 import { TS_CODES } from '../compiler/ts/codes.js';
 import type { TsCompilerDiagnostic } from '../compiler/ts/source-file.js';
-import { ts } from '../compiler/ts/api/index.js';
 import {
   createTypeshadeLanguageService,
   importHooksOf,

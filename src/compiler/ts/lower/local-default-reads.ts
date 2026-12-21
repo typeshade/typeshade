@@ -1,4 +1,5 @@
-import { ts } from '../api/index.js';
+import type { Expression, Identifier, Node, SourceFile } from 'typescript/ast';
+import { isIdentifier } from 'typescript/ast/is';
 import type { Expr, FuncDecl } from '../../../core/ir/nodes.js';
 import { TS_CODES } from '../codes.js';
 import { makeDiagnostic, type TsCompilerDiagnostic } from '../diagnostic.js';
@@ -11,15 +12,11 @@ import {
 
 const READS_A_NAME = new Set<string>([TS_CODES.UNKNOWN_NAME, TS_CODES.UNKNOWN_FN]);
 
-function identifierAt(
-  root: ts.Node,
-  sourceFile: ts.SourceFile,
-  start: number,
-): ts.Identifier | undefined {
-  let found: ts.Identifier | undefined;
-  const visit = (node: ts.Node): void => {
-    if (ts.isIdentifier(node) && node.getStart(sourceFile) === start) found = node;
-    else ts.forEachChild(node, visit);
+function identifierAt(root: Node, sourceFile: SourceFile, start: number): Identifier | undefined {
+  let found: Identifier | undefined;
+  const visit = (node: Node): void => {
+    if (isIdentifier(node) && node.getStart(sourceFile) === start) found = node;
+    else node.forEachChild(visit);
   };
   visit(root);
   return found;
@@ -27,8 +24,8 @@ function identifierAt(
 
 function readsALocalOfAFunction(
   error: TsCompilerDiagnostic,
-  node: ts.Expression,
-  sourceFile: ts.SourceFile,
+  node: Expression,
+  sourceFile: SourceFile,
 ): boolean {
   const id = identifierAt(node, sourceFile, error.start);
   const declaration = id === undefined ? undefined : declarationOf(id);
@@ -39,7 +36,7 @@ export function lowerLocalDefault(
   stub: FuncDecl,
   i: number,
   final: boolean,
-  node: ts.Expression,
+  node: Expression,
   diagnostics: TsCompilerDiagnostic[],
   lower: (into: TsCompilerDiagnostic[]) => Expr | undefined,
 ): Expr | undefined {
@@ -63,7 +60,7 @@ export function refuseUnsupportedDefault(
   stub: FuncDecl,
   i: number,
   shown: string,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): boolean {
   const node = unsupportedDefaultOf(stub, i);

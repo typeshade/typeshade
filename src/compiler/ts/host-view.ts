@@ -1,4 +1,7 @@
-import { ts } from './api/index.js';
+import { ScriptKind } from 'typescript/ast';
+import type { Node } from 'typescript/ast';
+import { isIdentifier, isTypeReferenceNode } from 'typescript/ast/is';
+import { parseSourceFile } from './program/source-file.js';
 import {
   isGuard,
   type DrawBinding,
@@ -635,11 +638,11 @@ const FAMILY_NAMES: readonly string[] = [
 ];
 
 function viewImports(body: string, runtime: string): string[] {
-  const sf = ts.createSourceFile('view.ts', body, ts.ScriptTarget.Latest, false, ts.ScriptKind.TS);
+  const sf = parseSourceFile('view.ts', body, ScriptKind.TS);
   const used = new Set<string>();
-  const visit = (n: ts.Node): void => {
-    if (ts.isTypeReferenceNode(n) && ts.isIdentifier(n.typeName)) used.add(n.typeName.text);
-    ts.forEachChild(n, visit);
+  const visit = (n: Node): void => {
+    if (isTypeReferenceNode(n) && isIdentifier(n.typeName)) used.add(n.typeName.text);
+    n.forEachChild(visit);
   };
   visit(sf);
   const from = JSON.stringify(runtime);

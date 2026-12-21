@@ -1,4 +1,6 @@
-import { ts } from './api/index.js';
+import { SyntaxKind } from 'typescript/ast';
+import type { Expression, PropertyDeclaration, VariableDeclaration } from 'typescript/ast';
+import { isPropertyDeclaration } from 'typescript/ast/is';
 import { logicalTypeKey as typeKey } from './optional.js';
 import type { AbstractConst, Carried } from './abstract-const/types.js';
 import { isOpenCounter, type InferredValue } from './use-inference.js';
@@ -15,12 +17,12 @@ export function inferredOrigin(value: InferredValue | undefined): Carried | unde
   const cacheKey = openCounter ? 'counter' : key;
   const cached = origins.get(value.key ?? value.decl);
   if (cached !== undefined && cached.key === cacheKey) return cached.carried;
-  const decl = value.decl as ts.VariableDeclaration | ts.PropertyDeclaration;
+  const decl = value.decl as VariableDeclaration | PropertyDeclaration;
   const keyword: AbstractConst['keyword'] =
     value.function !== undefined
       ? 'function'
-      : ts.isPropertyDeclaration(decl)
-        ? decl.modifiers?.some((m) => m.kind === ts.SyntaxKind.StaticKeyword) === true
+      : isPropertyDeclaration(decl)
+        ? decl.modifiers?.some((m) => m.kind === SyntaxKind.StaticKeyword) === true
           ? 'static'
           : ''
         : 'let';
@@ -36,7 +38,7 @@ export function inferredOrigin(value: InferredValue | undefined): Carried | unde
     nameNode,
     written: value.written ?? '',
     sources: [],
-    integerReads: [{ type: key, node: nameNode as ts.Expression }],
+    integerReads: [{ type: key, node: nameNode as Expression }],
     ...(openCounter ? { openCounter: true as const } : {}),
   };
   const carried: Carried = {

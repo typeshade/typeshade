@@ -504,9 +504,11 @@ true is a set of steps with tools, each an industry practice, not a memory:
 
 ## Dependencies
 
-- One at runtime: `typescript`, a direct dependency at `7.1.2` (change 0198). Every file of
-  `src/` reaches it through the adapter `src/compiler/ts/api/`, and
-  `src/compiler/ts/api/import-policy.test.ts` fails a file that imports it elsewhere.
+- One at runtime: `typescript`, a direct dependency at `7.1.2` (change 0198). Each file imports
+  the names it uses from the subpath that defines them (`typescript/ast`, `typescript/ast/is`,
+  `typescript/ast/factory`, `typescript/sync`, ...), and `src/typescript-import-policy.test.ts`
+  fails an import of the root, a namespace or default import, and a re-export.
+  `src/compiler/ts/program/` owns the `API` session and the leases of the parsed source files.
   `src/index.ts` re-exports `compile` from `src/compiler/ts/source-file.ts`, so it is not
   confined to `./language-service`. The IR, the emitter and the three backends still need
   nothing. Dev only: `vitest`, `@types/node`,

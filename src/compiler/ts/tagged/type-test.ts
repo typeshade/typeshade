@@ -1,4 +1,6 @@
-import { ts } from '../api/index.js';
+import { SyntaxKind } from 'typescript/ast';
+import type { BinaryExpression, SourceFile } from 'typescript/ast';
+import { isIdentifier } from 'typescript/ast/is';
 import type { Expr } from '../../../core/ir/nodes.js';
 import type { LoweringScope } from '../context.js';
 import { TS_CODES } from '../codes.js';
@@ -10,13 +12,13 @@ import { isTaggedBase, wantTag } from './state.js';
 import { unionInstanceOf } from '../union/instance.js';
 
 export function lowerTypeTest(
-  node: ts.BinaryExpression,
+  node: BinaryExpression,
   refusal: string,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
-  if (node.operatorToken.kind === ts.SyntaxKind.InstanceOfKeyword && ts.isIdentifier(node.right)) {
+  if (node.operatorToken.kind === SyntaxKind.InstanceOfKeyword && isIdentifier(node.right)) {
     const tested = scope.structByName(node.right.text);
     const value =
       tested === undefined ? undefined : scope.lower.expression(node.left, sourceFile, scope, []);

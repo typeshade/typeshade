@@ -1,5 +1,6 @@
 import { logicalTypeKey as typeKey } from '../../optional.js';
-import { ts } from '../../api/index.js';
+import { SyntaxKind } from 'typescript/ast';
+import type { BinaryExpression, SourceFile } from 'typescript/ast';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import { boolT } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
@@ -22,18 +23,18 @@ import { unionAbsentTest } from '../../union/test.js';
 import { unnarrowedReadSentence, anOf } from './sentences.js';
 import { lowerOptionalOperand, once, readsOnce } from './operands.js';
 
-const isEqualityOp = (k: ts.SyntaxKind): boolean =>
-  k === ts.SyntaxKind.EqualsEqualsEqualsToken ||
-  k === ts.SyntaxKind.EqualsEqualsToken ||
-  k === ts.SyntaxKind.ExclamationEqualsEqualsToken ||
-  k === ts.SyntaxKind.ExclamationEqualsToken;
+const isEqualityOp = (k: SyntaxKind): boolean =>
+  k === SyntaxKind.EqualsEqualsEqualsToken ||
+  k === SyntaxKind.EqualsEqualsToken ||
+  k === SyntaxKind.ExclamationEqualsEqualsToken ||
+  k === SyntaxKind.ExclamationEqualsToken;
 
-const isEqualsOp = (k: ts.SyntaxKind): boolean =>
-  k === ts.SyntaxKind.EqualsEqualsEqualsToken || k === ts.SyntaxKind.EqualsEqualsToken;
+const isEqualsOp = (k: SyntaxKind): boolean =>
+  k === SyntaxKind.EqualsEqualsEqualsToken || k === SyntaxKind.EqualsEqualsToken;
 
 export function lowerUndefinedTest(
-  node: ts.BinaryExpression,
-  sourceFile: ts.SourceFile,
+  node: BinaryExpression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined | 'not-a-test' {
@@ -63,7 +64,7 @@ export function lowerUndefinedTest(
     return undefined;
   }
   const k = node.operatorToken.kind;
-  const loose = k === ts.SyntaxKind.EqualsEqualsToken || k === ts.SyntaxKind.ExclamationEqualsToken;
+  const loose = k === SyntaxKind.EqualsEqualsToken || k === SyntaxKind.ExclamationEqualsToken;
   const absent = isUndefinedLiteral(node.left) || isUndefinedLiteral(node.right) ? 1 : 2;
   const mask = optionalAbsence(value.type)!;
   if (loose || mask === absent) {
@@ -90,10 +91,10 @@ export function lowerUndefinedTest(
 }
 
 export function lowerOptionalEquality(
-  node: ts.BinaryExpression,
+  node: BinaryExpression,
   left: Expr,
   right: Expr,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined | 'not-optional' {
@@ -153,8 +154,8 @@ export function lowerOptionalEquality(
     };
     let absentEqual: Expr = notOf(presentFlagOf(l));
     const strict =
-      node.operatorToken.kind === ts.SyntaxKind.EqualsEqualsEqualsToken ||
-      node.operatorToken.kind === ts.SyntaxKind.ExclamationEqualsEqualsToken;
+      node.operatorToken.kind === SyntaxKind.EqualsEqualsEqualsToken ||
+      node.operatorToken.kind === SyntaxKind.ExclamationEqualsEqualsToken;
     if (strict && (optionalAbsence(l.type) !== 1 || optionalAbsence(r.type) !== 1)) {
       const tag = (v: Expr): Expr =>
         optionalAbsence(v.type) === 3

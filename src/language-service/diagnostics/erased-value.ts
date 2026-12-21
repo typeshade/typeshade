@@ -1,4 +1,12 @@
-import { ts } from '../../compiler/ts/api/index.js';
+import { SyntaxKind } from 'typescript/ast';
+import type { AsExpression, Expression, Node, SatisfiesExpression } from 'typescript/ast';
+import {
+  isAsExpression,
+  isElementAccessExpression,
+  isSatisfiesExpression,
+} from 'typescript/ast/is';
+import { TypeFlags } from 'typescript/sync';
+import type { Diagnostic } from 'typescript/sync';
 import { nodeAtPosition } from '../positions.js';
 import { binaryExpressionSpanning } from './gpu-brand.js';
 import {
@@ -9,14 +17,14 @@ import {
 } from './gpu-shape.js';
 import type { DiagnosticFilterContext } from './types.js';
 
-const SAME_VALUE_COMPARISONS: ReadonlySet<ts.SyntaxKind> = new Set([
-  ts.SyntaxKind.EqualsEqualsEqualsToken,
-  ts.SyntaxKind.ExclamationEqualsEqualsToken,
+const SAME_VALUE_COMPARISONS: ReadonlySet<SyntaxKind> = new Set([
+  SyntaxKind.EqualsEqualsEqualsToken,
+  SyntaxKind.ExclamationEqualsEqualsToken,
 ]);
 
 export function isGpuComparisonOfOneShape(
   context: DiagnosticFilterContext,
-  diagnostic: ts.Diagnostic,
+  diagnostic: Diagnostic,
 ): boolean {
   const binary = binaryExpressionSpanning(context, diagnostic);
   return (
@@ -28,13 +36,13 @@ export function isGpuComparisonOfOneShape(
 
 function assertionAt(
   context: DiagnosticFilterContext,
-  diagnostic: ts.Diagnostic,
-): ts.AsExpression | ts.SatisfiesExpression | undefined {
+  diagnostic: Diagnostic,
+): AsExpression | SatisfiesExpression | undefined {
   const pos = diagnostic.start ?? 0;
-  let node: ts.Node | undefined = nodeAtPosition(context.sourceFile, pos);
+  let node: Node | undefined = nodeAtPosition(context.sourceFile, pos);
   while (node !== undefined) {
     if (
-      (ts.isAsExpression(node) || ts.isSatisfiesExpression(node)) &&
+      (isAsExpression(node) || isSatisfiesExpression(node)) &&
       pos >= node.getStart(context.sourceFile) &&
       pos < node.type.getStart(context.sourceFile)
     ) {
@@ -47,7 +55,7 @@ function assertionAt(
 
 export function isGpuAssertionOfOneShape(
   context: DiagnosticFilterContext,
-  diagnostic: ts.Diagnostic,
+  diagnostic: Diagnostic,
 ): boolean {
   const checker = context.checker;
   const assertion = assertionAt(context, diagnostic);
@@ -62,14 +70,11 @@ export function isGpuAssertionOfOneShape(
   return stated.size === 1 && stated.has(shape);
 }
 
-export function isLostBrandObject(
-  context: DiagnosticFilterContext,
-  object: ts.Expression,
-): boolean {
+export function isLostBrandObject(context: DiagnosticFilterContext, object: Expression): boolean {
   const checker = context.checker;
   if (checker === undefined) return false;
   const flags = checker.getTypeAtLocation(object).flags;
-  if ((flags & (ts.TypeFlags.NumberLike | ts.TypeFlags.BooleanLike | ts.TypeFlags.Any)) === 0) {
+  if ((flags & (TypeFlags.NumberLike | TypeFlags.BooleanLike | TypeFlags.Any)) === 0) {
     return false;
   }
   const shape = gpuValueShape(context, object);
@@ -78,15 +83,15 @@ export function isLostBrandObject(
 
 export function isLostBrandElement(
   context: DiagnosticFilterContext,
-  diagnostic: ts.Diagnostic,
+  diagnostic: Diagnostic,
 ): boolean {
   const checker = context.checker;
   const pos = diagnostic.start ?? 0;
-  let node: ts.Node | undefined = nodeAtPosition(context.sourceFile, pos);
-  while (node !== undefined && !ts.isElementAccessExpression(node)) node = node.parent;
+  let node: Node | undefined = nodeAtPosition(context.sourceFile, pos);
+  while (node !== undefined && !isElementAccessExpression(node)) node = node.parent;
   if (checker === undefined || node === undefined || node.getStart(context.sourceFile) !== pos) {
     return false;
   }
   const index = checker.getTypeAtLocation(node.argumentExpression).flags;
-  return (index & ts.TypeFlags.NumberLike) !== 0 && isLostBrandObject(context, node.expression);
+  return (index & TypeFlags.NumberLike) !== 0 && isLostBrandObject(context, node.expression);
 }

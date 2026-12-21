@@ -1,4 +1,4 @@
-import type { ts } from '../api/index.js';
+import type { SourceFile } from 'typescript/ast';
 import type { FuncDecl } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { TS_CODES } from '../codes.js';
@@ -9,7 +9,7 @@ import { isTaggedBase } from './state.js';
 function holdsTag(
   type: ShaderType | undefined,
   result: CompileTsSourceResult,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   seen = new Set<string>(),
 ): string | undefined {
   if (type === undefined) return undefined;
@@ -28,7 +28,7 @@ function holdsTag(
 const hostFacing = (f: FuncDecl): boolean => f.stage !== undefined || f.kernel === true;
 
 export function refuseTaggedHostLayouts(
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   result: CompileTsSourceResult,
 ): void {
   const places: { where: string; type: ShaderType | undefined }[] = [

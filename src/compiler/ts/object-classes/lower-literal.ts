@@ -1,4 +1,13 @@
-import { ts } from '../api/index.js';
+import { SyntaxKind } from 'typescript/ast';
+import type { Expression, ObjectLiteralExpression, SourceFile } from 'typescript/ast';
+import {
+  isGetAccessorDeclaration,
+  isIdentifier,
+  isMethodDeclaration,
+  isPropertyAssignment,
+  isSetAccessorDeclaration,
+  isShorthandPropertyAssignment,
+} from 'typescript/ast/is';
 import type { Expr, StructField } from '../../../core/ir/nodes.js';
 import { structT, u32T } from '../../../core/ir/types.js';
 import { irNameOf, type LoweringScope } from '../context.js';
@@ -18,21 +27,21 @@ import { literalClassName, wantLiteralClass, type LiteralCapture } from './regis
 
 interface LiteralField {
   readonly name: string;
-  readonly value: ts.Expression;
+  readonly value: Expression;
 }
 
 function fieldsOf(
-  node: ts.ObjectLiteralExpression,
-  sourceFile: ts.SourceFile,
+  node: ObjectLiteralExpression,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): LiteralField[] | undefined {
   const out: LiteralField[] = [];
   for (const prop of node.properties) {
-    if (ts.isMethodDeclaration(prop)) {
+    if (isMethodDeclaration(prop)) {
       if (
-        ts.isIdentifier(prop.name) &&
+        isIdentifier(prop.name) &&
         prop.asteriskToken === undefined &&
-        !prop.modifiers?.some((m) => m.kind === ts.SyntaxKind.AsyncKeyword)
+        !prop.modifiers?.some((m) => m.kind === SyntaxKind.AsyncKeyword)
       )
         continue;
       pushDiag(
@@ -44,8 +53,8 @@ function fieldsOf(
       );
       return undefined;
     }
-    if (ts.isGetAccessorDeclaration(prop) || ts.isSetAccessorDeclaration(prop)) {
-      if (ts.isIdentifier(prop.name)) continue;
+    if (isGetAccessorDeclaration(prop) || isSetAccessorDeclaration(prop)) {
+      if (isIdentifier(prop.name)) continue;
       pushDiag(
         diagnostics,
         sourceFile,
@@ -55,11 +64,11 @@ function fieldsOf(
       );
       return undefined;
     }
-    if (ts.isShorthandPropertyAssignment(prop) && prop.objectAssignmentInitializer === undefined) {
+    if (isShorthandPropertyAssignment(prop) && prop.objectAssignmentInitializer === undefined) {
       out.push({ name: prop.name.text, value: prop.name });
       continue;
     }
-    if (ts.isPropertyAssignment(prop) && ts.isIdentifier(prop.name)) {
+    if (isPropertyAssignment(prop) && isIdentifier(prop.name)) {
       out.push({ name: prop.name.text, value: prop.initializer });
       continue;
     }
@@ -77,8 +86,8 @@ function fieldsOf(
 }
 
 export function lowerLiteralClass(
-  node: ts.ObjectLiteralExpression,
-  sourceFile: ts.SourceFile,
+  node: ObjectLiteralExpression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {

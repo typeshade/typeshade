@@ -1,6 +1,6 @@
 // Verifies: Rule 7.6, Rule 8.25, Rule 12.7 (docs/language-design.md; traced in reqs/).
 import { describe, expect, it } from 'vitest';
-import { ts } from './api/index.js';
+import { parseSourceFile } from './program/source-file.js';
 import { compile } from './compile.js';
 import { emitGlslModule } from '../../core/backends/glsl.js';
 import { stageOf } from '../../core/ir/index.js';
@@ -17,7 +17,7 @@ interface Color { color: location<0, vec4>; }
 
 function compilerReads(body: string): string[] {
   const source = `"use typeshade";\n${body}`;
-  const sf = ts.createSourceFile('a.ts', source, ts.ScriptTarget.Latest, true);
+  const sf = parseSourceFile('a.ts', source);
   return compile(source)
     .diagnostics.filter((d) => d.code === 'TS8075')
     .map((d) => {
@@ -31,9 +31,7 @@ function typescriptReads(body: string): string[] {
   const host = ts.createCompilerHost({ strict: true, noEmit: true });
   const original = host.getSourceFile.bind(host);
   host.getSourceFile = (name, target, ...rest) =>
-    name === 'a.ts'
-      ? ts.createSourceFile(name, source, target, true)
-      : original(name, target, ...rest);
+    name === 'a.ts' ? parseSourceFile(name, source) : original(name, target, ...rest);
   const program = ts.createProgram(['a.ts'], { strict: true, noEmit: true }, host);
   const sf = program.getSourceFile('a.ts')!;
   return program

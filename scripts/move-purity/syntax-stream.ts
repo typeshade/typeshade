@@ -1,20 +1,22 @@
-import { ts } from '../../src/compiler/ts/api/index.js';
+import { SyntaxKind } from 'typescript/ast';
+import type { Node } from 'typescript/ast';
+import { parseSourceFile } from '../../src/compiler/ts/program/source-file.js';
 
 export interface SyntaxItem {
-  readonly kind: ts.SyntaxKind;
+  readonly kind: SyntaxKind;
   readonly depth: number;
   readonly text: string | undefined;
   readonly line: number;
   readonly start: number;
 }
 
-const isJSDocNode = (node: ts.Node): boolean =>
-  node.kind >= ts.SyntaxKind.FirstJSDocNode && node.kind <= ts.SyntaxKind.LastJSDocNode;
+const isJSDocNode = (node: Node): boolean =>
+  node.kind >= SyntaxKind.FirstJSDocNode && node.kind <= SyntaxKind.LastJSDocNode;
 
 export function syntaxStream(path: string, text: string): SyntaxItem[] {
-  const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true);
+  const source = parseSourceFile(path, text);
   const items: SyntaxItem[] = [];
-  const visit = (node: ts.Node, depth: number): void => {
+  const visit = (node: Node, depth: number): void => {
     if (isJSDocNode(node)) return;
     const children = node.getChildren(source);
     const start = node.getStart(source);

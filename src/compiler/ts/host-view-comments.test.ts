@@ -2,7 +2,9 @@
 
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { ts } from './api/index.js';
+import { ScriptTarget } from 'typescript/ast';
+import { ModuleKind, ModuleResolutionKind } from 'typescript/sync';
+import type { CompilerOptions } from 'typescript/sync';
 import { describe, expect, it } from 'vitest';
 import { bothHalves, bothTake } from '../../testing/both-halves.js';
 import { commentLines } from './host-docs.js';
@@ -300,12 +302,12 @@ export function twice(out: array<f32>, x: array<f32>) {
         `import { gather } from './m.shade.ts';\ngather(new Uint32Array(1), new Float32Array(1));\n`,
       ],
     ]);
-    const options: ts.CompilerOptions = {
+    const options: CompilerOptions = {
       strict: true,
       noEmit: true,
-      target: ts.ScriptTarget.ES2022,
-      module: ts.ModuleKind.ESNext,
-      moduleResolution: ts.ModuleResolutionKind.Bundler,
+      target: ScriptTarget.ES2022,
+      module: ModuleKind.ESNext,
+      moduleResolution: ModuleResolutionKind.Bundler,
       allowImportingTsExtensions: true,
       moduleSuffixes: ['.typeshade', ''],
       lib: ['lib.es2022.d.ts'],

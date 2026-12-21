@@ -1,5 +1,16 @@
 // Implements: Rule 7.10 (docs/language-design.md; traced in reqs/).
-import { ts } from '../api/index.js';
+import { SyntaxKind } from 'typescript/ast';
+import type {
+  BinaryExpression,
+  Expression,
+  ExpressionStatement,
+  Node,
+  NumericLiteral,
+  SourceFile,
+} from 'typescript/ast';
+import { createBinaryExpression, createToken } from 'typescript/ast/factory';
+import { withSourceRange } from '../synthesized-range.js';
+import { parseSourceFile } from '../program/source-file.js';
 import type { BinOp, Expr, Stmt } from '../../../core/ir/nodes.js';
 import { typeKey } from '../../../core/ir/types.js';
 import type { LoweringScope } from '../context.js';
@@ -12,48 +23,48 @@ import { unionOf } from './coerce.js';
 import { isUnion } from './registry.js';
 
 type ArithmeticToken =
-  | ts.SyntaxKind.PlusToken
-  | ts.SyntaxKind.MinusToken
-  | ts.SyntaxKind.AsteriskToken
-  | ts.SyntaxKind.SlashToken
-  | ts.SyntaxKind.PercentToken;
+  | SyntaxKind.PlusToken
+  | SyntaxKind.MinusToken
+  | SyntaxKind.AsteriskToken
+  | SyntaxKind.SlashToken
+  | SyntaxKind.PercentToken;
 
 const OPERATOR_TOKENS: Readonly<Record<string, ArithmeticToken>> = {
-  '+': ts.SyntaxKind.PlusToken,
-  '-': ts.SyntaxKind.MinusToken,
-  '*': ts.SyntaxKind.AsteriskToken,
-  '/': ts.SyntaxKind.SlashToken,
-  '%': ts.SyntaxKind.PercentToken,
+  '+': SyntaxKind.PlusToken,
+  '-': SyntaxKind.MinusToken,
+  '*': SyntaxKind.AsteriskToken,
+  '/': SyntaxKind.SlashToken,
+  '%': SyntaxKind.PercentToken,
 };
 
-const oneWritten = (): ts.NumericLiteral => {
-  const parsed = ts.createSourceFile('one.ts', '1', ts.ScriptTarget.Latest, true);
-  return (parsed.statements[0] as ts.ExpressionStatement).expression as ts.NumericLiteral;
+const oneWritten = (): NumericLiteral => {
+  const parsed = parseSourceFile('one.ts', '1');
+  return (parsed.statements[0] as ExpressionStatement).expression as NumericLiteral;
 };
 
 export const takesUnionCompound = (target: Expr, bop: BinOp): boolean =>
   isUnion(target.type) && OPERATOR_TOKENS[bop] !== undefined;
 
 function equivalentBinary(
-  site: ts.Node,
-  operatorAt: ts.Node,
-  left: ts.Expression,
+  site: Node,
+  operatorAt: Node,
+  left: Expression,
   bop: BinOp,
-  right: ts.Expression,
-): ts.BinaryExpression {
-  const token = ts.setTextRange(ts.factory.createToken(OPERATOR_TOKENS[bop]!), operatorAt);
-  const binary = ts.factory.createBinaryExpression(left, token, right);
-  return ts.setTextRange(binary, site);
+  right: Expression,
+): BinaryExpression {
+  const token = withSourceRange(createToken(OPERATOR_TOKENS[bop]!), operatorAt);
+  const binary = createBinaryExpression(left, token, right);
+  return withSourceRange(binary, site);
 }
 
 export function lowerUnionCompound(
-  site: ts.Expression,
-  operatorAt: ts.Node,
-  left: ts.Expression,
+  site: Expression,
+  operatorAt: Node,
+  left: Expression,
   bop: BinOp,
-  right: ts.Expression | undefined,
+  right: Expression | undefined,
   target: Expr,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Stmt | undefined {

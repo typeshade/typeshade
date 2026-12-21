@@ -6,7 +6,8 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { ts } from './api/index.js';
+import { ScriptTarget } from 'typescript/ast';
+import { ModuleKind, ModuleResolutionKind } from 'typescript/sync';
 import { hostFace } from './host-face.js';
 import { bothTake } from '../../testing/both-halves.js';
 import { tscDiagnostics } from '../../core/testing/tsc-diagnostics.js';
@@ -71,9 +72,9 @@ async function hostCodes(host: string): Promise<string[]> {
   const diagnostics = await tscDiagnostics([join(dir, 'app.ts')], {
     strict: true,
     noEmit: true,
-    target: ts.ScriptTarget.ES2022,
-    module: ts.ModuleKind.ESNext,
-    moduleResolution: ts.ModuleResolutionKind.Bundler,
+    target: ScriptTarget.ES2022,
+    module: ModuleKind.ESNext,
+    moduleResolution: ModuleResolutionKind.Bundler,
     allowImportingTsExtensions: true,
     moduleSuffixes: ['.typeshade', ''],
     lib: ['lib.es2022.d.ts', 'lib.dom.d.ts'],

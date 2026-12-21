@@ -1,4 +1,37 @@
-import { ts } from '../api/index.js';
+import { SyntaxKind } from 'typescript/ast';
+import type {
+  BinaryOperator,
+  Block,
+  CallExpression,
+  Expression,
+  Identifier,
+  Node,
+  NumericLiteral,
+  SignatureDeclaration,
+  SourceFile,
+  TypeNode,
+} from 'typescript/ast';
+import {
+  isArrayLiteralExpression,
+  isBinaryExpression,
+  isCallExpression,
+  isConditionalExpression,
+  isElementAccessExpression,
+  isExpression,
+  isForInStatement,
+  isForOfStatement,
+  isFunctionLike,
+  isIdentifier,
+  isNumericLiteral,
+  isObjectLiteralExpression,
+  isParenthesizedExpression,
+  isPrefixUnaryExpression,
+  isPropertyAssignment,
+  isReturnStatement,
+  isShorthandPropertyAssignment,
+  isSpreadElement,
+} from 'typescript/ast/is';
+import { createNumericLiteral } from 'typescript/ast/factory';
 import { hasNoWrittenResult, hasNoWrittenType } from '../written-annotation.js';
 
 type Scalar = 'f32' | 'i32' | 'u32';
@@ -12,14 +45,14 @@ export function scalarOfTypeText(text: string): Scalar | undefined {
   return undefined;
 }
 
-export function skipParenNodes(node: ts.Expression): ts.Expression {
-  return ts.isParenthesizedExpression(node) ? skipParenNodes(node.expression) : node;
+export function skipParenNodes(node: Expression): Expression {
+  return isParenthesizedExpression(node) ? skipParenNodes(node.expression) : node;
 }
 
-export function writtenNumber(node: ts.Expression): number | undefined {
+export function writtenNumber(node: Expression): number | undefined {
   const n = skipParenNodes(node);
-  if (ts.isNumericLiteral(n)) return Number(n.text);
-  if (ts.isPrefixUnaryExpression(n) && n.operator === ts.SyntaxKind.MinusToken) {
+  if (isNumericLiteral(n)) return Number(n.text);
+  if (isPrefixUnaryExpression(n) && n.operator === SyntaxKind.MinusToken) {
     const v = writtenNumber(n.operand);
     return v === undefined ? undefined : -v;
   }
@@ -28,213 +61,213 @@ export function writtenNumber(node: ts.Expression): number | undefined {
 
 export const isBigNumber = (v: number): boolean => v > 2147483647 && v <= 4294967295;
 
-export function constantTree(node: ts.Expression): boolean {
+export function constantTree(node: Expression): boolean {
   const n = skipParenNodes(node);
   if (writtenNumber(n) !== undefined) return true;
-  if (ts.isPrefixUnaryExpression(n)) return constantTree(n.operand);
-  return ts.isBinaryExpression(n) && constantTree(n.left) && constantTree(n.right);
+  if (isPrefixUnaryExpression(n)) return constantTree(n.operand);
+  return isBinaryExpression(n) && constantTree(n.left) && constantTree(n.right);
 }
 
-export function writtenBitTree(node: ts.Expression): boolean {
+export function writtenBitTree(node: Expression): boolean {
   const n = skipParenNodes(node);
-  const leaf = (e: ts.Expression): boolean => writtenNumber(e) !== undefined || writtenBitTree(e);
-  if (ts.isPrefixUnaryExpression(n)) {
+  const leaf = (e: Expression): boolean => writtenNumber(e) !== undefined || writtenBitTree(e);
+  if (isPrefixUnaryExpression(n)) {
     return (
-      (n.operator === ts.SyntaxKind.TildeToken && leaf(n.operand)) ||
-      (n.operator === ts.SyntaxKind.MinusToken && writtenBitTree(n.operand))
+      (n.operator === SyntaxKind.TildeToken && leaf(n.operand)) ||
+      (n.operator === SyntaxKind.MinusToken && writtenBitTree(n.operand))
     );
   }
-  if (!ts.isBinaryExpression(n)) return false;
+  if (!isBinaryExpression(n)) return false;
   const k = n.operatorToken.kind;
   const bit =
-    k === ts.SyntaxKind.BarToken ||
-    k === ts.SyntaxKind.AmpersandToken ||
-    k === ts.SyntaxKind.CaretToken ||
-    k === ts.SyntaxKind.LessThanLessThanToken ||
-    k === ts.SyntaxKind.GreaterThanGreaterThanToken;
+    k === SyntaxKind.BarToken ||
+    k === SyntaxKind.AmpersandToken ||
+    k === SyntaxKind.CaretToken ||
+    k === SyntaxKind.LessThanLessThanToken ||
+    k === SyntaxKind.GreaterThanGreaterThanToken;
   return bit && leaf(n.left) && leaf(n.right);
 }
 
-export function returnsOf(body: ts.Block): ts.Expression[] {
-  const returns: ts.Expression[] = [];
-  const walk = (x: ts.Node): void => {
-    if (ts.isReturnStatement(x) && x.expression !== undefined) returns.push(x.expression);
-    else if (!ts.isFunctionLike(x)) ts.forEachChild(x, walk);
+export function returnsOf(body: Block): Expression[] {
+  const returns: Expression[] = [];
+  const walk = (x: Node): void => {
+    if (isReturnStatement(x) && x.expression !== undefined) returns.push(x.expression);
+    else if (!isFunctionLike(x)) x.forEachChild(walk);
   };
-  ts.forEachChild(body, walk);
+  body.forEachChild(walk);
   return returns;
 }
 
-export const COMPOUND_BASE = new Map<ts.SyntaxKind, ts.BinaryOperator>([
-  [ts.SyntaxKind.PlusEqualsToken, ts.SyntaxKind.PlusToken],
-  [ts.SyntaxKind.MinusEqualsToken, ts.SyntaxKind.MinusToken],
-  [ts.SyntaxKind.AsteriskEqualsToken, ts.SyntaxKind.AsteriskToken],
-  [ts.SyntaxKind.BarEqualsToken, ts.SyntaxKind.BarToken],
-  [ts.SyntaxKind.AmpersandEqualsToken, ts.SyntaxKind.AmpersandToken],
-  [ts.SyntaxKind.CaretEqualsToken, ts.SyntaxKind.CaretToken],
-  [ts.SyntaxKind.LessThanLessThanEqualsToken, ts.SyntaxKind.LessThanLessThanToken],
+export const COMPOUND_BASE = new Map<SyntaxKind, BinaryOperator>([
+  [SyntaxKind.PlusEqualsToken, SyntaxKind.PlusToken],
+  [SyntaxKind.MinusEqualsToken, SyntaxKind.MinusToken],
+  [SyntaxKind.AsteriskEqualsToken, SyntaxKind.AsteriskToken],
+  [SyntaxKind.BarEqualsToken, SyntaxKind.BarToken],
+  [SyntaxKind.AmpersandEqualsToken, SyntaxKind.AmpersandToken],
+  [SyntaxKind.CaretEqualsToken, SyntaxKind.CaretToken],
+  [SyntaxKind.LessThanLessThanEqualsToken, SyntaxKind.LessThanLessThanToken],
 ]);
 
-export const ARITH: ReadonlySet<ts.SyntaxKind> = new Set([
-  ts.SyntaxKind.PlusToken,
-  ts.SyntaxKind.MinusToken,
-  ts.SyntaxKind.AsteriskToken,
-  ts.SyntaxKind.SlashToken,
-  ts.SyntaxKind.PercentToken,
+export const ARITH: ReadonlySet<SyntaxKind> = new Set([
+  SyntaxKind.PlusToken,
+  SyntaxKind.MinusToken,
+  SyntaxKind.AsteriskToken,
+  SyntaxKind.SlashToken,
+  SyntaxKind.PercentToken,
 ]);
 
-export const isShift = (k: ts.SyntaxKind): boolean =>
-  k === ts.SyntaxKind.LessThanLessThanToken || k === ts.SyntaxKind.GreaterThanGreaterThanToken;
+export const isShift = (k: SyntaxKind): boolean =>
+  k === SyntaxKind.LessThanLessThanToken || k === SyntaxKind.GreaterThanGreaterThanToken;
 
-export const BITWISE: ReadonlySet<ts.SyntaxKind> = new Set([
-  ts.SyntaxKind.AmpersandToken,
-  ts.SyntaxKind.BarToken,
-  ts.SyntaxKind.CaretToken,
-  ts.SyntaxKind.LessThanLessThanToken,
-  ts.SyntaxKind.GreaterThanGreaterThanToken,
+export const BITWISE: ReadonlySet<SyntaxKind> = new Set([
+  SyntaxKind.AmpersandToken,
+  SyntaxKind.BarToken,
+  SyntaxKind.CaretToken,
+  SyntaxKind.LessThanLessThanToken,
+  SyntaxKind.GreaterThanGreaterThanToken,
 ]);
 
-export function integerWrittenLiteral(node: ts.NumericLiteral): boolean {
+export function integerWrittenLiteral(node: NumericLiteral): boolean {
   const written = node.getText();
   return /^0[xXbBoO]/.test(written) || !/[.eE]/.test(written);
 }
 
-export function typeScriptBitOp(k: ts.SyntaxKind, x: number, y: number): number {
+export function typeScriptBitOp(k: SyntaxKind, x: number, y: number): number {
   switch (k) {
-    case ts.SyntaxKind.BarToken:
+    case SyntaxKind.BarToken:
       return x | y;
-    case ts.SyntaxKind.AmpersandToken:
+    case SyntaxKind.AmpersandToken:
       return x & y;
-    case ts.SyntaxKind.CaretToken:
+    case SyntaxKind.CaretToken:
       return x ^ y;
-    case ts.SyntaxKind.LessThanLessThanToken:
+    case SyntaxKind.LessThanLessThanToken:
       return x << (y & 31);
     default:
       return x >> (y & 31);
   }
 }
 
-const BIT_OPERATORS: ReadonlySet<ts.SyntaxKind> = new Set([
-  ts.SyntaxKind.BarToken,
-  ts.SyntaxKind.AmpersandToken,
-  ts.SyntaxKind.CaretToken,
-  ts.SyntaxKind.LessThanLessThanToken,
-  ts.SyntaxKind.GreaterThanGreaterThanToken,
-  ts.SyntaxKind.BarEqualsToken,
-  ts.SyntaxKind.AmpersandEqualsToken,
-  ts.SyntaxKind.CaretEqualsToken,
-  ts.SyntaxKind.LessThanLessThanEqualsToken,
-  ts.SyntaxKind.GreaterThanGreaterThanEqualsToken,
+const BIT_OPERATORS: ReadonlySet<SyntaxKind> = new Set([
+  SyntaxKind.BarToken,
+  SyntaxKind.AmpersandToken,
+  SyntaxKind.CaretToken,
+  SyntaxKind.LessThanLessThanToken,
+  SyntaxKind.GreaterThanGreaterThanToken,
+  SyntaxKind.BarEqualsToken,
+  SyntaxKind.AmpersandEqualsToken,
+  SyntaxKind.CaretEqualsToken,
+  SyntaxKind.LessThanLessThanEqualsToken,
+  SyntaxKind.GreaterThanGreaterThanEqualsToken,
 ]);
 
-export function bitOperands(n: ts.Node): ts.Expression[] {
-  if (ts.isBinaryExpression(n) && BIT_OPERATORS.has(n.operatorToken.kind)) {
+export function bitOperands(n: Node): Expression[] {
+  if (isBinaryExpression(n) && BIT_OPERATORS.has(n.operatorToken.kind)) {
     return [skipParenNodes(n.left), skipParenNodes(n.right)];
   }
-  if (ts.isPrefixUnaryExpression(n) && n.operator === ts.SyntaxKind.TildeToken) {
+  if (isPrefixUnaryExpression(n) && n.operator === SyntaxKind.TildeToken) {
     return [skipParenNodes(n.operand)];
   }
   return [];
 }
 
-export function isTreeSource(n: ts.Node, typed: (e: ts.Expression) => boolean): boolean {
-  if (ts.isNumericLiteral(n)) return isBigNumber(Number(n.text));
+export function isTreeSource(n: Node, typed: (e: Expression) => boolean): boolean {
+  if (isNumericLiteral(n)) return isBigNumber(Number(n.text));
   const operands = bitOperands(n);
   return operands.length > 0 && !operands.some(typed);
 }
 
 export function eachValueChild<T>(
-  node: ts.Node,
-  visit: (child: ts.Node) => T | undefined,
+  node: Node,
+  visit: (child: Node) => T | undefined,
 ): T | undefined {
-  if (ts.isElementAccessExpression(node)) return visit(node.expression);
-  if (ts.isConditionalExpression(node)) return visit(node.whenTrue) ?? visit(node.whenFalse);
+  if (isElementAccessExpression(node)) return visit(node.expression);
+  if (isConditionalExpression(node)) return visit(node.whenTrue) ?? visit(node.whenFalse);
   if (
-    ts.isCallExpression(node) &&
-    ts.isIdentifier(node.expression) &&
+    isCallExpression(node) &&
+    isIdentifier(node.expression) &&
     node.expression.text === 'select' &&
     node.arguments.length === 3
   ) {
     return visit(node.arguments[0]!) ?? visit(node.arguments[1]!);
   }
-  return ts.forEachChild(node, visit);
+  return node.forEachChild(visit);
 }
 
-const PATTERN_PARTS = (n: ts.Node): boolean =>
-  ts.isArrayLiteralExpression(n) ||
-  ts.isObjectLiteralExpression(n) ||
-  ts.isPropertyAssignment(n) ||
-  ts.isShorthandPropertyAssignment(n) ||
-  ts.isSpreadElement(n) ||
-  ts.isParenthesizedExpression(n);
+const PATTERN_PARTS = (n: Node): boolean =>
+  isArrayLiteralExpression(n) ||
+  isObjectLiteralExpression(n) ||
+  isPropertyAssignment(n) ||
+  isShorthandPropertyAssignment(n) ||
+  isSpreadElement(n) ||
+  isParenthesizedExpression(n);
 
-export function destructuringSource(target: ts.Node): ts.Expression | undefined {
+export function destructuringSource(target: Node): Expression | undefined {
   let n = target;
   while (PATTERN_PARTS(n.parent)) n = n.parent;
   if (n === target) return undefined;
   const p = n.parent;
-  if (ts.isBinaryExpression(p) && p.left === n) {
-    return p.operatorToken.kind === ts.SyntaxKind.EqualsToken ? p.right : undefined;
+  if (isBinaryExpression(p) && p.left === n) {
+    return p.operatorToken.kind === SyntaxKind.EqualsToken ? p.right : undefined;
   }
-  return (ts.isForOfStatement(p) || ts.isForInStatement(p)) && p.initializer === n
+  return (isForOfStatement(p) || isForInStatement(p)) && p.initializer === n
     ? p.expression
     : undefined;
 }
 
-export function containsPart(e: ts.Node, part: (e: ts.Expression) => boolean): boolean {
-  if (ts.isExpression(e) && part(e)) return true;
-  return ts.forEachChild(e, (c) => (containsPart(c, part) ? true : undefined)) === true;
+export function containsPart(e: Node, part: (e: Expression) => boolean): boolean {
+  if (isExpression(e) && part(e)) return true;
+  return e.forEachChild((c) => (containsPart(c, part) ? true : undefined)) === true;
 }
 
-const PEER_OPERATORS: ReadonlySet<ts.SyntaxKind> = new Set([
-  ...[ts.SyntaxKind.PlusToken, ts.SyntaxKind.MinusToken, ts.SyntaxKind.AsteriskToken],
-  ...[ts.SyntaxKind.BarToken, ts.SyntaxKind.AmpersandToken, ts.SyntaxKind.CaretToken],
-  ...[ts.SyntaxKind.LessThanToken, ts.SyntaxKind.LessThanEqualsToken],
-  ...[ts.SyntaxKind.GreaterThanToken, ts.SyntaxKind.GreaterThanEqualsToken],
-  ...[ts.SyntaxKind.EqualsEqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsEqualsToken],
+const PEER_OPERATORS: ReadonlySet<SyntaxKind> = new Set([
+  ...[SyntaxKind.PlusToken, SyntaxKind.MinusToken, SyntaxKind.AsteriskToken],
+  ...[SyntaxKind.BarToken, SyntaxKind.AmpersandToken, SyntaxKind.CaretToken],
+  ...[SyntaxKind.LessThanToken, SyntaxKind.LessThanEqualsToken],
+  ...[SyntaxKind.GreaterThanToken, SyntaxKind.GreaterThanEqualsToken],
+  ...[SyntaxKind.EqualsEqualsEqualsToken, SyntaxKind.ExclamationEqualsEqualsToken],
 ]);
 
-const JOINED_BOTH: ReadonlySet<ts.SyntaxKind> = new Set([
-  ...[ts.SyntaxKind.PlusToken, ts.SyntaxKind.MinusToken, ts.SyntaxKind.AsteriskToken],
-  ...[ts.SyntaxKind.SlashToken, ts.SyntaxKind.PercentToken],
-  ...[ts.SyntaxKind.BarToken, ts.SyntaxKind.AmpersandToken, ts.SyntaxKind.CaretToken],
+const JOINED_BOTH: ReadonlySet<SyntaxKind> = new Set([
+  ...[SyntaxKind.PlusToken, SyntaxKind.MinusToken, SyntaxKind.AsteriskToken],
+  ...[SyntaxKind.SlashToken, SyntaxKind.PercentToken],
+  ...[SyntaxKind.BarToken, SyntaxKind.AmpersandToken, SyntaxKind.CaretToken],
 ]);
 
-const JOINED_LEFT: ReadonlySet<ts.SyntaxKind> = new Set([
-  ts.SyntaxKind.LessThanLessThanToken,
-  ts.SyntaxKind.GreaterThanGreaterThanToken,
+const JOINED_LEFT: ReadonlySet<SyntaxKind> = new Set([
+  SyntaxKind.LessThanLessThanToken,
+  SyntaxKind.GreaterThanGreaterThanToken,
 ]);
 
-const STORE_OPERATORS: ReadonlySet<ts.SyntaxKind> = new Set([
-  ...[ts.SyntaxKind.EqualsToken, ts.SyntaxKind.PlusEqualsToken, ts.SyntaxKind.MinusEqualsToken],
-  ...[ts.SyntaxKind.AsteriskEqualsToken, ts.SyntaxKind.BarEqualsToken],
-  ...[ts.SyntaxKind.AmpersandEqualsToken, ts.SyntaxKind.CaretEqualsToken],
+const STORE_OPERATORS: ReadonlySet<SyntaxKind> = new Set([
+  ...[SyntaxKind.EqualsToken, SyntaxKind.PlusEqualsToken, SyntaxKind.MinusEqualsToken],
+  ...[SyntaxKind.AsteriskEqualsToken, SyntaxKind.BarEqualsToken],
+  ...[SyntaxKind.AmpersandEqualsToken, SyntaxKind.CaretEqualsToken],
 ]);
 
-function isSelectCall(n: ts.Node): n is ts.CallExpression {
+function isSelectCall(n: Node): n is CallExpression {
   return (
-    ts.isCallExpression(n) &&
-    ts.isIdentifier(n.expression) &&
+    isCallExpression(n) &&
+    isIdentifier(n.expression) &&
     n.expression.text === 'select' &&
     n.arguments.length === 3
   );
 }
 
-function joinedIdentifiers(e: ts.Expression): ts.Identifier[] {
+function joinedIdentifiers(e: Expression): Identifier[] {
   const n = skipParenNodes(e);
-  if (ts.isIdentifier(n)) return [n];
+  if (isIdentifier(n)) return [n];
   if (
-    ts.isPrefixUnaryExpression(n) &&
-    (n.operator === ts.SyntaxKind.MinusToken || n.operator === ts.SyntaxKind.TildeToken)
+    isPrefixUnaryExpression(n) &&
+    (n.operator === SyntaxKind.MinusToken || n.operator === SyntaxKind.TildeToken)
   ) {
     return joinedIdentifiers(n.operand);
   }
-  if (ts.isBinaryExpression(n)) {
+  if (isBinaryExpression(n)) {
     const k = n.operatorToken.kind;
     if (JOINED_LEFT.has(k)) return joinedIdentifiers(n.left);
     return JOINED_BOTH.has(k) ? [...joinedIdentifiers(n.left), ...joinedIdentifiers(n.right)] : [];
   }
-  if (ts.isConditionalExpression(n)) {
+  if (isConditionalExpression(n)) {
     return [...joinedIdentifiers(n.whenTrue), ...joinedIdentifiers(n.whenFalse)];
   }
   return isSelectCall(n)
@@ -242,18 +275,18 @@ function joinedIdentifiers(e: ts.Expression): ts.Identifier[] {
     : [];
 }
 
-export function peerOperands(n: ts.Node): (readonly [ts.Identifier, ts.Expression])[] {
-  if (ts.isBinaryExpression(n) && STORE_OPERATORS.has(n.operatorToken.kind)) {
+export function peerOperands(n: Node): (readonly [Identifier, Expression])[] {
+  if (isBinaryExpression(n) && STORE_OPERATORS.has(n.operatorToken.kind)) {
     const target = skipParenNodes(n.left);
-    if (!ts.isIdentifier(target)) return [];
+    if (!isIdentifier(target)) return [];
     return joinedIdentifiers(n.right)
       .filter((id) => id.text !== target.text)
       .map((id) => [id, target] as const);
   }
-  let sides: readonly [ts.Expression, ts.Expression] | undefined;
-  if (ts.isBinaryExpression(n) && PEER_OPERATORS.has(n.operatorToken.kind)) {
+  let sides: readonly [Expression, Expression] | undefined;
+  if (isBinaryExpression(n) && PEER_OPERATORS.has(n.operatorToken.kind)) {
     sides = [n.left, n.right];
-  } else if (ts.isConditionalExpression(n)) {
+  } else if (isConditionalExpression(n)) {
     sides = [n.whenTrue, n.whenFalse];
   } else if (isSelectCall(n)) {
     sides = [n.arguments[0]!, n.arguments[1]!];
@@ -261,15 +294,15 @@ export function peerOperands(n: ts.Node): (readonly [ts.Identifier, ts.Expressio
   if (sides === undefined) return [];
   const [l, r] = [skipParenNodes(sides[0]), skipParenNodes(sides[1])];
   return [
-    ...(ts.isNumericLiteral(r) ? [] : joinedIdentifiers(l).map((id) => [id, r] as const)),
-    ...(ts.isNumericLiteral(l) ? [] : joinedIdentifiers(r).map((id) => [id, l] as const)),
+    ...(isNumericLiteral(r) ? [] : joinedIdentifiers(l).map((id) => [id, r] as const)),
+    ...(isNumericLiteral(l) ? [] : joinedIdentifiers(r).map((id) => [id, l] as const)),
   ];
 }
 
-export function isBitwise(node: ts.Node): boolean {
+export function isBitwise(node: Node): boolean {
   return (
-    (ts.isBinaryExpression(node) && BITWISE.has(node.operatorToken.kind)) ||
-    (ts.isPrefixUnaryExpression(node) && node.operator === ts.SyntaxKind.TildeToken)
+    (isBinaryExpression(node) && BITWISE.has(node.operatorToken.kind)) ||
+    (isPrefixUnaryExpression(node) && node.operator === SyntaxKind.TildeToken)
   );
 }
 
@@ -280,19 +313,19 @@ export function wrapList(subjects: readonly string[]): string {
 }
 
 export function maskValue(
-  node: ts.Expression,
-  constantOf: (id: ts.Identifier) => readonly [ts.Expression, boolean] | undefined,
+  node: Expression,
+  constantOf: (id: Identifier) => readonly [Expression, boolean] | undefined,
   declared = false,
 ): number | undefined {
   const n = skipParenNodes(node);
-  const constant = ts.isIdentifier(n) ? constantOf(n) : undefined;
+  const constant = isIdentifier(n) ? constantOf(n) : undefined;
   if (constant !== undefined) return maskValue(constant[0], constantOf, constant[1]);
-  const call = ts.isCallExpression(n) && /^[iu]32$/.test(n.expression.getText()) ? n : undefined;
+  const call = isCallExpression(n) && /^[iu]32$/.test(n.expression.getText()) ? n : undefined;
   const v = declared ? writtenNumber(n) : call && writtenNumber(call.arguments[0]!);
   return v !== undefined && Number.isInteger(v) && v >= 0 && v <= 0x7fffffff ? v : undefined;
 }
 
-export const ONE = ts.factory.createNumericLiteral(1);
+export const ONE = createNumericLiteral(1);
 export const COUNTING_BUILTINS = new Set([
   'countOneBits',
   'countLeadingZeros',
@@ -300,47 +333,47 @@ export const COUNTING_BUILTINS = new Set([
 ]);
 
 export function constantValue(
-  node: ts.Expression,
-  initializerOf: (id: ts.Identifier) => ts.Expression | undefined,
+  node: Expression,
+  initializerOf: (id: Identifier) => Expression | undefined,
   depth = 0,
 ): number | undefined {
   const n = skipParenNodes(node);
   if (depth > 32) return undefined;
   const v = writtenNumber(n);
   if (v !== undefined) return v;
-  if (ts.isIdentifier(n)) {
+  if (isIdentifier(n)) {
     const init = initializerOf(n);
     return init === undefined ? undefined : constantValue(init, initializerOf, depth + 1);
   }
-  if (ts.isPrefixUnaryExpression(n)) {
+  if (isPrefixUnaryExpression(n)) {
     const x = constantValue(n.operand, initializerOf, depth + 1);
     if (x === undefined) return undefined;
-    return n.operator === ts.SyntaxKind.MinusToken
+    return n.operator === SyntaxKind.MinusToken
       ? -x
-      : n.operator === ts.SyntaxKind.TildeToken
+      : n.operator === SyntaxKind.TildeToken
         ? ~x
         : undefined;
   }
-  if (!ts.isBinaryExpression(n)) return undefined;
+  if (!isBinaryExpression(n)) return undefined;
   const a = constantValue(n.left, initializerOf, depth + 1);
   const b = constantValue(n.right, initializerOf, depth + 1);
   if (a === undefined || b === undefined) return undefined;
   switch (n.operatorToken.kind) {
-    case ts.SyntaxKind.PlusToken:
+    case SyntaxKind.PlusToken:
       return a + b;
-    case ts.SyntaxKind.MinusToken:
+    case SyntaxKind.MinusToken:
       return a - b;
-    case ts.SyntaxKind.AsteriskToken:
+    case SyntaxKind.AsteriskToken:
       return a * b;
-    case ts.SyntaxKind.BarToken:
+    case SyntaxKind.BarToken:
       return a | b;
-    case ts.SyntaxKind.AmpersandToken:
+    case SyntaxKind.AmpersandToken:
       return a & b;
-    case ts.SyntaxKind.CaretToken:
+    case SyntaxKind.CaretToken:
       return a ^ b;
-    case ts.SyntaxKind.LessThanLessThanToken:
+    case SyntaxKind.LessThanLessThanToken:
       return a << (b & 31);
-    case ts.SyntaxKind.GreaterThanGreaterThanToken:
+    case SyntaxKind.GreaterThanGreaterThanToken:
       return a >> (b & 31);
     default:
       return undefined;
@@ -348,13 +381,13 @@ export function constantValue(
 }
 
 export function reachedBy(
-  entries: readonly (readonly [ts.Node, readonly ts.Expression[]])[],
-  reads: (id: ts.Identifier, reached: ReadonlySet<ts.Node>) => boolean,
-): Set<ts.Node> {
-  const reached = new Set<ts.Node>();
-  const holds = (e: ts.Node): boolean =>
-    (ts.isNumericLiteral(e) && isBigNumber(Number(e.text))) ||
-    (ts.isIdentifier(e) && reads(e, reached)) ||
+  entries: readonly (readonly [Node, readonly Expression[]])[],
+  reads: (id: Identifier, reached: ReadonlySet<Node>) => boolean,
+): Set<Node> {
+  const reached = new Set<Node>();
+  const holds = (e: Node): boolean =>
+    (isNumericLiteral(e) && isBigNumber(Number(e.text))) ||
+    (isIdentifier(e) && reads(e, reached)) ||
     eachValueChild(e, (c) => (holds(c) ? true : undefined)) === true;
   for (let more = true; more;) {
     more = false;
@@ -365,21 +398,21 @@ export function reachedBy(
   return reached;
 }
 
-export function i32Argument(arg: ts.Expression): ts.Expression | undefined {
+export function i32Argument(arg: Expression): Expression | undefined {
   const n = skipParenNodes(arg);
-  return ts.isCallExpression(n) && n.expression.getText() === 'i32' ? n.arguments[0] : undefined;
+  return isCallExpression(n) && n.expression.getText() === 'i32' ? n.arguments[0] : undefined;
 }
 
 export function writtenTypeText(
-  decl: { readonly type?: ts.TypeNode; readonly name: ts.Node },
-  sourceFile: ts.SourceFile,
+  decl: { readonly type?: TypeNode; readonly name: Node },
+  sourceFile: SourceFile,
 ): string | undefined {
   return hasNoWrittenType(decl, sourceFile) ? undefined : decl.type!.getText(sourceFile);
 }
 
 export function writtenResultText(
-  fn: ts.SignatureDeclaration,
-  sourceFile: ts.SourceFile,
+  fn: SignatureDeclaration,
+  sourceFile: SourceFile,
 ): string | undefined {
   return hasNoWrittenResult(fn, sourceFile) ? undefined : fn.type!.getText(sourceFile);
 }

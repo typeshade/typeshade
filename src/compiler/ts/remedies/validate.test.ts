@@ -1,12 +1,11 @@
-import { ts } from '../api/index.js';
+import { parseSourceFile } from '../program/source-file.js';
 import { describe, expect, it, vi } from 'vitest';
 import type { TsCompilerDiagnostic } from '../source-file.js';
 import { TS_CODES } from '../codes.js';
 import type { BatchItem, SourceChange } from './contracts.js';
 import { checkedEditCompiles, checkModuleEdits, compilingCheckedEdit } from './validate.js';
 
-const source = (name: string, text: string) =>
-  ts.createSourceFile(name, text, ts.ScriptTarget.Latest, true);
+const source = (name: string, text: string) => parseSourceFile(name, text);
 
 function item(change: SourceChange): BatchItem {
   return {

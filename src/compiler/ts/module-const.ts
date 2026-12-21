@@ -8,7 +8,28 @@ import {
   recordModuleAbstractConst,
 } from './abstract-const.js';
 import { logicalTypeKey as typeKey } from './optional.js';
-import { ts } from './api/index.js';
+import { SyntaxKind } from 'typescript/ast';
+import type {
+  CallExpression,
+  EnumDeclaration,
+  Identifier,
+  NewExpression,
+  PropertyDeclaration,
+  SourceFile,
+  Statement,
+  VariableDeclaration,
+} from 'typescript/ast';
+import {
+  isClassDeclaration,
+  isClassLikeDeclaration,
+  isEnumDeclaration,
+  isIdentifier,
+  isNewExpression,
+  isPrivateIdentifier,
+  isPropertyDeclaration,
+  isStringLiteralLikeNode,
+  isVariableDeclaration,
+} from 'typescript/ast/is';
 import { isValueExprType } from './module-const/value-expr-type.js';
 import { isStageCall } from './stage-call.js';
 import type { ConstDecl, Expr, StructDecl } from '../../core/ir/nodes.js';
@@ -66,27 +87,27 @@ import {
 import { staticConstName } from './static-const-name.js';
 
 const constantShown = (
-  decl: ts.VariableDeclaration | ts.PropertyDeclaration,
-  sourceFile: ts.SourceFile,
+  decl: VariableDeclaration | PropertyDeclaration,
+  sourceFile: SourceFile,
 ): string =>
-  `${ts.isPropertyDeclaration(decl) ? 'Static field' : 'Module const'} ` +
+  `${isPropertyDeclaration(decl) ? 'Static field' : 'Module const'} ` +
   `"${writtenModuleName(decl, sourceFile)}"`;
 
 function declaredCallMessage(
-  decl: ts.VariableDeclaration | ts.PropertyDeclaration,
-  call: ts.CallExpression | ts.NewExpression,
-  sourceFile: ts.SourceFile,
+  decl: VariableDeclaration | PropertyDeclaration,
+  call: CallExpression | NewExpression,
+  sourceFile: SourceFile,
 ): string {
   const root = call.expression;
-  const declared = ts.isIdentifier(root) ? declarationOf(root) : undefined;
+  const declared = isIdentifier(root) ? declarationOf(root) : undefined;
   const imported =
-    ts.isIdentifier(root) &&
+    isIdentifier(root) &&
     (declared === undefined ? importsName(sourceFile, root.text) : !sameFile(declared, decl));
-  const what = `${ts.isNewExpression(call) ? 'builds a class' : 'calls a function'} this file ${
+  const what = `${isNewExpression(call) ? 'builds a class' : 'calls a function'} this file ${
     imported ? 'imports' : 'declares'
   }`;
   const text = writtenText(call);
-  const kind = ts.isPropertyDeclaration(decl)
+  const kind = isPropertyDeclaration(decl)
     ? 'A static field no code writes is a module constant, folded'
     : 'A module constant is folded';
   return (
@@ -96,14 +117,14 @@ function declaredCallMessage(
 }
 
 function collectEnum(
-  stmt: ts.EnumDeclaration,
-  sourceFile: ts.SourceFile,
+  stmt: EnumDeclaration,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
   out: ConstDecl[],
 ): void {
   const owner = stmt.name.text;
-  if (stmt.modifiers?.some((m) => m.kind === ts.SyntaxKind.DeclareKeyword)) {
+  if (stmt.modifiers?.some((m) => m.kind === SyntaxKind.DeclareKeyword)) {
     diagnostics.push(
       makeDiagnostic(
         sourceFile,
@@ -117,7 +138,7 @@ function collectEnum(
   let next = 0;
   const seen = new Map<string, number>();
   for (const member of stmt.members) {
-    if (!ts.isIdentifier(member.name)) {
+    if (!isIdentifier(member.name)) {
       diagnostics.push(
         makeDiagnostic(
           sourceFile,
@@ -132,7 +153,7 @@ function collectEnum(
     const name = staticConstName(owner, member.name.text);
     let value = next;
     if (member.initializer !== undefined) {
-      if (ts.isStringLiteralLike(member.initializer)) {
+      if (isStringLiteralLikeNode(member.initializer)) {
         diagnostics.push(
           makeDiagnostic(
             sourceFile,
@@ -211,7 +232,7 @@ function collectEnum(
 }
 
 export function collectModuleConsts(
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
   symbols?: DeclaredSymbolSink,
   structs: readonly StructDecl[] = [],
@@ -221,16 +242,16 @@ export function collectModuleConsts(
   scope.markModuleScope('constant');
   const out: ConstDecl[] = [];
   const valueExprs = new Map<string, Expr>();
-  const sites: { stmt: ts.Statement; prefix: string }[] = [];
+  const sites: { stmt: Statement; prefix: string }[] = [];
   eachNamespaceStatement(sourceFile.statements, sourceFile, [], (stmt, prefix) => {
     sites.push({ stmt, prefix });
   });
   for (const { stmt, prefix } of sites) {
-    if (ts.isClassDeclaration(stmt) && stmt.name) {
+    if (isClassDeclaration(stmt) && stmt.name) {
       const written = writtenStaticFields(sourceFile);
       const shadowed = shadowedStaticFields(stmt);
       for (const member of stmt.members) {
-        if (!ts.isPropertyDeclaration(member) || !isStaticMember(member)) continue;
+        if (!isPropertyDeclaration(member) || !isStaticMember(member)) continue;
         if (holdsFunction(member)) continue;
         if (shadowed.has(member)) continue;
         const name = writtenMemberName(member.name);
@@ -269,17 +290,17 @@ export function collectModuleConsts(
       }
       continue;
     }
-    if (ts.isEnumDeclaration(stmt)) {
+    if (isEnumDeclaration(stmt)) {
       collectEnum(stmt, sourceFile, scope, diagnostics, out);
       continue;
     }
     if (!isTopLevelConst(stmt)) continue;
-    if (stmt.modifiers?.some((m) => m.kind === ts.SyntaxKind.DeclareKeyword)) continue;
+    if (stmt.modifiers?.some((m) => m.kind === SyntaxKind.DeclareKeyword)) continue;
     for (const decl of stmt.declarationList.declarations) {
       if (isOverrideType(decl.type)) continue;
       const overMath = mathDeclarationOf(decl, sourceFile);
       if (overMath !== undefined) {
-        const exported = stmt.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword);
+        const exported = stmt.modifiers?.some((m) => m.kind === SyntaxKind.ExportKeyword);
         if (exported && overMath.refusals.length === 0) {
           diagnostics.push(
             makeDiagnostic(
@@ -311,7 +332,7 @@ export function collectModuleConsts(
         scope,
         diagnostics,
         valueExprs,
-        prefix === '' || !ts.isIdentifier(decl.name)
+        prefix === '' || !isIdentifier(decl.name)
           ? undefined
           : namespaceMemberName(prefix, decl.name.text),
       );
@@ -328,7 +349,7 @@ function valueExprConst(
   decl: ConstSite,
   init: Expr,
   annotated: ShaderType | undefined,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
   valueExprs: ReadonlyMap<string, Expr>,
@@ -385,17 +406,17 @@ function valueExprConst(
   return { name, type, wgslValue: 0, cpuValue: type.kind === 'scalar' ? NaN : 0, valueExpr: init };
 }
 
-type ConstSite = ts.VariableDeclaration | ts.PropertyDeclaration;
+type ConstSite = VariableDeclaration | PropertyDeclaration;
 
 function lowerOne(
   decl: ConstSite,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
   valueExprs: ReadonlyMap<string, Expr>,
   irName?: string,
 ): ConstDecl | undefined {
-  if (!ts.isIdentifier(decl.name) && !(ts.isPrivateIdentifier(decl.name) && irName !== undefined)) {
+  if (!isIdentifier(decl.name) && !(isPrivateIdentifier(decl.name) && irName !== undefined)) {
     diagnostics.push(
       makeDiagnostic(
         sourceFile,
@@ -406,7 +427,7 @@ function lowerOne(
     );
     return undefined;
   }
-  const name = irName ?? (decl.name as ts.Identifier).text;
+  const name = irName ?? (decl.name as Identifier).text;
   if (scope.hasInCurrent(name)) {
     diagnostics.push(
       makeDiagnostic(
@@ -529,7 +550,7 @@ function lowerOne(
     pendingKindlessRefusal(init) === 'quotient' &&
     annotated === undefined &&
     typeKey(init.type) === 'f32' &&
-    ts.isVariableDeclaration(decl) &&
+    isVariableDeclaration(decl) &&
     exportedConstant(decl);
   if (pendingKindlessRefusal(init) !== undefined && !exportedQuotient) {
     refusedDeclarationsOf(scope.calleeTable()).add(name);
@@ -667,12 +688,12 @@ function lowerOne(
   const abstract =
     hasNoWrittenType(decl, sourceFile) && k === 'f32'
       ? abstractConstFor(
-          ts.isPropertyDeclaration(decl) && ts.isClassLike(decl.parent) && decl.parent.name
+          isPropertyDeclaration(decl) && isClassLikeDeclaration(decl.parent) && decl.parent.name
             ? `${decl.parent.name.text}.${decl.name.getText(sourceFile).replace(/^#/, '')}`
             : decl.name.getText(sourceFile),
           decl.name,
           decl.initializer,
-          ts.isPropertyDeclaration(decl) ? 'static' : 'const',
+          isPropertyDeclaration(decl) ? 'static' : 'const',
         )
       : undefined;
   if (abstract !== undefined) recordModuleAbstractConst(sourceFile, name, abstract);

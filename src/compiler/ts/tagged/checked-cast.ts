@@ -1,4 +1,4 @@
-import type { ts } from '../api/index.js';
+import type { Expression, SourceFile } from 'typescript/ast';
 import type { Expr } from '../../../core/ir/nodes.js';
 import { boolT, u32T, voidT } from '../../../core/ir/types.js';
 import { CHECK_FN, checkLabels } from '../../../core/check-message.js';
@@ -26,8 +26,8 @@ export function lowerCheckedCast(
   value: Expr,
   base: string,
   cls: string,
-  node: ts.Expression,
-  sourceFile: ts.SourceFile,
+  node: Expression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
 ): Expr | undefined {
   const names = hierarchyOf(base, scope.classOrigins());
@@ -78,8 +78,8 @@ export function lowerClaimedDowncast(
   keyword: 'as' | 'satisfies',
   lowered: Expr,
   claimed: ShaderType,
-  node: ts.Expression,
-  sourceFile: ts.SourceFile,
+  node: Expression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
 ): Expr | undefined {
   if (keyword !== 'as' || claimed.kind !== 'struct' || lowered.type.kind !== 'struct')

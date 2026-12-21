@@ -1,7 +1,8 @@
-import { ts } from '../api/index.js';
+import type { PropertyName } from 'typescript/ast';
+import { isIdentifier, isPrivateIdentifier } from 'typescript/ast/is';
 
-export function writtenMemberName(name: ts.PropertyName): string | undefined {
-  if (ts.isIdentifier(name) || ts.isPrivateIdentifier(name)) return name.text;
+export function writtenMemberName(name: PropertyName): string | undefined {
+  if (isIdentifier(name) || isPrivateIdentifier(name)) return name.text;
   return undefined;
 }
 

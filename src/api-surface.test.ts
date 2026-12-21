@@ -68,7 +68,17 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ts } from './compiler/ts/api/index.js';
+import { ScriptTarget } from 'typescript/ast';
+import { isConditionalTypeNode, isTypeAliasDeclaration } from 'typescript/ast/is';
+import {
+  ModuleKind,
+  ModuleResolutionKind,
+  SymbolFlags,
+  TypeFlags,
+  TypeFormatFlags,
+} from 'typescript/sync';
+import type { CompilerOptions, Symbol, Type } from 'typescript/sync';
+import { parseSourceFile } from './compiler/ts/program/source-file.js';
 import { API_SUBPATHS } from './api-subpaths.js';
 import { parseProposal } from '../scripts/changes.js';
 
@@ -125,10 +135,10 @@ const entryFile = (sub: string): string => {
   const file = typeof target === 'string' ? target : target.default;
   return join(PKG, file.replace(/^\.\//, ''));
 };
-const READER_OPTIONS: ts.CompilerOptions = {
-  target: ts.ScriptTarget.ES2022,
-  module: ts.ModuleKind.ESNext,
-  moduleResolution: ts.ModuleResolutionKind.Bundler,
+const READER_OPTIONS: CompilerOptions = {
+  target: ScriptTarget.ES2022,
+  module: ModuleKind.ESNext,
+  moduleResolution: ModuleResolutionKind.Bundler,
   noEmit: true,
   skipLibCheck: true,
   // TypeScript 6.0 made `strict` default to true, and the compiler API follows: a member
@@ -159,7 +169,7 @@ const readerHost = ts.createCompilerHost(READER_OPTIONS);
 const readSourceFile = readerHost.getSourceFile.bind(readerHost);
 readerHost.getSourceFile = (fileName, languageVersionOrOptions, onError, shouldCreateNew) =>
   fileName === PROBE_FILE
-    ? ts.createSourceFile(fileName, PROBE_SOURCE, languageVersionOrOptions)
+    ? parseSourceFile(fileName, PROBE_SOURCE)
     : readSourceFile(fileName, languageVersionOrOptions, onError, shouldCreateNew);
 const program = ts.createProgram(
   [...API_SUBPATHS.map(entryFile), PROBE_FILE],
@@ -167,13 +177,13 @@ const program = ts.createProgram(
   readerHost,
 );
 const checker = program.getTypeChecker();
-const FORMAT = ts.TypeFormatFlags.NoTruncation;
+const FORMAT = TypeFormatFlags.NoTruncation;
 /** For a DECLARED type. `InTypeAlias` tells the printer it is printing the alias's own
  *  right-hand side, so it spells the type out instead of echoing the alias name. Without it
  *  34 aliases rendered as themselves — `DeclarableCapability  type  DeclarableCapability` —
  *  which is a stable, diffable line carrying no information at all, on exactly the types
  *  (`Capability`, `DeclarableCapability`) whose admitted members are the contract. */
-const FORMAT_DECLARED = FORMAT | ts.TypeFormatFlags.InTypeAlias;
+const FORMAT_DECLARED = FORMAT | TypeFormatFlags.InTypeAlias;
 
 interface Export {
   /** The name as a consumer imports it. */
@@ -186,14 +196,14 @@ interface Export {
 }
 
 /** Order matters: a class is also a value, and an enum is also a variable. */
-function kindOf(sym: ts.Symbol): string {
+function kindOf(sym: Symbol): string {
   const f = sym.getFlags();
-  if (f & ts.SymbolFlags.Class) return 'class';
-  if (f & ts.SymbolFlags.Interface) return 'interface';
-  if (f & ts.SymbolFlags.TypeAlias) return 'type';
-  if (f & ts.SymbolFlags.Enum) return 'enum';
-  if (f & ts.SymbolFlags.Function) return 'function';
-  if (f & ts.SymbolFlags.Variable) return 'const';
+  if (f & SymbolFlags.Class) return 'class';
+  if (f & SymbolFlags.Interface) return 'interface';
+  if (f & SymbolFlags.TypeAlias) return 'type';
+  if (f & SymbolFlags.Enum) return 'enum';
+  if (f & SymbolFlags.Function) return 'function';
+  if (f & SymbolFlags.Variable) return 'const';
   return 'value';
 }
 
@@ -202,7 +212,7 @@ function kindOf(sym: ts.Symbol): string {
  *  Rendered as `[ASSEMBLED_AS]` it is both the source spelling and version-stable. */
 const memberName = (name: string): string => name.replace(/^__@(.+)@\d+$/, '[$1]');
 
-function memberText(prop: ts.Symbol): string {
+function memberText(prop: Symbol): string {
   const decl = prop.valueDeclaration ?? prop.getDeclarations()?.[0];
   const type =
     decl === undefined
@@ -210,7 +220,7 @@ function memberText(prop: ts.Symbol): string {
       : typeText(checker.getTypeOfSymbolAtLocation(prop, decl), FORMAT);
   // The `?` is load-bearing: X-GIS #1670 made `Reflection.requiredFeatures` REQUIRED, which broke
   // every hand-built literal. That change is invisible in a name-only snapshot.
-  const optional = prop.getFlags() & ts.SymbolFlags.Optional ? '?' : '';
+  const optional = prop.getFlags() & SymbolFlags.Optional ? '?' : '';
   return `${memberName(prop.getName())}${optional}: ${type}`;
 }
 
@@ -260,14 +270,8 @@ function balanced(s: string): boolean {
  *  member that TypeScript put in parentheses, and in the type parameters of a signature. */
 function isConditionalType(printed: string): boolean {
   if (!printed.includes(' extends ') || !printed.includes(' ? ')) return false;
-  const [alias] = ts.createSourceFile(
-    'printed.ts',
-    `type T = ${printed};`,
-    ts.ScriptTarget.ES2022,
-  ).statements;
-  return (
-    alias !== undefined && ts.isTypeAliasDeclaration(alias) && ts.isConditionalTypeNode(alias.type)
-  );
+  const [alias] = parseSourceFile('printed.ts', `type T = ${printed};`).statements;
+  return alias !== undefined && isTypeAliasDeclaration(alias) && isConditionalTypeNode(alias.type);
 }
 
 /** The members of a printed form that is a ` | ` join to sort, and `undefined` for any other
@@ -320,7 +324,7 @@ function unionMembers(printed: string): string[] | undefined {
  *  type rather than post-processed as text, which is a different change. The measured effect
  *  of this one is what #61 asked for: adding or removing a subpath now moves only that
  *  subpath's own rows, where before it re-spelled `TypeshadeSymbolKind`. */
-function typeText(type: ts.Type, format: ts.TypeFormatFlags): string {
+function typeText(type: Type, format: TypeFormatFlags): string {
   // TypeScript 5.7 made the typed arrays generic and prints their default type argument,
   // `Uint8Array<ArrayBufferLike>`, where 5.6 printed `Uint8Array`. The default says nothing the
   // name does not, so it is dropped, and one snapshot reads the same on every TypeScript CI
@@ -332,11 +336,11 @@ function typeText(type: ts.Type, format: ts.TypeFormatFlags): string {
   return parts === undefined ? printed : [...parts].sort().join(' | ');
 }
 
-function shapeOf(sym: ts.Symbol): string {
+function shapeOf(sym: Symbol): string {
   const f = sym.getFlags();
-  if (f & (ts.SymbolFlags.Interface | ts.SymbolFlags.TypeAlias | ts.SymbolFlags.Class)) {
+  if (f & (SymbolFlags.Interface | SymbolFlags.TypeAlias | SymbolFlags.Class)) {
     const declared = checker.getDeclaredTypeOfSymbol(sym);
-    if (declared.flags & ts.TypeFlags.Object) {
+    if (declared.flags & TypeFlags.Object) {
       const props = checker.getPropertiesOfType(declared);
       if (props.length > 0) return `{ ${props.map(memberText).sort().join('; ')} }`;
     }
@@ -358,7 +362,7 @@ function exportsOfFile(file: string): readonly Export[] {
     .getExportsOfModule(mod)
     .map((sym) => {
       let target = sym;
-      if (sym.flags & ts.SymbolFlags.Alias) {
+      if (sym.flags & SymbolFlags.Alias) {
         try {
           target = checker.getAliasedSymbol(sym);
         } catch {

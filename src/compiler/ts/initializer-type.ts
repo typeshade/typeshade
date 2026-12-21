@@ -1,26 +1,35 @@
-import { ts } from './api/index.js';
+import { SyntaxKind } from 'typescript/ast';
+import type { Expression, SourceFile } from 'typescript/ast';
+import {
+  isCallExpression,
+  isIdentifier,
+  isNewExpression,
+  isNumericLiteral,
+  isParenthesizedExpression,
+  isPrefixUnaryExpression,
+} from 'typescript/ast/is';
 import { boolT, f32T, structT } from '../../core/ir/types.js';
 import { lookupTypeName } from './type-map.js';
 import { newInstanceName } from './generic-structs.js';
 import { constructedArrayType } from './lower/array-constructor/field-type.js';
 import { isArrayConstructorExpression as isArrayConstructor } from './lower/array-constructor/form.js';
 
-export function initializerType(init: ts.Expression, sourceFile: ts.SourceFile) {
+export function initializerType(init: Expression, sourceFile: SourceFile) {
   let e = init;
-  while (ts.isParenthesizedExpression(e)) e = e.expression;
+  while (isParenthesizedExpression(e)) e = e.expression;
   if (
-    ts.isPrefixUnaryExpression(e) &&
-    (e.operator === ts.SyntaxKind.MinusToken || e.operator === ts.SyntaxKind.PlusToken)
+    isPrefixUnaryExpression(e) &&
+    (e.operator === SyntaxKind.MinusToken || e.operator === SyntaxKind.PlusToken)
   ) {
     e = e.operand;
   }
-  if (ts.isNumericLiteral(e)) return f32T;
-  if (e.kind === ts.SyntaxKind.TrueKeyword || e.kind === ts.SyntaxKind.FalseKeyword) return boolT;
+  if (isNumericLiteral(e)) return f32T;
+  if (e.kind === SyntaxKind.TrueKeyword || e.kind === SyntaxKind.FalseKeyword) return boolT;
   if (isArrayConstructor(e)) return constructedArrayType(e, sourceFile, initializerType);
-  if (ts.isNewExpression(e) && ts.isIdentifier(e.expression)) {
+  if (isNewExpression(e) && isIdentifier(e.expression)) {
     return structT(newInstanceName(e, e.expression.text, sourceFile) ?? e.expression.text);
   }
-  if (ts.isCallExpression(e) && ts.isIdentifier(e.expression) && e.typeArguments === undefined) {
+  if (isCallExpression(e) && isIdentifier(e.expression) && e.typeArguments === undefined) {
     return lookupTypeName(e.expression.text);
   }
   return undefined;

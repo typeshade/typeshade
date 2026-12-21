@@ -1,7 +1,16 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ts } from './compiler/ts/api/index.js';
+import type { Node, SourceFile } from 'typescript/ast';
+import {
+  isCallExpression,
+  isIdentifier,
+  isImportDeclaration,
+  isNamedImports,
+  isPropertyAccessExpression,
+  isStringLiteral,
+} from 'typescript/ast/is';
+import { parseSourceFile } from './compiler/ts/program/source-file.js';
 import { describe, expect, it } from 'vitest';
 import { FP64, MOCKS, NO_INLINING, NO_INLINING_MOCKS } from '../vitest.config.js';
 
@@ -17,14 +26,14 @@ function testFiles(dir: string): string[] {
   });
 }
 
-function viNames(source: ts.SourceFile): Set<string> {
+function viNames(source: SourceFile): Set<string> {
   const names = new Set<string>();
   for (const statement of source.statements) {
-    if (!ts.isImportDeclaration(statement)) continue;
-    if (!ts.isStringLiteral(statement.moduleSpecifier)) continue;
+    if (!isImportDeclaration(statement)) continue;
+    if (!isStringLiteral(statement.moduleSpecifier)) continue;
     if (statement.moduleSpecifier.text !== 'vitest') continue;
     const bindings = statement.importClause?.namedBindings;
-    if (bindings === undefined || !ts.isNamedImports(bindings)) continue;
+    if (bindings === undefined || !isNamedImports(bindings)) continue;
     for (const element of bindings.elements) {
       if ((element.propertyName ?? element.name).text === 'vi') names.add(element.name.text);
     }
@@ -33,22 +42,22 @@ function viNames(source: ts.SourceFile): Set<string> {
 }
 
 export function callsViMock(path: string, text: string): boolean {
-  const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true);
+  const source = parseSourceFile(path, text);
   const names = viNames(source);
   let found = false;
-  const visit = (node: ts.Node): void => {
+  const visit = (node: Node): void => {
     if (found) return;
     if (
-      ts.isCallExpression(node) &&
-      ts.isPropertyAccessExpression(node.expression) &&
-      ts.isIdentifier(node.expression.expression) &&
+      isCallExpression(node) &&
+      isPropertyAccessExpression(node.expression) &&
+      isIdentifier(node.expression.expression) &&
       names.has(node.expression.expression.text) &&
       MOCK_CALLS.has(node.expression.name.text)
     ) {
       found = true;
       return;
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(source);
   return found;

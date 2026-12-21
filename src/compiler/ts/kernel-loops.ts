@@ -1,6 +1,6 @@
 // Implements: Rule 8.22, its TS8070 wording (docs/language-design.md; traced in reqs/).
 
-import type { ts } from './api/index.js';
+import type { SourceFile } from 'typescript/ast';
 import type { Expr, FuncDecl, ModuleDecl } from '../../core/ir/nodes.js';
 import type { SourceSpan } from '../../core/ir/span.js';
 import { sourceSpanOf } from '../../core/ir/span.js';
@@ -34,7 +34,7 @@ const NO_NAMES: KernelNames = { locals: new Map(), values: new Map(), functions:
 
 export function kernelLoopDiagnostics(
   m: ModuleDecl,
-  sourceFileOf: (f: FuncDecl) => ts.SourceFile,
+  sourceFileOf: (f: FuncDecl) => SourceFile,
 ): TsCompilerDiagnostic[] {
   const out: TsCompilerDiagnostic[] = [];
   const byName = new Map(m.funcs.map((f) => [f.name, f]));
@@ -93,7 +93,7 @@ export function kernelLoopDiagnostics(
   return out;
 }
 
-const warn = (sf: ts.SourceFile, span: SourceSpan | undefined, message: string) =>
+const warn = (sf: SourceFile, span: SourceSpan | undefined, message: string) =>
   diagnosticAtSpan(sf, span, undefined, message, TS_CODES.KERNEL_LOOP_ON_CPU, 'warning');
 
 export function describeRead(
@@ -113,7 +113,7 @@ const COMBINE = '+= *= min max & | ^';
 
 class Wording {
   constructor(
-    private readonly sf: ts.SourceFile | undefined,
+    private readonly sf: SourceFile | undefined,
     private readonly names: KernelNames,
   ) {}
 

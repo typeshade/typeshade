@@ -1,4 +1,13 @@
-import { ts } from '../../compiler/ts/api/index.js';
+import type { CallExpression, Expression, Identifier, Node } from 'typescript/ast';
+import {
+  isBinaryExpression,
+  isCallExpression,
+  isElementAccessExpression,
+  isIdentifier,
+  isPrefixUnaryExpression,
+  isPropertyAccessExpression,
+  isVariableDeclaration,
+} from 'typescript/ast/is';
 import { ERASING_OPERATORS, ERASING_UNARY_OPERATORS } from '../projection.js';
 import type { TypeshadeDiagnostic, TypeshadeTextSpan } from '../types.js';
 import { spanOfNode } from './spans.js';
@@ -11,13 +20,13 @@ import { subjectOf } from './subject.js';
 export function callOf(
   context: DiagnosticFilterContext,
   span: TypeshadeTextSpan,
-): ts.CallExpression | undefined {
+): CallExpression | undefined {
   return argumentAt(context, span)?.call ?? calleeCallAt(context, span);
 }
 
 function failedAt(
   context: DiagnosticFilterContext,
-  node: ts.Node,
+  node: Node,
   failures: readonly TypeshadeDiagnostic[],
 ): boolean {
   const span = spanOfNode(node, context.sourceFile);
@@ -32,41 +41,41 @@ function failedAt(
 
 export function initializerBehind(
   context: DiagnosticFilterContext,
-  name: ts.Identifier,
-): ts.Expression | undefined {
+  name: Identifier,
+): Expression | undefined {
   const declaration = context.checker?.getSymbolAtLocation(name)?.valueDeclaration;
   return declaration !== undefined &&
-    ts.isVariableDeclaration(declaration) &&
+    isVariableDeclaration(declaration) &&
     declaration.type === undefined
     ? declaration.initializer
     : undefined;
 }
 
-function overloaded(context: DiagnosticFilterContext, call: ts.CallExpression): boolean {
+function overloaded(context: DiagnosticFilterContext, call: CallExpression): boolean {
   const callee = context.checker?.getTypeAtLocation(call.expression);
   return callee !== undefined && callee.getCallSignatures().length > 1;
 }
 
 function typedFromFailure(
   context: DiagnosticFilterContext,
-  value: ts.Expression,
+  value: Expression,
   failures: readonly TypeshadeDiagnostic[],
-  seen: Set<ts.Node> = new Set(),
+  seen: Set<Node> = new Set(),
 ): boolean {
   const inner = unparenthesized(value);
   if (seen.has(inner)) return false;
   seen.add(inner);
-  const from = (e: ts.Expression): boolean => typedFromFailure(context, e, failures, seen);
+  const from = (e: Expression): boolean => typedFromFailure(context, e, failures, seen);
   if (failedAt(context, inner, failures)) return true;
-  if (ts.isIdentifier(inner)) {
+  if (isIdentifier(inner)) {
     const initializer = initializerBehind(context, inner);
     return initializer !== undefined && from(initializer);
   }
-  if (ts.isPropertyAccessExpression(inner)) {
+  if (isPropertyAccessExpression(inner)) {
     return failedAt(context, inner.name, failures) || from(inner.expression);
   }
-  if (ts.isElementAccessExpression(inner)) return from(inner.expression);
-  if (ts.isCallExpression(inner)) {
+  if (isElementAccessExpression(inner)) return from(inner.expression);
+  if (isCallExpression(inner)) {
     return (
       failures.some(
         (failure) =>
@@ -78,10 +87,10 @@ function typedFromFailure(
       (overloaded(context, inner) && inner.arguments.some(from))
     );
   }
-  if (ts.isBinaryExpression(inner) && ERASING_OPERATORS.has(inner.operatorToken.kind)) {
+  if (isBinaryExpression(inner) && ERASING_OPERATORS.has(inner.operatorToken.kind)) {
     return from(inner.left) || from(inner.right);
   }
-  if (ts.isPrefixUnaryExpression(inner) && ERASING_UNARY_OPERATORS.has(inner.operator)) {
+  if (isPrefixUnaryExpression(inner) && ERASING_UNARY_OPERATORS.has(inner.operator)) {
     return from(inner.operand);
   }
   return false;

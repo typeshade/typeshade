@@ -1,46 +1,66 @@
-import { ts } from '../../src/compiler/ts/api/index.js';
+import { SyntaxKind } from 'typescript/ast';
+import type {
+  ExportDeclaration,
+  Expression,
+  ImportDeclaration,
+  Node,
+  SourceFile,
+  StringLiteral,
+} from 'typescript/ast';
+import {
+  isCallExpression,
+  isExportDeclaration,
+  isImportDeclaration,
+  isImportTypeNode,
+  isLiteralTypeNode,
+  isNamedExports,
+  isNamedImports,
+  isSourceFile,
+  isStringLiteral,
+} from 'typescript/ast/is';
+import type { Checker } from 'typescript/sync';
 
 export interface ImportEdge {
-  from: ts.SourceFile;
-  target: ts.SourceFile;
+  from: SourceFile;
+  target: SourceFile;
   specifier: string;
   line: number;
   typeOnly: boolean;
   dynamic: boolean;
 }
 
-function importIsTypeOnly(node: ts.ImportDeclaration): boolean {
+function importIsTypeOnly(node: ImportDeclaration): boolean {
   const clause = node.importClause;
   if (clause === undefined) return false;
   if (clause.isTypeOnly) return true;
   if (clause.name !== undefined) return false;
   const bindings = clause.namedBindings;
-  if (bindings === undefined || !ts.isNamedImports(bindings)) return false;
+  if (bindings === undefined || !isNamedImports(bindings)) return false;
   return bindings.elements.length > 0 && bindings.elements.every((element) => element.isTypeOnly);
 }
 
-function exportIsTypeOnly(node: ts.ExportDeclaration): boolean {
+function exportIsTypeOnly(node: ExportDeclaration): boolean {
   if (node.isTypeOnly) return true;
   const clause = node.exportClause;
-  if (clause === undefined || !ts.isNamedExports(clause)) return false;
+  if (clause === undefined || !isNamedExports(clause)) return false;
   return clause.elements.length > 0 && clause.elements.every((element) => element.isTypeOnly);
 }
 
-function targetOf(checker: ts.TypeChecker, specifier: ts.Expression): ts.SourceFile | undefined {
+function targetOf(checker: Checker, specifier: Expression): SourceFile | undefined {
   const symbol = checker.getSymbolAtLocation(specifier);
-  return symbol?.declarations?.find(ts.isSourceFile);
+  return symbol?.declarations?.find(isSourceFile);
 }
 
-const lineIn = (source: ts.SourceFile, node: ts.Node): number =>
+const lineIn = (source: SourceFile, node: Node): number =>
   source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
 
-function staticEdges(checker: ts.TypeChecker, source: ts.SourceFile): ImportEdge[] {
+function staticEdges(checker: Checker, source: SourceFile): ImportEdge[] {
   const edges: ImportEdge[] = [];
   for (const statement of source.statements) {
-    const isImport = ts.isImportDeclaration(statement);
-    if (!isImport && !ts.isExportDeclaration(statement)) continue;
+    const isImport = isImportDeclaration(statement);
+    if (!isImport && !isExportDeclaration(statement)) continue;
     const specifier = statement.moduleSpecifier;
-    if (specifier === undefined || !ts.isStringLiteral(specifier)) continue;
+    if (specifier === undefined || !isStringLiteral(specifier)) continue;
     const target = targetOf(checker, specifier);
     if (target === undefined) continue;
     edges.push({
@@ -55,25 +75,23 @@ function staticEdges(checker: ts.TypeChecker, source: ts.SourceFile): ImportEdge
   return edges;
 }
 
-function dynamicSpecifier(
-  node: ts.Node,
-): { literal: ts.StringLiteral; typeOnly: boolean } | undefined {
-  if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
+function dynamicSpecifier(node: Node): { literal: StringLiteral; typeOnly: boolean } | undefined {
+  if (isCallExpression(node) && node.expression.kind === SyntaxKind.ImportKeyword) {
     const [argument] = node.arguments;
-    return argument !== undefined && ts.isStringLiteral(argument)
+    return argument !== undefined && isStringLiteral(argument)
       ? { literal: argument, typeOnly: false }
       : undefined;
   }
-  if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument)) {
+  if (isImportTypeNode(node) && isLiteralTypeNode(node.argument)) {
     const literal = node.argument.literal;
-    return ts.isStringLiteral(literal) ? { literal, typeOnly: true } : undefined;
+    return isStringLiteral(literal) ? { literal, typeOnly: true } : undefined;
   }
   return undefined;
 }
 
-function dynamicEdges(checker: ts.TypeChecker, source: ts.SourceFile): ImportEdge[] {
+function dynamicEdges(checker: Checker, source: SourceFile): ImportEdge[] {
   const edges: ImportEdge[] = [];
-  const visit = (node: ts.Node): void => {
+  const visit = (node: Node): void => {
     const found = dynamicSpecifier(node);
     const target = found === undefined ? undefined : targetOf(checker, found.literal);
     if (found !== undefined && target !== undefined) {
@@ -86,15 +104,15 @@ function dynamicEdges(checker: ts.TypeChecker, source: ts.SourceFile): ImportEdg
         dynamic: true,
       });
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(source);
   return edges;
 }
 
-const cache = new WeakMap<ts.SourceFile, ImportEdge[]>();
+const cache = new WeakMap<SourceFile, ImportEdge[]>();
 
-export function importEdges(checker: ts.TypeChecker, source: ts.SourceFile): ImportEdge[] {
+export function importEdges(checker: Checker, source: SourceFile): ImportEdge[] {
   const cached = cache.get(source);
   if (cached !== undefined) return cached;
   const edges = [...staticEdges(checker, source), ...dynamicEdges(checker, source)];
@@ -103,7 +121,7 @@ export function importEdges(checker: ts.TypeChecker, source: ts.SourceFile): Imp
 }
 
 export function edgesByTarget(edges: readonly ImportEdge[]): ImportEdge[] {
-  const merged = new Map<ts.SourceFile, ImportEdge>();
+  const merged = new Map<SourceFile, ImportEdge>();
   for (const edge of edges) {
     const known = merged.get(edge.target);
     merged.set(

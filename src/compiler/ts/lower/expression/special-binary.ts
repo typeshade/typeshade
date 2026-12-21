@@ -1,4 +1,5 @@
-import { ts } from '../../api/index.js';
+import { SyntaxKind } from 'typescript/ast';
+import type { BinaryExpression, SourceFile } from 'typescript/ast';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import type { LoweringScope } from '../../context.js';
@@ -13,15 +14,15 @@ import { pushDiag } from '../push-diag.js';
 import { logicalOperator, runtimeTypeTestSentence } from './operators.js';
 
 export function lowerSpecialBinary(
-  node: ts.BinaryExpression,
-  sourceFile: ts.SourceFile,
+  node: BinaryExpression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
   contextual: ShaderType | undefined,
 ): Expr | undefined | 'ordinary' {
   const asked = runtimeTypeTestSentence(node.operatorToken.kind);
   if (asked !== undefined) return lowerTypeTest(node, asked, sourceFile, scope, diagnostics);
-  if (node.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken) {
+  if (node.operatorToken.kind === SyntaxKind.QuestionQuestionToken) {
     return lowerNullish(node, sourceFile, scope, diagnostics, contextual);
   }
   const test = lowerUndefinedTest(node, sourceFile, scope, diagnostics);

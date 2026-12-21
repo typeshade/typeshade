@@ -1,5 +1,5 @@
 import { logicalTypeKey as typeKey } from '../../optional.js';
-import type { ts } from '../../api/index.js';
+import type { CallExpression, PropertyAccessExpression, SourceFile } from 'typescript/ast';
 import type { Expr, Stmt } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import { boolT, i32T, u32T, voidT } from '../../../../core/ir/types.js';
@@ -17,10 +17,10 @@ import { I32_MAX, KERNEL_LOOPS } from './loop-limits.js';
 type ValueMethod = 'fill' | 'indexOf' | 'lastIndexOf' | 'includes';
 
 export function lowerValueMethod(
-  node: ts.CallExpression,
-  callee: ts.PropertyAccessExpression,
+  node: CallExpression,
+  callee: PropertyAccessExpression,
   recv: Expr,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {

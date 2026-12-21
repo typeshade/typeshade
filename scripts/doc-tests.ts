@@ -26,7 +26,20 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { isBuiltin } from 'node:module';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ts } from '../src/compiler/ts/api/index.js';
+import { SyntaxKind } from 'typescript/ast';
+import type { Node } from 'typescript/ast';
+import {
+  isCallExpression,
+  isElementAccessExpression,
+  isExportDeclaration,
+  isExternalModuleReference,
+  isIdentifier,
+  isImportDeclaration,
+  isImportEqualsDeclaration,
+  isStringLiteral,
+  isStringLiteralLikeNode,
+} from 'typescript/ast/is';
+import { parseSourceFile } from '../src/compiler/ts/program/source-file.js';
 import { testFiles } from './typescript-tests.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -66,46 +79,46 @@ export function importsOf(
   file: string,
   conservative: boolean,
 ): { specifiers: string[]; opaque: boolean } {
-  const sf = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, false);
+  const sf = parseSourceFile(file, readFileSync(file, 'utf8'));
   const specifiers: string[] = [];
   let opaque = false;
-  const visit = (node: ts.Node): void => {
+  const visit = (node: Node): void => {
     // References also catch aliases such as `const load = require` or `const run = eval`. The node:module
     // entry catches renamed createRequire imports; property names catch module.require.
     if (
       conservative &&
-      ((ts.isIdentifier(node) && LOADERS.has(node.text)) ||
-        (ts.isElementAccessExpression(node) &&
-          ts.isStringLiteralLike(node.argumentExpression) &&
+      ((isIdentifier(node) && LOADERS.has(node.text)) ||
+        (isElementAccessExpression(node) &&
+          isStringLiteralLikeNode(node.argumentExpression) &&
           LOADERS.has(node.argumentExpression.text)))
     )
       opaque = true;
     if (
-      (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
+      (isImportDeclaration(node) || isExportDeclaration(node)) &&
       node.moduleSpecifier !== undefined &&
-      ts.isStringLiteral(node.moduleSpecifier)
+      isStringLiteral(node.moduleSpecifier)
     )
       specifiers.push(node.moduleSpecifier.text);
-    else if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
+    else if (isCallExpression(node) && node.expression.kind === SyntaxKind.ImportKeyword) {
       const arg = node.arguments[0];
-      if (arg !== undefined && ts.isStringLiteralLike(arg)) specifiers.push(arg.text);
+      if (arg !== undefined && isStringLiteralLikeNode(arg)) specifiers.push(arg.text);
       else opaque = true;
     } else if (
-      ts.isCallExpression(node) &&
-      ts.isIdentifier(node.expression) &&
+      isCallExpression(node) &&
+      isIdentifier(node.expression) &&
       node.expression.text === 'require'
     ) {
       const arg = node.arguments[0];
-      if (arg !== undefined && ts.isStringLiteralLike(arg)) specifiers.push(arg.text);
+      if (arg !== undefined && isStringLiteralLikeNode(arg)) specifiers.push(arg.text);
       else opaque = true;
     } else if (
       conservative &&
-      ts.isImportEqualsDeclaration(node) &&
-      ts.isExternalModuleReference(node.moduleReference)
+      isImportEqualsDeclaration(node) &&
+      isExternalModuleReference(node.moduleReference)
     ) {
       opaque = true;
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(sf);
   return { specifiers, opaque };

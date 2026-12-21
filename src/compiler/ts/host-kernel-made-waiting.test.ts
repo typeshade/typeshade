@@ -2,7 +2,8 @@
 // Verifies: Rule 8.23 (docs/language-design.md; traced in reqs/).
 
 import { afterAll, describe, expect, it } from 'vitest';
-import { ts } from './api/index.js';
+import { ScriptTarget } from 'typescript/ast';
+import { ModuleKind, ModuleResolutionKind } from 'typescript/sync';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -46,9 +47,9 @@ async function consumerErrors(source: string, consumer: string): Promise<string[
   const diagnostics = await tscDiagnostics([join(dir, 'app.ts')], {
     strict: true,
     noEmit: true,
-    target: ts.ScriptTarget.ES2022,
-    module: ts.ModuleKind.ESNext,
-    moduleResolution: ts.ModuleResolutionKind.Bundler,
+    target: ScriptTarget.ES2022,
+    module: ModuleKind.ESNext,
+    moduleResolution: ModuleResolutionKind.Bundler,
     allowImportingTsExtensions: true,
     moduleSuffixes: ['.typeshade', ''],
     lib: ['lib.es2022.d.ts', 'lib.dom.d.ts'],

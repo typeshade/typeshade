@@ -1,6 +1,7 @@
 // Implements: Rule 5.1 (docs/language-design.md; traced in reqs/).
 
-import { ts } from './api/index.js';
+import type { Expression, Node, SourceFile } from 'typescript/ast';
+import { isParenthesizedExpression } from 'typescript/ast/is';
 import type { Expr, FuncDecl } from '../../core/ir/nodes.js';
 import type { ShaderType } from '../../core/ir/types.js';
 import { f32T, f64T, i32T, u32T } from '../../core/ir/types.js';
@@ -13,10 +14,10 @@ import { keyOf } from './use-inference-copies.js';
 export type Demand = 'i32' | 'u32' | 'f32' | 'f64' | 'int';
 
 export interface InferredValue {
-  readonly decl: ts.Node;
+  readonly decl: Node;
   readonly key?: object;
   readonly perUse?: true;
-  readonly function?: ts.Node;
+  readonly function?: Node;
   readonly integerResult?: ShaderType;
   readonly callee?: object;
   readonly open?: true;
@@ -29,28 +30,28 @@ export interface InferredValue {
 interface State {
   readonly decided: Map<object, ShaderType>;
   readonly conflicts: Map<object, string>;
-  readonly openCounters: Set<ts.Node>;
+  readonly openCounters: Set<Node>;
   newOpenCounter: boolean;
   demands: Map<
     object,
     { readonly name: string; readonly asked: Set<Demand>; perUse: boolean; callee?: object }
   >;
-  readonly callerDecided: Set<ts.Node>;
+  readonly callerDecided: Set<Node>;
   newCallerDecided: boolean;
   askedBefore: Map<object, Map<string, ShaderType>>;
   askedNow: Map<object, Map<string, ShaderType>>;
   readonly results: Map<object, ShaderType>;
   callersOff: boolean;
-  readonly off: Set<ts.Node>;
-  readonly offCalls: Map<ts.Node, string>;
+  readonly off: Set<Node>;
+  readonly offCalls: Map<Node, string>;
 }
 
-const states = new WeakMap<ts.SourceFile, State>();
+const states = new WeakMap<SourceFile, State>();
 const readByExpr = new WeakMap<Expr, InferredValue>();
-const readByNode = new WeakMap<ts.Node, InferredValue>();
+const readByNode = new WeakMap<Node, InferredValue>();
 let current: State | undefined;
 
-export function beginUseInference(sourceFile: ts.SourceFile): void {
+export function beginUseInference(sourceFile: SourceFile): void {
   states.set(sourceFile, {
     decided: new Map(),
     conflicts: new Map(),
@@ -68,7 +69,7 @@ export function beginUseInference(sourceFile: ts.SourceFile): void {
   });
 }
 
-export function beginUseInferencePass(sourceFile: ts.SourceFile): State | undefined {
+export function beginUseInferencePass(sourceFile: SourceFile): State | undefined {
   const outer = current;
   const state = states.get(sourceFile);
   if (state !== undefined) {
@@ -92,7 +93,7 @@ const TYPE_OF: Readonly<Record<'i32' | 'u32' | 'f64', ShaderType>> = {
   f64: f64T,
 };
 
-export function settleUseInference(sourceFile: ts.SourceFile): boolean {
+export function settleUseInference(sourceFile: SourceFile): boolean {
   const state = states.get(sourceFile);
   if (state === undefined) return false;
   if (state.newOpenCounter) {
@@ -166,61 +167,61 @@ function sameAsked(
   return true;
 }
 
-export function noteOpenCounter(sourceFile: ts.SourceFile, decl: ts.Node): void {
+export function noteOpenCounter(sourceFile: SourceFile, decl: Node): void {
   const state = states.get(sourceFile);
   if (state === undefined || state.openCounters.has(decl)) return;
   state.openCounters.add(decl);
   state.newOpenCounter = true;
 }
 
-export function isOpenCounter(sourceFile: ts.SourceFile, decl: ts.Node): boolean {
+export function isOpenCounter(sourceFile: SourceFile, decl: Node): boolean {
   return states.get(sourceFile)?.openCounters.has(decl) === true;
 }
 
-export function decidedType(sourceFile: ts.SourceFile, decl: ts.Node): ShaderType | undefined {
+export function decidedType(sourceFile: SourceFile, decl: Node): ShaderType | undefined {
   return states.get(sourceFile)?.decided.get(keyOf(decl));
 }
 
-export function inferenceConflict(sourceFile: ts.SourceFile, decl: ts.Node): string | undefined {
+export function inferenceConflict(sourceFile: SourceFile, decl: Node): string | undefined {
   return states.get(sourceFile)?.conflicts.get(keyOf(decl));
 }
 
 export { currentCopy, homeTagOf, inCopy, keyOf, setHomeTag } from './use-inference-copies.js';
 
-export function noteCallerDecided(sourceFile: ts.SourceFile, decl: ts.Node): void {
+export function noteCallerDecided(sourceFile: SourceFile, decl: Node): void {
   const state = states.get(sourceFile);
   if (state === undefined || state.callerDecided.has(decl)) return;
   state.callerDecided.add(decl);
   state.newCallerDecided = true;
 }
 
-export function isCallerDecided(sourceFile: ts.SourceFile, decl: ts.Node): boolean {
+export function isCallerDecided(sourceFile: SourceFile, decl: Node): boolean {
   const state = states.get(sourceFile);
   return state !== undefined && !state.off.has(decl) && state.callerDecided.has(decl);
 }
 
-export function switchCallersOff(sourceFile: ts.SourceFile): void {
+export function switchCallersOff(sourceFile: SourceFile): void {
   const state = states.get(sourceFile);
   if (state === undefined) return;
   state.callersOff = true;
-  const decided = new Set<ts.Node>();
+  const decided = new Set<Node>();
   for (const [key, types] of state.askedNow) {
-    if (types.size > 0) decided.add((key as { node: ts.Node }).node);
+    if (types.size > 0) decided.add((key as { node: Node }).node);
   }
   for (const node of state.callerDecided) if (!decided.has(node)) state.off.add(node);
 }
 
-export function switchedOffCalls(sourceFile: ts.SourceFile): ReadonlyMap<ts.Node, string> {
+export function switchedOffCalls(sourceFile: SourceFile): ReadonlyMap<Node, string> {
   return states.get(sourceFile)?.offCalls ?? new Map();
 }
 
-export function callersSwitchedOff(sourceFile: ts.SourceFile): boolean {
+export function callersSwitchedOff(sourceFile: SourceFile): boolean {
   return states.get(sourceFile)?.callersOff === true;
 }
 
-const calleeKeys = new WeakMap<ts.Node, Map<string, object>>();
+const calleeKeys = new WeakMap<Node, Map<string, object>>();
 
-export function calleeKeyOf(node: ts.Node, instance = ''): object {
+export function calleeKeyOf(node: Node, instance = ''): object {
   let byInstance = calleeKeys.get(node);
   if (byInstance === undefined) calleeKeys.set(node, (byInstance = new Map()));
   let key = byInstance.get(instance);
@@ -228,14 +229,14 @@ export function calleeKeyOf(node: ts.Node, instance = ''): object {
   return key;
 }
 
-export function askedOf(sourceFile: ts.SourceFile, key: object): ReadonlyMap<string, ShaderType> {
+export function askedOf(sourceFile: SourceFile, key: object): ReadonlyMap<string, ShaderType> {
   return states.get(sourceFile)?.askedBefore.get(key) ?? new Map();
 }
 
 interface CallerDecidedInfo {
   readonly name: string;
-  readonly node: ts.Node;
-  readonly decl: ts.Node;
+  readonly node: Node;
+  readonly decl: Node;
   readonly key: object;
   readonly copyFor: (type: ShaderType) => FuncDecl | undefined;
 }
@@ -247,8 +248,8 @@ export function registerCallerDecided(stub: FuncDecl, info: CallerDecidedInfo): 
 
 export function callerDecidedCall(
   decl: FuncDecl,
-  call: ts.Node,
-  sourceFile: ts.SourceFile,
+  call: Node,
+  sourceFile: SourceFile,
 ): { readonly target: FuncDecl; readonly value: InferredValue } | undefined {
   const info = callerDecidedStubs.get(decl);
   const state = states.get(sourceFile);
@@ -294,8 +295,8 @@ export function callerDecidedCall(
 
 export function askResultOf(
   decl: FuncDecl,
-  at: ts.Node,
-  sourceFile: ts.SourceFile,
+  at: Node,
+  sourceFile: SourceFile,
   type: ShaderType,
 ): boolean {
   const site = callerDecidedCall(decl, at, sourceFile);
@@ -305,7 +306,7 @@ export function askResultOf(
   return true;
 }
 
-export function isCallerDecidedResult(decl: FuncDecl, sourceFile: ts.SourceFile): boolean {
+export function isCallerDecidedResult(decl: FuncDecl, sourceFile: SourceFile): boolean {
   const info = callerDecidedStubs.get(decl);
   return info !== undefined && isCallerDecided(sourceFile, info.decl);
 }
@@ -313,7 +314,7 @@ export function isCallerDecidedResult(decl: FuncDecl, sourceFile: ts.SourceFile)
 export function resultCopyOf(
   decl: FuncDecl,
   type: ShaderType,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
 ): FuncDecl | undefined {
   const info = callerDecidedStubs.get(decl);
   if (info === undefined || !isCallerDecided(sourceFile, info.decl)) return undefined;
@@ -321,13 +322,13 @@ export function resultCopyOf(
   return asked && typeKey(decl.ret) !== typeKey(type) ? info.copyFor(type) : undefined;
 }
 
-export function useInferenceActive(sourceFile: ts.SourceFile): boolean {
+export function useInferenceActive(sourceFile: SourceFile): boolean {
   return states.has(sourceFile);
 }
 
 export function markInferredRead<E extends Expr>(
   expr: E,
-  node: ts.Node,
+  node: Node,
   value: InferredValue | undefined,
 ): E {
   if (value !== undefined) {
@@ -337,15 +338,15 @@ export function markInferredRead<E extends Expr>(
   return expr;
 }
 
-function stripParens(node: ts.Expression): ts.Expression {
-  return ts.isParenthesizedExpression(node) ? stripParens(node.expression) : node;
+function stripParens(node: Expression): Expression {
+  return isParenthesizedExpression(node) ? stripParens(node.expression) : node;
 }
 
-export function inferredReadAt(node: ts.Expression): InferredValue | undefined {
+export function inferredReadAt(node: Expression): InferredValue | undefined {
   return readByNode.get(stripParens(node));
 }
 
-export function isUndecidedRead(node: ts.Expression): boolean {
+export function isUndecidedRead(node: Expression): boolean {
   const read = inferredReadAt(node);
   return read !== undefined && read.type === undefined;
 }

@@ -1,50 +1,69 @@
 // Implements: Rule 7.3 (docs/language-design.md; traced in reqs/).
 
-import { ts } from './api/index.js';
+import { SyntaxKind } from 'typescript/ast';
+import type { CaseOrDefaultClause, Expression, Node, Statement } from 'typescript/ast';
+import {
+  isBlock,
+  isBreakStatement,
+  isClassLikeDeclaration,
+  isContinueStatement,
+  isDefaultClause,
+  isDoStatement,
+  isForStatement,
+  isFunctionLike,
+  isIfStatement,
+  isIterationStatement,
+  isLabeledStatement,
+  isReturnStatement,
+  isSwitchStatement,
+  isThrowStatement,
+  isTryStatement,
+  isWhileStatement,
+} from 'typescript/ast/is';
 
-export function endIsReachable(statements: readonly ts.Statement[]): boolean {
+export function endIsReachable(statements: readonly Statement[]): boolean {
   return statements.every(completes);
 }
 
-function completes(s: ts.Statement): boolean {
+function completes(s: Statement): boolean {
   if (
-    ts.isBreakStatement(s) ||
-    ts.isContinueStatement(s) ||
-    ts.isReturnStatement(s) ||
-    ts.isThrowStatement(s)
+    isBreakStatement(s) ||
+    isContinueStatement(s) ||
+    isReturnStatement(s) ||
+    isThrowStatement(s)
   ) {
     return false;
   }
-  if (ts.isBlock(s)) return endIsReachable(s.statements);
-  if (ts.isIfStatement(s)) {
+  if (isBlock(s)) return endIsReachable(s.statements);
+  if (isIfStatement(s)) {
     const thenCompletes = completes(s.thenStatement);
     const elseCompletes = s.elseStatement === undefined || completes(s.elseStatement);
-    if (s.expression.kind === ts.SyntaxKind.TrueKeyword) return thenCompletes;
-    if (s.expression.kind === ts.SyntaxKind.FalseKeyword) return elseCompletes;
+    if (s.expression.kind === SyntaxKind.TrueKeyword) return thenCompletes;
+    if (s.expression.kind === SyntaxKind.FalseKeyword) return elseCompletes;
     return thenCompletes || elseCompletes;
   }
-  if (ts.isWhileStatement(s) || ts.isForStatement(s)) {
-    const cond = ts.isWhileStatement(s) ? s.expression : s.condition;
+  if (isWhileStatement(s) || isForStatement(s)) {
+    const cond = isWhileStatement(s) ? s.expression : s.condition;
     return !alwaysTrue(cond) || breaksOut(s.statement, labelOf(s));
   }
-  if (ts.isDoStatement(s)) {
+  if (isDoStatement(s)) {
     const reachesCondition = completes(s.statement) || continuesIn(s.statement, labelOf(s));
     return (reachesCondition && !alwaysTrue(s.expression)) || breaksOut(s.statement, labelOf(s));
   }
-  if (ts.isSwitchStatement(s)) {
+  if (isSwitchStatement(s)) {
     const clauses = s.caseBlock.clauses;
     const last = clauses[clauses.length - 1];
     return (
-      !clauses.some(ts.isDefaultClause) ||
+      !clauses.some(isDefaultClause) ||
       last === undefined ||
       endIsReachable(last.statements) ||
       clauses.some((c) => c.statements.some((t) => breaksOut(t, labelOf(s))))
     );
   }
-  if (ts.isLabeledStatement(s)) {
+  if (isLabeledStatement(s)) {
     return completes(s.statement) || breaksOut(s.statement, s.label.text);
   }
-  if (ts.isTryStatement(s)) {
+  if (isTryStatement(s)) {
     const bodyCompletes =
       completes(s.tryBlock) || (s.catchClause !== undefined && completes(s.catchClause.block));
     return bodyCompletes && (s.finallyBlock === undefined || completes(s.finallyBlock));
@@ -52,50 +71,49 @@ function completes(s: ts.Statement): boolean {
   return true;
 }
 
-const alwaysTrue = (cond: ts.Expression | undefined): boolean =>
-  cond === undefined || cond.kind === ts.SyntaxKind.TrueKeyword;
+const alwaysTrue = (cond: Expression | undefined): boolean =>
+  cond === undefined || cond.kind === SyntaxKind.TrueKeyword;
 
-const labelOf = (s: ts.Statement): string | undefined =>
-  ts.isLabeledStatement(s.parent) ? s.parent.label.text : undefined;
+const labelOf = (s: Statement): string | undefined =>
+  isLabeledStatement(s.parent) ? s.parent.label.text : undefined;
 
-const isLoop = (n: ts.Node): boolean =>
-  ts.isIterationStatement(n, /* lookInLabeledStatements */ false);
+const isLoop = (n: Node): boolean => isIterationStatement(n, /* lookInLabeledStatements */ false);
 
-function breaksOut(body: ts.Node, label: string | undefined): boolean {
-  const visit = (n: ts.Node): boolean => {
-    if (ts.isBreakStatement(n)) {
+function breaksOut(body: Node, label: string | undefined): boolean {
+  const visit = (n: Node): boolean => {
+    if (isBreakStatement(n)) {
       return n.label === undefined ? true : n.label.text === label;
     }
-    if (ts.isFunctionLike(n) || ts.isClassLike(n)) return false;
-    if (isLoop(n) || ts.isSwitchStatement(n)) return label !== undefined && labelledBreakIn(n);
-    return ts.forEachChild(n, visit) ?? false;
+    if (isFunctionLike(n) || isClassLikeDeclaration(n)) return false;
+    if (isLoop(n) || isSwitchStatement(n)) return label !== undefined && labelledBreakIn(n);
+    return n.forEachChild(visit) ?? false;
   };
-  const labelledBreakIn = (n: ts.Node): boolean => {
-    if (ts.isBreakStatement(n)) return n.label !== undefined && n.label.text === label;
-    if (ts.isFunctionLike(n) || ts.isClassLike(n)) return false;
-    return ts.forEachChild(n, labelledBreakIn) ?? false;
+  const labelledBreakIn = (n: Node): boolean => {
+    if (isBreakStatement(n)) return n.label !== undefined && n.label.text === label;
+    if (isFunctionLike(n) || isClassLikeDeclaration(n)) return false;
+    return n.forEachChild(labelledBreakIn) ?? false;
   };
   return visit(body);
 }
 
-function continuesIn(body: ts.Node, label: string | undefined): boolean {
-  const visit = (n: ts.Node): boolean => {
-    if (ts.isContinueStatement(n)) {
+function continuesIn(body: Node, label: string | undefined): boolean {
+  const visit = (n: Node): boolean => {
+    if (isContinueStatement(n)) {
       return n.label === undefined ? true : n.label.text === label;
     }
-    if (ts.isFunctionLike(n) || ts.isClassLike(n)) return false;
+    if (isFunctionLike(n) || isClassLikeDeclaration(n)) return false;
     if (isLoop(n)) return label !== undefined && labelledContinueIn(n);
-    return ts.forEachChild(n, visit) ?? false;
+    return n.forEachChild(visit) ?? false;
   };
-  const labelledContinueIn = (n: ts.Node): boolean => {
-    if (ts.isContinueStatement(n)) return n.label !== undefined && n.label.text === label;
-    if (ts.isFunctionLike(n) || ts.isClassLike(n)) return false;
-    return ts.forEachChild(n, labelledContinueIn) ?? false;
+  const labelledContinueIn = (n: Node): boolean => {
+    if (isContinueStatement(n)) return n.label !== undefined && n.label.text === label;
+    if (isFunctionLike(n) || isClassLikeDeclaration(n)) return false;
+    return n.forEachChild(labelledContinueIn) ?? false;
   };
   return visit(body);
 }
 
-export function fallsIntoABody(clauses: readonly ts.CaseOrDefaultClause[], index: number): boolean {
+export function fallsIntoABody(clauses: readonly CaseOrDefaultClause[], index: number): boolean {
   const clause = clauses[index];
   if (clause === undefined || clause.statements.length === 0) return false;
   if (!clauses.slice(index + 1).some((c) => c.statements.length > 0)) return false;

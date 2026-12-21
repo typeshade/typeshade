@@ -1,6 +1,48 @@
 // Implements: Rule 3.9, Rule 3.2 (docs/language-design.md; traced in reqs/).
 
-import { ts } from './api/index.js';
+import { ScriptKind, ScriptTarget, SyntaxKind } from 'typescript/ast';
+import type {
+  ExportSpecifier,
+  Expression,
+  Identifier,
+  ImportSpecifier,
+  Node,
+  SourceFile,
+  Statement,
+  StringLiteral,
+} from 'typescript/ast';
+import {
+  canHaveModifiers,
+  isBindingElement,
+  isExportAssignment,
+  isExportDeclaration,
+  isExportSpecifier,
+  isExternalModuleReference,
+  isFunctionDeclaration,
+  isIdentifier,
+  isImportDeclaration,
+  isImportEqualsDeclaration,
+  isImportSpecifier,
+  isInterfaceDeclaration,
+  isNamedExports,
+  isNamedImports,
+  isNamespaceImport,
+  isObjectBindingPattern,
+  isParameterDeclaration,
+  isPropertyAccessExpression,
+  isQualifiedName,
+  isShorthandPropertyAssignment,
+  isSourceFile,
+  isStringLiteral,
+  isTypeAliasDeclaration,
+  isTypeOnlyImportOrExportDeclaration,
+  isTypeReferenceNode,
+  isVariableDeclaration,
+} from 'typescript/ast/is';
+import { escapeLeadingUnderscores } from 'typescript/ast/utils';
+import { ModuleKind, ModuleResolutionKind, SymbolFlags } from 'typescript/sync';
+import type { Symbol } from 'typescript/sync';
+import { parseSourceFile } from './program/source-file.js';
 import { GLSL_ES300_RESERVED, WGSL_RESERVED } from '../../core/reserved-words.js';
 import { TS_CODES } from './codes.js';
 import { makeDiagnostic, syntaxDiagnostics } from './diagnostic.js';
@@ -53,7 +95,7 @@ export type {
 
 export function linkProgram(roots: readonly LinkRoot[], hooks: ImportHooks): LinkedProgram {
   const diagnostics: TsCompilerDiagnostic[] = [];
-  const refuse = (sf: ts.SourceFile, node: ts.Node, message: string): void => {
+  const refuse = (sf: SourceFile, node: Node, message: string): void => {
     diagnostics.push(makeDiagnostic(sf, node, message, TS_CODES.IMPORT));
   };
   let fatal = false;
@@ -61,7 +103,7 @@ export function linkProgram(roots: readonly LinkRoot[], hooks: ImportHooks): Lin
   const files = new Map<string, ProgramFile>();
   const order: ProgramFile[] = [];
   const resolved = new Map<string, string>();
-  const refusedImports = new Set<ts.Node>();
+  const refusedImports = new Set<Node>();
   const notShader = new Set<string>();
 
   const manifests = new Map<string, string | undefined>();
@@ -84,7 +126,7 @@ export function linkProgram(roots: readonly LinkRoot[], hooks: ImportHooks): Lin
     root: boolean,
     pkg: string | undefined = undefined,
   ): ProgramFile => {
-    const sf = ts.createSourceFile(fileName, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+    const sf = parseSourceFile(fileName, text, ScriptKind.TS);
     const file: ProgramFile = { name: fileName, sf, root, pkg, imports: [] };
     files.set(fileName, file);
     order.push(file);
@@ -154,9 +196,9 @@ export function linkProgram(roots: readonly LinkRoot[], hooks: ImportHooks): Lin
 
   const follow = (
     from: ProgramFile,
-    at: ts.Node,
+    at: Node,
     specifier: string,
-    declaration: ts.Node,
+    declaration: Node,
   ): ProgramFile | undefined => {
     const fail = (message: string): undefined => {
       refuse(from.sf, at, message);
@@ -223,7 +265,7 @@ export function linkProgram(roots: readonly LinkRoot[], hooks: ImportHooks): Lin
 
   const visit = (file: ProgramFile): void => {
     for (const s of file.sf.statements) {
-      if (ts.isImportDeclaration(s) && ts.isStringLiteral(s.moduleSpecifier)) {
+      if (isImportDeclaration(s) && isStringLiteral(s.moduleSpecifier)) {
         const specifier = s.moduleSpecifier.text;
         const clause = s.importClause;
         if (clause === undefined) {
@@ -251,18 +293,15 @@ export function linkProgram(roots: readonly LinkRoot[], hooks: ImportHooks): Lin
         const target = follow(file, s.moduleSpecifier, specifier, s);
         if (target !== undefined) file.imports.push(target);
       } else if (
-        ts.isExportDeclaration(s) &&
+        isExportDeclaration(s) &&
         s.moduleSpecifier !== undefined &&
-        ts.isStringLiteral(s.moduleSpecifier)
+        isStringLiteral(s.moduleSpecifier)
       ) {
         const target = follow(file, s.moduleSpecifier, s.moduleSpecifier.text, s);
         if (target !== undefined) file.imports.push(target);
-      } else if (
-        ts.isImportEqualsDeclaration(s) &&
-        ts.isExternalModuleReference(s.moduleReference)
-      ) {
+      } else if (isImportEqualsDeclaration(s) && isExternalModuleReference(s.moduleReference)) {
         const e = s.moduleReference.expression;
-        const specifier = ts.isStringLiteral(e) ? e.text : 'the file';
+        const specifier = isStringLiteral(e) ? e.text : 'the file';
         refuse(
           file.sf,
           s,
@@ -316,9 +355,9 @@ export function linkProgram(roots: readonly LinkRoot[], hooks: ImportHooks): Lin
     };
   }
 
-  const byName = new Map<string, ts.SourceFile>();
+  const byName = new Map<string, SourceFile>();
   for (const f of order) byName.set(f.name, f.sf);
-  const lookup = (name: string): ts.SourceFile | undefined =>
+  const lookup = (name: string): SourceFile | undefined =>
     byName.get(name) ?? byName.get(name.replace(/\\/g, '/'));
   const host: ts.CompilerHost = {
     getSourceFile: (name) => lookup(name),
@@ -350,32 +389,32 @@ export function linkProgram(roots: readonly LinkRoot[], hooks: ImportHooks): Lin
       noLib: true,
       noEmit: true,
       types: [],
-      target: ts.ScriptTarget.ES2022,
-      module: ts.ModuleKind.ESNext,
-      moduleResolution: ts.ModuleResolutionKind.Bundler,
+      target: ScriptTarget.ES2022,
+      module: ModuleKind.ESNext,
+      moduleResolution: ModuleResolutionKind.Bundler,
       allowImportingTsExtensions: true,
       experimentalDecorators: true,
     },
     host,
   });
   const checker = program.getTypeChecker();
-  const fileOfSf = new Map<ts.SourceFile, ProgramFile>();
+  const fileOfSf = new Map<SourceFile, ProgramFile>();
   for (const f of order) fileOfSf.set(program.getSourceFile(f.name) ?? f.sf, f);
   for (const f of order) fileOfSf.set(f.sf, f);
 
-  const resolveAlias = (symbol: ts.Symbol): ts.Symbol | undefined => {
-    if ((symbol.flags & ts.SymbolFlags.Alias) === 0) return symbol;
+  const resolveAlias = (symbol: Symbol): Symbol | undefined => {
+    if ((symbol.flags & SymbolFlags.Alias) === 0) return symbol;
     const target = checker.getAliasedSymbol(symbol);
     const decl = target.declarations?.[0];
     if (decl === undefined) return undefined;
     if (!fileOfSf.has(decl.getSourceFile())) return undefined;
     return target;
   };
-  const isModuleSymbol = (symbol: ts.Symbol): boolean =>
-    symbol.declarations?.some((d) => ts.isSourceFile(d)) ?? false;
+  const isModuleSymbol = (symbol: Symbol): boolean =>
+    symbol.declarations?.some((d) => isSourceFile(d)) ?? false;
 
   const units: Unit[] = [];
-  const unitOfStatement = new Map<ts.Statement, Unit>();
+  const unitOfStatement = new Map<Statement, Unit>();
   for (const f of order) {
     for (const stmt of f.sf.statements) {
       const names = declaredNames(stmt);
@@ -389,7 +428,7 @@ export function linkProgram(roots: readonly LinkRoot[], hooks: ImportHooks): Lin
   {
     const groups = new Map<string, Unit[]>();
     for (const u of units) {
-      if (!ts.isFunctionDeclaration(u.stmt) || u.names.length !== 1) continue;
+      if (!isFunctionDeclaration(u.stmt) || u.names.length !== 1) continue;
       const k = `${u.file.name}\0${u.names[0]!.text}`;
       groups.set(k, [...(groups.get(k) ?? []), u]);
     }
@@ -400,7 +439,7 @@ export function linkProgram(roots: readonly LinkRoot[], hooks: ImportHooks): Lin
       }
     }
   }
-  const unitsOf = (symbol: ts.Symbol): Unit[] => {
+  const unitsOf = (symbol: Symbol): Unit[] => {
     const out: Unit[] = [];
     for (const d of symbol.declarations ?? []) {
       const stmt = topStatementOf(d);
@@ -409,13 +448,13 @@ export function linkProgram(roots: readonly LinkRoot[], hooks: ImportHooks): Lin
     }
     return out;
   };
-  const topNameOf = (symbol: ts.Symbol): { unit: Unit; name: string } | undefined => {
+  const topNameOf = (symbol: Symbol): { unit: Unit; name: string } | undefined => {
     for (const d of symbol.declarations ?? []) {
       if (!isTopLevelDeclaration(d)) continue;
       const stmt = topStatementOf(d);
       const unit = stmt === undefined ? undefined : unitOfStatement.get(stmt);
-      const name = (d as { name?: ts.Node }).name;
-      if (unit !== undefined && name !== undefined && ts.isIdentifier(name)) {
+      const name = (d as { name?: Node }).name;
+      if (unit !== undefined && name !== undefined && isIdentifier(name)) {
         return { unit, name: name.text };
       }
     }
@@ -423,19 +462,19 @@ export function linkProgram(roots: readonly LinkRoot[], hooks: ImportHooks): Lin
   };
 
   const silenced: SilencedUse[] = [];
-  const silence = (f: ProgramFile, id: ts.Identifier): void => {
+  const silence = (f: ProgramFile, id: Identifier): void => {
     silenced.push({ file: f.name, start: id.getStart(f.sf), end: id.getEnd(), name: id.text });
   };
-  const deadAliases = new Set<ts.Symbol>();
+  const deadAliases = new Set<Symbol>();
   for (const f of order) {
     for (const s of f.sf.statements) {
-      if (!ts.isImportDeclaration(s) || s.importClause === undefined) continue;
+      if (!isImportDeclaration(s) || s.importClause === undefined) continue;
       const clause = s.importClause;
-      const bound: ts.Identifier[] = [];
+      const bound: Identifier[] = [];
       if (clause.name !== undefined) bound.push(clause.name);
       const nb = clause.namedBindings;
       if (nb !== undefined) {
-        if (ts.isNamespaceImport(nb)) bound.push(nb.name);
+        if (isNamespaceImport(nb)) bound.push(nb.name);
         else for (const e of nb.elements) bound.push(e.name);
       }
       const whole = refusedImports.has(s);
@@ -447,7 +486,7 @@ export function linkProgram(roots: readonly LinkRoot[], hooks: ImportHooks): Lin
     }
   }
 
-  const exportedNames = (moduleSpecifier: ts.Expression): string[] => {
+  const exportedNames = (moduleSpecifier: Expression): string[] => {
     const moduleSymbol = checker.getSymbolAtLocation(moduleSpecifier);
     if (moduleSymbol === undefined) return [];
     return checker
@@ -457,29 +496,29 @@ export function linkProgram(roots: readonly LinkRoot[], hooks: ImportHooks): Lin
   };
   for (const f of order) {
     for (const s of f.sf.statements) {
-      let specifiers: readonly (ts.ImportSpecifier | ts.ExportSpecifier)[] = [];
-      let moduleSpecifier: ts.Expression | undefined;
+      let specifiers: readonly (ImportSpecifier | ExportSpecifier)[] = [];
+      let moduleSpecifier: Expression | undefined;
       if (
-        ts.isImportDeclaration(s) &&
+        isImportDeclaration(s) &&
         !refusedImports.has(s) &&
         s.importClause?.namedBindings !== undefined &&
-        ts.isNamedImports(s.importClause.namedBindings)
+        isNamedImports(s.importClause.namedBindings)
       ) {
         specifiers = s.importClause.namedBindings.elements;
         moduleSpecifier = s.moduleSpecifier;
       } else if (
-        ts.isExportDeclaration(s) &&
+        isExportDeclaration(s) &&
         !refusedImports.has(s) &&
         s.moduleSpecifier !== undefined &&
         s.exportClause !== undefined &&
-        ts.isNamedExports(s.exportClause)
+        isNamedExports(s.exportClause)
       ) {
         specifiers = s.exportClause.elements;
         moduleSpecifier = s.moduleSpecifier;
       }
       if (moduleSpecifier === undefined || specifiers.length === 0) continue;
       const exported = exportedNames(moduleSpecifier);
-      const specText = (moduleSpecifier as ts.StringLiteral).text;
+      const specText = (moduleSpecifier as StringLiteral).text;
       const targetFile = files.get(resolved.get(`${f.name}\0${specText}`) ?? '');
       for (const spec of specifiers) {
         const imported = (spec.propertyName ?? spec.name).text;
@@ -504,30 +543,30 @@ export function linkProgram(roots: readonly LinkRoot[], hooks: ImportHooks): Lin
     }
   }
 
-  const isArraySize = (id: ts.Identifier): boolean => {
+  const isArraySize = (id: Identifier): boolean => {
     const size = id.parent;
     const arrayType = size.parent;
     return (
-      ts.isTypeReferenceNode(arrayType) &&
-      ts.isIdentifier(arrayType.typeName) &&
+      isTypeReferenceNode(arrayType) &&
+      isIdentifier(arrayType.typeName) &&
       arrayType.typeName.text === 'array' &&
       arrayType.typeArguments?.[1] === size
     );
   };
-  const moduleValues = new Map<ProgramFile, Map<string, ts.Symbol>>();
-  const importsTypeOnly = (symbol: ts.Symbol, seen = new Set<ts.Symbol>()): boolean => {
-    if ((symbol.flags & ts.SymbolFlags.Alias) === 0 || seen.has(symbol)) return false;
+  const moduleValues = new Map<ProgramFile, Map<string, Symbol>>();
+  const importsTypeOnly = (symbol: Symbol, seen = new Set<Symbol>()): boolean => {
+    if ((symbol.flags & SymbolFlags.Alias) === 0 || seen.has(symbol)) return false;
     seen.add(symbol);
     const decl = symbol.declarations?.[0];
     if (decl === undefined) return false;
-    if (ts.isTypeOnlyImportOrExportDeclaration(decl)) return true;
+    if (isTypeOnlyImportOrExportDeclaration(decl)) return true;
     // Why: `import { N } from "./c"` and `export { N } from "./c"` name a module, whose export
     // of `N` may come through an `export *`, which leaves no alias symbol to walk.
-    const spec = ts.isImportSpecifier(decl) || ts.isExportSpecifier(decl) ? decl : undefined;
+    const spec = isImportSpecifier(decl) || isExportSpecifier(decl) ? decl : undefined;
     const from =
       spec === undefined
         ? undefined
-        : ts.isImportSpecifier(spec)
+        : isImportSpecifier(spec)
           ? spec.parent.parent.parent.moduleSpecifier
           : spec.parent.parent.moduleSpecifier;
     if (spec === undefined || from === undefined) {
@@ -539,18 +578,18 @@ export function linkProgram(roots: readonly LinkRoot[], hooks: ImportHooks): Lin
     return module !== undefined && exportedTypeOnly(module, name, seen) === true;
   };
   const exportedTypeOnly = (
-    module: ts.Symbol,
+    module: Symbol,
     name: string,
-    seen: Set<ts.Symbol>,
+    seen: Set<Symbol>,
   ): boolean | undefined => {
     if (seen.has(module)) return true;
     seen.add(module);
-    const own = module.exports?.get(ts.escapeLeadingUnderscores(name));
+    const own = module.exports?.get(escapeLeadingUnderscores(name));
     if (own !== undefined) return importsTypeOnly(own, seen);
     let typeOnly: boolean | undefined;
-    const sf = module.declarations?.find(ts.isSourceFile);
+    const sf = module.declarations?.find(isSourceFile);
     for (const st of sf?.statements ?? []) {
-      if (!ts.isExportDeclaration(st) || st.exportClause !== undefined) continue;
+      if (!isExportDeclaration(st) || st.exportClause !== undefined) continue;
       const target = st.moduleSpecifier && checker.getSymbolAtLocation(st.moduleSpecifier);
       if (target === undefined) continue;
       if (!checker.getExportsOfModule(target).some((e) => e.name === name)) continue;
@@ -562,13 +601,13 @@ export function linkProgram(roots: readonly LinkRoot[], hooks: ImportHooks): Lin
   };
   const sizeValueOf = (
     f: ProgramFile,
-    id: ts.Identifier,
+    id: Identifier,
   ): { unit: Unit; name: string } | 'refused' | undefined => {
     let values = moduleValues.get(f);
     if (values === undefined) {
       values = new Map();
       // Why: an import's binding is an alias, which `getSymbolsInScope` lists only when asked for.
-      const flags = ts.SymbolFlags.Value | ts.SymbolFlags.Alias;
+      const flags = SymbolFlags.Value | SymbolFlags.Alias;
       for (const s of checker.getSymbolsInScope(f.sf, flags)) values.set(s.name, s);
       moduleValues.set(f, values);
     }
@@ -577,11 +616,11 @@ export function linkProgram(roots: readonly LinkRoot[], hooks: ImportHooks): Lin
     const symbol = resolveAlias(local);
     if (symbol === undefined) return 'refused';
     for (const d of symbol.declarations ?? []) {
-      if (ts.isInterfaceDeclaration(d) || ts.isTypeAliasDeclaration(d)) continue;
+      if (isInterfaceDeclaration(d) || isTypeAliasDeclaration(d)) continue;
       const stmt = topStatementOf(d);
       const unit = stmt === undefined ? undefined : unitOfStatement.get(stmt);
-      const name = (d as { name?: ts.Node }).name;
-      if (unit !== undefined && name !== undefined && ts.isIdentifier(name)) {
+      const name = (d as { name?: Node }).name;
+      if (unit !== undefined && name !== undefined && isIdentifier(name)) {
         return { unit, name: name.text };
       }
     }
@@ -589,28 +628,28 @@ export function linkProgram(roots: readonly LinkRoot[], hooks: ImportHooks): Lin
   };
 
   const written = new Set<string>();
-  const globalsOf = new Map<ts.Statement, Map<string, ts.Identifier[]>>();
+  const globalsOf = new Map<Statement, Map<string, Identifier[]>>();
   interface Use {
-    readonly id: ts.Identifier;
-    readonly span?: ts.Node;
+    readonly id: Identifier;
+    readonly span?: Node;
     readonly unit: Unit;
     readonly name: string;
   }
   const usesOf = new Map<ProgramFile, Use[]>();
-  const unresolvedSizes: { readonly file: ProgramFile; readonly id: ts.Identifier }[] = [];
+  const unresolvedSizes: { readonly file: ProgramFile; readonly id: Identifier }[] = [];
   for (const f of order) {
     const uses: Use[] = [];
     usesOf.set(f, uses);
     for (const stmt of f.sf.statements) {
       if (
-        ts.isImportDeclaration(stmt) ||
-        (ts.isExportDeclaration(stmt) && stmt.moduleSpecifier !== undefined) ||
-        ts.isImportEqualsDeclaration(stmt)
+        isImportDeclaration(stmt) ||
+        (isExportDeclaration(stmt) && stmt.moduleSpecifier !== undefined) ||
+        isImportEqualsDeclaration(stmt)
       ) {
         continue;
       }
       const from = unitOfStatement.get(stmt);
-      const g = new Map<string, ts.Identifier[]>();
+      const g = new Map<string, Identifier[]>();
       globalsOf.set(stmt, g);
       for (const id of identifiersIn(stmt)) {
         written.add(id.text);
@@ -630,7 +669,7 @@ export function linkProgram(roots: readonly LinkRoot[], hooks: ImportHooks): Lin
           unresolvedSizes.push({ file: f, id });
           continue;
         }
-        let symbol = ts.isShorthandPropertyAssignment(p)
+        let symbol = isShorthandPropertyAssignment(p)
           ? checker.getShorthandAssignmentValueSymbol(p)
           : checker.getSymbolAtLocation(id);
         if (symbol === undefined) {
@@ -639,7 +678,7 @@ export function linkProgram(roots: readonly LinkRoot[], hooks: ImportHooks): Lin
           g.set(id.text, list);
           continue;
         }
-        if ((symbol.flags & ts.SymbolFlags.Alias) !== 0) {
+        if ((symbol.flags & SymbolFlags.Alias) !== 0) {
           if (deadAliases.has(symbol)) {
             silence(f, id);
             continue;
@@ -653,9 +692,9 @@ export function linkProgram(roots: readonly LinkRoot[], hooks: ImportHooks): Lin
         }
         if (isModuleSymbol(symbol)) {
           const member =
-            ts.isPropertyAccessExpression(p) && p.expression === id
+            isPropertyAccessExpression(p) && p.expression === id
               ? p.name
-              : ts.isQualifiedName(p) && p.left === id
+              : isQualifiedName(p) && p.left === id
                 ? p.right
                 : undefined;
           const memberSymbol =
@@ -691,10 +730,10 @@ export function linkProgram(roots: readonly LinkRoot[], hooks: ImportHooks): Lin
     readonly name: string;
     readonly unit: Unit;
     readonly declared: string;
-    readonly at: ts.Node;
+    readonly at: Node;
   }
   const entryExports: ExportRef[] = [];
-  const addExport = (name: string, symbol: ts.Symbol | undefined, at: ts.Node): void => {
+  const addExport = (name: string, symbol: Symbol | undefined, at: Node): void => {
     if (symbol === undefined || name === 'default') return;
     const target = resolveAlias(symbol);
     const top = target === undefined ? undefined : topNameOf(target);
@@ -702,7 +741,7 @@ export function linkProgram(roots: readonly LinkRoot[], hooks: ImportHooks): Lin
     entryExports.push({ name, unit: top.unit, declared: top.name, at });
   };
   for (const s of entry.sf.statements) {
-    if (ts.isExportDeclaration(s)) {
+    if (isExportDeclaration(s)) {
       if (refusedImports.has(s)) continue;
       if (s.exportClause === undefined) {
         const moduleSymbol =
@@ -711,7 +750,7 @@ export function linkProgram(roots: readonly LinkRoot[], hooks: ImportHooks): Lin
             : checker.getSymbolAtLocation(s.moduleSpecifier);
         if (moduleSymbol === undefined) continue;
         for (const e of checker.getExportsOfModule(moduleSymbol)) addExport(e.name, e, s);
-      } else if (ts.isNamedExports(s.exportClause)) {
+      } else if (isNamedExports(s.exportClause)) {
         for (const e of s.exportClause.elements) {
           addExport(e.name.text, checker.getSymbolAtLocation(e.propertyName ?? e.name), e);
           if (s.moduleSpecifier === undefined) {
@@ -722,8 +761,8 @@ export function linkProgram(roots: readonly LinkRoot[], hooks: ImportHooks): Lin
       }
       continue;
     }
-    if (!hasModifier(s, ts.SyntaxKind.ExportKeyword)) continue;
-    if (hasModifier(s, ts.SyntaxKind.DefaultKeyword)) continue;
+    if (!hasModifier(s, SyntaxKind.ExportKeyword)) continue;
+    if (hasModifier(s, SyntaxKind.DefaultKeyword)) continue;
     for (const n of declaredNames(s)) addExport(n.text, checker.getSymbolAtLocation(n), n);
   }
 
@@ -740,9 +779,9 @@ export function linkProgram(roots: readonly LinkRoot[], hooks: ImportHooks): Lin
   const keptFiles = new Set<ProgramFile>();
   for (const u of kept) keptFiles.add(u.file);
   for (const f of whole) keptFiles.add(f);
-  const globals = new Map<ProgramFile, Map<string, ts.Identifier[]>>();
+  const globals = new Map<ProgramFile, Map<string, Identifier[]>>();
   for (const f of keptFiles) {
-    const g = new Map<string, ts.Identifier[]>();
+    const g = new Map<string, Identifier[]>();
     for (const stmt of f.sf.statements) {
       const unit = unitOfStatement.get(stmt);
       if (unit !== undefined && !kept.has(unit)) continue;
@@ -779,7 +818,7 @@ export function linkProgram(roots: readonly LinkRoot[], hooks: ImportHooks): Lin
       for (const [other, g] of globals) if (other !== f) for (const n of g.keys()) called.add(n);
       for (const u of units) {
         if (u.file !== f || !kept.has(u)) continue;
-        if (ts.isTypeAliasDeclaration(u.stmt) !== aliases) continue;
+        if (isTypeAliasDeclaration(u.stmt) !== aliases) continue;
         for (const id of u.names) {
           const k = key(f, id.text);
           if (emitted.has(k)) continue;
@@ -840,12 +879,12 @@ export function linkProgram(roots: readonly LinkRoot[], hooks: ImportHooks): Lin
   }
 
   const keepsExport = new Set<Unit>();
-  const exportList: { readonly text: string; readonly at: ts.Node }[] = [];
+  const exportList: { readonly text: string; readonly at: Node }[] = [];
   for (const e of entryExports) {
     const name = emittedName(e.unit, e.declared);
     const declares = e.unit.names.some((n) => n.text === e.declared);
     if (e.unit.file === entry) {
-      if (name !== e.name || !hasModifier(e.unit.stmt, ts.SyntaxKind.ExportKeyword)) {
+      if (name !== e.name || !hasModifier(e.unit.stmt, SyntaxKind.ExportKeyword)) {
         exportList.push({ text: `export { ${name} as ${e.name} };`, at: e.at });
       }
       continue;
@@ -853,8 +892,8 @@ export function linkProgram(roots: readonly LinkRoot[], hooks: ImportHooks): Lin
     if (
       name === e.name &&
       declares &&
-      hasModifier(e.unit.stmt, ts.SyntaxKind.ExportKeyword) &&
-      !hasModifier(e.unit.stmt, ts.SyntaxKind.DefaultKeyword)
+      hasModifier(e.unit.stmt, SyntaxKind.ExportKeyword) &&
+      !hasModifier(e.unit.stmt, SyntaxKind.DefaultKeyword)
     ) {
       for (const u of overloadsOf.get(e.unit) ?? [e.unit]) keepsExport.add(u);
     } else {
@@ -869,13 +908,13 @@ export function linkProgram(roots: readonly LinkRoot[], hooks: ImportHooks): Lin
     }
   }
 
-  const carries = (f: ProgramFile, stmt: ts.Statement): boolean => {
+  const carries = (f: ProgramFile, stmt: Statement): boolean => {
     if (
       isUseTypeshadeDirective(stmt) ||
-      ts.isImportDeclaration(stmt) ||
-      ts.isImportEqualsDeclaration(stmt) ||
-      (ts.isExportDeclaration(stmt) && (stmt.moduleSpecifier !== undefined || f !== entry)) ||
-      (ts.isExportAssignment(stmt) && f !== entry && f !== aliasTarget)
+      isImportDeclaration(stmt) ||
+      isImportEqualsDeclaration(stmt) ||
+      (isExportDeclaration(stmt) && (stmt.moduleSpecifier !== undefined || f !== entry)) ||
+      (isExportAssignment(stmt) && f !== entry && f !== aliasTarget)
     ) {
       return false;
     }
@@ -885,7 +924,7 @@ export function linkProgram(roots: readonly LinkRoot[], hooks: ImportHooks): Lin
 
   const editsOf = (f: ProgramFile): Edit[] => {
     const edits: Edit[] = [];
-    const localNames = new Map<ts.Symbol, string>();
+    const localNames = new Map<Symbol, string>();
     const ownNames = new Set(
       units.filter((u) => u.file === f).flatMap((u) => u.names.map((n) => n.text)),
     );
@@ -894,10 +933,10 @@ export function linkProgram(roots: readonly LinkRoot[], hooks: ImportHooks): Lin
       for (const id of identifiersIn(stmt)) {
         const parent = id.parent;
         if (!(
-          (ts.isVariableDeclaration(parent) ||
-            ts.isParameter(parent) ||
-            ts.isBindingElement(parent) ||
-            ts.isFunctionDeclaration(parent)) &&
+          (isVariableDeclaration(parent) ||
+            isParameterDeclaration(parent) ||
+            isBindingElement(parent) ||
+            isFunctionDeclaration(parent)) &&
           parent.name === id
         ))
           continue;
@@ -915,7 +954,7 @@ export function linkProgram(roots: readonly LinkRoot[], hooks: ImportHooks): Lin
       if (!carries(f, stmt)) continue;
       for (const id of identifiersIn(stmt)) {
         const parent = id.parent;
-        const symbol = ts.isShorthandPropertyAssignment(parent)
+        const symbol = isShorthandPropertyAssignment(parent)
           ? checker.getShorthandAssignmentValueSymbol(parent)
           : checker.getSymbolAtLocation(id);
         const name = symbol === undefined ? undefined : localNames.get(symbol);
@@ -924,11 +963,11 @@ export function linkProgram(roots: readonly LinkRoot[], hooks: ImportHooks): Lin
           start: id.getStart(f.sf),
           end: id.getEnd(),
           text:
-            ts.isShorthandPropertyAssignment(parent) ||
-            (ts.isBindingElement(parent) &&
+            isShorthandPropertyAssignment(parent) ||
+            (isBindingElement(parent) &&
               parent.name === id &&
               parent.propertyName === undefined &&
-              ts.isObjectBindingPattern(parent.parent))
+              isObjectBindingPattern(parent.parent))
               ? `${id.text}: ${name}`
               : name,
         });
@@ -941,9 +980,9 @@ export function linkProgram(roots: readonly LinkRoot[], hooks: ImportHooks): Lin
         const dropExport =
           (f !== entry && !keepsExport.has(unit)) || (f === entry && dropsExport.has(unit));
         if (dropExport) {
-          const modifiers = ts.canHaveModifiers(stmt) ? (ts.getModifiers(stmt) ?? []) : [];
+          const modifiers = canHaveModifiers(stmt) ? (stmt.getModifiers() ?? []) : [];
           for (const m of modifiers) {
-            if (m.kind === ts.SyntaxKind.ExportKeyword || m.kind === ts.SyntaxKind.DefaultKeyword) {
+            if (m.kind === SyntaxKind.ExportKeyword || m.kind === SyntaxKind.DefaultKeyword) {
               let end = m.getEnd();
               while (end < f.sf.text.length && /[ \t]/.test(f.sf.text[end]!)) end++;
               edits.push({ start: m.getStart(f.sf), end, text: '' });
@@ -956,11 +995,7 @@ export function linkProgram(roots: readonly LinkRoot[], hooks: ImportHooks): Lin
             edits.push({ start: id.getStart(f.sf), end: id.getEnd(), text: name });
         }
       }
-      if (
-        ts.isExportDeclaration(stmt) &&
-        stmt.exportClause &&
-        ts.isNamedExports(stmt.exportClause)
-      ) {
+      if (isExportDeclaration(stmt) && stmt.exportClause && isNamedExports(stmt.exportClause)) {
         for (const e of stmt.exportClause.elements) {
           const local = checker.getExportSpecifierLocalTargetSymbol(e);
           const top = local === undefined ? undefined : topNameOf(local);
@@ -985,13 +1020,13 @@ export function linkProgram(roots: readonly LinkRoot[], hooks: ImportHooks): Lin
     }
     for (const use of usesOf.get(f) ?? []) {
       const stmt = topStatementOf(use.id);
-      if (stmt === undefined || !carries(f, stmt) || ts.isExportDeclaration(stmt)) continue;
+      if (stmt === undefined || !carries(f, stmt) || isExportDeclaration(stmt)) continue;
       const name = emittedName(use.unit, use.name);
       const node = use.span ?? use.id;
       if (use.span === undefined && name === use.id.text) continue;
       const p = use.id.parent;
       const text =
-        ts.isShorthandPropertyAssignment(p) && use.span === undefined
+        isShorthandPropertyAssignment(p) && use.span === undefined
           ? `${use.id.text}: ${name}`
           : name;
       edits.push({ start: node.getStart(f.sf), end: node.getEnd(), text });
@@ -1026,7 +1061,7 @@ export function linkProgram(roots: readonly LinkRoot[], hooks: ImportHooks): Lin
   };
   const editsByFile = new Map<ProgramFile, Edit[]>();
   for (const f of keptFiles) editsByFile.set(f, editsOf(f));
-  const writeStatement = (f: ProgramFile, stmt: ts.Statement): void => {
+  const writeStatement = (f: ProgramFile, stmt: Statement): void => {
     const start = stmt.getStart(f.sf);
     const end = stmt.getEnd();
     let at = start;
@@ -1045,7 +1080,7 @@ export function linkProgram(roots: readonly LinkRoot[], hooks: ImportHooks): Lin
     start: entryDirective?.getStart(entry.sf) ?? 0,
     end: entryDirective?.getEnd() ?? 0,
   });
-  const isBinding = (stmt: ts.Statement): boolean =>
+  const isBinding = (stmt: Statement): boolean =>
     unitOfStatement.get(stmt)?.fixedName === 'binding';
   for (const f of order) {
     if (!keptFiles.has(f)) continue;

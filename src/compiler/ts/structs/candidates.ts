@@ -1,4 +1,17 @@
-import { ts } from '../api/index.js';
+import type {
+  Identifier,
+  InterfaceDeclaration,
+  SourceFile,
+  Statement,
+  TypeAliasDeclaration,
+} from 'typescript/ast';
+import {
+  isClassDeclaration,
+  isInterfaceDeclaration,
+  isPropertySignatureDeclaration,
+  isTypeAliasDeclaration,
+  isTypeLiteralNode,
+} from 'typescript/ast/is';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
 import { makeDiagnostic } from '../diagnostic.js';
@@ -8,8 +21,8 @@ import { declaresContractMember } from './contract-declared.js';
 import { duplicateStructMessage } from './add-struct.js';
 import { reachableCandidates } from './inheritance.js';
 
-export function candidateOf(stmt: ts.Statement): Candidate | undefined {
-  if (ts.isInterfaceDeclaration(stmt)) {
+export function candidateOf(stmt: Statement): Candidate | undefined {
+  if (isInterfaceDeclaration(stmt)) {
     return {
       name: stmt.name.text,
       nameNode: stmt.name,
@@ -19,7 +32,7 @@ export function candidateOf(stmt: ts.Statement): Candidate | undefined {
       heritage: stmt.heritageClauses,
     };
   }
-  if (ts.isTypeAliasDeclaration(stmt) && ts.isTypeLiteralNode(stmt.type)) {
+  if (isTypeAliasDeclaration(stmt) && isTypeLiteralNode(stmt.type)) {
     return {
       name: stmt.name.text,
       nameNode: stmt.name,
@@ -32,7 +45,7 @@ export function candidateOf(stmt: ts.Statement): Candidate | undefined {
   return undefined;
 }
 
-export function collectCandidates(sourceFile: ts.SourceFile): Map<string, Candidate> {
+export function collectCandidates(sourceFile: SourceFile): Map<string, Candidate> {
   const out = new Map<string, Candidate>();
   for (const stmt of sourceFile.statements) {
     const candidate = candidateOf(stmt);
@@ -42,16 +55,16 @@ export function collectCandidates(sourceFile: ts.SourceFile): Map<string, Candid
 }
 
 export function reportUnusedDuplicates(
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   reachable: ReadonlySet<string>,
   diagnostics: TsCompilerDiagnostic[],
 ): void {
-  const byName = new Map<string, { nameNode: ts.Identifier; candidate: boolean }[]>();
+  const byName = new Map<string, { nameNode: Identifier; candidate: boolean }[]>();
   for (const stmt of sourceFile.statements) {
     const candidate = candidateOf(stmt);
     const decl = candidate
       ? { name: candidate.name, nameNode: candidate.nameNode, candidate: true }
-      : ts.isClassDeclaration(stmt) && stmt.name
+      : isClassDeclaration(stmt) && stmt.name
         ? { name: stmt.name.text, nameNode: stmt.name, candidate: false }
         : undefined;
     if (!decl || reachable.has(decl.name)) continue;
@@ -72,12 +85,12 @@ export function reportUnusedDuplicates(
   }
 }
 
-export function noteRefusedGenerics(sourceFile: ts.SourceFile): void {
+export function noteRefusedGenerics(sourceFile: SourceFile): void {
   refuseGenericsOf(sourceFile, collectCandidates(sourceFile));
 }
 
 export function refuseGenericsOf(
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   candidates: ReadonlyMap<string, Candidate>,
 ): ReadonlySet<string> {
   const reached = reachableCandidates(sourceFile, candidates, aliasTargetsOf(sourceFile));
@@ -91,11 +104,10 @@ export function refuseGenericsOf(
 }
 
 export function genericCandidateMessage(candidate: Candidate): string {
-  const declaration = candidate.nameNode.parent as
-    ts.InterfaceDeclaration | ts.TypeAliasDeclaration;
+  const declaration = candidate.nameNode.parent as InterfaceDeclaration | TypeAliasDeclaration;
   const params = (declaration.typeParameters ?? []).map((p) => p.getText()).join(', ');
   const fields = candidate.members
-    .filter(ts.isPropertySignature)
+    .filter(isPropertySignatureDeclaration)
     .map((m) =>
       m.type === undefined ? m.name.getText() : `${m.name.getText()}: ${m.type.getText()}`,
     );

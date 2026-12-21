@@ -1,5 +1,6 @@
 import { posix } from 'node:path';
-import { ts } from '../../../src/compiler/ts/api/index.js';
+import type { SourceFile, Statement } from 'typescript/ast';
+import { isExportDeclaration, isImportDeclaration } from 'typescript/ast/is';
 import type { ShapeContext } from '../types.js';
 
 export const FACADE_SHARE = 0.8;
@@ -14,14 +15,14 @@ export const EXEMPT_RULES: readonly ExemptRule[] = [
   'facade',
 ];
 
-const isListingStatement = (statement: ts.Statement): boolean =>
-  ts.isImportDeclaration(statement) || ts.isExportDeclaration(statement);
+const isListingStatement = (statement: Statement): boolean =>
+  isImportDeclaration(statement) || isExportDeclaration(statement);
 
-export function isFacade(source: ts.SourceFile): boolean {
+export function isFacade(source: SourceFile): boolean {
   const total = source.statements.length;
   if (total === 0) return false;
   const listing = source.statements.filter(isListingStatement).length;
-  const hasExport = source.statements.some(ts.isExportDeclaration);
+  const hasExport = source.statements.some(isExportDeclaration);
   return hasExport && listing / total >= FACADE_SHARE;
 }
 
@@ -33,7 +34,7 @@ export function ownsModuleDirectory(ctx: ShapeContext, rel: string): boolean {
   return ctx.product.some((other) => ctx.rel(other).startsWith(`${directory}/`));
 }
 
-export function exemptRuleOf(ctx: ShapeContext, source: ts.SourceFile): ExemptRule | undefined {
+export function exemptRuleOf(ctx: ShapeContext, source: SourceFile): ExemptRule | undefined {
   const rel = ctx.rel(source);
   if (ENTRY_NAMES.includes(posix.basename(rel))) return 'entry name';
   if (ownsModuleDirectory(ctx, rel)) return 'parent of its module directory';

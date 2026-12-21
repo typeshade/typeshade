@@ -13,7 +13,15 @@ import {
 } from '../../abstract-const.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import { writtenIntegerSelection, writtenIntegerTree, writtenTypeOf } from '../written-type.js';
-import { ts } from '../../api/index.js';
+import { NodeFlags } from 'typescript/ast';
+import type { Node, SourceFile, VariableDeclaration } from 'typescript/ast';
+import {
+  isArrayBindingPattern,
+  isArrayLiteralExpression,
+  isIdentifier,
+  isObjectBindingPattern,
+  isVariableDeclarationList,
+} from 'typescript/ast/is';
 import type { Expr, Stmt } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
@@ -57,21 +65,21 @@ import { lowerBindingPattern } from './binding-pattern.js';
 import { builtThisType, redeclaresVar } from './declaration-checks.js';
 
 export function lowerDeclarationKind(
-  decl: ts.VariableDeclaration,
+  decl: VariableDeclaration,
   isConst: boolean,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
-  spanNode: ts.Node,
+  spanNode: Node,
 ): Stmt | Stmt[] | undefined {
   const overMath = mathDeclarationOf(decl, sourceFile);
   if (overMath !== undefined) {
     return lowerMathDeclaration(overMath, decl, sourceFile, scope, diagnostics, spanNode);
   }
-  if (ts.isObjectBindingPattern(decl.name) || ts.isArrayBindingPattern(decl.name)) {
+  if (isObjectBindingPattern(decl.name) || isArrayBindingPattern(decl.name)) {
     return lowerBindingPattern(decl.name, decl, isConst, sourceFile, scope, diagnostics, spanNode);
   }
-  if (!ts.isIdentifier(decl.name)) {
+  if (!isIdentifier(decl.name)) {
     pushDiag(
       diagnostics,
       sourceFile,
@@ -84,8 +92,8 @@ export function lowerDeclarationKind(
   const name = decl.name.text;
   const writtenType = writtenTypeOf(decl, sourceFile);
   const isVar =
-    ts.isVariableDeclarationList(decl.parent) &&
-    (decl.parent.flags & (ts.NodeFlags.Let | ts.NodeFlags.Const)) === 0;
+    isVariableDeclarationList(decl.parent) &&
+    (decl.parent.flags & (NodeFlags.Let | NodeFlags.Const)) === 0;
   const written = isConst ? 'const' : isVar ? 'var' : 'let';
   if (scope.hasInCurrent(name)) {
     if (isVar && redeclaresVar(decl, name)) return undefined;
@@ -215,7 +223,7 @@ export function lowerDeclarationKind(
     );
   }
   let init: Expr | undefined;
-  if (ts.isArrayLiteralExpression(decl.initializer)) {
+  if (isArrayLiteralExpression(decl.initializer)) {
     if (refuseListSpread(decl.initializer, sourceFile, scope, diagnostics)) return undefined;
     const head = `${isConst ? 'const' : 'let'} ${name}`;
     init = annotated

@@ -1,4 +1,4 @@
-import type { ts } from '../../src/compiler/ts/api/index.js';
+import type { SourceFile } from 'typescript/ast';
 import { importEdges } from './imports.js';
 import {
   LAYER_ORDER_PATH,
@@ -16,7 +16,7 @@ export function layerOf(rel: string): string | undefined {
 
 export const isLayerSource = (rel: string): boolean => !rel.endsWith('.test.ts');
 
-export function layerSources(ctx: ShapeContext): ts.SourceFile[] {
+export function layerSources(ctx: ShapeContext): SourceFile[] {
   return ctx.all.filter((source) => {
     const rel = ctx.rel(source);
     return isLayerSource(rel) && (ctx.wanted === undefined || ctx.wanted.has(rel));

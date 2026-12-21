@@ -1,5 +1,17 @@
 // Implements: Rule 7.10, Rule 8.8, Rule 8.25 (docs/language-design.md; traced in reqs/).
-import { ts } from '../api/index.js';
+import type { Node, ParameterDeclaration, SourceFile } from 'typescript/ast';
+import {
+  canHaveDecorators,
+  isCallExpression,
+  isDecorator,
+  isFunctionDeclaration,
+  isFunctionLike,
+  isGetAccessorDeclaration,
+  isIdentifier,
+  isPrivateIdentifier,
+  isPropertyAccessExpression,
+  isSetAccessorDeclaration,
+} from 'typescript/ast/is';
 import { methodWritesThis, namesOfOneObject } from '../object-reference.js';
 import {
   writesAnObject,
@@ -12,44 +24,44 @@ import {
 
 export function objectWrites(
   name: string,
-  body: ts.Node,
-  sourceFile: ts.SourceFile,
-  at?: ts.Node,
+  body: Node,
+  sourceFile: SourceFile,
+  at?: Node,
 ): {
   readonly member: boolean;
   readonly whole: boolean;
   readonly shadowed: boolean;
-  readonly memberAt: readonly ts.Node[];
-  readonly wholeAt: readonly ts.Node[];
+  readonly memberAt: readonly Node[];
+  readonly wholeAt: readonly Node[];
   readonly captured: boolean;
 } {
   const names = namesOfOneObject(name, body, sourceFile);
-  const memberAt: ts.Node[] = [];
-  const wholeAt: ts.Node[] = [];
+  const memberAt: Node[] = [];
+  const wholeAt: Node[] = [];
   let captured = false;
-  let home: ts.Node | undefined;
-  for (let scope: ts.Node | undefined = at; scope !== undefined; scope = scope.parent) {
+  let home: Node | undefined;
+  for (let scope: Node | undefined = at; scope !== undefined; scope = scope.parent) {
     if (declaresAgain(scope, name)) {
       home = scope;
       break;
     }
   }
-  if (home === undefined && ts.isFunctionLike(body) && declaresAgain(body, name)) home = body;
-  const findHome = (n: ts.Node): void => {
+  if (home === undefined && isFunctionLike(body) && declaresAgain(body, name)) home = body;
+  const findHome = (n: Node): void => {
     if (home !== undefined) return;
     if (declaresAgain(n, name)) {
       home = n;
       return;
     }
-    ts.forEachChild(n, findHome);
+    n.forEachChild(findHome);
   };
   findHome(body);
-  const inBody = (n: ts.Node): boolean => n.getStart() >= body.getStart() && n.end <= body.end;
+  const inBody = (n: Node): boolean => n.getStart() >= body.getStart() && n.end <= body.end;
   const root = home !== undefined && home !== body && inBody(home) ? home : body;
-  const scan = (n: ts.Node, inner: boolean): void => {
+  const scan = (n: Node, inner: boolean): void => {
     if (n !== root && n !== home && declaresAgain(n, name)) return;
-    const within = inner || (n !== root && ts.isFunctionLike(n));
-    if (within && ts.isIdentifier(n) && n.text === name) captured = true;
+    const within = inner || (n !== root && isFunctionLike(n));
+    if (within && isIdentifier(n) && n.text === name) captured = true;
     for (const target of writeTargets(n)) {
       const root = rootOf(target);
       if (root !== undefined && names.has(root.name.text)) {
@@ -57,8 +69,8 @@ export function objectWrites(
         else if (root.name.text === name) wholeAt.push(n);
       }
     }
-    if (ts.isCallExpression(n)) {
-      if (ts.isPropertyAccessExpression(n.expression)) {
+    if (isCallExpression(n)) {
+      if (isPropertyAccessExpression(n.expression)) {
         const root = rootOf(n.expression.expression);
         const method = n.expression.name.text;
         if (
@@ -83,7 +95,7 @@ export function objectWrites(
         });
       }
     }
-    ts.forEachChild(n, (c) => scan(c, within));
+    n.forEachChild((c) => scan(c, within));
   };
   scan(root, false);
   return {
@@ -96,31 +108,27 @@ export function objectWrites(
   };
 }
 
-export function takesThePlace(q: ts.ParameterDeclaration, sourceFile: ts.SourceFile): boolean {
-  const qualified = (ts.canHaveDecorators(q) ? (ts.getDecorators(q) ?? []) : []).some(
+export function takesThePlace(q: ParameterDeclaration, sourceFile: SourceFile): boolean {
+  const qualified = (canHaveDecorators(q) ? (q.modifiers?.filter(isDecorator) ?? []) : []).some(
     (d) =>
-      ts.isIdentifier(d.expression) &&
-      (d.expression.text === 'inout' || d.expression.text === 'out'),
+      isIdentifier(d.expression) && (d.expression.text === 'inout' || d.expression.text === 'out'),
   );
   return qualified || isWrittenObjectParameter(q, sourceFile);
 }
 
-const WRITTEN = new WeakMap<ts.ParameterDeclaration, boolean>();
+const WRITTEN = new WeakMap<ParameterDeclaration, boolean>();
 
-const READING = new Set<ts.ParameterDeclaration>();
+const READING = new Set<ParameterDeclaration>();
 
-export function isWrittenObjectParameter(
-  p: ts.ParameterDeclaration,
-  sourceFile: ts.SourceFile,
-): boolean {
+export function isWrittenObjectParameter(p: ParameterDeclaration, sourceFile: SourceFile): boolean {
   const known = WRITTEN.get(p);
   if (known !== undefined) return known;
   const fn = p.parent;
   if (
-    !ts.isFunctionDeclaration(fn) ||
+    !isFunctionDeclaration(fn) ||
     fn.body === undefined ||
     fn.typeParameters !== undefined ||
-    !ts.isIdentifier(p.name) ||
+    !isIdentifier(p.name) ||
     !writesAnObject(p.type, sourceFile) ||
     READING.has(p)
   )
@@ -133,43 +141,43 @@ export function isWrittenObjectParameter(
   return written;
 }
 
-export function accessorMayWrite(name: string, sourceFile: ts.SourceFile): boolean {
+export function accessorMayWrite(name: string, sourceFile: SourceFile): boolean {
   let byName = ACCESSORS.get(sourceFile);
   if (byName === undefined) ACCESSORS.set(sourceFile, (byName = new Map()));
   const known = byName.get(name);
   if (known !== undefined) return known;
   byName.set(name, false);
   let writes = false;
-  const scan = (n: ts.Node): void => {
+  const scan = (n: Node): void => {
     if (writes) return;
     if (writeTargets(n).length > 0) writes = true;
     if (
-      ts.isCallExpression(n) &&
-      (ts.isPropertyAccessExpression(n.expression) || fileFunction(n, sourceFile) !== undefined)
+      isCallExpression(n) &&
+      (isPropertyAccessExpression(n.expression) || fileFunction(n, sourceFile) !== undefined)
     )
       writes = true;
-    ts.forEachChild(n, scan);
+    n.forEachChild(scan);
   };
-  const visit = (n: ts.Node): void => {
+  const visit = (n: Node): void => {
     if (
-      (ts.isGetAccessorDeclaration(n) || ts.isSetAccessorDeclaration(n)) &&
+      (isGetAccessorDeclaration(n) || isSetAccessorDeclaration(n)) &&
       n.body !== undefined &&
-      (ts.isIdentifier(n.name) || ts.isPrivateIdentifier(n.name)) &&
+      (isIdentifier(n.name) || isPrivateIdentifier(n.name)) &&
       n.name.text === name
     )
       scan(n.body);
-    ts.forEachChild(n, visit);
+    n.forEachChild(visit);
   };
   visit(sourceFile);
   byName.set(name, writes);
   return writes;
 }
 
-const ACCESSORS = new WeakMap<ts.SourceFile, Map<string, boolean>>();
+const ACCESSORS = new WeakMap<SourceFile, Map<string, boolean>>();
 
 export function referenceOf(
-  p: ts.ParameterDeclaration,
-  sourceFile: ts.SourceFile = p.getSourceFile(),
+  p: ParameterDeclaration,
+  sourceFile: SourceFile = p.getSourceFile(),
 ): 'inout' | undefined {
   return isWrittenObjectParameter(p, sourceFile) ? 'inout' : undefined;
 }

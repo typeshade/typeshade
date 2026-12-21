@@ -1,4 +1,4 @@
-import type { ts } from '../api/index.js';
+import type { SourceFile } from 'typescript/ast';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { typeKey } from '../../../core/ir/types.js';
 import { setFunctionValueSlots, functionValueNames } from './registry.js';
@@ -9,12 +9,12 @@ export interface CaptureSlot {
 }
 
 type Shapes = Map<string, readonly CaptureSlot[]>;
-type Table = WeakMap<ts.SourceFile, Map<string, Shapes>>;
+type Table = WeakMap<SourceFile, Map<string, Shapes>>;
 
 const known: Table = new WeakMap();
 const wanted: Table = new WeakMap();
 
-function membersIn(table: Table, sourceFile: ts.SourceFile, structName: string): Shapes {
+function membersIn(table: Table, sourceFile: SourceFile, structName: string): Shapes {
   const byStruct = table.get(sourceFile) ?? new Map<string, Shapes>();
   table.set(sourceFile, byStruct);
   const names = byStruct.get(structName) ?? new Map<string, readonly CaptureSlot[]>();
@@ -29,18 +29,18 @@ const sameShape = (a: readonly CaptureSlot[], b: readonly CaptureSlot[]): boolea
   a.length === b.length && a.every((c, i) => keyOf(c) === keyOf(b[i]!));
 
 export const functionValueCaptures = (
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   structName: string,
   functionName: string,
 ): readonly CaptureSlot[] => membersIn(known, sourceFile, structName).get(functionName) ?? [];
 
 export const functionValueMembers = (
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   structName: string,
 ): readonly string[] => [...membersIn(known, sourceFile, structName).keys()].sort();
 
 export function wantFunctionValue(
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   structName: string,
   functionName: string,
   captured: readonly CaptureSlot[] = [],
@@ -55,7 +55,7 @@ export interface SlotLayout {
   readonly of: ReadonlyMap<string, readonly number[]>;
 }
 
-export function slotLayoutOf(sourceFile: ts.SourceFile, structName: string): SlotLayout {
+export function slotLayoutOf(sourceFile: SourceFile, structName: string): SlotLayout {
   const shapes = membersIn(known, sourceFile, structName);
   const slots: ShaderType[] = [];
   const of = new Map<string, number[]>();
@@ -73,7 +73,7 @@ export function slotLayoutOf(sourceFile: ts.SourceFile, structName: string): Slo
   return { slots, of };
 }
 
-export function settleFunctionValues(sourceFile: ts.SourceFile): boolean {
+export function settleFunctionValues(sourceFile: SourceFile): boolean {
   const byStruct = wanted.get(sourceFile);
   wanted.delete(sourceFile);
   let changed = false;
@@ -92,7 +92,7 @@ export function settleFunctionValues(sourceFile: ts.SourceFile): boolean {
 }
 
 export function functionValueTag(
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   structName: string,
   functionName: string,
 ): number {

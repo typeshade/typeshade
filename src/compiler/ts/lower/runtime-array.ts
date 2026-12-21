@@ -1,6 +1,6 @@
 // Implements: Rule 12.6 for an array with no size (docs/language-design.md; traced in reqs/).
 
-import type { ts } from '../api/index.js';
+import type { Node, SourceFile } from 'typescript/ast';
 import type { StructDecl } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
@@ -34,8 +34,8 @@ const notYet = (place: string): string =>
 export function refuseRuntimeArraySignature(
   t: ShaderType | undefined,
   what: { readonly kind: 'parameter'; readonly name: string } | { readonly kind: 'result' },
-  node: ts.Node,
-  sourceFile: ts.SourceFile,
+  node: Node,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
   structByName: (name: string) => StructDecl | undefined,
 ): boolean {
@@ -54,8 +54,8 @@ export function refuseRuntimeArrayLocal(
   t: ShaderType | undefined,
   name: string,
   from: string | undefined,
-  node: ts.Node,
-  sourceFile: ts.SourceFile,
+  node: Node,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
   structByName: (name: string) => StructDecl | undefined,
   count?: number,
@@ -75,8 +75,8 @@ const elemOf = (t: ShaderType): ShaderType => (t.kind === 'array' ? t.elem : t);
 
 function push(
   diagnostics: TsCompilerDiagnostic[],
-  sourceFile: ts.SourceFile,
-  node: ts.Node,
+  sourceFile: SourceFile,
+  node: Node,
   message: string,
   code: TsCode,
 ): void {

@@ -1,16 +1,18 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ts } from './compiler/ts/api/index.js';
+import { ScriptTarget } from 'typescript/ast';
+import { ModuleKind, ModuleResolutionKind } from 'typescript/sync';
+import type { CompilerOptions } from 'typescript/sync';
 import { describe, expect, it } from 'vitest';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const COMPILER_ENTRY = 'src/compiler.ts';
-const NODE_CONSUMER_OPTIONS: ts.CompilerOptions = {
+const NODE_CONSUMER_OPTIONS: CompilerOptions = {
   strict: true,
-  module: ts.ModuleKind.ESNext,
-  moduleResolution: ts.ModuleResolutionKind.Bundler,
-  target: ts.ScriptTarget.ESNext,
+  module: ModuleKind.ESNext,
+  moduleResolution: ModuleResolutionKind.Bundler,
+  target: ScriptTarget.ESNext,
   lib: ['lib.esnext.d.ts'],
   types: ['node'],
   noEmit: true,

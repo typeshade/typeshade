@@ -1,4 +1,14 @@
-import { ts } from '../../api/index.js';
+import { NodeFlags, SyntaxKind } from 'typescript/ast';
+import type { Node, VariableDeclaration } from 'typescript/ast';
+import {
+  findAncestor,
+  isClassLikeDeclaration,
+  isFunctionLike,
+  isIdentifier,
+  isNewExpression,
+  isVariableDeclaration,
+  isVariableDeclarationList,
+} from 'typescript/ast/is';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import type { LoweringScope } from '../../context.js';
 import { unwrapParens } from './roots.js';
@@ -6,15 +16,15 @@ import { staticThisClass } from '../../class-names/static-this.js';
 
 export function builtThisType(
   annotated: ShaderType,
-  decl: ts.VariableDeclaration,
+  decl: VariableDeclaration,
   scope: LoweringScope,
 ): ShaderType {
   const init = decl.initializer !== undefined ? unwrapParens(decl.initializer) : undefined;
   if (
     annotated.kind !== 'struct' ||
     init === undefined ||
-    !ts.isNewExpression(init) ||
-    init.expression.kind !== ts.SyntaxKind.ThisKeyword
+    !isNewExpression(init) ||
+    init.expression.kind !== SyntaxKind.ThisKeyword
   ) {
     return annotated;
   }
@@ -25,25 +35,26 @@ export function builtThisType(
     : annotated;
 }
 
-export function redeclaresVar(decl: ts.VariableDeclaration, name: string): boolean {
-  const fn = ts.findAncestor(decl.parent, ts.isFunctionLike);
+export function redeclaresVar(decl: VariableDeclaration, name: string): boolean {
+  const fn = findAncestor(decl.parent, isFunctionLike);
   if (fn === undefined) return false;
-  if (fn.parameters.some((p) => ts.isIdentifier(p.name) && p.name.text === name)) return true;
+  if (fn.parameters.some((p) => isIdentifier(p.name) && p.name.text === name)) return true;
   let found = false;
-  const visit = (node: ts.Node): void => {
-    if (found || node.pos >= decl.pos || ts.isFunctionLike(node) || ts.isClassLike(node)) return;
+  const visit = (node: Node): void => {
+    if (found || node.pos >= decl.pos || isFunctionLike(node) || isClassLikeDeclaration(node))
+      return;
     if (
-      ts.isVariableDeclaration(node) &&
-      ts.isIdentifier(node.name) &&
+      isVariableDeclaration(node) &&
+      isIdentifier(node.name) &&
       node.name.text === name &&
-      ts.isVariableDeclarationList(node.parent) &&
-      (node.parent.flags & (ts.NodeFlags.Let | ts.NodeFlags.Const)) === 0
+      isVariableDeclarationList(node.parent) &&
+      (node.parent.flags & (NodeFlags.Let | NodeFlags.Const)) === 0
     ) {
       found = true;
       return;
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
-  ts.forEachChild(fn, visit);
+  fn.forEachChild(visit);
   return found;
 }

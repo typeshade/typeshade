@@ -1,4 +1,16 @@
-import { ts } from '../../src/compiler/ts/api/index.js';
+import { SyntaxKind } from 'typescript/ast';
+import type { Node } from 'typescript/ast';
+import {
+  canHaveModifiers,
+  isClassDeclaration,
+  isEnumDeclaration,
+  isExportAssignment,
+  isExportDeclaration,
+  isFunctionDeclaration,
+  isInterfaceDeclaration,
+  isTypeAliasDeclaration,
+  isVariableStatement,
+} from 'typescript/ast/is';
 import { refuse } from './refusal.js';
 import type { SourceAnalysis } from './references.js';
 
@@ -15,20 +27,19 @@ export interface Selection {
   readonly blockers: readonly Blocker[];
 }
 
-const isMovableKind = (node: ts.Node): boolean =>
-  ts.isFunctionDeclaration(node) ||
-  ts.isClassDeclaration(node) ||
-  ts.isInterfaceDeclaration(node) ||
-  ts.isTypeAliasDeclaration(node) ||
-  ts.isEnumDeclaration(node) ||
-  ts.isVariableStatement(node);
+const isMovableKind = (node: Node): boolean =>
+  isFunctionDeclaration(node) ||
+  isClassDeclaration(node) ||
+  isInterfaceDeclaration(node) ||
+  isTypeAliasDeclaration(node) ||
+  isEnumDeclaration(node) ||
+  isVariableStatement(node);
 
-const isDefaultExport = (node: ts.Node): boolean =>
-  ts.canHaveModifiers(node) &&
-  (ts.getModifiers(node)?.some((m) => m.kind === ts.SyntaxKind.DefaultKeyword) ?? false);
+const isDefaultExport = (node: Node): boolean =>
+  canHaveModifiers(node) &&
+  (node.getModifiers()?.some((m) => m.kind === SyntaxKind.DefaultKeyword) ?? false);
 
-const declares = (node: ts.Node): boolean =>
-  !ts.isExportDeclaration(node) && !ts.isExportAssignment(node);
+const declares = (node: Node): boolean => !isExportDeclaration(node) && !isExportAssignment(node);
 
 interface Blocks {
   readonly blockOf: readonly number[];

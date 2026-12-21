@@ -1,4 +1,10 @@
-import type { ts } from '../../api/index.js';
+import type {
+  CallExpression,
+  Expression,
+  Node,
+  SourceFile,
+  VariableDeclaration,
+} from 'typescript/ast';
 import { isNewObject } from '../../new-object.js';
 import type { Expr, Stmt } from '../../../../core/ir/nodes.js';
 import { f32T } from '../../../../core/ir/types.js';
@@ -12,13 +18,13 @@ import { TS_CODES } from '../../codes.js';
 import { pushDiag } from '../push-diag.js';
 import { defineLocal } from './define-local.js';
 
-export function buildsFreshValue(init: ts.Expression, lowered: Expr): boolean {
+export function buildsFreshValue(init: Expression, lowered: Expr): boolean {
   return lowered.op === 'construct' || isNewObject(init, init.getSourceFile());
 }
 
 export function lowerSuperCall(
-  node: ts.CallExpression,
-  sourceFile: ts.SourceFile,
+  node: CallExpression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Stmt[] | undefined {
@@ -80,11 +86,11 @@ export function lowerSuperCall(
 
 export function lowerMathDeclaration(
   made: MathDeclaration,
-  decl: ts.VariableDeclaration,
-  sourceFile: ts.SourceFile,
+  decl: VariableDeclaration,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
-  spanNode: ts.Node,
+  spanNode: Node,
 ): Stmt[] | undefined {
   if (made.refusals.length > 0) {
     diagnostics.push(...made.refusals);

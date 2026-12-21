@@ -1,4 +1,5 @@
-import { ts } from './api/index.js';
+import type { Identifier, Node } from 'typescript/ast';
+import { isBindingElement, isVariableDeclaration } from 'typescript/ast/is';
 import { libraryNameSentence } from './type-map.js';
 import { declarationOf } from './lower/closures.js';
 import { notAValueSentence } from './lower/new-target.js';
@@ -6,12 +7,12 @@ import { namesInScope, unknownNameSentence, type NameScopes } from './unknown-na
 import { builtinValueNames } from './builtin-names.js';
 import { builtinCalleeNames } from './builtin-names.js';
 
-export const valueScopes = (node: ts.Node): NameScopes => [
+export const valueScopes = (node: Node): NameScopes => [
   ...namesInScope(node, 'value'),
   builtinValueNames(),
 ];
 
-export function unknownValueSentence(node: ts.Identifier): string | undefined {
+export function unknownValueSentence(node: Identifier): string | undefined {
   const library =
     declarationOf(node) === undefined ? libraryNameSentence(node.text, 'value') : undefined;
   if (library !== undefined) return library;
@@ -20,11 +21,11 @@ export function unknownValueSentence(node: ts.Identifier): string | undefined {
   return what ?? unknownIdentifierSentence(node, `Unknown identifier "${node.text}".`);
 }
 
-export function unknownIdentifierSentence(node: ts.Identifier, mistake: string): string {
+export function unknownIdentifierSentence(node: Identifier, mistake: string): string {
   const declared = declarationOf(node);
   if (declared === undefined) return unknownNameSentence(mistake, node.text, valueScopes(node));
   if (
-    (ts.isVariableDeclaration(declared) || ts.isBindingElement(declared)) &&
+    (isVariableDeclaration(declared) || isBindingElement(declared)) &&
     declared.getStart() > node.getStart()
   ) {
     return `"${node.text}" is read before its declaration. Declare it above this line.`;
@@ -32,12 +33,12 @@ export function unknownIdentifierSentence(node: ts.Identifier, mistake: string):
   return mistake;
 }
 
-export const calleeScopes = (callee: ts.Node): NameScopes => [
+export const calleeScopes = (callee: Node): NameScopes => [
   ...namesInScope(callee, 'callee'),
   builtinCalleeNames(),
 ];
 
-export function unknownFunctionSentence(callee: ts.Identifier): string {
+export function unknownFunctionSentence(callee: Identifier): string {
   if (callee.text === 'discard') {
     return `"discard" is a statement, not a function. Write it without the parentheses: "discard;".`;
   }

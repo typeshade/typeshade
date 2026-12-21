@@ -1,6 +1,11 @@
 // Verifies: Rule 12.7, Rule 2.1, Rule 7.10 (docs/language-design.md; traced in reqs/).
 
-import { ts } from '../compiler/ts/api/index.js';
+import {
+  isIdentifier,
+  isInterfaceDeclaration,
+  isMethodSignatureDeclaration,
+} from 'typescript/ast/is';
+import { parseSourceFile } from '../compiler/ts/program/source-file.js';
 import { describe, it, expect } from 'vitest';
 import {
   createTypeshadeLanguageServiceWith,
@@ -15,14 +20,14 @@ import { MATH_CONST_ALIAS, MATH_MEMBER_NAMES } from '../compiler/ts/math-alias.j
 import { compilerRefusal } from './ambient-parity-fixtures.js';
 
 function mathObjectMembers(dts: string): { readonly calls: string[]; readonly values: string[] } {
-  const sf = ts.createSourceFile('shade.d.ts', dts, ts.ScriptTarget.Latest, true);
+  const sf = parseSourceFile('shade.d.ts', dts);
   const calls = new Set<string>();
   const values = new Set<string>();
   for (const st of sf.statements) {
-    if (!ts.isInterfaceDeclaration(st) || st.name.text !== 'MathObject') continue;
+    if (!isInterfaceDeclaration(st) || st.name.text !== 'MathObject') continue;
     for (const m of st.members) {
-      if (m.name === undefined || !ts.isIdentifier(m.name)) continue;
-      (ts.isMethodSignature(m) ? calls : values).add(m.name.text);
+      if (m.name === undefined || !isIdentifier(m.name)) continue;
+      (isMethodSignatureDeclaration(m) ? calls : values).add(m.name.text);
     }
   }
   return { calls: [...calls].sort(), values: [...values].sort() };

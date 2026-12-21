@@ -1,4 +1,12 @@
-import { ts } from '../../api/index.js';
+import type {
+  AsExpression,
+  Expression,
+  SatisfiesExpression,
+  SourceFile,
+  TypeAssertion,
+  TypeNode,
+} from 'typescript/ast';
+import { isIdentifier, isTypeReferenceNode } from 'typescript/ast/is';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
@@ -10,18 +18,18 @@ import { lowerClaimedDowncast } from '../../tagged/checked-cast.js';
 import { lowerExpression } from '../expression.js';
 
 export function lowerTypeClaim(
-  node: ts.Expression,
-  typeNode: ts.TypeNode,
+  node: Expression,
+  typeNode: TypeNode,
   keyword: 'as' | 'satisfies',
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
   contextual: ShaderType | undefined,
 ): Expr | undefined {
-  const operand = (node as ts.AsExpression | ts.SatisfiesExpression | ts.TypeAssertion).expression;
+  const operand = (node as AsExpression | SatisfiesExpression | TypeAssertion).expression;
   const isConst =
-    ts.isTypeReferenceNode(typeNode) &&
-    ts.isIdentifier(typeNode.typeName) &&
+    isTypeReferenceNode(typeNode) &&
+    isIdentifier(typeNode.typeName) &&
     typeNode.typeName.text === 'const';
   const claimed = isConst ? undefined : mapTsTypeToShaderType(typeNode, sourceFile, /* quiet */ []);
   if (claimed === undefined && writesRefusedType(typeNode, sourceFile)) return undefined;

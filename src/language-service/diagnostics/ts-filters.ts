@@ -1,4 +1,4 @@
-import type { ts } from '../../compiler/ts/api/index.js';
+import type { Diagnostic } from 'typescript/sync';
 import { usesDecoratedForm } from '../../compiler/ts/decorated-form.js';
 import {
   isGpuLeftOperand,
@@ -302,7 +302,7 @@ const TS_DIAGNOSTIC_FILTERS: readonly DiagnosticFilterRule[] = [
   },
 ];
 
-export function isFiltered(context: DiagnosticFilterContext, diagnostic: ts.Diagnostic): boolean {
+export function isFiltered(context: DiagnosticFilterContext, diagnostic: Diagnostic): boolean {
   return TS_DIAGNOSTIC_FILTERS.some(
     (rule) => rule.code === ruleCodeOf(diagnostic.code) && rule.when(context, diagnostic),
   );

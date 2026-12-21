@@ -1,4 +1,4 @@
-import type { ts } from '../../api/index.js';
+import type { Expression, SourceFile } from 'typescript/ast';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import type { LoweringScope } from '../../context.js';
 import { kindlessSource, provenTyped } from '../../abstract-const.js';
@@ -8,9 +8,9 @@ import { intElem } from './operand-shapes.js';
 
 export function operandOrigin(
   e: Expr,
-  n: ts.Expression,
+  n: Expression,
   scope: LoweringScope,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
 ): 'kindless' | 'written' | 'typed' {
   if (statesType(n)) return 'typed';
   if (kindlessSource(n)) return 'kindless';

@@ -1,31 +1,42 @@
-import { ts } from '../../compiler/ts/api/index.js';
+import { SyntaxKind } from 'typescript/ast';
+import type { Node, SourceFile } from 'typescript/ast';
+import {
+  isCallExpression,
+  isExportDeclaration,
+  isExternalModuleReference,
+  isImportDeclaration,
+  isImportTypeNode,
+  isLiteralTypeNode,
+  isStringLiteral,
+  isStringLiteralLikeNode,
+} from 'typescript/ast/is';
 
-const importSpecifiers = new WeakMap<ts.SourceFile, readonly string[]>();
+const importSpecifiers = new WeakMap<SourceFile, readonly string[]>();
 
-export function importSpecifiersOf(sourceFile: ts.SourceFile): readonly string[] {
+export function importSpecifiersOf(sourceFile: SourceFile): readonly string[] {
   const known = importSpecifiers.get(sourceFile);
   if (known !== undefined) return known;
   const out: string[] = [];
-  const visit = (node: ts.Node): void => {
-    if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
+  const visit = (node: Node): void => {
+    if (isImportDeclaration(node) || isExportDeclaration(node)) {
       const specifier = node.moduleSpecifier;
-      if (specifier !== undefined && ts.isStringLiteral(specifier)) out.push(specifier.text);
-    } else if (ts.isImportTypeNode(node)) {
+      if (specifier !== undefined && isStringLiteral(specifier)) out.push(specifier.text);
+    } else if (isImportTypeNode(node)) {
       const argument = node.argument;
-      if (ts.isLiteralTypeNode(argument) && ts.isStringLiteral(argument.literal)) {
+      if (isLiteralTypeNode(argument) && isStringLiteral(argument.literal)) {
         out.push(argument.literal.text);
       }
     } else if (
-      ts.isCallExpression(node) &&
-      node.expression.kind === ts.SyntaxKind.ImportKeyword &&
+      isCallExpression(node) &&
+      node.expression.kind === SyntaxKind.ImportKeyword &&
       node.arguments[0] !== undefined &&
-      ts.isStringLiteralLike(node.arguments[0])
+      isStringLiteralLikeNode(node.arguments[0])
     ) {
       out.push(node.arguments[0].text);
-    } else if (ts.isExternalModuleReference(node) && ts.isStringLiteral(node.expression)) {
+    } else if (isExternalModuleReference(node) && isStringLiteral(node.expression)) {
       out.push(node.expression.text);
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(sourceFile);
   importSpecifiers.set(sourceFile, out);

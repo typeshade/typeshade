@@ -1,5 +1,13 @@
 import { noteFoldedRead } from '../../abstract-const.js';
-import { ts } from '../../api/index.js';
+import { SyntaxKind } from 'typescript/ast';
+import type { BinaryExpression, Expression, SourceFile } from 'typescript/ast';
+import {
+  isBinaryExpression,
+  isIdentifier,
+  isParenthesizedExpression,
+  isPostfixUnaryExpression,
+  isPrefixUnaryExpression,
+} from 'typescript/ast/is';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import type { BinOp, Expr, Stmt } from '../../../../core/ir/nodes.js';
 import { isVec, isVec64, type ShaderType } from '../../../../core/ir/types.js';
@@ -18,15 +26,15 @@ import { refuseStepThatDoesNotFit } from '../for-step-fit.js';
 import { refuseParamWrite } from '../statement/writable.js';
 import { finishAccessorWrite, lowerAccessorTarget, refuseReadonlyWrite } from '../class-access.js';
 
-function forUpdateOp(kind: ts.SyntaxKind): BinOp | undefined {
+function forUpdateOp(kind: SyntaxKind): BinOp | undefined {
   switch (kind) {
-    case ts.SyntaxKind.PlusEqualsToken:
+    case SyntaxKind.PlusEqualsToken:
       return '+';
-    case ts.SyntaxKind.MinusEqualsToken:
+    case SyntaxKind.MinusEqualsToken:
       return '-';
-    case ts.SyntaxKind.AsteriskEqualsToken:
+    case SyntaxKind.AsteriskEqualsToken:
       return '*';
-    case ts.SyntaxKind.SlashEqualsToken:
+    case SyntaxKind.SlashEqualsToken:
       return '/';
     default:
       return undefined;
@@ -34,8 +42,8 @@ function forUpdateOp(kind: ts.SyntaxKind): BinOp | undefined {
 }
 
 export function lowerUpdate(
-  expr: ts.Expression,
-  sourceFile: ts.SourceFile,
+  expr: Expression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
   counter?: string,
@@ -48,19 +56,19 @@ export function lowerUpdate(
     }
     return undefined;
   };
-  if (ts.isPrefixUnaryExpression(expr) || ts.isPostfixUnaryExpression(expr)) {
+  if (isPrefixUnaryExpression(expr) || isPostfixUnaryExpression(expr)) {
     const op = expr.operator;
-    if (op !== ts.SyntaxKind.PlusPlusToken && op !== ts.SyntaxKind.MinusMinusToken) {
+    if (op !== SyntaxKind.PlusPlusToken && op !== SyntaxKind.MinusMinusToken) {
       return refuse();
     }
     const targetExpr = expr.operand;
     const accessor = lowerAccessorTarget(targetExpr, true, sourceFile, scope, diagnostics);
     if (accessor === undefined) return undefined;
-    const viaName = ts.isIdentifier(targetExpr);
+    const viaName = isIdentifier(targetExpr);
     let target: Expr | undefined;
     if (accessor !== 'not-an-accessor') {
       target = accessor.read;
-    } else if (viaName && ts.isIdentifier(targetExpr)) {
+    } else if (viaName && isIdentifier(targetExpr)) {
       const binding = scope.resolve(targetExpr.text);
       if (!binding && scope.declarationRefused(targetExpr.text)) return undefined;
       if (!binding) {
@@ -112,8 +120,8 @@ export function lowerUpdate(
       }
     }
     if (!target) return undefined;
-    const token = op === ts.SyntaxKind.PlusPlusToken ? '++' : '--';
-    const stepOp = op === ts.SyntaxKind.PlusPlusToken ? '+' : '-';
+    const token = op === SyntaxKind.PlusPlusToken ? '++' : '--';
+    const stepOp = op === SyntaxKind.PlusPlusToken ? '+' : '-';
     if (accessor === 'not-an-accessor' && takesUnionCompound(target, stepOp)) {
       return lowerUnionCompound(
         expr,
@@ -139,7 +147,7 @@ export function lowerUpdate(
       );
       return undefined;
     }
-    const bop = op === ts.SyntaxKind.PlusPlusToken ? '+' : '-';
+    const bop = op === SyntaxKind.PlusPlusToken ? '+' : '-';
     const one: Expr = { op: 'lit', type: target.type, value: 1 };
     if (viaName || isVec64(target.type)) {
       return finishAccessorWrite(
@@ -153,12 +161,12 @@ export function lowerUpdate(
     }
     return finishAccessorWrite({ s: 'assignOp', target, bop, expr: one }, accessor);
   }
-  if (ts.isBinaryExpression(expr)) {
+  if (isBinaryExpression(expr)) {
     const step = stepOf(expr);
     if (step !== undefined) {
       const bop = step.bop;
       const left = expr.left;
-      if (!ts.isIdentifier(left)) return refuse();
+      if (!isIdentifier(left)) return refuse();
       const binding = scope.resolve(left.text);
       if (!binding) {
         if (!unknownNameAlreadyReported(left, left.text, sourceFile, diagnostics)) {
@@ -239,29 +247,27 @@ export function lowerUpdate(
 }
 
 function stepOf(
-  expr: ts.BinaryExpression,
-):
-  | { bop: BinOp; by: ts.Expression; sum: ts.BinaryExpression | undefined; first: boolean }
-  | undefined {
+  expr: BinaryExpression,
+): { bop: BinOp; by: Expression; sum: BinaryExpression | undefined; first: boolean } | undefined {
   const compound = forUpdateOp(expr.operatorToken.kind);
   if (compound !== undefined) {
     return { bop: compound, by: expr.right, sum: undefined, first: false };
   }
-  if (expr.operatorToken.kind !== ts.SyntaxKind.EqualsToken || !ts.isIdentifier(expr.left)) {
+  if (expr.operatorToken.kind !== SyntaxKind.EqualsToken || !isIdentifier(expr.left)) {
     return undefined;
   }
   const name = expr.left.text;
-  const bare = (e: ts.Expression): ts.Expression =>
-    ts.isParenthesizedExpression(e) ? bare(e.expression) : e;
-  const isName = (e: ts.Expression): boolean => {
+  const bare = (e: Expression): Expression =>
+    isParenthesizedExpression(e) ? bare(e.expression) : e;
+  const isName = (e: Expression): boolean => {
     const b = bare(e);
-    return ts.isIdentifier(b) && b.text === name;
+    return isIdentifier(b) && b.text === name;
   };
   const right = bare(expr.right);
-  if (!ts.isBinaryExpression(right)) return undefined;
+  if (!isBinaryExpression(right)) return undefined;
   const kind = right.operatorToken.kind;
-  if (kind === ts.SyntaxKind.PlusToken || kind === ts.SyntaxKind.MinusToken) {
-    const bop = kind === ts.SyntaxKind.PlusToken ? '+' : '-';
+  if (kind === SyntaxKind.PlusToken || kind === SyntaxKind.MinusToken) {
+    const bop = kind === SyntaxKind.PlusToken ? '+' : '-';
     if (isName(right.left)) return { bop, by: right.right, sum: right, first: false };
     if (bop === '+' && isName(right.right)) {
       return { bop, by: right.left, sum: right, first: true };

@@ -1,4 +1,4 @@
-import type { ts } from '../api/index.js';
+import type { SourceFile } from 'typescript/ast';
 import type { ShaderType } from '../../../core/ir/types.js';
 
 export interface AbstractConstDecl {
@@ -21,15 +21,12 @@ export interface AbstractConstTable {
   readonly reads: readonly AbstractConstRead[];
 }
 
-const abstractConstTables = new WeakMap<ts.SourceFile, AbstractConstTable>();
+const abstractConstTables = new WeakMap<SourceFile, AbstractConstTable>();
 
-export function recordAbstractConstTable(
-  sourceFile: ts.SourceFile,
-  table: AbstractConstTable,
-): void {
+export function recordAbstractConstTable(sourceFile: SourceFile, table: AbstractConstTable): void {
   abstractConstTables.set(sourceFile, table);
 }
 
-export function abstractConstTableOf(sourceFile: ts.SourceFile): AbstractConstTable | undefined {
+export function abstractConstTableOf(sourceFile: SourceFile): AbstractConstTable | undefined {
   return abstractConstTables.get(sourceFile);
 }

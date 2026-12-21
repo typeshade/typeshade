@@ -1,5 +1,21 @@
 import { peekingReads } from '../abstract-const.js';
-import { ts } from '../api/index.js';
+import { SyntaxKind } from 'typescript/ast';
+import type {
+  CallExpression,
+  Expression,
+  Node,
+  PropertyAccessExpression,
+  SourceFile,
+} from 'typescript/ast';
+import {
+  isCallExpression,
+  isElementAccessExpression,
+  isIdentifier,
+  isNewExpression,
+  isNumericLiteral,
+  isParenthesizedExpression,
+  isPropertyAccessExpression,
+} from 'typescript/ast/is';
 import type { Expr, Stmt } from '../../../core/ir/nodes.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import type { LoweringScope } from '../context.js';
@@ -7,54 +23,53 @@ import { lowerCall } from './expression-call.js';
 import { lowerMutatingCall } from './class-methods/mutating.js';
 import { memberFunctionOf } from './class-access/checks.js';
 
-const unparen = (e: ts.Expression): ts.Expression =>
-  ts.isParenthesizedExpression(e) ? unparen(e.expression) : e;
+const unparen = (e: Expression): Expression =>
+  isParenthesizedExpression(e) ? unparen(e.expression) : e;
 
-function receiverOf(e: ts.Expression): ts.Expression | undefined {
+function receiverOf(e: Expression): Expression | undefined {
   const x = unparen(e);
-  if (ts.isCallExpression(x) && ts.isPropertyAccessExpression(x.expression)) {
+  if (isCallExpression(x) && isPropertyAccessExpression(x.expression)) {
     return x.expression.expression;
   }
-  if (ts.isPropertyAccessExpression(x)) return x.expression;
+  if (isPropertyAccessExpression(x)) return x.expression;
   return undefined;
 }
 
-function isMemberCall(e: ts.Expression): e is ts.CallExpression {
+function isMemberCall(e: Expression): e is CallExpression {
   const x = unparen(e);
   return (
-    ts.isCallExpression(x) &&
-    ts.isPropertyAccessExpression(x.expression) &&
-    x.expression.expression.kind !== ts.SyntaxKind.SuperKeyword
+    isCallExpression(x) &&
+    isPropertyAccessExpression(x.expression) &&
+    x.expression.expression.kind !== SyntaxKind.SuperKeyword
   );
 }
 
-function isPlace(e: ts.Expression): boolean {
+function isPlace(e: Expression): boolean {
   const x = unparen(e);
-  if (ts.isIdentifier(x) || x.kind === ts.SyntaxKind.ThisKeyword) return true;
-  if (ts.isPropertyAccessExpression(x)) return isPlace(x.expression);
-  if (ts.isElementAccessExpression(x))
-    return isPlace(x.expression) && !hasCall(x.argumentExpression);
+  if (isIdentifier(x) || x.kind === SyntaxKind.ThisKeyword) return true;
+  if (isPropertyAccessExpression(x)) return isPlace(x.expression);
+  if (isElementAccessExpression(x)) return isPlace(x.expression) && !hasCall(x.argumentExpression);
   return false;
 }
 
-function hasCall(e: ts.Node): boolean {
-  if (ts.isCallExpression(e) || ts.isNewExpression(e)) return true;
-  return ts.forEachChild(e, hasCall) ?? false;
+function hasCall(e: Node): boolean {
+  if (isCallExpression(e) || isNewExpression(e)) return true;
+  return e.forEachChild(hasCall) ?? false;
 }
 
-function indexesOf(e: ts.Expression): ts.Expression[] {
+function indexesOf(e: Expression): Expression[] {
   const x = unparen(e);
-  if (ts.isPropertyAccessExpression(x)) return indexesOf(x.expression);
-  if (ts.isElementAccessExpression(x)) {
+  if (isPropertyAccessExpression(x)) return indexesOf(x.expression);
+  if (isElementAccessExpression(x)) {
     const index = unparen(x.argumentExpression);
-    return [...indexesOf(x.expression), ...(ts.isNumericLiteral(index) ? [] : [index])];
+    return [...indexesOf(x.expression), ...(isNumericLiteral(index) ? [] : [index])];
   }
   return [];
 }
 
 function lowerCallStatement(
-  call: ts.CallExpression,
-  sourceFile: ts.SourceFile,
+  call: CallExpression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Stmt | undefined {
@@ -66,34 +81,34 @@ function lowerCallStatement(
 }
 
 export function lowerChainPrelude(
-  expr: ts.Expression,
-  sourceFile: ts.SourceFile,
+  expr: Expression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Stmt[] | undefined | 'not-a-chain' {
-  const calls: ts.CallExpression[] = [];
+  const calls: CallExpression[] = [];
   let root = receiverOf(expr);
   if (root === undefined) return 'not-a-chain';
   while (isMemberCall(root)) {
-    calls.unshift(unparen(root) as ts.CallExpression);
+    calls.unshift(unparen(root) as CallExpression);
     root = receiverOf(root)!;
   }
   root = unparen(root);
-  const isNew = ts.isNewExpression(root);
+  const isNew = isNewExpression(root);
   if (calls.length === 0 && !isNew) return 'not-a-chain';
   if (!isNew && !isPlace(root)) return 'not-a-chain';
   const peek = peekingReads(() => scope.lower.expression(root, sourceFile, scope, []));
   if (peek === undefined || peek.type.kind !== 'struct') return 'not-a-chain';
   const struct = peek.type.name;
   for (const call of calls) {
-    const name = (call.expression as ts.PropertyAccessExpression).name.text;
+    const name = (call.expression as PropertyAccessExpression).name.text;
     const found = memberFunctionOf(struct, name, 'method', scope);
     if (found?.cf.returnsThis !== true || found.cf.kind !== 'method') return 'not-a-chain';
   }
   if (calls.length === 0) {
     if (!isNew || !isMemberCall(expr)) return 'not-a-chain';
-    const name = ((unparen(expr) as ts.CallExpression).expression as ts.PropertyAccessExpression)
-      .name.text;
+    const name = ((unparen(expr) as CallExpression).expression as PropertyAccessExpression).name
+      .text;
     if (memberFunctionOf(struct, name, 'method', scope)?.cf.mutates !== true) return 'not-a-chain';
   }
   const prelude: Stmt[] = [];

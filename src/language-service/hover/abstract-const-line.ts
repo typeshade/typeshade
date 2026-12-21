@@ -1,18 +1,26 @@
-import { ts } from '../../compiler/ts/api/index.js';
+import type { Node, SourceFile } from 'typescript/ast';
+import {
+  isExportSpecifier,
+  isIdentifier,
+  isImportSpecifier,
+  isNamespaceImport,
+  isPropertyAccessExpression,
+} from 'typescript/ast/is';
+import type { Checker } from 'typescript/sync';
 import type { CompileTsSourceResult } from '../../compiler/ts/source-file.js';
 import { abstractConstTableOf } from '../../compiler/ts/symbols.js';
 import { spellShaderType } from './spell-type.js';
 
 export function abstractConstLine(
-  node: ts.Node,
+  node: Node,
   defs: readonly ts.DefinitionInfo[],
   uri: string,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   analysis: CompileTsSourceResult,
-  checker: () => ts.TypeChecker | undefined,
+  checker: () => Checker | undefined,
   declaring: CompileTsSourceResult | undefined,
 ): string | undefined {
-  if (!ts.isIdentifier(node) || defs.length === 0) return undefined;
+  if (!isIdentifier(node) || defs.length === 0) return undefined;
   const declaredIn = (result: CompileTsSourceResult | undefined) =>
     (result === undefined ? undefined : abstractConstTableOf(result.sourceFile))?.decls.find((d) =>
       defs.some((def) => def.fileName === d.fileName && def.textSpan.start === d.start),
@@ -23,9 +31,7 @@ export function abstractConstLine(
   const name = node.text;
   const start = node.getStart(sourceFile);
   const access =
-    ts.isPropertyAccessExpression(node.parent) && node.parent.name === node
-      ? node.parent
-      : undefined;
+    isPropertyAccessExpression(node.parent) && node.parent.name === node ? node.parent : undefined;
   if (decl.fileName !== uri || start !== decl.start) {
     const spans = [node, ...(access !== undefined ? [access] : [])].map((n) => {
       const at = n.getStart(sourceFile);
@@ -41,12 +47,12 @@ export function abstractConstLine(
         left !== undefined &&
         (checker()
           ?.getSymbolAtLocation(left)
-          ?.declarations?.some((d) => ts.isNamespaceImport(d)) ??
+          ?.declarations?.some((d) => isNamespaceImport(d)) ??
           false);
       const owner =
         left === undefined || viaImport
           ? undefined
-          : ts.isPropertyAccessExpression(left)
+          : isPropertyAccessExpression(left)
             ? left.name.text
             : left.getText(sourceFile);
       if (decl.keyword === 'const')
@@ -58,7 +64,6 @@ export function abstractConstLine(
   }
   const types = decl.integerWritten ? 'i32, u32, f32 or f64' : 'f32 or f64';
   const parent = node.parent;
-  const alias =
-    (ts.isImportSpecifier(parent) || ts.isExportSpecifier(parent)) && parent.name === node;
+  const alias = (isImportSpecifier(parent) || isExportSpecifier(parent)) && parent.name === node;
   return `${alias ? '(alias) ' : ''}${decl.keyword} ${name} = ${decl.written} (${types} where it is read)`;
 }

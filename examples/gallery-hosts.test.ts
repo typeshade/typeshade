@@ -23,7 +23,8 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ts } from '../src/compiler/ts/api/index.js';
+import type { Program } from 'typescript/sync';
+import { parseSourceFile } from '../src/compiler/ts/program/source-file.js';
 import { runCli, type CliHost } from '../src/cli/run.js';
 import { bothHalves, bothTake } from '../src/testing/both-halves.js';
 import { cpuSurface, driveOf, withCpuCanvas } from './_driver.js';
@@ -338,7 +339,7 @@ describe('each host file type-checks as an application does (surface §64)', () 
       },
     })!;
     expect(config.fileNames.filter((f) => f.endsWith('/host.ts')).length).toBe(ids.length);
-    const errors = (program: ts.Program): string[] =>
+    const errors = (program: Program): string[] =>
       ts.getPreEmitDiagnostics(program).map((d) => {
         const at = d.file
           ? `${d.file.fileName.slice(HERE.length + 1)}(${d.file.getLineAndCharacterOfPosition(d.start ?? 0).line + 1}): `
@@ -357,7 +358,7 @@ describe('each host file type-checks as an application does (surface §64)', () 
       fileExists: (f) => f === wrong || base.fileExists(f),
       readFile: (f) => (f === wrong ? text : base.readFile(f)),
       getSourceFile: (f, v, ...rest) =>
-        f === wrong ? ts.createSourceFile(f, text, v, true) : base.getSourceFile(f, v, ...rest),
+        f === wrong ? parseSourceFile(f, text) : base.getSourceFile(f, v, ...rest),
     };
     const found = errors(
       ts.createProgram([...config.fileNames, wrong], config.options, virtual, program),

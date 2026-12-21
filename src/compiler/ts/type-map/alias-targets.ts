@@ -1,12 +1,13 @@
-import { ts } from '../api/index.js';
+import type { SourceFile, TypeNode } from 'typescript/ast';
+import { isTypeAliasDeclaration, isTypeLiteralNode } from 'typescript/ast/is';
 
-export function aliasTargetsOf(sourceFile: ts.SourceFile): ReadonlyMap<string, ts.TypeNode> {
+export function aliasTargetsOf(sourceFile: SourceFile): ReadonlyMap<string, TypeNode> {
   const cached = ALIAS_CACHE.get(sourceFile);
   if (cached) return cached;
-  const out = new Map<string, ts.TypeNode>();
+  const out = new Map<string, TypeNode>();
   for (const stmt of sourceFile.statements) {
-    if (!ts.isTypeAliasDeclaration(stmt)) continue;
-    if (ts.isTypeLiteralNode(stmt.type)) continue;
+    if (!isTypeAliasDeclaration(stmt)) continue;
+    if (isTypeLiteralNode(stmt.type)) continue;
     if ((stmt.typeParameters?.length ?? 0) > 0) continue;
     if (!out.has(stmt.name.text)) out.set(stmt.name.text, stmt.type);
   }
@@ -14,4 +15,4 @@ export function aliasTargetsOf(sourceFile: ts.SourceFile): ReadonlyMap<string, t
   return out;
 }
 
-const ALIAS_CACHE = new WeakMap<ts.SourceFile, ReadonlyMap<string, ts.TypeNode>>();
+const ALIAS_CACHE = new WeakMap<SourceFile, ReadonlyMap<string, TypeNode>>();

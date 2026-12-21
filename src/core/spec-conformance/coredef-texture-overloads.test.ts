@@ -38,7 +38,6 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ts } from '../../compiler/ts/api/index.js';
 import { compile } from '../../compiler/ts/compile.js';
 import { SHADE_DTS } from '../../language-service/ambient.js';
 import { readCall } from '../../testing/coredef-witness.js';

@@ -1,13 +1,28 @@
-import { ts } from '../../src/compiler/ts/api/index.js';
+import type {
+  ArrayLiteralExpression,
+  Expression,
+  SourceFile,
+  Statement,
+  VariableStatement,
+} from 'typescript/ast';
+import {
+  isArrayLiteralExpression,
+  isAsExpression,
+  isIdentifier,
+  isParenthesizedExpression,
+  isSatisfiesExpression,
+  isStringLiteralLikeNode,
+  isVariableStatement,
+} from 'typescript/ast/is';
 
 export const LAYER_POLICY_PATH = 'scripts/code-shape/layer-policy.test.ts';
 
-function unwrap(expression: ts.Expression): ts.Expression {
+function unwrap(expression: Expression): Expression {
   let current = expression;
   while (
-    ts.isAsExpression(current) ||
-    ts.isSatisfiesExpression(current) ||
-    ts.isParenthesizedExpression(current)
+    isAsExpression(current) ||
+    isSatisfiesExpression(current) ||
+    isParenthesizedExpression(current)
   ) {
     current = current.expression;
   }
@@ -15,14 +30,14 @@ function unwrap(expression: ts.Expression): ts.Expression {
 }
 
 function knownStatement(
-  source: ts.SourceFile,
-): { statement: ts.VariableStatement; array: ts.ArrayLiteralExpression } | undefined {
+  source: SourceFile,
+): { statement: VariableStatement; array: ArrayLiteralExpression } | undefined {
   for (const statement of source.statements) {
-    if (!ts.isVariableStatement(statement)) continue;
+    if (!isVariableStatement(statement)) continue;
     for (const declaration of statement.declarationList.declarations) {
-      if (!ts.isIdentifier(declaration.name) || declaration.name.text !== 'KNOWN') continue;
+      if (!isIdentifier(declaration.name) || declaration.name.text !== 'KNOWN') continue;
       const initializer = declaration.initializer && unwrap(declaration.initializer);
-      if (initializer && ts.isArrayLiteralExpression(initializer)) {
+      if (initializer && isArrayLiteralExpression(initializer)) {
         return { statement, array: initializer };
       }
     }
@@ -30,18 +45,18 @@ function knownStatement(
   return undefined;
 }
 
-export function knownEdges(source: ts.SourceFile | undefined): Set<string> {
+export function knownEdges(source: SourceFile | undefined): Set<string> {
   const edges = new Set<string>();
   const known = source && knownStatement(source);
   for (const element of known?.array.elements ?? []) {
-    if (ts.isStringLiteralLike(element)) edges.add(element.text);
+    if (isStringLiteralLikeNode(element)) edges.add(element.text);
   }
   return edges;
 }
 
 export function textWithoutKnownEdges(
-  source: ts.SourceFile,
-  statement: ts.Statement,
+  source: SourceFile,
+  statement: Statement,
   from: number,
   to: number,
 ): string | undefined {
@@ -51,7 +66,7 @@ export function textWithoutKnownEdges(
   let inner = source.text.slice(array.getStart(source), array.end);
   const offset = array.getStart(source);
   const removals = array.elements
-    .filter(ts.isStringLiteralLike)
+    .filter(isStringLiteralLikeNode)
     .map((element) => [element.getStart(source) - offset, element.end - offset] as const)
     .reverse();
   for (const [start, end] of removals) inner = inner.slice(0, start) + inner.slice(end);

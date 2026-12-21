@@ -1,4 +1,12 @@
-import type { ts } from './api/index.js';
+import type {
+  ArrowFunction,
+  CallExpression,
+  Expression,
+  FunctionExpression,
+  NewExpression,
+  Node,
+  SourceFile,
+} from 'typescript/ast';
 import type { FuncDecl } from '../../core/ir/nodes.js';
 import type { ShaderType } from '../../core/ir/types.js';
 import type { Binding, LoweringScope, THIS_CAPTURE } from './context.js';
@@ -8,29 +16,29 @@ import type { ClassFunction } from './lower/class-methods/model.js';
 
 export type Instantiator = (
   name: string,
-  node: ts.CallExpression,
+  node: CallExpression,
   argTypes: readonly (ShaderType | undefined)[],
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
   scope: LoweringScope,
 ) => FuncDecl | undefined;
 
 export type MemberInstantiator = (
   cf: ClassFunction,
-  node: ts.CallExpression | ts.NewExpression,
-  on: ts.Expression | undefined,
+  node: CallExpression | NewExpression,
+  on: Expression | undefined,
   argTypes: readonly (ShaderType | undefined)[],
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
   scope: LoweringScope,
 ) => { readonly decl: FuncDecl; readonly writes: boolean } | undefined;
 
 export type ArgumentLifter = (
-  node: ts.ArrowFunction | ts.FunctionExpression,
+  node: ArrowFunction | FunctionExpression,
   shape: FunctionShape,
   hint: string,
   scope: LoweringScope,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ) => FuncDecl | undefined;
 
@@ -44,8 +52,8 @@ export type FunctionBuilder = (
 
 export type BodyFiller = (
   decl: FuncDecl,
-  at: ts.Node,
-  sourceFile: ts.SourceFile,
+  at: Node,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ) => boolean;
 
@@ -62,4 +70,4 @@ export interface FileFunctions {
   readonly captures: Map<string, readonly CaptureKey[]>;
 }
 
-export type CaptureKey = ts.Node | typeof THIS_CAPTURE;
+export type CaptureKey = Node | typeof THIS_CAPTURE;

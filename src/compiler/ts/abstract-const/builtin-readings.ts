@@ -1,4 +1,4 @@
-import type { ts } from '../api/index.js';
+import type { Node } from 'typescript/ast';
 import {
   READING_STEP_LIMIT,
   READINGS_PER_NODE,
@@ -45,7 +45,7 @@ export function builtinReadingsOf(
   const out: Reading[] = [];
   for (const c of combos) {
     if (c.some((x, i) => c.slice(i + 1).some((y) => !together(x, y)))) continue;
-    let picks: (readonly [ts.Node, string])[] | undefined = [];
+    let picks: (readonly [Node, string])[] | undefined = [];
     for (const x of c) picks = picks === undefined ? undefined : mergedPicks(picks, x.picks);
     if (picks === undefined) {
       if (readsOnlyHere()) continue;

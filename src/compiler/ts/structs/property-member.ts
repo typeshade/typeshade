@@ -1,4 +1,4 @@
-import { ts } from '../api/index.js';
+import type { ArrowFunction, FunctionExpression, Node, PropertyDeclaration } from 'typescript/ast';
 import type { StructField } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { structT } from '../../../core/ir/types.js';
@@ -26,11 +26,11 @@ import { inferredFieldType, methodOfField } from './field-shapes.js';
 import { optionalFieldType } from './optional-field.js';
 
 export function functionFieldRefusal(
-  member: ts.PropertyDeclaration,
-  fn: ts.ArrowFunction | ts.FunctionExpression,
+  member: PropertyDeclaration,
+  fn: ArrowFunction | FunctionExpression,
   structName: string,
   memberName: string,
-): { at: ts.Node; message: string } | undefined {
+): { at: Node; message: string } | undefined {
   const shown = `${structName}.${memberName}`;
   if (isStaticMember(member)) {
     return {
@@ -53,10 +53,10 @@ export function functionFieldRefusal(
 
 export function collectFunctionField(
   build: ClassBuild,
-  member: ts.PropertyDeclaration,
+  member: PropertyDeclaration,
   memberName: string,
 ): void {
-  const fn = member.initializer as ts.ArrowFunction | ts.FunctionExpression;
+  const fn = member.initializer as ArrowFunction | FunctionExpression;
   const why = functionFieldRefusal(member, fn, build.structName, memberName);
   if (why !== undefined) {
     build.state.diagnostics.push(classDiag(build.state.sourceFile, why.at, why.message));
@@ -72,7 +72,7 @@ export function collectFunctionField(
 
 export function collectStaticField(
   build: ClassBuild,
-  member: ts.PropertyDeclaration,
+  member: PropertyDeclaration,
   memberName: string,
 ): void {
   const { structName } = build;
@@ -97,7 +97,7 @@ export function collectStaticField(
 
 function fieldTypeOf(
   build: ClassBuild,
-  member: ts.PropertyDeclaration,
+  member: PropertyDeclaration,
   memberName: string,
 ): { mapped: ShaderType | undefined; type: ShaderType | undefined } {
   const { sourceFile, diagnostics } = build.state;
@@ -134,7 +134,7 @@ function fieldTypeOf(
 
 function refuseUntypedField(
   build: ClassBuild,
-  member: ts.PropertyDeclaration,
+  member: PropertyDeclaration,
   memberName: string,
 ): void {
   const { sourceFile, diagnostics } = build.state;
@@ -154,7 +154,7 @@ function refuseUntypedField(
 
 export function collectInstanceField(
   build: ClassBuild,
-  member: ts.PropertyDeclaration,
+  member: PropertyDeclaration,
   memberName: string,
 ): void {
   const { sourceFile, diagnostics, symbols } = build.state;

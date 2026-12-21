@@ -1,4 +1,26 @@
-import { ts } from '../../src/compiler/ts/api/index.js';
+import { NodeFlags, SyntaxKind } from 'typescript/ast';
+import type { Expression, Statement } from 'typescript/ast';
+import {
+  canHaveModifiers,
+  isBigIntLiteral,
+  isBinaryExpression,
+  isClassDeclaration,
+  isEnumDeclaration,
+  isEnumMember,
+  isExportAssignment,
+  isExportDeclaration,
+  isFunctionDeclaration,
+  isIdentifier,
+  isInterfaceDeclaration,
+  isNoSubstitutionTemplateLiteral,
+  isNumericLiteral,
+  isParenthesizedExpression,
+  isPrefixUnaryExpression,
+  isPropertyAccessExpression,
+  isStringLiteral,
+  isTypeAliasDeclaration,
+  isVariableStatement,
+} from 'typescript/ast/is';
 import {
   isAssignment,
   describeNode,
@@ -9,69 +31,69 @@ import {
 import { ACCEPTED_STATEMENT_KINDS, isAccepted } from './accepted-kinds.js';
 import { classReason, expressionReason } from './evaluation-free.js';
 
-const PURE_PREFIX = [ts.SyntaxKind.PlusToken, ts.SyntaxKind.MinusToken, ts.SyntaxKind.TildeToken];
+const PURE_PREFIX = [SyntaxKind.PlusToken, SyntaxKind.MinusToken, SyntaxKind.TildeToken];
 
-function enumInitializerReason(expression: ts.Expression, st: State): string | undefined {
+function enumInitializerReason(expression: Expression, st: State): string | undefined {
   const { checker } = st.ctx;
   if (
-    ts.isNumericLiteral(expression) ||
-    ts.isStringLiteral(expression) ||
-    ts.isNoSubstitutionTemplateLiteral(expression) ||
-    ts.isBigIntLiteral(expression)
+    isNumericLiteral(expression) ||
+    isStringLiteral(expression) ||
+    isNoSubstitutionTemplateLiteral(expression) ||
+    isBigIntLiteral(expression)
   ) {
     return undefined;
   }
-  if (ts.isParenthesizedExpression(expression))
+  if (isParenthesizedExpression(expression))
     return enumInitializerReason(expression.expression, st);
-  if (ts.isPrefixUnaryExpression(expression)) {
+  if (isPrefixUnaryExpression(expression)) {
     return PURE_PREFIX.includes(expression.operator)
       ? enumInitializerReason(expression.operand, st)
       : describeNode(expression);
   }
-  if (ts.isBinaryExpression(expression) && !isAssignment(expression.operatorToken.kind)) {
+  if (isBinaryExpression(expression) && !isAssignment(expression.operatorToken.kind)) {
     return (
       enumInitializerReason(expression.left, st) ?? enumInitializerReason(expression.right, st)
     );
   }
-  if (ts.isIdentifier(expression) || ts.isPropertyAccessExpression(expression)) {
-    const target = ts.isPropertyAccessExpression(expression) ? expression.name : expression;
+  if (isIdentifier(expression) || isPropertyAccessExpression(expression)) {
+    const target = isPropertyAccessExpression(expression) ? expression.name : expression;
     const symbol = checker.getSymbolAtLocation(target);
     const declaration = symbol && resolvedDeclaration(symbol, st);
-    if (declaration && ts.isEnumMember(declaration)) return undefined;
+    if (declaration && isEnumMember(declaration)) return undefined;
   }
   return describeNode(expression);
 }
 
-const isAmbient = (statement: ts.Statement): boolean =>
-  ts.canHaveModifiers(statement) &&
-  (ts.getModifiers(statement)?.some((m) => m.kind === ts.SyntaxKind.DeclareKeyword) ?? false);
+const isAmbient = (statement: Statement): boolean =>
+  canHaveModifiers(statement) &&
+  (statement.getModifiers()?.some((m) => m.kind === SyntaxKind.DeclareKeyword) ?? false);
 
-function statementReason(statement: ts.Statement, st: State): string | undefined {
+function statementReason(statement: Statement, st: State): string | undefined {
   if (!isAccepted(ACCEPTED_STATEMENT_KINDS, statement)) return describeNode(statement);
   if (isAmbient(statement)) return undefined;
   if (
-    ts.isFunctionDeclaration(statement) ||
-    ts.isTypeAliasDeclaration(statement) ||
-    ts.isInterfaceDeclaration(statement) ||
-    ts.isExportDeclaration(statement)
+    isFunctionDeclaration(statement) ||
+    isTypeAliasDeclaration(statement) ||
+    isInterfaceDeclaration(statement) ||
+    isExportDeclaration(statement)
   ) {
     return undefined;
   }
-  if (ts.isEnumDeclaration(statement)) {
+  if (isEnumDeclaration(statement)) {
     for (const member of statement.members) {
       const reason = member.initializer && enumInitializerReason(member.initializer, st);
       if (reason) return reason;
     }
     return undefined;
   }
-  if (ts.isClassDeclaration(statement)) return classReason(statement, st);
-  if (ts.isVariableStatement(statement)) {
+  if (isClassDeclaration(statement)) return classReason(statement, st);
+  if (isVariableStatement(statement)) {
     const list = statement.declarationList;
-    if ((list.flags & ts.NodeFlags.BlockScoped) !== ts.NodeFlags.Const) {
+    if ((list.flags & NodeFlags.BlockScoped) !== NodeFlags.Const) {
       return describeNode(statement);
     }
     for (const declaration of list.declarations) {
-      if (!ts.isIdentifier(declaration.name) || declaration.initializer === undefined) {
+      if (!isIdentifier(declaration.name) || declaration.initializer === undefined) {
         return describeNode(declaration);
       }
       const reason = expressionReason(declaration.initializer, st);
@@ -79,10 +101,10 @@ function statementReason(statement: ts.Statement, st: State): string | undefined
     }
     return undefined;
   }
-  if (ts.isExportAssignment(statement)) return expressionReason(statement.expression, st);
+  if (isExportAssignment(statement)) return expressionReason(statement.expression, st);
   return describeNode(statement);
 }
 
-export function activeReason(statement: ts.Statement, ctx: EvaluationContext): string | undefined {
+export function activeReason(statement: Statement, ctx: EvaluationContext): string | undefined {
   return statementReason(statement, { ctx, visiting: new Set() });
 }

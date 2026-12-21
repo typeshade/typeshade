@@ -1,4 +1,4 @@
-import type { ts } from '../api/index.js';
+import type { SourceFile } from 'typescript/ast';
 import type { FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import { irNameOf, type LoweringScope } from '../context.js';
 import { classFunctionOf } from '../lower/class-methods/model.js';
@@ -9,7 +9,7 @@ import { literalClassByName } from './registry.js';
 export function literalCapturePrologue(
   stub: FuncDecl,
   scope: LoweringScope,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
 ): Stmt[] {
   const cf = classFunctionOf(stub);
   if (cf?.receiver === undefined || cf.kind !== 'method') return [];

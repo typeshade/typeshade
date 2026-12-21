@@ -1,4 +1,11 @@
-import { ts } from '../../api/index.js';
+import type {
+  AccessorDeclaration,
+  ClassLikeDeclaration,
+  ConstructorDeclaration,
+  Expression,
+  MethodDeclaration,
+} from 'typescript/ast';
+import { isClassLikeDeclaration, isParenthesizedExpression } from 'typescript/ast/is';
 import type { FuncDecl } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import type { CollectedStruct, FieldInit } from '../../struct-model.js';
@@ -20,14 +27,14 @@ export interface Receiver {
   readonly ownInits?: readonly FieldInit[];
 }
 
-export type MemberFunction = ts.MethodDeclaration | ts.AccessorDeclaration;
+export type MemberFunction = MethodDeclaration | AccessorDeclaration;
 
 export interface ClassFunction {
   readonly stub: FuncDecl;
   readonly kind: 'method' | 'static' | 'ctor';
   readonly struct: CollectedStruct;
   readonly shown: string;
-  readonly node: MemberFunction | ts.ConstructorDeclaration | undefined;
+  readonly node: MemberFunction | ConstructorDeclaration | undefined;
   readonly receiver: Receiver | undefined;
   readonly mutates: boolean;
   readonly member?: string;
@@ -66,8 +73,8 @@ export function registerClassCopy(copy: FuncDecl, cf: ClassFunction, writes: boo
   registry.set(copy, made);
 }
 
-export function unparen(e: ts.Expression): ts.Expression {
-  return ts.isParenthesizedExpression(e) ? unparen(e.expression) : e;
+export function unparen(e: Expression): Expression {
+  return isParenthesizedExpression(e) ? unparen(e.expression) : e;
 }
 
 export const MISSING_HALF = '';
@@ -77,5 +84,5 @@ export const superFieldKey = (member: string): string => `field ${member}`;
 export const NO_SUPER =
   '"super" names the class above the one whose body it is written in; a top-level function has none.';
 
-export const declaringClassOf = (cf: ClassFunction): ts.ClassLikeDeclaration | undefined =>
-  cf.node !== undefined && ts.isClassLike(cf.node.parent) ? cf.node.parent : undefined;
+export const declaringClassOf = (cf: ClassFunction): ClassLikeDeclaration | undefined =>
+  cf.node !== undefined && isClassLikeDeclaration(cf.node.parent) ? cf.node.parent : undefined;

@@ -9,7 +9,16 @@ import {
 // Implements: Rule 7.5 (docs/language-design.md; traced in reqs/).
 import { isOpenCounter, noteOpenCounter } from '../use-inference.js';
 import { peekingReads } from '../abstract-const.js';
-import { ts } from '../api/index.js';
+import { NodeFlags, SyntaxKind } from 'typescript/ast';
+import type {
+  Expression,
+  ForStatement,
+  Identifier,
+  Node,
+  SourceFile,
+  VariableDeclaration,
+} from 'typescript/ast';
+import { isBinaryExpression, isIdentifier, isVariableDeclarationList } from 'typescript/ast/is';
 import { logicalTypeKey as typeKey } from '../optional.js';
 import type { Expr, Stmt } from '../../../core/ir/nodes.js';
 import { boolT } from '../../../core/ir/types.js';
@@ -29,8 +38,8 @@ import { bodyHasExit } from './control/while.js';
 import { countedFact } from './control/for-of.js';
 
 export function lowerFor(
-  node: ts.ForStatement,
-  sourceFile: ts.SourceFile,
+  node: ForStatement,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Stmt | Stmt[] | undefined {
@@ -58,29 +67,29 @@ function errorCount(diagnostics: readonly TsCompilerDiagnostic[]): number {
 }
 
 function readsARefusedName(
-  node: ts.ForStatement,
-  sourceFile: ts.SourceFile,
+  node: ForStatement,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: readonly TsCompilerDiagnostic[],
 ): boolean {
-  const refused = (n: ts.Identifier): boolean =>
+  const refused = (n: Identifier): boolean =>
     scope.declarationRefused(n.text) ||
     unknownNameAlreadyReported(n, n.text, sourceFile, diagnostics);
-  const reads = (n: ts.Node): boolean =>
-    (ts.isIdentifier(n) && refused(n)) || ts.forEachChild(n, (c) => reads(c) || undefined) === true;
+  const reads = (n: Node): boolean =>
+    (isIdentifier(n) && refused(n)) || n.forEachChild((c) => reads(c) || undefined) === true;
   return [node.initializer, node.condition, node.incrementor].some((h) => h && reads(h));
 }
 
-function commaClauses(e: ts.Expression): ts.Expression[] {
-  if (ts.isBinaryExpression(e) && e.operatorToken.kind === ts.SyntaxKind.CommaToken) {
+function commaClauses(e: Expression): Expression[] {
+  if (isBinaryExpression(e) && e.operatorToken.kind === SyntaxKind.CommaToken) {
     return [...commaClauses(e.left), ...commaClauses(e.right)];
   }
   return [e];
 }
 
 function lowerForLoop(
-  node: ts.ForStatement,
-  sourceFile: ts.SourceFile,
+  node: ForStatement,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Stmt | Stmt[] | undefined {
@@ -89,10 +98,10 @@ function lowerForLoop(
   try {
     const pre: Stmt[] = [];
     let counter: (Stmt & { s: 'var' }) | undefined;
-    let writtenCounter: ts.VariableDeclaration | undefined;
+    let writtenCounter: VariableDeclaration | undefined;
     const init = node.initializer;
-    if (init !== undefined && ts.isVariableDeclarationList(init)) {
-      const isLet = (init.flags & ts.NodeFlags.Let) !== 0;
+    if (init !== undefined && isVariableDeclarationList(init)) {
+      const isLet = (init.flags & NodeFlags.Let) !== 0;
       const single = init.declarations.length === 1;
       for (const decl of init.declarations) {
         const mark = single ? undefined : scope.hoistMark();

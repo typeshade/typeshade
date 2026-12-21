@@ -1,4 +1,14 @@
-import { ts } from '../../api/index.js';
+import { SyntaxKind } from 'typescript/ast';
+import type { ConstructorDeclaration, Expression, Node, SourceFile } from 'typescript/ast';
+import {
+  isArrowFunction,
+  isCallExpression,
+  isFunctionLike,
+  isIdentifier,
+  isNewExpression,
+  isReturnStatement,
+  isVariableDeclaration,
+} from 'typescript/ast/is';
 import { structT } from '../../../../core/ir/types.js';
 import type { CollectedStruct } from '../../struct-model.js';
 import type { SuperCtor } from '../../context.js';
@@ -11,25 +21,25 @@ import { ancestorsOf, superKey, eachSuperRef, superTargetOf } from './super-refs
 import { effectiveCtor } from './effective-members.js';
 
 export function namesConstructed(
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   structs: readonly CollectedStruct[],
   byName: ReadonlyMap<string, CollectedStruct>,
 ): Set<string> {
   const out = new Set<string>();
   const throughThis = new Set<string>();
-  const walk = (n: ts.Node): void => {
-    const target = ts.isNewExpression(n) ? newTargetOf(n, sourceFile) : undefined;
-    if (ts.isNewExpression(n) && target?.kind === 'class') {
+  const walk = (n: Node): void => {
+    const target = isNewExpression(n) ? newTargetOf(n, sourceFile) : undefined;
+    if (isNewExpression(n) && target?.kind === 'class') {
       out.add(newInstanceName(n, target.flat, sourceFile) ?? target.flat);
     }
-    if (ts.isNewExpression(n) && n.expression.kind === ts.SyntaxKind.ThisKeyword) {
+    if (isNewExpression(n) && n.expression.kind === SyntaxKind.ThisKeyword) {
       const cls = staticThisClass(n.expression)?.name?.text;
       if (cls !== undefined) {
         out.add(newInstanceName(n, cls, sourceFile) ?? cls);
         throughThis.add(cls);
       }
     }
-    ts.forEachChild(n, walk);
+    n.forEachChild(walk);
   };
   walk(sourceFile);
   for (const s of structs) {
@@ -40,40 +50,40 @@ export function namesConstructed(
   return out;
 }
 
-export function callsSuper(node: ts.Node): boolean {
-  if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.SuperKeyword) return true;
-  if (ts.isFunctionLike(node) && !ts.isArrowFunction(node)) return false;
-  return ts.forEachChild(node, callsSuper) ?? false;
+export function callsSuper(node: Node): boolean {
+  if (isCallExpression(node) && node.expression.kind === SyntaxKind.SuperKeyword) return true;
+  if (isFunctionLike(node) && !isArrowFunction(node)) return false;
+  return node.forEachChild(callsSuper) ?? false;
 }
 
 export function returnsBuiltThis(node: MemberFunction): boolean {
-  const isNewThis = (e: ts.Expression): boolean => {
+  const isNewThis = (e: Expression): boolean => {
     const x = unparen(e);
-    return ts.isNewExpression(x) && x.expression.kind === ts.SyntaxKind.ThisKeyword;
+    return isNewExpression(x) && x.expression.kind === SyntaxKind.ThisKeyword;
   };
   const built = new Set<string>();
   let returns = 0;
   let others = 0;
-  const walk = (n: ts.Node): void => {
-    if (ts.isFunctionLike(n) && !ts.isArrowFunction(n)) return;
+  const walk = (n: Node): void => {
+    if (isFunctionLike(n) && !isArrowFunction(n)) return;
     if (
-      ts.isVariableDeclaration(n) &&
-      ts.isIdentifier(n.name) &&
+      isVariableDeclaration(n) &&
+      isIdentifier(n.name) &&
       n.initializer !== undefined &&
       isNewThis(n.initializer)
     ) {
       built.add(n.name.text);
     }
-    if (ts.isReturnStatement(n)) {
+    if (isReturnStatement(n)) {
       returns++;
       const e = n.expression !== undefined ? unparen(n.expression) : undefined;
-      if (!(e !== undefined && (isNewThis(e) || (ts.isIdentifier(e) && built.has(e.text))))) {
+      if (!(e !== undefined && (isNewThis(e) || (isIdentifier(e) && built.has(e.text))))) {
         others++;
       }
     }
-    ts.forEachChild(n, walk);
+    n.forEachChild(walk);
   };
-  if (node.body !== undefined) ts.forEachChild(node.body, walk);
+  if (node.body !== undefined) node.body.forEachChild(walk);
   return returns > 0 && others === 0;
 }
 
@@ -81,7 +91,7 @@ export function ctorSuperMethods(
   struct: CollectedStruct,
   declaredIn: string,
   byName: ReadonlyMap<string, CollectedStruct>,
-  ctor: ts.ConstructorDeclaration | undefined,
+  ctor: ConstructorDeclaration | undefined,
 ): ReadonlyMap<string, string> {
   const out = new Map<string, string>();
   if (!ctor?.body) return out;

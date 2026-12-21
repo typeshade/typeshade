@@ -1,8 +1,10 @@
-import { ts } from '../../compiler/ts/api/index.js';
+import { LanguageVariant, ScriptTarget, SyntaxKind } from 'typescript/ast';
+import type { Node, SourceFile } from 'typescript/ast';
+import { createScanner } from 'typescript/ast/scanner';
 
-function rightmostLeaf(node: ts.Node): ts.Node {
+function rightmostLeaf(node: Node): Node {
   for (;;) {
-    let last: ts.Node | undefined;
+    let last: Node | undefined;
     node.forEachChild((child) => {
       last = child;
     });
@@ -12,22 +14,22 @@ function rightmostLeaf(node: ts.Node): ts.Node {
 }
 
 function isTriviaOnly(text: string, start: number, end: number): boolean {
-  const scanner = ts.createScanner(
-    ts.ScriptTarget.Latest,
+  const scanner = createScanner(
+    ScriptTarget.Latest,
     false,
-    ts.LanguageVariant.Standard,
+    LanguageVariant.Standard,
     text,
     undefined,
     start,
     end - start,
   );
-  for (let kind = scanner.scan(); kind !== ts.SyntaxKind.EndOfFileToken; kind = scanner.scan()) {
-    if (kind < ts.SyntaxKind.FirstTriviaToken || kind > ts.SyntaxKind.LastTriviaToken) return false;
+  for (let kind = scanner.scan(); kind !== SyntaxKind.EndOfFile; kind = scanner.scan()) {
+    if (kind < SyntaxKind.FirstTriviaToken || kind > SyntaxKind.LastTriviaToken) return false;
   }
   return true;
 }
 
-function endsInMissingNodeBefore(node: ts.Node, sourceFile: ts.SourceFile, pos: number): boolean {
+function endsInMissingNodeBefore(node: Node, sourceFile: SourceFile, pos: number): boolean {
   const end = node.getEnd();
   if (end > pos) return false;
   const leaf = rightmostLeaf(node);
@@ -35,13 +37,13 @@ function endsInMissingNodeBefore(node: ts.Node, sourceFile: ts.SourceFile, pos: 
   return isTriviaOnly(sourceFile.text, end, pos);
 }
 
-export function slotAt(sourceFile: ts.SourceFile, pos: number): ts.Node {
-  let node: ts.Node = sourceFile;
+export function slotAt(sourceFile: SourceFile, pos: number): Node {
+  let node: Node = sourceFile;
   for (;;) {
-    let inside: ts.Node | undefined;
-    let prev: ts.Node | undefined;
-    let before: ts.Node | undefined;
-    let last: ts.Node | undefined;
+    let inside: Node | undefined;
+    let prev: Node | undefined;
+    let before: Node | undefined;
+    let last: Node | undefined;
     node.forEachChild((child) => {
       const fullStart = child.getFullStart();
       const start = child.getStart(sourceFile);

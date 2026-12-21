@@ -26,7 +26,16 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ts } from '../src/compiler/ts/api/index.js';
+import { SyntaxKind } from 'typescript/ast';
+import type { Node } from 'typescript/ast';
+import {
+  isCallExpression,
+  isExportDeclaration,
+  isImportDeclaration,
+  isStringLiteral,
+  isStringLiteralLikeNode,
+} from 'typescript/ast/is';
+import { parseSourceFile } from '../src/compiler/ts/program/source-file.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -72,22 +81,22 @@ function resolveRelative(from: string, specifier: string): string | undefined {
 
 /** A module's imports, and whether it has a dynamic import whose name is not a string literal. */
 function importsOf(file: string): { specifiers: string[]; opaque: boolean } {
-  const sf = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, false);
+  const sf = parseSourceFile(file, readFileSync(file, 'utf8'));
   const specifiers: string[] = [];
   let opaque = false;
-  const visit = (node: ts.Node): void => {
+  const visit = (node: Node): void => {
     if (
-      (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
+      (isImportDeclaration(node) || isExportDeclaration(node)) &&
       node.moduleSpecifier !== undefined &&
-      ts.isStringLiteral(node.moduleSpecifier)
+      isStringLiteral(node.moduleSpecifier)
     )
       specifiers.push(node.moduleSpecifier.text);
-    else if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
+    else if (isCallExpression(node) && node.expression.kind === SyntaxKind.ImportKeyword) {
       const arg = node.arguments[0];
-      if (arg !== undefined && ts.isStringLiteralLike(arg)) specifiers.push(arg.text);
+      if (arg !== undefined && isStringLiteralLikeNode(arg)) specifiers.push(arg.text);
       else opaque = true;
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(sf);
   return { specifiers, opaque };

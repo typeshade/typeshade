@@ -2,7 +2,7 @@ import type { ShaderType } from '../../../core/ir/types.js';
 import { makeDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
 import type { StructLookup } from '../optional.js';
-import type { ts } from '../api/index.js';
+import type { Node, SourceFile } from 'typescript/ast';
 
 export function holdsAtomic(
   type: ShaderType,
@@ -20,8 +20,8 @@ export function holdsAtomic(
 }
 
 export const wideAtomicInWorkgroup = (
-  sourceFile: ts.SourceFile,
-  node: ts.Node,
+  sourceFile: SourceFile,
+  node: Node,
   name: string,
   shown: string,
 ) =>

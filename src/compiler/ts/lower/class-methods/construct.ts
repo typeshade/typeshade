@@ -1,5 +1,6 @@
 import { logicalTypeKey as typeKey } from '../../optional.js';
-import { ts } from '../../api/index.js';
+import { SyntaxKind } from 'typescript/ast';
+import type { NewExpression, Node, SourceFile } from 'typescript/ast';
 import type { Expr, Stmt } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import { boolT, f32T, i32T, u32T } from '../../../../core/ir/types.js';
@@ -63,7 +64,7 @@ export function zeroExprOf(type: ShaderType, scope: LoweringScope): Expr | undef
 export function ctorPrologue(
   receiver: Receiver,
   scope: LoweringScope,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): Stmt[] {
   const parts = ctorParts(receiver, scope, sourceFile, diagnostics);
@@ -73,7 +74,7 @@ export function ctorPrologue(
 export function ctorParts(
   receiver: Receiver,
   scope: LoweringScope,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): { prologue: Stmt[]; afterSuper: Stmt[]; afterBody: Stmt[] } {
   const prologue = ctorStart(receiver, scope, sourceFile, diagnostics);
@@ -108,7 +109,7 @@ function initAssigns(
   inits: readonly FieldInit[],
   type: ShaderType,
   scope: LoweringScope,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): Stmt[] {
   const out: Stmt[] = [];
@@ -141,7 +142,7 @@ function initAssigns(
 function ctorStart(
   receiver: Receiver,
   scope: LoweringScope,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): Stmt[] {
   const self = scope.define(
@@ -165,8 +166,8 @@ function ctorStart(
 }
 
 export function lowerThis(
-  node: ts.Node,
-  sourceFile: ts.SourceFile,
+  node: Node,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
@@ -193,15 +194,15 @@ const noConstructorMessage = (shown: string): string =>
   `"${shown}" has no constructor here; build it as an object literal, { field: value }.`;
 
 export function lowerNew(
-  node: ts.NewExpression,
-  sourceFile: ts.SourceFile,
+  node: NewExpression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
   let flat: string;
   let shown: string;
   let dotted: string;
-  if (unparen(node.expression).kind === ts.SyntaxKind.ThisKeyword) {
+  if (unparen(node.expression).kind === SyntaxKind.ThisKeyword) {
     const cls = scope.resolve('this') === undefined ? scope.staticClass() : undefined;
     if (newRefusal(node, sourceFile) !== undefined) return undefined;
     if (cls === undefined) {

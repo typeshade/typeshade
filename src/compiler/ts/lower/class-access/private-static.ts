@@ -1,4 +1,4 @@
-import type { ts } from '../../api/index.js';
+import type { Node, SourceFile } from 'typescript/ast';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import type { LoweringScope } from '../../context.js';
 import { isPrivateName } from '../../class-names/member-names.js';
@@ -10,8 +10,8 @@ import { declaringClass, pushDiag } from './checks.js';
 export function checkPrivateStatic(
   owner: string,
   written: string,
-  at: ts.Node,
-  sourceFile: ts.SourceFile,
+  at: Node,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
   scope?: LoweringScope,
 ): boolean {
@@ -34,8 +34,8 @@ export function checkPrivateStatic(
 export function checkInheritedPrivateStatic(
   cf: ClassFunction,
   owner: string,
-  at: ts.Node,
-  sourceFile: ts.SourceFile,
+  at: Node,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): boolean {
   if (cf.kind !== 'static' || cf.member === undefined || !isPrivateName(cf.member)) return true;

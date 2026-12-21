@@ -2,7 +2,8 @@
 // Verifies: Rule 12.7, Rule 2.1 (docs/language-design.md; traced in reqs/).
 
 import { describe, expect, it } from 'vitest';
-import { ts } from '../compiler/ts/api/index.js';
+import { DiagnosticCategory } from 'typescript/sync';
+import type { Diagnostic, LanguageService } from 'typescript/sync';
 import { getTypeScriptDiagnostics } from './diagnostics.js';
 import { compile } from '../compiler/ts/compile.js';
 import { TypeshadeHost } from './host.js';
@@ -32,20 +33,20 @@ describe('a read of a module variable draws no TS2454 (TypeScript 5.7 and later)
     const service = ts.createLanguageService(host, ts.createDocumentRegistry());
     const sourceFile = service.getProgram()!.getSourceFile(URI)!;
     const body = sourceFile.text.indexOf('export function k');
-    const added: ts.Diagnostic[] = names.flatMap((name) =>
+    const added: Diagnostic[] = names.flatMap((name) =>
       [...sourceFile.text.slice(body).matchAll(new RegExp(`\\b${name}\\b`, 'g'))].map((match) => ({
         file: sourceFile,
         start: body + match.index,
         length: name.length,
         code: 2454,
-        category: ts.DiagnosticCategory.Error,
+        category: DiagnosticCategory.Error,
         messageText: `Variable '${name}' is used before being assigned.`,
       })),
     );
     expect(added.length, 'every name should be read in the entry point').toBeGreaterThanOrEqual(
       names.length,
     );
-    const reporting: ts.LanguageService = {
+    const reporting: LanguageService = {
       ...service,
       getSemanticDiagnostics: (fileName) => [...service.getSemanticDiagnostics(fileName), ...added],
     };

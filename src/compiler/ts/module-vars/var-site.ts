@@ -1,3 +1,3 @@
-import type { ts } from '../api/index.js';
+import type { PropertyDeclaration, VariableDeclaration } from 'typescript/ast';
 
-export type VarSite = ts.VariableDeclaration | ts.PropertyDeclaration;
+export type VarSite = VariableDeclaration | PropertyDeclaration;

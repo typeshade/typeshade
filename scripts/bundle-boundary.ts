@@ -27,7 +27,21 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node
 import { dirname, join, posix, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
-import { ts } from '../src/compiler/ts/api/index.js';
+import { ScriptKind, SyntaxKind } from 'typescript/ast';
+import type { Expression, Node } from 'typescript/ast';
+import {
+  isBinaryExpression,
+  isCallExpression,
+  isElementAccessExpression,
+  isExportDeclaration,
+  isIdentifier,
+  isImportDeclaration,
+  isNewExpression,
+  isParenthesizedExpression,
+  isPropertyAccessExpression,
+  isStringLiteralLikeNode,
+} from 'typescript/ast/is';
+import { parseSourceFile } from '../src/compiler/ts/program/source-file.js';
 import { EAGER_SLACK_BYTES, measureEagerRuntime } from './bundle-boundary/eager-runtime.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -227,54 +241,47 @@ export interface CodeBuilder {
  * `Function`, a string and a comment are no hit.
  */
 export function codeBuilders(text: string): CodeBuilder[] {
-  const file = ts.createSourceFile(
-    'bundle.js',
-    text,
-    ts.ScriptTarget.Latest,
-    false,
-    ts.ScriptKind.JS,
-  );
+  const file = parseSourceFile('bundle.js', text, ScriptKind.JS);
   const found: CodeBuilder[] = [];
   // What is called, past the parentheses and the comma: `(0,eval)(x)` is how a bundler writes an
   // indirect call of `eval`.
-  const callee = (e: ts.Expression): ts.Expression => {
+  const callee = (e: Expression): Expression => {
     while (true) {
-      if (ts.isParenthesizedExpression(e)) e = e.expression;
-      else if (ts.isBinaryExpression(e) && e.operatorToken.kind === ts.SyntaxKind.CommaToken)
-        e = e.right;
+      if (isParenthesizedExpression(e)) e = e.expression;
+      else if (isBinaryExpression(e) && e.operatorToken.kind === SyntaxKind.CommaToken) e = e.right;
       else return e;
     }
   };
-  const names = (called: ts.Expression, name: string): boolean => {
+  const names = (called: Expression, name: string): boolean => {
     const e = callee(called);
     return (
-      (ts.isIdentifier(e) && e.text === name) ||
-      (ts.isPropertyAccessExpression(e) && e.name.text === name) ||
-      (ts.isElementAccessExpression(e) &&
-        ts.isStringLiteralLike(e.argumentExpression) &&
+      (isIdentifier(e) && e.text === name) ||
+      (isPropertyAccessExpression(e) && e.name.text === name) ||
+      (isElementAccessExpression(e) &&
+        isStringLiteralLikeNode(e.argumentExpression) &&
         e.argumentExpression.text === name)
     );
   };
-  const visit = (node: ts.Node): void => {
+  const visit = (node: Node): void => {
     let what: Builder | undefined;
-    if (ts.isNewExpression(node)) {
+    if (isNewExpression(node)) {
       if (names(node.expression, 'Function')) what = 'new Function';
-    } else if (ts.isCallExpression(node)) {
-      if (node.expression.kind === ts.SyntaxKind.ImportKeyword) what = 'import(';
+    } else if (isCallExpression(node)) {
+      if (node.expression.kind === SyntaxKind.ImportKeyword) what = 'import(';
       else if (names(node.expression, 'Function')) what = 'Function(';
       else if (names(node.expression, 'eval')) what = 'eval(';
     }
     if (what !== undefined) {
-      const argument = ts.isCallExpression(node) ? node.arguments[0] : undefined;
+      const argument = isCallExpression(node) ? node.arguments[0] : undefined;
       found.push({
         what,
         at: node.getStart(file),
-        ...(what === 'import(' && argument !== undefined && ts.isStringLiteralLike(argument)
+        ...(what === 'import(' && argument !== undefined && isStringLiteralLikeNode(argument)
           ? { specifier: argument.text }
           : {}),
       });
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(file);
   return found;
@@ -282,17 +289,11 @@ export function codeBuilders(text: string): CodeBuilder[] {
 
 /** Static module edges of an emitted chunk. Dynamic edges are read by the CSP scan. */
 function staticImports(text: string): string[] {
-  const file = ts.createSourceFile(
-    'chunk.js',
-    text,
-    ts.ScriptTarget.Latest,
-    false,
-    ts.ScriptKind.JS,
-  );
+  const file = parseSourceFile('chunk.js', text, ScriptKind.JS);
   return file.statements.flatMap((s) =>
-    (ts.isImportDeclaration(s) || ts.isExportDeclaration(s)) &&
+    (isImportDeclaration(s) || isExportDeclaration(s)) &&
     s.moduleSpecifier !== undefined &&
-    ts.isStringLiteralLike(s.moduleSpecifier)
+    isStringLiteralLikeNode(s.moduleSpecifier)
       ? [s.moduleSpecifier.text]
       : [],
   );

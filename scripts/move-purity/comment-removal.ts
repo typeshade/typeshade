@@ -1,4 +1,5 @@
-import { ts } from '../../src/compiler/ts/api/index.js';
+import { SyntaxKind } from 'typescript/ast';
+import { parseSourceFile } from '../../src/compiler/ts/program/source-file.js';
 import { classifyComments, isAllowedText } from '../comment-policy.js';
 import { fileComments } from './comments.js';
 import { finding, type Finding } from './finding.js';
@@ -33,7 +34,7 @@ const shown = (text: string): string => text.replace(/\s+/g, ' ').slice(0, FIRST
 const describeItem = (item: SyntaxItem | undefined): string =>
   item === undefined
     ? 'line end of file'
-    : `line ${item.line} ${shown(item.text || ts.SyntaxKind[item.kind]!)}`;
+    : `line ${item.line} ${shown(item.text || SyntaxKind[item.kind]!)}`;
 
 function codeFindings(path: string, base: string, head: string): Finding[] {
   const difference = firstSyntaxDifference(syntaxStream(path, base), syntaxStream(path, head));
@@ -44,8 +45,7 @@ function codeFindings(path: string, base: string, head: string): Finding[] {
 }
 
 function preambleDifferences(path: string, base: string, head: string): Finding[] {
-  const parse = (text: string) =>
-    analyzeSource(ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true), path);
+  const parse = (text: string) => analyzeSource(parseSourceFile(path, text), path);
   const before = parse(base);
   const after = parse(head);
   const findings: Finding[] = [];
@@ -67,8 +67,7 @@ export function compareCommentFiles(
   const classes = new Map(
     classifyComments(path, base, publicKeys).map((comment) => [comment.pos, comment.kind]),
   );
-  const parse = (text: string) =>
-    fileComments(ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true), path);
+  const parse = (text: string) => fileComments(parseSourceFile(path, text), path);
   const before = parse(base);
   const after = parse(head);
   const baseStarts = leafStarts(path, base);

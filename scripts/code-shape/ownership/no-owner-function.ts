@@ -1,4 +1,12 @@
-import { ts } from '../../../src/compiler/ts/api/index.js';
+import type { Node, ParameterDeclaration, SourceFile } from 'typescript/ast';
+import {
+  isArrowFunction,
+  isFunctionDeclaration,
+  isFunctionExpression,
+  isIdentifier,
+  isObjectBindingPattern,
+  isVariableStatement,
+} from 'typescript/ast/is';
 import type { Finding, ShapeContext } from '../types.js';
 import { declaredTypeOf, isObjectLike, lineOf } from './declared-type.js';
 import { membersReadOnly, type FunctionNode } from './parameter-reads.js';
@@ -8,18 +16,18 @@ interface NamedFunction {
   node: FunctionNode;
 }
 
-function topLevelFunctions(source: ts.SourceFile): NamedFunction[] {
+function topLevelFunctions(source: SourceFile): NamedFunction[] {
   const found: NamedFunction[] = [];
   for (const statement of source.statements) {
-    if (ts.isFunctionDeclaration(statement) && statement.name !== undefined) {
+    if (isFunctionDeclaration(statement) && statement.name !== undefined) {
       found.push({ name: statement.name.text, node: statement });
-    } else if (ts.isVariableStatement(statement)) {
+    } else if (isVariableStatement(statement)) {
       for (const declaration of statement.declarationList.declarations) {
         const init = declaration.initializer;
         if (
-          ts.isIdentifier(declaration.name) &&
+          isIdentifier(declaration.name) &&
           init !== undefined &&
-          (ts.isArrowFunction(init) || ts.isFunctionExpression(init))
+          (isArrowFunction(init) || isFunctionExpression(init))
         ) {
           found.push({ name: declaration.name.text, node: init });
         }
@@ -29,18 +37,18 @@ function topLevelFunctions(source: ts.SourceFile): NamedFunction[] {
   return found;
 }
 
-function soleParameter(node: FunctionNode): ts.ParameterDeclaration | undefined {
+function soleParameter(node: FunctionNode): ParameterDeclaration | undefined {
   const [only, ...rest] = node.parameters;
   if (only === undefined || rest.length > 0) return undefined;
   const plain =
     only.dotDotDotToken === undefined &&
     only.questionToken === undefined &&
     only.initializer === undefined;
-  const named = ts.isIdentifier(only.name) || ts.isObjectBindingPattern(only.name);
+  const named = isIdentifier(only.name) || isObjectBindingPattern(only.name);
   return plain && named ? only : undefined;
 }
 
-function bodyLines(body: ts.Node): number {
+function bodyLines(body: Node): number {
   const source = body.getSourceFile();
   const start = source.getLineAndCharacterOfPosition(body.getStart(source)).line;
   const end = source.getLineAndCharacterOfPosition(body.getEnd()).line;

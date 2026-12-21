@@ -1,8 +1,8 @@
-import type { ts } from '../api/index.js';
+import type { Node } from 'typescript/ast';
 
 export interface IntegerRead {
   readonly type: 'i32' | 'u32';
-  readonly node: ts.Node;
+  readonly node: Node;
 }
 
 export interface AbstractConst {
@@ -10,7 +10,7 @@ export interface AbstractConst {
   readonly value: number;
   readonly integerWritten: boolean;
   readonly keyword: 'const' | 'static' | 'let' | '' | 'function';
-  readonly nameNode: ts.Node;
+  readonly nameNode: Node;
   readonly written: string;
   readonly sources: readonly AbstractConst[];
   readonly integerReads: IntegerRead[];

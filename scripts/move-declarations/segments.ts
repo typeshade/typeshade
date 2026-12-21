@@ -1,8 +1,10 @@
-import { ts } from '../../src/compiler/ts/api/index.js';
+import type { SourceFile, Statement } from 'typescript/ast';
+import { isExpressionStatement, isStringLiteral } from 'typescript/ast/is';
+import { getTrailingCommentRanges } from 'typescript/ast/scanner';
 
 export interface Segment {
   readonly index: number;
-  readonly node: ts.Statement;
+  readonly node: Statement;
   readonly from: number;
   readonly to: number;
 }
@@ -13,10 +15,10 @@ export interface SegmentedSource {
   readonly tail: string;
 }
 
-const directiveOf = (statement: ts.Statement): boolean =>
-  ts.isExpressionStatement(statement) && ts.isStringLiteral(statement.expression);
+const directiveOf = (statement: Statement): boolean =>
+  isExpressionStatement(statement) && isStringLiteral(statement.expression);
 
-export function segmentsOf(source: ts.SourceFile): SegmentedSource {
+export function segmentsOf(source: SourceFile): SegmentedSource {
   const text = source.text;
   let from = text.startsWith('﻿') ? 1 : 0;
   if (text.startsWith('#!', from)) {
@@ -26,7 +28,7 @@ export function segmentsOf(source: ts.SourceFile): SegmentedSource {
   const prefix = text.slice(0, from);
   const segments: Segment[] = [];
   source.statements.forEach((node, index) => {
-    const trailing = ts.getTrailingCommentRanges(text, node.end);
+    const trailing = getTrailingCommentRanges(text, node.end);
     const to = trailing?.length ? trailing[trailing.length - 1]!.end : node.end;
     segments.push({ index, node, from, to });
     from = to;
@@ -34,7 +36,7 @@ export function segmentsOf(source: ts.SourceFile): SegmentedSource {
   return { prefix, segments, tail: text.slice(from) };
 }
 
-export function directiveCount(source: ts.SourceFile): number {
+export function directiveCount(source: SourceFile): number {
   const at = source.statements.findIndex((statement) => !directiveOf(statement));
   return at < 0 ? source.statements.length : at;
 }

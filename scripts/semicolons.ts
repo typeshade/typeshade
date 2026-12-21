@@ -29,7 +29,9 @@
 // An example file or a directive fence that does not parse is an error, not a skip: shader
 // source a reader copies out of the docs should parse.
 
-import { ts } from '../src/compiler/ts/api/index.js';
+import type { Node } from 'typescript/ast';
+import { isNoSubstitutionTemplateLiteral } from 'typescript/ast/is';
+import { parseSourceFile } from '../src/compiler/ts/program/source-file.js';
 import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -141,10 +143,10 @@ function templateRegions(
   text: string,
 ): { start: number; end: number; strict: boolean }[] {
   if (!text.includes('use typeshade') || SKIP_MARKER.test(text)) return [];
-  const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+  const sf = parseSourceFile(file, text);
   const regions: { start: number; end: number; strict: boolean }[] = [];
-  const visit = (node: ts.Node): void => {
-    if (ts.isNoSubstitutionTemplateLiteral(node)) {
+  const visit = (node: Node): void => {
+    if (isNoSubstitutionTemplateLiteral(node)) {
       const start = node.getStart(sf) + 1;
       const end = node.getEnd() - 1;
       const raw = text.slice(start, end);
@@ -153,7 +155,7 @@ function templateRegions(
       }
       return;
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(sf);
   return regions;

@@ -1,4 +1,5 @@
-import { ts } from '../api/index.js';
+import type { Expression, PropertyAccessExpression, SourceFile } from 'typescript/ast';
+import { isPropertyAccessExpression } from 'typescript/ast/is';
 import type { Expr } from '../../../core/ir/nodes.js';
 import { boolT, u32T } from '../../../core/ir/types.js';
 import type { LoweringScope } from '../context.js';
@@ -8,7 +9,7 @@ import { peekingReads } from '../abstract-const.js';
 import { hierarchyOf, TAG_FIELD } from './hierarchy.js';
 
 export function optionalMemberTest(
-  node: ts.PropertyAccessExpression,
+  node: PropertyAccessExpression,
   struct: string,
   base: Expr,
   scope: LoweringScope,
@@ -39,12 +40,12 @@ export function optionalMemberTest(
 }
 
 export function optionalMethodPresence(
-  tested: ts.Expression,
-  sourceFile: ts.SourceFile,
+  tested: Expression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined | 'none' {
-  if (!ts.isPropertyAccessExpression(tested)) return 'none';
+  if (!isPropertyAccessExpression(tested)) return 'none';
   const receiver = peekingReads(() =>
     scope.lower.expression(tested.expression, sourceFile, scope, []),
   );

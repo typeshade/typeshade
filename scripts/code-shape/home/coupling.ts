@@ -1,12 +1,12 @@
 import { posix } from 'node:path';
-import type { ts } from '../../../src/compiler/ts/api/index.js';
+import type { SourceFile } from 'typescript/ast';
 import { edgesByTarget, importEdges, type ImportEdge } from '../imports.js';
 import type { ShapeContext } from '../types.js';
 
 export const TYPE_ONLY_WEIGHT = 0.5;
 
 export interface Coupling {
-  file: ts.SourceFile;
+  file: SourceFile;
   ownDirectoryWeight: number;
   topDirectory: string;
   topDirectoryWeight: number;
@@ -26,8 +26,8 @@ const cache = new WeakMap<ShapeContext, Coupling[]>();
 export function couplingOf(ctx: ShapeContext): Coupling[] {
   const cached = cache.get(ctx);
   if (cached !== undefined) return cached;
-  const incoming = new Map<ts.SourceFile, ImportEdge[]>();
-  const outgoing = new Map<ts.SourceFile, ImportEdge[]>();
+  const incoming = new Map<SourceFile, ImportEdge[]>();
+  const outgoing = new Map<SourceFile, ImportEdge[]>();
   const inProduct = new Set(ctx.product);
   for (const source of ctx.product) {
     const edges = edgesByTarget(
@@ -45,7 +45,7 @@ export function couplingOf(ctx: ShapeContext): Coupling[] {
     let importWeight = 0;
     let importerWeight = 0;
     let typeOnlyWeight = 0;
-    const add = (other: ts.SourceFile, edge: ImportEdge, importer: boolean): void => {
+    const add = (other: SourceFile, edge: ImportEdge, importer: boolean): void => {
       const weight = weightOf(edge);
       const directory = directoryOf(ctx.rel(other));
       byDirectory.set(directory, (byDirectory.get(directory) ?? 0) + weight);

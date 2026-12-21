@@ -1,5 +1,5 @@
 // Explicit, planned project setup. Importing TypeShade never writes configuration (0085).
-import { ts } from '../compiler/ts/api/index.js';
+import type { ParsedCommandLine } from 'typescript/sync';
 import type { CliHost } from './run.js';
 import { ConfigDocument } from './config-edit.js';
 import { resolvePath, relativeTo } from './paths.js';
@@ -13,7 +13,7 @@ function record(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
-function options(doc: ConfigDocument, path: string, host: CliHost): ts.ParsedCommandLine {
+function options(doc: ConfigDocument, path: string, host: CliHost): ParsedCommandLine {
   const raw = ts.parseConfigFileTextToJson(path, doc.text).config;
   const result = ts.parseJsonConfigFileContent(
     raw,

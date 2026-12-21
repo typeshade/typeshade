@@ -1,5 +1,37 @@
 // Implements: Rule 6.6, Rule 6.7, Rule 8.25 (docs/language-design.md; traced in reqs/).
-import { ts } from './api/index.js';
+import type {
+  ClassElement,
+  Decorator,
+  Expression,
+  Identifier,
+  ModifierLike,
+  Node,
+  StringLiteral,
+  TextRange,
+  TypeElement,
+  TypeNode,
+  TypeReferenceNode,
+} from 'typescript/ast';
+import {
+  canHaveDecorators,
+  isDecorator,
+  isIdentifier,
+  isLiteralTypeNode,
+  isNoSubstitutionTemplateLiteral,
+  isNumericLiteral,
+  isParameterDeclaration,
+  isPropertyDeclaration,
+  isPropertySignatureDeclaration,
+  isStringLiteral,
+  isTypeReferenceNode,
+} from 'typescript/ast/is';
+import {
+  createCallExpression,
+  createDecorator,
+  createIdentifier,
+  createNodeArray,
+} from 'typescript/ast/factory';
+import { withSourceRange } from './synthesized-range.js';
 import { optionLiteralOf, optionValueOf } from './option-value.js';
 import { aliasTargetsOf } from './type-map/alias-targets.js';
 import { namesInScope } from './unknown-names.js';
@@ -18,20 +50,20 @@ export const MAX_CLIP_DISTANCES = 8;
 
 export const MAX_LOCATION = 2147483647;
 
-export function locationRefusal(argument: ts.Expression | undefined): string {
+export function locationRefusal(argument: Expression | undefined): string {
   const bounded =
-    argument !== undefined && ts.isNumericLiteral(argument) && Number.isInteger(+argument.text);
+    argument !== undefined && isNumericLiteral(argument) && Number.isInteger(+argument.text);
   return bounded && +argument.text > MAX_LOCATION
     ? `@location takes one integer literal from 0 to ${String(MAX_LOCATION)}: @location(0).`
     : '@location takes one non-negative integer literal: @location(0).';
 }
 
-export function attributeArgumentsOf(ref: ts.TypeReferenceNode): {
-  readonly value?: ts.TypeNode;
-  readonly options?: ts.TypeNode;
+export function attributeArgumentsOf(ref: TypeReferenceNode): {
+  readonly value?: TypeNode;
+  readonly options?: TypeNode;
 } {
   const args = ref.typeArguments ?? [];
-  const name = (ref.typeName as ts.Identifier).text;
+  const name = (ref.typeName as Identifier).text;
   if (name === 'inout' || name === 'out') return args[0] === undefined ? {} : { value: args[0] };
   const second = args[1];
   if (name === 'builtin' && second !== undefined && isOptionsArgument(second))
@@ -42,60 +74,60 @@ export function attributeArgumentsOf(ref: ts.TypeReferenceNode): {
   };
 }
 
-export function builtinNameOf(ref: ts.TypeReferenceNode): string | undefined {
+export function builtinNameOf(ref: TypeReferenceNode): string | undefined {
   const first = ref.typeArguments?.[0];
-  if (first === undefined || !ts.isLiteralTypeNode(first)) return undefined;
+  if (first === undefined || !isLiteralTypeNode(first)) return undefined;
   const literal = first.literal;
-  return ts.isStringLiteral(literal) || ts.isNoSubstitutionTemplateLiteral(literal)
+  return isStringLiteral(literal) || isNoSubstitutionTemplateLiteral(literal)
     ? literal.text
     : undefined;
 }
 
-export function isBuiltinTypeLiteral(node: ts.Node): node is ts.StringLiteral {
+export function isBuiltinTypeLiteral(node: Node): node is StringLiteral {
   const literalType = node.parent;
   const ref = literalType?.parent;
   return (
-    ts.isStringLiteral(node) &&
+    isStringLiteral(node) &&
     literalType !== undefined &&
-    ts.isLiteralTypeNode(literalType) &&
+    isLiteralTypeNode(literalType) &&
     ref !== undefined &&
-    ts.isTypeReferenceNode(ref) &&
-    ts.isIdentifier(ref.typeName) &&
+    isTypeReferenceNode(ref) &&
+    isIdentifier(ref.typeName) &&
     ref.typeName.text === 'builtin' &&
     ref.typeArguments?.[0] === literalType
   );
 }
 
-export function isAttributeType(node: ts.TypeNode | undefined): node is ts.TypeReferenceNode {
+export function isAttributeType(node: TypeNode | undefined): node is TypeReferenceNode {
   return (
     node !== undefined &&
-    ts.isTypeReferenceNode(node) &&
-    ts.isIdentifier(node.typeName) &&
+    isTypeReferenceNode(node) &&
+    isIdentifier(node.typeName) &&
     Object.hasOwn(ATTRIBUTE_TYPES, node.typeName.text)
   );
 }
 
-function standsShadowed(node: ts.TypeReferenceNode, name: string): boolean {
+function standsShadowed(node: TypeReferenceNode, name: string): boolean {
   return namesInScope(node, 'type')
     .slice(0, -1)
     .some((names) => names.includes(name));
 }
 
 function attributeTypeBehind(
-  node: ts.TypeNode | undefined,
+  node: TypeNode | undefined,
   followed: ReadonlySet<string>,
-  via: readonly ts.TypeReferenceNode[],
-): ts.TypeReferenceNode | undefined {
+  via: readonly TypeReferenceNode[],
+): TypeReferenceNode | undefined {
   if (isAttributeType(node))
     return via.some((reference) =>
-      standsShadowed(reference, (reference.typeName as ts.Identifier).text),
+      standsShadowed(reference, (reference.typeName as Identifier).text),
     )
       ? undefined
       : node;
   if (
     node === undefined ||
-    !ts.isTypeReferenceNode(node) ||
-    !ts.isIdentifier(node.typeName) ||
+    !isTypeReferenceNode(node) ||
+    !isIdentifier(node.typeName) ||
     node.typeArguments !== undefined
   )
     return undefined;
@@ -105,12 +137,12 @@ function attributeTypeBehind(
   return attributeTypeBehind(target, new Set([...followed, name]), [...via, node]);
 }
 
-export function attributeTypeOf(node: ts.TypeNode | undefined): ts.TypeReferenceNode | undefined {
+export function attributeTypeOf(node: TypeNode | undefined): TypeReferenceNode | undefined {
   return attributeTypeBehind(node, new Set(), []);
 }
 
-export function attributeChainOf(type: ts.TypeNode | undefined): readonly ts.TypeReferenceNode[] {
-  const chain: ts.TypeReferenceNode[] = [];
+export function attributeChainOf(type: TypeNode | undefined): readonly TypeReferenceNode[] {
+  const chain: TypeReferenceNode[] = [];
   for (
     let ref = attributeTypeOf(type);
     ref !== undefined && !chain.includes(ref);
@@ -120,8 +152,8 @@ export function attributeChainOf(type: ts.TypeNode | undefined): readonly ts.Typ
   return chain;
 }
 
-export function valueTypeOf(node: ts.TypeNode): ts.TypeNode {
-  let at: ts.TypeNode = node;
+export function valueTypeOf(node: TypeNode): TypeNode {
+  let at: TypeNode = node;
   while (isAttributeType(at)) {
     const value = attributeArgumentsOf(at).value;
     if (value === undefined) return at;
@@ -130,34 +162,34 @@ export function valueTypeOf(node: ts.TypeNode): ts.TypeNode {
   return at;
 }
 
-const made = new WeakSet<ts.Decorator>();
-const cache = new WeakMap<ts.Node, readonly ts.Decorator[]>();
+const made = new WeakSet<Decorator>();
+const cache = new WeakMap<Node, readonly Decorator[]>();
 
-export function isTypeDecorator(d: ts.Decorator): boolean {
+export function isTypeDecorator(d: Decorator): boolean {
   return made.has(d);
 }
 
-function place<T extends ts.Node>(node: T, range: ts.TextRange, parent: ts.Node): T {
-  ts.setTextRange(node, range);
-  (node as { parent: ts.Node }).parent = parent;
+function place<T extends Node>(node: T, range: TextRange, parent: Node): T {
+  withSourceRange(node, range);
+  (node as { parent: Node }).parent = parent;
   return node;
 }
 
-function literalOf(node: ts.TypeNode | undefined): ts.Expression | undefined {
-  if (node === undefined || !ts.isLiteralTypeNode(node)) return undefined;
-  return node.literal as ts.Expression;
+function literalOf(node: TypeNode | undefined): Expression | undefined {
+  if (node === undefined || !isLiteralTypeNode(node)) return undefined;
+  return node.literal as Expression;
 }
 
-function resolvedLiteralOf(type: ts.TypeNode, bindings: Bindings): ts.Expression | undefined {
+function resolvedLiteralOf(type: TypeNode, bindings: Bindings): Expression | undefined {
   const read = optionLiteralOf(type, bindings);
-  return read.kind === 'literal' ? (read.node.literal as ts.Expression) : undefined;
+  return read.kind === 'literal' ? (read.node.literal as Expression) : undefined;
 }
 
 function optionArgumentsOf(
   name: string,
-  value: ts.TypeNode | undefined,
+  value: TypeNode | undefined,
   bindings: Bindings,
-): readonly ts.Expression[] | undefined {
+): readonly Expression[] | undefined {
   if (value === undefined) return [];
   const read = optionLiteralOf(value, bindings);
   if (read.kind === 'unsupported' || (name === 'interpolate' && read.kind === 'namespaced'))
@@ -173,39 +205,39 @@ function optionArgumentsOf(
     (literal, at) => literal === undefined && kinds[at] !== 'namespaced',
   );
   if (unread) return [];
-  return kinds.includes('namespaced') ? undefined : (literals as readonly ts.Expression[]);
+  return kinds.includes('namespaced') ? undefined : (literals as readonly Expression[]);
 }
 
-function calleeOf(member: ts.TypeElement | ts.ClassElement, name: string): ts.Identifier {
-  return member.name !== undefined && ts.isIdentifier(member.name)
+function calleeOf(member: TypeElement | ClassElement, name: string): Identifier {
+  return member.name !== undefined && isIdentifier(member.name)
     ? member.name
-    : ts.factory.createIdentifier(name);
+    : createIdentifier(name);
 }
 
-export function typeDecoratorsOf(node: ts.Node): readonly ts.Decorator[] {
-  if (!ts.isParameter(node) && !ts.isPropertyDeclaration(node) && !ts.isPropertySignature(node))
+export function typeDecoratorsOf(node: Node): readonly Decorator[] {
+  if (
+    !isParameterDeclaration(node) &&
+    !isPropertyDeclaration(node) &&
+    !isPropertySignatureDeclaration(node)
+  )
     return [];
   const known = cache.get(node);
   if (known !== undefined) return known;
-  const out = typeDecoratorsOfType((node as { type?: ts.TypeNode }).type, node);
+  const out = typeDecoratorsOfType((node as { type?: TypeNode }).type, node);
   cache.set(node, out);
   return out;
 }
 
-export function typeDecoratorsOfType(
-  type: ts.TypeNode | undefined,
-  node: ts.Node,
-): readonly ts.Decorator[] {
-  const out: ts.Decorator[] = [];
-  const f = ts.factory;
+export function typeDecoratorsOfType(type: TypeNode | undefined, node: Node): readonly Decorator[] {
+  const out: Decorator[] = [];
   const decorator = (
-    callee: ts.Identifier,
-    args: readonly ts.Expression[] | undefined,
-    range: ts.TextRange,
+    callee: Identifier,
+    args: readonly Expression[] | undefined,
+    range: TextRange,
   ): void => {
-    const expr: ts.Expression =
-      args === undefined ? callee : f.createCallExpression(callee, undefined, args);
-    const d = f.createDecorator(expr);
+    const expr: Expression =
+      args === undefined ? callee : createCallExpression(callee, undefined, args);
+    const d = createDecorator(expr);
     place(d, range, node);
     if (expr !== callee) place(expr, range, d);
     if (expr !== callee && callee.parent === undefined) place(callee, range, expr);
@@ -213,8 +245,8 @@ export function typeDecoratorsOfType(
     out.push(d);
   };
   for (const ref of attributeChainOf(type)) {
-    const name = ref.typeName as ts.Identifier;
-    const args = ref.typeArguments ?? ts.factory.createNodeArray<ts.TypeNode>();
+    const name = ref.typeName as Identifier;
+    const args = ref.typeArguments ?? createNodeArray<TypeNode>();
     if (name.text === 'inout' || name.text === 'out') {
       // The removed type form is its value type, and `TS8028` is the one diagnostic on it
       // (change 0142).
@@ -239,10 +271,10 @@ export function typeDecoratorsOfType(
   return out;
 }
 
-export function attributeDecoratorsOf(node: ts.Node): readonly ts.Decorator[] {
-  const written = ts.canHaveDecorators(node)
-    ? (ts.getDecorators(node) ?? [])
-    : ((node as { modifiers?: readonly ts.ModifierLike[] }).modifiers ?? []).filter(ts.isDecorator);
+export function attributeDecoratorsOf(node: Node): readonly Decorator[] {
+  const written = canHaveDecorators(node)
+    ? (node.modifiers?.filter(isDecorator) ?? [])
+    : ((node as { modifiers?: readonly ModifierLike[] }).modifiers ?? []).filter(isDecorator);
   const typed = typeDecoratorsOf(node);
   return typed.length === 0 ? written : [...written, ...typed];
 }

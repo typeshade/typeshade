@@ -66,7 +66,10 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ts } from './compiler/ts/api/index.js';
+import { ScriptTarget } from 'typescript/ast';
+import { ModuleKind, ModuleResolutionKind, SymbolFlags } from 'typescript/sync';
+import type { Checker, JSDocTagInfo, Symbol } from 'typescript/sync';
+import { parseSourceFile } from './compiler/ts/program/source-file.js';
 import { API_SUBPATHS, NOT_API_SUBPATHS } from './api-subpaths.js';
 
 const PKG = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -155,9 +158,9 @@ const entryFile = (sub: string): string => {
   return join(PKG, file.replace(/^\.\//, ''));
 };
 const program = ts.createProgram(API_SUBPATHS.map(entryFile), {
-  target: ts.ScriptTarget.ES2022,
-  module: ts.ModuleKind.ESNext,
-  moduleResolution: ts.ModuleResolutionKind.Bundler,
+  target: ScriptTarget.ES2022,
+  module: ModuleKind.ESNext,
+  moduleResolution: ModuleResolutionKind.Bundler,
   noEmit: true,
   skipLibCheck: true,
   types: [],
@@ -190,7 +193,7 @@ function isTypeEcho(desc: string): boolean {
 
 /** A tag's description with the leading parameter name dropped — `getJsDocTags` puts that in
  *  its own `parameterName` part, and counting it as prose would make every `@param` look real. */
-function tagDescription(tag: ts.JSDocTagInfo): string {
+function tagDescription(tag: JSDocTagInfo): string {
   return (tag.text ?? [])
     .filter((p) => p.kind !== 'parameterName')
     .map((p) => p.text)
@@ -202,7 +205,7 @@ function tagDescription(tag: ts.JSDocTagInfo): string {
  *  THE one place that question is answered, so the real surface and the synthetic probe in the
  *  sanity arm cannot drift apart — a probe that re-implemented this rule could keep passing
  *  while the rule the gate actually applies had changed underneath it. */
-function isDocumented(sym: ts.Symbol, c: ts.TypeChecker): boolean {
+function isDocumented(sym: Symbol, c: Checker): boolean {
   const doc = ts.displayPartsToString(sym.getDocumentationComment(c)).trim();
   return doc.length > 0 && !doc.startsWith(STUB_SENTINEL);
 }
@@ -215,7 +218,7 @@ function isDocumented(sym: ts.Symbol, c: ts.TypeChecker): boolean {
  *  `getExportsOfModule` → `isDocumented` path the real enumeration uses. */
 function readDocFlags(source: string): Record<string, boolean> {
   const NAME = '/__docprobe.ts';
-  const sf = ts.createSourceFile(NAME, source, ts.ScriptTarget.ES2022, true);
+  const sf = parseSourceFile(NAME, source);
   const host: ts.CompilerHost = {
     getSourceFile: (f) => (f === NAME ? sf : undefined),
     getDefaultLibFileName: () => 'lib.d.ts',
@@ -244,7 +247,7 @@ function exportsOf(sub: string): readonly Def[] {
   if (mod === undefined) return [];
   return checker.getExportsOfModule(mod).map((sym) => {
     let target = sym;
-    if (sym.flags & ts.SymbolFlags.Alias) {
+    if (sym.flags & SymbolFlags.Alias) {
       try {
         target = checker.getAliasedSymbol(sym);
       } catch {

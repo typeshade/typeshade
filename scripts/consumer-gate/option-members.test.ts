@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ts } from '../../src/compiler/ts/api/index.js';
+import type { Diagnostic } from 'typescript/sync';
 import { describe, expect, it } from 'vitest';
 import { readEntries } from './entries.js';
 import { OUTPUT_TYPES, namedMembers, namedMembersOf } from './named-members.js';
@@ -42,7 +42,7 @@ function consumerSource(
   return `${lines.join('\n')}\n`;
 }
 
-const lineOf = (d: ts.Diagnostic): number =>
+const lineOf = (d: Diagnostic): number =>
   d.file === undefined ? 0 : d.file.getLineAndCharacterOfPosition(d.start ?? 0).line;
 
 describe('every optional member of an exported input Options type accepts undefined (change 0182, S6b)', () => {

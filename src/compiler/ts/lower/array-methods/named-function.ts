@@ -1,4 +1,4 @@
-import { ts } from '../../api/index.js';
+import type { Identifier, SourceFile } from 'typescript/ast';
 import type { FuncDecl } from '../../../../core/ir/nodes.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { type LoweringScope } from '../../context.js';
@@ -11,14 +11,14 @@ import { misfit, type FunctionShape } from '../function-types.js';
 import { push } from './push.js';
 
 export function namedFunction(
-  x: ts.Identifier,
+  x: Identifier,
   most: number,
   shapeOf: (n: number) => FunctionShape,
   shown: string,
   hint: string,
   fixed: boolean,
   recvText: string,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): FuncDecl | undefined {

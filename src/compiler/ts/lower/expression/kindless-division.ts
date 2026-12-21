@@ -1,6 +1,13 @@
 import { genericDivisionRemedy, noteCheckedRefusal } from '../../abstract-const.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
-import { ts } from '../../api/index.js';
+import { SyntaxKind } from 'typescript/ast';
+import type { BinaryExpression, Expression, Node, SourceFile } from 'typescript/ast';
+import {
+  isBinaryExpression,
+  isNumericLiteral,
+  isParenthesizedExpression,
+  isPrefixUnaryExpression,
+} from 'typescript/ast/is';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import { i32T, u32T } from '../../../../core/ir/types.js';
@@ -20,8 +27,8 @@ import { skipParens } from './parentheses.js';
 
 export function foldKindlessOrRefuse(
   tree: Expr,
-  node: ts.Node,
-  sourceFile: ts.SourceFile,
+  node: Node,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
   const verdict = foldKindless(tree);
@@ -45,7 +52,7 @@ export function foldKindlessOrRefuse(
     case 'int':
       return verdict.lit;
     case 'readings': {
-      const bin = node as ts.BinaryExpression;
+      const bin = node as BinaryExpression;
       const left = bin.left.getText(sourceFile);
       const right = bin.right.getText(sourceFile);
       return pending(
@@ -76,7 +83,7 @@ export function foldKindlessOrRefuse(
           ),
       );
     case 'quotient': {
-      const root = node as ts.Expression;
+      const root = node as Expression;
       const state: {
         peer?: ShaderType | undefined;
         edit?: string | null | undefined;
@@ -121,89 +128,89 @@ export function foldKindlessOrRefuse(
 }
 
 export interface KindlessDivision {
-  readonly node: ts.BinaryExpression;
-  readonly sourceFile: ts.SourceFile;
+  readonly node: BinaryExpression;
+  readonly sourceFile: SourceFile;
   readonly left: boolean;
   readonly right: boolean;
 }
 
 function treeQuotientEdit(
-  root: ts.Expression,
-  sourceFile: ts.SourceFile,
+  root: Expression,
+  sourceFile: SourceFile,
   peer?: ShaderType,
   value = true,
   subjects?: { text: string; value?: number; readings?: boolean }[],
 ): string {
   const type = peer === undefined ? 'f32' : typeKey(peer);
-  const written = (n: ts.Expression): boolean => {
+  const written = (n: Expression): boolean => {
     const inner = skipParens(n);
-    return isIntegerLiteralTree(inner) || (ts.isNumericLiteral(inner) && peer === undefined);
+    return isIntegerLiteralTree(inner) || (isNumericLiteral(inner) && peer === undefined);
   };
-  const valueOf = (n: ts.Expression): number | undefined => {
-    if (ts.isParenthesizedExpression(n)) return valueOf(n.expression);
-    if (ts.isNumericLiteral(n)) return Number(n.text);
-    if (ts.isPrefixUnaryExpression(n)) {
+  const valueOf = (n: Expression): number | undefined => {
+    if (isParenthesizedExpression(n)) return valueOf(n.expression);
+    if (isNumericLiteral(n)) return Number(n.text);
+    if (isPrefixUnaryExpression(n)) {
       const a = valueOf(n.operand);
       if (a === undefined) return undefined;
-      return n.operator === ts.SyntaxKind.MinusToken
+      return n.operator === SyntaxKind.MinusToken
         ? -a
-        : n.operator === ts.SyntaxKind.TildeToken
+        : n.operator === SyntaxKind.TildeToken
           ? ~a
           : undefined;
     }
-    if (!ts.isBinaryExpression(n)) return undefined;
+    if (!isBinaryExpression(n)) return undefined;
     const a = valueOf(n.left);
     const b = valueOf(n.right);
     if (a === undefined || b === undefined) return undefined;
     switch (n.operatorToken.kind) {
-      case ts.SyntaxKind.PlusToken:
+      case SyntaxKind.PlusToken:
         return a + b;
-      case ts.SyntaxKind.MinusToken:
+      case SyntaxKind.MinusToken:
         return a - b;
-      case ts.SyntaxKind.AsteriskToken:
+      case SyntaxKind.AsteriskToken:
         return a * b;
-      case ts.SyntaxKind.SlashToken:
+      case SyntaxKind.SlashToken:
         return a / b;
-      case ts.SyntaxKind.PercentToken:
+      case SyntaxKind.PercentToken:
         return a % b;
-      case ts.SyntaxKind.BarToken:
+      case SyntaxKind.BarToken:
         return a | b;
-      case ts.SyntaxKind.AmpersandToken:
+      case SyntaxKind.AmpersandToken:
         return a & b;
-      case ts.SyntaxKind.CaretToken:
+      case SyntaxKind.CaretToken:
         return a ^ b;
-      case ts.SyntaxKind.LessThanLessThanToken:
+      case SyntaxKind.LessThanLessThanToken:
         return a << b;
-      case ts.SyntaxKind.GreaterThanGreaterThanToken:
+      case SyntaxKind.GreaterThanGreaterThanToken:
         return a >> b;
       default:
         return undefined;
     }
   };
   let byValue = false;
-  const twoReadings = (n: ts.Expression): boolean => {
+  const twoReadings = (n: Expression): boolean => {
     const inner = skipParens(n);
-    const big = (k: ts.Expression) => {
+    const big = (k: Expression) => {
       const x = skipParens(k);
-      return ts.isNumericLiteral(x) && Number(x.text) > 2147483647;
+      return isNumericLiteral(x) && Number(x.text) > 2147483647;
     };
     const bits =
-      (ts.isBinaryExpression(inner) &&
+      (isBinaryExpression(inner) &&
         [
-          ts.SyntaxKind.BarToken,
-          ts.SyntaxKind.AmpersandToken,
-          ts.SyntaxKind.CaretToken,
-          ts.SyntaxKind.LessThanLessThanToken,
-          ts.SyntaxKind.GreaterThanGreaterThanToken,
+          SyntaxKind.BarToken,
+          SyntaxKind.AmpersandToken,
+          SyntaxKind.CaretToken,
+          SyntaxKind.LessThanLessThanToken,
+          SyntaxKind.GreaterThanGreaterThanToken,
         ].includes(inner.operatorToken.kind) &&
         (big(inner.left) || big(inner.right))) ||
-      (ts.isPrefixUnaryExpression(inner) &&
-        inner.operator === ts.SyntaxKind.TildeToken &&
+      (isPrefixUnaryExpression(inner) &&
+        inner.operator === SyntaxKind.TildeToken &&
         big(inner.operand));
     const v = valueOf(n);
     return bits && v !== undefined && v < 0;
   };
-  const convert = (n: ts.Expression): string => {
+  const convert = (n: Expression): string => {
     const text = skipParens(n).getText(sourceFile).replace(/\s+/g, ' ');
     const reads = type === 'f32' && twoReadings(n);
     if (subjects !== undefined && !byValue) {
@@ -224,24 +231,24 @@ function treeQuotientEdit(
         : `${type}(${text})`;
   };
   const edit = (both: boolean): string => {
-    const walk = (n: ts.Expression): { text: string; typed: boolean } => {
-      if (ts.isParenthesizedExpression(n)) {
+    const walk = (n: Expression): { text: string; typed: boolean } => {
+      if (isParenthesizedExpression(n)) {
         const r = walk(n.expression);
         return { text: `(${r.text})`, typed: r.typed };
       }
-      if (ts.isPrefixUnaryExpression(n) && n.operator === ts.SyntaxKind.MinusToken) {
+      if (isPrefixUnaryExpression(n) && n.operator === SyntaxKind.MinusToken) {
         const r = walk(n.operand);
         return { text: `-${r.text}`, typed: r.typed };
       }
-      if (ts.isBinaryExpression(n)) {
+      if (isBinaryExpression(n)) {
         const k = n.operatorToken.kind;
         const arith =
-          k === ts.SyntaxKind.PlusToken ||
-          k === ts.SyntaxKind.MinusToken ||
-          k === ts.SyntaxKind.AsteriskToken ||
-          k === ts.SyntaxKind.PercentToken;
+          k === SyntaxKind.PlusToken ||
+          k === SyntaxKind.MinusToken ||
+          k === SyntaxKind.AsteriskToken ||
+          k === SyntaxKind.PercentToken;
         const between = sourceFile.text.slice(n.left.getEnd(), n.right.getStart(sourceFile));
-        if (k === ts.SyntaxKind.SlashToken) {
+        if (k === SyntaxKind.SlashToken) {
           let l = walk(n.left);
           let r = walk(n.right);
           if (!l.typed && !r.typed) {
@@ -275,8 +282,8 @@ function treeQuotientEdit(
 }
 
 function quotientDiagnostic(
-  root: ts.Expression,
-  sourceFile: ts.SourceFile,
+  root: Expression,
+  sourceFile: SourceFile,
   edit: string | null,
   peer: ShaderType | undefined,
   written0: string,

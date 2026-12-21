@@ -1,6 +1,9 @@
 // Implements: Rule 7.10, Rule 8.25, Rule 12.4, Rule 12.7 (docs/language-design.md; traced in reqs/).
 
-import { ts } from '../compiler/ts/api/index.js';
+import { SyntaxKind } from 'typescript/ast';
+import type { Node, SourceFile } from 'typescript/ast';
+import { isCallExpression } from 'typescript/ast/is';
+import type { Checker, Diagnostic, LanguageService } from 'typescript/sync';
 import type { CompileTsSourceResult, TsCompilerDiagnostic } from '../compiler/ts/source-file.js';
 import { TS_CODES } from '../compiler/ts/codes.js';
 import { relatedSitesOf } from '../compiler/ts/diagnostic.js';
@@ -64,11 +67,11 @@ export {
 } from './diagnostics/filter-predicates.js';
 
 export function mergeDiagnostics(
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   typescript: readonly TypeshadeDiagnostic[],
   typeshade: readonly TypeshadeDiagnostic[],
   analysis: CompileTsSourceResult | undefined,
-  checker: ts.TypeChecker | undefined,
+  checker: Checker | undefined,
 ): TypeshadeDiagnostic[] {
   if (analysis === undefined || analysis.sourceFile.text !== sourceFile.text) {
     return [...typescript, ...typeshade];
@@ -137,9 +140,9 @@ export function mergeDiagnostics(
 }
 
 function insideDynamicImport(context: DiagnosticFilterContext, span: TypeshadeTextSpan): boolean {
-  let node: ts.Node | undefined = nodeAtPosition(context.sourceFile, span.start);
+  let node: Node | undefined = nodeAtPosition(context.sourceFile, span.start);
   while (node !== undefined) {
-    if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
+    if (isCallExpression(node) && node.expression.kind === SyntaxKind.ImportKeyword) {
       return true;
     }
     node = node.parent;
@@ -149,8 +152,8 @@ function insideDynamicImport(context: DiagnosticFilterContext, span: TypeshadeTe
 
 function toTypeshadeDiagnostic(
   uri: string,
-  sourceFile: ts.SourceFile,
-  diagnostic: ts.Diagnostic,
+  sourceFile: SourceFile,
+  diagnostic: Diagnostic,
 ): TypeshadeDiagnostic {
   const span = clampSpan(sourceFile, diagnostic.start ?? 0, diagnostic.length ?? 0);
   return {
@@ -165,8 +168,8 @@ function toTypeshadeDiagnostic(
 }
 
 export function getTypeScriptDiagnostics(
-  languageService: ts.LanguageService,
-  sourceFile: ts.SourceFile,
+  languageService: LanguageService,
+  sourceFile: SourceFile,
   uri: string,
 ): TypeshadeDiagnostic[] {
   const raw = [
@@ -183,7 +186,7 @@ export function getTypeScriptDiagnostics(
 }
 
 export function fromCompilerDiagnostic(
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   uri: string,
   diagnostic: TsCompilerDiagnostic,
 ): TypeshadeDiagnostic {
@@ -214,7 +217,7 @@ const RELATED_SITE_MESSAGE = 'The place this diagnostic is about.';
 
 export function getTypeshadeDiagnostics(
   analysis: CompileTsSourceResult,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   uri: string,
 ): TypeshadeDiagnostic[] {
   return (

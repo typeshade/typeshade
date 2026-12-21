@@ -1,5 +1,5 @@
 // Implements: Rule 8.23 (docs/language-design.md; traced in reqs/).
-import type { ts } from '../../api/index.js';
+import type { Identifier, SourceFile } from 'typescript/ast';
 import type { FuncDecl } from '../../../../core/ir/nodes.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { grownAccesses } from './bounds.js';
@@ -17,10 +17,10 @@ export function grownCapacity(
   stub: FuncDecl,
   made: MadeLowering,
   r: Readable,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): GrownCapacity | undefined {
-  const name = (made.decl.name as ts.Identifier).text;
+  const name = (made.decl.name as Identifier).text;
   const writes = grownAccesses(stub.body, made.param).filter(
     (a) => a.mode === 'write' && !a.proven,
   );

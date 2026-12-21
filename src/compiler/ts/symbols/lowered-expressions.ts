@@ -1,4 +1,4 @@
-import type { ts } from '../api/index.js';
+import type { Node, SourceFile } from 'typescript/ast';
 import type { ShaderType } from '../../../core/ir/types.js';
 
 export interface LoweredExpression {
@@ -7,10 +7,10 @@ export interface LoweredExpression {
   readonly type: ShaderType;
 }
 
-const loweredExpressions = new WeakMap<ts.SourceFile, Map<string, ShaderType | null>>();
+const loweredExpressions = new WeakMap<SourceFile, Map<string, ShaderType | null>>();
 
 export function captureExpressionRecords<T>(
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   lower: () => T,
 ): { value: T; commit: () => void } {
   const previous = loweredExpressions.get(sourceFile);
@@ -37,13 +37,13 @@ export function captureExpressionRecords<T>(
   };
 }
 
-export function openExpressionTable(sourceFile: ts.SourceFile): void {
+export function openExpressionTable(sourceFile: SourceFile): void {
   loweredExpressions.set(sourceFile, new Map());
 }
 
 export function recordLoweredExpression(
-  sourceFile: ts.SourceFile,
-  node: ts.Node,
+  sourceFile: SourceFile,
+  node: Node,
   type: ShaderType,
 ): void {
   const table = loweredExpressions.get(sourceFile);
@@ -55,14 +55,14 @@ export function recordLoweredExpression(
   else if (seen !== null && JSON.stringify(seen) !== JSON.stringify(type)) table.set(key, null);
 }
 
-export function loweredTypeOf(sourceFile: ts.SourceFile, node: ts.Node): ShaderType | undefined {
+export function loweredTypeOf(sourceFile: SourceFile, node: Node): ShaderType | undefined {
   const table = loweredExpressions.get(sourceFile);
   if (table === undefined) return undefined;
   const start = node.getStart(sourceFile);
   return table.get(`${start}:${node.getEnd() - start}`) ?? undefined;
 }
 
-export function closeExpressionTable(sourceFile: ts.SourceFile): LoweredExpression[] {
+export function closeExpressionTable(sourceFile: SourceFile): LoweredExpression[] {
   const table = loweredExpressions.get(sourceFile);
   loweredExpressions.delete(sourceFile);
   if (table === undefined) return [];

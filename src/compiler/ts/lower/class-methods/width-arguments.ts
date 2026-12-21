@@ -1,4 +1,4 @@
-import { ts } from '../../api/index.js';
+import type { CallExpression, NewExpression, SourceFile } from 'typescript/ast';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import type { LoweringScope } from '../../context.js';
@@ -18,8 +18,8 @@ export function copiesByWidth(cf: ClassFunction): boolean {
 
 export function lowerWidthArguments(
   cf: ClassFunction,
-  node: ts.CallExpression | ts.NewExpression,
-  sourceFile: ts.SourceFile,
+  node: CallExpression | NewExpression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): WidthArguments | undefined {

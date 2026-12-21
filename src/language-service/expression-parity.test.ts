@@ -4,7 +4,19 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ts } from '../compiler/ts/api/index.js';
+import type { Expression, Node, SourceFile } from 'typescript/ast';
+import {
+  isCallExpression,
+  isElementAccessExpression,
+  isExpression,
+  isIdentifier,
+  isNumericLiteral,
+  isParenthesizedExpression,
+  isPrefixUnaryExpression,
+  isPropertyAccessExpression,
+} from 'typescript/ast/is';
+import { TypeFlags } from 'typescript/sync';
+import type { Checker, Type, TypeReference } from 'typescript/sync';
 import { SHADE_FILES } from '../../examples/_example-file.js';
 import { compileTsSource } from '../compiler/ts/source-file.js';
 import type { ShaderType } from '../core/ir/types.js';
@@ -75,13 +87,13 @@ function spell(t: ShaderType): string {
 }
 
 function spellTs(
-  checker: ts.TypeChecker,
-  t: ts.Type,
+  checker: Checker,
+  t: Type,
   structs: ReadonlyMap<string, string> = new Map(),
 ): string {
-  const again = (u: ts.Type): string => spellTs(checker, u, structs);
-  if (t.flags & ts.TypeFlags.Any) return 'any';
-  if (t.flags & ts.TypeFlags.BooleanLike) return 'bool';
+  const again = (u: Type): string => spellTs(checker, u, structs);
+  if (t.flags & TypeFlags.Any) return 'any';
+  if (t.flags & TypeFlags.BooleanLike) return 'bool';
   if (t.isUnion()) {
     const parts = [...new Set(t.types.map((u) => again(u)))].sort();
     return parts.length === 1 ? parts[0]! : parts.join(' | ');
@@ -90,15 +102,15 @@ function spellTs(
     return again(t.aliasTypeArguments[0]);
   }
   if (checker.isTupleType(t)) {
-    const elems = checker.getTypeArguments(t as ts.TypeReference);
+    const elems = checker.getTypeArguments(t as TypeReference);
     const spelled = [...new Set(elems.map((e) => again(e)))];
     return spelled.length === 1 ? `array<${spelled[0]}, ${elems.length}>` : 'tuple';
   }
-  const literal = (x: ts.Type): string =>
+  const literal = (x: Type): string =>
     x.isStringLiteral() || x.isNumberLiteral() ? String(x.value) : checker.typeToString(x);
-  const tuple = (x: ts.Type): readonly ts.Type[] => {
+  const tuple = (x: Type): readonly Type[] => {
     const nn = checker.getNonNullableType(x);
-    return checker.isTupleType(nn) ? checker.getTypeArguments(nn as ts.TypeReference) : [];
+    return checker.isTupleType(nn) ? checker.getTypeArguments(nn as TypeReference) : [];
   };
   for (const p of checker.getPropertiesOfType(t)) {
     const tag = /^__@(\w+)Tag@/.exec(p.escapedName as string)?.[1];
@@ -128,7 +140,7 @@ function spellTs(
         return `#${tag}`;
     }
   }
-  if (t.flags & ts.TypeFlags.NumberLike) return 'number';
+  if (t.flags & TypeFlags.NumberLike) return 'number';
   const name = t.aliasSymbol?.name ?? t.getSymbol()?.name;
   if (name !== undefined && name !== '__type' && name !== '__object') {
     const namespacedStruct = [...structs.values()].find((structName) =>
@@ -157,56 +169,56 @@ interface Divergence {
 }
 
 function expressionsBySpan(
-  sf: ts.SourceFile,
+  sf: SourceFile,
   mapStart: (offset: number) => number,
   mapEnd: (offset: number) => number,
-): Map<string, ts.Expression> {
-  const out = new Map<string, ts.Expression>();
-  const visit = (node: ts.Node): void => {
-    if (ts.isExpression(node)) {
+): Map<string, Expression> {
+  const out = new Map<string, Expression>();
+  const visit = (node: Node): void => {
+    if (isExpression(node)) {
       const key = `${mapStart(node.getStart(sf))}:${mapEnd(node.getEnd())}`;
       if (!out.has(key)) out.set(key, node);
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(sf);
   return out;
 }
 
-const isNumericLiteral = (node: ts.Expression): boolean =>
-  ts.isNumericLiteral(node) ||
-  (ts.isPrefixUnaryExpression(node) && ts.isNumericLiteral(node.operand)) ||
-  (ts.isParenthesizedExpression(node) && isNumericLiteral(node.expression));
+const isNumericConstant = (node: Expression): boolean =>
+  isNumericLiteral(node) ||
+  (isPrefixUnaryExpression(node) && isNumericLiteral(node.operand)) ||
+  (isParenthesizedExpression(node) && isNumericConstant(node.expression));
 
 function isAbstractCall(
-  node: ts.Expression,
+  node: Expression,
   editor: string,
-  compilerOf: ReadonlyMap<ts.Expression, string>,
+  compilerOf: ReadonlyMap<Expression, string>,
 ): boolean {
-  if (!ts.isCallExpression(node) || !/^(number|array<number, \d+>)$/.test(editor)) return false;
+  if (!isCallExpression(node) || !/^(number|array<number, \d+>)$/.test(editor)) return false;
   const numeric = node.arguments.filter(
     (a) => !/^(bool|vec[234]<bool>)$/.test(compilerOf.get(a) ?? ''),
   );
-  return numeric.length > 0 && numeric.every(isNumericLiteral);
+  return numeric.length > 0 && numeric.every(isNumericConstant);
 }
 
-function readsOf(node: ts.Expression): string | undefined {
-  if (ts.isPropertyAccessExpression(node)) return `.${node.name.text}`;
-  if (ts.isElementAccessExpression(node)) return '[]';
-  if (ts.isCallExpression(node)) {
+function readsOf(node: Expression): string | undefined {
+  if (isPropertyAccessExpression(node)) return `.${node.name.text}`;
+  if (isElementAccessExpression(node)) return '[]';
+  if (isCallExpression(node)) {
     const callee = node.expression;
-    if (ts.isPropertyAccessExpression(callee)) return `.${callee.name.text}()`;
-    if (ts.isIdentifier(callee)) return `${callee.text}()`;
+    if (isPropertyAccessExpression(callee)) return `.${callee.name.text}()`;
+    if (isIdentifier(callee)) return `${callee.text}()`;
     return '()';
   }
   return undefined;
 }
 
-function inputsOf(node: ts.Expression): readonly ts.Expression[] {
-  if (ts.isPropertyAccessExpression(node)) return [node.expression];
-  if (ts.isElementAccessExpression(node)) return [node.expression, node.argumentExpression];
-  if (ts.isCallExpression(node)) {
-    const receiver = ts.isPropertyAccessExpression(node.expression)
+function inputsOf(node: Expression): readonly Expression[] {
+  if (isPropertyAccessExpression(node)) return [node.expression];
+  if (isElementAccessExpression(node)) return [node.expression, node.argumentExpression];
+  if (isCallExpression(node)) {
+    const receiver = isPropertyAccessExpression(node.expression)
       ? [node.expression.expression]
       : [];
     return [...node.arguments, ...receiver];
@@ -246,8 +258,8 @@ function firstDivergences(
       (o) => projection.toOriginal(o),
     );
 
-    const agrees = new Map<ts.Expression, boolean>();
-    const typed: { node: ts.Expression; compiler: string; editor: string }[] = [];
+    const agrees = new Map<Expression, boolean>();
+    const typed: { node: Expression; compiler: string; editor: string }[] = [];
     for (const e of result.expressions) {
       const key = `${e.start}:${e.start + e.length}`;
       const node = inWritten.get(key);
@@ -265,7 +277,7 @@ function firstDivergences(
       const reads = readsOf(node);
       if (reads === undefined) continue;
       if (isAbstractCall(node, editor, compilerOf)) continue;
-      const clean = inputsOf(node).every((i) => isNumericLiteral(i) || agrees.get(i) !== false);
+      const clean = inputsOf(node).every((i) => isNumericConstant(i) || agrees.get(i) !== false);
       if (!clean) continue;
       divergences.push({ uri, text: node.getText(written), reads, compiler, editor });
     }

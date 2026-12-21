@@ -1,6 +1,13 @@
 import { isUndecidedRead, quietDemands } from '../../use-inference.js';
 import { abstractLiteralOf, isAbstractRead, isIntegerWrittenRead } from '../../abstract-const.js';
-import { ts } from '../../api/index.js';
+import { SyntaxKind } from 'typescript/ast';
+import type { Expression } from 'typescript/ast';
+import {
+  isBinaryExpression,
+  isNumericLiteral,
+  isParenthesizedExpression,
+  isPrefixUnaryExpression,
+} from 'typescript/ast/is';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import { i32T } from '../../../../core/ir/types.js';
 import type { LoweringScope } from '../../context.js';
@@ -18,12 +25,7 @@ import { foldF64ModuleConst } from '../../module-const-f64.js';
 import { skipParens } from './parentheses.js';
 import { intElem } from './operand-shapes.js';
 
-export function pair(
-  left: Expr,
-  right: Expr,
-  lNode: ts.Expression,
-  rNode: ts.Expression,
-): [Expr, Expr] {
+export function pair(left: Expr, right: Expr, lNode: Expression, rNode: Expression): [Expr, Expr] {
   return [
     lendsNoType(rNode)
       ? quietDemands(() => retargetLit(left, lNode, right.type))
@@ -34,29 +36,29 @@ export function pair(
   ];
 }
 
-export function writtenIntegerOperand(node: ts.Expression): boolean {
+export function writtenIntegerOperand(node: Expression): boolean {
   if (isIntegerLiteralTree(node) || isIntegerWrittenRead(node)) return true;
-  const inner = ts.isParenthesizedExpression(node) ? node.expression : node;
-  if (ts.isPrefixUnaryExpression(inner) && inner.operator === ts.SyntaxKind.MinusToken) {
+  const inner = isParenthesizedExpression(node) ? node.expression : node;
+  if (isPrefixUnaryExpression(inner) && inner.operator === SyntaxKind.MinusToken) {
     return writtenIntegerOperand(inner.operand);
   }
-  const k = ts.isBinaryExpression(inner) ? inner.operatorToken.kind : undefined;
+  const k = isBinaryExpression(inner) ? inner.operatorToken.kind : undefined;
   return (
-    ts.isBinaryExpression(inner) &&
-    (k === ts.SyntaxKind.PercentToken ||
-      k === ts.SyntaxKind.PlusToken ||
-      k === ts.SyntaxKind.MinusToken ||
-      k === ts.SyntaxKind.AsteriskToken) &&
+    isBinaryExpression(inner) &&
+    (k === SyntaxKind.PercentToken ||
+      k === SyntaxKind.PlusToken ||
+      k === SyntaxKind.MinusToken ||
+      k === SyntaxKind.AsteriskToken) &&
     writtenIntegerOperand(inner.left) &&
     writtenIntegerOperand(inner.right)
   );
 }
 
-export function bitOperandLeaf(expr: Expr, node: ts.Expression, scope: LoweringScope): Expr {
+export function bitOperandLeaf(expr: Expr, node: Expression, scope: LoweringScope): Expr {
   if (isKindlessBitwise(expr) || !writtenIntegerOperand(node)) return expr;
   const inner = skipParens(node);
-  if (ts.isNumericLiteral(inner) || isIntegerWrittenRead(inner)) return expr;
-  if (ts.isPrefixUnaryExpression(inner) && ts.isNumericLiteral(skipParens(inner.operand))) {
+  if (isNumericLiteral(inner) || isIntegerWrittenRead(inner)) return expr;
+  if (isPrefixUnaryExpression(inner) && isNumericLiteral(skipParens(inner.operand))) {
     return expr;
   }
   const lit = foldNumericLit(abstractLiteralOf(expr) ?? expr);
@@ -67,18 +69,18 @@ export function bitOperandLeaf(expr: Expr, node: ts.Expression, scope: LoweringS
     : expr;
 }
 
-export function integerOperand(expr: Expr, node: ts.Expression): Expr {
+export function integerOperand(expr: Expr, node: Expression): Expr {
   void node;
   return integerQuotientAt(expr, i32T, true) ?? expr;
 }
 
-export function noKindOperand(expr: Expr, node: ts.Expression): boolean {
+export function noKindOperand(expr: Expr, node: Expression): boolean {
   return (
     isKindlessBitwise(expr) || (intElem(expr.type) === undefined && writtenIntegerOperand(node))
   );
 }
 
-function lendsNoType(node: ts.Expression): boolean {
+function lendsNoType(node: Expression): boolean {
   return isIntegerLiteralTree(node) || isAbstractRead(node) || isUndecidedRead(node);
 }
 

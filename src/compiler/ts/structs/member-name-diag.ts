@@ -1,12 +1,12 @@
-import type { ts } from '../api/index.js';
+import type { Node, SourceFile } from 'typescript/ast';
 import { structT } from '../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { authorTypeText } from '../context.js';
 import { diag } from './diagnostics.js';
 
 export function memberNameDiag(
-  sourceFile: ts.SourceFile,
-  member: ts.Node,
+  sourceFile: SourceFile,
+  member: Node,
   owner: string,
 ): TsCompilerDiagnostic {
   return diag(

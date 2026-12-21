@@ -1,4 +1,33 @@
-import { ts } from '../../compiler/ts/api/index.js';
+import { SyntaxKind } from 'typescript/ast';
+import type {
+  Decorator,
+  Expression,
+  FunctionDeclaration,
+  Node,
+  ObjectLiteralExpression,
+} from 'typescript/ast';
+import {
+  isArrowFunction,
+  isBinaryExpression,
+  isCallExpression,
+  isDecorator,
+  isExpressionStatement,
+  isForStatement,
+  isFunctionDeclaration,
+  isFunctionExpression,
+  isFunctionLike,
+  isIdentifier,
+  isModuleBlock,
+  isObjectLiteralExpression,
+  isParameterDeclaration,
+  isParenthesizedExpression,
+  isPropertyAccessExpression,
+  isReturnStatement,
+  isSourceFile,
+  isTypeReferenceNode,
+} from 'typescript/ast/is';
+import { SymbolFlags, TypeFlags } from 'typescript/sync';
+import type { Checker, Diagnostic } from 'typescript/sync';
 import { isImplicitParameter } from '../../compiler/ts/implicit-parameters.js';
 import { isRemovedCall } from '../../compiler/ts/removed-names.js';
 import { QUALIFIER_DECORATORS } from '../../compiler/ts/decorated-form.js';
@@ -8,20 +37,20 @@ import { isLostBrandObject } from './erased-value.js';
 import { argumentAt, assignedExpressionAt, unwrapped } from './call-sites.js';
 import { MISSING_MEMBERS_CODES } from './rule-code.js';
 
-function isTopLevelFunctionDeclaration(node: ts.Node): node is ts.FunctionDeclaration {
+function isTopLevelFunctionDeclaration(node: Node): node is FunctionDeclaration {
   return (
-    ts.isFunctionDeclaration(node) &&
+    isFunctionDeclaration(node) &&
     node.parent !== undefined &&
-    (ts.isSourceFile(node.parent) || ts.isModuleBlock(node.parent))
+    (isSourceFile(node.parent) || isModuleBlock(node.parent))
   );
 }
 
 function decoratorAt(
   context: DiagnosticFilterContext,
-  diagnostic: ts.Diagnostic,
-): ts.Decorator | undefined {
-  let node: ts.Node | undefined = nodeAtPosition(context.sourceFile, diagnostic.start ?? 0);
-  while (node !== undefined && !ts.isDecorator(node)) node = node.parent;
+  diagnostic: Diagnostic,
+): Decorator | undefined {
+  let node: Node | undefined = nodeAtPosition(context.sourceFile, diagnostic.start ?? 0);
+  while (node !== undefined && !isDecorator(node)) node = node.parent;
   return node;
 }
 
@@ -34,23 +63,23 @@ const FUNCTION_ATTRIBUTES: ReadonlySet<string> = new Set([
 
 export function isAttributeOnTopLevelFunction(
   context: DiagnosticFilterContext,
-  diagnostic: ts.Diagnostic,
+  diagnostic: Diagnostic,
 ): boolean {
   const node = decoratorAt(context, diagnostic);
   if (node === undefined || !isTopLevelFunctionDeclaration(node.parent)) return false;
-  let e: ts.Expression = node.expression;
-  if (ts.isCallExpression(e)) e = e.expression;
-  return ts.isIdentifier(e) && FUNCTION_ATTRIBUTES.has(e.text);
+  let e: Expression = node.expression;
+  if (isCallExpression(e)) e = e.expression;
+  return isIdentifier(e) && FUNCTION_ATTRIBUTES.has(e.text);
 }
 
 export function isDecoratorOnTopLevelFunctionParameter(
   context: DiagnosticFilterContext,
-  diagnostic: ts.Diagnostic,
+  diagnostic: Diagnostic,
 ): boolean {
   const decorated = decoratorAt(context, diagnostic)?.parent;
   return (
     decorated !== undefined &&
-    ts.isParameter(decorated) &&
+    isParameterDeclaration(decorated) &&
     decorated.parent !== undefined &&
     isTopLevelFunctionDeclaration(decorated.parent)
   );
@@ -58,16 +87,16 @@ export function isDecoratorOnTopLevelFunctionParameter(
 
 export function isQualifierOnModuleFunction(
   context: DiagnosticFilterContext,
-  diagnostic: ts.Diagnostic,
+  diagnostic: Diagnostic,
 ): boolean {
-  let node: ts.Node | undefined = nodeAtPosition(context.sourceFile, diagnostic.start ?? 0);
-  while (node !== undefined && !ts.isDecorator(node)) node = node.parent;
-  if (node === undefined || !ts.isIdentifier(node.expression)) return false;
+  let node: Node | undefined = nodeAtPosition(context.sourceFile, diagnostic.start ?? 0);
+  while (node !== undefined && !isDecorator(node)) node = node.parent;
+  if (node === undefined || !isIdentifier(node.expression)) return false;
   if (!QUALIFIER_DECORATORS.has(node.expression.text)) return false;
   const parameter = node.parent;
   return (
     parameter !== undefined &&
-    ts.isParameter(parameter) &&
+    isParameterDeclaration(parameter) &&
     parameter.parent !== undefined &&
     isTopLevelFunctionDeclaration(parameter.parent)
   );
@@ -75,28 +104,28 @@ export function isQualifierOnModuleFunction(
 
 export function isArraySizeValueTypeArgument(
   context: DiagnosticFilterContext,
-  diagnostic: ts.Diagnostic,
+  diagnostic: Diagnostic,
 ): boolean {
-  let node: ts.Node | undefined = nodeAtPosition(context.sourceFile, diagnostic.start ?? 0);
-  while (node !== undefined && !ts.isIdentifier(node)) node = node.parent;
-  if (node === undefined || !ts.isTypeReferenceNode(node.parent) || node.parent.typeName !== node) {
+  let node: Node | undefined = nodeAtPosition(context.sourceFile, diagnostic.start ?? 0);
+  while (node !== undefined && !isIdentifier(node)) node = node.parent;
+  if (node === undefined || !isTypeReferenceNode(node.parent) || node.parent.typeName !== node) {
     return false;
   }
   const arrayType = node.parent.parent;
   return (
-    ts.isTypeReferenceNode(arrayType) &&
-    ts.isIdentifier(arrayType.typeName) &&
+    isTypeReferenceNode(arrayType) &&
+    isIdentifier(arrayType.typeName) &&
     arrayType.typeName.text === 'array' &&
     arrayType.typeArguments?.[1] === node.parent
   );
 }
 
 function literalLacksOnlyMethods(
-  checker: ts.TypeChecker,
-  value: ts.Expression,
-): ts.ObjectLiteralExpression | undefined {
+  checker: Checker,
+  value: Expression,
+): ObjectLiteralExpression | undefined {
   const literal = unwrapped(value);
-  if (!ts.isObjectLiteralExpression(literal)) return undefined;
+  if (!isObjectLiteralExpression(literal)) return undefined;
   const target = checker.getContextualType(literal);
   if (target === undefined) return undefined;
   const given = new Set(
@@ -104,16 +133,16 @@ function literalLacksOnlyMethods(
   );
   const missing = checker
     .getPropertiesOfType(target)
-    .filter((p) => !given.has(p.getName()) && (p.flags & ts.SymbolFlags.Optional) === 0);
+    .filter((p) => !given.has(p.getName()) && (p.flags & SymbolFlags.Optional) === 0);
   return missing.length > 0 &&
-    missing.every((p) => (p.flags & (ts.SymbolFlags.Method | ts.SymbolFlags.Accessor)) !== 0)
+    missing.every((p) => (p.flags & (SymbolFlags.Method | SymbolFlags.Accessor)) !== 0)
     ? literal
     : undefined;
 }
 
 export function isFieldLiteralOfClass(
   context: DiagnosticFilterContext,
-  diagnostic: ts.Diagnostic,
+  diagnostic: Diagnostic,
 ): boolean {
   const checker = context.checker;
   if (checker === undefined || !MISSING_MEMBERS_CODES.has(diagnostic.code)) return false;
@@ -123,7 +152,7 @@ export function isFieldLiteralOfClass(
 
 export function isFieldLiteralArgumentOfClass(
   context: DiagnosticFilterContext,
-  diagnostic: ts.Diagnostic,
+  diagnostic: Diagnostic,
 ): boolean {
   const checker = context.checker;
   const argument = argumentAt(context, diagnostic)?.argument;
@@ -145,18 +174,18 @@ export function isFieldLiteralArgumentOfClass(
 
 export function isRemovedCallCallbackParameter(
   context: DiagnosticFilterContext,
-  diagnostic: ts.Diagnostic,
+  diagnostic: Diagnostic,
 ): boolean {
   const name = nodeAtPosition(context.sourceFile, diagnostic.start ?? 0);
   const parameter = name.parent;
-  if (parameter === undefined || !ts.isParameter(parameter) || parameter.name !== name)
+  if (parameter === undefined || !isParameterDeclaration(parameter) || parameter.name !== name)
     return false;
   const callback = parameter.parent;
   const call = callback.parent;
-  if (!ts.isArrowFunction(callback) && !ts.isFunctionExpression(callback)) return false;
-  if (!ts.isCallExpression(call) || !call.arguments.includes(callback)) return false;
+  if (!isArrowFunction(callback) && !isFunctionExpression(callback)) return false;
+  if (!isCallExpression(call) || !call.arguments.includes(callback)) return false;
   return (
-    ts.isIdentifier(call.expression) &&
+    isIdentifier(call.expression) &&
     (isRemovedCall(call.expression.text) ||
       ((call.expression.text === 'any' || call.expression.text === 'all') &&
         call.arguments.length > 1))
@@ -165,63 +194,63 @@ export function isRemovedCallCallbackParameter(
 
 export function isPhonyAssignmentTarget(
   context: DiagnosticFilterContext,
-  diagnostic: ts.Diagnostic,
+  diagnostic: Diagnostic,
 ): boolean {
   const target = nodeAtPosition(context.sourceFile, diagnostic.start ?? 0);
-  if (!ts.isIdentifier(target) || target.text !== '_') return false;
+  if (!isIdentifier(target) || target.text !== '_') return false;
   const assignment = target.parent;
   if (
     assignment === undefined ||
-    !ts.isBinaryExpression(assignment) ||
+    !isBinaryExpression(assignment) ||
     assignment.left !== target ||
-    assignment.operatorToken.kind !== ts.SyntaxKind.EqualsToken
+    assignment.operatorToken.kind !== SyntaxKind.EqualsToken
   ) {
     return false;
   }
-  if (ts.isExpressionStatement(assignment.parent)) return true;
+  if (isExpressionStatement(assignment.parent)) return true;
   if (
-    ts.isForStatement(assignment.parent) &&
+    isForStatement(assignment.parent) &&
     (assignment.parent.incrementor === assignment || assignment.parent.initializer === assignment)
   ) {
     return true;
   }
-  let body: ts.Node = assignment;
-  while (ts.isParenthesizedExpression(body.parent)) body = body.parent;
+  let body: Node = assignment;
+  while (isParenthesizedExpression(body.parent)) body = body.parent;
   const arrow = body.parent;
   return (
-    ts.isArrowFunction(arrow) &&
+    isArrowFunction(arrow) &&
     arrow.body === body &&
-    (arrow.type === undefined || arrow.type.kind === ts.SyntaxKind.VoidKeyword)
+    (arrow.type === undefined || arrow.type.kind === SyntaxKind.VoidKeyword)
   );
 }
 
 export function isLostBrandMember(
   context: DiagnosticFilterContext,
-  diagnostic: ts.Diagnostic,
+  diagnostic: Diagnostic,
 ): boolean {
   const pos = diagnostic.start ?? 0;
-  let node: ts.Node | undefined = nodeAtPosition(context.sourceFile, pos);
-  while (node !== undefined && !ts.isPropertyAccessExpression(node)) node = node.parent;
+  let node: Node | undefined = nodeAtPosition(context.sourceFile, pos);
+  while (node !== undefined && !isPropertyAccessExpression(node)) node = node.parent;
   if (node === undefined || node.name.getStart(context.sourceFile) !== pos) return false;
   return isLostBrandObject(context, node.expression);
 }
 
 export function isNullableImplicitReturn(
   context: DiagnosticFilterContext,
-  diagnostic: ts.Diagnostic,
+  diagnostic: Diagnostic,
 ): boolean {
-  let node: ts.Node | undefined = nodeAtPosition(context.sourceFile, diagnostic.start ?? 0);
+  let node: Node | undefined = nodeAtPosition(context.sourceFile, diagnostic.start ?? 0);
   if (diagnostic.code === 2322) {
-    while (node !== undefined && !ts.isReturnStatement(node) && !ts.isFunctionLike(node))
+    while (node !== undefined && !isReturnStatement(node) && !isFunctionLike(node))
       node = node.parent;
-    if (node === undefined || !ts.isReturnStatement(node) || node.expression !== undefined)
+    if (node === undefined || !isReturnStatement(node) || node.expression !== undefined)
       return false;
   }
-  while (node !== undefined && !ts.isFunctionLike(node)) node = node.parent;
+  while (node !== undefined && !isFunctionLike(node)) node = node.parent;
   if (
     node === undefined ||
     context.checker === undefined ||
-    !ts.isFunctionLike(node) ||
+    !isFunctionLike(node) ||
     !('body' in node)
   )
     return false;
@@ -230,20 +259,20 @@ export function isNullableImplicitReturn(
   const result = context.checker.getReturnTypeOfSignature(signature);
   return (
     result.isUnion() &&
-    result.types.some((t) => (t.flags & ts.TypeFlags.Null) !== 0) &&
-    result.types.some((t) => (t.flags & (ts.TypeFlags.Null | ts.TypeFlags.Undefined)) === 0)
+    result.types.some((t) => (t.flags & TypeFlags.Null) !== 0) &&
+    result.types.some((t) => (t.flags & (TypeFlags.Null | TypeFlags.Undefined)) === 0)
   );
 }
 
 export function isUnannotatedParameter(
   context: DiagnosticFilterContext,
-  diagnostic: ts.Diagnostic,
+  diagnostic: Diagnostic,
 ): boolean {
   const node = nodeAtPosition(context.sourceFile, diagnostic.start ?? 0);
   return (
     node !== undefined &&
     node.parent !== undefined &&
-    ts.isParameter(node.parent) &&
+    isParameterDeclaration(node.parent) &&
     node.parent.name === node &&
     node.parent.type === undefined &&
     isImplicitParameter(node.parent)

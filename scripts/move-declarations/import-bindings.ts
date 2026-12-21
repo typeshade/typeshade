@@ -1,9 +1,15 @@
 import { dirname, join, relative } from 'node:path/posix';
-import { ts } from '../../src/compiler/ts/api/index.js';
+import type { Declaration, ImportDeclaration, SourceFile } from 'typescript/ast';
+import {
+  isImportDeclaration,
+  isNamedImports,
+  isNamespaceImport,
+  isStringLiteral,
+} from 'typescript/ast/is';
 import type { SourceAnalysis, Usage } from './references.js';
 
 export interface Binding {
-  readonly decl: ts.Declaration;
+  readonly decl: Declaration;
   readonly kind: 'default' | 'namespace' | 'named';
   readonly imported: string;
   readonly local: string;
@@ -12,18 +18,18 @@ export interface Binding {
 }
 
 export interface ImportStatement {
-  readonly node: ts.ImportDeclaration;
+  readonly node: ImportDeclaration;
   readonly specifier: string;
   readonly typeOnly: boolean;
   readonly bindings: readonly Binding[];
 }
 
-export type UsageMap = Map<ts.Declaration, Usage>;
+export type UsageMap = Map<Declaration, Usage>;
 
-export function importStatements(source: ts.SourceFile): ImportStatement[] {
+export function importStatements(source: SourceFile): ImportStatement[] {
   const found: ImportStatement[] = [];
   for (const node of source.statements) {
-    if (!ts.isImportDeclaration(node) || !ts.isStringLiteral(node.moduleSpecifier)) continue;
+    if (!isImportDeclaration(node) || !isStringLiteral(node.moduleSpecifier)) continue;
     const clause = node.importClause;
     if (clause === undefined) continue;
     const typeOnly = clause.isTypeOnly;
@@ -40,7 +46,7 @@ export function importStatements(source: ts.SourceFile): ImportStatement[] {
       });
     }
     const named = clause.namedBindings;
-    if (named && ts.isNamespaceImport(named)) {
+    if (named && isNamespaceImport(named)) {
       const local = named.name.text;
       bindings.push({
         decl: named,
@@ -51,7 +57,7 @@ export function importStatements(source: ts.SourceFile): ImportStatement[] {
         inlineType: false,
       });
     }
-    if (named && ts.isNamedImports(named)) {
+    if (named && isNamedImports(named)) {
       for (const element of named.elements) {
         bindings.push({
           decl: element,

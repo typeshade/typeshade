@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import path, { join, resolve } from 'node:path';
-import { ts } from '../../src/compiler/ts/api/index.js';
+import type { CompilerOptions, Diagnostic } from 'typescript/sync';
 import { CLASS_CONFIG, classOf, readEntries, type Entry, type EntryClass } from './entries.js';
 
 export const RATCHETED_OPTIONS = [
@@ -19,7 +19,7 @@ export function optionsFor(
   root: string,
   entryClass: EntryClass,
   setting: Setting,
-): ts.CompilerOptions {
+): CompilerOptions {
   const path = join(root, CLASS_CONFIG[entryClass]);
   const raw = ts.parseConfigFileTextToJson(path, readFileSync(path, 'utf8'));
   if (raw.error !== undefined)
@@ -39,8 +39,8 @@ export function optionsFor(
 export function diagnosticsOf(
   root: string,
   files: readonly string[],
-  options: ts.CompilerOptions,
-): ts.Diagnostic[] {
+  options: CompilerOptions,
+): Diagnostic[] {
   const program = ts.createProgram({
     rootNames: files.map((file) => resolve(root, file)),
     options,
@@ -61,7 +61,7 @@ export function fileKey(
   return pathApi.relative(root, fileName).replace(/\\/g, '/');
 }
 
-export function countByFile(root: string, diagnostics: readonly ts.Diagnostic[]): FailingFiles {
+export function countByFile(root: string, diagnostics: readonly Diagnostic[]): FailingFiles {
   const counts: FailingFiles = {};
   for (const diagnostic of diagnostics) {
     const key =

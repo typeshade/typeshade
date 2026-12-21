@@ -1,4 +1,5 @@
-import { ts } from '../api/index.js';
+import type { Node, SourceFile } from 'typescript/ast';
+import { isIdentifier, isVariableStatement } from 'typescript/ast/is';
 import type { ModuleDecl, BindingDecl } from '../../../core/ir/index.js';
 import type { ResourceDeclaration } from '../../../core/sampler-declaration.js';
 import { sampledTextures } from '../../../core/passes/texture-pairs.js';
@@ -8,13 +9,13 @@ import { TS_CODES, type TsCode } from '../codes.js';
 import { TEXTURE_FORMATS, type FormatBinding } from './format-table.js';
 import { checkSamplerState, SAMPLER_KEYS } from './sampler-check.js';
 
-type Report = (node: ts.Node | undefined, code: TsCode, message: string) => void;
+type Report = (node: Node | undefined, code: TsCode, message: string) => void;
 
-const declarationNode = (sourceFile: ts.SourceFile, name: string): ts.Node | undefined => {
+const declarationNode = (sourceFile: SourceFile, name: string): Node | undefined => {
   for (const stmt of sourceFile.statements)
-    if (ts.isVariableStatement(stmt))
+    if (isVariableStatement(stmt))
       for (const d of stmt.declarationList.declarations)
-        if (ts.isIdentifier(d.name) && d.name.text === name) return d;
+        if (isIdentifier(d.name) && d.name.text === name) return d;
   return undefined;
 };
 
@@ -73,7 +74,7 @@ function checkTexture(
 }
 
 export function applyResources(
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   module: ModuleDecl,
   resources: Readonly<Record<string, ResourceDeclaration>>,
 ): { readonly module: ModuleDecl; readonly diagnostics: readonly TsCompilerDiagnostic[] } {

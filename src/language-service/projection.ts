@@ -1,6 +1,38 @@
 // Implements: Rule 12.7
 
-import { ts } from '../compiler/ts/api/index.js';
+import { SyntaxKind } from 'typescript/ast';
+import type {
+  ArrowFunction,
+  Expression,
+  FunctionDeclaration,
+  FunctionExpression,
+  GetAccessorDeclaration,
+  Identifier,
+  MethodDeclaration,
+  Node,
+  PropertyAccessExpression,
+  SourceFile,
+} from 'typescript/ast';
+import {
+  isArrowFunction,
+  isBinaryExpression,
+  isBlock,
+  isCallExpression,
+  isClassLikeDeclaration,
+  isDecorator,
+  isForStatement,
+  isFunctionDeclaration,
+  isFunctionExpression,
+  isFunctionLike,
+  isGetAccessorDeclaration,
+  isIdentifier,
+  isMethodDeclaration,
+  isPostfixUnaryExpression,
+  isPrefixUnaryExpression,
+  isReturnStatement,
+  isVariableDeclaration,
+} from 'typescript/ast/is';
+import { parseSourceFile } from '../compiler/ts/program/source-file.js';
 import type { ShaderType } from '../core/ir/types.js';
 import { compileTsSource } from '../compiler/ts/source-file.js';
 import type { ImportHooks } from '../compiler/ts/link.js';
@@ -25,55 +57,55 @@ export interface Insertion {
 
 export type ErasedResult = 'shape' | 'bool';
 
-export const ERASING_OPERATORS: ReadonlyMap<ts.SyntaxKind, ErasedResult> = new Map([
-  [ts.SyntaxKind.PlusToken, 'shape'],
-  [ts.SyntaxKind.MinusToken, 'shape'],
-  [ts.SyntaxKind.AsteriskToken, 'shape'],
-  [ts.SyntaxKind.SlashToken, 'shape'],
-  [ts.SyntaxKind.PercentToken, 'shape'],
-  [ts.SyntaxKind.AsteriskAsteriskToken, 'shape'],
-  [ts.SyntaxKind.AmpersandToken, 'shape'],
-  [ts.SyntaxKind.BarToken, 'shape'],
-  [ts.SyntaxKind.CaretToken, 'shape'],
-  [ts.SyntaxKind.LessThanLessThanToken, 'shape'],
-  [ts.SyntaxKind.GreaterThanGreaterThanToken, 'shape'],
-  [ts.SyntaxKind.PlusEqualsToken, 'shape'],
-  [ts.SyntaxKind.MinusEqualsToken, 'shape'],
-  [ts.SyntaxKind.AsteriskEqualsToken, 'shape'],
-  [ts.SyntaxKind.SlashEqualsToken, 'shape'],
-  [ts.SyntaxKind.PercentEqualsToken, 'shape'],
-  [ts.SyntaxKind.AsteriskAsteriskEqualsToken, 'shape'],
-  [ts.SyntaxKind.AmpersandEqualsToken, 'shape'],
-  [ts.SyntaxKind.BarEqualsToken, 'shape'],
-  [ts.SyntaxKind.CaretEqualsToken, 'shape'],
-  [ts.SyntaxKind.LessThanLessThanEqualsToken, 'shape'],
-  [ts.SyntaxKind.GreaterThanGreaterThanEqualsToken, 'shape'],
-  [ts.SyntaxKind.LessThanToken, 'bool'],
-  [ts.SyntaxKind.LessThanEqualsToken, 'bool'],
-  [ts.SyntaxKind.GreaterThanToken, 'bool'],
-  [ts.SyntaxKind.GreaterThanEqualsToken, 'bool'],
-  [ts.SyntaxKind.EqualsEqualsEqualsToken, 'bool'],
-  [ts.SyntaxKind.ExclamationEqualsEqualsToken, 'bool'],
+export const ERASING_OPERATORS: ReadonlyMap<SyntaxKind, ErasedResult> = new Map([
+  [SyntaxKind.PlusToken, 'shape'],
+  [SyntaxKind.MinusToken, 'shape'],
+  [SyntaxKind.AsteriskToken, 'shape'],
+  [SyntaxKind.SlashToken, 'shape'],
+  [SyntaxKind.PercentToken, 'shape'],
+  [SyntaxKind.AsteriskAsteriskToken, 'shape'],
+  [SyntaxKind.AmpersandToken, 'shape'],
+  [SyntaxKind.BarToken, 'shape'],
+  [SyntaxKind.CaretToken, 'shape'],
+  [SyntaxKind.LessThanLessThanToken, 'shape'],
+  [SyntaxKind.GreaterThanGreaterThanToken, 'shape'],
+  [SyntaxKind.PlusEqualsToken, 'shape'],
+  [SyntaxKind.MinusEqualsToken, 'shape'],
+  [SyntaxKind.AsteriskEqualsToken, 'shape'],
+  [SyntaxKind.SlashEqualsToken, 'shape'],
+  [SyntaxKind.PercentEqualsToken, 'shape'],
+  [SyntaxKind.AsteriskAsteriskEqualsToken, 'shape'],
+  [SyntaxKind.AmpersandEqualsToken, 'shape'],
+  [SyntaxKind.BarEqualsToken, 'shape'],
+  [SyntaxKind.CaretEqualsToken, 'shape'],
+  [SyntaxKind.LessThanLessThanEqualsToken, 'shape'],
+  [SyntaxKind.GreaterThanGreaterThanEqualsToken, 'shape'],
+  [SyntaxKind.LessThanToken, 'bool'],
+  [SyntaxKind.LessThanEqualsToken, 'bool'],
+  [SyntaxKind.GreaterThanToken, 'bool'],
+  [SyntaxKind.GreaterThanEqualsToken, 'bool'],
+  [SyntaxKind.EqualsEqualsEqualsToken, 'bool'],
+  [SyntaxKind.ExclamationEqualsEqualsToken, 'bool'],
 ]);
 
-export const ERASING_UNARY_OPERATORS: ReadonlySet<ts.SyntaxKind> = new Set([
-  ts.SyntaxKind.MinusToken,
-  ts.SyntaxKind.PlusToken,
-  ts.SyntaxKind.TildeToken,
-  ts.SyntaxKind.ExclamationToken,
-  ts.SyntaxKind.PlusPlusToken,
-  ts.SyntaxKind.MinusMinusToken,
+export const ERASING_UNARY_OPERATORS: ReadonlySet<SyntaxKind> = new Set([
+  SyntaxKind.MinusToken,
+  SyntaxKind.PlusToken,
+  SyntaxKind.TildeToken,
+  SyntaxKind.ExclamationToken,
+  SyntaxKind.PlusPlusToken,
+  SyntaxKind.MinusMinusToken,
 ]);
 
-function hasOperator(node: ts.Node): boolean {
-  if (ts.isBinaryExpression(node) && ERASING_OPERATORS.has(node.operatorToken.kind)) return true;
+function hasOperator(node: Node): boolean {
+  if (isBinaryExpression(node) && ERASING_OPERATORS.has(node.operatorToken.kind)) return true;
   if (
-    (ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node)) &&
+    (isPrefixUnaryExpression(node) || isPostfixUnaryExpression(node)) &&
     ERASING_UNARY_OPERATORS.has(node.operator)
   ) {
     return true;
   }
-  return ts.forEachChild(node, (child) => (hasOperator(child) ? true : undefined)) === true;
+  return node.forEachChild((child) => (hasOperator(child) ? true : undefined)) === true;
 }
 
 function memberSpelling(type: ShaderType): string | undefined {
@@ -88,7 +120,7 @@ function memberSpelling(type: ShaderType): string | undefined {
 }
 
 export function planInsertions(text: string, fileName: string, imports?: ImportHooks): Insertion[] {
-  const syntax = ts.createSourceFile(fileName, text, ts.ScriptTarget.Latest, true);
+  const syntax = parseSourceFile(fileName, text);
   if (
     candidates(syntax).length === 0 &&
     functionCandidates(syntax).length === 0 &&
@@ -150,7 +182,7 @@ export function planInsertions(text: string, fileName: string, imports?: ImportH
         : (memberSpelling(type) ??
           (type.kind === 'struct' && isEntryFunction(fn) ? authorTypeText(type) : undefined));
     if (spelled === undefined) continue;
-    const close = fn.getChildren(sf).find((c) => c.kind === ts.SyntaxKind.CloseParenToken);
+    const close = fn.getChildren(sf).find((c) => c.kind === SyntaxKind.CloseParenToken);
     if (close !== undefined) {
       out.push({ at: close.getEnd(), text: `: ${spelled}` });
       continue;
@@ -162,13 +194,13 @@ export function planInsertions(text: string, fileName: string, imports?: ImportH
     out.push({ at: only.getEnd(), text: `: ${spelled}` });
   }
   const lowered = new Map(analysis.expressions.map((e) => [`${e.start}:${e.length}`, e.type]));
-  const typeOf = (node: ts.Node): ShaderType | undefined =>
+  const typeOf = (node: Node): ShaderType | undefined =>
     lowered.get(`${node.getStart(sf)}:${node.getWidth(sf)}`) ?? undefined;
   for (const call of reduceCandidates(sf)) {
     const type = typeOf(call);
     const spelled = type === undefined ? undefined : memberSpelling(type);
     if (spelled === undefined) continue;
-    const receiver = typeOf((call.expression as ts.PropertyAccessExpression).expression);
+    const receiver = typeOf((call.expression as PropertyAccessExpression).expression);
     const size = receiver?.kind === 'array' ? receiver.size : undefined;
     const args = size === undefined ? spelled : `${spelled}, ${String(size)}`;
     out.push({ at: call.expression.getEnd(), text: `<${args}>` });
@@ -183,81 +215,81 @@ export function planInsertions(text: string, fileName: string, imports?: ImportH
 }
 
 type FunctionCandidate =
-  | ts.FunctionDeclaration
-  | ts.MethodDeclaration
-  | ts.GetAccessorDeclaration
-  | ts.ArrowFunction
-  | ts.FunctionExpression;
+  | FunctionDeclaration
+  | MethodDeclaration
+  | GetAccessorDeclaration
+  | ArrowFunction
+  | FunctionExpression;
 
-function returnedValues(fn: FunctionCandidate): ts.Expression[] {
+function returnedValues(fn: FunctionCandidate): Expression[] {
   const body = fn.body;
   if (body === undefined) return [];
-  if (!ts.isBlock(body)) return [body];
-  const out: ts.Expression[] = [];
-  const visit = (node: ts.Node): void => {
-    if (ts.isReturnStatement(node)) {
+  if (!isBlock(body)) return [body];
+  const out: Expression[] = [];
+  const visit = (node: Node): void => {
+    if (isReturnStatement(node)) {
       if (node.expression !== undefined) out.push(node.expression);
       return;
     }
-    if (ts.isFunctionLike(node) || ts.isClassLike(node)) return;
-    ts.forEachChild(node, visit);
+    if (isFunctionLike(node) || isClassLikeDeclaration(node)) return;
+    node.forEachChild(visit);
   };
-  ts.forEachChild(body, visit);
+  body.forEachChild(visit);
   return out;
 }
 
 function isEntryFunction(fn: FunctionCandidate): boolean {
   const parent = fn.parent;
   if (
-    (ts.isFunctionExpression(fn) || ts.isArrowFunction(fn)) &&
-    ts.isCallExpression(parent) &&
-    ts.isIdentifier(parent.expression) &&
+    (isFunctionExpression(fn) || isArrowFunction(fn)) &&
+    isCallExpression(parent) &&
+    isIdentifier(parent.expression) &&
     ['vertex', 'fragment'].includes(parent.expression.text)
   )
     return true;
   return (
-    ts.isFunctionDeclaration(fn) &&
+    isFunctionDeclaration(fn) &&
     (fn.modifiers ?? []).some(
-      (m) => ts.isDecorator(m) && /^@(vertex|fragment)\b/.test(m.getText(fn.getSourceFile())),
+      (m) => isDecorator(m) && /^@(vertex|fragment)\b/.test(m.getText(fn.getSourceFile())),
     )
   );
 }
 
-function functionCandidates(sourceFile: ts.SourceFile): FunctionCandidate[] {
+function functionCandidates(sourceFile: SourceFile): FunctionCandidate[] {
   const out: FunctionCandidate[] = [];
-  const visit = (node: ts.Node): void => {
+  const visit = (node: Node): void => {
     if (
-      (ts.isFunctionDeclaration(node) ||
-        ts.isMethodDeclaration(node) ||
-        ts.isGetAccessorDeclaration(node) ||
-        ts.isArrowFunction(node) ||
-        ts.isFunctionExpression(node)) &&
+      (isFunctionDeclaration(node) ||
+        isMethodDeclaration(node) ||
+        isGetAccessorDeclaration(node) ||
+        isArrowFunction(node) ||
+        isFunctionExpression(node)) &&
       node.type === undefined &&
       (returnedValues(node).some(hasOperator) ||
         (isEntryFunction(node) && returnedValues(node).length > 0))
     ) {
       out.push(node);
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(sourceFile);
   return out;
 }
 
-function candidates(sourceFile: ts.SourceFile): ts.Identifier[] {
-  const out: ts.Identifier[] = [];
-  const visit = (node: ts.Node): void => {
+function candidates(sourceFile: SourceFile): Identifier[] {
+  const out: Identifier[] = [];
+  const visit = (node: Node): void => {
     if (
-      ts.isVariableDeclaration(node) &&
-      ts.isIdentifier(node.name) &&
+      isVariableDeclaration(node) &&
+      isIdentifier(node.name) &&
       node.type === undefined &&
       node.initializer !== undefined &&
-      !ts.isForStatement(node.parent.parent) &&
+      !isForStatement(node.parent.parent) &&
       hasOperator(node.initializer)
     ) {
       out.push(node.name);
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(sourceFile);
   return out;
@@ -265,8 +297,8 @@ function candidates(sourceFile: ts.SourceFile): ts.Identifier[] {
 
 export class Projection {
   readonly projected: string;
-  private readonly originalFile: ts.SourceFile;
-  private readonly projectedFile: ts.SourceFile;
+  private readonly originalFile: SourceFile;
+  private readonly projectedFile: SourceFile;
 
   constructor(
     readonly original: string,
@@ -279,12 +311,8 @@ export class Projection {
       from = insertion.at;
     }
     this.projected = out + original.slice(from);
-    this.originalFile = ts.createSourceFile('original.ts', original, ts.ScriptTarget.Latest);
-    this.projectedFile = ts.createSourceFile(
-      'projected.ts',
-      this.projected,
-      ts.ScriptTarget.Latest,
-    );
+    this.originalFile = parseSourceFile('original.ts', original);
+    this.projectedFile = parseSourceFile('projected.ts', this.projected);
   }
 
   insertionStarts(): number[] {

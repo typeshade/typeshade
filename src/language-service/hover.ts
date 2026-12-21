@@ -1,6 +1,8 @@
 // Implements: Rule 6.6, Rule 7.10 (docs/language-design.md; traced in reqs/).
 
-import { ts } from '../compiler/ts/api/index.js';
+import type { Identifier, Node, SourceFile } from 'typescript/ast';
+import { isFunctionLike, isIdentifier } from 'typescript/ast/is';
+import type { Checker, LanguageService } from 'typescript/sync';
 import { entryNode } from '../compiler/ts/entry-locations/entry-node.js';
 import { linkedCompileOf, type CompileTsSourceResult } from '../compiler/ts/source-file.js';
 import {
@@ -120,14 +122,14 @@ function fieldLinesAcross(
 
 function locationLine(
   analysis: CompileTsSourceResult,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   declared: DeclaredSymbol,
 ): string | undefined {
   const at = (what: string, location: number | undefined): string | undefined =>
     location === undefined ? undefined : `${what} at @location(${String(location)})`;
   if (declared.kind !== 'param' && declared.kind !== 'function') return undefined;
-  let node: ts.Node | undefined = nodeAt(sourceFile, declared.start);
-  while (node !== undefined && !ts.isFunctionLike(node)) node = node.parent;
+  let node: Node | undefined = nodeAt(sourceFile, declared.start);
+  while (node !== undefined && !isFunctionLike(node)) node = node.parent;
   if (node === undefined) return undefined;
   const entry = analysis.funcs.find(
     (f) => isRenderEntry(f) && entryNode(sourceFile, f.name) === node,
@@ -147,7 +149,7 @@ function locationLine(
 
 function entryLocationLines(
   analysis: CompileTsSourceResult,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   uri: string,
   defs: readonly ts.DefinitionInfo[],
   declared: DeclaredSymbol | undefined,
@@ -187,7 +189,7 @@ function importedSymbolAt(
     const { sourceFile } = here;
     const one = oneOf(here.symbols, field);
     const name = nodeAt(sourceFile, def.textSpan.start);
-    if (one === undefined || name === undefined || !ts.isIdentifier(name)) return undefined;
+    if (one === undefined || name === undefined || !isIdentifier(name)) return undefined;
     const { symbol } = one;
     if (!readsFromCompiler(symbol.kind, name)) return undefined;
     return {
@@ -206,8 +208,8 @@ function importedSymbolAt(
 }
 
 export function getHover(
-  languageService: ts.LanguageService,
-  sourceFile: ts.SourceFile,
+  languageService: LanguageService,
+  sourceFile: SourceFile,
   uri: string,
   offset: number,
   analysis: CompileTsSourceResult,
@@ -241,22 +243,22 @@ export function getHover(
 
   const wSpan = wordSpan(sourceFile.text, offset);
   const word = sourceFile.text.slice(wSpan.start, wSpan.start + wSpan.length);
-  if (TYPE_DOCS[word] !== undefined && !ts.isIdentifier(node)) {
+  if (TYPE_DOCS[word] !== undefined && !isIdentifier(node)) {
     return { contents: `\`${word}\` — ${TYPE_DOCS[word]}`, range: rangeForSpan(sourceFile, wSpan) };
   }
 
   const quickInfo = languageService.getQuickInfoAtPosition(uri, offset);
   if (!quickInfo) return undefined;
   const named =
-    ts.isIdentifier(node) &&
+    isIdentifier(node) &&
     (analysis.symbols.some((s) => s.name === node.text) ||
       analysis.bindings.some((b) => b.name === node.text));
   const property =
-    ts.isIdentifier(node) && quickInfo.kind === ts.ScriptElementKind.memberVariableElement;
+    isIdentifier(node) && quickInfo.kind === ts.ScriptElementKind.memberVariableElement;
   const linkedCompile = linkedCompileOf(analysis);
-  const linked = ts.isIdentifier(node) && linkedCompile !== undefined;
+  const linked = isIdentifier(node) && linkedCompile !== undefined;
   const abstract =
-    ts.isIdentifier(node) &&
+    isIdentifier(node) &&
     ((abstractConstTableOf(analysis.sourceFile)?.decls.length ?? 0) > 0 ||
       hasResultCopies(analysis.sourceFile));
   const defs = implementationsOf(
@@ -266,7 +268,7 @@ export function getHover(
     (fileName) => languageService.getProgram()?.getSourceFile(fileName),
   );
   const self: HoverProgram = { uri, analysis };
-  const checker = (): ts.TypeChecker | undefined => languageService.getProgram()?.getTypeChecker();
+  const checker = (): Checker | undefined => languageService.getProgram()?.getTypeChecker();
   const own = named ? declaredSymbolAt(analysis, uri, defs, property) : undefined;
   const typescript = languageService.getProgram();
   const elsewhere = (): ImportedSymbol | undefined => {
@@ -301,14 +303,12 @@ export function getHover(
       property,
     );
   };
-  const imported = own !== undefined || !ts.isIdentifier(node) ? undefined : elsewhere();
+  const imported = own !== undefined || !isIdentifier(node) ? undefined : elsewhere();
   const declared = own?.symbol;
   const read = own ?? imported;
   const shown =
     declared ??
-    (imported === undefined
-      ? undefined
-      : { ...imported.symbol, name: (node as ts.Identifier).text });
+    (imported === undefined ? undefined : { ...imported.symbol, name: (node as Identifier).text });
   const moduleVar =
     declared !== undefined
       ? analysis.vars.some((v) => v.name === declared.name)

@@ -1,5 +1,9 @@
 import { posix, relative, sep } from 'node:path';
-import { ts } from '../../src/compiler/ts/api/index.js';
+import { ScriptTarget } from 'typescript/ast';
+import type { SourceFile } from 'typescript/ast';
+import { ModuleKind, ModuleResolutionKind } from 'typescript/sync';
+import type { CompilerOptions, Program } from 'typescript/sync';
+import { parseSourceFile } from '../../src/compiler/ts/program/source-file.js';
 import { LAYER_ORDER_PATH, LAYER_POLICY_PATH } from './layer-policy.js';
 import type { ShapeContext } from './types.js';
 
@@ -53,7 +57,7 @@ const VIRTUAL_ROOT = '/virtual';
 
 const toPosix = (path: string): string => path.split(sep).join('/');
 
-function repoCompilerOptions(root: string): ts.CompilerOptions {
+function repoCompilerOptions(root: string): CompilerOptions {
   const path = posix.join(root, 'tsconfig.json');
   const read = ts.readConfigFile(path, ts.sys.readFile);
   const parsed = ts.parseJsonConfigFileContent(read.config ?? {}, ts.sys, root);
@@ -70,10 +74,10 @@ function repoCompilerOptions(root: string): ts.CompilerOptions {
   };
 }
 
-const MEMORY_OPTIONS: ts.CompilerOptions = {
-  target: ts.ScriptTarget.ES2022,
-  module: ts.ModuleKind.NodeNext,
-  moduleResolution: ts.ModuleResolutionKind.NodeNext,
+const MEMORY_OPTIONS: CompilerOptions = {
+  target: ScriptTarget.ES2022,
+  module: ModuleKind.NodeNext,
+  moduleResolution: ModuleResolutionKind.NodeNext,
   strict: true,
   noEmit: true,
   resolveJsonModule: true,
@@ -89,7 +93,7 @@ function memoryHost(sources: ReadonlyMap<string, string>): ts.CompilerHost {
     readFile: (path) => sources.get(path),
     getSourceFile: (path, language) => {
       const text = sources.get(path);
-      return text === undefined ? undefined : ts.createSourceFile(path, text, language, true);
+      return text === undefined ? undefined : parseSourceFile(path, text);
     },
     getDefaultLibFileName: () => `${VIRTUAL_ROOT}/lib.d.ts`,
     writeFile: () => {},
@@ -104,10 +108,10 @@ function memoryHost(sources: ReadonlyMap<string, string>): ts.CompilerHost {
 
 function assemble(
   root: string,
-  program: ts.Program,
+  program: Program,
   only: readonly string[] | undefined,
 ): ShapeContext {
-  const rel = (sf: ts.SourceFile): string =>
+  const rel = (sf: SourceFile): string =>
     sf.fileName.startsWith(`${root}/`) ? sf.fileName.slice(root.length + 1) : sf.fileName;
   const all = program
     .getSourceFiles()

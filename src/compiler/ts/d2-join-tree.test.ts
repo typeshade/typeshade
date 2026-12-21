@@ -1,4 +1,4 @@
-import { ts } from './api/index.js';
+import { ScriptTarget } from 'typescript/ast';
 import { describe, expect, it } from 'vitest';
 import { bothHalves, bothRefuse, bothTake } from '../../testing/both-halves.js';
 import { compileModule } from '../../core/oracle.js';
@@ -12,7 +12,7 @@ const program = (body: string, ret = 'f32'): string =>
 
 const typeScriptValue = (source: string): number => {
   const js = ts.transpileModule(source.replace('export ', ''), {
-    compilerOptions: { target: ts.ScriptTarget.ES2022 },
+    compilerOptions: { target: ScriptTarget.ES2022 },
   }).outputText;
   const helpers =
     'const f32 = Math.fround, i32 = (x) => x | 0, u32 = (x) => x >>> 0, select = (a, b, c) => (c ? b : a);\n';

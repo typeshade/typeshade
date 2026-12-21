@@ -1,4 +1,38 @@
-import { ts } from '../compiler/ts/api/index.js';
+import { SyntaxKind } from 'typescript/ast';
+import type {
+  Declaration,
+  Decorator,
+  Expression,
+  LiteralLikeNode,
+  ModifierLike,
+  Node,
+  SourceFile,
+} from 'typescript/ast';
+import {
+  canHaveDecorators,
+  isCallExpression,
+  isClassLikeDeclaration,
+  isDecorator,
+  isExportDeclaration,
+  isFunctionDeclaration,
+  isIdentifier,
+  isImportDeclaration,
+  isInterfaceDeclaration,
+  isJSDoc,
+  isLiteralExpression,
+  isParameterDeclaration,
+  isPropertyAccessExpression,
+  isRegularExpressionLiteral,
+  isSourceFile,
+  isStringLiteralLikeNode,
+  isTemplateLiteralToken,
+  isTypeAliasDeclaration,
+  isTypeLiteralNode,
+  isTypeNode,
+} from 'typescript/ast/is';
+import { getNameOfDeclaration } from 'typescript/ast/utils';
+import { getLeadingCommentRanges, getTrailingCommentRanges } from 'typescript/ast/scanner';
+import type { LanguageService } from 'typescript/sync';
 import { WGSL_BUILTIN_NAMES } from './ambient.js';
 import { isBuiltinTypeLiteral } from '../compiler/ts/attribute-types.js';
 import { isGpuBrandedType } from './diagnostics.js';
@@ -34,19 +68,19 @@ const BUILTINS_BY_STAGE: Readonly<Record<'vertex' | 'fragment' | 'compute', read
 
 type CompletionContext =
   | { readonly kind: 'comment' }
-  | { readonly kind: 'string'; readonly literal: ts.LiteralLikeNode }
-  | { readonly kind: 'code'; readonly slot: ts.Node };
+  | { readonly kind: 'string'; readonly literal: LiteralLikeNode }
+  | { readonly kind: 'code'; readonly slot: Node };
 
-function contextAt(sourceFile: ts.SourceFile, offset: number): CompletionContext {
+function contextAt(sourceFile: SourceFile, offset: number): CompletionContext {
   const slot = slotAt(sourceFile, offset);
   if (isInCommentAt(sourceFile.text, triviaStartAt(slot, sourceFile, offset), offset)) {
     return { kind: 'comment' };
   }
   const start = slot.getStart(sourceFile);
   if (
-    (ts.isStringLiteralLike(slot) ||
-      ts.isTemplateLiteralToken(slot) ||
-      ts.isRegularExpressionLiteral(slot)) &&
+    (isStringLiteralLikeNode(slot) ||
+      isTemplateLiteralToken(slot) ||
+      isRegularExpressionLiteral(slot)) &&
     start < offset
   ) {
     const inside = offset < slot.getEnd() || slot.isUnterminated === true;
@@ -56,8 +90,8 @@ function contextAt(sourceFile: ts.SourceFile, offset: number): CompletionContext
 }
 
 export function getCompletions(
-  languageService: ts.LanguageService,
-  sourceFile: ts.SourceFile,
+  languageService: LanguageService,
+  sourceFile: SourceFile,
   uri: string,
   offset: number,
 ): readonly TypeshadeCompletionItem[] {
@@ -84,17 +118,17 @@ export function getCompletions(
 }
 
 function completesVectorMembers(
-  languageService: ts.LanguageService,
+  languageService: LanguageService,
   uri: string,
   offset: number,
 ): boolean {
   const program = languageService.getProgram();
   const sourceFile = program?.getSourceFile(uri);
   if (program === undefined || sourceFile === undefined) return false;
-  let receiver: ts.Expression | undefined;
-  const visit = (node: ts.Node): void => {
+  let receiver: Expression | undefined;
+  const visit = (node: Node): void => {
     if (node.getFullStart() > offset || node.getEnd() < offset) return;
-    if (ts.isPropertyAccessExpression(node) && node.expression.getEnd() < offset) {
+    if (isPropertyAccessExpression(node) && node.expression.getEnd() < offset) {
       receiver = node.expression;
     }
     node.forEachChild(visit);
@@ -134,7 +168,7 @@ const LISTED_SWIZZLES: ReadonlySet<string> = new Set([
 const SWIZZLE = /^(?:[xyzw]{1,4}|[rgba]{1,4})$/;
 
 function tsCompletions(
-  languageService: ts.LanguageService,
+  languageService: LanguageService,
   uri: string,
   offset: number,
 ): TypeshadeCompletionItem[] {
@@ -150,20 +184,20 @@ function tsCompletions(
     }));
 }
 
-function decoratorsOf(node: ts.Node): readonly ts.Decorator[] {
-  if (ts.canHaveDecorators(node)) return ts.getDecorators(node) ?? [];
-  const modifiers = (node as { modifiers?: readonly ts.ModifierLike[] }).modifiers ?? [];
-  return modifiers.filter(ts.isDecorator);
+function decoratorsOf(node: Node): readonly Decorator[] {
+  if (canHaveDecorators(node)) return node.modifiers?.filter(isDecorator) ?? [];
+  const modifiers = (node as { modifiers?: readonly ModifierLike[] }).modifiers ?? [];
+  return modifiers.filter(isDecorator);
 }
 
 function enclosingStage(
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   offset: number,
 ): 'vertex' | 'fragment' | 'compute' | undefined {
-  let node: ts.Node | undefined = nodeAtPosition(sourceFile, offset);
-  while (node !== undefined && !ts.isParameter(node)) node = node.parent;
+  let node: Node | undefined = nodeAtPosition(sourceFile, offset);
+  while (node !== undefined && !isParameterDeclaration(node)) node = node.parent;
   const fn = node?.parent;
-  if (fn === undefined || !ts.isFunctionDeclaration(fn)) return undefined;
+  if (fn === undefined || !isFunctionDeclaration(fn)) return undefined;
   for (const d of decoratorsOf(fn)) {
     const text = d.getText(sourceFile);
     if (/^@vertex\b/.test(text)) return 'vertex';
@@ -175,24 +209,24 @@ function enclosingStage(
 
 function isInCommentAt(text: string, triviaStart: number, pos: number): boolean {
   const ranges = [
-    ...(ts.getLeadingCommentRanges(text, triviaStart) ?? []),
-    ...(ts.getTrailingCommentRanges(text, triviaStart) ?? []),
+    ...(getLeadingCommentRanges(text, triviaStart) ?? []),
+    ...(getTrailingCommentRanges(text, triviaStart) ?? []),
   ];
   return ranges.some((r) => {
     if (pos <= r.pos) return false;
-    if (r.kind === ts.SyntaxKind.SingleLineCommentTrivia) return pos <= r.end;
+    if (r.kind === SyntaxKind.SingleLineCommentTrivia) return pos <= r.end;
     const closed = text.startsWith('*/', r.end - 2);
     return closed ? pos < r.end : pos <= r.end;
   });
 }
 
-function triviaStartAt(slot: ts.Node, sourceFile: ts.SourceFile, pos: number): number {
+function triviaStartAt(slot: Node, sourceFile: SourceFile, pos: number): number {
   let start = slot.getFullStart();
   let node = slot;
   for (;;) {
-    let holder: ts.Node | undefined;
+    let holder: Node | undefined;
     for (const child of node.getChildren(sourceFile)) {
-      if (ts.isJSDoc(child)) continue;
+      if (isJSDoc(child)) continue;
       if (child.getEnd() <= pos) start = child.getEnd();
       else if (child.getFullStart() <= pos) {
         holder = child;
@@ -245,40 +279,40 @@ function vecSnippetItem(snippet: {
   };
 }
 
-function isBuiltinIdLiteral(literal: ts.Node): boolean {
+function isBuiltinIdLiteral(literal: Node): boolean {
   if (isBuiltinTypeLiteral(literal)) return true;
   const call = literal.parent;
   return (
-    ts.isStringLiteralLike(literal) &&
+    isStringLiteralLikeNode(literal) &&
     call !== undefined &&
-    ts.isCallExpression(call) &&
-    ts.isIdentifier(call.expression) &&
+    isCallExpression(call) &&
+    isIdentifier(call.expression) &&
     call.expression.text === 'builtin' &&
     call.arguments[0] === literal
   );
 }
 
-function isAttributeSlot(slot: ts.Node): boolean {
-  if (ts.isDecorator(slot)) return true;
-  if (!ts.isIdentifier(slot)) return false;
+function isAttributeSlot(slot: Node): boolean {
+  if (isDecorator(slot)) return true;
+  if (!isIdentifier(slot)) return false;
   const parent = slot.parent;
-  if (ts.isDecorator(parent) && parent.expression === slot) return true;
-  return ts.isCallExpression(parent) && parent.expression === slot && ts.isDecorator(parent.parent);
+  if (isDecorator(parent) && parent.expression === slot) return true;
+  return isCallExpression(parent) && parent.expression === slot && isDecorator(parent.parent);
 }
 
-function isExpressionSlot(slot: ts.Node): boolean {
-  if (ts.isLiteralExpression(slot) || ts.isTemplateLiteralToken(slot)) return false;
-  if (ts.isClassLike(slot) || ts.isInterfaceDeclaration(slot) || ts.isTypeLiteralNode(slot))
+function isExpressionSlot(slot: Node): boolean {
+  if (isLiteralExpression(slot) || isTemplateLiteralToken(slot)) return false;
+  if (isClassLikeDeclaration(slot) || isInterfaceDeclaration(slot) || isTypeLiteralNode(slot))
     return false;
-  for (let n: ts.Node | undefined = slot; n !== undefined && !ts.isSourceFile(n); n = n.parent) {
-    if (ts.isTypeNode(n) || ts.isDecorator(n)) return false;
-    if (ts.isImportDeclaration(n) || ts.isExportDeclaration(n)) return false;
-    if (ts.isTypeAliasDeclaration(n) || ts.isInterfaceDeclaration(n)) return false;
+  for (let n: Node | undefined = slot; n !== undefined && !isSourceFile(n); n = n.parent) {
+    if (isTypeNode(n) || isDecorator(n)) return false;
+    if (isImportDeclaration(n) || isExportDeclaration(n)) return false;
+    if (isTypeAliasDeclaration(n) || isInterfaceDeclaration(n)) return false;
   }
-  if (ts.isIdentifier(slot) && slot.parent !== undefined) {
+  if (isIdentifier(slot) && slot.parent !== undefined) {
     const parent = slot.parent;
-    if (ts.isPropertyAccessExpression(parent) && parent.name === slot) return false;
-    if (ts.getNameOfDeclaration(parent as ts.Declaration) === slot) return false;
+    if (isPropertyAccessExpression(parent) && parent.name === slot) return false;
+    if (getNameOfDeclaration(parent as Declaration) === slot) return false;
   }
   return true;
 }

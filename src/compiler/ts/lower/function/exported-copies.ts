@@ -1,4 +1,4 @@
-import { ts } from '../../api/index.js';
+import type { FunctionDeclaration } from 'typescript/ast';
 import type { FuncDecl } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import { implicitParameterName, isImplicitParameter } from '../../implicit-parameters.js';
@@ -9,7 +9,7 @@ import { isExported } from '../function-signature/workgroup.js';
 import { functionParams } from '../function-types.js';
 import { implicitParameterNames } from '../../implicit-parameters.js';
 
-export const hasCallerCopies = (node: ts.FunctionDeclaration, stub: FuncDecl): boolean =>
+export const hasCallerCopies = (node: FunctionDeclaration, stub: FuncDecl): boolean =>
   isExported(node) &&
   stub.kernel !== true &&
   (node.typeParameters?.length ?? 0) === 0 &&
@@ -19,7 +19,7 @@ export const hasCallerCopies = (node: ts.FunctionDeclaration, stub: FuncDecl): b
   implicitParameterNames(node).length > 0;
 
 export function isHostCopy(
-  node: ts.FunctionDeclaration,
+  node: FunctionDeclaration,
   plain: FuncDecl,
   bound: ReadonlyMap<string, ShaderType>,
 ): boolean {

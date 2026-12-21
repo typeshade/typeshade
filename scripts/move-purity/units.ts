@@ -1,5 +1,21 @@
 import { createHash } from 'node:crypto';
-import { ts } from '../../src/compiler/ts/api/index.js';
+import { SyntaxKind } from 'typescript/ast';
+import type { BindingName, Modifier, Node, SourceFile, Statement } from 'typescript/ast';
+import {
+  canHaveModifiers,
+  isExportAssignment,
+  isExportDeclaration,
+  isExpressionStatement,
+  isExternalModuleReference,
+  isIdentifier,
+  isImportDeclaration,
+  isImportEqualsDeclaration,
+  isNamedExports,
+  isOmittedExpression,
+  isStringLiteral,
+  isVariableStatement,
+} from 'typescript/ast/is';
+import { getTrailingCommentRanges } from 'typescript/ast/scanner';
 import { textWithoutKnownEdges, LAYER_POLICY_PATH } from './known-edges.js';
 
 export interface Unit {
@@ -9,7 +25,7 @@ export interface Unit {
   readonly index: number;
   readonly names: readonly string[];
   readonly exported: boolean;
-  readonly node: ts.Statement;
+  readonly node: Statement;
   readonly from: number;
   readonly to: number;
 }
@@ -19,55 +35,54 @@ interface SourceAnalysis {
   readonly directives: string[];
   readonly bom: boolean;
   readonly shebang: string | undefined;
-  readonly byNode: Map<ts.Node, Unit>;
+  readonly byNode: Map<Node, Unit>;
 }
 
-export const isModuleLink = (statement: ts.Statement): boolean =>
-  ts.isImportDeclaration(statement) ||
-  (ts.isExportDeclaration(statement) && statement.moduleSpecifier !== undefined) ||
-  (ts.isImportEqualsDeclaration(statement) &&
-    ts.isExternalModuleReference(statement.moduleReference));
+export const isModuleLink = (statement: Statement): boolean =>
+  isImportDeclaration(statement) ||
+  (isExportDeclaration(statement) && statement.moduleSpecifier !== undefined) ||
+  (isImportEqualsDeclaration(statement) && isExternalModuleReference(statement.moduleReference));
 
-function bindingNames(name: ts.BindingName): string[] {
-  if (ts.isIdentifier(name)) return [name.text];
+function bindingNames(name: BindingName): string[] {
+  if (isIdentifier(name)) return [name.text];
   return name.elements.flatMap((element) =>
-    ts.isOmittedExpression(element) ? [] : bindingNames(element.name),
+    isOmittedExpression(element) ? [] : bindingNames(element.name),
   );
 }
 
-function declaredNames(statement: ts.Statement): string[] {
-  if (ts.isVariableStatement(statement)) {
+function declaredNames(statement: Statement): string[] {
+  if (isVariableStatement(statement)) {
     return statement.declarationList.declarations.flatMap((d) => bindingNames(d.name));
   }
-  if (ts.isExportDeclaration(statement)) {
+  if (isExportDeclaration(statement)) {
     const clause = statement.exportClause;
-    return clause && ts.isNamedExports(clause) ? clause.elements.map((e) => e.name.text) : [];
+    return clause && isNamedExports(clause) ? clause.elements.map((e) => e.name.text) : [];
   }
-  if (ts.isExportAssignment(statement)) return [statement.isExportEquals ? 'export=' : 'default'];
-  const name = 'name' in statement ? (statement.name as ts.Node | undefined) : undefined;
-  if (name && (ts.isIdentifier(name) || ts.isStringLiteral(name))) return [name.text];
+  if (isExportAssignment(statement)) return [statement.isExportEquals ? 'export=' : 'default'];
+  const name = 'name' in statement ? (statement.name as Node | undefined) : undefined;
+  if (name && (isIdentifier(name) || isStringLiteral(name))) return [name.text];
   return [];
 }
 
-function plainExportKeyword(statement: ts.Statement): ts.Modifier | undefined {
-  const modifiers = ts.canHaveModifiers(statement) ? ts.getModifiers(statement) : undefined;
-  if (modifiers?.some((m) => m.kind === ts.SyntaxKind.DefaultKeyword)) return undefined;
-  return modifiers?.find((m) => m.kind === ts.SyntaxKind.ExportKeyword);
+function plainExportKeyword(statement: Statement): Modifier | undefined {
+  const modifiers = canHaveModifiers(statement) ? statement.getModifiers() : undefined;
+  if (modifiers?.some((m) => m.kind === SyntaxKind.DefaultKeyword)) return undefined;
+  return modifiers?.find((m) => m.kind === SyntaxKind.ExportKeyword);
 }
 
 export function normalizeLineEndings(text: string): string {
   return text.replace(/\r\n?/g, '\n');
 }
 
-const directiveOf = (statement: ts.Statement): string | undefined =>
-  ts.isExpressionStatement(statement) && ts.isStringLiteral(statement.expression)
+const directiveOf = (statement: Statement): string | undefined =>
+  isExpressionStatement(statement) && isStringLiteral(statement.expression)
     ? statement.expression.text
     : undefined;
 
 function unitOf(
-  source: ts.SourceFile,
+  source: SourceFile,
   path: string,
-  statement: ts.Statement,
+  statement: Statement,
   from: number,
   to: number,
   index: number,
@@ -99,9 +114,9 @@ function unitOf(
   };
 }
 
-const analyses = new WeakMap<ts.SourceFile, SourceAnalysis>();
+const analyses = new WeakMap<SourceFile, SourceAnalysis>();
 
-export function analyzeSource(source: ts.SourceFile, path: string): SourceAnalysis {
+export function analyzeSource(source: SourceFile, path: string): SourceAnalysis {
   const cached = analyses.get(source);
   if (cached) return cached;
   const text = source.text;
@@ -116,13 +131,13 @@ export function analyzeSource(source: ts.SourceFile, path: string): SourceAnalys
   }
   const units: Unit[] = [];
   const directives: string[] = [];
-  const byNode = new Map<ts.Node, Unit>();
+  const byNode = new Map<Node, Unit>();
   let inPrologue = true;
   for (const statement of source.statements) {
     const directive = inPrologue ? directiveOf(statement) : undefined;
     if (directive === undefined) inPrologue = false;
     else directives.push(directive);
-    const trailing = ts.getTrailingCommentRanges(text, statement.end);
+    const trailing = getTrailingCommentRanges(text, statement.end);
     const to = trailing?.length ? trailing[trailing.length - 1]!.end : statement.end;
     if (directive === undefined && !isModuleLink(statement)) {
       const unit = unitOf(source, path, statement, from, to, units.length);

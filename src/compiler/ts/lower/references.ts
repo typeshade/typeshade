@@ -1,6 +1,32 @@
 // Implements: Rule 8.25 (docs/language-design.md; traced in reqs/).
 import { logicalTypeKey as typeKey } from '../optional.js';
-import { ts } from '../api/index.js';
+import { SyntaxKind } from 'typescript/ast';
+import type {
+  CallExpression,
+  Expression,
+  FunctionDeclaration,
+  Identifier,
+  Node,
+  SourceFile,
+  Statement,
+} from 'typescript/ast';
+import {
+  isArrayLiteralExpression,
+  isBinaryExpression,
+  isCallExpression,
+  isConditionalExpression,
+  isElementAccessExpression,
+  isFunctionDeclaration,
+  isIdentifier,
+  isLiteralExpression,
+  isModuleBlock,
+  isModuleDeclaration,
+  isNewExpression,
+  isObjectLiteralExpression,
+  isParenthesizedExpression,
+  isPrefixUnaryExpression,
+  isPropertyAccessExpression,
+} from 'typescript/ast/is';
 import { isNewObject } from '../new-object.js';
 import type {
   BindingDecl,
@@ -29,27 +55,27 @@ import { referenceOf } from '../object-reference/written.js';
 import { checkPlaceWritable } from './statement/writable.js';
 
 export function fileFunctionCalled(
-  call: ts.CallExpression,
-  sourceFile: ts.SourceFile,
-): ts.FunctionDeclaration | undefined {
+  call: CallExpression,
+  sourceFile: SourceFile,
+): FunctionDeclaration | undefined {
   const path: string[] = [];
-  let at: ts.Expression = call.expression;
-  while (ts.isPropertyAccessExpression(at)) {
+  let at: Expression = call.expression;
+  while (isPropertyAccessExpression(at)) {
     path.unshift(at.name.text);
     at = at.expression;
   }
-  if (!ts.isIdentifier(at)) return undefined;
+  if (!isIdentifier(at)) return undefined;
   path.unshift(at.text);
-  let statements: readonly ts.Statement[] = sourceFile.statements;
+  let statements: readonly Statement[] = sourceFile.statements;
   for (const [i, name] of path.entries()) {
     const last = i === path.length - 1;
-    let next: readonly ts.Statement[] | undefined;
+    let next: readonly Statement[] | undefined;
     for (const st of statements) {
-      if (last && ts.isFunctionDeclaration(st) && st.name?.text === name && st.body) return st;
-      if (!last && ts.isModuleDeclaration(st) && st.name.text === name) {
+      if (last && isFunctionDeclaration(st) && st.name?.text === name && st.body) return st;
+      if (!last && isModuleDeclaration(st) && st.name.text === name) {
         let b = st.body;
-        while (b !== undefined && ts.isModuleDeclaration(b)) b = b.body;
-        if (b !== undefined && ts.isModuleBlock(b)) next = b.statements;
+        while (b !== undefined && isModuleDeclaration(b)) b = b.body;
+        if (b !== undefined && isModuleBlock(b)) next = b.statements;
       }
     }
     if (next === undefined) return undefined;
@@ -59,29 +85,29 @@ export function fileFunctionCalled(
 }
 
 export function writesThroughArgument(
-  call: ts.CallExpression,
+  call: CallExpression,
   index: number,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
 ): boolean {
   const p = fileFunctionCalled(call, sourceFile)?.parameters[index];
   return p !== undefined && referenceOf(p, sourceFile) !== undefined;
 }
 
-function bare(e: ts.Expression): ts.Expression {
+function bare(e: Expression): Expression {
   let x = e;
-  while (ts.isParenthesizedExpression(x)) x = x.expression;
+  while (isParenthesizedExpression(x)) x = x.expression;
   return x;
 }
 
 export function lowerReferenceArgument(
-  arg: ts.Expression,
+  arg: Expression,
   param: FuncDecl['params'][number],
   shown: string,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
-  const push = (node: ts.Node, message: string): undefined => {
+  const push = (node: Node, message: string): undefined => {
     diagnostics.push(makeDiagnostic(sourceFile, node, message, TS_CODES.REFERENCE));
     return undefined;
   };
@@ -89,7 +115,7 @@ export function lowerReferenceArgument(
     `"${shown}" writes its parameter "${param.name}", the caller's object ` +
     `(${param.name}: ${authorTypeText(param.type)})`;
   const place = bare(arg);
-  if (ts.isIdentifier(place)) {
+  if (isIdentifier(place)) {
     const held = scope.resolve(place.text);
     if (held !== undefined && writeRules(held).reference === true) {
       held.capture?.byRef();
@@ -130,16 +156,16 @@ export function lowerReferenceArgument(
     }
   }
   if (
-    ts.isCallExpression(place) ||
-    ts.isNewExpression(place) ||
-    ts.isLiteralExpression(place) ||
-    place.kind === ts.SyntaxKind.TrueKeyword ||
-    place.kind === ts.SyntaxKind.FalseKeyword ||
-    ts.isBinaryExpression(place) ||
-    ts.isPrefixUnaryExpression(place) ||
-    ts.isConditionalExpression(place) ||
-    ts.isObjectLiteralExpression(place) ||
-    ts.isArrayLiteralExpression(place)
+    isCallExpression(place) ||
+    isNewExpression(place) ||
+    isLiteralExpression(place) ||
+    place.kind === SyntaxKind.TrueKeyword ||
+    place.kind === SyntaxKind.FalseKeyword ||
+    isBinaryExpression(place) ||
+    isPrefixUnaryExpression(place) ||
+    isConditionalExpression(place) ||
+    isObjectLiteralExpression(place) ||
+    isArrayLiteralExpression(place)
   ) {
     const object = param.type.kind === 'struct' || param.type.kind === 'array';
     if (object && !isNewObject(place, sourceFile)) {
@@ -183,12 +209,12 @@ export function lowerReferenceArgument(
   return lowered;
 }
 
-function rootIdentifier(place: ts.Expression): ts.Identifier | undefined {
+function rootIdentifier(place: Expression): Identifier | undefined {
   let at = bare(place);
-  while (ts.isPropertyAccessExpression(at) || ts.isElementAccessExpression(at)) {
+  while (isPropertyAccessExpression(at) || isElementAccessExpression(at)) {
     at = bare(at.expression);
   }
-  return ts.isIdentifier(at) ? at : undefined;
+  return isIdentifier(at) ? at : undefined;
 }
 
 function partIn(place: Expr): ShaderType | undefined {
@@ -241,8 +267,8 @@ export function checkReferenceAliases(
   bindings: readonly BindingDecl[],
   vars: readonly ModuleVarDecl[],
   shownOf: (fn: string) => string,
-  fallbackOf: (fn: string) => ts.Node | undefined,
-  sourceFile: ts.SourceFile,
+  fallbackOf: (fn: string) => Node | undefined,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): void {
   if (!funcs.some((f) => f.params.some((p) => p.mode === 'inout'))) return;

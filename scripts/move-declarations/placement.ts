@@ -1,4 +1,5 @@
-import { ts } from '../../src/compiler/ts/api/index.js';
+import type { SourceFile } from 'typescript/ast';
+import { isImportDeclaration } from 'typescript/ast/is';
 import { directiveCount, type SegmentedSource } from './segments.js';
 
 export interface Gap {
@@ -7,9 +8,9 @@ export interface Gap {
   readonly label: string;
 }
 
-export function candidateGaps(source: ts.SourceFile, segmented: SegmentedSource): Gap[] {
+export function candidateGaps(source: SourceFile, segmented: SegmentedSource): Gap[] {
   const imports = segmented.segments
-    .filter((segment) => ts.isImportDeclaration(segment.node))
+    .filter((segment) => isImportDeclaration(segment.node))
     .map((segment) => segment.index);
   if (imports.length === 0) {
     return [{ side: 'before', at: directiveCount(source), label: 'before the first declaration' }];
@@ -24,8 +25,8 @@ export function candidateGaps(source: ts.SourceFile, segmented: SegmentedSource)
   return gaps;
 }
 
-export function insertionText(gap: Gap, source: ts.SourceFile, block: string): string {
+export function insertionText(gap: Gap, source: SourceFile, block: string): string {
   if (gap.side === 'after') return `\n${block}`;
   const next = source.statements[gap.at];
-  return next !== undefined && ts.isImportDeclaration(next) ? `${block}\n` : `${block}\n\n`;
+  return next !== undefined && isImportDeclaration(next) ? `${block}\n` : `${block}\n\n`;
 }

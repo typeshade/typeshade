@@ -1,27 +1,30 @@
 import { describe, expect, it } from 'vitest';
-import { ts } from '../compiler/ts/api/index.js';
+import { ScriptKind } from 'typescript/ast';
+import type { Identifier, SourceFile } from 'typescript/ast';
+import { isIdentifier, isReturnStatement, isTypeReferenceNode } from 'typescript/ast/is';
+import { parseSourceFile } from '../compiler/ts/program/source-file.js';
 import { nodeAtPosition, touchingNodeAtPosition } from './positions.js';
 
 const SOURCE = '"use typeshade";\n// a comment\nexport function f(x: f32): f32 {\n  return x\n}\n';
 
-function parse(text: string): ts.SourceFile {
-  return ts.createSourceFile('a.ts', text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+function parse(text: string): SourceFile {
+  return parseSourceFile('a.ts', text, ScriptKind.TS);
 }
 
 describe('nodeAtPosition (the one shared stand-in for ts.getTokenAtPosition)', () => {
   it('finds the innermost node whose own span contains the offset', () => {
     const sourceFile = parse(SOURCE);
     const node = nodeAtPosition(sourceFile, SOURCE.indexOf('return x') + 'return '.length);
-    expect(ts.isIdentifier(node)).toBe(true);
-    expect((node as ts.Identifier).text).toBe('x');
-    expect(ts.isReturnStatement(node.parent)).toBe(true);
+    expect(isIdentifier(node)).toBe(true);
+    expect((node as Identifier).text).toBe('x');
+    expect(isReturnStatement(node.parent)).toBe(true);
   });
 
   it('anchors a type annotation to its type reference, not the parameter', () => {
     const sourceFile = parse(SOURCE);
     const node = nodeAtPosition(sourceFile, SOURCE.indexOf('f32'));
-    expect(ts.isIdentifier(node)).toBe(true);
-    expect(ts.isTypeReferenceNode(node.parent)).toBe(true);
+    expect(isIdentifier(node)).toBe(true);
+    expect(isTypeReferenceNode(node.parent)).toBe(true);
   });
 
   it('returns the enclosing node, never a token, for an offset inside leading trivia', () => {
@@ -36,8 +39,8 @@ describe('nodeAtPosition (the one shared stand-in for ts.getTokenAtPosition)', (
     const end = SOURCE.indexOf('return x') + 'return x'.length;
     const inside = nodeAtPosition(sourceFile, end - 1);
     const after = nodeAtPosition(sourceFile, end);
-    expect(ts.isIdentifier(inside)).toBe(true);
-    expect(ts.isIdentifier(after)).toBe(false);
+    expect(isIdentifier(inside)).toBe(true);
+    expect(isIdentifier(after)).toBe(false);
   });
 });
 
@@ -46,14 +49,14 @@ describe('touchingNodeAtPosition (the editor rule, #56)', () => {
     const sourceFile = parse(SOURCE);
     const end = SOURCE.indexOf('return x') + 'return x'.length;
     const node = touchingNodeAtPosition(sourceFile, end);
-    expect(ts.isIdentifier(node)).toBe(true);
-    expect((node as ts.Identifier).text).toBe('x');
+    expect(isIdentifier(node)).toBe(true);
+    expect((node as Identifier).text).toBe('x');
   });
 
   it('prefers the token the position is inside to the one before it', () => {
     const sourceFile = parse(SOURCE);
     const inside = SOURCE.indexOf('return x') + 'return '.length;
-    expect((touchingNodeAtPosition(sourceFile, inside) as ts.Identifier).text).toBe('x');
+    expect((touchingNodeAtPosition(sourceFile, inside) as Identifier).text).toBe('x');
   });
 
   it('changes nothing where no identifier ends at the position', () => {

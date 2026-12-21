@@ -12,7 +12,7 @@
 // same program costs the same time and blocks nothing.
 import { Worker } from 'node:worker_threads';
 import { createRequire } from 'node:module';
-import type { ts } from '../../compiler/ts/api/index.js';
+import type { CompilerOptions } from 'typescript/sync';
 
 /** One diagnostic, as the thread reports it: `line` counts from 1 in `fileName`. */
 export interface TscDiagnostic {
@@ -44,7 +44,7 @@ parentPort.postMessage(
  *  files are read from disk there, so write them before calling. */
 export function tscDiagnostics(
   rootNames: readonly string[],
-  options: ts.CompilerOptions,
+  options: CompilerOptions,
 ): Promise<TscDiagnostic[]> {
   return new Promise((resolve, reject) => {
     const worker = new Worker(PROGRAM, {

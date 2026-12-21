@@ -1,10 +1,10 @@
-import type { ts } from '../api/index.js';
+import type { Identifier, SourceFile } from 'typescript/ast';
 import type { ProgramFile, Unit } from './types.js';
 
 export interface ClashSite {
   readonly first: ProgramFile;
-  readonly sf: ts.SourceFile;
-  readonly at: ts.Identifier;
+  readonly sf: SourceFile;
+  readonly at: Identifier;
 }
 
 export function clashSite(
@@ -12,7 +12,7 @@ export function clashSite(
   entry: ProgramFile,
   owner: ReadonlyMap<string, ProgramFile>,
   later: ProgramFile,
-  id: ts.Identifier,
+  id: Identifier,
 ): ClashSite {
   const first = owner.get(id.text)!;
   const inEntry =

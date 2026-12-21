@@ -13,7 +13,15 @@ import {
 } from '../../abstract-const.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import { takesIntLiteral, writesFloatLiteral } from '../written-type.js';
-import { ts } from '../../api/index.js';
+import { SyntaxKind } from 'typescript/ast';
+import type { Expression, SourceFile } from 'typescript/ast';
+import {
+  isBinaryExpression,
+  isIdentifier,
+  isNumericLiteral,
+  isParenthesizedExpression,
+  isPrefixUnaryExpression,
+} from 'typescript/ast/is';
 import { statesType } from '../../written-literal.js';
 import type { BinOp, Expr, Stmt } from '../../../../core/ir/nodes.js';
 import { isF64, isVec, isVec64, type ShaderType } from '../../../../core/ir/types.js';
@@ -50,30 +58,30 @@ import { carriedOf } from '../../inferred-origin.js';
 import { undecidedTarget } from './undecided-target.js';
 import { lowerUnionCompound, takesUnionCompound } from '../../union/compound.js';
 
-function isNegatedIntegerLiteral(node: ts.Expression): boolean {
+function isNegatedIntegerLiteral(node: Expression): boolean {
   let inner = node;
   let negated = false;
   while (
-    ts.isParenthesizedExpression(inner) ||
-    (ts.isPrefixUnaryExpression(inner) && inner.operator === ts.SyntaxKind.MinusToken)
+    isParenthesizedExpression(inner) ||
+    (isPrefixUnaryExpression(inner) && inner.operator === SyntaxKind.MinusToken)
   ) {
-    negated ||= !ts.isParenthesizedExpression(inner);
-    inner = ts.isParenthesizedExpression(inner) ? inner.expression : inner.operand;
+    negated ||= !isParenthesizedExpression(inner);
+    inner = isParenthesizedExpression(inner) ? inner.expression : inner.operand;
   }
-  return negated && ts.isNumericLiteral(inner) && !writesFloatLiteral(node);
+  return negated && isNumericLiteral(inner) && !writesFloatLiteral(node);
 }
 
-export function assignOp(kind: ts.SyntaxKind): BinOp | undefined {
+export function assignOp(kind: SyntaxKind): BinOp | undefined {
   switch (kind) {
-    case ts.SyntaxKind.PlusEqualsToken:
+    case SyntaxKind.PlusEqualsToken:
       return '+';
-    case ts.SyntaxKind.MinusEqualsToken:
+    case SyntaxKind.MinusEqualsToken:
       return '-';
-    case ts.SyntaxKind.AsteriskEqualsToken:
+    case SyntaxKind.AsteriskEqualsToken:
       return '*';
-    case ts.SyntaxKind.SlashEqualsToken:
+    case SyntaxKind.SlashEqualsToken:
       return '/';
-    case ts.SyntaxKind.PercentEqualsToken:
+    case SyntaxKind.PercentEqualsToken:
       return '%';
     default:
       return undefined;
@@ -81,10 +89,10 @@ export function assignOp(kind: ts.SyntaxKind): BinOp | undefined {
 }
 
 export function lowerAssignOp(
-  left: ts.Expression,
+  left: Expression,
   bop: BinOp,
-  right: ts.Expression,
-  sourceFile: ts.SourceFile,
+  right: Expression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Stmt | undefined {
@@ -98,10 +106,10 @@ export function lowerAssignOp(
 
 function lowerAssignOpTo(
   accessor: AccessorTarget | 'not-an-accessor',
-  left: ts.Expression,
+  left: Expression,
   bop: BinOp,
-  right: ts.Expression,
-  sourceFile: ts.SourceFile,
+  right: Expression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Stmt | undefined {
@@ -117,9 +125,9 @@ function lowerAssignOpTo(
     return undefined;
   }
   if (accessor === 'not-an-accessor' && takesUnionCompound(target, bop)) {
-    const operator = ts.isBinaryExpression(left.parent) ? left.parent.operatorToken : left.parent;
+    const operator = isBinaryExpression(left.parent) ? left.parent.operatorToken : left.parent;
     return lowerUnionCompound(
-      left.parent as ts.Expression,
+      left.parent as Expression,
       operator,
       left,
       bop,
@@ -163,10 +171,10 @@ function lowerAssignOpTo(
       return undefined;
     }
   }
-  if (bop === '/' && ts.isBinaryExpression(left.parent) && target.op === 'varref') {
-    const inner = ts.isParenthesizedExpression(left) ? left.expression : left;
+  if (bop === '/' && isBinaryExpression(left.parent) && target.op === 'varref') {
+    const inner = isParenthesizedExpression(left) ? left.expression : left;
     const untyped =
-      ts.isIdentifier(inner) &&
+      isIdentifier(inner) &&
       (scope.resolve(inner.text)?.inferred !== undefined || declaredWithoutType(inner))
         ? declarationWithType(inner.text, inner, typeKey(target.type))
         : undefined;
@@ -189,9 +197,9 @@ function lowerAssignOpTo(
       noteWrittenDivision(left.parent, sourceFile, left.getText(sourceFile), declared, 'integer');
     }
   }
-  if (bop === '/' && ts.isBinaryExpression(left.parent)) {
-    const inner = ts.isParenthesizedExpression(left) ? left.expression : left;
-    if (ts.isIdentifier(inner)) {
+  if (bop === '/' && isBinaryExpression(left.parent)) {
+    const inner = isParenthesizedExpression(left) ? left.expression : left;
+    if (isIdentifier(inner)) {
       const bound = scope.resolve(inner.text);
       markCarriedRead(target, inner, carriedOf(bound?.carries, bound?.inferred));
     }

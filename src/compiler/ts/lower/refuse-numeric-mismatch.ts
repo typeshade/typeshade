@@ -1,4 +1,6 @@
-import { ts } from '../api/index.js';
+import { SyntaxKind } from 'typescript/ast';
+import type { BinaryExpression, Expression, SourceFile } from 'typescript/ast';
+import { isBinaryExpression } from 'typescript/ast/is';
 import type { Expr } from '../../../core/ir/nodes.js';
 import { TS_CODES } from '../codes.js';
 import {
@@ -16,9 +18,9 @@ import { pushDiag } from './push-diag.js';
 
 function refusePastRange(
   written: Expr,
-  writtenNode: ts.Expression,
+  writtenNode: Expression,
   peer: Expr,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): boolean {
   if (typeKey(written.type) !== 'f32' || !isIntScalar(peer.type)) return false;
@@ -27,10 +29,10 @@ function refusePastRange(
 
 export function refuseLiteralPastPeer(
   left: Expr,
-  leftNode: ts.Expression,
+  leftNode: Expression,
   right: Expr,
-  rightNode: ts.Expression,
-  sourceFile: ts.SourceFile,
+  rightNode: Expression,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): boolean {
   return (
@@ -43,8 +45,8 @@ export function refuseNumericMismatch(
   op: string,
   left: Expr,
   right: Expr,
-  at: ts.BinaryExpression,
-  sourceFile: ts.SourceFile,
+  at: BinaryExpression,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): void {
   if (refuseLiteralPastPeer(left, at.left, right, at.right, sourceFile, diagnostics)) return;
@@ -58,24 +60,24 @@ export function refuseNumericMismatch(
 }
 
 const ARITHMETIC_FOLDS = new Set([
-  ts.SyntaxKind.PlusToken,
-  ts.SyntaxKind.MinusToken,
-  ts.SyntaxKind.AsteriskToken,
-  ts.SyntaxKind.SlashToken,
-  ts.SyntaxKind.PercentToken,
+  SyntaxKind.PlusToken,
+  SyntaxKind.MinusToken,
+  SyntaxKind.AsteriskToken,
+  SyntaxKind.SlashToken,
+  SyntaxKind.PercentToken,
 ]);
 
-function isArithmeticFold(node: ts.Expression): boolean {
+function isArithmeticFold(node: Expression): boolean {
   const inner = skipParens(node);
-  return ts.isBinaryExpression(inner) && ARITHMETIC_FOLDS.has(inner.operatorToken.kind);
+  return isBinaryExpression(inner) && ARITHMETIC_FOLDS.has(inner.operatorToken.kind);
 }
 
 export function refuseKindlessPastTypedPeer(
   left: Expr,
-  leftNode: ts.Expression,
+  leftNode: Expression,
   right: Expr,
-  rightNode: ts.Expression,
-  sourceFile: ts.SourceFile,
+  rightNode: Expression,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): boolean {
   for (const [written, node, peer] of [

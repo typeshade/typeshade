@@ -19,29 +19,33 @@ judgement of the agent that measured it.
 | Total     | 315     | 10,120 |                                                                  |
 
 The enum members (`ts.SyntaxKind.X` and the others): 189 distinct, all present in 7.1 except
-`SyntaxKind.EndOfFileToken` (now `EndOfFile`), `NodeFlags.GlobalAugmentation`, and the factory
-functions `createTrue`, `createFalse` and `createThis` (the adapter adds the three).
+`SyntaxKind.EndOfFileToken` (now `EndOfFile`) and `NodeFlags.GlobalAugmentation`. The factory has
+no `createTrue`, `createFalse` or `createThis`: the code calls `createKeywordExpression` with the
+keyword's `SyntaxKind`.
 
-## Renamed, held by the adapter
+## Renamed
 
-`src/compiler/ts/api/guards.ts`: `forEachChild` (194 uses), `isParameter` (54), `isClassLike`
-(46), `isPropertySignature` (33), `getModifiers` (22), `isStringLiteralLike` (20),
-`isMethodSignature` (18), `isTypeAssertionExpression` (8), `isAccessor`, `isGetAccessor`,
-`isSetAccessor`, `getDecorators` (8).
+The import rewrite of 2026-12-21 gives each file the 7.1 name, imported from the subpath that
+defines it. No module keeps the old names.
 
-`src/compiler/ts/api/classic-types.ts`: `TypeChecker` (21, now `Checker`), `StringLiteralLike`,
-`PropertySignature`, `MethodSignature`, `NamedDeclaration`, `IterationStatement`, `HasModifiers`,
-`SignatureDeclarationBase`.
+- Guards: the parameter, class-like, property-signature, method-signature, string-literal-like,
+  type-assertion and accessor guards take their 7.1 names (`isParameterDeclaration`,
+  `isClassLikeDeclaration`, `isPropertySignatureDeclaration`, `isMethodSignatureDeclaration`,
+  `isStringLiteralLikeNode`, `isTypeAssertion`, `isAccessorDeclaration`).
+- Methods of a node: `node.forEachChild(cb)` (194 uses), `node.getModifiers()` (22), and the line
+  and character conversions of a `SourceFile`. A decorator list is
+  `node.modifiers?.filter(isDecorator)`.
+- Types: the checker is `Checker` of `typescript/sync` (21 uses); the string-literal-like, signature
+  and modifier types take their 7.1 names. The front end's loop type is its own `Loop`
+  (`src/compiler/ts/lower/made-array/nest.ts`), and a declaration's name is `getNameOfDeclaration`
+  of `typescript/ast/utils`.
+- Parsing: `parseSourceFile` of `src/compiler/ts/program/source-file.ts` parses over the session of
+  `src/compiler/ts/program/session.ts` (21 uses). The parse diagnostics come from an in-memory
+  `Program` (`src/compiler/ts/program/parse-diagnostics.ts`), as 7.1's `Diagnostic`.
+- A synthesized node takes a source range through `withSourceRange`
+  (`src/compiler/ts/synthesized-range.ts`).
 
-`src/compiler/ts/api/parse.ts`: `createSourceFile` (21, now over a shared `API` of
-`typescript/sync`), `getLineAndCharacterOfPosition`, `getPositionOfLineAndCharacter`.
-
-`src/compiler/ts/api/diagnostic.ts`: the classic `Diagnostic` shape, `fromApiDiagnostic` and
-`flattenDiagnosticMessageText`.
-
-`src/compiler/ts/api/factory.ts`: `setTextRange` (10) and the three factory functions.
-
-Not held, for a later task: `createProgram` (4), `transpileModule`, `parseConfigFileTextToJson`,
+Not rewritten, for a later task: `createProgram` (4), `transpileModule`, `parseConfigFileTextToJson`,
 `parseJsonConfigFileContent`, `CompilerHost`. Each needs an `API` snapshot, not a rename.
 
 ## Missing
@@ -57,14 +61,14 @@ Others: `preProcessFile` (2), `getPreEmitDiagnostics` (2), `parseJsonText`, `Jso
 
 ## Different: the hazards
 
-- `SourceFile` and `Node`: remote nodes of one `API` process. A node has `forEachChild`,
-  `getModifiers` and `childrenIter` as methods.
+- `SourceFile` and `Node`: remote nodes of one `API` process. A node has its child walk, its
+  modifier list and `childrenIter` as methods.
 - A named member (`PropertyDeclaration`, `PropertySignatureDeclaration`, `MethodDeclaration`,
   `MethodSignatureDeclaration`, `PropertyAssignment`, `ShorthandPropertyAssignment`) has
   `postfixToken` in place of `questionToken` and `exclamationToken`. The old name reads
-  `undefined` with no error where the type is a union or a cast. Use `ts.questionTokenOf` and
-  `ts.exclamationTokenOf`. `src/compiler/ts/api/node-fields.test.ts` holds this.
-- `TypeParameterDeclaration.default` is `defaultType` (`ts.typeParameterDefault`).
+  `undefined` with no error where the type is a union or a cast. Read `postfixToken` and its
+  `kind`.
+- `TypeParameterDeclaration.default` is `defaultType`.
 - `ClassElement` and `TypeElement` have no common `name` (86 type errors).
   `TypeReferenceNode` and `HeritageClauseElement` have no common `expression` (50).
 - `SyntaxKind`: 366 values differ, 16 names gone. `TypeFlags`: 64 values differ. `NodeFlags`: 28
@@ -73,10 +77,10 @@ Others: `preProcessFile` (2), `getPreEmitDiagnostics` (2), `parseJsonText`, `Jso
 - `Diagnostic` (33 uses): 7.1 gives `{ fileName, pos, end, code, category, text }`.
 - `SourceFile.parseDiagnostics` (an internal field, read in `src/compiler/ts/diagnostic.ts` and
   `src/compiler/ts/semicolons.ts`) does not exist. The parse errors need a `Program`.
-- `Symbol.declarations` holds `NodeHandle` values (`ts.declarationsOf`, `ts.valueDeclarationOf`).
+- `Symbol.declarations` holds `NodeHandle` values; `resolve()` gives the node.
 - `Program`, `Type`, `Signature`, `Symbol`: handles of the `API` process. Each checker call goes
   over stdio.
-- `factory`: a factory node cannot go to the checker.
+- A node of `typescript/ast/factory` cannot go to the checker.
 - `createScanner`: the first parameter `languageVersion` is gone.
 - `LanguageService` (16 uses): the 7.1 class has no quick info, definition, references, rename,
   signature help or classification.

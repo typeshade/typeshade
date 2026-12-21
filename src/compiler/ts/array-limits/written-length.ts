@@ -1,4 +1,6 @@
-import { ts } from '../api/index.js';
+import { SyntaxKind } from 'typescript/ast';
+import type { Node, SourceFile, TypeNode } from 'typescript/ast';
+import { isLiteralTypeNode, isNumericLiteral, isPrefixUnaryExpression } from 'typescript/ast/is';
 import { arrayT, type ShaderType } from '../../../core/ir/types.js';
 import { TS_CODES } from '../codes.js';
 import { makeDiagnostic, type TsCompilerDiagnostic } from '../diagnostic.js';
@@ -6,14 +8,14 @@ import { bytesSentence } from './limits.js';
 
 const MAX_WRITTEN_LENGTH = 2147483647;
 
-export function writtenLength(nNode: ts.TypeNode | undefined): number | undefined {
-  const literal = nNode && ts.isLiteralTypeNode(nNode) ? nNode.literal : undefined;
-  if (literal && ts.isNumericLiteral(literal)) return Number(literal.text);
+export function writtenLength(nNode: TypeNode | undefined): number | undefined {
+  const literal = nNode && isLiteralTypeNode(nNode) ? nNode.literal : undefined;
+  if (literal && isNumericLiteral(literal)) return Number(literal.text);
   if (
     literal &&
-    ts.isPrefixUnaryExpression(literal) &&
-    literal.operator === ts.SyntaxKind.MinusToken &&
-    ts.isNumericLiteral(literal.operand)
+    isPrefixUnaryExpression(literal) &&
+    literal.operator === SyntaxKind.MinusToken &&
+    isNumericLiteral(literal.operand)
   )
     return -Number(literal.operand.text);
   return undefined;
@@ -22,12 +24,12 @@ export function writtenLength(nNode: ts.TypeNode | undefined): number | undefine
 export function refuseArrayLength(
   n: number | undefined,
   elem: ShaderType | undefined,
-  nNode: ts.TypeNode | undefined,
-  typeNode: ts.TypeNode,
-  sourceFile: ts.SourceFile,
+  nNode: TypeNode | undefined,
+  typeNode: TypeNode,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[] | undefined,
 ): boolean {
-  const refuse = (node: ts.Node, message: string): true => {
+  const refuse = (node: Node, message: string): true => {
     diagnostics?.push(makeDiagnostic(sourceFile, node, message, TS_CODES.UNKNOWN_TYPE));
     return true;
   };

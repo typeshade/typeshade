@@ -1,4 +1,4 @@
-import type { ts } from '../../api/index.js';
+import type { Node } from 'typescript/ast';
 import type { MemberFunction } from './model.js';
 
 export interface ClassBody {
@@ -13,7 +13,7 @@ export interface ClassBody {
 }
 
 export interface MemberCollision {
-  readonly at: ts.Node;
+  readonly at: Node;
   readonly message: string;
   readonly fnName: string;
 }

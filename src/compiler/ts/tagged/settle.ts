@@ -1,4 +1,4 @@
-import type { ts } from '../api/index.js';
+import type { SourceFile } from 'typescript/ast';
 import { settleInference, settleLoweredStorageAccess } from '../storage-access.js';
 
 export { settleLoweredStorageAccess };
@@ -10,7 +10,7 @@ import { settleCells } from '../function-values/cells/registry.js';
 import { settleLiteralClasses } from '../object-classes/registry.js';
 
 export function settleAll(
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   result: Parameters<typeof settleInference>[1],
 ): boolean {
   const cellsChanged = settleCells(sourceFile);

@@ -1,6 +1,12 @@
 import { markInferredRead } from '../use-inference.js';
 import { peekingReads } from '../abstract-const.js';
-import { ts } from '../api/index.js';
+import { SyntaxKind } from 'typescript/ast';
+import type { Expression, Node, PropertyAccessExpression, SourceFile } from 'typescript/ast';
+import {
+  isClassLikeDeclaration,
+  isInterfaceDeclaration,
+  isPropertyAccessExpression,
+} from 'typescript/ast/is';
 import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { irNameOf, type LoweringScope } from '../context.js';
@@ -38,10 +44,10 @@ import type { AccessorTarget } from './class-access/accessor-target.js';
 import { superAccessorTarget } from './class-access/super-access.js';
 
 export function lowerAccessorRead(
-  node: ts.PropertyAccessExpression,
+  node: PropertyAccessExpression,
   struct: string,
   base: Expr | undefined,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined | 'none' {
@@ -125,15 +131,15 @@ function readsOnly(e: Expr): boolean {
 }
 
 export function lowerAccessorTarget(
-  left: ts.Expression,
+  left: Expression,
   reads: boolean,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): AccessorTarget | undefined | 'not-an-accessor' {
   const node = unparen(left);
-  if (!ts.isPropertyAccessExpression(node)) return 'not-an-accessor';
-  if (node.expression.kind === ts.SyntaxKind.SuperKeyword) {
+  if (!isPropertyAccessExpression(node)) return 'not-an-accessor';
+  if (node.expression.kind === SyntaxKind.SuperKeyword) {
     return superAccessorTarget(node, reads, sourceFile, scope, diagnostics);
   }
   const written = node.name.text;
@@ -271,8 +277,8 @@ export function finishAccessorWrite(
 
 export function refuseReadonlyWrite(
   target: Expr,
-  node: ts.Node,
-  sourceFile: ts.SourceFile,
+  node: Node,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): boolean {
@@ -282,9 +288,9 @@ export function refuseReadonlyWrite(
   const owner = scope.owner();
   const cf = owner === undefined ? undefined : classFunctionOf(owner);
   if (cf?.kind === 'ctor' && cf.node !== undefined && cf.node.parent === cls) return false;
-  const reason = ts.isClassLike(cls)
+  const reason = isClassLikeDeclaration(cls)
     ? `so only the constructor of "${classLabel(cls, target.base.type.name)}" may assign it`
-    : `and ${ts.isInterfaceDeclaration(cls) ? 'an interface' : 'an object type'} has no constructor that may assign it`;
+    : `and ${isInterfaceDeclaration(cls) ? 'an interface' : 'an object type'} has no constructor that may assign it`;
   pushDiag(
     diagnostics,
     sourceFile,
@@ -296,8 +302,8 @@ export function refuseReadonlyWrite(
 }
 
 export function lowerStaticFieldTarget(
-  node: ts.PropertyAccessExpression,
-  sourceFile: ts.SourceFile,
+  node: PropertyAccessExpression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
   into = false,

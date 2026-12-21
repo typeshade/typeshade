@@ -1,4 +1,4 @@
-import type { ts } from '../../api/index.js';
+import type { Decorator, Node, SourceFile } from 'typescript/ast';
 import { structT, type ShaderType } from '../../../../core/ir/types.js';
 import { attributeDecoratorsOf } from '../../attribute-types.js';
 import { checkBuiltinStage, checkBuiltinType, type BuiltinStage } from '../../builtin-check.js';
@@ -24,8 +24,8 @@ export function refuseF64EntryIo(
   type: ShaderType,
   what: string,
   place: F64IoPlace,
-  node: ts.Node,
-  sourceFile: ts.SourceFile,
+  node: Node,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): boolean {
   if (!containsF64Type(type)) return false;
@@ -68,9 +68,9 @@ export function isVertexPosition(ret: ShaderType): boolean {
 
 export function refuseVertexWithoutPosition(
   ret: ShaderType,
-  node: ts.Node,
+  node: Node,
   name: string,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
   structs: readonly CollectedStruct[],
   written?: ReturnBuiltin,
@@ -105,14 +105,14 @@ export function refuseVertexWithoutPosition(
   );
 }
 
-export function decoratorsOf(node: ts.Node): readonly ts.Decorator[] {
+export function decoratorsOf(node: Node): readonly Decorator[] {
   return attributeDecoratorsOf(node);
 }
 
 export function checkStructBuiltinFields(
   diagnostics: TsCompilerDiagnostic[],
-  sourceFile: ts.SourceFile,
-  node: ts.Node,
+  sourceFile: SourceFile,
+  node: Node,
   structName: string,
   structs: readonly CollectedStruct[],
   stage: BuiltinStage,

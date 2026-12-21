@@ -1,4 +1,32 @@
-import { ts } from '../../compiler/ts/api/index.js';
+import { NodeFlags, SyntaxKind } from 'typescript/ast';
+import type {
+  ClassElement,
+  ClassLikeDeclaration,
+  ModifierLike,
+  NewExpression,
+  Node,
+  PropertyAccessExpression,
+  TypeNode,
+  TypeReferenceNode,
+} from 'typescript/ast';
+import {
+  canHaveModifiers,
+  isCallExpression,
+  isClassElement,
+  isClassLikeDeclaration,
+  isConstructorDeclaration,
+  isDeleteExpression,
+  isIdentifier,
+  isNewExpression,
+  isParameterDeclaration,
+  isPrivateIdentifier,
+  isPropertyAccessExpression,
+  isTypeLiteralNode,
+  isTypeReferenceNode,
+  isVariableDeclaration,
+  isVariableDeclarationList,
+} from 'typescript/ast/is';
+import type { Checker, Type, TypeReference } from 'typescript/sync';
 import { attributeArgumentsOf, isAttributeType } from '../../compiler/ts/attribute-types.js';
 import { JS_ARRAY_METHODS } from '../../compiler/ts/lower/expression-prop/js-array-methods.js';
 import { TS_CODES } from '../../compiler/ts/codes.js';
@@ -11,28 +39,28 @@ import { ruleCodeOf } from './rule-code.js';
 import { CALL_CODES, MEMBER_CODES, DUPLICATE_CODES, UNIMPLEMENTED_CODES } from './code-sets.js';
 import { callOf } from './failed-calls.js';
 
-const modifiersOf = (member: ts.ClassElement): readonly ts.ModifierLike[] =>
-  (ts.canHaveModifiers(member) ? ts.getModifiers(member) : undefined) ?? [];
+const modifiersOf = (member: ClassElement): readonly ModifierLike[] =>
+  (canHaveModifiers(member) ? member.getModifiers() : undefined) ?? [];
 
 function memberAt(
   context: DiagnosticFilterContext,
   span: TypeshadeTextSpan,
-): ts.ClassElement | undefined {
-  let node: ts.Node | undefined = nodeAtPosition(context.sourceFile, span.start);
-  while (node !== undefined && !(ts.isClassElement(node) && ts.isClassLike(node.parent))) {
+): ClassElement | undefined {
+  let node: Node | undefined = nodeAtPosition(context.sourceFile, span.start);
+  while (node !== undefined && !(isClassElement(node) && isClassLikeDeclaration(node.parent))) {
     node = node.parent;
   }
   if (node === undefined) return undefined;
   const member = node;
-  const parts: readonly (ts.Node | undefined)[] = [member, member.name, ...modifiersOf(member)];
+  const parts: readonly (Node | undefined)[] = [member, member.name, ...modifiersOf(member)];
   return parts.some((p) => p?.getStart(context.sourceFile) === span.start) ? member : undefined;
 }
 
-function memberKey(member: ts.ClassElement): string | undefined {
-  const isStatic = modifiersOf(member).some((m) => m.kind === ts.SyntaxKind.StaticKeyword);
-  if (ts.isConstructorDeclaration(member)) return 'constructor';
+function memberKey(member: ClassElement): string | undefined {
+  const isStatic = modifiersOf(member).some((m) => m.kind === SyntaxKind.StaticKeyword);
+  if (isConstructorDeclaration(member)) return 'constructor';
   const name = member.name;
-  if (name === undefined || !(ts.isIdentifier(name) || ts.isPrivateIdentifier(name))) {
+  if (name === undefined || !(isIdentifier(name) || isPrivateIdentifier(name))) {
     return undefined;
   }
   return `${isStatic ? 'static ' : ''}${name.text}`;
@@ -40,18 +68,18 @@ function memberKey(member: ts.ClassElement): string | undefined {
 
 function extendsClass(
   context: DiagnosticFilterContext,
-  derived: ts.ClassLikeDeclaration,
-  base: ts.ClassLikeDeclaration,
+  derived: ClassLikeDeclaration,
+  base: ClassLikeDeclaration,
 ): boolean {
   const checker = context.checker;
   if (checker === undefined) return false;
-  const seen = new Set<ts.Type>();
-  const reaches = (type: ts.Type): boolean => {
+  const seen = new Set<Type>();
+  const reaches = (type: Type): boolean => {
     if (seen.has(type)) return false;
     seen.add(type);
     if (type.isIntersection()) return type.types.some(reaches);
     if (type.symbol?.declarations?.includes(base) === true) return true;
-    const target = (type as ts.TypeReference).target ?? type;
+    const target = (type as TypeReference).target ?? type;
     return target.isClassOrInterface() && checker.getBaseTypes(target).some(reaches);
   };
   const type = checker.getTypeAtLocation(derived);
@@ -84,12 +112,12 @@ function sameClassDeclaration(
     }
     const member = memberAt(context, error.span);
     if (member === undefined) return false;
-    if (!modifiersOf(member).some((m) => m.kind === ts.SyntaxKind.AbstractKeyword)) return false;
+    if (!modifiersOf(member).some((m) => m.kind === SyntaxKind.AbstractKeyword)) return false;
     const named = nodeAtPosition(context.sourceFile, diagnostic.span.start).parent;
     return (
       named !== undefined &&
-      ts.isClassLike(named) &&
-      ts.isClassLike(member.parent) &&
+      isClassLikeDeclaration(named) &&
+      isClassLikeDeclaration(member.parent) &&
       extendsClass(context, named, member.parent)
     );
   }
@@ -99,13 +127,13 @@ function sameClassDeclaration(
 function newCovering(
   context: DiagnosticFilterContext,
   span: TypeshadeTextSpan,
-): ts.NewExpression | undefined {
+): NewExpression | undefined {
   for (
-    let node: ts.Node | undefined = nodeAtPosition(context.sourceFile, span.start);
+    let node: Node | undefined = nodeAtPosition(context.sourceFile, span.start);
     node !== undefined && node.getStart(context.sourceFile) === span.start;
     node = node.parent
   ) {
-    if (ts.isNewExpression(node) && node.getEnd() === spanEnd(span)) return node;
+    if (isNewExpression(node) && node.getEnd() === spanEnd(span)) return node;
   }
   return undefined;
 }
@@ -123,12 +151,12 @@ export function sameMistakeSpans(
     const built = error.code === 'TS8022' ? newCovering(context, error.span) : undefined;
     if (built === undefined) return false;
     let target = unparenthesized(built.expression);
-    while (ts.isPropertyAccessExpression(target)) {
+    while (isPropertyAccessExpression(target)) {
       target = unparenthesized(target.expression);
     }
     const name = spanOfNode(target, context.sourceFile);
     return (
-      ts.isIdentifier(target) &&
+      isIdentifier(target) &&
       name.start === diagnostic.span.start &&
       name.length === diagnostic.span.length
     );
@@ -191,7 +219,7 @@ function sameParameterDefault(
 ): boolean {
   const name = nodeAtPosition(context.sourceFile, diagnostic.span.start);
   const parameter = name.parent;
-  if (!ts.isParameter(parameter) || parameter.initializer === undefined) return false;
+  if (!isParameterDeclaration(parameter) || parameter.initializer === undefined) return false;
   const whole = spanOfNode(parameter, context.sourceFile);
   return (
     whole.start === diagnostic.span.start &&
@@ -200,10 +228,7 @@ function sameParameterDefault(
   );
 }
 
-function isRefusedArrayMethod(
-  checker: ts.TypeChecker,
-  access: ts.PropertyAccessExpression,
-): boolean {
+function isRefusedArrayMethod(checker: Checker, access: PropertyAccessExpression): boolean {
   const receiver = checker.getTypeAtLocation(access.expression);
   return (
     JS_ARRAY_METHODS.has(access.name.text) &&
@@ -221,7 +246,7 @@ function sameRefusedArrayMethod(
   if (checker === undefined || diagnostic.uri !== error.uri) return false;
   const name = nodeAtPosition(context.sourceFile, diagnostic.span.start);
   const access = name.parent;
-  if (!ts.isIdentifier(name) || !ts.isPropertyAccessExpression(access) || access.name !== name) {
+  if (!isIdentifier(name) || !isPropertyAccessExpression(access) || access.name !== name) {
     return false;
   }
   const span = spanOfNode(access, context.sourceFile);
@@ -239,8 +264,8 @@ function sameDeleteMistake(
 ): boolean {
   if (diagnostic.uri !== error.uri) return false;
   const { sourceFile } = context;
-  let node: ts.Node | undefined = nodeAtPosition(sourceFile, diagnostic.span.start);
-  while (node !== undefined && !ts.isDeleteExpression(node)) node = node.parent;
+  let node: Node | undefined = nodeAtPosition(sourceFile, diagnostic.span.start);
+  while (node !== undefined && !isDeleteExpression(node)) node = node.parent;
   if (node === undefined) return false;
   const operand = spanOfNode(unparenthesized(node.expression), sourceFile);
   return (
@@ -262,11 +287,11 @@ function sameTypeArgumentMistake(
     return false;
   const { sourceFile } = context;
   for (
-    let node: ts.Node | undefined = nodeAtPosition(sourceFile, diagnostic.span.start);
+    let node: Node | undefined = nodeAtPosition(sourceFile, diagnostic.span.start);
     node !== undefined;
     node = node.parent
   ) {
-    if (!ts.isCallExpression(node) && !ts.isNewExpression(node)) continue;
+    if (!isCallExpression(node) && !isNewExpression(node)) continue;
     const types = node.typeArguments;
     if (types === undefined || types.length === 0) continue;
     if (
@@ -287,29 +312,29 @@ function sameModuleVariableMistake(
 ): boolean {
   if (diagnostic.uri !== error.uri) return false;
   const { sourceFile } = context;
-  const matches = (node: ts.Node, span: TypeshadeTextSpan): boolean => {
+  const matches = (node: Node, span: TypeshadeTextSpan): boolean => {
     const actual = spanOfNode(node, sourceFile);
     return actual.start === span.start && actual.length === span.length;
   };
   const name = nodeAtPosition(sourceFile, diagnostic.span.start);
-  if (!ts.isIdentifier(name) || !matches(name, diagnostic.span)) return false;
+  if (!isIdentifier(name) || !matches(name, diagnostic.span)) return false;
   const code = ruleCodeOf(diagnostic.code);
   const parent = name.parent;
-  if (ts.isTypeReferenceNode(parent) && parent.typeName === name) {
+  if (isTypeReferenceNode(parent) && parent.typeName === name) {
     const wrapper =
       (code === 2304 && name.text === 'perInvocation') ||
       (code === 2314 && name.text === 'workgroup' && !parent.typeArguments?.length);
     return wrapper && matches(parent, error.span);
   }
-  if (code !== 1155 || !ts.isVariableDeclaration(parent) || parent.name !== name) return false;
+  if (code !== 1155 || !isVariableDeclaration(parent) || parent.name !== name) return false;
   const type = parent.type;
   return (
-    ts.isVariableDeclarationList(parent.parent) &&
-    (parent.parent.flags & ts.NodeFlags.Const) !== 0 &&
+    isVariableDeclarationList(parent.parent) &&
+    (parent.parent.flags & NodeFlags.Const) !== 0 &&
     parent.initializer === undefined &&
     type !== undefined &&
-    ts.isTypeReferenceNode(type) &&
-    ts.isIdentifier(type.typeName) &&
+    isTypeReferenceNode(type) &&
+    isIdentifier(type.typeName) &&
     type.typeName.text === 'workgroup' &&
     matches(parent, error.span)
   );
@@ -324,7 +349,7 @@ function sameInvariantOptionMistake(
   const options = nodeAtPosition(context.sourceFile, diagnostic.span.start);
   const actual = spanOfNode(options, context.sourceFile);
   return (
-    ts.isTypeLiteralNode(options) &&
+    isTypeLiteralNode(options) &&
     actual.start === diagnostic.span.start &&
     actual.length === diagnostic.span.length &&
     options.members.some((member) => member.name?.getText(context.sourceFile) === 'invariant')
@@ -339,12 +364,12 @@ function sameUtilityOptionsMistake(
   if (diagnostic.uri !== error.uri) return false;
   const name = nodeAtPosition(context.sourceFile, diagnostic.span.start);
   const reference = name.parent;
-  if (!ts.isIdentifier(name) || !ts.isTypeReferenceNode(reference)) return false;
-  for (let at: ts.Node = reference; at.parent !== undefined; at = at.parent) {
+  if (!isIdentifier(name) || !isTypeReferenceNode(reference)) return false;
+  for (let at: Node = reference; at.parent !== undefined; at = at.parent) {
     const outer = at.parent;
     if (
-      isAttributeType(outer as ts.TypeNode) &&
-      attributeArgumentsOf(outer as ts.TypeReferenceNode).options === at
+      isAttributeType(outer as TypeNode) &&
+      attributeArgumentsOf(outer as TypeReferenceNode).options === at
     ) {
       const options = spanOfNode(at, context.sourceFile);
       return options.start === error.span.start && options.length === error.span.length;

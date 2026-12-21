@@ -1,8 +1,8 @@
-import type { ts } from '../api/index.js';
+import type { Node, SourceFile } from 'typescript/ast';
 import type { ShaderType } from '../../../core/ir/types.js';
 
 const resultCopies = new WeakMap<
-  ts.SourceFile,
+  SourceFile,
   {
     readonly decls: Map<number, { readonly name: string; readonly types: readonly ShaderType[] }>;
     readonly calls: Map<number, ShaderType | null>;
@@ -10,7 +10,7 @@ const resultCopies = new WeakMap<
   }
 >();
 
-function resultCopiesOf(sourceFile: ts.SourceFile) {
+function resultCopiesOf(sourceFile: SourceFile) {
   let table = resultCopies.get(sourceFile);
   if (table === undefined) {
     table = { decls: new Map(), calls: new Map(), params: new Map() };
@@ -20,8 +20,8 @@ function resultCopiesOf(sourceFile: ts.SourceFile) {
 }
 
 export function recordResultCopies(
-  sourceFile: ts.SourceFile,
-  name: ts.Node,
+  sourceFile: SourceFile,
+  name: Node,
   shown: string,
   types: readonly ShaderType[],
 ): void {
@@ -29,8 +29,8 @@ export function recordResultCopies(
 }
 
 export function recordCopyCall(
-  sourceFile: ts.SourceFile,
-  callee: ts.Node,
+  sourceFile: SourceFile,
+  callee: Node,
   type: ShaderType,
   params: readonly ShaderType[] = [],
 ): void {
@@ -43,8 +43,8 @@ export function recordCopyCall(
 }
 
 export function mapResultCopies(
-  linked: ts.SourceFile,
-  entry: ts.SourceFile,
+  linked: SourceFile,
+  entry: SourceFile,
   at: (offset: number) => number | undefined,
 ): void {
   const table = resultCopies.get(linked);
@@ -63,29 +63,29 @@ export function mapResultCopies(
   }
 }
 
-export function resetResultCopies(sourceFile: ts.SourceFile): void {
+export function resetResultCopies(sourceFile: SourceFile): void {
   resultCopies.delete(sourceFile);
 }
 
 export function copyCallParamsAt(
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   offset: number,
 ): readonly ShaderType[] | undefined {
   return resultCopies.get(sourceFile)?.params.get(offset);
 }
 
-export function hasResultCopies(sourceFile: ts.SourceFile): boolean {
+export function hasResultCopies(sourceFile: SourceFile): boolean {
   const table = resultCopies.get(sourceFile);
   return (table?.decls.size ?? 0) > 0 || (table?.calls.size ?? 0) > 0;
 }
 
 export function resultCopiesAt(
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   offset: number,
 ): { readonly name: string; readonly types: readonly ShaderType[] } | undefined {
   return resultCopies.get(sourceFile)?.decls.get(offset);
 }
 
-export function copyCallAt(sourceFile: ts.SourceFile, offset: number): ShaderType | undefined {
+export function copyCallAt(sourceFile: SourceFile, offset: number): ShaderType | undefined {
   return resultCopies.get(sourceFile)?.calls.get(offset) ?? undefined;
 }

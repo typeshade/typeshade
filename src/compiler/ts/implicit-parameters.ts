@@ -1,23 +1,35 @@
-import { ts } from './api/index.js';
+import { SyntaxKind } from 'typescript/ast';
+import type {
+  Expression,
+  Identifier,
+  ParameterDeclaration,
+  SignatureDeclaration,
+} from 'typescript/ast';
+import {
+  isIdentifier,
+  isNumericLiteral,
+  isParenthesizedExpression,
+  isPrefixUnaryExpression,
+} from 'typescript/ast/is';
 import { f32T, type ShaderType, typeKey } from '../../core/ir/types.js';
 import { decidedType, inCopy } from './use-inference.js';
 
-export const isImplicitParameter = (p: ts.ParameterDeclaration): boolean =>
-  ts.isIdentifier(p.name) &&
+export const isImplicitParameter = (p: ParameterDeclaration): boolean =>
+  isIdentifier(p.name) &&
   p.dotDotDotToken === undefined &&
   p.questionToken === undefined &&
-  (p.type === undefined || p.type.kind === ts.SyntaxKind.NumberKeyword);
+  (p.type === undefined || p.type.kind === SyntaxKind.NumberKeyword);
 
-export const implicitParameterName = (p: ts.ParameterDeclaration): string =>
-  `number ${(p.name as ts.Identifier).text}`;
+export const implicitParameterName = (p: ParameterDeclaration): string =>
+  `number ${(p.name as Identifier).text}`;
 
-export const implicitParameterNames = (node: ts.SignatureDeclaration): string[] =>
+export const implicitParameterNames = (node: SignatureDeclaration): string[] =>
   node.parameters.filter(isImplicitParameter).map(implicitParameterName);
 
-export function writesFlexibleNumber(arg: ts.Expression): boolean {
-  if (ts.isParenthesizedExpression(arg)) return writesFlexibleNumber(arg.expression);
-  if (ts.isPrefixUnaryExpression(arg)) return writesFlexibleNumber(arg.operand);
-  return ts.isNumericLiteral(arg) && /^\d+$/.test(arg.text);
+export function writesFlexibleNumber(arg: Expression): boolean {
+  if (isParenthesizedExpression(arg)) return writesFlexibleNumber(arg.expression);
+  if (isPrefixUnaryExpression(arg)) return writesFlexibleNumber(arg.operand);
+  return isNumericLiteral(arg) && /^\d+$/.test(arg.text);
 }
 
 export const openWidthName = (name: string): string => `open ${name}`;
@@ -27,8 +39,8 @@ const copyTags = new WeakMap<object, string>();
 export const copyTagOf = (bound: object): string | undefined => copyTags.get(bound);
 
 export function widthsOfImplicitParameters(
-  decl: ts.SignatureDeclaration,
-  args: readonly ts.Expression[],
+  decl: SignatureDeclaration,
+  args: readonly Expression[],
   argTypes: readonly (ShaderType | undefined)[],
   out: Map<string, ShaderType>,
 ): void {
@@ -67,6 +79,6 @@ export function widthsOfImplicitParameters(
   }
 }
 
-export const takesWidthCopies = (node: ts.SignatureDeclaration): boolean =>
+export const takesWidthCopies = (node: SignatureDeclaration): boolean =>
   implicitParameterNames(node).length > 0 &&
   node.parameters.every((p) => p.questionToken === undefined);

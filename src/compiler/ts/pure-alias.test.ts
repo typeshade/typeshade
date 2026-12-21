@@ -1,6 +1,5 @@
 // Verifies: Rule 3.9 (docs/language-design.md; traced in reqs/).
 import { describe, expect, it } from 'vitest';
-import { ts } from './api/index.js';
 import { compile } from './compile.js';
 import { linkProgram } from './link.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';

@@ -1,5 +1,12 @@
 import { logicalTypeKey as typeKey } from '../../optional.js';
-import { ts } from '../../api/index.js';
+import { SyntaxKind } from 'typescript/ast';
+import type {
+  CallExpression,
+  Expression,
+  PropertyAccessExpression,
+  SourceFile,
+} from 'typescript/ast';
+import { isIdentifier, isPropertyAccessExpression } from 'typescript/ast/is';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { authorTypeText, classOfStruct, irNameOf, type LoweringScope } from '../../context.js';
@@ -76,15 +83,15 @@ function abstractBuilderSentence(
   return undefined;
 }
 
-function flattenedOwner(expr: ts.Expression, scope: LoweringScope): string | undefined {
+function flattenedOwner(expr: Expression, scope: LoweringScope): string | undefined {
   const parts: string[] = [];
-  let node: ts.Expression = expr;
+  let node: Expression = expr;
   for (;;) {
-    if (ts.isIdentifier(node)) {
+    if (isIdentifier(node)) {
       parts.unshift(node.text);
       break;
     }
-    if (ts.isPropertyAccessExpression(node)) {
+    if (isPropertyAccessExpression(node)) {
       parts.unshift(node.name.text);
       node = node.expression;
       continue;
@@ -99,10 +106,10 @@ function flattenedOwner(expr: ts.Expression, scope: LoweringScope): string | und
 }
 
 function lowerSuperMethodCall(
-  node: ts.CallExpression,
-  callee: ts.PropertyAccessExpression,
+  node: CallExpression,
+  callee: PropertyAccessExpression,
   member: string,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
@@ -157,10 +164,10 @@ function lowerSuperMethodCall(
 }
 
 function lowerStaticSuperCall(
-  node: ts.CallExpression,
-  callee: ts.PropertyAccessExpression,
+  node: CallExpression,
+  callee: PropertyAccessExpression,
   member: string,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
@@ -187,20 +194,20 @@ function lowerStaticSuperCall(
 }
 
 export function lowerClassCall(
-  node: ts.CallExpression,
-  callee: ts.PropertyAccessExpression,
-  sourceFile: ts.SourceFile,
+  node: CallExpression,
+  callee: PropertyAccessExpression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
   seen: { recv?: Expr } = {},
 ): Expr | undefined | 'not-a-class-call' {
   const obj = callee.expression;
   const member = callee.name.text;
-  if (obj.kind === ts.SyntaxKind.SuperKeyword) {
+  if (obj.kind === SyntaxKind.SuperKeyword) {
     return lowerSuperMethodCall(node, callee, member, sourceFile, scope, diagnostics);
   }
   const staticThis =
-    unparen(obj).kind === ts.SyntaxKind.ThisKeyword && scope.resolve('this') === undefined
+    unparen(obj).kind === SyntaxKind.ThisKeyword && scope.resolve('this') === undefined
       ? scope.staticClass()
       : undefined;
   const owner = staticThis ?? flattenedOwner(obj, scope);

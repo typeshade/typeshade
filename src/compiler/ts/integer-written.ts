@@ -1,6 +1,6 @@
-import type { ts } from './api/index.js';
+import type { NumericLiteral } from 'typescript/ast';
 
-export function isIntegerWritten(node: ts.NumericLiteral): boolean {
+export function isIntegerWritten(node: NumericLiteral): boolean {
   const written = node.getText();
   return /^0[xXbBoO]/.test(written) || !/[.eE]/.test(written);
 }

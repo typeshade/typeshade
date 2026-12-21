@@ -1,5 +1,27 @@
 // Implements: Rule 8.23 (docs/language-design.md; traced in reqs/).
-import { ts } from '../../api/index.js';
+import { SyntaxKind } from 'typescript/ast';
+import type {
+  Block,
+  Expression,
+  FunctionDeclaration,
+  Identifier,
+  Node,
+  SourceFile,
+  Statement,
+  VariableDeclaration,
+} from 'typescript/ast';
+import {
+  isBinaryExpression,
+  isCallExpression,
+  isElementAccessExpression,
+  isFunctionDeclaration,
+  isFunctionLike,
+  isIdentifier,
+  isIterationStatement,
+  isParenthesizedExpression,
+  isPropertyAccessExpression,
+  isReturnStatement,
+} from 'typescript/ast/is';
 import type { Expr, FuncDecl } from '../../../../core/ir/nodes.js';
 import { typeEq, type ShaderType } from '../../../../core/ir/types.js';
 import { authorTypeText, type LoweringScope } from '../../context.js';
@@ -14,64 +36,64 @@ import { madeCandidateOf, madeLoweringOf, setMadeCandidate, setMadeLowering } fr
 import { refuseSharedStores } from './identity.js';
 
 export interface MadeAt {
-  readonly sourceFile: ts.SourceFile;
+  readonly sourceFile: SourceFile;
   readonly scope: LoweringScope;
   readonly diagnostics: TsCompilerDiagnostic[];
 }
 
-export function markMadeResult(fn: FuncDecl, decl: ts.VariableDeclaration): void {
+export function markMadeResult(fn: FuncDecl, decl: VariableDeclaration): void {
   (fn as { kernel?: boolean }).kernel = true;
   setMadeCandidate(fn, decl);
 }
 
 export function madeDeclarationAt(
-  form: ts.Expression,
+  form: Expression,
   scope: LoweringScope,
-): ts.VariableDeclaration | undefined {
+): VariableDeclaration | undefined {
   const decl = madeCandidateOf(scope.owner());
   if (decl?.initializer === undefined) return undefined;
   return unparenthesized(decl.initializer) === form ? decl : undefined;
 }
 
-export const say = (at: MadeAt, node: ts.Node, message: string): undefined => {
+export const say = (at: MadeAt, node: Node, message: string): undefined => {
   at.diagnostics.push(makeDiagnostic(at.sourceFile, node, message, TS_CODES.UNSUPPORTED));
   return undefined;
 };
 
-function storesOrLoops(st: ts.Statement): boolean {
+function storesOrLoops(st: Statement): boolean {
   let found = false;
-  const visit = (n: ts.Node): void => {
-    if (found || ts.isFunctionLike(n)) return;
-    if (ts.isIterationStatement(n, false)) found = true;
+  const visit = (n: Node): void => {
+    if (found || isFunctionLike(n)) return;
+    if (isIterationStatement(n, false)) found = true;
     if (
-      ts.isBinaryExpression(n) &&
-      n.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
-      n.operatorToken.kind <= ts.SyntaxKind.LastAssignment &&
-      ts.isElementAccessExpression(unparenthesized(n.left))
+      isBinaryExpression(n) &&
+      n.operatorToken.kind >= SyntaxKind.FirstAssignment &&
+      n.operatorToken.kind <= SyntaxKind.LastAssignment &&
+      isElementAccessExpression(unparenthesized(n.left))
     )
       found = true;
-    ts.forEachChild(n, visit);
+    n.forEachChild(visit);
   };
   visit(st);
   return found;
 }
 
-export type GrownUse = (use: ts.Expression, body: ts.Block) => 'fine' | 'refused' | 'other';
+export type GrownUse = (use: Expression, body: Block) => 'fine' | 'refused' | 'other';
 
 function refuseUses(
-  decl: ts.VariableDeclaration,
-  body: ts.Block,
+  decl: VariableDeclaration,
+  body: Block,
   fn: string,
   at: MadeAt,
   grown?: GrownUse,
 ): boolean {
-  const name = (decl.name as ts.Identifier).text;
+  const name = (decl.name as Identifier).text;
   let refused = false;
-  const visit = (n: ts.Node): void => {
+  const visit = (n: Node): void => {
     if (refused) return;
-    if (ts.isIdentifier(n) && n !== decl.name && n.text === name && declarationOf(n) === decl) {
-      let use: ts.Expression = n;
-      while (ts.isParenthesizedExpression(use.parent)) use = use.parent;
+    if (isIdentifier(n) && n !== decl.name && n.text === name && declarationOf(n) === decl) {
+      let use: Expression = n;
+      while (isParenthesizedExpression(use.parent)) use = use.parent;
       const p = use.parent;
       const own = grown?.(use, body);
       if (own === 'refused') {
@@ -80,12 +102,11 @@ function refuseUses(
       }
       const fine =
         own === 'fine' ||
-        (own === undefined && ts.isElementAccessExpression(p) && p.expression === use) ||
-        (ts.isPropertyAccessExpression(p) && p.expression === use && p.name.text === 'length') ||
-        ts.isReturnStatement(p);
+        (own === undefined && isElementAccessExpression(p) && p.expression === use) ||
+        (isPropertyAccessExpression(p) && p.expression === use && p.name.text === 'length') ||
+        isReturnStatement(p);
       if (!fine) {
-        const shown =
-          ts.isPropertyAccessExpression(p) && ts.isCallExpression(p.parent) ? p.parent : p;
+        const shown = isPropertyAccessExpression(p) && isCallExpression(p.parent) ? p.parent : p;
         say(
           at,
           shown,
@@ -99,9 +120,9 @@ function refuseUses(
         return;
       }
     }
-    if (ts.isReturnStatement(n) && n.expression !== undefined) {
+    if (isReturnStatement(n) && n.expression !== undefined) {
       const e = unparenthesized(n.expression);
-      if (!ts.isIdentifier(e) || declarationOf(e) !== decl) {
+      if (!isIdentifier(e) || declarationOf(e) !== decl) {
         say(
           at,
           n,
@@ -113,19 +134,19 @@ function refuseUses(
         return;
       }
     }
-    if (ts.isFunctionLike(n)) return;
-    ts.forEachChild(n, visit);
+    if (isFunctionLike(n)) return;
+    n.forEachChild(visit);
   };
-  ts.forEachChild(body, visit);
+  body.forEachChild(visit);
   return refused;
 }
 
-export function ownBody(at: MadeAt): ts.Block {
-  return (at.scope.ownerNode() as ts.FunctionDeclaration).body!;
+export function ownBody(at: MadeAt): Block {
+  return (at.scope.ownerNode() as FunctionDeclaration).body!;
 }
 
 export function refusedPlace(
-  decl: ts.VariableDeclaration,
+  decl: VariableDeclaration,
   stub: FuncDecl,
   fn: string,
   at: MadeAt,
@@ -133,8 +154,8 @@ export function refusedPlace(
 ): boolean {
   const statement = decl.parent.parent;
   const owner = at.scope.ownerNode();
-  const body = owner !== undefined && ts.isFunctionDeclaration(owner) ? owner.body : undefined;
-  const name = (decl.name as ts.Identifier).text;
+  const body = owner !== undefined && isFunctionDeclaration(owner) ? owner.body : undefined;
+  const name = (decl.name as Identifier).text;
   if (body === undefined || statement.parent !== body) {
     say(
       at,
@@ -153,7 +174,7 @@ export function refusedPlace(
     );
     return true;
   }
-  const before = body.statements.slice(0, body.statements.indexOf(statement as ts.Statement));
+  const before = body.statements.slice(0, body.statements.indexOf(statement as Statement));
   if (before.some(storesOrLoops)) {
     say(
       at,
@@ -166,7 +187,7 @@ export function refusedPlace(
   return refuseUses(decl, body, fn, at, grown);
 }
 
-function fillValue(arg: ts.Expression, want: ShaderType | undefined, at: MadeAt): Expr | undefined {
+function fillValue(arg: Expression, want: ShaderType | undefined, at: MadeAt): Expr | undefined {
   const lowered = at.scope.lower.expression(arg, at.sourceFile, at.scope, at.diagnostics, want);
   if (lowered === undefined) return undefined;
   return want === undefined || !isIntegerLiteralTree(arg)
@@ -175,12 +196,12 @@ function fillValue(arg: ts.Expression, want: ShaderType | undefined, at: MadeAt)
 }
 
 export function bindMade(
-  decl: ts.VariableDeclaration,
+  decl: VariableDeclaration,
   stub: FuncDecl,
   type: ShaderType,
   at: MadeAt,
 ): { readonly param: string; readonly ref: Expr } {
-  const name = (decl.name as ts.Identifier).text;
+  const name = (decl.name as Identifier).text;
   const earlier = madeLoweringOf(stub)?.param;
   const param = earlier ?? (at.scope.resolveIr(name) === undefined ? name : `${name}_made`);
   at.scope.push();
@@ -199,10 +220,10 @@ export function bindMade(
 }
 
 export function lowerMade(
-  decl: ts.VariableDeclaration,
-  form: ts.Expression,
-  length: ts.Expression | undefined,
-  fillArg: ts.Expression | undefined,
+  decl: VariableDeclaration,
+  form: Expression,
+  length: Expression | undefined,
+  fillArg: Expression | undefined,
   at: MadeAt,
 ): Expr {
   const stub = at.scope.owner()!;

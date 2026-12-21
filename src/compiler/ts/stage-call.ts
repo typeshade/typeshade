@@ -1,5 +1,50 @@
 // Implements: Rule 1.8, Rule 6.7, Rule 8.1 (docs/language-design.md; traced in reqs/).
-import { ts } from './api/index.js';
+import { NodeFlags, SyntaxKind } from 'typescript/ast';
+import type {
+  ArrowFunction,
+  Block,
+  CallExpression,
+  Decorator,
+  Expression,
+  FunctionDeclaration,
+  FunctionExpression,
+  Identifier,
+  Node,
+  ObjectLiteralElementLike,
+  SourceFile,
+  Statement,
+  TextRange,
+  VariableDeclaration,
+  VariableStatement,
+} from 'typescript/ast';
+import {
+  isArrayLiteralExpression,
+  isArrowFunction,
+  isBlock,
+  isCallExpression,
+  isClassDeclaration,
+  isDecorator,
+  isExportAssignment,
+  isExpressionStatement,
+  isFunctionDeclaration,
+  isFunctionExpression,
+  isIdentifier,
+  isImportDeclaration,
+  isModuleBlock,
+  isModuleDeclaration,
+  isNamespaceImport,
+  isObjectLiteralExpression,
+  isSourceFile,
+  isStringLiteral,
+  isVariableDeclaration,
+  isVariableStatement,
+} from 'typescript/ast/is';
+import {
+  createBlock,
+  createFunctionDeclaration,
+  createReturnStatement,
+} from 'typescript/ast/factory';
+import { withSourceRange } from './synthesized-range.js';
 import { TS_CODES } from './codes.js';
 import { makeDiagnostic } from './diagnostic.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
@@ -11,63 +56,61 @@ export const declaresEntry = (callee: StageCallee): boolean => callee !== 'workg
 
 export interface StageCall {
   readonly callee: StageCallee;
-  readonly call: ts.CallExpression;
-  readonly statement: ts.VariableStatement;
-  readonly declaration: ts.VariableDeclaration & { readonly name: ts.Identifier };
-  readonly fn: ts.FunctionExpression | ts.ArrowFunction;
-  readonly size?: ts.Expression | undefined;
-  readonly options?: ts.Expression | undefined;
+  readonly call: CallExpression;
+  readonly statement: VariableStatement;
+  readonly declaration: VariableDeclaration & { readonly name: Identifier };
+  readonly fn: FunctionExpression | ArrowFunction;
+  readonly size?: Expression | undefined;
+  readonly options?: Expression | undefined;
   readonly exported: boolean;
 }
 
 const isCallee = (name: string): name is StageCallee =>
   (STAGE_CALLEES as readonly string[]).includes(name);
 
-function fileDeclares(name: ts.Identifier): boolean {
-  const declares = (stmt: ts.Statement): boolean => {
-    if (ts.isFunctionDeclaration(stmt) || ts.isClassDeclaration(stmt))
+function fileDeclares(name: Identifier): boolean {
+  const declares = (stmt: Statement): boolean => {
+    if (isFunctionDeclaration(stmt) || isClassDeclaration(stmt))
       return stmt.name?.text === name.text;
-    if (ts.isVariableStatement(stmt))
+    if (isVariableStatement(stmt))
       return stmt.declarationList.declarations.some(
-        (d) =>
-          ts.isIdentifier(d.name) && d.name.text === name.text && d.initializer !== name.parent,
+        (d) => isIdentifier(d.name) && d.name.text === name.text && d.initializer !== name.parent,
       );
-    if (ts.isImportDeclaration(stmt)) {
+    if (isImportDeclaration(stmt)) {
       const clause = stmt.importClause;
       const named = clause?.namedBindings;
       return (
         clause?.name?.text === name.text ||
         (named !== undefined &&
-          (ts.isNamespaceImport(named)
+          (isNamespaceImport(named)
             ? named.name.text === name.text
             : named.elements.some((e) => e.name.text === name.text)))
       );
     }
     return false;
   };
-  for (let at: ts.Node | undefined = name.parent; at !== undefined; at = at.parent) {
-    if ((ts.isSourceFile(at) || ts.isModuleBlock(at)) && at.statements.some(declares)) return true;
+  for (let at: Node | undefined = name.parent; at !== undefined; at = at.parent) {
+    if ((isSourceFile(at) || isModuleBlock(at)) && at.statements.some(declares)) return true;
   }
   return false;
 }
 
-function partsOf(expr: ts.Expression):
+function partsOf(expr: Expression):
   | {
       callee: StageCallee;
-      call: ts.CallExpression;
-      fn: ts.FunctionExpression | ts.ArrowFunction;
-      size?: ts.Expression | undefined;
-      options?: ts.Expression | undefined;
+      call: CallExpression;
+      fn: FunctionExpression | ArrowFunction;
+      size?: Expression | undefined;
+      options?: Expression | undefined;
     }
   | undefined {
-  if (!ts.isCallExpression(expr) || !ts.isIdentifier(expr.expression)) return undefined;
+  if (!isCallExpression(expr) || !isIdentifier(expr.expression)) return undefined;
   const callee = expr.expression.text;
   if (!isCallee(callee) || fileDeclares(expr.expression)) return undefined;
   const sized = callee === 'compute' || callee === 'workgroup_size';
   const at = sized ? 1 : 0;
   const fn = expr.arguments[at];
-  if (fn === undefined || !(ts.isFunctionExpression(fn) || ts.isArrowFunction(fn)))
-    return undefined;
+  if (fn === undefined || !(isFunctionExpression(fn) || isArrowFunction(fn))) return undefined;
   return {
     callee,
     call: expr,
@@ -77,19 +120,19 @@ function partsOf(expr: ts.Expression):
   };
 }
 
-export function isStageCall(expr: ts.Expression): boolean {
+export function isStageCall(expr: Expression): boolean {
   return partsOf(expr) !== undefined;
 }
 
-export function stageCallOf(stmt: ts.Statement): StageCall | undefined {
-  if (!ts.isVariableStatement(stmt)) return undefined;
+export function stageCallOf(stmt: Statement): StageCall | undefined {
+  if (!isVariableStatement(stmt)) return undefined;
   const list = stmt.declarationList;
-  if ((list.flags & ts.NodeFlags.Const) === 0 || list.declarations.length !== 1) return undefined;
+  if ((list.flags & NodeFlags.Const) === 0 || list.declarations.length !== 1) return undefined;
   const declaration = list.declarations[0]!;
-  if (!ts.isIdentifier(declaration.name) || declaration.initializer === undefined) return undefined;
+  if (!isIdentifier(declaration.name) || declaration.initializer === undefined) return undefined;
   const parts = partsOf(declaration.initializer);
   if (parts === undefined) return undefined;
-  const exported = stmt.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword) === true;
+  const exported = stmt.modifiers?.some((m) => m.kind === SyntaxKind.ExportKeyword) === true;
   return {
     ...parts,
     statement: stmt,
@@ -98,38 +141,37 @@ export function stageCallOf(stmt: ts.Statement): StageCall | undefined {
   };
 }
 
-const declarations = new WeakMap<ts.VariableStatement, ts.FunctionDeclaration>();
-const calls = new WeakMap<ts.FunctionDeclaration, StageCall>();
-const byFunction = new WeakMap<ts.Node, ts.FunctionDeclaration>();
+const declarations = new WeakMap<VariableStatement, FunctionDeclaration>();
+const calls = new WeakMap<FunctionDeclaration, StageCall>();
+const byFunction = new WeakMap<Node, FunctionDeclaration>();
 
-function place<T extends ts.Node>(node: T, range: ts.TextRange, parent: ts.Node): T {
-  ts.setTextRange(node, range);
-  (node as { parent: ts.Node }).parent = parent;
+function place<T extends Node>(node: T, range: TextRange, parent: Node): T {
+  withSourceRange(node, range);
+  (node as { parent: Node }).parent = parent;
   return node;
 }
 
-export function stageDeclarationOf(sc: StageCall): ts.FunctionDeclaration {
+export function stageDeclarationOf(sc: StageCall): FunctionDeclaration {
   const known = declarations.get(sc.statement);
   if (known !== undefined) return known;
-  const f = ts.factory;
   const modifiers = sc.exported
     ? [
         place(
-          f.createModifier(ts.SyntaxKind.ExportKeyword),
+          ts.factory.createModifier(SyntaxKind.ExportKeyword),
           sc.statement.modifiers![0]!,
           sc.statement,
         ),
       ]
     : undefined;
-  let body: ts.Block;
-  if (ts.isBlock(sc.fn.body)) body = sc.fn.body;
+  let body: Block;
+  if (isBlock(sc.fn.body)) body = sc.fn.body;
   else {
     const expr = sc.fn.body;
-    const ret = f.createReturnStatement(expr);
-    body = f.createBlock([ret], true);
+    const ret = createReturnStatement(expr);
+    body = createBlock([ret], true);
     place(ret, expr, body);
   }
-  const decl = f.createFunctionDeclaration(
+  const decl = createFunctionDeclaration(
     modifiers,
     sc.fn.asteriskToken,
     sc.declaration.name,
@@ -139,29 +181,29 @@ export function stageDeclarationOf(sc: StageCall): ts.FunctionDeclaration {
     body,
   );
   place(decl, sc.statement, sc.statement.parent);
-  if (!ts.isBlock(sc.fn.body)) place(body, sc.fn.body, decl);
+  if (!isBlock(sc.fn.body)) place(body, sc.fn.body, decl);
   declarations.set(sc.statement, decl);
   calls.set(decl, sc);
   byFunction.set(sc.fn, decl);
   return decl;
 }
 
-export function stageDeclarationOfFunction(fn: ts.Node): ts.FunctionDeclaration | undefined {
+export function stageDeclarationOfFunction(fn: Node): FunctionDeclaration | undefined {
   return byFunction.get(fn);
 }
 
-export function stageCallOfDeclaration(decl: ts.Node): StageCall | undefined {
-  return ts.isFunctionDeclaration(decl) ? calls.get(decl) : undefined;
+export function stageCallOfDeclaration(decl: Node): StageCall | undefined {
+  return isFunctionDeclaration(decl) ? calls.get(decl) : undefined;
 }
 
-function attributeOf(callee: StageCallee, size: ts.Expression | undefined, sf: ts.SourceFile) {
+function attributeOf(callee: StageCallee, size: Expression | undefined, sf: SourceFile) {
   return `@${callee}${size === undefined ? '' : `(${size.getText(sf)})`}`;
 }
 
-function optionsSentence(options: ts.Expression, sf: ts.SourceFile): string {
-  const props = ts.isObjectLiteralExpression(options) ? options.properties : [];
-  const key = (p: ts.ObjectLiteralElementLike): string | undefined =>
-    p.name !== undefined && (ts.isIdentifier(p.name) || ts.isStringLiteral(p.name))
+function optionsSentence(options: Expression, sf: SourceFile): string {
+  const props = isObjectLiteralExpression(options) ? options.properties : [];
+  const key = (p: ObjectLiteralElementLike): string | undefined =>
+    p.name !== undefined && (isIdentifier(p.name) || isStringLiteral(p.name))
       ? p.name.text
       : undefined;
   const written = props.some((p) => key(p) === 'diagnostic')
@@ -173,13 +215,13 @@ function optionsSentence(options: ts.Expression, sf: ts.SourceFile): string {
 function stageCallRefusal(
   call: {
     readonly callee: StageCallee;
-    readonly size?: ts.Expression | undefined;
-    readonly options?: ts.Expression | undefined;
+    readonly size?: Expression | undefined;
+    readonly options?: Expression | undefined;
   },
   name: string,
   exported: boolean,
   migrates: boolean,
-  sf: ts.SourceFile,
+  sf: SourceFile,
 ): string {
   const subject = call.callee === 'workgroup_size' ? `a kernel's size` : 'a stage';
   const written = `${attributeOf(call.callee, call.size, sf)} ${exported ? 'export ' : ''}function ${name}(…)`;
@@ -194,22 +236,21 @@ function stageCallRefusal(
 export const defaultEntryRefusal = (name: string | undefined): string =>
   `an entry takes its declaration's name; write "export function ${name ?? 'k'}"`;
 
-export function stageCallRefusalAt(callee: ts.Identifier, sf: ts.SourceFile): string | undefined {
+export function stageCallRefusalAt(callee: Identifier, sf: SourceFile): string | undefined {
   const call = callee.parent;
-  if (!isCallee(callee.text) || !ts.isCallExpression(call) || call.expression !== callee)
+  if (!isCallee(callee.text) || !isCallExpression(call) || call.expression !== callee)
     return undefined;
   const parts = partsOf(call);
   const sized = callee.text === 'compute' || callee.text === 'workgroup_size';
   const first = call.arguments[0];
   const size =
     parts?.size ??
-    (sized && first !== undefined && ts.isArrayLiteralExpression(first) ? first : undefined);
+    (sized && first !== undefined && isArrayLiteralExpression(first) ? first : undefined);
   const holder = call.parent;
   const own =
-    parts !== undefined && ts.isFunctionExpression(parts.fn) ? parts.fn.name?.text : undefined;
+    parts !== undefined && isFunctionExpression(parts.fn) ? parts.fn.name?.text : undefined;
   const name =
-    own ??
-    (ts.isVariableDeclaration(holder) && ts.isIdentifier(holder.name) ? holder.name.text : 'f');
+    own ?? (isVariableDeclaration(holder) && isIdentifier(holder.name) ? holder.name.text : 'f');
   return stageCallRefusal(
     { callee: callee.text, size, options: parts?.options },
     name,
@@ -219,20 +260,20 @@ export function stageCallRefusalAt(callee: ts.Identifier, sf: ts.SourceFile): st
   );
 }
 
-const stageAttribute = (d: ts.Decorator): boolean => {
-  const e = ts.isCallExpression(d.expression) ? d.expression.expression : d.expression;
-  return ts.isIdentifier(e) && isCallee(e.text) && declaresEntry(e.text);
+const stageAttribute = (d: Decorator): boolean => {
+  const e = isCallExpression(d.expression) ? d.expression.expression : d.expression;
+  return isIdentifier(e) && isCallee(e.text) && declaresEntry(e.text);
 };
 
-export function refuseStageCalls(sf: ts.SourceFile, diagnostics: TsCompilerDiagnostic[]): void {
-  const refuse = (at: ts.Node, message: string): void =>
+export function refuseStageCalls(sf: SourceFile, diagnostics: TsCompilerDiagnostic[]): void {
+  const refuse = (at: Node, message: string): void =>
     void diagnostics.push(makeDiagnostic(sf, at, message, TS_CODES.ATTRIBUTE_NAME));
-  const visit = (statements: readonly ts.Statement[], top: boolean): void => {
+  const visit = (statements: readonly Statement[], top: boolean): void => {
     for (const stmt of statements) {
-      if (ts.isModuleDeclaration(stmt)) {
+      if (isModuleDeclaration(stmt)) {
         let body = stmt.body;
-        while (body !== undefined && ts.isModuleDeclaration(body)) body = body.body;
-        if (body !== undefined && ts.isModuleBlock(body)) visit(body.statements, false);
+        while (body !== undefined && isModuleDeclaration(body)) body = body.body;
+        if (body !== undefined && isModuleBlock(body)) visit(body.statements, false);
         continue;
       }
       const sc = stageCallOf(stmt);
@@ -241,10 +282,10 @@ export function refuseStageCalls(sf: ts.SourceFile, diagnostics: TsCompilerDiagn
         refuse(sc.call.expression, stageCallRefusal(sc, name, sc.exported, true, sf));
         continue;
       }
-      if (ts.isVariableStatement(stmt) && (stmt.declarationList.flags & ts.NodeFlags.Const) !== 0) {
+      if (isVariableStatement(stmt) && (stmt.declarationList.flags & NodeFlags.Const) !== 0) {
         for (const d of stmt.declarationList.declarations) {
           if (d.initializer === undefined || !isStageCall(d.initializer)) continue;
-          const callee = (d.initializer as ts.CallExpression).expression as ts.Identifier;
+          const callee = (d.initializer as CallExpression).expression as Identifier;
           refuse(callee, stageCallRefusalAt(callee, sf)!);
         }
         continue;
@@ -255,10 +296,10 @@ export function refuseStageCalls(sf: ts.SourceFile, diagnostics: TsCompilerDiagn
         continue;
       }
       if (
-        ts.isFunctionDeclaration(stmt) &&
-        (stmt.modifiers?.filter(ts.isDecorator).some(stageAttribute) ?? false)
+        isFunctionDeclaration(stmt) &&
+        (stmt.modifiers?.filter(isDecorator).some(stageAttribute) ?? false)
       ) {
-        const keyword = stmt.modifiers?.find((m) => m.kind === ts.SyntaxKind.DefaultKeyword);
+        const keyword = stmt.modifiers?.find((m) => m.kind === SyntaxKind.DefaultKeyword);
         if (keyword !== undefined) refuse(keyword, defaultEntryRefusal(stmt.name?.text));
       }
     }
@@ -266,12 +307,12 @@ export function refuseStageCalls(sf: ts.SourceFile, diagnostics: TsCompilerDiagn
   visit(sf.statements, true);
 }
 
-export function looseStageCallOf(stmt: ts.Statement): ts.Identifier | undefined {
+export function looseStageCallOf(stmt: Statement): Identifier | undefined {
   const expr =
-    ts.isExpressionStatement(stmt) || (ts.isExportAssignment(stmt) && stmt.isExportEquals !== true)
+    isExpressionStatement(stmt) || (isExportAssignment(stmt) && stmt.isExportEquals !== true)
       ? stmt.expression
       : undefined;
   return expr !== undefined && partsOf(expr) !== undefined
-    ? ((expr as ts.CallExpression).expression as ts.Identifier)
+    ? ((expr as CallExpression).expression as Identifier)
     : undefined;
 }

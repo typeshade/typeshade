@@ -1,6 +1,12 @@
 // Implements: Rule 7.10 (docs/language-design.md; traced in reqs/).
 
-import { ts } from '../api/index.js';
+import { SyntaxKind } from 'typescript/ast';
+import type { Expression, ObjectLiteralExpression } from 'typescript/ast';
+import {
+  isNumericLiteral,
+  isPropertyAssignment,
+  isShorthandPropertyAssignment,
+} from 'typescript/ast/is';
 import type { Expr, StructDecl } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { typeKey, u32T } from '../../../core/ir/types.js';
@@ -13,13 +19,13 @@ const memberKeyed = (members: readonly ShaderType[], key: string): ShaderType | 
 
 export function literalMemberOf(
   union: ShaderType | undefined,
-  node: ts.Expression,
+  node: Expression,
 ): ShaderType | undefined {
   const members = unionMembers(union);
   if (members === undefined) return undefined;
-  if (node.kind === ts.SyntaxKind.TrueKeyword || node.kind === ts.SyntaxKind.FalseKeyword)
+  if (node.kind === SyntaxKind.TrueKeyword || node.kind === SyntaxKind.FalseKeyword)
     return memberKeyed(members, 'bool');
-  if (!ts.isNumericLiteral(node)) return undefined;
+  if (!isNumericLiteral(node)) return undefined;
   const float = memberKeyed(members, 'f32');
   if (!isIntegerWritten(node)) return float;
   return memberKeyed(members, 'i32') ?? memberKeyed(members, 'u32') ?? float;
@@ -52,13 +58,13 @@ export function withUnionTag(
 
 export function literalStructMemberOf(
   union: ShaderType | undefined,
-  node: ts.ObjectLiteralExpression,
+  node: ObjectLiteralExpression,
   structs: (name: string) => StructDecl | undefined,
 ): ShaderType | undefined {
   const members = unionMembers(union);
   if (members === undefined) return undefined;
   const written = node.properties.map((p) =>
-    ts.isPropertyAssignment(p) || ts.isShorthandPropertyAssignment(p) ? p.name.getText() : '',
+    isPropertyAssignment(p) || isShorthandPropertyAssignment(p) ? p.name.getText() : '',
   );
   const fits = members.filter(
     (m) =>

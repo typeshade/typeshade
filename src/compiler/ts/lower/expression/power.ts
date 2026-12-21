@@ -1,4 +1,4 @@
-import type { ts } from '../../api/index.js';
+import type { BinaryExpression, SourceFile } from 'typescript/ast';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import { authorTypeText } from '../../context.js';
@@ -10,8 +10,8 @@ import { isFloatPowOperand } from './operand-shapes.js';
 export function lowerPower(
   left: Expr,
   right: Expr,
-  node: ts.BinaryExpression,
-  sourceFile: ts.SourceFile,
+  node: BinaryExpression,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
   if (typeKey(left.type) !== typeKey(right.type)) {

@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { ts } from '../compiler/ts/api/index.js';
+import { ScriptKind } from 'typescript/ast';
+import type { SourceFile } from 'typescript/ast';
+import { isIdentifier } from 'typescript/ast/is';
+import { parseSourceFile } from '../compiler/ts/program/source-file.js';
 import {
   clampPosition,
   clampSpan,
@@ -15,8 +18,8 @@ import {
 const LF = 'ab\ncde\n\nf';
 const CRLF = 'ab\r\ncde\r\n\r\nf';
 
-function parse(text: string): ts.SourceFile {
-  return ts.createSourceFile('a.ts', text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+function parse(text: string): SourceFile {
+  return parseSourceFile('a.ts', text, ScriptKind.TS);
 }
 
 describe('clampPosition', () => {
@@ -107,7 +110,7 @@ describe('touchingNodeAtPosition at the end of a name', () => {
     for (const name of ['kk', 'foo']) {
       const end = SOURCE.indexOf(name) + name.length;
       const node = touchingNodeAtPosition(file, end);
-      expect(ts.isIdentifier(node) && node.text).toBe(name);
+      expect(isIdentifier(node) && node.text).toBe(name);
     }
   });
 
@@ -125,6 +128,6 @@ describe('touchingNodeAtPosition at the end of a name', () => {
   it('never answers for a name from a position inside the name that follows it', () => {
     const file = parse('a.bc');
     const node = touchingNodeAtPosition(file, 3);
-    expect(ts.isIdentifier(node) && node.text).toBe('bc');
+    expect(isIdentifier(node) && node.text).toBe('bc');
   });
 });

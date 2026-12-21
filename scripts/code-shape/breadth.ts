@@ -1,12 +1,12 @@
 import { areaOf, areasNest } from './areas.js';
 import { importEdges } from './imports.js';
 import type { Finding, ShapeContext, Signal } from './types.js';
-import type { ts } from '../../src/compiler/ts/api/index.js';
+import type { SourceFile } from 'typescript/ast';
 
 export const BREADTH_REPORT_FROM = 4;
 
 export interface Breadth {
-  file: ts.SourceFile;
+  file: SourceFile;
   valueAreas: string[];
   typeAreas: string[];
   modules: string[];

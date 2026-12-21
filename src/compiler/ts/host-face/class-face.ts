@@ -1,4 +1,5 @@
-import { ts } from '../api/index.js';
+import type { ClassDeclaration } from 'typescript/ast';
+import { isConstructorDeclaration } from 'typescript/ast/is';
 import type { ClassLayouts } from '../../../core/class-layouts.js';
 import { zeroOf } from '../../../core/cpu-runtime.js';
 import type { Layout } from '../../../core/host-entry.js';
@@ -20,7 +21,7 @@ import { classChain, memberCall, classMembers } from './class-members.js';
 
 export function classFace(
   name: string,
-  decl: ts.ClassDeclaration,
+  decl: ClassDeclaration,
   struct: CollectedStruct,
   c: FaceCtx,
 ): FaceExport {
@@ -59,7 +60,7 @@ export function classFace(
   let ctor: ClassExport['ctor'];
   if (!abstract) {
     const written = classChain(decl)
-      .flatMap((k) => k.members.filter(ts.isConstructorDeclaration))
+      .flatMap((k) => k.members.filter(isConstructorDeclaration))
       .find((k) => k.body !== undefined);
     const fn = ctorFnName(local);
     ctor =

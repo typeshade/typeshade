@@ -21,7 +21,10 @@
 // argument a storage binding of its own the call names bare (`atomicAdd(w3_a0, a1)`), and a
 // row that returns nothing is called as a statement. A family whose rows take other types (a
 // texture, a matrix) extends `row-types.ts` when it lands.
-import { ts } from '../compiler/ts/api/index.js';
+import type { Node } from 'typescript/ast';
+import { isCallExpression } from 'typescript/ast/is';
+import { TypeFlags } from 'typescript/sync';
+import type { Checker, Type, TypeReference } from 'typescript/sync';
 import { compileTsSource } from '../compiler/ts/source-file.js';
 import type { ShaderType } from '../core/ir/types.js';
 import { TypeshadeHost } from '../language-service/host.js';
@@ -223,16 +226,16 @@ export function compilerReadings(instances: readonly Instance[]): HalfReading[] 
 
 /** The spelling of TypeScript's type for a call, by the brand keys the ambient library
  *  declares: `[f32Tag]` and its siblings for a scalar, `[vecTag]` for a vector. */
-function spellChecked(checker: ts.TypeChecker, t: ts.Type): string {
-  if (t.flags & ts.TypeFlags.Any) return 'any';
-  if (t.flags & ts.TypeFlags.Void) return 'void';
+function spellChecked(checker: Checker, t: Type): string {
+  if (t.flags & TypeFlags.Any) return 'any';
+  if (t.flags & TypeFlags.Void) return 'void';
   // The compare-exchange's result, which the ambient library spells as its two fields.
   const oldValue = t.getProperty('old_value');
   if (oldValue !== undefined && t.getProperty('exchanged') !== undefined) {
     return `__atomic_compare_exchange_result<${spellChecked(checker, checker.getTypeOfSymbol(oldValue))}>`;
   }
-  if (t.flags & ts.TypeFlags.BooleanLike) return 'bool';
-  const literal = (x: ts.Type): string =>
+  if (t.flags & TypeFlags.BooleanLike) return 'bool';
+  const literal = (x: Type): string =>
     x.isStringLiteral() || x.isNumberLiteral() ? String(x.value) : checker.typeToString(x);
   for (const p of checker.getPropertiesOfType(t)) {
     const tag = /^__@(\w+)Tag@/.exec(p.escapedName as string)?.[1];
@@ -240,13 +243,13 @@ function spellChecked(checker: ts.TypeChecker, t: ts.Type): string {
     if (tag === 'vec') {
       const value = checker.getNonNullableType(checker.getTypeOfSymbol(p));
       const args = checker.isTupleType(value)
-        ? checker.getTypeArguments(value as ts.TypeReference)
+        ? checker.getTypeArguments(value as TypeReference)
         : [];
       return args.length === 2 ? `vec${literal(args[1]!)}<${literal(args[0]!)}>` : '#vec';
     }
     return tag;
   }
-  if (t.flags & ts.TypeFlags.NumberLike) return 'number';
+  if (t.flags & TypeFlags.NumberLike) return 'number';
   return checker.typeToString(t);
 }
 
@@ -283,11 +286,11 @@ export function editorReadings(instances: readonly Instance[], ambientLib: strin
     const callAt = start + w.text.indexOf(w.call);
     const from = projection.toProjected(callAt);
     const to = projection.toProjected(callAt + w.call.length);
-    let node: ts.Node | undefined;
-    const visit = (n: ts.Node): void => {
+    let node: Node | undefined;
+    const visit = (n: Node): void => {
       if (n.getStart(sf) > from || n.getEnd() < to) return;
-      if (ts.isCallExpression(n) && n.getStart(sf) === from && n.getEnd() === to) node = n;
-      ts.forEachChild(n, visit);
+      if (isCallExpression(n) && n.getStart(sf) === from && n.getEnd() === to) node = n;
+      n.forEachChild(visit);
     };
     visit(sf);
     const errors = errorsAt.filter((e) => e.at >= start && e.at < offset).map((e) => e.text);
@@ -361,10 +364,10 @@ export function readCall(
   const projection = host.projectionOf(uri)!;
   const from = projection.toProjected(at);
   const to = projection.toProjected(at + call.length);
-  let node: ts.Node | undefined;
-  const visit = (n: ts.Node): void => {
-    if (ts.isCallExpression(n) && n.getStart(sf) === from && n.getEnd() === to) node = n;
-    ts.forEachChild(n, visit);
+  let node: Node | undefined;
+  const visit = (n: Node): void => {
+    if (isCallExpression(n) && n.getStart(sf) === from && n.getEnd() === to) node = n;
+    n.forEachChild(visit);
   };
   visit(sf);
   return {

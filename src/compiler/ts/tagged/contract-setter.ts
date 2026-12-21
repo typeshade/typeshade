@@ -1,4 +1,4 @@
-import type { ts } from '../api/index.js';
+import type { PropertyAccessExpression, SourceFile } from 'typescript/ast';
 import type { FuncDecl } from '../../../core/ir/nodes.js';
 import { boolT, structT, voidT } from '../../../core/ir/types.js';
 import type { LoweringScope } from '../context.js';
@@ -12,10 +12,10 @@ import { dispatchDecl } from './dispatch.js';
 import { hierarchyOf } from './hierarchy.js';
 
 export function contractSetterTarget(
-  node: ts.PropertyAccessExpression,
+  node: PropertyAccessExpression,
   struct: string,
   reads: boolean,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): AccessorTarget | undefined | 'not-an-accessor' {

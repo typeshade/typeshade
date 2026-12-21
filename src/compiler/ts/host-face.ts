@@ -5,7 +5,19 @@
 // Rule 6.1, Rule 8.22, Rule 8.23, Rule 8.24 and Rule 11.10 (docs/language-design.md) name this file;
 // the reqs/ items of these rules read these keywords in it.
 
-import { ts } from './api/index.js';
+import type { Identifier, VariableDeclaration } from 'typescript/ast';
+import {
+  isArrowFunction,
+  isClassDeclaration,
+  isEnumDeclaration,
+  isFunctionDeclaration,
+  isFunctionExpression,
+  isIdentifier,
+  isInterfaceDeclaration,
+  isModuleDeclaration,
+  isTypeAliasDeclaration,
+  isVariableDeclaration,
+} from 'typescript/ast/is';
 import { emitModule } from '../../core/backends/wgsl.js';
 import { generateModuleJs } from '../../core/cpu-codegen.js';
 import { zeroOf } from '../../core/cpu-runtime.js';
@@ -677,16 +689,14 @@ function faceOf(ref: ExportRef, c: FaceCtx): FaceExport | BindingRef {
   const { name, decl } = ref;
   if (decl === undefined) return never(name, ref.missing ?? REASON.unknown);
 
-  const init = ts.isVariableDeclaration(decl) ? decl.initializer : undefined;
-  const fnNode = ts.isFunctionDeclaration(decl)
+  const init = isVariableDeclaration(decl) ? decl.initializer : undefined;
+  const fnNode = isFunctionDeclaration(decl)
     ? decl
-    : init !== undefined && (ts.isArrowFunction(init) || ts.isFunctionExpression(init))
+    : init !== undefined && (isArrowFunction(init) || isFunctionExpression(init))
       ? init
       : undefined;
   if (fnNode !== undefined) {
-    const nameNode = ts.isFunctionDeclaration(decl)
-      ? decl.name!
-      : (decl as ts.VariableDeclaration).name;
+    const nameNode = isFunctionDeclaration(decl) ? decl.name! : (decl as VariableDeclaration).name;
     if (fnNode.typeParameters !== undefined && fnNode.typeParameters.length > 0)
       return never(name, REASON.generic);
     if (fnNode.parameters.some((p) => isFunctionType(p.type, c.sf)))
@@ -718,8 +728,8 @@ function faceOf(ref: ExportRef, c: FaceCtx): FaceExport | BindingRef {
     return withFill({ kind: 'function', name, fn: f.name, params, result }, f);
   }
 
-  if (ts.isVariableDeclaration(decl)) {
-    const local = (decl.name as ts.Identifier).text;
+  if (isVariableDeclaration(decl)) {
+    const local = (decl.name as Identifier).text;
     if (c.bindingNames.has(local)) return { kind: 'binding', name, binding: local };
     if (c.overrideNames.has(local)) return never(name, REASON.override);
     if (c.privateNames.has(local)) return never(name, REASON.moduleVar);
@@ -730,10 +740,10 @@ function faceOf(ref: ExportRef, c: FaceCtx): FaceExport | BindingRef {
     return { kind: 'const', name, const: local, type: t };
   }
 
-  if (ts.isEnumDeclaration(decl)) {
+  if (isEnumDeclaration(decl)) {
     const members: [string, number][] = [];
     for (const mem of decl.members) {
-      if (!ts.isIdentifier(mem.name)) return never(name, REASON.unknown);
+      if (!isIdentifier(mem.name)) return never(name, REASON.unknown);
       const k = c.constsByName.get(staticConstName(decl.name.text, mem.name.text));
       if (k === undefined || typeof k.cpuValue !== 'number') return never(name, REASON.unknown);
       members.push([mem.name.text, k.cpuValue]);
@@ -741,16 +751,12 @@ function faceOf(ref: ExportRef, c: FaceCtx): FaceExport | BindingRef {
     return { kind: 'enum', name, members };
   }
 
-  if (
-    ts.isClassDeclaration(decl) ||
-    ts.isInterfaceDeclaration(decl) ||
-    ts.isTypeAliasDeclaration(decl)
-  ) {
-    const typeOnly = ts.isClassDeclaration(decl) ? undefined : (true as const);
+  if (isClassDeclaration(decl) || isInterfaceDeclaration(decl) || isTypeAliasDeclaration(decl)) {
+    const typeOnly = isClassDeclaration(decl) ? undefined : (true as const);
     if (decl.typeParameters !== undefined && decl.typeParameters.length > 0)
       return never(name, REASON.generic_type, typeOnly);
     const local = decl.name!.text;
-    if (ts.isClassDeclaration(decl)) {
+    if (isClassDeclaration(decl)) {
       const cls = c.collected.find((x) => x.decl.name === local);
       return cls === undefined ? never(name, REASON.notStruct) : classFace(name, decl, cls, c);
     }
@@ -761,6 +767,6 @@ function faceOf(ref: ExportRef, c: FaceCtx): FaceExport | BindingRef {
     return { kind: 'struct', name, type: t as HostType & { k: 'struct' } };
   }
 
-  if (ts.isModuleDeclaration(decl)) return never(name, REASON.namespace);
+  if (isModuleDeclaration(decl)) return never(name, REASON.namespace);
   return never(name, REASON.unknown);
 }

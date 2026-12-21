@@ -1,18 +1,20 @@
 // Implements: Rule 7.10 (docs/language-design.md; traced in reqs/).
 
-import { ts } from '../api/index.js';
+import { SyntaxKind } from 'typescript/ast';
+import type { Expression } from 'typescript/ast';
+import { isNumericLiteral, isPrefixUnaryExpression } from 'typescript/ast/is';
 import { isIntegerWritten } from '../integer-written.js';
 import { skipParens } from '../lower/expression/parentheses.js';
 
 export type Written = 'float' | 'integer' | undefined;
 
-export function writtenNumber(node: ts.Expression): Written {
+export function writtenNumber(node: Expression): Written {
   const x = skipParens(node);
   const inner =
-    ts.isPrefixUnaryExpression(x) &&
-    (x.operator === ts.SyntaxKind.MinusToken || x.operator === ts.SyntaxKind.PlusToken)
+    isPrefixUnaryExpression(x) &&
+    (x.operator === SyntaxKind.MinusToken || x.operator === SyntaxKind.PlusToken)
       ? skipParens(x.operand)
       : x;
-  if (!ts.isNumericLiteral(inner)) return undefined;
+  if (!isNumericLiteral(inner)) return undefined;
   return isIntegerWritten(inner) ? 'integer' : 'float';
 }

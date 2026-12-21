@@ -1,4 +1,4 @@
-import { ts } from '../../api/index.js';
+import type { CallExpression, SourceFile } from 'typescript/ast';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
@@ -15,8 +15,8 @@ export function lowerStorageTextureCall(
   id: string,
   tex: Extract<ShaderType, { kind: 'storage-texture' }>,
   args: readonly Expr[],
-  node: ts.CallExpression,
-  sourceFile: ts.SourceFile,
+  node: CallExpression,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
   const isArray = tex.dim === '2d-array';
@@ -129,8 +129,8 @@ export function lowerDepthTextureCall(
   id: string,
   tex: Extract<ShaderType, { kind: 'depth-texture' }>,
   args: readonly Expr[],
-  node: ts.CallExpression,
-  sourceFile: ts.SourceFile,
+  node: CallExpression,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
   if (tex.dim === '2d-ms')

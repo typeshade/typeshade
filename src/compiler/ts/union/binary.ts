@@ -1,6 +1,6 @@
 // Implements: Rule 7.10 (docs/language-design.md; traced in reqs/).
 
-import { ts } from '../api/index.js';
+import type { BinaryExpression, Expression, SourceFile } from 'typescript/ast';
 import type { Expr } from '../../../core/ir/nodes.js';
 import { typeKey } from '../../../core/ir/types.js';
 import type { LoweringScope } from '../context.js';
@@ -14,7 +14,7 @@ import { unionMembers } from './registry.js';
 import { writtenNumber, type Written } from './written.js';
 
 interface Side {
-  readonly node: ts.Expression;
+  readonly node: Expression;
   readonly case: CaseOperand | undefined;
   readonly written: Written;
 }
@@ -23,10 +23,10 @@ const kindOf = (s: Side): string =>
   s.case === undefined ? (s.written ?? 'other') : typeKey(s.case.value.type);
 
 export function lowerUnionBinary(
-  node: ts.BinaryExpression,
+  node: BinaryExpression,
   left: Expr,
   right: Expr,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined | 'not-a-union-op' {
@@ -53,7 +53,7 @@ export function lowerUnionBinary(
     operands,
     {
       prepare(cases, out) {
-        const side = (n: ts.Expression): Side => ({
+        const side = (n: Expression): Side => ({
           node: n,
           case: cases.find((c) => c.node === n),
           written: writtenNumber(n),

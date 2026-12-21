@@ -1,4 +1,4 @@
-import type { ts } from '../../api/index.js';
+import type { Expression, SourceFile } from 'typescript/ast';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
@@ -13,16 +13,16 @@ import { isNumberLiteral, keyMismatchSentence } from './key-operands.js';
 import { skipParens } from './parentheses.js';
 
 type Lower = (
-  node: ts.Expression,
-  sourceFile: ts.SourceFile,
+  node: Expression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
   contextual?: ShaderType,
 ) => Expr | undefined;
 
 export function lowerLiteralForContext(
-  node: ts.Expression,
-  sourceFile: ts.SourceFile,
+  node: Expression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
   contextual: ShaderType | undefined,

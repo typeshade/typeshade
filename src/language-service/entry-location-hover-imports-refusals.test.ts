@@ -1,7 +1,7 @@
 // Verifies: Rule 6.6 (docs/language-design.md; traced in reqs/).
 
 import { expect, describe, it } from 'vitest';
-import type { ts } from '../compiler/ts/api/index.js';
+import type { SourceFile } from 'typescript/ast';
 import { relatedSitesOf } from '../compiler/ts/diagnostic.js';
 import { reflect } from '../core/reflect.js';
 import {
@@ -288,7 +288,7 @@ export function fs(): vec4 {
   });
   it('a hover runs no analysis that the service does not keep', () => {
     let runs: string[] = [];
-    const analyze = (sf: ts.SourceFile, imports?: Parameters<typeof analyzeSourceFile>[1]) => {
+    const analyze = (sf: SourceFile, imports?: Parameters<typeof analyzeSourceFile>[1]) => {
       runs.push(sf.fileName);
       return analyzeSourceFile(sf, imports);
     };

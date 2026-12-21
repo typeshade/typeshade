@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { ts } from '../api/index.js';
+import { ScriptKind } from 'typescript/ast';
+import type { FunctionDeclaration, NodeArray, SourceFile, Statement } from 'typescript/ast';
+import { parseSourceFile } from '../program/source-file.js';
 import { lowerStatements } from './statement.js';
 import type { LoweringScope } from '../context.js';
 import { createLoweringScope } from './dispatch.js';
@@ -9,18 +11,12 @@ import type { Stmt } from '../../../core/ir/nodes.js';
 import { stripSpans } from '../../../core/testing/strip-spans.js';
 
 function parseStmts(body: string): {
-  statements: ts.NodeArray<ts.Statement>;
-  sourceFile: ts.SourceFile;
+  statements: NodeArray<Statement>;
+  sourceFile: SourceFile;
 } {
   const text = `function __f() {\n${body}\n}`;
-  const sourceFile = ts.createSourceFile(
-    'stmt-test.ts',
-    text,
-    ts.ScriptTarget.Latest,
-    true,
-    ts.ScriptKind.TS,
-  );
-  const fn = sourceFile.statements[0] as ts.FunctionDeclaration;
+  const sourceFile = parseSourceFile('stmt-test.ts', text, ScriptKind.TS);
+  const fn = sourceFile.statements[0] as FunctionDeclaration;
   return { statements: fn.body!.statements, sourceFile };
 }
 

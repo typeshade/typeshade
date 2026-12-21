@@ -1,4 +1,4 @@
-import type { ts } from '../api/index.js';
+import type { BinaryExpression, Expression, SourceFile } from 'typescript/ast';
 import type { BinOp, Expr } from '../../../core/ir/nodes.js';
 import { isScalar, type ShaderType } from '../../../core/ir/types.js';
 import { TS_CODES } from '../codes.js';
@@ -11,13 +11,13 @@ import { pushDiag } from './push-diag.js';
 import { writesFloatLiteral } from './written-type.js';
 
 export function refuseStepThatDoesNotFit(
-  at: ts.BinaryExpression,
-  step: { readonly bop: BinOp; readonly by: ts.Expression },
+  at: BinaryExpression,
+  step: { readonly bop: BinOp; readonly by: Expression },
   counterType: ShaderType,
   rhs: Expr,
   folded: number | undefined,
   scope: LoweringScope,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): boolean {
   const { bop } = step;

@@ -1,25 +1,44 @@
-import { ts } from '../../api/index.js';
+import type {
+  Expression,
+  Identifier,
+  InterfaceDeclaration,
+  Node,
+  NodeArray,
+  TypeAliasDeclaration,
+  TypeParameterDeclaration,
+} from 'typescript/ast';
+import {
+  isBlock,
+  isIdentifier,
+  isInterfaceDeclaration,
+  isModuleBlock,
+  isModuleDeclaration,
+  isParenthesizedExpression,
+  isPropertyAccessExpression,
+  isSourceFile,
+  isTypeAliasDeclaration,
+} from 'typescript/ast/is';
 import { namespaceMember } from '../../namespaces.js';
 import { declarationOf } from '../closures.js';
 
-export function unparen(e: ts.Expression): ts.Expression {
-  return ts.isParenthesizedExpression(e) ? unparen(e.expression) : e;
+export function unparen(e: Expression): Expression {
+  return isParenthesizedExpression(e) ? unparen(e.expression) : e;
 }
 
-export function namePath(e: ts.Expression): ts.Identifier[] | undefined {
-  if (ts.isIdentifier(e)) return [e];
-  if (!ts.isPropertyAccessExpression(e) || !ts.isIdentifier(e.name)) return undefined;
+export function namePath(e: Expression): Identifier[] | undefined {
+  if (isIdentifier(e)) return [e];
+  if (!isPropertyAccessExpression(e) || !isIdentifier(e.name)) return undefined;
   const head = namePath(unparen(e.expression));
   return head === undefined ? undefined : [...head, e.name];
 }
 
-const within = (outer: ts.Node, inner: ts.Node): boolean =>
+const within = (outer: Node, inner: Node): boolean =>
   inner.pos >= outer.pos && inner.end <= outer.end;
 
-export function scopedDeclaration(id: ts.Identifier): ts.Node | undefined {
+export function scopedDeclaration(id: Identifier): Node | undefined {
   const found = declarationOf(id);
-  for (let at: ts.Node | undefined = id.parent; at !== undefined; at = at.parent) {
-    if (!ts.isModuleDeclaration(at)) continue;
+  for (let at: Node | undefined = id.parent; at !== undefined; at = at.parent) {
+    if (!isModuleDeclaration(at)) continue;
     if (found !== undefined && within(at, found)) return found;
     const hit = namespaceMember(at, id.text, id);
     if (hit !== undefined) return hit;
@@ -28,19 +47,15 @@ export function scopedDeclaration(id: ts.Identifier): ts.Node | undefined {
 }
 
 export function typeNamed(
-  at: ts.Node,
+  at: Node,
   name: string,
-): ts.InterfaceDeclaration | ts.TypeAliasDeclaration | 'type parameter' | undefined {
-  for (let n: ts.Node | undefined = at.parent; n !== undefined; n = n.parent) {
-    const params = (n as { typeParameters?: ts.NodeArray<ts.TypeParameterDeclaration> })
-      .typeParameters;
+): InterfaceDeclaration | TypeAliasDeclaration | 'type parameter' | undefined {
+  for (let n: Node | undefined = at.parent; n !== undefined; n = n.parent) {
+    const params = (n as { typeParameters?: NodeArray<TypeParameterDeclaration> }).typeParameters;
     if (params?.some((p) => p.name.text === name)) return 'type parameter';
-    if (ts.isSourceFile(n) || ts.isModuleBlock(n) || ts.isBlock(n)) {
+    if (isSourceFile(n) || isModuleBlock(n) || isBlock(n)) {
       for (const st of n.statements) {
-        if (
-          (ts.isInterfaceDeclaration(st) || ts.isTypeAliasDeclaration(st)) &&
-          st.name.text === name
-        ) {
+        if ((isInterfaceDeclaration(st) || isTypeAliasDeclaration(st)) && st.name.text === name) {
           return st;
         }
       }

@@ -32,7 +32,6 @@ import {
   type Claim,
 } from '../builtins/overlay.js';
 import type { CoreDefRow } from '../builtins/coredef-types.js';
-import { ts } from '../../compiler/ts/api/index.js';
 import {
   compilerReadings,
   disagreement,

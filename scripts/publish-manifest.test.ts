@@ -37,7 +37,8 @@ import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { ts } from '../src/compiler/ts/api/index.js';
+import { ScriptTarget } from 'typescript/ast';
+import { ModuleKind, ModuleResolutionKind } from 'typescript/sync';
 import {
   derivePublishManifest,
   distStem,
@@ -314,9 +315,9 @@ describe('the manifest npm publishes', () => {
   it('D4 — the emitted examples are exactly `examples/index.ts` and its closure', () => {
     const ENTRY = 'examples/index.ts';
     const program = ts.createProgram([join(PKG_DIR, ENTRY)], {
-      target: ts.ScriptTarget.ES2022,
-      module: ts.ModuleKind.ESNext,
-      moduleResolution: ts.ModuleResolutionKind.Bundler,
+      target: ScriptTarget.ES2022,
+      module: ModuleKind.ESNext,
+      moduleResolution: ModuleResolutionKind.Bundler,
       noEmit: true,
       skipLibCheck: true,
       types: [],

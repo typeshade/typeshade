@@ -1,5 +1,20 @@
 import { hasNoWrittenResult } from '../abstract-const.js';
-import { ts } from '../api/index.js';
+import { NodeFlags } from 'typescript/ast';
+import type { Identifier, Node, SourceFile, VariableDeclaration } from 'typescript/ast';
+import {
+  isArrowFunction,
+  isClassDeclaration,
+  isConstructorDeclaration,
+  isFunctionDeclaration,
+  isFunctionExpression,
+  isFunctionLike,
+  isIdentifier,
+  isMethodDeclaration,
+  isModuleDeclaration,
+  isSourceFile,
+  isVariableDeclaration,
+  isVariableDeclarationList,
+} from 'typescript/ast/is';
 import type { FuncDecl } from '../../../core/ir/nodes.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import type { CollectedStruct } from '../struct-model.js';
@@ -21,7 +36,7 @@ import {
   type LocalFunction,
 } from './local-functions/model.js';
 
-export function namesLocalFunction(id: ts.Identifier): boolean {
+export function namesLocalFunction(id: Identifier): boolean {
   const declared = declarationOf(id);
   return (
     declared !== undefined && functionAround(declared) !== undefined && declaresFunction(declared)
@@ -31,10 +46,10 @@ export function namesLocalFunction(id: ts.Identifier): boolean {
 export const localFnName = (owner: string, local: string): string =>
   owner === '' ? local : `${owner}_${local}`;
 
-export function declaredInFunction(decl: ts.Node): boolean {
-  for (let at: ts.Node | undefined = decl.parent; at !== undefined; at = at.parent) {
-    if (ts.isModuleDeclaration(at) || ts.isSourceFile(at)) return false;
-    if (ts.isFunctionLike(at)) return true;
+export function declaredInFunction(decl: Node): boolean {
+  for (let at: Node | undefined = decl.parent; at !== undefined; at = at.parent) {
+    if (isModuleDeclaration(at) || isSourceFile(at)) return false;
+    if (isFunctionLike(at)) return true;
   }
   return false;
 }
@@ -42,7 +57,7 @@ export function declaredInFunction(decl: ts.Node): boolean {
 export function collectLocalFunctions(
   decls: readonly LocalFunctionDecl[],
   ownerName: string,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
   structs: readonly CollectedStruct[],
   refused?: Set<string>,
@@ -51,17 +66,17 @@ export function collectLocalFunctions(
   for (const decl of decls) {
     const node = localFunctionOf(decl);
     if (!node) continue;
-    if (decl.name === undefined || !ts.isIdentifier(decl.name)) continue;
+    if (decl.name === undefined || !isIdentifier(decl.name)) continue;
     const local = decl.name.text;
     const shown = ownerName === '' ? local : `${local}" in "${ownerName}`;
     const refuse = (): void => {
       refused?.add(localFnName(ownerName, local));
     };
-    if (ts.isVariableDeclaration(decl) && isVar(decl)) {
+    if (isVariableDeclaration(decl) && isVar(decl)) {
       refuse();
       continue;
     }
-    if (ts.isVariableDeclaration(decl) && !isConst(decl)) {
+    if (isVariableDeclaration(decl) && !isConst(decl)) {
       push(
         diagnostics,
         sourceFile,
@@ -73,7 +88,7 @@ export function collectLocalFunctions(
       refuse();
       continue;
     }
-    if (ts.isVariableDeclaration(decl) && decl.type) {
+    if (isVariableDeclaration(decl) && decl.type) {
       push(
         diagnostics,
         sourceFile,
@@ -135,42 +150,39 @@ export function collectLocalFunctions(
   return out;
 }
 
-function ownsItsBody(n: ts.Node): boolean {
+function ownsItsBody(n: Node): boolean {
   return (
-    ts.isArrowFunction(n) ||
-    ts.isFunctionExpression(n) ||
-    ts.isFunctionDeclaration(n) ||
-    ts.isMethodDeclaration(n) ||
-    ts.isConstructorDeclaration(n) ||
-    ts.isModuleDeclaration(n) ||
-    ts.isClassDeclaration(n)
+    isArrowFunction(n) ||
+    isFunctionExpression(n) ||
+    isFunctionDeclaration(n) ||
+    isMethodDeclaration(n) ||
+    isConstructorDeclaration(n) ||
+    isModuleDeclaration(n) ||
+    isClassDeclaration(n)
   );
 }
 
-export function declarationsIn(body: ts.Node): LocalFunctionDecl[] {
+export function declarationsIn(body: Node): LocalFunctionDecl[] {
   const out: LocalFunctionDecl[] = [];
-  const walk = (n: ts.Node): void => {
-    if (ts.isFunctionDeclaration(n)) {
+  const walk = (n: Node): void => {
+    if (isFunctionDeclaration(n)) {
       out.push(n);
       return;
     }
     if (ownsItsBody(n)) return;
-    if (ts.isVariableDeclaration(n)) out.push(n);
-    ts.forEachChild(n, walk);
+    if (isVariableDeclaration(n)) out.push(n);
+    n.forEachChild(walk);
   };
-  ts.forEachChild(body, walk);
+  body.forEachChild(walk);
   return out;
 }
 
-function isVar(decl: ts.VariableDeclaration): boolean {
+function isVar(decl: VariableDeclaration): boolean {
   const list = decl.parent;
-  return (
-    ts.isVariableDeclarationList(list) &&
-    (list.flags & (ts.NodeFlags.Const | ts.NodeFlags.Let)) === 0
-  );
+  return isVariableDeclarationList(list) && (list.flags & (NodeFlags.Const | NodeFlags.Let)) === 0;
 }
 
-function isConst(decl: ts.VariableDeclaration): boolean {
+function isConst(decl: VariableDeclaration): boolean {
   const list = decl.parent;
-  return ts.isVariableDeclarationList(list) && (list.flags & ts.NodeFlags.Const) !== 0;
+  return isVariableDeclarationList(list) && (list.flags & NodeFlags.Const) !== 0;
 }

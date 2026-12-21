@@ -1,7 +1,7 @@
 // Verifies: Rule 12.7 (docs/language-design.md; traced in reqs/).
 
 import { describe, it, expect } from 'vitest';
-import type { ts } from '../compiler/ts/api/index.js';
+import type { SourceFile } from 'typescript/ast';
 import { analyzeSourceFile, createTypeshadeLanguageServiceWith } from './service.js';
 import {
   Files,
@@ -217,7 +217,7 @@ export function fs(): vec4 {
 describe('the hover of an imported symbol runs no analysis that the service does not keep', () => {
   it('one analysis of the hovered document, and none after it', () => {
     let runs: string[] = [];
-    const analyze = (sf: ts.SourceFile, imports?: Parameters<typeof analyzeSourceFile>[1]) => {
+    const analyze = (sf: SourceFile, imports?: Parameters<typeof analyzeSourceFile>[1]) => {
       runs.push(sf.fileName);
       return analyzeSourceFile(sf, imports);
     };

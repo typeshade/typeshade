@@ -1,4 +1,33 @@
-import { ts } from '../compiler/ts/api/index.js';
+import type {
+  Decorator,
+  FunctionDeclaration,
+  Identifier,
+  ModifierLike,
+  Node,
+  SourceFile,
+  Statement,
+  TypeElement,
+} from 'typescript/ast';
+import {
+  canHaveDecorators,
+  isArrowFunction,
+  isCallExpression,
+  isClassDeclaration,
+  isDecorator,
+  isFunctionDeclaration,
+  isFunctionExpression,
+  isIdentifier,
+  isInterfaceDeclaration,
+  isParameterDeclaration,
+  isPropertyDeclaration,
+  isPropertySignatureDeclaration,
+  isStringLiteral,
+  isStringLiteralLikeNode,
+  isTypeAliasDeclaration,
+  isTypeLiteralNode,
+  isVariableStatement,
+} from 'typescript/ast/is';
+import type { LanguageService, Program } from 'typescript/sync';
 import type { CompileTsSourceResult } from '../compiler/ts/source-file.js';
 import { isUseTypeshadeDirective } from '../compiler/ts/directive.js';
 import { AMBIENT_LIB_URI } from './host.js';
@@ -12,22 +41,22 @@ import type {
   TypeshadeTextEdit,
 } from './types.js';
 
-function spanOfNode(node: ts.Node): { start: number; length: number } {
+function spanOfNode(node: Node): { start: number; length: number } {
   return { start: node.getStart(), length: node.getEnd() - node.getStart() };
 }
 
-function isDecoratorOnFunctionDeclarationAt(sourceFile: ts.SourceFile, offset: number): boolean {
+function isDecoratorOnFunctionDeclarationAt(sourceFile: SourceFile, offset: number): boolean {
   const onDecorator = (pos: number): boolean => {
-    let node: ts.Node | undefined = nodeAtPosition(sourceFile, pos);
+    let node: Node | undefined = nodeAtPosition(sourceFile, pos);
     while (node !== undefined) {
-      if (ts.isDecorator(node)) {
+      if (isDecorator(node)) {
         const decorated = node.parent;
-        if (ts.isFunctionDeclaration(decorated)) return !ts.isCallExpression(node.expression);
+        if (isFunctionDeclaration(decorated)) return !isCallExpression(node.expression);
         return (
-          ts.isParameter(decorated) &&
-          (ts.isFunctionDeclaration(decorated.parent) ||
-            ts.isFunctionExpression(decorated.parent) ||
-            ts.isArrowFunction(decorated.parent))
+          isParameterDeclaration(decorated) &&
+          (isFunctionDeclaration(decorated.parent) ||
+            isFunctionExpression(decorated.parent) ||
+            isArrowFunction(decorated.parent))
         );
       }
       node = node.parent;
@@ -37,20 +66,17 @@ function isDecoratorOnFunctionDeclarationAt(sourceFile: ts.SourceFile, offset: n
   return onDecorator(offset) || (offset > 0 && onDecorator(offset - 1));
 }
 
-function decoratorsOf(node: ts.Node): readonly ts.Decorator[] {
-  if (ts.canHaveDecorators(node)) return ts.getDecorators(node) ?? [];
-  const modifiers = (node as { modifiers?: readonly ts.ModifierLike[] }).modifiers ?? [];
-  return modifiers.filter(ts.isDecorator);
+function decoratorsOf(node: Node): readonly Decorator[] {
+  if (canHaveDecorators(node)) return node.modifiers?.filter(isDecorator) ?? [];
+  const modifiers = (node as { modifiers?: readonly ModifierLike[] }).modifiers ?? [];
+  return modifiers.filter(isDecorator);
 }
 
-function decoratorTextsOf(node: ts.Node, sourceFile: ts.SourceFile): readonly string[] {
+function decoratorTextsOf(node: Node, sourceFile: SourceFile): readonly string[] {
   return decoratorsOf(node).map((d) => d.getText(sourceFile));
 }
 
-export function stageOf(
-  node: ts.FunctionDeclaration,
-  sourceFile: ts.SourceFile,
-): string | undefined {
+export function stageOf(node: FunctionDeclaration, sourceFile: SourceFile): string | undefined {
   for (const text of decoratorTextsOf(node, sourceFile)) {
     if (/^@vertex\b/.test(text)) return 'vertex';
     if (/^@fragment\b/.test(text)) return 'fragment';
@@ -60,7 +86,7 @@ export function stageOf(
 }
 
 function locationsFrom(
-  program: ts.Program,
+  program: Program,
   entries: readonly { fileName: string; textSpan: ts.TextSpan }[],
   ambientLibUri: string | undefined,
 ): TypeshadeLocation[] {
@@ -79,8 +105,8 @@ function locationsFrom(
 }
 
 export function getDefinition(
-  languageService: ts.LanguageService,
-  program: ts.Program,
+  languageService: LanguageService,
+  program: Program,
   uri: string,
   offset: number,
   ambientLibUri?: string,
@@ -93,8 +119,8 @@ export function getDefinition(
 }
 
 export function getReferences(
-  languageService: ts.LanguageService,
-  program: ts.Program,
+  languageService: LanguageService,
+  program: Program,
   uri: string,
   offset: number,
   options?: { includeDeclaration?: boolean },
@@ -113,17 +139,17 @@ export function getReferences(
 }
 
 function interfaceOrAliasMembers(
-  stmt: ts.Statement,
-): { nameNode: ts.Identifier; members: readonly ts.TypeElement[] } | undefined {
-  if (ts.isInterfaceDeclaration(stmt)) return { nameNode: stmt.name, members: stmt.members };
-  if (ts.isTypeAliasDeclaration(stmt) && ts.isTypeLiteralNode(stmt.type)) {
+  stmt: Statement,
+): { nameNode: Identifier; members: readonly TypeElement[] } | undefined {
+  if (isInterfaceDeclaration(stmt)) return { nameNode: stmt.name, members: stmt.members };
+  if (isTypeAliasDeclaration(stmt) && isTypeLiteralNode(stmt.type)) {
     return { nameNode: stmt.name, members: stmt.type.members };
   }
   return undefined;
 }
 
 export function getDocumentSymbols(
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   analysis: CompileTsSourceResult,
 ): TypeshadeDocumentSymbol[] {
   const structNames = new Set(analysis.structs.map((s) => s.decl.name));
@@ -132,11 +158,11 @@ export function getDocumentSymbols(
 
   const symbols: TypeshadeDocumentSymbol[] = [];
   for (const stmt of sourceFile.statements) {
-    if (ts.isClassDeclaration(stmt) && stmt.name) {
+    if (isClassDeclaration(stmt) && stmt.name) {
       const kind: TypeshadeSymbolKind = structNames.has(stmt.name.text) ? 'struct' : 'variable';
       const children: TypeshadeDocumentSymbol[] = [];
       for (const member of stmt.members) {
-        if (ts.isPropertyDeclaration(member) && ts.isIdentifier(member.name)) {
+        if (isPropertyDeclaration(member) && isIdentifier(member.name)) {
           children.push({
             name: member.name.text,
             kind: 'field',
@@ -157,7 +183,7 @@ export function getDocumentSymbols(
       if (structNames.has(nameNode.text)) {
         const children: TypeshadeDocumentSymbol[] = [];
         for (const member of members) {
-          if (ts.isPropertySignature(member) && ts.isIdentifier(member.name)) {
+          if (isPropertySignatureDeclaration(member) && isIdentifier(member.name)) {
             children.push({
               name: member.name.text,
               kind: 'field',
@@ -174,11 +200,11 @@ export function getDocumentSymbols(
           ...(children.length ? { children } : {}),
         });
       }
-    } else if (ts.isFunctionDeclaration(stmt) && stmt.name) {
+    } else if (isFunctionDeclaration(stmt) && stmt.name) {
       const stage = stageOf(stmt, sourceFile);
       const children: TypeshadeDocumentSymbol[] = [];
       for (const param of stmt.parameters) {
-        if (ts.isIdentifier(param.name)) {
+        if (isIdentifier(param.name)) {
           children.push({
             name: param.name.text,
             kind: 'parameter',
@@ -195,9 +221,9 @@ export function getDocumentSymbols(
         selectionRange: rangeForSpan(sourceFile, spanOfNode(stmt.name)),
         ...(children.length ? { children } : {}),
       });
-    } else if (ts.isVariableStatement(stmt)) {
+    } else if (isVariableStatement(stmt)) {
       for (const decl of stmt.declarationList.declarations) {
-        if (!ts.isIdentifier(decl.name)) continue;
+        if (!isIdentifier(decl.name)) continue;
         const name = decl.name.text;
         const kind: TypeshadeSymbolKind = bindingNames.has(name)
           ? 'resource'
@@ -216,26 +242,26 @@ export function getDocumentSymbols(
   return symbols;
 }
 
-function isBuiltinStringLiteralAt(sourceFile: ts.SourceFile, offset: number): boolean {
+function isBuiltinStringLiteralAt(sourceFile: SourceFile, offset: number): boolean {
   const node = nodeAtPosition(sourceFile, offset);
-  if (!ts.isStringLiteralLike(node)) return false;
+  if (!isStringLiteralLikeNode(node)) return false;
   const call = node.parent;
   return (
-    ts.isCallExpression(call) &&
-    ts.isIdentifier(call.expression) &&
+    isCallExpression(call) &&
+    isIdentifier(call.expression) &&
     call.expression.text === 'builtin' &&
     call.arguments[0] === node &&
     WGSL_BUILTIN_NAMES.includes(node.text)
   );
 }
 
-function isUseTypeshadeDirectiveAt(sourceFile: ts.SourceFile, offset: number): boolean {
+function isUseTypeshadeDirectiveAt(sourceFile: SourceFile, offset: number): boolean {
   const node = nodeAtPosition(sourceFile, offset);
-  return ts.isStringLiteral(node) && isUseTypeshadeDirective(node.parent);
+  return isStringLiteral(node) && isUseTypeshadeDirective(node.parent);
 }
 
 function definesInAmbientLib(
-  languageService: ts.LanguageService,
+  languageService: LanguageService,
   uri: string,
   offset: number,
 ): boolean {
@@ -244,8 +270,8 @@ function definesInAmbientLib(
 }
 
 function isRenameRefusedAt(
-  languageService: ts.LanguageService,
-  sourceFile: ts.SourceFile,
+  languageService: LanguageService,
+  sourceFile: SourceFile,
   uri: string,
   offset: number,
 ): boolean {
@@ -258,8 +284,8 @@ function isRenameRefusedAt(
 }
 
 export function prepareRename(
-  languageService: ts.LanguageService,
-  sourceFile: ts.SourceFile,
+  languageService: LanguageService,
+  sourceFile: SourceFile,
   uri: string,
   offset: number,
 ): { range: TypeshadeRange; placeholder: string } | undefined {
@@ -270,9 +296,9 @@ export function prepareRename(
 }
 
 export function rename(
-  languageService: ts.LanguageService,
-  program: ts.Program,
-  sourceFile: ts.SourceFile,
+  languageService: LanguageService,
+  program: Program,
+  sourceFile: SourceFile,
   uri: string,
   offset: number,
   newName: string,

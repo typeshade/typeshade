@@ -1,6 +1,6 @@
 // Implements: Rule 7.1 (docs/language-design.md; traced in reqs/).
 
-import type { ts } from '../api/index.js';
+import type { Node, SourceFile } from 'typescript/ast';
 import type { ShaderType } from '../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { authorTypeText } from '../context.js';
@@ -154,8 +154,8 @@ function identityKindRefusal(t: ShaderType): string | undefined {
 export function refuseOperatorKind(
   op: string,
   t: ShaderType,
-  node: ts.Node,
-  sourceFile: ts.SourceFile,
+  node: Node,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
   compound = false,
 ): boolean {
@@ -172,8 +172,8 @@ export function refuseOperatorKind(
 
 export function refuseNegationKind(
   t: ShaderType,
-  node: ts.Node,
-  sourceFile: ts.SourceFile,
+  node: Node,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): boolean {
   const refusal = negationKindRefusal(t);
@@ -184,8 +184,8 @@ export function refuseNegationKind(
 
 export function refuseIdentityKind(
   t: ShaderType,
-  node: ts.Node,
-  sourceFile: ts.SourceFile,
+  node: Node,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): boolean {
   const refusal = identityKindRefusal(t);

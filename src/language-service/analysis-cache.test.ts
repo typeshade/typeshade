@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { ts } from '../compiler/ts/api/index.js';
+import type { SourceFile } from 'typescript/ast';
 import {
   analyzeSourceFile,
   createTypeshadeLanguageService,
@@ -22,7 +22,7 @@ const WITHOUT_RESOURCE = WITH_RESOURCE.replace(
 ).replace('return camera.position', 'return vec4(camera, 0., 0., 1.)');
 
 function counting(): {
-  analyze: (sf: ts.SourceFile) => ReturnType<typeof analyzeSourceFile>;
+  analyze: (sf: SourceFile) => ReturnType<typeof analyzeSourceFile>;
   runs: () => number;
 } {
   let n = 0;

@@ -1,4 +1,4 @@
-import { ts } from './api/index.js';
+import type { CallExpression, Node, SourceFile } from 'typescript/ast';
 import type { Expr } from '../../core/ir/nodes.js';
 import { f64T, i32T, u32T, type ShaderType } from '../../core/ir/types.js';
 import { logicalTypeKey as typeKey } from './optional.js';
@@ -21,8 +21,8 @@ export const INTERNAL_OPS: Readonly<Record<string, InternalOp>> = {
 
 function pushDiag(
   diagnostics: TsCompilerDiagnostic[],
-  sourceFile: ts.SourceFile,
-  node: ts.Node,
+  sourceFile: SourceFile,
+  node: Node,
   message: string,
   code: TsCode,
 ): void {
@@ -49,8 +49,8 @@ export function lowerInternalOp(
   name: string,
   op: InternalOp,
   args: readonly Expr[],
-  node: ts.CallExpression,
-  sourceFile: ts.SourceFile,
+  node: CallExpression,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
   if (args.length !== op.params.length) {

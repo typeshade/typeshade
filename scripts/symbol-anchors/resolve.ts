@@ -1,6 +1,8 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join, posix } from 'node:path';
-import { ts } from '../../src/compiler/ts/api/index.js';
+import type { Node, SourceFile } from 'typescript/ast';
+import { isExportDeclaration, isNamedExports, isStringLiteral } from 'typescript/ast/is';
+import { parseSourceFile } from '../../src/compiler/ts/program/source-file.js';
 import { isMergeable, membersOf, testCalls, topLevel, type Declarations } from './declarations.js';
 import { isTestPath, type Anchor } from './grammar.js';
 import { declaredInModuleDirectory, namesExport } from './module-directory.js';
@@ -34,24 +36,24 @@ export type Resolution = Found | Failed;
 const fail = (kind: FailureKind, message: string): Failed => ({ ok: false, kind, message });
 
 interface Located {
-  readonly source: ts.SourceFile;
+  readonly source: SourceFile;
   readonly file: string;
-  readonly nodes: readonly ts.Node[];
+  readonly nodes: readonly Node[];
 }
 
 const REEXPORT_DEPTH = 8;
 
 export class AnchorResolver {
-  private readonly parsed = new Map<string, ts.SourceFile | undefined>();
+  private readonly parsed = new Map<string, SourceFile | undefined>();
 
   constructor(private readonly root: string) {}
 
-  private load(file: string): ts.SourceFile | undefined {
+  private load(file: string): SourceFile | undefined {
     if (this.parsed.has(file)) return this.parsed.get(file);
     const full = join(this.root, file);
     const source =
       existsSync(full) && statSync(full).isFile()
-        ? ts.createSourceFile(file, readFileSync(full, 'utf8'), ts.ScriptTarget.Latest, true)
+        ? parseSourceFile(file, readFileSync(full, 'utf8'))
         : undefined;
     this.parsed.set(file, source);
     return source;
@@ -90,19 +92,19 @@ export class AnchorResolver {
   }
 
   private followReexports(
-    source: ts.SourceFile,
+    source: SourceFile,
     file: string,
     symbol: string,
     depth: number,
   ): Located | Failed {
     const stars: string[] = [];
     for (const statement of source.statements) {
-      if (!ts.isExportDeclaration(statement) || statement.moduleSpecifier === undefined) continue;
-      if (!ts.isStringLiteral(statement.moduleSpecifier)) continue;
+      if (!isExportDeclaration(statement) || statement.moduleSpecifier === undefined) continue;
+      if (!isStringLiteral(statement.moduleSpecifier)) continue;
       const target = this.moduleFile(file, statement.moduleSpecifier.text);
       if (statement.exportClause === undefined) {
         if (target !== undefined) stars.push(target);
-      } else if (ts.isNamedExports(statement.exportClause)) {
+      } else if (isNamedExports(statement.exportClause)) {
         const element = statement.exportClause.elements.find((one) => one.name.text === symbol);
         if (element === undefined) continue;
         if (target === undefined) {
@@ -129,21 +131,21 @@ export class AnchorResolver {
     return fail('symbol-not-found', `${file} declares no top-level ${symbol}`);
   }
 
-  private span(nodes: readonly ts.Node[], source: ts.SourceFile): { from: number; to: number } {
+  private span(nodes: readonly Node[], source: SourceFile): { from: number; to: number } {
     return {
       from: Math.min(...nodes.map((node) => node.getStart(source))),
       to: Math.max(...nodes.map((node) => node.getEnd())),
     };
   }
 
-  private line(source: ts.SourceFile, position: number): number {
+  private line(source: SourceFile, position: number): number {
     return source.getLineAndCharacterOfPosition(position).line + 1;
   }
 
   private finish(
     file: string,
-    source: ts.SourceFile,
-    nodes: readonly ts.Node[],
+    source: SourceFile,
+    nodes: readonly Node[],
     anchor: Anchor,
   ): Resolution {
     const { from, to } = this.span(nodes, source);
@@ -169,7 +171,7 @@ export class AnchorResolver {
     name: string,
     kind: 'symbol' | 'member',
     where: string,
-  ): readonly ts.Node[] | Failed {
+  ): readonly Node[] | Failed {
     const own = nodes.get(name);
     if (own === undefined) {
       return fail(

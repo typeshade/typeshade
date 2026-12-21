@@ -1,4 +1,35 @@
-import { ts } from '../api/index.js';
+import { SyntaxKind } from 'typescript/ast';
+import type {
+  ClassDeclaration,
+  EnumDeclaration,
+  Identifier,
+  NewExpression,
+  Node,
+  SourceFile,
+  TypeAliasDeclaration,
+  VariableDeclaration,
+} from 'typescript/ast';
+import {
+  findAncestor,
+  isArrowFunction,
+  isClassDeclaration,
+  isClassExpression,
+  isClassLikeDeclaration,
+  isEnumDeclaration,
+  isFunctionDeclaration,
+  isFunctionExpression,
+  isFunctionLike,
+  isIdentifier,
+  isInterfaceDeclaration,
+  isMethodDeclaration,
+  isModuleBlock,
+  isModuleDeclaration,
+  isPropertyAccessExpression,
+  isPropertyDeclaration,
+  isTypeAliasDeclaration,
+  isVariableDeclaration,
+  isVariableStatement,
+} from 'typescript/ast/is';
 import { TS_CODES, type TsCode } from '../codes.js';
 import {
   HANDLE_TYPE_NAMES,
@@ -36,7 +67,7 @@ export type NewTarget =
       readonly kind: 'class';
       readonly flat: string;
       readonly dotted: string;
-      readonly decl: ts.ClassDeclaration;
+      readonly decl: ClassDeclaration;
     }
   /** A value that holds a class, `const A = B` or `const Q = class {…}`: a class is no value
    *  here, which its declaration is refused for, and the `new` adds nothing (Rule 12.4). */
@@ -74,14 +105,14 @@ const refused = (message: string, code: TsCode = TS_CODES.CLASS_MEMBER): NewTarg
   code,
 });
 
-function asCall(node: ts.NewExpression, shown: string, sourceFile: ts.SourceFile): string {
+function asCall(node: NewExpression, shown: string, sourceFile: SourceFile): string {
   const types = node.typeArguments?.map((t) => t.getText(sourceFile)).join(', ');
   const args = (node.arguments ?? []).map((a) => a.getText(sourceFile)).join(', ');
   return `${shown}${types === undefined ? '' : `<${types}>`}(${args})`;
 }
 
-const isAbstract = (decl: ts.ClassDeclaration): boolean =>
-  decl.modifiers?.some((m) => m.kind === ts.SyntaxKind.AbstractKeyword) ?? false;
+const isAbstract = (decl: ClassDeclaration): boolean =>
+  decl.modifiers?.some((m) => m.kind === SyntaxKind.AbstractKeyword) ?? false;
 
 const abstractNewMessage = (shown: string): string =>
   `"${shown}" is abstract, so there is no instance of it to build. Construct a class that ` +
@@ -95,10 +126,10 @@ const typeTarget = (shown: string): NewTarget =>
   );
 
 function aliasTarget(
-  decl: ts.TypeAliasDeclaration,
+  decl: TypeAliasDeclaration,
   shown: string,
-  node: ts.NewExpression,
-  sourceFile: ts.SourceFile,
+  node: NewExpression,
+  sourceFile: SourceFile,
 ): NewTarget {
   const kind = mapTsTypeToShaderType(decl.type, sourceFile, undefined)?.kind;
   if (kind !== 'scalar' && kind !== 'vec' && kind !== 'mat' && kind !== 'array') {
@@ -111,20 +142,20 @@ function aliasTarget(
   );
 }
 
-const unknownTarget = (id: ts.Identifier): NewTarget =>
+const unknownTarget = (id: Identifier): NewTarget =>
   refused(
     unknownNameSentence(`Unknown identifier "${id.text}".`, id.text, namesInScope(id, 'class')),
     TS_CODES.UNKNOWN_NAME,
   );
 
-function holdsClass(decl: ts.VariableDeclaration): boolean {
+function holdsClass(decl: VariableDeclaration): boolean {
   const init = decl.initializer === undefined ? undefined : unparen(decl.initializer);
   if (init === undefined) return false;
-  if (ts.isClassExpression(init)) return true;
-  return ts.isIdentifier(init) && ts.isClassDeclaration(scopedDeclaration(init) ?? init);
+  if (isClassExpression(init)) return true;
+  return isIdentifier(init) && isClassDeclaration(scopedDeclaration(init) ?? init);
 }
 
-const functionTarget = (shown: string, node: ts.NewExpression, sourceFile: ts.SourceFile) =>
+const functionTarget = (shown: string, node: NewExpression, sourceFile: SourceFile) =>
   refused(
     `"${shown}" is a function, which is called without "new": ${asCall(node, shown, sourceFile)}.`,
   );
@@ -134,23 +165,23 @@ const valueTarget = (shown: string): NewTarget => refused(`"${shown}" is a value
 const noMember = (reached: string, member: string, kind = 'member'): NewTarget =>
   refused(`"${reached}" has no ${kind} "${member}".`, TS_CODES.UNKNOWN_NAME);
 
-function enumSentence(decl: ts.EnumDeclaration, shown: string, sourceFile: ts.SourceFile): string {
-  const first = decl.members.find((m) => ts.isIdentifier(m.name))?.name.getText(sourceFile);
+function enumSentence(decl: EnumDeclaration, shown: string, sourceFile: SourceFile): string {
+  const first = decl.members.find((m) => isIdentifier(m.name))?.name.getText(sourceFile);
   return first === undefined
     ? `"${shown}" is an enum, whose values are its members.`
     : `"${shown}" is an enum, whose values are its members: ${shown}.${first}.`;
 }
 
 export function notAValueSentence(
-  id: ts.Identifier,
-  sourceFile: ts.SourceFile,
+  id: Identifier,
+  sourceFile: SourceFile,
 ): string | null | undefined {
   let decl = scopedDeclaration(id);
   let name = id.text;
-  let at: ts.Node = id;
-  for (; decl !== undefined && ts.isModuleDeclaration(decl); at = at.parent) {
+  let at: Node = id;
+  for (; decl !== undefined && isModuleDeclaration(decl); at = at.parent) {
     const access = at.parent;
-    if (!ts.isPropertyAccessExpression(access) || access.expression !== at) break;
+    if (!isPropertyAccessExpression(access) || access.expression !== at) break;
     const member = namespaceMember(decl, access.name.text);
     if (member === undefined) break;
     decl = member;
@@ -161,11 +192,11 @@ export function notAValueSentence(
     if (type === 'type parameter') return `"${name}" is a type parameter, not a value.`;
     return type === undefined ? undefined : `"${name}" is a type, not a value.`;
   }
-  const inNamespace = ts.isModuleBlock(decl.parent);
-  if (ts.isEnumDeclaration(decl) && inNamespace) return null;
-  if (ts.isClassDeclaration(decl) && inNamespace && decl.name !== undefined) {
+  const inNamespace = isModuleBlock(decl.parent);
+  if (isEnumDeclaration(decl) && inNamespace) return null;
+  if (isClassDeclaration(decl) && inNamespace && decl.name !== undefined) {
     const read = at.parent;
-    const memberRead = ts.isPropertyAccessExpression(read) && read.expression === at;
+    const memberRead = isPropertyAccessExpression(read) && read.expression === at;
     const member = memberRead
       ? read.name.text
       : isStaticsOnly(decl)
@@ -178,25 +209,25 @@ export function notAValueSentence(
         : `"${name}" has no static member "${member}".`;
     }
   }
-  if (ts.isEnumDeclaration(decl)) return enumSentence(decl, name, sourceFile);
-  if (ts.isInterfaceDeclaration(decl) || ts.isTypeAliasDeclaration(decl)) {
+  if (isEnumDeclaration(decl)) return enumSentence(decl, name, sourceFile);
+  if (isInterfaceDeclaration(decl) || isTypeAliasDeclaration(decl)) {
     return `"${name}" is a type, not a value.`;
   }
-  if (ts.isModuleDeclaration(decl)) {
+  if (isModuleDeclaration(decl)) {
     const body = decl.body;
     const constant =
-      body !== undefined && ts.isModuleBlock(body)
+      body !== undefined && isModuleBlock(body)
         ? body.statements
-            .filter(ts.isVariableStatement)
-            .find((st) => st.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword))
-            ?.declarationList.declarations.find((d) => ts.isIdentifier(d.name))
+            .filter(isVariableStatement)
+            .find((st) => st.modifiers?.some((m) => m.kind === SyntaxKind.ExportKeyword))
+            ?.declarationList.declarations.find((d) => isIdentifier(d.name))
         : undefined;
     return constant === undefined
       ? `"${name}" is a namespace, not a value.`
       : `"${name}" is a namespace, not a value: its values are its members, ` +
           `${name}.${constant.name.getText(sourceFile)}.`;
   }
-  if (!ts.isClassDeclaration(decl)) return undefined;
+  if (!isClassDeclaration(decl)) return undefined;
   if (isAbstract(decl)) {
     return `"${name}" is an abstract class, not a value. Build a class that extends it.`;
   }
@@ -205,55 +236,55 @@ export function notAValueSentence(
     const member = `${name}.${first.name!.getText(sourceFile)}`;
     return (
       `"${name}" is a class of static members, not a value: its values are its members, ` +
-      `${ts.isPropertyDeclaration(first) ? member : `${member}(...)`}.`
+      `${isPropertyDeclaration(first) ? member : `${member}(...)`}.`
     );
   }
-  return ts.findAncestor(id, ts.isFunctionLike) === undefined
+  return findAncestor(id, isFunctionLike) === undefined
     ? `"${name}" is a class, not a value.`
     : `"${name}" is a class, not a value. Build one with "new ${name}(...)".`;
 }
 
 function classify(
-  decl: ts.Node,
+  decl: Node,
   shown: string,
-  node: ts.NewExpression,
-  sourceFile: ts.SourceFile,
+  node: NewExpression,
+  sourceFile: SourceFile,
 ): NewTarget {
-  if (ts.isClassDeclaration(decl)) {
+  if (isClassDeclaration(decl)) {
     if (isAbstract(decl)) return refused(abstractNewMessage(shown));
     const parts = qualifiedParts(decl);
     return { kind: 'class', flat: parts.join('_'), dotted: parts.join('.'), decl };
   }
   const holdsFunction =
-    ts.isVariableDeclaration(decl) &&
+    isVariableDeclaration(decl) &&
     decl.initializer !== undefined &&
-    (ts.isArrowFunction(decl.initializer) || ts.isFunctionExpression(decl.initializer));
-  if (ts.isFunctionDeclaration(decl) || holdsFunction) {
+    (isArrowFunction(decl.initializer) || isFunctionExpression(decl.initializer));
+  if (isFunctionDeclaration(decl) || holdsFunction) {
     return functionTarget(shown, node, sourceFile);
   }
-  if (ts.isEnumDeclaration(decl)) return refused(enumSentence(decl, shown, sourceFile));
-  if (ts.isModuleDeclaration(decl)) return refused(`"${shown}" is a namespace, not a class.`);
-  if (ts.isTypeAliasDeclaration(decl)) return aliasTarget(decl, shown, node, sourceFile);
-  if (ts.isInterfaceDeclaration(decl)) return typeTarget(shown);
-  if (ts.isVariableDeclaration(decl) && isMixinApplication(decl, sourceFile)) {
+  if (isEnumDeclaration(decl)) return refused(enumSentence(decl, shown, sourceFile));
+  if (isModuleDeclaration(decl)) return refused(`"${shown}" is a namespace, not a class.`);
+  if (isTypeAliasDeclaration(decl)) return aliasTarget(decl, shown, node, sourceFile);
+  if (isInterfaceDeclaration(decl)) return typeTarget(shown);
+  if (isVariableDeclaration(decl) && isMixinApplication(decl, sourceFile)) {
     return refused(
       `"${shown}" is a mixin applied to a class, and is built through a class that extends ` +
         `it: class C extends ${shown} {}, then new C().`,
     );
   }
-  if (ts.isVariableDeclaration(decl) && holdsClass(decl)) return { kind: 'held' };
+  if (isVariableDeclaration(decl) && holdsClass(decl)) return { kind: 'held' };
   return valueTarget(shown);
 }
 
 function memberOf(
-  decl: ts.EnumDeclaration | ts.ClassDeclaration,
+  decl: EnumDeclaration | ClassDeclaration,
   reached: string,
   member: string,
   shown: string,
-  node: ts.NewExpression,
-  sourceFile: ts.SourceFile,
+  node: NewExpression,
+  sourceFile: SourceFile,
 ): NewTarget {
-  if (ts.isEnumDeclaration(decl)) {
+  if (isEnumDeclaration(decl)) {
     return decl.members.some((m) => m.name.getText(sourceFile) === member)
       ? valueTarget(shown)
       : noMember(reached, member);
@@ -262,17 +293,15 @@ function memberOf(
     (m) => isStaticMember(m) && m.name !== undefined && m.name.getText(sourceFile) === member,
   );
   if (found === undefined) return noMember(reached, member, 'static member');
-  return ts.isMethodDeclaration(found)
-    ? functionTarget(shown, node, sourceFile)
-    : valueTarget(shown);
+  return isMethodDeclaration(found) ? functionTarget(shown, node, sourceFile) : valueTarget(shown);
 }
 
 function hostMember(
   root: 'Math' | 'console',
-  rest: readonly ts.Identifier[],
+  rest: readonly Identifier[],
   shown: string,
-  node: ts.NewExpression,
-  sourceFile: ts.SourceFile,
+  node: NewExpression,
+  sourceFile: SourceFile,
 ): NewTarget {
   const member = rest[0]!.text;
   const isFunction =
@@ -285,15 +314,11 @@ function hostMember(
   return isFunction ? functionTarget(shown, node, sourceFile) : valueTarget(shown);
 }
 
-function undeclared(
-  id: ts.Identifier,
-  node: ts.NewExpression,
-  sourceFile: ts.SourceFile,
-): NewTarget {
+function undeclared(id: Identifier, node: NewExpression, sourceFile: SourceFile): NewTarget {
   const name = id.text;
   const type = typeNamed(node, name);
   if (type === 'type parameter') return refused(`"${name}" is a type parameter, not a class.`);
-  if (type !== undefined && ts.isTypeAliasDeclaration(type)) {
+  if (type !== undefined && isTypeAliasDeclaration(type)) {
     return aliasTarget(type, name, node, sourceFile);
   }
   if (type !== undefined) return typeTarget(name);
@@ -324,7 +349,7 @@ function undeclared(
   return unknownTarget(id);
 }
 
-export function newTargetOf(node: ts.NewExpression, sourceFile: ts.SourceFile): NewTarget {
+export function newTargetOf(node: NewExpression, sourceFile: SourceFile): NewTarget {
   const target = unparen(node.expression);
   const shown = target.getText(sourceFile);
   const path = namePath(target);
@@ -333,7 +358,7 @@ export function newTargetOf(node: ts.NewExpression, sourceFile: ts.SourceFile): 
       `A class this file declares is built with "new", and "${shown}" is not one of them.`,
     );
   }
-  const [root, ...rest] = path as [ts.Identifier, ...ts.Identifier[]];
+  const [root, ...rest] = path as [Identifier, ...Identifier[]];
   let decl = scopedDeclaration(root);
   if (decl === undefined) {
     if (rest.length === 0) return undeclared(root, node, sourceFile);
@@ -344,12 +369,12 @@ export function newTargetOf(node: ts.NewExpression, sourceFile: ts.SourceFile): 
   }
   let reached = root.text;
   for (const [i, part] of rest.entries()) {
-    if (ts.isEnumDeclaration(decl) || ts.isClassDeclaration(decl)) {
+    if (isEnumDeclaration(decl) || isClassDeclaration(decl)) {
       const upTo = [reached, ...rest.slice(0, i + 1).map((p) => p.text)].join('.');
       return memberOf(decl, reached, part.text, upTo, node, sourceFile);
     }
-    if (!ts.isModuleDeclaration(decl)) return valueTarget(shown);
-    const member: ts.Node | undefined = namespaceMember(decl, part.text);
+    if (!isModuleDeclaration(decl)) return valueTarget(shown);
+    const member: Node | undefined = namespaceMember(decl, part.text);
     if (member === undefined) return noMember(reached, part.text);
     decl = member;
     reached = `${reached}.${part.text}`;
@@ -357,26 +382,26 @@ export function newTargetOf(node: ts.NewExpression, sourceFile: ts.SourceFile): 
   return classify(decl, shown, node, sourceFile);
 }
 
-function enclosingClassName(node: ts.Node): string | undefined {
-  for (let at: ts.Node | undefined = node.parent; at !== undefined; at = at.parent) {
-    if (ts.isClassLike(at)) return at.name?.text;
+function enclosingClassName(node: Node): string | undefined {
+  for (let at: Node | undefined = node.parent; at !== undefined; at = at.parent) {
+    if (isClassLikeDeclaration(at)) return at.name?.text;
   }
   return undefined;
 }
 
-export const thisObjectNewMessage = (node: ts.NewExpression): string =>
+export const thisObjectNewMessage = (node: NewExpression): string =>
   `"this" here is an object, not a class, so "new" cannot build one from it. Name the class, ` +
   `"new ${enclosingClassName(node) ?? 'C'}(...)"; "new this()" builds the class in a static ` +
   `member.`;
 
 export function newRefusal(
-  node: ts.NewExpression,
-  sourceFile: ts.SourceFile,
+  node: NewExpression,
+  sourceFile: SourceFile,
 ): { readonly message: string; readonly code: TsCode } | undefined {
   const array = arrayNewVerdict(node);
   if (array !== undefined) return array === 'built-here' ? undefined : array;
   const target = unparen(node.expression);
-  if (target.kind === ts.SyntaxKind.ThisKeyword) {
+  if (target.kind === SyntaxKind.ThisKeyword) {
     const cls = staticThisClass(target);
     if (cls === undefined) {
       return { message: thisObjectNewMessage(node), code: TS_CODES.CLASS_MEMBER };

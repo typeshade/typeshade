@@ -1,14 +1,19 @@
-import { ts } from '../api/index.js';
+import { SyntaxKind } from 'typescript/ast';
+import type { Expression, Node } from 'typescript/ast';
+import {
+  isBinaryExpression,
+  isPropertyAssignment,
+  isReturnStatement,
+  isVariableDeclaration,
+} from 'typescript/ast/is';
 
-export function placeOf(node: ts.Expression): ts.Node {
+export function placeOf(node: Expression): Node {
   const p = node.parent;
   if (
-    (ts.isVariableDeclaration(p) && p.initializer === node) ||
-    (ts.isPropertyAssignment(p) && p.initializer === node) ||
-    (ts.isReturnStatement(p) && p.expression === node) ||
-    (ts.isBinaryExpression(p) &&
-      p.right === node &&
-      p.operatorToken.kind === ts.SyntaxKind.EqualsToken)
+    (isVariableDeclaration(p) && p.initializer === node) ||
+    (isPropertyAssignment(p) && p.initializer === node) ||
+    (isReturnStatement(p) && p.expression === node) ||
+    (isBinaryExpression(p) && p.right === node && p.operatorToken.kind === SyntaxKind.EqualsToken)
   ) {
     return p;
   }

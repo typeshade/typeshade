@@ -7,7 +7,8 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { ts } from './api/index.js';
+import { ScriptTarget } from 'typescript/ast';
+import { ModuleKind, ModuleResolutionKind } from 'typescript/sync';
 import { hostFace, type HostExport } from './host-face.js';
 import { compile } from './compile.js';
 import { compileModule } from '../../core/oracle.js';
@@ -48,9 +49,9 @@ async function hostCodes(source: string, head: string, lines: readonly string[])
   const found = await tscDiagnostics([app], {
     strict: true,
     noEmit: true,
-    target: ts.ScriptTarget.ES2022,
-    module: ts.ModuleKind.ESNext,
-    moduleResolution: ts.ModuleResolutionKind.Bundler,
+    target: ScriptTarget.ES2022,
+    module: ModuleKind.ESNext,
+    moduleResolution: ModuleResolutionKind.Bundler,
     allowImportingTsExtensions: true,
     moduleSuffixes: ['.typeshade', ''],
     lib: ['lib.es2022.d.ts', 'lib.dom.d.ts'],
@@ -774,7 +775,7 @@ async function runHost(source: string, program: string): Promise<Record<string, 
   dirs.push(dir);
   writeFileSync(join(dir, 'filters.shade.mjs'), face(source, 'filters').code);
   const js = ts.transpileModule(program.replace("'./filters.shade.ts'", "'./filters.shade.mjs'"), {
-    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
+    compilerOptions: { target: ScriptTarget.ES2022, module: ModuleKind.ESNext },
   }).outputText;
   const file = join(dir, 'app.mjs');
   writeFileSync(file, js);

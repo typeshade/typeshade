@@ -1,6 +1,34 @@
 // Implements: Rule 8.25 (docs/language-design.md; traced in reqs/).
 // Implements: Rule 6.7 (docs/language-design.md; traced in reqs/).
-import { ts } from './api/index.js';
+import type {
+  Decorator,
+  FunctionDeclaration,
+  Identifier,
+  ModifierLike,
+  Node,
+  ParameterDeclaration,
+  PropertyDeclaration,
+  SourceFile,
+  TypeReferenceNode,
+} from 'typescript/ast';
+import {
+  isCallExpression,
+  isClassDeclaration,
+  isClassLikeDeclaration,
+  isDecorator,
+  isEnumDeclaration,
+  isFunctionDeclaration,
+  isFunctionLike,
+  isIdentifier,
+  isInterfaceDeclaration,
+  isModuleBlock,
+  isParameterDeclaration,
+  isPropertyDeclaration,
+  isSourceFile,
+  isTypeAliasDeclaration,
+  isTypeReferenceNode,
+} from 'typescript/ast/is';
+import { parseSourceFile } from './program/source-file.js';
 import { TS_CODES } from './codes.js';
 import { makeDiagnostic } from './diagnostic.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
@@ -25,13 +53,10 @@ export const ATTRIBUTE_DECORATORS: ReadonlySet<string> = new Set([
 ]);
 export const QUALIFIER_DECORATORS: ReadonlySet<string> = new Set(['inout', 'out']);
 
-export function decoratorParts(
-  d: ts.Decorator,
-  sf: ts.SourceFile,
-): { name: string; args: string[] } {
+export function decoratorParts(d: Decorator, sf: SourceFile): { name: string; args: string[] } {
   const e = d.expression;
-  if (ts.isIdentifier(e)) return { name: e.text, args: [] };
-  if (ts.isCallExpression(e) && ts.isIdentifier(e.expression))
+  if (isIdentifier(e)) return { name: e.text, args: [] };
+  if (isCallExpression(e) && isIdentifier(e.expression))
     return { name: e.expression.text, args: e.arguments.map((a) => a.getText(sf)) };
   return { name: d.getText(sf), args: [] };
 }
@@ -39,9 +64,9 @@ export function decoratorParts(
 function isFixedBuiltinType(name: string | undefined, type: string): boolean {
   const id = name?.replace(/^['"`]|['"`]$/g, '');
   if (id === undefined || !Object.hasOwn(WGSL_BUILTIN_TYPES, id)) return false;
-  const sf = ts.createSourceFile('t.ts', `type T = ${type};`, ts.ScriptTarget.ES2022, true);
+  const sf = parseSourceFile('t.ts', `type T = ${type};`);
   const alias = sf.statements[0];
-  if (alias === undefined || !ts.isTypeAliasDeclaration(alias)) return false;
+  if (alias === undefined || !isTypeAliasDeclaration(alias)) return false;
   const mapped = mapTsTypeToShaderType(alias.type, sf);
   return (
     mapped !== undefined &&
@@ -73,21 +98,21 @@ export function attributeTypeOf(
   return out === type ? undefined : out;
 }
 
-function writtenDecorators(node: ts.Node): readonly ts.Decorator[] {
-  const modifiers = (node as { modifiers?: readonly ts.ModifierLike[] }).modifiers ?? [];
-  return modifiers.filter(ts.isDecorator);
+function writtenDecorators(node: Node): readonly Decorator[] {
+  const modifiers = (node as { modifiers?: readonly ModifierLike[] }).modifiers ?? [];
+  return modifiers.filter(isDecorator);
 }
 
-function isModuleFunction(node: ts.Node): node is ts.FunctionDeclaration {
+function isModuleFunction(node: Node): node is FunctionDeclaration {
   return (
-    ts.isFunctionDeclaration(node) &&
+    isFunctionDeclaration(node) &&
     node.name !== undefined &&
-    (ts.isSourceFile(node.parent) || ts.isModuleBlock(node.parent))
+    (isSourceFile(node.parent) || isModuleBlock(node.parent))
   );
 }
 
 export interface DecoratedForm {
-  readonly decorator: ts.Decorator;
+  readonly decorator: Decorator;
   readonly message: string;
 }
 
@@ -95,9 +120,9 @@ const NEXT = 'is the decorated form, which the next release refuses';
 const MIGRATE = 'or run "tshc migrate" (change 0111).';
 
 function memberSentence(
-  d: ts.Decorator,
-  member: ts.ParameterDeclaration | ts.PropertyDeclaration,
-  sf: ts.SourceFile,
+  d: Decorator,
+  member: ParameterDeclaration | PropertyDeclaration,
+  sf: SourceFile,
 ): string {
   const written = `"${d.getText(sf)}" ${NEXT}`;
   const ours = writtenDecorators(member)
@@ -110,13 +135,13 @@ function memberSentence(
   return `${written}: write the attribute in the type, as "builtin<…>" or "location<…>", ${MIGRATE}`;
 }
 
-const found = new WeakMap<ts.SourceFile, readonly DecoratedForm[]>();
+const found = new WeakMap<SourceFile, readonly DecoratedForm[]>();
 
-export function decoratedForms(sf: ts.SourceFile): readonly DecoratedForm[] {
+export function decoratedForms(sf: SourceFile): readonly DecoratedForm[] {
   const known = found.get(sf);
   if (known !== undefined) return known;
   const out: DecoratedForm[] = [];
-  const visit = (node: ts.Node): void => {
+  const visit = (node: Node): void => {
     if (isModuleFunction(node)) {
       for (const p of node.parameters) {
         for (const d of writtenDecorators(p)) {
@@ -126,24 +151,24 @@ export function decoratedForms(sf: ts.SourceFile): readonly DecoratedForm[] {
         }
       }
     }
-    if (ts.isPropertyDeclaration(node) && ts.isClassLike(node.parent)) {
+    if (isPropertyDeclaration(node) && isClassLikeDeclaration(node.parent)) {
       for (const d of writtenDecorators(node)) {
         if (ATTRIBUTE_DECORATORS.has(decoratorParts(d, sf).name))
           out.push({ decorator: d, message: memberSentence(d, node, sf) });
       }
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(sf);
   found.set(sf, out);
   return out;
 }
 
-export function usesDecoratedForm(sf: ts.SourceFile): boolean {
+export function usesDecoratedForm(sf: SourceFile): boolean {
   return decoratedForms(sf).length > 0;
 }
 
-export function warnDecoratedForm(sf: ts.SourceFile, diagnostics: TsCompilerDiagnostic[]): void {
+export function warnDecoratedForm(sf: SourceFile, diagnostics: TsCompilerDiagnostic[]): void {
   for (const { decorator, message } of decoratedForms(sf)) {
     const start = decorator.getStart(sf);
     const end = decorator.getEnd();
@@ -152,27 +177,27 @@ export function warnDecoratedForm(sf: ts.SourceFile, diagnostics: TsCompilerDiag
   }
 }
 
-export function isQualifierTypeForm(node: ts.Node, declared: ReadonlySet<string>): boolean {
+export function isQualifierTypeForm(node: Node, declared: ReadonlySet<string>): boolean {
   return (
-    ts.isTypeReferenceNode(node) &&
-    ts.isIdentifier(node.typeName) &&
+    isTypeReferenceNode(node) &&
+    isIdentifier(node.typeName) &&
     QUALIFIER_DECORATORS.has(node.typeName.text) &&
     !declared.has(node.typeName.text)
   );
 }
 
-export function declaredTypeNames(sf: ts.SourceFile): ReadonlySet<string> {
+export function declaredTypeNames(sf: SourceFile): ReadonlySet<string> {
   const out = new Set<string>();
-  const visit = (node: ts.Node): void => {
+  const visit = (node: Node): void => {
     if (
-      (ts.isClassDeclaration(node) ||
-        ts.isInterfaceDeclaration(node) ||
-        ts.isTypeAliasDeclaration(node) ||
-        ts.isEnumDeclaration(node)) &&
+      (isClassDeclaration(node) ||
+        isInterfaceDeclaration(node) ||
+        isTypeAliasDeclaration(node) ||
+        isEnumDeclaration(node)) &&
       node.name !== undefined
     )
       out.add(node.name.text);
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(sf);
   return out;
@@ -186,15 +211,12 @@ function removedQualifierSentence(written: string, object: boolean, remedy: stri
         `values. Return the value, and write [a, b] = f(a, b) for more than one.`;
 }
 
-export function refuseRemovedQualifiers(
-  sf: ts.SourceFile,
-  diagnostics: TsCompilerDiagnostic[],
-): void {
-  const visit = (node: ts.Node): void => {
-    if (ts.isParameter(node) && ts.isFunctionLike(node.parent)) {
+export function refuseRemovedQualifiers(sf: SourceFile, diagnostics: TsCompilerDiagnostic[]): void {
+  const visit = (node: Node): void => {
+    if (isParameterDeclaration(node) && isFunctionLike(node.parent)) {
       for (const d of writtenDecorators(node)) {
         const name = decoratorParts(d, sf).name;
-        if (!QUALIFIER_DECORATORS.has(name) || !ts.isIdentifier(d.expression)) continue;
+        if (!QUALIFIER_DECORATORS.has(name) || !isIdentifier(d.expression)) continue;
         diagnostics.push(
           makeDiagnostic(
             sf,
@@ -209,40 +231,40 @@ export function refuseRemovedQualifiers(
         );
       }
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(sf);
 }
 
-export function refuseQualifierTypes(sf: ts.SourceFile, diagnostics: TsCompilerDiagnostic[]): void {
+export function refuseQualifierTypes(sf: SourceFile, diagnostics: TsCompilerDiagnostic[]): void {
   refuseOptionsOutsidePlaces(sf, diagnostics);
   const declared = declaredTypeNames(sf);
-  const visit = (node: ts.Node): void => {
+  const visit = (node: Node): void => {
     if (isQualifierTypeForm(node, declared)) {
       diagnostics.push(
         makeDiagnostic(
           sf,
           node,
-          qualifierTypeSentence(node as ts.TypeReferenceNode, sf),
+          qualifierTypeSentence(node as TypeReferenceNode, sf),
           TS_CODES.ATTRIBUTE_NAME,
         ),
       );
       return;
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(sf);
 }
 
-function qualifierTypeSentence(ref: ts.TypeReferenceNode, sf: ts.SourceFile): string {
+function qualifierTypeSentence(ref: TypeReferenceNode, sf: SourceFile): string {
   const value = ref.typeArguments?.[0];
   const written = ref.getText(sf);
   const p = ref.parent;
-  if (ts.isParameter(p) && p.type === ref && ts.isIdentifier(p.name))
+  if (isParameterDeclaration(p) && p.type === ref && isIdentifier(p.name))
     return removedQualifierSentence(
       written,
       writesAnObject(value, sf),
-      `Delete "${(ref.typeName as ts.Identifier).text}<>" and write the type: ` +
+      `Delete "${(ref.typeName as Identifier).text}<>" and write the type: ` +
         `"${p.name.text}: ${value?.getText(sf) ?? 'T'}".`,
     );
   return (

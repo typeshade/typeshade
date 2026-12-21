@@ -1,4 +1,18 @@
-import { ts } from '../../compiler/ts/api/index.js';
+import type { Node, SignatureDeclaration, SourceFile } from 'typescript/ast';
+import {
+  isCallExpression,
+  isClassElement,
+  isClassLikeDeclaration,
+  isFunctionDeclaration,
+  isFunctionLike,
+  isGetAccessorDeclaration,
+  isIdentifier,
+  isMethodDeclaration,
+  isModuleBlock,
+  isPropertyAccessExpression,
+  isSourceFile,
+  isVariableDeclaration,
+} from 'typescript/ast/is';
 import type { CompileTsSourceResult } from '../../compiler/ts/source-file.js';
 import { copyCallAt, copyCallParamsAt, resultCopiesAt } from '../../compiler/ts/symbols.js';
 import type { ShaderType } from '../../core/ir/types.js';
@@ -18,14 +32,14 @@ function typesInWords(types: readonly ShaderType[], struct: StructNames): string
 }
 
 export function resultCopiesLine(
-  node: ts.Node,
+  node: Node,
   defs: readonly ts.DefinitionInfo[],
   uri: string,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   analysis: CompileTsSourceResult,
   struct: StructNames,
 ): string | undefined {
-  if (!ts.isIdentifier(node)) return undefined;
+  if (!isIdentifier(node)) return undefined;
   const def = defs.find((d) => d.fileName === uri);
   if (def === undefined) return undefined;
   const table = analysis.sourceFile;
@@ -36,15 +50,15 @@ export function resultCopiesLine(
   const decl = named?.parent;
   const generic =
     decl !== undefined &&
-    ts.isFunctionLike(decl) &&
-    ((decl as ts.SignatureDeclaration).typeParameters?.length ?? 0) > 0;
+    isFunctionLike(decl) &&
+    ((decl as SignatureDeclaration).typeParameters?.length ?? 0) > 0;
   if (fn !== undefined || (call !== undefined && generic)) {
     const fnNode =
-      decl !== undefined && ts.isVariableDeclaration(decl) && decl.initializer !== undefined
+      decl !== undefined && isVariableDeclaration(decl) && decl.initializer !== undefined
         ? decl.initializer
         : decl;
     const instance = generic ? copyCallParamsAt(table, node.getStart(sourceFile)) : undefined;
-    const written = fnNode !== undefined && ts.isFunctionLike(fnNode) ? fnNode.parameters : [];
+    const written = fnNode !== undefined && isFunctionLike(fnNode) ? fnNode.parameters : [];
     const params =
       instance !== undefined
         ? written
@@ -56,43 +70,43 @@ export function resultCopiesLine(
         : written.map((p) => p.getText(sourceFile).replace(/\s+/g, ' ')).join(', ');
     const callNode = node.parent;
     const typeArgs =
-      generic && ts.isCallExpression(callNode) && callNode.typeArguments !== undefined
+      generic && isCallExpression(callNode) && callNode.typeArguments !== undefined
         ? `<${callNode.typeArguments.map((a) => a.getText(sourceFile)).join(', ')}>`
         : '';
     const owner =
-      decl !== undefined && ts.isClassElement(decl) && ts.isClassLike(decl.parent)
+      decl !== undefined && isClassElement(decl) && isClassLikeDeclaration(decl.parent)
         ? `${decl.parent.name?.text ?? ''}.`
         : '';
     const one = fn !== undefined && fn.types.length === 1 ? fn.types[0] : undefined;
     const fixed = call ?? one;
     const result = fixed !== undefined ? spellShaderType(fixed, struct) : undefined;
     const words = `${typesInWords(fn?.types ?? [], struct)} where it is called`;
-    if (decl !== undefined && ts.isGetAccessorDeclaration(decl)) {
+    if (decl !== undefined && isGetAccessorDeclaration(decl)) {
       return `(getter) ${owner}${node.text}${result !== undefined ? `: ${result}` : ` (${words})`}`;
     }
-    if (decl !== undefined && ts.isVariableDeclaration(decl)) {
+    if (decl !== undefined && isVariableDeclaration(decl)) {
       return `const ${node.text}: (${params}) => ${result ?? `(${words})`}`;
     }
     const head =
-      decl !== undefined && ts.isMethodDeclaration(decl)
+      decl !== undefined && isMethodDeclaration(decl)
         ? `(method) ${owner}${node.text}(${params})`
         : decl !== undefined &&
-            ts.isFunctionDeclaration(decl) &&
-            !ts.isSourceFile(decl.parent) &&
-            !ts.isModuleBlock(decl.parent)
+            isFunctionDeclaration(decl) &&
+            !isSourceFile(decl.parent) &&
+            !isModuleBlock(decl.parent)
           ? `(local function) ${node.text}(${params})`
           : `function ${node.text}${typeArgs}(${params})`;
     return result !== undefined ? `${head}: ${result}` : `${head} (${words})`;
   }
   const local = analysis.symbols.filter((s) => s.start === at && s.kind === 'local');
   if (local.length < 2 || local.every((s) => typesOf(s) === typesOf(local[0]!))) return undefined;
-  let around: ts.Node | undefined = nodeAt(sourceFile, at);
+  let around: Node | undefined = nodeAt(sourceFile, at);
   let copies: ReturnType<typeof resultCopiesAt>;
   for (; around !== undefined && copies === undefined; around = around.parent) {
-    if (!ts.isFunctionLike(around)) continue;
+    if (!isFunctionLike(around)) continue;
     const name =
-      (around as { name?: ts.Node }).name ??
-      (ts.isVariableDeclaration(around.parent) ? around.parent.name : undefined);
+      (around as { name?: Node }).name ??
+      (isVariableDeclaration(around.parent) ? around.parent.name : undefined);
     if (name !== undefined) copies = resultCopiesAt(table, name.getStart(sourceFile));
   }
   if (copies === undefined) return undefined;
@@ -106,21 +120,21 @@ export function resultCopiesLine(
 }
 
 export function importedCallLine(
-  node: ts.Node,
+  node: Node,
   declared: string | undefined,
   quickInfo: string,
   defs: readonly ts.DefinitionInfo[],
   uri: string,
   analysis: CompileTsSourceResult,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   struct: StructNames,
 ): string | undefined {
-  if (!ts.isIdentifier(node) || defs.length === 0 || defs.some((d) => d.fileName === uri)) {
+  if (!isIdentifier(node) || defs.length === 0 || defs.some((d) => d.fileName === uri)) {
     return undefined;
   }
-  const access = ts.isPropertyAccessExpression(node.parent) && node.parent.name === node;
+  const access = isPropertyAccessExpression(node.parent) && node.parent.name === node;
   const call = access ? node.parent.parent : node.parent;
-  if (!ts.isCallExpression(call) || call.expression !== (access ? node.parent : node)) {
+  if (!isCallExpression(call) || call.expression !== (access ? node.parent : node)) {
     return undefined;
   }
   const at = [node.getStart(sourceFile), call.expression.getStart(sourceFile)];

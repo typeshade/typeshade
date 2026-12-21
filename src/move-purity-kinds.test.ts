@@ -1,4 +1,5 @@
-import { ts } from './compiler/ts/api/index.js';
+import type { Node } from 'typescript/ast';
+import { parseSourceFile } from './compiler/ts/program/source-file.js';
 import { describe, expect, it } from 'vitest';
 import { tree } from './core/testing/move-purity-fixtures.js';
 import {
@@ -25,11 +26,11 @@ const activeCount = (text: string): number => {
 
 const kindsIn = (text: string): Set<string> => {
   const found = new Set<string>();
-  const visit = (node: ts.Node): void => {
+  const visit = (node: Node): void => {
     found.add(kindName(node.kind));
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
-  visit(ts.createSourceFile('a.ts', text, ts.ScriptTarget.Latest, true));
+  visit(parseSourceFile('a.ts', text));
   return found;
 };
 

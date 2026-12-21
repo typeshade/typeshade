@@ -1,4 +1,4 @@
-import type { ts } from '../api/index.js';
+import type { Node, SourceFile } from 'typescript/ast';
 import type { ShaderType } from '../../../core/ir/types.js';
 
 export type DeclaredSymbolKind =
@@ -33,8 +33,8 @@ export type DeclaredSymbolSink = DeclaredSymbol[];
 
 export function recordDeclaration(
   sink: DeclaredSymbolSink | undefined,
-  sourceFile: ts.SourceFile,
-  nameNode: ts.Node,
+  sourceFile: SourceFile,
+  nameNode: Node,
   symbol: Omit<DeclaredSymbol, 'start' | 'length'>,
 ): void {
   if (sink === undefined) return;

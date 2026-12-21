@@ -1,4 +1,4 @@
-import type { ts } from '../../src/compiler/ts/api/index.js';
+import type { Node } from 'typescript/ast';
 import { createKeyer } from './binding-keys.js';
 import { compareTitles } from './compare-titles.js';
 import { matchUnits, type UnitDiff } from './compare-units.js';
@@ -106,7 +106,7 @@ export function checkMove(
     const match = matchUnits(baseSide, headSide, sources);
     units = match.diff;
     const changedSet = new Set(sources);
-    const headIds = new Map<ts.Node, string>();
+    const headIds = new Map<Node, string>();
     for (const [from, to] of [...match.kept, ...match.moved]) {
       headIds.set(to.node, `${from.path}#${from.index}`);
     }

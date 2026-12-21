@@ -1,5 +1,14 @@
 // Implements: Rule 8.23 (docs/language-design.md; traced in reqs/).
-import { ts } from '../../api/index.js';
+import type {
+  DoStatement,
+  ForInStatement,
+  ForOfStatement,
+  ForStatement,
+  Node,
+  SourceFile,
+  WhileStatement,
+} from 'typescript/ast';
+import { isDoStatement, isIterationStatement } from 'typescript/ast/is';
 import type { Expr, Stmt } from '../../../../core/ir/nodes.js';
 import { boolT, u32T } from '../../../../core/ir/types.js';
 import { eachExpr, eachStmtExpr } from '../../../../core/ir/visit.js';
@@ -17,8 +26,10 @@ import {
   type Readable,
 } from './readable.js';
 
-export function loopText(loop: ts.IterationStatement, sourceFile: ts.SourceFile): string {
-  if (ts.isDoStatement(loop)) return `do … while (${loop.expression.getText(sourceFile)})`;
+export type Loop = DoStatement | WhileStatement | ForStatement | ForInStatement | ForOfStatement;
+
+export function loopText(loop: Loop, sourceFile: SourceFile): string {
+  if (isDoStatement(loop)) return `do … while (${loop.expression.getText(sourceFile)})`;
   return sourceFile.text
     .slice(loop.getStart(sourceFile), loop.statement.getStart(sourceFile))
     .trim();
@@ -58,19 +69,19 @@ function counted(loop: ForStmt): GrownLoop | undefined {
   };
 }
 
-function nodeAt<T extends ts.Node>(
-  root: ts.Node,
+function nodeAt<T extends Node>(
+  root: Node,
   start: number | undefined,
-  sourceFile: ts.SourceFile,
-  is: (n: ts.Node) => n is T,
+  sourceFile: SourceFile,
+  is: (n: Node) => n is T,
 ): T | undefined {
   if (start === undefined) return undefined;
-  const find = (n: ts.Node): T | undefined =>
-    is(n) && n.getStart(sourceFile) === start ? n : ts.forEachChild(n, find);
+  const find = (n: Node): T | undefined =>
+    is(n) && n.getStart(sourceFile) === start ? n : n.forEachChild(find);
   return find(root);
 }
 
-const isLoop = (n: ts.Node): n is ts.IterationStatement => ts.isIterationStatement(n, false);
+const isLoop = (n: Node): n is Loop => isIterationStatement(n, false);
 
 const falseLit: Expr = { op: 'lit', type: boolT, value: false };
 
@@ -95,7 +106,7 @@ export interface NestEnv {
   readonly name: string;
   readonly made: MadeLowering;
   readonly r: Readable;
-  readonly sourceFile: ts.SourceFile;
+  readonly sourceFile: SourceFile;
   readonly diagnostics: TsCompilerDiagnostic[];
   readonly writesIn: (loop: ForStmt) => number;
   readonly defer: (loop: UnreadLoop) => void;
@@ -112,7 +123,7 @@ export function nestTerms(env: NestEnv, body: readonly Stmt[]): readonly GrownTe
     places.push(p);
     return p;
   };
-  const refuse = (message: string, at: ts.Node): void => {
+  const refuse = (message: string, at: Node): void => {
     diagnostics.push(makeDiagnostic(sourceFile, at, message, TS_CODES.UNSUPPORTED));
     ok = false;
   };

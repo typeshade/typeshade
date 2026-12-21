@@ -1,26 +1,27 @@
-import { ts } from '../api/index.js';
+import type { ClassElement, ClassLikeDeclaration, Node } from 'typescript/ast';
+import { isClassDeclaration, isClassExpression, isPrivateIdentifier } from 'typescript/ast/is';
 
-export function enclosingClasses(node: ts.Node): ts.ClassLikeDeclaration[] {
-  const out: ts.ClassLikeDeclaration[] = [];
-  for (let at: ts.Node | undefined = node.parent; at !== undefined; at = at.parent) {
-    if (ts.isClassDeclaration(at) || ts.isClassExpression(at)) out.push(at);
+export function enclosingClasses(node: Node): ClassLikeDeclaration[] {
+  const out: ClassLikeDeclaration[] = [];
+  for (let at: Node | undefined = node.parent; at !== undefined; at = at.parent) {
+    if (isClassDeclaration(at) || isClassExpression(at)) out.push(at);
   }
   return out;
 }
 
 export function privateMemberOf(
-  cls: ts.ClassLikeDeclaration,
+  cls: ClassLikeDeclaration,
   written: string,
-): ts.ClassElement | undefined {
+): ClassElement | undefined {
   return cls.members.find(
-    (m) => m.name !== undefined && ts.isPrivateIdentifier(m.name) && m.name.text === written,
+    (m) => m.name !== undefined && isPrivateIdentifier(m.name) && m.name.text === written,
   );
 }
 
 export function privateOwner(
-  node: ts.Node,
+  node: Node,
   written: string,
-): { cls: ts.ClassLikeDeclaration; member: ts.ClassElement } | undefined {
+): { cls: ClassLikeDeclaration; member: ClassElement } | undefined {
   for (const cls of enclosingClasses(node)) {
     const member = privateMemberOf(cls, written);
     if (member !== undefined) return { cls, member };

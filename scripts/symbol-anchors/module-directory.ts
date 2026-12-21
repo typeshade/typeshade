@@ -1,13 +1,14 @@
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { ts } from '../../src/compiler/ts/api/index.js';
+import type { Node, SourceFile } from 'typescript/ast';
+import { isExportDeclaration, isNamedExports } from 'typescript/ast/is';
 import { topLevel } from './declarations.js';
 import { isTestPath } from './grammar.js';
 
 export interface ModuleHit {
   readonly file: string;
-  readonly source: ts.SourceFile;
-  readonly nodes: readonly ts.Node[];
+  readonly source: SourceFile;
+  readonly nodes: readonly Node[];
 }
 
 export function moduleDirectoryOf(root: string, file: string): string | undefined {
@@ -37,7 +38,7 @@ export function declaredInModuleDirectory(
   root: string,
   file: string,
   symbol: string,
-  load: (path: string) => ts.SourceFile | undefined,
+  load: (path: string) => SourceFile | undefined,
 ): readonly ModuleHit[] {
   const directory = moduleDirectoryOf(root, file);
   if (directory === undefined) return [];
@@ -50,13 +51,13 @@ export function declaredInModuleDirectory(
   return hits;
 }
 
-export function namesExport(source: ts.SourceFile, symbol: string): boolean {
+export function namesExport(source: SourceFile, symbol: string): boolean {
   return source.statements.some(
     (statement) =>
-      ts.isExportDeclaration(statement) &&
+      isExportDeclaration(statement) &&
       statement.moduleSpecifier !== undefined &&
       statement.exportClause !== undefined &&
-      ts.isNamedExports(statement.exportClause) &&
+      isNamedExports(statement.exportClause) &&
       statement.exportClause.elements.some((element) => element.name.text === symbol),
   );
 }

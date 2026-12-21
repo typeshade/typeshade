@@ -1,4 +1,32 @@
-import { ts } from './api/index.js';
+import { NodeFlags, SyntaxKind } from 'typescript/ast';
+import type {
+  CallExpression,
+  Expression,
+  NewExpression,
+  Node,
+  PropertyDeclaration,
+  SourceFile,
+  Statement,
+  VariableDeclaration,
+  VariableStatement,
+} from 'typescript/ast';
+import {
+  isArrowFunction,
+  isCallExpression,
+  isClassDeclaration,
+  isClassExpression,
+  isEnumDeclaration,
+  isFunctionDeclaration,
+  isFunctionExpression,
+  isIdentifier,
+  isModuleDeclaration,
+  isNewExpression,
+  isParenthesizedExpression,
+  isPropertyAccessExpression,
+  isPropertyDeclaration,
+  isVariableDeclaration,
+  isVariableStatement,
+} from 'typescript/ast/is';
 import type { Expr } from '../../core/ir/nodes.js';
 import { LoweringScope, writtenName } from './context.js';
 import { foldConstComponents } from './loop-bound/const-components.js';
@@ -11,12 +39,12 @@ import { newTargetOf } from './lower/new-target.js';
 import { staticThisClass } from './class-names/static-this.js';
 import { staticConstName } from './static-const-name.js';
 
-export function writtenConstNames(sourceFile: ts.SourceFile): [string, string][] {
+export function writtenConstNames(sourceFile: SourceFile): [string, string][] {
   const out: [string, string][] = [];
   eachNamespaceStatement(sourceFile.statements, sourceFile, [], (stmt, prefix) => {
-    if (ts.isEnumDeclaration(stmt)) {
+    if (isEnumDeclaration(stmt)) {
       for (const member of stmt.members) {
-        if (!ts.isIdentifier(member.name)) continue;
+        if (!isIdentifier(member.name)) continue;
         const owner = stmt.name.text;
         out.push([staticConstName(owner, member.name.text), `${owner}.${member.name.text}`]);
       }
@@ -24,10 +52,10 @@ export function writtenConstNames(sourceFile: ts.SourceFile): [string, string][]
     }
     if (prefix === '' || !isTopLevelConst(stmt)) return;
     for (const decl of stmt.declarationList.declarations) {
-      if (!ts.isIdentifier(decl.name) || localFunctionOf(decl) !== undefined) continue;
+      if (!isIdentifier(decl.name) || localFunctionOf(decl) !== undefined) continue;
       const written = [decl.name.text];
-      for (let at: ts.Node | undefined = stmt.parent; at !== undefined; at = at.parent) {
-        if (ts.isModuleDeclaration(at) && ts.isIdentifier(at.name)) written.unshift(at.name.text);
+      for (let at: Node | undefined = stmt.parent; at !== undefined; at = at.parent) {
+        if (isModuleDeclaration(at) && isIdentifier(at.name)) written.unshift(at.name.text);
       }
       out.push([namespaceMemberName(prefix, decl.name.text), written.join('.')]);
     }
@@ -37,66 +65,65 @@ export function writtenConstNames(sourceFile: ts.SourceFile): [string, string][]
 
 // Why: Tint refuses a call in a module-scope initializer ("user-declared functions cannot be called at module-scope").
 export function declaredCallIn(
-  init: ts.Node,
-  sourceFile: ts.SourceFile,
-): ts.CallExpression | ts.NewExpression | undefined {
-  let found: ts.CallExpression | ts.NewExpression | undefined;
-  const walk = (n: ts.Node): void => {
+  init: Node,
+  sourceFile: SourceFile,
+): CallExpression | NewExpression | undefined {
+  let found: CallExpression | NewExpression | undefined;
+  const walk = (n: Node): void => {
     if (found !== undefined) return;
-    if (ts.isArrowFunction(n) || ts.isFunctionExpression(n) || ts.isClassExpression(n)) return;
-    if (ts.isCallExpression(n) && callsDeclared(n.expression)) {
+    if (isArrowFunction(n) || isFunctionExpression(n) || isClassExpression(n)) return;
+    if (isCallExpression(n) && callsDeclared(n.expression)) {
       found = n;
       return;
     }
     if (
-      ts.isNewExpression(n) &&
-      (n.expression.kind === ts.SyntaxKind.ThisKeyword ||
-        newTargetOf(n, sourceFile).kind === 'class')
+      isNewExpression(n) &&
+      (n.expression.kind === SyntaxKind.ThisKeyword || newTargetOf(n, sourceFile).kind === 'class')
     ) {
       found = n;
       return;
     }
-    ts.forEachChild(n, walk);
+    n.forEachChild(walk);
   };
   walk(init);
   return found;
 }
 
-function callsDeclared(callee: ts.Expression): boolean {
+function callsDeclared(callee: Expression): boolean {
   let root = callee;
-  while (ts.isParenthesizedExpression(root)) root = root.expression;
-  const dotted = ts.isPropertyAccessExpression(root);
-  while (ts.isPropertyAccessExpression(root) || ts.isParenthesizedExpression(root)) {
+  while (isParenthesizedExpression(root)) root = root.expression;
+  const dotted = isPropertyAccessExpression(root);
+  while (isPropertyAccessExpression(root) || isParenthesizedExpression(root)) {
     root = root.expression;
   }
-  if (root.kind === ts.SyntaxKind.ThisKeyword) return dotted && staticThisClass(root) !== undefined;
-  if (!ts.isIdentifier(root)) return false;
+  if (root.kind === SyntaxKind.ThisKeyword) return dotted && staticThisClass(root) !== undefined;
+  if (!isIdentifier(root)) return false;
   const decl = declarationOf(root);
   if (decl === undefined) return !dotted && importsName(root.getSourceFile(), root.text);
-  if (dotted) return ts.isClassDeclaration(decl) || ts.isModuleDeclaration(decl);
+  if (dotted) return isClassDeclaration(decl) || isModuleDeclaration(decl);
   return (
-    ts.isFunctionDeclaration(decl) ||
-    (ts.isVariableDeclaration(decl) && localFunctionOf(decl) !== undefined)
+    isFunctionDeclaration(decl) ||
+    (isVariableDeclaration(decl) && localFunctionOf(decl) !== undefined)
   );
 }
 
 export function writtenModuleName(
-  decl: ts.VariableDeclaration | ts.PropertyDeclaration,
-  sourceFile: ts.SourceFile,
+  decl: VariableDeclaration | PropertyDeclaration,
+  sourceFile: SourceFile,
 ): string {
-  const own = ts.isIdentifier(decl.name) ? writtenName(decl.name) : decl.name.getText(sourceFile);
-  if (ts.isPropertyDeclaration(decl) && ts.isClassDeclaration(decl.parent)) {
+  const own = isIdentifier(decl.name) ? writtenName(decl.name) : decl.name.getText(sourceFile);
+  if (isPropertyDeclaration(decl) && isClassDeclaration(decl.parent)) {
     return [...qualifiedParts(decl.parent), own].join('.');
   }
   const parts = [own];
-  for (let at: ts.Node | undefined = decl.parent; at !== undefined; at = at.parent) {
-    if (ts.isModuleDeclaration(at) && ts.isIdentifier(at.name)) parts.unshift(writtenName(at.name));
+  for (let at: Node | undefined = decl.parent; at !== undefined; at = at.parent) {
+    if (isModuleDeclaration(at) && isIdentifier(at.name)) parts.unshift(writtenName(at.name));
   }
   return parts.join('.');
 }
 
-export function isTopLevelConst(stmt: ts.Statement): stmt is ts.VariableStatement {
-  return ts.isVariableStatement(stmt) && (stmt.declarationList.flags & ts.NodeFlags.Const) !== 0;
+export function isTopLevelConst(stmt: Statement): stmt is VariableStatement {
+  return isVariableStatement(stmt) && (stmt.declarationList.flags & NodeFlags.Const) !== 0;
 }
 
 export function isFoldableConstExpr(e: Expr, scope: LoweringScope): boolean {

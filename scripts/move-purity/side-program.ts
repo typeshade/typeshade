@@ -1,22 +1,26 @@
 import { dirname } from 'node:path/posix';
-import { ts } from '../../src/compiler/ts/api/index.js';
+import { ScriptTarget } from 'typescript/ast';
+import type { SourceFile } from 'typescript/ast';
+import { ModuleKind, ModuleResolutionKind } from 'typescript/sync';
+import type { Checker, CompilerOptions, Program } from 'typescript/sync';
+import { parseSourceFile } from '../../src/compiler/ts/program/source-file.js';
 import { packageEntries } from './package-entries.js';
 
 export interface Side {
   readonly root: string;
   readonly texts: ReadonlyMap<string, string>;
-  readonly program: ts.Program;
-  readonly checker: ts.TypeChecker;
-  readonly options: ts.CompilerOptions;
+  readonly program: Program;
+  readonly checker: Checker;
+  readonly options: CompilerOptions;
   readonly host: ts.CompilerHost;
-  sourceOf(path: string): ts.SourceFile | undefined;
+  sourceOf(path: string): SourceFile | undefined;
   pathOf(fileName: string): string | undefined;
 }
 
-const PROGRAM_OPTIONS: ts.CompilerOptions = {
-  target: ts.ScriptTarget.ES2022,
-  module: ts.ModuleKind.ESNext,
-  moduleResolution: ts.ModuleResolutionKind.Bundler,
+const PROGRAM_OPTIONS: CompilerOptions = {
+  target: ScriptTarget.ES2022,
+  module: ModuleKind.ESNext,
+  moduleResolution: ModuleResolutionKind.Bundler,
   noEmit: true,
   noLib: true,
   types: [],
@@ -42,10 +46,10 @@ function directoriesOf(files: Iterable<string>, root: string): Set<string> {
 export function createSide(
   root: string,
   texts: ReadonlyMap<string, string>,
-  baseOptions: ts.CompilerOptions = PROGRAM_OPTIONS,
+  baseOptions: CompilerOptions = PROGRAM_OPTIONS,
 ): Side {
   const entries = packageEntries(texts);
-  const options: ts.CompilerOptions = {
+  const options: CompilerOptions = {
     ...baseOptions,
     baseUrl: root,
     paths: Object.fromEntries([...entries].map(([specifier, file]) => [specifier, [file]])),
@@ -64,9 +68,7 @@ export function createSide(
     realpath: (name) => (onDisk(name) ? (ts.sys.realpath?.(name) ?? name) : name),
     getSourceFile: (name, languageVersion) => {
       const text = read(name);
-      return text === undefined
-        ? undefined
-        : ts.createSourceFile(name, text, languageVersion, true);
+      return text === undefined ? undefined : parseSourceFile(name, text);
     },
     getDefaultLibFileName: (compilerOptions) => ts.getDefaultLibFilePath(compilerOptions),
     writeFile: () => undefined,

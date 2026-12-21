@@ -1,4 +1,5 @@
-import { ts } from '../../api/index.js';
+import type { ParameterDeclaration, SourceFile } from 'typescript/ast';
+import { isDecorator } from 'typescript/ast/is';
 import { attributeArgumentsOf, attributeChainOf } from '../../attribute-types.js';
 import { hasInvariantDecorator } from '../../builtin-check.js';
 import { TS_CODES } from '../../codes.js';
@@ -8,22 +9,23 @@ import { isInvariantTrue } from '../../invariant-value.js';
 import { refuseOptionValues } from '../../option-values.js';
 import { pushDiag } from '../push-diag.js';
 
-function writesTypedInvariant(parameter: ts.ParameterDeclaration): boolean {
+function writesTypedInvariant(parameter: ParameterDeclaration): boolean {
   return attributeChainOf(parameter.type).some((at) =>
     isInvariantTrue(attributeArgumentsOf(at).options),
   );
 }
 
 export function invariantPositionAttr(
-  parameter: ts.ParameterDeclaration,
+  parameter: ParameterDeclaration,
   builtin: string | undefined,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
   diagnosticsBefore: number,
 ): string | undefined {
   if (refuseOptionValues(parameter.type, sourceFile, diagnostics).any) return undefined;
   const written =
-    writesTypedInvariant(parameter) || hasInvariantDecorator(ts.getDecorators(parameter) ?? []);
+    writesTypedInvariant(parameter) ||
+    hasInvariantDecorator(parameter.modifiers?.filter(isDecorator) ?? []);
   if (!written) return undefined;
   if (builtin === 'position') return '@invariant @builtin(position)';
   if (diagnostics.slice(diagnosticsBefore).every((d) => d.category !== 'error')) {

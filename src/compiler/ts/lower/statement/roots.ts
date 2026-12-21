@@ -1,4 +1,11 @@
-import { ts } from '../../api/index.js';
+import { SyntaxKind } from 'typescript/ast';
+import type { Expression, Identifier, SourceFile, ThisExpression } from 'typescript/ast';
+import {
+  isElementAccessExpression,
+  isIdentifier,
+  isParenthesizedExpression,
+  isPropertyAccessExpression,
+} from 'typescript/ast/is';
 import { LoweringScope, type Binding } from '../../context.js';
 import { emittedMemberName } from '../../class-names/member-names.js';
 import {
@@ -7,20 +14,20 @@ import {
   staticOwnerOf,
 } from '../static-field-access.js';
 
-export function rootLValueName(node: ts.Expression): ts.Identifier | ts.ThisExpression | undefined {
-  if (ts.isIdentifier(node)) return node;
-  if (node.kind === ts.SyntaxKind.ThisKeyword) return node as ts.ThisExpression;
-  if (ts.isParenthesizedExpression(node)) return rootLValueName(node.expression);
-  if (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) {
+export function rootLValueName(node: Expression): Identifier | ThisExpression | undefined {
+  if (isIdentifier(node)) return node;
+  if (node.kind === SyntaxKind.ThisKeyword) return node as ThisExpression;
+  if (isParenthesizedExpression(node)) return rootLValueName(node.expression);
+  if (isPropertyAccessExpression(node) || isElementAccessExpression(node)) {
     return rootLValueName(node.expression);
   }
   return undefined;
 }
 
 export function staticRootOf(
-  node: ts.Expression,
+  node: Expression,
   scope: LoweringScope,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   into = false,
 ):
   | { binding: Binding; owner: string; written: string; whole: boolean }
@@ -30,7 +37,7 @@ export function staticRootOf(
   const target = unwrapParens(node);
   let at = target;
   for (;;) {
-    if (ts.isPropertyAccessExpression(at)) {
+    if (isPropertyAccessExpression(at)) {
       const owner = staticOwnerOf(at.expression, scope);
       if (owner !== undefined) {
         const binding = staticFieldRead(owner, at.name.text, scope, sourceFile)?.binding;
@@ -46,7 +53,7 @@ export function staticRootOf(
       at = unwrapParens(at.expression);
       continue;
     }
-    if (ts.isElementAccessExpression(at)) {
+    if (isElementAccessExpression(at)) {
       at = unwrapParens(at.expression);
       continue;
     }
@@ -54,6 +61,6 @@ export function staticRootOf(
   }
 }
 
-export function unwrapParens(node: ts.Expression): ts.Expression {
-  return ts.isParenthesizedExpression(node) ? unwrapParens(node.expression) : node;
+export function unwrapParens(node: Expression): Expression {
+  return isParenthesizedExpression(node) ? unwrapParens(node.expression) : node;
 }

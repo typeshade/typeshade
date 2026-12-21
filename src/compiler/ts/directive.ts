@@ -1,4 +1,5 @@
-import { ts } from './api/index.js';
+import type { ExpressionStatement, Node, SourceFile } from 'typescript/ast';
+import { isExpressionStatement, isStringLiteral } from 'typescript/ast/is';
 
 /** The exact string the directive must carry. */
 export const USE_TYPESHADE = 'use typeshade';
@@ -9,10 +10,10 @@ export const USE_TYPESHADE = 'use typeshade';
  * Accepts both single- and double-quoted string literals. Does not accept
  * template literals or concatenated expressions.
  */
-export function isUseTypeshadeDirective(node: ts.Node): boolean {
-  if (!ts.isExpressionStatement(node)) return false;
+export function isUseTypeshadeDirective(node: Node): boolean {
+  if (!isExpressionStatement(node)) return false;
   const expr = node.expression;
-  if (!ts.isStringLiteral(expr)) return false;
+  if (!isStringLiteral(expr)) return false;
   return expr.text === USE_TYPESHADE;
 }
 
@@ -22,12 +23,10 @@ export function isUseTypeshadeDirective(node: ts.Node): boolean {
  *
  * Only direct children of the SourceFile are examined (no nested scopes).
  */
-export function findUseTypeshadeDirective(
-  sourceFile: ts.SourceFile,
-): ts.ExpressionStatement | undefined {
+export function findUseTypeshadeDirective(sourceFile: SourceFile): ExpressionStatement | undefined {
   for (const stmt of sourceFile.statements) {
     if (isUseTypeshadeDirective(stmt)) {
-      return stmt as ts.ExpressionStatement;
+      return stmt as ExpressionStatement;
     }
   }
   return undefined;
@@ -36,6 +35,6 @@ export function findUseTypeshadeDirective(
 /**
  * True when the SourceFile contains at least one top-level `"use typeshade";`.
  */
-export function hasUseTypeshadeDirective(sourceFile: ts.SourceFile): boolean {
+export function hasUseTypeshadeDirective(sourceFile: SourceFile): boolean {
   return findUseTypeshadeDirective(sourceFile) !== undefined;
 }

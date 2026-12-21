@@ -1,4 +1,11 @@
-import { ts } from '../../api/index.js';
+import { NodeFlags } from 'typescript/ast';
+import type {
+  Node,
+  SourceFile,
+  VariableDeclaration,
+  VariableDeclarationList,
+  VariableStatement,
+} from 'typescript/ast';
 import type { Stmt } from '../../../../core/ir/nodes.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import type { LoweringScope } from '../../context.js';
@@ -7,8 +14,8 @@ import { localFunctionOf } from '../local-functions/model.js';
 import { lowerDeclarationKind } from './declaration-kind.js';
 
 export function lowerVariableStatement(
-  node: ts.VariableStatement,
-  sourceFile: ts.SourceFile,
+  node: VariableStatement,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Stmt | Stmt[] | undefined {
@@ -16,14 +23,14 @@ export function lowerVariableStatement(
 }
 
 export function lowerDeclarationList(
-  list: ts.VariableDeclarationList,
-  statement: ts.Node,
-  sourceFile: ts.SourceFile,
+  list: VariableDeclarationList,
+  statement: Node,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
-  declarations: readonly ts.VariableDeclaration[] = list.declarations,
+  declarations: readonly VariableDeclaration[] = list.declarations,
 ): Stmt | Stmt[] | undefined {
-  const isConst = (list.flags & ts.NodeFlags.Const) !== 0;
+  const isConst = (list.flags & NodeFlags.Const) !== 0;
   const single = declarations.length === 1;
   const results: Stmt[] = [];
   for (const decl of declarations) {
@@ -43,12 +50,12 @@ export function lowerDeclarationList(
 }
 
 function lowerVariableDeclaration(
-  decl: ts.VariableDeclaration,
+  decl: VariableDeclaration,
   isConst: boolean,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
-  spanNode: ts.Node = decl,
+  spanNode: Node = decl,
 ): Stmt | Stmt[] | undefined {
   if (localFunctionOf(decl) !== undefined) return undefined;
   if (decl.initializer !== undefined) {

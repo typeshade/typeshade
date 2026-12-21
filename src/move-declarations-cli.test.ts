@@ -2,7 +2,8 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { ts } from './compiler/ts/api/index.js';
+import { ScriptTarget } from 'typescript/ast';
+import { ModuleKind, ModuleResolutionKind } from 'typescript/sync';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { runMove } from '../scripts/move-declarations/run.js';
 import { runCli } from '../scripts/move-purity.js';
@@ -140,9 +141,9 @@ function diagnosticsOf(files: readonly string[]): number {
   const program = ts.createProgram(
     files.map((file) => join(root, file)),
     {
-      target: ts.ScriptTarget.ES2022,
-      module: ts.ModuleKind.ESNext,
-      moduleResolution: ts.ModuleResolutionKind.Bundler,
+      target: ScriptTarget.ES2022,
+      module: ModuleKind.ESNext,
+      moduleResolution: ModuleResolutionKind.Bundler,
       strict: true,
       noEmit: true,
       skipLibCheck: true,

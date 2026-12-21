@@ -1,5 +1,5 @@
 // Implements: Rule 8.17, Rule 8.18 (docs/language-design.md; traced in reqs/).
-import type { ts } from '../api/index.js';
+import type { Node, SourceFile } from 'typescript/ast';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { TS_CODES } from '../codes.js';
 import { authorTypeText } from '../context.js';
@@ -13,8 +13,8 @@ function holdsFunctionValue(t: ShaderType): boolean {
 
 export function refuseFunctionValueAt(
   diagnostics: TsCompilerDiagnostic[],
-  sourceFile: ts.SourceFile,
-  node: ts.Node,
+  sourceFile: SourceFile,
+  node: Node,
   name: string,
   type: ShaderType,
 ): boolean {
@@ -36,8 +36,8 @@ export function refuseFunctionValueAt(
 export function refuseFunctionValueEquality(
   op: string,
   t: ShaderType,
-  node: ts.Node,
-  sourceFile: ts.SourceFile,
+  node: Node,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): boolean {
   if (!isFunctionValue(t)) return false;

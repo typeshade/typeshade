@@ -1,4 +1,5 @@
-import { ts } from '../api/index.js';
+import type { SourceFile } from 'typescript/ast';
+import { isIdentifier } from 'typescript/ast/is';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
 import { makeDiagnostic } from '../diagnostic.js';
@@ -8,7 +9,7 @@ import type { VarSite } from './var-site.js';
 export function inferredModuleValue(
   decl: VarSite,
   name: string,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): InferredValue {
   const conflict = inferenceConflict(sourceFile, decl);
@@ -16,7 +17,7 @@ export function inferredModuleValue(
     diagnostics.push(makeDiagnostic(sourceFile, decl.name, conflict, TS_CODES.TYPE_MISMATCH));
   }
   const type = decidedType(sourceFile, decl);
-  const shown = ts.isIdentifier(decl.name) ? decl.name.text : name;
+  const shown = isIdentifier(decl.name) ? decl.name.text : name;
   return {
     decl,
     key: decl,

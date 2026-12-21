@@ -1,4 +1,6 @@
-import { ts } from '../../compiler/ts/api/index.js';
+import type { Node } from 'typescript/ast';
+import { isIdentifier, isTypeReferenceNode } from 'typescript/ast/is';
+import { parseSourceFile } from '../../compiler/ts/program/source-file.js';
 
 const VECTOR_NAME = /^vec[234]$/;
 const SUFFIX_OF_ELEMENT: Readonly<Record<string, string>> = {
@@ -10,26 +12,26 @@ const SUFFIX_OF_ELEMENT: Readonly<Record<string, string>> = {
 
 export function vectorTypeArgumentsAsShortNames(text: string): string {
   if (!/\bvec[234]\s*</.test(text)) return text;
-  const syntax = ts.createSourceFile('a.ts', text, ts.ScriptTarget.Latest);
+  const syntax = parseSourceFile('a.ts', text);
   const edits: { readonly from: number; readonly to: number; readonly suffix: string }[] = [];
-  const visit = (node: ts.Node): void => {
+  const visit = (node: Node): void => {
     if (
-      ts.isTypeReferenceNode(node) &&
-      ts.isIdentifier(node.typeName) &&
+      isTypeReferenceNode(node) &&
+      isIdentifier(node.typeName) &&
       VECTOR_NAME.test(node.typeName.text) &&
       node.typeArguments?.length === 1
     ) {
       const argument = node.typeArguments[0]!;
       const written =
-        ts.isTypeReferenceNode(argument) &&
-        ts.isIdentifier(argument.typeName) &&
+        isTypeReferenceNode(argument) &&
+        isIdentifier(argument.typeName) &&
         argument.typeArguments === undefined
           ? argument.typeName.text
           : undefined;
       const suffix = written === undefined ? undefined : SUFFIX_OF_ELEMENT[written];
       if (suffix !== undefined) edits.push({ from: node.typeName.end, to: node.end, suffix });
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(syntax);
   let out = text;

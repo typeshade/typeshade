@@ -3,7 +3,8 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { ts } from '../src/compiler/ts/api/index.js';
+import { ScriptTarget } from 'typescript/ast';
+import { DiagnosticCategory, ModuleKind } from 'typescript/sync';
 
 export function stageGateBrowser(work: string): string {
   const emitted = ts.transpileModule(
@@ -11,11 +12,10 @@ export function stageGateBrowser(work: string): string {
     {
       fileName: 'gate-browser.ts',
       reportDiagnostics: true,
-      compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 },
+      compilerOptions: { target: ScriptTarget.ES2022, module: ModuleKind.ES2022 },
     },
   );
-  const errors =
-    emitted.diagnostics?.filter((d) => d.category === ts.DiagnosticCategory.Error) ?? [];
+  const errors = emitted.diagnostics?.filter((d) => d.category === DiagnosticCategory.Error) ?? [];
   if (errors.length > 0)
     throw new Error(
       `cannot stage the GPU gate helper: ${errors.map((d) => ts.flattenDiagnosticMessageText(d.messageText, '\n')).join('\n')}`,

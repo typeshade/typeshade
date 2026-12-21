@@ -1,4 +1,38 @@
-import { ts } from '../../compiler/ts/api/index.js';
+import { SyntaxKind } from 'typescript/ast';
+import type {
+  AsteriskToken,
+  BinaryExpression,
+  Expression,
+  ForInStatement,
+  ForOfStatement,
+  Node,
+  SourceFile,
+} from 'typescript/ast';
+import {
+  canHaveModifiers,
+  findAncestor,
+  isArrayLiteralExpression,
+  isAwaitExpression,
+  isBinaryExpression,
+  isElementAccessExpression,
+  isForInStatement,
+  isForOfStatement,
+  isFunctionDeclaration,
+  isFunctionLike,
+  isGetAccessorDeclaration,
+  isIdentifier,
+  isMethodDeclaration,
+  isModuleBlock,
+  isParameterDeclaration,
+  isPrefixUnaryExpression,
+  isPropertyAccessExpression,
+  isPropertyDeclaration,
+  isSpreadElement,
+  isTaggedTemplateExpression,
+  isVariableDeclaration,
+  isVariableStatement,
+  isYieldExpression,
+} from 'typescript/ast/is';
 import type { TsCompilerDiagnostic } from '../../compiler/ts/source-file.js';
 import { TS_CODES } from '../../compiler/ts/codes.js';
 import { cycleMembersOf } from '../../compiler/ts/diagnostic.js';
@@ -22,12 +56,12 @@ export interface Refusals {
 }
 
 export function namespaceStatementsRefused(
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   compilerErrors: readonly TypeshadeDiagnostic[],
 ): TypeshadeTextSpan[] {
   const out: TypeshadeTextSpan[] = [];
-  const visit = (node: ts.Node): void => {
-    if (ts.isModuleBlock(node)) {
+  const visit = (node: Node): void => {
+    if (isModuleBlock(node)) {
       for (const stmt of node.statements) {
         const span = spanOfNode(stmt, sourceFile);
         const refused = compilerErrors.some(
@@ -39,7 +73,7 @@ export function namespaceStatementsRefused(
         if (refused) out.push(span);
       }
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(sourceFile);
   return out;
@@ -47,30 +81,30 @@ export function namespaceStatementsRefused(
 
 const MISSING_GLOBAL_TYPE = 2318;
 
-function needsHostGlobal(node: ts.Node): boolean {
+function needsHostGlobal(node: Node): boolean {
   return (
-    ts.isAwaitExpression(node) ||
-    ts.isYieldExpression(node) ||
-    ts.isTaggedTemplateExpression(node) ||
-    (ts.isForOfStatement(node) && node.awaitModifier !== undefined) ||
-    (ts.isFunctionLike(node) &&
-      ((node as { asteriskToken?: ts.AsteriskToken }).asteriskToken !== undefined ||
-        (ts.canHaveModifiers(node) &&
-          (ts.getModifiers(node)?.some((m) => m.kind === ts.SyntaxKind.AsyncKeyword) ?? false))))
+    isAwaitExpression(node) ||
+    isYieldExpression(node) ||
+    isTaggedTemplateExpression(node) ||
+    (isForOfStatement(node) && node.awaitModifier !== undefined) ||
+    (isFunctionLike(node) &&
+      ((node as { asteriskToken?: AsteriskToken }).asteriskToken !== undefined ||
+        (canHaveModifiers(node) &&
+          (node.getModifiers()?.some((m) => m.kind === SyntaxKind.AsyncKeyword) ?? false))))
   );
 }
 
 function initializerNamedAt(
   context: DiagnosticFilterContext,
   diagnostic: TypeshadeDiagnostic,
-): ts.Expression | undefined {
+): Expression | undefined {
   if (ruleCodeOf(diagnostic.code) !== 2322) return undefined;
   for (
-    let node: ts.Node | undefined = nodeAtPosition(context.sourceFile, diagnostic.span.start);
+    let node: Node | undefined = nodeAtPosition(context.sourceFile, diagnostic.span.start);
     node !== undefined;
     node = node.parent
   ) {
-    if (ts.isPropertyDeclaration(node) || ts.isParameter(node)) {
+    if (isPropertyDeclaration(node) || isParameterDeclaration(node)) {
       return node.name.getStart(context.sourceFile) === diagnostic.span.start
         ? node.initializer
         : undefined;
@@ -84,10 +118,10 @@ function forAwaitHeadAt(
   diagnostic: TypeshadeDiagnostic,
   compilerErrors: readonly TypeshadeDiagnostic[],
 ): boolean {
-  const loop = ts.findAncestor(
+  const loop = findAncestor(
     nodeAtPosition(context.sourceFile, diagnostic.span.start),
-    (n): n is ts.ForOfStatement | ts.ForInStatement =>
-      (ts.isForOfStatement(n) && n.awaitModifier !== undefined) || ts.isForInStatement(n),
+    (n): n is ForOfStatement | ForInStatement =>
+      (isForOfStatement(n) && n.awaitModifier !== undefined) || isForInStatement(n),
   );
   if (loop === undefined) return false;
   const whole = spanOfNode(loop, context.sourceFile);
@@ -102,11 +136,11 @@ function restOfRefusedTarget(
   diagnostic: TypeshadeDiagnostic,
   compilerErrors: readonly TypeshadeDiagnostic[],
 ): boolean {
-  const rest = ts.findAncestor(
+  const rest = findAncestor(
     nodeAtPosition(context.sourceFile, diagnostic.span.start),
-    ts.isSpreadElement,
+    isSpreadElement,
   );
-  if (rest === undefined || !ts.isArrayLiteralExpression(rest.parent)) return false;
+  if (rest === undefined || !isArrayLiteralExpression(rest.parent)) return false;
   const target = spanOfNode(rest.parent, context.sourceFile);
   return compilerErrors.some(
     (e) =>
@@ -132,14 +166,14 @@ export function repeatsRefusal(
   if (restOfRefusedTarget(context, diagnostic, compilerErrors)) return true;
   if (diagnostic.code === MISSING_GLOBAL_TYPE) {
     let found = false;
-    const visit = (node: ts.Node): void => {
+    const visit = (node: Node): void => {
       if (found) return;
       if (needsHostGlobal(node)) {
         const span = spanOfNode(node, context.sourceFile);
         found = compilerErrors.some((error) => within(span, error.span));
         if (found) return;
       }
-      ts.forEachChild(node, visit);
+      node.forEachChild(visit);
     };
     visit(context.sourceFile);
     return found;
@@ -147,12 +181,12 @@ export function repeatsRefusal(
   if (diagnostic.code === 2403) return refusals.vars.some((span) => within(diagnostic.span, span));
   if (diagnostic.code === 2454 && context.checker !== undefined) {
     const name = nodeAtPosition(context.sourceFile, diagnostic.span.start);
-    const declaration = ts.isIdentifier(name)
+    const declaration = isIdentifier(name)
       ? context.checker.getSymbolAtLocation(name)?.valueDeclaration
       : undefined;
-    if (declaration === undefined || !ts.isVariableDeclaration(declaration)) return false;
+    if (declaration === undefined || !isVariableDeclaration(declaration)) return false;
     const statement = declaration.parent.parent;
-    if (!ts.isVariableStatement(statement)) return false;
+    if (!isVariableStatement(statement)) return false;
     const span = spanOfNode(statement, context.sourceFile);
     return refusals.vars.some((v) => v.start === span.start && v.length === span.length);
   }
@@ -165,13 +199,13 @@ export function isResultOfRefusedCycle(
   cycles: readonly TsCompilerDiagnostic[],
 ): boolean {
   if (ruleCodeOf(diagnostic.code) !== 7023) return false;
-  let declaration: ts.Node | undefined = nodeAtPosition(context.sourceFile, diagnostic.span.start);
+  let declaration: Node | undefined = nodeAtPosition(context.sourceFile, diagnostic.span.start);
   while (
     declaration !== undefined &&
     !(
-      ts.isFunctionDeclaration(declaration) ||
-      ts.isMethodDeclaration(declaration) ||
-      ts.isGetAccessorDeclaration(declaration)
+      isFunctionDeclaration(declaration) ||
+      isMethodDeclaration(declaration) ||
+      isGetAccessorDeclaration(declaration)
     )
   ) {
     declaration = declaration.parent;
@@ -204,7 +238,7 @@ export function repeatsStrictModeRefusal(
   const subject = subjectOf(context, diagnostic);
   const region = subject === undefined ? diagnostic.span : spanOfNode(subject, context.sourceFile);
   let found = false;
-  const visit = (node: ts.Node): void => {
+  const visit = (node: Node): void => {
     if (
       found ||
       node.getEnd() <= region.start ||
@@ -212,7 +246,7 @@ export function repeatsStrictModeRefusal(
     ) {
       return;
     }
-    if (ts.isIdentifier(node) && node.text === 'arguments') {
+    if (isIdentifier(node) && node.text === 'arguments') {
       const span = spanOfNode(node, context.sourceFile);
       // Why: TypeScript gives a function's own `arguments` object a symbol with no declaration.
       const symbol = checker.getSymbolAtLocation(node);
@@ -229,7 +263,7 @@ export function repeatsStrictModeRefusal(
           ));
       return;
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(context.sourceFile);
   return found;
@@ -245,7 +279,7 @@ export function readsDeclarationAsValue(
   const reads = compilerErrors.filter((e) => {
     if (e.code !== TS_CODES.UNKNOWN_NAME && e.code !== TS_CODES.UNSUPPORTED) return false;
     const node = nodeAtPosition(context.sourceFile, e.span.start);
-    if (!ts.isIdentifier(node) || node.getEnd() !== spanEnd(e.span)) return false;
+    if (!isIdentifier(node) || node.getEnd() !== spanEnd(e.span)) return false;
     const symbol = checker.getSymbolAtLocation(node);
     return symbol !== undefined && (symbol.flags & NO_VALUE_SYMBOLS) !== 0;
   });
@@ -258,7 +292,7 @@ export function readsDeclarationAsValue(
 function operationOf(
   context: DiagnosticFilterContext,
   diagnostic: TypeshadeDiagnostic,
-): ts.BinaryExpression | undefined {
+): BinaryExpression | undefined {
   if (diagnostic.code === 2447) return binaryExpressionSpanning(context, diagnostic.span);
   if (diagnostic.code !== 2362 && diagnostic.code !== 2363) return undefined;
   const binary = binaryExpressionAt(context, diagnostic.span);
@@ -272,46 +306,46 @@ function operationOf(
 
 function isRefusedOperation(
   context: DiagnosticFilterContext,
-  node: ts.Expression,
+  node: Expression,
   refusals: readonly TypeshadeDiagnostic[],
 ): boolean {
-  const refusedAt = (at: ts.Node): boolean => {
+  const refusedAt = (at: Node): boolean => {
     const span = spanOfNode(at, context.sourceFile);
     return refusals.some((r) => r.span.start === span.start && r.span.length === span.length);
   };
-  if (ts.isPrefixUnaryExpression(node)) return refusedAt(node);
-  if (!ts.isBinaryExpression(node)) return false;
+  if (isPrefixUnaryExpression(node)) return refusedAt(node);
+  if (!isBinaryExpression(node)) return false;
   if (refusedAt(node)) return true;
   const op = node.operatorToken.kind;
   const atOperand =
-    (op >= ts.SyntaxKind.FirstCompoundAssignment && op <= ts.SyntaxKind.LastCompoundAssignment) ||
-    op === ts.SyntaxKind.LessThanLessThanToken ||
-    op === ts.SyntaxKind.GreaterThanGreaterThanToken;
+    (op >= SyntaxKind.FirstCompoundAssignment && op <= SyntaxKind.LastCompoundAssignment) ||
+    op === SyntaxKind.LessThanLessThanToken ||
+    op === SyntaxKind.GreaterThanGreaterThanToken;
   return atOperand && (refusedAt(node.left) || refusedAt(node.right));
 }
 
 function fromRefusedOperation(
   context: DiagnosticFilterContext,
-  value: ts.Expression,
+  value: Expression,
   refusals: readonly TypeshadeDiagnostic[],
-  seen: Set<ts.Node> = new Set(),
+  seen: Set<Node> = new Set(),
 ): boolean {
   const inner = unparenthesized(value);
   if (seen.has(inner)) return false;
   seen.add(inner);
-  const from = (e: ts.Expression): boolean => fromRefusedOperation(context, e, refusals, seen);
+  const from = (e: Expression): boolean => fromRefusedOperation(context, e, refusals, seen);
   if (isRefusedOperation(context, inner, refusals)) return true;
-  if (ts.isIdentifier(inner)) {
+  if (isIdentifier(inner)) {
     const initializer = initializerBehind(context, inner);
     return initializer !== undefined && from(initializer);
   }
-  if (ts.isPropertyAccessExpression(inner) || ts.isElementAccessExpression(inner)) {
+  if (isPropertyAccessExpression(inner) || isElementAccessExpression(inner)) {
     return from(inner.expression);
   }
-  if (ts.isBinaryExpression(inner) && ERASING_OPERATORS.has(inner.operatorToken.kind)) {
+  if (isBinaryExpression(inner) && ERASING_OPERATORS.has(inner.operatorToken.kind)) {
     return from(inner.left) || from(inner.right);
   }
-  if (ts.isPrefixUnaryExpression(inner) && ERASING_UNARY_OPERATORS.has(inner.operator)) {
+  if (isPrefixUnaryExpression(inner) && ERASING_UNARY_OPERATORS.has(inner.operator)) {
     return from(inner.operand);
   }
   return false;

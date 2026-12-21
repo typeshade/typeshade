@@ -1,4 +1,5 @@
-import { ts } from '../api/index.js';
+import type { FunctionLikeDeclaration, SourceFile } from 'typescript/ast';
+import { isBlock } from 'typescript/ast/is';
 import type { Stmt } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import {
@@ -22,13 +23,13 @@ export function closeFallThrough(
   body: Stmt[],
   result: ShaderType,
   name: string,
-  node: ts.FunctionLikeDeclaration,
+  node: FunctionLikeDeclaration,
   isConstructor: boolean,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Stmt[] {
-  if (node.body === undefined || !ts.isBlock(node.body) || isConstructor) return body;
+  if (node.body === undefined || !isBlock(node.body) || isConstructor) return body;
   if (alwaysReturns(body)) {
     if (typeKey(result) === 'void' || !endsWithoutReturn(body)) return body;
     const inner = isOptional(result) ? optionalInner(result)! : result;

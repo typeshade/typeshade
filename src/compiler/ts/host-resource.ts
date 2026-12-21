@@ -1,6 +1,13 @@
 // Implements: Rule 6.1 (docs/language-design.md; traced in reqs/).
 
-import { ts } from './api/index.js';
+import { SyntaxKind } from 'typescript/ast';
+import type { ClassDeclaration, Node, SourceFile } from 'typescript/ast';
+import {
+  canHaveModifiers,
+  isClassDeclaration,
+  isExportDeclaration,
+  isNamedExports,
+} from 'typescript/ast/is';
 import type { BindingDecl, StructDecl } from '../../core/ir/nodes.js';
 import type { ShaderType } from '../../core/ir/types.js';
 import { layoutOf } from '../../core/manifest.js';
@@ -72,15 +79,15 @@ export function hostResourceOf(
   return { kind: 'other' };
 }
 
-export function exportedByList(sourceFile: ts.SourceFile): Map<string, string> {
+export function exportedByList(sourceFile: SourceFile): Map<string, string> {
   const out = new Map<string, string>();
   for (const stmt of sourceFile.statements)
     if (
-      ts.isExportDeclaration(stmt) &&
+      isExportDeclaration(stmt) &&
       !stmt.isTypeOnly &&
       stmt.moduleSpecifier === undefined &&
       stmt.exportClause !== undefined &&
-      ts.isNamedExports(stmt.exportClause)
+      isNamedExports(stmt.exportClause)
     )
       for (const el of stmt.exportClause.elements)
         if (!el.isTypeOnly && !out.has((el.propertyName ?? el.name).text))
@@ -88,28 +95,28 @@ export function exportedByList(sourceFile: ts.SourceFile): Map<string, string> {
   return out;
 }
 
-const hasModifier = (node: ts.Node, kind: ts.SyntaxKind): boolean =>
-  ts.canHaveModifiers(node) && (ts.getModifiers(node)?.some((m) => m.kind === kind) ?? false);
+const hasModifier = (node: Node, kind: SyntaxKind): boolean =>
+  canHaveModifiers(node) && (node.getModifiers()?.some((m) => m.kind === kind) ?? false);
 
 export function classDeclarationIn(
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   name: string,
-): ts.ClassDeclaration | undefined {
+): ClassDeclaration | undefined {
   return sourceFile.statements.find(
-    (s): s is ts.ClassDeclaration => ts.isClassDeclaration(s) && s.name?.text === name,
+    (s): s is ClassDeclaration => isClassDeclaration(s) && s.name?.text === name,
   );
 }
 
 export function classInFile(
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   structs: ReadonlyMap<string, StructDecl>,
 ): (struct: string, layout: 'u' | 's') => ResourceClassFacts | undefined {
   const listed = exportedByList(sourceFile);
   return (struct, layout) => {
     const decl = classDeclarationIn(sourceFile, struct);
     if (decl === undefined || !structs.has(struct)) return undefined;
-    const name = hasModifier(decl, ts.SyntaxKind.ExportKeyword) ? struct : listed.get(struct);
-    if (name === undefined || hasModifier(decl, ts.SyntaxKind.DefaultKeyword)) return undefined;
+    const name = hasModifier(decl, SyntaxKind.ExportKeyword) ? struct : listed.get(struct);
+    if (name === undefined || hasModifier(decl, SyntaxKind.DefaultKeyword)) return undefined;
     const t: ShaderType = { kind: 'struct', name: struct };
     const l =
       layout === 'u'
@@ -117,7 +124,7 @@ export function classInFile(
         : layoutOf({ kind: 'array', elem: t }, 'std430', structs, authorTypeText);
     return {
       name,
-      abstract: hasModifier(decl, ts.SyntaxKind.AbstractKeyword),
+      abstract: hasModifier(decl, SyntaxKind.AbstractKeyword),
       ...('none' in l ? { layoutProblem: l.none } : {}),
     };
   };

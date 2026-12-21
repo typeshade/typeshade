@@ -1,5 +1,16 @@
 import { hasNoWrittenResult } from '../../abstract-const.js';
-import { ts } from '../../api/index.js';
+import { SyntaxKind } from 'typescript/ast';
+import type { AccessorDeclaration, Node, PropertyDeclaration, SourceFile } from 'typescript/ast';
+import {
+  isCallExpression,
+  isClassLikeDeclaration,
+  isGetAccessorDeclaration,
+  isIdentifier,
+  isNumericLiteral,
+  isPrefixUnaryExpression,
+  isPropertyAccessExpression,
+  isPropertyDeclaration,
+} from 'typescript/ast/is';
 import type { FuncDecl } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import { structT, voidT } from '../../../../core/ir/types.js';
@@ -25,32 +36,32 @@ export function callerClassRefusal(
   const statics = new Map<string, string>();
   const cls = method.parent;
   const typeOfStatic = (name: string): string => {
-    const decl = ts.isClassLike(cls)
+    const decl = isClassLikeDeclaration(cls)
       ? cls.members.find(
-          (m): m is ts.PropertyDeclaration =>
-            ts.isPropertyDeclaration(m) &&
+          (m): m is PropertyDeclaration =>
+            isPropertyDeclaration(m) &&
             isStaticMember(m) &&
-            ts.isIdentifier(m.name) &&
+            isIdentifier(m.name) &&
             m.name.text === name,
         )
       : undefined;
     if (decl?.type !== undefined) return decl.type.getText();
     const init = decl?.initializer;
-    if (init !== undefined && (ts.isNumericLiteral(init) || ts.isPrefixUnaryExpression(init))) {
+    if (init !== undefined && (isNumericLiteral(init) || isPrefixUnaryExpression(init))) {
       return 'f32';
     }
-    if (init !== undefined && ts.isCallExpression(init)) return init.expression.getText();
+    if (init !== undefined && isCallExpression(init)) return init.expression.getText();
     return 'f32';
   };
-  const walk = (n: ts.Node): void => {
+  const walk = (n: Node): void => {
     if (
-      ts.isPropertyAccessExpression(n) &&
-      n.expression.kind === ts.SyntaxKind.ThisKeyword &&
-      ts.isIdentifier(n.name)
+      isPropertyAccessExpression(n) &&
+      n.expression.kind === SyntaxKind.ThisKeyword &&
+      isIdentifier(n.name)
     ) {
       statics.set(n.name.text, typeOfStatic(n.name.text));
     }
-    ts.forEachChild(n, walk);
+    n.forEachChild(walk);
   };
   if (method.body !== undefined) walk(method.body);
   const members = ['new (): C', ...[...statics].map(([k, t]) => `${k}: ${t}`)].join('; ');
@@ -65,25 +76,25 @@ export function callerClassRefusal(
   );
 }
 
-function otherHalf(node: ts.AccessorDeclaration): ts.AccessorDeclaration | undefined {
+function otherHalf(node: AccessorDeclaration): AccessorDeclaration | undefined {
   const written = writtenMemberName(node.name);
-  const want = ts.isGetAccessorDeclaration(node) ? 'set' : 'get';
+  const want = isGetAccessorDeclaration(node) ? 'set' : 'get';
   const parent = node.parent;
-  if (!ts.isClassLike(parent)) return undefined;
+  if (!isClassLikeDeclaration(parent)) return undefined;
   return parent.members.find(
-    (m): m is ts.AccessorDeclaration =>
+    (m): m is AccessorDeclaration =>
       accessorHalf(m) === want &&
-      writtenMemberName((m as ts.AccessorDeclaration).name) === written &&
+      writtenMemberName((m as AccessorDeclaration).name) === written &&
       isStaticMember(m) === isStaticMember(node),
   );
 }
 
 export function accessorSignature(
-  node: ts.AccessorDeclaration,
+  node: AccessorDeclaration,
   half: 'get' | 'set',
   shown: string,
   selfT: ShaderType,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
   structs: readonly CollectedStruct[],
 ):
@@ -94,7 +105,7 @@ export function accessorSignature(
     const t =
       pair === undefined ? undefined : half === 'get' ? pair.parameters[0]?.type : pair.type;
     if (t === undefined) return undefined;
-    if (t.kind === ts.SyntaxKind.ThisType) return selfT;
+    if (t.kind === SyntaxKind.ThisType) return selfT;
     return mapTsTypeToShaderType(t, sourceFile, undefined);
   };
   if (half === 'get') {
@@ -103,12 +114,12 @@ export function accessorSignature(
       if (inferred !== undefined) return { params: [], ret: inferred };
       return { params: [], ret: voidT, infers: true };
     }
-    if (node.type.kind === ts.SyntaxKind.ThisType) return { params: [], ret: selfT };
+    if (node.type.kind === SyntaxKind.ThisType) return { params: [], ret: selfT };
     const ret = parseReturnType(node.type, sourceFile, diagnostics, structs, undefined);
     return ret === undefined ? undefined : { params: [], ret };
   }
   const value = node.parameters[0];
-  if (value === undefined || !ts.isIdentifier(value.name)) return undefined;
+  if (value === undefined || !isIdentifier(value.name)) return undefined;
   if (value.type !== undefined) {
     const params = parseParams(node.parameters, sourceFile, diagnostics, structs, undefined, {
       owner: shown,

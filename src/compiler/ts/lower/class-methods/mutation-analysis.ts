@@ -1,4 +1,14 @@
-import { ts } from '../../api/index.js';
+import { SyntaxKind } from 'typescript/ast';
+import type { Block, Expression, Node } from 'typescript/ast';
+import {
+  isBinaryExpression,
+  isCallExpression,
+  isElementAccessExpression,
+  isIdentifier,
+  isPostfixUnaryExpression,
+  isPrefixUnaryExpression,
+  isPropertyAccessExpression,
+} from 'typescript/ast/is';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import { structT } from '../../../../core/ir/types.js';
 import type { CollectedStruct } from '../../struct-model.js';
@@ -12,13 +22,13 @@ import { accessorHalf } from './member-lookup.js';
 import { superKey, eachSuperRef } from './super-refs.js';
 import type { ClassBody } from './collected-types.js';
 
-function rootedInThis(e: ts.Expression, parts: ReadonlyMap<string, unknown> = NO_PARTS): boolean {
+function rootedInThis(e: Expression, parts: ReadonlyMap<string, unknown> = NO_PARTS): boolean {
   const n = unparen(e);
-  if (n.kind === ts.SyntaxKind.ThisKeyword) return true;
-  if (ts.isPropertyAccessExpression(n) || ts.isElementAccessExpression(n)) {
+  if (n.kind === SyntaxKind.ThisKeyword) return true;
+  if (isPropertyAccessExpression(n) || isElementAccessExpression(n)) {
     return rootedInThis(n.expression, parts);
   }
-  return ts.isIdentifier(n) && parts.has(n.text);
+  return isIdentifier(n) && parts.has(n.text);
 }
 const NO_PARTS: ReadonlyMap<string, unknown> = new Map();
 
@@ -30,32 +40,32 @@ const memberKeyOf = (node: MemberFunction): string | undefined => {
 };
 
 function writesThis(
-  body: ts.Block,
+  body: Block,
   self: string,
   table: MutationTable,
   byName: ReadonlyMap<string, CollectedStruct>,
 ): boolean {
   const parts = ownParts(body, body.getSourceFile());
-  const placeType = (e: ts.Expression): ShaderType | undefined => {
+  const placeType = (e: Expression): ShaderType | undefined => {
     const x = unparen(e);
-    if (x.kind === ts.SyntaxKind.ThisKeyword) return structT(self);
-    if (ts.isIdentifier(x)) {
+    if (x.kind === SyntaxKind.ThisKeyword) return structT(self);
+    if (isIdentifier(x)) {
       const part = parts.get(x.text);
       if (part === undefined) return undefined;
       const from = placeType(part.from);
       return part.element ? (from?.kind === 'array' ? from.elem : undefined) : from;
     }
-    if (ts.isPropertyAccessExpression(x)) {
+    if (isPropertyAccessExpression(x)) {
       const base = placeType(x.expression);
       if (base?.kind !== 'struct') return undefined;
       const field = emittedMemberName(x.name.text);
       return byName.get(base.name)?.decl.fields.find((f) => f.name === field)?.type;
     }
-    if (ts.isElementAccessExpression(x)) {
+    if (isElementAccessExpression(x)) {
       const base = placeType(x.expression);
       return base?.kind === 'array' ? base.elem : undefined;
     }
-    if (ts.isCallExpression(x) && ts.isPropertyAccessExpression(x.expression)) {
+    if (isCallExpression(x) && isPropertyAccessExpression(x.expression)) {
       const base = placeType(x.expression.expression);
       return base?.kind === 'struct' && table.chainable(base.name).has(x.expression.name.text)
         ? base
@@ -63,45 +73,44 @@ function writesThis(
     }
     return undefined;
   };
-  const changes = (receiver: ts.Expression, key: string): boolean => {
+  const changes = (receiver: Expression, key: string): boolean => {
     const t = placeType(receiver);
     return t?.kind === 'struct' && table.keys(t.name).has(key);
   };
   let found = false;
-  const walk = (n: ts.Node): void => {
+  const walk = (n: Node): void => {
     if (found) return;
     if (
-      ts.isBinaryExpression(n) &&
-      n.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
-      n.operatorToken.kind <= ts.SyntaxKind.LastAssignment &&
+      isBinaryExpression(n) &&
+      n.operatorToken.kind >= SyntaxKind.FirstAssignment &&
+      n.operatorToken.kind <= SyntaxKind.LastAssignment &&
       rootedInThis(n.left, parts)
     ) {
       found = true;
       return;
     }
     if (
-      (ts.isPrefixUnaryExpression(n) || ts.isPostfixUnaryExpression(n)) &&
-      (n.operator === ts.SyntaxKind.PlusPlusToken ||
-        n.operator === ts.SyntaxKind.MinusMinusToken) &&
+      (isPrefixUnaryExpression(n) || isPostfixUnaryExpression(n)) &&
+      (n.operator === SyntaxKind.PlusPlusToken || n.operator === SyntaxKind.MinusMinusToken) &&
       rootedInThis(n.operand, parts)
     ) {
       found = true;
       return;
     }
     if (
-      ts.isCallExpression(n) &&
-      ts.isPropertyAccessExpression(n.expression) &&
+      isCallExpression(n) &&
+      isPropertyAccessExpression(n.expression) &&
       changes(n.expression.expression, n.expression.name.text)
     ) {
       found = true;
       return;
     }
-    if (ts.isPropertyAccessExpression(n) && changes(n.expression, `get ${n.name.text}`)) {
+    if (isPropertyAccessExpression(n) && changes(n.expression, `get ${n.name.text}`)) {
       found = true;
       return;
     }
     if (
-      ts.isCallExpression(n) &&
+      isCallExpression(n) &&
       n.arguments.some(
         (a, i) => rootedInThis(a, parts) && writesThroughArgument(n, i, body.getSourceFile()),
       )
@@ -109,7 +118,7 @@ function writesThis(
       found = true;
       return;
     }
-    ts.forEachChild(n, walk);
+    n.forEachChild(walk);
   };
   walk(body);
   return found;

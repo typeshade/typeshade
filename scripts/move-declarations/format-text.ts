@@ -1,4 +1,4 @@
-import { ts } from '../../src/compiler/ts/api/index.js';
+import { parseSourceFile } from '../../src/compiler/ts/program/source-file.js';
 import { format } from 'prettier';
 import { analyzeSource } from '../move-purity/units.js';
 import type { Workspace } from './workspace.js';
@@ -10,9 +10,7 @@ export interface Formatted {
 }
 
 const hashesOf = (path: string, text: string): string[] =>
-  analyzeSource(ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true), path).units.map(
-    (unit) => unit.hash,
-  );
+  analyzeSource(parseSourceFile(path, text), path).units.map((unit) => unit.hash);
 
 export async function formatKeepingUnits(
   workspace: Workspace,

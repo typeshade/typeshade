@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { ts } from './api/index.js';
+import { ScriptKind } from 'typescript/ast';
+import { parseSourceFile } from './program/source-file.js';
 import { collectBindings } from './bindings.js';
 
 function collect(src: string) {
-  const sf = ts.createSourceFile('t.ts', src, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  const sf = parseSourceFile('t.ts', src, ScriptKind.TS);
   const diagnostics: { message: string }[] = [];
   return { bindings: collectBindings(sf, diagnostics as never), diagnostics };
 }
