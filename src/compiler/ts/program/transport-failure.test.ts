@@ -1,23 +1,41 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createFileSystem } from 'typescript/fs';
 import { describe, expect, it } from 'vitest';
 import { compile } from '../compile.js';
 import { apiChildProcesses, killApiChildProcesses } from './api-child-processes.js';
+import { withConfiguredProject } from './configured-project.js';
+import { withInMemoryProject } from './in-memory-program.js';
 import { withOpenProject } from './open-project.js';
+import { parseSourceFile } from './source-file.js';
 import { openOnSharedApi, withSharedApi } from './session.js';
-import { isTransportFailure, TypeScriptProcessLost } from './transport-failure.js';
+import {
+  isCallbackFailure,
+  isTransportFailure,
+  TypeScriptProcessLost,
+} from './transport-failure.js';
 
 const SHADER = `"use typeshade";
 export function fs(): vec4 { return vec4(1, 0, 0, 1); }
 `;
 
-function errorWith(message: string, code?: string): Error {
-  return Object.assign(new Error(message), code === undefined ? {} : { code });
+function errorWith(message: string, code?: string, stack?: string): Error {
+  const error = Object.assign(new Error(message), code === undefined ? {} : { code });
+  if (stack !== undefined) error.stack = stack;
+  return error;
 }
+
+const CHANNEL_STACK = 'Error: write\n    at SyncRpcChannel.writeAllBuf (syncChannel.js:531:35)';
 
 describe('isTransportFailure', () => {
   it.each([
-    ['a write to a dead child', errorWith('EPIPE: broken pipe, write', 'EPIPE')],
-    ['a write to a closed pipe', errorWith('EBADF: bad file descriptor, write', 'EBADF')],
-    ['a reset connection', errorWith('read ECONNRESET', 'ECONNRESET')],
+    ['a write to a dead child', errorWith('EPIPE: broken pipe, write', 'EPIPE', CHANNEL_STACK)],
+    [
+      'a write to a closed pipe',
+      errorWith('EBADF: bad file descriptor, write', 'EBADF', CHANNEL_STACK),
+    ],
+    ['a reset connection', errorWith('read ECONNRESET', 'ECONNRESET', CHANNEL_STACK)],
     [
       'a child that ends during a request',
       errorWith('Unexpected EOF while reading from child process (code 9)'),
@@ -34,6 +52,10 @@ describe('isTransportFailure', () => {
       errorWith('panic: interface conversion: interface {} is string, not float64'),
     ],
     ['a user error', new Error('the caller failed')],
+    [
+      'a pipe error that the channel did not raise',
+      errorWith('EPIPE: broken pipe, write', 'EPIPE'),
+    ],
     ['an error with another code', errorWith('ENOENT: no such file', 'ENOENT')],
     ['a value that is no error', 'EPIPE'],
   ])('classifies %s as no transport failure', (_name, error) => {
@@ -41,9 +63,17 @@ describe('isTransportFailure', () => {
   });
 });
 
+describe('isCallbackFailure', () => {
+  it('classifies the failure of a host callback, and no other error', () => {
+    expect(isCallbackFailure(errorWith('Error calling callback `x`: boom'))).toBe(true);
+    expect(isCallbackFailure(errorWith('no callback named `x` found'))).toBe(true);
+    expect(isCallbackFailure(errorWith('the caller failed'))).toBe(false);
+  });
+});
+
 describe('TypeScriptProcessLost', () => {
   it('keeps the failure that it wraps as its cause', () => {
-    const cause = errorWith('EPIPE: broken pipe, write', 'EPIPE');
+    const cause = errorWith('EPIPE: broken pipe, write', 'EPIPE', CHANNEL_STACK);
     const lost = new TypeScriptProcessLost(cause);
     expect(lost).toBeInstanceOf(Error);
     expect(lost.name).toBe('TypeScriptProcessLost');
@@ -134,7 +164,7 @@ describe('openOnSharedApi', () => {
   it('throws TypeScriptProcessLost when the retry fails as well', () => {
     expect(() =>
       openOnSharedApi(() => {
-        throw errorWith('EPIPE: broken pipe, write', 'EPIPE');
+        throw errorWith('EPIPE: broken pipe, write', 'EPIPE', CHANNEL_STACK);
       }),
     ).toThrow(TypeScriptProcessLost);
   });
@@ -172,5 +202,118 @@ describe('withOpenProject when the child process dies inside it', () => {
     );
     expect(next).toEqual([]);
     expect(apiChildProcesses()).toHaveLength(1);
+  });
+});
+
+describe('a loss inside a request that holds the API', () => {
+  const request = {
+    files: [{ fileName: '/w/a.ts', text: 'export const a = 1;' }],
+    compilerOptions: { noLib: true },
+    disk: 'unread',
+  } as const;
+
+  it('throws TypeScriptProcessLost when a nested opening request already replaced the API', () => {
+    expect(() =>
+      withOpenProject(request, (project) => {
+        killApiChildProcesses();
+        expect(parseSourceFile('/w/b.ts', 'let b;').text).toBe('let b;');
+        return project.program.getSyntacticDiagnostics(['/w/a.ts']);
+      }),
+    ).toThrow(TypeScriptProcessLost);
+    expect(apiChildProcesses()).toHaveLength(1);
+  });
+});
+
+describe('a host callback that throws', () => {
+  it('abandons the API, rethrows the failure and lets the next call work', () => {
+    const poisoned = withSharedApi((api) => api);
+    const failure = (() => {
+      try {
+        withSharedApi((api) => {
+          const resolver = api.createModuleResolver(
+            { noLib: true },
+            {
+              resolveModuleName: () => {
+                throw new Error('the resolver failed');
+              },
+            },
+          );
+          api.createSnapshot({
+            fileSystem: createFileSystem([['/w/a.ts', "import './x';"]]),
+            createPrograms: [
+              {
+                rootFiles: ['/w/a.ts'],
+                compilerOptions: { noLib: true },
+                options: { moduleResolver: resolver },
+              },
+            ],
+          });
+        });
+      } catch (error) {
+        return error;
+      }
+      return undefined;
+    })();
+    expect(isCallbackFailure(failure)).toBe(true);
+    expect(failure).not.toBeInstanceOf(TypeScriptProcessLost);
+    const next = withSharedApi((api) => api);
+    expect(next).not.toBe(poisoned);
+    expect(parseSourceFile('/w/c.ts', 'let c;').text).toBe('let c;');
+    expect(apiChildProcesses()).toHaveLength(1);
+  });
+});
+
+describe('an opening request after the child process died', () => {
+  it('opens an in-memory project in one call', () => {
+    withSharedApi((api) => api);
+    killApiChildProcesses();
+    const text = withInMemoryProject(
+      [{ fileName: '/w/a.ts', text: 'export const a = 1;' }],
+      { noLib: true },
+      (project) => project.program.getSourceFile('/w/a.ts')?.text,
+    );
+    expect(text).toBe('export const a = 1;');
+  });
+
+  it('parses a configuration file in one call', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'typeshade-transport-failure-'));
+    try {
+      writeFileSync(
+        join(directory, 'tsconfig.json'),
+        '{"compilerOptions":{"noLib":true},"files":["a.ts"]}',
+      );
+      writeFileSync(join(directory, 'a.ts'), 'export const a = 1;');
+      withSharedApi((api) => api);
+      killApiChildProcesses();
+      const found = withConfiguredProject(
+        join(directory, 'tsconfig.json'),
+        (project) => project.program.getSourceFile(join(directory, 'a.ts'))?.text,
+        { rootFiles: [join(directory, 'a.ts')] },
+      );
+      expect(found).toBe('export const a = 1;');
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
+  it('runs a host callback once for each file, and opens only once more', () => {
+    const files = ['/w/a.ts', '/w/b.ts'];
+    const asked: string[] = [];
+    withSharedApi((api) => api);
+    killApiChildProcesses();
+    let opens = 0;
+    withOpenProject(
+      {
+        files: files.map((fileName) => ({ fileName, text: '' })),
+        compilerOptions: { noLib: true },
+        disk: 'unread',
+      },
+      () => {
+        opens++;
+        for (const file of files) asked.push(file);
+      },
+    );
+    expect(opens).toBe(1);
+    expect(asked).toEqual(files);
   });
 });
