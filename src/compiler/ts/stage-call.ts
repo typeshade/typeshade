@@ -2,25 +2,21 @@
 import { NodeFlags, SyntaxKind } from 'typescript/ast';
 import type {
   ArrowFunction,
-  Block,
   CallExpression,
   Decorator,
   Expression,
-  FunctionDeclaration,
   FunctionExpression,
   Identifier,
   Node,
   ObjectLiteralElementLike,
   SourceFile,
   Statement,
-  TextRange,
   VariableDeclaration,
   VariableStatement,
 } from 'typescript/ast';
 import {
   isArrayLiteralExpression,
   isArrowFunction,
-  isBlock,
   isCallExpression,
   isClassDeclaration,
   isDecorator,
@@ -40,12 +36,6 @@ import {
   isVariableDeclaration,
   isVariableStatement,
 } from 'typescript/ast/is';
-import {
-  createBlock,
-  createFunctionDeclaration,
-  createReturnStatement,
-} from 'typescript/ast/factory';
-import { withSourceRange } from './synthesized-range.js';
 import { TS_CODES } from './codes.js';
 import { makeDiagnostic } from './diagnostic.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
@@ -142,52 +132,12 @@ export function stageCallOf(stmt: Statement): StageCall | undefined {
   };
 }
 
-const declarations = new WeakMap<VariableStatement, FunctionDeclaration>();
-const calls = new WeakMap<FunctionDeclaration, StageCall>();
-const byFunction = new WeakMap<Node, FunctionDeclaration>();
-
-function place<T extends Node>(node: T, range: TextRange, parent: Node): T {
-  withSourceRange(node, range);
-  (node as { parent: Node }).parent = parent;
-  return node;
-}
-
-export function stageDeclarationOf(sc: StageCall): FunctionDeclaration {
-  const known = declarations.get(sc.statement);
-  if (known !== undefined) return known;
-  const exportKeyword = sc.statement.modifiers?.find((m) => m.kind === SyntaxKind.ExportKeyword);
-  const modifiers = exportKeyword === undefined ? undefined : [exportKeyword];
-  let body: Block;
-  if (isBlock(sc.fn.body)) body = sc.fn.body;
-  else {
-    const expr = sc.fn.body;
-    const ret = createReturnStatement(expr);
-    body = createBlock([ret], true);
-    place(ret, expr, body);
-  }
-  const decl = createFunctionDeclaration(
-    modifiers,
-    sc.fn.asteriskToken,
-    sc.declaration.name,
-    sc.fn.typeParameters,
-    sc.fn.parameters,
-    sc.fn.type,
-    body,
-  );
-  place(decl, sc.statement, sc.statement.parent);
-  if (!isBlock(sc.fn.body)) place(body, sc.fn.body, decl);
-  declarations.set(sc.statement, decl);
-  calls.set(decl, sc);
-  byFunction.set(sc.fn, decl);
-  return decl;
-}
-
-export function stageDeclarationOfFunction(fn: Node): FunctionDeclaration | undefined {
-  return byFunction.get(fn);
-}
-
-export function stageCallOfDeclaration(decl: Node): StageCall | undefined {
-  return isFunctionDeclaration(decl) ? calls.get(decl) : undefined;
+export function stageCallOfFunction(fn: Node): StageCall | undefined {
+  if (!isFunctionExpression(fn) && !isArrowFunction(fn)) return undefined;
+  const statement = fn.parent?.parent?.parent?.parent;
+  const sc =
+    statement !== undefined && isVariableStatement(statement) ? stageCallOf(statement) : undefined;
+  return sc?.fn === fn ? sc : undefined;
 }
 
 function attributeOf(callee: StageCallee, size: Expression | undefined, sf: SourceFile) {

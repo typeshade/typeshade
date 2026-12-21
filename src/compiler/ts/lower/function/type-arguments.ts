@@ -1,11 +1,5 @@
 import { SyntaxKind } from 'typescript/ast';
-import type {
-  Expression,
-  FunctionDeclaration,
-  Node,
-  SourceFile,
-  TypeParameterDeclaration,
-} from 'typescript/ast';
+import type { Expression, Node, SourceFile, TypeParameterDeclaration } from 'typescript/ast';
 import { isCallExpression, isIdentifier, isTypeReferenceNode } from 'typescript/ast/is';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import { TS_CODES } from '../../codes.js';
@@ -16,8 +10,9 @@ import { mapTsTypeToShaderType } from '../../type-map.js';
 import { functionTypeOf } from '../function-types.js';
 import { pushDiag } from '../push-diag.js';
 import { argumentSitesOf } from '../../syntax/written-arguments.js';
+import { declaredFunctionName, type DeclaredFunction } from '../declared-function.js';
 
-export function arrayLengthParameters(decl: FunctionDeclaration): TypeParameterDeclaration[] {
+export function arrayLengthParameters(decl: DeclaredFunction): TypeParameterDeclaration[] {
   const used = new Set<string>();
   const visit = (node: Node): void => {
     if (
@@ -37,7 +32,7 @@ export function arrayLengthParameters(decl: FunctionDeclaration): TypeParameterD
 }
 
 export function typeArgumentsFor(
-  decl: FunctionDeclaration,
+  decl: DeclaredFunction,
   order: readonly string[],
   node: Expression,
   argTypes: readonly (ShaderType | undefined)[],
@@ -49,7 +44,7 @@ export function typeArgumentsFor(
   > = new Map(),
 ): Map<string, ShaderType> | undefined {
   if (order.length === 0) return new Map();
-  const shown = decl.name?.text ?? 'this function';
+  const shown = declaredFunctionName(decl)?.text ?? 'this function';
   const out = new Map<string, ShaderType>();
   const written = isCallExpression(node) ? (node.typeArguments ?? []) : [];
   if (written.length > 0) {

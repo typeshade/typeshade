@@ -31,6 +31,7 @@ import type { FuncDecl } from '../../core/ir/nodes.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { makeDiagnostic } from './diagnostic.js';
 import { TS_CODES } from './codes.js';
+import { holderOf, type DeclaredFunction } from './lower/declared-function.js';
 
 export const namespaceMemberName = (prefix: string, member: string): string =>
   `${prefix}_${member}`;
@@ -282,8 +283,9 @@ export function recordNamespaceFunction(
   if (parts.length > 1) writtenFunctions.set(stub, parts.join('.'));
 }
 
-export function recordTemplateInstance(stub: FuncDecl, template: FunctionDeclaration): void {
-  if (template.name !== undefined) writtenFunctions.set(stub, qualifiedParts(template).join('.'));
+export function recordTemplateInstance(stub: FuncDecl, template: DeclaredFunction): void {
+  const decl = holderOf(template);
+  if (decl.name !== undefined) writtenFunctions.set(stub, qualifiedParts(decl).join('.'));
 }
 
 export function recordLocalFunction(stub: FuncDecl, written: string): void {

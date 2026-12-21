@@ -38,7 +38,6 @@ import { compileTsProgram, type CompileTsSourceResult } from '../compiler/ts/sou
 import type { ImportHooks } from '../compiler/ts/link.js';
 import { inferredReturnAt } from '../compiler/ts/symbols.js';
 import { authorTypeText } from '../compiler/ts/context.js';
-import { stageDeclarationOfFunction } from '../compiler/ts/stage-call.js';
 import { clampPosition } from './positions.js';
 import type { TypeshadePosition } from './types.js';
 import { optionalInner } from '../compiler/ts/optional.js';
@@ -175,8 +174,7 @@ export function planInsertions(text: string, fileName: string, imports?: ImportH
   }
   const sf = tree;
   for (const fn of functionCandidates(sf)) {
-    const lowered = stageDeclarationOfFunction(fn) ?? fn;
-    const type = inferredReturnAt(sf, lowered.getStart(sf));
+    const type = inferredReturnAt(sf, fn.getStart(sf));
     const spelled =
       type === undefined
         ? undefined

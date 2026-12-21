@@ -73,7 +73,8 @@ import { isVarStatement, refusalWithin } from '../semantic.js';
 import { isAsyncOrGenerator } from '../semantic/async-generator.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { spanOf } from '../span.js';
-import { stageCallOf, stageCallOfDeclaration, stageDeclarationOf } from '../stage-call.js';
+import { stageCallOf, stageCallOfFunction } from '../stage-call.js';
+import { declaredFunctionName, holderOf, type DeclaredFunction } from './declared-function.js';
 import { checkEntryStageUses } from '../stage-restrictions.js';
 import { type CollectedStruct } from '../struct-model.js';
 import {
@@ -180,19 +181,10 @@ export function lowerSourceFunctions(
   overrides: readonly OverrideDecl[] = [],
   vars: readonly ModuleVarDecl[] = [],
 ): FuncDecl[] {
-  const decls: { node: FunctionDeclaration; irName: string | undefined; prefix: string }[] = [];
+  const decls: { node: DeclaredFunction; irName: string | undefined; prefix: string }[] = [];
   eachNamespaceStatement(sourceFile.statements, sourceFile, diagnostics, (stmt, prefix) => {
-    const sc = stageCallOf(stmt);
-    if (sc !== undefined) {
-      const node = stageDeclarationOf(sc);
-      decls.push({
-        node,
-        irName: prefix === '' ? undefined : namespaceMemberName(prefix, sc.declaration.name.text),
-        prefix,
-      });
-      return;
-    }
-    if (!isFunctionDeclaration(stmt)) {
+    const node = stageCallOf(stmt)?.fn ?? (isFunctionDeclaration(stmt) ? stmt : undefined);
+    if (node === undefined) {
       if (
         prefix !== '' &&
         !isNamespaceConst(stmt) &&
@@ -205,49 +197,52 @@ export function lowerSourceFunctions(
       }
       return;
     }
-    if (isMixinDeclaration(stmt)) return;
+    if (isFunctionDeclaration(node) && isMixinDeclaration(node)) return;
+    const name = declaredFunctionName(node)?.text ?? '';
     decls.push({
-      node: stmt,
-      irName: prefix === '' ? undefined : namespaceMemberName(prefix, stmt.name?.text ?? ''),
+      node,
+      irName: prefix === '' ? undefined : namespaceMemberName(prefix, name),
       prefix,
     });
   });
   const implemented = new Set<string>();
   for (const { node, irName } of decls) {
-    if (node.body && node.name) implemented.add(irName ?? node.name.text);
+    const written = declaredFunctionName(node);
+    if (node.body && written) implemented.add(irName ?? written.text);
   }
-  const isAmbient = (node: FunctionDeclaration): boolean =>
+  const isAmbient = (node: DeclaredFunction): boolean =>
     node.modifiers?.some((m) => m.kind === SyntaxKind.DeclareKeyword) ?? false;
   const callees = new Map<string, FuncDecl>();
   const fns = fileFunctionsOf(callees);
   const refused = fns.refused;
-  const generics = new Map<string, { node: FunctionDeclaration; prefix: string }>();
+  const generics = new Map<string, { node: DeclaredFunction; prefix: string }>();
   const hostCopies = new Map<string, FuncDecl>();
-  const ready: { node: FunctionDeclaration; stub: FuncDecl; prefix: string }[] = [];
+  const ready: { node: DeclaredFunction; stub: FuncDecl; prefix: string }[] = [];
   for (const { node: stmt, irName, prefix } of decls) {
+    const written = declaredFunctionName(stmt);
     if (
       !stmt.body &&
-      stmt.name !== undefined &&
+      written !== undefined &&
       !isAmbient(stmt) &&
-      implemented.has(irName ?? stmt.name.text)
+      implemented.has(irName ?? written.text)
     ) {
       continue;
     }
     if (isAsyncOrGenerator(stmt)) {
-      refused.add(irName ?? stmt.name?.text ?? '');
+      refused.add(irName ?? written?.text ?? '');
       continue;
     }
     const fnAt = functionParams(stmt);
-    if ((takesTypeArguments(stmt) || fnAt.size > 0) && stmt.body && stmt.name !== undefined) {
-      const base = irName ?? stmt.name.text;
+    if ((takesTypeArguments(stmt) || fnAt.size > 0) && stmt.body && written !== undefined) {
+      const base = irName ?? written.text;
       const isEntry =
-        writtenDecoratorsOf(stmt).length > 0 || stageCallOfDeclaration(stmt) !== undefined;
+        writtenDecoratorsOf(stmt).length > 0 || stageCallOfFunction(stmt) !== undefined;
       if (isEntry && (stmt.typeParameters?.length ?? 0) > 0) {
         pushDiag(
           diagnostics,
           sourceFile,
           stmt.typeParameters![0]!,
-          `"${stmt.name.text}" is an entry, which the pipeline calls with no type arguments, so ` +
+          `"${written.text}" is an entry, which the pipeline calls with no type arguments, so ` +
             `a generic entry has no instance to compile: write its types out, or move the ` +
             `generic code into a helper the entry calls (Rule 8.9).`,
           TS_CODES.FUNCTION_SHAPE,
@@ -273,7 +268,7 @@ export function lowerSourceFunctions(
           diagnostics,
           sourceFile,
           lengths[0]!,
-          `"${stmt.name.text}" uses ${lengths.map((p) => `"${p.name.text}"`).join(' and ')} ` +
+          `"${written.text}" uses ${lengths.map((p) => `"${p.name.text}"`).join(' and ')} ` +
             `as an array length, but generic parameters name types, not lengths (Rule 8.9). ` +
             `Write a helper for each fixed length, or export a kernel taking an unsized array and a separate size argument.`,
           TS_CODES.UNKNOWN_TYPE,
@@ -297,8 +292,8 @@ export function lowerSourceFunctions(
       overrides,
     );
     if (!stub) {
-      refused.add(irName ?? stmt.name?.text ?? '');
-      if (stmt.name !== undefined) refused.add(stmt.name.text);
+      refused.add(irName ?? written?.text ?? '');
+      if (written !== undefined) refused.add(written.text);
       continue;
     }
     if (callees.has(stub.name)) {
@@ -317,7 +312,7 @@ export function lowerSourceFunctions(
       fns.generics.add(stub.name);
       hostCopies.set(stub.name, stub);
     }
-    if (prefix !== '') recordNamespaceFunction(stub, stmt);
+    if (prefix !== '') recordNamespaceFunction(stub, holderOf(stmt));
     ready.push({ node: stmt, stub, prefix });
   }
   const classFns = collectClassFunctions(structs, sourceFile, diagnostics, refused).filter((cf) => {
@@ -679,11 +674,11 @@ export function lowerSourceFunctions(
     planResult({
       stub: r.stub,
       node: r.node,
-      nameNode: r.node.name,
+      nameNode: declaredFunctionName(r.node),
       shown:
         r.prefix === ''
-          ? (r.node.name?.text ?? r.stub.name)
-          : `${r.prefix}.${r.node.name?.text ?? ''}`,
+          ? (declaredFunctionName(r.node)?.text ?? r.stub.name)
+          : `${r.prefix}.${declaredFunctionName(r.node)?.text ?? ''}`,
       exported: hostExportedDeclarations(sourceFile).has(r.node),
       refill: (copy) => {
         const mine = localsOfCopy(r.node, copy, undefined, new Map(), new Map(), diagnostics);
@@ -1064,7 +1059,7 @@ export function lowerSourceFunctions(
             !planResult({
               stub,
               node: generic.node,
-              nameNode: generic.node.name,
+              nameNode: declaredFunctionName(generic.node),
               shown: name,
               exported: false,
               generic: true,

@@ -1,4 +1,3 @@
-import { ModifierFlags } from 'typescript/ast';
 import type {
   AccessorDeclaration,
   ArrowFunction,
@@ -22,7 +21,6 @@ import {
   isParenthesizedExpression,
   isSatisfiesExpression,
 } from 'typescript/ast/is';
-import { getCombinedModifierFlags } from 'typescript/ast/utils';
 import type { Expr, FuncDecl, StructDecl, WorkgroupShape } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import { MAX_WRITTEN_WORKGROUP_SIZE, overDefaultWorkgroupLimit } from '../workgroup-limits.js';
@@ -40,6 +38,11 @@ import {
 import { pushDiag } from '../push-diag.js';
 import type { CollectedStruct } from '../../struct-model.js';
 import { declaredNameOf } from '../../syntax/declared-name.js';
+import {
+  declaredFunctionName,
+  isExportedFunction,
+  type DeclaredFunction,
+} from '../declared-function.js';
 
 export type FunctionNode =
   | FunctionDeclaration
@@ -52,10 +55,6 @@ export type FunctionNode =
    *  `body`, and an arrow's body may be an expression rather than a block. */
   | ArrowFunction
   | FunctionExpression;
-
-export function isExported(node: FunctionDeclaration): boolean {
-  return (getCombinedModifierFlags(node) & ModifierFlags.Export) !== 0;
-}
 
 export interface ScopedConst {
   readonly name: string;
@@ -113,7 +112,7 @@ export function kernelWorkgroupOf(
 
 export function settleKernelWorkgroup(
   attr: KernelWorkgroupAttr,
-  node: FunctionDeclaration,
+  node: DeclaredFunction,
   sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
   kernel: boolean,
@@ -131,10 +130,10 @@ export function settleKernelWorkgroup(
     diagnostics.push(makeDiagnostic(sourceFile, at, message, code, category));
   };
   const further = attr.further ?? [];
-  if (!kernel || !isExported(node)) {
+  if (!kernel || !isExportedFunction(node)) {
     for (const at of [d, ...further])
       once(
-        `"workgroup_size" applies to a kernel function only: an exported function that takes an array with no size (Rule 8.22). Declare "${node.name?.text ?? 'this function'}" without it.`,
+        `"workgroup_size" applies to a kernel function only: an exported function that takes an array with no size (Rule 8.22). Declare "${declaredFunctionName(node)?.text ?? 'this function'}" without it.`,
         TS_CODES.ATTRIBUTE_NAME,
         'error',
         at,
@@ -144,7 +143,7 @@ export function settleKernelWorkgroup(
   for (const second of further) {
     const written = second.getText(sourceFile);
     once(
-      `"${written}" is a second "@workgroup_size" on "${node.name?.text ?? 'this function'}", ` +
+      `"${written}" is a second "@workgroup_size" on "${declaredFunctionName(node)?.text ?? 'this function'}", ` +
         `after "${d.getText(sourceFile)}": a function takes at most one "@workgroup_size([n])"; ` +
         `delete "${written}" (Rule 8.22).`,
       TS_CODES.ATTRIBUTE_NAME,

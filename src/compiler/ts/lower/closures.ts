@@ -48,7 +48,6 @@ import {
   isVariableDeclarationList,
   isVariableStatement,
 } from 'typescript/ast/is';
-import { stageDeclarationOfFunction } from '../stage-call.js';
 import { isCodeSignature } from '../syntax/code-signature.js';
 
 export type LocalFunctionLike = ArrowFunction | FunctionExpression | FunctionDeclaration;
@@ -153,7 +152,7 @@ export function importsName(sourceFile: SourceFile, name: string): boolean {
 
 export function functionAround(node: Node): SignatureDeclaration | undefined {
   for (let at = node.parent; at !== undefined; at = at.parent) {
-    if (isCodeSignature(at)) return stageDeclarationOfFunction(at) ?? at;
+    if (isCodeSignature(at)) return at;
     if (isSourceFile(at) || isModuleBlock(at) || isClassLikeDeclaration(at)) return undefined;
   }
   return undefined;
