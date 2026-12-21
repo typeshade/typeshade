@@ -493,10 +493,7 @@ export function callKernel(
     return held !== undefined && (isResource(held.array) || isResource(held.length));
   });
   // A use the check refuses fixes no open element (Amendment A12, D2).
-  if (onResource) {
-    const recorded = tentatively(() => recordKernel(cpu, k, argc, args, reads));
-    return recorded as never;
-  }
+  if (onResource) return tentatively(() => recordKernel(cpu, k, argc, args, reads)) as never;
   // A recorded call that failed is thrown at the next call (Amendment A5, default 7).
   try {
     throwFailure();

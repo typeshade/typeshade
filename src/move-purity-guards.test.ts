@@ -151,7 +151,7 @@ describe('a range may not change the checks (A6)', () => {
     '.github/workflows/ci.yml',
     'scripts/file-size-policy.ts',
     'scripts/other-baseline.json',
-    'vitest.config.ts',
+    'scripts/test-groups.ts',
     'tsconfig.json',
     'tsconfig.tests.json',
     'bunfig.toml',

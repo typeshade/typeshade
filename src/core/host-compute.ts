@@ -100,10 +100,9 @@ export function callCompute(
   }
   if (resources.length > 0) {
     if (!prepared) throw refusal;
-    const recorded = tentatively(() =>
+    return tentatively(() =>
       recordCompute(cpu, e, argc, bindings as Record<string, unknown>, workgroups, reads),
-    );
-    return recorded as never;
+    ) as never;
   }
   try {
     throwFailure();
