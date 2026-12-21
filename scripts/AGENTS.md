@@ -9,18 +9,20 @@ Standalone tooling of the repository: gates, bakers, policy checks, benchmarks, 
 
 ## Structure
 
-| Directory                               | Holds                                                                |
-| --------------------------------------- | -------------------------------------------------------------------- |
-| `bundle-boundary/`                      | Fixture `bundle-boundary/eager-runtime.ts` for `bundle-boundary.ts`. |
-| `code-shape/`                           | Signals of `code-shape.ts`.                                          |
-| `convert-evidence/`                     | Modules of `convert-evidence.ts`.                                    |
-| `move-declarations/`                    | Modules of `move-declarations.ts`.                                   |
-| `move-purity/`                          | Modules of `move-purity.ts`. The largest subdirectory.               |
-| `remove-comments/`, `remove-reexports/` | Modules of the two removal tools.                                    |
-| `scope/`                                | Context-pack modules of `scope.ts` and `scope-backtest.ts`.          |
-| `symbol-anchors/`                       | Grammar of the symbol anchors (`symbol-anchors/grammar.ts`).         |
-| `benchmarks/`                           | Recorded benchmark JSON. Data, not code.                             |
-| `__render-goldens__/`                   | Image golden of `render-rt-golden.ts`.                               |
+| Directory                               | Holds                                                                                    |
+| --------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `node/`                                 | The Node loader for the scripts that load the front end (`register.mjs`, `loader.mjs`).  |
+| `bun-build/`                            | `bunBuild`: `Bun.build` for a Node script (`client.ts`), run by `worker.ts` under `bun`. |
+| `bundle-boundary/`                      | Fixture `bundle-boundary/eager-runtime.ts` for `bundle-boundary.ts`.                     |
+| `code-shape/`                           | Signals of `code-shape.ts`.                                                              |
+| `convert-evidence/`                     | Modules of `convert-evidence.ts`.                                                        |
+| `move-declarations/`                    | Modules of `move-declarations.ts`.                                                       |
+| `move-purity/`                          | Modules of `move-purity.ts`. The largest subdirectory.                                   |
+| `remove-comments/`, `remove-reexports/` | Modules of the two removal tools.                                                        |
+| `scope/`                                | Context-pack modules of `scope.ts` and `scope-backtest.ts`.                              |
+| `symbol-anchors/`                       | Grammar of the symbol anchors (`symbol-anchors/grammar.ts`).                             |
+| `benchmarks/`                           | Recorded benchmark JSON. Data, not code.                                                 |
+| `__render-goldens__/`                   | Image golden of `render-rt-golden.ts`.                                                   |
 
 ## Where to look
 
@@ -29,7 +31,7 @@ Standalone tooling of the repository: gates, bakers, policy checks, benchmarks, 
 | Run a gate                 | `package.json` scripts `gate:*`; entries `compile-gate.ts`, `gpu-differential.ts`, `compressed-row-order.ts`, `user-journey.ts`, `perf-gate.ts`, `render-rt-golden.ts`, `bundle-boundary.ts` |
 | Add a GPU differential arm | `gpu-differential.ts` imports each arm: `class-arm.ts`, `common-modules-arm.ts`, `libm-arm.ts`, `resident-failure-arm.ts`, `resource-call-arm.ts`, `rhi-conformance-arm.ts`                  |
 | Browser launch for a gate  | `gate-browser.ts`, `gate-children.ts`                                                                                                                                                        |
-| Consumer type gate         | `consumer-gate.ts` (`bun run build` runs it), `consumer-gate/` (change 0182)                                                                                                                 |
+| Consumer type gate         | `consumer-gate.ts` (`bun run build` runs it; `--tsc <bin>` takes the `tsc` of any TypeScript version, which the CI job `consumer-types` uses), `consumer-gate/` (change 0182)                |
 | Re-bake a generated file   | `bake-*.ts`; run the matching `bake:*` script                                                                                                                                                |
 | Prose and trace checks     | `doc-refs.ts`, `doc-impact.ts`, `ifchange.ts`, `changes.ts`, `rule-citation.ts`, `reqs-sync.ts`, `doorstop-check.py`                                                                         |
 | Commit policy              | `precommit.ts`, `hook-target.ts`, `install-hooks.ts`                                                                                                                                         |
@@ -41,7 +43,7 @@ Standalone tooling of the repository: gates, bakers, policy checks, benchmarks, 
 
 ## Conventions
 
-- Each CLI is a Bun-run file. `package.json` names it as `bun scripts/<file>`. Nothing imports these files as library modules, except the tests and the sibling modules listed above.
+- Each CLI is a TypeScript file. A CLI that loads the TypeScript front end runs under Node, as `node --import ./scripts/node/register.mjs scripts/<file>.ts` (the loader is `node/loader.mjs`: it maps `.js` specifiers to `.ts` and strips types with esbuild), because the native sync transport of `typescript/sync` fails under Bun. Any other CLI is `bun scripts/<file>.ts`. `package.json` names each one. A script that needs the Bun bundler calls `bunBuild` (`bun-build/client.ts`), which runs `bun-build/worker.ts` under `bun`. Nothing imports these files as library modules, except the tests and the sibling modules listed above.
 - A test sits beside its subject (`ifchange.ts`, `ifchange.test.ts`). The root `vitest.config.ts` includes `scripts/**/*.test.ts`.
 - A policy script splits the rule from the entry. The rule is in a `*-policy.ts` file or a subdirectory. The entry exports `runCli` so that tests call it in process.
 - A baseline is a JSON file beside the script: `comment-baseline.json`, `file-size-baseline.json`, `test-location-baseline.json`, `gap-register-baseline.json`, `bundle-budget.json`, `bundle-ceiling.json`. Re-bake with the matching `bake:*` script. Never edit a baseline by hand.

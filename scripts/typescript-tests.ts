@@ -9,8 +9,7 @@
 // This script lists the test files of `vitest.config.ts` that can load TypeScript. A file is listed
 // when it, or a module it imports, transitively:
 //
-//   - imports `typescript` or `typescript-eslint` (a subpath counts), or the adapter
-//     `src/compiler/ts/api/`, the one module of `src/` that imports `typescript`;
+//   - imports `typescript` or `typescript-eslint` (a subpath counts, `typescript/sync` among them);
 //   - imports a `.shade` module, which the TypeShade plugin compiles through `compile()`;
 //   - imports a module whose name is not a string literal, which this reader cannot follow;
 //   - starts a child process, which could run `tsc` or `compile()` out of sight.
@@ -33,8 +32,6 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 /** The packages that are TypeScript, whatever their version. */
 const TYPESCRIPT = /^(?:typescript|typescript-eslint)(?:\/|$)/;
-/** The adapter that every module of `src/` imports in place of `typescript`. */
-const ADAPTER_DIRECTORY = /[\\/]src[\\/]compiler[\\/]ts[\\/]api[\\/]/;
 /** The patterns `vitest.config.ts` includes. */
 const INCLUDE = /^(?:src|scripts|examples)\/.*\.test\.ts$/;
 const CHILD_PROCESS = /^(?:node:)?child_process$/;
@@ -112,8 +109,7 @@ export class Reader {
       else if (/\.shade(?:\.[cm]?[jt]s)?$/.test(s)) reason ??= { kind: 'shade', specifier: s };
       else if (s.startsWith('.')) {
         const to = resolveRelative(file, s);
-        if (to !== undefined && ADAPTER_DIRECTORY.test(to)) reason ??= { kind: 'package', name: s };
-        else if (to !== undefined) next.push(to);
+        if (to !== undefined) next.push(to);
       }
     }
     this.direct.set(file, reason);

@@ -1263,19 +1263,19 @@ Document versions, for either adapter:
   `dist/src/language-service/index.js` + `.d.ts`, and the manifest inside the npm tarball —
   derived from this same `exports` map by `scripts/publish-manifest.ts` — points the subpath
   there. In the repository and for a submodule consumer the subpath still resolves to source.
-- `typescript` is a `peerDependencies` entry, and as of the packaging work it is `>=5.0.0 <6`
-  (`<7` since CI runs TypeScript 6.0.3 too, #259) and NO LONGER optional. The `peerDependenciesMeta` optional flag was written on the premise
-  that "a consumer that never touches `./language-service` installs nothing extra", and that
-  premise is false: `src/compiler/ts/source-file.ts` imports `typescript` at module scope and
-  `src/index.ts` re-exports `compile` from it, so a bare `import { emitModule } from 'typeshade'`
-  loads the parser too. Measured on an installed tarball with no `typescript` present:
-  `ERR_MODULE_NOT_FOUND: Cannot find package 'typescript' imported from
-dist/src/compiler/ts/source-file.js`. npm installs a required peer automatically, so
-  `npm install typeshade` now yields a working package. The upper bound is measured as well —
-  npm resolved `>=5.0.0` to TypeScript 7.0.2, whose default export carries no `SyntaxKind`, and
-  the package threw `Cannot read properties of undefined (reading 'PlusToken')` at module load.
-  `AGENTS.md` no longer claims "no runtime dependencies"; the IR and the backends still have
-  none, and the `"use typeshade"` front end is the exception.
+- `typescript` is a `dependencies` entry at `7.1.2` (change 0198). It was a required peer
+  (`>=5.0.0 <6`, then `>=5.6.3 <7`) and, before the packaging work, an optional one. The optional flag
+  rested on the premise that "a consumer that never touches `./language-service` installs nothing
+  extra", and that premise is false: `src/compiler/ts/source-file.ts` loads the front end at module
+  scope and `src/index.ts` re-exports `compile` from it, so a bare
+  `import { emitModule } from 'typeshade'` loads it too. Measured on an installed tarball with no
+  `typescript` present: `ERR_MODULE_NOT_FOUND: Cannot find package 'typescript' imported from
+dist/src/compiler/ts/source-file.js`. A direct dependency installs the front end with the
+  package and pins its version, so the package never reads the `typescript` of the consumer's
+  project. The consumer's own TypeScript, 5.9, 6.0 or 7.1, changes only how that project's `tsc`
+  type-checks `shade.d.ts` and the declarations; the CI job `consumer-types` checks that on 5.9.3,
+  6.0.3 and 7.1.2. `AGENTS.md` no longer claims "no runtime dependencies"; the IR and the backends
+  still have none, and the `"use typeshade"` front end is the exception.
 - Landed since: the ambient declarations ship as a file too. `scripts/emit-shade-dts.ts` writes
   `dist/shade.d.ts` out of the `SHADE_DTS` string (`ambient.ts`, still the only authority) at
   build time, and the types-only subpath `typeshade/shade` resolves to it, so a `tsc` user
@@ -1304,7 +1304,7 @@ dist/src/compiler/ts/source-file.js`. npm installs a required peer automatically
    `@builtin`/`@location` (`STRUCT_FIELD_MISSING_ATTR`, which change 0135 keeps for a compute
    entry alone); all surfaced as coded diagnostics (§6).
 6. **Partly done: packaging.** The `./language-service` exports subpath, the `typescript`
-   peer dependency, the built `dist/` and the shipped `dist/shade.d.ts` behind the
+   dependency, the built `dist/` and the shipped `dist/shade.d.ts` behind the
    `typeshade/shade` subpath have landed (§9). Still missing: an npm publish.
 7. **Not started: Monaco adapter** in the site, replacing the Playground's inline logic; the
    Playground pins the published package or the public subpath, never a deep path.
