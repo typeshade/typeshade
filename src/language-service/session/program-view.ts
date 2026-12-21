@@ -11,6 +11,7 @@ export class ProgramView {
     readonly project: Project,
     readonly plan: ProgramPlan,
     readonly paths: ProgramPaths,
+    readonly ambientLibUri: string | undefined,
   ) {}
 
   get program(): Program {
