@@ -100,13 +100,17 @@ export { hostTypeOf } from './host-types.js';
  * imports from where the tool keeps it.
  */
 export function hostFace(source: string, options: HostFaceOptions): HostFace {
-  const { result: r, linked } = compileTsProgram(source, {
+  const {
+    result: r,
+    linked,
+    hostName,
+  } = compileTsProgram(source, {
     fileName: options.fileName,
     requireDirective: true,
     ...(options.readDocument ? { readDocument: options.readDocument } : {}),
     ...(options.resolveImport ? { resolveImport: options.resolveImport } : {}),
   });
-  const files = linked?.linked.files.map((f) => f.name) ?? [r.sourceFile.fileName];
+  const files = linked?.linked.files.map((f) => f.name) ?? [hostName];
   if (r.diagnostics.some((d) => d.category === 'error')) {
     return { diagnostics: r.diagnostics, files };
   }

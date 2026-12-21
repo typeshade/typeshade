@@ -6,7 +6,8 @@ import { stageOf } from '../../core/ir/nodes.js';
 import { buildGlCompute } from '../../core/passes/gl-compute.js';
 import { isPortableComputeEntry } from '../../core/passes/portable-kernel.js';
 import { determinismReport, type DeterminismEntry } from '../../core/passes/determinism.js';
-import { compileTsSource } from './source-file.js';
+import { compileTsProgram } from './source-file.js';
+import { giveHostNamesToDiagnostics } from './source-file/give-host-names.js';
 import { backendDiagnostic } from './diagnostic.js';
 import { evalEntry } from './eval-entry.js';
 import type { ConsoleLog, ConsoleSink } from '../../core/console.js';
@@ -231,7 +232,7 @@ export interface CompileOptions {
  * default placeholder is not good enough.
  */
 export function compile(source: string, options: CompileOptions = {}): CompileResult {
-  const r = compileTsSource(source, {
+  const { result: r, hostName } = compileTsProgram(source, {
     fileName: options.fileName,
     ...(options.deprecations === true ? { deprecations: true } : {}),
     ...(options.readDocument ? { readDocument: options.readDocument } : {}),
@@ -318,6 +319,7 @@ export function compile(source: string, options: CompileOptions = {}): CompileRe
     }
   }
 
+  giveHostNamesToDiagnostics(diagnostics, r.sourceFile.fileName, hostName);
   return {
     diagnostics,
     module,

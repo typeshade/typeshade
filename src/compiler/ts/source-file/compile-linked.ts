@@ -1,7 +1,6 @@
 import { projectedReaderOf } from '../abstract-const.js';
-import { ScriptKind } from 'typescript/ast';
-import type { SourceFile } from 'typescript/ast';
-import { parseSourceFile } from '../program/source-file.js';
+import { withSourceUnit } from '../program/compile-unit.js';
+import type { ParsedSource, SourceUnit } from '../program/compile-unit.js';
 import { reportMisplacedDirective } from './misplaced-directive.js';
 import { findUseTypeshadeDirective } from '../directive.js';
 import { carryRefusals } from '../semantic.js';
@@ -14,7 +13,7 @@ import {
 } from '../symbols.js';
 import { sortFileDiagnosticsByPosition } from '../diagnostic.js';
 import { linkProgram } from '../link.js';
-import type { ImportHooks } from '../link/types.js';
+import type { ImportHooks, LinkedProgram } from '../link/types.js';
 import type { LinkedCompile, ProgramCompile, ProgramOptions } from './program-types.js';
 import { resolveSpecifierFile } from '../specifier.js';
 import { locateProgramErrors } from '../program-refusals.js';
@@ -25,17 +24,18 @@ import { remapSpans } from './remap-spans.js';
 import { markLinkedProjections } from './linked-projections.js';
 
 export function compileLinked(
-  entry: SourceFile,
+  parsed: ParsedSource,
   options: ProgramOptions,
   diagnostics: TsCompilerDiagnostic[],
   compileText: (source: string, options: ProgramOptions) => ProgramCompile,
 ): ProgramCompile {
+  const entry = parsed.sourceFile;
   const hooks: ImportHooks = {
     ...(options.readDocument ? { readDocument: options.readDocument } : {}),
     ...(options.resolveImport ? { resolveImport: options.resolveImport } : {}),
   };
   const linked = linkProgram(
-    [{ fileName: entry.fileName, text: entry.text }, ...(options.roots ?? [])],
+    [{ fileName: parsed.hostName, text: entry.text }, ...(options.roots ?? [])],
     hooks,
   );
   diagnostics.push(...linked.diagnostics);
@@ -62,7 +62,21 @@ export function compileLinked(
     }
   }
 
-  const sourceFile = parseSourceFile(linked.fileName, linked.source, ScriptKind.TS);
+  return withSourceUnit(linked.fileName, linked.source, (unit) =>
+    compileLinkedText(unit, parsed, linked, options, diagnostics, compileText),
+  );
+}
+
+function compileLinkedText(
+  unit: SourceUnit,
+  parsed: ParsedSource,
+  linked: LinkedProgram,
+  options: ProgramOptions,
+  diagnostics: TsCompilerDiagnostic[],
+  compileText: (source: string, options: ProgramOptions) => ProgramCompile,
+): ProgramCompile {
+  const entry = parsed.sourceFile;
+  const sourceFile = unit.sourceFile;
   markLinkedProjections(
     sourceFile,
     entry,
@@ -82,7 +96,8 @@ export function compileLinked(
     () =>
       compileText(linked.source, {
         ...options,
-        sourceFile,
+        unit,
+        sourceFile: undefined,
         readDocument: undefined,
         resolveImport: undefined,
         roots: undefined,
@@ -117,7 +132,7 @@ export function compileLinked(
     const e = file.getLineAndCharacterOfPosition(end);
     return {
       ...d,
-      fileName: m?.file.name ?? entry.fileName,
+      fileName: m?.file.name ?? parsed.hostName,
       start,
       length: end - start,
       line: s.line + 1,
@@ -130,7 +145,7 @@ export function compileLinked(
     entry,
     linked,
     linkedSource: sourceFile,
-    roots: new Set([entry.fileName, ...(options.roots ?? []).map((r) => r.fileName)]),
+    roots: new Set([parsed.hostName, ...(options.roots ?? []).map((r) => r.fileName)]),
     errors: inner.diagnostics.flatMap((d) => {
       const mapped = mapDiagnostic(d);
       return mapped === undefined ? [] : [{ raised: d, mapped }];
@@ -140,6 +155,7 @@ export function compileLinked(
       resolveSpecifierFile(from, specifier, options.readDocument),
     optionsKey: JSON.stringify(options, (key, value: unknown) =>
       typeof value === 'function' ||
+      key === 'unit' ||
       key === 'sourceFile' ||
       key === 'roots' ||
       key === 'fileName' ||
@@ -151,13 +167,14 @@ export function compileLinked(
       compileText(file.sourceFile.text, {
         ...options,
         fileName: file.name,
+        unit: undefined,
         sourceFile: undefined,
         roots: undefined,
         emit: false,
       }).result.diagnostics,
   });
   diagnostics.push(...located);
-  sortFileDiagnosticsByPosition(diagnostics, entry.fileName);
+  sortFileDiagnosticsByPosition(diagnostics, parsed.hostName);
   remapSpans(linked, [
     ...inner.funcs,
     ...inner.consts,

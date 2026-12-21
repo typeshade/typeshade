@@ -1,8 +1,8 @@
 import type { SourceSpan } from '../../../core/ir/span.js';
 import type { LinkedProgram } from '../link/types.js';
+import { rewriteSpans } from './rewrite-spans.js';
 
 export function remapSpans(linked: LinkedProgram, roots: readonly object[]): void {
-  const seen = new WeakSet<object>();
   const mapSpan = (span: SourceSpan): SourceSpan => {
     if (span.file !== linked.fileName) return span;
     const m = linked.map(span.start, span.start + span.length);
@@ -19,29 +19,5 @@ export function remapSpans(linked: LinkedProgram, roots: readonly object[]): voi
       endCharacter: e.character,
     };
   };
-  const visit = (value: unknown): void => {
-    if (value === null || typeof value !== 'object' || seen.has(value)) return;
-    seen.add(value);
-    if (Array.isArray(value)) {
-      for (const v of value) visit(v);
-      return;
-    }
-    const o = value as Record<string, unknown>;
-    for (const k of Object.keys(o)) {
-      const v = o[k];
-      if ((k === 'span' || k === 'nameSpan') && isSourceSpan(v)) {
-        o[k] = mapSpan(v);
-        continue;
-      }
-      visit(v);
-    }
-  };
-  for (const r of roots) visit(r);
+  rewriteSpans(roots, mapSpan);
 }
-
-const isSourceSpan = (v: unknown): v is SourceSpan =>
-  typeof v === 'object' &&
-  v !== null &&
-  typeof (v as SourceSpan).file === 'string' &&
-  typeof (v as SourceSpan).start === 'number' &&
-  typeof (v as SourceSpan).length === 'number';

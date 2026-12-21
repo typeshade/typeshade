@@ -10,6 +10,8 @@ import {
 import { TS_CODES } from './codes.js';
 import { isExpressionStatement } from 'typescript/ast/is';
 import { parseSourceFile } from './program/source-file.js';
+import { withSharedApi } from './program/session.js';
+import { countRequests, requestTotal } from '../../testing/typescript-api-handles.js';
 
 describe('Phase 1 — "use typeshade" directive', () => {
   it('detects a top-level double-quoted directive', () => {
@@ -175,14 +177,30 @@ describe('Phase 1 — "use typeshade" directive', () => {
     for (const stmt of sf.statements) expect(isUseTypeshadeDirective(stmt)).toBe(false);
   });
 
+  it('answers a text that never says use typeshade without a request', () => {
+    isTypeshadeSource('const x = 1;');
+    withSharedApi((api) => {
+      const { value, requests } = countRequests(api, () => isTypeshadeSource('const x = 1;'));
+      expect(value).toBe(false);
+      expect(requestTotal(requests)).toBe(0);
+    });
+  });
+
   it('preserves the SourceFile for later phases', () => {
     const source = `"use typeshade";\nexport function transform(a: f32, b: f32): f32 {\n  return a + b;\n}`;
     const result = compileTsSource(source, { fileName: 'transform.ts' });
-    expect(result.sourceFile.fileName).toBe('transform.ts');
+    expect(result.sourceFile.text).toBe(source);
+    expect(result.sourceFile.statements.map((s) => s.kind)).toHaveLength(2);
+  });
+
+  it('names a diagnostic with the fileName that the caller gave', () => {
+    const named = compileTsSource('let x = 1;', { fileName: 'transform.ts' });
+    expect(named.diagnostics.map((d) => d.fileName)).toEqual(['transform.ts']);
   });
 
   it('uses the default fileName when none is provided', () => {
-    expect(compileTsSource('"use typeshade";').sourceFile.fileName).toBe('typeshade-input.ts');
+    const unnamed = compileTsSource('let x = 1;');
+    expect(unnamed.diagnostics.map((d) => d.fileName)).toEqual(['typeshade-input.ts']);
   });
 
   it('lowers transform() once the frontend is connected', () => {

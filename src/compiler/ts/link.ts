@@ -46,7 +46,7 @@ import { parseSourceFile } from './program/source-file.js';
 import { GLSL_ES300_RESERVED, WGSL_RESERVED } from '../../core/reserved-words.js';
 import { TS_CODES } from './codes.js';
 import { makeDiagnostic, syntaxDiagnostics } from './diagnostic.js';
-import { readParseDiagnostics } from './program/parse-diagnostics.js';
+import { parseDiagnosticsOf, readParseDiagnostics } from './program/parse-diagnostics.js';
 import { findUseTypeshadeDirective, isUseTypeshadeDirective } from './directive.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import {
@@ -314,7 +314,7 @@ export function linkProgram(roots: readonly LinkRoot[], hooks: ImportHooks): Lin
   }
   for (const file of [...order]) if (file.root) visit(file);
   readParseDiagnostics(order.map((file) => file.sf));
-  const syntax = order.flatMap((file) => syntaxDiagnostics(file.sf));
+  const syntax = order.flatMap((file) => syntaxDiagnostics(file.sf, parseDiagnosticsOf(file.sf)));
   diagnostics.push(...syntax);
   const fatal = syntax.length > 0;
 

@@ -1,6 +1,7 @@
 import type { SourceFile } from 'typescript/ast';
 import type { CompileTsSourceOptions, CompileTsSourceResult } from '../source-file.js';
 import type { LinkRoot, LinkedProgram } from '../link/types.js';
+import type { SourceUnit } from '../program/compile-unit.js';
 import type { DeclaredSymbol } from '../symbols.js';
 
 export interface LinkedCompile {
@@ -11,9 +12,12 @@ export interface LinkedCompile {
 
 export type ProgramOptions = CompileTsSourceOptions & {
   readonly roots?: readonly LinkRoot[] | undefined;
+  readonly unit?: SourceUnit | undefined;
 };
 
 export type ProgramCompile = {
   readonly result: CompileTsSourceResult;
   readonly linked?: LinkedCompile;
 };
+
+export type HostedCompile = ProgramCompile & { readonly hostName: string };

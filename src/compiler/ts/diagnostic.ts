@@ -1,7 +1,7 @@
 import type { Node, SourceFile } from 'typescript/ast';
 import { isExportDeclaration, isNamedExports, isStringLiteral } from 'typescript/ast/is';
 import { DiagnosticCategory, flattenDiagnosticMessage } from 'typescript/sync';
-import { parseDiagnosticsOf } from './program/parse-diagnostics.js';
+import type { Diagnostic } from 'typescript/sync';
 import { TS_CODES, type TsCode } from './codes.js';
 import type { SourceSpan } from '../../core/ir/span.js';
 import { isNumericSuffixAt, numericSuffixesOf, numericSuffixMessage } from './numeric-suffix.js';
@@ -116,9 +116,12 @@ export function backendDiagnostic(
   );
 }
 
-export function syntaxDiagnostics(sourceFile: SourceFile): TsCompilerDiagnostic[] {
+export function syntaxDiagnostics(
+  sourceFile: SourceFile,
+  syntaxErrors: readonly Diagnostic[],
+): TsCompilerDiagnostic[] {
   const suffixes = numericSuffixesOf(sourceFile);
-  const parsed = parseDiagnosticsOf(sourceFile)
+  const parsed = syntaxErrors
     .filter((d) => !isNumericSuffixAt(sourceFile, d.pos))
     .map((d) => {
       const start = Math.min(d.pos, sourceFile.text.length);
