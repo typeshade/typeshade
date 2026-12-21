@@ -24,15 +24,15 @@ const helpAt = (needle: string) =>
 describe('the hover and signature help of a call of a Math member', () => {
   it('shows the parameter and result texts of Math.pow', () => {
     expect(tagLines(halves.hover('pow(a'))).toEqual([
-      '*@param* `base` — The base, 0 or more. An `f32` scalar. A negative base gives an indeterminate result.',
-      '*@param* `exponent` — The exponent. An `f32` scalar.',
+      '*@param* `base` — The base, 0 or more. An `f32` scalar. A negative base gives an indeterminate result. WGSL names it `e1`.',
+      '*@param* `exponent` — The exponent. An `f32` scalar. WGSL names it `e2`.',
       '*@returns* — `base` raised to the power `exponent`. Its type is `f32`.',
     ]);
   });
 
   it('shows the texts of Math.sin, which keeps the name x of ECMAScript', () => {
     expect(tagLines(halves.hover('sin(a'))).toEqual([
-      '*@param* `x` — An angle in radians. An `f32` or `f64` scalar.',
+      '*@param* `x` — An angle in radians. An `f32` or `f64` scalar. WGSL names it `e`.',
       '*@returns* — The sine of `x`, from -1 to 1. Its type is the type of `x`.',
     ]);
   });
