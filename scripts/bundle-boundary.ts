@@ -26,7 +26,6 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs';
 import { dirname, join, posix, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { gzipSync } from 'node:zlib';
 import { ScriptKind, SyntaxKind } from 'typescript/ast';
 import type { Expression, Node } from 'typescript/ast';
 import {
@@ -43,7 +42,7 @@ import {
 } from 'typescript/ast/is';
 import { parseSourceFile } from '../src/compiler/ts/program/source-file.js';
 import { EAGER_SLACK_BYTES, measureEagerRuntime } from './bundle-boundary/eager-runtime.js';
-import { bunBuild } from './bun-build/client.js';
+import { bunBuild, bunGzipSizes } from './bun-build/client.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 /** The package manifest: its name and its `exports`, for the subpaths the package names itself. */
@@ -429,7 +428,7 @@ async function main(): Promise<number> {
       failures++;
     }
     const text = single.chunks.get(single.entry)!;
-    const size = gzipSync(text, { level: 9 }).length;
+    const [size] = bunGzipSizes([text]) as [number];
     const budget = budgets[s.name];
     if (update)
       budgets[s.name] = {
@@ -486,8 +485,11 @@ async function main(): Promise<number> {
       console.log(`FAIL  ${s.name}: ${problem}`);
       failures++;
     }
-    for (const [name, code] of split.chunks) {
-      const bytes = gzipSync(code, { level: 9 }).length;
+    const splitNames = [...split.chunks.keys()];
+    const splitSizes = bunGzipSizes([...split.chunks.values()]);
+    for (const [index, name] of splitNames.entries()) {
+      const bytes = splitSizes[index]!;
+      const code = split.chunks.get(name)!;
       totalSize += bytes;
       if (initial.has(name)) initialSize += bytes;
       console.log(
