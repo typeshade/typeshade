@@ -23,9 +23,9 @@ describe('killApiChildProcesses', () => {
       killApiChildProcesses();
       expect(apiChildProcesses()).toEqual([decoy.pid]);
       expect(() => withSharedApi((api) => api.createSourceFile('/dead.ts', 'let x;'))).toThrow();
-      expect(
-        withSharedApi((api) => api.createSourceFile('/live.ts', 'let x;')).sourceFile.text,
-      ).toBe('let x;');
+      const live = withSharedApi((api) => api.createSourceFile('/live.ts', 'let x;'));
+      expect(live.sourceFile.text).toBe('let x;');
+      live.dispose();
     } finally {
       decoy.kill('SIGKILL');
     }
