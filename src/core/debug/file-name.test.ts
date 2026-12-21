@@ -41,16 +41,33 @@ const SPELLINGS = [
   '..',
 ];
 
-const isRelative = (name: string): boolean =>
-  !/^(?:[a-zA-Z][a-zA-Z0-9+.-]*:\/\/|\/|[a-zA-Z]:[\\/]|\\\\)/.test(name);
+const RELATIVE: Readonly<Record<string, string>> = {
+  'a.ts': 'a.ts',
+  './a.ts': 'a.ts',
+  '../a.ts': '../a.ts',
+  '../../a.ts': '../../a.ts',
+  'shaders/blur.shade.ts': 'shaders/blur.shade.ts',
+  './shaders/./blur.shade.ts': 'shaders/blur.shade.ts',
+  'shaders/../blur.shade.ts': 'blur.shade.ts',
+  'a//b.ts': 'a/b.ts',
+  'untitled:Untitled-1': 'untitled:Untitled-1',
+  'typeshade-input.ts': 'typeshade-input.ts',
+  '.': '',
+  '..': '..',
+};
 
 describe('normalizeFileName agrees with TypeScript', () => {
-  it.each(SPELLINGS)('%s', (name) => {
-    // The 7.1 API resolves a relative name against the working directory, and a host name is
-    // kept as given on a span, so a relative spelling is compared after that one step.
+  it.each(SPELLINGS.filter((name) => RELATIVE[name] === undefined))('%s', (name) => {
     const tsName = parseSourceFile(name, '', ScriptKind.TS).fileName;
-    const normalized = normalizeFileName(name);
-    expect(isRelative(name) ? posix.resolve(process.cwd(), normalized) : normalized).toBe(tsName);
+    expect(normalizeFileName(name)).toBe(tsName);
+  });
+
+  it.each(Object.entries(RELATIVE))('%s, a relative spelling', (name, expected) => {
+    // The 7.1 API resolves a relative name against the working directory, and a host name is
+    // kept as given on a span: the table is the normal form, and 7.1 resolves it to the same file.
+    expect(normalizeFileName(name)).toBe(expected);
+    const tsName = parseSourceFile(name, '', ScriptKind.TS).fileName;
+    expect(tsName).toBe(posix.resolve(process.cwd(), expected));
   });
 
   it('is idempotent, so normalizing an already-normalized span name is safe', () => {

@@ -168,7 +168,9 @@ const PROBE_SOURCE = [
   // The literals are new to the program, so TypeScript lists each union in the order written here
   // (it lists the members in the order it first made them), and a sort can be seen to act (#924).
   'export type Branches<T> = T extends string ? "cond-b" | "cond-a" : "cond-d" | "cond-c";',
-  'export type Unordered = "plain-c" | "plain-a" | "plain-b";',
+  'interface Zeta { z: 1 }',
+  'interface Alpha { a: 1 }',
+  'export type Unordered = string | Zeta | number | Alpha | boolean;',
 ].join('\n');
 const reader = openProject({
   files: [{ fileName: PROBE_FILE, text: PROBE_SOURCE }],
@@ -579,10 +581,10 @@ describe('the reader sorts a union and leaves a conditional type as written (#92
   });
 
   it('still sorts the members of a plain union', () => {
-    // TypeScript 7.1 lists the members of a union of literals sorted, so the reader's own sort
-    // cannot be told apart from the checker's order on this probe: the arm holds the sorted text.
-    expect(typeScriptPrints('Unordered')).toBe('"plain-a" | "plain-b" | "plain-c"');
-    expect(probe.get('Unordered')).toBe('"plain-a" | "plain-b" | "plain-c"');
+    // The case can fail: TypeScript 7.1 puts the keywords before the names, which is not the
+    // sorted order, so a reader that sorts nothing prints another text.
+    expect(typeScriptPrints('Unordered')).toBe('string | number | boolean | Alpha | Zeta');
+    expect(probe.get('Unordered')).toBe('Alpha | Zeta | boolean | number | string');
   });
 
   it('does not count the branches of a conditional type as a union to find sorted', () => {
