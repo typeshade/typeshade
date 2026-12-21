@@ -14,9 +14,12 @@ import type { TypeshadeHover } from '../types.js';
 import { abstractConstLine } from './abstract-const-line.js';
 import { bindingLine, resourceBindingLine } from './binding-line.js';
 import { isReferenceParam, referenceLine, declarationLine } from './declaration-line.js';
-import { documentedWordAt } from './documented-words.js';
+import { builtinNameAtNode } from './builtin-hover.js';
+import { earlyHoverName } from './early-name.js';
 import { entryLocationLines } from './entry-location-lines.js';
 import { importedSymbolOf } from './imported-symbol.js';
+import type { HoverName } from './name-model.js';
+import { renderHoverName } from './render-name.js';
 import { structNamesOf, writtenParams } from './program-index.js';
 import { importedCallLine, resultCopiesLine } from './result-copies-line.js';
 import { spellShaderType } from './spell-type.js';
@@ -33,11 +36,25 @@ export function getHover(
   const sourceFile = view.sourceFile(uri);
   if (sourceFile === undefined) return undefined;
   const node = touchingNodeAtPosition(sourceFile, offset);
-  const documented = documentedWordAt(sourceFile, node, offset);
-  if (documented !== undefined) return documented;
+  const early = earlyHoverName(sourceFile, node, offset);
+  if (early !== undefined) {
+    return {
+      contents: renderHoverName(early.name),
+      range: rangeForSpan(sourceFile.text, early.span),
+    };
+  }
 
   const quickInfo = quickInfoAt(view, sourceFile, offset);
   if (quickInfo === undefined) return undefined;
+  const builtin = isIdentifier(node)
+    ? builtinNameAtNode(view, sourceFile, analysis, node, quickInfo)
+    : undefined;
+  if (builtin !== undefined) {
+    return {
+      contents: renderHoverName(builtin),
+      range: rangeForSpan(sourceFile.text, quickInfo.span),
+    };
+  }
   const named =
     isIdentifier(node) &&
     (analysis.symbols.some((s) => s.name === node.text) ||
@@ -111,16 +128,19 @@ export function getHover(
     imported?.binding !== undefined
       ? bindingLine(imported.binding)
       : resourceBindingLine(analysis, sourceFile, fileName, defs, node);
-  const sections = [`\`\`\`ts\n${display}\n\`\`\``];
-  if (isReference) sections.push(referenceLine(declared!));
-  if (resource !== undefined) sections.push(resource);
   const fieldDefs = property || declared !== undefined ? defs : [];
-  sections.push(
-    ...entryLocationLines(analysis, sourceFile, fileName, fieldDefs, declared, programs),
-  );
-  if (quickInfo.documentation) sections.push(quickInfo.documentation);
+  const name: HoverName = {
+    signature: display,
+    facts: [
+      ...(isReference ? [referenceLine(declared!)] : []),
+      ...(resource === undefined ? [] : [resource]),
+      ...entryLocationLines(analysis, sourceFile, fileName, fieldDefs, declared, programs),
+    ],
+    documentation: quickInfo.documentation,
+    tags: quickInfo.tags,
+  };
   return {
-    contents: sections.join('\n\n'),
+    contents: renderHoverName(name),
     range: rangeForSpan(sourceFile.text, quickInfo.span),
   };
 }

@@ -729,9 +729,7 @@ declare const shape: storage<array<u32>, "read_write">;
     expect(service.getDiagnostics('/app/m.shade.ts')).toEqual([]);
     expect(compile(INDIRECT).diagnostics.filter((d) => d.category === 'error')).toEqual([]);
     const at = service.positionAt('/app/m.shade.ts', INDIRECT.indexOf('nw: builtin'));
-    expect(service.getHover('/app/m.shade.ts', at)?.contents).toContain(
-      '(parameter) nw: vec3<u32>',
-    );
+    expect(service.getHover('/app/m.shade.ts', at)?.contents).toContain('(parameter) nw: vec3u');
   });
 });
 

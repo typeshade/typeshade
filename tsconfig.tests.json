@@ -16,7 +16,7 @@
     "rootDir": ".",
     "types": ["node", "@webgpu/types"]
   },
-  "include": ["src/**/*.ts", "examples/**/*.ts", "scripts/**/*.ts"],
+  "include": ["src/**/*.ts", "examples/**/*.ts", "scripts/**/*.ts", "packages/*/src/**/*.ts"],
   "exclude": [
     "examples/**/*.shade.ts",
     "src/**/*.shade.ts",

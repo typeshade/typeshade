@@ -1934,6 +1934,10 @@ function may declare one of its own (`fs_outer_inner`), and one written at the m
 is a module function already, under its own name; inside a `namespace` it takes the flattened
 one, `N_twice`.
 
+Two blocks of one body may each declare an `f` too. A call reads the `f` of its innermost block,
+as TypeScript reads it (Rule 8.17), and after the block the name is the outer `f` again. The
+second `f` of the body takes the name `fs_f_1`, as a second local variable `i` takes `i_1`.
+
 **A local function reads and writes the variables around it**, as a TypeScript closure does
 (Rule 8.17). Neither target has an environment to carry them in, and none is needed: a function
 is no value here, so every call of a local function is written where the variables it reads are
@@ -7115,9 +7119,13 @@ to read, and no declaration is generated for it (change 0112). `dot(a, b)` on tw
 both said `number`. A row over a scalar gives each argument its own type parameter and returns
 `ScalarOf<…>` over those type parameters, which the ambient library declares once (proposal 0063, §9.3 of the language
 design rules): the scalar of the first argument that carries a brand, `bool` for a boolean, and
-`number` when none does. `atan2(a, b)` on two `f32` values hovers as `atan2<f32, f32>(y: f32, x:
-f32): f32`, and the declaration reads `atan2<Y extends number, X extends number>(y: Y, x: X):
-ScalarOf<Y, X>`. The compiler reads the same rows for the call's result and its argument
+`number` when none does. The hover does not show that emulation (change 0201, Rule 12.7). At a
+call the compiler lowered, it shows the form that the compiler's argument types select, in the
+compiler's types and with the declaration's parameter names: `atan2(a, b)` on two `f32` values
+hovers as `function atan2(y: f32, x: f32): f32`, under it the TSDoc of the declaration, and the
+declaration that go to definition opens reads `atan2<Y extends number, X extends number>(y: Y, x: X):
+ScalarOf<Y, X>`. A vector is spelled by the name the ambient library declares: `vec3`, `vec3i`,
+`mat4x4`, `vec3f64`. The compiler reads the same rows for the call's result and its argument
 check; `ATOMIC_INTRINSICS` and `BARRIER_INTRINSICS`, which the CPU runtime carries, are held to
 them by the same suite. `src/core/spec-conformance/coredef-overloads.test.ts` holds each supported row to both
 halves on a witness per instance. The texture builtins keep the declarations the ambient library

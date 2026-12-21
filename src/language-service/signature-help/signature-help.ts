@@ -1,16 +1,19 @@
 import type { Node } from 'typescript/ast';
 import { SyntaxKind } from 'typescript/ast';
 import {
+  isCallExpression,
   isDecorator,
   isIdentifier,
   isNewExpression,
   isPropertyAccessExpression,
 } from 'typescript/ast/is';
 import { SignatureKind } from 'typescript/sync';
+import type { CompileTsSourceResult } from '../../compiler/ts/source-file.js';
 import { STAGE_CALLEES } from '../../compiler/ts/stage-call.js';
 import type { ProgramView } from '../session/program-view.js';
 import type { TypeshadeSignatureHelp } from '../types.js';
 import { activeSignatureIndex } from './active-signature.js';
+import { builtinSignatureHelp } from './builtin-help.js';
 import { argumentListAt, type ArgumentsAt, type Invocation } from './call-at.js';
 import { candidateOf, type SignatureCandidate } from './candidate-labels.js';
 import { contextualHelp } from './contextual-help.js';
@@ -64,7 +67,11 @@ function helpFrom(
   };
 }
 
-function argumentHelp(view: ProgramView, list: ArgumentsAt): TypeshadeSignatureHelp | undefined {
+function argumentHelp(
+  view: ProgramView,
+  list: ArgumentsAt,
+  analysis: CompileTsSourceResult | undefined,
+): TypeshadeSignatureHelp | undefined {
   const { invocation, argumentIndex, argumentCount } = list;
   if (isStageCall(view, invocation)) return undefined;
   const { checker } = view;
@@ -77,26 +84,40 @@ function argumentHelp(view: ProgramView, list: ArgumentsAt): TypeshadeSignatureH
   if (declared.length === 0) return undefined;
   const resolved = checker.getResolvedSignature(invocation);
   const resolvedTarget = (resolved.getTarget() ?? resolved).id;
-  const name = checker.getSymbolAtLocation(calleeNameNode(invocation))?.name ?? '';
-  const candidates = declared.map((signature) =>
-    candidateOf(view, signature.id === resolvedTarget ? resolved : signature, name, invocation),
-  );
-  return helpFrom(
-    candidates,
-    activeSignatureIndex(candidates, resolved, argumentCount),
-    argumentIndex,
-  );
+  const callee = checker.getSymbolAtLocation(calleeNameNode(invocation));
+  const name = callee?.name ?? '';
+  const candidates = () =>
+    declared.map((signature) =>
+      candidateOf(view, signature.id === resolvedTarget ? resolved : signature, name, invocation),
+    );
+  const builtin =
+    callee === undefined ||
+    analysis === undefined ||
+    !isCallExpression(invocation) ||
+    isDecorator(invocation.parent)
+      ? undefined
+      : builtinSignatureHelp(view, invocation.getSourceFile(), analysis, {
+          call: invocation,
+          symbol: callee,
+          argumentIndex,
+          argumentCount,
+          selectedIndex: () => activeSignatureIndex(candidates(), resolved, argumentCount),
+        });
+  if (builtin !== undefined) return builtin;
+  const all = candidates();
+  return helpFrom(all, activeSignatureIndex(all, resolved, argumentCount), argumentIndex);
 }
 
 export function getSignatureHelp(
   view: ProgramView,
   uri: string,
   offset: number,
+  analysis?: CompileTsSourceResult,
 ): TypeshadeSignatureHelp | undefined {
   const sourceFile = view.sourceFile(uri);
   const list = sourceFile === undefined ? undefined : argumentListAt(sourceFile, offset);
   if (list === undefined) return undefined;
   if (list.kind === 'typeArguments') return typeArgumentHelp(view, list);
   if (list.kind === 'contextual') return contextualHelp(view, list);
-  return argumentHelp(view, list);
+  return argumentHelp(view, list, analysis);
 }

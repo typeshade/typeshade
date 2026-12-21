@@ -81,7 +81,7 @@ describe('getSignatureHelp: the arguments of a call', () => {
     const source = wrap(
       'export function f(q: vec2, a: f32, b: f32): f32 {\n  return min(a, q.y < 0 ? a : b)\n}',
     );
-    expect(helpAt(source, 'a : b', 0)?.signatures[0]?.label).toMatch(/^min</);
+    expect(helpAt(source, 'a : b', 0)?.signatures[0]?.label).toMatch(/^min\(/);
   });
 
   it('shows the instantiated form of the overload that the call resolves to', () => {

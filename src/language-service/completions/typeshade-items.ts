@@ -1,7 +1,7 @@
-import { ATTRIBUTE_DOCS } from '../docs.js';
 import type { TypeshadeCompletionItem } from '../types.js';
+import { attributeDetails, type CompletionDetails } from './builtin-details.js';
 
-const VECTOR_SNIPPETS: readonly {
+export const VECTOR_SNIPPETS: readonly {
   readonly label: string;
   readonly insertText: string;
 }[] = [
@@ -11,21 +11,18 @@ const VECTOR_SNIPPETS: readonly {
 ];
 
 export function attributeItem(name: string): TypeshadeCompletionItem {
-  const documentation = ATTRIBUTE_DOCS[name];
-  return {
-    label: `@${name}`,
-    kind: 'attribute',
-    detail: 'TypeShade attribute',
-    ...(documentation === undefined ? {} : { documentation }),
-  };
+  return { label: `@${name}`, kind: 'attribute', ...attributeDetails(name) };
 }
 
-export const VECTOR_SNIPPET_ITEMS: readonly TypeshadeCompletionItem[] = VECTOR_SNIPPETS.map(
-  (snippet) => ({
+export function vectorSnippetItem(
+  snippet: (typeof VECTOR_SNIPPETS)[number],
+  details: CompletionDetails,
+): TypeshadeCompletionItem {
+  return {
     label: snippet.label,
     kind: 'snippet',
-    detail: `Construct a ${snippet.label} value`,
+    ...details,
     insertText: snippet.insertText,
     insertTextFormat: 'snippet',
-  }),
-);
+  };
+}

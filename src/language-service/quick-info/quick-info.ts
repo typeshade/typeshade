@@ -1,9 +1,15 @@
-import type { Node, SourceFile } from 'typescript/ast';
+import type { Declaration, Node, SourceFile } from 'typescript/ast';
 import { getTouchingPropertyName, SyntaxKind } from 'typescript/ast';
-import { getJSDocCommentsAndTags, getTextOfJSDocComment } from 'typescript/ast';
 import { getNameOfDeclaration } from 'typescript/ast/utils';
-import { isIdentifier, isJSDoc, isNewExpression, isPrivateIdentifier } from 'typescript/ast/is';
+import { isIdentifier, isNewExpression, isPrivateIdentifier } from 'typescript/ast/is';
 import { isRemoteNode, SymbolFlags, type Symbol } from 'typescript/sync';
+import {
+  documentationOfDeclaration,
+  documentationText,
+  tagsOfDeclaration,
+  tagsOfInfos,
+} from '../hover/tags-of.js';
+import type { HoverTag } from '../hover/name-model.js';
 import type { ProgramView } from '../session/program-view.js';
 import type { TypeshadeTextSpan } from '../types.js';
 import { contextualPropertiesOf } from './contextual-property.js';
@@ -17,10 +23,13 @@ import type { Subject } from './subject.js';
 export interface QuickInfo {
   readonly display: string;
   readonly documentation: string;
+  readonly tags: readonly HoverTag[];
   readonly span: TypeshadeTextSpan;
   readonly property: boolean;
   readonly owner: string | undefined;
   readonly located: Symbol | undefined;
+  readonly symbol: Symbol | undefined;
+  readonly declarations: readonly Declaration[];
 }
 
 const OWNED_WORDS: readonly string[] = ['(property)', '(getter)', '(setter)'];
@@ -28,8 +37,12 @@ const OWNED_WORDS: readonly string[] = ['(property)', '(getter)', '(setter)'];
 const sameNode = (a: Node, b: Node): boolean =>
   a.pos === b.pos && a.end === b.end && a.kind === b.kind;
 
-function subjectOf(view: ProgramView, node: Node, symbol: Symbol): Subject {
-  const declarations = symbol.declarations.flatMap((h) => h.resolve(view.project) ?? []);
+function subjectOf(
+  view: ProgramView,
+  node: Node,
+  symbol: Symbol,
+  declarations: readonly Declaration[],
+): Subject {
   const named = declarations.find((d) => {
     const name = getNameOfDeclaration(d);
     return name !== undefined && sameNode(name, node);
@@ -46,15 +59,6 @@ function subjectOf(view: ProgramView, node: Node, symbol: Symbol): Subject {
   };
 }
 
-function documentationOfDeclaration(declaration: Node | undefined): string {
-  if (declaration === undefined) return '';
-  return getJSDocCommentsAndTags(declaration)
-    .filter(isJSDoc)
-    .map((doc) => getTextOfJSDocComment(doc.comment) ?? '')
-    .filter((text) => text !== '')
-    .join('\n');
-}
-
 function documentationOf(
   view: ProgramView,
   subject: Subject,
@@ -64,8 +68,22 @@ function documentationOf(
   if (own !== '') return own;
   const { checker } = view;
   const direct = checker.getDocumentationCommentOfSymbol(subject.symbol);
-  if (direct !== '' || !(subject.symbol.flags & SymbolFlags.Alias)) return direct;
-  return checker.getDocumentationCommentOfSymbol(checker.getAliasedSymbol(subject.symbol));
+  if (direct !== '' || !(subject.symbol.flags & SymbolFlags.Alias))
+    return documentationText(direct);
+  return documentationText(
+    checker.getDocumentationCommentOfSymbol(checker.getAliasedSymbol(subject.symbol)),
+  );
+}
+
+function tagsOf(
+  view: ProgramView,
+  subject: Subject,
+  signatureOwner: Node | undefined,
+): readonly HoverTag[] {
+  const own = tagsOfDeclaration(signatureOwner);
+  return own.length > 0 || (signatureOwner !== undefined && subject.symbol.declarations.length > 1)
+    ? own
+    : tagsOfInfos(view.checker.getJsDocTagsOfSymbol(subject.symbol));
 }
 
 function ownerOf(view: ProgramView, subject: Subject): string | undefined {
@@ -94,11 +112,17 @@ function typeOnlyInfo(view: ProgramView, node: Node, sourceFile: SourceFile): Qu
       node.kind === SyntaxKind.ThisKeyword
         ? `this: ${typeText(view, type, node)}`
         : typeText(view, type, node),
-    documentation: symbol === undefined ? '' : view.checker.getDocumentationCommentOfSymbol(symbol),
+    documentation:
+      symbol === undefined
+        ? ''
+        : documentationText(view.checker.getDocumentationCommentOfSymbol(symbol)),
+    tags: [],
     span: spanOf(node, sourceFile),
     property: false,
     owner: undefined,
     located: undefined,
+    symbol: undefined,
+    declarations: [],
   };
 }
 
@@ -118,16 +142,20 @@ export function quickInfoAt(
       ? typeOnlyInfo(view, node, sourceFile)
       : undefined;
   }
-  const subject = subjectOf(view, node, symbol);
+  const declarations = symbol.declarations.flatMap((h) => h.resolve(view.project) ?? []);
+  const subject = subjectOf(view, node, symbol, declarations);
   const line = displayLine(view, subject);
   if (line === undefined) return typeOnlyInfo(view, node, sourceFile);
   const signatureOwner = line.signature?.declaration?.resolve(view.project);
   return {
     display: line.text,
     documentation: documentationOf(view, subject, signatureOwner),
+    tags: line.word === '(parameter)' ? [] : tagsOf(view, subject, signatureOwner),
     span: spanOf(node, sourceFile),
     property: line.word === '(property)',
     owner: OWNED_WORDS.includes(line.word) ? ownerOf(view, subject) : undefined,
     located,
+    symbol,
+    declarations,
   };
 }

@@ -1,12 +1,16 @@
 import type { CompletionEntry } from 'typescript/sync';
-import type { Node } from 'typescript/ast';
+import type { Node, SourceFile } from 'typescript/ast';
+import { isSourceFile, isStatement, isTypeNode } from 'typescript/ast/is';
 import type { ProgramView } from '../session/program-view.js';
 import type { TypeshadeCompletionItem } from '../types.js';
 import { builtinIdCompletions, isBuiltinIdLiteral } from './builtin-ids.js';
 import { contextAt } from './completion-context.js';
 import { kindOfCompletionEntry } from './completion-kinds.js';
 import { DECORATOR_NAMES } from './decorator-names.js';
+import { completionDetails, type CompletionPlace } from './builtin-details.js';
 import { completionEntryFilter, labelOf } from './entry-filter.js';
+import { receiverAt } from './member-receiver.js';
+import { slotAt } from './slot-at.js';
 import {
   isAttributeSlot,
   isBindingPatternSlot,
@@ -14,7 +18,7 @@ import {
   isClassMemberSlot,
   isObjectLiteralNameSlot,
 } from './slot-kinds.js';
-import { attributeItem, VECTOR_SNIPPET_ITEMS } from './typeshade-items.js';
+import { attributeItem, VECTOR_SNIPPETS, vectorSnippetItem } from './typeshade-items.js';
 
 const COLLATOR = new Intl.Collator('en', {
   usage: 'sort',
@@ -23,6 +27,23 @@ const COLLATOR = new Intl.Collator('en', {
 
 function byListOrder(a: CompletionEntry, b: CompletionEntry): number {
   return COLLATOR.compare(a.sortText ?? '', b.sortText ?? '') || COLLATOR.compare(a.name, b.name);
+}
+
+function isTypePosition(sourceFile: SourceFile, offset: number): boolean {
+  for (let n: Node | undefined = slotAt(sourceFile, offset); n !== undefined; n = n.parent) {
+    if (isTypeNode(n)) return true;
+    if (isStatement(n) || isSourceFile(n)) return false;
+  }
+  return false;
+}
+
+function placeAt(view: ProgramView, sourceFile: SourceFile, offset: number): CompletionPlace {
+  return {
+    view,
+    sourceFile,
+    receiver: receiverAt(sourceFile, offset),
+    typePosition: isTypePosition(sourceFile, offset),
+  };
 }
 
 function typeScriptCompletions(
@@ -39,6 +60,7 @@ function typeScriptCompletions(
   );
   if (sourceFile === undefined || result === undefined) return [];
   const keep = completionEntryFilter(view, sourceFile, offset, dropsClassMembers);
+  const place = placeAt(view, sourceFile, offset);
   return [...result.entries]
     .sort(byListOrder)
     .filter(keep)
@@ -46,6 +68,7 @@ function typeScriptCompletions(
       label: labelOf(entry),
       kind: kindOfCompletionEntry(entry),
       ...(entry.sortText === undefined ? {} : { sortText: entry.sortText }),
+      ...completionDetails(place, entry.name, entry.symbol),
     }));
 }
 
@@ -75,7 +98,13 @@ export function getCompletions(
     ]),
   );
   if (isExpressionSlot(context.slot)) {
-    for (const snippet of VECTOR_SNIPPET_ITEMS) merged.set(snippet.label, snippet);
+    const place = { ...placeAt(view, sourceFile, offset), receiver: undefined };
+    for (const snippet of VECTOR_SNIPPETS) {
+      merged.set(
+        snippet.label,
+        vectorSnippetItem(snippet, completionDetails(place, snippet.label)),
+      );
+    }
   }
   return [...merged.values()];
 }

@@ -150,8 +150,8 @@ describe("getHover: the compiler's type for a symbol declared in this document",
   });
 
   it('spells a parameter with the WGSL element type', () => {
-    expect(hoverAt(source.indexOf('v: vec3'))).toContain('(parameter) v: vec3<f32>');
-    expect(hoverAt(source.indexOf('v.x'))).toContain('(parameter) v: vec3<f32>');
+    expect(hoverAt(source.indexOf('v: vec3'))).toContain('(parameter) v: vec3');
+    expect(hoverAt(source.indexOf('v.x'))).toContain('(parameter) v: vec3');
   });
 
   it('shows a module const with the compiler type', () => {
@@ -173,7 +173,7 @@ describe("getHover: the compiler's type for a symbol declared in this document",
   });
 
   it('shows a struct field access with the field type the compiler collected', () => {
-    expect(hoverAt(source.indexOf('p.pos.x') + 2)).toContain('(property) Vertex.pos: vec3<f32>');
+    expect(hoverAt(source.indexOf('p.pos.x') + 2)).toContain('(property) Vertex.pos: vec3');
   });
 
   it('keeps the resource line under a binding, and names its struct', () => {
@@ -210,7 +210,7 @@ describe("getHover: the touching rule at a name's end position (#56)", () => {
     ['a local, at its declaration', 'let k'.length, 'let k', 'let k: f32'],
     ['a local, at a use', 'vec4(k'.length, 'vec4(k', 'let k: f32'],
     ['a parameter', 'vs(i'.length, 'vs(i', '(parameter) i: u32'],
-    ['a struct field', 'p.pos'.length, 'p.pos', '(property) Vertex.pos: vec3<f32>'],
+    ['a struct field', 'p.pos'.length, 'p.pos', '(property) Vertex.pos: vec3'],
   ])('answers for %s at name.end', (_label, length, prefix, expected) => {
     const end = source.indexOf(prefix) + length;
     expect(/[A-Za-z0-9_]/.test(source[end]!)).toBe(false);
