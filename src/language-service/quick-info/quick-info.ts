@@ -23,6 +23,8 @@ export interface QuickInfo {
   readonly owner: string | undefined;
 }
 
+const OWNED_WORDS: readonly string[] = ['(property)', '(getter)', '(setter)'];
+
 const sameNode = (a: Node, b: Node): boolean =>
   a.pos === b.pos && a.end === b.end && a.kind === b.kind;
 
@@ -125,7 +127,6 @@ export function quickInfoAt(
     documentation: documentationOf(view, subject, signatureOwner),
     span: spanOf(node, sourceFile),
     property: line.word === '(property)',
-    owner:
-      line.word === '(property)' || line.word === '(getter)' ? ownerOf(view, subject) : undefined,
+    owner: OWNED_WORDS.includes(line.word) ? ownerOf(view, subject) : undefined,
   };
 }
