@@ -32,7 +32,7 @@ const CHECKS_PATTERNS: readonly RegExp[] = [
   /^scripts\/[^/]*-policy\.ts$/,
   /^vitest\.config\.ts$/,
   /^tsconfig[^/]*\.json$/,
-  /^eslint\.config\.mjs$/,
+  /^bunfig\.toml$/,
   /^package\.json$/,
 ];
 

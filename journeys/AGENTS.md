@@ -28,7 +28,7 @@ User journeys: programs written the way a TypeScript developer writes them, chec
 
 ## Conventions
 
-- Host code is `.mjs`. Shader sources are `.shade.ts`. ESLint skips `journeys/**/*.shade.ts`.
+- Host code is `.mjs`. Shader sources are `.shade.ts`. `bun lint` skips `journeys/**/*.shade.ts`.
 - Journeys are not vitest files. `bun run gate:journeys` runs them. `journeys/mnist` tests use `node:test`.
 - Each run is held to an independent plain-JavaScript reference. It runs on WebGPU, on WebGL2 and on the CPU oracle.
 - `journeys/mnist` imports `.mjs` siblings with an explicit `.mjs` suffix. Some of its files import `dist/`, so they need `bun run build` first.

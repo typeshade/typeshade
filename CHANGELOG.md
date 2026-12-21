@@ -382,6 +382,8 @@ format: 'rgba8unorm' }, smooth: { magFilter: 'linear' } } })`. Bundle budgets se
 
 ### Changed
 
+- **Bun 1.4.4 to 1.5.0** (`.bun-version`). The toolchain changes only; no source file changes. Bun 1.5.0 compresses with other libraries, so each gzip number of `bun scripts/bundle-boundary.ts` falls on the same tree. Measured on one tree, Linux, gzip bytes, 1.4.4 to 1.5.0: `typeshade/runtime` 119,544 to 118,559, split initial 70,554 to 70,085, split total 124,822 to 124,088; `typeshade/emit` 136,190 to 135,215; `typeshade/fuse` 132,668 to 131,753, split initial 18,200 to 18,164, split total 132,271 to 131,317; `typeshade/algorithms` 73,426 to 72,668, split initial 70,709 to 70,169, split total 72,448 to 71,930; `typeshade/random` 54,505 to 53,717, split initial 53,588 to 53,062, split total 53,999 to 53,478. No budget rises and `scripts/bundle-budget.json` is not edited. Records that name Bun 1.4.4 stay as the measurements of their date.
+
 - **A page that imports only `createDevice` carries no fuse planner** (change 0196). A page with no
   fuse planner installed runs every scope in order, through `src/core/fuse-inorder.ts`, for
   `device.fuse()`, `device.chunk()` and `fuse()`. The bits are the planned scope's (Rule 11.13).
@@ -579,6 +581,8 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
 
 ### Fixed
 
+- **A bare array uniform on GLSL ES 3.00 is wrapped in a std140 block** (#2358, item 3; OD-11, OD-13). A bare sized array of vec, mat or struct elements, such as `uniform<array<vec4u, 3>>`, passed `compile()` and then threw SD0030 in `emitGlslModule`. The GLSL backend now gives it the same private one-member block as a bare scalar, vector or matrix (change 0127). The authored module, the reflection and the host layout keep the array. A list of lists stays TS8015 in both halves. Bundle budgets (OD-18), gzip bytes, each set to the measured number under `scripts/bundle-ceiling.json`, which is not edited: `typeshade/emit` bytes, split initial and split total 136,218 to 136,253 (after #2362); `typeshade/fuse` bytes 132,668 to 132,763.
+- **No whole struct or array copy from LICM or the small-function inliner** (#2358, item 2; Rule 8.28). LICM no longer hoists a whole struct or fixed-size array out of a loop, and the small-function inliner reads a struct or array argument that is a place (a member or index chain over a parameter or variable, with plain indices) in place, where it copied it into a local. The copy stays where the body assigns the parameter, where an index is any other expression, and where the statement has an effect. `rt-renderer-class` fragment GLSL: 9 whole struct or array copies to 0, 13,279 to 12,998 bytes. These are counts of emitted text, not times; the ANGLE D3D11 link time is not measured. Bundle budgets (OD-18), gzip bytes, each set to the measured number under `scripts/bundle-ceiling.json`, which is not edited: `typeshade/emit` bytes, split initial and split total 136,195 to 136,218.
 - **A `Buffer` or a texture of one GPU device given to a draw or an entry of another is refused,
   where it drew nothing** (#1267, Rule 11.8, Rule 12.5). A `Buffer` of `device.array()` bound in a
   `draw()` or a `dispatch()` of a runtime on another GPU device (a `Device` opened before `runtime()`,

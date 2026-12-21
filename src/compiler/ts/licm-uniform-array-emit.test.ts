@@ -106,7 +106,7 @@ export function fs(position: builtin<"position">): vec4 {
     expect(glsl).toMatch(/_licm\d+ = /);
   });
 
-  it('still hoists the array copy of a parameter that shadows a binding name', () => {
+  it('reads the array of a parameter that shadows a binding name in place (#2358, item 2)', () => {
     const { glsl } = emit(`
 interface Light { pos: vec4; color: vec4; }
 interface Scene { light: Light; lights: array<Light, 4>; }
@@ -123,6 +123,7 @@ export function fs(position: builtin<"position">): vec4 {
   const sc: Scene = { light: L0, lights: array(L0, L0, L0, L0) };
   return shade(sc, 3, position);
 }`);
-    expect(glsl).toMatch(/Light\[4\] _licm\d+ = su\.lights;/);
+    expect(glsl).not.toMatch(/Light\[4\] _licm/);
+    expect(glsl).toContain('lit(su.lights[_irem(i, 4)], p)');
   });
 });

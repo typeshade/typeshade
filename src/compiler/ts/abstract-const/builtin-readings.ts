@@ -9,6 +9,8 @@ import {
   type Reading,
 } from './reading.js';
 
+export const VALUE_BUILTINS = new Set(['abs', 'min', 'max', 'clamp', 'sign']);
+
 export function builtinReadingsOf(
   callee: string,
   args: readonly Reading[][],
