@@ -105,10 +105,11 @@ export function callGrowing(
   args: readonly unknown[],
   reads?: IncomingReads,
   limit: number = MOST_PUSHED,
+  at?: Error,
 ): Promise<unknown> {
   const run = growingRun(cpu, k, made, limit);
   const all = boundArguments(k, made, args, filled(k, made, 1, undefined));
-  return callKernel(run.cpu, k, all.length, all, reads).then((pushed) =>
+  return callKernel(run.cpu, k, all.length, all, reads, at).then((pushed) =>
     materialized(k, made, run.store, pushed),
   );
 }
