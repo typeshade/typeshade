@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { docOf } from './doc-of.js';
 
 describe('docOf', () => {

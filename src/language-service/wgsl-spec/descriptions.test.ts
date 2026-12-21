@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { WGSL_SPEC_COMMIT } from './anchors.js';
 import { WGSL_SPEC_DESCRIPTIONS, WGSL_SPEC_NOTICE } from './descriptions.js';
 

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { emitConst, emitFuncs, emitModule, emitStruct, wgslBackend, wgslType } from './wgsl.js';
 import { f32T, fn, module, u32T, f64T, vec3f64T, mat2f64T, boolT, vec3fT } from '../ir/index.js';
 import type { ConstDecl, FuncDecl, ModuleDecl, ShaderType, StructDecl } from '../ir/index.js';

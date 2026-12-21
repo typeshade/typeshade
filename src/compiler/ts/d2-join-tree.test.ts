@@ -1,5 +1,5 @@
 import ts from 'typescript';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { bothHalves, bothRefuse, bothTake } from '../../testing/both-halves.js';
 import { compileModule } from '../../core/oracle.js';
 import { optimizeAt, type OptLevel } from '../../core/passes/opt/optimize.js';

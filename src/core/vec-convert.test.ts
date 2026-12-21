@@ -5,7 +5,7 @@
 // part each. Before this, both flattened the source components verbatim and
 // `vec3<u32>(vec3<f32>(1.7, 2.9, -3.2))` came back as `[1.7, 2.9, -3.2]`.
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compileModule } from './oracle.js';
 import { compileModuleJs, generateModuleJs } from './cpu-codegen.js';
 import { convertComponent, convertComponents, elemKindOf } from './cpu-runtime.js';

@@ -1,11 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { tree } from './core/testing/move-purity-fixtures.js';
 import { checkMove, type MoveReport } from '../scripts/move-purity.js';
 
 const ALLOW = { allowTestMoves: true };
 const kinds = (report: MoveReport): string[] => [...new Set(report.findings.map((f) => f.kind))];
 
-const header = "import { describe, it, beforeEach, vi } from 'vitest';\n";
+const header = "import { describe, it, beforeEach, vi } from 'bun:test';\n";
 const one = `describe('one', () => {\n  it('a', () => {});\n});\n`;
 const two = `describe('two', () => {\n  beforeEach(() => {});\n  it('b', () => {});\n});\n`;
 
@@ -39,28 +39,11 @@ describe('tests that move between test files (series S11 and S12)', () => {
     expect(kinds(checkMove(base, head, ALLOW))).toEqual(['not a clean file path']);
   });
 
-  it('refuses a test moved between files whose vitest pragmas differ', () => {
-    const pragma = '// @vitest-demo one\n';
-    const base = tree({ 'src/a.test.ts': pragma + header + one + two });
-    const head = tree({ 'src/a.test.ts': pragma + header + one, 'src/b.test.ts': header + two });
-    expect(kinds(checkMove(base, head, ALLOW))).toContain('test moved across a vitest pragma');
-    const three = `describe('three', () => {\n  it('c', () => {});\n});\n`;
-    const both = tree({
-      'src/a.test.ts': pragma + header + one + two,
-      'src/b.test.ts': pragma + header + three,
-    });
-    const same = tree({
-      'src/a.test.ts': pragma + header + one,
-      'src/b.test.ts': pragma + header + three + two,
-    });
-    expect(checkMove(both, same, ALLOW).pure).toBe(true);
-  });
-
-  it('refuses a test moved to a file that vitest does not run', () => {
+  it('refuses a test moved to a file that bun test does not run', () => {
     const base = tree({ 'src/a.test.ts': header + one + two });
     const head = tree({ 'src/a.test.ts': header + one, 'docs/b.test.ts': header + two });
     const report = checkMove(base, head, ALLOW);
-    expect(kinds(report)).toContain('test moved to a file vitest does not run');
+    expect(kinds(report)).toContain('test moved to a file bun test does not run');
     expect(report.titles.vanished.length).toBeGreaterThan(0);
   });
 

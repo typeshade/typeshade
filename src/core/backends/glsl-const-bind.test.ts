@@ -1,6 +1,6 @@
 // Verifies: Rule 11.27 (docs/language-design.md; traced in reqs/).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from '../../compiler/ts/compile.js';
 import { HELPER_FORMS, entry } from '../../testing/const-bind-sources.js';
 import { emitGlslModule } from './glsl.js';

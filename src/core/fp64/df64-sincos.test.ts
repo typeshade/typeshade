@@ -13,7 +13,7 @@
 // multiply (Apple/Metal). That is the real-GPU e2e's job
 // (playground/e2e/_fp64-known-answer.spec.ts), device-conditional on the caveat.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { fn, module, f64T, vec3f64T, sin, cos } from '../ir/index.js';
 import type { ModuleDecl } from '../ir/index.js';
 import { compileModule, type CpuValue } from '../oracle.js';

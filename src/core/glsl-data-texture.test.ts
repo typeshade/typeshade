@@ -3,7 +3,7 @@
 // the same function (`glslDataTextureOf`), and these tests read both: the sampler the GLSL
 // declares and the `glslDataTexture` reflect reports, on the same source.
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from '../compiler/ts/compile.js';
 import { reflect } from './reflect.js';
 

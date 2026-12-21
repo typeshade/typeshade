@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile, emitGlslStages } from '../../../index.js';
 import { shadeExamples } from '../../../../examples/_shade.js';
 

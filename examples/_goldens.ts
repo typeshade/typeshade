@@ -13,7 +13,7 @@
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { expect } from 'vitest';
+import { expect } from 'bun:test';
 
 /** Where the committed emits live. Both corpora share it; ids are disjoint, which is an
  *  asserted invariant (`shade-examples.test.ts`) rather than a hope, because a collision

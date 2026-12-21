@@ -1,5 +1,5 @@
 // #961: generated calls publish into the existing return slot, including nested calls.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from '../compiler/ts/compile.js';
 import { compileModuleJs } from './cpu-codegen.js';
 import { compileModule } from './oracle.js';

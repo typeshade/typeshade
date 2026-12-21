@@ -1,6 +1,6 @@
 // Verifies: Rule 8.17
 import ts from 'typescript';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { NO_LIBRARY_WARNING, bothRefuse, bothTake } from '../../../testing/both-halves.js';
 
 function typescriptValue(source: string): number {

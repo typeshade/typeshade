@@ -1,5 +1,5 @@
 // Verifies: Rule 3.9 (docs/language-design.md; traced in reqs/).
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import ts from 'typescript';
 import { compile } from './compile.js';
 import { linkProgram } from './link.js';
@@ -105,7 +105,7 @@ describe('the retention boundary', () => {
     if (_name === 'empty-statement') {
       const service = createTypeshadeLanguageService({ readDocument: (name) => files[name] });
       service.openDocument(file, files[file]!);
-      expect(result.diagnostics.map((d) => [d.code, d.message])).toEqual(
+      expect<unknown>(result.diagnostics.map((d) => [d.code, d.message])).toEqual(
         service.getDiagnostics(file).map((d) => [d.code, d.message]),
       );
       expect(result.diagnostics.map((d) => d.code)).toEqual(['TS8014']);
@@ -340,7 +340,7 @@ export function answer(x: f32): f32 { return min(x) + helper(x); }`,
         ).toEqual(['ok']);
       }
       const editor = service.getDiagnostics(TARGET);
-      expect(editor.map((d) => [d.code, d.message])).toEqual(
+      expect<unknown>(editor.map((d) => [d.code, d.message])).toEqual(
         direct.diagnostics.map((d) => [d.code, d.message]),
       );
       expect(editor[0]!.range.start).toEqual({

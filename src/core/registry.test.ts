@@ -6,7 +6,7 @@
 // names — because the second is the one that actually bites: add a file, forget to
 // register it, and it is simply absent with nothing to notice.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { buildRegistry } from './registry.js';
 
 const ENTRIES = [

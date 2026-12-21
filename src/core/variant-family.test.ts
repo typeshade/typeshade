@@ -11,7 +11,7 @@
 // N times and would pass over a broken ladder), and the key-collision throw must fire —
 // that throw is what turns AUTHORING.md#the-identity-of-a-specialized-program's rule from prose into a gate.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { externVar, fn, module, vec4, vec4fT, f32T } from './ir/index.js';
 import { builtin, ioStruct } from './sot.js';
 import { emitGlslFragment } from './backends/glsl.js';
@@ -92,7 +92,7 @@ describe('variantFamily — the matrix', () => {
 describe('variantFamily.emit — preprocessor-free, one source per key', () => {
   it('WGSL: N distinct sources, none containing a preprocessor directive', () => {
     const out = family.emit('wgsl');
-    expect([...out.keys()]).toEqual(family.keys);
+    expect<unknown>([...out.keys()]).toEqual(family.keys);
     for (const src of out.values()) {
       expect(src).not.toContain('#if');
       expect(src).not.toContain('#define');

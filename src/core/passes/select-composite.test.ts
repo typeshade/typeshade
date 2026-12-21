@@ -6,7 +6,7 @@
 // an arm that holds a derivative, a barrier or a call that reaches one, since the uniformity
 // analysis ran on the `select`. The CPU oracle reads the IR and gives the same value either way.
 import { keepHelpers } from '../testing/keep-helpers.js';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from '../../compiler/ts/compile.js';
 import { compileModule } from '../oracle.js';
 import { armCost, COSTLY_ARM, collectiveFunctions } from './select-composite.js';

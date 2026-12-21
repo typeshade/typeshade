@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { similarName } from './unknown-names.js';
 
 describe('similarName offers a candidate only inside two bounds of spelling', () => {

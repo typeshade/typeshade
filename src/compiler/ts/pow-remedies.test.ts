@@ -1,6 +1,6 @@
 // Verifies: Rule 12.5 (docs/language-design.md; traced in reqs/).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compileTsSource } from './source-file.js';
 import { TS_CODES } from './codes.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
@@ -21,8 +21,8 @@ const editorOf = (src: string): string[] => {
 };
 
 const both = (src: string, expected: readonly string[]): void => {
-  expect(compilerOf(src), 'compile()').toEqual(expected);
-  expect(editorOf(src), 'the editor').toEqual(expected);
+  expect<unknown>(compilerOf(src), 'compile()').toEqual(expected);
+  expect<unknown>(editorOf(src), 'the editor').toEqual(expected);
 };
 
 const M = TS_CODES.MATH_ARGUMENT;

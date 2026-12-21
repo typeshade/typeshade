@@ -1,7 +1,7 @@
 // Verifies: Rule 12.7 (docs/language-design.md; traced in reqs/).
 
 import ts from 'typescript';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { SHADE_DTS } from './ambient.js';
 import { docOfDeclaration } from '../testing/ambient-function-docs.js';
 import { TypeshadeHost } from './host.js';
@@ -89,7 +89,7 @@ describe("TypeScript's readings of the tags of a function declaration", () => {
 
       it.each(readings)('%s gives each @see the url and the text of its link node', (_, tags) => {
         expect(declared.see.length).toBeGreaterThan(0);
-        expect(linksOf(tags)).toEqual(declared.see);
+        expect<unknown>(linksOf(tags)).toEqual(declared.see);
       });
     });
   }

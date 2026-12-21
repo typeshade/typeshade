@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { vertexLayoutOf } from '../../core/vertex-layout.js';
 import { vec3fT, vec2fT, vec4fT, u32T, structT } from '../../core/ir/types.js';
 import type { ModuleDecl } from '../../core/ir/nodes.js';

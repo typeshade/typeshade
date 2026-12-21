@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import type { FuncDecl } from '../../../core/ir/nodes.js';
 import { colourOf } from './entry-shapes.js';
 

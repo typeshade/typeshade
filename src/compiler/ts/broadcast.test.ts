@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compileTsSource } from './source-file.js';
 import { compile } from './compile.js';
 import { TS_CODES } from './codes.js';
@@ -38,7 +38,7 @@ function expectBinop(
 ): void {
   expect(e.op).toBe('binop');
   if (e.op !== 'binop') return;
-  expect(e.bop).toBe(bop);
+  expect<unknown>(e.bop).toBe(bop);
   expect(typeKey(e.type)).toBe(type);
   a(e.a);
   b(e.b);

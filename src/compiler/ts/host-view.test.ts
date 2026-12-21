@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import type { Pack } from '../../core/manifest.js';
 import type { FaceExport } from './host-face-contracts.js';
 import { viewText, type ViewTypes } from './host-view.js';

@@ -1,6 +1,6 @@
 // Verifies: Rule 7.1, Rule 8.6 (docs/language-design.md; traced in reqs/).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from './compile.js';
 import { compileTsSource } from './source-file.js';
 import { TS_CODES } from './codes.js';
@@ -189,7 +189,7 @@ describe('a case body does not fall through (Rule 7.3, #202)', () => {
     const c = compiled(source);
     const service = open(source);
     expect(service.getDiagnostics('a.ts'), 'the editor').toEqual([]);
-    expect(service.getCompiledOutput('a.ts', 'wgsl'), 'the pane').toEqual({
+    expect<unknown>(service.getCompiledOutput('a.ts', 'wgsl'), 'the pane').toEqual({
       target: 'wgsl',
       text: c.wgsl,
       diagnostics: [],

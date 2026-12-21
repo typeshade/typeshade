@@ -1,6 +1,6 @@
 // Verifies: Rule 5.4, Rule 5.1, Rule 12.5 (docs/language-design.md; traced in reqs/).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { bothRefuse, bothTake } from '../../../testing/both-halves.js';
 import { wgslAt } from '../../../testing/direct-form.js';
 

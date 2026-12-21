@@ -7,7 +7,7 @@
 // it. The tests hold the three CPU walks (the oracle, the generated code and the stepper) to one
 // reference, bit for bit, and show that the reference can fail.
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from '../../compiler/ts/compile.js';
 import { compileModule } from '../oracle.js';
 import { compileModuleJs } from '../cpu-codegen.js';

@@ -1,6 +1,6 @@
 // Verifies: Rule 6.6 (docs/language-design.md; traced in reqs/).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from './compile.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
 import { WGSL_BUILTIN_NAMES, WGSL_BUILTIN_TYPES } from '../../core/sot.js';
@@ -47,8 +47,8 @@ const hover = (source: string, needle: string): string => {
   return h?.contents ?? '';
 };
 const bothSay = (source: string, expected: readonly Said[]): void => {
-  expect(compilerSays(source)).toEqual(expected);
-  expect(editorSays(source)).toEqual(expected);
+  expect<unknown>(compilerSays(source)).toEqual(expected);
+  expect<unknown>(editorSays(source)).toEqual(expected);
 };
 
 const SHORT = `"use typeshade";

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from '../../compiler/ts/compile.js';
 import { compileModuleJs } from '../cpu-codegen.js';
 import { boolT, i32T, type Expr, type ModuleDecl, type Stmt } from '../ir/index.js';

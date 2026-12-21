@@ -1,5 +1,5 @@
 import ts from 'typescript';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { bothTake, NO_LIBRARY_WARNING } from '../testing/both-halves.js';
 import { steppedResult } from '../testing/stepped-run.js';
 import { compileModule } from './oracle.js';

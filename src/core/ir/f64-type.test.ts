@@ -5,7 +5,7 @@
 // key plumbing, (2) binResultType's f64 rules (f64∘f64 / f64∘f32 → f64,
 // everything else fail-loud), (3) literal lifting at FULL JS-double precision.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import {
   f64,
   f32,

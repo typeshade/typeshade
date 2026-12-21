@@ -1,6 +1,6 @@
 // Verifies: Rule 12.1 (docs/language-design.md; traced in reqs/).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import ts from 'typescript';
 import { compile } from './compile.js';
 import { TS_CODES } from './codes.js';

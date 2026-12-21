@@ -1,6 +1,6 @@
 // Verifies: Rule 11.8 (docs/language-design.md; traced in reqs/).
 // Instance requirements negotiate on their own adapter and only inspect supplied devices (0085).
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'bun:test';
 import { createDevice } from './device.js';
 import { requestedDevice, setRequestedDevice } from '../core/host-entry.js';
 

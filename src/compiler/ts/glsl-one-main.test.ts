@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from './compile.js';
 import { emitGlslFragment, emitGlslModule, emitGlslStages } from '../../core/backends/glsl.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
@@ -49,7 +49,7 @@ describe('two entries of one stage, with none named (#213)', () => {
       const glsl = service.getCompiledOutput('a.ts', `glsl-${stage}`)!;
       expect(glsl.text).toBe('');
       expect(glsl.diagnostics).toMatchObject([{ code: 'TS8015', severity: 'warning' }]);
-      expect(
+      expect<unknown>(
         glsl.diagnostics.map(({ code, message, severity, span }) => ({
           code,
           message,

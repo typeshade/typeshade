@@ -1,5 +1,5 @@
 import ts from 'typescript';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import type { generateModuleJs } from '../../core/cpu-codegen.js';
 import type { Pack } from '../../core/manifest.js';
 import type { FaceExport } from './host-face-contracts.js';

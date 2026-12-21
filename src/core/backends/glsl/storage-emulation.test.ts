@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { emitGlslModule, type ModuleDecl, type ShaderType } from 'typeshade';
 import { f32T, structT, vec4fT } from 'typeshade/core/ir';
 import { bothTake } from '../../../testing/both-halves.js';

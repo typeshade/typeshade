@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { bothTake } from '../../testing/both-halves.js';
 import { emitModule } from '../backends/wgsl.js';
 import { lowerKernel, type KernelPlan, type LowerOptions } from './kernel-lower.js';

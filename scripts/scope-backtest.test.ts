@@ -7,7 +7,7 @@
 // miss (a body that names nothing) before its numbers count as a finding. No network, no `gh`,
 // no real `codebase-memory-mcp`: the graph mode is tested through fake dependencies.
 
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import { formatAs } from './format-text.js';
 import { execFileSync, spawnSync } from 'node:child_process';
 import {
