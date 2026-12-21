@@ -73,6 +73,20 @@ bun node_modules/typeshade/src/cli/bin.ts init
 ambient declaration. Its generated scripts and the Vite plugin still need a compatible runtime.
 Use `tshc check` through Bun to validate shaders from this source installation.
 
+A source copy, whether an archive or a submodule, has no `dist/shade.d.ts` until a build writes
+it, and an editor that reads a `tsconfig` for `.shade.ts` files then reports errors such as
+`'location' refers to a value, but is being used as a type here`. `scripts/emit-shade-dts.ts`
+writes the file from `SHADE_DTS` in `src/language-service/ambient.ts`. It needs Bun and
+no other build step:
+
+1. Run `bun vendor/typeshade/scripts/emit-shade-dts.ts`. Use the path of your copy.
+2. Find the output at `dist/shade.d.ts` inside your copy. Name it in the `include` of the `tsconfig` for the
+   shader sources, with the settings of the section "Type-checking `.shade.ts` with tsc" below.
+3. Put step 1 in the `prepare` script of the host project, so a fresh checkout has the file.
+
+`dist/` is ignored by Git, so the file is regenerated, never committed. Run step 1 again after
+each update of the copy.
+
 For repository development, or to pin a commit rather than a version, add TypeShade as a git submodule and compile it in place:
 
 ```bash
@@ -250,6 +264,39 @@ TS1206 fires on `@vertex` / `@fragment` / `@compute`, on `@workgroup_size` and o
 - **The authority is still the compiler.** `compile()` reports what TypeShade actually accepts, and the compile gate gives the emitted WGSL and GLSL to real drivers. `typeshade/shade` is an editor and CI convenience layered on top, never a second definition of the language.
 
 The file is generated from `SHADE_DTS` in `src/language-service/ambient.ts` at build time, so the declarations the service loads and the ones `tsc` reads are the same bytes.
+
+## Linting with oxlint
+
+A `.shade.ts` file is shader source, not a TypeScript module. Its stage attributes (`@fragment`, `@vertex`, `@compute`) sit before a function declaration, and TypeScript syntax does not allow that. Measured with oxlint 1.98.0 on 2026-12-21, oxlint stops on such a file and exits with code 1. The message depends on the form of the file:
+
+```
+a.shade.ts:3:1: error: Unexpected token
+b.shade.ts:1:1: error: Decorators are not valid here.
+```
+
+The second form is the one for `@fragment` before `export function`. The cause is the parser: oxlint parses every file as TypeScript. `oxlint --help` lists no option that replaces the parser, so no oxlint plugin can fix this. A shader file stays outside oxlint.
+
+`tshc check` validates the shader instead. It reports the language errors of the file (see "Checking shaders from the command line"). A formatter plugin for `.shade.ts` is planned in change 0197.
+
+To keep oxlint off shader files, do these steps:
+
+1. Open `.oxlintrc.json`, or create it in the project root.
+2. Add `"ignorePatterns": ["**/*.shade.ts"]` to the top-level object.
+3. Run `npx oxlint .` and check that the exit code is 0.
+4. Add `tshc check` to your CI for the shader files.
+
+```jsonc
+// .oxlintrc.json
+{
+  "ignorePatterns": ["**/*.shade.ts"],
+}
+```
+
+To ignore the files for one run only, use the flag: `npx oxlint --ignore-pattern '**/*.shade.ts' .`.
+
+Verified on 2026-12-21 with oxlint 1.98.0: a directory with a `.shade.ts` file that has `@fragment` before a function declaration exits with code 1. The same directory exits with code 0 with the `ignorePatterns` entry above, and with the `--ignore-pattern` flag.
+
+A `"use typeshade"` file that is not named `.shade.ts` needs its own pattern in `ignorePatterns`, for example `"src/shaders/**/*.ts"`. oxlint chooses files by path, not by the `"use typeshade"` directive.
 
 ## Documentation
 
