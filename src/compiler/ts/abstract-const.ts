@@ -89,11 +89,12 @@ import {
   type Reading,
 } from './abstract-const/reading.js';
 import type { AbstractConst, Carried, IntegerRead, Origin } from './abstract-const/types.js';
-import { builtinReadingsOf } from './abstract-const/builtin-readings.js';
+import { VALUE_BUILTINS, builtinReadingsOf } from './abstract-const/builtin-readings.js';
 import * as flow from './abstract-const/reaching.js';
 import { heldWraps, readsNegativeAsWgsl } from './abstract-const/held-use.js';
 import { declarationOf } from './abstract-const/declaration-of.js';
-import { reduceReads, typedNode, untypedConstant } from './abstract-const/typed-node.js';
+import { reduceReads } from './abstract-const/reduce-reads.js';
+import { typedNode, untypedConstant } from './abstract-const/typed-node.js';
 export { declaredWithoutType } from './abstract-const/typed-node.js';
 import { divisionEdits as buildDivisionEdits } from './remedies/candidates.js';
 import { NO_DIVISION } from './remedies/contracts.js';
@@ -2959,8 +2960,6 @@ function storedReadings(
   return xs.map((x) => picked(x, readingValue(x)));
 }
 
-const VALUE_BUILTINS = new Set(['abs', 'min', 'max', 'clamp', 'sign']);
-
 function readingsAt(n: ts.Expression, sourceFile: ts.SourceFile, w: ReadingWalk): Reading[] {
   const of = (e: ts.Expression): Reading[] => readingsOfNode(e, sourceFile, w);
   const unproven = (): Reading[] => (taintedNode(n, sourceFile) ? [UNPROVEN] : []);
@@ -3081,7 +3080,7 @@ function readingsAt(n: ts.Expression, sourceFile: ts.SourceFile, w: ReadingWalk)
     const object = skipParenNodes(member.access.expression);
     const m = memberOfAccess(member.access, sourceFile);
     const reduced = reduceReads(n, m);
-    if (reduced !== undefined) return reduced === 'unproven' ? [UNPROVEN] : unpicked(arms(reduced));
+    if (reduced !== undefined) return unpicked(arms(reduced));
     if (m === 'value') return [];
     if (m !== undefined && !ts.isSetAccessorDeclaration(m)) {
       const callable = ts.isMethodDeclaration(m) || ts.isMethodSignature(m);

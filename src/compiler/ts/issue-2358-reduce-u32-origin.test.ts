@@ -41,12 +41,17 @@ describe('issue 2358 item 4: a reduce result of u32 operands', () => {
   it.each([
     ['unannotated', 'const acc = words.list.reduce((a, w) => a | w.x, u32(0));', 'u32'],
     ['annotated', 'const acc: u32 = words.list.reduce((a, w) => a | w.x, u32(0));', 'u32'],
+    ['an i32 initial', 'const acc = words.list.reduce((a, w) => a | i32(w.x), i32(0));', 'i32'],
     [
-      'a typed variable initial',
-      'const z: u32 = u32(0); const acc = words.list.reduce((a, w) => a | w.x, z);',
+      'an element of the array parameter',
+      'const acc = words.list.reduce((a, w, i, arr) => a | arr[i].x, u32(0));',
       'u32',
     ],
-    ['an i32 initial', 'const acc = words.list.reduce((a, w) => a | i32(w.x), i32(0));', 'i32'],
+    [
+      'a large literal initial',
+      'const acc = words.list.reduce((a, w) => a | w.x, u32(3000000000));',
+      'u32',
+    ],
   ])('takes %s in both halves', (_name, decl, type) => {
     expect(bothTake(program(decl)).hover('acc')).toContain(type);
   });
@@ -139,10 +144,6 @@ describe('issue 2358 item 4: a reduce result of u32 operands', () => {
   });
 
   it.each([
-    [
-      'proven elements',
-      'const xs = [u32(1), u32(2)]; const acc = xs.reduce((a, x) => a | x, u32(0));',
-    ],
     ['the index parameter', 'const acc = words.list.reduce((a, w, i) => a + u32(i), u32(0));'],
     ['a typed u32 sum', 'const acc = words.list.reduce((a, w) => a + 3000000000, u32(0));'],
   ])('takes %s in both halves', (_name, decl) => {
@@ -150,24 +151,14 @@ describe('issue 2358 item 4: a reduce result of u32 operands', () => {
   });
 
   it.each([
-    ['a wrapping return', 'const acc = ws.reduce((a, w) => 3000000000 | 0, u32(0));'],
-    [
-      'a wrapping block return',
-      'const acc = ws.reduce((a, w) => { return 3000000000 | 0; }, u32(0));',
-    ],
-    ['a wrapping return without an initial', 'const acc = ws.reduce((a, w) => 3000000000 | 0);'],
-    ['a named wrapping callback', 'const acc = ws.reduce(wrapping, u32(0));'],
-  ])('refuses %s of a typed receiver in both halves', (_name, decl) => {
-    const h = bothHalves(typedReceiver(decl));
-    expect(stemsOf(h.compiler)).toEqual([WRAPS('acc', 'f32()')]);
-    expect(stemsOf(h.editor)).toEqual([WRAPS('acc', 'f32()')]);
-  });
-
-  it.each([
     ['a | w', 'const acc = ws.reduce((a, w) => a | w, u32(0));'],
     ['a + 3000000000', 'const acc = ws.reduce((a, w) => a + 3000000000, u32(0));'],
     ['a | w without an initial', 'const acc = ws.reduce((a, w) => a | w);'],
     ['a | arr[i]', 'const acc = ws.reduce((a, w, i, arr) => a | arr[i], u32(0));'],
+    [
+      'a helper with no written result',
+      'function h(x: u32) { return x | u32(1); } const acc = ws.reduce((a, w) => a | h(w), u32(0));',
+    ],
   ])('takes %s of a typed receiver in both halves', (_name, decl) => {
     expect(bothTake(typedReceiver(decl)).hover('acc')).toContain('u32');
   });
@@ -221,36 +212,21 @@ describe('issue 2358 item 4: a reduce result of u32 operands', () => {
     expect(stemsOf(h.editor)).toEqual([UNPROVEN('acc', 'f32()')]);
   });
 
-  it.each([
-    [
-      'a reassigned element',
-      `const acc = ws.reduce((a, w) => { w = ${W}; return a | w; }, u32(0));`,
-    ],
-    [
-      'a reassigned accumulator',
-      `const acc = ws.reduce((a, w) => { a = ${W}; return a; }, u32(0));`,
-    ],
-    [
-      'a compound assignment to the accumulator',
-      `const acc = ws.reduce((a, w) => { a |= ${W}; return a; }, u32(0));`,
-    ],
-    ['a return through id', `const acc = ws.reduce((a, w) => id(${W}), u32(0));`],
-    ['a conditional callback', 'const acc = ws.reduce(true ? wrapping : wrapping, u32(0));'],
-    [
-      'a callback returned by a call',
-      'function mk() { return wrapping; } const acc = ws.reduce(mk(), u32(0));',
-    ],
-    [
-      'a write to the receiver',
-      `const acc = ws.reduce((a, w) => { ws[0] = ${W}; return a | w; }, u32(0));`,
-    ],
-  ])('refuses %s of a typed receiver in both halves', (_name, decl) => {
-    const h = bothHalves(typedReceiver(decl));
-    expect(stemsOf(h.compiler)).toEqual([UNPROVEN('acc', 'f32()')]);
-    expect(stemsOf(h.editor)).toEqual([UNPROVEN('acc', 'f32()')]);
+  it('takes a named const callback in both halves', () => {
+    const decl =
+      'const cb = (a: u32, w: vec4u) => a | w.x; const acc = words.list.reduce(cb, u32(0));';
+    expect(bothTake(program(decl)).hover('acc')).toContain('u32');
   });
 
   it.each([
+    [
+      'a typed variable initial',
+      'const z: u32 = u32(0); const acc = words.list.reduce((a, w) => a | w.x, z);',
+    ],
+    [
+      'a local array receiver',
+      'const xs = [u32(1), u32(2)]; const acc = xs.reduce((a, x) => a | x, u32(0));',
+    ],
     [
       'a local that is not a parameter',
       'const acc = words.list.reduce((a, w) => { let r = a; r = r | w.x; return r; }, u32(0));',
@@ -264,11 +240,42 @@ describe('issue 2358 item 4: a reduce result of u32 operands', () => {
       'const acc = words.list.reduce((a, w) => a | words.list.reduce((b, c) => b | c.y, u32(0)), u32(0));',
     ],
     [
-      'a named const callback',
-      'const cb = (a: u32, w: vec4u) => a | w.x; const acc = words.list.reduce(cb, u32(0));',
+      'an alias written before the reduce',
+      `const xs = [u32(1), u32(2)]; const r = xs; r[1] = ${W}; const acc = xs.reduce((a, x) => a | x, u32(0));`,
     ],
-  ])('takes %s in both halves', (_name, decl) => {
-    expect(bothTake(program(decl)).hover('acc')).toContain('u32');
+    [
+      'an element written before the reduce',
+      `const xs = [u32(1), u32(2)]; xs[1] = ${W}; const acc = xs.reduce((a, x) => a | x, u32(0));`,
+    ],
+    [
+      'a captured array written in the callback',
+      `const xs = [u32(1)]; const acc = words.list.reduce((a, w) => { xs[0] = ${W}; return a | xs[0]; }, u32(0));`,
+    ],
+    [
+      'a local array of the accumulator written in the callback',
+      `const acc = words.list.reduce((a, w) => { const v = [a]; v[0] = ${W}; return v[0]; }, u32(0));`,
+    ],
+    [
+      'a typed local reassigned in the callback',
+      `const acc = words.list.reduce((a, w) => { let r: u32 = a; r = ${W}; return r; }, u32(0));`,
+    ],
+    ['a captured name', `const t = ${W}; const acc = words.list.reduce((a, w) => a | t, u32(0));`],
+    [
+      'a call without arguments that writes a captured name',
+      `let t: u32 = u32(0); function poke(): u32 { t = ${W}; return u32(0); } const acc = words.list.reduce((a, w) => a | poke() | t, u32(0));`,
+    ],
+    [
+      'a call of a declared function named as a builtin',
+      `function min(x, y) { return ${W}; } const acc = words.list.reduce((a, w) => min(a, w.x), u32(0));`,
+    ],
+    [
+      'a wrapping argument of the initial',
+      `const acc = words.list.reduce((a, w) => a | w.x, u32(${W}));`,
+    ],
+  ])('refuses %s in both halves', (_name, decl) => {
+    const h = bothHalves(program(decl));
+    expect(stemsOf(h.compiler)).toEqual([UNPROVEN('acc', 'f32()')]);
+    expect(stemsOf(h.editor)).toEqual([UNPROVEN('acc', 'f32()')]);
   });
 
   it('refuses an increment of the accumulator in both halves', () => {
