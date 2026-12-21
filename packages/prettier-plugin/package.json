@@ -20,6 +20,14 @@
     "directory": "packages/prettier-plugin"
   },
   "type": "module",
+  "exports": {
+    ".": "./src/prettier-plugin.ts"
+  },
+  "files": [
+    "src",
+    "README.md",
+    "!**/*.test.ts"
+  ],
   "engines": {
     "node": ">=20"
   },
