@@ -30,7 +30,7 @@ const helpAt = (needle: string) =>
 describe('the hover and signature help of a call of a specification builtin', () => {
   it('shows the texts of the vector form of clamp', () => {
     expect(tagLines(halves.hover('clamp(v'))).toEqual([
-      '*@param* `x` — The value to clamp. Its type is `vec2`, `vec3`, `vec4`, `vec2i`, `vec3i`, `vec4i`, `vec2u`, `vec3u` or `vec4u`.',
+      '*@param* `x` — The value to clamp. Its type is `vec2`, `vec3`, `vec4`, `vec2i`, `vec3i`, `vec4i`, `vec2u`, `vec3u` or `vec4u`. WGSL names it `e`.',
       '*@param* `low` — The lower bound. It is not greater than `high`. Its type is that of `x`.',
       '*@param* `high` — The upper bound. It is not less than `low`. Its type is that of `x`.',
       '*@returns* — `x` limited to the range from `low` to `high`: `min(max(x, low), high)`. Its type is that of `x`. The call works on each component.',
@@ -39,7 +39,7 @@ describe('the hover and signature help of a call of a specification builtin', ()
 
   it('shows the texts of the scalar form of abs', () => {
     expect(tagLines(halves.hover('abs(f32'))).toEqual([
-      '*@param* `x` — The value whose absolute value to take. Its type is `f32`, `i32` or `u32`.',
+      '*@param* `x` — The value whose absolute value to take. Its type is `f32`, `i32` or `u32`. WGSL names it `e`.',
       '*@returns* — The absolute value of `x`. For an unsigned `x` it is `x` itself. Its type is the scalar type of `x`.',
     ]);
   });
@@ -59,7 +59,7 @@ describe('the hover and signature help of a call of a specification builtin', ()
     expect(item?.label).toBe('clamp(x: vec3, low: vec3, high: vec3): vec3');
     expect(help?.activeParameter).toBe(2);
     expect(item?.parameters.map((p) => p.documentation)).toEqual([
-      'The value to clamp. Its type is `vec2`, `vec3`, `vec4`, `vec2i`, `vec3i`, `vec4i`, `vec2u`, `vec3u` or `vec4u`.',
+      'The value to clamp. Its type is `vec2`, `vec3`, `vec4`, `vec2i`, `vec3i`, `vec4i`, `vec2u`, `vec3u` or `vec4u`. WGSL names it `e`.',
       'The lower bound. It is not greater than `high`. Its type is that of `x`.',
       'The upper bound. It is not less than `low`. Its type is that of `x`.',
     ]);

@@ -3,7 +3,7 @@ import type { FormTexts } from '../types.js';
 const QUANTIZED = '`e` as an IEEE-754 binary16 holds it, widened back to an `f32`.';
 const VECTOR_QUANTIZED = `${QUANTIZED} Its type is that of \`e\`. The call works on each component.`;
 
-export const OTHER_FORM_TEXTS: FormTexts = {
+const BASE: FormTexts = {
   'array(V)': {
     typeParams: {
       V: 'The tuple of the types of `values`. The element type and the element count of the array come from it.',
@@ -66,4 +66,11 @@ export const OTHER_FORM_TEXTS: FormTexts = {
     returns:
       'The 32 bits of `e` read as a `T`, with no conversion. Each component of a vector is read alone.',
   },
+};
+
+export const OTHER_FORM_TEXTS: FormTexts = {
+  ...BASE,
+  'quantizeToF16(f32)': BASE['fn quantizeToF16(f32) -> f32']!,
+  'dot4U8Packed(u32, u32)': BASE['fn dot4U8Packed(u32, u32) -> u32']!,
+  'dot4I8Packed(u32, u32)': BASE['fn dot4I8Packed(u32, u32) -> i32']!,
 };
