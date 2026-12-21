@@ -54,7 +54,7 @@ async function load(
   const dir = mkdtempSync(join(tmpdir(), 'typeshade-failure-'));
   dirs.push(dir);
   const path = join(dir, 'shader.mjs');
-  const code = legacy ? face.code!.replace(/, __ts_reads\d+(?=\);)/g, '') : face.code!;
+  const code = legacy ? face.code!.replace(/, __ts_reads\d+[^;]*?(?=\);)/g, '') : face.code!;
   writeFileSync(path, code);
   return (await import(/* @vite-ignore */ pathToFileURL(path).href)) as Record<string, Call>;
 }
