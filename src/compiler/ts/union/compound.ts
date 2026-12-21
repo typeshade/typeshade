@@ -9,8 +9,10 @@ import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
 import { numericMismatch } from '../numeric.js';
 import { pushDiag } from '../lower/push-diag.js';
-import { pair } from '../lower/expression/operand-reads.js';
-import { ONE } from '../abstract-const/literal-one.js';
+import { ONE, isLiteralOne } from '../abstract-const/literal-one.js';
+import { literalPeerType } from '../numeric.js';
+import type { BinaryParts } from '../lower/expression/binary-parts.js';
+import { lowerArithmeticCase } from '../lower/expression/arithmetic.js';
 import { unionOf } from './coerce.js';
 import { isUnion } from './registry.js';
 import { lowerUnionBinaryOf } from './binary.js';
@@ -34,22 +36,19 @@ export const takesUnionCompound = (target: Expr, bop: BinOp): boolean =>
   isUnion(target.type) && OPERATOR_TOKENS[bop] !== undefined;
 
 function caseArithmetic(
-  left: Expression,
+  parts: BinaryParts,
   bop: BinOp,
-  right: Expression | undefined,
   sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
-  const l = scope.lower.expression(left, sourceFile, scope, diagnostics);
+  const l = scope.lower.expression(parts.left, sourceFile, scope, diagnostics);
   if (l === undefined) return undefined;
-  if (right === undefined) {
-    return { op: 'binop', type: l.type, bop, a: l, b: { op: 'lit', type: l.type, value: 1 } };
-  }
-  const r = scope.lower.expression(right, sourceFile, scope, diagnostics);
+  const r = isLiteralOne(parts.right)
+    ? { op: 'lit' as const, type: literalPeerType(l.type), value: 1 }
+    : scope.lower.expression(parts.right, sourceFile, scope, diagnostics);
   if (r === undefined) return undefined;
-  const [a, b] = pair(l, r, left, right);
-  return { op: 'binop', type: a.type, bop, a, b };
+  return lowerArithmeticCase(parts, bop, l, r, sourceFile, scope, diagnostics);
 }
 
 export function lowerUnionCompound(
@@ -63,26 +62,30 @@ export function lowerUnionCompound(
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Stmt | undefined {
+  const parts: BinaryParts = {
+    site,
+    operator: OPERATOR_TOKENS[bop]!,
+    operatorText: operatorAt.getText(sourceFile),
+    left,
+    right: right ?? ONE,
+  };
   const leftValue = scope.lower.expression(left, sourceFile, scope, diagnostics);
   const rightValue =
-    right === undefined ? leftValue : scope.lower.expression(right, sourceFile, scope, diagnostics);
+    right === undefined
+      ? { op: 'lit' as const, type: i32T, value: 1 }
+      : scope.lower.expression(right, sourceFile, scope, diagnostics);
   if (leftValue === undefined || rightValue === undefined) return undefined;
-  const lowered = lowerUnionBinaryOf(
-    {
-      site,
-      operator: OPERATOR_TOKENS[bop]!,
-      operatorText: operatorAt.getText(sourceFile),
-      left,
-      right: right ?? ONE,
-      lowerCase: (out) => caseArithmetic(left, bop, right, sourceFile, scope, out),
-    },
+  const value = lowerUnionBinaryOf(
+    { ...parts, lowerCase: (out) => caseArithmetic(parts, bop, sourceFile, scope, out) },
     leftValue,
-    right === undefined ? { op: 'lit', type: i32T, value: 1 } : rightValue,
+    rightValue,
     sourceFile,
     scope,
     diagnostics,
   );
-  const value = lowered === 'not-a-union-op' ? undefined : lowered;
+  if (value === 'not-a-union-op') {
+    throw new Error(`a union compound "${parts.operatorText}" reached no union operator`);
+  }
   if (value === undefined) return undefined;
   const stored =
     typeKey(value.type) === typeKey(target.type)

@@ -1,6 +1,5 @@
 // Implements: Rule 7.10 (docs/language-design.md; traced in reqs/).
 
-import type { SyntaxKind } from 'typescript/ast';
 import type { BinaryExpression, Expression, SourceFile } from 'typescript/ast';
 import type { Expr } from '../../../core/ir/nodes.js';
 import { typeKey } from '../../../core/ir/types.js';
@@ -9,6 +8,7 @@ import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
 import { arithOperator, compareOperator } from '../lower/expression/operators.js';
 import { pushDiag } from '../lower/push-diag.js';
+import { binaryPartsOf, type BinaryParts } from '../lower/expression/binary-parts.js';
 import { dispatchOnTags, type CaseOperand, type TaggedOperand } from './dispatch.js';
 import { isLiteralOne, type LiteralOne } from '../abstract-const/literal-one.js';
 import { converted, isInteger } from './mix.js';
@@ -27,12 +27,7 @@ const kindOf = (s: Side): string =>
 const writtenOf = (operand: Expression | LiteralOne): Written =>
   isLiteralOne(operand) ? 'integer' : writtenNumber(operand);
 
-export interface UnionBinaryParts {
-  readonly site: Expression;
-  readonly operator: SyntaxKind;
-  readonly operatorText: string;
-  readonly left: Expression;
-  readonly right: Expression | LiteralOne;
+export interface UnionBinaryParts extends BinaryParts {
   readonly lowerCase: (diagnostics: TsCompilerDiagnostic[]) => Expr | undefined;
 }
 
@@ -46,11 +41,7 @@ export const lowerUnionBinary = (
 ): Expr | undefined | 'not-a-union-op' =>
   lowerUnionBinaryOf(
     {
-      site: node,
-      operator: node.operatorToken.kind,
-      operatorText: node.operatorToken.getText(sourceFile),
-      left: node.left,
-      right: node.right,
+      ...binaryPartsOf(node, sourceFile),
       lowerCase: (out) => scope.lower.expression(node, sourceFile, scope, out),
     },
     left,

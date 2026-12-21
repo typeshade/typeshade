@@ -5,9 +5,7 @@ import {
   abstractLiteralOf,
   markCarriedRead,
   noteAbstractDivision,
-  noteWrittenDivision,
   noteWrittenDivisionRead,
-  twoReadingsOf,
 } from '../abstract-const.js';
 import { logicalTypeKey as typeKey } from '../optional.js';
 import { SyntaxKind } from 'typescript/ast';
@@ -44,33 +42,24 @@ import { lowerMethod, lowerWrittenFunctionValue } from '../function-values/writt
 import { lowerNumericLiteral } from './expression/numeric-literal.js';
 import type { Expr } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
-import { boolT, i32T, u32T, isF64, isVec64 } from '../../../core/ir/types.js';
-import {
-  integerQuotientIn,
-  floatQuotient,
-  quotientPeerEdit,
-  refuseHeldComparison,
-} from './integer-quotient.js';
+import { boolT, i32T, u32T, isVec64 } from '../../../core/ir/types.js';
+import { refuseHeldComparison } from './integer-quotient.js';
 import type { QuotientSite } from './integer-quotient.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { authorTypeText, type LoweringScope } from '../context.js';
 import { refusedBySemantics } from '../semantic.js';
 import { foldConstNumber } from '../loop-bound/fold-const.js';
-import { broadcastResultType, f64WidenResultType } from '../numeric.js';
+import { f64WidenResultType } from '../numeric.js';
 import { refuseKindlessPastTypedPeer, refuseNumericMismatch } from './refuse-numeric-mismatch.js';
 import {
   foldNumericLit,
   isKindlessBitwise,
-  isKindlessModuleConst,
-  readingsOf,
   foldKindless,
-  markKindlessLeaf,
-  noteKindlessDivision,
   isIntegerQuotient,
   readKindlessExactly,
   retargetIntLitCtx,
 } from '../lit-coerce.js';
-import { lowerIndex, lowerSelect, matVecMul } from './index-select.js';
+import { lowerIndex, lowerSelect } from './index-select.js';
 import { lowerArrayLiteral, refuseListSpread } from './expression-array.js';
 import { lowerThis } from './class-methods/construct.js';
 import { lowerCallOrArray, lowerNewOrArray } from './array-constructor/lower.js';
@@ -119,15 +108,15 @@ import {
 } from './expression/operators.js';
 import { intElem, isWholeF32Pair } from './expression/operand-shapes.js';
 import { keyLiteral, refuseKeyOperands } from './expression/key-operands.js';
-import { foldKindlessOrRefuse, type KindlessDivision } from './expression/kindless-division.js';
+import { foldKindlessOrRefuse } from './expression/kindless-division.js';
 import {
   pair,
   writtenIntegerOperand,
   bitOperandLeaf,
   integerOperand,
 } from './expression/operand-reads.js';
-import { moduleZeroDivision } from './expression/module-zero-division.js';
-import { operandOrigin } from './expression/operand-origin.js';
+import { lowerArithmeticOf } from './expression/arithmetic.js';
+import { binaryPartsOf } from './expression/binary-parts.js';
 import { refuseKeyMismatch } from './expression/key-operands.js';
 import { lowerLiteralForContext } from './expression/literal-context.js';
 
@@ -355,9 +344,10 @@ function lowerBinary(
   if (unionOperands !== 'not-a-union-op') return unionOperands;
   const opKind = node.operatorToken.kind;
   const site: QuotientSite = { node, sourceFile, diagnostics };
+  const parts = binaryPartsOf(node, sourceFile);
   if (
     (isValueSensitive(opKind) || opKind === SyntaxKind.GreaterThanGreaterThanToken) &&
-    refuseTwoReadingOperand(node, left, right, site, scope)
+    refuseTwoReadingOperand(parts, left, right, site, site, scope)
   )
     return undefined;
   noteAbstractDivision(
@@ -367,7 +357,7 @@ function lowerBinary(
   );
   const equality = lowerOptionalEquality(node, left, right, sourceFile, scope, diagnostics);
   if (equality !== 'not-optional') return equality;
-  if (refuseKeyOperands(node, left.type, right.type, sourceFile, diagnostics)) return undefined;
+  if (refuseKeyOperands(parts, left.type, right.type, sourceFile, diagnostics)) return undefined;
   if (
     !scope.preservesConstantF32() ||
     typeKey(left.type) !== 'f32' ||
@@ -377,156 +367,13 @@ function lowerBinary(
   }
   const arith = arithOperator(node.operatorToken.kind);
   if (arith !== undefined) {
-    const zero = moduleZeroDivision(arith, left, right, node, {
+    return lowerArithmeticOf(parts, arith, left, right, {
       sourceFile,
       scope,
       diagnostics,
       contextual,
+      quotient: site,
     });
-    if (zero !== undefined) return zero.value;
-    const leaf = (e: Expr): Expr => {
-      if (e.op !== 'constref' || !isKindlessModuleConst(sourceFile, e.name)) return e;
-      const v = scope.resolveIr(e.name)?.constValue;
-      return typeof v === 'number' ? markKindlessLeaf({ op: 'lit', type: e.type, value: v }) : e;
-    };
-    const [la, ra] = arith === '/' ? [leaf(left), leaf(right)] : [left, right];
-    if (
-      (isKindlessBitwise(la) || isKindlessBitwise(ra)) &&
-      (isKindlessBitwise(la) || writtenIntegerOperand(node.left)) &&
-      (isKindlessBitwise(ra) || writtenIntegerOperand(node.right))
-    ) {
-      const type = isKindlessBitwise(la) ? la.type : ra.type;
-      const tree: Expr = { op: 'binop', type, bop: arith, a: la, b: ra };
-      if (arith === '/') {
-        noteKindlessDivision(tree, {
-          node,
-          sourceFile,
-          left: isKindlessBitwise(la),
-          right: isKindlessBitwise(ra),
-        } satisfies KindlessDivision);
-      }
-      if (foldKindless(tree) !== undefined) {
-        return foldKindlessOrRefuse(tree, node, sourceFile, diagnostics);
-      }
-    }
-    if (arith === '*') {
-      const mixed = matVecMul(left, right);
-      if (mixed) return mixed;
-    }
-    let refusedQuotient: Expr | undefined;
-    if (arith === '/') {
-      const resolve = (n: string) => scope.resolveIr(n);
-      const origin = (e: Expr, n: Expression) => operandOrigin(e, n, scope, sourceFile);
-      const [lo, ro] = [origin(left, node.left), origin(right, node.right)];
-      if (lo !== 'typed' && ro !== 'typed' && (lo === 'kindless' || ro === 'kindless')) {
-        const text = (n: Expression): string => {
-          const inner = isParenthesizedExpression(n) ? n.expression : n;
-          return inner.getText(sourceFile).replace(/\s+/g, ' ');
-        };
-        const shown = (n: Expression, origin: string): string =>
-          origin === 'kindless'
-            ? twoReadingsOf(n) !== undefined ||
-              readingsOf((n === node.left ? left : right)!, resolve) !== undefined
-              ? `f32(i32(${text(n)}))`
-              : `f32(${text(n)})`
-            : n.getText(sourceFile).replace(/\s+/g, ' ');
-        const subject = text(lo === 'kindless' ? node.left : node.right);
-        const edit = `${shown(node.left, lo)} / ${shown(node.right, ro)}`;
-        const peerEdit = quotientPeerEdit(site, [lo, ro], text);
-        const subjects = [node.left, node.right]
-          .filter((_, i) => [lo, ro][i] === 'kindless')
-          .map(text);
-        noteWrittenDivision(
-          node,
-          sourceFile,
-          subject,
-          edit,
-          'float',
-          peerEdit,
-          subjects,
-          [node.left, node.right].some((n) => twoReadingsOf(n) !== undefined),
-        );
-        const [l, r] = [left, right];
-        const integerAt = (target: ShaderType, declared = true): Expr | undefined =>
-          integerQuotientIn(
-            (t) => [retargetIntLitCtx(l, node.left, t), retargetIntLitCtx(r, node.right, t)],
-            target,
-            declared,
-            site,
-          );
-        refusedQuotient =
-          contextual !== undefined && intElem(contextual) !== undefined
-            ? integerAt(contextual)
-            : floatQuotient(l, r, integerAt, site);
-      }
-    }
-    if (refusedQuotient !== undefined) return refusedQuotient;
-    if (typeKey(left.type) !== typeKey(right.type)) {
-      const broadcast = broadcastResultType(left.type, right.type, arith);
-      if (broadcast) {
-        if (refuseOperatorKind(arith, broadcast, node, sourceFile, diagnostics)) return undefined;
-        return { op: 'binop', type: broadcast, bop: arith, a: left, b: right };
-      }
-      const widened = f64WidenResultType(left.type, right.type, arith);
-      if (widened) return { op: 'binop', type: widened, bop: arith, a: left, b: right };
-      refuseNumericMismatch(
-        node.operatorToken.getText(sourceFile),
-        left,
-        right,
-        node,
-        sourceFile,
-        diagnostics,
-      );
-      return undefined;
-    }
-    if (refuseOperatorKind(arith, left.type, node, sourceFile, diagnostics)) return undefined;
-    if (left.type.kind === 'mat' && (arith === '/' || arith === '%')) {
-      pushDiag(
-        diagnostics,
-        sourceFile,
-        node,
-        `Cannot ${arith} ${authorTypeText(left.type)}: a matrix has + - and * on both targets and no ` +
-          `${arith}. Divide the columns, or multiply by the inverse you computed.`,
-        TS_CODES.TYPE_MISMATCH,
-      );
-      return undefined;
-    }
-    if (
-      arith === '*' &&
-      left.type.kind === 'mat' &&
-      right.type.kind === 'mat' &&
-      left.type.cols !== right.type.rows
-    ) {
-      const meets =
-        typeKey(left.type) === typeKey(right.type)
-          ? ` transpose(${node.right.getText(sourceFile)}) turns this pair into one that meets.`
-          : '';
-      pushDiag(
-        diagnostics,
-        sourceFile,
-        node,
-        `Type mismatch: cannot * ${authorTypeText(left.type)} and ${authorTypeText(right.type)}. WGSL's ` +
-          `matrix product is matKxR * matCxK -> matCxR: the left operand's ` +
-          `${String(left.type.cols)} columns must meet the right operand's ` +
-          `${String(right.type.rows)} rows.${meets}`,
-        TS_CODES.TYPE_MISMATCH,
-      );
-      return undefined;
-    }
-    if (arith === '%' && (isF64(left.type) || isVec64(left.type))) {
-      pushDiag(
-        diagnostics,
-        sourceFile,
-        node,
-        `Cannot % ${authorTypeText(left.type)}: the emulated double has no remainder — the fp64 ` +
-          `pass has a df64 body for + - * / and the comparisons only. Narrow first, e.g. ` +
-          `${isF64(left.type) ? 'f32(x) % f32(y)' : `vec${(left.type as { n: number }).n}(v) % vec${(left.type as { n: number }).n}(w)`}.`,
-        TS_CODES.TYPE_MISMATCH,
-      );
-      return undefined;
-    }
-    const sum: Expr = { op: 'binop', type: left.type, bop: arith, a: left, b: right };
-    return sum;
   }
   if (node.operatorToken.kind === SyntaxKind.AsteriskAsteriskToken)
     return lowerPower(left, right, node, sourceFile, diagnostics);
@@ -606,7 +453,7 @@ function lowerBinary(
       return undefined;
     }
     if (typeKey(left.type) !== typeKey(right.type)) {
-      refuseNumericMismatch('bitwise', left, right, node, sourceFile, diagnostics);
+      refuseNumericMismatch('bitwise', left, right, parts, sourceFile, diagnostics);
       return undefined;
     }
     if (refuseOperatorKind(bit, left.type, node, sourceFile, diagnostics)) return undefined;
@@ -649,7 +496,7 @@ function lowerBinary(
       return { op: 'compare', type: boolT, cop: cmp, a: left, b: right };
     }
     if (typeKey(left.type) !== typeKey(right.type)) {
-      refuseNumericMismatch('compare', left, right, node, sourceFile, diagnostics);
+      refuseNumericMismatch('compare', left, right, parts, sourceFile, diagnostics);
       return undefined;
     }
     if (left.type.kind === 'vec' || isVec64(left.type)) {
