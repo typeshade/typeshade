@@ -1,6 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { CLASS_CONFIG, type EntryClass } from './entries.js';
 import {
@@ -38,7 +37,9 @@ export function errorsOf(
   files: readonly string[],
   configRoot: string = root,
 ): FailingFiles {
-  const dir = mkdtempSync(join(tmpdir(), 'typeshade-consumer-gate-'));
+  const cache = join(root, 'node_modules', '.cache');
+  mkdirSync(cache, { recursive: true });
+  const dir = mkdtempSync(join(cache, 'typeshade-consumer-gate-'));
   try {
     const config = join(dir, `${entryClass}-${setting}.json`);
     writeFileSync(
