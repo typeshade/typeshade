@@ -112,6 +112,39 @@ describe('a refusal in an inherited method that a copy per argument type reaches
     );
   });
 
+  it('is said in both halves for a method with no written result on an instance of the subclass', () => {
+    bothRefuse(
+      FS(
+        'class B { m(x) { const t = 3000000000 | 0; return f32(t) + f32(x); } }\nclass C extends B {}',
+        'new C().m(u32(1))',
+      ),
+      'TS8003',
+      REFUSAL,
+    );
+  });
+
+  it('is said in both halves for a method with no written result through this.m', () => {
+    bothRefuse(
+      FS(
+        'class B { m(x) { const t = 3000000000 | 0; return f32(t) + f32(x); } }\nclass C extends B { k(): f32 { return this.m(u32(1)); } }',
+        'new C().k()',
+      ),
+      'TS8003',
+      REFUSAL,
+    );
+  });
+
+  it('is said in both halves for a method with no written result and a handed function', () => {
+    bothRefuse(
+      FS(
+        'class B { m(g: (a: f32) => f32) { const t = 3000000000 | 0; return g(f32(t)); } }\nclass C extends B { k(): f32 { return this.m((a: f32) => a); } }',
+        'new C().k()',
+      ),
+      'TS8003',
+      REFUSAL,
+    );
+  });
+
   it('is said in both halves for a method whose callers decide its result', () => {
     bothRefuse(
       FS(
@@ -172,6 +205,15 @@ describe('a sound inherited method that a copy per argument type reaches', () =>
       FS(
         'class B { h(): f32 { return 1.; } m(x): f32 { return f32(x) + this.h(); } n(): f32 { return this.m(u32(1)); } }\nclass C extends B { h(): u32 { return u32(1); } }',
         'new B().n()',
+      ),
+    );
+  });
+
+  it('compiles through a method with no written result', () => {
+    bothTake(
+      FS(
+        'class B { m(x) { return f32(x) + 1.; } }\nclass C extends B { k(): f32 { return this.m(u32(1)); } }',
+        'new C().k()',
       ),
     );
   });

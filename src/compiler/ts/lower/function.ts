@@ -1402,7 +1402,7 @@ export function lowerSourceFunctions(
     defaulted.push({ stub, prefix: '' });
     lowerAll(diagnostics, true);
     writtenAs.set(emitted, cf.shown);
-    registerClassCopy(stub, cf, writes);
+    registerClassCopy(stub, cf, writes, scope.owner());
     const receiver: Receiver | undefined =
       cf.receiver === undefined || cf.receiver.mode === 'ctor'
         ? cf.receiver

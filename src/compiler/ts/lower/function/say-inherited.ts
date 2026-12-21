@@ -6,7 +6,7 @@ import { TS_CODES } from '../../codes.js';
 import { authorTypeText } from '../../context.js';
 import { keepUses, type TsCompilerDiagnostic } from '../../diagnostic.js';
 import { calleeNamesOf } from '../../function-call-graph.js';
-import { memberCopySource, type ClassFunction } from '../class-methods/model.js';
+import { memberCopyOrigin, type ClassFunction } from '../class-methods/model.js';
 
 export function sayInherited(
   inherited: readonly { cf: ClassFunction; said: readonly TsCompilerDiagnostic[] }[],
@@ -20,6 +20,15 @@ export function sayInherited(
     ts.isClassLike(cf.node.parent) &&
     (cf.node.parent.modifiers?.some((m) => m.kind === ts.SyntaxKind.AbstractKeyword) ?? false);
   const byName = new Map(funcs.map((f) => [f.name, f]));
+  const madeFor = new Map<string, string[]>();
+  const ownerOf = (f: FuncDecl): string | undefined => {
+    const owner = memberCopyOrigin(f)?.madeFor?.name;
+    return owner !== undefined && byName.has(owner) ? owner : undefined;
+  };
+  for (const f of funcs) {
+    const owner = ownerOf(f);
+    if (owner !== undefined) madeFor.set(owner, [...(madeFor.get(owner) ?? []), f.name]);
+  }
   const live = new Set<string>();
   const visit = (names: Iterable<string>): void => {
     for (const name of names) {
@@ -27,13 +36,12 @@ export function sayInherited(
       live.add(name);
       const f = byName.get(name);
       if (f !== undefined) visit(calleeNamesOf(f.body));
+      visit(madeFor.get(name) ?? []);
     }
   };
-  for (const f of funcs) {
-    if (!classStubs.has(f) && memberCopySource(f) === undefined) visit([f.name]);
-  }
+  for (const f of funcs) if (!classStubs.has(f) && ownerOf(f) === undefined) visit([f.name]);
   const reachedStubs = new Set(
-    funcs.filter((f) => live.has(f.name)).map((f) => memberCopySource(f) ?? f),
+    funcs.filter((f) => live.has(f.name)).map((f) => memberCopyOrigin(f)?.source ?? f),
   );
   const dropped = new Set(
     inherited
@@ -47,7 +55,7 @@ export function sayInherited(
       .map(({ cf }) => cf.stub.name),
   );
   for (const f of funcs) {
-    const source = memberCopySource(f);
+    const source = memberCopyOrigin(f)?.source;
     if (source !== undefined && dropped.has(source.name)) dropped.add(f.name);
   }
   for (let grew = dropped.size > 0; grew;) {
