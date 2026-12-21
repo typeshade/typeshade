@@ -9,7 +9,7 @@ import { inline, obfuscate } from '../../emit-prod.js';
 import { inlineLinearAll } from './inline-linear.js';
 
 const ACC = `"use typeshade";
-class Acc { s: f32 = 0; n: f32 = 0 }
+class Acc { s: f32 = 0; n: f32 = 0; }
 function add(a: Acc, v: f32): f32 {
   a.s = a.s + v;
   a.n = a.n + 1;
@@ -24,8 +24,8 @@ export function t(x: f32, y: f32): f32 {
 `;
 
 const NESTED = `"use typeshade";
-class In { v: f32 = 0 }
-class Out { i: In = new In(); w: f32 = 0 }
+class In { v: f32 = 0; }
+class Out { i: In = new In(); w: f32 = 0; }
 function setIn(i: In, x: f32): f32 { i.v = i.v + x; return i.v; }
 function f(o: Out, x: f32): f32 { let k = setIn(o.i, x); o.w = k; return k * 2; }
 export function t(x: f32, y: f32): f32 {
@@ -49,7 +49,7 @@ export function t(x: f32, y: f32): f32 {
 `;
 
 const LOOP = `"use typeshade";
-class Cov { c0: f32 = 0; c1: f32 = 0 }
+class Cov { c0: f32 = 0; c1: f32 = 0; }
 function acc(c: Cov, i: f32): f32 {
   let w = i * 0.5;
   c.c0 = c.c0 + w;
