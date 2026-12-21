@@ -11,7 +11,6 @@ import {
 import {
   compilingCheckedEdit,
   markProjectedAnnotations,
-  projectedReaderOf,
   reportAbstractDivisions,
   resetAbstractConsts,
   abstractConstFacts,
@@ -46,7 +45,7 @@ import { settleAll, settleLoweredStorageAccess } from './tagged/settle.js';
 import { withCapNotes } from './source-file/cap-notes.js';
 import { applyCells } from './function-values/cells/apply.js';
 import { sequenceEffects } from './sequence.js';
-import { analyzeSemantics, carryRefusals, reportUndeclaredValues } from './semantic.js';
+import { analyzeSemantics, reportUndeclaredValues } from './semantic.js';
 import { collectModuleConsts } from './module-const.js';
 import { collectBindings } from './bindings.js';
 import { collectOverrides } from './overrides.js';
@@ -55,14 +54,7 @@ import { lowerCallCycles } from './recursion-lowering.js';
 import { separateModuleVars } from './module-var-names.js';
 import { collectStructs, emittedStructDecls } from './structs/with-shapes.js';
 import type { DeclaredSymbol, LoweredExpression } from './symbols.js';
-import {
-  abstractConstTableOf,
-  closeExpressionTable,
-  openExpressionTable,
-  recordAbstractConstTable,
-  mapResultCopies,
-  resetResultCopies,
-} from './symbols.js';
+import { closeExpressionTable, openExpressionTable, recordAbstractConstTable } from './symbols.js';
 import { orderedStructDecls, typesOfFunctions, usedOptionalDecls } from './optional.js';
 import { optionalHelpersOf } from './optional/helpers.js';
 import { TS_CODES } from './codes.js';
@@ -72,33 +64,22 @@ import {
   dropRepeatedDiagnostics,
   sortDiagnosticsByPosition,
   makeDiagnostic,
-  sortFileDiagnosticsByPosition,
   syntaxDiagnostics,
 } from './diagnostic.js';
 import { collectEnables } from './enables.js';
-import { hasModuleReference, linkProgram } from './link.js';
-import type { ImportHooks } from './link/types.js';
+import { hasModuleReference } from './link.js';
 import type { LinkedCompile, ProgramCompile, ProgramOptions } from './source-file/program-types.js';
-import { resolveSpecifierFile } from './specifier.js';
 import { uniformityViolations } from '../../core/passes/uniformity.js';
 import { reasonKey, rewriteDerivatives } from '../../core/passes/derivative-rewrite.js';
 import { checkBuiltinTypeForms } from './builtin-type-form.js';
 import { giveEntryLocations } from './entry-locations.js';
-import { locateProgramErrors } from './program-refusals.js';
 import { interstageMismatches } from '../../core/passes/lint/rules/interstage-io.js';
-import {
-  authorTypeText,
-  withLinkedOrigin,
-  withWrittenStructs,
-  type LinkedOrigin,
-} from './written-context.js';
+import { authorTypeText, withWrittenStructs } from './written-context.js';
 import { uniformityMessage, unreachedMessage } from './source-file/uniformity.js';
 import { calleesAsWritten } from './source-file/callees-as-written.js';
-import { UNKNOWN_NAME_CODES } from './source-file/unknown-name-codes.js';
 import type { CollectedStruct } from './struct-model.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
-import { remapSpans } from './source-file/remap-spans.js';
-import { markLinkedProjections } from './source-file/linked-projections.js';
+import { compileLinked } from './source-file/compile-linked.js';
 
 export type { TsCompilerDiagnostic } from './diagnostic.js';
 
@@ -448,196 +429,6 @@ function compileOnePass(options: ProgramOptions, sourceFile: SourceFile): Progra
       wgsl,
     },
   };
-}
-
-function compileLinked(
-  entry: SourceFile,
-  options: ProgramOptions,
-  diagnostics: TsCompilerDiagnostic[],
-  compileText: (source: string, options: ProgramOptions) => ProgramCompile,
-): ProgramCompile {
-  const hooks: ImportHooks = {
-    ...(options.readDocument ? { readDocument: options.readDocument } : {}),
-    ...(options.resolveImport ? { resolveImport: options.resolveImport } : {}),
-  };
-  const linked = linkProgram(
-    [{ fileName: entry.fileName, text: entry.text }, ...(options.roots ?? [])],
-    hooks,
-  );
-  diagnostics.push(...linked.diagnostics);
-  const empty: ProgramCompile['result'] = {
-    hasDirective: true,
-    funcs: [],
-    diagnostics,
-    sourceFile: entry,
-    consts: [],
-    bindings: [],
-    structs: [],
-    overrides: [],
-    vars: [],
-    enables: [],
-    symbols: [],
-    expressions: [],
-  };
-  if (linked.fatal) return { result: empty };
-  for (const f of linked.files) {
-    if (!f.kept) continue;
-    const late = findUseTypeshadeDirective(f.sourceFile);
-    if (late !== undefined) {
-      reportMisplacedDirective(f.sourceFile, late, diagnostics);
-    }
-  }
-
-  const sourceFile = parseSourceFile(linked.fileName, linked.source, ScriptKind.TS);
-  markLinkedProjections(
-    sourceFile,
-    entry,
-    linked,
-    options.readDocument === undefined ? undefined : projectedReaderOf(options.readDocument),
-  );
-  const origin: LinkedOrigin = {
-    sourceFile,
-    files: linked.files.map((f) => f.name),
-    written: (start, end) => {
-      const m = linked.map(start, end);
-      return m && { file: m.file.name, text: m.file.sourceFile.text.slice(m.start, m.end) };
-    },
-  };
-  const inner = withLinkedOrigin(
-    origin,
-    () =>
-      compileText(linked.source, {
-        ...options,
-        sourceFile,
-        readDocument: undefined,
-        resolveImport: undefined,
-        roots: undefined,
-      }).result,
-  );
-
-  const entryFile = linked.files[0]!;
-  carryRefusals(sourceFile, entry, (start, end) => {
-    const m = linked.map(start, end);
-    return m !== undefined && m.file.name === entryFile.name ? m : undefined;
-  });
-  const mapDiagnostic = (d: TsCompilerDiagnostic): TsCompilerDiagnostic | undefined => {
-    if (d.fileName !== linked.fileName) return d;
-    const m = linked.map(d.start, d.start + d.length);
-    const file = m?.file.sourceFile ?? entryFile.sourceFile;
-    const start = m?.start ?? entry.statements[0]?.getStart(entry) ?? 0;
-    const end = m?.end ?? entry.statements[0]?.getEnd() ?? start;
-    if (
-      m !== undefined &&
-      d.code !== undefined &&
-      UNKNOWN_NAME_CODES.has(d.code) &&
-      linked.silenced.some(
-        (u) =>
-          u.file === m.file.name &&
-          (u.start === start ||
-            (u.start >= start && u.end <= end && d.message.includes(`"${u.name}"`))),
-      )
-    ) {
-      return undefined;
-    }
-    const s = file.getLineAndCharacterOfPosition(start);
-    const e = file.getLineAndCharacterOfPosition(end);
-    return {
-      ...d,
-      fileName: m?.file.name ?? entry.fileName,
-      start,
-      length: end - start,
-      line: s.line + 1,
-      character: s.character + 1,
-      endLine: e.line + 1,
-      endCharacter: e.character + 1,
-    };
-  };
-  const located = locateProgramErrors({
-    entry,
-    linked,
-    linkedSource: sourceFile,
-    roots: new Set([entry.fileName, ...(options.roots ?? []).map((r) => r.fileName)]),
-    errors: inner.diagnostics.flatMap((d) => {
-      const mapped = mapDiagnostic(d);
-      return mapped === undefined ? [] : [{ raised: d, mapped }];
-    }),
-    resolve: (from, specifier) =>
-      options.resolveImport?.(from, specifier) ??
-      resolveSpecifierFile(from, specifier, options.readDocument),
-    optionsKey: JSON.stringify(options, (key, value: unknown) =>
-      typeof value === 'function' ||
-      key === 'sourceFile' ||
-      key === 'roots' ||
-      key === 'fileName' ||
-      key === 'emit'
-        ? undefined
-        : value,
-    ),
-    ownProgram: (file) =>
-      compileText(file.sourceFile.text, {
-        ...options,
-        fileName: file.name,
-        sourceFile: undefined,
-        roots: undefined,
-        emit: false,
-      }).result.diagnostics,
-  });
-  diagnostics.push(...located);
-  sortFileDiagnosticsByPosition(diagnostics, entry.fileName);
-  remapSpans(linked, [
-    ...inner.funcs,
-    ...inner.consts,
-    ...inner.bindings,
-    ...inner.structs.map((s) => s.decl),
-    ...inner.overrides,
-    ...inner.vars,
-  ]);
-  const inEntry = (
-    start: number,
-    length: number,
-  ): { start: number; length: number } | undefined => {
-    const m = linked.map(start, start + length);
-    if (m === undefined || m.file.name !== entryFile.name) return undefined;
-    return { start: m.start, length: m.end - m.start };
-  };
-  const symbols: DeclaredSymbol[] = [];
-  for (const sym of inner.symbols) {
-    const at = inEntry(sym.start, sym.length);
-    if (at === undefined) continue;
-    const written = entry.text.slice(at.start, at.start + at.length);
-    symbols.push({ ...sym, ...at, name: /^[A-Za-z_]\w*$/.test(written) ? written : sym.name });
-  }
-  const expressions: LoweredExpression[] = [];
-  for (const x of inner.expressions) {
-    const at = inEntry(x.start, x.length);
-    if (at !== undefined) expressions.push({ ...x, ...at });
-  }
-  const table = abstractConstTableOf(sourceFile);
-  if (table !== undefined) {
-    recordAbstractConstTable(entry, {
-      decls: table.decls.flatMap((d) => {
-        const m = linked.map(d.start, d.start + d.length);
-        return m === undefined
-          ? []
-          : [{ ...d, fileName: m.file.name, start: m.start, length: m.end - m.start }];
-      }),
-      reads: table.reads.flatMap((r) => {
-        const at = inEntry(r.start, r.length);
-        return at === undefined ? [] : [{ ...r, ...at }];
-      }),
-    });
-  }
-  resetResultCopies(entry);
-  mapResultCopies(sourceFile, entry, (offset) => inEntry(offset, 1)?.start);
-  const result: ProgramCompile['result'] = {
-    ...inner,
-    diagnostics,
-    sourceFile: entry,
-    symbols,
-    expressions,
-  };
-  const linkedCompile: LinkedCompile = { linked, sourceFile, symbols: inner.symbols };
-  return { result, linked: linkedCompile };
 }
 
 /** Return whether a TypeScript source string opts into TypeShade with the "use typeshade" directive. */
