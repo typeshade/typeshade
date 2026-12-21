@@ -12,7 +12,6 @@ import {
   isArrayLiteralExpression,
   isIdentifier,
   isObjectBindingPattern,
-  isOmittedExpression,
   isSpreadElement,
 } from 'typescript/ast/is';
 import { copyOfObject } from '../second-name.js';
@@ -150,7 +149,7 @@ function lowerPatternInto(
     return false;
   }
   for (const [index, element] of pattern.elements.entries()) {
-    if (isOmittedExpression(element)) continue;
+    if (element.name === undefined) continue;
     if (element.dotDotDotToken) {
       pushDiag(
         diagnostics,

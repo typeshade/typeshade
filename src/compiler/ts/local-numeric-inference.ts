@@ -55,6 +55,7 @@ import { isStaticMember } from './class-names/member-modifiers.js';
 import { writtenMemberName } from './class-names/member-names.js';
 import { hasNoWrittenResult } from './abstract-const.js';
 import { heritageTarget } from './syntax/heritage-target.js';
+import { memberNameOf } from './syntax/member-name.js';
 
 export interface LocalNumericInference {
   readonly type?: ShaderType;
@@ -162,12 +163,14 @@ class DeclaredContexts {
     for (let at: ClassLikeDeclaration | undefined = cls; at !== undefined; at = this.base(at)) {
       if (seen.has(at)) return undefined;
       seen.add(at);
-      const own = at.members.find(
-        (member) =>
-          member.name !== undefined &&
-          writtenMemberName(member.name) === name &&
-          isStaticMember(member) === isStatic,
-      );
+      const own = at.members.find((member) => {
+        const written = memberNameOf(member);
+        return (
+          written !== undefined &&
+          writtenMemberName(written) === name &&
+          isStaticMember(member) === isStatic
+        );
+      });
       if (own !== undefined) return own;
       if (!isStatic) {
         const ctor = at.members.find(isConstructorDeclaration);

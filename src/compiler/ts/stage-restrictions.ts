@@ -205,8 +205,8 @@ function checkFragmentOnlyOps(
   }
   for (const entry of funcs) {
     if (entry.stage !== 'vertex' && entry.stage !== 'compute') continue;
-    const node = nodeByName.get(entry.name);
-    if (!node?.name) continue;
+    const anchor = getNameOfDeclaration(nodeByName.get(entry.name));
+    if (anchor === undefined) continue;
     const seen = new Set<string>([entry.name]);
     const queue: string[] = [entry.name];
     const reported = new Set<string>();
@@ -224,7 +224,7 @@ function checkFragmentOnlyOps(
         diagnostics.push(
           makeDiagnostic(
             sourceFile,
-            node.name,
+            anchor,
             vertexOnlyRule
               ? `"${op}" is only valid in a fragment or compute shader; ${where}. ` +
                   whyNotVertex(op)

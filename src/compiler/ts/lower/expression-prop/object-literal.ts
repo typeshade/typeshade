@@ -1,7 +1,6 @@
 import { literalStructMemberOf } from '../../union/coerce.js';
 import type {
   Expression,
-  Identifier,
   Node,
   ObjectLiteralExpression,
   SourceFile,
@@ -12,7 +11,6 @@ import {
   isIdentifier,
   isNumericLiteral,
   isPropertyAssignment,
-  isShorthandPropertyAssignment,
   isSpreadAssignment,
   isStringLiteral,
 } from 'typescript/ast/is';
@@ -33,6 +31,7 @@ import { TS_CODES } from '../../codes.js';
 import { unknownNameSentence } from '../../unknown-names.js';
 import { hasLiteralMethod } from '../../object-classes/literal-struct.js';
 import { lowerLiteralClass } from '../../object-classes/lower-literal.js';
+import { isShorthandProperty, type ShorthandProperty } from '../../syntax/shorthand-property.js';
 
 export function lowerObjectLiteral(
   node: ObjectLiteralExpression,
@@ -56,7 +55,7 @@ export function lowerObjectLiteral(
       props.push(...spread);
       continue;
     }
-    if (isShorthandPropertyAssignment(prop)) {
+    if (isShorthandProperty(prop)) {
       if (prop.objectAssignmentInitializer) {
         pushDiag(
           diagnostics,
@@ -283,7 +282,7 @@ function lowerRecordLiteral(
         isStringLiteral(prop.name) ||
         (rec.numeric === true && isNumericLiteral(prop.name)))
         ? prop.name.text
-        : isShorthandPropertyAssignment(prop) && prop.objectAssignmentInitializer === undefined
+        : isShorthandProperty(prop) && prop.objectAssignmentInitializer === undefined
           ? prop.name.text
           : undefined;
     if (rec.numeric === true && isPropertyAssignment(prop) && isComputedPropertyName(prop.name)) {
@@ -322,7 +321,10 @@ function lowerRecordLiteral(
       );
       return undefined;
     }
-    values.set(name, isPropertyAssignment(prop) ? prop.initializer : (prop.name as Identifier));
+    values.set(
+      name,
+      isPropertyAssignment(prop) ? prop.initializer : (prop as ShorthandProperty).name,
+    );
   }
   const missing = rec.keys.filter((k) => !values.has(k));
   if (missing.length > 0) {

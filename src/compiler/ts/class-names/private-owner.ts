@@ -1,5 +1,6 @@
 import type { ClassElement, ClassLikeDeclaration, Node } from 'typescript/ast';
 import { isClassDeclaration, isClassExpression, isPrivateIdentifier } from 'typescript/ast/is';
+import { memberNameOf } from '../syntax/member-name.js';
 
 export function enclosingClasses(node: Node): ClassLikeDeclaration[] {
   const out: ClassLikeDeclaration[] = [];
@@ -13,9 +14,10 @@ export function privateMemberOf(
   cls: ClassLikeDeclaration,
   written: string,
 ): ClassElement | undefined {
-  return cls.members.find(
-    (m) => m.name !== undefined && isPrivateIdentifier(m.name) && m.name.text === written,
-  );
+  return cls.members.find((m) => {
+    const name = memberNameOf(m);
+    return name !== undefined && isPrivateIdentifier(name) && name.text === written;
+  });
 }
 
 export function privateOwner(

@@ -1,12 +1,20 @@
-import type { ClassDeclaration, ClassElement } from 'typescript/ast';
+import type { ClassDeclaration, ClassElement, SourceFile } from 'typescript/ast';
 import { isIdentifier, isPropertyDeclaration } from 'typescript/ast/is';
 import { isStaticMember } from '../../class-names/member-modifiers.js';
+import { memberNameOf } from '../../syntax/member-name.js';
 
 export function namedStatics(decl: ClassDeclaration): ClassElement[] {
-  return decl.members.filter(
-    (m) => isStaticMember(m) && m.name !== undefined && isIdentifier(m.name),
-  );
+  return decl.members.filter((m) => {
+    const name = memberNameOf(m);
+    return isStaticMember(m) && name !== undefined && isIdentifier(name);
+  });
 }
+
+export const staticNameOf = (
+  member: ClassElement | undefined,
+  sourceFile: SourceFile,
+): string | undefined =>
+  member === undefined ? undefined : memberNameOf(member)?.getText(sourceFile);
 
 export function isStaticsOnly(decl: ClassDeclaration): boolean {
   const instanceField = decl.members.some((m) => isPropertyDeclaration(m) && !isStaticMember(m));

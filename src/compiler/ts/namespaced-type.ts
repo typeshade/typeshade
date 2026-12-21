@@ -1,4 +1,4 @@
-import { NodeFlags } from 'typescript/ast';
+import { SyntaxKind } from 'typescript/ast';
 import type { Identifier, ModuleDeclaration, Statement } from 'typescript/ast';
 import {
   isIdentifier,
@@ -41,7 +41,10 @@ function declaresType(
 }
 
 const isGlobalAugmentation = (stmt: Statement): stmt is ModuleDeclaration =>
-  isModuleDeclaration(stmt) && (stmt.flags & NodeFlags.GlobalAugmentation) !== 0;
+  isModuleDeclaration(stmt) &&
+  stmt.keyword === SyntaxKind.ModuleKeyword &&
+  isIdentifier(stmt.name) &&
+  stmt.name.text === 'global';
 
 export function declaresNamespacedType(path: readonly Identifier[]): boolean {
   const first = path[0];

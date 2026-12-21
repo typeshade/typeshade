@@ -67,7 +67,7 @@ export function importWays(
 ): (file: string, at: number | undefined) => Place[] {
   const byName = new Map(linked.files.map((f) => [f.name, f]));
   const above = new Map<string, string>();
-  const queue = [entry.fileName];
+  const queue: string[] = [entry.fileName];
   for (let i = 0; i < queue.length; i++) {
     for (const t of targets(queue[i]!)) {
       if (t.to === entry.fileName || above.has(t.to)) continue;

@@ -40,6 +40,7 @@ import { initializerType } from './initializer-type.js';
 import { decidedType } from './use-inference.js';
 import { authorTypeText } from './written-context.js';
 import { heritageTarget } from './syntax/heritage-target.js';
+import { memberNameOf } from './syntax/member-name.js';
 
 export interface MixinApplication {
   readonly bases: readonly string[];
@@ -268,7 +269,8 @@ const isAccessorHalf = (member: ClassElement): member is AccessorDeclaration =>
 
 function memberKey(member: ClassElement): string | undefined {
   if (isConstructorDeclaration(member)) return 'constructor';
-  if (member.name !== undefined && isIdentifier(member.name)) return member.name.text;
+  const name = memberNameOf(member);
+  if (name !== undefined && isIdentifier(name)) return name.text;
   return undefined;
 }
 

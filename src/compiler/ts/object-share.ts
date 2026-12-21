@@ -25,7 +25,6 @@ import {
   isParameterDeclaration,
   isPropertyAccessExpression,
   isPropertyAssignment,
-  isShorthandPropertyAssignment,
   isSpreadAssignment,
   isSpreadElement,
   isUnionTypeNode,
@@ -58,6 +57,7 @@ import {
   ownerOf,
 } from './object-share/uses.js';
 import { ARRAY_MUTATORS, bare, fileFunction, rootOf } from './object-reference/places.js';
+import { isShorthandProperty } from './syntax/shorthand-property.js';
 
 export interface SharedObject {
   readonly node: Node;
@@ -171,7 +171,7 @@ export function sharedObjects(
     } else if (isObjectLiteralExpression(n)) {
       for (const prop of n.properties) {
         if (isPropertyAssignment(prop)) store(prop.initializer);
-        else if (isShorthandPropertyAssignment(prop)) store(prop.name);
+        else if (isShorthandProperty(prop)) store(prop.name);
         else if (isSpreadAssignment(prop) && reader.hasObjectField(prop.expression))
           store(prop.expression);
       }

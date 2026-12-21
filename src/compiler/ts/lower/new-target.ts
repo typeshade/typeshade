@@ -61,6 +61,7 @@ import {
   namespaceStaticSentence,
 } from './new-target/statics.js';
 import { unparen, namePath, scopedDeclaration, typeNamed } from './new-target/scope.js';
+import { staticNameOf } from './new-target/statics.js';
 
 export type NewTarget =
   | {
@@ -200,10 +201,10 @@ export function notAValueSentence(
     const member = memberRead
       ? read.name.text
       : isStaticsOnly(decl)
-        ? firstStatic(decl)?.name?.getText(sourceFile)
+        ? staticNameOf(firstStatic(decl), sourceFile)
         : undefined;
     if (member !== undefined) {
-      const declared = namedStatics(decl).some((m) => m.name!.getText(sourceFile) === member);
+      const declared = namedStatics(decl).some((m) => staticNameOf(m, sourceFile) === member);
       return declared || !memberRead || decl.heritageClauses !== undefined
         ? namespaceStaticSentence(name, decl.name.text, member)
         : `"${name}" has no static member "${member}".`;
@@ -233,7 +234,7 @@ export function notAValueSentence(
   }
   const first = isStaticsOnly(decl) ? firstStatic(decl) : undefined;
   if (first !== undefined) {
-    const member = `${name}.${first.name!.getText(sourceFile)}`;
+    const member = `${name}.${staticNameOf(first, sourceFile)!}`;
     return (
       `"${name}" is a class of static members, not a value: its values are its members, ` +
       `${isPropertyDeclaration(first) ? member : `${member}(...)`}.`
@@ -290,7 +291,7 @@ function memberOf(
       : noMember(reached, member);
   }
   const found = decl.members.find(
-    (m) => isStaticMember(m) && m.name !== undefined && m.name.getText(sourceFile) === member,
+    (m) => isStaticMember(m) && staticNameOf(m, sourceFile) === member,
   );
   if (found === undefined) return noMember(reached, member, 'static member');
   return isMethodDeclaration(found) ? functionTarget(shown, node, sourceFile) : valueTarget(shown);

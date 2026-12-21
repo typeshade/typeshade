@@ -14,7 +14,6 @@ import {
   isForOfStatement,
   isForStatement,
   isIdentifier,
-  isOmittedExpression,
   isSourceFile,
   isVariableDeclarationList,
   isVariableStatement,
@@ -25,7 +24,7 @@ type Declared = ParameterDeclaration | VariableDeclaration;
 
 function bindsName(pattern: BindingName, name: string): boolean {
   if (isIdentifier(pattern)) return pattern.text === name;
-  return pattern.elements.some((el) => !isOmittedExpression(el) && bindsName(el.name, name));
+  return pattern.elements.some((el) => el.name !== undefined && bindsName(el.name, name));
 }
 
 function inStatements(

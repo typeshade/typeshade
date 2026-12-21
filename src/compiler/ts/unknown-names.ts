@@ -36,7 +36,6 @@ import {
   isModuleBlock,
   isModuleDeclaration,
   isNamespaceImport,
-  isOmittedExpression,
   isParameterDeclaration,
   isPrivateIdentifier,
   isSourceFile,
@@ -47,6 +46,7 @@ import {
 } from 'typescript/ast/is';
 import { foreignNameRemedy } from './foreign-names.js';
 import { isCodeSignature } from './syntax/code-signature.js';
+import { memberNameOf } from './syntax/member-name.js';
 
 export type NameScopes = Iterable<Iterable<string>>;
 
@@ -134,7 +134,7 @@ function boundNames(pattern: BindingName): string[] {
   if (isIdentifier(pattern)) return [pattern.text];
   const out: string[] = [];
   for (const element of pattern.elements) {
-    if (!isOmittedExpression(element)) out.push(...boundNames(element.name));
+    if (element.name !== undefined) out.push(...boundNames(element.name));
   }
   return out;
 }
@@ -322,10 +322,12 @@ function declarationNamed(
 const isStatic = (m: ClassElement): boolean =>
   (m as CanHaveModifiers).getModifiers()?.some((k) => k.kind === SyntaxKind.StaticKeyword) ?? false;
 
-const writtenName = (m: ClassElement): string | undefined =>
-  m.name !== undefined && (isIdentifier(m.name) || isPrivateIdentifier(m.name))
-    ? m.name.text
+const writtenName = (m: ClassElement): string | undefined => {
+  const name = memberNameOf(m);
+  return name !== undefined && (isIdentifier(name) || isPrivateIdentifier(name))
+    ? name.text
     : undefined;
+};
 
 export function staticMemberNames(cls: string, sourceFile: SourceFile): string[] {
   const decl = declarationNamed(sourceFile, cls);

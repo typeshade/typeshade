@@ -53,7 +53,6 @@ import {
   isReturnStatement,
   isSatisfiesExpression,
   isSetAccessorDeclaration,
-  isShorthandPropertyAssignment,
   isSpreadAssignment,
   isSwitchStatement,
   isThrowStatement,
@@ -66,6 +65,7 @@ import {
 } from 'typescript/ast/is';
 import { referenceOf } from './object-reference/written.js';
 import { isUndefinedLiteral, optionalTestOperand, writesUndefinedUnion } from './optional.js';
+import { isShorthandProperty } from './syntax/shorthand-property.js';
 
 export type Narrowing = 'absent' | number | { readonly sources: readonly (Expression | null)[] };
 
@@ -539,7 +539,7 @@ function walkFile(sourceFile: SourceFile): ReadonlyMap<Node, Narrowing> {
         let after: State = s;
         for (const p of e.properties) {
           if (isPropertyAssignment(p)) after = expr(p.initializer, after);
-          else if (isShorthandPropertyAssignment(p)) read(p.name, after);
+          else if (isShorthandProperty(p)) read(p.name, after);
           else if (isSpreadAssignment(p)) after = expr(p.expression, after);
         }
         return after;
@@ -778,7 +778,7 @@ function declarePattern(
   isConst: boolean,
 ): void {
   const each = (n: Node): void => {
-    if (isBindingElement(n) && isIdentifier(n.name)) {
+    if (isBindingElement(n) && n.name !== undefined && isIdentifier(n.name)) {
       into.set(n.name.text, { name: n.name.text, isConst });
     }
     n.forEachChild(each);

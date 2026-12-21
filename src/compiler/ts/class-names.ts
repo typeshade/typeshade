@@ -33,6 +33,7 @@ import {
 import { enclosingClasses } from './class-names/private-owner.js';
 import { staticThisClass } from './class-names/static-this.js';
 import { heritageTarget } from './syntax/heritage-target.js';
+import { memberNameOf } from './syntax/member-name.js';
 
 function namesSuper(node: Node, member: string): boolean {
   if (
@@ -211,8 +212,9 @@ export function memberDeclarationInChain(
         }
         continue;
       }
-      if (m.name === undefined || isStaticMember(m) !== isStatic) continue;
-      if (writtenMemberName(m.name) === member) return m;
+      const name = memberNameOf(m);
+      if (name === undefined || isStaticMember(m) !== isStatic) continue;
+      if (writtenMemberName(name) === member) return m;
     }
     at = baseClassOf(at);
   }

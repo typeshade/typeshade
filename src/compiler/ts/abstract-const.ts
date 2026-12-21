@@ -73,7 +73,6 @@ import {
   isNumericLiteral,
   isObjectBindingPattern,
   isObjectLiteralExpression,
-  isOmittedExpression,
   isParameterDeclaration,
   isParameterPropertyDeclaration,
   isParenthesizedExpression,
@@ -204,6 +203,8 @@ import { checkModuleEdits, compilingCheckedEdit } from './remedies/validate.js';
 import { programFileOf, writtenRange, writtenText } from './written-context.js';
 import { heritageTarget } from './syntax/heritage-target.js';
 import { isCodeSignature } from './syntax/code-signature.js';
+import { memberNameOf } from './syntax/member-name.js';
+import { writtenNameOf } from './syntax/written-name.js';
 export type { DivisionEditCheck } from './remedies/contracts.js';
 export { checkedEditCompiles, compilingCheckedEdit } from './remedies/validate.js';
 
@@ -1851,7 +1852,7 @@ function walkDeclarationOf(name: string, at: Node): WalkDeclaration | undefined 
     const find = (p: BindingName): BindingElement | undefined => {
       if (isIdentifier(p)) return undefined;
       for (const e of p.elements) {
-        if (isOmittedExpression(e)) continue;
+        if (e.name === undefined) continue;
         if (isIdentifier(e.name)) {
           if (e.name.text === name) return e;
         } else {
@@ -1984,7 +1985,7 @@ function nameAt(name: string, at: Node, space: 'type' | 'value'): Node | null | 
   const bindsIn = (b: BindingName): boolean =>
     isIdentifier(b)
       ? b.text === name
-      : b.elements.some((e) => !isOmittedExpression(e) && bindsIn(e.name));
+      : b.elements.some((e) => e.name !== undefined && bindsIn(e.name));
   for (let n: Node | undefined = at.parent; n !== undefined; n = n.parent) {
     if (space === 'type') {
       const params = (n as { readonly typeParameters?: NodeArray<TypeParameterDeclaration> })
@@ -2099,7 +2100,8 @@ function memberIn(
         }
         continue;
       }
-      if (m.name === undefined || !isIdentifier(m.name) || m.name.text !== name) continue;
+      const written = memberNameOf(m);
+      if (written === undefined || !isIdentifier(written) || written.text !== name) continue;
       if (isStaticMember(m) !== owner.static) continue;
       if (
         isPropertyDeclaration(m) ||
@@ -2277,7 +2279,7 @@ function memberOfBinding(be: BindingElement, sourceFile: SourceFile): MemberDecl
   for (; isBindingElement(e); e = e.parent.parent) {
     if (!isObjectBindingPattern(e.parent)) return undefined;
     const key = e.propertyName ?? e.name;
-    if (!(isIdentifier(key) || isStringLiteral(key))) return undefined;
+    if (key === undefined || !(isIdentifier(key) || isStringLiteral(key))) return undefined;
     path.unshift(key.text);
   }
   let owner: MemberOwner | undefined;
@@ -2562,9 +2564,10 @@ function fileTaint(sourceFile: SourceFile): FileTaint {
       n.body !== undefined &&
       writtenResultText(n, sourceFile) === undefined
     ) {
+      const written = writtenNameOf(n);
       const name =
-        n.name !== undefined && isIdentifier(n.name)
-          ? n.name.text
+        written !== undefined && isIdentifier(written)
+          ? written.text
           : isVariableDeclaration(n.parent) && isIdentifier(n.parent.name)
             ? n.parent.name.text
             : undefined;
@@ -2580,7 +2583,7 @@ function fileTaint(sourceFile: SourceFile): FileTaint {
     ) {
       memberEntry(n, n.name.text, false).push(...returnsOf(n.body));
     }
-    if (isBindingElement(n) && isIdentifier(n.name)) {
+    if (isBindingElement(n) && n.name !== undefined && isIdentifier(n.name)) {
       let root: Node = n;
       while (
         isBindingElement(root) ||
@@ -2614,7 +2617,10 @@ function fileTaint(sourceFile: SourceFile): FileTaint {
           if (!isObjectBindingPattern(e.parent)) continue;
           const key = e.propertyName ?? e.name;
           names.push(
-            isIdentifier(key) || isStringLiteral(key) || isNumericLiteral(key) ? key.text : '*',
+            key !== undefined &&
+              (isIdentifier(key) || isStringLiteral(key) || isNumericLiteral(key))
+              ? key.text
+              : '*',
           );
         }
         vars.push({ d: n, exprs, names });
@@ -3526,7 +3532,7 @@ export function provenTyped(node: Expression, depth = 0): boolean {
       if (m !== undefined && !isSetAccessorDeclaration(m)) return memberTyped(m, sourceFile);
       if (!isObjectBindingPattern(element.parent)) return true;
       const key = element.propertyName ?? element.name;
-      return isIdentifier(key) || isStringLiteral(key)
+      return key !== undefined && (isIdentifier(key) || isStringLiteral(key))
         ? memberNameTyped(key.text, sourceFile)
         : false;
     }

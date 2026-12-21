@@ -30,7 +30,6 @@ import {
   isModuleBlock,
   isModuleDeclaration,
   isNamedImports,
-  isOmittedExpression,
   isParameterDeclaration,
   isPropertyAccessExpression,
   isPropertyAssignment,
@@ -60,7 +59,7 @@ const rangeOf = (node: Node, sourceFile: SourceFile): Range => ({
 
 function binds(pattern: BindingName, name: string): boolean {
   if (isIdentifier(pattern)) return pattern.text === name;
-  return pattern.elements.some((e) => !isOmittedExpression(e) && binds(e.name, name));
+  return pattern.elements.some((e) => e.name !== undefined && binds(e.name, name));
 }
 
 function declaringStatement(

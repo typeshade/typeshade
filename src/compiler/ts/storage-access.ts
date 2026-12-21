@@ -1,5 +1,6 @@
 // Implements: Rule 6.2 (docs/language-design.md; traced in reqs/).
 import type { Declaration, SourceFile } from 'typescript/ast';
+import { getNameOfDeclaration } from 'typescript/ast/utils';
 import { stageOf, type BindingDecl, type FuncDecl, type ModuleDecl } from '../../core/ir/nodes.js';
 import { fnWrites } from '../../core/passes/effects.js';
 import { reachFrom } from '../../core/passes/stage-bindings.js';
@@ -135,8 +136,8 @@ export function checkVertexReadsWritten(
   const module = moduleOf(funcs, bindings);
   const writes = fnWrites(module);
   for (const entry of funcs.filter((f) => stageOf(f) === 'vertex')) {
-    const node = nodeByName.get(entry.name);
-    if (node?.name === undefined) continue;
+    const anchor = getNameOfDeclaration(nodeByName.get(entry.name));
+    if (anchor === undefined) continue;
     const own = writes.get(entry.name) ?? new Set<string>();
     for (const name of reachFrom(module, [entry]).bindings) {
       if (bindings.find((b) => b.name === name)?.space !== 'storage') continue;
@@ -145,7 +146,7 @@ export function checkVertexReadsWritten(
         diagnostics.push(
           makeDiagnostic(
             sourceFile,
-            node.name,
+            anchor,
             `WebGPU allows no writable storage buffer in the vertex stage, and the vertex entry ` +
               `"${entry.name}" writes "${name}": write it from a compute or fragment entry, or ` +
               `give the vertex stage a separate binding.`,
@@ -156,7 +157,7 @@ export function checkVertexReadsWritten(
         diagnostics.push(
           makeDiagnostic(
             sourceFile,
-            node.name,
+            anchor,
             `WebGPU allows no writable storage buffer in the vertex stage, and the module writes ` +
               `"${name}" that the vertex entry "${entry.name}" reads: give the vertex stage a ` +
               `separate binding, or declare "${name}" readonly and write nothing to it.`,
@@ -171,7 +172,7 @@ export function checkVertexReadsWritten(
         diagnostics.push(
           makeDiagnostic(
             sourceFile,
-            node.name,
+            anchor,
             `WebGPU allows no writable storage buffer in the vertex stage, and "${name}" is ` +
               `declared "read_write" while the vertex entry "${entry.name}" reads it: remove the ` +
               `"read_write" argument from "${name}", or give the vertex stage a separate binding.`,

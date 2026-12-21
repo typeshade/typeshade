@@ -46,7 +46,6 @@ import {
   isReturnStatement,
   isSatisfiesExpression,
   isSetAccessorDeclaration,
-  isShorthandPropertyAssignment,
   isSpreadAssignment,
   isSwitchStatement,
   isThrowStatement,
@@ -61,6 +60,7 @@ import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { makeDiagnostic } from './diagnostic.js';
 import { TS_CODES } from './codes.js';
 import { writesUndefinedUnion } from './optional.js';
+import { isShorthandProperty } from './syntax/shorthand-property.js';
 
 interface Tracked {
   readonly name: string;
@@ -207,7 +207,7 @@ export function checkDefiniteAssignment(
         let after: State = s;
         for (const p of e.properties) {
           if (isPropertyAssignment(p)) after = expr(p.initializer, after);
-          else if (isShorthandPropertyAssignment(p)) {
+          else if (isShorthandProperty(p)) {
             read(p.name, after);
           } else if (isSpreadAssignment(p)) after = expr(p.expression, after);
         }
@@ -235,7 +235,9 @@ export function checkDefiniteAssignment(
           } else define(d.name.text, null);
         } else {
           const each = (n: Node): void => {
-            if (isBindingElement(n) && isIdentifier(n.name)) define(n.name.text, null);
+            if (isBindingElement(n) && n.name !== undefined && isIdentifier(n.name)) {
+              define(n.name.text, null);
+            }
             n.forEachChild(each);
           };
           each(d.name);

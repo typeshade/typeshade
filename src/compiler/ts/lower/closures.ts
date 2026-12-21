@@ -36,7 +36,6 @@ import {
   isModuleBlock,
   isModuleDeclaration,
   isNamedImports,
-  isOmittedExpression,
   isParameterDeclaration,
   isPropertyAccessExpression,
   isPropertyAssignment,
@@ -68,7 +67,7 @@ export interface ClosureUse {
 function binderOf(pattern: BindingName, name: string): Node | undefined {
   if (isIdentifier(pattern)) return pattern.text === name ? pattern : undefined;
   for (const el of pattern.elements) {
-    if (isOmittedExpression(el)) continue;
+    if (el.name === undefined) continue;
     const hit = binderOf(el.name, name);
     if (hit !== undefined) return isIdentifier(el.name) ? el : hit;
   }

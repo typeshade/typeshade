@@ -41,6 +41,7 @@ import { qualifiedParts } from '../namespaces.js';
 import type { CollectedStruct } from '../struct-model.js';
 import { classDiag } from './diagnostics.js';
 import { a, writtenOwner, twoBodies, twoHalves } from './class-wording.js';
+import { memberNameOf } from '../syntax/member-name.js';
 
 type OverrideKind = 'field' | 'field that holds a function' | 'method' | 'accessor';
 
@@ -111,10 +112,11 @@ export function checkOverrideKinds(
         }
         continue;
       }
-      if (m.name === undefined || isStaticMember(m)) continue;
-      const name = writtenMemberName(m.name);
+      const written = memberNameOf(m);
+      if (written === undefined || isStaticMember(m)) continue;
+      const name = writtenMemberName(written);
       const mine = overrideKindOf(m);
-      if (name !== undefined && mine !== undefined) check(name, mine, m.name);
+      if (name !== undefined && mine !== undefined) check(name, mine, written);
     }
     const walk = (n: Node): void => {
       if (isClassLikeDeclaration(n) || isFunctionDeclaration(n) || isFunctionExpression(n)) return;
@@ -148,14 +150,16 @@ const isAbstractNode = (n: Node): boolean =>
   (getCombinedModifierFlags(n as Declaration) & ModifierFlags.Abstract) !== 0;
 
 const bodiesOf = (cls: ClassLikeDeclaration, member: ClassElement, name: string): ClassElement[] =>
-  cls.members.filter(
-    (m) =>
+  cls.members.filter((m) => {
+    const written = memberNameOf(m);
+    return (
       m.kind === member.kind &&
       (m as FunctionLikeDeclaration).body !== undefined &&
-      m.name !== undefined &&
-      writtenMemberName(m.name) === name &&
-      isStaticMember(m) === isStaticMember(member),
-  );
+      written !== undefined &&
+      writtenMemberName(written) === name &&
+      isStaticMember(m) === isStaticMember(member)
+    );
+  });
 
 export function abstractRefusal(
   member: ClassElement,
@@ -222,8 +226,9 @@ export function memberShapeSentences(cls: ClassLikeDeclaration): { at: Node; mes
       ctor = true;
       continue;
     }
-    const name = member.name === undefined ? undefined : writtenMemberName(member.name);
-    if (name === undefined) continue;
+    const written = memberNameOf(member);
+    const name = written === undefined ? undefined : writtenMemberName(written);
+    if (written === undefined || name === undefined) continue;
     const key = `${isStaticMember(member) ? 'static ' : ''}${name}`;
     const refusal = abstractRefusal(member, name);
     const body = isPropertyDeclaration(member)
@@ -231,7 +236,7 @@ export function memberShapeSentences(cls: ClassLikeDeclaration): { at: Node; mes
       : (member as FunctionLikeDeclaration).body;
     if (refusal !== undefined && (body !== undefined || !signed.has(key))) {
       if (body === undefined) signed.add(key);
-      out.push({ at: member.name ?? member, message: refusal.message });
+      out.push({ at: written, message: refusal.message });
     }
     const kind = isMethodDeclaration(member)
       ? 'method'
@@ -242,14 +247,14 @@ export function memberShapeSentences(cls: ClassLikeDeclaration): { at: Node; mes
           : isPropertyDeclaration(member) && holdsFunction(member) && !isStaticMember(member)
             ? 'method'
             : undefined;
-    if (kind === undefined || body === undefined || member.name === undefined) continue;
+    if (kind === undefined || body === undefined) continue;
     const slot = `${kind} ${key}`;
     if (!withBody.has(slot)) {
       withBody.add(slot);
       continue;
     }
     out.push({
-      at: member.name,
+      at: written,
       message: kind === 'method' ? twoBodies(owner, name) : twoHalves(owner, name, kind),
     });
   }

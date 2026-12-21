@@ -1,5 +1,9 @@
 import type { ConstructorDeclaration } from 'typescript/ast';
-import { isIdentifier, isParameterPropertyDeclaration } from 'typescript/ast/is';
+import {
+  isClassLikeDeclaration,
+  isIdentifier,
+  isParameterPropertyDeclaration,
+} from 'typescript/ast/is';
 import { isReadonlyMember, keywordAccessOf } from '../class-names/member-modifiers.js';
 import { recordDeclaration } from '../symbols.js';
 import type { ClassBuild } from './class-build.js';
@@ -9,6 +13,8 @@ export function collectConstructor(build: ClassBuild, member: ConstructorDeclara
   if (!member.body) return;
   if (build.ctor !== undefined) return;
   build.ctor = member;
+  const owner = member.parent;
+  if (!isClassLikeDeclaration(owner)) throw new Error('a constructor belongs to a class');
   const { sourceFile, diagnostics, symbols } = build.state;
   for (const p of member.parameters) {
     if (!isParameterPropertyDeclaration(p, member)) continue;
@@ -21,10 +27,10 @@ export function collectConstructor(build: ClassBuild, member: ConstructorDeclara
     if (!build.claimKind(field.name, 'field', p.name, field.name)) continue;
     build.fields.push(field);
     build.paramProps.push(field.name);
-    if (isReadonlyMember(p)) build.readonlyFields.set(field.name, member.parent);
+    if (isReadonlyMember(p)) build.readonlyFields.set(field.name, owner);
     const access = keywordAccessOf(p);
     if (access !== undefined) {
-      build.restrictedFields.set(field.name, { access, owner: member.parent });
+      build.restrictedFields.set(field.name, { access, owner });
     }
     recordDeclaration(symbols, sourceFile, p.name, {
       name: field.name,

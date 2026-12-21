@@ -37,6 +37,7 @@ import { declarationOf, type OptionsDeclaration } from './declared.js';
 import { NON_OBJECT_TYPE_NAMES, UTILITY_TYPES } from './utility-types.js';
 import { NO_BINDINGS, type Bindings, type OptionMember, type OptionsRefusal } from './types.js';
 import { heritageTarget } from '../syntax/heritage-target.js';
+import { memberNameOf } from '../syntax/member-name.js';
 
 export interface Gathered {
   readonly members: OptionMember[];
@@ -63,7 +64,8 @@ function keyOf(name: PropertyName): string | undefined {
 
 function elementGathered(element: TypeElement | ClassElement, bindings: Bindings): Gathered {
   if (isSemicolonClassElement(element)) return empty();
-  const key = element.name === undefined ? undefined : keyOf(element.name);
+  const written = memberNameOf(element);
+  const key = written === undefined ? undefined : keyOf(written);
   const name = optionNameOf(element);
   if (name !== undefined) {
     const hidden =

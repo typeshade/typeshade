@@ -357,7 +357,7 @@ function asyncOrGeneratorRefusal(node: Node): { message: string; code: TsCode } 
   }
   if (!isArrowFunction(node) && !isFunctionExpression(node)) return undefined;
   const named =
-    node.name?.text ??
+    (isFunctionExpression(node) ? node.name?.text : undefined) ??
     (isVariableDeclaration(node.parent) &&
     node.parent.initializer === node &&
     isIdentifier(node.parent.name)

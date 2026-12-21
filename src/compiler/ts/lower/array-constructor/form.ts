@@ -16,13 +16,13 @@ import {
   isParenthesizedExpression,
   isPropertyAccessExpression,
   isPropertyAssignment,
-  isShorthandPropertyAssignment,
 } from 'typescript/ast/is';
 import { TS_CODES, type TsCode } from '../../codes.js';
 import { declarationOf } from '../closures.js';
 import { makeDiagnostic } from '../../diagnostic.js';
 import { membersNamed } from '../../source-types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
+import { isShorthandProperty } from '../../syntax/shorthand-property.js';
 
 export const ARRAY_CONSTRUCTORS: readonly string[] = ['Array', 'Float32Array'];
 
@@ -139,7 +139,7 @@ export function constructedLength(form: Expression): Expression | undefined {
   if (shape.properties.length !== 1) return undefined;
   const only = shape.properties[0]!;
   if (isPropertyAssignment(only) && only.name.getText() === 'length') return only.initializer;
-  if (isShorthandPropertyAssignment(only) && only.name.text === 'length') return only.name;
+  if (isShorthandProperty(only) && only.name.text === 'length') return only.name;
   return undefined;
 }
 

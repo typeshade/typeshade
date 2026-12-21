@@ -66,7 +66,7 @@ function joinUnion(members: readonly OptionValue[]): OptionValue {
 function qualifiedPathOf(name: EntityName): readonly Identifier[] | undefined {
   if (isIdentifier(name)) return [name];
   const left = qualifiedPathOf(name.left);
-  return left === undefined ? undefined : [...left, name.right];
+  return left === undefined || !isIdentifier(name.right) ? undefined : [...left, name.right];
 }
 
 function isEnumName(name: Identifier): boolean {
