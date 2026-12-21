@@ -11,6 +11,7 @@ import { spanOf, withSpan } from '../../span.js';
 import { ctorParts } from '../class-methods/construct.js';
 import { enterLocalFunctionScope } from '../local-functions/enter-scope.js';
 import type { ArgumentCaptures } from './argument-captures.js';
+import { retargetIntLit } from '../../lit-coerce.js';
 
 function voidStatements(value: Expr): Stmt[] {
   if (value.op === 'call') return [{ s: 'call', expr: value }];
@@ -69,12 +70,16 @@ export function fillMadeBody(
   const locals = literalCapturePrologue(stub, scope, sourceFile);
   const typeOf = (name: string): ShaderType =>
     stub.params.find((p) => p.name === name)?.type ?? u32T;
-  const value = made.value({
+  const lowered = made.value({
     scope,
     sourceFile,
     diagnostics,
     param: (name) => ({ op: 'param', type: typeOf(name), name }),
   });
+  const value =
+    lowered === undefined || infers || typeKey(stub.ret) === 'void'
+      ? lowered
+      : retargetIntLit(lowered, made.site, stub.ret);
   if (value !== undefined && infers) (stub as { ret: ShaderType }).ret = value.type;
   const body: Stmt[] =
     value === undefined

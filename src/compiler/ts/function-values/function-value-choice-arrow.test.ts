@@ -77,4 +77,38 @@ function go(k: f32): f32 {
       '"f" of "xs.map" takes a function, and "(xs.length, sq)" is no form it reads one from: hand over a name, an arrow function written there, a function value that a variable, a field, an element or a call holds, or a choice among those.',
     );
   });
+
+  it('a choice whose arms return two types is the ternary that refuses them', () => {
+    const go = (choice: string): string => `"use typeshade";
+function one(a: f32): i32 { return 1; }
+function go(k: f32): f32 {
+  const xs: array<f32, 2> = [2., 3.];
+  const a = xs.map(${choice});
+  return a[0];
+}
+@fragment export function fs(): vec4 { return vec4(go(0.), 0., 0., 1.); }`;
+    for (const choice of [
+      'k > 1. ? (v: f32) => v * 2. : one',
+      'k > 1. ? (v: f32) => v + 1. : (v: f32) => i32(v)',
+    ]) {
+      const { result } = bothRefuse(go(choice), 'TS8003', 'Ternary arm type mismatch: f32 vs i32.');
+      const at = result.diagnostics[0]!;
+      expect(go(choice).slice(at.start!, at.start! + at.length!)).toBe(choice);
+    }
+  });
+  it('a choice of void arrow functions runs the arm that the condition takes', () => {
+    const { result } = bothTake(`"use typeshade";
+function go(k: f32): f32 {
+  const xs: array<f32, 2> = [2., 3.];
+  let s = 0.;
+  xs.forEach(k > 1. ? (v: f32) => { s += v; } : (v: f32) => { s -= v * 2.; });
+  return s;
+}
+@fragment export function fs(): vec4 { return vec4(go(0.), go(2.), 0., 1.); }`);
+    expect(result.wgsl).toMatch(
+      /if \(callback_choice_0\) \{\n\s+go_f_function\(s, callback_arg_0\);\n\s+\} else \{\n\s+go_f_function_1\(s, callback_arg_0\);/,
+    );
+    for (const run of [compileModule, compileModuleJs])
+      expect(run(result.module).fns.fs!(), run.name).toEqual([-10, 5, 0, 1]);
+  });
 });

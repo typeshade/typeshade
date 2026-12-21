@@ -26,6 +26,10 @@ import { slotLayoutOf } from './state.js';
 import { lowerHeldCall } from './value.js';
 import { argumentNames, isWritten, unparenthesized, type MadeBody } from './made-function.js';
 import type { HeldCallback } from './held-callback.js';
+import { retargetIntLit } from '../lit-coerce.js';
+import { logicalTypeKey } from '../optional.js';
+import { refuseLiteralPastPeer } from '../lower/refuse-numeric-mismatch.js';
+import { selectArmRefusal } from '../lower/expression-call/select-arm-refusal.js';
 
 export function choosesAWrittenFunction(callback: Expression): boolean {
   const x = unparenthesized(callback);
@@ -45,6 +49,7 @@ interface Leaf {
 }
 
 interface Fork {
+  readonly node: ConditionalExpression;
   readonly name: string;
   readonly whenTrue: Tree;
   readonly whenFalse: Tree;
@@ -138,7 +143,7 @@ function treeOf(x: Expression, path: Path, r: Reading): Tree | undefined {
     const whenTrue = treeOf(u.whenTrue, [...path, { condition, arm: true }], r);
     if (whenTrue === undefined) return undefined;
     const whenFalse = treeOf(u.whenFalse, [...path, { condition, arm: false }], r);
-    return whenFalse === undefined ? undefined : { name, whenTrue, whenFalse };
+    return whenFalse === undefined ? undefined : { node: u, name, whenTrue, whenFalse };
   }
   const leaf = leafOf(u, path, r);
   return leaf === undefined ? undefined : r.leaves.push(leaf) - 1;
@@ -201,9 +206,26 @@ function valueOf(
   body: MadeBody,
 ): Expr | undefined {
   if (typeof tree === 'number') return leafValue(leaves[tree]!, names, body);
-  const ifTrue = valueOf(tree.whenTrue, leaves, names, body);
-  const ifFalse = valueOf(tree.whenFalse, leaves, names, body);
-  if (ifTrue === undefined || ifFalse === undefined) return undefined;
+  const { scope, sourceFile, diagnostics } = body;
+  const { node } = tree;
+  const trueValue = valueOf(tree.whenTrue, leaves, names, body);
+  const falseValue = valueOf(tree.whenFalse, leaves, names, body);
+  if (trueValue === undefined || falseValue === undefined) return undefined;
+  const ifTrue = retargetIntLit(trueValue, node.whenTrue, falseValue.type);
+  const ifFalse = retargetIntLit(falseValue, node.whenFalse, ifTrue.type);
+  const agree = logicalTypeKey(ifTrue.type) === logicalTypeKey(ifFalse.type);
+  if (
+    !agree &&
+    refuseLiteralPastPeer(ifTrue, node.whenTrue, ifFalse, node.whenFalse, sourceFile, diagnostics)
+  )
+    return undefined;
+  const refusal = agree
+    ? selectArmRefusal(ifTrue.type, scope, 'A ternary')
+    : `Ternary arm type mismatch: ${authorTypeText(ifTrue.type)} vs ${authorTypeText(ifFalse.type)}.`;
+  if (refusal !== undefined) {
+    diagnostics.push(makeDiagnostic(sourceFile, node, refusal, TS_CODES.TYPE_MISMATCH));
+    return undefined;
+  }
   return { op: 'select', type: ifTrue.type, cond: body.param(tree.name), ifTrue, ifFalse };
 }
 
