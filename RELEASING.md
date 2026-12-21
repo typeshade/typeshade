@@ -104,6 +104,11 @@ Reserved by the owner on 2026-09-07 as a `0.0.0` placeholder: maintainer `su.noh
 `https://typeshade.dev`, MIT. The scope `@typeshade` is the same owner's and `@typeshade/core`
 is a second placeholder held for a possible future split, and **nothing is published to it**.
 
+`@typeshade/prettier-plugin` (change 0197) lives at `packages/prettier-plugin/` with its own
+`package.json`. `.github/workflows/publish.yml` publishes `typeshade` only, and nothing publishes
+the plugin yet. Its entry is TypeScript source, as the tree's `typeshade` entries are, so its first
+release needs a build to JavaScript and a publish job of its own.
+
 ---
 
 ## 1. Prepare the release commit

@@ -246,7 +246,19 @@ Reviewer: a Claude agent (Opus 5.5) that did not write the proposal. Date: 2026-
 
 ### Configuration and validation record
 
-This record does not yet apply. Delivery will require the implementing commits, the tested configuration (Prettier, typescript-estree and typescript versions), the functional results of Tests owed and the document audit.
+**[fact]** Implementation: pull request #2405, branch `claude/impl-0197-prettier-plugin`, from `origin/main` at `43d66cb`. Tested configuration: prettier 3.10.3 and 3.5.3, typescript 5.6.3, node 22.23.5, bun 1.5.0. The functional results and the document audit are in the pull request.
+
+**Deviations of the delivered work from the approved text**, each with its disposition:
+
+- **D1, open.** Prettier 3.5 does not select the parser by the name `.shade.ts`. It puts its own languages before a plugin's until 3.6.0 (measured: 3.5.3 infers `typescript`, 3.6.0 and later infer `typeshade`). The peer range stays `^3`, as approved. The README documents the `overrides` entry for Prettier 3.5, and `prettier-versions.test.ts` holds the fact. A peer range of `>=3.6.0` is the other choice, and it needs an amendment.
+- **D2, closed.** A decorator on a class, a class member or a parameter of a class member stays with stock Prettier, which formats it. Design step 2 reads "any kind of node". The narrowing keeps those files byte-identical to stock (Tests owed 10, F8).
+- **D3, closed.** A decorator on a parameter of a function is formatted inline, `function f(@location(0) x: f32)`. The approved text does not name parameters. Rule 6.6 and change 0111 D5 keep the form accepted with a warning, so the plugin must not refuse it.
+- **D4, closed.** The approved text does not list these files, and the implementation changes them: the root `package.json` and `bun.lock` (devDependencies `prettier` 3.10.3 and `prettier-3-5`, `npm:prettier@3.5.3`, for the root suite), `vitest.config.ts` and `tsconfig.tests.json` (`packages/*/src`), and `AGENTS.md`.
+- **D5, open.** Plan step 3 is out of date. Commit `270d996` (2026-12-21) moved this repository from Prettier to `bun fmt`, and `*.shade.ts` is now in `ignorePatterns` of `bunfig.toml`. The later pull request of step 3 must find out whether `bun fmt` can use the plugin.
+- **D6, open.** `.github/workflows/publish.yml` does not change. The entry of the package is TypeScript source, so a release needs a build and a publish job (`RELEASING.md`). Nothing is released (OD-6).
+- **D7, closed.** The parser sets `options.parser` to `typescript` before it parses, so the `estree` printer and range formatting act as for the parser `typescript`. This is not a documented contract of Prettier, as F6 says of the printer.
+- **D8, closed.** The entry file is `src/prettier-plugin.ts`, not `src/index.ts`. `scripts/reqs-sync.ts` resolves a path of `docs/language-design.md` by its suffix, and a second `src/index.ts` made the reference of Rule 11.19 ambiguous.
+- **D9, closed.** Tests owed 8 and 9 run `compile()` and the language service on every `"use typeshade"` file under `examples/` and on every case. The files under `src/` are formatted and checked for idempotence and for equal decorator and comment counts only, to keep the test time down.
 
 ## What it owes downstream
 
