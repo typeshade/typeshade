@@ -1,4 +1,4 @@
-import type { Project, RawCompilerOptions } from 'typescript/sync';
+import type { API, ModuleResolutionSpec, Project, RawCompilerOptions } from 'typescript/sync';
 import { withOpenProject } from './open-project.js';
 
 export interface InMemoryFile {
@@ -11,7 +11,8 @@ export const ISOLATED_OPTIONS: RawCompilerOptions = { noLib: true, noResolve: tr
 export function withInMemoryProject<T>(
   files: readonly InMemoryFile[],
   compilerOptions: RawCompilerOptions,
-  use: (project: Project) => T,
+  use: (project: Project, api: API) => T,
+  resolutions?: ModuleResolutionSpec,
 ): T {
-  return withOpenProject({ files, compilerOptions, disk: 'unread' }, (project) => use(project));
+  return withOpenProject({ files, compilerOptions, disk: 'unread', resolutions }, use);
 }

@@ -1,4 +1,5 @@
 import type { Identifier, SourceFile, Statement } from 'typescript/ast';
+import type { Diagnostic } from 'typescript/sync';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 
 export interface ImportHooks {
@@ -47,9 +48,19 @@ export interface LinkRoot {
   readonly text: string;
 }
 
-export interface ProgramFile {
+export interface DiscoveredFile {
   readonly name: string;
   readonly sf: SourceFile;
+  readonly root: boolean;
+  readonly pkg: string | undefined;
+  readonly imports: DiscoveredFile[];
+}
+
+export interface ProgramFile {
+  readonly name: string;
+  readonly programName: string;
+  readonly sf: SourceFile;
+  readonly syntaxErrors: readonly Diagnostic[];
   readonly root: boolean;
   readonly pkg: string | undefined;
   readonly imports: ProgramFile[];
