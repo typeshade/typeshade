@@ -112,6 +112,7 @@ import { createCodegenRuntime, type CodegenRuntime } from './cpu-codegen-full-ru
 import { unboundBindings, zeroLit } from './cpu-codegen/zero-literal.js';
 import { alwaysReturns, returnsNothing } from './cpu-codegen/returns.js';
 import type { Helper } from './cpu-codegen/helper.js';
+import { isColumnElement } from './cpu-runtime/column-element.js';
 
 /** Sentinel: a per-fn body used an IR construct the codegen can't emit
  *  bit-identically. Caught by compileModuleJs → that fn falls back to the
@@ -1387,6 +1388,12 @@ function emitAssignExpr(target: Expr, valueStr: string, S: FnCtx): string {
       return `$.bindings[${q(target.name)}] = ${valueStr}`;
     const id = local ?? declareVar(target.name, S);
     return `${id} = ${valueStr}`;
+  }
+  if (isColumnElement(target)) {
+    const column = target.base;
+    const rows = column.base.type.rows;
+    const row = target.op === 'member' ? String(FIELD_IDX[target.field]) : emitExpr(target.idx, S);
+    return `${helper(S, 'setMatElement')}(${emitExpr(column.base, S)}, ${emitExpr(column.idx, S)}, ${rows}, ${row}, ${valueStr})`;
   }
   if (target.op === 'member') {
     const base = emitExpr(target.base, S);

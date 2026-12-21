@@ -65,6 +65,12 @@ export function setMatColumn(m: number[], j: number, rows: number, v: readonly n
   for (let r = 0; r < rows; r++) m[j * rows + r] = v[r]!;
 }
 
+export function setMatElement(m: number[], j: number, rows: number, i: number, v: number): void {
+  const column = matColumn(m, j, rows);
+  column[i] = v;
+  setMatColumn(m, j, rows, column);
+}
+
 export function matTransposeShaped(m: number[], cols: number, rows: number): number[] {
   const out = new Array<number>(cols * rows).fill(0);
   for (let c = 0; c < cols; c++)

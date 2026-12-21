@@ -52,6 +52,7 @@ import { NORMAL, type Signal } from './oracle/signal.js';
 import { fnWrites } from './passes/effects.js';
 import { consoleArgs, consoleTableRows, type ConsoleMethod, type ConsoleSink } from './console.js';
 import { dispatchCompute, type WorkgroupCount } from './debug/dispatch.js';
+import { columnElement, isColumnElement, type Place } from './cpu-runtime/column-element.js';
 
 // Preserve the historical `typeshade` oracle surface: the value-model
 // types + the builtin/stub name sets moved to cpu-runtime.ts (single authority),
@@ -396,6 +397,11 @@ function refOf(target: Expr, env: Map<string, CpuValue>, ctx: Ctx): Place {
     }
     throw new Error(`typeshade/cpu: unbound ${name}`);
   }
+  if (isColumnElement(target)) {
+    const column = refOf(target.base, env, ctx);
+    const row = target.op === 'member' ? fieldIndex(target.field) : evalExpr(target.idx, env, ctx);
+    return columnElement(column, row as number);
+  }
   if (target.op === 'member') {
     const base = evalExpr(target.base, env, ctx);
     const key: string | number = isArr(base) ? fieldIndex(target.field) : target.field;
@@ -448,9 +454,6 @@ function evalAtomic(
   return step.result;
 }
 
-/** A read-and-write handle on a place, resolved once ({@link refOf}). */
-type Place = { readonly get: () => CpuValue; readonly set: (v: CpuValue) => void };
-
 /** A call's value, having stored what each of the callee's `inout` parameters holds as it
  *  returned into the place passed there (`inoutReturn`, cpu-runtime.ts): a variable, or a field
  *  or an element through the handle `places` resolved before the call, so no index is
@@ -492,21 +495,8 @@ function setLValue(target: Expr, value: CpuValue, env: Map<string, CpuValue>, ct
     env.set(target.name, value);
     return;
   }
-  if (target.op === 'member') {
-    const base = evalExpr(target.base, env, ctx);
-    if (isArr(base)) base[fieldIndex(target.field)] = value as number;
-    else (base as Record<string, CpuValue>)[target.field] = value;
-    return;
-  }
-  if (target.op === 'index') {
-    const base = evalExpr(target.base, env, ctx) as CpuValue[];
-    const i = evalExpr(target.idx, env, ctx) as number;
-    // `m[j] = v` writes COLUMN j into the flat list — see setMatColumn.
-    if (target.base.type.kind === 'mat') {
-      setMatColumn(base as number[], i, target.base.type.rows, value as number[]);
-      return;
-    }
-    base[i] = value;
+  if (target.op === 'member' || target.op === 'index') {
+    refOf(target, env, ctx).set(value);
     return;
   }
   throw new Error(`typeshade/cpu: bad assignment target ${target.op}`);
