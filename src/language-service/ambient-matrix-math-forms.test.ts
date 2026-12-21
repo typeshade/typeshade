@@ -101,7 +101,7 @@ describe('the scalar casts', () => {
 
   it('declare f32 as a cast only, never as a math function', () => {
     expect(SHADE_DTS).not.toMatch(/declare function f32</);
-    expect(SHADE_DTS.match(/declare function f32\(x:/g)).toHaveLength(1);
+    expect(SHADE_DTS.match(/declare function f32\(value:/g)).toHaveLength(1);
   });
 
   it('declare no removed name as a free function', () => {

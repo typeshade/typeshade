@@ -49,7 +49,7 @@ declare function max<T extends Numeric>(xs: array<T>): T
 ${renderJSDoc(docOf(FUNCTION_DOCS, 'atan2'))}
 declare function atan<T extends Numeric>(y: T, x: T): T
 ${renderJSDoc(docOf(FUNCTION_DOCS, 'bool'))}
-declare function bool(x: number | bool): bool
+declare function bool(value: number | bool): bool
 ${renderJSDoc(docOf(CONSTANT_DOCS, 'discard'))}
 declare const discard: void
 
