@@ -1,7 +1,8 @@
 // Verifies: Rule 12.7
 
-import ts from 'typescript';
+import type { ExpressionStatement } from 'typescript/ast';
 import { describe, expect, it } from 'vitest';
+import { parseSourceFile } from '../compiler/ts/program/source-file.js';
 import type { CompileTsSourceResult } from '../compiler/ts/source-file.js';
 import { bothRefuse, bothTake } from '../testing/both-halves.js';
 import { loweredTypeAt } from './hover/call-types.js';
@@ -76,8 +77,8 @@ describe('away from a call a generic vector constructor writes its type argument
 
 describe('a span that the compiler typed twice has no type', () => {
   it('is left to the Checker route, not given the last type', () => {
-    const sourceFile = ts.createSourceFile('a.ts', 'dot(a, b)', ts.ScriptTarget.Latest, true);
-    const call = (sourceFile.statements[0] as ts.ExpressionStatement).expression;
+    const sourceFile = parseSourceFile('a.ts', 'dot(a, b)');
+    const call = (sourceFile.statements[0] as ExpressionStatement).expression;
     const f32 = { kind: 'scalar', scalar: 'f32' } as const;
     const i32 = { kind: 'scalar', scalar: 'i32' } as const;
     const at = (...types: (typeof f32 | typeof i32)[]): CompileTsSourceResult =>

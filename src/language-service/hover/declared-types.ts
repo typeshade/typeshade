@@ -1,8 +1,18 @@
-import ts from 'typescript';
+import type { Node, TypeNode } from 'typescript/ast';
+import { SyntaxKind } from 'typescript/ast';
+import {
+  isParenthesizedTypeNode,
+  isTypeAliasDeclaration,
+  isTypeParameterDeclaration,
+  isTypeReferenceNode,
+  isUnionTypeNode,
+} from 'typescript/ast/is';
+import { TypeFormatFlags, type Type, type TypeParameter } from 'typescript/sync';
+import { doubleQuoted } from '../quick-info/printed-text.js';
+import type { ProgramView } from '../session/program-view.js';
 import { spellShaderType } from './spell-type.js';
 
-const FORMAT =
-  ts.TypeFormatFlags.NoTruncation | ts.TypeFormatFlags.UseAliasDefinedOutsideCurrentScope;
+const FORMAT = TypeFormatFlags.NoTruncation | TypeFormatFlags.UseAliasDefinedOutsideCurrentScope;
 
 const SCALAR_SUFFIX = { '': 'f32', f: 'f32', i: 'i32', u: 'u32', b: 'bool' } as const;
 
@@ -95,41 +105,47 @@ export function tidyTypeText(text: string): string {
     .replace(/\bboolean\b/g, 'bool');
 }
 
-export function rawTypeText(checker: ts.TypeChecker, type: ts.Type, at?: ts.Node): string {
-  return checker.typeToString(type, at, FORMAT);
+export function rawTypeText(view: ProgramView, type: Type, at?: Node): string {
+  return doubleQuoted(view.checker.typeToString(type, at, FORMAT));
 }
 
-export function typeText(checker: ts.TypeChecker, type: ts.Type, at?: ts.Node): string {
-  return tidyTypeText(rawTypeText(checker, type, at));
+export function typeText(view: ProgramView, type: Type, at?: Node): string {
+  return tidyTypeText(rawTypeText(view, type, at));
 }
 
-function firstOfTypeNode(
-  checker: ts.TypeChecker,
-  node: ts.TypeNode,
-  depth = 0,
-): string | undefined {
+function firstOfTypeNode(view: ProgramView, node: TypeNode, depth = 0): string | undefined {
   if (depth > 4) return undefined;
-  if (ts.isParenthesizedTypeNode(node)) return firstOfTypeNode(checker, node.type, depth + 1);
-  if (ts.isUnionTypeNode(node)) return firstOfTypeNode(checker, node.types[0]!, depth + 1);
-  if (ts.isTypeReferenceNode(node) && node.typeArguments === undefined) {
-    const symbol = checker.getSymbolAtLocation(node.typeName);
-    const alias = symbol?.declarations?.find(ts.isTypeAliasDeclaration);
-    if (alias !== undefined && alias.typeParameters === undefined) {
-      return firstOfTypeNode(checker, alias.type, depth + 1);
+  if (isParenthesizedTypeNode(node)) return firstOfTypeNode(view, node.type, depth + 1);
+  if (isUnionTypeNode(node)) return firstOfTypeNode(view, node.types[0]!, depth + 1);
+  if (isTypeReferenceNode(node) && node.typeArguments === undefined) {
+    const symbol = view.checker.getSymbolAtLocation(node.typeName);
+    const alias = symbol?.declarations
+      .map((handle) => handle.resolve(view.project))
+      .find((d) => d !== undefined && isTypeAliasDeclaration(d));
+    if (
+      alias !== undefined &&
+      isTypeAliasDeclaration(alias) &&
+      alias.typeParameters === undefined
+    ) {
+      return firstOfTypeNode(view, alias.type, depth + 1);
     }
   }
-  return checker.typeToString(checker.getTypeFromTypeNode(node), undefined, FORMAT);
+  return rawTypeText(view, view.checker.getTypeFromTypeNode(node));
 }
 
-export function firstAdmittedText(
-  checker: ts.TypeChecker,
-  parameter: ts.TypeParameter,
-): string | undefined {
-  const declaration = parameter.symbol?.declarations?.find(ts.isTypeParameterDeclaration);
-  if (declaration?.default !== undefined) return firstOfTypeNode(checker, declaration.default);
+export function typeParameterDeclarationOf(view: ProgramView, parameter: Type) {
+  const declaration = parameter.getSymbol()?.declarations[0]?.resolve(view.project);
+  return declaration !== undefined && isTypeParameterDeclaration(declaration)
+    ? declaration
+    : undefined;
+}
+
+export function firstAdmittedText(view: ProgramView, parameter: TypeParameter): string | undefined {
+  const declaration = typeParameterDeclarationOf(view, parameter);
+  if (declaration?.defaultType !== undefined) return firstOfTypeNode(view, declaration.defaultType);
   if (declaration?.constraint === undefined) return undefined;
-  if (declaration.constraint.kind === ts.SyntaxKind.NumberKeyword) return undefined;
-  return firstOfTypeNode(checker, declaration.constraint);
+  if (declaration.constraint.kind === SyntaxKind.NumberKeyword) return undefined;
+  return firstOfTypeNode(view, declaration.constraint);
 }
 
 export function substituteTypeParameters(

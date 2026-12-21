@@ -122,7 +122,9 @@ export function createTypeshadeLanguageServiceWith(
         return entry === undefined ? [] : getDocumentSymbols(view, uri, entry.analysis);
       }),
     getSignatureHelp: (uri, position) =>
-      atPosition(uri, position, undefined, (view, offset) => getSignatureHelp(view, uri, offset)),
+      atPosition(uri, position, undefined, (view, offset) =>
+        getSignatureHelp(view, uri, offset, analyses.entryOf(uri)?.analysis),
+      ),
     prepareRename: (uri, position) =>
       atPosition(uri, position, undefined, (view, offset) => prepareRename(view, uri, offset)),
     rename: (uri, position, newName) =>

@@ -1,4 +1,7 @@
-import ts from 'typescript';
+import type { SignatureDeclaration, SourceFile } from 'typescript/ast';
+import { isIdentifier, isTypeReferenceNode, isUnionTypeNode } from 'typescript/ast/is';
+import { SymbolFlags, type Signature, type Type, type TypeParameter } from 'typescript/sync';
+import { doubleQuoted } from '../quick-info/printed-text.js';
 import type { CoreDefRow } from '../../core/builtins/coredef-types.js';
 import {
   admittedTypes,
@@ -9,12 +12,14 @@ import {
 import { parseRowType } from '../../core/builtins/row-types.js';
 import { voidT } from '../../core/ir/types.js';
 import { paramName } from '../builtin-signatures.js';
-import { AMBIENT_LIB_URI } from '../host.js';
+import type { ProgramView } from '../session/program-view.js';
+import { ambientDeclarationsOf } from './ambient-declarations.js';
 import {
   firstAdmittedText,
   substituteTypeParameters,
   rawTypeText,
   tidyTypeText,
+  typeParameterDeclarationOf,
 } from './declared-types.js';
 import { spellShaderType } from './spell-type.js';
 
@@ -36,7 +41,7 @@ export interface Form {
   readonly result: string;
   readonly admitted: readonly Admitted[];
   readonly row: CoreDefRow | undefined;
-  readonly signature: ts.Signature | undefined;
+  readonly signature: Signature | undefined;
 }
 
 const plain = (name: string, type: string): FormParameter => ({
@@ -72,31 +77,40 @@ function rowForm(
   };
 }
 
-function unionMembers(checker: ts.TypeChecker, parameter: ts.TypeParameter): readonly string[] {
-  const constraint = parameter.symbol?.declarations?.find(
-    ts.isTypeParameterDeclaration,
-  )?.constraint;
+function unionMembers(view: ProgramView, parameter: TypeParameter): readonly string[] {
+  const constraint = typeParameterDeclarationOf(view, parameter)?.constraint;
   const node =
-    constraint !== undefined && ts.isUnionTypeNode(constraint) ? constraint.types : undefined;
+    constraint !== undefined && isUnionTypeNode(constraint) ? constraint.types : undefined;
   return node === undefined
     ? []
     : node.map((n) =>
-        tidyTypeText(checker.typeToString(checker.getTypeFromTypeNode(n), undefined)),
+        tidyTypeText(doubleQuoted(view.checker.typeToString(view.checker.getTypeFromTypeNode(n)))),
       );
 }
 
-export function declaredForm(checker: ts.TypeChecker, name: string, signature: ts.Signature): Form {
-  const typeParameters = signature.getTypeParameters() ?? [];
+const namesBool = (declaration: SignatureDeclaration): boolean =>
+  declaration.parameters.some(
+    (p) =>
+      p.type !== undefined &&
+      isTypeReferenceNode(p.type) &&
+      isIdentifier(p.type.typeName) &&
+      p.type.typeName.text === 'bool',
+  );
+
+const typeParameterName = (p: TypeParameter): string => p.getSymbol()?.name ?? '';
+
+export function declaredForm(view: ProgramView, name: string, signature: Signature): Form {
+  const { checker } = view;
+  const typeParameters = signature.getTypeParameters();
   const replacements = new Map<string, string>();
-  const declaration = signature.getDeclaration();
-  const boolean =
-    /^vec[234]$/.test(name) && declaration.parameters.some((p) => p.type?.getText() === 'bool');
+  const declaration = signature.declaration?.resolve(view.project) as SignatureDeclaration;
+  const boolean = /^vec[234]$/.test(name) && namesBool(declaration);
   let written = name;
   for (const p of typeParameters) {
-    const first = firstAdmittedText(checker, p);
-    if (first !== undefined) replacements.set(p.symbol.name, first);
+    const first = firstAdmittedText(view, p);
+    if (first !== undefined) replacements.set(typeParameterName(p), first);
     else if (boolean) {
-      replacements.set(p.symbol.name, 'bool');
+      replacements.set(typeParameterName(p), 'bool');
       written = `${name}<bool>`;
     }
   }
@@ -106,18 +120,18 @@ export function declaredForm(checker: ts.TypeChecker, name: string, signature: t
       : /^vec[234]u$/.test(name)
         ? 'u32'
         : undefined;
-  const text = (type: ts.Type): string =>
+  const text = (type: Type): string =>
     tidyTypeText(
       substituteTypeParameters(
         element === undefined
-          ? rawTypeText(checker, type)
-          : rawTypeText(checker, type).replace(/\bnumber\b/g, element),
+          ? rawTypeText(view, type)
+          : rawTypeText(view, type).replace(/\bnumber\b/g, element),
         replacements,
       ),
     ).replace(/ \| undefined$/, '');
   return {
     name: written,
-    parameters: signature.parameters.map((symbol, i) => {
+    parameters: signature.getParameters().map((symbol, i) => {
       return {
         name: symbol.name,
         type: text(checker.getTypeOfSymbolAtLocation(symbol, declaration)),
@@ -127,7 +141,7 @@ export function declaredForm(checker: ts.TypeChecker, name: string, signature: t
     }),
     result: text(signature.getReturnType()),
     admitted: typeParameters
-      .map((p) => ({ parameter: p.symbol.name, types: unionMembers(checker, p) }))
+      .map((p) => ({ parameter: typeParameterName(p), types: unionMembers(view, p) }))
       .filter((a) => a.types.length > 0),
     row: undefined,
     signature,
@@ -141,16 +155,13 @@ export const formLine = (form: Form, prefix = 'function '): string =>
   `${prefix}${form.name}(${form.parameters.map(parameterText).join(', ')}): ${form.result}`;
 
 export function ambientSignatures(
-  checker: ts.TypeChecker,
-  sourceFile: ts.SourceFile,
+  view: ProgramView,
+  sourceFile: SourceFile,
   name: string,
-): readonly ts.Signature[] {
-  const symbol = checker.resolveName(name, sourceFile, ts.SymbolFlags.Value, false);
-  if (symbol === undefined) return [];
-  const ambient = (symbol.declarations ?? []).every(
-    (d) => d.getSourceFile().fileName === AMBIENT_LIB_URI,
-  );
-  return ambient ? checker.getTypeOfSymbolAtLocation(symbol, sourceFile).getCallSignatures() : [];
+): readonly Signature[] {
+  const symbol = view.checker.resolveName(name, SymbolFlags.Value, sourceFile, false);
+  if (symbol === undefined || ambientDeclarationsOf(view, symbol) === undefined) return [];
+  return view.checker.getTypeOfSymbolAtLocation(symbol, sourceFile).getCallSignatures();
 }
 
 const typesKey = (form: Form): string =>
@@ -166,7 +177,7 @@ function rowInstances(row: CoreDefRow): readonly Form[] {
   return binds.flatMap((bind) => rowForm(row, bind) ?? []);
 }
 
-const memo = new WeakMap<ts.TypeChecker, Map<string, readonly Form[]>>();
+const memo = new WeakMap<object, Map<string, readonly Form[]>>();
 
 function distinct(forms: readonly Form[]): readonly Form[] {
   const seen = new Set<string>();
@@ -179,22 +190,17 @@ function distinct(forms: readonly Form[]): readonly Form[] {
   });
 }
 
-export function formsOf(
-  checker: ts.TypeChecker,
-  sourceFile: ts.SourceFile,
-  name: string,
-): readonly Form[] {
+export function formsOf(view: ProgramView, sourceFile: SourceFile, name: string): readonly Form[] {
+  const { checker } = view;
   const memoised = memo.get(checker)?.get(name);
   if (memoised !== undefined) return memoised;
   const fromRows = supportedRows(name)
     .map((row) => rowForm(row))
     .filter((f) => f !== undefined);
-  const signatures = ambientSignatures(checker, sourceFile, name);
+  const signatures = ambientSignatures(view, sourceFile, name);
   const needed =
-    fromRows.length > 0
-      ? signatures.filter((s) => (s.getTypeParameters() ?? []).length === 0)
-      : signatures;
-  const declared = needed.map((s) => declaredForm(checker, name, s));
+    fromRows.length > 0 ? signatures.filter((s) => s.getTypeParameters().length === 0) : signatures;
+  const declared = needed.map((s) => declaredForm(view, name, s));
   const known = new Set(supportedRows(name).flatMap(rowInstances).map(typesKey));
   const added = declared.filter((f) => !known.has(typesKey(f)));
   const forms = distinct(fromRows.length > 0 ? [...fromRows, ...added] : declared);

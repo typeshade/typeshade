@@ -1,8 +1,10 @@
-import ts from 'typescript';
+import type { SourceFile } from 'typescript/ast';
+import type { Signature } from 'typescript/sync';
+import type { ProgramView } from '../session/program-view.js';
 import type { CallTarget } from './call-line.js';
 import { ambientSignatures, type Form } from './forms.js';
 import type { HoverTag } from './name-model.js';
-import { documentationOf, tagsOf } from './tags-of.js';
+import { documentationOfDeclaration, tagsOfDeclaration } from './tags-of.js';
 
 export interface FormDocs {
   readonly documentation: string;
@@ -10,35 +12,40 @@ export interface FormDocs {
 }
 
 function declarationOf(
-  checker: ts.TypeChecker,
-  sourceFile: ts.SourceFile,
+  view: ProgramView,
+  sourceFile: SourceFile,
   target: CallTarget,
   form: Form,
-): ts.Signature | undefined {
+): Signature | undefined {
   if (form.signature !== undefined) return form.signature;
-  const all = ambientSignatures(checker, sourceFile, target.name);
+  const all = ambientSignatures(view, sourceFile, target.name);
   const names = form.parameters.map((p) => p.name).join(',');
   return (
-    all.find((s) => s.parameters.map((p) => p.name).join(',') === names) ??
-    all.find((s) => s.parameters.length === form.parameters.length) ??
+    all.find(
+      (s) =>
+        s
+          .getParameters()
+          .map((p) => p.name)
+          .join(',') === names,
+    ) ??
+    all.find((s) => s.getParameters().length === form.parameters.length) ??
     all[0]
   );
 }
 
 export function docsOfForm(
-  checker: ts.TypeChecker,
-  sourceFile: ts.SourceFile,
+  view: ProgramView,
+  sourceFile: SourceFile,
   target: CallTarget,
   form: Form,
-  resolved?: ts.Signature,
+  resolved?: Signature,
 ): FormDocs {
   const signature =
-    resolved?.declaration === undefined
-      ? declarationOf(checker, sourceFile, target, form)
-      : resolved;
-  if (signature === undefined) return { documentation: '', tags: [] };
+    resolved?.declaration === undefined ? declarationOf(view, sourceFile, target, form) : resolved;
+  const declaration = signature?.declaration?.resolve(view.project);
+  if (declaration === undefined) return { documentation: '', tags: [] };
   return {
-    documentation: documentationOf(signature.getDocumentationComment(checker)),
-    tags: tagsOf(signature.getJsDocTags()),
+    documentation: documentationOfDeclaration(declaration),
+    tags: tagsOfDeclaration(declaration),
   };
 }

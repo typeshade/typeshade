@@ -8,7 +8,7 @@ import {
 } from 'typescript/ast/is';
 import { isBuiltinTypeLiteral } from '../../compiler/ts/attribute-types.js';
 import { WGSL_BUILTIN_NAMES } from '../ambient.js';
-import { BUILTIN_DOCS } from '../docs.js';
+import { builtinValueDetails } from './builtin-details.js';
 import { stageOf } from '../navigation/entry-stage.js';
 import { nodeAtPosition } from '../positions.js';
 import type { TypeshadeCompletionItem } from '../types.js';
@@ -59,13 +59,7 @@ export function isBuiltinIdLiteral(literal: Node): boolean {
 }
 
 function builtinItem(name: string): TypeshadeCompletionItem {
-  const documentation = BUILTIN_DOCS[name];
-  return {
-    label: name,
-    kind: 'builtin',
-    detail: 'WGSL builtin',
-    ...(documentation === undefined ? {} : { documentation }),
-  };
+  return { label: name, kind: 'builtin', ...builtinValueDetails(name) };
 }
 
 export function builtinIdCompletions(
