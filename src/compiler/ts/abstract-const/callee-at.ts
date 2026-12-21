@@ -4,6 +4,7 @@ import { declaredAt } from './declaration-of.js';
 export function calleeAt(
   name: string,
   at: ts.Node,
+  before = at.pos,
 ): ts.FunctionDeclaration | ts.ArrowFunction | ts.FunctionExpression | undefined {
   for (let scope = at.parent as ts.Node | undefined; scope !== undefined; scope = scope.parent) {
     if (ts.isBlock(scope) || ts.isSourceFile(scope)) {
@@ -11,7 +12,7 @@ export function calleeAt(
         if (ts.isFunctionDeclaration(st) && st.name?.text === name) return st;
       }
     }
-    const d = declaredAt(scope, name, at.pos);
+    const d = declaredAt(scope, name, before);
     if (d !== undefined) {
       return d !== 'pattern' &&
         ts.isVariableDeclaration(d) &&

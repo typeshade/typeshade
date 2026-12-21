@@ -114,7 +114,7 @@ function callSitesOf(
   sourceFile: ts.SourceFile,
 ): CallSites {
   const inside = callable.body ?? callable;
-  if (calleeAt(name.text, inside) !== callable) return 'escapes';
+  if (calleeAt(name.text, inside, Infinity) !== callable) return 'escapes';
   const calls: ts.CallExpression[] = [];
   let callback = false;
   for (const id of identifiersNamed(sourceFile, name.text)) {
@@ -122,7 +122,7 @@ function callSitesOf(
     const parent = id.parent;
     if (ts.isExportSpecifier(parent) || ts.isExportAssignment(parent)) continue;
     if (namesAnother(id)) continue;
-    if (calleeAt(name.text, id) !== callable) continue;
+    if (calleeAt(name.text, id, Infinity) !== callable) continue;
     const up = skipParenUp(id);
     const call = up.parent;
     if (

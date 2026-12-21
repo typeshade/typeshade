@@ -63,6 +63,17 @@ describe('issue 2384: an untyped parameter carries the origin of its arguments (
     );
   });
 
+  it.each([
+    ['a const arrow', 'const g = (x) => f32(x);'],
+    ['a function expression', 'const g = function (x) { return f32(x); };'],
+  ])('reads %s called from a function written above it in both halves', (_name, g) => {
+    bothRefuse(
+      program(`function h(): f32 { return g(3000000000 | 0); }\n${g}`, 'let acc = h();'),
+      'TS8003',
+      WRAPS('x', 'i32(x)'),
+    );
+  });
+
   it('refuses an untyped method parameter in a file that holds the constant in both halves', () => {
     bothRefuse(
       program(
