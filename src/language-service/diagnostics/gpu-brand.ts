@@ -6,8 +6,10 @@ import {
   isPostfixUnaryExpression,
   isPrefixUnaryExpression,
 } from 'typescript/ast/is';
+import { isIntersectionType, isUnionType } from 'typescript/sync';
 import type { Diagnostic, Type } from 'typescript/sync';
 import { nodeAtPosition } from '../positions.js';
+import { spanOfCheckerDiagnostic } from './spans.js';
 import { ERASING_OPERATORS, ERASING_UNARY_OPERATORS } from '../projection.js';
 import { BOOLEAN_BITWISE_OPERATORS, GPU_BRAND_TAG_NAMES } from './gpu-tables.js';
 import type { DiagnosticSpan, DiagnosticFilterContext } from './types.js';
@@ -19,9 +21,9 @@ import {
 } from './gpu-shape.js';
 
 export function isGpuBrandedType(type: Type): boolean {
-  if (type.isUnionOrIntersection()) return type.types.some(isGpuBrandedType);
+  if (isUnionType(type) || isIntersectionType(type)) return type.getTypes().some(isGpuBrandedType);
   return type.getProperties().some((property) => {
-    const tag = UNIQUE_SYMBOL_PROPERTY.exec(property.getName())?.[1];
+    const tag = UNIQUE_SYMBOL_PROPERTY.exec(property.name)?.[1];
     return tag !== undefined && GPU_BRAND_TAG_NAMES.has(tag);
   });
 }
@@ -35,7 +37,7 @@ export function binaryExpressionAt(
   context: DiagnosticFilterContext,
   diagnostic: DiagnosticSpan,
 ): BinaryExpression | undefined {
-  let node: Node | undefined = nodeAtPosition(context.sourceFile, diagnostic.start ?? 0);
+  let node: Node | undefined = nodeAtPosition(context.sourceFile, diagnostic.start);
   while (node !== undefined) {
     if (isBinaryExpression(node)) return node;
     node = node.parent;
@@ -47,8 +49,8 @@ export function binaryExpressionSpanning(
   context: DiagnosticFilterContext,
   diagnostic: DiagnosticSpan,
 ): BinaryExpression | undefined {
-  const pos = diagnostic.start ?? 0;
-  const end = pos + (diagnostic.length ?? 0);
+  const pos = diagnostic.start;
+  const end = pos + diagnostic.length;
   let node: Node | undefined = nodeAtPosition(context.sourceFile, pos);
   while (node !== undefined) {
     if (isBinaryExpression(node) && node.getStart() === pos && node.getEnd() === end) return node;
@@ -67,9 +69,9 @@ export function isGpuLeftOperand(
   context: DiagnosticFilterContext,
   diagnostic: Diagnostic,
 ): boolean {
-  const binary = binaryExpressionAt(context, diagnostic);
+  const binary = binaryExpressionAt(context, spanOfCheckerDiagnostic(diagnostic));
   if (binary === undefined) return false;
-  const pos = diagnostic.start ?? 0;
+  const pos = diagnostic.pos;
   if (pos < binary.left.getStart() || pos >= binary.operatorToken.getStart()) return false;
   return isGpuValue(context, binary.left);
 }
@@ -78,9 +80,9 @@ export function isGpuRightOperand(
   context: DiagnosticFilterContext,
   diagnostic: Diagnostic,
 ): boolean {
-  const binary = binaryExpressionAt(context, diagnostic);
+  const binary = binaryExpressionAt(context, spanOfCheckerDiagnostic(diagnostic));
   if (binary === undefined) return false;
-  const pos = diagnostic.start ?? 0;
+  const pos = diagnostic.pos;
   if (pos < binary.right.getStart() || pos >= binary.right.getEnd()) return false;
   return isGpuValue(context, binary.right);
 }
@@ -89,7 +91,7 @@ export function isGpuBinaryOperand(
   context: DiagnosticFilterContext,
   diagnostic: Diagnostic,
 ): boolean {
-  const binary = binaryExpressionSpanning(context, diagnostic);
+  const binary = binaryExpressionSpanning(context, spanOfCheckerDiagnostic(diagnostic));
   if (binary === undefined) return false;
   const result = ERASING_OPERATORS.get(binary.operatorToken.kind);
   if (result === 'bool') return hasOneGpuShape(context, binary.left, binary.right);
@@ -101,7 +103,7 @@ export function isGpuMaskOperation(
   context: DiagnosticFilterContext,
   diagnostic: Diagnostic,
 ): boolean {
-  const binary = binaryExpressionSpanning(context, diagnostic);
+  const binary = binaryExpressionSpanning(context, spanOfCheckerDiagnostic(diagnostic));
   if (binary === undefined || !BOOLEAN_BITWISE_OPERATORS.has(binary.operatorToken.kind)) {
     return false;
   }

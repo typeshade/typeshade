@@ -26,12 +26,13 @@ import {
   isSourceFile,
   isTypeReferenceNode,
 } from 'typescript/ast/is';
-import { SymbolFlags, TypeFlags } from 'typescript/sync';
+import { isUnionType, SymbolFlags, TypeFlags } from 'typescript/sync';
 import type { Checker, Diagnostic } from 'typescript/sync';
 import { isImplicitParameter } from '../../compiler/ts/implicit-parameters.js';
 import { isRemovedCall } from '../../compiler/ts/removed-names.js';
 import { QUALIFIER_DECORATORS } from '../../compiler/ts/decorated-form.js';
 import { nodeAtPosition } from '../positions.js';
+import { spanOfCheckerDiagnostic } from './spans.js';
 import type { DiagnosticFilterContext } from './types.js';
 import { isLostBrandObject } from './erased-value.js';
 import { argumentAt, assignedExpressionAt, unwrapped } from './call-sites.js';
@@ -49,7 +50,7 @@ function decoratorAt(
   context: DiagnosticFilterContext,
   diagnostic: Diagnostic,
 ): Decorator | undefined {
-  let node: Node | undefined = nodeAtPosition(context.sourceFile, diagnostic.start ?? 0);
+  let node: Node | undefined = nodeAtPosition(context.sourceFile, diagnostic.pos);
   while (node !== undefined && !isDecorator(node)) node = node.parent;
   return node;
 }
@@ -89,7 +90,7 @@ export function isQualifierOnModuleFunction(
   context: DiagnosticFilterContext,
   diagnostic: Diagnostic,
 ): boolean {
-  let node: Node | undefined = nodeAtPosition(context.sourceFile, diagnostic.start ?? 0);
+  let node: Node | undefined = nodeAtPosition(context.sourceFile, diagnostic.pos);
   while (node !== undefined && !isDecorator(node)) node = node.parent;
   if (node === undefined || !isIdentifier(node.expression)) return false;
   if (!QUALIFIER_DECORATORS.has(node.expression.text)) return false;
@@ -106,7 +107,7 @@ export function isArraySizeValueTypeArgument(
   context: DiagnosticFilterContext,
   diagnostic: Diagnostic,
 ): boolean {
-  let node: Node | undefined = nodeAtPosition(context.sourceFile, diagnostic.start ?? 0);
+  let node: Node | undefined = nodeAtPosition(context.sourceFile, diagnostic.pos);
   while (node !== undefined && !isIdentifier(node)) node = node.parent;
   if (node === undefined || !isTypeReferenceNode(node.parent) || node.parent.typeName !== node) {
     return false;
@@ -129,11 +130,11 @@ function literalLacksOnlyMethods(
   const target = checker.getContextualType(literal);
   if (target === undefined) return undefined;
   const given = new Set(
-    checker.getPropertiesOfType(checker.getTypeAtLocation(literal)).map((p) => p.getName()),
+    checker.getPropertiesOfType(checker.getTypeAtLocation(literal)).map((p) => p.name),
   );
   const missing = checker
     .getPropertiesOfType(target)
-    .filter((p) => !given.has(p.getName()) && (p.flags & SymbolFlags.Optional) === 0);
+    .filter((p) => !given.has(p.name) && (p.flags & SymbolFlags.Optional) === 0);
   return missing.length > 0 &&
     missing.every((p) => (p.flags & (SymbolFlags.Method | SymbolFlags.Accessor)) !== 0)
     ? literal
@@ -146,7 +147,7 @@ export function isFieldLiteralOfClass(
 ): boolean {
   const checker = context.checker;
   if (checker === undefined || !MISSING_MEMBERS_CODES.has(diagnostic.code)) return false;
-  const value = assignedExpressionAt(context, diagnostic);
+  const value = assignedExpressionAt(context, spanOfCheckerDiagnostic(diagnostic));
   return value !== undefined && literalLacksOnlyMethods(checker, value) !== undefined;
 }
 
@@ -155,13 +156,13 @@ export function isFieldLiteralArgumentOfClass(
   diagnostic: Diagnostic,
 ): boolean {
   const checker = context.checker;
-  const argument = argumentAt(context, diagnostic)?.argument;
+  const argument = argumentAt(context, spanOfCheckerDiagnostic(diagnostic))?.argument;
   if (checker === undefined || argument === undefined) return false;
   const literal = literalLacksOnlyMethods(checker, argument);
   const target = literal === undefined ? undefined : checker.getContextualType(literal);
   if (literal === undefined || target === undefined) return false;
   return checker.getPropertiesOfType(checker.getTypeAtLocation(literal)).every((given) => {
-    const declared = target.getProperty(given.getName());
+    const declared = target.getProperty(given.name);
     return (
       declared !== undefined &&
       checker.isTypeAssignableTo(
@@ -176,7 +177,7 @@ export function isRemovedCallCallbackParameter(
   context: DiagnosticFilterContext,
   diagnostic: Diagnostic,
 ): boolean {
-  const name = nodeAtPosition(context.sourceFile, diagnostic.start ?? 0);
+  const name = nodeAtPosition(context.sourceFile, diagnostic.pos);
   const parameter = name.parent;
   if (parameter === undefined || !isParameterDeclaration(parameter) || parameter.name !== name)
     return false;
@@ -196,7 +197,7 @@ export function isPhonyAssignmentTarget(
   context: DiagnosticFilterContext,
   diagnostic: Diagnostic,
 ): boolean {
-  const target = nodeAtPosition(context.sourceFile, diagnostic.start ?? 0);
+  const target = nodeAtPosition(context.sourceFile, diagnostic.pos);
   if (!isIdentifier(target) || target.text !== '_') return false;
   const assignment = target.parent;
   if (
@@ -228,7 +229,7 @@ export function isLostBrandMember(
   context: DiagnosticFilterContext,
   diagnostic: Diagnostic,
 ): boolean {
-  const pos = diagnostic.start ?? 0;
+  const pos = diagnostic.pos;
   let node: Node | undefined = nodeAtPosition(context.sourceFile, pos);
   while (node !== undefined && !isPropertyAccessExpression(node)) node = node.parent;
   if (node === undefined || node.name.getStart(context.sourceFile) !== pos) return false;
@@ -239,7 +240,7 @@ export function isNullableImplicitReturn(
   context: DiagnosticFilterContext,
   diagnostic: Diagnostic,
 ): boolean {
-  let node: Node | undefined = nodeAtPosition(context.sourceFile, diagnostic.start ?? 0);
+  let node: Node | undefined = nodeAtPosition(context.sourceFile, diagnostic.pos);
   if (diagnostic.code === 2322) {
     while (node !== undefined && !isReturnStatement(node) && !isFunctionLike(node))
       node = node.parent;
@@ -258,9 +259,9 @@ export function isNullableImplicitReturn(
   if (signature === undefined) return false;
   const result = context.checker.getReturnTypeOfSignature(signature);
   return (
-    result.isUnion() &&
-    result.types.some((t) => (t.flags & TypeFlags.Null) !== 0) &&
-    result.types.some((t) => (t.flags & (TypeFlags.Null | TypeFlags.Undefined)) === 0)
+    isUnionType(result) &&
+    result.getTypes().some((t) => (t.flags & TypeFlags.Null) !== 0) &&
+    result.getTypes().some((t) => (t.flags & (TypeFlags.Null | TypeFlags.Undefined)) === 0)
   );
 }
 
@@ -268,7 +269,7 @@ export function isUnannotatedParameter(
   context: DiagnosticFilterContext,
   diagnostic: Diagnostic,
 ): boolean {
-  const node = nodeAtPosition(context.sourceFile, diagnostic.start ?? 0);
+  const node = nodeAtPosition(context.sourceFile, diagnostic.pos);
   return (
     node !== undefined &&
     node.parent !== undefined &&

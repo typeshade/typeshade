@@ -26,6 +26,7 @@ import {
   type ArgumentPosition,
 } from './call-sites.js';
 import { nodeAtPosition } from '../positions.js';
+import { spanOfCheckerDiagnostic } from './spans.js';
 
 function isDefaultOfUncheckedFunction(value: Expression): boolean {
   let at: Node = value;
@@ -57,7 +58,7 @@ export function isGpuArithmeticAssignment(
 ): boolean {
   const checker = context.checker;
   if (checker === undefined) return false;
-  const value = assignedExpressionAt(context, diagnostic);
+  const value = assignedExpressionAt(context, spanOfCheckerDiagnostic(diagnostic));
   if (value === undefined) return false;
   const target = checker.getContextualType(value);
   if (target === undefined) return false;
@@ -94,7 +95,7 @@ function isGpuValue(context: DiagnosticFilterContext, value: Expression): boolea
 }
 
 function isRestParameter(symbol: Symbol): boolean {
-  const declaration = symbol.valueDeclaration;
+  const declaration = symbol.valueDeclaration?.resolve();
   return (
     declaration !== undefined &&
     isParameterDeclaration(declaration) &&
@@ -144,7 +145,7 @@ function inferredParameterOf(
   position: ArgumentPosition,
   signature: Signature,
 ): Type | undefined {
-  const declaration = signature.getDeclaration() as SignatureDeclaration | undefined;
+  const declaration = signature.declaration?.resolve() as SignatureDeclaration | undefined;
   if (declaration === undefined) return undefined;
   const parameters = declaration.parameters;
   const last = parameters[parameters.length - 1];
@@ -215,7 +216,7 @@ export function isGpuArithmeticArgument(
 ): boolean {
   const checker = context.checker;
   if (checker === undefined) return false;
-  const position = argumentAt(context, diagnostic);
+  const position = argumentAt(context, spanOfCheckerDiagnostic(diagnostic));
   if (position === undefined) return false;
   const resolved = checker.getResolvedSignature(position.call);
   if (
@@ -287,8 +288,8 @@ export function isGpuArithmeticOverloadCall(
 ): boolean {
   const checker = context.checker;
   if (checker === undefined) return false;
-  const position = argumentAt(context, diagnostic);
-  const call = position?.call ?? calleeCallAt(context, diagnostic);
+  const position = argumentAt(context, spanOfCheckerDiagnostic(diagnostic));
+  const call = position?.call ?? calleeCallAt(context, spanOfCheckerDiagnostic(diagnostic));
   if (call === undefined) return false;
   if (!call.arguments.some((argument) => hasGpuArithmetic(context, argument))) return false;
   return checker
@@ -307,8 +308,8 @@ function listElementAt(
   diagnostic: Diagnostic,
   context: DiagnosticFilterContext,
 ): Expression | undefined {
-  const start = diagnostic.start ?? 0;
-  const end = start + (diagnostic.length ?? 0);
+  const { start, length } = spanOfCheckerDiagnostic(diagnostic);
+  const end = start + length;
   let node: Node | undefined = nodeAtPosition(context.sourceFile, start);
   while (node !== undefined) {
     const parent: Node | undefined = node.parent;

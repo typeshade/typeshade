@@ -10,7 +10,7 @@ import type { LanguageService } from 'typescript/sync';
 import type { CompileTsSourceResult } from '../compiler/ts/source-file.js';
 import { WGSL_BUILTIN_NAMES } from './ambient.js';
 import { TYPE_DOCS } from './docs.js';
-import { stageOf } from './navigation.js';
+import { stageOf } from './navigation/entry-stage.js';
 import { isBuiltinTypeLiteral } from '../compiler/ts/attribute-types.js';
 import { offsetAt, positionAt } from './positions.js';
 import type {

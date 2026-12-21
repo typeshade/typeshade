@@ -419,8 +419,8 @@ The proposed rules, in short:
    principle 6) and is never required.
 3. Entry inputs and outputs keep the types of change 0111; no decorator on a parameter or a field
    (Rule 6.6). D3: the `!` on an entry I/O field and on a local an `out<T>` argument fills is no
-   longer written. The TypeShade program (`typeshadeCompilerOptions`,
-   `src/language-service/host.ts` lines 64-76; its script set at line 222) sets `strict: true`
+   longer written. The TypeShade program (`TYPESHADE_COMPILER_OPTIONS`,
+   `src/language-service/session/compiler-options.ts`) sets `strict: true`
    and no override today, and TS2564 is dropped only by the `usesDecoratedForm` filter
    (`src/language-service/diagnostics.ts` line 1156). This proposal's implementation will set
    `strictPropertyInitialization: false` there, since an entry I/O field is filled by the stage

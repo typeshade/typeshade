@@ -1,5 +1,6 @@
 import type { SourceFile } from 'typescript/ast';
 import type { Checker, Diagnostic } from 'typescript/sync';
+import type { TypeshadeTextSpan } from '../types.js';
 
 export interface DiagnosticFilterRule {
   readonly code: number;
@@ -7,7 +8,7 @@ export interface DiagnosticFilterRule {
   readonly when: (context: DiagnosticFilterContext, diagnostic: Diagnostic) => boolean;
 }
 
-export type DiagnosticSpan = Pick<Diagnostic, 'start' | 'length'>;
+export type DiagnosticSpan = TypeshadeTextSpan;
 
 export interface DiagnosticFilterContext {
   readonly sourceFile: SourceFile;

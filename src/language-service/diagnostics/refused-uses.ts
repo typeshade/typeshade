@@ -182,7 +182,7 @@ export function repeatsRefusal(
   if (diagnostic.code === 2454 && context.checker !== undefined) {
     const name = nodeAtPosition(context.sourceFile, diagnostic.span.start);
     const declaration = isIdentifier(name)
-      ? context.checker.getSymbolAtLocation(name)?.valueDeclaration
+      ? context.checker.getSymbolAtLocation(name)?.valueDeclaration?.resolve()
       : undefined;
     if (declaration === undefined || !isVariableDeclaration(declaration)) return false;
     const statement = declaration.parent.parent;
@@ -253,7 +253,7 @@ export function repeatsStrictModeRefusal(
       found =
         within(span, region) &&
         symbol !== undefined &&
-        symbol.declarations === undefined &&
+        symbol.declarations.length === 0 &&
         (refused.has('arguments') ||
           compilerErrors.some(
             (e) =>

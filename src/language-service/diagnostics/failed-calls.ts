@@ -43,7 +43,7 @@ export function initializerBehind(
   context: DiagnosticFilterContext,
   name: Identifier,
 ): Expression | undefined {
-  const declaration = context.checker?.getSymbolAtLocation(name)?.valueDeclaration;
+  const declaration = context.checker?.getSymbolAtLocation(name)?.valueDeclaration?.resolve();
   return declaration !== undefined &&
     isVariableDeclaration(declaration) &&
     declaration.type === undefined

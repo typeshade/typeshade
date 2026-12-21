@@ -15,7 +15,7 @@ export function repeatsRefusedListUses(
   if (context.checker === undefined) return false;
   const argument = nodeAtPosition(context.sourceFile, diagnostic.span.start);
   if (!isIdentifier(argument)) return false;
-  const declaration = context.checker.getSymbolAtLocation(argument)?.valueDeclaration;
+  const declaration = context.checker.getSymbolAtLocation(argument)?.valueDeclaration?.resolve();
   if (
     declaration === undefined ||
     !isVariableDeclaration(declaration) ||

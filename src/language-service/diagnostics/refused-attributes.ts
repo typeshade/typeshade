@@ -272,7 +272,9 @@ export function isAboutRefusedBuiltinValue(
     return node.forEachChild(readsRefused) === true;
   };
   const declares = (symbol: Symbol | undefined): boolean =>
-    symbol?.declarations?.some((d) => {
+    symbol?.declarations.some((handle) => {
+      const d = handle.resolve();
+      if (d === undefined) return false;
       if (refused.includes(d) || refusedElsewhere(d)) return true;
       if (!isVariableDeclaration(d) || d.initializer === undefined || seen.has(d)) return false;
       seen.add(d);

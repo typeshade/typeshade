@@ -8,6 +8,7 @@ import {
 import { TypeFlags } from 'typescript/sync';
 import type { Diagnostic } from 'typescript/sync';
 import { nodeAtPosition } from '../positions.js';
+import { spanOfCheckerDiagnostic } from './spans.js';
 import { binaryExpressionSpanning } from './gpu-brand.js';
 import {
   MATRIX_SHAPE_PREFIX,
@@ -26,7 +27,7 @@ export function isGpuComparisonOfOneShape(
   context: DiagnosticFilterContext,
   diagnostic: Diagnostic,
 ): boolean {
-  const binary = binaryExpressionSpanning(context, diagnostic);
+  const binary = binaryExpressionSpanning(context, spanOfCheckerDiagnostic(diagnostic));
   return (
     binary !== undefined &&
     SAME_VALUE_COMPARISONS.has(binary.operatorToken.kind) &&
@@ -38,7 +39,7 @@ function assertionAt(
   context: DiagnosticFilterContext,
   diagnostic: Diagnostic,
 ): AsExpression | SatisfiesExpression | undefined {
-  const pos = diagnostic.start ?? 0;
+  const pos = diagnostic.pos;
   let node: Node | undefined = nodeAtPosition(context.sourceFile, pos);
   while (node !== undefined) {
     if (
@@ -86,7 +87,7 @@ export function isLostBrandElement(
   diagnostic: Diagnostic,
 ): boolean {
   const checker = context.checker;
-  const pos = diagnostic.start ?? 0;
+  const pos = diagnostic.pos;
   let node: Node | undefined = nodeAtPosition(context.sourceFile, pos);
   while (node !== undefined && !isElementAccessExpression(node)) node = node.parent;
   if (checker === undefined || node === undefined || node.getStart(context.sourceFile) !== pos) {

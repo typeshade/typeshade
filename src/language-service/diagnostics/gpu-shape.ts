@@ -6,6 +6,7 @@ import {
   isPrefixUnaryExpression,
   isVariableDeclaration,
 } from 'typescript/ast/is';
+import { isUnionType } from 'typescript/sync';
 import type { Checker, Type } from 'typescript/sync';
 import { ERASING_OPERATORS, ERASING_UNARY_OPERATORS } from '../projection.js';
 import { GPU_BRAND_TAG_NAMES } from './gpu-tables.js';
@@ -25,13 +26,13 @@ export function erasedNameOf(
   name: Identifier,
   expanding: ReadonlySet<Node>,
 ): ErasedName | undefined {
-  const declaration = context.checker?.getSymbolAtLocation(name)?.valueDeclaration;
+  const declaration = context.checker?.getSymbolAtLocation(name)?.valueDeclaration?.resolve();
   if (
     declaration === undefined ||
     !isVariableDeclaration(declaration) ||
     declaration.type !== undefined ||
     declaration.initializer === undefined ||
-    declaration.getSourceFile() !== context.sourceFile ||
+    declaration.getSourceFile().fileName !== context.sourceFile.fileName ||
     expanding.has(declaration)
   ) {
     return undefined;
@@ -51,12 +52,12 @@ export function gpuShapeKeysOfType(
 ): ReadonlySet<string> {
   const keys = new Set<string>();
   const collect = (candidate: Type): void => {
-    if (candidate.isUnion()) {
-      for (const constituent of candidate.types) collect(constituent);
+    if (isUnionType(candidate)) {
+      for (const constituent of candidate.getTypes()) collect(constituent);
       return;
     }
     for (const property of candidate.getProperties()) {
-      const tag = UNIQUE_SYMBOL_PROPERTY.exec(property.getName())?.[1];
+      const tag = UNIQUE_SYMBOL_PROPERTY.exec(property.name)?.[1];
       if (tag === undefined || !GPU_BRAND_TAG_NAMES.has(tag)) continue;
       const brand = checker.getTypeOfSymbolAtLocation(property, location);
       keys.add(`${tag}:${checker.typeToString(brand)}`);

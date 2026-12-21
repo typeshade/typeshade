@@ -283,10 +283,10 @@ const TS_DIAGNOSTIC_FILTERS: readonly DiagnosticFilterRule[] = [
       'the literal and reports it as a parse error, an unknown name or, after `const u = 2u`, ' +
       'a second declarator named `u`.',
     when: (context, diagnostic) => {
-      const start = diagnostic.start ?? -1;
+      const start = diagnostic.pos;
       if (isNumericSuffixAt(context.sourceFile, start)) return true;
       if (code !== 2451 && code !== 7005) return false;
-      const name = context.sourceFile.text.slice(start, start + (diagnostic.length ?? 0));
+      const name = context.sourceFile.text.slice(start, diagnostic.end);
       return isNumericSuffixName(context.sourceFile, name);
     },
   })),

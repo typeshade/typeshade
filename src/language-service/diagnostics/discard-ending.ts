@@ -58,7 +58,7 @@ export function isDiscardEndedBody(
   context: DiagnosticFilterContext,
   diagnostic: Diagnostic,
 ): boolean {
-  let node: Node | undefined = nodeAtPosition(context.sourceFile, diagnostic.start ?? 0);
+  let node: Node | undefined = nodeAtPosition(context.sourceFile, diagnostic.pos);
   while (node !== undefined && !isFunctionLike(node)) node = node.parent;
   if (node === undefined || !('body' in node) || node.body === undefined) return false;
   if (!isBlock(node.body) || !holdsDiscard(node.body)) return false;

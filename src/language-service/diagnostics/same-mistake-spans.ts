@@ -2,6 +2,7 @@ import { NodeFlags, SyntaxKind } from 'typescript/ast';
 import type {
   ClassElement,
   ClassLikeDeclaration,
+  Declaration,
   ModifierLike,
   NewExpression,
   Node,
@@ -26,7 +27,9 @@ import {
   isVariableDeclaration,
   isVariableDeclarationList,
 } from 'typescript/ast/is';
-import type { Checker, Type, TypeReference } from 'typescript/sync';
+import { getNameOfDeclaration } from 'typescript/ast/utils';
+import { isClassOrInterfaceType, isIntersectionType, isTypeReference } from 'typescript/sync';
+import type { Checker, Type } from 'typescript/sync';
 import { attributeArgumentsOf, isAttributeType } from '../../compiler/ts/attribute-types.js';
 import { JS_ARRAY_METHODS } from '../../compiler/ts/lower/expression-prop/js-array-methods.js';
 import { TS_CODES } from '../../compiler/ts/codes.js';
@@ -52,14 +55,18 @@ function memberAt(
   }
   if (node === undefined) return undefined;
   const member = node;
-  const parts: readonly (Node | undefined)[] = [member, member.name, ...modifiersOf(member)];
+  const parts: readonly (Node | undefined)[] = [
+    member,
+    getNameOfDeclaration(member as Declaration),
+    ...modifiersOf(member),
+  ];
   return parts.some((p) => p?.getStart(context.sourceFile) === span.start) ? member : undefined;
 }
 
 function memberKey(member: ClassElement): string | undefined {
   const isStatic = modifiersOf(member).some((m) => m.kind === SyntaxKind.StaticKeyword);
   if (isConstructorDeclaration(member)) return 'constructor';
-  const name = member.name;
+  const name = getNameOfDeclaration(member as Declaration);
   if (name === undefined || !(isIdentifier(name) || isPrivateIdentifier(name))) {
     return undefined;
   }
@@ -77,13 +84,15 @@ function extendsClass(
   const reaches = (type: Type): boolean => {
     if (seen.has(type)) return false;
     seen.add(type);
-    if (type.isIntersection()) return type.types.some(reaches);
-    if (type.symbol?.declarations?.includes(base) === true) return true;
-    const target = (type as TypeReference).target ?? type;
-    return target.isClassOrInterface() && checker.getBaseTypes(target).some(reaches);
+    if (isIntersectionType(type)) return type.getTypes().some(reaches);
+    if (type.getSymbol()?.declarations.some((handle) => handle.resolve() === base) === true) {
+      return true;
+    }
+    const target = isTypeReference(type) ? type.getTarget() : type;
+    return isClassOrInterfaceType(target) && checker.getBaseTypes(target).some(reaches);
   };
   const type = checker.getTypeAtLocation(derived);
-  return type.isClassOrInterface() && checker.getBaseTypes(type).some(reaches);
+  return isClassOrInterfaceType(type) && checker.getBaseTypes(type).some(reaches);
 }
 
 function sameClassDeclaration(
@@ -352,7 +361,7 @@ function sameInvariantOptionMistake(
     isTypeLiteralNode(options) &&
     actual.start === diagnostic.span.start &&
     actual.length === diagnostic.span.length &&
-    options.members.some((member) => member.name?.getText(context.sourceFile) === 'invariant')
+    options.members.some((member) => getNameOfDeclaration(member as Declaration)?.getText(context.sourceFile) === 'invariant')
   );
 }
 

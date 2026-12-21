@@ -8,7 +8,9 @@ import {
   importHooksOf,
   type TypeshadeLanguageService,
 } from './service.js';
+import { parseSourceFile } from '../compiler/ts/program/source-file.js';
 import { resolveSpecifierFile } from '../compiler/ts/specifier.js';
+import { importSpecifiersOf } from './service/import-specifiers.js';
 import { isTypeshadeSource } from '../compiler/ts/source-file.js';
 import type { TypeshadeDiagnostic } from './types.js';
 
@@ -249,8 +251,8 @@ function importedDocuments(
   const out: CheckDocument[] = [];
   const seen = new Set([doc.uri]);
   const visit = (uri: string, text: string): void => {
-    for (const ref of ts.preProcessFile(text, true, false).importedFiles) {
-      const dep = resolveSpecifierFile(uri, ref.fileName, readDocument);
+    for (const specifier of importSpecifiersOf(parseSourceFile(uri, text))) {
+      const dep = resolveSpecifierFile(uri, specifier, readDocument);
       if (dep === undefined || seen.has(dep)) continue;
       seen.add(dep);
       const depText = readDocument(dep);

@@ -607,8 +607,7 @@ The list is from `src/__api__/surface.md` (Shapes), at `c0d330eac`. A member of 
 - `debug/watch.ts`: DebugWatchError
 - `language-service.ts`: TypeshadeCompletionItem TypeshadeDiagnostic TypeshadeLanguageServiceOptions
 - `language-service/check.ts`: CheckOptions
-- `language-service/host.ts`: TypeshadeLanguageServiceHost
-- `language-service/service/types.ts`: TypeshadeLanguageService
+- `language-service/service/types.ts`: TypeshadeLanguageService TypeshadeLanguageServiceHost
 - `language-service/types.ts`: TypeshadeCompletionItem TypeshadeDiagnostic TypeshadeDocumentSymbol TypeshadeSignatureHelp
 - `runtime/device/types.ts`: Device DeviceOptions
 - `runtime/host-types.ts`: bool f32 f64 i32 mat2 mat2x2 mat2x2f mat2x3 mat2x3f mat2x4 mat2x4f mat3 mat3x2 mat3x2f mat3x3 mat3x3f mat3x4 mat3x4f mat4 mat4x2 mat4x2f mat4x3 mat4x3f mat4x4 mat4x4f u32 vec2 vec2b vec2d vec2f vec2f64 vec2i vec2u vec3 vec3b vec3d vec3f vec3f64 vec3i vec3u vec4 vec4b vec4d vec4f vec4f64 vec4i vec4u

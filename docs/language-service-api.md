@@ -1172,10 +1172,11 @@ The ambient file, for either adapter (change 0143):
 Document versions, for either adapter:
 
 - `openDocument` and `updateDocument` take the adapter's version, and the service does not
-  rely on it: the script version TypeScript compares (`TypeshadeHost.getScriptVersion`) is
-  that version plus a store-wide revision that changes whenever the stored text changes, so a
-  text change under a repeated version, or under no version at all, is seen as a change by
-  TypeScript and by the caches of §8 alike. An unchanged text under a new version keeps its
+  rely on it: the version key of a document (`DocumentStore.versionKeyOf`,
+  `src/language-service/session/document-store.ts`) is that version plus a store-wide revision
+  that changes whenever the stored text changes, so a text change under a repeated version, or
+  under no version at all, reaches the TypeScript program as a changed file and the caches of
+  §8 alike. An unchanged text under a new version keeps its
   revision.
 - A file pulled in through `readDocument` gets a version of its own, `imported.<revision>`,
   which cannot collide with an adapter's version; opening that uri in the editor replaces the
@@ -1199,8 +1200,8 @@ Document versions, for either adapter:
   from the subpath.
 - How it invalidates: the entry is keyed by `dependencyKey(uri)`, the document's own script
   version followed by the version of every document it imports, transitively, each specifier
-  resolved through the host's own import rule (`TypeshadeHost.resolveImportUri`, the method
-  `resolveModuleNameLiterals` also uses) over every module reference in the file: the static
+  resolved through the host's own import rule (`Workspace.resolveImportUri`, the method that
+  also builds the program's module resolutions) over every module reference in the file: the static
   `import`/`export ... from` declarations, an `import("...")` type, a dynamic `import("...")`
   call and an `import x = require("...")`, the same references the TypeScript program
   resolves. A request whose key differs from the stored one recomputes; `openDocument`,
@@ -1208,7 +1209,7 @@ Document versions, for either adapter:
   or closing an imported document refreshes the importing document's diagnostics on its next
   request without that document being touched: an edited import carries a new revision (§7);
   a closed one is re-read through `readDocument` when the host has one, under a new revision
-  again, and otherwise drops to `getScriptVersion`'s `'0'`; each changes the key. An
+  again, and otherwise drops to the version key `'0'`; each changes the key. An
   unresolvable specifier contributes nothing to the key; TypeScript reports it from the
   importing file, whose version the key already carries. A package's `package.json` is read once
   until the store next changes, so a package installed while a document is open is found at the

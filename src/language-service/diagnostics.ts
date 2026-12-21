@@ -4,13 +4,14 @@ import type { DocumentAnalysis } from './service/types.js';
 import { SyntaxKind } from 'typescript/ast';
 import type { Node, SourceFile } from 'typescript/ast';
 import { isCallExpression } from 'typescript/ast/is';
-import type { Checker, Diagnostic, LanguageService } from 'typescript/sync';
+import type { Checker } from 'typescript/sync';
 import type { CompileTsSourceResult, TsCompilerDiagnostic } from '../compiler/ts/source-file.js';
 import { TS_CODES } from '../compiler/ts/codes.js';
 import { relatedSitesOf } from '../compiler/ts/diagnostic.js';
 import { refusedVars, refusedWhole } from '../compiler/ts/semantic.js';
-import { clampSpan, nodeAtPosition, rangeForSpan, spanForDiagnostic } from './positions.js';
+import { nodeAtPosition, rangeForSpan, spanForDiagnostic } from './positions.js';
 import type { TypeshadeDiagnostic, TypeshadeTextSpan } from './types.js';
+export { getTypeScriptDiagnostics } from './diagnostics/typescript-diagnostics.js';
 export {
   isGpuBrandedType,
   isGpuExpression,
@@ -23,10 +24,9 @@ import { foreignNameInRefusal } from './diagnostics/foreign-name.js';
 import { spanOfNode } from './diagnostics/spans.js';
 import { repeatsReadonlyWrite } from './diagnostics/readonly-write.js';
 import { repeatsRefusedListUses } from './diagnostics/refused-list.js';
-import { severityOfTs, severityOfTypeshade } from './diagnostics/severity.js';
+import { severityOfTypeshade } from './diagnostics/severity.js';
 import type { DiagnosticFilterContext } from './diagnostics/types.js';
 import { ruleCodeOf } from './diagnostics/rule-code.js';
-import { isFiltered } from './diagnostics/ts-filters.js';
 import { isKnockOn } from './diagnostics/failed-calls.js';
 import { sameMistakeSpans } from './diagnostics/same-mistake-spans.js';
 import { SAME_MISTAKE } from './diagnostics/same-mistake.js';
@@ -69,6 +69,7 @@ export {
 
 export function mergeDiagnostics(
   sourceFile: SourceFile,
+  fileName: string,
   typescript: readonly TypeshadeDiagnostic[],
   typeshade: readonly TypeshadeDiagnostic[],
   analysis: DocumentAnalysis | undefined,
@@ -91,7 +92,7 @@ export function mergeDiagnostics(
   const importedBuiltinRefusals = analysis.result.diagnostics.filter(
     (d) =>
       d.category === 'error' &&
-      d.fileName !== sourceFile.fileName &&
+      d.fileName !== fileName &&
       (d.code === TS_CODES.TYPE_MISMATCH || d.code === TS_CODES.BUILTIN_NAME),
   );
   const keptTypescript = typescript.filter((diagnostic) => {
@@ -150,47 +151,12 @@ function insideDynamicImport(context: DiagnosticFilterContext, span: TypeshadeTe
   return false;
 }
 
-function toTypeshadeDiagnostic(
-  uri: string,
-  sourceFile: SourceFile,
-  diagnostic: Diagnostic,
-): TypeshadeDiagnostic {
-  const span = clampSpan(sourceFile.text, diagnostic.start ?? 0, diagnostic.length ?? 0);
-  return {
-    uri,
-    span,
-    range: rangeForSpan(sourceFile.text, span),
-    severity: severityOfTs(diagnostic.category),
-    message: ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n'),
-    code: diagnostic.code,
-    source: 'typescript',
-  };
-}
-
-export function getTypeScriptDiagnostics(
-  languageService: LanguageService,
-  sourceFile: SourceFile,
-  uri: string,
-): TypeshadeDiagnostic[] {
-  const raw = [
-    ...languageService.getSyntacticDiagnostics(uri),
-    ...languageService.getSemanticDiagnostics(uri),
-  ];
-  const context: DiagnosticFilterContext = {
-    sourceFile,
-    checker: languageService.getProgram()?.getTypeChecker(),
-  };
-  return raw
-    .filter((d) => !isFiltered(context, d))
-    .map((d) => toTypeshadeDiagnostic(uri, sourceFile, d));
-}
-
 export function fromCompilerDiagnostic(
-  sourceFile: SourceFile,
+  text: string,
   uri: string,
   diagnostic: TsCompilerDiagnostic,
 ): TypeshadeDiagnostic {
-  const span = spanForDiagnostic(sourceFile.text, diagnostic);
+  const span = spanForDiagnostic(text, diagnostic);
   const related = relatedSitesOf(diagnostic).map((site) => ({
     location: {
       uri: site.fileName,
@@ -204,7 +170,7 @@ export function fromCompilerDiagnostic(
   return {
     uri,
     span,
-    range: rangeForSpan(sourceFile.text, span),
+    range: rangeForSpan(text, span),
     severity: severityOfTypeshade(diagnostic.category),
     message: diagnostic.message,
     code: diagnostic.code ?? 'TS8099',
@@ -217,7 +183,8 @@ const RELATED_SITE_MESSAGE = 'The place this diagnostic is about.';
 
 export function getTypeshadeDiagnostics(
   analysis: CompileTsSourceResult,
-  sourceFile: SourceFile,
+  text: string,
+  fileName: string,
   uri: string,
 ): TypeshadeDiagnostic[] {
   return (
@@ -230,7 +197,7 @@ export function getTypeshadeDiagnostics(
       // is shown on that file, as `tsc` shows it, and its offsets index that file's text. A
       // refusal that only this program makes about an imported declaration is located here,
       // at the use: the compiler reports it in the entry file (`compileLinked`, #1186).
-      .filter((d) => d.fileName === sourceFile.fileName)
-      .map((d) => fromCompilerDiagnostic(sourceFile, uri, d))
+      .filter((d) => d.fileName === fileName)
+      .map((d) => fromCompilerDiagnostic(text, uri, d))
   );
 }

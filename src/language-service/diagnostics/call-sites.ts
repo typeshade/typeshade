@@ -46,13 +46,13 @@ export function assignedExpressionAt(
   context: DiagnosticFilterContext,
   diagnostic: DiagnosticSpan,
 ): Expression | undefined {
-  const pos = diagnostic.start ?? 0;
+  const pos = diagnostic.start;
   let node: Node | undefined = nodeAtPosition(context.sourceFile, pos);
   while (node !== undefined) {
     if (isReturnStatement(node)) return node.expression;
     if (isArrowFunction(node) && !isBlock(node.body)) {
       const body = node.body;
-      return occupiesSpan(body, pos, pos + (diagnostic.length ?? 0)) ? body : undefined;
+      return occupiesSpan(body, pos, pos + diagnostic.length) ? body : undefined;
     }
     if (
       isVariableDeclaration(node) ||
@@ -83,8 +83,8 @@ export function argumentAt(
   context: DiagnosticFilterContext,
   diagnostic: DiagnosticSpan,
 ): ArgumentPosition | undefined {
-  const pos = diagnostic.start ?? 0;
-  const end = pos + (diagnostic.length ?? 0);
+  const pos = diagnostic.start;
+  const end = pos + diagnostic.length;
   let node: Node | undefined = nodeAtPosition(context.sourceFile, pos);
   while (node !== undefined) {
     const parent: Node | undefined = node.parent;
@@ -103,8 +103,8 @@ export function calleeCallAt(
   context: DiagnosticFilterContext,
   diagnostic: DiagnosticSpan,
 ): CallExpression | undefined {
-  const pos = diagnostic.start ?? 0;
-  const end = pos + (diagnostic.length ?? 0);
+  const pos = diagnostic.start;
+  const end = pos + diagnostic.length;
   let node: Node | undefined = nodeAtPosition(context.sourceFile, pos);
   while (node !== undefined) {
     if (node.getStart() === pos && node.getEnd() === end) {

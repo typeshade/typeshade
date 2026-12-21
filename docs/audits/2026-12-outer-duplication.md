@@ -1197,7 +1197,7 @@ BoolVec | Vec64Any | f64`); the select lowering of the compiler builds an `if`.
      of `src/compiler/ts/lower/array-methods/value-methods.ts:123`;
      `same-mistake-spans.ts:188` matches the text of `generic-structs.ts:208`. A change of the
      sentence breaks the filter with no type error. Only a test holds the two together.
-  6. `typeshadeCompilerOptions` of `src/language-service/host.ts:52-65` and `shaderOptions` of
+  6. `TYPESHADE_COMPILER_OPTIONS` of `src/language-service/session/compiler-options.ts` and `shaderOptions` of
      `src/cli/init.ts:189-198` are two copies of the author's `tsconfig` options.
   7. `src/language-service/check.ts:95` and `:113` state `severityOfTypeshade` of
      `diagnostics/severity.ts:17-19` again.

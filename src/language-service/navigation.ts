@@ -1,15 +1,11 @@
 import type {
-  Decorator,
-  FunctionDeclaration,
   Identifier,
-  ModifierLike,
   Node,
   SourceFile,
   Statement,
   TypeElement,
 } from 'typescript/ast';
 import {
-  canHaveDecorators,
   isArrowFunction,
   isCallExpression,
   isClassDeclaration,
@@ -30,7 +26,8 @@ import {
 import type { LanguageService, Program } from 'typescript/sync';
 import type { CompileTsSourceResult } from '../compiler/ts/source-file.js';
 import { isDirectiveStatement } from '../compiler/ts/directive-statement.js';
-import { AMBIENT_LIB_URI } from './host.js';
+import { stageOf } from './navigation/entry-stage.js';
+import { AMBIENT_LIB_URI } from './session/program-paths.js';
 import { nodeAtPosition, rangeForSpan } from './positions.js';
 import { WGSL_BUILTIN_NAMES } from './ambient.js';
 import type {
@@ -64,25 +61,6 @@ function isDecoratorOnFunctionDeclarationAt(sourceFile: SourceFile, offset: numb
     return false;
   };
   return onDecorator(offset) || (offset > 0 && onDecorator(offset - 1));
-}
-
-function decoratorsOf(node: Node): readonly Decorator[] {
-  if (canHaveDecorators(node)) return node.modifiers?.filter(isDecorator) ?? [];
-  const modifiers = (node as { modifiers?: readonly ModifierLike[] }).modifiers ?? [];
-  return modifiers.filter(isDecorator);
-}
-
-function decoratorTextsOf(node: Node, sourceFile: SourceFile): readonly string[] {
-  return decoratorsOf(node).map((d) => d.getText(sourceFile));
-}
-
-export function stageOf(node: FunctionDeclaration, sourceFile: SourceFile): string | undefined {
-  for (const text of decoratorTextsOf(node, sourceFile)) {
-    if (/^@vertex\b/.test(text)) return 'vertex';
-    if (/^@fragment\b/.test(text)) return 'fragment';
-    if (/^@compute\b/.test(text)) return 'compute';
-  }
-  return undefined;
 }
 
 function locationsFrom(
