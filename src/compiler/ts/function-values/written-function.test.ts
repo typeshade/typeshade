@@ -10,6 +10,8 @@ function c(): boolean { log = log * 10 + 3; return true; }
 class Box { k: f32; constructor(k: f32) { this.k = k; } m(a: f32): f32 { return a * this.k; } bump(a: f32): f32 { this.k = this.k + 1.; return a + this.k; } }
 function mk(): Box { log = log * 10 + 8; return new Box(3.); }
 function id(b: Box): Box { log = log * 10 + 1; return b; }
+class W { b: Box; constructor() { this.b = new Box(4.); } }
+function mkw(): W { log = log * 10 + 9; return new W(); }
 `;
 
 const program = (body: string): string =>
@@ -110,15 +112,48 @@ describe('a method read as a value evaluates its receiver once, where it is read
     );
   });
 
-  it('the WGSL holds the receiver in a cell, and calls mk once before the loop', () => {
+  it('a receiver read from a call with no write after it is held as a copy: mkw().b.m, id(o).m', () => {
+    runs(
+      `  const zs = xs.map(mkw().b.m);
+  return vec4(f32(log), zs[0], zs[1], zs[2]);`,
+      [9, 4, 8, 12],
+    );
+    runs(
+      `  const o = new Box(2.);
+  const ys = xs.map(id(o).m);
+  return vec4(f32(log), ys[0], ys[1], ys[2]);`,
+      [1, 2, 4, 6],
+    );
+  });
+
+  it('a method value made inside a callback is made once for each call of the callback', () => {
+    runs(
+      `  const ys = xs.map((x: f32): f32 => xs.map(mk().m)[0] + x);
+  return vec4(f32(log), ys[0], ys[1], ys[2]);`,
+      [888, 4, 5, 6],
+    );
+  });
+
+  it('the WGSL holds the receiver in the value, and calls mk once before the loop', () => {
     const { result } = bothTake(
       program(`  const ys = xs.map(mk().m);
   return vec4(f32(log), ys[0], ys[1], ys[2]);`),
     );
     expect(result.wgsl).toContain(
-      '  mk_into(&_seq0);\n  let _seq1 = cell_new_struct_Box(&_seq0);\n' +
-        '  var ys: array<f32, 3> = array_map_go_f(&xs, _fn_f32_f32_(0u, _seq1));',
+      '  mk_into(&_seq0);\n  var ys: array<f32, 3> = array_map_go_f(&xs, _fn_f32_f32_(0u, _seq0));',
     );
+    expect(result.wgsl).toContain('  out[0] = ((*xs)[0] * callback.c0.k);');
+  });
+
+  it('with a write to an object after it, the WGSL holds a new object in a cell', () => {
+    const { result } = bothTake(
+      program(`  const ys = xs.map(mk().m);
+  const o = new Box(1.);
+  o.k = 5.;
+  return vec4(f32(log), ys[0], ys[1], o.k);`),
+    );
+    expect(result.eval('fs', UV)).toEqual([8, 3, 6, 5]);
+    expect(result.wgsl).toContain('let _seq1 = cell_new_struct_Box(&_seq0);');
     expect(result.wgsl).toContain('cells_struct_Box[callback.c0].k');
   });
 });
