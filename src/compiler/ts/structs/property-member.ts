@@ -18,6 +18,7 @@ import { isIntegerLiteralTree } from '../lit-coerce.js';
 import { markOmittableField } from '../optional.js';
 import { recordDeclaration } from '../symbols.js';
 import { mapTsTypeToShaderType, writesRefusedType } from '../type-map.js';
+import { isGroupType } from '../bindings/group-type.js';
 import type { ClassBuild } from './class-build.js';
 import { classDiag, diag } from './diagnostics.js';
 import { twoBodies } from './class-wording.js';
@@ -109,7 +110,9 @@ function fieldTypeOf(
   const mapped =
     member.type && !projected
       ? (mapTsTypeToShaderType(member.type, sourceFile, diagnostics) ??
-        (writesRefusedType(member.type, sourceFile) || isUntypedBuiltin(member.type, sourceFile)
+        (writesRefusedType(member.type, sourceFile) ||
+        isGroupType(member.type) ||
+        isUntypedBuiltin(member.type, sourceFile)
           ? undefined
           : structT(writtenText(member.type))))
       : member.initializer !== undefined

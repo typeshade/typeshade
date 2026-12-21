@@ -1,7 +1,7 @@
 ---
 id: '0159'
 title: An author can write `number` and `boolean` as types; `number` reads as "inferred from its uses"
-status: accepted
+status: implemented
 rules:
   - '4.6'
 surface:
@@ -22,7 +22,7 @@ downstream:
 
 | Field                         | Record                                                                                                                                                                                                                                |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Proposal 0159, `status: accepted`. The front matter is the identity and lifecycle authority.                                                                                                                                          |
+| Identity and status           | Proposal 0159, `status: implemented`. The front matter is the identity and lifecycle authority.                                                                                                                                       |
 | Date and attribution          | 2026-12-02, UTC (the drafting date). A Claude Code agent drafted it. The direction is the owner's, relayed by the orchestrating session `session_017fz53SGjwDwHVKa9RHKiEm` (Owner's decisions). The owner has not yet read this text. |
 | Applicability / Effectivity   | `src/compiler/ts/` (the type reader that raises `TS8002` for `number` and `boolean`), `src/language-service/`, `docs/language-design.md` Rule 4.6, `docs/use-typeshade-surface.md` §28. No release version is assigned.               |
 | Review baseline               | `origin/main` at `db2979bf9bb9da4e1ac0148f04487e7ac79abf9d`. Every fact below was checked in a worktree of that commit.                                                                                                               |
@@ -164,7 +164,13 @@ Delivered by pull request #1905 at head `967e7c4a`. Each difference between the 
 
 ### Configuration and validation record
 
-This record does not yet apply. Delivery will require the implementing commits, the delivered configuration and the observed results of the functional and document checks.
+Implementation: pull requests #1905 (Rule 4.6 and surface §28, the type reader, the tests; merged 2026-12-02), #1929 (the parameter inference of an exported function, an entry point and a kernel function; closes deviations 1 and 2), #1930 (a method, a local function and the width of a literal argument; closes deviations 3 and 4) and #1946 (a defaulted parameter of a method and a local function; closes deviation 8). All four are on `main`. The status moved to `implemented` on `main` at `8e39fa236`, 2026-12-21.
+
+Disposition of the open row: deviation 5 (a recursive function's parameter) was staged on proposal 0163. Pull request #1937 delivers the call cycle of 0163. A probe of `bothHalves` at `8e39fa236` on 2026-12-21 took `function fact(n: number): f32 { return n <= 1 ? 1 : n * fact(n - 1); }` called with an `f32`, and the same function written for `i32`, with no diagnostic in either half. No test pins this form; the probe is the only evidence for it.
+
+Checks that ran on 2026-12-21, on `main` at `8e39fa236` (bun 1.4.4, vitest 5.0.5): `bunx vitest run --project shared` over `src/compiler/ts/number-types.test.ts`, `src/compiler/ts/honest-refusals.test.ts` and `src/compiler/ts/lower/function-caller-decided.test.ts`, with the files of proposal 0164 (5 files, 182 tests): all passed. The functional checks of the implementing pull requests are in those pull requests.
+
+Not delivered by this record: the site and the editor work (`What it owes downstream`) and the pins of the downstream repositories stay with their own records.
 
 ## What it owes downstream
 

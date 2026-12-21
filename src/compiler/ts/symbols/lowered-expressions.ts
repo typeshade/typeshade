@@ -1,4 +1,4 @@
-import type ts from 'typescript';
+import ts from 'typescript';
 import type { ShaderType } from '../../../core/ir/types.js';
 
 export interface LoweredExpression {
@@ -47,7 +47,7 @@ export function recordLoweredExpression(
   type: ShaderType,
 ): void {
   const table = loweredExpressions.get(sourceFile);
-  if (table === undefined) return;
+  if (table === undefined || (node.flags & ts.NodeFlags.Synthesized) !== 0) return;
   const start = node.getStart(sourceFile);
   const key = `${start}:${node.getEnd() - start}`;
   const seen = table.get(key);

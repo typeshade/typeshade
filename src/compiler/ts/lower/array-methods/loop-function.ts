@@ -24,6 +24,7 @@ export function loopFunction(
     readonly outName: string | undefined;
     readonly accName: string | undefined;
     readonly kernel?: boolean;
+    readonly through?: readonly { readonly name: string; readonly type: ShaderType }[];
   },
 ): FuncDecl {
   const elem = arrayType.elem;
@@ -44,7 +45,11 @@ export function loopFunction(
     op: 'call',
     type: f.ret,
     fn: f.name,
-    args: [...caps, ...passed.slice(0, own)],
+    args: [
+      ...caps,
+      ...passed.slice(0, own),
+      ...(o.through ?? []).map((t): Expr => ({ op: 'param', type: t.type, name: t.name })),
+    ],
     declRef: f,
   });
   const loop = (from: number, body: Stmt[]): Stmt => ({
