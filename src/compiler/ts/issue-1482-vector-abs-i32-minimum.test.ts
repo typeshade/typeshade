@@ -60,6 +60,21 @@ describe('the vector abs of a proven i32 minimum is refused with no edit (issue 
       `${H}const w = vec2<i32>(k, 1);\n  let z = w.x + 1;\n  return f32(abs(w).x) + f32(z);`,
       'w',
     ],
+    [
+      'a written minimum in the vector',
+      'return f32(abs(vec2<i32>(-2147483648, 1)).x);',
+      'vec2<i32>(-2147483648, 1)',
+    ],
+    [
+      'a const minimum in the vector',
+      'const m = -2147483648;\n  return f32(abs(vec2<i32>(m, 1)).x);',
+      'vec2<i32>(m, 1)',
+    ],
+    [
+      'a shifted minimum in the vector',
+      'let a = (1 << 31);\n  return f32(abs(vec2<i32>(a, 1)).x);',
+      'vec2<i32>(a, 1)',
+    ],
   ] as const)('refuses %s in both halves, where main accepted it', (_, body, subject) => {
     bothRefuse(program(body), 'TS8003', NO_EDIT(subject));
   });
@@ -92,6 +107,16 @@ describe('the vector abs of a proven i32 minimum is refused with no edit (issue 
         'a vector assigned again',
         `${H}let w = vec2<i32>(k, 1);\n  w = vec2<i32>(ii, 1);\n  return f32(abs(w).x);`,
         9,
+      ],
+      [
+        'components written by a destructuring',
+        `${H}let w = vec2<i32>(k, 1);\n  [w.x, w.y] = [ii, 1];\n  return f32(abs(w).x);`,
+        9,
+      ],
+      [
+        'a written value above the minimum',
+        'return f32(abs(vec2<i32>(-2147483647, 1)).x);',
+        2147483648,
       ],
     ];
     for (const [, body, value] of cases) expect(valuesAt(program(body))).toEqual(same(value));

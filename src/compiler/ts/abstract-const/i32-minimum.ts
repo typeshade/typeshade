@@ -18,7 +18,7 @@ const isTarget = (n: ts.Node, p: ts.Node): boolean =>
     p.operatorToken.kind === ts.SyntaxKind.EqualsToken) ||
   ((ts.isForOfStatement(p) || ts.isForInStatement(p)) && p.initializer === n);
 
-const writtenByPattern = (id: ts.Identifier): boolean => {
+const writtenByPattern = (id: ts.Node): boolean => {
   let n: ts.Node = id;
   for (let p = n.parent; p !== undefined; n = p, p = n.parent) {
     if (n !== id && isTarget(n, p)) return true;
@@ -116,7 +116,7 @@ const accessChainTop = (id: ts.Identifier): ts.Node => {
 const storesInto = (id: ts.Identifier): boolean => {
   const top = accessChainTop(id);
   const p = top.parent;
-  if (top !== id && isTarget(top, p)) return true;
+  if (top !== id && (isTarget(top, p) || writtenByPattern(top))) return true;
   if (
     (ts.isPrefixUnaryExpression(p) || ts.isPostfixUnaryExpression(p)) &&
     (p.operator === ts.SyntaxKind.PlusPlusToken || p.operator === ts.SyntaxKind.MinusMinusToken)
@@ -164,8 +164,7 @@ function provesVectorMinimum(e: ts.Expression, reads: MinimumReads, depth: numbe
   return (
     i32VectorConstructor(n, reads) &&
     n.arguments.some(
-      (a) =>
-        provesScalarMinimum(skipParenNodes(a), reads) || provesVectorMinimum(a, reads, depth + 1),
+      (a) => bitsOf(a, reads, 0, true) === MINIMUM || provesVectorMinimum(a, reads, depth + 1),
     )
   );
 }
