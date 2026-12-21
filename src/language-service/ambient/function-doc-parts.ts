@@ -2,6 +2,7 @@ import type { CoreDefRow } from '../../core/builtins/coredef-types.js';
 import { FUNCTION_DOCS } from '../docs.js';
 import { formKeyOf } from '../docs/form-texts/form-key.js';
 import { formTextOf } from '../docs/form-texts/index.js';
+import { specParameterNames, withSpecName } from '../docs/form-texts/spec-names.js';
 import type { FormText } from '../docs/form-texts/types.js';
 import { functionLinks } from './function-links.js';
 import type { DeclaredTypeParameter, FunctionSignature } from './declared-function.js';
@@ -52,7 +53,7 @@ export function functionDocParts(
     row,
   );
   const texts = formTextOf(key);
-  if (texts !== undefined) return fromFormText(signature, texts, named, remarks, form);
+  if (texts !== undefined) return fromFormText(signature, texts, named, remarks, form, row);
   const summary = named;
   return {
     summary,
@@ -77,7 +78,9 @@ function fromFormText(
   named: string,
   remarks: string | undefined,
   form: string,
+  row: CoreDefRow | undefined,
 ): TsDocParts {
+  const specNames = specParameterNames(row);
   if (texts.params.length !== signature.parameters.length)
     throw new Error(`form texts of ${form}: ${String(texts.params.length)} parameter texts`);
   if ((texts.returns === undefined) !== (signature.result === 'void'))
@@ -91,7 +94,7 @@ function fromFormText(
     })),
     params: signature.parameters.map((p, i) => ({
       name: p.name,
-      text: texts.params[i]!,
+      text: withSpecName(texts.params[i]!, p.name, specNames?.[i]),
     })),
     ...(texts.returns === undefined ? {} : { returns: texts.returns }),
     ...(remarks === undefined ? {} : { remarks }),

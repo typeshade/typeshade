@@ -1,4 +1,5 @@
 import ts from 'typescript';
+import type { CoreDefRow } from '../core/builtins/coredef-types.js';
 import { SHADE_DTS } from '../language-service/ambient.js';
 import {
   flatSignature,
@@ -21,32 +22,35 @@ export interface DeclaredForm {
   readonly doc: DeclaredDoc;
   readonly parameterTypes: readonly string[];
   readonly resultType: string;
+  readonly row: CoreDefRow | undefined;
 }
 
 const flat = (text: string): string => flatSignature(parseFunctionSignature(text));
 
-function signatureOfGenerated(): ReadonlyMap<string, string> {
-  const found = new Map<string, string>();
+function signatureOfGenerated(): ReadonlyMap<string, CoreDefRow> {
+  const found = new Map<string, CoreDefRow>();
   for (const forms of generatedForms().values())
-    for (const form of forms) found.set(flat(form.declaration), form.row.signature);
+    for (const form of forms) found.set(flat(form.declaration), form.row);
   return found;
 }
 
 export function declaredForms(text: string = SHADE_DTS): DeclaredForm[] {
-  const rows = signatureOfGenerated();
+  const rows = new Map(signatureOfGenerated());
   return functionDeclarations(text).map((node) => {
     const parsed = parseFunctionSignature(node.getText());
     const types = parsed.parameters.map((p) => p.type);
     const row = rows.get(flatSignature(parsed));
+    rows.delete(flatSignature(parsed));
     const name = node.name!.text;
     return {
-      key: formKeyOf(name, types, row === undefined ? undefined : { signature: row }),
+      key: formKeyOf(name, types, row),
       family: declarationFamily(name),
       name,
       node,
       doc: docOfDeclaration(node),
       parameterTypes: types,
       resultType: parsed.result,
+      row,
     };
   });
 }
