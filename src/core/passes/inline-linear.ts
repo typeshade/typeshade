@@ -165,6 +165,7 @@ function isInlinable(m: ModuleDecl, f: FuncDecl, requireMultiStatement: boolean)
   const lb = liftableBody(f);
   if (lb === undefined) return false;
   if (requireMultiStatement !== lb.prelude.length > 0) return false;
+  if (requireMultiStatement && f.params.some((p) => p.mode === 'inout')) return false;
   if (exprCallsName(lb.ret, f.name) || lb.prelude.some((s) => stmtDeepCallsName(s, f.name)))
     return false;
   if (!moduleCallsName(m, f.name)) return false;
@@ -202,8 +203,11 @@ export function inlineLinearFn(m: ModuleDecl, name: string, counter: { n: number
         subst.set(param.name, { op: 'varref', type: param.type, name: argTmp });
       });
       const localRen = new Map<string, string>();
-      for (const name of declaredNamesDeep(lb.prelude))
-        localRen.set(name, `${p}${name.replace(/^_/, '')}`);
+      const locals = declaredNamesDeep(lb.prelude);
+      for (const name of locals) {
+        const bare = name.replace(/^_/, '');
+        localRen.set(name, `${p}${bare !== name && locals.has(bare) ? name : bare}`);
+      }
       const rw = (ex: Expr): Expr =>
         mapExpr(ex, (y) => {
           if (y.op === 'param' || y.op === 'varref') {
