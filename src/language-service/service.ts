@@ -270,7 +270,7 @@ export function createTypeshadeLanguageServiceWith(
       const sourceFile = sourceFileOf(uri);
       if (!sourceFile) return undefined;
       const offset = offsetAt(sourceFile, position);
-      return getSignatureHelp(languageService, uri, offset);
+      return getSignatureHelp(languageService, uri, offset, entryOf(uri, sourceFile).analysis);
     },
 
     prepareRename(uri, position) {

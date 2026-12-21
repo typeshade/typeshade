@@ -11,10 +11,7 @@ import {
 import { ioAttrOf, retIoAttrOf } from '../core/ir/entry-io.js';
 import type { FuncDecl } from '../core/ir/nodes.js';
 import type { ShaderType } from '../core/ir/types.js';
-import { WGSL_BUILTIN_NAMES } from './ambient.js';
-import { DECORATOR_NAMES } from './completions/decorator-names.js';
-import { ATTRIBUTE_DOCS, BUILTIN_DOCS, TYPE_DOCS } from './docs.js';
-import { rangeForSpan, touchingNodeAtPosition, wordSpan } from './positions.js';
+import { rangeForSpan, touchingNodeAtPosition } from './positions.js';
 import type { TypeshadeHover } from './types.js';
 import { nodeAt } from './hover/node-at.js';
 import type { HoverProgram, HoverPrograms } from './hover/types.js';
@@ -40,7 +37,11 @@ import {
   implementationsOf,
   type ImportedSymbol,
 } from './hover/symbol-lookup.js';
-import { isBuiltinStringLiteral, isAttributeName, isTypeName } from './hover/syntax-kinds.js';
+import { builtinName } from './hover/builtin-hover.js';
+import { earlyHoverName } from './hover/early-name.js';
+import type { HoverName } from './hover/name-model.js';
+import { renderHoverName } from './hover/render-name.js';
+import { documentationOf, tagsOf } from './hover/tags-of.js';
 import { placeKey, programIndexOf, structNamesOf, writtenParams } from './hover/program-index.js';
 export { placeKey } from './hover/program-index.js';
 export { spellShaderType } from './hover/spell-type.js';
@@ -215,38 +216,33 @@ export function getHover(
 ): TypeshadeHover | undefined {
   const node = touchingNodeAtPosition(sourceFile, offset);
 
-  if (isBuiltinStringLiteral(node) && WGSL_BUILTIN_NAMES.includes(node.text)) {
-    const doc = BUILTIN_DOCS[node.text];
-    if (doc) {
-      const span = { start: node.getStart() + 1, length: node.text.length };
-      return { contents: `\`${node.text}\` — ${doc}`, range: rangeForSpan(sourceFile, span) };
-    }
-  }
-
-  if (isAttributeName(node) && DECORATOR_NAMES.includes(node.text)) {
-    const doc = ATTRIBUTE_DOCS[node.text];
-    if (doc) {
-      const span = { start: node.getStart(), length: node.getWidth() };
-      return { contents: `\`@${node.text}\` — ${doc}`, range: rangeForSpan(sourceFile, span) };
-    }
-  }
-
-  if (isTypeName(node) && TYPE_DOCS[node.text]) {
-    const span = { start: node.getStart(), length: node.getWidth() };
+  const early = earlyHoverName(sourceFile, node, offset);
+  if (early !== undefined) {
     return {
-      contents: `\`${node.text}\` — ${TYPE_DOCS[node.text]}`,
-      range: rangeForSpan(sourceFile, span),
+      contents: renderHoverName(early.name),
+      range: rangeForSpan(sourceFile, early.span),
     };
-  }
-
-  const wSpan = wordSpan(sourceFile.text, offset);
-  const word = sourceFile.text.slice(wSpan.start, wSpan.start + wSpan.length);
-  if (TYPE_DOCS[word] !== undefined && !ts.isIdentifier(node)) {
-    return { contents: `\`${word}\` — ${TYPE_DOCS[word]}`, range: rangeForSpan(sourceFile, wSpan) };
   }
 
   const quickInfo = languageService.getQuickInfoAtPosition(uri, offset);
   if (!quickInfo) return undefined;
+  const builtinSymbol = ts.isIdentifier(node)
+    ? languageService.getProgram()?.getTypeChecker().getSymbolAtLocation(node)
+    : undefined;
+  const builtin =
+    builtinSymbol === undefined
+      ? undefined
+      : builtinName(
+          { checker: languageService.getProgram()!.getTypeChecker(), sourceFile },
+          builtinSymbol,
+          { node, analysis },
+        );
+  if (builtin !== undefined) {
+    return {
+      contents: renderHoverName(builtin),
+      range: rangeForSpan(sourceFile, quickInfo.textSpan),
+    };
+  }
   const named =
     ts.isIdentifier(node) &&
     (analysis.symbols.some((s) => s.name === node.text) ||
@@ -352,16 +348,21 @@ export function getHover(
     ) ??
     line() ??
     ts.displayPartsToString(quickInfo.displayParts);
-  const documentation = ts.displayPartsToString(quickInfo.documentation);
   const resource =
     imported?.binding !== undefined
       ? bindingLine(imported.binding)
       : resourceBindingLine(analysis, sourceFile, uri, defs, node);
-  const sections = [`\`\`\`ts\n${display}\n\`\`\``];
-  if (isReference) sections.push(referenceLine(declared!));
-  if (resource !== undefined) sections.push(resource);
   const fieldDefs = property || declared !== undefined ? defs : [];
-  sections.push(...entryLocationLines(analysis, sourceFile, uri, fieldDefs, declared, programs));
-  if (documentation) sections.push(documentation);
-  return { contents: sections.join('\n\n'), range: rangeForSpan(sourceFile, quickInfo.textSpan) };
+  const facts = [
+    ...(isReference ? [referenceLine(declared!)] : []),
+    ...(resource === undefined ? [] : [resource]),
+    ...entryLocationLines(analysis, sourceFile, uri, fieldDefs, declared, programs),
+  ];
+  const name: HoverName = {
+    signature: display,
+    facts,
+    documentation: documentationOf(quickInfo.documentation),
+    tags: quickInfo.kind === ts.ScriptElementKind.parameterElement ? [] : tagsOf(quickInfo.tags),
+  };
+  return { contents: renderHoverName(name), range: rangeForSpan(sourceFile, quickInfo.textSpan) };
 }
