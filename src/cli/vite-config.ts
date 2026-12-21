@@ -1,5 +1,4 @@
 // Edit only a static Vite plugin list; never execute a project's configuration (0085).
-import { ScriptTarget } from 'typescript/ast';
 import type { Expression, Node, PropertyAssignment } from 'typescript/ast';
 import {
   isArrayLiteralExpression,
@@ -16,8 +15,9 @@ import {
   isSatisfiesExpression,
   isSpreadElement,
   isStringLiteral,
+  isTypeOnlyImportDeclaration,
 } from 'typescript/ast/is';
-import { ModuleKind } from 'typescript/sync';
+import { parseDiagnosticsOf } from '../compiler/ts/program/parse-diagnostics.js';
 import { parseSourceFile } from '../compiler/ts/program/source-file.js';
 import { appendList } from './config-edit.js';
 
@@ -39,13 +39,9 @@ function nameOf(node: Expression): string | undefined {
 
 /** Add the plugin to a static default configuration, preserving every other source range. */
 export function configureVite(file: string, text: string): string {
-  const diagnostics = ts.transpileModule(text, {
-    fileName: file,
-    reportDiagnostics: true,
-    compilerOptions: { target: ScriptTarget.ESNext, module: ModuleKind.ESNext },
-  }).diagnostics;
-  if (diagnostics?.length) throw new Error(`${file}: fix its syntax before running tshc init.`);
   const source = parseSourceFile(file, text);
+  if (parseDiagnosticsOf(source).length > 0)
+    throw new Error(`${file}: fix its syntax before running tshc init.`);
   const names = new Set<string>();
   const collect = (node: Node): void => {
     if (isIdentifier(node)) names.add(node.text);
@@ -56,8 +52,9 @@ export function configureVite(file: string, text: string): string {
   const define = new Set<string>();
   for (const statement of source.statements) {
     if (!isImportDeclaration(statement) || !isStringLiteral(statement.moduleSpecifier)) continue;
-    const bindings = statement.importClause?.namedBindings;
-    if (statement.importClause?.isTypeOnly || !bindings) continue;
+    const clause = statement.importClause;
+    const bindings = clause?.namedBindings;
+    if (clause === undefined || isTypeOnlyImportDeclaration(clause) || !bindings) continue;
     const module = statement.moduleSpecifier.text;
     if (isNamespaceImport(bindings)) {
       if (module === 'typeshade/vite') plugin = `${bindings.name.text}.typeshade`;

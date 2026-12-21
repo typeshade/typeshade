@@ -26,7 +26,7 @@ import { parseSourceFile } from '../compiler/ts/program/source-file.js';
 import { SHADE_DTS } from '../language-service/ambient.js';
 import { lookupTypeName } from '../compiler/ts/type-map.js';
 import type { ShaderType } from '../core/ir/types.js';
-import { tscDiagnostics } from '../core/testing/tsc-diagnostics.js';
+import { tscDiagnostics } from '../testing/tsc-diagnostics.js';
 
 const FAMILY_FILE = resolve(__dirname, 'host-types.ts');
 const BUFFER_FILE = resolve(__dirname, './resource.ts');
@@ -220,7 +220,7 @@ function familyProgram(): string {
 }
 
 describe('each type of the family is the host value its name has (Rule 8.21)', () => {
-  it('has the compiler’s shape for each name, and the behaviour of the flavor, under tsc', async () => {
+  it('has the compiler’s shape for each name, and the behaviour of the flavor, under tsc', () => {
     const dir = mkdtempSync(join(tmpdir(), 'typeshade-host-types-'));
     dirs.push(dir);
     const program = familyProgram();
@@ -228,7 +228,7 @@ describe('each type of the family is the host value its name has (Rule 8.21)', (
     expect(program.match(/^ok<(Equal|Mutual)<(\w+)(, |\[)/gm)?.length).toBeGreaterThanOrEqual(47);
     const file = join(dir, 'host.ts');
     writeFileSync(file, program);
-    const found = await tscDiagnostics([file], {
+    const found = tscDiagnostics([file], {
       strict: true,
       noEmit: true,
       target: ScriptTarget.ES2022,
@@ -243,7 +243,7 @@ describe('each type of the family is the host value its name has (Rule 8.21)', (
     );
   });
 
-  it('fails a program that writes a wrong shape, so the check above can fail', async () => {
+  it('fails a program that writes a wrong shape, so the check above can fail', () => {
     const dir = mkdtempSync(join(tmpdir(), 'typeshade-host-types-'));
     dirs.push(dir);
     const file = join(dir, 'host.ts');
@@ -258,7 +258,7 @@ describe('each type of the family is the host value its name has (Rule 8.21)', (
         '',
       ].join('\n'),
     );
-    const found = await tscDiagnostics([file], {
+    const found = tscDiagnostics([file], {
       strict: true,
       noEmit: true,
       target: ScriptTarget.ES2022,

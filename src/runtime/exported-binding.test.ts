@@ -15,7 +15,7 @@ import { ModuleKind, ModuleResolutionKind } from 'typescript/sync';
 import { hostFace } from '../compiler/ts/host-face.js';
 import { compile } from '../compiler/ts/compile.js';
 import { createTypeshadeLanguageService } from '../language-service/service.js';
-import { tscDiagnostics } from '../core/testing/tsc-diagnostics.js';
+import { tscDiagnostics } from '../testing/tsc-diagnostics.js';
 import { createDevice, texture, uniform, zeros } from '../runtime.js';
 import { defaultDevice } from './default-device.js';
 import { dirtyRange, markClean, type Buffer, type Uniform } from './resource.js';
@@ -320,7 +320,7 @@ describe('device.use() and texture() (Amendment A2)', () => {
 });
 
 describe('a host program over the view types the exported bindings', () => {
-  it('sets a binding’s fields, refuses an assignment, and types texture() and use()', async () => {
+  it('sets a binding’s fields, refuses an assignment, and types texture() and use()', () => {
     const f = face();
     const dir = mkdtempSync(join(tmpdir(), 'typeshade-exported-binding-view-'));
     dirs.push(dir);
@@ -358,7 +358,7 @@ describe('a host program over the view types the exported bindings', () => {
     ];
     const app = join(dir, 'app.ts');
     writeFileSync(app, `${head}${lines.join('\n')}\nexport { c, p, u, wrap, wrapped };\n`);
-    const found = await tscDiagnostics([app], {
+    const found = tscDiagnostics([app], {
       strict: true,
       noEmit: true,
       target: ScriptTarget.ES2022,
@@ -391,7 +391,7 @@ describe('a host program over the view types the exported bindings', () => {
       'const u: Uniform<Camera> = camera;: TS2322',
       'camera.dispose();: TS2339',
       '{ using own = uniform(Camera); own.time.set(1); }: ',
-      '{ using own = camera; }: TS2850',
+      '{ using own = camera; }: TS2741',
       'uniform(Loose);: TS2345',
       'uniform(Owned);: TS2345',
       'zeros(Loose, 1);: TS2345',

@@ -8,7 +8,7 @@ import { join, resolve } from 'node:path';
 import { ScriptTarget } from 'typescript/ast';
 import { ModuleKind, ModuleResolutionKind } from 'typescript/sync';
 import { hostFace } from './host-face.js';
-import { tscDiagnostics } from '../../core/testing/tsc-diagnostics.js';
+import { tscDiagnostics } from '../../testing/tsc-diagnostics.js';
 
 const VIEW_RUNTIME = resolve(__dirname, '../../runtime/host/runtime.ts');
 const RUNTIME = resolve(__dirname, '../../runtime.ts');
@@ -95,7 +95,7 @@ const BODIES = {
 type Case = keyof typeof BODIES;
 const checked = new Map<Case, string[]>();
 
-beforeAll(async () => {
+beforeAll(() => {
   const dir = mkdtempSync(join(tmpdir(), 'typeshade-typed-'));
   dirs.push(dir);
   writeFileSync(join(dir, 'mesh.shade.ts'), MESH);
@@ -109,7 +109,7 @@ beforeAll(async () => {
     files.set(file, errors);
     checked.set(name, errors);
   }
-  const diagnostics = await tscDiagnostics([...files.keys()], {
+  const diagnostics = tscDiagnostics([...files.keys()], {
     strict: true,
     noEmit: true,
     target: ScriptTarget.ES2022,

@@ -20,7 +20,7 @@ import { ModuleKind, ModuleResolutionKind } from 'typescript/sync';
 import { hostFace } from '../compiler/ts/host-face.js';
 import { compile } from '../compiler/ts/compile.js';
 import { createTypeshadeLanguageService } from '../language-service/service.js';
-import { tscDiagnostics } from '../core/testing/tsc-diagnostics.js';
+import { tscDiagnostics } from '../testing/tsc-diagnostics.js';
 import { array, configure, createDevice } from '../runtime.js';
 import { residentState } from '../core/resident.js';
 import type { Buffer } from './resource.js';
@@ -433,7 +433,7 @@ describe('a kernel called on a resource returns Buffers (Amendment A10, Q-C; Ame
 });
 
 describe('a host program over the view (tsc)', () => {
-  it('accepts the Buffer forms and refuses a Buffer where a number is written', async () => {
+  it('accepts the Buffer forms and refuses a Buffer where a number is written', () => {
     const f = face();
     const dir = mkdtempSync(join(tmpdir(), 'typeshade-buffer-scalar-view-'));
     dirs.push(dir);
@@ -466,7 +466,7 @@ describe('a host program over the view (tsc)', () => {
       app,
       `${head}${lines.join('\n')}\nexport { first, c, e, h, w, p, bad, v, n, q };\n`,
     );
-    const found = await tscDiagnostics([app], {
+    const found = tscDiagnostics([app], {
       strict: true,
       noEmit: true,
       target: ScriptTarget.ES2022,

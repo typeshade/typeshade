@@ -7,13 +7,14 @@ The `tshc` command. Score 9: 15 files, one distinct domain, the Node boundary in
 
 ## Where to look
 
-| Task                           | Location                           |
-| ------------------------------ | ---------------------------------- |
-| Entry (Node host)              | `bin.ts`                           |
-| Dispatcher, `USAGE`, `CliHost` | `run.ts` (`runCli`)                |
-| `tshc init`                    | `init.ts` (`initializeProject`)    |
-| `tshc migrate`                 | `migrate.ts` (`migrateSource`)     |
-| Config and Vite edits          | `config-edit.ts`, `vite-config.ts` |
+| Task                              | Location                                    |
+| --------------------------------- | ------------------------------------------- |
+| Entry (Node host)                 | `bin.ts`                                    |
+| Dispatcher, `USAGE`, `CliHost`    | `run.ts` (`runCli`)                         |
+| `tshc init`                       | `init.ts` (`initializeProject`)             |
+| `tshc migrate`                    | `migrate.ts` (`migrateSource`)              |
+| Config and Vite edits             | `config-edit.ts`, `vite-config.ts`          |
+| `CliHost` as an `API` file system | `host-file-system.ts` (`cliHostFileSystem`) |
 
 ## Conventions
 

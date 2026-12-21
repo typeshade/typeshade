@@ -14,7 +14,7 @@ import { hostFace } from './host-face.js';
 import { compile } from './compile.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
 import type { KernelFace } from '../../core/host-kernel.js';
-import { tscDiagnostics } from '../../core/testing/tsc-diagnostics.js';
+import { tscDiagnostics } from '../../testing/tsc-diagnostics.js';
 import { array } from '../../runtime.js';
 
 const RUNTIME = resolve(__dirname, '../../runtime/host/runtime.ts');
@@ -241,7 +241,7 @@ describe('a held length on an array no loop pushes onto (change 0094, change 014
 });
 
 describe('the host view of an array no loop pushes onto, under tsc (change 0142)', () => {
-  it('takes the array and a Buffer, and no { array, length, offset? }', async () => {
+  it('takes the array and a Buffer, and no { array, length, offset? }', () => {
     const f = face(SOURCE);
     expect(f.view).toContain(
       'export declare function grow(xs: Float32Array, list: Uint32Array): Promise<void>;',
@@ -272,7 +272,7 @@ describe('the host view of an array no loop pushes onto, under tsc (change 0142)
     const first = head.split('\n').length;
     const app = join(dir, 'app.ts');
     writeFileSync(app, text);
-    const tsc = await tscDiagnostics([app], options);
+    const tsc = tscDiagnostics([app], options);
     expect(tsc.filter((d) => d.fileName !== app)).toEqual([]);
     const byLine = calls.map(
       ([call], i) =>

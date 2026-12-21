@@ -11,7 +11,7 @@ import { ScriptTarget } from 'typescript/ast';
 import { ModuleKind, ModuleResolutionKind } from 'typescript/sync';
 import type { CompilerOptions } from 'typescript/sync';
 import { hostFace, type HostExport } from './host-face.js';
-import { tscDiagnostics } from '../../core/testing/tsc-diagnostics.js';
+import { tscDiagnostics } from '../../testing/tsc-diagnostics.js';
 import { compile } from './compile.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
 
@@ -39,14 +39,14 @@ async function load(source: string): Promise<Record<string, unknown>> {
   return (await import(/* @vite-ignore */ pathToFileURL(file).href)) as Record<string, unknown>;
 }
 
-async function hostErrors(source: string, host: string): Promise<string[]> {
+function hostErrors(source: string, host: string): string[] {
   const f = face(source, 'terrain');
   const dir = mkdtempSync(join(tmpdir(), 'typeshade-view-'));
   dirs.push(dir);
   writeFileSync(join(dir, 'terrain.shade.ts'), source);
   writeFileSync(join(dir, 'terrain.shade.typeshade.ts'), f.view);
   writeFileSync(join(dir, 'app.ts'), host);
-  const diagnostics = await tscDiagnostics([join(dir, 'app.ts')], {
+  const diagnostics = tscDiagnostics([join(dir, 'app.ts')], {
     strict: true,
     noEmit: true,
     target: ScriptTarget.ES2022,
@@ -321,7 +321,7 @@ export function nothing(x: f32) { let y = x; }
     );
   });
 
-  it('writes a struct by its name as an argument, a binding and an element (change 0116, D7 and D8)', async () => {
+  it('writes a struct by its name as an argument, a binding and an element (change 0116, D7 and D8)', () => {
     const source = `"use typeshade";
 export interface Cam { scale: vec2; time: f32; }
 export class P { x: f32 = 0.; v: vec2 = vec2(0., 0.); len(): f32 { return this.x; } }
@@ -372,7 +372,7 @@ export function step(@builtin("global_invocation_id") gid: vec3u) {
     const host = (line: string): string =>
       `import { use, area, kern, step, Ball, P } from './terrain.shade.ts';\nimport program from './terrain.shade.ts';\nimport type { BindingsOf } from ${runtime};\nconst ks = [{ c: 1, w: 2 }];\n${line}\nexport {};\n`;
     expect(
-      await hostErrors(
+      hostErrors(
         source,
         host(
           [
@@ -387,11 +387,11 @@ export function step(@builtin("global_invocation_id") gid: vec3u) {
       ),
     ).toEqual([]);
     expect(
-      await hostErrors(
+      hostErrors(
         source,
         host("use({ scale: [1, 2], time: 0 }, { a: 1 }, { c: 'r', w: 1 }, { x: 0, v: [0, 0] });"),
       ),
-    ).toEqual(['app.ts TS2345']);
+    ).toEqual(['app.ts TS2741']);
   });
 
   it('declares an export with no host face never, with the reason', () => {
@@ -403,40 +403,40 @@ export function step(@builtin("global_invocation_id") gid: vec3u) {
     );
   });
 
-  it('type-checks a host program with plain tsc, the view winning over the source', async () => {
+  it('type-checks a host program with plain tsc, the view winning over the source', () => {
     expect(
-      await hostErrors(
+      hostErrors(
         TERRAIN,
         `import { height } from './terrain.shade.ts';\nconst h: number = height([0.5, 0.5], [1, 0.5, 2, 0.25]);\nexport { h };\n`,
       ),
     ).toEqual([]);
   });
 
-  it('type-checks a host program that writes the names of the host type family (change 0116)', async () => {
+  it('type-checks a host program that writes the names of the host type family (change 0116)', () => {
     const runtime = JSON.stringify(resolve(__dirname, '../../runtime.ts'));
     const host = (line: string): string =>
       `import type { f32, u32, vec2, vec4 } from ${runtime};\nimport { height } from './terrain.shade.ts';\nconst p: vec2 = [0.5, 0.5];\nconst k: vec4 = [1, 0.5, 2, 0.25];\n${line}\n`;
-    expect(await hostErrors(TERRAIN, host('export const h: f32 = height(p, k);'))).toEqual([]);
-    expect(await hostErrors(TERRAIN, host('export const n: u32 = height(p, k);'))).toEqual([
+    expect(hostErrors(TERRAIN, host('export const h: f32 = height(p, k);'))).toEqual([]);
+    expect(hostErrors(TERRAIN, host('export const n: u32 = height(p, k);'))).toEqual([
       'app.ts TS2322',
     ]);
   });
 
-  it('catches a wrong host call at the host line', async () => {
+  it('catches a wrong host call at the host line', () => {
     expect(
-      await hostErrors(
+      hostErrors(
         TERRAIN,
         `import { height } from './terrain.shade.ts';\nexport const h = height([0.5], [1, 0.5, 2, 0.25]);\n`,
       ),
     ).toEqual(['app.ts TS2345']);
   });
 
-  it('makes a call of an export with no host face a type error', async () => {
+  it('makes a call of an export with no host face a type error', () => {
     const src = `"use typeshade";
 @fragment export function fs(uv: location<0, vec2>): vec4 { return vec4(uv, 0., 1.); }
 `;
     expect(
-      await hostErrors(src, `import { fs } from './terrain.shade.ts';\nexport const c = fs();\n`),
+      hostErrors(src, `import { fs } from './terrain.shade.ts';\nexport const c = fs();\n`),
     ).toEqual(['app.ts TS2349']);
   });
 
@@ -448,7 +448,7 @@ export function step(@builtin("global_invocation_id") gid: vec3u) {
       join(dir, 'app.ts'),
       `import { height } from './terrain.shade.ts';\nexport const h = height([0.5, 0.5], [1, 0.5, 2, 0.25]);\n`,
     );
-    const program = ts.createProgram([join(dir, 'app.ts')], {
+    const diagnostics = tscDiagnostics([join(dir, 'app.ts')], {
       strict: true,
       noEmit: true,
       moduleResolution: ModuleResolutionKind.Bundler,
@@ -457,7 +457,7 @@ export function step(@builtin("global_invocation_id") gid: vec3u) {
       lib: ['lib.es2022.d.ts', 'lib.dom.d.ts'],
       types: [],
     });
-    expect(ts.getPreEmitDiagnostics(program).length).toBeGreaterThan(0);
+    expect(diagnostics.length).toBeGreaterThan(0);
   });
 });
 

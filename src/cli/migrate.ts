@@ -144,7 +144,7 @@ function filterOnly(options: Expression, sf: SourceFile): boolean {
   return (
     isObjectLiteralExpression(options) &&
     options.properties.length > 0 &&
-    options.properties.every((p) => p.name?.getText(sf) === 'diagnostic')
+    options.properties.every((p) => 'name' in p && p.name.getText(sf) === 'diagnostic')
   );
 }
 

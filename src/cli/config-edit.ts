@@ -1,4 +1,5 @@
 // JSONC edits for explicit project initialization (0085). Keep untouched text and comments.
+import { ScriptKind } from 'typescript/ast';
 import type {
   ArrayLiteralExpression,
   Expression,
@@ -15,10 +16,13 @@ import {
   isPropertyAssignment,
   isStringLiteral,
 } from 'typescript/ast/is';
+import { flattenDiagnosticMessage } from 'typescript/sync';
+import { parseSourceFile } from '../compiler/ts/program/source-file.js';
+import { withSharedApi } from '../compiler/ts/program/session.js';
 
 /** A document the initializer can edit without reprinting unrelated properties. */
 export class ConfigDocument {
-  private source!: ts.JsonSourceFile;
+  private source!: SourceFile;
   private object!: ObjectLiteralExpression;
   private value!: Record<string, unknown>;
 
@@ -30,15 +34,14 @@ export class ConfigDocument {
   }
 
   private parse(): void {
-    const result = ts.parseConfigFileTextToJson(this.file, this.text);
-    if (result.error)
-      throw new Error(
-        `${this.file}: ${ts.flattenDiagnosticMessageText(result.error.messageText, ' ')}`,
-      );
-    if (!result.config || typeof result.config !== 'object' || Array.isArray(result.config))
+    const { config, error } = withSharedApi((api) =>
+      api.parseConfigFileTextToJson(this.file, this.text),
+    );
+    if (error) throw new Error(`${this.file}: ${flattenDiagnosticMessage(error, ' ')}`);
+    if (!config || typeof config !== 'object' || Array.isArray(config))
       throw new Error(`${this.file}: expected a JSON object.`);
-    this.value = result.config as Record<string, unknown>;
-    this.source = ts.parseJsonText(this.file, this.text);
+    this.value = config as Record<string, unknown>;
+    this.source = parseSourceFile(this.file, this.text, ScriptKind.JSON);
     const first = this.source.statements[0];
     if (!first || !isExpressionStatement(first) || !isObjectLiteralExpression(first.expression))
       throw new Error(`${this.file}: expected a JSON object.`);

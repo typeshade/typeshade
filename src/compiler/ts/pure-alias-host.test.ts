@@ -8,7 +8,7 @@ import { ScriptTarget } from 'typescript/ast';
 import { ModuleKind, ModuleResolutionKind } from 'typescript/sync';
 import type { CompilerOptions } from 'typescript/sync';
 import { hostFace } from './host-face.js';
-import { tscDiagnostics } from '../../core/testing/tsc-diagnostics.js';
+import { tscDiagnostics } from '../../testing/tsc-diagnostics.js';
 import { typeshade } from '../../vite.js';
 import { runCli, type CliHost } from '../../cli/run.js';
 
@@ -104,7 +104,7 @@ describe('pure aliases through the host paths', () => {
     expect(origins(direct.code)).toEqual([target]);
   });
 
-  it('keeps required and empty entry typing in host tsc and the host language service', async () => {
+  it('keeps required and empty entry typing in host tsc and the host language service', () => {
     const emptyTarget = join(dir, 'empty-body.shade.ts');
     const emptyAlias = join(dir, 'empty-alias.shade.ts');
     files[emptyTarget] =
@@ -141,7 +141,7 @@ void manifest;
       types: [],
     };
     const expected = [2614, 2614, 2614, 2554, 2345];
-    expect((await tscDiagnostics([app], options)).map((d) => d.code)).toEqual(expected);
+    expect(tscDiagnostics([app], options).map((d) => d.code)).toEqual(expected);
     const editor = ts.createLanguageService({
       getScriptFileNames: () => [app],
       getScriptVersion: () => '0',

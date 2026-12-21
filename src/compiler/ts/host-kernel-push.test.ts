@@ -16,7 +16,7 @@ import type { CpuValue } from '../../core/cpu-runtime.js';
 import { proveKernels } from '../../core/passes/parallel-loop.js';
 import { lowerKernel } from '../../core/passes/kernel-lower.js';
 import { runKernelHeld, runKernelPlan, type HeldLengths } from '../../core/testing/kernel-plan.js';
-import { tscDiagnostics } from '../../core/testing/tsc-diagnostics.js';
+import { tscDiagnostics } from '../../testing/tsc-diagnostics.js';
 import '../../fuse.js';
 import { array } from '../../runtime.js';
 import { uninlined } from '../../core/testing/keep-helpers.js';
@@ -329,7 +329,7 @@ describe('a push after a held length, read by both halves (change 0094)', () => 
     expect(service.getDiagnostics('m.shade.ts')).toEqual([]);
   });
 
-  it('types a pushed array with its held length, and no other array, under tsc and in the editor (decision D5)', async () => {
+  it('types a pushed array with its held length, and no other array, under tsc and in the editor (decision D5)', () => {
     const f = face(HELD);
     const held = (array: string): string =>
       `{ readonly array: ${array}; readonly length: Buffer<u32>; readonly offset?: number }`;
@@ -387,7 +387,7 @@ describe('a push after a held length, read by both halves (change 0094)', () => 
             .map((d) => `TS${d.code}`)
             .join(' ')}`,
       );
-    const tsc = await tscDiagnostics([app], options);
+    const tsc = tscDiagnostics([app], options);
     expect(tsc.filter((d) => d.fileName !== app)).toEqual([]);
     expect(byLine(tsc)).toEqual(want);
     const editor = ts.createLanguageService({

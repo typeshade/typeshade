@@ -14,7 +14,7 @@ import { ModuleKind, ModuleResolutionKind } from 'typescript/sync';
 import { hostFace } from '../compiler/ts/host-face.js';
 import { compile } from '../compiler/ts/compile.js';
 import { createTypeshadeLanguageService } from '../language-service/service.js';
-import { tscDiagnostics } from '../core/testing/tsc-diagnostics.js';
+import { tscDiagnostics } from '../testing/tsc-diagnostics.js';
 import { Region } from './region.js';
 import {
   array,
@@ -421,7 +421,7 @@ describe('texture() (Amendment A1; not exported until the proposal declares Devi
 });
 
 describe('a host program over the view types the resources', () => {
-  it('infers Buffer<Particle> and Uniform<Camera> and checks each set', async () => {
+  it('infers Buffer<Particle> and Uniform<Camera> and checks each set', () => {
     const f = face();
     const dir = mkdtempSync(join(tmpdir(), 'typeshade-resource-view-'));
     dirs.push(dir);
@@ -446,7 +446,7 @@ describe('a host program over the view types the resources', () => {
     ];
     const app = join(dir, 'app.ts');
     writeFileSync(app, `${head}${lines.join('\n')}\nexport { v, n, w, all, given };\n`);
-    const found = await tscDiagnostics([app], {
+    const found = tscDiagnostics([app], {
       strict: true,
       noEmit: true,
       target: ScriptTarget.ES2022,
