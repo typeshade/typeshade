@@ -47,13 +47,14 @@ describe('one counter for each group (change 0190, Decision 3)', () => {
     bothRefuse(program('declare let c: group<1, storage<A, "read_write">>;'), 'TS8099', text);
   });
 
-  it('refuses a group that does not fit a u32', () => {
+  it('refuses a group that does not fit an i32', () => {
     const text =
-      'group<G, T> takes G up to 4294967295, the largest u32. Write "declare const obj: group<1, uniform<Obj>>".';
-    bothRefuse(program('declare const c: group<4294967296, uniform<A>>;'), 'TS8028', text);
+      'group<G, T> takes G up to 2147483647, the largest i32. Write "declare const obj: group<1, uniform<Obj>>".';
+    bothRefuse(program('declare const c: group<2147483648, uniform<A>>;'), 'TS8028', text);
+    bothRefuse(program('declare const c: group<4294967295, uniform<A>>;'), 'TS8028', text);
     expect(
-      bothTake(program('declare const c: group<4294967295, uniform<A>>;')).result.wgsl,
-    ).toContain('@group(4294967295) @binding(0) var<uniform> c');
+      bothTake(program('declare const c: group<2147483647, uniform<A>>;')).result.wgsl,
+    ).toContain('@group(2147483647) @binding(0) var<uniform> c');
   });
 
   it('reports one refusal for a field of group<…>', () => {

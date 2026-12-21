@@ -7,10 +7,10 @@ export const GROUP_ARGUMENT_REFUSAL =
   'group<G, T> takes a whole number from 0 and a binding type. ' +
   'Write "declare const obj: group<1, uniform<Obj>>".';
 
-export const GROUP_LARGEST = 4294967295;
+export const GROUP_LARGEST = 2147483647;
 
 export const GROUP_RANGE_REFUSAL =
-  `group<G, T> takes G up to ${GROUP_LARGEST}, the largest u32. ` +
+  `group<G, T> takes G up to ${GROUP_LARGEST}, the largest i32. ` +
   'Write "declare const obj: group<1, uniform<Obj>>".';
 
 export function isGroupType(type: ts.TypeNode | undefined): type is ts.TypeReferenceNode {

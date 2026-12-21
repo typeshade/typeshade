@@ -294,7 +294,7 @@ Known: one front-end reader, one ambient alias, one runner change, one surface s
    - Risk: a `G` of 9 compiles and fails at pipeline creation on a default device. A `G` of 4 or more runs on WebGL2 and is refused on the CPU tier ("Limits").
    - Undo: possible.
    - **Decision (2026-12-14).** No compile-time upper bound on `G`.
-   - Amendment (2026-12-21, review of PR #2366). The decision stands: no bound for a device limit. A `G` above 4294967295 does not fit the `u32` that `@group` takes in WGSL, so it is refused as a bad `G` (`TS8028`, "group<G, T> takes G up to 4294967295, the largest u32."). This is a validity bound, not a limit of a device.
+   - Amendment (2026-12-21, review of PR #2366). The decision stands: no bound for a device limit. A `G` above 2147483647 does not fit the `@group` literal that the compiler emits, so it is refused as a bad `G` (`TS8028`, "group<G, T> takes G up to 2147483647, the largest i32."). Measured against Tint on 2026-12-21: an `@group` literal with no suffix is an `i32`, `@group(2147483647)` is accepted, and `@group(2147483648)` and `@group(4294967295)` are refused ("cannot be represented as 'i32'"). This is a validity bound, not a limit of a device.
 6. **`setBindGroup` frequency.**
    - Action: include a skip of a repeated `setBindGroup` in this proposal, or not.
    - Recommendation: leave it out. No measurement supports it.
