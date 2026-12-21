@@ -51,7 +51,7 @@ import {
   skipParenUp,
 } from './abstract-const/syntax-lookup.js';
 import { carriedParts } from './abstract-const/carried-parts.js';
-import { calleeAt, functionNamed } from './abstract-const/callee-at.js';
+import { calleeAt, functionNamed, heldCalleeAt } from './abstract-const/callee-at.js';
 import { TYPED_BUILTIN, writtenConversion } from './abstract-const/written-conversion.js';
 import { exportedConstant, exportedFunction } from './abstract-const/exported.js';
 export {
@@ -3012,12 +3012,12 @@ function readingsAt(n: ts.Expression, sourceFile: ts.SourceFile, w: ReadingWalk)
   }
   if (ts.isCallExpression(n) && ts.isIdentifier(n.expression)) {
     const callee = n.expression.text;
-    if (callee === 'select' && n.arguments.length === 3) {
-      return arms([n.arguments[0]!, n.arguments[1]!]);
-    }
-    const f = calleeAt(callee, n);
+    const f = calleeAt(callee, n) ?? heldCalleeAt(callee, n);
     if (f === undefined && declarationAt(n.expression, sourceFile) !== undefined) return unproven();
     if (f === undefined) {
+      if (callee === 'select' && n.arguments.length === 3) {
+        return arms([n.arguments[0]!, n.arguments[1]!]);
+      }
       if (TYPED_BUILTIN.test(callee)) return [];
       if (VALUE_BUILTINS.has(callee)) {
         const args = n.arguments.map((a) => readingsOfNode(a, sourceFile, w));
