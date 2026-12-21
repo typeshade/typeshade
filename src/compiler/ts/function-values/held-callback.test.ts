@@ -1,0 +1,132 @@
+// Verifies: Rule 7.9 (docs/language-design.md; traced in reqs/).
+import { describe, expect, it } from 'vitest';
+import { bothHalves, bothTake } from '../../../testing/both-halves.js';
+import { compileModuleJs } from '../../../core/cpu-codegen.js';
+import { compileTsSource } from '../source-file.js';
+
+const head = `"use typeshade";
+let calls: i32 = 0;
+function twice(a: f32): f32 { return a * 2.; }
+function half(a: f32): f32 { return a / 2.; }
+function next(): (a: f32) => f32 { calls = calls + 1; return twice; }
+function flip(): boolean { calls = calls + 1; return true; }
+`;
+
+const program = (body: string): string =>
+  `${head}function go(pick: boolean): vec4 {
+  const xs: array<f32, 3> = [1., 2., 3.];
+${body}
+}
+@fragment export function fs(uv: location<0, vec2>): vec4 { return go(uv.x > 0.5); }
+`;
+
+const UV = [[0.75, 0.25]] as const;
+
+function functionsOf(text: string): Map<string, string> {
+  const out = new Map<string, string>();
+  const lines = text.split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    const header = /^(?:fn |[A-Za-z_][\w[\]]* )(\w+)\(.*\{$/.exec(lines[i]!);
+    if (header === null) continue;
+    const end = lines.indexOf('}', i);
+    out.set(header[1]!, lines.slice(i + 1, end).join('\n'));
+    i = end;
+  }
+  return out;
+}
+
+function targets(result: ReturnType<typeof bothTake>['result']): [string, Map<string, string>][] {
+  return [
+    ['WGSL', functionsOf(result.wgsl!)],
+    ['GLSL', functionsOf(result.glsl!.fragment!)],
+  ];
+}
+
+const count = (text: string, pattern: RegExp): number => text.match(pattern)?.length ?? 0;
+
+const isLoop = (name: string): boolean => name.startsWith('array_map');
+
+const loopCallers = (functions: Map<string, string>): string[] =>
+  [...functions]
+    .filter(([name, body]) => !isLoop(name) && /\barray_map\w*\(/.test(body))
+    .map(([name]) => name);
+
+describe('a callback argument is evaluated once, before the method runs (Rule 7.9)', () => {
+  it('xs.map(next()) calls next once, on the CPU oracle, in WGSL and in GLSL', () => {
+    const { result } = bothTake(
+      program(`  const ys = xs.map(next());
+  return vec4(f32(calls), ys[0], ys[1], ys[2]);`),
+    );
+    expect(result.eval('fs', UV)).toEqual([1, 2, 4, 6]);
+    expect(compileModuleJs(result.module).fns['fs']!(...UV)).toEqual([1, 2, 4, 6]);
+    const nextCall = /\bnext(?:_into)?\(/g;
+    for (const [target, functions] of targets(result)) {
+      const callers = [...functions]
+        .filter(([name, body]) => !name.startsWith('next') && count(body, nextCall) > 0)
+        .map(([name, body]) => [name, count(body, nextCall)]);
+      expect(callers, target).toEqual(loopCallers(functions).map((name) => [name, 1]));
+    }
+  });
+
+  it('xs.map(pick ? f : g) reads pick once, ahead of the loop, on every target', () => {
+    const { result } = bothTake(
+      program(`  const ys = xs.map(pick ? twice : half);
+  return vec4(ys[0], ys[1], ys[2], 1.);`),
+    );
+    expect(result.eval('fs', UV)).toEqual([2, 4, 6, 1]);
+    for (const [target, functions] of targets(result)) {
+      const loops = [...functions].filter(([name]) => isLoop(name));
+      expect(loops.length, target).toBeGreaterThan(0);
+      for (const [name, body] of loops) expect(body, `${target} ${name}`).not.toMatch(/pick\b/);
+      expect(loopCallers(functions).length, target).toBe(1);
+    }
+  });
+
+  it('xs.map(flip() ? f : g) calls the condition once on the CPU oracle', () => {
+    const { result } = bothTake(
+      program(`  const ys = xs.map(flip() ? twice : half);
+  return vec4(f32(calls), ys[0], ys[1], ys[2]);`),
+    );
+    expect(result.eval('fs', UV)).toEqual([1, 2, 4, 6]);
+    expect(compileModuleJs(result.module).fns['fs']!(...UV)).toEqual([1, 2, 4, 6]);
+  });
+
+  it('xs.map(table[k]) gives table[k] the type it has in table[k](x), with k typed by its use', () => {
+    const source = program(`  const table: array<(a: f32) => f32, 2> = [twice, half];
+  let k = 0;
+  k = k + 1;
+  const ys = xs.map(table[k]);
+  return vec4(ys[0], table[k](1.), 0., 1.);`);
+    expect(bothTake(source).result.eval('fs', UV)).toEqual([0.5, 0.5, 0, 1]);
+    const { expressions } = compileTsSource(source);
+    const typesAt = (text: string): string[] => {
+      const start = source.indexOf(text);
+      return expressions
+        .filter((e) => e.start === start && e.length === 'table[k]'.length)
+        .map((e) => JSON.stringify(e.type));
+    };
+    const called = typesAt('table[k](1.)');
+    expect(called).toHaveLength(1);
+    expect(typesAt('table[k]);')).toEqual(called);
+  });
+
+  it('a callee it declines leaves no diagnostic from its trial lowering', () => {
+    const sentence =
+      '"f" of "xs.map" takes a function, and "b.w" is no form it reads one from: hand over a ' +
+      'name, an arrow function written there, a function value that a variable, a field, an ' +
+      'element or a call holds, or a choice among those.';
+    const halves = bothHalves(`${head}class Box { v: f32; constructor(v: f32) { this.v = v; } }
+function go(): f32 {
+  const b = new Box(1.);
+  const xs: array<f32, 3> = [1., 2., 3.];
+  const ys = xs.map(b.w);
+  return ys[0];
+}
+@fragment export function fs(): vec4 { return vec4(go(), 0., 0., 1.); }
+`);
+    expect(halves.result.diagnostics.map((d) => `${d.code}: ${d.message}`)).toEqual([
+      `TS8099: ${sentence}`,
+    ]);
+    expect(halves.editor).toContain(`typeshade TS8099: ${sentence}`);
+  });
+});
