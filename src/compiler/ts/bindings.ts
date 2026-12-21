@@ -2,7 +2,7 @@
 
 import ts from 'typescript';
 import type { BindingDecl, StructDecl } from '../../core/ir/nodes.js';
-import { structT, type ShaderType } from '../../core/ir/types.js';
+import { structT } from '../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { mapTsTypeToShaderType, HANDLE_TYPE_NAMES, writesRefusedType } from './type-map.js';
 import { atomicWithin } from './lower/atomics.js';
@@ -13,13 +13,10 @@ import { refuseOptionalAt, type StructLookup } from './optional.js';
 import { isOverrideType } from './overrides.js';
 import { TS_CODES } from './codes.js';
 import { makeDiagnostic } from './diagnostic.js';
-import {
-  classDeclarationIn,
-  classInFile,
-  exportedByList,
-  hostResourceOf,
-} from './host-resource.js';
+import { exportedByList } from './host-resource.js';
 import { checkHostShareable } from './bindings/host-shareable.js';
+import { refuseJaggedArray } from './bindings/jagged-array.js';
+import { refuseReservedFields } from './bindings/reserved-fields.js';
 
 // Why: WGSL gives a storage buffer read and read_write only; `write` is a storage texture's.
 export const STORAGE_BUFFER_ACCESS = ['read', 'read_write'] as const;
@@ -145,75 +142,6 @@ export function collectBindings(
   return out;
 }
 
-const ACCESSOR_OWN = ['set'];
-const UNIFORM_OWN = ['set', 'needsUpdate', 'dispose'];
-
-function fieldDeclaration(
-  sourceFile: ts.SourceFile,
-  struct: string,
-  field: string,
-): { readonly cls: string; readonly node: ts.Node } | undefined {
-  const seen = new Set<string>();
-  for (let name: string | undefined = struct; name !== undefined && !seen.has(name);) {
-    seen.add(name);
-    const decl = classDeclarationIn(sourceFile, name);
-    if (decl === undefined) return undefined;
-    const m = decl.members.find(
-      (x): x is ts.PropertyDeclaration =>
-        ts.isPropertyDeclaration(x) && x.name.getText(sourceFile) === field,
-    );
-    if (m !== undefined) return { cls: name, node: m.name };
-    const base = decl.heritageClauses?.find((h) => h.token === ts.SyntaxKind.ExtendsKeyword)
-      ?.types[0]?.expression;
-    name = base !== undefined && ts.isIdentifier(base) ? base.text : undefined;
-  }
-  return undefined;
-}
-
-function refuseReservedFields(
-  exported: readonly (readonly [BindingDecl, string])[],
-  structs: ReadonlyMap<string, StructDecl>,
-  sourceFile: ts.SourceFile,
-  diagnostics: TsCompilerDiagnostic[],
-): void {
-  if (exported.length === 0) return;
-  const classOf = classInFile(sourceFile, structs);
-  const reported = new Set<string>();
-  for (const [binding, as] of exported) {
-    const r = hostResourceOf(binding, classOf);
-    if (r.kind !== 'resource') continue;
-    const host = `${r.resource}<${r.cls}>`;
-    const seen = new Set<string>();
-    const walk = (s: ShaderType, own: readonly string[]): void => {
-      if (s.kind === 'array') return walk(s.elem, ACCESSOR_OWN);
-      if (s.kind !== 'struct' || seen.has(s.name)) return;
-      seen.add(s.name);
-      const decl = structs.get(s.name);
-      if (decl === undefined) return;
-      for (const f of decl.fields) {
-        if (!own.includes(f.name)) {
-          walk(f.type, ACCESSOR_OWN);
-          continue;
-        }
-        const at = fieldDeclaration(sourceFile, s.name, f.name);
-        const shown = at?.cls ?? authorTypeText(s);
-        const key = `${shown}.${f.name}`;
-        if (reported.has(key)) continue;
-        reported.add(key);
-        diagnostics.push(
-          makeDiagnostic(
-            sourceFile,
-            at?.node,
-            `"${key}" is named like the host accessor's own ${f.name === 'needsUpdate' ? 'property' : 'method'} "${f.name}": "${as}" is a binding the module exports, a ${host} in the host, whose fields are properties of that accessor. Rename the field (Rule 6.1).`,
-            TS_CODES.HOST_RESERVED_FIELD,
-          ),
-        );
-      }
-    };
-    walk(r.struct, r.resource === 'Uniform' ? UNIFORM_OWN : ACCESSOR_OWN);
-  }
-}
-
 let structsHere: StructLookup = () => undefined;
 
 function fromType(
@@ -323,7 +251,7 @@ function fromType(
     recordRecoveredBinding(sourceFile, name);
     return undefined;
   }
-  if (refuseJaggedArray(mapped, inner, sourceFile, diagnostics)) {
+  if (refuseJaggedArray(mapped, inner, sourceFile, diagnostics, structsHere)) {
     recordRecoveredBinding(sourceFile, name);
     return undefined;
   }
@@ -407,7 +335,7 @@ function fromCall(
     recordRecoveredBinding(sourceFile, name);
     return undefined;
   }
-  if (refuseJaggedArray(type, typeArg, sourceFile, diagnostics)) {
+  if (refuseJaggedArray(type, typeArg, sourceFile, diagnostics, structsHere)) {
     recordRecoveredBinding(sourceFile, name);
     return undefined;
   }
@@ -554,56 +482,6 @@ function readStorageAccess(
 
 function isStorageBufferAccess(word: string): word is StorageBufferAccess {
   return (STORAGE_BUFFER_ACCESS as readonly string[]).includes(word);
-}
-
-function jaggedWithin(
-  t: ShaderType | undefined,
-  structs: StructLookup,
-  seen: Set<string> = new Set(),
-): { readonly holder: ShaderType; readonly row: ShaderType; readonly path: string } | undefined {
-  if (t === undefined) return undefined;
-  if (t.kind === 'array') {
-    if (t.elem.kind === 'array' && t.elem.size === undefined)
-      return { holder: t, row: t.elem, path: '[i]' };
-    const w = jaggedWithin(t.elem, structs, seen);
-    return w === undefined ? undefined : { ...w, path: `[i]${w.path}` };
-  }
-  if (t.kind === 'struct') {
-    if (seen.has(t.name)) return undefined;
-    seen.add(t.name);
-    for (const f of structs(t.name)?.fields ?? []) {
-      const w = jaggedWithin(f.type, structs, seen);
-      if (w !== undefined) return { ...w, path: `.${f.name}${w.path}` };
-    }
-  }
-  return undefined;
-}
-
-function refuseJaggedArray(
-  type: ShaderType | undefined,
-  node: ts.Node,
-  sourceFile: ts.SourceFile,
-  diagnostics: TsCompilerDiagnostic[],
-): boolean {
-  const within = jaggedWithin(type, structsHere);
-  if (within === undefined || type === undefined) return false;
-  const row = within.row.kind === 'array' ? within.row.elem : within.row;
-  const field = within.path.replace(/\[i\]$/, '').replace(/^\./, '');
-  const subject =
-    field === ''
-      ? `"${authorTypeText(type)}" is`
-      : `"${authorTypeText(type)}" holds "${field}: ${authorTypeText(within.holder)}",`;
-  diagnostics.push(
-    makeDiagnostic(
-      sourceFile,
-      node,
-      `${subject} a list of lists of no fixed length, and an array's element has a fixed size ` +
-        `(WGSL). Hold the rows flat: the values in one array<${authorTypeText(row)}> and each ` +
-        `row's first index in an array<u32> of offsets, read as "values[offsets[r] + k]".`,
-      TS_CODES.UNKNOWN_TYPE,
-    ),
-  );
-  return true;
 }
 
 function diag(sourceFile: ts.SourceFile, node: ts.Node, message: string): TsCompilerDiagnostic {
