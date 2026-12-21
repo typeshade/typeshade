@@ -111,6 +111,7 @@ import { dispatchCompute, dispatchEach, needsLockstep } from './debug/dispatch.j
 import { createCodegenRuntime, type CodegenRuntime } from './cpu-codegen-full-runtime.js';
 import { unboundBindings, zeroLit } from './cpu-codegen/zero-literal.js';
 import { alwaysReturns, returnsNothing } from './cpu-codegen/returns.js';
+import type { Helper } from './cpu-codegen/helper.js';
 
 /** Sentinel: a per-fn body used an IR construct the codegen can't emit
  *  bit-identically. Caught by compileModuleJs → that fn falls back to the
@@ -339,30 +340,6 @@ function bound(S: FnCtx, rhs: string): string {
   return id;
 }
 
-/** The runtime helpers the generated code calls through a binding: plain functions that read
- *  no `this`. (`console` reads the runtime's `invocation`, and the tables are written.) */
-type Helper =
-  | 'applyBin'
-  | 'matVecShaped'
-  | 'matMulShaped'
-  | 'vecMatShaped'
-  | 'matColumn'
-  | 'matTransposeShaped'
-  | 'setMatColumn'
-  | 'splat'
-  | 'swiz'
-  | 'negVec'
-  | 'wrap'
-  | 'cmpVec'
-  | 'bit'
-  | 'selVec'
-  | 'u32Sat'
-  | 'i32Sat'
-  | 'intDiv'
-  | 'intRem'
-  | 'clone'
-  | 'cvt'
-  | 'cvtVec';
 const helper = (S: FnCtx, name: Helper & keyof CodegenRuntime): string => bound(S, `$.${name}`);
 
 /** `v` rounded to f32, as `Math.fround` rounds it: a literal's value folded, a value already
