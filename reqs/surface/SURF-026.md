@@ -24,7 +24,7 @@ links:
 - RULE-0821: bSPM1IRuY-OhbmeJgkZ3k-pDic_WGCHw2T9vvHxEaoA=
 - RULE-0828: iNNBD0ZhID7fAX_L7D7gbmIB-gzJnDTKNkftFO1yfC8=
 - RULE-0829: z1TM0by1m8PryDB3Fh2NiwSvFRAmZXBInF74a9s1LoM=
-- RULE-1207: jjpRpJF4Mqm2j-ahiH2Q5Tuq-kv-XmfB_3HeDLlzv8g=
+- RULE-1207: KXJ-zqQskVpp63gtZNUgJuUBTBqJq16z47dXc0qT3ZE=
 normative: true
 ref: ''
 reviewed: Nsa2rlcElEvXdIKf-P0qUd8HAQjdlGX-ZPwSjAQ9WVg=

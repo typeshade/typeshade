@@ -20,7 +20,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
-import { SHADE_DTS } from '../src/language-service/ambient.js';
+import { AMBIENT_LIB_FILE_TEXT } from '../src/language-service/ambient.js';
 
 /** The editor repository's commit whose plugin source is built. Moved by hand, like a pin. */
 const EDITOR_COMMIT = 'db3f4171d6ea4689d6048d2252b6553da4599906';
@@ -80,8 +80,8 @@ writeFileSync(
 );
 // The ambient declarations every "use typeshade" file sees, as a file to read: the language
 // service loads them only as a virtual library, so go-to-definition on `f32` or `mix` opens
-// nothing. Written from `SHADE_DTS` on every run, never kept beside it.
-writeFileSync(join(editorDir, 'lib.typeshade.d.ts'), SHADE_DTS);
+// nothing. Written from `AMBIENT_LIB_FILE_TEXT` on every run, never kept beside it.
+writeFileSync(join(editorDir, 'lib.typeshade.d.ts'), AMBIENT_LIB_FILE_TEXT);
 console.log(
   `Built the tsserver plugin (editor ${EDITOR_COMMIT.slice(0, 7)}) against ${root} into ${outDir}, ` +
     `and the ambient declarations into ${join(editorDir, 'lib.typeshade.d.ts')}.`,

@@ -864,9 +864,10 @@ workgroupSizeOf
 WRITE_ONLY_STORAGE_FORMATS
 ```
 
-## `./language-service` — 47 exports
+## `./language-service` — 48 exports
 
 ```
+AMBIENT_LIB_FILE_TEXT
 AMBIENT_LIB_URI
 ATTRIBUTE_DOCS
 ATTRIBUTE_NAMES
@@ -973,7 +974,7 @@ uniform
 xorshift32
 ```
 
-## Shapes — 753 definitions
+## Shapes — 754 definitions
 
 ```
 src/algorithms/index.ts#abs  const  { (out: Float32Array, x: Float32Array): Promise<void>; (out: Buffer<f32>, x: Float32Array | Buffer<f32>): void; (out: Float32Array | Buffer<f32>, x: Float32Array | Buffer<f32>): Promise<void>; }
@@ -1597,6 +1598,7 @@ src/language-service.ts#TypeshadeLanguageServiceOptions  interface  { fileName?:
 src/language-service.ts#TypeshadePosition  interface  { character: number; line: number }
 src/language-service.ts#TypeshadeRange  interface  { end: TypeshadePosition; start: TypeshadePosition }
 src/language-service.ts#TypeshadeTextSpan  interface  { length: number; start: number }
+src/language-service/ambient.ts#AMBIENT_LIB_FILE_TEXT  const  string
 src/language-service/ambient.ts#SHADE_DTS  const  string
 src/language-service/ambient/attributes.ts#ATTRIBUTE_NAMES  const  readonly string[]
 src/language-service/ambient/attributes.ts#WGSL_BUILTIN_NAMES  const  readonly string[]

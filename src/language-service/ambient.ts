@@ -49,3 +49,5 @@ const HAND_WRITTEN_DTS = [
  * diagnostics the tests pin.
  */
 export const SHADE_DTS = withTypeDocs(withGeneratedBuiltins(HAND_WRITTEN_DTS));
+
+export const AMBIENT_LIB_FILE_TEXT = `/// <reference no-default-lib="true"/>\n${SHADE_DTS}`;
