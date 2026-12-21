@@ -2081,7 +2081,8 @@ a local function that writes `total` and is handed an arrow function that writes
 one `total`, by reference.
 
 Refused, each with the reason: a function that does not fit the parameter's type (`"add" takes 2
-argument(s), and "(x: f32) => f32" passes 1`); a builtin or a generic function by its name, for which an arrow function
+argument(s), and "(x: f32) => f32" passes 1`); a builtin by its name, or a generic function by its name handed to an
+array's method (`xs.map(id)`), where nothing says which instance to take, for both of which an arrow function
 that calls it is the fix; a parameter of function type on a setter, whose value an assignment
 gives it, or on an entry point, whose parameters the pipeline supplies; and a function that hands itself a function it builds anew
 on every call, whose copies would never end.

@@ -154,6 +154,15 @@ describe('a generic local function is compiled once per set of type arguments (i
     );
   });
 
+  it('refuses a generic local handed to an array method by its name, as a module generic is refused', () => {
+    const sentence =
+      '"id" is generic, and which of its instances to hand to "xs.map" is written nowhere; write ' +
+      'an arrow function that calls it here: "(…) => id(…)".';
+    const body = 'const xs = array<f32, 2>(x, 1.);\nconst ys = xs.map(id);\nreturn ys[0];';
+    bothRefuse(program('', `${ID}\n${body}`), 'TS8003', sentence);
+    bothRefuse(program(ID, body), 'TS8003', sentence);
+  });
+
   it('refuses a call that names too many type arguments, in both halves', () => {
     bothRefuse(
       program('', `${ID}\nreturn id<f32, u32>(x);`),
