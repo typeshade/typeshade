@@ -8,31 +8,22 @@ import type {
   BinaryOperator,
   BindingElement,
   CallExpression,
-  ClassElement,
-  ClassLikeDeclaration,
   ConciseBody,
   Expression,
   FunctionExpression,
   GetAccessorDeclaration,
   Identifier,
-  InterfaceDeclaration,
   MethodDeclaration,
-  MethodSignatureDeclaration,
   Node,
-  NodeArray,
   ParameterDeclaration,
   PropertyAccessExpression,
   PropertyDeclaration,
-  PropertySignatureDeclaration,
-  SetAccessorDeclaration,
   SignatureDeclaration,
   SourceFile,
-  TypeElement,
   TypeNode,
   VariableDeclaration,
 } from 'typescript/ast';
 import {
-  canHaveModifiers,
   isArrayBindingPattern,
   isArrowFunction,
   isAsExpression,
@@ -44,7 +35,6 @@ import {
   isClassElement,
   isClassExpression,
   isConditionalExpression,
-  isConstructorDeclaration,
   isDeleteExpression,
   isElementAccessExpression,
   isExpression,
@@ -65,7 +55,6 @@ import {
   isObjectBindingPattern,
   isObjectLiteralExpression,
   isParameterDeclaration,
-  isParameterPropertyDeclaration,
   isParenthesizedExpression,
   isPostfixUnaryExpression,
   isPrefixUnaryExpression,
@@ -180,6 +169,13 @@ import { kindlessSource } from './abstract-const/kindless-source.js';
 import { ONE, isLiteralOne, type LiteralOne } from './abstract-const/literal-one.js';
 import { reduceReads } from './abstract-const/reduce-reads.js';
 import { nameAt } from './abstract-const/name-at.js';
+import {
+  classAt,
+  isStaticMember,
+  memberIn,
+  type MemberDecl,
+  type MemberOwner,
+} from './abstract-const/class-members.js';
 
 export { kindlessSource };
 import {
@@ -222,7 +218,6 @@ import type {
 } from './remedies/contracts.js';
 import { checkModuleEdits, compilingCheckedEdit } from './remedies/validate.js';
 import { programFileOf, writtenRange, writtenText } from './written-context.js';
-import { heritageTarget } from './syntax/heritage-target.js';
 import { isCodeSignature } from './syntax/code-signature.js';
 import { declaredNameOf } from './syntax/declared-name.js';
 export type { DivisionEditCheck } from './remedies/contracts.js';
@@ -1895,58 +1890,6 @@ function fileNames(sourceFile: SourceFile): FileNames {
   return names;
 }
 
-type MemberDecl =
-  | PropertyDeclaration
-  | PropertySignatureDeclaration
-  | GetAccessorDeclaration
-  | SetAccessorDeclaration
-  | MethodDeclaration
-  | MethodSignatureDeclaration
-  | ParameterDeclaration;
-
-type MemberOwner =
-  { readonly cls: ClassLikeDeclaration | InterfaceDeclaration; readonly static: boolean } | 'value';
-
-interface FileClasses {
-  readonly subclasses: Map<Node, ClassLikeDeclaration[]>;
-}
-const fileClassesOf = new WeakMap<SourceFile, FileClasses>();
-function fileClasses(sourceFile: SourceFile): FileClasses {
-  let found = fileClassesOf.get(sourceFile);
-  if (found !== undefined) return found;
-  const classes: FileClasses = { subclasses: new Map() };
-  const all: ClassLikeDeclaration[] = [];
-  const visit = (n: Node): void => {
-    if (isClassDeclaration(n) || isClassExpression(n)) all.push(n);
-    n.forEachChild(visit);
-  };
-  visit(sourceFile);
-  for (const c of all) {
-    const base = baseClassOf(c);
-    if (base === undefined) continue;
-    const list = classes.subclasses.get(base);
-    if (list === undefined) classes.subclasses.set(base, [c]);
-    else list.push(c);
-  }
-  fileClassesOf.set(sourceFile, classes);
-  found = classes;
-  return found;
-}
-
-function classAt(name: string, at: Node): ClassLikeDeclaration | undefined {
-  const d = nameAt(name, at, 'value');
-  return d !== null && d !== undefined && (isClassDeclaration(d) || isClassExpression(d))
-    ? d
-    : undefined;
-}
-
-function baseClassOf(c: ClassLikeDeclaration): ClassLikeDeclaration | undefined {
-  const e = c.heritageClauses?.find((h) => h.token === SyntaxKind.ExtendsKeyword)?.types[0];
-  const target = e === undefined ? undefined : heritageTarget(e);
-  if (target === undefined || !isIdentifier(target)) return undefined;
-  return classAt(target.text, target);
-}
-
 const VALUE_TYPE = /^(f32|f16|f64|i32|u32|bool|vec[234][fiuh]?|mat[234](x[234])?[fh]?|array)$/;
 
 function ownerOfType(
@@ -1971,69 +1914,6 @@ function ownerOfType(
   }
   if (isTypeParameterDeclaration(d)) return undefined;
   if (isTypeAliasDeclaration(d)) return ownerOfType(d.type, sourceFile, depth + 1);
-  return undefined;
-}
-
-function isStaticMember(m: Node): boolean {
-  return (
-    canHaveModifiers(m) && (m.getModifiers() ?? []).some((k) => k.kind === SyntaxKind.StaticKeyword)
-  );
-}
-
-function memberIn(
-  owner: Exclude<MemberOwner, 'value'>,
-  name: string,
-  sourceFile: SourceFile,
-): MemberDecl | undefined {
-  const classes = fileClasses(sourceFile);
-  const declares = (c: ClassLikeDeclaration | InterfaceDeclaration): MemberDecl[] => {
-    const out: MemberDecl[] = [];
-    for (const m of c.members as NodeArray<ClassElement | TypeElement>) {
-      if (isConstructorDeclaration(m)) {
-        if (owner.static) continue;
-        for (const p of m.parameters) {
-          if (
-            isIdentifier(p.name) &&
-            p.name.text === name &&
-            isParameterPropertyDeclaration(p, m) &&
-            writtenTypeText(p, sourceFile) !== undefined
-          ) {
-            out.push(p);
-          }
-        }
-        continue;
-      }
-      const written = declaredNameOf(m);
-      if (written === undefined || !isIdentifier(written) || written.text !== name) continue;
-      if (isStaticMember(m) !== owner.static) continue;
-      if (
-        isPropertyDeclaration(m) ||
-        isPropertySignatureDeclaration(m) ||
-        isGetAccessorDeclaration(m) ||
-        isSetAccessorDeclaration(m) ||
-        isMethodDeclaration(m) ||
-        isMethodSignatureDeclaration(m)
-      ) {
-        out.push(m);
-      }
-    }
-    return out;
-  };
-  const overridden = (c: Node, depth: number): boolean =>
-    depth < 32 &&
-    (classes.subclasses.get(c) ?? []).some(
-      (s) => declares(s).length > 0 || overridden(s, depth + 1),
-    );
-  let c: ClassLikeDeclaration | InterfaceDeclaration | undefined = owner.cls;
-  for (let depth = 0; c !== undefined && depth < 32; depth++) {
-    const found = declares(c);
-    if (found.length > 0) {
-      if (overridden(c, 0)) return undefined;
-      return found.find((m) => !isSetAccessorDeclaration(m)) ?? found[0];
-    }
-    if (isInterfaceDeclaration(c)) return undefined;
-    c = baseClassOf(c);
-  }
   return undefined;
 }
 
