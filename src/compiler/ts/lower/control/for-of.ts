@@ -177,6 +177,7 @@ function lowerForOfOver(
       );
       return undefined;
     }
+    scope.bindDeclaration(decl, element);
     if (names) {
       for (const use of usesOf(decl.name.text, node.statement))
         scope.setChainAlias(use, (): Expr => ({
