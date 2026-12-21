@@ -71,8 +71,7 @@ function zeroOf(type: Expr['type'], r: Reading): Expr {
   };
 }
 
-function bind(prefix: string, value: Expr, path: Path, r: Reading): string | undefined {
-  if (containsCall(value) && path.some((p) => containsCall(p.condition))) return undefined;
+function bind(prefix: string, value: Expr, path: Path, r: Reading): string {
   const zero = containsCall(value) ? zeroOf(value.type, r) : undefined;
   r.bound.push(
     zero === undefined
@@ -102,8 +101,7 @@ function leafOf(x: ts.Expression, path: Path, r: Reading): Leaf | undefined {
   const value = r.scope.lower.expression(x, r.sourceFile, r.scope, r.diagnostics);
   const signature = functionValueSignature(value?.type);
   if (value === undefined || signature === undefined) return undefined;
-  const held = bind('callback_held', value, path, r);
-  return held === undefined ? undefined : { node: x, arity: signature.params.length, held };
+  return { node: x, arity: signature.params.length, held: bind('callback_held', value, path, r) };
 }
 
 function conditionOf(x: ts.ConditionalExpression, r: Reading): Expr | undefined {
@@ -130,8 +128,8 @@ function treeOf(x: ts.Expression, path: Path, r: Reading): Tree | undefined {
   const u = unparenthesized(x);
   if (ts.isConditionalExpression(u) && choosesAWrittenFunction(u)) {
     const condition = conditionOf(u, r);
-    const name = condition && bind('callback_choice', condition, path, r);
-    if (condition === undefined || name === undefined) return undefined;
+    if (condition === undefined) return undefined;
+    const name = bind('callback_choice', condition, path, r);
     const whenTrue = treeOf(u.whenTrue, [...path, { condition, arm: true }], r);
     if (whenTrue === undefined) return undefined;
     const whenFalse = treeOf(u.whenFalse, [...path, { condition, arm: false }], r);

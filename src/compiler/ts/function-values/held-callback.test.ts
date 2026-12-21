@@ -10,6 +10,7 @@ function twice(a: f32): f32 { return a * 2.; }
 function half(a: f32): f32 { return a / 2.; }
 function next(): (a: f32) => f32 { calls = calls + 1; return twice; }
 function flip(): boolean { calls = calls + 1; return true; }
+function flop(): boolean { calls = calls + 1; return false; }
 `;
 
 const program = (body: string): string =>
@@ -89,6 +90,24 @@ describe('a callback argument is evaluated once, before the method runs (Rule 7.
     );
     expect(result.eval('fs', UV)).toEqual([1, 2, 4, 6]);
     expect(compileModuleJs(result.module).fns['fs']!(...UV)).toEqual([1, 2, 4, 6]);
+  });
+
+  it('a choice with a function written in an arm runs each condition and value once, where TypeScript runs it', () => {
+    const cases: [string, number[]][] = [
+      ['flip() ? (v: f32) => v + 1. : flip() ? (v: f32) => v * 3. : half', [1, 2, 3, 4]],
+      ['flop() ? (v: f32) => v + 1. : flip() ? (v: f32) => v * 3. : half', [2, 3, 6, 9]],
+      ['flop() ? (v: f32) => v + 1. : flop() ? (v: f32) => v * 3. : half', [2, 0.5, 1, 1.5]],
+      ['flip() ? (v: f32) => v + 1. : next()', [1, 2, 3, 4]],
+      ['flop() ? (v: f32) => v + 1. : next()', [2, 2, 4, 6]],
+    ];
+    for (const [callback, expected] of cases) {
+      const { result } = bothTake(
+        program(`  const ys = xs.map(${callback});
+  return vec4(f32(calls), ys[0], ys[1], ys[2]);`),
+      );
+      expect(result.eval('fs', UV), callback).toEqual(expected);
+      expect(compileModuleJs(result.module).fns['fs']!(...UV), callback).toEqual(expected);
+    }
   });
 
   it('xs.map(table[k]) gives table[k] the type it has in table[k](x), with k typed by its use', () => {
