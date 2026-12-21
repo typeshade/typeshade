@@ -46,6 +46,7 @@ import { parseSourceFile } from './program/source-file.js';
 import { GLSL_ES300_RESERVED, WGSL_RESERVED } from '../../core/reserved-words.js';
 import { TS_CODES } from './codes.js';
 import { makeDiagnostic, syntaxDiagnostics } from './diagnostic.js';
+import { readParseDiagnostics } from './program/parse-diagnostics.js';
 import { findUseTypeshadeDirective, isUseTypeshadeDirective } from './directive.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import {
@@ -98,7 +99,6 @@ export function linkProgram(roots: readonly LinkRoot[], hooks: ImportHooks): Lin
   const refuse = (sf: SourceFile, node: Node, message: string): void => {
     diagnostics.push(makeDiagnostic(sf, node, message, TS_CODES.IMPORT));
   };
-  let fatal = false;
 
   const files = new Map<string, ProgramFile>();
   const order: ProgramFile[] = [];
@@ -130,11 +130,6 @@ export function linkProgram(roots: readonly LinkRoot[], hooks: ImportHooks): Lin
     const file: ProgramFile = { name: fileName, sf, root, pkg, imports: [] };
     files.set(fileName, file);
     order.push(file);
-    const syntax = syntaxDiagnostics(sf);
-    if (syntax.length > 0) {
-      diagnostics.push(...syntax);
-      fatal = true;
-    }
     return file;
   };
 
@@ -318,6 +313,10 @@ export function linkProgram(roots: readonly LinkRoot[], hooks: ImportHooks): Lin
     if (!files.has(fileName)) parse(fileName, root.text, true);
   }
   for (const file of [...order]) if (file.root) visit(file);
+  readParseDiagnostics(order.map((file) => file.sf));
+  const syntax = order.flatMap((file) => syntaxDiagnostics(file.sf));
+  diagnostics.push(...syntax);
+  const fatal = syntax.length > 0;
 
   const entry = order[0]!;
   const whole = new Set(order.filter((f) => f.root));
