@@ -1,6 +1,6 @@
 import { isFunctionDeclaration } from 'typescript/ast/is';
 import { parseSourceFile } from '../program/source-file.js';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { markProjectedAnnotations } from '../abstract-const.js';
 import type { TsCompilerDiagnostic } from '../source-file.js';
 import { parseSignature } from './function-signature.js';

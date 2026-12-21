@@ -1,4 +1,4 @@
-import { expect } from 'vitest';
+import { expect } from 'bun:test';
 import { bothHalves, bothTake } from './both-halves.js';
 import type { ModuleDecl } from '../core/ir/nodes.js';
 import { lowerKernel, type KernelPlan } from '../core/passes/kernel-lower.js';

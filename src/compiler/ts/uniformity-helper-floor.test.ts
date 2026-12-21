@@ -1,5 +1,5 @@
 // Verifies: Rule 8.5 (docs/language-design.md).
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from './compile.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
 

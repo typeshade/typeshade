@@ -4,7 +4,7 @@
 // ranges of one region with a typed view for each field. Both readers of a host program are read:
 // the generated module is imported and run, and `tsc` reads a host program over the view.
 
-import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'bun:test';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';

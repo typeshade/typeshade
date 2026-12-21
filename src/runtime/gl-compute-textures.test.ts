@@ -1,4 +1,6 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'bun:test';
+import { mock } from 'bun:test';
+import * as glComputeModule from '../core/gl-compute.js';
 import { dispatched, lastArgs, setup } from './gl-compute-host-harness.js';
 import { compile } from '../compiler/ts/compile.js';
 import { packModule } from '../compiler/ts/pack.js';
@@ -46,9 +48,10 @@ declare const out: storage<array<f32>, "read_write">;
 }
 `);
 
-vi.mock('../core/gl-compute.js', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../core/gl-compute.js')>()),
-  runGlCompute: vi.fn(async () => undefined),
+const glComputeReal = { ...glComputeModule };
+mock.module('../core/gl-compute.js', () => ({
+  ...glComputeReal,
+  runGlCompute: dispatched,
 }));
 
 const sampledArgs = () => {

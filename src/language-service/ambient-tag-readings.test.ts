@@ -3,7 +3,7 @@
 import type { CallExpression, FunctionDeclaration, Node } from 'typescript/ast';
 import { isCallExpression } from 'typescript/ast/is';
 import type { JSDocTagInfo } from 'typescript/sync';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { seeLinksOf } from '../testing/ambient-function-docs.js';
 import { inAmbientProgram } from '../testing/ambient-program.js';
 

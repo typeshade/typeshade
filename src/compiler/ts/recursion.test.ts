@@ -1,6 +1,6 @@
 // Verifies: Rule 8.4 (docs/language-design.md; traced in reqs/).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { bothTake, NO_LIBRARY_WARNING } from '../../testing/both-halves.js';
 import { evalEntry } from './eval-entry.js';
 import { compileTsSources } from './module.js';

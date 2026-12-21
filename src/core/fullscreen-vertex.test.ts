@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import {
   FULLSCREEN_VERTEX_GLSL,
   FULLSCREEN_VERTEX_NAME,

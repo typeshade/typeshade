@@ -8,7 +8,7 @@
 // The stepping debugger is a third walk over the IR, and a stepped run returns the same bits
 // (docs/debugging.md §2.5, #362).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from '../compiler/ts/compile.js';
 import { compileModule } from './oracle.js';
 import { compileModuleJs, generateModuleJs } from './cpu-codegen.js';

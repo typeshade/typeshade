@@ -1,6 +1,6 @@
 // Verifies: Rule 6.6 (docs/language-design.md; traced in reqs/).
 
-import { expect, describe, it } from 'vitest';
+import { expect, describe, it } from 'bun:test';
 import { relatedSitesOf } from '../compiler/ts/diagnostic.js';
 import { reflect } from '../core/reflect.js';
 import {

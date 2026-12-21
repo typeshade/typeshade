@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { checkLayer, checkMipLevel, checkRegion, checkRows, levelSize } from './texture-region.js';
 
 const base = { width: 8, height: 4 };

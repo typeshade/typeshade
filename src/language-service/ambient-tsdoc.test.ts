@@ -16,7 +16,7 @@ import {
 } from 'typescript/ast/is';
 import { SymbolFlags } from 'typescript/sync';
 import { parseSourceFile } from '../compiler/ts/program/source-file.js';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { withBareLibrary } from '../testing/ambient-program.js';
 import { bothTake } from '../testing/both-halves.js';
 import { AMBIENT_LIB_FILE_TEXT, SHADE_DTS, WGSL_BUILTIN_NAMES } from './ambient.js';

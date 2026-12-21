@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { areaOf } from '../scripts/code-shape/areas.js';
 import { SKIP_RULES, createContextFromSources } from '../scripts/code-shape/context.js';
 import { importEdges } from '../scripts/code-shape/imports.js';

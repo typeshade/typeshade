@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { emitGlslModule, emitModule } from 'typeshade';
 import {
   vec4fT,

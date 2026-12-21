@@ -16,7 +16,7 @@
 //         localise — fail loudly).
 //   13d — wgsl-lower lowerModule: leaf, no matchExpr descent.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import type { Stmt, FuncDecl, ModuleDecl } from './nodes.js';
 import { i32T, voidT } from './types.js';
 import { emitModule } from '../backends/wgsl.js';

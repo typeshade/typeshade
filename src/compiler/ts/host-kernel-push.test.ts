@@ -1,6 +1,6 @@
 // Verifies: Rule 8.21, Rule 8.22, Rule 8.23, Rule 11.8 (docs/language-design.md; traced in reqs/).
 
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'bun:test';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -611,14 +611,16 @@ describe('the refusals of a held length, before anything runs (change 0094)', ()
           'keepAbove(): "list.length" is a scratch array of fuse(), which the host never reads. Make the length with array() or device.array().',
         ),
       );
-      expect(() =>
-        a.fuse(() => {
+      let pending: Promise<unknown> | undefined;
+      expect(() => {
+        pending = a.fuse(() => {
           void m.keepAbove!(xs, 0.5, {
             array: a.array(new Uint32Array(4)),
             length: b.array(new Uint32Array(1)),
           });
-        }),
-      ).not.toThrow();
+        });
+      }).not.toThrow();
+      await expect(pending).rejects.toThrow(/"list.length" is a Buffer of Device #\d+/);
     } finally {
       await a.dispose();
       await b.dispose();

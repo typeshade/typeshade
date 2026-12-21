@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { toMarkdown } from './convert.js';
 import { decodeEntities } from './entities.js';
 

@@ -4,7 +4,7 @@
 // backend's `preOptimize` hook). A module assembled here is the other authoring surface, and
 // it is the one that would carry a regression neither the goldens nor the front-end tests see.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import {
   canonicalInterpolation,
   emittedInterpolation,

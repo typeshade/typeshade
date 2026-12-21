@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from '../../compiler/ts/compile.js';
 import type { Expr, ModuleDecl } from '../ir/index.js';
 import { boolT, u32T } from '../ir/types.js';

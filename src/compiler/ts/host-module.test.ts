@@ -1,7 +1,7 @@
 import type { NamedExports } from 'typescript/ast';
 import { isExportDeclaration } from 'typescript/ast/is';
 import { parseSourceFile } from './program/source-file.js';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import type { generateModuleJs } from '../../core/cpu-codegen.js';
 import type { Pack } from '../../core/manifest.js';
 import type { FaceExport } from './host-face-contracts.js';

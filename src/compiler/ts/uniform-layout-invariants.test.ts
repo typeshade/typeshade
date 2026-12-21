@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compiled } from './uniform-layout-compiled.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
 import { bothHalves } from '../../testing/both-halves.js';

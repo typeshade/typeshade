@@ -1,7 +1,7 @@
 // Verifies: Rule 6.3 (docs/language-design.md; traced in reqs/).
 // Verifies: Rule 11.27 (docs/language-design.md; traced in reqs/).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { expectValue, takeForm, wgslAt } from '../../testing/direct-form.js';
 import { bothTake } from '../../testing/both-halves.js';
 

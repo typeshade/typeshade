@@ -1,4 +1,4 @@
-import { expect } from 'vitest';
+import { expect } from 'bun:test';
 import { compile } from '../compiler/ts/compile.js';
 import { keepHelpers } from '../core/testing/keep-helpers.js';
 import { type TypeshadeLanguageService, createTypeshadeLanguageService } from './service.js';

@@ -1,5 +1,5 @@
 // Verifies: Rule 3.2 (docs/language-design.md; traced in reqs/).
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { resolve } from 'node:path';
 import { bothTake } from '../../testing/both-halves.js';
 import { compileModule } from '../../core/oracle.js';
@@ -60,7 +60,7 @@ describe(`${NAME} in a host kernel keeps the WebGL2 tier (Rule 3.2)`, () => {
         const cpu = compileModule(both.result.module);
         const out = new Array<number>(INPUT.length).fill(0);
         cpu.fns['k']!([...INPUT] as never, out as never);
-        expect(out).toEqual(expected);
+        expect<unknown>(out).toEqual(expected);
       });
     }
   }

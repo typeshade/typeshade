@@ -1,6 +1,6 @@
 import { SyntaxKind } from 'typescript/ast';
 import { parseSourceFile } from './program/source-file.js';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { bothRefuse } from '../../testing/both-halves.js';
 import { TS_CODES } from './codes.js';
 import { hostFace } from './host-face.js';

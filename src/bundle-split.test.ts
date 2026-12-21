@@ -1,5 +1,5 @@
 // Verifies: Rule 11.11, Rule 11.13 (docs/language-design.md; traced in reqs/).
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'bun:test';
 import { closeParser } from '../scripts/bundle-boundary/parse.js';
 import { splitProblems } from '../scripts/bundle-boundary.js';
 

@@ -1,6 +1,6 @@
 // Verifies: Rule 6.7, Rule 7.1
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import {
   createTypeshadeLanguageService,
   createTypeshadeLanguageServiceWith,
@@ -45,7 +45,7 @@ describe('getCompiledOutput', () => {
     const direct = compileTsSource(HELLO, { fileName: 'hello.ts' });
     expect(output).toBeDefined();
     expect(output!.diagnostics).toEqual([]);
-    expect(output!.text).toBe(direct.wgsl);
+    expect<unknown>(output!.text).toBe(direct.wgsl);
     expect(output!.text.length).toBeGreaterThan(0);
   });
 

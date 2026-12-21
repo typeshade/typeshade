@@ -4,7 +4,7 @@ import { ScriptTarget } from 'typescript/ast';
 import { ModuleKind } from 'typescript/sync';
 import { withInMemoryProject } from './program/in-memory-program.js';
 import { parseSourceFile } from './program/source-file.js';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from './compile.js';
 import { decoratedForms, usesDecoratedForm } from './decorated-form.js';
 import { migrateSource } from '../../cli/migrate.js';

@@ -1,5 +1,5 @@
 import { resolve } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { ScriptKind } from 'typescript/ast';
 import type { FunctionDeclaration, SourceFile, TypeNode } from 'typescript/ast';
 import { parseSourceFile } from './program/source-file.js';

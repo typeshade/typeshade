@@ -225,22 +225,31 @@ the compiler and `number` to the editor, and no test failed.
 
 ## A test leaves the worker as it found it
 
-Most test files run in workers that keep their modules from one file to the next (`isolate: false`
-in `vitest.config.ts`). A test that depends on the order of the files passes in one run and fails
+Most test files run in workers that keep their modules from one file to the next (`--no-isolate`
+in `scripts/run-tests.ts`). A test that depends on the order of the files passes in one run and fails
 in the next. On 2026-11-25 such a test was red on `main` for 100 minutes, and five pull requests
 failed on it.
 
-- A test file that calls `vi.mock` or `vi.doMock` is listed in `MOCKS` of `vitest.config.ts`, so
-  that it runs isolated. `src/vitest-isolation-policy.test.ts` fails a file that is not listed.
+- A test file that calls `mock.module` or `jest.mock` is listed in `MOCKS` of
+  `scripts/test-groups.ts`, so that it runs isolated. `vi.mock` and `vi.doMock` are refused: under
+  Bun 1.5 they do not reach a module that the code under test imports. `scripts/test-groups.test.ts` fails a file that is not listed.
 - A test that changes the state of the call layer with `configure()` restores it in an
-  `afterEach` or a `finally`. `configure({})` restores the tier preference and the flavor of the
-  emulated double, and `configure({ runtime: null })` restores the runtime.
-  `src/core/testing/call-layer-defaults.ts` runs after every test file and fails the file that
-  leaves that state changed.
+  `afterEach` or a `finally`, so the state is the default after every test. A `beforeAll` that
+  calls `configure()` is wrong for the same reason: use `beforeEach` and `afterEach`.
+  `configure({})` restores the tier preference and the flavor of the emulated double, and
+  `configure({ runtime: null })` restores the runtime.
+  `src/core/testing/call-layer-defaults.ts` is a global `afterEach` that bunfig.toml preloads. It
+  checks the state after every test and fails the test that left it changed, with the path of its
+  file in the message. A preload `afterAll` runs once for each worker, not once for each file,
+  so it could not name the file. `src/core/testing/call-layer-defaults.test.ts` runs two files in
+  one `--no-isolate` worker and expects the leaking one to fail. Measured on 2026-12-21, 110 files
+  of `src/core` with four workers: `--isolate=modules` took 43.6 s on average, `--no-isolate` took
+  35.7 s (4 runs each, +22%), so the shared group keeps `--no-isolate`.
 - When a `unit shard` job fails a test that the diff does not touch, do not re-run the job first.
-  The split of the files is fixed for one tree, so a re-run gives the same order. Run the failing
-  file after another file in one worker, and read the order from the output:
-  `bunx vitest run --project shared --no-file-parallelism --reporter=verbose --sequence.shuffle.files --sequence.seed <n> <file A> <file B>`.
+  Bun hands the files to the workers as they become free, so a re-run can give another order.
+  Read the order of the files of the failing worker from the log. Run the failing file after the
+  files that came before it, in one worker:
+  `bun test --parallel=1 --no-isolate --timeout=90000 --files-from=<list in the failing order>`.
 - The fix of such a test is a pull request of its own. It merges before the pull requests that
   wait on it.
 

@@ -1,6 +1,6 @@
 // Verifies: Rule 6.6, Rule 6.7, Rule 8.1, Rule 8.7, Rule 8.22 (docs/language-design.md; traced in reqs/).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -784,7 +784,7 @@ declare const u: uniform<T>
       invariant: "an entry's input or output",
       blend_src: "a field of a fragment entry's output",
     };
-    expect(Object.keys(marks)).toEqual(ATTRIBUTE_NAMES);
+    expect<unknown>(Object.keys(marks)).toEqual(ATTRIBUTE_NAMES);
     for (const name of ATTRIBUTE_NAMES) {
       const r = diag(`"use typeshade"
 @${name} const K: f32 = 1.

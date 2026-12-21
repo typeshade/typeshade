@@ -4,7 +4,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { ScriptTarget } from 'typescript/ast';
 import { ModuleKind, ModuleResolutionKind } from 'typescript/sync';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { bothHalves, bothTake } from '../../testing/both-halves.js';
 import { withHostEditor } from '../../testing/host-editor.js';
 import { commentLines } from './host-docs.js';
@@ -146,9 +146,9 @@ export function gather(counts: array<u32>, out: array<f32>) {
 function takePrefix(): void {
   const halves = bothHalves(PREFIX);
   expect(halves.compiler).toEqual([]);
-  expect(halves.result.diagnostics.map((d) => `typeshade ${d.code}: ${d.message}`)).toEqual(
-    halves.editor,
-  );
+  expect<unknown>(
+    halves.result.diagnostics.map((d) => `typeshade ${d.code}: ${d.message}`),
+  ).toEqual(halves.editor);
 }
 
 const SOURCES: readonly (readonly [string, string])[] = [

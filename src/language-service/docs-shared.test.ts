@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { createTypeshadeLanguageService } from './service.js';
 import { ATTRIBUTE_DOCS, BUILTIN_DOCS, FUNCTION_DOCS, MATH_MEMBER_DOCS } from './docs.js';
 

@@ -1,7 +1,7 @@
 // Verifies: Rule 12.4 (docs/language-design.md; traced in reqs/).
 // Verifies: Rule 12.7, Rule 2.1 (docs/language-design.md; traced in reqs/).
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { isVariableStatement } from 'typescript/ast/is';
 import { compile } from '../compiler/ts/compile.js';
 import { LanguageSession } from './session/language-session.js';

@@ -1,5 +1,5 @@
 import { ScriptTarget } from 'typescript/ast';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { bothHalves, bothRefuse, bothTake } from '../../testing/both-halves.js';
 import { compileModule } from '../../core/oracle.js';
 import { withSharedApi } from './program/session.js';

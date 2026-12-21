@@ -3,7 +3,7 @@
 // literal expression, and the CPU oracle evaluates it. The scalar dual-precision
 // path (wgslValue/cpuValue) stays the default for ordinary f32 consts.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { module, constExpr, fn } from './builder.js';
 import { vec4, arrayLit, constRef } from './node.js';
 import { vec4fT, f32T, arrayT } from './types.js';

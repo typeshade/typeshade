@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { selectAsMix } from './glsl-select.js';
 import type { Expr, ModuleDecl, ShaderType } from '../ir/index.js';
 

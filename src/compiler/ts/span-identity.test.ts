@@ -1,6 +1,6 @@
 import type { Node } from 'typescript/ast';
 import { parseSourceFile } from './program/source-file.js';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { spanOf, withSpan } from './span.js';
 
 const sourceFile = parseSourceFile('a.ts', 'const a = 1;\nconst b = 2;\n');

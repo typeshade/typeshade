@@ -2,7 +2,7 @@ import { isIdentifier, isInterfaceDeclaration } from 'typescript/ast/is';
 import type { Declaration } from 'typescript/ast';
 import { getNameOfDeclaration } from 'typescript/ast/utils';
 import { parseSourceFile } from '../compiler/ts/program/source-file.js';
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { SHADE_DTS } from './ambient.js';
 import {
   FUNCTION_DOCS,

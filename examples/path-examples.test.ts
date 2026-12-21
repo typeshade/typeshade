@@ -8,13 +8,13 @@
 //      text of each file as it is on disk: `path/index.ts` is `_registry.ts`'s output;
 //   2. each module is read by both halves, `compile()` and the language service, on the same
 //      source (Rule 12.7);
-//   3. each host's `run()`, imported through the Vite plugin in Vitest's pipeline, gives on the
+//   3. each host's `run()`, imported through the TypeShade plugin of `bun test`, gives on the
 //      CPU tier what the plain-JavaScript reference computes (`path/_reference.ts`), and the host
 //      is the form of change 0145: `run`, and `animate` only where the step moves;
 //   4. each host file type-checks as an application's does: `tshc sync` writes the host views, and
 //      `tsc` reads `path/tsconfig.json` with 0 errors.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -142,7 +142,7 @@ describe('both halves read each module the same way (Rule 12.7)', () => {
     const oracle = compileModule(halves.result.module, { precision: 'f64' });
     const numbers = Array.from({ length: INPUTS.double.count }, (_, i) => i);
     (oracle.fns['doubled'] as unknown as (xs: number[]) => void)(numbers);
-    expect(numbers).toEqual(reference()['double-array']);
+    expect<unknown>(numbers).toEqual(reference()['double-array']);
   });
 
   it('image-blur: both halves take the kernel function, and the oracle blur is the 3 by 3 average', () => {

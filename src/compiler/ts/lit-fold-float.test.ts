@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { f64T, f32T } from '../../core/ir/types.js';
 import { foldFloatLit } from './lit-fold-float.js';
 

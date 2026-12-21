@@ -6,7 +6,7 @@
 // for each kind of pin: a git submodule inside the repository, and a compiler checkout that lies
 // beside a repository that installs a source tarball (#1000).
 
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import { execFileSync, spawnSync } from 'node:child_process';
 import {
   mkdirSync,

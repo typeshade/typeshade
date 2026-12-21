@@ -1,7 +1,7 @@
 // Verifies: Rule 7.4 (docs/language-design.md; traced in reqs/).
 // Verifies: Rule 11.27 (docs/language-design.md; traced in reqs/).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { bothRefuse, bothTake } from '../../testing/both-halves.js';
 
 const LIFTED = ['const K: f32 = sqrt(-1.);', 'const K: f32 = 1. / 0.;'];

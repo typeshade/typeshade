@@ -6,7 +6,7 @@ import {
 } from 'typescript/ast/is';
 import { parseSourceFile } from '../../src/compiler/ts/program/source-file.js';
 
-export const VITEST_CONFIG_PATH = 'vitest.config.ts';
+export const TEST_GROUPS_PATH = 'scripts/test-groups.ts';
 
 export const KNOWN_PATH_LISTS: readonly string[] = [
   'MOCKS',
@@ -18,7 +18,7 @@ export const KNOWN_PATH_LISTS: readonly string[] = [
 export function pathLists(text: string | undefined): Map<string, string[]> {
   const lists = new Map<string, string[]>();
   if (text === undefined) return lists;
-  const source = parseSourceFile(VITEST_CONFIG_PATH, text);
+  const source = parseSourceFile(TEST_GROUPS_PATH, text);
   for (const statement of source.statements) {
     if (!isVariableStatement(statement)) continue;
     for (const declaration of statement.declarationList.declarations) {

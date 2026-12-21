@@ -1,4 +1,4 @@
-import { expect } from 'vitest';
+import { expect } from 'bun:test';
 import { bothTake, type BothHalves } from './both-halves.js';
 import { USE, sameModule } from './option-value-fixtures.js';
 

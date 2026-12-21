@@ -22,7 +22,7 @@ import {
   isPropertyAccessExpression,
 } from 'typescript/ast/is';
 import { parseSourceFile } from './program/source-file.js';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import {
   accessorFnName,
   emittedMemberName,

@@ -1,6 +1,6 @@
 // Verifies: Rule 7.5, Rule 12.6 (docs/language-design.md; traced in reqs/).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { ScriptKind } from 'typescript/ast';
 import type { FunctionDeclaration } from 'typescript/ast';
 import { parseSourceFile } from './program/source-file.js';

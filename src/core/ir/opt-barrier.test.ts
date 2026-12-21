@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { module, fn, f32T, f32, optBarrier } from './index.js';
 import { algebraicSimplify, constFold, fixpoint } from '../passes/opt/index.js';
 import { emitModule } from '../backends/wgsl.js';

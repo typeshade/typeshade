@@ -9,7 +9,7 @@
 // GLSL leaves undefined (#382). Both are facts about the CPU side, held here where there is no
 // GPU.
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import type { CpuValue } from '../cpu-runtime.js';
 import { emitGlslModule } from '../backends/glsl.js';
 import type { Expr, FuncDecl, ModuleDecl, ShaderType, Stmt } from '../ir/index.js';

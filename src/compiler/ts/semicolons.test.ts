@@ -1,6 +1,6 @@
 // format:semicolons skip — the inputs below are the ASI sources the pass is tested on.
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';

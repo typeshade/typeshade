@@ -8,7 +8,7 @@
 // the same path, whatever separators either side used.
 
 import { posix } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { ScriptKind } from 'typescript/ast';
 import { parseSourceFile } from '../../compiler/ts/program/source-file.js';
 import { normalizeFileName, sameFileName } from './file-name.js';

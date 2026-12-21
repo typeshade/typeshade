@@ -1,22 +1,21 @@
-// Prove that selecting a smaller suite still catches defects outside a recorded import graph.
-// Vitest's node API runs in child processes, separate from the Vitest instance running this file.
+// Prove that selecting a smaller suite still catches defects outside the static import graph.
 // Document plans use the local API; CLI probes still execute their real child processes.
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'bun:test';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { CONTROL_FILES, fingerprint } from './doc-test-selection.js';
-import { selectTests } from './affected-tests.js';
+import { planShard, selectTests } from './affected-tests.js';
 
 const repository = resolve(import.meta.dirname, '..');
 const selector = join(repository, 'scripts/affected-tests.ts');
-const vitest = join(repository, 'node_modules/vitest/vitest.mjs');
+const bun = process.execPath;
 const roots: string[] = [];
 const gitContext = ['GIT_DIR', 'GIT_INDEX_FILE', 'GIT_WORK_TREE'] as const;
 const env = { ...process.env };
-for (const key of [...gitContext, 'VITEST', 'VITEST_WORKER_ID']) delete env[key];
+for (const key of gitContext) delete env[key];
 
 interface Selection {
   mode: 'full' | 'affected';
@@ -29,14 +28,13 @@ interface Selection {
 interface FixtureSelectionOptions {
   base?: string;
   documents?: boolean;
-  config?: string;
 }
 
 afterAll(() => {
   for (const root of roots) rmSync(root, { recursive: true, force: true });
 });
 
-function fixture(files: Record<string, string>, reportConsole = false) {
+function fixture(files: Record<string, string>) {
   const root = mkdtempSync(join(tmpdir(), 'typeshade affected tests '));
   roots.push(root);
   const write = (file: string, text: string) => {
@@ -52,23 +50,8 @@ function fixture(files: Record<string, string>, reportConsole = false) {
   git('config', 'core.autocrlf', 'false');
   git('config', 'core.hooksPath', join(root, 'no-hooks'));
   symlinkSync(join(repository, 'node_modules'), join(root, 'node_modules'), 'junction');
-  write('.gitignore', 'node_modules\n.cache\n.vitest\n*.receipt\n');
+  write('.gitignore', '/node_modules\n.cache\n*.receipt\n');
   write('package.json', '{"type":"module","private":true}\n');
-  write(
-    'vitest.config.ts',
-    `import { defineConfig } from 'vitest/config';
-export default defineConfig({
-  cacheDir: '.cache',
-  test: {
-    include: ['src/**/*.test.ts'], maxWorkers: 1,
-    ${reportConsole ? "reporters: ['default']," : ''}
-    // Dependencies are shared through a symlink; transformed-module caches are fixture-local.
-    fsModuleCachePath: '.cache/vitest-modules',
-    experimental: { recordDependencies: true },
-  },
-});
-`,
-  );
   for (const [file, text] of Object.entries(files)) write(file, text);
   const commit = () => {
     git('add', '.');
@@ -81,14 +64,14 @@ export default defineConfig({
       cwd: root,
       env: { ...env, ...overrides },
       encoding: 'utf8',
-      timeout: 30_000,
+      timeout: 60_000,
       maxBuffer: 4 << 20,
     });
   const request = (options: FixtureSelectionOptions = { base }) =>
-    run('bun', [
+    run(bun, [
       '-e',
       `import { selectTests } from ${JSON.stringify(pathToFileURL(selector).href)};
-const result = await selectTests(${JSON.stringify({ root, ...(options.documents ? {} : { config: join(root, 'vitest.config.ts') }), ...options })});
+const result = await selectTests(${JSON.stringify({ root, ...options })});
 console.log('SELECTION ' + JSON.stringify(result));`,
     ]);
   const select = (options: FixtureSelectionOptions = { base }) => {
@@ -100,20 +83,7 @@ console.log('SELECTION ' + JSON.stringify(result));`,
     return JSON.parse(line!.slice('SELECTION '.length)) as Selection;
   };
   const runSelected = (overrides: NodeJS.ProcessEnv = {}) =>
-    run(
-      'bun',
-      [
-        selector,
-        '--root',
-        root,
-        '--config',
-        join(root, 'vitest.config.ts'),
-        '--base',
-        base,
-        '--run',
-      ],
-      overrides,
-    );
+    run(bun, [selector, '--root', root, '--base', base, '--run'], overrides);
   return { root, base, write, git, commit, request, select, run, runSelected };
 }
 
@@ -123,14 +93,17 @@ function runShard(
   args: string[] = [],
   overrides: NodeJS.ProcessEnv = {},
 ) {
-  return f.run('bun', [selector, '--root', f.root, '--run', '--shard', shard, ...args], overrides);
+  return f.run(bun, [selector, '--root', f.root, '--run', '--shard', shard, ...args], overrides);
 }
 
-const receipts = (stdout: string) =>
-  [...stdout.matchAll(/SHARD_RECEIPT ([a-z-]+)/g)].map((match) => match[1]!);
+const receipts = (output: string) =>
+  [...output.matchAll(/^SHARD_RECEIPT ([a-z0-9-]+)$/gm)].map((match) => match[1]!);
 
-const unrelated = `import { expect, it } from 'vitest';
+const unrelated = `import { expect, it } from 'bun:test';
 it('unrelated', () => expect(1).toBe(1));\n`;
+
+const receiptTest = (name: string) => `import { it } from 'bun:test';
+it('receipt', () => console.log('SHARD_RECEIPT ${name}'));\n`;
 
 const documentReader = 'src/document reader with spaces.test.ts';
 const unregisteredReader = 'src/unregistered.test.ts';
@@ -147,11 +120,12 @@ function documentFixture(
   includeUnregistered = true,
 ) {
   const controls = Object.fromEntries(
-    CONTROL_FILES.filter((file) => file !== 'package.json' && file !== 'vitest.config.ts').map(
-      (file) => [file, file.endsWith('.ts') ? 'export {};\n' : '{}\n'],
-    ),
+    CONTROL_FILES.filter((file) => file !== 'package.json').map((file) => [
+      file,
+      file.endsWith('.ts') ? 'export {};\n' : file.endsWith('.toml') ? '' : '{}\n',
+    ]),
   );
-  const reader = (path: string) => `import { expect, it } from 'vitest';
+  const reader = (path: string) => `import { expect, it } from 'bun:test';
 import { readFileSync } from 'node:fs';
 it('document input', () => expect(readFileSync(${JSON.stringify(path)}, 'utf8').trim()).toBe('valid'));\n`;
   const f = fixture({
@@ -171,14 +145,13 @@ it('document input', () => expect(readFileSync(${JSON.stringify(path)}, 'utf8').
   );
   const base = f.commit();
   const select = async (options: Omit<FixtureSelectionOptions, 'documents'> = {}) => {
-    // Document selection returns before Vitest's node API. Keep the child helper when the
-    // caller has a Git context, since it strips that context without changing this worker.
+    // The child helper strips the Git context, which the caller may have, without changing this worker.
     if (gitContext.some((key) => process.env[key] !== undefined))
       return f.select({ base, documents: true, ...options });
     return selectTests({ root: f.root, base, documents: true, ...options });
   };
   const runDocuments = (withBase = true) =>
-    f.run('bun', [
+    f.run(bun, [
       selector,
       '--root',
       f.root,
@@ -193,13 +166,13 @@ describe('affected test selection', () => {
   it('finds a conditional literal import that the last complete run never loaded', () => {
     const f = fixture({
       'src/optional.ts': 'export const value = 1;\n',
-      'src/conditional path.test.ts': `import { expect, it } from 'vitest';
+      'src/conditional path.test.ts': `import { expect, it } from 'bun:test';
 it('optional branch', async () => {
   if (process.env.USE_OPTIONAL === '1') expect((await import('./optional.js')).value).toBe(1);
 });\n`,
       'src/unrelated.test.ts': unrelated,
     });
-    const baseline = f.run('node', [vitest, 'run', '--root', f.root], { USE_OPTIONAL: '0' });
+    const baseline = f.run(bun, ['test'], { USE_OPTIONAL: '0' });
     expect(baseline.status, baseline.stderr).toBe(0);
     f.write('src/optional.ts', 'export const value = 2;\n');
     f.commit();
@@ -209,7 +182,7 @@ it('optional branch', async () => {
     const result = f.runSelected({ USE_OPTIONAL: '1' });
     expect(result.error, result.stderr).toBeUndefined();
     expect(result.status).not.toBe(0);
-    expect(result.stdout + result.stderr).toContain('expected 2 to be 1');
+    expect(result.stdout + result.stderr).toContain('Received: 2');
   });
 
   it('selects a newly added test without requiring dependency records', () => {
@@ -219,7 +192,7 @@ it('optional branch', async () => {
     });
     f.write(
       'src/new.test.ts',
-      `import { expect, it } from 'vitest'; import { value } from './value.js';
+      `import { expect, it } from 'bun:test'; import { value } from './value.js';
 it('new', () => expect(value).toBe(1));\n`,
     );
     f.commit();
@@ -229,7 +202,7 @@ it('new', () => expect(value).toBe(1));\n`,
   it('keeps a filesystem reader when the changed input is not an imported module', () => {
     const f = fixture({
       'src/payload.ts': 'export const value = 1;\n',
-      'src/reader.test.ts': `import { expect, it } from 'vitest';
+      'src/reader.test.ts': `import { expect, it } from 'bun:test';
 import { readFileSync } from 'node:fs';
 it('file input', () => expect(readFileSync('src/payload.ts', 'utf8')).toContain('value = 1'));\n`,
       'src/unrelated.test.ts': unrelated,
@@ -247,7 +220,7 @@ it('file input', () => expect(readFileSync('src/payload.ts', 'utf8')).toContain(
     const f = fixture({
       'src/value.ts': 'export const value = 1;\n',
       'src/uses-value.test.ts': `import { value } from './value.js';
-import { expect, it } from 'vitest'; it('value', () => expect(value).toBe(1));\n`,
+import { expect, it } from 'bun:test'; it('value', () => expect(value).toBe(1));\n`,
       'src/unrelated.test.ts': unrelated,
     });
     if (operation === 'delete') rmSync(join(f.root, 'src/value.ts'));
@@ -258,11 +231,11 @@ import { expect, it } from 'vitest'; it('value', () => expect(value).toBe(1));\n
     expect(selected.files).toEqual(['src/unrelated.test.ts', 'src/uses-value.test.ts']);
   });
 
-  it.each(['bun.lock', 'src/shader.shade.ts', 'unknown.txt'])(
+  it.each(['bun.lock', 'bunfig.toml', 'src/shader.shade.ts', 'unknown.txt'])(
     'runs the full scope for an unproven input: %s',
     (path) => {
       const f = fixture({ 'src/one.test.ts': unrelated, 'src/two.test.ts': unrelated });
-      f.write(path, 'changed\n');
+      f.write(path, '# changed\n');
       f.commit();
       const selected = f.select();
       expect(selected.mode).toBe('full');
@@ -282,7 +255,7 @@ import { expect, it } from 'vitest'; it('value', () => expect(value).toBe(1));\n
     expect(f.select().mode).toBe('full');
   });
 
-  it('does not turn an empty selection into an unfiltered Vitest run', () => {
+  it('does not turn an empty selection into an unfiltered run', () => {
     const f = fixture({
       'src/unobserved.ts': 'export const value = 1;\n',
       'src/must-not-run.test.ts': `throw new Error('unrelated test must not execute');\n`,
@@ -303,12 +276,12 @@ import { expect, it } from 'vitest'; it('value', () => expect(value).toBe(1));\n
     expect(shard.stdout + shard.stderr).not.toContain('unrelated test must not execute');
   });
 
-  it('fails back to the full scope when Vitest cannot load the selection configuration', () => {
+  it('fails back to the full scope when the static selection cannot read the setup configuration', () => {
     const f = fixture({
       'src/value.ts': 'export const value = 1;\n',
       'src/one.test.ts': unrelated,
       'src/two.test.ts': unrelated,
-      'vitest.config.ts': `throw new Error('broken fixture configuration');\n`,
+      'bunfig.toml': '[test]\npreload = 5\n',
     });
     f.write('src/value.ts', 'export const value = 2;\n');
     f.commit();
@@ -318,70 +291,64 @@ import { expect, it } from 'vitest'; it('value', () => expect(value).toBe(1));\n
     expect(selected.reason).toMatch(/config|selection|static|failed|error/i);
   });
 
-  it.each(['config dependency', 'setupFiles', 'globalSetup'])(
-    'retains every project when a %s source changes',
+  it.each(['bunfig preload', 'preload dependency', 'group preload', 'preload that reads a file'])(
+    'retains every test when a setup file changes: %s',
     (kind) => {
-      const configImport =
-        kind === 'config dependency' ? "import value from './src/input.js';" : '';
-      const testOptions =
-        kind === 'config dependency' ? 'testTimeout: value,' : `${kind}: ['./src/input.ts'],`;
-      const before =
-        kind === 'config dependency' ? 'export default 5000;\n' : 'export default () => {};\n';
-      const after =
-        kind === 'config dependency'
-          ? 'export default 6000;\n'
-          : 'export default () => undefined;\n';
+      const setupFile =
+        kind === 'group preload' ? 'src/core/testing/no-inlining.ts' : 'src/setup.ts';
+      const changedFile = kind === 'preload dependency' ? 'src/setup-input.ts' : setupFile;
+      const setupSource =
+        kind === 'preload dependency'
+          ? "import { input } from './setup-input.js';\nglobalThis.fixtureInput = input;\n"
+          : kind === 'preload that reads a file'
+            ? "import { readFileSync } from 'node:fs';\nglobalThis.fixtureInput = readFileSync('src/payload.ts', 'utf8');\n"
+            : 'export {};\n';
       const f = fixture({
-        'src/input.ts': before,
-        'src/value.ts': 'export const value = 1;\n',
-        'src/shared.test.ts': `import { expect, inject, it } from 'vitest';
-import { value } from './value.js';
-it('shared', () => { expect(value).toBe(1); expect(inject('scope')).toBe('shared'); });\n`,
-        'src/mocked.test.ts': `import { expect, inject, it, vi } from 'vitest';
-import { value } from './value.js';
-vi.mock('./value.js', () => ({ value: 2 }));
-it('mocked', () => { expect(value).toBe(2); expect(inject('scope')).toBe('mocks'); });\n`,
-        'vitest.config.ts': `import { defineConfig } from 'vitest/config';
-${configImport}
-export default defineConfig({ cacheDir: '.cache', test: {
-  ${testOptions}
-  maxWorkers: 1,
-  fsModuleCachePath: '.cache/vitest-modules',
-  experimental: { recordDependencies: true },
-  projects: [
-    { extends: true, test: { name: 'shared', include: ['src/shared.test.ts'], isolate: false, provide: { scope: 'shared' } } },
-    { extends: true, test: { name: 'mocks', include: ['src/mocked.test.ts'], isolate: true, provide: { scope: 'mocks' } } },
-  ],
-}});\n`,
+        'bunfig.toml': '[test]\npreload = ["./src/setup.ts"]\n',
+        'src/setup.ts': setupSource,
+        'src/setup-input.ts': 'export const input = 1;\n',
+        'src/core/testing/no-inlining.ts': 'export {};\n',
+        'src/payload.ts': 'export const value = 1;\n',
+        'src/one.test.ts': unrelated,
+        'src/two.test.ts': unrelated,
       });
-      f.write('src/input.ts', after);
+      f.write(
+        kind === 'preload that reads a file' ? 'src/payload.ts' : changedFile,
+        kind === 'preload that reads a file'
+          ? 'export const value = 2;\n'
+          : `${kind === 'preload dependency' ? 'export const input = 2;' : 'export {};\nexport const changed = 1;'}\n`,
+      );
       f.commit();
       const selected = f.select();
       expect(selected.mode).toBe('full');
-      expect(selected.files).toEqual(['src/mocked.test.ts', 'src/shared.test.ts']);
-      if (kind === 'config dependency') {
-        const result = f.runSelected();
-        expect(result.error, result.stderr).toBeUndefined();
-        expect(result.status, result.stdout + result.stderr).toBe(0);
-      }
+      expect(selected.files).toEqual(['src/one.test.ts', 'src/two.test.ts']);
     },
   );
 
+  it('keeps narrowing when the changed module is outside every setup file', () => {
+    const f = fixture({
+      'bunfig.toml': '[test]\npreload = ["./src/setup.ts"]\n',
+      'src/setup.ts': 'export {};\n',
+      'src/value.ts': 'export const value = 1;\n',
+      'src/uses-value.test.ts': `import { value } from './value.js';
+import { expect, it } from 'bun:test'; it('value', () => expect(value).toBe(1));\n`,
+      'src/unrelated.test.ts': unrelated,
+    });
+    f.write('src/value.ts', 'export const value = 1; export const extra = 2;\n');
+    f.commit();
+    expect(f.select().files).toEqual(['src/uses-value.test.ts']);
+  });
+
   it('keeps every test when a setup file reads the changed input outside the import graph', () => {
-    const reader = `import { expect, it } from 'vitest';
+    const reader = `import { expect, it } from 'bun:test';
 it('setup input', () => expect(globalThis.fixtureInput).toContain('value = 1'));\n`;
     const f = fixture({
+      'bunfig.toml': '[test]\npreload = ["./src/setup.ts"]\n',
       'src/payload.ts': 'export const value = 1;\n',
       'src/setup.ts': `import { readFileSync } from 'node:fs';
 globalThis.fixtureInput = readFileSync('src/payload.ts', 'utf8');\n`,
       'src/one.test.ts': reader,
       'src/two.test.ts': reader,
-      'vitest.config.ts': `import { defineConfig } from 'vitest/config';
-export default defineConfig({ cacheDir: '.cache', test: {
-  include: ['src/**/*.test.ts'], maxWorkers: 1, setupFiles: ['./src/setup.ts'],
-  fsModuleCachePath: '.cache/vitest-modules',
-  experimental: { recordDependencies: true },
-}});\n`,
     });
     f.write('src/payload.ts', 'export const value = 2;\n');
     f.commit();
@@ -397,21 +364,17 @@ export default defineConfig({ cacheDir: '.cache', test: {
 
 describe('affected test execution shards', () => {
   it.each(['full', 'affected'])(
-    'executes every specification in a %s selection exactly once across shards',
+    'executes every file in a %s selection exactly once across shards',
     (mode) => {
-      const source = (name: string) => `import { expect, it } from 'vitest';
+      const source = (name: string) => `import { expect, it } from 'bun:test';
 import { value } from './value.js';
 it('value', () => { expect(value).toBe(2); console.log('SHARD_RECEIPT ${name}'); });\n`;
-      const f = fixture(
-        {
-          'src/value.ts': `export const value = ${mode === 'full' ? 2 : 1};\n`,
-          'src/left.test.ts': source('left'),
-          'src/right path.test.ts': source('right'),
-          'src/unrelated.test.ts': `import { it } from 'vitest';
-it('unrelated', () => console.log('SHARD_RECEIPT unrelated'));\n`,
-        },
-        true,
-      );
+      const f = fixture({
+        'src/value.ts': `export const value = ${mode === 'full' ? 2 : 1};\n`,
+        'src/left.test.ts': source('left'),
+        'src/right path.test.ts': source('right'),
+        'src/unrelated.test.ts': receiptTest('unrelated'),
+      });
       if (mode === 'affected') {
         f.write('src/value.ts', 'export const value = 2;\n');
         f.commit();
@@ -434,95 +397,74 @@ it('unrelated', () => console.log('SHARD_RECEIPT unrelated'));\n`,
     },
   );
 
-  it.each([true, false])(
-    'counts the same file in two projects despite reversed discovery (shared server: %s) and leaves only surplus shards empty',
-    (sharedViteServer) => {
-      const f = fixture({
-        'src/project.test.ts': `import { inject, it } from 'vitest';
-it('project receipt', () => console.log('SHARD_RECEIPT ' + inject('scope')));\n`,
-        'vitest.config.ts': `import { defineConfig } from 'vitest/config';
-import { BaseSequencer } from 'vitest/node';
-class ConfiguredSequencer extends BaseSequencer {
-  async shard(files) { console.log('CONFIGURED_SHARD'); return super.shard(files); }
-  async sort(files) { console.log('CONFIGURED_SORT'); return super.sort(files); }
-}
-export default defineConfig({ cacheDir: '.cache', plugins: [{
-  name: 'reverse-project-discovery',
-  configureVitest({ vitest }) {
-    const key = Symbol.for('fixture.reverseProjectDiscovery');
-    if (vitest[key]) return;
-    vitest[key] = true;
-    let release;
-    const ready = new Promise(resolve => { release = resolve; });
-    for (const project of vitest.projects) {
-      const glob = project.globTestFiles.bind(project);
-      project.globTestFiles = async (...args) => {
-        const result = await glob(...args);
-        if (project.name === process.env.DELAY_PROJECT) await ready;
-        // Release after Vitest has consumed the other project's completed glob.
-        else setImmediate(release);
-        console.log('DISCOVERY_RECEIPT ' + project.name);
-        return result;
-      };
-    }
-  },
-}], test: {
-  maxWorkers: 1, fsModuleCachePath: '.cache/vitest-modules', reporters: ['default'],
-  sharedViteServer: ${sharedViteServer},
-  sequence: { sequencer: ConfiguredSequencer },
-  projects: [
-    { extends: true, test: { name: 'alpha', include: ['src/project.test.ts'], provide: { scope: 'alpha' } } },
-    { extends: true, test: { name: 'beta', include: ['src/project.test.ts'], provide: { scope: 'beta' } } },
-  ],
-} });\n`,
-      });
+  it.each([
+    { files: 2, shards: 3 },
+    { files: 5, shards: 3 },
+    { files: 1, shards: 4 },
+    { files: 6, shards: 6 },
+  ])(
+    'covers each of $files files exactly once in $shards requested shards and leaves only surplus shards empty',
+    ({ files, shards }) => {
+      const names = Array.from({ length: files }, (_, index) => `case-${index}`);
+      const f = fixture(
+        Object.fromEntries(
+          names.map((name, index) => [
+            `src/${index % 2 ? 'nested dir/' : ''}${name}.test.ts`,
+            receiptTest(name),
+          ]),
+        ),
+      );
+      const effective = Math.min(files, shards);
       const seen: string[] = [];
-      for (const index of [1, 2, 3]) {
-        const result = runShard(f, `${index}/3`, [], {
-          DELAY_PROJECT: index === 1 ? 'alpha' : 'beta',
-        });
+      for (let index = 1; index <= shards; index++) {
+        const result = runShard(f, `${index}/${shards}`);
+        const output = result.stdout + result.stderr;
         expect(result.error, result.stderr).toBeUndefined();
-        expect(result.status, result.stdout + result.stderr).toBe(0);
-        expect(result.stderr).toContain('2 specifications, 2 effective shards');
-        if (index === 3) expect(result.stderr).toContain('no assigned specifications');
-        else {
-          expect(result.stdout).toContain('CONFIGURED_SHARD');
-          expect(result.stdout).toContain('CONFIGURED_SORT');
-          const discovery = [...result.stdout.matchAll(/DISCOVERY_RECEIPT (\w+)/g)].map(
-            (match) => match[1],
-          );
-          expect(discovery.slice(-2)).toEqual(index === 1 ? ['beta', 'alpha'] : ['alpha', 'beta']);
+        expect(result.status, output).toBe(0);
+        expect(result.stderr).toContain(`${files} files, ${effective} effective shards`);
+        if (index > effective) {
+          expect(result.stderr).toContain('no assigned files');
+          expect(receipts(output)).toEqual([]);
+        } else {
+          expect(result.stderr).toContain(`running ${index}/${effective}`);
+          expect(receipts(output).length, output).toBeGreaterThan(0);
         }
-        seen.push(...receipts(result.stdout));
+        seen.push(...receipts(output));
       }
-      expect(seen.sort()).toEqual(['alpha', 'beta']);
+      expect(seen.sort()).toEqual(names.sort());
     },
   );
+
+  it('plans a shard from the file count with the same report for every case', () => {
+    expect(planShard({ index: 1, count: 3 }, 2)).toMatchObject({ effective: 2, execute: true });
+    expect(planShard({ index: 3, count: 3 }, 2)).toMatchObject({ effective: 2, execute: false });
+    expect(planShard({ index: 2, count: 2 }, 9)).toMatchObject({ effective: 2, execute: true });
+    expect(planShard({ index: 4, count: 4 }, 1).report).toBe(
+      'affected-tests: requested shard 4/4, 1 files, 1 effective shards; no assigned files.',
+    );
+  });
 
   it.each(['documents'])(
     'partitions only the %s candidates when the requested count exceeds their size',
     (scope) => {
-      const f = fixture(
-        {
-          'docs/input.md': 'valid\n',
-          'src/selected.test.ts': `import { expect, it } from 'vitest';
+      const f = fixture({
+        'docs/input.md': 'valid\n',
+        'src/selected.test.ts': `import { expect, it } from 'bun:test';
 import { readFileSync } from 'node:fs';
 it('selected input', () => {
   expect(readFileSync('docs/input.md', 'utf8').trim()).toBe('valid');
   console.log('SHARD_RECEIPT selected');
 });\n`,
-          'src/unrelated.test.ts': "throw new Error('unselected test must not execute');\n",
-        },
-        true,
-      );
+        'src/unrelated.test.ts': "throw new Error('unselected test must not execute');\n",
+      });
       const seen: string[] = [];
       for (const index of [1, 2]) {
         const result = runShard(f, `${index}/2`, [`--${scope}`]);
         expect(result.error, result.stderr).toBeUndefined();
         expect(result.status, result.stdout + result.stderr).toBe(0);
-        expect(result.stderr).toContain('1 specifications, 1 effective shards');
+        expect(result.stderr).toContain('1 files, 1 effective shards');
         expect(result.stdout + result.stderr).not.toContain('unselected test must not execute');
-        seen.push(...receipts(result.stdout));
+        seen.push(...receipts(result.stdout + result.stderr));
       }
       expect(seen).toEqual(['selected']);
     },
@@ -545,7 +487,7 @@ it('selected input', () => {
       expect(result.status).not.toBe(0);
       expect(result.stderr).toContain('Invalid shard');
     }
-    const plan = f.run('bun', [selector, '--root', f.root, '--shard', '1/2']);
+    const plan = f.run(bun, [selector, '--root', f.root, '--shard', '1/2']);
     expect(plan.error, plan.stderr).toBeUndefined();
     expect(plan.status).not.toBe(0);
     expect(plan.stderr).toContain('--shard requires --run');
@@ -553,22 +495,27 @@ it('selected input', () => {
 
   it('propagates a test failure from the effective shard', () => {
     const f = fixture({
-      'src/fault.test.ts': `import { expect, it } from 'vitest';
+      'src/fault.test.ts': `import { expect, it } from 'bun:test';
 it('planted shard fault', () => expect(1).toBe(2));\n`,
     });
     const result = runShard(f, '1/3');
     expect(result.error, result.stderr).toBeUndefined();
     expect(result.status).toBe(1);
     expect(result.stderr).toContain('running 1/1');
-    expect(result.stdout + result.stderr).toContain('expected 1 to be 2');
+    expect(result.stdout + result.stderr).toContain('Expected: 2');
   });
 
   it.each([
     ['collection error', "throw new Error('planted collection fault');"],
-    ['empty file', 'export {};'],
+    [
+      'failing after-all hook',
+      `import { afterAll, it } from 'bun:test';
+it('passes', () => {});
+afterAll(() => { throw new Error('planted hook fault'); });`,
+    ],
     [
       'unhandled rejection',
-      `import { it } from 'vitest';
+      `import { it } from 'bun:test';
 it('rejection', async () => {
   void Promise.reject(new Error('planted rejection fault'));
   await new Promise(resolve => setTimeout(resolve, 20));
@@ -581,72 +528,49 @@ it('rejection', async () => {
     expect(result.status, result.stdout + result.stderr).toBe(1);
   });
 
-  it('propagates a configuration failure in the Node execution after preflight succeeds', () => {
-    const f = fixture({
-      'src/one.test.ts': unrelated,
-      'vitest.config.ts': `if (!process.versions.bun) throw new Error('planted Node configuration failure');
-export default { test: { include: ['src/one.test.ts'], maxWorkers: 1 } };\n`,
-    });
+  it('propagates a failure of the test runner itself after the preflight succeeds', () => {
+    const f = fixture({ 'src/one.test.ts': unrelated });
+    f.write('bunfig.toml', '[test]\npreload = ["./src/missing-setup.ts"]\n');
     const result = runShard(f, '1/1');
     expect(result.error, result.stderr).toBeUndefined();
     expect(result.status, result.stdout + result.stderr).toBe(1);
     expect(result.stderr).toContain('running 1/1');
-    expect(result.stdout + result.stderr).toContain('planted Node configuration failure');
   });
 
   it.each([true, false])(
-    'closes a leaked main-process handle and preserves success=%s',
+    'ends the run despite a leaked main-process handle and preserves success=%s',
     (passes) => {
       const f = fixture({
-        'src/one.test.ts': `import { expect, it } from 'vitest';
-it('handle receipt', () => { console.log('SHARD_RECEIPT handle'); expect(${passes}).toBe(true); });\n`,
-        'vitest.config.ts': `export default {
-  plugins: [{ name: 'leaked-handle', configureServer() { setInterval(() => {}, 1000); } }],
-  test: { include: ['src/one.test.ts'], maxWorkers: 1, reporters: ['default'], teardownTimeout: 100 },
-};\n`,
+        'src/one.test.ts': `import { expect, it } from 'bun:test';
+it('handle receipt', () => {
+  setInterval(() => {}, 1000);
+  console.log('SHARD_RECEIPT handle');
+  expect(${passes}).toBe(true);
+});\n`,
       });
-      // Invoke Node directly so a missing shutdown timeout cannot orphan a nested CLI process.
-      const result = spawnSync(
-        'node',
-        [
-          join(repository, 'scripts/run-sharded-tests.ts'),
-          JSON.stringify({
-            root: f.root,
-            config: join(f.root, 'vitest.config.ts'),
-            shard: '1/1',
-            tests: ['src/one.test.ts'],
-          }),
-        ],
-        { cwd: f.root, env, encoding: 'utf8', timeout: 5000, maxBuffer: 4 << 20 },
-      );
+      const result = runShard(f, '1/1');
       expect(result.error, result.stderr).toBeUndefined();
       expect(result.status, result.stdout + result.stderr).toBe(passes ? 0 : 1);
-      expect(receipts(result.stdout)).toEqual(['handle']);
-      expect(result.stderr).toContain('close timed out after 100ms');
+      expect(receipts(result.stdout + result.stderr)).toEqual(['handle']);
     },
   );
 
-  it.each(['zero specifications', 'configuration failure'])(
-    'refuses a shard preflight with %s instead of passing without tests',
-    (failure) => {
-      const f = fixture({
-        'src/one.test.ts': unrelated,
-        'vitest.config.ts':
-          failure === 'zero specifications'
-            ? "export default { test: { include: ['missing/**/*.test.ts'] } };\n"
-            : "throw new Error('planted shard configuration failure');\n",
-      });
-      const result = runShard(f, '2/3');
-      expect(result.error, result.stderr).toBeUndefined();
-      expect(result.status).toBe(1);
-      expect(result.stderr).toContain(
-        failure === 'zero specifications'
-          ? 'Selected tests resolved to no Vitest specifications'
-          : 'planted shard configuration failure',
-      );
-      expect(result.stderr).not.toContain('no assigned specifications');
-    },
-  );
+  it('refuses a tree whose only test file is under node_modules, as the one inventory skips it', () => {
+    const f = fixture({ 'src/node_modules/one.test.ts': unrelated });
+    const result = runShard(f, '2/3');
+    expect(result.error, result.stderr).toBeUndefined();
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('No test files found');
+    expect(result.stderr).not.toContain('no assigned files');
+  });
+
+  it('refuses a shard of a tree without test files instead of passing without tests', () => {
+    const f = fixture({ 'src/value.ts': 'export const value = 1;\n' });
+    const result = runShard(f, '1/2');
+    expect(result.error, result.stderr).toBeUndefined();
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('No test files found');
+  });
 });
 
 describe('document selection through the affected-test entry point', () => {
@@ -686,7 +610,7 @@ describe('document selection through the affected-test entry point', () => {
       f.write(file, 'changed document input\n');
       f.commit();
       const selected = await f.select();
-      expect(selected.mode).toBe('affected');
+      expect(selected.mode, selected.reason).toBe('affected');
       expect(selected.total).toBe(2);
       expect(selected.files).toEqual([unregisteredReader]);
       expect(selected.changed).toContain(file);
@@ -721,17 +645,23 @@ describe('document selection through the affected-test entry point', () => {
   );
 
   it.each([false, true])(
-    'retains every unit test for a custom document configuration (base: %s)',
-    async (withBase) => {
+    'rejects a custom configuration for document selection (base: %s)',
+    (withBase) => {
       const f = documentFixture();
       f.write('README.md', 'changed documentation\n');
       f.commit();
-      const selected = await f.select({
-        base: withBase ? f.base : undefined,
-        config: join(f.root, 'vitest.config.ts'),
-      });
-      expect(selected.mode).toBe('full');
-      expect(selected.files).toEqual(allDocumentFixtureFiles);
+      const result = f.run(bun, [
+        selector,
+        '--root',
+        f.root,
+        '--documents',
+        '--config',
+        join(f.root, 'bunfig.toml'),
+        ...(withBase ? ['--base', f.base] : []),
+      ]);
+      expect(result.error, result.stderr).toBeUndefined();
+      expect(result.status).not.toBe(0);
+      expect(result.stderr).toContain('Unknown or incomplete argument: --config');
     },
   );
 

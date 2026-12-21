@@ -1,6 +1,6 @@
 // A path contract may exclude a document reader only while its audited code stays the same.
-// The failure arm runs the selected files in Vitest, so a broken document must still be caught.
-import { afterAll, describe, expect, it } from 'vitest';
+// The failure arm runs the selected files through scripts/run-tests.ts, so a broken document must still be caught.
+import { afterAll, describe, expect, it } from 'bun:test';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -15,26 +15,20 @@ import {
 const repository = resolve(import.meta.dirname, '..');
 const roots: string[] = [];
 const env = { ...process.env };
-for (const key of ['GIT_DIR', 'GIT_INDEX_FILE', 'GIT_WORK_TREE', 'VITEST', 'VITEST_WORKER_ID'])
-  delete env[key];
+for (const key of ['GIT_DIR', 'GIT_INDEX_FILE', 'GIT_WORK_TREE']) delete env[key];
 
 afterAll(() => {
   for (const root of roots) rmSync(root, { recursive: true, force: true });
 });
 
-// Fixtures share dependencies, but each Vitest process must own its module-cache directory.
-const config = `import { defineConfig } from 'vitest/config';
-export default defineConfig({ cacheDir: '.cache', test: {
-  include: ['src/**/*.test.ts'], maxWorkers: 1, fsModuleCachePath: '.cache/vitest-modules',
-} });
-`;
+const changedControl = 'export const changedControl = 1;\n';
 const reader = `import { readFileSync } from 'node:fs';
-import { expect, it } from 'vitest';
+import { expect, it } from 'bun:test';
 import { expected } from './bridge.js';
 it('reads the document', () => expect(readFileSync('docs/input.md', 'utf8').trim()).toBe(expected));
 `;
 const unknownReader = `import { readFileSync } from 'node:fs';
-import { expect, it } from 'vitest';
+import { expect, it } from 'bun:test';
 it('unregistered document input', () => expect(readFileSync('notes/other.md', 'utf8').trim()).toBe('valid'));
 `;
 
@@ -47,20 +41,22 @@ function fixture(files: Record<string, string> = {}) {
   };
   execFileSync('git', ['init', '--quiet'], { cwd: root, env, stdio: 'pipe' });
   for (const file of CONTROL_FILES)
-    write(file, file.endsWith('.ts') ? 'export {};\n' : 'fixture baseline\n');
+    write(
+      file,
+      file.endsWith('.ts') ? 'export {};\n' : file.endsWith('.toml') ? '' : 'fixture baseline\n',
+    );
   write('package.json', '{"type":"module","private":true}\n');
   write('tsconfig.json', '{}\n');
   write('tsconfig.base.json', '{}\n');
   write('tsconfig.tests.json', '{}\n');
-  write('vitest.config.ts', config);
-  write('.gitignore', 'node_modules\n.cache\n.vitest\n');
+  write('.gitignore', '/node_modules\n.cache\n');
   write('src/reader.test.ts', reader);
   write('src/bridge.ts', "export { expected } from './expected.js';\n");
   write('src/expected.ts', "export const expected = 'valid';\n");
   write('src/unregistered.test.ts', unknownReader);
   write(
     'src/pure.test.ts',
-    "import { expect, it } from 'vitest'; it('pure', () => expect(1).toBe(1));\n",
+    "import { expect, it } from 'bun:test'; it('pure', () => expect(1).toBe(1));\n",
   );
   write('docs/input.md', 'valid\n');
   write('notes/other.md', 'valid\n');
@@ -77,15 +73,13 @@ function fixture(files: Record<string, string> = {}) {
     fingerprint: fingerprint(root, test, inputs, sources),
   });
   const run = (files: string[]) => {
-    return spawnSync(
-      'node',
-      [
-        join(repository, 'node_modules/vitest/vitest.mjs'),
-        'run',
-        ...files.map((file) => join(root, file)),
-      ],
-      { cwd: root, env, encoding: 'utf8', timeout: 30_000, maxBuffer: 4 << 20 },
-    );
+    return spawnSync(process.execPath, [join(repository, 'scripts/run-tests.ts'), ...files], {
+      cwd: root,
+      env,
+      encoding: 'utf8',
+      timeout: 60_000,
+      maxBuffer: 4 << 20,
+    });
   };
   return { root, write, contract, run };
 }
@@ -148,13 +142,15 @@ describe('reviewed document input contracts', () => {
   it.each([
     'package.json',
     'bun.lock',
-    'vitest.config.ts',
+    'bunfig.toml',
     '.node-version',
-    'scripts/run-sharded-tests.ts',
+    'scripts/run-tests.ts',
+    'scripts/test-groups.ts',
+    'scripts/static-related.ts',
   ])('invalidates the contract when a control changes: %s', (file) => {
     const f = fixture();
     const contract = f.contract();
-    f.write(file, file.endsWith('.ts') ? `${config}\n// changed control\n` : 'changed control\n');
+    f.write(file, file.endsWith('.ts') ? changedControl : '# changed control\n');
     const selected = selectDocuments(f.root, ['notes/other.md'], [contract]);
     expect(selected.files).toContain(contract.test);
     expect(selected.fallback.length).toBeGreaterThan(0);
@@ -165,7 +161,7 @@ describe('reviewed document input contracts', () => {
     const contract = f.contract();
     f.write(
       contract.test,
-      `import { expect, it } from 'vitest';
+      `import { expect, it } from 'bun:test';
 const { readFileSync } = process.getBuiltinModule('fs');
 it('reads a new document indirectly', () => expect(readFileSync('notes/other.md', 'utf8').trim()).toBe('valid'));
 `,
@@ -237,7 +233,7 @@ it('reads a new document indirectly', () => expect(readFileSync('notes/other.md'
     ).toContain(contract.test);
   });
 
-  it.each([
+  it.each<{ inputs: string[]; fingerprint?: string }>([
     { inputs: [] },
     { inputs: ['docs/**/*.md'] },
     { inputs: ['../outside.md'] },
@@ -324,7 +320,7 @@ it('reads a new document indirectly', () => expect(readFileSync('notes/other.md'
 
   it('keeps the reader when an imported source gains a symbolic-link ancestor', () => {
     const f = fixture({
-      'src/reader.test.ts': `import { expect, it } from 'vitest';
+      'src/reader.test.ts': `import { expect, it } from 'bun:test';
 import { document } from './case/helper.js';
 it('reads the document relative to its helper', () => expect(document.trim()).toBe('valid'));
 `,
@@ -386,7 +382,7 @@ export const document = readFileSync(new URL('../../docs/input.md', import.meta.
     }
   });
 
-  it('selects a broken document and catches its failure through Vitest with a spaced path', () => {
+  it('selects a broken document and catches its failure through bun test with a spaced path', () => {
     const file = 'src/reader with spaces.test.ts';
     const f = fixture({
       [file]: reader.replace('docs/input.md', 'docs/input with spaces.md'),
