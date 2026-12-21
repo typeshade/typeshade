@@ -1,103 +1,9 @@
 [
   {
-    "source": "example/gallery/array-length/array-length.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`; the 7.1 Checker lists a symbol-keyed member of the declared type of the ambient alias `array` before a named one (`[arrayTag]` before `length`); quick-info/ keeps the Checker's order"
-  },
-  {
-    "source": "example/gallery/array-literal-ramp/array-literal-ramp.shade.ts",
-    "feature": "definition",
-    "cause": "change 0201 (F12): go to definition on the name of an interface, a type alias or a type parameter gives no location, as definitionEntriesAt of main gives none; 5.6.3 answered with the name itself"
-  },
-  {
-    "source": "example/gallery/array-literal-ramp/array-literal-ramp.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`; the 7.1 Checker lists a symbol-keyed member of the declared type of the ambient alias `array` before a named one (`[arrayTag]` before `length`); quick-info/ keeps the Checker's order"
-  },
-  {
-    "source": "example/gallery/array-methods/array-methods.shade.ts",
-    "feature": "compiledWgsl",
-    "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
-  },
-  {
-    "source": "example/gallery/array-methods/array-methods.shade.ts",
-    "feature": "diagnostics",
-    "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
-  },
-  {
-    "source": "example/gallery/array-methods/array-methods.shade.ts",
-    "feature": "documentSymbols",
-    "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
-  },
-  {
-    "source": "example/gallery/array-methods/array-methods.shade.ts",
-    "feature": "hover",
-    "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
-  },
-  {
-    "source": "example/gallery/array-methods/array-methods.shade.ts",
-    "feature": "references",
-    "at": "14:7 vec2",
-    "cause": "TypeScript 5.6 listed one extra zero-width reference at line 23, character 9, where no `vec2` is written. 7.1 lists the written references only"
-  },
-  {
-    "source": "example/gallery/array-methods/array-methods.shade.ts",
-    "feature": "references",
-    "at": "19:28 vec2",
-    "cause": "TypeScript 5.6 listed one extra zero-width reference at line 23, character 9, where no `vec2` is written. 7.1 lists the written references only"
-  },
-  {
-    "source": "example/gallery/array-methods/array-methods.shade.ts",
-    "feature": "referencesWithoutDeclaration",
-    "at": "14:7 vec2",
-    "cause": "TypeScript 5.6 listed one extra zero-width reference at line 23, character 9, where no `vec2` is written. 7.1 lists the written references only"
-  },
-  {
-    "source": "example/gallery/array-methods/array-methods.shade.ts",
-    "feature": "referencesWithoutDeclaration",
-    "at": "19:28 vec2",
-    "cause": "TypeScript 5.6 listed one extra zero-width reference at line 23, character 9, where no `vec2` is written. 7.1 lists the written references only"
-  },
-  {
-    "source": "example/gallery/array-methods/array-methods.shade.ts",
-    "feature": "semanticTokens",
-    "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
-  },
-  {
     "source": "example/gallery/array-methods/array-methods.shade.ts",
     "feature": "signatureHelp",
     "at": "24:23 Light",
     "cause": "With type arguments written (`array<Light, 3>(...)`) 5.6 offered the one-parameter overload `array<V extends readonly unknown[]>`. The service filters the overloads to those with at least as many type parameters as written (signature-help/type-help.ts), so it offers `array<T, N extends number>`"
-  },
-  {
-    "source": "example/gallery/array-methods/array-methods.shade.ts",
-    "feature": "signatureHelp",
-    "at": "25:6 pos",
-    "cause": "5.6 printed the `unique symbol` types of the brand conditional as `unique symbol`; 7.1 prints the declarations `typeof f32Tag`, `typeof i32Tag` and so on. The structure is the same"
-  },
-  {
-    "source": "example/gallery/array-methods/array-methods.shade.ts",
-    "feature": "signatureHelp",
-    "at": "25:11 vec2",
-    "cause": "5.6 printed the `unique symbol` types of the brand conditional as `unique symbol`; 7.1 prints the declarations `typeof f32Tag`, `typeof i32Tag` and so on. The structure is the same"
-  },
-  {
-    "source": "example/gallery/array-methods/array-methods.shade.ts",
-    "feature": "signatureHelp",
-    "at": "25:29 radius",
-    "cause": "5.6 printed the `unique symbol` types of the brand conditional as `unique symbol`; 7.1 prints the declarations `typeof f32Tag`, `typeof i32Tag` and so on. The structure is the same"
-  },
-  {
-    "source": "example/gallery/array-methods/array-methods.shade.ts",
-    "feature": "signatureHelp",
-    "at": "25:43 color",
-    "cause": "5.6 printed the `unique symbol` types of the brand conditional as `unique symbol`; 7.1 prints the declarations `typeof f32Tag`, `typeof i32Tag` and so on. The structure is the same"
-  },
-  {
-    "source": "example/gallery/array-methods/array-methods.shade.ts",
-    "feature": "signatureHelp",
-    "at": "25:50 vec3",
-    "cause": "5.6 printed the `unique symbol` types of the brand conditional as `unique symbol`; 7.1 prints the declarations `typeof f32Tag`, `typeof i32Tag` and so on. The structure is the same"
   },
   {
     "source": "example/gallery/array-methods/array-methods.shade.ts",
@@ -158,46 +64,6 @@
     "feature": "signatureHelp",
     "at": "27:46 vec3",
     "cause": "5.6 printed the `unique symbol` types of the brand conditional as `unique symbol`; 7.1 prints the declarations `typeof f32Tag`, `typeof i32Tag` and so on. The structure is the same"
-  },
-  {
-    "source": "example/gallery/atomic-histogram/atomic-histogram.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/gallery/bare-position/bare-position.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/gallery/bit-bump/bit-bump.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/gallery/bitfield-bands/bitfield-bands.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/gallery/block-scope/block-scope.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/gallery/bool-select/bool-select.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
-    "feature": "definition",
-    "cause": "change 0201 (F12): go to definition on the name of an interface, a type alias or a type parameter gives no location, as definitionEntriesAt of main gives none; 5.6.3 answered with the name itself"
-  },
-  {
-    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`; the 7.1 Checker lists a symbol-keyed member of the declared type of the ambient alias `array` before a named one (`[arrayTag]` before `length`); quick-info/ keeps the Checker's order; the 7.1 Checker orders the members of a union of named types by name (`vec2 | vec2i | vec2u | vec3 ...`) where 5.6.3 ordered them by creation (`vec2 | vec3 | vec4 | vec2u ...`) and cut the long union as `... 4 more ...`"
   },
   {
     "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
@@ -1654,24 +1520,6 @@
   {
     "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
     "feature": "signatureHelp",
-    "at": "302:21 k1",
-    "cause": "The checker orders the members of a union by its own type ids. 5.6 printed the instantiated union as `vec2 | vec3 | vec4 | vec2u | vec2i | ...` and 7.1 prints `vec2 | vec2i | vec2u | vec3 | ...`. The members are the same"
-  },
-  {
-    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
-    "feature": "signatureHelp",
-    "at": "302:26 q",
-    "cause": "The checker orders the members of a union by its own type ids. 5.6 printed the instantiated union as `vec2 | vec3 | vec4 | vec2u | vec2i | ...` and 7.1 prints `vec2 | vec2i | vec2u | vec3 | ...`. The members are the same"
-  },
-  {
-    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
-    "feature": "signatureHelp",
-    "at": "302:29 k2",
-    "cause": "The checker orders the members of a union by its own type ids. 5.6 printed the instantiated union as `vec2 | vec3 | vec4 | vec2u | vec2i | ...` and 7.1 prints `vec2 | vec2i | vec2u | vec3 | ...`. The members are the same"
-  },
-  {
-    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
-    "feature": "signatureHelp",
     "at": "329:31 rb",
     "cause": "5.6 read `q.y < 0 ? r1 : r2` inside the arguments of `min` as the start of a type argument list after `y` and gave no help. 7.1 reads the call and gives the signature of `min`"
   },
@@ -1682,420 +1530,6 @@
     "cause": "5.6 read `q.y < 0 ? r1 : r2` inside the arguments of `min` as the start of a type argument list after `y` and gave no help. 7.1 reads the call and gives the signature of `min`"
   },
   {
-    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
-    "feature": "signatureHelp",
-    "at": "336:21 k1",
-    "cause": "The checker orders the members of a union by its own type ids. 5.6 printed the instantiated union as `vec2 | vec3 | vec4 | vec2u | vec2i | ...` and 7.1 prints `vec2 | vec2i | vec2u | vec3 | ...`. The members are the same"
-  },
-  {
-    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
-    "feature": "signatureHelp",
-    "at": "336:26 q",
-    "cause": "The checker orders the members of a union by its own type ids. 5.6 printed the instantiated union as `vec2 | vec3 | vec4 | vec2u | vec2i | ...` and 7.1 prints `vec2 | vec2i | vec2u | vec3 | ...`. The members are the same"
-  },
-  {
-    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
-    "feature": "signatureHelp",
-    "at": "336:29 k2",
-    "cause": "The checker orders the members of a union by its own type ids. 5.6 printed the instantiated union as `vec2 | vec3 | vec4 | vec2u | vec2i | ...` and 7.1 prints `vec2 | vec2i | vec2u | vec3 | ...`. The members are the same"
-  },
-  {
-    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
-    "feature": "signatureHelp",
-    "at": "1126:16 normal",
-    "cause": "The checker orders the members of a union by its own type ids. 5.6 printed the instantiated union as `vec2 | vec3 | vec4 | vec2u | vec2i | ...` and 7.1 prints `vec2 | vec2i | vec2u | vec3 | ...`. The members are the same"
-  },
-  {
-    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
-    "feature": "signatureHelp",
-    "at": "1126:25 center",
-    "cause": "The checker orders the members of a union by its own type ids. 5.6 printed the instantiated union as `vec2 | vec3 | vec4 | vec2u | vec2i | ...` and 7.1 prints `vec2 | vec2i | vec2u | vec3 | ...`. The members are the same"
-  },
-  {
-    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
-    "feature": "signatureHelp",
-    "at": "1126:33 east",
-    "cause": "The checker orders the members of a union by its own type ids. 5.6 printed the instantiated union as `vec2 | vec3 | vec4 | vec2u | vec2i | ...` and 7.1 prints `vec2 | vec2i | vec2u | vec3 | ...`. The members are the same"
-  },
-  {
-    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
-    "feature": "signatureHelp",
-    "at": "1128:14 normal",
-    "cause": "The checker orders the members of a union by its own type ids. 5.6 printed the instantiated union as `vec2 | vec3 | vec4 | vec2u | vec2i | ...` and 7.1 prints `vec2 | vec2i | vec2u | vec3 | ...`. The members are the same"
-  },
-  {
-    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
-    "feature": "signatureHelp",
-    "at": "1128:23 center",
-    "cause": "The checker orders the members of a union by its own type ids. 5.6 printed the instantiated union as `vec2 | vec3 | vec4 | vec2u | vec2i | ...` and 7.1 prints `vec2 | vec2i | vec2u | vec3 | ...`. The members are the same"
-  },
-  {
-    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
-    "feature": "signatureHelp",
-    "at": "1129:14 cross",
-    "cause": "The checker orders the members of a union by its own type ids. 5.6 printed the instantiated union as `vec2 | vec3 | vec4 | vec2u | vec2i | ...` and 7.1 prints `vec2 | vec2i | vec2u | vec3 | ...`. The members are the same"
-  },
-  {
-    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
-    "feature": "signatureHelp",
-    "at": "2521:12 center",
-    "cause": "The checker orders the members of a union by its own type ids. 5.6 printed the instantiated union as `vec2 | vec3 | vec4 | vec2u | vec2i | ...` and 7.1 prints `vec2 | vec2i | vec2u | vec3 | ...`. The members are the same"
-  },
-  {
-    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
-    "feature": "signatureHelp",
-    "at": "2521:21 ro",
-    "cause": "The checker orders the members of a union by its own type ids. 5.6 printed the instantiated union as `vec2 | vec3 | vec4 | vec2u | vec2i | ...` and 7.1 prints `vec2 | vec2i | vec2u | vec3 | ...`. The members are the same"
-  },
-  {
-    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
-    "feature": "signatureHelp",
-    "at": "2521:24 xz",
-    "cause": "The checker orders the members of a union by its own type ids. 5.6 printed the instantiated union as `vec2 | vec3 | vec4 | vec2u | vec2i | ...` and 7.1 prints `vec2 | vec2i | vec2u | vec3 | ...`. The members are the same"
-  },
-  {
-    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
-    "feature": "signatureHelp",
-    "at": "2522:12 forward",
-    "cause": "The checker orders the members of a union by its own type ids. 5.6 printed the instantiated union as `vec2 | vec3 | vec4 | vec2u | vec2i | ...` and 7.1 prints `vec2 | vec2i | vec2u | vec3 | ...`. The members are the same"
-  },
-  {
-    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
-    "feature": "signatureHelp",
-    "at": "2536:14 ro",
-    "cause": "The checker orders the members of a union by its own type ids. 5.6 printed the instantiated union as `vec2 | vec3 | vec4 | vec2u | vec2i | ...` and 7.1 prints `vec2 | vec2i | vec2u | vec3 | ...`. The members are the same"
-  },
-  {
-    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
-    "feature": "signatureHelp",
-    "at": "2536:17 xz",
-    "cause": "The checker orders the members of a union by its own type ids. 5.6 printed the instantiated union as `vec2 | vec3 | vec4 | vec2u | vec2i | ...` and 7.1 prints `vec2 | vec2i | vec2u | vec3 | ...`. The members are the same"
-  },
-  {
-    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
-    "feature": "signatureHelp",
-    "at": "2536:22 center",
-    "cause": "The checker orders the members of a union by its own type ids. 5.6 printed the instantiated union as `vec2 | vec3 | vec4 | vec2u | vec2i | ...` and 7.1 prints `vec2 | vec2i | vec2u | vec3 | ...`. The members are the same"
-  },
-  {
-    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
-    "feature": "signatureHelp",
-    "at": "2537:14 side",
-    "cause": "The checker orders the members of a union by its own type ids. 5.6 printed the instantiated union as `vec2 | vec3 | vec4 | vec2u | vec2i | ...` and 7.1 prints `vec2 | vec2i | vec2u | vec3 | ...`. The members are the same"
-  },
-  {
-    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
-    "feature": "signatureHelp",
-    "at": "2926:16 jacobian",
-    "cause": "The checker orders the members of a union by its own type ids. 5.6 printed the instantiated union as `vec2 | vec3 | vec4 | vec2u | vec2i | ...` and 7.1 prints `vec2 | vec2i | vec2u | vec3 | ...`. The members are the same"
-  },
-  {
-    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
-    "feature": "signatureHelp",
-    "at": "2927:16 vec2",
-    "cause": "The checker orders the members of a union by its own type ids. 5.6 printed the instantiated union as `vec2 | vec3 | vec4 | vec2u | vec2i | ...` and 7.1 prints `vec2 | vec2i | vec2u | vec3 | ...`. The members are the same"
-  },
-  {
-    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
-    "feature": "signatureHelp",
-    "at": "2931:16 perpendicular",
-    "cause": "The checker orders the members of a union by its own type ids. 5.6 printed the instantiated union as `vec2 | vec3 | vec4 | vec2u | vec2i | ...` and 7.1 prints `vec2 | vec2i | vec2u | vec3 | ...`. The members are the same"
-  },
-  {
-    "source": "example/gallery/class-builder/class-builder.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/gallery/class-parts/class-parts.shade.ts",
-    "feature": "compiledWgsl",
-    "cause": "compile() of this source throws in compiler/ts/structs/contracts.ts implementsNames (isIdentifier of an undefined name) at this commit; the compiler migration owns it, and the service passes the throw through"
-  },
-  {
-    "source": "example/gallery/class-parts/class-parts.shade.ts",
-    "feature": "diagnostics",
-    "cause": "compile() of this source throws in compiler/ts/structs/contracts.ts implementsNames (isIdentifier of an undefined name) at this commit; the compiler migration owns it, and the service passes the throw through"
-  },
-  {
-    "source": "example/gallery/class-parts/class-parts.shade.ts",
-    "feature": "documentSymbols",
-    "cause": "compile() of this source throws in compiler/ts/structs/contracts.ts implementsNames (isIdentifier of an undefined name) at this commit; the compiler migration owns it, and the service passes the throw through"
-  },
-  {
-    "source": "example/gallery/class-parts/class-parts.shade.ts",
-    "feature": "hover",
-    "cause": "compile() of this source throws in compiler/ts/structs/contracts.ts implementsNames (isIdentifier of an undefined name) at this commit; the compiler migration owns it, and the service passes the throw through"
-  },
-  {
-    "source": "example/gallery/class-parts/class-parts.shade.ts",
-    "feature": "references",
-    "at": "14:11 vec2",
-    "cause": "TypeScript 5.6 listed one extra zero-width reference at line 23, character 9, where no `vec2` is written. 7.1 lists the written references only"
-  },
-  {
-    "source": "example/gallery/class-parts/class-parts.shade.ts",
-    "feature": "referencesWithoutDeclaration",
-    "at": "14:11 vec2",
-    "cause": "TypeScript 5.6 listed one extra zero-width reference at line 23, character 9, where no `vec2` is written. 7.1 lists the written references only"
-  },
-  {
-    "source": "example/gallery/class-parts/class-parts.shade.ts",
-    "feature": "semanticTokens",
-    "cause": "compile() of this source throws in compiler/ts/structs/contracts.ts implementsNames (isIdentifier of an undefined name) at this commit; the compiler migration owns it, and the service passes the throw through"
-  },
-  {
-    "source": "example/gallery/class-syntax/class-syntax.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/gallery/clip-planes/clip-planes.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/gallery/closures/closures.shade.ts",
-    "feature": "compiledWgsl",
-    "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
-  },
-  {
-    "source": "example/gallery/closures/closures.shade.ts",
-    "feature": "diagnostics",
-    "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
-  },
-  {
-    "source": "example/gallery/closures/closures.shade.ts",
-    "feature": "documentSymbols",
-    "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
-  },
-  {
-    "source": "example/gallery/closures/closures.shade.ts",
-    "feature": "hover",
-    "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
-  },
-  {
-    "source": "example/gallery/closures/closures.shade.ts",
-    "feature": "semanticTokens",
-    "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
-  },
-  {
-    "source": "example/gallery/compute-reduction-twin/compute-reduction-twin.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/gallery/compute-sync/compute-sync.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/gallery/convert-grid/convert-grid.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/gallery/cube-array-gather/cube-array-gather.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/gallery/cube-env/cube-env.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/gallery/cutout/cutout.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/gallery/default-args/default-args.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/gallery/domain-warp-twin/domain-warp-twin.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/gallery/feedback-trail/feedback-trail.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/gallery/feedback-trail/trail.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/gallery/fp64-burning-ship-twin/fp64-burning-ship-twin.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/gallery/fp64-cancellation-twin/fp64-cancellation-twin.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/gallery/fp64-checker-plane-twin/fp64-checker-plane-twin.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/gallery/fp64-clock-twin/fp64-clock-twin.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/gallery/fp64-deep-zoom-twin/fp64-deep-zoom-twin.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/gallery/fp64-julia-twin/fp64-julia-twin.shade.ts",
-    "feature": "definition",
-    "cause": "change 0201 (F12): go to definition on the name of an interface, a type alias or a type parameter gives no location, as definitionEntriesAt of main gives none; 5.6.3 answered with the name itself"
-  },
-  {
-    "source": "example/gallery/fp64-julia-twin/fp64-julia-twin.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/gallery/fp64-lane-stripes/fp64-lane-stripes.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/gallery/fp64-loran-twin/fp64-loran-twin.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/gallery/fp64-mandelbrot-de-twin/fp64-mandelbrot-de-twin.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/gallery/fp64-newton-twin/fp64-newton-twin.shade.ts",
-    "feature": "definition",
-    "cause": "change 0201 (F12): go to definition on the name of an interface, a type alias or a type parameter gives no location, as definitionEntriesAt of main gives none; 5.6.3 answered with the name itself"
-  },
-  {
-    "source": "example/gallery/fp64-newton-twin/fp64-newton-twin.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/gallery/fp64-rtc-twin/fp64-rtc-twin.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/gallery/fp64-sine-sweep-twin/fp64-sine-sweep-twin.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/gallery/generic-class/generic-class.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/gallery/generic-helpers/generic-helpers.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/gallery/gpu-console/gpu-console.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/gallery/gradient-twin/gradient-twin.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/gallery/hello-uniform-struct/hello-uniform-struct.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/gallery/hello-uniform/hello-uniform.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/gallery/hello-vsin/hello-vsin.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/gallery/hello-vsout/hello-vsout.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/gallery/hello/hello.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/gallery/higher-order/higher-order.shade.ts",
-    "feature": "compiledWgsl",
-    "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
-  },
-  {
-    "source": "example/gallery/higher-order/higher-order.shade.ts",
-    "feature": "diagnostics",
-    "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
-  },
-  {
-    "source": "example/gallery/higher-order/higher-order.shade.ts",
-    "feature": "documentSymbols",
-    "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
-  },
-  {
-    "source": "example/gallery/higher-order/higher-order.shade.ts",
-    "feature": "hover",
-    "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
-  },
-  {
-    "source": "example/gallery/higher-order/higher-order.shade.ts",
-    "feature": "references",
-    "at": "12:17 vec2",
-    "cause": "TypeScript 5.6 listed one extra zero-width reference at line 23, character 9, where no `vec2` is written. 7.1 lists the written references only"
-  },
-  {
-    "source": "example/gallery/higher-order/higher-order.shade.ts",
-    "feature": "referencesWithoutDeclaration",
-    "at": "12:17 vec2",
-    "cause": "TypeScript 5.6 listed one extra zero-width reference at line 23, character 9, where no `vec2` is written. 7.1 lists the written references only"
-  },
-  {
-    "source": "example/gallery/higher-order/higher-order.shade.ts",
-    "feature": "semanticTokens",
-    "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
-  },
-  {
-    "source": "example/gallery/hillshade-twin/hillshade-twin.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/gallery/id-pick/id-pick.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/gallery/imported-noise/imported-noise.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
     "source": "example/gallery/imported-noise/imported-noise.shade.ts",
     "feature": "references",
     "at": "7:15 from",
@@ -2106,26 +1540,6 @@
     "feature": "referencesWithoutDeclaration",
     "at": "7:15 from",
     "cause": "TypeScript 5.6 answered the keyword `from` with the module specifier string itself. The keyword has no server node handle in 7.1 and the service does not adjust it to the specifier (a specifier answers with the references of the imported names in 7.1), so the answer is empty"
-  },
-  {
-    "source": "example/gallery/inferred-returns/inferred-returns.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/gallery/integer-math/integer-math.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/gallery/julia-twin/julia-twin.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/gallery/kaleidoscope-twin/kaleidoscope-twin.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
   },
   {
     "source": "example/gallery/kernel-array-methods/kernel-array-methods.shade.ts",
@@ -2133,202 +1547,9 @@
     "cause": "the 7.1 Checker lists a symbol-keyed member of the declared type of the ambient alias `array` before a named one (`[arrayTag]` before `length`); quick-info/ keeps the Checker's order; the 7.1 Checker prints the `this` type of the method in full (`array<f32, number>`) where 5.6.3 cut it at depth to `array<...>`"
   },
   {
-    "source": "example/gallery/kernel-push/kernel-push.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker lists a symbol-keyed member of the declared type of the ambient alias `array` before a named one (`[arrayTag]` before `length`); quick-info/ keeps the Checker's order"
-  },
-  {
-    "source": "example/gallery/kernel-set-unique/kernel-set-unique.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker lists a symbol-keyed member of the declared type of the ambient alias `array` before a named one (`[arrayTag]` before `length`); quick-info/ keeps the Checker's order"
-  },
-  {
-    "source": "example/gallery/loop-reduction/loop-reduction.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker lists a symbol-keyed member of the declared type of the ambient alias `array` before a named one (`[arrayTag]` before `length`); quick-info/ keeps the Checker's order"
-  },
-  {
-    "source": "example/gallery/loops-over-data/loops-over-data.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/gallery/mandelbrot-twin/mandelbrot-twin.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
     "source": "example/gallery/mixin-surface/mixin-surface.shade.ts",
     "feature": "hover",
     "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`; the 7.1 Checker writes the class expression of a mixin function as `Tinted.(Anonymous class)` where 5.6.3 wrote `Tinted<any>.(Anonymous class)`"
-  },
-  {
-    "source": "example/gallery/module-const/module-const.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/gallery/msaa-resolve/msaa-resolve.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/gallery/normal-matrix/normal-matrix.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/gallery/null-values/null-values.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/gallery/ocean-twin/ocean-twin.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/gallery/optional-fields/optional-fields.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/gallery/optional-values/optional-values.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/gallery/orbit-inout/orbit-inout.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/gallery/packed-bytes/packed-bytes.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/gallery/packing-bitcast/packing-bitcast.shade.ts",
-    "feature": "compiledWgsl",
-    "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
-  },
-  {
-    "source": "example/gallery/packing-bitcast/packing-bitcast.shade.ts",
-    "feature": "diagnostics",
-    "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
-  },
-  {
-    "source": "example/gallery/packing-bitcast/packing-bitcast.shade.ts",
-    "feature": "documentSymbols",
-    "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
-  },
-  {
-    "source": "example/gallery/packing-bitcast/packing-bitcast.shade.ts",
-    "feature": "hover",
-    "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
-  },
-  {
-    "source": "example/gallery/packing-bitcast/packing-bitcast.shade.ts",
-    "feature": "semanticTokens",
-    "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
-  },
-  {
-    "source": "example/gallery/palette-const/palette-const.shade.ts",
-    "feature": "compiledWgsl",
-    "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
-  },
-  {
-    "source": "example/gallery/palette-const/palette-const.shade.ts",
-    "feature": "diagnostics",
-    "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
-  },
-  {
-    "source": "example/gallery/palette-const/palette-const.shade.ts",
-    "feature": "documentSymbols",
-    "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
-  },
-  {
-    "source": "example/gallery/palette-const/palette-const.shade.ts",
-    "feature": "hover",
-    "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
-  },
-  {
-    "source": "example/gallery/palette-const/palette-const.shade.ts",
-    "feature": "semanticTokens",
-    "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
-  },
-  {
-    "source": "example/gallery/particle-step/particle-step.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/gallery/path-tracer/path-tracer.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/gallery/pick-composite/pick-composite.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/gallery/plasma-twin/plasma-twin.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/gallery/private-state/private-state.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/gallery/ray-class/ray-class.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/gallery/reference-parameters/reference-parameters.shade.ts",
-    "feature": "compiledWgsl",
-    "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
-  },
-  {
-    "source": "example/gallery/reference-parameters/reference-parameters.shade.ts",
-    "feature": "diagnostics",
-    "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
-  },
-  {
-    "source": "example/gallery/reference-parameters/reference-parameters.shade.ts",
-    "feature": "documentSymbols",
-    "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
-  },
-  {
-    "source": "example/gallery/reference-parameters/reference-parameters.shade.ts",
-    "feature": "hover",
-    "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
-  },
-  {
-    "source": "example/gallery/reference-parameters/reference-parameters.shade.ts",
-    "feature": "references",
-    "at": "20:10 vec2",
-    "cause": "TypeScript 5.6 listed one extra zero-width reference at line 23, character 9, where no `vec2` is written. 7.1 lists the written references only"
-  },
-  {
-    "source": "example/gallery/reference-parameters/reference-parameters.shade.ts",
-    "feature": "referencesWithoutDeclaration",
-    "at": "20:10 vec2",
-    "cause": "TypeScript 5.6 listed one extra zero-width reference at line 23, character 9, where no `vec2` is written. 7.1 lists the written references only"
-  },
-  {
-    "source": "example/gallery/reference-parameters/reference-parameters.shade.ts",
-    "feature": "semanticTokens",
-    "at": "1:16 from",
-    "cause": "compile() of this source throws in compiler/ts/type-map.ts dottedTypeName (reading text of an undefined type name) at this commit; the compiler migration owns it, and the service passes the throw through"
-  },
-  {
-    "source": "example/gallery/rng-method/rng-method.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
   },
   {
     "source": "example/gallery/rt-renderer-class/rt-renderer-class.shade.ts",
@@ -2338,16 +1559,6 @@
   },
   {
     "source": "example/gallery/rt-renderer-class/rt-renderer-class.shade.ts",
-    "feature": "definition",
-    "cause": "change 0201 (F12): go to definition on the name of an interface, a type alias or a type parameter gives no location, as definitionEntriesAt of main gives none; 5.6.3 answered with the name itself"
-  },
-  {
-    "source": "example/gallery/rt-renderer-class/rt-renderer-class.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/gallery/rt-renderer-class/rt-renderer-class.shade.ts",
     "feature": "prepareRename",
     "at": "29:4 this",
     "cause": "TypeScript 5.6 treated the keyword `this` as a name: prepareRename answered the keyword with the class name as placeholder, and rename replaced every `this` with the new name, which writes invalid code. The 7.1 service refuses a keyword (rename/rename.ts, prepareRename takes identifiers only)"
@@ -3343,139 +2554,6 @@
     "cause": "TypeScript 5.6 treated the keyword `this` as a name: prepareRename answered the keyword with the class name as placeholder, and rename replaced every `this` with the new name, which writes invalid code. The 7.1 service refuses a keyword (rename/rename.ts, prepareRename takes identifiers only)"
   },
   {
-    "source": "example/gallery/rt-renderer-class/rt-renderer-class.shade.ts",
-    "feature": "signatureHelp",
-    "at": "147:8 max",
-    "cause": "5.6 showed an instantiation of the generic overload `<V ...>` (for example `mix(a0: vec3, a1: vec3, a2: (f32)): vec3`), which was a broken instantiation; 7.1 resolves the call to another overload, or shows the generic declaration, and the label shows that"
-  },
-  {
-    "source": "example/gallery/rt-renderer-class/rt-renderer-class.shade.ts",
-    "feature": "signatureHelp",
-    "at": "456:10 diffuseDirection",
-    "cause": "5.6 showed an instantiation of the generic overload `<V ...>` (for example `mix(a0: vec3, a1: vec3, a2: (f32)): vec3`), which was a broken instantiation; 7.1 resolves the call to another overload, or shows the generic declaration, and the label shows that"
-  },
-  {
-    "source": "example/gallery/rt-renderer-class/rt-renderer-class.shade.ts",
-    "feature": "signatureHelp",
-    "at": "457:10 reflectedDirection",
-    "cause": "5.6 showed an instantiation of the generic overload `<V ...>` (for example `mix(a0: vec3, a1: vec3, a2: (f32)): vec3`), which was a broken instantiation; 7.1 resolves the call to another overload, or shows the generic declaration, and the label shows that"
-  },
-  {
-    "source": "example/gallery/rt-renderer-class/rt-renderer-class.shade.ts",
-    "feature": "signatureHelp",
-    "at": "458:10 bounceAmount",
-    "cause": "5.6 showed an instantiation of the generic overload `<V ...>` (for example `mix(a0: vec3, a1: vec3, a2: (f32)): vec3`), which was a broken instantiation; 7.1 resolves the call to another overload, or shows the generic declaration, and the label shows that"
-  },
-  {
-    "source": "example/gallery/rt-renderer-class/rt-renderer-class.shade.ts",
-    "feature": "signatureHelp",
-    "at": "521:4 tangent",
-    "cause": "5.6 showed an instantiation of the generic overload `<V ...>` (for example `mix(a0: vec3, a1: vec3, a2: (f32)): vec3`), which was a broken instantiation; 7.1 resolves the call to another overload, or shows the generic declaration, and the label shows that"
-  },
-  {
-    "source": "example/gallery/rt-renderer-class/rt-renderer-class.shade.ts",
-    "feature": "signatureHelp",
-    "at": "521:15 cos",
-    "cause": "5.6 showed an instantiation of the generic overload `<V ...>` (for example `mix(a0: vec3, a1: vec3, a2: (f32)): vec3`), which was a broken instantiation; 7.1 resolves the call to another overload, or shows the generic declaration, and the label shows that"
-  },
-  {
-    "source": "example/gallery/rt-renderer-class/rt-renderer-class.shade.ts",
-    "feature": "signatureHelp",
-    "at": "521:26 radius",
-    "cause": "5.6 showed an instantiation of the generic overload `<V ...>` (for example `mix(a0: vec3, a1: vec3, a2: (f32)): vec3`), which was a broken instantiation; 7.1 resolves the call to another overload, or shows the generic declaration, and the label shows that"
-  },
-  {
-    "source": "example/gallery/rt-renderer-class/rt-renderer-class.shade.ts",
-    "feature": "signatureHelp",
-    "at": "522:8 bitangent",
-    "cause": "5.6 showed an instantiation of the generic overload `<V ...>` (for example `mix(a0: vec3, a1: vec3, a2: (f32)): vec3`), which was a broken instantiation; 7.1 resolves the call to another overload, or shows the generic declaration, and the label shows that"
-  },
-  {
-    "source": "example/gallery/rt-renderer-class/rt-renderer-class.shade.ts",
-    "feature": "signatureHelp",
-    "at": "522:21 sin",
-    "cause": "5.6 showed an instantiation of the generic overload `<V ...>` (for example `mix(a0: vec3, a1: vec3, a2: (f32)): vec3`), which was a broken instantiation; 7.1 resolves the call to another overload, or shows the generic declaration, and the label shows that"
-  },
-  {
-    "source": "example/gallery/rt-renderer-class/rt-renderer-class.shade.ts",
-    "feature": "signatureHelp",
-    "at": "522:32 radius",
-    "cause": "5.6 showed an instantiation of the generic overload `<V ...>` (for example `mix(a0: vec3, a1: vec3, a2: (f32)): vec3`), which was a broken instantiation; 7.1 resolves the call to another overload, or shows the generic declaration, and the label shows that"
-  },
-  {
-    "source": "example/gallery/rt-renderer-class/rt-renderer-class.shade.ts",
-    "feature": "signatureHelp",
-    "at": "523:8 normal",
-    "cause": "5.6 showed an instantiation of the generic overload `<V ...>` (for example `mix(a0: vec3, a1: vec3, a2: (f32)): vec3`), which was a broken instantiation; 7.1 resolves the call to another overload, or shows the generic declaration, and the label shows that"
-  },
-  {
-    "source": "example/gallery/rt-renderer-class/rt-renderer-class.shade.ts",
-    "feature": "signatureHelp",
-    "at": "523:17 sqrt",
-    "cause": "5.6 showed an instantiation of the generic overload `<V ...>` (for example `mix(a0: vec3, a1: vec3, a2: (f32)): vec3`), which was a broken instantiation; 7.1 resolves the call to another overload, or shows the generic declaration, and the label shows that"
-  },
-  {
-    "source": "example/gallery/sample-branch/sample-branch.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/gallery/separable-blur/blur-x.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/gallery/separable-blur/separable-blur.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/gallery/separable-blur/separable-blur.shade.ts",
-    "feature": "signatureHelp",
-    "at": "35:21 resolution",
-    "cause": "7.1 infers V of `max<V>(u.resolution, vec2(1, 1))` as the alias-less mapped type of `type uniform<T> = ReadView<T>` (ambient/binding-types.ts), where 5.6 inferred `vec2`; the label is a truncated structural type (about 6.6 kB) instead of `vec2`"
-  },
-  {
-    "source": "example/gallery/shadow-compare/shadow-compare.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/gallery/shape-inheritance/shape-inheritance.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/gallery/starfield-twin/starfield-twin.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/gallery/storage-texture/storage-texture.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/gallery/subgroup-reduce/subgroup-reduce.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/gallery/textured-quad/textured-quad.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/gallery/tunnel-twin/tunnel-twin.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/gallery/tuple-and-brand/tuple-and-brand.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
     "source": "example/gallery/tuple-and-brand/tuple-and-brand.shade.ts",
     "feature": "references",
     "at": "16:17 unique",
@@ -3488,146 +2566,6 @@
     "cause": "TypeScript 5.6 answered the keyword `unique` with the keyword token itself. The token has no server node handle in 7.1, so the answer is empty"
   },
   {
-    "source": "example/gallery/twin-structs/twin-structs.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/gallery/uniform-array/uniform-array.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/gallery/voronoi-twin/voronoi-twin.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/gallery/workgroup-override/workgroup-override.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/gallery/workgroup-reduce/workgroup-reduce.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/gallery/workgroup-scratch/workgroup-scratch.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/gallery/workgroup-tile-2d/workgroup-tile-2d.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/hosts/host-compute/host-compute.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/hosts/host-draw/host-draw.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/hosts/host-helper/host-helper.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/hosts/host-program/host-program.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/hosts/host-set-unique/host-set-unique.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker lists a symbol-keyed member of the declared type of the ambient alias `array` before a named one (`[arrayTag]` before `length`); quick-info/ keeps the Checker's order"
-  },
-  {
-    "source": "example/hosts/loop-fuse/loop-fuse.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker lists a symbol-keyed member of the declared type of the ambient alias `array` before a named one (`[arrayTag]` before `length`); quick-info/ keeps the Checker's order"
-  },
-  {
-    "source": "example/hosts/string-keys-record/string-keys-record.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/path/bouncing-balls/bouncing-balls.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/path/double-array/double-array.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker lists a symbol-keyed member of the declared type of the ambient alias `array` before a named one (`[arrayTag]` before `length`); quick-info/ keeps the Checker's order"
-  },
-  {
-    "source": "example/path/fractal/fractal.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/path/histogram/histogram.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/path/moving-wave/moving-wave.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/path/palette/palette.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/path/parallel-sum/parallel-sum.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/path/ray-tracer/ray-tracer.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/path/sdf-shapes/sdf-shapes.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/path/sum-array/sum-array.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker lists a symbol-keyed member of the declared type of the ambient alias `array` before a named one (`[arrayTag]` before `length`); quick-info/ keeps the Checker's order"
-  },
-  {
-    "source": "example/path/tile-pattern/tile-pattern.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "example/path/uv-gradient/uv-gradient.shade.ts",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "fixture/entry-location-hover-imports/SHARED",
-    "feature": "definition",
-    "cause": "change 0201 (F12): go to definition on the name of an interface, a type alias or a type parameter gives no location, as definitionEntriesAt of main gives none; 5.6.3 answered with the name itself"
-  },
-  {
-    "source": "fixture/entry-location-hover-imports/SHARED",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
     "source": "fixture/entry-location-hover-imports/SHARED",
     "feature": "references",
     "at": "1:24 from",
@@ -3638,11 +2576,6 @@
     "feature": "referencesWithoutDeclaration",
     "at": "1:24 from",
     "cause": "TypeScript 5.6 answered the keyword `from` with the module specifier string itself. The keyword has no server node handle in 7.1 and the service does not adjust it to the specifier (a specifier answers with the references of the imported names in 7.1), so the answer is empty"
-  },
-  {
-    "source": "fixture/imported-symbol-hover/DECLARATIONS",
-    "feature": "definition",
-    "cause": "change 0201 (F12): go to definition on the name of an interface, a type alias or a type parameter gives no location, as definitionEntriesAt of main gives none; 5.6.3 answered with the name itself"
   },
   {
     "source": "fixture/imported-symbol-hover/DECLARATIONS",
@@ -3672,16 +2605,6 @@
     "feature": "rename",
     "at": "13:11 this",
     "cause": "TypeScript 5.6 treated the keyword `this` as a name: prepareRename answered the keyword with the class name as placeholder, and rename replaced every `this` with the new name, which writes invalid code. The 7.1 service refuses a keyword (rename/rename.ts, prepareRename takes identifiers only)"
-  },
-  {
-    "source": "fixture/imported-symbol-hover/FILES",
-    "feature": "definition",
-    "cause": "change 0201 (F12): go to definition on the name of an interface, a type alias or a type parameter gives no location, as definitionEntriesAt of main gives none; 5.6.3 answered with the name itself"
-  },
-  {
-    "source": "fixture/imported-symbol-hover/FILES",
-    "feature": "hover",
-    "cause": "the 7.1 Checker lists a symbol-keyed member of the declared type of the ambient alias `array` before a named one (`[arrayTag]` before `length`); quick-info/ keeps the Checker's order"
   },
   {
     "source": "fixture/imported-symbol-hover/FILES",
@@ -3793,16 +2716,6 @@
   },
   {
     "source": "fixture/program-refusal-location/ACCEPTS",
-    "feature": "definition",
-    "cause": "change 0201 (F12): go to definition on the name of an interface, a type alias or a type parameter gives no location, as definitionEntriesAt of main gives none; 5.6.3 answered with the name itself"
-  },
-  {
-    "source": "fixture/program-refusal-location/ACCEPTS",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "fixture/program-refusal-location/ACCEPTS",
     "feature": "references",
     "at": "1:16 from",
     "cause": "TypeScript 5.6 answered the keyword `from` with the module specifier string itself. The keyword has no server node handle in 7.1 and the service does not adjust it to the specifier (a specifier answers with the references of the imported names in 7.1), so the answer is empty"
@@ -3814,28 +2727,213 @@
     "cause": "TypeScript 5.6 answered the keyword `from` with the module specifier string itself. The keyword has no server node handle in 7.1 and the service does not adjust it to the specifier (a specifier answers with the references of the imported names in 7.1), so the answer is empty"
   },
   {
+    "source": "example/gallery/array-methods/array-methods.shade.ts",
+    "feature": "completions",
+    "cause": "2026-12-21, LS-5: the detail of `random` (and of `textureNumSamples`) spells a union. 5.6 ordered the members of a union by the ids of the types it had made, so the order follows the program (`vec2 | f32 | vec3` where the program made `vec2` first, `f32 | vec2 | vec3` elsewhere). The 7.1 Checker orders by its own ids. hover/forms.ts writes a parameter that the declaration writes as a union in the written order, a generic instance last, which matches 5.6 in the other sources"
+  },
+  {
+    "source": "example/gallery/bool-select/bool-select.shade.ts",
+    "feature": "completions",
+    "cause": "2026-12-21, LS-5: the detail of `random` (and of `textureNumSamples`) spells a union. 5.6 ordered the members of a union by the ids of the types it had made, so the order follows the program (`vec2 | f32 | vec3` where the program made `vec2` first, `f32 | vec2 | vec3` elsewhere). The 7.1 Checker orders by its own ids. hover/forms.ts writes a parameter that the declaration writes as a union in the written order, a generic instance last, which matches 5.6 in the other sources"
+  },
+  {
+    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
+    "feature": "completions",
+    "cause": "2026-12-21, LS-5: the detail of `random` (and of `textureNumSamples`) spells a union. 5.6 ordered the members of a union by the ids of the types it had made, so the order follows the program (`vec2 | f32 | vec3` where the program made `vec2` first, `f32 | vec2 | vec3` elsewhere). The 7.1 Checker orders by its own ids. hover/forms.ts writes a parameter that the declaration writes as a union in the written order, a generic instance last, which matches 5.6 in the other sources"
+  },
+  {
+    "source": "example/gallery/closures/closures.shade.ts",
+    "feature": "completions",
+    "cause": "2026-12-21, LS-5: the detail of `random` (and of `textureNumSamples`) spells a union. 5.6 ordered the members of a union by the ids of the types it had made, so the order follows the program (`vec2 | f32 | vec3` where the program made `vec2` first, `f32 | vec2 | vec3` elsewhere). The 7.1 Checker orders by its own ids. hover/forms.ts writes a parameter that the declaration writes as a union in the written order, a generic instance last, which matches 5.6 in the other sources"
+  },
+  {
+    "source": "example/gallery/convert-grid/convert-grid.shade.ts",
+    "feature": "completions",
+    "cause": "2026-12-21, LS-5: the detail of `random` (and of `textureNumSamples`) spells a union. 5.6 ordered the members of a union by the ids of the types it had made, so the order follows the program (`vec2 | f32 | vec3` where the program made `vec2` first, `f32 | vec2 | vec3` elsewhere). The 7.1 Checker orders by its own ids. hover/forms.ts writes a parameter that the declaration writes as a union in the written order, a generic instance last, which matches 5.6 in the other sources"
+  },
+  {
+    "source": "example/gallery/cutout/cutout.shade.ts",
+    "feature": "completions",
+    "cause": "2026-12-21, LS-5: the detail of `random` (and of `textureNumSamples`) spells a union. 5.6 ordered the members of a union by the ids of the types it had made, so the order follows the program (`vec2 | f32 | vec3` where the program made `vec2` first, `f32 | vec2 | vec3` elsewhere). The 7.1 Checker orders by its own ids. hover/forms.ts writes a parameter that the declaration writes as a union in the written order, a generic instance last, which matches 5.6 in the other sources"
+  },
+  {
+    "source": "example/gallery/default-args/default-args.shade.ts",
+    "feature": "completions",
+    "cause": "2026-12-21, LS-5: the detail of `random` (and of `textureNumSamples`) spells a union. 5.6 ordered the members of a union by the ids of the types it had made, so the order follows the program (`vec2 | f32 | vec3` where the program made `vec2` first, `f32 | vec2 | vec3` elsewhere). The 7.1 Checker orders by its own ids. hover/forms.ts writes a parameter that the declaration writes as a union in the written order, a generic instance last, which matches 5.6 in the other sources"
+  },
+  {
+    "source": "example/gallery/fp64-burning-ship-twin/fp64-burning-ship-twin.shade.ts",
+    "feature": "completions",
+    "cause": "2026-12-21, LS-5: the detail of `random` (and of `textureNumSamples`) spells a union. 5.6 ordered the members of a union by the ids of the types it had made, so the order follows the program (`vec2 | f32 | vec3` where the program made `vec2` first, `f32 | vec2 | vec3` elsewhere). The 7.1 Checker orders by its own ids. hover/forms.ts writes a parameter that the declaration writes as a union in the written order, a generic instance last, which matches 5.6 in the other sources"
+  },
+  {
+    "source": "example/gallery/fp64-cancellation-twin/fp64-cancellation-twin.shade.ts",
+    "feature": "completions",
+    "cause": "2026-12-21, LS-5: the detail of `random` (and of `textureNumSamples`) spells a union. 5.6 ordered the members of a union by the ids of the types it had made, so the order follows the program (`vec2 | f32 | vec3` where the program made `vec2` first, `f32 | vec2 | vec3` elsewhere). The 7.1 Checker orders by its own ids. hover/forms.ts writes a parameter that the declaration writes as a union in the written order, a generic instance last, which matches 5.6 in the other sources"
+  },
+  {
+    "source": "example/gallery/fp64-checker-plane-twin/fp64-checker-plane-twin.shade.ts",
+    "feature": "completions",
+    "cause": "2026-12-21, LS-5: the detail of `random` (and of `textureNumSamples`) spells a union. 5.6 ordered the members of a union by the ids of the types it had made, so the order follows the program (`vec2 | f32 | vec3` where the program made `vec2` first, `f32 | vec2 | vec3` elsewhere). The 7.1 Checker orders by its own ids. hover/forms.ts writes a parameter that the declaration writes as a union in the written order, a generic instance last, which matches 5.6 in the other sources"
+  },
+  {
+    "source": "example/gallery/fp64-julia-twin/fp64-julia-twin.shade.ts",
+    "feature": "completions",
+    "cause": "2026-12-21, LS-5: the detail of `random` (and of `textureNumSamples`) spells a union. 5.6 ordered the members of a union by the ids of the types it had made, so the order follows the program (`vec2 | f32 | vec3` where the program made `vec2` first, `f32 | vec2 | vec3` elsewhere). The 7.1 Checker orders by its own ids. hover/forms.ts writes a parameter that the declaration writes as a union in the written order, a generic instance last, which matches 5.6 in the other sources"
+  },
+  {
+    "source": "example/gallery/fp64-loran-twin/fp64-loran-twin.shade.ts",
+    "feature": "completions",
+    "cause": "2026-12-21, LS-5: the detail of `random` (and of `textureNumSamples`) spells a union. 5.6 ordered the members of a union by the ids of the types it had made, so the order follows the program (`vec2 | f32 | vec3` where the program made `vec2` first, `f32 | vec2 | vec3` elsewhere). The 7.1 Checker orders by its own ids. hover/forms.ts writes a parameter that the declaration writes as a union in the written order, a generic instance last, which matches 5.6 in the other sources"
+  },
+  {
+    "source": "example/gallery/fp64-mandelbrot-de-twin/fp64-mandelbrot-de-twin.shade.ts",
+    "feature": "completions",
+    "cause": "2026-12-21, LS-5: the detail of `random` (and of `textureNumSamples`) spells a union. 5.6 ordered the members of a union by the ids of the types it had made, so the order follows the program (`vec2 | f32 | vec3` where the program made `vec2` first, `f32 | vec2 | vec3` elsewhere). The 7.1 Checker orders by its own ids. hover/forms.ts writes a parameter that the declaration writes as a union in the written order, a generic instance last, which matches 5.6 in the other sources"
+  },
+  {
+    "source": "example/gallery/fp64-newton-twin/fp64-newton-twin.shade.ts",
+    "feature": "completions",
+    "cause": "2026-12-21, LS-5: the detail of `random` (and of `textureNumSamples`) spells a union. 5.6 ordered the members of a union by the ids of the types it had made, so the order follows the program (`vec2 | f32 | vec3` where the program made `vec2` first, `f32 | vec2 | vec3` elsewhere). The 7.1 Checker orders by its own ids. hover/forms.ts writes a parameter that the declaration writes as a union in the written order, a generic instance last, which matches 5.6 in the other sources"
+  },
+  {
+    "source": "example/gallery/fp64-rtc-twin/fp64-rtc-twin.shade.ts",
+    "feature": "completions",
+    "cause": "2026-12-21, LS-5: the detail of `random` (and of `textureNumSamples`) spells a union. 5.6 ordered the members of a union by the ids of the types it had made, so the order follows the program (`vec2 | f32 | vec3` where the program made `vec2` first, `f32 | vec2 | vec3` elsewhere). The 7.1 Checker orders by its own ids. hover/forms.ts writes a parameter that the declaration writes as a union in the written order, a generic instance last, which matches 5.6 in the other sources"
+  },
+  {
+    "source": "example/gallery/fp64-sine-sweep-twin/fp64-sine-sweep-twin.shade.ts",
+    "feature": "completions",
+    "cause": "2026-12-21, LS-5: the detail of `random` (and of `textureNumSamples`) spells a union. 5.6 ordered the members of a union by the ids of the types it had made, so the order follows the program (`vec2 | f32 | vec3` where the program made `vec2` first, `f32 | vec2 | vec3` elsewhere). The 7.1 Checker orders by its own ids. hover/forms.ts writes a parameter that the declaration writes as a union in the written order, a generic instance last, which matches 5.6 in the other sources"
+  },
+  {
+    "source": "example/gallery/hello-vsin/hello-vsin.shade.ts",
+    "feature": "completions",
+    "cause": "2026-12-21, LS-5: the detail of `random` (and of `textureNumSamples`) spells a union. 5.6 ordered the members of a union by the ids of the types it had made, so the order follows the program (`vec2 | f32 | vec3` where the program made `vec2` first, `f32 | vec2 | vec3` elsewhere). The 7.1 Checker orders by its own ids. hover/forms.ts writes a parameter that the declaration writes as a union in the written order, a generic instance last, which matches 5.6 in the other sources"
+  },
+  {
+    "source": "example/gallery/hello/hello.shade.ts",
+    "feature": "completions",
+    "cause": "2026-12-21, LS-5: the detail of `random` (and of `textureNumSamples`) spells a union. 5.6 ordered the members of a union by the ids of the types it had made, so the order follows the program (`vec2 | f32 | vec3` where the program made `vec2` first, `f32 | vec2 | vec3` elsewhere). The 7.1 Checker orders by its own ids. hover/forms.ts writes a parameter that the declaration writes as a union in the written order, a generic instance last, which matches 5.6 in the other sources"
+  },
+  {
+    "source": "example/gallery/higher-order/higher-order.shade.ts",
+    "feature": "completions",
+    "cause": "2026-12-21, LS-5: the detail of `random` (and of `textureNumSamples`) spells a union. 5.6 ordered the members of a union by the ids of the types it had made, so the order follows the program (`vec2 | f32 | vec3` where the program made `vec2` first, `f32 | vec2 | vec3` elsewhere). The 7.1 Checker orders by its own ids. hover/forms.ts writes a parameter that the declaration writes as a union in the written order, a generic instance last, which matches 5.6 in the other sources"
+  },
+  {
+    "source": "example/gallery/imported-noise/noise.shade.ts",
+    "feature": "completions",
+    "cause": "2026-12-21, LS-5: the detail of `random` (and of `textureNumSamples`) spells a union. 5.6 ordered the members of a union by the ids of the types it had made, so the order follows the program (`vec2 | f32 | vec3` where the program made `vec2` first, `f32 | vec2 | vec3` elsewhere). The 7.1 Checker orders by its own ids. hover/forms.ts writes a parameter that the declaration writes as a union in the written order, a generic instance last, which matches 5.6 in the other sources"
+  },
+  {
+    "source": "example/gallery/integer-math/integer-math.shade.ts",
+    "feature": "completions",
+    "cause": "2026-12-21, LS-5: the detail of `random` (and of `textureNumSamples`) spells a union. 5.6 ordered the members of a union by the ids of the types it had made, so the order follows the program (`vec2 | f32 | vec3` where the program made `vec2` first, `f32 | vec2 | vec3` elsewhere). The 7.1 Checker orders by its own ids. hover/forms.ts writes a parameter that the declaration writes as a union in the written order, a generic instance last, which matches 5.6 in the other sources"
+  },
+  {
+    "source": "example/gallery/kernel-image-invert/kernel-image-invert.shade.ts",
+    "feature": "completions",
+    "cause": "2026-12-21, LS-5: the detail of `random` (and of `textureNumSamples`) spells a union. 5.6 ordered the members of a union by the ids of the types it had made, so the order follows the program (`vec2 | f32 | vec3` where the program made `vec2` first, `f32 | vec2 | vec3` elsewhere). The 7.1 Checker orders by its own ids. hover/forms.ts writes a parameter that the declaration writes as a union in the written order, a generic instance last, which matches 5.6 in the other sources"
+  },
+  {
+    "source": "example/gallery/loop-kernel/loop-kernel.shade.ts",
+    "feature": "completions",
+    "cause": "2026-12-21, LS-5: the detail of `random` (and of `textureNumSamples`) spells a union. 5.6 ordered the members of a union by the ids of the types it had made, so the order follows the program (`vec2 | f32 | vec3` where the program made `vec2` first, `f32 | vec2 | vec3` elsewhere). The 7.1 Checker orders by its own ids. hover/forms.ts writes a parameter that the declaration writes as a union in the written order, a generic instance last, which matches 5.6 in the other sources"
+  },
+  {
+    "source": "example/gallery/loop-struct-array/loop-struct-array.shade.ts",
+    "feature": "completions",
+    "cause": "2026-12-21, LS-5: the detail of `random` (and of `textureNumSamples`) spells a union. 5.6 ordered the members of a union by the ids of the types it had made, so the order follows the program (`vec2 | f32 | vec3` where the program made `vec2` first, `f32 | vec2 | vec3` elsewhere). The 7.1 Checker orders by its own ids. hover/forms.ts writes a parameter that the declaration writes as a union in the written order, a generic instance last, which matches 5.6 in the other sources"
+  },
+  {
+    "source": "example/gallery/packed-bytes/packed-bytes.shade.ts",
+    "feature": "completions",
+    "cause": "2026-12-21, LS-5: the detail of `random` (and of `textureNumSamples`) spells a union. 5.6 ordered the members of a union by the ids of the types it had made, so the order follows the program (`vec2 | f32 | vec3` where the program made `vec2` first, `f32 | vec2 | vec3` elsewhere). The 7.1 Checker orders by its own ids. hover/forms.ts writes a parameter that the declaration writes as a union in the written order, a generic instance last, which matches 5.6 in the other sources"
+  },
+  {
+    "source": "example/gallery/palette-const/palette-const.shade.ts",
+    "feature": "completions",
+    "cause": "2026-12-21, LS-5: the detail of `random` (and of `textureNumSamples`) spells a union. 5.6 ordered the members of a union by the ids of the types it had made, so the order follows the program (`vec2 | f32 | vec3` where the program made `vec2` first, `f32 | vec2 | vec3` elsewhere). The 7.1 Checker orders by its own ids. hover/forms.ts writes a parameter that the declaration writes as a union in the written order, a generic instance last, which matches 5.6 in the other sources"
+  },
+  {
+    "source": "example/gallery/path-tracer/path-tracer.shade.ts",
+    "feature": "completions",
+    "cause": "2026-12-21, LS-5: the detail of `random` (and of `textureNumSamples`) spells a union. 5.6 ordered the members of a union by the ids of the types it had made, so the order follows the program (`vec2 | f32 | vec3` where the program made `vec2` first, `f32 | vec2 | vec3` elsewhere). The 7.1 Checker orders by its own ids. hover/forms.ts writes a parameter that the declaration writes as a union in the written order, a generic instance last, which matches 5.6 in the other sources"
+  },
+  {
+    "source": "example/gallery/pick-composite/pick-composite.shade.ts",
+    "feature": "completions",
+    "cause": "2026-12-21, LS-5: the detail of `random` (and of `textureNumSamples`) spells a union. 5.6 ordered the members of a union by the ids of the types it had made, so the order follows the program (`vec2 | f32 | vec3` where the program made `vec2` first, `f32 | vec2 | vec3` elsewhere). The 7.1 Checker orders by its own ids. hover/forms.ts writes a parameter that the declaration writes as a union in the written order, a generic instance last, which matches 5.6 in the other sources"
+  },
+  {
+    "source": "example/gallery/reference-parameters/reference-parameters.shade.ts",
+    "feature": "completions",
+    "cause": "2026-12-21, LS-5: the detail of `random` (and of `textureNumSamples`) spells a union. 5.6 ordered the members of a union by the ids of the types it had made, so the order follows the program (`vec2 | f32 | vec3` where the program made `vec2` first, `f32 | vec2 | vec3` elsewhere). The 7.1 Checker orders by its own ids. hover/forms.ts writes a parameter that the declaration writes as a union in the written order, a generic instance last, which matches 5.6 in the other sources"
+  },
+  {
+    "source": "example/gallery/rt-renderer-class/rt-renderer-class.shade.ts",
+    "feature": "completions",
+    "cause": "2026-12-21, LS-5: the detail of `random` (and of `textureNumSamples`) spells a union. 5.6 ordered the members of a union by the ids of the types it had made, so the order follows the program (`vec2 | f32 | vec3` where the program made `vec2` first, `f32 | vec2 | vec3` elsewhere). The 7.1 Checker orders by its own ids. hover/forms.ts writes a parameter that the declaration writes as a union in the written order, a generic instance last, which matches 5.6 in the other sources"
+  },
+  {
+    "source": "example/hosts/host-helper/host-helper.shade.ts",
+    "feature": "completions",
+    "cause": "2026-12-21, LS-5: the detail of `random` (and of `textureNumSamples`) spells a union. 5.6 ordered the members of a union by the ids of the types it had made, so the order follows the program (`vec2 | f32 | vec3` where the program made `vec2` first, `f32 | vec2 | vec3` elsewhere). The 7.1 Checker orders by its own ids. hover/forms.ts writes a parameter that the declaration writes as a union in the written order, a generic instance last, which matches 5.6 in the other sources"
+  },
+  {
+    "source": "example/hosts/host-program/host-program.shade.ts",
+    "feature": "completions",
+    "cause": "2026-12-21, LS-5: the detail of `random` (and of `textureNumSamples`) spells a union. 5.6 ordered the members of a union by the ids of the types it had made, so the order follows the program (`vec2 | f32 | vec3` where the program made `vec2` first, `f32 | vec2 | vec3` elsewhere). The 7.1 Checker orders by its own ids. hover/forms.ts writes a parameter that the declaration writes as a union in the written order, a generic instance last, which matches 5.6 in the other sources"
+  },
+  {
+    "source": "example/path/first-color/first-color.shade.ts",
+    "feature": "completions",
+    "cause": "2026-12-21, LS-5: the detail of `random` (and of `textureNumSamples`) spells a union. 5.6 ordered the members of a union by the ids of the types it had made, so the order follows the program (`vec2 | f32 | vec3` where the program made `vec2` first, `f32 | vec2 | vec3` elsewhere). The 7.1 Checker orders by its own ids. hover/forms.ts writes a parameter that the declaration writes as a union in the written order, a generic instance last, which matches 5.6 in the other sources"
+  },
+  {
+    "source": "example/path/fractal/fractal.shade.ts",
+    "feature": "completions",
+    "cause": "2026-12-21, LS-5: the detail of `random` (and of `textureNumSamples`) spells a union. 5.6 ordered the members of a union by the ids of the types it had made, so the order follows the program (`vec2 | f32 | vec3` where the program made `vec2` first, `f32 | vec2 | vec3` elsewhere). The 7.1 Checker orders by its own ids. hover/forms.ts writes a parameter that the declaration writes as a union in the written order, a generic instance last, which matches 5.6 in the other sources"
+  },
+  {
+    "source": "example/path/moving-wave/moving-wave.shade.ts",
+    "feature": "completions",
+    "cause": "2026-12-21, LS-5: the detail of `random` (and of `textureNumSamples`) spells a union. 5.6 ordered the members of a union by the ids of the types it had made, so the order follows the program (`vec2 | f32 | vec3` where the program made `vec2` first, `f32 | vec2 | vec3` elsewhere). The 7.1 Checker orders by its own ids. hover/forms.ts writes a parameter that the declaration writes as a union in the written order, a generic instance last, which matches 5.6 in the other sources"
+  },
+  {
+    "source": "example/path/palette/palette.shade.ts",
+    "feature": "completions",
+    "cause": "2026-12-21, LS-5: the detail of `random` (and of `textureNumSamples`) spells a union. 5.6 ordered the members of a union by the ids of the types it had made, so the order follows the program (`vec2 | f32 | vec3` where the program made `vec2` first, `f32 | vec2 | vec3` elsewhere). The 7.1 Checker orders by its own ids. hover/forms.ts writes a parameter that the declaration writes as a union in the written order, a generic instance last, which matches 5.6 in the other sources"
+  },
+  {
+    "source": "example/path/sdf-shapes/sdf-shapes.shade.ts",
+    "feature": "completions",
+    "cause": "2026-12-21, LS-5: the detail of `random` (and of `textureNumSamples`) spells a union. 5.6 ordered the members of a union by the ids of the types it had made, so the order follows the program (`vec2 | f32 | vec3` where the program made `vec2` first, `f32 | vec2 | vec3` elsewhere). The 7.1 Checker orders by its own ids. hover/forms.ts writes a parameter that the declaration writes as a union in the written order, a generic instance last, which matches 5.6 in the other sources"
+  },
+  {
+    "source": "example/path/tile-pattern/tile-pattern.shade.ts",
+    "feature": "completions",
+    "cause": "2026-12-21, LS-5: the detail of `random` (and of `textureNumSamples`) spells a union. 5.6 ordered the members of a union by the ids of the types it had made, so the order follows the program (`vec2 | f32 | vec3` where the program made `vec2` first, `f32 | vec2 | vec3` elsewhere). The 7.1 Checker orders by its own ids. hover/forms.ts writes a parameter that the declaration writes as a union in the written order, a generic instance last, which matches 5.6 in the other sources"
+  },
+  {
+    "source": "example/path/uv-gradient/uv-gradient.shade.ts",
+    "feature": "completions",
+    "cause": "2026-12-21, LS-5: the detail of `random` (and of `textureNumSamples`) spells a union. 5.6 ordered the members of a union by the ids of the types it had made, so the order follows the program (`vec2 | f32 | vec3` where the program made `vec2` first, `f32 | vec2 | vec3` elsewhere). The 7.1 Checker orders by its own ids. hover/forms.ts writes a parameter that the declaration writes as a union in the written order, a generic instance last, which matches 5.6 in the other sources"
+  },
+  {
+    "source": "fixture/imported-symbol-hover/DECLARATIONS",
+    "feature": "completions",
+    "cause": "2026-12-21, LS-5: the detail of `random` (and of `textureNumSamples`) spells a union. 5.6 ordered the members of a union by the ids of the types it had made, so the order follows the program (`vec2 | f32 | vec3` where the program made `vec2` first, `f32 | vec2 | vec3` elsewhere). The 7.1 Checker orders by its own ids. hover/forms.ts writes a parameter that the declaration writes as a union in the written order, a generic instance last, which matches 5.6 in the other sources"
+  },
+  {
+    "source": "fixture/imported-symbol-hover/FILES",
+    "feature": "completions",
+    "cause": "2026-12-21, LS-5: the detail of `random` (and of `textureNumSamples`) spells a union. 5.6 ordered the members of a union by the ids of the types it had made, so the order follows the program (`vec2 | f32 | vec3` where the program made `vec2` first, `f32 | vec2 | vec3` elsewhere). The 7.1 Checker orders by its own ids. hover/forms.ts writes a parameter that the declaration writes as a union in the written order, a generic instance last, which matches 5.6 in the other sources"
+  },
+  {
     "source": "fixture/program-refusal-location/FS_IN",
-    "feature": "definition",
-    "cause": "change 0201 (F12): go to definition on the name of an interface, a type alias or a type parameter gives no location, as definitionEntriesAt of main gives none; 5.6.3 answered with the name itself"
-  },
-  {
-    "source": "fixture/program-refusal-location/SAME",
-    "feature": "definition",
-    "cause": "change 0201 (F12): go to definition on the name of an interface, a type alias or a type parameter gives no location, as definitionEntriesAt of main gives none; 5.6.3 answered with the name itself"
-  },
-  {
-    "source": "fixture/program-refusal-location/VS",
-    "feature": "definition",
-    "cause": "change 0201 (F12): go to definition on the name of an interface, a type alias or a type parameter gives no location, as definitionEntriesAt of main gives none; 5.6.3 answered with the name itself"
-  },
-  {
-    "source": "fixture/program-refusal-location/VS",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
-  },
-  {
-    "source": "fixture/projection/SOURCE",
-    "feature": "hover",
-    "cause": "the 7.1 Checker prints the right-hand side of the ambient alias `builtin` in full where 5.6.3 cut a nested tuple condition to `[...] extends [...]`"
+    "feature": "completions",
+    "cause": "2026-12-21, LS-5: the detail of `random` (and of `textureNumSamples`) spells a union. 5.6 ordered the members of a union by the ids of the types it had made, so the order follows the program (`vec2 | f32 | vec3` where the program made `vec2` first, `f32 | vec2 | vec3` elsewhere). The 7.1 Checker orders by its own ids. hover/forms.ts writes a parameter that the declaration writes as a union in the written order, a generic instance last, which matches 5.6 in the other sources"
   }
 ]
