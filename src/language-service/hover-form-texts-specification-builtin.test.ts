@@ -46,9 +46,9 @@ describe('the hover and signature help of a call of a specification builtin', ()
 
   it('shows the texts of the form of mix with a scalar blend factor', () => {
     expect(tagLines(halves.hover('mix(v'))).toEqual([
-      '*@param* `a` — The `vec3` that the result equals where `t` is 0.',
-      '*@param* `b` — The `vec3` that the result equals where `t` is 1.',
-      '*@param* `t` — The blend factor, an `f32`. The one factor applies to every component.',
+      '*@param* `a` — The `vec3` that the result equals where `t` is 0. WGSL names it `e1`.',
+      '*@param* `b` — The `vec3` that the result equals where `t` is 1. WGSL names it `e2`.',
+      '*@param* `t` — The blend factor, an `f32`. The one factor applies to every component. WGSL names it `e3`.',
       '*@returns* — A `vec3`: the linear blend of `a` and `b`, `a * (1 - t) + b * t`.',
     ]);
   });
