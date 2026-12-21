@@ -1,6 +1,8 @@
 // Verifies: Rule 1.8, Rule 6.1, Rule 6.7
 import { describe, expect, it } from 'vitest';
 import { bothHalves, bothRefuse, bothTake } from '../../../testing/both-halves.js';
+import { compile } from '../compile.js';
+import { reflect } from '../../../core/reflect.js';
 
 const USE = '"use typeshade"\n';
 const STRUCTS = 'class Frame { t: f32 = 0. }\nclass Obj { m: mat4x4 }\n';
@@ -101,5 +103,27 @@ describe('group<G, T> (change 0190)', () => {
       'TS8002',
       '"obj" is marked with group<…> twice.',
     );
+  });
+
+  it('reflect() reports the group and the slot of each binding', () => {
+    const source = program(
+      'declare const frame: uniform<Frame>;\ndeclare const obj: group<1, uniform<Obj>>;',
+      GRAPHICS,
+    );
+    const { module } = compile(source);
+    const entries = reflect(module!).bindGroups.flatMap((g) => g.entries);
+    expect(entries.map((e) => [e.name, e.group, e.binding])).toEqual([
+      ['frame', 0, 0],
+      ['obj', 1, 0],
+    ]);
+  });
+
+  it('puts the console buffer at slot 0 of group 0 when the module has no group-0 binding', () => {
+    const source = `${USE}class Obj { m: mat4x4 }
+declare const obj: group<1, uniform<Obj>>;
+@compute([1]) export function main() { console.log(obj.m[0].x); }`;
+    const { wgsl } = compile(source, { console: 'gpu' });
+    expect(wgsl).toContain('@group(0) @binding(0) var<storage, read_write> _console');
+    expect(wgsl).toContain('@group(1) @binding(0) var<uniform> obj');
   });
 });
