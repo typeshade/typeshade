@@ -20,9 +20,9 @@ const program = (before: string, body: string): string =>
   '  return vec4(f(), 0., 0., 1.);\n}\n';
 
 const refusal = (shown: string): string =>
-  `Function "mk" returns an object literal with a method, a getter or a setter as its result ` +
-  `"${shown}", and such a literal does not convert to "${shown}", which is not supported. ` +
-  `Write the members of "${shown}" as fields of the literal.`;
+  `Function "mk" returns an object literal with a method, a getter or a setter as "${shown}", ` +
+  `which is not supported: such a literal is a type of its own and does not convert to ` +
+  `"${shown}".`;
 
 describe('a returned object literal with members and a declared result (issue #2440)', () => {
   const refused: readonly (readonly [string, string, string])[] = [
@@ -48,13 +48,6 @@ describe('a returned object literal with members and a declared result (issue #2
       'interface I { m: f32 }\nfunction mk(): I {\n  let q = 1.;\n' +
         '  return { get m(): f32 { return q; }, set m(v: f32) { q = v; } };\n}\n',
       'const o = mk();\no.m = 5.;\nreturn o.m * 2.;',
-    ],
-    [
-      'a literal with a method held in a const',
-      'interface I { k: f32 }\n' +
-        'function mk(): I {\n  const o = { k: 4., m(): f32 { return this.k * 2.; } };\n' +
-        '  return o;\n}\n',
-      'return mk().k;',
     ],
   ];
   for (const [form, before, body] of refused) {

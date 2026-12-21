@@ -2137,14 +2137,14 @@ function fillFunctionBodyNow(
           sourceFile,
           r.span,
           node.name ?? node,
-          returnedLiteralRefusal(r.expr, stub.ret, shown ?? stub.name, sourceFile) ??
-            (inferRet === true
-              ? `Function "${shown ?? stub.name}" returns ${authorTypeText(stub.ret)} at its first ` +
+          inferRet === true
+            ? `Function "${shown ?? stub.name}" returns ${authorTypeText(stub.ret)} at its first ` +
                 `"return" and ${authorTypeText(r.expr.type)} at another; a function returns one type ` +
                 `(Rule 8.19): make them agree, or write the return type.`
-              : ts.isFunctionLike(node) && hasNoWrittenResult(node, sourceFile)
-                ? decidedResultMismatch(node, shown, stub, r, captures, sourceFile)
-                : `Function "${shown ?? stub.name}" return type mismatch: declared ${authorTypeText(stub.ret)}, got ${authorTypeText(r.expr.type)}.`),
+            : ts.isFunctionLike(node) && hasNoWrittenResult(node, sourceFile)
+              ? decidedResultMismatch(node, shown, stub, r, captures, sourceFile)
+              : (returnedLiteralRefusal(r.expr, stub.ret, shown ?? stub.name, sourceFile) ??
+                `Function "${shown ?? stub.name}" return type mismatch: declared ${authorTypeText(stub.ret)}, got ${authorTypeText(r.expr.type)}.`),
           TS_CODES.TYPE_MISMATCH,
         ),
       );

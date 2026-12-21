@@ -2,6 +2,7 @@ import type ts from 'typescript';
 import type { Expr } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { authorTypeText } from '../context.js';
+import { isOptional } from '../optional/registry.js';
 import { literalClassByName } from './registry.js';
 
 const isLiteralClass = (type: ShaderType, sourceFile: ts.SourceFile): boolean =>
@@ -19,11 +20,11 @@ export function returnedLiteralRefusal(
   fn: string,
   sourceFile: ts.SourceFile,
 ): string | undefined {
-  if (ret.kind !== 'struct' || !isLiteralClass(expr.type, sourceFile)) return undefined;
-  const shown = authorTypeText(ret);
+  if (expr.op !== 'construct' || ret.kind !== 'struct' || isOptional(ret)) return undefined;
+  if (!isLiteralClass(expr.type, sourceFile) || isLiteralClass(ret, sourceFile)) return undefined;
   return (
-    `Function "${fn}" returns an object literal with a method, a getter or a setter as its ` +
-    `result "${shown}", and such a literal does not convert to "${shown}", which is not ` +
-    `supported. Write the members of "${shown}" as fields of the literal.`
+    `Function "${fn}" returns an object literal with a method, a getter or a setter as ` +
+    `"${authorTypeText(ret)}", which is not supported: such a literal is a type of its own and ` +
+    `does not convert to "${authorTypeText(ret)}".`
   );
 }
