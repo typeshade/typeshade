@@ -27,14 +27,13 @@ function onOwnLine(path: AstPath<EstreeNode>): boolean {
   return FUNCTION_HOSTS.has(node.type) && !(parent && OWN_LINE_HOSTS.has(parent.type));
 }
 
-function endsWithLineBreak(decorators: readonly EstreeNode[], text: string): boolean {
-  const last = decorators[decorators.length - 1];
-  const comments = (last?.['comments'] as EstreeNode[] | undefined) ?? [];
+function endsWithLineBreak(decorator: EstreeNode, text: string): boolean {
+  const comments = (decorator['comments'] as EstreeNode[] | undefined) ?? [];
   return comments.some(
     (comment) =>
       comment['trailing'] === true &&
       (LINE_COMMENTS.has(comment.type) ||
-        text.slice(last!.range[1], comment.range[0]).includes('\n')),
+        text.slice(decorator.range[1], comment.range[0]).includes('\n')),
   );
 }
 
@@ -84,10 +83,10 @@ export function createPrinter(
       const docs = path.map(print, DECORATORS_KEY as never);
       if (onOwnLine(path))
         return [builders.join(builders.hardline, docs), builders.hardline, printed];
-      const separator = endsWithLineBreak(decorators, options.originalText)
-        ? builders.hardline
-        : ' ';
-      return [builders.join(' ', docs), separator, printed];
+      const separators = decorators.map((decorator) =>
+        endsWithLineBreak(decorator, options.originalText) ? builders.hardline : ' ',
+      );
+      return [...docs.flatMap((doc, index) => [doc, separators[index]!]), printed];
     },
   };
 }

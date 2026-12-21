@@ -259,6 +259,8 @@ Reviewer: a Claude agent (Opus 5.5) that did not write the proposal. Date: 2026-
 - **D7, closed.** The parser sets `options.parser` to `typescript` before it parses, so the `estree` printer and range formatting act as for the parser `typescript`. This is not a documented contract of Prettier, as F6 says of the printer.
 - **D8, closed.** The entry file is `src/prettier-plugin.ts`, not `src/index.ts`. `scripts/reqs-sync.ts` resolves a path of `docs/language-design.md` by its suffix, and a second `src/index.ts` made the reference of Rule 11.19 ambiguous.
 - **D9, closed.** Tests owed 8 and 9 run `compile()` and the language service on every `"use typeshade"` file under `examples/` and on every case. The files under `src/` are formatted and checked for idempotence and for equal decorator and comment counts only, to keep the test time down.
+- **D10, closed.** A decorator that is not on a function declaration or on a parameter of a function (on a `const`, an enum or an interface, or on a parameter of an arrow function, which TypeScript does not parse) makes the plugin throw. Design step 7 allows the throw. The plugin also refuses `rangeStart` and `rangeEnd`: with the parser name of D7, Prettier formats a range with its own parser, which refuses the decorators.
+- **D11, closed.** The package is `private` until a build to JavaScript exists (D6), so that nothing publishes it by mistake.
 
 ## What it owes downstream
 

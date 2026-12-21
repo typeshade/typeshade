@@ -7,6 +7,16 @@ import { HostIndex, UnplacedDecoratorError } from './hosts.js';
 export const AST_FORMAT = 'typeshade-estree';
 export const STOCK_PARSER = 'typescript';
 
+export class RangeFormatError extends Error {
+  constructor() {
+    super(
+      '@typeshade/prettier-plugin formats a whole file, not a range: ' +
+        'remove rangeStart and rangeEnd, and format the file.',
+    );
+    this.name = 'RangeFormatError';
+  }
+}
+
 type BaseParser = Parser<EstreeNode>;
 
 function parseDecorator(
@@ -43,6 +53,7 @@ export function createParser(base: BaseParser): Parser<EstreeNode> {
     ...base,
     astFormat: AST_FORMAT,
     parse(text, options) {
+      if (options.rangeStart > 0 || options.rangeEnd < text.length) throw new RangeFormatError();
       options.parser = STOCK_PARSER;
       const decorators = takenDecorators(text);
       if (decorators.length === 0) return base.parse(text, options);

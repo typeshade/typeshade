@@ -35,10 +35,12 @@ describe('a file stock Prettier formats formats byte-identical with the plugin',
   for (let chunk = 0; chunk < CHUNKS; chunk++) {
     it(`chunk ${chunk + 1} of ${CHUNKS}`, async () => {
       const differing: string[] = [];
+      let compared = 0;
       for (const path of files.filter((_, index) => index % CHUNKS === chunk)) {
         const text = readFileSync(join(ROOT, path), 'utf8');
         const stock = await stockOutput(text, path);
         if (stock === undefined) continue;
+        compared++;
         const withPlugin = await typeshadeFormatter.format(text, {
           filepath: path,
           parser: 'typeshade',
@@ -46,6 +48,7 @@ describe('a file stock Prettier formats formats byte-identical with the plugin',
         if (withPlugin !== stock) differing.push(path);
       }
       expect(differing).toEqual([]);
+      expect(compared).toBeGreaterThan(300);
     });
   }
 });

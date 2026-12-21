@@ -171,6 +171,16 @@ export const REVIEW_CASES: FormatCase[] = [
     output: 'function f(\n  @location(0)\n  // own\n  x: f32,\n) {}\n',
   },
   {
+    name: 'a line comment between two decorators after export stays between them',
+    input: 'export @compute([8, 8]) // c\n@workgroup_size([4]) function k(){ return 1; }',
+    output: 'export @compute([8, 8]) // c\n@workgroup_size([4]) function k() {\n  return 1;\n}\n',
+  },
+  {
+    name: 'a line comment between two parameter attributes stays between them',
+    input: 'function f(@builtin(position) // c\n @invariant p: vec4f, q: f32){}',
+    output: 'function f(\n  @builtin(position) // c\n  @invariant p: vec4f,\n  q: f32,\n) {}\n',
+  },
+  {
     name: 'a parameter attribute of an object literal method',
     input: 'const o = { m(@location(0) x: f32) {} };',
     output: 'const o = { m(@location(0) x: f32) {} };\n',

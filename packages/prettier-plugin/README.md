@@ -5,7 +5,8 @@ refuses a stage attribute on a function declaration (`@vertex`, `@fragment`, `@c
 and an attribute on a parameter with `Decorators are not valid here`. This plugin formats them
 (change 0197, `changes/0197-prettier-plugin.md`).
 
-The package is not released yet.
+The package is not released yet. It is `private`, and its entry is TypeScript source: a release
+needs a build to JavaScript first (`RELEASING.md`).
 
 ## Setup
 
@@ -39,7 +40,8 @@ A `"use typeshade"` file with another name, or any shader file on Prettier 3.5, 
 | `export   @vertex function vs(){}`                            | `export @vertex function vs() {}`                           |
 | `function f(@location(0)   x: f32){}`                         | `function f(@location(0) x: f32) {}`                        |
 
-- A comment before, between, after or inside the attributes stays before the declaration.
+- A comment stays beside the attribute it was written next to: before, between, after or inside
+  the attributes. A comment written before `export` or `function` stays before it.
 - A decorator on a class, on a class member or on a parameter of a class member is printed by
   Prettier as it is without the plugin.
 - A file with no other decorator formats as the parser `typescript` formats it.
@@ -55,3 +57,4 @@ A `"use typeshade"` file with another name, or any shader file on Prettier 3.5, 
   tests run on Prettier 3.5.3 and 3.10.3.
 - TypeScript does not parse a decorator on a parameter of an arrow function, so the plugin throws
   on one.
+- The plugin formats a whole file. It refuses `rangeStart` and `rangeEnd` with an error.

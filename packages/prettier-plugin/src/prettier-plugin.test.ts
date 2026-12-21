@@ -79,6 +79,13 @@ describe('the language and the parser', () => {
     );
   });
 
+  it('refuses a range, and names the whole file', async () => {
+    const input = 'const   z=1;\n@vertex   export function vs(){}\nconst   y=2;\n';
+    await expect(format(input, { rangeStart: 13, rangeEnd: 40 })).rejects.toThrow(
+      '@typeshade/prettier-plugin formats a whole file, not a range',
+    );
+  });
+
   it('formats a file with no decorator as the parser typescript does', async () => {
     const input = 'class A { @dec() m(@p x: number) { return x } }\nconst y = {a:1}';
     expect(await format(input)).toBe(await prettier.format(input, { parser: 'typescript' }));
