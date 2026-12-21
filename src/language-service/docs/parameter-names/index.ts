@@ -1,11 +1,17 @@
 import { MATH_DECLARATION_NAMES } from './math-declarations.js';
 import { MATH_ROW_NAMES } from './math-rows.js';
+import { MATRIX_CONSTRUCTOR_NAMES } from './matrix-constructors.js';
+import { SCALAR_CAST_DECLARATION_NAMES } from './scalar-casts.js';
 import { TEXTURE_DECLARATION_NAMES } from './texture-declarations.js';
+import { VECTOR_CONSTRUCTOR_NAMES } from './vector-constructors.js';
 
 export const PARAMETER_NAMES: Readonly<Record<string, readonly string[]>> = {
   ...MATH_ROW_NAMES,
   ...MATH_DECLARATION_NAMES,
   ...TEXTURE_DECLARATION_NAMES,
+  ...VECTOR_CONSTRUCTOR_NAMES,
+  ...MATRIX_CONSTRUCTOR_NAMES,
+  ...SCALAR_CAST_DECLARATION_NAMES,
 };
 
 export function declarationForm(name: string, parameterTypes: readonly string[]): string {

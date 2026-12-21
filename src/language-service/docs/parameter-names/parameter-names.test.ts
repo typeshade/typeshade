@@ -7,7 +7,10 @@ import { generatedOverloads, overloadOf } from '../../builtin-signatures.js';
 import { FUNCTION_DOCS } from '../../docs.js';
 import { MATH_DECLARATION_NAMES } from './math-declarations.js';
 import { MATH_ROW_NAMES } from './math-rows.js';
+import { MATRIX_CONSTRUCTOR_NAMES } from './matrix-constructors.js';
+import { SCALAR_CAST_DECLARATION_NAMES } from './scalar-casts.js';
 import { TEXTURE_DECLARATION_NAMES } from './texture-declarations.js';
+import { VECTOR_CONSTRUCTOR_NAMES } from './vector-constructors.js';
 import { declarationForm, PARAMETER_NAMES, parameterList, parameterName } from './index.js';
 
 interface Declaration {
@@ -38,7 +41,7 @@ function declarationsOf(text: string): Declaration[] {
 }
 
 const ROW_FORM = /^fn /;
-const NOT_IN_TABLE = /^(vec|mat)|^(f32|i32|u32|bool|f64)$|^(array|fill|uniform|storage)$/;
+const NOT_IN_TABLE = /^(array|fill|uniform|storage)$/;
 const LONGEST_FORM = 200;
 
 const generated = new Set(
@@ -51,7 +54,14 @@ const handWritten = everyDeclaration.filter(
 
 describe('the table of parameter names', () => {
   it('has no form twice across its files', () => {
-    const files = [MATH_ROW_NAMES, MATH_DECLARATION_NAMES, TEXTURE_DECLARATION_NAMES];
+    const files = [
+      MATH_ROW_NAMES,
+      MATH_DECLARATION_NAMES,
+      TEXTURE_DECLARATION_NAMES,
+      VECTOR_CONSTRUCTOR_NAMES,
+      MATRIX_CONSTRUCTOR_NAMES,
+      SCALAR_CAST_DECLARATION_NAMES,
+    ];
     expect(Object.keys(PARAMETER_NAMES)).toHaveLength(
       files.reduce((sum, file) => sum + Object.keys(file).length, 0),
     );
@@ -62,6 +72,38 @@ describe('the table of parameter names', () => {
       names.some((name) => /^[ap]\d+$/.test(name)),
     );
     expect(placeholders).toEqual([]);
+  });
+
+  it('leaves no placeholder name a0 or P0 in a parameter or a type parameter of SHADE_DTS', () => {
+    const file = ts.createSourceFile('a.d.ts', SHADE_DTS, ts.ScriptTarget.Latest, true);
+    const found: string[] = [];
+    const visit = (node: ts.Node): void => {
+      if (
+        (ts.isParameter(node) && /^[ap]\d+$/i.test(node.name.getText())) ||
+        (ts.isTypeParameterDeclaration(node) && /^[ap]\d+$/i.test(node.name.text))
+      )
+        found.push(collapse(node.parent.getText()).slice(0, 80));
+      ts.forEachChild(node, visit);
+    };
+    visit(file);
+    expect(found).toEqual([]);
+  });
+
+  it('names a constructor and a cast by the lanes it takes, the columns or the value', () => {
+    expect(PARAMETER_NAMES['vec3(vec2, number)']).toEqual(['xy', 'z']);
+    expect(PARAMETER_NAMES['vec3(number, vec2)']).toEqual(['x', 'yz']);
+    expect(PARAMETER_NAMES['vec4(number, vec3)']).toEqual(['x', 'yzw']);
+    expect(PARAMETER_NAMES['vec4(vec2, vec2)']).toEqual(['xy', 'zw']);
+    expect(PARAMETER_NAMES['vec3f64(vec3)']).toBeUndefined();
+    expect(PARAMETER_NAMES['vec3(vec3f64)']).toEqual(['value']);
+    expect(PARAMETER_NAMES['mat2x2(vec2, vec2)']).toEqual(['column0', 'column1']);
+    expect(PARAMETER_NAMES['mat2x2(number, number, number, number)']).toEqual([
+      'c0r0',
+      'c0r1',
+      'c1r0',
+      'c1r1',
+    ]);
+    expect(PARAMETER_NAMES['f32(number | bool)']).toEqual(['value']);
   });
 
   it('throws for a form it does not hold and for an index past the last parameter', () => {
@@ -105,7 +147,7 @@ describe('the table of parameter names, by COREDEF row', () => {
 });
 
 describe('the table of parameter names, by ambient declaration', () => {
-  const keyed = handWritten.filter((d) => d.form.length <= LONGEST_FORM);
+  const keyed = handWritten.filter((d) => d.names.length > 0 && d.form.length <= LONGEST_FORM);
 
   it('leaves out of the table only the second overload of select, whose parameter types are long', () => {
     const long = handWritten.filter((d) => d.form.length > LONGEST_FORM);
