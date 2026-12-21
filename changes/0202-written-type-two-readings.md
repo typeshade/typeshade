@@ -37,9 +37,7 @@ downstream:
 reads a written number that only a `u32` holds as that `u32`'s bits: `3000000000 | 0` is 3000000000. Its TypeScript value is ToInt32 of the bits, -1294967296. D2 refuses each operation
 whose result differs between the two readings, with a verified edit. Rule 5.1 then says: "an
 annotation ends the origin (the owner's decisions of 2026-11-12, "이대로" and D2)". E1
-(Amendment A6) says: "Only a type the author wrote counts as declared". Rule 5.1 also says that
-the origin is lost "only where it passes a declared type, an annotation, a declared parameter,
-field or result".
+(Amendment A6) says: "Only a type the author wrote counts as declared".
 
 **Fact.** Amendment A8 of change 0134 extends the two readings to a signed `i32` tree
 (`let a = 1 << 30; let b = a + a;`, wrapped bits -2147483648, TypeScript 2147483648). Rule 5.1
@@ -82,7 +80,14 @@ between the tree and its reader.
      store or an object literal property;
    - an element of an array whose element type is written (`array<u32, 2>`, or `[u32(0), u32(0)]`
      by E1), reached by a store, an element of a literal or an argument of an array parameter;
-   - an assignment or a compound assignment to a variable of a written type.
+   - an assignment or a compound assignment to a variable of a written type. Here the value
+     that reaches the written type is the result of the assignment (`r += a` stores `r + a`).
+     Rule 5.1's sentence "A compound assignment is no position that states a type for its right
+     side" stays for a quotient on the right side.
+
+   A typed constructor (`vec2u(…)`, `vec3<u32>(…)`) is not in this list. Rule 5.1 counts it as a
+   conversion. Its TypeScript value is not measured by this proposal. It stays as it is, an open
+   item (Draft impact estimate).
 
    The position holds the tree's value at that type: its bits read as that type. Where that value
    differs from TypeScript's value, the position is refused with `TS8003` (proposed item 3).
@@ -99,12 +104,16 @@ between the tree and its reader.
 3. **The edit is a conversion.** The refusal names the verified edit `u32(…)` at a `u32`
    position and `i32(…)` at an `i32` position, around the tree or the value as the author wrote
    it at that position. `u32()` is ToUint32 and `i32()` is ToInt32 in both halves (Amendment A8,
-   "TypeScript 값으로"), so after the edit the two readings agree:
+   "TypeScript 값으로"), so after the edit the stored value is the same in both halves. A later
+   operation over a typed value keeps Rule 1.3: `u32(3000000000 | 0) ^ vi` is 3000000007 on the
+   GPU and -1294967289 in TypeScript, and Rule 1.3 accepts it, as it accepts `vi * vi`. The
+   edits:
    - `const k: u32 = u32(3000000000 | 0);`
    - `return u32(3000000000 | 0);`
    - `g(u32(3000000000 | 0))`
    - `xs[0] = u32(3000000000 | 0);`
-   - `let b: i32 = i32(a + a);`
+   - `let b: i32 = i32(a + a);`. No `i32` holds TypeScript's 2147483648. The edit states the
+     wrapped -2147483648 in both halves, which is TypeScript's value of the edited program.
 
    Each edit is verified with the module's other edits, as every named edit is (Amendment A6,
    "name only verified edits"). Where no edit verifies, the sentence names none (decision (c) of
@@ -119,7 +128,10 @@ between the tree and its reader.
    an edit no longer compiles, so the verification of Amendment A6 drops it. Each such edit
    becomes the conversion at the same place: `const acc = u32(id(3000000000 | 0))`, or the
    conversion of the stored tree (`a = u32(3000000000 | 0)`, `const K = u32(3000000000 | 0)`). An
-   annotation that the author wrote stays.
+   annotation that the author wrote stays. The value form of the sentence for a written number
+   outside `i32` also offers an annotation: `let k: i32 = 3000000000 | 0` is refused with
+   `Write the i32 with the same bits, -1294967296, or declare a u32.` A `u32` declaration over
+   that tree is refused under item 1, so the sentence keeps only the forms that verify.
 5. **The words.** The agent chooses the words (OD-14, change 3), and a test pins each one (Rule
    12.5). The proposed form keeps the sentence of D2 and Amendment A7 and names the written type
    as the reader:
@@ -134,6 +146,23 @@ between the tree and its reader.
 Each program of the table above is refused in both halves. Each named edit gives the value that
 TypeScript gives for the edited program. A program that does not reach a written integer type
 with two readings that differ does not change.
+
+Two classes that compile today are refused, and the author must know them:
+
+- **A tree beside a typed `u32`, stored at a written type.** D2 and Amendment A7 accept
+  `a + vi` beside a typed `u32` ("`a + vi` alone still compiles") and keep its two readings.
+  Almost every such value reaches a written type. Measured on `main` at `e81da5e`:
+  `let r: u32 = vi + (3000000000|0)` is accepted, and the oracle gives 3000000007 (TypeScript
+  -1294967289). It is refused with the edit `u32(vi + (3000000000|0))`. `r += (3000000000|0)` with
+  `r: u32` is the same. So D2's first bullet holds for an intermediate value only.
+- **A value the walk cannot prove, at a written type (item 2).** Measured on `main` at `e81da5e`:
+  `function h(): i32 { let s = 0; for (let i = 0; i < 40; i++) { s += (1|2); } return s; }` gives
+  120, and `s += i & 1` over 100 trips gives 50. Both readings agree, but the walk follows at most
+  24 stores (Amendment A8), and `s < ii` over the same `s` is refused today. Under item 2 the
+  `return s` in a function whose result is written `i32` is refused with the edit `i32(s)`. Bit
+  counts and parity accumulators are this shape. This is a cost of Amendment A7 ("증명 못 하면
+  거부"), which the proposal spreads to every written integer type. The edit `i32(s)` gives the
+  same value.
 
 ### Example
 
@@ -181,8 +210,9 @@ TypeScript is a `number`: it converts nothing. So `const k: u32 = 3000000000 | 0
 reads one form two ways with no word, which OD-13 forbids.
 
 **Option C: make the written type convert in the TypeScript half.** A type annotation emits no
-code in TypeScript, and TypeShade's TypeScript half is ordinary TypeScript (OD-1). This cannot be
-done.
+code in TypeScript, and a `"use typeshade"` file run as TypeScript is the source the author
+wrote. The editor half reads `u32` as `number` (Rule 12.7). Nothing converts the value at the
+annotation in that half, so the annotation cannot be made to choose the reading.
 
 **Option D: fix only #2471 and #2472 (`u32` trees) and leave #1380 open.** The signed `i32` tree
 is the same form with the same cause. Two rules for one form are a thing to learn.
@@ -214,6 +244,28 @@ is the same form with the same cause. Two rules for one form are a thing to lear
   type. E1 stays for every other use: a written type still decides the type of a `/` (decision
   Q11) and still makes a typed peer (Amendment A7). The owner asked for the fix in the words
   above. This proposal reverses no entry.
+- **The `i32` half rests on an earlier owner decision.** Change 0134, Amendment A8, records
+  "[decision, owner, 2026-11-18] Fix the typed `i32` positions, issue #1380". Items 1 to 3 for an
+  `i32` position implement that decision.
+- **An open question for the owner (`u32`).** The independent review (below, finding R1) argues
+  that the `u32` half is a choice of meaning that OD-14 leaves with the owner: D2 decided this
+  exact form ("`let x: u32 = 3000000000 | 0` is a `u32`"), and the GPU meaning of the annotated
+  form is one value. The author of this proposal reads OD-13 as answering it, because the
+  program has two meanings (the GPU's and TypeScript's) and OD-13 forbids reading a form "in a
+  way that is not its meaning". The two readings are both recorded here. The decision for the
+  owner, recommendation first:
+  1. **Refuse at a written `u32` too (Option A, recommended).** Reason: the program means one
+     value on the GPU and another in TypeScript (#2471, #2472), and OD-13 refuses such a form.
+     Risk: the D2 remedy `let x: u32 = 3000000000 | 0` and `let r: u32 = vi + a` are refused,
+     and unproven accumulators at a written type are refused (Values that change). It can be
+     undone: a later change can accept the form again.
+  2. **Keep D2 for a written `u32`, and refuse at a written `i32` only.** Reason: D2 is the
+     owner's own decision on this form, and Rule 1.3 gives a typed value WGSL's arithmetic.
+     Risk: #2471 and #2472 stay, and the same tree means two values with no word. It can be
+     undone.
+
+  The orchestrating session puts this question to the owner before the proposal merges as
+  accepted. The answer covers the merge (OD-14, change 4).
 
 ## Why the compiler cannot do it
 
@@ -221,10 +273,12 @@ The proposal adds no name, no code and no surface form. It edits Rule 5.1, so th
 applies.
 
 The compiler cannot choose the value. The GPU program computes the `u32` bits, 3000000000. The
-TypeScript program computes -1294967296, and TypeScript does not let an annotation convert. Each
-choice makes one half wrong. Only the author can state which value the program means, by a
-conversion that both halves read the same way. The compiler cannot insert the conversion in the
-TypeScript half: the TypeScript half is the author's source, run as written.
+TypeScript program computes -1294967296. On the GPU side, Rule 1.3 gives a typed value the arithmetic of
+its WGSL type, so the compiler can choose the bits there, as D2 does. The limit is the
+TypeScript half: the file, run as TypeScript, is the source as the author wrote it, the
+annotation emits no code, and `u32` is `number` to the editor (Rule 12.7). So any choice on the
+GPU side leaves the other half with another value. Only the author can state the value in both
+halves, by a conversion that both read the same way.
 
 ## What it touches
 
@@ -247,10 +301,18 @@ TypeScript half: the TypeScript half is the author's source, run as written.
   item 1, each with its agreeing neighbour, and the value of each named edit on the CPU oracle at
   O0, O1 and O2. The tests that assert an annotation edit or accept an annotation over two
   readings that differ change with this proposal. Known at `e81da5e`:
-  `src/compiler/ts/abstract-const/parameter-sources.test.ts` (five sentences
-  `Write "const acc: u32 = …"`) and `src/compiler/ts/issue-1363-u32-tree-quotient.test.ts`
-  ("accepts the written type, which reads the u32 bits"). The implementation lists every other
-  test it changes.
+  - `src/compiler/ts/abstract-const/parameter-sources.test.ts` (five sentences
+    `Write "const acc: u32 = …"`);
+  - `src/compiler/ts/issue-1363-u32-tree-quotient.test.ts` ("accepts the written type, which
+    reads the u32 bits");
+  - files that assert a `Write "let …: u32 = …"` or `Write "const …: i32 = …"` edit, found by the
+    independent review: `src/compiler/ts/issue-2291-conversion-ends-origin.test.ts`,
+    `src/compiler/ts/abstract-const.test.ts`, `src/compiler/ts/use-inference.test.ts`,
+    `src/compiler/ts/zero-divisor.test.ts`, `src/compiler/ts/lower/function/say-inherited.test.ts`,
+    `src/compiler/ts/lower/array-methods/search-readings.test.ts` and
+    `src/compiler/ts/select-initializer-inference.test.ts`.
+
+  The implementation lists every test it changes.
 
 ### Proposed text of Rule 5.1
 
@@ -259,7 +321,9 @@ The implementing pull request replaces these sentences of Rule 5.1 at `e81da5e`:
 - Replace "; an annotation ends the origin (the owner's decisions of 2026-11-12, "이대로" and D2)."
   with: ". A written integer type that such a tree or a value that carries its two readings
   reaches (an annotation, a written result type, a typed parameter, a field or an array element
-  whose type is written, and an assignment to a variable of a written type) holds the bits read
+  whose type is written, reached by a store, an object-literal property, an array-literal element
+  or an array argument, and the stored result of an assignment or a compound assignment to a
+  variable of a written type) holds the bits read
   as that type; where that differs from TypeScript's value, or the compiler cannot prove that it
   agrees, the position must be refused with the verified edit `u32(…)` at a `u32` and `i32(…)` at
   an `i32`, and where the two agree the written type ends the origin (change 0202, OD-13)."
@@ -286,14 +350,52 @@ their meaning without an amendment of this proposal.
   annotation over a bit operator of written numbers in `examples/`. It is not a measurement. The
   implementing pull request compiles every `examples/**/*.shade.ts` before and after the change
   and lists each new refusal.
+- Not known: how many programs of `examples/` hold an accumulator or another value the walk cannot
+  prove that reaches a written integer type (Values that change). The review's `grep` found bit
+  operators in `examples/` only over typed operands (`hash32`, `bit-bump`, `bitfield-bands`,
+  `packed-bytes`, `loop-fuse`). That suggests a low risk. It is not a measurement.
 - Decision gate: if that measurement finds a program of `examples/` whose new refusal is false
-  (both readings agree and the walk cannot prove it), the implementing session stops and reports
-  the numbers to the orchestrating session. The proposal does not decide that case.
+  (both readings agree and the walk cannot prove it, an accumulator included), the implementing
+  session stops and reports the numbers to the orchestrating session. The proposal does not
+  decide that case.
+- Open item: the TypeScript value of a typed constructor (`vec2u(3000000000 | 0, 1)`) is not
+  measured. The oracle gives 3000000000 for its `x`. If TypeScript gives another value, that is
+  a separate issue.
 - Cost estimate: unknown. The work is one implementing pull request with two independent reviews.
 
 ### Independent review record
 
-Not yet run when this file is written. It runs before the pull request is marked ready for review.
+Reviewer: a Claude Code sub-agent (model Opus) that did not write the proposal, on 2026-12-21,
+at revision `7553105`. It measured with Bun 1.5.0, `compile()`, the language service and the CPU
+oracle at O0. It edited no file.
+
+- R1, blocking: the `u32` half reverses D2, an owner decision on this exact form, and is a choice
+  of meaning that OD-14 leaves with the owner; the `i32` half rests on the owner's decision of
+  2026-11-18 on #1380, which the draft did not cite. Answer: kept open. Both readings and the
+  owner's question are recorded under Owner's decisions. The `i32` decision is cited.
+- R2, should-fix: Option C cited OD-1 wrongly. Answer: fixed; the reason is the TypeScript half
+  and Rule 12.7.
+- R3, should-fix: `let r: u32 = vi + tree` and `r += tree` are refused, so D2's first bullet ends
+  at a store. Answer: fixed; listed under Values that change with its edit.
+- R4, should-fix: item 2 refuses accumulators whose readings agree (120, 50). Answer: fixed;
+  listed as a cost, and added to the estimate and the decision gate.
+- R5, should-fix: the "outside i32" value form offers `or declare a u32.`, and seven more test
+  files assert annotation edits. Answer: fixed; item 4 and What it touches name them.
+- R6, should-fix: item 1 and the Rule 5.1 text disagree on compound assignment, object literals
+  and array arguments; typed constructors unaddressed; the quotation "loses the origin only
+  where…" is about a constant of no fixed type; "the two readings agree after the edit" is too
+  wide. Answer: fixed; the text is aligned, the compound-assignment sentence is qualified,
+  constructors are an open item, the quotation is removed, and the claim is narrowed to the
+  stored value.
+- R7, note: the Observed table reproduces (10 rows), and the edits compile; `i32(a + a)` is
+  TypeScript's value of the edited program, not the author's 2147483648. Answer: stated in item 3.
+- R8, note: "Why the compiler cannot do it" must name the TypeScript half as the limit, since
+  Rule 1.3 gives a typed value its WGSL arithmetic on the GPU side (the review cited Rule 1.8, which is about syntax). Answer: fixed.
+- R9, note: what the change removes: the annotation remedy, the declaration edits for a target
+  and a constant, and D2's first bullet once a value is stored. No name or export is removed.
+  Answer: recorded here.
+
+Open finding for the owner: R1.
 
 ### Approval and plan record
 
