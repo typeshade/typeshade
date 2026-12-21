@@ -40,8 +40,8 @@ describe('the hover and signature help of a call of a subgroup function', () => 
   it('shows the texts of the vector form of subgroupShuffleXor', () => {
     expect(tagLines(halves.hover('subgroupShuffleXor(vec2u'))).toEqual([
       '*@param* `value` — The value that this lane offers to the other lanes. WGSL names it `e`.',
-      '*@param* `mask` — The bits that flip the index of this lane to give the index of the lane to read from.',
-      '*@returns* — The `value` of the lane whose index is the index of this lane XOR `mask`. Its type is the type of `value`.',
+      '*@param* `mask` — The `u32` bits that flip the index of this lane to give the index of the lane to read from. It must be the same in every lane of the subgroup.',
+      '*@returns* — The `value` of the lane whose index is the index of this lane XOR `mask`. If that lane is not active, the result is indeterminate. Its type is the type of `value`.',
     ]);
   });
 
@@ -59,7 +59,7 @@ describe('the hover and signature help of a call of a subgroup function', () => 
     expect(help?.activeParameter).toBe(1);
     expect(item?.parameters.map((p) => p.documentation)).toEqual([
       'The value that this lane offers to the other lanes. WGSL names it `e`.',
-      'The index of the lane to read from, as an `i32` or `u32`. It must be a constant written in the call, from 0 to 127. WGSL names it `id`.',
+      'The index of the lane to read from, as an `i32` or `u32`. It must be an integer literal written in the call, from 0 to 127. Lane `sourceLaneIndex` must be active. WGSL names it `id`.',
     ]);
   });
 });

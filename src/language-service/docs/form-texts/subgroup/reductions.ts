@@ -10,6 +10,7 @@ const reduction = (
 ): FormTexts =>
   bothForms(name, {
     kind,
+    componentwise: true,
     params: [`${contribution} Each active lane of the subgroup gives one.`],
     returns: `${result} Every active lane gets the same result. Its type is the type of \`value\`.`,
   });
@@ -23,6 +24,7 @@ const scan = (
 ): FormTexts =>
   bothForms(name, {
     kind,
+    componentwise: true,
     params: [`${contribution} Each active lane of the subgroup gives one.`],
     returns: `${result} ${first} Its type is the type of \`value\`.`,
   });
@@ -43,13 +45,13 @@ export const REDUCTION_FORM_TEXTS: FormTexts = {
   ...reduction(
     'subgroupMin',
     'fiu32_f16',
-    'The value that this lane offers as the minimum.',
+    'The value that this lane gives to the minimum.',
     'The least `value` over the active lanes of the subgroup.',
   ),
   ...reduction(
     'subgroupMax',
     'fiu32_f16',
-    'The value that this lane offers as the maximum.',
+    'The value that this lane gives to the maximum.',
     'The greatest `value` over the active lanes of the subgroup.',
   ),
   ...reduction(

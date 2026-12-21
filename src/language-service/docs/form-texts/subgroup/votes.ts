@@ -17,7 +17,7 @@ export const VOTE_FORM_TEXTS: FormTexts = {
   'fn subgroupBallot(bool) -> vec4<u32>': {
     params: ['The condition that this lane reports. Each active lane of the subgroup gives one.'],
     returns:
-      'A `vec4u` bitmask. Bit `i` of the 128 bits is set when lane `i` is active and `pred` is true there. `x` holds lanes 0 to 31.',
+      'A `vec4u` bitmask. Bit `i` of the 128 bits is set when lane `i` is active and `pred` is true there. `x` holds lanes 0 to 31, `y` lanes 32 to 63, `z` lanes 64 to 95 and `w` lanes 96 to 127.',
   },
   'fn subgroupElect() -> bool': {
     params: [],

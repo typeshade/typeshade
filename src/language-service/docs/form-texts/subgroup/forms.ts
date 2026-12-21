@@ -18,25 +18,38 @@ export interface LaneOperation {
   readonly extra?: string;
   readonly params: readonly string[];
   readonly returns: string;
+  readonly componentwise?: boolean;
 }
 
 const entryOf = (
   operation: LaneOperation,
   typeParam: Readonly<Record<string, string>>,
+  vector: boolean,
 ): FormText => ({
   typeParams: typeParam,
   params: operation.params,
-  returns: operation.returns,
+  returns:
+    vector && operation.componentwise === true
+      ? `${operation.returns} Each component is reduced on its own.`
+      : operation.returns,
 });
 
 export function bothForms(name: string, operation: LaneOperation): FormTexts {
   const components = COMPONENTS[operation.kind];
   return {
-    [vectorKey(name, operation.kind, operation.extra)]: entryOf(operation, {
-      V: `The vector type of \`value\`. Its components are ${components}.`,
-    }),
-    [scalarKey(name, operation.kind, operation.extra)]: entryOf(operation, {
-      Value: `The scalar type of \`value\`: ${components}.`,
-    }),
+    [vectorKey(name, operation.kind, operation.extra)]: entryOf(
+      operation,
+      {
+        V: `The vector type of \`value\`. Its components are ${components}.`,
+      },
+      true,
+    ),
+    [scalarKey(name, operation.kind, operation.extra)]: entryOf(
+      operation,
+      {
+        Value: `The scalar type of \`value\`: ${components}.`,
+      },
+      false,
+    ),
   };
 }
