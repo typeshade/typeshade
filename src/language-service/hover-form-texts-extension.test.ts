@@ -45,7 +45,7 @@ describe('the hover and signature help of a call of an extension', () => {
   it('shows the texts of random', () => {
     expect(tagLines(halves.hover('random(seed'))).toEqual([
       '*@param* `seed` — The seed to hash: an `f32`, a `vec2` or a `vec3`.',
-      '*@returns* — An `f32` in the range [0, 1), hashed from `seed`.',
+      '*@returns* — An `f32` in the range [0, 1], hashed from `seed`.',
     ]);
   });
 

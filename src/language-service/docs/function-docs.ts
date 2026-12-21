@@ -327,7 +327,7 @@ export const FUNCTION_DOCS: Readonly<Record<string, string>> = {
   uniform:
     'Declares a uniform binding of type T, at the optional `slot` and `binding`; use `declare const name: uniform<T>` or `const name = uniform<T>()`.',
   storage:
-    'Declares a storage binding of type T, at the optional `slot` and `binding`; use `declare const name: storage<T>` for read-only or `declare const name: storage<T, "read_write">` for read-write access. The access mode is part of the type, as it is in WGSL (`var<storage, read_write>`); the declaration is always `declare const`.',
+    'Declares a storage binding of type T, at the optional `slot` and `binding`; use `declare const name: storage<T>` for read-write access or `declare const name: storage<T, "read">` for read-only access. The access mode is part of the type, as it is in WGSL (`var<storage, read_write>`); the declaration is always `declare const`.',
   random:
-    'Returns an `f32` in the range [0, 1) hashed from `seed`, an `f32`, `vec2` or `vec3`, emitted as `fract(sin(dot(seed, k)) * 43758.5453123)`. One seed is one value in the IR and NOT on a GPU: WGSL bounds `sin` to 2^-11 absolute error on [-PI, PI] and not at all outside it, which is where this hash lives, so the driver decides the answer (surface section 55 has the measurements; #181 replaces the hash with an exact integer one). There is no unseeded form: `Math.random()` without a seed does not compile.',
+    'Returns an `f32` in the range [0, 1] hashed from `seed`, an `f32`, `vec2` or `vec3`, emitted as `fract(sin(dot(seed, k)) * 43758.5453123)`. One seed is one value in the IR and NOT on a GPU: WGSL bounds `sin` to 2^-11 absolute error on [-PI, PI] and not at all outside it, which is where this hash lives, so the driver decides the answer (surface section 55 has the measurements; #181 replaces the hash with an exact integer one). There is no unseeded form: `Math.random()` without a seed does not compile.',
 };

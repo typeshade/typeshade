@@ -12,7 +12,7 @@ export const EXTENSION_FORM_TEXTS: FormTexts = {
   'fill(T)': {
     typeParams: {
       T: 'The type of `value`, and the element type of the array.',
-      N: 'The length of the array, a whole-number literal.',
+      N: 'The length of the array.',
     },
     params: ['The value that every element of the array holds.'],
     returns: 'A new `array<T, N>` whose `N` elements all hold `value`.',
@@ -48,7 +48,7 @@ export const EXTENSION_FORM_TEXTS: FormTexts = {
     returns: 'A `vec4` that holds the remainder of each component of `a` divided by `b`.',
   },
   'mod(T, T)': {
-    typeParams: { T: 'The type of `a` and `b`: a numeric scalar or a vector of one.' },
+    typeParams: { T: 'The type of `a` and `b`: `f32`, `vec2`, `vec3` or `vec4`.' },
     params: [
       'The dividend. For a vector, the remainder is taken for each component.',
       'The divisor, of the same type as `a`. The result takes its sign.',
@@ -57,7 +57,7 @@ export const EXTENSION_FORM_TEXTS: FormTexts = {
   },
   'random(f32 | vec2 | vec3)': {
     params: ['The seed to hash: an `f32`, a `vec2` or a `vec3`.'],
-    returns: 'An `f32` in the range [0, 1), hashed from `seed`.',
+    returns: 'An `f32` in the range [0, 1], hashed from `seed`.',
   },
   'structuredClone(T)': {
     typeParams: { T: 'The type of the value to copy, and of the copy.' },
