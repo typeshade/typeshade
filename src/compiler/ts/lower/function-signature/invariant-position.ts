@@ -1,7 +1,7 @@
 import type { ParameterDeclaration, SourceFile } from 'typescript/ast';
 import { isDecorator } from 'typescript/ast/is';
 import { attributeArgumentsOf, attributeChainOf } from '../../attribute-types.js';
-import { hasInvariantDecorator } from '../../builtin-check.js';
+import { hasInvariantAttribute } from '../../attribute.js';
 import { TS_CODES } from '../../codes.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { INVARIANT_SENTENCE } from '../../structs/io-place-messages.js';
@@ -25,7 +25,7 @@ export function invariantPositionAttr(
   if (refuseOptionValues(parameter.type, sourceFile, diagnostics).any) return undefined;
   const written =
     writesTypedInvariant(parameter) ||
-    hasInvariantDecorator(parameter.modifiers?.filter(isDecorator) ?? []);
+    hasInvariantAttribute(parameter.modifiers?.filter(isDecorator) ?? []);
   if (!written) return undefined;
   if (builtin === 'position') return '@invariant @builtin(position)';
   if (diagnostics.slice(diagnosticsBefore).every((d) => d.category !== 'error')) {

@@ -1,12 +1,10 @@
 import { logicalTypeKey as typeKey } from './optional.js';
-import type { Decorator, Node, SourceFile, StringLiteralLikeNode } from 'typescript/ast';
+import type { Node, SourceFile, StringLiteralLikeNode } from 'typescript/ast';
 import {
   canHaveModifiers,
-  isCallExpression,
   isConstructorDeclaration,
   isDecorator,
   isFunctionLike,
-  isIdentifier,
   isNoSubstitutionTemplateLiteral,
   isNumericLiteral,
   isParameterDeclaration,
@@ -24,6 +22,14 @@ import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { authorTypeText } from './context.js';
 import { makeDiagnostic } from './diagnostic.js';
 import { TS_CODES } from './codes.js';
+import {
+  attributeCallArgumentsOf,
+  attributeNameOf,
+  attributeOwnerOf,
+  attributeSiteOf,
+  attributeTextOf,
+  type Attribute,
+} from './attribute.js';
 import { MAX_CLIP_DISTANCES, MAX_LOCATION, locationRefusal } from './attribute-types.js';
 import { unknownNameSentence } from './unknown-names.js';
 import { unreadDecoratorSite, unreadDecoratorRefusal } from './builtin-check/unread-site.js';
@@ -52,16 +58,16 @@ const INTERPOLATE_TYPES: Readonly<Record<string, readonly string[]>> = {
   flat: ['first', 'either'],
 };
 
-export function interpolateDecoratorArg(
+export function interpolateAttributeArg(
   diagnostics: TsCompilerDiagnostic[],
   sourceFile: SourceFile,
-  decorators: readonly Decorator[],
+  attributes: readonly Attribute[],
 ): string | undefined {
-  for (const d of decorators) {
-    if (!isCallExpression(d.expression)) continue;
-    if (!isIdentifier(d.expression.expression)) continue;
-    if (d.expression.expression.text !== 'interpolate') continue;
-    const raw = d.expression.arguments.map((a) =>
+  for (const d of attributes) {
+    if (attributeNameOf(d) !== 'interpolate') continue;
+    const written = attributeCallArgumentsOf(d);
+    if (written === undefined) continue;
+    const raw = written.map((a) =>
       isStringLiteral(a) || isNoSubstitutionTemplateLiteral(a) ? a.text : undefined,
     );
     const [type, sampling] = raw;
@@ -69,7 +75,7 @@ export function interpolateDecoratorArg(
       diagnostics.push(
         makeDiagnostic(
           sourceFile,
-          d,
+          attributeSiteOf(d),
           `interpolate takes a type, and optionally a sampling, as strings: ` +
             `{ interpolate: "flat" } or { interpolate: ["linear", "centroid"] }.`,
           TS_CODES.ATTRIBUTE_NAME,
@@ -82,7 +88,7 @@ export function interpolateDecoratorArg(
       diagnostics.push(
         makeDiagnostic(
           sourceFile,
-          d,
+          attributeSiteOf(d),
           `interpolate type "${type}" is not one WGSL has: ` +
             `${Object.keys(INTERPOLATE_TYPES).join(', ')}.`,
           TS_CODES.ATTRIBUTE_NAME,
@@ -94,7 +100,7 @@ export function interpolateDecoratorArg(
       diagnostics.push(
         makeDiagnostic(
           sourceFile,
-          d,
+          attributeSiteOf(d),
           `interpolate type "${type}" takes the sampling ${samplings.join(' or ')}, ` +
             `not "${sampling}".`,
           TS_CODES.ATTRIBUTE_NAME,
@@ -105,10 +111,6 @@ export function interpolateDecoratorArg(
     return sampling === undefined ? `@interpolate(${type})` : `@interpolate(${type}, ${sampling})`;
   }
   return undefined;
-}
-
-export function hasInvariantDecorator(decorators: readonly Decorator[]): boolean {
-  return decorators.some((d) => isIdentifier(d.expression) && d.expression.text === 'invariant');
 }
 
 const RECOGNIZED_BUT_UNAPPLIED_ATTRIBUTE_NAMES: readonly string[] = ['std140', 'align'];
@@ -187,22 +189,16 @@ const ATTRIBUTE_TARGET: Readonly<Record<string, string>> = {
   blend_src: "a field of a fragment entry's output",
 };
 
-function isRemovedQualifierOnParameter(d: Decorator): boolean {
+function isRemovedQualifierOnParameter(d: Attribute): boolean {
   const name = attributeNameOf(d);
+  const owner = attributeOwnerOf(d);
   return (
     name !== undefined &&
     REMOVED_QUALIFIER_NAMES.includes(name) &&
-    isParameterDeclaration(d.parent) &&
-    isFunctionLike(d.parent.parent)
+    owner !== undefined &&
+    isParameterDeclaration(owner) &&
+    isFunctionLike(owner.parent)
   );
-}
-
-export function attributeNameOf(decorator: Decorator): string | undefined {
-  if (isIdentifier(decorator.expression)) return decorator.expression.text;
-  if (isCallExpression(decorator.expression) && isIdentifier(decorator.expression.expression)) {
-    return decorator.expression.expression.text;
-  }
-  return undefined;
 }
 
 export type BuiltinDirection = 'input' | 'output';
@@ -210,7 +206,7 @@ export type BuiltinDirection = 'input' | 'output';
 export function readIoAttributes(
   diagnostics: TsCompilerDiagnostic[],
   sourceFile: SourceFile,
-  decorators: readonly Decorator[],
+  attributes: readonly Attribute[],
 ): {
   readonly builtin?: { readonly name: string; readonly argNode: StringLiteralLikeNode } | undefined;
   readonly location?: number | undefined;
@@ -219,10 +215,10 @@ export function readIoAttributes(
   let builtin: { name: string; argNode: StringLiteralLikeNode } | undefined;
   let location: number | undefined;
   let invalid = false;
-  for (const d of decorators) {
+  for (const d of attributes) {
     const name = attributeNameOf(d);
     if (name !== 'builtin' && name !== 'location') continue;
-    const args = isCallExpression(d.expression) ? d.expression.arguments : [];
+    const args = attributeCallArgumentsOf(d) ?? [];
     const arg = args[0];
     if (args.length === 1 && arg !== undefined) {
       if (name === 'builtin' && (isStringLiteral(arg) || isNoSubstitutionTemplateLiteral(arg))) {
@@ -244,7 +240,7 @@ export function readIoAttributes(
         : locationRefusal(arg);
     const diagnostic = makeDiagnostic(
       sourceFile,
-      d,
+      attributeSiteOf(d),
       message,
       name === 'builtin' ? TS_CODES.BUILTIN_NAME : TS_CODES.ATTRIBUTE_NAME,
     );
@@ -395,14 +391,15 @@ export function checkBuiltinStage(
 export function checkAttributeName(
   diagnostics: TsCompilerDiagnostic[],
   sourceFile: SourceFile,
-  decorator: Decorator,
+  attribute: Attribute,
   site: AttributeSite,
 ): boolean {
-  const refusal = attributeRefusal(decorator, sourceFile, site);
+  const refusal = attributeRefusal(attribute, sourceFile, site);
   if (refusal === undefined) return false;
   const { message } = refusal;
-  const start = decorator.getStart(sourceFile);
-  const on = decorator.parent;
+  const written = attributeSiteOf(attribute);
+  const start = written.getStart(sourceFile);
+  const on = attributeOwnerOf(attribute);
   if (
     on !== undefined &&
     isParameterDeclaration(on) &&
@@ -415,30 +412,30 @@ export function checkAttributeName(
         d.category === 'error' &&
         d.fileName === sourceFile.fileName &&
         d.start === start &&
-        d.length === decorator.getEnd() - start,
+        d.length === written.getEnd() - start,
     )
   ) {
     return false;
   }
   if (!diagnostics.some((d) => d.start === start && d.message === message))
-    diagnostics.push(makeDiagnostic(sourceFile, decorator, message, TS_CODES.ATTRIBUTE_NAME));
+    diagnostics.push(makeDiagnostic(sourceFile, written, message, TS_CODES.ATTRIBUTE_NAME));
   return refusal.unknownName === true;
 }
 
 function attributeRefusal(
-  decorator: Decorator,
+  attribute: Attribute,
   sourceFile: SourceFile,
   site: AttributeSite,
 ): { message: string; unknownName?: true } | undefined {
-  const name = attributeNameOf(decorator);
+  const name = attributeNameOf(attribute);
   if (name === undefined) {
     return {
       message:
-        `"${decorator.getText(sourceFile)}" is not applied: an attribute is written "@name" or ` +
+        `"${attributeTextOf(attribute, sourceFile)}" is not applied: an attribute is written "@name" or ` +
         `"@name(...)". Remove it.`,
     };
   }
-  if (isRemovedQualifierOnParameter(decorator)) return undefined;
+  if (isRemovedQualifierOnParameter(attribute)) return undefined;
   if (ATTRIBUTE_NAMES.includes(name)) {
     if (SITE_ATTRIBUTES[site]?.includes(name) === true) return undefined;
     if (site === 'a class' && STAGE_ATTRIBUTES.includes(name)) return undefined;

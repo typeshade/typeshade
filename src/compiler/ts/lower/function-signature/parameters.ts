@@ -7,7 +7,7 @@ import {
   checkBuiltinName,
   checkBuiltinStage,
   checkBuiltinType,
-  interpolateDecoratorArg,
+  interpolateAttributeArg,
   readIoAttributes,
 } from '../../builtin-check.js';
 import { checkLocationType } from '../../builtin-check/location-type.js';
@@ -22,7 +22,8 @@ import { authorTypeText } from '../../context.js';
 import { optionalDeclaredType, refuseOptionalAt } from '../../optional.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { mapTsTypeToShaderType, withCollections } from '../../type-map.js';
-import { refuseF64EntryIo, decoratorsOf, checkStructBuiltinFields } from './entry-refusals.js';
+import { attributesOf } from '../../attribute-types.js';
+import { refuseF64EntryIo, checkStructBuiltinFields } from './entry-refusals.js';
 import { refuseAtomicDeclaration } from '../atomics.js';
 import { functionTypeOf } from '../function-types.js';
 import { referenceOf } from '../../object-reference/written.js';
@@ -53,7 +54,7 @@ export function parseParams(
   for (const p of parameters) {
     const before = diagnostics.length;
     let unknownAttribute = false;
-    for (const d of decoratorsOf(p))
+    for (const d of attributesOf(p))
       if (checkAttributeName(diagnostics, sourceFile, d, site)) unknownAttribute = true;
     if (!isIdentifier(p.name)) {
       pushDiag(
@@ -228,9 +229,9 @@ export function parseParams(
       )
     )
       return undefined;
-    const io = stage ? readIoAttributes(diagnostics, sourceFile, decoratorsOf(p)) : undefined;
+    const io = stage ? readIoAttributes(diagnostics, sourceFile, attributesOf(p)) : undefined;
     const interpolateAttr = stage
-      ? interpolateDecoratorArg(diagnostics, sourceFile, decoratorsOf(p))
+      ? interpolateAttributeArg(diagnostics, sourceFile, attributesOf(p))
       : undefined;
     if (io?.invalid) return undefined;
     const builtinArg = io?.builtin;

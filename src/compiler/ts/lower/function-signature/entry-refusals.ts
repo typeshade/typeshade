@@ -1,6 +1,5 @@
-import type { Decorator, Node, SourceFile } from 'typescript/ast';
+import type { Node, SourceFile } from 'typescript/ast';
 import { structT, type ShaderType } from '../../../../core/ir/types.js';
-import { attributeDecoratorsOf } from '../../attribute-types.js';
 import { checkBuiltinStage, checkBuiltinType, type BuiltinStage } from '../../builtin-check.js';
 import { TS_CODES } from '../../codes.js';
 import { authorTypeText } from '../../context.js';
@@ -103,10 +102,6 @@ export function refuseVertexWithoutPosition(
       `${typeKey(ret) === 'void' ? 'It returns nothing' : `It returns ${authorTypeText(ret)}`}.`,
     TS_CODES.FUNCTION_SHAPE,
   );
-}
-
-export function decoratorsOf(node: Node): readonly Decorator[] {
-  return attributeDecoratorsOf(node);
 }
 
 export function checkStructBuiltinFields(

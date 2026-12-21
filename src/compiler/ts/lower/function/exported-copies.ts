@@ -4,7 +4,7 @@ import type { ShaderType } from '../../../../core/ir/types.js';
 import { implicitParameterName, isImplicitParameter } from '../../implicit-parameters.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import { stageCallOfDeclaration } from '../../stage-call.js';
-import { decoratorsOf } from '../function-signature/entry-refusals.js';
+import { attributesOf } from '../../attribute-types.js';
 import { isExported } from '../function-signature/workgroup.js';
 import { functionParams } from '../function-types.js';
 import { implicitParameterNames } from '../../implicit-parameters.js';
@@ -13,7 +13,7 @@ export const hasCallerCopies = (node: FunctionDeclaration, stub: FuncDecl): bool
   isExported(node) &&
   stub.kernel !== true &&
   (node.typeParameters?.length ?? 0) === 0 &&
-  decoratorsOf(node).length === 0 &&
+  attributesOf(node).length === 0 &&
   stageCallOfDeclaration(node) === undefined &&
   functionParams(node).size === 0 &&
   implicitParameterNames(node).length > 0;

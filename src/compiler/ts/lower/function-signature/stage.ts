@@ -18,7 +18,7 @@ import { TS_CODES } from '../../codes.js';
 import { makeDiagnostic } from '../../diagnostic.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { stageCallOfDeclaration } from '../../stage-call.js';
-import { decoratorsOf } from './entry-refusals.js';
+import { writtenDecoratorsOf } from '../../attribute-types.js';
 import { pushDiag } from '../push-diag.js';
 import { kernelWorkgroupOf, type ScopedConst, type KernelWorkgroupAttr } from './workgroup.js';
 
@@ -38,7 +38,7 @@ export function parseStage(
   kernelWorkgroup?: KernelWorkgroupAttr | undefined;
   stageRefused?: true;
 } {
-  const decos = decoratorsOf(node);
+  const decos = writtenDecoratorsOf(node);
   const isEntry = decos.some((d) => /^@(vertex|fragment|compute)\b/.test(d.getText(sourceFile)));
   let stage: FuncDecl['stage'] | undefined;
   let workgroupShape: WorkgroupShape | undefined;

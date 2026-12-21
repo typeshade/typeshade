@@ -14,10 +14,10 @@ import {
   attributeChainOf,
   builtinNameOf,
   locationRefusal,
-  typeDecoratorsOfType,
+  typeAttributesOfType,
 } from '../attribute-types.js';
 import type { ShaderType } from '../../../core/ir/types.js';
-import { interpolateDecoratorArg } from '../builtin-check.js';
+import { interpolateAttributeArg } from '../builtin-check.js';
 import { checkLocationType } from '../builtin-check/location-type.js';
 import { isInvariantTrue } from '../invariant-value.js';
 import { optionsOf } from '../options-object/read.js';
@@ -65,10 +65,10 @@ function returnInterpolate(
   diagnostics: TsCompilerDiagnostic[],
 ): string {
   const found: TsCompilerDiagnostic[] = [];
-  const spelled = interpolateDecoratorArg(
+  const spelled = interpolateAttributeArg(
     found,
     sourceFile,
-    typeDecoratorsOfType(resultType, resultType!.parent),
+    typeAttributesOfType(resultType, resultType!.parent),
   );
   if (spelled !== undefined)
     checkLocationType(

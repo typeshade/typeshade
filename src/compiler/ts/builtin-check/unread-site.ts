@@ -22,13 +22,13 @@ import {
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { makeDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
+import { attributeNameOf } from '../attribute.js';
 import { isMixinDeclaration } from '../mixins.js';
 import {
   ATTRIBUTE_NAMES,
   type AttributeSite,
   STAGE_ATTRIBUTES,
   STD140_NOT_APPLIED,
-  attributeNameOf,
   misplacedAttribute,
   wgslAttributeSentence,
   unknownAttribute,

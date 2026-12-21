@@ -135,7 +135,7 @@ import {
   type ScopedConst,
   settleInferredEntryResult,
 } from './function-signature/workgroup.js';
-import { decoratorsOf } from './function-signature/entry-refusals.js';
+import { attributesOf } from '../attribute-types.js';
 import { functionParams, functionTypeOf, shapeOf, type FunctionShape } from './function-types.js';
 import { inlineKernelMethods, type KernelInlineGap } from './kernel-methods.js';
 import { countPushedLengths, pushedParams } from './kernel-push.js';
@@ -256,7 +256,7 @@ export function lowerSourceFunctions(
     const fnAt = functionParams(stmt);
     if ((takesTypeArguments(stmt) || fnAt.size > 0) && stmt.body && stmt.name !== undefined) {
       const base = irName ?? stmt.name.text;
-      const isEntry = decoratorsOf(stmt).length > 0 || stageCallOfDeclaration(stmt) !== undefined;
+      const isEntry = attributesOf(stmt).length > 0 || stageCallOfDeclaration(stmt) !== undefined;
       if (isEntry && (stmt.typeParameters?.length ?? 0) > 0) {
         pushDiag(
           diagnostics,
