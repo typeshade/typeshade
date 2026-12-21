@@ -1,3 +1,4 @@
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ScriptKind } from 'typescript/ast';
 import type { FunctionDeclaration, SourceFile, TypeNode } from 'typescript/ast';
@@ -158,7 +159,7 @@ describe('Phase 2 - type mapping', () => {
 
   it('records fileName and 1-based line/character on diagnostics', () => {
     const { diagnostics } = map('string');
-    expect(diagnostics[0]!.fileName).toBe('type-map-test.ts');
+    expect(diagnostics[0]!.fileName).toBe(resolve('type-map-test.ts'));
     expect(diagnostics[0]!.line).toBeGreaterThanOrEqual(1);
   });
 

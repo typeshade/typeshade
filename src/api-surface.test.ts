@@ -78,7 +78,6 @@ import {
   TypeFormatFlags,
 } from 'typescript/sync';
 import type { Project, RawCompilerOptions, Symbol, Type } from 'typescript/sync';
-import { version } from 'typescript';
 import { openProject } from './compiler/ts/program/open-project.js';
 import { parseSourceFile } from './compiler/ts/program/source-file.js';
 import { API_SUBPATHS } from './api-subpaths.js';
@@ -89,6 +88,10 @@ const manifest = JSON.parse(readFileSync(join(PKG, 'package.json'), 'utf8')) as 
   name: string;
   exports: Record<string, string | { readonly typeshade: string; readonly default: string }>;
 };
+
+const { version } = JSON.parse(
+  readFileSync(join(PKG, 'node_modules', 'typescript', 'package.json'), 'utf8'),
+) as { version: string };
 
 const SNAPSHOT = join(PKG, 'src', '__api__', 'surface.md');
 const UPDATE = process.env.UPDATE_API_SURFACE === '1';
