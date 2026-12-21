@@ -10,15 +10,28 @@ import type { EstreeNode, PlacedNode } from './estree.js';
 const FUNCTION_TYPES = new Set(['FunctionDeclaration', 'TSDeclareFunction']);
 const EXPORT_TYPES = new Set(['ExportNamedDeclaration', 'ExportDefaultDeclaration']);
 
+export interface WrittenDecorator {
+  readonly text: string;
+  readonly start: number;
+  readonly source: string;
+}
+
+export const writtenDecorator = (decorator: Decorator): WrittenDecorator => ({
+  text: decorator.getText(),
+  start: decorator.getStart(),
+  source: decorator.getSourceFile().text,
+});
+
 export class UnplacedDecoratorError extends Error {
   readonly loc: { start: { line: number; column: number } };
 
-  constructor(decorator: Decorator, reason: string) {
-    const before = decorator.getSourceFile().text.slice(0, decorator.getStart());
+  constructor(decorator: Decorator | WrittenDecorator, reason: string) {
+    const written = 'source' in decorator ? decorator : writtenDecorator(decorator);
+    const before = written.source.slice(0, written.start);
     const lineStart = before.lastIndexOf('\n') + 1;
     const at = { line: before.split('\n').length - 1, character: before.length - lineStart };
     super(
-      `@typeshade/prettier-plugin cannot place "${decorator.getText()}": ${reason}. ` +
+      `@typeshade/prettier-plugin cannot place "${written.text}": ${reason}. ` +
         'It formats a decorator on a function declaration or on a parameter of a function, and ' +
         'it never drops one, so the file is left as it is.',
     );
