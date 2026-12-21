@@ -4,6 +4,7 @@ import { shiftParamDefaults } from '../param-defaults.js';
 import type { Expr, FuncDecl } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import { voidT } from '../../../../core/ir/types.js';
+import { writeRules } from '../../binding-model.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { TS_CODES } from '../../codes.js';
 import {
@@ -18,6 +19,7 @@ import type { Receiver } from '../class-methods/model.js';
 import { closureUse, functionAround, type ClosureUse } from '../closures.js';
 import { eachExpr, eachStmtExpr } from '../../../../core/ir/visit.js';
 import { declaresFunction, push, type LocalFunction } from './model.js';
+import { reachedCaptures } from './reached-captures.js';
 
 export interface Lifted {
   readonly fn: LocalFunction;
@@ -64,6 +66,7 @@ export function liftCaptures(
     if (mine === undefined) at.set(owner, (mine = new Map()));
     mine.set(l.fn.decl, l);
   }
+  const byDecl = new Map<ts.Node, Lifted>(lifted.map((l) => [l.fn.decl, l]));
   const keys = new Map<Lifted, CaptureKey[]>();
   const uses = new Map<Lifted, ClosureUse>();
   for (const l of lifted) {
@@ -87,9 +90,10 @@ export function liftCaptures(
         } else {
           const around = functionAround(g);
           const owner = around === undefined ? undefined : l.around.get(around);
-          const callee = owner === undefined ? undefined : at.get(owner)?.get(g);
-          if (callee === undefined) continue;
-          theirs = keys.get(callee)!;
+          const callee = owner === undefined ? byDecl.get(g) : at.get(owner)?.get(g);
+          if (callee !== undefined) theirs = keys.get(callee)!;
+          else if (owner === undefined && around !== undefined) theirs = reachedCaptures(g);
+          else continue;
         }
         for (const k of theirs) {
           if (mine.includes(k)) continue;
@@ -182,15 +186,24 @@ export function captureBindings(
       const held = owner === undefined ? undefined : file.declared.get(owner)?.get(k);
       if (held === undefined) return undefined;
       (param as { type: ShaderType }).type = held.type;
+      const heldRef = param as { mode?: 'inout' };
+      const root = writeRules(held);
       captures.push({
         key: k,
-        byName: false,
+        byName: true,
         binding: {
           kind: 'param',
-          name: param.name,
+          name: capturedName(k),
           type: held.type,
-          mutable: true,
+          mutable: root.mutable,
           ...(held.carries !== undefined ? { carries: held.carries } : {}),
+          irName: param.name,
+          capture: {
+            of: root,
+            byRef: () => {
+              heldRef.mode = 'inout';
+            },
+          },
         },
       });
       continue;
