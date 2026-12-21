@@ -7,6 +7,7 @@ import { bothTake } from '../testing/both-halves.js';
 import { AMBIENT_LIB_FILE_TEXT, SHADE_DTS } from './ambient.js';
 import { createTypeshadeLanguageService } from './service.js';
 import { TypeshadeHost } from './host.js';
+import { docOfDeclaration } from '../testing/ambient-function-docs.js';
 
 const LIB_URI = '/ext/lib.typeshade.d.ts';
 const REFERENCE_LINE = '/// <reference no-default-lib="true"/>';
@@ -276,11 +277,36 @@ describe('the full TSDoc at F12', () => {
     expect(found.summary.length).toBeGreaterThan(10);
     expect(found.tags).toEqual(tags);
   });
+});
 
-  it.todo(
-    'normalize has one @param for each parameter and a @see (enabled after the TSDoc of the functions)',
+describe('the full TSDoc of a function at F12', () => {
+  const halves = bothTake(PROGRAM, { fileName: MAIN, allowedWarnings: [''] });
+  const service = open({ [MAIN]: PROGRAM });
+  const library = ts.createSourceFile(
+    'lib.d.ts',
+    AMBIENT_LIB_FILE_TEXT,
+    ts.ScriptTarget.Latest,
+    true,
   );
-  it.todo(
-    'mix has one @param for each parameter and a @see (enabled after the TSDoc of the functions)',
-  );
+
+  it.each([
+    ['normalize', 'normalize('],
+    ['mix', 'mix(n'],
+  ])('%s has one @param for each parameter and a @see', (name, needle) => {
+    expect(halves.editor).toEqual([]);
+    const defs = definitionsAt(service, MAIN, PROGRAM, needle);
+    expect(defs).toHaveLength(1);
+    const at = service.offsetAt(LIB_URI, defs[0]!.range.start);
+    const declaration = (function find(node: ts.Node): ts.FunctionDeclaration | undefined {
+      if (ts.isFunctionDeclaration(node) && node.name!.getStart(library) === at) return node;
+      return ts.forEachChild(node, find);
+    })(library)!;
+    expect(declaration.name!.text).toBe(name);
+    const doc = docOfDeclaration(declaration);
+    expect(doc.summary).not.toBe('');
+    expect(doc.params.map((p) => p.name)).toEqual(
+      declaration.parameters.map((p) => p.name.getText()),
+    );
+    expect(doc.see.length).toBeGreaterThan(0);
+  });
 });

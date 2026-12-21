@@ -83,6 +83,8 @@
     "src/**/*.test.ts",
     "src/api-subpaths.ts",
     "src/testing/coredef-witness.ts",
+    "src/testing/ambient-form-map.ts",
+    "src/testing/ambient-function-docs.ts",
     "src/core/testing/tsc-diagnostics.ts",
     "src/core/testing/yield-between-tests.ts",
     "src/core/testing/entry-program-harness.ts",

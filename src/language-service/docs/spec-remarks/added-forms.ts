@@ -11,9 +11,16 @@ function arityOf(signature: string): number {
   return parts.some((part) => part.includes('...')) ? -1 : parts.length;
 }
 
+const knownArities = new Map<string, ReadonlySet<number>>();
+
 function specArities(name: string): ReadonlySet<number> {
-  const overloads = WGSL_SPEC_DESCRIPTIONS.functions[name] ?? [];
-  return new Set(overloads.map((o) => arityOf(o.signature)));
+  let arities = knownArities.get(name);
+  if (arities === undefined) {
+    const overloads = WGSL_SPEC_DESCRIPTIONS.functions[name] ?? [];
+    arities = new Set(overloads.map((o) => arityOf(o.signature)));
+    knownArities.set(name, arities);
+  }
+  return arities;
 }
 
 export function isAddedByTypeShade(name: string, parameterTypes: readonly string[]): boolean {

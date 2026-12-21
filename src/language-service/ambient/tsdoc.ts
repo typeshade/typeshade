@@ -37,6 +37,8 @@ function wrapLine(line: string, width: number): string[] {
   return [...out, current];
 }
 
+const wrapped = new Map<string, readonly string[]>();
+
 export function wrapText(text: string, width: number): string[] {
   let inFence = false;
   return text.split('\n').flatMap((line) => {
@@ -48,34 +50,45 @@ export function wrapText(text: string, width: number): string[] {
   });
 }
 
-function tagLines(tag: string, head: string, text: string, width: number): string[] {
-  const lines = wrapText(`${head}${text}`, width - tag.length - 1);
-  return lines.map((line, i) => (i === 0 ? `${tag} ${line}` : line));
+function block(indent: string, tag: string, head: string, text: string): readonly string[] {
+  const key = `${indent}|${tag}|${head}|${text}`;
+  const known = wrapped.get(key);
+  if (known !== undefined) return known;
+  if (`${head}${text}`.includes('*/')) throw new Error(`TSDoc text contains '*/': ${text}`);
+  const width = TSDOC_WIDTH - indent.length - 3;
+  const lines = wrapText(`${head}${text}`, tag === '' ? width : width - tag.length - 1).map(
+    (line, i) => (i === 0 && tag !== '' ? `${tag} ${line}` : line),
+  );
+  const decorated = lines.map((line) => (line === '' ? `${indent} *` : `${indent} * ${line}`));
+  wrapped.set(key, decorated);
+  return decorated;
 }
 
 export function renderTsDoc(parts: TsDocParts, indent = ''): string {
-  const width = TSDOC_WIDTH - indent.length - 3;
-  const body: string[] = [...wrapText(parts.summary, width)];
+  const body = block(indent, '', '', parts.summary);
   const tags: string[] = [];
   for (const t of parts.typeParams ?? [])
-    tags.push(...tagLines('@typeParam', `${t.name} `, t.text, width));
-  for (const p of parts.params ?? []) tags.push(...tagLines('@param', `${p.name} `, p.text, width));
-  if (parts.returns !== undefined) tags.push(...tagLines('@returns', '', parts.returns, width));
-  if (parts.remarks !== undefined) tags.push(...tagLines('@remarks', '', parts.remarks, width));
-  if (parts.example !== undefined) tags.push('@example', ...parts.example.split('\n'));
-  for (const l of parts.see ?? []) tags.push(`@see {@link ${l.url} | ${l.text}}`);
-  const all = tags.length === 0 ? body : [...body, '', ...tags];
-  const text = all.join('\n');
-  if (text.includes('*/')) throw new Error(`TSDoc text contains '*/': ${text}`);
+    tags.push(...block(indent, '@typeParam', `${t.name} `, t.text));
+  for (const p of parts.params ?? []) tags.push(...block(indent, '@param', `${p.name} `, p.text));
+  if (parts.returns !== undefined) tags.push(...block(indent, '@returns', '', parts.returns));
+  if (parts.remarks !== undefined) tags.push(...block(indent, '@remarks', '', parts.remarks));
+  if (parts.example !== undefined)
+    tags.push(...block(indent, '', '', '@example\n' + parts.example));
+  for (const l of parts.see ?? []) {
+    const see = `@see {@link ${l.url} | ${l.text}}`;
+    if (see.includes('*/')) throw new Error(`TSDoc text contains '*/': ${see}`);
+    tags.push(`${indent} * ${see}`);
+  }
   if (
     tags.length === 0 &&
-    all.length === 1 &&
-    `/** ${all[0]} */`.length + indent.length <= TSDOC_WIDTH
+    body.length === 1 &&
+    `${indent}/** ${parts.summary} */`.length <= TSDOC_WIDTH
   )
-    return `${indent}/** ${all[0]} */`;
+    return `${indent}/** ${parts.summary} */`;
   return [
     `${indent}/**`,
-    ...all.map((l) => (l === '' ? `${indent} *` : `${indent} * ${l}`)),
+    ...body,
+    ...(tags.length === 0 ? [] : [`${indent} *`, ...tags]),
     `${indent} */`,
   ].join('\n');
 }
