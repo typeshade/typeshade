@@ -3,9 +3,17 @@
 import { describe, expect, it } from 'vitest';
 import { declaredForms } from '../../../testing/declared-forms.js';
 import { FORM_TEXT_FAMILIES, formTextOf } from './index.js';
-import { specParameterNames, withSpecName } from './spec-names.js';
+import { PARAMETER_NAMES, declarationForm } from '../parameter-names/index.js';
+import { identifierOf, NO_SPEC_NAMES } from './no-spec-names.js';
+import { specNamesOf, specParameterNames, withSpecName } from './spec-names.js';
 
 const forms = declaredForms();
+const shapeOf = (form: (typeof forms)[number]) => ({
+  name: form.name,
+  typeParameters: form.typeParameters,
+  parameterTypes: form.parameterTypes,
+});
+const namesOf = (form: (typeof forms)[number]) => specParameterNames(shapeOf(form), form.row);
 const unwrapped = (text: string): string => text.replace(/\s+/g, ' ');
 const OLD_LEFTOVERS =
   /^The `\w+` argument\.$|^The result(, of type `[^`]+`)?\.$|^(A type|The type of `\w+`)[.:]/;
@@ -44,7 +52,7 @@ describe('the form table', () => {
         form.doc.params.some(
           (p, i) =>
             unwrapped(p.text) !==
-            unwrapped(withSpecName(entry.params[i]!, p.name, specParameterNames(form.row)?.[i])),
+            unwrapped(withSpecName(entry.params[i]!, p.name, namesOf(form)?.[i])),
         )
       )
         problems.push(`${form.key}: the @param texts of the declaration are not the entry's`);
@@ -72,13 +80,17 @@ describe('the form table', () => {
 
 describe('the name of the specification in a parameter text', () => {
   const covered = forms.filter((f) => formTextOf(f.key) !== undefined);
-  const withSpec = covered.filter((f) => specParameterNames(f.row) !== undefined);
+  const withoutNames = forms.flatMap((form) => {
+    const found = specNamesOf(shapeOf(form), form.row);
+    return found.kind === 'none' ? [{ form, reason: found.reason }] : [];
+  });
 
   it('is stated for each parameter of a covered form whose name differs from the specification', () => {
-    expect(withSpec.length).toBeGreaterThan(0);
+    const withNames = covered.filter((f) => namesOf(f) !== undefined);
+    expect(withNames.length).toBeGreaterThan(0);
     const wrong: string[] = [];
-    for (const form of withSpec) {
-      const names = specParameterNames(form.row)!;
+    for (const form of withNames) {
+      const names = namesOf(form)!;
       form.doc.params.forEach((param, i) => {
         const states = param.text.replace(/\s+/g, ' ').endsWith(`WGSL names it \`${names[i]}\`.`);
         if (states !== (names[i] !== param.name)) wrong.push(`${form.key}: ${param.name}`);
@@ -87,11 +99,59 @@ describe('the name of the specification in a parameter text', () => {
     expect(wrong).toEqual([]);
   });
 
+  it('gives as many names as the declaration has parameters', () => {
+    const wrong = forms.filter(
+      (f) => (namesOf(f)?.length ?? f.parameterTypes.length) !== f.parameterTypes.length,
+    );
+    expect(wrong.map((f) => f.key)).toEqual([]);
+  });
+
+  it('gives every declared form its names, except the pinned forms that have no overload of the specification', () => {
+    const found = withoutNames
+      .map(({ form, reason }) => `${reason}\t${identifierOf(form.key)}`)
+      .sort();
+    const pinned = NO_SPEC_NAMES.flatMap((group) =>
+      group.forms.map((key) => `${group.reason}\t${key}`),
+    ).sort();
+    expect(found).toEqual(pinned);
+  });
+
+  it('gives each pinned group a reason of its own and holds no pinned form twice', () => {
+    const keys = NO_SPEC_NAMES.flatMap((group) => group.forms);
+    expect(keys.length - new Set(keys).size).toBe(
+      keys.filter((k) => k.startsWith('select(')).length - 1,
+    );
+    expect(new Set(NO_SPEC_NAMES.map((g) => `${g.reason}|${g.why}`)).size).toBe(
+      NO_SPEC_NAMES.length,
+    );
+    expect(NO_SPEC_NAMES.map((g) => g.why)).not.toContain('UNCLASSIFIED');
+  });
+
   it('names a parameter of the atomic forms that the specification names otherwise', () => {
     const add = covered.find((f) => f.name === 'atomicAdd')!;
     expect(add.doc.params.map((p) => p.text.replace(/\s+/g, ' ').split('. ').at(-1))).toEqual([
       'WGSL names it `atomic_ptr`.',
       'WGSL names it `v`.',
     ]);
+  });
+
+  it('names the parameters of a constructor and of a texture form without a row of the table', () => {
+    const named = (name: string, types: string) =>
+      namesOf(forms.find((f) => f.name === name && f.parameterTypes.join(', ') === types)!);
+    expect(named('vec3', 'vec2, number')).toEqual(['v1', 'e1']);
+    expect(named('vec3', 'number, vec2')).toEqual(['e1', 'v1']);
+    expect(named('vec3i', 'number, number, number')).toEqual(['e1', 'e2', 'e3']);
+    expect(named('textureSample', 'texture_2d<f32>, sampler, vec2')).toEqual(['t', 's', 'coords']);
+  });
+});
+
+describe('the parameter-name table and the form table', () => {
+  it('has a form text for each form of a covered family that the parameter-name table names (inclusion, not equality)', () => {
+    const named = new Set(Object.keys(PARAMETER_NAMES));
+    const missing = forms
+      .filter((f) => Object.keys(FORM_TEXT_FAMILIES[f.family] ?? {}).length > 0)
+      .filter((f) => named.has(declarationForm(f.name, f.parameterTypes)))
+      .filter((f) => formTextOf(f.key) === undefined);
+    expect(missing.map((f) => f.key)).toEqual([]);
   });
 });

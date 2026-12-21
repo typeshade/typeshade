@@ -8,6 +8,6 @@ describe('language service documentation text', () => {
       .update(JSON.stringify(Object.entries(docs).sort(([a], [b]) => (a < b ? -1 : 1))))
       .digest('hex');
     expect(Object.keys(docs)).toHaveLength(15);
-    expect(sha256).toBe('90386301d8d3c2805f06ea6d059a43c2bb0975f2526fd16596f75b816f1d110b');
+    expect(sha256).toBe('097ee3fbf40513910b35bc637455ae8ef71089e53ff85e2b46299bf010dfb832');
   });
 });
