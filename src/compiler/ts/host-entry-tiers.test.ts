@@ -111,9 +111,12 @@ describe('an entry called with plain data after a recorded call failed', () => {
     await kernelQueue.idle();
     configure({ prefer: ['cpu'] });
     const plain = new Float32Array(1);
-    await expect(Promise.resolve().then(() => entries.bump({ xs: plain }, 1))).rejects.toThrow(
-      /bump\(\) was called at/,
-    );
+    await expect(
+      Promise.resolve().then(() => {
+        const called = entries.bump({ xs: plain }, 1);
+        return called;
+      }),
+    ).rejects.toThrow(/bump\(\) was called at/);
     expect([...plain]).toEqual([0]);
     await entries.bump({ xs: plain }, 1);
     expect([...plain]).toEqual([1]);

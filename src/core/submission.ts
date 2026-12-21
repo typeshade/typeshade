@@ -71,12 +71,15 @@ export function callSite(entry: (...args: never) => unknown, between = 0): strin
     .split('\n')
     .map((l) => l.trim())
     .filter((l) => l.startsWith('at ') || /@/.test(l));
-  // With captureStackTrace the first frame is the generated function of the module, and the host's
-  // line is the one below it. Without it, the frames of the runtime come first.
-  const host =
-    capture !== undefined
-      ? frames[1 + between]
-      : frames.find((l) => !/[\\/](core|runtime)[\\/]|\.shade\./.test(l));
+  // Why: with captureStackTrace on V8 the first frame is the generated function of the module and
+  // the host's line is the one below it. JavaScriptCore drops a frame that made a tail call, so
+  // there the generated frame can be missing and the first frame is already the host's.
+  const generatedFirst = capture !== undefined && /\.shade\./.test(frames[0] ?? '');
+  const host = generatedFirst
+    ? frames[1 + between]
+    : frames.find(
+        (l) => /\.test\.[cm]?[jt]s\b/.test(l) || !/[\\/](core|runtime)[\\/]|\.shade\./.test(l),
+      );
   return host?.replace(/^at /, '');
 }
 
