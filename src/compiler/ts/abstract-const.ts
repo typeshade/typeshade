@@ -95,6 +95,7 @@ import { declarationOf } from './abstract-const/declaration-of.js';
 import { reduceReads } from './abstract-const/reduce-reads.js';
 import { nameAt } from './abstract-const/name-at.js';
 import { bigLiteralsOf, untypedTreeSource } from './abstract-const/tree-sources.js';
+import { elementStore, sharersOf, type ElementStore } from './abstract-const/element-stores.js';
 import { walkDeclarationOf, type WalkDeclaration } from './abstract-const/walk-declaration.js';
 import { parameterSources } from './abstract-const/parameter-sources.js';
 import { typedNode, untypedConstant } from './abstract-const/typed-node.js';
@@ -2359,6 +2360,7 @@ function fileTaint(sourceFile: ts.SourceFile): FileTaint {
   const untypedFields = new Map<string, ts.Node[]>();
   const readByBitOperator = new Set<ts.Node>();
   let bigs: ts.Expression[] | undefined;
+  const elements: ElementStore[] = [];
   const visit = (n: ts.Node): void => {
     for (const operand of untypedTreeSource(n) ? bitOperands(n) : []) {
       const d = ts.isIdentifier(operand) ? declarationAt(operand, sourceFile) : undefined;
@@ -2398,7 +2400,8 @@ function fileTaint(sourceFile: ts.SourceFile): FileTaint {
     }
     const p = ts.isParameter(n) && ts.isIdentifier(n.name) ? n : undefined;
     const sources = p === undefined ? 'declared' : parameterSources(p, sourceFile);
-    if (sources === 'escapes') vars.push({ d: p!, exprs: (bigs ??= bigLiteralsOf(sourceFile)) });
+    if (sources === 'escapes')
+      vars.push({ d: p!, exprs: [...(bigs ??= bigLiteralsOf(sourceFile))] });
     if (Array.isArray(sources)) {
       const stored = storesOf(p!, sourceFile).flatMap((x) => x.expr ?? []);
       vars.push({ d: p!, exprs: [...sources, ...stored] });
@@ -2483,9 +2486,16 @@ function fileTaint(sourceFile: ts.SourceFile): FileTaint {
       if (list === undefined) loose.set(name, [value]);
       else list.push(value);
     }
+    const element = elementStore(n);
+    if (element !== undefined) elements.push(element);
     ts.forEachChild(n, visit);
   };
   visit(sourceFile);
+  const byDeclaration = new Map(vars.map((v) => [v.d as ts.Node, v.exprs]));
+  const sharers = sharersOf(vars, (id) => declarationAt(id, sourceFile));
+  for (const e of elements) {
+    for (const d of sharers(declarationAt(e.root, sourceFile))) byDeclaration.get(d)?.push(e.expr);
+  }
   const reaches = (e: ts.Node): boolean => {
     if (untypedTreeSource(e)) return true;
     if (writtenConversion(e)) return false;
