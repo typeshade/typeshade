@@ -1159,14 +1159,12 @@ export function lowerSourceFunctions(
     if (use.usesThis && ts.isArrowFunction(fn.node) && scope.resolve('this') !== undefined) {
       add(mine, THIS_CAPTURE);
     }
+    const names = aliasAt(aliasesOf.get(fn.ownerName) ?? new Map<string, string>(), fn.decl);
     for (const d of use.calls) {
       if ((fn.node.parameters as readonly ts.Node[]).includes(d)) continue;
       const n = (d as { name?: ts.Node }).name;
-      const called =
-        n !== undefined && ts.isIdentifier(n) ? scope.resolveCallee(n.text) : undefined;
-      for (const k of called === undefined ? [] : (file.captures.get(called.name) ?? [])) {
-        add(mine, k);
-      }
+      const called = n !== undefined && ts.isIdentifier(n) ? names.get(n.text) : undefined;
+      for (const k of called === undefined ? [] : (file.captures.get(called) ?? [])) add(mine, k);
     }
     const keys = [...mine];
     for (const x of targets) for (const k of file.captures.get(x.fn.name) ?? []) add(keys, k);
@@ -1216,7 +1214,7 @@ export function lowerSourceFunctions(
       for (const x of targets) {
         if (ts.isIdentifier(x.param.name)) handed.set(x.param.name.text, x.fn.name);
       }
-      const outer = new Map([...(scope.localFunctions() ?? new Map<string, string>()), ...handed]);
+      const outer = new Map([...names, ...handed]);
       const lifts: Lifted[] = [];
       if (fn.node.body !== undefined) {
         seeLocals(

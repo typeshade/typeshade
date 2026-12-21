@@ -200,4 +200,40 @@ describe('a local function declared in a block keeps its block (issue #2396, Rul
       ),
     );
   });
+
+  it('copies a function that takes a function with the names around its declaration', () => {
+    agrees(
+      program(
+        '',
+        'const k = (y: f32): f32 => y + 1.;\n' +
+          'const app = (f: (y: f32) => f32, y: f32): f32 => f(y) + k(y);\nlet acc = 0.;\n' +
+          '{ const k = (y: f32): f32 => y * 100.; acc = app((z: f32): f32 => z, x) + k(x); }\n' +
+          'return acc;',
+      ),
+    );
+  });
+
+  it('copies a function that takes a function with the captures of its own callees', () => {
+    agrees(
+      program(
+        '',
+        'const a = x + 1.;\nfunction k(y: f32): f32 { return y + a; }\n' +
+          'function app(f: (y: f32) => f32, y: f32): f32 { return f(y) + k(y); }\n' +
+          'let acc = 0.;\n{\n  const b = x * 7.;\n  function k(y: f32): f32 { return y * b; }\n' +
+          '  acc = app((z: f32): f32 => z, x) + k(x);\n}\nreturn acc;',
+      ),
+    );
+  });
+
+  it('copies a function that takes a function, called from a local that shadows its callee', () => {
+    agrees(
+      program(
+        '',
+        'const k = (y: f32): f32 => y + 1.;\n' +
+          'const app = (f: (y: f32) => f32, y: f32): f32 => f(y) + k(y);\n' +
+          'const m = (y: f32): f32 => {\n  const k = (z: f32): f32 => z * 100.;\n' +
+          '  return app((z: f32): f32 => z, y) + k(y);\n};\nreturn m(x);',
+      ),
+    );
+  });
 });
