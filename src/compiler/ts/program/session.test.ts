@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { compile } from '../compile.js';
 import { apiChildProcesses, killApiChildProcesses } from './api-child-processes.js';
 import { withSharedApi } from './session.js';
+import { TypeScriptProcessLost } from './transport-failure.js';
 import { heldSnapshots, heldSourceFiles } from '../../../testing/typescript-api-handles.js';
 
 const SHADER = `"use typeshade";
@@ -26,10 +27,12 @@ describe('withSharedApi', () => {
     expect(withSharedApi((api) => api)).toBe(before);
   });
 
-  it('rethrows the failure of a dead child process and starts a new API on the next call', () => {
+  it('throws TypeScriptProcessLost for a dead child process and starts a new API on the next call', () => {
     const dead = withSharedApi((api) => api);
     killApiChildProcesses();
-    expect(() => withSharedApi((api) => api.createSourceFile('/dead.ts', 'let x;'))).toThrow();
+    expect(() => withSharedApi((api) => api.createSourceFile('/dead.ts', 'let x;'))).toThrow(
+      TypeScriptProcessLost,
+    );
     const next = withSharedApi((api) => api);
     expect(next).not.toBe(dead);
     const live = withSharedApi((api) => api.createSourceFile('/live.ts', 'let x;'));

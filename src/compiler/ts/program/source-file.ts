@@ -1,5 +1,5 @@
 import type { ScriptKind, SourceFile } from 'typescript/ast';
-import { withSharedApi } from './session.js';
+import { openOnSharedApi } from './session.js';
 
 export function parseSourceFile(
   fileName: string,
@@ -7,7 +7,7 @@ export function parseSourceFile(
   scriptKind?: ScriptKind,
 ): SourceFile {
   const options = scriptKind === undefined ? undefined : { scriptKind };
-  return withSharedApi((api) => {
+  return openOnSharedApi((api) => {
     const retained = api.createSourceFile(fileName, text, options);
     try {
       return retained.sourceFile;
