@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compileTsSource } from '../compiler/ts/source-file.js';
 import { f32, f32T, fn, module, type ModuleDecl } from '../core/ir/index.js';
 import { ValidationError } from '../core/passes/validate.js';

@@ -1,7 +1,7 @@
 // Verifies: Rule 3.3 (docs/language-design.md; traced in reqs/).
 // Verifies: Rule 3.4 (docs/language-design.md; traced in reqs/).
 
-import { describe, expect, it, afterAll } from 'vitest';
+import { describe, expect, it, afterAll } from 'bun:test';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';

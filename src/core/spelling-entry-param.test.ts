@@ -1,5 +1,5 @@
 // Verifies: Rule 3.2 (docs/language-design.md; traced in reqs/).
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { bothTake } from '../testing/both-halves.js';
 import { packModule } from '../compiler/ts/pack.js';
 import { GLSL_WRITER_GLOBALS } from './reserved-words.js';

@@ -21,7 +21,10 @@
 //
 // Verifies: Rule 8.24, Rule 11.8, Rule 11.13 (docs/language-design.md; traced in reqs/).
 
-import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'bun:test';
+import { mock } from 'bun:test';
+import * as glContextModule from './core/gl-context.js';
+import * as glComputeModule from './core/gl-compute.js';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -51,23 +54,24 @@ import { array } from './runtime.js';
 // The WebGL2 context of the call layer is the one thing a test cannot make in Node. A test that
 // reads the WebGL2 tier of a report sets `webgl.context` to a stand-in for its length; every other
 // test sees what Node has, no context.
-const webgl = vi.hoisted(() => ({ context: null as unknown }));
-vi.mock('./core/gl-context.js', async (original) => ({
-  ...(await original<typeof import('./core/gl-context.js')>()),
+const webgl = { context: null as unknown };
+const glContextReal = { ...glContextModule };
+mock.module('./core/gl-context.js', () => ({
+  ...glContextReal,
   glContext: () => webgl.context,
 }));
 
 // The pass program of an entry on WebGL2 reads back through a fence that a stand-in context cannot
 // signal. A test of an entry on that tier replaces `runGlCompute` with a count of its passes.
-const glCompute = vi.hoisted(() => ({
+const glCompute = {
   run: null as null | ((...a: unknown[]) => Promise<{ passes: number }>),
-}));
-vi.mock('./core/gl-compute.js', async (original) => {
-  const real = await original<typeof import('./core/gl-compute.js')>();
+};
+const glComputeReal = { ...glComputeModule };
+mock.module('./core/gl-compute.js', () => {
   return {
-    ...real,
-    runGlCompute: (...a: Parameters<typeof real.runGlCompute>) =>
-      glCompute.run === null ? real.runGlCompute(...a) : glCompute.run(...a),
+    ...glComputeReal,
+    runGlCompute: (...a: Parameters<typeof glComputeReal.runGlCompute>) =>
+      glCompute.run === null ? glComputeReal.runGlCompute(...a) : glCompute.run(...a),
   };
 });
 
@@ -278,7 +282,7 @@ describe('the plan record', () => {
       { k: faceOf('add'), args: [t, out, a] },
     ]);
     // The residents, in the order the calls first reach them; a host array is none of them.
-    expect(plan.residents).toEqual([t, a, u, c, out].map((r) => residentState(r)));
+    expect<unknown>(plan.residents).toEqual([t, a, u, c, out].map((r) => residentState(r)));
     expect(plan.calls).toEqual([
       { name: 'add', loops: ['add_loop0'], reads: [1], writes: [0] },
       { name: 'mul', loops: ['mul_loop0'], reads: [0, 3], writes: [2] },
@@ -1736,7 +1740,7 @@ describe('device-owned scratch returns to the bounded array pool (#992)', () => 
         reuses: 1,
         reusedBytes: 16,
       });
-      expect(new Float32Array(buffer.record.contents!)).toEqual(floats(1, 3, 6, 10));
+      expect<unknown>(new Float32Array(buffer.record.contents!)).toEqual(floats(1, 3, 6, 10));
       expect(buffer.record.writes).toHaveLength(1);
       expect(dev.statistics.pooledBytes).toBe(16);
     } finally {
@@ -4897,7 +4901,7 @@ describe('a zeroed Resident on WebGPU, on a recording device (Rule 11.8, surface
     // The kernel's own uniform is written too; the array is the storage buffer of 16 bytes.
     const uploaded = gpu.made.filter((b) => (b.usage & STORAGE) !== 0 && b.written);
     expect(uploaded).toHaveLength(1);
-    expect(new Float32Array(uploaded[0]!.contents!)).toEqual(floats(1, 2, 3, 4));
+    expect<unknown>(new Float32Array(uploaded[0]!.contents!)).toEqual(floats(1, 2, 3, 4));
   });
 
   it('replaces the zeroed buffer when write() changes the length, and frees it on destroy()', async () => {
@@ -5016,7 +5020,7 @@ describe('a Buffer of a class on WebGPU, on a recording device (Rule 11.8, chang
     // read() returns a new copy, each element an instance with the device's fields, and a method
     // runs on it on the CPU tier.
     for (const v of back) expect(v).toBeInstanceOf(Voice);
-    expect(back.map((v) => ({ ...v }))).toEqual([
+    expect<unknown>(back.map((v) => ({ ...v }))).toEqual([
       { phase: 0.25, step: 0.25 },
       { phase: 0.5, step: 0.5 },
     ]);
@@ -5040,7 +5044,7 @@ describe('a Buffer of a class on WebGPU, on a recording device (Rule 11.8, chang
       ),
     ).toBe(true);
     expect(back[0]).toBeInstanceOf(Voice);
-    expect({ ...back[0]! }).toEqual({ phase: 0.75, step: 0.125 });
+    expect<unknown>({ ...back[0]! }).toEqual({ phase: 0.75, step: 0.125 });
     expect(back[0]!.tick()).toBe(0.875);
     // An array of plain objects is plain data, and no Buffer (Amendment A11, Q4).
     expect(() => array([{ phase: 0, step: 0.125 }] as never)).toThrow(
@@ -6051,7 +6055,7 @@ describe('an indirect workgroup count, on a recording device (change 0075)', () 
     expect(gpu.flow).toEqual(['dispatchIndirect at 12', 'submit']);
     expect(gpu.indirect).toEqual([{ record: buffer, offset: 12 }]);
     // The array is uploaded as a Resident binding is: its six words, once.
-    expect(new Uint32Array(buffer.contents!)).toEqual(words(9, 9, 9, 2, 1, 1));
+    expect<unknown>(new Uint32Array(buffer.contents!)).toEqual(words(9, 9, 9, 2, 1, 1));
     expect(buffer.writes).toHaveLength(1);
   });
 
@@ -6081,7 +6085,7 @@ describe('an indirect workgroup count, on a recording device (change 0075)', () 
     counts.set(words(2, 1, 1));
     await done(call());
     expect(bufferOf(counts).writes).toHaveLength(2);
-    expect(new Uint32Array(bufferOf(counts).contents!)).toEqual(words(2, 1, 1));
+    expect<unknown>(new Uint32Array(bufferOf(counts).contents!)).toEqual(words(2, 1, 1));
   });
 
   it('runs an indirect call in a scope as a group of its own, after the call that writes its counts, in one submission', async () => {
@@ -6134,7 +6138,9 @@ describe('an indirect workgroup count, on a recording device (change 0075)', () 
     gpu.commands.length = 0;
     await done(c.mark({ marks, words: words(0) }, { indirect: counts }));
     // The recording encoder has no clearBuffer: the batch writes zeros to the buffer instead.
-    expect(bufferOf(counts).writes.map((w) => new Uint32Array(w.bytes))).toEqual([words(0, 0, 0)]);
+    expect<unknown>(bufferOf(counts).writes.map((w) => new Uint32Array(w.bytes))).toEqual([
+      words(0, 0, 0),
+    ]);
     expect(state.clearPending).toBe(false);
     expect(gpu.flow).toEqual(['dispatchIndirect at 0', 'submit']);
   });

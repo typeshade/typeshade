@@ -3,7 +3,7 @@
 // `copyLimits` reads a `GPUSupportedLimits`-shaped object whose attributes sit on its prototype,
 // as WebIDL makes them, and returns a frozen record keyed by WebGPU's names.
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { copyLimits, deriveLimits } from './limits.js';
 
 /** An object shaped like `GPUSupportedLimits`: its attributes are accessors on the prototype. */

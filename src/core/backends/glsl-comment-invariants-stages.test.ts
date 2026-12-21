@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from '../../compiler/ts/compile.js';
 import { emitGlslEntries, emitGlslFragment, emitGlslModule, emitGlslStages } from './glsl.js';
 import { keepBranches } from '../testing/keep-branches.js';

@@ -1,5 +1,5 @@
 // Verifies: Rule 3.2 (docs/language-design.md; traced in reqs/).
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { hostFace } from '../compiler/ts/host-face.js';
 import { onWebgl2, type KernelGlLoop } from '../core/host-kernel-gl.js';
 import { GL_DISPATCH, GL_START } from '../core/gl-host-uniforms.js';

@@ -11,7 +11,7 @@
 // JavaScript, on the CPU oracle and on the generated CPU code.
 
 import { exampleSource } from './_example-file.js';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from '../src/index.js';
 import { compileModule } from '../src/core/oracle.js';
 import { compileModuleJs } from '../src/core/cpu-codegen.js';

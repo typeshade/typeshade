@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import type { Expr, FuncDecl, Stmt } from '../ir/index.js';
 import { eachExpr, eachStmtExpr } from '../ir/visit.js';
 import { typeKey } from '../ir/types.js';
@@ -183,7 +183,7 @@ describe('the random-IR generator keeps what its comments state', () => {
       const last = dev.arrays[dev.arrays.length - 1]!;
       expect(last).toEqual({ name: 'c0', elem: expect.anything(), role: 'in' });
       expect(typeKey(last.elem)).toBe('u32');
-      expect(dev.arrays.slice(0, -1)).toEqual(base.arrays);
+      expect<unknown>(dev.arrays.slice(0, -1)).toEqual(base.arrays);
       expect(dev.features['deviceRange']).toBe(1);
       const k = dev.module.funcs[dev.module.funcs.length - 1]!;
       expect(typeKey(k.ret)).toBe('void');

@@ -9,7 +9,7 @@
 // on invalid WGSL. A validator written as `try { createShaderModule() } catch {}` passes on
 // every broken shader, silently, forever.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { fn, module, vec4, vec4fT, f32T } from './ir/index.js';
 import { builtin, ioStruct } from './sot.js';
 import { variantFamily } from './variant-family.js';
@@ -52,7 +52,7 @@ describe('validateVariantsWgsl', () => {
   it('attempts EVERY variant, in key order, and reports ok when Tint is silent', async () => {
     const { device, seen } = recorder(() => []);
     const res = await validateVariantsWgsl(device, family);
-    expect(res.map((r) => r.key)).toEqual(family.keys);
+    expect<unknown>(res.map((r) => r.key)).toEqual(family.keys);
     expect(res.every((r) => r.ok)).toBe(true);
     // Non-vacuity: the device really was called, once per key, with DIFFERENT sources.
     expect(seen.length).toBe(2);
@@ -108,7 +108,7 @@ describe('validateVariantsWgsl', () => {
     } as unknown as typeof family;
     const { device, seen } = recorder(() => []);
     const res = await validateVariantsWgsl(device, throwing);
-    expect(res.map((r) => r.key)).toEqual(family.keys);
+    expect<unknown>(res.map((r) => r.key)).toEqual(family.keys);
     expect(res.every((r) => !r.ok && r.failedAt === 'emit')).toBe(true);
     expect(res[0]!.errors?.[0]).toContain('capability x is not spellable');
     expect(res[0]!.errors?.[0]).toContain('attribution unavailable');

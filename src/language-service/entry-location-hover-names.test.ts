@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { expect, it } from 'bun:test';
 import { createTypeshadeLanguageService } from './service.js';
 
 const IO = '/p/io.shade.ts';

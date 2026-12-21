@@ -33,7 +33,7 @@
 //                 The decoy below pins the narrower true thing: the rewrite touches member
 //                 reads of the block and nothing else.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import {
   Let,
   fn,

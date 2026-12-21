@@ -44,7 +44,7 @@ typeshade/
 ├── .github/                   CI workflows and review ownership
 ├── .githooks/                 Shared commit checks
 ├── .claude/                   Agent configuration and hooks
-└── package.json, tsconfig*.json, vitest.config.ts, bun.lock
+└── package.json, tsconfig*.json, bunfig.toml, bun.lock
                               Build, test and dependency configuration
 ```
 

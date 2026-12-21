@@ -7,7 +7,7 @@
 // actually stops: a breakpoint set in the editor's spelling fires on a module compiled under
 // the same path, whatever separators either side used.
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import ts from 'typescript';
 import { normalizeFileName, sameFileName } from './file-name.js';
 import { startDebugSession } from '../../debug/session.js';

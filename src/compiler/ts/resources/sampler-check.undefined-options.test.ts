@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { reflect } from '../../../core/reflect.js';
 import { compile, type CompileOptions } from '../compile.js';
 
@@ -55,7 +55,7 @@ describe('a resource member that is present with the value undefined reads as ab
     };
     const result = outcome(given) as { errors: string[] };
     expect(result.errors.join('\n')).toContain("'magFilter' is not");
-    expect(result).toEqual(outcome(absent));
+    expect<unknown>(result).toEqual(outcome(absent));
   });
 
   it('a texture with an undefined format gives the outcome of the texture without it', () => {

@@ -1,6 +1,6 @@
 // Verifies: Rule 11.11.
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { downsample, mipTaps, unormMean } from './mip-filter.js';
 import { mipPlanOf } from './mip-format.js';
 

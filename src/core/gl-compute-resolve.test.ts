@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { bothTake } from '../testing/both-halves.js';
 import { buildGlCompute, type GlComputeProgram } from './passes/gl-compute.js';
 import { runGlCompute } from './gl-compute.js';

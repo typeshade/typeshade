@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { module, constExpr, fn } from './builder.js';
 import { vec4, arrayLit, constRef } from './node.js';
 import { vec4fT, arrayT, type ShaderType } from './types.js';
@@ -59,7 +59,7 @@ describe('#8 B6 — constExpr().node', () => {
     // Why non-enumerable: the decl is spread and compared on its way through module assembly
     // and the passes. An enumerable Expr-bearing field would show up in all of it.
     expect(Object.keys(SKY)).toEqual(['name', 'type', 'wgslValue', 'cpuValue', 'valueExpr']);
-    expect({ ...SKY }).toEqual({
+    expect<unknown>({ ...SKY }).toEqual({
       name: 'SKY',
       type: vec4fT,
       wgslValue: 0,

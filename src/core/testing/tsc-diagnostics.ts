@@ -3,13 +3,11 @@
 //
 // Why a thread (2026-10-27, pull request #783): a host-view test builds a program over the
 // DOM lib with `ts.createProgram` and reads `getPreEmitDiagnostics`, which is 20–37 s of
-// synchronous work on a loaded CI runner. Vitest's worker reports each test to the main
-// process over an RPC whose reply is due within 60 s (birpc's default), and the call for
-// "this test started" is in flight when the body runs. A body that blocks the worker's event
-// loop past the 60 s fires that timer before the reply, which has long arrived, is read:
-// `[vitest-worker]: Timeout calling "onTaskUpdate"`, an unhandled error that fails the job
-// with every test passed. Reproduced with a test whose body spins for 65 s. On a thread the
-// same program costs the same time and blocks nothing.
+// synchronous work on a loaded CI runner. Vitest's worker had to answer an RPC of the main
+// process within 60 s (birpc), and a body that blocked its event loop longer failed the job
+// with every test passed. `bun test` has no such RPC: on 2026-12-21 one synchronous test of
+// 65 s and 70 synchronous tests of 1 s passed under `bun test --parallel=2`, so the thread is no
+// longer needed for that. It stays: removing it is a larger change.
 import { Worker } from 'node:worker_threads';
 import { createRequire } from 'node:module';
 import type ts from 'typescript';

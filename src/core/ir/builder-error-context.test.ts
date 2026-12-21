@@ -7,7 +7,7 @@
 // while keeping the SAME error object, so instanceof, coded diagnostics, and
 // substring-matching tests all still hold.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { fn, If, Loop, f32, u32, f32T, voidT } from './index.js';
 
 const boom = (): never => {

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { bothHalves, bothTake } from '../../testing/both-halves.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
 
@@ -72,7 +72,7 @@ ${shapes}
     ]);
     const service = createTypeshadeLanguageService();
     service.openDocument('a.shade.ts', source);
-    expect(
+    expect<unknown>(
       service
         .getCompiledOutput('a.shade.ts', 'wgsl')!
         .diagnostics.map((d) => `typeshade ${d.code}: ${d.message}`),

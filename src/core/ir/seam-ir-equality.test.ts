@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { fn, Var, f32, f32T, u32T, boolT } from './index.js';
 import { compileTsSource } from '../../compiler/ts/source-file.js';
 import type { FuncDecl, Stmt, Expr } from './nodes.js';

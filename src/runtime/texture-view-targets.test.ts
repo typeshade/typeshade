@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { recordingRhi } from '../rhi/recording-rhi.js';
 import { fakeGl } from '../rhi/webgl2-fake-gl.js';
 import { createDevice } from './device.js';

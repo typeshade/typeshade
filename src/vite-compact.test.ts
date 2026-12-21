@@ -2,7 +2,7 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'bun:test';
 import { bothTake } from './testing/both-halves.js';
 import { typeshade } from './vite.js';
 import type { CacheKeyGenerator, VitestPluginContext } from './vite-cache-key.js';

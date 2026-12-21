@@ -14,7 +14,7 @@
 // The acceptance arm at the bottom is the one that matters: the emitted result matches
 // what the string surgery produced, AND survives `minify()`, which the surgery could not.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import {
   externVar,
   fn,

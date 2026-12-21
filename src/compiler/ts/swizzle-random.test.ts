@@ -1,5 +1,5 @@
 // Verifies: Rule 2.2 (docs/language-design.md; traced in reqs/).
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compileTsSource } from './source-file.js';
 import { typeKey } from '../../core/ir/types.js';
 import { parseSwizzle } from './swizzle.js';

@@ -7,7 +7,7 @@
 // colour taken at the pixel's centre.
 //
 // The only imports are `../_compare.ts` and `./image-blur/painting.ts`, which have none, so a gate can
-// read this file under Bun and the test under Vitest.
+// read this file under Bun and the test under `bun test`.
 
 import { compareValues, type Outputs, type Tolerance } from '../_compare.js';
 import { painting } from './image-blur/painting.js';

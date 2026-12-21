@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'bun:test';
 import { compile } from '../compiler/ts/compile.js';
 import { hostFace } from '../compiler/ts/host-face.js';
 import { createTypeshadeLanguageService } from '../language-service/service.js';

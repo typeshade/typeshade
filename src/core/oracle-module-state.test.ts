@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { bothTake } from '../testing/both-halves.js';
 import { compileModule } from './oracle.js';
 import { f32T, voidT } from './ir/index.js';

@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'bun:test';
 import type { FragmentEntry } from '../../core/fragment-entry.js';
 import type { GeneratedCpu } from '../../core/host-entry.js';
 import type { GlSource } from '../../core/gl-source.js';

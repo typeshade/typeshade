@@ -3,7 +3,7 @@
 // Each check is shown to fail on a fault planted on purpose (AGENTS.md#gate-discipline). The fault
 // has the shape of the old one: `npx vite` was a wrapper that started the server and went away
 // when the gate sent it SIGTERM, and the server stayed alive with its port.
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'bun:test';
 import { createServer } from 'node:net';
 import type { ChildProcess } from 'node:child_process';
 import {

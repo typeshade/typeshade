@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { remarksOfForms, type RemarksForm } from './remarks.js';
 import { supportedRemarksForms } from './supported-forms.js';
 

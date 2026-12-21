@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { forbiddenImports } from './forbidden-imports.js';
 
 const SRC = fileURLToPath(new URL('../../src/', import.meta.url));

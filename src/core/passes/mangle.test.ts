@@ -1,7 +1,7 @@
 // ═══ mangleModule / emit-prod mangle() plugin — rename scope, ABI boundary, determinism ═══
 
 import { keepHelpers } from '../testing/keep-helpers.js';
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import {
   fn,
   module,

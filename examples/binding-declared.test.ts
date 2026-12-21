@@ -28,7 +28,7 @@
 //
 // Verifies: Rule 6.1 (docs/language-design.md; traced in reqs/).
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { examples } from './index.js';
 import { shadeExamples } from './_shade.js';
 import { emitModule, emitGlslModule, stageOf } from '../src/index.js';

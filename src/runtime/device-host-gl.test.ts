@@ -1,6 +1,8 @@
 // Verifies: Rule 11.8, Rule 11.11.
 
-import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'bun:test';
+import { mock } from 'bun:test';
+import * as glContextModule from '../core/gl-context.js';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -13,9 +15,10 @@ import { hostGl } from './device/host-gl.js';
 import { dataTexture } from '../rhi/webgl2/data-texture.js';
 import { GlEncoder } from '../rhi/webgl2/encoder.js';
 
-const own = vi.hoisted(() => ({ context: null as unknown }));
-vi.mock('../core/gl-context.js', async (original) => ({
-  ...(await original<typeof import('../core/gl-context.js')>()),
+const own = { context: null as unknown };
+const glContextReal = { ...glContextModule };
+mock.module('../core/gl-context.js', () => ({
+  ...glContextReal,
   glContext: () => own.context,
 }));
 

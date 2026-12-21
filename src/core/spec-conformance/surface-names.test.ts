@@ -51,7 +51,7 @@
 //
 // Verifies: Rule 2.4, Rule 3.6, Rule 4.1, Rule 6.7, Rule 12.7, Rule 13.6, Rule 13.7 (docs/language-design.md; traced in reqs/).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';

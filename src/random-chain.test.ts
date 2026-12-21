@@ -34,7 +34,7 @@
 //
 // Verifies: Rule 11.13 (docs/language-design.md; traced in reqs/).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { resolve } from 'node:path';
 import { compile } from './compiler/ts/compile.js';
 import { hostFace } from './compiler/ts/host-face.js';
@@ -360,7 +360,7 @@ describe('generated chains of kernel calls, held to the facts and to the calls a
           const access = a.writes === 'none' ? 'read' : a.reads === 'none' ? 'write' : 'readwrite';
           return [{ param: a.param, access, atI: a.reads !== 'shifted' && a.writes !== 'strided' }];
         });
-        expect(
+        expect<unknown>(
           loop.arrays.map(({ param, access, atI }) => ({ param, access, atI })),
           at,
         ).toEqual(want);

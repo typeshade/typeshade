@@ -10,7 +10,7 @@
 // plain data (A11, Q7). Both readers of the shader source are read (`compile()` and the language
 // service), the generated module runs on the CPU tier, and `tsc` reads a host program over the view.
 
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -30,10 +30,12 @@ const PUBLIC = resolve(__dirname, '../runtime.ts');
 const dirs: string[] = [];
 afterAll(() => {
   for (const d of dirs) rmSync(d, { recursive: true, force: true });
-  configure({ prefer: ['webgpu', 'webgl2', 'cpu'] });
 });
-beforeAll(() => {
+beforeEach(() => {
   configure({ prefer: ['cpu'] });
+});
+afterEach(() => {
+  configure({});
 });
 
 const SOURCE = `"use typeshade";

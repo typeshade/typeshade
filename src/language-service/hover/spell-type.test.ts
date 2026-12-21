@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import type { ShaderType } from '../../core/ir/types.js';
 import { bothTake } from '../../testing/both-halves.js';
 import { spellShaderType } from './spell-type.js';

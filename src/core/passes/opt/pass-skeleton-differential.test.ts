@@ -15,7 +15,7 @@
 // clean corpus). A differential over inputs no pass transforms passes trivially and proves
 // nothing, so the corpus must be shown to MOVE each pass before any equality is believed.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';

@@ -1,5 +1,5 @@
 // Verifies: Rule 11.11.
-import { expectTypeOf, it } from 'vitest';
+import { expectTypeOf, it } from 'bun:test';
 import type { Texture } from './resources.js';
 
 const probes = (t: Texture, bytes: Uint8Array, halves: Uint16Array, view: DataView): void => {

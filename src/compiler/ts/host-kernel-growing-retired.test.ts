@@ -1,6 +1,6 @@
 // Verifies: Rule 8.23 (docs/language-design.md; traced in reqs/).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { bothHalves } from '../../testing/both-halves.js';
 import { load } from '../../testing/growing-load.js';
 import { HEADER } from './growing-programs/index.js';

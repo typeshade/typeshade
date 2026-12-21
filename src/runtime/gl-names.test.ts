@@ -4,7 +4,7 @@
 // WebGL2, so the names the calls receive are the ones the test checks.
 //
 // Verifies: Rule 11.10 (docs/language-design.md; traced in reqs/).
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { packModule } from '../compiler/ts/pack.js';
 import type { ModuleDecl } from '../core/ir/index.js';
 import { GlDrawing } from './gl-draw/drawing.js';
@@ -319,7 +319,10 @@ declare const V: uniform<f32>;
       async (minimum) => {
         const { gl, calls } = recordingGl({ minimum });
         await draw(gl, { U: 0.25, V: 0.5 });
-        expect(uploads(calls)).toEqual([expectedBytes(0.25, minimum), expectedBytes(0.5, minimum)]);
+        expect<unknown>(uploads(calls)).toEqual([
+          expectedBytes(0.25, minimum),
+          expectedBytes(0.5, minimum),
+        ]);
         expect(calls.filter(([n]) => n === 'getActiveUniformBlockParameter')).toHaveLength(2);
         expect(
           calls.filter(([n]) => n === 'uniformBlockBinding').map(([, args]) => args[2]),
@@ -333,7 +336,7 @@ declare const V: uniform<f32>;
     it(`${consumer} skips a driver-inactive block without querying its size or shifting the active unit`, async () => {
       const { gl, calls } = recordingGl({ minimum: 32, inactive: entry.gl!.blocks.U });
       await draw(gl, { U: 0.25, V: 0.5 });
-      expect(uploads(calls)).toEqual([expectedBytes(0.5, 32)]);
+      expect<unknown>(uploads(calls)).toEqual([expectedBytes(0.5, 32)]);
       expect(calls.filter(([n]) => n === 'getActiveUniformBlockParameter')).toHaveLength(1);
       expect(calls.filter(([n]) => n === 'uniformBlockBinding').map(([, args]) => args[2])).toEqual(
         [0],

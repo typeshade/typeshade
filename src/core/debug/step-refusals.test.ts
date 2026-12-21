@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { f32T, type Stmt } from '../ir/index.js';
 import { entryModule, lit } from '../testing/ir-shorthand.js';
 import { steppedToEnd } from '../../testing/stepped-run.js';

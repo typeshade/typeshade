@@ -1,6 +1,6 @@
 // Verifies: Rule 6.7, Rule 7.1
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { withoutDecoratedForm } from '../core/testing/decorated-form.js';
 import { createTypeshadeLanguageService } from './service.js';
 import { exampleSource } from '../../examples/_example-file.js';

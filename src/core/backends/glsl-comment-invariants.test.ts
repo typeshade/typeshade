@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { glslEs300Backend } from './glsl.js';
 import { boolT, f32T, i32T, u32T, vec3fT, voidT } from '../ir/index.js';
 import type { ShaderType } from '../ir/index.js';

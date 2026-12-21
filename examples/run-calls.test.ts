@@ -2,7 +2,7 @@
 // A page imports the table instead of copying the calls of the two harnesses, so an example added
 // without an entry must fail here, before a site calls its `run` with the wrong arguments.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';

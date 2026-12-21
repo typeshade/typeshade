@@ -7,7 +7,7 @@
 // `#L26` inside a URL is not read as an issue reference. The inputs are real issue text, not a
 // hand-made shape, so the reader is held to the bodies it will meet.
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { STOPWORDS, extractSeeds } from '../scripts/scope/seeds.js';

@@ -1,4 +1,4 @@
-import { describe, it } from 'vitest';
+import { describe, it } from 'bun:test';
 import { bothRefuse, bothTake } from '../../../testing/both-halves.js';
 
 const OUT = 'declare const out: storage<array<f32, 4>, "read_write">;';
@@ -17,7 +17,7 @@ const bytes = (type: string, size: string): string =>
 const F32_65536 = 'array<f32, 65536>';
 
 describe('a list of 65536 elements outside storage', () => {
-  it.each([
+  it.each<[string, string, string, string?]>([
     ['a private variable', `let p: ${F32_65536};`, 'p[0] = 1.; out[0] = p[1];'],
     ['a workgroup variable', `let w: workgroup<${F32_65536}>;`, 'w[0] = 1.; out[0] = w[1];'],
     [
