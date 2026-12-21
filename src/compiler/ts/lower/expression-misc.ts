@@ -1,6 +1,6 @@
 import { userCallExpr } from './caller-decided.js';
 import type { CallExpression, Expression, NewExpression, SourceFile } from 'typescript/ast';
-import { isIdentifier } from 'typescript/ast/is';
+import { isCallExpression, isIdentifier, isNewExpression } from 'typescript/ast/is';
 import { logicalTypeKey as typeKey } from '../optional.js';
 import { builtinResultType } from '../../../core/builtins/resolve.js';
 import { stageOf } from '../../../core/ir/nodes.js';
@@ -29,6 +29,9 @@ import { convertOptional, lowerOptionalInitializer, refuseOptionalUse } from './
 import { functionTypeOf, shapeOf } from './function-types.js';
 import type { FunctionShape } from './function-types.js';
 
+const isCallOrNew = (node: Expression): node is CallExpression | NewExpression =>
+  isCallExpression(node) || isNewExpression(node);
+
 function wantsContext(value: Expr, want: ShaderType | undefined): boolean {
   return (
     want !== undefined &&
@@ -39,7 +42,7 @@ function wantsContext(value: Expr, want: ShaderType | undefined): boolean {
 }
 
 export function lowerUserCall(
-  node: CallExpression | NewExpression,
+  node: Expression,
   decl: FuncDecl,
   sourceFile: SourceFile,
   scope: LoweringScope,
@@ -78,7 +81,7 @@ export function lowerUserCall(
     return undefined;
   }
   if (!scope.calleeReady(decl, node, sourceFile, diagnostics)) return undefined;
-  const written = opts.written ?? node.arguments ?? [];
+  const written = opts.written ?? (isCallOrNew(node) ? (node.arguments ?? []) : []);
   const args: Expr[] = [...leading];
   if (opts.lowered !== undefined) {
     for (const [i, value] of opts.lowered.entries()) {
@@ -188,7 +191,7 @@ export function lowerUserCall(
 
 function wrapHandedResult(
   call: Expr,
-  node: CallExpression | NewExpression,
+  node: Expression,
   scope: LoweringScope,
   sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
@@ -202,10 +205,11 @@ function wrapHandedResult(
 }
 
 function handedShapeOf(
-  node: CallExpression | NewExpression,
+  node: Expression,
   scope: LoweringScope,
   sourceFile: SourceFile,
 ): FunctionShape | undefined {
+  if (!isCallOrNew(node)) return undefined;
   const callee = node.expression;
   if (!isIdentifier(callee)) return undefined;
   const owner = scope.ownerNode();

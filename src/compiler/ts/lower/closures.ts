@@ -192,6 +192,22 @@ export function closureUse(
   fn: LocalFunctionLike,
   isLocalFunction: (decl: Node) => boolean,
 ): ClosureUse {
+  const roots = [...fn.parameters, ...(fn.body === undefined ? [] : [fn.body])];
+  return useWithin(fn, roots, isArrowFunction(fn), isLocalFunction);
+}
+
+export const readsUse = (
+  site: Node,
+  reads: readonly Node[],
+  isLocalFunction: (decl: Node) => boolean,
+): ClosureUse => useWithin(site, reads, true, isLocalFunction);
+
+function useWithin(
+  fn: Node,
+  roots: readonly Node[],
+  own: boolean,
+  isLocalFunction: (decl: Node) => boolean,
+): ClosureUse {
   const captures: CapturedName[] = [];
   const seen = new Set<Node>();
   const calls = new Set<Node>();
@@ -221,8 +237,6 @@ export function closureUse(
     const ours = isFunctionLike(n) && n !== fn ? thisIsOurs && isArrowFunction(n) : thisIsOurs;
     n.forEachChild((c) => walk(c, ours));
   };
-  const own = isArrowFunction(fn);
-  for (const p of fn.parameters) walk(p, own);
-  if (fn.body !== undefined) walk(fn.body, own);
+  for (const root of roots) walk(root, own);
   return { captures, calls, usesThis };
 }

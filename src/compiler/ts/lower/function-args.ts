@@ -30,7 +30,7 @@ import {
 } from '../context.js';
 import { makeDiagnostic } from '../diagnostic.js';
 import { TS_CODES, type TsCode } from '../codes.js';
-import { closureUse } from './closures.js';
+import { closureUse, readsUse, type ClosureUse } from './closures.js';
 import { namesLocalFunction } from './local-functions.js';
 import { captureArguments } from './local-functions/captures.js';
 import { declaresFunction } from './local-functions/model.js';
@@ -64,20 +64,25 @@ function functionOfDeclaration(decl: Node, scope: LoweringScope): FuncDecl | und
   return name !== undefined && isIdentifier(name) ? scope.resolveCallee(name.text) : undefined;
 }
 
-export function capturesOfArgument(
+export const capturesOfArgument = (
   node: ArrowFunction | FunctionExpression,
   scope: LoweringScope,
-): CaptureKey[] {
-  const use = closureUse(node, declaresFunction);
+): CaptureKey[] => captureKeysOf(closureUse(node, declaresFunction), isArrowFunction(node), scope);
+
+export const capturesOfReads = (
+  site: Node,
+  reads: readonly Node[],
+  scope: LoweringScope,
+): CaptureKey[] => captureKeysOf(readsUse(site, reads, declaresFunction), true, scope);
+
+function captureKeysOf(use: ClosureUse, takesThis: boolean, scope: LoweringScope): CaptureKey[] {
   const keys: CaptureKey[] = use.captures.map((c) => c.decl);
   const add = (k: CaptureKey): void => {
     if (keys.includes(k)) return;
     if (k === THIS_CAPTURE) keys.unshift(k);
     else keys.push(k);
   };
-  if (use.usesThis && isArrowFunction(node) && scope.resolve('this') !== undefined) {
-    add(THIS_CAPTURE);
-  }
+  if (use.usesThis && takesThis && scope.resolve('this') !== undefined) add(THIS_CAPTURE);
   const file = fileFunctionsOf(scope.calleeTable());
   for (const d of use.calls) {
     const called = functionOfDeclaration(d, scope);

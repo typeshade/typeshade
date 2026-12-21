@@ -48,7 +48,6 @@ import {
   authorTypeText,
   fileFunctionsOf,
   recoveredUsesDroppedSoFar,
-  writeRules,
   type CaptureKey,
 } from '../context.js';
 import { checkDefiniteAssignment } from '../definite.js';
@@ -109,6 +108,7 @@ import { ctorParts, ctorPrologue } from './class-methods/construct.js';
 import { selfRef } from './class-methods/member-lookup.js';
 import { closureUse } from './closures.js';
 import { argumentSignature, capturesOfArgument, functionArgument } from './function-args.js';
+import { argumentCaptures, refuseUnboundCapture } from './function/argument-captures.js';
 import { parseSignature } from './function-signature.js';
 import {
   type FunctionNode,
@@ -123,7 +123,6 @@ import { collectLocalFunctions, declarationsIn } from './local-functions.js';
 import { enterLocalFunctionScope } from './local-functions/enter-scope.js';
 import {
   captureBindings,
-  capturedName,
   liftCaptures,
   propagateCaptureRefs,
   type CaptureBinding,
@@ -1526,73 +1525,14 @@ export function lowerSourceFunctions(
     recordParamDefaults(stub, node.parameters, 0, true);
     callees.set(name, stub);
     const keys = capturesOfArgument(node, scope);
-    const taken = new Set(stub.params.map((p) => p.name));
-    taken.add('self_');
-    const captures: CaptureBinding[] = [];
-    let receiver: Receiver | undefined;
-    const hidden: FuncDecl['params'][number][] = [];
-    for (const k of keys) {
-      const held =
-        k === THIS_CAPTURE
-          ? (scope.bindingOfDeclaration(k) ?? scope.resolve('this'))
-          : scope.bindingOfDeclaration(k);
-      if (held === undefined) {
-        const shownName = k === THIS_CAPTURE ? 'this' : capturedName(k);
-        pushDiag(
-          diags,
-          sf,
-          node,
-          `The function written here reads "${shownName}", which is not declared yet where it ` +
-            `runs: a let or a const is not there before its declaration, and TypeScript ` +
-            `throws. Declare "${shownName}" above this call.`,
-          TS_CODES.UNKNOWN_NAME,
-        );
-        callees.delete(name);
-        refused.add(name);
-        return undefined;
-      }
-      if (k === THIS_CAPTURE) {
-        const param: FuncDecl['params'][number] = {
-          name: 'self_',
-          type: held.type,
-          ...(held.mutable ? { mode: 'inout' as const } : {}),
-        };
-        hidden.unshift(param);
-        receiver = {
-          type: held.type,
-          mode: held.mutable ? 'inout' : 'param',
-          fieldInits: [],
-          shown: owner.name,
-          ...(scope.superMethods() !== undefined ? { superMethods: scope.superMethods() } : {}),
-        };
-        continue;
-      }
-      const base = capturedName(k);
-      let pname = base;
-      for (let n = 1; taken.has(pname); n++) pname = `${base}_${String(n)}`;
-      taken.add(pname);
-      const param: FuncDecl['params'][number] = { name: pname, type: held.type };
-      hidden.push(param);
-      const of = writeRules(held);
-      captures.push({
-        key: k,
-        byName: true,
-        binding: {
-          kind: 'param',
-          name: base,
-          type: held.type,
-          mutable: of.mutable,
-          ...(of.constValue !== undefined ? { constValue: of.constValue } : {}),
-          irName: pname,
-          capture: {
-            of,
-            byRef: () => {
-              (param as { mode?: 'inout' }).mode = 'inout';
-            },
-          },
-        },
-      });
+    const held = argumentCaptures(keys, stub.params, owner.name, scope);
+    if ('unbound' in held) {
+      refuseUnboundCapture(held.unbound, node, sf, diags);
+      callees.delete(name);
+      refused.add(name);
+      return undefined;
     }
+    const { hidden, captures, receiver } = held;
     (stub as { params: FuncDecl['params'] }).params = [...hidden, ...stub.params];
     if (keys.length > 0) file.captures.set(name, keys);
     const outer = scope.localFunctions() ?? new Map<string, string>();

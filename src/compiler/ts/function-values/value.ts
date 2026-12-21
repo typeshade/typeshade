@@ -80,11 +80,12 @@ function forwardDeclaration(
 }
 
 export function heldMemberCalls(
-  node: CallExpression,
+  node: Expression,
   held: Expr,
   sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
+  lowered?: readonly Expr[],
 ): Expr[] | undefined {
   const signature = functionValueSignature(held.type)!;
   const structName = (held.type as { name: string }).name;
@@ -116,7 +117,11 @@ export function heldMemberCalls(
       sourceFile,
       scope,
       i === 0 ? diagnostics : [],
-      { shown: decl.name, ...(leading.length > 0 ? { leading } : {}) },
+      {
+        shown: decl.name,
+        ...(leading.length > 0 ? { leading } : {}),
+        ...(lowered === undefined ? {} : { lowered, written: lowered.map(() => node) }),
+      },
     );
     if (call === undefined) return undefined;
     calls.push(call);
@@ -125,14 +130,15 @@ export function heldMemberCalls(
 }
 
 export function lowerHeldCall(
-  node: CallExpression,
+  node: Expression,
   held: Expr,
   sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
+  lowered?: readonly Expr[],
 ): Expr | undefined {
   const signature = functionValueSignature(held.type)!;
-  const calls = heldMemberCalls(node, held, sourceFile, scope, diagnostics);
+  const calls = heldMemberCalls(node, held, sourceFile, scope, diagnostics, lowered);
   if (calls === undefined) return undefined;
   if (calls.length === 0) return { op: 'lit', type: signature.ret, value: 0 };
   if (calls.length === 1) return calls[0]!;
